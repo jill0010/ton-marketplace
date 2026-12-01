@@ -48,6 +48,68 @@ export function verifyF03PublishPostflight(proof){
  if(proof.nextProductId!=='2'||proof.nextQueryId!=='20261202'||proof.nextOrderId!=='1')throw Error('Post-publish counter mismatch');
  return {reservationVerified:true,transferAuthorized:false,transactionSent:false,mainnetApproved:false};
 }
+// The Tolk record getter returns an optional tuple of the full TLB struct.
+// Only an explicit tuple with all required fields is acceptable; null/empty
+// structures must never be considered successful publication.
+function stackItem(item,label) {
+ if(!Array.isArray(item)||item.length!==2)throw Error(label+' invalid TVM stack element');
+ return item;
+}
+function tupleElements(item,label){
+ const [kind,value]=stackItem(item,label);
+ if(kind!=='tuple'&&kind!=='tvm.Tuple')throw Error(label+' not a TVM tuple: '+String(kind));
+ const elements=Array.isArray(value)?value:value?.elements;
+ if(!Array.isArray(elements))throw Error(label+' tuple elements missing');
+ return elements;
+}
+function numberField(item,label){
+ const [kind,value]=stackItem(item,label);
+ if(kind!=='num')throw Error(label+' is not numeric');
+ return decodeV3IntegerGetter([item]).toString();
+}
+function addressField(item,label){
+ const [kind,value]=stackItem(item,label);
+ if(!['slice','cell','tvm.Slice','tvm.Cell'].includes(kind)||typeof value?.bytes!=='string')throw Error(label+' address not cell/slice');
+ const roots=Cell.fromBoc(Buffer.from(value.bytes,'base64'));
+ if(roots.length!==1)throw Error(label+' invalid BOC root count');
+ const slice=roots[0].beginParse(),address=slice.loadAddress();
+ if(!address||slice.remainingBits!==0||slice.remainingRefs!==0)throw Error(label+' malformed address');
+ return normalizeV3TestnetAddress(address.toRawString());
+}
+function extraCell(item,label){
+ const [kind,value]=stackItem(item,label);
+ if(!['cell','tvm.Cell'].includes(kind)||typeof value?.bytes!=='string')throw Error(label+' missing cell');
+ const roots=Cell.fromBoc(Buffer.from(value.bytes,'base64'));
+ if(roots.length!==1)throw Error(label+' invalid cell');
+ const s=roots[0].beginParse();
+ const collection=s.loadAddress(),index=s.loadUintBig(256),kindValue=s.loadUint(8);
+ if(!collection||s.remainingBits!==0||s.remainingRefs!==0)throw Error(label+' invalid extra layout');
+ return {collection:normalizeV3TestnetAddress(collection.toRawString()),itemIndex:index.toString(),kind:String(kindValue)};
+}
+export function decodeF03ProductGetter(stack){
+ if(!Array.isArray(stack)||stack.length!==1)throw Error('productV2 getter size mismatch');
+ const values=tupleElements(stack[0],'productV2');
+ if(values.length!==10)throw Error('productV2 record field count mismatch');
+ const data={
+  id:numberField(values[0],'product.id'),seller:addressField(values[1],'product.seller'),
+  nftItem:addressField(values[2],'product.nftItem'),priceNanoton:numberField(values[3],'product.price'),
+  escrowId:numberField(values[4],'product.escrowId'),queryId:numberField(values[5],'product.queryId'),
+  refundQueryId:numberField(values[6],'product.refundQueryId'),status:numberField(values[7],'product.status'),
+  createdAt:numberField(values[8],'product.createdAt'),...extraCell(values[9],'product.extra')
+ };
+ return data;
+}
+export function decodeF03EscrowRecordGetter(stack){
+ if(!Array.isArray(stack)||stack.length!==1)throw Error('escrowRecordV2 getter size mismatch');
+ const values=tupleElements(stack[0],'escrowRecordV2');
+ if(values.length!==7)throw Error('escrowRecordV2 field count mismatch');
+ return {
+  recordEscrowId:numberField(values[0],'escrow.escrowId'),
+  nftItem:addressField(values[1],'escrow.nftItem'),seller:addressField(values[2],'escrow.seller'),
+  productId:numberField(values[3],'escrow.productId'),status:numberField(values[4],'escrow.status'),
+  queryId:numberField(values[5],'escrow.queryId'),...extraCell(values[6],'escrow.extra')
+ };
+}
 // Production getter results include nested tuple/cell BOCs and must be decoded
 // against the exact generated Tolk record schema before passing the proof.
 export async function observeF03PublishPostflight({fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
