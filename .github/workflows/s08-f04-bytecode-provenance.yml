@@ -15,6 +15,7 @@ on:
       - 'contracts/marketplace/contracts/SettlementAttestationVerifierV3.tolk'
       - 'contracts/marketplace/contracts/types.tolk'
       - 'contracts/marketplace/scripts/deploy-v3-mainnet.tolk'
+      - 'contracts/marketplace/scripts/s08-f04-stateinit-offline.tolk'
 
 permissions:
   contents: read
@@ -154,6 +155,46 @@ jobs:
           }
           pathlib.Path('evidence/manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n')
           print(json.dumps({'source_commit':os.environ['GITHUB_SHA'],'hashes':first,'repeat_compilation_match':True,'release':'NO_GO'},sort_keys=True))
+          PY
+      - name: Validate F04 offline StateInit fixture independently of wallet secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Values below are explicitly NON-PRODUCTION fixture material. They
+          # must never be reported as approved Mainnet deploy addresses.
+          export V3_MAINNET_DEPLOYER_ADDRESS='UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-'
+          export PLATFORM_TREASURY_ADDRESS='UQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD17vC'
+          export V3_VALIDATOR_0_PUBLIC_KEY='1'
+          export V3_VALIDATOR_1_PUBLIC_KEY='2'
+          export V3_VALIDATOR_2_PUBLIC_KEY='3'
+          export V3_MAINNET_DEPLOYMENT_NONCE='42'
+          acton script scripts/s08-f04-stateinit-offline.tolk > evidence/stateinit-fixture-1.log 2>&1
+          acton script scripts/s08-f04-stateinit-offline.tolk > evidence/stateinit-fixture-2.log 2>&1
+          python3 - <<'PY'
+          import pathlib, re, json, os
+          labels=('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR')
+          def parse(path):
+              raw=pathlib.Path(path).read_text(errors='replace')
+              lines=re.findall(r'F04_(MARKETPLACE|ESCROW|VERIFIER|COORDINATOR)_(STATEINIT_HASH|ADDRESS):\\s*(\\S+)',raw)
+              assert len(lines)==8, f'Expected 8 StateInit outputs; saw {len(lines)}'
+              values={f'{name}_{kind}':v for name,kind,v in lines}
+              assert len(values)==8
+              assert 'F04_NETWORK_GLOBAL_ID: -239' in raw
+              assert 'F04_THRESHOLD: 3' in raw
+              assert 'F04_RELEASE_GATE: NO_GO' in raw
+              for name in labels:
+                  assert re.fullmatch(r'[0-9]+',values[f'{name}_STATEINIT_HASH'])
+                  assert len(values[f'{name}_ADDRESS'])>10
+              return values
+          a=parse('evidence/stateinit-fixture-1.log')
+          b=parse('evidence/stateinit-fixture-2.log')
+          assert a==b,'Offline StateInit outputs changed between identical fixture runs'
+          pathlib.Path('evidence/stateinit-fixture-manifest.json').write_text(
+              json.dumps({'source_commit':os.environ['GITHUB_SHA'],'fixture_only':True,
+                'release_approved':False,'mainnet_deployment':False,
+                'validator_keys_are_dummy':True,'reproducible':True,'outputs':a},
+                indent=2,sort_keys=True)+'\\n')
+          print('PASS: deterministic offline StateInit fixture for four contracts; no release approval')
           PY
       - name: Archive reproducibility and release blocker evidence
         if: always()
