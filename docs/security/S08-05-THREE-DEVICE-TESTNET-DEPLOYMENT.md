@@ -1,0 +1,7 @@
+# Three-device testnet signer deployment
+Status: enrollment utility only; not an operational automatic signer release.
+Signer 0: Windows 11; signer 1: Debian 12; signer 2: Windows 10 Pro.
+Use separate operators and private storage outside the repository. On Windows use a private NTFS directory with ACLs limited to the signer account; POSIX mode 0600 alone does not enforce Windows ACLs. On Debian use a dedicated unprivileged account and directory mode 0700. Do not use a web root, shared folder, GitHub secret, or synchronized directory. Backups must remain under independent custody.
+The enrollment command is node contracts/marketplace/scripts/v3-enroll-testnet-signer.mjs INDEX ABSOLUTE_PRIVATE_FILE. It refuses to overwrite files. Share only the public JSON output. No mainnet authorization is implied.
+Next implementation gate: independent chain evidence verification on each device, with locally pinned network, verifier, keys, order and refund identities. Never treat a coordinator-supplied digest as independent approval. Only after this gate implement HTTPS task polling, detached packet aggregation, authenticated authorized Vault submission, expiry renewal and OS service installation. Do not enable unattended signing until negative tests and independent custody review pass.
+Existing offline signing and aggregation primitives are reused. No production contract or existing server configuration is changed.
