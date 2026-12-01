@@ -1,0 +1,40 @@
+# GitHub Actions registration on default branch only. Dispatch to the feature
+# branch to use the full stage-gated testnet implementation there.
+# This default-branch variant contains NO funded jobs and NO wallet secrets.
+name: S08 F03 Isolated Treasury Collection Config (Manual Testnet One Step)
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'One operation ONLY: 1 pause / 2 set item code / 3 enable'
+        required: true
+        type: choice
+        options: ['1', '2', '3']
+      approve_one_testnet_transaction:
+        description: 'I authorize exactly ONE TESTNET collection configuration transaction for the selected stage.'
+        required: true
+        type: boolean
+        default: false
+      acknowledge_no_retry:
+        description: 'I will NOT rerun this workflow after failure/timeout; reconcile first.'
+        required: true
+        type: boolean
+        default: false
+      confirm_not_nft_transfer:
+        description: 'Configuration only; no NFT transfer or mainnet.'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  no-transactions-on-default:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse dispatch on default branch
+        run: |
+          echo "::error::This default-branch registry never sends transactions. Select feature/reserve-refund-v3-audit in the Run workflow branch selector."
+          exit 1
