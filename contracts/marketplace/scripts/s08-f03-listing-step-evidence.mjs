@@ -70,12 +70,23 @@ export function inspectF03CollectionData(rawData,collection=COLLECTION){
  }
  return {owner:normalizeV3TestnetAddress(owner.toRawString()),marketplace:normalizeV3TestnetAddress(market.toRawString()),nextEscrowId:nextEscrowId.toString(),status,itemKind,itemHash,collection:normalizeV3TestnetAddress(collection),schemaVerified:true};
 }
+// Verify the exact collection-state sequence without minting, transferring or
+// approving any transaction. These are state-machine preconditions, not signatures.
+export function verifyF03CollectionStep(step,collectionEvidence){
+ if(!Number.isInteger(step)||step<1||step>4)throw Error('Invalid F03 collection step');
+ if(!collectionEvidence||collectionEvidence.schemaVerified!==true||collectionEvidence.nextEscrowId!=='1')throw Error('Missing valid Escrow collection storage proof');
+ const {status,itemKind,itemHash}=collectionEvidence;
+ if(step===1 && (status!==null||itemKind!==null||itemHash!==null))throw Error('Step 1 requires absent collection status and Item Code');
+ if(step===2 && (status!==2||itemKind!==null||itemHash!==null))throw Error('Step 2 requires paused collection and no Item Code');
+ if(step===3 && (status!==2||itemKind!==3||itemHash!==HASH))throw Error('Step 3 requires paused collection with exact Item Code');
+ if(step===4 && (status!==1||itemKind!==3||itemHash!==HASH))throw Error('Step 4 requires enabled collection with exact Item Code');
+ return {step,collectionStateVerified:true,transactionAuthorized:false};
+}
 export async function readOnlyF03ListingEvidence(step,{fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
  if(!Number.isInteger(step)||step<1||step>4)throw Error('Invalid F03 step');
  // Every step remains read-only here: approval is deliberately separate.
  // The existing initial-state preflight only applies BEFORE collection writes;
  // after collection configuration, evaluate actual Escrow storage instead.
- if(step!==1)throw Error('Later steps blocked until baseline decoding and post-step reconciliation are proven');
  const snapshot=await observeF03Listing({fetcher,apiKey});
  const result=validateInitialListingEvidence(snapshot);
  const url=new URL(NETWORK+'/getAddressInformation');
@@ -87,10 +98,9 @@ export async function readOnlyF03ListingEvidence(step,{fetcher=fetch,apiKey=proc
  const decoded=inspectF03CollectionData(payload.result.data,COLLECTION);
  // First configuration action (pause) cannot be repeated if already paused or enabled.
  // If status is absent, pause can be the first authorized operation.
- if(decoded.status!==null)throw Error('Collection has an existing state; reconcile before step 1');
- if(decoded.itemKind!==null||decoded.itemHash!==null)throw Error('Collection item code already configured; reconcile before step 1');
+ const gate=verifyF03CollectionStep(step,decoded);
  return {step,collection:COLLECTION,itemCodeHash:HASH,addresses:F03_CANDIDATES,nft:F03_LISTING_NFT,...result,
-  collectionEvidence:decoded,collectionStatusVerified:true,preparationOnly:true,transactionAuthorized:false,noTransactionSent:true};
+  collectionEvidence:decoded,collectionStatusVerified:gate.collectionStateVerified,preparationOnly:true,transactionAuthorized:false,noTransactionSent:true};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{const s=Number(process.argv[2]??'1');console.log(JSON.stringify(await readOnlyF03ListingEvidence(s),null,2));}
