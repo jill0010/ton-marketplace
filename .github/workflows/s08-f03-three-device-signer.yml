@@ -1,0 +1,33 @@
+name: S08 F03 Three-device Signer Relay (Testnet Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - 'contracts/marketplace/scripts/v3-testnet-signer-*.mjs'
+      - 'contracts/marketplace/scripts/v3-independent-signing.mjs'
+      - 'contracts/marketplace/scripts/v3-settlement-statement.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/s08-f03-three-device-signer.yml'
+  pull_request:
+    paths:
+      - 'contracts/marketplace/scripts/v3-testnet-signer-*.mjs'
+      - 'contracts/marketplace/scripts/v3-independent-signing.mjs'
+      - 'contracts/marketplace/scripts/v3-settlement-statement.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/s08-f03-three-device-signer.yml'
+permissions:
+  contents: read
+jobs:
+  test-testnet-relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Test offline signer and isolated relay
+        run: |
+          node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs contracts/marketplace/scripts/v3-testnet-signer-relay.test.mjs
