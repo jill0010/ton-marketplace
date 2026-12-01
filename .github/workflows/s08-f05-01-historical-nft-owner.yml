@@ -1,4 +1,4 @@
-name: S08 F05-02 Historical NFT Ownership Proof
+name: S08 F05-01 Historical NFT Ownership Proof
 on:
   workflow_dispatch:
   push:
