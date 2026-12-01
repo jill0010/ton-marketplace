@@ -11,7 +11,7 @@ const GETTERS=[
  ['marketplace','productStatusV2',[['num','0x1']]],
  ['marketplace','productQueryIdV2',[['num','0x1']]],
  ['marketplace','productEscrowIdV2',[['num','0x1']]],
- ['escrow','escrowIdForQueryV2',[['num','0x134fd51']]],
+ ['escrow','escrowIdForQueryV2',[['num','0x13428d1']]],
  ['marketplace','productV2',[['num','0x1']]],
  ['escrow','escrowRecordV2',[['num','0x1']]],
 ];
