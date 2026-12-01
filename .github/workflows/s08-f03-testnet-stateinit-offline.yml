@@ -83,6 +83,12 @@ jobs:
               for role in ('ESCROW','COORDINATOR','TREASURY'):
                   assert f'F03_TESTNET_MARKETPLACE_{role}_PENDING_CONFIGURATION: true' in raw, f'Missing deferred owner configuration: {role}'
               assert 'F03_TESTNET_BINDING_RELEASE_GATE: NO_GO' in raw
+              # The legacy S07-09 funded production-testnet deployer pins
+              # threshold=2. Do not mistake it for the isolated 3/3 candidate.
+              historical_deployer=pathlib.Path('scripts/deploy-v3-production-testnet.tolk').read_text()
+              assert re.search(r'threshold:\s*2\s*,',historical_deployer), 'Historical deployer changed: review needed'
+              assert 'F03_TESTNET_THRESHOLD: 3' in raw
+              values['LEGACY_2_OF_3_DEPLOYER_FORBIDDEN']=True
               values['BINDING_COORDINATOR_VAULT_CODE_HASH']=linked_vault[0]
               values['POST_DEPLOY_OWNER_CONFIGURATION_REQUIRED']=True
               return values
