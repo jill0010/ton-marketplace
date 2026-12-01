@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {verifyF03PublishPostflight,decodeF03ProductGetter,decodeF03EscrowRecordGetter} from './s08-f03-listing-publish-evidence.mjs';
+import {verifyF03PublishPostflight,decodeF03ProductGetter,decodeF03EscrowRecordGetter,observeF03PublishPostflight} from './s08-f03-listing-publish-evidence.mjs';
 import {Address,beginCell} from '@ton/core';
 const good=()=>({
  networkGlobalId:-3, productId:'1',queryId:'20261201',
@@ -65,4 +65,39 @@ test('pending publish MUST keep Marketplace product.escrowId zero until NFT depo
  assert.equal(verifyF03PublishPostflight(x).reservationVerified,true);
  x.product.escrowId=x.escrow.escrowId;
  assert.throws(()=>verifyF03PublishPostflight(x),/pending reservation/);
+});
+
+test('read-only complete synthetic TON Center RPC observation verifies exact pending reservation',async()=>{
+ const p=good(),product=p.product,escrow=p.escrow;
+ const productTuple=['tuple',{elements:[num(1),addr(product.seller),addr(product.nftItem),num(10000000),num(0),num(20261201),num(0),num(1),num(100),extr()]}];
+ const escrowTuple=['tuple',{elements:[num(1),addr(escrow.nftItem),addr(escrow.seller),num(1),num(0),num(20261201),extr()]}];
+ const values={
+  productStatusV2:[num(1)],productQueryIdV2:[num(20261201)],
+  productEscrowIdV2:[num(0)],escrowIdForQueryV2:[num(1)],
+  nextProductIdV2:[num(2)],nextQueryIdV2:[num(20261202)],nextOrderIdV3:[num(1)],
+  productV2:[productTuple],escrowRecordV2:[escrowTuple],
+  assetProductIdV2:[num(1)],assetEscrowIdV2:[num(1)],
+  get_nft_data:[num(-1),num(1),addr(product.collection),addr(product.seller),['null',null]],
+ };
+ const calls=[];
+ const fetcher=async(_url,opts)=>{
+  assert.equal(opts.method,'POST');assert.equal(opts.redirect,'error');
+  const request=JSON.parse(opts.body),method=request.method;
+  calls.push(method);assert.ok(values[method],method);
+  return {ok:true,status:200,json:async()=>({ok:true,result:{exit_code:0,stack:values[method]}})};
+ };
+ const result=await observeF03PublishPostflight({fetcher,apiKey:''});
+ assert.equal(result.reservationVerified,true);
+ assert.equal(result.transferAuthorized,false);
+ assert.equal(result.noTransactionSent,true);
+ assert.deepEqual(calls.filter(x=>x==='productV2'),['productV2']);
+});
+test('read-only observation rejects missing escrow reservation before reading NFT custody',async()=>{
+ const fetcher=async(_url,opts)=>{
+  const method=JSON.parse(opts.body).method;
+  const fields={productStatusV2:1,productQueryIdV2:20261201,productEscrowIdV2:0,escrowIdForQueryV2:0,nextProductIdV2:2,nextQueryIdV2:20261202,nextOrderIdV3:1};
+  assert.ok(Object.hasOwn(fields,method));
+  return {ok:true,status:200,json:async()=>({ok:true,result:{exit_code:0,stack:[num(fields[method])]}})};
+ };
+ await assert.rejects(observeF03PublishPostflight({fetcher,apiKey:''}),/Escrow reservation not created/);
 });
