@@ -4,7 +4,7 @@ import {verifyF03PublishPostflight,decodeF03ProductGetter,decodeF03EscrowRecordG
 import {Address,beginCell} from '@ton/core';
 const good=()=>({
  networkGlobalId:-3, productId:'1',queryId:'20261201',
- product:{id:'1',queryId:'20261201',escrowId:'1',status:'1',seller:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
+ product:{id:'1',queryId:'20261201',escrowId:'0',status:'1',seller:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
  nftItem:'0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764',
  collection:'0:010fe0bc01673c3e796bb19620f9a0d6ac1dcc86c0747ad5c8f7528eea566cdc',
  itemIndex:'1',kind:'3',priceNanoton:'10000000'},
@@ -58,4 +58,11 @@ test('rejects nullable, malformed, and truncated product or escrow tuples',()=>{
   assert.throws(()=>decodeF03ProductGetter(input));
   assert.throws(()=>decodeF03EscrowRecordGetter(input));
  }
+});
+
+test('pending publish MUST keep Marketplace product.escrowId zero until NFT deposit acknowledgement',()=>{
+ const x=good();assert.equal(x.product.escrowId,'0');
+ assert.equal(verifyF03PublishPostflight(x).reservationVerified,true);
+ x.product.escrowId=x.escrow.escrowId;
+ assert.throws(()=>verifyF03PublishPostflight(x),/pending reservation/);
 });
