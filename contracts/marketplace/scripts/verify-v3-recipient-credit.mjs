@@ -1,6 +1,7 @@
 // Testnet-only, read-only recipient credit evidence. Never signs or broadcasts.
 // A matching inbound message is evidence of receipt, not proof of a complete order settlement.
 import { pathToFileURL } from "node:url";
+import { Cell } from "@ton/core";
 import { normalizeV3TestnetAddress } from "./verify-v3-testnet.mjs";
 import { fetchTestnetTransactionHistory } from "./fetch-v3-testnet-history.mjs";
 const hex = (v) => {
@@ -9,6 +10,19 @@ const hex = (v) => {
   try { const b = Buffer.from(v, "base64"); return b.length === 32 ? b.toString("hex") : null; }
   catch { return null; }
 };
+// TON Center v3 message_content.body is a serialized BOC of the inbound
+// message body. This is NOT the hash of the entire inbound message.
+function recipientBodyHash(message) {
+  const raw = message?.message_content?.body ?? message?.msg_data?.body ?? message?.body;
+  if (typeof raw !== "string" || raw.length > 65536 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(raw)) return null;
+  try {
+    const bytes = Buffer.from(raw, "base64");
+    if (bytes.toString("base64") !== raw) return null;
+    const cells = Cell.fromBoc(bytes);
+    return cells.length === 1 ? cells[0].hash().toString("hex") : null;
+  } catch { return null; }
+}
 const nano = (v) => typeof v === "string" && /^(0|[1-9][0-9]*)$/.test(v) ? BigInt(v) : null;
 export function assessRecipientCredit(transactions, expected) {
   if (!Array.isArray(transactions)) throw new TypeError("transactions must be an array");
@@ -40,7 +54,7 @@ export function assessRecipientCredit(transactions, expected) {
   if (!transactionHash || !/^(0|[1-9][0-9]*)$/.test(String(tx.lt ?? "")))
     return { verified: false, reason: "TRANSACTION_IDENTITY_MISSING" };
   return { verified: true, network: "testnet", recipient, source, amountNano: String(amount),
-    inboundMessageHash: messageHash, recipientTransactionHash: transactionHash,
+    inboundMessageHash: messageHash, recipientMessageBodyHash: recipientBodyHash(inbound), recipientTransactionHash: transactionHash,
     recipientTransactionLt: String(tx.lt) };
 }
 export async function checkRecipientCredit(expected, fetcher = fetch) {
