@@ -39,7 +39,7 @@ jobs:
           acton script scripts/s08-f03-testnet-stateinit-offline.tolk > evidence/f03-testnet/stateinit-1.log 2>&1 || { cat evidence/f03-testnet/stateinit-1.log; exit 1; }
           acton script scripts/s08-f03-testnet-stateinit-offline.tolk > evidence/f03-testnet/stateinit-2.log 2>&1 || { cat evidence/f03-testnet/stateinit-2.log; exit 1; }
           python3 - <<'PY'
-          import json,os,pathlib,re
+          import base64,binascii,json,os,pathlib,re
           base=pathlib.Path('evidence/f03-testnet')
           def parse(name):
               raw=(base/name).read_text(errors='replace')
@@ -54,6 +54,17 @@ jobs:
                   assert 0 < n < 2**256
                   assert len(values[f'{contract}_ADDRESS'])>10
               assert len({values[f'{x}_ADDRESS'] for x in ('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR')})==4
+              for contract in ('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR'):
+                  matches=re.findall(r'F03_TESTNET_'+contract+r'_CANONICAL_HASH:\s*(\d+)',raw)
+                  assert len(matches)==1, f'Missing canonical hash: {contract}'
+                  address=base64.urlsafe_b64decode(values[f'{contract}_ADDRESS'])
+                  assert len(address)==36 and address[0] in (0x91,0xd1) and address[1]==0
+                  assert binascii.crc_hqx(address[:34],0)==int.from_bytes(address[34:],'big')
+                  assert int(matches[0])==int.from_bytes(address[2:34],'big'), f'Canonical address mismatch: {contract}'
+                  values[f'{contract}_CANONICAL_HASH']=matches[0]
+              vault=re.findall(r'F03_TESTNET_VAULT_CODE_HASH:\s*(\d+)',raw)
+              assert len(vault)==1 and 0<int(vault[0])<2**256
+              values['VAULT_CODE_HASH']=vault[0]
               return values
           first=parse('stateinit-1.log')
           second=parse('stateinit-2.log')
