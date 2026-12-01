@@ -115,7 +115,10 @@ export async function observeF03Listing({fetcher=fetch,apiKey=process.env.TONCEN
     const [kind,value]=stack[0];
     // TON Center v2 may serialize an absent TVM value as ["null", null]
     // or ["tvm.Null", null] depending on endpoint/provider version.
+    // TON Center may wrap an absent optional TVM value as an empty list.
+    // Accept only an exactly empty list, never a nonempty list or extra stack entries.
     if((kind==='null'||kind==='tvm.Null') && value===null){getters[role+'.'+method]='null';continue;}
+    if(kind==='list' && Array.isArray(value?.elements) && value.elements.length===0){getters[role+'.'+method]='null';continue;}
     if(kind!=='num')throw Error('Unexpected optional asset ID type: '+role+'.'+method+' ('+String(kind)+')');
     const id=decodeV3IntegerGetter(stack);
     // TON nullable uint64 is typically encoded with null as a null stack item;
