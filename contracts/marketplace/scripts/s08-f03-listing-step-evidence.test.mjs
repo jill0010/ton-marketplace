@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Address,beginCell,Dictionary,Cell} from '@ton/core';
-import {inspectF03CollectionData,verifyF03CollectionStep} from './s08-f03-listing-step-evidence.mjs';
+import {inspectF03CollectionData,verifyF03CollectionStep,verifyF03CollectionPostflight} from './s08-f03-listing-step-evidence.mjs';
 
 const OWNER=Address.parse('0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu');
 const MARKET=Address.parse('kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM');
@@ -52,4 +52,23 @@ test('step 3 and 4 reject wrong code hashes and out-of-order collection states',
 });
 test('rejects unknown or invalid escrow proof for all steps',()=>{
  for(const step of [1,2,3,4])assert.throws(()=>verifyF03CollectionStep(step,{schemaVerified:false,nextEscrowId:'1'}));
+});
+
+test('postflight step 1 requires an actually paused collection without code',()=>{
+ const paused=inspectF03CollectionData(make(2));
+ assert.equal(verifyF03CollectionPostflight(1,paused).postflightObserved,true);
+ assert.throws(()=>verifyF03CollectionPostflight(1,inspectF03CollectionData(make())));
+ assert.throws(()=>verifyF03CollectionPostflight(1,inspectF03CollectionData(make(2,3))));
+});
+test('postflight steps 2-3 refuse missing code or incompatible collection status',()=>{
+ assert.throws(()=>verifyF03CollectionPostflight(2,inspectF03CollectionData(make(2))));
+ assert.throws(()=>verifyF03CollectionPostflight(2,inspectF03CollectionData(make(2,3))));
+ assert.throws(()=>verifyF03CollectionPostflight(3,inspectF03CollectionData(make(2))));
+ assert.throws(()=>verifyF03CollectionPostflight(3,inspectF03CollectionData(make(1,3))));
+});
+test('postflight never interprets a preflight or wallet success as a chain proof',()=>{
+ for(const step of [1,2,3]){
+   assert.throws(()=>verifyF03CollectionPostflight(step,null));
+   assert.throws(()=>verifyF03CollectionPostflight(step,{schemaVerified:true,nextEscrowId:'1',status:null,itemKind:null,itemHash:null}));
+ }
 });
