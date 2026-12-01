@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   F03_CANDIDATES, F03_TESTNET_ENDPOINT,
-  validateF03Candidates, inspectF03Account, preflightF03TestnetAccounts,
+  validateF03Candidates, inspectF03Account, preflightF03TestnetAccounts, requireF03DeploymentPreflight,
 } from "./s08-f03-testnet-account-preflight.mjs";
 
 const ok = (result) => ({ ok: true, json: async () => ({ ok: true, result }) });
@@ -52,4 +52,15 @@ test("F03 rejects partial deploy and unavailable RPC", async () => {
     ({ ok: false, status: 429 })), /RPC unavailable/);
   await assert.rejects(() => preflightF03TestnetAccounts(F03_CANDIDATES, async () =>
     ({ ok: true, json: async () => ({ ok: false }) })), /RPC rejected/);
+});
+
+test("F03 preflight evidence gate rejects altered or incomplete account reports", async () => {
+  const report = await preflightF03TestnetAccounts(
+    F03_CANDIDATES, async () => ok(empty),
+  );
+  assert.equal(requireF03DeploymentPreflight(report).transactionAuthorized, false);
+  assert.throws(() => requireF03DeploymentPreflight({ ...report, deploymentAuthorized: true }), /Missing verified/);
+  assert.throws(() => requireF03DeploymentPreflight({ ...report, threshold: 2 }), /Missing verified/);
+  assert.throws(() => requireF03DeploymentPreflight({ ...report, accounts: { ...report.accounts, verifier: {...report.accounts.verifier, state:"active"} } }), /mismatch/);
+  assert.throws(() => requireF03DeploymentPreflight({ ...report, accounts: { marketplace:report.accounts.marketplace } }), /Incomplete/);
 });
