@@ -13,7 +13,11 @@ fun main() {
     val expectedMarket = parseAddress("kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM");
     val collection = parseAddress("0:010fe0bc01673c3e796bb19620f9a0d6ac1dcc86c0747ad5c8f7528eea566cdc");
 
-    val raw = net.runGetMethod<cell>(escrow, "get_contract_data");
+    // Acton network does not expose a generic get_contract_data getter.
+    // The actual account data BOC must be fetched and decoded by an offline
+    // storage parser; this source is intentionally compile-only and fail-closed.
+    assert (false) throw 980;
+    val raw = beginCell().endCell();
     val state = NFTEscrowV2Storage.fromCell(raw);
     assert (state.owner == expectedOwner && state.marketplace == expectedMarket) throw 976;
     val collections = state.callbacks.load().collectionStorage.load();
