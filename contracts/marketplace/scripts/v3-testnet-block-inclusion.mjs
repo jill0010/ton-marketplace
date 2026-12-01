@@ -1,7 +1,7 @@
 // Testnet full-block inclusion: authenticate bytes against BOTH block hashes,
 // then follow the TL-B account and transaction augmented dictionary keys.
 // The exact shard ID must independently be authenticated by an MC proof.
-import {Cell,loadCurrencyCollection} from "@ton/core";
+import {Cell,loadCurrencyCollection,loadTransaction} from "@ton/core";
 import {createHash} from "node:crypto";
 import {validateTransactionLocator} from "./v3-testnet-transaction-path.mjs";
 import {assertExactTestnetTransactionCell} from "./v3-testnet-transaction-cell.mjs";
@@ -37,7 +37,7 @@ function augmentedLeaf(slice,key,bits,readValue) {
  }
 }
 
-export function verifyExactTransactionInBlock(blockBytes,options){
+export function getExactTransactionCellFromBlock(blockBytes,options){
  const loc=validateTransactionLocator(options);
  const [,rootHash,fileHash]=loc.shardBlock.split(":");
  if(!Buffer.isBuffer(blockBytes)||blockBytes.length===0||blockBytes.length>32*1024*1024)throw Error("Invalid block bytes");
@@ -62,6 +62,12 @@ export function verifyExactTransactionInBlock(blockBytes,options){
    return augmentedLeaf(a,BigInt(loc.lt).toString(2).padStart(64,"0"),64,t=>t.loadRef());
  });
  const result=assertExactTestnetTransactionCell(tx.toBoc().toString("base64"),loc);
+ return {transactionCell:tx,locator:loc,transaction:loadTransaction(tx.beginParse())};
+}
+
+export function verifyExactTransactionInBlock(blockBytes,options){
+ const {transactionCell,locator:loc}=getExactTransactionCellFromBlock(blockBytes,options);
+ const result=assertExactTestnetTransactionCell(transactionCell.toBoc().toString("base64"),loc);
  return {...result,shardBlock:loc.shardBlock,transactionIncludedInExactBlock:true,
   cryptographicTransactionInclusionVerified:false,maySign:false};
 }
