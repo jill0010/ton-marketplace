@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Address,beginCell,Dictionary,MessageValue,storeMessage,storeTransaction} from "@ton/core";
+import {Address,beginCell,Dictionary,loadMessage,storeMessage,storeTransaction} from "@ton/core";
 import {assertExactRefundMessageCells} from "./v3-testnet-refund-message-binding.mjs";
 const source="0:"+"11".repeat(32),recipient="0:"+"22".repeat(32);
 const body=beginCell().storeUint(0x12345678,32).endCell();
@@ -11,6 +11,7 @@ const message={
  body
 };
 const messageCell=beginCell().store(storeMessage(message)).endCell();
+const MessageValue={serialize:(msg,b)=>b.storeRef(beginCell().store(storeMessage(msg))),parse:s=>loadMessage(s.loadRef().beginParse())};
 const storage={storageFeesCollected:0n,storageFeesDue:null,statusChange:"unchanged"};
 const action={success:true,valid:true,noFunds:false,statusChange:"unchanged",
  resultCode:0,totalActions:1,specActions:0,skippedActions:0,messagesCreated:1,
