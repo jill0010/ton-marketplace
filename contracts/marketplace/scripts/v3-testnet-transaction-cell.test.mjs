@@ -6,7 +6,7 @@ const account="0:"+"11".repeat(32),lt="123";
 const tx={
  address:BigInt("0x"+account.slice(2)),lt:BigInt(lt),
  prevTransactionHash:0n,prevTransactionLt:0n,now:1796100000,
- outMessagesCount:0,oldStatus:"uninit",endStatus:"uninit",
+ outMessagesCount:0,oldStatus:"uninitialized",endStatus:"uninitialized",
  inMessage:undefined,outMessages:Dictionary.empty(),
  totalFees:{coins:0n},stateUpdate:{oldHash:Buffer.alloc(32),newHash:Buffer.alloc(32)},
  description:{type:"storage",storagePhase:{storageFeesCollected:0n,storageFeesDue:null,statusChange:"unchanged"}}
