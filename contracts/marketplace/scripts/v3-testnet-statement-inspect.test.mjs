@@ -9,9 +9,10 @@ test("signer must pin every settlement identity and result field",()=>{
  const {cell,...fields}=s;
  const approval={...fields,signerIndex:0,independentlyVerified:true,evidenceReference:"independent-proof-report-001"};
  assert.equal(assertApprovedStatement(s,approval,0,now),true);
- for(const [key,value] of [["vault","0:"+"44".repeat(32)],["buyer","0:"+"55".repeat(32)],["principal","1"],["receiptMessageHash","66".repeat(32)],["masterchainSeqno",21],["epoch",2],["operationId","4"],["queryId","5"],["dispatchMessageHash","aa".repeat(32)],["receiptTransactionHash","aa".repeat(32)]])
+ for(const [key,value] of [["vault","0:"+"44".repeat(32)],["buyer","0:"+"55".repeat(32)],["principal","1"],["receiptMessageHash","66".repeat(32)],["masterchainSeqno",21],["epoch",2],["operationId","4"],["queryId","5"],["dispatchMessageHash","aa".repeat(32)],["receiptTransactionHash","aa".repeat(32)],["settledAmount","1"],["expiresAt",String(now+121)]])
   assert.throws(()=>assertApprovedStatement(s,{...approval,[key]:value},0,now),/does not match/);
  assert.throws(()=>assertApprovedStatement(s,{...approval,statementHash:"00".repeat(32)},0,now));
  assert.throws(()=>assertApprovedStatement(s,approval,1,now));
+ assert.throws(()=>assertApprovedStatement(s,{...approval,evidenceReference:123456789},0,now));
  assert.throws(()=>inspectTestnetStatementBoc(boc,now+200),/validity/);
 });
