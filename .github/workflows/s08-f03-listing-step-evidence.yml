@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/s08-f03-listing-step-evidence.yml'
       - 'contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-listing-step-evidence.test.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,11 +28,11 @@ jobs:
         env:
           TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
         run: node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 1
-      - name: Verify all stages refuse invalid state independently of live progress
+      - name: Verify postflight state transitions offline without broadcasting
         run: |
           set -euo pipefail
           node --test contracts/marketplace/scripts/s08-f03-listing-step-evidence.test.mjs
-          echo 'PASS: each collection stage is checked against its own expected on-chain state'
+          echo 'PASS: preflight and postflight require actual matched Escrow state'
 
       - name: Report
         if: always()
