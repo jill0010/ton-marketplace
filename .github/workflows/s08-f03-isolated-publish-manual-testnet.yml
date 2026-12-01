@@ -1,0 +1,31 @@
+# Default-branch GitHub Actions registry only. No credentials and NO funded jobs.
+# Select feature/reserve-refund-v3-audit to execute the gated testnet workflow.
+name: S08 F03 Isolated Treasury Publish (Manual Testnet Step 4)
+on:
+  workflow_dispatch:
+    inputs:
+      approve_one_publish:
+        description: 'Authorize ONE TESTNET Treasury-signed product publish.'
+        required: true
+        type: boolean
+        default: false
+      acknowledge_no_retry:
+        description: 'No resend on failure; use read-only recovery.'
+        required: true
+        type: boolean
+        default: false
+      confirm_no_nft_transfer:
+        description: 'No NFT transfer, purchase, settlement or mainnet.'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  refuse-main:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: No main-branch funded operation
+        run: |
+          echo '::error::Choose feature/reserve-refund-v3-audit in Run workflow. This default-branch registration cannot send transactions.'
+          exit 1
