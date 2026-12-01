@@ -308,7 +308,6 @@ fun onBouncedMessage(in: InMessageBounced) {
             in.senderAddress != parties.buyer ||
             operation.status != 2 || balances.inFlight <= 0 ||
             operation.dispatchMessageHash == 0 ||
-            operation.activeStatementHash != 0 ||
             refund.orderId != order.orderId ||
             refund.operationId != operation.operationId ||
             refund.queryId != operation.queryId ||
@@ -318,11 +317,13 @@ fun onBouncedMessage(in: InMessageBounced) {
         ) {
             return;
         }
-        // A bounce and an outstanding verifier statement must never race:
-        // existing signed attestations are only accepted while a statement is
-        // explicitly active, and the bounce path refuses that state.
-        // Quarantine only the value actually returned. A deficient return
-        // requires exact separately funded top-up before a bounded retry.
+        // A genuine refund bounce returns actual funds regardless of whether
+        // an attestation request is outstanding. The bounce wins this race:
+        // clear the pending statement and quarantine the returned principal.
+        // Any delayed verifier callback is then rejected by status / hash
+        // checks, preventing double accounting or re-dispatch.
+        // A deficient return requires exact separately funded top-up
+        // before a bounded retry.
         balances.available = in.valueCoins;
         balances.inFlight = 0;
         operation.activeStatementHash = 0;
