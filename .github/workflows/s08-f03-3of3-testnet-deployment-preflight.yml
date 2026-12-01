@@ -80,6 +80,18 @@ jobs:
         working-directory: .
         run: node --test contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs
 
+      - name: Verify account preflight proof structure without network or transaction
+        working-directory: .
+        run: |
+          node --input-type=module <<'NODE'
+          import {F03_CANDIDATES, preflightF03TestnetAccounts, requireF03DeploymentPreflight} from './contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs';
+          const mock = async () => ({ok:true,json:async()=>({ok:true,result:{state:'uninitialized',code:'',data:''}})});
+          const report=await preflightF03TestnetAccounts(F03_CANDIDATES,mock);
+          const gate=requireF03DeploymentPreflight(report);
+          if(gate.transactionAuthorized!==false || gate.releaseGate!=='NO_GO') throw Error('Unsafe approval');
+          console.log('PASS: four-account proof shape, identity and NO_GO gate (offline)');
+          NODE
+
       - name: Derive and compare full candidate identities twice
         env:
           V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
