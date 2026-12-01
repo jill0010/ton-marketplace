@@ -104,6 +104,13 @@ fun main() {
     println("F03_3OF3_CANDIDATE_COORDINATOR: {}", coordinator);
     println("F03_3OF3_CANDIDATE_VAULT_CODE_HASH: {}", build("ReserveVaultV3").hash());
 
+    // IMPORTANT: A read-only account snapshot is not an atomic deploy lock.
+    // This executable remains DISABLED while the external preflight has no
+    // verified same-run linkage and no per-address transaction recovery.
+    // The identity checks below are an additional fail-closed guard; they
+    // cannot alone authorize a broadcast.
+    assert (env<bool>("V3_F03_TESTNET_BROADCAST_SAFETY_ACCEPTED") ?? false) throw 821;
+
     // Signatures, NFT minting, purchases and settlement are out of scope.
     // This isolated script is intentionally NOT part of the automatic CI.
     val marketDeploy = marketplace.deploy(deployer.address, { value: grams("0.4") });
