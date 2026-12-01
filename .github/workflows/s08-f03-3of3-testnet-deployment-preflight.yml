@@ -72,6 +72,10 @@ jobs:
           print('PASS: isolated 3/3 candidate preflight (no wallet, no transactions)')
           PY
 
+      - name: Install locked JavaScript test dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+
       - name: Test read-only account collision and partial-deployment guards
         working-directory: .
         run: node --test contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs
