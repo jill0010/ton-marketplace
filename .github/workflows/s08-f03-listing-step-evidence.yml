@@ -36,7 +36,7 @@ jobs:
       - name: Verify isolated listing evidence (read-only, no approval)
         env:
           TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
-        run: node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 1
+        run: node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs progress
       - name: Verify postflight state transitions offline without broadcasting
         run: |
           set -euo pipefail
