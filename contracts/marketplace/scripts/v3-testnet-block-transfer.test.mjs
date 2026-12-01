@@ -39,7 +39,7 @@ function fixture(value=msg){
  const bitsB=BigInt("0x"+recipient.slice(2)).toString(2).padStart(256,"0");
  let common=0;while(bitsA[common]===bitsB[common])common++;
  // Construct HashmapAug fork: common short label, two child refs, augmented collection.
- const fork=common===0?beginCell().storeBit(0).storeBit(0):label(bitsA.slice(0,common));
+ const fork=common===0?beginCell().storeBit(0).storeBit(0):beginCell().storeBit(1).storeBit(0).storeUint(common,9).storeUint(BigInt("0b"+bitsA.slice(0,common)),common);
  // Remove the prefixed label: rebuild leaf using just remaining bits.
  const rebuild=(account,lt,entry)=>{
   const tree=leaf(BigInt(lt).toString(2).padStart(64,"0"),beginCell().storeRef(entry.cell));
