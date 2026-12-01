@@ -2,6 +2,8 @@ import { createHmac, createPrivateKey, createPublicKey, pbkdf2Sync, sign } from 
 import { Address, beginCell, Cell, Dictionary, toNano } from "@ton/core";
 import { keyPairFromSeed, mnemonicToPrivateKey } from "@ton/crypto";
 import { TonClient, WalletContractV5R1, internal } from "@ton/ton";
+import { buildV3SettlementStatement } from "./v3-settlement-statement.mjs";
+export { buildV3SettlementStatement } from "./v3-settlement-statement.mjs";
 
 const API = "https://testnet.toncenter.com/api/v2";
 const REFUND_OPCODE = 0x72730506;
@@ -37,21 +39,6 @@ export function deriveBip39TonWalletKeys(words) {
 
 function normalizeAddress(value) {
   return Address.parse(value).toRawString();
-}
-
-function uint256FromHex(value) {
-  if (typeof value !== "string" || value.trim() !== value) throw new Error("Invalid uint256 hash");
-  const normalized = value.replace(/^0x/i, "").toLowerCase();
-  if (/^[0-9a-f]{64}$/.test(normalized)) return BigInt("0x" + normalized);
-  // TON Center v2 returns transaction_id.hash in RFC 4648 Base64.
-  // Accept only a canonical 32-byte digest, never an arbitrary decoded payload.
-  if (/^[A-Za-z0-9+/]{43}=$/.test(value)) {
-    const bytes = Buffer.from(value, "base64");
-    if (bytes.length === 32 && bytes.toString("base64") === value) {
-      return BigInt("0x" + bytes.toString("hex"));
-    }
-  }
-  throw new Error("Invalid uint256 hash");
 }
 
 function transactionIsSuccessful(transaction, message) {
@@ -117,46 +104,6 @@ export function findReserveRefundReceipt(transactions, vaultAddress, expectedAmo
     }
   }
   return null;
-}
-
-export function buildV3SettlementStatement({
-  marketplace, vault, buyer, orderId, principal, operationId, queryId,
-  dispatchTransactionHash, dispatchMessageHash, receiptTransactionHash,
-  receiptMessageHash, masterchainSeqno, expiresAt, epoch,
-}) {
-  const identity = beginCell()
-    .storeAddress(Address.parse(marketplace))
-    .storeAddress(Address.parse(vault))
-    .storeAddress(Address.parse(buyer))
-    .storeUint(BigInt(orderId), 64)
-    .storeCoins(BigInt(principal))
-    .endCell();
-  const operation = beginCell()
-    .storeUint(BigInt(operationId), 64)
-    .storeUint(BigInt(queryId), 64)
-    .endCell();
-  const dispatch = beginCell()
-    .storeUint(uint256FromHex(dispatchTransactionHash), 256)
-    .storeUint(BigInt(dispatchMessageHash), 256)
-    .endCell();
-  const result = beginCell()
-    .storeUint(1, 8)
-    .storeUint(uint256FromHex(receiptTransactionHash), 256)
-    .storeUint(uint256FromHex(receiptMessageHash), 256)
-    .storeCoins(BigInt(principal))
-    .storeUint(BigInt(masterchainSeqno), 32)
-    .storeUint(BigInt(expiresAt), 64)
-    .storeUint(BigInt(epoch), 32)
-    .endCell();
-  return beginCell()
-    .storeUint(0x56523301, 32)
-    .storeUint(1, 16)
-    .storeInt(-3, 32)
-    .storeRef(identity)
-    .storeRef(operation)
-    .storeRef(dispatch)
-    .storeRef(result)
-    .endCell();
 }
 
 async function toncenter(path, params = {}) {

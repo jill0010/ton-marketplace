@@ -1,6 +1,6 @@
 // Offline settlement preparation; never broadcasts or reads wallet secrets.
 import { Cell, beginCell } from "@ton/core";
-import { buildV3SettlementStatement } from "./attest-v3-testnet-reserve-refund.mjs";
+import { buildV3SettlementStatement } from "./v3-settlement-statement.mjs";
 import { aggregateQuorum } from "./v3-independent-signing.mjs";
 
 export function prepareIndependentSettlement(fields) {
