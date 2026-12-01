@@ -118,6 +118,11 @@ jobs:
           # it cannot substitute for the pinned historical block proof.
           timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $NFT $MC" > evidence/nft-account-state.log 2>&1
           timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "runmethod $NFT $MC get_nft_data" > evidence/nft-getter-historical.log 2>&1
+          # Diagnostic-only: do not rely on remote getter exit code for ownership.
+          # Retrieve authenticated account data and VM transcript to distinguish
+          # a getter execution failure from a wrong-owner result.
+          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $NFT $MC" > evidence/nft-account-pinned-diagnostic.log 2>&1
+          grep -E 'account state is|code|data|hash' evidence/nft-account-pinned-diagnostic.log | tail -n 30 || true
           timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "runmethod $NFT get_nft_data" > evidence/nft-getter-latest.log 2>&1 || true
           cat evidence/nft-getter-historical.log
           python3 - <<'PY'
