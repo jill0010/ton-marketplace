@@ -40,3 +40,17 @@ For each signer **0, 1 and 2**, independently capture all the following **withou
 | S09 Mainnet release decision | **NO-GO** |
 
 This file is an acceptance checklist, not a completed acceptance form. No operator names, private material, attestations, or approvals are fabricated.
+
+## 2026-12-01 — Actual S07-09 on-chain Verifier incompatibility (read-only, BLOCKER)
+
+Actions [#46668649453](https://github.com/jill0010/ton-marketplace/actions/runs/46668649453), at commit `8d2aa365955fa57ee89d0661b3860d1b13880e16`, queried the **actual settled S07-09 order's** verifier `kQALNPtOZ5AIkaEwf4hoDTdJwgVttAwDq2ONZwuJTTzrZy-k` (raw `0:0b34fb4e67900891a1307f88680d3749c2056db40c03ab638d670b894d3ceb67`). Query completed; the workflow deliberately failed on policy mismatch, **not** RPC or build failure. Observed network `-3`, epoch `1`, threshold `2`, and public keys at indices 0–2 (unsigned decimal):
+
+- 0: `41342504511421031216359151772997008361520885874590610453802248433713791789750`
+- 1: `70196674598014218319300736070722549539525448612563048212591029421895869851173`
+- 2: `107081252761244582133121058092518624768332978352580661449874361986314605721472`
+
+The separately enrolled 2026-12-01 signer keys (indices 0, 1, 2) do **not** match the on-chain keys. Three different public keys or offline challenges cannot change an immutable on-chain validator set. Preserve the negative result; do not downgrade or falsify it to make CI green.
+
+**Source topology constraint:** `SettlementAttestationVerifierV3.tolk` has no validator-key/threshold/epoch rotation message. `ReserveCoordinatorV3.tolk` pins the Verifier in StateInit and has no setter; each per-order Vault pins its Verifier in StateInit. `MarketplaceReserveV3.tolk` permits the original Coordinator configuration only before the first order (`nextOrderId == 1` and `!coordinatorConfigured`). **Deploying only a fresh Verifier cannot rebind the existing settled Marketplace or its already-created Vaults.** The historical deployment script deliberately set `threshold: 2`, and its existing binding verifier also expects `2`; both are historical rather than 3/3 acceptance scripts.
+
+**Required engineering decision before any Testnet deployment:** devise an isolated **fresh** 3/3 Testnet candidate topology with the three new public keys, exact network/epoch/StateInit, immutable Marketplace↔Coordinator↔Verifier↔Vault bindings and no reuse of a settled order. Scope the candidate separately from S07-09 historical evidence and avoid claiming its success without new controlled testnet acceptance. Do not re-run the historical funded purchase/deploy workflow; it is permanently disabled. Any Testnet deployment or funded transaction requires separate explicit approval and wallet safety checks. No Mainnet transaction is authorized. F03-01 remains OPEN; F04 final artifact provenance and F05 focused review remain release blockers, S09 remains NO-GO.
