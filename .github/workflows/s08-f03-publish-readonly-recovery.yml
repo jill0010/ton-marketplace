@@ -1,0 +1,36 @@
+name: S08 F03 Submitted Publish Read-Only Recovery (No Transactions)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-publish-readonly-recovery.yml'
+      - 'contracts/marketplace/scripts/s08-f03-publish-readonly-recovery.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-listing-publish-evidence.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery-readonly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Setup pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Introspect published F03 product getter shapes and immutable IDs, READ ONLY
+        run: node contracts/marketplace/scripts/s08-f03-publish-readonly-recovery.mjs
+      - name: Reaffirm no funded transaction boundary
+        if: always()
+        run: |
+          echo 'Read-only recovery following prior Stage 4 TESTNET publish; no signer wallet or transaction broadcast.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Do not rerun Stage 4. No NFT transfer authorized. F03-01 OPEN / S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
