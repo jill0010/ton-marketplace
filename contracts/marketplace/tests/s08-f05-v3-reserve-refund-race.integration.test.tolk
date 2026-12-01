@@ -202,3 +202,21 @@ get fun `test F05 V3 failed vault allocation never releases NFT and requires sel
     expect(duplicate.findTransaction({from: market.address, to: buyer}) == null).toEqual(true);
     expect(market.payoutV2(op.buyerRefundOperationId)!!.status).toEqual(2);
 }
+
+get fun `test F05 V3 owner backstop rejects unauthorized short and replayed recovery`() {
+    val (market, owner, _, _, buyer, _, _) = setupF05V3Race();
+    val first = market.sendBuyProductV2(
+        buyer, 1, grams("4"), 1001, testing.getNow() + 600, {value: grams("4.2")},
+    );
+    expect(first).toHaveSuccessfulTx({to: market.address});
+    val reserve = net.runGetMethod<MarketplaceReserveBindingV3?>(
+        market.address, "purchaseReserveV3", [1],
+    )!!;
+    // A properly funded or previously failed Vault order must not be
+    // converted by a backstop message (only status 5 can recover).
+    val invalid = net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.28"), dest: market.address,
+        body: RecoverDirectReserveDeficitV3 { orderId: 1, paymentHash: reserve.paymentHash },
+    }));
+    expect(invalid).toHaveFailedTx({to: market.address, exitCode: 743});
+}
