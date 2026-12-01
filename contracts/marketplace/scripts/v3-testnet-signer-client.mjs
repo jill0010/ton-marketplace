@@ -6,10 +6,11 @@ import {resolve} from "node:path";
 import {inspectTestnetStatementBoc,assertApprovedStatement} from "./v3-testnet-statement-inspect.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
 import {corroborateSignerStatement} from "./v3-testnet-signer-evidence.mjs";
-const [indexArg,serverUrl,privateSeedPath,approvalPath]=process.argv.slice(2);
+import {inspectHistoricalRefundEvidence,readHistoricalRefundEvidenceFile} from "./v3-testnet-local-evidence-gate.mjs";
+const [indexArg,serverUrl,privateSeedPath,approvalPath,evidencePath]=process.argv.slice(2);
 const index=Number(indexArg);
-if(!/^[012]$/.test(indexArg??"")||!serverUrl||!privateSeedPath||!approvalPath) {
-  throw Error("Usage: node v3-testnet-signer-client.mjs <0|1|2> <https-relay-url> <private-seed-file> <independently-reviewed-approval-json>");
+if(!/^[012]$/.test(indexArg??"")||!serverUrl||!privateSeedPath||!approvalPath||!evidencePath||process.argv.length!==7) {
+  throw Error("Usage: node v3-testnet-signer-client.mjs <0|1|2> <https-relay-url> <private-seed-file> <independently-reviewed-approval-json> <local-refund-evidence-json>");
 }
 const base=new URL(serverUrl);
 if(base.protocol!=="https:"&&!(base.protocol==="http:"&&["localhost","127.0.0.1"].includes(base.hostname))) throw Error("HTTPS required for remote relay");
@@ -31,6 +32,14 @@ const target=tasks.find(t=>t.statementHash===approval.statementHash);
 if(!target) throw Error("No matching open task for locally approved statement");
 const inspected=inspectTestnetStatementBoc(target.statementBoc);
 assertApprovedStatement(inspected,approval,index);
+// The local, immutable historical evidence must exactly bind to the
+// coordinator's BOC. This remains a read-only comparison, NOT a substitute
+// for independent proof verification, key custody or human review.
+const localEvidence=readHistoricalRefundEvidenceFile(resolve(evidencePath));
+const checked=inspectHistoricalRefundEvidence(target.statementBoc,approval,localEvidence,index);
+if(!checked.historicalEvidenceFieldsMatched||checked.maySign!==false||
+   checked.cryptographicProofRevalidatedLocally!==false||checked.independentCustodyVerified!==false)
+  throw Error("Local testnet evidence gate not satisfied");
 // A fresh, direct read-only testnet query is required. It is an additional
 // consistency check, NOT a replacement for locally reviewed chain finality.
 const preflight=await corroborateSignerStatement(target.statementBoc);
