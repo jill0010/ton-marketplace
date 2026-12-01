@@ -94,11 +94,11 @@ jobs:
           }
           with open(os.environ['GITHUB_ENV'],'a') as env:
             for role,address in known.items():
-              match=re.findall(r'^F03_TESTNET_'+role+r'_ADDRESS:\\s*(\\S+)', log, re.M)
+              match=re.findall(r'^F03_TESTNET_'+role+r'_ADDRESS:\s*(\S+)', log, re.M)
               assert len(match)==1 and match[0]==address, 'StateInit address mismatch: '+role
-              hashes=re.findall(r'^F03_TESTNET_'+role+r'_CODE_HASH:\\s*(\\S+)',log,re.M)
+              hashes=re.findall(r'^F03_TESTNET_'+role+r'_CODE_HASH:\s*(\S+)',log,re.M)
               assert len(hashes)==1, 'Missing candidate code hash: '+role
-              env.write('F03_EXPECTED_'+role+'_CODE_HASH='+hashes[0]+'\\n')
+              env.write('F03_EXPECTED_'+role+'_CODE_HASH='+hashes[0]+'\n')
           assert 'F03_TESTNET_THRESHOLD: 3' in log and 'F03_TESTNET_RELEASE_GATE: NO_GO' in log
           print('PASS: pinned addresses and code hashes from fresh offline StateInit derivation.')
           PY
@@ -113,7 +113,7 @@ jobs:
           const res=await fetch(url,{headers:{'X-API-Key':process.env.TONCENTER_API_KEY},redirect:'error'});
           if(!res.ok) throw Error('TESTNET funding RPC unavailable');
           const data=await res.json();
-          if(data.ok!==true||!/^\\d+$/.test(String(data.result?.balance))) throw Error('Invalid funding response');
+          if(data.ok!==true||!/^\d+$/.test(String(data.result?.balance))) throw Error('Invalid funding response');
           if(BigInt(data.result.balance)<2000000000n) throw Error('Deployer needs at least 2 TESTNET TON; no transactions sent');
           console.log('PASS: deployer testnet balance >= 2 TON.');
           NODE
