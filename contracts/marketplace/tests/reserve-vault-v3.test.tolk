@@ -531,3 +531,102 @@ get fun `test production reserve recovers bounced verifier callback without dupl
     expect(productionReserveSubmit(vault, owner, statement, signatures)).toHaveFailedTx({ to: vault, exitCode: 768 });
     expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(grams("0.2"));
 }
+
+get fun `test reserve vault rich bounce restores only genuinely returned principal`() {
+    val (vault, _, _, marketplace, funder, _, _) = productionReserveSetup();
+    productionReserveFund(vault, funder);
+    productionReserveDispatch(vault, marketplace);
+    val buyer = testing.treasury("productionReserveBuyer").address;
+    val refund = ReserveRefundDispatchedV3 {
+        orderId: 1, operationId: 1, queryId: 1, amount: grams("0.2"),
+    };
+    // The sender of this isolated emulator bounce is the actual buyer.
+    val returned = createMessage({
+        bounce: false,
+        value: grams("0.19"),
+        dest: vault,
+        body: RichBounceBody {
+            originalBody: refund.toCell(),
+            originalInfo: RichBounceOriginalMsgInfo {
+                valueCoins: grams("0.2"), valueExtra: [],
+                createdLt: 0, createdAt: 0,
+            }.toCell(),
+            bouncedByPhase: 1,
+            exitCode: 777,
+            computePhase: null,
+        },
+    }).bounced();
+    val result = net.send(buyer, returned);
+    expect(result).toHaveBouncedTx({ from: buyer, to: vault });
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(4);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(grams("0.19"));
+    expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(0);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
+    // Replayed original bounce must not replenish principal twice.
+    val duplicate = net.send(buyer, returned);
+    expect(duplicate).toHaveBouncedTx({ from: buyer, to: vault });
+    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(grams("0.19"));
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(4);
+    // An exact topup is required to restore principal before retry.
+    expect(net.send(funder, createMessage({
+        bounce: BounceMode.RichBounce,
+        value: grams("0.04"), dest: vault,
+        body: TopUpReserveV3 {
+            orderId: 1, fundingId: 101, principalTopUp: grams("0.01"),
+        }.toCell(),
+    }))).toHaveSuccessfulTx({ to: vault });
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(1);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(grams("0.2"));
+    expect(net.send(marketplace, createMessage({
+        bounce: BounceMode.RichBounce,
+        value: grams("0.03"), dest: vault,
+        body: RetryReserveRefundV3 { orderId: 1 }.toCell(),
+    }))).toHaveSuccessfulTx({ to: vault });
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
+    expect(net.runGetMethod<uint64>(vault, "reserveVaultRetryCountV3")).toEqual(1);
+    expect(net.runGetMethod<uint64>(vault, "reserveVaultOperationV3")).toEqual(2);
+    expect(net.send(marketplace, createMessage({
+        bounce: false, value: grams("0.03"), dest: vault,
+        body: RetryReserveRefundV3 { orderId: 1 }.toCell(),
+    }))).toHaveFailedTx({ to: vault, exitCode: 765 });
+}
+
+get fun `test reserve vault ignores spoofed or mismatched refund bounces`() {
+    val (vault, _, owner, marketplace, funder, _, _) = productionReserveSetup();
+    productionReserveFund(vault, funder);
+    productionReserveDispatch(vault, marketplace);
+    val buyer = testing.treasury("productionReserveBuyer").address;
+    val attacker = testing.treasury("productionReserveAttacker").address;
+    val refund = ReserveRefundDispatchedV3 {
+        orderId: 1, operationId: 1, queryId: 1, amount: grams("0.2"),
+    };
+    val fake = createMessage({
+        bounce: false, value: grams("0.2"), dest: vault,
+        body: RichBounceBody {
+            originalBody: refund.toCell(),
+            originalInfo: RichBounceOriginalMsgInfo {
+                valueCoins: grams("0.2"), valueExtra: [], createdLt: 0, createdAt: 0,
+            }.toCell(),
+            bouncedByPhase: 1, exitCode: 777, computePhase: null,
+        },
+    }).bounced();
+    expect(net.send(attacker, fake)).toHaveBouncedTx({ from: attacker, to: vault });
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
+    val wrong = createMessage({
+        bounce: false, value: grams("0.2"), dest: vault,
+        body: RichBounceBody {
+            originalBody: ReserveRefundDispatchedV3 {
+                orderId: 1, operationId: 1, queryId: 99, amount: grams("0.2"),
+            }.toCell(),
+            originalInfo: RichBounceOriginalMsgInfo {
+                valueCoins: grams("0.2"), valueExtra: [], createdLt: 0, createdAt: 0,
+            }.toCell(),
+            bouncedByPhase: 1, exitCode: 777, computePhase: null,
+        },
+    }).bounced();
+    expect(net.send(buyer, wrong)).toHaveBouncedTx({ from: buyer, to: vault });
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(0);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(grams("0.2"));
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
+}
