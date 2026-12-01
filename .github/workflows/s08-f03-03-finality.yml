@@ -9,7 +9,7 @@ permissions:
 jobs:
   masterchain-proof:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Download pinned official testnet client
         run: |
@@ -38,7 +38,7 @@ jobs:
           test "$count" -gt 0
           for ((idx=0; idx<count; idx++)); do
             echo "Attempting official testnet liteserver index $idx of $count" | tee -a evidence/attempts.log
-            if timeout 330 ./lite-client -C testnet.json -i "$idx" -t 300 -c "$(cat evidence/command.txt)" > "evidence/server-$idx.log" 2>&1; then
+            if timeout 230 ./lite-client -C testnet.json -i "$idx" -t 210 -c "$(cat evidence/command.txt)" > "evidence/server-$idx.log" 2>&1; then
               cat "evidence/server-$idx.log"
               if grep -Eiq 'failed query:|fatal error executing|proof[^[:cntrl:]]*(invalid|error)|server version is too old' "evidence/server-$idx.log"; then
                 echo "Client reported a failure despite exit code 0; rejecting evidence" | tee -a evidence/attempts.log
@@ -65,8 +65,15 @@ jobs:
               exit 0
             fi
             cat "evidence/server-$idx.log"
-            if grep -Eiq 'timeout for adnl query|cannot get server version|connection.*(failed|timeout)|connection refused|network is unreachable' "evidence/server-$idx.log"; then
-              echo "Transport failure on server $idx; trying next official server" | tee -a evidence/attempts.log
+            if grep -Eiq 'timeout for adnl query|cannot get server version|connection.*(failed|timeout)|connection refused|network is unreachable|Error : 651 : cannot load state|block handle not in db' "evidence/server-$idx.log"; then
+              # This server cannot supply the necessary archived proof data.
+              # A different official server may retain the missing state.
+              # Never mark missing data as a valid proof.
+              if grep -Eiq 'block proof chain is invalid|error checking.*proof|invalid proof' "evidence/server-$idx.log"; then
+                echo "Actual proof validation error; fail closed" | tee -a evidence/attempts.log
+                exit 1
+              fi
+              echo "Transport/archive-state failure on server $idx; trying next official server" | tee -a evidence/attempts.log
               continue
             fi
             echo "Non-transport proof or command failure; fail closed" | tee -a evidence/attempts.log
