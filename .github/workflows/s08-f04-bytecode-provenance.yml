@@ -1,0 +1,99 @@
+name: S08 F04 Read-only Candidate Bytecode Provenance
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f04-bytecode-provenance.yml'
+      - 'contracts/marketplace/scripts/s08-f04-code-hashes.tolk'
+
+permissions:
+  contents: read
+
+jobs:
+  five-contract-code-hashes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - name: Checkout exact source commit (no persisted token)
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup pinned Acton toolchain action
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+      - name: Record candidate inputs and reject 2-of-3 release configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          printf '%s\n' "$GITHUB_SHA" > evidence/source-commit.txt
+          printf '%s\n' "$GITHUB_REF" > evidence/source-ref.txt
+          cp Acton.toml evidence/Acton.toml
+          sha256sum Acton.toml contracts/{MarketplaceReserveV3,NFTEscrowV2,ReserveCoordinatorV3,ReserveVaultV3,SettlementAttestationVerifierV3,types}.tolk scripts/deploy-v3-mainnet.tolk scripts/s08-f04-code-hashes.tolk > evidence/source-input-sha256.txt
+          if command -v acton >/dev/null 2>&1; then
+            (acton --version || true) > evidence/acton-version.txt 2>&1
+          fi
+          # These flags are retained as explicit NO-GO evidence, not masked.
+          node --input-type=module <<'NODE' > evidence/release-configuration.txt
+          import fs from 'node:fs';
+          const verifier = fs.readFileSync('contracts/SettlementAttestationVerifierV3.tolk','utf8');
+          const mainnet = fs.readFileSync('scripts/deploy-v3-mainnet.tolk','utf8');
+          const mainThreshold = /threshold:\s*(\d+)/.exec(mainnet)?.[1];
+          const verifierPermitsTwo = /storage\.threshold\s*>=\s*2/.test(verifier);
+          console.log('MAINNET_DEPLOY_THRESHOLD=' + (mainThreshold ?? 'UNKNOWN'));
+          console.log('VERIFIER_ACCEPTS_TWO_OF_THREE=' + verifierPermitsTwo);
+          console.log('RELEASE_GATE=NO_GO');
+          NODE
+      - name: Build existing candidate without deployment
+        run: acton build > evidence-build.log 2>&1
+      - name: Compile and compare five production code hashes in two independent invocations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          cp evidence-build.log evidence/acton-build.log
+          acton script scripts/s08-f04-code-hashes.tolk > evidence/build-code-hashes-1.log 2>&1
+          acton script scripts/s08-f04-code-hashes.tolk > evidence/build-code-hashes-2.log 2>&1
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          expected = ('MARKETPLACE','ESCROW','COORDINATOR','VAULT','VERIFIER')
+          def extract(filename):
+              s = pathlib.Path(filename).read_text(errors='replace')
+              s = re.sub(r'\x1b\[[0-9;]*m','',s)
+              hits = re.findall(r'F04_(MARKETPLACE|ESCROW|COORDINATOR|VAULT|VERIFIER)_CODE_HASH:\s*([^\s]+)',s)
+              assert len(hits) == 5, 'Must print precisely five real compiled hash outputs'
+              values = {}
+              for key, h in hits:
+                  assert key not in values, 'Duplicate code hash'
+                  assert re.fullmatch(r'(?:0x)?[a-fA-F0-9]{64}',h), f'Invalid TON cell hash: {key} {h}'
+                  values[key] = h.removeprefix('0x').lower()
+              assert set(values) == set(expected), 'Missing production contract hash'
+              return values
+          first = extract('evidence/build-code-hashes-1.log')
+          second = extract('evidence/build-code-hashes-2.log')
+          assert first == second, 'Non-reproducible code hashes across build invocations'
+          manifest = {
+              'source_commit': os.environ['GITHUB_SHA'],
+              'candidate_branch': os.environ['GITHUB_REF'],
+              'network_transactions': 0,
+              'deployment': False,
+              'release_approval': False,
+              'code_hashes_sha256_hex': first,
+              'reproducibility': 'same-run two independent Acton compilation invocations',
+              'historic_onchain_code_hash_comparison': 'NOT_ASSERTED',
+              'intended_mainnet_init_state_hash': 'NOT_ASSERTED'
+          }
+          pathlib.Path('evidence/manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n')
+          print(json.dumps({'source_commit':os.environ['GITHUB_SHA'],'hashes':first,'repeat_compilation_match':True,'release':'NO_GO'},sort_keys=True))
+          PY
+      - name: Archive reproducibility and release blocker evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f04-readonly-candidate-bytecode
+          path: contracts/marketplace/evidence/
+          if-no-files-found: warn
