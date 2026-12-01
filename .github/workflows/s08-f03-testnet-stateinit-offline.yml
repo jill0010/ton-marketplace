@@ -1,0 +1,72 @@
+name: S08 F03 Isolated 3-of-3 Testnet StateInit (Offline)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-testnet-stateinit-offline.yml'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-stateinit-offline.tolk'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  derive-testnet-stateinit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+      - name: Build locally (no wallet or network)
+        run: acton build
+      - name: Derive twice with the three enrolled public keys
+        env:
+          V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
+          V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
+          V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
+          V3_TESTNET_CANDIDATE_NONCE: '20261201'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/f03-testnet
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > evidence/f03-testnet/stateinit-1.log 2>&1 || { cat evidence/f03-testnet/stateinit-1.log; exit 1; }
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > evidence/f03-testnet/stateinit-2.log 2>&1 || { cat evidence/f03-testnet/stateinit-2.log; exit 1; }
+          python3 - <<'PY'
+          import json,os,pathlib,re
+          base=pathlib.Path('evidence/f03-testnet')
+          def parse(name):
+              raw=(base/name).read_text(errors='replace')
+              fields=re.findall(r'F03_TESTNET_(MARKETPLACE|ESCROW|VERIFIER|COORDINATOR)_(STATEINIT_HASH|ADDRESS):\s*(\S+)',raw)
+              assert len(fields)==8, f'Expected eight StateInit/address values, got {len(fields)}'
+              values={f'{contract}_{kind}':value for contract,kind,value in fields}
+              assert len(values)==8
+              for tag in ('F03_TESTNET_NETWORK_GLOBAL_ID: -3','F03_TESTNET_THRESHOLD: 3','F03_TESTNET_RELEASE_GATE: NO_GO'):
+                  assert tag in raw, f'Missing explicit check: {tag}'
+              for contract in ('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR'):
+                  n=int(values[f'{contract}_STATEINIT_HASH'])
+                  assert 0 < n < 2**256
+                  assert len(values[f'{contract}_ADDRESS'])>10
+              assert len({values[f'{x}_ADDRESS'] for x in ('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR')})==4
+              return values
+          first=parse('stateinit-1.log')
+          second=parse('stateinit-2.log')
+          assert first==second,'Non-deterministic StateInit for same inputs'
+          report={'source_commit':os.environ['GITHUB_SHA'],'network_global_id':-3,'threshold':3,'epoch':1,'candidate_nonce':20261201,'offline_only':True,'private_keys_used':False,'deployments':0,'chain_transactions':0,'release_approval':False,'deterministic':True,'stateinit':first}
+          (base/'manifest.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
+          print(json.dumps(report,indent=2,sort_keys=True))
+          PY
+      - name: Archive offline-only evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: s08-f03-3of3-testnet-stateinit
+          path: contracts/marketplace/evidence/f03-testnet/
+          if-no-files-found: warn
+          retention-days: 30
