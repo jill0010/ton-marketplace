@@ -188,6 +188,8 @@ fun onInternalMessage(in: InMessage) {
         }
         SubmitReserveAttestationV3 => {
             assert (in.senderAddress == funding.marketplace || in.senderAddress == storage.owner) throw 764;
+            // A returned bounce is already accounted for on-chain; an
+            // in-flight external attestation must not restore it a second time.
             assert (operation.status == 2 && balances.inFlight > 0) throw 768;
             val root = SettlementStatementRootV3.fromCell(msg.statement);
             val statementIdentity = root.identity.load();
@@ -303,6 +305,7 @@ fun onBouncedMessage(in: InMessageBounced) {
             in.senderAddress != parties.buyer ||
             operation.status != 2 || balances.inFlight <= 0 ||
             operation.dispatchMessageHash == 0 ||
+            operation.activeStatementHash != 0 ||
             refund.orderId != order.orderId ||
             refund.operationId != operation.operationId ||
             refund.queryId != operation.queryId ||
@@ -312,6 +315,9 @@ fun onBouncedMessage(in: InMessageBounced) {
         ) {
             return;
         }
+        // A bounce and an outstanding verifier statement must never race:
+        // existing signed attestations are only accepted while a statement is
+        // explicitly active, and the bounce path refuses that state.
         // Quarantine only the value actually returned. A deficient return
         // requires exact separately funded top-up before a bounded retry.
         balances.available = in.valueCoins;
