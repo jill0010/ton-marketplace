@@ -40,7 +40,7 @@ fun verifierStatement(
         .endCell();
 }
 
-fun verifierSetup(): (address, address, KeyPair, KeyPair, KeyPair) {
+fun verifierSetup(threshold: uint8 = 2): (address, address, KeyPair, KeyPair, KeyPair) {
     testing.setNow(1700000000);
     val owner = testing.treasury("verifierOwner").address;
     val marketplace = testing.treasury("statementMarketplace").address;
@@ -59,7 +59,7 @@ fun verifierSetup(): (address, address, KeyPair, KeyPair, KeyPair) {
             marketplace,
             networkGlobalId: -3,
             epoch: 4,
-            threshold: 2,
+            threshold,
             validatorKeys,
             consumedStatements: [],
         }.toCell(),
@@ -282,4 +282,48 @@ get fun `test verifier rejects expired redelivery and accepts freshly signed ren
     expect(
         net.runGetMethod<uint8>(verifier, "isSettlementStatementConsumed", [renewed.hash()]),
     ).toEqual(1);
+}
+
+
+get fun `test F03 isolated 3-of-3 verifier rejects 2 signatures and accepts exactly 3`() {
+    // This is an isolated TESTNET emulator deployment; the historical 2-of-3
+    // verifier and its already-settled orders are deliberately not reused.
+    val (verifier, vault, key0, key1, key2) = verifierSetup(3);
+    expect(net.runGetMethod<uint8>(verifier, "verifierThreshold", [])).toEqual(3);
+    expect(net.runGetMethod<int32>(verifier, "verifierNetwork", [])).toEqual(-3);
+    val statement = verifierStatement(vault);
+
+    // Two correct distinct signatures MUST NOT release a 3-of-3 statement.
+    expect(
+        verifierSend(vault, verifier, statement, verifierBundle(statement, key0, key1)),
+    ).toHaveFailedTx({ to: verifier, exitCode: 759 });
+    expect(
+        net.runGetMethod<uint8>(verifier, "isSettlementStatementConsumed", [statement.hash()]),
+    ).toEqual(0);
+
+    // Three correct signatures from three different pinned keys succeed.
+    val complete = verifierBundle(statement, key0, key1, key2);
+    expect(
+        verifierSend(vault, verifier, statement, complete),
+    ).toHaveSuccessfulTx<SettlementAttestationVerifiedV3>({ from: verifier, to: vault });
+    expect(
+        net.runGetMethod<uint8>(verifier, "isSettlementStatementConsumed", [statement.hash()]),
+    ).toEqual(1);
+
+    // Replaying a quorum after a verified acknowledgement is forbidden.
+    val owner = testing.treasury("verifierOwner").address;
+    expect(
+        net.send(
+            owner,
+            createMessage({
+                bounce: false,
+                value: grams("0.05"),
+                dest: verifier,
+                body: AcknowledgeSettlementAttestationV3 { statementHash: statement.hash() }.toCell(),
+            }),
+        ),
+    ).toHaveSuccessfulTx({ to: verifier });
+    expect(
+        verifierSend(vault, verifier, statement, complete),
+    ).toHaveFailedTx({ to: verifier, exitCode: 752 });
 }
