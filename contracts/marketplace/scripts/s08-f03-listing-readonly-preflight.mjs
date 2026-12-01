@@ -1,6 +1,6 @@
 // F03 isolated Treasury-seller listing: live TESTNET observation only.
 // Never opens wallets, reads mnemonic, signs, or broadcasts a transaction.
-import {Address,Cell} from '@ton/core';
+import {Address,Cell,beginCell} from '@ton/core';
 import {pathToFileURL} from 'node:url';
 import {F03_CANDIDATES,validateF03Candidates} from './s08-f03-testnet-account-preflight.mjs';
 import {normalizeV3TestnetAddress,parseV3ContractCode} from './verify-v3-testnet.mjs';
@@ -106,12 +106,19 @@ export async function observeF03Listing({fetcher=fetch,apiKey=process.env.TONCEN
     return normalizeV3TestnetAddress(addr.toRawString());
   }
   const nft={initialized:decodeV3IntegerGetter([nftData[0]]),index:decodeV3IntegerGetter([nftData[1]]),collection:decodeStackAddress(nftData[2]),owner:decodeStackAddress(nftData[3])};
-  // These read-only calls use a TON Center null stack entry for an unallocated NFT ID.
-  // Unexpected decoded types or a failed getter stop rather than imply absence.
-  const noReservation=[[ 'escrow','assetEscrowIdV2' ],['marketplace','assetProductIdV2']];
-  for(const [role,method] of noReservation){
-    const stack=await getter(role,method,[['tvm.Slice',Buffer.from(new Cell().asSlice().toString()).toString('base64')]]);
-    getters[role+'.'+method]=JSON.stringify(stack);
+  // TON Center v2 accepts a serialized TVM slice holding the NFT address.
+  // Encode a canonical 267-bit address slice rather than passing a textual value.
+  const addressSlice=beginCell().storeAddress(Address.parse(F03_LISTING_NFT)).endCell().toBoc().toString('base64');
+  for(const [role,method] of [['escrow','assetEscrowIdV2'],['marketplace','assetProductIdV2']]){
+    const stack=await getter(role,method,[['tvm.Slice',addressSlice]]);
+    if(stack.length!==1)throw Error('Optional asset ID result malformed: '+role+'.'+method);
+    const [kind,value]=stack[0];
+    if(kind==='null'){getters[role+'.'+method]='null';continue;}
+    if(kind!=='num')throw Error('Unexpected optional asset ID type: '+role+'.'+method);
+    const id=decodeV3IntegerGetter(stack);
+    // TON nullable uint64 is typically encoded with null as a null stack item;
+    // never assume numeric zero is safe or unused.
+    getters[role+'.'+method]=id.toString();
   }
   const result=checkF03ListingSnapshot({addresses,accounts,getters,nft});
   return {networkGlobalId:-3,accounts,nft:{initialized:nft.initialized.toString(),index:nft.index.toString(),collection:nft.collection,owner:nft.owner},getters,...result};
