@@ -1,5 +1,8 @@
 # S08-05 — Autonomous settlement design decision (2026-12-01)
 
+> **SUPERSEDED — 2026-12-01.** The owner explicitly abandoned this temporary autonomous-settlement proposal and restored mandatory independent 3/3 settlement attestation as the development baseline. All proposed implementation steps and signer-enrollment suspension below are historical, not active instructions. Preserve historical evidence and S01–S10. F03-01 remains open pending operational custody, independent evidence review and exact on-chain binding. No mainnet approval or deployment authorization.
+
+
 Status: DESIGN / NO-GO. Owner requested 24/7 customer-driven trading without external signer dependency. Preserve S01–S10 and Marketplace V3 product scope. Suspend F03-01 operational signer onboarding; do not mark it passed. Existing deployed contracts and historical evidence remain unchanged.
 
 ## Corrected source baseline
