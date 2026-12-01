@@ -69,8 +69,14 @@ jobs:
               values = {}
               for key, h in hits:
                   assert key not in values, 'Duplicate code hash'
-                  assert re.fullmatch(r'(?:0x)?[a-fA-F0-9]{64}',h), f'Invalid TON cell hash: {key} {h}'
-                  values[key] = h.removeprefix('0x').lower()
+                  if re.fullmatch(r'[0-9]+', h):
+                      n = int(h, 10)
+                  elif re.fullmatch(r'(?:0x)?[a-fA-F0-9]{64}', h):
+                      n = int(h.removeprefix('0x'), 16)
+                  else:
+                      raise AssertionError(f'Invalid TON cell hash: {key} {h}')
+                  assert 0 <= n < (1 << 256), f'Out-of-range TON cell hash: {key}'
+                  values[key] = f'{n:064x}'
               assert set(values) == set(expected), 'Missing production contract hash'
               return values
           first = extract('evidence/build-code-hashes-1.log')
