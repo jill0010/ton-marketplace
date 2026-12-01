@@ -7,13 +7,14 @@ export function prepareIndependentSettlement(fields) {
   const statement = buildV3SettlementStatement(fields);
   return { statementBoc: statement.toBoc().toString("base64"), statementHash: statement.hash().toString("hex") };
 }
-export function assembleIndependentSettlement(prepared, trustedKeys, packets, now = Math.floor(Date.now() / 1000)) {
+export function assembleIndependentSettlement(prepared, trustedKeys, packets, now = Math.floor(Date.now() / 1000), expectedNetworkGlobalId = -3) {
   const cells = Cell.fromBoc(Buffer.from(prepared.statementBoc, "base64"));
   if (cells.length !== 1) throw new Error("Expected one statement");
   const statement = cells[0];
   if (statement.hash().toString("hex") !== prepared.statementHash) throw new Error("Statement hash mismatch");
   const root = statement.beginParse();
-  if (root.loadUint(32) !== 0x56523301 || root.loadUint(16) !== 1 || root.loadInt(32) !== -3) throw new Error("Testnet statement required");
+  if (expectedNetworkGlobalId !== -3 && expectedNetworkGlobalId !== -239) throw new Error("Unsupported network");
+  if (root.loadUint(32) !== 0x56523301 || root.loadUint(16) !== 1 || root.loadInt(32) !== expectedNetworkGlobalId) throw new Error("Settlement network mismatch");
   root.loadRef(); root.loadRef(); root.loadRef();
   const result = root.loadRef().beginParse();
   root.endParse();
