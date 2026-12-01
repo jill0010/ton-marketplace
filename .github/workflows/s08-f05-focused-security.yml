@@ -1,0 +1,75 @@
+name: S08 F05 Focused Marketplace Escrow Security Regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f05-focused-security.yml'
+      - 'contracts/marketplace/contracts/MarketplaceReserveV3.tolk'
+      - 'contracts/marketplace/contracts/NFTEscrowV2.tolk'
+      - 'contracts/marketplace/tests/marketplace-v2-failure-compensation.integration.test.tolk'
+      - 'contracts/marketplace/tests/marketplace-v2-official-item-transfer.integration.test.tolk'
+      - 'contracts/marketplace/tests/nftescrow-v2-release.integration.test.tolk'
+      - 'contracts/marketplace/tests/nftescrow-v2-release-failure-callback.integration.test.tolk'
+permissions:
+  contents: read
+jobs:
+  focused-security-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - name: Checkout candidate without credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup pinned Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+      - name: Record review inputs and fail-closed source invariants
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          printf '%s\n' "$GITHUB_SHA" > evidence/review-source-sha.txt
+          sha256sum Acton.toml contracts/{MarketplaceReserveV3,NFTEscrowV2,types}.tolk tests/{marketplace-v2-failure-compensation.integration,marketplace-v2-official-item-transfer.integration,nftescrow-v2-release.integration,nftescrow-v2-release-failure-callback.integration}.test.tolk > evidence/focused-input-sha256.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          m=Path('contracts/MarketplaceReserveV3.tolk').read_text()
+          e=Path('contracts/NFTEscrowV2.tolk').read_text()
+          constraints={
+            'release sender is escrow': 'in.senderAddress == storage.escrow',
+            'purchase exact reserve amount': 'product.price + grams("0.2")',
+            'reserve allocation receiver authorized': 'in.senderAddress == purchase.coordinator',
+            'no permissionless repeat buyer principal': 'Never dispatch a second buyer refund',
+            'escrow release sender is marketplace': 'in.senderAddress == storage.marketplace',
+            'NFT transfer callback verifies sender': 'in.senderAddress == record.nftItem',
+            'escrow duplicate release idempotency': 'pending.toCell().hash() == callback.toCell().hash()',
+          }
+          for name,expected in constraints.items():
+            source=e if name.startswith('escrow') or name.startswith('NFT') else m
+            assert expected in source, name
+            print('PASS static invariant:',name)
+          PY
+      - name: Compile existing production contracts
+        run: acton build > evidence/build.log 2>&1
+      - name: Run existing NFT custody and purchase compensation emulation
+        run: |
+          set -euo pipefail
+          acton test > evidence/acton-tests.log 2>&1
+          cat evidence/acton-tests.log
+          if grep -Eiq '(^|[^a-z])(failed|failure|error)([^a-z]|$)' evidence/acton-tests.log; then
+            echo 'Review test output contains a failure indicator' >&2
+            exit 1
+          fi
+      - name: Document evidence limitations
+        if: always()
+        run: |
+          printf '%s\n' 'F05 regressions cover existing local emulator assertions only.' 'They do not establish current NFT ownership via authenticated getter, independent payout receipt for future orders, or operational validator separation.' 'F05 and S09 remain NO-GO pending the focused release findings.' > evidence/scope-limits.txt
+      - name: Upload review evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f05-focused-security-regression
+          path: contracts/marketplace/evidence/
+          if-no-files-found: warn
