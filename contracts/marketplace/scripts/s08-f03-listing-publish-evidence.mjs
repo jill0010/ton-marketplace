@@ -15,13 +15,28 @@ function decodeSingleUInt(stack,label){
  if(!Array.isArray(stack)||stack.length!==1)throw Error(label+' getter stack length mismatch');
  return decodeV3IntegerGetter(stack);
 }
+// Read-only TON Center getters can be throttled; serialize concurrent
+// observations and retry ONLY safe RPC reads (never any funded script).
+let rpcQueue=Promise.resolve();
 async function rpc(endpoint,payload,fetcher,apiKey){
- const headers={'Content-Type':'application/json',...(apiKey?{'X-API-Key':apiKey}:{})};
- const result=await fetcher(ENDPOINT+endpoint,{method:'POST',headers,body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(20000)});
- if(!result.ok)throw Error('Testnet RPC HTTP '+result.status);
- const response=await result.json();
- if(response.ok!==true||!response.result)throw Error('Invalid Testnet RPC response');
- return response.result;
+ const job=rpcQueue.then(async()=>{
+  const headers={'Content-Type':'application/json',...(apiKey?{'X-API-Key':apiKey}:{})};
+  for(let attempt=0;attempt<5;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,950));
+   const result=await fetcher(ENDPOINT+endpoint,{method:'POST',headers,body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(20000)});
+   if([429,500,502,503,504].includes(result.status)&&attempt<4){
+    await new Promise(resolve=>setTimeout(resolve,Math.min(2000*2**attempt,12000)));
+    continue;
+   }
+   if(!result.ok)throw Error('Testnet RPC HTTP '+result.status);
+   const response=await result.json();
+   if(response.ok!==true||!response.result)throw Error('Invalid Testnet RPC response');
+   return response.result;
+  }
+  throw Error('Testnet read-only RPC retry exhausted');
+ });
+ rpcQueue=job.catch(()=>{});
+ return job;
 }
 function decodeNullableUint(stack,label){
  if(!Array.isArray(stack)||stack.length!==1)throw Error(label+' malformed stack');
