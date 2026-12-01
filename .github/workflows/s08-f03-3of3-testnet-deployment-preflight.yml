@@ -69,6 +69,9 @@ jobs:
               assert 'threshold: 2,' not in source
               assert 'V3_RESUME_EXISTING' not in source
               assert 'buy-v3-production-testnet-fixture' not in source
+              assert 'assert (false) throw 821;' in source, 'Deployment guard must remain hard-blocked until same-run safety linkage is implemented'
+              assert source.index('assert (false) throw 821;') < source.index('val marketDeploy ='), 'Hard-block must precede the FIRST broadcast'
+              assert 'V3_F03_TESTNET_BROADCAST_SAFETY_ACCEPTED' in source
           print('PASS: isolated 3/3 candidate preflight (no wallet, no transactions)')
           PY
 
