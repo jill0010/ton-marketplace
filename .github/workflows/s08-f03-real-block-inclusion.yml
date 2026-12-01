@@ -30,20 +30,60 @@ jobs:
           export MC='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
           export SHARD='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
           export ACCOUNT='0:853eb6d980aa0f8199410a6583c568327c725d4b5f3eaef904f8f92bce509c19'
-          node --input-type=module <<'JS' | tee evidence/masterchain-shard-anchor.json
-          import {verifyTestnetShardAccount} from './contracts/marketplace/scripts/v3-testnet-shard-proof.mjs';
-          const mc=process.env.MC.split(':');
-          const result=verifyTestnetShardAccount({
-            binary:process.cwd()+'/lite-client',config:process.cwd()+'/testnet.json',
-            masterchainSeqno:98360221,
-            masterchainRootHash:mc[1],masterchainFileHash:mc[2],
-            shardBlock:process.env.SHARD,account:process.env.ACCOUNT,serverIndex:6
-          });
-          if(!result.masterchainProofVerified||!result.shardDescriptorChecked||
-             result.shardBlock!==process.env.SHARD||result.maySign!==false)
-            throw Error('Historical Masterchain -> shard proof not verified');
-          console.log(JSON.stringify(result,null,2));
+          # Exact source was independently authenticated from the testnet
+          # checkpoint by Actions #46556234701. Revalidate a short backward
+          # proof to the historical anchor in THIS run, without skipping checks.
+          export SOURCE='(-1,8000000000000000,98361604):4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E'
+          verified=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/historical-masterchain-$i.log"
+            if timeout 70 ./lite-client -C testnet.json -i "$i" -t 55 -c "blkproofchain $SOURCE $MC" > "$log" 2>&1; then
+              if LOG_FILE="$log" node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          const log=readFileSync(process.env.LOG_FILE,'utf8');
+          assertCompleteProof(log,process.env.MC);
           JS
+              then
+                echo "$i" > evidence/verified-masterchain-server.txt
+                verified=true
+                break
+              fi
+            fi
+            if grep -Eiq 'block proof chain is invalid|proof.*invalid|error checking.*proof' "$log"; then
+              echo "Invalid historical Masterchain proof: rejecting"
+              exit 1
+            fi
+          done
+          test "$verified" = true
+          # Verify an exact Masterchain -> shard descriptor and account state.
+          # Never accept an arbitrary shard head or an incomplete proof.
+          verified=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/historical-shard-$i.log"
+            if timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $ACCOUNT $MC" > "$log" 2>&1; then
+              if LOG_FILE="$log" node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {assertShardAccountProof} from './contracts/marketplace/scripts/v3-testnet-shard-proof.mjs';
+          const proof=assertShardAccountProof(readFileSync(process.env.LOG_FILE,'utf8'),{
+            account:process.env.ACCOUNT,masterchainBlock:process.env.MC,
+            shardBlock:process.env.SHARD
+          });
+          if(!proof.shardDescriptorChecked||proof.maySign!==false)throw Error('Shard proof not confirmed');
+          JS
+              then
+                echo "$i" > evidence/verified-shard-server.txt
+                verified=true
+                break
+              fi
+            fi
+            if grep -Eiq 'shard configuration mismatch|error in shard configuration|invalid proof|error checking.*proof' "$log"; then
+              echo "Invalid shard proof: rejecting"
+              exit 1
+            fi
+          done
+          test "$verified" = true
+          printf '%s\\n' 'Authenticated: previously pinned checkpoint -> MC 98361604 -> MC 98360221 -> exact shard 103540951' > evidence/anchor-result.txt
       - name: Retrieve exact historical shard block and verify transaction cells
         run: |
           set -euo pipefail
