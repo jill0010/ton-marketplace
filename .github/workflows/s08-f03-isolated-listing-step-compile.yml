@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/s08-f03-isolated-listing-step-compile.yml'
       - 'contracts/marketplace/scripts/s08-f03-isolated-listing-step.tolk'
+      - '.github/workflows/s08-f03-isolated-collection-manual-testnet.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,6 +37,31 @@ jobs:
           assert 'throw 981;' in text
           print('PASS: single step operation and closed NFT transfer gate')
           PY
+      - name: Assert manual TESTNET workflow is explicitly authorized and one-step only
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          text = Path('../../.github/workflows/s08-f03-isolated-collection-manual-testnet.yml').read_text()
+          required = [
+              'workflow_dispatch:', 'type: choice', "'1'", "'2'", "'3'",
+              'approve_one_testnet_transaction', 'acknowledge_no_retry',
+              'confirm_not_nft_transfer', "github.run_attempt == 1",
+              "'refs/heads/feature/reserve-refund-v3-audit'",
+              'concurrency:', 'cancel-in-progress: false',
+              'environment: testnet', 'TESTNET_DEPLOYER_MNEMONIC',
+              'V3_F03_NETWORK_GLOBAL_ID:', 'F03_LISTING_STEP:',
+              's08-f03-listing-step-evidence.mjs "$F03_LISTING_STEP"',
+              's08-f03-listing-step-evidence.mjs postflight "$F03_LISTING_STEP"',
+              'acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet',
+              'rm -f wallets.toml',
+          ]
+          for item in required:
+              assert item in text, 'Missing manual workflow protection: ' + item
+          assert 'on:\\n  push:' not in text, 'Funded workflow must never run on push'
+          assert 'for role in' not in text, 'Funded workflow must not chain unrelated sends'
+          print('PASS: manual TESTNET only, one-operation explicit approval, postflight, no retry')
+          PY
+
       - name: Compile script, verify approval gate blocks before wallet
         env:
           F03_LISTING_APPROVED: 'false'
