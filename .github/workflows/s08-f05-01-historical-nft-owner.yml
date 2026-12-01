@@ -108,39 +108,41 @@ jobs:
             if grep -Eiq 'shard configuration mismatch|error in shard configuration|invalid proof|error checking.*proof' "$log"; then exit 1; fi
           done
           test "$verified" = true
-      - name: Read historical NFT state and getter transcript
+      - name: Verify authenticated historical NFT owner against independent getter and pinned code
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
         run: |
           set -euo pipefail
+          mkdir -p evidence
           MC='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
           NFT='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764'
           i="$(cat evidence/verified-recipient-server.txt)"
-          # Capture both historical and latest reads. Latest is diagnostic only:
-          # it cannot substitute for the pinned historical block proof.
-          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $NFT $MC" > evidence/nft-account-state.log 2>&1
-          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "runmethod $NFT $MC get_nft_data" > evidence/nft-getter-historical.log 2>&1
-          # Diagnostic-only: do not rely on remote getter exit code for ownership.
-          # Retrieve authenticated account data and VM transcript to distinguish
-          # a getter execution failure from a wrong-owner result.
-          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $NFT $MC" > evidence/nft-account-pinned-diagnostic.log 2>&1
-          grep -E 'account state is|code|data|hash' evidence/nft-account-pinned-diagnostic.log | tail -n 30 || true
-          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "runmethod $NFT get_nft_data" > evidence/nft-getter-latest.log 2>&1 || true
-          cat evidence/nft-getter-historical.log
-          python3 - <<'PY'
-          from pathlib import Path
-          import re,sys
-          historical=Path('evidence/nft-getter-historical.log').read_text(errors='replace')
-          latest=Path('evidence/nft-getter-latest.log').read_text(errors='replace')
-          def outcome(text):
-              return re.findall(r'(?m)^result:\s*(success|error\s+\d+)\s*$',text)
-          print('F05-01 pinned historical getter outcomes:',outcome(historical))
-          print('F05-01 latest getter outcomes (diagnostic only):',outcome(latest))
-          if outcome(historical)!=['success']:
-              print('F05-01 NOT ACCEPTED: historical NFT get_nft_data failed or was ambiguous')
-              sys.exit(1)
-          print('F05-01 historical getter executed; owner/code-hash independent verification still required')
-          PY
+          # Historical NFT state is authenticated by the successful MC and
+          # exact shard account steps above; no fallback to latest state.
+          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $NFT $MC" > evidence/nft-account-pinned.log 2>&1
+          node --input-type=module <<'JS'
+          import {writeFileSync} from 'node:fs';
+          if(!process.env.TONCENTER_API_KEY)throw Error('Missing testnet read-only API key');
+          const address='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764';
+          async function call(method,body){
+            const response=await fetch('https://testnet.toncenter.com/api/v2/'+method,{
+              method:'POST',headers:{'content-type':'application/json','X-API-Key':process.env.TONCENTER_API_KEY},
+              body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
+            if(!response.ok)throw Error(method+' HTTP '+response.status);
+            return response.json();
+          }
+          const [getter,accountInfo]=await Promise.all([
+            call('runGetMethod',{address,method:'get_nft_data',stack:[]}),
+            call('getAddressInformation',{address})
+          ]);
+          writeFileSync('evidence/provider-current.json',JSON.stringify({ok:getter.ok,result:getter.result,accountInfo},null,2));
+          JS
+          HISTORICAL_NFT_ACCOUNT_LOG=evidence/nft-account-pinned.log \
+          NFT_GETTER_RPC_JSON=evidence/provider-current.json \
+          node contracts/marketplace/scripts/v3-testnet-historical-nft-owner-evidence.mjs | tee evidence/owner-evidence.json
+          echo 'F05-01 historical owner-cell proof matched the buyer at a pinned testnet block; no NFT-transfer-message finality, general policy release or mainnet approval is implied.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: f05-01-historical-nft-owner-discovery
+          name: f05-01-historical-nft-owner-attested
           path: evidence/
