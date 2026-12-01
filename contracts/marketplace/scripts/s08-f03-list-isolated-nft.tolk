@@ -1,7 +1,9 @@
+import "@acton/build"
 import "@acton/env"
 import "@acton/io"
 import "@acton/emulation/network"
 import "@acton/emulation/scripts"
+import "@contracts/types"
 import "@wrappers/MarketplaceV2.gen"
 import "@wrappers/NFTEscrowV2.gen"
 import "list-testnet-nft-fixture"
@@ -34,7 +36,7 @@ fun main() {
     assert (escrow.assetEscrowIdV2(nft) == null) throw 978;
     val code = parseCellFromHex("b5ee9c720101010100230008420291d9e2ac169fc785ce00de0a81af27622b9b7d1764415c775e7e50c03ce98aa2");
     val cfg = beginCell().storeUint(1, 256).storeAddress(collection).endCell();
-    val state: ContractState = { code, data: beginCell().storeRef(cfg).storeUint(0, 1).endCell() };
+    val state: ContractState = { code: code, data: beginCell().storeRef(cfg).storeUint(0, 1).endCell() };
     assert (AutoDeployAddress { workchain: 0, stateInit: state }.calculateAddress() == nft) throw 979;
     listTestFixture(marketplace, escrow, seller.address, nft, collection, admin.address, 1);
     println("F03_ISOLATED_LISTING_COMPLETE");
