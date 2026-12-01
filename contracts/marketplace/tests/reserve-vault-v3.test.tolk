@@ -235,9 +235,11 @@ get fun `test production reserve vault rejects cross-network quorum proof`() {
     val dispatchMessageHash = net.runGetMethod<uint256>(vault, "reserveVaultDispatchMessageHashV3");
     val statement = productionReserveStatement(vault, marketplace, buyer, 1, 1, 1, grams("0.2"), dispatchMessageHash, -3);
     val signatures = productionReserveSignatures(statement, key0, key1);
-    expect(productionReserveSubmit(vault, owner, statement, signatures)).toHaveSuccessfulTx({ to: vault });
+    expect(productionReserveSubmit(vault, owner, statement, signatures)).toHaveFailedTx({ to: vault, exitCode: 769 });
     expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
     expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(grams("0.2"));
+    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(0);
 }
 
 get fun `test production reserve vault quarantines returned principal and requires exact topup before one retry`() {
