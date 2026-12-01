@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildV3SettlementStatement } from "./v3-settlement-statement.mjs";
+import { beginCell } from "@ton/core";
 import { corroborateSignerStatement } from "./v3-testnet-signer-evidence.mjs";
 
 const now = 1796100000;
