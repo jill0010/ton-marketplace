@@ -1,0 +1,69 @@
+name: S08 F03-03b Authenticated Masterchain Shard Descriptor
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f03-03b-shard-anchor.yml']
+permissions:
+  contents: read
+jobs:
+  authenticated-shard-reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Fetch checksum-pinned official TON Lite Client and testnet config
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          c=json.load(open("testnet.json"))
+          p=c["validator"]["init_block"]
+          assert (p["seqno"],p["root_hash"],p["file_hash"]) == (58834988,"jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=","iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=")
+          assert len(c["liteservers"]) > 6
+          PY
+      - name: Verify shard descriptor anchored to previously authenticated Masterchain block
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          # This exact Masterchain block was independently verified from a
+          # checkpoint by S08 F03-03a run 46556234701.
+          mc='(-1,8000000000000000,98361604):4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E'
+          # Official lite-client "getaccount" validates the shard proof
+          # using block::AccountState::validate -> check_shard_proof.
+          # It additionally validates the account-state proof.
+          # This proves ONLY the MC state -> referenced top shard block;
+          # the historical target at seqno 103540951 still needs ancestry.
+          acct='0:853eb6d980aa0f8199410a6583c568327c725d4b5f3eaef904f8f92bce509c19'
+          ok=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/server-$i.log"
+            if timeout 70 ./lite-client -C testnet.json -i "$i" -t 55 -c "getaccount $acct $mc" > "$log" 2>&1; then
+              if grep -Fq "with respect to blocks $mc and " "$log" && grep -Eq 'account state is |account state is empty' "$log" && ! grep -Eiq 'cannot deserialize|proof.*(invalid|error)|shard configuration mismatch|error in shard configuration|fatal error|mismatch|failed query:' "$log"; then
+                sed -n '/got account state for /p;/account state is /p' "$log" | head -n 4
+                echo "$i" > evidence/verified-server-index.txt
+                ok=true
+                break
+              fi
+            fi
+            if grep -Eiq 'proof.*(invalid|error)|shard configuration mismatch|error in shard configuration|transaction hash mismatch' "$log"; then
+              echo "Cryptographic proof rejected by official client; failing closed"
+              exit 1
+            fi
+          done
+          if [ "$ok" != true ]; then
+            echo 'No authenticated MC-to-shard descriptor could be retrieved; not verified'
+            exit 1
+          fi
+          echo 'PASS: verified Masterchain-to-returned-shard-head descriptor and account state proofs.'
+          echo 'OPEN: target shard block 103540951 -> authenticated shard head ancestry.'
+      - name: Archive raw client evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f03-03b-masterchain-shard-descriptor
+          path: evidence/
+          if-no-files-found: warn
