@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   F03_CANDIDATES, F03_TESTNET_ENDPOINT,
-  validateF03Candidates, inspectF03Account, preflightF03TestnetAccounts, requireF03DeploymentPreflight, validateF03DeploymentIdentity, F03_MANIFEST,
+  validateF03Candidates, inspectF03Account, preflightF03TestnetAccounts, requireF03DeploymentPreflight, requireF03SameRunPreflight, validateF03DeploymentIdentity, F03_MANIFEST,
 } from "./s08-f03-testnet-account-preflight.mjs";
 
 const ok = (result) => ({ ok: true, json: async () => ({ ok: true, result }) });
@@ -78,4 +78,14 @@ test("F03 deployment intent cannot escape exact manifest or authorize a broadcas
     {...intent, sourceCommit: "0".repeat(40)},
     {...intent, addresses: {...F03_CANDIDATES, verifier: F03_CANDIDATES.marketplace}},
   ]) assert.throws(() => validateF03DeploymentIdentity(tampered));
+});
+
+test("F03 same-run preflight rejects stale or foreign execution snapshots", async () => {
+  const report=await preflightF03TestnetAccounts(F03_CANDIDATES, async()=>ok(empty));
+  const current={...report,runId:"12345",checkedAtMs:100000};
+  assert.equal(requireF03SameRunPreflight(current,"12345",110000).broadcastApproved,false);
+  assert.throws(()=>requireF03SameRunPreflight(current,"other",110000),/Stale or wrong-run/);
+  assert.throws(()=>requireF03SameRunPreflight(current,"999",110000),/Stale or wrong-run/);
+  assert.throws(()=>requireF03SameRunPreflight(current,"12345",131000),/Stale or wrong-run/);
+  assert.throws(()=>requireF03SameRunPreflight({...current,checkedAtMs:120000},"12345",110000),/Stale or wrong-run/);
 });
