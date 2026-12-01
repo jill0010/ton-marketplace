@@ -45,6 +45,7 @@ jobs:
           const mainThreshold = /threshold:\s*(\d+)/.exec(mainnet)?.[1];
           const verifierPermitsTwo = /storage\.threshold\s*>=\s*2/.test(verifier);
           console.log('MAINNET_DEPLOY_THRESHOLD=' + (mainThreshold ?? 'UNKNOWN'));
+          if (mainThreshold !== '3') throw new Error('Mainnet verifier must require exactly 3-of-3 signatures');
           console.log('VERIFIER_ACCEPTS_TWO_OF_THREE=' + verifierPermitsTwo);
           console.log('RELEASE_GATE=NO_GO');
           NODE
