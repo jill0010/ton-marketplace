@@ -82,6 +82,18 @@ export function verifyF03CollectionStep(step,collectionEvidence){
  if(step===4 && (status!==1||itemKind!==3||itemHash!==HASH))throw Error('Step 4 requires enabled collection with exact Item Code');
  return {step,collectionStateVerified:true,transactionAuthorized:false};
 }
+// Post-operation proof: compare the observed storage to the expected state of the
+// particular operation. This is separate from readiness for the NEXT operation.
+// No status is inferred from a wallet submission or a successful runner exit.
+export function verifyF03CollectionPostflight(step,collectionEvidence){
+ if(!Number.isInteger(step)||step<1||step>3)throw Error('Invalid F03 postflight step');
+ if(!collectionEvidence||collectionEvidence.schemaVerified!==true||collectionEvidence.nextEscrowId!=='1')throw Error('Missing valid Escrow collection storage proof');
+ const {status,itemKind,itemHash}=collectionEvidence;
+ if(step===1 && (status!==2||itemKind!==null||itemHash!==null))throw Error('Step 1 pause not observed on-chain');
+ if(step===2 && (status!==2||itemKind!==3||itemHash!==HASH))throw Error('Step 2 item code not observed on-chain');
+ if(step===3 && (status!==1||itemKind!==3||itemHash!==HASH))throw Error('Step 3 collection activation not observed on-chain');
+ return {step,postflightObserved:true,transactionAuthorized:false,noTransactionSent:true};
+}
 export async function readOnlyF03ListingEvidence(step,{fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
  if(!Number.isInteger(step)||step<1||step>4)throw Error('Invalid F03 step');
  // Every step remains read-only here: approval is deliberately separate.
