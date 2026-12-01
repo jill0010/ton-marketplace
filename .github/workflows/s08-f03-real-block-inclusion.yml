@@ -23,6 +23,27 @@ jobs:
           echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
           chmod +x lite-client
           curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+      - name: Authenticate exact historical Masterchain and shard descriptor
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          export MC='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          export SHARD='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
+          export ACCOUNT='0:853eb6d980aa0f8199410a6583c568327c725d4b5f3eaef904f8f92bce509c19'
+          node --input-type=module <<'JS' | tee evidence/masterchain-shard-anchor.json
+          import {verifyTestnetShardAccount} from './contracts/marketplace/scripts/v3-testnet-shard-proof.mjs';
+          const mc=process.env.MC.split(':');
+          const result=verifyTestnetShardAccount({
+            binary:process.cwd()+'/lite-client',config:process.cwd()+'/testnet.json',
+            masterchainSeqno:98360221,
+            masterchainRootHash:mc[1],masterchainFileHash:mc[2],
+            shardBlock:process.env.SHARD,account:process.env.ACCOUNT,serverIndex:6
+          });
+          if(!result.masterchainProofVerified||!result.shardDescriptorChecked||
+             result.shardBlock!==process.env.SHARD||result.maySign!==false)
+            throw Error('Historical Masterchain -> shard proof not verified');
+          console.log(JSON.stringify(result,null,2));
+          JS
       - name: Retrieve exact historical shard block and verify transaction cells
         run: |
           set -euo pipefail
