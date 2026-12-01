@@ -114,7 +114,10 @@ fun dispatchReserveRefundV3(mutate storage: ReserveVaultStorageV3) {
     val order = identity.order.load();
     var balances = storage.balances.load();
     var operation = storage.operation.load();
-    assert (operation.status == 1) throw 761;
+    // Status 2 means the transfer is in flight with beneficiary credit
+    // unknown. Only a real correlated return can restore availability.
+    // Do not retry, auto-finalize or release this liability by timeout.
+    assert (operation.status == 1 && balances.inFlight == 0) throw 761;
     assert (balances.available == balances.principal - balances.paid) throw 762;
     assert (balances.available > 0) throw 762;
     assert (contract.getOriginalBalance() >= balances.available + grams("0.03")) throw 763;
@@ -384,4 +387,19 @@ get fun reserveVaultSettlementAccountingV3(): (uint8, coins, coins, coins, coins
         shortfall = balances.principal - balances.paid - balances.available;
     }
     return (operation.status, balances.available, balances.inFlight, balances.paid, shortfall);
+}
+
+
+// Safe-to-dispatch is deliberately false for an in-flight/unknown refund.
+// This is the only permissionless state predicate offered to clients;
+// it is not an untrusted confirmation-of-receipt endpoint.
+get fun reserveVaultCanDispatchV3(): bool {
+    val storage = ReserveVaultStorageV3.load();
+    val balances = storage.balances.load();
+    val operation = storage.operation.load();
+    return operation.status == 1
+        && balances.inFlight == 0
+        && balances.available > 0
+        && balances.available == balances.principal - balances.paid
+        && operation.retryCount == 0;
 }
