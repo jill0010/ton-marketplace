@@ -5,13 +5,14 @@ import "@acton/emulation/testing"
 import "@acton/testing/expect"
 import "@contracts/ReserveVaultV3"
 import "@contracts/SettlementAttestationVerifierV3"
+import "@contracts/S04P001RejectOnceRecipient"
 
-fun productionReserveSetup(networkGlobalId: int32 = -3): (address, address, address, address, address, KeyPair, KeyPair) {
+fun productionReserveSetup(networkGlobalId: int32 = -3, buyerOverride: address? = null): (address, address, address, address, address, KeyPair, KeyPair) {
     testing.setNow(1700000000);
     val owner = testing.treasury("productionReserveOwner").address;
     val marketplace = testing.treasury("productionReserveMarketplace").address;
     val funder = testing.treasury("productionReserveCoordinator").address;
-    val buyer = testing.treasury("productionReserveBuyer").address;
+    val buyer = buyerOverride ?? testing.treasury("productionReserveBuyer").address;
     val key0 = crypto.generateKeyPair();
     val key1 = crypto.generateKeyPair();
     val key2 = crypto.generateKeyPair();
@@ -667,4 +668,82 @@ get fun `test production reserve vault does not apply bounce over pending attest
     expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
     expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(grams("0.2"));
     expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(0);
+}
+
+get fun `test production vault actual rejecting recipient rich bounce and funded retry succeeds`() {
+    // This fixture is a deployed rejection contract. The refund is emitted by
+    // ReserveVaultV3 itself; no synthetic .bounced() payload is injected.
+    val operator = testing.treasury("productionRealBounceOperator").address;
+    val recipientState: ContractState = {
+        code: build("S04P001RejectOnceRecipient"),
+        data: S04P001RecipientStorage {
+            owner: operator,
+            uniqueNonce: 771122,
+            vault: operator,
+            enabled: false,
+            received: 0,
+            acceptedCount: 0,
+        }.toCell(),
+    };
+    val recipientDestination = AutoDeployAddress {
+        workchain: 0,
+        stateInit: recipientState,
+    };
+    val buyer = recipientDestination.calculateAddress();
+    expect(net.send(operator, createMessage({
+        bounce: false, value: grams("0.1"), dest: recipientDestination,
+    }))).toHaveSuccessfulDeploy({ to: buyer });
+
+    val (vault, _, _, marketplace, funder, _, _) = productionReserveSetup(-3, buyer);
+    expect(net.send(operator, createMessage({
+        bounce: BounceMode.RichBounce,
+        value: grams("0.02"), dest: buyer,
+        body: S04P001BindVault { vault }.toCell(),
+    }))).toHaveSuccessfulTx({ to: buyer });
+    productionReserveFund(vault, funder);
+
+    // Real dispatch -> rejecting recipient -> protocol RichBounce -> Vault.
+    val first = net.send(marketplace, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.03"), dest: vault,
+        body: DispatchReserveRefundV3 { orderId: 1 }.toCell(),
+    }));
+    expect(first).toHaveSuccessfulTx<DispatchReserveRefundV3>({ to: vault });
+    expect(first).toHaveFailedTx<ReserveRefundDispatchedV3>({
+        from: vault, to: buyer, exitCode: 814,
+    });
+    expect(first).toHaveBouncedTx({ from: buyer, to: vault });
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(4);
+    val returned = net.runGetMethod<coins>(vault, "reserveVaultAvailableV3");
+    expect(returned > 0 && returned <= grams("0.2")).toEqual(true);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(0);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
+    expect(net.runGetMethod<uint32>(buyer, "s04P001RecipientAcceptedCount")).toEqual(0);
+
+    // Restore ONLY the missing principal from separate funding, then retry.
+    val shortfall = grams("0.2") - returned;
+    if (shortfall > 0) {
+        expect(net.send(funder, createMessage({
+            bounce: BounceMode.RichBounce, value: shortfall + grams("0.04"),
+            dest: vault, body: TopUpReserveV3 {
+                orderId: 1, fundingId: 771122, principalTopUp: shortfall,
+            }.toCell(),
+        }))).toHaveSuccessfulTx({ to: vault });
+    }
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(1);
+    expect(net.send(operator, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.02"), dest: buyer,
+        body: S04P001EnableReceipt {}.toCell(),
+    }))).toHaveSuccessfulTx({ to: buyer });
+    val retry = net.send(marketplace, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.03"),
+        dest: vault, body: RetryReserveRefundV3 { orderId: 1 }.toCell(),
+    }));
+    expect(retry).toHaveSuccessfulTx<RetryReserveRefundV3>({ to: vault });
+    expect(retry).toHaveSuccessfulTx<ReserveRefundDispatchedV3>({ from: vault, to: buyer });
+    expect(net.runGetMethod<uint32>(buyer, "s04P001RecipientAcceptedCount")).toEqual(1);
+    expect(net.runGetMethod<coins>(buyer, "s04P001RecipientReceived")).toEqual(grams("0.2"));
+    // No receipt callback is sent by arbitrary wallets: receipt independently
+    // observed here, while Vault must NOT falsely claim paid confirmation.
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
 }
