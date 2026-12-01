@@ -38,3 +38,12 @@ test("full finality cannot be claimed from truncated transaction windows", () =>
   assert.equal(reconcileTransferEvidence({ ...outbound, pageComplete: false }, inbound).reason, "TRANSFER_HISTORY_WINDOW_INCOMPLETE");
   assert.equal(reconcileTransferEvidence(outbound, { ...inbound, pageComplete: false }).verified, false);
 });
+
+test("RPC-only matched receipts must never be labeled cryptographic finality or paid-final", () => {
+  const assessment = reconcileTransferEvidence(outbound, inbound);
+  assert.equal(assessment.verified, true);
+  assert.equal(assessment.evidenceLevel, "RPC_CROSS_ACCOUNT_CORROBORATION_ONLY");
+  assert.equal(assessment.cryptographicFinality, false);
+  assert.equal(assessment.payoutFinal, false);
+  assert.equal(reconcileTransferEvidence(outbound, { ...inbound, verified: false }).verified, false);
+});
