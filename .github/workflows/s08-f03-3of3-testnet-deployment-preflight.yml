@@ -88,9 +88,9 @@ jobs:
                   assert gate in source, 'Missing step-gated deployment safety condition: '+gate
               assert source.count('.deploy(')==2, 'Unexpected deployment message added'
               assert source.count('net.send(')==2, 'Unexpected raw send added'
-              workflow=pathlib.Path('../../.github/workflows/s08-f03-isolated-3of3-testnet-deploy.yml').read_text()
+              workflow=Path('../../.github/workflows/s08-f03-isolated-3of3-testnet-deploy.yml').read_text()
               assert 'workflow_dispatch:' in workflow
-              assert not re.search(r'^\\s*push:',workflow,re.M), 'Funded workflow must never run on push'
+              assert not re.search(r'^\s*push:',workflow,re.M), 'Funded workflow must never run on push'
               for required in ('github.run_attempt == 1','confirm_testnet_only', 'confirm_no_automatic_retry',
                                '--net testnet', 's08-f03-deployment-step-preflight.mjs',
                                'F03_EXPECTED_', 'read-only', 'no retry'):
