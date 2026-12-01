@@ -255,6 +255,18 @@ get fun `test F05 V3 owner backstop enforces authenticated deficient bounce then
         bounce: BounceMode.RichBounce, value: grams("0.27"), dest: market.address,
         body: RecoverDirectReserveDeficitV3 {orderId: 1, paymentHash: reserve.paymentHash},
     }))).toHaveFailedTx({to: market.address, exitCode: 744});
+    // A second valid-funding request must not re-enter compensation while
+    // the first refund is already pending after an authenticated rich bounce.
+    val replay = net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.28"), dest: market.address,
+        body: RecoverDirectReserveDeficitV3 {orderId: 1, paymentHash: reserve.paymentHash},
+    }));
+    expect(replay).toHaveFailedTx({to: market.address, exitCode: 743});
+    // A changed payment hash is not a route around the reserve state guard.
+    expect(net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.28"), dest: market.address,
+        body: RecoverDirectReserveDeficitV3 {orderId: 1, paymentHash: 987654321},
+    }))).toHaveFailedTx({to: market.address, exitCode: 743});
     val refundOp = market.orderV2(1)!!.extra.load().operations.load().buyerRefundOperationId;
     expect(market.payoutV2(refundOp)!!.status).toEqual(0);
     expect(net.send(escrow, createMessage({
