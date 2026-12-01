@@ -69,3 +69,23 @@
 - This closes the earlier **installed toolchain to upstream released binary** gap, but is **not** an independent compiler-from-source reproducibility proof or final release attestation.
 - **Remaining F04:** require fully determined, externally approved deployer/treasury/three validator public keys and unique nonce; calculate and archive offline full StateInit and associated addresses; pin final source SHA after F05. Do not place private keys, wallet seeds, or signing instructions in the repository. No deployment or Mainnet transaction authorized.
 
+
+
+## Follow-up: F05-fixed candidate offline provenance (2026-12-01)
+
+- Source SHA: `4f361c5941685a26c6b8569deb55686b5aac06a7`, branch `feature/reserve-refund-v3-audit`.
+- [GitHub Actions #46579660751](https://github.com/jill0010/ton-marketplace/actions/runs/46579660751) completed **SUCCESS**; [artifact #15454675288](https://github.com/jill0010/ton-marketplace/actions/runs/46579660751/artifacts/15454675288) archives source hashes, compiler attestation, compilation logs and the five-hash machine-readable manifest.
+- `PASS: installed Acton executable bytes equal the pinned official release archive binary`; two independent candidate code-hash invocations matched (`repeat_compilation_match=true`). No wallet, signing, network broadcast or deployment.
+- Fresh compiled code-cell hashes, hexadecimal:
+
+| Contract | Candidate code hash |
+| --- | --- |
+| `MarketplaceReserveV3` | `3ade8c1a651d0b26f4f65c5cd12a91233ef79b6747550d5b76f50ec334738e98` |
+| `NFTEscrowV2` | `b4672de5774209c33b39c6d20a2763749911b28484b5e3795cd8b165ea824f38` |
+| `ReserveCoordinatorV3` | `61c4019e73d932099a7e9f1d2a6cc44769a0c67ca63f1946934186e7eb1b4a02` |
+| `ReserveVaultV3` | `96c444d2fc2bc5635644c389297ade28dacf6ceef0e4e3f9c7f3b1cb7198f6a5` |
+| `SettlementAttestationVerifierV3` | `b4cb9b874527773aa7d8f909879cf4721440ba631b8bbb5ca7b56bc979a6786b` |
+
+- The F04 workflow's path filter now automatically reruns whenever one of the five production contracts, shared types, Acton.toml or Mainnet deployment script changes. It previously omitted production contract changes.
+- **Scope:** candidate build/input integrity **PASS**. Complete Mainnet StateInit/data hash and resulting contract addresses **NOT ASSERTED** because final approved deployer, treasury, independently operated validator public keys and unique nonce are not fully accepted in F03-01. Do not mistake code-cell hash equality for StateInit or post-deployment evidence.
+- **Release remains NO-GO** for S09. This is a reproducible candidate snapshot, not a final source freeze or deployment approval. A future production source change requires an updated manifest.
