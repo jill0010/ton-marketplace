@@ -1,6 +1,6 @@
 # S08-05 / F04 — Candidate Bytecode Provenance (2026-12-01)
 
-**Disposition: PARTIAL PASS — candidate-only reproducibility. Release gate: NO-GO.**
+**Disposition: PARTIAL PASS — candidate-only reproducibility and 3/3 Mainnet deploy configuration. Release gate: NO-GO.**
 
 ## Scope and immutable evidence
 
@@ -26,10 +26,20 @@
 
 ## Release blockers not discharged by reproducible compilation
 
-1. **3/3 signer policy is not enforced by the current proposed Mainnet deployment configuration.** `contracts/marketplace/scripts/deploy-v3-mainnet.tolk` constructs `SettlementVerifierStorageV3 { threshold: 2 }`, while `contracts/marketplace/contracts/SettlementAttestationVerifierV3.tolk` allows `storage.threshold >= 2 && storage.threshold <= 3`. This implements a 2/3 policy for that deployment even though the intended release policy requires 3/3. This needs an explicit candidate source fix and regression test before Mainnet release. No Mainnet action was taken.
+1. **3/3 Mainnet deploy policy:** the original source used `threshold: 2`; this was corrected to `threshold: 3` with a fail-closed CI guard. See the follow-up below. Independent signing operations are still NOT verified.
 2. **Final source identity and complete compiler provenance:** the hash manifest pins this GitHub source commit and Acton version, but not a separately authenticated underlying compiler binary SHA-256 / Tolk dependency closure. An independently reconstructed build in a clean controlled environment remains unverified.
 3. **StateInit and network-specific binding:** code-cell hashes alone do not verify constructor/storage data, identity of owner, treasury, verifier, vault, escrow, collection policies, network global id, or their computed StateInit contract addresses. Current mainnet deployment script sets `networkGlobalId: -239` for the verifier/coordinator and a unique nonce but is not executed here.
 4. **On-chain comparison:** there is no deployed Mainnet candidate to compare with, and previous historical Testnet deployments use different source epochs. The evidence manifest explicitly marks historic on-chain hash comparison `NOT_ASSERTED`.
 5. **S08-05 remaining gates:** F03-01 real operational separation of signers and F05 focused Marketplace/Escrow security assessment remain OPEN.
 
-**Next security-critical code change:** enforce and regression-test the required 3/3 Mainnet settlement signer threshold before freezing a new F04 source SHA. Do not merge, deploy or perform wallet actions in this evidence-only step.
+**Next release gate:** attest final pinned compiler binary and dependency inputs, review network-specific initialization and address bindings, and confirm independent 3/3 key custody. Do not merge, deploy or perform wallet actions in this evidence-only step.
+
+## Follow-up: 3-of-3 Mainnet configuration fix and refreshed candidate (2026-12-01)
+
+- Proposed Mainnet deploy script now uses `SettlementVerifierStorageV3 { threshold: 3 }` and asserts the deployed getter returns 3; commit [e7636413](https://github.com/jill0010/ton-marketplace/commit/e7636413e624bb44756ce15df7ce693ac0877d63). No deploy or signing performed.
+- F04 CI now **rejects** an explicitly configured quorum other than three; commit [5fbde737](https://github.com/jill0010/ton-marketplace/commit/5fbde7378ceb5e12ea4e5e1d09dd225745fca27c).
+- [Actions #46561962583](https://github.com/jill0010/ton-marketplace/actions/runs/46561962583) **completed SUCCESS** using exact source `5fbde7378ceb5e12ea4e5e1d09dd225745fca27c`; evidence [artifact 15445803033](https://github.com/jill0010/ton-marketplace/actions/runs/46561962583/artifacts/15445803033). All five production code-cell hashes remain **identical** to the table above, and two independent invocations matched.
+- The earlier 2/3 Mainnet **deployment configuration** gap is resolved in this source snapshot, but the generic verifier implementation permits threshold=2 (for other configurations); this does not prove three independent signing operators. Maintain F03-01 as unresolved. No live contract was modified.
+
+**Current reference candidate:** `5fbde7378ceb5e12ea4e5e1d09dd225745fca27c`. This supersedes the previously tested `832730b6...` source for F04 build provenance. Full F04 release provenance still requires immutable compiler-binary/dependency attestation, final-source freeze and approved StateInit/network configuration; S09 remains NO-GO.
+
