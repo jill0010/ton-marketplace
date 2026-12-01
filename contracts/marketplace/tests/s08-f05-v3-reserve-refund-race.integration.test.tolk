@@ -88,11 +88,9 @@ fun setupF05V3Race(): (MarketplaceV2, address, address, address, address, addres
     return (market, owner.address, seller.address, escrow.address, buyer.address, nft, coordinatorAddress.calculateAddress());
 }
 
-get fun `test F05 V3 direct coordinator rejection bounces allocation while reserve and order remain pending`() {
-    val (market, _, _, escrow, buyer, _, coordinator) = setupF05V3Race();
-    // Send a conflicting allocation from the configured Marketplace address to
-    // occupy order ID 1. This leaves the funded binding at the coordinator,
-    // so its authentic reply to the actual buyer order cannot be accepted.
+get fun `test F05 V3 direct coordinator rejection returns NFT before paying buyer and rejects replay`() {
+    val (market, _, seller, escrow, buyer, nft, coordinator) = setupF05V3Race();
+    // Occupy the coordinator order ID so the real allocation will RichBounce.
     val conflict = net.send(market.address, createMessage({
         bounce: BounceMode.RichBounce,
         value: grams("0.28"),
@@ -107,19 +105,45 @@ get fun `test F05 V3 direct coordinator rejection bounces allocation while reser
         buyer, 1, grams("4"), 1001, testing.getNow() + 600, {value: grams("4.2")},
     );
     expect(purchase).toHaveSuccessfulTx({to: market.address});
-    // The coordinator refuses the duplicate order ID and RichBounce returns
-    // to MarketplaceReserveV3. Without explicit recovery, the order is stranded.
     expect(purchase).toHaveFailedTx({to: coordinator, exitCode: 783});
-    expect(purchase).toHaveBouncedTx({from: coordinator, to: market.address});
-    val binding = net.runGetMethod<MarketplaceReserveBindingV3?>(
+    expect(purchase).toHaveBouncedTx({ from: coordinator, to: market.address });
+    val reserve = net.runGetMethod<MarketplaceReserveBindingV3?>(
         market.address, "purchaseReserveV3", [1],
     )!!;
-    expect(binding.status).toEqual(1);
-    expect(binding.vault == null).toEqual(true);
-    expect(market.orderV2(1)!!.status).toEqual(2);
-    expect(market.orderV2(1)!!.deliveryStatus).toEqual(1);
-    expect(market.productV2(1)!!.status).toEqual(3);
-    expect(purchase.findTransaction({from: market.address, to: escrow}) == null).toEqual(true);
+    // No funded Vault exists. The returned principal is reserved for a
+    // buyer refund, but cannot leave before the NFT is returned to seller.
+    expect(reserve.status).toEqual(4);
+    expect(reserve.vault == null).toEqual(true);
+    expect(market.orderV2(1)!!.status).toEqual(6);
+    expect(market.orderV2(1)!!.deliveryStatus).toEqual(3);
+    expect(market.orderV2(1)!!.refundStatus).toEqual(1);
+    expect(market.productV2(1)!!.status).toEqual(6);
+    expect(purchase).toHaveSuccessfulTx<RefundEscrowV2>({from: market.address, to: escrow});
+    expect(purchase.findTransaction({from: market.address, to: buyer}) == null).toEqual(true);
+    val operation = market.orderV2(1)!!.extra.load().operations.load();
+    expect(market.payoutV2(operation.buyerRefundOperationId)!!.status).toEqual(0);
+    expect(market.payoutV2(operation.buyerRefundOperationId)!!.amount).toEqual(grams("4.2"));
+
+    // The escrow callback is the custody gate. A duplicate callback must not
+    // dispatch a second buyer payment.
+    val refunded = net.send(escrow, createMessage({
+        bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address,
+        body: EscrowRefundedV2 {
+            escrowId: 1, productId: 1, queryId: 6, nftItem: nft, seller,
+        },
+    }));
+    expect(refunded).toHaveSuccessfulTx({to: market.address});
+    expect(market.orderV2(1)!!.refundStatus).toEqual(2);
+    expect(market.payoutV2(operation.buyerRefundOperationId)!!.status).toEqual(2);
+    val duplicate = net.send(escrow, createMessage({
+        bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address,
+        body: EscrowRefundedV2 {
+            escrowId: 1, productId: 1, queryId: 6, nftItem: nft, seller,
+        },
+    }));
+    expect(duplicate).toHaveSuccessfulTx({to: market.address});
+    expect(duplicate.findTransaction({from: market.address, to: buyer}) == null).toEqual(true);
+    expect(market.payoutV2(operation.buyerRefundOperationId)!!.status).toEqual(2);
 }
 
 get fun `test F05 V3 failed vault allocation never releases NFT and requires seller return before refund`() {
