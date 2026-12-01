@@ -6,15 +6,16 @@ import { corroborateSignerStatement } from "./v3-testnet-signer-evidence.mjs";
 const now = 1796100000;
 const source="0:"+"11".repeat(32), recipient="0:"+"22".repeat(32);
 const msg="33".repeat(32), sourceTx="44".repeat(32), recipientTx="55".repeat(32);
+const bodyHash=beginCell().storeUint(0x72730506,32).storeUint(1,64).endCell().hash().toString("hex");
 const fields={marketplace:"0:"+"66".repeat(32),vault:source,buyer:recipient,
   orderId:1,principal:"200000000",operationId:1,queryId:2,
   dispatchTransactionHash:sourceTx,dispatchMessageHash:msg,
-  receiptTransactionHash:recipientTx,receiptMessageHash:msg,
+  receiptTransactionHash:recipientTx,receiptMessageHash:bodyHash,
   masterchainSeqno:1,expiresAt:now+300,epoch:1};
 const statement=buildV3SettlementStatement(fields);
 const boc=statement.toBoc().toString("base64");
 const correct={verified:true,network:"testnet",source,recipient,amountNano:fields.principal,
- messageHash:msg,sourceTransactionHash:sourceTx,recipientTransactionHash:recipientTx,
+ messageHash:msg,recipientMessageBodyHash:bodyHash,sourceTransactionHash:sourceTx,recipientTransactionHash:recipientTx,
  cryptographicFinality:false,payoutFinal:false,evidenceLevel:"RPC_CROSS_ACCOUNT_CORROBORATION_ONLY"};
 
 test("two-sided RPC evidence corroborates exact statement but never grants signer authorization",async()=>{
@@ -34,6 +35,8 @@ test("mismatched transfer observations, missing receipts, wrong network and miss
    {...correct,sourceTransactionHash:"ff".repeat(32)},
    {...correct,recipientTransactionHash:"ff".repeat(32)},
    {...correct,messageHash:"ff".repeat(32)},
+   {...correct,recipientMessageBodyHash:"ff".repeat(32)},
+   {...correct,recipientMessageBodyHash:null},
    {...correct,recipient:"0:"+"77".repeat(32)},
    {...correct,source:"0:"+"88".repeat(32)},
    {...correct,amountNano:"1"},
@@ -50,7 +53,7 @@ test("mismatched transfer observations, missing receipts, wrong network and miss
  }
 });
 
-test("signed statement with different dispatch/receipt message hash fails closed",async()=>{
+test("signed statement with incorrect BODY digest fails closed",async()=>{
  const conflictingBoc=buildV3SettlementStatement({...fields,receiptMessageHash:"77".repeat(32)}).toBoc().toString("base64");
  const r=await corroborateSignerStatement(conflictingBoc,{now,verifyTransfer:async()=>({assessment:correct})});
  assert.equal(r.corroborated,false);
