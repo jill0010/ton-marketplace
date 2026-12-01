@@ -114,7 +114,7 @@ fun dispatchReserveRefundV3(mutate storage: ReserveVaultStorageV3) {
     val order = identity.order.load();
     var balances = storage.balances.load();
     var operation = storage.operation.load();
-    assert (operation.status == 1 || operation.status == 4) throw 761;
+    assert (operation.status == 1) throw 761;
     assert (balances.available == balances.principal - balances.paid) throw 762;
     assert (balances.available > 0) throw 762;
     assert (contract.getOriginalBalance() >= balances.available + grams("0.03")) throw 763;
@@ -183,6 +183,7 @@ fun onInternalMessage(in: InMessage) {
         DispatchReserveRefundV3 => {
             assert (in.senderAddress == funding.marketplace) throw 764;
             assert (msg.orderId == order.orderId) throw 765;
+            assert (operation.operationId == 0) throw 761;
             dispatchReserveRefundV3(mutate storage);
         }
         SubmitReserveAttestationV3 => {
@@ -279,9 +280,51 @@ fun onInternalMessage(in: InMessage) {
     }
 }
 
-fun onBouncedMessage(_in: InMessageBounced) {
-    // A bounce is not proof of returned principal. Only the configured quorum
-    // verifier may transition in-flight funds back to available.
+fun onBouncedMessage(in: InMessageBounced) {
+    if (in.bouncedBody.remainingBitsCount() < 32) {
+        return;
+    }
+    if (in.bouncedBody.preloadUint(32) != 0xfffffffe) {
+        return;
+    }
+    try {
+        val rich = lazy RichBounceBody.fromSlice(in.bouncedBody);
+        val originalInfo = RichBounceOriginalMsgInfo.fromCell(rich.originalInfo);
+        val refund = ReserveRefundDispatchedV3.fromCell(rich.originalBody);
+        var storage = ReserveVaultStorageV3.load();
+        val identity = storage.identity.load();
+        val parties = identity.parties.load();
+        val order = identity.order.load();
+        var balances = storage.balances.load();
+        var operation = storage.operation.load();
+        // Accept only protocol-marked rich bounces for the current dispatch.
+        // Never infer successful credit from silence or a timeout.
+        if (
+            in.senderAddress != parties.buyer ||
+            operation.status != 2 || balances.inFlight <= 0 ||
+            operation.dispatchMessageHash == 0 ||
+            refund.orderId != order.orderId ||
+            refund.operationId != operation.operationId ||
+            refund.queryId != operation.queryId ||
+            refund.amount != balances.inFlight ||
+            originalInfo.valueCoins != balances.inFlight ||
+            in.valueCoins <= 0 || in.valueCoins > balances.inFlight
+        ) {
+            return;
+        }
+        // Quarantine only the value actually returned. A deficient return
+        // requires exact separately funded top-up before a bounded retry.
+        balances.available = in.valueCoins;
+        balances.inFlight = 0;
+        operation.activeStatementHash = 0;
+        operation.status = 4;
+        if (balances.available == balances.principal - balances.paid) {
+            operation.status = 1;
+        }
+        storage.balances = balances.toCell();
+        storage.operation = operation.toCell();
+        storage.save();
+    } catch {}
 }
 
 get fun reserveVaultStatusV3(): uint8 {
