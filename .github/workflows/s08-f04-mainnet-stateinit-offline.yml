@@ -31,10 +31,20 @@ jobs:
         run: |
           python3 - <<'PY'
           import os,re
-          keys=[os.environ['V3_VALIDATOR_%d_PUBLIC_KEY'%i] for i in range(3)]
-          assert all(re.fullmatch(r'[0-9]+',k) for k in keys), 'Missing or invalid repository public key variables'
-          keys=list(map(int,keys))
-          assert len(set(keys))==3 and all(3<k<2**256 for k in keys), 'Invalid or dummy public keys'
+          keys=[os.environ['V3_VALIDATOR_%d_PUBLIC_KEY'%i].strip() for i in range(3)]
+          def parse_public_key(k):
+              if re.fullmatch(r'(?:0x)?[0-9a-fA-F]{64}',k):
+                  return int(k.removeprefix('0x'),16)
+              if re.fullmatch(r'[0-9]+',k):
+                  return int(k,10)
+              raise AssertionError('Invalid public key encoding: use 64 hex chars or decimal')
+          nums=[parse_public_key(k) for k in keys]
+          assert len(set(nums))==3 and all(3<n<2**256 for n in nums), 'Invalid or dummy public keys'
+          # Passing decimal values to Acton must be done through the step environment,
+          # not by replacing the repository variables or changing key material.
+          with open(os.environ['GITHUB_ENV'],'a') as out:
+              for i,n in enumerate(nums):
+                  out.write(f'V3_VALIDATOR_{i}_PUBLIC_KEY={n}\\n')
           n=os.environ['V3_MAINNET_DEPLOYMENT_NONCE']
           assert re.fullmatch(r'[0-9]+',n) and 0<int(n)<2**63-1
           PY
