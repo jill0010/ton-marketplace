@@ -690,16 +690,16 @@ get fun `test production vault actual rejecting recipient rich bounce and funded
         stateInit: recipientState,
     };
     val buyer = recipientDestination.calculateAddress();
-    expect(net.send(testController, createMessage({
-        bounce: false, value: grams("0.1"), dest: recipientDestination,
-    }))).toHaveSuccessfulDeploy({ to: buyer });
-
+    // Build the Vault against the deterministic recipient address first,
+    // then initialize the recipient with a valid bind message at deployment.
+    // An empty deploy message is not accepted by this test-only recipient.
     val (vault, _, _, marketplace, funder, _, _) = productionReserveSetup(-3, buyer);
     expect(net.send(testController, createMessage({
         bounce: BounceMode.RichBounce,
-        value: grams("0.02"), dest: buyer,
+        value: grams("0.1"), dest: recipientDestination,
         body: S04P001BindVault { vault }.toCell(),
-    }))).toHaveSuccessfulTx({ to: buyer });
+    }))).toHaveSuccessfulDeploy({ to: buyer });
+    expect(net.runGetMethod<address>(buyer, "s04P001RecipientVault")).toEqual(vault);
     productionReserveFund(vault, funder);
 
     // Real dispatch -> rejecting recipient -> protocol RichBounce -> Vault.
