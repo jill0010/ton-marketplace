@@ -35,3 +35,15 @@ test("historical attestor cannot collect three validator secrets or submit witho
  assert.match(workflow,/needs: retired-s07-funded-workflow/);
  assert.match(workflow,/Block completed S07-09 testnet purchase and centralized signing/);
 });
+
+ test("explicit mainnet offline domain rejects cross-network packets and default testnet assembly",()=>{
+ const main=prepareIndependentSettlement({...fields,networkGlobalId:-239});
+ const cell=Cell.fromBoc(Buffer.from(main.statementBoc,"base64"))[0];
+ const mainPackets=[0,1,2].map(i=>signApprovedStatement(cell,main.statementHash,i,randomBytes(32).toString("hex")));
+ const mainKeys=mainPackets.map(p=>p.publicKey);
+ assert.throws(()=>assembleIndependentSettlement(main,mainKeys,mainPackets,1000));
+ assert.throws(()=>assembleIndependentSettlement(prepared,keys,packets,1000,-239));
+ assert.throws(()=>assembleIndependentSettlement(main,keys,packets,1000,-239));
+ assert.throws(()=>prepareIndependentSettlement({...fields,networkGlobalId:0}));
+ assert.ok(assembleIndependentSettlement(main,mainKeys,mainPackets,1000,-239));
+ });
