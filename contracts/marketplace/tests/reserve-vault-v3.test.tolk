@@ -834,3 +834,38 @@ get fun `test vault accounting exposes only returned principal and exact shortfa
     expect(restoredPaid).toEqual(0);
     expect(restoredShortfall).toEqual(0);
 }
+
+get fun `test vault safe dispatch predicate blocks unknown, paid and unfunded states`() {
+    val (vault, _, owner, marketplace, funder, key0, key1) = productionReserveSetup();
+    expect(net.runGetMethod<bool>(vault, "reserveVaultCanDispatchV3")).toEqual(false);
+    productionReserveFund(vault, funder);
+    expect(net.runGetMethod<bool>(vault, "reserveVaultCanDispatchV3")).toEqual(true);
+    productionReserveDispatch(vault, marketplace);
+    expect(net.runGetMethod<bool>(vault, "reserveVaultCanDispatchV3")).toEqual(false);
+    val (status, available, unknown, paid, shortfall) =
+        net.runGetMethod<(uint8, coins, coins, coins, coins)>(vault, "reserveVaultSettlementAccountingV3");
+    expect(status).toEqual(2);
+    expect(unknown).toEqual(grams("0.2"));
+    expect(available).toEqual(0);
+    expect(paid).toEqual(0);
+    expect(shortfall).toEqual(0);
+    // The recipient-credit unknown state cannot be discharged by a second
+    // marketplace dispatch, nor by the one-time refund retry entrypoint.
+    expect(net.send(marketplace, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.03"), dest: vault,
+        body: DispatchReserveRefundV3 { orderId: 1 }.toCell(),
+    }))).toHaveFailedTx({ to: vault, exitCode: 761 });
+    expect(net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.03"), dest: vault,
+        body: RetryReserveRefundV3 { orderId: 1 }.toCell(),
+    }))).toHaveFailedTx({ to: vault, exitCode: 765 });
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
+    val buyer = testing.treasury("productionReserveBuyer").address;
+    val hash = net.runGetMethod<uint256>(vault, "reserveVaultDispatchMessageHashV3");
+    val statement = productionReserveStatement(vault, marketplace, buyer, 1, 1, 1, grams("0.2"), hash);
+    val signatures = productionReserveSignatures(statement, key0, key1);
+    expect(productionReserveSubmit(vault, owner, statement, signatures))
+        .toHaveSuccessfulTx<SettlementAttestationVerifiedV3>({ to: vault });
+    expect(net.runGetMethod<bool>(vault, "reserveVaultCanDispatchV3")).toEqual(false);
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(3);
+}
