@@ -71,6 +71,9 @@ jobs:
           assert not re.search(r'(?m)^\s*[✗✘]\s',log), 'Failed individual test reported'
           print('PASS: Acton reported', matches[-1][0], 'tests passed in', matches[-1][1], 'files')
           PY
+      - name: Install locked Node dependencies for isolated read-only evidence tests
+        working-directory: .
+        run: npm ci --ignore-scripts
       - name: Test strict separation of RPC corroboration versus cryptographic finality
         run: |
           set -euo pipefail
