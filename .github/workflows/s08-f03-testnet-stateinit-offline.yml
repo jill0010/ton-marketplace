@@ -65,6 +65,26 @@ jobs:
               vault=re.findall(r'F03_TESTNET_VAULT_CODE_HASH:\s*(\d+)',raw)
               assert len(vault)==1 and 0<int(vault[0])<2**256
               values['VAULT_CODE_HASH']=vault[0]
+              # F03-02: verify that the exact serialized immutable StateInit
+              # references use this NEW 3/3 candidate, not the historic 2/3 verifier.
+              bindings={
+                  'ESCROW_MARKETPLACE':'MARKETPLACE_ADDRESS',
+                  'VERIFIER_MARKETPLACE':'MARKETPLACE_ADDRESS',
+                  'COORDINATOR_MARKETPLACE':'MARKETPLACE_ADDRESS',
+                  'COORDINATOR_VERIFIER':'VERIFIER_ADDRESS',
+              }
+              for field,expected_field in bindings.items():
+                  found=re.findall(r'F03_TESTNET_BINDING_'+field+r':\\s*(\\S+)',raw)
+                  assert len(found)==1 and found[0]==values[expected_field], f'Candidate binding mismatch: {field}'
+                  values[f'BINDING_{field}']=found[0]
+              linked_vault=re.findall(r'F03_TESTNET_BINDING_COORDINATOR_VAULT_CODE_HASH:\\s*(\\d+)',raw)
+              assert len(linked_vault)==1 and linked_vault[0]==values['VAULT_CODE_HASH'], 'Coordinator Vault code mismatch'
+              assert values['VERIFIER_ADDRESS']!='kQALNPtOZ5AIkaEwf4hoDTdJwgVttAwDq2ONZwuJTTzrZy-k', 'Historical 2/3 verifier reused'
+              for role in ('ESCROW','COORDINATOR','TREASURY'):
+                  assert f'F03_TESTNET_MARKETPLACE_{role}_PENDING_CONFIGURATION: true' in raw, f'Missing deferred owner configuration: {role}'
+              assert 'F03_TESTNET_BINDING_RELEASE_GATE: NO_GO' in raw
+              values['BINDING_COORDINATOR_VAULT_CODE_HASH']=linked_vault[0]
+              values['POST_DEPLOY_OWNER_CONFIGURATION_REQUIRED']=True
               return values
           first=parse('stateinit-1.log')
           second=parse('stateinit-2.log')
