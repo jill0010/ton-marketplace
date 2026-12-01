@@ -115,7 +115,25 @@ jobs:
           NFT='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764'
           i="$(cat evidence/verified-recipient-server.txt)"
           timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "runmethod $NFT $MC get_nft_data" 2>&1 | tee evidence/nft-getter.log
-          echo 'Discovery only: getter transcript must be checked against authenticated state, code hash and expected buyer before ownership acceptance.' > evidence/scope.txt
+          # Lite Client can exit 0 even when the TVM get-method exits with error.
+          # Preserve the transcript, but do not permit a successful job to
+          # masquerade as an authenticated NFT owner result.
+          python3 - <<'PY'
+          import pathlib,re,sys
+          s=pathlib.Path('evidence/nft-getter.log').read_text(errors='replace')
+          match=re.findall(r'(?m)^result:\\s*(success|error\\s+\\d+)\\s*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f05-01-historical-nft-owner-discovery
+          path: evidence/
+,s)
+          if len(match)!=1 or match[0]!='success':
+              print('F05-01 BLOCKED: NFT getter did not return a unique successful result',match)
+              sys.exit(1)
+          print('F05-01 getter exit success; ownership and code hash still require independent checks')
+          PY
+          echo 'Getter success only; authenticated owner and code hash must be verified before F05-01 acceptance.' > evidence/scope.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
