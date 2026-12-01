@@ -42,9 +42,9 @@ export function checkF03ListingSnapshot(s){
     if(s.getters?.[role+'.'+method]!==normalizeV3TestnetAddress(expected))throw Error('Binding mismatch: '+label);
   }
   for(const [name,expected] of Object.entries({
-    'marketplace.escrowConfiguredV2':1n,
-    'marketplace.treasuryConfiguredV2':1n,
-    'marketplace.marketplaceReserveCoordinatorConfiguredV3':1n,
+    'marketplace.escrowConfiguredV2':-1n,
+    'marketplace.treasuryConfiguredV2':-1n,
+    'marketplace.marketplaceReserveCoordinatorConfiguredV3':-1n,
     'marketplace.nextProductIdV2':1n,
     'marketplace.nextOrderIdV3':1n,
     'marketplace.nextQueryIdV2':20261201n,
