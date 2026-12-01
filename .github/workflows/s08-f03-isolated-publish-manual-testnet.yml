@@ -1,0 +1,120 @@
+name: S08 F03 Isolated Treasury Publish (Manual Testnet Step 4)
+on:
+  workflow_dispatch:
+    inputs:
+      approve_one_publish:
+        description: 'Authorize ONE TESTNET Treasury-signed product publish of 0.2 TON, product 1, query 20261201.'
+        required: true
+        type: boolean
+        default: false
+      acknowledge_no_retry:
+        description: 'No resend even on timeout; recover with read-only evidence.'
+        required: true
+        type: boolean
+        default: false
+      confirm_no_nft_transfer:
+        description: 'Product publication ONLY, no NFT transfer, purchase, settlement or mainnet.'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: s08-f03-testnet-treasury-publish
+  cancel-in-progress: false
+jobs:
+  one-shot-testnet-publish:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' && github.run_attempt == 1 && inputs.approve_one_publish == true && inputs.acknowledge_no_retry == true && inputs.confirm_no_nft_transfer == true }}
+    environment: testnet
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    env:
+      F03_LISTING_APPROVED: 'true'
+      F03_LISTING_STEP: '4'
+      V3_F03_NETWORK_GLOBAL_ID: '-3'
+      V3_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
+      V3_F03_RUN_ID: ${{ github.run_id }}
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+      DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
+      TREASURY_MNEMONIC: ${{ secrets.TESTNET_TREASURY_MNEMONIC }}
+    steps:
+      - name: Checkout feature branch with no persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Reject missing signer and invalid network before any wallet access
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/feature/reserve-refund-v3-audit'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$F03_LISTING_STEP" = '4'
+          test "$V3_F03_NETWORK_GLOBAL_ID" = '-3'
+          test -n "$TONCENTER_API_KEY" || { echo '::error::Missing TESTNET RPC key'; exit 1; }
+          test -n "$DEPLOYER_MNEMONIC" || { echo '::error::Missing TESTNET_DEPLOYER_MNEMONIC'; exit 1; }
+          test -n "$TREASURY_MNEMONIC" || { echo '::error::Missing TESTNET_TREASURY_MNEMONIC'; exit 1; }
+          test ! -e wallets.toml
+      - name: Setup pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install lockfile verification dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+      - name: Install pinned Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Compile existing isolated contract wrappers
+        run: acton build
+      - name: Confirm exact TESTNET Stage 4 readiness (read-only)
+        run: |
+          set -euo pipefail
+          node scripts/s08-f03-listing-step-evidence.mjs 4
+          node --input-type=module -e "import {verifyF03BeforePublish} from './scripts/s08-f03-listing-publish-evidence.mjs'; const r=await verifyF03BeforePublish(); if(r.availableNextStep!==4) process.exit(1); console.log('F03 Step 4 preflight PASS');"
+      - name: Submit exactly one TESTNET publish, Treasury signature only
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > wallets.toml <<'WALLETS'
+          [wallets.deployer]
+          kind = "v5r1"
+          workchain = 0
+          keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
+          [wallets.treasury]
+          kind = "v5r1"
+          workchain = 0
+          keys = { mnemonic-env = "TREASURY_MNEMONIC" }
+          WALLETS
+          trap 'rm -f wallets.toml' EXIT
+          if ! acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet > "$RUNNER_TEMP/f03-publish.log" 2>&1; then
+            echo '::error::Publish result uncertain; STOP. Read-only recovery, no re-run.'
+            exit 1
+          fi
+          if ! grep -Fq 'F03_ISOLATED_SINGLE_STEP_SUBMITTED: 4' "$RUNNER_TEMP/f03-publish.log"; then
+            echo '::error::Missing one-shot publish receipt; STOP, no retry.'
+            exit 1
+          fi
+          echo 'Testnet publish submitted ONCE. Awaiting independently verified Marketplace/Escrow reservation.'
+      - name: Read-only confirm full Product/Escrow/NFT identity and reservation
+        run: |
+          set -euo pipefail
+          verified=false
+          for poll in 1 2 3 4 5 6 7 8; do
+            if node scripts/s08-f03-listing-publish-evidence.mjs; then
+              verified=true
+              break
+            fi
+            if [ "$poll" -lt 8 ]; then sleep 5; fi
+          done
+          test "$verified" = 'true' || {
+            echo '::error::Full on-chain reservation not confirmed. NO NFT transfer. Read-only recovery only.'
+            exit 1
+          }
+      - name: Report no NFT transfer and no mainnet
+        if: always()
+        run: |
+          rm -f wallets.toml
+          echo 'F03 Step 4: independent TESTNET Treasury product publication only, no automatic funded retry.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'NFT transfer remains prohibited until separate read-only reservation verification and explicit approval. S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
