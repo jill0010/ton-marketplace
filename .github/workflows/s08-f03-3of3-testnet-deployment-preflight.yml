@@ -7,6 +7,9 @@ on:
       - '.github/workflows/s08-f03-3of3-testnet-deployment-preflight.yml'
       - 'contracts/marketplace/scripts/s08-f03-testnet-stateinit-offline.tolk'
       - 'contracts/marketplace/scripts/s08-f03-deploy-3of3-testnet.tolk'
+      - 'contracts/marketplace/scripts/s08-f03-deployment-step-preflight.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-deployment-step-preflight.test.mjs'
+      - '.github/workflows/s08-f03-isolated-3of3-testnet-deploy.yml'
       - 'contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs'
       - 'contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs'
       - 'contracts/marketplace/scripts/s08-f03-testnet-deployment-recovery.mjs'
@@ -71,15 +74,37 @@ jobs:
               assert 'threshold: 2,' not in source
               assert 'V3_RESUME_EXISTING' not in source
               assert 'buy-v3-production-testnet-fixture' not in source
-              assert 'assert (false) throw 821;' in source, 'Deployment guard must remain hard-blocked until same-run safety linkage is implemented'
-              assert source.index('assert (false) throw 821;') < source.index('val marketDeploy ='), 'Hard-block must precede the FIRST broadcast'
-              assert 'V3_F03_TESTNET_BROADCAST_SAFETY_ACCEPTED' in source
+              assert 'assert (false) throw 821;' not in source, 'Obsolete unconditional guard prevents independent step-gated deployer'
+              for gate in ('V3_F03_TESTNET_DEPLOY_APPROVED',
+                           'V3_F03_TESTNET_BROADCAST_SAFETY_ACCEPTED',
+                           'V3_F03_TESTNET_DEPLOY_STEP',
+                           'V3_F03_RUN_ID',
+                           'V3_F03_RUN_ATTEMPT',
+                           'V3_F03_NETWORK_GLOBAL_ID',
+                           'F03_PINNED_MARKETPLACE_ADDRESS',
+                           'F03_PINNED_ESCROW_ADDRESS',
+                           'F03_PINNED_VERIFIER_ADDRESS',
+                           'F03_PINNED_COORDINATOR_ADDRESS'):
+                  assert gate in source, 'Missing step-gated deployment safety condition: '+gate
+              assert source.count('.deploy(')==2, 'Unexpected deployment message added'
+              assert source.count('net.send(')==2, 'Unexpected raw send added'
+              workflow=pathlib.Path('../../.github/workflows/s08-f03-isolated-3of3-testnet-deploy.yml').read_text()
+              assert 'workflow_dispatch:' in workflow
+              assert not re.search(r'^\\s*push:',workflow,re.M), 'Funded workflow must never run on push'
+              for required in ('github.run_attempt == 1','confirm_testnet_only', 'confirm_no_automatic_retry',
+                               '--net testnet', 's08-f03-deployment-step-preflight.mjs',
+                               'F03_EXPECTED_', 'read-only', 'no retry'):
+                  assert required.lower() in workflow.lower(), 'Missing funded workflow guard: '+required
           print('PASS: isolated 3/3 candidate preflight (no wallet, no transactions)')
           PY
 
       - name: Install locked JavaScript test dependencies
         working-directory: .
         run: npm ci --ignore-scripts
+
+      - name: Test four-contract sequential deployment preflight without broadcasts
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/s08-f03-deployment-step-preflight.test.mjs
 
       - name: Test read-only account collision and partial-deployment guards
         working-directory: .
