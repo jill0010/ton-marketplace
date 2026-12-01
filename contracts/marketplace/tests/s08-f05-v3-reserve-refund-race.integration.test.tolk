@@ -88,6 +88,40 @@ fun setupF05V3Race(): (MarketplaceV2, address, address, address, address, addres
     return (market, owner.address, seller.address, escrow.address, buyer.address, nft, coordinatorAddress.calculateAddress());
 }
 
+get fun `test F05 V3 direct coordinator rejection bounces allocation while reserve and order remain pending`() {
+    val (market, _, _, escrow, buyer, _, coordinator) = setupF05V3Race();
+    // Send a conflicting allocation from the configured Marketplace address to
+    // occupy order ID 1. This leaves the funded binding at the coordinator,
+    // so its authentic reply to the actual buyer order cannot be accepted.
+    val conflict = net.send(market.address, createMessage({
+        bounce: BounceMode.RichBounce,
+        value: grams("0.28"),
+        dest: coordinator,
+        body: AllocateReserveV3 {
+            orderId: 1, buyer, paymentHash: 987654321,
+        },
+    }));
+    expect(conflict).toHaveSuccessfulTx({to: coordinator});
+
+    val purchase = market.sendBuyProductV2(
+        buyer, 1, grams("4"), 1001, testing.getNow() + 600, {value: grams("4.2")},
+    );
+    expect(purchase).toHaveSuccessfulTx({to: market.address});
+    // The coordinator refuses the duplicate order ID and RichBounce returns
+    // to MarketplaceReserveV3. Without explicit recovery, the order is stranded.
+    expect(purchase).toHaveFailedTx({to: coordinator, exitCode: 783});
+    expect(purchase).toHaveBouncedTx({from: coordinator, to: market.address});
+    val binding = net.runGetMethod<MarketplaceReserveBindingV3?>(
+        market.address, "purchaseReserveV3", [1],
+    )!!;
+    expect(binding.status).toEqual(1);
+    expect(binding.vault == null).toEqual(true);
+    expect(market.orderV2(1)!!.status).toEqual(2);
+    expect(market.orderV2(1)!!.deliveryStatus).toEqual(1);
+    expect(market.productV2(1)!!.status).toEqual(3);
+    expect(purchase.findTransaction({from: market.address, to: escrow}) == null).toEqual(true);
+}
+
 get fun `test F05 V3 failed vault allocation never releases NFT and requires seller return before refund`() {
     val (market, owner, seller, escrow, buyer, nft, coordinator) = setupF05V3Race();
     val result = market.sendBuyProductV2(
