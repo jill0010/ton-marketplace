@@ -114,26 +114,26 @@ jobs:
           MC='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
           NFT='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764'
           i="$(cat evidence/verified-recipient-server.txt)"
-          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "runmethod $NFT $MC get_nft_data" 2>&1 | tee evidence/nft-getter.log
-          # Lite Client can exit 0 even when the TVM get-method exits with error.
-          # Preserve the transcript, but do not permit a successful job to
-          # masquerade as an authenticated NFT owner result.
+          # Capture both historical and latest reads. Latest is diagnostic only:
+          # it cannot substitute for the pinned historical block proof.
+          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $NFT $MC" > evidence/nft-account-state.log 2>&1
+          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "runmethod $NFT $MC get_nft_data" > evidence/nft-getter-historical.log 2>&1
+          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "runmethod $NFT get_nft_data" > evidence/nft-getter-latest.log 2>&1 || true
+          cat evidence/nft-getter-historical.log
           python3 - <<'PY'
-          import pathlib,re,sys
-          s=pathlib.Path('evidence/nft-getter.log').read_text(errors='replace')
-          match=re.findall(r'(?m)^result:\\s*(success|error\\s+\\d+)\\s*
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: f05-01-historical-nft-owner-discovery
-          path: evidence/
-,s)
-          if len(match)!=1 or match[0]!='success':
-              print('F05-01 BLOCKED: NFT getter did not return a unique successful result',match)
+          from pathlib import Path
+          import re,sys
+          historical=Path('evidence/nft-getter-historical.log').read_text(errors='replace')
+          latest=Path('evidence/nft-getter-latest.log').read_text(errors='replace')
+          def outcome(text):
+              return re.findall(r'(?m)^result:\s*(success|error\s+\d+)\s*$',text)
+          print('F05-01 pinned historical getter outcomes:',outcome(historical))
+          print('F05-01 latest getter outcomes (diagnostic only):',outcome(latest))
+          if outcome(historical)!=['success']:
+              print('F05-01 NOT ACCEPTED: historical NFT get_nft_data failed or was ambiguous')
               sys.exit(1)
-          print('F05-01 getter exit success; ownership and code hash still require independent checks')
+          print('F05-01 historical getter executed; owner/code-hash independent verification still required')
           PY
-          echo 'Getter success only; authenticated owner and code hash must be verified before F05-01 acceptance.' > evidence/scope.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
