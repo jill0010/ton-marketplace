@@ -7,6 +7,8 @@ on:
       - '.github/workflows/s08-f03-3of3-testnet-deployment-preflight.yml'
       - 'contracts/marketplace/scripts/s08-f03-testnet-stateinit-offline.tolk'
       - 'contracts/marketplace/scripts/s08-f03-deploy-3of3-testnet.tolk'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs'
       - 'docs/security/S08-05-F03-03-ISOLATED-3OF3-TESTNET-DEPLOYMENT-HANDOFF.md'
   workflow_dispatch:
 
@@ -69,6 +71,10 @@ jobs:
               assert 'buy-v3-production-testnet-fixture' not in source
           print('PASS: isolated 3/3 candidate preflight (no wallet, no transactions)')
           PY
+
+      - name: Test read-only account collision and partial-deployment guards
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs
 
       - name: Derive and compare full candidate identities twice
         env:
