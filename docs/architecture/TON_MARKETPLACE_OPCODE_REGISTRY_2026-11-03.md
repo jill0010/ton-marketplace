@@ -201,6 +201,7 @@ The production V3 contracts use a separate opcode family from the experimental p
 | `0x72730603` | `ReserveAllocationFailedV3` | Coordinator → marketplace; failed funding compensation after original allocation bounce |
 | `0x72730604` | `RetryReserveAllocationAckV3` | Owner → coordinator; replay already-confirmed funding ACK |
 | `0x72730701` | `SetReserveCoordinatorV3` | Owner → MarketplaceReserveV3; one-time coordinator binding |
+| `0x72730702` | `RecoverDirectReserveDeficitV3` | Owner → MarketplaceReserveV3; fresh order-bound principal backstop after authenticated deficient allocation bounce, requiring NFT seller return before buyer refund |
 
 The production vault stores identity, accounting and operation state in separate referenced cells to respect TVM cell bit limits. A bounced buyer refund does not restore available principal; only a matching 2-of-3 verifier callback can transition in-flight principal to returned/available. This is a Testnet candidate implementation, not a deployment approval. The production coordinator and marketplace still require full adversarial integration tests, testnet deployment, real NFT custody traces, and independent review.
 
