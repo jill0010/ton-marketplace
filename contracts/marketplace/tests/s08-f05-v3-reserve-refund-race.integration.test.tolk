@@ -132,11 +132,15 @@ get fun `test F05 V3 failed vault allocation never releases NFT and requires sel
     expect(net.runGetMethod<MarketplaceReserveBindingV3?>(market.address, "purchaseReserveV3", [1])!!.status).toEqual(3);
     expect(market.orderV2(1)!!.refundStatus).toEqual(2);
     // Duplicate seller-return callback may re-ack, but must never create a second refund.
-    expect(net.send(escrow, createMessage({
+    val duplicate = net.send(escrow, createMessage({
         bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address,
         body: EscrowRefundedV2 {
             escrowId: 1, productId: 1, queryId: 6, nftItem: nft, seller,
         },
-    }))).toHaveSuccessfulTx({to: market.address});
+    }));
+    expect(duplicate).toHaveSuccessfulTx({to: market.address});
+    // Inspect the actual child transfer trace, not merely the final payout state.
+    // A second BuyerRefundV2 would send money even if the status stayed at 2.
+    expect(duplicate.findTransaction({from: market.address, to: buyer}) == null).toEqual(true);
     expect(market.payoutV2(op.buyerRefundOperationId)!!.status).toEqual(2);
 }
