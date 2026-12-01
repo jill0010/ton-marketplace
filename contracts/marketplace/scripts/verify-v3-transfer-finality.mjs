@@ -5,6 +5,9 @@ import { checkOutboundEvidence } from "./verify-v3-outbound-evidence.mjs";
 import { checkRecipientCredit } from "./verify-v3-recipient-credit.mjs";
 
 export function reconcileTransferEvidence(outbound, inbound) {
+  // Do not allow a one-sided or truncated RPC history window to be mistaken
+  // for beneficiary receipt. This is an RPC corroboration check, not a
+  // cryptographic Masterchain finality proof.
   if (outbound?.pageComplete === false || inbound?.pageComplete === false) return {
     verified: false, reason: "TRANSFER_HISTORY_WINDOW_INCOMPLETE",
     outboundVerified: outbound?.verified === true, inboundVerified: inbound?.verified === true,
@@ -19,7 +22,9 @@ export function reconcileTransferEvidence(outbound, inbound) {
       outbound.outboundMessageHash !== inbound.inboundMessageHash)
     return { verified: false, reason: "TRANSFER_EVIDENCE_MISMATCH" };
   return {
-    verified: true, network: "testnet", source: outbound.source, recipient: outbound.recipient,
+    verified: true, evidenceLevel: "RPC_CROSS_ACCOUNT_CORROBORATION_ONLY",
+    cryptographicFinality: false, payoutFinal: false,
+    network: "testnet", source: outbound.source, recipient: outbound.recipient,
     amountNano: outbound.amountNano, messageHash: outbound.outboundMessageHash,
     sourceTransactionHash: outbound.sourceTransactionHash, sourceTransactionLt: outbound.sourceTransactionLt,
     recipientTransactionHash: inbound.recipientTransactionHash, recipientTransactionLt: inbound.recipientTransactionLt,
