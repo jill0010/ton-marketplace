@@ -27,15 +27,17 @@ jobs:
         env:
           TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
         run: node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 1
-      - name: Ensure later collection steps stay fail-closed
+      - name: Ensure step 2 is blocked while collection remains unconfigured
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
         run: |
           set -euo pipefail
           if node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 2 > "$RUNNER_TEMP/step2-guard.log" 2>&1; then
-            echo '::error::Unsafe collection step was not blocked'
+            echo '::error::Unexpected step 2 precondition success before step 1'
             exit 1
           fi
-          grep -Fq 'Later steps blocked' "$RUNNER_TEMP/step2-guard.log"
-          echo 'PASS: step 2-4 still require validated on-chain collection storage decoder'
+          grep -Fq 'Step 2 requires paused collection' "$RUNNER_TEMP/step2-guard.log"
+          echo 'PASS: step 2 cannot proceed while the target collection is unconfigured'
       - name: Report
         if: always()
         run: |
