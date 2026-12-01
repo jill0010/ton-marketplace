@@ -1,0 +1,43 @@
+name: S08 F03-03 Read-only Finality Verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f03-03-finality.yml']
+permissions:
+  contents: read
+jobs:
+  masterchain-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Download pinned official testnet client
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl --fail --location --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+      - name: Request historical masterchain proof from pinned checkpoint
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 - <<'PY' > evidence/command.txt
+          import json, base64
+          c=json.load(open('testnet.json'))['validator']['init_block']
+          assert c['seqno']==58834988 and c['workchain']==-1
+          assert c['root_hash']=='jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk='
+          assert c['file_hash']=='iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc='
+          def block(n,r,f):
+              return f'(-1,8000000000000000,{n}):{base64.b64decode(r).hex()}:{base64.b64decode(f).hex()}'
+          print('blkproofchain '+block(c['seqno'],c['root_hash'],c['file_hash'])+' '+block(98361604,'TcwNZp7xfDJ7tdvn0TXmMo9+LKru02mAI9rut2e7yx8=','gv3RL3/xhjjmW4UK74mK0l0qX2ByC5/RU8uRktuUuF4='))
+          PY
+          timeout 600 ./lite-client -C testnet.json -c "$(cat evidence/command.txt)" 2>&1 | tee evidence/masterchain-proof.log
+          echo 'Diagnostic only: inspect proof completion and target identity; exit status alone is not finality acceptance.'
+      - name: Archive raw diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f03-03-masterchain-proof
+          path: evidence/
+          if-no-files-found: warn
