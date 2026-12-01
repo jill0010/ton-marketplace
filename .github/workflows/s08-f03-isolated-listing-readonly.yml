@@ -1,0 +1,38 @@
+name: S08 F03 Isolated Treasury Listing Live Read Only
+
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-isolated-listing-readonly.yml'
+      - 'contracts/marketplace/scripts/s08-f03-listing-readonly-preflight.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Live TESTNET listing readiness — read-only RPC only
+        run: node contracts/marketplace/scripts/s08-f03-listing-readonly-preflight.mjs
+      - name: No settlement or broadcast
+        if: always()
+        run: |
+          echo 'F03 listing readiness uses getter/account reads only.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No mnemonic, NFT transfer, publish, purchase or settlement broadcast. F03-01 OPEN; S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
