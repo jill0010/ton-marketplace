@@ -15,6 +15,20 @@ export const F03_MANIFEST = Object.freeze({
 });
 export const F03_TESTNET_ENDPOINT = "https://testnet.toncenter.com/api/v2/getAddressInformation";
 
+// Independent preflight identity: a caller cannot turn the read-only result
+// into an execution token simply by setting a boolean. Source and manifest
+// must match the exact candidate that passed offline F03-02.
+export function validateF03DeploymentIdentity(intent) {
+  if (!intent || typeof intent !== "object") throw new Error("Missing F03 deployment intent");
+  if (intent.networkGlobalId !== -3 || intent.threshold !== 3 ||
+      intent.epoch !== 1 || intent.nonce !== 20261201 ||
+      intent.sourceCommit !== F03_MANIFEST.sourceCommit) {
+    throw new Error("F03 deployment intent differs from accepted 3/3 candidate");
+  }
+  validateF03Candidates(intent.addresses);
+  return { identityVerified: true, broadcastApproved: false, releaseGate: "NO_GO" };
+}
+
 export function validateF03Candidates(addresses) {
   if (!addresses || typeof addresses !== "object") throw new Error("Missing exact F03 candidate addresses");
   const entries = Object.entries(F03_CANDIDATES);
