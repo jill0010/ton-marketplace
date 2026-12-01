@@ -101,3 +101,18 @@ test('read-only observation rejects missing escrow reservation before reading NF
  };
  await assert.rejects(observeF03PublishPostflight({fetcher,apiKey:''}),/Escrow reservation not created/);
 });
+
+test('accept exact live TON Center flattened Tolk product/escrow records with required marker',()=>{
+ const p=good().product,e=good().escrow;
+ const productFields=[num(1),addr(p.seller),addr(p.nftItem),num(10000000),num(0),num(20261201),num(0),num(1),num(100),extr(),num(0x87)];
+ const escrowFields=[num(1),addr(e.nftItem),addr(e.seller),num(1),num(0),num(20261201),extr(),num(0x85)];
+ assert.equal(decodeF03ProductGetter(productFields).queryId,'20261201');
+ assert.equal(decodeF03ProductGetter(productFields).escrowId,'0');
+ assert.equal(decodeF03EscrowRecordGetter(escrowFields).queryId,'20261201');
+ assert.equal(decodeF03EscrowRecordGetter(escrowFields).recordEscrowId,'1');
+ for(const [record,decoder] of [[productFields,decodeF03ProductGetter],[escrowFields,decodeF03EscrowRecordGetter]]){
+   assert.throws(()=>decoder(record.slice(0,-1)),/size mismatch/);
+   const bad=[...record];bad[bad.length-1]=num(0x84);
+   assert.throws(()=>decoder(bad),/unexpected flattened struct tail/);
+ }
+});
