@@ -113,8 +113,10 @@ export async function observeF03Listing({fetcher=fetch,apiKey=process.env.TONCEN
     const stack=await getter(role,method,[['tvm.Slice',addressSlice]]);
     if(stack.length!==1)throw Error('Optional asset ID result malformed: '+role+'.'+method);
     const [kind,value]=stack[0];
-    if(kind==='null'){getters[role+'.'+method]='null';continue;}
-    if(kind!=='num')throw Error('Unexpected optional asset ID type: '+role+'.'+method);
+    // TON Center v2 may serialize an absent TVM value as ["null", null]
+    // or ["tvm.Null", null] depending on endpoint/provider version.
+    if((kind==='null'||kind==='tvm.Null') && value===null){getters[role+'.'+method]='null';continue;}
+    if(kind!=='num')throw Error('Unexpected optional asset ID type: '+role+'.'+method+' ('+String(kind)+')');
     const id=decodeV3IntegerGetter(stack);
     // TON nullable uint64 is typically encoded with null as a null stack item;
     // never assume numeric zero is safe or unused.
