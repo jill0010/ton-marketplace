@@ -1,7 +1,7 @@
 // Offline, testnet-only exact transfer binding from a block-anchored
 // transaction pair. This does NOT authenticate the shard descriptor;
 // the caller must separately verify its Masterchain proof.
-import {Address,Cell} from "@ton/core";
+import {Address} from "@ton/core";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 function hexHash(value){
  if(typeof value!=="string"||!/^[0-9a-f]{64}$/i.test(value)||/^0+$/.test(value))throw Error("Invalid 256-bit digest");
