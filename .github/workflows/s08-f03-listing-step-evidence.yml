@@ -27,17 +27,12 @@ jobs:
         env:
           TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
         run: node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 1
-      - name: Ensure step 2 is blocked while collection remains unconfigured
-        env:
-          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+      - name: Verify all stages refuse invalid state independently of live progress
         run: |
           set -euo pipefail
-          if node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 2 > "$RUNNER_TEMP/step2-guard.log" 2>&1; then
-            echo '::error::Unexpected step 2 precondition success before step 1'
-            exit 1
-          fi
-          grep -Fq 'Step 2 requires paused collection' "$RUNNER_TEMP/step2-guard.log"
-          echo 'PASS: step 2 cannot proceed while the target collection is unconfigured'
+          node --test contracts/marketplace/scripts/s08-f03-listing-step-evidence.test.mjs
+          echo 'PASS: each collection stage is checked against its own expected on-chain state'
+
       - name: Report
         if: always()
         run: |
