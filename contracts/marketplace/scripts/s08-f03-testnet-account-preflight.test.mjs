@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   F03_CANDIDATES, F03_TESTNET_ENDPOINT,
-  validateF03Candidates, inspectF03Account, preflightF03TestnetAccounts, requireF03DeploymentPreflight,
+  validateF03Candidates, inspectF03Account, preflightF03TestnetAccounts, requireF03DeploymentPreflight, validateF03DeploymentIdentity, F03_MANIFEST,
 } from "./s08-f03-testnet-account-preflight.mjs";
 
 const ok = (result) => ({ ok: true, json: async () => ({ ok: true, result }) });
@@ -63,4 +63,19 @@ test("F03 preflight evidence gate rejects altered or incomplete account reports"
   assert.throws(() => requireF03DeploymentPreflight({ ...report, threshold: 2 }), /Missing verified/);
   assert.throws(() => requireF03DeploymentPreflight({ ...report, accounts: { ...report.accounts, verifier: {...report.accounts.verifier, state:"active"} } }), /mismatch/);
   assert.throws(() => requireF03DeploymentPreflight({ ...report, accounts: { marketplace:report.accounts.marketplace } }), /Incomplete/);
+});
+
+test("F03 deployment intent cannot escape exact manifest or authorize a broadcast", () => {
+  const intent = {...F03_MANIFEST, addresses: F03_CANDIDATES};
+  assert.deepEqual(validateF03DeploymentIdentity(intent), {
+    identityVerified: true, broadcastApproved: false, releaseGate: "NO_GO",
+  });
+  for (const tampered of [
+    {...intent, threshold: 2},
+    {...intent, networkGlobalId: -239},
+    {...intent, epoch: 2},
+    {...intent, nonce: 20261202},
+    {...intent, sourceCommit: "0".repeat(40)},
+    {...intent, addresses: {...F03_CANDIDATES, verifier: F03_CANDIDATES.marketplace}},
+  ]) assert.throws(() => validateF03DeploymentIdentity(tampered));
 });
