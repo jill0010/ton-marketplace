@@ -59,5 +59,13 @@
 - `ReserveCoordinatorV3`: `owner=deployer`, `marketplace=marketplace.address`, `verifier` set to calculated verifier address, `networkGlobalId=-239`, `vaultCode` embeds compiled `ReserveVaultV3`.
 - All addresses remain network-specific StateInit products: a code hash **does not** attest to full StateInit, future deployer's address or intended treasury. No actual Mainnet address prediction is certified here.
 
-**Remaining F04 release blockers:** (1) independently verifying the installed toolchain executable against the downloaded vetted archive contents, (2) finalizing externally supplied administrator/treasury/validator public-key/nonce inputs and computing reproducible, explicitly approved StateInit addresses without broadcasting transactions, (3) freezing the ultimate source SHA after remaining F05 changes. F03-01 independent signer custody and F05 independent custody/payout review remain open. S09 remains NO-GO.
+**Remaining F04 release blockers:** the installed compiler binary is now matched (see final follow-up); remaining gates are final approved StateInit inputs/address calculation and a source SHA freeze after F05. The original note above is retained as dated evidence. F03-01 independent signer custody and F05 independent custody/payout review remain open. S09 remains NO-GO.
+
+
+## Follow-up: installed compiler exact binary match (PASS, 2026-12-01)
+
+- [Commit 6b7dbbb9](https://github.com/jill0010/ton-marketplace/commit/6b7dbbb9aaaf636fbcff08f933060acb6b7cd380) added a fail-closed SHA-256 comparison between the installed `acton` executable and the `acton` member extracted in streaming mode from the verified upstream Acton v1.2.1 Linux x86_64 release archive.
+- [Actions #46562995932](https://github.com/jill0010/ton-marketplace/actions/runs/46562995932) completed **SUCCESS**. Verified log: `PASS: installed Acton executable bytes equal the pinned official release archive binary`. Raw evidence artifact: [15446566901](https://github.com/jill0010/ton-marketplace/actions/runs/46562995932/artifacts/15446566901). All five compiled code hashes remained stable; repeat-compilation check succeeded.
+- This closes the earlier **installed toolchain to upstream released binary** gap, but is **not** an independent compiler-from-source reproducibility proof or final release attestation.
+- **Remaining F04:** require fully determined, externally approved deployer/treasury/three validator public keys and unique nonce; calculate and archive offline full StateInit and associated addresses; pin final source SHA after F05. Do not place private keys, wallet seeds, or signing instructions in the repository. No deployment or Mainnet transaction authorized.
 
