@@ -673,13 +673,13 @@ get fun `test production reserve vault does not apply bounce over pending attest
 get fun `test production vault actual rejecting recipient rich bounce and funded retry succeeds`() {
     // This fixture is a deployed rejection contract. The refund is emitted by
     // ReserveVaultV3 itself; no synthetic .bounced() payload is injected.
-    val operator = testing.treasury("productionRealBounceOperator").address;
+    val testController = testing.treasury("productionRealBounceOperator").address;
     val recipientState: ContractState = {
         code: build("S04P001RejectOnceRecipient"),
         data: S04P001RecipientStorage {
-            owner: operator,
+            owner: testController,
             uniqueNonce: 771122,
-            vault: operator,
+            vault: testController,
             enabled: false,
             received: 0,
             acceptedCount: 0,
@@ -690,12 +690,12 @@ get fun `test production vault actual rejecting recipient rich bounce and funded
         stateInit: recipientState,
     };
     val buyer = recipientDestination.calculateAddress();
-    expect(net.send(operator, createMessage({
+    expect(net.send(testController, createMessage({
         bounce: false, value: grams("0.1"), dest: recipientDestination,
     }))).toHaveSuccessfulDeploy({ to: buyer });
 
     val (vault, _, _, marketplace, funder, _, _) = productionReserveSetup(-3, buyer);
-    expect(net.send(operator, createMessage({
+    expect(net.send(testController, createMessage({
         bounce: BounceMode.RichBounce,
         value: grams("0.02"), dest: buyer,
         body: S04P001BindVault { vault }.toCell(),
@@ -730,7 +730,7 @@ get fun `test production vault actual rejecting recipient rich bounce and funded
         }))).toHaveSuccessfulTx({ to: vault });
     }
     expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(1);
-    expect(net.send(operator, createMessage({
+    expect(net.send(testController, createMessage({
         bounce: BounceMode.RichBounce, value: grams("0.02"), dest: buyer,
         body: S04P001EnableReceipt {}.toCell(),
     }))).toHaveSuccessfulTx({ to: buyer });
