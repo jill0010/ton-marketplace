@@ -111,7 +111,8 @@ get fun `test F05 V3 failed vault allocation never releases NFT and requires sel
     expect(refund.status).toEqual(0);
     expect(refund.amount).toEqual(grams("4.2"));
     // The escrow has not returned NFT; neither gross buyer refund nor reserve dispatch is allowed.
-    expect(result.findTransaction({from: market.address, to: escrow}) == null).toEqual(true);
+    // A failed reserve must initiate NFT seller return, not buyer release.
+    expect(result).toHaveSuccessfulTx<RefundEscrowV2>({from: market.address, to: escrow});
     // A late funded callback cannot override a terminal failed reserve.
     expect(net.send(coordinator, createMessage({
         bounce: BounceMode.RichBounce, value: grams("0.01"), dest: market.address,
