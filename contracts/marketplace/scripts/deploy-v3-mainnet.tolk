@@ -117,7 +117,7 @@ fun main() {
             marketplace: marketplace.address,
             networkGlobalId: -239,
             epoch: 1,
-            threshold: 2,
+            threshold: 3,
             validatorKeys,
             consumedStatements: [],
         }.toCell(),
@@ -284,7 +284,7 @@ fun main() {
     assert (net.runGetMethod<address>(coordinator, "reserveCoordinatorVerifierV3") == verifier) throw 834;
     assert (net.runGetMethod<uint32>(verifier, "verifierEpoch") == 1) throw 835;
     assert (net.runGetMethod<int32>(verifier, "verifierNetwork") == -239) throw 835;
-    assert (net.runGetMethod<uint8>(verifier, "verifierThreshold") == 2) throw 835;
+    assert (net.runGetMethod<uint8>(verifier, "verifierThreshold") == 3) throw 835;
 
     println("PRODUCTION V3 MAINNET deployment and immutable bindings verified.");
     println("V3 mainnet marketplace: {}", marketplace.address);
