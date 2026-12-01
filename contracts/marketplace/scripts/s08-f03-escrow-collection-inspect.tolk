@@ -3,7 +3,6 @@
 import "@acton/env"
 import "@acton/fmt"
 import "@acton/io"
-import "@acton/emulation/network"
 import "@contracts/types"
 
 fun main() {
