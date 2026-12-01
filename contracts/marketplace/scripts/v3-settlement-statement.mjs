@@ -46,7 +46,7 @@ export function buildV3SettlementStatement({
   const result = beginCell()
     .storeUint(1, 8)
     .storeUint(uint256FromHex(receiptTransactionHash), 256)
-    .storeUint(uint256FromHex(receiptMessageHash), 256)
+    .storeUint(uint256Hash(receiptMessageHash), 256)
     .storeCoins(BigInt(principal))
     .storeUint(BigInt(masterchainSeqno), 32)
     .storeUint(BigInt(expiresAt), 64)
