@@ -4,6 +4,7 @@
 import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {verifyTestnetShardAccount} from "./v3-testnet-shard-proof.mjs";
 import {execFileSync} from "node:child_process";
+import {assertExactTestnetTransactionCell} from "./v3-testnet-transaction-cell.mjs";
 const BAD=/failed query:|fatal error|invalid proof|proof[^\r\n]*(?:invalid|error)|error checking|cannot deserialize|mismatch|transaction not found|different block/i;
 export function validateTransactionLocator({account,lt,hash,shardBlock}){
  if(typeof account!=="string"||!/^0:[0-9a-f]{64}$/i.test(account))throw Error("Invalid account");
@@ -22,4 +23,17 @@ export function verifyTestnetTransactionPath(options){
  const short=locator.shardBlock.split("):")[0]+")";
  if(BAD.test(hash)||!hash.toLowerCase().includes(("transaction #0 from block "+short).toLowerCase()))throw Error("Transaction hash diagnostic not confirmed");
  return {...locator,networkGlobalId:-3,accountLtPathDiagnostic:true,transactionHashDiagnostic:true,cryptographicTransactionInclusionVerified:false,maySign:false};
+}
+
+// Additional local Cell decoding cannot turn diagnostic output into an
+// authenticated Merkle branch. It prevents the statement and supplied BOC
+// from referring to different transactions while keeping signing disabled.
+export function verifyTestnetTransactionCellAndPath(options) {
+ const locator=validateTransactionLocator(options);
+ const cell=assertExactTestnetTransactionCell(options.transactionBoc,locator);
+ const path=verifyTestnetTransactionPath(options);
+ if(!path.accountLtPathDiagnostic||!path.transactionHashDiagnostic)
+   throw Error("Missing exact transaction path diagnostics");
+ return {...path,transactionCellIdentityMatches:cell.transactionCellIdentityMatches,
+   cryptographicTransactionInclusionVerified:false,maySign:false};
 }
