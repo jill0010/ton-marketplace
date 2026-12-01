@@ -1,0 +1,45 @@
+name: S08 F03 New Order Preflight (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-new-order-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+      V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+      PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Observe existing wallet balances and historical NFT owner
+        run: |
+          node --input-type=module <<'NODE'
+          import {Address,Cell} from '@ton/core';
+          import {checkV3TestnetFunding} from './contracts/marketplace/scripts/preflight-v3-testnet-funding.mjs';
+          const funding=await checkV3TestnetFunding({deployer:process.env.V3_TESTNET_DEPLOYER_ADDRESS,treasury:process.env.PLATFORM_TREASURY_ADDRESS},fetch,process.env.TONCENTER_API_KEY);
+          console.log(JSON.stringify(funding,null,2));
+          const nft='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764';
+          const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},body:JSON.stringify({address:nft,method:'get_nft_data',stack:[]})});
+          if(!r.ok)throw Error('NFT getter HTTP '+r.status);
+          const j=await r.json();
+          if(j.ok!==true||j.result?.exit_code!==0||j.result.stack?.length!==5)throw Error('NFT getter unavailable');
+          const entry=j.result.stack[3];
+          if(entry[0]!=='cell'||typeof entry[1]?.bytes!=='string')throw Error('Unexpected owner cell');
+          const cells=Cell.fromBoc(Buffer.from(entry[1].bytes,'base64'));
+          if(cells.length!==1)throw Error('Invalid owner cell');
+          const owner=cells[0].beginParse().loadAddress();
+          console.log(JSON.stringify({nft,owner:owner.toRawString(),ownerIsDeployer:owner.equals(Address.parse(process.env.V3_TESTNET_DEPLOYER_ADDRESS)),ownerIsTreasury:owner.equals(Address.parse(process.env.PLATFORM_TREASURY_ADDRESS)),fundingSufficientForHistoricalBaseline:funding.sufficient,listingAuthorized:false,transactionReady:false,noTransactionSent:true,mainnetApproved:false},null,2));
+          NODE
