@@ -88,10 +88,25 @@ function extraCell(item,label){
  if(!collection||s.remainingBits!==0||s.remainingRefs!==0)throw Error(label+' invalid extra layout');
  return {collection:normalizeV3TestnetAddress(collection.toRawString()),itemIndex:index.toString(),kind:String(kindValue)};
 }
+// Live TON Center returns Tolk optional structs as flattened fields with a
+// final struct serialization tag. Earlier offline mocks returned one TVM tuple.
+// Accept ONLY the exact observed type layout and fixed tag; reject all unknown
+// encodings instead of silently dropping an extra return value.
+function fullRecordFields(stack,label,size,tag){
+ if(!Array.isArray(stack))throw Error(label+' missing getter stack');
+ if(stack.length===1){
+  const values=tupleElements(stack[0],label);
+  if(values.length!==size)throw Error(label+' tuple field count mismatch');
+  return values;
+ }
+ if(stack.length!==size+1)throw Error(label+' getter size mismatch');
+ const marker=stack[size];
+ if(!Array.isArray(marker)||marker[0]!=='num'||decodeV3IntegerGetter([marker])!==BigInt(tag))
+  throw Error(label+' unexpected flattened struct tail');
+ return stack.slice(0,size);
+}
 export function decodeF03ProductGetter(stack){
- if(!Array.isArray(stack)||stack.length!==1)throw Error('productV2 getter size mismatch');
- const values=tupleElements(stack[0],'productV2');
- if(values.length!==10)throw Error('productV2 record field count mismatch');
+ const values=fullRecordFields(stack,'productV2',10,0x87);
  const data={
   id:numberField(values[0],'product.id'),seller:addressField(values[1],'product.seller'),
   nftItem:addressField(values[2],'product.nftItem'),priceNanoton:numberField(values[3],'product.price'),
@@ -102,9 +117,7 @@ export function decodeF03ProductGetter(stack){
  return data;
 }
 export function decodeF03EscrowRecordGetter(stack){
- if(!Array.isArray(stack)||stack.length!==1)throw Error('escrowRecordV2 getter size mismatch');
- const values=tupleElements(stack[0],'escrowRecordV2');
- if(values.length!==7)throw Error('escrowRecordV2 field count mismatch');
+ const values=fullRecordFields(stack,'escrowRecordV2',7,0x85);
  return {
   recordEscrowId:numberField(values[0],'escrow.escrowId'),
   nftItem:addressField(values[1],'escrow.nftItem'),seller:addressField(values[2],'escrow.seller'),
