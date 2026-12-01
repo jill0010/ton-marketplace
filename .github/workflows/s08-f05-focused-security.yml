@@ -16,6 +16,10 @@ on:
       - 'contracts/marketplace/scripts/v3-settlement-statement.mjs'
       - 'contracts/marketplace/scripts/v3-independent-settlement.mjs'
       - 'contracts/marketplace/scripts/v3-independent-settlement.test.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-authenticated-transfer.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-authenticated-transfer.test.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-block-transfer.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-block-transfer.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -88,10 +92,15 @@ jobs:
           set -euo pipefail
           node --test scripts/v3-independent-settlement.test.mjs > evidence/settlement-network-domain-tests.log 2>&1
           cat evidence/settlement-network-domain-tests.log
+      - name: Verify exact wire transfer and fail-closed authenticated transfer interface
+        run: |
+          set -euo pipefail
+          node --test scripts/v3-testnet-block-transfer.test.mjs scripts/v3-testnet-authenticated-transfer.test.mjs > evidence/authenticated-transfer-tests.log 2>&1
+          cat evidence/authenticated-transfer-tests.log
       - name: Document evidence limitations
         if: always()
         run: |
-          printf '%s\n' 'F05 regressions cover existing local emulator assertions only.' 'They do not establish current NFT ownership via authenticated getter, independent payout receipt for future orders, or operational validator separation.' 'F05 and S09 remain NO-GO pending the focused release findings.' > evidence/scope-limits.txt
+          printf '%s\n' 'F05 regressions cover local emulator and offline transfer proof wiring; no live Lite Client execution in this workflow.' 'They do not establish current NFT ownership via authenticated getter, independent payout receipt for future orders, or operational validator separation.' 'F05 and S09 remain NO-GO pending the focused release findings.' > evidence/scope-limits.txt
       - name: Upload review evidence
         if: always()
         uses: actions/upload-artifact@v4
