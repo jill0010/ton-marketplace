@@ -11,9 +11,10 @@
 
 ## Remaining release risks
 
-### F03 — BLOCKER: independent signing and transfer finality
+### F03 — PARTIAL CLOSURE: historical transfer finality PASS; independent signing BLOCKER
 - Testnet attestor `contracts/marketplace/scripts/attest-v3-testnet-reserve-refund.mjs` loads all three validator seeds and creates three signatures within one process. Distinct public keys and 3/3 signatures are not proof that signing authorities are operationally independent.
-- S07-09 historical read-only evidence expressly stated `INDEPENDENT TRANSFER FINALITY NOT ATTESTED`. Require grounded, independent inbound buyer receipt and seller/platform transfer confirmation, a documented chain-finality policy, independent signer/key custody, quorum governance, compromised-signer response and reconciliation rules. Do not treat a single RPC provider or locally generated signatures as independent finality.
+- **F03-02 and F03-03 historical finality PASSED:** independent Lite Client verification chained the trusted testnet checkpoint to Masterchain 98361604, then backward to historical Masterchain 98360221, authenticated the exact historical shard 103540951 via shard-state Merkle proof, and confirmed the four archived transactions by Merkle inclusion and exact BOC hashes/LTs. Final successful workflow [#46560844004](https://github.com/jill0010/ton-marketplace/actions/runs/46560844004). This closes the historical order's chain-finality evidence only. See `docs/security/S08-05-F03-EVIDENCE-2026-12-01.md`.
+- **F03-01 remains BLOCKER:** independent signer/key custody, quorum governance, compromised-signer response, and independent validation/reconciliation rules require evidence of actual operational separation. Historic locally generated signatures and a single coordinator are insufficient; do not substitute testnet proof for distinct signer operation.
 
 ### F04 — BLOCKER: production candidate provenance
 - Historical S08-03 Vault/verifier code hashes pertain to earlier source/deployment. The F01/F02 edits alter candidate code; previous hash equality cannot certify new binaries.
