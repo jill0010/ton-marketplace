@@ -1,6 +1,6 @@
 // F03-03 independent 3/3 candidate. Exact F03-01 StateInit, Testnet ONLY.
 // Deliberately requires explicit approval and a separate per-run safety review.
-// DO NOT invoke automatically or from GitHub Actions. No purchase or settlement.
+// Invoke ONLY via the explicitly approved, isolated Testnet dispatch workflow. No purchase or settlement.
 import "@acton/build"
 import "@acton/env"
 import "@acton/io"
@@ -104,47 +104,45 @@ fun main() {
     println("F03_3OF3_CANDIDATE_COORDINATOR: {}", coordinator);
     println("F03_3OF3_CANDIDATE_VAULT_CODE_HASH: {}", build("ReserveVaultV3").hash());
 
-    // IMPORTANT: A read-only account snapshot is not an atomic deploy lock.
-    // This executable remains DISABLED while the external preflight has no
-    // verified same-run linkage and no per-address transaction recovery.
-    // The identity checks below are an additional fail-closed guard; they
-    // cannot alone authorize a broadcast.
+    // The GitHub workflow MUST independently re-read all four Testnet account
+    // states and verify exact prior code hashes immediately before EACH step.
+    // The script sends at most ONE deployment message per invocation.
     assert (env<bool>("V3_F03_TESTNET_BROADCAST_SAFETY_ACCEPTED") ?? false) throw 821;
+    assert ((env<int>("V3_F03_NETWORK_GLOBAL_ID") ?? 0) == -3) throw 821;
+    assert ((env<int>("V3_F03_RUN_ATTEMPT") ?? 0) == 1) throw 821;
+    assert ((env<int>("V3_F03_RUN_ID") ?? 0) > 0) throw 821;
+    val step = env<int>("V3_F03_TESTNET_DEPLOY_STEP");
+    assert (step != null && step! >= 1 && step! <= 4) throw 821;
+    assert (env<address>("F03_PINNED_MARKETPLACE_ADDRESS") == marketplace.address &&
+            env<address>("F03_PINNED_ESCROW_ADDRESS") == escrow.address &&
+            env<address>("F03_PINNED_VERIFIER_ADDRESS") == verifier &&
+            env<address>("F03_PINNED_COORDINATOR_ADDRESS") == coordinator) throw 840;
 
-    // The exact candidate identity and a verified chain-state preflight must
-    // be linked to this SAME execution attempt, not copied from an old CI log.
-    // There is currently no authenticated one-time handoff from the read-only
-    // account preflight to this Acton script, and no safe partial-deploy retry
-    // coordinator. Fail closed before the first deploy transaction.
-    assert (false) throw 821;
+    // No purchase, NFT mint, owner configuration, settlement or mainnet action.
+    if (step! == 1) {
+        val result = marketplace.deploy(deployer.address, { value: grams("0.4") });
+        assert (result.waitForFirstTransaction() != null) throw 824;
+    } else if (step! == 2) {
+        val result = escrow.deploy(deployer.address, { value: grams("0.6") });
+        assert (result.waitForFirstTransaction() != null) throw 825;
+    } else if (step! == 3) {
+        val result = net.send(
+            deployer.address,
+            createMessage({ bounce: false, value: grams("0.2"), dest: verifierDest }),
+        );
+        assert (result.waitForFirstTransaction() != null) throw 826;
+    } else {
+        val result = net.send(
+            deployer.address,
+            createMessage({ bounce: false, value: grams("0.1"), dest: coordinatorDest }),
+        );
+        assert (result.waitForFirstTransaction() != null) throw 827;
+    }
+    // Wallet-send acknowledgement is NOT proof the target is active. The
+    // enclosing workflow must independently verify the exact on-chain code
+    // hash before invoking any subsequent step. No automatic retries.
+    println("F03_3OF3_TESTNET_SINGLE_STEP_SUBMITTED: {}", step!);
+    println("F03_3OF3_TESTNET_OWNER_LINKS_PENDING: true");
+    println("F03_3OF3_TESTNET_MAINNET_RELEASE: NO_GO");
 
-    // Signatures, NFT minting, purchases and settlement are out of scope.
-    // This isolated script is intentionally NOT part of the automatic CI.
-    val marketDeploy = marketplace.deploy(deployer.address, { value: grams("0.4") });
-    assert (marketDeploy.waitForFirstTransaction() != null) throw 824;
-    val escrowDeploy = escrow.deploy(deployer.address, { value: grams("0.6") });
-    assert (escrowDeploy.waitForFirstTransaction() != null) throw 825;
-    val verifierDeploy = net.send(
-        deployer.address,
-        createMessage({ bounce: false, value: grams("0.2"), dest: verifierDest }),
-    );
-    assert (verifierDeploy.waitForFirstTransaction() != null) throw 826;
-    val coordinatorDeploy = net.send(
-        deployer.address,
-        createMessage({ bounce: false, value: grams("0.1"), dest: coordinatorDest }),
-    );
-    assert (coordinatorDeploy.waitForFirstTransaction() != null) throw 827;
-
-    // Post-deploy checks are read-only and do NOT configure owner links.
-    assert (marketplace.ownerV2() == deployer.address) throw 840;
-    assert (!marketplace.escrowConfiguredV2()) throw 840;
-    assert (!marketplace.treasuryConfiguredV2()) throw 840;
-    assert (escrow.marketplace() == marketplace.address) throw 841;
-    assert (net.runGetMethod<int32>(verifier, "verifierNetwork") == -3) throw 842;
-    assert (net.runGetMethod<uint32>(verifier, "verifierEpoch") == 1) throw 842;
-    assert (net.runGetMethod<uint8>(verifier, "verifierThreshold") == 3) throw 842;
-    assert (net.runGetMethod<address>(coordinator, "reserveCoordinatorMarketplaceV3") == marketplace.address) throw 843;
-    assert (net.runGetMethod<address>(coordinator, "reserveCoordinatorVerifierV3") == verifier) throw 843;
-    assert (net.runGetMethod<uint256>(coordinator, "reserveCoordinatorVaultCodeHashV3") == build("ReserveVaultV3").hash()) throw 843;
-    println("F03_3OF3_TESTNET_DEPLOYMENT_OBSERVED; MARKETPLACE_OWNER_LINKS_NOT_CONFIGURED; MAINNET_NO_GO");
 }
