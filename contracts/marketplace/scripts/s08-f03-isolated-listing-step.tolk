@@ -26,6 +26,12 @@ fun main() {
     val collection = parseAddress("0:010fe0bc01673c3e796bb19620f9a0d6ac1dcc86c0747ad5c8f7528eea566cdc");
     val code = parseCellFromHex("b5ee9c720101010100230008420291d9e2ac169fc785ce00de0a81af27622b9b7d1764415c775e7e50c03ce98aa2");
 
+    // Verify all immutable identities and collection item code before any funds.
+    // These getters cannot prove the collection status; do not auto-authorize.
+    assert (marketplace.nextQueryIdV2() == 20261201) throw 978;
+    assert (net.runGetMethod<int32>(parseAddress("kQAeznSLiBrXnv96g1Lq1is9gF-6hwT2UPbDau8s1RD_fEny"), "verifierNetwork") == -3) throw 977;
+    assert (net.runGetMethod<uint32>(parseAddress("kQAeznSLiBrXnv96g1Lq1is9gF-6hwT2UPbDau8s1RD_fEny"), "verifierEpoch") == 1) throw 977;
+
     val admin = scripts.wallet("deployer");
     assert (admin.address == deployer) throw 976;
     assert (marketplace.ownerV2() == deployer && escrow.owner() == deployer) throw 976;
