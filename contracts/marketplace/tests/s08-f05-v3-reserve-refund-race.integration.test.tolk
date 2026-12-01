@@ -279,7 +279,7 @@ get fun `test F05 V3 owner backstop enforces authenticated deficient bounce then
 }
 
 
-get fun \`test F05 V3 deficient rich bounce owner funding and custody gated refund\`() {
+get fun `test F05 V3 deficient rich bounce owner funding and custody gated refund`() {
     val (market, owner, seller, escrow, buyer, nft, coordinator) = setupF05V3Race();
     // Execute exactly the marketplace purchase hop, then discard the unexecuted
     // coordinator allocation. This establishes an authentic pending order and
