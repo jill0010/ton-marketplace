@@ -1,7 +1,7 @@
 import {decodeV3IntegerGetter} from './verify-v3-production-testnet-bindings.mjs';
 import {normalizeV3TestnetAddress} from './verify-v3-testnet.mjs';
 const keys=['ca7a36e92d25f94e480c2fcc2ea9a275a2e24d86bae9f0ff008dbcedaec7beb1','bf53171515a6fdd03448391d4a97882dae78b582bfdcfbbe720ffbca6d9a11b3','2f5f127c63a371873b347b324cb600aa5abe7ea5aa6de909956b8f58ac45c427'];
-const HISTORICAL_VERIFIER='kQBBvJvEce3gr5OGIuzIaWPd7ylKeKxLw6l9saVjBTccl8Vs';
+const HISTORICAL_VERIFIER='kQALNPtOZ5AIkaEwf4hoDTdJwgVttAwDq2ONZwuJTTzrZy-k';
 const address=normalizeV3TestnetAddress(process.argv[2]??HISTORICAL_VERIFIER);
 async function get(method,stack=[]){
  for(let i=0;i<5;i++){
