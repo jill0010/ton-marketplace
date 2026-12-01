@@ -1,0 +1,101 @@
+// F03-03: read-only, fail-closed preflight for an exact isolated 3/3 candidate.
+// Never accepts signing material; never calls a broadcast/transaction endpoint.
+import { pathToFileURL } from "node:url";
+import { normalizeV3TestnetAddress } from "./verify-v3-testnet.mjs";
+
+export const F03_CANDIDATES = Object.freeze({
+  marketplace: "kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM",
+  escrow: "kQBg0r8DE-yw95FomzFnxyP43eZ8yw0Ju98hDzBK2Q6FWDXr",
+  verifier: "kQAeznSLiBrXnv96g1Lq1is9gF-6hwT2UPbDau8s1RD_fEny",
+  coordinator: "kQAf8UiIUcRFbz785xPQKfThpwamSJ1UiMo_XuldhcJn3td4",
+});
+export const F03_MANIFEST = Object.freeze({
+  sourceCommit: "a1a293aa0a186f34f02dbe7740c824b5e3814584",
+  networkGlobalId: -3, threshold: 3, epoch: 1, nonce: 20261201,
+});
+export const F03_TESTNET_ENDPOINT = "https://testnet.toncenter.com/api/v2/getAddressInformation";
+
+export function validateF03Candidates(addresses) {
+  if (!addresses || typeof addresses !== "object") throw new Error("Missing exact F03 candidate addresses");
+  const entries = Object.entries(F03_CANDIDATES);
+  const normalized = {};
+  for (const [role, expected] of entries) {
+    if (typeof addresses[role] !== "string") throw new Error("Missing F03 " + role);
+    const actual = normalizeV3TestnetAddress(addresses[role]);
+    const pinned = normalizeV3TestnetAddress(expected);
+    if (actual !== pinned) throw new Error("F03 candidate identity mismatch for " + role);
+    normalized[role] = actual;
+  }
+  if (Object.keys(addresses).length !== entries.length ||
+      new Set(Object.values(normalized)).size !== entries.length) {
+    throw new Error("F03 candidate set must contain exactly four distinct accounts");
+  }
+  return normalized;
+}
+
+export function inspectF03Account(role, result) {
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    throw new Error("Invalid account data: " + role);
+  }
+  // Only TON Center's uninitialized state is accepted. An active, frozen,
+  // unknown or malformed state is a hard stop, including partially deployed sets.
+  if (result.state !== "uninitialized") {
+    throw new Error("F03 account not safely uninitialized: " + role + " (" + String(result.state) + ")");
+  }
+  if (result.code !== "" && result.code !== null && result.code !== undefined) {
+    throw new Error("Unexpected code in F03 uninitialized account: " + role);
+  }
+  if (result.data !== "" && result.data !== null && result.data !== undefined) {
+    throw new Error("Unexpected data in F03 uninitialized account: " + role);
+  }
+  return { state: "uninitialized", codePresent: false, dataPresent: false };
+}
+
+export async function preflightF03TestnetAccounts(
+  addresses = F03_CANDIDATES,
+  fetcher = fetch,
+  apiKey = "",
+) {
+  const pinned = validateF03Candidates(addresses);
+  const accounts = {};
+  for (const [role, address] of Object.entries(F03_CANDIDATES)) {
+    const url = new URL(F03_TESTNET_ENDPOINT);
+    url.searchParams.set("address", address);
+    const response = await fetcher(url.toString(), {
+      method: "GET", redirect: "error",
+      ...(apiKey ? { headers: { "X-API-Key": apiKey } } : {}),
+    });
+    if (!response?.ok) throw new Error("F03 RPC unavailable for " + role);
+    const payload = await response.json();
+    if (payload?.ok !== true) throw new Error("F03 RPC rejected account " + role);
+    accounts[role] = {
+      address,
+      raw: pinned[role],
+      ...inspectF03Account(role, payload.result),
+    };
+  }
+  return {
+    networkGlobalId: F03_MANIFEST.networkGlobalId,
+    candidateNonce: F03_MANIFEST.nonce,
+    threshold: F03_MANIFEST.threshold,
+    accounts,
+    allUninitialized: true,
+    noTransactionSent: true,
+    // This RPC snapshot is a necessary safety check, never permission to send.
+    deploymentAuthorized: false,
+    releaseGate: "NO_GO",
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    const result = await preflightF03TestnetAccounts(
+      F03_CANDIDATES, fetch, process.env.TONCENTER_API_KEY ?? "",
+    );
+    console.log(JSON.stringify(result, null, 2));
+    console.log("F03_TESTNET_DEPLOYMENT_PREFLIGHT: ACCOUNTS_UNINITIALIZED; NO_TRANSACTION; NO_GO");
+  } catch (error) {
+    console.error("F03_TESTNET_DEPLOYMENT_BLOCKED: " + error.message);
+    process.exitCode = 1;
+  }
+}
