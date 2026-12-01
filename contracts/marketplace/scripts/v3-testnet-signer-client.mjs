@@ -5,6 +5,7 @@ import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {inspectTestnetStatementBoc,assertApprovedStatement} from "./v3-testnet-statement-inspect.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
+import {corroborateSignerStatement} from "./v3-testnet-signer-evidence.mjs";
 const [indexArg,serverUrl,privateSeedPath,approvalPath]=process.argv.slice(2);
 const index=Number(indexArg);
 if(!/^[012]$/.test(indexArg??"")||!serverUrl||!privateSeedPath||!approvalPath) {
@@ -25,13 +26,22 @@ const approval=JSON.parse(readFileSync(resolve(approvalPath),"utf8"));
 if(approval.signerIndex!==index||approval.networkGlobalId!==-3||approval.independentlyVerified!==true||! /^[0-9a-f]{64}$/.test(approval.statementHash??"")||typeof approval.evidenceReference!=="string"||approval.evidenceReference.length<8) {
   throw Error("Missing local independent evidence approval");
 }
-const seed=readFileSync(resolve(privateSeedPath),"utf8").trim();
-if(! /^[0-9a-f]{64}$/.test(seed)) throw Error("Invalid private seed file");
 const tasks=(await call("/tasks")).tasks;
 const target=tasks.find(t=>t.statementHash===approval.statementHash);
 if(!target) throw Error("No matching open task for locally approved statement");
 const inspected=inspectTestnetStatementBoc(target.statementBoc);
 assertApprovedStatement(inspected,approval,index);
+// A fresh, direct read-only testnet query is required. It is an additional
+// consistency check, NOT a replacement for locally reviewed chain finality.
+const preflight=await corroborateSignerStatement(target.statementBoc);
+if(!preflight.corroborated) throw Error("Independent transfer corroboration failed: "+preflight.reason);
+if(preflight.cryptographicFinality!==false||preflight.maySign!==false) {
+  throw Error("Unreviewed finality claim from preflight verifier");
+}
+// No private-key material is read until the signer has checked its local
+// approval and independently queried the public testnet transaction history.
+const seed=readFileSync(resolve(privateSeedPath),"utf8").trim();
+if(! /^[0-9a-f]{64}$/.test(seed)) throw Error("Invalid private seed file");
 const packet=signApprovedStatement(inspected.cell,approval.statementHash,index,seed);
 const result=await call("/packets","POST",{id:approval.statementHash,packet});
 console.log(JSON.stringify({networkGlobalId:-3,index,statementHash:approval.statementHash,collected:result.collected,accepted:result.accepted}));
