@@ -28,6 +28,17 @@ jobs:
         run: node --test contracts/marketplace/scripts/s08-f03-listing-step-evidence.test.mjs
       - name: Test publish/escrow reservation correlation (offline, no broadcast)
         run: node --test contracts/marketplace/scripts/s08-f03-listing-publish-evidence.test.mjs
+      - name: Verify Step 4 postflight blocks when no reservation exists
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          if node contracts/marketplace/scripts/s08-f03-listing-publish-evidence.mjs > "$RUNNER_TEMP/f03-publish-block.log" 2>&1; then
+            echo '::error::No publish yet: postflight must not pass before a reservation exists'
+            exit 1
+          fi
+          grep -Fq 'Escrow reservation not created' "$RUNNER_TEMP/f03-publish-block.log"
+          echo 'PASS: no reservation, NFT transfer remains blocked'
       - name: Verify isolated listing evidence (read-only, no approval)
         env:
           TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
