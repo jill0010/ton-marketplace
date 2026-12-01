@@ -22,3 +22,21 @@ Prefer A subject to feasibility and security tests. A bounce must match expected
 5. Reassess F03/F05 (including independent NFT ownership and recipient credit limitations), freeze affected code hashes and final StateInit, then S08-05 release review. S09 remains NO-GO pending review and separate authorization.
 
 No implementation, deployment, key generation or chain transaction is authorized by this design document itself. Alternative A is a proposed engineering choice, not an established proof of safety.
+
+## 2026-12-01 — Post-CI protocol safety review (commits 3b01c26, 450fb9c)
+
+GitHub Actions completed successfully for both commits. These are regression/build results, **not** evidence that production autonomous settlement is safe.
+
+### Critical issues that block removing quorum
+
+1. **Uncorrelated rich-bounce body:** Current Vault checks buyer sender, opcode, order, operation/query numbers, original amount and returned amount. It only checks that `dispatchMessageHash != 0` and does **not** compare a bounce to the exact outbound message hash. The included message fields do not independently authenticate a specific outbound action. Any proof of bounce authenticity must rely on protocol-enforced bounce semantics plus strict correlation and, where supported, the exact original message metadata. Synthetic `net.send(buyer, createMessage(...).bounced())` is a message-injection fixture, not a proof that the real outbound message bounced.
+2. **Attestation/bounce race:** The new `operation.activeStatementHash != 0` guard stops a bounce from restoring funds while a signature statement is pending, but does not account for the actual returned value if such a race happens. Funds can remain quarantined or stuck. Existing verifier callbacks still depend on off-chain signer statements.
+3. **No recipient-credit confirmation for arbitrary wallets:** TON message delivery and asynchronous execution are not the same as independent evidence of the beneficiary balance credit. An absence of bounce is not conclusive proof. Do not change `inFlight` to `paid` using a timer or silence. An optional off-chain observer can inform UI, but must not become an untrusted state-transition authority.
+4. **Retry and recovery:** Status 4 permits exact principal top-up; status 1 permits one retry. Genuine full bounce returns may transition directly to status 1. The current tests cover modeled synthetic return but not a true rejecting-wallet bounce through the Vault's actual dispatch. A deficient bounce requires explicit funding; repeated and racing messages must be tested with realistic message traces.
+5. **Post-deployment incompatibility:** Changes to the vault code hash change its deterministic StateInit address and its coordinator's pinned vault code. Existing deployed Vaults do not migrate automatically. Freeze/recompute final code hashes and addresses only once final candidate passes targeted tests.
+
+### Accepted engineering direction
+
+Continue with the existing Vault/Coordinator/Marketplace and S01–S10 framework. The next implementation should establish an actual rejecting-wallet end-to-end bounce trace, exact single-operation value accounting, and a safe terminal/unknown accounting model for ordinary wallets that never send callbacks. If that model cannot establish required on-chain settlement invariants, use a **claimable reserve entitlement** for buyers rather than removing signer verification by weakening ledger correctness. A buyer-claim option must not assume a wallet implements a contract callback; it can require a buyer transaction and therefore has a UX trade-off. Do not automatically represent it as equivalent to uninterrupted zero-click settlement.
+
+**Status:** Signature removal is blocked; S09 NO-GO, no mainnet action authorized. F03-01 human signer enrollment remains suspended, not passed. Historical tests and archived F04 provenance remain valid for their exact source commits, not for future changed code.
