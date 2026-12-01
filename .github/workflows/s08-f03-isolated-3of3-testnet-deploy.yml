@@ -1,6 +1,13 @@
 name: S08 F03 Deploy Isolated 3-of-3 TON Testnet (Manual One Attempt)
 
 on:
+  # Registration-only event on the default branch. The funded job below
+  # requires workflow_dispatch AND the isolated feature branch, so this
+  # main-branch push cannot access a wallet or send any transaction.
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/s08-f03-isolated-3of3-testnet-deploy.yml'
   workflow_dispatch:
     inputs:
       confirm_testnet_only:
