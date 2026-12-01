@@ -12,8 +12,8 @@ const transaction={
  outMessagesCount:0,oldStatus:"uninitialized",endStatus:"uninitialized",
  inMessage:undefined,outMessages:Dictionary.empty(),
  totalFees:{coins:0n},stateUpdate:{oldHash:Buffer.alloc(32),newHash:Buffer.alloc(32)},
- description:{type:"storage",storagePhase:{storageFeesCollected:0n,storageFeesDue:null,statusChange:"unchanged"}
- };
+ description:{type:"storage",storagePhase:{storageFeesCollected:0n,storageFeesDue:null,statusChange:"unchanged"}}
+};
 function longLabel(key){
  return beginCell().storeBit(1).storeBit(0).storeUint(key.length,Math.ceil(Math.log2(key.length+1)))
    .storeUint(BigInt("0b"+key),key.length);
