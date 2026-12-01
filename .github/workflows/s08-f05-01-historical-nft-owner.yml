@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/reserve-refund-v3-audit]
-    paths: ['.github/workflows/s08-f05-01-historical-nft-owner.yml']
+    paths: ['.github/workflows/s08-f05-01-historical-nft-owner.yml', 'contracts/marketplace/scripts/v3-testnet-historical-nft-owner-evidence.mjs']
 permissions:
   contents: read
 jobs:
