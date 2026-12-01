@@ -85,6 +85,10 @@ jobs:
         working-directory: .
         run: node --test contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs
 
+      - name: Reject stale or wrong-run read-only evidence
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs
+
       - name: Test read-only partial-deployment recovery and no funded retry
         working-directory: .
         run: node --test contracts/marketplace/scripts/s08-f03-testnet-deployment-recovery.test.mjs
