@@ -22,3 +22,16 @@ test("rejects expired, changed, and incomplete proof",()=>{
  assert.throws(()=>assembleIndependentSettlement({...prepared,statementHash:"00".repeat(32)},keys,packets,1000));
  assert.throws(()=>assembleIndependentSettlement(prepared,keys,packets.slice(0,2),1000));
 });
+
+import { readFileSync } from "node:fs";
+test("historical attestor cannot collect three validator secrets or submit without explicit approval",()=>{
+ const src=readFileSync(new URL("./attest-v3-testnet-reserve-refund.mjs",import.meta.url),"utf8");
+ assert.doesNotMatch(src,/V3_VALIDATOR_["']|V3_VALIDATOR_0_SEED|createPrivateKey/);
+ assert.match(src,/V3_INDEPENDENT_SETTLEMENT_FILE/);
+ assert.match(src,/V3_TESTNET_ATTESTATION_SUBMIT_APPROVED/);
+ assert.match(src,/verifierValidatorKey/);
+ assert.match(src,/assembleIndependentSettlement/);
+ const workflow=readFileSync(new URL("../../../.github/workflows/s07-09-existing-pair-testnet-transaction.yml",import.meta.url),"utf8");
+ assert.match(workflow,/needs: retired-s07-funded-workflow/);
+ assert.match(workflow,/Block completed S07-09 testnet purchase and centralized signing/);
+});

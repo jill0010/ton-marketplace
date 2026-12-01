@@ -1,5 +1,7 @@
-import { createHmac, createPrivateKey, createPublicKey, pbkdf2Sync, sign } from "node:crypto";
-import { Address, beginCell, Cell, Dictionary, toNano } from "@ton/core";
+import { createHmac, pbkdf2Sync } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { assembleIndependentSettlement } from "./v3-independent-settlement.mjs";
+import { Address, Cell, toNano } from "@ton/core";
 import { keyPairFromSeed, mnemonicToPrivateKey } from "@ton/crypto";
 import { TonClient, WalletContractV5R1, internal } from "@ton/ton";
 import { buildV3SettlementStatement } from "./v3-settlement-statement.mjs";
@@ -7,8 +9,6 @@ export { buildV3SettlementStatement } from "./v3-settlement-statement.mjs";
 
 const API = "https://testnet.toncenter.com/api/v2";
 const REFUND_OPCODE = 0x72730506;
-const SUBMIT_ATTESTATION_OPCODE = 0x72730503;
-const PKCS8_ED25519_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function required(name) {
@@ -210,6 +210,9 @@ async function readBig(client, address, method, args = []) {
 }
 
 async function main() {
+  if (process.env.V3_TESTNET_ATTESTATION_SUBMIT_APPROVED !== "true") {
+    throw new Error("Testnet attestation submission requires explicit independent quorum approval");
+  }
   const marketplace = Address.parse(required("V3_PRODUCTION_TESTNET_MARKETPLACE_ADDRESS"));
   const coordinator = Address.parse(required("V3_PRODUCTION_TESTNET_COORDINATOR_ADDRESS"));
   const verifier = Address.parse(required("V3_PRODUCTION_TESTNET_VERIFIER_ADDRESS"));
@@ -269,9 +272,30 @@ async function main() {
 
   const proof = await findConfirmedRefund(vault.toString(), buyerAddress.toString());
   const payoutReceipts = await findConfirmedPayouts(owner.toString(), buyerAddress.toString(), marketplace.toString(), orderId);
+  // Each validator verifies the immutable settlement and signs outside this process.
+  // The aggregator consumes only public signature packets; no validator seeds here.
+  const signedFile = required("V3_INDEPENDENT_SETTLEMENT_FILE");
+  const signed = JSON.parse(readFileSync(signedFile, "utf8"));
+  if (!signed || typeof signed !== "object" || Array.isArray(signed)) throw new Error("Invalid detached signature envelope");
+  const onchainThreshold = await readBig(client, verifier, "verifierThreshold");
+  const onchainNetwork = await readBig(client, verifier, "verifierNetwork");
+  const onchainMarketplace = (await client.runMethod(verifier, "verifierMarketplace")).stack.readAddress();
+  if (onchainThreshold !== 3n || onchainNetwork !== -3n || !onchainMarketplace.equals(marketplace)) {
+    throw new Error("Verifier quorum, network, or marketplace mismatch");
+  }
+  const trustedKeys = [];
+  for (let index = 0; index < 3; index++) {
+    const key = await readBig(client, verifier, "verifierValidatorKey", [{ type: "int", value: BigInt(index) }]);
+    if (key <= 0n) throw new Error("Missing on-chain validator key " + index);
+    trustedKeys.push(key.toString(16).padStart(64, "0"));
+  }
   const masterchain = await toncenter("getMasterchainInfo");
-  const masterchainSeqno = BigInt(masterchain.last?.seqno ?? 0);
-  if (masterchainSeqno <= 0n) throw new Error("Could not obtain a finalized Testnet masterchain sequence number");
+  const currentMasterchainSeqno = BigInt(masterchain.last?.seqno ?? 0);
+  const masterchainSeqno = BigInt(signed.masterchainSeqno);
+  const expiresAt = BigInt(signed.expiresAt);
+  if (masterchainSeqno <= 0n || masterchainSeqno > currentMasterchainSeqno) {
+    throw new Error("Signed Masterchain reference is not a historical observed sequence");
+  }
   const epoch = await readBig(client, verifier, "verifierEpoch");
   const statement = buildV3SettlementStatement({
     marketplace: marketplace.toRawString(),
@@ -286,35 +310,13 @@ async function main() {
     receiptTransactionHash: proof.receiptHash,
     receiptMessageHash: proof.receipt.body.hash().toString("hex"),
     masterchainSeqno,
-    expiresAt: BigInt(Math.floor(Date.now() / 1000) + 600),
+    expiresAt,
     epoch,
   });
-
-  const signatures = Dictionary.empty(Dictionary.Keys.Uint(8), Dictionary.Values.Cell());
-  const seen = new Set();
-  for (let index = 0; index < 3; index++) {
-    const seed = required("V3_VALIDATOR_" + index + "_SEED");
-    if (!/^[0-9a-fA-F]{64}$/.test(seed)) throw new Error("Invalid validator seed " + index);
-    const privateKey = createPrivateKey({
-      key: Buffer.concat([PKCS8_ED25519_PREFIX, Buffer.from(seed, "hex")]),
-      format: "der",
-      type: "pkcs8",
-    });
-    const publicKey = Buffer.from(createPublicKey(privateKey).export({ format: "der", type: "spki" })).subarray(-32);
-    const publicHex = publicKey.toString("hex");
-    if (seen.has(publicHex)) throw new Error("Duplicate validator public key");
-    seen.add(publicHex);
-    const signature = sign(null, statement.hash(), privateKey);
-    signatures.set(index, beginCell().storeBuffer(signature).endCell());
+  if (!signed.prepared || signed.prepared.statementHash !== statement.hash().toString("hex")) {
+    throw new Error("Independent quorum statement does not match fresh on-chain receipts and vault state");
   }
-  if (seen.size !== 3) throw new Error("Three distinct validator signatures are required");
-
-  const signatureBundle = beginCell().storeDict(signatures).endCell();
-  const submitBody = beginCell()
-    .storeUint(SUBMIT_ATTESTATION_OPCODE, 32)
-    .storeRef(statement)
-    .storeRef(signatureBundle)
-    .endCell();
+  const submitBody = assembleIndependentSettlement(signed.prepared, trustedKeys, signed.packets);
   const seqno = await openedWallet.getSeqno();
   await openedWallet.sendTransfer({
     seqno,

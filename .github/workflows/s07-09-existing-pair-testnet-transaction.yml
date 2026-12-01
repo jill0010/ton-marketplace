@@ -22,7 +22,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  retired-s07-funded-workflow:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Block completed S07-09 testnet purchase and centralized signing
+        run: |
+          echo "::error::S07-09 order 1 is settled. Do not repeat purchases or centralized validator signing; use S08 offline evidence workflows."
+          exit 1
   transaction:
+    needs: retired-s07-funded-workflow
     if: ${{ inputs.confirm_existing_pair_testnet_only == true && inputs.confirm_one_funded_testnet_purchase == true && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
