@@ -99,7 +99,7 @@ get fun `test F05 V3 failed vault allocation never releases NFT and requires sel
     });
     // The authentic coordinator failure arrives before any possible release.
     val order = market.orderV2(1)!!;
-    val reserve = market.purchaseReserveV3(1)!!;
+    val reserve = net.runGetMethod<MarketplaceReserveBindingV3?>(market.address, "purchaseReserveV3", [1])!!;
     expect(reserve.status).toEqual(3);
     expect(reserve.vault != null).toEqual(true);
     expect(order.status).toEqual(6);
@@ -119,7 +119,7 @@ get fun `test F05 V3 failed vault allocation never releases NFT and requires sel
             orderId: 1, paymentHash: 999, vault: reserve.vault!!,
         },
     }))).toHaveFailedTx({to: market.address});
-    expect(market.purchaseReserveV3(1)!!.status).toEqual(3);
+    expect(net.runGetMethod<MarketplaceReserveBindingV3?>(market.address, "purchaseReserveV3", [1])!!.status).toEqual(3);
     expect(market.payoutV2(op.buyerRefundOperationId)!!.status).toEqual(0);
     expect(net.send(escrow, createMessage({
         bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address,
@@ -128,7 +128,7 @@ get fun `test F05 V3 failed vault allocation never releases NFT and requires sel
         },
     }))).toHaveSuccessfulTx({to: market.address});
     expect(market.payoutV2(op.buyerRefundOperationId)!!.status).toEqual(2);
-    expect(market.purchaseReserveV3(1)!!.status).toEqual(3);
+    expect(net.runGetMethod<MarketplaceReserveBindingV3?>(market.address, "purchaseReserveV3", [1])!!.status).toEqual(3);
     expect(market.orderV2(1)!!.refundStatus).toEqual(2);
     // Duplicate seller-return callback may re-ack, but must never create a second refund.
     expect(net.send(escrow, createMessage({
