@@ -114,6 +114,16 @@ export function decodeF03EscrowRecordGetter(stack){
 }
 // Production getter results include nested tuple/cell BOCs and must be decoded
 // against the exact generated Tolk record schema before passing the proof.
+export async function verifyF03BeforePublish({fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
+ // The existing F03 collection preflight checks all four code hashes, bindings,
+ // on-chain collection configuration, pinned Treasury ownership and unused
+ // product/query/escrow indexes. It must report step 4, no earlier stage.
+ const {readOnlyF03ListingEvidence}=await import('./s08-f03-listing-step-evidence.mjs');
+ const evidence=await readOnlyF03ListingEvidence(4,{fetcher,apiKey});
+ if(evidence.availableNextStep!==4||evidence.collectionEvidence.status!==1||
+    evidence.collectionStatusVerified!==true)throw Error('F03 publish preflight failed');
+ return {...evidence,mayRequestSingleTestnetPublish:true,transactionAuthorized:false};
+}
 export async function observeF03PublishPostflight({fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
  const marketplace=F03_CANDIDATES.marketplace,escrow=F03_CANDIDATES.escrow;
  const query=async(address,method,stack=[])=>{
