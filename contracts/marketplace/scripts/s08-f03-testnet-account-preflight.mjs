@@ -51,6 +51,35 @@ export function inspectF03Account(role, result) {
   return { state: "uninitialized", codePresent: false, dataPresent: false };
 }
 
+// Deployment is never permitted directly from a successful read-only RPC snapshot.
+// Keep account evidence separate from a same-run authorized execution plan.
+export function requireF03DeploymentPreflight(report, expectedAddresses = F03_CANDIDATES) {
+  if (!report || report.noTransactionSent !== true ||
+      report.allUninitialized !== true ||
+      report.deploymentAuthorized !== false ||
+      report.releaseGate !== "NO_GO" ||
+      report.networkGlobalId !== -3 || report.threshold !== 3 ||
+      report.candidateNonce !== 20261201) {
+    throw new Error("Missing verified F03 read-only preflight evidence");
+  }
+  validateF03Candidates(expectedAddresses);
+  const expected = Object.keys(F03_CANDIDATES);
+  if (!report.accounts || Object.keys(report.accounts).length !== expected.length) {
+    throw new Error("Incomplete F03 account preflight evidence");
+  }
+  for (const role of expected) {
+    const item = report.accounts[role];
+    if (!item || normalizeV3TestnetAddress(item.address) !==
+        normalizeV3TestnetAddress(F03_CANDIDATES[role]) ||
+        item.state !== "uninitialized" ||
+        item.codePresent !== false || item.dataPresent !== false) {
+      throw new Error("F03 preflight evidence mismatch: " + role);
+    }
+  }
+  return { identityVerified: true, chainStateSnapshotVerified: true,
+           transactionAuthorized: false, releaseGate: "NO_GO" };
+}
+
 export async function preflightF03TestnetAccounts(
   addresses = F03_CANDIDATES,
   fetcher = fetch,
