@@ -18,5 +18,5 @@ test("path+Cell binding fails closed on synthetically forged transaction and nev
     account,lt,hash:fake.hash().toString("hex"),shardBlock,
     transactionBoc:fake.toBoc().toString("base64"),
     binary:"/path/that/must/not/be/used",config:"/not/read",masterchainSeqno:1,
- }),/Invalid data|Out of bounds|Not enough|Invalid/);
+ }),/Malformed transaction TL-B/);
 });
