@@ -26,8 +26,9 @@ function uint256Hash(value) {
 export function buildV3SettlementStatement({
   marketplace, vault, buyer, orderId, principal, operationId, queryId,
   dispatchTransactionHash, dispatchMessageHash, receiptTransactionHash,
-  receiptMessageHash, masterchainSeqno, expiresAt, epoch,
+  receiptMessageHash, masterchainSeqno, expiresAt, epoch, networkGlobalId = -3,
 }) {
+  if (networkGlobalId !== -3 && networkGlobalId !== -239) throw new Error("Unsupported network");
   const identity = beginCell()
     .storeAddress(Address.parse(marketplace))
     .storeAddress(Address.parse(vault))
@@ -55,7 +56,7 @@ export function buildV3SettlementStatement({
   return beginCell()
     .storeUint(0x56523301, 32)
     .storeUint(1, 16)
-    .storeInt(-3, 32)
+    .storeInt(networkGlobalId, 32)
     .storeRef(identity)
     .storeRef(operation)
     .storeRef(dispatch)
