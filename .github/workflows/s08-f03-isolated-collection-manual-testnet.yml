@@ -1,0 +1,130 @@
+name: S08 F03 Isolated Treasury Collection Config (Manual Testnet One Step)
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'One operation ONLY: 1 pause / 2 set item code / 3 enable'
+        required: true
+        type: choice
+        options:
+          - '1'
+          - '2'
+          - '3'
+      approve_one_testnet_transaction:
+        description: 'I authorize exactly ONE TESTNET collection configuration transaction for the selected stage.'
+        required: true
+        type: boolean
+        default: false
+      acknowledge_no_retry:
+        description: 'I will NOT rerun this workflow after any failure/timeout; reconcile on-chain first.'
+        required: true
+        type: boolean
+        default: false
+      confirm_not_nft_transfer:
+        description: 'This is configuration only. No NFT transfer, publishing, purchases or mainnet.'
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: s08-f03-isolated-collection-funded-testnet
+  cancel-in-progress: false
+
+jobs:
+  manual-single-stage:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' && github.run_attempt == 1 && inputs.approve_one_testnet_transaction == true && inputs.acknowledge_no_retry == true && inputs.confirm_not_nft_transfer == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: testnet
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    env:
+      F03_LISTING_APPROVED: 'true'
+      F03_LISTING_STEP: ${{ inputs.stage }}
+      V3_F03_NETWORK_GLOBAL_ID: '-3'
+      V3_F03_RUN_ID: ${{ github.run_id }}
+      V3_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
+      DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+    steps:
+      - name: Checkout pinned branch with no persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Enforce Testnet-only one-attempt configuration with no NFT operation
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/feature/reserve-refund-v3-audit'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$V3_F03_NETWORK_GLOBAL_ID" = '-3'
+          case "$F03_LISTING_STEP" in 1|2|3) ;; *) echo "::error::Unsupported configuration stage"; exit 1 ;; esac
+          test -n "$TONCENTER_API_KEY" || { echo "::error::Missing Testnet RPC key"; exit 1; }
+          test -n "$DEPLOYER_MNEMONIC" || { echo "::error::Missing Testnet deployer wallet"; exit 1; }
+          test ! -e wallets.toml
+          echo "Manual Testnet-only configuration authorized for stage $F03_LISTING_STEP; one attempt only."
+
+      - name: Install locked read-only verification dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+
+      - name: Install pinned Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+
+      - name: Build verified contract wrappers before any wallet use
+        run: acton build
+
+      - name: Read-only same-run on-chain stage preflight
+        run: node scripts/s08-f03-listing-step-evidence.mjs "$F03_LISTING_STEP"
+
+      - name: Send exactly one authorized Testnet configuration operation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > wallets.toml <<'WALLETS'
+          [wallets.deployer]
+          kind = "v5r1"
+          workchain = 0
+          keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
+          WALLETS
+          trap 'rm -f wallets.toml' EXIT
+
+          # No automatic funded retry, even if a wallet reports a timeout.
+          if ! acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet > "$RUNNER_TEMP/f03-single-stage.log" 2>&1; then
+            echo "::error::Stage $F03_LISTING_STEP transaction uncertain; STOP, read-only reconciliation only; do not retry."
+            exit 1
+          fi
+          if ! grep -Fq "F03_ISOLATED_SINGLE_STEP_SUBMITTED: $F03_LISTING_STEP" "$RUNNER_TEMP/f03-single-stage.log"; then
+            echo "::error::Missing expected single-stage submission marker. STOP; do not retry."
+            exit 1
+          fi
+          echo "TESTNET stage $F03_LISTING_STEP submitted once; awaiting Escrow storage evidence."
+
+      - name: Read-only verify exact postflight storage, never resend transaction
+        run: |
+          set -euo pipefail
+          verified=false
+          for poll in 1 2 3 4 5 6 7 8; do
+            if node scripts/s08-f03-listing-step-evidence.mjs postflight "$F03_LISTING_STEP"; then
+              verified=true
+              break
+            fi
+            if [ "$poll" -lt 8 ]; then sleep 5; fi
+          done
+          test "$verified" = 'true' || {
+            echo '::error::No durable Escrow collection state proof; STOP. Read-only recovery, never repeat funded execution.'
+            exit 1
+          }
+
+      - name: Report single-stage scope and no-retry boundary
+        if: always()
+        run: |
+          rm -f wallets.toml
+          echo "S08 F03 TESTNET-only configuration stage $F03_LISTING_STEP. No automated funded retry." >> "$GITHUB_STEP_SUMMARY"
+          echo 'No NFT transfer, product publication, purchase, settlement or Mainnet transaction. F03-01 OPEN; S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
