@@ -1,0 +1,123 @@
+// F03-01 testnet-only StateInit derivation. No wallet, network, signing or deployment.
+import "@acton/build"
+import "@acton/env"
+import "@acton/io"
+import "@acton/emulation/network"
+import "@contracts/MarketplaceReserveV3"
+import "@contracts/ReserveCoordinatorV3"
+import "@contracts/ReserveVaultV3"
+import "@contracts/SettlementAttestationVerifierV3"
+import "@contracts/types"
+import "@wrappers/MarketplaceV2.gen"
+import "@wrappers/NFTEscrowV2.gen"
+
+fun main() {
+    val deployer = env<address>("V3_TESTNET_DEPLOYER_ADDRESS");
+    val treasury = env<address>("PLATFORM_TREASURY_ADDRESS");
+    val key0 = env<int>("V3_VALIDATOR_0_PUBLIC_KEY");
+    val key1 = env<int>("V3_VALIDATOR_1_PUBLIC_KEY");
+    val key2 = env<int>("V3_VALIDATOR_2_PUBLIC_KEY");
+    val nonce = env<int>("V3_TESTNET_CANDIDATE_NONCE");
+    assert (key0 == 91583129736447748137358088811709055138823580345195037503481727538127505440433 && key1 == 86538561694385596698203718321630176019928528025319316782943817652228733931955 && key2 == 21426681939528249340441595822601297168026381293261918731440585434661929731111) throw 823;
+    assert (deployer != null && treasury != null && deployer != treasury) throw 822;
+    assert (key0 != null && key1 != null && key2 != null) throw 823;
+    assert (key0! > 0 && key1! > 0 && key2! > 0) throw 823;
+    assert (key0! != key1! && key0! != key2! && key1! != key2!) throw 823;
+    assert (nonce != null && nonce! > 0 && nonce! < 9223372036854775807) throw 839;
+
+    val marketStorage = MarketplaceReserveStorageV3 {
+        owner: deployer!,
+        escrow: deployer!,
+        escrowConfigured: false,
+        nextProductId: 1,
+        nextQueryId: nonce!,
+        products: [],
+        assetListings: [],
+        queryToProduct: [],
+        purchaseStorage: MarketplaceReservePurchaseStorageV3 {
+            coordinator: deployer!,
+            coordinatorConfigured: false,
+            reserves: [],
+            schemaVersion: 3,
+            treasury: treasury!,
+            treasuryConfigured: false,
+            nextOrderId: 1,
+            nextOperationId: 1,
+            refundQueryToProduct: [],
+            orders: MarketplaceV2OrderStorage {
+                orders: [], productToOrder: [], paymentQueryToOrder: [], refundQueryToOrder: [],
+            }.toCell(),
+            payoutStorage: MarketplaceV2PayoutStorage {
+                payouts: [], payoutQueryToOperation: [],
+            }.toCell(),
+        }.toCell(),
+    };
+    val marketState: ContractState = {
+        code: build("MarketplaceReserveV3"), data: marketStorage.toCell(),
+    };
+    val marketAddress = AutoDeployAddress {
+        workchain: 0, stateInit: marketState,
+    }.calculateAddress();
+    val escrow = NFTEscrowV2.fromStorage(NFTEscrowV2Storage {
+        owner: deployer!,
+        marketplace: marketAddress,
+        records: [],
+        assetToEscrow: [],
+        nextEscrowId: 1,
+        queryToEscrow: [],
+        callbacks: NFTEscrowV2CallbackStorage {
+            depositCallbacks: [],
+            releaseStorage: NFTEscrowV2ReleaseCallbackStorage {
+                pendingReleases: [],
+                releaseCallbacks: [],
+                releaseFailureCallbacks: [],
+            }.toCell(),
+            refundStorage: NFTEscrowV2RefundCallbackStorage {
+                pendingRefunds: [],
+                refundCallbacks: [],
+            }.toCell(),
+            collectionStorage: NFTEscrowV2CollectionStorage {
+                collections: [], collectionItemCodes: [],
+            }.toCell(),
+        }.toCell(),
+    });
+    var keys: map<uint8, uint256> = [];
+    keys.set(0, key0! as uint256);
+    keys.set(1, key1! as uint256);
+    keys.set(2, key2! as uint256);
+    val verifierState: ContractState = {
+        code: build("SettlementAttestationVerifierV3"),
+        data: SettlementVerifierStorageV3 {
+            owner: deployer!, marketplace: marketAddress,
+            networkGlobalId: -3, epoch: 1, threshold: 3,
+            validatorKeys: keys, consumedStatements: [],
+        }.toCell(),
+    };
+    val verifierAddress = AutoDeployAddress {
+        workchain: 0, stateInit: verifierState,
+    }.calculateAddress();
+    val coordinatorState: ContractState = {
+        code: build("ReserveCoordinatorV3"),
+        data: ReserveCoordinatorStorageV3 {
+            owner: deployer!, marketplace: marketAddress,
+            verifier: verifierAddress, networkGlobalId: -3,
+            vaultCode: build("ReserveVaultV3"), bindings: [],
+        }.toCell(),
+    };
+    val coordinatorAddress = AutoDeployAddress {
+        workchain: 0, stateInit: coordinatorState,
+    }.calculateAddress();
+
+    println("F03_TESTNET_NETWORK_GLOBAL_ID: -3");
+    println("F03_TESTNET_THRESHOLD: 3");
+    println("F03_TESTNET_MARKETPLACE_STATEINIT_HASH: {}", marketState.toCell().hash());
+    val escrowState = escrow.stateInit!!;
+    println("F03_TESTNET_ESCROW_STATEINIT_HASH: {}", escrowState.toCell().hash());
+    println("F03_TESTNET_VERIFIER_STATEINIT_HASH: {}", verifierState.toCell().hash());
+    println("F03_TESTNET_COORDINATOR_STATEINIT_HASH: {}", coordinatorState.toCell().hash());
+    println("F03_TESTNET_MARKETPLACE_ADDRESS: {}", marketAddress);
+    println("F03_TESTNET_ESCROW_ADDRESS: {}", escrow.address);
+    println("F03_TESTNET_VERIFIER_ADDRESS: {}", verifierAddress);
+    println("F03_TESTNET_COORDINATOR_ADDRESS: {}", coordinatorAddress);
+    println("F03_TESTNET_RELEASE_GATE: NO_GO");
+}
