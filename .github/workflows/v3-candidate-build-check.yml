@@ -53,7 +53,7 @@ jobs:
         run: node --test contracts/marketplace/scripts/preflight-v3-mainnet-environment.test.mjs
       - name: Test offline independent signing and detached quorum aggregation
         working-directory: .
-        run: node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs
+        run: node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs
       - name: Setup Acton
         uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
       - name: Compile V3 candidate and escrow without deploying
