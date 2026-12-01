@@ -94,13 +94,12 @@ export function verifyF03CollectionPostflight(step,collectionEvidence){
  if(step===3 && (status!==1||itemKind!==3||itemHash!==HASH))throw Error('Step 3 collection activation not observed on-chain');
  return {step,postflightObserved:true,transactionAuthorized:false,noTransactionSent:true};
 }
-export async function readOnlyF03ListingEvidence(step,{fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
- if(!Number.isInteger(step)||step<1||step>4)throw Error('Invalid F03 step');
- // Every step remains read-only here: approval is deliberately separate.
- // The existing initial-state preflight only applies BEFORE collection writes;
- // after collection configuration, evaluate actual Escrow storage instead.
+// Shared live observation: the run verifies all pinned contracts and the exact
+// Treasury-owned NFT before decoding the actual Escrow collection BOC.
+// This stays read-only and does not assume a particular stage.
+export async function observeF03CollectionProgress({fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
  const snapshot=await observeF03Listing({fetcher,apiKey});
- const result=validateInitialListingEvidence(snapshot);
+ const baseline=validateInitialListingEvidence(snapshot);
  const url=new URL(NETWORK+'/getAddressInformation');
  url.searchParams.set('address',F03_CANDIDATES.escrow);
  const response=await fetcher(url.toString(),{redirect:'error',headers:apiKey?{'X-API-Key':apiKey}:{}});
@@ -108,13 +107,32 @@ export async function readOnlyF03ListingEvidence(step,{fetcher=fetch,apiKey=proc
  const payload=await response.json();
  if(payload.ok!==true||payload.result?.state!=='active'||typeof payload.result?.data!=='string')throw Error('Missing active Escrow data BOC');
  const decoded=inspectF03CollectionData(payload.result.data,COLLECTION);
- // First configuration action (pause) cannot be repeated if already paused or enabled.
- // If status is absent, pause can be the first authorized operation.
- const gate=verifyF03CollectionStep(step,decoded);
- return {step,collection:COLLECTION,itemCodeHash:HASH,addresses:F03_CANDIDATES,nft:F03_LISTING_NFT,...result,
-  collectionEvidence:decoded,collectionStatusVerified:gate.collectionStateVerified,preparationOnly:true,transactionAuthorized:false,noTransactionSent:true};
+ // Exactly one of the four possible phases may match. Unknown state is unsafe.
+ const available=[1,2,3,4].filter(s=>{try{verifyF03CollectionStep(s,decoded);return true;}catch{return false;}});
+ if(available.length!==1)throw Error('F03 collection state not in a recognized staged phase');
+ return {collection:COLLECTION,itemCodeHash:HASH,addresses:F03_CANDIDATES,nft:F03_LISTING_NFT,
+  ...baseline,collectionEvidence:decoded,availableNextStep:available[0],
+  preparationOnly:true,transactionAuthorized:false,noTransactionSent:true};
+}
+export async function readOnlyF03ListingEvidence(step,opts={}){
+ if(!Number.isInteger(step)||step<1||step>4)throw Error('Invalid F03 step');
+ const current=await observeF03CollectionProgress(opts);
+ const gate=verifyF03CollectionStep(step,current.collectionEvidence);
+ return {...current,step,collectionStatusVerified:gate.collectionStateVerified};
+}
+export async function readOnlyF03CollectionPostflight(step,opts={}){
+ if(!Number.isInteger(step)||step<1||step>3)throw Error('Invalid F03 postflight step');
+ const current=await observeF03CollectionProgress(opts);
+ const result=verifyF03CollectionPostflight(step,current.collectionEvidence);
+ return {...current,step,...result,transactionAuthorized:false,noTransactionSent:true};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{const s=Number(process.argv[2]??'1');console.log(JSON.stringify(await readOnlyF03ListingEvidence(s),null,2));}
- catch(e){console.error('F03_LISTING_STEP_EVIDENCE_BLOCKED: '+e.message);process.exitCode=1;}
+ try{
+  const arg=process.argv[2]??'progress';
+  let result;
+  if(arg==='progress')result=await observeF03CollectionProgress();
+  else if(arg==='postflight')result=await readOnlyF03CollectionPostflight(Number(process.argv[3]));
+  else result=await readOnlyF03ListingEvidence(Number(arg));
+  console.log(JSON.stringify(result,null,2));
+ }catch(e){console.error('F03_LISTING_STEP_EVIDENCE_BLOCKED: '+e.message);process.exitCode=1;}
 }
