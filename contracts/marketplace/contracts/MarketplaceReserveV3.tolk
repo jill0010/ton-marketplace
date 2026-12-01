@@ -976,7 +976,10 @@ fun onInternalMessage(in: InMessage) {
                         // Status 3 follows the authenticated funding-failure callback;
                         // status 4 follows a verified direct allocation bounce
                         // that returned at least the full 0.2 TON principal.
-                        assert (\n                            (reserve.status == 3 && reserve.vault != null) ||\n                            (reserve.status == 4 && reserve.vault == null)\n                        ) throw 743;
+                        assert (
+                            (reserve.status == 3 && reserve.vault != null) ||
+                            (reserve.status == 4 && reserve.vault == null)
+                        ) throw 743;
                     }
                 } else {
                     assert (
