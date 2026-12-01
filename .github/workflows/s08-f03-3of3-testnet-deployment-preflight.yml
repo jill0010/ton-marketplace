@@ -98,6 +98,23 @@ jobs:
           print('PASS: isolated 3/3 candidate preflight (no wallet, no transactions)')
           PY
 
+      - name: Compile funded role script and require approval gate to reject offline launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No wallets.toml, no signing keys, no approval flags and no --net.
+          # The script must compile and refuse execution before any wallet call.
+          if acton script scripts/s08-f03-deploy-3of3-testnet.tolk > /tmp/f03-fail-closed.log 2>&1; then
+            echo "::error::Unsafe deployer ran without approval."
+            exit 1
+          fi
+          grep -Fq '821' /tmp/f03-fail-closed.log || {
+            echo "::error::Deployer did not reject at its approval gate; compilation/runtime diagnostics:"
+            tail -45 /tmp/f03-fail-closed.log
+            exit 1
+          }
+          echo 'PASS: funded script compiles and aborts before wallet or transaction.'
+
       - name: Install locked JavaScript test dependencies
         working-directory: .
         run: npm ci --ignore-scripts
