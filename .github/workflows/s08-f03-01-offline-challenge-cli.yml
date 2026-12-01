@@ -1,0 +1,78 @@
+name: S08 F03-01 Offline Challenge CLI Acceptance
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-01-offline-challenge-cli.yml'
+      - 'contracts/marketplace/scripts/f03-01-offline-challenge.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify offline CLI with ephemeral fixture keys
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {generateKeyPairSync,createHash} from 'node:crypto';
+          import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import {spawnSync} from 'node:child_process';
+          const source='contracts/marketplace/scripts/f03-01-offline-challenge.mjs';
+          const original=readFileSync(source,'utf8');
+          const dir=mkdtempSync(join(tmpdir(),'f03-fixture-'));
+          const run=(script,args,ok=true)=>{
+            const r=spawnSync(process.execPath,[script,...args],{encoding:'utf8'});
+            assert.equal(r.status===0,ok,r.stderr||r.stdout);
+            return r.stdout;
+          };
+          try {
+            const doc=readFileSync('docs/security/S08-05-F03-01-3OF3-OFFLINE-CHALLENGE-HANDOFF-2026-12-02.md','utf8').replace(/\r\n/g,'\n');
+            const challenge=doc.split('```text\n')[1].split('```')[0];
+            const hash=createHash('sha256').update(challenge).digest('hex');
+            assert.ok(run(source,['show']).includes('SHA256: '+hash));
+            const pairs=Array.from({length:3},()=>generateKeyPairSync('ed25519'));
+            const keys=pairs.map(p=>p.publicKey.export({format:'der',type:'spki'}).subarray(-32).toString('hex'));
+            const fixture=join(dir,'fixture.mjs');
+            const modified=original.replace(/const keys=\[[^\n]+\];/,'const keys='+JSON.stringify(keys)+';');
+            assert.notEqual(modified,original);
+            writeFileSync(fixture,modified);
+            const packets=[];
+            for(let i=0;i<3;i++){
+              const key=join(dir,'key'+i);
+              const out=join(dir,'packet'+i+'.json');
+              writeFileSync(key,i===1?pairs[i].privateKey.export({format:'der',type:'pkcs8'}).subarray(-32).toString('hex'):pairs[i].privateKey.export({format:'pem',type:'pkcs8'}),{mode:0o600});
+              run(source,['sign',String(i),key,hash,out],false);
+              run(fixture,['sign',String(i),key,'0'.repeat(64),out],false);
+              run(fixture,['sign',String((i+1)%3),key,hash,out],false);
+              run(fixture,['sign',String(i),key,hash,out]);
+              run(fixture,['sign',String(i),key,hash,out],false);
+              packets.push(out);
+            }
+            const result=JSON.parse(run(fixture,['verify',...packets]));
+            assert.equal(result.offlineChallengeQuorumVerified,true);
+            for(const k of ['settlementAuthorized','f03OperationalPass','mainnetApproved'])assert.equal(result[k],false);
+            run(source,['verify',...packets],false);
+            run(fixture,['verify',...packets.slice(0,2)],false);
+            run(fixture,['verify',packets[0],packets[0],packets[2]],false);
+            const p=JSON.parse(readFileSync(packets[0],'utf8'));
+            const bad=join(dir,'bad.json');
+            for(const patch of [{signature:'0'.repeat(128)},{challengeHash:'0'.repeat(64)},{index:1},{publicKey:keys[1]}]){
+              writeFileSync(bad,JSON.stringify({...p,...patch}));
+              run(fixture,['verify',bad,packets[1],packets[2]],false);
+            }
+            console.log('PASS: offline fixture CLI positive and negative cases; no operational approval');
+          } finally {rmSync(dir,{recursive:true,force:true});}
+          NODE
