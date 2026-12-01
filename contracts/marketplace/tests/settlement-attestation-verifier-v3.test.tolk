@@ -262,3 +262,24 @@ get fun `test verifier rejects valid signatures reused on different settlement s
         net.runGetMethod<uint8>(verifier, "isSettlementStatementConsumed", [original.hash()]),
     ).toEqual(1);
 }
+
+get fun `test verifier rejects expired redelivery and accepts freshly signed renewal`() {
+    val (verifier, vault, key0, key1, _) = verifierSetup();
+    val original = verifierStatement(vault);
+    val signatures = verifierBundle(original, key0, key1);
+    expect(verifierSend(vault, verifier, original, signatures)).toHaveSuccessfulTx({ to: verifier });
+    testing.setNow(1700000601);
+    expect(
+        verifierSend(vault, verifier, original, signatures),
+    ).toHaveFailedTx({ to: verifier, exitCode: 754 });
+    val renewed = verifierStatement(vault, -3, 4, 1700001200);
+    expect(
+        verifierSend(vault, verifier, renewed, signatures),
+    ).toHaveFailedTx({ to: verifier, exitCode: 758 });
+    expect(
+        verifierSend(vault, verifier, renewed, verifierBundle(renewed, key0, key1)),
+    ).toHaveSuccessfulTx<SettlementAttestationVerifiedV3>({ from: verifier, to: vault });
+    expect(
+        net.runGetMethod<uint8>(verifier, "isSettlementStatementConsumed", [renewed.hash()]),
+    ).toEqual(1);
+}
