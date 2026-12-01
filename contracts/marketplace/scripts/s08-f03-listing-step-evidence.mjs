@@ -1,6 +1,6 @@
 // F03-01 per-operation TESTNET-only evidence gate; read-only and no wallet access.
 // Does not assert success solely from wallet-send acknowledgement.
-import {Cell} from '@ton/core';
+import {Address,Cell,Dictionary} from '@ton/core';
 import {pathToFileURL} from 'node:url';
 import {F03_CANDIDATES} from './s08-f03-testnet-account-preflight.mjs';
 import {F03_LISTING_NFT,observeF03Listing} from './s08-f03-listing-readonly-preflight.mjs';
@@ -26,10 +26,49 @@ export function validateInitialListingEvidence(r){
 }
 // Inspect the immutable collection configuration encoded in the deployed Escrow
 // data cell. Do not use transaction receipt presence as proof of code/status.
-export function inspectF03CollectionData(_rawData,_collection){
- // A proven schema decoder is required before accepting a configuration stage.
- // No status getter exists in NFTEscrowV2; unknown storage must fail closed.
- throw Error('ESCROW_COLLECTION_STATE_DECODER_NOT_YET_VALIDATED');
+export function inspectF03CollectionData(rawData,collection=COLLECTION){
+ // NFTEscrowV2Storage: owner:MsgAddress, marketplace:MsgAddress,
+ // records:HashmapE(64,^record), assetToEscrow:HashmapE(267,64),
+ // nextEscrowId:uint64, queryToEscrow:HashmapE(64,64), callbacks:^Cell
+ // CallbackStorage: depositCallbacks:HashmapE(64,^callback),
+ // releaseStorage:^Cell, refundStorage:^Cell, collectionStorage:^Cell
+ // CollectionStorage: collections:HashmapE(267,uint8),
+ // collectionItemCodes:HashmapE(267,^itemCode).
+ // Strict end-of-slice checks ensure this decoder never silently accepts
+ // an incompatible code version or a shifted storage layout.
+ if(typeof rawData!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(rawData))throw Error('Missing Escrow data BOC');
+ const cells=Cell.fromBoc(Buffer.from(rawData,'base64'));
+ if(cells.length!==1)throw Error('Escrow data BOC root count mismatch');
+ const root=cells[0].beginParse();
+ const owner=root.loadAddress(),market=root.loadAddress();
+ if(!owner||!market||normalizeV3TestnetAddress(owner.toRawString())!==normalizeV3TestnetAddress('0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu')||normalizeV3TestnetAddress(market.toRawString())!==normalizeV3TestnetAddress(F03_CANDIDATES.marketplace))throw Error('Escrow root owner/marketplace mismatch');
+ root.loadDict(Dictionary.Keys.BigUint(64),Dictionary.Values.Cell());
+ root.loadDict(Dictionary.Keys.Address(),Dictionary.Values.BigUint(64));
+ const nextEscrowId=root.loadUintBig(64);
+ root.loadDict(Dictionary.Keys.BigUint(64),Dictionary.Values.BigUint(64));
+ const callbacks=root.loadRef();
+ if(root.remainingBits!==0||root.remainingRefs!==0)throw Error('Escrow root layout mismatch');
+ const cb=callbacks.beginParse();
+ cb.loadDict(Dictionary.Keys.BigUint(64),Dictionary.Values.Cell());
+ cb.loadRef();cb.loadRef();
+ const collectionsCell=cb.loadRef();
+ if(cb.remainingBits!==0||cb.remainingRefs!==0)throw Error('Escrow callback layout mismatch');
+ const col=collectionsCell.beginParse();
+ const statuses=col.loadDict(Dictionary.Keys.Address(),Dictionary.Values.Uint(8));
+ const codes=col.loadDict(Dictionary.Keys.Address(),Dictionary.Values.Cell());
+ if(col.remainingBits!==0||col.remainingRefs!==0)throw Error('Escrow collection layout mismatch');
+ const key=Address.parse(collection);
+ const status=statuses.get(key)??null;
+ const value=codes.get(key);
+ let itemKind=null,itemHash=null;
+ if(value){
+   const codeSlice=value.beginParse();
+   itemKind=codeSlice.loadUint(8);
+   const itemCode=codeSlice.loadRef();
+   if(codeSlice.remainingBits!==0||codeSlice.remainingRefs!==0)throw Error('Escrow item code layout mismatch');
+   itemHash=itemCode.hash().toString('hex');
+ }
+ return {owner:normalizeV3TestnetAddress(owner.toRawString()),marketplace:normalizeV3TestnetAddress(market.toRawString()),nextEscrowId:nextEscrowId.toString(),status,itemKind,itemHash,collection:normalizeV3TestnetAddress(collection),schemaVerified:true};
 }
 export async function readOnlyF03ListingEvidence(step,{fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
  if(!Number.isInteger(step)||step<1||step>4)throw Error('Invalid F03 step');
