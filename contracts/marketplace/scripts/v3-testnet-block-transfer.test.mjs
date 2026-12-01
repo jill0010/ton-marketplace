@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {beginCell,Dictionary,storeTransaction,storeMessage,loadMessage,Address} from "@ton/core";
+import {Cell,beginCell,Dictionary,storeTransaction,storeMessage,loadMessage,Address} from "@ton/core";
 import {createHash} from "node:crypto";
-import {verifyExactTransferInAuthenticatedBlock} from "./v3-testnet-block-transfer.mjs";
+import {verifyExactTransferInAuthenticatedBlock,verifyExactTransferAcrossBlocks} from "./v3-testnet-block-transfer.mjs";
 const source="0:"+"11".repeat(32),recipient="0:"+"22".repeat(32);
 const principal="100000000",body=beginCell().storeUint(0xcafe,16).endCell();
 const msg={info:{type:"internal",ihrDisabled:true,bounce:false,bounced:false,
@@ -55,24 +55,40 @@ function fixture(value=msg){
  const root=beginCell().storeUint(0x11ef55aa,32).storeInt(-3,32).storeRef(beginCell()).storeRef(beginCell()).storeRef(beginCell()).storeRef(extra).endCell();
  const bytes=root.toBoc();
  const shardBlock=`(0,8000000000000000,103540951):${root.hash().toString("hex")}:${createHash("sha256").update(bytes).digest("hex")}`;
- const options={source,recipient,amountNano:principal,messageHash:"cc".repeat(32),
+ const options={source,recipient,amountNano:principal,messageHash:beginCell().store(storeMessage(value)).endCell().hash().toString("hex"),
   bodyHash:body.hash().toString("hex"),
   sourceTransaction:{account:source,lt:"123",hash:s.cell.hash().toString("hex"),shardBlock},
   recipientTransaction:{account:recipient,lt:"124",hash:r.cell.hash().toString("hex"),shardBlock}};
  return {bytes,options};
 }
-test("exact source and recipient TL-B transfer amount, address and body match but signing remains disabled",()=>{
+test("exact source and recipient TL-B transfer amount, address and body match with exact wire hash but signing remains disabled",()=>{
  const {bytes,options}=fixture();
  const result=verifyExactTransferInAuthenticatedBlock(bytes,options);
  assert.equal(result.internalTransferFieldsMatch,true);
- assert.equal(result.fullMessageHashIndependentlyVerified,false);
+ assert.equal(result.fullMessageHashIndependentlyVerified,true);
  assert.equal(result.maySign,false);
 });
 test("reject mismatched amount, destination, message body and transaction hash",()=>{
  const {bytes,options}=fixture();
- for(const delta of [{amountNano:"200000000"},{bodyHash:"ab".repeat(32)},
+ for(const delta of [{messageHash:"cc".repeat(32)},{amountNano:"200000000"},{bodyHash:"ab".repeat(32)},
   {sourceTransaction:{...options.sourceTransaction,hash:"aa".repeat(32)}},
   {recipientTransaction:{...options.recipientTransaction,hash:"aa".repeat(32)}}]){
   assert.throws(()=>verifyExactTransferInAuthenticatedBlock(bytes,{...options,...delta}));
  }
+});
+
+test("separate block bytes required and exact wire identity enforced",()=>{
+ const a=fixture(),b=fixture({...msg,info:{...msg.info,createdLt:2n}});
+ const opts={...a.options,recipientTransaction:b.options.recipientTransaction};
+ assert.throws(()=>verifyExactTransferAcrossBlocks(a.bytes,b.bytes,opts),/wire message hash mismatch/);
+ assert.throws(()=>verifyExactTransferInAuthenticatedBlock(a.bytes,opts),/separate block bytes/);
+ assert.throws(()=>verifyExactTransferAcrossBlocks(a.bytes,a.bytes,opts));
+ const root=beginCell().storeUint(0x11ef55aa,32).storeInt(-3,32);
+ // Rebuild a distinct block with identical transaction dictionary and different info ref.
+ const original=Cell.fromBoc(a.bytes)[0].beginParse();original.skip(64);original.loadRef();
+ root.storeRef(beginCell().storeBit(1).endCell());while(original.remainingRefs)root.storeRef(original.loadRef());
+ const cell=root.endCell(),bytes=cell.toBoc();
+ const shardBlock="(0,8000000000000000,103540952):"+cell.hash().toString("hex")+":"+createHash("sha256").update(bytes).digest("hex");
+ const result=verifyExactTransferAcrossBlocks(a.bytes,bytes,{...a.options,recipientTransaction:{...a.options.recipientTransaction,shardBlock}});
+ assert.equal(result.distinctBlocks,true);assert.equal(result.fullMessageHashIndependentlyVerified,true);assert.equal(result.payoutFinal,false);
 });
