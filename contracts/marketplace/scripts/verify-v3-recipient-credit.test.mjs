@@ -36,3 +36,16 @@ test("plain wallet inbound credit may skip compute, but missing or failed phases
   assert.equal(assessRecipientCredit([{ ...tx, compute_phase: null }], expected).verified, false);
   assert.equal(assessRecipientCredit([{ ...tx, compute_phase: { skipped: true }, aborted: true }], expected).verified, false);
 });
+
+import {beginCell} from "@ton/core";
+test("recipient message body digest is distinct from the full message hash and missing bodies never become proof",()=>{
+  const body=beginCell().storeUint(0x72730506,32).storeUint(1,64).endCell();
+  const withBody={...tx,in_msg:{...tx.in_msg,message_content:{body:body.toBoc().toString("base64")}}};
+  const result=assessRecipientCredit([withBody],expected);
+  assert.equal(result.verified,true);
+  assert.equal(result.recipientMessageBodyHash,body.hash().toString("hex"));
+  assert.notEqual(result.recipientMessageBodyHash,result.inboundMessageHash);
+  assert.equal(assessRecipientCredit([tx],expected).recipientMessageBodyHash,null);
+  const malformed={...tx,in_msg:{...tx.in_msg,message_content:{body:"not a BOC"}}};
+  assert.equal(assessRecipientCredit([malformed],expected).recipientMessageBodyHash,null);
+});
