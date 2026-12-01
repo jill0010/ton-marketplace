@@ -1,0 +1,49 @@
+# S08-05 / F05 — Focused MarketplaceReserveV3 and NFTEscrowV2 Security Review
+
+**Date:** 2026-12-01. **Review scope:** source at `fbb8c9eb656379d1474a54aff8cc4ba1c6ed96a7` on `feature/reserve-refund-v3-audit`. **Disposition:** **OPEN / NO-GO**; this is a focused internal source review, not a third-party audit or a security certification.
+
+## Reviewed existing custody and payment protections
+
+- `MarketplaceReserveV3.tolk:78-90, 204-238`: binding of coordinator, Escrow and treasury is owner-authorized and one-time, with preliminary configuration restrictions.
+- `MarketplaceReserveV3.tolk:240-425`: buyer funds are checked against exact product price plus 0.2 TON; order, payout and reserve liability records are persisted before the asynchronous allocation request; repeat purchase/query IDs are rejected.
+- `MarketplaceReserveV3.tolk:162-202, 513-618`: release is reserved for authenticated coordinator confirmation and Escrow delivery callbacks, with matching order/escrow/NFT/buyer/query records; payout messages follow state changes and reserve refund is dispatched to the recorded vault.
+- `MarketplaceReserveV3.tolk:621-714, 1050-1297`: seller/platform retry is gated by bounced payout status and original destination/query; buyer-refund permissionless retry is prohibited; RichBounce messages are correlated to state before mutations.
+- `NFTEscrowV2.tolk:32-89`: collection status and item-code configuration are owner-authorized, with two fixed compatible code hashes.
+- `NFTEscrowV2.tolk:91-236`: custody registration is initiated by the bound Marketplace; the exact collection, item index, item code and NFT StateInit-derived address must match. NFT deposit callback requires NFT sender, previous seller and the listing payload marker/query ID.
+- `NFTEscrowV2.tolk:282-418, 421-509`: release/refund requires the Marketplace sender and the right escrow status; NFT transfer sends are accompanied by query-indexed pending state; NFT-originated excesses are matched to pending callbacks.
+- `NFTEscrowV2.tolk:513-645, 653-790`: callback acknowledgments verify the bound Marketplace identity and all identity fields; owner-gated retries preserve callback records; RichBounce processing checks sender, query, asset and expected recipient before restoring custody state.
+
+**These are positive source observations, not sufficient evidence to approve Mainnet.**
+
+## Focused unresolved findings
+
+### F05-01 — HIGH: NFT ownership transfer success cannot be inferred from `NftExcesses` alone
+
+`NFTEscrowV2.tolk:421-509` marks a custody record `Released` or `Refunded`, removes the asset index and notifies Marketplace when it receives `NftExcesses` (`0xd53276db`) from the corresponding NFT Item and correlated query ID. The code does **not** check the live NFT owner after a presumed successful transfer. For standard NFT contracts `excesses` often indicates processing of the transfer, but provenance and finality depend on the particular allowlisted NFT implementation and its behavior.
+
+**Action:** document and test the exact official allowlisted NFT transfer/excesses semantics, including bounced transfer, wrong-owner, duplicate excesses, and late callbacks. Where proof of new owner cannot be derived safely from the Item's verified code and messages, keep the transfer in an unresolved/reconciliation state instead of treating a callback as independent custody finality. Do not add a broad new architecture.
+
+### F05-02 — HIGH: seller/platform payout status 2 is an attempted outgoing transfer, not independently confirmed receipt
+
+`MarketplaceReserveV3.tolk:513-618` changes seller/platform payout statuses to 2 and overall order to 5 **before sending** actual TON payment messages. `onBouncedMessage` converts a correlated bounce into status 3 and permits gated retry. This is valid asynchronous accounting for *dispatch*, but a successful Action/transaction must not be described as independently proven beneficiary receipt solely based on those on-chain status fields.
+
+**Action:** preserve the existing payout state machine; require the independently verified historical receipt approach from F03-03, or an equivalent trust-anchored receipt check, before the off-chain settlement operator labels a payout as final. Test unconfirmed, bounce and retry scenarios. The prior F03 proof covers only one historical order; it does not automatically validate all future orders.
+
+### F05-03 — HIGH: incoming cross-contract funding and refund paths require full failure-path confirmation
+
+`MarketplaceReserveV3.tolk:92-160` changes refund to `settlement.gross + processingReserve` when the coordinator returns the exact 0.2 TON failed allocation. `EscrowRefundedV2` later sends buyer principal and may invoke Vault; F01/F02 simulated some of these cases. The review cannot establish all adversarial timing cases around the asynchronous `AllocateReserveV3`, `ReserveAllocationFailedV3`, `EscrowRefundedV2`, `DispatchReserveRefundV3`, and bounced external transfer paths from source alone.
+
+**Action:** reuse existing focused emulator tests and check cases for coordinator returning funds, missing Vault, late failure callback, delayed seller return, and buyer payout bounce. Explicitly assert at-most-once principal accounting and no release of NFT before vault acknowledgment. Avoid new funded testnet purchases.
+
+### F05-04 — MEDIUM: configuration and operational custody constraints require release-time evidence
+
+The Mainnet deploy script sets three distinct validator keys and quorum 3/3; this proves neither separation of real signer operators (F03-01) nor correct public-key provenance. Collection item code allowlisting and cross-contract identities need final approved StateInit and read-only post-deployment binding verification. Escrow's owner-authorized callback retry can impact operational liveness.
+
+**Action:** document approved release parameters and responsible operators separately from private seed storage. Keep F04 final StateInit and F03-01 separate gates.
+
+## Outcome and release gate
+
+- **F05 remains OPEN.** No verified exploit is claimed from inspection alone; F05-01 through F05-03 represent concrete security/finality assurance gaps requiring targeted evidence or fixes, not a license to deploy.
+- Prior F01/F02 contract regressions and F03 historical transfer proof remain valid; do not replay completed historical transactions.
+- A full independent security audit has not been performed. Production security sign-off and any explicit release-risk acceptance must be separate from this source analysis.
+- **S09/Mainnet remains NO-GO.** No wallet signing, contract deployment or on-chain financial operations were performed.
