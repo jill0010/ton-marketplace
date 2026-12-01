@@ -25,6 +25,26 @@ jobs:
           persist-credentials: false
       - name: Setup pinned Acton toolchain action
         uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+      - name: Pin Acton distribution artifact and installed executable SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          # The official v1.2.1 Linux x86_64 GitHub release asset digest:
+          # https://github.com/ton-blockchain/acton/releases/tag/v1.2.1
+          curl -fL --retry 3 -o /tmp/acton-dist-v1.2.1.tar.gz \
+            https://github.com/ton-blockchain/acton/releases/download/v1.2.1/acton-x86_64-unknown-linux-gnu.tar.gz
+          echo '490d6763dcfe148e9c8346e3d56c398e950552d329a768b7e9168d4dd54afe3f  /tmp/acton-dist-v1.2.1.tar.gz' | sha256sum -c -
+          printf '%s\n' 'v1.2.1 official release archive sha256=490d6763dcfe148e9c8346e3d56c398e950552d329a768b7e9168d4dd54afe3f' > evidence/toolchain-attestation.txt
+          command -v acton | tee -a evidence/toolchain-attestation.txt
+          sha256sum "$(command -v acton)" | tee -a evidence/toolchain-attestation.txt
+          acton --version | tee -a evidence/toolchain-attestation.txt
+          tar tzf /tmp/acton-dist-v1.2.1.tar.gz | head -n 40 > evidence/toolchain-archive-paths.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          a=Path('evidence/toolchain-attestation.txt').read_text()
+          assert '1.2.1' in a
+          PY
       - name: Record candidate inputs and reject 2-of-3 release configuration
         shell: bash
         run: |
