@@ -490,3 +490,44 @@ get fun `test production reserve retry cannot bypass exact topup or retry twice`
     ).toHaveFailedTx({ to: vault, exitCode: 765 });
     expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(grams("0.2"));
 }
+
+get fun `test production reserve recovers bounced verifier callback without duplicate refund`() {
+    val (vault, verifier, owner, marketplace, funder, key0, key1) = productionReserveSetup();
+    productionReserveFund(vault, funder);
+    productionReserveDispatch(vault, marketplace);
+    val buyer = testing.treasury("productionReserveBuyer").address;
+    val hash = net.runGetMethod<uint256>(vault, "reserveVaultDispatchMessageHashV3");
+    val statement = productionReserveStatement(vault, marketplace, buyer, 1, 1, 1, grams("0.2"), hash);
+    val signatures = productionReserveSignatures(statement, key0, key1);
+    // Emulate a valid verifier request whose callback arrives without an active
+    // statement in the Vault. The real verifier emits a rich-bounce callback.
+    val rejected = net.send(
+        vault,
+        createMessage({
+            bounce: BounceMode.RichBounce,
+            value: grams("0.05"),
+            dest: verifier,
+            body: VerifySettlementAttestationV3 {
+                statement,
+                signatures: signatures as Cell<SettlementSignatureBundleV3>,
+            }.toCell(),
+        }),
+    );
+    expect(rejected).toHaveSuccessfulTx({ to: verifier });
+    expect(rejected).toHaveFailedTx({ from: verifier, to: vault, exitCode: 769 });
+    expect(net.runGetMethod<uint8>(verifier, "isSettlementStatementConsumed", [statement.hash()])).toEqual(1);
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(grams("0.2"));
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(0);
+    val recovered = productionReserveSubmit(vault, owner, statement, signatures);
+    expect(recovered).toHaveSuccessfulTx<SettlementAttestationVerifiedV3>({ from: verifier, to: vault });
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(3);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(grams("0.2"));
+    expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(0);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(0);
+    expect(net.runGetMethod<uint64>(vault, "reserveVaultOperationV3")).toEqual(1);
+    expect(net.runGetMethod<uint64>(vault, "reserveVaultQueryV3")).toEqual(1);
+    expect(productionReserveSubmit(vault, owner, statement, signatures)).toHaveFailedTx({ to: vault, exitCode: 768 });
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(grams("0.2"));
+}
