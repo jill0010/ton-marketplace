@@ -129,18 +129,35 @@ export async function observeF03PublishPostflight({fetcher=fetch,apiKey=process.
   query(marketplace,'nextQueryIdV2'),
   query(marketplace,'nextOrderIdV3'),
  ]);
+ const id=decodeSingleUInt(reservation,'escrowIdForQuery');
+ if(id<=0n)throw Error('Escrow reservation not created; publish not confirmed');
+ // Never accept a wallet submission as proof of record creation.
+ const [productStack,recordStack]=await Promise.all([
+   query(marketplace,'productV2',arg(PRODUCT_ID)),
+   query(escrow,'escrowRecordV2',arg(id)),
+ ]);
+ const addressSlice=beginCell().storeAddress(Address.parse(F03_LISTING_NFT)).endCell().toBoc().toString('base64');
+ const [assetProduct,assetEscrow,nftData]=await Promise.all([
+   query(marketplace,'assetProductIdV2',[['tvm.Slice',addressSlice]]),
+   query(escrow,'assetEscrowIdV2',[['tvm.Slice',addressSlice]]),
+   query(F03_LISTING_NFT,'get_nft_data')
+ ]);
+ if(nftData.length!==5)throw Error('NFT getter wrong length');
+ const owner=addressField(nftData[3],'NFT.owner');
+ const product=decodeF03ProductGetter(productStack),record=decodeF03EscrowRecordGetter(recordStack);
  const proof={networkGlobalId:-3,productId:PRODUCT_ID.toString(),queryId:QUERY_ID.toString(),
-  product:{status:decodeNullableUint(pStatus,'status')?.toString()??null,
-   queryId:decodeNullableUint(pQuery,'query')?.toString()??null,
-   escrowId:decodeNullableUint(pEscrow,'productEscrowId')?.toString()??null},
-  escrow:{escrowId:decodeSingleUInt(reservation,'escrowIdForQuery')?.toString()},
+  product,escrow:{escrowId:id.toString(),...record},nft:{owner},
+  assetProductId:decodeNullableUint(assetProduct,'assetProductId')?.toString()??null,
+  assetEscrowId:decodeNullableUint(assetEscrow,'assetEscrowId')?.toString()??null,
   nextProductId:decodeSingleUInt(nextProduct,'nextProductId').toString(),
   nextQueryId:decodeSingleUInt(nextQuery,'nextQueryId').toString(),
   nextOrderId:decodeSingleUInt(nextOrder,'nextOrderId').toString()};
- // Postflight must be independently complete: numeric relationships alone do
- // NOT prove identity, product price, escrow record fields or NFT ownership.
- // Until record decoders and exact evidence are implemented, fail closed.
- throw Error('F03_PUBLISH_RECORD_IDENTITY_DECODING_REQUIRED '+JSON.stringify(proof));
+ if(product.status!==(decodeNullableUint(pStatus,'productStatus')?.toString()??null)||
+    product.queryId!==(decodeNullableUint(pQuery,'productQueryId')?.toString()??null)||
+    product.escrowId!==(decodeNullableUint(pEscrow,'productEscrowId')?.toString()??null))
+   throw Error('Product getter fields disagree with record');
+ const verdict=verifyF03PublishPostflight(proof);
+ return {...proof,...verdict,noTransactionSent:true};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(await observeF03PublishPostflight(),null,2));}
