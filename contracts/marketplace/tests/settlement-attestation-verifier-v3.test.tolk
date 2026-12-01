@@ -126,7 +126,7 @@ fun verifierSend(
     );
 }
 
-get fun `test verifier accepts exact two-of-three Ed25519 quorum and blocks replay`() {
+get fun `test verifier revalidates quorum for callback redelivery and blocks acknowledged replay`() {
     val (verifier, vault, key0, key1, _) = verifierSetup();
     val statement = verifierStatement(vault);
     val signatures = verifierBundle(statement, key0, key1);
@@ -138,6 +138,24 @@ get fun `test verifier accepts exact two-of-three Ed25519 quorum and blocks repl
     expect(
         net.runGetMethod<uint8>(verifier, "isSettlementStatementConsumed", [statement.hash()]),
     ).toEqual(1);
+    expect(
+        verifierSend(vault, verifier, statement, verifierBundle(statement, key0, null)),
+    ).toHaveFailedTx({ to: verifier, exitCode: 759 });
+    expect(
+        verifierSend(vault, verifier, statement, signatures),
+    ).toHaveSuccessfulTx<SettlementAttestationVerifiedV3>({ from: verifier, to: vault });
+    val owner = testing.treasury("verifierOwner").address;
+    expect(
+        net.send(
+            owner,
+            createMessage({
+                bounce: false,
+                value: grams("0.05"),
+                dest: verifier,
+                body: AcknowledgeSettlementAttestationV3 { statementHash: statement.hash() }.toCell(),
+            }),
+        ),
+    ).toHaveSuccessfulTx({ to: verifier });
     expect(
         verifierSend(vault, verifier, statement, signatures),
     ).toHaveFailedTx({ to: verifier, exitCode: 752 });

@@ -120,7 +120,10 @@ fun onInternalMessage(in: InMessage) {
         VerifySettlementAttestationV3 => {
             val statementHash = msg.statement.hash();
             assert (in.senderAddress != contract.getAddress()) throw 751;
-            assert (!storage.consumedStatements.get(statementHash).isFound) throw 752;
+            // State 1 means verified, not necessarily delivered. Revalidate the
+            // complete proof before redelivery; state 2 remains terminal.
+            val previous = storage.consumedStatements.get(statementHash);
+            assert (!previous.isFound || previous.loadValue() == 1) throw 752;
 
             val root = SettlementStatementRootV3.fromCell(msg.statement);
             assert (root.domain == SETTLEMENT_DOMAIN_V3) throw 753;
