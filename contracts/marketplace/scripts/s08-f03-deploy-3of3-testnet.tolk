@@ -111,6 +111,13 @@ fun main() {
     // cannot alone authorize a broadcast.
     assert (env<bool>("V3_F03_TESTNET_BROADCAST_SAFETY_ACCEPTED") ?? false) throw 821;
 
+    // The exact candidate identity and a verified chain-state preflight must
+    // be linked to this SAME execution attempt, not copied from an old CI log.
+    // There is currently no authenticated one-time handoff from the read-only
+    // account preflight to this Acton script, and no safe partial-deploy retry
+    // coordinator. Fail closed before the first deploy transaction.
+    assert (false) throw 821;
+
     // Signatures, NFT minting, purchases and settlement are out of scope.
     // This isolated script is intentionally NOT part of the automatic CI.
     val marketDeploy = marketplace.deploy(deployer.address, { value: grams("0.4") });
