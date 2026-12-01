@@ -87,8 +87,10 @@ jobs:
         working-directory: .
         run: |
           node --input-type=module <<'NODE'
-          import {F03_CANDIDATES, preflightF03TestnetAccounts, requireF03DeploymentPreflight} from './contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs';
+          import {F03_CANDIDATES, F03_MANIFEST, validateF03DeploymentIdentity, preflightF03TestnetAccounts, requireF03DeploymentPreflight} from './contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs';
           const mock = async () => ({ok:true,json:async()=>({ok:true,result:{state:'uninitialized',code:'',data:''}})});
+          const intent=validateF03DeploymentIdentity({...F03_MANIFEST,addresses:F03_CANDIDATES});
+          if(intent.broadcastApproved!==false) throw Error('Unsafe candidate identity');
           const report=await preflightF03TestnetAccounts(F03_CANDIDATES,mock);
           const gate=requireF03DeploymentPreflight(report);
           if(gate.transactionAuthorized!==false || gate.releaseGate!=='NO_GO') throw Error('Unsafe approval');
