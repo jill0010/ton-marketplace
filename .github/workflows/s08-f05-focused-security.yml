@@ -58,10 +58,17 @@ jobs:
           set -euo pipefail
           acton test > evidence/acton-tests.log 2>&1
           cat evidence/acton-tests.log
-          if grep -Eiq '(^|[^a-z])(failed|failure|error)([^a-z]|$)' evidence/acton-tests.log; then
-            echo 'Review test output contains a failure indicator' >&2
-            exit 1
-          fi
+          # Test names include expected failure/bounce paths. Do not treat their
+          # literal English words as failed test results; assert the Acton summary.
+          python3 - <<'PY'
+          import pathlib, re
+          log=pathlib.Path('evidence/acton-tests.log').read_text(errors='replace')
+          matches=re.findall(r'\b(\d+) passed in (\d+) files\b',log)
+          assert matches, 'No positive Acton test summary found'
+          assert int(matches[-1][0]) >= 159, 'Fewer tests passed than prior F05 baseline'
+          assert not re.search(r'(?m)^\s*[✗✘]\s',log), 'Failed individual test reported'
+          print('PASS: Acton reported', matches[-1][0], 'tests passed in', matches[-1][1], 'files')
+          PY
       - name: Document evidence limitations
         if: always()
         run: |
