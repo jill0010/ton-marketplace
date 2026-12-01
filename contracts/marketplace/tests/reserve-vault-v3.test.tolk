@@ -632,7 +632,7 @@ get fun `test reserve vault ignores spoofed or mismatched refund bounces`() {
     expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
 }
 
-get fun `test production reserve vault does not apply bounce over pending attestation`() {
+get fun `test production reserve vault real return overrides pending attestation accounting`() {
     val (vault, verifier, owner, marketplace, funder, key0, key1) = productionReserveSetup();
     productionReserveFund(vault, funder);
     productionReserveDispatch(vault, marketplace);
@@ -665,9 +665,22 @@ get fun `test production reserve vault does not apply bounce over pending attest
         },
     }).bounced();
     expect(net.send(buyer, returned)).toHaveBouncedTx({ from: buyer, to: vault });
-    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
-    expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(grams("0.2"));
-    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(0);
+    // The returned funds must not disappear simply because a verifier
+    // request was pending. Clear its hash and quarantine the real amount.
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(4);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(0);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(grams("0.19"));
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
+    // A stale attestation cannot mark the same principal as paid.
+    expect(net.send(verifier, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.03"), dest: vault,
+        body: SettlementAttestationVerifiedV3 {
+            orderId: 1, operationId: 1, queryId: 1,
+            statementHash: statement.hash(), outcome: 1,
+            settledAmount: grams("0.2"),
+        }.toCell(),
+    }))).toHaveFailedTx({ to: vault, exitCode: 768 });
+    expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
 }
 
 get fun `test production vault actual rejecting recipient rich bounce and funded retry succeeds`() {
