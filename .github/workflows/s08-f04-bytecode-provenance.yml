@@ -39,7 +39,37 @@ jobs:
           command -v acton | tee -a evidence/toolchain-attestation.txt
           sha256sum "$(command -v acton)" | tee -a evidence/toolchain-attestation.txt
           acton --version | tee -a evidence/toolchain-attestation.txt
-          tar tzf /tmp/acton-dist-v1.2.1.tar.gz | head -n 40 > evidence/toolchain-archive-paths.txt
+          tar tzf /tmp/acton-dist-v1.2.1.tar.gz > evidence/toolchain-archive-paths.txt
+          # Match the installed executable to a regular file inside the verified archive.
+          # This check fails closed if the archive contains no matching binary; matching
+          # only the CLI version or the outer archive digest is insufficient.
+          python3 - <<'PY'
+          import hashlib, os, pathlib, tarfile
+          archive='/tmp/acton-dist-v1.2.1.tar.gz'
+          executable=pathlib.Path(os.popen('command -v acton').read().strip()).resolve()
+          installed=hashlib.sha256(executable.read_bytes()).hexdigest()
+          matched=[]
+          with tarfile.open(archive,'r:gz') as tar:
+              for item in tar:
+                  if not item.isfile():
+                      continue
+                  # Ignore tiny files and stream members to avoid loading the whole archive.
+                  if item.size < 100000:
+                      continue
+                  base=pathlib.PurePosixPath(item.name).name
+                  if base != 'acton':
+                      continue
+                  stream=tar.extractfile(item)
+                  if stream is None:
+                      continue
+                  digest=hashlib.file_digest(stream,'sha256').hexdigest()
+                  if digest == installed:
+                      matched.append(item.name)
+          assert matched, 'Installed Acton SHA-256 does not match executable in pinned official archive'
+          evidence=pathlib.Path('evidence/toolchain-attestation.txt')
+          evidence.write_text(evidence.read_text()+f'installed_sha256={installed}\\narchive_binary_match={matched[0]}\\n')
+          print('PASS: installed Acton executable bytes equal the pinned official release archive binary')
+          PY
           python3 - <<'PY'
           from pathlib import Path
           a=Path('evidence/toolchain-attestation.txt').read_text()
