@@ -145,6 +145,10 @@ fun main() {
     println("F03_TESTNET_ESCROW_CANONICAL_HASH: {}", canonicalEscrow.hash());
     println("F03_TESTNET_VERIFIER_CANONICAL_HASH: {}", canonicalVerifier.hash());
     println("F03_TESTNET_COORDINATOR_CANONICAL_HASH: {}", canonicalCoordinator.hash());
+    println("F03_TESTNET_MARKETPLACE_CODE_HASH: {}", marketState.code.hash());
+    println("F03_TESTNET_ESCROW_CODE_HASH: {}", escrowState.code.hash());
+    println("F03_TESTNET_VERIFIER_CODE_HASH: {}", verifierState.code.hash());
+    println("F03_TESTNET_COORDINATOR_CODE_HASH: {}", coordinatorState.code.hash());
     println("F03_TESTNET_VAULT_CODE_HASH: {}", build("ReserveVaultV3").hash());
     println("F03_TESTNET_NETWORK_GLOBAL_ID: -3");
     println("F03_TESTNET_THRESHOLD: 3");
