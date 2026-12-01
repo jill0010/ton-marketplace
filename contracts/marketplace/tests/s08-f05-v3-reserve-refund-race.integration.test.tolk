@@ -250,6 +250,11 @@ get fun `test F05 V3 owner backstop enforces authenticated deficient bounce then
         bounce: BounceMode.RichBounce, value: grams("0.28"), dest: market.address,
         body: RecoverDirectReserveDeficitV3 {orderId: 1, paymentHash: reserve.paymentHash},
     }))).toHaveFailedTx({to: market.address, exitCode: 743});
+    // The minimum attached value is checked before the reserve state.
+    expect(net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.27"), dest: market.address,
+        body: RecoverDirectReserveDeficitV3 {orderId: 1, paymentHash: reserve.paymentHash},
+    }))).toHaveFailedTx({to: market.address, exitCode: 744});
     val refundOp = market.orderV2(1)!!.extra.load().operations.load().buyerRefundOperationId;
     expect(market.payoutV2(refundOp)!!.status).toEqual(0);
     expect(net.send(escrow, createMessage({
