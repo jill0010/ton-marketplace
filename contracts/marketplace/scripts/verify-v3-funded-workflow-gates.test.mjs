@@ -153,7 +153,7 @@ test("all V3 transaction scripts remain explicitly Testnet-gated and legacy work
  assert.doesNotMatch(deploy,/acton (?:script|rpc)[^\\n]*--net mainnet/);
 });
 
-test("settlement quorum verifier enforces domain, network, expiry, signatures and one-time statements",()=>{
+test("settlement quorum verifier enforces domain, network, expiry, signatures and acknowledged replay protection",()=>{
  const verifier=readFileSync(new URL("../contracts/SettlementAttestationVerifierV3.tolk",import.meta.url),"utf8");
  for(const gate of [
   "root.domain == SETTLEMENT_DOMAIN_V3",
@@ -172,7 +172,8 @@ test("settlement quorum verifier enforces domain, network, expiry, signatures an
   "signatureSlice.remainingRefsCount() == 0",
   "isSignatureValid(statementHash, signatureSlice, keyFound.loadValue())",
   "validSignatures >= storage.threshold",
-  "!storage.consumedStatements.get(statementHash).isFound",
+  "!previous.isFound || previous.loadValue() == 1",
+  "storage.consumedStatements.set(statementHash, 2)",
   "storage.consumedStatements.set(statementHash, 1)",
   "in.senderAddress == storage.owner",
  ]) assert.ok(verifier.includes(gate),"Settlement verifier missing protection: "+gate);
