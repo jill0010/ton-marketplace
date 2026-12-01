@@ -20,8 +20,8 @@ export function inspectTestnetStatementBoc(boc,now=Math.floor(Date.now()/1000)) 
  return {cell,statementHash:cell.hash().toString("hex"),networkGlobalId:-3,marketplace:marketplace.toRawString(),vault:vault.toRawString(),buyer:buyer.toRawString(),orderId:orderId.toString(),principal:principal.toString(),operationId:operationId.toString(),queryId:queryId.toString(),dispatchTransactionHash,dispatchMessageHash,receiptTransactionHash,receiptMessageHash,settledAmount:settledAmount.toString(),masterchainSeqno,expiresAt:expiresAt.toString(),epoch};
 }
 export function assertApprovedStatement(statement,approval,index,now=Math.floor(Date.now()/1000)){
- if(approval?.signerIndex!==index||approval.networkGlobalId!==-3||approval.independentlyVerified!==true||approval.evidenceReference?.length<8||approval.statementHash!==statement.statementHash)throw Error("Missing independent signer approval");
- for(const k of ["marketplace","vault","buyer","orderId","principal","operationId","queryId","dispatchTransactionHash","dispatchMessageHash","receiptTransactionHash","receiptMessageHash","masterchainSeqno","epoch"]){
+ if(approval?.signerIndex!==index||approval.networkGlobalId!==-3||approval.independentlyVerified!==true||typeof approval.evidenceReference!=="string"||approval.evidenceReference.length<8||approval.statementHash!==statement.statementHash)throw Error("Missing independent signer approval");
+ for(const k of ["marketplace","vault","buyer","orderId","principal","operationId","queryId","dispatchTransactionHash","dispatchMessageHash","receiptTransactionHash","receiptMessageHash","settledAmount","masterchainSeqno","expiresAt","epoch"]){
   if(String(approval[k])!==String(statement[k]))throw Error("Approved "+k+" does not match statement");
  }
  if(!Number.isSafeInteger(now)||BigInt(statement.expiresAt)<=BigInt(now))throw Error("Expired statement");
