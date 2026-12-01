@@ -42,7 +42,11 @@ export function verifyHistoricalNftOwnerTranscript(log,payload){
     throw Error('Invalid NFT owner cell');
  const addr=cells[0].beginParse().loadAddress();
  if(!addr||addr.toRawString()!==BUYER)throw Error('Owner is not historical order buyer');
- const ownerBits=Buffer.from(item[1].object.data.b64,'base64').toString('hex').slice(0,67);
+ // TON BOC stores a top-up bit after the 267 meaningful owner-address bits.
+ // The official Lite Client prints the logical bits with zero padding; remove
+ // ONLY the top-up nibble's low bit before comparing those exact 267 bits.
+ const ownerPadded=Buffer.from(item[1].object.data.b64,'base64').toString('hex').slice(0,67);
+ const ownerBits=ownerPadded.slice(0,-1)+(Number.parseInt(ownerPadded.at(-1),16)&0xe).toString(16);
  const ownerCells=[...data.matchAll(/x\{([0-9a-f]{67})\}/gi)];
  if(ownerCells.length!==1||ownerCells[0][1].toLowerCase()!==ownerBits)
     throw Error('Authenticated historical on-chain owner cell differs from independent getter');
