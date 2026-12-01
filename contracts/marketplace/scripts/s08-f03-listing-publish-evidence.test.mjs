@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {verifyF03PublishPostflight} from './s08-f03-listing-publish-evidence.mjs';
+import {verifyF03PublishPostflight,decodeF03ProductGetter,decodeF03EscrowRecordGetter} from './s08-f03-listing-publish-evidence.mjs';
+import {Address,beginCell} from '@ton/core';
 const good=()=>({
  networkGlobalId:-3, productId:'1',queryId:'20261201',
  product:{id:'1',queryId:'20261201',escrowId:'1',status:'1',seller:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
@@ -32,4 +33,29 @@ test('reject transfer before custody check, duplicated asset mapping, wrong coun
 test('does not interpret partial or missing records as verification',()=>{
  const x=good();delete x.escrow.recordEscrowId;assert.throws(()=>verifyF03PublishPostflight(x));
  assert.throws(()=>verifyF03PublishPostflight({networkGlobalId:-3,productId:'1',queryId:'20261201',product:{status:'1'},escrow:{escrowId:'1'}}));
+});
+
+const num=n=>['num','0x'+BigInt(n).toString(16)];
+const addr=s=>['cell',{bytes:beginCell().storeAddress(Address.parse(s)).endCell().toBoc().toString('base64')}];
+const extr=()=>['cell',{bytes:beginCell().storeAddress(Address.parse(good().product.collection)).storeUint(1,256).storeUint(3,8).endCell().toBoc().toString('base64')}];
+test('strictly decodes a full product getter tuple',()=>{
+ const p=good().product;
+ const fields=[num(1),addr(p.seller),addr(p.nftItem),num(10000000),num(1),num(20261201),num(0),num(1),num(100),extr()];
+ const got=decodeF03ProductGetter([['tuple',{elements:fields}]]);
+ assert.equal(got.priceNanoton,'10000000');
+ assert.equal(got.collection,p.collection);
+ assert.equal(got.queryId,'20261201');
+ assert.equal(got.seller,p.seller);
+});
+test('strictly decodes a full Escrow record tuple',()=>{
+ const p=good().escrow;
+ const fields=[num(1),addr(p.nftItem),addr(p.seller),num(1),num(0),num(20261201),extr()];
+ const got=decodeF03EscrowRecordGetter([['tuple',{elements:fields}]]);
+ assert.equal(got.recordEscrowId,'1');assert.equal(got.productId,'1');assert.equal(got.itemIndex,'1');
+});
+test('rejects nullable, malformed, and truncated product or escrow tuples',()=>{
+ for(const input of [[['null',null]],[['list',{elements:[]}]],[['tuple',{elements:[]}]]]){
+  assert.throws(()=>decodeF03ProductGetter(input));
+  assert.throws(()=>decodeF03EscrowRecordGetter(input));
+ }
 });
