@@ -11,6 +11,8 @@ on:
       - 'contracts/marketplace/tests/marketplace-v2-official-item-transfer.integration.test.tolk'
       - 'contracts/marketplace/tests/nftescrow-v2-release.integration.test.tolk'
       - 'contracts/marketplace/tests/nftescrow-v2-release-failure-callback.integration.test.tolk'
+      - 'contracts/marketplace/scripts/verify-v3-transfer-finality.mjs'
+      - 'contracts/marketplace/scripts/verify-v3-transfer-finality.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -69,6 +71,12 @@ jobs:
           assert not re.search(r'(?m)^\s*[✗✘]\s',log), 'Failed individual test reported'
           print('PASS: Acton reported', matches[-1][0], 'tests passed in', matches[-1][1], 'files')
           PY
+      - name: Test strict separation of RPC corroboration versus cryptographic finality
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node --test scripts/verify-v3-transfer-finality.test.mjs scripts/verify-v3-recipient-credit.test.mjs > evidence/recipient-credit-finality-tests.log 2>&1
+          cat evidence/recipient-credit-finality-tests.log
       - name: Document evidence limitations
         if: always()
         run: |
