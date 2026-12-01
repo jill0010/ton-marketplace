@@ -6,6 +6,8 @@ on:
       - '.github/workflows/s08-f03-listing-step-evidence.yml'
       - 'contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs'
       - 'contracts/marketplace/scripts/s08-f03-listing-step-evidence.test.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-listing-publish-evidence.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-listing-publish-evidence.test.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +26,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Test strict Escrow data BOC decoder offline
         run: node --test contracts/marketplace/scripts/s08-f03-listing-step-evidence.test.mjs
+      - name: Test publish/escrow reservation correlation (offline, no broadcast)
+        run: node --test contracts/marketplace/scripts/s08-f03-listing-publish-evidence.test.mjs
       - name: Verify isolated listing evidence (read-only, no approval)
         env:
           TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
