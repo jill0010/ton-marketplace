@@ -27,6 +27,12 @@ export function verifyHistoricalNftOwnerTranscript(log,payload){
  const data=match[1];
  if(payload?.ok!==true||payload?.result?.exit_code!==0||!Array.isArray(payload.result.stack)||
     payload.result.stack.length!==5)throw Error('No independent successful NFT getter');
+ const live=payload?.accountInfo;
+ if(live?.ok!==true||live?.result?.state!=='active'||typeof live.result.code!=='string')
+    throw Error('No independently returned active NFT account code');
+ const latestCells=Cell.fromBoc(Buffer.from(live.result.code,'base64'));
+ if(latestCells.length!==1||latestCells[0].hash().toString('hex')!==CODEHASH)
+    throw Error('Current NFT bytecode differs from pinned historical library reference');
  const item=payload.result.stack[3];
  if(!Array.isArray(item)||item[0]!=='cell'||typeof item[1]?.bytes!=='string'||
     item[1]?.object?.data?.len!==267||typeof item[1]?.object?.data?.b64!=='string')
@@ -46,7 +52,7 @@ export function verifyHistoricalNftOwnerTranscript(log,payload){
    historicalMasterchain:MC,historicalShardBlock:SHARD,
    libraryReferenceHash:LIB,referenceCodeHash:CODEHASH,
    onChainHistoricalOwnerCell:ownerBits,
-   getterCurrentStateCrossCheckOnly:true,
+   getterCurrentStateCrossCheckOnly:true,currentCodeHashMatchesHistorical:true,
    historicalNftAccountProofRequired:true,
    historicalOwnerCellExactMatch:true,
    historicalBuyerOwnershipVerified:true,
