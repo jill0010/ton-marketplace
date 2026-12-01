@@ -16,6 +16,13 @@ function uint256FromHex(value) {
   throw new Error("Invalid uint256 hash");
 }
 
+// On-chain getter values are unsigned bigints; RPC/message hashes are canonical
+// 32-byte hex or Base64. Never parse a digit-only hex digest as decimal.
+function uint256Hash(value) {
+  if (typeof value === "bigint" && value >= 0n && value < (1n << 256n)) return value;
+  return uint256FromHex(value);
+}
+
 export function buildV3SettlementStatement({
   marketplace, vault, buyer, orderId, principal, operationId, queryId,
   dispatchTransactionHash, dispatchMessageHash, receiptTransactionHash,
@@ -34,7 +41,7 @@ export function buildV3SettlementStatement({
     .endCell();
   const dispatch = beginCell()
     .storeUint(uint256FromHex(dispatchTransactionHash), 256)
-    .storeUint(BigInt(dispatchMessageHash), 256)
+    .storeUint(uint256Hash(dispatchMessageHash), 256)
     .endCell();
   const result = beginCell()
     .storeUint(1, 8)
