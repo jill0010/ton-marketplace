@@ -47,3 +47,10 @@ The Mainnet deploy script sets three distinct validator keys and quorum 3/3; thi
 - Prior F01/F02 contract regressions and F03 historical transfer proof remain valid; do not replay completed historical transactions.
 - A full independent security audit has not been performed. Production security sign-off and any explicit release-risk acceptance must be separate from this source analysis.
 - **S09/Mainnet remains NO-GO.** No wallet signing, contract deployment or on-chain financial operations were performed.
+
+## Focused existing emulator regression result (2026-12-01)
+
+- Workflow creation [8416499](https://github.com/jill0010/ton-marketplace/commit/841649992f5902545c9e81fc3a37751adb42c3e6), first run [#46563460382](https://github.com/jill0010/ton-marketplace/actions/runs/46563460382) **failed due to a CI log-classifier false positive**: it grepped `failure` in test names, although the actual log stated `159 passed in 26 files`. No failing contract test was reported.
+- Classifier fix [abfb41d](https://github.com/jill0010/ton-marketplace/commit/abfb41da64868f645b8d45d53d8f270b3335257c) now checks Acton's explicit passing summary and failure-marked test cases, instead of treating expected failure-case names as failures.
+- **Final successful regression:** [GitHub Actions #46563583385](https://github.com/jill0010/ton-marketplace/actions/runs/46563583385), evidence [artifact 15447436107](https://github.com/jill0010/ton-marketplace/actions/runs/46563583385/artifacts/15447436107). Official Acton `acton build` passed, seven source-level authorization/state-machine invariants passed, and **159/159 emulator tests passed across 26 files**.
+- **Scope boundary:** repeat execution of existing tests demonstrates no observed regression in those already-covered scenarios, not exhaustive proof of future recipient fund receipt, official NFT owner after transfer, or all adversarial asynchronous timings. F05-01 to F05-03 remain as release-time assurance gaps; no additional on-chain tests or deploys were performed.
