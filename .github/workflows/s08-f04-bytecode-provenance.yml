@@ -175,7 +175,7 @@ jobs:
           labels=('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR')
           def parse(path):
               raw=pathlib.Path(path).read_text(errors='replace')
-              lines=re.findall(r'F04_(MARKETPLACE|ESCROW|VERIFIER|COORDINATOR)_(STATEINIT_HASH|ADDRESS):\\s*(\\S+)',raw)
+              lines=re.findall(r'F04_(MARKETPLACE|ESCROW|VERIFIER|COORDINATOR)_(STATEINIT_HASH|ADDRESS):\s*(\S+)',raw)
               assert len(lines)==8, f'Expected 8 StateInit outputs; saw {len(lines)}'
               values={f'{name}_{kind}':v for name,kind,v in lines}
               assert len(values)==8
