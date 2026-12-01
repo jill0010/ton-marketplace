@@ -88,6 +88,20 @@ jobs:
               historical_deployer=pathlib.Path('scripts/deploy-v3-production-testnet.tolk').read_text()
               assert re.search(r'threshold:\s*2\s*,',historical_deployer), 'Historical deployer changed: review needed'
               assert 'F03_TESTNET_THRESHOLD: 3' in raw
+              # Never treat a successful offline candidate run as authorization
+              # to invoke the historical funded 2-of-3 deployment workflow.
+              assert 'V3_PRODUCTION_TESTNET_DEPLOY_APPROVED' in historical_deployer
+              assert 'V3_RESUME_EXISTING_VERIFIER_TESTNET' in historical_deployer
+              assert 'verifierThreshold") == 2' in historical_deployer
+              candidate_source=pathlib.Path('scripts/s08-f03-testnet-stateinit-offline.tolk').read_text()
+              for forbidden in ('scripts.wallet(','.deploy(','.send(', 'waitForFirstTransaction(', 'waitForTrace('):
+                  assert forbidden not in candidate_source, f'Offline candidate includes execution path: {forbidden}'
+              assert 'networkGlobalId: -3, epoch: 1, threshold: 3' in candidate_source
+              assert 'escrowConfigured: false' in candidate_source
+              assert 'coordinatorConfigured: false' in candidate_source
+              assert 'treasuryConfigured: false' in candidate_source
+              values['OFFLINE_CANDIDATE_NO_WALLET_OR_SEND']=True
+              values['LEGACY_DEPLOYER_READ_ONLY_HISTORICAL']=True
               values['LEGACY_2_OF_3_DEPLOYER_FORBIDDEN']=True
               values['BINDING_COORDINATOR_VAULT_CODE_HASH']=linked_vault[0]
               values['POST_DEPLOY_OWNER_CONFIGURATION_REQUIRED']=True
