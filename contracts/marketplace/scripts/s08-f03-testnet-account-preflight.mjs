@@ -109,6 +109,32 @@ export function requireF03DeploymentPreflight(report, expectedAddresses = F03_CA
            transactionAuthorized: false, releaseGate: "NO_GO" };
 }
 
+// Fail closed before constructing any executable operation. This plan carries
+// only the exact accepted contract identities; it deliberately has no broadcast
+// target, no transaction, no secrets and no approval token.
+export function buildF03ReadOnlyExecutionHandoff(identity, preflight, runId, nowMs) {
+  const manifestGate = validateF03DeploymentIdentity(identity);
+  const snapshotGate = requireF03SameRunPreflight(preflight, runId, nowMs);
+  if (manifestGate.broadcastApproved !== false || snapshotGate.broadcastApproved !== false) {
+    throw new Error("Unsafe F03 handoff unexpectedly authorized a broadcast");
+  }
+  return Object.freeze({
+    runId,
+    sourceCommit: F03_MANIFEST.sourceCommit,
+    addresses: F03_CANDIDATES,
+    networkGlobalId: -3,
+    threshold: 3,
+    epoch: 1,
+    candidateNonce: 20261201,
+    checkTimestampMs: preflight.checkedAtMs,
+    identityVerified: true,
+    allUninitializedAtSnapshot: true,
+    permittedAction: "READ_ONLY",
+    broadcastApproved: false,
+    releaseGate: "NO_GO",
+  });
+}
+
 export async function preflightF03TestnetAccounts(
   addresses = F03_CANDIDATES,
   fetcher = fetch,
