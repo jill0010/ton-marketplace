@@ -11,6 +11,8 @@ export async function corroborateSignerStatement(boc,{now=Math.floor(Date.now()/
  const s=inspectTestnetStatementBoc(boc,now);
  const evidence=await verifyTransfer({source:s.vault,recipient:s.buyer,messageHash:s.dispatchMessageHash,amountNano:s.principal});
  const a=evidence.assessment;
- const matches=a?.verified===true&&a.network==="testnet"&&a.source===s.vault&&a.recipient===s.buyer&&String(a.amountNano)===s.principal&&digest(a.messageHash)===s.dispatchMessageHash&&digest(a.messageHash)===s.receiptMessageHash&&digest(a.sourceTransactionHash)===s.dispatchTransactionHash&&digest(a.recipientTransactionHash)===s.receiptTransactionHash;
+ // TON Vault dispatchMessageHash is the FULL sent message cell hash;
+ // receiptMessageHash is the separate BODY cell hash recovered from buyer in_msg.
+ const matches=a?.verified===true&&a.network==="testnet"&&a.source===s.vault&&a.recipient===s.buyer&&String(a.amountNano)===s.principal&&digest(a.messageHash)===s.dispatchMessageHash&&digest(a.recipientMessageBodyHash)===s.receiptMessageHash&&digest(a.sourceTransactionHash)===s.dispatchTransactionHash&&digest(a.recipientTransactionHash)===s.receiptTransactionHash;
  return {statementHash:s.statementHash,networkGlobalId:-3,corroborated:matches,cryptographicFinality:false,maySign:false,reason:matches?"INDEPENDENT_FINALITY_PROOF_REQUIRED":"TRANSFER_EVIDENCE_MISMATCH"};
 }
