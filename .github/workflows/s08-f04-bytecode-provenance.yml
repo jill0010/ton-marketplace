@@ -7,6 +7,14 @@ on:
     paths:
       - '.github/workflows/s08-f04-bytecode-provenance.yml'
       - 'contracts/marketplace/scripts/s08-f04-code-hashes.tolk'
+      - 'contracts/marketplace/Acton.toml'
+      - 'contracts/marketplace/contracts/MarketplaceReserveV3.tolk'
+      - 'contracts/marketplace/contracts/NFTEscrowV2.tolk'
+      - 'contracts/marketplace/contracts/ReserveCoordinatorV3.tolk'
+      - 'contracts/marketplace/contracts/ReserveVaultV3.tolk'
+      - 'contracts/marketplace/contracts/SettlementAttestationVerifierV3.tolk'
+      - 'contracts/marketplace/contracts/types.tolk'
+      - 'contracts/marketplace/scripts/deploy-v3-mainnet.tolk'
 
 permissions:
   contents: read
