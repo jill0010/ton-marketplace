@@ -9,6 +9,8 @@ on:
       - 'contracts/marketplace/scripts/verify-v3-transfer-finality.mjs'
       - 'contracts/marketplace/scripts/verify-v3-recipient-credit*.mjs'
       - 'contracts/marketplace/scripts/v3-settlement-statement.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-masterchain-proof*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-shard-proof*.mjs'
       - 'package-lock.json'
       - '.github/workflows/s08-f03-three-device-signer.yml'
   pull_request:
@@ -35,4 +37,4 @@ jobs:
       - run: npm ci
       - name: Test offline signer and isolated relay
         run: |
-          node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs contracts/marketplace/scripts/v3-testnet-signer-relay.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs contracts/marketplace/scripts/v3-testnet-signer-evidence.test.mjs contracts/marketplace/scripts/v3-settlement-statement.test.mjs contracts/marketplace/scripts/verify-v3-recipient-credit.test.mjs contracts/marketplace/scripts/verify-v3-transfer-finality.test.mjs
+          node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs contracts/marketplace/scripts/v3-testnet-signer-relay.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs contracts/marketplace/scripts/v3-testnet-signer-evidence.test.mjs contracts/marketplace/scripts/v3-settlement-statement.test.mjs contracts/marketplace/scripts/verify-v3-recipient-credit.test.mjs contracts/marketplace/scripts/verify-v3-transfer-finality.test.mjs contracts/marketplace/scripts/v3-testnet-shard-proof.test.mjs
