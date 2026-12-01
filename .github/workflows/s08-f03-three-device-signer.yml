@@ -34,4 +34,4 @@ jobs:
       - run: npm ci
       - name: Test offline signer and isolated relay
         run: |
-          node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs contracts/marketplace/scripts/v3-testnet-signer-relay.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs contracts/marketplace/scripts/v3-testnet-signer-evidence.test.mjs
+          node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs contracts/marketplace/scripts/v3-testnet-signer-relay.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs contracts/marketplace/scripts/v3-testnet-signer-evidence.test.mjs contracts/marketplace/scripts/v3-settlement-statement.test.mjs
