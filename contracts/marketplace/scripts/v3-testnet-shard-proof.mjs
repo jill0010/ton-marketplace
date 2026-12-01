@@ -1,0 +1,67 @@
+// Testnet-only read-only shard-descriptor/account-state proof adapter.
+// It verifies the official Lite Client's Masterchain -> shard-head proof.
+// It does NOT verify that a particular historical refund TX is in that shard.
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { isAbsolute } from "node:path";
+import { verifyTestnetMasterchainAnchor } from "./v3-testnet-masterchain-proof.mjs";
+
+const PIN="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
+const RAW_ACCOUNT=/^(?:0|-1):[a-fA-F0-9]{64}$/;
+const BLOCK=/^\((-1|0),([0-9a-f]{16}),(\d{1,10})\):([0-9a-f]{64}):([0-9a-f]{64})$/i;
+const BAD=/failed query:|fatal error|invalid proof|proof[^\r\n]*(?:invalid|error)|error checking|cannot deserialize|shard configuration mismatch|error in shard configuration|mismatch|block handle not in db/i;
+
+export function parseLiteBlockId(input,workchain){
+ if(typeof input!=="string"||input.length>260)throw Error("Invalid block ID");
+ const m=BLOCK.exec(input);
+ if(!m||Number(m[1])!==workchain||Number(m[3])>4294967295||Number(m[3])<1)
+   throw Error("Invalid block identity");
+ if(workchain===-1&&m[2].toLowerCase()!=="8000000000000000")throw Error("Unexpected Masterchain shard ID");
+ return `(${m[1]},${m[2].toUpperCase()},${Number(m[3])}):${m[4].toUpperCase()}:${m[5].toUpperCase()}`;
+}
+
+export function assertShardAccountProof(log,{account,masterchainBlock,shardBlock}){
+ if(typeof log!=="string"||log.length>8*1024*1024)throw Error("Invalid Lite Client proof transcript");
+ if(!RAW_ACCOUNT.test(account))throw Error("Invalid account address");
+ const mc=parseLiteBlockId(masterchainBlock,-1),shard=parseLiteBlockId(shardBlock,0);
+ const clean=log.replace(/\x1b\[[0-9;]*m/g,"");
+ if(BAD.test(clean))throw Error("Lite Client rejected shard proof");
+ // Require exact, unambiguous MC/shard identities emitted by official
+ // getaccount after validating the account-state and shard Merkle proof.
+ const refs=[...clean.matchAll(/with respect to blocks (\(-1,[0-9a-f]{16},\d+\):[0-9a-f]{64}:[0-9a-f]{64}) and (\(0,[0-9a-f]{16},\d+\):[0-9a-f]{64}:[0-9a-f]{64})(?![0-9a-f])/gi)];
+ if(refs.length!==1||parseLiteBlockId(refs[0][1],-1)!==mc||parseLiteBlockId(refs[0][2],0)!==shard)
+   throw Error("Exact authenticated Masterchain/shard descriptor required");
+ if(!/account state is (?:empty|[\s\S]{1,100})/i.test(clean))
+   throw Error("Lite Client did not confirm account state");
+ return {masterchainBlock:mc,shardBlock:shard,account:account.toLowerCase(),
+   shardDescriptorChecked:true,transactionInclusionVerified:false,maySign:false};
+}
+
+export function verifyTestnetShardAccount({
+ binary,config,masterchainSeqno,masterchainRootHash,masterchainFileHash,
+ shardBlock,account,serverIndex=0
+}){
+ // Recompute the trusted MC proof locally. No JSON supplied by a relay
+ // can claim it has already been verified.
+ const masterchain=verifyTestnetMasterchainAnchor({
+   binary,config,seqno:masterchainSeqno,rootHash:masterchainRootHash,
+   fileHash:masterchainFileHash,serverIndex
+ });
+ if(!masterchain.masterchainProofVerified||masterchain.networkGlobalId!==-3)
+   throw Error("No authenticated Masterchain anchor");
+ if(!RAW_ACCOUNT.test(account)||!isAbsolute(binary)||!isAbsolute(config))
+   throw Error("Invalid signer proof paths or account");
+ if(createHash("sha256").update(readFileSync(binary)).digest("hex")!==PIN)
+   throw Error("Untrusted official Lite Client");
+ const expectedShard=parseLiteBlockId(shardBlock,0);
+ const output=execFileSync(binary,[
+   "-C",config,"-i",String(serverIndex),"-t","43",
+   "-c",`getaccount ${account.toLowerCase()} ${masterchain.masterchainBlock}`
+ ],{encoding:"utf8",timeout:55000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
+ const proof=assertShardAccountProof(output,{
+   account,masterchainBlock:masterchain.masterchainBlock,shardBlock:expectedShard
+ });
+ return {networkGlobalId:-3,masterchainProofVerified:true,...proof,
+   cryptographicTransactionInclusionVerified:false,maySign:false};
+}
