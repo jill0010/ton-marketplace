@@ -74,10 +74,10 @@ jobs:
                   'COORDINATOR_VERIFIER':'VERIFIER_ADDRESS',
               }
               for field,expected_field in bindings.items():
-                  found=re.findall(r'F03_TESTNET_BINDING_'+field+r':\\s*(\\S+)',raw)
+                  found=re.findall(r'F03_TESTNET_BINDING_'+field+r':\s*(\S+)',raw)
                   assert len(found)==1 and found[0]==values[expected_field], f'Candidate binding mismatch: {field}'
                   values[f'BINDING_{field}']=found[0]
-              linked_vault=re.findall(r'F03_TESTNET_BINDING_COORDINATOR_VAULT_CODE_HASH:\\s*(\\d+)',raw)
+              linked_vault=re.findall(r'F03_TESTNET_BINDING_COORDINATOR_VAULT_CODE_HASH:\s*(\d+)',raw)
               assert len(linked_vault)==1 and linked_vault[0]==values['VAULT_CODE_HASH'], 'Coordinator Vault code mismatch'
               assert values['VERIFIER_ADDRESS']!='kQALNPtOZ5AIkaEwf4hoDTdJwgVttAwDq2ONZwuJTTzrZy-k', 'Historical 2/3 verifier reused'
               for role in ('ESCROW','COORDINATOR','TREASURY'):
