@@ -117,7 +117,7 @@ get fun `test F05 V3 failed vault allocation never releases NFT and requires sel
     expect(net.send(coordinator, createMessage({
         bounce: BounceMode.RichBounce, value: grams("0.01"), dest: market.address,
         body: ReserveAllocationConfirmedV3 {
-            orderId: 1, paymentHash: 999, vault: reserve.vault!!,
+            orderId: 1, paymentHash: reserve.paymentHash, vault: reserve.vault!!,
         },
     }))).toHaveFailedTx({to: market.address, exitCode: 743});
     expect(net.runGetMethod<MarketplaceReserveBindingV3?>(market.address, "purchaseReserveV3", [1])!!.status).toEqual(3);
