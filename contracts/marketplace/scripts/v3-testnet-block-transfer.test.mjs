@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {beginCell,Dictionary,storeTransaction,Address,MessageValue} from "@ton/core";
+import {beginCell,Dictionary,storeTransaction,storeMessage,loadMessage,Address} from "@ton/core";
 import {createHash} from "node:crypto";
 import {verifyExactTransferInAuthenticatedBlock} from "./v3-testnet-block-transfer.mjs";
 const source="0:"+"11".repeat(32),recipient="0:"+"22".repeat(32);
@@ -9,7 +9,7 @@ const msg={info:{type:"internal",ihrDisabled:true,bounce:false,bounced:false,
  src:Address.parse(source),dest:Address.parse(recipient),value:{coins:BigInt(principal)},
  ihrFee:0n,forwardFee:0n,createdLt:1n,createdAt:1796100000},body};
 function tx(account,lt,received,sent){
- const outs=Dictionary.empty(Dictionary.Keys.Uint(15),MessageValue);
+ const outs=Dictionary.empty(Dictionary.Keys.Uint(15),{serialize(src,b){b.storeRef(beginCell().store(storeMessage(src)))},parse(slice){return loadMessage(slice.loadRef().beginParse())}});
  if(sent)outs.set(0,sent);
  return {address:BigInt("0x"+account.slice(2)),lt:BigInt(lt),
  prevTransactionHash:0n,prevTransactionLt:0n,now:1796100000,
