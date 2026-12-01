@@ -65,15 +65,19 @@ jobs:
               exit 0
             fi
             cat "evidence/server-$idx.log"
+            if grep -Eiq 'block proof chain is invalid|error checking.*proof|invalid proof' "evidence/server-$idx.log"; then
+              echo "Actual proof validation error; fail closed" | tee -a evidence/attempts.log
+              exit 1
+            fi
             if grep -Eiq 'timeout for adnl query|cannot get server version|connection.*(failed|timeout)|connection refused|network is unreachable|Error : 651 : cannot load state|block handle not in db' "evidence/server-$idx.log"; then
               # This server cannot supply the necessary archived proof data.
               # A different official server may retain the missing state.
               # Never mark missing data as a valid proof.
-              if grep -Eiq 'block proof chain is invalid|error checking.*proof|invalid proof' "evidence/server-$idx.log"; then
-                echo "Actual proof validation error; fail closed" | tee -a evidence/attempts.log
-                exit 1
-              fi
               echo "Transport/archive-state failure on server $idx; trying next official server" | tee -a evidence/attempts.log
+              continue
+            fi
+            if grep -Eiq 'valid incomplete proof chain:' "evidence/server-$idx.log"; then
+              echo "Incomplete proof chain (likely client time limit) on server $idx; trying next official server" | tee -a evidence/attempts.log
               continue
             fi
             echo "Non-transport proof or command failure; fail closed" | tee -a evidence/attempts.log
