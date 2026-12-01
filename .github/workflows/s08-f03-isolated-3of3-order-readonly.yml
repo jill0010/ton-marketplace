@@ -1,0 +1,48 @@
+name: S08 F03 Isolated 3-of-3 Order Read Only
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-isolated-3of3-order-readonly.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Verify isolated verifier public keys
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: node contracts/marketplace/scripts/v3-candidate-validator-readonly.mjs kQAeznSLiBrXnv96g1Lq1is9gF-6hwT2UPbDau8s1RD_fEny
+      - name: Observe isolated marketplace order counter
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {decodeV3IntegerGetter} from './contracts/marketplace/scripts/verify-v3-production-testnet-bindings.mjs';
+          const address='kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM';
+          async function get(method){
+            for(let i=0;i<5;i++){
+              const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},body:JSON.stringify({address,method,stack:[]})});
+              if([429,500,502,503,504].includes(r.status)&&i<4){await new Promise(r=>setTimeout(r,2000*2**i));continue;}
+              if(!r.ok)throw Error(method+' HTTP '+r.status);
+              const j=await r.json();
+              if(j.ok!==true||j.result?.exit_code!==0)throw Error(method+' failed');
+              return decodeV3IntegerGetter(j.result.stack);
+            }
+            throw Error('RPC unavailable');
+          }
+          const next=await get('nextOrderIdV3');
+          if(next<1n)throw Error('Invalid order counter');
+          console.log(JSON.stringify({address,nextOrderId:next.toString(),ordersAllocated:(next-1n).toString(),canonicalSettlementEvidenceAvailable:null,rpcObservationOnly:true,noTransactionSent:true,mainnetApproved:false},null,2));
+          NODE
