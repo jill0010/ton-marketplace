@@ -72,11 +72,25 @@ export function inspectF03CollectionData(rawData,collection=COLLECTION){
 }
 export async function readOnlyF03ListingEvidence(step,{fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
  if(!Number.isInteger(step)||step<1||step>4)throw Error('Invalid F03 step');
- if(step!==1)throw Error('Later steps blocked until collection storage evidence decoder is validated');
+ // Every step remains read-only here: approval is deliberately separate.
+ // The existing initial-state preflight only applies BEFORE collection writes;
+ // after collection configuration, evaluate actual Escrow storage instead.
+ if(step!==1)throw Error('Later steps blocked until baseline decoding and post-step reconciliation are proven');
  const snapshot=await observeF03Listing({fetcher,apiKey});
  const result=validateInitialListingEvidence(snapshot);
+ const url=new URL(NETWORK+'/getAddressInformation');
+ url.searchParams.set('address',F03_CANDIDATES.escrow);
+ const response=await fetcher(url.toString(),{redirect:'error',headers:apiKey?{'X-API-Key':apiKey}:{}});
+ if(!response.ok)throw Error('Escrow storage RPC HTTP '+response.status);
+ const payload=await response.json();
+ if(payload.ok!==true||payload.result?.state!=='active'||typeof payload.result?.data!=='string')throw Error('Missing active Escrow data BOC');
+ const decoded=inspectF03CollectionData(payload.result.data,COLLECTION);
+ // First configuration action (pause) cannot be repeated if already paused or enabled.
+ // If status is absent, pause can be the first authorized operation.
+ if(decoded.status!==null)throw Error('Collection has an existing state; reconcile before step 1');
+ if(decoded.itemKind!==null||decoded.itemHash!==null)throw Error('Collection item code already configured; reconcile before step 1');
  return {step,collection:COLLECTION,itemCodeHash:HASH,addresses:F03_CANDIDATES,nft:F03_LISTING_NFT,...result,
-  collectionStatusVerified:false,preparationOnly:true,transactionAuthorized:false,noTransactionSent:true};
+  collectionEvidence:decoded,collectionStatusVerified:true,preparationOnly:true,transactionAuthorized:false,noTransactionSent:true};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{const s=Number(process.argv[2]??'1');console.log(JSON.stringify(await readOnlyF03ListingEvidence(s),null,2));}
