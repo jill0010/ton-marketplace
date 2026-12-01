@@ -110,7 +110,8 @@ fun main() {
     println("F04_NETWORK_GLOBAL_ID: -239");
     println("F04_THRESHOLD: 3");
     println("F04_MARKETPLACE_STATEINIT_HASH: {}", marketState.toCell().hash());
-    println("F04_ESCROW_STATEINIT_HASH: {}", escrow.stateInit.toCell().hash());
+    val escrowState = escrow.stateInit!!;
+    println("F04_ESCROW_STATEINIT_HASH: {}", escrowState.toCell().hash());
     println("F04_VERIFIER_STATEINIT_HASH: {}", verifierState.toCell().hash());
     println("F04_COORDINATOR_STATEINIT_HASH: {}", coordinatorState.toCell().hash());
     println("F04_MARKETPLACE_ADDRESS: {}", marketAddress);
