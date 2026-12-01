@@ -747,3 +747,90 @@ get fun `test production vault actual rejecting recipient rich bounce and funded
     expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
     expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
 }
+
+get fun `test vault accounting distinguishes available dispatched paid and recovered shortfall`() {
+    val (vault, _, owner, marketplace, funder, key0, key1) = productionReserveSetup();
+    // Initial state: configured principal does not mean spendable funds.
+    val (initialStatus, initialAvailable, initialUnknown, initialPaid, initialShortfall) =
+        net.runGetMethod<(uint8, coins, coins, coins, coins)>(vault, "reserveVaultSettlementAccountingV3");
+    expect(initialStatus).toEqual(0);
+    expect(initialAvailable).toEqual(0);
+    expect(initialUnknown).toEqual(0);
+    expect(initialPaid).toEqual(0);
+    expect(initialShortfall).toEqual(0);
+    productionReserveFund(vault, funder);
+    val (fundedStatus, fundedAvailable, fundedUnknown, fundedPaid, fundedShortfall) =
+        net.runGetMethod<(uint8, coins, coins, coins, coins)>(vault, "reserveVaultSettlementAccountingV3");
+    expect(fundedStatus).toEqual(1);
+    expect(fundedAvailable).toEqual(grams("0.2"));
+    expect(fundedUnknown).toEqual(0);
+    expect(fundedPaid).toEqual(0);
+    expect(fundedShortfall).toEqual(0);
+    productionReserveDispatch(vault, marketplace);
+    val (unknownStatus, unknownAvailable, unknownInFlight, unknownPaid, unknownShortfall) =
+        net.runGetMethod<(uint8, coins, coins, coins, coins)>(vault, "reserveVaultSettlementAccountingV3");
+    expect(unknownStatus).toEqual(2);
+    expect(unknownAvailable).toEqual(0);
+    expect(unknownInFlight).toEqual(grams("0.2"));
+    expect(unknownPaid).toEqual(0);
+    expect(unknownShortfall).toEqual(0);
+    // Querying an unknown state cannot mutate the ledger or enable a retry.
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
+    expect(net.send(marketplace, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.03"), dest: vault,
+        body: RetryReserveRefundV3 { orderId: 1 }.toCell(),
+    }))).toHaveFailedTx({ to: vault, exitCode: 765 });
+    val buyer = testing.treasury("productionReserveBuyer").address;
+    val hash = net.runGetMethod<uint256>(vault, "reserveVaultDispatchMessageHashV3");
+    val statement = productionReserveStatement(vault, marketplace, buyer, 1, 1, 1, grams("0.2"), hash);
+    val signatures = productionReserveSignatures(statement, key0, key1);
+    expect(productionReserveSubmit(vault, owner, statement, signatures))
+        .toHaveSuccessfulTx<SettlementAttestationVerifiedV3>({ to: vault });
+    val (paidStatus, paidAvailable, paidUnknown, paidAmount, paidShortfall) =
+        net.runGetMethod<(uint8, coins, coins, coins, coins)>(vault, "reserveVaultSettlementAccountingV3");
+    expect(paidStatus).toEqual(3);
+    expect(paidAvailable).toEqual(0);
+    expect(paidUnknown).toEqual(0);
+    expect(paidAmount).toEqual(grams("0.2"));
+    expect(paidShortfall).toEqual(0);
+}
+
+get fun `test vault accounting exposes only returned principal and exact shortfall`() {
+    val (vault, _, _, marketplace, funder, _, _) = productionReserveSetup();
+    productionReserveFund(vault, funder);
+    productionReserveDispatch(vault, marketplace);
+    val buyer = testing.treasury("productionReserveBuyer").address;
+    val bounced = createMessage({
+        bounce: false, value: grams("0.19"), dest: vault,
+        body: RichBounceBody {
+            originalBody: ReserveRefundDispatchedV3 {
+                orderId: 1, operationId: 1, queryId: 1, amount: grams("0.2"),
+            }.toCell(),
+            originalInfo: RichBounceOriginalMsgInfo {
+                valueCoins: grams("0.2"), valueExtra: [], createdLt: 0, createdAt: 0,
+            }.toCell(),
+            bouncedByPhase: 1, exitCode: 777, computePhase: null,
+        },
+    }).bounced();
+    expect(net.send(buyer, bounced)).toHaveBouncedTx({ from: buyer, to: vault });
+    val (status, available, inFlight, paid, shortfall) =
+        net.runGetMethod<(uint8, coins, coins, coins, coins)>(vault, "reserveVaultSettlementAccountingV3");
+    expect(status).toEqual(4);
+    expect(available).toEqual(grams("0.19"));
+    expect(inFlight).toEqual(0);
+    expect(paid).toEqual(0);
+    expect(shortfall).toEqual(grams("0.01"));
+    expect(net.send(funder, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.04"), dest: vault,
+        body: TopUpReserveV3 {
+            orderId: 1, fundingId: 991, principalTopUp: grams("0.01"),
+        }.toCell(),
+    }))).toHaveSuccessfulTx({ to: vault });
+    val (restoredStatus, restoredAvailable, restoredUnknown, restoredPaid, restoredShortfall) =
+        net.runGetMethod<(uint8, coins, coins, coins, coins)>(vault, "reserveVaultSettlementAccountingV3");
+    expect(restoredStatus).toEqual(1);
+    expect(restoredAvailable).toEqual(grams("0.2"));
+    expect(restoredUnknown).toEqual(0);
+    expect(restoredPaid).toEqual(0);
+    expect(restoredShortfall).toEqual(0);
+}
