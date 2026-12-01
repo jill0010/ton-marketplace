@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   F03_CANDIDATES, F03_TESTNET_ENDPOINT,
-  validateF03Candidates, inspectF03Account, preflightF03TestnetAccounts, requireF03DeploymentPreflight, requireF03SameRunPreflight, validateF03DeploymentIdentity, F03_MANIFEST,
+  validateF03Candidates, inspectF03Account, preflightF03TestnetAccounts, requireF03DeploymentPreflight, requireF03SameRunPreflight, buildF03ReadOnlyExecutionHandoff, validateF03DeploymentIdentity, F03_MANIFEST,
 } from "./s08-f03-testnet-account-preflight.mjs";
 
 const ok = (result) => ({ ok: true, json: async () => ({ ok: true, result }) });
@@ -88,4 +88,18 @@ test("F03 same-run preflight rejects stale or foreign execution snapshots", asyn
   assert.throws(()=>requireF03SameRunPreflight(current,"999",110000),/Stale or wrong-run/);
   assert.throws(()=>requireF03SameRunPreflight(current,"12345",131000),/Stale or wrong-run/);
   assert.throws(()=>requireF03SameRunPreflight({...current,checkedAtMs:120000},"12345",110000),/Stale or wrong-run/);
+});
+
+test("F03 handoff combines exact identity and same-run snapshot without a broadcast token", async () => {
+  const report=await preflightF03TestnetAccounts(F03_CANDIDATES,async()=>ok(empty));
+  const run={...report,runId:"46689513044",checkedAtMs:100000};
+  const identity={...F03_MANIFEST,addresses:F03_CANDIDATES};
+  const result=buildF03ReadOnlyExecutionHandoff(identity,run,"46689513044",110000);
+  assert.equal(result.permittedAction,"READ_ONLY");
+  assert.equal(result.broadcastApproved,false);
+  assert.equal(result.releaseGate,"NO_GO");
+  assert.deepEqual(Object.keys(result.addresses).sort(),Object.keys(F03_CANDIDATES).sort());
+  assert.throws(()=>buildF03ReadOnlyExecutionHandoff(identity,run,"46689513045",110000),/Stale or wrong-run/);
+  assert.throws(()=>buildF03ReadOnlyExecutionHandoff(identity,run,"46689513044",131000),/Stale or wrong-run/);
+  assert.throws(()=>buildF03ReadOnlyExecutionHandoff({...identity,threshold:2},run,"46689513044",110000),/differs/);
 });
