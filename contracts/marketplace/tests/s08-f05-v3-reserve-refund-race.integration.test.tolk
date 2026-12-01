@@ -277,3 +277,135 @@ get fun `test F05 V3 owner backstop enforces authenticated deficient bounce then
     }))).toHaveSuccessfulTx({to: market.address});
     expect(market.payoutV2(refundOp)!!.status).toEqual(2);
 }
+
+
+get fun \`test F05 V3 deficient rich bounce owner funding and custody gated refund\`() {
+    val (market, owner, seller, escrow, buyer, nft, coordinator) = setupF05V3Race();
+    // Execute exactly the marketplace purchase hop, then discard the unexecuted
+    // coordinator allocation. This establishes an authentic pending order and
+    // payment hash without letting the normal high-value bounce run.
+    val cursor = testing.createTraceIterationCursor(buyer, createMessage({
+        bounce: BounceMode.RichBounce,
+        value: grams("4.2"),
+        dest: market.address,
+        body: BuyProductV2 {
+            productId: 1, expectedPrice: grams("4"),
+            queryId: 1001, deadline: testing.getNow() + 600,
+        },
+    }));
+    val purchased = cursor.executeN(1);
+    expect(purchased).toHaveSuccessfulTx<BuyProductV2>({to: market.address});
+    cursor.close();
+    val pending = net.runGetMethod<MarketplaceReserveBindingV3?>(
+        market.address, "purchaseReserveV3", [1],
+    )!!;
+    expect(pending.status).toEqual(1);
+    expect(pending.vault == null).toEqual(true);
+
+    // Inject an explicitly modeled rich bounce from the configured coordinator.
+    // Original allocation is exactly 0.28, but 0.19 returned principal is short.
+    // This is an isolated emulation fixture, NOT an on-chain coordinator receipt.
+    val deficient = createMessage({
+        bounce: false,
+        value: grams("0.19"),
+        dest: market.address,
+        body: RichBounceBody {
+            originalBody: AllocateReserveV3 {
+                orderId: 1, buyer, paymentHash: pending.paymentHash,
+            }.toCell(),
+            originalInfo: RichBounceOriginalMsgInfo {
+                valueCoins: grams("0.28"), valueExtra: [],
+                createdLt: 0, createdAt: 0,
+            }.toCell(),
+            bouncedByPhase: 1,
+            exitCode: 783,
+            computePhase: null,
+        },
+    }).bounced();
+    val bounced = net.send(coordinator, deficient);
+    expect(bounced).toHaveBouncedTx({from: coordinator, to: market.address});
+    expect(net.runGetMethod<MarketplaceReserveBindingV3?>(
+        market.address, "purchaseReserveV3", [1],
+    )!!.status).toEqual(5);
+    expect(market.orderV2(1)!!.status).toEqual(2);
+    expect(market.orderV2(1)!!.refundStatus).toEqual(0);
+    val refundOp = market.orderV2(1)!!.extra.load().operations.load().buyerRefundOperationId;
+    expect(market.payoutV2(refundOp)!!.status).toEqual(0);
+    expect(bounced.findTransaction({from: market.address, to: buyer}) == null).toEqual(true);
+
+    // Unauthorized, underfunded and wrong-payment-hash recovery must all fail
+    // while the authenticated deficient allocation state is still pending.
+    val attacker = testing.treasury("f05DeficientUnauthorized").address;
+    expect(net.send(attacker, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.28"), dest: market.address,
+        body: RecoverDirectReserveDeficitV3 {
+            orderId: 1, paymentHash: pending.paymentHash,
+        },
+    }))).toHaveFailedTx({to: market.address, exitCode: 742});
+    expect(net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.27"), dest: market.address,
+        body: RecoverDirectReserveDeficitV3 {
+            orderId: 1, paymentHash: pending.paymentHash,
+        },
+    }))).toHaveFailedTx({to: market.address, exitCode: 744});
+    expect(net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.28"), dest: market.address,
+        body: RecoverDirectReserveDeficitV3 {
+            orderId: 1, paymentHash: 987654321,
+        },
+    }))).toHaveFailedTx({to: market.address, exitCode: 743});
+    expect(net.runGetMethod<MarketplaceReserveBindingV3?>(
+        market.address, "purchaseReserveV3", [1],
+    )!!.status).toEqual(5);
+
+    // Fresh owner principal begins an Escrow refund, but cannot pay buyer
+    // before the authenticated seller-return callback.
+    val recovery = net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.28"), dest: market.address,
+        body: RecoverDirectReserveDeficitV3 {
+            orderId: 1, paymentHash: pending.paymentHash,
+        },
+    }));
+    expect(recovery).toHaveSuccessfulTx({to: market.address});
+    expect(recovery).toHaveSuccessfulTx<RefundEscrowV2>({from: market.address, to: escrow});
+    expect(net.runGetMethod<MarketplaceReserveBindingV3?>(
+        market.address, "purchaseReserveV3", [1],
+    )!!.status).toEqual(4);
+    expect(market.orderV2(1)!!.status).toEqual(6);
+    expect(market.orderV2(1)!!.refundStatus).toEqual(1);
+    expect(market.payoutV2(refundOp)!!.status).toEqual(0);
+    expect(market.payoutV2(refundOp)!!.amount).toEqual(grams("4.2"));
+    expect(recovery.findTransaction({from: market.address, to: buyer}) == null).toEqual(true);
+
+    // Replaying owner funding must not start a second seller return or refund.
+    val replay = net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.28"), dest: market.address,
+        body: RecoverDirectReserveDeficitV3 {
+            orderId: 1, paymentHash: pending.paymentHash,
+        },
+    }));
+    expect(replay).toHaveFailedTx({to: market.address, exitCode: 743});
+    expect(replay.findTransaction({from: market.address, to: buyer}) == null).toEqual(true);
+
+    val refundQueryId = market.productV2(1)!!.refundQueryId;
+    val returned = net.send(escrow, createMessage({
+        bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address,
+        body: EscrowRefundedV2 {
+            escrowId: 1, productId: 1, queryId: refundQueryId,
+            nftItem: nft, seller,
+        },
+    }));
+    expect(returned).toHaveSuccessfulTx({to: market.address});
+    expect(market.orderV2(1)!!.refundStatus).toEqual(2);
+    expect(market.payoutV2(refundOp)!!.status).toEqual(2);
+    val duplicate = net.send(escrow, createMessage({
+        bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address,
+        body: EscrowRefundedV2 {
+            escrowId: 1, productId: 1, queryId: refundQueryId,
+            nftItem: nft, seller,
+        },
+    }));
+    expect(duplicate).toHaveSuccessfulTx({to: market.address});
+    expect(duplicate.findTransaction({from: market.address, to: buyer}) == null).toEqual(true);
+    expect(market.payoutV2(refundOp)!!.status).toEqual(2);
+}
