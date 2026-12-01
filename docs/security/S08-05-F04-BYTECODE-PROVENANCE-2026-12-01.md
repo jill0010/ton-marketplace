@@ -43,3 +43,21 @@
 
 **Current reference candidate:** `5fbde7378ceb5e12ea4e5e1d09dd225745fca27c`. This supersedes the previously tested `832730b6...` source for F04 build provenance. Full F04 release provenance still requires immutable compiler-binary/dependency attestation, final-source freeze and approved StateInit/network configuration; S09 remains NO-GO.
 
+
+## Follow-up: official Acton binary artifact provenance (2026-12-01)
+
+- [Actions #46562625330](https://github.com/jill0010/ton-marketplace/actions/runs/46562625330) **SUCCESS**, exact source commit `5327d480072d5ea1595031444f65647cc2c591bc`. Archived evidence [artifact 15447140355](https://github.com/jill0010/ton-marketplace/actions/runs/46562625330/artifacts/15447140355).
+- The read-only workflow independently downloaded the official Linux x86_64 Acton **v1.2.1** release archive and checked its GitHub-published SHA-256 digest `490d6763dcfe148e9c8346e3d56c398e950552d329a768b7e9168d4dd54afe3f`. It recorded the installed executable path and SHA-256, `acton --version`, the `Acton.toml` configuration, and the source-input SHA-256 values. **This attests to downloaded release integrity against the upstream GitHub release, not to a full reproducible build of the compiler from source or a mathematical link between the installed executable and the downloaded archive.**
+- All five candidate code-cell hashes remain equal to the table above; two independent invocations agreed. `RELEASE_GATE=NO_GO` continues to be explicit in the manifest.
+- No signing, transaction, deployment or live network mutation occurred.
+
+## Initialization policy preflight (source-level, not executed StateInit)
+
+- `MarketplaceReserveV3`: owner is explicit deployer; `escrowConfigured=false`, `coordinatorConfigured=false`, `treasuryConfigured=false` until configuration traces; `nextQueryId` is controlled by positive `V3_MAINNET_DEPLOYMENT_NONCE` (default 1).
+- `NFTEscrowV2`: initial `owner=deployer`, `marketplace=marketplace.address` calculated from code + storage.
+- `SettlementAttestationVerifierV3`: three distinct validator public keys required; `threshold=3`, `networkGlobalId=-239`, `epoch=1`, marketplace binding set to calculated marketplace address.
+- `ReserveCoordinatorV3`: `owner=deployer`, `marketplace=marketplace.address`, `verifier` set to calculated verifier address, `networkGlobalId=-239`, `vaultCode` embeds compiled `ReserveVaultV3`.
+- All addresses remain network-specific StateInit products: a code hash **does not** attest to full StateInit, future deployer's address or intended treasury. No actual Mainnet address prediction is certified here.
+
+**Remaining F04 release blockers:** (1) independently verifying the installed toolchain executable against the downloaded vetted archive contents, (2) finalizing externally supplied administrator/treasury/validator public-key/nonce inputs and computing reproducible, explicitly approved StateInit addresses without broadcasting transactions, (3) freezing the ultimate source SHA after remaining F05 changes. F03-01 independent signer custody and F05 independent custody/payout review remain open. S09 remains NO-GO.
+
