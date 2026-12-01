@@ -173,7 +173,7 @@ test("settlement quorum verifier enforces domain, network, expiry, signatures an
   "isSignatureValid(statementHash, signatureSlice, keyFound.loadValue())",
   "validSignatures >= storage.threshold",
   "!previous.isFound || previous.loadValue() == 1",
-  "storage.consumedStatements.set(statementHash, 2)",
+  "storage.consumedStatements.set(msg.statementHash, 2)",
   "storage.consumedStatements.set(statementHash, 1)",
   "in.senderAddress == storage.owner",
  ]) assert.ok(verifier.includes(gate),"Settlement verifier missing protection: "+gate);
