@@ -1,7 +1,7 @@
 // Offline exact transaction Cell identity, WITHOUT accepting an untrusted
 // BOC as a proof of blockchain inclusion or authorizing a signature.
 // Transaction TL-B starts: transaction$0111 account_addr:bits256 lt:uint64.
-import {Cell} from "@ton/core";
+import {Cell,loadTransaction} from "@ton/core";
 
 const HASH=/^[0-9a-f]{64}$/i;
 const DEC=/^[1-9][0-9]*$/;
@@ -28,6 +28,11 @@ export function assertExactTestnetTransactionCell(boc,{account,lt,hash}){
  const cellLt=slice.loadUintBig(64).toString();
  if(cellAccount!==account.slice(2).toLowerCase()||cellLt!==lt)
    throw Error("Transaction Cell account/LT mismatch");
+ // Verify the full Transaction TL-B structure, not just an attacker-made
+ // header with an otherwise valid, self-consistent cell hash.
+ const transaction=loadTransaction(cell.beginParse());
+ if(transaction.address!==BigInt("0x"+cellAccount)||transaction.lt!==BigInt(lt))
+   throw Error("Decoded transaction identity mismatch");
  return {
   networkGlobalId:-3,account:account.toLowerCase(),lt,hash:hash.toLowerCase(),
   transactionCellIdentityMatches:true,
