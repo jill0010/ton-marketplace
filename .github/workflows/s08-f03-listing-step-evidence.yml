@@ -1,0 +1,40 @@
+name: S08 F03 Isolated Listing Step Evidence (No Transactions)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-listing-step-evidence.yml'
+      - 'contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Verify isolated listing evidence (read-only, no approval)
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 1
+      - name: Ensure later collection steps stay fail-closed
+        run: |
+          set -euo pipefail
+          if node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 2 > "$RUNNER_TEMP/step2-guard.log" 2>&1; then
+            echo '::error::Unsafe collection step was not blocked'
+            exit 1
+          fi
+          grep -Fq 'Later steps blocked' "$RUNNER_TEMP/step2-guard.log"
+          echo 'PASS: step 2-4 still require validated on-chain collection storage decoder'
+      - name: Report
+        if: always()
+        run: |
+          echo 'Only read-only Testnet calls. No signing keys, wallets, NFT listing or transfer. F03-01 OPEN; S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
