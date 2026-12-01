@@ -36,7 +36,10 @@ export function verifyF03PublishPostflight(proof){
  if(!proof||proof.networkGlobalId!==-3||proof.productId!==PRODUCT_ID.toString()||proof.queryId!==QUERY_ID.toString())throw Error('Wrong network, product ID or query ID');
  const p=proof.product??{},e=proof.escrow??{},n=proof.nft??{};
  const escrowId=BigInt(e.escrowId??'0');
- if(escrowId<=0n||BigInt(p.escrowId??'0')!==escrowId||BigInt(e.recordEscrowId??'0')!==escrowId)throw Error('Escrow reservation ID mismatch');
+ // MarketplaceV3 intentionally stores product.escrowId=0 while Pending (status 1).
+ // It is populated only after EscrowDepositedV2 confirms the NFT transfer.
+ // The immutable pending reservation is identified via escrowIdForQueryV2.
+ if(escrowId<=0n||p.escrowId!=='0'||BigInt(e.recordEscrowId??'0')!==escrowId)throw Error('Escrow pending reservation ID mismatch');
  if(p.status!=='1'||e.status!=='0')throw Error('Product or escrow not in pending state');
  if(p.queryId!==QUERY_ID.toString()||e.queryId!==QUERY_ID.toString()||p.id!==PRODUCT_ID.toString()||e.productId!==PRODUCT_ID.toString())throw Error('Product/escrow query relationship mismatch');
  if(p.seller!==normalizeV3TestnetAddress(V3_TESTNET_TREASURY)||e.seller!==p.seller)throw Error('Seller mismatch');
