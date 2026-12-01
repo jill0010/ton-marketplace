@@ -13,6 +13,9 @@ on:
       - 'contracts/marketplace/tests/nftescrow-v2-release-failure-callback.integration.test.tolk'
       - 'contracts/marketplace/scripts/verify-v3-transfer-finality.mjs'
       - 'contracts/marketplace/scripts/verify-v3-transfer-finality.test.mjs'
+      - 'contracts/marketplace/scripts/v3-settlement-statement.mjs'
+      - 'contracts/marketplace/scripts/v3-independent-settlement.mjs'
+      - 'contracts/marketplace/scripts/v3-independent-settlement.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -80,6 +83,11 @@ jobs:
           mkdir -p evidence
           node --test scripts/verify-v3-transfer-finality.test.mjs scripts/verify-v3-recipient-credit.test.mjs > evidence/recipient-credit-finality-tests.log 2>&1
           cat evidence/recipient-credit-finality-tests.log
+      - name: Verify offline 3-of-3 network-domain separation
+        run: |
+          set -euo pipefail
+          node --test scripts/v3-independent-settlement.test.mjs > evidence/settlement-network-domain-tests.log 2>&1
+          cat evidence/settlement-network-domain-tests.log
       - name: Document evidence limitations
         if: always()
         run: |
