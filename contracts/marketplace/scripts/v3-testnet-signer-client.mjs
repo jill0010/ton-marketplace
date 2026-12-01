@@ -3,7 +3,7 @@
 // Neither the relay's digest nor its receipt data is independent finality evidence.
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
-import {Cell} from "@ton/core";
+import {inspectTestnetStatementBoc,assertApprovedStatement} from "./v3-testnet-statement-inspect.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
 const [indexArg,serverUrl,privateSeedPath,approvalPath]=process.argv.slice(2);
 const index=Number(indexArg);
@@ -30,10 +30,8 @@ if(! /^[0-9a-f]{64}$/.test(seed)) throw Error("Invalid private seed file");
 const tasks=(await call("/tasks")).tasks;
 const target=tasks.find(t=>t.statementHash===approval.statementHash);
 if(!target) throw Error("No matching open task for locally approved statement");
-const cells=Cell.fromBoc(Buffer.from(target.statementBoc,"base64"));
-if(cells.length!==1||cells[0].hash().toString("hex")!==approval.statementHash) throw Error("Invalid statement BOC/hash");
-const root=cells[0].beginParse();
-if(root.loadUint(32)!==0x56523301||root.loadUint(16)!==1||root.loadInt(32)!==-3) throw Error("Wrong statement domain/network");
-const packet=signApprovedStatement(cells[0],approval.statementHash,index,seed);
+const inspected=inspectTestnetStatementBoc(target.statementBoc);
+assertApprovedStatement(inspected,approval,index);
+const packet=signApprovedStatement(inspected.cell,approval.statementHash,index,seed);
 const result=await call("/packets","POST",{id:approval.statementHash,packet});
 console.log(JSON.stringify({networkGlobalId:-3,index,statementHash:approval.statementHash,collected:result.collected,accepted:result.accepted}));
