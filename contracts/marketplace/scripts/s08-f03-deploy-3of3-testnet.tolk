@@ -113,10 +113,16 @@ fun main() {
     assert ((env<int>("V3_F03_RUN_ID") ?? 0) > 0) throw 821;
     val step = env<int>("V3_F03_TESTNET_DEPLOY_STEP");
     assert (step != null && step! >= 1 && step! <= 4) throw 821;
-    assert (env<address>("F03_PINNED_MARKETPLACE_ADDRESS") == marketplace.address &&
-            env<address>("F03_PINNED_ESCROW_ADDRESS") == escrow.address &&
-            env<address>("F03_PINNED_VERIFIER_ADDRESS") == verifier &&
-            env<address>("F03_PINNED_COORDINATOR_ADDRESS") == coordinator) throw 840;
+    val pinnedMarket = env<address>("F03_PINNED_MARKETPLACE_ADDRESS");
+    val pinnedEscrow = env<address>("F03_PINNED_ESCROW_ADDRESS");
+    val pinnedVerifier = env<address>("F03_PINNED_VERIFIER_ADDRESS");
+    val pinnedCoordinator = env<address>("F03_PINNED_COORDINATOR_ADDRESS");
+    assert (pinnedMarket != null && pinnedEscrow != null &&
+            pinnedVerifier != null && pinnedCoordinator != null) throw 840;
+    assert (pinnedMarket! == marketplace.address &&
+            pinnedEscrow! == escrow.address &&
+            pinnedVerifier! == verifier &&
+            pinnedCoordinator! == coordinator) throw 840;
 
     // No purchase, NFT mint, owner configuration, settlement or mainnet action.
     if (step! == 1) {
