@@ -107,6 +107,19 @@ jobs:
           console.log('PASS: four-account proof shape, identity and NO_GO gate (offline)');
           NODE
 
+      - name: Verify joined same-run handoff is still READ_ONLY
+        working-directory: .
+        run: |
+          node --input-type=module <<'NODE'
+          import { F03_CANDIDATES, F03_MANIFEST, preflightF03TestnetAccounts, buildF03ReadOnlyExecutionHandoff } from './contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs';
+          const fetcher=async()=>({ok:true,json:async()=>({ok:true,result:{state:'uninitialized',code:'',data:''}})});
+          const report=await preflightF03TestnetAccounts(F03_CANDIDATES,fetcher);
+          const now=Date.now();
+          const handoff=buildF03ReadOnlyExecutionHandoff({...F03_MANIFEST,addresses:F03_CANDIDATES}, {...report,runId:process.env.GITHUB_RUN_ID,checkedAtMs:now},process.env.GITHUB_RUN_ID,now);
+          if(handoff.permittedAction!=='READ_ONLY'||handoff.broadcastApproved!==false||handoff.releaseGate!=='NO_GO') throw Error('Unsafe deployment handoff');
+          console.log('PASS: same-run read-only handoff; no deployment authorization issued');
+          NODE
+
       - name: Derive and compare full candidate identities twice
         env:
           V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
