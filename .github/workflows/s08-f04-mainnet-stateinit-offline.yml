@@ -1,0 +1,62 @@
+name: S08 F04 Mainnet StateInit Offline Verification
+on:
+  workflow_dispatch:
+    inputs:
+      nonce:
+        description: Approved unique positive deployment nonce
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  offline:
+    if: github.ref == 'refs/heads/feature/reserve-refund-v3-audit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    env:
+      V3_MAINNET_DEPLOYER_ADDRESS: 'UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-'
+      PLATFORM_TREASURY_ADDRESS: 'UQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD17vC'
+      V3_VALIDATOR_0_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_0_PUBLIC_KEY }}
+      V3_VALIDATOR_1_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_1_PUBLIC_KEY }}
+      V3_VALIDATOR_2_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_2_PUBLIC_KEY }}
+      V3_MAINNET_DEPLOYMENT_NONCE: ${{ inputs.nonce }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validate public inputs only
+        run: |
+          python3 - <<'PY'
+          import os,re
+          keys=[os.environ['V3_VALIDATOR_%d_PUBLIC_KEY'%i] for i in range(3)]
+          assert all(re.fullmatch(r'[0-9]+',k) for k in keys), 'Missing or invalid repository public key variables'
+          keys=list(map(int,keys))
+          assert len(set(keys))==3 and all(3<k<2**256 for k in keys), 'Invalid or dummy public keys'
+          n=os.environ['V3_MAINNET_DEPLOYMENT_NONCE']
+          assert re.fullmatch(r'[0-9]+',n) and 0<int(n)<2**63-1
+          PY
+      - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Calculate candidate offline only
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          acton build
+          acton script scripts/s08-f04-stateinit-offline.tolk | tee evidence/stateinit.log
+          acton script scripts/s08-f04-code-hashes.tolk | tee evidence/code-hashes.log
+          python3 - <<'PY'
+          import os,re,json,pathlib
+          p=pathlib.Path('evidence')
+          s=(p/'stateinit.log').read_text()
+          rows=re.findall(r'F04_(MARKETPLACE|ESCROW|VERIFIER|COORDINATOR)_(STATEINIT_HASH|ADDRESS):\s*(\S+)',s)
+          assert len(rows)==8 and len({(a,b) for a,b,c in rows})==8
+          assert 'F04_NETWORK_GLOBAL_ID: -239' in s and 'F04_THRESHOLD: 3' in s and 'F04_RELEASE_GATE: NO_GO' in s
+          inputs={k:os.environ[k] for k in ['V3_MAINNET_DEPLOYER_ADDRESS','PLATFORM_TREASURY_ADDRESS','V3_MAINNET_DEPLOYMENT_NONCE']+['V3_VALIDATOR_%d_PUBLIC_KEY'%i for i in range(3)]}
+          (p/'manifest.json').write_text(json.dumps(dict(source=os.environ['GITHUB_SHA'],inputs=inputs,outputs={a+'_'+b:c for a,b,c in rows},release_approved=False,signer_independence_verified=False),indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: f04-mainnet-stateinit-candidate
+          path: contracts/marketplace/evidence/
