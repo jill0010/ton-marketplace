@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Address,beginCell,Dictionary,Cell} from '@ton/core';
-import {inspectF03CollectionData} from './s08-f03-listing-step-evidence.mjs';
+import {inspectF03CollectionData,verifyF03CollectionStep} from './s08-f03-listing-step-evidence.mjs';
 
 const OWNER=Address.parse('0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu');
 const MARKET=Address.parse('kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM');
@@ -32,3 +32,24 @@ test('decodes enabled collection',()=>assert.equal(inspectF03CollectionData(make
 test('rejects invalid data BOC',()=>assert.throws(()=>inspectF03CollectionData('invalid!')));
 test('rejects root layout divergence',()=>assert.throws(()=>inspectF03CollectionData(empty().toBoc().toString('base64'))));
 test('rejects wrong collection status encoding',()=>assert.throws(()=>inspectF03CollectionData(make(256,3))));
+
+test('step 1 accepts only absent collection state',()=>{
+ assert.equal(verifyF03CollectionStep(1,inspectF03CollectionData(make())).transactionAuthorized,false);
+ assert.throws(()=>verifyF03CollectionStep(1,inspectF03CollectionData(make(2))));
+});
+test('step 2 accepts only paused collection without item code',()=>{
+ const proof=inspectF03CollectionData(make(2));
+ assert.equal(verifyF03CollectionStep(2,proof).collectionStateVerified,true);
+ assert.throws(()=>verifyF03CollectionStep(2,inspectF03CollectionData(make())));
+ assert.throws(()=>verifyF03CollectionStep(2,inspectF03CollectionData(make(2,3))));
+});
+test('step 3 and 4 reject wrong code hashes and out-of-order collection states',()=>{
+ const paused=inspectF03CollectionData(make(2,3));
+ const enabled=inspectF03CollectionData(make(1,3));
+ assert.throws(()=>verifyF03CollectionStep(3,paused));
+ assert.throws(()=>verifyF03CollectionStep(4,enabled));
+ assert.throws(()=>verifyF03CollectionStep(4,paused));
+});
+test('rejects unknown or invalid escrow proof for all steps',()=>{
+ for(const step of [1,2,3,4])assert.throws(()=>verifyF03CollectionStep(step,{schemaVerified:false,nextEscrowId:'1'}));
+});
