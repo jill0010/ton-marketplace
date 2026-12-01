@@ -110,10 +110,21 @@ fun main() {
         workchain: 0, stateInit: coordinatorState,
     }.calculateAddress();
 
+    // Canonical TON StateInit TL-B: no split depth, no special,
+    // code and data present by reference, empty library dictionary.
+    val canonicalMarket = beginCell().storeUint(6, 5).storeRef(marketState.code).storeRef(marketState.data).endCell();
+    val canonicalVerifier = beginCell().storeUint(6, 5).storeRef(verifierState.code).storeRef(verifierState.data).endCell();
+    val canonicalCoordinator = beginCell().storeUint(6, 5).storeRef(coordinatorState.code).storeRef(coordinatorState.data).endCell();
+    val escrowState = escrow.stateInit!!;
+    val canonicalEscrow = beginCell().storeUint(6, 5).storeRef(escrowState.code).storeRef(escrowState.data).endCell();
+    println("F03_TESTNET_MARKETPLACE_CANONICAL_HASH: {}", canonicalMarket.hash());
+    println("F03_TESTNET_ESCROW_CANONICAL_HASH: {}", canonicalEscrow.hash());
+    println("F03_TESTNET_VERIFIER_CANONICAL_HASH: {}", canonicalVerifier.hash());
+    println("F03_TESTNET_COORDINATOR_CANONICAL_HASH: {}", canonicalCoordinator.hash());
+    println("F03_TESTNET_VAULT_CODE_HASH: {}", build("ReserveVaultV3").hash());
     println("F03_TESTNET_NETWORK_GLOBAL_ID: -3");
     println("F03_TESTNET_THRESHOLD: 3");
     println("F03_TESTNET_MARKETPLACE_STATEINIT_HASH: {}", marketState.toCell().hash());
-    val escrowState = escrow.stateInit!!;
     println("F03_TESTNET_ESCROW_STATEINIT_HASH: {}", escrowState.toCell().hash());
     println("F03_TESTNET_VERIFIER_STATEINIT_HASH: {}", verifierState.toCell().hash());
     println("F03_TESTNET_COORDINATOR_STATEINIT_HASH: {}", coordinatorState.toCell().hash());
