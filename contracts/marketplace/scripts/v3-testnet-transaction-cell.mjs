@@ -30,7 +30,9 @@ export function assertExactTestnetTransactionCell(boc,{account,lt,hash}){
    throw Error("Transaction Cell account/LT mismatch");
  // Verify the full Transaction TL-B structure, not just an attacker-made
  // header with an otherwise valid, self-consistent cell hash.
- const transaction=loadTransaction(cell.beginParse());
+ let transaction;
+ try { transaction=loadTransaction(cell.beginParse()); }
+ catch { throw Error("Malformed transaction TL-B"); }
  if(transaction.address!==BigInt("0x"+cellAccount)||transaction.lt!==BigInt(lt))
    throw Error("Decoded transaction identity mismatch");
  return {
