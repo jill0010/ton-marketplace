@@ -368,3 +368,20 @@ get fun reserveVaultRetryCountV3(): uint8 {
 get fun reserveVaultDispatchMessageHashV3(): uint256 {
     return ReserveVaultStorageV3.load().operation.load().dispatchMessageHash;
 }
+
+
+// Explicit settlement accounting for autonomous observers.
+// 0 = not funded, 1 = available for dispatch, 2 = dispatched / credit unknown,
+// 3 = independently attested paid, 4 = returned principal with shortfall.
+// Status 2 is not a retry authorization and must never be displayed as paid.
+// This read-only interface does not change the legacy verifier or storage ABI.
+get fun reserveVaultSettlementAccountingV3(): (uint8, coins, coins, coins, coins) {
+    val storage = ReserveVaultStorageV3.load();
+    val balances = storage.balances.load();
+    val operation = storage.operation.load();
+    var shortfall: coins = 0;
+    if (operation.status == 4) {
+        shortfall = balances.principal - balances.paid - balances.available;
+    }
+    return (operation.status, balances.available, balances.inFlight, balances.paid, shortfall);
+}
