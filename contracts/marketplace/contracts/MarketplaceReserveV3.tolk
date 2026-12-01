@@ -973,9 +973,10 @@ fun onInternalMessage(in: InMessage) {
                             body: DispatchReserveRefundV3 { orderId: order.id },
                         }).send(SEND_MODE_PAY_FEES_SEPARATELY);
                     } else {
-                        // Status 3 is set only by the authenticated coordinator callback
-                        // that returned exactly 0.2 TON to MarketplaceReserveV3.
-                        assert (reserve.status == 3 && reserve.vault != null) throw 743;
+                        // Status 3 follows the authenticated funding-failure callback;
+                        // status 4 follows a verified direct allocation bounce
+                        // that returned at least the full 0.2 TON principal.
+                        assert (\n                            (reserve.status == 3 && reserve.vault != null) ||\n                            (reserve.status == 4 && reserve.vault == null)\n                        ) throw 743;
                     }
                 } else {
                     assert (
@@ -1071,6 +1072,105 @@ fun onBouncedMessage(in: InMessageBounced) {
             return;
         }
         val opcode = originalSlice.loadUint(32);
+
+        // Direct coordinator rejection: the allocation never created a Vault.
+        // Only a rich bounce of the original 0.28 TON allocation from the
+        // configured coordinator may enter this seller-return recovery path.
+        if (opcode == 0x72730601) {
+            var purchase = storage.purchaseStorage.load();
+            if (!purchase.coordinatorConfigured || in.senderAddress != purchase.coordinator) {
+                return;
+            }
+            val originalInfo = RichBounceOriginalMsgInfo.fromCell(rich.originalInfo);
+            if (originalInfo.valueCoins != grams("0.28") || in.valueCoins < grams("0.2")) {
+                // Insufficient returned reserve principal: preserve all
+                // liabilities in pending state for operator reconciliation.
+                return;
+            }
+            val allocate = AllocateReserveV3.fromCell(originalBody);
+            val reserveResult = purchase.reserves.get(allocate.orderId);
+            if (!reserveResult.isFound) {
+                return;
+            }
+            var binding = MarketplaceReserveBindingV3.fromCell(reserveResult.loadValue());
+            if (
+                binding.status != 1 || binding.vault != null ||
+                binding.paymentHash != allocate.paymentHash
+            ) {
+                return;
+            }
+            var orders = purchase.orders.load();
+            var payouts = purchase.payoutStorage.load();
+            val orderResult = orders.orders.get(allocate.orderId);
+            if (!orderResult.isFound) {
+                return;
+            }
+            var order = MarketplaceV2Order.fromCell(orderResult.loadValue());
+            val extra = order.extra.load();
+            val parties = extra.parties.load();
+            val asset = extra.asset.load();
+            val settlement = extra.settlement.load();
+            val operations = extra.operations.load();
+            val productResult = storage.products.get(order.productId);
+            if (!productResult.isFound) {
+                return;
+            }
+            var product = MarketplaceV2Product.fromCell(productResult.loadValue());
+            val refundResult = payouts.payouts.get(operations.buyerRefundOperationId);
+            if (!refundResult.isFound) {
+                return;
+            }
+            var refund = MarketplaceV2Payout.fromCell(refundResult.loadValue());
+            val queryId = storage.nextQueryId;
+            if (
+                order.status != 2 || order.deliveryStatus != 1 || order.refundStatus != 0 ||
+                parties.buyer != allocate.buyer ||
+                product.status != 3 || product.escrowId != asset.escrowId ||
+                refund.kind != 3 || refund.status != 0 ||
+                refund.beneficiary != parties.buyer ||
+                queryId == 0 || orders.refundQueryToOrder.get(queryId).isFound ||
+                orders.paymentQueryToOrder.get(queryId).isFound
+            ) {
+                return;
+            }
+
+            // A direct rich bounce returned at least the exact principal.
+            // The operational portion can be consumed by execution fees.
+            // Status 4 records a failed direct allocation with NO Vault.
+            refund.amount = settlement.gross + settlement.processingReserve;
+            payouts.payouts.set(refund.operationId, refund.toCell());
+            order.status = 6;
+            order.deliveryStatus = 3;
+            order.refundStatus = 1;
+            orders.orders.set(order.id, order.toCell());
+            orders.refundQueryToOrder.set(queryId, order.id);
+            purchase.refundQueryToProduct.set(queryId, order.productId);
+            product.status = 6;
+            product.refundQueryId = queryId;
+            storage.products.set(product.id, product.toCell());
+            binding.status = 4;
+            purchase.reserves.set(order.id, binding.toCell());
+            purchase.orders = orders.toCell();
+            purchase.payoutStorage = payouts.toCell();
+            storage.purchaseStorage = purchase.toCell();
+            storage.nextQueryId = queryId + 1;
+            storage.save();
+
+            // Buyer refund is still gated on Escrow's authenticated NFT
+            // seller-return callback; never release the NFT to the buyer.
+            createMessage({
+                bounce: BounceMode.RichBounce,
+                value: grams("0.05"),
+                dest: storage.escrow,
+                body: RefundEscrowV2 {
+                    escrowId: asset.escrowId,
+                    productId: order.productId,
+                    queryId,
+                    seller: parties.seller,
+                },
+            }).send(SEND_MODE_PAY_FEES_SEPARATELY);
+            return;
+        }
 
         if (opcode == 0x71b00101 || opcode == 0x71b00102 || opcode == 0x71b00104) {
             var purchase = storage.purchaseStorage.load();
