@@ -1,0 +1,93 @@
+name: S08 F03 Isolated 3-of-3 Testnet Deployment Preflight (No Transactions)
+
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-3of3-testnet-deployment-preflight.yml'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-stateinit-offline.tolk'
+      - 'contracts/marketplace/scripts/s08-f03-deploy-3of3-testnet.tolk'
+      - 'docs/security/S08-05-F03-03-ISOLATED-3OF3-TESTNET-DEPLOYMENT-HANDOFF.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-deployment-candidate-offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - name: Checkout source without persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+
+      - name: Compile candidate (offline)
+        run: acton build
+
+      - name: Check isolated release boundary (no deployment)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          candidate=Path('scripts/s08-f03-testnet-stateinit-offline.tolk').read_text()
+          handoff=Path('../../docs/security/S08-05-F03-03-ISOLATED-3OF3-TESTNET-DEPLOYMENT-HANDOFF.md').read_text()
+          for required in (
+              'networkGlobalId: -3, epoch: 1, threshold: 3',
+              'V3_TESTNET_CANDIDATE_NONCE',
+              'F03_TESTNET_COORDINATOR_ADDRESS',
+              'F03_TESTNET_VAULT_CODE_HASH',
+              'F03_TESTNET_BINDING_RELEASE_GATE: NO_GO',
+          ):
+              assert required in candidate, 'Missing isolated candidate identity: '+required
+          assert 'threshold: 2,' not in candidate
+          assert 'historical' in handoff.lower() and 'NO-GO' in handoff
+          for forbidden in ('scripts.wallet(', '.deploy(', '.send(', 'waitForTrace(', 'waitForFirstTransaction('):
+              assert forbidden not in candidate, 'Offline derivation gained a side effect: '+forbidden
+          deployer=Path('scripts/s08-f03-deploy-3of3-testnet.tolk')
+          if deployer.exists():
+              source=deployer.read_text()
+              for required in (
+                  'V3_F03_TESTNET_DEPLOY_APPROVED',
+                  'V3_TESTNET_CANDIDATE_NONCE',
+                  'threshold: 3',
+                  'networkGlobalId: -3',
+              ):
+                  assert required in source, '3/3 deployer missing safety gate: '+required
+              assert 'threshold: 2,' not in source
+              assert 'V3_RESUME_EXISTING' not in source
+              assert 'buy-v3-production-testnet-fixture' not in source
+          print('PASS: isolated 3/3 candidate preflight (no wallet, no transactions)')
+          PY
+
+      - name: Derive and compare full candidate identities twice
+        env:
+          V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
+          V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
+          V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
+          V3_TESTNET_CANDIDATE_NONCE: '20261201'
+        shell: bash
+        run: |
+          set -euo pipefail
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > /tmp/f03-offline-1.log 2>&1
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > /tmp/f03-offline-2.log 2>&1
+          cmp /tmp/f03-offline-1.log /tmp/f03-offline-2.log
+          grep -Fq 'F03_TESTNET_THRESHOLD: 3' /tmp/f03-offline-1.log
+          grep -Fq 'F03_TESTNET_BINDING_RELEASE_GATE: NO_GO' /tmp/f03-offline-1.log
+          for kind in MARKETPLACE ESCROW VERIFIER COORDINATOR; do
+            grep -Fq "F03_TESTNET_${kind}_ADDRESS:" /tmp/f03-offline-1.log
+            grep -Fq "F03_TESTNET_${kind}_CANONICAL_HASH:" /tmp/f03-offline-1.log
+          done
+          echo 'PASS: deterministic four-contract 3/3 identity derivation, without signing or broadcasting'
