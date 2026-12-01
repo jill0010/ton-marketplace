@@ -65,6 +65,21 @@ export function inspectF03Account(role, result) {
   return { state: "uninitialized", codePresent: false, dataPresent: false };
 }
 
+// This is not a transaction gate: only a locked same-run deployment workflow
+// may consume such a snapshot, and even then every broadcast needs a fresh
+// account-state read and per-address receipt reconciliation.
+export function requireF03SameRunPreflight(report, expectedRunId, nowMs = Date.now()) {
+  requireF03DeploymentPreflight(report);
+  if (typeof expectedRunId !== "string" || !/^[0-9]+$/.test(expectedRunId) ||
+      report.runId !== expectedRunId ||
+      !Number.isSafeInteger(report.checkedAtMs) ||
+      report.checkedAtMs > nowMs ||
+      nowMs - report.checkedAtMs > 30_000) {
+    throw new Error("Stale or wrong-run F03 account snapshot");
+  }
+  return { freshSnapshot: true, sameRun: true, broadcastApproved: false, releaseGate: "NO_GO" };
+}
+
 // Deployment is never permitted directly from a successful read-only RPC snapshot.
 // Keep account evidence separate from a same-run authorized execution plan.
 export function requireF03DeploymentPreflight(report, expectedAddresses = F03_CANDIDATES) {
