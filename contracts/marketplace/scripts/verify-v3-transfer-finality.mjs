@@ -28,6 +28,7 @@ export function reconcileTransferEvidence(outbound, inbound) {
     amountNano: outbound.amountNano, messageHash: outbound.outboundMessageHash,
     sourceTransactionHash: outbound.sourceTransactionHash, sourceTransactionLt: outbound.sourceTransactionLt,
     recipientTransactionHash: inbound.recipientTransactionHash, recipientTransactionLt: inbound.recipientTransactionLt,
+    recipientMessageBodyHash: inbound.recipientMessageBodyHash ?? null,
   };
 }
 
