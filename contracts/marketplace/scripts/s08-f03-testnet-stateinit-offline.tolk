@@ -60,7 +60,7 @@ fun main() {
     val marketAddress = AutoDeployAddress {
         workchain: 0, stateInit: marketState,
     }.calculateAddress();
-    val escrow = NFTEscrowV2.fromStorage(NFTEscrowV2Storage {
+    val escrowStorage = NFTEscrowV2Storage {
         owner: deployer!,
         marketplace: marketAddress,
         records: [],
@@ -82,33 +82,57 @@ fun main() {
                 collections: [], collectionItemCodes: [],
             }.toCell(),
         }.toCell(),
-    });
+    };
+    val escrow = NFTEscrowV2.fromStorage(escrowStorage);
     var keys: map<uint8, uint256> = [];
     keys.set(0, key0! as uint256);
     keys.set(1, key1! as uint256);
     keys.set(2, key2! as uint256);
-    val verifierState: ContractState = {
-        code: build("SettlementAttestationVerifierV3"),
-        data: SettlementVerifierStorageV3 {
+    val verifierStorage = SettlementVerifierStorageV3 {
             owner: deployer!, marketplace: marketAddress,
             networkGlobalId: -3, epoch: 1, threshold: 3,
             validatorKeys: keys, consumedStatements: [],
-        }.toCell(),
+    };
+    val verifierState: ContractState = {
+        code: build("SettlementAttestationVerifierV3"), data: verifierStorage.toCell(),
     };
     val verifierAddress = AutoDeployAddress {
         workchain: 0, stateInit: verifierState,
     }.calculateAddress();
-    val coordinatorState: ContractState = {
-        code: build("ReserveCoordinatorV3"),
-        data: ReserveCoordinatorStorageV3 {
+    val coordinatorStorage = ReserveCoordinatorStorageV3 {
             owner: deployer!, marketplace: marketAddress,
             verifier: verifierAddress, networkGlobalId: -3,
             vaultCode: build("ReserveVaultV3"), bindings: [],
-        }.toCell(),
+    };
+    val coordinatorState: ContractState = {
+        code: build("ReserveCoordinatorV3"), data: coordinatorStorage.toCell(),
     };
     val coordinatorAddress = AutoDeployAddress {
         workchain: 0, stateInit: coordinatorState,
     }.calculateAddress();
+
+    // F03-02: verify immutable cross-contract candidate topology before any
+    // testnet deployment. Marketplace's owner-configured one-time links remain
+    // unset until explicit, separately approved testnet configuration.
+    assert (escrowStorage.marketplace == marketAddress) throw 840;
+    assert (verifierStorage.marketplace == marketAddress &&
+            verifierStorage.networkGlobalId == -3 &&
+            verifierStorage.threshold == 3 &&
+            verifierStorage.epoch == 1) throw 840;
+    assert (coordinatorStorage.marketplace == marketAddress &&
+            coordinatorStorage.verifier == verifierAddress &&
+            coordinatorStorage.networkGlobalId == -3 &&
+            coordinatorStorage.vaultCode.hash() == build("ReserveVaultV3").hash()) throw 840;
+    assert (!marketStorage.escrowConfigured && marketStorage.escrow == deployer!) throw 840;
+    println("F03_TESTNET_BINDING_ESCROW_MARKETPLACE: {}", escrowStorage.marketplace);
+    println("F03_TESTNET_BINDING_VERIFIER_MARKETPLACE: {}", verifierStorage.marketplace);
+    println("F03_TESTNET_BINDING_COORDINATOR_MARKETPLACE: {}", coordinatorStorage.marketplace);
+    println("F03_TESTNET_BINDING_COORDINATOR_VERIFIER: {}", coordinatorStorage.verifier);
+    println("F03_TESTNET_BINDING_COORDINATOR_VAULT_CODE_HASH: {}", coordinatorStorage.vaultCode.hash());
+    println("F03_TESTNET_MARKETPLACE_ESCROW_PENDING_CONFIGURATION: true");
+    println("F03_TESTNET_MARKETPLACE_COORDINATOR_PENDING_CONFIGURATION: true");
+    println("F03_TESTNET_MARKETPLACE_TREASURY_PENDING_CONFIGURATION: true");
+    println("F03_TESTNET_BINDING_RELEASE_GATE: NO_GO");
 
     // Canonical TON StateInit TL-B: no split depth, no special,
     // code and data present by reference, empty library dictionary.
