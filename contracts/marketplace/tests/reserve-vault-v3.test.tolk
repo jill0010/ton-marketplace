@@ -630,3 +630,41 @@ get fun `test reserve vault ignores spoofed or mismatched refund bounces`() {
     expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(grams("0.2"));
     expect(net.runGetMethod<coins>(vault, "reserveVaultPaidV3")).toEqual(0);
 }
+
+get fun `test production reserve vault does not apply bounce over pending attestation`() {
+    val (vault, verifier, owner, marketplace, funder, key0, key1) = productionReserveSetup();
+    productionReserveFund(vault, funder);
+    productionReserveDispatch(vault, marketplace);
+    val buyer = testing.treasury("productionReserveBuyer").address;
+    val hash = net.runGetMethod<uint256>(vault, "reserveVaultDispatchMessageHashV3");
+    val statement = productionReserveStatement(vault, marketplace, buyer, 1, 1, 1, grams("0.2"), hash);
+    val signatures = productionReserveSignatures(statement, key0, key1);
+    // Drive precisely one hop so the statement remains pending in the Vault
+    // before the verifier callback executes.
+    val cursor = testing.createTraceIterationCursor(owner, createMessage({
+        bounce: BounceMode.RichBounce, value: grams("0.05"), dest: vault,
+        body: SubmitReserveAttestationV3 {
+            statement, signatures: signatures as Cell<SettlementSignatureBundleV3>,
+        }.toCell(),
+    }));
+    val pending = cursor.executeN(1);
+    expect(pending).toHaveSuccessfulTx<SubmitReserveAttestationV3>({ to: vault });
+    cursor.close();
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
+    val returned = createMessage({
+        bounce: false, value: grams("0.19"), dest: vault,
+        body: RichBounceBody {
+            originalBody: ReserveRefundDispatchedV3 {
+                orderId: 1, operationId: 1, queryId: 1, amount: grams("0.2"),
+            }.toCell(),
+            originalInfo: RichBounceOriginalMsgInfo {
+                valueCoins: grams("0.2"), valueExtra: [], createdLt: 0, createdAt: 0,
+            }.toCell(),
+            bouncedByPhase: 1, exitCode: 777, computePhase: null,
+        },
+    }).bounced();
+    expect(net.send(buyer, returned)).toHaveBouncedTx({ from: buyer, to: vault });
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(2);
+    expect(net.runGetMethod<coins>(vault, "reserveVaultInFlightV3")).toEqual(grams("0.2"));
+    expect(net.runGetMethod<coins>(vault, "reserveVaultAvailableV3")).toEqual(0);
+}
