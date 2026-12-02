@@ -37,3 +37,12 @@ test("forged latest-state flags cannot substitute for authenticated account stat
    latestVaultStateVerified:true}};
  assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction(args),/Pinned testnet account proof/);
 });
+
+test("an unauthenticated or missing post-state transaction locator fails before Lite Client execution",()=>{
+ const base={statementBoc,now,policy:{},expectedCodeHash:"aa".repeat(32),
+   proof:{masterchainSeqno:100,transactionHash:"44".repeat(32),transactionLt:"1"},
+   local:{binary:"/fake/lite-client",config:"/fake/config",
+     blockFile:"/fake/block.boc",accountBocFile:"/fake/account.boc"}};
+ assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction({...base,proof:{...base.proof,transactionHash:"bad"}}),/Pinned testnet account proof/);
+ assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction({...base,proof:{masterchainSeqno:100}}),/Pinned testnet account proof/);
+});
