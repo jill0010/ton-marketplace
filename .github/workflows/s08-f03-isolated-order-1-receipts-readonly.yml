@@ -1,0 +1,46 @@
+name: S08 F03 Isolated Order 1 Payout Receipts (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-isolated-order-1-receipts-readonly.yml'
+      - 'contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check read-only scope and pinned order
+        run: |
+          set -euo pipefail
+          node --check contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs').read_text()
+          assert 'const order = 1n' in s
+          assert 'kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM' in s
+          assert 'getTransactions' in s and 'tonapiHistory' in s
+          for token in ('scripts.wallet(', 'net.send(', 'sendBuyProductV2(', 'acton script ', 'MNEMONIC'):
+              assert token not in s, token
+          print('PASS: Order 1 receipt audit is strictly read-only')
+          PY
+      - name: Verify isolated Order 1 seller and platform receipt hashes
+        run: node contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs
+      - name: State finality limitation
+        if: always()
+        run: |
+          echo 'Read-only payout receipt audit. This job never sends blockchain transactions.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Do not infer 0.2 TON reserve refund or 3/3 finality from payout receipts alone. F03-01 OPEN, S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
