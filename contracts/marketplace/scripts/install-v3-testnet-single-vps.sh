@@ -88,8 +88,46 @@ for u in ton-v3-testnet-relay ton-v3-testnet-settlement ton-v3-testnet-signer-{0
     chmod 0640 "/etc/$u/service.env"
   fi
 done
+# Optional sixth service for unsigned task production. The policy and inbox
+# are local, private, and require separate operator configuration. Never start
+# or enable it automatically during installation or review configuration.
+producer_unit=/etc/systemd/system/ton-v3-testnet-settlement-inbox.service
+install -d -m 0700 -o ton-v3-testnet-settlement -g ton-v3-testnet-settlement \
+  /var/lib/ton-v3-testnet-settlement/inbox
+if [[ ! -e "$producer_unit" ]]; then
+  cat > "$producer_unit" <<EOF
+[Unit]
+Description=TON V3 testnet unsigned settlement task inbox (NO signing)
+After=network-online.target ton-v3-testnet-relay.service
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v3-testnet-settlement/producer.json
+[Service]
+Type=simple
+User=ton-v3-testnet-settlement
+Group=ton-v3-testnet-settlement
+WorkingDirectory=$repo
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/ton-v3-testnet-settlement/service.env
+ExecStart=$node $repo/contracts/marketplace/scripts/v3-testnet-settlement-task-inbox.mjs --poll
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ReadOnlyPaths=/etc/ton-v3-testnet-settlement
+ReadWritePaths=/var/lib/ton-v3-testnet-settlement
+[Install]
+WantedBy=multi-user.target
+EOF
+  chmod 0644 "$producer_unit"
+fi
 systemctl daemon-reload
-echo "Five service definitions installed. No service started; signing and broadcasting remain disabled."
+echo "Six service definitions installed (including optional unsigned inbox). No service started; signing and broadcasting remain disabled."
 echo "Populate each service.env, relay public keys, and worker.json before enabling any service."
 echo "Read-only activation preflight: $node $repo/contracts/marketplace/scripts/verify-v3-testnet-single-vps.mjs"
 
