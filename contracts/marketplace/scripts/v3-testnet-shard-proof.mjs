@@ -32,6 +32,11 @@ export function assertShardAccountProof(log,{account,masterchainBlock,shardBlock
  const refs=[...clean.matchAll(/with respect to blocks (\(-1,[0-9a-f]{16},\d+\):[0-9a-f]{64}:[0-9a-f]{64}) and (\(0,[0-9a-f]{16},\d+\):[0-9a-f]{64}:[0-9a-f]{64})(?![0-9a-f])/gi)];
  if(refs.length!==1||parseLiteBlockId(refs[0][1],-1)!==mc||parseLiteBlockId(refs[0][2],0)!==shard)
    throw Error("Exact authenticated Masterchain/shard descriptor required");
+ // The transcript must explicitly name the exact Vault requested. A valid
+ // shard identity alone cannot bind a different account to this proof.
+ const accountLines=[...clean.matchAll(/got account state for ((?:0|-1):[0-9a-f]{64})(?![0-9a-f])/gi)];
+ if(accountLines.length!==1||accountLines[0][1].toLowerCase()!==account.toLowerCase())
+   throw Error("Lite Client transcript account identity mismatch");
  if(!/account state is (?:empty|[\s\S]{1,100})/i.test(clean))
    throw Error("Lite Client did not confirm account state");
  return {masterchainBlock:mc,shardBlock:shard,account:account.toLowerCase(),
