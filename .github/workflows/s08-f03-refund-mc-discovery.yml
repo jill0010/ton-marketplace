@@ -47,6 +47,7 @@ jobs:
           assert 'F03_HISTORICAL_GETACCOUNT_UNSUPPORTED' in s and '106856247' in s
           print('F03_READ_ONLY_SCRIPT_SCOPE: true')
           PY
+          mkdir -p evidence
           if node contracts/marketplace/scripts/s08-f03-refund-mc-discovery.mjs > evidence/query-limitation.log 2>&1; then
             echo 'Unexpected proof acceptance; fail closed'
             exit 1
