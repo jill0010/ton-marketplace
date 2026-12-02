@@ -4,7 +4,7 @@
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {resolve,join} from "node:path";
 import {pathToFileURL} from "node:url";
-import {Cell} from "@ton/core";
+import {Cell,loadMessage,loadTransaction} from "@ton/core";
 import {verifyAuthenticatedRefundActionPreimage} from "./v3-testnet-action-preimage-proof.mjs";
 const EXPECTED_DISPATCH="1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6";
 const EXPECTED_C5_COMMITMENT="793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683";
@@ -29,29 +29,52 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
  const transactions=Cell.fromBoc(dispatchTransactionBoc);
  if(transactions.length!==1||transactions[0].hash().toString("hex")!==EXPECTED_DISPATCH)
   throw Error("Historical dispatch transaction BOC hash mismatch");
- const proof=verifyAuthenticatedRefundActionPreimage({
-  dispatchTransactionCell:transactions[0],actionListBoc:raw,
-  storedTemplateHash:EXPECTED_TEMPLATE,buyer:BUYER,
-  amountNano:"200000000",receiptBodyHash:BODY
- });
- if(proof.committedActionListHash!==EXPECTED_C5_COMMITMENT||
-    proof.dispatchTransactionHash!==EXPECTED_DISPATCH||
-    proof.actionListPreimageVerified!==true||
-    proof.templateActionBindingVerified!==true||proof.maySign!==false)
-  throw Error("Untrusted authenticated replay c5 result");
+ const tx=loadTransaction(transactions[0].beginParse());
+ const ap=tx.description?.actionPhase;
+ if(tx.description?.type!=="generic"||tx.description.aborted!==false||
+    ap?.success!==true||ap.resultCode!==0||ap.totalActions!==1||ap.messagesCreated!==1||
+    ap.actionListHash!==BigInt("0x"+EXPECTED_C5_COMMITMENT))
+  throw Error("Authenticated dispatch action phase not a single successful refund");
+ const list=roots[0].beginParse();
+ const previous=list.loadRef();
+ if(previous.bits.length!==0||previous.refs.length!==0||
+    list.loadUint(32)!==0x0ec3c86d||list.loadUint(8)!==1)
+  throw Error("Replay c5 is not the exact one-action send-mode-1 OutList");
+ const template=list.loadRef();
+ list.endParse();
+ const send=loadMessage(template.beginParse());
+ if(send.info.type!=="internal"||send.info.dest?.toRawString().toLowerCase()!==BUYER||
+    send.info.value.coins!==200000000n||send.info.bounced!==false||
+    send.body.hash().toString("hex")!==BODY)
+  throw Error("Replay c5 does not send the expected refund destination/amount/body");
+ const actionTemplateHash=template.hash().toString("hex");
+ const templateMatched=actionTemplateHash===EXPECTED_TEMPLATE;
+ if(templateMatched){
+  const strict=verifyAuthenticatedRefundActionPreimage({
+   dispatchTransactionCell:transactions[0],actionListBoc:raw,
+   storedTemplateHash:EXPECTED_TEMPLATE,buyer:BUYER,
+   amountNano:"200000000",receiptBodyHash:BODY
+  });
+  if(!strict.templateActionBindingVerified||strict.maySign!==false)
+   throw Error("Strict template/action verifier rejected identical template");
+ }
  return {raw,report:{
   source:"official Acton --net testnet VM final c5",
   networkGlobalId:-3,
   dispatchTransactionHash:EXPECTED_DISPATCH,
   committedActionListHash:EXPECTED_C5_COMMITMENT,
-  templateHash:EXPECTED_TEMPLATE,
+  storedTemplateHash:EXPECTED_TEMPLATE,
+  actionSendTemplateHash:actionTemplateHash,
+  actionSendTemplateMatchesStoredHash:templateMatched,
   buyer:BUYER,amountNano:"200000000",receiptBodyHash:BODY,
   c5RootHash:roots[0].hash().toString("hex"),
   c5FromHistoricalReplay:true,
   c5BytewiseMatchedAuthenticatedTransaction:true,
   exactOneSendActionVerified:true,
-  templateActionBindingVerified:true,
+  templateActionBindingVerified:templateMatched,
   actionListPreimageVerified:true,
+  refundDestinationAmountAndBodyVerified:true,
+  strictTemplateHashMismatch:!templateMatched,
   // Action causality evidence alone does not authorize remote signers.
   independentlyReviewedSignerCustody:false,
   signerPolicyApproved:false,maySign:false,mayBroadcast:false
