@@ -1,0 +1,60 @@
+name: S08 F03 Order 1 Unsigned Statement and Vault Current Gate (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-order1-unsigned-vault-gate.yml'
+      - 'contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Inspect short-lived unsigned statement without persisting reusable signing packets
+        run: |
+          set -euo pipefail
+          node --check contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs
+          node --check contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs
+          node --test contracts/marketplace/scripts/v3-settlement-statement.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs
+          node contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs > /tmp/unsigned-testnet-candidate.json
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {inspectTestnetStatementBoc} from './contracts/marketplace/scripts/v3-testnet-statement-inspect.mjs';
+          const x=JSON.parse(readFileSync('/tmp/unsigned-testnet-candidate.json','utf8'));
+          const s=inspectTestnetStatementBoc(x.boc);
+          if(x.maySign!==false||x.broadcastAuthorized!==false||x.independentlyVerified!==false)throw Error('Unsafe candidate permission flags');
+          for(const [k,v] of Object.entries({networkGlobalId:-3,orderId:'1',principal:'200000000',operationId:'1',queryId:'1',masterchainSeqno:101666015,epoch:1,dispatchMessageHash:'0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79'})){
+            if(String(s[k])!==String(v))throw Error('Unsigned candidate mismatch: '+k);
+          }
+          console.log('F03_UNSIGNED_SETTLEMENT_STATEMENT_CODEC_PASS: true');
+          console.log('F03_UNSIGNED_STATEMENT_HASH: '+s.statementHash);
+          console.log('F03_NOT_A_SIGNER_APPROVAL: true');
+          JS
+          rm /tmp/unsigned-testnet-candidate.json
+      - name: Verify current testnet Vault getters and dispatched message hash (no transactions)
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs | tee evidence/vault-current-state.json
+          echo 'F03_ORDER1_CURRENT_VAULT_GATE: PASS'
+          echo 'F03_SIGNING_UNAUTHORIZED: true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s08-f03-order1-unsigned-vault-readonly
+          path: evidence/
+          if-no-files-found: warn
