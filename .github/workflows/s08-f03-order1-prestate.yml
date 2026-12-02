@@ -1,0 +1,46 @@
+name: S08 F03 Historical Vault Prestate (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f03-order1-prestate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Retrieve historical account state candidates from testnet
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          curl -fL --retry 2 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 2 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          b=json.load(open('testnet.json'))['validator']['init_block']
+          assert (b['workchain'],b['seqno'],b['root_hash'],b['file_hash'])==(-1,58834988,'jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=','iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=')
+          PY
+          vault='0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd'
+          # Query the preceding MC height; this is a candidate, not necessarily
+          # the exact pre-transaction state if earlier transactions share a block.
+          for i in 6 5 7 4 0 1 2 3; do
+            timeout 45 ./lite-client -C testnet.json -i "$i" -t 35 -c 'lookupblock -1 8000000000000000 101666014' > "evidence/lookup-$i.log" 2>&1 || true
+            block="$(grep -Eo '\(-1,8000000000000000,101666014\):[[:xdigit:]]{64}:[[:xdigit:]]{64}' "evidence/lookup-$i.log" | head -1 || true)"
+            if [ -z "$block" ]; then continue; fi
+            timeout 55 ./lite-client -C testnet.json -i "$i" -t 45 -c "getaccount $vault $block" > "evidence/account-$i.log" 2>&1 || true
+            if grep -qi 'account state is' "evidence/account-$i.log"; then
+              printf '%s\n' "$block" > evidence/candidate-anchor.txt
+              break
+            fi
+          done
+          printf '%s\n' '{"testnetOnly":true,"exactPrestateVerified":false,"maySign":false,"mayBroadcast":false}' > evidence/status.json
+          test -s evidence/candidate-anchor.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s08-f03-order1-prestate-candidates
+          path: evidence/
