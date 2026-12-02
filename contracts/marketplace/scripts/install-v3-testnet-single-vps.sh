@@ -95,6 +95,10 @@ echo "Read-only activation preflight: $node $repo/contracts/marketplace/scripts/
 
 # Explicit local configuration mode; never enable signing or broadcasting.
 if [[ "${1:-}" == "--configure-review" ]]; then
+  if grep -q '^V3_RELAY_ADMIN_TOKEN=' /etc/ton-v3-testnet-relay/service.env; then
+    echo "Existing credentials preserved; refusing token rotation on repeated configure"
+    exit 0
+  fi
   "$node" --input-type=module <<'NODE'
 import {readFileSync,writeFileSync,renameSync,chownSync,chmodSync} from "node:fs";
 import {randomBytes,createPrivateKey,createPublicKey} from "node:crypto";
