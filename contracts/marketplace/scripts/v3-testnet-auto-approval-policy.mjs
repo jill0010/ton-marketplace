@@ -2,6 +2,7 @@
 // This policy is NOT a substitute for fresh cryptographic evidence; it does
 // not load signer secrets, issue signatures, or authorize broadcasting.
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {verifyIndependentRefundChain} from "./v3-testnet-local-evidence-gate.mjs";
 
 const RAW=/^0:[0-9a-f]{64}$/;
 const HASH=/^[0-9a-f]{64}$/;
@@ -41,5 +42,39 @@ export function inspectLocalAutoApprovalPolicy(statementBoc, policy, signerIndex
   marketplace:s.marketplace,vault:s.vault,buyer:s.buyer,orderId:s.orderId,
   operationId:s.operationId,queryId:s.queryId,dispatchTemplateHash:s.dispatchTemplateHash,
   policyIdentityMatched:true,cryptographicEvidenceVerified:false,
+  independentCustodyVerified:false,maySign:false,mayBroadcast:false});
+}
+
+ 
+// Verifies locally fetched authenticated TON block bytes before accepting a
+// machine review. The temporary approval is only a compatibility input to
+// the existing verifier, NOT a detached signature or an operational approval.
+export function verifyLocalAutomaticReview({
+ statementBoc,policy,signerIndex,evidence,localProof,now=Math.floor(Date.now()/1000)
+}) {
+ const checked=inspectLocalAutoApprovalPolicy(statementBoc,policy,signerIndex,now);
+ if(typeof localProof?.actionListFile!=="string"||
+    !localProof.actionListFile.startsWith("/")){
+  // Windows absolute paths are supported by the underlying verifier; its
+  // own platform-specific isAbsolute() remains the final authority.
+  if(typeof localProof?.actionListFile!=="string"||
+     !/^[A-Za-z]:[\\\\/]/.test(localProof.actionListFile))
+   throw Error("Automatic review requires a local authenticated c5 preimage");
+ }
+ const s=inspectTestnetStatementBoc(statementBoc,now);
+ const approval={...s,signerIndex,networkGlobalId:-3,
+  independentlyVerified:true,evidenceReference:"machine-proof-review-"+s.statementHash};
+ const proof=verifyIndependentRefundChain(statementBoc,approval,evidence,signerIndex,localProof,now);
+ if(proof.statementHash!==s.statementHash||
+    proof.masterchainProofVerified!==true||
+    proof.exactTransactionBlocksVerified!==true||
+    proof.exactMessageAndAmountVerified!==true||
+    proof.actionListPreimageVerified!==true||
+    proof.templateActionBindingVerified!==true||
+    proof.templateToExactMessageBindingVerified!==true||
+    proof.maySign!==false||proof.mayBroadcast!==false)
+  throw Error("Incomplete local Masterchain, refund or c5 proof");
+ // No caller-provided proof boolean can authorize a key operation.
+ return Object.freeze({...checked,cryptographicEvidenceVerified:true,
   independentCustodyVerified:false,maySign:false,mayBroadcast:false});
 }
