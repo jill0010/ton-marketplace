@@ -25,6 +25,7 @@ echo "Single-host deployment is NOT independent device custody."
 # key/config files are never overwritten. All workers remain review-only.
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 node="$(command -v node)"
+[[ -n "$node" ]] || { echo "Node executable required"; exit 1; }
 [[ "$repo" =~ ^/[a-zA-Z0-9_./-]+$ && "$node" =~ ^/[a-zA-Z0-9_./-]+$ ]] || exit 1
 [[ "$("$node" -p 'process.versions.node.split(".")[0]')" == 24 ]] || { echo "Node 24 required"; exit 1; }
 u=ton-v3-testnet-settlement
@@ -60,11 +61,33 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/$u
+ReadWritePaths=/var/lib/$u /etc/$u
 [Install]
 WantedBy=multi-user.target
 EOF
   chmod 0644 "$unit"
 done
+# Required values are provisioned locally, never committed to Git.
+# Template is non-secret and installation never overwrites existing files.
+for u in ton-v3-testnet-relay ton-v3-testnet-settlement ton-v3-testnet-signer-{0,1,2}; do
+  if [[ ! -e "/etc/$u/service.env" ]]; then
+    case "$u" in
+      *-relay)
+        content='# V3_RELAY_ADMIN_TOKEN=...
+# V3_RELAY_SIGNER_0_TOKEN=...
+# V3_RELAY_SIGNER_1_TOKEN=...
+# V3_RELAY_SIGNER_2_TOKEN=...
+# V3_RELAY_PUBLIC_KEYS_FILE=/etc/ton-v3-testnet-relay/public-keys.json
+# V3_RELAY_DB_FILE=/var/lib/ton-v3-testnet-relay/tasks.json'
+        ;;
+      *-settlement) content='# V3_RELAY_ADMIN_TOKEN=...';;
+      *) content='# V3_SIGNER_RELAY_TOKEN=...';;
+    esac
+    printf '%s\n' "$content" > "/etc/$u/service.env"
+    chown root:"$u" "/etc/$u/service.env"
+    chmod 0640 "/etc/$u/service.env"
+  fi
+done
 systemctl daemon-reload
 echo "Five service definitions installed. No service started; signing and broadcasting remain disabled."
+echo "Populate each service.env, relay public keys, and worker.json before enabling any service."
