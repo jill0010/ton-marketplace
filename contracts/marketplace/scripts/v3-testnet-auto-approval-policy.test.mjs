@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
-import {inspectLocalAutoApprovalPolicy} from "./v3-testnet-auto-approval-policy.mjs";
+import {inspectLocalAutoApprovalPolicy,verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
 
 const now=1796100000;
 const fields={schemaVersion:2,marketplace:"0:"+"33".repeat(32),
@@ -46,4 +46,19 @@ test("schema-1 cannot be promoted to unattended approval",()=>{
  const {dispatchTemplateHash, ...legacyFields}=fields;
  const legacy=buildV3SettlementStatement({...legacyFields,schemaVersion:1});
  assert.throws(()=>inspectLocalAutoApprovalPolicy(legacy.toBoc().toString("base64"),policy,0,now),/schema-2/);
+});
+
+test("automatic proof review refuses missing c5 and cannot rely on JSON proof flags",()=>{
+ assert.throws(()=>verifyLocalAutomaticReview({
+  statementBoc:boc,policy,signerIndex:0,evidence:{networkGlobalId:-3,testnetOnly:true,
+  masterchainProofVerified:true,templateToExactMessageBindingVerified:true,maySign:true},
+  localProof:{},now
+ }),/authenticated c5 preimage/);
+ assert.throws(()=>verifyLocalAutomaticReview({
+  statementBoc:boc,policy,signerIndex:0,evidence:{networkGlobalId:-3,testnetOnly:true,
+  masterchainProofVerified:true,templateToExactMessageBindingVerified:true,maySign:true},
+  localProof:{actionListFile:"/nonexistent/c5.boc",binary:"/nonexistent/lite-client",
+   config:"/nonexistent/config",dispatchBlockFile:"/nonexistent/dispatch.boc",
+   receiptBlockFile:"/nonexistent/receipt.boc"},now
+ }),/Both refund transaction evidence sides required/);
 });
