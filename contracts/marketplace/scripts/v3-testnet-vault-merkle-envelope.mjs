@@ -4,6 +4,7 @@
 // Never accept relay-provided "verified" booleans as proof.
 import {Cell} from "@ton/core";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {verifyMerkleRootCommitment} from "./v3-testnet-merkle-root-commitment.mjs";
 
 const HEX=/^[0-9a-f]{64}$/;
 const MAX_BOC_BYTES=8*1024*1024;
@@ -21,6 +22,7 @@ function boundedBoc(value,label){
 
 export function inspectVaultMerkleProofEnvelope({
  statementBoc,accountProofBoc,shardProofBoc,
+ expectedAccountRootHash,expectedShardRootHash,
  masterchainBlock,shardBlock,
  now=Math.floor(Date.now()/1000)
 }={}){
@@ -34,14 +36,20 @@ export function inspectVaultMerkleProofEnvelope({
  const shardRoot=boundedBoc(shardProofBoc,"shard proof");
  // A TON Merkle proof is an exotic root (tag 3). Hash equality to a
  // separately obtained root is insufficient without a trusted chain anchor.
- if(!accountRoot.isExotic||accountRoot.bits.length<8||
-    accountRoot.bits.substring(0,8).toString()!=="3")
+ if(!accountRoot.isExotic||accountRoot.bits.length!==280||
+    accountRoot.refs.length!==1||accountRoot.beginParse(true).loadUint(8)!==3)
   throw Error("TON exotic account Merkle proof required");
- if(!shardRoot.isExotic||shardRoot.bits.length<8||
-    shardRoot.bits.substring(0,8).toString()!=="3")
+ if(!shardRoot.isExotic||shardRoot.bits.length!==280||
+    shardRoot.refs.length!==1||shardRoot.beginParse(true).loadUint(8)!==3)
   throw Error("TON exotic shard Merkle proof required");
- const includedAccountRootHash=accountRoot.hash().toString("hex");
- const includedShardRootHash=shardRoot.hash().toString("hex");
+ const accountCommitment=verifyMerkleRootCommitment({
+  proofBoc:accountProofBoc,expectedRootHash:expectedAccountRootHash
+ });
+ const shardCommitment=verifyMerkleRootCommitment({
+  proofBoc:shardProofBoc,expectedRootHash:expectedShardRootHash
+ });
+ const includedAccountRootHash=accountCommitment.merkleRootHash;
+ const includedShardRootHash=shardCommitment.merkleRootHash;
  if(!HEX.test(includedAccountRootHash)||!HEX.test(includedShardRootHash))
   throw Error("Malformed proof root");
  return Object.freeze({
@@ -50,6 +58,8 @@ export function inspectVaultMerkleProofEnvelope({
   accountProofRootHash:includedAccountRootHash,
   shardProofRootHash:includedShardRootHash,
   proofBytesWellFormed:true,
+  suppliedRootCommitmentsMatched:true,
+  independentlyAuthenticatedRootHashes:false,
   verifiedMasterchainToShardRoot:false,
   verifiedAccountDictionaryMembership:false,
   currentShardMerkleMembershipVerified:false,
