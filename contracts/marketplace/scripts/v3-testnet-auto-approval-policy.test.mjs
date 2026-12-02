@@ -43,6 +43,7 @@ test("policy is fail-closed for unpinned identity, network, signer, epoch and am
 });
 
 test("schema-1 cannot be promoted to unattended approval",()=>{
- const legacy=buildV3SettlementStatement({...fields,schemaVersion:1});
+ const {dispatchTemplateHash, ...legacyFields}=fields;
+ const legacy=buildV3SettlementStatement({...legacyFields,schemaVersion:1});
  assert.throws(()=>inspectLocalAutoApprovalPolicy(legacy.toBoc().toString("base64"),policy,0,now),/schema-2/);
 });
