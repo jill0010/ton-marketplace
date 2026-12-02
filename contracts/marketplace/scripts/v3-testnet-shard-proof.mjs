@@ -37,8 +37,11 @@ export function assertShardAccountProof(log,{account,masterchainBlock,shardBlock
  const accountLines=[...clean.matchAll(/got account state for ((?:0|-1):[0-9a-f]{64})(?![0-9a-f])/gi)];
  if(accountLines.length!==1||accountLines[0][1].toLowerCase()!==account.toLowerCase())
    throw Error("Lite Client transcript account identity mismatch");
- if(!/account state is (?:empty|[\s\S]{1,100})/i.test(clean))
+ if(!/account state is (?:empty|[\\s\\S]{1,100})/i.test(clean))
    throw Error("Lite Client did not confirm account state");
+ // Never interpret a getaccount transcript as a current-state Merkle proof.
+ // It cannot bind a supplied Account BOC to the most recent shard-state root.
+
  return {masterchainBlock:mc,shardBlock:shard,account:account.toLowerCase(),
    shardDescriptorChecked:true,transactionInclusionVerified:false,maySign:false};
 }
