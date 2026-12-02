@@ -61,7 +61,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/$u /etc/$u
+ReadWritePaths=/var/lib/$u
 [Install]
 WantedBy=multi-user.target
 EOF
