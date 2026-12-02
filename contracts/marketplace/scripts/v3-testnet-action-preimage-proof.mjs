@@ -1,7 +1,7 @@
 // S08-F03: Verify an ACTUAL historical TVM c5 OutList preimage against
 // the action_list_hash committed in an already authenticated dispatch TX.
 // This is NOT a c5 reconstruction, RPC claim, wallet approval, or signing gate.
-import {Cell,loadMessage,loadTransaction} from "@ton/core";
+import {Cell,beginCell,loadMessageRelaxed,loadTransaction} from "@ton/core";
 const HASH=/^[0-9a-f]{64}$/i;
 const RAW=/^0:[0-9a-f]{64}$/i;
 const SEND_MSG=0x0ec3c86d;
@@ -45,9 +45,17 @@ export function verifyAuthenticatedRefundActionPreimage({
   throw Error("Unexpected historical send action or mode");
  const rawTemplate=s.loadRef();
  s.endParse();
- if(rawTemplate.hash().toString("hex")!==templateHash)
-  throw Error("Actual c5 send Message Cell does not match Vault pre-send template");
- const message=loadMessage(rawTemplate.beginParse());
+ // In Acton/Tolk OutMessage is: struct OutMessage { messageCell: cell }.
+ // refundMessage.toCell() serializes the OutMessage wrapper as a Cell
+ // containing one reference to the underlying MessageRelaxed cell.
+ // OutMessage.send() (SENDRAWMSG) passes that inner Cell directly into c5.
+ // Thus the authenticated pre-send template is the WRAPPER hash, not the
+ // raw send action's message hash. Never replace the archived stored hash.
+ const rawMessageHash=rawTemplate.hash().toString("hex");
+ const wrapped=beginCell().storeRef(rawTemplate).endCell();
+ if(wrapped.hash().toString("hex")!==templateHash)
+  throw Error("Actual c5 MessageRelaxed wrapped as Tolk OutMessage does not match stored pre-send template");
+ const message=loadMessageRelaxed(rawTemplate.beginParse());
  if(message.info.type!=="internal"||message.info.dest?.toRawString().toLowerCase()!==buyer.toLowerCase()||
     message.info.value.coins!==BigInt(amountNano)||
     message.body.hash().toString("hex")!==bodyHash||
@@ -56,6 +64,9 @@ export function verifyAuthenticatedRefundActionPreimage({
  return {
   dispatchTransactionHash:dispatchTransactionCell.hash().toString("hex"),
   committedActionListHash:actionHash,storedTemplateHash:templateHash,
+  c5MessageCellHash:rawMessageHash,
+  reconstructedOutMessageCellHash:wrapped.hash().toString("hex"),
+  tolkOutMessageWrapperBindingVerified:true,
   refundBodyHash:bodyHash,actionListPreimageVerified:true,
   exactOneSendActionVerified:true,templateActionBindingVerified:true,
   // An authenticated c5 preimage is one required input, not final authorization.
