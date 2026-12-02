@@ -1,0 +1,55 @@
+name: S08 F03 Order 1 TVM Replay Inputs (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-order1-replay-inputs.yml'
+      - 'contracts/marketplace/scripts/v3-testnet-replay-input-validate.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: s08-f03-order1-predecessor
+          run-id: 46929555776
+          github-token: ${{ github.token }}
+          path: evidence/source
+      - name: Validate pinned creation/refund BOCs and extract creation Code/Data
+        run: |
+          set -euo pipefail
+          node contracts/marketplace/scripts/v3-testnet-replay-input-validate.mjs evidence/source/replay-input evidence/replay-ready | tee evidence/replay-summary.json
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const proof=JSON.parse(readFileSync('evidence/replay-ready/replay-input-manifest.json','utf8'));
+          if(proof.archivedTransactionInputsMatched!==true||
+             proof.codeDataExtracted!==true||
+             proof.preRefundAccountCellReconstructed!==false||
+             proof.emulatorExecutionPerformed!==false||
+             proof.emulatorStateHashMatched!==false||
+             proof.c5PreimageRecovered!==false||
+             proof.maySign!==false||proof.mayBroadcast!==false)
+            throw Error('Unexpected replay input status; fail closed');
+          console.log('F03_REPLAY_INPUT_ARCHIVE_VALIDATED: true');
+          console.log('F03_TVM_REPLAY_NOT_YET_PERFORMED: true');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s08-f03-order1-replay-inputs
+          path: |
+            evidence/replay-summary.json
+            evidence/replay-ready/
+          if-no-files-found: warn
