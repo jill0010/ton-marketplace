@@ -46,3 +46,23 @@ jobs:
           if(next<1n)throw Error('Invalid order counter');
           console.log(JSON.stringify({address,nextOrderId:next.toString(),ordersAllocated:(next-1n).toString(),canonicalSettlementEvidenceAvailable:null,rpcObservationOnly:true,noTransactionSent:true,mainnetApproved:false},null,2));
           NODE
+      - name: Confirm existing deposited listing and buyer funding
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {observeF03PublishPostflight} from './contracts/marketplace/scripts/s08-f03-listing-publish-evidence.mjs';
+          const proof=await observeF03PublishPostflight({deposited:true});
+          if(proof.depositVerified!==true||proof.nextOrderId!=='1')throw Error('Listing not ready');
+          const buyer='0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu';
+          const url=new URL('https://testnet.toncenter.com/api/v2/getAddressInformation');
+          url.searchParams.set('address',buyer);
+          const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000),headers:process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{}});
+          if(!r.ok)throw Error('Buyer balance HTTP '+r.status);
+          const j=await r.json();
+          if(j.ok!==true||!/^\d+$/.test(String(j.result?.balance)))throw Error('Invalid balance');
+          const balance=BigInt(j.result.balance);
+          const minimum=260000000n;
+          console.log(JSON.stringify({buyer,balanceNano:balance.toString(),minimumNano:minimum.toString(),purchaseNano:'210000000',feeBufferNano:'50000000',depositVerified:true,buyerFundingSufficient:balance>=minimum,noTransactionSent:true,mainnetApproved:false},null,2));
+          if(balance<minimum)throw Error('Insufficient buyer balance');
+          NODE
