@@ -73,6 +73,9 @@ export function assertExactRefundMessageCells(dispatchCell,receiptCell,{source,r
   receiptTransactionHash:receiptCell.hash().toString("hex"),
   exactMessageAndAmountVerified:true,authenticatedShardRequired:true,
   dispatchActionListHash:actionListHashHex,
+  dispatchActionCount:sd.actionPhase.totalActions,
+  dispatchMessagesCreated:sd.actionPhase.messagesCreated,
+  dispatchActionResultCode:sd.actionPhase.resultCode,
   actionListHashCommittedInTransaction:true,
   actionListPreimageVerified:false,
   independentSignerApproved:false,maySign:false};
