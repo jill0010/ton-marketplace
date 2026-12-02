@@ -19,7 +19,7 @@ fun verifierStatement(
         .storeCoins(grams("0.2"))
         .endCell();
     val operation = beginCell().storeUint(2, 64).storeUint(99, 64).endCell();
-    val dispatch = beginCell().storeUint(4, 256).storeUint(5, 256).endCell();
+    val dispatch = beginCell().storeUint(4, 256).storeUint(5, 256).storeUint(8, 256).endCell();
     val result = beginCell()
         .storeUint(1, 8)
         .storeUint(6, 256)
@@ -31,7 +31,7 @@ fun verifierStatement(
         .endCell();
     return beginCell()
         .storeUint(0x56523301, 32)
-        .storeUint(1, 16)
+        .storeUint(2, 16)
         .storeInt(networkGlobalId, 32)
         .storeRef(identity)
         .storeRef(operation)
