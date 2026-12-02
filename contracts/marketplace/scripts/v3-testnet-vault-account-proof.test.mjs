@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
+import {verifyVaultPostStateAtAuthenticatedTransaction} from "./v3-testnet-vault-account-proof.mjs";
+const now=1796100000;
+const statementBoc=buildV3SettlementStatement({
+ schemaVersion:2,networkGlobalId:-3,
+ marketplace:"0:"+"11".repeat(32),vault:"0:"+"22".repeat(32),buyer:"0:"+"33".repeat(32),
+ orderId:1,principal:"200000000",operationId:1,queryId:1,
+ dispatchTransactionHash:"44".repeat(32),dispatchMessageHash:"55".repeat(32),
+ dispatchTemplateHash:"88".repeat(32),receiptTransactionHash:"66".repeat(32),
+ receiptMessageHash:"77".repeat(32),masterchainSeqno:100,
+ expiresAt:now+300,epoch:1
+}).toBoc().toString("base64");
+test("cannot convert relayed JSON or RPC getters into an authenticated Vault state",()=>{
+ const args={statementBoc,now,policy:{},expectedCodeHash:"aa".repeat(32),
+  proof:{masterchainSeqno:100,authenticatedAccountState:true,masterchainProofVerified:true,
+   shardDescriptorChecked:true,latestVaultStateVerified:true},
+  local:{binary:"relative",config:"relative",blockFile:"relative",accountBocFile:"relative"}};
+ assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction(args),/Pinned testnet account proof/);
+ assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction({
+  ...args,local:{binary:"/fake/lite-client",config:"/fake/config",
+   blockFile:"/fake/block.boc",accountBocFile:"/fake/account.boc"}
+ }),/ENOENT|Untrusted|Local/);
+});
+test("older Masterchain and unsigned statement cannot authenticate current Vault",()=>{
+ const args={statementBoc,now,policy:{},expectedCodeHash:"aa".repeat(32),
+  proof:{masterchainSeqno:99},local:{}};
+ assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction(args),/Pinned testnet account proof/);
+ assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction({...args,statementBoc:"not-boc"}));
+});
