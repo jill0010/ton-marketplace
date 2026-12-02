@@ -46,12 +46,12 @@ export function verifyMerkleDictionaryAccountKey({
 }
 
 
-// Production TON ShardAccounts is HashmapE 256 ShardAccount, not Hashmap 256
+// Production TON ShardAccounts is HashmapAugE 256 ShardAccount DepthBalanceInfo, not Hashmap 256
 // ^Cell. Each ShardAccount leaf encodes account:^Account,
 // last_trans_hash:bits256 and last_trans_lt:uint64. Reconstruct the raw
 // Account Cell after consuming its enclosing account$1 tag so its digest can
 // be compared with a separately authenticated Account BOC.
-import {beginCell,loadAccount,storeAccount} from "@ton/core";
+import {beginCell,loadAccount,storeAccount,loadDepthBalanceInfo} from "@ton/core";
 
 export function verifyShardAccountMerkleEntry({
  proofBoc,expectedDictionaryRootHash,account,
@@ -72,6 +72,8 @@ export function verifyShardAccountMerkleEntry({
  const key=BigInt("0x"+Address.parseRaw(account).hash.toString("hex"));
  const shardAccountCodec={
   parse(slice){
+   const depthBalance=loadDepthBalanceInfo(slice);
+   if(depthBalance.splitDepth>30)throw Error("Invalid augmented account split depth");
    const ref=slice.loadRef();
    const transactionHash=slice.loadUintBig(256);
    const transactionLt=slice.loadUintBig(64);
