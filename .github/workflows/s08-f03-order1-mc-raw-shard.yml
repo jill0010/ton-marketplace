@@ -46,7 +46,7 @@ jobs:
             mc=''
             for i in 6 5 7 4 0 1 2 3; do
               log="evidence/lookup-$seq-server-$i.log"
-              timeout 25 ./lite-client -C testnet.json -i "$i" -t 17 -c "byseqno -1 8000000000000000 $seq" > "$log" 2>&1 || true
+              timeout 18 ./lite-client -C testnet.json -i "$i" -t 12 -c "byseqno -1:8000000000000000 $seq" > "$log" 2>&1 || true
               mc="$(grep -Eoi "\\(-1,8000000000000000,$seq\\):[A-F0-9]{64}:[A-F0-9]{64}" "$log" | head -n1 || true)"
               if [ -n "$mc" ]; then break; fi
             done
