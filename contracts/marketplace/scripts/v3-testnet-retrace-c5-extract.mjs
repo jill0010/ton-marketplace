@@ -50,6 +50,13 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
  const actionTemplateHash=template.hash().toString("hex");
  const canonicalActionTemplate=beginCell().store(storeMessageRelaxed(send)).endCell();
  const canonicalActionHash=canonicalActionTemplate.hash().toString("hex");
+ // Acton/Tolk standard library defines OutMessage as
+ //   struct OutMessage { messageCell: cell }
+ // Struct.toCell() serializes the cell field as a reference; .send() emits
+ // the raw messageCell via SENDRAWMSG. Check the exact historical wrapper.
+ const wrappedOutMessage=beginCell().storeRef(template).endCell();
+ const wrappedOutMessageHash=wrappedOutMessage.hash().toString("hex");
+ const outMessageStructHashMatchesStored=wrappedOutMessageHash===EXPECTED_TEMPLATE;
  const templateMatched=actionTemplateHash===EXPECTED_TEMPLATE;
  // Diagnostic only: compare the ACTUAL relaxed action to candidate relaxed
  // source encodings. Never claim on-chain binding from any candidate.
@@ -112,6 +119,8 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   committedActionListHash:EXPECTED_C5_COMMITMENT,
   storedTemplateHash:EXPECTED_TEMPLATE,
   actionSendTemplateHash:actionTemplateHash,
+  outMessageStructHash:wrappedOutMessageHash,
+  outMessageStructHashMatchesStored,
   canonicalMessageRelaxedHash:canonicalActionHash,
   canonicalMessageRelaxedMatchesStoredHash:canonicalActionHash===EXPECTED_TEMPLATE,
   diagnosticsRelaxedVariants:relaxedVariants,
