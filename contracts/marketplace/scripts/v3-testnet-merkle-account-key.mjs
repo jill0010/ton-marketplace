@@ -44,3 +44,73 @@ export function verifyMerkleDictionaryAccountKey({
   latestVaultStateVerified:false,maySign:false,mayBroadcast:false
  });
 }
+
+
+// Production TON ShardAccounts is HashmapE 256 ShardAccount, not Hashmap 256
+// ^Cell. Each ShardAccount leaf encodes account:^Account,
+// last_trans_hash:bits256 and last_trans_lt:uint64. Reconstruct the raw
+// Account Cell after consuming its enclosing account$1 tag so its digest can
+// be compared with a separately authenticated Account BOC.
+import {beginCell,loadAccount,storeAccount} from "@ton/core";
+
+export function verifyShardAccountMerkleEntry({
+ proofBoc,expectedDictionaryRootHash,account,
+ expectedAccountHash,expectedLastTransactionHash,expectedLastTransactionLt
+}={}){
+ if(!RAW.test(account??"")||
+    !HASH.test(expectedAccountHash??"")||
+    !HASH.test(expectedLastTransactionHash??"")||
+    typeof expectedLastTransactionLt!=="string"||
+    !/^(0|[1-9][0-9]{0,19})$/.test(expectedLastTransactionLt))
+  throw Error("Exact Vault identity, Account hash and transaction pin required");
+ const lt=BigInt(expectedLastTransactionLt);
+ if(lt<1n||lt>=(1n<<64n))throw Error("Invalid pinned transaction LT");
+ const commitment=verifyMerkleRootCommitment({
+  proofBoc,expectedRootHash:expectedDictionaryRootHash
+ });
+ const proof=Cell.fromBoc(Buffer.from(proofBoc,"base64"))[0];
+ const key=BigInt("0x"+Address.parseRaw(account).hash.toString("hex"));
+ const shardAccountCodec={
+  parse(slice){
+   const ref=slice.loadRef();
+   const transactionHash=slice.loadUintBig(256);
+   const transactionLt=slice.loadUintBig(64);
+   slice.endParse();
+   if(ref.isExotic)throw Error("Pruned requested Account reference");
+   const content=ref.beginParse();
+   if(!content.loadBit())throw Error("Requested ShardAccount has no Account data");
+   const decoded=loadAccount(content);
+   content.endParse();
+   return {decoded,transactionHash,transactionLt};
+  },
+  serialize(){throw Error("Read-only ShardAccount codec");}
+ };
+ let dict;
+ try{
+  dict=Dictionary.loadDirect(Dictionary.Keys.BigUint(256),shardAccountCodec,proof.refs[0]);
+ }catch(error){
+  throw Error("Cannot decode authenticated-format ShardAccount Merkle path: "+error.message);
+ }
+ const leaf=dict.get(key);
+ if(!leaf||leaf.decoded.addr.toRawString()!==account||
+    leaf.decoded.storage.state.type!=="active")
+  throw Error("Requested active Vault Account missing from ShardAccounts proof");
+ const actualAccountHash=beginCell().store(storeAccount(leaf.decoded))
+   .endCell().hash().toString("hex");
+ if(actualAccountHash!==expectedAccountHash)
+  throw Error("ShardAccount leaf Account hash differs from pinned Account BOC");
+ if(leaf.transactionHash.toString(16).padStart(64,"0")!==expectedLastTransactionHash||
+    leaf.transactionLt!==lt)
+  throw Error("ShardAccount last transaction identity mismatch");
+ return Object.freeze({
+  account,accountKeyHex:key.toString(16).padStart(64,"0"),
+  accountHash:actualAccountHash,
+  lastTransactionHash:expectedLastTransactionHash,
+  lastTransactionLt:expectedLastTransactionLt,
+  dictionaryRootCommitmentMatched:commitment.merkleRootCommitmentMatched,
+  shardAccountLeafMatched:true,
+  chainRootAuthenticated:false,
+  shardStateToDictionaryPathVerified:false,
+  latestVaultStateVerified:false,maySign:false,mayBroadcast:false
+ });
+}
