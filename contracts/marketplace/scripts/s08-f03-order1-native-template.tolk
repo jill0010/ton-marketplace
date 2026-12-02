@@ -36,6 +36,23 @@ fun main() {
     println("F03_NATIVE_SINGLE_SEND_ACTION_LIST_HASH_DECIMAL: {}", actions.hash());
     println("F03_EXPECTED_CHAIN_ACTION_HASH_DECIMAL: {}", 0x793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683);
     println("F03_SINGLE_SEND_ACTION_MATCHES_ARCHIVE: {}", actions.hash() == 0x793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683);
+    // Isolate the exact possible pre-send SENDRAWMSG modes. No candidate
+    // matches unless its TL-B action-list Cell hash equals the historical
+    // authenticated ActionPhase commitment. This is NOT a broadcast.
+    val emptyActions = beginCell().endCell();
+    var matchedMode: int = -1;
+    for (var mode = 0; mode < 256; mode += 1) {
+        val candidate = beginCell()
+            .storeRef(emptyActions)
+            .storeUint(0x0ec3c86d, 32)
+            .storeUint(mode, 8)
+            .storeRef(message.toCell())
+            .endCell();
+        if (candidate.hash() == 0x793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683) {
+            matchedMode = mode;
+        }
+    }
+    println("F03_NATIVE_SINGLE_SEND_MATCHED_MODE: {}", matchedMode);
     println("F03_NATIVE_MESSAGE_RECONSTRUCTION_ONLY: true");
     println("F03_NATIVE_SETTLEMENT_RELEASE: NO_GO");
 }
