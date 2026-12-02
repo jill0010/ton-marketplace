@@ -39,6 +39,8 @@ export function verifyRefundShardDescriptor(bytes,mc,shard) {
  if(!tree)throw Error('Missing workchain-0 shard tree');
  const leaf=tree.beginParse();
  if(leaf.loadBit())throw Error('Shard tree is split/merged; cannot infer a single shard descriptor');
+ // A split/merge shard tree has multiple leaves and requires the account
+ // prefix to select its own leaf; a single-tree shortcut is review-only.
  const desc=tree.beginParse();desc.loadBit();
  const tag=desc.loadUint(4);
  if(tag!==10&&tag!==11)throw Error('Unsupported shard descriptor tag');
