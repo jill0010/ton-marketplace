@@ -46,25 +46,53 @@ jobs:
           if(next<1n)throw Error('Invalid order counter');
           console.log(JSON.stringify({address,nextOrderId:next.toString(),ordersAllocated:(next-1n).toString(),canonicalSettlementEvidenceAvailable:null,rpcObservationOnly:true,noTransactionSent:true,mainnetApproved:false},null,2));
           NODE
-      - name: Confirm existing deposited listing and buyer funding
+      - name: Reconcile already-created Order 1 and NFT buyer ownership (NO purchase)
         env:
           TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
         run: |
+          set -euo pipefail
           node --input-type=module <<'NODE'
-          import {observeF03PublishPostflight} from './contracts/marketplace/scripts/s08-f03-listing-publish-evidence.mjs';
-          const proof=await observeF03PublishPostflight({deposited:true});
-          if(proof.depositVerified!==true||proof.nextOrderId!=='1')throw Error('Listing not ready');
-          const buyer='0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu';
-          const url=new URL('https://testnet.toncenter.com/api/v2/getAddressInformation');
-          url.searchParams.set('address',buyer);
-          const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000),headers:process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{}});
-          if(!r.ok)throw Error('Buyer balance HTTP '+r.status);
-          const j=await r.json();
-          if(j.ok!==true||!/^\d+$/.test(String(j.result?.balance)))throw Error('Invalid balance');
-          const balance=BigInt(j.result.balance);
-          const minimum=260000000n;
-          console.log(JSON.stringify({buyer,balanceNano:balance.toString(),minimumNano:minimum.toString(),purchaseNano:'210000000',feeBufferNano:'50000000',depositVerified:true,buyerFundingSufficient:balance>=minimum,noTransactionSent:true,mainnetApproved:false},null,2));
-          if(balance<minimum)throw Error('Insufficient buyer balance');
+          import {Address,Cell} from '@ton/core';
+          import {decodeV3IntegerGetter} from './contracts/marketplace/scripts/verify-v3-production-testnet-bindings.mjs';
+          const marketplace='kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM';
+          const nft='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764';
+          const buyer=Address.parse('0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu');
+          const api='https://testnet.toncenter.com/api/v2/runGetMethod';
+          async function read(address,method,stack=[]){
+            for(let attempt=0;attempt<5;attempt++){
+              const response=await fetch(api,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
+                headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},
+                body:JSON.stringify({address,method,stack})});
+              if([429,500,502,503,504].includes(response.status)&&attempt<4){await new Promise(r=>setTimeout(r,1500*(attempt+1)));continue;}
+              if(!response.ok)throw Error(method+' HTTP '+response.status);
+              const data=await response.json();
+              if(data.ok!==true||data.result?.exit_code!==0||!Array.isArray(data.result.stack))throw Error(method+' unsuccessful');
+              return data.result.stack;
+            }
+            throw Error(method+' TESTNET RPC unavailable');
+          }
+          const arg=[['num','0x1']];
+          const counter=decodeV3IntegerGetter(await read(marketplace,'nextOrderIdV3'));
+          const linked=decodeV3IntegerGetter(await read(marketplace,'orderIdForProductV2',arg));
+          const status=decodeV3IntegerGetter(await read(marketplace,'productStatusV2',arg));
+          const reserve=decodeV3IntegerGetter(await read(marketplace,'marketplaceReserveStatusV3',arg));
+          const nftData=await read(nft,'get_nft_data');
+          if(nftData.length!==5||!['slice','cell','tvm.Slice','tvm.Cell'].includes(nftData[3]?.[0]))throw Error('NFT owner getter malformed');
+          const roots=Cell.fromBoc(Buffer.from(nftData[3][1]?.bytes??'','base64'));
+          if(roots.length!==1)throw Error('NFT owner BOC malformed');
+          const ownerSlice=roots[0].beginParse(),actualOwner=ownerSlice.loadAddress();
+          if(!actualOwner||ownerSlice.remainingBits!==0||ownerSlice.remainingRefs!==0)throw Error('NFT owner invalid');
+          const report={networkGlobalId:-3,marketplace,nft,expectedBuyer:buyer.toRawString(),
+            actualNftOwner:actualOwner.toRawString(),nextOrderId:counter.toString(),
+            product1OrderId:linked.toString(),productStatus:status.toString(),
+            reserveStatus:reserve.toString(),orderAlreadyCreated:true,
+            purchaseAuthorized:false,repeatPurchaseBlocked:true,noTransactionSent:true,mainnetApproved:false,
+            independentSettlementSignatureApproved:false};
+          console.log(JSON.stringify(report,null,2));
+          if(counter!==2n||linked!==1n)throw Error('Unexpected isolated order allocation; no new purchase authorized');
+          if(![3n,5n,6n].includes(status))throw Error('Product state does not match completed purchase lifecycle');
+          if(!actualOwner.equals(buyer))throw Error('Expected buyer NFT ownership not confirmed');
+          console.log('F03_EXISTING_ORDER_1_RECONCILED: true');
+          console.log('F03_NEW_PURCHASE_NOT_REQUIRED: true');
+          console.log('F03_01_OPEN_S09_NO_GO: true');
           NODE
-
-# Refresh read-only order and buyer funding observation after owner testnet acceptance authorization.
