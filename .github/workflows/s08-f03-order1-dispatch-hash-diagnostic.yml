@@ -72,7 +72,7 @@ jobs:
           const expectedBody='d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413';
           const actionHash=extract('F03_NATIVE_SINGLE_SEND_ACTION_LIST_HASH_DECIMAL');
           const expectedActionHash='793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683';
-          const modeMatch=/F03_NATIVE_SINGLE_SEND_MATCHED_MODE:\\s*(-?\\d+)/.exec(log);
+          const modeMatch=/F03_NATIVE_SINGLE_SEND_MATCHED_MODE:\s*(-?\d+)/.exec(log);
           if(!modeMatch)throw Error('Native action mode scan result missing');
           const matchedMode=Number(modeMatch[1]);
           if(!Number.isInteger(matchedMode)||matchedMode< -1||matchedMode>255)throw Error('Invalid action mode scan result');
