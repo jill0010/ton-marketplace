@@ -35,6 +35,15 @@ export function assertExactRefundMessageCells(dispatchCell,receiptCell,{source,r
  const sd=dispatch.description,rd=receipt.description;
  if(sd.type!=="generic"||sd.aborted!==false||sd.actionPhase?.success!==true)
   throw Error("Vault dispatch action not successful");
+ // ActionPhase commits to an action-list hash in the authenticated transaction.
+ // It does NOT contain the action-list Cell preimage, so this is evidence of
+ // its on-chain commitment but NOT proof of the original send-msg template.
+ const actionListHash=sd.actionPhase.actionListHash;
+ if(typeof actionListHash!=="bigint"||actionListHash<=0n||actionListHash>=(1n<<256n))
+  throw Error("Missing valid historical dispatch action-list commitment");
+ const actionListHashHex=actionListHash.toString(16).padStart(64,"0");
+ if(sd.actionPhase.messagesCreated<1||sd.actionPhase.totalActions<1)
+  throw Error("Historical dispatch action phase recorded no message action");
  if(rd.type!=="generic"||rd.aborted!==false||
   (rd.computePhase.type!=="skipped"&&!(rd.computePhase.type==="vm"&&rd.computePhase.success===true))||
   rd.actionPhase?.success===false)
@@ -63,6 +72,9 @@ export function assertExactRefundMessageCells(dispatchCell,receiptCell,{source,r
   recipientMessageBodyHash:inboundBodyHash,dispatchTransactionHash:dispatchCell.hash().toString("hex"),
   receiptTransactionHash:receiptCell.hash().toString("hex"),
   exactMessageAndAmountVerified:true,authenticatedShardRequired:true,
+  dispatchActionListHash:actionListHashHex,
+  actionListHashCommittedInTransaction:true,
+  actionListPreimageVerified:false,
   independentSignerApproved:false,maySign:false};
 }
 export function verifyExactRefundInBlock(blockBytes,{shardBlock,dispatch,receipt,amountNano,messageHash,receiptBodyHash}){
