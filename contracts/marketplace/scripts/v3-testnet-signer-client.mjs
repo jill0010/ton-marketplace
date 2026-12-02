@@ -6,11 +6,11 @@ import {resolve} from "node:path";
 import {inspectTestnetStatementBoc,assertApprovedStatement} from "./v3-testnet-statement-inspect.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
 import {corroborateSignerStatement} from "./v3-testnet-signer-evidence.mjs";
-import {inspectHistoricalRefundEvidence,inspectIndependent3of3SettlementEvidence,readHistoricalRefundEvidenceFile} from "./v3-testnet-local-evidence-gate.mjs";
-const [indexArg,serverUrl,privateSeedPath,approvalPath,evidencePath]=process.argv.slice(2);
+import {inspectHistoricalRefundEvidence,inspectIndependent3of3SettlementEvidence,verifyIndependentRefundChain,readHistoricalRefundEvidenceFile} from "./v3-testnet-local-evidence-gate.mjs";
+const [indexArg,serverUrl,privateSeedPath,approvalPath,evidencePath,localProofPath]=process.argv.slice(2);
 const index=Number(indexArg);
-if(!/^[012]$/.test(indexArg??"")||!serverUrl||!privateSeedPath||!approvalPath||!evidencePath||process.argv.length!==7) {
-  throw Error("Usage: node v3-testnet-signer-client.mjs <0|1|2> <https-relay-url> <private-seed-file> <independently-reviewed-approval-json> <local-refund-evidence-json>");
+if(!/^[012]$/.test(indexArg??"")||!serverUrl||!privateSeedPath||!approvalPath||!evidencePath||(process.argv.length!==7&&process.argv.length!==8)) {
+  throw Error("Usage: node v3-testnet-signer-client.mjs <0|1|2> <https-relay-url> <private-seed-file> <independently-reviewed-approval-json> <local-refund-evidence-json> [local-proof-paths-json]");
 }
 const base=new URL(serverUrl);
 if(base.protocol!=="https:"&&!(base.protocol==="http:"&&["localhost","127.0.0.1"].includes(base.hostname))) throw Error("HTTPS required for remote relay");
@@ -36,6 +36,17 @@ assertApprovedStatement(inspected,approval,index);
 // coordinator's BOC. This remains a read-only comparison, NOT a substitute
 // for independent proof verification, key custody or human review.
 const localEvidence=readHistoricalRefundEvidenceFile(resolve(evidencePath));
+// On schema 2, verify authenticated Masterchain, shard and exact transaction
+// blocks from local proof data before reaching the policy gate. The verified
+// transfer is necessary but NOT sufficient: action-list causality remains unproven.
+if(inspected.schemaVersion===2){
+ if(!localProofPath)throw Error("Schema-2 local proof path manifest required");
+ const localProof=JSON.parse(readFileSync(resolve(localProofPath),"utf8"));
+ const proof=verifyIndependentRefundChain(target.statementBoc,approval,localEvidence,index,localProof);
+ if(proof.statementHash!==inspected.statementHash||proof.maySign!==false||
+    proof.templateActionBindingVerified!==false||!proof.exactTransactionBlocksVerified)
+   throw Error("Untrusted local chain proof result");
+}
 // A schema-2 independent deployment may never fall back to a historical
 // schema-1 fixture, even when its transaction fields happen to match.
 // The schema-2 gate fails closed until independent finality/action proof is
