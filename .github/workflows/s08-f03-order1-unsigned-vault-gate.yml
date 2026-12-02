@@ -40,20 +40,31 @@ jobs:
           if(x.reason!=='UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING')throw Error('Wrong rejection reason');
           console.log('F03_CANDIDATE_FAIL_CLOSED: true');
           JS
-      - name: Verify live Vault state and reject mismatched on-chain message hash
+      - name: Verify live Vault template commitment, keep chain binding blocked
         run: |
           set -euo pipefail
-          node contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs > evidence/vault-current-state.json 2> evidence/vault-gate-error.log && {
-            echo 'Unexpectedly accepted hash mismatch'; exit 1;
-          }
+          # The on-chain getter stores the pre-send template hash, not the
+          # finalized outbound message hash. The former must now match.
+          node contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs > evidence/vault-current-state.json 2> evidence/vault-gate-error.log
           node --input-type=module <<'JS'
           import {readFileSync} from 'node:fs';
           const x=JSON.parse(readFileSync('evidence/vault-current-state.json','utf8'));
-          if(x.maySign!==false||x.mayBroadcast!==false||x.expectedOperationAndDispatchMatched!==false||
-            JSON.stringify(x.unmatchedFields)!=='["dispatchMessageHash"]'||
-            x.state.dispatchMessageHash!=='6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee')
-            throw Error('Expected precise dispatch hash rejection not confirmed');
-          console.log('F03_DISPATCH_HASH_MISMATCH_REJECTED: true');
+          const template='6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee';
+          const actual='0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79';
+          if(x.expectedOperationAndTemplateMatched!==true||
+             x.expectedOperationAndDispatchMatched!==true||
+             JSON.stringify(x.unmatchedFields)!=='[]'||
+             x.state.dispatchMessageHash!==template||
+             x.archivedDispatch?.templateHash!==template||
+             x.archivedDispatch?.actualChainMessageHash!==actual||
+             x.archivedDispatch?.bindingProven!==false||
+             x.reason!=='UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING'||
+             x.maySign!==false||x.mayBroadcast!==false||
+             x.authenticatedHistoricalFinality!==false||
+             x.independentSignerApproval!==false)
+            throw Error('Vault commitment state or fail-closed binding gate inconsistent');
+          console.log('F03_VAULT_TEMPLATE_MATCHED: true');
+          console.log('F03_PRE_SEND_TO_CHAIN_BINDING_UNPROVEN: true');
           JS
           echo 'F03_01_OPEN_S09_NO_GO: true'
       - uses: actions/upload-artifact@v4
