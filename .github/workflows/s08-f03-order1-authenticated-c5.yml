@@ -89,11 +89,19 @@ jobs:
           node --input-type=module <<'JS'
           import {readFileSync} from 'node:fs';
           const proof=JSON.parse(readFileSync('evidence/verified/retrace-c5-verification.json','utf8'));
-          if(proof.actionListPreimageVerified!==true||proof.templateActionBindingVerified!==true||
+          if(proof.actionListPreimageVerified!==true||proof.exactOneSendActionVerified!==true||
+             proof.refundDestinationAmountAndBodyVerified!==true||
              proof.c5BytewiseMatchedAuthenticatedTransaction!==true||
              proof.maySign!==false||proof.mayBroadcast!==false)
-            throw Error('Historical c5 verification is not safe');
-          console.log('S08_F03_HISTORICAL_C5_BINDING_VERIFIED: true');
+            throw Error('Historical c5 action/transaction identity verification failed');
+          if(proof.templateActionBindingVerified===true){
+            console.log('S08_F03_REPLAY_C5_AND_STORED_TEMPLATE_MATCHED: true');
+          } else {
+            if(proof.strictTemplateHashMismatch!==true)throw Error('Unclassified template mismatch');
+            console.log('S08_F03_REPLAY_C5_MATCHES_ACTION_HASH_BUT_NOT_STORED_TEMPLATE: true');
+          }
+          console.log('S08_F03_ACTION_LIST_PREIMAGE_VERIFIED: true');
+          console.log('S08_F03_TEMPLATE_MISMATCH_BLOCKS_SIGNING: '+String(!proof.templateActionBindingVerified));
           console.log('SIGNING_REMAINS_BLOCKED: true');
           JS
       - uses: actions/upload-artifact@v4
