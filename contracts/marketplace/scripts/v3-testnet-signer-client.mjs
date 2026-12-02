@@ -44,8 +44,11 @@ if(inspected.schemaVersion===2){
  const localProof=JSON.parse(readFileSync(resolve(localProofPath),"utf8"));
  const proof=verifyIndependentRefundChain(target.statementBoc,approval,localEvidence,index,localProof);
  if(proof.statementHash!==inspected.statementHash||proof.maySign!==false||
-    proof.templateActionBindingVerified!==false||!proof.exactTransactionBlocksVerified)
-   throw Error("Untrusted local chain proof result");
+    proof.masterchainProofVerified!==true||!proof.exactTransactionBlocksVerified||
+    proof.independentCustodyVerified!==false||
+    proof.templateActionBindingVerified!==(localProof.actionListFile!==undefined)||
+    proof.actionListPreimageVerified!==(localProof.actionListFile!==undefined))
+   throw Error("Untrusted local chain/action proof result");
 }
 // A schema-2 independent deployment may never fall back to a historical
 // schema-1 fixture, even when its transaction fields happen to match.
