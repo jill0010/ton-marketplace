@@ -60,7 +60,7 @@ async function main(){
    }
    const match=[...log.matchAll(/with respect to blocks \(-1,8000000000000000,(\d+)\):[0-9a-f]{64}:[0-9a-f]{64} and \(0,8000000000000000,(\d+)\):[0-9a-f]{64}:[0-9a-f]{64}/gi)];
    if(match.length)console.log('F03_MC_SHARD_SEQNOS: '+b.seqno+' '+match[0][2]);
-   else if(index===6)console.log('F03_MC_ACCOUNT_LOG_SAMPLE: '+b.seqno+' '+log.slice(-850).replace(/\\n/g,' | '));
+   else if(index===6)console.log('F03_MC_ACCOUNT_LOG_SAMPLE: '+b.seqno+' '+log.slice(0,2800).replace(/\\n/g,' | '));
    try{
     const result=assertShardAccountProof(log,{account,masterchainBlock:mc,shardBlock:target});
     if(result.shardDescriptorChecked!==true)throw Error('No exact shard descriptor');
