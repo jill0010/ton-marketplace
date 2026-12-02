@@ -27,7 +27,10 @@ export function verifyMerkleRootCommitment({proofBoc,expectedRootHash}={}){
  const slice=root.beginParse(true);
  const tag=slice.loadUint(8),committed=slice.loadBuffer(32);
  const depth=slice.loadUint(16);
+ const referencedRoot=slice.loadRef();
  slice.endParse();
+ if(!referencedRoot.hash(0).equals(root.refs[0].hash(0)))
+  throw Error("MerkleProof reference identity changed");
  if(tag!==3||depth!==root.refs[0].depth(0)||
     !committed.equals(root.refs[0].hash(0)))
   throw Error("Malformed TON MerkleProof hash or depth");
