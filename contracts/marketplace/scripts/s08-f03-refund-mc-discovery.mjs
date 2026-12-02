@@ -33,7 +33,7 @@ async function main(){
  if(!t||!Number.isInteger(ts)||ts<1700000000)throw Error('Cannot locate pinned refund timestamp from TonAPI');
  console.log('F03_REFUND_DISPATCH_UNIX_TIME: '+ts);
  writeFileSync('evidence/refund-time.txt',String(ts)+'\n');
- const offsets=[-24,-16,-10,-7,-4,-2,0,2,4,6,9,12,16,20,26,32,40,50,65,80];
+ const offsets=[-10,0,4,12];
  const tried=new Set();
  for(const delta of offsets){
   const url=new URL('https://testnet.toncenter.com/api/v2/lookupBlock');
@@ -60,6 +60,7 @@ async function main(){
    }
    const match=[...log.matchAll(/with respect to blocks \(-1,8000000000000000,(\d+)\):[0-9a-f]{64}:[0-9a-f]{64} and \(0,8000000000000000,(\d+)\):[0-9a-f]{64}:[0-9a-f]{64}/gi)];
    if(match.length)console.log('F03_MC_SHARD_SEQNOS: '+b.seqno+' '+match[0][2]);
+   else if(index===6)console.log('F03_MC_ACCOUNT_LOG_SAMPLE: '+b.seqno+' '+log.slice(-850).replace(/\\n/g,' | '));
    try{
     const result=assertShardAccountProof(log,{account,masterchainBlock:mc,shardBlock:target});
     if(result.shardDescriptorChecked!==true)throw Error('No exact shard descriptor');
@@ -70,6 +71,7 @@ async function main(){
     console.log('F03_MC_CHECKPOINT_PROOF_STILL_REQUIRED: true');
     return;
    }catch(e) {
+    if(index===6)console.log('F03_MC_PROOF_REJECT_REASON: '+b.seqno+' '+e.message);
     if(!/Exact authenticated Masterchain\/shard descriptor required/.test(e.message))throw e;
     break;
    }
