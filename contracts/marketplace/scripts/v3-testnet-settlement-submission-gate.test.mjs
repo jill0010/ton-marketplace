@@ -23,7 +23,7 @@ const body=beginCell().storeUint(0x72730503,32).storeRef(statement).storeRef(bun
 const assembled={networkGlobalId:-3,statementHash:hash,
  vault,marketplace,orderId:"2",epoch:1,quorumVerified:true,
  mayBroadcast:false,bodyBoc:body.toBoc().toString("base64")};
-const auth={networkGlobalId:-3,sender:marketplace,marketplace,owner};
+const auth={networkGlobalId:-3,sender:marketplace,marketplace,owner,trustedKeys:packets.map(p=>p.publicKey)};
 test("historic authenticated Vault proof never enables testnet broadcast",()=>{
  const proof={account:vault,authenticatedVaultStateAtTransaction:true,
    latestMasterchainProofVerified:true,subsequentTransactionsExcluded:false};
@@ -40,4 +40,21 @@ test("forged latest-state booleans cannot trigger an unimplemented broadcast",()
  latestMasterchainProofVerified:true,subsequentTransactionsExcluded:true};
  assert.throws(()=>inspectTestnetSettlementSubmission({assembled,proof,authorization:auth,now}),
  /TESTNET_SETTLEMENT_BROADCAST_NOT_IMPLEMENTED/);
+});
+
+test("forged embedded bundle and changed verifier keys fail closed before wallet authorization",()=>{
+ const forged=beginCell().storeUint(0x72730503,32)
+  .storeRef(statement)
+  .storeRef(beginCell().storeBit(0).endCell()).endCell();
+ assert.throws(()=>inspectTestnetSettlementSubmission({
+  assembled:{...assembled,bodyBoc:forged.toBoc().toString("base64")},
+  proof:{},authorization:auth,now
+ }),/Exactly three detached signatures required/);
+ assert.throws(()=>inspectTestnetSettlementSubmission({
+  assembled,proof:{},
+  authorization:{...auth,trustedKeys:[auth.trustedKeys[1],auth.trustedKeys[0],auth.trustedKeys[2]]},now
+ }),/signature|wrong|invalid|verify/i);
+ assert.throws(()=>inspectTestnetSettlementSubmission({
+  assembled,proof:{},authorization:{...auth,trustedKeys:[auth.trustedKeys[0],auth.trustedKeys[0],auth.trustedKeys[2]]},now
+ }),/Three distinct pinned verifier/);
 });
