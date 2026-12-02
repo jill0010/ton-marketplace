@@ -1,0 +1,64 @@
+name: S08 F03 Isolated Refund Masterchain Anchor Discovery
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f03-isolated-refund-masterchain-discovery.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Download checksum-pinned official Lite Client
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl --fail --location --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          c=json.load(open("testnet.json"))
+          p=c["validator"]["init_block"]
+          assert (p["workchain"],p["seqno"],p["root_hash"],p["file_hash"]) == (-1,58834988,"jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=","iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=")
+          assert len(c["liteservers"])>=5
+          PY
+      - name: Discover near-current authenticated Masterchain and vault shard without broadcasting
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          account='0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd'
+          target='(0,8000000000000000,106856247):CA096ED62A288639F7553BBD68AD19B911D32F7A2346CBD3AEDDA7BFE74A7648:1BC45F95DC1FE920D794089FF2090BF83D534FE25961AFD67485618041A589B9'
+          printf 'TARGET_REFUND_SHARD_BLOCK=%s\n' "$target" | tee evidence/target.txt
+          observed=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/server-$i-last.log"
+            if timeout 35 ./lite-client -C testnet.json -i "$i" -t 27 -c "last" > "$log" 2>&1; then
+              if grep -Eiq 'fatal error|failed query:|cannot deserialize|invalid proof' "$log"; then continue; fi
+              echo "OFFICIAL_LITE_CLIENT_LAST_SERVER=$i"
+              grep -Ei 'masterchain|latest|last block|block is' "$log" | tail -n 10 || true
+              log2="evidence/server-$i-getaccount.log"
+              if timeout 55 ./lite-client -C testnet.json -i "$i" -t 43 -c "getaccount $account" > "$log2" 2>&1; then
+                if grep -Eiq 'fatal error|failed query:|cannot deserialize|invalid proof|shard configuration mismatch' "$log2"; then continue; fi
+                echo "OFFICIAL_LITE_CLIENT_ACCOUNT_SERVER=$i"
+                grep -Ei 'got account state for|with respect to blocks|account state is |masterchain' "$log2" | head -n 18 || true
+                observed=true
+                break
+              fi
+              grep -Ei 'cannot|error|failed|usage|argument' "$log2" | tail -n 10 || true
+            fi
+          done
+          if [ "$observed" != true ]; then
+            echo 'BLOCKED: could not retrieve a current Masterchain-linked vault account reference; no finality assumed'
+            exit 1
+          fi
+          echo 'Discovery only: reference Masterchain may be newer than refund shard. Exact target shard ancestry and finality remain unverified.'
+      - name: Preserve diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f03-isolated-refund-masterchain-discovery
+          path: evidence/
+          if-no-files-found: warn
