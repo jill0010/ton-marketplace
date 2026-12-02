@@ -195,6 +195,8 @@ fun onInternalMessage(in: InMessage) {
             // in-flight external attestation must not restore it a second time.
             assert (operation.status == 2 && balances.inFlight > 0) throw 768;
             val root = SettlementStatementRootV3.fromCell(msg.statement);
+            // Reject schema-1 statements before decoding a schema-2 dispatch cell.
+            assert (root.domain == 0x56523301 && root.schemaVersion == 2) throw 769;
             val statementIdentity = root.identity.load();
             val statementOperation = root.operation.load();
             val statementDispatch = root.dispatch.load();
@@ -210,8 +212,10 @@ fun onInternalMessage(in: InMessage) {
                 statementOperation.queryId == operation.queryId
             ) throw 769;
             assert (
-                statementDispatch.messageHash == operation.dispatchMessageHash &&
-                statementDispatch.messageHash != 0
+                statementDispatch.templateHash == operation.dispatchMessageHash &&
+                statementDispatch.templateHash != 0 &&
+                statementDispatch.messageHash != 0 &&
+                statementDispatch.transactionHash != 0
             ) throw 769;
             assert (!storage.consumedStatements.get(msg.statement.hash()).isFound) throw 770;
             operation.activeStatementHash = msg.statement.hash();
