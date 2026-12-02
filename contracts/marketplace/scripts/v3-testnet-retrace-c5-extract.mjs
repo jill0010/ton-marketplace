@@ -4,7 +4,7 @@
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {resolve,join} from "node:path";
 import {pathToFileURL} from "node:url";
-import {Cell,loadMessageRelaxed,loadTransaction} from "@ton/core";
+import {Cell,loadMessageRelaxed,loadTransaction,beginCell,storeMessageRelaxed} from "@ton/core";
 import {verifyAuthenticatedRefundActionPreimage} from "./v3-testnet-action-preimage-proof.mjs";
 const EXPECTED_DISPATCH="1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6";
 const EXPECTED_C5_COMMITMENT="793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683";
@@ -48,6 +48,8 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
     send.body.hash().toString("hex")!==BODY)
   throw Error("Replay c5 does not send the expected refund destination/amount/body");
  const actionTemplateHash=template.hash().toString("hex");
+ const canonicalActionTemplate=beginCell().store(storeMessageRelaxed(send)).endCell();
+ const canonicalActionHash=canonicalActionTemplate.hash().toString("hex");
  const templateMatched=actionTemplateHash===EXPECTED_TEMPLATE;
  if(templateMatched){
   const strict=verifyAuthenticatedRefundActionPreimage({
@@ -65,6 +67,9 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   committedActionListHash:EXPECTED_C5_COMMITMENT,
   storedTemplateHash:EXPECTED_TEMPLATE,
   actionSendTemplateHash:actionTemplateHash,
+  canonicalMessageRelaxedHash:canonicalActionHash,
+  canonicalMessageRelaxedMatchesStoredHash:canonicalActionHash===EXPECTED_TEMPLATE,
+  exactActionAndCanonicalMessageRelaxedSameHash:canonicalActionHash===actionTemplateHash,
   actionSendTemplateMatchesStoredHash:templateMatched,
   buyer:BUYER,amountNano:"200000000",receiptBodyHash:BODY,
   c5RootHash:roots[0].hash().toString("hex"),
