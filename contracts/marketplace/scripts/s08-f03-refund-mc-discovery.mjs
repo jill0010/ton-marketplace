@@ -29,16 +29,17 @@ async function main(){
  mkdirSync('evidence',{recursive:true});
  const h=await json(new URL('https://testnet.tonapi.io/v2/blockchain/accounts/'+encodeURIComponent(account)+'/transactions?limit=15'));
  const t=h.transactions?.find(x=>hex(x.hash)===refundHash);
- if(!t||!Number.isInteger(t.now)||t.now<1700000000)throw Error('Cannot locate pinned refund timestamp from TonAPI');
- console.log('F03_REFUND_DISPATCH_UNIX_TIME: '+t.now);
- writeFileSync('evidence/refund-time.txt',String(t.now)+'\n');
+ const ts=t?.utime??t?.now;
+ if(!t||!Number.isInteger(ts)||ts<1700000000)throw Error('Cannot locate pinned refund timestamp from TonAPI');
+ console.log('F03_REFUND_DISPATCH_UNIX_TIME: '+ts);
+ writeFileSync('evidence/refund-time.txt',String(ts)+'\n');
  const offsets=[-24,-16,-10,-7,-4,-2,0,2,4,6,9,12,16,20,26,32,40,50,65,80];
  const tried=new Set();
  for(const delta of offsets){
   const url=new URL('https://testnet.toncenter.com/api/v2/lookupBlock');
   url.searchParams.set('workchain','-1');
   url.searchParams.set('shard','-9223372036854775808');
-  url.searchParams.set('unixtime',String(t.now+delta));
+  url.searchParams.set('unixtime',String(ts+delta));
   let data;
   try {data=await json(url,true)}catch(e){console.log('LOOKUP_UNAVAILABLE_DELTA: '+delta+' '+e.message);continue}
   if(data.ok!==true||data.result?.workchain!==-1||!Number.isInteger(data.result?.seqno))continue;
