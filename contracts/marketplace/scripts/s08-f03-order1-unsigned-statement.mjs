@@ -20,6 +20,8 @@ const cell=buildV3SettlementStatement({
  vault:'0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd',
  buyer:'0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d',
  orderId,operationId,queryId,principal,
+ schemaVersion:2,
+ dispatchTemplateHash:'6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee',
  dispatchTransactionHash:'1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6',
  dispatchMessageHash:'0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79',
  receiptTransactionHash:'6037d5a92e7d2c001ae8fcf53e86b783953235d7dccce529c1771ae0a50b7347',
