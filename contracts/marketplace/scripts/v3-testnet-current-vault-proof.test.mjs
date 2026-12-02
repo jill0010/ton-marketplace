@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
-import {inspectCurrentVaultProofRequirement} from "./v3-testnet-current-vault-proof.mjs";
+import {inspectCurrentVaultProofRequirement,verifyCandidateVaultAccountCell} from "./v3-testnet-current-vault-proof.mjs";
 const now=1796100000;
 const vault="0:"+"22".repeat(32);
 const cell=buildV3SettlementStatement({
@@ -32,4 +32,15 @@ test("wrong network/account, unbound historical snapshot rejected",()=>{
  assert.throws(()=>inspectCurrentVaultProofRequirement({statementBoc,now,
   historicalReview:{...historicalReview,statementHash:"aa".repeat(32)},
   currentProof:{networkGlobalId:-3,account:vault}}),/Authenticated historical/);
+});
+
+test("candidate Account cell has strict BOC/hash preflight and cannot claim current-chain authority",()=>{
+ assert.throws(()=>verifyCandidateVaultAccountCell({
+  statementBoc,accountBoc:Buffer.alloc(0),expectedAccountHash:"00".repeat(32),
+  expectedCodeHash:"11".repeat(32),policy:{},now
+ }),/Bounded Account BOC/);
+ assert.throws(()=>verifyCandidateVaultAccountCell({
+  statementBoc,accountBoc:Buffer.from([1,2,3]),expectedAccountHash:"00".repeat(32),
+  expectedCodeHash:"11".repeat(32),policy:{},now
+ }));
 });
