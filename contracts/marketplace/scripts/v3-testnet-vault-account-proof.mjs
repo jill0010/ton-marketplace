@@ -59,6 +59,13 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
  });
  if(report.storageMatched!==true||report.maySign!==false)
   throw Error("Vault storage mismatched authenticated transaction state");
+ // An authenticated transaction post-state does not prove that the same
+ // account state is the latest state. A caller-supplied "latest" JSON
+ // assertion cannot upgrade this historical proof into signing authority.
+ if(proof.latestVaultStateVerified===true||
+    proof.subsequentTransactionsExcluded===true||
+    local.latestVaultStateVerified===true)
+  throw Error("Untrusted latest-state assertion: authenticated current account proof required");
  return Object.freeze({
   statementHash:s.statementHash,vault:s.vault,
   transactionHash:transactionCell.hash().toString("hex"),
