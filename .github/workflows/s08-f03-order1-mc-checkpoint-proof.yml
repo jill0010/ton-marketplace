@@ -1,0 +1,107 @@
+name: S08 F03 Order 1 Masterchain Checkpoint Proof (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-order1-mc-checkpoint-proof.yml'
+      - 'contracts/marketplace/scripts/v3-testnet-mc-shard-descriptor.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Pin official TESTNET binary and configuration
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/db
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          c=json.load(open('testnet.json')); b=c['validator']['init_block']
+          assert (b['workchain'],b['seqno'],b['root_hash'],b['file_hash'])==(-1,58834988,'jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=','iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=')
+          PY
+      - name: Reconfirm pinned original Masterchain bytes and exact refund shard
+        run: |
+          set -euo pipefail
+          mc='(-1,8000000000000000,101666015):676A5BE3AAD1FE0335DFF8FDF1F3093F27600D873F0B6CFA74B1B7D04E744576:F6AAA80D06330CD35DE96A1513DB2459DC544DA6092FB6583440C9395A40D32D'
+          shard='(0,8000000000000000,106856247):CA096ED62A288639F7553BBD68AD19B911D32F7A2346CBD3AEDDA7BFE74A7648:1BC45F95DC1FE920D794089FF2090BF83D534FE25961AFD67485618041A589B9'
+          printf '%s\n' "$mc" > evidence/pinned-mc.txt
+          printf '%s\n' "$shard" > evidence/pinned-shard.txt
+          found=false
+          for i in 6 5 7 4 0 1 2 3; do
+            timeout 42 ./lite-client -C testnet.json -D "$PWD/evidence/db" -i "$i" -t 33 -c "getblock $mc" > "evidence/mc-block-server-$i.log" 2>&1 || true
+            find evidence/db -type f -exec sha256sum {} + > evidence/files.txt
+            if grep -iq '^f6aaa80d06330cd35de96a1513db2459dc544da6092fb6583440c9395a40d32d ' evidence/files.txt; then
+              found=true
+              break
+            fi
+          done
+          test "$found" = true
+          file="$(grep -i '^f6aaa80d06330cd35de96a1513db2459dc544da6092fb6583440c9395a40d32d ' evidence/files.txt | head -1 | cut -c67-)"
+          export BLOCK_FILE="$file" MC_BLOCK="$mc" SHARD_BLOCK="$shard"
+          node --input-type=module <<'JS' | tee evidence/mc-shard-validation.json
+          import {readFileSync} from 'node:fs';
+          import {verifyRefundShardDescriptor} from './contracts/marketplace/scripts/v3-testnet-mc-shard-descriptor.mjs';
+          const r=verifyRefundShardDescriptor(readFileSync(process.env.BLOCK_FILE),process.env.MC_BLOCK,process.env.SHARD_BLOCK);
+          if(r.exactDescriptorMatched!==true||r.masterchainProofVerified!==false||r.maySign!==false)
+            throw Error('Raw Masterchain refund shard exact match failed or unexpectedly escalated');
+          console.log(JSON.stringify(r,null,2));
+          JS
+          echo 'F03_EXACT_MC_REFUND_SHARD_BYTES: PASS'
+      - name: Authenticate pinned Masterchain through official complete proof chain
+        run: |
+          set -euo pipefail
+          # This source identity was separately authenticated from the
+          # official TESTNET init checkpoint by Actions run 46556234701.
+          source='(-1,8000000000000000,98361604):4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E'
+          target="$(cat evidence/pinned-mc.txt)"
+          ok=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/proofchain-server-$i.log"
+            if timeout 165 ./lite-client -C testnet.json -i "$i" -t 150 -c "blkproofchain $source $target" > "$log" 2>&1; then
+              if node --input-type=module - "$log" "$target" <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          const log=readFileSync(process.argv[2],'utf8');
+          const target=process.argv[3];
+          assertCompleteProof(log,target);
+          console.log('F03_PINNED_MC_CHECKPOINT_CHAIN_VERIFIED: true');
+          JS
+              then
+                printf '%s\n' "$i" > evidence/proofchain-verified-server.txt
+                ok=true
+                break
+              fi
+            fi
+            if grep -Eiq 'block proof chain is invalid|invalid proof|error checking.*proof|cannot deserialize' "$log"; then
+              echo 'INVALID_OFFICIAL_MC_PROOF_FAIL_CLOSED'
+              exit 1
+            fi
+          done
+          if [ "$ok" != true ]; then
+            echo 'MASTERCHAIN_CHECKPOINT_PROOF_NOT_OBTAINED'
+            exit 1
+          fi
+          echo 'F03_MASTERCHAIN_ANCHORED_REFUND_SHARD: true'
+          echo 'F03_TRANSACTION_FINALITY_INCLUSION_CAN_BE_COMBINED_WITH_ARCHIVED_EXACT_SHARD_BYTES: true'
+          echo 'F03_INDEPENDENT_3_OF_3_VERIFIER_NOT_EVALUATED: true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s08-f03-order1-mc-checkpoint-proof
+          path: evidence/
+          if-no-files-found: warn
