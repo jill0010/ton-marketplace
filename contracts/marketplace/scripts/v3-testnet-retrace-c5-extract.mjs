@@ -4,7 +4,7 @@
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {resolve,join} from "node:path";
 import {pathToFileURL} from "node:url";
-import {Cell,loadMessage,loadTransaction} from "@ton/core";
+import {Cell,loadMessageRelaxed,loadTransaction} from "@ton/core";
 import {verifyAuthenticatedRefundActionPreimage} from "./v3-testnet-action-preimage-proof.mjs";
 const EXPECTED_DISPATCH="1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6";
 const EXPECTED_C5_COMMITMENT="793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683";
@@ -42,7 +42,7 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   throw Error("Replay c5 is not the exact one-action send-mode-1 OutList");
  const template=list.loadRef();
  list.endParse();
- const send=loadMessage(template.beginParse());
+ const send=loadMessageRelaxed(template.beginParse());
  if(send.info.type!=="internal"||send.info.dest?.toRawString().toLowerCase()!==BUYER||
     send.info.value.coins!==200000000n||send.info.bounced!==false||
     send.body.hash().toString("hex")!==BODY)
