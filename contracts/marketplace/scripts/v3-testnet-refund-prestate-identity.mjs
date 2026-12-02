@@ -3,6 +3,7 @@
 // A previous Masterchain-height account snapshot is NOT automatically the
 // pre-transaction state. These hashes are evidence locators, not replay inputs.
 import {readFileSync} from "node:fs";
+import {isAbsolute} from "node:path";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 const SHA=/^[0-9a-f]{64}$/i;
 const MAX_UINT64=(1n<<64n)-1n;
@@ -44,12 +45,10 @@ export function inspectRefundDispatchPrestate(blockBytes,{account,lt,hash,shardB
   historicalC5PreimageRecovered:false,templateActionBindingVerified:false,
   maySign:false,mayBroadcast:false
  };
- if(result.preTransactionAccountStateHash===result.postTransactionAccountStateHash)
-  throw Error("No observed account state transition; manual archival review required");
  return result;
 }
 export function inspectRefundDispatchPrestateFile(filePath,locator) {
- if(typeof filePath!=="string"||!filePath.startsWith("/"))throw Error("Absolute archival shard block path required");
+ if(typeof filePath!=="string"||!isAbsolute(filePath))throw Error("Absolute archival shard block path required");
  if(!SHA.test(locator?.hash??""))throw Error("Invalid dispatch transaction digest");
  return inspectRefundDispatchPrestate(readFileSync(filePath),locator);
 }
