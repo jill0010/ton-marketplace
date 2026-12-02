@@ -66,3 +66,5 @@ jobs:
           console.log(JSON.stringify({buyer,balanceNano:balance.toString(),minimumNano:minimum.toString(),purchaseNano:'210000000',feeBufferNano:'50000000',depositVerified:true,buyerFundingSufficient:balance>=minimum,noTransactionSent:true,mainnetApproved:false},null,2));
           if(balance<minimum)throw Error('Insufficient buyer balance');
           NODE
+
+# Refresh read-only order and buyer funding observation after owner testnet acceptance authorization.
