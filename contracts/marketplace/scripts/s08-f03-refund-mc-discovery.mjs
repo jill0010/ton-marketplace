@@ -53,7 +53,11 @@ async function main(){
   for(const index of [6,5,7,4,0,1,2,3]){
    let log;
    try {log=execFileSync('./lite-client',['-C','testnet.json','-i',String(index),'-t','25','-c','getaccount '+account+' '+mc],{encoding:'utf8',timeout:35000,maxBuffer:4*1024*1024,stdio:['ignore','pipe','pipe']});}
-   catch(e){log=e.stdout?.toString()??'';continue}
+   catch(e){
+    log=(e.stdout?.toString()??'')+'\\n'+(e.stderr?.toString()??'');
+    if(index===6)console.log('F03_MC_ACCOUNT_DIAGNOSTIC: '+b.seqno+' '+log.split('\\n').filter(x=>/error|failed|invalid|cannot|block handle|not in db|usage|unknown|argument/i.test(x)).slice(-4).join(' | ').slice(0,600));
+    continue;
+   }
    const match=[...log.matchAll(/with respect to blocks \(-1,8000000000000000,(\d+)\):[0-9a-f]{64}:[0-9a-f]{64} and \(0,8000000000000000,(\d+)\):[0-9a-f]{64}:[0-9a-f]{64}/gi)];
    if(match.length)console.log('F03_MC_SHARD_SEQNOS: '+b.seqno+' '+match[0][2]);
    try{
