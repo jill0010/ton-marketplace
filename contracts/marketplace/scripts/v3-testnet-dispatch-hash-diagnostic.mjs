@@ -27,8 +27,14 @@ for(const source of [null,vault]){
 // Tolk's createMessage(...).toCell() can use a different pre-action TL-B
 // envelope than @ton/core's storeMessage. These 32 combinations are a
 // diagnostic sample, not exhaustive proof of a missing template.
+// Additional serialized-message identity checks are intentionally confined
+// to this offline diagnostic; a full Message Cell hash changes whenever the
+// action phase fills source address, created_lt, created_at, or forwarding fee.
 const hits=fixtures.filter(v=>v.hash===stored||v.hash===onchain);
-const outcome={storedHash:stored,actualFullMessageHash:onchain,bodyHash,matchedPreSendTemplates:hits,matchesStoredPreSendTemplate:hits.some(v=>v.hash===stored),matchesActualFullMessageTemplate:hits.some(v=>v.hash===onchain),testedTemplateCount:fixtures.length,unprovenMessagesStillSeparated:true,authenticatedActionListEvidence:false,cryptographicTemplateToChainBindingProven:false,maySign:false,mayBroadcast:false,reason:'UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING'};
+const identicalHashes=stored===onchain;
+const reconstructionUnresolved=!hits.some(v=>v.hash===stored);
+
+const outcome={storedHash:stored,actualFullMessageHash:onchain,bodyHash,matchedPreSendTemplates:hits,matchesStoredPreSendTemplate:hits.some(v=>v.hash===stored),matchesActualFullMessageTemplate:hits.some(v=>v.hash===onchain),testedTemplateCount:fixtures.length,identicalHashes,reconstructionUnresolved,unprovenMessagesStillSeparated:true,authenticatedActionListEvidence:false,cryptographicTemplateToChainBindingProven:false,maySign:false,mayBroadcast:false,reason:'UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING'};
 console.log(JSON.stringify(outcome,null,2));
 // This is a diagnostic, not a successful binding assertion. A mismatch is
 // actionable evidence of missing template-layout coverage, not permission to
