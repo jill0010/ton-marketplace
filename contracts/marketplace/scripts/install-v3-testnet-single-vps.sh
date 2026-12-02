@@ -127,6 +127,11 @@ for(let i=0;i<3;i++){
  put("signer-"+i,"worker.json",JSON.stringify({networkGlobalId:-3,signerIndex:i,mode:"single-vps-testnet-review"})+"\n");
 }
 put("settlement","service.env","V3_RELAY_ADMIN_TOKEN="+admin+"\n");
-console.log("Local relay and signer review configuration generated. Settlement marketplace configuration remains required. No services started.");
+put("settlement","worker.json",JSON.stringify({
+ networkGlobalId:-3,mode:"assemble-only",
+ marketplace:"0:e1ce7e8b9b8705900d74cc5a4b2a542428a62bf5e52769777138cd036b06d24e",
+ epoch:1,trustedKeys:keys
+})+"\n");
+console.log("All five review/assembly service configurations created for isolated testnet 3/3 Marketplace. No signing, services or broadcast enabled.");
 NODE
 fi
