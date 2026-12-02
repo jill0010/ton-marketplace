@@ -46,24 +46,24 @@ function decodeNullableUint(stack,label){
  if(type!=='num')throw Error(label+' unexpected stack type '+String(type));
  return decodeSingleUInt(stack,label);
 }
-export function verifyF03PublishPostflight(proof){
+export function verifyF03PublishPostflight(proof,{deposited=false}={}){
  if(!proof||proof.networkGlobalId!==-3||proof.productId!==PRODUCT_ID.toString()||proof.queryId!==QUERY_ID.toString())throw Error('Wrong network, product ID or query ID');
  const p=proof.product??{},e=proof.escrow??{},n=proof.nft??{};
  const escrowId=BigInt(e.escrowId??'0');
  // MarketplaceV3 intentionally stores product.escrowId=0 while Pending (status 1).
  // It is populated only after EscrowDepositedV2 confirms the NFT transfer.
  // The immutable pending reservation is identified via escrowIdForQueryV2.
- if(escrowId<=0n||p.escrowId!=='0'||BigInt(e.recordEscrowId??'0')!==escrowId)throw Error('Escrow pending reservation ID mismatch');
- if(p.status!=='1'||e.status!=='0')throw Error('Product or escrow not in pending state');
+ if(escrowId!==1n||p.escrowId!==(deposited?'1':'0')||BigInt(e.recordEscrowId??'0')!==escrowId)throw Error('Escrow pending reservation ID mismatch');
+ if(p.status!==(deposited?'2':'1')||e.status!==(deposited?'1':'0'))throw Error('Product or escrow not in pending state');
  if(p.queryId!==QUERY_ID.toString()||e.queryId!==QUERY_ID.toString()||p.id!==PRODUCT_ID.toString()||e.productId!==PRODUCT_ID.toString())throw Error('Product/escrow query relationship mismatch');
  if(p.seller!==normalizeV3TestnetAddress(V3_TESTNET_TREASURY)||e.seller!==p.seller)throw Error('Seller mismatch');
  if(p.nftItem!==normalizeV3TestnetAddress(F03_LISTING_NFT)||e.nftItem!==p.nftItem)throw Error('NFT identity mismatch');
  if(p.collection!==NFT_COLLECTION||e.collection!==p.collection||p.itemIndex!=='1'||e.itemIndex!=='1'||p.kind!=='3'||e.kind!=='3')throw Error('NFT collection/item details mismatch');
  if(p.priceNanoton!=='10000000')throw Error('Unexpected testnet product price');
- if(n.owner!==normalizeV3TestnetAddress(V3_TESTNET_TREASURY))throw Error('NFT owner changed before transfer');
+ if(n.owner!==normalizeV3TestnetAddress(deposited?F03_CANDIDATES.escrow:V3_TESTNET_TREASURY))throw Error('NFT owner changed before transfer');
  if(proof.assetProductId!=='1'||proof.assetEscrowId!==escrowId.toString())throw Error('Asset index mismatches reservation');
  if(proof.nextProductId!=='2'||proof.nextQueryId!=='20261202'||proof.nextOrderId!=='1')throw Error('Post-publish counter mismatch');
- return {reservationVerified:true,transferAuthorized:false,transactionSent:false,mainnetApproved:false};
+ return {reservationVerified:true,depositVerified:deposited,transferAuthorized:false,transactionSent:false,mainnetApproved:false};
 }
 // The Tolk record getter returns an optional tuple of the full TLB struct.
 // Only an explicit tuple with all required fields is acceptable; null/empty
@@ -152,7 +152,7 @@ export async function verifyF03BeforePublish({fetcher=fetch,apiKey=process.env.T
     evidence.collectionStatusVerified!==true)throw Error('F03 publish preflight failed');
  return {...evidence,mayRequestSingleTestnetPublish:true,transactionAuthorized:false};
 }
-export async function observeF03PublishPostflight({fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??''}={}){
+export async function observeF03PublishPostflight({fetcher=fetch,apiKey=process.env.TONCENTER_API_KEY??'',deposited=false}={}){
  const marketplace=F03_CANDIDATES.marketplace,escrow=F03_CANDIDATES.escrow;
  const query=async(address,method,stack=[])=>{
   const r=await rpc('/runGetMethod',{address,method,stack},fetcher,apiKey);
@@ -196,10 +196,10 @@ export async function observeF03PublishPostflight({fetcher=fetch,apiKey=process.
     product.queryId!==(decodeNullableUint(pQuery,'productQueryId')?.toString()??null)||
     product.escrowId!==(decodeNullableUint(pEscrow,'productEscrowId')?.toString()??null))
    throw Error('Product getter fields disagree with record');
- const verdict=verifyF03PublishPostflight(proof);
+ const verdict=verifyF03PublishPostflight(proof,{deposited});
  return {...proof,...verdict,noTransactionSent:true};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{console.log(JSON.stringify(await observeF03PublishPostflight(),null,2));}
+ try{console.log(JSON.stringify(await observeF03PublishPostflight({deposited:process.argv[2]==='deposit'}),null,2));}
  catch(e){console.error('F03_PUBLISH_POSTFLIGHT_BLOCKED: '+e.message);process.exitCode=1;}
 }
