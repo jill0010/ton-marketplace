@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Address,beginCell,Dictionary,loadMessage,storeMessage,storeTransaction} from "@ton/core";
-import {assertExactRefundMessageCells} from "./v3-testnet-refund-message-binding.mjs";
+import {assertExactRefundMessageCells,auditRefundTemplateAndChainMessage} from "./v3-testnet-refund-message-binding.mjs";
 const source="0:"+"11".repeat(32),recipient="0:"+"22".repeat(32);
 const body=beginCell().storeUint(0x12345678,32).endCell();
 const message={
@@ -52,4 +52,32 @@ test("incorrect refund amount, recipient, message and body are rejected",()=>{
   {amountNano:"200000001"},{recipient:"0:"+"33".repeat(32)},
   {messageHash:"aa".repeat(32)},{receiptBodyHash:"bb".repeat(32)}
  ])assert.throws(()=>assertExactRefundMessageCells(d,r,{...expected,...delta}));
+});
+
+test("template reconstruction and exact chain message remain fail-closed without action-list evidence",()=>{
+ const {d,r,expected}=fixture();
+ const proof=assertExactRefundMessageCells(d,r,expected);
+ const audited=auditRefundTemplateAndChainMessage({
+   storedTemplateHash:messageCell.hash().toString("hex"),
+   reconstructedTemplateCell:messageCell,
+   actualMessageHash:expected.messageHash,
+   verifiedMessageBinding:proof,
+ });
+ assert.equal(audited.templateReconstructionMatched,true);
+ assert.equal(audited.exactOutboundInboundMessageMatched,true);
+ assert.equal(audited.cryptographicTemplateToChainBindingProven,false);
+ assert.equal(audited.signingBlocked,true);
+ assert.equal(audited.maySign,false);
+ assert.equal(audited.mayBroadcast,false);
+});
+test("template hash and actual message must separately match their Cells",()=>{
+ const {d,r,expected}=fixture();
+ const proof=assertExactRefundMessageCells(d,r,expected);
+ const valid={storedTemplateHash:messageCell.hash().toString("hex"),reconstructedTemplateCell:messageCell,actualMessageHash:expected.messageHash,verifiedMessageBinding:proof};
+ assert.throws(()=>auditRefundTemplateAndChainMessage({...valid,storedTemplateHash:"aa".repeat(32)}));
+ assert.throws(()=>auditRefundTemplateAndChainMessage({...valid,actualMessageHash:"bb".repeat(32)}));
+ assert.throws(()=>auditRefundTemplateAndChainMessage({...valid,verifiedMessageBinding:{...proof,exactMessageAndAmountVerified:false}}));
+ const flags=auditRefundTemplateAndChainMessage({...valid,authenticatedActionList:true,masterchainFinalityVerified:true});
+ assert.equal(flags.cryptographicTemplateToChainBindingProven,false);
+ assert.equal(flags.maySign,false);
 });
