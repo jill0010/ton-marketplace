@@ -38,6 +38,13 @@ jobs:
           github_token: ${{ github.token }}
           name: s08-f03-order1-predecessor
           path: evidence/transactions
+      - uses: dawidd6/action-download-artifact@v16
+        with:
+          workflow: s08-f03-order1-action-chain-binding.yml
+          run_id: 46938864298
+          github_token: ${{ github.token }}
+          name: s08-f03-order1-action-chain-binding-readonly
+          path: evidence/joined
       - name: Generate unsigned evidence-bound review statement
         run: |
           set -euo pipefail
@@ -70,7 +77,7 @@ jobs:
           set -euo pipefail
           # The on-chain getter stores the pre-send template hash, not the
           # finalized outbound message hash. The former must now match.
-          node contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs > evidence/vault-current-state.json 2> evidence/vault-gate-error.log
+          node contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs evidence/joined/action-chain-binding.json > evidence/vault-current-state.json 2> evidence/vault-gate-error.log
           node --input-type=module <<'JS'
           import {readFileSync} from 'node:fs';
           const x=JSON.parse(readFileSync('evidence/vault-current-state.json','utf8'));
@@ -83,13 +90,15 @@ jobs:
              x.archivedDispatch?.templateHash!==template||
              x.archivedDispatch?.actualChainMessageHash!==actual||
              x.archivedDispatch?.bindingProven!==false||
-             x.reason!=='UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING'||
+             x.archivedDispatch?.archivedBindingReported!==true||
+             x.reason!=='ARCHIVED_BINDING_REPORTED_INDEPENDENT_AUTHORIZATION_PENDING'||
              x.maySign!==false||x.mayBroadcast!==false||
              x.authenticatedHistoricalFinality!==false||
              x.independentSignerApproval!==false)
             throw Error('Vault commitment state or fail-closed binding gate inconsistent');
           console.log('F03_VAULT_TEMPLATE_MATCHED: true');
           console.log('F03_LIVE_VAULT_READONLY_STATE_MATCHED: true');
+          console.log('F03_ARCHIVED_JOINED_BINDING_REPORTED: true');
           JS
           echo 'F03_01_OPEN_S09_NO_GO: true'
       - uses: actions/upload-artifact@v4
