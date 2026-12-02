@@ -914,3 +914,24 @@ get fun `test reserve refund template hash equals exact native createMessage Cel
     });
     expect(second.toCell().hash()).toEqual(directHash);
 }
+
+
+get fun `test archived order one refund pre-send template matches native Tolk serialization`() {
+    // Testnet archive only: this is a byte-for-byte template comparison.
+    // It is NOT a proof that the resulting action produced the historical
+    // finalized chain message, and it grants no signing authorization.
+    val buyer = parseAddress("0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d");
+    val refund = createMessage({
+        bounce: BounceMode.RichBounce,
+        value: grams("0.2"),
+        dest: buyer,
+        body: ReserveRefundDispatchedV3 {
+            orderId: 1,
+            operationId: 1,
+            queryId: 1,
+            amount: grams("0.2"),
+        },
+    });
+    val archivedVaultTemplateHash = 0x6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee;
+    expect(refund.toCell().hash()).toEqual(archivedVaultTemplateHash);
+}
