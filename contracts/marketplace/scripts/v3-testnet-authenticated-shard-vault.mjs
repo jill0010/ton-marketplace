@@ -65,6 +65,7 @@ export function verifyLocallyAnchoredTestnetVaultShard({
   locallyVerifiedMasterchainToShardDescriptor:true,
   locallyVerifiedBlockToVaultAccountPath:true,
   authenticatedShardBlockStateRoot:true,
+  proofIsCurrent:false,
   independentlyAuthenticatedCurrentShardAccount:false,
   latestVaultStateVerified:false,subsequentTransactionsExcluded:false,
   maySign:false,mayBroadcast:false
