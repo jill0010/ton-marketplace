@@ -46,7 +46,9 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
  if(!Buffer.isBuffer(committed)||committed.length!==32||
     !roots[0].hash().equals(committed))
   throw Error("Vault Account BOC differs from authenticated transaction post-state");
- const account=loadAccount(roots[0].beginParse());
+ const accountSlice=roots[0].beginParse();
+ const account=loadAccount(accountSlice);
+ accountSlice.endParse();
  if(account.addr.toRawString()!==s.vault||
     account.storage.state.type!=="active"||
     !account.storage.state.state?.code||
