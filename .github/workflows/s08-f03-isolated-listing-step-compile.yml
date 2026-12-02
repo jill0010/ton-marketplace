@@ -7,6 +7,7 @@ on:
       - 'contracts/marketplace/scripts/s08-f03-isolated-listing-step.tolk'
       - '.github/workflows/s08-f03-isolated-collection-manual-testnet.yml'
       - '.github/workflows/s08-f03-isolated-publish-manual-testnet.yml'
+      - '.github/workflows/s08-f03-isolated-deposit-manual-testnet.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -88,6 +89,30 @@ jobs:
           assert "  push:" not in text, 'Funded publish must not run on push'
           assert text.count('acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet')==1
           print('PASS: F03 stage 4 Treasury-signed TESTNET publish has one funded operation and fail-closed postflight')
+          PY
+
+      - name: Assert Stage 5 is separately approved, one-shot and pre/postflight on TESTNET
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          text=Path('../../.github/workflows/s08-f03-isolated-deposit-manual-testnet.yml').read_text()
+          required=(
+             'workflow_dispatch:', 'approve_one_nft_deposit', 'acknowledge_no_retry',
+             'confirm_no_purchase_or_mainnet', "github.run_attempt == 1",
+             "'refs/heads/feature/reserve-refund-v3-audit'",
+             "F03_LISTING_STEP: '5'", "F03_NFT_TRANSFER_APPROVED: 'true'",
+             "V3_F03_NETWORK_GLOBAL_ID: '-3'", 'environment: testnet',
+             'TESTNET_SELLER_MNEMONIC', 'TESTNET_DEPLOYER_MNEMONIC',
+             's08-f03-listing-publish-evidence.mjs', 's08-f03-listing-publish-evidence.mjs deposit',
+             'scripts/s08-f03-isolated-listing-step.tolk --net testnet',
+             'F03_ISOLATED_SINGLE_STEP_SUBMITTED: 5', 'cancel-in-progress: false',
+             'rm -f wallets.toml',
+          )
+          for item in required: assert item in text,'Missing Stage 5 gate: '+item
+          assert '  push:' not in text, 'NFT transfer must not run on push'
+          assert text.count('acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet') == 1
+          assert text.index('node scripts/s08-f03-listing-publish-evidence.mjs') < text.index('acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet')
+          print('PASS: Stage 5 requires independent explicit NFT deposit approval and exact read-only reservation and custody verification; no automatic funded retry')
           PY
 
       - name: Compile script, verify approval gate blocks before wallet
