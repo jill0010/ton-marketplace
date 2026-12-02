@@ -45,6 +45,10 @@ export function createRelay({tokens,trustedKeys,storagePath,now=()=>Math.floor(D
       if(req.method==="GET"&&url.pathname==="/tasks"&&who!=="admin") {
         return respond(200,{tasks:Object.entries(db.tasks).filter(([,t])=>t.expiresAt>now()&&!t.packets[who]).map(([id,t])=>({id,statementBoc:t.statementBoc,statementHash:t.statementHash,expiresAt:t.expiresAt}))});
       }
+      if(req.method==="GET"&&url.pathname==="/ready"&&who==="admin"){
+        const ready=Object.entries(db.tasks).filter(([,t])=>t.expiresAt>now()&&[0,1,2].every(i=>t.packets[i])).map(([id,t])=>({id,expiresAt:t.expiresAt}));
+        return respond(200,{tasks:ready});
+      }
       if(req.method!=="POST") return respond(404,{error:"unknown endpoint"});
       let body="";for await(const chunk of req){body+=chunk;if(body.length>cap) throw Error("body too large");}
       const data=JSON.parse(body);
