@@ -56,7 +56,7 @@ jobs:
         run: node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs
       - name: Verify historical TVM c5 preimage binding fails closed without real evidence
         working-directory: .
-        run: node --test contracts/marketplace/scripts/v3-testnet-action-preimage-proof.test.mjs contracts/marketplace/scripts/v3-testnet-local-evidence-gate.test.mjs
+        run: node --test contracts/marketplace/scripts/v3-testnet-action-preimage-proof.test.mjs contracts/marketplace/scripts/v3-testnet-local-evidence-gate.test.mjs contracts/marketplace/scripts/v3-testnet-exact-prestate-boc.test.mjs
       - name: Setup Acton
         uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
       - name: Compile V3 candidate and escrow without deploying
