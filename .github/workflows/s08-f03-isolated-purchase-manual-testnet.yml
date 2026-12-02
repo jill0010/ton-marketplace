@@ -1,0 +1,30 @@
+name: S08 F03 Isolated Purchase (Manual Testnet Product 1)
+on:
+  workflow_dispatch:
+    inputs:
+      approve_one_testnet_purchase:
+        description: 'Authorize ONE actual TESTNET purchase of escrowed Product 1: 0.01 TON price + 0.2 TON reserve, buyer Deployer.'
+        type: boolean
+        required: true
+        default: false
+      acknowledge_no_retry:
+        description: 'Never rerun or resend after uncertain outcome; read-only reconciliation only.'
+        type: boolean
+        required: true
+        default: false
+      confirm_testnet_only_no_settlement:
+        description: 'TESTNET purchase only. No manual settlement or MAINNET.'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  dispatch-registration-only:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse default-branch payment
+        run: |
+          echo '::error::Default branch only registers Run workflow. Select feature/reserve-refund-v3-audit to access the separately gated TESTNET workflow. No payment sent.'
+          exit 1
