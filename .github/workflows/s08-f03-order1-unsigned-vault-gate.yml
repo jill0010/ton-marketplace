@@ -24,34 +24,38 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Inspect short-lived unsigned statement without persisting reusable signing packets
-        run: |
-          set -euo pipefail
-          node --check contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs
-          node --check contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs
-          node --test contracts/marketplace/scripts/v3-settlement-statement.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs
-          node contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs > /tmp/unsigned-testnet-candidate.json
-          node --input-type=module <<'JS'
-          import {readFileSync} from 'node:fs';
-          import {inspectTestnetStatementBoc} from './contracts/marketplace/scripts/v3-testnet-statement-inspect.mjs';
-          const x=JSON.parse(readFileSync('/tmp/unsigned-testnet-candidate.json','utf8'));
-          const s=inspectTestnetStatementBoc(x.boc);
-          if(x.maySign!==false||x.broadcastAuthorized!==false||x.independentlyVerified!==false)throw Error('Unsafe candidate permission flags');
-          for(const [k,v] of Object.entries({networkGlobalId:-3,orderId:'1',principal:'200000000',operationId:'1',queryId:'1',masterchainSeqno:101666015,epoch:1,dispatchMessageHash:'0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79'})){
-            if(String(s[k])!==String(v))throw Error('Unsigned candidate mismatch: '+k);
-          }
-          console.log('F03_UNSIGNED_SETTLEMENT_STATEMENT_CODEC_PASS: true');
-          console.log('F03_UNSIGNED_STATEMENT_HASH: '+s.statementHash);
-          console.log('F03_NOT_A_SIGNER_APPROVAL: true');
-          JS
-          rm /tmp/unsigned-testnet-candidate.json
-      - name: Verify current testnet Vault getters and dispatched message hash (no transactions)
+      - name: Assert unsigned candidate is blocked and codec tests still pass
         run: |
           set -euo pipefail
           mkdir -p evidence
-          node contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs | tee evidence/vault-current-state.json
-          echo 'F03_ORDER1_CURRENT_VAULT_GATE: PASS'
-          echo 'F03_SIGNING_UNAUTHORIZED: true'
+          node --check contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs
+          node --check contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs
+          node --test contracts/marketplace/scripts/v3-settlement-statement.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs
+          node contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs > evidence/candidate-gate.json
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const x=JSON.parse(readFileSync('evidence/candidate-gate.json','utf8'));
+          if(x.candidateIssued!==false||x.signingBlocked!==true||x.maySign!==false||x.broadcastAuthorized!==false||'boc' in x)
+            throw Error('Unsafe signing candidate was issued');
+          if(x.reason!=='UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING')throw Error('Wrong rejection reason');
+          console.log('F03_CANDIDATE_FAIL_CLOSED: true');
+          JS
+      - name: Verify live Vault state and reject mismatched on-chain message hash
+        run: |
+          set -euo pipefail
+          node contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs > evidence/vault-current-state.json 2> evidence/vault-gate-error.log && {
+            echo 'Unexpectedly accepted hash mismatch'; exit 1;
+          }
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const x=JSON.parse(readFileSync('evidence/vault-current-state.json','utf8'));
+          if(x.maySign!==false||x.mayBroadcast!==false||x.expectedOperationAndDispatchMatched!==false||
+            JSON.stringify(x.unmatchedFields)!=='["dispatchMessageHash"]'||
+            x.state.dispatchMessageHash!=='6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee')
+            throw Error('Expected precise dispatch hash rejection not confirmed');
+          console.log('F03_DISPATCH_HASH_MISMATCH_REJECTED: true');
+          JS
+          echo 'F03_01_OPEN_S09_NO_GO: true'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
