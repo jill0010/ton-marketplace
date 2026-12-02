@@ -28,7 +28,7 @@ fun main() {
 
     // Verify all immutable identities and collection item code before any funds.
     // These getters cannot prove the collection status; do not auto-authorize.
-    assert (marketplace.nextQueryIdV2() == 20261201) throw 978;
+    assert (marketplace.nextQueryIdV2() == (step! == 5 ? 20261202 : 20261201)) throw 978;
     assert (net.runGetMethod<int32>(parseAddress("kQAeznSLiBrXnv96g1Lq1is9gF-6hwT2UPbDau8s1RD_fEny"), "verifierNetwork") == -3) throw 977;
     assert (net.runGetMethod<uint32>(parseAddress("kQAeznSLiBrXnv96g1Lq1is9gF-6hwT2UPbDau8s1RD_fEny"), "verifierEpoch") == 1) throw 977;
 
@@ -42,12 +42,19 @@ fun main() {
     assert (net.runGetMethod<address>(marketplace.address, "marketplaceReserveCoordinatorV3") == parseAddress("kQAf8UiIUcRFbz785xPQKfThpwamSJ1UiMo_XuldhcJn3td4")) throw 977;
     assert (net.runGetMethod<address>(parseAddress("kQAf8UiIUcRFbz785xPQKfThpwamSJ1UiMo_XuldhcJn3td4"), "reserveCoordinatorVerifierV3") == parseAddress("kQAeznSLiBrXnv96g1Lq1is9gF-6hwT2UPbDau8s1RD_fEny")) throw 977;
     assert (net.runGetMethod<uint8>(parseAddress("kQAeznSLiBrXnv96g1Lq1is9gF-6hwT2UPbDau8s1RD_fEny"), "verifierThreshold") == 3) throw 977;
-    assert (marketplace.nextProductIdV2() == 1) throw 978;
+    assert (marketplace.nextProductIdV2() == (step! == 5 ? 2 : 1)) throw 978;
     assert (net.runGetMethod<uint64>(marketplace.address, "nextOrderIdV3") == 1) throw 978;
     val data = net.runGetMethod<tuple>(nft, "get_nft_data");
     assert ((data.get(0) as int) == -1 && (data.get(1) as int) == 1) throw 978;
     assert ((data.get(2) as address) == collection && (data.get(3) as address) == treasury) throw 978;
-    assert (marketplace.assetProductIdV2(nft) == null && escrow.assetEscrowIdV2(nft) == null) throw 978;
+    if (step! == 5) {
+        assert (env<bool>("F03_NFT_TRANSFER_APPROVED") ?? false) throw 981;
+        assert (marketplace.assetProductIdV2(nft) == 1 && escrow.assetEscrowIdV2(nft) == 1) throw 978;
+        assert (marketplace.productStatusV2(1) == 1 && marketplace.productEscrowIdV2(1) == 0) throw 978;
+        assert (marketplace.productQueryIdV2(1) == 20261201 && escrow.escrowIdForQueryV2(20261201) == 1) throw 978;
+    } else {
+        assert (marketplace.assetProductIdV2(nft) == null && escrow.assetEscrowIdV2(nft) == null) throw 978;
+    }
     assert (code.hash() == 0x30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251) throw 979;
 
     if (step! <= 3) {
@@ -67,7 +74,7 @@ fun main() {
         // Publishing and transferring require Treasury's independent signing key.
         val seller = scripts.wallet("treasury");
         assert (seller.address == treasury) throw 976;
-        val queryId = marketplace.nextQueryIdV2();
+        val queryId = 20261201;
         assert (queryId == 20261201) throw 978;
         if (step! == 4) {
             val tx = marketplace.sendPublishProductV2(
@@ -76,9 +83,18 @@ fun main() {
             );
             tx.waitForTrace();
         } else {
-            // Step 5 must be reconciled separately to the exact created escrow
-            // reservation; it is intentionally not broadcast by this script yet.
-            throw 981;
+            // Dedicated stage 5 requires independent authorization and live reservation proof.
+            val payload = beginCell().storeUint(1, 1)
+                .storeRef(beginCell().storeUint(0x53564950, 32).storeUint(queryId, 64).endCell()).endCell();
+            val transfer = createMessage({
+                bounce: true, value: grams("0.2"), dest: nft,
+                body: NftTransfer {
+                    queryId, newOwner: escrow.address, responseDestination: seller.address,
+                    customPayload: null, forwardAmount: grams("0.05"), forwardPayload: payload.beginParse(),
+                },
+            });
+            val deposited = net.send(seller.address, transfer);
+            deposited.waitForTrace();
         }
     }
     println("F03_ISOLATED_SINGLE_STEP_SUBMITTED: {}", step!);
