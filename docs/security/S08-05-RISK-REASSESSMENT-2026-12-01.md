@@ -36,3 +36,23 @@
 - **F04 reset condition:** changes to `MarketplaceReserveV3.tolk` after the earlier five-code-hash manifest mean historical F04 candidate hashes cannot certify this exact revised candidate. Before any S09 release, pin the final source and rerun the offline provenance manifest with approved StateInit and addresses; no Mainnet deployment exists to verify here.
 - **F03-01 still BLOCKER:** real 3/3 independent signer operation and custody have not been evidenced by distinct keys or emulator tests alone.
 - **S08-05 decision remains NO-GO for S09/Mainnet**, despite F05's targeted regression passing. A separate owner risk acceptance cannot waive missing custody/finality evidence silently. No signing, mainnet transaction, or deployment was performed for this follow-up.
+
+## 2026-12-02 — S01–S10 mainline return / S08-05 focused blocker triage
+
+**Active contract baseline:** independent 3/3 attestation remains mandatory in the existing reserve settlement path. The autonomous/no-external-signer design note was explicitly superseded on 2026-12-01. A future customer-unattended design is a separate engineering decision and cannot be assumed implemented or silently enabled. **S09 remains NO-GO; testnet-only evidence, no Mainnet execution.**
+
+### Reused evidence; do not rerun
+
+- The isolated Order 1 refund dispatch and buyer receipt, precise full-message Cell/body/amount/LT, authenticated historical shard, pinned Masterchain ancestry and exact Masterchain shard descriptor have been established in successful read-only workflows, including [#46820987568](https://github.com/jill0010/ton-marketplace/actions/runs/46820987568). Preserve these outcomes and their scope.
+- The historic ActionPhase reports exactly one action, one message and result code 0, committing to action-list hash `793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683`. An offline native message-action hypothesis produced `715fc21bc9d57c9a06e9f19bc1ae72cc79ce9a8e2af2deb755792ea3faba5993`; 0–255 candidate modes and five finalized-message/pre-action candidates did not match. This is **not** an authenticated historical TVM c5 preimage. No signing approval follows from it.
+
+### S08 remaining release blockers — priorities
+
+1. **F03-01 (OPEN):** independent 3/3 operator custody, separately reviewed immutable settlement evidence, independent detached signatures and accountable approval. The historical Vault's stored pre-send message template hash differs from the finalized outbound message hash. Distinguish the two in the settlement statement / contract verifier; resolve the actual compatibility and evidence gate before any 3/3 approval. Do not endlessly enumerate alternate message layouts. If historical c5 replay is genuinely required by the signed-statement specification, scope it as one explicit dependency with a deterministic acceptance test, not a new subprogram.
+2. **F04 (CANDIDATE-ONLY):** after final production-contract code and initial-storage/configuration freeze, pin compiler inputs, five production code hashes, StateInit identities, source commit and deployment policy; historical builds do not certify a changed candidate. Avoid repeated hash-freezes before contract changes end.
+3. **F05 (FOCUSED):** preserve passing NFT buyer-ownership and historical payout/credit evidence, existing callback/bounce/compensation emulator coverage; resolve only remaining concrete high-risk code defects or operational finality requirements for future orders. A successful dispatch or getter alone is not recipient finality. Record residual unaudited risks for explicit review.
+4. **Operational release gate:** verify frontend/order-indexer/status labels, monitored failure handling, emergency pause/recovery, signer rotation/outage response, and a fresh explicit release decision. None of this authorizes Mainnet transactions.
+
+### Work limit and decision
+
+Stop repetitive Hash/serialization scans, duplicate archival work, historical purchase replays, and unnecessary Testnet redeployment. Continue with a **bounded S08 F03/F04/F05 evidence-and-release review** of the current production contract interfaces; write code only for a demonstrated blocker. Do not close F03 or S08 by reclassifying missing proof as passed. Preserve original S01–S10 numbering and the V3 contracts. S09/Mainnet = **NO-GO** until the actual required gates are satisfied and the owner separately authorizes any applicable Mainnet action.
