@@ -1,0 +1,66 @@
+name: S08 F03 Isolated Refund Exact Transaction Locators
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f03-isolated-refund-locators.yml']
+permissions:
+  contents: read
+jobs:
+  verify-historical-transaction-hashes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Download pinned official testnet lite-client
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          c=json.load(open('testnet.json'))
+          assert c['validator']['init_block']['seqno']==58834988
+          assert c['validator']['init_block']['root_hash']=='jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk='
+          assert len(c['liteservers'])>6
+          PY
+      - name: Locate two exact refund transactions by hash and LT
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          cat > evidence/pinned-transactions.tsv <<'EOF'
+          vault 0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd 113481270000025 1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6
+          buyer 0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d 113481270000027 6037d5a92e7d2c001ae8fcf53e86b783953235d7dccce529c1771ae0a50b7347
+          EOF
+          while read -r name account lt hash; do
+            ok=false
+            for i in 6 5 7 4 0 1 2 3; do
+              log="evidence/${name}-server-${i}.log"
+              if timeout 40 ./lite-client -C testnet.json -i "$i" -t 30 -c "lasttrans $account $lt $hash 1" > "$log" 2>&1; then
+                if grep -Eq "transaction #0 from block \\(0,[0-9a-fA-F]+,[0-9]+\\)" "$log" && ! grep -Eiq 'got_last_transactions:|transaction hash mismatch|transaction lt mismatch|cannot deserialize|fatal error' "$log"; then
+                  grep -E "transaction #0 from block " "$log" | tee "evidence/$name-locator.txt"
+                  echo "$name: exact transaction hash and LT located"
+                  ok=true
+                  break
+                fi
+              fi
+              if grep -Eiq 'transaction hash mismatch|transaction lt mismatch|got_last_transactions:.*mismatch' "$log"; then
+                cat "$log"
+                exit 1
+              fi
+            done
+            if [ "$ok" != true ]; then
+              echo "FAIL: historical transaction hash binding unavailable: $name"
+              exit 1
+            fi
+          done < evidence/pinned-transactions.tsv
+          echo 'PASS: two exact refund transaction locators discovered; full block inclusion not yet verified.'
+          echo 'NOT YET PROVEN: trusted Masterchain-to-shard cryptographic inclusion/ancestry.'
+      - name: Archive complete client logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f03-isolated-refund-locators
+          path: evidence/
+          if-no-files-found: warn
