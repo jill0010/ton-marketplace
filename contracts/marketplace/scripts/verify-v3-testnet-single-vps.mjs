@@ -6,7 +6,7 @@ import {readFileSync,statSync} from "node:fs";
 import {createPrivateKey,createPublicKey} from "node:crypto";
 import {isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
-const BASE="/etc/ton-v3-testnet-";
+const BASE="ton-v3-testnet-";
 const HEX=/^[0-9a-f]{64}$/;
 const PKCS8=Buffer.from("302e020100300506032b657004220420","hex");
 const requiredRelay=["V3_RELAY_ADMIN_TOKEN","V3_RELAY_SIGNER_0_TOKEN",
@@ -38,12 +38,11 @@ function checkedSecret(value,path,key){
  if(typeof value!=="string"||value.length<32||/\s/.test(value)||value.includes("..."))
   fail("missing/placeholder token "+key+" in "+path);
 }
-export function verifySingleVpsConfiguration({
- root="/etc"
-}={}){
+export function verifySingleVpsConfiguration(){
+ const root="/etc";
  if(process.platform!=="linux"||process.getuid?.()!==0)
   fail("run on Debian VPS as root");
- const conf=(part)=>root+"/"+BASE.slice(5)+part;
+ const conf=(part)=>root+"/"+BASE+part;
  const relayDir=conf("relay"),settlementDir=conf("settlement");
  const rel=env(relayDir+"/service.env");
  for(const key of requiredRelay)
