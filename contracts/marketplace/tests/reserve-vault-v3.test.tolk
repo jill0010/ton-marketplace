@@ -141,7 +141,7 @@ fun productionReserveStatement(
         .storeCoins(grams("0.2"))
         .endCell();
     val operation = beginCell().storeUint(operationId, 64).storeUint(queryId, 64).endCell();
-    val dispatch = beginCell().storeUint(4, 256).storeUint(dispatchMessageHash, 256).endCell();
+    val dispatch = beginCell().storeUint(4, 256).storeUint(5, 256).storeUint(dispatchMessageHash, 256).endCell();
     val result = beginCell()
         .storeUint(outcome, 8)
         .storeUint(6, 256)
@@ -153,7 +153,7 @@ fun productionReserveStatement(
         .endCell();
     return beginCell()
         .storeUint(0x56523301, 32)
-        .storeUint(1, 16)
+        .storeUint(2, 16)
         .storeInt(networkGlobalId, 32)
         .storeRef(identity)
         .storeRef(operation)
