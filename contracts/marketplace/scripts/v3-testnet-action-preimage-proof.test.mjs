@@ -31,13 +31,17 @@ function dispatchTx(actionHash,actions=1,messages=1){
 }
 const root=list();
 const tx=dispatchTx(root.hash().toString("hex"));
+const wrappedTemplate=beginCell().storeRef(template).endCell();
 const args={dispatchTransactionCell:tx,actionListBoc:root.toBoc(),
- storedTemplateHash:template.hash().toString("hex"),buyer,amountNano:"200000000",
+ storedTemplateHash:wrappedTemplate.hash().toString("hex"),buyer,amountNano:"200000000",
  receiptBodyHash:body.hash().toString("hex")};
 test("exact c5 preimage and committed action list bind the Vault template but do not authorize signing",()=>{
  const v=verifyAuthenticatedRefundActionPreimage(args);
  assert.equal(v.actionListPreimageVerified,true);
  assert.equal(v.templateActionBindingVerified,true);
+ assert.equal(v.tolkOutMessageWrapperBindingVerified,true);
+ assert.equal(v.c5MessageCellHash,template.hash().toString("hex"));
+ assert.equal(v.reconstructedOutMessageCellHash,wrappedTemplate.hash().toString("hex"));
  assert.equal(v.exactOneSendActionVerified,true);
  assert.equal(v.maySign,false);
  assert.equal(v.mayBroadcast,false);
@@ -63,4 +67,14 @@ test("rejects unsupported mode, extra action and inconsistent action phase",()=>
 test("rejects empty or malformed historical c5 evidence",()=>{
  for(const actionListBoc of [Buffer.alloc(0),Buffer.from("not boc")])
   assert.throws(()=>verifyAuthenticatedRefundActionPreimage({...args,actionListBoc}));
+});
+
+test("rejects raw c5 message hash used as the stored OutMessage.toCell hash",()=>{
+ assert.throws(()=>verifyAuthenticatedRefundActionPreimage({...args,
+  storedTemplateHash:template.hash().toString("hex")}),/wrapped as Tolk OutMessage/);
+});
+test("rejects a different wrapper even if the c5 transaction commitment matches",()=>{
+ const other=beginCell().storeBit(true).storeRef(template).endCell();
+ assert.throws(()=>verifyAuthenticatedRefundActionPreimage({...args,
+  storedTemplateHash:other.hash().toString("hex")}),/wrapped as Tolk OutMessage/);
 });
