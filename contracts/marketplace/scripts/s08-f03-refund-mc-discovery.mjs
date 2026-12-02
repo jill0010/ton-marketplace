@@ -58,14 +58,17 @@ async function main(){
     if(index===6)console.log('F03_MC_ACCOUNT_DIAGNOSTIC: '+b.seqno+' '+log.split('\\n').filter(x=>/error|failed|invalid|cannot|block handle|not in db|usage|unknown|argument/i.test(x)).slice(-4).join(' | ').slice(0,600));
     continue;
    }
-   // Official Lite Client may ignore the requested historical block and
-   // silently read the latest account state. Never accept such output.
-   const normalized=log.replace(/\\x1b\\[[0-9;]*m/g,'');
-   const reported=[...normalized.matchAll(/(?:BLK#1 = |with respect to blocks )(\\(-1,8000000000000000,\\d+\\):[0-9a-f]{64}:[0-9a-f]{64})/gi)];
+   // A Lite Client success is not proof that historical block selection worked.
+   // Parse actual returned block IDs (not merely the requested CLI argument).
+   const normalized=log.replace(/\x1b\[[0-9;]*m/g,'');
+   const blockRe='\\(-1,8000000000000000,\\d+\\):[0-9a-f]{64}:[0-9a-f]{64}';
+   const returned=normalized.match(new RegExp('with respect to blocks ('+blockRe+') and','i'));
+   const listed=normalized.match(new RegExp('BLK#1 = ('+blockRe+')','i'));
+   const actual=returned?.[1]??listed?.[1]??null;
    const requested=mc.toUpperCase();
-   if(reported.length!==1||reported[0][1].toUpperCase()!==requested){
-    if(index===6)console.log('F03_HISTORICAL_MC_NOT_HONORED: '+b.seqno+' reported='+(reported.map(v=>v[1]).join(','))+' requested='+mc);
-    // Same endpoint semantics across servers; do not repeat this false proof.
+   if(!actual||actual.toUpperCase()!==requested){
+    if(index===6)console.log('F03_HISTORICAL_MC_NOT_HONORED: '+b.seqno+' returned='+(actual??'ABSENT')+' requested='+mc);
+    // Do not accept a successful getaccount call that fell back to latest state.
     break;
    }
    const match=[...normalized.matchAll(/with respect to blocks \\(-1,8000000000000000,(\\d+)\\):[0-9a-f]{64}:[0-9a-f]{64} and \\(0,8000000000000000,(\\d+)\\):[0-9a-f]{64}:[0-9a-f]{64}/gi)];
