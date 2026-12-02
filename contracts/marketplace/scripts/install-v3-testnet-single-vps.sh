@@ -92,3 +92,37 @@ systemctl daemon-reload
 echo "Five service definitions installed. No service started; signing and broadcasting remain disabled."
 echo "Populate each service.env, relay public keys, and worker.json before enabling any service."
 echo "Read-only activation preflight: $node $repo/contracts/marketplace/scripts/verify-v3-testnet-single-vps.mjs"
+
+# Explicit local configuration mode; never enable signing or broadcasting.
+if [[ "${1:-}" == "--configure-review" ]]; then
+  "$node" --input-type=module <<'NODE'
+import {readFileSync,writeFileSync,renameSync,chownSync,chmodSync} from "node:fs";
+import {randomBytes,createPrivateKey,createPublicKey} from "node:crypto";
+import {execFileSync} from "node:child_process";
+const keys=["ca7a36e92d25f94e480c2fcc2ea9a275a2e24d86bae9f0ff008dbcedaec7beb1","bf53171515a6fdd03448391d4a97882dae78b582bfdcfbbe720ffbca6d9a11b3","2f5f127c63a371873b347b324cb600aa5abe7ea5aa6de909956b8f58ac45c427"];
+const prefix="ton-v3-testnet-";
+for(let i=0;i<3;i++){
+ const seed=readFileSync("/etc/"+prefix+"signer-"+i+"/seed.hex","utf8").trim();
+ if(!/^[0-9a-f]{64}$/i.test(seed))throw Error("Invalid seed format at index "+i);
+ const priv=createPrivateKey({key:Buffer.from("302e020100300506032b657004220420"+seed,"hex"),format:"der",type:"pkcs8"});
+ const pub=createPublicKey(priv).export({format:"der",type:"spki"}).subarray(-32).toString("hex");
+ if(pub!==keys[i])throw Error("Registered key mismatch at index "+i);
+}
+const admin=randomBytes(32).toString("hex"),tokens=keys.map(()=>randomBytes(32).toString("hex"));
+function put(role,file,data){
+ const user=prefix+role,p="/etc/"+user+"/"+file;
+ const gid=Number(execFileSync("id",["-g",user],{encoding:"utf8"}).trim());
+ const tmp=p+".new";
+ writeFileSync(tmp,data,{mode:0o600,flag:"wx"});
+ chownSync(tmp,0,gid);chmodSync(tmp,0o640);renameSync(tmp,p);
+}
+put("relay","public-keys.json",JSON.stringify(keys)+"\n");
+put("relay","service.env",["V3_RELAY_ADMIN_TOKEN="+admin,...tokens.map((t,i)=>"V3_RELAY_SIGNER_"+i+"_TOKEN="+t),"V3_RELAY_PUBLIC_KEYS_FILE=/etc/"+prefix+"relay/public-keys.json","V3_RELAY_DB_FILE=/var/lib/"+prefix+"relay/tasks.json"].join("\n")+"\n");
+for(let i=0;i<3;i++){
+ put("signer-"+i,"service.env","V3_SIGNER_RELAY_TOKEN="+tokens[i]+"\n");
+ put("signer-"+i,"worker.json",JSON.stringify({networkGlobalId:-3,signerIndex:i,mode:"single-vps-testnet-review"})+"\n");
+}
+put("settlement","service.env","V3_RELAY_ADMIN_TOKEN="+admin+"\n");
+console.log("Local relay and signer review configuration generated. Settlement marketplace configuration remains required. No services started.");
+NODE
+fi
