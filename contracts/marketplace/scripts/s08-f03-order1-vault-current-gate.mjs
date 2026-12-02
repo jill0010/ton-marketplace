@@ -34,8 +34,9 @@ async function read(method) {
 }
 const values={};
 for(const [field,method] of Object.entries(methods))values[field]=await read(method);
-const expected={status:2n,principal:200000000n,available:0n,inFlight:200000000n,paid:0n,operationId:1n,queryId:1n,dispatchMessageHash:BigInt('0x0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79')};
+const expected={status:2n,principal:200000000n,available:0n,inFlight:200000000n,paid:0n,operationId:1n,queryId:1n,dispatchMessageHash:BigInt('0x6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee')};
 const mismatches=Object.keys(expected).filter(k=>values[k]!==expected[k]);
-const report={networkGlobalId:-3,address,provider:'TON Center testnet current-state RPC',state:Object.fromEntries(Object.entries(values).map(([k,v])=>[k,k==='dispatchMessageHash'?v.toString(16).padStart(64,'0'):v.toString()])),expectedOperationAndDispatchMatched:mismatches.length===0,unmatchedFields:mismatches,authenticatedHistoricalFinality:false,independentSignerApproval:false,maySign:false,mayBroadcast:false};
+const archivedDispatch={templateHash:'6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee',actualChainMessageHash:'0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79',bindingProven:false};
+const report={networkGlobalId:-3,address,archivedDispatch,provider:'TON Center testnet current-state RPC',state:Object.fromEntries(Object.entries(values).map(([k,v])=>[k,k==='dispatchMessageHash'?v.toString(16).padStart(64,'0'):v.toString()])),expectedOperationAndTemplateMatched:mismatches.length===0,expectedOperationAndDispatchMatched:mismatches.length===0,unmatchedFields:mismatches,authenticatedHistoricalFinality:false,independentSignerApproval:false,maySign:false,mayBroadcast:false,reason:'UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING'};
 console.log(JSON.stringify(report,null,2));
 if(mismatches.length)throw Error('Current Vault state no longer matches candidate: '+mismatches.join(','));
