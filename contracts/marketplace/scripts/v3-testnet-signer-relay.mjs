@@ -4,22 +4,18 @@ import http from "node:http";
 import {readFileSync, writeFileSync, renameSync, openSync, closeSync, existsSync} from "node:fs";
 import {resolve} from "node:path";
 import {timingSafeEqual, createHash} from "node:crypto";
-import {Cell} from "@ton/core";
 import {aggregateQuorum} from "./v3-independent-signing.mjs";
+import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 const cap=64*1024;
 const hex=/^[0-9a-f]{64}$/;
 function tokenMatch(actual, expected) {
   if (typeof actual!=="string"||typeof expected!=="string"||expected.length<32) return false;
   return timingSafeEqual(createHash("sha256").update(actual).digest(),createHash("sha256").update(expected).digest());
 }
-function statementFromBoc(boc) {
-  if(typeof boc!=="string"||boc.length>8192||! /^[A-Za-z0-9+/]+={0,2}$/.test(boc)) throw Error("invalid BOC");
-  const cells=Cell.fromBoc(Buffer.from(boc,"base64"));
-  if(cells.length!==1) throw Error("invalid root count");
-  const s=cells[0].beginParse();
-  if(s.loadUint(32)!==0x56523301||s.loadUint(16)!==1||s.loadInt(32)!==-3) throw Error("testnet-only statement");
-  for(let i=0;i<4;i++) s.loadRef();s.endParse();
-  return cells[0];
+function statementFromBoc(boc, now) {
+  // Share the strict decoder with the signer; support schema 2 without
+  // relaxing network, commitment or expiry validation.
+  return inspectTestnetStatementBoc(boc, now).cell;
 }
 export function createRelay({tokens,trustedKeys,storagePath,now=()=>Math.floor(Date.now()/1000)}) {
   if(!Array.isArray(trustedKeys)||trustedKeys.length!==3||new Set(trustedKeys).size!==3||trustedKeys.some(k=>!hex.test(k))) throw Error("3 pinned public keys required");
@@ -53,7 +49,7 @@ export function createRelay({tokens,trustedKeys,storagePath,now=()=>Math.floor(D
       let body="";for await(const chunk of req){body+=chunk;if(body.length>cap) throw Error("body too large");}
       const data=JSON.parse(body);
       if(url.pathname==="/tasks"&&who==="admin"){
-        const statement=statementFromBoc(data.statementBoc);
+        const statement=statementFromBoc(data.statementBoc, now());
         const hash=statement.hash().toString("hex");
         if(hash!==data.statementHash||!hex.test(hash)) throw Error("statement mismatch");
         const root=statement.beginParse();root.loadUint(32);root.loadUint(16);root.loadInt(32);root.loadRef();root.loadRef();root.loadRef();
@@ -86,7 +82,7 @@ export function createRelay({tokens,trustedKeys,storagePath,now=()=>Math.floor(D
         if(!hex.test(data.id)||!db.tasks[data.id]) throw Error("unknown task");
         const task=db.tasks[data.id];
         if(task.expiresAt<=now()) throw Error("expired task");
-        const statement=statementFromBoc(task.statementBoc);
+        const statement=statementFromBoc(task.statementBoc, now());
         const packets=[0,1,2].map(i=>task.packets[i]);
         if(packets.some(p=>!p)) throw Error("missing signatures");
         const bundle=aggregateQuorum(statement,trustedKeys,packets);
