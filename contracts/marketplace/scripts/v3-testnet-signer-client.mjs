@@ -6,7 +6,7 @@ import {resolve} from "node:path";
 import {inspectTestnetStatementBoc,assertApprovedStatement} from "./v3-testnet-statement-inspect.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
 import {corroborateSignerStatement} from "./v3-testnet-signer-evidence.mjs";
-import {inspectHistoricalRefundEvidence,readHistoricalRefundEvidenceFile} from "./v3-testnet-local-evidence-gate.mjs";
+import {inspectHistoricalRefundEvidence,inspectIndependent3of3SettlementEvidence,readHistoricalRefundEvidenceFile} from "./v3-testnet-local-evidence-gate.mjs";
 const [indexArg,serverUrl,privateSeedPath,approvalPath,evidencePath]=process.argv.slice(2);
 const index=Number(indexArg);
 if(!/^[012]$/.test(indexArg??"")||!serverUrl||!privateSeedPath||!approvalPath||!evidencePath||process.argv.length!==7) {
@@ -36,7 +36,13 @@ assertApprovedStatement(inspected,approval,index);
 // coordinator's BOC. This remains a read-only comparison, NOT a substitute
 // for independent proof verification, key custody or human review.
 const localEvidence=readHistoricalRefundEvidenceFile(resolve(evidencePath));
-const checked=inspectHistoricalRefundEvidence(target.statementBoc,approval,localEvidence,index);
+// A schema-2 independent deployment may never fall back to a historical
+// schema-1 fixture, even when its transaction fields happen to match.
+// The schema-2 gate fails closed until independent finality/action proof is
+// implemented and approved. This decision happens before private-key access.
+const checked=inspected.schemaVersion===2
+  ?inspectIndependent3of3SettlementEvidence(target.statementBoc,approval,localEvidence,index)
+  :inspectHistoricalRefundEvidence(target.statementBoc,approval,localEvidence,index);
 if(!checked.historicalEvidenceFieldsMatched||checked.maySign!==false||
    checked.cryptographicProofRevalidatedLocally!==false||checked.independentCustodyVerified!==false)
   throw Error("Local testnet evidence gate not satisfied");
