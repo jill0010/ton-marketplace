@@ -39,9 +39,9 @@ function checkedSecret(value,path,key){
   fail("missing/placeholder token "+key+" in "+path);
 }
 export function verifySingleVpsConfiguration({
- root="/etc",allowUnprivileged=false
+ root="/etc"
 }={}){
- if(!allowUnprivileged&&(process.platform!=="linux"||process.getuid?.()!==0))
+ if(process.platform!=="linux"||process.getuid?.()!==0)
   fail("run on Debian VPS as root");
  const conf=(part)=>root+"/"+BASE.slice(5)+part;
  const relayDir=conf("relay"),settlementDir=conf("settlement");
