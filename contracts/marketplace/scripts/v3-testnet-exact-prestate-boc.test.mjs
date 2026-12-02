@@ -13,7 +13,7 @@ test("a candidate account root cannot be accepted from its declared SHA or a JSO
  },candidate),/Invalid block bytes|Block file hash mismatch/);
 });
 
-test("account BOC can never be authenticated by a supplied matching hash alone",()=>{
+test("unverified block bytes reject a forged account authentication claim",()=>{
  const candidate=beginCell().storeUint(0x72656675,32).endCell().toBoc();
  assert.throws(()=>verifyExactPrestateBoc(Buffer.alloc(0),{
   account:"0:"+"11".repeat(32),lt:"1",hash:"aa".repeat(32),
