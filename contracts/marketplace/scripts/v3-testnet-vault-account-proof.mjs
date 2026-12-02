@@ -18,6 +18,9 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
  if(s.schemaVersion!==2||s.networkGlobalId!==-3||
     !Number.isSafeInteger(proof?.masterchainSeqno)||
     proof.masterchainSeqno<s.masterchainSeqno||
+    proof.transactionLt===undefined||
+    typeof proof.transactionHash!=="string"||
+    !/^[0-9a-f]{64}$/.test(proof.transactionHash)||
     !local||![local.binary,local.config,local.blockFile,local.accountBocFile]
       .every(p=>typeof p==="string"&&isAbsolute(p)))
   throw Error("Pinned testnet account proof and absolute local files required");
@@ -68,9 +71,7 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
     proof.subsequentTransactionsExcluded===true||
     local.latestVaultStateVerified===true)
   throw Error("Untrusted latest-state assertion: authenticated current account proof required");
- if(proof.transactionLt===undefined||typeof proof.transactionHash!=="string"||
-    !/^[0-9a-f]{64}$/.test(proof.transactionHash))
-  throw Error("Exact Vault transaction locator required");
+
  return Object.freeze({
   statementHash:s.statementHash,vault:s.vault,
   transactionHash:transactionCell.hash().toString("hex"),
