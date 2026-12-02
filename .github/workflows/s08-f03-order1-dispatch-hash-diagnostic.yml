@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/s08-f03-order1-dispatch-hash-diagnostic.yml'
       - 'contracts/marketplace/scripts/v3-testnet-dispatch-hash-diagnostic.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-order1-native-template.tolk'
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +46,44 @@ jobs:
           JS
           echo 'NO_SIGNING_OR_BROADCAST: true'
           echo 'F03_01_AND_S09_REMAIN_BLOCKED: true'
+      - name: Reconstruct exact refund template using native Tolk serialization
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+      - name: Compare Tolk template hash to archived Vault getter (no chain writes)
+        env:
+          F03_TESTNET_BUYER_ADDRESS: "0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d"
+        run: |
+          set -euo pipefail
+          (cd contracts/marketplace && acton script scripts/s08-f03-order1-native-template.tolk) | tee evidence/native-tolk-refund-template.log
+          sha256sum contracts/marketplace/scripts/s08-f03-order1-native-template.tolk > evidence/native-tolk-source-sha256.txt
+          node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          const log=readFileSync('evidence/native-tolk-refund-template.log','utf8');
+          const extract=name=>{
+            const match=new RegExp(name+':\\s*([0-9]+)').exec(log);
+            if(!match)throw Error('Native Tolk hash missing: '+name);
+            const n=BigInt(match[1]);
+            if(n<=0n||n>=(1n<<256n))throw Error('Native Tolk hash outside uint256');
+            return n.toString(16).padStart(64,'0');
+          };
+          const template=extract('F03_NATIVE_TEMPLATE_HASH_DECIMAL');
+          const body=extract('F03_NATIVE_REFUND_BODY_HASH_DECIMAL');
+          if(!log.includes('F03_NATIVE_SETTLEMENT_RELEASE: NO_GO'))throw Error('Native NO_GO marker missing');
+          const expectedTemplate='6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee';
+          const expectedBody='d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413';
+          const report={
+            networkGlobalId:-3,source:'native Tolk createMessage().toCell()',
+            nativeTemplateHash:template,archivedVaultTemplateHash:expectedTemplate,
+            nativeTemplateMatchesVault:template===expectedTemplate,
+            nativeBodyHash:body,archivedBodyHash:expectedBody,
+            nativeBodyMatchesArchived:body===expectedBody,
+            actionPhaseAuthenticated:false,cryptographicTemplateToChainBindingProven:false,
+            maySign:false,mayBroadcast:false,releaseGate:'NO_GO'
+          };
+          writeFileSync('evidence/native-tolk-template-assessment.json',JSON.stringify(report,null,2)+'\\n');
+          if(!report.nativeBodyMatchesArchived)throw Error('Native refund body differs from archived body');
+          console.log('F03_NATIVE_TEMPLATE_MATCHED_VAULT:',report.nativeTemplateMatchesVault);
+          console.log('F03_TEMPLATE_TO_CHAIN_BINDING_UNPROVEN: true');
+          JS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
