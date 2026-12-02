@@ -103,15 +103,18 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   }
  }
  const reconstructedPreSendCandidateFound=preSendFieldCandidates.some(c=>c.matchesStoredTemplate);
- if(templateMatched){
-  const strict=verifyAuthenticatedRefundActionPreimage({
-   dispatchTransactionCell:transactions[0],actionListBoc:raw,
-   storedTemplateHash:EXPECTED_TEMPLATE,buyer:BUYER,
-   amountNano:"200000000",receiptBodyHash:BODY
-  });
-  if(!strict.templateActionBindingVerified||strict.maySign!==false)
-   throw Error("Strict template/action verifier rejected identical template");
- }
+ // The historical on-chain template is the OutMessage.toCell() wrapper;
+ // the c5 send action commits to its inner MessageRelaxed. Verify BOTH.
+ const strict=verifyAuthenticatedRefundActionPreimage({
+  dispatchTransactionCell:transactions[0],actionListBoc:raw,
+  storedTemplateHash:EXPECTED_TEMPLATE,buyer:BUYER,
+  amountNano:"200000000",receiptBodyHash:BODY
+ });
+ if(!strict.templateActionBindingVerified||
+    strict.tolkOutMessageWrapperBindingVerified!==true||
+    !outMessageStructHashMatchesStored||strict.maySign!==false||strict.mayBroadcast!==false)
+  throw Error("Tolk OutMessage wrapper did not match authenticated historical c5 or policy");
+
  return {raw,report:{
   source:"official Acton --net testnet VM final c5",
   networkGlobalId:-3,
@@ -137,10 +140,12 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   c5FromHistoricalReplay:true,
   c5BytewiseMatchedAuthenticatedTransaction:true,
   exactOneSendActionVerified:true,
-  templateActionBindingVerified:templateMatched,
+  templateActionBindingVerified:outMessageStructHashMatchesStored,
+  tolkOutMessageWrapperBindingVerified:true,
   actionListPreimageVerified:true,
   refundDestinationAmountAndBodyVerified:true,
-  strictTemplateHashMismatch:!templateMatched,
+  strictTemplateHashMismatch:!outMessageStructHashMatchesStored,
+  directMessageHashDiffersFromWrappedTemplate:!templateMatched,
   // Action causality evidence alone does not authorize remote signers.
   independentlyReviewedSignerCustody:false,
   signerPolicyApproved:false,maySign:false,mayBroadcast:false
