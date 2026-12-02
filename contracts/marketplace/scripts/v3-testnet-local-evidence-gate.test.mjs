@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
-import {inspectHistoricalRefundEvidence,inspectIndependent3of3SettlementEvidence} from "./v3-testnet-local-evidence-gate.mjs";
+import {inspectHistoricalRefundEvidence,inspectIndependent3of3SettlementEvidence,verifyIndependentRefundChain} from "./v3-testnet-local-evidence-gate.mjs";
 
 const now=1796100000;
 const vault="0:853eb6d980aa0f8199410a6583c568327c725d4b5f3eaef904f8f92bce509c19";
@@ -60,4 +60,17 @@ test("schema-2 independent 3/3 statement rejects historical fixture and forged p
  assert.throws(()=>inspectIndependent3of3SettlementEvidence(boc,localApproval,{...evidence,proofVerified:true,templateActionBindingVerified:true,maySign:true},0,now),/INDEPENDENT_3OF3_CRYPTOGRAPHIC_PROOF_AND_TEMPLATE_ACTION_BINDING_NOT_VERIFIED/);
  assert.throws(()=>inspectIndependent3of3SettlementEvidence(boc,localApproval,{...evidence,networkGlobalId:-239},0,now),/Missing testnet evidence identity/);
  assert.throws(()=>inspectIndependent3of3SettlementEvidence(boc,{...localApproval,dispatchTemplateHash:"22".repeat(32)},evidence,0,now),/Missing template hash approval/);
+});
+
+test("independent refund chain validation requires both sides on same Masterchain anchor before proof IO",()=>{
+ const schema2=buildV3SettlementStatement({...fields,schemaVersion:2,dispatchTemplateHash:"11".repeat(32)});
+ const boc=schema2.toBoc().toString("base64");
+ const approval2={...approval,statementHash:schema2.hash().toString("hex"),dispatchTemplateHash:"11".repeat(32)};
+ const proof={networkGlobalId:-3,testnetOnly:true,
+  dispatch:{masterchainSeqno:98360221,masterchainRootHash:"aa".repeat(32),masterchainFileHash:"bb".repeat(32)},
+  receipt:{masterchainSeqno:98360221,masterchainRootHash:"cc".repeat(32),masterchainFileHash:"bb".repeat(32)}};
+ const local={binary:"/missing/lite-client",config:"/missing/config",dispatchBlockFile:"/missing/dispatch.boc",receiptBlockFile:"/missing/receipt.boc"};
+ assert.throws(()=>verifyIndependentRefundChain(boc,approval2,proof,0,local,now),/share the exact authenticated Masterchain anchor/);
+ assert.throws(()=>verifyIndependentRefundChain(boc,approval2,{...proof,receipt:null},0,local,now),/Both refund transaction evidence sides required/);
+ assert.throws(()=>verifyIndependentRefundChain(boc,{...approval2,statementHash:"22".repeat(32)},proof,0,local,now),/Missing independent signer approval/);
 });
