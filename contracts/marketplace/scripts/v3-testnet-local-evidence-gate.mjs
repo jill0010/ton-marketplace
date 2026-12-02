@@ -2,11 +2,12 @@
 // authorize unattended signing or assert independent operator custody.
 // It checks the exact locally archived read-only evidence against the
 // immutable statement, instead of accepting only an operator's boolean.
-import {readFileSync} from "node:fs";
+import {readFileSync,statSync} from "node:fs";
 import {isAbsolute} from "node:path";
 import {verifyTestnetShardAccount} from "./v3-testnet-shard-proof.mjs";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {assertExactRefundMessageCells} from "./v3-testnet-refund-message-binding.mjs";
+import {verifyAuthenticatedRefundActionPreimage} from "./v3-testnet-action-preimage-proof.mjs";
 import {inspectTestnetStatementBoc,assertApprovedStatement} from "./v3-testnet-statement-inspect.mjs";
 
 // Historic fixture anchors are evidence-specific and must never be treated
@@ -96,8 +97,29 @@ export function verifyIndependentRefundChain(statementBoc,approval,evidence,sign
  const r=verifySide(evidence.receipt,s.buyer,s.receiptTransactionHash,local.receiptBlockFile);
  const matched=assertExactRefundMessageCells(d.transactionCell,r.transactionCell,{source:s.vault,recipient:s.buyer,
   amountNano:s.principal,messageHash:s.dispatchMessageHash,receiptBodyHash:s.receiptMessageHash});
+ // c5 is a *binary preimage*, never a JSON boolean. Only an authenticated
+ // dispatch transaction can supply the action_list_hash commitment. We read
+ // c5 after both transaction proofs, and never grant signing in this adapter.
+ let action=null;
+ if(local.actionListFile!==undefined){
+  if(typeof local.actionListFile!=="string"||!isAbsolute(local.actionListFile))
+   throw Error("Absolute historical c5 proof path required");
+  const size=statSync(local.actionListFile).size;
+  if(size<1||size>131072)throw Error("Historical c5 BOC size out of bounds");
+  action=verifyAuthenticatedRefundActionPreimage({
+   dispatchTransactionCell:d.transactionCell,actionListBoc:readFileSync(local.actionListFile),
+   storedTemplateHash:s.dispatchTemplateHash,buyer:s.buyer,
+   amountNano:s.principal,receiptBodyHash:s.receiptMessageHash
+  });
+  if(action.dispatchTransactionHash!==s.dispatchTransactionHash||
+     action.templateActionBindingVerified!==true||action.maySign!==false)
+   throw Error("Historical c5 not bound to independently authenticated refund");
+ }
  return {...matched,statementHash:s.statementHash,masterchainProofVerified:true,
-  exactTransactionBlocksVerified:true,templateActionBindingVerified:false,maySign:false};
+  exactTransactionBlocksVerified:true,
+  actionListPreimageVerified:action?.actionListPreimageVerified===true,
+  templateActionBindingVerified:action?.templateActionBindingVerified===true,
+  independentCustodyVerified:false,maySign:false,mayBroadcast:false};
 }
 export function readHistoricalRefundEvidenceFile(filePath){
  if(typeof filePath!=="string"||!isAbsolute(filePath)||filePath.length>1024)throw Error("Absolute local evidence path required");
