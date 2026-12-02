@@ -2,6 +2,7 @@
 // the action_list_hash committed in an already authenticated dispatch TX.
 // This is NOT a c5 reconstruction, RPC claim, wallet approval, or signing gate.
 import {Cell,beginCell,loadMessageRelaxed,loadTransaction} from "@ton/core";
+import {assertExactRefundMessageCells} from "./v3-testnet-refund-message-binding.mjs";
 const HASH=/^[0-9a-f]{64}$/i;
 const RAW=/^0:[0-9a-f]{64}$/i;
 const SEND_MSG=0x0ec3c86d;
@@ -72,4 +73,15 @@ export function verifyAuthenticatedRefundActionPreimage({
   // An authenticated c5 preimage is one required input, not final authorization.
   independentSignerApproved:false,maySign:false,mayBroadcast:false
  };
+}
+
+// Join the committed single c5 send action to the unique exact outbound/inbound
+// message using the SAME dispatch transaction Cell. This is a read-only proof
+// component; callers must separately authenticate both transaction inclusions.
+export function verifyRefundActionToChainBinding({dispatchTransactionCell,receiptTransactionCell,actionListBoc,storedTemplateHash,source,buyer,amountNano,receiptBodyHash,actualMessageHash}) {
+ const action=verifyAuthenticatedRefundActionPreimage({dispatchTransactionCell,actionListBoc,storedTemplateHash,buyer,amountNano,receiptBodyHash});
+ const wire=assertExactRefundMessageCells(dispatchTransactionCell,receiptTransactionCell,{source,recipient:buyer,amountNano,messageHash:actualMessageHash,receiptBodyHash});
+ if(action.dispatchTransactionHash!==wire.dispatchTransactionHash||action.committedActionListHash!==wire.dispatchActionListHash||action.refundBodyHash!==wire.recipientMessageBodyHash||wire.dispatchActionCount!==1||wire.dispatchMessagesCreated!==1)
+  throw Error("Historical c5 and exact chain message commitments disagree");
+ return {...action,...wire,actionListPreimageVerified:true,templateToExactMessageBindingVerified:true,authenticatedHistoricalFinality:false,independentSignerApproved:false,maySign:false,mayBroadcast:false};
 }
