@@ -87,6 +87,11 @@ export function verifyIndependentRefundChain(statementBoc,approval,evidence,sign
    throw Error("Missing authenticated shard");
   return getExactTransactionCellFromBlock(readFileSync(file),{account,hash,lt:side.lt,shardBlock:anchor.shardBlock});
  }
+ if(!evidence.dispatch||!evidence.receipt)throw Error("Both refund transaction evidence sides required");
+ if(evidence.dispatch.masterchainSeqno!==evidence.receipt.masterchainSeqno||
+    evidence.dispatch.masterchainRootHash!==evidence.receipt.masterchainRootHash||
+    evidence.dispatch.masterchainFileHash!==evidence.receipt.masterchainFileHash)
+   throw Error("Dispatch and receipt must share the exact authenticated Masterchain anchor");
  const d=verifySide(evidence.dispatch,s.vault,s.dispatchTransactionHash,local.dispatchBlockFile);
  const r=verifySide(evidence.receipt,s.buyer,s.receiptTransactionHash,local.receiptBlockFile);
  const matched=assertExactRefundMessageCells(d.transactionCell,r.transactionCell,{source:s.vault,recipient:s.buyer,
