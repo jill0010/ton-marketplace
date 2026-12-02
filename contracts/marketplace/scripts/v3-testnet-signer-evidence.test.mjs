@@ -28,7 +28,7 @@ test("two-sided RPC evidence corroborates exact statement but never grants signe
  }});
  assert.equal(calls,1);
  assert.deepEqual(r,{statementHash:statement.hash().toString("hex"),networkGlobalId:-3,
-   corroborated:true,cryptographicFinality:false,maySign:false,reason:"INDEPENDENT_FINALITY_PROOF_REQUIRED"});
+   schemaVersion:1,dispatchTemplateHash:null,corroborated:true,cryptographicFinality:false,templateActionBindingVerified:false,maySign:false,reason:"INDEPENDENT_FINALITY_PROOF_REQUIRED"});
 });
 
 test("mismatched transfer observations, missing receipts, wrong network and missing finality stay blocked",async()=>{
@@ -50,6 +50,7 @@ test("mismatched transfer observations, missing receipts, wrong network and miss
   assert.equal(r.corroborated,false);
   assert.equal(r.maySign,false);
   assert.equal(r.cryptographicFinality,false);
+  assert.equal(r.templateActionBindingVerified,false);
   assert.equal(r.reason,"TRANSFER_EVIDENCE_MISMATCH");
  }
 });
@@ -65,4 +66,19 @@ test("expired evidence statement is rejected before asking any RPC provider",asy
  let queried=false;
  await assert.rejects(corroborateSignerStatement(boc,{now:now+301,verifyTransfer:async()=>{queried=true;return {assessment:correct};}}),/validity/);
  assert.equal(queried,false);
+});
+
+test("schema-2 template hash is not misrepresented as RPC-proven action binding",async()=>{
+ const templateHash="88".repeat(32);
+ const schema2=buildV3SettlementStatement({...fields,schemaVersion:2,dispatchTemplateHash:templateHash});
+ const r=await corroborateSignerStatement(schema2.toBoc().toString("base64"),{
+  now,verifyTransfer:async()=>({assessment:correct})
+ });
+ assert.equal(r.schemaVersion,2);
+ assert.equal(r.dispatchTemplateHash,templateHash);
+ assert.equal(r.corroborated,true);
+ assert.equal(r.templateActionBindingVerified,false);
+ assert.equal(r.cryptographicFinality,false);
+ assert.equal(r.maySign,false);
+ assert.equal(r.reason,"INDEPENDENT_FINALITY_AND_TEMPLATE_ACTION_PROOF_REQUIRED");
 });
