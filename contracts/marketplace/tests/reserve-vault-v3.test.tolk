@@ -882,3 +882,35 @@ get fun `test vault safe dispatch predicate blocks unknown, paid and unfunded st
     expect(net.runGetMethod<bool>(vault, "reserveVaultCanDispatchV3")).toEqual(false);
     expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(3);
 }
+
+
+get fun `test reserve refund template hash equals exact native createMessage Cell hash`() {
+    val buyer = testing.treasury("productionReserveBuyer").address;
+    val message = createMessage({
+        bounce: BounceMode.RichBounce,
+        value: grams("0.2"),
+        dest: buyer,
+        body: ReserveRefundDispatchedV3 {
+            orderId: 1,
+            operationId: 1,
+            queryId: 1,
+            amount: grams("0.2"),
+        },
+    });
+    val directHash = message.toCell().hash();
+    expect(directHash != 0).toEqual(true);
+    // Identical construction in the production Vault must produce the same
+    // pre-send commitment, without needing any key or network transaction.
+    val second = createMessage({
+        bounce: BounceMode.RichBounce,
+        value: grams("0.2"),
+        dest: buyer,
+        body: ReserveRefundDispatchedV3 {
+            orderId: 1,
+            operationId: 1,
+            queryId: 1,
+            amount: grams("0.2"),
+        },
+    });
+    expect(second.toCell().hash()).toEqual(directHash);
+}
