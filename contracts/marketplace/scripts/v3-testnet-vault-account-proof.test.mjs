@@ -29,3 +29,11 @@ test("older Masterchain and unsigned statement cannot authenticate current Vault
  assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction(args),/Pinned testnet account proof/);
  assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction({...args,statementBoc:"not-boc"}));
 });
+
+test("forged latest-state flags cannot substitute for authenticated account state",()=>{
+ const args={statementBoc,now,policy:{},expectedCodeHash:"aa".repeat(32),
+  proof:{masterchainSeqno:101,latestVaultStateVerified:true,subsequentTransactionsExcluded:true},
+  local:{binary:"relative",config:"relative",blockFile:"relative",accountBocFile:"relative",
+   latestVaultStateVerified:true}};
+ assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction(args),/Pinned testnet account proof/);
+});
