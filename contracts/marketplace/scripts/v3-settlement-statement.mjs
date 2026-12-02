@@ -26,9 +26,13 @@ function uint256Hash(value) {
 export function buildV3SettlementStatement({
   marketplace, vault, buyer, orderId, principal, operationId, queryId,
   dispatchTransactionHash, dispatchMessageHash, receiptTransactionHash,
+  schemaVersion = 1, dispatchTemplateHash,
   receiptMessageHash, masterchainSeqno, expiresAt, epoch, networkGlobalId = -3,
 }) {
   if (networkGlobalId !== -3 && networkGlobalId !== -239) throw new Error("Unsupported network");
+  if (schemaVersion !== 1 && schemaVersion !== 2) throw new Error("Unsupported schema");
+  if (schemaVersion === 1 && dispatchTemplateHash !== undefined) throw new Error("Template hash requires schema 2");
+  if (schemaVersion === 2 && (uint256Hash(dispatchTemplateHash) === 0n || uint256Hash(dispatchMessageHash) === 0n)) throw new Error("Missing dispatch commitment");
   const identity = beginCell()
     .storeAddress(Address.parse(marketplace))
     .storeAddress(Address.parse(vault))
@@ -40,10 +44,12 @@ export function buildV3SettlementStatement({
     .storeUint(BigInt(operationId), 64)
     .storeUint(BigInt(queryId), 64)
     .endCell();
-  const dispatch = beginCell()
+  const dispatchBuilder = beginCell()
     .storeUint(uint256FromHex(dispatchTransactionHash), 256)
-    .storeUint(uint256Hash(dispatchMessageHash), 256)
-    .endCell();
+    .storeUint(uint256Hash(dispatchMessageHash), 256);
+  // Schema 2 commits to both distinct hashes; encoding alone does not prove their binding.
+  if (schemaVersion === 2) dispatchBuilder.storeUint(uint256Hash(dispatchTemplateHash), 256);
+  const dispatch = dispatchBuilder.endCell();
   const result = beginCell()
     .storeUint(1, 8)
     .storeUint(uint256FromHex(receiptTransactionHash), 256)
@@ -55,7 +61,7 @@ export function buildV3SettlementStatement({
     .endCell();
   return beginCell()
     .storeUint(0x56523301, 32)
-    .storeUint(1, 16)
+    .storeUint(schemaVersion, 16)
     .storeInt(networkGlobalId, 32)
     .storeRef(identity)
     .storeRef(operation)
