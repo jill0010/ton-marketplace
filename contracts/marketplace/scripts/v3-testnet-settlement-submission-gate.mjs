@@ -1,7 +1,8 @@
 // S08 F03: testnet settlement submission gate.
 // This is a pure, fail-closed preflight contract. No private keys or broadcast.
 // A historical authenticated transaction post-state is NOT a live account proof.
-import {Cell} from "@ton/core";
+import {Cell,Dictionary} from "@ton/core";
+import {aggregateQuorum} from "./v3-independent-signing.mjs";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 
 const HEX=/^[0-9a-f]{64}$/;
@@ -26,6 +27,32 @@ export function inspectTestnetSettlementSubmission({assembled,proof,authorizatio
     s.marketplace!==assembled.marketplace||
     s.orderId!==assembled.orderId||s.epoch!==assembled.epoch)
   throw Error("Settlement statement and assembly identity mismatch");
+ // The relay can claim quorumVerified:true even if the embedded body
+ // contains an unrelated or forged signature bundle. Re-verify all three
+ // signatures against operator-pinned Ed25519 keys before wallet handling.
+ const trusted=authorization?.trustedKeys;
+ if(!Array.isArray(trusted)||trusted.length!==3||
+    new Set(trusted).size!==3||
+    trusted.some(k=>typeof k!=="string"||!HEX.test(k)))
+  throw Error("Three distinct pinned verifier public keys required");
+ const sigRoot=cells[0].beginParse();
+ sigRoot.loadUint(32);sigRoot.loadRef();
+ const signatures=sigRoot.loadRef();sigRoot.endParse();
+ const sigSlice=signatures.beginParse();
+ const dict=sigSlice.loadDict(Dictionary.Keys.Uint(8),Dictionary.Values.Cell());
+ sigSlice.endParse();
+ if(dict.size!==3)throw Error("Exactly three detached signatures required");
+ const packets=[0,1,2].map(index=>{
+  const cell=dict.get(index);
+  if(!cell)throw Error("Missing verifier index "+index);
+  const bits=cell.beginParse();
+  const signature=bits.loadBuffer(64).toString("hex");
+  bits.endParse();
+  return {index,signature,publicKey:trusted[index],statementHash:s.statementHash};
+ });
+ const recomputed=aggregateQuorum(statement,trusted,packets);
+ if(!recomputed.hash().equals(signatures.hash()))
+  throw Error("Quorum body differs from locally verified signatures");
  // The wallet must be the same testnet wallet allowed by ReserveVaultV3.
  // No client-supplied authorization boolean can substitute for that binding.
  if(!authorization||authorization.networkGlobalId!==-3||
