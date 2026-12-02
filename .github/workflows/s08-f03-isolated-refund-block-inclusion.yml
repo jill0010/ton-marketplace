@@ -70,6 +70,16 @@ jobs:
           console.log('F03_ORDER1_CHAIN_ACTION_COUNT: '+refund.dispatchActionCount);
           console.log('F03_ORDER1_CHAIN_MESSAGES_CREATED: '+refund.dispatchMessagesCreated);
           console.log('F03_ORDER1_CHAIN_ACTION_RESULT_CODE: '+refund.dispatchActionResultCode);
+          // Production Vault refund dispatch emits one SENDRAWMSG action.
+          // Constrain any future reconstructed action list to this exact
+          // observed shape. Counts alone never establish preimage identity.
+          if(refund.dispatchActionCount!==1||
+             refund.dispatchMessagesCreated!==1||
+             refund.dispatchActionResultCode!==0)
+            throw Error('Historical refund action shape differs from production one-message dispatch');
+          if(refund.dispatchActionListHash!=='793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683')
+            throw Error('Historical refund action list hash changed');
+          console.log('F03_ORDER1_SINGLE_SEND_ACTION_SHAPE_MATCHED: true');
           console.log('F03_ORDER1_CHAIN_ACTION_LIST_PREIMAGE_VERIFIED: false');
           if(refund.dispatchTransactionHash!==rows[0][3]||
              refund.receiptTransactionHash!==rows[1][3]||
