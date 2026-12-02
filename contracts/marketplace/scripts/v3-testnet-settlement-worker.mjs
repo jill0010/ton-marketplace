@@ -30,7 +30,15 @@ async function assemble(id){
  try{
   writeFileSync(out+"/"+id+".json",JSON.stringify(record),{flag:"wx",mode:0o600});
   console.log("Testnet quorum verified and prepared "+id);
- }catch(e){if(e.code!=="EEXIST")throw e;}
+ }catch(e){
+  if(e.code!=="EEXIST")throw e;
+  const existing=JSON.parse(readFileSync(out+"/"+id+".json","utf8"));
+  if(existing.statementHash!==record.statementHash||
+     existing.bodyBoc!==record.bodyBoc||
+     existing.vault!==record.vault||
+     existing.marketplace!==record.marketplace)
+    throw Error("Existing settlement assembly conflicts with verified 3/3 quorum");
+ }
 }
 for(;;){
  try{
