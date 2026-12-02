@@ -61,6 +61,17 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   }catch{}
  }
  const candidateStoredHashMatch=relaxedVariants.some(x=>x.hash===EXPECTED_TEMPLATE);
+ // The stored hash is produced before .send(), using refundMessage.toCell().
+ // Test *only* the exact same parsed fields under valid MessageRelaxed storage
+ // layouts; every candidate must preserve recipient, amount and message body.
+ const serializationLayouts=[];
+ for(const forceRef of [true,false]){
+  try{
+   const c=beginCell().store(storeMessageRelaxed(send,{forceRef})).endCell();
+   serializationLayouts.push({forceRef,hash:c.hash().toString("hex")});
+  }catch(e){serializationLayouts.push({forceRef,error:String(e.message)});}
+ }
+ const encodingOnlyStoredHashMatch=serializationLayouts.some(x=>x.hash===EXPECTED_TEMPLATE);
  if(templateMatched){
   const strict=verifyAuthenticatedRefundActionPreimage({
    dispatchTransactionCell:transactions[0],actionListBoc:raw,
@@ -81,6 +92,8 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   canonicalMessageRelaxedMatchesStoredHash:canonicalActionHash===EXPECTED_TEMPLATE,
   diagnosticsRelaxedVariants:relaxedVariants,
   candidateStoredHashMatch,
+  serializationLayouts,
+  encodingOnlyStoredHashMatch,
   exactActionAndCanonicalMessageRelaxedSameHash:canonicalActionHash===actionTemplateHash,
   actionSendTemplateMatchesStoredHash:templateMatched,
   buyer:BUYER,amountNano:"200000000",receiptBodyHash:BODY,
