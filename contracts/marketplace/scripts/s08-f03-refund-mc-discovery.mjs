@@ -33,7 +33,7 @@ async function main(){
  if(!t||!Number.isInteger(ts)||ts<1700000000)throw Error('Cannot locate pinned refund timestamp from TonAPI');
  console.log('F03_REFUND_DISPATCH_UNIX_TIME: '+ts);
  writeFileSync('evidence/refund-time.txt',String(ts)+'\n');
- const offsets=[-10,0,4,12];
+ const offsets=[0];
  const tried=new Set();
  for(const delta of offsets){
   const url=new URL('https://testnet.toncenter.com/api/v2/lookupBlock');
