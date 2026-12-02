@@ -18,8 +18,17 @@ test("cannot convert relayed JSON or RPC getters into an authenticated Vault sta
    shardDescriptorChecked:true,latestVaultStateVerified:true},
   local:{binary:"relative",config:"relative",blockFile:"relative",accountBocFile:"relative"}};
  assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction(args),/Pinned testnet account proof/);
+ // Missing transaction location must fail BEFORE Lite Client I/O.
  assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction({
   ...args,local:{binary:"/fake/lite-client",config:"/fake/config",
+   blockFile:"/fake/block.boc",accountBocFile:"/fake/account.boc"}
+ }),/Pinned testnet account proof/);
+ // A syntactically valid transaction locator reaches the independently
+ // pinned local Lite Client, which must refuse the nonexistent binary.
+ assert.throws(()=>verifyVaultPostStateAtAuthenticatedTransaction({
+  ...args,
+  proof:{...args.proof,transactionHash:"44".repeat(32),transactionLt:"1"},
+  local:{binary:"/fake/lite-client",config:"/fake/config",
    blockFile:"/fake/block.boc",accountBocFile:"/fake/account.boc"}
  }),/ENOENT|Untrusted|Local/);
 });
