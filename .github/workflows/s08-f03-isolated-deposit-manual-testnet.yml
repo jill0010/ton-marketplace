@@ -1,0 +1,31 @@
+# Register the manual Stage 5 TESTNET workflow in GitHub Actions without
+# making any transaction-capable job executable from the default branch.
+name: S08 F03 Isolated NFT Deposit (Manual Testnet Step 5)
+on:
+  workflow_dispatch:
+    inputs:
+      approve_one_nft_deposit:
+        description: 'Authorize ONE pinned TESTNET NFT transfer to Escrow for product 1 and query 20261201.'
+        required: true
+        type: boolean
+        default: false
+      acknowledge_no_retry:
+        description: 'Never retry an uncertain NFT transfer. Recovery is strictly read-only.'
+        required: true
+        type: boolean
+        default: false
+      confirm_no_purchase_or_mainnet:
+        description: 'NFT deposit only; no purchase, settlement or mainnet.'
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  refuse-default-branch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Refuse funded transaction on default branch
+        run: |
+          echo '::error::Default branch is dispatch registration only. Select feature/reserve-refund-v3-audit for the strictly gated TESTNET-only workflow.'
+          exit 1
