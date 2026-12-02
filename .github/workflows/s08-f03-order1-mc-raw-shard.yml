@@ -33,30 +33,57 @@ jobs:
           v=json.load(open('testnet.json'))['validator']['init_block']
           assert (v['workchain'],v['seqno'],v['root_hash'],v['file_hash'])==(-1,58834988,'jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=','iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=')
           PY
-      - name: Obtain historical MC block bytes and compare exact refund shard head
+      - name: Find exact historical MC shard head using authenticated block bytes
         run: |
           set -euo pipefail
           mkdir -p evidence/db
-          mc='(-1,8000000000000000,101666016):7A72C04182B333AE4F871683923886161A407B5C09725B701F72638DC3549022:59D9F522E2C7BCB508C07F0B4E6E9CF86DDF38D9F4729D0B95F02ADB0AAFB539'
           shard='(0,8000000000000000,106856247):CA096ED62A288639F7553BBD68AD19B911D32F7A2346CBD3AEDDA7BFE74A7648:1BC45F95DC1FE920D794089FF2090BF83D534FE25961AFD67485618041A589B9'
-          printf 'MC=%s\nSHARD=%s\n' "$mc" "$shard" > evidence/identities.txt
-          for i in 6 5 7 4 0 1 2 3; do
-            timeout 45 ./lite-client -C testnet.json -D "$PWD/evidence/db" -i "$i" -t 35 -c "getblock $mc" > "evidence/server-$i-getblock.log" 2>&1 || true
-            find evidence/db -type f -exec sha256sum {} + > evidence/files.txt
-            if grep -iq '^59d9f522e2c7bcb508c07f0b4e6e9cf86ddf38d9f4729d0b95f02adb0aafb539 ' evidence/files.txt; then break; fi
-          done
-          file="$(grep -i '^59d9f522e2c7bcb508c07f0b4e6e9cf86ddf38d9f4729d0b95f02adb0aafb539 ' evidence/files.txt | head -n1 | cut -c67-)"
-          if [ -z "$file" ]; then echo 'HISTORICAL_MC_BYTES_UNAVAILABLE'; exit 1; fi
-          export BLOCK_FILE="$file" MC_BLOCK="$mc" SHARD_BLOCK="$shard"
-          node --input-type=module <<'JS' | tee evidence/descriptor.json
+          export SHARD_BLOCK="$shard"
+          # The first (101666016) byte-verified MC candidate referenced shard
+          # 106856248: search the immediately preceding MC blocks, not newer ones.
+          matched=false
+          for seq in 101666015 101666014 101666013 101666012 101666011 101666010 101666009 101666008 101666007 101666006; do
+            mc=''
+            for i in 6 5 7 4 0 1 2 3; do
+              log="evidence/lookup-$seq-server-$i.log"
+              timeout 25 ./lite-client -C testnet.json -i "$i" -t 17 -c "byseqno -1 8000000000000000 $seq" > "$log" 2>&1 || true
+              mc="$(grep -Eoi "\\(-1,8000000000000000,$seq\\):[A-F0-9]{64}:[A-F0-9]{64}" "$log" | head -n1 || true)"
+              if [ -n "$mc" ]; then break; fi
+            done
+            if [ -z "$mc" ]; then echo "NO_MC_LOOKUP_FOR=$seq"; continue; fi
+            printf 'CANDIDATE_MC=%s\\n' "$mc"
+            digest="$(printf '%s' "$mc" | awk -F: '{print tolower($NF)}')"
+            for i in 6 5 7 4 0 1 2 3; do
+              timeout 35 ./lite-client -C testnet.json -D "$PWD/evidence/db" -i "$i" -t 26 -c "getblock $mc" > "evidence/block-$seq-server-$i.log" 2>&1 || true
+              find evidence/db -type f -exec sha256sum {} + > evidence/files.txt
+              if grep -iq "^$digest " evidence/files.txt; then break; fi
+            done
+            file="$(grep -i "^$digest " evidence/files.txt | head -n1 | cut -c67- || true)"
+            if [ -z "$file" ]; then echo "MC_BYTES_UNAVAILABLE=$seq"; continue; fi
+            export BLOCK_FILE="$file" MC_BLOCK="$mc"
+            if node --input-type=module <<'JS' > "evidence/descriptor-$seq.json" 2>&1
           import {readFileSync} from 'node:fs';
           import {verifyRefundShardDescriptor} from './contracts/marketplace/scripts/v3-testnet-mc-shard-descriptor.mjs';
           const r=verifyRefundShardDescriptor(readFileSync(process.env.BLOCK_FILE),process.env.MC_BLOCK,process.env.SHARD_BLOCK);
           console.log(JSON.stringify(r,null,2));
-          if(!r.exactDescriptorMatched)throw Error('Exact refund shard not in this Masterchain candidate');
-          if(r.masterchainProofVerified!==false||r.maySign!==false)throw Error('Unexpected proof escalation');
+          if(!r.exactDescriptorMatched)process.exitCode=2;
+          if(r.masterchainProofVerified!==false||r.maySign!==false)throw Error('Unexpected authentication or signing privilege');
           JS
-          echo 'SHARD_DESCRIPTOR_RAW_BYTES_MATCH: true'
+            then
+              printf '%s\\n' "$mc" > evidence/exact-mc.txt
+              echo "EXACT_REFUND_SHARD_IN_RAW_MC=$seq"
+              matched=true
+              break
+            else
+              echo "MC_CANDIDATE_REJECTED=$seq"
+              grep -E 'observedShardSeqno|exactDescriptorMatched|Error:' "evidence/descriptor-$seq.json" | head -n5 || true
+            fi
+          done
+          if [ "$matched" != true ]; then
+            echo 'NO_EXACT_REFUND_SHARD_IN_HISTORICAL_MC_WINDOW'
+            exit 1
+          fi
+          echo 'UNTRUSTED_MC_BYTES_WITH_EXACT_SHARD: true'
           echo 'MASTERCHAIN_CHECKPOINT_PROOF_STILL_REQUIRED: true'
       - uses: actions/upload-artifact@v4
         if: always()
