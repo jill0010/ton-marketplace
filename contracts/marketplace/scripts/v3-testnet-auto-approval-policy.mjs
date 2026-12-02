@@ -1,6 +1,7 @@
 // S08-05 F03: independent per-device TESTNET automatic review policy.
 // This policy is NOT a substitute for fresh cryptographic evidence; it does
 // not load signer secrets, issue signatures, or authorize broadcasting.
+import {isAbsolute} from "node:path";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {verifyIndependentRefundChain} from "./v3-testnet-local-evidence-gate.mjs";
 
@@ -53,14 +54,8 @@ export function verifyLocalAutomaticReview({
  statementBoc,policy,signerIndex,evidence,localProof,now=Math.floor(Date.now()/1000)
 }) {
  const checked=inspectLocalAutoApprovalPolicy(statementBoc,policy,signerIndex,now);
- if(typeof localProof?.actionListFile!=="string"||
-    !localProof.actionListFile.startsWith("/")){
-  // Windows absolute paths are supported by the underlying verifier; its
-  // own platform-specific isAbsolute() remains the final authority.
-  if(typeof localProof?.actionListFile!=="string"||
-     !/^[A-Za-z]:[\\\\/]/.test(localProof.actionListFile))
-   throw Error("Automatic review requires a local authenticated c5 preimage");
- }
+ if(typeof localProof?.actionListFile!=="string"||!isAbsolute(localProof.actionListFile))
+  throw Error("Automatic review requires an absolute local authenticated c5 preimage path");
  const s=inspectTestnetStatementBoc(statementBoc,now);
  const approval={...s,signerIndex,networkGlobalId:-3,
   independentlyVerified:true,evidenceReference:"machine-proof-review-"+s.statementHash};
