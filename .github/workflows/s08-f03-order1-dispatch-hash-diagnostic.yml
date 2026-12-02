@@ -1,0 +1,37 @@
+name: S08 F03 Order 1 Dispatch Hash Offline Diagnostic
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-order1-dispatch-hash-diagnostic.yml'
+      - 'contracts/marketplace/scripts/v3-testnet-dispatch-hash-diagnostic.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Reconstruct unsigned message templates without key access or blockchain writes
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node --check contracts/marketplace/scripts/v3-testnet-dispatch-hash-diagnostic.mjs
+          node contracts/marketplace/scripts/v3-testnet-dispatch-hash-diagnostic.mjs | tee evidence/dispatch-hash-diagnostic.json
+          echo 'NO_SIGNING_OR_BROADCAST: true'
+          echo 'F03_01_AND_S09_REMAIN_BLOCKED: true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s08-f03-order1-dispatch-hash-diagnostic
+          path: evidence/
+          if-no-files-found: warn
