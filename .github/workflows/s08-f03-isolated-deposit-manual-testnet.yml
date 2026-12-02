@@ -70,7 +70,9 @@ jobs:
       - name: Compile existing isolated contract wrappers
         run: acton build
       - name: Confirm existing pending reservation and Treasury ownership (read-only)
-        run: node scripts/s08-f03-listing-publish-evidence.mjs
+        run: |
+          set -euo pipefail
+          node scripts/s08-f03-listing-publish-evidence.mjs
       - name: Submit exactly one TESTNET NFT deposit, Treasury signature only
         run: |
           set -euo pipefail
