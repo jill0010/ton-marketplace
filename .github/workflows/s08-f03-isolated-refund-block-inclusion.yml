@@ -57,11 +57,27 @@ jobs:
             dispatch:{account:rows[0][1],lt:rows[0][2],hash:rows[0][3]},
             receipt:{account:rows[1][1],lt:rows[1][2],hash:rows[1][3]},
             amountNano:'200000000',
-            messageHash:'0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79'
+            messageHash:'0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79',
+            receiptBodyHash:'d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413'
           });
           if(!refund.exactMessageAndAmountVerified||refund.maySign!==false)
             throw Error('Historical Vault-to-buyer refund message not proven');
-          console.log(JSON.stringify({historicalRefund:refund},null,2));
+          if(refund.dispatchTransactionHash!==rows[0][3]||
+             refund.receiptTransactionHash!==rows[1][3]||
+             refund.recipientMessageBodyHash!=='d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413')
+            throw Error('Order 1 exact on-chain refund transaction or message body mismatch');
+          const audit={
+            orderId:1,networkGlobalId:-3,
+            vaultTemplateHash:'6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee',
+            nativeTemplateReconstructionProvenSeparately:true,
+            ...refund,
+            actionPhaseAuthenticated:false,
+            cryptographicTemplateToChainBindingProven:false,
+            masterchainAncestryAuthenticatedInThisRun:false,
+            signingBlocked:true,maySign:false,mayBroadcast:false,
+            reason:'UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING'
+          };
+          console.log(JSON.stringify({historicalRefund:audit},null,2));
           JS
       - uses: actions/upload-artifact@v4
         if: always()
