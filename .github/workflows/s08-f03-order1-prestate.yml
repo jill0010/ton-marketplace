@@ -28,8 +28,9 @@ jobs:
           # Query the preceding MC height; this is a candidate, not necessarily
           # the exact pre-transaction state if earlier transactions share a block.
           for i in 6 5 7 4 0 1 2 3; do
-            timeout 45 ./lite-client -C testnet.json -i "$i" -t 35 -c 'lookupblock -1 8000000000000000 101666014' > "evidence/lookup-$i.log" 2>&1 || true
+            timeout 45 ./lite-client -C testnet.json -i "$i" -t 35 -c 'byseqno -1 8000000000000000 101666014' > "evidence/lookup-$i.log" 2>&1 || true
             block="$(grep -Eo '\(-1,8000000000000000,101666014\):[[:xdigit:]]{64}:[[:xdigit:]]{64}' "evidence/lookup-$i.log" | head -1 || true)"
+            if grep -Eiq 'unknown command:|Syntax error|Invalid command' "evidence/lookup-$i.log"; then echo 'Unsupported lite-client historical lookup command' >&2; exit 2; fi
             if [ -z "$block" ]; then continue; fi
             timeout 55 ./lite-client -C testnet.json -i "$i" -t 45 -c "getaccount $vault $block" > "evidence/account-$i.log" 2>&1 || true
             if grep -qi 'account state is' "evidence/account-$i.log"; then
