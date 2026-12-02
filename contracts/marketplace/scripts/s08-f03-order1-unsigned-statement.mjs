@@ -4,6 +4,11 @@ import {Cell} from '@ton/core';
 import {buildV3SettlementStatement} from './v3-settlement-statement.mjs';
 import {inspectTestnetStatementBoc} from './v3-testnet-statement-inspect.mjs';
 const now=Math.floor(Date.now()/1000);
+// The deployed Vault hashes the pre-send message template, while archived
+// shard inclusion proves the finalized outbound message Cell. They differ.
+// Refuse to issue an apparent signing-ready candidate until there is a
+// cryptographic binding approved by the settlement security review.
+const ALLOW_UNPROVEN_STATEMENT=false;
 const body=Cell.fromBoc(Buffer.from('b5ee9c720101010100230000417273050600000000000000010000000000000001000000000000000140bebc2008','hex'));
 if(body.length!==1||body[0].hash().toString('hex')!=='d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413')throw Error('Archived refund body hash mismatch');
 const s=body[0].beginParse();
@@ -20,6 +25,14 @@ const cell=buildV3SettlementStatement({
  receiptTransactionHash:'6037d5a92e7d2c001ae8fcf53e86b783953235d7dccce529c1771ae0a50b7347',
  receiptMessageHash:body[0].hash().toString('hex'),masterchainSeqno:101666015,
  expiresAt:now+900,epoch:1,networkGlobalId:-3});
+if (!ALLOW_UNPROVEN_STATEMENT) {
+ console.log(JSON.stringify({networkGlobalId:-3,orderId:'1',operationId:'1',queryId:'1',principal:'200000000',masterchainSeqno:101666015,
+   storedVaultDispatchHash:'6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee',
+   actualChainRefundMessageHash:'0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79',
+   candidateIssued:false,signingBlocked:true,maySign:false,broadcastAuthorized:false,
+   reason:'UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING'},null,2));
+ process.exit(0);
+}
 const boc=cell.toBoc().toString('base64');
 const {cell:_,...statement}=inspectTestnetStatementBoc(boc,now);
 console.log(JSON.stringify({statement,boc,evidenceRuns:[46788771529,46794871985,46795110195],independentlyVerified:false,maySign:false,broadcastAuthorized:false,warning:'Unsigned candidate only. Verify current Vault operation, stored dispatch hash, epoch and signer binding independently before approval. Regenerate once for all three operators when ready; expires in 900 seconds.'},null,2));
