@@ -7,7 +7,7 @@ import {isAbsolute} from "node:path";
 import {verifyTestnetShardAccount} from "./v3-testnet-shard-proof.mjs";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {assertExactRefundMessageCells} from "./v3-testnet-refund-message-binding.mjs";
-import {verifyAuthenticatedRefundActionPreimage} from "./v3-testnet-action-preimage-proof.mjs";
+import {verifyRefundActionToChainBinding} from "./v3-testnet-action-preimage-proof.mjs";
 import {inspectTestnetStatementBoc,assertApprovedStatement} from "./v3-testnet-statement-inspect.mjs";
 
 // Historic fixture anchors are evidence-specific and must never be treated
@@ -107,19 +107,20 @@ export function verifyIndependentRefundChain(statementBoc,approval,evidence,sign
  if(local.actionListFile!==undefined){
   const size=statSync(local.actionListFile).size;
   if(size<1||size>131072)throw Error("Historical c5 BOC size out of bounds");
-  action=verifyAuthenticatedRefundActionPreimage({
-   dispatchTransactionCell:d.transactionCell,actionListBoc:readFileSync(local.actionListFile),
+  action=verifyRefundActionToChainBinding({
+   dispatchTransactionCell:d.transactionCell,receiptTransactionCell:r.transactionCell,source:s.vault,actualMessageHash:s.dispatchMessageHash,actionListBoc:readFileSync(local.actionListFile),
    storedTemplateHash:s.dispatchTemplateHash,buyer:s.buyer,
    amountNano:s.principal,receiptBodyHash:s.receiptMessageHash
   });
   if(action.dispatchTransactionHash!==s.dispatchTransactionHash||
-     action.templateActionBindingVerified!==true||action.maySign!==false)
+     action.templateActionBindingVerified!==true||action.templateToExactMessageBindingVerified!==true||action.maySign!==false)
    throw Error("Historical c5 not bound to independently authenticated refund");
  }
  return {...matched,statementHash:s.statementHash,masterchainProofVerified:true,
   exactTransactionBlocksVerified:true,
   actionListPreimageVerified:action?.actionListPreimageVerified===true,
   templateActionBindingVerified:action?.templateActionBindingVerified===true,
+  templateToExactMessageBindingVerified:action?.templateToExactMessageBindingVerified===true,
   independentCustodyVerified:false,maySign:false,mayBroadcast:false};
 }
 export function readHistoricalRefundEvidenceFile(filePath){
