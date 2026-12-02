@@ -1,6 +1,6 @@
 # S08-F03-01 — Historical Vault c5 / OutMessage Template Binding
 
-**Status:** Historical c5 preimage and Tolk pre-send template hash binding VERIFIED on testnet; wider S08-F03-01 remains OPEN pending independent remaining phase gates. S09 NO-GO. No signing, no broadcasting.
+**Status:** Historical c5 preimage, Tolk pre-send template and exact outbound/inbound refund message binding VERIFIED on testnet; wider S08-F03-01 remains OPEN pending independent remaining phase gates. S09 NO-GO. No signing, no broadcasting.
 
 ## Verified historical evidence
 
@@ -50,3 +50,12 @@ The strict verifier `v3-testnet-action-preimage-proof.mjs` now validates authent
 ## Remaining S08 release constraints
 
 This finding resolves the **specific historical c5 / pre-send template hash mismatch**. It does **not** establish external 3/3 signer policy, production authorization, or release readiness; nor does it override the owner's requirement for autonomous 24/7 settlement without human co-signing. Preserve the original S01-S10 roadmap, do not repeat already accepted testnet transfers, and do not enable signing or broadcasts on either network as a side effect of this evidence-only change.
+
+## Joined historical refund evidence acceptance — 2026-12-02
+
+- Implementation: `cf986658e9a5044f71e27be813a05ff60fe428fd`; regression tests: `50213ee3502ec55d83acb5aa59e521369665fd8e`; workflow: `4be2c66795ff0c8b11e2b1dd962ec7bd40392de0`.
+- Accepted run: https://github.com/jill0010/ton-marketplace/actions/runs/46938864298 (job 143667643946, 15 passed, 0 failed). Artifact 15637826306, `s08-f03-order1-action-chain-binding-readonly`.
+- The same dispatch transaction commits the recovered single c5 action and the unique exact outbound message; the buyer receipt contains that exact inbound message. Both transactions are included in the archived Masterchain-linked shard. The workflow checks archived proof logs and exact block bytes; it does not independently reexecute the Masterchain proof.
+- Actual message hash: `0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79`; receipt transaction: `6037d5a92e7d2c001ae8fcf53e86b783953235d7dccce529c1771ae0a50b7347`.
+- Observed `templateToExactMessageBindingVerified=true`, `actionListPreimageVerified=true`, `F03_ORDER1_C5_TO_CHAIN_REFUND_BOUND: true`. Historical binding subtask accepted; no need to repeat the historical transaction.
+- Remaining: integrate joined evidence into the unsigned/current-state gate without treating archived evidence as fresh finality or authorization; resolve independent signer custody and autonomous settlement architecture acceptance before S09. `maySign=false`, `mayBroadcast=false`, `F03_S09_RELEASE_NOT_AUTHORIZED: true`. No mainnet transactions.
