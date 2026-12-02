@@ -51,6 +51,16 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
  const canonicalActionTemplate=beginCell().store(storeMessageRelaxed(send)).endCell();
  const canonicalActionHash=canonicalActionTemplate.hash().toString("hex");
  const templateMatched=actionTemplateHash===EXPECTED_TEMPLATE;
+ // Diagnostic only: compare the ACTUAL relaxed action to candidate relaxed
+ // source encodings. Never claim on-chain binding from any candidate.
+ const relaxedVariants=[];
+ for(const source of [undefined,null,send.info.src]){
+  try{
+   const candidate=beginCell().store(storeMessageRelaxed({...send,info:{...send.info,src:source}})).endCell();
+   relaxedVariants.push({source:source==null?"none":"original",hash:candidate.hash().toString("hex")});
+  }catch{}
+ }
+ const candidateStoredHashMatch=relaxedVariants.some(x=>x.hash===EXPECTED_TEMPLATE);
  if(templateMatched){
   const strict=verifyAuthenticatedRefundActionPreimage({
    dispatchTransactionCell:transactions[0],actionListBoc:raw,
@@ -69,6 +79,8 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   actionSendTemplateHash:actionTemplateHash,
   canonicalMessageRelaxedHash:canonicalActionHash,
   canonicalMessageRelaxedMatchesStoredHash:canonicalActionHash===EXPECTED_TEMPLATE,
+  diagnosticsRelaxedVariants:relaxedVariants,
+  candidateStoredHashMatch,
   exactActionAndCanonicalMessageRelaxedSameHash:canonicalActionHash===actionTemplateHash,
   actionSendTemplateMatchesStoredHash:templateMatched,
   buyer:BUYER,amountNano:"200000000",receiptBodyHash:BODY,
