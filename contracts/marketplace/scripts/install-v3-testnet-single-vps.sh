@@ -91,3 +91,4 @@ done
 systemctl daemon-reload
 echo "Five service definitions installed. No service started; signing and broadcasting remain disabled."
 echo "Populate each service.env, relay public keys, and worker.json before enabling any service."
+echo "Read-only activation preflight: $node $repo/contracts/marketplace/scripts/verify-v3-testnet-single-vps.mjs"
