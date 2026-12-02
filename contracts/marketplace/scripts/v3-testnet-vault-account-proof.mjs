@@ -68,6 +68,9 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
     proof.subsequentTransactionsExcluded===true||
     local.latestVaultStateVerified===true)
   throw Error("Untrusted latest-state assertion: authenticated current account proof required");
+ if(proof.transactionLt===undefined||typeof proof.transactionHash!=="string"||
+    !/^[0-9a-f]{64}$/.test(proof.transactionHash))
+  throw Error("Exact Vault transaction locator required");
  return Object.freeze({
   statementHash:s.statementHash,vault:s.vault,
   transactionHash:transactionCell.hash().toString("hex"),
