@@ -1,0 +1,41 @@
+name: S08 F03 Isolated Purchase Preflight (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-isolated-purchase-readonly.yml'
+      - 'contracts/marketplace/scripts/s08-f03-isolated-purchase-preflight.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Assert preflight has no signing or broadcast path
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('contracts/marketplace/scripts/s08-f03-isolated-purchase-preflight.mjs').read_text()
+          for word in ('mnemonic','wallets.toml','sendBuyProductV2','sendBoc','sendTransaction'):
+              assert word not in s, word
+          assert 'observeF03PublishPostflight' in s and 'deposited:true' in s
+          assert 'orderIdForProductV2' in s and 'paymentQueryUsedV3' in s
+          print('PASS: read-only preflight contains no funded transaction entry point')
+          PY
+      - name: Verify current TESTNET custody, unused order/query, and buyer funds
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: node contracts/marketplace/scripts/s08-f03-isolated-purchase-preflight.mjs
+      - name: Report no transaction
+        if: always()
+        run: echo 'F03 read-only purchase preflight; no wallet access, payment, NFT transfer or mainnet approval. S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
