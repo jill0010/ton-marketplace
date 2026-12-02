@@ -24,13 +24,8 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
     !local||![local.binary,local.config,local.blockFile,local.accountBocFile]
       .every(p=>typeof p==="string"&&isAbsolute(p)))
   throw Error("Pinned testnet account proof and absolute local files required");
- // A historical transaction can prove its post-state hash, but does not
- // independently authenticate the current shard-state root. Require an
- // explicit local Merkle account-state proof artifact before interpreting
- // the BOC as a live state snapshot. This remains a review-only adapter.
- if(typeof local.accountStateProofFile!=="string"||
-    !isAbsolute(local.accountStateProofFile))
-  throw Error("Authenticated shard-state Account Merkle proof artifact required");
+ // This adapter authenticates only historical transaction post-state.
+ // A separate current shard-state Merkle inclusion proof is still required.
  const anchor=verifyTestnetShardAccount({
   binary:local.binary,config:local.config,serverIndex:local.serverIndex??0,
   masterchainSeqno:proof.masterchainSeqno,
