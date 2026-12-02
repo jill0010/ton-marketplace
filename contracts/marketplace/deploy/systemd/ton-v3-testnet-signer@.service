@@ -1,0 +1,34 @@
+[Unit]
+Description=TON V3 testnet signer %i (single-VPS simulation; independent custody NOT satisfied)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v3-testnet-signer-%i/ready
+
+[Service]
+Type=simple
+User=ton-v3-testnet-signer-%i
+Group=ton-v3-testnet-signer-%i
+WorkingDirectory=/opt/ton-marketplace/contracts/marketplace
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/ton-v3-testnet-signer-%i/runtime.env
+ExecStart=/usr/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-testnet-signer-worker.mjs %i
+Restart=on-failure
+RestartSec=10
+StartLimitIntervalSec=300
+StartLimitBurst=6
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+ReadWritePaths=/var/lib/ton-v3-testnet-signer-%i
+ReadOnlyPaths=/etc/ton-v3-testnet-signer-%i
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
