@@ -27,6 +27,22 @@ jobs:
           mkdir -p evidence
           node --check contracts/marketplace/scripts/v3-testnet-dispatch-hash-diagnostic.mjs
           node contracts/marketplace/scripts/v3-testnet-dispatch-hash-diagnostic.mjs | tee evidence/dispatch-hash-diagnostic.json
+          # A successful diagnostic run means its unresolved state is recorded,
+          # not that the pre-send template has been reconstructed or approved.
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const x=JSON.parse(readFileSync('evidence/dispatch-hash-diagnostic.json','utf8'));
+          if(x.matchesStoredPreSendTemplate!==false ||
+             x.matchesActualFullMessageTemplate!==false ||
+             x.testedTemplateCount!==32 ||
+             x.cryptographicTemplateToChainBindingProven!==false ||
+             x.authenticatedActionListEvidence!==false ||
+             x.unprovenMessagesStillSeparated!==true ||
+             x.maySign!==false || x.mayBroadcast!==false ||
+             x.reason!=='UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING')
+            throw Error('Unexpected reconstruction result or unsafe hash binding');
+          console.log('F03_TEMPLATE_RECONSTRUCTION_UNRESOLVED: true');
+          JS
           echo 'NO_SIGNING_OR_BROADCAST: true'
           echo 'F03_01_AND_S09_REMAIN_BLOCKED: true'
       - uses: actions/upload-artifact@v4
