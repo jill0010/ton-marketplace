@@ -67,6 +67,9 @@ jobs:
              !/^[0-9a-f]{64}$/.test(refund.dispatchActionListHash))
             throw Error('Historic transaction action list commitment is missing or unsafe');
           console.log('F03_ORDER1_CHAIN_ACTION_LIST_HASH: '+refund.dispatchActionListHash);
+          console.log('F03_ORDER1_CHAIN_ACTION_COUNT: '+refund.dispatchActionCount);
+          console.log('F03_ORDER1_CHAIN_MESSAGES_CREATED: '+refund.dispatchMessagesCreated);
+          console.log('F03_ORDER1_CHAIN_ACTION_RESULT_CODE: '+refund.dispatchActionResultCode);
           console.log('F03_ORDER1_CHAIN_ACTION_LIST_PREIMAGE_VERIFIED: false');
           if(refund.dispatchTransactionHash!==rows[0][3]||
              refund.receiptTransactionHash!==rows[1][3]||
