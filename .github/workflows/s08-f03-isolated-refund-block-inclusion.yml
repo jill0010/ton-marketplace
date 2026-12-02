@@ -136,6 +136,33 @@ jobs:
             fi
           done
           test "$verified" = true
+          # Independently compare the actual MC BOC descriptor with the
+          # exact historical refund shard (same identifiers as the proof).
+          # This remains a read-only identity check, never a signing gate.
+          mc_hash="${mc##*:}"
+          found=false
+          for i in 6 5 7 4 0 1 2 3; do
+            timeout 42 ./lite-client -C testnet.json -D "$PWD/evidence/masterchain-db" -i "$i" -t 33 -c "getblock $mc" > "evidence/refund-mc-block-$i.log" 2>&1 || true
+            find evidence/masterchain-db -type f -exec sha256sum {} + > evidence/refund-masterchain-files.txt
+            if grep -iq "^${mc_hash} " evidence/refund-masterchain-files.txt; then
+              found=true
+              break
+            fi
+          done
+          test "$found" = true
+          export MC_BLOCK="$mc" SHARD_BLOCK="$shard"
+          export MC_BLOCK_FILE="$(grep -i "^${mc_hash} " evidence/refund-masterchain-files.txt | head -n1 | cut -c67-)"
+          node --input-type=module <<'JS' | tee evidence/refund-mc-descriptor-verification.json
+          import {readFileSync} from 'node:fs';
+          import {verifyRefundShardDescriptor} from './contracts/marketplace/scripts/v3-testnet-mc-shard-descriptor.mjs';
+          const proof=verifyRefundShardDescriptor(
+            readFileSync(process.env.MC_BLOCK_FILE),
+            process.env.MC_BLOCK,process.env.SHARD_BLOCK
+          );
+          if(!proof.exactDescriptorMatched||proof.maySign!==false)
+            throw Error('Pinned Masterchain BOC does not contain exact historical refund shard');
+          console.log(JSON.stringify({...proof,signingBlocked:true,maySign:false},null,2));
+          JS
           echo 'F03_REFUND_MC_SHARD_AUTHENTICATED: true' | tee evidence/refund-mc-shard-result.txt
           echo 'F03_TEMPLATE_TO_CHAIN_ACTION_BINDING_UNPROVEN: true' | tee -a evidence/refund-mc-shard-result.txt
           echo 'F03_S09_NO_GO: true' | tee -a evidence/refund-mc-shard-result.txt
