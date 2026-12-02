@@ -55,16 +55,13 @@ async function review(task){
  const packet=signApprovedStatement(s.cell,s.statementHash,index,seed);
  await call("/packets","POST",{id:s.statementHash,packet});
 }
-const reviewed=new Set();
 for(;;){
  try{
   const {tasks}=await call("/tasks");
   if(!Array.isArray(tasks))throw Error("Invalid task list");
   for(const task of tasks){
-   if(reviewed.has(task.id))continue;
-   try{await review(task);reviewed.add(task.id);}catch(e){console.error("Task rejected:",e.message);}
+   try{await review(task);}catch(e){console.error("Task rejected:",e.message);}
   }
-  if(reviewed.size>10000)reviewed.clear();
  }catch(e){console.error("Polling failed:",e.message);}
  await sleep(15000);
 }
