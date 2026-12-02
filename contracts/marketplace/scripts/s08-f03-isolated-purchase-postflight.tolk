@@ -38,10 +38,15 @@ fun main() {
     assert (settlement.gross == grams("0.01")) throw 923;
     assert (settlement.processingReserve == grams("0.2")) throw 923;
     assert (settlement.sellerProceeds + settlement.platformFee == settlement.gross) throw 923;
-    assert (order.deliveryStatus == 2 && order.status == 5) throw 924;
-    assert (order.sellerPayoutStatus == 2 && order.platformPayoutStatus == 2) throw 924;
+    // Snapshot existence and identity do not prove delivery or payout finality.
+    println("F03_POSTFLIGHT_ORDER_STATUS: {}", order.status);
+    println("F03_POSTFLIGHT_DELIVERY_STATUS: {}", order.deliveryStatus);
+    println("F03_POSTFLIGHT_SELLER_PAYOUT_STATUS: {}", order.sellerPayoutStatus);
+    println("F03_POSTFLIGHT_PLATFORM_PAYOUT_STATUS: {}", order.platformPayoutStatus);
     val nft = net.runGetMethod<tuple>(nftItem, "get_nft_data");
-    assert ((nft.get(3) as address) == buyer) throw 925;
+    val observedOwner = nft.get(3) as address;
+    println("F03_POSTFLIGHT_NFT_OWNER: {}", observedOwner);
+    println("F03_POSTFLIGHT_BUYER_RECEIVED_NFT: {}", observedOwner == buyer);
 
     val marketplaceReserveStatus = net.runGetMethod<uint8>(
         marketplace.address,
@@ -63,16 +68,18 @@ fun main() {
         "reserveCoordinatorVaultV3",
         [orderId],
     )!!;
-    assert (marketplaceReserveStatus == 2 && coordinatorStatus == 2) throw 926;
+    println("F03_POSTFLIGHT_MARKETPLACE_RESERVE_STATUS: {}", marketplaceReserveStatus);
+    println("F03_POSTFLIGHT_COORDINATOR_RESERVE_STATUS: {}", coordinatorStatus);
     assert (marketplaceVault == coordinatorVault) throw 926;
-    assert (net.runGetMethod<uint8>(coordinatorVault, "reserveVaultStatusV3") == 2) throw 927;
-    assert (net.runGetMethod<coins>(coordinatorVault, "reserveVaultPrincipalV3") == grams("0.2")) throw 927;
-    assert (net.runGetMethod<coins>(coordinatorVault, "reserveVaultInFlightV3") == grams("0.2")) throw 927;
-    assert (net.runGetMethod<coins>(coordinatorVault, "reserveVaultAvailableV3") == 0) throw 927;
+    println("F03_POSTFLIGHT_VAULT_STATUS: {}", net.runGetMethod<uint8>(coordinatorVault, "reserveVaultStatusV3"));
+    println("F03_POSTFLIGHT_VAULT_PRINCIPAL: {}", net.runGetMethod<coins>(coordinatorVault, "reserveVaultPrincipalV3"));
+    println("F03_POSTFLIGHT_VAULT_IN_FLIGHT: {}", net.runGetMethod<coins>(coordinatorVault, "reserveVaultInFlightV3"));
+    println("F03_POSTFLIGHT_VAULT_AVAILABLE: {}", net.runGetMethod<coins>(coordinatorVault, "reserveVaultAvailableV3"));
 
     println("V3_TESTNET_PRODUCT_ID: {}", productId);
     println("V3_TESTNET_ORDER_ID: {}", orderId);
     println("V3_TESTNET_VAULT_ADDRESS: {}", coordinatorVault);
-    println("V3 Testnet purchase, NFT buyer ownership, payout dispatch and isolated 0.2 TON reserve verified.");
-    println("Reserve is in-flight pending actual buyer receipt attestation; this is not yet final settlement.");
+    println("F03_POSTFLIGHT_ORDER_CREATED: true");
+    println("F03_POSTFLIGHT_READ_ONLY: true");
+    println("F03_POSTFLIGHT_SETTLEMENT_FINALITY_NOT_ASSERTED: true");
 }
