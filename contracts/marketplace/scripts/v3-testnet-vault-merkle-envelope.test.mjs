@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {beginCell} from "@ton/core";
+import {beginCell,Dictionary} from "@ton/core";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {inspectVaultMerkleProofEnvelope}
  from "./v3-testnet-vault-merkle-envelope.mjs";
@@ -33,4 +33,25 @@ test("rejects wrong networks, malformed block identities and expired statement",
  assert.throws(()=>inspectVaultMerkleProofEnvelope({...args,masterchainBlock:"(0,8000000000000000,101):"+"AA".repeat(32)+":"+"BB".repeat(32)}));
  assert.throws(()=>inspectVaultMerkleProofEnvelope({...args,shardBlock:"bad shard"}));
  assert.throws(()=>inspectVaultMerkleProofEnvelope({...args,now:now+301}));
+});
+
+test("genuine exotic TON Merkle proof roots match pinned commitments but remain non-authoritative",()=>{
+ const d=Dictionary.empty(Dictionary.Keys.Uint(8),Dictionary.Values.Uint(32));
+ d.set(1,11);d.set(2,22);
+ const rootHash=beginCell().storeDictDirect(d).endCell().hash().toString("hex");
+ const boc=d.generateMerkleProof([1]).toBoc().toString("base64");
+ const report=inspectVaultMerkleProofEnvelope({...args,
+  accountProofBoc:boc,shardProofBoc:boc,
+  expectedAccountRootHash:rootHash,expectedShardRootHash:rootHash
+ });
+ assert.equal(report.suppliedRootCommitmentsMatched,true);
+ assert.equal(report.accountProofRootHash,rootHash);
+ assert.equal(report.shardProofRootHash,rootHash);
+ assert.equal(report.verifiedAccountDictionaryMembership,false);
+ assert.equal(report.verifiedMasterchainToShardRoot,false);
+ assert.equal(report.maySign,false);
+ assert.throws(()=>inspectVaultMerkleProofEnvelope({...args,
+  accountProofBoc:boc,shardProofBoc:boc,
+  expectedAccountRootHash:"aa".repeat(32),expectedShardRootHash:rootHash
+ }),/does not match/);
 });
