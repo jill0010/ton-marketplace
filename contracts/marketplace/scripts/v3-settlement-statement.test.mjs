@@ -26,3 +26,23 @@ test("rejects ambiguous decimal text, malformed, oversized, and negative message
   assert.throws(()=>buildV3SettlementStatement({...base,receiptMessageHash:bad}));
  }
 });
+
+test("schema 2 encodes both hashes, with independent template commitment",()=>{
+ const templateHash="66".repeat(32);
+ const cell=buildV3SettlementStatement({...base,schemaVersion:2,dispatchTemplateHash:templateHash});
+ const root=cell.beginParse();
+ assert.equal(root.loadUint(32),0x56523301);
+ assert.equal(root.loadUint(16),2);
+ root.loadInt(32);root.loadRef();root.loadRef();
+ const dispatch=root.loadRef().beginParse();root.loadRef();root.endParse();
+ assert.equal(dispatch.loadUintBig(256),BigInt("0x"+base.dispatchTransactionHash));
+ assert.equal(dispatch.loadUintBig(256),BigInt("0x"+base.dispatchMessageHash));
+ assert.equal(dispatch.loadUintBig(256),BigInt("0x"+templateHash));
+ dispatch.endParse();
+ assert.notEqual(cell.hash().toString("hex"),buildV3SettlementStatement(base).hash().toString("hex"));
+});
+test("schema 2 rejects absent or zero template commitment",()=>{
+ assert.throws(()=>buildV3SettlementStatement({...base,schemaVersion:2}));
+ assert.throws(()=>buildV3SettlementStatement({...base,schemaVersion:2,dispatchTemplateHash:"00".repeat(32)}));
+ assert.throws(()=>buildV3SettlementStatement({...base,schemaVersion:1,dispatchTemplateHash:"66".repeat(32)}));
+});
