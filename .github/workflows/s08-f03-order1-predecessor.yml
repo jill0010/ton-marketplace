@@ -30,7 +30,8 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module <<'JS' | tee evidence/predecessor.json
-          import {readFileSync,readdirSync} from 'node:fs';
+          import {readFileSync,readdirSync,writeFileSync,mkdirSync} from 'node:fs';
+          import {beginCell,storeStateInit,loadMessage,Address} from '@ton/core';
           import {join} from 'node:path';
           import {createHash} from 'node:crypto';
           import {getExactTransactionCellFromBlock} from './contracts/marketplace/scripts/v3-testnet-block-inclusion.mjs';
@@ -55,6 +56,26 @@ jobs:
            location='IN_DISPATCH_SHARD_BLOCK';
            const t=p.transaction;
            const incoming=t.inMessage;
+           if(t.prevTransactionLt!==0n||t.prevTransactionHash!==0n||t.oldStatus!=='non-existing'||t.endStatus!=='active'||!incoming?.init)throw Error('Unexpected Vault creation boundary');
+           function rawInbound(cell){
+            const q=cell.beginParse();
+            if(q.loadUint(4)!==7)throw Error('Invalid transaction tag');
+            q.skip(256+64+256+64+32+15+4);
+            const m=q.loadRef().beginParse();
+            if(!m.loadBit())throw Error('Missing inbound message');
+            return m.loadRef();
+           }
+           const creationMessage=rawInbound(p.transactionCell);
+           const parsed=loadMessage(creationMessage.beginParse());
+           const init=beginCell().store(storeStateInit(parsed.init)).endCell();
+           if(init.hash().toString('hex')!==Address.parse(account).hash.toString('hex'))throw Error('StateInit address mismatch');
+           const d=getExactTransactionCellFromBlock(bytes,{account,lt:'113481270000025',hash:dispatch.dispatchTransactionHash,shardBlock:shard});
+           const refundMessage=rawInbound(d.transactionCell);
+           mkdirSync('evidence/replay-input',{recursive:true});
+           for(const [name,cell] of Object.entries({'creation-message':creationMessage,'creation-state-init':init,'creation-transaction':p.transactionCell,'refund-message':refundMessage,'refund-transaction':d.transactionCell,'initial-account':beginCell().storeBit(false).endCell()})){
+            if(name==='initial-account'&&cell.hash().toString('hex')!==t.stateUpdate.oldHash.toString('hex'))throw Error('Empty Account commitment mismatch');
+            writeFileSync('evidence/replay-input/'+name+'.boc',cell.toBoc());
+           }
            predecessor={
             transactionLt:t.lt.toString(),transactionHash:p.transactionCell.hash().toString('hex'),
             postStateHash:t.stateUpdate.newHash.toString('hex'),stateHashContinuityVerified:true,
@@ -65,7 +86,9 @@ jobs:
             descriptionType:t.description.type,aborted:t.description.aborted??null,
             incomingMessagePresent:Boolean(incoming),
             incomingMessageType:incoming?.info?.type??null,
-            incomingMessageHash:incoming?.hash?incoming.hash().toString('hex'):null,
+            incomingMessageHash:creationMessage.hash().toString('hex'),
+            stateInitAddressVerified:true,
+            refundInboundMessageHash:refundMessage.hash().toString('hex'),
             // Message.init is useful replay input, but no account prestate is inferred.
             incomingHasStateInit:Boolean(incoming?.init),
             incomingCodeHash:incoming?.init?.code?.hash().toString('hex')??null,
@@ -88,4 +111,6 @@ jobs:
         if: always()
         with:
           name: s08-f03-order1-predecessor
-          path: evidence/predecessor.json
+          path: |
+            evidence/predecessor.json
+            evidence/replay-input/
