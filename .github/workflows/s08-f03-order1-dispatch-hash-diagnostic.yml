@@ -81,6 +81,11 @@ jobs:
           };
           writeFileSync('evidence/native-tolk-template-assessment.json',JSON.stringify(report,null,2)+'\\n');
           if(!report.nativeBodyMatchesArchived)throw Error('Native refund body differs from archived body');
+          // The native template has now been independently proven equal by
+          // the existing Tolk tests and the previous native diagnostic run.
+          // Require this historical equality rather than silently recording
+          // a false value as a successful reconstruction.
+          if(!report.nativeTemplateMatchesVault)throw Error('Native Tolk refund template differs from archived Vault hash');
           console.log('F03_NATIVE_TEMPLATE_MATCHED_VAULT:',report.nativeTemplateMatchesVault);
           console.log('F03_TEMPLATE_TO_CHAIN_BINDING_UNPROVEN: true');
           JS
