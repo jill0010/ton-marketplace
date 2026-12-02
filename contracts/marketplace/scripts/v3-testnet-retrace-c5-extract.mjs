@@ -4,7 +4,7 @@
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {resolve,join} from "node:path";
 import {pathToFileURL} from "node:url";
-import {Cell,loadMessageRelaxed,loadTransaction,beginCell,storeMessageRelaxed} from "@ton/core";
+import {Cell,Address,loadMessageRelaxed,loadTransaction,beginCell,storeMessageRelaxed} from "@ton/core";
 import {verifyAuthenticatedRefundActionPreimage} from "./v3-testnet-action-preimage-proof.mjs";
 const EXPECTED_DISPATCH="1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6";
 const EXPECTED_C5_COMMITMENT="793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683";
@@ -72,6 +72,30 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   }catch(e){serializationLayouts.push({forceRef,error:String(e.message)});}
  }
  const encodingOnlyStoredHashMatch=serializationLayouts.some(x=>x.hash===EXPECTED_TEMPLATE);
+ // Narrow, deterministic comparison of actual MessageRelaxed send fields
+ // against plausible pre-send builder fields. This is NOT proof of historical
+ // toCell() serialization or authorization, even if one candidate matches.
+ const preSendFieldCandidates=[];
+ const sourceOptions=[{name:"none",src:null},{name:"vault",src:Address.parse("0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd")}];
+ for(const {name:sourceName,src} of sourceOptions){
+  for(const bounce of [false,true]){
+   for(const ihrDisabled of [false,true]){
+    for(const bounced of [false,true]){
+     for(const forceRef of [false,true]){
+      try{
+       const info={...send.info,src,bounce,bounced,ihrDisabled};
+       const candidate=beginCell().store(storeMessageRelaxed({...send,info},{forceRef})).endCell();
+       const hash=candidate.hash().toString("hex");
+       if(hash===EXPECTED_TEMPLATE||hash===actionTemplateHash)
+        preSendFieldCandidates.push({sourceName,bounce,bounced,ihrDisabled,forceRef,hash,
+         matchesStoredTemplate:hash===EXPECTED_TEMPLATE,matchesC5Action:hash===actionTemplateHash});
+      }catch{}
+     }
+    }
+   }
+  }
+ }
+ const reconstructedPreSendCandidateFound=preSendFieldCandidates.some(c=>c.matchesStoredTemplate);
  if(templateMatched){
   const strict=verifyAuthenticatedRefundActionPreimage({
    dispatchTransactionCell:transactions[0],actionListBoc:raw,
@@ -94,6 +118,9 @@ export function verifyReplayC5Log(vmLog,dispatchTransactionBoc){
   candidateStoredHashMatch,
   serializationLayouts,
   encodingOnlyStoredHashMatch,
+  preSendFieldCandidates,
+  reconstructedPreSendCandidateFound,
+  historicalBuilderSerializationProven:false,
   exactActionAndCanonicalMessageRelaxedSameHash:canonicalActionHash===actionTemplateHash,
   actionSendTemplateMatchesStoredHash:templateMatched,
   buyer:BUYER,amountNano:"200000000",receiptBodyHash:BODY,
