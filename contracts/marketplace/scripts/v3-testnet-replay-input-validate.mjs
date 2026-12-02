@@ -1,9 +1,9 @@
 // S08-F03-01: Validate byte-exact archived TVM inputs, and extract Code/Data.
 // This module never executes a transaction and never produces signatures.
 import {Cell,Address,beginCell,loadMessage,loadTransaction,storeStateInit} from "@ton/core";
-import {createHash} from "node:crypto";
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
 import {resolve,join} from "node:path";
+import {pathToFileURL} from "node:url";
 
 const VAULT="0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd";
 const FIRST_HASH="ec101eb28776def4a15d00eb8a2a17c955056f95efaa36744777716520f6ff3c";
@@ -11,7 +11,6 @@ const REFUND_HASH="1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f4
 const ACTION_HASH="793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683";
 const EXPECTED_OLD="fc1bc0f4761228f094cac3b57efd9773689cf16c901ffd74ddbc4c209bcc8121";
 const hex=c=>c.hash().toString("hex");
-const fileHash=b=>createHash("sha256").update(b).digest("hex");
 function loadBoc(dir,name) {
  const bytes=readFileSync(join(dir,name+".boc"));
  if(bytes.length<1||bytes.length>4*1024*1024)throw Error("Unbounded input "+name);
@@ -64,7 +63,7 @@ export function verifyReplayInputArchive(dir,{outputDirectory=null}={}){
   networkGlobalId:-3,vault:VAULT,creationTransactionHash:FIRST_HASH,refundTransactionHash:REFUND_HASH,
   creationTransactionLt:ct.lt.toString(),refundTransactionLt:rt.lt.toString(),
   firstTransactionIsActivation:true,initialAccountHash:ct.stateUpdate.oldHash.toString("hex"),
-  afterCreationAccountHash:hex(archive["initial-account"].cell)===EXPECTED_OLD?null:ct.stateUpdate.newHash.toString("hex"),
+  afterCreationAccountHash:ct.stateUpdate.newHash.toString("hex"),
   beforeRefundAccountHash:rt.stateUpdate.oldHash.toString("hex"),
   creationMessageHash:hex(archive["creation-message"].cell),refundInboundMessageHash:hex(archive["refund-message"].cell),
   stateInitHash:hex(init),codeHash:hex(code),dataHash:hex(data),
@@ -87,7 +86,7 @@ export function verifyReplayInputArchive(dir,{outputDirectory=null}={}){
  }
  return report;
 }
-if(process.argv[1]&&import.meta.url===new URL("file://"+resolve(process.argv[1])).href){
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const dir=resolve(process.argv[2]??"");
  const out=resolve(process.argv[3]??"");
  if(!process.argv[2]||!process.argv[3])throw Error("Usage: node v3-testnet-replay-input-validate.mjs <archive-dir> <output-dir>");
