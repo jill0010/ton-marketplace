@@ -71,11 +71,8 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
  });
  if(report.storageMatched!==true||report.maySign!==false)
   throw Error("Vault storage mismatched authenticated transaction state");
- // Neither a transcript nor this historical transaction proves account
- // membership in the currently authenticated shard-state root.
- // Until an independent Merkle Account proof verifier is implemented,
- // do not promote the decoded snapshot to live signing authority.
- throw Error("CURRENT_SHARD_STATE_ACCOUNT_MERKLE_PROOF_NOT_IMPLEMENTED");
+ // This adapter supplies only authenticated historical post-state evidence.
+ // The current shard-state membership verifier must be a separate component.
  // An authenticated transaction post-state does not prove that the same
  // account state is the latest state. A caller-supplied "latest" JSON
  // assertion cannot upgrade this historical proof into signing authority.
