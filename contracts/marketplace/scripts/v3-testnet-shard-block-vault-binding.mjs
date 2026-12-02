@@ -22,7 +22,7 @@ export function verifyShardBlockVaultBinding({shardBlock,blockProofBoc,shardStat
  const i=info.beginParse();
  if(i.loadUint(32)!==0x9bc7a987)throw Error("Invalid BlockInfo");
  i.loadUint(32);
- if(i.loadBit())throw Error("Masterchain BlockInfo not allowed");
+ if(!i.loadBit())throw Error("Masterchain BlockInfo not allowed");
  i.skip(7);
  const flags=i.loadUint(8);
  if(flags>1||i.loadUint(32)!==Number(match[2]))throw Error("BlockInfo height mismatch");
