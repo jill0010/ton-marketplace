@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
-import {inspectHistoricalRefundEvidence} from "./v3-testnet-local-evidence-gate.mjs";
+import {inspectHistoricalRefundEvidence,inspectIndependent3of3SettlementEvidence} from "./v3-testnet-local-evidence-gate.mjs";
 
 const now=1796100000;
 const vault="0:853eb6d980aa0f8199410a6583c568327c725d4b5f3eaef904f8f92bce509c19";
@@ -49,4 +49,15 @@ test("all refund identities and evidence provenance fail closed on mismatch",()=
  }
  assert.throws(()=>inspectHistoricalRefundEvidence(boc,{...approval,signerIndex:1},evidence,0,now));
  assert.throws(()=>inspectHistoricalRefundEvidence(boc,approval,evidence,0,now+301));
+});
+
+
+test("schema-2 independent 3/3 statement rejects historical fixture and forged proof booleans",()=>{
+ const schema2=buildV3SettlementStatement({...fields,schemaVersion:2,dispatchTemplateHash:"11".repeat(32)});
+ const boc=schema2.toBoc().toString("base64");
+ const localApproval={...approval,statementHash:schema2.hash().toString("hex"),dispatchTemplateHash:"11".repeat(32)};
+ assert.throws(()=>inspectHistoricalRefundEvidence(boc,localApproval,evidence,0,now),/schema 1 only/);
+ assert.throws(()=>inspectIndependent3of3SettlementEvidence(boc,localApproval,{...evidence,proofVerified:true,templateActionBindingVerified:true,maySign:true},0,now),/INDEPENDENT_3OF3_CRYPTOGRAPHIC_PROOF_AND_TEMPLATE_ACTION_BINDING_NOT_VERIFIED/);
+ assert.throws(()=>inspectIndependent3of3SettlementEvidence(boc,localApproval,{...evidence,networkGlobalId:-239},0,now),/Missing testnet evidence identity/);
+ assert.throws(()=>inspectIndependent3of3SettlementEvidence(boc,{...localApproval,dispatchTemplateHash:"22".repeat(32)},evidence,0,now),/Missing template hash approval/);
 });
