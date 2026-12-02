@@ -21,6 +21,21 @@ fun main() {
     });
     println("F03_NATIVE_TEMPLATE_HASH_DECIMAL: {}", message.toCell().hash());
     println("F03_NATIVE_REFUND_BODY_HASH_DECIMAL: {}", refund.toCell().hash());
+    // A single action list is a cons cell: out_list$_ {n:#} prev:^(OutList n)
+    // action:OutAction. Reconstruct it only from the native message Cell,
+    // preserving its exact Tolk serialization. SEND_MODE_PAY_FEES_SEPARATELY=1.
+    val sendAction = beginCell()
+        .storeUint(0x0ec3c86d, 32)
+        .storeUint(1, 8)
+        .storeRef(message.toCell())
+        .endCell();
+    val actions = beginCell()
+        .storeRef(beginCell().endCell())
+        .storeSlice(sendAction.beginParse())
+        .endCell();
+    println("F03_NATIVE_SINGLE_SEND_ACTION_LIST_HASH_DECIMAL: {}", actions.hash());
+    println("F03_EXPECTED_CHAIN_ACTION_HASH_DECIMAL: {}", 0x793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683);
+    println("F03_SINGLE_SEND_ACTION_MATCHES_ARCHIVE: {}", actions.hash() == 0x793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683);
     println("F03_NATIVE_MESSAGE_RECONSTRUCTION_ONLY: true");
     println("F03_NATIVE_SETTLEMENT_RELEASE: NO_GO");
 }
