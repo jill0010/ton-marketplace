@@ -1,7 +1,7 @@
 import "@stdlib/tvm-lowlevel"
 
 const SETTLEMENT_DOMAIN_V3 = 0x56523301
-const SETTLEMENT_SCHEMA_V3 = 1
+const SETTLEMENT_SCHEMA_V3 = 2
 
 struct SettlementIdentityV3 {
     marketplace: address
@@ -19,6 +19,7 @@ struct SettlementOperationV3 {
 struct SettlementDispatchV3 {
     transactionHash: uint256
     messageHash: uint256
+    templateHash: uint256
 }
 
 struct SettlementResultV3 {
@@ -146,7 +147,9 @@ fun onInternalMessage(in: InMessage) {
             ) throw 753;
             assert (identity.orderId > 0 && identity.principal > 0) throw 753;
             assert (operation.operationId > 0 && operation.queryId > 0) throw 753;
-            assert (dispatch.transactionHash != 0 && dispatch.messageHash != 0) throw 753;
+            // Both commitments must be nonzero; the template-to-chain binding
+            // must be independently evidenced before any signatures are supplied.
+            assert (dispatch.transactionHash != 0 && dispatch.messageHash != 0 && dispatch.templateHash != 0) throw 753;
             assert (result.transactionHash != 0 && result.messageHash != 0) throw 753;
             assert (result.masterchainSeqno > 0) throw 753;
             assert (result.epoch == storage.epoch) throw 754;
