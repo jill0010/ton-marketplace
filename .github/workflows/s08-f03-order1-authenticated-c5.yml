@@ -92,16 +92,19 @@ jobs:
           if(proof.actionListPreimageVerified!==true||proof.exactOneSendActionVerified!==true||
              proof.refundDestinationAmountAndBodyVerified!==true||
              proof.c5BytewiseMatchedAuthenticatedTransaction!==true||
+             proof.tolkOutMessageWrapperBindingVerified!==true||
+             proof.outMessageStructHashMatchesStored!==true||
+             proof.templateActionBindingVerified!==true||
+             proof.strictTemplateHashMismatch!==false||
              proof.maySign!==false||proof.mayBroadcast!==false)
-            throw Error('Historical c5 action/transaction identity verification failed');
-          if(proof.templateActionBindingVerified===true){
-            console.log('S08_F03_REPLAY_C5_AND_STORED_TEMPLATE_MATCHED: true');
-          } else {
-            if(proof.strictTemplateHashMismatch!==true)throw Error('Unclassified template mismatch');
-            console.log('S08_F03_REPLAY_C5_MATCHES_ACTION_HASH_BUT_NOT_STORED_TEMPLATE: true');
-          }
-          console.log('S08_F03_ACTION_LIST_PREIMAGE_VERIFIED: true');
-          console.log('S08_F03_TEMPLATE_MISMATCH_BLOCKS_SIGNING: '+String(!proof.templateActionBindingVerified));
+            throw Error('Historical c5/Tolk OutMessage pre-send template binding failed');
+          if(proof.outMessageStructHash!==proof.storedTemplateHash||
+             proof.c5RootHash!==proof.committedActionListHash||
+             proof.actionSendTemplateHash===proof.storedTemplateHash)
+            throw Error('Wrong raw-vs-wrapped historical OutMessage hash semantics');
+          console.log('S08_F03_HISTORICAL_C5_PREIMAGE_VERIFIED: true');
+          console.log('S08_F03_TOLK_OUTMESSAGE_WRAPPER_BOUND_TO_STORED_TEMPLATE: true');
+          console.log('S08_F03_INDEPENDENT_SIGNER_APPROVAL_NOT_INFERRED: true');
           console.log('SIGNING_REMAINS_BLOCKED: true');
           JS
       - uses: actions/upload-artifact@v4
