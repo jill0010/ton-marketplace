@@ -74,3 +74,16 @@ test("independent refund chain validation requires both sides on same Masterchai
  assert.throws(()=>verifyIndependentRefundChain(boc,approval2,{...proof,receipt:null},0,local,now),/Both refund transaction evidence sides required/);
  assert.throws(()=>verifyIndependentRefundChain(boc,{...approval2,statementHash:"22".repeat(32)},proof,0,local,now),/Missing independent signer approval/);
 });
+
+test("schema-2 c5 artifact must be a local absolute path before proof network IO",()=>{
+ const schema2=buildV3SettlementStatement({...fields,schemaVersion:2,dispatchTemplateHash:"11".repeat(32)});
+ const boc=schema2.toBoc().toString("base64");
+ const approval2={...approval,statementHash:schema2.hash().toString("hex"),dispatchTemplateHash:"11".repeat(32)};
+ const proof={networkGlobalId:-3,testnetOnly:true};
+ const base={binary:"/missing/lite-client",config:"/missing/config",
+  dispatchBlockFile:"/missing/dispatch.boc",receiptBlockFile:"/missing/receipt.boc"};
+ for(const actionListFile of ["c5.boc","https://relay/c5",42,null]){
+  assert.throws(()=>verifyIndependentRefundChain(boc,approval2,proof,0,
+   {...base,actionListFile},now),/Absolute historical c5 proof path required/);
+ }
+});
