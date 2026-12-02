@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Address,beginCell,Dictionary,storeAccount} from "@ton/core";
+import {Address,beginCell,Dictionary,storeAccount,storeDepthBalanceInfo} from "@ton/core";
 import {verifyMerkleDictionaryAccountKey,verifyShardAccountMerkleEntry}
  from "./v3-testnet-merkle-account-key.mjs";
 
@@ -58,6 +58,7 @@ test("authentic ShardAccount TL-B leaf binds Vault Account cell and last transac
  const txHash="bb".repeat(32),txLt="42";
  const shardValue={
   serialize(v,builder){
+   builder.store(storeDepthBalanceInfo({splitDepth:0,balance:{coins:200000000n}}));
    builder.storeRef(beginCell().storeBit(true).store(storeAccount(v.account)).endCell());
    builder.storeUint(v.lastHash,256);
    builder.storeUint(v.lastLt,64);
@@ -92,6 +93,7 @@ test("authentic ShardAccount TL-B leaf binds Vault Account cell and last transac
 test("ShardAccount proof rejects missing Account and malformed value encoding",()=>{
  const codec={
   serialize(v,builder){
+   builder.store(storeDepthBalanceInfo({splitDepth:0,balance:{coins:0n}}));
    builder.storeRef(beginCell().storeBit(false).endCell());
    builder.storeUint(1n,256);builder.storeUint(7n,64);
   },
