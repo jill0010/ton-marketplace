@@ -53,8 +53,26 @@ jobs:
            if(p.transaction.stateUpdate.newHash.toString('hex')!==dispatch.preTransactionAccountStateHash)
             throw Error('Predecessor post-state does not match dispatch pre-state');
            location='IN_DISPATCH_SHARD_BLOCK';
-           predecessor={transactionLt:p.transaction.lt.toString(),transactionHash:p.transactionCell.hash().toString('hex'),
-            postStateHash:p.transaction.stateUpdate.newHash.toString('hex'),stateHashContinuityVerified:true};
+           const t=p.transaction;
+           const incoming=t.inMessage;
+           predecessor={
+            transactionLt:t.lt.toString(),transactionHash:p.transactionCell.hash().toString('hex'),
+            postStateHash:t.stateUpdate.newHash.toString('hex'),stateHashContinuityVerified:true,
+            previousTransactionLt:t.prevTransactionLt.toString(),
+            previousTransactionHash:t.prevTransactionHash.toString(16).padStart(64,'0'),
+            isFirstVaultTransaction:t.prevTransactionLt===0n&&t.prevTransactionHash===0n,
+            oldStatus:t.oldStatus,endStatus:t.endStatus,
+            descriptionType:t.description.type,aborted:t.description.aborted??null,
+            incomingMessagePresent:Boolean(incoming),
+            incomingMessageType:incoming?.info?.type??null,
+            incomingMessageHash:incoming?.hash?incoming.hash().toString('hex'):null,
+            // Message.init is useful replay input, but no account prestate is inferred.
+            incomingHasStateInit:Boolean(incoming?.init),
+            incomingCodeHash:incoming?.init?.code?.hash().toString('hex')??null,
+            incomingDataHash:incoming?.init?.data?.hash().toString('hex')??null,
+            oldAccountHash:t.stateUpdate.oldHash.toString('hex'),
+            newAccountHash:t.stateUpdate.newHash.toString('hex')
+           };
           } catch(e) {
            if(!/Dictionary key absent|Account block mismatch|Missing exact transaction|Transaction hash mismatch|Transaction LT mismatch|Transaction not found/.test(String(e.message)))
             throw e;
