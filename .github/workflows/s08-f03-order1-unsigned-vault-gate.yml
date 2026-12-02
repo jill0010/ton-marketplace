@@ -24,23 +24,48 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Assert unsigned candidate is blocked and codec tests still pass
+      - uses: dawidd6/action-download-artifact@v16
+        with:
+          workflow: s08-f03-order1-authenticated-c5.yml
+          run_id: 46933564312
+          github_token: ${{ github.token }}
+          name: s08-f03-order1-authenticated-c5
+          path: evidence/authenticated-c5
+      - uses: dawidd6/action-download-artifact@v16
+        with:
+          workflow: s08-f03-order1-predecessor.yml
+          run_id: 46929555776
+          github_token: ${{ github.token }}
+          name: s08-f03-order1-predecessor
+          path: evidence/transactions
+      - name: Generate unsigned evidence-bound review statement
         run: |
           set -euo pipefail
-          mkdir -p evidence
+          mkdir -p evidence/unsigned
           node --check contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs
           node --check contracts/marketplace/scripts/s08-f03-order1-vault-current-gate.mjs
-          node --test contracts/marketplace/scripts/v3-settlement-statement.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs
-          node contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs > evidence/candidate-gate.json
+          node --test contracts/marketplace/scripts/v3-settlement-statement.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs contracts/marketplace/scripts/v3-testnet-action-preimage-proof.test.mjs
+          node contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs \
+            evidence/authenticated-c5/verified-c5.boc \
+            evidence/transactions/replay-input/refund-transaction.boc > evidence/unsigned/statement-review.json
           node --input-type=module <<'JS'
           import {readFileSync} from 'node:fs';
-          const x=JSON.parse(readFileSync('evidence/candidate-gate.json','utf8'));
-          if(x.candidateIssued!==false||x.signingBlocked!==true||x.maySign!==false||x.broadcastAuthorized!==false||'boc' in x)
-            throw Error('Unsafe signing candidate was issued');
-          if(x.reason!=='UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING')throw Error('Wrong rejection reason');
-          console.log('F03_CANDIDATE_FAIL_CLOSED: true');
+          import {inspectTestnetStatementBoc} from './contracts/marketplace/scripts/v3-testnet-statement-inspect.mjs';
+          const x=JSON.parse(readFileSync('evidence/unsigned/statement-review.json','utf8'));
+          if(!x.boc||!x.statementHash||!x.statement||x.c5ActionTemplateBindingVerified!==true||
+             x.signed!==false||x.approved!==false||x.maySign!==false||x.mayBroadcast!==false||
+             x.liveVaultStateChecked!==false||x.operatorCustodyVerified!==false||
+             x.broadcastAuthorized!==false||x.independentlyVerified!==false)
+            throw Error('Unsigned audit-only statement failed closed guards');
+          const parsed=inspectTestnetStatementBoc(x.boc);
+          if(parsed.statementHash!==x.statementHash||parsed.schemaVersion!==2||
+             parsed.dispatchTemplateHash!=='6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee'||
+             parsed.dispatchTransactionHash!=='1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6')
+            throw Error('Unsigned schema-2 statement failed roundtrip');
+          console.log('F03_UNSIGNED_REVIEW_ONLY_SCHEMA2: true');
+          console.log('SIGNING_REMAINS_BLOCKED: true');
           JS
-      - name: Verify live Vault template commitment, keep chain binding blocked
+      - name: Verify live Vault commitment without treating RPC as signing authorization
         run: |
           set -euo pipefail
           # The on-chain getter stores the pre-send template hash, not the
@@ -64,7 +89,7 @@ jobs:
              x.independentSignerApproval!==false)
             throw Error('Vault commitment state or fail-closed binding gate inconsistent');
           console.log('F03_VAULT_TEMPLATE_MATCHED: true');
-          console.log('F03_PRE_SEND_TO_CHAIN_BINDING_UNPROVEN: true');
+          console.log('F03_LIVE_VAULT_READONLY_STATE_MATCHED: true');
           JS
           echo 'F03_01_OPEN_S09_NO_GO: true'
       - uses: actions/upload-artifact@v4
