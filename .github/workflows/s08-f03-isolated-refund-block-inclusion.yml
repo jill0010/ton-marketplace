@@ -116,21 +116,6 @@ jobs:
           console.log('F03_ACTION_PREIMAGE_DIAGNOSTIC_ARCHIVED: true');
           console.log('F03_ACTION_PREIMAGE_HISTORICAL_C5_VERIFIED: false');
           JS
-          # Compare the exact authenticated finalized Message Cell with
-          # hypothetical pre-action cells. This is diagnostic evidence ONLY.
-          node --check contracts/marketplace/scripts/s08-f03-order1-action-preimage-diagnostic.mjs
-          node contracts/marketplace/scripts/s08-f03-order1-action-preimage-diagnostic.mjs | tee evidence/refund-action-preimage-candidates.json
-          node --input-type=module <<'JS'
-          import {readFileSync} from 'node:fs';
-          const x=JSON.parse(readFileSync('evidence/refund-action-preimage-candidates.json','utf8'));
-          if(x.exactFinalizedCellReused!==true||x.trialCandidateCount!==5||
-             x.historicalActionListPreimageVerified!==false||
-             x.cryptographicTemplateToChainBindingProven!==false||
-             x.signingBlocked!==true||x.maySign!==false||x.mayBroadcast!==false)
-            throw Error('Historical action preimage diagnostic may not authorize signing');
-          console.log('F03_FINALIZED_MESSAGE_PREACTION_CANDIDATES_CHECKED: '+x.trialCandidateCount);
-          console.log('F03_AUTHENTICATED_TVM_C5_REPLAY_STILL_REQUIRED: true');
-          JS
       # Prove this exact refund shard is committed by the pinned historical
       # Masterchain checkpoint. Never infer finality from the shard file alone.
       - name: Authenticate exact refund shard against pinned Masterchain checkpoint
