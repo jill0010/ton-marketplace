@@ -49,9 +49,9 @@ fun main() {
     assert ((data.get(2) as address) == collection && (data.get(3) as address) == treasury) throw 978;
     if (step! == 5) {
         assert (env<bool>("F03_NFT_TRANSFER_APPROVED") ?? false) throw 981;
-        assert (marketplace.assetProductIdV2(nft) == 1 && escrow.assetEscrowIdV2(nft) == 1) throw 978;
-        assert (marketplace.productStatusV2(1) == 1 && marketplace.productEscrowIdV2(1) == 0) throw 978;
-        assert (marketplace.productQueryIdV2(1) == 20261201 && escrow.escrowIdForQueryV2(20261201) == 1) throw 978;
+        assert (marketplace.assetProductIdV2(nft)!! == 1 && escrow.assetEscrowIdV2(nft)!! == 1) throw 978;
+        assert (marketplace.productStatusV2(1)!! == 1 && marketplace.productEscrowIdV2(1)!! == 0) throw 978;
+        assert (marketplace.productQueryIdV2(1)!! == 20261201 && escrow.escrowIdForQueryV2(20261201) == 1) throw 978;
     } else {
         assert (marketplace.assetProductIdV2(nft) == null && escrow.assetEscrowIdV2(nft) == null) throw 978;
     }
