@@ -14,8 +14,21 @@ export function assembleIndependentSettlement(prepared, trustedKeys, packets, no
   if (statement.hash().toString("hex") !== prepared.statementHash) throw new Error("Statement hash mismatch");
   const root = statement.beginParse();
   if (expectedNetworkGlobalId !== -3 && expectedNetworkGlobalId !== -239) throw new Error("Unsupported network");
-  if (root.loadUint(32) !== 0x56523301 || root.loadUint(16) !== 1 || root.loadInt(32) !== expectedNetworkGlobalId) throw new Error("Settlement network mismatch");
-  root.loadRef(); root.loadRef(); root.loadRef();
+  const domain = root.loadUint(32);
+  const schemaVersion = root.loadUint(16);
+  const networkGlobalId = root.loadInt(32);
+  if (domain !== 0x56523301 || ![1, 2].includes(schemaVersion) || networkGlobalId !== expectedNetworkGlobalId)
+    throw new Error("Settlement schema or network mismatch");
+  root.loadRef(); root.loadRef();
+  const dispatch = root.loadRef().beginParse();
+  const transactionHash = dispatch.loadUintBig(256);
+  const messageHash = dispatch.loadUintBig(256);
+  if (!transactionHash || !messageHash) throw new Error("Missing dispatch evidence commitment");
+  if (schemaVersion === 2) {
+    const templateHash = dispatch.loadUintBig(256);
+    if (!templateHash) throw new Error("Missing schema-2 pre-send template commitment");
+  }
+  dispatch.endParse();
   const result = root.loadRef().beginParse();
   root.endParse();
   if (result.loadUint(8) !== 1) throw new Error("Expected successful refund");
