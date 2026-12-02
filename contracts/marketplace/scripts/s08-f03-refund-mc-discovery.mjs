@@ -33,7 +33,7 @@ async function main(){
  if(!t||!Number.isInteger(ts)||ts<1700000000)throw Error('Cannot locate pinned refund timestamp from TonAPI');
  console.log('F03_REFUND_DISPATCH_UNIX_TIME: '+ts);
  writeFileSync('evidence/refund-time.txt',String(ts)+'\n');
- const offsets=[0];
+ const offsets=[-16,-10,-4,0,2,4,6,9,12,16,20,26,32,40,50];
  const tried=new Set();
  for(const delta of offsets){
   const url=new URL('https://testnet.toncenter.com/api/v2/lookupBlock');
@@ -58,9 +58,18 @@ async function main(){
     if(index===6)console.log('F03_MC_ACCOUNT_DIAGNOSTIC: '+b.seqno+' '+log.split('\\n').filter(x=>/error|failed|invalid|cannot|block handle|not in db|usage|unknown|argument/i.test(x)).slice(-4).join(' | ').slice(0,600));
     continue;
    }
-   const match=[...log.matchAll(/with respect to blocks \(-1,8000000000000000,(\d+)\):[0-9a-f]{64}:[0-9a-f]{64} and \(0,8000000000000000,(\d+)\):[0-9a-f]{64}:[0-9a-f]{64}/gi)];
+   // Official Lite Client may ignore the requested historical block and
+   // silently read the latest account state. Never accept such output.
+   const normalized=log.replace(/\\x1b\\[[0-9;]*m/g,'');
+   const reported=[...normalized.matchAll(/(?:BLK#1 = |with respect to blocks )(\\(-1,8000000000000000,\\d+\\):[0-9a-f]{64}:[0-9a-f]{64})/gi)];
+   const requested=mc.toUpperCase();
+   if(reported.length!==1||reported[0][1].toUpperCase()!==requested){
+    if(index===6)console.log('F03_HISTORICAL_MC_NOT_HONORED: '+b.seqno+' reported='+(reported.map(v=>v[1]).join(','))+' requested='+mc);
+    // Same endpoint semantics across servers; do not repeat this false proof.
+    break;
+   }
+   const match=[...normalized.matchAll(/with respect to blocks \\(-1,8000000000000000,(\\d+)\\):[0-9a-f]{64}:[0-9a-f]{64} and \\(0,8000000000000000,(\\d+)\\):[0-9a-f]{64}:[0-9a-f]{64}/gi)];
    if(match.length)console.log('F03_MC_SHARD_SEQNOS: '+b.seqno+' '+match[0][2]);
-   else if(index===6)console.log('F03_MC_ACCOUNT_LOG_SAMPLE: '+b.seqno+' '+log.slice(0,2800).replace(/\\n/g,' | '));
    try{
     const result=assertShardAccountProof(log,{account,masterchainBlock:mc,shardBlock:target});
     if(result.shardDescriptorChecked!==true)throw Error('No exact shard descriptor');
