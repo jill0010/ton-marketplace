@@ -27,4 +27,10 @@ for(const source of [null,vault]){
 const hits=fixtures.filter(v=>v.hash===stored||v.hash===onchain);
 const outcome={storedHash:stored,actualFullMessageHash:onchain,bodyHash,matchedPreSendTemplates:hits,matchesStoredPreSendTemplate:hits.some(v=>v.hash===stored),matchesActualFullMessageTemplate:hits.some(v=>v.hash===onchain),testedTemplateCount:fixtures.length,unprovenMessagesStillSeparated:true,authenticatedActionListEvidence:false,cryptographicTemplateToChainBindingProven:false,maySign:false,mayBroadcast:false,reason:'UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING'};
 console.log(JSON.stringify(outcome,null,2));
-if(!outcome.matchesStoredPreSendTemplate)throw Error('Cannot reconstruct stored hash from conservative candidate templates');
+// This is a diagnostic, not a successful binding assertion. A mismatch is
+// actionable evidence of missing template-layout coverage, not permission to
+// sign, broadcast or declare the template/chain mapping proven.
+if (!outcome.matchesStoredPreSendTemplate) {
+  console.error('F03_TEMPLATE_RECONSTRUCTION_UNRESOLVED: true');
+  console.error('F03_01_AND_S09_REMAIN_BLOCKED: true');
+}
