@@ -47,3 +47,21 @@ test("historical attestor cannot collect three validator secrets or submit witho
  assert.throws(()=>prepareIndependentSettlement({...fields,networkGlobalId:0}));
  assert.ok(assembleIndependentSettlement(main,mainKeys,mainPackets,1000,-239));
  });
+
+test("schema-2 verifier statement assembles exact detached 3/3 bundle offline",()=>{
+ const fields2={...fields,schemaVersion:2,dispatchTemplateHash:"8".repeat(64)};
+ const prepared2=prepareIndependentSettlement(fields2);
+ const cell2=Cell.fromBoc(Buffer.from(prepared2.statementBoc,"base64"))[0];
+ const packets2=[0,1,2].map(i=>signApprovedStatement(cell2,prepared2.statementHash,i,randomBytes(32).toString("hex")));
+ const keys2=packets2.map(p=>p.publicKey);
+ const result=assembleIndependentSettlement(prepared2,keys2,packets2,1000).beginParse();
+ assert.equal(result.loadUint(32),0x72730503);
+ assert.equal(result.loadRef().hash().toString("hex"),prepared2.statementHash);
+ assert.ok(result.loadRef());
+ result.endParse();
+ assert.throws(()=>assembleIndependentSettlement(prepared2,keys2,packets2.slice(0,2),1000));
+ assert.throws(()=>assembleIndependentSettlement(prepared2,keys2,packets2,1601));
+ assert.throws(()=>assembleIndependentSettlement({...prepared2,statementHash:"0".repeat(64)},keys2,packets2,1000));
+ const cross=prepareIndependentSettlement({...fields2,networkGlobalId:-239});
+ assert.throws(()=>assembleIndependentSettlement(cross,keys2,packets2,1000));
+});
