@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
+import {verifyVaultPostStateAtAuthenticatedTransaction} from "./v3-testnet-vault-account-proof.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
 import {corroborateSignerStatement} from "./v3-testnet-signer-evidence.mjs";
 const arg=process.argv[2];
@@ -25,13 +26,27 @@ async function review(task){
  const bundle=JSON.parse(readFileSync(dir+"/orders/"+s.orderId+".json","utf8"));
  const result=verifyLocalAutomaticReview({statementBoc:task.statementBoc,policy:bundle.policy,signerIndex:index,evidence:bundle.evidence,localProof:bundle.localProof});
  if(result.statementHash!==s.statementHash||result.cryptographicEvidenceVerified!==true||result.policyIdentityMatched!==true)throw Error("Incomplete cryptographic review");
+ // Vault state must be tied to an authenticated account root, not a relay
+ // boolean, a getter result, or a locally fabricated code/data pair.
+ if(!bundle.vaultProof||typeof bundle.vaultProof!=="object")
+  throw Error("Signed settlement requires authenticated Vault Account evidence");
+ const vaultReview=verifyVaultPostStateAtAuthenticatedTransaction({
+  statementBoc:task.statementBoc,policy:bundle.vaultProof.policy,
+  expectedCodeHash:bundle.vaultProof.expectedCodeHash,
+  proof:bundle.vaultProof.proof,local:bundle.vaultProof.local
+ });
+ if(vaultReview.statementHash!==s.statementHash||
+    vaultReview.authenticatedVaultStateAtTransaction!==true||
+    vaultReview.latestVaultStateVerified!==false||
+    vaultReview.maySign!==false)
+  throw Error("Unexpected Vault state proof result");
  const preflight=await corroborateSignerStatement(task.statementBoc);
  if(!preflight.corroborated)throw Error("Live transfer corroboration failed");
  inspectTestnetStatementBoc(task.statementBoc);
  // The current policy is review-only. Do not turn proof success into
  // signing authority until authenticated live Vault identity/state and
  // per-order operation binding are implemented.
- if(result.maySign!==true){
+ if(result.maySign!==true||vaultReview.latestVaultStateVerified!==true){
   console.log(JSON.stringify({index,statementHash:s.statementHash,reviewed:true,signed:false,reason:"SIGNING_POLICY_NOT_RELEASED"}));
   return;
  }
