@@ -41,7 +41,8 @@ fun main() {
     // authenticated ActionPhase commitment. This is NOT a broadcast.
     val emptyActions = beginCell().endCell();
     var matchedMode: int = -1;
-    for (var mode = 0; mode < 256; mode += 1) {
+    var mode: int = 0;
+    while (mode < 256) {
         val candidate = beginCell()
             .storeRef(emptyActions)
             .storeUint(0x0ec3c86d, 32)
@@ -51,6 +52,7 @@ fun main() {
         if (candidate.hash() == 0x793903de7581f3bd1a71c9920714ca89143d5948626ec4a5ead1374fa264b683) {
             matchedMode = mode;
         }
+        mode += 1;
     }
     println("F03_NATIVE_SINGLE_SEND_MATCHED_MODE: {}", matchedMode);
     println("F03_NATIVE_MESSAGE_RECONSTRUCTION_ONLY: true");
