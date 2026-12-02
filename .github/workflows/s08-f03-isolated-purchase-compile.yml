@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/s08-f03-isolated-purchase-compile.yml'
       - 'contracts/marketplace/scripts/s08-f03-isolated-purchase.tolk'
+      - 'contracts/marketplace/scripts/s08-f03-isolated-purchase-postflight.tolk'
   workflow_dispatch:
 permissions:
   contents: read
@@ -43,3 +44,17 @@ jobs:
           fi
           grep -Fq '911' "$RUNNER_TEMP/f03-purchase.log" || { cat "$RUNNER_TEMP/f03-purchase.log"; exit 1; }
           echo 'PASS: compiled purchase rejected before wallet access'
+      - name: Compile read-only postpurchase verifier with no live network
+        env:
+          V3_F03_NETWORK_GLOBAL_ID: '-3'
+        run: |
+          set -euo pipefail
+          if acton script scripts/s08-f03-isolated-purchase-postflight.tolk > "$RUNNER_TEMP/f03-postflight.log" 2>&1; then
+            echo '::error::Read-only verifier unexpectedly passed without network fixtures'
+            exit 1
+          fi
+          if grep -Eq 'Cannot compile|error:|Parse error' "$RUNNER_TEMP/f03-postflight.log"; then
+            cat "$RUNNER_TEMP/f03-postflight.log"
+            exit 1
+          fi
+          echo 'PASS: read-only verifier compiled; live state not queried here'
