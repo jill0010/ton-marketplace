@@ -33,13 +33,23 @@ jobs:
             if grep -Eiq 'unknown command:|Syntax error|Invalid command' "evidence/lookup-$i.log"; then echo 'Unsupported lite-client historical lookup command' >&2; exit 2; fi
             if [ -z "$block" ]; then continue; fi
             timeout 55 ./lite-client -C testnet.json -i "$i" -t 45 -c "saveaccount evidence/vault-account-$i.boc $vault $block" > "evidence/account-$i.log" 2>&1 || true
-            if test -s "evidence/vault-account-$i.boc" && grep -qi 'account state is' "evidence/account-$i.log"; then
+            if grep -qi 'got account state for' "evidence/account-$i.log" && grep -qi 'account state is empty' "evidence/account-$i.log"; then
+              # Authenticated earlier shard head is genuinely empty. This is
+              # a useful result, NOT a missing account BOC or an RPC error.
               printf '%s\n' "$block" > evidence/candidate-anchor.txt
+              printf '%s\n' '{"testnetOnly":true,"previousMasterchainAccountEmpty":true,"exactPrestateVerified":false,"actionListPreimageVerified":false,"maySign":false,"mayBroadcast":false}' > evidence/status.json
+              echo 'F03_PREVIOUS_MC_SHARD_ACCOUNT_EMPTY: true'
+              break
+            fi
+            if test -s "evidence/vault-account-$i.boc" && grep -qi 'got account state for' "evidence/account-$i.log"; then
+              printf '%s\n' "$block" > evidence/candidate-anchor.txt
+              printf '%s\n' '{"testnetOnly":true,"previousMasterchainAccountEmpty":false,"historicalAccountBocCaptured":true,"exactPrestateVerified":false,"actionListPreimageVerified":false,"maySign":false,"mayBroadcast":false}' > evidence/status.json
+              echo 'F03_PREVIOUS_MC_ACCOUNT_BOC_CAPTURED: true'
               break
             fi
           done
-          printf '%s\n' '{"testnetOnly":true,"exactPrestateVerified":false,"maySign":false,"mayBroadcast":false}' > evidence/status.json
           test -s evidence/candidate-anchor.txt
+          test -s evidence/status.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
