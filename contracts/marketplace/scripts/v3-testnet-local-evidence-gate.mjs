@@ -3,6 +3,10 @@
 // It checks the exact locally archived read-only evidence against the
 // immutable statement, instead of accepting only an operator's boolean.
 import {readFileSync} from "node:fs";
+import {isAbsolute} from "node:path";
+import {verifyTestnetShardAccount} from "./v3-testnet-shard-proof.mjs";
+import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
+import {assertExactRefundMessageCells} from "./v3-testnet-refund-message-binding.mjs";
 import {inspectTestnetStatementBoc,assertApprovedStatement} from "./v3-testnet-statement-inspect.mjs";
 
 // Historic fixture anchors are evidence-specific and must never be treated
@@ -65,8 +69,33 @@ export function inspectIndependent3of3SettlementEvidence(statementBoc,approval,e
    throw Error("Missing testnet evidence identity");
  throw Error("INDEPENDENT_3OF3_CRYPTOGRAPHIC_PROOF_AND_TEMPLATE_ACTION_BINDING_NOT_VERIFIED");
 }
+// Revalidate actual block bytes and both transaction identities locally.
+// This read-only entry point deliberately does not authorize signing.
+export function verifyIndependentRefundChain(statementBoc,approval,evidence,signerIndex,local,now=Math.floor(Date.now()/1000)){
+ const s=inspectTestnetStatementBoc(statementBoc,now);
+ assertApprovedStatement(s,approval,signerIndex,now);
+ if(s.schemaVersion!==2||evidence?.networkGlobalId!==-3||evidence?.testnetOnly!==true)
+  throw Error("Independent schema-2 testnet evidence required");
+ if(!local||![local.binary,local.config,local.dispatchBlockFile,local.receiptBlockFile].every(p=>typeof p==="string"&&isAbsolute(p)))
+  throw Error("Absolute local proof paths required");
+ function verifySide(side,account,hash,file){
+  if(!side||side.masterchainSeqno!==s.masterchainSeqno)throw Error("Statement Masterchain anchor mismatch");
+  const anchor=verifyTestnetShardAccount({binary:local.binary,config:local.config,serverIndex:local.serverIndex??0,
+   masterchainSeqno:side.masterchainSeqno,masterchainRootHash:side.masterchainRootHash,
+   masterchainFileHash:side.masterchainFileHash,shardBlock:side.shardBlock,account});
+  if(anchor.networkGlobalId!==-3||!anchor.masterchainProofVerified||!anchor.shardDescriptorChecked)
+   throw Error("Missing authenticated shard");
+  return getExactTransactionCellFromBlock(readFileSync(file),{account,hash,lt:side.lt,shardBlock:anchor.shardBlock});
+ }
+ const d=verifySide(evidence.dispatch,s.vault,s.dispatchTransactionHash,local.dispatchBlockFile);
+ const r=verifySide(evidence.receipt,s.buyer,s.receiptTransactionHash,local.receiptBlockFile);
+ const matched=assertExactRefundMessageCells(d.transactionCell,r.transactionCell,{source:s.vault,recipient:s.buyer,
+  amountNano:s.principal,messageHash:s.dispatchMessageHash,receiptBodyHash:s.receiptMessageHash});
+ return {...matched,statementHash:s.statementHash,masterchainProofVerified:true,
+  exactTransactionBlocksVerified:true,templateActionBindingVerified:false,maySign:false};
+}
 export function readHistoricalRefundEvidenceFile(filePath){
- if(typeof filePath!=="string"||!filePath.startsWith("/")||filePath.length>1024)throw Error("Absolute local evidence path required");
+ if(typeof filePath!=="string"||!isAbsolute(filePath)||filePath.length>1024)throw Error("Absolute local evidence path required");
  const data=readFileSync(filePath);
  if(data.length>131072)throw Error("Evidence file too large");
  return JSON.parse(data.toString("utf8"));
