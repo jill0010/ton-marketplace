@@ -64,10 +64,6 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
     !account.storage.state.state?.code||
     !account.storage.state.state?.data)
   throw Error("Vault account not active or address mismatch");
- // Do not accept a local Account BOC merely because its hash matches
- // a historical transaction: require a separately verified Merkle root.
- // The existing shard getaccount transcript does not expose that path.
- throw Error("CURRENT_SHARD_STATE_ACCOUNT_MERKLE_PROOF_NOT_IMPLEMENTED");
  const report=inspectVaultStorage({
   code:account.storage.state.state.code,
   data:account.storage.state.state.data,
@@ -75,6 +71,11 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
  });
  if(report.storageMatched!==true||report.maySign!==false)
   throw Error("Vault storage mismatched authenticated transaction state");
+ // Neither a transcript nor this historical transaction proves account
+ // membership in the currently authenticated shard-state root.
+ // Until an independent Merkle Account proof verifier is implemented,
+ // do not promote the decoded snapshot to live signing authority.
+ throw Error("CURRENT_SHARD_STATE_ACCOUNT_MERKLE_PROOF_NOT_IMPLEMENTED");
  // An authenticated transaction post-state does not prove that the same
  // account state is the latest state. A caller-supplied "latest" JSON
  // assertion cannot upgrade this historical proof into signing authority.
