@@ -79,6 +79,9 @@ export function verifyIndependentRefundChain(statementBoc,approval,evidence,sign
   throw Error("Independent schema-2 testnet evidence required");
  if(!local||![local.binary,local.config,local.dispatchBlockFile,local.receiptBlockFile].every(p=>typeof p==="string"&&isAbsolute(p)))
   throw Error("Absolute local proof paths required");
+ if(local.actionListFile!==undefined&&
+   (typeof local.actionListFile!=="string"||!isAbsolute(local.actionListFile)))
+  throw Error("Absolute historical c5 proof path required");
  function verifySide(side,account,hash,file){
   if(!side||side.masterchainSeqno!==s.masterchainSeqno)throw Error("Statement Masterchain anchor mismatch");
   const anchor=verifyTestnetShardAccount({binary:local.binary,config:local.config,serverIndex:local.serverIndex??0,
@@ -102,8 +105,6 @@ export function verifyIndependentRefundChain(statementBoc,approval,evidence,sign
  // c5 after both transaction proofs, and never grant signing in this adapter.
  let action=null;
  if(local.actionListFile!==undefined){
-  if(typeof local.actionListFile!=="string"||!isAbsolute(local.actionListFile))
-   throw Error("Absolute historical c5 proof path required");
   const size=statSync(local.actionListFile).size;
   if(size<1||size>131072)throw Error("Historical c5 BOC size out of bounds");
   action=verifyAuthenticatedRefundActionPreimage({
