@@ -59,8 +59,32 @@ jobs:
           if(!result.exactMessageAndAmountVerified||!result.transactionIncludedInExactBlock)throw Error('Refund binding failed');
           console.log(JSON.stringify({...result,archivedMasterchainProofLogMatched:true,exactDescriptorMatched:true,independentProofRevalidatedLocally:false,templateActionBindingVerified:false,maySign:false,mayBroadcast:false},null,2));
           JS
+      - name: Extract authenticated Vault transaction predecessor and state hashes
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS' | tee evidence/dispatch-prestate-identity.json
+          import {readFileSync,readdirSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {createHash} from 'node:crypto';
+          import {inspectRefundDispatchPrestate} from './contracts/marketplace/scripts/v3-testnet-refund-prestate-identity.mjs';
+          const shard='(0,8000000000000000,106856247):CA096ED62A288639F7553BBD68AD19B911D32F7A2346CBD3AEDDA7BFE74A7648:1BC45F95DC1FE920D794089FF2090BF83D534FE25961AFD67485618041A589B9';
+          const expectedFileHash=shard.split(':').at(-1).toLowerCase();
+          function files(dir){return readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]);}
+          const file=files('evidence/shard').find(p=>createHash('sha256').update(readFileSync(p)).digest('hex')===expectedFileHash);
+          if(!file)throw Error('Exact archived refund shard BOC missing');
+          const output=inspectRefundDispatchPrestate(readFileSync(file),{
+            account:'0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd',
+            lt:'113481270000025',hash:'1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6',shardBlock:shard
+          });
+          if(output.exactTransactionLocatedInPinnedBlock!==true||output.maySign!==false||
+             output.exactPreTransactionAccountStateBocVerified!==false)
+            throw Error('Unsafe prestate conclusion');
+          console.log(JSON.stringify(output,null,2));
+          JS
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: s08-f03-order1-combined-proof
-          path: evidence/combined.json
+          path: |
+            evidence/combined.json
+            evidence/dispatch-prestate-identity.json
