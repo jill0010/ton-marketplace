@@ -74,3 +74,46 @@ export function verifyExactRefundInBlock(blockBytes,{shardBlock,dispatch,receipt
   source:dispatch.account,recipient:receipt.account,amountNano,messageHash,receiptBodyHash
  }),shardBlock,transactionIncludedInExactBlock:true,cryptographicTransactionInclusionVerified:false,maySign:false};
 }
+
+
+/**
+ * Read-only audit of the two distinct dispatch commitments.
+ * A reconstructed pre-send template plus an exact outbound/inbound message
+ * match does not by itself authenticate the transaction's action list or
+ * prove a Masterchain-finalized shard ancestry. Never unlock signing here.
+ */
+export function auditRefundTemplateAndChainMessage({
+  storedTemplateHash, reconstructedTemplateCell, actualMessageHash,
+  verifiedMessageBinding, authenticatedActionList = false,
+  masterchainFinalityVerified = false,
+}) {
+  for (const [name, hash] of Object.entries({storedTemplateHash, actualMessageHash})) {
+    if (typeof hash !== "string" || !HASH.test(hash) || /^0{64}$/i.test(hash))
+      throw Error("Invalid " + name);
+  }
+  if (!reconstructedTemplateCell || typeof reconstructedTemplateCell.hash !== "function")
+    throw Error("Reconstructed template Cell required");
+  const calculatedTemplateHash = reconstructedTemplateCell.hash().toString("hex");
+  if (calculatedTemplateHash !== storedTemplateHash.toLowerCase())
+    throw Error("Vault template hash does not match reconstructed Cell");
+  if (verifiedMessageBinding?.exactMessageAndAmountVerified !== true ||
+      verifiedMessageBinding.messageHash !== actualMessageHash.toLowerCase())
+    throw Error("Actual refund message binding not established");
+  // These inputs are metadata only. Neither is accepted as an authorization
+  // to release or sign; independently verified action-list and finality
+  // evidence must be handled by a separate security gate.
+  return {
+    storedTemplateHash: storedTemplateHash.toLowerCase(),
+    reconstructedTemplateHash: calculatedTemplateHash,
+    actualMessageHash: actualMessageHash.toLowerCase(),
+    templateReconstructionMatched: true,
+    exactOutboundInboundMessageMatched: true,
+    authenticatedActionListEvidencePresent: authenticatedActionList === true,
+    masterchainFinalityEvidencePresent: masterchainFinalityVerified === true,
+    cryptographicTemplateToChainBindingProven: false,
+    signingBlocked: true,
+    maySign: false,
+    mayBroadcast: false,
+    reason: "UNPROVEN_PRE_SEND_TO_ONCHAIN_MESSAGE_HASH_BINDING",
+  };
+}
