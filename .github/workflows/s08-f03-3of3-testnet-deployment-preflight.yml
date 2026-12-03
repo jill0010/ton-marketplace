@@ -183,3 +183,38 @@ jobs:
             grep -Fq "F03_TESTNET_${kind}_CANONICAL_HASH:" /tmp/f03-offline-1.log
           done
           echo 'PASS: deterministic four-contract 3/3 identity derivation, without signing or broadcasting'
+
+      - name: Derive refreshed S08-05 testnet deployment identities with proven Vault code (offline)
+        env:
+          V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
+          V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
+          V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
+          V3_TESTNET_CANDIDATE_NONCE: '20261203'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fresh nonce changes Marketplace and all three bound addresses.
+          # This is deterministic derivation, NEVER a funded deployment.
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > /tmp/s08-current-vault-candidate.log 2>&1
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          log=Path('/tmp/s08-current-vault-candidate.log').read_text()
+          match=re.search(r'(?m)^F03_TESTNET_VAULT_CODE_HASH:\s*(0x[0-9a-fA-F]+|[0-9]+)',log)
+          if not match:
+              raise SystemExit('Missing compiled Vault code hash; no deployment')
+          actual=int(match.group(1),0) if match.group(1).startswith('0x') else int(match.group(1))
+          expected=int('edf1c426c03e4941e7be7632ca0c0f9b2cebe8fbc8d2b11a533886b4babafc4f',16)
+          if actual!=expected:
+              raise SystemExit('Vault code differs from approved emulation build; no deployment')
+          for kind in ('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR'):
+              key='F03_TESTNET_'+kind+'_ADDRESS'
+              match=re.search(r'(?m)^'+key+r':\s*(\S+)',log)
+              if not match:
+                  raise SystemExit('Missing '+key+'; no deployment')
+              print(key+': '+match.group(1))
+          print('S08_CURRENT_VAULT_CODE_PARITY: PASS')
+          print('S08_REFRESHED_TESTNET_CANDIDATE: OFFLINE_ONLY_NO_BROADCAST')
+          PY
