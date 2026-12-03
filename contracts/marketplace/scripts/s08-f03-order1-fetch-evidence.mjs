@@ -9,6 +9,8 @@ import {pathToFileURL} from "node:url";
 import {Cell,loadAccount} from "@ton/core";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
+import {verifyRefundShardDescriptor} from "./v3-testnet-mc-shard-descriptor.mjs";
+import {verifyExactRefundInBlock} from "./v3-testnet-refund-message-binding.mjs";
 
 const VAULT="0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd";
 const MC="(-1,8000000000000000,101666015):676A5BE3AAD1FE0335DFF8FDF1F3093F27600D873F0B6CFA74B1B7D04E744576:F6AAA80D06330CD35DE96A1513DB2459DC544DA6092FB6583440C9395A40D32D";
@@ -52,17 +54,32 @@ async function downloadArtifact(id,token,dir,{fetchImpl=fetch}={}){
  return path;
 }
 export function verifyArchivedOrder1Files(files){
+ // The exact historical shard MUST be included by the exact MC block and
+ // the MC block MUST trace back to the trusted checkpoint. A pair of
+ // matching transaction hashes alone is not authentic finality.
+ const mc=readFileSync(files["refund-masterchain.boc"]);
+ const chain=assertCompleteProof(readFileSync(files["refund-masterchain-proof.log"],"utf8"),MC);
+ if(!chain)throw Error("Missing historic checkpoint-to-Masterchain proof");
+ const descriptor=verifyRefundShardDescriptor(mc,MC,SHARD);
+ if(descriptor.exactDescriptorMatched!==true)
+  throw Error("Masterchain does not commit to historical refund shard");
  const shard=readFileSync(files["refund-shard.boc"]);
  const tx=getExactTransactionCellFromBlock(shard,{account:VAULT,hash:HASH,lt:LT,shardBlock:SHARD});
  if(tx.transactionCell.hash().toString("hex")!==HASH)
   throw Error("Archived Order 1 Vault transaction mismatch");
- const buyer=getExactTransactionCellFromBlock(shard,{
-  account:"0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d",
-  hash:"6037d5a92e7d2c001ae8fcf53e86b783953235d7dccce529c1771ae0a50b7347",
-  lt:"113481270000027",shardBlock:SHARD
+ const receipt=verifyExactRefundInBlock(shard,{
+  shardBlock:SHARD,
+  dispatch:{account:VAULT,lt:LT,hash:HASH},
+  receipt:{account:"0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d",
+   lt:"113481270000027",hash:"6037d5a92e7d2c001ae8fcf53e86b783953235d7dccce529c1771ae0a50b7347"},
+  amountNano:"200000000",
+  messageHash:"0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79",
+  receiptBodyHash:"d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413"
  });
- if(!buyer.transactionCell)throw Error("Archived recipient transaction absent");
- assertCompleteProof(readFileSync(files["refund-masterchain-proof.log"],"utf8"),MC);
+ if(receipt.exactMessageAndAmountVerified!==true||
+    receipt.transactionIncludedInExactBlock!==true||
+    receipt.maySign!==false)
+  throw Error("Exact on-chain refund message and recipient credit not established");
  return tx.transaction.stateUpdate.newHash;
 }
 export function assertAuthenticatedVaultAccount(accountBoc,expectedHash){
@@ -115,12 +132,15 @@ export async function collectOrder1Evidence({directory,binary,config,archiveOnly
   }
   const poststate=verifyArchivedOrder1Files(files);
   if(archiveOnly)return {networkGlobalId:-3,orderId:"1",
-   archivedBytesVerified:true,accountStateRecovered:false,signingApproved:false,broadcastApproved:false};
+   archivedBytesVerified:true,masterchainShardBound:true,refundMessageBound:true,
+   accountStateRecovered:false,signingApproved:false,broadcastApproved:false};
   const account=join(directory,"vault-poststate-account.boc");
   const recovered=recoverArchivedVaultPoststate({
    binary:resolve(binary),config:resolve(config),output:account,expectedHash:poststate
   });
-  return {networkGlobalId:-3,orderId:"1",directory,files:{...files,
+  return {networkGlobalId:-3,orderId:"1",directory,
+   archivedBytesVerified:true,masterchainShardBound:true,refundMessageBound:true,
+   files:{...files,
    "vault-poststate-account.boc":account},...recovered,signingApproved:false,broadcastApproved:false};
  }finally{rmSync(work,{recursive:true,force:true});}
 }
