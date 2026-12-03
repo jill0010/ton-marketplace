@@ -224,6 +224,40 @@ jobs:
             echo 'F03_CURRENT_REFUND_EXACT_SHARD_INCLUSION_VERIFIED: false'
           fi
           echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
+      - name: Re-execute CURRENT refund TVM c5 on testnet (read-only)
+        continue-on-error: true
+        working-directory: contracts/marketplace
+        env:
+          TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ../../evidence/current-retrace
+          # Official VM replay uses the exact current transaction hash. Its
+          # final c5 can be accepted only if hash equals the chain commitment.
+          acton retrace b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de \\
+            --net testnet --verbose --logs-dir ../../evidence/current-retrace/refund \\
+            --color never > ../../evidence/current-retrace/refund.txt 2>&1
+      - name: Match actual CURRENT TVM c5 against on-chain commitments
+        if: always()
+        working-directory: contracts/marketplace
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync,existsSync} from 'node:fs';
+          import {Cell} from '@ton/core';
+          const p=process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/refund/vm.log';
+          const expected='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9';
+          if(!existsSync(p)){console.log('F03_CURRENT_C5_REPLAY_AVAILABLE: false');process.exit(0);}
+          const data=readFileSync(p,'utf8');
+          const matches=[...data.matchAll(/^final c5:\\s*C\\{([0-9a-f]+)\\}\\s*$/gim)];
+          if(matches.length!==1){console.log('F03_CURRENT_C5_REPLAY_AVAILABLE: false');process.exit(0);}
+          const roots=Cell.fromBoc(Buffer.from(matches[0][1],'hex'));
+          if(roots.length!==1)throw Error('Invalid actual replay c5 BOC');
+          const hash=roots[0].hash().toString('hex');
+          console.log('F03_CURRENT_C5_REPLAY_HASH: '+hash);
+          console.log('F03_CURRENT_C5_REPLAY_AUTHENTICATED_BY_CHAIN_COMMITMENT: '+(hash===expected));
+          if(hash!==expected)throw Error('Replayed CURRENT c5 differs from authenticated transaction');
+          NODE
       - name: Authenticate current Order 1 refund shard in Masterchain (read-only)
         run: |
           set -euo pipefail
@@ -309,40 +343,6 @@ jobs:
             echo 'F03_CURRENT_REFUND_S09_NO_GO: true'
             exit 1
           fi
-      - name: Re-execute CURRENT refund TVM c5 on testnet (read-only)
-        continue-on-error: true
-        working-directory: contracts/marketplace
-        env:
-          TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
-        run: |
-          set -euo pipefail
-          mkdir -p ../../evidence/current-retrace
-          # Official VM replay uses the exact current transaction hash. Its
-          # final c5 can be accepted only if hash equals the chain commitment.
-          acton retrace b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de \\
-            --net testnet --verbose --logs-dir ../../evidence/current-retrace/refund \\
-            --color never > ../../evidence/current-retrace/refund.txt 2>&1
-      - name: Match actual CURRENT TVM c5 against on-chain commitments
-        if: always()
-        working-directory: contracts/marketplace
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          import {readFileSync,existsSync} from 'node:fs';
-          import {Cell} from '@ton/core';
-          const p=process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/refund/vm.log';
-          const expected='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9';
-          if(!existsSync(p)){console.log('F03_CURRENT_C5_REPLAY_AVAILABLE: false');process.exit(0);}
-          const data=readFileSync(p,'utf8');
-          const matches=[...data.matchAll(/^final c5:\\s*C\\{([0-9a-f]+)\\}\\s*$/gim)];
-          if(matches.length!==1){console.log('F03_CURRENT_C5_REPLAY_AVAILABLE: false');process.exit(0);}
-          const roots=Cell.fromBoc(Buffer.from(matches[0][1],'hex'));
-          if(roots.length!==1)throw Error('Invalid actual replay c5 BOC');
-          const hash=roots[0].hash().toString('hex');
-          console.log('F03_CURRENT_C5_REPLAY_HASH: '+hash);
-          console.log('F03_CURRENT_C5_REPLAY_AUTHENTICATED_BY_CHAIN_COMMITMENT: '+(hash===expected));
-          if(hash!==expected)throw Error('Replayed CURRENT c5 differs from authenticated transaction');
-          NODE
       - name: Check current Order 1 native refund preimage and live Vault template (read-only)
         working-directory: contracts/marketplace
         env:
