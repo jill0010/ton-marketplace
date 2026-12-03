@@ -28,6 +28,7 @@ export function verifyCandidateVaultAccountCell({statementBoc,accountBoc,expecte
  if(accountHash!==expectedAccountHash)
   throw Error("Account BOC hash differs from supplied state commitment");
  const slice=roots[0].beginParse();
+ if(!slice.loadBit())throw Error("Missing active Account presence bit");
  const account=loadAccount(slice);slice.endParse();
  if(account.addr.toRawString()!==s.vault||
     account.storage.state.type!=="active"||
