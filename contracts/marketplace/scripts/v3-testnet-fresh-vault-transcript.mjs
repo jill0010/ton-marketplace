@@ -12,7 +12,10 @@ import {readAuthenticatedTestnetHead} from "./v3-testnet-current-head-anchor.mjs
 const PIN="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
 const RAW=/^0:[0-9a-f]{64}$/;
 
-export function inspectFreshTestnetVaultTranscript({account,head,shardBlock,transcript}){
+export function inspectFreshTestnetVaultTranscript({
+ account,head,shardBlock,transcript,
+ expectedLastTransactionHash,expectedLastTransactionLt
+}){
  if(!RAW.test(account??"")||!head||
     head.networkGlobalId!==-3||head.observedMasterchainHeadAuthenticated!==true||
     head.maySign!==false||head.mayBroadcast!==false||
@@ -24,9 +27,22 @@ export function inspectFreshTestnetVaultTranscript({account,head,shardBlock,tran
  });
  if(report.account!==account||report.masterchainBlock!==head.masterchainBlock)
   throw Error("Account transcript mismatched authenticated head");
+ if(!/account state is \(account\b/i.test(transcript))
+  throw Error("Vault is not an active account in the anchored transcript");
+ const tx=[...transcript.matchAll(/(?:^|\n)last transaction lt = ([1-9][0-9]{0,19}) hash = ([0-9a-f]{64})(?=\r?\n|$)/gim)];
+ if(tx.length!==1||BigInt(tx[0][1])>=(1n<<64n))
+  throw Error("Exactly one valid Vault last transaction required");
+ const lastTransactionLt=tx[0][1];
+ const lastTransactionHash=tx[0][2].toLowerCase();
+ if((expectedLastTransactionHash!==undefined&&
+     lastTransactionHash!==expectedLastTransactionHash)||
+    (expectedLastTransactionLt!==undefined&&
+     lastTransactionLt!==expectedLastTransactionLt))
+  throw Error("Vault last transaction differs from pinned historical receipt");
  return Object.freeze({
   networkGlobalId:-3,account,masterchainBlock:head.masterchainBlock,
-  shardBlock:shard,observedMasterchainHeadAuthenticated:true,
+  shardBlock:shard,lastTransactionHash,lastTransactionLt,
+  observedMasterchainHeadAuthenticated:true,
   accountTranscriptBoundToHead:true,
   currentShardMerkleMembershipVerified:false,latestVaultStateVerified:false,
   subsequentTransactionsExcluded:false,maySign:false,mayBroadcast:false
@@ -35,6 +51,7 @@ export function inspectFreshTestnetVaultTranscript({account,head,shardBlock,tran
 
 export function fetchFreshTestnetVaultTranscript({
  binary,config,account,serverIndex=0,minMasterchainSeqno=1,
+ expectedLastTransactionHash,expectedLastTransactionLt,
  headReader=readAuthenticatedTestnetHead,getAccount=runLiteAccountTranscript
 }={}){
  if(process.platform!=="linux"||process.arch!=="x64"||
@@ -59,6 +76,7 @@ export function fetchFreshTestnetVaultTranscript({
  const found=[...transcript.matchAll(pattern)];
  if(found.length!==1)throw Error("Exactly one anchored Vault shard reference required");
  return inspectFreshTestnetVaultTranscript({
-  account,head,shardBlock:found[0][2],transcript
+  account,head,shardBlock:found[0][2],transcript,
+  expectedLastTransactionHash,expectedLastTransactionLt
  });
 }
