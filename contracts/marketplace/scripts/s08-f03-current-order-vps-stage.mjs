@@ -15,6 +15,8 @@ import {assertTestnetVaultCodeMatchesTestedBuild}
  from "./v3-testnet-vault-code-parity.mjs";
 import {CURRENT_ORDER,writeCurrentOrderBundles}
  from "./s08-f03-current-order-build-bundles.mjs";
+import {verifySingleVpsConfiguration} from "./verify-v3-testnet-single-vps.mjs";
+import {hasOrderLock} from "./v3-testnet-order-identity.mjs";
 
 const CURRENT_SHARD="(0,8000000000000000,107226336):6123CCD1D4085DEF36D9317DCD715D60EAAB476E2E1A3C288FB749A47406D1BB:D82ECC6F2B72ABAC174A0D4123317855B22A4E88A97707E25A1804E217408661";
 const C5_BASE64="te6ccgEBAwEAYwACCg7DyG0BAQIAAACrYgAJIg8LjWm+an4NPP9PrTpE5I4YEiXttnz/SWZ6FIEfNiBfXhAAQMAAAAAAAAAAAAAAAABycwUGAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABQL68IAg=";
@@ -92,8 +94,46 @@ function installRoleEvidence(role,name,bytes){
  }
  return dest;
 }
+// Explicit TESTNET-only opt-in after all current historical + live proof checks.
+// Existing systemd roles and wallet enrollment are reused without rotation.
+function activateCurrentTestnetSettlement(owner){
+ const report=verifySingleVpsConfiguration();
+ if(report.networkGlobalId!==-3||report.signingEnabled!==true||
+    report.broadcastEnabled!==false)
+  throw Error("Three enrolled TESTNET signers and disabled broadcast required");
+ const base="/etc/ton-v3-testnet-settlement",path=base+"/worker.json";
+ const worker=JSON.parse(readFileSync(path,"utf8"));
+ if(worker.networkGlobalId!==-3||worker.mode!=="assemble-only"||
+    worker.marketplace!==CURRENT_ORDER.marketplace||
+    worker.epoch!==CURRENT_ORDER.epoch||
+    worker.owner!==owner||worker.authorizedSender!==owner||
+    typeof worker.actonBinary!=="string"||!worker.actonBinary.startsWith("/")||
+    hasOrderLock("/var/lib/ton-v3-testnet-settlement",CURRENT_ORDER))
+  throw Error("Current Vault operator, sender or submission state not eligible");
+ const signers=ROLES.slice(0,3);
+ const start=role=>execFileSync("systemctl",["start",role],{timeout:30000});
+ const stop=role=>execFileSync("systemctl",["stop",role],{timeout:30000});
+ const mode=(newMode)=>{
+  const tmp=path+".activate-"+process.pid;
+  const gid=Number(execFileSync("id",["-g",ROLES[3]],{encoding:"utf8"}).trim());
+  writeFileSync(tmp,JSON.stringify({...worker,mode:newMode})+"\n",{flag:"wx",mode:0o600});
+  chownSync(tmp,0,gid);chmodSync(tmp,0o640);renameSync(tmp,path);
+ };
+ try{
+  for(const role of signers)start(role);
+  mode("testnet-submit");
+  start(ROLES[3]);
+ }catch(error){
+  try{stop(ROLES[3]);}catch{}
+  try{mode("assemble-only");}catch{}
+  for(const role of signers){try{stop(role);}catch{}}
+  throw Error("TESTNET activation blocked; services stopped, no retry: "+error.message);
+ }
+ return {testnetSigningEnabled:true,testnetBroadcastServiceStarted:true,
+  networkGlobalId:-3,currentVault:CURRENT_ORDER.vault,chainSettlementConfirmed:false};
+}
+
 export async function prepareCurrentOrderVps({fetcher=fetch,activate=false}={}){
- if(activate)throw Error("Broadcast cannot be enabled during staging");
  if(process.platform!=="linux"||process.arch!=="x64"||process.getuid?.()!==0)
   throw Error("Root Debian x64 TESTNET evidence staging required");
  const dir=mkdtempSync(join(tmpdir(),"f03-current-stage-"));
@@ -138,16 +178,20 @@ export async function prepareCurrentOrderVps({fetcher=fetch,activate=false}={}){
   ],{encoding:"utf8",timeout:1200000,maxBuffer:32768,
      stdio:["ignore","pipe","pipe"]});
   const applied=JSON.parse(stage.trim().split("\n").at(-1));
-  if(applied.migrated!==true||applied.broadcastEnabled!==false||
+  if(typeof applied.migrated!=="boolean"||applied.broadcastEnabled!==false||
      applied.orderId!==CURRENT_ORDER.orderId)
    throw Error("Unexpected current order migration result");
+  const started=activate?activateCurrentTestnetSettlement(identity.owner):null;
   return {networkGlobalId:-3,orderId:CURRENT_ORDER.orderId,
-   vault:CURRENT_ORDER.vault,migrated:true,backup:applied.backup,
+   vault:CURRENT_ORDER.vault,migrated:applied.migrated,backup:applied.backup,
    fourRoleBundlesVerified:true,
-   signingServicesRestarted:false,broadcastEnabled:false};
+   signingServicesRestarted:!!started,
+   broadcastEnabled:!!started,
+   chainSettlementConfirmed:false};
  }finally{rmSync(dir,{recursive:true,force:true});}
 }
 if(process.argv[1]&&resolve(process.argv[1])===new URL(import.meta.url).pathname){
- if(process.argv.length!==2)throw Error("Usage: node s08-f03-current-order-vps-stage.mjs");
- console.log(JSON.stringify(await prepareCurrentOrderVps()));
+ if(process.argv.length>3||(process.argv.length===3&&process.argv[2]!=="--activate-testnet"))
+  throw Error("Usage: node s08-f03-current-order-vps-stage.mjs [--activate-testnet]");
+ console.log(JSON.stringify(await prepareCurrentOrderVps({activate:process.argv[2]==="--activate-testnet"})));
 }
