@@ -96,3 +96,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           node contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.mjs /tmp/f03-order1-archived --archive-only
+      - name: Recover exact Order 1 Vault poststate from TESTNET (read only)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/f03-lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  /tmp/f03-lite-client' | sha256sum -c -
+          chmod +x /tmp/f03-lite-client
+          curl -fL --retry 3 -o /tmp/f03-testnet.json https://ton.org/testnet-global.config.json
+          node contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.mjs /tmp/f03-order1-live /tmp/f03-lite-client /tmp/f03-testnet.json
+
