@@ -34,7 +34,7 @@ test("rejects spoofed account, unanchored head, stale/wrong shard or ambiguous t
  assert.throws(()=>inspect({expectedLastTransactionLt:"999"}));
  assert.throws(()=>inspect({transcript:transcript.replace("account state is (account","account state is empty")}));
  assert.throws(()=>inspect({transcript:transcript.replace("last transaction lt = "+lt+" hash = "+hash.toUpperCase(),"")}));
- assert.throws(()=>inspect({transcript:transcript+"last transaction lt = "+lt+" hash = "+hash.toUpperCase()+"\\n"}));
+ assert.throws(()=>inspect({transcript:transcript+"last transaction lt = "+lt+" hash = "+hash.toUpperCase()+"\n"}));
 });
 test("live fetch refuses unpinned Lite Client executables before any command",()=>{
  assert.throws(()=>fetchFreshTestnetVaultTranscript({
