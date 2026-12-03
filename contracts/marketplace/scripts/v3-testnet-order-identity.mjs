@@ -34,8 +34,10 @@ export function inspectLegacyOrderLock(root,id){
  // reused for signing. Decode against their original creation timestamp.
  if(!Number.isSafeInteger(lock.createdAt)||lock.createdAt<=0)
   throw Error("Invalid legacy lock timestamp");
+ // Candidate may have been signed shortly BEFORE the lock was created.
+ // Check the original short validity window without requiring current freshness.
  const s=inspectTestnetStatementBoc(statement.toBoc().toString("base64"),
-   Math.floor(lock.createdAt/1000));
+   Math.floor(lock.createdAt/1000)-120);
  if(s.statementHash!==lock.statementHash||s.orderId!==String(id)||
     s.networkGlobalId!==-3||s.vault!==record.vault||
     s.marketplace!==record.marketplace)
