@@ -411,6 +411,69 @@ jobs:
           writeFileSync(process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/schema2-preimage-proof.json',JSON.stringify(report,null,2)+'\n');
           console.log('F03_CURRENT_ORDER_ACTUAL_C5_BOUND_TO_VAULT: '+JSON.stringify(report));
           NODE
+      - name: Prepare current Order 1 unsigned schema-2 statement for isolated 3-of-3 review
+        working-directory: contracts/marketplace
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {Address} from '@ton/core';
+          import {decodeV3IntegerGetter} from './scripts/verify-v3-production-testnet-bindings.mjs';
+          import {prepareTestnetReviewTask} from './scripts/v3-testnet-settlement-task-generator.mjs';
+          const folder=process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/';
+          const proof=JSON.parse(readFileSync(folder+'schema2-preimage-proof.json','utf8'));
+          const vault='0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be';
+          if(proof.vault!==vault||proof.dispatchTransactionHash!=='b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de'||
+             proof.committedActionListHash!=='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9'||
+             proof.storedTemplateHash!=='d0cf369476130c1ea50fff228fc5d201520ce7fcf9a77cbab1a699fc38e8b744'||
+             proof.actionListPreimageVerified!==true||proof.templateActionBindingVerified!==true||
+             proof.tolkOutMessageWrapperBindingVerified!==true||proof.originalReplayStateHashMatched!==true||
+             proof.maySign!==false||proof.mayBroadcast!==false)
+            throw Error('Pinned current refund c5 proof not fully authenticated');
+          const verifier=Address.parse('kQDS3Not6OhBDHSQzHM6K547tqxc-LYV94f5gwo0wAHDGV1-').toRawString();
+          async function get(method){
+            for(let i=0;i<4;i++){
+              const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{
+                method:'POST',
+                headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},
+                body:JSON.stringify({address:verifier,method,stack:[]}),
+                signal:AbortSignal.timeout(20000)
+              });
+              if([429,500,502,503,504].includes(r.status)&&i<3){await new Promise(resolve=>setTimeout(resolve,1000*(i+1)));continue;}
+              if(!r.ok)throw Error('Verifier getter '+method+' HTTP '+r.status);
+              const j=await r.json();
+              if(j.ok!==true||j.result?.exit_code!==0)throw Error('Verifier getter failed: '+method);
+              return decodeV3IntegerGetter(j.result.stack);
+            }
+            throw Error('Verifier getter unavailable '+method);
+          }
+          const [network,threshold,epoch]=await Promise.all(['verifierNetwork','verifierThreshold','verifierEpoch'].map(get));
+          if(network!==-3n||threshold!==3n||epoch<1n||epoch>4294967295n)
+            throw Error('Current independent verifier not 3-of-3 TESTNET');
+          const marketplace=Address.parse('kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh').toRawString();
+          const expected={schemaVersion:2,networkGlobalId:-3,marketplace,vault,
+            buyer:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
+            orderId:'1',principal:'200000000',operationId:'1',queryId:'1',
+            epoch:Number(epoch),minMasterchainSeqno:102017550,
+            dispatchTemplateHash:proof.storedTemplateHash,
+            dispatchTransactionHash:proof.dispatchTransactionHash,
+            dispatchMessageHash:'8795b23889afe7071ac4b17c36b464f19e0ff1dec923c08e452ed38d00562b6a',
+            receiptTransactionHash:'ed9fdadca0c38aad16788b60b81121c44774e9210aaef7db29263584e6055f9b',
+            receiptMessageHash:proof.refundBodyHash};
+          const now=Math.floor(Date.now()/1000);
+          const fields={...expected,masterchainSeqno:102017550,expiresAt:now+600};
+          const result=prepareTestnetReviewTask({fields,expected,now});
+          const output={networkGlobalId:-3,network:'testnet',orderId:'1',vault,verifier,
+            threshold:Number(threshold),epoch:Number(epoch),statementHash:result.statementHash,
+            statementBoc:result.statementBoc,expiresAt:result.expiresAt,
+            c5ActionListHash:proof.committedActionListHash,c5TemplateBindingVerified:true,
+            signerBundlesPrepared:false,signaturesCollected:0,quorumVerified:false,
+            authorizedToSign:false,signed:false,maySign:false,mayBroadcast:false,s09Go:false};
+          writeFileSync(folder+'current-schema2-unsigned.json',JSON.stringify(output,null,2)+'\n',{flag:'wx',mode:0o600});
+          console.log('F03_CURRENT_ORDER_SCHEMA2_UNSIGNED_PREPARED: '+JSON.stringify({...output,statementBoc:'[redacted from logs]'}));
+          NODE
       - name: Archive current refund Lite Client diagnostics
         if: always()
         uses: actions/upload-artifact@v4
