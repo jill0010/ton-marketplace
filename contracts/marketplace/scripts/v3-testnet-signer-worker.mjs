@@ -20,6 +20,31 @@ async function call(path,method="GET",body){
  if(!res.ok)throw Error("Relay HTTP "+res.status);
  return res.json();
 }
+// Historical RPC corroboration is independent of the unsigned expiry.
+// Cache only a successful exact transfer match, locally in this signer process.
+// Native current-state proof and the final expiry check remain mandatory.
+const corroboratedTransfers=new Map();
+async function corroborateHistorical(task,s){
+ const key=JSON.stringify([s.networkGlobalId,s.schemaVersion,s.marketplace,s.vault,s.buyer,s.orderId,s.principal,s.operationId,s.queryId,s.epoch,s.dispatchTemplateHash,s.dispatchTransactionHash,s.dispatchMessageHash,s.receiptTransactionHash,s.receiptMessageHash,s.masterchainSeqno]);
+ const cached=corroboratedTransfers.get(key);
+ if(cached&&Date.now()-cached<900000)return true;
+ await sleep(index*2500);
+ for(let attempt=0;attempt<4;attempt++){
+  try{
+   const result=await corroborateSignerStatement(task.statementBoc);
+   if(result.corroborated!==true||result.statementHash!==s.statementHash)return false;
+   if(corroboratedTransfers.size>=32)corroboratedTransfers.delete(corroboratedTransfers.keys().next().value);
+   corroboratedTransfers.set(key,Date.now());
+   return true;
+  }catch(e){
+   if(e.message!=="Testnet history HTTP 429"||attempt===3)throw e;
+   const delay=5000*2**attempt+index*2500;
+   if(Number(s.expiresAt)*1000-Date.now()<=delay+10000)throw Error("Insufficient validity for RPC retry; awaiting refreshed candidate");
+   await sleep(delay);
+  }
+ }
+ return false;
+}
 async function review(task){
  const s=inspectTestnetStatementBoc(task.statementBoc);
  if(s.schemaVersion!==2||task.id!==s.statementHash||task.statementHash!==s.statementHash)throw Error("Invalid task identity");
@@ -30,6 +55,9 @@ async function review(task){
  // boolean, a getter result, or a locally fabricated code/data pair.
  if(!bundle.vaultProof||typeof bundle.vaultProof!=="object")
   throw Error("Signed settlement requires authenticated Vault Account evidence");
+ const corroborated=await corroborateHistorical(task,s);
+ if(!corroborated)throw Error("Historical transfer corroboration failed");
+ inspectTestnetStatementBoc(task.statementBoc);
  const vaultReview=verifyNativeVaultContinuity({
   statementBoc:task.statementBoc,policy:bundle.vaultProof.policy,
   expectedCodeHash:bundle.vaultProof.expectedCodeHash,
@@ -43,8 +71,6 @@ async function review(task){
     vaultReview.unchangedThroughAuthenticatedHead!==true||
     vaultReview.maySign!==false)
   throw Error("Unexpected Vault state proof result");
- const preflight=await corroborateSignerStatement(task.statementBoc);
- if(!preflight.corroborated)throw Error("Live transfer corroboration failed");
  inspectTestnetStatementBoc(task.statementBoc);
  // Only an operator-configured signing worker can use the independently
  // verified per-order receipts and native-current-state continuity. The
@@ -60,12 +86,14 @@ async function review(task){
     vaultReview.unchangedThroughAuthenticatedHead!==true||
     vaultReview.latestVaultStateVerified!==true||
     vaultReview.maySign!==false||
-    preflight.corroborated!==true)
+    corroborated!==true)
   throw Error("Testnet signing proof gate not satisfied");
  const seed=readFileSync(dir+"/seed.hex","utf8").trim();
  const packet=signApprovedStatement(s.cell,s.statementHash,index,seed);
  await call("/packets","POST",{id:s.statementHash,packet});
+ console.log("TESTNET signature submitted",index,s.statementHash);
 }
+await sleep(index*5000);
 for(;;){
  try{
   const {tasks}=await call("/tasks");
