@@ -58,8 +58,7 @@ export function verifyArchivedOrder1Files(files){
  // the MC block MUST trace back to the trusted checkpoint. A pair of
  // matching transaction hashes alone is not authentic finality.
  const mc=readFileSync(files["refund-masterchain.boc"]);
- const chain=assertCompleteProof(readFileSync(files["refund-masterchain-proof.log"],"utf8"),MC);
- if(!chain)throw Error("Missing historic checkpoint-to-Masterchain proof");
+ assertCompleteProof(readFileSync(files["refund-masterchain-proof.log"],"utf8"),MC);
  const descriptor=verifyRefundShardDescriptor(mc,MC,SHARD);
  if(descriptor.exactDescriptorMatched!==true)
   throw Error("Masterchain does not commit to historical refund shard");
