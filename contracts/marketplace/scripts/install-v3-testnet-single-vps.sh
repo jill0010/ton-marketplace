@@ -191,7 +191,7 @@ for(let i=0;i<3;i++){
    throw Error("Invalid local TESTNET signer configuration at index "+i);
  const gid=Number(execFileSync("id",["-g",role],{encoding:"utf8"}).trim());
  const temp=path+".signing-new";
- writeFileSync(temp,JSON.stringify({...cfg,mode:"single-vps-testnet-signing"})+"\\n",{flag:"wx",mode:0o600});
+ writeFileSync(temp,JSON.stringify({...cfg,mode:"single-vps-testnet-signing"})+String.fromCharCode(10),{flag:"wx",mode:0o600});
  chownSync(temp,0,gid);chmodSync(temp,0o640);renameSync(temp,path);
 }
 console.log("Three TESTNET signer modes configured. No services started; broadcasting disabled.");
