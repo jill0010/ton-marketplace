@@ -3,7 +3,7 @@
 // It does NOT verify that a particular historical refund TX is in that shard.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { verifyTestnetMasterchainAnchor } from "./v3-testnet-masterchain-proof.mjs";
 
@@ -46,6 +46,14 @@ export function assertShardAccountProof(log,{account,masterchainBlock,shardBlock
    shardDescriptorChecked:true,transactionInclusionVerified:false,maySign:false};
 }
 
+// Official client emits account identity on stderr and state on stdout.
+export function runLiteAccountTranscript(binary,args,options){
+ const result=spawnSync(binary,args,options);
+ if(result.error)throw result.error;
+ if(result.status!==0||result.signal)throw Error("Lite Client account query failed");
+ return String(result.stderr??"")+"\n"+String(result.stdout??"");
+}
+
 export function verifyTestnetShardAccount({
  binary,config,masterchainSeqno,masterchainRootHash,masterchainFileHash,
  shardBlock,account,serverIndex=0
@@ -63,7 +71,7 @@ export function verifyTestnetShardAccount({
  if(createHash("sha256").update(readFileSync(binary)).digest("hex")!==PIN)
    throw Error("Untrusted official Lite Client");
  const expectedShard=parseLiteBlockId(shardBlock,0);
- const output=execFileSync(binary,[
+ const output=runLiteAccountTranscript(binary,[
    "-C",config,"-i",String(serverIndex),"-t","43",
    "-c",`getaccount ${account.toLowerCase()} ${masterchain.masterchainBlock}`
  ],{encoding:"utf8",timeout:55000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
