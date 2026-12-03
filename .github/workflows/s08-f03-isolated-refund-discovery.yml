@@ -6,6 +6,7 @@ on:
       - '.github/workflows/s08-f03-isolated-refund-discovery.yml'
       - 'contracts/marketplace/scripts/s08-f03-isolated-refund-discovery.mjs'
   workflow_dispatch:
+  # Review the existing Order 1 reserve trail after confirmed payouts; no transactions.
 permissions:
   contents: read
 jobs:
