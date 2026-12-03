@@ -15,7 +15,7 @@ const accountStruct={
  storage:{lastTransLt:42n,balance:{coins:200000000n},
   state:{type:"active",state:{code,data}}}
 };
-const accountHash=beginCell().store(storeAccount(accountStruct)).endCell().hash().toString("hex");
+const accountHash=beginCell().storeBit(true).store(storeAccount(accountStruct)).endCell().hash().toString("hex");
 const txHash="bb".repeat(32);
 const key=BigInt("0x"+Address.parseRaw(account).hash.toString("hex"));
 const entries=Dictionary.empty(Dictionary.Keys.BigUint(256),ShardAccountRefValue);
