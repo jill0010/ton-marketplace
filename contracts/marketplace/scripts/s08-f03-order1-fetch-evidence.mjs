@@ -152,7 +152,7 @@ export function recoverArchivedVaultPoststate({
     });
     const files=execFileSync("find",[db,"-type","f"],{
      encoding:"utf8",timeout:5000,maxBuffer:65536
-    }).trim().split("\\n").filter(Boolean);
+    }).trim().split("\n").filter(Boolean);
     for(const file of files){
      const bytes=readFileSync(file);
      if(bytes.length>64*1024*1024||bytes.length<8)continue;

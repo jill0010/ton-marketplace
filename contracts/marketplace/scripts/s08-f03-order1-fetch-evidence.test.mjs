@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {ORDER1_ARCHIVES,extractPinnedArtifact,assertAuthenticatedVaultAccount} from "./s08-f03-order1-fetch-evidence.mjs";
+import {ORDER1_ARCHIVES,extractPinnedArtifact,extractVaultPoststateFromShardState} from "./s08-f03-order1-fetch-evidence.mjs";
 
 test("every archived testnet artifact is anchored to one pinned digest and exact ZIP entry",()=>{
  assert.deepEqual(ORDER1_ARCHIVES.map(a=>a.id),[15560830863,15563710924,15564465399,15635861019]);
