@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       approve_one_testnet_purchase:
-        description: 'Authorize ONE actual TESTNET purchase of escrowed Product 1: 0.01 TON price + 0.2 TON processing reserve, buyer Deployer.'
+        description: 'Authorize ONE actual TESTNET purchase of escrowed Product 1: 0.01 TON price + 0.2 TON processing reserve, buyer Treasury.'
         type: boolean
         required: true
         default: false
@@ -37,7 +37,7 @@ jobs:
       V3_F03_RUN_ID: ${{ github.run_id }}
       F03_TESTNET_PURCHASE_APPROVED: 'true'
       TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
-      DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
+      SELLER_MNEMONIC: ${{ secrets.TESTNET_SELLER_MNEMONIC }}
     steps:
       - name: Checkout pinned feature branch, no persisted credentials
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -50,7 +50,7 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$V3_F03_NETWORK_GLOBAL_ID" = '-3'
           test -n "$TONCENTER_API_KEY" || { echo '::error::Missing TESTNET RPC key'; exit 1; }
-          test -n "$DEPLOYER_MNEMONIC" || { echo '::error::Missing TESTNET_DEPLOYER_MNEMONIC'; exit 1; }
+          test -n "$SELLER_MNEMONIC" || { echo '::error::Missing TESTNET_DEPLOYER_MNEMONIC'; exit 1; }
           test ! -e wallets.toml
       - name: Install pinned Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -72,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
-          const buyer='0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu';
+          const buyer='0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0';
           const url=new URL('https://testnet.toncenter.com/api/v2/getAddressInformation');
           url.searchParams.set('address',buyer);
           for(let i=0;i<5;i++){
@@ -88,15 +88,16 @@ jobs:
           }
           throw Error('Testnet buyer balance unavailable');
           NODE
-      - name: Broadcast at most one TESTNET purchase from Deployer buyer
+      - name: Broadcast at most one TESTNET purchase from Treasury buyer
         run: |
           set -euo pipefail
           umask 077
           cat > wallets.toml <<'WALLETS'
-          [wallets.deployer]
+          [wallets.treasury]
           kind = "v5r1"
           workchain = 0
-          keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
+          mnemonic-scheme = "bip39"
+          keys = { mnemonic-env = "SELLER_MNEMONIC" }
           WALLETS
           trap 'rm -f wallets.toml' EXIT
           export V3_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 600 ))"
