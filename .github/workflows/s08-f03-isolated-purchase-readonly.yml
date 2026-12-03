@@ -6,6 +6,7 @@ on:
       - '.github/workflows/s08-f03-isolated-purchase-readonly.yml'
       - 'contracts/marketplace/scripts/s08-f03-isolated-purchase-preflight.mjs'
   workflow_dispatch:
+  # The read-only gate also runs on its own source updates; no manual button is required.
 permissions:
   contents: read
 jobs:
