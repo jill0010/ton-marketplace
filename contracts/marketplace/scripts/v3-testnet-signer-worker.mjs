@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
-import {verifyVaultPostStateAtAuthenticatedTransaction} from "./v3-testnet-vault-account-proof.mjs";
+import {verifyNativeVaultContinuity} from "./v3-testnet-native-vault-continuity.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
 import {corroborateSignerStatement} from "./v3-testnet-signer-evidence.mjs";
 const arg=process.argv[2];
@@ -30,13 +30,14 @@ async function review(task){
  // boolean, a getter result, or a locally fabricated code/data pair.
  if(!bundle.vaultProof||typeof bundle.vaultProof!=="object")
   throw Error("Signed settlement requires authenticated Vault Account evidence");
- const vaultReview=verifyVaultPostStateAtAuthenticatedTransaction({
+ const vaultReview=verifyNativeVaultContinuity({
   statementBoc:task.statementBoc,policy:bundle.vaultProof.policy,
   expectedCodeHash:bundle.vaultProof.expectedCodeHash,
   proof:bundle.vaultProof.proof,local:bundle.vaultProof.local
  });
  if(vaultReview.statementHash!==s.statementHash||
     vaultReview.authenticatedVaultStateAtTransaction!==true||
+    vaultReview.nativeAccountTranscriptContinuityMatched!==true||
     vaultReview.latestVaultStateVerified!==false||
     vaultReview.maySign!==false)
   throw Error("Unexpected Vault state proof result");
