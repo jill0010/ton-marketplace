@@ -29,9 +29,9 @@ export function validateF03DeploymentIdentity(intent) {
   return { identityVerified: true, broadcastApproved: false, releaseGate: "NO_GO" };
 }
 
-export function validateF03Candidates(addresses) {
+export function validateF03Candidates(addresses, pinnedCandidates=F03_CANDIDATES) {
   if (!addresses || typeof addresses !== "object") throw new Error("Missing exact F03 candidate addresses");
-  const entries = Object.entries(F03_CANDIDATES);
+  const entries = Object.entries(pinnedCandidates);
   const normalized = {};
   for (const [role, expected] of entries) {
     if (typeof addresses[role] !== "string") throw new Error("Missing F03 " + role);
