@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       approve_one_nft_deposit:
-        description: 'Authorize ONE TESTNET NFT ownership transfer to the pinned Escrow, product 1, query 20261201, attached 0.2 TON.'
+        description: 'Authorize ONE TESTNET NFT ownership transfer to the pinned Escrow, product 1, query 20261203, attached 0.2 TON.'
         required: true
         type: boolean
         default: false
