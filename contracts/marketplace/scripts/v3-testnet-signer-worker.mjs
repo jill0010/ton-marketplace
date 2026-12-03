@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
-import {verifyNativeVaultContinuity} from "./v3-testnet-native-vault-continuity.mjs";
+import {withLiveTestnetVaultProof} from "./v3-testnet-live-proof-acquire.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
 import {corroborateSignerStatement} from "./v3-testnet-signer-evidence.mjs";
 const arg=process.argv[2];
@@ -58,7 +58,7 @@ async function review(task){
  const corroborated=await corroborateHistorical(task,s);
  if(!corroborated)throw Error("Historical transfer corroboration failed");
  inspectTestnetStatementBoc(task.statementBoc);
- const vaultReview=verifyNativeVaultContinuity({
+ const vaultReview=await withLiveTestnetVaultProof({
   statementBoc:task.statementBoc,policy:bundle.vaultProof.policy,
   expectedCodeHash:bundle.vaultProof.expectedCodeHash,
   proof:bundle.vaultProof.proof,local:bundle.vaultProof.local
