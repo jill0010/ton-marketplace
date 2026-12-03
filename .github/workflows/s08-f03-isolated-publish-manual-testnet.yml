@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       approve_one_publish:
-        description: 'Authorize ONE TESTNET Deployer-signed product publish of 0.2 TON, product 1, query 20261201.'
+        description: 'Authorize ONE TESTNET Deployer-signed product publish of 0.2 TON, product 1, query 20261203.'
         required: true
         type: boolean
         default: false
@@ -20,7 +20,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: s08-f03-testnet-treasury-publish
+  group: s08-f03-testnet-deployer-publish
   cancel-in-progress: false
 jobs:
   one-shot-testnet-publish:
