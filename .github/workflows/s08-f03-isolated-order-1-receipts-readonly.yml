@@ -158,6 +158,8 @@ jobs:
               block:j.block??null,mcBlockSeqno:j.mc_block_seqno??null,utime:j.utime??null,networkGlobalId:-3,
               authoritativeBlockProof:false,masterchainFinalityVerified:false};
             console.log('F03_CURRENT_REFUND_BLOCK_INDEX_LOCATOR: '+JSON.stringify(loc));
+          if(loc.block!=='(0,8000000000000000,107226336)')throw Error('Unexpected current refund shard index locator');
+          // The index provides no block root/file hash. Do not mistake its locator for an authenticated proof.
           }
           NODE
       - name: State finality limitation
