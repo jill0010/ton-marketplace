@@ -6,7 +6,7 @@ import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,existsSync,chmod
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
-import {Address,Cell,beginCell,storeAccount,loadShardStateUnsplit} from "@ton/core";
+import {Address,Cell,beginCell,storeAccount,loadShardStateUnsplit,loadAccount} from "@ton/core";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
 import {verifyRefundShardDescriptor} from "./v3-testnet-mc-shard-descriptor.mjs";
@@ -131,6 +131,31 @@ export function extractVaultPoststateFromShardState({shardStateBytes,shardBlockB
   throw Error("ShardState Vault Account differs from dispatch HASH_UPDATE post-state");
  return account.toBoc();
 }
+// Some authenticated shard MerkleUpdate BOCs carry the full Account Cell.
+// Recover the exact HASH_UPDATE preimage from those bytes before querying
+// historical LiteServers; a matching pruned hash is NEVER accepted.
+export function recoverVaultAccountCellFromAuthenticatedBlock(shardBlockBytes,expectedHash){
+ if(!Buffer.isBuffer(expectedHash)||expectedHash.length!==32)throw Error("Pinned Account hash required");
+ const roots=Cell.fromBoc(shardBlockBytes);
+ if(roots.length!==1||roots[0].hash().toString("hex")!==SHARD.split(":")[1].toLowerCase())
+  throw Error("Authenticated refund shard block required");
+ const stack=[roots[0]],seen=new Set();
+ while(stack.length){
+  const cell=stack.pop();
+  if(seen.has(cell))continue;
+  seen.add(cell);
+  if(seen.size>200000)throw Error("Bounded authenticated shard inspection exceeded");
+  if(!cell.isExotic&&cell.hash().equals(expectedHash)){
+   const slice=cell.beginParse();
+   const account=loadAccount(slice);slice.endParse();
+   if(account.addr.toRawString()!==VAULT||account.storage?.state?.type!=="active")
+    throw Error("Account preimage identity mismatch");
+   return cell.toBoc();
+  }
+  for(const child of cell.refs)stack.push(child);
+ }
+ return null;
+}
 export function recoverArchivedVaultPoststate({
  binary,config,output,expectedHash,shardBlockFile
 }){
@@ -141,6 +166,12 @@ export function recoverArchivedVaultPoststate({
  const temp=mkdtempSync(join(tmpdir(),"f03-state-"));
  try{
   const shardBytes=readFileSync(shardBlockFile);
+  const embedded=recoverVaultAccountCellFromAuthenticatedBlock(shardBytes,expectedHash);
+  if(embedded){
+   writeFileSync(output,embedded,{flag:"wx",mode:0o600});
+   return {savedAccountHash:expectedHash.toString("hex"),
+     accountRecoveredFromAuthenticatedShardBlock:true};
+  }
   for(const index of [6,5,7,4,0,1,2,3]){
    const db=join(temp,"db-"+index);
    mkdirSync(db,{recursive:true,mode:0o700});
