@@ -218,3 +218,40 @@ jobs:
           print('S08_CURRENT_VAULT_CODE_PARITY: PASS')
           print('S08_REFRESHED_TESTNET_CANDIDATE: OFFLINE_ONLY_NO_BROADCAST')
           PY
+
+      - name: Verify refreshed four-address TESTNET deployment readiness live (read-only)
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {F03_REFRESHED_CANDIDATES} from './contracts/marketplace/scripts/s08-f03-deployment-step-preflight.mjs';
+
+          const roles=['marketplace','escrow','verifier','coordinator'];
+          const endpoint='https://testnet.toncenter.com/api/v2/getAddressInformation';
+          async function read(address){
+            for(let attempt=0;attempt<4;attempt++){
+              const url=new URL(endpoint);
+              url.searchParams.set('address',address);
+              const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(12000)});
+              if(response.ok){
+                const data=await response.json();
+                if(data.ok!==true||!data.result)throw Error('Malformed testnet account response');
+                return data.result;
+              }
+              if(response.status!==429||attempt===3)throw Error('TESTNET RPC HTTP '+response.status);
+              await new Promise(r=>setTimeout(r,1800*(attempt+1)));
+            }
+          }
+          let ready=true;
+          for(const [index,role] of roles.entries()){
+            if(index)await new Promise(r=>setTimeout(r,1400));
+            const address=F03_REFRESHED_CANDIDATES[role];
+            const info=await read(address);
+            const clean=info.state==='uninitialized'&&!info.code&&!info.data;
+            console.log('F03_REFRESHED_LIVE_ACCOUNT '+role+' '+address+' '+info.state+' empty='+clean);
+            if(!clean)ready=false;
+          }
+          if(!ready)throw Error('Refreshed TESTNET candidate occupied or not safely empty; STOP: no deployment');
+          console.log('F03_REFRESHED_LIVE_DEPLOYMENT_READINESS: PASS (read-only)');
+          NODE
