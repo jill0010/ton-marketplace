@@ -2,11 +2,11 @@
 // No secrets, signing, wallet calls or broadcast. Verify all inputs first.
 import {readFileSync,writeFileSync,mkdirSync,renameSync,existsSync} from "node:fs";
 import {execFileSync} from "node:child_process";
-import {prepareTestnetReviewTask} from "./v3-testnet-settlement-task-generator.mjs";
+import {prepareTestnetReviewTask,deriveTestnetReviewCandidate} from "./v3-testnet-settlement-task-generator.mjs";
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
 import {verifyNativeVaultContinuity} from "./v3-testnet-native-vault-continuity.mjs";
 const input=JSON.parse(readFileSync(process.argv[2],"utf8"));
-const {fields,expected}=input;
+const {expected}=input;
 // Every signer must hold its own operator-enrolled, locally accessible proof
 // bundle. Never fabricate three "independent" proofs from a single object.
 const bundles=input.signerBundles;
@@ -16,6 +16,10 @@ if(!Array.isArray(bundles)||bundles.length!==3||
    !settlementBundle?.policy||!settlementBundle?.vaultProof||
    !settlementBundle?.evidence||!settlementBundle?.localProof)
  throw Error("Three signer-specific bundles and one settlement proof bundle required");
+// Statement expiry and Masterchain height are derived at staging time.
+// Disallow an externally authored short-lived body/expiry.
+if(input.fields!==undefined)throw Error("Untrusted caller-supplied statement fields prohibited");
+const fields=deriveTestnetReviewCandidate({expected,signerBundles:bundles});
 const task=prepareTestnetReviewTask({fields,expected});
 
 const id=task.orderId;

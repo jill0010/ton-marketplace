@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {generateReviewTask,prepareTestnetReviewTask} from "./v3-testnet-settlement-task-generator.mjs";
+import {generateReviewTask,prepareTestnetReviewTask,deriveTestnetReviewCandidate} from "./v3-testnet-settlement-task-generator.mjs";
 
 const now=1796100000;
 const fields={
@@ -72,4 +72,23 @@ test("producer handles exact duplicate as idempotent but rejects all other relay
     fetchImpl:async()=>({status:500,json:async()=>({error:"internal"})})}));
   await assert.rejects(generateReviewTask({fields,expected,token:"short",now,
     fetchImpl:async()=>{throw Error("Must not send");}}));
+});
+
+test("stage producer derives fresh statement from all three exact authenticated receipt anchors",()=>{
+ const anchor={masterchainSeqno:100,masterchainRootHash:"aa".repeat(32),masterchainFileHash:"bb".repeat(32)};
+ const signerBundles=[0,1,2].map(signerIndex=>({
+  policy:{signerIndex},evidence:{networkGlobalId:-3,testnetOnly:true,dispatch:anchor,receipt:anchor}
+ }));
+ const fields=deriveTestnetReviewCandidate({expected,signerBundles,now});
+ assert.equal(fields.expiresAt,now+600);
+ assert.equal(fields.masterchainSeqno,100);
+ assert.equal(fields.networkGlobalId,-3);
+ assert.equal(fields.orderId,"12");
+ assert.equal(prepareTestnetReviewTask({fields,expected,now}).maySign,false);
+ assert.throws(()=>deriveTestnetReviewCandidate({expected,signerBundles:[
+  signerBundles[0],{...signerBundles[1],evidence:{...signerBundles[1].evidence,dispatch:{...anchor,masterchainSeqno:101}}},
+  signerBundles[2]],now}),/anchor/);
+ assert.throws(()=>deriveTestnetReviewCandidate({expected,signerBundles:[
+  signerBundles[0],{...signerBundles[1],policy:{signerIndex:0}},signerBundles[2]],now}),/Signer-specific/);
+ assert.throws(()=>deriveTestnetReviewCandidate({expected:{...expected,networkGlobalId:-239},signerBundles,now}));
 });

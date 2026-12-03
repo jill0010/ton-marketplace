@@ -52,3 +52,38 @@ export async function generateReviewTask({fields,expected,token,now=Math.floor(D
     throw Error("Relay rejected or mismatched review task");
   return {id:task.statementHash,orderId:task.orderId,duplicate:false,maySign:false,mayBroadcast:false};
 }
+
+// Refresh a short-lived unsigned statement directly from independently pinned
+// order facts and authenticated receipt anchor metadata. No c5, Vault, or
+// transfer evidence is fabricated; downstream workers verify source blocks.
+export function deriveTestnetReviewCandidate({expected,signerBundles,now=Math.floor(Date.now()/1000)}){
+ if(!Number.isSafeInteger(now)||now<1||expected?.networkGlobalId!==-3||
+    expected?.schemaVersion!==2||!Array.isArray(signerBundles)||signerBundles.length!==3)
+  throw Error("Pinned schema-2 TESTNET order and three signer anchors required");
+ const heights=signerBundles.map((b,i)=>{
+  if(b?.policy?.signerIndex!==i||b.evidence?.networkGlobalId!==-3||
+     b.evidence?.testnetOnly!==true)
+   throw Error("Signer-specific testnet proof metadata missing");
+  const dispatch=b.evidence.dispatch,receipt=b.evidence.receipt;
+  if(!Number.isSafeInteger(dispatch?.masterchainSeqno)||
+     dispatch.masterchainSeqno<1||receipt?.masterchainSeqno!==dispatch.masterchainSeqno||
+     dispatch.masterchainRootHash!==receipt.masterchainRootHash||
+     dispatch.masterchainFileHash!==receipt.masterchainFileHash)
+   throw Error("Exact dispatch/receipt Masterchain anchor required for signer "+i);
+  return dispatch.masterchainSeqno;
+ });
+ if(new Set(heights).size!==1||heights[0]<expected.minMasterchainSeqno)
+  throw Error("Three signer anchors differ from pinned Masterchain minimum");
+ const fields={schemaVersion:2,networkGlobalId:-3,
+   marketplace:expected.marketplace,vault:expected.vault,buyer:expected.buyer,
+   orderId:expected.orderId,principal:expected.principal,operationId:expected.operationId,
+   queryId:expected.queryId,epoch:expected.epoch,
+   dispatchTemplateHash:expected.dispatchTemplateHash,
+   dispatchTransactionHash:expected.dispatchTransactionHash,
+   dispatchMessageHash:expected.dispatchMessageHash,
+   receiptTransactionHash:expected.receiptTransactionHash,
+   receiptMessageHash:expected.receiptMessageHash,
+   masterchainSeqno:heights[0],expiresAt:now+600};
+ prepareTestnetReviewTask({fields,expected,now});
+ return Object.freeze(fields);
+}

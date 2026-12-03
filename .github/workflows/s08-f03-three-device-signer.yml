@@ -78,6 +78,7 @@ jobs:
       - name: Syntax check single-VPS startup preflight and install script
         run: |
           node --check contracts/marketplace/scripts/verify-v3-testnet-single-vps.mjs
+          node --check contracts/marketplace/scripts/v3-testnet-stage-settlement.mjs
           node --check contracts/marketplace/scripts/v3-testnet-signer-worker.mjs
           node --check contracts/marketplace/scripts/v3-testnet-settlement-worker.mjs
           node --check contracts/marketplace/scripts/v3-testnet-native-vault-continuity.mjs
