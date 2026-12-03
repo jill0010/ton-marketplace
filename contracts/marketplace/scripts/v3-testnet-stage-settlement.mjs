@@ -9,6 +9,19 @@ import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs"
 import {withLiveTestnetVaultProof} from "./v3-testnet-live-proof-acquire.mjs";
 const input=JSON.parse(readFileSync(process.argv[2],"utf8"));
 const {expected}=input;
+const rawSnapshot=input.stagingSnapshot;
+const snapshot=rawSnapshot?(()=>{
+ const fields=["account","masterchainBlock","shardBlock","masterchainBoc","accountProofBoc"];
+ if(fields.some(k=>typeof rawSnapshot[k]!=="string"||!rawSnapshot[k])||
+    rawSnapshot.networkGlobalId!==-3)
+  throw Error("Incomplete raw testnet staging snapshot");
+ return {account:rawSnapshot.account,networkGlobalId:-3,
+  masterchainBlock:rawSnapshot.masterchainBlock,
+  shardBlock:rawSnapshot.shardBlock,
+  masterchainBytes:Buffer.from(rawSnapshot.masterchainBoc,"base64"),
+  accountProofBytes:Buffer.from(rawSnapshot.accountProofBoc,"base64")};
+})():undefined;
+
 // Every signer must hold its own operator-enrolled, locally accessible proof
 // bundle. Never fabricate three "independent" proofs from a single object.
 const bundles=input.signerBundles;
@@ -34,7 +47,7 @@ for(let i=0;i<3;i++){
  if(report.cryptographicEvidenceVerified!==true||
     report.policyIdentityMatched!==true||report.statementHash!==task.statementHash)
   throw Error("Signer evidence verification failed: "+i);
- const live=await withLiveTestnetVaultProof({statementBoc:task.statementBoc,...b.vaultProof});
+ const live=await withLiveTestnetVaultProof({statementBoc:task.statementBoc,...b.vaultProof,snapshot});
  if(live.latestVaultStateVerified!==true||live.statementHash!==task.statementHash||
     live.unchangedThroughAuthenticatedHead!==true)
   throw Error("Signer Vault verification failed: "+i);
@@ -45,7 +58,7 @@ const reviewed=verifyLocalAutomaticReview({statementBoc:task.statementBoc,
  evidence:settlementBundle.evidence,localProof:settlementBundle.localProof});
 if(reviewed.cryptographicEvidenceVerified!==true||reviewed.statementHash!==task.statementHash)
  throw Error("Settlement proof bundle verification failed");
-const live=await withLiveTestnetVaultProof({statementBoc:task.statementBoc,...settlementBundle.vaultProof});
+const live=await withLiveTestnetVaultProof({statementBoc:task.statementBoc,...settlementBundle.vaultProof,snapshot});
 if(live.latestVaultStateVerified!==true||live.statementHash!==task.statementHash||live.unchangedThroughAuthenticatedHead!==true)
  throw Error("Current Vault verification failed");
 // All historical and current proof gates above must pass before the first write.
