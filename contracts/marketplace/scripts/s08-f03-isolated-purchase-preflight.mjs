@@ -2,14 +2,14 @@
 // Uses completed Stage 5 custody proof. No keys, wallet creation or broadcasts.
 import {pathToFileURL} from 'node:url';
 import {observeF03PublishPostflight} from './s08-f03-listing-publish-evidence.mjs';
-import {F03_CANDIDATES} from './s08-f03-testnet-account-preflight.mjs';
+import {F03_REFRESHED_CANDIDATES as F03_CANDIDATES} from './s08-f03-deployment-step-preflight.mjs';
 import {normalizeV3TestnetAddress} from './verify-v3-testnet.mjs';
 import {V3_TESTNET_OWNER,V3_TESTNET_TREASURY} from './verify-v3-testnet-bindings.mjs';
 import {decodeV3IntegerGetter} from './verify-v3-production-testnet-bindings.mjs';
 
 const ENDPOINT='https://testnet.toncenter.com/api/v2';
 const MIN_BUYER_NANO=300_000_000n; // 0.21 TON purchase + allowance for wallet/network fees
-const BUY_QUERY_ID=20271202n; // 20261202 + 10000, as in the Tolk buyer script
+const BUY_QUERY_ID=20271204n; // 20261204 + 10000, as in the Tolk buyer script
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 async function request(url,options,fetcher){
@@ -34,11 +34,11 @@ function optionalInteger(stack,label){
 export function verifyF03PurchaseReadiness({custody,buyerBalanceNano,orderId,paymentQueryUsed}){
  if(custody?.reservationVerified!==true||custody.depositVerified!==true||custody.nextOrderId!=='1')throw Error('Stage 5 custody proof not current');
  if(custody.product?.status!=='2'||custody.product?.escrowId!=='1'||custody.escrow?.status!=='1')throw Error('NFT is not active in escrow');
- const seller=normalizeV3TestnetAddress(V3_TESTNET_TREASURY);
- const buyer=normalizeV3TestnetAddress(V3_TESTNET_OWNER);
+ const seller=normalizeV3TestnetAddress(V3_TESTNET_OWNER);
+ const buyer=normalizeV3TestnetAddress(V3_TESTNET_TREASURY);
  if(seller===buyer||custody.product.seller!==seller)throw Error('Buyer and seller mismatch');
  if(custody.product.priceNanoton!=='10000000'||custody.product.id!=='1')throw Error('Product or price changed');
- if(custody.nextQueryId!=='20261202')throw Error('Query counter changed');
+ if(custody.nextQueryId!=='20261204')throw Error('Query counter changed');
  if(orderId!==null)throw Error('Product has an associated order: NEVER pay again');
  if(paymentQueryUsed!==false)throw Error('Payment query is already used or unverified');
  const balance=BigInt(buyerBalanceNano);
@@ -52,7 +52,7 @@ export async function observeF03PurchaseReadiness({fetcher=fetch,apiKey=process.
  const custody=await observeF03PublishPostflight({fetcher,apiKey,deposited:true});
  const headers={'Content-Type':'application/json',...(apiKey?{'X-API-Key':apiKey}:{})};
  const buyerUrl=new URL(ENDPOINT+'/getAddressInformation');
- buyerUrl.searchParams.set('address',V3_TESTNET_OWNER);
+ buyerUrl.searchParams.set('address',V3_TESTNET_TREASURY);
  const account=await request(buyerUrl.toString(),{method:'GET',headers},fetcher);
  if(account.state!=='active'||!/^\\d+$/.test(String(account.balance)))throw Error('TESTNET buyer account not active or balance invalid');
  async function getter(method,stack=[]){
