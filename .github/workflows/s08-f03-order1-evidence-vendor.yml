@@ -54,9 +54,7 @@ jobs:
             'proofchain-server-6.log' \
             'refund-masterchain-proof.log' \
             'cdcbefa37d5a1d2693e0ac957c1ff988fc18da4774387e6eb630fee524e77f20'
-          fetch_one 15635861019 \
-            'verified-c5.boc' \
-            '0dfba313c245b22bef31d6ea6da16589b22db6c46521732ea9860feca73ddee7'
+          fetch_one 15635861019 'verified-c5.boc' 'verified-c5.boc' '0dfba313c245b22bef31d6ea6da16589b22db6c46521732ea9860feca73ddee7'
           # This MUST pass with no GITHUB_TOKEN or GH_TOKEN at all; the VPS
           # should never have to authenticate to the Actions artifact API.
           env -u GITHUB_TOKEN -u GH_TOKEN node \
