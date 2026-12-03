@@ -6,17 +6,42 @@ import {prepareTestnetReviewTask} from "./v3-testnet-settlement-task-generator.m
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
 import {verifyNativeVaultContinuity} from "./v3-testnet-native-vault-continuity.mjs";
 const input=JSON.parse(readFileSync(process.argv[2],"utf8"));
-const {fields,expected,bundle}=input;
+const {fields,expected}=input;
+// Every signer must hold its own operator-enrolled, locally accessible proof
+// bundle. Never fabricate three "independent" proofs from a single object.
+const bundles=input.signerBundles;
+const settlementBundle=input.settlementBundle;
+if(!Array.isArray(bundles)||bundles.length!==3||
+   !bundles.every(b=>b?.policy&&b?.vaultProof&&b?.evidence&&b?.localProof)||
+   !settlementBundle?.policy||!settlementBundle?.vaultProof||
+   !settlementBundle?.evidence||!settlementBundle?.localProof)
+ throw Error("Three signer-specific bundles and one settlement proof bundle required");
 const task=prepareTestnetReviewTask({fields,expected});
-if(!bundle?.policy||!bundle.vaultProof)throw Error("Complete local proof bundle required");
+
 const id=task.orderId;
 if(!/^[1-9][0-9]{0,19}$/.test(id))throw Error("Invalid order");
 for(let i=0;i<3;i++){
- const report=verifyLocalAutomaticReview({statementBoc:task.statementBoc,policy:{...bundle.policy,signerIndex:i},signerIndex:i,evidence:bundle.evidence,localProof:bundle.localProof});
- if(report.cryptographicEvidenceVerified!==true||report.statementHash!==task.statementHash)throw Error("Evidence verification failed");
+ const b=bundles[i];
+ if(b.policy.signerIndex!==i)throw Error("Signer policy index mismatch");
+ const report=verifyLocalAutomaticReview({statementBoc:task.statementBoc,
+   policy:b.policy,signerIndex:i,evidence:b.evidence,localProof:b.localProof});
+ if(report.cryptographicEvidenceVerified!==true||
+    report.policyIdentityMatched!==true||report.statementHash!==task.statementHash)
+  throw Error("Signer evidence verification failed: "+i);
+ const live=verifyNativeVaultContinuity({statementBoc:task.statementBoc,...b.vaultProof});
+ if(live.latestVaultStateVerified!==true||live.statementHash!==task.statementHash||
+    live.unchangedThroughAuthenticatedHead!==true)
+  throw Error("Signer Vault verification failed: "+i);
 }
-const live=verifyNativeVaultContinuity({statementBoc:task.statementBoc,...bundle.vaultProof});
-if(live.latestVaultStateVerified!==true||live.statementHash!==task.statementHash)throw Error("Current Vault verification failed");
+if(settlementBundle.policy.signerIndex!==0)throw Error("Settlement policy must pin signer 0");
+const reviewed=verifyLocalAutomaticReview({statementBoc:task.statementBoc,
+ policy:settlementBundle.policy,signerIndex:0,
+ evidence:settlementBundle.evidence,localProof:settlementBundle.localProof});
+if(reviewed.cryptographicEvidenceVerified!==true||reviewed.statementHash!==task.statementHash)
+ throw Error("Settlement proof bundle verification failed");
+const live=verifyNativeVaultContinuity({statementBoc:task.statementBoc,...settlementBundle.vaultProof});
+if(live.latestVaultStateVerified!==true||live.statementHash!==task.statementHash)
+ throw Error("Current Vault verification failed");
 const base="/etc/ton-v3-testnet-settlement",inbox="/var/lib/ton-v3-testnet-settlement/inbox";
 function put(path,value,role){
  const gid=Number(execFileSync("id",["-g",role],{encoding:"utf8"}).trim());
@@ -30,9 +55,9 @@ const policy=existsSync(policyPath)?JSON.parse(readFileSync(policyPath,"utf8")):
 if(policy.networkGlobalId!==-3||policy.mode!=="review-task-producer")throw Error("Invalid producer policy");
 for(let i=0;i<3;i++){
  const r="ton-v3-testnet-signer-"+i;
- put("/etc/"+r+"/orders/"+id+".json",{...bundle,policy:{...bundle.policy,signerIndex:i}},r);
+ put("/etc/"+r+"/orders/"+id+".json",bundles[i],r);
 }
-put(base+"/orders/"+id+".json",{...bundle,policy:{...bundle.policy,signerIndex:0}},role);
+put(base+"/orders/"+id+".json",settlementBundle,role);
 put(policyPath,{...policy,orders:{...policy.orders,[id]:expected}},role);
 put(inbox+"/"+id+".json",{kind:"testnet-settlement-candidate/v1",fields},role);
 console.log(JSON.stringify({orderId:id,statementHash:task.statementHash,staged:true,networkGlobalId:-3,broadcastEnabled:false}));
