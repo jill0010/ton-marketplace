@@ -268,22 +268,33 @@ jobs:
             then
               echo "$mc" > evidence/current-mc/exact-mc.txt
               echo 'F03_CURRENT_REFUND_EXACT_MC_SHARD_DESCRIPTOR: true'
-              # Independent complete proof required from the previously trusted checkpoint.
+              # The checkpoint-to-MC proof previously succeeded, but some
+              # liteservers GC archival state. Retry boundedly and report
+              # unavailable separately from cryptographic invalidity.
               verified=false
-              for server in 6 4 0 1 2 3; do
+              for server in 6 4 0 1 2 3 5 7; do
                 log="evidence/current-mc/masterchain-proof-$server.log"
-                if timeout 175 ./lite-client -C testnet.json -i "$server" -t 160 -c "blkproofchain $source $mc" > "$log" 2>&1; then
-                  if LOG_FILE="$log" TARGET="$mc" node --input-type=module <<'NODE'
+                timeout 175 ./lite-client -C testnet.json -i "$server" -t 160 -c "blkproofchain $source $mc" > "$log" 2>&1 || true
+                if LOG_FILE="$log" TARGET="$mc" node --input-type=module <<'NODE'
           import {readFileSync} from 'node:fs';
-          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
-          assertCompleteProof(readFileSync(process.env.LOG_FILE,'utf8'),process.env.TARGET);
+          import {assertCompleteProof,isRetryableLiteServerProofFailure} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          const data=readFileSync(process.env.LOG_FILE,'utf8');
+          try{assertCompleteProof(data,process.env.TARGET);}
+          catch(e){
+            if(/invalid proof|proof chain is invalid|error checking|cannot deserialize|hash mismatch|invalid signature/i.test(data))
+              process.exit(3);
+            process.exit(2);
+          }
           NODE
-                  then
-                    verified=true; break
+                then
+                  verified=true
+                  break
+                else
+                  result=$?
+                  if [ "$result" -eq 3 ]; then
+                    echo "F03_CURRENT_REFUND_MC_PROOF_INVALID: true"
+                    exit 1
                   fi
-                fi
-                if grep -Eiq 'block proof chain is invalid|invalid proof|error checking.*proof|cannot deserialize' "$log"; then
-                  echo 'F03_CURRENT_REFUND_MC_PROOF_INVALID'; exit 1
                 fi
               done
               if [ "$verified" = true ]; then
@@ -417,7 +428,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: s08-f03-current-order-lite-client-diagnostics
-          path: evidence/order1-refund-locator-*.log
+          path: |
+            evidence/order1-refund-locator-*.log
+            evidence/current-mc/*.log
+            evidence/current-mc/exact-mc.txt
+            evidence/current-retrace/refund.txt
+            evidence/current-retrace/refund/vm.log
           if-no-files-found: warn
       - name: Enforce current Order 1 reserve closure gate (read-only)
         working-directory: contracts/marketplace
