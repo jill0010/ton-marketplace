@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
+import {assertCompleteProof,isRetryableLiteServerProofFailure} from "./v3-testnet-masterchain-proof.mjs";
 
 const target="(-1,8000000000000000,98360221):"+"90".repeat(32)+":"+"ca".repeat(32);
 const ok="valid complete proof chain: last block is "+target;
@@ -19,4 +19,27 @@ test("rejects missing, incorrect, ambiguous or invalid Masterchain proofs",()=>{
   ok+"\ncannot deserialize liteServer.partialBlockProof",
   ok.replace("valid complete","valid incomplete")
  ]) assert.throws(()=>assertCompleteProof(log,target));
+});
+
+test("actual 602 history-pruned Lite Client failure retries despite fatal CLI footer",()=>{
+ const e=new Error("Command failed");
+ e.status=1;
+ e.stdout=[
+  "[ 1][lite-client.cpp:140] liteserver error: [Error : 602 : cannot load state: state already gc'd]",
+  "[ 1][lite-client.cpp:3614] cannot obtain block proof",
+  "[ 1][lite-client.cpp:152] fatal error executing command-line queries, skipping the rest"
+ ].join("\n");
+ assert.equal(isRetryableLiteServerProofFailure(e),true);
+});
+test("network unavailability can retry but cryptographic rejection cannot",()=>{
+ for(const x of ["ETIMEDOUT","connection refused","Error : 602 : state already gc'd"]){
+  assert.equal(isRetryableLiteServerProofFailure({stderr:x}),true,x);
+ }
+ for(const x of ["fatal error executing command-line queries",
+  "invalid proof", "cannot deserialize liteServer.partialBlockProof",
+  "Error : 602 : state already gc'd\ninvalid proof",
+  "Error : 602 : state already gc'd\nroot hash mismatch",
+  "Exact complete proof required"]){
+  assert.equal(isRetryableLiteServerProofFailure({stderr:x}),false,x);
+ }
 });

@@ -16,6 +16,21 @@ export function assertCompleteProof(log,target){
  const matches=[...clean.matchAll(/valid complete proof chain: last block is (\(-1,8000000000000000,\d+\):[0-9a-f]{64}:[0-9a-f]{64})(?![0-9a-f])/gi)];
  if(matches.length!==1||matches[0][1].toUpperCase()!==target.toUpperCase())throw Error("Exact complete proof required");
 }
+// Lite Client emits "fatal error executing command-line queries" after an
+// otherwise recoverable LiteServer 602 (pruned historical state). That CLI
+// footer is NOT proof that the TON cryptographic verification was rejected.
+// Never retry invalid or malformed cryptographic evidence.
+export function isRetryableLiteServerProofFailure(error){
+ const detail=[error?.message,error?.stdout,error?.stderr]
+  .filter(x=>typeof x==="string"||Buffer.isBuffer(x))
+  .map(x=>String(x)).join("\n");
+ if(/invalid proof|proof chain is invalid|error checking|cannot deserialize|invalid signature|hash mismatch|root hash mismatch/i.test(detail))
+  return false;
+ const unavailable=/\b(?:Error\s*:\s*602|error(?:\s*code)?\s*[:=]\s*602|state already gc'd|cannot load state|cannot obtain block proof|ETIMEDOUT|timed out|connection (?:closed|reset|refused)|network is unreachable)\b/i;
+ // Recovered 602 is emitted alongside a generic fatal CLI footer.
+ // Do not mistake a standalone fatal/proof rejection for availability.
+ return unavailable.test(detail);
+}
 export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fileHash,serverIndex=0}){
  if(process.platform!=="linux"||process.arch!=="x64")throw Error("Only pinned Linux x64 binary supported; Windows requires separately verified distribution");
  if(!isAbsolute(binary)||!isAbsolute(config))throw Error("Local absolute paths required");
@@ -36,10 +51,10 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
    assertCompleteProof(log,target);
    return {networkGlobalId:-3,masterchainBlock:target,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false};
   }catch(error){
-   const detail=[error.message,error.stdout,error.stderr].filter(Boolean).join("\n");
-   // Retry availability failures only; cryptographic rejection remains fatal.
-   if(/invalid proof|error checking|cannot deserialize|fatal error/i.test(detail))throw error;
-   if(!/state already gc'd|cannot obtain block proof|(?:error|code)[:= ]+602|ETIMEDOUT|timed out|connection (?:closed|reset|refused)/i.test(detail))throw error;
+   // A pruned history may be fatal to one LiteServer command, yet be
+   // recoverable by another configured TESTNET LiteServer. Cryptographic
+   // invalidity never enters this fallback path.
+   if(!isRetryableLiteServerProofFailure(error))throw error;
    failures.push(index);
    process.stderr.write("TESTNET masterchain proof unavailable on server "+index+"; trying next configured server\n");
   }
