@@ -10,6 +10,8 @@ import {Cell,loadAccount} from "@ton/core";
 import {readFileSync} from "node:fs";
 import {isAbsolute} from "node:path";
 import {readAuthenticatedTestnetHead} from "./v3-testnet-current-head-anchor.mjs";
+import {verifyTestnetMasterchainAnchor} from "./v3-testnet-masterchain-proof.mjs";
+import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {verifyRefundShardDescriptor} from "./v3-testnet-mc-shard-descriptor.mjs";
 import {verifyNativeAccountProof} from "./v3-testnet-account-proof-roots.mjs";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
@@ -71,6 +73,32 @@ export function inspectCurrentVaultProofRequirement({
  throw Error("CURRENT_SHARD_STATE_ACCOUNT_MERKLE_PROOF_NOT_IMPLEMENTED");
 }
 
+// Read the Masterchain block's actual consensus block creation time.
+// This is called only AFTER the exact original block bytes are tied to
+// both the root hash and the file hash of an authenticated MC block.
+export function authenticatedBlockGenUtime(bytes,block) {
+ const canonical=parseLiteBlockId(block,-1);
+ const m=/^\(-1,8000000000000000,(\d+)\):[0-9A-F]{64}:[0-9A-F]{64}$/.exec(canonical);
+ if(!m)throw Error("Invalid authenticated Masterchain block");
+ const roots=Cell.fromBoc(bytes);
+ if(roots.length!==1)throw Error("One authenticated MC block required");
+ const b=roots[0].beginParse();
+ if(b.loadUint(32)!==0x11ef55aa||b.loadInt(32)!==-3)
+  throw Error("Wrong network in MC block");
+ const info=b.loadRef().beginParse();
+ if(info.loadUint(32)!==0x9bc7a987)throw Error("Invalid Masterchain BlockInfo");
+ info.loadUint(32); // version
+ if(info.loadBit())throw Error("Expected Masterchain, not shardchain");
+ info.skip(7);
+ const flags=info.loadUint(8),seqno=info.loadUint(32);
+ if(flags>1||seqno!==Number(m[1]))throw Error("Masterchain header seqno mismatch");
+ info.loadUint(32); // vertical seqno
+ if(info.loadUint(2)!==0)throw Error("Invalid ShardIdent tag");
+ const bits=info.loadUint(6),wc=info.loadInt(32),prefix=info.loadUintBig(64);
+ if(bits!==0||wc!==-1||prefix!==0x8000000000000000n)
+  throw Error("Unexpected Masterchain ShardIdent");
+ return info.loadUint(32); // gen_utime from authenticated BlockInfo
+}
 /**
  * Complete TESTNET current-account evidence boundary. Every input byte is
  * rechecked locally: a fresh MC head authenticated from the pinned checkpoint,
@@ -103,15 +131,38 @@ export function verifyAuthenticatedCurrentVaultAccount({
     String(local.lastTransactionLt)!==historicalReview.transactionLt)
    throw Error("Exact current Merkle proof files, binary and prior transaction required");
  if(!Number.isSafeInteger(now)||now<1)throw Error("Valid current time required");
- const head=readAuthenticatedTestnetHead({
-   binary:local.binary,config:local.config,
-   serverIndex:local.serverIndex??0,minSeqno:s.masterchainSeqno
- });
+ // Acquired account proof and original block bytes must refer to the EXACT
+ // same anchored Masterchain block. Do not re-query a different moving head.
+ const pinnedHead=local.masterchainBlock;
+ const head=pinnedHead
+  ? (() => {
+      const block=parseLiteBlockId(pinnedHead,-1);
+      const m=/^\(-1,8000000000000000,(\d+)\):([A-F0-9]{64}):([A-F0-9]{64})$/.exec(block);
+      if(!m||Number(m[1])<s.masterchainSeqno)
+       throw Error("Current proof below historical MC anchor");
+      const anchor=verifyTestnetMasterchainAnchor({
+       binary:local.binary,config:local.config,serverIndex:local.serverIndex??0,
+       seqno:Number(m[1]),rootHash:m[2],fileHash:m[3]
+      });
+      if(anchor.masterchainProofVerified!==true||anchor.masterchainBlock!==block)
+       throw Error("Current MC block not authenticated from checkpoint");
+      const timestamp=authenticatedBlockGenUtime(readFileSync(local.masterchainBlockFile),block);
+      return {networkGlobalId:-3,masterchainBlock:block,
+       observedHeadCreatedAt:timestamp,observedMasterchainHeadAuthenticated:true,
+       maySign:false,mayBroadcast:false};
+    })()
+  : readAuthenticatedTestnetHead({
+     binary:local.binary,config:local.config,
+     serverIndex:local.serverIndex??0,minSeqno:s.masterchainSeqno
+    });
  if(head.networkGlobalId!==-3||head.observedMasterchainHeadAuthenticated!==true||
     head.maySign!==false||head.mayBroadcast!==false||
     !Number.isSafeInteger(head.observedHeadCreatedAt)||
-    head.observedHeadCreatedAt>now+30||now-head.observedHeadCreatedAt>600)
-  throw Error("Fresh independently authenticated TESTNET Masterchain head required");
+    head.observedHeadCreatedAt>now+30||
+    (pinnedHead
+      ? Math.floor(Date.now()/1000)-head.observedHeadCreatedAt>180
+      : now-head.observedHeadCreatedAt>600))
+  throw Error("Fresh independently authenticated TESTNET Masterchain block required");
  const descriptor=verifyRefundShardDescriptor(
    readFileSync(local.masterchainBlockFile),head.masterchainBlock,local.shardBlock,s.vault
  );
