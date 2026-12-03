@@ -106,6 +106,19 @@ export function importTestnetReviewCandidate({source,policy,
   if(prior.kind!=="testnet-settlement-candidate/v1"||
      JSON.stringify(stripExpiry(prior.fields))!==JSON.stringify(stripExpiry(fresh)))
    throw Error("Refusing to replace conflicting existing order candidate");
+  // Reissue an expired candidate for the SAME cryptographically pinned instance.
+  // The old implementation returned duplicate without updating disk, causing
+  // the live producer to keep reading an expired statement indefinitely.
+  if(Number(prior.fields.expiresAt)<=now+120){
+   const temp=dest+".refresh-import-"+process.pid;
+   try{
+    writeFileSync(temp,JSON.stringify({kind:"testnet-settlement-candidate/v1",fields:fresh})+"\n",{flag:"wx",mode:0o600});
+    if(process.getuid?.()===0)chownSync(temp,dir.uid,dir.gid);
+    renameSync(temp,dest);
+   }catch(error){try{unlinkSync(temp);}catch{}throw error;}
+   return {orderId:id,imported:true,duplicate:false,refreshed:true,
+    networkGlobalId:-3,statementHash:checked.statementHash,maySign:false,mayBroadcast:false};
+  }
   return {orderId:id,imported:false,duplicate:true,networkGlobalId:-3,
     statementHash:checked.statementHash,maySign:false,mayBroadcast:false};
  }
