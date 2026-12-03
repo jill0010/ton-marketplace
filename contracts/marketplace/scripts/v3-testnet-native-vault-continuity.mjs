@@ -29,6 +29,7 @@ export function verifyNativeVaultContinuity({statementBoc,policy,expectedCodeHas
    serverIndex:local.serverIndex??0,
    masterchainBlockFile:local.currentProof.masterchainBlockFile,
    accountProofFile:local.currentProof.accountProofFile,
+   masterchainBlock:local.currentProof.masterchainBlock,
    shardBlock:local.currentProof.shardBlock,
    lastTransactionLt:String(proof.transactionLt)
   }
