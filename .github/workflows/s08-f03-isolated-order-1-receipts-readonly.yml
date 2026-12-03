@@ -236,25 +236,29 @@ jobs:
           # final c5 can be accepted only if hash equals the chain commitment.
           acton retrace b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de --net testnet --verbose --logs-dir ../../evidence/current-retrace/refund --color never > ../../evidence/current-retrace/refund.txt 2>&1
       - name: Match actual CURRENT TVM c5 against on-chain commitments
-        if: always()
         working-directory: contracts/marketplace
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
-          import {readFileSync,existsSync} from 'node:fs';
+          import {readFileSync,writeFileSync} from 'node:fs';
           import {Cell} from '@ton/core';
-          const p=process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/refund/vm.log';
+          const root=process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/';
+          const outcome=readFileSync(root+'refund.txt','utf8');
+          if(!/State Hash OK:\s+Yes/i.test(outcome)||!/Status:\s+Success/i.test(outcome))
+            throw Error('Current TVM replay state hash or transaction execution not successful');
+          const vm=readFileSync(root+'refund/vm.log','utf8');
+          const c5=[...vm.matchAll(/^final c5:\s*C\{([0-9a-f]+)\}\s*$/gim)];
+          if(c5.length!==1)throw Error('Exactly one complete final c5 BOC required');
+          const boc=Buffer.from(c5[0][1],'hex');
+          const cells=Cell.fromBoc(boc);
+          if(cells.length!==1)throw Error('Exactly one TVM c5 root required');
+          const hash=cells[0].hash().toString('hex');
           const expected='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9';
-          if(!existsSync(p)){console.log('F03_CURRENT_C5_REPLAY_AVAILABLE: false');process.exit(0);}
-          const data=readFileSync(p,'utf8');
-          const matches=[...data.matchAll(/^final c5:\\s*C\\{([0-9a-f]+)\\}\\s*$/gim)];
-          if(matches.length!==1){console.log('F03_CURRENT_C5_REPLAY_AVAILABLE: false');process.exit(0);}
-          const roots=Cell.fromBoc(Buffer.from(matches[0][1],'hex'));
-          if(roots.length!==1)throw Error('Invalid actual replay c5 BOC');
-          const hash=roots[0].hash().toString('hex');
+          if(hash!==expected)throw Error('Replayed CURRENT c5 differs from authenticated transaction action-list commitment');
+          writeFileSync(root+'current-c5.boc',boc);
+          console.log('F03_CURRENT_C5_REPLAY_AUTHENTICATED_BY_CHAIN_COMMITMENT: true');
           console.log('F03_CURRENT_C5_REPLAY_HASH: '+hash);
-          console.log('F03_CURRENT_C5_REPLAY_AUTHENTICATED_BY_CHAIN_COMMITMENT: '+(hash===expected));
-          if(hash!==expected)throw Error('Replayed CURRENT c5 differs from authenticated transaction');
+          console.log('F03_CURRENT_C5_REPLAY_READ_ONLY: true');
           NODE
       - name: Authenticate current Order 1 refund shard in Masterchain (read-only)
         run: |
@@ -386,40 +390,30 @@ jobs:
           const [stored,op,query]=await Promise.all(methods.map(getter));
           const template=stored.toString(16).padStart(64,'0');
           if(op!==1n||query!==1n||stored<=0n)throw Error('Wrong current Vault operation/template');
-          // Native one-send-action preimage derived from immutable Vault send
-          // serialization; reject unless its exact TVM action hash and stored
-          // Tolk OutMessage wrapper hash both match.
-          const body=beginCell()
-            .storeUint(0x72730506,32)
-            .storeUint(1n,64).storeUint(op,64).storeUint(query,64)
-            .storeCoins(200000000n).endCell();
-          if(body.hash().toString('hex')!=='d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413')
-            throw Error('Refund body serialization mismatch');
-          const buyer='0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c';
-          const {Address,storeMessageRelaxed}=await import('@ton/core');
-          const raw=beginCell().store(storeMessageRelaxed({
-            info:{type:'internal',ihrDisabled:true,bounce:true,bounced:false,src:undefined,
-              dest:Address.parse(buyer),value:{coins:200000000n},ihrFee:0n,forwardFee:0n,createdLt:0n,createdAt:0},
-            body
-          })).endCell();
-          const original=beginCell().storeRef(raw).endCell();
-          const action=beginCell().storeRef(beginCell().endCell()).storeUint(0x0ec3c86d,32).storeUint(1,8).storeRef(raw).endCell();
-          const candidates=[{label:'message-relaxed',action,raw,wrapper:original}];
-          let passed=null;
-          for(const c of candidates){
-            if(c.action.hash().toString('hex')!==committed||c.wrapper.hash().toString('hex')!==template)continue;
-            const proof=verifyAuthenticatedRefundActionPreimage({dispatchTransactionCell:transactionCell,
-              actionListBoc:c.action.toBoc(),storedTemplateHash:template,buyer,amountNano:'200000000',
-              receiptBodyHash:body.hash().toString('hex')});
-            if(proof.actionListPreimageVerified&&proof.templateActionBindingVerified)passed={label:c.label,...proof};
-          }
-          console.log('F03_CURRENT_ORDER_NATIVE_SCHEMA2_PREIMAGE: '+JSON.stringify({
-            orderId:'1',vault:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',
-            templateHash:template,actionListHash:committed,op:op.toString(),query:query.toString(),
-            candidateActionHash:action.hash().toString('hex'),candidateTemplateHash:original.hash().toString('hex'),
-            exactPreimageReconstructedAndBound:!!passed,maySign:false,mayBroadcast:false
-          }));
-          if(!passed)console.log('F03_CURRENT_ORDER_NATIVE_PREIMAGE_UNRESOLVED: true');
+          // Use the verified final TVM c5 BOC from the exact current Acton
+          // replay, NOT a guessed MessageRelaxed serialization.
+          const actionListBoc=readFileSync(process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/current-c5.boc');
+          const proof=verifyAuthenticatedRefundActionPreimage({
+            dispatchTransactionCell:transactionCell,actionListBoc,
+            storedTemplateHash:template,
+            buyer:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
+            amountNano:'200000000',
+            receiptBodyHash:'d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413'
+          });
+          if(proof.actionListPreimageVerified!==true||
+             proof.templateActionBindingVerified!==true||
+             proof.tolkOutMessageWrapperBindingVerified!==true||
+             proof.committedActionListHash!==committed||
+             proof.storedTemplateHash!==template||
+             proof.maySign!==false||proof.mayBroadcast!==false)
+            throw Error('Exact current Vault TVM c5/template binding not verified');
+          const report={orderId:'1',networkGlobalId:-3,
+            vault:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',
+            operationId:op.toString(),queryId:query.toString(),
+            originalReplayStateHashMatched:true,
+            ...proof,maySign:false,mayBroadcast:false,s09Go:false};
+          writeFileSync(process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/schema2-preimage-proof.json',JSON.stringify(report,null,2)+'\n');
+          console.log('F03_CURRENT_ORDER_ACTUAL_C5_BOUND_TO_VAULT: '+JSON.stringify(report));
           NODE
       - name: Archive current refund Lite Client diagnostics
         if: always()
@@ -430,8 +424,7 @@ jobs:
             evidence/order1-refund-locator-*.log
             evidence/current-mc/*.log
             evidence/current-mc/exact-mc.txt
-            evidence/current-retrace/refund.txt
-            evidence/current-retrace/refund/vm.log
+            evidence/current-retrace/
           if-no-files-found: warn
       - name: Enforce current Order 1 reserve closure gate (read-only)
         working-directory: contracts/marketplace
