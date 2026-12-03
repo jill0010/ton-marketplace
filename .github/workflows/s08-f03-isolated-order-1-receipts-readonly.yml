@@ -193,17 +193,30 @@ jobs:
             export BLOCK_FILE="$(grep -i "^$expected_file_hash " evidence/current-block/file-hashes.txt | head -n1 | cut -c67-)" BLOCK_ID="$block"
             node --input-type=module <<'NODE'
           import {readFileSync} from 'node:fs';
-          import {verifyExactTransactionInBlock} from './contracts/marketplace/scripts/v3-testnet-block-inclusion.mjs';
+          import {getExactTransactionCellFromBlock,verifyExactTransactionInBlock} from './contracts/marketplace/scripts/v3-testnet-block-inclusion.mjs';
+          import {assertExactRefundMessageCells} from './contracts/marketplace/scripts/v3-testnet-refund-message-binding.mjs';
           const bytes=readFileSync(process.env.BLOCK_FILE);
           const txs=[
             ['vault','0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be','113852492000025','b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de'],
             ['buyer','0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c','113852492000027','ed9fdadca0c38aad16788b60b81121c44774e9210aaef7db29263584e6055f9b']
           ];
+          const cells=[];
           for(const [role,account,lt,hash] of txs){
-            const proof=verifyExactTransactionInBlock(bytes,{account,lt,hash,shardBlock:process.env.BLOCK_ID});
+            const locator={account,lt,hash,shardBlock:process.env.BLOCK_ID};
+            const proof=verifyExactTransactionInBlock(bytes,locator);
             if(proof.transactionIncludedInExactBlock!==true||proof.maySign!==false)throw Error('Refund inclusion failed for '+role);
+            const exact=getExactTransactionCellFromBlock(bytes,locator);
+            cells.push(exact.transactionCell);
             console.log('F03_CURRENT_REFUND_EXACT_SHARD_TRANSACTION_INCLUDED: '+JSON.stringify({role,account,lt,hash,shardBlock:process.env.BLOCK_ID,transactionIncludedInExactBlock:true,masterchainFinalityVerified:false,maySign:false}));
           }
+          const bound=assertExactRefundMessageCells(cells[0],cells[1],{
+            source:txs[0][1],recipient:txs[1][1],
+            amountNano:'200000000',
+            messageHash:'8795b23889afe7071ac4b17c36b464f19e0ff1dec923c08e452ed38d00562b6a'
+          });
+          if(bound.exactMessageAndAmountVerified!==true||bound.actionListPreimageVerified!==false||bound.independentSignerApproved!==false||bound.maySign!==false)
+            throw Error('Current refund message binding must remain read-only');
+          console.log('F03_CURRENT_REFUND_EXACT_WIRE_BINDING: '+JSON.stringify(bound));
           NODE
           else
             echo 'F03_CURRENT_REFUND_EXACT_BLOCK_BYTES_AVAILABLE: false'
