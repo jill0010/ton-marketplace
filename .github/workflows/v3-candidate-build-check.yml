@@ -44,7 +44,10 @@ jobs:
         run: node --check contracts/marketplace/scripts/attest-v3-testnet-reserve-refund.mjs
       - name: Validate existing S08 current-order VPS staging code without accessing operator files
         working-directory: .
-        run: node --check contracts/marketplace/scripts/v3-testnet-stage-settlement.mjs
+        run: |
+          node --check contracts/marketplace/scripts/v3-testnet-stage-settlement.mjs
+          node --check contracts/marketplace/scripts/s08-f03-current-order-vps-stage.mjs
+          node --check contracts/marketplace/scripts/v3-testnet-live-proof-acquire.mjs
       - name: Verify funded Testnet workflow safety gates
         working-directory: .
         run: node --test contracts/marketplace/scripts/verify-v3-funded-workflow-gates.test.mjs
@@ -59,7 +62,7 @@ jobs:
         run: node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs
       - name: Verify historical TVM c5 preimage binding fails closed without real evidence
         working-directory: .
-        run: node --test contracts/marketplace/scripts/v3-testnet-action-preimage-proof.test.mjs contracts/marketplace/scripts/v3-testnet-local-evidence-gate.test.mjs contracts/marketplace/scripts/v3-testnet-auto-approval-policy.test.mjs contracts/marketplace/scripts/v3-testnet-exact-prestate-boc.test.mjs contracts/marketplace/scripts/v3-testnet-settlement-reconcile.test.mjs contracts/marketplace/scripts/v3-testnet-order-identity.test.mjs contracts/marketplace/scripts/s08-f03-current-order-build-bundles.test.mjs
+        run: node --test contracts/marketplace/scripts/v3-testnet-action-preimage-proof.test.mjs contracts/marketplace/scripts/v3-testnet-local-evidence-gate.test.mjs contracts/marketplace/scripts/v3-testnet-auto-approval-policy.test.mjs contracts/marketplace/scripts/v3-testnet-exact-prestate-boc.test.mjs contracts/marketplace/scripts/v3-testnet-settlement-reconcile.test.mjs contracts/marketplace/scripts/v3-testnet-order-identity.test.mjs contracts/marketplace/scripts/s08-f03-current-order-build-bundles.test.mjs contracts/marketplace/scripts/v3-testnet-live-proof-acquire.test.mjs
       - name: Setup Acton
         uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
       - name: Compile S08 F03 automatic testnet settlement submitter without a wallet or transaction
