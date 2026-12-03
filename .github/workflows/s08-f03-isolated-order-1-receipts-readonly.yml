@@ -162,7 +162,7 @@ jobs:
           // The index provides no block root/file hash. Do not mistake its locator for an authenticated proof.
           }
           NODE
-      - name: Resolve current refund shard block from official Lite Client (read-only)
+      - name: Verify current refund transactions in exact official testnet shard block (read-only)
         run: |
           set -euo pipefail
           curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
@@ -174,37 +174,42 @@ jobs:
           c=json.load(open('testnet.json'))['validator']['init_block']
           assert (c['workchain'],c['seqno'],c['root_hash'],c['file_hash'])==(-1,58834988,'jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=','iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=')
           PY
-          mkdir -p evidence
-          account='0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be'
-          lt='113852492000025'
-          hash='b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de'
+          mkdir -p evidence/current-block evidence/current-block-db
+          block='(0,8000000000000000,107226336):6123CCD1D4085DEF36D9317DCD715D60EAAB476E2E1A3C288FB749A47406D1BB:D82ECC6F2B72ABAC174A0D4123317855B22A4E88A97707E25A1804E217408661'
+          expected_file_hash='d82ecc6f2b72abac174a0d4123317855b22a4e88a97707e25a1804e217408661'
           found=false
-          for server in 6 5 7 4 0 1 2 3; do
-            log="evidence/order1-refund-locator-$server.log"
-            if timeout 35 ./lite-client -C testnet.json -i "$server" -t 27 -c "lasttrans $account $lt $hash 1" > "$log" 2>&1; then
-              if grep -Eiq 'transaction hash mismatch|transaction lt mismatch|invalid proof|error checking' "$log"; then
-                echo 'F03_CURRENT_ORDER_INVALID_REFUND_PROOF'; exit 1
-              fi
-              if grep -Eq 'transaction #0 from block \\(0,[0-9a-fA-F]+,[0-9]+\\)' "$log" && grep -Fq '107226336' "$log"; then
-                echo 'F03_CURRENT_ORDER_REFUND_OFFICIAL_LITE_BLOCK_LINE:'
-                grep 'transaction #0 from block' "$log"
-                found=true
-                break
-              fi
+          for server in 6 4 0 1 2 3 5 7; do
+            log="evidence/current-block/server-$server.log"
+            timeout 38 ./lite-client -C testnet.json -D "$PWD/evidence/current-block-db" -i "$server" -t 30 -c "getblock $block" > "$log" 2>&1 || true
+            if grep -Eiq 'invalid proof|error checking|hash mismatch|cannot deserialize' "$log"; then
+              echo 'F03_CURRENT_REFUND_BLOCK_PROOF_REJECTED'; exit 1
             fi
-            if grep -Eiq 'transaction hash mismatch|transaction lt mismatch|invalid proof|error checking' "$log"; then
-              echo 'F03_CURRENT_ORDER_INVALID_REFUND_PROOF'; exit 1
+            find evidence/current-block-db -type f -exec sha256sum {} + > evidence/current-block/file-hashes.txt
+            if grep -iq "^$expected_file_hash " evidence/current-block/file-hashes.txt; then
+              found=true; break
             fi
-            echo "F03_LITE_SERVER_DIAGNOSTIC_INDEX: $server"
-            grep -Ei 'lasttrans|transaction|block|failed|error|fatal|cannot|timeout|usage|syntax|unknown' "$log" | tail -n 12 || true
           done
           if [ "$found" = true ]; then
-            echo 'F03_CURRENT_ORDER_REFUND_SHARD_ID_RESOLVED_OFFICIAL: true'
+            export BLOCK_FILE="$(grep -i "^$expected_file_hash " evidence/current-block/file-hashes.txt | head -n1 | cut -c67-)" BLOCK_ID="$block"
+            node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {verifyExactTransactionInBlock} from './contracts/marketplace/scripts/v3-testnet-block-inclusion.mjs';
+          const bytes=readFileSync(process.env.BLOCK_FILE);
+          const txs=[
+            ['vault','0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be','113852492000025','b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de'],
+            ['buyer','0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c','113852492000027','ed9fdadca0c38aad16788b60b81121c44774e9210aaef7db29263584e6055f9b']
+          ];
+          for(const [role,account,lt,hash] of txs){
+            const proof=verifyExactTransactionInBlock(bytes,{account,lt,hash,shardBlock:process.env.BLOCK_ID});
+            if(proof.transactionIncludedInExactBlock!==true||proof.maySign!==false)throw Error('Refund inclusion failed for '+role);
+            console.log('F03_CURRENT_REFUND_EXACT_SHARD_TRANSACTION_INCLUDED: '+JSON.stringify({role,account,lt,hash,shardBlock:process.env.BLOCK_ID,transactionIncludedInExactBlock:true,masterchainFinalityVerified:false,maySign:false}));
+          }
+          NODE
           else
-            echo 'F03_CURRENT_ORDER_REFUND_SHARD_ID_RESOLVED_OFFICIAL: false'
-            echo 'F03_CURRENT_ORDER_REFUND_LOCATOR_UNAVAILABLE: true'
+            echo 'F03_CURRENT_REFUND_EXACT_BLOCK_BYTES_AVAILABLE: false'
+            echo 'F03_CURRENT_REFUND_EXACT_SHARD_INCLUSION_VERIFIED: false'
           fi
-          echo 'F03_CURRENT_ORDER_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
+          echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
       - name: Archive current refund Lite Client diagnostics
         if: always()
         uses: actions/upload-artifact@v4
