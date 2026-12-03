@@ -19,7 +19,7 @@ export function decodeRawLiteBytes(value){
  if(typeof value!=="string"||value.length<8||value.length>12*1024*1024)
   throw Error("Bounded raw LiteServer BOC required");
  const clean=value.startsWith("0x")?value.slice(2):value;
- const encoded=HEX.test(clean)&&clean.length%2===0
+ const encoded=/^[0-9a-f]+$/i.test(clean)&&clean.length%2===0
   ?Buffer.from(clean,"hex")
   :(() => {
     if(!/^[A-Za-z0-9+/]+={0,2}$/.test(clean)||clean.length%4!==0)
