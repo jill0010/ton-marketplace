@@ -65,10 +65,21 @@ jobs:
           }
           const getters={
             marketplace:['escrowConfiguredV2','treasuryConfiguredV2','marketplaceReserveCoordinatorConfiguredV3','nextProductIdV2','nextQueryIdV2','nextOrderIdV3'],
-            escrow:['nextEscrowIdV2'],
+            escrow:['owner','marketplace'],
             verifier:['verifierThreshold','verifierEpoch','verifierNetwork'],
             coordinator:['reserveCoordinatorVaultCodeHashV3']
           };
+          for(const [role,address] of Object.entries(addresses)){
+            const u=new URL('https://testnet.toncenter.com/api/v2/getAddressInformation');
+            u.searchParams.set('address',address);
+            const res=await fetch(u,{headers:process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{},redirect:'error',signal:AbortSignal.timeout(20000)});
+            if(!res.ok)throw Error('TESTNET account HTTP '+res.status);
+            const body=await res.json();
+            if(body.ok!==true||body.result?.state!=='active'||typeof body.result?.code!=='string')throw Error('Expected active '+role);
+            const {Cell}=await import('@ton/core');
+            const code=Cell.fromBoc(Buffer.from(body.result.code,'base64'))[0].hash().toString('hex');
+            console.log('F03_NEW_DEPLOYMENT_CODE_HASH '+role+' '+code);
+          }
           for(const [role,methods] of Object.entries(getters)){
             for(const method of methods){
               const stack=await query(addresses[role],method);
