@@ -160,7 +160,7 @@ export function verifyAuthenticatedCurrentVaultAccount({
     !Number.isSafeInteger(head.observedHeadCreatedAt)||
     head.observedHeadCreatedAt>now+30||
     (pinnedHead
-      ? Math.floor(Date.now()/1000)-head.observedHeadCreatedAt>180
+      ? Math.floor(Date.now()/1000)-head.observedHeadCreatedAt>600
       : now-head.observedHeadCreatedAt>600))
   throw Error("Fresh independently authenticated TESTNET Masterchain block required");
  const descriptor=verifyRefundShardDescriptor(
