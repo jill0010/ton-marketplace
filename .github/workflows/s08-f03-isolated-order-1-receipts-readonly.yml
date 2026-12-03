@@ -146,6 +146,19 @@ jobs:
           if(receipt[0].in_msg?.bounced===true||receipt[0].description?.aborted===true)throw Error('Refund receipt bounced/aborted');
           const out={vault:v.toRawString(),buyer:b.toRawString(),messageHash:expected,dispatch:{hash:hash(dispatch[0].hash),lt:String(dispatch[0].lt)},receipt:{hash:hash(receipt[0].hash),lt:String(receipt[0].lt)},amountNano:'200000000',observedOnTestnet:true,masterchainFinalityVerified:false,signingBlocked:true,noTransactionSent:true};
           console.log('F03_CURRENT_ORDER_REFUND_EXACT_LOCATORS: '+JSON.stringify(out));
+          // Resolve the exact shard locator from the testnet block-index service.
+          // Index metadata is NOT a cryptographic block/Masterchain proof.
+          for(const [role,record] of [['vault',out.dispatch],['buyer',out.receipt]]){
+            const url='https://testnet.tonapi.io/v2/blockchain/transactions/'+record.hash;
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000)});
+            if(!r.ok)throw Error('Cannot resolve '+role+' TESTNET transaction block: HTTP '+r.status);
+            const j=await r.json();
+            if(hash(j.hash)!==record.hash||String(j.lt)!==record.lt)throw Error('Transaction hash/LT mismatch: '+role);
+            const loc={role,account:role==='vault'?v.toRawString():b.toRawString(),hash:record.hash,lt:record.lt,
+              block:j.block??null,mcBlockSeqno:j.mc_block_seqno??null,utime:j.utime??null,networkGlobalId:-3,
+              authoritativeBlockProof:false,masterchainFinalityVerified:false};
+            console.log('F03_CURRENT_REFUND_BLOCK_INDEX_LOCATOR: '+JSON.stringify(loc));
+          }
           NODE
       - name: State finality limitation
         if: always()
