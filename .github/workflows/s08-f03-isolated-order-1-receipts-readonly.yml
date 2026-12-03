@@ -294,38 +294,85 @@ jobs:
             echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
             echo 'F03_CURRENT_REFUND_S09_NO_GO: true'
           fi
-      - name: Enforce current refund action-list preimage boundary (read-only)
+      - name: Check current Order 1 native refund preimage and live Vault template (read-only)
+        working-directory: contracts/marketplace
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
           import {readFileSync} from 'node:fs';
-          import {getExactTransactionCellFromBlock} from './contracts/marketplace/scripts/v3-testnet-block-inclusion.mjs';
-          import {loadTransaction,beginCell} from '@ton/core';
+          import {Cell,beginCell,loadMessageRelaxed,loadTransaction} from '@ton/core';
+          import {getExactTransactionCellFromBlock} from './scripts/v3-testnet-block-inclusion.mjs';
+          import {verifyAuthenticatedRefundActionPreimage} from './scripts/v3-testnet-action-preimage-proof.mjs';
+          import {decodeV3IntegerGetter} from './scripts/verify-v3-production-testnet-bindings.mjs';
           const block='(0,8000000000000000,107226336):6123CCD1D4085DEF36D9317DCD715D60EAAB476E2E1A3C288FB749A47406D1BB:D82ECC6F2B72ABAC174A0D4123317855B22A4E88A97707E25A1804E217408661';
-          const hash='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9';
-          const folder=process.cwd()+'/evidence/current-block/file-hashes.txt';
-          const entries=readFileSync(folder,'utf8').split(/\r?\n/).filter(Boolean);
-          const row=entries.find(x=>x.startsWith('d82ecc6f2b72abac174a0d4123317855b22a4e88a97707e25a1804e217408661 '));
-          if(!row)throw Error('Exact current refund block data missing');
-          const file=row.slice(66);
-          const {transactionCell}=getExactTransactionCellFromBlock(readFileSync(file),{
+          const file=process.env.GITHUB_WORKSPACE+'/evidence/current-block/file-hashes.txt';
+          const row=readFileSync(file,'utf8').split(/\\r?\\n/).find(x=>x.startsWith('d82ecc6f2b72abac174a0d4123317855b22a4e88a97707e25a1804e217408661 '));
+          if(!row)throw Error('No exact refund block bytes');
+          const blockBytes=readFileSync(process.env.GITHUB_WORKSPACE+'/'+row.slice(66).trim());
+          const {transactionCell}=getExactTransactionCellFromBlock(blockBytes,{
             account:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',
             lt:'113852492000025',hash:'b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de',
             shardBlock:block
           });
-          const d=loadTransaction(transactionCell.beginParse());
-          const actual=d.description.actionPhase?.actionListHash?.toString(16).padStart(64,'0');
-          if(actual!==hash)throw Error('Current Vault action list commitment changed');
-          // The SHA256 committed in the real transaction is NOT itself the preimage.
-          // The identity of the original Tolk OutMessage wrapper is separately needed.
-          const r={orderId:'1',networkGlobalId:-3,
-            vault:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',
-            dispatchTransactionHash:transactionCell.hash().toString('hex'),
-            actionListHash:actual,actionListHashCommittedInExactTransaction:true,
-            originalActionListBocAuthenticated:false,storedDispatchTemplateHashAuthenticated:false,
-            actionListPreimageVerified:false,schema2CurrentStatementApproved:false,
-            maySign:false,mayBroadcast:false,s09Go:false};
-          console.log('F03_CURRENT_ORDER_SCHEMA2_PREIMAGE_GATE: '+JSON.stringify(r));
+          const description=loadTransaction(transactionCell.beginParse()).description;
+          const committed=description.actionPhase?.actionListHash?.toString(16).padStart(64,'0');
+          if(committed!=='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9')
+            throw Error('Authenticated action-list hash changed');
+          const methods=['reserveVaultDispatchMessageHashV3','reserveVaultOperationV3','reserveVaultQueryV3'];
+          async function getter(method){
+            for(let i=0;i<4;i++){
+              const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{
+                method:'POST',headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},
+                body:JSON.stringify({address:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',method,stack:[]}),
+                signal:AbortSignal.timeout(20000)
+              });
+              if([429,500,502,503,504].includes(r.status)&&i<3){await new Promise(resolve=>setTimeout(resolve,(i+1)*1000));continue;}
+              if(!r.ok)throw Error('Vault getter '+method+' returned '+r.status);
+              const j=await r.json();
+              if(j.ok!==true||j.result?.exit_code!==0)throw Error('Vault getter failed: '+method);
+              return decodeV3IntegerGetter(j.result.stack);
+            }
+            throw Error('Vault getter unavailable: '+method);
+          }
+          const [stored,op,query]=await Promise.all(methods.map(getter));
+          const template=stored.toString(16).padStart(64,'0');
+          if(op!==1n||query!==1n||stored<=0n)throw Error('Wrong current Vault operation/template');
+          // Native one-send-action preimage derived from immutable Vault send
+          // serialization; reject unless its exact TVM action hash and stored
+          // Tolk OutMessage wrapper hash both match.
+          const body=beginCell()
+            .storeUint(0x72730506,32)
+            .storeUint(1n,64).storeUint(op,64).storeUint(query,64)
+            .storeCoins(200000000n).endCell();
+          if(body.hash().toString('hex')!=='d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413')
+            throw Error('Refund body serialization mismatch');
+          const buyer='0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c';
+          const {Address,storeMessageRelaxed}=await import('@ton/core');
+          const raw=beginCell().store(storeMessageRelaxed({
+            info:{type:'internal',ihrDisabled:true,bounce:true,bounced:false,src:undefined,
+              dest:Address.parse(buyer),value:{coins:200000000n},ihrFee:0n,forwardFee:0n,createdLt:0n,createdAt:0},
+            body
+          })).endCell();
+          const original=beginCell().storeRef(raw).endCell();
+          const action=beginCell().storeRef(beginCell().endCell()).storeUint(0x0ec3c86d,32).storeUint(1,8).storeRef(raw).endCell();
+          const candidates=[{label:'message-relaxed',action,raw,wrapper:original}];
+          let passed=null;
+          for(const c of candidates){
+            if(c.action.hash().toString('hex')!==committed||c.wrapper.hash().toString('hex')!==template)continue;
+            const proof=verifyAuthenticatedRefundActionPreimage({dispatchTransactionCell:transactionCell,
+              actionListBoc:c.action.toBoc(),storedTemplateHash:template,buyer,amountNano:'200000000',
+              receiptBodyHash:body.hash().toString('hex')});
+            if(proof.actionListPreimageVerified&&proof.templateActionBindingVerified)passed={label:c.label,...proof};
+          }
+          console.log('F03_CURRENT_ORDER_NATIVE_SCHEMA2_PREIMAGE: '+JSON.stringify({
+            orderId:'1',vault:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',
+            templateHash:template,actionListHash:committed,op:op.toString(),query:query.toString(),
+            candidateActionHash:action.hash().toString('hex'),candidateTemplateHash:original.hash().toString('hex'),
+            exactPreimageReconstructedAndBound:!!passed,maySign:false,mayBroadcast:false
+          }));
+          if(!passed)console.log('F03_CURRENT_ORDER_NATIVE_PREIMAGE_UNRESOLVED: true');
           NODE
       - name: Archive current refund Lite Client diagnostics
         if: always()
