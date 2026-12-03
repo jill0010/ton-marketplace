@@ -58,7 +58,7 @@ const policy=existsSync(policyPath)?JSON.parse(readFileSync(policyPath,"utf8")):
 if(policy.networkGlobalId!==-3||policy.mode!=="review-task-producer"||
    worker.networkGlobalId!==-3)throw Error("Invalid TESTNET operator configuration");
 if(expected.networkGlobalId!==-3||expected.schemaVersion!==2||
-   expected.marketplace!==task.marketplace&&task.marketplace!==undefined)
+   expected.orderId!==id)
  throw Error("Pinned TESTNET order required");
 if(hasOrderLock(state,expected))throw Error("Current Vault has an unresolved prior submission");
 const previous=policy.orders?.[id];
@@ -77,8 +77,10 @@ if(migration){
 if(!migration&&worker.marketplace!==expected.marketplace)
  throw Error("Settlement worker marketplace differs from staged order");
 const writes=[
- ...(migration?[{path:workerPath,value:{...worker,marketplace:expected.marketplace,
-      epoch:expected.epoch,mode:"assemble-only"},role}]:[]),
+ // Always disable broadcasting before replacing signer bundles, even when
+ // this is a same-instance evidence refresh rather than a migration.
+ {path:workerPath,value:{...worker,marketplace:expected.marketplace,
+      epoch:expected.epoch,mode:"assemble-only"},role},
  ...bundles.map((value,i)=>({path:"/etc/ton-v3-testnet-signer-"+i+"/orders/"+id+".json",
      value,role:"ton-v3-testnet-signer-"+i})),
  {path:base+"/orders/"+id+".json",value:settlementBundle,role},
