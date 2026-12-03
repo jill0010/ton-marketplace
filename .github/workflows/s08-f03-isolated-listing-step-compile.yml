@@ -41,7 +41,7 @@ jobs:
           assert text.index('F03_NFT_TRANSFER_APPROVED') < text.index('net.send(')
           assert 'step! == 5' in text
           assert 'marketplace.productStatusV2(1)!! == 1' in text
-          assert 'escrow.escrowIdForQueryV2(20261201) == 1' in text
+          assert 'escrow.escrowIdForQueryV2(20261203) == 1' in text
           print('PASS: stage 5 can only send a single NFT deposit after independent authorization and exact pending reservation checks')
           PY
       - name: Assert manual TESTNET workflow is explicitly authorized and one-step only
