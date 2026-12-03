@@ -113,7 +113,7 @@ export function verifyAuthenticatedCurrentVaultAccount({
     head.observedHeadCreatedAt>now+30||now-head.observedHeadCreatedAt>600)
   throw Error("Fresh independently authenticated TESTNET Masterchain head required");
  const descriptor=verifyRefundShardDescriptor(
-   readFileSync(local.masterchainBlockFile),head.masterchainBlock,local.shardBlock
+   readFileSync(local.masterchainBlockFile),head.masterchainBlock,local.shardBlock,s.vault
  );
  if(descriptor.exactDescriptorMatched!==true||
     descriptor.masterchainBlock!==head.masterchainBlock)
