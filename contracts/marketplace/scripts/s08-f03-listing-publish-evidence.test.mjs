@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import {verifyF03PublishPostflight,decodeF03ProductGetter,decodeF03EscrowRecordGetter,observeF03PublishPostflight} from './s08-f03-listing-publish-evidence.mjs';
 import {Address,beginCell} from '@ton/core';
 const good=()=>({
- networkGlobalId:-3, productId:'1',queryId:'20261201',
- product:{id:'1',queryId:'20261201',escrowId:'0',status:'1',seller:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
+ networkGlobalId:-3, productId:'1',queryId:'20261203',
+ product:{id:'1',queryId:'20261203',escrowId:'0',status:'1',seller:'0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d',
  nftItem:'0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764',
  collection:'0:010fe0bc01673c3e796bb19620f9a0d6ac1dcc86c0747ad5c8f7528eea566cdc',
  itemIndex:'1',kind:'3',priceNanoton:'10000000'},
- escrow:{escrowId:'1',recordEscrowId:'1',productId:'1',queryId:'20261201',status:'0',seller:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
+ escrow:{escrowId:'1',recordEscrowId:'1',productId:'1',queryId:'20261203',status:'0',seller:'0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d',
  nftItem:'0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764',
  collection:'0:010fe0bc01673c3e796bb19620f9a0d6ac1dcc86c0747ad5c8f7528eea566cdc',
  itemIndex:'1',kind:'3'},
- nft:{owner:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c'},
- assetProductId:'1',assetEscrowId:'1',nextProductId:'2',nextQueryId:'20261202',nextOrderId:'1'
+ nft:{owner:'0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d'},
+ assetProductId:'1',assetEscrowId:'1',nextProductId:'2',nextQueryId:'20261204',nextOrderId:'1'
 });
 test('all matching publish/escrow reservation fields confirm postflight but NOT transfer authorization',()=>{
  const out=verifyF03PublishPostflight(good());
@@ -21,7 +21,7 @@ test('all matching publish/escrow reservation fields confirm postflight but NOT 
  assert.equal(out.transferAuthorized,false);
 });
 test('reject mismatched product escrow assignment, query, seller and collection',()=>{
- for(const [scope,field,value] of [['product','escrowId','2'],['escrow','queryId','20261202'],['product','seller','0:0000000000000000000000000000000000000000000000000000000000000000'],['escrow','collection','0:0000000000000000000000000000000000000000000000000000000000000000'],['product','priceNanoton','10000001'],['escrow','status','1']]){
+ for(const [scope,field,value] of [['product','escrowId','2'],['escrow','queryId','20261204'],['product','seller','0:0000000000000000000000000000000000000000000000000000000000000000'],['escrow','collection','0:0000000000000000000000000000000000000000000000000000000000000000'],['product','priceNanoton','10000001'],['escrow','status','1']]){
   const x=good();x[scope][field]=value;assert.throws(()=>verifyF03PublishPostflight(x),scope+'.'+field);
  }
 });
@@ -32,7 +32,7 @@ test('reject transfer before custody check, duplicated asset mapping, wrong coun
 });
 test('does not interpret partial or missing records as verification',()=>{
  const x=good();delete x.escrow.recordEscrowId;assert.throws(()=>verifyF03PublishPostflight(x));
- assert.throws(()=>verifyF03PublishPostflight({networkGlobalId:-3,productId:'1',queryId:'20261201',product:{status:'1'},escrow:{escrowId:'1'}}));
+ assert.throws(()=>verifyF03PublishPostflight({networkGlobalId:-3,productId:'1',queryId:'20261203',product:{status:'1'},escrow:{escrowId:'1'}}));
 });
 
 const num=n=>['num','0x'+BigInt(n).toString(16)];
@@ -40,16 +40,16 @@ const addr=s=>['cell',{bytes:beginCell().storeAddress(Address.parse(s)).endCell(
 const extr=()=>['cell',{bytes:beginCell().storeAddress(Address.parse(good().product.collection)).storeUint(1,256).storeUint(3,8).endCell().toBoc().toString('base64')}];
 test('strictly decodes a full product getter tuple',()=>{
  const p=good().product;
- const fields=[num(1),addr(p.seller),addr(p.nftItem),num(10000000),num(1),num(20261201),num(0),num(1),num(100),extr()];
+ const fields=[num(1),addr(p.seller),addr(p.nftItem),num(10000000),num(1),num(20261203),num(0),num(1),num(100),extr()];
  const got=decodeF03ProductGetter([['tuple',{elements:fields}]]);
  assert.equal(got.priceNanoton,'10000000');
  assert.equal(got.collection,p.collection);
- assert.equal(got.queryId,'20261201');
+ assert.equal(got.queryId,'20261203');
  assert.equal(got.seller,p.seller);
 });
 test('strictly decodes a full Escrow record tuple',()=>{
  const p=good().escrow;
- const fields=[num(1),addr(p.nftItem),addr(p.seller),num(1),num(0),num(20261201),extr()];
+ const fields=[num(1),addr(p.nftItem),addr(p.seller),num(1),num(0),num(20261203),extr()];
  const got=decodeF03EscrowRecordGetter([['tuple',{elements:fields}]]);
  assert.equal(got.recordEscrowId,'1');assert.equal(got.productId,'1');assert.equal(got.itemIndex,'1');
 });
@@ -69,12 +69,12 @@ test('pending publish MUST keep Marketplace product.escrowId zero until NFT depo
 
 test('read-only complete synthetic TON Center RPC observation verifies exact pending reservation',async()=>{
  const p=good(),product=p.product,escrow=p.escrow;
- const productTuple=['tuple',{elements:[num(1),addr(product.seller),addr(product.nftItem),num(10000000),num(0),num(20261201),num(0),num(1),num(100),extr()]}];
- const escrowTuple=['tuple',{elements:[num(1),addr(escrow.nftItem),addr(escrow.seller),num(1),num(0),num(20261201),extr()]}];
+ const productTuple=['tuple',{elements:[num(1),addr(product.seller),addr(product.nftItem),num(10000000),num(0),num(20261203),num(0),num(1),num(100),extr()]}];
+ const escrowTuple=['tuple',{elements:[num(1),addr(escrow.nftItem),addr(escrow.seller),num(1),num(0),num(20261203),extr()]}];
  const values={
-  productStatusV2:[num(1)],productQueryIdV2:[num(20261201)],
+  productStatusV2:[num(1)],productQueryIdV2:[num(20261203)],
   productEscrowIdV2:[num(0)],escrowIdForQueryV2:[num(1)],
-  nextProductIdV2:[num(2)],nextQueryIdV2:[num(20261202)],nextOrderIdV3:[num(1)],
+  nextProductIdV2:[num(2)],nextQueryIdV2:[num(20261204)],nextOrderIdV3:[num(1)],
   productV2:[productTuple],escrowRecordV2:[escrowTuple],
   assetProductIdV2:[num(1)],assetEscrowIdV2:[num(1)],
   get_nft_data:[num(-1),num(1),addr(product.collection),addr(product.seller),['null',null]],
@@ -95,7 +95,7 @@ test('read-only complete synthetic TON Center RPC observation verifies exact pen
 test('read-only observation rejects missing escrow reservation before reading NFT custody',async()=>{
  const fetcher=async(_url,opts)=>{
   const method=JSON.parse(opts.body).method;
-  const fields={productStatusV2:1,productQueryIdV2:20261201,productEscrowIdV2:0,escrowIdForQueryV2:0,nextProductIdV2:2,nextQueryIdV2:20261202,nextOrderIdV3:1};
+  const fields={productStatusV2:1,productQueryIdV2:20261203,productEscrowIdV2:0,escrowIdForQueryV2:0,nextProductIdV2:2,nextQueryIdV2:20261204,nextOrderIdV3:1};
   assert.ok(Object.hasOwn(fields,method));
   return {ok:true,status:200,json:async()=>({ok:true,result:{exit_code:0,stack:[num(fields[method])]}})};
  };
@@ -104,11 +104,11 @@ test('read-only observation rejects missing escrow reservation before reading NF
 
 test('accept exact live TON Center flattened Tolk product/escrow records with required marker',()=>{
  const p=good().product,e=good().escrow;
- const productFields=[num(1),addr(p.seller),addr(p.nftItem),num(10000000),num(0),num(20261201),num(0),num(1),num(100),extr(),num(0x87)];
- const escrowFields=[num(1),addr(e.nftItem),addr(e.seller),num(1),num(0),num(20261201),extr(),num(0x85)];
- assert.equal(decodeF03ProductGetter(productFields).queryId,'20261201');
+ const productFields=[num(1),addr(p.seller),addr(p.nftItem),num(10000000),num(0),num(20261203),num(0),num(1),num(100),extr(),num(0x87)];
+ const escrowFields=[num(1),addr(e.nftItem),addr(e.seller),num(1),num(0),num(20261203),extr(),num(0x85)];
+ assert.equal(decodeF03ProductGetter(productFields).queryId,'20261203');
  assert.equal(decodeF03ProductGetter(productFields).escrowId,'0');
- assert.equal(decodeF03EscrowRecordGetter(escrowFields).queryId,'20261201');
+ assert.equal(decodeF03EscrowRecordGetter(escrowFields).queryId,'20261203');
  assert.equal(decodeF03EscrowRecordGetter(escrowFields).recordEscrowId,'1');
  for(const [record,decoder] of [[productFields,decodeF03ProductGetter],[escrowFields,decodeF03EscrowRecordGetter]]){
    assert.throws(()=>decoder(record.slice(0,-1)),/size mismatch/);
