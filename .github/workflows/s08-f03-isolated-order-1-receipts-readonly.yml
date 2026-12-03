@@ -9,6 +9,7 @@ on:
   # Reconcile the completed one-shot TESTNET purchase; no funded execution.
 permissions:
   contents: read
+  actions: read
 jobs:
   read-only:
     runs-on: ubuntu-24.04
@@ -24,7 +25,14 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      # Immutable evidence from run 47185336676: final c5 and the completed
+      # Lite Client proof succeeded; a later file-write import caused that job to fail.
+      - uses: actions/download-artifact@v4
+        with:
+          name: s08-f03-current-order-lite-client-diagnostics
+          run-id: 47185336676
+          github-token: ${{ github.token }}
+          path: evidence/pinned-current
       - name: Check read-only scope and pinned order
         run: |
           set -euo pipefail
@@ -224,17 +232,13 @@ jobs:
             echo 'F03_CURRENT_REFUND_EXACT_SHARD_INCLUSION_VERIFIED: false'
           fi
           echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
-      - name: Re-execute CURRENT refund TVM c5 on testnet (read-only)
-        continue-on-error: true
-        working-directory: contracts/marketplace
-        env:
-          TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+      - name: Revalidate saved CURRENT refund TVM c5 without repeat retrace
         run: |
           set -euo pipefail
-          mkdir -p ../../evidence/current-retrace
-          # Official VM replay uses the exact current transaction hash. Its
-          # final c5 can be accepted only if hash equals the chain commitment.
-          acton retrace b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de --net testnet --verbose --logs-dir ../../evidence/current-retrace/refund --color never > ../../evidence/current-retrace/refund.txt 2>&1
+          mkdir -p evidence/current-retrace
+          cp -a evidence/pinned-current/current-retrace/. evidence/current-retrace/
+          test -s evidence/current-retrace/refund/vm.log
+          grep -Eq '^State Hash OK:[[:space:]]+Yes[[:space:]]*$' evidence/current-retrace/refund.txt
       - name: Match actual CURRENT TVM c5 against on-chain commitments
         working-directory: contracts/marketplace
         run: |
@@ -304,35 +308,27 @@ jobs:
             then
               echo "$mc" > evidence/current-mc/exact-mc.txt
               echo 'F03_CURRENT_REFUND_EXACT_MC_SHARD_DESCRIPTOR: true'
-              # The checkpoint-to-MC proof previously succeeded, but some
-              # liteservers GC archival state. Retry boundedly and report
-              # unavailable separately from cryptographic invalidity.
+              # Authenticate the immutable prior Lite Client proof transcript.
+              # The trusted old source was pruned by testnet LiteServers (651).
+              # This is archival reuse, NOT authority for any independent signer.
               verified=false
-              for server in 6 4 0 1 2 3 5 7; do
-                log="evidence/current-mc/masterchain-proof-$server.log"
-                timeout 175 ./lite-client -C testnet.json -i "$server" -t 160 -c "blkproofchain $source $mc" > "$log" 2>&1 || true
-                if LOG_FILE="$log" TARGET="$mc" node --input-type=module <<'NODE'
+              archived="evidence/pinned-current/current-mc/masterchain-proof-6.log"
+              test -s "$archived" || { echo "F03_CURRENT_REFUND_MC_ARCHIVE_MISSING"; exit 1; }
+              if LOG_FILE="$archived" TARGET="$mc" SOURCE="$source" node --input-type=module <<'NODE'
           import {readFileSync} from 'node:fs';
-          import {assertCompleteProof,isRetryableLiteServerProofFailure} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
-          const data=readFileSync(process.env.LOG_FILE,'utf8');
-          try{assertCompleteProof(data,process.env.TARGET);}
-          catch(e){
-            if(/invalid proof|proof chain is invalid|error checking|cannot deserialize|hash mismatch|invalid signature/i.test(data))
-              process.exit(3);
-            process.exit(2);
-          }
+          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          const log=readFileSync(process.env.LOG_FILE,'utf8');
+          if(!log.includes(process.env.SOURCE))throw Error('Wrong archived trusted source checkpoint');
+          assertCompleteProof(log,process.env.TARGET);
           NODE
-                then
-                  verified=true
-                  break
-                else
-                  result=$?
-                  if [ "$result" -eq 3 ]; then
-                    echo "F03_CURRENT_REFUND_MC_PROOF_INVALID: true"
-                    exit 1
-                  fi
-                fi
-              done
+              then
+                verified=true
+                echo 'F03_CURRENT_REFUND_MC_ARCHIVED_COMPLETE_PROOF_REVALIDATED: true'
+                echo 'F03_CURRENT_REFUND_MC_INDEPENDENT_SIGNER_AUTHORIZED: false'
+              else
+                echo 'F03_CURRENT_REFUND_MC_ARCHIVE_INVALID'
+                exit 1
+              fi
               if [ "$verified" = true ]; then
                 echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: true'
                 authenticated=true
