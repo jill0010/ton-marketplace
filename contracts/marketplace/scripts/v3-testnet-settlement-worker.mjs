@@ -1,3 +1,4 @@
+import {orderLockPath,hasOrderLock} from "./v3-testnet-order-identity.mjs";
 // S08 F03 testnet-only quorum assembler.
 // Assembly is safe to automate; broadcasting requires separate authenticated
 // account state, authorized testnet wallet and idempotent submission service.
@@ -56,8 +57,8 @@ async function submitOnce(record){
  // A validated signature BOC is not safe to send to a different deployed
  // contract bytecode. Compare immutable live code against the source tested by CI.
  await assertTestnetVaultCodeMatchesTestedBuild(s.vault);
- const orderLock=out+"/order-"+s.orderId+".submitting";
- if(existsSync(orderLock)){
+ const orderLock=orderLockPath(out,s);
+ if(hasOrderLock(out,s)){
   console.log("TESTNET order already submitted or reconciliation required "+s.orderId);
   return;
  }
@@ -98,7 +99,7 @@ async function submitOnce(record){
  // expiry changes the statement hash but must NEVER allow a second send.
  if(BigInt(s.expiresAt)<=BigInt(Math.floor(Date.now()/1000))+120n) throw Error("Settlement validity insufficient before submission; wait for refreshed candidate");
  const fd=openSync(orderLock,"wx",0o600);
- const lockRecord=JSON.stringify({statementHash:s.statementHash,orderId:s.orderId,networkGlobalId:-3,createdAt:Date.now()});
+ const lockRecord=JSON.stringify({statementHash:s.statementHash,orderId:s.orderId,marketplace:s.marketplace,vault:s.vault,networkGlobalId:-3,createdAt:Date.now()});
  try{writeFileSync(fd,lockRecord);}
  finally{closeSync(fd);}
  writeFileSync(lock,lockRecord,{flag:"wx",mode:0o600});
