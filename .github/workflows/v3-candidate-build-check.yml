@@ -42,6 +42,9 @@ jobs:
       - name: Syntax-check the production Testnet settlement attestor before any workflow release
         working-directory: .
         run: node --check contracts/marketplace/scripts/attest-v3-testnet-reserve-refund.mjs
+      - name: Validate existing S08 current-order VPS staging code without accessing operator files
+        working-directory: .
+        run: node --check contracts/marketplace/scripts/v3-testnet-stage-settlement.mjs
       - name: Verify funded Testnet workflow safety gates
         working-directory: .
         run: node --test contracts/marketplace/scripts/verify-v3-funded-workflow-gates.test.mjs
