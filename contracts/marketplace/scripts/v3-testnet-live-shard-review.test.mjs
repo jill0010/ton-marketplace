@@ -21,6 +21,8 @@ const authenticated=e=>({
  authenticatedShardBlockIdentity:true,
  locallyVerifiedMasterchainToShardDescriptor:true,
  locallyVerifiedBlockToVaultAccountPath:true,
+ observedMasterchainHeadAuthenticated:true,
+ proofBoundToObservedMasterchainHead:true,
  maySign:false,mayBroadcast:false
 });
 test("returns non-authoritative review result from exact locally verified proof",()=>{
@@ -33,6 +35,7 @@ test("returns non-authoritative review result from exact locally verified proof"
  });
  assert.equal(called,1);
  assert.equal(result.locallyVerifiedBlockToVaultAccountPath,true);
+ assert.equal(result.proofBoundToObservedMasterchainHead,true);
  assert.equal(result.currentVaultStateVerified,false);
  assert.equal(result.maySign,false);
  assert.equal(result.mayBroadcast,false);
@@ -60,5 +63,7 @@ test("refuses forged verifier booleans and mismatched Vault identity",()=>{
  reject({...ok,account:"0:"+"33".repeat(32)});
  reject({...ok,locallyVerifiedBlockToVaultAccountPath:false});
  reject({...ok,authenticatedShardBlockIdentity:false});
+ reject({...ok,observedMasterchainHeadAuthenticated:false});
+ reject({...ok,proofBoundToObservedMasterchainHead:false});
  reject({...ok,networkGlobalId:-239});
 });
