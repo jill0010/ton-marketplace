@@ -89,3 +89,5 @@ jobs:
           }
           console.log('F03_NEW_DEPLOYMENT_READ_ONLY_COMPLETE');
           NODE
+      - name: Verify live Stage 1 collection configuration readiness for reused NFT (read only)
+        run: node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 1
