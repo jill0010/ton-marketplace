@@ -1,6 +1,6 @@
 // Stage an evidence-ready testnet order into the existing single-host workers.
 // No secrets, signing, wallet calls or broadcast. Verify all inputs first.
-import {readFileSync,writeFileSync,mkdirSync,renameSync,existsSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,renameSync,existsSync,copyFileSync,constants} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {prepareTestnetReviewTask,deriveTestnetReviewCandidate} from "./v3-testnet-settlement-task-generator.mjs";
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
@@ -62,6 +62,34 @@ const role="ton-v3-testnet-settlement";
 const policyPath=base+"/producer.json";
 const policy=existsSync(policyPath)?JSON.parse(readFileSync(policyPath,"utf8")):{networkGlobalId:-3,mode:"review-task-producer",orders:{}};
 if(policy.networkGlobalId!==-3||policy.mode!=="review-task-producer")throw Error("Invalid producer policy");
+// Migration is explicit and must not race active workers.
+const workerPath=base+"/worker.json";
+const worker=JSON.parse(readFileSync(workerPath,"utf8"));
+const previous=policy.orders?.[id];
+const migration=worker.marketplace!==expected.marketplace||
+ (previous&&previous.vault!==expected.vault);
+if(migration){
+ if(process.argv[3]!=="--migrate-current-testnet")throw Error("Explicit TESTNET instance migration required");
+ if(worker.networkGlobalId!==-3||expected.networkGlobalId!==-3||
+    expected.marketplace!=="0:29083b2bd26e796936c64d1583acdc91a36f308095c8474ceb7f0b4cdfb6693e"||
+    expected.vault!=="0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be"||
+    worker.owner!==settlementBundle.vaultProof.policy.owner||
+    worker.authorizedSender!==worker.owner)
+  throw Error("Current TESTNET deployment or sender enrollment mismatch");
+ for(const r of [role,...[0,1,2].map(i=>"ton-v3-testnet-signer-"+i)]){
+  const state=execFileSync("systemctl",["show",r,"--property=ActiveState","--value"],{encoding:"utf8"}).trim();
+  if(state!=="inactive")throw Error("Stop service before migration: "+r);
+ }
+ const backup=base+"/migration-backup-"+Date.now();
+ mkdirSync(backup,{mode:0o700});
+ for(const [label,path] of [["worker",workerPath],["producer",policyPath],
+  ["candidate",inbox+"/"+id+".json"],["settlement",base+"/orders/"+id+".json"],
+  ...[0,1,2].map(i=>["signer-"+i,"/etc/ton-v3-testnet-signer-"+i+"/orders/"+id+".json"])]){
+  if(existsSync(path))copyFileSync(path,backup+"/"+label+".json",constants.COPYFILE_EXCL);
+ }
+ // Leave broadcasting disabled until operator verifies the new deployment.
+ put(workerPath,{...worker,marketplace:expected.marketplace,epoch:expected.epoch,mode:"assemble-only"},role);
+}
 for(let i=0;i<3;i++){
  const r="ton-v3-testnet-signer-"+i;
  put("/etc/"+r+"/orders/"+id+".json",bundles[i],r);
