@@ -40,6 +40,54 @@ jobs:
           PY
       - name: Verify isolated Order 1 seller and platform receipt hashes
         run: node contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs
+      - name: Reconcile CURRENT isolated order reserve state (read-only, not historical Vault)
+        working-directory: contracts/marketplace
+        env:
+          V3_F03_NETWORK_GLOBAL_ID: '-3'
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          # Use current deployed Marketplace/Coordinator getter linkage, never the archived Vault address.
+          npx --no-install acton --version >/dev/null 2>&1 || true
+          node --input-type=module <<'NODE'
+          import {Address} from '@ton/core';
+          import {decodeV3IntegerGetter} from './scripts/verify-v3-production-testnet-bindings.mjs';
+          const api='https://testnet.toncenter.com/api/v2/runGetMethod';
+          const marketplace='kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh';
+          const coordinator='kQA4ZEuhof8xwRHmFELdZrWun_a1pAVJot0pScHNaPaL9K2h';
+          const buyer=Address.parse('0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0');
+          const id=[['num','0x1']];
+          async function get(address,method,stack=[]){
+            for(let i=0;i<5;i++){
+              const r=await fetch(api,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},body:JSON.stringify({address,method,stack})});
+              if([429,500,502,503,504].includes(r.status)&&i<4){await new Promise(ok=>setTimeout(ok,1500*(i+1)));continue;}
+              if(!r.ok)throw Error(method+' HTTP '+r.status);
+              const j=await r.json();
+              if(j.ok!==true||j.result?.exit_code!==0||!Array.isArray(j.result.stack))throw Error(method+' failed');
+              return j.result.stack;
+            }
+            throw Error(method+' RPC exhausted');
+          }
+          const raw=await get(marketplace,'marketplaceReserveVaultV3',id);
+          if(raw.length!==1||!['slice','cell','tvm.Slice','tvm.Cell'].includes(raw[0][0]))throw Error('Current order Vault getter malformed');
+          const {Cell}=await import('@ton/core');
+          const cells=Cell.fromBoc(Buffer.from(raw[0][1].bytes,'base64'));
+          if(cells.length!==1)throw Error('Current Vault address cell malformed');
+          const s=cells[0].beginParse();
+          const vault=s.loadAddress();
+          if(!vault||s.remainingBits||s.remainingRefs)throw Error('Invalid current Vault address');
+          const cv=await get(coordinator,'reserveCoordinatorVaultV3',id);
+          const cs=Cell.fromBoc(Buffer.from(cv[0][1].bytes,'base64'))[0].beginParse().loadAddress();
+          if(!cs?.equals(vault))throw Error('Current order Vault/Coordinator mismatch');
+          const status=decodeV3IntegerGetter(await get(vault.toRawString(),'reserveVaultStatusV3'));
+          const principal=decodeV3IntegerGetter(await get(vault.toRawString(),'reserveVaultPrincipalV3'));
+          const inFlight=decodeV3IntegerGetter(await get(vault.toRawString(),'reserveVaultInFlightV3'));
+          const available=decodeV3IntegerGetter(await get(vault.toRawString(),'reserveVaultAvailableV3'));
+          const report={orderId:'1',buyer:buyer.toRawString(),vault:vault.toRawString(),vaultStatus:status.toString(),principalNano:principal.toString(),inFlightNano:inFlight.toString(),availableNano:available.toString(),readOnly:true,refundReceiptVerified:false,finalityVerified:false,noTransactionSent:true};
+          console.log('F03_CURRENT_ORDER_RESERVE_STATE: '+JSON.stringify(report));
+          if(principal!==200000000n)throw Error('Unexpected current reserve principal');
+          console.log('F03_CURRENT_ORDER_RESERVE_NOT_CONFUSED_WITH_HISTORICAL_VAULT: true');
+          NODE
       - name: State finality limitation
         if: always()
         run: |
