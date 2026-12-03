@@ -2,7 +2,8 @@
 // Never opens wallets, reads mnemonic, signs, or broadcasts a transaction.
 import {Address,Cell,beginCell} from '@ton/core';
 import {pathToFileURL} from 'node:url';
-import {F03_CANDIDATES,validateF03Candidates} from './s08-f03-testnet-account-preflight.mjs';
+import {F03_REFRESHED_CANDIDATES as F03_CANDIDATES} from './s08-f03-deployment-step-preflight.mjs';
+import {validateF03Candidates} from './s08-f03-testnet-account-preflight.mjs';
 import {normalizeV3TestnetAddress,parseV3ContractCode} from './verify-v3-testnet.mjs';
 import {decodeV3IntegerGetter} from './verify-v3-production-testnet-bindings.mjs';
 import {decodeAddressGetter,V3_TESTNET_OWNER,V3_TESTNET_TREASURY} from './verify-v3-testnet-bindings.mjs';
@@ -22,7 +23,7 @@ async function request(url,opts,fetcher){
   throw Error('RPC retry exhausted');
 }
 export function checkF03ListingSnapshot(s){
-  validateF03Candidates(s.addresses);
+  validateF03Candidates(s.addresses,F03_CANDIDATES);
   for(const role of ['marketplace','escrow','verifier','coordinator']){
     if(s.accounts?.[role]?.state!=='active'||!s.accounts[role].codeHash)throw Error('Contract not active with code: '+role);
   }
@@ -47,7 +48,7 @@ export function checkF03ListingSnapshot(s){
     'marketplace.marketplaceReserveCoordinatorConfiguredV3':-1n,
     'marketplace.nextProductIdV2':1n,
     'marketplace.nextOrderIdV3':1n,
-    'marketplace.nextQueryIdV2':20261201n,
+    'marketplace.nextQueryIdV2':20261203n,
     'verifier.verifierThreshold':3n,
     'verifier.verifierNetwork':-3n,
     'verifier.verifierEpoch':1n,
@@ -55,7 +56,7 @@ export function checkF03ListingSnapshot(s){
     if(s.getters?.[name]!==expected.toString())throw Error('Listing precondition mismatch: '+name);
   }
   if(s.nft?.initialized!==-1n||s.nft.index!==1n)throw Error('NFT identity mismatch');
-  if(s.nft.owner!==normalizeV3TestnetAddress(V3_TESTNET_TREASURY))throw Error('Treasury is not NFT owner');
+  if(s.nft.owner!==normalizeV3TestnetAddress(V3_TESTNET_OWNER))throw Error('Treasury is not NFT owner');
   if(s.nft.collection===s.nft.owner||!s.nft.collection)throw Error('NFT collection invalid');
   if(s.getters?.['escrow.assetEscrowIdV2']!=='null')throw Error('NFT already escrowed');
   if(s.getters?.['marketplace.assetProductIdV2']!=='null')throw Error('NFT already listed');
