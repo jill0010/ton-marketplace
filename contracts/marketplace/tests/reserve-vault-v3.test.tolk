@@ -936,3 +936,32 @@ get fun `test archived order one refund pre-send template matches native Tolk se
     val archivedVaultTemplateHash = 0x6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee;
     expect(refund.toCell().hash()).toEqual(archivedVaultTemplateHash);
 }
+
+
+// Exact wire layout observed in the finalized failed testnet submission:
+// opcode, two references, no additional inline fields. Use the existing
+// production fixture to distinguish wire decoding from identity rejection.
+get fun `test production reserve accepts raw two-reference settlement wire layout`() {
+    val (vault, verifier, owner, marketplace, funder, key0, key1) = productionReserveSetup();
+    productionReserveFund(vault, funder);
+    productionReserveDispatch(vault, marketplace);
+    val buyer = testing.treasury("productionReserveBuyer").address;
+    val hash = net.runGetMethod<uint256>(vault, "reserveVaultDispatchMessageHashV3");
+    val statement = productionReserveStatement(vault, marketplace, buyer, 1, 1, 1, grams("0.2"), hash);
+    val signatures = productionReserveSignatures(statement, key0, key1);
+    val raw = beginCell().storeUint(0x72730503, 32).storeRef(statement).storeRef(signatures).endCell();
+    val canonical = SubmitReserveAttestationV3 {
+        statement,
+        signatures: signatures as Cell<SettlementSignatureBundleV3>,
+    }.toCell();
+    expect(raw.hash()).toEqual(canonical.hash());
+    val result = net.send(owner, createMessage({
+        bounce: BounceMode.RichBounce,
+        value: grams("0.12"),
+        dest: vault,
+        body: raw,
+    }));
+    expect(result).toHaveSuccessfulTx({ to: vault });
+    expect(result).toHaveSuccessfulTx<SettlementAttestationVerifiedV3>({ from: verifier, to: vault });
+    expect(net.runGetMethod<uint8>(vault, "reserveVaultStatusV3")).toEqual(3);
+}
