@@ -92,12 +92,14 @@ function submitOnce(record){
  }
  // Claim a persistent per-order lock before invoking a wallet. A refreshed
  // expiry changes the statement hash but must NEVER allow a second send.
+ if(BigInt(s.expiresAt)<=BigInt(Math.floor(Date.now()/1000))+120n) throw Error("Settlement validity insufficient before submission; wait for refreshed candidate");
  const fd=openSync(orderLock,"wx",0o600);
  const lockRecord=JSON.stringify({statementHash:s.statementHash,orderId:s.orderId,networkGlobalId:-3,createdAt:Date.now()});
  try{writeFileSync(fd,lockRecord);}
  finally{closeSync(fd);}
  writeFileSync(lock,lockRecord,{flag:"wx",mode:0o600});
- const output=execFileSync(cfg.actonBinary,[
+ let output;
+ try { output=execFileSync(cfg.actonBinary,[
   "script",SUBMIT_BODY_SCRIPT,"--net","testnet"
  ],{cwd:contractRoot,encoding:"utf8",timeout:210000,maxBuffer:1024*1024,
   stdio:["ignore","pipe","pipe"],
@@ -110,7 +112,12 @@ function submitOnce(record){
    V3_F03_VAULT_ADDRESS:s.vault,
    V3_F03_ORDER_ID:s.orderId,
    V3_F03_AUTHORIZED_SENDER:cfg.authorizedSender}
- });
+ }); } catch(error) {
+  const diagnostic=String(error.stderr??"")+"\n"+String(error.stdout??"");
+  const categories=["Permission denied","Statement outside","Insufficient","insufficient","throw 821","throw 869","throw 870","throw 871","Error:","timeout","wallet","standard library","compile"];
+  console.error("Acton submission failed; lock retained; exit="+String(error.status??"unknown")+"; diagnostic categories="+categories.filter(x=>diagnostic.includes(x)).join(",")+"; signal="+String(error.signal??"none"));
+  throw Error("Acton submission failed; chain reconciliation required");
+ }
  if(!output.includes("F03_TESTNET_SETTLEMENT_FINALIZED"))
   throw Error("Acton returned without confirmed TESTNET Vault finalization");
  writeFileSync(out+"/"+s.statementHash+".submitted.json",JSON.stringify({
