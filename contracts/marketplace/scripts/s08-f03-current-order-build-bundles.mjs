@@ -52,16 +52,8 @@ export function readCurrentOrderEnrollment(manifest) {
   const actionListFile=file("actionListFile"),accountBocFile=file("accountBocFile");
   if(digest(readFileSync(actionListFile))!==C5_SHA256)
    throw Error("Current Order 1 c5 does not match authenticated Actions preimage");
-  const cp=r.currentProof;
-  if(!cp||typeof cp.shardBlock!=="string"||
-     typeof cp.masterchainBlockFile!=="string"||
-     typeof cp.accountProofFile!=="string")
-   throw Error("Current Vault native account proof required for every role");
-  const currentProof={
-   masterchainBlockFile:realpathSync(resolve(cp.masterchainBlockFile)),
-   accountProofFile:realpathSync(resolve(cp.accountProofFile)),
-   shardBlock:cp.shardBlock
-  };
+  // CURRENT account Merkle evidence is downloaded fresh by the running
+  // signer and settlement workers, never pinned to a stale local file.
   const policy={...r.policy,...CURRENT_ORDER,version:1,
    mode:"testnet-proof-review-only",signerIndex:index,principalNano:CURRENT_ORDER.principal};
   const local={binary,config,serverIndex:r.serverIndex??0};
@@ -74,7 +66,7 @@ export function readCurrentOrderEnrollment(manifest) {
    vaultProof:{policy,expectedCodeHash:r.expectedCodeHash,
     proof:{...MC,transactionHash:CURRENT_ORDER.dispatchTransactionHash,
       transactionLt:"113852492000025"},
-    local:{...local,blockFile,accountBocFile,currentProof}}
+    local:{...local,blockFile,accountBocFile}}
   };
  });
 }
