@@ -4,10 +4,21 @@ import { pathToFileURL } from "node:url";
 import { F03_CANDIDATES, F03_TESTNET_ENDPOINT, validateF03Candidates } from "./s08-f03-testnet-account-preflight.mjs";
 import { normalizeV3CodeHash, parseV3ContractCode } from "./verify-v3-testnet.mjs";
 
+// The refreshed 2026-12-03 3/3 candidate is derived from the current
+// emulation-proven Vault code. Historical candidate addresses are untouched.
+export const F03_REFRESHED_CANDIDATES=Object.freeze({
+  marketplace:"kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh",
+  escrow:"kQBnXsrNRlsH_Xw3Je3Ie88vYBsdqERHvhcB1FfvaYpSfucB",
+  verifier:"kQDS3Not6OhBDHSQzHM6K547tqxc-LYV94f5gwo0wAHDGV1-",
+  coordinator:"kQA4ZEuhof8xwRHmFELdZrWun_a1pAVJot0pScHNaPaL9K2h",
+});
 export const F03_DEPLOY_STEPS = Object.freeze(["marketplace", "escrow", "verifier", "coordinator"]);
 
-export function checkF03DeploymentState(stage, phase, accounts, expectedHashes) {
-  validateF03Candidates(F03_CANDIDATES);
+export function checkF03DeploymentState(stage, phase, accounts, expectedHashes, candidates=F03_CANDIDATES) {
+  if(candidates!==F03_CANDIDATES&&candidates!==F03_REFRESHED_CANDIDATES)
+    throw new Error("Unknown F03 testnet candidate manifest");
+  if(Object.keys(candidates).length!==4||new Set(Object.values(candidates)).size!==4)
+    throw new Error("Invalid F03 deployment candidate manifest");
   const index = F03_DEPLOY_STEPS.indexOf(stage);
   if (index < 0 || (phase !== "before" && phase !== "after")) {
     throw new Error("Invalid F03 deployment stage or phase");
@@ -22,7 +33,7 @@ export function checkF03DeploymentState(stage, phase, accounts, expectedHashes) 
   }
   for (const [i, role] of F03_DEPLOY_STEPS.entries()) {
     const row = accounts[role];
-    if (!row || row.address !== F03_CANDIDATES[role]) {
+    if (!row || row.address !== candidates[role]) {
       throw new Error("F03 candidate identity mismatch for " + role);
     }
     const mustBeActive = i < index || (phase === "after" && i === index);
@@ -44,10 +55,19 @@ export function checkF03DeploymentState(stage, phase, accounts, expectedHashes) 
 
 export async function readF03DeploymentState(stage, phase, hashes, fetcher = fetch, apiKey = "", pace = async () => {}) {
   if (!F03_DEPLOY_STEPS.includes(stage) || !["before", "after"].includes(phase)) throw new Error("Invalid F03 stage");
+  // Only the one explicitly pinned refreshed manifest can bypass the
+  // archived 2026-12-01 candidate; never trust arbitrary environment addresses.
+  const candidates=process.env.V3_TESTNET_CANDIDATE_NONCE==="20261203"
+    ? F03_REFRESHED_CANDIDATES:F03_CANDIDATES;
+  for(const role of F03_DEPLOY_STEPS) {
+    const pinned=process.env["F03_PINNED_"+role.toUpperCase()+"_ADDRESS"];
+    if(pinned!==undefined&&pinned!==candidates[role])
+      throw new Error("F03 live pinned address differs from immutable candidate manifest: "+role);
+  }
   const accounts = {};
   for (const [i, role] of F03_DEPLOY_STEPS.entries()) {
     if (i) await pace();
-    const address = F03_CANDIDATES[role];
+    const address = candidates[role];
     const url = new URL(F03_TESTNET_ENDPOINT);
     url.searchParams.set("address", address);
     const res = await fetcher(url.toString(), {
@@ -68,7 +88,7 @@ export async function readF03DeploymentState(stage, phase, hashes, fetcher = fet
       dataPresent: Boolean(data.data),
     };
   }
-  return checkF03DeploymentState(stage, phase, accounts, hashes);
+  return checkF03DeploymentState(stage, phase, accounts, hashes, candidates);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

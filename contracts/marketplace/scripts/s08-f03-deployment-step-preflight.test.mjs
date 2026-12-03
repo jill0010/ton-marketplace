@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { F03_CANDIDATES } from "./s08-f03-testnet-account-preflight.mjs";
-import { F03_DEPLOY_STEPS, checkF03DeploymentState } from "./s08-f03-deployment-step-preflight.mjs";
+import { F03_DEPLOY_STEPS, F03_REFRESHED_CANDIDATES, checkF03DeploymentState } from "./s08-f03-deployment-step-preflight.mjs";
 
 const ZERO = "00".repeat(32);
 const HASHES=Object.fromEntries(F03_DEPLOY_STEPS.map(role => [role, ZERO]));
@@ -40,4 +40,14 @@ test("F03 malformed state, wrong identity, and missing hashes are rejected",()=>
   assert.throws(()=>checkF03DeploymentState("marketplace","before",rows,HASHES),/identity mismatch/);
   assert.throws(()=>checkF03DeploymentState("marketplace","before",snapshot(),{}),/expected code hash/);
   assert.throws(()=>checkF03DeploymentState("wrong","before",snapshot(),HASHES),/Invalid/);
+});
+
+test("F03 refreshed 2026-12-03 deployment checks use exact new addresses",()=>{
+  const fresh=Object.fromEntries(F03_DEPLOY_STEPS.map(role=>[role,{
+    address:F03_REFRESHED_CANDIDATES[role],state:"uninitialized",
+    codeHash:null,codePresent:false,dataPresent:false
+  }]));
+  assert.equal(checkF03DeploymentState("marketplace","before",fresh,HASHES,F03_REFRESHED_CANDIDATES).noTransactionSent,true);
+  assert.throws(()=>checkF03DeploymentState("marketplace","before",fresh,HASHES),/identity mismatch/);
+  assert.throws(()=>checkF03DeploymentState("marketplace","before",fresh,HASHES,{...F03_REFRESHED_CANDIDATES}),/Unknown F03/);
 });
