@@ -98,7 +98,8 @@ export function verifyAuthenticatedCurrentVaultAccount({
     ![local.binary,local.config,local.masterchainBlockFile,local.accountProofFile]
       .every(p=>typeof p==="string"&&isAbsolute(p))||
     typeof local.shardBlock!=="string"||
-    !/^(0|[1-9][0-9]{0,19})$/.test(String(local.lastTransactionLt??"")))
+    !/^(0|[1-9][0-9]{0,19})$/.test(String(local.lastTransactionLt??""))||
+    String(local.lastTransactionLt)!==historicalReview.transactionLt)
    throw Error("Exact current Merkle proof files, binary and prior transaction required");
  if(!Number.isSafeInteger(now)||now<1)throw Error("Valid current time required");
  const head=readAuthenticatedTestnetHead({
@@ -132,12 +133,12 @@ export function verifyAuthenticatedCurrentVaultAccount({
    throw Error("CURRENT shard-state Merkle Vault continuity proof invalid");
  return Object.freeze({
    networkGlobalId:-3,statementHash:s.statementHash,account:s.vault,vault:s.vault,
+   ...membership,
    masterchainBlock:head.masterchainBlock,shardBlock:local.shardBlock,
    currentHeadCreatedAt:head.observedHeadCreatedAt,
    authenticatedCurrentShardAccount:true,currentShardMerkleMembershipVerified:true,
    latestMasterchainProofVerified:true,unchangedThroughAuthenticatedHead:true,
    subsequentTransactionsExcluded:true,latestVaultStateVerified:true,
-   ...membership,
    // Separately validated operator policy, 3/3 signatures and sender wallet
    // remain mandatory. Proof alone NEVER enables signing or broadcasting.
    maySign:false,mayBroadcast:false
