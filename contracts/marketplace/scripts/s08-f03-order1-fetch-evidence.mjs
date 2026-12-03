@@ -6,7 +6,7 @@ import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,existsSync,chmod
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
-import {Cell,loadAccount} from "@ton/core";
+import {Address,Cell,beginCell,storeAccount,loadShardStateUnsplit} from "@ton/core";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
 import {verifyRefundShardDescriptor} from "./v3-testnet-mc-shard-descriptor.mjs";
@@ -81,40 +81,99 @@ export function verifyArchivedOrder1Files(files){
   throw Error("Exact on-chain refund message and recipient credit not established");
  return tx.transaction.stateUpdate.newHash;
 }
-export function assertAuthenticatedVaultAccount(accountBoc,expectedHash){
- const roots=Cell.fromBoc(accountBoc);
- if(roots.length!==1||roots[0].isExotic||!roots[0].hash().equals(expectedHash))
-  throw Error("Saved Vault Account does not match authenticated post-transaction hash");
- const slice=roots[0].beginParse(),account=loadAccount(slice);slice.endParse();
- if(account.addr.toRawString()!==VAULT||account.storage.state.type!=="active")
-  throw Error("Saved Vault Account is not the exact active Vault");
- return roots[0].hash().toString("hex");
+// saveaccount writes StateInit, NOT the full Account cell committed by a
+// transaction HASH_UPDATE. Recover the complete Account from the immutable
+// shard's post-state instead, and compare that Account cell byte-for-byte via
+// its TON root hash to the archived dispatch transaction post-state.
+export function extractVaultPoststateFromShardState({shardStateBytes,shardBlockBytes,expectedHash}){
+ const blocks=Cell.fromBoc(shardBlockBytes);
+ if(blocks.length!==1||blocks[0].hash().toString("hex")!==
+   SHARD.split(":")[1].toLowerCase())
+  throw Error("Exact pinned historical refund shard block root required");
+ const b=blocks[0].beginParse();
+ if(b.loadUint(32)!==0x11ef55aa||b.loadInt(32)!==-3)
+  throw Error("Not a testnet shard block");
+ b.loadRef();b.loadRef();
+ const update=b.loadRef();
+ if(!update.isExotic||update.bits.length!==552||update.refs.length!==2)
+  throw Error("Historical shard-state MerkleUpdate required");
+ const u=update.beginParse(true);
+ if(u.loadUint(8)!==4)throw Error("Not a MerkleUpdate");
+ u.loadBuffer(32);
+ const expectedStateHash=u.loadBuffer(32);
+ const oldDepth=u.loadUint(16),newDepth=u.loadUint(16);
+ const before=u.loadRef(),after=u.loadRef();u.endParse();
+ if(!expectedStateHash.equals(after.hash(0))||newDepth!==after.depth(0)||
+    oldDepth!==before.depth(0))
+  throw Error("Shard-state MerkleUpdate is not internally valid");
+ if(!Buffer.isBuffer(shardStateBytes)||shardStateBytes.length<8||
+    shardStateBytes.length>64*1024*1024)
+  throw Error("Bounded complete ShardState BOC required");
+ const roots=Cell.fromBoc(shardStateBytes);
+ if(roots.length!==1||roots[0].isExotic||
+    !roots[0].hash().equals(expectedStateHash))
+  throw Error("Downloaded ShardState root differs from authenticated block state");
+ const slice=roots[0].beginParse();
+ const state=loadShardStateUnsplit(slice);slice.endParse();
+ if(state.globalId!==-3||state.shardId?.workchainId!==0||
+    state.seqno!==106856247||!state.accounts)
+  throw Error("Unexpected historical testnet ShardState identity");
+ const key=BigInt("0x"+Address.parseRaw(VAULT).hash.toString("hex"));
+ const leaf=state.accounts.get(key)?.shardAccount;
+ if(!leaf?.account||leaf.account.addr.toRawString()!==VAULT||
+    leaf.account.storage?.state?.type!=="active"||
+    leaf.lastTransactionHash.toString(16).padStart(64,"0")!==HASH||
+    leaf.lastTransactionLt!==BigInt(LT))
+  throw Error("Vault account or transaction not committed in historical ShardState");
+ const account=beginCell().store(storeAccount(leaf.account)).endCell();
+ if(!Buffer.isBuffer(expectedHash)||expectedHash.length!==32||
+    !account.hash().equals(expectedHash))
+  throw Error("ShardState Vault Account differs from dispatch HASH_UPDATE post-state");
+ return account.toBoc();
 }
-export function recoverArchivedVaultPoststate({binary,config,output,expectedHash}){
+export function recoverArchivedVaultPoststate({
+ binary,config,output,expectedHash,shardBlockFile
+}){
  if(!binary||!config||!existsSync(binary)||!existsSync(config)||
-    digest(readFileSync(binary))!==LITE_HASH)
-  throw Error("Pinned official TESTNET Lite Client and config required");
- const temp=mkdtempSync(join(tmpdir(),"f03-account-"));
+    digest(readFileSync(binary))!==LITE_HASH||
+    !shardBlockFile||!existsSync(shardBlockFile))
+  throw Error("Pinned official TESTNET Lite Client and verified shard block required");
+ const temp=mkdtempSync(join(tmpdir(),"f03-state-"));
  try{
+  const shardBytes=readFileSync(shardBlockFile);
   for(const index of [6,5,7,4,0,1,2,3]){
-   const file=join(temp,"account-"+index+".boc");
+   const db=join(temp,"db-"+index);
+   mkdirSync(db,{recursive:true,mode:0o700});
    try{
-    execFileSync(binary,["-C",config,"-i",String(index),"-t","40",
-     "-c",`saveaccount ${file} ${VAULT} ${MC}`],{
-      encoding:"utf8",timeout:50000,maxBuffer:2*1024*1024,stdio:["ignore","pipe","pipe"]
+    execFileSync(binary,["-C",config,"-D",db,"-i",String(index),"-t","50",
+     "-c","getstate "+SHARD],{
+      encoding:"utf8",timeout:62000,maxBuffer:4*1024*1024,
+      stdio:["ignore","pipe","pipe"]
     });
-    if(!existsSync(file))continue;
-    const contents=readFileSync(file);
-    assertAuthenticatedVaultAccount(contents,expectedHash);
-    writeFileSync(output,contents,{flag:"wx",mode:0o600});
-    return {savedAccountHash:expectedHash.toString("hex"),serverIndex:index};
-   }catch(e){
-    // Missing or unresponsive history may be retried on another LiteServer,
-    // but a wrong account or hash is never treated as a valid result.
-    if(e.message?.includes("Saved Vault Account"))throw e;
+    const files=execFileSync("find",[db,"-type","f"],{
+     encoding:"utf8",timeout:5000,maxBuffer:65536
+    }).trim().split("\\n").filter(Boolean);
+    for(const file of files){
+     const bytes=readFileSync(file);
+     if(bytes.length>64*1024*1024||bytes.length<8)continue;
+     try{
+      const account=extractVaultPoststateFromShardState({
+       shardStateBytes:bytes,shardBlockBytes:shardBytes,expectedHash
+      });
+      writeFileSync(output,account,{flag:"wx",mode:0o600});
+      return {savedAccountHash:expectedHash.toString("hex"),serverIndex:index,
+       exactShardStateMembershipVerified:true};
+     }catch(error){
+      // Multiple cached objects may coexist in the -D directory. Only the
+      // Account from the correct cryptographically committed root is eligible.
+     }
+    }
+   }catch(error){
+    // Historical full ShardStates may be pruned by individual LiteServers.
+    // Do not fall back to saving StateInit or fabricating Account metadata.
    }
   }
-  throw Error("Authenticated historical Vault Account BOC unavailable from all pinned testnet servers");
+  throw Error("Full authenticated historical ShardState unavailable or Vault Account not found; no signing");
  }finally{rmSync(temp,{force:true,recursive:true});}
 }
 export async function collectOrder1Evidence({directory,binary,config,archiveOnly=false,token=process.env.GH_TOKEN||process.env.GITHUB_TOKEN,fetchImpl=fetch}){
@@ -135,7 +194,8 @@ export async function collectOrder1Evidence({directory,binary,config,archiveOnly
    accountStateRecovered:false,signingApproved:false,broadcastApproved:false};
   const account=join(directory,"vault-poststate-account.boc");
   const recovered=recoverArchivedVaultPoststate({
-   binary:resolve(binary),config:resolve(config),output:account,expectedHash:poststate
+   binary:resolve(binary),config:resolve(config),output:account,
+   expectedHash:poststate,shardBlockFile:files["refund-shard.boc"]
   });
   return {networkGlobalId:-3,orderId:"1",directory,
    archivedBytesVerified:true,masterchainShardBound:true,refundMessageBound:true,
