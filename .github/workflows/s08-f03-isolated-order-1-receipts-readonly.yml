@@ -219,7 +219,9 @@ jobs:
           source='(-1,8000000000000000,98361604):4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E'
           mkdir -p evidence/current-mc evidence/current-mc-db
           authenticated=false
-          for seq in 102019701 102019700 102019699 102019698 102019697 102019696 102019695 102019694; do
+          # The previously inspected MC blocks reference shard seqno 107228589+, later than refund shard 107226336.
+          # Scan a bounded earlier MC window; stop only on exact root+file-hash matching.
+          for seq in $(seq 102018650 -1 102018550); do
             mc=''
             for server in 6 4 0 1 2 3; do
               log="evidence/current-mc/lookup-$seq-$server.log"
