@@ -23,6 +23,13 @@ export function verifyNativeVaultContinuity({statementBoc,policy,expectedCodeHas
     current.lastTransactionHash!==historical.transactionHash||
     current.lastTransactionLt!==String(proof.transactionLt))
   throw Error("Vault transaction continuity mismatch");
+ // The transcript reader is explicitly diagnostic and cannot establish a
+ // shard-state Account Merkle inclusion proof or exclude newer mutations.
+ // A consumer must not infer authority from a matching last-tx text line.
+ if(current.currentShardMerkleMembershipVerified!==true||
+    current.latestVaultStateVerified!==true||
+    current.subsequentTransactionsExcluded!==true)
+  throw Error("Authenticated CURRENT Vault Account Merkle inclusion proof required");
  const observedAt=current.observedHeadCreatedAt;
  const now=Math.floor(Date.now()/1000);
  // A LiteServer that withholds recent heads cannot authorize spending.
