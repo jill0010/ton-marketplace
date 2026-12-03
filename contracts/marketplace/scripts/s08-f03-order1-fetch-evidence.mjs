@@ -36,6 +36,25 @@ export function extractPinnedArtifact(zip,entry,hash,{maxBytes=1024*1024}={}){
   throw Error("GitHub artifact does not match pinned bytes: "+entry);
  return buf;
 }
+// A stale or revoked token must not poison an otherwise public archive
+// download. Do not retry 403/404/429, which are distinct and actionable.
+export async function requestPinnedArtifact(url,token,fetchImpl=fetch){
+ const headers={Accept:"application/vnd.github+json",
+  "X-GitHub-Api-Version":"2022-11-28",
+  "User-Agent":"ton-marketplace-testnet-order1-evidence"};
+ const request=async auth=>{
+  const h={...headers};
+  if(auth)h.Authorization="Bearer "+auth;
+  return fetchImpl(url,{headers:h,redirect:"follow",signal:AbortSignal.timeout(45000)});
+ };
+ let response=await request(token);
+ if(response.status===401&&token){
+  // GitHub can authorize public repository archives without a token.
+  // Retry once without the invalid credential, never with fabricated auth.
+  response=await request(undefined);
+ }
+ return response;
+}
 async function downloadArtifact(id,token,dir,{fetchImpl=fetch}={}){
  if(!/^[0-9]{1,16}$/.test(String(id))||
    (token!==undefined&&(typeof token!=="string"||token.length<12)))
@@ -43,13 +62,9 @@ async function downloadArtifact(id,token,dir,{fetchImpl=fetch}={}){
  // Public repository artifacts can be fetched without a personal token
  // where GitHub allows it. Cryptographic pins, not API authentication,
  // establish the evidence identity.
- const headers={Accept:"application/vnd.github+json",
-   "X-GitHub-Api-Version":"2022-11-28","User-Agent":"ton-marketplace-testnet-order1-evidence"};
- if(token)headers.Authorization="Bearer "+token;
- const response=await fetchImpl("https://api.github.com/repos/jill0010/ton-marketplace/actions/artifacts/"+id+"/zip",{
-  headers,
-  redirect:"follow",signal:AbortSignal.timeout(45000)
- });
+ const response=await requestPinnedArtifact(
+  "https://api.github.com/repos/jill0010/ton-marketplace/actions/artifacts/"+id+"/zip",
+  token,fetchImpl);
  if(!response.ok)throw Error("Pinned GitHub artifact unavailable: "+id+" HTTP "+response.status);
  const len=Number(response.headers?.get?.("content-length")??0);
  if(!Number.isSafeInteger(len)||len>2*1024*1024)throw Error("Unbounded GitHub artifact download");
