@@ -59,7 +59,7 @@ export function assessRecipientCredit(transactions, expected) {
 }
 export async function checkRecipientCredit(expected, fetcher = fetch) {
   const recipient = normalizeV3TestnetAddress(expected.recipient);
-  const history = await fetchTestnetTransactionHistory(recipient, fetcher);
+  const history = await fetchTestnetTransactionHistory(recipient, fetcher, expected.recipientTransactionHash ? {transactionHash:expected.recipientTransactionHash} : undefined);
   return { readOnly: true, pageComplete: history.pageComplete, pagesFetched: history.pagesFetched,
     ...assessRecipientCredit(history.transactions, expected) };
 }

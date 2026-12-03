@@ -36,3 +36,21 @@ test("rejects malformed transaction hash, LT, and non-testnet account aliases", 
   await assert.rejects(fetchTestnetTransactionHistory(account, serve({ hash: "a".repeat(64), lt: "-1" })), /Duplicate or unidentified/);
   await assert.rejects(fetchTestnetTransactionHistory("not-an-address", serve({ hash: "a".repeat(64), lt: "1" })), /Invalid TON address/);
 });
+
+test("pinned transaction hash uses one exact testnet query and rejects provider substitution",async()=>{
+ const hash="a".repeat(64),urls=[];
+ const ok=await fetchTestnetTransactionHistory(account,async url=>{
+  urls.push(new URL(url));
+  return {ok:true,json:async()=>({transactions:[{hash,lt:"1"}]})};
+ },{transactionHash:hash});
+ assert.equal(urls.length,1);
+ assert.equal(urls[0].searchParams.get("hash"),hash);
+ assert.equal(urls[0].searchParams.has("offset"),false);
+ assert.equal(ok.pageComplete,true);
+ await assert.rejects(fetchTestnetTransactionHistory(account,async()=>({
+  ok:true,json:async()=>({transactions:[{hash:"b".repeat(64),lt:"1"}]})
+ }),{transactionHash:hash}),/unpinned/);
+ await assert.rejects(fetchTestnetTransactionHistory(account,async()=>({
+  ok:true,json:async()=>({transactions:[]})
+ }),{transactionHash:"bad"}),/Invalid exact/);
+});

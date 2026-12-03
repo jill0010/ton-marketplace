@@ -2,7 +2,9 @@
 // TON Center v3 supports offset and limit; incomplete windows are never finality proof.
 import { normalizeV3TestnetAddress } from "./verify-v3-testnet.mjs";
 
-export async function fetchTestnetTransactionHistory(account, fetcher = fetch, { maxPages = 20, pageSize = 100 } = {}) {
+export async function fetchTestnetTransactionHistory(account, fetcher = fetch, { maxPages = 20, pageSize = 100, transactionHash = null } = {}) {
+  if(transactionHash!==null&&!/^[0-9a-f]{64}$/i.test(transactionHash))
+    throw Error("Invalid exact transaction hash");
   if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 100 ||
       !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100)
     throw new Error("Invalid bounded history pagination");
@@ -13,7 +15,8 @@ export async function fetchTestnetTransactionHistory(account, fetcher = fetch, {
     const url = new URL("https://testnet.toncenter.com/api/v3/transactions");
     url.searchParams.set("account", normalizedAccount);
     url.searchParams.set("limit", String(pageSize));
-    url.searchParams.set("offset", String(page * pageSize));
+    if(transactionHash!==null)url.searchParams.set("hash",transactionHash.toLowerCase());
+    else url.searchParams.set("offset", String(page * pageSize));
     const response = await fetcher(url.toString(), { method: "GET", redirect: "error" });
     if (!response.ok) throw new Error("Testnet history HTTP " + response.status);
     const data = await response.json();
@@ -27,6 +30,11 @@ export async function fetchTestnetTransactionHistory(account, fetcher = fetch, {
         throw new Error("Duplicate or unidentified testnet transaction");
       seen.add(identity);
       transactions.push(tx);
+    }
+    if (transactionHash!==null) {
+      if(data.transactions.length>1||data.transactions.some(tx=>tx.hash?.toLowerCase()!==transactionHash.toLowerCase()))
+        throw Error("Exact transaction query returned unpinned result");
+      return {transactions,pageComplete:true,pagesFetched:1};
     }
     if (data.transactions.length < pageSize)
       return { transactions, pageComplete: true, pagesFetched: page + 1 };

@@ -35,7 +35,7 @@ export function assessOutboundEvidence(transactions, expected) {
 }
 export async function checkOutboundEvidence(expected, fetcher = fetch) {
   const source = normalizeV3TestnetAddress(expected.source);
-  const history = await fetchTestnetTransactionHistory(source, fetcher);
+  const history = await fetchTestnetTransactionHistory(source, fetcher, expected.sourceTransactionHash ? {transactionHash:expected.sourceTransactionHash} : undefined);
   return { readOnly: true, pageComplete: history.pageComplete, pagesFetched: history.pagesFetched,
     ...assessOutboundEvidence(history.transactions, expected) };
 }

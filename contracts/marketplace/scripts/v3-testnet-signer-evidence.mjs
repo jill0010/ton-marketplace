@@ -9,7 +9,7 @@ function digest(value){
 }
 export async function corroborateSignerStatement(boc,{now=Math.floor(Date.now()/1000),verifyTransfer=verifyTransferFinality}={}){
  const s=inspectTestnetStatementBoc(boc,now);
- const evidence=await verifyTransfer({source:s.vault,recipient:s.buyer,messageHash:s.dispatchMessageHash,amountNano:s.principal});
+ const evidence=await verifyTransfer({source:s.vault,recipient:s.buyer,messageHash:s.dispatchMessageHash,amountNano:s.principal,sourceTransactionHash:s.dispatchTransactionHash,recipientTransactionHash:s.receiptTransactionHash});
  const a=evidence.assessment;
  // The statement dispatchMessageHash is the finalized wire message hash;
  // in schema 2 its separate dispatchTemplateHash is a pre-send Cell hash.
