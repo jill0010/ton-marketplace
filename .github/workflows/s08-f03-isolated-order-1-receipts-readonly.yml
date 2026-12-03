@@ -223,7 +223,9 @@ jobs:
           # Scan a bounded earlier MC window; stop only on exact root+file-hash matching.
           # The latest bounded scan still saw shard 107227391 at MC 102018550.
           # Continue in a narrower earlier interval near the refund shard 107226336.
-          for seq in $(seq 102017520 -1 102017410); do
+          # MC 102017520 exposes shard 107226303 (33 blocks before target).
+          # Target is near MC 10201755x; scan just beyond the observed boundary.
+          for seq in $(seq 102017580 -1 102017521); do
             mc=''
             for server in 6 4 0 1 2 3; do
               log="evidence/current-mc/lookup-$seq-$server.log"
