@@ -472,6 +472,11 @@ jobs:
             signerBundlesPrepared:false,signaturesCollected:0,quorumVerified:false,
             authorizedToSign:false,signed:false,maySign:false,mayBroadcast:false,s09Go:false};
           writeFileSync(folder+'current-schema2-unsigned.json',JSON.stringify(output,null,2)+'\n',{flag:'wx',mode:0o600});
+          // Existing VPS inbox accepts one pinned candidate per order. Its
+          // short expiry may be refreshed ONLY after local policy rechecks.
+          const candidate={kind:'testnet-settlement-candidate/v1',fields};
+          writeFileSync(folder+'1.json',JSON.stringify(candidate,null,2)+'\n',{flag:'wx',mode:0o600});
+          console.log('F03_CURRENT_ORDER_RELAY_INBOX_CANDIDATE_PREPARED: true');
           console.log('F03_CURRENT_ORDER_SCHEMA2_UNSIGNED_PREPARED: '+JSON.stringify({...output,statementBoc:'[redacted from logs]'}));
           NODE
       - name: Archive current refund Lite Client diagnostics
