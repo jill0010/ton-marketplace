@@ -23,7 +23,7 @@ test("two-sided RPC evidence corroborates exact statement but never grants signe
  let calls=0;
  const r=await corroborateSignerStatement(boc,{now,verifyTransfer:async expected=>{
    calls++;
-   assert.deepEqual(expected,{source,recipient,messageHash:msg,amountNano:"200000000"});
+   assert.deepEqual(expected,{source,recipient,messageHash:msg,amountNano:"200000000",sourceTransactionHash:sourceTx,recipientTransactionHash:recipientTx});
    return {assessment:correct};
  }});
  assert.equal(calls,1);
