@@ -221,7 +221,9 @@ jobs:
           authenticated=false
           # The previously inspected MC blocks reference shard seqno 107228589+, later than refund shard 107226336.
           # Scan a bounded earlier MC window; stop only on exact root+file-hash matching.
-          for seq in $(seq 102018650 -1 102018550); do
+          # The latest bounded scan still saw shard 107227391 at MC 102018550.
+          # Continue in a narrower earlier interval near the refund shard 107226336.
+          for seq in $(seq 102017520 -1 102017410); do
             mc=''
             for server in 6 4 0 1 2 3; do
               log="evidence/current-mc/lookup-$seq-$server.log"
