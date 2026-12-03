@@ -101,8 +101,11 @@ jobs:
               assert len(hashes)==1, 'Missing candidate code hash: '+role
               env.write('F03_EXPECTED_'+role+'_CODE_HASH='+hashes[0]+'\n')
           expected=int(os.environ['V3_F03_TESTED_VAULT_CODE_HASH'],16)
-          actual=re.findall(r'^F03_TESTNET_VAULT_CODE_HASH:\\s*(\\S+)',log,re.M)
-          assert len(actual)==1 and int(actual[0],0)==expected, 'Vault code diverged from successfully tested build'
+          actual=re.findall(r'^F03_TESTNET_VAULT_CODE_HASH:\s*(\S+)',log,re.M)
+          assert len(actual)==1, 'Missing compiled Vault code hash in offline derivation'
+          actual_hash=int(actual[0],0)
+          print('F03_TESTNET_VAULT_CODE_HASH_ACTUAL: '+format(actual_hash,'064x'))
+          assert actual_hash==expected, 'Vault code diverged from successfully tested build'
           assert 'F03_TESTNET_THRESHOLD: 3' in log and 'F03_TESTNET_RELEASE_GATE: NO_GO' in log
           print('PASS: pinned addresses and code hashes from fresh offline StateInit derivation.')
           PY
