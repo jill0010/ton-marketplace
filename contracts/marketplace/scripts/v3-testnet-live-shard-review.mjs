@@ -44,6 +44,8 @@ export function inspectTestnetVaultEvidenceFile(filename,{
     result?.authenticatedShardBlockIdentity!==true||
     result?.locallyVerifiedMasterchainToShardDescriptor!==true||
     result?.locallyVerifiedBlockToVaultAccountPath!==true||
+    result?.observedMasterchainHeadAuthenticated!==true||
+    result?.proofBoundToObservedMasterchainHead!==true||
     result?.account!==selected.account||
     result?.maySign!==false||result?.mayBroadcast!==false)
   throw Error("Local testnet Vault proof did not meet the review gate");
@@ -53,6 +55,8 @@ export function inspectTestnetVaultEvidenceFile(filename,{
   accountHash:result.accountHash,
   locallyVerifiedMasterchainToShardDescriptor:true,
   locallyVerifiedBlockToVaultAccountPath:true,
+  observedMasterchainHeadAuthenticated:true,
+  proofBoundToObservedMasterchainHead:true,
   currentVaultStateVerified:false,maySign:false,mayBroadcast:false
  });
 }
