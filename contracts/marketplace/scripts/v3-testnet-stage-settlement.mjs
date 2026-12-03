@@ -6,7 +6,7 @@ import {hasOrderLock} from "./v3-testnet-order-identity.mjs";
 import {execFileSync} from "node:child_process";
 import {prepareTestnetReviewTask,deriveTestnetReviewCandidate} from "./v3-testnet-settlement-task-generator.mjs";
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
-import {verifyNativeVaultContinuity} from "./v3-testnet-native-vault-continuity.mjs";
+import {withLiveTestnetVaultProof} from "./v3-testnet-live-proof-acquire.mjs";
 const input=JSON.parse(readFileSync(process.argv[2],"utf8"));
 const {expected}=input;
 // Every signer must hold its own operator-enrolled, locally accessible proof
@@ -34,7 +34,7 @@ for(let i=0;i<3;i++){
  if(report.cryptographicEvidenceVerified!==true||
     report.policyIdentityMatched!==true||report.statementHash!==task.statementHash)
   throw Error("Signer evidence verification failed: "+i);
- const live=verifyNativeVaultContinuity({statementBoc:task.statementBoc,...b.vaultProof});
+ const live=await withLiveTestnetVaultProof({statementBoc:task.statementBoc,...b.vaultProof});
  if(live.latestVaultStateVerified!==true||live.statementHash!==task.statementHash||
     live.unchangedThroughAuthenticatedHead!==true)
   throw Error("Signer Vault verification failed: "+i);
@@ -45,7 +45,7 @@ const reviewed=verifyLocalAutomaticReview({statementBoc:task.statementBoc,
  evidence:settlementBundle.evidence,localProof:settlementBundle.localProof});
 if(reviewed.cryptographicEvidenceVerified!==true||reviewed.statementHash!==task.statementHash)
  throw Error("Settlement proof bundle verification failed");
-const live=verifyNativeVaultContinuity({statementBoc:task.statementBoc,...settlementBundle.vaultProof});
+const live=await withLiveTestnetVaultProof({statementBoc:task.statementBoc,...settlementBundle.vaultProof});
 if(live.latestVaultStateVerified!==true||live.statementHash!==task.statementHash||live.unchangedThroughAuthenticatedHead!==true)
  throw Error("Current Vault verification failed");
 // All historical and current proof gates above must pass before the first write.
