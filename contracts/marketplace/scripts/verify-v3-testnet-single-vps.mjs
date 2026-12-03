@@ -69,11 +69,13 @@ export function verifySingleVpsConfiguration(){
    !/^0:[0-9a-f]{64}$/.test(settle.marketplace??"")||
    !Number.isSafeInteger(settle.epoch)||settle.epoch<1)
   fail("settlement worker keys, marketplace, epoch or network mismatch");
+ const signerModes=[];
  for(let i=0;i<3;i++){
   const dir=conf("signer-"+i),cfg=readJson(dir+"/worker.json");
   if(cfg.networkGlobalId!==-3||cfg.signerIndex!==i||
-     cfg.mode!=="single-vps-testnet-review")
-   fail("signer "+i+" must remain testnet review-only");
+     !["single-vps-testnet-review","single-vps-testnet-signing"].includes(cfg.mode))
+   fail("signer "+i+" has invalid testnet mode");
+  signerModes.push(cfg.mode);
   const e=env(dir+"/service.env");
   if(e.V3_SIGNER_RELAY_TOKEN!==rel["V3_RELAY_SIGNER_"+i+"_TOKEN"])
    fail("signer "+i+" relay token mismatch");
@@ -82,6 +84,8 @@ export function verifySingleVpsConfiguration(){
   let seed;
   try{seed=readFileSync(dir+"/seed.hex","utf8").trim();}
   catch(err){if(err.code!=="ENOENT")throw err;}
+  if(seed===undefined && cfg.mode==="single-vps-testnet-signing")
+   fail("signer "+i+" signing mode requires an enrolled private seed");
   if(seed!==undefined){
    nonWorldWritable(dir+"/seed.hex");
    if(!HEX.test(seed))fail("invalid existing signer "+i+" seed format");
@@ -90,8 +94,11 @@ export function verifySingleVpsConfiguration(){
    if(derived!==keys[i])fail("signer "+i+" does not match enrolled public key");
   }
  }
+ if(new Set(signerModes).size!==1)
+  fail("mixed signing/review modes are prohibited");
+ const signingEnabled=signerModes[0]==="single-vps-testnet-signing";
  return Object.freeze({networkGlobalId:-3,signerCount:3,publicKeysMatched:true,
-  serviceRoles:5,reviewOnly:true,signingEnabled:false,broadcastEnabled:false});
+  serviceRoles:5,reviewOnly:!signingEnabled,signingEnabled,broadcastEnabled:false});
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  if(process.argv.length!==2)fail("no CLI arguments permitted");

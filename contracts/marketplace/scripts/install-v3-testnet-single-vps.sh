@@ -173,3 +173,28 @@ put("settlement","worker.json",JSON.stringify({
 console.log("All five review/assembly service configurations created for isolated testnet 3/3 Marketplace. No signing, services or broadcast enabled.");
 NODE
 fi
+
+# Explicit operator opt-in for three existing, enrolled TESTNET-only signers.
+# Preflight must pass before changing modes. Does not start any service,
+# create keys, bypass account proofs, or enable transaction broadcasting.
+if [[ "${1:-}" == "--enable-testnet-signing" ]]; then
+  "$node" "$repo/contracts/marketplace/scripts/verify-v3-testnet-single-vps.mjs"
+  "$node" --input-type=module <<'SIGNING_CONFIG'
+import {readFileSync,writeFileSync,chownSync,chmodSync,renameSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+for(let i=0;i<3;i++){
+ const role="ton-v3-testnet-signer-"+i;
+ const path="/etc/"+role+"/worker.json";
+ const cfg=JSON.parse(readFileSync(path,"utf8"));
+ if(cfg.networkGlobalId!==-3||cfg.signerIndex!==i||
+    !["single-vps-testnet-review","single-vps-testnet-signing"].includes(cfg.mode))
+   throw Error("Invalid local TESTNET signer configuration at index "+i);
+ const gid=Number(execFileSync("id",["-g",role],{encoding:"utf8"}).trim());
+ const temp=path+".signing-new";
+ writeFileSync(temp,JSON.stringify({...cfg,mode:"single-vps-testnet-signing"})+"\\n",{flag:"wx",mode:0o600});
+ chownSync(temp,0,gid);chmodSync(temp,0o640);renameSync(temp,path);
+}
+console.log("Three TESTNET signer modes configured. No services started; broadcasting disabled.");
+SIGNING_CONFIG
+  "$node" "$repo/contracts/marketplace/scripts/verify-v3-testnet-single-vps.mjs"
+fi

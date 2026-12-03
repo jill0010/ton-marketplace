@@ -21,3 +21,12 @@ test("installer never starts, enables, signs or broadcasts an inbox service",()=
  assert.doesNotMatch(install,/ExecStart=.*(?:sendBoc|sendTransaction|broadcast|signApprovedStatement)/);
  assert.match(install,/No service started; signing and broadcasting remain disabled/);
 });
+
+
+test("single-VPS activation requires explicit local opt-in, validated seeds and never enables broadcasting",()=>{
+ assert.match(install,/--enable-testnet-signing/);
+ assert.match(install,/verify-v3-testnet-single-vps\\.mjs/);
+ assert.match(install,/mode:"single-vps-testnet-signing"/);
+ assert.doesNotMatch(install,/systemctl\\s+(?:start|enable|restart)\\s+ton-v3-testnet-signer/);
+ assert.doesNotMatch(install,/ExecStart=.*(?:sendBoc|sendTransaction|broadcast)/);
+});
