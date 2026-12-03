@@ -316,6 +316,33 @@ jobs:
           if(status===2n&&inFlight===200000000n)console.log('F03_CURRENT_ORDER_ATTESTATION_REQUIRED: true');
           if(!closed)console.log('F03_CURRENT_ORDER_S09_NO_GO: true');
           NODE
+      - name: Prevent historical Order 1 attestation reused for CURRENT Vault
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const current={
+            networkGlobalId:-3,orderId:'1',
+            marketplace:'0:29083b2bd26e796936c64d1583acdc91a36f308095c8474ceb7f0b4cdfb6693e',
+            vault:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',
+            buyer:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
+            refundDispatchHash:'b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de',
+            refundReceiptHash:'ed9fdadca0c38aad16788b60b81121c44774e9210aaef7db29263584e6055f9b',
+            reserveNano:'200000000'};
+          // Existing historical scripts remain intact, but cannot authorize this live order.
+          const archived=[
+            'contracts/marketplace/scripts/s08-f03-order1-auto-stage.mjs',
+            'contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs'
+          ];
+          for(const path of archived){
+            const script=readFileSync(path,'utf8');
+            if(script.includes(current.vault))throw Error('Historical evidence script unexpectedly conflates current Vault: '+path);
+            if(!script.includes('0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd'))
+              throw Error('Historical script pin changed, review required: '+path);
+          }
+          const result={...current,priorHistoricalVaultAttestationAuthorized:false,currentStatementPrepared:false,currentQuorumVerified:false,currentVaultClosureVerified:false,mayResendRefund:false,mayBroadcast:false,s09Go:false};
+          console.log('F03_CURRENT_ORDER_ATTESTATION_IDENTITY_GATE: '+JSON.stringify(result));
+          NODE
       - name: State finality limitation
         if: always()
         run: |
