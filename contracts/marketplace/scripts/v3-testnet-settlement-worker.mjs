@@ -12,6 +12,7 @@ import {verifyNativeVaultContinuity} from "./v3-testnet-native-vault-continuity.
 import {processTestnetSettlementInbox} from "./v3-testnet-settlement-task-inbox.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {assembleValidatedTestnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
+import {assertTestnetVaultCodeMatchesTestedBuild} from "./v3-testnet-vault-code-parity.mjs";
 
 const dir="/etc/ton-v3-testnet-settlement";
 const cfg=JSON.parse(readFileSync(dir+"/worker.json","utf8"));
@@ -41,7 +42,7 @@ async function call(path,body){
  if(!res.ok)throw Error("Relay HTTP "+res.status);
  return res.json();
 }
-function submitOnce(record){
+async function submitOnce(record){
  if(cfg.mode!=="testnet-submit")return;
  const statement=Cell.fromBoc(Buffer.from(record.bodyBoc,"base64"))[0].beginParse();
  if(statement.loadUint(32)!==0x72730503)throw Error("Invalid settlement opcode");
@@ -52,6 +53,9 @@ function submitOnce(record){
     s.vault!==record.vault||s.marketplace!==cfg.marketplace||
     s.epoch!==cfg.epoch||s.orderId!==record.orderId)
   throw Error("Submission identity mismatch");
+ // A validated signature BOC is not safe to send to a different deployed
+ // contract bytecode. Compare immutable live code against the source tested by CI.
+ await assertTestnetVaultCodeMatchesTestedBuild(s.vault);
  const orderLock=out+"/order-"+s.orderId+".submitting";
  if(existsSync(orderLock)){
   console.log("TESTNET order already submitted or reconciliation required "+s.orderId);
@@ -141,7 +145,7 @@ async function assemble(id){
      existing.marketplace!==record.marketplace)
     throw Error("Existing settlement assembly conflicts with verified 3/3 quorum");
  }
- submitOnce(record);
+ await submitOnce(record);
 }
 for(;;){
  try{
