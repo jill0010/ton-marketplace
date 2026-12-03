@@ -123,6 +123,30 @@ jobs:
           console.log('F03_CURRENT_VAULT_REFUND_DISCOVERY: '+JSON.stringify({orderId:'1',vault:vault.toRawString(),buyer:buyer.toRawString(),candidateCount:candidates.length,candidates,readOnly:true,noTransactionSent:true,finalityVerified:false}));
           // Discover candidates only: do not imply refund finality from a transfer or state flag.
           NODE
+      - name: Establish actual refund transaction locators without signing
+        working-directory: contracts/marketplace
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {Address} from '@ton/core';
+          const v=Address.parse('0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be');
+          const b=Address.parse('0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0');
+          const expected='8795b23889afe7071ac4b17c36b464f19e0ff1dec923c08e452ed38d00562b6a';
+          const hash=x=>/^[a-f0-9]{64}$/i.test(x??'')?x.toLowerCase():Buffer.from((x??'').replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('hex');
+          async function history(a){
+            const url='https://testnet.tonapi.io/v2/blockchain/accounts/'+encodeURIComponent(a.toRawString())+'/transactions?limit=100';
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Read-only history unavailable '+r.status);
+            const j=await r.json();if(!Array.isArray(j.transactions))throw Error('History malformed');
+            return j.transactions;
+          }
+          const [vt,bt]=await Promise.all([history(v),history(b)]);
+          const dispatch=vt.filter(t=>(t.out_msgs??[]).some(m=>hash(m.hash)===expected&&m.value==='200000000'&&m.destination&&Address.parse(m.destination.address??m.destination).equals(b)));
+          const receipt=bt.filter(t=>hash(t.in_msg?.hash)===expected&&String(t.in_msg?.value)==='200000000'&&t.in_msg?.source&&Address.parse(t.in_msg.source.address??t.in_msg.source).equals(v));
+          if(dispatch.length!==1||receipt.length!==1)throw Error('Current Order 1 refund locator not unique');
+          if(receipt[0].in_msg?.bounced===true||receipt[0].description?.aborted===true)throw Error('Refund receipt bounced/aborted');
+          const out={vault:v.toRawString(),buyer:b.toRawString(),messageHash:expected,dispatch:{hash:hash(dispatch[0].hash),lt:String(dispatch[0].lt)},receipt:{hash:hash(receipt[0].hash),lt:String(receipt[0].lt)},amountNano:'200000000',observedOnTestnet:true,masterchainFinalityVerified:false,signingBlocked:true,noTransactionSent:true};
+          console.log('F03_CURRENT_ORDER_REFUND_EXACT_LOCATORS: '+JSON.stringify(out));
+          NODE
       - name: State finality limitation
         if: always()
         run: |
