@@ -64,11 +64,19 @@ export function verifySingleVpsConfiguration(){
  if(settleEnv.V3_RELAY_ADMIN_TOKEN!==rel.V3_RELAY_ADMIN_TOKEN)
   fail("settlement admin token does not match relay");
  const settle=readJson(settlementDir+"/worker.json");
- if(settle.networkGlobalId!==-3||settle.mode!=="assemble-only"||
+ if(settle.networkGlobalId!==-3||
+   !["assemble-only","testnet-submit"].includes(settle.mode)||
    JSON.stringify(settle.trustedKeys)!==JSON.stringify(keys)||
    !/^0:[0-9a-f]{64}$/.test(settle.marketplace??"")||
    !Number.isSafeInteger(settle.epoch)||settle.epoch<1)
   fail("settlement worker keys, marketplace, epoch or network mismatch");
+ if(settle.mode==="testnet-submit"&&(
+    !isAbsolute(settle.actonBinary??"")||
+    !/^0:[0-9a-f]{64}$/.test(settle.authorizedSender??"")||
+    !/^0:[0-9a-f]{64}$/.test(settle.owner??"")||
+    (settle.authorizedSender!==settle.owner&&
+     settle.authorizedSender!==settle.marketplace)))
+  fail("submission requires locally pinned Acton binary and authorized sender");
  const signerModes=[];
  for(let i=0;i<3;i++){
   const dir=conf("signer-"+i),cfg=readJson(dir+"/worker.json");
@@ -98,7 +106,7 @@ export function verifySingleVpsConfiguration(){
   fail("mixed signing/review modes are prohibited");
  const signingEnabled=signerModes[0]==="single-vps-testnet-signing";
  return Object.freeze({networkGlobalId:-3,signerCount:3,publicKeysMatched:true,
-  serviceRoles:5,reviewOnly:!signingEnabled,signingEnabled,broadcastEnabled:false});
+  serviceRoles:5,reviewOnly:!signingEnabled,signingEnabled,broadcastEnabled:settle.mode==="testnet-submit"});
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  if(process.argv.length!==2)fail("no CLI arguments permitted");
