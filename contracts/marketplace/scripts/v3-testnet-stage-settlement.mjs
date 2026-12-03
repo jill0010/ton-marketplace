@@ -19,32 +19,37 @@ if(!Array.isArray(bundles)||bundles.length!==3||
 // Statement expiry and Masterchain height are derived at staging time.
 // Disallow an externally authored short-lived body/expiry.
 if(input.fields!==undefined)throw Error("Untrusted caller-supplied statement fields prohibited");
-const fields=deriveTestnetReviewCandidate({expected,signerBundles:bundles});
-const task=prepareTestnetReviewTask({fields,expected});
-
-const id=task.orderId;
+function freshReview(){
+ const fields=deriveTestnetReviewCandidate({expected,signerBundles:bundles});
+ return {fields,task:prepareTestnetReviewTask({fields,expected})};
+}
+const id=freshReview().task.orderId;
 if(!/^[1-9][0-9]{0,19}$/.test(id))throw Error("Invalid order");
 for(let i=0;i<3;i++){
  const b=bundles[i];
  if(b.policy.signerIndex!==i)throw Error("Signer policy index mismatch");
+ const {task}=freshReview();
  const report=verifyLocalAutomaticReview({statementBoc:task.statementBoc,
    policy:b.policy,signerIndex:i,evidence:b.evidence,localProof:b.localProof});
  if(report.cryptographicEvidenceVerified!==true||
     report.policyIdentityMatched!==true||report.statementHash!==task.statementHash)
   throw Error("Signer evidence verification failed: "+i);
- const live=verifyNativeVaultContinuity({statementBoc:task.statementBoc,...b.vaultProof});
- if(live.latestVaultStateVerified!==true||live.statementHash!==task.statementHash||
+ const continuityTask=freshReview().task;
+ const live=verifyNativeVaultContinuity({statementBoc:continuityTask.statementBoc,...b.vaultProof});
+ if(live.latestVaultStateVerified!==true||live.statementHash!==continuityTask.statementHash||
     live.unchangedThroughAuthenticatedHead!==true)
   throw Error("Signer Vault verification failed: "+i);
 }
 if(settlementBundle.policy.signerIndex!==0)throw Error("Settlement policy must pin signer 0");
-const reviewed=verifyLocalAutomaticReview({statementBoc:task.statementBoc,
+const settlementReview=freshReview().task;
+const reviewed=verifyLocalAutomaticReview({statementBoc:settlementReview.statementBoc,
  policy:settlementBundle.policy,signerIndex:0,
  evidence:settlementBundle.evidence,localProof:settlementBundle.localProof});
-if(reviewed.cryptographicEvidenceVerified!==true||reviewed.statementHash!==task.statementHash)
+if(reviewed.cryptographicEvidenceVerified!==true||reviewed.statementHash!==settlementReview.statementHash)
  throw Error("Settlement proof bundle verification failed");
-const live=verifyNativeVaultContinuity({statementBoc:task.statementBoc,...settlementBundle.vaultProof});
-if(live.latestVaultStateVerified!==true||live.statementHash!==task.statementHash)
+const settlementContinuity=freshReview().task;
+const live=verifyNativeVaultContinuity({statementBoc:settlementContinuity.statementBoc,...settlementBundle.vaultProof});
+if(live.latestVaultStateVerified!==true||live.statementHash!==settlementContinuity.statementHash||live.unchangedThroughAuthenticatedHead!==true)
  throw Error("Current Vault verification failed");
 const base="/etc/ton-v3-testnet-settlement",inbox="/var/lib/ton-v3-testnet-settlement/inbox";
 function put(path,value,role){
@@ -63,5 +68,7 @@ for(let i=0;i<3;i++){
 }
 put(base+"/orders/"+id+".json",settlementBundle,role);
 put(policyPath,{...policy,orders:{...policy.orders,[id]:expected}},role);
+// Only enqueue a newly issued unsigned statement after all proof checks.
+const {fields,task}=freshReview();
 put(inbox+"/"+id+".json",{kind:"testnet-settlement-candidate/v1",fields},role);
 console.log(JSON.stringify({orderId:id,statementHash:task.statementHash,staged:true,networkGlobalId:-3,broadcastEnabled:false}));
