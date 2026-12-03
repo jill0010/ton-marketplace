@@ -54,7 +54,7 @@ export async function observeF03PurchaseReadiness({fetcher=fetch,apiKey=process.
  const buyerUrl=new URL(ENDPOINT+'/getAddressInformation');
  buyerUrl.searchParams.set('address',V3_TESTNET_TREASURY);
  const account=await request(buyerUrl.toString(),{method:'GET',headers},fetcher);
- if(account.state!=='active'||!/^\\d+$/.test(String(account.balance)))throw Error('TESTNET buyer account not active or balance invalid');
+ if(account.state!=='active'||!/^[0-9]+$/.test(String(account.balance)))throw Error('TESTNET buyer account not active or balance invalid');
  async function getter(method,stack=[]){
   const r=await request(ENDPOINT+'/runGetMethod',{method:'POST',headers,body:JSON.stringify({address:F03_CANDIDATES.marketplace,method,stack})},fetcher);
   if(r.exit_code!==0||!Array.isArray(r.stack))throw Error('Getter failed '+method);
