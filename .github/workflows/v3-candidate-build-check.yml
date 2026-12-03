@@ -59,6 +59,24 @@ jobs:
         run: node --test contracts/marketplace/scripts/v3-testnet-action-preimage-proof.test.mjs contracts/marketplace/scripts/v3-testnet-local-evidence-gate.test.mjs contracts/marketplace/scripts/v3-testnet-auto-approval-policy.test.mjs contracts/marketplace/scripts/v3-testnet-exact-prestate-boc.test.mjs
       - name: Setup Acton
         uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+      - name: Compile S08 F03 automatic testnet settlement submitter without a wallet or transaction
+        env:
+          V3_F03_TESTNET_SETTLEMENT_BROADCAST_APPROVED: 'false'
+        run: |
+          set -euo pipefail
+          if acton script scripts/s08-f03-submit-settlement-testnet.tolk --net testnet > "$RUNNER_TEMP/f03-submit-compile.log" 2>&1; then
+            echo "::error::Unapproved testnet submitter unexpectedly executed"
+            exit 1
+          fi
+          if grep -Eq 'Cannot compile|Parse error|error:|Error:' "$RUNNER_TEMP/f03-submit-compile.log"; then
+            cat "$RUNNER_TEMP/f03-submit-compile.log"
+            exit 1
+          fi
+          grep -Eq '821|custom THROW' "$RUNNER_TEMP/f03-submit-compile.log" || {
+            cat "$RUNNER_TEMP/f03-submit-compile.log"
+            exit 1
+          }
+          echo 'S08 F03 submitter compiled and rejected execution before wallet access'
       - name: Compile V3 candidate and escrow without deploying
         run: acton build
       - name: Assert mainnet deploy script uses mainnet network and explicit wallet approval
