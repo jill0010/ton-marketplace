@@ -210,6 +210,71 @@ jobs:
             echo 'F03_CURRENT_REFUND_EXACT_SHARD_INCLUSION_VERIFIED: false'
           fi
           echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
+      - name: Authenticate current Order 1 refund shard in Masterchain (read-only)
+        run: |
+          set -euo pipefail
+          shard='(0,8000000000000000,107226336):6123CCD1D4085DEF36D9317DCD715D60EAAB476E2E1A3C288FB749A47406D1BB:D82ECC6F2B72ABAC174A0D4123317855B22A4E88A97707E25A1804E217408661'
+          # Locate a Masterchain block at/after the refund shard; only exact
+          # raw Masterchain descriptor and trusted proof can certify finality.
+          source='(-1,8000000000000000,98361604):4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E'
+          mkdir -p evidence/current-mc evidence/current-mc-db
+          authenticated=false
+          for seq in 102019701 102019700 102019699 102019698 102019697 102019696 102019695 102019694; do
+            mc=''
+            for server in 6 4 0 1 2 3; do
+              log="evidence/current-mc/lookup-$seq-$server.log"
+              timeout 15 ./lite-client -C testnet.json -i "$server" -t 11 -c "byseqno -1:8000000000000000 $seq" > "$log" 2>&1 || true
+              mc="$(grep -Eoi "\\(-1,8000000000000000,$seq\\):[A-F0-9]{64}:[A-F0-9]{64}" "$log" | head -n1 || true)"
+              if [ -n "$mc" ]; then break; fi
+            done
+            if [ -z "$mc" ]; then continue; fi
+            digest="$(printf '%s' "$mc" | awk -F: '{print tolower($NF)}')"
+            for server in 6 4 0 1 2 3; do
+              timeout 22 ./lite-client -C testnet.json -D "$PWD/evidence/current-mc-db" -i "$server" -t 17 -c "getblock $mc" > "evidence/current-mc/block-$seq-$server.log" 2>&1 || true
+              find evidence/current-mc-db -type f -exec sha256sum {} + > evidence/current-mc/files.txt
+              if grep -qi "^$digest " evidence/current-mc/files.txt; then break; fi
+            done
+            file="$(grep -i "^$digest " evidence/current-mc/files.txt | head -n1 | cut -c67- || true)"
+            if [ -z "$file" ]; then continue; fi
+            if MC_BLOCK="$mc" SHARD_BLOCK="$shard" BLOCK_FILE="$file" node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {verifyRefundShardDescriptor} from './contracts/marketplace/scripts/v3-testnet-mc-shard-descriptor.mjs';
+          const p=verifyRefundShardDescriptor(readFileSync(process.env.BLOCK_FILE),process.env.MC_BLOCK,process.env.SHARD_BLOCK);
+          console.log('F03_CURRENT_REFUND_MC_SHARD_CANDIDATE: '+JSON.stringify(p));
+          if(!p.exactDescriptorMatched||p.maySign!==false)process.exitCode=2;
+          NODE
+            then
+              echo "$mc" > evidence/current-mc/exact-mc.txt
+              echo 'F03_CURRENT_REFUND_EXACT_MC_SHARD_DESCRIPTOR: true'
+              # Independent complete proof required from the previously trusted checkpoint.
+              verified=false
+              for server in 6 4 0 1 2 3; do
+                log="evidence/current-mc/masterchain-proof-$server.log"
+                if timeout 175 ./lite-client -C testnet.json -i "$server" -t 160 -c "blkproofchain $source $mc" > "$log" 2>&1; then
+                  if LOG_FILE="$log" TARGET="$mc" node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          assertCompleteProof(readFileSync(process.env.LOG_FILE,'utf8'),process.env.TARGET);
+          NODE
+                  then
+                    verified=true; break
+                  fi
+                fi
+                if grep -Eiq 'block proof chain is invalid|invalid proof|error checking.*proof|cannot deserialize' "$log"; then
+                  echo 'F03_CURRENT_REFUND_MC_PROOF_INVALID'; exit 1
+                fi
+              done
+              if [ "$verified" = true ]; then
+                echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: true'
+                authenticated=true
+              fi
+              break
+            fi
+          done
+          if [ "$authenticated" != true ]; then
+            echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
+            echo 'F03_CURRENT_REFUND_S09_NO_GO: true'
+          fi
       - name: Archive current refund Lite Client diagnostics
         if: always()
         uses: actions/upload-artifact@v4
