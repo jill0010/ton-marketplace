@@ -65,7 +65,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           s=Path('.github/workflows/s08-f03-isolated-purchase-manual-testnet.yml').read_text()
-          for marker in ('workflow_dispatch:', 'approve_one_testnet_purchase == true', 'acknowledge_no_retry == true', 'confirm_testnet_only_no_settlement == true', "github.run_attempt == 1", 'feature/reserve-refund-v3-audit', 'V3_F03_NETWORK_GLOBAL_ID:', 'TESTNET_DEPLOYER_MNEMONIC', 'environment: testnet', 's08-f03-listing-publish-evidence.mjs deposit', 's08-f03-isolated-purchase-postflight.tolk', 's08-f03-isolated-purchase.tolk --net testnet'):
+          for marker in ('workflow_dispatch:', 'approve_one_testnet_purchase == true', 'acknowledge_no_retry == true', 'confirm_testnet_only_no_settlement == true', "github.run_attempt == 1", 'feature/reserve-refund-v3-audit', 'V3_F03_NETWORK_GLOBAL_ID:', 'TESTNET_SELLER_MNEMONIC', 'environment: testnet', 's08-f03-listing-publish-evidence.mjs deposit', 's08-f03-isolated-purchase-postflight.tolk', 's08-f03-isolated-purchase.tolk --net testnet'):
               assert marker in s, marker
           assert s.count('acton script scripts/s08-f03-isolated-purchase.tolk --net testnet') == 1
           assert s.index('s08-f03-listing-publish-evidence.mjs deposit') < s.index('acton script scripts/s08-f03-isolated-purchase.tolk --net testnet') < s.index('s08-f03-isolated-purchase-postflight.tolk --net testnet')
