@@ -1,3 +1,4 @@
+import {hasOrderLock} from "./v3-testnet-order-identity.mjs";
 // Poll a local evidence-ready TESTNET candidate inbox and enqueue for 3/3 review.
 // This does NOT discover on-chain orders, grant signing authority or broadcast.
 // Trusted per-order pins live in a separate operator-controlled policy file.
@@ -33,7 +34,7 @@ export async function processTestnetSettlementInbox({inbox=DEFAULT_INBOX,policy,
       if(!Object.hasOwn(policy.orders,id))throw Error("Order is not locally pinned");
       // Any testnet submission attempt, including an uncertain chain result,
       // permanently pauses this ORDER, not only a particular statement hash.
-      if(existsSync("/var/lib/ton-v3-testnet-settlement/order-"+id+".submitting")){
+      if(hasOrderLock("/var/lib/ton-v3-testnet-settlement",policy.orders[id])){
         results.push({orderId:id,queued:true,duplicate:true,terminal:true});
         continue;
       }
@@ -91,7 +92,7 @@ export function importTestnetReviewCandidate({source,policy,
     checked.maySign!==false||checked.mayBroadcast!==false)
   throw Error("Unverified TESTNET import identity");
  // A previous submission attempt blocks even an updated statement hash.
- if(existsSync("/var/lib/ton-v3-testnet-settlement/order-"+id+".submitting"))
+ if(hasOrderLock("/var/lib/ton-v3-testnet-settlement",expected))
   throw Error("Order already submitted or requires reconciliation");
  const dir=lstatSync(inbox);
  if(!dir.isDirectory()||dir.isSymbolicLink()||(dir.mode&0o022)!==0)
