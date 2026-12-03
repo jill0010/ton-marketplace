@@ -4,7 +4,7 @@ import {Address,beginCell,Dictionary,Cell} from '@ton/core';
 import {inspectF03CollectionData,verifyF03CollectionStep,verifyF03CollectionPostflight} from './s08-f03-listing-step-evidence.mjs';
 
 const OWNER=Address.parse('0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu');
-const MARKET=Address.parse('kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM');
+const MARKET=Address.parse('kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh');
 const COLLECTION='0:010fe0bc01673c3e796bb19620f9a0d6ac1dcc86c0747ad5c8f7528eea566cdc';
 const empty=()=>beginCell().endCell();
 const make=(status=null,kind=null)=>{
