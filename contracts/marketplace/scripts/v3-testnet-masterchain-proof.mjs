@@ -26,7 +26,23 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
  if(seqno<checkpoint.seqno)throw Error("Target predates checkpoint");
  const source=block(checkpoint.seqno,Buffer.from(checkpoint.root_hash,"base64").toString("hex"),Buffer.from(checkpoint.file_hash,"base64").toString("hex"));
  const target=block(seqno,rootHash,fileHash);
- const log=execFileSync(binary,["-C",config,"-i",String(serverIndex),"-t","210","-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
- assertCompleteProof(log,target);
- return {networkGlobalId:-3,masterchainBlock:target,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false};
+ const failures=[];
+ // Every attempt starts at the same pinned checkpoint and must independently
+ // authenticate the exact requested block. Never combine partial proofs.
+ for(let offset=0;offset<c.liteservers.length;offset++){
+  const index=(serverIndex+offset)%c.liteservers.length;
+  try{
+   const log=execFileSync(binary,["-C",config,"-i",String(index),"-t","210","-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
+   assertCompleteProof(log,target);
+   return {networkGlobalId:-3,masterchainBlock:target,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false};
+  }catch(error){
+   const detail=[error.message,error.stdout,error.stderr].filter(Boolean).join("\n");
+   // Retry availability failures only; cryptographic rejection remains fatal.
+   if(/invalid proof|error checking|cannot deserialize|fatal error/i.test(detail))throw error;
+   if(!/state already gc'd|cannot obtain block proof|(?:error|code)[:= ]+602|ETIMEDOUT|timed out|connection (?:closed|reset|refused)/i.test(detail))throw error;
+   failures.push(index);
+   process.stderr.write("TESTNET masterchain proof unavailable on server "+index+"; trying next configured server\n");
+  }
+ }
+ throw Error("No configured TESTNET Lite Server supplied a complete proof; attempted "+failures.join(","));
 }
