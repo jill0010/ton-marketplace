@@ -7,10 +7,10 @@ import "@contracts/types"
 import "@wrappers/MarketplaceV2.gen"
 
 fun main() {
-    val buyer = parseAddress("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu");
-    val seller = parseAddress("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0");
-    val marketplaceAddress = parseAddress("kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM");
-    val coordinatorAddress = parseAddress("kQAf8UiIUcRFbz785xPQKfThpwamSJ1UiMo_XuldhcJn3td4");
+    val buyer = parseAddress("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0");
+    val seller = parseAddress("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu");
+    val marketplaceAddress = parseAddress("kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh");
+    val coordinatorAddress = parseAddress("kQA4ZEuhof8xwRHmFELdZrWun_a1pAVJot0pScHNaPaL9K2h");
     val nftItem = parseAddress("0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764");
     assert ((env<int>("V3_F03_NETWORK_GLOBAL_ID") ?? 0) == -3) throw 921;
     val marketplace = MarketplaceV2 { address: marketplaceAddress };
