@@ -5,7 +5,7 @@ import {Cell,Dictionary} from '@ton/core';
 import {createHash} from 'node:crypto';
 
 function parseBlock(id,wc) {
- const m=/^\\((-?\\d+),([0-9a-f]{16}),(\\d+)\\):([0-9a-f]{64}):([0-9a-f]{64})$/i.exec(id);
+ const m=/^\((-?\d+),([0-9a-f]{16}),(\d+)\):([0-9a-f]{64}):([0-9a-f]{64})$/i.exec(id);
  if(!m||Number(m[1])!==wc||!Number.isSafeInteger(Number(m[3]))||
     Number(m[3])<1||(wc===-1&&m[2].toLowerCase()!=='8000000000000000'))
   throw Error('Invalid block identity');
