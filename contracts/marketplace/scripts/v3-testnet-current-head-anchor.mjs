@@ -10,7 +10,7 @@ import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {verifyTestnetMasterchainAnchor} from "./v3-testnet-masterchain-proof.mjs";
 
 const LITE_HASH="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
-const LAST=/last masterchain block is (\(-1,[0-9a-f]{16},\d{1,10}\):[0-9a-f]{64}:[0-9a-f]{64})(?![0-9a-f])/gi;
+const LAST=/latest masterchain block known to server is (\(-1,[0-9a-f]{16},\d{1,10}\):[0-9a-f]{64}:[0-9a-f]{64})(?![0-9a-f])/gi;
 const BAD=/failed query:|fatal error|invalid proof|proof[^\r\n]*(?:invalid|error)|error checking|cannot deserialize|block handle not in db/i;
 const BLOCK=/^\(-1,8000000000000000,(\d+)\):([0-9a-f]{64}):([0-9a-f]{64})$/i;
 
@@ -19,8 +19,16 @@ export function parseTestnetLastMasterchainHead(transcript,{minSeqno=1}={}) {
     throw Error("Lite Client last output rejected");
   if(!Number.isSafeInteger(minSeqno)||minSeqno<1)throw Error("Minimum Masterchain height required");
   const matches=[...transcript.matchAll(LAST)];
-  if(matches.length!==1)throw Error("Exactly one Lite Client last Masterchain head required");
-  const block=parseLiteBlockId(matches[0][1],-1);
+  if(matches.length<1)throw Error("Lite Client stdout Masterchain head required");
+  let block, previousHeight=0;
+  for(const match of matches){
+    const candidate=parseLiteBlockId(match[1],-1);
+    const height=Number(BLOCK.exec(candidate)?.[1]);
+    if(!Number.isSafeInteger(height)||height<previousHeight||
+       (height===previousHeight&&candidate!==block))
+      throw Error("Conflicting or regressing Masterchain heads");
+    block=candidate;previousHeight=height;
+  }
   const parts=BLOCK.exec(block);
   if(!parts||Number(parts[1])<minSeqno)
     throw Error("Last Masterchain head is below the required height");
