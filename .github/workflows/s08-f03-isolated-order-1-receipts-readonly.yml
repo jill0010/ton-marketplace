@@ -162,6 +162,43 @@ jobs:
           // The index provides no block root/file hash. Do not mistake its locator for an authenticated proof.
           }
           NODE
+      - name: Resolve authentic current refund shard block root and file hashes (read-only)
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          c=json.load(open('testnet.json'))['validator']['init_block']
+          assert (c['workchain'],c['seqno'],c['root_hash'],c['file_hash'])==(-1,58834988,'jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=','iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=')
+          PY
+          account='0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be'
+          lt='113852492000025'
+          hash='b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de'
+          mkdir -p evidence
+          found=false
+          for server in 6 5 7 4 0 1 2 3; do
+            log="evidence/order1-refund-locator-$server.log"
+            if timeout 48 ./lite-client -C testnet.json -i "$server" -t 36 -c "lasttrans $account $lt $hash 1" > "$log" 2>&1; then
+              if grep -Eiq 'transaction hash mismatch|transaction lt mismatch|invalid proof|error checking' "$log"; then
+                echo 'F03_CURRENT_ORDER_INVALID_REFUND_PROOF'; exit 1
+              fi
+              if grep -Eq 'transaction #0 from block \\(0,[0-9a-fA-F]+,[0-9]+\\)' "$log" && grep -Fq '107226336' "$log"; then
+                echo 'F03_CURRENT_ORDER_REFUND_OFFICIAL_LITE_BLOCK_LINE:'
+                grep 'transaction #0 from block' "$log"
+                found=true
+                break
+              fi
+            fi
+            if grep -Eiq 'transaction hash mismatch|transaction lt mismatch|invalid proof|error checking' "$log"; then
+              echo 'F03_CURRENT_ORDER_INVALID_REFUND_PROOF'; exit 1
+            fi
+          done
+          test "$found" = true
+          echo 'F03_CURRENT_ORDER_REFUND_SHARD_ID_RESOLVED_OFFICIAL: true'
+          echo 'F03_CURRENT_ORDER_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
       - name: State finality limitation
         if: always()
         run: |
