@@ -6,6 +6,7 @@ on:
       - '.github/workflows/s08-f03-isolated-order-1-receipts-readonly.yml'
       - 'contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs'
   workflow_dispatch:
+  # Reconcile the completed one-shot TESTNET purchase; no funded execution.
 permissions:
   contents: read
 jobs:
