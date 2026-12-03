@@ -29,13 +29,20 @@ export function parseTestnetLastMasterchainHead(transcript,{minSeqno=1}={}) {
       throw Error("Conflicting or regressing Masterchain heads");
     block=candidate;previousHeight=height;
   }
+  // The official client prints the chain time on its selected last head.
+  // An absent timestamp is permitted for existing read-only consumers, but
+  // signing must fail closed when the timestamp cannot be established.
+  const lastMatch=matches[matches.length-1];
+  const after=transcript.slice(lastMatch.index+lastMatch[0].length,lastMatch.index+lastMatch[0].length+80);
+  const clock=/^ created at (\d{10,11})\b/.exec(after);
+  const observedHeadCreatedAt=clock?Number(clock[1]):null;
   const parts=BLOCK.exec(block);
   if(!parts||Number(parts[1])<minSeqno)
     throw Error("Last Masterchain head is below the required height");
   return Object.freeze({
     networkGlobalId:-3,seqno:Number(parts[1]),
     rootHash:parts[2].toLowerCase(),fileHash:parts[3].toLowerCase(),
-    masterchainBlock:block,maySign:false,mayBroadcast:false
+    masterchainBlock:block,observedHeadCreatedAt,maySign:false,mayBroadcast:false
   });
 }
 

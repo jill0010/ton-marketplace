@@ -13,7 +13,7 @@ const index=Number(arg),dir="/etc/ton-v3-testnet-signer-"+index;
 const token=process.env.V3_SIGNER_RELAY_TOKEN;
 if(!token||token.length<32)throw Error("Missing signer token");
 const config=JSON.parse(readFileSync(dir+"/worker.json","utf8"));
-if(config.networkGlobalId!==-3||config.signerIndex!==index||config.mode!=="single-vps-testnet-review")throw Error("Invalid local worker configuration");
+if(config.networkGlobalId!==-3||config.signerIndex!==index||!["single-vps-testnet-review","single-vps-testnet-signing"].includes(config.mode))throw Error("Invalid local worker configuration");
 const base="http://127.0.0.1:8787";
 async function call(path,method="GET",body){
  const res=await fetch(base+path,{method,headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:body?JSON.stringify(body):undefined,redirect:"error",signal:AbortSignal.timeout(10000)});
@@ -38,20 +38,30 @@ async function review(task){
  if(vaultReview.statementHash!==s.statementHash||
     vaultReview.authenticatedVaultStateAtTransaction!==true||
     vaultReview.nativeAccountTranscriptContinuityMatched!==true||
-    vaultReview.latestVaultStateVerified!==false||
+    vaultReview.latestVaultStateVerified!==true||
+    vaultReview.authenticatedCurrentShardAccount!==true||
+    vaultReview.unchangedThroughAuthenticatedHead!==true||
     vaultReview.maySign!==false)
   throw Error("Unexpected Vault state proof result");
  const preflight=await corroborateSignerStatement(task.statementBoc);
  if(!preflight.corroborated)throw Error("Live transfer corroboration failed");
  inspectTestnetStatementBoc(task.statementBoc);
- // The current policy is review-only. Do not turn proof success into
- // signing authority until authenticated live Vault identity/state and
- // per-order operation binding are implemented.
- if(result.maySign!==true||vaultReview.latestVaultStateVerified!==true){
-  console.log(JSON.stringify({index,statementHash:s.statementHash,reviewed:true,signed:false,reason:"SIGNING_POLICY_NOT_RELEASED"}));
+ // Only an operator-configured signing worker can use the independently
+ // verified per-order receipts and native-current-state continuity. The
+ // review-only configuration cannot access the signing branch.
+ if(config.mode==="single-vps-testnet-review"){
+  console.log(JSON.stringify({index,statementHash:s.statementHash,reviewed:true,signed:false,reason:"REVIEW_ONLY_CONFIGURATION"}));
   return;
  }
- if(config.mode!=="single-vps-testnet-signing")throw Error("Signing not enabled");
+ if(result.cryptographicEvidenceVerified!==true||
+    result.policyIdentityMatched!==true||result.maySign!==false||
+    vaultReview.authenticatedCurrentShardAccount!==true||
+    vaultReview.latestMasterchainProofVerified!==true||
+    vaultReview.unchangedThroughAuthenticatedHead!==true||
+    vaultReview.latestVaultStateVerified!==true||
+    vaultReview.maySign!==false||
+    preflight.corroborated!==true)
+  throw Error("Testnet signing proof gate not satisfied");
  const seed=readFileSync(dir+"/seed.hex","utf8").trim();
  const packet=signApprovedStatement(s.cell,s.statementHash,index,seed);
  await call("/packets","POST",{id:s.statementHash,packet});

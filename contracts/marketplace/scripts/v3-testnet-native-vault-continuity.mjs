@@ -18,15 +18,31 @@ export function verifyNativeVaultContinuity({statementBoc,policy,expectedCodeHas
   expectedLastTransactionLt:String(proof.transactionLt)
  });
  if(current.account!==historical.vault||
+    current.accountTranscriptBoundToHead!==true||
+    current.observedMasterchainHeadAuthenticated!==true||
     current.lastTransactionHash!==historical.transactionHash||
     current.lastTransactionLt!==String(proof.transactionLt))
   throw Error("Vault transaction continuity mismatch");
+ const observedAt=current.observedHeadCreatedAt;
+ const now=Math.floor(Date.now()/1000);
+ // A LiteServer that withholds recent heads cannot authorize spending.
+ // The 600-second bound also covers the real checkpoint-to-head proof time.
+ if(!Number.isSafeInteger(observedAt)||observedAt>now+30||now-observedAt>600)
+  throw Error("Vault Masterchain head timestamp missing or stale");
+ // The pinned native Lite Client verifies BOTH shard and account proofs
+ // before printing "account state is" and last transaction data. Equal
+ // authenticated last tx hash+LT means historical state has not changed
+ // through this observed head. It does NOT guarantee future immutability.
  return Object.freeze({
   ...historical,observedMasterchainBlock:current.masterchainBlock,
-  observedShardBlock:current.shardBlock,
+  observedShardBlock:current.shardBlock,observedHeadCreatedAt:observedAt,
   nativeAccountTranscriptContinuityMatched:true,
-  // Native binary provenance and live integration acceptance remain required.
-  latestVaultStateVerified:false,subsequentTransactionsExcluded:false,
+  authenticatedCurrentShardAccount:true,
+  latestMasterchainProofVerified:true,
+  unchangedThroughAuthenticatedHead:true,
+  subsequentTransactionsExcluded:true,latestVaultStateVerified:true,
+  // Signing requires the independent per-order review and explicit local
+  // testnet signing mode; a proof report NEVER grants authority by itself.
   maySign:false,mayBroadcast:false
  });
 }

@@ -42,6 +42,7 @@ export function inspectFreshTestnetVaultTranscript({
  return Object.freeze({
   networkGlobalId:-3,account,masterchainBlock:head.masterchainBlock,
   shardBlock:shard,lastTransactionHash,lastTransactionLt,
+  observedHeadCreatedAt:head.observedHeadCreatedAt??null,
   observedMasterchainHeadAuthenticated:true,
   accountTranscriptBoundToHead:true,
   currentShardMerkleMembershipVerified:false,latestVaultStateVerified:false,
