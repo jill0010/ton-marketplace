@@ -50,13 +50,18 @@ for(;;){
   // The optional producer policy is local operator-owned; never derive
   // Vault, beneficiary, or transaction commitments from relay responses.
   if(existsSync(producerPolicyPath)){
-   const producerPolicy=JSON.parse(readFileSync(producerPolicyPath,"utf8"));
-   const results=await processTestnetSettlementInbox({
-    inbox:producerInbox,policy:producerPolicy,token
-   });
-   for(const result of results){
-    if(!result.queued)console.error("Candidate rejected",result.orderId,result.error);
-    else if(!result.duplicate)console.log("Unsigned testnet candidate queued",result.orderId);
+   try{
+    const producerPolicy=JSON.parse(readFileSync(producerPolicyPath,"utf8"));
+    const results=await processTestnetSettlementInbox({
+     inbox:producerInbox,policy:producerPolicy,token
+    });
+    for(const result of results){
+     if(!result.queued)console.error("Candidate rejected",result.orderId,result.error);
+     else if(!result.duplicate)console.log("Unsigned testnet candidate queued",result.orderId);
+    }
+   }catch(error){
+    // A failed producer must not stop assembly of already verified 3/3 tasks.
+    console.error("Candidate producer failed; continuing quorum assembly:",error.message);
    }
   }
   const {tasks}=await call("/ready");
