@@ -119,7 +119,7 @@ export async function autoStageOrder1({pinsPath="/etc/ton-v3-testnet-settlement/
    if(!accountFile)throw Error("Full verified Vault Account required to derive order pins");
    pins=deriveOrder1PinsFromAccount(readFileSync(accountFile),{binary,config});
    mkdirSync(dirname(pinsPath),{recursive:true,mode:0o700});
-   writeFileSync(pinsPath,JSON.stringify(pins)+"\\n",{flag:"wx",mode:0o600});
+   writeFileSync(pinsPath,JSON.stringify(pins)+"\n",{flag:"wx",mode:0o600});
   }
   const names=["refund-shard.boc","verified-c5.boc","vault-poststate-account.boc"];
   const roles=[0,1,2,"settlement"].map(i=>{

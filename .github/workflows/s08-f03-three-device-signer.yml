@@ -106,4 +106,15 @@ jobs:
           chmod +x /tmp/f03-lite-client
           curl -fL --retry 3 -o /tmp/f03-testnet.json https://ton.org/testnet-global.config.json
           node contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.mjs /tmp/f03-order1-live /tmp/f03-lite-client /tmp/f03-testnet.json
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {deriveOrder1PinsFromAccount} from './contracts/marketplace/scripts/s08-f03-order1-auto-stage.mjs';
+          const pins=deriveOrder1PinsFromAccount(
+            readFileSync('/tmp/f03-order1-live/vault-poststate-account.boc'),
+            {binary:'/tmp/f03-lite-client',config:'/tmp/f03-testnet.json'});
+          if(pins.networkGlobalId!==-3||pins.orderId!=='1'||
+             pins.expectedCodeHash!=='1f2851e1d85df82c10dc6a7f35f6c21196c8d40ff76e28ec376aa7db8d7c6c75')
+            throw Error('Vault deployment pins do not match authenticated creation');
+          console.log('F03_TESTNET_ORDER1_AUTO_ENROLLMENT_PINS_VERIFIED: true');
+          JS
 
