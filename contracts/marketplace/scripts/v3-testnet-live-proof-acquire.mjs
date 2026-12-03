@@ -130,13 +130,23 @@ export async function fetchHistoricalTestnetBlock({blockId,fetcher=fetch}={}){
  return bytes;
 }
 export async function withLiveTestnetVaultProof({
- statementBoc,policy,expectedCodeHash,proof,local,
+ statementBoc,policy,expectedCodeHash,proof,local,snapshot,
  fetcher=fetch,verify=verifyNativeVaultContinuity
 }={}){
  const s=inspectTestnetStatementBoc(statementBoc);
- const acquired=await fetchCurrentTestnetVaultProof({
+ // During one-shot staging, four independent native verifiers can inspect
+ // the same immutable raw response without four head races. Resident signers
+ // always fetch a fresh response themselves (snapshot is absent there).
+ const acquired=snapshot??await fetchCurrentTestnetVaultProof({
   account:s.vault,minMasterchainSeqno:s.masterchainSeqno,fetcher
  });
+ if(acquired.account!==s.vault||acquired.networkGlobalId!==-3||
+    typeof acquired.masterchainBlock!=="string"||
+    typeof acquired.shardBlock!=="string"||
+    !Buffer.isBuffer(acquired.masterchainBytes)||
+    !Buffer.isBuffer(acquired.accountProofBytes))
+  throw Error("Current evidence snapshot does not match statement");
+ splitAccountProofRoots(acquired.accountProofBytes);
  const dir=mkdtempSync(join(tmpdir(),"v3-current-vault-"));
  try{
   const masterchainBlockFile=join(dir,"masterchain.boc");
