@@ -60,7 +60,7 @@ export function verifyF03PublishPostflight(proof,{deposited=false}={}){
  if(p.nftItem!==normalizeV3TestnetAddress(F03_LISTING_NFT)||e.nftItem!==p.nftItem)throw Error('NFT identity mismatch');
  if(p.collection!==NFT_COLLECTION||e.collection!==p.collection||p.itemIndex!=='1'||e.itemIndex!=='1'||p.kind!=='3'||e.kind!=='3')throw Error('NFT collection/item details mismatch');
  if(p.priceNanoton!=='10000000')throw Error('Unexpected testnet product price');
- if(n.owner!==normalizeV3TestnetAddress(deposited?F03_CANDIDATES.escrow:V3_TESTNET_TREASURY))throw Error('NFT owner changed before transfer');
+ if(n.owner!==normalizeV3TestnetAddress(deposited?F03_CANDIDATES.escrow:V3_TESTNET_OWNER))throw Error('NFT owner changed before transfer');
  if(proof.assetProductId!=='1'||proof.assetEscrowId!==escrowId.toString())throw Error('Asset index mismatches reservation');
  if(proof.nextProductId!=='2'||proof.nextQueryId!=='20261204'||proof.nextOrderId!=='1')throw Error('Post-publish counter mismatch');
  return {reservationVerified:true,depositVerified:deposited,transferAuthorized:false,transactionSent:false,mainnetApproved:false};
