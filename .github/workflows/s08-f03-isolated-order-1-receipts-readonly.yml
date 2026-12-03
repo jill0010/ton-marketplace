@@ -238,7 +238,9 @@ jobs:
           # Continue in a narrower earlier interval near the refund shard 107226336.
           # MC 102017520 exposes shard 107226303 (33 blocks before target).
           # Target is near MC 10201755x; scan just beyond the observed boundary.
-          for seq in $(seq 102017580 -1 102017521); do
+          # Exact block was located and its proof verified at MC 102017550 in earlier runs.
+          # Pin that block instead of scanning unrelated MC heights again.
+          for seq in 102017550; do
             mc=''
             for server in 6 4 0 1 2 3; do
               log="evidence/current-mc/lookup-$seq-$server.log"
@@ -293,6 +295,7 @@ jobs:
           if [ "$authenticated" != true ]; then
             echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
             echo 'F03_CURRENT_REFUND_S09_NO_GO: true'
+            exit 1
           fi
       - name: Check current Order 1 native refund preimage and live Vault template (read-only)
         working-directory: contracts/marketplace
