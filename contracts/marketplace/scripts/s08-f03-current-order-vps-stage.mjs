@@ -172,6 +172,14 @@ export async function prepareCurrentOrderVps({fetcher=fetch,activate=false}={}){
   const bundlePath=join(dir,"current-bundles.json");
   const validated=writeCurrentOrderBundles({enrollment:manifest,output:bundlePath});
   if(validated.roleBundlesVerified!==4)throw Error("All four role bundles required");
+  // Keep transport bytes temporary and use only the existing native verifiers
+  // for actual authorization. Resident signers fetch fresh proof individually.
+  const bundle=JSON.parse(readFileSync(bundlePath,"utf8"));
+  bundle.stagingSnapshot={networkGlobalId:-3,account:CURRENT_ORDER.vault,
+   masterchainBlock:head.masterchainBlock,shardBlock:head.shardBlock,
+   masterchainBoc:head.masterchainBytes.toString("base64"),
+   accountProofBoc:head.accountProofBytes.toString("base64")};
+  writeFileSync(bundlePath,JSON.stringify(bundle)+"\n",{mode:0o600});
   const stage=execFileSync(process.execPath,[
    resolve(dirname(new URL(import.meta.url).pathname),"v3-testnet-stage-settlement.mjs"),
    bundlePath,"--migrate-current-testnet"
