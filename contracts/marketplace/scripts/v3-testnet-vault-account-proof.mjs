@@ -82,6 +82,7 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
  return Object.freeze({
   statementHash:s.statementHash,vault:s.vault,
   transactionHash:transactionCell.hash().toString("hex"),
+  transactionLt:String(proof.transactionLt),
   authenticatedPostStateHash:committed.toString("hex"),
   masterchainBlock:anchor.masterchainBlock,
   authenticatedVaultStateAtTransaction:true,
