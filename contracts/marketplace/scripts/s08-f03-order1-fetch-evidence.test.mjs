@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {ORDER1_ARCHIVES,extractPinnedArtifact,extractVaultPoststateFromShardState,requestPinnedArtifact} from "./s08-f03-order1-fetch-evidence.mjs";
+import {ORDER1_ARCHIVES,extractPinnedArtifact,extractVaultPoststateFromShardState,requestPinnedArtifact,readVendoredOrder1Artifact} from "./s08-f03-order1-fetch-evidence.mjs";
 
 test("every archived testnet artifact is anchored to one pinned digest and exact ZIP entry",()=>{
  assert.deepEqual(ORDER1_ARCHIVES.map(a=>a.id),[15560830863,15563710924,15564465399,15635861019]);
@@ -31,6 +31,18 @@ test("an unverified or mismatched Account BOC cannot pass the current Vault gate
  assert.throws(()=>assertAuthenticatedVaultAccount(Buffer.from("invalid"),Buffer.alloc(32)));
 });
 
+test("published TESTNET evidence is byte-verified, not trusted by location",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"f03-vendor-"));
+ try{
+  const data=Buffer.from("fixture is not historical evidence");
+  const item={file:"proof.boc",sha256:createHash("sha256").update(data).digest("hex")};
+  assert.equal(readVendoredOrder1Artifact(item,{root:dir}),null);
+  writeFileSync(join(dir,item.file),data);
+  assert.deepEqual(readVendoredOrder1Artifact(item,{root:dir}),data);
+  assert.throws(()=>readVendoredOrder1Artifact({...item,sha256:"0".repeat(64)},{root:dir}),/SHA-256 mismatch/);
+  assert.throws(()=>readVendoredOrder1Artifact({...item,file:"..\\/escape"},{root:dir}),/Invalid pinned/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
 test("expired GitHub bearer token retries archive once anonymously, without broadening other errors",async()=>{
  const urls=[],calls=[];
  const fetchImpl=async (url,options)=>{

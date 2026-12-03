@@ -2,10 +2,10 @@
 // identities. Never signs, publishes tasks, spends funds, or broadcasts.
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,existsSync,chmodSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,existsSync,lstatSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {join,resolve} from "node:path";
-import {pathToFileURL} from "node:url";
+import {join,resolve,dirname} from "node:path";
+import {pathToFileURL,fileURLToPath} from "node:url";
 import {Address,Cell,beginCell,storeAccount,loadAccount,loadShardStateUnsplit} from "@ton/core";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
@@ -28,6 +28,26 @@ export const ORDER1_ARCHIVES=Object.freeze([
  Object.freeze({id:15564465399,entry:"proofchain-server-6.log",file:"refund-masterchain-proof.log",sha256:"cdcbefa37d5a1d2693e0ac957c1ff988fc18da4774387e6eb630fee524e77f20"}),
  Object.freeze({id:15635861019,entry:"verified-c5.boc",file:"verified-c5.boc",sha256:"0dfba313c245b22bef31d6ea6da16589b22db6c46521732ea9860feca73ddee7"})
 ]);
+// The historical bytes are PUBLIC TESTNET proof artifacts and may be checked
+// into this repository once, after GitHub Actions downloads and revalidates
+// their immutable SHA-256 values. A VPS must not need an Actions API token.
+export const VENDORED_ORDER1_DIR=resolve(dirname(fileURLToPath(import.meta.url)),
+ "../evidence/s08-f03-order1");
+export function readVendoredOrder1Artifact(artifact,{root=VENDORED_ORDER1_DIR}={}){
+ if(!artifact||typeof artifact.file!=="string"||
+    !/^[a-z0-9][a-z0-9.-]{0,100}$/.test(artifact.file)||
+    !/^[a-f0-9]{64}$/.test(artifact.sha256??""))
+  throw Error("Invalid pinned TESTNET evidence specification");
+ const source=join(root,artifact.file);
+ if(!existsSync(source))return null;
+ const stat=lstatSync(source);
+ if(!stat.isFile()||stat.isSymbolicLink()||stat.size<1||stat.size>1048576)
+  throw Error("Unsafe bundled TESTNET evidence file: "+artifact.file);
+ const data=readFileSync(source);
+ if(digest(data)!==artifact.sha256)
+  throw Error("Bundled TESTNET evidence SHA-256 mismatch: "+artifact.file);
+ return data;
+}
 export function extractPinnedArtifact(zip,entry,hash,{maxBytes=1024*1024}={}){
  if(!/^[a-zA-Z0-9_.\/-]+$/.test(entry)||entry.startsWith("/")||entry.split("/").includes(".."))
   throw Error("Unsafe archive entry");
@@ -237,8 +257,16 @@ export async function collectOrder1Evidence({directory,binary,config,archiveOnly
  const files={};
  try{
   for(const a of ORDER1_ARCHIVES){
-   const zip=await downloadArtifact(a.id,token,work,{fetchImpl});
-   const b=extractPinnedArtifact(zip,a.entry,a.sha256);
+   let b=readVendoredOrder1Artifact(a);
+   if(b===null){
+    // Avoid mysterious HTTP 401s on customer VPSes: when no trusted,
+    // time-limited GitHub Actions credential exists, the pinned archive
+    // must be published through the repository's verified evidence bundle.
+    if(!token)throw Error("Pinned historical evidence missing from repository: "+
+     a.file+"; run the existing GitHub evidence vendor workflow");
+    const zip=await downloadArtifact(a.id,token,work,{fetchImpl});
+    b=extractPinnedArtifact(zip,a.entry,a.sha256);
+   }
    const dest=join(directory,a.file);
    writeFileSync(dest,b,{flag:"wx",mode:0o600});files[a.file]=dest;
   }
