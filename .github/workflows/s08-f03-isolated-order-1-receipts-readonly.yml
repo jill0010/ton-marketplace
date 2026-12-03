@@ -234,9 +234,7 @@ jobs:
           mkdir -p ../../evidence/current-retrace
           # Official VM replay uses the exact current transaction hash. Its
           # final c5 can be accepted only if hash equals the chain commitment.
-          acton retrace b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de \\
-            --net testnet --verbose --logs-dir ../../evidence/current-retrace/refund \\
-            --color never > ../../evidence/current-retrace/refund.txt 2>&1
+          acton retrace b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de --net testnet --verbose --logs-dir ../../evidence/current-retrace/refund --color never > ../../evidence/current-retrace/refund.txt 2>&1
       - name: Match actual CURRENT TVM c5 against on-chain commitments
         if: always()
         working-directory: contracts/marketplace
