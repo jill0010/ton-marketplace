@@ -140,7 +140,7 @@ jobs:
             return j.transactions;
           }
           const [vt,bt]=await Promise.all([history(v),history(b)]);
-          const dispatch=vt.filter(t=>(t.out_msgs??[]).some(m=>hash(m.hash)===expected&&m.value==='200000000'&&m.destination&&Address.parse(m.destination.address??m.destination).equals(b)));
+          const dispatch=vt.filter(t=>(t.out_msgs??[]).some(m=>hash(m.hash)===expected&&String(m.value)==='200000000'&&m.destination&&Address.parse(m.destination.address??m.destination).equals(b)));
           const receipt=bt.filter(t=>hash(t.in_msg?.hash)===expected&&String(t.in_msg?.value)==='200000000'&&t.in_msg?.source&&Address.parse(t.in_msg.source.address??t.in_msg.source).equals(v));
           if(dispatch.length!==1||receipt.length!==1)throw Error('Current Order 1 refund locator not unique');
           if(receipt[0].in_msg?.bounced===true||receipt[0].description?.aborted===true)throw Error('Refund receipt bounced/aborted');
