@@ -2,15 +2,15 @@
 // Does not assert success solely from wallet-send acknowledgement.
 import {Address,Cell,Dictionary} from '@ton/core';
 import {pathToFileURL} from 'node:url';
-import {F03_CANDIDATES} from './s08-f03-testnet-account-preflight.mjs';
+import {F03_REFRESHED_CANDIDATES as F03_CANDIDATES} from './s08-f03-deployment-step-preflight.mjs';
 import {F03_LISTING_NFT,observeF03Listing} from './s08-f03-listing-readonly-preflight.mjs';
 import {normalizeV3TestnetAddress} from './verify-v3-testnet.mjs';
-import {V3_TESTNET_TREASURY} from './verify-v3-testnet-bindings.mjs';
+import {V3_TESTNET_OWNER} from './verify-v3-testnet-bindings.mjs';
 
 const NETWORK='https://testnet.toncenter.com/api/v2';
 const COLLECTION='0:010fe0bc01673c3e796bb19620f9a0d6ac1dcc86c0747ad5c8f7528eea566cdc';
 const HASH='30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251';
-const EXPECTED={marketplace:'3ade8c1a651d0b26f4f65c5cd12a91233ef79b6747550d5b76f50ec334738e98',escrow:'b4672de5774209c33b39c6d20a2763749911b28484b5e3795cd8b165ea824f38',verifier:'b4cb9b874527773aa7d8f909879cf4721440ba631b8bbb5ca7b56bc979a6786b',coordinator:'61c4019e73d932099a7e9f1d2a6cc44769a0c67ca63f1946934186e7eb1b4a02'};
+const EXPECTED={marketplace:'3ade8c1a651d0b26f4f65c5cd12a91233ef79b6747550d5b76f50ec334738e98',escrow:'b4672de5774209c33b39c6d20a2763749911b28484b5e3795cd8b165ea824f38',verifier:'6b58ba34fdd9b8ffbde706425f79334cc3e6956f46911a407bb84babff204b4e',coordinator:'61c4019e73d932099a7e9f1d2a6cc44769a0c67ca63f1946934186e7eb1b4a02'};
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 export function validateInitialListingEvidence(r){
@@ -19,9 +19,9 @@ export function validateInitialListingEvidence(r){
    if(r.accounts?.[role]?.state!=='active'||r.accounts[role].codeHash!==EXPECTED[role])throw Error('Unexpected isolated contract code hash '+role);
  }
  const g=r.getters||{};
- if(g['marketplace.nextProductIdV2']!=='1'||g['marketplace.nextQueryIdV2']!=='20261201'||g['marketplace.nextOrderIdV3']!=='1')throw Error('Unexpected listing counters');
+ if(g['marketplace.nextProductIdV2']!=='1'||g['marketplace.nextQueryIdV2']!=='20261203'||g['marketplace.nextOrderIdV3']!=='1')throw Error('Unexpected listing counters');
  if(g['escrow.assetEscrowIdV2']!=='null'||g['marketplace.assetProductIdV2']!=='null')throw Error('Asset reserved/escrowed');
- if(r.nft?.owner!==normalizeV3TestnetAddress(V3_TESTNET_TREASURY)||r.nft?.collection!==COLLECTION||r.nft?.index!=='1')throw Error('NFT identity or owner mismatch');
+ if(r.nft?.owner!==normalizeV3TestnetAddress(V3_TESTNET_OWNER)||r.nft?.collection!==COLLECTION||r.nft?.index!=='1')throw Error('NFT identity or owner mismatch');
  return {preflightChecked:true,transactionAuthorized:false,networkGlobalId:-3,mainnetApproved:false};
 }
 // Inspect the immutable collection configuration encoded in the deployed Escrow
