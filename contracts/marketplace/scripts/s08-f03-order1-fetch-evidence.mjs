@@ -37,11 +37,17 @@ export function extractPinnedArtifact(zip,entry,hash,{maxBytes=1024*1024}={}){
  return buf;
 }
 async function downloadArtifact(id,token,dir,{fetchImpl=fetch}={}){
- if(!/^[0-9]{1,16}$/.test(String(id))||typeof token!=="string"||token.length<12)
-  throw Error("Authenticated GitHub Actions artifact access required");
+ if(!/^[0-9]{1,16}$/.test(String(id))||
+   (token!==undefined&&(typeof token!=="string"||token.length<12)))
+  throw Error("Invalid pinned public GitHub artifact request");
+ // Public repository artifacts can be fetched without a personal token
+ // where GitHub allows it. Cryptographic pins, not API authentication,
+ // establish the evidence identity.
+ const headers={Accept:"application/vnd.github+json",
+   "X-GitHub-Api-Version":"2022-11-28","User-Agent":"ton-marketplace-testnet-order1-evidence"};
+ if(token)headers.Authorization="Bearer "+token;
  const response=await fetchImpl("https://api.github.com/repos/jill0010/ton-marketplace/actions/artifacts/"+id+"/zip",{
-  headers:{Authorization:"Bearer "+token,Accept:"application/vnd.github+json",
-   "X-GitHub-Api-Version":"2022-11-28","User-Agent":"ton-marketplace-testnet-order1-evidence"},
+  headers,
   redirect:"follow",signal:AbortSignal.timeout(45000)
  });
  if(!response.ok)throw Error("Pinned GitHub artifact unavailable: "+id+" HTTP "+response.status);

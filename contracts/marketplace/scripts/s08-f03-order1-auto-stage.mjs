@@ -145,10 +145,10 @@ export async function autoStageOrder1({pinsPath="/etc/ton-v3-testnet-settlement/
   const enrollment=join(dir,"enrollment.json"),bundle=join(dir,"bundles.json");
   writeFileSync(enrollment,JSON.stringify({networkGlobalId:-3,roles}),{flag:"wx",mode:0o600});
   run(process.execPath,[join(SOURCE,"s08-f03-order1-build-bundles.mjs"),enrollment,bundle],{
-   stdio:"inherit",timeout:240000
+   stdio:"inherit",timeout:1800000
   });
   run(process.execPath,[join(SOURCE,"v3-testnet-stage-settlement.mjs"),bundle],{
-   stdio:"inherit",timeout:240000
+   stdio:"inherit",timeout:1800000
   });
   return {networkGlobalId:-3,orderId:"1",evidenceInstalled:true,taskStaged:true,
    signatureSubmittedByThisScript:false,transactionBroadcastByThisScript:false};
