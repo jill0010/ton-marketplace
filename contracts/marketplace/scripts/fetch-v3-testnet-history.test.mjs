@@ -54,3 +54,10 @@ test("pinned transaction hash uses one exact testnet query and rejects provider 
   ok:true,json:async()=>({transactions:[]})
  }),{transactionHash:"bad"}),/Invalid exact/);
 });
+
+test("exact query accepts equivalent base64 transaction digest",async()=>{
+ const hash="abcdef01".repeat(8);
+ const result=await fetchTestnetTransactionHistory(account,async()=>({ok:true,json:async()=>({transactions:[{hash:Buffer.from(hash,"hex").toString("base64"),lt:"1"}]})}),{transactionHash:hash});
+ assert.equal(result.transactions.length,1);
+ await assert.rejects(fetchTestnetTransactionHistory(account,async()=>({ok:true,json:async()=>({transactions:[{hash:Buffer.alloc(32,9).toString("base64"),lt:"1"}]})}),{transactionHash:hash}),/unpinned/);
+});

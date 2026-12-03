@@ -32,7 +32,7 @@ export async function fetchTestnetTransactionHistory(account, fetcher = fetch, {
       transactions.push(tx);
     }
     if (transactionHash!==null) {
-      if(data.transactions.length>1||data.transactions.some(tx=>tx.hash?.toLowerCase()!==transactionHash.toLowerCase()))
+      if(data.transactions.length>1||data.transactions.some(tx=>(/^[0-9a-f]{64}$/i.test(tx.hash) ? tx.hash.toLowerCase() : Buffer.from(tx.hash,"base64").toString("hex"))!==transactionHash.toLowerCase()))
         throw Error("Exact transaction query returned unpinned result");
       return {transactions,pageComplete:true,pagesFetched:1};
     }
