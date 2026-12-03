@@ -4,6 +4,7 @@
 // Never authorize signing or settlement from this result.
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
+import {isRetryableLiteServerProofFailure} from "./v3-testnet-masterchain-proof.mjs";
 import {runLiteAccountTranscript} from "./v3-testnet-shard-proof.mjs";
 import {isAbsolute} from "node:path";
 import {parseLiteBlockId,assertShardAccountProof} from "./v3-testnet-shard-proof.mjs";
@@ -62,12 +63,17 @@ export function fetchFreshTestnetVaultTranscript({
   throw Error("Pinned Linux x64 TESTNET Vault inputs required");
  if(createHash("sha256").update(readFileSync(binary)).digest("hex")!==PIN)
   throw Error("Untrusted Lite Client binary");
- const head=headReader({binary,config,serverIndex,minSeqno:minMasterchainSeqno});
+ const servers=JSON.parse(readFileSync(config,"utf8")).liteservers;
+ if(!Array.isArray(servers)||serverIndex>=servers.length)throw Error("Invalid testnet server list");
+ for(let offset=0;offset<servers.length;offset++){
+ const index=(serverIndex+offset)%servers.length;
+ try{
+ const head=headReader({binary,config,serverIndex:index,minSeqno:minMasterchainSeqno});
  if(head?.networkGlobalId!==-3||head.observedMasterchainHeadAuthenticated!==true||
     head.maySign!==false||head.mayBroadcast!==false)
   throw Error("Unauthenticated observed Masterchain head");
  const transcript=getAccount(binary,[
-  "-C",config,"-i",String(serverIndex),"-t","43",
+  "-C",config,"-i",String(index),"-t","43",
   "-c",`getaccount ${account} ${head.masterchainBlock}`
  ],{encoding:"utf8",timeout:55000,maxBuffer:8*1024*1024,
     stdio:["ignore","pipe","pipe"]});
@@ -80,4 +86,10 @@ export function fetchFreshTestnetVaultTranscript({
   account,head,shardBlock:found[0][2],transcript,
   expectedLastTransactionHash,expectedLastTransactionLt
  });
+ }catch(error){
+  if(!isRetryableLiteServerProofFailure(error))throw error;
+  console.error("TESTNET current account unavailable on server "+index+"; trying next configured server");
+ }
+ }
+ throw Error("No configured TESTNET server supplied authenticated current Vault state");
 }
