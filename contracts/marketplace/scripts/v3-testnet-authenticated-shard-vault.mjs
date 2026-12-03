@@ -8,6 +8,8 @@ import {parseLiteBlockId,verifyTestnetShardAccount}
  from "./v3-testnet-shard-proof.mjs";
 import {verifyShardBlockVaultBinding}
  from "./v3-testnet-shard-block-vault-binding.mjs";
+import {readAuthenticatedTestnetHead}
+ from "./v3-testnet-current-head-anchor.mjs";
 
 const HASH=/^[0-9a-f]{64}$/;
 const VAULT=/^0:[0-9a-f]{64}$/;
@@ -29,6 +31,20 @@ export function verifyLocallyAnchoredTestnetVaultShard({
     !/^[1-9][0-9]{0,19}$/.test(expectedLastTransactionLt??""))
   throw Error("Exact testnet Vault and Masterchain/transaction pins required");
  const expectedShardBlock=parseLiteBlockId(shardBlock,0);
+ const expectedMc="(-1,8000000000000000,"+masterchainSeqno+"):"+
+  masterchainRootHash.toUpperCase()+":"+masterchainFileHash.toUpperCase();
+ // Verify that the local freshly observed, checkpoint-authenticated Masterchain
+ // head is EXACTLY the height/hash/file referenced by this Vault proof.
+ // A historical valid MC proof by itself cannot establish a fresh state.
+ const observed=readAuthenticatedTestnetHead({
+  binary,config,serverIndex,minSeqno:masterchainSeqno
+ });
+ if(observed.networkGlobalId!==-3||
+    observed.observedMasterchainHeadAuthenticated!==true||
+    observed.masterchainBlock!==expectedMc||
+    observed.maySign!==false||observed.mayBroadcast!==false)
+  throw Error("Vault proof does not match freshly authenticated testnet MC head");
+
  // This invokes the local official Lite Client. It checks the binary hash,
  // proves the Masterchain block from the fixed checkpoint and checks the
  // exact getaccount account / shard descriptor against that block.
@@ -37,8 +53,6 @@ export function verifyLocallyAnchoredTestnetVaultShard({
   masterchainFileHash,shardBlock:expectedShardBlock,account
  });
  const mc=parseLiteBlockId(anchored.masterchainBlock,-1);
- const expectedMc="(-1,8000000000000000,"+masterchainSeqno+"):"+
-  masterchainRootHash.toUpperCase()+":"+masterchainFileHash.toUpperCase();
  if(anchored.networkGlobalId!==-3||
     anchored.masterchainProofVerified!==true||
     anchored.shardDescriptorChecked!==true||
@@ -64,6 +78,8 @@ export function verifyLocallyAnchoredTestnetVaultShard({
   authenticatedShardBlockIdentity:true,
   locallyVerifiedMasterchainToShardDescriptor:true,
   locallyVerifiedBlockToVaultAccountPath:true,
+  observedMasterchainHeadAuthenticated:true,
+  proofBoundToObservedMasterchainHead:true,
   authenticatedShardBlockStateRoot:true,
   proofIsCurrent:false,
   independentlyAuthenticatedCurrentShardAccount:false,
