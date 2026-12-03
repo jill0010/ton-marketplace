@@ -68,6 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/s08-f03-listing-publish-evidence.mjs deposit
+          node scripts/s08-f03-isolated-purchase-preflight.mjs
       - name: Check buyer has 0.21 TESTNET TON plus at least 0.05 TON fee buffer
         run: |
           set -euo pipefail
