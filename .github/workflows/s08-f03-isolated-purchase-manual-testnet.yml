@@ -50,7 +50,7 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$V3_F03_NETWORK_GLOBAL_ID" = '-3'
           test -n "$TONCENTER_API_KEY" || { echo '::error::Missing TESTNET RPC key'; exit 1; }
-          test -n "$SELLER_MNEMONIC" || { echo '::error::Missing TESTNET_DEPLOYER_MNEMONIC'; exit 1; }
+          test -n "$SELLER_MNEMONIC" || { echo '::error::Missing TESTNET_SELLER_MNEMONIC'; exit 1; }
           test ! -e wallets.toml
       - name: Install pinned Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
