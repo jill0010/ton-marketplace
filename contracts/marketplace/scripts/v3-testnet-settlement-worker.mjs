@@ -52,6 +52,11 @@ function submitOnce(record){
     s.vault!==record.vault||s.marketplace!==cfg.marketplace||
     s.epoch!==cfg.epoch||s.orderId!==record.orderId)
   throw Error("Submission identity mismatch");
+ const orderLock=out+"/order-"+s.orderId+".submitting";
+ if(existsSync(orderLock)){
+  console.log("TESTNET order already submitted or reconciliation required "+s.orderId);
+  return;
+ }
  // Trust only locally recomputed historical state, c5 and native current
  // account proof. A relay boolean, cached JSON, or RPC get method cannot
  // turn a historical refund into permission to spend.
@@ -85,9 +90,13 @@ function submitOnce(record){
   console.log("Settlement already submitted or reconciliation required "+s.statementHash);
   return;
  }
- const fd=openSync(lock,"wx",0o600);
- try{writeFileSync(fd,JSON.stringify({statementHash:s.statementHash,orderId:s.orderId,networkGlobalId:-3,createdAt:Date.now()}));}
+ // Claim a persistent per-order lock before invoking a wallet. A refreshed
+ // expiry changes the statement hash but must NEVER allow a second send.
+ const fd=openSync(orderLock,"wx",0o600);
+ const lockRecord=JSON.stringify({statementHash:s.statementHash,orderId:s.orderId,networkGlobalId:-3,createdAt:Date.now()});
+ try{writeFileSync(fd,lockRecord);}
  finally{closeSync(fd);}
+ writeFileSync(lock,lockRecord,{flag:"wx",mode:0o600});
  const output=execFileSync(cfg.actonBinary,[
   "script",SUBMIT_BODY_SCRIPT,"--net","testnet"
  ],{cwd:contractRoot,encoding:"utf8",timeout:210000,maxBuffer:1024*1024,

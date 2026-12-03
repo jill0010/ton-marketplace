@@ -1,7 +1,8 @@
 // Poll a local evidence-ready TESTNET candidate inbox and enqueue for 3/3 review.
 // This does NOT discover on-chain orders, grant signing authority or broadcast.
 // Trusted per-order pins live in a separate operator-controlled policy file.
-import {readFileSync,readdirSync,lstatSync} from "node:fs";
+import {readFileSync,readdirSync,lstatSync,existsSync,writeFileSync,renameSync} from "node:fs";
+import {prepareTestnetReviewTask} from "./v3-testnet-settlement-task-generator.mjs";
 import {resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -30,11 +31,30 @@ export async function processTestnetSettlementInbox({inbox=DEFAULT_INBOX,policy,
          (info.mode&0o022)!==0)
         throw Error("Unsafe candidate file");
       if(!Object.hasOwn(policy.orders,id))throw Error("Order is not locally pinned");
+      // Any testnet submission attempt, including an uncertain chain result,
+      // permanently pauses this ORDER, not only a particular statement hash.
+      if(existsSync("/var/lib/ton-v3-testnet-settlement/order-"+id+".submitting")){
+        results.push({orderId:id,queued:true,duplicate:true,terminal:true});
+        continue;
+      }
       const candidate=JSON.parse(readFileSync(path,"utf8"));
       if(candidate?.kind!=="testnet-settlement-candidate/v1"||
          !candidate.fields||String(candidate.fields.orderId)!==id)
         throw Error("Candidate order identity mismatch");
-      const result=await enqueue({fields:candidate.fields,expected:policy.orders[id],token,now});
+      const expiry=Number(candidate.fields.expiresAt);
+      if(!Number.isSafeInteger(expiry)||expiry<1)
+        throw Error("Candidate missing finite settlement expiry");
+      let fields=candidate.fields;
+      if(expiry<=now+120){
+        // Reissue ONLY the expiry. Every immutable identity and transaction
+        // commitment is rechecked against the operator's pinned order.
+        fields={...fields,expiresAt:now+600};
+        prepareTestnetReviewTask({fields,expected:policy.orders[id],now});
+        const tmp=path+".refresh-"+process.pid;
+        writeFileSync(tmp,JSON.stringify({...candidate,fields})+"\n",{flag:"wx",mode:0o600});
+        renameSync(tmp,path);
+      }
+      const result=await enqueue({fields,expected:policy.orders[id],token,now});
       if(result.id===undefined||result.orderId!==id||result.maySign!==false||result.mayBroadcast!==false)
         throw Error("Unexpected unsigned task result");
       results.push({orderId:id,queued:true,duplicate:result.duplicate===true});

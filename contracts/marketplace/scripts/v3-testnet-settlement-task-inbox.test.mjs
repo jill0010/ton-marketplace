@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync,rmSync,writeFileSync,chmodSync} from "node:fs";
+import {mkdtempSync,rmSync,writeFileSync,chmodSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {processTestnetSettlementInbox} from "./v3-testnet-settlement-task-inbox.mjs";
 
 const token="testnet-admin-"+"x".repeat(40);
 const policy={networkGlobalId:-3,mode:"review-task-producer",orders:{"12":{orderId:"12"}}};
-const candidate={kind:"testnet-settlement-candidate/v1",fields:{orderId:"12"}};
+const candidate={kind:"testnet-settlement-candidate/v1",fields:{orderId:"12",expiresAt:Math.floor(Date.now()/1000)+600}};
 
 test("inbox forwards pinned candidate to unsigned relay enqueue without local signer files",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"v3-inbox-"));
@@ -42,4 +42,30 @@ test("inbox rejects candidate with forged identity, unpinned order or unsafe per
   await assert.rejects(processTestnetSettlementInbox({inbox:dir,
     policy:{networkGlobalId:-239,mode:"review-task-producer",orders:{}},token,enqueue:never}));
  }finally{rmSync(dir,{force:true,recursive:true});}
+});
+
+test("producer renews only expired testnet statement expiry while preserving pinned order",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"v3-inbox-refresh-"));
+ const now=1796100000;
+ const expected={schemaVersion:2,networkGlobalId:-3,marketplace:"0:"+"11".repeat(32),
+  vault:"0:"+"22".repeat(32),buyer:"0:"+"33".repeat(32),orderId:"12",
+  principal:"200000000",operationId:"7",queryId:"8",epoch:2,
+  dispatchTransactionHash:"44".repeat(32),dispatchMessageHash:"55".repeat(32),
+  dispatchTemplateHash:"88".repeat(32),receiptTransactionHash:"66".repeat(32),
+  receiptMessageHash:"77".repeat(32),minMasterchainSeqno:100};
+ const fields={...expected,masterchainSeqno:100,expiresAt:now+10};
+ try{
+  writeFileSync(join(dir,"12.json"),JSON.stringify({kind:"testnet-settlement-candidate/v1",fields}),{mode:0o600});
+  const result=await processTestnetSettlementInbox({inbox:dir,policy:{
+   networkGlobalId:-3,mode:"review-task-producer",orders:{"12":expected}
+  },token,now,enqueue:async request=>{
+   assert.equal(request.fields.expiresAt,now+600);
+   assert.equal(request.fields.dispatchMessageHash,expected.dispatchMessageHash);
+   return {id:"ab".repeat(32),orderId:"12",maySign:false,mayBroadcast:false,duplicate:false};
+  }});
+  assert.equal(result[0].queued,true);
+  const persisted=JSON.parse(readFileSync(join(dir,"12.json"),"utf8"));
+  assert.equal(persisted.fields.expiresAt,now+600);
+  assert.equal(persisted.fields.vault,expected.vault);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
