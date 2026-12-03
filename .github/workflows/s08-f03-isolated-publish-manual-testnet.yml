@@ -1,9 +1,9 @@
-name: S08 F03 Isolated Treasury Publish (Manual Testnet Step 4)
+name: S08 F03 Isolated Deployer Publish (Manual Testnet Step 4)
 on:
   workflow_dispatch:
     inputs:
       approve_one_publish:
-        description: 'Authorize ONE TESTNET Treasury-signed product publish of 0.2 TON, product 1, query 20261201.'
+        description: 'Authorize ONE TESTNET Deployer-signed product publish of 0.2 TON, product 1, query 20261201.'
         required: true
         type: boolean
         default: false
@@ -39,7 +39,6 @@ jobs:
       V3_F03_RUN_ID: ${{ github.run_id }}
       TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
       DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
-      SELLER_MNEMONIC: ${{ secrets.TESTNET_SELLER_MNEMONIC }}
     steps:
       - name: Checkout feature branch with no persisted credentials
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -54,7 +53,6 @@ jobs:
           test "$V3_F03_NETWORK_GLOBAL_ID" = '-3'
           test -n "$TONCENTER_API_KEY" || { echo '::error::Missing TESTNET RPC key'; exit 1; }
           test -n "$DEPLOYER_MNEMONIC" || { echo '::error::Missing TESTNET_DEPLOYER_MNEMONIC'; exit 1; }
-          test -n "$SELLER_MNEMONIC" || { echo '::error::Missing TESTNET_SELLER_MNEMONIC'; exit 1; }
           test ! -e wallets.toml
       - name: Setup pinned Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -73,7 +71,7 @@ jobs:
           set -euo pipefail
           node scripts/s08-f03-listing-step-evidence.mjs 4
           node --input-type=module -e "import {verifyF03BeforePublish} from './scripts/s08-f03-listing-publish-evidence.mjs'; const r=await verifyF03BeforePublish(); if(r.availableNextStep!==4) process.exit(1); console.log('F03 Step 4 preflight PASS');"
-      - name: Submit exactly one TESTNET publish, Treasury signature only
+      - name: Submit exactly one TESTNET publish, Deployer signature only
         run: |
           set -euo pipefail
           umask 077
@@ -82,11 +80,6 @@ jobs:
           kind = "v5r1"
           workchain = 0
           keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
-          [wallets.treasury]
-          kind = "v5r1"
-          workchain = 0
-          mnemonic-scheme = "bip39"
-          keys = { mnemonic-env = "SELLER_MNEMONIC" }
           WALLETS
           trap 'rm -f wallets.toml' EXIT
           if ! acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet > "$RUNNER_TEMP/f03-publish.log" 2>&1; then
@@ -117,5 +110,5 @@ jobs:
         if: always()
         run: |
           rm -f wallets.toml
-          echo 'F03 Step 4: independent TESTNET Treasury product publication only, no automatic funded retry.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'F03 Step 4: independent TESTNET Deployer product publication only, no automatic funded retry.' >> "$GITHUB_STEP_SUMMARY"
           echo 'NFT transfer remains prohibited until separate read-only reservation verification and explicit approval. S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
