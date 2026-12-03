@@ -4,7 +4,7 @@
 // Never authorize signing or settlement from this result.
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
-import {execFileSync} from "node:child_process";
+import {runLiteAccountTranscript} from "./v3-testnet-shard-proof.mjs";
 import {isAbsolute} from "node:path";
 import {parseLiteBlockId,assertShardAccountProof} from "./v3-testnet-shard-proof.mjs";
 import {readAuthenticatedTestnetHead} from "./v3-testnet-current-head-anchor.mjs";
@@ -35,7 +35,7 @@ export function inspectFreshTestnetVaultTranscript({account,head,shardBlock,tran
 
 export function fetchFreshTestnetVaultTranscript({
  binary,config,account,serverIndex=0,minMasterchainSeqno=1,
- headReader=readAuthenticatedTestnetHead,getAccount=execFileSync
+ headReader=readAuthenticatedTestnetHead,getAccount=runLiteAccountTranscript
 }={}){
  if(process.platform!=="linux"||process.arch!=="x64"||
     !RAW.test(account??"")||typeof binary!=="string"||!isAbsolute(binary)||
