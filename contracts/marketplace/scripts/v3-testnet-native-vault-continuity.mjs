@@ -1,7 +1,8 @@
-// Testnet only. Native proof validation plus exact historical transaction
-// continuity; does not authorize a signature or broadcast.
-import {fetchFreshTestnetVaultTranscript} from "./v3-testnet-fresh-vault-transcript.mjs";
+// S08 F03 TESTNET settlement: bind immutable refund history to a fresh
+// locally authenticated Masterchain head and exact Vault Account Merkle path.
+// A Lite Client text transcript by itself is NEVER signing authority.
 import {verifyVaultPostStateAtAuthenticatedTransaction} from "./v3-testnet-vault-account-proof.mjs";
+import {verifyAuthenticatedCurrentVaultAccount} from "./v3-testnet-current-vault-proof.mjs";
 
 export function verifyNativeVaultContinuity({statementBoc,policy,expectedCodeHash,proof,local}){
  const historical=verifyVaultPostStateAtAuthenticatedTransaction({
@@ -9,47 +10,43 @@ export function verifyNativeVaultContinuity({statementBoc,policy,expectedCodeHas
  });
  if(historical.authenticatedVaultStateAtTransaction!==true||
     historical.storageMatched!==true||
-    historical.transactionHash!==proof.transactionHash)
-  throw Error("Authenticated historical Vault state required");
- const current=fetchFreshTestnetVaultTranscript({
-  binary:local.binary,config:local.config,serverIndex:local.serverIndex??0,
-  account:historical.vault,minMasterchainSeqno:proof.masterchainSeqno,
-  expectedLastTransactionHash:historical.transactionHash,
-  expectedLastTransactionLt:String(proof.transactionLt)
+    historical.transactionHash!==proof.transactionHash||
+    historical.transactionLt!==String(proof.transactionLt))
+  throw Error("Authenticated historical Vault post-state required");
+ if(!local?.currentProof||
+    typeof local.currentProof!=="object"||
+    !local.currentProof.masterchainBlockFile||
+    !local.currentProof.accountProofFile||
+    !local.currentProof.shardBlock)
+  throw Error("Locally acquired CURRENT Vault Account Merkle proof required");
+ // Each verifier independently fetches and authenticates a fresh head, then
+ // binds MC Block BOC -> exact shard descriptor -> shard MerkleUpdate ->
+ // Account dictionary path -> exact unchanged historical transaction.
+ const current=verifyAuthenticatedCurrentVaultAccount({
+  statementBoc,historicalReview:historical,expectedCodeHash,
+  local:{
+   binary:local.binary,config:local.config,
+   serverIndex:local.serverIndex??0,
+   masterchainBlockFile:local.currentProof.masterchainBlockFile,
+   accountProofFile:local.currentProof.accountProofFile,
+   shardBlock:local.currentProof.shardBlock,
+   lastTransactionLt:String(proof.transactionLt)
+  }
  });
  if(current.account!==historical.vault||
-    current.accountTranscriptBoundToHead!==true||
-    current.observedMasterchainHeadAuthenticated!==true||
-    current.lastTransactionHash!==historical.transactionHash||
-    current.lastTransactionLt!==String(proof.transactionLt))
-  throw Error("Vault transaction continuity mismatch");
- // The transcript reader is explicitly diagnostic and cannot establish a
- // shard-state Account Merkle inclusion proof or exclude newer mutations.
- // A consumer must not infer authority from a matching last-tx text line.
- if(current.currentShardMerkleMembershipVerified!==true||
+    current.statementHash!==historical.statementHash||
+    current.authenticatedCurrentShardAccount!==true||
+    current.currentShardMerkleMembershipVerified!==true||
+    current.latestMasterchainProofVerified!==true||
+    current.unchangedThroughAuthenticatedHead!==true||
+    current.subsequentTransactionsExcluded!==true||
     current.latestVaultStateVerified!==true||
-    current.subsequentTransactionsExcluded!==true)
-  throw Error("Authenticated CURRENT Vault Account Merkle inclusion proof required");
- const observedAt=current.observedHeadCreatedAt;
- const now=Math.floor(Date.now()/1000);
- // A LiteServer that withholds recent heads cannot authorize spending.
- // The 600-second bound also covers the real checkpoint-to-head proof time.
- if(!Number.isSafeInteger(observedAt)||observedAt>now+30||now-observedAt>600)
-  throw Error("Vault Masterchain head timestamp missing or stale");
- // The pinned native Lite Client verifies BOTH shard and account proofs
- // before printing "account state is" and last transaction data. Equal
- // authenticated last tx hash+LT means historical state has not changed
- // through this observed head. It does NOT guarantee future immutability.
+    current.maySign!==false||current.mayBroadcast!==false)
+  throw Error("Current Vault Merkle continuity and freshness not authenticated");
  return Object.freeze({
-  ...historical,observedMasterchainBlock:current.masterchainBlock,
-  observedShardBlock:current.shardBlock,observedHeadCreatedAt:observedAt,
-  nativeAccountTranscriptContinuityMatched:true,
-  authenticatedCurrentShardAccount:true,
-  latestMasterchainProofVerified:true,
-  unchangedThroughAuthenticatedHead:true,
-  subsequentTransactionsExcluded:true,latestVaultStateVerified:true,
-  // Signing requires the independent per-order review and explicit local
-  // testnet signing mode; a proof report NEVER grants authority by itself.
+  ...historical,...current,
+  // 3 independent local reviews, explicit operator signing policy and
+  // 3/3 cryptographic signature verification are additional requirements.
   maySign:false,mayBroadcast:false
  });
 }
