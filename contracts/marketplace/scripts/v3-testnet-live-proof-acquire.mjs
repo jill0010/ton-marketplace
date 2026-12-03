@@ -97,6 +97,10 @@ export async function fetchCurrentTestnetVaultProof({
  const shardBlock=normalizeLiteBlock(accountState.shardblk,0);
  const proof=decodeRawLiteBytes(accountState.proof);
  splitAccountProofRoots(proof);
+ const accountStateBytes=decodeRawLiteBytes(accountState.state);
+ const stateCells=Cell.fromBoc(accountStateBytes);
+ if(stateCells.length!==1||stateCells[0].isExotic)
+  throw Error("Current LiteServer Account BOC invalid");
  const mcBytes=decodeRawLiteBytes(block.data);
  const cells=Cell.fromBoc(mcBytes);
  const m=/^.+:([0-9A-F]{64}):([0-9A-F]{64})$/.exec(mc);
@@ -106,8 +110,24 @@ export async function fetchCurrentTestnetVaultProof({
  // A native shard proof cannot be replaced with the HTTP account state.
  // The existing Merkle path verifier authenticates proof bytes to this MC BOC.
  return Object.freeze({networkGlobalId:-3,account,masterchainBlock:mc,
-  shardBlock,masterchainBytes:mcBytes,accountProofBytes:proof,
+  shardBlock,masterchainBytes:mcBytes,accountProofBytes:proof,accountStateBytes,
   independentlyAuthenticated:false,maySign:false,mayBroadcast:false});
+}
+
+export async function fetchHistoricalTestnetBlock({blockId,fetcher=fetch}={}){
+ const expected=parseLiteBlockId(blockId,0);
+ const m=/^.+:([0-9A-F]{64}):([0-9A-F]{64})$/.exec(expected);
+ const simple=/^\(0,([0-9A-F]{16}),(\d+)\):/.exec(expected);
+ const target="(0,"+simple[1]+","+simple[2]+","+m[1]+","+m[2]+")";
+ const response=await json("/v2/liteserver/get_block/"+encodeURIComponent(target),{fetcher});
+ if(normalizeLiteBlock(response.id,0)!==expected)
+  throw Error("Historical TESTNET shard block locator mismatch");
+ const bytes=decodeRawLiteBytes(response.data);
+ const cells=Cell.fromBoc(bytes);
+ if(cells.length!==1||cells[0].hash().toString("hex")!==m[1].toLowerCase()||
+    createHash("sha256").update(bytes).digest("hex")!==m[2].toLowerCase())
+  throw Error("Historical TESTNET shard block cryptographic hashes differ");
+ return bytes;
 }
 export async function withLiveTestnetVaultProof({
  statementBoc,policy,expectedCodeHash,proof,local,
