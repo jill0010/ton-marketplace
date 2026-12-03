@@ -28,7 +28,7 @@ test("ZIP ingestion verifies actual bytes, never flags or attacker-supplied path
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test("an unverified or mismatched Account BOC cannot pass the current Vault gate",()=>{
- assert.throws(()=>assertAuthenticatedVaultAccount(Buffer.from("invalid"),Buffer.alloc(32)));
+ assert.throws(()=>extractVaultPoststateFromShardState({shardStateBytes:Buffer.from("invalid"),shardBlockBytes:Buffer.from("invalid"),expectedHash:Buffer.alloc(32)}));
 });
 
 test("published TESTNET evidence is byte-verified, not trusted by location",()=>{
