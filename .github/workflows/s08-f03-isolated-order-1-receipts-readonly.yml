@@ -352,7 +352,7 @@ jobs:
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
-          import {readFileSync} from 'node:fs';
+          import {readFileSync,writeFileSync} from 'node:fs';
           import {Cell,beginCell,loadMessageRelaxed,loadTransaction} from '@ton/core';
           import {getExactTransactionCellFromBlock} from './scripts/v3-testnet-block-inclusion.mjs';
           import {verifyAuthenticatedRefundActionPreimage} from './scripts/v3-testnet-action-preimage-proof.mjs';
