@@ -43,3 +43,38 @@ jobs:
           const owner=cells[0].beginParse().loadAddress();
           console.log(JSON.stringify({nft,owner:owner.toRawString(),ownerIsDeployer:owner.equals(Address.parse(process.env.V3_TESTNET_DEPLOYER_ADDRESS)),ownerIsTreasury:owner.equals(Address.parse(process.env.PLATFORM_TREASURY_ADDRESS)),fundingSufficientForHistoricalBaseline:funding.sufficient,listingAuthorized:false,transactionReady:false,noTransactionSent:true,mainnetApproved:false},null,2));
           NODE
+
+      - name: Observe freshly bound 20261203 Marketplace and reserve counters (read only)
+        env:
+          F03_MARKETPLACE: 'kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh'
+          F03_ESCROW: 'kQBnXsrNRlsH_Xw3Je3Ie88vYBsdqERHvhcB1FfvaYpSfucB'
+          F03_VERIFIER: 'kQDS3Not6OhBDHSQzHM6K547tqxc-LYV94f5gwo0wAHDGV1-'
+          F03_COORDINATOR: 'kQA4ZEuhof8xwRHmFELdZrWun_a1pAVJot0pScHNaPaL9K2h'
+        run: |
+          node --input-type=module <<'NODE'
+          const addresses={marketplace:process.env.F03_MARKETPLACE,escrow:process.env.F03_ESCROW,verifier:process.env.F03_VERIFIER,coordinator:process.env.F03_COORDINATOR};
+          const headers={'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})};
+          async function query(address,method){
+            for(let i=0;i<5;i++){
+              const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{method:'POST',headers,body:JSON.stringify({address,method,stack:[]}),redirect:'error',signal:AbortSignal.timeout(20000)});
+              if([429,500,502,503,504].includes(r.status)&&i<4){await new Promise(done=>setTimeout(done,1500*(i+1)));continue;}
+              if(!r.ok)throw Error('TESTNET read-only getter HTTP '+r.status);
+              const j=await r.json();if(j.ok!==true||j.result?.exit_code!==0||!Array.isArray(j.result.stack))throw Error('Getter failed '+method);
+              return j.result.stack;
+            }
+          }
+          const getters={
+            marketplace:['escrowConfiguredV2','treasuryConfiguredV2','marketplaceReserveCoordinatorConfiguredV3','nextProductIdV2','nextQueryIdV2','nextOrderIdV3'],
+            escrow:['nextEscrowIdV2'],
+            verifier:['verifierThreshold','verifierEpoch','verifierNetwork'],
+            coordinator:['reserveCoordinatorVaultCodeHashV3']
+          };
+          for(const [role,methods] of Object.entries(getters)){
+            for(const method of methods){
+              const stack=await query(addresses[role],method);
+              console.log('F03_NEW_DEPLOYMENT_GETTER '+role+'.'+method+' '+JSON.stringify(stack));
+              await new Promise(done=>setTimeout(done,450));
+            }
+          }
+          console.log('F03_NEW_DEPLOYMENT_READ_ONLY_COMPLETE');
+          NODE
