@@ -1,18 +1,24 @@
-name: S08 F03 Isolated Treasury Collection Config (Manual Testnet One Step)
+name: S08 F03 Isolated Collection Config (Manual Testnet Single or Three Verified Steps)
 
 on:
   workflow_dispatch:
     inputs:
       stage:
-        description: 'One operation ONLY: 1 pause / 2 set item code / 3 enable'
+        description: 'Single operation 1/2/3, or all = three ordered TESTNET configurations with on-chain verification'
         required: true
         type: choice
         options:
           - '1'
           - '2'
           - '3'
+          - 'all'
       approve_one_testnet_transaction:
         description: 'I authorize exactly ONE TESTNET collection configuration transaction for the selected stage.'
+        required: true
+        type: boolean
+        default: false
+      approve_three_testnet_config_transactions:
+        description: 'For stage all only: I authorize exactly THREE sequential TESTNET configuration transactions (pause/code/enable), each chain-verified before the next.'
         required: true
         type: boolean
         default: false
@@ -36,7 +42,7 @@ concurrency:
 
 jobs:
   manual-single-stage:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' && github.run_attempt == 1 && inputs.approve_one_testnet_transaction == true && inputs.acknowledge_no_retry == true && inputs.confirm_not_nft_transfer == true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' && github.run_attempt == 1 && ((inputs.stage != 'all' && inputs.approve_one_testnet_transaction == true) || (inputs.stage == 'all' && inputs.approve_three_testnet_config_transactions == true)) && inputs.acknowledge_no_retry == true && inputs.confirm_not_nft_transfer == true }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: testnet
@@ -46,6 +52,8 @@ jobs:
     env:
       F03_LISTING_APPROVED: 'true'
       F03_LISTING_STEP: ${{ inputs.stage }}
+      F03_APPROVE_SINGLE: ${{ inputs.approve_one_testnet_transaction }}
+      F03_APPROVE_THREE: ${{ inputs.approve_three_testnet_config_transactions }}
       V3_F03_NETWORK_GLOBAL_ID: '-3'
       V3_F03_RUN_ID: ${{ github.run_id }}
       V3_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -63,7 +71,11 @@ jobs:
           test "$GITHUB_REF" = 'refs/heads/feature/reserve-refund-v3-audit'
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$V3_F03_NETWORK_GLOBAL_ID" = '-3'
-          case "$F03_LISTING_STEP" in 1|2|3) ;; *) echo "::error::Unsupported configuration stage"; exit 1 ;; esac
+          case "$F03_LISTING_STEP" in
+            1|2|3) test "$F03_APPROVE_SINGLE" = 'true' ;;
+            all) test "$F03_APPROVE_THREE" = 'true' ;;
+            *) echo "::error::Unsupported configuration stage"; exit 1 ;;
+          esac
           test -n "$TONCENTER_API_KEY" || { echo "::error::Missing Testnet RPC key"; exit 1; }
           test -n "$DEPLOYER_MNEMONIC" || { echo "::error::Missing Testnet deployer wallet"; exit 1; }
           test ! -e wallets.toml
@@ -80,9 +92,11 @@ jobs:
         run: acton build
 
       - name: Read-only same-run on-chain stage preflight
+        if: ${{ inputs.stage != 'all' }}
         run: node scripts/s08-f03-listing-step-evidence.mjs "$F03_LISTING_STEP"
 
-      - name: Send exactly one authorized Testnet configuration operation
+
+      - name: Send approved TESTNET collection configuration with verified stage progression
         shell: bash
         run: |
           set -euo pipefail
@@ -95,36 +109,49 @@ jobs:
           WALLETS
           trap 'rm -f wallets.toml' EXIT
 
-          # No automatic funded retry, even if a wallet reports a timeout.
-          if ! acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet > "$RUNNER_TEMP/f03-single-stage.log" 2>&1; then
-            echo "::error::Stage $F03_LISTING_STEP transaction uncertain; STOP, read-only reconciliation only; do not retry."
-            exit 1
+          requested="$F03_LISTING_STEP"
+          if [ "$requested" = all ]; then
+            stages='1 2 3'
+          else
+            stages="$requested"
           fi
-          if ! grep -Fq "F03_ISOLATED_SINGLE_STEP_SUBMITTED: $F03_LISTING_STEP" "$RUNNER_TEMP/f03-single-stage.log"; then
-            echo "::error::Missing expected single-stage submission marker. STOP; do not retry."
-            exit 1
-          fi
-          echo "TESTNET stage $F03_LISTING_STEP submitted once; awaiting Escrow storage evidence."
+          # Every stage gets a fresh on-chain preflight and only ONE wallet call.
+          # A timeout/unknown result is terminal, never resent or skipped.
+          for selected in $stages; do
+            export F03_LISTING_STEP="$selected"
+            node scripts/s08-f03-listing-step-evidence.mjs "$F03_LISTING_STEP"
+            if ! acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet > "$RUNNER_TEMP/f03-stage-$selected.log" 2>&1; then
+              echo "::error::TESTNET stage $selected uncertain; STOP, read-only reconciliation required; do not resend."
+              exit 1
+            fi
+            grep -Fq "F03_ISOLATED_SINGLE_STEP_SUBMITTED: $selected" "$RUNNER_TEMP/f03-stage-$selected.log" || {
+              echo "::error::Missing stage $selected submission marker; STOP, do not resend."
+              exit 1
+            }
+            verified=false
+            for poll in 1 2 3 4 5 6 7 8; do
+              if node scripts/s08-f03-listing-step-evidence.mjs postflight "$F03_LISTING_STEP"; then
+                verified=true
+                break
+              fi
+              if [ "$poll" -lt 8 ]; then sleep 5; fi
+            done
+            test "$verified" = true || {
+              echo "::error::Stage $selected not confirmed on chain; STOP, never resend."
+              exit 1
+            }
+            echo "F03_CONFIG_STAGE_FINALIZED: $selected"
+          done
 
-      - name: Read-only verify exact postflight storage, never resend transaction
+      - name: Read-only verify final collection state without another transaction
         run: |
           set -euo pipefail
-          verified=false
-          for poll in 1 2 3 4 5 6 7 8; do
-            if node scripts/s08-f03-listing-step-evidence.mjs postflight "$F03_LISTING_STEP"; then
-              verified=true
-              break
-            fi
-            if [ "$poll" -lt 8 ]; then sleep 5; fi
-          done
-          test "$verified" = 'true' || {
-            echo '::error::No durable Escrow collection state proof; STOP. Read-only recovery, never repeat funded execution.'
-            exit 1
-          }
-
-      - name: Report single-stage scope and no-retry boundary
+          proof_step="$F03_LISTING_STEP"
+          if [ "$proof_step" = all ]; then proof_step=3; fi
+          node scripts/s08-f03-listing-step-evidence.mjs postflight "$proof_step"
+      - name: Report collection configuration scope and no-retry boundary
         if: always()
         run: |
           rm -f wallets.toml
-          echo "S08 F03 TESTNET-only configuration stage $F03_LISTING_STEP. No automated funded retry." >> "$GITHUB_STEP_SUMMARY"
+          echo "S08 F03 TESTNET-only configuration: requested $F03_LISTING_STEP. Each transaction sent once with exact on-chain postflight; no automatic funded retry." >> "$GITHUB_STEP_SUMMARY"
           echo 'No NFT transfer, product publication, purchase, settlement or Mainnet transaction. F03-01 OPEN; S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
