@@ -50,7 +50,7 @@ const shardBlock="(0,8000000000000000,101):"+
 const input={
  shardBlock,blockProofBoc:convertToMerkleProof(block).toBoc().toString("base64"),
  shardStateProofBoc:convertToMerkleProof(state).toBoc().toString("base64"),
- account,expectedAccountHash:beginCell().store(storeAccount(a)).endCell().hash().toString("hex"),
+ account,expectedAccountHash:beginCell().storeBit(true).store(storeAccount(a)).endCell().hash().toString("hex"),
  expectedCodeHash:code.hash().toString("hex"),expectedLastTransactionHash:txHash,
  expectedLastTransactionLt:"42"
 };
