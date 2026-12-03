@@ -88,6 +88,41 @@ jobs:
           if(principal!==200000000n)throw Error('Unexpected current reserve principal');
           console.log('F03_CURRENT_ORDER_RESERVE_NOT_CONFUSED_WITH_HISTORICAL_VAULT: true');
           NODE
+      - name: Observe current Order 1 Vault refund dispatch and buyer receipt, strictly read-only
+        working-directory: contracts/marketplace
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {Address,Cell} from '@ton/core';
+          const vault=Address.parse('0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be');
+          const buyer=Address.parse('0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0');
+          const api='https://testnet.tonapi.io/v2';
+          const raw=a=>Address.parse(a).toRawString();
+          const hash=h=>{if(!h)return null;if(/^[a-f0-9]{64}$/i.test(h))return h.toLowerCase();return Buffer.from(h.replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('hex')};
+          async function history(address){
+            const u=new URL(api+'/blockchain/accounts/'+encodeURIComponent(address.toRawString())+'/transactions');u.searchParams.set('limit','100');
+            for(let n=0;n<4;n++){
+              const r=await fetch(u,{redirect:'error',signal:AbortSignal.timeout(20000)});
+              if([429,500,502,503,504].includes(r.status)&&n<3){await new Promise(ok=>setTimeout(ok,1200*(n+1)));continue}
+              if(!r.ok)throw Error('Testnet history HTTP '+r.status);
+              const j=await r.json();if(!Array.isArray(j.transactions))throw Error('Malformed history');
+              return j.transactions;
+            }
+            throw Error('History unavailable');
+          }
+          const [out,received]=await Promise.all([history(vault),history(buyer)]);
+          const candidates=[];
+          for(const tx of out)for(const m of tx.out_msgs??[]){
+            if(!m.destination||raw(m.destination.address??m.destination)!==buyer.toRawString())continue;
+            const mt=hash(m.hash);
+            const matching=received.filter(t=>hash(t.in_msg?.hash)===mt&&String(t.in_msg?.value)===String(m.value)&&t.in_msg?.source&&raw(t.in_msg.source.address??t.in_msg.source)===vault.toRawString());
+            candidates.push({amountNano:String(m.value),messageHash:mt,dispatchTransactionHash:hash(tx.hash),receiptTransactions:matching.map(t=>({hash:hash(t.hash),lt:String(t.lt),bounced:t.in_msg?.bounced??null,aborted:t.description?.aborted??null}))});
+          }
+          console.log('F03_CURRENT_VAULT_REFUND_DISCOVERY: '+JSON.stringify({orderId:'1',vault:vault.toRawString(),buyer:buyer.toRawString(),candidateCount:candidates.length,candidates,readOnly:true,noTransactionSent:true,finalityVerified:false}));
+          // Discover candidates only: do not imply refund finality from a transfer or state flag.
+          NODE
       - name: State finality limitation
         if: always()
         run: |
