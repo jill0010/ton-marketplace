@@ -27,7 +27,7 @@ export function assessOutboundEvidence(transactions, expected) {
     return { verified: false, reason: "AMOUNT_MISMATCH" };
   if (!hash(tx.hash) || !/^(0|[1-9][0-9]*)$/.test(String(tx.lt ?? "")))
     return { verified: false, reason: "SOURCE_TRANSACTION_IDENTITY_MISSING" };
-  if (tx.aborted !== false || tx.action_phase?.success !== true)
+  if ((tx.aborted ?? tx.description?.aborted) !== false || (tx.action_phase ?? tx.description?.action)?.success !== true)
     return { verified: false, reason: "SOURCE_ACTION_NOT_CONFIRMED" };
   return { verified: true, network: "testnet", source, recipient, amountNano: String(expected.amountNano),
     outboundMessageHash: messageHash, sourceTransactionHash: hash(tx.hash), sourceTransactionLt: String(tx.lt),

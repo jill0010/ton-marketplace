@@ -32,7 +32,7 @@ async function corroborateHistorical(task,s){
  for(let attempt=0;attempt<4;attempt++){
   try{
    const result=await corroborateSignerStatement(task.statementBoc);
-   if(result.corroborated!==true||result.statementHash!==s.statementHash)return false;
+   if(result.corroborated!==true||result.statementHash!==s.statementHash){console.error("Historical RPC mismatch",JSON.stringify(result.diagnostics??{}));return false;}
    if(corroboratedTransfers.size>=32)corroboratedTransfers.delete(corroboratedTransfers.keys().next().value);
    corroboratedTransfers.set(key,Date.now());
    return true;

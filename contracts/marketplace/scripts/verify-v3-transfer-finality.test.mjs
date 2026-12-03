@@ -47,3 +47,8 @@ test("RPC-only matched receipts must never be labeled cryptographic finality or 
   assert.equal(assessment.payoutFinal, false);
   assert.equal(reconcileTransferEvidence(outbound, { ...inbound, verified: false }).verified, false);
 });
+
+test("TON Center v3 nested transaction description is recognized without relaxing execution checks",async()=>{
+ const result=await verifyTransferFinality({source,recipient,messageHash,amountNano},async url=>({ok:true,json:async()=>({transactions:[new URL(url).searchParams.get("account")===source?{account:source,hash:"b".repeat(64),lt:"10",description:{aborted:false,action:{success:true}},out_msgs:[{hash:messageHash,destination:recipient,value:amountNano}]}:{account:recipient,hash:"c".repeat(64),lt:"11",description:{aborted:false,compute_ph:{success:true}},in_msg:{hash:messageHash,source,value:amountNano}}]})}));
+ assert.equal(result.assessment.verified,true);
+});

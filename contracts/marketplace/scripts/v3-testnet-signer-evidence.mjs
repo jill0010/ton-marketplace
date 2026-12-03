@@ -18,6 +18,7 @@ export async function corroborateSignerStatement(boc,{now=Math.floor(Date.now()/
  const matches=a?.verified===true&&a.network==="testnet"&&a.source===s.vault&&a.recipient===s.buyer&&String(a.amountNano)===s.principal&&digest(a.messageHash)===s.dispatchMessageHash&&digest(a.recipientMessageBodyHash)===s.receiptMessageHash&&digest(a.sourceTransactionHash)===s.dispatchTransactionHash&&digest(a.recipientTransactionHash)===s.receiptTransactionHash;
  return {statementHash:s.statementHash,networkGlobalId:-3,schemaVersion:s.schemaVersion,
   dispatchTemplateHash:s.dispatchTemplateHash,corroborated:matches,
+  ...(!matches?{diagnostics:{outbound:evidence.outbound?.reason??null,inbound:evidence.inbound?.reason??null,assessment:a?.reason??null,bodyHashMatched:digest(a?.recipientMessageBodyHash)===s.receiptMessageHash,dispatchHashMatched:digest(a?.sourceTransactionHash)===s.dispatchTransactionHash,receiptHashMatched:digest(a?.recipientTransactionHash)===s.receiptTransactionHash}}:{}),
   cryptographicFinality:false,templateActionBindingVerified:false,maySign:false,
   reason:matches?(s.schemaVersion===2?"INDEPENDENT_FINALITY_AND_TEMPLATE_ACTION_PROOF_REQUIRED":"INDEPENDENT_FINALITY_PROOF_REQUIRED"):"TRANSFER_EVIDENCE_MISMATCH"};
 }

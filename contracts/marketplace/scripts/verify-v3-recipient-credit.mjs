@@ -45,10 +45,10 @@ export function assessRecipientCredit(transactions, expected) {
   // A plain wallet credit can legitimately skip TVM compute (no contract code).
   // Accept only an explicitly successful compute or an explicitly skipped compute,
   // with no failed action phase and no aborted transaction.
-  const compute = tx.compute_phase;
+  const compute = tx.compute_phase ?? tx.description?.compute_ph;
   const computeOk = compute?.success === true ||
     (compute?.skipped === true && compute?.success !== false);
-  if (tx.aborted !== false || !computeOk || tx.action_phase?.success === false)
+  if ((tx.aborted ?? tx.description?.aborted) !== false || !computeOk || (tx.action_phase ?? tx.description?.action)?.success === false)
     return { verified: false, reason: "RECIPIENT_EXECUTION_NOT_CONFIRMED" };
   const transactionHash = hex(tx.hash);
   if (!transactionHash || !/^(0|[1-9][0-9]*)$/.test(String(tx.lt ?? "")))
