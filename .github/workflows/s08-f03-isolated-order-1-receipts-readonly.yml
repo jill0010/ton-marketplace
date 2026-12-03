@@ -304,7 +304,7 @@ jobs:
           const block='(0,8000000000000000,107226336):6123CCD1D4085DEF36D9317DCD715D60EAAB476E2E1A3C288FB749A47406D1BB:D82ECC6F2B72ABAC174A0D4123317855B22A4E88A97707E25A1804E217408661';
           const hash='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9';
           const folder=process.cwd()+'/evidence/current-block/file-hashes.txt';
-          const entries=readFileSync(folder,'utf8').split('\\n').filter(Boolean);
+          const entries=readFileSync(folder,'utf8').split(/\r?\n/).filter(Boolean);
           const row=entries.find(x=>x.startsWith('d82ecc6f2b72abac174a0d4123317855b22a4e88a97707e25a1804e217408661 '));
           if(!row)throw Error('Exact current refund block data missing');
           const file=row.slice(66);
