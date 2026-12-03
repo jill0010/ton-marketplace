@@ -9,7 +9,7 @@ import {fileURLToPath} from "node:url";
 import {Cell} from "@ton/core";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
-import {verifyNativeVaultContinuity} from "./v3-testnet-native-vault-continuity.mjs";
+import {withLiveTestnetVaultProof} from "./v3-testnet-live-proof-acquire.mjs";
 import {processTestnetSettlementInbox} from "./v3-testnet-settlement-task-inbox.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {assembleValidatedTestnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
@@ -75,7 +75,7 @@ async function submitOnce(record){
  if(approval.cryptographicEvidenceVerified!==true||
     approval.policyIdentityMatched!==true||approval.maySign!==false)
   throw Error("Independent testnet settlement evidence failed");
- const proof=verifyNativeVaultContinuity({
+ const proof=await withLiveTestnetVaultProof({
   statementBoc,policy:bundle.vaultProof.policy,
   expectedCodeHash:bundle.vaultProof.expectedCodeHash,
   proof:bundle.vaultProof.proof,local:bundle.vaultProof.local
