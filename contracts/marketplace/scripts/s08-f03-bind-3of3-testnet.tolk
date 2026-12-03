@@ -23,7 +23,7 @@ fun main() {
     val nonce = env<int>("V3_TESTNET_CANDIDATE_NONCE");
     assert (expectedDeployer != null && deployer.address == expectedDeployer!) throw 821;
     assert (treasury != null && treasury! != deployer.address) throw 822;
-    assert (nonce != null && nonce! == 20261201) throw 839;
+    assert (nonce != null && nonce! == 20261203) throw 839;
     assert (key0 != null && key1 != null && key2 != null) throw 823;
     assert (
         key0! == 91583129736447748137358088811709055138823580345195037503481727538127505440433 &&
