@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { isAbsolute } from "node:path";
-import { verifyTestnetMasterchainAnchor } from "./v3-testnet-masterchain-proof.mjs";
+import { verifyTestnetMasterchainAnchor, isRetryableLiteServerProofFailure } from "./v3-testnet-masterchain-proof.mjs";
 
 const PIN="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
 const RAW_ACCOUNT=/^(?:0|-1):[a-fA-F0-9]{64}$/;
@@ -50,7 +50,11 @@ export function assertShardAccountProof(log,{account,masterchainBlock,shardBlock
 export function runLiteAccountTranscript(binary,args,options){
  const result=spawnSync(binary,args,options);
  if(result.error)throw result.error;
- if(result.status!==0||result.signal)throw Error("Lite Client account query failed");
+ if(result.status!==0||result.signal){
+  const error=Error("Lite Client account query failed (status "+result.status+", signal "+result.signal+")");
+  error.stdout=result.stdout; error.stderr=result.stderr;
+  throw error;
+ }
  return String(result.stderr??"")+"\n"+String(result.stdout??"");
 }
 
@@ -71,13 +75,23 @@ export function verifyTestnetShardAccount({
  if(createHash("sha256").update(readFileSync(binary)).digest("hex")!==PIN)
    throw Error("Untrusted official Lite Client");
  const expectedShard=parseLiteBlockId(shardBlock,0);
- const output=runLiteAccountTranscript(binary,[
-   "-C",config,"-i",String(serverIndex),"-t","43",
-   "-c",`getaccount ${account.toLowerCase()} ${masterchain.masterchainBlock}`
- ],{encoding:"utf8",timeout:55000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
- const proof=assertShardAccountProof(output,{
-   account,masterchainBlock:masterchain.masterchainBlock,shardBlock:expectedShard
- });
- return {networkGlobalId:-3,masterchainProofVerified:true,...proof,
-   cryptographicTransactionInclusionVerified:false,maySign:false};
+ const servers=JSON.parse(readFileSync(config,"utf8")).liteservers;
+ const preferred=masterchain.verifiedServerIndex;
+ if(!Number.isInteger(preferred)||preferred<0||preferred>=servers.length)throw Error("Missing verified server identity");
+ for(let offset=0;offset<servers.length;offset++){
+  const index=(preferred+offset)%servers.length;
+  try{
+   const output=runLiteAccountTranscript(binary,[
+    "-C",config,"-i",String(index),"-t","43",
+    "-c",`getaccount ${account.toLowerCase()} ${masterchain.masterchainBlock}`
+   ],{encoding:"utf8",timeout:55000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
+   const proof=assertShardAccountProof(output,{account,masterchainBlock:masterchain.masterchainBlock,shardBlock:expectedShard});
+   return {networkGlobalId:-3,masterchainProofVerified:true,...proof,
+    cryptographicTransactionInclusionVerified:false,maySign:false};
+  }catch(error){
+   if(!isRetryableLiteServerProofFailure(error))throw error;
+   process.stderr.write("TESTNET historical account unavailable on server "+index+"; trying next configured server\n");
+  }
+ }
+ throw Error("No configured TESTNET Lite Server supplied the exact authenticated historical account");
 }

@@ -49,7 +49,7 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
   try{
    const log=execFileSync(binary,["-C",config,"-i",String(index),"-t","210","-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
    assertCompleteProof(log,target);
-   return {networkGlobalId:-3,masterchainBlock:target,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false};
+   return {networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false};
   }catch(error){
    // A pruned history may be fatal to one LiteServer command, yet be
    // recoverable by another configured TESTNET LiteServer. Cryptographic
