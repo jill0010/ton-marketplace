@@ -23,7 +23,7 @@ const digest=b=>createHash("sha256").update(b).digest("hex");
 export const ORDER1_ARCHIVES=Object.freeze([
  Object.freeze({id:15560830863,entry:"db/1B/C4/5F/95/1BC45F95DC1FE920D794089FF2090BF83D534FE25961AFD67485618041A589B9.boc",file:"refund-shard.boc",sha256:"1bc45f95dc1fe920d794089ff2090bf83d534fe25961afd67485618041a589b9"}),
  Object.freeze({id:15563710924,entry:"db/F6/AA/A8/0D/F6AAA80D06330CD35DE96A1513DB2459DC544DA6092FB6583440C9395A40D32D.boc",file:"refund-masterchain.boc",sha256:"f6aaa80d06330cd35de96a1513db2459dc544da6092fb6583440c9395a40d32d"}),
- Object.freeze({id:15564465399,entry:"proofchain-server-6.log",file:"refund-masterchain-proof.log",sha256:"cdcbefa37d5a1d",prefix:true}),
+ Object.freeze({id:15564465399,entry:"proofchain-server-6.log",file:"refund-masterchain-proof.log",sha256:"cdcbefa37d5a1d2693e0ac957c1ff988fc18da4774387e6eb630fee524e77f20"}),
  Object.freeze({id:15635861019,entry:"verified-c5.boc",file:"verified-c5.boc",sha256:"0dfba313c245b22bef31d6ea6da16589b22db6c46521732ea9860feca73ddee7"})
 ]);
 export function extractPinnedArtifact(zip,entry,hash,{maxBytes=1024*1024}={}){
@@ -101,21 +101,21 @@ export function recoverArchivedVaultPoststate({binary,config,output,expectedHash
   throw Error("Authenticated historical Vault Account BOC unavailable from all pinned testnet servers");
  }finally{rmSync(temp,{force:true,recursive:true});}
 }
-export async function collectOrder1Evidence({directory,binary,config,token=process.env.GH_TOKEN||process.env.GITHUB_TOKEN,fetchImpl=fetch}){
- if(!directory||!binary||!config)throw Error("Expected output directory, Lite Client binary and TESTNET configuration");
+export async function collectOrder1Evidence({directory,binary,config,archiveOnly=false,token=process.env.GH_TOKEN||process.env.GITHUB_TOKEN,fetchImpl=fetch}){
+ if(!directory||(!archiveOnly&&(!binary||!config)))throw Error("Expected output directory, Lite Client binary and TESTNET configuration");
  mkdirSync(directory,{recursive:true,mode:0o700});
  const work=mkdtempSync(join(tmpdir(),"f03-archives-"));
  const files={};
  try{
   for(const a of ORDER1_ARCHIVES){
    const zip=await downloadArtifact(a.id,token,work,{fetchImpl});
-   const b=a.prefix?execFileSync("unzip",["-p",zip,a.entry],{maxBuffer:1024*1024}):
-      extractPinnedArtifact(zip,a.entry,a.sha256);
-   if(a.prefix&&!digest(b).startsWith(a.sha256))throw Error("Pinned MC proof transcript mismatch");
+   const b=extractPinnedArtifact(zip,a.entry,a.sha256);
    const dest=join(directory,a.file);
    writeFileSync(dest,b,{flag:"wx",mode:0o600});files[a.file]=dest;
   }
   const poststate=verifyArchivedOrder1Files(files);
+  if(archiveOnly)return {networkGlobalId:-3,orderId:"1",
+   archivedBytesVerified:true,accountStateRecovered:false,signingApproved:false,broadcastApproved:false};
   const account=join(directory,"vault-poststate-account.boc");
   const recovered=recoverArchivedVaultPoststate({
    binary:resolve(binary),config:resolve(config),output:account,expectedHash:poststate
@@ -126,6 +126,6 @@ export async function collectOrder1Evidence({directory,binary,config,token=proce
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  const [directory,binary,config]=process.argv.slice(2);
- const report=await collectOrder1Evidence({directory,binary,config});
+ const report=await collectOrder1Evidence({directory,binary,config,archiveOnly:binary==="--archive-only"});
  console.log(JSON.stringify(report,null,2));
 }
