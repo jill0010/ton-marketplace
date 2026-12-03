@@ -5,6 +5,9 @@ import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {isAbsolute} from "node:path";
 const PIN="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
+// Process-local cache of exact, immutable, successfully authenticated historical anchors only.
+// Never persisted or shared between signer processes; no current-state or signing authority.
+const verifiedAnchors=new Map();
 const checkpoint={seqno:58834988,root_hash:"jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=",file_hash:"iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc="};
 function block(seqno,root,file){
  if(!Number.isSafeInteger(seqno)||seqno<1||seqno>4294967295||! /^[0-9a-f]{64}$/i.test(root)||! /^[0-9a-f]{64}$/i.test(file))throw Error("Invalid masterchain block identity");
@@ -35,12 +38,16 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
  if(process.platform!=="linux"||process.arch!=="x64")throw Error("Only pinned Linux x64 binary supported; Windows requires separately verified distribution");
  if(!isAbsolute(binary)||!isAbsolute(config))throw Error("Local absolute paths required");
  if(createHash("sha256").update(readFileSync(binary)).digest("hex")!==PIN)throw Error("Untrusted Lite Client binary");
- const c=JSON.parse(readFileSync(config,"utf8")),init=c.validator?.init_block;
+ const configBytes=readFileSync(config);
+ const c=JSON.parse(configBytes.toString("utf8")),init=c.validator?.init_block;
  if(init?.workchain!==-1||init.seqno!==checkpoint.seqno||init.root_hash!==checkpoint.root_hash||init.file_hash!==checkpoint.file_hash)throw Error("Untrusted testnet checkpoint");
  if(!Number.isInteger(serverIndex)||serverIndex<0||serverIndex>=c.liteservers?.length||!Array.isArray(c.liteservers))throw Error("Invalid server index");
  if(seqno<checkpoint.seqno)throw Error("Target predates checkpoint");
  const source=block(checkpoint.seqno,Buffer.from(checkpoint.root_hash,"base64").toString("hex"),Buffer.from(checkpoint.file_hash,"base64").toString("hex"));
  const target=block(seqno,rootHash,fileHash);
+ const cacheKey=JSON.stringify([PIN,binary,config,createHash("sha256").update(configBytes).digest("hex"),source,target]);
+ const cached=verifiedAnchors.get(cacheKey);
+ if(cached)return {...cached};
  const failures=[];
  // Every attempt starts at the same pinned checkpoint and must independently
  // authenticate the exact requested block. Never combine partial proofs.
@@ -49,7 +56,10 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
   try{
    const log=execFileSync(binary,["-C",config,"-i",String(index),"-t","210","-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
    assertCompleteProof(log,target);
-   return {networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false};
+   const verified=Object.freeze({networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false});
+   if(verifiedAnchors.size>=64)verifiedAnchors.delete(verifiedAnchors.keys().next().value);
+   verifiedAnchors.set(cacheKey,verified);
+   return {...verified};
   }catch(error){
    // A pruned history may be fatal to one LiteServer command, yet be
    // recoverable by another configured TESTNET LiteServer. Cryptographic
