@@ -288,6 +288,34 @@ jobs:
           name: s08-f03-current-order-lite-client-diagnostics
           path: evidence/order1-refund-locator-*.log
           if-no-files-found: warn
+      - name: Enforce current Order 1 reserve closure gate (read-only)
+        working-directory: contracts/marketplace
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {decodeV3IntegerGetter} from './scripts/verify-v3-production-testnet-bindings.mjs';
+          const addr='0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be';
+          async function get(method){
+            for(let retry=0;retry<4;retry++){
+              const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{method:'POST',headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},body:JSON.stringify({address:addr,method,stack:[]}),signal:AbortSignal.timeout(18000)});
+              if([429,500,502,503,504].includes(r.status)&&retry<3){await new Promise(resolve=>setTimeout(resolve,(retry+1)*1000));continue;}
+              if(!r.ok)throw Error('Getter unavailable: '+method+' HTTP '+r.status);
+              const j=await r.json();
+              if(j.ok!==true||j.result?.exit_code!==0||!Array.isArray(j.result.stack))throw Error('Getter failed: '+method);
+              return decodeV3IntegerGetter(j.result.stack);
+            }
+            throw Error('Getter retries exhausted: '+method);
+          }
+          const [status,principal,inFlight,available]=await Promise.all(['reserveVaultStatusV3','reserveVaultPrincipalV3','reserveVaultInFlightV3','reserveVaultAvailableV3'].map(get));
+          const closed=status===3n&&inFlight===0n;
+          const result={orderId:1,networkGlobalId:-3,vault:addr,status:status.toString(),principalNano:principal.toString(),inFlightNano:inFlight.toString(),availableNano:available.toString(),refundShardFinalityVerifiedInPreviousStep:true,vaultClosureVerified:closed,needsIndependentSchema2VerifierCallback:!closed,mayRetryRefund:false,mayBroadcast:false,s09Go:closed};
+          console.log('F03_CURRENT_ORDER_VAULT_CLOSURE_GATE: '+JSON.stringify(result));
+          if(principal!==200000000n)throw Error('Wrong order reserve principal');
+          if(status===2n&&inFlight===200000000n)console.log('F03_CURRENT_ORDER_ATTESTATION_REQUIRED: true');
+          if(!closed)console.log('F03_CURRENT_ORDER_S09_NO_GO: true');
+          NODE
       - name: State finality limitation
         if: always()
         run: |
