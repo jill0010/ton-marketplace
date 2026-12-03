@@ -4,7 +4,7 @@
 // account-state proof excludes subsequent mutations. NEVER authorize signing here.
 import {readFileSync} from "node:fs";
 import {isAbsolute} from "node:path";
-import {Cell,loadShardAccount} from "@ton/core";
+import {Cell,loadAccount} from "@ton/core";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {verifyTestnetShardAccount} from "./v3-testnet-shard-proof.mjs";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
@@ -46,18 +46,17 @@ export function verifyVaultPostStateAtAuthenticatedTransaction({
   throw Error("Vault account BOC size out of bounds");
  const roots=Cell.fromBoc(bytes);
  if(roots.length!==1||roots[0].isExotic)
-  throw Error("One ordinary Vault ShardAccount root required");
+  throw Error("One ordinary Vault Account root required");
  const committed=transaction.stateUpdate?.newHash;
  if(!Buffer.isBuffer(committed)||committed.length!==32||
     !roots[0].hash().equals(committed))
-  throw Error("Vault ShardAccount BOC differs from authenticated transaction post-state");
+  throw Error("Vault Account BOC differs from authenticated transaction post-state");
  const accountSlice=roots[0].beginParse();
- const shardAccount=loadShardAccount(accountSlice);
+ // Account TL-B is account$1 followed by MsgAddressInt + storage.
+ // loadAccount() expects the account$1 presence bit to be consumed.
+ if(!accountSlice.loadBit())throw Error("Authenticated Vault Account absent");
+ const account=loadAccount(accountSlice);
  accountSlice.endParse();
- const account=shardAccount.account;
- if(shardAccount.lastTransactionHash!==BigInt("0x"+proof.transactionHash)||
-    shardAccount.lastTransactionLt!==BigInt(proof.transactionLt))
-  throw Error("Vault ShardAccount last transaction differs from authenticated dispatch");
  if(!account||account.addr.toRawString()!==s.vault||
     account.storage.state.type!=="active"||
     !account.storage.state.state?.code||

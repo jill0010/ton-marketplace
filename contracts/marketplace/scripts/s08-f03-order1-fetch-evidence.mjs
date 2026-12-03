@@ -6,7 +6,7 @@ import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,existsSync,chmod
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
-import {Address,Cell,beginCell,storeShardAccount,loadShardAccount,loadShardStateUnsplit} from "@ton/core";
+import {Address,Cell,beginCell,storeAccount,loadAccount,loadShardStateUnsplit} from "@ton/core";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
 import {verifyRefundShardDescriptor} from "./v3-testnet-mc-shard-descriptor.mjs";
@@ -125,7 +125,7 @@ export function extractVaultPoststateFromShardState({shardStateBytes,shardBlockB
     leaf.lastTransactionHash.toString(16).padStart(64,"0")!==HASH||
     leaf.lastTransactionLt!==BigInt(LT))
   throw Error("Vault account or transaction not committed in historical ShardState");
- const account=beginCell().store(storeShardAccount(leaf)).endCell();
+ const account=beginCell().storeBit(true).store(storeAccount(leaf.account)).endCell();
  if(!Buffer.isBuffer(expectedHash)||expectedHash.length!==32||
     !account.hash().equals(expectedHash))
   throw Error("ShardState Vault Account differs from dispatch HASH_UPDATE post-state");
@@ -147,11 +147,10 @@ export function recoverVaultAccountCellFromAuthenticatedBlock(shardBlockBytes,ex
   if(seen.size>200000)throw Error("Bounded authenticated shard inspection exceeded");
   if(!cell.isExotic&&cell.hash().equals(expectedHash)){
    const slice=cell.beginParse();
-   const shardAccount=loadShardAccount(slice);slice.endParse();
-   if(shardAccount.account?.addr.toRawString()!==VAULT||
-      shardAccount.account.storage?.state?.type!=="active"||
-      shardAccount.lastTransactionHash!==BigInt("0x"+HASH)||
-      shardAccount.lastTransactionLt!==BigInt(LT))
+   if(!slice.loadBit())throw Error("Vault Account absent");
+   const account=loadAccount(slice);slice.endParse();
+   if(account.addr.toRawString()!==VAULT||
+      account.storage?.state?.type!=="active")
     throw Error("Account preimage identity mismatch");
    return cell.toBoc();
   }
