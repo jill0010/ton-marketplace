@@ -65,7 +65,7 @@ async function review(task){
  });
  if(vaultReview.statementHash!==s.statementHash||
     vaultReview.authenticatedVaultStateAtTransaction!==true||
-    vaultReview.nativeAccountTranscriptContinuityMatched!==true||
+    vaultReview.currentShardMerkleMembershipVerified!==true||
     vaultReview.latestVaultStateVerified!==true||
     vaultReview.authenticatedCurrentShardAccount!==true||
     vaultReview.unchangedThroughAuthenticatedHead!==true||
