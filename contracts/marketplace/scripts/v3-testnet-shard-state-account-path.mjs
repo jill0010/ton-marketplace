@@ -53,7 +53,7 @@ export function verifyVaultShardStateMerklePath({
     !value.account.storage.state.state?.code||
     !value.account.storage.state.state?.data)
   throw Error("Active Vault ShardAccount not present at requested dictionary key");
- const reconstructed=beginCell().store(storeAccount(value.account)).endCell();
+ const reconstructed=beginCell().storeBit(true).store(storeAccount(value.account)).endCell();
  const accountHash=reconstructed.hash().toString("hex");
  if(accountHash!==expectedAccountHash||
     value.account.storage.state.state.code.hash().toString("hex")!==expectedCodeHash)
