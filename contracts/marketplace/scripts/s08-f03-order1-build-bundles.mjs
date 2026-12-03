@@ -32,11 +32,16 @@ const bundles=enrollment.roles.map((r,i)=>{
  vaultProof:{policy,expectedCodeHash:r.expectedCodeHash,proof:{...anchor,transactionHash:expected.dispatchTransactionHash,transactionLt:evidence.dispatch.lt},local:{...local,blockFile,accountBocFile}}};
 });
 const signerBundles=bundles.slice(0,3),settlementBundle=bundles[3];
-const fields=deriveTestnetReviewCandidate({expected,signerBundles});
-const task=prepareTestnetReviewTask({fields,expected});
+// Historical read-only checks do not issue signatures or enqueue a task.
+// Each check gets a fresh unsigned statement over the same pinned facts.
+// Never reuse a statement after a slow archival network query.
+function freshHistoricalStatement(){
+ const fields=deriveTestnetReviewCandidate({expected,signerBundles});
+ return prepareTestnetReviewTask({fields,expected}).statementBoc;
+}
 for(const b of bundles){
- const review=verifyLocalAutomaticReview({statementBoc:task.statementBoc,...b,signerIndex:b.policy.signerIndex});
- const state=verifyVaultPostStateAtAuthenticatedTransaction({statementBoc:task.statementBoc,...b.vaultProof});
+ const review=verifyLocalAutomaticReview({statementBoc:freshHistoricalStatement(),...b,signerIndex:b.policy.signerIndex});
+ const state=verifyVaultPostStateAtAuthenticatedTransaction({statementBoc:freshHistoricalStatement(),...b.vaultProof});
  if(!review.cryptographicEvidenceVerified||!state.storageMatched)throw Error("Proof rejected");
 }
 writeFileSync(output,JSON.stringify({expected,signerBundles,settlementBundle},null,2)+"\n",{flag:"wx",mode:0o600});
