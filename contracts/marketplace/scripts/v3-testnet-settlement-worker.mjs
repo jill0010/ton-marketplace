@@ -1,7 +1,8 @@
 // S08 F03 testnet-only quorum assembler.
 // Assembly is safe to automate; broadcasting requires separate authenticated
 // account state, authorized testnet wallet and idempotent submission service.
-import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,existsSync} from "node:fs";
+import {processTestnetSettlementInbox} from "./v3-testnet-settlement-task-inbox.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {assembleValidatedTestnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
 
@@ -12,6 +13,8 @@ if(cfg.networkGlobalId!==-3||cfg.mode!=="assemble-only")
 const token=process.env.V3_RELAY_ADMIN_TOKEN;
 if(!token||token.length<32)throw Error("Missing relay admin token");
 const out="/var/lib/ton-v3-testnet-settlement";
+const producerPolicyPath="/etc/ton-v3-testnet-settlement/producer.json";
+const producerInbox=out+"/inbox";
 mkdirSync(out,{recursive:true,mode:0o700});
 async function call(path,body){
  const res=await fetch("http://127.0.0.1:8787"+path,{
@@ -42,6 +45,20 @@ async function assemble(id){
 }
 for(;;){
  try{
+  // One resident worker handles both unsigned candidate production and
+  // already quorum-signed settlement assembly. No new systemd service needed.
+  // The optional producer policy is local operator-owned; never derive
+  // Vault, beneficiary, or transaction commitments from relay responses.
+  if(existsSync(producerPolicyPath)){
+   const producerPolicy=JSON.parse(readFileSync(producerPolicyPath,"utf8"));
+   const results=await processTestnetSettlementInbox({
+    inbox:producerInbox,policy:producerPolicy,token
+   });
+   for(const result of results){
+    if(!result.queued)console.error("Candidate rejected",result.orderId,result.error);
+    else if(!result.duplicate)console.log("Unsigned testnet candidate queued",result.orderId);
+   }
+  }
   const {tasks}=await call("/ready");
   if(!Array.isArray(tasks))throw Error("Unexpected ready task list");
   for(const t of tasks){
