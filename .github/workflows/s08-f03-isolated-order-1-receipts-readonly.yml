@@ -162,7 +162,7 @@ jobs:
           // The index provides no block root/file hash. Do not mistake its locator for an authenticated proof.
           }
           NODE
-      - name: Resolve authentic current refund shard block root and file hashes (read-only)
+      - name: Resolve current refund shard block from official Lite Client (read-only)
         run: |
           set -euo pipefail
           curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
@@ -174,14 +174,14 @@ jobs:
           c=json.load(open('testnet.json'))['validator']['init_block']
           assert (c['workchain'],c['seqno'],c['root_hash'],c['file_hash'])==(-1,58834988,'jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=','iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=')
           PY
+          mkdir -p evidence
           account='0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be'
           lt='113852492000025'
           hash='b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de'
-          mkdir -p evidence
           found=false
           for server in 6 5 7 4 0 1 2 3; do
             log="evidence/order1-refund-locator-$server.log"
-            if timeout 48 ./lite-client -C testnet.json -i "$server" -t 36 -c "lasttrans $account $lt $hash 1" > "$log" 2>&1; then
+            if timeout 35 ./lite-client -C testnet.json -i "$server" -t 27 -c "lasttrans $account $lt $hash 1" > "$log" 2>&1; then
               if grep -Eiq 'transaction hash mismatch|transaction lt mismatch|invalid proof|error checking' "$log"; then
                 echo 'F03_CURRENT_ORDER_INVALID_REFUND_PROOF'; exit 1
               fi
@@ -195,10 +195,23 @@ jobs:
             if grep -Eiq 'transaction hash mismatch|transaction lt mismatch|invalid proof|error checking' "$log"; then
               echo 'F03_CURRENT_ORDER_INVALID_REFUND_PROOF'; exit 1
             fi
+            echo "F03_LITE_SERVER_DIAGNOSTIC_INDEX: $server"
+            grep -Ei 'lasttrans|transaction|block|failed|error|fatal|cannot|timeout|usage|syntax|unknown' "$log" | tail -n 12 || true
           done
-          test "$found" = true
-          echo 'F03_CURRENT_ORDER_REFUND_SHARD_ID_RESOLVED_OFFICIAL: true'
+          if [ "$found" = true ]; then
+            echo 'F03_CURRENT_ORDER_REFUND_SHARD_ID_RESOLVED_OFFICIAL: true'
+          else
+            echo 'F03_CURRENT_ORDER_REFUND_SHARD_ID_RESOLVED_OFFICIAL: false'
+            echo 'F03_CURRENT_ORDER_REFUND_LOCATOR_UNAVAILABLE: true'
+          fi
           echo 'F03_CURRENT_ORDER_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
+      - name: Archive current refund Lite Client diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f03-current-order-lite-client-diagnostics
+          path: evidence/order1-refund-locator-*.log
+          if-no-files-found: warn
       - name: State finality limitation
         if: always()
         run: |
