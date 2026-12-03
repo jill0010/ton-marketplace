@@ -6,7 +6,7 @@ import {join} from "node:path";
 import {processTestnetSettlementInbox,importTestnetReviewCandidate} from "./v3-testnet-settlement-task-inbox.mjs";
 
 const token="testnet-admin-"+"x".repeat(40);
-const policy={networkGlobalId:-3,mode:"review-task-producer",orders:{"12":{orderId:"12"}}};
+const policy={networkGlobalId:-3,mode:"review-task-producer",orders:{"12":{networkGlobalId:-3,marketplace:"0:"+"11".repeat(32),vault:"0:"+"22".repeat(32),orderId:"12"}}};
 const candidate={kind:"testnet-settlement-candidate/v1",fields:{orderId:"12",expiresAt:Math.floor(Date.now()/1000)+600}};
 
 test("inbox forwards pinned candidate to unsigned relay enqueue without local signer files",async()=>{
