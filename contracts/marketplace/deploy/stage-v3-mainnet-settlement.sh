@@ -50,6 +50,11 @@ if test ! -f /etc/ton-v3-mainnet-settlement/config.json; then
     '{"networkGlobalId":-239,"mode":"assemble-only","marketplace":"REPLACE_WITH_PINNED_RAW_ADDRESS","epoch":0,"trustedKeys":[]}' \
     > /etc/ton-v3-mainnet-settlement/config.json
 fi
+if test ! -f /etc/ton-v3-mainnet-relay/public-keys.json; then
+  printf '%s\n' '[]' > /etc/ton-v3-mainnet-relay/public-keys.json
+fi
+chown ton-v3-mainnet-relay:ton-v3-mainnet-relay /etc/ton-v3-mainnet-relay/public-keys.json
+chmod 0600 /etc/ton-v3-mainnet-relay/public-keys.json
 for unit in relay settlement; do
   dir="/etc/ton-v3-mainnet-$unit"
   file="$dir/runtime.env"
