@@ -23,6 +23,27 @@ export async function reconcileMainnetOnce({ url, anonKey, token, fetcher = fetc
   }
   if (typeof anonKey !== "string" || anonKey.length < 20 ||
       typeof token !== "string" || token.length < 32) throw Error("Missing observer configuration");
+  // Ingest only already-existing, successful on-chain buys before reconciliation.
+  // Both calls are scoped read-only observations, never wallet submission.
+  const indexEndpoint = new URL(endpoint.toString());
+  indexEndpoint.pathname = "/functions/v1/admin-index-v3-mainnet-orders";
+  const indexed = await fetcher(indexEndpoint.toString(), {
+    method: "POST",
+    headers: {
+      "content-type": "application/json", apikey: anonKey,
+      authorization: "Bearer " + anonKey, "x-v3-reconcile-token": token,
+    },
+    body: JSON.stringify({ mode: "index" }), redirect: "error",
+    signal: AbortSignal.timeout(25000),
+  });
+  if (!indexed.ok) throw Error("Mainnet discovery HTTP " + indexed.status);
+  const index = await indexed.json();
+  if (index?.success !== true || index.maySign !== false || index.mayBroadcast !== false ||
+      !Number.isInteger(index.scanned) || index.scanned < 0 || index.scanned > 5 ||
+      !Number.isInteger(index.inserted) || index.inserted < 0 || index.inserted > index.scanned ||
+      !Number.isInteger(index.receipts) || index.receipts < 0 || index.receipts > index.scanned) {
+    throw Error("Invalid Mainnet order discovery response");
+  }
   const response = await fetcher(endpoint.toString(), {
     method: "POST",
     headers: {
@@ -40,7 +61,7 @@ export async function reconcileMainnetOnce({ url, anonKey, token, fetcher = fetc
       !Number.isInteger(data.persisted) || data.persisted < 0 || data.persisted > data.found) {
     throw Error("Invalid Mainnet observer response");
   }
-  return Object.freeze({ scanned: data.scanned, found: data.found, persisted: data.persisted,
+  return Object.freeze({ discovered: index.scanned, ordersCreated: index.inserted, scanned: data.scanned, found: data.found, persisted: data.persisted,
     maySign: false, mayBroadcast: false });
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

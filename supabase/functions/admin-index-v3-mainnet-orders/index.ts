@@ -1,0 +1,222 @@
+// S09: discover existing, successful TON Mainnet V3 purchases and register
+// chain-anchored order mirrors. Observation only: never sign, send, or finalize.
+import { Address, Cell } from "npm:@ton/core@0.63.1";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { observeMarketplaceV2Buys } from "../_shared/marketplace-v2-chain-observation.ts";
+import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-getter.ts";
+
+type StackEntry = Record<string, unknown>;
+type Observation = ReturnType<typeof observeMarketplaceV2Buys>[number];
+type ProductRow = {
+  id: string; price: string | number; currency: string;
+  product_metadata: Record<string, unknown> | null;
+  marketplace_contract_address: string | null;
+  marketplace_product_id: string | number | null;
+  nft_item_address: string | null;
+};
+const MARKETPLACE_RPC = "https://toncenter.com/api/v3/";
+function reply(code: number, payload: Record<string, unknown>): Response {
+  return Response.json(payload, { status: code, headers: { "cache-control": "no-store" } });
+}
+async function tokenMatches(given: string | null, secret: string | undefined) {
+  if (!given || !secret || given.length < 32 || secret.length < 32 ||
+      given.length > 256 || secret.length > 256) return false;
+  const text = new TextEncoder();
+  const [a, b] = await Promise.all([given, secret].map(x => crypto.subtle.digest("SHA-256", text.encode(x))));
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  let mismatch = 0;
+  for (let i = 0; i < x.length; i++) mismatch |= x[i] ^ y[i];
+  return mismatch === 0;
+}
+function positiveUint64(input: string): bigint {
+  if (!/^[1-9][0-9]{0,19}$/.test(input) || BigInt(input) > 0xffff_ffff_ffff_ffffn) {
+    throw Error("Invalid positive uint64");
+  }
+  return BigInt(input);
+}
+function tvmUnsigned(entry: unknown): bigint {
+  const x = entry as StackEntry | null;
+  if (!x || x.type !== "num" || typeof x.value !== "string" ||
+      !(/^(?:0|[1-9][0-9]*)$/.test(x.value) || /^0x[0-9a-f]+$/i.test(x.value))) {
+    throw Error("Invalid unsigned TVM number");
+  }
+  return BigInt(x.value);
+}
+function tvmAddress(entry: unknown): string {
+  const x = entry as StackEntry | null;
+  const encoded = x?.cell ?? x?.value;
+  if (x?.type !== "slice" || typeof encoded !== "string" ||
+      encoded.length > 4096 || !/^[a-z0-9+/]+={0,2}$/i.test(encoded)) throw Error("Invalid TVM address slice");
+  const slice = Cell.fromBase64(encoded).beginParse();
+  const address = slice.loadAddress();
+  if (slice.remainingBits || slice.remainingRefs || address.workChain !== 0) throw Error("Invalid account address");
+  return address.toRawString().toLowerCase();
+}
+function nanos(amount: string | number): bigint {
+  const raw = String(amount);
+  if (!/^(0|[1-9][0-9]*)(?:\.[0-9]{1,9})?$/.test(raw)) throw Error("Invalid product price precision");
+  const [whole, fraction = ""] = raw.split(".");
+  return BigInt(whole) * 1000000000n + BigInt((fraction + "000000000").slice(0, 9));
+}
+async function mainnetRpc(path: string, key: string, request?: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const result = await fetch(MARKETPLACE_RPC + path, {
+    method: request ? "POST" : "GET",
+    headers: { "accept": "application/json", "x-api-key": key,
+      ...(request ? { "content-type": "application/json" } : {}) },
+    body: request ? JSON.stringify(request) : undefined,
+    redirect: "error", signal: AbortSignal.timeout(9000),
+  });
+  if (!result.ok) throw Error("Mainnet RPC unavailable");
+  const data: unknown = await result.json();
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Invalid RPC payload");
+  return data as Record<string, unknown>;
+}
+async function getter(marketplace: string, key: string, method: string, id?: string): Promise<StackEntry[]> {
+  const payload = await mainnetRpc("runGetMethod", key, {
+    address: marketplace, method, stack: id === undefined ? [] : [{ type: "num", value: id }],
+  });
+  return extractV3TestnetGetterStack(payload, method === "productV2" ? 11 : 8);
+}
+function oneNumber(stack: StackEntry[]): bigint {
+  if (stack.length !== 1) throw Error("Unexpected getter result");
+  return tvmUnsigned(stack[0]);
+}
+function productFields(stack: StackEntry[]): StackEntry[] {
+  if (stack.length === 10 || stack.length === 11) return stack.slice(0, 10);
+  const value = stack[0] as { type?: unknown; items?: unknown } | undefined;
+  if (stack.length === 1 && value?.type === "tuple" && Array.isArray(value.items) && value.items.length === 10) {
+    return value.items as StackEntry[];
+  }
+  throw Error("Unsupported V3 product getter structure");
+}
+function matchesProduct(row: ProductRow, observed: Observation, marketplace: string): boolean {
+  const m = row.product_metadata ?? {};
+  if (row.currency !== "TON" ||
+      String(m.v3_mainnet_product_id ?? "") !== observed.productId ||
+      typeof m.v3_mainnet_marketplace_address !== "string" ||
+      !Address.parse(m.v3_mainnet_marketplace_address).equals(Address.parse(marketplace)) ||
+      (row.marketplace_contract_address &&
+        !Address.parse(row.marketplace_contract_address).equals(Address.parse(marketplace))) ||
+      (row.marketplace_product_id != null &&
+        String(row.marketplace_product_id) !== observed.productId) ||
+      nanos(row.price).toString() !== observed.expectedPriceNano) return false;
+  return true;
+}
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return reply(405, { success: false });
+  if (req.headers.get("origin")) return reply(403, { success: false });
+  if (!await tokenMatches(req.headers.get("x-v3-reconcile-token"),
+      Deno.env.get("V3_MAINNET_RECONCILE_TOKEN"))) return reply(403, { success: false });
+  try {
+    const body: unknown = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        Object.keys(body).length !== 1 || (body as { mode?: unknown }).mode !== "index") {
+      return reply(400, { success: false, error: "Expected exact index request" });
+    }
+    const url = Deno.env.get("SUPABASE_URL");
+    const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const key = Deno.env.get("TONCENTER_MAINNET_API_KEY");
+    const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
+    if (!url || !service || !key || !configured ||
+        !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured) ||
+        Address.parseFriendly(configured).isTestOnly) {
+      return reply(503, { success: false, error: "Mainnet observer not configured" });
+    }
+    const marketplace = Address.parse(configured).toRawString().toLowerCase();
+    if (!/^0:[0-9a-f]{64}$/.test(marketplace)) throw Error("Wrong workchain");
+    const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    const query = new URLSearchParams({ account: marketplace, limit: "100", sort: "desc" });
+    const payload = await mainnetRpc("transactions?" + query, key);
+    if (!Array.isArray(payload.transactions)) throw Error("Unexpected Mainnet transaction page");
+    const purchases = observeMarketplaceV2Buys(payload.transactions, marketplace);
+    if (purchases.length === 0) return reply(200, {
+      success: true, scanned: 0, inserted: 0, receipts: 0,
+      pageLimited: true, maySign: false, mayBroadcast: false,
+    });
+    const { data: listings, error: listingError } = await admin.from("products")
+      .select("id,price,currency,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
+      .eq("delivery_mode", "escrow").in("status", ["listed", "sold"]).limit(501);
+    if (listingError || !listings || listings.length > 500) throw Error("Product catalog unavailable or exceeds indexer bound");
+    const rows = listings as ProductRow[];
+    const escrow = await getter(marketplace, key, "escrowV2");
+    if (escrow.length !== 1) throw Error("Missing immutable escrow binding");
+    const escrowRaw = tvmAddress(escrow[0]);
+    let inserted = 0, receipts = 0, inspected = 0;
+    const seen = new Set<string>();
+    for (const observed of purchases) {
+      const id = observed.productId;
+      if (seen.has(id)) throw Error("Ambiguous purchases for one Mainnet product");
+      seen.add(id);
+      const matches = rows.filter(row => matchesProduct(row, observed, marketplace));
+      if (!matches.length) continue;
+      if (matches.length !== 1) throw Error("Duplicate catalog bindings for Mainnet product");
+      const listing = matches[0];
+      const [orderResult, statusResult, productResult] = await Promise.all([
+        getter(marketplace, key, "orderIdForProductV2", id),
+        getter(marketplace, key, "productStatusV2", id),
+        getter(marketplace, key, "productV2", id),
+      ]);
+      const orderId = oneNumber(orderResult), status = oneNumber(statusResult);
+      positiveUint64(orderId.toString());
+      if (![3n, 5n].includes(status)) throw Error("Observed purchase has invalid chain state");
+      const fields = productFields(productResult);
+      if (tvmUnsigned(fields[0]) !== positiveUint64(id) ||
+          tvmUnsigned(fields[3]).toString() !== observed.expectedPriceNano ||
+          tvmUnsigned(fields[7]) !== status) throw Error("Mainnet chain listing differs from buy");
+      const seller = tvmAddress(fields[1]), nftItem = tvmAddress(fields[2]);
+      const expectedNft = listing.nft_item_address ?? listing.product_metadata?.nft_item_address;
+      if (typeof expectedNft !== "string" ||
+          !Address.parse(expectedNft).equals(Address.parse(nftItem)) ||
+          seller === observed.buyerRaw || escrowRaw === observed.buyerRaw ||
+          escrowRaw === seller || escrowRaw === nftItem) throw Error("Mainnet NFT or buyer/seller identity conflict");
+      const values = {
+        network_global_id: -239, marketplace_raw: marketplace,
+        chain_order_id: orderId.toString(), chain_product_id: id,
+        payment_query_id: observed.paymentQueryId, buyer_wallet_raw: observed.buyerRaw,
+        seller_wallet_raw: seller, nft_item_raw: nftItem, escrow_raw: escrowRaw,
+        price_nano: observed.expectedPriceNano, reserve_nano: "200000000",
+      };
+      const lookup = () => admin.from("marketplace_v3_mainnet_orders")
+        .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,escrow_raw,price_nano,reserve_nano")
+        .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
+        .eq("chain_product_id", id).maybeSingle();
+      let { data: existing, error } = await lookup();
+      if (error) throw Error("Unable to read Mainnet order binding");
+      if (!existing) {
+        const created = await admin.from("marketplace_v3_mainnet_orders").insert(values)
+          .select("id").single();
+        if (created.error && created.error.code !== "23505") throw Error("Mainnet order insertion failed");
+        if (!created.error) { inserted++; existing = { ...values, id: created.data.id }; }
+        else {
+          const again = await lookup();
+          if (again.error || !again.data) throw Error("Mainnet order concurrent insertion unresolved");
+          existing = again.data;
+        }
+      }
+      for (const [field, val] of Object.entries(values)) {
+        if (String((existing as Record<string, unknown>)[field]) !== String(val)) {
+          throw Error("Mainnet order immutable identity conflict: " + field);
+        }
+      }
+      const saved = await admin.from("marketplace_v3_mainnet_receipts").insert({
+        order_id: existing.id, evidence_kind: "payment_inbound",
+        account_raw: marketplace, tx_hash: observed.marketplaceTransactionHash,
+        message_hash: observed.inboundMessageHash, lt: observed.transactionLt,
+        query_id: observed.paymentQueryId,
+        amount_nano: observed.totalPaymentNano, tx_success: true,
+        recipient_finalized: false, block_seqno: observed.masterchainBlockSeqno,
+      });
+      if (saved.error && saved.error.code !== "23505") throw Error("Mainnet buy receipt insertion failed");
+      if (!saved.error) receipts++;
+      inspected++;
+      if (inspected >= 5) break;
+    }
+    return reply(200, {
+      success: true, scanned: inspected, inserted, receipts,
+      pageLimited: true, maySign: false, mayBroadcast: false,
+      state: "observed_unfinalized",
+    });
+  } catch {
+    return reply(502, { success: false, error: "Mainnet order discovery unavailable or inconsistent" });
+  }
+});
