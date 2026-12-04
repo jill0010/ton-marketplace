@@ -148,6 +148,9 @@ jobs:
       - name: Verify S09 Mainnet 3/3 settlement worker and durable assembly (offline)
         run: node --test contracts/marketplace/scripts/v3-mainnet-settlement-worker.test.mjs
 
+      - name: Verify S09 buyer-bound Mainnet order tracking
+        run: node --test scripts/test-v3-mainnet-buyer-order-binding.mjs
+
       - name: Verify S09 Mainnet order index Data API compatibility
         run: node --test scripts/test-v3-mainnet-order-index-compat.mjs
 

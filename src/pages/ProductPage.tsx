@@ -793,18 +793,32 @@ export function ProductPage() {
       }
       const status = observation.productStatus?.toString() ?? "unknown"
       const reserve = observation.reserveStatus?.toString() ?? "unknown"
+      const buyerWallet = tonConnectUI.wallet
+      if (!buyerWallet || buyerWallet.account.chain !== "-239") {
+        setV3MainnetOrderWatching(false)
+        setV3MainnetOrderMessage(t(
+          "Connect your Mainnet wallet to view the buyer-specific order progress.",
+          "请连接主网钱包以查看与该买家对应的订单进度。"
+        ))
+        return
+      }
+      const buyerAddress = Address.parse(buyerWallet.account.address)
+      if (buyerAddress.workChain !== 0) throw new Error("Unexpected connected wallet workchain")
       // An indexed order is a server-observed projection, not an instruction to
       // pay or an independent finality proof. Compare its immutable IDs against
       // the live on-chain getter before showing customer-facing progress.
       const { data: mirror, error: mirrorError } = await supabase.functions.invoke(
         "marketplace-v3-mainnet-order-status",
-        { body: { product_id: productId.toString(10), marketplace_address: mainnetAddress } }
+        { body: { product_id: productId.toString(10), marketplace_address: mainnetAddress,
+          buyer_address: buyerAddress.toRawString() } }
       )
-      if (observationEpoch !== v3ObservationEpoch.current) return
+      if (observationEpoch !== v3ObservationEpoch.current ||
+          !tonConnectUI.wallet?.account.address ||
+          !Address.parse(tonConnectUI.wallet.account.address).equals(buyerAddress)) return
       let completed = false
       let progress = t(
-        "The Mainnet order index is unavailable or has not observed this transaction.",
-        "主网订单索引暂不可用，或尚未观察到这笔交易。"
+        "No indexed purchase for this connected wallet, or the Mainnet order index is unavailable.",
+        "当前钱包没有已索引的购买订单，或主网订单索引暂不可用。"
       )
       if (!mirrorError && mirror?.success === true &&
           mirror?.network === "mainnet" && mirror?.maySign === false &&

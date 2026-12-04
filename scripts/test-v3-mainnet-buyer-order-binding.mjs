@@ -1,0 +1,20 @@
+import {readFileSync} from "node:fs";
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const edge=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-order-status/index.ts",import.meta.url),"utf8");
+const page=readFileSync(new URL("../src/pages/ProductPage.tsx",import.meta.url),"utf8");
+
+test("S09 order view matches Mainnet buyer and selected Marketplace product",()=>{
+ assert.match(edge,/Object\.keys\(body\)\.length !== 3/);
+ assert.match(edge,/\.eq\("buyer_wallet_raw", buyerRaw\)/);
+ assert.match(edge,/\.eq\("chain_product_id", body\.product_id\)/);
+ assert.match(edge,/data\.buyer_wallet_raw !== buyerRaw/);
+ assert.match(edge,/maySign: false, mayBroadcast: false/);
+});
+test("S09 customer page requests buyer-bound read-only order status",()=>{
+ assert.match(page,/buyer_address: buyerAddress\.toRawString\(\)/);
+ assert.match(page,/buyerWallet\.account\.chain !== "-239"/);
+ assert.match(page,/buyer-specific order progress/);
+ assert.match(page,/!Address\.parse\(tonConnectUI\.wallet\.account\.address\)\.equals\(buyerAddress\)/);
+});

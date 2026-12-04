@@ -48,8 +48,9 @@ Deno.serve(async (req: Request) => {
       return respond(origin, 400, { success: false });
     }
     const body = input as Record<string, unknown>;
-    if (Object.keys(body).length !== 2 || typeof body.product_id !== "string" ||
+    if (Object.keys(body).length !== 3 || typeof body.product_id !== "string" ||
         typeof body.marketplace_address !== "string" ||
+        typeof body.buyer_address !== "string" || body.buyer_address.length > 128 ||
         !/^[1-9][0-9]{0,19}$/.test(body.product_id) ||
         BigInt(body.product_id) > MAX_UINT64 ||
         body.marketplace_address.length > 128) {
@@ -59,14 +60,22 @@ Deno.serve(async (req: Request) => {
     if (!Address.parse(body.marketplace_address).equals(expected)) {
       return respond(origin, 404, { success: false });
     }
+    // This is a display-only query. A supplied wallet address is not a proof
+    // of wallet ownership and must never authorize settlement or transfers.
+    // Match the indexed buyer to avoid returning unrelated orders in ordinary
+    // product-page browsing. No service-role fields are exposed.
+    const buyer = Address.parse(body.buyer_address);
+    if (buyer.workChain !== 0) return respond(origin, 400, { success: false });
+    const buyerRaw = buyer.toRawString().toLowerCase();
     const admin = createClient(url, service, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
-      .select("network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
+      .select("network_global_id,marketplace_raw,chain_order_id,chain_product_id,buyer_wallet_raw,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
       .eq("network_global_id", -239)
       .eq("marketplace_raw", expected.toRawString().toLowerCase())
       .eq("chain_product_id", body.product_id)
+      .eq("buyer_wallet_raw", buyerRaw)
       .maybeSingle();
     if (error) throw Error("Order projection unavailable");
     if (!data) return respond(origin, 200, {
@@ -75,6 +84,7 @@ Deno.serve(async (req: Request) => {
     });
     if (data.network_global_id !== -239 ||
         data.marketplace_raw !== expected.toRawString().toLowerCase() ||
+        data.buyer_wallet_raw !== buyerRaw ||
         String(data.chain_product_id) !== body.product_id ||
         !/^[1-9][0-9]{0,19}$/.test(String(data.chain_order_id)) ||
         !["unverified","observed","finalized","rejected","manual_review"].includes(String(data.payment_state)) ||
