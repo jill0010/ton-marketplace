@@ -79,17 +79,27 @@ Deno.serve(async (req: Request) => {
     // Operator-controlled release flag for production checkout.
     // Read-only RPC configuration alone never enables customer payments.
     // Client purchase must pass this gate again immediately before wallet send.
+    // Opening customer payments is a separate S09 production action, not
+    // implied by successful code builds or enabling the signer relay.
+    // Require all settlement components to have explicit deployment identities.
+    const configuredVault = Deno.env.get("V3_MAINNET_VAULT_ADDRESS");
+    const configuredCoordinator = Deno.env.get("V3_MAINNET_COORDINATOR_ADDRESS");
+    const configuredEscrow = Deno.env.get("V3_MAINNET_ESCROW_ADDRESS");
+    const configuredTreasury = Deno.env.get("V3_MAINNET_TREASURY_ADDRESS");
+    const validMainnetAddress = (value: string | undefined): boolean => {
+      if (!value || !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(value)) return false;
+      try {
+        const account = Address.parseFriendly(value);
+        return !account.isTestOnly && account.address.workChain === 0;
+      } catch { return false; }
+    };
+    const identityValues = [configuredVault, configuredCoordinator, configuredEscrow, configuredTreasury];
+    const pinnedProduction = identityValues.every(validMainnetAddress) &&
+      new Set(identityValues.map(value => Address.parse(value!).toRawString())).size === identityValues.length;
     const releaseCheck = Deno.env.get("V3_MAINNET_CUSTOMER_PURCHASE_ENABLED") === "true" &&
-      Deno.env.get("V3_MAINNET_RELEASE_APPROVED") === "true";
-    if (releaseCheck) {
-      // Deployment metadata must be explicitly pinned when checkout opens.
-      // A missing production Vault prevents accidental release.
-      const vault = Deno.env.get("V3_MAINNET_VAULT_ADDRESS");
-      if (!vault || !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(vault) ||
-          Address.parseFriendly(vault).isTestOnly) {
-        return reply(origin, 503, {success:false,error:"Production checkout release incomplete"});
-      }
-    }
+      Deno.env.get("V3_MAINNET_RELEASE_APPROVED") === "true" &&
+      Deno.env.get("V3_MAINNET_S09_ACCEPTANCE_PASSED") === "true" &&
+      pinnedProduction;
     const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
     const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY");
     if (!configured || !apiKey) {
@@ -102,6 +112,10 @@ Deno.serve(async (req: Request) => {
     }
     const marketplace = Address.parse(configured);
     if (marketplace.workChain !== 0) throw new Error("Invalid configured Mainnet contract");
+    // A Marketplace must never share its account with an escrow, Vault,
+    // coordinator or treasury. Do not release an unbound or copied deployment.
+    const checkoutAllowed = releaseCheck &&
+      !identityValues.some(value => Address.parse(value!).equals(marketplace));
     const lengthHeader = req.headers.get("content-length");
     if (lengthHeader && (!/^[0-9]+$/.test(lengthHeader) ||
         Number(lengthHeader) > MAX_BODY_BYTES)) {
@@ -147,7 +161,7 @@ Deno.serve(async (req: Request) => {
         return reply(origin, 400, {success:false,error:"Unexpected checkout status fields"});
       }
       return reply(origin, 200, {
-        success:true,network:"mainnet",checkout_enabled:releaseCheck,
+        success:true,network:"mainnet",checkout_enabled:checkoutAllowed,
         maySign:false,mayBroadcast:false,
       });
     }

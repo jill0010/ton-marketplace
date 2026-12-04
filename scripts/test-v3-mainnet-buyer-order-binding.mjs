@@ -32,7 +32,11 @@ test("S09 customer checkout release is server-gated and checked before wallet su
  const readOnly=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
  assert.match(readOnly,/V3_MAINNET_CUSTOMER_PURCHASE_ENABLED/);
  assert.match(readOnly,/V3_MAINNET_RELEASE_APPROVED/);
- assert.match(readOnly,/checkout_enabled:releaseCheck/);
+ assert.match(readOnly,/checkout_enabled:checkoutAllowed/);
+ assert.match(readOnly,/V3_MAINNET_S09_ACCEPTANCE_PASSED/);
+ assert.match(readOnly,/V3_MAINNET_COORDINATOR_ADDRESS/);
+ assert.match(readOnly,/V3_MAINNET_ESCROW_ADDRESS/);
+ assert.match(readOnly,/pinnedProduction/);
  assert.match(page,/release\.checkout_enabled !== true/);
  assert.match(page,/!v3MainnetReleaseRef\.current/);
 });
