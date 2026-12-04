@@ -191,15 +191,24 @@ Deno.serve(async req => {
     // Preserve only the unfinalized observed phase. Never infer finality
     // or delivery from a TON Center transaction page.
     if (order.payment_state === "unverified") {
-      const { error: phaseError } = await admin.from("marketplace_v3_mainnet_orders")
+      const { data: updated, error: phaseError } = await admin.from("marketplace_v3_mainnet_orders")
         .update({
           payment_state: "observed",
           payment_tx_hash: evidence.paymentTxHash,
           updated_at: new Date().toISOString(),
         }).eq("id", String(order.id))
         .eq("network_global_id", -239).eq("payment_state", "unverified")
-        .is("payment_tx_hash", null);
+        .is("payment_tx_hash", null).select("id");
       if (phaseError) throw Error("Unable to preserve Mainnet observed payment phase");
+      if (updated?.length === 0) {
+        const reread = await admin.from("marketplace_v3_mainnet_orders")
+          .select("payment_state,payment_tx_hash").eq("id", String(order.id)).single();
+        if (reread.error ||
+            !["observed", "finalized"].includes(String(reread.data?.payment_state)) ||
+            reread.data?.payment_tx_hash !== evidence.paymentTxHash) {
+          throw Error("Concurrent Mainnet payment state conflict");
+        }
+      }
     }
     // A separate independently authenticated finality verifier must decide
     // observed -> finalized; receipt observation cannot advance settlement.
