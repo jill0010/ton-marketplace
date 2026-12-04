@@ -34,12 +34,29 @@ if [[ "${1:-}" == "--sync-testnet-runtime" ]]; then
   [[ "$(realpath "$runtime")" == "$runtime" ]] || exit 1
   [[ "$(systemctl show "$unit" -p ActiveState --value)" == inactive ]] || { echo "Stop settlement service before maintenance"; exit 1; }
   systemctl cat "$unit" | grep -F "$runtime:$source_dir" >/dev/null || { echo "Expected bind mapping not found"; exit 1; }
+  # Verify the actual checkout is clean, including staged changes. Never sync
+  # symlink paths or follow a symlink inside the private runtime directory.
   git -C "$repo" diff --quiet HEAD -- contracts/marketplace || { echo "Dirty contract checkout"; exit 1; }
+  git -C "$repo" diff --cached --quiet HEAD -- contracts/marketplace || { echo "Staged contract changes"; exit 1; }
+  [[ ! -L "$runtime" ]] || exit 1
   git -C "$repo" ls-files -z -- contracts/marketplace | while IFS= read -r -d '' file; do
     relative="${file#contracts/marketplace/}"
-    [[ -f "$repo/$file" && ! -L "$repo/$file" ]] || exit 1
+    [[ -f "$repo/$file" && ! -L "$repo/$file" ]] || { echo "Invalid tracked source file"; exit 1; }
+    # A tracked checkout may contain directories absent from the runtime.
+    # Every existing parent and the target itself must be a real path.
+    parent="$runtime"
+    subdir="${relative%/*}"
+    if [[ "$subdir" != "$relative" ]]; then
+      IFS=/ read -r -a parts <<< "$subdir"
+      for part in "${parts[@]}"; do
+        parent="$parent/$part"
+        [[ ! -L "$parent" ]] || { echo "Refusing runtime symlink: $parent"; exit 1; }
+        [[ ! -e "$parent" || -d "$parent" ]] || exit 1
+      done
+    fi
     target="$runtime/$relative"
-    [[ "$(realpath -m "$target")" == "$target" ]] || exit 1
+    [[ ! -L "$target" ]] || { echo "Refusing runtime symlink: $target"; exit 1; }
+    [[ ! -e "$target" || -f "$target" ]] || exit 1
     install -D -m "$(stat -c %a "$repo/$file")" -o root -g ton-v3-testnet-settlement "$repo/$file" "$target"
     cmp -s "$repo/$file" "$target" || exit 1
   done
