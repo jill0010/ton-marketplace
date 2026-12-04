@@ -32,6 +32,8 @@ fun configureGift(escrow: NFTEscrowV2, admin: address, collection: address, code
 
 fun main() {
     assert (env<bool>("V3_MAINNET_COLLECTION_CONFIG_APPROVED") ?? false) throw 401;
+    // Explicit interactive Mainnet approval is mandatory; no testnet replay.
+    assert (env<bool>("V3_MAINNET_GIFT_ADMIN_WALLET_CONFIRMED") ?? false) throw 401;
     val admin = scripts.wallet("deployer");
     assert (admin.address == parseAddress("EQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVA0C7")) throw 401;
     val market = MarketplaceV2 { address: parseAddress("EQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-B8H") };

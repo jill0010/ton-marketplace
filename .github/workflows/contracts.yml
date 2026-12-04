@@ -127,6 +127,7 @@ jobs:
         shell: bash
         env:
           V3_MAINNET_COLLECTION_CONFIG_APPROVED: "false"
+          V3_MAINNET_GIFT_ADMIN_WALLET_CONFIRMED: "false"
         run: |
           set -euo pipefail
           if acton script scripts/configure-v3-mainnet-gift-collections.tolk --net testnet > "$RUNNER_TEMP/mainnet-gift-compile.log" 2>&1; then

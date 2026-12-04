@@ -23,6 +23,7 @@ if [[ "$consent" != "CONFIGURE GIFTS MAINNET" ]]; then
   exit 1
 fi
 export V3_MAINNET_COLLECTION_CONFIG_APPROVED=true
+export V3_MAINNET_GIFT_ADMIN_WALLET_CONFIRMED=true
 acton script scripts/configure-v3-mainnet-gift-collections.tolk --net mainnet --tonconnect || {
   echo 'Configuration interrupted: inspect on-chain state before retrying.' >&2
   exit 1
