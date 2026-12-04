@@ -140,3 +140,15 @@ test("S09 Vault observation updates Mainnet customer settlement phase without de
  assert.match(admin,/finalized: false, maySign: false, mayBroadcast: false/);
  assert.match(page,/mirror\.settlement_state === "finalized"/);
 });
+
+test("S09 buyer completion only follows a consistent finalized order projection",()=>{
+ assert.match(edge,/data\.settlement_state === "observed"/);
+ assert.match(edge,/preparation\?\.stage !== "vault_observed_unfinalized"/);
+ assert.match(edge,/data\.settlement_state === "finalized"/);
+ assert.match(edge,/data\.payment_state !== "finalized"/);
+ assert.match(edge,/data\.nft_delivery_state !== "finalized"/);
+ assert.match(edge,/\["refunded","settled"\]\.includes\(String\(data\.reserve_state\)\)/);
+ assert.match(edge,/const completed = data\.payment_state === "finalized"/);
+ assert.match(edge,/completed, settlement_progress: preparation\?\.stage \?\? null/);
+ assert.match(page,/mirror\.settlement_state === "finalized"/);
+});
