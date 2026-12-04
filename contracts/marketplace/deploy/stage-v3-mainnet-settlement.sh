@@ -43,6 +43,10 @@ if test ! -f /etc/ton-v3-mainnet-settlement/runtime.env; then
   printf '%s\n' \
     '# Must exactly match V3_MAINNET_RELAY_ADMIN_TOKEN' \
     'V3_MAINNET_RELAY_ADMIN_TOKEN=REPLACE_WITH_RANDOM_32_PLUS' \
+    '# Optional read-only progress publishing, all three values required together:' \
+    '# V3_MAINNET_RECONCILE_URL=https://YOUR_PROJECT.supabase.co/functions/v1/admin-reconcile-v3-mainnet-orders' \
+    '# V3_MAINNET_SUPABASE_ANON_KEY=REPLACE_WITH_SUPABASE_PUBLIC_KEY' \
+    '# V3_MAINNET_RECONCILE_TOKEN_FILE=/etc/ton-v3-mainnet-settlement/reconcile.token' \
     > /etc/ton-v3-mainnet-settlement/runtime.env
 fi
 if test ! -f /etc/ton-v3-mainnet-settlement/config.json; then
@@ -68,3 +72,4 @@ systemctl daemon-reload
 echo "S09 production relay and assembly units staged. Neither is enabled or running."
 echo "Configure independently pinned public keys, unique secrets, operator-signed policy and ready markers before activation."
 echo "No private signer seeds should ever be placed on this relay/assembly account."
+echo "Read-only order progress publishing is optional; configure an isolated scoped token file with chmod 0600 and service ownership."

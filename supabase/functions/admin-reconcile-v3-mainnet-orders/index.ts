@@ -119,6 +119,14 @@ Deno.serve(async req => {
           !["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"].includes(String(stage))) {
         return response(origin, 400, { success: false, error: "Invalid Mainnet settlement progress" });
       }
+      // Use a scoped operator token only for progress mirroring, never chain
+      // settlement authorization. Reject a progress report for a different Vault.
+      const configuredVault = Deno.env.get("V3_MAINNET_VAULT_ADDRESS");
+      if (!configuredVault || !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configuredVault) ||
+          Address.parseFriendly(configuredVault).isTestOnly ||
+          Address.parse(configuredVault).toRawString().toLowerCase() !== vault) {
+        return response(origin, 503, { success: false, error: "Pinned Mainnet Vault mismatch" });
+      }
       const { data: order, error: orderError } = await admin
         .from("marketplace_v3_mainnet_orders")
         .select("id,chain_order_id,network_global_id,marketplace_raw,payment_state")

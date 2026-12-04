@@ -288,6 +288,17 @@ export function createMainnetSettlementSubmitter(out,{
 }
 // Validate worker-origin settlement progress before publishing a DB mirror.
 // Local quorum/Acton observations are not wallet ownership or chain finality.
+
+function readPrivateMainnetOperatorToken(path){
+ if(typeof path!=="string"||!isAbsolute(path)||/testnet/i.test(path))throw Error("Private Mainnet progress token path required");
+ const stat=lstatSync(path);
+ if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o077)!==0||stat.size>1024)
+  throw Error("Mainnet progress token file must be private");
+ const token=readFileSync(path,"utf8").trim();
+ if(token.length<32||token.length>256||token.startsWith("REPLACE_"))
+  throw Error("Invalid Mainnet progress token");
+ return token;
+}
 export function createMainnetProgressPublisher({
  endpoint,anonKey,token,fetcher=fetch
 }={}){
@@ -374,15 +385,15 @@ async function main(){
  // This service remains a local assembly-only process by default.
  // Operator-configured read-only progress publishing uses its own token.
  const hasProgressConfig=Boolean(env.V3_MAINNET_RECONCILE_URL ||
-   env.V3_MAINNET_SUPABASE_ANON_KEY || env.V3_MAINNET_RECONCILE_TOKEN);
+   env.V3_MAINNET_SUPABASE_ANON_KEY || env.V3_MAINNET_RECONCILE_TOKEN_FILE);
  if(hasProgressConfig &&
     (!env.V3_MAINNET_RECONCILE_URL || !env.V3_MAINNET_SUPABASE_ANON_KEY ||
-     !env.V3_MAINNET_RECONCILE_TOKEN))
+     !env.V3_MAINNET_RECONCILE_TOKEN_FILE))
   throw Error("Incomplete Mainnet settlement progress publisher configuration");
  const publishProgress=hasProgressConfig ? createMainnetProgressPublisher({
    endpoint:env.V3_MAINNET_RECONCILE_URL,
    anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
-   token:env.V3_MAINNET_RECONCILE_TOKEN
+   token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE)
  }) : null;
  const relayCall=async(path,body)=>{
   const res=await fetch("http://127.0.0.1:8788"+path,{
