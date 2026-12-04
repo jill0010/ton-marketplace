@@ -5,6 +5,7 @@ import { inspectMarketplaceV3TestnetProduct } from "../lib/marketplaceV3TestnetD
 import { preflightMarketplaceV3TestnetPurchase } from "../lib/marketplaceV3Preflight"
 import { buildMarketplaceV3TestnetWalletRequest } from "../lib/marketplaceV3TestnetPurchaseSubmit"
 import { readV3MainnetProductOrder } from "../lib/marketplaceV3MainnetReadonly"
+import { readMarketplaceV3MainnetGetter, readV3MainnetMarketplaceEscrow, readV3MainnetNftOwner } from "../lib/marketplaceV3MainnetListing"
 import { buildMarketplaceV3MainnetWalletRequest, prepareMarketplaceV3MainnetQuote } from "../lib/marketplaceV3MainnetPurchaseSubmit"
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react"
 import { Link, useParams } from "react-router-dom"
@@ -627,11 +628,66 @@ export function ProductPage() {
       if (observation.productStatus !== 2n || observation.orderId !== null) {
         throw new Error(t("The Mainnet product is not available for purchase.", "主网商品不是可购买状态，或已经存在订单。"))
       }
+      const nft = product.nftItemAddress ?? metadata.nft_item_address
+      if (typeof nft !== "string") throw new Error("Missing NFT binding")
+      const [binding, tuple, owner, asset, schema, escrowFlag, treasuryFlag, coordinatorFlag] = await Promise.all([
+        readV3MainnetMarketplaceEscrow(),
+        readMarketplaceV3MainnetGetter("productV2", productId),
+        readV3MainnetNftOwner(nft),
+        readMarketplaceV3MainnetGetter("assetProductIdV2", undefined, undefined, nft),
+        readMarketplaceV3MainnetGetter("purchaseSchemaVersionV3"),
+        readMarketplaceV3MainnetGetter("escrowConfiguredV2"),
+        readMarketplaceV3MainnetGetter("treasuryConfiguredV2"),
+        readMarketplaceV3MainnetGetter("marketplaceReserveCoordinatorConfiguredV3"),
+      ])
+      const same = (a: string, b: string) => Address.parse(a).equals(Address.parse(b))
+      const number = (entry: unknown): bigint => {
+        const v = entry as { type?: unknown; value?: unknown } | null
+        if (v?.type !== "num" || typeof v.value !== "string" ||
+            !/^(?:-?[0-9]+|-?0x[0-9a-fA-F]+)$/.test(v.value)) throw new Error("Invalid getter number")
+        return v.value.startsWith("-0x") ? -BigInt(v.value.slice(1)) : BigInt(v.value)
+      }
+      const one = (stack: unknown[]) => {
+        if (stack.length !== 1) throw new Error("Invalid getter stack")
+        return number(stack[0])
+      }
+      const addressAt = (entry: unknown) => {
+        const v = entry as { type?: unknown; cell?: unknown; value?: unknown } | null
+        const boc = v?.cell ?? v?.value
+        if (v?.type !== "slice" || typeof boc !== "string" || boc.length > 4096) throw new Error("Invalid address slice")
+        const slice = Cell.fromBase64(boc).beginParse()
+        const address = slice.loadAddress()
+        if (slice.remainingBits || slice.remainingRefs || address.workChain !== 0) throw new Error("Invalid chain address")
+        return address
+      }
+      const nested = tuple.stack[0] as { type?: unknown; items?: unknown }
+      const fields = tuple.stack.length === 10 || tuple.stack.length === 11 ? tuple.stack.slice(0, 10) :
+        nested?.type === "tuple" && Array.isArray(nested.items) ? nested.items : []
+      if (fields.length !== 10 ||
+          !same(binding.marketplaceAddress, rawAddress) ||
+          [tuple, asset, schema, escrowFlag, treasuryFlag, coordinatorFlag].some(r => !same(r.contract_address, rawAddress)) ||
+          !same(owner.ownerAddress, binding.escrowAddress) ||
+          one(asset.stack) !== productId || one(schema.stack) !== 3n ||
+          [escrowFlag, treasuryFlag, coordinatorFlag].some(r => one(r.stack) !== -1n) ||
+          number(fields[0]) !== productId || number(fields[7]) !== 2n ||
+          number(fields[4]) <= 0n || number(fields[5]) <= 0n ||
+          !addressAt(fields[2]).equals(Address.parse(nft)) ||
+          addressAt(fields[1]).equals(Address.parse(wallet.account.address)) ||
+          addressAt(fields[1]).equals(Address.parse(binding.escrowAddress)) ||
+          number(fields[3]) !== toNano(product.priceTonExact)) {
+        throw new Error("Mainnet listing, price, seller or NFT custody mismatch")
+      }
+      const latest = await readV3MainnetProductOrder(productId, rawAddress)
+      const times = [observation.observedAt, latest.observedAt, binding.observedAt, owner.observedAt,
+        ...[tuple, asset, schema, escrowFlag, treasuryFlag, coordinatorFlag].map(r => r.observed_at)].map(v => Date.parse(v))
+      if (latest.productStatus !== 2n || latest.orderId !== null ||
+          times.some(v => !Number.isFinite(v) || Date.now() - v > 15000 || v > Date.now() + 5000) ||
+          Math.max(...times) - Math.min(...times) > 5000) throw new Error("Mainnet listing observation changed or expired")
       const nowSeconds = Math.floor(Date.now() / 1000)
       const quote = prepareMarketplaceV3MainnetQuote({
         marketplaceAddress: rawAddress,
         productId,
-        priceNano: toNano(product.priceTonExact),
+        priceNano: number(fields[3]),
         nowSeconds,
       })
       const envelope = buildMarketplaceV3MainnetWalletRequest({
@@ -648,11 +704,11 @@ export function ProductPage() {
         throw new Error("Wallet or listing changed during Mainnet preview")
       }
       if (observationEpoch !== v3ObservationEpoch.current) return
-      // The database price and non-atomic getter status are NOT payment
+      // Non-atomic getter observations are NOT payment
       // authority: there is deliberately no sendTransaction() call here.
       setV3MainnetQuoteMessage(t(
-        `Preview only: ${(BigInt(envelope.messages[0].amount) / 1000000000n).toString()}+ TON (exactly ${quote.totalNano.toString()} nanotons), product #${productId.toString()}. NFT custody and on-chain price have NOT been verified; payment remains disabled.`,
-        `仅预览：商品 #${productId.toString()}，拟支付 ${quote.totalNano.toString()} nanotons（含 0.2 TON 预留金）。NFT 托管与链上售价尚未完成核验，付款保持禁用。`
+        `Preview only: ${(BigInt(envelope.messages[0].amount) / 1000000000n).toString()}+ TON (exactly ${quote.totalNano.toString()} nanotons), product #${productId.toString()}. Read-only listing, price and custody checks passed; payment remains disabled.`,
+        `仅预览：商品 #${productId.toString()}，拟支付 ${quote.totalNano.toString()} nanotons（含 0.2 TON 预留金）。链上售价与 NFT 托管只读检查通过，付款保持禁用。`
       ))
     } catch (cause) {
       if (observationEpoch === v3ObservationEpoch.current) {
