@@ -173,6 +173,7 @@ export function verifyAuthenticatedCurrentVaultAccount({
   throw Error("Current Vault shard not committed by authenticated Masterchain head");
  const membership=verifyNativeAccountProof({
    proof:readFileSync(local.accountProofFile),
+   accountBoc:local.accountBocFile?readFileSync(local.accountBocFile):undefined,
    shardBlock:local.shardBlock,account:s.vault,
    expectedAccountHash:historicalReview.authenticatedPostStateHash,
    expectedCodeHash,
