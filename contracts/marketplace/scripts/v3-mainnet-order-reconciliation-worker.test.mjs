@@ -40,12 +40,59 @@ test("S09 observer fails closed on redirect, insecure URL or broadcast claim", a
     }) }));
 });
 
+test("S09 current Mainnet buyer payments are indexed while historical backfill continues",async()=>{
+ const indexCalls=[];
+ const result=await reconcileMainnetOnce({url,anonKey,token,cursor:"1234567890",fetcher:async(endpoint,opts)=>{
+  if(endpoint.endsWith("/admin-index-v3-mainnet-orders")){
+   const request=JSON.parse(opts.body);
+   indexCalls.push(request);
+   if(request.end_lt===undefined) return {ok:true,json:async()=>({
+    success:true,scanned:2,inserted:1,receipts:1,
+    nextEndLt:"9876543210",maySign:false,mayBroadcast:false
+   })};
+   assert.equal(request.end_lt,"1234567890");
+   return {ok:true,json:async()=>({
+    success:true,scanned:1,inserted:0,receipts:0,
+    nextEndLt:"1234567000",maySign:false,mayBroadcast:false
+   })};
+  }
+  return {ok:true,json:async()=>({success:true,scanned:1,found:1,persisted:1,maySign:false,mayBroadcast:false})};
+ }});
+ assert.deepEqual(indexCalls,[{mode:"index"},{mode:"index",end_lt:"1234567890"}]);
+ assert.equal(result.ordersCreated,1);
+ assert.equal(result.discovered,3);
+ assert.equal(result.nextEndLt,"1234567000");
+ assert.equal(result.mayBroadcast,false);
+});
+
+test("S09 head-page backlog prevents historical cursor from skipping pending purchases",async()=>{
+ const calls=[];
+ const result=await reconcileMainnetOnce({url,anonKey,token,cursor:"1234567890",fetcher:async(endpoint,opts)=>{
+  if(endpoint.endsWith("/admin-index-v3-mainnet-orders")){
+   calls.push(JSON.parse(opts.body));
+   return {ok:true,json:async()=>({
+    success:true,scanned:5,inserted:5,receipts:5,
+    pageLimited:true,nextEndLt:null,maySign:false,mayBroadcast:false
+   })};
+  }
+  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false})};
+ }});
+ assert.deepEqual(calls,[{mode:"index"}]);
+ assert.equal(result.nextEndLt,"1234567890");
+ assert.equal(result.mayBroadcast,false);
+});
+
 test("S09 observer resumes purchase discovery with the returned cursor",async()=>{
  const urls=[];
  const result=await reconcileMainnetOnce({url,anonKey,token,cursor:"1234567890",fetcher:async (endpoint,opts)=>{
   urls.push(endpoint);
   if(endpoint.endsWith("/admin-index-v3-mainnet-orders")){
-   assert.deepEqual(JSON.parse(opts.body),{mode:"index",end_lt:"1234567890"});
+   const request=JSON.parse(opts.body);
+   if(request.end_lt===undefined){
+    assert.deepEqual(request,{mode:"index"});
+    return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,nextEndLt:null,maySign:false,mayBroadcast:false})};
+   }
+   assert.deepEqual(request,{mode:"index",end_lt:"1234567890"});
    return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,nextEndLt:"1234567000",maySign:false,mayBroadcast:false})};
   }
   return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false})};

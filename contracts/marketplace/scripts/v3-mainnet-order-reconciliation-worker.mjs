@@ -50,32 +50,45 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
     return data;
   })();
   const historicIndex = (async () => {
-    // Ingest only already-existing, successful on-chain buys before reconciliation.
-    // Both calls are scoped read-only observations, never wallet submission.
+    // Always scan the live chain head even if the history cursor points far
+    // into the past. Otherwise new buyer payments can remain undiscovered
+    // until an extended historical backfill is finished.
     const indexEndpoint = new URL(endpoint.toString());
     indexEndpoint.pathname = "/functions/v1/admin-index-v3-mainnet-orders";
-    const indexed = await fetcher(indexEndpoint.toString(), {
-      method: "POST",
-      headers: {
-        "content-type": "application/json", apikey: anonKey,
-        authorization: "Bearer " + anonKey, "x-v3-reconcile-token": token,
-      },
-      body: JSON.stringify(cursor === null ? { mode: "index" } : { mode: "index", end_lt: cursor }), redirect: "error",
-      signal: AbortSignal.timeout(25000),
-    });
-    if (!indexed.ok) throw Error("Mainnet discovery HTTP " + indexed.status);
-    const index = await indexed.json();
-    if (index?.nextEndLt !== null && index?.nextEndLt !== undefined &&
-        (typeof index.nextEndLt !== "string" || !/^[1-9][0-9]*$/.test(index.nextEndLt))) {
-      throw Error("Invalid Mainnet order index pagination boundary");
+    async function scanIndex(atCursor) {
+      const indexed = await fetcher(indexEndpoint.toString(), {
+        method: "POST",
+        headers: {
+          "content-type": "application/json", apikey: anonKey,
+          authorization: "Bearer " + anonKey, "x-v3-reconcile-token": token,
+        },
+        body: JSON.stringify(atCursor === null ? { mode: "index" } : { mode: "index", end_lt: atCursor }),
+        redirect: "error", signal: AbortSignal.timeout(25000),
+      });
+      if (!indexed.ok) throw Error("Mainnet discovery HTTP " + indexed.status);
+      const index = await indexed.json();
+      if (index?.nextEndLt !== null && index?.nextEndLt !== undefined &&
+          (typeof index.nextEndLt !== "string" || !/^[1-9][0-9]*$/.test(index.nextEndLt))) {
+        throw Error("Invalid Mainnet order index pagination boundary");
+      }
+      if (index?.success !== true || index.maySign !== false || index.mayBroadcast !== false ||
+          !Number.isInteger(index.scanned) || index.scanned < 0 || index.scanned > 5 ||
+          !Number.isInteger(index.inserted) || index.inserted < 0 || index.inserted > index.scanned ||
+          !Number.isInteger(index.receipts) || index.receipts < 0 || index.receipts > index.scanned) {
+        throw Error("Invalid Mainnet order discovery response");
+      }
+      return index;
     }
-    if (index?.success !== true || index.maySign !== false || index.mayBroadcast !== false ||
-        !Number.isInteger(index.scanned) || index.scanned < 0 || index.scanned > 5 ||
-        !Number.isInteger(index.inserted) || index.inserted < 0 || index.inserted > index.scanned ||
-        !Number.isInteger(index.receipts) || index.receipts < 0 || index.receipts > index.scanned) {
-      throw Error("Invalid Mainnet order discovery response");
-    }
-    return index;
+    // A head page that is still capacity-limited must be revisited on the next
+    // cycle. Never advance the historical cursor while head purchases remain.
+    const head = await scanIndex(null);
+    if (cursor === null || head.pageLimited === true) return head;
+    const historical = await scanIndex(cursor);
+    return {...historical,
+      scanned: historical.scanned + head.scanned,
+      inserted: historical.inserted + head.inserted,
+      receipts: historical.receipts + head.receipts,
+    };
   })();
   const [data,index] = await Promise.all([liveScan,historicIndex]);
   return Object.freeze({ discovered: index.scanned, ordersCreated: index.inserted, scanned: data.scanned, found: data.found, persisted: data.persisted,
