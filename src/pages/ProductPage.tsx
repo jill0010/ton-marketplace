@@ -983,6 +983,7 @@ export function ProductPage() {
           !tonConnectUI.wallet?.account.address ||
           !Address.parse(tonConnectUI.wallet.account.address).equals(buyerAddress)) return
       let completed = false
+      let buyerOrderVerified = false
       let progress = t(
         "No indexed purchase for this connected wallet, or the Mainnet order index is unavailable.",
         "当前钱包没有已索引的购买订单，或主网订单索引暂不可用。"
@@ -998,6 +999,7 @@ export function ProductPage() {
           ["unverified", "pending", "observed", "finalized", "manual_review"].includes(mirror.settlement_state) &&
           (mirror.settlement_progress === null ||
             ["quorum_assembled", "prepared_only", "submission_uncertain", "vault_observed_unfinalized"].includes(mirror.settlement_progress))) {
+        buyerOrderVerified = true
         completed = mirror.payment_state === "finalized" &&
           mirror.nft_delivery_state === "finalized" &&
           mirror.settlement_state === "finalized" &&
@@ -1038,6 +1040,18 @@ export function ProductPage() {
           "This listing has an on-chain order, but your buyer-specific record is not indexed yet. It may belong to another buyer or indexing may be delayed. Do not pay again; monitoring will continue.",
           "该商品已有链上订单，但暂未索引到当前买家。可能是其他买家下单，也可能是索引延迟。请勿重复付款，系统将继续查询。"
         ))
+        return
+      }
+      if (!buyerOrderVerified) {
+        // An unverified order is not this wallet's purchase. If this wallet
+        // already submitted a request, keep its duplicate-payment lock and
+        // monitor indexing; otherwise do not poll another buyer's order.
+        setV3MainnetOrderWatching(locallyAttempted)
+        setV3MainnetOrderMessage(locallyAttempted
+          ? t("Your purchase attempt is not yet matched to the buyer order index. This chain order may belong to someone else; do not pay again. Continue checking your wallet history.",
+              "此前的购买尝试尚未匹配到买家订单索引。链上订单可能属于其他买家，请勿重复付款，并核对钱包交易记录。")
+          : t("The listing has an on-chain order, but no order is verified for your connected wallet.",
+              "该商品已有链上订单，但当前钱包尚无已确认关联的订单。"))
         return
       }
       setV3MainnetOrderWatching(!completed)

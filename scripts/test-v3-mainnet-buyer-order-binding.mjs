@@ -101,3 +101,13 @@ test("S09 buyer-specific index lag does not terminate pending wallet order monit
  assert.match(page,/Do not pay again; monitoring will continue/);
  assert.match(page,/A found:false projection cannot distinguish those cases/);
 });
+
+
+test("S09 buyer order progress never presents another wallet's order as verified",()=>{
+ assert.match(page,/let buyerOrderVerified = false/);
+ assert.match(page,/buyerOrderVerified = true/);
+ assert.match(page,/if \(!buyerOrderVerified\) \{/);
+ assert.match(page,/setV3MainnetOrderWatching\(locallyAttempted\)/);
+ assert.match(page,/no order is verified for your connected wallet/);
+ assert.match(page,/setV3MainnetOrderWatching\(!completed\)/);
+});
