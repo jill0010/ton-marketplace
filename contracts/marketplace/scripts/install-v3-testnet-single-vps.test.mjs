@@ -42,3 +42,11 @@ test("S09 runtime synchronization fails closed and preserves the existing testne
  assert.match(install,/mktemp -d \/tmp\/ton-v3-testnet-sync/);
  assert.doesNotMatch(install,/systemctl\s+(?:start|enable|restart)\s+ton-v3-testnet-settlement/);
 });
+
+test("S09 maintenance mode checks stopped process before installer provisioning",()=>{
+ const mode=install.indexOf('if [[ "${1:-}" == "--sync-testnet-runtime" ]]; then');
+ const provision=install.indexOf('for i in 0 1 2; do');
+ assert.ok(mode>=0 && provision>=0 && mode<provision);
+ assert.match(install,/Settlement process is still running/);
+ assert.match(install,/MainPID --value/);
+});
