@@ -81,13 +81,14 @@ Deno.serve(async req => {
     if (order.payment_state === "finalized" || order.payment_tx_hash) {
       return response(origin, 409, { success: false, error: "Existing payment evidence must be reviewed; no replay" });
     }
+    const chainProductId = String(order.chain_product_id);
     const headers = { "Accept": "application/json", "X-API-Key": key };
     async function getter(method: string): Promise<string> {
       const rpc = await fetch("https://toncenter.com/api/v3/runGetMethod", {
         method: "POST", headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({
           address: marketplace, method,
-          stack: [{ type: "num", value: String(order.chain_product_id) }],
+          stack: [{ type: "num", value: chainProductId }],
         }),
         signal: AbortSignal.timeout(8000),
       });
