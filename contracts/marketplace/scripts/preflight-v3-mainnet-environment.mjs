@@ -50,9 +50,9 @@ export function inspectV3MainnetEnvironment(env = process.env) {
     keys.push(value.toString());
   }
   if (keys.length === 3 && new Set(keys).size !== 3) problems.push("Validator public keys must be three distinct numbers.");
-  const nonce = (env.V3_MAINNET_DEPLOYMENT_NONCE ?? "1").trim();
+  const nonce = (env.V3_MAINNET_DEPLOYMENT_NONCE ?? "").trim();
   if (!/^[0-9]+$/.test(nonce) || BigInt(nonce) <= 0n || BigInt(nonce) >= 9223372036854775807n) {
-    problems.push("V3_MAINNET_DEPLOYMENT_NONCE must be a positive int64 below 9223372036854775807.");
+    problems.push("V3_MAINNET_DEPLOYMENT_NONCE must be explicitly set to the offline-verified positive int64 below 9223372036854775807.");
   }
   // This check cannot know which wallet Acton will actually connect to, or
   // prove base64 address normalization, code hashes, or independent security review.
