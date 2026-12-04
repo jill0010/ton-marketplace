@@ -152,3 +152,10 @@ test("S09 buyer completion only follows a consistent finalized order projection"
  assert.match(edge,/completed, settlement_progress: preparation\?\.stage \?\? null/);
  assert.match(page,/mirror\.settlement_state === "finalized"/);
 });
+
+test("S09 buyer rejects server-versus-client Mainnet completion disagreement",()=>{
+ assert.match(page,/typeof mirror\.completed === "boolean"/);
+ assert.match(page,/const fullyFinalized = mirror\.payment_state === "finalized"/);
+ assert.match(page,/mirror\.completed !== fullyFinalized/);
+ assert.match(page,/completed = fullyFinalized/);
+});
