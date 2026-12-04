@@ -27,3 +27,12 @@ test("S09 customer can view separated Mainnet settlement preparation progress",(
  assert.match(page,/mirror\.settlement_progress === "vault_observed_unfinalized"/);
  assert.match(page,/finality not established/);
 });
+
+test("S09 customer checkout release is server-gated and checked before wallet submission",()=>{
+ const readOnly=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
+ assert.match(readOnly,/V3_MAINNET_CUSTOMER_PURCHASE_ENABLED/);
+ assert.match(readOnly,/V3_MAINNET_RELEASE_APPROVED/);
+ assert.match(readOnly,/checkout_enabled:releaseCheck/);
+ assert.match(page,/release\.checkout_enabled !== true/);
+ assert.match(page,/!v3MainnetReleaseRef\.current/);
+});

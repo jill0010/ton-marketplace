@@ -67,9 +67,10 @@ export function ProductPage() {
   const [v3OrderMessage, setV3OrderMessage] = useState("")
   const v3ObservationEpoch = useRef(0)
   const v3PurchaseBusyRef = useRef(false)
-  // Production checkout remains explicitly disabled until S09 release approval.
-  // The prepared purchase handler is inert while this release gate is closed.
-  const v3MainnetCheckoutEnabled = false
+  // Start disabled until the operator-controlled backend release gate confirms
+  // production readiness. A browser-only setting can never authorize payment.
+  const [v3MainnetCheckoutEnabled, setV3MainnetCheckoutEnabled] = useState(false)
+  const v3MainnetReleaseRef = useRef(false)
   // Staging-only. Even if the Vite flag is accidentally set in production,
   // the production hostname is not eligible for a wallet transaction.
   const v3TestnetCheckoutEnabled =
@@ -135,6 +136,34 @@ export function ProductPage() {
     setV3MainnetOrderWatching(false)
     setV3MainnetQuoteMessage("")
     setV3MainnetPrepared(null)
+  }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
+
+  // Check release status on mount and after listing / wallet changes.
+  // A failed lookup keeps the Mainnet purchase button disabled.
+  useEffect(() => {
+    let cancelled = false
+    v3MainnetReleaseRef.current = false
+    setV3MainnetCheckoutEnabled(false)
+    async function checkMainnetRelease() {
+      try {
+        const {data,error} = await supabase.functions.invoke("marketplace-v3-mainnet-readonly",{
+          body:{method:"checkoutReleaseStatus"},
+        })
+        if (cancelled) return
+        const enabled = !error && data?.success === true &&
+          data.network === "mainnet" && data.checkout_enabled === true &&
+          data.maySign === false && data.mayBroadcast === false
+        v3MainnetReleaseRef.current = enabled
+        setV3MainnetCheckoutEnabled(enabled)
+      } catch {
+        if (!cancelled) {
+          v3MainnetReleaseRef.current = false
+          setV3MainnetCheckoutEnabled(false)
+        }
+      }
+    }
+    void checkMainnetRelease()
+    return () => {cancelled = true;v3MainnetReleaseRef.current = false}
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
   async function startManualCheckout() {
@@ -741,7 +770,7 @@ export function ProductPage() {
         queryId: quote.queryId.toString(10),
         expiresAt: quote.deadline,
       })
-      // The production release gate remains closed.
+      // Quote remains informational until the server release gate passes.
       setV3MainnetQuoteMessage(t(
         `Preview only: ${envelope.messages[0].amount} nanotons total (price ${quote.priceNano.toString()} + reserve ${quote.reserveNano.toString()} nanotons), product #${productId.toString()}. Payment remains disabled.`,
         `仅预览：商品 #${productId.toString()}，总额 ${quote.totalNano.toString()} nanotons（售价 ${quote.priceNano.toString()} + 预留金 ${quote.reserveNano.toString()}）。付款保持禁用。`
@@ -757,10 +786,9 @@ export function ProductPage() {
   }
 
   async function submitV3MainnetPurchase() {
-    // The only Mainnet wallet-submission path is permanently gated in this
-    // candidate. An operator must explicitly approve and review a later
-    // release before production checkout can be switched on.
-    if (!v3MainnetCheckoutEnabled) {
+    // The server release gate is checked again at click-time and immediately
+    // before wallet submission. Cached previews do not authorize payment.
+    if (!v3MainnetCheckoutEnabled || !v3MainnetReleaseRef.current) {
       setV3MainnetQuoteMessage(t(
         "Mainnet customer payments remain disabled pending S09 release approval.",
         "主网客户付款尚未获得 S09 发布批准，不能提交钱包。"
@@ -801,6 +829,15 @@ export function ProductPage() {
       ].join(":")
       if (window.localStorage.getItem(lockKey)) {
         throw new Error("This wallet has already attempted this purchase. Check chain order status; do not pay again.")
+      }
+      const {data: release, error: releaseError} = await supabase.functions.invoke(
+        "marketplace-v3-mainnet-readonly",{body:{method:"checkoutReleaseStatus"}}
+      )
+      if (releaseError || release?.success !== true || release.network !== "mainnet" ||
+          release.checkout_enabled !== true || release.maySign !== false ||
+          release.mayBroadcast !== false || !v3MainnetReleaseRef.current ||
+          epoch !== v3ObservationEpoch.current) {
+        throw new Error("Mainnet purchase release is not approved")
       }
       // Preserve an uncertain wallet submission as an attempted payment.
       // A wallet rejection must never automatically retry or submit twice.
@@ -1177,7 +1214,7 @@ export function ProductPage() {
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white">{t("NFT escrow checkout", "NFT 链上托管购买")}</h2>
               <span className="rounded-full border border-amber-400/30 px-2 py-1 text-xs text-amber-200">
-                {t("Awaiting Mainnet launch", "等待主网上线")}
+                {v3MainnetCheckoutEnabled ? t("Mainnet checkout available", "主网购买已开放") : t("Awaiting Mainnet launch", "等待主网上线")}
               </span>
             </div>
             <p className="text-xs leading-5 text-zinc-400">
@@ -1201,7 +1238,9 @@ export function ProductPage() {
                 <p className="font-semibold">{t("Total", "总额")}: {v3MainnetPrepared.totalNano} nanotons</p>
                 <p className="break-all">{t("Order query ID", "订单查询编号")}: {v3MainnetPrepared.queryId}</p>
                 <p>{t("Quote valid until", "报价有效期至")}: {new Date(v3MainnetPrepared.expiresAt * 1000).toLocaleString()}</p>
-                <p className="text-amber-200">{t("Payment is not enabled. This quote cannot be sent to a wallet.", "付款尚未开放，此报价不能提交到钱包。")}</p>
+                <p className="text-amber-200">{v3MainnetCheckoutEnabled
+                  ? t("Confirm the current listing and amount before paying.", "付款前请核对商品和金额。")
+                  : t("Payment is not enabled. This quote cannot be sent to a wallet.", "付款尚未开放，此报价不能提交到钱包。")}</p>
               </div>
             )}
             <button type="button" onClick={() => void submitV3MainnetPurchase()}
@@ -1212,10 +1251,9 @@ export function ProductPage() {
                 ? t("Pay with TON Connect", "使用 TON Connect 购买")
                 : t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
             </button>
-            <p className="text-xs text-zinc-500">{t(
-              "Mainnet escrow checkout remains disabled pending deployment verification and S09 acceptance. No payment or NFT transfer will be requested.",
-              "主网合约完成部署及验证前，链上购买保持禁用；还需通过 S09 整体验收，不会请求付款或转移 NFT。"
-            )}</p>
+            <p className="text-xs text-zinc-500">{v3MainnetCheckoutEnabled
+              ? t("Your payment is submitted through TON Connect only after a fresh chain preflight. NFT delivery and finality remain subject to on-chain confirmation.", "通过最新链上预检后才会请求 TON Connect 付款；NFT 交付及最终性需经链上确认。")
+              : t("Mainnet escrow checkout remains disabled pending S09 acceptance. No payment will be requested.", "S09 验收完成前主网链上购买保持禁用，不会请求付款。")}</p>
           </section>
           {v3MainnetQuoteMessage && (
             <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">

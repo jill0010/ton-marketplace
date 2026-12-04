@@ -76,6 +76,20 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return reply(origin, 405, { success: false, error: "Method not allowed" });
 
   try {
+    // Operator-controlled release flag for production checkout.
+    // Read-only RPC configuration alone never enables customer payments.
+    // Client purchase must pass this gate again immediately before wallet send.
+    const releaseCheck = Deno.env.get("V3_MAINNET_CUSTOMER_PURCHASE_ENABLED") === "true" &&
+      Deno.env.get("V3_MAINNET_RELEASE_APPROVED") === "true";
+    if (releaseCheck) {
+      // Deployment metadata must be explicitly pinned when checkout opens.
+      // A missing production Vault prevents accidental release.
+      const vault = Deno.env.get("V3_MAINNET_VAULT_ADDRESS");
+      if (!vault || !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(vault) ||
+          Address.parseFriendly(vault).isTestOnly) {
+        return reply(origin, 503, {success:false,error:"Production checkout release incomplete"});
+      }
+    }
     const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
     const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY");
     if (!configured || !apiKey) {
@@ -128,6 +142,15 @@ Deno.serve(async (req: Request) => {
       return reply(origin, 400, { success: false, error: "Invalid JSON body" });
     }
     const input = body as Record<string, unknown>;
+    if (input.method === "checkoutReleaseStatus") {
+      if (Object.keys(input).length !== 1) {
+        return reply(origin, 400, {success:false,error:"Unexpected checkout status fields"});
+      }
+      return reply(origin, 200, {
+        success:true,network:"mainnet",checkout_enabled:releaseCheck,
+        maySign:false,mayBroadcast:false,
+      });
+    }
     if (typeof input.method !== "string" || !GETTERS.has(input.method)) {
       return reply(origin, 400, { success: false, error: "Unsupported read-only getter" });
     }
