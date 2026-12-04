@@ -67,6 +67,9 @@ export function ProductPage() {
   const [v3OrderMessage, setV3OrderMessage] = useState("")
   const v3ObservationEpoch = useRef(0)
   const v3PurchaseBusyRef = useRef(false)
+  // Production checkout remains explicitly disabled until S09 release approval.
+  // The prepared purchase handler is inert while this release gate is closed.
+  const v3MainnetCheckoutEnabled = false
   // Staging-only. Even if the Vite flag is accidentally set in production,
   // the production hostname is not eligible for a wallet transaction.
   const v3TestnetCheckoutEnabled =
@@ -743,12 +746,81 @@ export function ProductPage() {
         `Preview only: ${envelope.messages[0].amount} nanotons total (price ${quote.priceNano.toString()} + reserve ${quote.reserveNano.toString()} nanotons), product #${productId.toString()}. Payment remains disabled.`,
         `仅预览：商品 #${productId.toString()}，总额 ${quote.totalNano.toString()} nanotons（售价 ${quote.priceNano.toString()} + 预留金 ${quote.reserveNano.toString()}）。付款保持禁用。`
       ))
+      return envelope
     } catch (cause) {
       if (observationEpoch === v3ObservationEpoch.current) {
         setV3MainnetQuoteMessage(cause instanceof Error ? cause.message : "Mainnet quote preview failed")
       }
     } finally {
       setV3MainnetQuoteBusy(false)
+    }
+  }
+
+  async function submitV3MainnetPurchase() {
+    // The only Mainnet wallet-submission path is permanently gated in this
+    // candidate. An operator must explicitly approve and review a later
+    // release before production checkout can be switched on.
+    if (!v3MainnetCheckoutEnabled) {
+      setV3MainnetQuoteMessage(t(
+        "Mainnet customer payments remain disabled pending S09 release approval.",
+        "主网客户付款尚未获得 S09 发布批准，不能提交钱包。"
+      ))
+      return
+    }
+    if (!product || v3PurchaseBusyRef.current || v3MainnetQuoteBusy) return
+    v3PurchaseBusyRef.current = true
+    const epoch = v3ObservationEpoch.current
+    try {
+      // Re-run all custody, product, seller, price and contract checks, and
+      // regenerate the quote at the instant the customer elects to purchase.
+      const request = await previewV3MainnetPurchase()
+      if (!request) throw new Error("Mainnet checkout verification did not complete")
+      const wallet = tonConnectUI.wallet
+      if (!wallet || wallet.account.chain !== "-239" ||
+          epoch !== v3ObservationEpoch.current ||
+          !Address.parse(wallet.account.address).equals(Address.parse(request.from))) {
+        throw new Error("The Mainnet buyer wallet changed")
+      }
+      const metadata = product.productMetadata ?? {}
+      const productId = BigInt(String(metadata.v3_mainnet_product_id ?? "0"))
+      const contract = String(metadata.v3_mainnet_marketplace_address ?? "")
+      const current = await readV3MainnetProductOrder(productId, contract)
+      if (current.productStatus !== 2n || current.orderId !== null ||
+          !Number.isFinite(Date.parse(current.observedAt)) ||
+          Date.now() - Date.parse(current.observedAt) > 15000 ||
+          epoch !== v3ObservationEpoch.current ||
+          tonConnectUI.wallet?.account.chain !== "-239" ||
+          !tonConnectUI.wallet.account.address ||
+          !Address.parse(tonConnectUI.wallet.account.address).equals(Address.parse(request.from)) ||
+          Math.floor(Date.now() / 1000) + 15 >= request.validUntil) {
+        throw new Error("Mainnet purchase state changed; no wallet request was sent")
+      }
+      const lockKey = [
+        "v3-mainnet-purchase-attempt-v1", Address.parse(contract).toRawString(),
+        productId.toString(), Address.parse(request.from).toRawString()
+      ].join(":")
+      if (window.localStorage.getItem(lockKey)) {
+        throw new Error("This wallet has already attempted this purchase. Check chain order status; do not pay again.")
+      }
+      // Preserve an uncertain wallet submission as an attempted payment.
+      // A wallet rejection must never automatically retry or submit twice.
+      window.localStorage.setItem(lockKey, JSON.stringify({
+        network: "-239", payload: request.messages[0].payload,
+        createdAt: new Date().toISOString(), state: "wallet-requested"
+      }))
+      setV3MainnetQuoteMessage(t("Confirm this payment in your wallet.", "请在钱包内确认付款。"))
+      await tonConnectUI.sendTransaction(request)
+      setV3MainnetOrderWatching(true)
+      setV3MainnetQuoteMessage(t(
+        "Wallet request submitted; on-chain payment and NFT delivery are not yet confirmed. Do not pay twice.",
+        "钱包请求已提交，但链上付款和 NFT 交付尚未确认。请勿重复付款。"
+      ))
+    } catch (cause) {
+      if (epoch === v3ObservationEpoch.current) {
+        setV3MainnetQuoteMessage(cause instanceof Error ? cause.message : "Mainnet purchase unavailable")
+      }
+    } finally {
+      v3PurchaseBusyRef.current = false
     }
   }
 
@@ -1121,8 +1193,13 @@ export function ProductPage() {
                 <p className="text-amber-200">{t("Payment is not enabled. This quote cannot be sent to a wallet.", "付款尚未开放，此报价不能提交到钱包。")}</p>
               </div>
             )}
-            <button type="button" disabled className="w-full rounded-full bg-white/20 px-4 py-3 text-sm text-zinc-400" aria-disabled="true">
-              {t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
+            <button type="button" onClick={() => void submitV3MainnetPurchase()}
+              disabled={!v3MainnetCheckoutEnabled || v3MainnetQuoteBusy}
+              className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:bg-white/20 disabled:text-zinc-400"
+              aria-disabled={!v3MainnetCheckoutEnabled}>
+              {v3MainnetCheckoutEnabled
+                ? t("Pay with TON Connect", "使用 TON Connect 购买")
+                : t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
             </button>
             <p className="text-xs text-zinc-500">{t(
               "Mainnet escrow checkout remains disabled pending deployment verification and S09 acceptance. No payment or NFT transfer will be requested.",
