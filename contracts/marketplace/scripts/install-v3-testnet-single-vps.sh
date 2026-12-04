@@ -8,25 +8,6 @@ source /etc/os-release
 # Maintenance mode must not provision accounts, change permissions on private
 # directories or touch service configuration before verifying a stopped worker.
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
-for i in 0 1 2; do
-  u="ton-v3-testnet-signer-$i"
-  if ! id "$u" >/dev/null 2>&1; then
-    useradd --system --user-group --no-create-home --home-dir "/var/lib/$u" --shell /usr/sbin/nologin "$u"
-  fi
-  [[ $(id -u "$u") != 0 ]] || exit 1
-  install -d -m 0700 -o "$u" -g "$u" "/var/lib/$u"
-  install -d -m 0750 -o root -g "$u" "/etc/$u"
-done
-if ! id ton-v3-testnet-relay >/dev/null 2>&1; then
-  useradd --system --user-group --no-create-home --home-dir /var/lib/ton-v3-testnet-relay --shell /usr/sbin/nologin ton-v3-testnet-relay
-fi
-install -d -m 0700 -o ton-v3-testnet-relay -g ton-v3-testnet-relay /var/lib/ton-v3-testnet-relay
-install -d -m 0750 -o root -g ton-v3-testnet-relay /etc/ton-v3-testnet-relay
-echo "Three signer accounts and loopback relay account provisioned; no keys copied, no services started, no transactions."
-echo "Single-host deployment is NOT independent device custody."
-
-# Install service definitions without starting or enabling them. Existing
-# key/config files are never overwritten. All workers remain review-only.
 # Explicit maintenance-only synchronization of the existing Acton bind mount.
 # Never copy private configuration, delete order locks, or start a service.
 if [[ "${1:-}" == "--sync-testnet-runtime" ]]; then
@@ -78,6 +59,27 @@ if [[ "${1:-}" == "--sync-testnet-runtime" ]]; then
   echo "Tracked runtime files synchronized and compared. Service remains stopped; no transactions."
   exit 0
 fi
+
+for i in 0 1 2; do
+  u="ton-v3-testnet-signer-$i"
+  if ! id "$u" >/dev/null 2>&1; then
+    useradd --system --user-group --no-create-home --home-dir "/var/lib/$u" --shell /usr/sbin/nologin "$u"
+  fi
+  [[ $(id -u "$u") != 0 ]] || exit 1
+  install -d -m 0700 -o "$u" -g "$u" "/var/lib/$u"
+  install -d -m 0750 -o root -g "$u" "/etc/$u"
+done
+if ! id ton-v3-testnet-relay >/dev/null 2>&1; then
+  useradd --system --user-group --no-create-home --home-dir /var/lib/ton-v3-testnet-relay --shell /usr/sbin/nologin ton-v3-testnet-relay
+fi
+install -d -m 0700 -o ton-v3-testnet-relay -g ton-v3-testnet-relay /var/lib/ton-v3-testnet-relay
+install -d -m 0750 -o root -g ton-v3-testnet-relay /etc/ton-v3-testnet-relay
+echo "Three signer accounts and loopback relay account provisioned; no keys copied, no services started, no transactions."
+echo "Single-host deployment is NOT independent device custody."
+
+# Install service definitions without starting or enabling them. Existing
+# key/config files are never overwritten. All workers remain review-only.
+
 node="$(command -v node)"
 [[ -n "$node" ]] || { echo "Node executable required"; exit 1; }
 [[ "$repo" =~ ^/[a-zA-Z0-9_./-]+$ && "$node" =~ ^/[a-zA-Z0-9_./-]+$ ]] || exit 1
