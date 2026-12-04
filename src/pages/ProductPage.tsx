@@ -4,6 +4,7 @@ import { readMarketplaceV3TestnetGetter, readV3TestnetMarketplaceEscrow, inspect
 import { inspectMarketplaceV3TestnetProduct } from "../lib/marketplaceV3TestnetDiagnostics"
 import { preflightMarketplaceV3TestnetPurchase } from "../lib/marketplaceV3Preflight"
 import { buildMarketplaceV3TestnetWalletRequest } from "../lib/marketplaceV3TestnetPurchaseSubmit"
+import { readV3MainnetProductOrder } from "../lib/marketplaceV3MainnetReadonly"
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react"
 import { Link, useParams } from "react-router-dom"
 import { getListedProductById } from "../services/products"
@@ -43,6 +44,8 @@ export function ProductPage() {
   const [v3ReadMessage, setV3ReadMessage] = useState("")
   const [v3PreflightBusy, setV3PreflightBusy] = useState(false)
   const [v3PreflightMessage, setV3PreflightMessage] = useState("")
+  const [v3MainnetOrderBusy, setV3MainnetOrderBusy] = useState(false)
+  const [v3MainnetOrderMessage, setV3MainnetOrderMessage] = useState("")
   const [v3OrderBusy, setV3OrderBusy] = useState(false)
   const [v3OrderMessage, setV3OrderMessage] = useState("")
   const v3ObservationEpoch = useRef(0)
@@ -108,6 +111,7 @@ export function ProductPage() {
     setV3ReadMessage("")
     setV3PreflightMessage("")
     setV3OrderMessage("")
+    setV3MainnetOrderMessage("")
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
   async function startManualCheckout() {
@@ -588,6 +592,58 @@ export function ProductPage() {
     }
   }
 
+  async function readV3MainnetOrderStatus() {
+    if (v3MainnetOrderBusy || !product) return
+    const observationEpoch = v3ObservationEpoch.current
+    setV3MainnetOrderBusy(true)
+    setV3MainnetOrderMessage(t("Reading Mainnet V3 order…", "正在查询 V3 主网订单……"))
+    try {
+      // Only products explicitly bound to a Mainnet V3 contract may be read.
+      // Never reuse a Testnet product ID or an unqualified legacy ID.
+      const metadata = product.productMetadata ?? {}
+      const chainProductId = metadata.v3_mainnet_product_id
+      const mainnetAddress = metadata.v3_mainnet_marketplace_address
+      if ((typeof chainProductId !== "string" && typeof chainProductId !== "number") ||
+          (typeof chainProductId === "number" && !Number.isSafeInteger(chainProductId)) ||
+          !/^[1-9][0-9]*$/.test(String(chainProductId)) ||
+          typeof mainnetAddress !== "string" || !mainnetAddress.trim()) {
+        throw new Error(t(
+          "This listing has not been bound to a deployed Mainnet V3 product. No payment is available.",
+          "该商品尚未绑定已部署的 V3 主网合约及商品编号，无法购买。"
+        ))
+      }
+      const productId = BigInt(chainProductId)
+      if (productId > 0xffff_ffff_ffff_ffffn) throw new Error("Invalid Mainnet V3 product ID")
+      const expected = Address.parse(mainnetAddress)
+      if (expected.workChain !== 0 ||
+          (product.marketplaceContractAddress &&
+           !Address.parse(product.marketplaceContractAddress).equals(expected))) {
+        throw new Error("Mainnet V3 Marketplace binding does not match this listing")
+      }
+      const observation = await readV3MainnetProductOrder(productId, mainnetAddress)
+      if (observationEpoch !== v3ObservationEpoch.current) return
+      if (observation.orderId === null) {
+        setV3MainnetOrderMessage(t(
+          "No on-chain order is recorded for this Mainnet listing. This read-only result does not authorize payment.",
+          "主网链上尚无关联订单。本次只读查询不构成付款授权。"
+        ))
+        return
+      }
+      const status = observation.productStatus?.toString() ?? "unknown"
+      const reserve = observation.reserveStatus?.toString() ?? "unknown"
+      setV3MainnetOrderMessage(t(
+        `Mainnet on-chain order #${observation.orderId.toString()}, listing status ${status}, reserve status ${reserve}. These are raw contract states; payment finality, NFT delivery and settlement are not verified by this read.`,
+        `主网链上订单 #${observation.orderId.toString()}，商品状态码 ${status}，预留金状态码 ${reserve}。以上仅是合约状态；本次查询不能证明付款最终性、NFT 交付或结算完成。`
+      ))
+    } catch (cause) {
+      if (observationEpoch === v3ObservationEpoch.current) {
+        setV3MainnetOrderMessage(cause instanceof Error ? cause.message : "Mainnet order query failed")
+      }
+    } finally {
+      setV3MainnetOrderBusy(false)
+    }
+  }
+
   async function readV3TestnetOrderStatus() {
     if (v3OrderBusy || !product) return
     const observationEpoch = v3ObservationEpoch.current
@@ -824,6 +880,21 @@ export function ProductPage() {
             </button>
             <p className="text-xs text-zinc-500">该商品采用链上 NFT 托管交易。主网合约完成部署及验证前，不会请求付款或转移资产。</p>
           </section>
+          <button
+            type="button"
+            onClick={() => void readV3MainnetOrderStatus()}
+            disabled={v3MainnetOrderBusy}
+            className="w-full rounded-full border border-white/20 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50"
+          >
+            {v3MainnetOrderBusy
+              ? t("Reading Mainnet order…", "正在查询主网订单……")
+              : t("View V3 Mainnet order status (read only)", "查询 V3 主网订单（只读）")}
+          </button>
+          {v3MainnetOrderMessage && (
+            <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
+              {v3MainnetOrderMessage}
+            </p>
+          )}
           {v3TestnetCheckoutEnabled && (
             <p className="text-xs leading-5 text-amber-200">
               {t(
