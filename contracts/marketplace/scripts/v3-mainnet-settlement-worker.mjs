@@ -1,5 +1,5 @@
 // S09 Mainnet quorum assembly. No signer seeds, wallet, or transaction broadcasting.
-import {readFileSync,writeFileSync,mkdirSync,lstatSync,openSync,closeSync,existsSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,lstatSync,openSync,closeSync,existsSync,readdirSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {isAbsolute,join,resolve,dirname} from "node:path";
@@ -340,6 +340,27 @@ export function createMainnetProgressPublisher({
   return reply;
  };
 }
+// On every worker cycle, recover already assembled and prepared orders.
+// This prevents a crash, restart or transient Supabase outage from stranding
+// valid local progress after a task leaves the relay's ready endpoint.
+export function listMainnetSettlementProgress(out,{config,now=()=>Math.floor(Date.now()/1000)}={}){
+ privateMainnetStoreDirectory(out);
+ if(config?.networkGlobalId!==-239||config.mode!=="assemble-only")
+  throw Error("Mainnet settlement progress requires assembly-only configuration");
+ const snapshot=createMainnetSettlementStatusSnapshot(out,{config,now});
+ const statuses=[];
+ for(const filename of readdirSync(out)){
+  if(!hex.test(filename.slice(0,64))||filename!==filename.slice(0,64)+".json")continue;
+  try{
+   statuses.push(snapshot(filename.slice(0,64)));
+  }catch(error){
+   // A stale/expired signed statement is not proof of current eligibility.
+   // It must not block fresh purchases, but must never be published as new.
+   console.error("Mainnet historic progress unavailable:",error.message);
+  }
+ }
+ return statuses;
+}
 export function createMainnetRecordStore(out){
  privateMainnetStoreDirectory(out);
  return record=>{
@@ -416,7 +437,8 @@ async function main(){
     return prepared;
    }});
    if(publishProgress){
-    for(const status of statuses){
+    const backlog=listMainnetSettlementProgress(out,{config});
+    for(const status of backlog){
      try{await publishProgress(status);}
      catch(error){console.error("Mainnet progress mirror delayed:",error.message);}
     }

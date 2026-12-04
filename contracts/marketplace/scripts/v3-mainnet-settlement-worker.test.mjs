@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
-import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,createMainnetProgressPublisher} from "./v3-mainnet-settlement-worker.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,createMainnetProgressPublisher,listMainnetSettlementProgress} from "./v3-mainnet-settlement-worker.mjs";
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
@@ -233,4 +233,20 @@ test("S09 Mainnet settlement progress publisher refuses non-Supabase endpoints",
   endpoint:"https://attacker.example/functions/v1/admin-reconcile-v3-mainnet-orders",
   anonKey:"a".repeat(32),token:"b".repeat(48)
  }),/Unexpected Mainnet/);
+});
+
+test("S09 worker recovers already prepared Mainnet order progress after restart",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-progress-backlog-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  assert.equal((await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now})).prepared,1);
+  queue.prepare(id);
+  const recovered=listMainnetSettlementProgress(dir,{config,now:()=>now});
+  assert.equal(recovered.length,1);
+  assert.equal(recovered[0].statementHash,id);
+  assert.equal(recovered[0].stage,"prepared_only");
+  assert.equal(recovered[0].mayBroadcast,false);
+  assert.equal(recovered[0].finalized,false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });

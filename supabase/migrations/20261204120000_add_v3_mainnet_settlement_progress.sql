@@ -1,6 +1,8 @@
 -- S09 Mainnet operator-observed settlement lifecycle projection.
 -- Separate from chain-derived order state: never upgrade payment, NFT
 -- delivery or reserve/settlement finality from a local worker report.
+-- The Mainnet order table has a three-column unique constraint in its
+-- original migration; use that exact key for the progress FK.
 CREATE TABLE IF NOT EXISTS public.marketplace_v3_mainnet_settlement_progress (
   network_global_id integer NOT NULL DEFAULT -239 CHECK (network_global_id = -239),
   marketplace_raw text NOT NULL CHECK (marketplace_raw ~ '^0:[0-9a-f]{64}$'),
