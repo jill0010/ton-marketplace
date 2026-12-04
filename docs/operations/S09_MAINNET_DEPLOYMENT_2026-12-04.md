@@ -18,3 +18,13 @@ Do not redeploy on the basis of this record.
 
 Production integration: configure V3_MAINNET_MARKETPLACE_ADDRESS and TONCENTER_MAINNET_API_KEY in production Edge Function secrets; verify live contracts and bindings, start staged read-only observer after successful single run, configure verified official collection allowlist, complete listing/purchase/settlement integration.
 Customer trading remains disabled. No independent security audit or trading release is asserted by this record.
+
+## Desk Calendar production configuration
+
+Operator-provided TonAPI transaction records confirm the following successful Escrow transactions, in chronological order:
+
+- Pause: d41f0cfce3456ffa558db7970328420cb6e13cfd33ff8369985ce38dacf492be
+- Register item code: 2db99616d89f62daf173a9ea6444ff892b1183cb1a4a1fcb56e4e591aecbac7d
+- Enable: a44ac0f8ea0f0a5e1a08cfd77274319bec1d62bf20de231997e1d0de9d636db6
+
+All three report successful compute/action phases, exit/result code zero, no abort, and consecutive state update hashes. Collection: 0:4c71f300665314af55b75fc91d130ddf24c5006961f8f9772613947945f14863. Do not repeat these administrator transactions. Independent persisted-state read and database synchronization remain pending. Peppermint test fixture is excluded. Customer trading remains disabled until production settlement integration is ready.
