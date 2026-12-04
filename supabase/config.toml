@@ -432,3 +432,12 @@ verify_jwt = true
 
 [functions.admin-confirm-usdt-payment]
 verify_jwt = true
+
+# S09 internal operator endpoints verify an independent Origin-free scoped token.
+# Gateway JWT verification is disabled here only to permit the narrowly scoped VPS
+# operator request, NOT to allow unauthenticated database access.
+[functions.admin-index-v3-mainnet-orders]
+verify_jwt = false
+
+[functions.admin-reconcile-v3-mainnet-orders]
+verify_jwt = false

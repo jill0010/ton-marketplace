@@ -1,0 +1,34 @@
+[Unit]
+Description=TON V3 Mainnet order observer (read-only; no wallet or signer)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v3-mainnet-observer/ready
+
+[Service]
+Type=simple
+User=ton-v3-mainnet-observer
+Group=ton-v3-mainnet-observer
+WorkingDirectory=/opt/ton-marketplace
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/ton-v3-mainnet-observer/runtime.env
+ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker.mjs --poll
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+ReadOnlyPaths=/etc/ton-v3-mainnet-observer
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
