@@ -95,7 +95,9 @@ export function authenticatedBlockGenUtime(bytes,block) {
  info.loadUint(32); // vertical seqno
  if(info.loadUint(2)!==0)throw Error("Invalid ShardIdent tag");
  const bits=info.loadUint(6),wc=info.loadInt(32),prefix=info.loadUintBig(64);
- if(bits!==0||wc!==-1||prefix!==0x8000000000000000n)
+ // TL-B ShardIdent stores the raw prefix without the shard-ID terminator bit.
+ // Masterchain has zero prefix bits and raw prefix zero; BlockIdExt uses 0x8000... .
+ if(bits!==0||wc!==-1||prefix!==0n)
   throw Error("Unexpected Masterchain ShardIdent");
  return info.loadUint(32); // gen_utime from authenticated BlockInfo
 }
