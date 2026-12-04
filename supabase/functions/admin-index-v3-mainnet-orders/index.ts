@@ -269,7 +269,7 @@ Deno.serve(async (req: Request) => {
       for (const [field, val] of Object.entries(values)) {
         const actual = (existing as Record<string, unknown>)[field];
         const matches = ["chain_order_id","chain_product_id","payment_query_id","price_nano","reserve_nano"].includes(field)
-          ? exactNumeric(actual) === exactNumeric(val) : String(actual) === String(val);
+          ? exactNumeric(actual) === exactNumeric(val) : actual === val;
         if (!matches) {
           throw Error("Mainnet order immutable identity conflict: " + field);
         }
@@ -286,6 +286,9 @@ Deno.serve(async (req: Request) => {
       if (!saved.error) receipts++;
       // A successful contract transaction is an observed purchase, not proof
       // of buyer-root finality, delivery, payout, or settled reserve.
+      // An observed purchase is authoritative only for its exact immutable
+      // binding. The receipt unique key is not permission to reuse an order
+      // row for a different wallet, price, or query ID.
       const { data: phase, error: phaseError } = await admin.from("marketplace_v3_mainnet_orders")
         .select("payment_state,payment_tx_hash").eq("id", String(existing.id)).single();
       if (phaseError || !phase) throw Error("Mainnet order phase unavailable");

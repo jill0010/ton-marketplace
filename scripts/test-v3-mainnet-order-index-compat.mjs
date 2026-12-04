@@ -13,6 +13,8 @@ test("S09 index fails closed on unsafe numeric identifiers",()=>{
  assert.match(text,/Number\.isSafeInteger\(value\)/);
  assert.match(text,/Unsafe Mainnet numeric identity from Data API/);
  assert.match(text,/exactNumeric\(actual\) === exactNumeric\(val\)/);
+ assert.match(text,/actual === val/);
+ assert.match(text,/Mainnet order immutable identity conflict/);
 });
 
 test("S09 order reconciliation and customer status never round unsafe numeric IDs",()=>{
