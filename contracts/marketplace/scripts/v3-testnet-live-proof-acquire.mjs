@@ -63,7 +63,7 @@ async function json(path,{fetcher=fetch}={}){
     redirect:"error",signal:AbortSignal.timeout(22000)
   });
   if([429,500,502,503,504].includes(res.status)&&attempt<2)continue;
-  if(res.status!==200)throw Error("Raw TESTNET LiteServer HTTP "+res.status);
+  if(res.status!==200)throw Error("Raw TESTNET LiteServer HTTP "+res.status+" at "+path.split("?")[0]);
   const payload=await res.json();
   if(!payload||typeof payload!=="object"||Array.isArray(payload))
    throw Error("Malformed TESTNET LiteServer payload");
@@ -77,7 +77,7 @@ export async function fetchCurrentTestnetVaultProof({
  if(!RAW.test(account??"")||!Number.isSafeInteger(minMasterchainSeqno)||
     minMasterchainSeqno<1)
   throw Error("Pinned TESTNET Vault and minimum anchor required");
- const info=await json("/v2/liteserver/get_masterchain_info_ext",{fetcher});
+ const info=await json("/v2/liteserver/get_masterchain_info_ext?mode=0",{fetcher});
  const mc=normalizeLiteBlock(info.last,-1);
  if(info.last.seqno<minMasterchainSeqno||
     !Number.isSafeInteger(info.last_utime)||
