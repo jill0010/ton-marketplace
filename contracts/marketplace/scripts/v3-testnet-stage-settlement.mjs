@@ -77,7 +77,7 @@ if(hasOrderLock(state,expected))throw Error("Current Vault has an unresolved pri
 const previous=policy.orders?.[id];
 const migration=worker.marketplace!==expected.marketplace||
  (previous&&previous.vault!==expected.vault);
-const targetMarketplace="0:29083b2bd26e796936c64d1583acdc91a36f308095c8474ceb7f0b4cdfb6693e";
+const targetMarketplace="0:29483b2bd26e796936c64d1583acdc91a36f308095c8474ceb7f0b4cdfb6693e";
 const targetVault="0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be";
 if(migration){
  if(process.argv[3]!=="--migrate-current-testnet"||
