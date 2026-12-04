@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {randomBytes} from "node:crypto";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
+import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore} from "./v3-mainnet-settlement-worker.mjs";
+
+const now=1796100000;
+const marketplace="0:"+"11".repeat(32);
+const statement=buildV3SettlementStatement({
+ schemaVersion:2,networkGlobalId:-239,marketplace,vault:"0:"+"22".repeat(32),
+ buyer:"0:"+"33".repeat(32),orderId:2,principal:"200000000",operationId:1,queryId:1,
+ dispatchTransactionHash:"44".repeat(32),dispatchMessageHash:"55".repeat(32),
+ dispatchTemplateHash:"88".repeat(32),receiptTransactionHash:"66".repeat(32),
+ receiptMessageHash:"77".repeat(32),masterchainSeqno:100,expiresAt:now+300,epoch:1
+});
+const id=statement.hash().toString("hex");
+const packets=[0,1,2].map(i=>signApprovedStatement(statement,id,i,randomBytes(32).toString("hex")));
+const keys=packets.map(p=>p.publicKey);
+const config={networkGlobalId:-239,mode:"assemble-only",marketplace,epoch:1,trustedKeys:keys};
+const signatureBundleBoc=aggregateQuorum(statement,keys,packets).toBoc().toString("base64");
+const response={statementBoc:statement.toBoc().toString("base64"),statementHash:id,signatureBundleBoc};
+const relayCall=async(path,body)=>path==="/ready"?{tasks:[{id}]}:path==="/assemble"&&body?.id===id?response:Promise.reject(Error("Unexpected relay call"));
+
+test("S09 Mainnet worker assembles verified 3/3 and persists idempotently without broadcasting",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-quorum-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const first=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  assert.deepEqual(first,{ready:1,prepared:1,alreadyPrepared:0,rejected:0,mayBroadcast:false});
+  const record=JSON.parse(readFileSync(join(dir,id+".json"),"utf8"));
+  assert.equal(record.networkGlobalId,-239);
+  assert.equal(record.quorumVerified,true);
+  assert.equal(record.mayBroadcast,false);
+  const second=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  assert.equal(second.alreadyPrepared,1);
+  assert.equal(second.prepared,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 worker rejects testnet config and forged relay response before writing",async()=>{
+ const saved=[];
+ await assert.rejects(assembleMainnetReadyOnce({config:{...config,networkGlobalId:-3},relayCall,saveRecord:r=>saved.push(r),now}));
+ const result=await assembleMainnetReadyOnce({config,relayCall:async(path)=>path==="/ready"?{tasks:[{id}]}:{...response,statementHash:"00".repeat(32)},saveRecord:r=>saved.push(r),now});
+ assert.equal(result.rejected,1);
+ assert.equal(saved.length,0);
+});
+
+test("S09 worker refuses conflicting stored payload and expired quorum",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-quorum-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const first=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  assert.equal(first.prepared,1);
+  const record=JSON.parse(readFileSync(join(dir,id+".json"),"utf8"));
+  assert.throws(()=>store({...record,bodyBoc:"different"}),/Conflicting/);
+  const expired=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now:now+301});
+  assert.equal(expired.rejected,1);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

@@ -1,38 +1,95 @@
-// S09 production quorum consumer. No wallet access or broadcast.
+// S09 Mainnet quorum assembly. No signer seeds, wallet, or transaction broadcasting.
 import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
-import {isAbsolute,join} from "node:path";
+import {isAbsolute,join,resolve} from "node:path";
+import {pathToFileURL} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
-const env=process.env;
-if(env.V3_MAINNET_ASSEMBLY_ENABLED!=="true")throw Error("Mainnet assembly disabled");
-const configPath=env.V3_MAINNET_ASSEMBLY_CONFIG;
-const out=env.V3_MAINNET_ASSEMBLY_DIR;
-const token=env.V3_MAINNET_RELAY_ADMIN_TOKEN;
-if(!configPath||!out||!isAbsolute(configPath)||!isAbsolute(out)||/testnet/i.test(configPath+" "+out)||!token||token.length<32)throw Error("Isolated mainnet configuration required");
-const cfg=JSON.parse(readFileSync(configPath,"utf8"));
-if(cfg.networkGlobalId!==-239||cfg.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
-mkdirSync(out,{recursive:true,mode:0o700});
-async function call(path,body){
- const r=await fetch("http://127.0.0.1:8788"+path,{method:body?"POST":"GET",headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:body?JSON.stringify(body):undefined,redirect:"error",signal:AbortSignal.timeout(10000)});
- if(!r.ok)throw Error("Relay HTTP "+r.status);
- return r.json();
-}
-do{
- try{
-  const {tasks}=await call("/ready");
-  if(!Array.isArray(tasks))throw Error("Invalid ready list");
-  for(const task of tasks){
-   try{
-    const id=task.id;
-    if(typeof id!=="string"||!/^[0-9a-f]{64}$/.test(id))throw Error("Invalid task ID");
-    const record=assembleValidatedMainnetSettlement(await call("/assemble",{id}),cfg);
-    if(record.statementHash!==id||record.networkGlobalId!==-239||record.mayBroadcast!==false)throw Error("Invalid assembly identity");
-    const path=join(out,id+".json");
-    try{writeFileSync(path,JSON.stringify(record),{flag:"wx",mode:0o600});console.log("Mainnet quorum prepared "+id);}
-    catch(e){if(e.code!=="EEXIST")throw e;const old=JSON.parse(readFileSync(path,"utf8"));if(old.bodyBoc!==record.bodyBoc||old.statementHash!==id||old.networkGlobalId!==-239||old.mayBroadcast!==false)throw Error("Conflicting assembly");}
-   }catch(e){console.error("Mainnet assembly rejected:",e.message);}
+
+const hex=/^[0-9a-f]{64}$/;
+export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,now=Math.floor(Date.now()/1000)}){
+ if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
+ if(typeof relayCall!=="function"||typeof saveRecord!=="function")throw Error("Missing authenticated relay or durable store");
+ const response=await relayCall("/ready");
+ if(!Array.isArray(response?.tasks)||response.tasks.length>100)throw Error("Invalid ready task list");
+ const seen=new Set();
+ const result={ready:response.tasks.length,prepared:0,alreadyPrepared:0,rejected:0,mayBroadcast:false};
+ for(const task of response.tasks){
+  try{
+   const id=task?.id;
+   if(typeof id!=="string"||!hex.test(id)||seen.has(id))throw Error("Invalid or duplicate task ID");
+   seen.add(id);
+   const signed=await relayCall("/assemble",{id});
+   const record=assembleValidatedMainnetSettlement(signed,config,now);
+   if(record.statementHash!==id||record.networkGlobalId!==-239||record.quorumVerified!==true||record.mayBroadcast!==false)
+    throw Error("Invalid Mainnet quorum identity");
+   const stored=await saveRecord(record);
+   if(stored==="existing")result.alreadyPrepared++;
+   else if(stored==="created")result.prepared++;
+   else throw Error("Unknown durable store result");
+  }catch(error){
+   result.rejected++;
+   // Never write a partially verified settlement BOC.
+   console.error("Mainnet assembly rejected:",error.message);
   }
- }catch(e){console.error("Mainnet relay polling failed:",e.message);if(process.argv.includes("--once"))process.exitCode=1;}
- if(process.argv.includes("--once"))break;
- await sleep(15000);
-}while(true);
+ }
+ return Object.freeze(result);
+}
+
+export function createMainnetRecordStore(out){
+ if(typeof out!=="string"||!isAbsolute(out)||/testnet/i.test(out))throw Error("Isolated absolute Mainnet store required");
+ mkdirSync(out,{recursive:true,mode:0o700});
+ return record=>{
+  if(record?.networkGlobalId!==-239||record?.quorumVerified!==true||record?.mayBroadcast!==false||
+     typeof record.statementHash!=="string"||!hex.test(record.statementHash))throw Error("Invalid store record");
+  const path=join(out,record.statementHash+".json");
+  try{
+   writeFileSync(path,JSON.stringify(record),{flag:"wx",mode:0o600});
+   return "created";
+  }catch(error){
+   if(error.code!=="EEXIST")throw error;
+   const existing=JSON.parse(readFileSync(path,"utf8"));
+   for(const field of ["statementHash","bodyBoc","marketplace","vault","orderId","epoch","networkGlobalId","quorumVerified","mayBroadcast"]){
+    if(existing[field]!==record[field])throw Error("Conflicting stored Mainnet quorum");
+   }
+   return "existing";
+  }
+ };
+}
+
+async function main(){
+ const env=process.env;
+ if(env.V3_MAINNET_ASSEMBLY_ENABLED!=="true")throw Error("Mainnet assembly disabled");
+ const configPath=env.V3_MAINNET_ASSEMBLY_CONFIG;
+ const out=env.V3_MAINNET_ASSEMBLY_DIR;
+ const token=env.V3_MAINNET_RELAY_ADMIN_TOKEN;
+ if(!configPath||!out||!isAbsolute(configPath)||!isAbsolute(out)||
+    /testnet/i.test(configPath+" "+out)||!token||token.length<32)throw Error("Isolated Mainnet configuration required");
+ const config=JSON.parse(readFileSync(configPath,"utf8"));
+ if(config.networkGlobalId!==-239||config.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
+ const store=createMainnetRecordStore(out);
+ const relayCall=async(path,body)=>{
+  const res=await fetch("http://127.0.0.1:8788"+path,{
+   method:body?"POST":"GET",
+   headers:{authorization:"Bearer "+token,"content-type":"application/json"},
+   body:body?JSON.stringify(body):undefined,
+   redirect:"error",signal:AbortSignal.timeout(10000)
+  });
+  if(!res.ok)throw Error("Mainnet relay HTTP "+res.status);
+  return res.json();
+ };
+ const once=process.argv.includes("--once");
+ if(!once&&!process.argv.includes("--poll"))throw Error("Use --once or --poll");
+ do{
+  try{
+   const result=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store});
+   console.log(JSON.stringify({networkGlobalId:-239,...result}));
+   if(once&&result.rejected>0)process.exitCode=1;
+  }catch(error){
+   console.error("Mainnet assembly poll failed:",error.message);
+   if(once)process.exitCode=1;
+  }
+  if(once)break;
+  await sleep(15000);
+ }while(true);
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url)await main();
