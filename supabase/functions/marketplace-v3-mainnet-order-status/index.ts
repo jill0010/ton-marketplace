@@ -1,0 +1,98 @@
+// S09 customer-facing Mainnet V3 order status. No client-supplied payment
+// assertion, signing, broadcast or state mutation. Only chain-indexed rows.
+import { Address } from "npm:@ton/core@0.63.1";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+
+const ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "http://localhost:5173"]);
+function allowedOrigin(value: string): boolean {
+  if (ORIGINS.has(value)) return true;
+  try {
+    const url = new URL(value);
+    const suffix = ".ton-marketplace-cvj.pages.dev";
+    const label = url.hostname.endsWith(suffix)
+      ? url.hostname.slice(0, -suffix.length) : "";
+    return url.protocol === "https:" && url.port === "" &&
+      url.username === "" && url.password === "" &&
+      url.pathname === "/" && /^[a-z0-9-]+$/.test(label);
+  } catch { return false; }
+}
+function respond(origin: string, status: number, body: Record<string, unknown>): Response {
+  return Response.json(body, { status, headers: {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Headers": "authorization,apikey,x-client-info,content-type",
+    "Access-Control-Allow-Methods": "POST,OPTIONS",
+    "Cache-Control": "no-store", "Vary": "Origin",
+  } });
+}
+const MAX_UINT64 = 18446744073709551615n;
+Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin") ?? "";
+  if (!origin || !allowedOrigin(origin)) return new Response("Forbidden", { status: 403 });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Headers": "authorization,apikey,x-client-info,content-type",
+    "Access-Control-Allow-Methods": "POST,OPTIONS",
+    "Cache-Control": "no-store", "Vary": "Origin",
+  } });
+  if (req.method !== "POST") return respond(origin, 405, { success: false });
+  try {
+    const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
+    const url = Deno.env.get("SUPABASE_URL");
+    const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (!configured || !url || !service || !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured) ||
+        Address.parseFriendly(configured).isTestOnly) {
+      return respond(origin, 503, { success: false, error: "Mainnet order status is not configured" });
+    }
+    const input: unknown = await req.json();
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      return respond(origin, 400, { success: false });
+    }
+    const body = input as Record<string, unknown>;
+    if (Object.keys(body).length !== 2 || typeof body.product_id !== "string" ||
+        typeof body.marketplace_address !== "string" ||
+        !/^[1-9][0-9]{0,19}$/.test(body.product_id) ||
+        BigInt(body.product_id) > MAX_UINT64 ||
+        body.marketplace_address.length > 128) {
+      return respond(origin, 400, { success: false });
+    }
+    const expected = Address.parse(configured);
+    if (!Address.parse(body.marketplace_address).equals(expected)) {
+      return respond(origin, 404, { success: false });
+    }
+    const admin = createClient(url, service, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
+      .select("network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
+      .eq("network_global_id", -239)
+      .eq("marketplace_raw", expected.toRawString().toLowerCase())
+      .eq("chain_product_id", body.product_id)
+      .maybeSingle();
+    if (error) throw Error("Order projection unavailable");
+    if (!data) return respond(origin, 200, {
+      success: true, network: "mainnet", found: false,
+      maySign: false, mayBroadcast: false,
+    });
+    if (data.network_global_id !== -239 ||
+        data.marketplace_raw !== expected.toRawString().toLowerCase() ||
+        String(data.chain_product_id) !== body.product_id ||
+        !/^[1-9][0-9]{0,19}$/.test(String(data.chain_order_id)) ||
+        !["unverified","observed","finalized","rejected","manual_review"].includes(String(data.payment_state)) ||
+        !["unverified","observed","finalized","bounced","manual_review"].includes(String(data.nft_delivery_state)) ||
+        !["unverified","allocated","in_flight","refunded","settled","manual_review"].includes(String(data.reserve_state)) ||
+        !["unverified","pending","observed","finalized","manual_review"].includes(String(data.settlement_state))) {
+      throw Error("Inconsistent Mainnet order projection");
+    }
+    return respond(origin, 200, {
+      success: true, network: "mainnet", found: true,
+      order_id: String(data.chain_order_id), product_id: body.product_id,
+      payment_state: data.payment_state, nft_delivery_state: data.nft_delivery_state,
+      reserve_state: data.reserve_state, settlement_state: data.settlement_state,
+      updated_at: data.updated_at, maySign: false, mayBroadcast: false,
+      // This status mirrors the server's last observation. The client cannot
+      // finalize payments, release escrow or instruct settlement through it.
+    });
+  } catch {
+    return respond(origin, 502, { success: false, error: "Mainnet order status unavailable" });
+  }
+});
