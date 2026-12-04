@@ -12,9 +12,11 @@ test("V3 Mainnet release is blocked while production components are absent", () 
   assert.equal(result.status, 1, "Preflight must fail closed until production V3 is implemented");
   assert.match(result.stderr, /MAINNET RELEASE BLOCKED/);
   assert.match(result.stderr, /No transactions sent/);
-  assert.match(result.stderr, /production V3 marketplace/);
-  assert.match(result.stderr, /production V3 coordinator/);
-  assert.match(result.stderr, /production V3 reserve vault/);
+  // Existing V3 contract files are present; the preflight reports only failures on stderr.
+  // Keep the fail-closed assertions without requiring obsolete missing-contract diagnostics.
+  assert.match(result.stdout, /PRESENT \(not independently audited\): production V3 marketplace/);
+  assert.match(result.stdout, /PRESENT \(not independently audited\): production V3 coordinator/);
+  assert.match(result.stdout, /PRESENT \(not independently audited\): production V3 reserve vault/);
   assert.match(result.stderr, /TRUSTED_REPRODUCIBLE_PRODUCTION_CODE_HASHES/);
   assert.match(result.stderr, /INDEPENDENT_SECURITY_REVIEW/);
   assert.match(result.stderr, /REAL_TESTNET_PURCHASE_DELIVERY_SETTLEMENT/);
