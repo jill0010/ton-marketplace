@@ -46,7 +46,7 @@ test("native MC BlockInfo clock is read from original block cells",()=>{
   .storeBit(0).storeUint(0,7).storeUint(0,8)
   .storeUint(120,32).storeUint(0,32)
   .storeUint(0,2).storeUint(0,6).storeInt(-1,32)
-  .storeUint(0x8000000000000000n,64).storeUint(t,32).endCell();
+  .storeUint(0n,64).storeUint(t,32).endCell();
  const block=beginCell().storeUint(0x11ef55aa,32)
   .storeInt(-3,32).storeRef(info).endCell();
  const id="(-1,8000000000000000,120):"+
