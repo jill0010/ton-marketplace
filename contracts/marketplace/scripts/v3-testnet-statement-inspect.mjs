@@ -3,6 +3,11 @@
 import {Cell} from "@ton/core";
 const HEX=/^[0-9a-f]{64}$/;
 export function inspectTestnetStatementBoc(boc,now=Math.floor(Date.now()/1000)) {
+ return inspectNetworkStatementBoc(boc,-3,now);
+}
+// Explicit network pin; existing testnet callers remain strictly isolated.
+export function inspectNetworkStatementBoc(boc,expectedNetworkGlobalId,now=Math.floor(Date.now()/1000)) {
+ if(![-3,-239].includes(expectedNetworkGlobalId)) throw Error("Unsupported settlement network");
  if(typeof boc!=="string"||boc.length>8192||!/^[A-Za-z0-9+/]+={0,2}$/.test(boc)) throw Error("Invalid statement BOC");
  const cells=Cell.fromBoc(Buffer.from(boc,"base64"));
  if(cells.length!==1) throw Error("One root cell required");
@@ -10,7 +15,7 @@ export function inspectTestnetStatementBoc(boc,now=Math.floor(Date.now()/1000)) 
  if(s.loadUint(32)!==0x56523301) throw Error("Statement domain mismatch");
  const schemaVersion=s.loadUint(16);
  if(schemaVersion!==1 && schemaVersion!==2) throw Error("Unknown settlement schema");
- if(s.loadInt(32)!==-3) throw Error("Statement is not testnet v3");
+ if(s.loadInt(32)!==expectedNetworkGlobalId) throw Error("Statement network mismatch");
  const identity=s.loadRef().beginParse(),operation=s.loadRef().beginParse(),dispatch=s.loadRef().beginParse(),result=s.loadRef().beginParse();s.endParse();
  const marketplace=identity.loadAddress(),vault=identity.loadAddress(),buyer=identity.loadAddress();
  const orderId=identity.loadUintBig(64),principal=identity.loadCoins();identity.endParse();
@@ -21,7 +26,7 @@ export function inspectTestnetStatementBoc(boc,now=Math.floor(Date.now()/1000)) 
  if(outcome!==1||principal<=0n||principal!==settledAmount||!orderId||!operationId||!queryId||!masterchainSeqno||!epoch||!marketplace||!vault||!buyer||[dispatchTransactionHash,dispatchMessageHash,receiptTransactionHash,receiptMessageHash].some(v=>!HEX.test(v)||/^0+$/.test(v)))throw Error("Invalid settlement result");
  if(schemaVersion===2 && (!dispatchTemplateHash || /^0+$/.test(dispatchTemplateHash)))throw Error("Missing template hash commitment");
  if(expiresAt<=BigInt(now)||expiresAt>BigInt(now)+900n) throw Error("Statement outside short testnet validity window");
- return {cell,schemaVersion,dispatchTemplateHash,statementHash:cell.hash().toString("hex"),networkGlobalId:-3,marketplace:marketplace.toRawString(),vault:vault.toRawString(),buyer:buyer.toRawString(),orderId:orderId.toString(),principal:principal.toString(),operationId:operationId.toString(),queryId:queryId.toString(),dispatchTransactionHash,dispatchMessageHash,receiptTransactionHash,receiptMessageHash,settledAmount:settledAmount.toString(),masterchainSeqno,expiresAt:expiresAt.toString(),epoch};
+ return {cell,schemaVersion,dispatchTemplateHash,statementHash:cell.hash().toString("hex"),networkGlobalId:expectedNetworkGlobalId,marketplace:marketplace.toRawString(),vault:vault.toRawString(),buyer:buyer.toRawString(),orderId:orderId.toString(),principal:principal.toString(),operationId:operationId.toString(),queryId:queryId.toString(),dispatchTransactionHash,dispatchMessageHash,receiptTransactionHash,receiptMessageHash,settledAmount:settledAmount.toString(),masterchainSeqno,expiresAt:expiresAt.toString(),epoch};
 }
 export function assertApprovedStatement(statement,approval,index,now=Math.floor(Date.now()/1000)){
  if(statement.schemaVersion!==1 && statement.schemaVersion!==2)throw Error("Unsupported settlement schema");

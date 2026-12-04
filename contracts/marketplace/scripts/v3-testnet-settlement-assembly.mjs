@@ -1,11 +1,17 @@
 // S08 F03 testnet quorum verification. PURE function: no key access or broadcast.
 // The response comes from a relay; authenticate all three detached signatures locally.
 import {Cell,Dictionary} from "@ton/core";
-import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {assembleIndependentSettlement} from "./v3-independent-settlement.mjs";
 
 export function assembleValidatedTestnetSettlement(response,config,now=Math.floor(Date.now()/1000)){
- if(config?.networkGlobalId!==-3||config?.mode!=="assemble-only")
+ return assembleValidatedNetworkSettlement(response,config,-3,now);
+}
+export function assembleValidatedMainnetSettlement(response,config,now=Math.floor(Date.now()/1000)){
+ return assembleValidatedNetworkSettlement(response,config,-239,now);
+}
+function assembleValidatedNetworkSettlement(response,config,network,now){
+ if(config?.networkGlobalId!==network||config?.mode!=="assemble-only")
   throw Error("Testnet-only assembly configuration required");
  if(typeof config.marketplace!=="string"||!/^0:[0-9a-f]{64}$/.test(config.marketplace)||
     !Number.isSafeInteger(config.epoch)||config.epoch<1)
@@ -14,7 +20,7 @@ export function assembleValidatedTestnetSettlement(response,config,now=Math.floo
  if(!Array.isArray(keys)||keys.length!==3||new Set(keys).size!==3||
     keys.some(k=>typeof k!=="string"||!/^[0-9a-f]{64}$/.test(k)))
   throw Error("Three distinct pinned verifier public keys required");
- const s=inspectTestnetStatementBoc(response?.statementBoc,now);
+ const s=inspectNetworkStatementBoc(response?.statementBoc,network,now);
  if(s.schemaVersion!==2||response.statementHash!==s.statementHash||
     s.marketplace!==config.marketplace||s.epoch!==config.epoch)
   throw Error("Settlement task not pinned to testnet marketplace and epoch");
@@ -38,10 +44,10 @@ export function assembleValidatedTestnetSettlement(response,config,now=Math.floo
  });
  // Recompute and verify all three Ed25519 signatures, not just a relay boolean.
  const body=assembleIndependentSettlement(
-   {statementBoc:response.statementBoc,statementHash:s.statementHash},keys,packets,now,-3
+   {statementBoc:response.statementBoc,statementHash:s.statementHash},keys,packets,now,network
  );
  return Object.freeze({
-  networkGlobalId:-3,statementHash:s.statementHash,marketplace:s.marketplace,
+  networkGlobalId:network,statementHash:s.statementHash,marketplace:s.marketplace,
   vault:s.vault,orderId:s.orderId,epoch:s.epoch,expiresAt:s.expiresAt,
   bodyBoc:body.toBoc().toString("base64"),
   quorumVerified:true,mayBroadcast:false,
