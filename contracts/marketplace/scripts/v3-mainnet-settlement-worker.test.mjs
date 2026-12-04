@@ -392,3 +392,55 @@ test("S09 counts only an explicitly observed Mainnet receipt and awaits submitte
   assert.equal(result.orderProgress[0].finalized,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 expired signed order retains historic Vault progress but cannot be resubmitted",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-progress-expired-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  assert.equal((await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now})).prepared,1);
+  const prepared=queue.prepare(id);
+  const prefix=join(dir,"order-"+prepared.orderKey);
+  writeFileSync(prefix+".submitting",JSON.stringify({
+   networkGlobalId:-239,marketplace:prepared.marketplace,vault:prepared.vault,
+   orderId:prepared.orderId,statementHash:id,
+   stage:"uncertain-submission",mayBroadcast:false
+  }),{flag:"wx",mode:0o600});
+  writeFileSync(prefix+".vault-observed.json",JSON.stringify({
+   networkGlobalId:-239,marketplace:prepared.marketplace,vault:prepared.vault,
+   orderId:prepared.orderId,statementHash:id,
+   stage:"vault-observed-unfinalized",masterchainFinalized:false
+  }),{flag:"wx",mode:0o600});
+  const expiredAt=now+3600;
+  const recovered=listMainnetSettlementProgress(dir,{config,now:()=>expiredAt});
+  assert.equal(recovered.length,1);
+  assert.equal(recovered[0].stage,"vault_observed_unfinalized");
+  assert.equal(recovered[0].finalized,false);
+  assert.equal(recovered[0].mayBroadcast,false);
+  assert.equal(recovered[0].statementHash,id);
+  const old=JSON.parse(readFileSync(join(dir,id+".json"),"utf8"));
+  assert.throws(()=>inspectMainnetPreparedRecord(old,config,expiredAt),/expires|validity/i);
+  assert.throws(()=>createMainnetSubmissionQueue(dir,{config,now:()=>expiredAt}).prepare(id),
+   /expires|validity/i);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 expired unsigned observation is never mistaken for finality",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-expired-uncertain-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  assert.equal((await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now})).prepared,1);
+  const prepared=queue.prepare(id);
+  writeFileSync(join(dir,"order-"+prepared.orderKey+".submitting"),JSON.stringify({
+   networkGlobalId:-239,marketplace:prepared.marketplace,vault:prepared.vault,
+   orderId:prepared.orderId,statementHash:id,
+   stage:"uncertain-submission",mayBroadcast:false
+  }),{flag:"wx",mode:0o600});
+  const recovered=listMainnetSettlementProgress(dir,{config,now:()=>now+3600});
+  assert.equal(recovered.length,1);
+  assert.equal(recovered[0].stage,"submission_uncertain");
+  assert.equal(recovered[0].submitted,false);
+  assert.equal(recovered[0].finalized,false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
