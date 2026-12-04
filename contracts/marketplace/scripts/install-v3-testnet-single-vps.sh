@@ -24,6 +24,28 @@ echo "Single-host deployment is NOT independent device custody."
 # Install service definitions without starting or enabling them. Existing
 # key/config files are never overwritten. All workers remain review-only.
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+# Explicit maintenance-only synchronization of the existing Acton bind mount.
+# Never copy private configuration, delete order locks, or start a service.
+if [[ "${1:-}" == "--sync-testnet-runtime" ]]; then
+  unit=ton-v3-testnet-settlement.service
+  runtime=/var/lib/ton-v3-testnet-settlement/acton-project
+  source_dir="$repo/contracts/marketplace"
+  [[ -d "$runtime" && ! -L "$runtime" ]] || { echo "Existing runtime directory required"; exit 1; }
+  [[ "$(realpath "$runtime")" == "$runtime" ]] || exit 1
+  [[ "$(systemctl show "$unit" -p ActiveState --value)" == inactive ]] || { echo "Stop settlement service before maintenance"; exit 1; }
+  systemctl cat "$unit" | grep -F "$runtime:$source_dir" >/dev/null || { echo "Expected bind mapping not found"; exit 1; }
+  git -C "$repo" diff --quiet HEAD -- contracts/marketplace || { echo "Dirty contract checkout"; exit 1; }
+  git -C "$repo" ls-files -z -- contracts/marketplace | while IFS= read -r -d '' file; do
+    relative="${file#contracts/marketplace/}"
+    [[ -f "$repo/$file" && ! -L "$repo/$file" ]] || exit 1
+    target="$runtime/$relative"
+    [[ "$(realpath -m "$target")" == "$target" ]] || exit 1
+    install -D -m "$(stat -c %a "$repo/$file")" -o root -g ton-v3-testnet-settlement "$repo/$file" "$target"
+    cmp -s "$repo/$file" "$target" || exit 1
+  done
+  echo "Tracked runtime files synchronized and compared. Service remains stopped; no transactions."
+  exit 0
+fi
 node="$(command -v node)"
 [[ -n "$node" ]] || { echo "Node executable required"; exit 1; }
 [[ "$repo" =~ ^/[a-zA-Z0-9_./-]+$ && "$node" =~ ^/[a-zA-Z0-9_./-]+$ ]] || exit 1
