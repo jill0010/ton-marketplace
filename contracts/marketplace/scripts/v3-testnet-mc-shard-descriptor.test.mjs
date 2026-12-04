@@ -16,7 +16,7 @@ function masterchain(tree){
  const d=Dictionary.empty(Dictionary.Keys.Int(32),Dictionary.Values.Cell());
  d.set(0,tree);
  const custom=beginCell().storeUint(0xcca5,16).storeBit(false).storeDict(d).endCell();
- const extra=beginCell().storeRef(zero).storeRef(zero).storeRef(zero)
+ const extra=beginCell().storeUint(0x4a33f6fd,32).storeRef(zero).storeRef(zero).storeRef(zero)
   .storeBuffer(Buffer.alloc(64)).storeBit(true).storeRef(custom).endCell();
  const info=beginCell().storeUint(0x9bc7a987,32).storeUint(0,32)
   .storeBit(false).storeUint(0,7).storeUint(0,8)
