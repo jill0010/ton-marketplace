@@ -99,6 +99,11 @@ Deno.serve(async req => {
     if (!marketplace.startsWith("0:")) throw Error("Invalid Mainnet marketplace workchain");
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
     const select = "id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash,last_observed_at";
+    const exactNumeric = (value: unknown): string => {
+      if (typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value)) return BigInt(value).toString(10);
+      if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
+      throw Error("Unsafe Mainnet numeric identity from Data API");
+    };
     let orders: Array<Record<string, unknown>> = [];
     if (scan) {
       const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
@@ -128,13 +133,16 @@ Deno.serve(async req => {
     for (const order of orders) {
       if (order.network_global_id !== -239 || order.marketplace_raw !== marketplace ||
           !["unverified","observed"].includes(String(order.payment_state)) ||
-          String(order.reserve_nano) !== "200000000" ||
+          exactNumeric(order.reserve_nano) !== "200000000" ||
+          !/^[1-9][0-9]{0,19}$/.test(exactNumeric(order.chain_product_id)) ||
+          !/^[1-9][0-9]{0,19}$/.test(exactNumeric(order.chain_order_id)) ||
+          !/^[1-9][0-9]{0,19}$/.test(exactNumeric(order.payment_query_id)) ||
           (order.payment_state === "unverified" && order.payment_tx_hash !== null) ||
           (order.payment_state === "observed" &&
            !/^[0-9a-f]{64}$/.test(String(order.payment_tx_hash)))) {
         throw Error("Mainnet order identity mismatch");
       }
-      const chainProductId = String(order.chain_product_id);
+      const chainProductId = exactNumeric(order.chain_product_id);
     const headers = { "Accept": "application/json", "X-API-Key": key };
     async function getter(method: string): Promise<string> {
       const rpc = await fetch("https://toncenter.com/api/v3/runGetMethod", {
@@ -168,9 +176,9 @@ Deno.serve(async req => {
       (page as { transactions: unknown[] }).transactions,
       {
         network: "-239", marketplaceRaw: marketplace,
-        orderId: String(order.chain_order_id), productId: String(order.chain_product_id),
-        paymentQueryId: String(order.payment_query_id), buyerRaw: String(order.buyer_wallet_raw),
-        priceNano: String(order.price_nano), reserveNano: String(order.reserve_nano) as "200000000",
+        orderId: exactNumeric(order.chain_order_id), productId: exactNumeric(order.chain_product_id),
+        paymentQueryId: exactNumeric(order.payment_query_id), buyerRaw: String(order.buyer_wallet_raw),
+        priceNano: exactNumeric(order.price_nano), reserveNano: exactNumeric(order.reserve_nano) as "200000000",
         onChainOrderIdForProduct: orderId, onChainProductStatus: status,
       },
     );
