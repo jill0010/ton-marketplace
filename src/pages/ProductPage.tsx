@@ -50,6 +50,16 @@ export function ProductPage() {
   const [v3MainnetOrderMessage, setV3MainnetOrderMessage] = useState("")
   const [v3MainnetQuoteBusy, setV3MainnetQuoteBusy] = useState(false)
   const [v3MainnetQuoteMessage, setV3MainnetQuoteMessage] = useState("")
+  const [v3MainnetPrepared, setV3MainnetPrepared] = useState<{
+    productId: string
+    buyerAddress: string
+    contractAddress: string
+    priceNano: string
+    reserveNano: string
+    totalNano: string
+    queryId: string
+    expiresAt: number
+  } | null>(null)
   const [v3OrderBusy, setV3OrderBusy] = useState(false)
   const [v3OrderMessage, setV3OrderMessage] = useState("")
   const v3ObservationEpoch = useRef(0)
@@ -117,6 +127,7 @@ export function ProductPage() {
     setV3OrderMessage("")
     setV3MainnetOrderMessage("")
     setV3MainnetQuoteMessage("")
+    setV3MainnetPrepared(null)
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
   async function startManualCheckout() {
@@ -601,6 +612,7 @@ export function ProductPage() {
     if (v3MainnetQuoteBusy || !product) return
     const observationEpoch = v3ObservationEpoch.current
     setV3MainnetQuoteBusy(true)
+    setV3MainnetPrepared(null)
     setV3MainnetQuoteMessage(t("Checking Mainnet purchase quote without payment…", "正在只读验证主网购买报价，不会付款……"))
     try {
       const wallet = tonConnectUI.wallet
@@ -709,8 +721,20 @@ export function ProductPage() {
         throw new Error("Wallet or listing changed during Mainnet preview")
       }
       if (observationEpoch !== v3ObservationEpoch.current) return
-      // The production release gate remains closed. Prepare an exact customer
-      // quote for review without treating a getter observation as payment authority.
+      // Record the exact quote the customer reviewed. This is display-only:
+      // a quote is never a wallet transaction permission, and it is invalidated
+      // when the connected wallet or selected product changes.
+      setV3MainnetPrepared({
+        productId: productId.toString(10),
+        buyerAddress: Address.parse(wallet.account.address).toRawString(),
+        contractAddress: Address.parse(rawAddress).toRawString(),
+        priceNano: quote.priceNano.toString(10),
+        reserveNano: quote.reserveNano.toString(10),
+        totalNano: envelope.messages[0].amount,
+        queryId: quote.queryId.toString(10),
+        expiresAt: quote.deadline,
+      })
+      // The production release gate remains closed.
       setV3MainnetQuoteMessage(t(
         `Preview only: ${envelope.messages[0].amount} nanotons total (price ${quote.priceNano.toString()} + reserve ${quote.reserveNano.toString()} nanotons), product #${productId.toString()}. Payment remains disabled.`,
         `仅预览：商品 #${productId.toString()}，总额 ${quote.totalNano.toString()} nanotons（售价 ${quote.priceNano.toString()} + 预留金 ${quote.reserveNano.toString()}）。付款保持禁用。`
@@ -1007,21 +1031,26 @@ export function ProductPage() {
                 "正式上线后，已验证的 V3 商品将通过 TON Connect 支付链上售价及 0.2 TON 执行预留金，NFT 交付和结算状态将关联链上订单。目前主网交易功能尚未开放。"
               )}
             </p>
-            <button type="button" disabled className="w-full rounded-full bg-white/20 px-4 py-3 text-sm text-zinc-400">
-              {t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
+            <button type="button" onClick={() => void previewV3MainnetPurchase()}
+              disabled={v3MainnetQuoteBusy}
+              className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
+              {v3MainnetQuoteBusy
+                ? t("Verifying your Mainnet purchase…", "正在核验主网购买……")
+                : t("Prepare my V3 purchase (no payment)", "准备 V3 购买（不付款）")}
             </button>
-            <p className="text-xs text-zinc-500">该商品采用链上 NFT 托管交易。主网合约完成部署及验证前，不会请求付款或转移资产。</p>
+            {v3MainnetPrepared && (
+              <div className="space-y-1 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-zinc-200">
+                <p>{t("Product", "商品")} #{v3MainnetPrepared.productId}</p>
+                <p>{t("Price", "售价")}: {v3MainnetPrepared.priceNano} nanotons</p>
+                <p>{t("Processing reserve", "执行预留金")}: {v3MainnetPrepared.reserveNano} nanotons</p>
+                <p className="font-semibold">{t("Total", "总额")}: {v3MainnetPrepared.totalNano} nanotons</p>
+                <p className="break-all">{t("Order query ID", "订单查询编号")}: {v3MainnetPrepared.queryId}</p>
+                <p>{t("Quote valid until", "报价有效期至")}: {new Date(v3MainnetPrepared.expiresAt * 1000).toLocaleString()}</p>
+                <p className="text-amber-200">{t("Payment is not enabled. This quote cannot be sent to a wallet.", "付款尚未开放，此报价不能提交到钱包。")}</p>
+              </div>
+            )}
+            <p className="text-xs text-zinc-500">{t("Mainnet checkout is not yet enabled. No payment or NFT transfer will be requested.", "主网购买尚未开放，不会请求付款或转移 NFT。")}</p>
           </section>
-          <button
-            type="button"
-            onClick={() => void previewV3MainnetPurchase()}
-            disabled={v3MainnetQuoteBusy}
-            className="w-full rounded-full border border-sky-500/40 px-4 py-2.5 text-sm text-sky-200 hover:bg-sky-500/10 disabled:opacity-50"
-          >
-            {v3MainnetQuoteBusy
-              ? t("Preparing Mainnet quote preview…", "正在准备主网购买预览……")
-              : t("Preview V3 Mainnet purchase (no payment)", "预览 V3 主网购买报价（不付款）")}
-          </button>
           {v3MainnetQuoteMessage && (
             <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
               {v3MainnetQuoteMessage}
