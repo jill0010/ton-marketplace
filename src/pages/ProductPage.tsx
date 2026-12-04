@@ -5,6 +5,7 @@ import { inspectMarketplaceV3TestnetProduct } from "../lib/marketplaceV3TestnetD
 import { preflightMarketplaceV3TestnetPurchase } from "../lib/marketplaceV3Preflight"
 import { buildMarketplaceV3TestnetWalletRequest } from "../lib/marketplaceV3TestnetPurchaseSubmit"
 import { readV3MainnetProductOrder } from "../lib/marketplaceV3MainnetReadonly"
+import { buildMarketplaceV3MainnetWalletRequest, prepareMarketplaceV3MainnetQuote } from "../lib/marketplaceV3MainnetPurchaseSubmit"
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react"
 import { Link, useParams } from "react-router-dom"
 import { getListedProductById } from "../services/products"
@@ -46,6 +47,8 @@ export function ProductPage() {
   const [v3PreflightMessage, setV3PreflightMessage] = useState("")
   const [v3MainnetOrderBusy, setV3MainnetOrderBusy] = useState(false)
   const [v3MainnetOrderMessage, setV3MainnetOrderMessage] = useState("")
+  const [v3MainnetQuoteBusy, setV3MainnetQuoteBusy] = useState(false)
+  const [v3MainnetQuoteMessage, setV3MainnetQuoteMessage] = useState("")
   const [v3OrderBusy, setV3OrderBusy] = useState(false)
   const [v3OrderMessage, setV3OrderMessage] = useState("")
   const v3ObservationEpoch = useRef(0)
@@ -112,6 +115,7 @@ export function ProductPage() {
     setV3PreflightMessage("")
     setV3OrderMessage("")
     setV3MainnetOrderMessage("")
+    setV3MainnetQuoteMessage("")
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
   async function startManualCheckout() {
@@ -592,6 +596,73 @@ export function ProductPage() {
     }
   }
 
+  async function previewV3MainnetPurchase() {
+    if (v3MainnetQuoteBusy || !product) return
+    const observationEpoch = v3ObservationEpoch.current
+    setV3MainnetQuoteBusy(true)
+    setV3MainnetQuoteMessage(t("Checking Mainnet purchase quote without payment…", "正在只读验证主网购买报价，不会付款……"))
+    try {
+      const wallet = tonConnectUI.wallet
+      if (!wallet || wallet.account.chain !== "-239") {
+        throw new Error(t("Connect a TON Mainnet wallet to preview the transaction.", "请先连接 TON 主网钱包才能预览交易。"))
+      }
+      const metadata = product.productMetadata ?? {}
+      const rawId = metadata.v3_mainnet_product_id
+      const rawAddress = metadata.v3_mainnet_marketplace_address
+      if ((typeof rawId !== "string" && typeof rawId !== "number") ||
+          (typeof rawId === "number" && !Number.isSafeInteger(rawId)) ||
+          !/^[1-9][0-9]*$/.test(String(rawId)) ||
+          typeof rawAddress !== "string" || !rawAddress.trim()) {
+        throw new Error(t("This listing is not bound to a Mainnet V3 contract.", "商品尚未绑定 V3 主网合约。"))
+      }
+      const productId = BigInt(rawId)
+      if (productId > 0xffff_ffff_ffff_ffffn) throw new Error("Invalid Mainnet listing ID")
+      const marketplace = Address.parseFriendly(rawAddress)
+      if (marketplace.isTestOnly || marketplace.address.workChain !== 0 ||
+          (product.marketplaceContractAddress &&
+           !marketplace.address.equals(Address.parse(product.marketplaceContractAddress)))) {
+        throw new Error("Invalid Mainnet V3 listing contract binding")
+      }
+      const observation = await readV3MainnetProductOrder(productId, rawAddress)
+      if (observation.productStatus !== 2n || observation.orderId !== null) {
+        throw new Error(t("The Mainnet product is not available for purchase.", "主网商品不是可购买状态，或已经存在订单。"))
+      }
+      const nowSeconds = Math.floor(Date.now() / 1000)
+      const quote = prepareMarketplaceV3MainnetQuote({
+        marketplaceAddress: rawAddress,
+        productId,
+        priceNano: toNano(product.priceTonExact),
+        nowSeconds,
+      })
+      const envelope = buildMarketplaceV3MainnetWalletRequest({
+        quote,
+        expectedMarketplaceAddress: rawAddress,
+        walletChain: wallet.account.chain,
+        buyerAddress: wallet.account.address,
+        nowSeconds,
+      })
+      if (observationEpoch !== v3ObservationEpoch.current ||
+          tonConnectUI.wallet?.account.chain !== "-239" ||
+          !tonConnectUI.wallet.account.address ||
+          !Address.parse(tonConnectUI.wallet.account.address).equals(Address.parse(wallet.account.address))) {
+        throw new Error("Wallet or listing changed during Mainnet preview")
+      }
+      if (observationEpoch !== v3ObservationEpoch.current) return
+      // The database price and non-atomic getter status are NOT payment
+      // authority: there is deliberately no sendTransaction() call here.
+      setV3MainnetQuoteMessage(t(
+        `Preview only: ${(BigInt(envelope.messages[0].amount) / 1000000000n).toString()}+ TON (exactly ${quote.totalNano.toString()} nanotons), product #${productId.toString()}. NFT custody and on-chain price have NOT been verified; payment remains disabled.`,
+        `仅预览：商品 #${productId.toString()}，拟支付 ${quote.totalNano.toString()} nanotons（含 0.2 TON 预留金）。NFT 托管与链上售价尚未完成核验，付款保持禁用。`
+      ))
+    } catch (cause) {
+      if (observationEpoch === v3ObservationEpoch.current) {
+        setV3MainnetQuoteMessage(cause instanceof Error ? cause.message : "Mainnet quote preview failed")
+      }
+    } finally {
+      setV3MainnetQuoteBusy(false)
+    }
+  }
+
   async function readV3MainnetOrderStatus() {
     if (v3MainnetOrderBusy || !product) return
     const observationEpoch = v3ObservationEpoch.current
@@ -880,6 +951,21 @@ export function ProductPage() {
             </button>
             <p className="text-xs text-zinc-500">该商品采用链上 NFT 托管交易。主网合约完成部署及验证前，不会请求付款或转移资产。</p>
           </section>
+          <button
+            type="button"
+            onClick={() => void previewV3MainnetPurchase()}
+            disabled={v3MainnetQuoteBusy}
+            className="w-full rounded-full border border-sky-500/40 px-4 py-2.5 text-sm text-sky-200 hover:bg-sky-500/10 disabled:opacity-50"
+          >
+            {v3MainnetQuoteBusy
+              ? t("Preparing Mainnet quote preview…", "正在准备主网购买预览……")
+              : t("Preview V3 Mainnet purchase (no payment)", "预览 V3 主网购买报价（不付款）")}
+          </button>
+          {v3MainnetQuoteMessage && (
+            <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
+              {v3MainnetQuoteMessage}
+            </p>
+          )}
           <button
             type="button"
             onClick={() => void readV3MainnetOrderStatus()}
