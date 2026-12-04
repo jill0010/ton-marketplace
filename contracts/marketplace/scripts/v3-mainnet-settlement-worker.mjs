@@ -1,5 +1,5 @@
 // S09 Mainnet quorum assembly. No signer seeds, wallet, or transaction broadcasting.
-import {readFileSync,writeFileSync,mkdirSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,lstatSync} from "node:fs";
 import {isAbsolute,join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -67,8 +67,12 @@ async function main(){
  const token=env.V3_MAINNET_RELAY_ADMIN_TOKEN;
  if(!configPath||!out||!isAbsolute(configPath)||!isAbsolute(out)||
     /testnet/i.test(configPath+" "+out)||!token||token.length<32)throw Error("Isolated Mainnet configuration required");
+ const configStat=lstatSync(configPath);
+ if(!configStat.isFile()||configStat.isSymbolicLink()||(configStat.mode&0o007)!==0)
+  throw Error("Mainnet assembly configuration must be a private regular file");
  const config=JSON.parse(readFileSync(configPath,"utf8"));
  if(config.networkGlobalId!==-239||config.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
+ if(token.startsWith("REPLACE_")||token.length>256)throw Error("Unconfigured Mainnet relay token");
  const store=createMainnetRecordStore(out);
  const relayCall=async(path,body)=>{
   const res=await fetch("http://127.0.0.1:8788"+path,{
