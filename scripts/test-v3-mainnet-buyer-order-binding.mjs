@@ -128,3 +128,15 @@ test("S09 customer checkout blocks a second preview and wallet request while an 
  assert.match(page,/setV3MainnetOrderWatching\(true\)/);
  assert.match(page,/No new payment was requested; check the existing order below/);
 });
+
+test("S09 Vault observation updates Mainnet customer settlement phase without declaring finality",()=>{
+ const admin=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
+ assert.match(admin,/effectiveStage === "vault_observed_unfinalized"/);
+ assert.match(admin,/\.update\(\{ settlement_state: "observed", updated_at:/);
+ assert.match(admin,/\.in\("payment_state", \["observed", "finalized"\]\)/);
+ assert.match(admin,/\.in\("settlement_state", \["unverified", "pending"\]\)/);
+ assert.match(admin,/\["observed", "finalized"\]\.includes\(String\(latest\.data\?\.settlement_state\)\)/);
+ assert.doesNotMatch(admin,/\.update\(\{ settlement_state: "finalized"/);
+ assert.match(admin,/finalized: false, maySign: false, mayBroadcast: false/);
+ assert.match(page,/mirror\.settlement_state === "finalized"/);
+});
