@@ -1,6 +1,6 @@
 // S09 VPS read-only mainnet observer. No signing, settlement or wallet imports.
-import { lstatSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { lstatSync, readFileSync, writeFileSync, renameSync, openSync, closeSync, existsSync } from "node:fs";
+import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -14,7 +14,7 @@ function privateToken(path) {
   if (token.length < 32 || token.length > 256) throw Error("Invalid scoped operator token");
   return token;
 }
-export async function reconcileMainnetOnce({ url, anonKey, token, fetcher = fetch }) {
+export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null, fetcher = fetch }) {
   const endpoint = new URL(url);
   if (endpoint.protocol !== "https:" || !/^[a-z0-9-]+\.supabase\.co$/.test(endpoint.hostname) ||
       endpoint.pathname !== "/functions/v1/admin-reconcile-v3-mainnet-orders" ||
@@ -23,6 +23,9 @@ export async function reconcileMainnetOnce({ url, anonKey, token, fetcher = fetc
   }
   if (typeof anonKey !== "string" || anonKey.length < 20 ||
       typeof token !== "string" || token.length < 32) throw Error("Missing observer configuration");
+  if (cursor !== null && (typeof cursor !== "string" || !/^[1-9][0-9]*$/.test(cursor))) {
+    throw Error("Invalid Mainnet historical scan cursor");
+  }
   // Ingest only already-existing, successful on-chain buys before reconciliation.
   // Both calls are scoped read-only observations, never wallet submission.
   const indexEndpoint = new URL(endpoint.toString());
@@ -33,7 +36,7 @@ export async function reconcileMainnetOnce({ url, anonKey, token, fetcher = fetc
       "content-type": "application/json", apikey: anonKey,
       authorization: "Bearer " + anonKey, "x-v3-reconcile-token": token,
     },
-    body: JSON.stringify({ mode: "index" }), redirect: "error",
+    body: JSON.stringify(cursor === null ? { mode: "index" } : { mode: "index", end_lt: cursor }), redirect: "error",
     signal: AbortSignal.timeout(25000),
   });
   if (!indexed.ok) throw Error("Mainnet discovery HTTP " + indexed.status);
@@ -69,16 +72,62 @@ export async function reconcileMainnetOnce({ url, anonKey, token, fetcher = fetc
     nextEndLt: index.nextEndLt ?? null,
     maySign: false, mayBroadcast: false });
 }
+// Restart-safe, scoped history cursor. The observer reads only a local
+// operator-owned file; no database, wallet, or settlement write occurs here.
+export function createMainnetHistoryCursorStore(path) {
+ if (typeof path !== "string" || !path.startsWith("/") || /testnet/i.test(path)) {
+  throw Error("Absolute isolated Mainnet scan cursor path required");
+ }
+ const parent = lstatSync(dirname(path));
+ if (!parent.isDirectory() || parent.isSymbolicLink() || (parent.mode & 0o022) !== 0) {
+  throw Error("Private Mainnet cursor directory required");
+ }
+ const read = () => {
+  if (!existsSync(path)) return null;
+  const stat = lstatSync(path);
+  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0 || stat.size > 256) {
+   throw Error("Unsafe Mainnet scan cursor");
+  }
+  const raw = readFileSync(path,"utf8").trim();
+  if (!/^[1-9][0-9]*$/.test(raw)) throw Error("Invalid Mainnet scan cursor data");
+  return raw;
+ };
+ return {
+  read,
+  write(value) {
+   if (value !== null && (typeof value !== "string" || !/^[1-9][0-9]*$/.test(value))) {
+    throw Error("Invalid Mainnet scan cursor value");
+   }
+   // End-of-history restarts on the next poll from the recent head.
+   if (value === null) {
+    if (existsSync(path)) {
+     const done = path + ".finished";
+     if (existsSync(done)) throw Error("Mainnet cursor finish already pending");
+     renameSync(path,done);
+    }
+    return;
+   }
+   const temp = path + ".new";
+   const fd = openSync(temp,"wx",0o600);
+   try { writeFileSync(fd,value+"\n"); }
+   finally { closeSync(fd); }
+   renameSync(temp,path);
+  }
+ };
+}
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!["--once", "--poll"].includes(process.argv[2])) throw Error("Use --once or --poll");
   const mode = process.argv[2];
+  const cursorStore = createMainnetHistoryCursorStore(process.env.V3_MAINNET_RECONCILE_CURSOR_FILE);
   do {
     try {
       const result = await reconcileMainnetOnce({
         url: process.env.V3_MAINNET_RECONCILE_URL,
         anonKey: process.env.V3_MAINNET_SUPABASE_ANON_KEY,
         token: privateToken(process.env.V3_MAINNET_RECONCILE_TOKEN_FILE),
+        cursor: cursorStore.read(),
       });
+      cursorStore.write(result.nextEndLt);
       console.log(JSON.stringify({ networkGlobalId: -239, ...result }));
     } catch (error) {
       console.error("Mainnet observation failed:", error.message);

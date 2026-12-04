@@ -109,9 +109,16 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("V3_MAINNET_RECONCILE_TOKEN"))) return reply(403, { success: false });
   try {
     const body: unknown = await req.json();
-    if (!body || typeof body !== "object" || Array.isArray(body) ||
-        Object.keys(body).length !== 1 || (body as { mode?: unknown }).mode !== "index") {
-      return reply(400, { success: false, error: "Expected exact index request" });
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return reply(400, { success: false, error: "Expected index request" });
+    }
+    const input = body as Record<string, unknown>;
+    const fields = Object.keys(input);
+    if (input.mode !== "index" || !fields.includes("mode") ||
+        fields.some(field => !["mode","end_lt"].includes(field)) ||
+        (input.end_lt !== undefined && (typeof input.end_lt !== "string" ||
+          !/^[1-9][0-9]*$/.test(input.end_lt)))) {
+      return reply(400, { success: false, error: "Invalid Mainnet index cursor" });
     }
     const url = Deno.env.get("SUPABASE_URL");
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -125,14 +132,9 @@ Deno.serve(async (req: Request) => {
     const marketplace = Address.parse(configured).toRawString().toLowerCase();
     if (!/^0:[0-9a-f]{64}$/.test(marketplace)) throw Error("Wrong workchain");
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-    // Continue across polls from the previous authenticated page boundary,
-    // rather than always restarting from the newest 300 transactions.
-    // This database-free persistent scan cursor is operator-controlled and
-    // never authorizes a payment or any contract interaction.
-    const inputCursor = Deno.env.get("V3_MAINNET_INDEX_SCAN_END_LT");
-    if (inputCursor && !/^[1-9][0-9]*$/.test(inputCursor)) {
-      throw Error("Invalid Mainnet index scan cursor");
-    }
+    // Resume an operator-authenticated history scan via the request. The
+    // cursor is not a wallet authorization, and cannot alter any order.
+    const inputCursor = input.end_lt as string | undefined;
     const transactions: unknown[] = [];
     let lastLt: bigint | null = inputCursor ? BigInt(inputCursor) + 1n : null;
     let pageLimited = false;
