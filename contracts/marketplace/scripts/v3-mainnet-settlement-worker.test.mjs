@@ -35,6 +35,9 @@ test("S09 Mainnet worker assembles verified 3/3 and persists idempotently withou
   assert.equal(record.networkGlobalId,-239);
   assert.equal(record.quorumVerified,true);
   assert.equal(record.mayBroadcast,false);
+  assert.equal(record.statementBoc,response.statementBoc);
+  assert.equal(record.signatureBundleBoc,response.signatureBundleBoc);
+  assert.equal(record.bodyBoc.length>0,true);
   const second=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
   assert.equal(second.alreadyPrepared,1);
   assert.equal(second.prepared,0);
@@ -65,6 +68,8 @@ test("S09 worker refuses conflicting stored payload and expired quorum",async()=
   assert.equal(first.prepared,1);
   const record=JSON.parse(readFileSync(join(dir,id+".json"),"utf8"));
   assert.throws(()=>store({...record,bodyBoc:"different"}),/Conflicting/);
+  assert.throws(()=>store({...record,statementBoc:"tampered"}),/Conflicting/);
+  assert.throws(()=>store({...record,signatureBundleBoc:"tampered"}),/Conflicting/);
   const expired=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now:now+301});
   assert.equal(expired.rejected,1);
  }finally{rmSync(dir,{recursive:true,force:true});}
