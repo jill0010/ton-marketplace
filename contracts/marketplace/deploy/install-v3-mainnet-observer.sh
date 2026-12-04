@@ -22,6 +22,7 @@ if test ! -f /etc/ton-v3-mainnet-observer/runtime.env; then
 fi
 chmod 0640 /etc/ton-v3-mainnet-observer/runtime.env
 chown root:ton-v3-mainnet-observer /etc/ton-v3-mainnet-observer/runtime.env
+bash -n contracts/marketplace/deploy/install-v3-mainnet-observer.sh
 systemctl daemon-reload
 echo "S09 observer service staged but NOT enabled or started."
 echo "Configure Supabase migration/functions/secrets, runtime.env, private token file and /etc/ton-v3-mainnet-observer/ready before activating."

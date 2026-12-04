@@ -66,3 +66,17 @@ test("S09 historical cursor survives a process restart without unsafe file permi
   assert.equal(readFileSync(path,"utf8").trim(),"1234567890");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 local Mainnet history cursor can reset after complete historical scans",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-cursor-reset-"));
+ try{
+  const store=createMainnetHistoryCursorStore(join(dir,"history.cursor"));
+  store.write("900");
+  assert.equal(store.read(),"900");
+  store.write(null);
+  assert.equal(store.read(),null);
+  store.write("800");
+  store.write(null);
+  assert.equal(store.read(),null);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

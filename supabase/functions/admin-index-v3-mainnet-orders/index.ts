@@ -321,7 +321,10 @@ Deno.serve(async (req: Request) => {
     return reply(200, {
       success: true, scanned: inspected, inserted, receipts,
       pageLimited: pageLimited || pending.length > 5,
-      nextEndLt, maySign: false, mayBroadcast: false,
+      // Do not move past the current batch while more than five matching
+      // customer purchases remain unindexed. The next poll must retry them.
+      nextEndLt: pending.length > 5 ? (inputCursor ?? null) : nextEndLt,
+      maySign: false, mayBroadcast: false,
       state: "observed_unfinalized",
     });
   } catch {

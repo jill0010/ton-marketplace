@@ -11,6 +11,9 @@ Group=ton-v3-mainnet-observer
 WorkingDirectory=/opt/ton-marketplace
 Environment=NODE_ENV=production
 EnvironmentFile=/etc/ton-v3-mainnet-observer/runtime.env
+Environment=V3_MAINNET_RECONCILE_CURSOR_FILE=/var/lib/ton-v3-mainnet-observer/history.cursor
+StateDirectory=ton-v3-mainnet-observer
+StateDirectoryMode=0700
 ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker.mjs --poll
 Restart=on-failure
 RestartSec=20

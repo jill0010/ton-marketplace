@@ -43,3 +43,7 @@ test("S09 Mainnet purchase index exposes stable next-page boundary for sustained
  assert.match(text,/nextEndLt/);
  assert.match(text,/lastLt !== null && lastLt > 1n/);
 });
+
+test("S09 cursor does not skip more than five pending customer orders",()=>{
+ assert.match(text,/nextEndLt: pending\.length > 5 \? \(inputCursor \?\? null\) : nextEndLt/);
+});

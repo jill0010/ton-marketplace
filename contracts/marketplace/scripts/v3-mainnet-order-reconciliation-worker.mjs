@@ -1,5 +1,5 @@
 // S09 VPS read-only mainnet observer. No signing, settlement or wallet imports.
-import { lstatSync, readFileSync, writeFileSync, renameSync, openSync, closeSync, existsSync } from "node:fs";
+import { lstatSync, readFileSync, writeFileSync, renameSync, openSync, closeSync, existsSync, unlinkSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -98,13 +98,11 @@ export function createMainnetHistoryCursorStore(path) {
    if (value !== null && (typeof value !== "string" || !/^[1-9][0-9]*$/.test(value))) {
     throw Error("Invalid Mainnet scan cursor value");
    }
-   // End-of-history restarts on the next poll from the recent head.
+   // End-of-history returns to the latest head on the next poll.
+   // Check the existing cursor before removing it: never follow symlinks.
    if (value === null) {
-    if (existsSync(path)) {
-     const done = path + ".finished";
-     if (existsSync(done)) throw Error("Mainnet cursor finish already pending");
-     renameSync(path,done);
-    }
+    read();
+    if (existsSync(path)) unlinkSync(path);
     return;
    }
    const temp = path + ".new";
