@@ -1,5 +1,6 @@
 // S09 Mainnet quorum assembly. No signer seeds, wallet, or transaction broadcasting.
-import {readFileSync,writeFileSync,mkdirSync,lstatSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,lstatSync,openSync,closeSync,existsSync} from "node:fs";
+import {createHash} from "node:crypto";
 import {isAbsolute,join,resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -46,9 +47,92 @@ export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,now=
  return Object.freeze(result);
 }
 
+// Durable per-order settlement preparation, never a broadcast authorization.
+// A refreshed statement hash cannot hide a previous attempt for the same
+// (network, Marketplace, Vault, order) identity.
+export function mainnetSettlementOrderKey(record) {
+ if(record?.networkGlobalId!==-239||
+    typeof record.marketplace!=="string"||!/^0:[0-9a-f]{64}$/.test(record.marketplace)||
+    typeof record.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(record.vault)||
+    typeof record.orderId!=="string"||!/^[1-9][0-9]{0,19}$/.test(record.orderId)||
+    BigInt(record.orderId)>0xffff_ffff_ffff_ffffn)
+  throw Error("Invalid Mainnet settlement order identity");
+ return createHash("sha256").update(JSON.stringify([
+  -239,record.marketplace,record.vault,record.orderId
+ ])).digest("hex");
+}
+function privateMainnetStoreDirectory(out) {
+ if(typeof out!=="string"||!isAbsolute(out)||/testnet/i.test(out))
+  throw Error("Isolated absolute Mainnet store required");
+ if(!existsSync(out))mkdirSync(out,{recursive:true,mode:0o700});
+ const stat=lstatSync(out);
+ if(!stat.isDirectory()||stat.isSymbolicLink()||(stat.mode&0o022)!==0)
+  throw Error("Mainnet store must be a private real directory");
+ return out;
+}
+export function inspectMainnetPreparedRecord(record,config,now=Math.floor(Date.now()/1000)) {
+ if(record?.networkGlobalId!==-239||record.quorumVerified!==true||
+    record.mayBroadcast!==false||typeof record.statementHash!=="string"||
+    !hex.test(record.statementHash)||typeof record.statementBoc!=="string"||
+    typeof record.signatureBundleBoc!=="string"||
+    typeof record.bodyBoc!=="string")
+  throw Error("Invalid Mainnet settlement record");
+ const regenerated=assembleValidatedMainnetSettlement({
+  statementBoc:record.statementBoc,statementHash:record.statementHash,
+  signatureBundleBoc:record.signatureBundleBoc
+ },config,now);
+ for(const field of ["statementHash","bodyBoc","marketplace","vault","orderId",
+                      "epoch","expiresAt","networkGlobalId","quorumVerified","mayBroadcast"])
+  if(record[field]!==regenerated[field])
+   throw Error("Mainnet prepared settlement record changed: "+field);
+ if(BigInt(regenerated.expiresAt)<=BigInt(now+120))
+  throw Error("Mainnet settlement record expires too soon");
+ return Object.freeze({
+  statementHash:regenerated.statementHash,networkGlobalId:-239,
+  marketplace:regenerated.marketplace,vault:regenerated.vault,
+  orderId:regenerated.orderId,expiresAt:regenerated.expiresAt,
+  orderKey:mainnetSettlementOrderKey(regenerated),mayBroadcast:false
+ });
+}
+export function createMainnetSubmissionQueue(out,{config,now=()=>Math.floor(Date.now()/1000)}={}) {
+ privateMainnetStoreDirectory(out);
+ if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only")
+  throw Error("Pinned Mainnet assembly configuration required");
+ const recordsDir=out;
+ return {
+  prepare(statementHash) {
+   if(typeof statementHash!=="string"||!hex.test(statementHash))
+    throw Error("Invalid Mainnet statement hash");
+   const path=join(recordsDir,statementHash+".json");
+   const stat=lstatSync(path);
+   if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o022)!==0||stat.size>65536)
+    throw Error("Unsafe Mainnet settlement record");
+   const record=JSON.parse(readFileSync(path,"utf8"));
+   const checked=inspectMainnetPreparedRecord(record,config,now());
+   if(checked.statementHash!==statementHash)throw Error("Prepared record filename conflict");
+   const lock=join(recordsDir,"order-"+checked.orderKey+".preparing");
+   // The lock is not automatically deleted on error or expiry. An operator must
+   // reconcile an uncertain attempt rather than permitting a new signature.
+   let fd;
+   try{
+    fd=openSync(lock,"wx",0o600);
+    writeFileSync(fd,JSON.stringify({
+     networkGlobalId:-239,marketplace:checked.marketplace,
+     vault:checked.vault,orderId:checked.orderId,
+     statementHash:checked.statementHash,createdAt:Date.now(),
+     stage:"prepared-only",mayBroadcast:false
+    }));
+    return Object.freeze({...checked,lockCreated:true});
+   }catch(error){
+    if(error.code==="EEXIST")
+     return Object.freeze({...checked,lockCreated:false,blocked:true,mayBroadcast:false});
+    throw error;
+   }finally{if(fd!==undefined)closeSync(fd);}
+  }
+ };
+}
 export function createMainnetRecordStore(out){
- if(typeof out!=="string"||!isAbsolute(out)||/testnet/i.test(out))throw Error("Isolated absolute Mainnet store required");
- mkdirSync(out,{recursive:true,mode:0o700});
+ privateMainnetStoreDirectory(out);
  return record=>{
   if(record?.networkGlobalId!==-239||record?.quorumVerified!==true||record?.mayBroadcast!==false||
      typeof record.statementHash!=="string"||!hex.test(record.statementHash)||
