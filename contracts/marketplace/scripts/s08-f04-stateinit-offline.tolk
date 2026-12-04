@@ -11,6 +11,13 @@ import "@contracts/types"
 import "@wrappers/MarketplaceV2.gen"
 import "@wrappers/NFTEscrowV2.gen"
 
+// Canonical TON StateInit: absent split depth and special, present code
+// and data references, empty library. Keep the historical wrapper hashes
+// for archived evidence; report the canonical hashes separately.
+fun canonicalStateInitHash(state: ContractState): int {
+    return beginCell().storeUint(6, 5).storeRef(state.code).storeRef(state.data).endCell().hash();
+}
+
 fun main() {
     val deployer = env<address>("V3_MAINNET_DEPLOYER_ADDRESS");
     val treasury = env<address>("PLATFORM_TREASURY_ADDRESS");
@@ -118,5 +125,9 @@ fun main() {
     println("F04_ESCROW_ADDRESS: {}", escrow.address);
     println("F04_VERIFIER_ADDRESS: {}", verifierAddress);
     println("F04_COORDINATOR_ADDRESS: {}", coordinatorAddress);
+    println("S09_MARKETPLACE_CANONICAL_STATEINIT_HASH: {}", canonicalStateInitHash(marketState));
+    println("S09_ESCROW_CANONICAL_STATEINIT_HASH: {}", canonicalStateInitHash(escrowState));
+    println("S09_VERIFIER_CANONICAL_STATEINIT_HASH: {}", canonicalStateInitHash(verifierState));
+    println("S09_COORDINATOR_CANONICAL_STATEINIT_HASH: {}", canonicalStateInitHash(coordinatorState));
     println("F04_RELEASE_GATE: NO_GO");
 }
