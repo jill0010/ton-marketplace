@@ -11,6 +11,10 @@ if id ton-v3-mainnet-observer >/dev/null 2>&1; then
 else
   useradd --system --no-create-home --shell /usr/sbin/nologin ton-v3-mainnet-observer
 fi
+if systemctl is-active --quiet ton-v3-mainnet-observer.service; then
+  echo "Existing Mainnet observer active; refusing to modify its configuration." >&2
+  exit 1
+fi
 install -d -o root -g ton-v3-mainnet-observer -m 0750 /etc/ton-v3-mainnet-observer
 install -m 0644 contracts/marketplace/deploy/systemd/ton-v3-mainnet-observer.service /etc/systemd/system/ton-v3-mainnet-observer.service
 if test ! -f /etc/ton-v3-mainnet-observer/runtime.env; then
