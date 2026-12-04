@@ -1,4 +1,4 @@
-import { Address } from "npm:@ton/core@0.63.1";
+import { Address, Cell } from "npm:@ton/core@0.63.1";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { reconcileV3MainnetPurchaseObservation } from "../_shared/marketplace-v3-mainnet-payment-reconciliation.ts";
 import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-getter.ts";
@@ -187,7 +187,7 @@ Deno.serve(async req => {
       return response(origin, 200, { success: true, order_id: orderId, stage: effectiveStage,
         finalized: false, maySign: false, mayBroadcast: false });
     }
-    const select = "id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash,last_observed_at";
+    const select = "id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,nft_item_raw,nft_delivery_state,price_nano,reserve_nano,payment_state,payment_tx_hash,last_observed_at";
     const exactNumeric = (value: unknown): string => {
       if (typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value)) return BigInt(value).toString(10);
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
@@ -226,6 +226,9 @@ Deno.serve(async req => {
           !/^[1-9][0-9]{0,19}$/.test(exactNumeric(order.chain_product_id)) ||
           !/^[1-9][0-9]{0,19}$/.test(exactNumeric(order.chain_order_id)) ||
           !/^[1-9][0-9]{0,19}$/.test(exactNumeric(order.payment_query_id)) ||
+          (typeof order.nft_item_raw !== "string" || !/^0:[0-9a-f]{64}$/.test(order.nft_item_raw)) ||
+          (typeof order.buyer_wallet_raw !== "string" || !/^0:[0-9a-f]{64}$/.test(order.buyer_wallet_raw)) ||
+          !["unverified","observed","finalized","bounced","manual_review"].includes(String(order.nft_delivery_state)) ||
           (order.payment_state === "unverified" && order.payment_tx_hash !== null) ||
           (order.payment_state === "observed" &&
            !/^[0-9a-f]{64}$/.test(String(order.payment_tx_hash)))) {
@@ -313,8 +316,62 @@ Deno.serve(async req => {
         }
       }
     }
-    // A separate independently authenticated finality verifier must decide
-    // observed -> finalized; receipt observation cannot advance settlement.
+    // When the purchased NFT is now owned by this exact indexed buyer,
+    // mirror delivery as *observed* only. Neither a Marketplace status of 5
+    // nor a successful NFT getter is Masterchain finality or payout evidence.
+    if (status === "5" && order.nft_delivery_state === "unverified") {
+      const nftResponse = await fetch("https://toncenter.com/api/v3/runGetMethod", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          address: String(order.nft_item_raw), method: "get_nft_data", stack: [],
+        }),
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!nftResponse.ok) throw Error("Mainnet NFT owner getter unavailable");
+      const nftPayload: unknown = await nftResponse.json();
+      const nftStack = extractV3TestnetGetterStack(nftPayload as Record<string, unknown>, 8);
+      if (nftStack.length !== 5) throw Error("Invalid Mainnet NFT getter stack");
+      const init = nftStack[0] as {type?: unknown; value?: unknown};
+      const owner = nftStack[3] as {type?: unknown; cell?: unknown; value?: unknown};
+      const encoded = owner?.cell ?? owner?.value;
+      if (init?.type !== "num" || !["-1","-0x1"].includes(String(init.value)) ||
+          owner?.type !== "slice" || typeof encoded !== "string" ||
+          encoded.length > 4096 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+        throw Error("Uninitialized or invalid Mainnet NFT owner");
+      }
+      const ownerSlice = Cell.fromBase64(encoded).beginParse();
+      const nftOwner = ownerSlice.loadAddress();
+      if (ownerSlice.remainingBits !== 0 || ownerSlice.remainingRefs !== 0 ||
+          nftOwner.workChain !== 0) throw Error("Malformed Mainnet NFT owner");
+      if (nftOwner.toRawString().toLowerCase() === order.buyer_wallet_raw) {
+        const { data: delivered, error: deliveryError } = await admin.from("marketplace_v3_mainnet_orders")
+          .update({ nft_delivery_state: "observed", updated_at: new Date().toISOString() })
+          .eq("id", String(order.id))
+          .eq("network_global_id", -239)
+          .eq("marketplace_raw", marketplace)
+          .eq("buyer_wallet_raw", order.buyer_wallet_raw)
+          .eq("nft_item_raw", order.nft_item_raw)
+          .eq("payment_state", "observed")
+          .eq("payment_tx_hash", evidence.paymentTxHash)
+          .eq("nft_delivery_state", "unverified")
+          .select("id");
+        if (deliveryError) throw Error("Unable to mirror observed Mainnet NFT delivery");
+        if (delivered?.length === 0) {
+          const latest = await admin.from("marketplace_v3_mainnet_orders")
+            .select("payment_state,payment_tx_hash,nft_delivery_state")
+            .eq("id", String(order.id)).single();
+          if (latest.error || latest.data?.payment_tx_hash !== evidence.paymentTxHash ||
+              !["observed","finalized"].includes(String(latest.data?.payment_state)) ||
+              !["observed","finalized"].includes(String(latest.data?.nft_delivery_state))) {
+            throw Error("Concurrent Mainnet NFT delivery state conflict");
+          }
+        }
+      }
+    }
+    // Only independently authenticated finality evidence may advance observed
+    // states to finalized or mark the catalog sale as completed.
       outcomes.push({ order_id: String(order.id), found: true, persisted: !insertError });
     } else {
       outcomes.push({ order_id: String(order.id), found: false, persisted: false });

@@ -49,3 +49,14 @@ test("S09 Mainnet purchase index exposes stable next-page boundary for sustained
 test("S09 cursor does not skip more than five pending customer orders",()=>{
  assert.match(text,/nextEndLt: pending\.length > 5 \? \(inputCursor \?\? null\) : nextEndLt/);
 });
+
+test("S09 Mainnet reconciliation mirrors buyer NFT custody without declaring finality",()=>{
+ const code=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
+ assert.match(code,/method: "get_nft_data", stack: \[\]/);
+ assert.match(code,/nftOwner\.toRawString\(\)\.toLowerCase\(\) === order\.buyer_wallet_raw/);
+ assert.match(code,/nft_delivery_state: "observed"/);
+ assert.match(code,/\.eq\("payment_tx_hash", evidence\.paymentTxHash\)/);
+ assert.match(code,/\.eq\("nft_delivery_state", "unverified"\)/);
+ assert.doesNotMatch(code,/nft_delivery_state: "finalized"/);
+ assert.doesNotMatch(code,/\.update\(\{[^}]*status: "sold"/);
+});
