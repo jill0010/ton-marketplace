@@ -111,3 +111,9 @@ test("S09 buyer order progress never presents another wallet's order as verified
  assert.match(page,/no order is verified for your connected wallet/);
  assert.match(page,/setV3MainnetOrderWatching\(!completed\)/);
 });
+
+test("S09 buyer monitoring does not restart on unrelated product-object refreshes",()=>{
+ assert.match(page,/\[id, product\?\.id, walletAddress, tonConnectUI\.wallet\?\.account\.chain\]/);
+ assert.match(page,/setV3MainnetOrderWatching\(!completed\)/);
+ assert.match(page,/never\s*\n\s*\/\/ clears the durable payment-attempt lock/);
+});

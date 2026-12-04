@@ -1054,6 +1054,9 @@ export function ProductPage() {
               "该商品已有链上订单，但当前钱包尚无已确认关联的订单。"))
         return
       }
+      // A finalized buyer-specific projection ends polling, but it never
+      // clears the durable payment-attempt lock or treats local state as
+      // authorization for a new transaction.
       setV3MainnetOrderWatching(!completed)
       setV3MainnetOrderMessage(t(
         `Mainnet order #${observation.orderId.toString()}, listing status ${status}, reserve getter ${reserve}. ${progress}`,
@@ -1085,7 +1088,7 @@ export function ProductPage() {
     } catch {
       // Storage is optional, not payment authorization.
     }
-  }, [id, product, walletAddress, tonConnectUI.wallet?.account.chain])
+  }, [id, product?.id, walletAddress, tonConnectUI.wallet?.account.chain])
   useEffect(() => {
     if (!v3MainnetOrderWatching) return
     const poll = window.setInterval(() => {
