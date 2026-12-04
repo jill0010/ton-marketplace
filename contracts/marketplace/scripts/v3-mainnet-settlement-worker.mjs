@@ -22,6 +22,9 @@ export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,now=
    const record=assembleValidatedMainnetSettlement(signed,config,now);
    if(record.statementHash!==id||record.networkGlobalId!==-239||record.quorumVerified!==true||record.mayBroadcast!==false)
     throw Error("Invalid Mainnet quorum identity");
+   // An already-expired statement must never enter a queue that could later
+   // be consumed for settlement submission. No transaction is sent here.
+   if(BigInt(record.expiresAt)<=BigInt(now+120))throw Error("Insufficient Mainnet settlement validity");
    const stored=await saveRecord(record);
    if(stored==="existing")result.alreadyPrepared++;
    else if(stored==="created")result.prepared++;

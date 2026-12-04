@@ -49,6 +49,14 @@ test("S09 worker rejects testnet config and forged relay response before writing
  assert.equal(saved.length,0);
 });
 
+test("S09 worker keeps near-expiry Mainnet records out of the settlement queue",async()=>{
+ const saved=[];
+ const result=await assembleMainnetReadyOnce({config,relayCall,saveRecord:r=>{saved.push(r);return "created";},now:now+190});
+ assert.equal(result.prepared,0);
+ assert.equal(result.rejected,1);
+ assert.equal(saved.length,0);
+});
+
 test("S09 worker refuses conflicting stored payload and expired quorum",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"mainnet-quorum-"));
  try{
