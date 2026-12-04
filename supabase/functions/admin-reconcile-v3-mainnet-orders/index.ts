@@ -129,7 +129,7 @@ Deno.serve(async req => {
       }
       const { data: order, error: orderError } = await admin
         .from("marketplace_v3_mainnet_orders")
-        .select("id,chain_order_id,network_global_id,marketplace_raw,payment_state")
+        .select("id,chain_order_id,network_global_id,marketplace_raw,payment_state,settlement_state")
         .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
         .eq("chain_order_id", orderId).maybeSingle();
       if (orderError) throw Error("Mainnet progress order lookup failed");
@@ -182,6 +182,35 @@ Deno.serve(async req => {
             throw Error("Mainnet settlement progress compare-and-set failed");
           }
           effectiveStage = latest.data.stage;
+        }
+      }
+      // Advance the customer-visible order projection only on a persisted
+      // Vault observation. Quorum assembly and an uncertain wallet send
+      // are NOT settlement events and must never advance this field.
+      // A Vault getter observation is still unfinalized; the finality
+      // verifier is the only component allowed to mark 'finalized'.
+      if (effectiveStage === "vault_observed_unfinalized" &&
+          ["unverified", "pending"].includes(String(order.settlement_state))) {
+        const { data: advanced, error: phaseError } = await admin
+          .from("marketplace_v3_mainnet_orders")
+          .update({ settlement_state: "observed", updated_at: new Date().toISOString() })
+          .eq("id", String(order.id)).eq("network_global_id", -239)
+          .eq("marketplace_raw", marketplace).eq("chain_order_id", orderId)
+          .in("payment_state", ["observed", "finalized"])
+          .in("settlement_state", ["unverified", "pending"])
+          .select("id");
+        if (phaseError) throw Error("Unable to mirror unfinalized Mainnet settlement state");
+        if (advanced?.length !== 1) {
+          // Compare-and-set conflict: accept a concurrent valid transition,
+          // but never downgrade an already finalized order.
+          const latest = await admin.from("marketplace_v3_mainnet_orders")
+            .select("payment_state,settlement_state").eq("id", String(order.id))
+            .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
+            .eq("chain_order_id", orderId).single();
+          if (latest.error ||
+              !["observed", "finalized"].includes(String(latest.data?.payment_state)) ||
+              !["observed", "finalized"].includes(String(latest.data?.settlement_state)))
+            throw Error("Concurrent Mainnet settlement state conflict");
         }
       }
       return response(origin, 200, { success: true, order_id: orderId, stage: effectiveStage,
