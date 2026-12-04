@@ -208,6 +208,26 @@ Deno.serve(async (req: Request) => {
       });
       if (saved.error && saved.error.code !== "23505") throw Error("Mainnet buy receipt insertion failed");
       if (!saved.error) receipts++;
+      // A successful contract transaction is an observed purchase, not proof
+      // of buyer-root finality, delivery, payout, or settled reserve.
+      const { data: phase, error: phaseError } = await admin.from("marketplace_v3_mainnet_orders")
+        .select("payment_state,payment_tx_hash").eq("id", String(existing.id)).single();
+      if (phaseError || !phase) throw Error("Mainnet order phase unavailable");
+      if (phase.payment_state === "unverified" && phase.payment_tx_hash === null) {
+        const { error: phaseWriteError } = await admin.from("marketplace_v3_mainnet_orders")
+          .update({
+            payment_state: "observed",
+            payment_tx_hash: observed.marketplaceTransactionHash,
+            updated_at: new Date().toISOString(),
+          }).eq("id", String(existing.id))
+          .eq("network_global_id", -239)
+          .eq("payment_state", "unverified")
+          .is("payment_tx_hash", null);
+        if (phaseWriteError) throw Error("Unable to preserve observed Mainnet payment phase");
+      } else if (phase.payment_tx_hash !== observed.marketplaceTransactionHash ||
+          !["observed","finalized"].includes(String(phase.payment_state))) {
+        throw Error("Mainnet order phase or transaction conflict");
+      }
       inspected++;
       if (inspected >= 5) break;
     }
