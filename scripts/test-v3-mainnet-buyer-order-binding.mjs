@@ -59,3 +59,14 @@ test("S09 Mainnet purchase checks current wallet and on-chain listing again afte
  assert.match(page,/Mainnet listing or wallet changed; payment request cancelled/);
  assert.match(page,/Mainnet quote ready/);
 });
+
+test("S09 Mainnet customer release rereads deployed Marketplace configuration",()=>{
+ const source=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
+ assert.match(source,/async function checkoutContractsConfigured\(/);
+ assert.match(source,/\["purchaseSchemaVersionV3", 3n\]/);
+ assert.match(source,/\["escrowConfiguredV2", -1n\]/);
+ assert.match(source,/\["treasuryConfiguredV2", -1n\]/);
+ assert.match(source,/\["marketplaceReserveCoordinatorConfiguredV3", -1n\]/);
+ assert.match(source,/await checkoutContractsConfigured\(marketplace, apiKey\)/);
+ assert.match(source,/return checks\.every\(Boolean\)/);
+});

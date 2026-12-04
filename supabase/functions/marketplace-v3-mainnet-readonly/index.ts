@@ -50,6 +50,52 @@ const MAX_UINT64 = 0xffff_ffff_ffff_ffffn;
 const MAX_BODY_BYTES = 512;
 const NFT_METHOD = "get_nft_data";
 const NFT_ADDRESS_METHODS = new Set([NFT_METHOD, "assetProductIdV2"]);
+/** Only a fresh Mainnet RPC observation can satisfy checkout configuration.
+ * This is a release prerequisite, not a transaction-finality attestation. */
+async function checkoutContractsConfigured(marketplace: Address, apiKey: string): Promise<boolean> {
+  const expected = [
+    ["purchaseSchemaVersionV3", 3n],
+    ["escrowConfiguredV2", -1n],
+    ["treasuryConfiguredV2", -1n],
+    ["marketplaceReserveCoordinatorConfiguredV3", -1n],
+  ] as const;
+  const checks = await Promise.all(expected.map(async ([method, required]) => {
+    const result = await fetch("https://toncenter.com/api/v3/runGetMethod", {
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-API-Key": apiKey },
+      body: JSON.stringify({ address: marketplace.toRawString(), method, stack: [] }),
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!result.ok) return false;
+    const reader = result.body?.getReader();
+    if (!reader) return false;
+    let bytes = 0;
+    const chunks: Uint8Array[] = [];
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > 8192) { await reader.cancel(); return false; }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+    const payloadBytes = new Uint8Array(bytes);
+    let offset = 0;
+    for (const chunk of chunks) { payloadBytes.set(chunk, offset); offset += chunk.length; }
+    const payload: unknown = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(payloadBytes));
+    const stack = extractV3TestnetGetterStack(payload as Record<string, unknown>, 8);
+    if (stack.length !== 1) return false;
+    const entry = stack[0] as {type?: unknown; value?: unknown};
+    if (entry?.type !== "num" || typeof entry.value !== "string" ||
+        !/^(?:-?[0-9]+|-?0x[0-9a-fA-F]+)$/.test(entry.value)) return false;
+    const number = entry.value.startsWith("-0x") ? -BigInt(entry.value.slice(1)) : BigInt(entry.value);
+    return number === required;
+  }));
+  return checks.every(Boolean);
+}
+
 
 function headers(origin: string): HeadersInit {
   return {
@@ -115,7 +161,8 @@ Deno.serve(async (req: Request) => {
     // A Marketplace must never share its account with an escrow, Vault,
     // coordinator or treasury. Do not release an unbound or copied deployment.
     const checkoutAllowed = releaseCheck &&
-      !identityValues.some(value => Address.parse(value!).equals(marketplace));
+      !identityValues.some(value => Address.parse(value!).equals(marketplace)) &&
+      await checkoutContractsConfigured(marketplace, apiKey);
     const lengthHeader = req.headers.get("content-length");
     if (lengthHeader && (!/^[0-9]+$/.test(lengthHeader) ||
         Number(lengthHeader) > MAX_BODY_BYTES)) {
