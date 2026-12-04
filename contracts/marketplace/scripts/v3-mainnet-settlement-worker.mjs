@@ -1,8 +1,9 @@
 // S09 Mainnet quorum assembly. No signer seeds, wallet, or transaction broadcasting.
 import {readFileSync,writeFileSync,mkdirSync,lstatSync,openSync,closeSync,existsSync} from "node:fs";
+import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
-import {isAbsolute,join,resolve} from "node:path";
-import {pathToFileURL} from "node:url";
+import {isAbsolute,join,resolve,dirname} from "node:path";
+import {pathToFileURL,fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
 
@@ -177,6 +178,84 @@ export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.f
    statementHash,stage,quorumVerified:true,maySign:false,
    mayBroadcast:false,submitted:false,finalized:false
   });
+ };
+}
+// Production submission adapter for S09. Current installed systemd service
+// intentionally runs with mode=assemble-only, so this path cannot execute.
+// The broadcaster is separately gated and never called by the resident
+// assembly process. Every uncertain send is locked across process restarts.
+export function createMainnetSettlementSubmitter(out,{
+ config,actonBinary,authorizedSender,releaseApproved=false,
+ executor=execFileSync,now=()=>Math.floor(Date.now()/1000)
+}={}){
+ privateMainnetStoreDirectory(out);
+ if(releaseApproved!==true||config?.mode!=="mainnet-submit"||
+    config?.networkGlobalId!==-239)
+  throw Error("S09 Mainnet transaction submission not released");
+ if(typeof actonBinary!=="string"||!isAbsolute(actonBinary)||
+    /testnet/i.test(actonBinary)||!existsSync(actonBinary)||
+    !/^0:[0-9a-f]{64}$/.test(authorizedSender??"")||
+    typeof config.owner!=="string"||!/^0:[0-9a-f]{64}$/.test(config.owner)||
+    ![config.marketplace,config.owner].includes(authorizedSender)||
+    typeof config.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(config.vault))
+  throw Error("S09 Mainnet contract and wallet identity not pinned");
+ return statementHash=>{
+  if(typeof statementHash!=="string"||!hex.test(statementHash))
+   throw Error("Invalid Mainnet settlement statement ID");
+  const recordPath=join(out,statementHash+".json");
+  const stat=lstatSync(recordPath);
+  if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o022)!==0||stat.size>65536)
+   throw Error("Unsafe Mainnet submission record");
+  const record=JSON.parse(readFileSync(recordPath,"utf8"));
+  const checked=inspectMainnetPreparedRecord(record,{...config,mode:"assemble-only"},now());
+  if(checked.statementHash!==statementHash||checked.vault!==config.vault||
+     checked.marketplace!==config.marketplace)
+   throw Error("S09 Mainnet submission identity mismatch");
+  const lockPath=join(out,"order-"+checked.orderKey+".preparing");
+  const lockStat=lstatSync(lockPath);
+  if(!lockStat.isFile()||lockStat.isSymbolicLink()||(lockStat.mode&0o022)!==0||lockStat.size>8192)
+   throw Error("Unsafe Mainnet order lock");
+  const lock=JSON.parse(readFileSync(lockPath,"utf8"));
+  if(lock.networkGlobalId!==-239||lock.marketplace!==checked.marketplace||
+     lock.vault!==checked.vault||lock.orderId!==checked.orderId||
+     lock.statementHash!==statementHash||lock.stage!=="prepared-only"||
+     lock.mayBroadcast!==false)
+   throw Error("Mainnet order not safely prepared for submission");
+  const sending=join(out,"order-"+checked.orderKey+".submitting");
+  const fd=openSync(sending,"wx",0o600);
+  try{writeFileSync(fd,JSON.stringify({
+   networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
+   orderId:checked.orderId,statementHash,startedAt:Date.now(),
+   stage:"uncertain-submission",mayBroadcast:false
+  }));}finally{closeSync(fd);}
+  // No automatic retries: a crash, timeout or wallet rejection leaves this
+  // per-order lock in place until independently reconciled against the chain.
+  const output=executor(actonBinary,[
+   "script","scripts/s09-submit-settlement-mainnet.tolk","--net","mainnet"
+  ],{cwd:resolve(dirname(fileURLToPath(import.meta.url)),".."),
+   encoding:"utf8",timeout:210000,maxBuffer:1024*1024,
+   stdio:["ignore","pipe","pipe"],
+   env:{...process.env,
+    V3_S09_MAINNET_SETTLEMENT_BROADCAST_APPROVED:"true",
+    V3_S09_MAINNET_RELEASE_APPROVED:"true",
+    V3_S09_NETWORK_GLOBAL_ID:"-239",
+    V3_S09_AUTHORIZED_SENDER:authorizedSender,
+    V3_S09_MARKETPLACE_ADDRESS:checked.marketplace,
+    V3_S09_VAULT_ADDRESS:checked.vault,
+    V3_S09_ORDER_ID:checked.orderId,
+    V3_S09_STATEMENT_HASH:BigInt("0x"+statementHash).toString(),
+    V3_S09_SETTLEMENT_BODY_BOC:record.bodyBoc}
+  });
+  if(typeof output!=="string"||!output.includes("S09_MAINNET_VAULT_SETTLEMENT_OBSERVED"))
+   throw Error("Mainnet Vault submission is unconfirmed; manual chain reconciliation required");
+  const received=join(out,"order-"+checked.orderKey+".vault-observed.json");
+  writeFileSync(received,JSON.stringify({
+   networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
+   orderId:checked.orderId,statementHash,
+   stage:"vault-observed-unfinalized",masterchainFinalized:false,observedAt:Date.now()
+  }),{flag:"wx",mode:0o600});
+  return Object.freeze({networkGlobalId:-239,orderId:checked.orderId,
+   statementHash,submitted:true,masterchainFinalized:false});
  };
 }
 export function createMainnetRecordStore(out){

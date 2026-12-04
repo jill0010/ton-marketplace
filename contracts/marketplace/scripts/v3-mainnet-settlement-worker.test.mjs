@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
-import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
-import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot} from "./v3-mainnet-settlement-worker.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter} from "./v3-mainnet-settlement-worker.mjs";
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
@@ -156,5 +156,21 @@ test("S09 operating worker emits order-specific quorum progress without claiming
   assert.equal(statuses[0].maySign,false);
   const unchanged=status(id);
   assert.equal(unchanged.stage,"prepared_only");
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet submission is disabled in current assembly-only production mode",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-submit-disabled-"));
+ try{
+  let called=false;
+  assert.throws(()=>createMainnetSettlementSubmitter(dir,{
+   config:{...config,mode:"mainnet-submit"},releaseApproved:false,
+   executor:()=>{called=true;throw Error("should never execute");}
+  }),/not released/);
+  assert.throws(()=>createMainnetSettlementSubmitter(dir,{
+   config,releaseApproved:true,
+   executor:()=>{called=true;throw Error("should never execute");}
+  }),/not released/);
+  assert.equal(called,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
