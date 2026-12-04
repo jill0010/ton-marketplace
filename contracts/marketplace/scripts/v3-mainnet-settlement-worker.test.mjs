@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
-import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter} from "./v3-mainnet-settlement-worker.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,createMainnetProgressPublisher} from "./v3-mainnet-settlement-worker.mjs";
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
@@ -203,4 +203,27 @@ test("S09 settlement progress distinguishes a wallet attempt from on-chain final
   assert.equal(progress.finalized,false);
   assert.equal(progress.mayBroadcast,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet quorum progress publishes to the existing scoped reconciliation endpoint without finalizing",async()=>{
+ const calls=[];
+ const publish=createMainnetProgressPublisher({
+  endpoint:"https://example.supabase.co/functions/v1/admin-reconcile-v3-mainnet-orders",
+  anonKey:"a".repeat(32),token:"b".repeat(48),
+  fetcher:async (_url,request)=>{
+   calls.push(JSON.parse(request.body));
+   return {ok:true,json:async()=>({success:true,stage:"prepared_only",order_id:"2",
+    maySign:false,mayBroadcast:false,finalized:false})};
+  }
+ });
+ const progress={networkGlobalId:-239,marketplace,vault:"0:"+"22".repeat(32),
+  orderId:"2",statementHash:id,stage:"prepared_only",quorumVerified:true,
+  maySign:false,mayBroadcast:false,finalized:false};
+ const response=await publish(progress);
+ assert.equal(response.finalized,false);
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].mode,"settlement_progress");
+ assert.equal(calls[0].chain_order_id,"2");
+ await assert.rejects(publish({...progress,finalized:true}),/Unsafe Mainnet/);
+ await assert.rejects(publish({...progress,mayBroadcast:true}),/Unsafe Mainnet/);
 });

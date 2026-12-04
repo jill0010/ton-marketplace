@@ -286,6 +286,49 @@ export function createMainnetSettlementSubmitter(out,{
    statementHash,submitted:true,masterchainFinalized:false});
  };
 }
+// Validate worker-origin settlement progress before publishing a DB mirror.
+// Local quorum/Acton observations are not wallet ownership or chain finality.
+export function createMainnetProgressPublisher({
+ endpoint,anonKey,token,fetcher=fetch
+}={}){
+ const url=new URL(endpoint);
+ if(url.protocol!=="https:"||!/^[a-z0-9-]+\\.supabase\\.co$/.test(url.hostname)||
+    url.pathname!=="/functions/v1/admin-reconcile-v3-mainnet-orders"||
+    url.search||url.hash||url.username||url.password||url.port)
+  throw Error("Unexpected Mainnet settlement progress endpoint");
+ if(typeof anonKey!=="string"||anonKey.length<20||
+    typeof token!=="string"||token.length<32||token.length>256)
+  throw Error("Scoped Mainnet settlement progress token required");
+ return async record=>{
+  if(record?.networkGlobalId!==-239||
+     typeof record.marketplace!=="string"||!/^0:[0-9a-f]{64}$/.test(record.marketplace)||
+     typeof record.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(record.vault)||
+     typeof record.orderId!=="string"||!/^[1-9][0-9]{0,19}$/.test(record.orderId)||
+     BigInt(record.orderId)>0xffff_ffff_ffff_ffffn||
+     typeof record.statementHash!=="string"||!hex.test(record.statementHash)||
+     !["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"].includes(record.stage)||
+     record.quorumVerified!==true||record.maySign!==false||
+     record.mayBroadcast!==false||record.finalized!==false)
+   throw Error("Unsafe Mainnet progress publication");
+  const res=await fetcher(url.toString(),{
+   method:"POST",headers:{"content-type":"application/json",
+    apikey:anonKey,authorization:"Bearer "+anonKey,
+    "x-v3-reconcile-token":token},
+   body:JSON.stringify({mode:"settlement_progress",
+    network_global_id:-239,marketplace_raw:record.marketplace,
+    chain_order_id:record.orderId,vault_raw:record.vault,
+    statement_hash:record.statementHash,stage:record.stage}),
+   redirect:"error",signal:AbortSignal.timeout(15000)
+  });
+  if(!res.ok)throw Error("Mainnet progress mirror HTTP "+res.status);
+  const reply=await res.json();
+  if(reply?.success!==true||reply?.maySign!==false||
+     reply?.mayBroadcast!==false||reply?.finalized!==false||
+     reply?.stage!==record.stage||reply?.order_id!==record.orderId)
+   throw Error("Mainnet progress mirror rejected worker state");
+  return reply;
+ };
+}
 export function createMainnetRecordStore(out){
  privateMainnetStoreDirectory(out);
  return record=>{
@@ -328,6 +371,13 @@ async function main(){
  // durable per-order locks. No separate service and no wallet broadcasts.
  const queue=createMainnetSubmissionQueue(out,{config});
  const statusSnapshot=createMainnetSettlementStatusSnapshot(out,{config});
+ const publishProgress=env.V3_MAINNET_RECONCILE_URL && env.V3_MAINNET_SUPABASE_ANON_KEY &&
+   env.V3_MAINNET_RECONCILE_TOKEN
+   ? createMainnetProgressPublisher({
+      endpoint:env.V3_MAINNET_RECONCILE_URL,
+      anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
+      token:env.V3_MAINNET_RECONCILE_TOKEN
+     }) : null;
  const relayCall=async(path,body)=>{
   const res=await fetch("http://127.0.0.1:8788"+path,{
    method:body?"POST":"GET",
@@ -348,6 +398,12 @@ async function main(){
     statuses.push(statusSnapshot(id));
     return prepared;
    }});
+   if(publishProgress){
+    for(const status of statuses){
+     try{await publishProgress(status);}
+     catch(error){console.error("Mainnet progress mirror delayed:",error.message);}
+    }
+   }
    console.log(JSON.stringify({networkGlobalId:-239,...result,orders:statuses}));
    if(once&&result.rejected>0)process.exitCode=1;
   }catch(error){
