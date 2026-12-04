@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
-import {assembleMainnetReadyOnce,createMainnetRecordStore} from "./v3-mainnet-settlement-worker.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord} from "./v3-mainnet-settlement-worker.mjs";
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
@@ -72,5 +72,43 @@ test("S09 worker refuses conflicting stored payload and expired quorum",async()=
   assert.throws(()=>store({...record,signatureBundleBoc:"tampered"}),/Conflicting/);
   const expired=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now:now+301});
   assert.equal(expired.rejected,1);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 queue re-verifies stored Mainnet signatures, locks by order, and never broadcasts",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-queue-"));
+ try{
+  const saveRecord=createMainnetRecordStore(dir);
+  assert.equal((await assembleMainnetReadyOnce({config,relayCall,saveRecord,now})).prepared,1);
+  const record=JSON.parse(readFileSync(join(dir,id+".json"),"utf8"));
+  const checked=inspectMainnetPreparedRecord(record,config,now);
+  assert.equal(checked.statementHash,id);
+  assert.equal(checked.mayBroadcast,false);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const first=queue.prepare(id);
+  assert.equal(first.lockCreated,true);
+  assert.equal(first.mayBroadcast,false);
+  const again=queue.prepare(id);
+  assert.equal(again.blocked,true);
+  assert.equal(again.lockCreated,false);
+  assert.equal(again.mayBroadcast,false);
+  const swapped={...record,bodyBoc:"different"};
+  assert.throws(()=>inspectMainnetPreparedRecord(swapped,config,now),/changed/);
+  assert.throws(()=>inspectMainnetPreparedRecord(record,{...config,networkGlobalId:-3},now),/configuration/);
+  assert.throws(()=>inspectMainnetPreparedRecord(record,config,now+240),/expires|validity/i);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 order-lock identity is network specific and cannot be replaced by a new statement hash",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-queue-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  assert.equal((await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now})).prepared,1);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const first=queue.prepare(id);
+  assert.equal(first.lockCreated,true);
+  const record=JSON.parse(readFileSync(join(dir,id+".json"),"utf8"));
+  assert.throws(()=>inspectMainnetPreparedRecord({...record,networkGlobalId:-3},config,now),/Invalid/);
+  assert.equal(queue.prepare(id).blocked,true);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
