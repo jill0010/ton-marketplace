@@ -24,3 +24,16 @@ test("S09 order reconciliation and customer status never round unsafe numeric ID
   assert.match(code,/exactNumeric\(.*chain_order_id\)/);
  }
 });
+
+test("S09 Mainnet index discovers older purchases via stable logical-time pagination",()=>{
+ assert.match(text,/pageIndex < 3/);
+ assert.match(text,/query\.set\("end_lt", \(lastLt - 1n\)\.toString\(\)\)/);
+ assert.match(text,/Mainnet transaction pagination is not descending/);
+ assert.match(text,/pageLimited: pageLimited \|\| pending\.length > 5/);
+});
+test("S09 reconciliation rereads indexed payments by their immutable hash",()=>{
+ const code=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
+ assert.match(code,/if \(order\.payment_state === "observed"\) \{/);
+ assert.match(code,/txUrl\.searchParams\.set\("hash", String\(order\.payment_tx_hash\)\)/);
+ assert.match(code,/order\.payment_tx_hash !== evidence\.paymentTxHash/);
+});

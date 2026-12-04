@@ -166,10 +166,16 @@ Deno.serve(async req => {
     txUrl.searchParams.set("account", marketplace);
     txUrl.searchParams.set("limit", "100");
     txUrl.searchParams.set("sort", "desc");
+    // Reconcile an indexed payment by immutable hash rather than repeatedly
+    // scanning only the newest 100 transactions. This survives high volume.
+    if (order.payment_state === "observed") {
+      txUrl.searchParams.set("hash", String(order.payment_tx_hash));
+    }
     const txResponse = await fetch(txUrl, { headers, signal: AbortSignal.timeout(10000) });
     if (!txResponse.ok) throw Error("Mainnet transactions unavailable");
     const page: unknown = await txResponse.json();
-    if (!page || typeof page !== "object" || !Array.isArray((page as { transactions?: unknown }).transactions)) {
+    if (!page || typeof page !== "object" || !Array.isArray((page as { transactions?: unknown }).transactions) ||
+        (page as { transactions: unknown[] }).transactions.length > 100) {
       throw Error("Invalid Mainnet transaction page");
     }
     const evidence = reconcileV3MainnetPurchaseObservation(
