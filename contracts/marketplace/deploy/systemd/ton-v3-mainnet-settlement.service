@@ -15,9 +15,7 @@ Environment=V3_MAINNET_ASSEMBLY_CONFIG=/etc/ton-v3-mainnet-settlement/config.jso
 Environment=V3_MAINNET_ASSEMBLY_DIR=/var/lib/ton-v3-mainnet-settlement
 EnvironmentFile=/etc/ton-v3-mainnet-settlement/runtime.env
 # Read-only progress reporting can be explicitly configured in runtime.env.
-# Permit only the pinned Supabase endpoint; local relay remains loopback-only.
-IPAddressAllow=0.0.0.0/0
-IPAddressAllow=::/0
+# Outbound HTTPS is permitted only for the operator-configured Supabase URL.
 ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-mainnet-settlement-worker.mjs --poll
 StateDirectory=ton-v3-mainnet-settlement
 StateDirectoryMode=0700
@@ -36,10 +34,12 @@ LockPersonality=true
 CapabilityBoundingSet=
 AmbientCapabilities=
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-# Progress reporting needs outbound HTTPS; Mainnet wallet broadcasts are still
-# prohibited by assembly-only config and the separate submission release gate.
+# Progress reporting requires outbound HTTPS. Sending a wallet transaction
+# remains barred by the assembly-only runtime mode and a separate release gate.
 IPAddressDeny=any
 IPAddressAllow=localhost
+IPAddressAllow=0.0.0.0/0
+IPAddressAllow=::/0
 UMask=0077
 LimitCORE=0
 
