@@ -1,10 +1,69 @@
 import { Address, Cell, toNano } from "@ton/core";
-import { MARKETPLACE_V2_OPCODES } from "./marketplaceV2";
+import { MARKETPLACE_V2_OPCODES, buildBuyProductV2Payload, createMarketplaceV2PaymentQueryId } from "./marketplaceV2";
 import {
   MARKETPLACE_V3_MAINNET_CHAIN,
   MARKETPLACE_V3_RESERVE_NANO,
-  type MarketplaceV3TestnetQuote,
 } from "./marketplaceV3";
+
+export type MarketplaceV3MainnetQuote = Readonly<{
+  network: typeof MARKETPLACE_V3_MAINNET_CHAIN;
+  address: string;
+  productId: bigint;
+  priceNano: bigint;
+  reserveNano: bigint;
+  totalNano: bigint;
+  queryId: bigint;
+  deadline: number;
+  payload: string;
+}>;
+
+
+/**
+ * Prepare a Mainnet quote entirely in memory. This does not establish
+ * listing eligibility and cannot authorize wallet submission.
+ */
+export function prepareMarketplaceV3MainnetQuote(input: {
+  marketplaceAddress: string;
+  productId: bigint;
+  priceNano: bigint;
+  nowSeconds: number;
+  queryId?: bigint;
+}): MarketplaceV3MainnetQuote {
+  const address = Address.parseFriendly(input.marketplaceAddress);
+  if (address.isTestOnly || address.address.workChain !== 0) {
+    throw new Error("Mainnet quote requires a non-test-only Marketplace address");
+  }
+  if (!Number.isSafeInteger(input.nowSeconds) || input.nowSeconds <= 0 ||
+      input.nowSeconds + 300 > 0xffff_ffff) {
+    throw new Error("Invalid V3 Mainnet quote time");
+  }
+  if (input.productId <= 0n || input.productId > 0xffff_ffff_ffff_ffffn ||
+      input.priceNano <= 0n ||
+      input.priceNano + MARKETPLACE_V3_RESERVE_NANO >= (1n << 120n)) {
+    throw new Error("Invalid Mainnet listing identity or price");
+  }
+  const queryId = input.queryId ?? createMarketplaceV2PaymentQueryId();
+  if (queryId <= 0n || queryId > 0xffff_ffff_ffff_ffffn) {
+    throw new Error("Invalid Mainnet payment query ID");
+  }
+  const deadline = input.nowSeconds + 300;
+  return Object.freeze({
+    network: MARKETPLACE_V3_MAINNET_CHAIN,
+    address: address.address.toString({ testOnly: false, bounceable: true }),
+    productId: input.productId,
+    priceNano: input.priceNano,
+    reserveNano: MARKETPLACE_V3_RESERVE_NANO,
+    totalNano: input.priceNano + MARKETPLACE_V3_RESERVE_NANO,
+    queryId,
+    deadline,
+    payload: buildBuyProductV2Payload({
+      productId: input.productId,
+      expectedPriceNano: input.priceNano,
+      queryId,
+      deadline,
+    }),
+  });
+}
 
 /**
  * Converts one newly verified V3 Mainnet quote into the exact TON Connect
@@ -13,7 +72,7 @@ import {
  * Pure envelope preparation only; no wallet submission or release authorization.
  */
 export function buildMarketplaceV3MainnetWalletRequest(input: {
-  quote: Omit<MarketplaceV3TestnetQuote, "network"> & { network: typeof MARKETPLACE_V3_MAINNET_CHAIN };
+  quote: MarketplaceV3MainnetQuote;
   expectedMarketplaceAddress: string;
   walletChain: string;
   buyerAddress: string;
