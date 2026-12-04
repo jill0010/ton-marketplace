@@ -1049,7 +1049,13 @@ export function ProductPage() {
                 <p className="text-amber-200">{t("Payment is not enabled. This quote cannot be sent to a wallet.", "付款尚未开放，此报价不能提交到钱包。")}</p>
               </div>
             )}
-            <p className="text-xs text-zinc-500">{t("Mainnet checkout is not yet enabled. No payment or NFT transfer will be requested.", "主网购买尚未开放，不会请求付款或转移 NFT。")}</p>
+            <button type="button" disabled className="w-full rounded-full bg-white/20 px-4 py-3 text-sm text-zinc-400" aria-disabled="true">
+              {t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
+            </button>
+            <p className="text-xs text-zinc-500">{t(
+              "Mainnet escrow checkout remains disabled pending deployment verification and S09 acceptance. No payment or NFT transfer will be requested.",
+              "主网合约完成部署及验证前，链上购买保持禁用；还需通过 S09 整体验收，不会请求付款或转移 NFT。"
+            )}</p>
           </section>
           {v3MainnetQuoteMessage && (
             <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
