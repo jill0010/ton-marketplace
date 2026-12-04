@@ -4,6 +4,10 @@ set -euo pipefail
 [[ $(id -u) == 0 ]] || { echo "Run as root"; exit 1; }
 source /etc/os-release
 [[ "$ID" == debian && "$VERSION_ID" == 12 && $(uname -m) == x86_64 ]] || { echo "Debian 12 x86_64 required"; exit 1; }
+
+# Maintenance mode must not provision accounts, change permissions on private
+# directories or touch service configuration before verifying a stopped worker.
+repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 for i in 0 1 2; do
   u="ton-v3-testnet-signer-$i"
   if ! id "$u" >/dev/null 2>&1; then
@@ -23,7 +27,6 @@ echo "Single-host deployment is NOT independent device custody."
 
 # Install service definitions without starting or enabling them. Existing
 # key/config files are never overwritten. All workers remain review-only.
-repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 # Explicit maintenance-only synchronization of the existing Acton bind mount.
 # Never copy private configuration, delete order locks, or start a service.
 if [[ "${1:-}" == "--sync-testnet-runtime" ]]; then
@@ -34,6 +37,7 @@ if [[ "${1:-}" == "--sync-testnet-runtime" ]]; then
   [[ "$(realpath "$runtime")" == "$runtime" ]] || exit 1
   [[ "$(systemctl show "$unit" -p ActiveState --value)" == inactive ]] || { echo "Stop settlement service before maintenance"; exit 1; }
   systemctl cat "$unit" | grep -F "$runtime:$source_dir" >/dev/null || { echo "Expected bind mapping not found"; exit 1; }
+  [[ "$(systemctl show "$unit" -p MainPID --value)" == 0 ]] || { echo "Settlement process is still running"; exit 1; }
   # Verify the actual checkout is clean, including staged changes. Never sync
   # symlink paths or follow a symlink inside the private runtime directory.
   git -C "$repo" diff --quiet HEAD -- contracts/marketplace || { echo "Dirty contract checkout"; exit 1; }
