@@ -1,0 +1,158 @@
+name: S08 F05-02 Historical Seller Credit Discovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f05-02-seller-credit-discovery.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Fetch pinned official client
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+      - name: Authenticate exact historical Masterchain and shard descriptor
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          export MC='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          export SHARD='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
+          export ACCOUNT='0:853eb6d980aa0f8199410a6583c568327c725d4b5f3eaef904f8f92bce509c19'
+          # Exact source was independently authenticated from the testnet
+          # checkpoint by Actions #46556234701. Revalidate a short backward
+          # proof to the historical anchor in THIS run, without skipping checks.
+          export SOURCE='(-1,8000000000000000,98361604):4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E'
+          verified=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/historical-masterchain-$i.log"
+            if timeout 70 ./lite-client -C testnet.json -i "$i" -t 55 -c "blkproofchain $SOURCE $MC" > "$log" 2>&1; then
+              if LOG_FILE="$log" node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          const log=readFileSync(process.env.LOG_FILE,'utf8');
+          assertCompleteProof(log,process.env.MC);
+          JS
+              then
+                echo "$i" > evidence/verified-masterchain-server.txt
+                verified=true
+                break
+              fi
+            fi
+            if grep -Eiq 'block proof chain is invalid|proof.*invalid|error checking.*proof' "$log"; then
+              echo "Invalid historical Masterchain proof: rejecting"
+              exit 1
+            fi
+          done
+          test "$verified" = true
+          # Verify an exact Masterchain -> shard descriptor and account state.
+          # Never accept an arbitrary shard head or an incomplete proof.
+          verified=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/historical-shard-$i.log"
+            if timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $ACCOUNT $MC" > "$log" 2>&1; then
+              if LOG_FILE="$log" node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {assertShardAccountProof} from './contracts/marketplace/scripts/v3-testnet-shard-proof.mjs';
+          const proof=assertShardAccountProof(readFileSync(process.env.LOG_FILE,'utf8'),{
+            account:process.env.ACCOUNT,masterchainBlock:process.env.MC,
+            shardBlock:process.env.SHARD
+          });
+          if(!proof.shardDescriptorChecked||proof.maySign!==false)throw Error('Shard proof not confirmed');
+          JS
+              then
+                echo "$i" > evidence/verified-shard-server.txt
+                verified=true
+                break
+              fi
+            fi
+            if grep -Eiq 'shard configuration mismatch|error in shard configuration|invalid proof|error checking.*proof' "$log"; then
+              echo "Invalid shard proof: rejecting"
+              exit 1
+            fi
+          done
+          test "$verified" = true
+          printf '%s\\n' 'Authenticated: previously pinned checkpoint -> MC 98361604 -> MC 98360221 -> exact shard 103540951' > evidence/anchor-result.txt
+      - name: Authenticate historical recipient account against same exact shard
+        run: |
+          set -euo pipefail
+          export MC='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          export SHARD='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
+          export ACCOUNT='0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d'
+          verified=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/recipient-shard-$i.log"
+            if timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $ACCOUNT $MC" > "$log" 2>&1; then
+              if LOG_FILE="$log" node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {assertShardAccountProof} from './contracts/marketplace/scripts/v3-testnet-shard-proof.mjs';
+          assertShardAccountProof(readFileSync(process.env.LOG_FILE,'utf8'),{account:process.env.ACCOUNT,masterchainBlock:process.env.MC,shardBlock:process.env.SHARD});
+          JS
+              then
+                echo "$i" > evidence/verified-recipient-server.txt
+                verified=true
+                break
+              fi
+            fi
+            if grep -Eiq 'shard configuration mismatch|error in shard configuration|invalid proof|error checking.*proof' "$log"; then exit 1; fi
+          done
+          test "$verified" = true
+      - name: Retrieve exact historical shard block and verify transaction cells
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/db
+          block='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
+          export BLOCK="$block"
+          export FILE_HASH='a2e82e6710997614c94bed5b62ac3ecdfe1d4799561c5d1c517340799110416e'
+          for i in 6 5 7 4 0 1 2 3; do
+            timeout 45 ./lite-client -C testnet.json -D "$PWD/evidence/db" -i "$i" -t 35 -c "getblock $block" > "evidence/server-$i.log" 2>&1 || true
+            find evidence/db -type f -exec sha256sum {} + > evidence/files.txt
+            if grep -q "^$FILE_HASH " evidence/files.txt; then break; fi
+          done
+          grep -q "^$FILE_HASH " evidence/files.txt
+          export BLOCK_FILE="$(grep "^$FILE_HASH " evidence/files.txt | head -n1 | cut -c67-)"
+          node --input-type=module <<'JS' | tee evidence/result.json
+          import {readFileSync} from 'node:fs';
+          import {verifyExactTransactionInBlock} from './contracts/marketplace/scripts/v3-testnet-block-inclusion.mjs';
+          import {verifyExactRefundInBlock} from './contracts/marketplace/scripts/v3-testnet-refund-message-binding.mjs';
+          const bytes=readFileSync(process.env.BLOCK_FILE);
+          const rows=[
+            ['vault','0:853eb6d980aa0f8199410a6583c568327c725d4b5f3eaef904f8f92bce509c19','110150573000024','acefdcb075e04a86677b9dd009fa43aacb75e48a93ca87b21f4ffe6b69080ddd'],
+            ['buyer','0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c','110150573000026','5850ad2c59934cf8ceeafabab11f93d755667af4c32c73b1a9ec0aa62de9b81c'],
+            ['seller','0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d','110150573000022','b22afc60b9e3b529cfd2e64b73366166dcb04b0a79329f7d71fbe206a2ef9b64'],
+            ['platform','0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c','110150573000023','d148422018e0be881a97467a9d7e852ef17e72083ec9a20b689e0a4e0136d9b7']
+          ];
+          const {getExactTransactionCellFromBlock}=await import('./contracts/marketplace/scripts/v3-testnet-block-inclusion.mjs');
+          const {loadTransaction}=await import('@ton/core');
+          const [,account,lt,hash]=rows[2];
+          const {transactionCell}=getExactTransactionCellFromBlock(bytes,{account,lt,hash,shardBlock:process.env.BLOCK});
+          const tx=loadTransaction(transactionCell.beginParse());
+          const msg=tx.inMessage;
+          if(msg?.info.type!=='internal'||msg.info.bounced)throw Error('Invalid seller inbound message');
+          const d=tx.description;
+          if(d.type!=='generic'||d.aborted||!d.creditPhase)throw Error('Seller credit not confirmed');
+          const s=transactionCell.beginParse();
+          s.skip(4+256+64+256+64+32+15+2+2);
+          const io=s.loadRef().beginParse();
+          if(!io.loadBit())throw Error('Missing original inbound cell');
+          const wire=io.loadRef();
+          const {Address}=await import('@ton/core');
+          if(!msg.info.src.equals(Address.parse('EQCjpxlAc67afGlrC27CGbZzQxjOg8ME42URSFyY3aEL5rsq')))throw Error('Seller payment source mismatch');
+          console.log(JSON.stringify({seller:account,source:msg.info.src.toRawString(),amountNano:String(msg.info.value.coins),creditNano:String(d.creditPhase.credit.coins),messageHash:wire.hash().toString('hex'),bodyHash:msg.body.hash().toString('hex'),createdLt:String(msg.info.createdLt),receiptLt:lt,receiptHash:hash,shardBlock:process.env.BLOCK,payoutFinal:false,maySign:false},null,2));
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f05-02-seller-credit-discovery
+          path: evidence/

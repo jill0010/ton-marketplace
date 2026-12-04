@@ -16,6 +16,7 @@ fun listTestFixture(
     collection: address,
     administrator: address,
     itemIndex: uint256,
+    skipConfirmedCollectionPause: bool = false,
 ) {
     assert (collection != seller) throw 409;
     assert (marketplace.ownerV2() == administrator && escrow.owner() == administrator) throw 401;
@@ -33,13 +34,19 @@ fun listTestFixture(
     assert (
         code.hash() == 0x30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251
     ) throw 402;
-    val paused = escrow.sendSetCollectionStatusV2(
+    // The wallet sends an external message first; waiting for its first transaction 
+    // does not prove the subsequent internal Escrow call completed. 
+    if (!skipConfirmedCollectionPause) {
+        val paused = escrow.sendSetCollectionStatusV2(
         administrator,
         collection,
         2,
         { value: grams("0.05") },
     );
-    assert (paused.waitForFirstTransaction() != null) throw 404;
+        paused.waitForTrace();
+    } else {
+        println("S05_RESUME: skip confirmed collection pause (Escrow compute=0 action=0 aborted=false)");
+    }
     val configured = escrow.sendSetCollectionItemCodeV2(
         administrator,
         collection,
@@ -47,14 +54,14 @@ fun listTestFixture(
         code,
         { value: grams("0.05") },
     );
-    assert (configured.waitForFirstTransaction() != null) throw 404;
+    configured.waitForTrace();
     val enabled = escrow.sendSetCollectionStatusV2(
         administrator,
         collection,
         1,
         { value: grams("0.05") },
     );
-    assert (enabled.waitForFirstTransaction() != null) throw 404;
+    enabled.waitForTrace();
 
     val productId = marketplace.nextProductIdV2();
     val queryId = marketplace.nextQueryIdV2();
@@ -69,11 +76,18 @@ fun listTestFixture(
         grams("0.01"),
         { value: grams("0.2") },
     );
-    assert (published.waitForFirstTransaction() != null) throw 404;
+    published.waitForTrace();
     // Prove the reservation exists before giving up NFT ownership.
     assert (marketplace.productStatusV2(productId)!! == 1) throw 405;
     val escrowId = escrow.escrowIdForQueryV2(queryId);
     assert (escrowId > 0) throw 405;
+    // Recheck custody immediately before broadcasting the irreversible NFT transfer.
+    // A timed-out earlier attempt or an external transfer must fail closed.
+    val ownerBeforeTransfer = net.runGetMethod<tuple>(nftItem, "get_nft_data");
+    assert ((ownerBeforeTransfer.get(3) as address) == seller) throw 406;
+    assert (marketplace.assetProductIdV2(nftItem)!! == productId) throw 405;
+    assert (marketplace.productStatusV2(productId)!! == 1) throw 405;
+    assert (escrow.escrowIdForQueryV2(queryId) == escrowId) throw 405;
     val payload = beginCell()
         .storeUint(1, 1)
         .storeRef(beginCell().storeUint(0x53564950, 32).storeUint(queryId, 64).endCell())
@@ -92,7 +106,7 @@ fun listTestFixture(
         },
     });
     val deposited = net.send(seller, transfer);
-    assert (deposited.waitForFirstTransaction() != null) throw 404;
+    deposited.waitForTrace();
     if (env<bool>("FIXTURE_EMULATION") ?? false) {
         expect(deposited).toHaveSuccessfulTx({ from: seller, to: nftItem });
     }

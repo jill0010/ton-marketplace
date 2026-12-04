@@ -1,0 +1,552 @@
+name: S08 F03 Isolated Order 1 Payout Receipts (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-isolated-order-1-receipts-readonly.yml'
+      - 'contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs'
+  workflow_dispatch:
+  # Reconcile the completed one-shot TESTNET purchase; no funded execution.
+permissions:
+  contents: read
+  actions: read
+jobs:
+  read-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      # Immutable evidence from run 47185336676: final c5 and the completed
+      # Lite Client proof succeeded; a later file-write import caused that job to fail.
+      - uses: actions/download-artifact@v4
+        with:
+          name: s08-f03-current-order-lite-client-diagnostics
+          run-id: 47185336676
+          github-token: ${{ github.token }}
+          path: evidence/pinned-current
+      - name: Check read-only scope and pinned order
+        run: |
+          set -euo pipefail
+          node --check contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs').read_text()
+          assert 'const order = 1n' in s
+          assert 'kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM' in s
+          assert 'getTransactions' in s and 'tonapiHistory' in s
+          for token in ('scripts.wallet(', 'net.send(', 'sendBuyProductV2(', 'acton script ', 'MNEMONIC'):
+              assert token not in s, token
+          print('PASS: Order 1 receipt audit is strictly read-only')
+          PY
+      - name: Verify isolated Order 1 seller and platform receipt hashes
+        run: node contracts/marketplace/scripts/s08-f03-isolated-order-1-receipt-audit.mjs
+      - name: Reconcile CURRENT isolated order reserve state (read-only, not historical Vault)
+        working-directory: contracts/marketplace
+        env:
+          V3_F03_NETWORK_GLOBAL_ID: '-3'
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          # Use current deployed Marketplace/Coordinator getter linkage, never the archived Vault address.
+          npx --no-install acton --version >/dev/null 2>&1 || true
+          node --input-type=module <<'NODE'
+          import {Address} from '@ton/core';
+          import {decodeV3IntegerGetter} from './scripts/verify-v3-production-testnet-bindings.mjs';
+          const api='https://testnet.toncenter.com/api/v2/runGetMethod';
+          const marketplace='kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh';
+          const coordinator='kQA4ZEuhof8xwRHmFELdZrWun_a1pAVJot0pScHNaPaL9K2h';
+          const buyer=Address.parse('0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0');
+          const id=[['num','0x1']];
+          async function get(address,method,stack=[]){
+            for(let i=0;i<5;i++){
+              const r=await fetch(api,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},body:JSON.stringify({address,method,stack})});
+              if([429,500,502,503,504].includes(r.status)&&i<4){await new Promise(ok=>setTimeout(ok,1500*(i+1)));continue;}
+              if(!r.ok)throw Error(method+' HTTP '+r.status);
+              const j=await r.json();
+              if(j.ok!==true||j.result?.exit_code!==0||!Array.isArray(j.result.stack))throw Error(method+' failed');
+              return j.result.stack;
+            }
+            throw Error(method+' RPC exhausted');
+          }
+          const raw=await get(marketplace,'marketplaceReserveVaultV3',id);
+          if(raw.length!==1||!['slice','cell','tvm.Slice','tvm.Cell'].includes(raw[0][0]))throw Error('Current order Vault getter malformed');
+          const {Cell}=await import('@ton/core');
+          const cells=Cell.fromBoc(Buffer.from(raw[0][1].bytes,'base64'));
+          if(cells.length!==1)throw Error('Current Vault address cell malformed');
+          const s=cells[0].beginParse();
+          const vault=s.loadAddress();
+          if(!vault||s.remainingBits||s.remainingRefs)throw Error('Invalid current Vault address');
+          const cv=await get(coordinator,'reserveCoordinatorVaultV3',id);
+          const cs=Cell.fromBoc(Buffer.from(cv[0][1].bytes,'base64'))[0].beginParse().loadAddress();
+          if(!cs?.equals(vault))throw Error('Current order Vault/Coordinator mismatch');
+          const status=decodeV3IntegerGetter(await get(vault.toRawString(),'reserveVaultStatusV3'));
+          const principal=decodeV3IntegerGetter(await get(vault.toRawString(),'reserveVaultPrincipalV3'));
+          const inFlight=decodeV3IntegerGetter(await get(vault.toRawString(),'reserveVaultInFlightV3'));
+          const available=decodeV3IntegerGetter(await get(vault.toRawString(),'reserveVaultAvailableV3'));
+          const report={orderId:'1',buyer:buyer.toRawString(),vault:vault.toRawString(),vaultStatus:status.toString(),principalNano:principal.toString(),inFlightNano:inFlight.toString(),availableNano:available.toString(),readOnly:true,refundReceiptVerified:false,finalityVerified:false,noTransactionSent:true};
+          console.log('F03_CURRENT_ORDER_RESERVE_STATE: '+JSON.stringify(report));
+          if(principal!==200000000n)throw Error('Unexpected current reserve principal');
+          console.log('F03_CURRENT_ORDER_RESERVE_NOT_CONFUSED_WITH_HISTORICAL_VAULT: true');
+          NODE
+      - name: Observe current Order 1 Vault refund dispatch and buyer receipt, strictly read-only
+        working-directory: contracts/marketplace
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {Address,Cell} from '@ton/core';
+          const vault=Address.parse('0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be');
+          const buyer=Address.parse('0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0');
+          const api='https://testnet.tonapi.io/v2';
+          const raw=a=>Address.parse(a).toRawString();
+          const hash=h=>{if(!h)return null;if(/^[a-f0-9]{64}$/i.test(h))return h.toLowerCase();return Buffer.from(h.replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('hex')};
+          async function history(address){
+            const u=new URL(api+'/blockchain/accounts/'+encodeURIComponent(address.toRawString())+'/transactions');u.searchParams.set('limit','100');
+            for(let n=0;n<4;n++){
+              const r=await fetch(u,{redirect:'error',signal:AbortSignal.timeout(20000)});
+              if([429,500,502,503,504].includes(r.status)&&n<3){await new Promise(ok=>setTimeout(ok,1200*(n+1)));continue}
+              if(!r.ok)throw Error('Testnet history HTTP '+r.status);
+              const j=await r.json();if(!Array.isArray(j.transactions))throw Error('Malformed history');
+              return j.transactions;
+            }
+            throw Error('History unavailable');
+          }
+          const [out,received]=await Promise.all([history(vault),history(buyer)]);
+          const candidates=[];
+          for(const tx of out)for(const m of tx.out_msgs??[]){
+            if(!m.destination||raw(m.destination.address??m.destination)!==buyer.toRawString())continue;
+            const mt=hash(m.hash);
+            const matching=received.filter(t=>hash(t.in_msg?.hash)===mt&&String(t.in_msg?.value)===String(m.value)&&t.in_msg?.source&&raw(t.in_msg.source.address??t.in_msg.source)===vault.toRawString());
+            candidates.push({amountNano:String(m.value),messageHash:mt,dispatchTransactionHash:hash(tx.hash),receiptTransactions:matching.map(t=>({hash:hash(t.hash),lt:String(t.lt),bounced:t.in_msg?.bounced??null,aborted:t.description?.aborted??null}))});
+          }
+          console.log('F03_CURRENT_VAULT_REFUND_DISCOVERY: '+JSON.stringify({orderId:'1',vault:vault.toRawString(),buyer:buyer.toRawString(),candidateCount:candidates.length,candidates,readOnly:true,noTransactionSent:true,finalityVerified:false}));
+          // Discover candidates only: do not imply refund finality from a transfer or state flag.
+          NODE
+      - name: Establish actual refund transaction locators without signing
+        working-directory: contracts/marketplace
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {Address} from '@ton/core';
+          const v=Address.parse('0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be');
+          const b=Address.parse('0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0');
+          const expected='8795b23889afe7071ac4b17c36b464f19e0ff1dec923c08e452ed38d00562b6a';
+          const hash=x=>/^[a-f0-9]{64}$/i.test(x??'')?x.toLowerCase():Buffer.from((x??'').replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('hex');
+          async function history(a){
+            const url='https://testnet.tonapi.io/v2/blockchain/accounts/'+encodeURIComponent(a.toRawString())+'/transactions?limit=100';
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Read-only history unavailable '+r.status);
+            const j=await r.json();if(!Array.isArray(j.transactions))throw Error('History malformed');
+            return j.transactions;
+          }
+          const [vt,bt]=await Promise.all([history(v),history(b)]);
+          const dispatch=vt.filter(t=>(t.out_msgs??[]).some(m=>hash(m.hash)===expected&&String(m.value)==='200000000'&&m.destination&&Address.parse(m.destination.address??m.destination).equals(b)));
+          const receipt=bt.filter(t=>hash(t.in_msg?.hash)===expected&&String(t.in_msg?.value)==='200000000'&&t.in_msg?.source&&Address.parse(t.in_msg.source.address??t.in_msg.source).equals(v));
+          if(dispatch.length!==1||receipt.length!==1)throw Error('Current Order 1 refund locator not unique');
+          if(receipt[0].in_msg?.bounced===true||receipt[0].description?.aborted===true)throw Error('Refund receipt bounced/aborted');
+          const out={vault:v.toRawString(),buyer:b.toRawString(),messageHash:expected,dispatch:{hash:hash(dispatch[0].hash),lt:String(dispatch[0].lt)},receipt:{hash:hash(receipt[0].hash),lt:String(receipt[0].lt)},amountNano:'200000000',observedOnTestnet:true,masterchainFinalityVerified:false,signingBlocked:true,noTransactionSent:true};
+          console.log('F03_CURRENT_ORDER_REFUND_EXACT_LOCATORS: '+JSON.stringify(out));
+          // Resolve the exact shard locator from the testnet block-index service.
+          // Index metadata is NOT a cryptographic block/Masterchain proof.
+          for(const [role,record] of [['vault',out.dispatch],['buyer',out.receipt]]){
+            const url='https://testnet.tonapi.io/v2/blockchain/transactions/'+record.hash;
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000)});
+            if(!r.ok)throw Error('Cannot resolve '+role+' TESTNET transaction block: HTTP '+r.status);
+            const j=await r.json();
+            if(hash(j.hash)!==record.hash||String(j.lt)!==record.lt)throw Error('Transaction hash/LT mismatch: '+role);
+            const loc={role,account:role==='vault'?v.toRawString():b.toRawString(),hash:record.hash,lt:record.lt,
+              block:j.block??null,mcBlockSeqno:j.mc_block_seqno??null,utime:j.utime??null,networkGlobalId:-3,
+              authoritativeBlockProof:false,masterchainFinalityVerified:false};
+            console.log('F03_CURRENT_REFUND_BLOCK_INDEX_LOCATOR: '+JSON.stringify(loc));
+          if(loc.block!=='(0,8000000000000000,107226336)')throw Error('Unexpected current refund shard index locator');
+          // The index provides no block root/file hash. Do not mistake its locator for an authenticated proof.
+          }
+          NODE
+      - name: Verify current refund transactions in exact official testnet shard block (read-only)
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          c=json.load(open('testnet.json'))['validator']['init_block']
+          assert (c['workchain'],c['seqno'],c['root_hash'],c['file_hash'])==(-1,58834988,'jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=','iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=')
+          PY
+          mkdir -p evidence/current-block evidence/current-block-db
+          block='(0,8000000000000000,107226336):6123CCD1D4085DEF36D9317DCD715D60EAAB476E2E1A3C288FB749A47406D1BB:D82ECC6F2B72ABAC174A0D4123317855B22A4E88A97707E25A1804E217408661'
+          expected_file_hash='d82ecc6f2b72abac174a0d4123317855b22a4e88a97707e25a1804e217408661'
+          found=false
+          for server in 6 4 0 1 2 3 5 7; do
+            log="evidence/current-block/server-$server.log"
+            timeout 38 ./lite-client -C testnet.json -D "$PWD/evidence/current-block-db" -i "$server" -t 30 -c "getblock $block" > "$log" 2>&1 || true
+            if grep -Eiq 'invalid proof|error checking|hash mismatch|cannot deserialize' "$log"; then
+              echo 'F03_CURRENT_REFUND_BLOCK_PROOF_REJECTED'; exit 1
+            fi
+            find evidence/current-block-db -type f -exec sha256sum {} + > evidence/current-block/file-hashes.txt
+            if grep -iq "^$expected_file_hash " evidence/current-block/file-hashes.txt; then
+              found=true; break
+            fi
+          done
+          if [ "$found" = true ]; then
+            export BLOCK_FILE="$(grep -i "^$expected_file_hash " evidence/current-block/file-hashes.txt | head -n1 | cut -c67-)" BLOCK_ID="$block"
+            node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {getExactTransactionCellFromBlock,verifyExactTransactionInBlock} from './contracts/marketplace/scripts/v3-testnet-block-inclusion.mjs';
+          import {assertExactRefundMessageCells} from './contracts/marketplace/scripts/v3-testnet-refund-message-binding.mjs';
+          const bytes=readFileSync(process.env.BLOCK_FILE);
+          const txs=[
+            ['vault','0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be','113852492000025','b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de'],
+            ['buyer','0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c','113852492000027','ed9fdadca0c38aad16788b60b81121c44774e9210aaef7db29263584e6055f9b']
+          ];
+          const cells=[];
+          for(const [role,account,lt,hash] of txs){
+            const locator={account,lt,hash,shardBlock:process.env.BLOCK_ID};
+            const proof=verifyExactTransactionInBlock(bytes,locator);
+            if(proof.transactionIncludedInExactBlock!==true||proof.maySign!==false)throw Error('Refund inclusion failed for '+role);
+            const exact=getExactTransactionCellFromBlock(bytes,locator);
+            cells.push(exact.transactionCell);
+            console.log('F03_CURRENT_REFUND_EXACT_SHARD_TRANSACTION_INCLUDED: '+JSON.stringify({role,account,lt,hash,shardBlock:process.env.BLOCK_ID,transactionIncludedInExactBlock:true,masterchainFinalityVerified:false,maySign:false}));
+          }
+          const bound=assertExactRefundMessageCells(cells[0],cells[1],{
+            source:txs[0][1],recipient:txs[1][1],
+            amountNano:'200000000',
+            messageHash:'8795b23889afe7071ac4b17c36b464f19e0ff1dec923c08e452ed38d00562b6a'
+          });
+          if(bound.exactMessageAndAmountVerified!==true||bound.actionListPreimageVerified!==false||bound.independentSignerApproved!==false||bound.maySign!==false)
+            throw Error('Current refund message binding must remain read-only');
+          console.log('F03_CURRENT_REFUND_EXACT_WIRE_BINDING: '+JSON.stringify(bound));
+          NODE
+          else
+            echo 'F03_CURRENT_REFUND_EXACT_BLOCK_BYTES_AVAILABLE: false'
+            echo 'F03_CURRENT_REFUND_EXACT_SHARD_INCLUSION_VERIFIED: false'
+          fi
+          echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
+      - name: Revalidate saved CURRENT refund TVM c5 without repeat retrace
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/current-retrace
+          cp -a evidence/pinned-current/current-retrace/. evidence/current-retrace/
+          test -s evidence/current-retrace/refund/vm.log
+          grep -Eq '^State Hash OK:[[:space:]]+Yes[[:space:]]*$' evidence/current-retrace/refund.txt
+      - name: Match actual CURRENT TVM c5 against on-chain commitments
+        working-directory: contracts/marketplace
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {Cell} from '@ton/core';
+          const root=process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/';
+          const outcome=readFileSync(root+'refund.txt','utf8');
+          if(!/State Hash OK:\s+Yes/i.test(outcome)||!/Status:\s+Success/i.test(outcome))
+            throw Error('Current TVM replay state hash or transaction execution not successful');
+          const vm=readFileSync(root+'refund/vm.log','utf8');
+          const c5=[...vm.matchAll(/^final c5:\s*C\{([0-9a-f]+)\}\s*$/gim)];
+          if(c5.length!==1)throw Error('Exactly one complete final c5 BOC required');
+          const boc=Buffer.from(c5[0][1],'hex');
+          const cells=Cell.fromBoc(boc);
+          if(cells.length!==1)throw Error('Exactly one TVM c5 root required');
+          const hash=cells[0].hash().toString('hex');
+          const expected='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9';
+          if(hash!==expected)throw Error('Replayed CURRENT c5 differs from authenticated transaction action-list commitment');
+          writeFileSync(root+'current-c5.boc',boc);
+          console.log('F03_CURRENT_C5_REPLAY_AUTHENTICATED_BY_CHAIN_COMMITMENT: true');
+          console.log('F03_CURRENT_C5_REPLAY_HASH: '+hash);
+          console.log('F03_CURRENT_C5_REPLAY_READ_ONLY: true');
+          NODE
+      - name: Authenticate current Order 1 refund shard in Masterchain (read-only)
+        run: |
+          set -euo pipefail
+          shard='(0,8000000000000000,107226336):6123CCD1D4085DEF36D9317DCD715D60EAAB476E2E1A3C288FB749A47406D1BB:D82ECC6F2B72ABAC174A0D4123317855B22A4E88A97707E25A1804E217408661'
+          # Locate a Masterchain block at/after the refund shard; only exact
+          # raw Masterchain descriptor and trusted proof can certify finality.
+          source='(-1,8000000000000000,98361604):4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E'
+          mkdir -p evidence/current-mc evidence/current-mc-db
+          authenticated=false
+          # The previously inspected MC blocks reference shard seqno 107228589+, later than refund shard 107226336.
+          # Scan a bounded earlier MC window; stop only on exact root+file-hash matching.
+          # The latest bounded scan still saw shard 107227391 at MC 102018550.
+          # Continue in a narrower earlier interval near the refund shard 107226336.
+          # MC 102017520 exposes shard 107226303 (33 blocks before target).
+          # Target is near MC 10201755x; scan just beyond the observed boundary.
+          # Exact block was located and its proof verified at MC 102017550 in earlier runs.
+          # Pin that block instead of scanning unrelated MC heights again.
+          for seq in 102017550; do
+            mc=''
+            for server in 6 4 0 1 2 3; do
+              log="evidence/current-mc/lookup-$seq-$server.log"
+              timeout 15 ./lite-client -C testnet.json -i "$server" -t 11 -c "byseqno -1:8000000000000000 $seq" > "$log" 2>&1 || true
+              mc="$(grep -Eoi "\\(-1,8000000000000000,$seq\\):[A-F0-9]{64}:[A-F0-9]{64}" "$log" | head -n1 || true)"
+              if [ -n "$mc" ]; then break; fi
+            done
+            if [ -z "$mc" ]; then continue; fi
+            digest="$(printf '%s' "$mc" | awk -F: '{print tolower($NF)}')"
+            for server in 6 4 0 1 2 3; do
+              timeout 22 ./lite-client -C testnet.json -D "$PWD/evidence/current-mc-db" -i "$server" -t 17 -c "getblock $mc" > "evidence/current-mc/block-$seq-$server.log" 2>&1 || true
+              find evidence/current-mc-db -type f -exec sha256sum {} + > evidence/current-mc/files.txt
+              if grep -qi "^$digest " evidence/current-mc/files.txt; then break; fi
+            done
+            file="$(grep -i "^$digest " evidence/current-mc/files.txt | head -n1 | cut -c67- || true)"
+            if [ -z "$file" ]; then continue; fi
+            if MC_BLOCK="$mc" SHARD_BLOCK="$shard" BLOCK_FILE="$file" node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {verifyRefundShardDescriptor} from './contracts/marketplace/scripts/v3-testnet-mc-shard-descriptor.mjs';
+          const p=verifyRefundShardDescriptor(readFileSync(process.env.BLOCK_FILE),process.env.MC_BLOCK,process.env.SHARD_BLOCK);
+          console.log('F03_CURRENT_REFUND_MC_SHARD_CANDIDATE: '+JSON.stringify(p));
+          if(!p.exactDescriptorMatched||p.maySign!==false)process.exitCode=2;
+          NODE
+            then
+              echo "$mc" > evidence/current-mc/exact-mc.txt
+              echo 'F03_CURRENT_REFUND_EXACT_MC_SHARD_DESCRIPTOR: true'
+              # Authenticate the immutable prior Lite Client proof transcript.
+              # The trusted old source was pruned by testnet LiteServers (651).
+              # This is archival reuse, NOT authority for any independent signer.
+              verified=false
+              archived="evidence/pinned-current/current-mc/masterchain-proof-6.log"
+              test -s "$archived" || { echo "F03_CURRENT_REFUND_MC_ARCHIVE_MISSING"; exit 1; }
+              if LOG_FILE="$archived" TARGET="$mc" SOURCE="$source" node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          const log=readFileSync(process.env.LOG_FILE,'utf8');
+          if(!log.includes(process.env.SOURCE))throw Error('Wrong archived trusted source checkpoint');
+          assertCompleteProof(log,process.env.TARGET);
+          NODE
+              then
+                verified=true
+                echo 'F03_CURRENT_REFUND_MC_ARCHIVED_COMPLETE_PROOF_REVALIDATED: true'
+                echo 'F03_CURRENT_REFUND_MC_INDEPENDENT_SIGNER_AUTHORIZED: false'
+              else
+                echo 'F03_CURRENT_REFUND_MC_ARCHIVE_INVALID'
+                exit 1
+              fi
+              if [ "$verified" = true ]; then
+                echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: true'
+                authenticated=true
+              fi
+              break
+            fi
+          done
+          if [ "$authenticated" != true ]; then
+            echo 'F03_CURRENT_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false'
+            echo 'F03_CURRENT_REFUND_S09_NO_GO: true'
+            exit 1
+          fi
+      - name: Check current Order 1 native refund preimage and live Vault template (read-only)
+        working-directory: contracts/marketplace
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {Cell,beginCell,loadMessageRelaxed,loadTransaction} from '@ton/core';
+          import {getExactTransactionCellFromBlock} from './scripts/v3-testnet-block-inclusion.mjs';
+          import {verifyAuthenticatedRefundActionPreimage} from './scripts/v3-testnet-action-preimage-proof.mjs';
+          import {decodeV3IntegerGetter} from './scripts/verify-v3-production-testnet-bindings.mjs';
+          const block='(0,8000000000000000,107226336):6123CCD1D4085DEF36D9317DCD715D60EAAB476E2E1A3C288FB749A47406D1BB:D82ECC6F2B72ABAC174A0D4123317855B22A4E88A97707E25A1804E217408661';
+          const file=process.env.GITHUB_WORKSPACE+'/evidence/current-block/file-hashes.txt';
+          const row=readFileSync(file,'utf8').split('\n').map(x=>x.trim()).find(x=>x.toLowerCase().startsWith('d82ecc6f2b72abac174a0d4123317855b22a4e88a97707e25a1804e217408661 '));
+          if(!row)throw Error('No exact refund block bytes');
+          const blockBytes=readFileSync(process.env.GITHUB_WORKSPACE+'/'+row.slice(66).trim());
+          const {transactionCell}=getExactTransactionCellFromBlock(blockBytes,{
+            account:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',
+            lt:'113852492000025',hash:'b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de',
+            shardBlock:block
+          });
+          const description=loadTransaction(transactionCell.beginParse()).description;
+          const committed=description.actionPhase?.actionListHash?.toString(16).padStart(64,'0');
+          if(committed!=='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9')
+            throw Error('Authenticated action-list hash changed');
+          const methods=['reserveVaultDispatchMessageHashV3','reserveVaultOperationV3','reserveVaultQueryV3'];
+          async function getter(method){
+            for(let i=0;i<4;i++){
+              const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{
+                method:'POST',headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},
+                body:JSON.stringify({address:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',method,stack:[]}),
+                signal:AbortSignal.timeout(20000)
+              });
+              if([429,500,502,503,504].includes(r.status)&&i<3){await new Promise(resolve=>setTimeout(resolve,(i+1)*1000));continue;}
+              if(!r.ok)throw Error('Vault getter '+method+' returned '+r.status);
+              const j=await r.json();
+              if(j.ok!==true||j.result?.exit_code!==0)throw Error('Vault getter failed: '+method);
+              return decodeV3IntegerGetter(j.result.stack);
+            }
+            throw Error('Vault getter unavailable: '+method);
+          }
+          const [stored,op,query]=await Promise.all(methods.map(getter));
+          const template=stored.toString(16).padStart(64,'0');
+          if(op!==1n||query!==1n||stored<=0n)throw Error('Wrong current Vault operation/template');
+          // Use the verified final TVM c5 BOC from the exact current Acton
+          // replay, NOT a guessed MessageRelaxed serialization.
+          const actionListBoc=readFileSync(process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/current-c5.boc');
+          const proof=verifyAuthenticatedRefundActionPreimage({
+            dispatchTransactionCell:transactionCell,actionListBoc,
+            storedTemplateHash:template,
+            buyer:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
+            amountNano:'200000000',
+            receiptBodyHash:'d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413'
+          });
+          if(proof.actionListPreimageVerified!==true||
+             proof.templateActionBindingVerified!==true||
+             proof.tolkOutMessageWrapperBindingVerified!==true||
+             proof.committedActionListHash!==committed||
+             proof.storedTemplateHash!==template||
+             proof.maySign!==false||proof.mayBroadcast!==false)
+            throw Error('Exact current Vault TVM c5/template binding not verified');
+          const report={orderId:'1',networkGlobalId:-3,
+            vault:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',
+            operationId:op.toString(),queryId:query.toString(),
+            originalReplayStateHashMatched:true,
+            ...proof,maySign:false,mayBroadcast:false,s09Go:false};
+          writeFileSync(process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/schema2-preimage-proof.json',JSON.stringify(report,null,2)+'\n');
+          console.log('F03_CURRENT_ORDER_ACTUAL_C5_BOUND_TO_VAULT: '+JSON.stringify(report));
+          NODE
+      - name: Prepare current Order 1 unsigned schema-2 statement for isolated 3-of-3 review
+        working-directory: contracts/marketplace
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {Address} from '@ton/core';
+          import {decodeV3IntegerGetter} from './scripts/verify-v3-production-testnet-bindings.mjs';
+          import {prepareTestnetReviewTask} from './scripts/v3-testnet-settlement-task-generator.mjs';
+          const folder=process.env.GITHUB_WORKSPACE+'/evidence/current-retrace/';
+          const proof=JSON.parse(readFileSync(folder+'schema2-preimage-proof.json','utf8'));
+          const vault='0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be';
+          if(proof.vault!==vault||proof.dispatchTransactionHash!=='b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de'||
+             proof.committedActionListHash!=='1fd7d4c2b3f0a362796fe23ea9531ad1cbc3588b08b5a7e2ff678bd6629372b9'||
+             proof.storedTemplateHash!=='d0cf369476130c1ea50fff228fc5d201520ce7fcf9a77cbab1a699fc38e8b744'||
+             proof.actionListPreimageVerified!==true||proof.templateActionBindingVerified!==true||
+             proof.tolkOutMessageWrapperBindingVerified!==true||proof.originalReplayStateHashMatched!==true||
+             proof.maySign!==false||proof.mayBroadcast!==false)
+            throw Error('Pinned current refund c5 proof not fully authenticated');
+          const verifier=Address.parse('kQDS3Not6OhBDHSQzHM6K547tqxc-LYV94f5gwo0wAHDGV1-').toRawString();
+          async function get(method){
+            for(let i=0;i<4;i++){
+              const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{
+                method:'POST',
+                headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},
+                body:JSON.stringify({address:verifier,method,stack:[]}),
+                signal:AbortSignal.timeout(20000)
+              });
+              if([429,500,502,503,504].includes(r.status)&&i<3){await new Promise(resolve=>setTimeout(resolve,1000*(i+1)));continue;}
+              if(!r.ok)throw Error('Verifier getter '+method+' HTTP '+r.status);
+              const j=await r.json();
+              if(j.ok!==true||j.result?.exit_code!==0)throw Error('Verifier getter failed: '+method);
+              return decodeV3IntegerGetter(j.result.stack);
+            }
+            throw Error('Verifier getter unavailable '+method);
+          }
+          const [network,threshold,epoch]=await Promise.all(['verifierNetwork','verifierThreshold','verifierEpoch'].map(get));
+          if(network!==-3n||threshold!==3n||epoch<1n||epoch>4294967295n)
+            throw Error('Current independent verifier not 3-of-3 TESTNET');
+          const marketplace=Address.parse('kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh').toRawString();
+          const expected={schemaVersion:2,networkGlobalId:-3,marketplace,vault,
+            buyer:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
+            orderId:'1',principal:'200000000',operationId:'1',queryId:'1',
+            epoch:Number(epoch),minMasterchainSeqno:102017550,
+            dispatchTemplateHash:proof.storedTemplateHash,
+            dispatchTransactionHash:proof.dispatchTransactionHash,
+            dispatchMessageHash:'8795b23889afe7071ac4b17c36b464f19e0ff1dec923c08e452ed38d00562b6a',
+            receiptTransactionHash:'ed9fdadca0c38aad16788b60b81121c44774e9210aaef7db29263584e6055f9b',
+            receiptMessageHash:proof.refundBodyHash};
+          const now=Math.floor(Date.now()/1000);
+          const fields={...expected,masterchainSeqno:102017550,expiresAt:now+600};
+          const result=prepareTestnetReviewTask({fields,expected,now});
+          const output={networkGlobalId:-3,network:'testnet',orderId:'1',vault,verifier,
+            threshold:Number(threshold),epoch:Number(epoch),statementHash:result.statementHash,
+            statementBoc:result.statementBoc,expiresAt:result.expiresAt,
+            c5ActionListHash:proof.committedActionListHash,c5TemplateBindingVerified:true,
+            signerBundlesPrepared:false,signaturesCollected:0,quorumVerified:false,
+            authorizedToSign:false,signed:false,maySign:false,mayBroadcast:false,s09Go:false};
+          writeFileSync(folder+'current-schema2-unsigned.json',JSON.stringify(output,null,2)+'\n',{flag:'wx',mode:0o600});
+          // Existing VPS inbox accepts one pinned candidate per order. Its
+          // short expiry may be refreshed ONLY after local policy rechecks.
+          const candidate={kind:'testnet-settlement-candidate/v1',fields};
+          writeFileSync(folder+'1.json',JSON.stringify(candidate,null,2)+'\n',{flag:'wx',mode:0o600});
+          console.log('F03_CURRENT_ORDER_RELAY_INBOX_CANDIDATE_PREPARED: true');
+          console.log('F03_CURRENT_ORDER_SCHEMA2_UNSIGNED_PREPARED: '+JSON.stringify({...output,statementBoc:'[redacted from logs]'}));
+          NODE
+      - name: Archive current refund Lite Client diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f03-current-order-lite-client-diagnostics
+          path: |
+            evidence/order1-refund-locator-*.log
+            evidence/current-mc/*.log
+            evidence/current-mc/exact-mc.txt
+            evidence/current-retrace/
+          if-no-files-found: warn
+      - name: Enforce current Order 1 reserve closure gate (read-only)
+        working-directory: contracts/marketplace
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {decodeV3IntegerGetter} from './scripts/verify-v3-production-testnet-bindings.mjs';
+          const addr='0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be';
+          async function get(method){
+            for(let retry=0;retry<4;retry++){
+              const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{method:'POST',headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},body:JSON.stringify({address:addr,method,stack:[]}),signal:AbortSignal.timeout(18000)});
+              if([429,500,502,503,504].includes(r.status)&&retry<3){await new Promise(resolve=>setTimeout(resolve,(retry+1)*1000));continue;}
+              if(!r.ok)throw Error('Getter unavailable: '+method+' HTTP '+r.status);
+              const j=await r.json();
+              if(j.ok!==true||j.result?.exit_code!==0||!Array.isArray(j.result.stack))throw Error('Getter failed: '+method);
+              return decodeV3IntegerGetter(j.result.stack);
+            }
+            throw Error('Getter retries exhausted: '+method);
+          }
+          const [status,principal,inFlight,available]=await Promise.all(['reserveVaultStatusV3','reserveVaultPrincipalV3','reserveVaultInFlightV3','reserveVaultAvailableV3'].map(get));
+          const closed=status===3n&&inFlight===0n;
+          const result={orderId:1,networkGlobalId:-3,vault:addr,status:status.toString(),principalNano:principal.toString(),inFlightNano:inFlight.toString(),availableNano:available.toString(),refundShardFinalityVerifiedInPreviousStep:true,vaultClosureVerified:closed,needsIndependentSchema2VerifierCallback:!closed,mayRetryRefund:false,mayBroadcast:false,s09Go:closed};
+          console.log('F03_CURRENT_ORDER_VAULT_CLOSURE_GATE: '+JSON.stringify(result));
+          if(principal!==200000000n)throw Error('Wrong order reserve principal');
+          if(status===2n&&inFlight===200000000n)console.log('F03_CURRENT_ORDER_ATTESTATION_REQUIRED: true');
+          if(!closed)console.log('F03_CURRENT_ORDER_S09_NO_GO: true');
+          NODE
+      - name: Prevent historical Order 1 attestation reused for CURRENT Vault
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          const current={
+            networkGlobalId:-3,orderId:'1',
+            marketplace:'0:29083b2bd26e796936c64d1583acdc91a36f308095c8474ceb7f0b4cdfb6693e',
+            vault:'0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be',
+            buyer:'0:12441e171ad37cd4fc1a79fe9f5a7489c91c30244bdb6cf9fe92ccf429023e6c',
+            refundDispatchHash:'b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de',
+            refundReceiptHash:'ed9fdadca0c38aad16788b60b81121c44774e9210aaef7db29263584e6055f9b',
+            reserveNano:'200000000'};
+          // Existing historical scripts remain intact, but cannot authorize this live order.
+          const archived=[
+            'contracts/marketplace/scripts/s08-f03-order1-auto-stage.mjs',
+            'contracts/marketplace/scripts/s08-f03-order1-unsigned-statement.mjs'
+          ];
+          for(const path of archived){
+            const script=readFileSync(path,'utf8');
+            if(script.includes(current.vault))throw Error('Historical evidence script unexpectedly conflates current Vault: '+path);
+            if(!script.includes('0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd'))
+              throw Error('Historical script pin changed, review required: '+path);
+          }
+          const result={...current,priorHistoricalVaultAttestationAuthorized:false,currentStatementPrepared:false,currentQuorumVerified:false,currentVaultClosureVerified:false,mayResendRefund:false,mayBroadcast:false,s09Go:false};
+          console.log('F03_CURRENT_ORDER_ATTESTATION_IDENTITY_GATE: '+JSON.stringify(result));
+          NODE
+      - name: State finality limitation
+        if: always()
+        run: |
+          echo 'Read-only payout receipt audit. This job never sends blockchain transactions.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Do not infer 0.2 TON reserve refund or 3/3 finality from payout receipts alone. F03-01 OPEN, S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"

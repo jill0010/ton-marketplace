@@ -8,6 +8,11 @@ on:
         required: true
         type: boolean
         default: false
+      confirm_one_funded_testnet_purchase:
+        description: "I separately approve ONE funded Testnet purchase and settlement in this fresh workflow run."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,7 +23,8 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm_production_v3_testnet_only == true }}
+    # A rerun of a partially completed workflow must never send a second payment.
+    if: ${{ inputs.confirm_production_v3_testnet_only == true && inputs.confirm_one_funded_testnet_purchase == true && github.run_attempt == 1 }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     defaults:
@@ -116,6 +122,13 @@ jobs:
       - name: Gate deployment on full production V3 emulation suite
         run: acton test --backtrace full
 
+      - name: Require Peppermint shared library on TON Testnet before S05 mint
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+          TESTNET_ITEM_VARIANT: "peppermint"
+          REQUIRE_TESTNET_LIBRARIES: "true"
+        run: node scripts/check-testnet-fragment-libraries.mjs
+
       - name: Deploy Marketplace V3, Reserve Coordinator, Vault code and Settlement Verifier to Testnet
         shell: bash
         run: |
@@ -193,15 +206,28 @@ jobs:
           await appendFile(process.env.GITHUB_ENV, "V3_TESTNET_FIXTURE_NFT_ADDRESS=" + address + "\n");
           NODE
 
+      - name: Enforce single-attempt Testnet purchase authorization
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = "1" || {
+            echo "::error::Rerun blocked: cannot safely repeat a potentially submitted Testnet purchase."
+            exit 1
+          }
+          test "$V3_PRODUCTION_TESTNET_DEPLOY_APPROVED" = "true"
+          test "${{ inputs.confirm_one_funded_testnet_purchase }}" = "true"
+          echo "One-time Testnet-only transaction gate passed. Mainnet remains prohibited."
+
       - name: Submit one real Testnet purchase through production Marketplace V3
         env:
           V3_TESTNET_PURCHASE_ENABLED: "true"
         shell: bash
         run: |
           set -euo pipefail
-          export V3_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 900 ))"
+          export V3_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 600 ))"
           acton script scripts/buy-v3-production-testnet-fixture.tolk --net testnet 2>&1 | tee v3-production-testnet-purchase.log
-          grep -Fq "V3 Testnet purchase submitted once." v3-production-testnet-purchase.log
+          grep -Fq "Do not repeat this payment; run read-only delivery and reserve checks." v3-production-testnet-purchase.log
 
       - name: Verify real Testnet NFT delivery and in-flight reserve before attestation
         shell: bash
@@ -209,16 +235,33 @@ jobs:
           set -euo pipefail
           verified=false
           for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
-            if acton script scripts/verify-v3-production-testnet-purchase.tolk --net testnet > v3-production-testnet-purchase-verification.log 2>&1; then
+            if acton script scripts/verify-v3-production-testnet-purchase.tolk --net testnet --backtrace full > "v3-production-testnet-purchase-verification-attempt-${attempt}.log" 2>&1; then
+              cp "v3-production-testnet-purchase-verification-attempt-${attempt}.log" v3-production-testnet-purchase-verification.log
               verified=true
               break
             fi
+            cp "v3-production-testnet-purchase-verification-attempt-${attempt}.log" v3-production-testnet-purchase-verification.log
             echo "Read-only purchase/reserve verification attempt $attempt is not complete."
+            tail -30 "v3-production-testnet-purchase-verification-attempt-${attempt}.log"
             if [ "$attempt" -lt 12 ]; then sleep 10; fi
           done
           cat v3-production-testnet-purchase-verification.log
           test "$verified" = true
           grep -Fq "V3_TESTNET_VAULT_ADDRESS:" v3-production-testnet-purchase-verification.log
+
+      - name: Bind attestation to the verified on-chain order ID
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {readFileSync,appendFileSync} from "node:fs";
+          const log=readFileSync("contracts/marketplace/v3-production-testnet-purchase-verification.log","utf8");
+          const ids=[...log.matchAll(/^V3_TESTNET_ORDER_ID:\s*(\d+)\s*$/gm)].map(m=>m[1]);
+          if(ids.length!==1 || BigInt(ids[0])<=0n) throw new Error("Expected exactly one positive verified V3 order ID");
+          appendFileSync(process.env.GITHUB_ENV,"V3_TESTNET_ORDER_ID="+ids[0]+"\n");
+          console.log("Attestation bound to verified V3 order ID "+ids[0]);
+          NODE
 
       - name: Install isolated TON SDK for Testnet receipt attestation
         working-directory: .
@@ -244,7 +287,7 @@ jobs:
         run: |
           set -euo pipefail
           acton script scripts/verify-v3-production-testnet-settlement.tolk --net testnet 2>&1 | tee v3-production-testnet-settlement.log
-          grep -Fq "PRODUCTION V3 TESTNET END-TO-END SETTLEMENT VERIFIED." v3-production-testnet-settlement.log
+          grep -Fq "PRODUCTION V3 TESTNET ON-CHAIN STATE CHECK PASSED; INDEPENDENT TRANSFER FINALITY NOT ATTESTED." v3-production-testnet-settlement.log
 
       - name: Upload production V3 Testnet evidence
         if: always()
@@ -256,7 +299,8 @@ jobs:
             v3-production-testnet-postflight.json
             contracts/marketplace/v3-production-testnet-fixture.log
             contracts/marketplace/v3-production-testnet-purchase.log
-            v3-production-testnet-purchase-verification.log
+            contracts/marketplace/v3-production-testnet-purchase-verification.log
+            contracts/marketplace/v3-production-testnet-purchase-verification-attempt-*.log
             v3-production-testnet-attestation.log
             contracts/marketplace/v3-production-testnet-settlement.log
           if-no-files-found: ignore

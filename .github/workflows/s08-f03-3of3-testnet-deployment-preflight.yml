@@ -1,0 +1,257 @@
+name: S08 F03 Isolated 3-of-3 Testnet Deployment Preflight (No Transactions)
+
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-3of3-testnet-deployment-preflight.yml'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-stateinit-offline.tolk'
+      - 'contracts/marketplace/scripts/s08-f03-deploy-3of3-testnet.tolk'
+      - 'contracts/marketplace/scripts/s08-f03-deployment-step-preflight.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-deployment-step-preflight.test.mjs'
+      - '.github/workflows/s08-f03-isolated-3of3-testnet-deploy.yml'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-deployment-recovery.mjs'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-deployment-recovery.test.mjs'
+      - 'docs/security/S08-05-F03-03-ISOLATED-3OF3-TESTNET-DEPLOYMENT-HANDOFF.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-deployment-candidate-offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - name: Checkout source without persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+
+      - name: Compile candidate (offline)
+        run: acton build
+
+      - name: Check isolated release boundary (no deployment)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          candidate=Path('scripts/s08-f03-testnet-stateinit-offline.tolk').read_text()
+          handoff=Path('../../docs/security/S08-05-F03-03-ISOLATED-3OF3-TESTNET-DEPLOYMENT-HANDOFF.md').read_text()
+          for required in (
+              'networkGlobalId: -3, epoch: 1, threshold: 3',
+              'V3_TESTNET_CANDIDATE_NONCE',
+              'F03_TESTNET_COORDINATOR_ADDRESS',
+              'F03_TESTNET_VAULT_CODE_HASH',
+              'F03_TESTNET_BINDING_RELEASE_GATE: NO_GO',
+          ):
+              assert required in candidate, 'Missing isolated candidate identity: '+required
+          assert 'threshold: 2,' not in candidate
+          assert 'historical' in handoff.lower() and 'NO-GO' in handoff
+          for forbidden in ('scripts.wallet(', '.deploy(', '.send(', 'waitForTrace(', 'waitForFirstTransaction('):
+              assert forbidden not in candidate, 'Offline derivation gained a side effect: '+forbidden
+          deployer=Path('scripts/s08-f03-deploy-3of3-testnet.tolk')
+          if deployer.exists():
+              source=deployer.read_text()
+              for required in (
+                  'V3_F03_TESTNET_DEPLOY_APPROVED',
+                  'V3_TESTNET_CANDIDATE_NONCE',
+                  'threshold: 3',
+                  'networkGlobalId: -3',
+              ):
+                  assert required in source, '3/3 deployer missing safety gate: '+required
+              assert 'threshold: 2,' not in source
+              assert 'V3_RESUME_EXISTING' not in source
+              assert 'buy-v3-production-testnet-fixture' not in source
+              assert 'assert (false) throw 821;' not in source, 'Obsolete unconditional guard prevents independent step-gated deployer'
+              for gate in ('V3_F03_TESTNET_DEPLOY_APPROVED',
+                           'V3_F03_TESTNET_BROADCAST_SAFETY_ACCEPTED',
+                           'V3_F03_TESTNET_DEPLOY_STEP',
+                           'V3_F03_RUN_ID',
+                           'V3_F03_RUN_ATTEMPT',
+                           'V3_F03_NETWORK_GLOBAL_ID',
+                           'F03_PINNED_MARKETPLACE_ADDRESS',
+                           'F03_PINNED_ESCROW_ADDRESS',
+                           'F03_PINNED_VERIFIER_ADDRESS',
+                           'F03_PINNED_COORDINATOR_ADDRESS'):
+                  assert gate in source, 'Missing step-gated deployment safety condition: '+gate
+              assert source.count('.deploy(')==2, 'Unexpected deployment message added'
+              assert source.count('net.send(')==2, 'Unexpected raw send added'
+              workflow=Path('../../.github/workflows/s08-f03-isolated-3of3-testnet-deploy.yml').read_text()
+              assert 'workflow_dispatch:' in workflow
+              assert not re.search(r'^\s*push:',workflow,re.M), 'Funded workflow must never run on push'
+              for required in ('github.run_attempt == 1','confirm_testnet_only', 'confirm_no_automatic_retry',
+                               '--net testnet', 's08-f03-deployment-step-preflight.mjs',
+                               'F03_EXPECTED_', 'read-only', 'no retry'):
+                  assert required.lower() in workflow.lower(), 'Missing funded workflow guard: '+required
+          print('PASS: isolated 3/3 candidate preflight (no wallet, no transactions)')
+          PY
+
+      - name: Compile funded role script and require approval gate to reject offline launch
+        shell: bash
+        run: |
+          set -euo pipefail
+          # No wallets.toml, no signing keys, no approval flags and no --net.
+          # The script must compile and refuse execution before any wallet call.
+          if acton script scripts/s08-f03-deploy-3of3-testnet.tolk > /tmp/f03-fail-closed.log 2>&1; then
+            echo "::error::Unsafe deployer ran without approval."
+            exit 1
+          fi
+          grep -Fq '821' /tmp/f03-fail-closed.log || {
+            echo "::error::Deployer did not reject at its approval gate; compilation/runtime diagnostics:"
+            tail -45 /tmp/f03-fail-closed.log
+            exit 1
+          }
+          echo 'PASS: funded script compiles and aborts before wallet or transaction.'
+
+      - name: Install locked JavaScript test dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+
+      - name: Test four-contract sequential deployment preflight without broadcasts
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/s08-f03-deployment-step-preflight.test.mjs
+
+      - name: Test read-only account collision and partial-deployment guards
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs
+
+      - name: Reject stale or wrong-run read-only evidence
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/s08-f03-testnet-account-preflight.test.mjs
+
+      - name: Test read-only partial-deployment recovery and no funded retry
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/s08-f03-testnet-deployment-recovery.test.mjs
+
+      - name: Verify account preflight proof structure without network or transaction
+        working-directory: .
+        run: |
+          node --input-type=module <<'NODE'
+          import {F03_CANDIDATES, F03_MANIFEST, validateF03DeploymentIdentity, preflightF03TestnetAccounts, requireF03DeploymentPreflight} from './contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs';
+          const mock = async () => ({ok:true,json:async()=>({ok:true,result:{state:'uninitialized',code:'',data:''}})});
+          const intent=validateF03DeploymentIdentity({...F03_MANIFEST,addresses:F03_CANDIDATES});
+          if(intent.broadcastApproved!==false) throw Error('Unsafe candidate identity');
+          const report=await preflightF03TestnetAccounts(F03_CANDIDATES,mock);
+          const gate=requireF03DeploymentPreflight(report);
+          if(gate.transactionAuthorized!==false || gate.releaseGate!=='NO_GO') throw Error('Unsafe approval');
+          console.log('PASS: four-account proof shape, identity and NO_GO gate (offline)');
+          NODE
+
+      - name: Verify joined same-run handoff is still READ_ONLY
+        working-directory: .
+        run: |
+          node --input-type=module <<'NODE'
+          import { F03_CANDIDATES, F03_MANIFEST, preflightF03TestnetAccounts, buildF03ReadOnlyExecutionHandoff } from './contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs';
+          const fetcher=async()=>({ok:true,json:async()=>({ok:true,result:{state:'uninitialized',code:'',data:''}})});
+          const report=await preflightF03TestnetAccounts(F03_CANDIDATES,fetcher);
+          const now=Date.now();
+          const handoff=buildF03ReadOnlyExecutionHandoff({...F03_MANIFEST,addresses:F03_CANDIDATES}, {...report,runId:process.env.GITHUB_RUN_ID,checkedAtMs:now},process.env.GITHUB_RUN_ID,now);
+          if(handoff.permittedAction!=='READ_ONLY'||handoff.broadcastApproved!==false||handoff.releaseGate!=='NO_GO') throw Error('Unsafe deployment handoff');
+          console.log('PASS: same-run read-only handoff; no deployment authorization issued');
+          NODE
+
+      - name: Derive and compare full candidate identities twice
+        env:
+          V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
+          V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
+          V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
+          V3_TESTNET_CANDIDATE_NONCE: '20261201'
+        shell: bash
+        run: |
+          set -euo pipefail
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > /tmp/f03-offline-1.log 2>&1
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > /tmp/f03-offline-2.log 2>&1
+          cmp /tmp/f03-offline-1.log /tmp/f03-offline-2.log
+          grep -Fq 'F03_TESTNET_THRESHOLD: 3' /tmp/f03-offline-1.log
+          grep -Fq 'F03_TESTNET_BINDING_RELEASE_GATE: NO_GO' /tmp/f03-offline-1.log
+          for kind in MARKETPLACE ESCROW VERIFIER COORDINATOR; do
+            grep -Fq "F03_TESTNET_${kind}_ADDRESS:" /tmp/f03-offline-1.log
+            grep -Fq "F03_TESTNET_${kind}_CANONICAL_HASH:" /tmp/f03-offline-1.log
+          done
+          echo 'PASS: deterministic four-contract 3/3 identity derivation, without signing or broadcasting'
+
+      - name: Derive refreshed S08-05 testnet deployment identities with proven Vault code (offline)
+        env:
+          V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
+          V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
+          V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
+          V3_TESTNET_CANDIDATE_NONCE: '20261203'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fresh nonce changes Marketplace and all three bound addresses.
+          # This is deterministic derivation, NEVER a funded deployment.
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > /tmp/s08-current-vault-candidate.log 2>&1
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          log=Path('/tmp/s08-current-vault-candidate.log').read_text()
+          match=re.search(r'(?m)^F03_TESTNET_VAULT_CODE_HASH:\s*(0x[0-9a-fA-F]+|[0-9]+)',log)
+          if not match:
+              raise SystemExit('Missing compiled Vault code hash; no deployment')
+          actual=int(match.group(1),0) if match.group(1).startswith('0x') else int(match.group(1))
+          expected=int('edf1c426c03e4941e7be7632ca0c0f9b2cebe8fbc8d2b11a533886b4babafc4f',16)
+          if actual!=expected:
+              raise SystemExit('Vault code differs from approved emulation build; no deployment')
+          for kind in ('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR'):
+              key='F03_TESTNET_'+kind+'_ADDRESS'
+              match=re.search(r'(?m)^'+key+r':\s*(\S+)',log)
+              if not match:
+                  raise SystemExit('Missing '+key+'; no deployment')
+              print(key+': '+match.group(1))
+          print('S08_CURRENT_VAULT_CODE_PARITY: PASS')
+          print('S08_REFRESHED_TESTNET_CANDIDATE: OFFLINE_ONLY_NO_BROADCAST')
+          PY
+
+      - name: Verify refreshed four-address TESTNET deployment readiness live (read-only)
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {F03_REFRESHED_CANDIDATES} from './contracts/marketplace/scripts/s08-f03-deployment-step-preflight.mjs';
+
+          const roles=['marketplace','escrow','verifier','coordinator'];
+          const endpoint='https://testnet.toncenter.com/api/v2/getAddressInformation';
+          async function read(address){
+            for(let attempt=0;attempt<4;attempt++){
+              const url=new URL(endpoint);
+              url.searchParams.set('address',address);
+              const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(12000)});
+              if(response.ok){
+                const data=await response.json();
+                if(data.ok!==true||!data.result)throw Error('Malformed testnet account response');
+                return data.result;
+              }
+              if(response.status!==429||attempt===3)throw Error('TESTNET RPC HTTP '+response.status);
+              await new Promise(r=>setTimeout(r,1800*(attempt+1)));
+            }
+          }
+          let ready=true;
+          for(const [index,role] of roles.entries()){
+            if(index)await new Promise(r=>setTimeout(r,1400));
+            const address=F03_REFRESHED_CANDIDATES[role];
+            const info=await read(address);
+            const clean=info.state==='uninitialized'&&!info.code&&!info.data;
+            console.log('F03_REFRESHED_LIVE_ACCOUNT '+role+' '+address+' '+info.state+' empty='+clean);
+            if(!clean)ready=false;
+          }
+          if(!ready)throw Error('Refreshed TESTNET candidate occupied or not safely empty; STOP: no deployment');
+          console.log('F03_REFRESHED_LIVE_DEPLOYMENT_READINESS: PASS (read-only)');
+          NODE

@@ -1,0 +1,31 @@
+name: S08 F03 Isolated Refund Discovery (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-isolated-refund-discovery.yml'
+      - 'contracts/marketplace/scripts/s08-f03-isolated-refund-discovery.mjs'
+  workflow_dispatch:
+  # Review the existing Order 1 reserve trail after confirmed payouts; no transactions.
+permissions:
+  contents: read
+jobs:
+  observe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Discover refund message and receipt candidates (not finality)
+        env:
+          TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node --check contracts/marketplace/scripts/s08-f03-isolated-refund-discovery.mjs
+          node contracts/marketplace/scripts/s08-f03-isolated-refund-discovery.mjs

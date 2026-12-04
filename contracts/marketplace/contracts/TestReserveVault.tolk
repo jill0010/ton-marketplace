@@ -26,7 +26,13 @@ struct TestReserveVaultStorage {
     reviewedCosts: uint32
     queryId: uint64
     evidenceHash: uint256
-    receiptHash: uint256
+    returnedNano: uint64
+    // Exact principal top-up reserved for the fee-reduced bounce shortfall.
+    topUpNano: uint64
+    // Separate retry execution headroom; never counted as buyer principal.
+    retryOperationalNano: uint64
+    // At most one retry in this experimental protocol.
+    retryCount: uint8
 }
 
 struct (0x72730101) FundTestReserve {
@@ -163,19 +169,31 @@ fun onInternalMessage(in: InMessage) {
         RetryTestReserve => {
             assert (in.senderAddress == storage.owner) throw 701;
             assert (msg.orderId == identity.orderId) throw 702;
-            assert (storage.status == 4) throw 703;
-            assert (msg.returnEvidenceHash != 0) throw 702;
-            storage.receiptHash = msg.returnEvidenceHash;
+            assert (storage.status == 4 && storage.returnedNano > 0) throw 706;
+            assert (storage.retryCount == 0) throw 706;
+            val outstanding = storage.refundAmount as uint64;
+            assert (storage.returnedNano < outstanding) throw 706;
+            val shortfall = outstanding - storage.returnedNano;
+            // The retry must carry a separate top-up covering the exact principal
+            // shortfall plus execution headroom. The per-order vault quarantines
+            // returned funds and this top-up; no pooled balance can satisfy it.
+            assert (in.valueCoins >= (shortfall as coins) + grams("0.03")) throw 706;
+            // Separate exact liability restoration from execution headroom.
+            // Excess attached value is operational funding, never buyer principal.
+            storage.topUpNano = shortfall;
+            storage.retryOperationalNano = (in.valueCoins - (shortfall as coins)) as uint64;
+            assert (storage.returnedNano + storage.topUpNano == outstanding) throw 706;
+            storage.retryCount = 1;
+            storage.status = 1;
+            storage.save();
             dispatchTestReserve(mutate storage);
         }
         ConfirmTestReserveReceipt => {
+            // V3 release blocker: owner attestations are not on-chain receipt
+            // proofs. A supplied hash must never finalize buyer credit.
             assert (in.senderAddress == storage.owner) throw 701;
-            assert (storage.status == 2 || storage.status == 4) throw 703;
-            assert (msg.orderId == identity.orderId && msg.queryId == storage.queryId) throw 702;
-            assert (msg.receiptHash != 0) throw 702;
-            storage.status = 3;
-            storage.receiptHash = msg.receiptHash;
-            storage.save();
+            assert (msg.orderId == identity.orderId) throw 702;
+            throw 706;
         }
     }
 }
@@ -183,7 +201,14 @@ fun onInternalMessage(in: InMessage) {
 fun onBouncedMessage(in: InMessageBounced) {
     var storage = TestReserveVaultStorage.load();
     val identity = storage.identity.load();
-    if (storage.status != 2 || in.senderAddress != identity.buyer) {
+    // Accept a bounce from the initial refund (status 2) or the single
+    // explicitly funded retry (status 1 + retryCount 1). The query ID below
+    // binds the bounce to the currently active transfer, so an older bounce
+    // cannot overwrite the newer retry's accounting state.
+    if (
+        (storage.status != 2 && !(storage.status == 1 && storage.retryCount == 1)) ||
+        in.senderAddress != identity.buyer
+    ) {
         return;
     }
     if (in.bouncedBody.remainingBitsCount() < 32) {
@@ -196,15 +221,43 @@ fun onBouncedMessage(in: InMessageBounced) {
         val rich = lazy RichBounceBody.fromSlice(in.bouncedBody);
         val original = rich.originalBody;
         val payment = TestReserveBuyerPayment.fromCell(original);
+        val originalInfo = RichBounceOriginalMsgInfo.fromCell(rich.originalInfo);
         if (
-            payment.orderId != identity.orderId || payment.queryId != storage.queryId ||
+            originalInfo.valueCoins != storage.refundAmount ||
+            payment.orderId != identity.orderId ||
+            payment.queryId != storage.queryId ||
             payment.amount != storage.refundAmount
         ) {
             return;
         }
+        // A bounced message must carry back the principal (minus bounded
+        // network fees). A tiny fabricated bounce is not proof of return.
+        val bounceFeeAllowance = grams("0.01");
+        var minimumReturned = storage.refundAmount;
+        if (storage.refundAmount > bounceFeeAllowance) {
+            minimumReturned = storage.refundAmount - bounceFeeAllowance;
+        }
+        if (in.valueCoins < minimumReturned) {
+            return;
+        }
+        // Persist the actual value returned by the protocol bounce. This is
+        // accounting evidence only; it does not authorize a second payout.
+        storage.returnedNano = in.valueCoins as uint64;
         storage.status = 4;
         storage.save();
     } catch {}
+}
+
+get fun testReserveIdentity(): TestReserveIdentity {
+    return TestReserveVaultStorage.load().identity.load();
+}
+
+get fun testReserveOwner(): address {
+    return TestReserveVaultStorage.load().owner;
+}
+
+get fun testReserveReviewedCosts(): coins {
+    return TestReserveVaultStorage.load().reviewedCosts as coins;
 }
 
 get fun testReserveStatus(): uint8 {
@@ -217,4 +270,20 @@ get fun testReserveRefund(): coins {
 
 get fun testReserveQuery(): uint64 {
     return TestReserveVaultStorage.load().queryId;
+}
+
+get fun testReserveReturned(): coins {
+    return TestReserveVaultStorage.load().returnedNano as coins;
+}
+
+get fun testReserveTopUp(): coins {
+    return TestReserveVaultStorage.load().topUpNano as coins;
+}
+
+get fun testReserveRetryCount(): uint8 {
+    return TestReserveVaultStorage.load().retryCount;
+}
+
+get fun testReserveRetryOperational(): coins {
+    return TestReserveVaultStorage.load().retryOperationalNano as coins;
 }

@@ -23,8 +23,11 @@ deploy-emulation = "acton script scripts/deploy.tolk"
 deploy-testnet = "acton script scripts/deploy.tolk --net testnet"
 deploy-v2-emulation = "acton script scripts/deploy-v2.tolk"
 deploy-v2-testnet = "acton script scripts/deploy-v2.tolk --net testnet"
+deploy-v3-testnet = "acton script scripts/deploy-v3-testnet.tolk --net testnet"
+deploy-v3-production-testnet = "acton script scripts/deploy-v3-production-testnet.tolk --net testnet"
 deploy-v2-mainnet = "acton script scripts/deploy-v2.tolk --net mainnet"
 deploy-v2-mainnet-tonconnect = "acton script scripts/deploy-v2.tolk --net mainnet --tonconnect"
+deploy-v3-mainnet-tonconnect = "acton script scripts/deploy-v3-mainnet.tolk --net mainnet --tonconnect"
 
 [import-mappings]
 acton = ".acton"
@@ -47,6 +50,16 @@ depends = []
 display-name = "Mock NFT Item"
 src = "contracts/MockNFTItem.tolk"
 depends = []
+
+[contracts.MockNFTItemV3]
+display-name = "Testnet-only Fragment-compatible synthetic NFT Item"
+src = "contracts/MockNFTItemV3.tolk"
+depends = []
+
+[contracts.NFTEscrowV2Testnet]
+display-name = "NFT Escrow V2 Testnet fixture variant"
+src = "contracts/NFTEscrowV2Testnet.tolk"
+depends = ["MockNFTItemV3"]
 
 [contracts.RejectingNFTItem]
 display-name = "Test-only Rejecting NFT Item"
@@ -83,3 +96,34 @@ depends = ["TestReserveVault"]
 display-name = "Experimental V3 reserve-gated marketplace"
 src = "contracts/TestMarketplaceReserveV3.tolk"
 depends = ["TestReserveCoordinator"]
+
+[contracts.SettlementAttestationVerifierV3]
+display-name = "V3 settlement attestation quorum verifier"
+src = "contracts/SettlementAttestationVerifierV3.tolk"
+depends = []
+
+[contracts.ReserveVaultV3]
+display-name = "Production V3 per-order reserve vault"
+src = "contracts/ReserveVaultV3.tolk"
+depends = ["SettlementAttestationVerifierV3"]
+
+[contracts.ReserveCoordinatorV3]
+display-name = "Production V3 reserve coordinator"
+src = "contracts/ReserveCoordinatorV3.tolk"
+depends = ["ReserveVaultV3"]
+
+[contracts.MarketplaceReserveV3]
+display-name = "Production V3 reserve marketplace"
+src = "contracts/MarketplaceReserveV3.tolk"
+depends = ["ReserveCoordinatorV3", "NFTEscrowV2"]
+
+
+[contracts.S04P001RejectOnceRecipient]
+display-name = "S04-P001 Testnet-only reject-once refund recipient"
+src = "contracts/S04P001RejectOnceRecipient.tolk"
+depends = ["ReserveVaultV3"]
+
+[contracts.S05PeppermintCollection]
+display-name = "S05 testnet-only Peppermint Collection"
+src = "contracts/S05PeppermintCollection.tolk"
+depends = []

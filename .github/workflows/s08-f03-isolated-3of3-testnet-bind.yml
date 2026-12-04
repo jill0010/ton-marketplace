@@ -38,16 +38,16 @@ jobs:
       V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
       V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
       V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
-      V3_TESTNET_CANDIDATE_NONCE: '20261201'
+      V3_TESTNET_CANDIDATE_NONCE: '20261203'
       V3_F03_NETWORK_GLOBAL_ID: '-3'
       V3_F03_TESTNET_BIND_APPROVED: 'true'
       V3_F03_TESTNET_BROADCAST_SAFETY_ACCEPTED: 'true'
       V3_F03_RUN_ID: ${{ github.run_id }}
       V3_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
-      F03_PINNED_MARKETPLACE_ADDRESS: 'kQDhzn6Lm4cFkA10zFpLKlQkKKYr9eUnaXdxOM0DawbSTiEM'
-      F03_PINNED_ESCROW_ADDRESS: 'kQBg0r8DE-yw95FomzFnxyP43eZ8yw0Ju98hDzBK2Q6FWDXr'
-      F03_PINNED_VERIFIER_ADDRESS: 'kQAeznSLiBrXnv96g1Lq1is9gF-6hwT2UPbDau8s1RD_fEny'
-      F03_PINNED_COORDINATOR_ADDRESS: 'kQAf8UiIUcRFbz785xPQKfThpwamSJ1UiMo_XuldhcJn3td4'
+      F03_PINNED_MARKETPLACE_ADDRESS: 'kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh'
+      F03_PINNED_ESCROW_ADDRESS: 'kQBnXsrNRlsH_Xw3Je3Ie88vYBsdqERHvhcB1FfvaYpSfucB'
+      F03_PINNED_VERIFIER_ADDRESS: 'kQDS3Not6OhBDHSQzHM6K547tqxc-LYV94f5gwo0wAHDGV1-'
+      F03_PINNED_COORDINATOR_ADDRESS: 'kQA4ZEuhof8xwRHmFELdZrWun_a1pAVJot0pScHNaPaL9K2h'
 
     steps:
       - name: Checkout pinned branch without persisted credentials
@@ -62,7 +62,7 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = '1'
           test "$GITHUB_REF" = 'refs/heads/feature/reserve-refund-v3-audit'
           test "$V3_F03_NETWORK_GLOBAL_ID" = '-3'
-          test "$V3_TESTNET_CANDIDATE_NONCE" = '20261201'
+          test "$V3_TESTNET_CANDIDATE_NONCE" = '20261203'
           test -n "$DEPLOYER_MNEMONIC" || { echo "::error::TESTNET_DEPLOYER_MNEMONIC missing"; exit 1; }
           test -n "$TONCENTER_API_KEY" || { echo "::error::TONCENTER_TESTNET_API_KEY missing"; exit 1; }
           echo 'Independent 3/3 TESTNET-only binding gate passed.'
@@ -99,6 +99,9 @@ jobs:
               hashes=re.findall(r'^F03_TESTNET_'+role+r'_CODE_HASH:\s*(\S+)',log,re.M)
               assert len(hashes)==1, 'Missing candidate code hash: '+role
               env.write('F03_EXPECTED_'+role+'_CODE_HASH='+hashes[0]+'\n')
+          hashes=re.findall(r'^F03_TESTNET_VAULT_CODE_HASH:\s*(\S+)',log,re.M)
+          assert len(hashes)==1, 'Missing F03 Vault code hash'
+          assert int(hashes[0],0)==int('edf1c426c03e4941e7be7632ca0c0f9b2cebe8fbc8d2b11a533886b4babafc4f',16), 'Vault code not accepted build'
           assert 'F03_TESTNET_THRESHOLD: 3' in log and 'F03_TESTNET_RELEASE_GATE: NO_GO' in log
           print('PASS: pinned addresses and code hashes from fresh offline StateInit derivation.')
           PY

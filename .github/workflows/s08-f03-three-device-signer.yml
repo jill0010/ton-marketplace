@@ -1,0 +1,120 @@
+name: S08 F03 Three-device Signer Relay (Testnet Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - 'contracts/marketplace/scripts/verify-v3-testnet-single-vps.mjs'
+      - 'contracts/marketplace/scripts/install-v3-testnet-single-vps.sh'
+      - 'contracts/marketplace/scripts/s08-f03-order1-*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-signer-*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-settlement-*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-state*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-account-proof*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-current-vault-proof*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-current-head-anchor*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-proof-boundary*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-fresh-vault-transcript*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-head-progression*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-merkle-envelope*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-merkle-root-commitment*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-merkle-account-key*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-shard-state-account-path*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-shard-block-vault-binding*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-authenticated-shard-vault*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-live-shard-review*.mjs'
+      - 'contracts/marketplace/scripts/v3-independent-settlement.mjs'
+      - 'contracts/marketplace/scripts/v3-independent-signing.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-statement-inspect*.mjs'
+      - 'contracts/marketplace/scripts/verify-v3-transfer-finality.mjs'
+      - 'contracts/marketplace/scripts/verify-v3-recipient-credit*.mjs'
+      - 'contracts/marketplace/scripts/v3-settlement-statement.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-masterchain-proof*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-shard-proof*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-transaction-cell*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-transaction-path*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-block-inclusion*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-refund-message-binding*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-local-evidence-gate*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-block-transfer*.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/s08-f03-three-device-signer.yml'
+  pull_request:
+    paths:
+      - 'contracts/marketplace/scripts/v3-testnet-signer-*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-settlement-*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-state*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-account-proof*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-current-vault-proof*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-current-head-anchor*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-proof-boundary*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-fresh-vault-transcript*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-head-progression*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-vault-merkle-envelope*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-merkle-root-commitment*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-merkle-account-key*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-shard-state-account-path*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-shard-block-vault-binding*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-authenticated-shard-vault*.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-live-shard-review*.mjs'
+      - 'contracts/marketplace/scripts/v3-independent-settlement.mjs'
+      - 'contracts/marketplace/scripts/v3-independent-signing.mjs'
+      - 'contracts/marketplace/scripts/v3-testnet-statement-inspect*.mjs'
+      - 'contracts/marketplace/scripts/verify-v3-transfer-finality.mjs'
+      - 'contracts/marketplace/scripts/v3-settlement-statement.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/s08-f03-three-device-signer.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test-testnet-relay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Syntax check single-VPS startup preflight and install script
+        run: |
+          node --check contracts/marketplace/scripts/verify-v3-testnet-single-vps.mjs
+          node --check contracts/marketplace/scripts/v3-testnet-stage-settlement.mjs
+          node --check contracts/marketplace/scripts/s08-f03-order1-build-bundles.mjs
+          node --check contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.mjs
+          node --check contracts/marketplace/scripts/s08-f03-order1-auto-stage.mjs
+          node --check contracts/marketplace/scripts/v3-testnet-signer-worker.mjs
+          node --check contracts/marketplace/scripts/v3-testnet-settlement-worker.mjs
+          node --check contracts/marketplace/scripts/v3-testnet-native-vault-continuity.mjs
+          bash -n contracts/marketplace/scripts/install-v3-testnet-single-vps.sh
+      - name: Test offline signer and isolated relay
+        run: |
+          node --test contracts/marketplace/scripts/s08-f03-order1-auto-stage.test.mjs contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.test.mjs contracts/marketplace/scripts/v3-testnet-current-vault-proof.test.mjs contracts/marketplace/scripts/v3-testnet-current-head-anchor.test.mjs contracts/marketplace/scripts/v3-testnet-vault-proof-boundary.test.mjs contracts/marketplace/scripts/v3-testnet-fresh-vault-transcript.test.mjs contracts/marketplace/scripts/v3-testnet-vault-head-progression.test.mjs contracts/marketplace/scripts/v3-testnet-vault-merkle-envelope.test.mjs contracts/marketplace/scripts/v3-testnet-merkle-root-commitment.test.mjs contracts/marketplace/scripts/v3-testnet-merkle-account-key.test.mjs contracts/marketplace/scripts/v3-testnet-shard-state-account-path.test.mjs contracts/marketplace/scripts/v3-testnet-shard-block-vault-binding.test.mjs contracts/marketplace/scripts/v3-testnet-authenticated-shard-vault.test.mjs contracts/marketplace/scripts/v3-testnet-live-shard-review.test.mjs contracts/marketplace/scripts/install-v3-testnet-single-vps.test.mjs contracts/marketplace/scripts/v3-testnet-settlement-task-generator.test.mjs contracts/marketplace/scripts/v3-testnet-settlement-task-inbox.test.mjs contracts/marketplace/scripts/v3-testnet-settlement-submission-gate.test.mjs contracts/marketplace/scripts/v3-testnet-vault-account-proof.test.mjs contracts/marketplace/scripts/v3-testnet-vault-state.test.mjs contracts/marketplace/scripts/v3-testnet-settlement-assembly.test.mjs contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs contracts/marketplace/scripts/v3-testnet-signer-relay.test.mjs contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs contracts/marketplace/scripts/v3-testnet-signer-evidence.test.mjs contracts/marketplace/scripts/v3-settlement-statement.test.mjs contracts/marketplace/scripts/verify-v3-recipient-credit.test.mjs contracts/marketplace/scripts/verify-v3-transfer-finality.test.mjs contracts/marketplace/scripts/v3-testnet-shard-proof.test.mjs contracts/marketplace/scripts/v3-testnet-masterchain-proof.test.mjs contracts/marketplace/scripts/v3-testnet-transaction-cell.test.mjs contracts/marketplace/scripts/v3-testnet-transaction-path.test.mjs contracts/marketplace/scripts/v3-testnet-block-inclusion.test.mjs contracts/marketplace/scripts/v3-testnet-refund-message-binding.test.mjs contracts/marketplace/scripts/v3-testnet-local-evidence-gate.test.mjs contracts/marketplace/scripts/v3-testnet-block-transfer.test.mjs
+      - name: Revalidate pinned historic testnet archival bytes (no transactions)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.mjs /tmp/f03-order1-archived --archive-only
+      - name: Recover exact Order 1 Vault poststate from TESTNET (read only)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/f03-lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  /tmp/f03-lite-client' | sha256sum -c -
+          chmod +x /tmp/f03-lite-client
+          curl -fL --retry 3 -o /tmp/f03-testnet.json https://ton.org/testnet-global.config.json
+          node contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.mjs /tmp/f03-order1-live /tmp/f03-lite-client /tmp/f03-testnet.json
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {deriveOrder1PinsFromAccount} from './contracts/marketplace/scripts/s08-f03-order1-auto-stage.mjs';
+          const pins=deriveOrder1PinsFromAccount(
+            readFileSync('/tmp/f03-order1-live/vault-poststate-account.boc'),
+            {binary:'/tmp/f03-lite-client',config:'/tmp/f03-testnet.json'});
+          if(pins.networkGlobalId!==-3||pins.orderId!=='1'||
+             pins.expectedCodeHash!=='1f2851e1d85df82c10dc6a7f35f6c21196c8d40ff76e28ec376aa7db8d7c6c75')
+            throw Error('Vault deployment pins do not match authenticated creation');
+          console.log('F03_TESTNET_ORDER1_AUTO_ENROLLMENT_PINS_VERIFIED: true');
+          JS
+

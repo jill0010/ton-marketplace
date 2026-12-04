@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_testnet_only:
-        description: "Select feature/reserve-refund-v3-audit branch; approve spending TESTNET TON only"
+        description: "I approve spending TESTNET TON only for experimental V3 candidate deployment"
         required: true
         type: boolean
         default: false
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ inputs.confirm_testnet_only == true && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' }}
+    if: ${{ inputs.confirm_testnet_only == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -70,6 +70,9 @@ jobs:
       - name: Build V3 testnet candidate
         run: acton build
 
+      - name: Gate testnet deployment on complete contract emulation suite
+        run: acton test
+
       - name: Deploy to testnet only (no mainnet or NFT collections)
         shell: bash
         run: |
@@ -83,6 +86,7 @@ jobs:
           grep -Fq "V3 testnet candidate coordinator:" v3-testnet-deployment.log
           {
             echo "## Experimental V3 testnet candidate"
+            grep -E "^V3 trusted compiled (marketplace|escrow|coordinator) code hash:" v3-testnet-deployment.log
             grep -E "V3 testnet candidate (marketplace|escrow|coordinator):" v3-testnet-deployment.log
             echo
             echo "These are candidate addresses, NOT verified settlement or mainnet approval."
@@ -91,6 +95,8 @@ jobs:
 
       - name: Read-only postflight of deployed candidate accounts
         working-directory: .
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
         shell: bash
         run: |
           set -euo pipefail
@@ -107,12 +113,65 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
           '
 
+      - name: Compare deployed code hashes with this build's trusted hashes
+        working-directory: .
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { readFile, writeFile } from "node:fs/promises";
+          import { extractV3CandidateAddresses } from "./contracts/marketplace/scripts/postflight-v3-candidate.mjs";
+          import { verifyV3Testnet, normalizeV3CodeHash } from "./contracts/marketplace/scripts/verify-v3-testnet.mjs";
+          const log = await readFile("contracts/marketplace/v3-testnet-deployment.log", "utf8");
+          const expected = {};
+          for (const name of ["marketplace", "escrow", "coordinator"]) {
+            const prefix = "V3 trusted compiled " + name + " code hash:";
+            const lines = log.split(/\r?\n/).filter(line => line.includes(prefix));
+            if (lines.length !== 1) throw new Error("Missing or duplicate trusted build hash: " + name);
+            const hash = lines[0].slice(lines[0].indexOf(prefix) + prefix.length).trim();
+            expected[name] = normalizeV3CodeHash(hash);
+          }
+          const report = await verifyV3Testnet(extractV3CandidateAddresses(log), fetch, expected);
+          await writeFile("v3-testnet-code-hashes.json", JSON.stringify({
+            schemaVersion: 1, expected, ...report, checkedAt: new Date().toISOString(),
+          }, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+          if (!report.codeHashesVerified) throw new Error("On-chain code differs from trusted compiled V3 candidate");
+          console.log("All three V3 testnet contract code hashes match this build.");
+          NODE
+
+      - name: Verify all eight V3 testnet contract bindings read-only
+        working-directory: .
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { readFile, writeFile } from "node:fs/promises";
+          import { extractV3CandidateAddresses } from "./contracts/marketplace/scripts/postflight-v3-candidate.mjs";
+          import { verifyV3Bindings } from "./contracts/marketplace/scripts/verify-v3-testnet-bindings.mjs";
+          const log = await readFile("contracts/marketplace/v3-testnet-deployment.log", "utf8");
+          const addresses = extractV3CandidateAddresses(log);
+          const report = await verifyV3Bindings(addresses);
+          await writeFile("v3-testnet-bindings.json", JSON.stringify({
+            schemaVersion: 1, addresses, ...report, checkedAt: new Date().toISOString(),
+          }, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+          const passed = Object.entries(report.checks).filter(([, check]) => check.matches);
+          console.log("V3 testnet bindings verified: " + passed.length + "/8");
+          if (!report.bindingsVerified) throw new Error("V3 contract binding mismatch; settlement blocked");
+          NODE
+
       - name: Upload candidate deployment evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: v3-testnet-candidate-postflight
-          path: v3-testnet-candidate-postflight.json
+          path: |
+            v3-testnet-candidate-postflight.json
+            v3-testnet-bindings.json
+            v3-testnet-code-hashes.json
           if-no-files-found: ignore
           retention-days: 30
 

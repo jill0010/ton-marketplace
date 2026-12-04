@@ -3,28 +3,138 @@ on:
   workflow_dispatch:
     inputs:
       approve_one_testnet_purchase:
-        description: 'Authorize ONE actual TESTNET purchase of escrowed Product 1: 0.01 TON price + 0.2 TON reserve, buyer Deployer.'
+        description: 'Authorize ONE actual TESTNET purchase of escrowed Product 1: 0.01 TON price + 0.2 TON processing reserve, buyer Treasury.'
         type: boolean
         required: true
         default: false
       acknowledge_no_retry:
-        description: 'Never rerun or resend after uncertain outcome; read-only reconciliation only.'
+        description: 'Never rerun or resend this payment, even if logs/trace or postflight fail; reconcile only via read-only evidence.'
         type: boolean
         required: true
         default: false
       confirm_testnet_only_no_settlement:
-        description: 'TESTNET purchase only. No manual settlement or MAINNET.'
+        description: 'TESTNET purchase ONLY. No automatic release, extra 3/3 signers, manual settlement or MAINNET operation.'
         type: boolean
         required: true
         default: false
 permissions:
   contents: read
+concurrency:
+  group: s08-f03-isolated-testnet-product-1-purchase
+  cancel-in-progress: false
 jobs:
-  dispatch-registration-only:
-    if: ${{ github.ref == 'refs/heads/main' }}
+  one-shot-testnet-purchase:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' && github.run_attempt == 1 && inputs.approve_one_testnet_purchase == true && inputs.acknowledge_no_retry == true && inputs.confirm_testnet_only_no_settlement == true }}
+    environment: testnet
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    env:
+      V3_F03_NETWORK_GLOBAL_ID: '-3'
+      V3_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
+      V3_F03_RUN_ID: ${{ github.run_id }}
+      F03_TESTNET_PURCHASE_APPROVED: 'true'
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+      SELLER_MNEMONIC: ${{ secrets.TESTNET_SELLER_MNEMONIC }}
     steps:
-      - name: Refuse default-branch payment
+      - name: Checkout pinned feature branch, no persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Fail closed on wrong network, rerun or missing TESTNET buyer
         run: |
-          echo '::error::Default branch only registers Run workflow. Select feature/reserve-refund-v3-audit to access the separately gated TESTNET workflow. No payment sent.'
-          exit 1
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/feature/reserve-refund-v3-audit'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$V3_F03_NETWORK_GLOBAL_ID" = '-3'
+          test -n "$TONCENTER_API_KEY" || { echo '::error::Missing TESTNET RPC key'; exit 1; }
+          test -n "$SELLER_MNEMONIC" || { echo '::error::Missing TESTNET_SELLER_MNEMONIC'; exit 1; }
+          test ! -e wallets.toml
+      - name: Install pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install lockfile dependencies for read-only proofs
+        working-directory: .
+        run: npm ci --ignore-scripts
+      - name: Install pinned Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Compile existing production contract wrappers
+        run: acton build
+      - name: Verify Product 1 deposited escrow and no existing order (read-only)
+        run: |
+          set -euo pipefail
+          node scripts/s08-f03-listing-publish-evidence.mjs deposit
+          node scripts/s08-f03-isolated-purchase-preflight.mjs
+      - name: Check buyer has 0.21 TESTNET TON plus at least 0.05 TON fee buffer
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const buyer='0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0';
+          const url=new URL('https://testnet.toncenter.com/api/v2/getAddressInformation');
+          url.searchParams.set('address',buyer);
+          for(let i=0;i<5;i++){
+            const r=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000),headers:process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{}});
+            if([429,500,502,503,504].includes(r.status)&&i<4){await new Promise(resolve=>setTimeout(resolve,2000*2**i));continue;}
+            if(!r.ok)throw Error('Buyer balance RPC HTTP '+r.status);
+            const j=await r.json();
+            if(j.ok!==true||!/^\d+$/.test(String(j.result?.balance)))throw Error('Malformed buyer balance');
+            const balance=BigInt(j.result.balance);
+            if(balance<260000000n)throw Error('Insufficient testnet buyer balance');
+            console.log(JSON.stringify({buyer,balanceNano:balance.toString(),minimumNano:'260000000',readOnly:true,mainnetApproved:false}));
+            process.exit(0);
+          }
+          throw Error('Testnet buyer balance unavailable');
+          NODE
+      - name: Broadcast at most one TESTNET purchase from Treasury buyer
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > wallets.toml <<'WALLETS'
+          [wallets.treasury]
+          kind = "v5r1"
+          workchain = 0
+          mnemonic-scheme = "bip39"
+          keys = { mnemonic-env = "SELLER_MNEMONIC" }
+          WALLETS
+          trap 'rm -f wallets.toml' EXIT
+          export V3_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 600 ))"
+          if ! acton script scripts/s08-f03-isolated-purchase.tolk --net testnet > "$RUNNER_TEMP/f03-purchase.log" 2>&1; then
+            echo '::error::Purchase result uncertain or rejected. STOP; NEVER resend. Inspect chain read-only.'
+            exit 1
+          fi
+          if ! grep -Fq 'V3 Testnet purchase submitted once.' "$RUNNER_TEMP/f03-purchase.log"; then
+            echo '::error::Missing purchase submission marker. STOP; never retry.'
+            exit 1
+          fi
+          echo 'One TESTNET purchase script invocation completed. Independently verify chain state; no retry.'
+      - name: Observe actual order, buyer ownership, payouts and reserve without settlement claims
+        run: |
+          set -euo pipefail
+          # All retries here are read-only getter calls; purchase is never retried.
+          verified=false
+          for poll in 1 2 3 4 5 6; do
+            if acton script scripts/s08-f03-isolated-purchase-postflight.tolk --net testnet > "$RUNNER_TEMP/f03-order-proof.log" 2>&1; then
+              cat "$RUNNER_TEMP/f03-order-proof.log"
+              verified=true
+              break
+            fi
+            if [ "$poll" -lt 6 ]; then sleep 5; fi
+          done
+          if [ "$verified" != 'true' ]; then
+            echo '::error::Read-only postflight not confirmed. NEVER resend purchase. Manual read-only recovery only.'
+            exit 1
+          fi
+          grep -Fq 'F03_POSTFLIGHT_ORDER_CREATED: true' "$RUNNER_TEMP/f03-order-proof.log"
+      - name: Summarize scope and remove ephemeral buyer config
+        if: always()
+        run: |
+          rm -f wallets.toml
+          {
+            echo 'F03-01 independent Product 1 TESTNET purchase. Do not rerun even on failure.'
+            echo 'Order observation, NFT ownership and reserve state are separate evidence; no final 3/3 settlement approval.'
+            echo 'No MAINNET transactions. F03-01 OPEN; S09 NO_GO.'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -8,6 +8,7 @@ on:
     paths:
       - 'contracts/marketplace/**'
       - '.github/workflows/v3-candidate-build-check.yml'
+      - '.github/workflows/verify-marketplace-v3-existing-testnet-order.yml'
 
 permissions:
   contents: read
@@ -34,11 +35,73 @@ jobs:
       - name: Run V3 verifier and evidence regression tests
         working-directory: .
         run: |
-          node --test contracts/marketplace/scripts/verify-v3-testnet.test.mjs contracts/marketplace/scripts/collect-v3-testnet-evidence.test.mjs contracts/marketplace/scripts/verify-v3-testnet-bindings.test.mjs contracts/marketplace/scripts/inspect-v3-testnet-order.test.mjs
+          node --test contracts/marketplace/scripts/verify-v3-testnet.test.mjs contracts/marketplace/scripts/collect-v3-testnet-evidence.test.mjs contracts/marketplace/scripts/verify-v3-testnet-bindings.test.mjs contracts/marketplace/scripts/inspect-v3-testnet-order.test.mjs contracts/marketplace/scripts/prepare-refund-reconciliation.test.mjs contracts/marketplace/scripts/verify-v3-settlement-source.test.mjs contracts/marketplace/scripts/inspect-historical-testnet-payment.test.mjs contracts/marketplace/scripts/audit-historical-payment-followup.test.mjs
+      - name: Test secret-free recipient credit finality checks
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/verify-v3-recipient-credit.test.mjs contracts/marketplace/scripts/verify-v3-outbound-evidence.test.mjs contracts/marketplace/scripts/verify-v3-transfer-finality.test.mjs contracts/marketplace/scripts/discover-v3-testnet-transfers.test.mjs contracts/marketplace/scripts/fetch-v3-testnet-history.test.mjs contracts/marketplace/scripts/audit-v3-historical-transfer.test.mjs
+      - name: Syntax-check the production Testnet settlement attestor before any workflow release
+        working-directory: .
+        run: node --check contracts/marketplace/scripts/attest-v3-testnet-reserve-refund.mjs
+      - name: Validate existing S08 current-order VPS staging code without accessing operator files
+        working-directory: .
+        run: |
+          node --check contracts/marketplace/scripts/v3-testnet-stage-settlement.mjs
+          node --check contracts/marketplace/scripts/s08-f03-current-order-vps-stage.mjs
+          node --check contracts/marketplace/scripts/v3-testnet-live-proof-acquire.mjs
+      - name: Verify funded Testnet workflow safety gates
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/verify-v3-funded-workflow-gates.test.mjs
+      - name: Test V3 settlement attestation ABI and Ed25519 quorum model (reference only)
+        working-directory: .
+        run: node --test contracts/marketplace/experiments/v3-settlement-attestation.test.mjs
+      - name: Run read-only Mainnet environment preflight unit tests
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/preflight-v3-mainnet-environment.test.mjs
+      - name: Test offline independent signing and detached quorum aggregation
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/v3-independent-signing.test.mjs contracts/marketplace/scripts/v3-independent-settlement.test.mjs
+      - name: Verify historical TVM c5 preimage binding fails closed without real evidence
+        working-directory: .
+        run: node --test contracts/marketplace/scripts/v3-testnet-action-preimage-proof.test.mjs contracts/marketplace/scripts/v3-testnet-local-evidence-gate.test.mjs contracts/marketplace/scripts/v3-testnet-auto-approval-policy.test.mjs contracts/marketplace/scripts/v3-testnet-exact-prestate-boc.test.mjs contracts/marketplace/scripts/v3-testnet-settlement-reconcile.test.mjs contracts/marketplace/scripts/v3-testnet-order-identity.test.mjs contracts/marketplace/scripts/s08-f03-current-order-build-bundles.test.mjs contracts/marketplace/scripts/v3-testnet-live-proof-acquire.test.mjs
       - name: Setup Acton
         uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+      - name: Compile S08 F03 automatic testnet settlement submitter without a wallet or transaction
+        env:
+          V3_F03_TESTNET_SETTLEMENT_BROADCAST_APPROVED: 'false'
+        run: |
+          set -euo pipefail
+          if acton script scripts/s08-f03-submit-settlement-testnet.tolk --net testnet > "$RUNNER_TEMP/f03-submit-compile.log" 2>&1; then
+            echo "::error::Unapproved testnet submitter unexpectedly executed"
+            exit 1
+          fi
+          if grep -Eq 'Cannot compile|Parse error|error:|Error:' "$RUNNER_TEMP/f03-submit-compile.log"; then
+            cat "$RUNNER_TEMP/f03-submit-compile.log"
+            exit 1
+          fi
+          grep -Eq '821|custom THROW' "$RUNNER_TEMP/f03-submit-compile.log" || {
+            cat "$RUNNER_TEMP/f03-submit-compile.log"
+            exit 1
+          }
+          echo 'S08 F03 submitter compiled and rejected execution before wallet access'
       - name: Compile V3 candidate and escrow without deploying
         run: acton build
+      - name: Assert mainnet deploy script uses mainnet network and explicit wallet approval
+        working-directory: .
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          const source = readFileSync('contracts/marketplace/scripts/deploy-v3-mainnet.tolk','utf8');
+          assert.match(source, /V3_MAINNET_DEPLOY_APPROVED/);
+          assert.match(source, /V3_MAINNET_DEPLOYER_ADDRESS/);
+          assert.match(source, /networkGlobalId: -239/);
+          assert.match(source, /PLATFORM_TREASURY_ADDRESS/);
+          assert.ok(source.includes('"verifierNetwork") == -239'));
+          assert.match(source, /@wrappers\/NFTEscrowV2\.gen/);
+          assert.doesNotMatch(source, /NFTEscrowV2Testnet/);
+          assert.doesNotMatch(source, /V3_PRODUCTION_TESTNET_DEPLOY_APPROVED|networkGlobalId: -3[,\\s]/);
+          console.log('Mainnet deployment source guards passed. This is NOT a transaction or deployment verification.');
+          NODE
       - name: Run complete Marketplace V3 contract emulation suite
         run: acton test
       - name: Confirm build result

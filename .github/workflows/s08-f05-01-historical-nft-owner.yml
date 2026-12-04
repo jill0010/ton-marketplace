@@ -1,0 +1,148 @@
+name: S08 F05-01 Historical NFT Ownership Proof
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f05-01-historical-nft-owner.yml', 'contracts/marketplace/scripts/v3-testnet-historical-nft-owner-evidence.mjs']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - name: Fetch pinned official client
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+      - name: Authenticate exact historical Masterchain and shard descriptor
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          export MC='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          export SHARD='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
+          export ACCOUNT='0:853eb6d980aa0f8199410a6583c568327c725d4b5f3eaef904f8f92bce509c19'
+          # Exact source was independently authenticated from the testnet
+          # checkpoint by Actions #46556234701. Revalidate a short backward
+          # proof to the historical anchor in THIS run, without skipping checks.
+          export SOURCE='(-1,8000000000000000,98361604):4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E'
+          verified=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/historical-masterchain-$i.log"
+            if timeout 70 ./lite-client -C testnet.json -i "$i" -t 55 -c "blkproofchain $SOURCE $MC" > "$log" 2>&1; then
+              if LOG_FILE="$log" node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          const log=readFileSync(process.env.LOG_FILE,'utf8');
+          assertCompleteProof(log,process.env.MC);
+          JS
+              then
+                echo "$i" > evidence/verified-masterchain-server.txt
+                verified=true
+                break
+              fi
+            fi
+            if grep -Eiq 'block proof chain is invalid|proof.*invalid|error checking.*proof' "$log"; then
+              echo "Invalid historical Masterchain proof: rejecting"
+              exit 1
+            fi
+          done
+          test "$verified" = true
+          # Verify an exact Masterchain -> shard descriptor and account state.
+          # Never accept an arbitrary shard head or an incomplete proof.
+          verified=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/historical-shard-$i.log"
+            if timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $ACCOUNT $MC" > "$log" 2>&1; then
+              if LOG_FILE="$log" node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {assertShardAccountProof} from './contracts/marketplace/scripts/v3-testnet-shard-proof.mjs';
+          const proof=assertShardAccountProof(readFileSync(process.env.LOG_FILE,'utf8'),{
+            account:process.env.ACCOUNT,masterchainBlock:process.env.MC,
+            shardBlock:process.env.SHARD
+          });
+          if(!proof.shardDescriptorChecked||proof.maySign!==false)throw Error('Shard proof not confirmed');
+          JS
+              then
+                echo "$i" > evidence/verified-shard-server.txt
+                verified=true
+                break
+              fi
+            fi
+            if grep -Eiq 'shard configuration mismatch|error in shard configuration|invalid proof|error checking.*proof' "$log"; then
+              echo "Invalid shard proof: rejecting"
+              exit 1
+            fi
+          done
+          test "$verified" = true
+          printf '%s\\n' 'Authenticated: previously pinned checkpoint -> MC 98361604 -> MC 98360221 -> exact shard 103540951' > evidence/anchor-result.txt
+      - name: Authenticate historical NFT account against same exact shard
+        run: |
+          set -euo pipefail
+          export MC='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          export SHARD='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
+          export ACCOUNT='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764'
+          verified=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/recipient-shard-$i.log"
+            if timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $ACCOUNT $MC" > "$log" 2>&1; then
+              if LOG_FILE="$log" node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          import {assertShardAccountProof} from './contracts/marketplace/scripts/v3-testnet-shard-proof.mjs';
+          assertShardAccountProof(readFileSync(process.env.LOG_FILE,'utf8'),{account:process.env.ACCOUNT,masterchainBlock:process.env.MC,shardBlock:process.env.SHARD});
+          JS
+              then
+                echo "$i" > evidence/verified-recipient-server.txt
+                verified=true
+                break
+              fi
+            fi
+            if grep -Eiq 'shard configuration mismatch|error in shard configuration|invalid proof|error checking.*proof' "$log"; then exit 1; fi
+          done
+          test "$verified" = true
+      - name: Verify authenticated historical NFT owner against independent getter and pinned code
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          MC='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          NFT='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764'
+          i="$(cat evidence/verified-recipient-server.txt)"
+          # Historical NFT state is authenticated by the successful MC and
+          # exact shard account steps above; no fallback to latest state.
+          timeout 65 ./lite-client -C testnet.json -i "$i" -t 50 -c "getaccount $NFT $MC" > evidence/nft-account-pinned.log 2>&1
+          node --input-type=module <<'JS'
+          import {writeFileSync} from 'node:fs';
+          if(!process.env.TONCENTER_API_KEY)throw Error('Missing testnet read-only API key');
+          const address='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764';
+          async function call(method,body){
+            const response=await fetch('https://testnet.toncenter.com/api/v2/'+method,{
+              method:'POST',headers:{'content-type':'application/json','X-API-Key':process.env.TONCENTER_API_KEY},
+              body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
+            if(!response.ok)throw Error(method+' HTTP '+response.status);
+            return response.json();
+          }
+          const [getter,accountInfo]=await Promise.all([
+            call('runGetMethod',{address,method:'get_nft_data',stack:[]}),
+            call('getAddressInformation',{address})
+          ]);
+          writeFileSync('evidence/provider-current.json',JSON.stringify({ok:getter.ok,result:getter.result,accountInfo},null,2));
+          JS
+          HISTORICAL_NFT_ACCOUNT_LOG=evidence/nft-account-pinned.log \
+          NFT_GETTER_RPC_JSON=evidence/provider-current.json \
+          node contracts/marketplace/scripts/v3-testnet-historical-nft-owner-evidence.mjs | tee evidence/owner-evidence.json
+          echo 'F05-01 historical owner-cell proof matched the buyer at a pinned testnet block; no NFT-transfer-message finality, general policy release or mainnet approval is implied.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f05-01-historical-nft-owner-attested
+          path: evidence/

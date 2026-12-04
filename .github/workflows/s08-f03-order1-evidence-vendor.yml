@@ -1,0 +1,75 @@
+name: S08 F03 Publish Verified Historical Testnet Evidence (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-order1-evidence-vendor.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  vendor-evidence:
+    if: github.ref == 'refs/heads/feature/reserve-refund-v3-audit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/reserve-refund-v3-audit
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Download and pin historical public TESTNET proof bytes (no secrets, no transactions)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dest='contracts/marketplace/evidence/s08-f03-order1'
+          mkdir -p "$dest"
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          fetch_one() {
+            local id="$1" entry="$2" file="$3" sha="$4"
+            curl --fail --silent --show-error --location --retry 2 \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              --output "$scratch/$id.zip" \
+              "https://api.github.com/repos/jill0010/ton-marketplace/actions/artifacts/$id/zip"
+            unzip -p "$scratch/$id.zip" "$entry" > "$dest/$file"
+            printf '%s  %s\n' "$sha" "$dest/$file" | sha256sum --check --status
+            test -s "$dest/$file"
+          }
+          fetch_one 15560830863 \
+            'db/1B/C4/5F/95/1BC45F95DC1FE920D794089FF2090BF83D534FE25961AFD67485618041A589B9.boc' \
+            'refund-shard.boc' \
+            '1bc45f95dc1fe920d794089ff2090bf83d534fe25961afd67485618041a589b9'
+          fetch_one 15563710924 \
+            'db/F6/AA/A8/0D/F6AAA80D06330CD35DE96A1513DB2459DC544DA6092FB6583440C9395A40D32D.boc' \
+            'refund-masterchain.boc' \
+            'f6aaa80d06330cd35de96a1513db2459dc544da6092fb6583440c9395a40d32d'
+          fetch_one 15564465399 \
+            'proofchain-server-6.log' \
+            'refund-masterchain-proof.log' \
+            'cdcbefa37d5a1d2693e0ac957c1ff988fc18da4774387e6eb630fee524e77f20'
+          fetch_one 15635861019 'verified-c5.boc' 'verified-c5.boc' '0dfba313c245b22bef31d6ea6da16589b22db6c46521732ea9860feca73ddee7'
+          # This MUST pass with no GITHUB_TOKEN or GH_TOKEN at all; the VPS
+          # should never have to authenticate to the Actions artifact API.
+          env -u GITHUB_TOKEN -u GH_TOKEN node \
+            contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.mjs \
+            /tmp/f03-evidence-vendor-check --archive-only
+          node --test contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.test.mjs
+      - name: Commit verified public proof bytes to existing F03 branch
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f -- contracts/marketplace/evidence/s08-f03-order1/
+          if git diff --cached --quiet; then
+            echo 'Pinned evidence already published; nothing to change.'
+          else
+            git commit -m 'chore(f03): publish SHA256-verified public testnet Order 1 evidence'
+            git push origin HEAD:feature/reserve-refund-v3-audit
+          fi

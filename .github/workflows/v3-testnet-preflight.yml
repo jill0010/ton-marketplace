@@ -16,6 +16,7 @@ on:
       - 'contracts/marketplace/contracts/TestReserve*.tolk'
       - 'contracts/marketplace/contracts/TestMarketplaceReserveV3.tolk'
       - 'contracts/marketplace/experiments/v3-*.mjs'
+      - 'contracts/marketplace/docs/architecture/V3_PRODUCTION_SETTLEMENT_PROTOCOL.md'
       - 'contracts/marketplace/scripts/check-v3-mainnet-release-readiness.mjs'
       - 'contracts/marketplace/scripts/check-v3-testnet-funded-readiness.mjs'
 
@@ -31,7 +32,6 @@ jobs:
       - name: Checkout V3 feature branch
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          ref: feature/reserve-refund-v3-audit
           persist-credentials: false
       - name: Setup Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0

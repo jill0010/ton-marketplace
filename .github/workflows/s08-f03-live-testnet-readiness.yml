@@ -1,0 +1,32 @@
+name: S08 F03 Live Testnet Readiness (Read Only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-live-testnet-readiness.yml'
+permissions:
+  contents: read
+concurrency:
+  group: s08-f03-isolated-testnet
+  cancel-in-progress: false
+jobs:
+  live-readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Inspect actual four candidate accounts on TON Testnet
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node contracts/marketplace/scripts/s08-f03-testnet-account-preflight.mjs
+      - name: Record scope
+        run: echo 'Live account readiness only. No wallet loaded, no transaction sent, no Mainnet approval.'

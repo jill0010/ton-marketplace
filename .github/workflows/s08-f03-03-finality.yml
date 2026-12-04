@@ -1,0 +1,94 @@
+name: S08 F03-03 Read-only Finality Verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f03-03-finality.yml']
+permissions:
+  contents: read
+jobs:
+  masterchain-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Download pinned official testnet client
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl --fail --location --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+      - name: Request historical masterchain proof from pinned checkpoint
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          python3 - <<'PY' > evidence/command.txt
+          import json, base64
+          c=json.load(open('testnet.json'))['validator']['init_block']
+          assert c['seqno']==58834988 and c['workchain']==-1
+          assert c['root_hash']=='jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk='
+          assert c['file_hash']=='iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc='
+          def block(n,r,f):
+              return f'(-1,8000000000000000,{n}):{base64.b64decode(r).hex()}:{base64.b64decode(f).hex()}'
+          print('blkproofchain '+block(c['seqno'],c['root_hash'],c['file_hash'])+' '+block(98361604,'TcwNZp7xfDJ7tdvn0TXmMo9+LKru02mAI9rut2e7yx8=','gv3RL3/xhjjmW4UK74mK0l0qX2ByC5/RU8uRktuUuF4='))
+          PY
+          # A single random testnet liteserver timed out in the first run.
+          # Try each server from the same official configuration; never change trust anchors.
+          count=$(python3 -c "import json; print(len(json.load(open('testnet.json'))['liteservers']))")
+          test "$count" -gt 0
+          for ((idx=0; idx<count; idx++)); do
+            echo "Attempting official testnet liteserver index $idx of $count" | tee -a evidence/attempts.log
+            if timeout 230 ./lite-client -C testnet.json -i "$idx" -t 210 -c "$(cat evidence/command.txt)" > "evidence/server-$idx.log" 2>&1; then
+              cat "evidence/server-$idx.log"
+              if grep -Eiq 'failed query:|fatal error executing|proof[^[:cntrl:]]*(invalid|error)|server version is too old' "evidence/server-$idx.log"; then
+                echo "Client reported a failure despite exit code 0; rejecting evidence" | tee -a evidence/attempts.log
+                exit 1
+              fi
+              # An exit code alone is not sufficient: only the official client's
+              # verified COMPLETE proof chain at the pinned target is accepted.
+              python3 - "$idx" <<'PY'
+          import pathlib, re, sys
+          idx = sys.argv[1]
+          raw = pathlib.Path(f'evidence/server-{idx}.log').read_text(errors='replace')
+          cleaned = re.sub(r'\x1b\[[0-9;]*m', '', raw)
+          expected = ('valid complete proof chain: last block is '
+                      '(-1,8000000000000000,98361604):'
+                      '4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:'
+                      '82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E')
+          if expected not in cleaned:
+              print('REJECT: No official complete proof at the pinned target', file=sys.stderr)
+              sys.exit(1)
+          print('Verified complete masterchain proof at pinned target (transaction inclusion not yet verified)')
+          PY
+              cp "evidence/server-$idx.log" evidence/masterchain-proof.log
+              echo "Official Lite Client reported a valid COMPLETE proof chain ending at the exact pinned target; transaction inclusion remains separate." | tee -a evidence/attempts.log
+              exit 0
+            fi
+            cat "evidence/server-$idx.log"
+            if grep -Eiq 'block proof chain is invalid|error checking.*proof|invalid proof' "evidence/server-$idx.log"; then
+              echo "Actual proof validation error; fail closed" | tee -a evidence/attempts.log
+              exit 1
+            fi
+            if grep -Eiq 'timeout for adnl query|cannot get server version|connection.*(failed|timeout)|connection refused|network is unreachable|Error : 651 : cannot load state|block handle not in db' "evidence/server-$idx.log"; then
+              # This server cannot supply the necessary archived proof data.
+              # A different official server may retain the missing state.
+              # Never mark missing data as a valid proof.
+              echo "Transport/archive-state failure on server $idx; trying next official server" | tee -a evidence/attempts.log
+              continue
+            fi
+            if grep -Eiq 'valid incomplete proof chain:' "evidence/server-$idx.log"; then
+              echo "Incomplete proof chain (likely client time limit) on server $idx; trying next official server" | tee -a evidence/attempts.log
+              continue
+            fi
+            echo "Non-transport proof or command failure; fail closed" | tee -a evidence/attempts.log
+            exit 1
+          done
+          echo "No official testnet liteserver was reachable; finality NOT verified" | tee -a evidence/attempts.log
+          exit 1
+      - name: Archive raw diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f03-03-masterchain-proof
+          path: evidence/
+          if-no-files-found: warn

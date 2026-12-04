@@ -1,0 +1,93 @@
+name: S08 F03 Order 1 Historical Acton Retrace (Testnet Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-order1-acton-retrace.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  retrace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Check deterministic replay only; never broadcast
+        run: |
+          set -euo pipefail
+          mkdir -p ../../evidence/retrace
+          acton --version | tee ../../evidence/retrace/acton-version.txt
+          acton retrace --help > ../../evidence/retrace/retrace-help.txt
+          grep -q -- '--net' ../../evidence/retrace/retrace-help.txt
+          grep -q -- '--logs-dir' ../../evidence/retrace/retrace-help.txt
+      - name: Replay archived Vault activation on TESTNET
+        continue-on-error: true
+        id: activation
+        env:
+          TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -o pipefail
+          timeout 300 acton retrace ec101eb28776def4a15d00eb8a2a17c955056f95efaa36744777716520f6ff3c --net testnet --verbose --logs-dir ../../evidence/retrace/activation --color never 2>&1 | tee ../../evidence/retrace/activation.txt
+      - name: Replay archived Vault refund on TESTNET
+        continue-on-error: true
+        id: refund
+        env:
+          TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -o pipefail
+          timeout 300 acton retrace 1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6 --net testnet --verbose --logs-dir ../../evidence/retrace/refund --color never 2>&1 | tee ../../evidence/retrace/refund.txt
+      - name: Fail closed and archive exact replay outcomes
+        if: always()
+        env:
+          ACTIVATION_OUTCOME: ${{ steps.activation.outcome }}
+          REFUND_OUTCOME: ${{ steps.refund.outcome }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json,os,re,pathlib
+          base=pathlib.Path('../../evidence/retrace')
+          observations={}
+          for name in ('activation','refund'):
+              text=(base/(name+'.txt')).read_text(errors='replace') if (base/(name+'.txt')).exists() else ''
+              observations[name]={
+                  'actionStepSucceeded': os.environ.get(name.upper()+'_OUTCOME')=='success',
+                  'logNonempty':bool(text.strip()),
+                  'reportedStateHashStatusLines':[l[:300] for l in text.splitlines() if re.search(r'state.?hash|hash.?match|state.?update',l,re.I)][:25],
+                  'reportedActionLines':[l[:300] for l in text.splitlines() if re.search(r'outgoing action|send[_ -]msg|action.?list',l,re.I)][:25]
+              }
+          result={
+             'networkGlobalId':-3,'source':'official acton retrace --net testnet',
+             'creationTransactionHash':'ec101eb28776def4a15d00eb8a2a17c955056f95efaa36744777716520f6ff3c',
+             'refundTransactionHash':'1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6',
+             'observations':observations,
+             'replayBothTransactionsCompleted':all(x['actionStepSucceeded'] for x in observations.values()),
+             'stateHashesIndependentlyAccepted':False,
+             'c5ActionPreimageVerified':False,
+             'templateActionBindingVerified':False,
+             'maySign':False,'mayBroadcast':False
+          }
+          (base/'result.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s08-f03-order1-acton-retrace
+          path: evidence/retrace/
+          if-no-files-found: warn
+      - name: Assert both historical transactions replayed
+        env:
+          ACTIVATION_OUTCOME: ${{ steps.activation.outcome }}
+          REFUND_OUTCOME: ${{ steps.refund.outcome }}
+        run: |
+          test "$ACTIVATION_OUTCOME" = success
+          test "$REFUND_OUTCOME" = success
+          echo 'S08 F03: Acton testnet retrace commands succeeded; state-hash and c5 proof remain fail-closed.'

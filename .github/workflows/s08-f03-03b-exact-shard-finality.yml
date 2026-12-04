@@ -1,0 +1,116 @@
+name: S08 F03-03b Exact Historical Shard Finality
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f03-03b-exact-shard-finality.yml']
+permissions:
+  contents: read
+jobs:
+  authenticated-historical-shard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Download pinned official Lite Client and verify testnet checkpoint
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          c=json.load(open('testnet.json'))
+          assert (c['validator']['init_block']['seqno'],c['validator']['init_block']['root_hash'],c['validator']['init_block']['file_hash']) == (58834988,'jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=','iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=')
+          assert len(c['liteservers']) > 6
+          PY
+      - name: Validate backward Masterchain proof to exact historical anchor
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          # The source 98361604 was fully authenticated from the official
+          # testnet checkpoint in F03-03a Actions run 46556234701.
+          source='(-1,8000000000000000,98361604):4DCC0D669EF17C327BB5DBE7D135E6328F7E2CAAEED3698023DAEEB767BBCB1F:82FDD12F7FF18638E65B850AEF898AD25D2A5F60720B9FD153CB9192DB94B85E'
+          target='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          printf '%s\n' "blkproofchain $source $target" > evidence/masterchain-command.txt
+          ok=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/masterchain-server-$i.log"
+            echo "Querying archival server $i"
+            if timeout 200 ./lite-client -C testnet.json -i "$i" -t 175 -c "$(cat evidence/masterchain-command.txt)" > "$log" 2>&1; then
+              if python3 - "$log" <<'PY'
+          import re,sys,pathlib
+          raw=pathlib.Path(sys.argv[1]).read_text(errors='replace')
+          s=re.sub(r'\x1b\[[0-9;]*m','',raw)
+          expected='valid complete proof chain: last block is (-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          errors=['block proof chain is invalid','fatal error executing','cannot deserialize liteServer.partialBlockProof','failed query:']
+          if expected not in s or any(e in s for e in errors):
+              sys.exit(1)
+          print('PASS: complete cryptographic backward Masterchain proof to historical anchor 98360221')
+          PY
+              then
+                echo "$i" > evidence/masterchain-verified-server.txt
+                ok=true
+                break
+              fi
+            fi
+            if grep -Eiq 'block proof chain is invalid|error checking.*proof|invalid proof' "$log"; then
+              echo "Invalid proof detected; fail closed"
+              exit 1
+            fi
+          done
+          if [ "$ok" != true ]; then
+            echo 'FAIL: no complete cryptographic Masterchain proof to historical anchor'
+            exit 1
+          fi
+      - name: Validate exact historical shard head through official Masterchain-state Merkle proof
+        run: |
+          set -euo pipefail
+          # Account state verifier checks both MC shard descriptor
+          # (check_shard_proof) and the account-state Merkle proof.
+          # Only the exact target block hash is accepted.
+          mc='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          shard='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
+          shard='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
+          acct='0:853eb6d980aa0f8199410a6583c568327c725d4b5f3eaef904f8f92bce509c19'
+          ok=false
+          for i in 6 5 7 4 0 1 2 3; do
+            log="evidence/historical-shard-server-$i.log"
+            if timeout 55 ./lite-client -C testnet.json -i "$i" -t 43 -c "getaccount $acct $mc" > "$log" 2>&1; then
+              if python3 - "$log" <<'PY'
+          import re,sys,pathlib
+          s=re.sub(r'\x1b\[[0-9;]*m','',pathlib.Path(sys.argv[1]).read_text(errors='replace'))
+          anchor='(-1,8000000000000000,98360221):908E908A0218998E8DDD01611983A72F83AB8992D365B38EA59166BD24206E6A:CA3B556E163355DCE7BD3B2C58631F6704BF3BCBC01798E77692C8487062AF5B'
+          shard='(0,8000000000000000,103540951):8518903CE71FC1D29911485EC95B30F54FEB3BDB4CA6B85BE7FB69CAB76E7EB3:A2E82E6710997614C94BED5B62AC3ECDFE1D4799561C5D1C517340799110416E'
+          diagnostic='with respect to blocks '+anchor+' and '+shard
+          if diagnostic.lower() not in s.lower() or 'account state is ' not in s.lower():
+              sys.exit(1)
+          bad=['cannot deserialize','shard configuration mismatch','error in shard configuration','fatal error','proof is invalid','proof :','failed query:']
+          if any(x in s.lower() for x in bad):
+              sys.exit(1)
+          print('PASS: authenticated Masterchain 98360221 state contains EXACT historical shard block 103540951 root and file hashes')
+          PY
+              then
+                echo "$i" > evidence/shard-verified-server.txt
+                ok=true
+                break
+              fi
+            fi
+            if grep -Eiq 'shard configuration mismatch|error in shard configuration|invalid proof' "$log"; then
+              echo "Invalid shard proof detected; fail closed"
+              exit 1
+            fi
+          done
+          if [ "$ok" != true ]; then
+            echo 'FAIL: exact historical shard descriptor not cryptographically authenticated'
+            exit 1
+          fi
+          echo 'PASS: F03-03b historical transaction shard is authenticated by trusted Masterchain proof chain.'
+          echo 'This does NOT establish operational independence of the 3 signing validators.'
+      - name: Preserve evidence artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f03-03b-exact-historical-shard-finality
+          path: evidence/
+          if-no-files-found: warn

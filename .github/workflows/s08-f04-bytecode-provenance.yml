@@ -1,0 +1,205 @@
+name: S08 F04 Read-only Candidate Bytecode Provenance
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f04-bytecode-provenance.yml'
+      - 'contracts/marketplace/scripts/s08-f04-code-hashes.tolk'
+      - 'contracts/marketplace/Acton.toml'
+      - 'contracts/marketplace/contracts/MarketplaceReserveV3.tolk'
+      - 'contracts/marketplace/contracts/NFTEscrowV2.tolk'
+      - 'contracts/marketplace/contracts/ReserveCoordinatorV3.tolk'
+      - 'contracts/marketplace/contracts/ReserveVaultV3.tolk'
+      - 'contracts/marketplace/contracts/SettlementAttestationVerifierV3.tolk'
+      - 'contracts/marketplace/contracts/types.tolk'
+      - 'contracts/marketplace/scripts/deploy-v3-mainnet.tolk'
+      - 'contracts/marketplace/scripts/s08-f04-stateinit-offline.tolk'
+
+permissions:
+  contents: read
+
+jobs:
+  five-contract-code-hashes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - name: Checkout exact source commit (no persisted token)
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup pinned Acton toolchain action
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+      - name: Pin Acton distribution artifact and installed executable SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          # The official v1.2.1 Linux x86_64 GitHub release asset digest:
+          # https://github.com/ton-blockchain/acton/releases/tag/v1.2.1
+          curl -fL --retry 3 -o /tmp/acton-dist-v1.2.1.tar.gz \
+            https://github.com/ton-blockchain/acton/releases/download/v1.2.1/acton-x86_64-unknown-linux-gnu.tar.gz
+          echo '490d6763dcfe148e9c8346e3d56c398e950552d329a768b7e9168d4dd54afe3f  /tmp/acton-dist-v1.2.1.tar.gz' | sha256sum -c -
+          printf '%s\n' 'v1.2.1 official release archive sha256=490d6763dcfe148e9c8346e3d56c398e950552d329a768b7e9168d4dd54afe3f' > evidence/toolchain-attestation.txt
+          command -v acton | tee -a evidence/toolchain-attestation.txt
+          sha256sum "$(command -v acton)" | tee -a evidence/toolchain-attestation.txt
+          acton --version | tee -a evidence/toolchain-attestation.txt
+          tar tzf /tmp/acton-dist-v1.2.1.tar.gz > evidence/toolchain-archive-paths.txt
+          # Match the installed executable to a regular file inside the verified archive.
+          # This check fails closed if the archive contains no matching binary; matching
+          # only the CLI version or the outer archive digest is insufficient.
+          python3 - <<'PY'
+          import hashlib, os, pathlib, tarfile
+          archive='/tmp/acton-dist-v1.2.1.tar.gz'
+          executable=pathlib.Path(os.popen('command -v acton').read().strip()).resolve()
+          installed=hashlib.sha256(executable.read_bytes()).hexdigest()
+          matched=[]
+          with tarfile.open(archive,'r:gz') as tar:
+              for item in tar:
+                  if not item.isfile():
+                      continue
+                  # Ignore tiny files and stream members to avoid loading the whole archive.
+                  if item.size < 100000:
+                      continue
+                  base=pathlib.PurePosixPath(item.name).name
+                  if base != 'acton':
+                      continue
+                  stream=tar.extractfile(item)
+                  if stream is None:
+                      continue
+                  digest=hashlib.file_digest(stream,'sha256').hexdigest()
+                  if digest == installed:
+                      matched.append(item.name)
+          assert matched, 'Installed Acton SHA-256 does not match executable in pinned official archive'
+          evidence=pathlib.Path('evidence/toolchain-attestation.txt')
+          evidence.write_text(evidence.read_text()+f'installed_sha256={installed}\\narchive_binary_match={matched[0]}\\n')
+          print('PASS: installed Acton executable bytes equal the pinned official release archive binary')
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          a=Path('evidence/toolchain-attestation.txt').read_text()
+          assert '1.2.1' in a
+          PY
+      - name: Record candidate inputs and reject 2-of-3 release configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          printf '%s\n' "$GITHUB_SHA" > evidence/source-commit.txt
+          printf '%s\n' "$GITHUB_REF" > evidence/source-ref.txt
+          cp Acton.toml evidence/Acton.toml
+          sha256sum Acton.toml contracts/{MarketplaceReserveV3,NFTEscrowV2,ReserveCoordinatorV3,ReserveVaultV3,SettlementAttestationVerifierV3,types}.tolk scripts/deploy-v3-mainnet.tolk scripts/s08-f04-code-hashes.tolk > evidence/source-input-sha256.txt
+          if command -v acton >/dev/null 2>&1; then
+            (acton --version || true) > evidence/acton-version.txt 2>&1
+          fi
+          # These flags are retained as explicit NO-GO evidence, not masked.
+          node --input-type=module <<'NODE' > evidence/release-configuration.txt
+          import fs from 'node:fs';
+          const verifier = fs.readFileSync('contracts/SettlementAttestationVerifierV3.tolk','utf8');
+          const mainnet = fs.readFileSync('scripts/deploy-v3-mainnet.tolk','utf8');
+          const mainThreshold = /threshold:\s*(\d+)/.exec(mainnet)?.[1];
+          const verifierPermitsTwo = /storage\.threshold\s*>=\s*2/.test(verifier);
+          console.log('MAINNET_DEPLOY_THRESHOLD=' + (mainThreshold ?? 'UNKNOWN'));
+          if (mainThreshold !== '3') throw new Error('Mainnet verifier must require exactly 3-of-3 signatures');
+          console.log('VERIFIER_ACCEPTS_TWO_OF_THREE=' + verifierPermitsTwo);
+          console.log('RELEASE_GATE=NO_GO');
+          NODE
+      - name: Build existing candidate without deployment
+        run: acton build > evidence-build.log 2>&1
+      - name: Compile and compare five production code hashes in two independent invocations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          cp evidence-build.log evidence/acton-build.log
+          acton script scripts/s08-f04-code-hashes.tolk > evidence/build-code-hashes-1.log 2>&1
+          acton script scripts/s08-f04-code-hashes.tolk > evidence/build-code-hashes-2.log 2>&1
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          expected = ('MARKETPLACE','ESCROW','COORDINATOR','VAULT','VERIFIER')
+          def extract(filename):
+              s = pathlib.Path(filename).read_text(errors='replace')
+              s = re.sub(r'\x1b\[[0-9;]*m','',s)
+              hits = re.findall(r'F04_(MARKETPLACE|ESCROW|COORDINATOR|VAULT|VERIFIER)_CODE_HASH:\s*([^\s]+)',s)
+              assert len(hits) == 5, 'Must print precisely five real compiled hash outputs'
+              values = {}
+              for key, h in hits:
+                  assert key not in values, 'Duplicate code hash'
+                  if re.fullmatch(r'[0-9]+', h):
+                      n = int(h, 10)
+                  elif re.fullmatch(r'(?:0x)?[a-fA-F0-9]{64}', h):
+                      n = int(h.removeprefix('0x'), 16)
+                  else:
+                      raise AssertionError(f'Invalid TON cell hash: {key} {h}')
+                  assert 0 <= n < (1 << 256), f'Out-of-range TON cell hash: {key}'
+                  values[key] = f'{n:064x}'
+              assert set(values) == set(expected), 'Missing production contract hash'
+              return values
+          first = extract('evidence/build-code-hashes-1.log')
+          second = extract('evidence/build-code-hashes-2.log')
+          assert first == second, 'Non-reproducible code hashes across build invocations'
+          manifest = {
+              'source_commit': os.environ['GITHUB_SHA'],
+              'candidate_branch': os.environ['GITHUB_REF'],
+              'network_transactions': 0,
+              'deployment': False,
+              'release_approval': False,
+              'code_hashes_sha256_hex': first,
+              'reproducibility': 'same-run two independent Acton compilation invocations',
+              'historic_onchain_code_hash_comparison': 'NOT_ASSERTED',
+              'intended_mainnet_init_state_hash': 'NOT_ASSERTED'
+          }
+          pathlib.Path('evidence/manifest.json').write_text(json.dumps(manifest,indent=2,sort_keys=True)+'\n')
+          print(json.dumps({'source_commit':os.environ['GITHUB_SHA'],'hashes':first,'repeat_compilation_match':True,'release':'NO_GO'},sort_keys=True))
+          PY
+      - name: Validate F04 offline StateInit fixture independently of wallet secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Values below are explicitly NON-PRODUCTION fixture material. They
+          # must never be reported as approved Mainnet deploy addresses.
+          export V3_MAINNET_DEPLOYER_ADDRESS='UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-'
+          export PLATFORM_TREASURY_ADDRESS='UQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD17vC'
+          export V3_VALIDATOR_0_PUBLIC_KEY='1'
+          export V3_VALIDATOR_1_PUBLIC_KEY='2'
+          export V3_VALIDATOR_2_PUBLIC_KEY='3'
+          export V3_MAINNET_DEPLOYMENT_NONCE='42'
+          acton script scripts/s08-f04-stateinit-offline.tolk > evidence/stateinit-fixture-1.log 2>&1
+          acton script scripts/s08-f04-stateinit-offline.tolk > evidence/stateinit-fixture-2.log 2>&1
+          python3 - <<'PY'
+          import pathlib, re, json, os
+          labels=('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR')
+          def parse(path):
+              raw=pathlib.Path(path).read_text(errors='replace')
+              lines=re.findall(r'F04_(MARKETPLACE|ESCROW|VERIFIER|COORDINATOR)_(STATEINIT_HASH|ADDRESS):\s*(\S+)',raw)
+              assert len(lines)==8, f'Expected 8 StateInit outputs; saw {len(lines)}'
+              values={f'{name}_{kind}':v for name,kind,v in lines}
+              assert len(values)==8
+              assert 'F04_NETWORK_GLOBAL_ID: -239' in raw
+              assert 'F04_THRESHOLD: 3' in raw
+              assert 'F04_RELEASE_GATE: NO_GO' in raw
+              for name in labels:
+                  assert re.fullmatch(r'[0-9]+',values[f'{name}_STATEINIT_HASH'])
+                  assert len(values[f'{name}_ADDRESS'])>10
+              return values
+          a=parse('evidence/stateinit-fixture-1.log')
+          b=parse('evidence/stateinit-fixture-2.log')
+          assert a==b,'Offline StateInit outputs changed between identical fixture runs'
+          pathlib.Path('evidence/stateinit-fixture-manifest.json').write_text(
+              json.dumps({'source_commit':os.environ['GITHUB_SHA'],'fixture_only':True,
+                'release_approved':False,'mainnet_deployment':False,
+                'validator_keys_are_dummy':True,'reproducible':True,'outputs':a},
+                indent=2,sort_keys=True)+'\\n')
+          print('PASS: deterministic offline StateInit fixture for four contracts; no release approval')
+          PY
+      - name: Archive reproducibility and release blocker evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s08-f04-readonly-candidate-bytecode
+          path: contracts/marketplace/evidence/
+          if-no-files-found: warn

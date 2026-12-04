@@ -1,0 +1,56 @@
+name: S08 F05-01 Fragment Library Diagnosis (Not Owner Acceptance)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f05-01-fragment-library-diagnosis.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Verify expected historical NFT code is a pinned library reference
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node --input-type=module <<'JS' | tee evidence/code-reference.txt
+          import {Cell} from '@ton/core';
+          const libraryHash='91d9e2ac169fc785ce00de0a81af27622b9b7d1764415c775e7e50c03ce98aa2';
+          const boc='b5ee9c7201010101002300084202'+libraryHash;
+          const roots=Cell.fromBoc(Buffer.from(boc,'hex'));
+          if(roots.length!==1 || !roots[0].isExotic)throw Error('Expected one exotic library reference');
+          const actual=roots[0].hash().toString('hex');
+          const expected='30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251';
+          if(actual!==expected)throw Error('Pinned historical fixture code hash mismatch');
+          console.log(JSON.stringify({networkGlobalId:-3,libraryHash,referenceCodeHash:actual,codeReferenceMatchesHistoricalAccountTranscript:true,ownerVerified:false,maySign:false},null,2));
+          JS
+      - name: Query selected Fragment library availability on testnet (read-only)
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+          TESTNET_ITEM_VARIANT: peppermint
+          REQUIRE_TESTNET_LIBRARIES: 'false'
+        run: |
+          set -euo pipefail
+          node contracts/marketplace/scripts/check-testnet-fragment-libraries.mjs 2>&1 | tee evidence/library-availability.txt
+          if grep -Fq 'MISSING testnet library 91d9e2ac169fc785ce00de0a81af27622b9b7d1764415c775e7e50c03ce98aa2' evidence/library-availability.txt; then
+            echo 'F05-01 BLOCKED: historical NFT references an unavailable shared Fragment Item library on testnet.' | tee evidence/diagnosis.txt
+          elif grep -Fq 'FOUND testnet library 91d9e2ac169fc785ce00de0a81af27622b9b7d1764415c775e7e50c03ce98aa2' evidence/library-availability.txt; then
+            echo 'F05-01 STILL OPEN: library is listed as available, but historical VM exit code 9 requires a distinct diagnosis.' | tee evidence/diagnosis.txt
+          else
+            echo 'Unexpected library result: fail closed.' >&2
+            exit 1
+          fi
+          cat evidence/diagnosis.txt >> "$GITHUB_STEP_SUMMARY"
+          echo 'This is diagnostic evidence, not authenticated owner/recipient finality. No transactions or signatures. S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f05-01-fragment-library-diagnosis
+          path: evidence/

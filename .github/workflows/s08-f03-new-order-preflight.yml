@@ -1,0 +1,93 @@
+name: S08 F03 New Order Preflight (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-new-order-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+      V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+      PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Observe existing wallet balances and historical NFT owner
+        run: |
+          node --input-type=module <<'NODE'
+          import {Address,Cell} from '@ton/core';
+          import {checkV3TestnetFunding} from './contracts/marketplace/scripts/preflight-v3-testnet-funding.mjs';
+          const funding=await checkV3TestnetFunding({deployer:process.env.V3_TESTNET_DEPLOYER_ADDRESS,treasury:process.env.PLATFORM_TREASURY_ADDRESS},fetch,process.env.TONCENTER_API_KEY);
+          console.log(JSON.stringify(funding,null,2));
+          const nft='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764';
+          const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})},body:JSON.stringify({address:nft,method:'get_nft_data',stack:[]})});
+          if(!r.ok)throw Error('NFT getter HTTP '+r.status);
+          const j=await r.json();
+          if(j.ok!==true||j.result?.exit_code!==0||j.result.stack?.length!==5)throw Error('NFT getter unavailable');
+          const entry=j.result.stack[3];
+          if(entry[0]!=='cell'||typeof entry[1]?.bytes!=='string')throw Error('Unexpected owner cell');
+          const cells=Cell.fromBoc(Buffer.from(entry[1].bytes,'base64'));
+          if(cells.length!==1)throw Error('Invalid owner cell');
+          const owner=cells[0].beginParse().loadAddress();
+          console.log(JSON.stringify({nft,owner:owner.toRawString(),ownerIsDeployer:owner.equals(Address.parse(process.env.V3_TESTNET_DEPLOYER_ADDRESS)),ownerIsTreasury:owner.equals(Address.parse(process.env.PLATFORM_TREASURY_ADDRESS)),fundingSufficientForHistoricalBaseline:funding.sufficient,listingAuthorized:false,transactionReady:false,noTransactionSent:true,mainnetApproved:false},null,2));
+          NODE
+
+      - name: Observe freshly bound 20261203 Marketplace and reserve counters (read only)
+        env:
+          F03_MARKETPLACE: 'kQApSDsr0m55aTbGTRWDrNyRo28wgJXIR0zrfwtM37ZpPmwh'
+          F03_ESCROW: 'kQBnXsrNRlsH_Xw3Je3Ie88vYBsdqERHvhcB1FfvaYpSfucB'
+          F03_VERIFIER: 'kQDS3Not6OhBDHSQzHM6K547tqxc-LYV94f5gwo0wAHDGV1-'
+          F03_COORDINATOR: 'kQA4ZEuhof8xwRHmFELdZrWun_a1pAVJot0pScHNaPaL9K2h'
+        run: |
+          node --input-type=module <<'NODE'
+          const addresses={marketplace:process.env.F03_MARKETPLACE,escrow:process.env.F03_ESCROW,verifier:process.env.F03_VERIFIER,coordinator:process.env.F03_COORDINATOR};
+          const headers={'Content-Type':'application/json',...(process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{})};
+          async function query(address,method){
+            for(let i=0;i<5;i++){
+              const r=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{method:'POST',headers,body:JSON.stringify({address,method,stack:[]}),redirect:'error',signal:AbortSignal.timeout(20000)});
+              if([429,500,502,503,504].includes(r.status)&&i<4){await new Promise(done=>setTimeout(done,1500*(i+1)));continue;}
+              if(!r.ok)throw Error('TESTNET read-only getter HTTP '+r.status);
+              const j=await r.json();if(j.ok!==true||j.result?.exit_code!==0||!Array.isArray(j.result.stack))throw Error('Getter failed '+method);
+              return j.result.stack;
+            }
+          }
+          const getters={
+            marketplace:['escrowConfiguredV2','treasuryConfiguredV2','marketplaceReserveCoordinatorConfiguredV3','nextProductIdV2','nextQueryIdV2','nextOrderIdV3'],
+            escrow:['owner','marketplace'],
+            verifier:['verifierThreshold','verifierEpoch','verifierNetwork'],
+            coordinator:['reserveCoordinatorVaultCodeHashV3']
+          };
+          for(const [role,address] of Object.entries(addresses)){
+            const u=new URL('https://testnet.toncenter.com/api/v2/getAddressInformation');
+            u.searchParams.set('address',address);
+            const res=await fetch(u,{headers:process.env.TONCENTER_API_KEY?{'X-API-Key':process.env.TONCENTER_API_KEY}:{},redirect:'error',signal:AbortSignal.timeout(20000)});
+            if(!res.ok)throw Error('TESTNET account HTTP '+res.status);
+            const body=await res.json();
+            if(body.ok!==true||body.result?.state!=='active'||typeof body.result?.code!=='string')throw Error('Expected active '+role);
+            const {Cell}=await import('@ton/core');
+            const code=Cell.fromBoc(Buffer.from(body.result.code,'base64'))[0].hash().toString('hex');
+            console.log('F03_NEW_DEPLOYMENT_CODE_HASH '+role+' '+code);
+          }
+          for(const [role,methods] of Object.entries(getters)){
+            for(const method of methods){
+              const stack=await query(addresses[role],method);
+              console.log('F03_NEW_DEPLOYMENT_GETTER '+role+'.'+method+' '+JSON.stringify(stack));
+              await new Promise(done=>setTimeout(done,450));
+            }
+          }
+          console.log('F03_NEW_DEPLOYMENT_READ_ONLY_COMPLETE');
+          NODE
+      - name: Verify live Stage 1 collection configuration readiness for reused NFT (read only)
+        run: node contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs 1

@@ -1,0 +1,64 @@
+name: S08 F03 Order 1 Historical MC Query Limitation (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-refund-mc-discovery.yml'
+      - 'contracts/marketplace/scripts/s08-f03-refund-mc-discovery.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Download official checksum-pinned TESTNET Lite Client
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          p=json.load(open('testnet.json'))['validator']['init_block']
+          assert (p['workchain'],p['seqno'],p['root_hash'],p['file_hash'])==(-1,58834988,'jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=','iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc=')
+          PY
+      - name: Confirm script is read-only and document unsupported historical MC selection
+        env:
+          TONCENTER_TESTNET_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          node --check contracts/marketplace/scripts/s08-f03-refund-mc-discovery.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('contracts/marketplace/scripts/s08-f03-refund-mc-discovery.mjs').read_text()
+          for bad in ('scripts.wallet(', 'net.send(', 'sendBuyProductV2(', 'sendMessage(', 'MNEMONIC', 'PRIVATE_KEY', 'acton script '):
+              assert bad not in s,bad
+          assert 'F03_HISTORICAL_GETACCOUNT_UNSUPPORTED' in s and '106856247' in s
+          print('F03_READ_ONLY_SCRIPT_SCOPE: true')
+          PY
+          mkdir -p evidence
+          if node contracts/marketplace/scripts/s08-f03-refund-mc-discovery.mjs > evidence/query-limitation.log 2>&1; then
+            echo 'Unexpected proof acceptance; fail closed'
+            exit 1
+          fi
+          cat evidence/query-limitation.log
+          grep -Fq 'F03_HISTORICAL_GETACCOUNT_UNSUPPORTED:' evidence/query-limitation.log
+          grep -Fq 'F03_REFUND_MASTERCHAIN_FINALITY_VERIFIED: false' evidence/query-limitation.log
+          echo 'PASS: unsupported historical getaccount is rejected; Masterchain finality remains UNPROVEN'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s08-f03-order1-exact-mc-descriptor
+          path: evidence/
+          if-no-files-found: warn

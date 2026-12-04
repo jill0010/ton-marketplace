@@ -1,0 +1,123 @@
+name: S08 F03 Isolated 3-of-3 Testnet StateInit (Offline)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-testnet-stateinit-offline.yml'
+      - 'contracts/marketplace/scripts/s08-f03-testnet-stateinit-offline.tolk'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  derive-testnet-stateinit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Setup Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+      - name: Build locally (no wallet or network)
+        run: acton build
+      - name: Derive twice with the three enrolled public keys
+        env:
+          V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
+          V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
+          V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
+          V3_TESTNET_CANDIDATE_NONCE: '20261201'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/f03-testnet
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > evidence/f03-testnet/stateinit-1.log 2>&1 || { cat evidence/f03-testnet/stateinit-1.log; exit 1; }
+          acton script scripts/s08-f03-testnet-stateinit-offline.tolk > evidence/f03-testnet/stateinit-2.log 2>&1 || { cat evidence/f03-testnet/stateinit-2.log; exit 1; }
+          python3 - <<'PY'
+          import base64,binascii,json,os,pathlib,re
+          base=pathlib.Path('evidence/f03-testnet')
+          def parse(name):
+              raw=(base/name).read_text(errors='replace')
+              fields=re.findall(r'F03_TESTNET_(MARKETPLACE|ESCROW|VERIFIER|COORDINATOR)_(STATEINIT_HASH|ADDRESS):\s*(\S+)',raw)
+              assert len(fields)==8, f'Expected eight StateInit/address values, got {len(fields)}'
+              values={f'{contract}_{kind}':value for contract,kind,value in fields}
+              assert len(values)==8
+              for tag in ('F03_TESTNET_NETWORK_GLOBAL_ID: -3','F03_TESTNET_THRESHOLD: 3','F03_TESTNET_RELEASE_GATE: NO_GO'):
+                  assert tag in raw, f'Missing explicit check: {tag}'
+              for contract in ('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR'):
+                  n=int(values[f'{contract}_STATEINIT_HASH'])
+                  assert 0 < n < 2**256
+                  assert len(values[f'{contract}_ADDRESS'])>10
+              assert len({values[f'{x}_ADDRESS'] for x in ('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR')})==4
+              for contract in ('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR'):
+                  matches=re.findall(r'F03_TESTNET_'+contract+r'_CANONICAL_HASH:\s*(\d+)',raw)
+                  assert len(matches)==1, f'Missing canonical hash: {contract}'
+                  address=base64.urlsafe_b64decode(values[f'{contract}_ADDRESS'])
+                  assert len(address)==36 and address[0] in (0x91,0xd1) and address[1]==0
+                  assert binascii.crc_hqx(address[:34],0)==int.from_bytes(address[34:],'big')
+                  assert int(matches[0])==int.from_bytes(address[2:34],'big'), f'Canonical address mismatch: {contract}'
+                  values[f'{contract}_CANONICAL_HASH']=matches[0]
+              vault=re.findall(r'F03_TESTNET_VAULT_CODE_HASH:\s*(\d+)',raw)
+              assert len(vault)==1 and 0<int(vault[0])<2**256
+              values['VAULT_CODE_HASH']=vault[0]
+              # F03-02: verify that the exact serialized immutable StateInit
+              # references use this NEW 3/3 candidate, not the historic 2/3 verifier.
+              bindings={
+                  'ESCROW_MARKETPLACE':'MARKETPLACE_ADDRESS',
+                  'VERIFIER_MARKETPLACE':'MARKETPLACE_ADDRESS',
+                  'COORDINATOR_MARKETPLACE':'MARKETPLACE_ADDRESS',
+                  'COORDINATOR_VERIFIER':'VERIFIER_ADDRESS',
+              }
+              for field,expected_field in bindings.items():
+                  found=re.findall(r'F03_TESTNET_BINDING_'+field+r':\s*(\S+)',raw)
+                  assert len(found)==1 and found[0]==values[expected_field], f'Candidate binding mismatch: {field}'
+                  values[f'BINDING_{field}']=found[0]
+              linked_vault=re.findall(r'F03_TESTNET_BINDING_COORDINATOR_VAULT_CODE_HASH:\s*(\d+)',raw)
+              assert len(linked_vault)==1 and linked_vault[0]==values['VAULT_CODE_HASH'], 'Coordinator Vault code mismatch'
+              assert values['VERIFIER_ADDRESS']!='kQALNPtOZ5AIkaEwf4hoDTdJwgVttAwDq2ONZwuJTTzrZy-k', 'Historical 2/3 verifier reused'
+              for role in ('ESCROW','COORDINATOR','TREASURY'):
+                  assert f'F03_TESTNET_MARKETPLACE_{role}_PENDING_CONFIGURATION: true' in raw, f'Missing deferred owner configuration: {role}'
+              assert 'F03_TESTNET_BINDING_RELEASE_GATE: NO_GO' in raw
+              # The legacy S07-09 funded production-testnet deployer pins
+              # threshold=2. Do not mistake it for the isolated 3/3 candidate.
+              historical_deployer=pathlib.Path('scripts/deploy-v3-production-testnet.tolk').read_text()
+              assert re.search(r'threshold:\s*2\s*,',historical_deployer), 'Historical deployer changed: review needed'
+              assert 'F03_TESTNET_THRESHOLD: 3' in raw
+              # Never treat a successful offline candidate run as authorization
+              # to invoke the historical funded 2-of-3 deployment workflow.
+              assert 'V3_PRODUCTION_TESTNET_DEPLOY_APPROVED' in historical_deployer
+              assert 'V3_RESUME_EXISTING_VERIFIER_TESTNET' in historical_deployer
+              assert 'verifierThreshold") == 2' in historical_deployer
+              candidate_source=pathlib.Path('scripts/s08-f03-testnet-stateinit-offline.tolk').read_text()
+              for forbidden in ('scripts.wallet(','.deploy(','.send(', 'waitForFirstTransaction(', 'waitForTrace('):
+                  assert forbidden not in candidate_source, f'Offline candidate includes execution path: {forbidden}'
+              assert 'networkGlobalId: -3, epoch: 1, threshold: 3' in candidate_source
+              assert 'escrowConfigured: false' in candidate_source
+              assert 'coordinatorConfigured: false' in candidate_source
+              assert 'treasuryConfigured: false' in candidate_source
+              values['OFFLINE_CANDIDATE_NO_WALLET_OR_SEND']=True
+              values['LEGACY_DEPLOYER_READ_ONLY_HISTORICAL']=True
+              values['LEGACY_2_OF_3_DEPLOYER_FORBIDDEN']=True
+              values['BINDING_COORDINATOR_VAULT_CODE_HASH']=linked_vault[0]
+              values['POST_DEPLOY_OWNER_CONFIGURATION_REQUIRED']=True
+              return values
+          first=parse('stateinit-1.log')
+          second=parse('stateinit-2.log')
+          assert first==second,'Non-deterministic StateInit for same inputs'
+          report={'source_commit':os.environ['GITHUB_SHA'],'network_global_id':-3,'threshold':3,'epoch':1,'candidate_nonce':20261201,'offline_only':True,'private_keys_used':False,'deployments':0,'chain_transactions':0,'release_approval':False,'deterministic':True,'stateinit':first}
+          (base/'manifest.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
+          print(json.dumps(report,indent=2,sort_keys=True))
+          PY
+      - name: Archive offline-only evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: s08-f03-3of3-testnet-stateinit
+          path: contracts/marketplace/evidence/f03-testnet/
+          if-no-files-found: warn
+          retention-days: 30

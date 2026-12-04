@@ -113,5 +113,3 @@ SELECT (SELECT count(*) FROM public.manual_product_orders WHERE payment_tx_hash=
 SQL
 grep -Fxq '0:0' "$tmpdir/negative-count"
 echo "PASS: wrong buyer, unknown order and wrong state fail without payment or audit mutation."
-
-

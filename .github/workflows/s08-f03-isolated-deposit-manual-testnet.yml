@@ -1,31 +1,114 @@
-# Register the manual Stage 5 TESTNET workflow in GitHub Actions without
-# making any transaction-capable job executable from the default branch.
 name: S08 F03 Isolated NFT Deposit (Manual Testnet Step 5)
 on:
   workflow_dispatch:
     inputs:
       approve_one_nft_deposit:
-        description: 'Authorize ONE pinned TESTNET NFT transfer to Escrow for product 1 and query 20261201.'
+        description: 'Authorize ONE TESTNET NFT ownership transfer to the pinned Escrow, product 1, query 20261203, attached 0.2 TON.'
         required: true
         type: boolean
         default: false
       acknowledge_no_retry:
-        description: 'Never retry an uncertain NFT transfer. Recovery is strictly read-only.'
+        description: 'No resend even on timeout; recover with read-only evidence.'
         required: true
         type: boolean
         default: false
       confirm_no_purchase_or_mainnet:
-        description: 'NFT deposit only; no purchase, settlement or mainnet.'
+        description: 'NFT deposit ONLY, no purchase, settlement or mainnet.'
         required: true
         type: boolean
         default: false
 permissions:
   contents: read
+concurrency:
+  group: s08-f03-testnet-nft-deposit
+  cancel-in-progress: false
 jobs:
-  refuse-default-branch:
+  one-shot-testnet-deposit:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' && github.run_attempt == 1 && inputs.approve_one_nft_deposit == true && inputs.acknowledge_no_retry == true && inputs.confirm_no_purchase_or_mainnet == true }}
+    environment: testnet
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    env:
+      F03_LISTING_APPROVED: 'true'
+      F03_LISTING_STEP: '5'
+      F03_NFT_TRANSFER_APPROVED: 'true'
+      V3_F03_NETWORK_GLOBAL_ID: '-3'
+      V3_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
+      V3_F03_RUN_ID: ${{ github.run_id }}
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+      DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
     steps:
-      - name: Refuse funded transaction on default branch
+      - name: Checkout feature branch with no persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Reject missing signer and invalid network before any wallet access
         run: |
-          echo '::error::Default branch is dispatch registration only. Select feature/reserve-refund-v3-audit for the strictly gated TESTNET-only workflow.'
-          exit 1
+          set -euo pipefail
+          test "$GITHUB_REF" = 'refs/heads/feature/reserve-refund-v3-audit'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$F03_LISTING_STEP" = '5'
+          test "$V3_F03_NETWORK_GLOBAL_ID" = '-3'
+          test -n "$TONCENTER_API_KEY" || { echo '::error::Missing TESTNET RPC key'; exit 1; }
+          test -n "$DEPLOYER_MNEMONIC" || { echo '::error::Missing TESTNET_DEPLOYER_MNEMONIC'; exit 1; }
+          test ! -e wallets.toml
+      - name: Setup pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install lockfile verification dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+      - name: Install pinned Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Compile existing isolated contract wrappers
+        run: acton build
+      - name: Confirm existing pending reservation and Deployer ownership (read-only)
+        run: |
+          set -euo pipefail
+          node scripts/s08-f03-listing-publish-evidence.mjs
+      - name: Submit exactly one TESTNET NFT deposit, Deployer signature only
+        run: |
+          set -euo pipefail
+          umask 077
+          cat > wallets.toml <<'WALLETS'
+          [wallets.deployer]
+          kind = "v5r1"
+          workchain = 0
+          keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
+          WALLETS
+          trap 'rm -f wallets.toml' EXIT
+          if ! acton script scripts/s08-f03-isolated-listing-step.tolk --net testnet > "$RUNNER_TEMP/f03-deposit.log" 2>&1; then
+            echo '::error::Deposit result uncertain; STOP. Read-only recovery, no re-run.'
+            exit 1
+          fi
+          if ! grep -Fq 'F03_ISOLATED_SINGLE_STEP_SUBMITTED: 5' "$RUNNER_TEMP/f03-deposit.log"; then
+            echo '::error::Missing one-shot deposit receipt; STOP, no retry.'
+            exit 1
+          fi
+          echo 'Testnet NFT deposit submitted ONCE. Awaiting independently verified custody.'
+      - name: Read-only confirm NFT ownership, Active product and Deposited escrow
+        run: |
+          set -euo pipefail
+          verified=false
+          for poll in 1 2 3 4 5 6 7 8; do
+            if node scripts/s08-f03-listing-publish-evidence.mjs deposit; then
+              verified=true
+              break
+            fi
+            if [ "$poll" -lt 8 ]; then sleep 5; fi
+          done
+          test "$verified" = 'true' || {
+            echo '::error::Full on-chain custody not confirmed. NEVER resend. Read-only recovery only.'
+            exit 1
+          }
+      - name: Report deposit-only scope and no mainnet
+        if: always()
+        run: |
+          rm -f wallets.toml
+          echo 'F03 Step 5: independent TESTNET NFT deposit only, no automatic funded retry.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No purchase, settlement or mainnet authorized. S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"

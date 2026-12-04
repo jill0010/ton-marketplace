@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm_fresh_testnet_pair_only:
-        description: "Deploy NEW Marketplace V3 + production Escrow V2 on TON Testnet only; no purchase, settlement or Mainnet"
+        description: "Resume fixed S07-08 Testnet deployment: existing Marketplace + remaining three contracts; no purchase or Mainnet"
         required: true
         type: boolean
         default: false
@@ -32,21 +32,23 @@ jobs:
       V3_VALIDATOR_1_SEED: ${{ secrets.V3_VALIDATOR_1_SEED }}
       V3_VALIDATOR_2_SEED: ${{ secrets.V3_VALIDATOR_2_SEED }}
       V3_PRODUCTION_TESTNET_DEPLOY_APPROVED: "true"
+      V3_RESUME_EXISTING_MARKETPLACE_TESTNET: "true"
+      V3_RESUME_EXISTING_ESCROW_TESTNET: "true"
+      V3_RESUME_EXISTING_VERIFIER_TESTNET: "true"
+      V3_RESUME_EXISTING_COORDINATOR_TESTNET: "true"
       V3_TESTNET_DEPLOYER_ADDRESS: "0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu"
       PLATFORM_TREASURY_ADDRESS: "0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0"
-      V3_FRESH_DEPLOYMENT_NONCE: ${{ github.run_id }}
+      V3_FRESH_DEPLOYMENT_NONCE: "43855669637"
     steps:
       - name: Checkout immutable branch revision
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-          ref: feature/reserve-refund-v3-audit
       - name: Guard production contract sources and Testnet-only deployment
         shell: bash
         run: |
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$(git branch --show-current)" = "feature/reserve-refund-v3-audit"
           test -f contracts/MarketplaceReserveV3.tolk
           test -f contracts/NFTEscrowV2.tolk
           grep -Fq 'import "@wrappers/NFTEscrowV2.gen"' scripts/deploy-v3-production-testnet.tolk
@@ -79,6 +81,22 @@ jobs:
         run: node scripts/preflight-v3-testnet-funding.mjs
       - name: Setup Acton
         uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Confirm exact S07-08 candidate before deployment (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          acton script scripts/s07-08-derive-addresses.tolk --net testnet > "$RUNNER_TEMP/s07-08-deployment-addresses.log"
+          for expected in \
+            'S07_08_MARKETPLACE_ADDRESS=kQCjpxlAc67afGlrC27CGbZzQxjOg8ME42URSFyY3aEL5gCg' \
+            'S07_08_ESCROW_ADDRESS=kQBxNyuqr-Ab5_LUzCc6KsXUEN9Q7vGT-HlDslDvBEuEDLK8' \
+            'S07_08_COORDINATOR_ADDRESS=kQCUs3jh8gTQtlAE3FgLVsiM5_j9TOTLKZUJgqacUFiO5_je' \
+            'S07_08_VERIFIER_ADDRESS=kQALNPtOZ5AIkaEwf4hoDTdJwgVttAwDq2ONZwuJTTzrZy-k'; do
+            grep -Fxq "$expected" "$RUNNER_TEMP/s07-08-deployment-addresses.log" || {
+              echo "::error::Actual validator keys or deployment parameters differ from the S07-08 verified candidate. No transaction sent."
+              exit 1
+            }
+          done
+          echo "S07-08 exact four-address candidate matched."
       - name: Create ephemeral Testnet-only wallet profiles
         shell: bash
         run: |
@@ -99,7 +117,34 @@ jobs:
           acton script scripts/check-v3-production-testnet-wallets.tolk --net testnet
       - name: Compile production V3 and production Escrow V2
         run: acton build
-      - name: Deploy fresh pair and verify reciprocal bindings on Testnet
+      - name: Verify all four deployed contract code hashes before any binding transaction
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { Cell } from '@ton/core';
+          const candidates = [
+            ['Marketplace V3','kQCjpxlAc67afGlrC27CGbZzQxjOg8ME42URSFyY3aEL5gCg',78359546161773769121804334657237004017492887152734900376191088699783038521579n],
+            ['NFTEscrow V2','kQBxNyuqr-Ab5_LUzCc6KsXUEN9Q7vGT-HlDslDvBEuEDLK8',81598614757632845067695927561143533301816638303328283688424659201933137039160n],
+            ['Settlement Verifier V3','kQALNPtOZ5AIkaEwf4hoDTdJwgVttAwDq2ONZwuJTTzrZy-k',40137527310137199081220684777089428003119541313287351217810842336613359506965n],
+            ['Reserve Coordinator V3','kQCUs3jh8gTQtlAE3FgLVsiM5_j9TOTLKZUJgqacUFiO5_je',66691359611383353754318373230718900986162645101604635612762337495115879334100n],
+          ];
+          const headers = process.env.TONCENTER_API_KEY ? {'X-API-Key':process.env.TONCENTER_API_KEY} : {};
+          for (const [name,address,expectedHash] of candidates) {
+            const url = 'https://testnet.toncenter.com/api/v2/getAddressInformation?address=' + encodeURIComponent(address);
+            const response = await fetch(url,{headers});
+            if (!response.ok) throw new Error(name + ': TON Center HTTP ' + response.status);
+            const result = await response.json();
+            if (!result.ok || result.result?.state !== 'active' || !result.result.code) {
+              throw new Error(name + ' not active with code; aborting before transactions');
+            }
+            const actualHash = BigInt('0x' + Cell.fromBase64(result.result.code).hash().toString('hex'));
+            if (actualHash !== expectedHash) throw new Error(name + ': live code hash mismatch; aborting before transactions');
+            console.log('S07-08 existing ' + name + ' on-chain code hash verified');
+          }
+          NODE
+      - name: Configure production Marketplace and verify reciprocal bindings on Testnet
         shell: bash
         run: |
           set -euo pipefail

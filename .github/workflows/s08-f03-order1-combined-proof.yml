@@ -1,0 +1,90 @@
+name: S08 F03 Order 1 Combined Proof (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-order1-combined-proof.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: s08-f03-order1-mc-checkpoint-proof
+          run-id: 46795110195
+          github-token: ${{ github.token }}
+          path: evidence/mc
+      - uses: actions/download-artifact@v4
+        with:
+          name: s08-f03-isolated-refund-block-inclusion
+          run-id: 46820987568
+          github-token: ${{ github.token }}
+          path: evidence/shard
+      - name: Combine exact archived block bytes and refund message
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS' | tee evidence/combined.json
+          import {readFileSync,readdirSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {createHash} from 'node:crypto';
+          import {verifyRefundShardDescriptor} from './contracts/marketplace/scripts/v3-testnet-mc-shard-descriptor.mjs';
+          import {verifyExactRefundInBlock} from './contracts/marketplace/scripts/v3-testnet-refund-message-binding.mjs';
+          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          const mc='(-1,8000000000000000,101666015):676A5BE3AAD1FE0335DFF8FDF1F3093F27600D873F0B6CFA74B1B7D04E744576:F6AAA80D06330CD35DE96A1513DB2459DC544DA6092FB6583440C9395A40D32D';
+          const shard='(0,8000000000000000,106856247):CA096ED62A288639F7553BBD68AD19B911D32F7A2346CBD3AEDDA7BFE74A7648:1BC45F95DC1FE920D794089FF2090BF83D534FE25961AFD67485618041A589B9';
+          function files(dir){return readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]);}
+          function exact(dir,id){const hash=id.split(':').at(-1).toLowerCase();for(const p of files(dir)){const b=readFileSync(p);if(createHash('sha256').update(b).digest('hex')===hash)return b;}throw Error('Missing exact archived block '+id);}
+          const logs=files('evidence/mc').filter(p=>/proofchain-server-\d+\.log$/.test(p));
+          if(!logs.some(p=>{try{assertCompleteProof(readFileSync(p,'utf8'),mc);return true;}catch{return false;}}))throw Error('Missing archived successful proof log');
+          const descriptor=verifyRefundShardDescriptor(exact('evidence/mc',mc),mc,shard);
+          if(!descriptor.exactDescriptorMatched)throw Error('Shard descriptor mismatch');
+          const result=verifyExactRefundInBlock(exact('evidence/shard',shard),{
+            shardBlock:shard,
+            dispatch:{account:'0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd',lt:'113481270000025',hash:'1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6'},
+            receipt:{account:'0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d',lt:'113481270000027',hash:'6037d5a92e7d2c001ae8fcf53e86b783953235d7dccce529c1771ae0a50b7347'},
+            amountNano:'200000000',messageHash:'0df9760307224b1d6b470e6901de9d6f1c308d5d696d214d6617e0c3bb149c79',
+            receiptBodyHash:'d6d7f40763d381bb3aaf550bcec00dd42bbd3baed8aed47f893f4059b7085413'
+          });
+          if(!result.exactMessageAndAmountVerified||!result.transactionIncludedInExactBlock)throw Error('Refund binding failed');
+          console.log(JSON.stringify({...result,archivedMasterchainProofLogMatched:true,exactDescriptorMatched:true,independentProofRevalidatedLocally:false,templateActionBindingVerified:false,maySign:false,mayBroadcast:false},null,2));
+          JS
+      - name: Extract authenticated Vault transaction predecessor and state hashes
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS' | tee evidence/dispatch-prestate-identity.json
+          import {readFileSync,readdirSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {createHash} from 'node:crypto';
+          import {inspectRefundDispatchPrestate} from './contracts/marketplace/scripts/v3-testnet-refund-prestate-identity.mjs';
+          const shard='(0,8000000000000000,106856247):CA096ED62A288639F7553BBD68AD19B911D32F7A2346CBD3AEDDA7BFE74A7648:1BC45F95DC1FE920D794089FF2090BF83D534FE25961AFD67485618041A589B9';
+          const expectedFileHash=shard.split(':').at(-1).toLowerCase();
+          function files(dir){return readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]);}
+          const file=files('evidence/shard').find(p=>createHash('sha256').update(readFileSync(p)).digest('hex')===expectedFileHash);
+          if(!file)throw Error('Exact archived refund shard BOC missing');
+          const output=inspectRefundDispatchPrestate(readFileSync(file),{
+            account:'0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd',
+            lt:'113481270000025',hash:'1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6',shardBlock:shard
+          });
+          if(output.exactTransactionLocatedInPinnedBlock!==true||output.maySign!==false||
+             output.exactPreTransactionAccountStateBocVerified!==false)
+            throw Error('Unsafe prestate conclusion');
+          console.log(JSON.stringify(output,null,2));
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s08-f03-order1-combined-proof
+          path: |
+            evidence/combined.json
+            evidence/dispatch-prestate-identity.json

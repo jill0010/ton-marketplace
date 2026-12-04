@@ -1,0 +1,54 @@
+name: S08 F05-01 Cross-provider NFT Getter Diagnosis (Not Acceptance)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths: ['.github/workflows/s08-f05-01-getter-provider-diagnosis.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Independently query TON Center live get_nft_data without executing transactions
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          node --input-type=module <<'JS' | tee evidence/provider-result.json
+          const nft='0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764';
+          if(!process.env.TONCENTER_API_KEY)throw Error('TONCENTER_TESTNET_API_KEY unavailable');
+          const response=await fetch('https://testnet.toncenter.com/api/v2/runGetMethod',{
+            method:'POST',headers:{'content-type':'application/json','X-API-Key':process.env.TONCENTER_API_KEY},
+            body:JSON.stringify({address:nft,method:'get_nft_data',stack:[]}),
+            signal:AbortSignal.timeout(25000)
+          });
+          if(!response.ok)throw Error('TON Center HTTP '+response.status);
+          const payload=await response.json();
+          const result=payload?.result??{};
+          const exit=result.exit_code;
+          const stack=Array.isArray(result.stack)?result.stack:[];
+          const report={
+            networkGlobalId:-3,scope:'independent current-state RPC diagnostic only',
+            address:nft,provider:'TON Center Testnet API v2',
+            apiOk:payload.ok===true,exitCode:Number.isInteger(exit)?exit:null,
+            stackKinds:stack.map(x=>Array.isArray(x)?x[0]:typeof x),
+            ownerStackEntry:stack.length>=4?stack[3]:null,
+            providerBlock:result.block_id??null,
+            historicalAuthenticatedOwner:false,ownerVerified:false,maySign:false
+          };
+          console.log(JSON.stringify(report,null,2));
+          if(!report.apiOk||report.exitCode===null)throw Error('Missing valid get-method result');
+          JS
+          echo 'Provider getter is NOT an authenticated historical owner proof. F05-01 stays OPEN and S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f05-01-current-rpc-getter-diagnostic
+          path: evidence/

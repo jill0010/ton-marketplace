@@ -1,0 +1,12 @@
+# S08 F03: Debian 12 single-VPS testnet service units
+
+These files are **provisioning templates**, not a claim that three devices hold independent keys. On a single VPS, a root compromise can obtain all three seeds. No production sign-off follows from installing these units.
+
+1. From a trusted checkout of the exact reviewed commit, run `sudo bash contracts/marketplace/scripts/install-v3-testnet-single-vps.sh`.
+2. Provision three *different* 32-byte signer seeds under `/etc/ton-v3-testnet-signer-N/seed.hex` with ownership `ton-v3-testnet-signer-N` and mode `0400`. Do not put any seed in GitHub, environment files, logs, or shell history.
+3. Keep the relay on loopback, with separate relay-admin and three signer tokens. Never expose port 8787 publicly. A separately authenticated HTTPS endpoint or an explicitly configured loopback route is necessary for clients.
+4. Place pinned, trusted TON Lite Client binary and checkpoint configuration in each signer's private local proof configuration. **No relay-supplied evidence may be treated as local proof.**
+5. The installed persistent signer worker defaults to `single-vps-testnet-review`. Existing verified testnet signer seeds and per-order local proof bundles are mandatory before transaction signing. The signer uses pinned official Lite Client to compare the authenticated current Vault transaction hash/LT to the historical Vault post-state, rejects stale heads, and independently reviews exact beneficiary, amount, c5 action preimage and refund evidence. Do not substitute JSON flags for those checks.
+6. After checking the exact source commit, preflight and local evidence, the operator can explicitly configure **testnet signing only** with `sudo bash contracts/marketplace/scripts/install-v3-testnet-single-vps.sh --enable-testnet-signing`. This configures all three local workers; it never starts services, generates keys, or enables broadcasting. The preflight rejects mixed signer modes or missing/mismatched seeds. The final wallet submission and transaction confirmation are still separately gated; no mainnet operation is supported. A VPS cannot offer independent device custody.
+
+Run units only after those gates are implemented, tested and configured.

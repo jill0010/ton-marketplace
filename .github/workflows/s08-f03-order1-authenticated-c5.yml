@@ -1,0 +1,115 @@
+name: S08 F03 Order 1 Authenticated TVM c5 (Read Only)
+on:
+  push:
+    branches: [feature/reserve-refund-v3-audit]
+    paths:
+      - '.github/workflows/s08-f03-order1-authenticated-c5.yml'
+      - 'contracts/marketplace/scripts/v3-testnet-retrace-c5-extract.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: s08-f03-order1-acton-retrace
+          run-id: 46930913212
+          github-token: ${{ github.token }}
+          path: evidence/retrace
+      - uses: actions/download-artifact@v4
+        with:
+          name: s08-f03-order1-predecessor
+          run-id: 46929555776
+          github-token: ${{ github.token }}
+          path: evidence/transactions
+      - uses: actions/download-artifact@v4
+        with:
+          name: s08-f03-order1-mc-checkpoint-proof
+          run-id: 46795110195
+          github-token: ${{ github.token }}
+          path: evidence/mc
+      - uses: actions/download-artifact@v4
+        with:
+          name: s08-f03-isolated-refund-block-inclusion
+          run-id: 46820987568
+          github-token: ${{ github.token }}
+          path: evidence/shard
+      - name: Authenticate archived refund transaction by shard inclusion and MC ancestry
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/verified
+          node --input-type=module <<'JS'
+          import {readFileSync,readdirSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {createHash} from 'node:crypto';
+          import {Cell} from '@ton/core';
+          import {assertCompleteProof} from './contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs';
+          import {verifyRefundShardDescriptor} from './contracts/marketplace/scripts/v3-testnet-mc-shard-descriptor.mjs';
+          import {getExactTransactionCellFromBlock} from './contracts/marketplace/scripts/v3-testnet-block-inclusion.mjs';
+          const mc='(-1,8000000000000000,101666015):676A5BE3AAD1FE0335DFF8FDF1F3093F27600D873F0B6CFA74B1B7D04E744576:F6AAA80D06330CD35DE96A1513DB2459DC544DA6092FB6583440C9395A40D32D';
+          const shard='(0,8000000000000000,106856247):CA096ED62A288639F7553BBD68AD19B911D32F7A2346CBD3AEDDA7BFE74A7648:1BC45F95DC1FE920D794089FF2090BF83D534FE25961AFD67485618041A589B9';
+          const dispatch='1dfba1bffcb5913fd11e15eed2b388ccd43deb361c259c148ba8fe2d188f42b6';
+          function files(dir){return readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]);}
+          function exact(dir,id){const hash=id.split(':').at(-1).toLowerCase();for(const p of files(dir)){const bytes=readFileSync(p);if(createHash('sha256').update(bytes).digest('hex')===hash)return bytes;}throw Error('Missing authenticated archival block');}
+          const logs=files('evidence/mc').filter(p=>/proofchain-server-\d+\.log$/.test(p));
+          if(!logs.some(p=>{try{assertCompleteProof(readFileSync(p,'utf8'),mc);return true;}catch{return false;}}))
+            throw Error('Archived MC proof chain not confirmed');
+          if(!verifyRefundShardDescriptor(exact('evidence/mc',mc),mc,shard).exactDescriptorMatched)
+            throw Error('Unauthenticated shard ancestry');
+          const tx=getExactTransactionCellFromBlock(exact('evidence/shard',shard),{
+            account:'0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd',
+            lt:'113481270000025',hash:dispatch,shardBlock:shard
+          }).transactionCell;
+          const archived=Cell.fromBoc(readFileSync('evidence/transactions/replay-input/refund-transaction.boc'));
+          if(archived.length!==1||!tx.hash().equals(archived[0].hash()))
+            throw Error('Retrace input transaction differs from authenticated shard');
+          console.log('EXACT_REFUND_TX_IN_ARCHIVED_MC_LINKED_SHARD: true');
+          console.log('INDEPENDENT_MC_PROOF_REEXECUTED_HERE: false');
+          JS
+      - name: Extract TVM final c5 and bind it to authenticated refund transaction
+        run: |
+          set -euo pipefail
+          grep -Eq '^State Hash OK:[[:space:]]+Yes[[:space:]]*$' evidence/retrace/refund.txt
+          grep -Eq '^State Hash OK:[[:space:]]+Yes[[:space:]]*$' evidence/retrace/activation.txt
+          node contracts/marketplace/scripts/v3-testnet-retrace-c5-extract.mjs \
+            evidence/retrace/refund/vm.log \
+            evidence/transactions/replay-input/refund-transaction.boc \
+            evidence/verified
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const proof=JSON.parse(readFileSync('evidence/verified/retrace-c5-verification.json','utf8'));
+          if(proof.actionListPreimageVerified!==true||proof.exactOneSendActionVerified!==true||
+             proof.refundDestinationAmountAndBodyVerified!==true||
+             proof.c5BytewiseMatchedAuthenticatedTransaction!==true||
+             proof.tolkOutMessageWrapperBindingVerified!==true||
+             proof.outMessageStructHashMatchesStored!==true||
+             proof.templateActionBindingVerified!==true||
+             proof.strictTemplateHashMismatch!==false||
+             proof.maySign!==false||proof.mayBroadcast!==false)
+            throw Error('Historical c5/Tolk OutMessage pre-send template binding failed');
+          if(proof.outMessageStructHash!==proof.storedTemplateHash||
+             proof.c5RootHash!==proof.committedActionListHash||
+             proof.actionSendTemplateHash===proof.storedTemplateHash)
+            throw Error('Wrong raw-vs-wrapped historical OutMessage hash semantics');
+          console.log('S08_F03_HISTORICAL_C5_PREIMAGE_VERIFIED: true');
+          console.log('S08_F03_TOLK_OUTMESSAGE_WRAPPER_BOUND_TO_STORED_TEMPLATE: true');
+          console.log('S08_F03_INDEPENDENT_SIGNER_APPROVAL_NOT_INFERRED: true');
+          console.log('SIGNING_REMAINS_BLOCKED: true');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: s08-f03-order1-authenticated-c5
+          path: evidence/verified/
+          if-no-files-found: warn

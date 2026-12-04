@@ -1,0 +1,32 @@
+[Unit]
+Description=TON V3 testnet signature relay (loopback only)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v3-testnet-relay/ready
+
+[Service]
+Type=simple
+User=ton-v3-testnet-relay
+Group=ton-v3-testnet-relay
+WorkingDirectory=/opt/ton-marketplace/contracts/marketplace
+Environment=NODE_ENV=production
+EnvironmentFile=/etc/ton-v3-testnet-relay/runtime.env
+ExecStart=/usr/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-testnet-signer-relay.mjs
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+ReadWritePaths=/var/lib/ton-v3-testnet-relay
+ReadOnlyPaths=/etc/ton-v3-testnet-relay
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

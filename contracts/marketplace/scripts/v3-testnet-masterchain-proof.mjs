@@ -1,0 +1,73 @@
+// Testnet-only local official Lite Client masterchain proof adapter.
+// This verifies a masterchain anchor, NOT transaction inclusion or signing authority.
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
+import {isAbsolute} from "node:path";
+const PIN="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
+// Process-local cache of exact, immutable, successfully authenticated historical anchors only.
+// Never persisted or shared between signer processes; no current-state or signing authority.
+const verifiedAnchors=new Map();
+const checkpoint={seqno:58834988,root_hash:"jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk=",file_hash:"iYwlpFmaM76gtELoDsOHdGHqrIJLSX67vGcPfQd5Jdc="};
+function block(seqno,root,file){
+ if(!Number.isSafeInteger(seqno)||seqno<1||seqno>4294967295||! /^[0-9a-f]{64}$/i.test(root)||! /^[0-9a-f]{64}$/i.test(file))throw Error("Invalid masterchain block identity");
+ return `(-1,8000000000000000,${seqno}):${root.toUpperCase()}:${file.toUpperCase()}`;
+}
+export function assertCompleteProof(log,target){
+ const clean=log.replace(/\x1b\[[0-9;]*m/g,"");
+ if(/failed query:|fatal error|invalid proof|proof[^\r\n]*(?:invalid|error)|error checking|cannot deserialize/i.test(clean))throw Error("Lite Client rejected proof");
+ const matches=[...clean.matchAll(/valid complete proof chain: last block is (\(-1,8000000000000000,\d+\):[0-9a-f]{64}:[0-9a-f]{64})(?![0-9a-f])/gi)];
+ if(matches.length!==1||matches[0][1].toUpperCase()!==target.toUpperCase())throw Error("Exact complete proof required");
+}
+// Lite Client emits "fatal error executing command-line queries" after an
+// otherwise recoverable LiteServer 602 (pruned historical state). That CLI
+// footer is NOT proof that the TON cryptographic verification was rejected.
+// Never retry invalid or malformed cryptographic evidence.
+export function isRetryableLiteServerProofFailure(error){
+ const detail=[error?.message,error?.stdout,error?.stderr]
+  .filter(x=>typeof x==="string"||Buffer.isBuffer(x))
+  .map(x=>String(x)).join("\n");
+ if(/invalid proof|proof chain is invalid|error checking|cannot deserialize|invalid signature|hash mismatch|root hash mismatch/i.test(detail))
+  return false;
+ const unavailable=/\b(?:Error\s*:\s*602|error(?:\s*code)?\s*[:=]\s*602|state already gc'd|cannot load state|cannot obtain block proof|ETIMEDOUT|timed out|connection (?:closed|reset|refused)|network is unreachable)\b/i;
+ // Recovered 602 is emitted alongside a generic fatal CLI footer.
+ // Do not mistake a standalone fatal/proof rejection for availability.
+ return unavailable.test(detail);
+}
+export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fileHash,serverIndex=0}){
+ if(process.platform!=="linux"||process.arch!=="x64")throw Error("Only pinned Linux x64 binary supported; Windows requires separately verified distribution");
+ if(!isAbsolute(binary)||!isAbsolute(config))throw Error("Local absolute paths required");
+ if(createHash("sha256").update(readFileSync(binary)).digest("hex")!==PIN)throw Error("Untrusted Lite Client binary");
+ const configBytes=readFileSync(config);
+ const c=JSON.parse(configBytes.toString("utf8")),init=c.validator?.init_block;
+ if(init?.workchain!==-1||init.seqno!==checkpoint.seqno||init.root_hash!==checkpoint.root_hash||init.file_hash!==checkpoint.file_hash)throw Error("Untrusted testnet checkpoint");
+ if(!Number.isInteger(serverIndex)||serverIndex<0||serverIndex>=c.liteservers?.length||!Array.isArray(c.liteservers))throw Error("Invalid server index");
+ if(seqno<checkpoint.seqno)throw Error("Target predates checkpoint");
+ const source=block(checkpoint.seqno,Buffer.from(checkpoint.root_hash,"base64").toString("hex"),Buffer.from(checkpoint.file_hash,"base64").toString("hex"));
+ const target=block(seqno,rootHash,fileHash);
+ const cacheKey=JSON.stringify([PIN,binary,config,createHash("sha256").update(configBytes).digest("hex"),source,target]);
+ const cached=verifiedAnchors.get(cacheKey);
+ if(cached)return {...cached};
+ const failures=[];
+ // Every attempt starts at the same pinned checkpoint and must independently
+ // authenticate the exact requested block. Never combine partial proofs.
+ for(let offset=0;offset<c.liteservers.length;offset++){
+  const index=(serverIndex+offset)%c.liteservers.length;
+  try{
+   const log=execFileSync(binary,["-C",config,"-i",String(index),"-t","210","-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
+   assertCompleteProof(log,target);
+   const verified=Object.freeze({networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false});
+   if(verifiedAnchors.size>=64)verifiedAnchors.delete(verifiedAnchors.keys().next().value);
+   verifiedAnchors.set(cacheKey,verified);
+   return {...verified};
+  }catch(error){
+   // A pruned history may be fatal to one LiteServer command, yet be
+   // recoverable by another configured TESTNET LiteServer. Cryptographic
+   // invalidity never enters this fallback path.
+   if(!isRetryableLiteServerProofFailure(error))throw error;
+   failures.push(index);
+   process.stderr.write("TESTNET masterchain proof unavailable on server "+index+"; trying next configured server\n");
+  }
+ }
+ throw Error("No configured TESTNET Lite Server supplied a complete proof; attempted "+failures.join(","));
+}

@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {CURRENT_ORDER,readCurrentOrderEnrollment} from "./s08-f03-current-order-build-bundles.mjs";
+const OLD_VAULT="0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd";
+test("current S08 order points to the new TESTNET Vault and authentic refund hashes",()=>{
+ assert.equal(CURRENT_ORDER.networkGlobalId,-3);
+ assert.equal(CURRENT_ORDER.orderId,"1");
+ assert.equal(CURRENT_ORDER.epoch,1);
+ assert.equal(CURRENT_ORDER.dispatchTransactionHash,
+ "b8438374a84d1255ded6d288bae75b48800b32244bbe5af7ee15407e33ce69de");
+ assert.equal(CURRENT_ORDER.receiptTransactionHash,
+ "ed9fdadca0c38aad16788b60b81121c44774e9210aaef7db29263584e6055f9b");
+ assert.notEqual(CURRENT_ORDER.vault,OLD_VAULT);
+});
+test("current bundle builder refuses the archived Vault before accessing any evidence",()=>{
+ assert.throws(()=>readCurrentOrderEnrollment({networkGlobalId:-3,roles:[0,1,2,0].map(i=>({
+  policy:{networkGlobalId:-3,marketplace:CURRENT_ORDER.marketplace,
+    vault:OLD_VAULT,signerIndex:i,owner:CURRENT_ORDER.buyer,
+    verifier:CURRENT_ORDER.marketplace,fundingSource:CURRENT_ORDER.buyer},
+  expectedCodeHash:"a".repeat(64)
+ }))}),/pins mismatch/);
+ assert.throws(()=>readCurrentOrderEnrollment({networkGlobalId:-239,roles:[]}),/Four enrolled TESTNET/);
+});
