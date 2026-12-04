@@ -35,7 +35,7 @@ test("S09 Mainnet index discovers older purchases via stable logical-time pagina
 });
 test("S09 reconciliation rereads indexed payments by their immutable hash",()=>{
  const code=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
- assert.match(code,/if \(order\.payment_state === "observed"\) \{/);
+ assert.match(code,/\["observed","finalized"\]\.includes\(String\(order\.payment_state\)\)/);
  assert.match(code,/txUrl\.searchParams\.set\("hash", String\(order\.payment_tx_hash\)\)/);
  assert.match(code,/order\.payment_tx_hash !== evidence\.paymentTxHash/);
 });
@@ -59,4 +59,14 @@ test("S09 Mainnet reconciliation mirrors buyer NFT custody without declaring fin
  assert.match(code,/\.eq\("nft_delivery_state", "unverified"\)/);
  assert.doesNotMatch(code,/nft_delivery_state: "finalized"/);
  assert.doesNotMatch(code,/\.update\(\{[^}]*status: "sold"/);
+});
+
+test("S09 Mainnet NFT delivery observation continues after independently finalized payment",()=>{
+ const code=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
+ assert.match(code,/\.in\("payment_state", \["unverified","observed","finalized"\]\)/);
+ assert.match(code,/\.in\("nft_delivery_state", \["unverified","observed"\]\)/);
+ assert.match(code,/\.in\("payment_state", \["observed","finalized"\]\)/);
+ assert.match(code,/\["observed","finalized"\]\.includes\(String\(order\.payment_state\)\)/);
+ assert.match(code,/\.eq\("payment_tx_hash", evidence\.paymentTxHash\)/);
+ assert.doesNotMatch(code,/nft_delivery_state: "finalized"/);
 });

@@ -197,7 +197,8 @@ Deno.serve(async req => {
     if (scan) {
       const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
         .select(select).eq("network_global_id", -239).eq("marketplace_raw", marketplace)
-        .in("payment_state", ["unverified","observed"])
+        .in("payment_state", ["unverified","observed","finalized"])
+        .in("nft_delivery_state", ["unverified","observed"])
         .order("last_observed_at", { ascending: true, nullsFirst: true }).limit(5);
       if (error) throw Error("Unable to load Mainnet scan candidates");
       orders = data ?? [];
@@ -208,8 +209,7 @@ Deno.serve(async req => {
       if (!data || data.network_global_id !== -239 || data.marketplace_raw !== marketplace) {
         return response(origin, 404, { success: false, error: "Matching Mainnet order not found" });
       }
-      if (data.payment_state === "finalized" ||
-          !["unverified", "observed"].includes(String(data.payment_state))) {
+      if (!["unverified", "observed", "finalized"].includes(String(data.payment_state))) {
         return response(origin, 409, { success: false, error: "Existing payment requires review" });
       }
       orders = [data];
@@ -221,7 +221,7 @@ Deno.serve(async req => {
     const outcomes: Array<{ order_id: string; found: boolean; persisted: boolean }> = [];
     for (const order of orders) {
       if (order.network_global_id !== -239 || order.marketplace_raw !== marketplace ||
-          !["unverified","observed"].includes(String(order.payment_state)) ||
+          !["unverified","observed","finalized"].includes(String(order.payment_state)) ||
           exactNumeric(order.reserve_nano) !== "200000000" ||
           !/^[1-9][0-9]{0,19}$/.test(exactNumeric(order.chain_product_id)) ||
           !/^[1-9][0-9]{0,19}$/.test(exactNumeric(order.chain_order_id)) ||
@@ -230,7 +230,7 @@ Deno.serve(async req => {
           (typeof order.buyer_wallet_raw !== "string" || !/^0:[0-9a-f]{64}$/.test(order.buyer_wallet_raw)) ||
           !["unverified","observed","finalized","bounced","manual_review"].includes(String(order.nft_delivery_state)) ||
           (order.payment_state === "unverified" && order.payment_tx_hash !== null) ||
-          (order.payment_state === "observed" &&
+          (["observed","finalized"].includes(String(order.payment_state)) &&
            !/^[0-9a-f]{64}$/.test(String(order.payment_tx_hash)))) {
         throw Error("Mainnet order identity mismatch");
       }
@@ -260,7 +260,7 @@ Deno.serve(async req => {
     txUrl.searchParams.set("sort", "desc");
     // Reconcile an indexed payment by immutable hash rather than repeatedly
     // scanning only the newest 100 transactions. This survives high volume.
-    if (order.payment_state === "observed") {
+    if (["observed","finalized"].includes(String(order.payment_state))) {
       txUrl.searchParams.set("hash", String(order.payment_tx_hash));
     }
     const txResponse = await fetch(txUrl, { headers, signal: AbortSignal.timeout(10000) });
@@ -281,7 +281,7 @@ Deno.serve(async req => {
       },
     );
     if (evidence) {
-    if (order.payment_state === "observed" &&
+    if (["observed","finalized"].includes(String(order.payment_state)) &&
         order.payment_tx_hash !== evidence.paymentTxHash) {
       throw Error("Observed Mainnet payment transaction mismatch");
     }
@@ -353,7 +353,7 @@ Deno.serve(async req => {
           .eq("marketplace_raw", marketplace)
           .eq("buyer_wallet_raw", order.buyer_wallet_raw)
           .eq("nft_item_raw", order.nft_item_raw)
-          .eq("payment_state", "observed")
+          .in("payment_state", ["observed","finalized"])
           .eq("payment_tx_hash", evidence.paymentTxHash)
           .eq("nft_delivery_state", "unverified")
           .select("id");
