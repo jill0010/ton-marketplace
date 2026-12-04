@@ -1,7 +1,7 @@
 import { Address } from "npm:@ton/core@0.63.1";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { reconcileV3MainnetPurchaseObservation } from "../_shared/marketplace-v3-mainnet-payment-reconciliation.ts";
-import { extractV3MainnetGetterStack } from "../_shared/marketplace-v3-mainnet-getter.ts";
+import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-getter.ts";
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78";
 const ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "http://localhost:5173"]);
@@ -52,7 +52,7 @@ Deno.serve(async req => {
     const anon = Deno.env.get("SUPABASE_ANON_KEY");
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const key = Deno.env.get("TONCENTER_MAINNET_API_KEY");
-    const configured = Deno.env.get("V3_PRODUCTION_MAINNET_MARKETPLACE_ADDRESS");
+    const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
     if (!url || !anon || !service || !key || !configured) {
       return response(origin, 503, { success: false, error: "Mainnet indexer is not configured" });
     }
@@ -83,7 +83,7 @@ Deno.serve(async req => {
     }
     const headers = { "Accept": "application/json", "X-API-Key": key };
     async function getter(method: string): Promise<string> {
-      const rpc = await fetch("https://mainnet.toncenter.com/api/v3/runGetMethod", {
+      const rpc = await fetch("https://toncenter.com/api/v3/runGetMethod", {
         method: "POST", headers: { ...headers, "Content-Type": "application/json" },
         body: JSON.stringify({
           address: marketplace, method,
@@ -93,14 +93,14 @@ Deno.serve(async req => {
       });
       if (!rpc.ok) throw Error("Mainnet chain getter unavailable");
       const payload: unknown = await rpc.json();
-      const stack = extractV3MainnetGetterStack(payload as Record<string, unknown>, 8);
+      const stack = extractV3TestnetGetterStack(payload as Record<string, unknown>, 8);
       if (stack.length !== 1) throw Error("Unexpected chain getter stack");
       return chainNumber(stack[0]);
     }
     const [orderId, status] = await Promise.all([
       getter("orderIdForProductV2"), getter("productStatusV2"),
     ]);
-    const txUrl = new URL("https://mainnet.toncenter.com/api/v3/transactions");
+    const txUrl = new URL("https://toncenter.com/api/v3/transactions");
     txUrl.searchParams.set("account", marketplace);
     txUrl.searchParams.set("limit", "100");
     txUrl.searchParams.set("sort", "desc");
