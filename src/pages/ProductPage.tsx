@@ -787,9 +787,43 @@ export function ProductPage() {
       }
       const status = observation.productStatus?.toString() ?? "unknown"
       const reserve = observation.reserveStatus?.toString() ?? "unknown"
+      // An indexed order is a server-observed projection, not an instruction to
+      // pay or an independent finality proof. Compare its immutable IDs against
+      // the live on-chain getter before showing customer-facing progress.
+      const { data: mirror, error: mirrorError } = await supabase.functions.invoke(
+        "marketplace-v3-mainnet-order-status",
+        { body: { product_id: productId.toString(10), marketplace_address: mainnetAddress } }
+      )
+      if (observationEpoch !== v3ObservationEpoch.current) return
+      let progress = t(
+        "The Mainnet order index is unavailable or has not observed this transaction.",
+        "主网订单索引暂不可用，或尚未观察到这笔交易。"
+      )
+      if (!mirrorError && mirror?.success === true &&
+          mirror?.network === "mainnet" && mirror?.maySign === false &&
+          mirror?.mayBroadcast === false && mirror?.found === true &&
+          mirror?.product_id === productId.toString(10) &&
+          mirror?.order_id === observation.orderId.toString(10) &&
+          ["unverified", "observed", "finalized", "rejected", "manual_review"].includes(mirror.payment_state) &&
+          ["unverified", "observed", "finalized", "bounced", "manual_review"].includes(mirror.nft_delivery_state) &&
+          ["unverified", "allocated", "in_flight", "refunded", "settled", "manual_review"].includes(mirror.reserve_state) &&
+          ["unverified", "pending", "observed", "finalized", "manual_review"].includes(mirror.settlement_state)) {
+        const payment = mirror.payment_state === "observed"
+          ? t("Payment observed (not finalized)", "已观察到付款（尚未最终确认）")
+          : mirror.payment_state === "finalized"
+            ? t("Payment finalized by index", "索引记录付款已最终确认")
+            : t(`Payment: ${mirror.payment_state}`, `付款：${mirror.payment_state}`)
+        progress = t(
+          `${payment}; NFT delivery: ${mirror.nft_delivery_state}; reserve: ${mirror.reserve_state}; settlement: ${mirror.settlement_state}. Read-only server index, not a fresh finality proof.`,
+          `${payment}；NFT 交付：${mirror.nft_delivery_state}；预留金：${mirror.reserve_state}；结算：${mirror.settlement_state}。以上为只读服务器记录，不是实时最终性证明。`
+        )
+      } else if (!mirrorError && mirror?.success === true &&
+                 mirror?.found === true && mirror?.order_id !== observation.orderId.toString(10)) {
+        throw new Error(t("Mainnet order index conflicts with on-chain order ID.", "主网索引订单编号与链上订单不一致。"))
+      }
       setV3MainnetOrderMessage(t(
-        `Mainnet on-chain order #${observation.orderId.toString()}, listing status ${status}, reserve status ${reserve}. These are raw contract states; payment finality, NFT delivery and settlement are not verified by this read.`,
-        `主网链上订单 #${observation.orderId.toString()}，商品状态码 ${status}，预留金状态码 ${reserve}。以上仅是合约状态；本次查询不能证明付款最终性、NFT 交付或结算完成。`
+        `Mainnet order #${observation.orderId.toString()}, listing status ${status}, reserve getter ${reserve}. ${progress}`,
+        `主网订单 #${observation.orderId.toString()}，商品状态码 ${status}，链上预留金状态码 ${reserve}。${progress}`
       ))
     } catch (cause) {
       if (observationEpoch === v3ObservationEpoch.current) {
