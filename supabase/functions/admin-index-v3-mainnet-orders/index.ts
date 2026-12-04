@@ -170,10 +170,17 @@ Deno.serve(async (req: Request) => {
       success: true, scanned: 0, inserted: 0, receipts: 0,
       pageLimited, pendingBacklog: false, nextEndLt, maySign: false, mayBroadcast: false,
     });
+    // Only resolve the product IDs actually present in this bounded chain
+    // transaction window. Reading the first 500 catalog items would stop
+    // real customer orders from being indexed as the storefront grows.
+    // PostgREST's JSON path uses ->> (text), preserving uint64 IDs exactly.
+    const purchasedIds = [...new Set(purchases.map(buy => buy.productId))];
     const { data: listings, error: listingError } = await admin.from("products")
       .select("id,price,currency,status,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
-      .eq("delivery_mode", "escrow").in("status", ["listed", "sold"]).limit(501);
-    if (listingError || !listings || listings.length > 500) throw Error("Product catalog unavailable or exceeds indexer bound");
+      .eq("delivery_mode", "escrow").in("status", ["listed", "sold"])
+      .in("product_metadata->>v3_mainnet_product_id", purchasedIds)
+      .limit(501);
+    if (listingError || !listings || listings.length > 500) throw Error("Matching Mainnet product catalog unavailable or ambiguous");
     const rows = listings as ProductRow[];
     const escrow = await getter(marketplace, key, "escrowV2");
     if (escrow.length !== 1) throw Error("Missing immutable escrow binding");

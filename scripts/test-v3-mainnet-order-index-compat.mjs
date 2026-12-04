@@ -100,3 +100,12 @@ test("S09 indexed successful purchases close inventory without claiming settleme
  assert.match(text,/\.contains\("product_metadata", \{/);
  assert.doesNotMatch(text,/payment_state: "finalized"/);
 });
+
+
+test("S09 Mainnet buyer order index selects matching chain product IDs rather than a fixed storefront prefix",()=>{
+ assert.match(text,/const purchasedIds = \[\.\.\.new Set\(purchases\.map\(buy => buy\.productId\)\)\]/);
+ assert.match(text,/\.in\("product_metadata->>v3_mainnet_product_id", purchasedIds\)/);
+ assert.match(text,/\.eq\("delivery_mode", "escrow"\)\.in\("status", \["listed", "sold"\]\)/);
+ assert.doesNotMatch(text,/Product catalog unavailable or exceeds indexer bound/);
+ assert.match(text,/Matching Mainnet product catalog unavailable or ambiguous/);
+});
