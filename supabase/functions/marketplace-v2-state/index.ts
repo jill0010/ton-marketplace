@@ -4,6 +4,8 @@ import { handleCors, jsonResponse } from "./http.ts";
 
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
 const UINT64_MAX = (1n << 64n) - 1n;
+const V3_MAINNET_MARKETPLACE = Address.parse("EQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-B8H");
+const V3_MAINNET_ESCROW = Address.parse("EQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvIms");
 
 type ToncenterRunGetResponse = {
   ok?: boolean;
@@ -45,7 +47,7 @@ async function runGetMethodCell(
   method: string,
   stack: unknown[] = [],
 ): Promise<Cell> {
-  const apiKey = Deno.env.get("TONCENTER_API_KEY");
+  const apiKey = (Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY"));
   if (!apiKey) throw new Error("TONCENTER server configuration unavailable");
 
   const response = await fetch(TONCENTER_RUN_GET_URL, {
@@ -135,7 +137,7 @@ async function runGetMethod(
   method: string,
   stack: unknown[] = [],
 ): Promise<bigint> {
-  const apiKey = Deno.env.get("TONCENTER_API_KEY");
+  const apiKey = (Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY"));
   if (!apiKey) {
     throw new Error("TONCENTER server configuration unavailable");
   }
@@ -179,6 +181,29 @@ function requireConfiguredAddress(name: string): string {
   return value;
 }
 
+// Existing V2 client calls are routed to production V3 only when its pinned
+// mainnet address is explicitly configured. New trading stays opt-in and off.
+function listingConfiguration() {
+  const configuredV3 = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
+  if (configuredV3) {
+    if (!Address.parse(configuredV3).equals(V3_MAINNET_MARKETPLACE)) {
+      throw new Error("Configured V3 Mainnet address does not match deployment manifest");
+    }
+    return {
+      marketplace: V3_MAINNET_MARKETPLACE.toString({ testOnly: false, bounceable: true }),
+      escrow: V3_MAINNET_ESCROW.toString({ testOnly: false, bounceable: true }),
+      enabled: Deno.env.get("V3_MAINNET_LISTING_ENABLED") === "true",
+      isV3: true,
+    };
+  }
+  return {
+    marketplace: requireConfiguredAddress("MARKETPLACE_V2_ADDRESS"),
+    escrow: requireConfiguredAddress("NFT_ESCROW_V2_ADDRESS"),
+    enabled: config.enabled,
+    isV3: false,
+  };
+}
+
 Deno.serve(async (request: Request) => {
   const corsResponse = handleCors(request);
   if (corsResponse) return corsResponse;
@@ -194,18 +219,20 @@ Deno.serve(async (request: Request) => {
     }
 
     if (body.action === "next-listing-ids") {
-      const marketplace = requireConfiguredAddress("MARKETPLACE_V2_ADDRESS");
-      const escrow = requireConfiguredAddress("NFT_ESCROW_V2_ADDRESS");
+      const config = listingConfiguration();
+      const { marketplace, escrow } = config;
       const [
         nextProductId,
         nextQueryId,
         escrowConfigured,
         treasuryConfigured,
+        coordinatorConfigured,
       ] = await Promise.all([
         runGetMethod(marketplace, "nextProductIdV2"),
         runGetMethod(marketplace, "nextQueryIdV2"),
         runGetMethod(marketplace, "escrowConfiguredV2"),
         runGetMethod(marketplace, "treasuryConfiguredV2"),
+        config.isV3 ? runGetMethod(marketplace, "marketplaceReserveCoordinatorConfiguredV3") : Promise.resolve(-1n),
       ]);
 
       if (
@@ -221,14 +248,16 @@ Deno.serve(async (request: Request) => {
         next_query_id: nextQueryId.toString(),
         marketplace_address: marketplace,
         escrow_address: escrow,
-        escrow_configured: escrowConfigured === 1n,
-        treasury_configured: treasuryConfigured === 1n,
-        listing_enabled: Deno.env.get("MARKETPLACE_V2_LISTING_ENABLED") === "true",
+        escrow_configured: escrowConfigured === -1n,
+        treasury_configured: treasuryConfigured === -1n,
+        listing_enabled: config.enabled && escrowConfigured === -1n && treasuryConfigured === -1n && coordinatorConfigured === -1n,
+        chain_version: config.isV3 ? "v3-mainnet" : "v2-mainnet",
       });
     }
 
     if (body.action === "escrow-registration") {
-      const escrow = requireConfiguredAddress("NFT_ESCROW_V2_ADDRESS");
+      const config = listingConfiguration();
+      const { escrow } = config;
       if (
         typeof body.query_id !== "string" ||
         !/^[0-9]{1,20}$/.test(body.query_id)
@@ -248,7 +277,7 @@ Deno.serve(async (request: Request) => {
       );
 
       if (escrowId === 0n) {
-        return jsonResponse({ success: true, registered: false, escrow_id: "0", listing_enabled: Deno.env.get("MARKETPLACE_V2_LISTING_ENABLED") === "true" });
+        return jsonResponse({ success: true, registered: false, escrow_id: "0", listing_enabled: config.enabled });
       }
 
       const recordCell = await runGetMethodCell(
@@ -283,7 +312,7 @@ Deno.serve(async (request: Request) => {
         record_matches: matches,
         escrow_id: escrowId.toString(),
         record_status: record.status,
-        listing_enabled: Deno.env.get("MARKETPLACE_V2_LISTING_ENABLED") === "true",
+        listing_enabled: config.enabled,
       });
     }
 

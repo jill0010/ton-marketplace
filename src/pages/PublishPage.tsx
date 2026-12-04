@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { TonConnectButton, useTonConnectUI } from "@tonconnect/ui-react";
+import { Address } from "@ton/core";
 import {
   buildNftEscrowTransferPayload,
   buildPublishProductV2Payload,
@@ -12,6 +13,9 @@ import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage.ts"
 import { GramTokenMark } from "../components/GramTokenMark";
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet.ts";
+
+const PRODUCTION_V3_MARKETPLACE = Address.parse("EQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-B8H");
+const PRODUCTION_V3_ESCROW = Address.parse("EQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvIms");
 
 type NftAsset = {
   address: string;
@@ -275,6 +279,13 @@ export function PublishPage() {
     pending: PendingListing,
     requestId = ++publishRequestRef.current,
   ) {
+    // Never resume a legacy/unsupported NFT listing into the new production V3 Escrow.
+    if (pending.asset.type !== "gift" ||
+        !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
+        !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) {
+      setPublishError("当前商品不符合 V3 主网上架条件。未发送任何钱包交易。");
+      return;
+    }
     if (!isWalletVerified || walletVerification?.address !== pending.sellerWallet ||
         tonConnectUI.wallet?.account.address !== pending.sellerWallet ||
         tonConnectUI.wallet?.account.chain !== "-239") {
@@ -615,6 +626,9 @@ export function PublishPage() {
     setListingMessage(t("Checking Marketplace V2 deployment readiness…", "正在检查 Marketplace V2 部署状态……"));
 
     try {
+      if (selectedAsset.type !== "gift") {
+        throw new Error(t("Only verified Fragment gifts are currently supported by the deployed V3 escrow.", "当前已部署的 V3 托管合约仅支持已验证的 Fragment 收藏礼物，用户名及匿名号码暂不支持上架。"));
+      }
       await ensureAnonymousSession();
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
         "marketplace-v2-state",
@@ -625,6 +639,10 @@ export function PublishPage() {
           typeof state.escrow_address !== "string" || typeof state.next_product_id !== "string" ||
           typeof state.next_query_id !== "string") {
         throw new Error(typeof state?.error === "string" ? state.error : "Marketplace V2 mainnet contracts are not configured.");
+      }
+      if (!Address.parse(state.marketplace_address).equals(PRODUCTION_V3_MARKETPLACE) ||
+          !Address.parse(state.escrow_address).equals(PRODUCTION_V3_ESCROW)) {
+        throw new Error("上架接口返回的合约不是已部署的生产 V3 Marketplace 和 Escrow。未发送钱包交易。");
       }
       if (state.listing_enabled !== true) {
         throw new Error(t("Marketplace V2 NFT listing is paused until deployment and testnet rehearsal are approved.", "Marketplace V2 尚未完成部署及测试网验收，NFT 上架仍处于关闭状态。"));

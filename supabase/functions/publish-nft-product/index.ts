@@ -212,9 +212,14 @@ Deno.serve(async (req: Request) => {
     const publishable = Deno.env.get("SUPABASE_ANON_KEY") ??
       JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}").default;
     const secret = serviceKey();
-    const apiKey = Deno.env.get("TONCENTER_API_KEY");
-    const marketplaceValue = Deno.env.get("MARKETPLACE_V2_ADDRESS");
-    const escrowValue = Deno.env.get("NFT_ESCROW_V2_ADDRESS");
+    const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
+    const configuredV3 = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
+    const usingV3 = Boolean(configuredV3);
+    const marketplaceValue = configuredV3 || Deno.env.get("MARKETPLACE_V2_ADDRESS");
+    const escrowValue = usingV3 ? "EQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvIms" : Deno.env.get("NFT_ESCROW_V2_ADDRESS");
+    if (usingV3 && !Address.parse(configuredV3!).equals(Address.parse("EQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-B8H"))) {
+      return reply({ success: false, code: "V3_MAINNET_BINDING_MISMATCH", error: "Configured V3 Marketplace does not match the verified deployment." }, 503, origin);
+    }
     if (!url || !publishable || !secret || !apiKey || !marketplaceValue || !escrowValue) {
       return reply({ success: false, code: "MARKETPLACE_V2_NOT_CONFIGURED", error: "Marketplace V2 mainnet contracts are not configured; NFT listings remain disabled." }, 503, origin);
     }
@@ -490,13 +495,15 @@ Deno.serve(async (req: Request) => {
 
     const { data: existing, error: existingError } = await admin
       .from("products")
-      .select("id, seller_wallet_raw, marketplace_product_id")
+      .select("id, seller_wallet_raw, marketplace_product_id, marketplace_contract_address")
       .eq("nft_item_address", nftRaw)
       .maybeSingle();
     if (existingError) throw existingError;
     if (existing) {
       if (existing.seller_wallet_raw === sellerRaw &&
-          String(existing.marketplace_product_id) === productId.toString()) {
+          String(existing.marketplace_product_id) === productId.toString() &&
+          typeof existing.marketplace_contract_address === "string" &&
+          Address.parse(existing.marketplace_contract_address).equals(marketplace)) {
         return reply({ success: true, alreadyListed: true, product: { id: existing.id } }, 200, origin);
       }
       return reply({ success: false, code: "NFT_ALREADY_LISTED", error: "This NFT Item already has a marketplace product record." }, 409, origin);
@@ -513,6 +520,11 @@ Deno.serve(async (req: Request) => {
         currency: "GRAM",
         image_url: imageUrl,
         status: "listed",
+        delivery_mode: "escrow",
+        product_metadata: usingV3 ? {
+          v3_mainnet_product_id: productId.toString(),
+          v3_mainnet_marketplace_address: marketplace.toString({ testOnly: false, bounceable: true }),
+        } : {},
         seller_wallet_raw: sellerRaw,
         nft_item_address: nftRaw,
         collection_address: collectionRaw,
