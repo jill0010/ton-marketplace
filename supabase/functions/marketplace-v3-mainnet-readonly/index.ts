@@ -82,7 +82,7 @@ Deno.serve(async (req: Request) => {
       return reply(origin, 503, { success: false, error: "V3 Mainnet RPC is not configured" });
     }
     const marketplace = Address.parse(configured);
-    if (configured.startsWith("k") || configured.startsWith("0Q")) {
+    if (/^(k|0Q)/.test(configured)) {
       return reply(origin, 503, { success: false, error: "Mainnet Marketplace address must not use a Testnet prefix" });
     }
     if (marketplace.workChain !== 0) throw new Error("Invalid configured Mainnet contract");
