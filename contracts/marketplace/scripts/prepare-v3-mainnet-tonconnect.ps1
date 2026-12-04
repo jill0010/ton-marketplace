@@ -14,15 +14,7 @@ if ((@($required | ForEach-Object { [Environment]::GetEnvironmentVariable($_, "P
   throw "Validator public keys must be distinct."
 }
 $nonce = [Environment]::GetEnvironmentVariable("V3_MAINNET_DEPLOYMENT_NONCE", "Process")
-if ([string]::IsNullOrWhiteSpace($nonce) -or $nonce -notmatch '^[0-9]+
-Write-Host "MAINNET -239; deployer $env:V3_MAINNET_DEPLOYER_ADDRESS; treasury $env:PLATFORM_TREASURY_ADDRESS"
-Write-Host "This will send REAL mainnet deployment transactions and incur TON fees."
-$approval = Read-Host 'Type DEPLOY MAINNET to start TonConnect signing'
-if ($approval -cne 'DEPLOY MAINNET') { throw "Deployment cancelled; no deployment command started." }
-$env:V3_MAINNET_DEPLOY_APPROVED = "true"
-acton script scripts/deploy-v3-mainnet.tolk --net mainnet --tonconnect
-if ($LASTEXITCODE -ne 0) { throw "Deployment script failed (exit $LASTEXITCODE). Inspect on-chain state before retrying." }
-) {
+if ([string]::IsNullOrWhiteSpace($nonce) -or $nonce -notmatch '^[0-9]+$') {
   throw "V3_MAINNET_DEPLOYMENT_NONCE must be explicitly set to the nonce in the successful offline StateInit release artifact."
 }
 $nonceNumber = [System.Numerics.BigInteger]::Parse($nonce)
