@@ -785,6 +785,31 @@ export function ProductPage() {
     }
   }
 
+  function pendingMainnetPurchaseKey() {
+    const wallet = tonConnectUI.wallet
+    const metadata = product?.productMetadata ?? {}
+    const productId = metadata.v3_mainnet_product_id
+    const address = metadata.v3_mainnet_marketplace_address
+    if (!wallet || wallet.account.chain !== "-239" ||
+        (typeof productId !== "string" && typeof productId !== "number") ||
+        (typeof productId === "number" && !Number.isSafeInteger(productId)) ||
+        !/^[1-9][0-9]{0,19}$/.test(String(productId)) ||
+        BigInt(String(productId)) > 0xffff_ffff_ffff_ffffn ||
+        typeof address !== "string" || !address.trim()) return null
+    try {
+      const contract = Address.parseFriendly(address)
+      const buyer = Address.parse(wallet.account.address)
+      if (contract.isTestOnly || contract.address.workChain !== 0 ||
+          buyer.workChain !== 0 ||
+          (product?.marketplaceContractAddress &&
+           !Address.parse(product.marketplaceContractAddress).equals(contract.address))) return null
+      return [
+        "v3-mainnet-purchase-attempt-v1", contract.address.toRawString(),
+        BigInt(String(productId)).toString(10), buyer.toRawString()
+      ].join(":")
+    } catch { return null }
+  }
+
   async function submitV3MainnetPurchase() {
     // The server release gate is checked again at click-time and immediately
     // before wallet submission. Cached previews do not authorize payment.
@@ -823,10 +848,8 @@ export function ProductPage() {
           Math.floor(Date.now() / 1000) + 15 >= request.validUntil) {
         throw new Error("Mainnet purchase state changed; no wallet request was sent")
       }
-      const lockKey = [
-        "v3-mainnet-purchase-attempt-v1", Address.parse(contract).toRawString(),
-        productId.toString(), Address.parse(request.from).toRawString()
-      ].join(":")
+      const lockKey = pendingMainnetPurchaseKey()
+      if (!lockKey) throw new Error("Connected Mainnet buyer or product binding changed")
       if (window.localStorage.getItem(lockKey)) {
         throw new Error("This wallet has already attempted this purchase. Check chain order status; do not pay again.")
       }
@@ -893,11 +916,15 @@ export function ProductPage() {
       const observation = await readV3MainnetProductOrder(productId, mainnetAddress)
       if (observationEpoch !== v3ObservationEpoch.current) return
       if (observation.orderId === null) {
-        setV3MainnetOrderWatching(false)
-        setV3MainnetOrderMessage(t(
-          "No on-chain order is recorded for this Mainnet listing. This read-only result does not authorize payment.",
-          "主网链上尚无关联订单。本次只读查询不构成付款授权。"
-        ))
+        // A wallet may have accepted a request whose transaction has not yet
+        // reached the Marketplace. Continue observing instead of silently
+        // stopping or suggesting that the customer should pay a second time.
+        const pendingKey = pendingMainnetPurchaseKey()
+        const locallyPending = pendingKey !== null && window.localStorage.getItem(pendingKey) !== null
+        setV3MainnetOrderWatching(locallyPending)
+        setV3MainnetOrderMessage(locallyPending
+          ? t("The previous Mainnet purchase attempt is awaiting chain indexing. Do not pay again; this page will keep checking.", "此前的主网购买请求仍待链上索引。请勿重复付款，此页面将继续查询。")
+          : t("No on-chain order is recorded for this Mainnet listing. This read-only result does not authorize payment.", "主网链上尚无关联订单。本次只读查询不构成付款授权。"))
         return
       }
       const status = observation.productStatus?.toString() ?? "unknown"
@@ -984,6 +1011,20 @@ export function ProductPage() {
   // Only the mounted customer page polls. This never signs, pays, or dispatches
   // transactions; a page navigation or wallet change cancels the watch.
   v3MainnetRefresh.current = readV3MainnetOrderStatus
+  // Restore monitoring after a page reload or wallet reconnect. This only
+  // reads chain state and never resubmits a wallet transaction.
+  useEffect(() => {
+    if (!product || !walletAddress) return
+    const key = pendingMainnetPurchaseKey()
+    if (!key) return
+    try {
+      if (window.localStorage.getItem(key) === null) return
+      setV3MainnetOrderWatching(true)
+      void v3MainnetRefresh.current()
+    } catch {
+      // Storage is optional, not payment authorization.
+    }
+  }, [id, product, walletAddress, tonConnectUI.wallet?.account.chain])
   useEffect(() => {
     if (!v3MainnetOrderWatching) return
     const poll = window.setInterval(() => {

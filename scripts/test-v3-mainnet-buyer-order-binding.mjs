@@ -36,3 +36,12 @@ test("S09 customer checkout release is server-gated and checked before wallet su
  assert.match(page,/release\.checkout_enabled !== true/);
  assert.match(page,/!v3MainnetReleaseRef\.current/);
 });
+
+test("S09 buyer order monitoring survives refresh and awaits chain indexing without paying again",()=>{
+ assert.match(page,/function pendingMainnetPurchaseKey\(\)/);
+ assert.match(page,/window\.localStorage\.getItem\(key\) === null/);
+ assert.match(page,/void v3MainnetRefresh\.current\(\)/);
+ assert.match(page,/setV3MainnetOrderWatching\(locallyPending\)/);
+ assert.match(page,/Do not pay again; this page will keep checking/);
+ assert.match(page,/const lockKey = pendingMainnetPurchaseKey\(\)/);
+});
