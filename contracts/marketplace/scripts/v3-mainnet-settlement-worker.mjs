@@ -159,9 +159,15 @@ export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.f
   // Revalidate historical signatures inside the original short window.
   // This read-only snapshot never renews submission eligibility.
   const observedNow=now();
-  if(!Number.isSafeInteger(observedNow)||!Number.isSafeInteger(record.expiresAt)||
-     record.expiresAt<=0)throw Error("Invalid Mainnet historical validity");
-  const historicalTime=Math.min(observedNow,record.expiresAt-121);
+  // Stored expiry is serialized as a decimal string, not a JS number.
+  // Bound the historical replay to the original signed interval.
+  if(!Number.isSafeInteger(observedNow)||
+     typeof record.expiresAt!=="string"||
+     !/^[1-9][0-9]{0,19}$/.test(record.expiresAt)||
+     BigInt(record.expiresAt)>BigInt(Number.MAX_SAFE_INTEGER)||
+     Number(record.expiresAt)<=121)
+   throw Error("Invalid Mainnet historical validity");
+  const historicalTime=Math.min(observedNow,Number(record.expiresAt)-121);
   const checked=inspectMainnetPreparedRecord(record,config,historicalTime);
   if(checked.statementHash!==statementHash)throw Error("Mainnet statement file identity conflict");
   const lockPath=join(out,"order-"+checked.orderKey+".preparing");
