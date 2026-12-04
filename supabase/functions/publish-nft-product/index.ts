@@ -66,8 +66,8 @@ function parseStackNumber(entry: unknown): bigint {
 }
 
 async function runGetMethod(address: string, method: string, stack: unknown[] = []) {
-  const apiKey = Deno.env.get("TONCENTER_API_KEY");
-  if (!apiKey) throw new Error("TONCENTER_API_KEY is not configured");
+  const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
+  if (!apiKey) throw new Error("TONCenter Mainnet API key is not configured");
   const response = await fetch(TONCENTER_BASE + "/runGetMethod", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
@@ -85,8 +85,8 @@ async function runGetMethod(address: string, method: string, stack: unknown[] = 
 }
 
 async function runGetMethodCell(address: string, method: string, stack: unknown[] = []): Promise<Cell> {
-  const apiKey = Deno.env.get("TONCENTER_API_KEY");
-  if (!apiKey) throw new Error("TONCENTER_API_KEY is not configured");
+  const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
+  if (!apiKey) throw new Error("TONCenter Mainnet API key is not configured");
   const response = await fetch(TONCENTER_BASE + "/runGetMethod", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-API-Key": apiKey },

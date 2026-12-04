@@ -123,6 +123,19 @@ jobs:
       - name: Build
         run: acton build
 
+      - name: Compile S09 Mainnet gift configuration script (no signer, no transaction)
+        shell: bash
+        env:
+          V3_MAINNET_COLLECTION_CONFIG_APPROVED: "false"
+        run: |
+          set -euo pipefail
+          if acton script scripts/configure-v3-mainnet-gift-collections.tolk --net testnet > "$RUNNER_TEMP/mainnet-gift-compile.log" 2>&1; then
+            echo "::error::Mainnet configuration should fail closed without explicit approval."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/mainnet-gift-compile.log"
+          grep -Eq '401|custom THROW' "$RUNNER_TEMP/mainnet-gift-compile.log"
+
       - name: Rehearse Testnet fixture custody listing
         env:
           TESTNET_FIXTURE_ENABLED: "true"
