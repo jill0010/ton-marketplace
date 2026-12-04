@@ -311,3 +311,61 @@ test("S09 Mainnet settlement cycle preserves orders when progress database is te
   assert.equal(result.mayBroadcast,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 Mainnet worker refuses submission without separate production release",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-submit-disabled-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  let attempted=0;
+  await assert.rejects(synchronizeMainnetSettlementCycle({
+   config,relayCall,saveRecord:store,prepareRecord:hash=>queue.prepare(hash),
+   now,listProgress:()=>[],submitPrepared:()=>{attempted++;},
+   releaseApproved:false
+  }),/explicit release/);
+  assert.equal(attempted,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 released worker submits only prepared orders and mirrors resulting unfinalized progress",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-submit-cycle-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const snapshots=()=>listMainnetSettlementProgress(dir,{config,now:()=>now});
+  const submitted=[];
+  const published=[];
+  const result=await synchronizeMainnetSettlementCycle({
+   config,relayCall,saveRecord:store,prepareRecord:hash=>queue.prepare(hash),
+   now,listProgress:snapshots,releaseApproved:true,
+   submitPrepared:hash=>{
+    submitted.push(hash);
+    const original=snapshots()[0];
+    assert.equal(original.stage,"prepared_only");
+    const record=JSON.parse(readFileSync(join(dir,hash+".json"),"utf8"));
+    const checked=inspectMainnetPreparedRecord(record,config,now);
+    const prefix=join(dir,"order-"+checked.orderKey);
+    writeFileSync(prefix+".submitting",JSON.stringify({
+     networkGlobalId:-239,marketplace:checked.marketplace,
+     vault:checked.vault,orderId:checked.orderId,
+     statementHash:hash,stage:"uncertain-submission",mayBroadcast:false
+    }),{flag:"wx",mode:0o600});
+    return {submitted:false};
+   },
+   publishProgress:async state=>published.push(state.stage)
+  });
+  assert.deepEqual(submitted,[id]);
+  assert.equal(result.submitted,1);
+  assert.equal(result.submissionUncertain,0);
+  assert.deepEqual(published,["submission_uncertain"]);
+  assert.equal(result.orderProgress[0].finalized,false);
+  assert.equal(result.mayBroadcast,false);
+  const again=await synchronizeMainnetSettlementCycle({
+   config,relayCall,saveRecord:store,prepareRecord:hash=>queue.prepare(hash),
+   now,listProgress:snapshots,releaseApproved:true,
+   submitPrepared:()=>{throw Error("must not resubmit an uncertain order");}
+  });
+  assert.equal(again.submitted,0);
+  assert.equal(again.orderProgress[0].stage,"submission_uncertain");
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

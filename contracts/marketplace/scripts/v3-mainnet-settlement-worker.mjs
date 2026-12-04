@@ -352,14 +352,37 @@ export function createMainnetProgressPublisher({
 // intentionally NOT invoked here; an assembled 3/3 quorum is not payment.
 export async function synchronizeMainnetSettlementCycle({
  config,relayCall,saveRecord,prepareRecord,
- listProgress,publishProgress,now=Math.floor(Date.now()/1000)
+ listProgress,publishProgress,submitPrepared=null,
+ releaseApproved=false,now=Math.floor(Date.now()/1000)
 }={}){
  if(typeof listProgress!=="function")throw Error("Mainnet progress snapshot required");
  if(publishProgress!==null&&publishProgress!==undefined&&typeof publishProgress!=="function")
   throw Error("Invalid Mainnet progress publisher");
+ if(submitPrepared!==null&&typeof submitPrepared!=="function")
+  throw Error("Invalid Mainnet settlement submission adapter");
+ // Production submission is a separately approved action: the ordinary
+ // assembly service never sends a transaction, even if a caller accidentally
+ // passes a submission function without the explicit release flag.
+ if(submitPrepared!==null&&releaseApproved!==true)
+  throw Error("Mainnet settlement submission requires explicit release");
  const assembly=await assembleMainnetReadyOnce({
   config,relayCall,saveRecord,prepareRecord,now
  });
+ const pending=listProgress();
+ if(!Array.isArray(pending))throw Error("Invalid Mainnet order progress batch");
+ let submitted=0,submissionUncertain=0;
+ if(submitPrepared!==null){
+  // Order-level durable locks inside the submitter prevent repeats across
+  // restarts; only a previously prepared quorum is eligible for submission.
+  for(const progress of pending){
+   if(progress?.stage!=="prepared_only")continue;
+   try{submitPrepared(progress.statementHash);submitted++;}
+   catch(error){
+    submissionUncertain++;
+    console.error("Mainnet settlement submission needs reconciliation:",error.message);
+   }
+  }
+ }
  const snapshots=listProgress();
  if(!Array.isArray(snapshots))throw Error("Invalid Mainnet order progress batch");
  let published=0,delayed=0;
@@ -372,8 +395,9 @@ export async function synchronizeMainnetSettlementCycle({
    }
   }
  }
- return Object.freeze({...assembly,progressPublished:published,
-  progressDelayed:delayed,orderProgress:snapshots,mayBroadcast:false});
+ return Object.freeze({...assembly,submitted,submissionUncertain,
+  progressPublished:published,progressDelayed:delayed,
+  orderProgress:snapshots,mayBroadcast:false});
 }
 export function listMainnetSettlementProgress(out,{config,now=()=>Math.floor(Date.now()/1000)}={}){
  privateMainnetStoreDirectory(out);
@@ -434,8 +458,29 @@ async function main(){
  // One resident service now assembles and prepares verified orders with
  // durable per-order locks. No separate service and no wallet broadcasts.
  const queue=createMainnetSubmissionQueue(out,{config});
- const statusSnapshot=createMainnetSettlementStatusSnapshot(out,{config});
- // This service remains a local assembly-only process by default.
+ // Production settlement requires a separate explicit operator release,
+ // a pinned sender, and the existing immutable per-order submission locks.
+ // A partially configured release always fails closed before polling.
+ const settlementRelease=env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED==="true";
+ if(!settlementRelease&&env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!==undefined&&
+    env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!=="false")
+  throw Error("Invalid Mainnet settlement release flag");
+ const submissionSettings=[
+  env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
+  env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER
+ ];
+ if(!settlementRelease&&submissionSettings.some(Boolean))
+  throw Error("Mainnet settlement submitter configured without release");
+ if(settlementRelease&&submissionSettings.some(value=>!value))
+  throw Error("Incomplete Mainnet settlement submitter configuration");
+ const submitPrepared=settlementRelease?createMainnetSettlementSubmitter(out,{
+  config:{...config,mode:"mainnet-submit"},
+  actonBinary:env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
+  authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
+  releaseApproved:true
+ }):null;
+ // This service stays assembly-only unless a separate operator release
+ // explicitly activates the settlement submission adapter.
  // Operator-configured read-only progress publishing uses its own token.
  const hasProgressConfig=Boolean(env.V3_MAINNET_RECONCILE_URL ||
    env.V3_MAINNET_SUPABASE_ANON_KEY || env.V3_MAINNET_RECONCILE_TOKEN_FILE);
@@ -465,7 +510,7 @@ async function main(){
    const result=await synchronizeMainnetSettlementCycle({
     config,relayCall,saveRecord:store,prepareRecord:id=>queue.prepare(id),
     listProgress:()=>listMainnetSettlementProgress(out,{config}),
-    publishProgress
+    publishProgress,submitPrepared,releaseApproved:settlementRelease
    });
    console.log(JSON.stringify({networkGlobalId:-239,...result,
     orders:result.orderProgress}));
