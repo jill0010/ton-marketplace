@@ -87,8 +87,20 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
     // Only actual unindexed purchases should defer the historical scan.
     const head = await scanIndex(null);
     if (cursor === null) return head;
+    // Keep the historical cursor while current purchases are catching up.
+    // A fresh scan must be allowed to keep closing new customer orders.
     if (head.pendingBacklog === true) return {...head, nextEndLt: cursor};
     const historical = await scanIndex(cursor);
+    // Never replace a pending historical cursor with a null page boundary:
+    // the endpoint explicitly reports backlog when it cannot advance.
+    if (historical.pendingBacklog && historical.nextEndLt === null)
+      return {...historical,
+        scanned: historical.scanned + head.scanned,
+        inserted: historical.inserted + head.inserted,
+        receipts: historical.receipts + head.receipts,
+        sold: (historical.sold ?? 0) + (head.sold ?? 0),
+        nextEndLt: cursor,
+      };
     return {...historical,
       scanned: historical.scanned + head.scanned,
       inserted: historical.inserted + head.inserted,

@@ -228,3 +228,28 @@ test("S09 historic order discovery refuses symlink staging file instead of follo
   assert.equal(readFileSync(target,"utf8"),"900\n");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 historical purchase backlog retains its cursor while live buyer orders stay responsive",async()=>{
+ const calls=[];
+ const result=await reconcileMainnetOnce({url,anonKey,token,cursor:"1200000",fetcher:async(endpoint,opts)=>{
+  if(endpoint.endsWith("/admin-index-v3-mainnet-orders")){
+   const request=JSON.parse(opts.body);calls.push(request);
+   if(request.end_lt===undefined) return {ok:true,json:async()=>({
+    success:true,scanned:2,inserted:1,receipts:1,sold:1,
+    pendingBacklog:false,pageLimited:false,nextEndLt:null,maySign:false,mayBroadcast:false
+   })};
+   return {ok:true,json:async()=>({
+    success:true,scanned:5,inserted:5,receipts:5,sold:1,
+    pendingBacklog:true,pageLimited:true,nextEndLt:null,maySign:false,mayBroadcast:false
+   })};
+  }
+  return {ok:true,json:async()=>({success:true,scanned:1,found:1,persisted:1,
+   maySign:false,mayBroadcast:false})};
+ }});
+ assert.deepEqual(calls,[{mode:"index"},{mode:"index",end_lt:"1200000"}]);
+ assert.equal(result.nextEndLt,"1200000");
+ assert.equal(result.ordersCreated,6);
+ assert.equal(result.listingsClosed,2);
+ assert.equal(result.persisted,1);
+ assert.equal(result.mayBroadcast,false);
+});
