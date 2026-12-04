@@ -11,10 +11,14 @@ export type Product = {
   title: string
   subtitle: string
   priceTon: number
+  priceTonExact: string
   currency: ProductCurrency
   deliveryMode: DeliveryMode
   imageUrl?: string | null
   productMetadata?: Record<string, unknown>
+  marketplaceContractAddress?: string | null
+  marketplaceProductId?: string | null
+  nftItemAddress?: string | null
   status: "listed"
   listingMode?: ListingMode
   auctionEndsAt?: string | null

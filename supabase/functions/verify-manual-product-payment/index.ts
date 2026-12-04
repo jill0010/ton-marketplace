@@ -2,6 +2,9 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { Address, Cell } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { authenticateVerifiedWallet } from "./shared/auth.ts";
+import { isOrderOwnedByVerifiedWallet } from "./shared/order-identity.ts";
+import { validPaymentWindow, paymentIsWithinWindow } from "./shared/payment-window.ts";
+import { validHistoryPage } from "./shared/history-integrity.ts";
 
 const ALLOWED_ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "http://localhost:5173"]);
 const TONCENTER_URL = "https://toncenter.com/api/v2/getTransactions";
@@ -73,7 +76,7 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const orderId = typeof body?.order_id === "string" ? body.order_id : "";
-    if (!/^[0-9a-f-]{36}$/i.test(orderId)) return reply({ success: false, error: "Invalid order ID" }, 400, origin);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(orderId)) return reply({ success: false, error: "Invalid order ID" }, 400, origin);
 
     const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: order, error: orderError } = await admin.from("manual_product_orders")
@@ -82,9 +85,12 @@ Deno.serve(async (req: Request) => {
       .eq("buyer_user_id", wallet.userId)
       .eq("buyer_wallet_raw", wallet.walletAddress)
       .maybeSingle();
-    if (orderError || !order) return reply({ success: false, error: "Order not found for this verified wallet" }, 404, origin);
+    if (orderError || !order || !isOrderOwnedByVerifiedWallet(order, wallet)) return reply({ success: false, error: "Order not found for this verified wallet" }, 404, origin);
 
     if (order.status === "payment_confirmed" || order.status === "delivery_pending" || order.status === "delivered") {
+      if (typeof order.payment_tx_hash !== "string" || !/^[0-9a-f]{64}$/i.test(order.payment_tx_hash)) {
+        return reply({ success: false, code: "PAYMENT_EVIDENCE_MISSING", error: "This order is marked paid but has no valid on-chain transaction hash. Contact support for manual reconciliation." }, 409, origin);
+      }
       return reply({ success: true, paymentVerified: true, orderNo: order.order_no, txHash: order.payment_tx_hash, alreadyVerified: true }, 200, origin);
     }
     if (order.status !== "awaiting_payment") return reply({ success: false, error: "This order is not awaiting payment" }, 409, origin);
@@ -92,7 +98,9 @@ Deno.serve(async (req: Request) => {
 
     const createdAt = Date.parse(order.created_at);
     const expiresAt = Date.parse(order.expires_at);
-    if (!Number.isFinite(createdAt) || !Number.isFinite(expiresAt)) return reply({ success: false, error: "Order payment timestamps are invalid" }, 409, origin);
+    if (!validPaymentWindow(order.created_at, order.expires_at)) {
+      return reply({ success: false, code: "INVALID_PAYMENT_WINDOW", error: "Order payment timestamps are inconsistent. Contact support for manual reconciliation." }, 409, origin);
+    }
     const orderExpired = Date.now() > expiresAt;
 
     const receiverRaw = Address.parse(order.payment_address).toRawString();
@@ -101,6 +109,10 @@ Deno.serve(async (req: Request) => {
     const transactions: Record<string, unknown>[] = [];
     let cursorLt = "";
     let cursorHash = "";
+    let scanReachedOrderStart = false;
+    let scanIntegrityValid = true;
+    const seenTransactionIds = new Set<string>();
+    let previousPageOldestUtime = Number.POSITIVE_INFINITY;
 
     for (let page = 0; page < 5; page += 1) {
       const params = new URLSearchParams({ address: order.payment_address, limit: "100" });
@@ -116,17 +128,36 @@ Deno.serve(async (req: Request) => {
       const result = await response.json();
       if (result?.ok !== true || !Array.isArray(result?.result)) return reply({ success: false, error: "TON Mainnet returned an invalid transaction response." }, 502, origin);
       const rows = result.result as Record<string, unknown>[];
-      if (!rows.length) break;
+      if (!rows.length) { scanReachedOrderStart = true; break; }
+      // Normalize Toncenter base64 or hex transaction hashes before checking
+      // pagination integrity. Reject malformed pages without mutating seen IDs.
+      const normalizedRows = rows.map((tx) => {
+        const id = tx.transaction_id as Record<string, unknown> | null;
+        return { utime: tx.utime, transaction_id: { lt: id?.lt, hash: hashHex(id?.hash) } };
+      });
+      const integrity = validHistoryPage(normalizedRows, previousPageOldestUtime, seenTransactionIds);
+      if (!integrity.valid) {
+        scanIntegrityValid = false;
+        break;
+      }
+      previousPageOldestUtime = integrity.oldestUtime;
       transactions.push(...rows);
       const oldest = rows[rows.length - 1];
       const timestamp = Number(oldest.utime) * 1000;
-      if (!Number.isFinite(timestamp) || timestamp < createdAt - 120000) break;
+      if (!Number.isFinite(timestamp)) { scanIntegrityValid = false; break; }
+      if (timestamp < createdAt - 120000) { scanReachedOrderStart = true; break; }
       const id = oldest.transaction_id as Record<string, unknown> | null;
       const nextLt = String(id?.lt ?? "");
       const nextHash = String(id?.hash ?? "");
-      if (!nextLt || !nextHash || (nextLt === cursorLt && nextHash === cursorHash)) break;
+      if (!nextLt || !nextHash || (nextLt === cursorLt && nextHash === cursorHash)) { scanIntegrityValid = false; break; }
       cursorLt = nextLt;
       cursorHash = nextHash;
+    }
+
+    // Reject incomplete or inconsistent history even if a candidate payment
+    // appeared earlier: confirmation must be based on a trustworthy scan.
+    if (!scanIntegrityValid || !scanReachedOrderStart) {
+      return reply({ success: false, code: "PAYMENT_HISTORY_INCOMPLETE", error: "Transaction history did not safely cover the full order window. Payment confirmation is paused pending reconciliation." }, 503, origin);
     }
 
     let match: { hash: string; timestamp: number } | null = null;
@@ -146,7 +177,7 @@ Deno.serve(async (req: Request) => {
       const memo = typeof msgData?.body === "string" ? decodeComment(msgData.body) : null;
       if (memo !== order.order_no) continue;
       const timestamp = Number(tx.utime) * 1000;
-      if (!Number.isFinite(timestamp) || timestamp < createdAt - 120000 || timestamp > expiresAt) continue;
+      if (!paymentIsWithinWindow(timestamp, order.created_at, order.expires_at)) continue;
       const description = tx.description as Record<string, unknown> | null;
       const compute = description?.compute_ph as Record<string, unknown> | null;
       const action = description?.action as Record<string, unknown> | null;
@@ -158,54 +189,40 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!match) {
+      if (!scanReachedOrderStart || !scanIntegrityValid) {
+        return reply({ success: false, code: "PAYMENT_HISTORY_INCOMPLETE", error: "The payment history scan did not cover the full order window. The reservation remains locked pending further verification." }, 503, origin);
+      }
       if (orderExpired) {
-        await admin.from("manual_product_orders")
-          .update({ status: "cancelled", updated_at: new Date().toISOString() })
-          .eq("id", order.id)
-          .eq("status", "awaiting_payment");
-        await admin.from("manual_product_order_logs").insert({
-          order_id: order.id,
-          actor_id: wallet.userId,
-          action: "cancelled",
-          old_status: "awaiting_payment",
-          new_status: "cancelled",
-          note: "Payment window expired without a matching on-chain transfer.",
-        });
-        return reply({ success: false, code: "ORDER_EXPIRED", error: "No matching payment was found before the order expired. Create a new order to continue." }, 410, origin);
+        // A bounded transaction scan cannot prove that payment never arrived.
+        // Keep the reservation locked until a trusted reconciliation worker
+        // checks the full relevant chain history and resolves the order.
+        return reply({ success: false, code: "ORDER_EXPIRED_REVIEW_REQUIRED", error: "The payment window has expired. Automatic cancellation is disabled until on-chain reconciliation completes. Contact support with the order number." }, 409, origin);
       }
       return reply({ success: false, code: "PAYMENT_NOT_FOUND", error: "No confirmed TON Mainnet transfer matching this wallet, exact amount and unique order memo was found yet. Wait for confirmation and retry." }, 409, origin);
     }
 
-    const { data: duplicate, error: duplicateError } = await admin.from("manual_product_orders")
-      .select("id")
-      .eq("payment_tx_hash", match.hash)
-      .maybeSingle();
-    if (duplicateError) throw duplicateError;
-    if (duplicate && duplicate.id !== order.id) return reply({ success: false, error: "This transaction has already been used for another order." }, 409, origin);
-
     const paidAt = new Date(match.timestamp).toISOString();
-    const { data: updated, error: updateError } = await admin.from("manual_product_orders")
-      .update({ status: "payment_confirmed", payment_tx_hash: match.hash, paid_at: paidAt, updated_at: new Date().toISOString() })
-      .eq("id", order.id)
-      .eq("buyer_user_id", wallet.userId)
-      .eq("status", "awaiting_payment")
-      .select("id, order_no, status")
-      .maybeSingle();
-    if (updateError) throw updateError;
-    if (!updated) {
-      const { data: current } = await admin.from("manual_product_orders").select("status, payment_tx_hash").eq("id", order.id).maybeSingle();
-      if (current?.status !== "payment_confirmed") return reply({ success: false, error: "Payment was found but the order status could not be updated. Contact support with the order number." }, 500, origin);
-    } else {
-      const { error: logError } = await admin.from("manual_product_order_logs").insert({
-        order_id: order.id,
-        actor_id: wallet.userId,
-        action: "payment_verified",
-        old_status: "awaiting_payment",
-        new_status: "payment_confirmed",
-        note: "TON Mainnet payment automatically verified.",
-        metadata: { transaction_hash: match.hash, chain_timestamp: paidAt },
-      });
-      if (logError) console.error("Manual product payment audit insert failed", logError.message);
+    const { data: confirmation, error: confirmationError } = await admin.rpc(
+      "confirm_manual_product_payment_verified",
+      {
+        p_order_id: order.id,
+        p_buyer_user_id: wallet.userId,
+        p_transaction_hash: match.hash,
+        p_paid_at: paidAt,
+      },
+    );
+    if (confirmationError?.code === "23505") {
+      return reply({ success: false, code: "PAYMENT_ALREADY_CLAIMED", error: "This on-chain transaction has already been claimed by another order. Contact support with the order number." }, 409, origin);
+    }
+    if (confirmationError) throw confirmationError;
+    if (confirmation === "PAYMENT_ALREADY_CLAIMED" || confirmation === "PAYMENT_STATE_CONFLICT" || confirmation === "ORDER_NOT_FOUND") {
+      return reply({ success: false, code: confirmation, error: "Payment verification requires manual review due to an order state conflict." }, 409, origin);
+    }
+    if (confirmation !== "CONFIRMED" && confirmation !== "ALREADY_CONFIRMED") {
+      throw new Error("Unexpected atomic payment confirmation result");
+    }
+    if (confirmation === "ALREADY_CONFIRMED") {
+      return reply({ success: true, paymentVerified: true, orderNo: order.order_no, txHash: match.hash, alreadyVerified: true }, 200, origin);
     }
 
     const { data: productInfo } = await admin.from("products").select("name").eq("id", order.product_id).maybeSingle();

@@ -8,20 +8,29 @@ export type VerifiedWalletContext = {
   network: "-239";
 };
 
-export async function authenticateVerifiedWallet(
-  request: Request,
-): Promise<VerifiedWalletContext> {
-  const authorization = request.headers.get("Authorization");
+export function requireActiveWalletProof(expiresAt: string, now = Date.now()): void {
+  const timestamp = Date.parse(expiresAt);
+  if (!Number.isFinite(timestamp) || timestamp <= now) {
+    throw new Error("TON wallet proof expired; reconnect and verify the wallet");
+  }
+}
 
+export function requireBearerToken(request: Request): string {
+  const authorization = request.headers.get("Authorization");
   if (!authorization?.startsWith("Bearer ")) {
     throw new Error("Missing authorization token");
   }
-
   const token = authorization.slice(7).trim();
-
   if (!token) {
     throw new Error("Missing authorization token");
   }
+  return token;
+}
+
+export async function authenticateVerifiedWallet(
+  request: Request,
+): Promise<VerifiedWalletContext> {
+  const token = requireBearerToken(request);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -71,10 +80,7 @@ export async function authenticateVerifiedWallet(
       throw new Error("Canonical wallet identity mismatch");
     }
 
-    const proofExpiresAt = Date.parse(identity.proof_expires_at);
-    if (!Number.isFinite(proofExpiresAt) || proofExpiresAt <= Date.now()) {
-      throw new Error("TON wallet proof expired; reconnect and verify the wallet");
-    }
+    requireActiveWalletProof(identity.proof_expires_at);
 
     return {
       userId: user.id,

@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "scripts/test-marketplace-v3-preflight.mjs"
+      - "scripts/test-marketplace-v3-readonly-getter-contract.mjs"
+      - "supabase/functions/marketplace-v3-testnet-readonly/**"
+      - "supabase/functions/_shared/marketplace-v3-testnet-getter.*"
       - "scripts/check-marketplace-v2-customer-purchase-policy.mjs"
       - "scripts/check-marketplace-v2-order-mirror-truthfulness.mjs"
       - "supabase/functions/marketplace-v2-state/**"
@@ -96,10 +100,24 @@ jobs:
           node-version: 22.23.4
           cache: npm
 
-      - name: Setup Deno
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.6.4
+      - name: Install pinned Deno from npm registry
+        shell: bash
+        run: |
+          set -euo pipefail
+          # GitHub Release downloads used by setup-deno repeatedly return HTTP 504.
+          # The npm distribution supplies a platform-specific Deno binary.
+          for attempt in 1 2 3; do
+            if npm install --global --no-audit --no-fund deno@2.6.4; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Pinned Deno installation failed after three attempts"
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
+          deno --version
+          test "$(deno --version | head -n 1)" = "deno 2.6.4 (stable, release, x86_64-unknown-linux-gnu)" || deno --version | head -n 1 | grep -Eq '^deno 2\\.6\\.4([[:space:]]|$)'
 
       - name: Install locked dependencies
         run: npm ci
@@ -170,6 +188,21 @@ jobs:
 
       - name: Type-check admin Marketplace V2 payment verifier
         run: deno check --config supabase/functions/deno.json supabase/functions/admin-verify-marketplace-v2-payment/index.ts
+
+      - name: Test strict V3 Testnet getter decoding
+        run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-testnet-getter.test.ts
+
+      - name: Type-check V3 Testnet getter parser
+        run: deno check --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-testnet-getter.ts
+
+      - name: Type-check V3 Testnet read-only RPC Edge Function
+        run: deno check --config supabase/functions/deno.json supabase/functions/marketplace-v3-testnet-readonly/index.ts
+
+      - name: Test Marketplace V3 read-only getter API consistency
+        run: node --test scripts/test-marketplace-v3-readonly-getter-contract.mjs
+
+      - name: Test Marketplace V3 Testnet purchase preflight (no transactions)
+        run: node --test scripts/test-marketplace-v3-preflight.mjs
 
       - name: Build production frontend
         run: npm run build

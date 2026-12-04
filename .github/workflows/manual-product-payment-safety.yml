@@ -1,0 +1,43 @@
+name: Manual Product Payment Safety
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/create-manual-product-order/**"
+      - "supabase/functions/verify-manual-product-payment/**"
+      - "supabase/migrations/20261109010000_expire_unpaid_manual_product_orders.sql"
+      - "supabase/migrations/20261109020000_confirm_manual_product_payment_atomically.sql"
+      - "scripts/check-manual-product-payment-safety.mjs"
+      - ".github/workflows/manual-product-payment-safety.yml"
+  pull_request:
+    paths:
+      - "supabase/functions/create-manual-product-order/**"
+      - "supabase/functions/verify-manual-product-payment/**"
+      - "supabase/migrations/20261109010000_expire_unpaid_manual_product_orders.sql"
+      - "supabase/migrations/20261109020000_confirm_manual_product_payment_atomically.sql"
+      - "scripts/check-manual-product-payment-safety.mjs"
+      - ".github/workflows/manual-product-payment-safety.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  safety-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install locked npm dependencies for Deno node resolution
+        run: npm ci --ignore-scripts
+      - name: Check manual payment functions
+        run: |
+          deno check supabase/functions/create-manual-product-order/index.ts
+          deno check supabase/functions/verify-manual-product-payment/index.ts
+      - name: Test wallet proof expiry and TON address validation
+        run: deno test --allow-env supabase/functions/verify-manual-product-payment/auth_test.ts
+      - name: Assert fail-closed payment safety
+        run: node scripts/check-manual-product-payment-safety.mjs

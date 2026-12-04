@@ -1,0 +1,43 @@
+name: V3 Testnet Live Getter Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      marketplace_address:
+        description: "Deployed Marketplace V3 address (TON Testnet)"
+        required: true
+        default: "kQB9Q03obJYKG84bfXFrpL6OtUcX41z54A3m4LFGf_0a14D_"
+        type: string
+      product_id:
+        description: "ACTIVE listed Testnet product ID (fresh fixture 5)"
+        required: true
+        default: "5"
+        type: string
+      nft_item_address:
+        description: "NFT Item address bound to the ACTIVE listed product"
+        required: true
+        default: "kQCn2nYkDsCBBWqEDOBFwXtVhXtD7E1x6gIAQmbL8DZY1TDk"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  live-getters:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Verify real Testnet getter responses
+        env:
+          TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+          V3_TESTNET_MARKETPLACE_ADDRESS: ${{ inputs.marketplace_address }}
+          V3_TESTNET_PRODUCT_ID: ${{ inputs.product_id }}
+          V3_TESTNET_NFT_ITEM_ADDRESS: ${{ inputs.nft_item_address }}
+        run: node scripts/verify-v3-testnet-live-getters.mjs

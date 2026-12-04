@@ -1,0 +1,166 @@
+name: Marketplace V3 Mainnet Readiness (Read Only)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/marketplace-v3-mainnet-readiness.yml"
+      - "src/lib/marketplaceV3*.ts"
+      - "scripts/test-marketplace-v3-*.mjs"
+      - "scripts/check-marketplace-v2-*.mjs"
+      - "src/pages/ProductPage.tsx"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketplace-v3-mainnet-readiness
+  cancel-in-progress: true
+
+jobs:
+  v3-contracts:
+    name: V3 production contract build and emulator gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - name: Checkout immutable V3 release candidate (no wallet credentials)
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: 4d97607a6bd22494e105852a3c375fc905a9d219
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Assert candidate commit and required production contracts
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "4d97607a6bd22494e105852a3c375fc905a9d219"
+          for file in \
+            contracts/marketplace/contracts/MarketplaceReserveV3.tolk \
+            contracts/marketplace/contracts/ReserveCoordinatorV3.tolk \
+            contracts/marketplace/contracts/ReserveVaultV3.tolk \
+            contracts/marketplace/contracts/SettlementAttestationVerifierV3.tolk; do
+            test -f "$file" || { echo "::error::Missing $file"; exit 1; }
+          done
+          echo "Candidate pinned: $(git rev-parse HEAD)"
+          echo "No private keys or deployment credentials supplied."
+
+      - name: Verify candidate lineage against independently settled Testnet order 2
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          TESTNET_ORDER_2_BASE="223cebcd0977d90486c71417645a6fe2cbaa4953"
+          git merge-base --is-ancestor "$TESTNET_ORDER_2_BASE" HEAD || {
+            echo "::error::Production candidate is not descended from the independently settled order-2 Testnet revision."
+            exit 1
+          }
+          {
+            echo "## Verified Testnet order 2 lineage"
+            echo
+            echo "- Independently settled Testnet source: \`$TESTNET_ORDER_2_BASE\`"
+            echo "- Release candidate: \`$(git rev-parse HEAD)\`"
+            echo "- Source changes since verified Testnet run:"
+            git diff --name-only "$TESTNET_ORDER_2_BASE" HEAD -- contracts/marketplace/contracts/ | sed 's/^/- /'
+            echo "- The order-2 receipt evidence is **not** a settlement attestation for changed contract bytecode."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+
+      - name: Build V3 candidate without network deployment
+        run: acton build
+
+      - name: Run full emulator regression suite
+        run: acton test --backtrace full
+
+      - name: Lint production contract sources
+        run: acton check --output-format github
+
+      - name: Validate production contract formatting and record legacy violations
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Keep this formatter check fail-closed on the pinned candidate.
+          # A successful formatting check is not bytecode lineage verification,
+          # an independent security audit, or Mainnet deployment approval.
+          if acton fmt --check > v3-formatting-audit.log 2>&1; then
+            echo "Formatting gate: PASS" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::Pinned V3 sources require formatting; release remains blocked."
+            grep '^Diff in ' v3-formatting-audit.log || true
+            {
+              echo "## Production V3 formatting debt"
+              echo
+              echo "The pinned candidate is not formatter-clean. Fix and revalidate"
+              echo "all deployable contracts without silently changing their code hashes."
+              echo
+              grep '^Diff in ' v3-formatting-audit.log || true
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Record release evidence and restrictions
+        working-directory: .
+        shell: bash
+        run: |
+          {
+            echo "## V3 contract release gate"
+            echo
+            echo "- Source revision: $(git rev-parse HEAD)"
+            echo "- V3 build, emulation, lint and formatting passed."
+            echo "- No Mainnet or Testnet deployment transaction executed."
+            echo "- No wallet mnemonic, validator seed or signing key loaded."
+            echo "- A successful check is NOT a smart-contract security audit."
+            echo "- Production frontend and Supabase still require separate V3 integration verification."
+            echo "- Mainnet deployment remains disabled pending explicit approval."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  frontend:
+    name: Current frontend build and V2/V3 purchase safety gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout current main
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Check existing public customer purchase gate
+        run: node scripts/check-marketplace-v2-customer-purchase-policy.mjs
+
+      - name: Verify existing order mirror safety
+        run: node scripts/check-marketplace-v2-order-mirror-truthfulness.mjs
+
+      - name: Verify V3 Testnet transaction preflight and fail-closed purchase rules
+        run: node --test scripts/test-marketplace-v3-preflight.mjs
+
+      - name: Verify V3 read-only getter integration contract
+        run: node --test scripts/test-marketplace-v3-readonly-getter-contract.mjs
+
+      - name: Build current frontend
+        run: npm run build
+
+      - name: Record frontend release limitation
+        run: |
+          {
+            echo "## Frontend readiness"
+            echo
+            echo "- Current main frontend builds and V2 purchase policy plus V3 Testnet preflight checks pass."
+            echo "- V3 read-only getters and Testnet quote preparation are checked; this does not prove V3 customer checkout is integrated."
+            echo "- V3 production customer checkout must remain disabled until separately integrated and verified."
+          } >> "$GITHUB_STEP_SUMMARY"
