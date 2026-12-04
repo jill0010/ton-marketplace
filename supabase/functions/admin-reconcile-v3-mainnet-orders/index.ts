@@ -198,8 +198,12 @@ Deno.serve(async req => {
       const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
         .select(select).eq("network_global_id", -239).eq("marketplace_raw", marketplace)
         .in("payment_state", ["unverified","observed","finalized"])
-        .in("nft_delivery_state", ["unverified","observed"])
-        .order("last_observed_at", { ascending: true, nullsFirst: true }).limit(5);
+        // Include every order still awaiting NFT delivery observation. An
+        // observed-only delivery is not chain finality and must remain visible
+        // to the customer, but repeating owner reads for it is unnecessary.
+        .eq("nft_delivery_state", "unverified")
+        .order("last_observed_at", { ascending: true, nullsFirst: true })
+        .order("id", { ascending: true }).limit(5);
       if (error) throw Error("Unable to load Mainnet scan candidates");
       orders = data ?? [];
     } else {
@@ -380,7 +384,8 @@ Deno.serve(async req => {
       // Rotate pending observations; never change payment or settlement state.
       const { error } = await admin.from("marketplace_v3_mainnet_orders")
         .update({ last_observed_at: new Date().toISOString() })
-        .eq("id", String(order.id)).eq("network_global_id", -239);
+        .eq("id", String(order.id)).eq("network_global_id", -239)
+        .eq("marketplace_raw", marketplace);
       if (error) throw Error("Unable to advance read-only scan cursor");
     }
     }

@@ -70,3 +70,11 @@ test("S09 Mainnet NFT delivery observation continues after independently finaliz
  assert.match(code,/\.eq\("payment_tx_hash", evidence\.paymentTxHash\)/);
  assert.doesNotMatch(code,/nft_delivery_state: "finalized"/);
 });
+
+test("S09 scan advances pending customer observations without starving recent purchases",()=>{
+ const code=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
+ assert.match(code,/\.eq\("nft_delivery_state", "unverified"\)/);
+ assert.match(code,/\.order\("last_observed_at", \{ ascending: true, nullsFirst: true \}\)/);
+ assert.match(code,/\.order\("id", \{ ascending: true \}\)\.limit\(5\)/);
+ assert.match(code,/\.eq\("marketplace_raw", marketplace\)/);
+});
