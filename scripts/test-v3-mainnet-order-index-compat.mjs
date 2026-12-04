@@ -14,3 +14,13 @@ test("S09 index fails closed on unsafe numeric identifiers",()=>{
  assert.match(text,/Unsafe Mainnet numeric identity from Data API/);
  assert.match(text,/exactNumeric\(actual\) === exactNumeric\(val\)/);
 });
+
+test("S09 order reconciliation and customer status never round unsafe numeric IDs",()=>{
+ const files=["../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts","../supabase/functions/marketplace-v3-mainnet-order-status/index.ts"];
+ for(const file of files){
+  const code=readFileSync(new URL(file,import.meta.url),"utf8");
+  assert.match(code,/Number\.isSafeInteger\(value\)/);
+  assert.match(code,/Unsafe Mainnet numeric identity from Data API/);
+  assert.match(code,/exactNumeric\(.*chain_order_id\)/);
+ }
+});
