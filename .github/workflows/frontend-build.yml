@@ -10,6 +10,7 @@ on:
       - "supabase/functions/marketplace-v3-testnet-readonly/**"
       - "supabase/functions/marketplace-v3-mainnet-readonly/**"
       - "supabase/functions/admin-reconcile-v3-mainnet-orders/**"
+      - "contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker*"
       - "supabase/functions/_shared/marketplace-v3-mainnet-payment-reconciliation.*"
       - "supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql"
       - "supabase/functions/_shared/marketplace-v3-testnet-getter.*"
@@ -207,6 +208,9 @@ jobs:
 
       - name: Test V3 Mainnet payment reconciliation without broadcasting
         run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-mainnet-payment-reconciliation.test.ts
+
+      - name: Test S09 mainnet VPS observation worker
+        run: node --test contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker.test.mjs
 
       - name: Type-check V3 Mainnet admin reconciliation Edge Function
         run: deno check --config supabase/functions/deno.json supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts

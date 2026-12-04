@@ -1,0 +1,64 @@
+// S09 VPS read-only mainnet observer. No signing, settlement or wallet imports.
+import { lstatSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as sleep } from "node:timers/promises";
+
+function privateToken(path) {
+  if (typeof path !== "string" || !path.startsWith("/")) throw Error("Absolute token path required");
+  const stat = lstatSync(path);
+  if (!stat.isFile() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0 || stat.size > 1024) {
+    throw Error("Operator token file must be private and regular");
+  }
+  const token = readFileSync(path, "utf8").trim();
+  if (token.length < 32 || token.length > 256) throw Error("Invalid scoped operator token");
+  return token;
+}
+export async function reconcileMainnetOnce({ url, anonKey, token, fetcher = fetch }) {
+  const endpoint = new URL(url);
+  if (endpoint.protocol !== "https:" || !/^[a-z0-9-]+\.supabase\.co$/.test(endpoint.hostname) ||
+      endpoint.pathname !== "/functions/v1/admin-reconcile-v3-mainnet-orders" ||
+      endpoint.search || endpoint.hash || endpoint.username || endpoint.password || endpoint.port) {
+    throw Error("Unexpected Supabase Mainnet endpoint");
+  }
+  if (typeof anonKey !== "string" || anonKey.length < 20 ||
+      typeof token !== "string" || token.length < 32) throw Error("Missing observer configuration");
+  const response = await fetcher(endpoint.toString(), {
+    method: "POST",
+    headers: {
+      "content-type": "application/json", apikey: anonKey,
+      authorization: "Bearer " + anonKey, "x-v3-reconcile-token": token,
+    },
+    body: JSON.stringify({ mode: "scan" }), redirect: "error",
+    signal: AbortSignal.timeout(25000),
+  });
+  if (!response.ok) throw Error("Mainnet observer HTTP " + response.status);
+  const data = await response.json();
+  if (data?.success !== true || data.maySign !== false || data.mayBroadcast !== false ||
+      !Number.isInteger(data.scanned) || data.scanned < 0 || data.scanned > 5 ||
+      !Number.isInteger(data.found) || data.found < 0 || data.found > data.scanned ||
+      !Number.isInteger(data.persisted) || data.persisted < 0 || data.persisted > data.found) {
+    throw Error("Invalid Mainnet observer response");
+  }
+  return Object.freeze({ scanned: data.scanned, found: data.found, persisted: data.persisted,
+    maySign: false, mayBroadcast: false });
+}
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (!["--once", "--poll"].includes(process.argv[2])) throw Error("Use --once or --poll");
+  const mode = process.argv[2];
+  do {
+    try {
+      const result = await reconcileMainnetOnce({
+        url: process.env.V3_MAINNET_RECONCILE_URL,
+        anonKey: process.env.V3_MAINNET_SUPABASE_ANON_KEY,
+        token: privateToken(process.env.V3_MAINNET_RECONCILE_TOKEN_FILE),
+      });
+      console.log(JSON.stringify({ networkGlobalId: -239, ...result }));
+    } catch (error) {
+      console.error("Mainnet observation failed:", error.message);
+      if (mode === "--once") process.exitCode = 1;
+    }
+    if (mode === "--once") break;
+    await sleep(30000);
+  } while (true);
+}

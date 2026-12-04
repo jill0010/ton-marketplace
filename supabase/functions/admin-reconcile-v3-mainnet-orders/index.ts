@@ -40,14 +40,24 @@ function chainNumber(value: unknown): string {
  * DB rows are only candidate bindings: independently verify product/order
  * binding and status on chain before storing unfinalized observations.
  */
+
+async function operatorTokenMatches(actual: string | null, expected: string | undefined): Promise<boolean> {
+  if (!actual || !expected || actual.length < 32 || expected.length < 32 ||
+      actual.length > 256 || expected.length > 256) return false;
+  const encoder = new TextEncoder();
+  const [a, b] = await Promise.all([actual, expected].map(x => crypto.subtle.digest("SHA-256", encoder.encode(x))));
+  let difference = 0;
+  const lhs = new Uint8Array(a), rhs = new Uint8Array(b);
+  for (let i = 0; i < lhs.length; i++) difference |= lhs[i] ^ rhs[i];
+  return difference === 0;
+}
+
 Deno.serve(async req => {
   const origin = req.headers.get("origin") ?? "";
-  if (!allowedOrigin(origin)) return new Response("Forbidden", { status: 403 });
+  if (origin && !allowedOrigin(origin)) return new Response("Forbidden", { status: 403 });
   if (req.method === "OPTIONS") return response(origin, 204, {});
   if (req.method !== "POST") return response(origin, 405, { success: false });
   try {
-    const token = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
-    if (!token) return response(origin, 401, { success: false, error: "Authentication required" });
     const url = Deno.env.get("SUPABASE_URL");
     const anon = Deno.env.get("SUPABASE_ANON_KEY");
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -56,32 +66,69 @@ Deno.serve(async req => {
     if (!url || !anon || !service || !key || !configured) {
       return response(origin, 503, { success: false, error: "Mainnet indexer is not configured" });
     }
-    const auth = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: who, error: authError } = await auth.auth.getUser(token);
-    if (authError || who.user?.id !== ADMIN_UID || who.user.is_anonymous) {
-      return response(origin, 403, { success: false, error: "Administrator required" });
+    if (!/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured) ||
+        Address.parseFriendly(configured).isTestOnly) {
+      return response(origin, 503, { success: false, error: "Mainnet-friendly contract required" });
     }
     const body: unknown = await req.json();
-    if (!body || typeof body !== "object" || Array.isArray(body) ||
-        Object.keys(body).length !== 1 || typeof (body as Record<string, unknown>).order_id !== "string" ||
-        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test((body as { order_id: string }).order_id)) {
-      return response(origin, 400, { success: false, error: "Existing order UUID required" });
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return response(origin, 400, { success: false, error: "Invalid request" });
+    }
+    const input = body as Record<string, unknown>;
+    const scan = Object.keys(input).length === 1 && input.mode === "scan";
+    const single = Object.keys(input).length === 1 && typeof input.order_id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.order_id);
+    if (!scan && !single) return response(origin, 400, { success: false, error: "Invalid request" });
+    if (scan) {
+      if (origin !== "" || !await operatorTokenMatches(req.headers.get("x-v3-reconcile-token"),
+          Deno.env.get("V3_MAINNET_RECONCILE_TOKEN"))) {
+        return response(origin, 403, { success: false, error: "Scoped Mainnet operator required" });
+      }
+    } else {
+      if (!origin) return response(origin, 403, { success: false, error: "Administrator required" });
+      const token = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
+      if (!token) return response(origin, 401, { success: false, error: "Authentication required" });
+      const auth = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: who, error: authError } = await auth.auth.getUser(token);
+      if (authError || who.user?.id !== ADMIN_UID || who.user.is_anonymous) {
+        return response(origin, 403, { success: false, error: "Administrator required" });
+      }
     }
     const marketplace = Address.parse(configured).toRawString().toLowerCase();
     if (!/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured)) throw Error("Mainnet-friendly address required");
     if (!marketplace.startsWith("0:")) throw Error("Invalid Mainnet marketplace workchain");
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: order, error: dbError } = await admin.from("marketplace_v3_mainnet_orders")
-      .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash")
-      .eq("id", (body as { order_id: string }).order_id).maybeSingle();
-    if (dbError) throw Error("Unable to read Mainnet order projection");
-    if (!order || order.network_global_id !== -239 || order.marketplace_raw !== marketplace) {
-      return response(origin, 404, { success: false, error: "Matching Mainnet order not found" });
+    const select = "id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash,last_observed_at";
+    let orders: Array<Record<string, unknown>> = [];
+    if (scan) {
+      const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
+        .select(select).eq("network_global_id", -239).eq("marketplace_raw", marketplace)
+        .eq("payment_state", "unverified").is("payment_tx_hash", null)
+        .order("last_observed_at", { ascending: true, nullsFirst: true }).limit(5);
+      if (error) throw Error("Unable to load Mainnet scan candidates");
+      orders = data ?? [];
+    } else {
+      const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
+        .select(select).eq("id", String(input.order_id)).maybeSingle();
+      if (error) throw Error("Unable to load Mainnet order");
+      if (!data || data.network_global_id !== -239 || data.marketplace_raw !== marketplace) {
+        return response(origin, 404, { success: false, error: "Matching Mainnet order not found" });
+      }
+      if (data.payment_state === "finalized" || data.payment_tx_hash) {
+        return response(origin, 409, { success: false, error: "Existing payment requires review" });
+      }
+      orders = [data];
     }
-    if (order.payment_state === "finalized" || order.payment_tx_hash) {
-      return response(origin, 409, { success: false, error: "Existing payment evidence must be reviewed; no replay" });
+    if (orders.length === 0) {
+      return response(origin, 200, { success: true, scanned: 0, found: 0, persisted: 0,
+        maySign: false, mayBroadcast: false });
     }
-    const chainProductId = String(order.chain_product_id);
+    const outcomes: Array<{ order_id: string; found: boolean; persisted: boolean }> = [];
+    for (const order of orders) {
+      if (order.network_global_id !== -239 || order.marketplace_raw !== marketplace ||
+          order.payment_state === "finalized" || order.payment_tx_hash ||
+          String(order.reserve_nano) !== "200000000") throw Error("Mainnet order identity mismatch");
+      const chainProductId = String(order.chain_product_id);
     const headers = { "Accept": "application/json", "X-API-Key": key };
     async function getter(method: string): Promise<string> {
       const rpc = await fetch("https://toncenter.com/api/v3/runGetMethod", {
@@ -121,10 +168,7 @@ Deno.serve(async req => {
         onChainOrderIdForProduct: orderId, onChainProductStatus: status,
       },
     );
-    if (!evidence) {
-      return response(origin, 200, { success: true, found: false, persisted: false,
-        note: "No matching payment in recent Mainnet page; no state changes." });
-    }
+    if (evidence) {
     const { error: insertError } = await admin.from("marketplace_v3_mainnet_receipts").insert({
       order_id: order.id, evidence_kind: "payment_inbound",
       account_raw: marketplace, tx_hash: evidence.paymentTxHash,
@@ -136,9 +180,25 @@ Deno.serve(async req => {
     if (insertError && insertError.code !== "23505") throw Error("Could not persist Mainnet receipt");
     // Never advance payment_state automatically. A separate independent
     // buyer root/finality verifier must decide observed -> finalized.
-    return response(origin, 200, { success: true, found: true, persisted: !insertError,
-      state: "observed_unfinalized", transaction_hash: evidence.paymentTxHash,
-      note: "Read-only chain evidence only. Payment, NFT delivery, payout and reserve are NOT finalized." });
+      outcomes.push({ order_id: String(order.id), found: true, persisted: !insertError });
+    } else {
+      outcomes.push({ order_id: String(order.id), found: false, persisted: false });
+    }
+    if (scan) {
+      // Rotate pending observations; never change payment or settlement state.
+      const { error } = await admin.from("marketplace_v3_mainnet_orders")
+        .update({ last_observed_at: new Date().toISOString() })
+        .eq("id", String(order.id)).eq("network_global_id", -239);
+      if (error) throw Error("Unable to advance read-only scan cursor");
+    }
+    }
+    return response(origin, 200, {
+      success: true, scanned: outcomes.length,
+      found: outcomes.filter(o => o.found).length,
+      persisted: outcomes.filter(o => o.persisted).length,
+      pageLimited: true, maySign: false, mayBroadcast: false,
+      state: "observed_unfinalized", outcomes,
+    });
   } catch {
     return response(origin, 502, { success: false, error: "Mainnet reconciliation unavailable or evidence inconsistent" });
   }
