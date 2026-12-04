@@ -355,8 +355,8 @@ test("S09 released worker submits only prepared orders and mirrors resulting unf
    publishProgress:async state=>published.push(state.stage)
   });
   assert.deepEqual(submitted,[id]);
-  assert.equal(result.submitted,1);
-  assert.equal(result.submissionUncertain,0);
+  assert.equal(result.submitted,0);
+  assert.equal(result.submissionUncertain,1);
   assert.deepEqual(published,["submission_uncertain"]);
   assert.equal(result.orderProgress[0].finalized,false);
   assert.equal(result.mayBroadcast,false);
@@ -367,5 +367,28 @@ test("S09 released worker submits only prepared orders and mirrors resulting unf
   });
   assert.equal(again.submitted,0);
   assert.equal(again.orderProgress[0].stage,"submission_uncertain");
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 counts only an explicitly observed Mainnet receipt and awaits submitter",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-observed-submission-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const snapshots=()=>listMainnetSettlementProgress(dir,{config,now:()=>now});
+  let calls=0;
+  const result=await synchronizeMainnetSettlementCycle({
+   config,relayCall,saveRecord:store,prepareRecord:hash=>queue.prepare(hash),
+   now,listProgress:snapshots,releaseApproved:true,
+   submitPrepared:async hash=>{
+    calls++;
+    assert.equal(hash,id);
+    return {networkGlobalId:-239,statementHash:hash,submitted:true,masterchainFinalized:false};
+   }
+  });
+  assert.equal(calls,1);
+  assert.equal(result.submitted,1);
+  assert.equal(result.submissionUncertain,0);
+  assert.equal(result.orderProgress[0].finalized,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
