@@ -38,6 +38,10 @@ export async function reconcileMainnetOnce({ url, anonKey, token, fetcher = fetc
   });
   if (!indexed.ok) throw Error("Mainnet discovery HTTP " + indexed.status);
   const index = await indexed.json();
+  if (index?.nextEndLt !== null && index?.nextEndLt !== undefined &&
+      (typeof index.nextEndLt !== "string" || !/^[1-9][0-9]*$/.test(index.nextEndLt))) {
+    throw Error("Invalid Mainnet order index pagination boundary");
+  }
   if (index?.success !== true || index.maySign !== false || index.mayBroadcast !== false ||
       !Number.isInteger(index.scanned) || index.scanned < 0 || index.scanned > 5 ||
       !Number.isInteger(index.inserted) || index.inserted < 0 || index.inserted > index.scanned ||
@@ -62,6 +66,7 @@ export async function reconcileMainnetOnce({ url, anonKey, token, fetcher = fetc
     throw Error("Invalid Mainnet observer response");
   }
   return Object.freeze({ discovered: index.scanned, ordersCreated: index.inserted, scanned: data.scanned, found: data.found, persisted: data.persisted,
+    nextEndLt: index.nextEndLt ?? null,
     maySign: false, mayBroadcast: false });
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
