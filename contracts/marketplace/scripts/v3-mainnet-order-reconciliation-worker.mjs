@@ -137,6 +137,21 @@ export function createMainnetHistoryCursorStore(path) {
     return;
    }
    const temp = path + ".new";
+   // An interrupted atomic replace may leave a .new file behind. Never
+   // execute a second scan forever failing EEXIST: validate and discard only
+   // our private, fixed-name staging file before a fresh atomic write.
+   if (existsSync(temp)) {
+    const stale = lstatSync(temp);
+    if (!stale.isFile() || stale.isSymbolicLink() ||
+        (stale.mode & 0o077) !== 0 || stale.size > 256) {
+     throw Error("Unsafe abandoned Mainnet history cursor staging file");
+    }
+    const previous = readFileSync(temp,"utf8").trim();
+    if (!/^[1-9][0-9]*$/.test(previous)) {
+     throw Error("Invalid abandoned Mainnet history cursor");
+    }
+    unlinkSync(temp);
+   }
    const fd = openSync(temp,"wx",0o600);
    try { writeFileSync(fd,value+"\n"); }
    finally { closeSync(fd); }

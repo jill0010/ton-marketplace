@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reconcileMainnetOnce, createMainnetHistoryCursorStore } from "./v3-mainnet-order-reconciliation-worker.mjs";
-import {mkdtempSync,readFileSync,rmSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync,writeFileSync,symlinkSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 const url = "https://example.supabase.co/functions/v1/admin-reconcile-v3-mainnet-orders";
@@ -201,4 +201,30 @@ test("S09 operator observer rejects false inventory sync counts",async()=>{
      pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false}
   : {success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false}
  })}),/Invalid Mainnet order discovery response/);
+});
+
+test("S09 historic order discovery survives a private interrupted cursor write",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-cursor-recover-"));
+ try{
+  const path=join(dir,"history.cursor");
+  const store=createMainnetHistoryCursorStore(path);
+  store.write("900");
+  writeFileSync(path+".new","800\n",{mode:0o600});
+  store.write("700");
+  assert.equal(store.read(),"700");
+  assert.equal(readFileSync(path,"utf8"),"700\n");
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 historic order discovery refuses symlink staging file instead of following it",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-cursor-symlink-"));
+ try{
+  const path=join(dir,"history.cursor");
+  const target=join(dir,"do-not-touch");
+  writeFileSync(target,"900\n",{mode:0o600});
+  symlinkSync(target,path+".new");
+  const store=createMainnetHistoryCursorStore(path);
+  assert.throws(()=>store.write("700"),/Unsafe abandoned Mainnet history cursor staging file/);
+  assert.equal(readFileSync(target,"utf8"),"900\n");
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
