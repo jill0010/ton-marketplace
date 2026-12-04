@@ -27,6 +27,14 @@ test("rejects duplicate validator keys and out of range keys", () => {
   assert.equal(inspectV3MainnetEnvironment({ ...sample, V3_VALIDATOR_1_PUBLIC_KEY: "01" }).environmentValid, false);
   assert.equal(inspectV3MainnetEnvironment({ ...sample, V3_VALIDATOR_2_PUBLIC_KEY: (1n << 256n).toString() }).environmentValid, false);
 });
+test("rejects absent deployment nonce instead of silently assuming one", () => {
+  const env = { ...sample };
+  delete env.V3_MAINNET_DEPLOYMENT_NONCE;
+  const report = inspectV3MainnetEnvironment(env);
+  assert.equal(report.environmentValid, false);
+  assert.match(report.problems.join(" "), /V3_MAINNET_DEPLOYMENT_NONCE/);
+});
+
 test("checks nonce bounds and optional signer mismatch", () => {
   assert.equal(inspectV3MainnetEnvironment({ ...sample, V3_MAINNET_DEPLOYMENT_NONCE: "0" }).environmentValid, false);
   assert.equal(inspectV3MainnetEnvironment({ ...sample, V3_CONNECTED_DEPLOYER_ADDRESS: "UQBLw8lmwDXPdZXudHrTPpLAfHQW5N55aQgBuH2Lqosjpiha" }).environmentValid, false);
