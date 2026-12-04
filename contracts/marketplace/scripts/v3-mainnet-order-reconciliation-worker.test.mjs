@@ -80,3 +80,24 @@ test("S09 local Mainnet history cursor can reset after complete historical scans
   assert.equal(store.read(),null);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 live pending-order reconciliation starts without waiting for historical pagination", async()=>{
+ let finishHistory;
+ let scanStarted=false;
+ const pendingHistory=new Promise(resolve=>{finishHistory=resolve;});
+ const operation=reconcileMainnetOnce({url,anonKey,token,fetcher:async(endpoint)=>{
+  if(endpoint.endsWith("/admin-index-v3-mainnet-orders")){
+   await pendingHistory;
+   return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,nextEndLt:null,maySign:false,mayBroadcast:false})};
+  }
+  scanStarted=true;
+  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false})};
+ }});
+ try{
+  await Promise.resolve();
+  assert.equal(scanStarted,true);
+ }finally{finishHistory();}
+ const result=await operation;
+ assert.equal(result.scanned,0);
+ assert.equal(result.mayBroadcast,false);
+});
