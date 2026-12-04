@@ -376,8 +376,18 @@ export async function synchronizeMainnetSettlementCycle({
   // restarts; only a previously prepared quorum is eligible for submission.
   for(const progress of pending){
    if(progress?.stage!=="prepared_only")continue;
-   try{submitPrepared(progress.statementHash);submitted++;}
-   catch(error){
+   try{
+    const receipt=await submitPrepared(progress.statementHash);
+    // Do not count a returned process or an uncertain attempt as a confirmed submission.
+    if(receipt?.submitted===true&&receipt?.masterchainFinalized===false&&
+       receipt?.statementHash===progress.statementHash&&
+       receipt?.networkGlobalId===-239){
+     submitted++;
+    }else{
+     submissionUncertain++;
+     console.error("Mainnet settlement submission requires reconciliation: no verified observation");
+    }
+   }catch(error){
     submissionUncertain++;
     console.error("Mainnet settlement submission needs reconciliation:",error.message);
    }
