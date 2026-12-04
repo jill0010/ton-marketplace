@@ -1,0 +1,41 @@
+[Unit]
+Description=TON V3 Mainnet 3/3 signer relay (no private keys, no broadcast)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v3-mainnet-relay/ready
+
+[Service]
+Type=simple
+User=ton-v3-mainnet-relay
+Group=ton-v3-mainnet-relay
+WorkingDirectory=/opt/ton-marketplace
+Environment=NODE_ENV=production
+Environment=V3_MAINNET_RELAY_ENABLED=true
+Environment=V3_MAINNET_RELAY_DB_FILE=/var/lib/ton-v3-mainnet-relay/tasks.json
+Environment=V3_MAINNET_RELAY_PUBLIC_KEYS_FILE=/etc/ton-v3-mainnet-relay/public-keys.json
+EnvironmentFile=/etc/ton-v3-mainnet-relay/runtime.env
+ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-mainnet-signer-relay.mjs
+StateDirectory=ton-v3-mainnet-relay
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

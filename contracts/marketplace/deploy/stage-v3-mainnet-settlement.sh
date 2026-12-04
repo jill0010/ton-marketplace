@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# S09: stage only. Never start or enable services, sign, or broadcast.
+set -euo pipefail
+cd /opt/ton-marketplace
+test "$(id -u)" -eq 0 || { echo "Run as root" >&2; exit 1; }
+test -x /opt/ton-node24/bin/node
+for file in \
+  contracts/marketplace/scripts/v3-mainnet-signer-relay.mjs \
+  contracts/marketplace/scripts/v3-mainnet-settlement-worker.mjs \
+  contracts/marketplace/deploy/systemd/ton-v3-mainnet-signer-relay.service \
+  contracts/marketplace/deploy/systemd/ton-v3-mainnet-settlement.service; do
+  test -f "$file" || { echo "Missing $file" >&2; exit 1; }
+done
+for unit in ton-v3-mainnet-signer-relay ton-v3-mainnet-settlement; do
+  if systemctl is-active --quiet "$unit.service"; then
+    echo "Refusing to modify an active Mainnet service: $unit" >&2
+    exit 1
+  fi
+done
+for account in ton-v3-mainnet-relay ton-v3-mainnet-settlement; do
+  if id "$account" >/dev/null 2>&1; then
+    test "$(id -u "$account")" != 0
+  else
+    useradd --system --no-create-home --shell /usr/sbin/nologin "$account"
+  fi
+done
+install -d -o root -g ton-v3-mainnet-relay -m 0750 /etc/ton-v3-mainnet-relay
+install -d -o root -g ton-v3-mainnet-settlement -m 0750 /etc/ton-v3-mainnet-settlement
+install -d -o ton-v3-mainnet-relay -g ton-v3-mainnet-relay -m 0700 /var/lib/ton-v3-mainnet-relay
+install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0700 /var/lib/ton-v3-mainnet-settlement
+install -m 0644 contracts/marketplace/deploy/systemd/ton-v3-mainnet-signer-relay.service /etc/systemd/system/ton-v3-mainnet-signer-relay.service
+install -m 0644 contracts/marketplace/deploy/systemd/ton-v3-mainnet-settlement.service /etc/systemd/system/ton-v3-mainnet-settlement.service
+if test ! -f /etc/ton-v3-mainnet-relay/runtime.env; then
+  printf '%s\n' \
+    '# Mainnet relay tokens: replace placeholders, do not reuse Testnet secrets' \
+    'V3_MAINNET_RELAY_ADMIN_TOKEN=REPLACE_WITH_RANDOM_32_PLUS' \
+    'V3_MAINNET_RELAY_SIGNER_0_TOKEN=REPLACE_WITH_DIFFERENT_RANDOM_32_PLUS' \
+    'V3_MAINNET_RELAY_SIGNER_1_TOKEN=REPLACE_WITH_DIFFERENT_RANDOM_32_PLUS' \
+    'V3_MAINNET_RELAY_SIGNER_2_TOKEN=REPLACE_WITH_DIFFERENT_RANDOM_32_PLUS' \
+    > /etc/ton-v3-mainnet-relay/runtime.env
+fi
+if test ! -f /etc/ton-v3-mainnet-settlement/runtime.env; then
+  printf '%s\n' \
+    '# Must exactly match V3_MAINNET_RELAY_ADMIN_TOKEN' \
+    'V3_MAINNET_RELAY_ADMIN_TOKEN=REPLACE_WITH_RANDOM_32_PLUS' \
+    > /etc/ton-v3-mainnet-settlement/runtime.env
+fi
+if test ! -f /etc/ton-v3-mainnet-settlement/config.json; then
+  printf '%s\n' \
+    '{"networkGlobalId":-239,"mode":"assemble-only","marketplace":"REPLACE_WITH_PINNED_RAW_ADDRESS","epoch":0,"trustedKeys":[]}' \
+    > /etc/ton-v3-mainnet-settlement/config.json
+fi
+for unit in relay settlement; do
+  dir="/etc/ton-v3-mainnet-$unit"
+  file="$dir/runtime.env"
+  group="ton-v3-mainnet-$unit"
+  chown "root:$group" "$file"
+  chmod 0640 "$file"
+done
+chown root:ton-v3-mainnet-settlement /etc/ton-v3-mainnet-settlement/config.json
+chmod 0640 /etc/ton-v3-mainnet-settlement/config.json
+systemctl daemon-reload
+echo "S09 production relay and assembly units staged. Neither is enabled or running."
+echo "Configure independently pinned public keys, unique secrets, operator-signed policy and ready markers before activation."
+echo "No private signer seeds should ever be placed on this relay/assembly account."
