@@ -88,5 +88,8 @@ test("S09 sold V3 listings retain order details but cannot be purchased again",(
  assert.match(page,/product\.status !== "listed" \|\| product\.deliveryMode !== "escrow"/);
  assert.match(page,/product\.status !== "listed" \|\| !v3MainnetCheckoutEnabled/);
  assert.match(page,/Sold — new purchases are closed/);
+ assert.match(page,/if \(v3MainnetQuoteBusy \|\| !product \|\| product\.status !== "listed"\) return/);
+ assert.match(page,/disabled=\{product\.status !== "listed" \|\| v3MainnetQuoteBusy\}/);
+ assert.match(page,/Sold — checkout closed/);
  assert.match(page,/onClick=\{\(\) => void readV3MainnetOrderStatus\(\)\}/);
 });
