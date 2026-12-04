@@ -806,10 +806,24 @@ export function ProductPage() {
         </section>
       ) : (
         <>
-          <button type="button" disabled className="w-full rounded-full bg-white/20 px-4 py-3 text-sm text-zinc-400">
-            {t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
-          </button>
-          <p className="text-xs text-zinc-500">该商品采用链上 NFT 托管交易。主网合约完成部署及验证前，不会请求付款或转移资产。</p>
+          <section aria-label="V3 Marketplace checkout" className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-white">{t("NFT escrow checkout", "NFT 链上托管购买")}</h2>
+              <span className="rounded-full border border-amber-400/30 px-2 py-1 text-xs text-amber-200">
+                {t("Awaiting Mainnet launch", "等待主网上线")}
+              </span>
+            </div>
+            <p className="text-xs leading-5 text-zinc-400">
+              {t(
+                "A verified V3 listing will be purchased through TON Connect with its on-chain price plus the 0.2 TON processing reserve. Your NFT delivery and settlement status will be tied to the on-chain order. This flow is not yet available on Mainnet.",
+                "正式上线后，已验证的 V3 商品将通过 TON Connect 支付链上售价及 0.2 TON 执行预留金，NFT 交付和结算状态将关联链上订单。目前主网交易功能尚未开放。"
+              )}
+            </p>
+            <button type="button" disabled className="w-full rounded-full bg-white/20 px-4 py-3 text-sm text-zinc-400">
+              {t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
+            </button>
+            <p className="text-xs text-zinc-500">该商品采用链上 NFT 托管交易。主网合约完成部署及验证前，不会请求付款或转移资产。</p>
+          </section>
           <button type="button" onClick={() => void readV3TestnetCustodyBinding()} disabled={v3ReadBusy} className="w-full rounded-full border border-white/20 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
             {v3ReadBusy ? "正在读取测试网链上状态…" : "读取 V3 测试网托管合约"}
           </button>
