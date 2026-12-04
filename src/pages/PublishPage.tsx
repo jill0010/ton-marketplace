@@ -651,11 +651,8 @@ export function PublishPage() {
         throw new Error(t("Marketplace V2 Escrow and platform treasury must both be configured before listing.", "上架前必须完成 Marketplace V2 Escrow 和平台金库配置。"));
       }
 
-      const kind = selectedAsset.type === "username"
-        ? MarketplaceV2AssetKind.Username
-        : selectedAsset.type === "phone_number"
-          ? MarketplaceV2AssetKind.PhoneNumber
-          : MarketplaceV2AssetKind.Gift;
+      // Production V3 Escrow currently accepts audited Fragment gifts only.
+      const kind = MarketplaceV2AssetKind.Gift;
       const productId = BigInt(state.next_product_id);
       const queryId = BigInt(state.next_query_id);
       const pending: PendingListing = {
