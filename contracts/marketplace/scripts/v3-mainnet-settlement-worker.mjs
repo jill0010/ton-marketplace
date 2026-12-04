@@ -172,11 +172,39 @@ export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.f
     throw Error("Mainnet settlement order lock conflicts with quorum");
    stage="prepared_only";
   }
+  let submitted=false;
+  // Report a wallet submission as unfinalized, never as settled funds.
+  // Persisted attempts remain visible when a process restarts; do not
+  // overwrite the order's on-chain status with a local success message.
+  const sending=join(out,"order-"+checked.orderKey+".submitting");
+  const observed=join(out,"order-"+checked.orderKey+".vault-observed.json");
+  for(const [file,type] of [[sending,"uncertain"],[observed,"observed"]]){
+   if(!existsSync(file))continue;
+   const info=lstatSync(file);
+   if(!info.isFile()||info.isSymbolicLink()||(info.mode&0o022)!==0||info.size>8192)
+    throw Error("Unsafe Mainnet submission status file");
+   const entry=JSON.parse(readFileSync(file,"utf8"));
+   if(entry.networkGlobalId!==-239||entry.marketplace!==checked.marketplace||
+      entry.vault!==checked.vault||entry.orderId!==checked.orderId||
+      entry.statementHash!==statementHash)
+    throw Error("Mainnet submission status identity conflict");
+   if(type==="uncertain"){
+    if(entry.stage!=="uncertain-submission"||entry.mayBroadcast!==false)
+     throw Error("Unsafe Mainnet uncertain submission state");
+    stage="submission_uncertain";
+   }else{
+    if(entry.stage!=="vault-observed-unfinalized"||
+       entry.masterchainFinalized!==false||!existsSync(sending))
+     throw Error("Mainnet Vault observation is not a settlement proof");
+    stage="vault_observed_unfinalized";
+    submitted=true;
+   }
+  }
   return Object.freeze({
    networkGlobalId:-239,marketplace:checked.marketplace,
    vault:checked.vault,orderId:checked.orderId,
    statementHash,stage,quorumVerified:true,maySign:false,
-   mayBroadcast:false,submitted:false,finalized:false
+   mayBroadcast:false,submitted,finalized:false
   });
  };
 }

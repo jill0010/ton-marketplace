@@ -174,3 +174,33 @@ test("S09 Mainnet submission is disabled in current assembly-only production mod
   assert.equal(called,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 settlement progress distinguishes a wallet attempt from on-chain finality",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-vault-observer-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  assert.equal((await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now})).prepared,1);
+  const prepared=queue.prepare(id);
+  const snapshot=createMainnetSettlementStatusSnapshot(dir,{config,now:()=>now});
+  assert.equal(snapshot(id).stage,"prepared_only");
+  const prefix=join(dir,"order-"+prepared.orderKey);
+  writeFileSync(prefix+".submitting",JSON.stringify({
+    networkGlobalId:-239,marketplace:prepared.marketplace,vault:prepared.vault,
+    orderId:prepared.orderId,statementHash:id,
+    stage:"uncertain-submission",mayBroadcast:false
+  }),{flag:"wx",mode:0o600});
+  assert.equal(snapshot(id).stage,"submission_uncertain");
+  assert.equal(snapshot(id).submitted,false);
+  writeFileSync(prefix+".vault-observed.json",JSON.stringify({
+    networkGlobalId:-239,marketplace:prepared.marketplace,vault:prepared.vault,
+    orderId:prepared.orderId,statementHash:id,stage:"vault-observed-unfinalized",
+    masterchainFinalized:false
+  }),{flag:"wx",mode:0o600});
+  const progress=snapshot(id);
+  assert.equal(progress.stage,"vault_observed_unfinalized");
+  assert.equal(progress.submitted,true);
+  assert.equal(progress.finalized,false);
+  assert.equal(progress.mayBroadcast,false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
