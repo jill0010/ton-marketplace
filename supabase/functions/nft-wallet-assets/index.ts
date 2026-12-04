@@ -252,15 +252,14 @@ Deno.serve(async (request: Request) => {
 
       const itemInfo = getTokenInfo(collectedMetadata, itemAddress);
       const content = nft.content ?? {};
-      // Usernames and +888 numbers use the explicitly verified collection
-      // allowlist. Telegram collectible gifts are issued across gift series,
-      // so identify them by Fragment's canonical /gift/ metadata URI instead
-      // of requiring one hard-coded collection address.
-      const assetType = allowedCollections.get(collectionAddress) ??
-        (isOfficialFragmentGift(content, itemInfo, itemMetadata, collectionMetadata)
-          ? "gift"
-          : undefined);
+      // All production escrow collections must be enabled in the server-side
+      // allowlist. Fragment metadata alone never authorizes NFT custody.
+      const assetType = allowedCollections.get(collectionAddress);
       if (!assetType) continue;
+      if (assetType === "gift" &&
+          !isOfficialFragmentGift(content, itemInfo, itemMetadata, collectionMetadata)) {
+        continue;
+      }
 
       if (
         assetType === "phone_number" &&

@@ -173,34 +173,16 @@ async function runGetMethod(
   return parseNumericStackValue(values[0]);
 }
 
-function requireConfiguredAddress(name: string): string {
-  const value = Deno.env.get(name)?.trim();
-  if (!value) {
-    throw new Error(`${name} is not configured`);
-  }
-  return value;
-}
-
-// Existing V2 client calls are routed to production V3 only when its pinned
-// mainnet address is explicitly configured. New trading stays opt-in and off.
+// The public listing API MUST never fall back to a legacy V2 address.
 function listingConfiguration() {
-  const configuredV3 = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
-  if (configuredV3) {
-    if (!Address.parse(configuredV3).equals(V3_MAINNET_MARKETPLACE)) {
-      throw new Error("Configured V3 Mainnet address does not match deployment manifest");
-    }
-    return {
-      marketplace: V3_MAINNET_MARKETPLACE.toString({ testOnly: false, bounceable: true }),
-      escrow: V3_MAINNET_ESCROW.toString({ testOnly: false, bounceable: true }),
-      enabled: Deno.env.get("V3_MAINNET_LISTING_ENABLED") === "true",
-      isV3: true,
-    };
+  const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
+  if (!configured || !Address.parse(configured).equals(V3_MAINNET_MARKETPLACE)) {
+    throw new Error("S09 V3 Mainnet Marketplace binding is missing or mismatched");
   }
   return {
-    marketplace: requireConfiguredAddress("MARKETPLACE_V2_ADDRESS"),
-    escrow: requireConfiguredAddress("NFT_ESCROW_V2_ADDRESS"),
-    enabled: Deno.env.get("MARKETPLACE_V2_LISTING_ENABLED") === "true",
-    isV3: false,
+    marketplace: V3_MAINNET_MARKETPLACE.toString({ testOnly: false, bounceable: true }),
+    escrow: V3_MAINNET_ESCROW.toString({ testOnly: false, bounceable: true }),
+    enabled: Deno.env.get("V3_MAINNET_LISTING_ENABLED") === "true",
   };
 }
 
@@ -232,7 +214,7 @@ Deno.serve(async (request: Request) => {
         runGetMethod(marketplace, "nextQueryIdV2"),
         runGetMethod(marketplace, "escrowConfiguredV2"),
         runGetMethod(marketplace, "treasuryConfiguredV2"),
-        config.isV3 ? runGetMethod(marketplace, "marketplaceReserveCoordinatorConfiguredV3") : Promise.resolve(-1n),
+        runGetMethod(marketplace, "marketplaceReserveCoordinatorConfiguredV3"),
       ]);
 
       if (
@@ -251,7 +233,7 @@ Deno.serve(async (request: Request) => {
         escrow_configured: escrowConfigured === -1n,
         treasury_configured: treasuryConfigured === -1n,
         listing_enabled: config.enabled && escrowConfigured === -1n && treasuryConfigured === -1n && coordinatorConfigured === -1n,
-        chain_version: config.isV3 ? "v3-mainnet" : "v2-mainnet",
+        chain_version: "v3-mainnet",
       });
     }
 
