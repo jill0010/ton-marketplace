@@ -112,3 +112,23 @@ test("S09 order-lock identity is network specific and cannot be replaced by a ne
   assert.equal(queue.prepare(id).blocked,true);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test("S09 resident Mainnet worker persists and prepares each signed order without wallet submission",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-integrated-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const prepareRecord=statementHash=>queue.prepare(statementHash);
+  const first=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,prepareRecord,now});
+  assert.deepEqual(first,{ready:1,prepared:1,alreadyPrepared:0,rejected:0,mayBroadcast:false});
+  const lock=queue.prepare(id);
+  assert.equal(lock.blocked,true);
+  assert.equal(lock.mayBroadcast,false);
+  const repeated=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,prepareRecord,now});
+  assert.equal(repeated.alreadyPrepared,1);
+  assert.equal(repeated.rejected,0);
+  const broken=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,prepareRecord:()=>({statementHash:id,networkGlobalId:-239,mayBroadcast:true,lockCreated:true}),now});
+  assert.equal(broken.rejected,1);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
