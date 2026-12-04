@@ -76,7 +76,9 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
           (index.pendingBacklog && !index.pageLimited) ||
           !Number.isInteger(index.scanned) || index.scanned < 0 || index.scanned > 5 ||
           !Number.isInteger(index.inserted) || index.inserted < 0 || index.inserted > index.scanned ||
-          !Number.isInteger(index.receipts) || index.receipts < 0 || index.receipts > index.scanned) {
+          !Number.isInteger(index.receipts) || index.receipts < 0 || index.receipts > index.scanned ||
+          (index.sold !== undefined &&
+           (!Number.isInteger(index.sold) || index.sold < 0 || index.sold > 500))) {
         throw Error("Invalid Mainnet order discovery response");
       }
       return index;
@@ -91,10 +93,13 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
       scanned: historical.scanned + head.scanned,
       inserted: historical.inserted + head.inserted,
       receipts: historical.receipts + head.receipts,
+      sold: (historical.sold ?? 0) + (head.sold ?? 0),
     };
   })();
   const [data,index] = await Promise.all([liveScan,historicIndex]);
-  return Object.freeze({ discovered: index.scanned, ordersCreated: index.inserted, scanned: data.scanned, found: data.found, persisted: data.persisted,
+  return Object.freeze({ discovered: index.scanned, ordersCreated: index.inserted,
+    listingsClosed: index.sold ?? 0,
+    scanned: data.scanned, found: data.found, persisted: data.persisted,
     nextEndLt: index.nextEndLt ?? null,
     maySign: false, mayBroadcast: false });
 }

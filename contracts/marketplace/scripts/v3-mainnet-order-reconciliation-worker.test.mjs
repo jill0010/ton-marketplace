@@ -175,3 +175,30 @@ test("S09 rejects ambiguous index backlog state",async()=>{
    : {success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false}
  })}),/Invalid Mainnet order discovery response/);
 });
+
+test("S09 operator observer records buyer inventory closure without confusing it with settlement finality",async()=>{
+ const result=await reconcileMainnetOnce({url,anonKey,token,cursor:"987654321",fetcher:async(endpoint,opts)=>{
+  if(endpoint.endsWith("/admin-index-v3-mainnet-orders")){
+   const historical=JSON.parse(opts.body).end_lt!==undefined;
+   return {ok:true,json:async()=>({
+    success:true,scanned:2,inserted:historical?0:1,receipts:1,
+    sold:historical?1:2,pageLimited:false,pendingBacklog:false,
+    nextEndLt:historical?"987654200":null,maySign:false,mayBroadcast:false
+   })};
+  }
+  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,
+   maySign:false,mayBroadcast:false})};
+ }});
+ assert.equal(result.listingsClosed,3);
+ assert.equal(result.ordersCreated,1);
+ assert.equal(result.mayBroadcast,false);
+});
+
+test("S09 operator observer rejects false inventory sync counts",async()=>{
+ await assert.rejects(reconcileMainnetOnce({url,anonKey,token,fetcher:async endpoint=>({
+  ok:true,json:async()=>endpoint.endsWith("/admin-index-v3-mainnet-orders")
+  ? {success:true,scanned:0,inserted:0,receipts:0,sold:-1,
+     pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false}
+  : {success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false}
+ })}),/Invalid Mainnet order discovery response/);
+});
