@@ -14,6 +14,7 @@ test("S09 production observer requests only unfinalized order scan", async () =>
         assert.equal(options.body, JSON.stringify({ mode: "index" }));
         return { ok: true, json: async () => ({
           success: true, scanned: 1, inserted: 1, receipts: 1,
+          pageLimited: false, pendingBacklog: false, nextEndLt: null,
           maySign: false, mayBroadcast: false,
         }) };
       }
