@@ -38,7 +38,9 @@ test('split Masterchain shard tree chooses exact Vault account prefix',()=>{
  assert.equal(r.exactDescriptorMatched,true);
  assert.throws(()=>verifyRefundShardDescriptor(bytes,identity,shard('4000000000000000'),right),/not in requested/);
  assert.throws(()=>verifyRefundShardDescriptor(bytes,identity,shard('4000000000000000')),/requires pinned/);
- assert.throws(()=>verifyRefundShardDescriptor(bytes,identity,shard('4000000000000000').replace(root,'ff'.repeat(32)),left),/^(?!$)/);
+ const mismatch=verifyRefundShardDescriptor(bytes,identity,shard('4000000000000000').replace(root,'ff'.repeat(32)),left);
+ assert.equal(mismatch.exactDescriptorMatched,false);
+ assert.equal(mismatch.maySign,false);
 });
 test('single shard tree still verifies exact Masterchain file/root',()=>{
  const {bytes,identity}=masterchain(leaf(seqno));
