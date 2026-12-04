@@ -157,6 +157,8 @@ Deno.serve(async (req: Request) => {
     // inserts. Otherwise the newest five completed observations permanently
     // starve older purchases in the same RPC page.
     if (!candidates.length) return reply(200, { success: true, scanned: 0, inserted: 0, receipts: 0, pageLimited: payload.transactions.length === 100, maySign: false, mayBroadcast: false });
+    // Cast uint64 and nano-valued numeric columns to text. PostgreSQL JSON
+    // numbers above JS safe integer precision must never be compared as floats.
     const { data: indexed, error: indexedError } = await admin
       .from("marketplace_v3_mainnet_orders")
       .select("chain_product_id::text,payment_state,payment_tx_hash")
@@ -166,7 +168,11 @@ Deno.serve(async (req: Request) => {
     const known = new Map((indexed ?? []).map(row => [String(row.chain_product_id), row]));
     const pending = candidates.filter(({ observed }) => {
       const row = known.get(observed.productId);
-      if (!row || row.payment_state === "unverified") return true;
+      if (!row) return true;
+      if (row.payment_state === "unverified") {
+        if (row.payment_tx_hash !== null) throw Error("Unverified Mainnet order has a conflicting transaction hash");
+        return true;
+      }
       if (row.payment_tx_hash !== observed.marketplaceTransactionHash ||
           !["observed", "finalized"].includes(String(row.payment_state))) {
         throw Error("Mainnet indexed payment identity conflict");
@@ -201,7 +207,7 @@ Deno.serve(async (req: Request) => {
         price_nano: observed.expectedPriceNano, reserve_nano: "200000000",
       };
       const lookup = () => admin.from("marketplace_v3_mainnet_orders")
-        .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,escrow_raw,price_nano,reserve_nano")
+        .select("id,network_global_id,marketplace_raw,chain_order_id::text,chain_product_id::text,payment_query_id::text,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,escrow_raw,price_nano::text,reserve_nano::text")
         .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
         .eq("chain_product_id", id).maybeSingle();
       let { data: existing, error } = await lookup();
