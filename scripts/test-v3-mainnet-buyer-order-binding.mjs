@@ -117,3 +117,14 @@ test("S09 buyer monitoring does not restart on unrelated product-object refreshe
  assert.match(page,/setV3MainnetOrderWatching\(!completed\)/);
  assert.match(page,/never\s*\n\s*\/\/ clears the durable payment-attempt lock/);
 });
+
+
+test("S09 customer checkout blocks a second preview and wallet request while an earlier purchase remains uncertain",()=>{
+ assert.match(page,/const pendingAttemptKey = pendingMainnetPurchaseKey\(\)/);
+ assert.match(page,/pendingAttemptKey && window\.localStorage\.getItem\(pendingAttemptKey\) !== null/);
+ assert.match(page,/const existingAttemptKey = pendingMainnetPurchaseKey\(\)/);
+ assert.match(page,/existingAttemptKey && window\.localStorage\.getItem\(existingAttemptKey\) !== null/);
+ assert.match(page,/Purchase already attempted for this wallet\. No new payment was requested/);
+ assert.match(page,/setV3MainnetOrderWatching\(true\)/);
+ assert.match(page,/No new payment was requested; check the existing order below/);
+});

@@ -662,6 +662,18 @@ export function ProductPage() {
       if (wallet.account.chain !== "-239") {
         throw new Error(t("Switch your wallet to TON Mainnet to preview the transaction.", "请将钱包切换到 TON 主网后预览交易。"))
       }
+      // A pending wallet request must not be presented with a fresh purchase
+      // quote while the chain transaction or buyer index is still uncertain.
+      // Resume read-only order tracking instead of inviting another payment.
+      const pendingAttemptKey = pendingMainnetPurchaseKey()
+      if (pendingAttemptKey && window.localStorage.getItem(pendingAttemptKey) !== null) {
+        setV3MainnetOrderWatching(true)
+        setV3MainnetQuoteMessage(t(
+          "This wallet already attempted this purchase. Do not pay again; review the existing Mainnet order status below.",
+          "当前钱包已有此商品的购买尝试。请勿重复付款，请在下方查看原主网订单状态。"
+        ))
+        return
+      }
       const metadata = product.productMetadata ?? {}
       const rawId = metadata.v3_mainnet_product_id
       const rawAddress = metadata.v3_mainnet_marketplace_address
@@ -827,6 +839,17 @@ export function ProductPage() {
     }
     if (!product || product.status !== "listed" || product.deliveryMode !== "escrow" ||
         v3PurchaseBusyRef.current || v3MainnetQuoteBusy) return
+    // Refuse a second wallet request before even regenerating a quote.
+    // A local attempt is an uncertain payment, never safe to retry blindly.
+    const existingAttemptKey = pendingMainnetPurchaseKey()
+    if (existingAttemptKey && window.localStorage.getItem(existingAttemptKey) !== null) {
+      setV3MainnetOrderWatching(true)
+      setV3MainnetQuoteMessage(t(
+        "Purchase already attempted for this wallet. No new payment was requested; check the existing order below.",
+        "当前钱包已发起购买，不会再次请求付款。请在下方查询原订单。"
+      ))
+      return
+    }
     v3PurchaseBusyRef.current = true
     const epoch = v3ObservationEpoch.current
     try {
