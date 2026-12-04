@@ -228,6 +228,23 @@ test("S09 Mainnet quorum progress publishes to the existing scoped reconciliatio
  await assert.rejects(publish({...progress,mayBroadcast:true}),/Unsafe Mainnet/);
 });
 
+test("S09 Mainnet progress accepts a newer persisted phase but refuses a downgrade",async()=>{
+ const base={networkGlobalId:-239,marketplace,vault:"0:"+"22".repeat(32),
+  orderId:"2",statementHash:id,stage:"prepared_only",quorumVerified:true,
+  maySign:false,mayBroadcast:false,finalized:false};
+ let stage="submission_uncertain";
+ const publish=createMainnetProgressPublisher({
+  endpoint:"https://example.supabase.co/functions/v1/admin-reconcile-v3-mainnet-orders",
+  anonKey:"a".repeat(32),token:"b".repeat(48),
+  fetcher:async()=>({ok:true,json:async()=>({
+   success:true,stage,order_id:"2",maySign:false,mayBroadcast:false,finalized:false
+  })})
+ });
+ assert.equal((await publish(base)).stage,"submission_uncertain");
+ stage="quorum_assembled";
+ await assert.rejects(publish(base),/mirror rejected/);
+});
+
 test("S09 Mainnet settlement progress publisher refuses non-Supabase endpoints",()=>{
  assert.throws(()=>createMainnetProgressPublisher({
   endpoint:"https://attacker.example/functions/v1/admin-reconcile-v3-mainnet-orders",

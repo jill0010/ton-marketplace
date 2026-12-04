@@ -333,9 +333,13 @@ export function createMainnetProgressPublisher({
   });
   if(!res.ok)throw Error("Mainnet progress mirror HTTP "+res.status);
   const reply=await res.json();
+  const stageOrder=["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"];
   if(reply?.success!==true||reply?.maySign!==false||
      reply?.mayBroadcast!==false||reply?.finalized!==false||
-     reply?.stage!==record.stage||reply?.order_id!==record.orderId)
+     typeof reply.stage!=="string"||
+     !stageOrder.includes(reply.stage)||
+     stageOrder.indexOf(reply.stage)<stageOrder.indexOf(record.stage)||
+     reply?.order_id!==record.orderId)
    throw Error("Mainnet progress mirror rejected worker state");
   return reply;
  };
