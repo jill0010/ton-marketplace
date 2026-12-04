@@ -156,11 +156,13 @@ export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.f
   if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o022)!==0||stat.size>65536)
    throw Error("Unsafe Mainnet settlement record");
   const record=JSON.parse(readFileSync(path,"utf8"));
-  // Historic progress remains readable after the signature expires.
-  // Only this read-only view uses the original validity window; the
-  // submission adapter still validates against current time.
-  const checked=inspectMainnetPreparedRecord(record,config,
-   Math.min(now(),Number(record.expiresAt)-121));
+  // Revalidate historical signatures inside the original short window.
+  // This read-only snapshot never renews submission eligibility.
+  const observedNow=now();
+  if(!Number.isSafeInteger(observedNow)||!Number.isSafeInteger(record.expiresAt)||
+     record.expiresAt<=0)throw Error("Invalid Mainnet historical validity");
+  const historicalTime=Math.min(observedNow,record.expiresAt-121);
+  const checked=inspectMainnetPreparedRecord(record,config,historicalTime);
   if(checked.statementHash!==statementHash)throw Error("Mainnet statement file identity conflict");
   const lockPath=join(out,"order-"+checked.orderKey+".preparing");
   let stage="quorum_assembled";
@@ -380,6 +382,8 @@ export async function synchronizeMainnetSettlementCycle({
   // restarts; only a previously prepared quorum is eligible for submission.
   for(const progress of pending){
    if(progress?.stage!=="prepared_only")continue;
+   // Historical snapshots remain visible, but expired statements cannot be sent.
+   // Actual submission independently re-checks the same expiry and order lock.
    try{
     const receipt=await submitPrepared(progress.statementHash);
     // Do not count a returned process or an uncertain attempt as a confirmed submission.
