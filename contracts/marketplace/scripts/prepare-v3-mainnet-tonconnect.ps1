@@ -54,11 +54,11 @@ $expectedHashes = [ordered]@{
   "F04_VERIFIER_CODE_HASH" = "48554242493581306809943871609685410612388248846918929602271324865431812983630"
 }
 foreach ($entry in $expectedState.GetEnumerator()) {
-  $pattern = "(?m)^" + [regex]::Escape($entry.Key + ": " + $entry.Value) + "\\s*$"
+  $pattern = "(?m)^" + [regex]::Escape($entry.Key + ": " + $entry.Value) + "\s*$"
   if ($offlineState -notmatch $pattern) { throw "Candidate StateInit mismatch: $($entry.Key). Mainnet deployment prohibited." }
 }
 foreach ($entry in $expectedHashes.GetEnumerator()) {
-  $pattern = "(?m)^" + [regex]::Escape($entry.Key + ": " + $entry.Value) + "\\s*$"
+  $pattern = "(?m)^" + [regex]::Escape($entry.Key + ": " + $entry.Value) + "\s*$"
   if ($offlineHashes -notmatch $pattern) { throw "Candidate bytecode mismatch: $($entry.Key). Mainnet deployment prohibited." }
 }
 Write-Host "Verified S09 offline release candidate, nonce 20261204 and all four StateInit addresses. No transaction sent."
