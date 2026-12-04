@@ -17,8 +17,9 @@ const checks = [
     pass: /Escrow checkout \(Coming Soon\)/.test(productPage),
   },
   {
-    name: "escrow checkout explains deployment and verification gate",
-    pass: /主网合约完成部署及验证前/.test(productPage),
+    name: "escrow checkout remains subject to backend S09 release approval",
+    pass: /S09 验收完成前主网链上购买保持禁用/.test(productPage) &&
+      /release\.checkout_enabled !== true/.test(productPage),
   },
   {
     name: "manual checkout remains restricted to manual-delivery products",
