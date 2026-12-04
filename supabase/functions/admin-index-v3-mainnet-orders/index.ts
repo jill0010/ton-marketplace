@@ -186,14 +186,28 @@ Deno.serve(async (req: Request) => {
     if (escrow.length !== 1) throw Error("Missing immutable escrow binding");
     const escrowRaw = tvmAddress(escrow[0]);
     let inserted = 0, receipts = 0, inspected = 0;
-    const seen = new Set<string>();
+    // A paginated RPC may repeat the same transaction at a boundary. Accept
+    // only an identical immutable payment binding; conflicting purchases for
+    // one product must still halt discovery rather than attach a wrong buyer.
+    const seen = new Map<string, Observation>();
     const candidates: Array<{ observed: Observation; listing: ProductRow }> = [];
     for (const observed of purchases) {
       const id = observed.productId;
       const matches = rows.filter(row => matchesProduct(row, observed, marketplace));
       if (!matches.length) continue;
-      if (seen.has(id)) throw Error("Ambiguous purchases for one Mainnet product");
-      seen.add(id);
+      const previous = seen.get(id);
+      if (previous) {
+        if (previous.marketplaceTransactionHash !== observed.marketplaceTransactionHash ||
+            previous.inboundMessageHash !== observed.inboundMessageHash ||
+            previous.paymentQueryId !== observed.paymentQueryId ||
+            previous.buyerRaw !== observed.buyerRaw ||
+            previous.expectedPriceNano !== observed.expectedPriceNano ||
+            previous.transactionLt !== observed.transactionLt) {
+          throw Error("Conflicting Mainnet purchases for one product");
+        }
+        continue;
+      }
+      seen.set(id, observed);
       if (matches.length !== 1) throw Error("Duplicate catalog bindings for Mainnet product");
       candidates.push({ observed, listing: matches[0] });
     }

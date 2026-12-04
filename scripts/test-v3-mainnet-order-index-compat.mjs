@@ -109,3 +109,14 @@ test("S09 Mainnet buyer order index selects matching chain product IDs rather th
  assert.doesNotMatch(text,/Product catalog unavailable or exceeds indexer bound/);
  assert.match(text,/Matching Mainnet product catalog unavailable or ambiguous/);
 });
+
+
+test("S09 purchase index deduplicates identical RPC overlap without confusing separate buyers",()=>{
+ assert.match(text,/const seen = new Map<string, Observation>\(\)/);
+ assert.match(text,/previous\.marketplaceTransactionHash !== observed\.marketplaceTransactionHash/);
+ assert.match(text,/previous\.inboundMessageHash !== observed\.inboundMessageHash/);
+ assert.match(text,/previous\.paymentQueryId !== observed\.paymentQueryId/);
+ assert.match(text,/previous\.buyerRaw !== observed\.buyerRaw/);
+ assert.match(text,/Conflicting Mainnet purchases for one product/);
+ assert.match(text,/seen\.set\(id, observed\)/);
+});
