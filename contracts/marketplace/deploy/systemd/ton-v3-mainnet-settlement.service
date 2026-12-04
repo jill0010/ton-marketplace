@@ -1,0 +1,41 @@
+[Unit]
+Description=TON V3 Mainnet settlement assembly (no broadcast)
+After=network-online.target ton-v3-mainnet-signer-relay.service
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v3-mainnet-settlement/ready
+
+[Service]
+Type=simple
+User=ton-v3-mainnet-settlement
+Group=ton-v3-mainnet-settlement
+WorkingDirectory=/opt/ton-marketplace
+Environment=NODE_ENV=production
+Environment=V3_MAINNET_ASSEMBLY_ENABLED=true
+Environment=V3_MAINNET_ASSEMBLY_CONFIG=/etc/ton-v3-mainnet-settlement/config.json
+Environment=V3_MAINNET_ASSEMBLY_DIR=/var/lib/ton-v3-mainnet-settlement
+EnvironmentFile=/etc/ton-v3-mainnet-settlement/runtime.env
+ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-mainnet-settlement-worker.mjs --poll
+StateDirectory=ton-v3-mainnet-settlement
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
