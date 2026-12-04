@@ -39,11 +39,15 @@ if [[ "${1:-}" == "--sync-testnet-runtime" ]]; then
   git -C "$repo" diff --quiet HEAD -- contracts/marketplace || { echo "Dirty contract checkout"; exit 1; }
   git -C "$repo" diff --cached --quiet HEAD -- contracts/marketplace || { echo "Staged contract changes"; exit 1; }
   [[ ! -L "$runtime" ]] || exit 1
-  git -C "$repo" ls-files -z -- contracts/marketplace | while IFS= read -r -d '' file; do
+  # Generate and validate the full update plan before writing any runtime file.
+  # Keep temporary staging outside the private runtime and do not copy secrets.
+  stage="$(mktemp -d /tmp/ton-v3-testnet-sync.XXXXXXXX)"
+  trap 'rm -rf -- "$stage"' EXIT
+  mapfile -d '' tracked < <(git -C "$repo" ls-files -z -- contracts/marketplace)
+  for file in "${tracked[@]}"; do
     relative="${file#contracts/marketplace/}"
+    [[ "$relative" != "$file" && "$relative" != /* && "$relative" != *..* ]] || exit 1
     [[ -f "$repo/$file" && ! -L "$repo/$file" ]] || { echo "Invalid tracked source file"; exit 1; }
-    # A tracked checkout may contain directories absent from the runtime.
-    # Every existing parent and the target itself must be a real path.
     parent="$runtime"
     subdir="${relative%/*}"
     if [[ "$subdir" != "$relative" ]]; then
@@ -57,8 +61,15 @@ if [[ "${1:-}" == "--sync-testnet-runtime" ]]; then
     target="$runtime/$relative"
     [[ ! -L "$target" ]] || { echo "Refusing runtime symlink: $target"; exit 1; }
     [[ ! -e "$target" || -f "$target" ]] || exit 1
-    install -D -m "$(stat -c %a "$repo/$file")" -o root -g ton-v3-testnet-settlement "$repo/$file" "$target"
-    cmp -s "$repo/$file" "$target" || exit 1
+    install -D -m "$(stat -c %a "$repo/$file")" "$repo/$file" "$stage/$relative"
+    cmp -s "$repo/$file" "$stage/$relative" || exit 1
+  done
+  # The service is stopped and all paths were validated. Copy the prepared
+  # files, leaving untracked runtime state, per-order locks and keys untouched.
+  for file in "${tracked[@]}"; do
+    relative="${file#contracts/marketplace/}"
+    install -D -m "$(stat -c %a "$repo/$file")" -o root -g ton-v3-testnet-settlement "$stage/$relative" "$runtime/$relative"
+    cmp -s "$repo/$file" "$runtime/$relative" || exit 1
   done
   echo "Tracked runtime files synchronized and compared. Service remains stopped; no transactions."
   exit 0
