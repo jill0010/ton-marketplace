@@ -98,7 +98,7 @@ test("S09 observer resumes purchase discovery with the returned cursor",async()=
   return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false})};
  }});
  assert.equal(result.nextEndLt,"1234567000");
- assert.equal(urls.length,2);
+ assert.equal(urls.length,3);
  await assert.rejects(reconcileMainnetOnce({url,anonKey,token,cursor:"123.4",fetcher:async()=>{throw Error("Unexpected fetch");}}));
 });
 test("S09 historical cursor survives a process restart without unsafe file permissions",()=>{
