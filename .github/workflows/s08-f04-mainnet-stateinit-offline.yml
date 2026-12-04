@@ -1,7 +1,7 @@
-name: S08 F04 Mainnet StateInit Offline Verification
+name: Mainnet Release StateInit Offline Verification
 on:
   push:
-    branches: [feature/reserve-refund-v3-audit]
+    branches: [main]
     paths:
       - '.github/workflows/s08-f04-mainnet-stateinit-offline.yml'
   workflow_dispatch:
@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   offline:
-    if: github.ref == 'refs/heads/feature/reserve-refund-v3-audit'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -30,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Validate public inputs only
         run: |
@@ -56,6 +57,7 @@ jobs:
       - name: Calculate candidate offline only
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p evidence
           acton build
           acton script scripts/s08-f04-stateinit-offline.tolk | tee evidence/stateinit.log
