@@ -18,3 +18,12 @@ test("S09 customer page requests buyer-bound read-only order status",()=>{
  assert.match(page,/buyer-specific order progress/);
  assert.match(page,/!Address\.parse\(tonConnectUI\.wallet\.account\.address\)\.equals\(buyerAddress\)/);
 });
+
+test("S09 customer can view separated Mainnet settlement preparation progress",()=>{
+ assert.match(edge,/marketplace_v3_mainnet_settlement_progress/);
+ assert.match(edge,/settlement_progress: preparation\?\.stage \?\? null/);
+ assert.match(edge,/!\["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"\]/);
+ assert.match(page,/mirror\.settlement_progress === "submission_uncertain"/);
+ assert.match(page,/mirror\.settlement_progress === "vault_observed_unfinalized"/);
+ assert.match(page,/finality not established/);
+});

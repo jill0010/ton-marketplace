@@ -900,7 +900,9 @@ export function ProductPage() {
           ["unverified", "observed", "finalized", "rejected", "manual_review"].includes(mirror.payment_state) &&
           ["unverified", "observed", "finalized", "bounced", "manual_review"].includes(mirror.nft_delivery_state) &&
           ["unverified", "allocated", "in_flight", "refunded", "settled", "manual_review"].includes(mirror.reserve_state) &&
-          ["unverified", "pending", "observed", "finalized", "manual_review"].includes(mirror.settlement_state)) {
+          ["unverified", "pending", "observed", "finalized", "manual_review"].includes(mirror.settlement_state) &&
+          (mirror.settlement_progress === null ||
+            ["quorum_assembled", "prepared_only", "submission_uncertain", "vault_observed_unfinalized"].includes(mirror.settlement_progress))) {
         completed = mirror.payment_state === "finalized" &&
           mirror.nft_delivery_state === "finalized" &&
           mirror.settlement_state === "finalized" &&
@@ -910,9 +912,18 @@ export function ProductPage() {
           : mirror.payment_state === "finalized"
             ? t("Payment finalized by index", "索引记录付款已最终确认")
             : t(`Payment: ${mirror.payment_state}`, `付款：${mirror.payment_state}`)
+        const settlementProgress = mirror.settlement_progress === "quorum_assembled"
+          ? t("3/3 signatures assembled", "已组装 3/3 签名")
+          : mirror.settlement_progress === "prepared_only"
+            ? t("Settlement prepared; not submitted", "结算已准备，尚未提交")
+            : mirror.settlement_progress === "submission_uncertain"
+              ? t("Settlement submission uncertain; checking chain", "结算提交状态未知，正在核对链上结果")
+              : mirror.settlement_progress === "vault_observed_unfinalized"
+                ? t("Vault change observed; finality not established", "已观察到 Vault 变更，尚未确认最终性")
+                : ""
         progress = t(
-          `${payment}; NFT delivery: ${mirror.nft_delivery_state}; reserve: ${mirror.reserve_state}; settlement: ${mirror.settlement_state}. Read-only server index, not a fresh finality proof.`,
-          `${payment}；NFT 交付：${mirror.nft_delivery_state}；预留金：${mirror.reserve_state}；结算：${mirror.settlement_state}。以上为只读服务器记录，不是实时最终性证明。`
+          `${payment}; NFT delivery: ${mirror.nft_delivery_state}; reserve: ${mirror.reserve_state}; settlement: ${mirror.settlement_state}. ${settlementProgress} Read-only server index, not a fresh finality proof.`,
+          `${payment}；NFT 交付：${mirror.nft_delivery_state}；预留金：${mirror.reserve_state}；结算：${mirror.settlement_state}。${settlementProgress}以上为只读服务器记录，不是实时最终性证明。`
         )
       } else if (!mirrorError && mirror?.success === true &&
                  mirror?.found === true && mirror?.order_id !== observation.orderId.toString(10)) {

@@ -98,11 +98,33 @@ Deno.serve(async (req: Request) => {
         !["unverified","pending","observed","finalized","manual_review"].includes(String(data.settlement_state))) {
       throw Error("Inconsistent Mainnet order projection");
     }
+    // The separate settlement projection only reports operator-observed
+    // process progress. It is not cryptographic chain finality.
+    const { data: preparation, error: prepError } = await admin
+      .from("marketplace_v3_mainnet_settlement_progress")
+      .select("network_global_id,marketplace_raw,chain_order_id,stage,statement_hash,observed_at")
+      .eq("network_global_id", -239)
+      .eq("marketplace_raw", expected.toRawString().toLowerCase())
+      .eq("chain_order_id", exactNumeric(data.chain_order_id))
+      .maybeSingle();
+    if (prepError) throw Error("Settlement progress projection unavailable");
+    if (preparation &&
+        (preparation.network_global_id !== -239 ||
+         preparation.marketplace_raw !== expected.toRawString().toLowerCase() ||
+         exactNumeric(preparation.chain_order_id) !== exactNumeric(data.chain_order_id) ||
+         !["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"].includes(String(preparation.stage)) ||
+         !/^[0-9a-f]{64}$/.test(String(preparation.statement_hash)))) {
+      throw Error("Inconsistent Mainnet settlement progress");
+    }
     return respond(origin, 200, {
       success: true, network: "mainnet", found: true,
       order_id: exactNumeric(data.chain_order_id), product_id: body.product_id,
       payment_state: data.payment_state, nft_delivery_state: data.nft_delivery_state,
       reserve_state: data.reserve_state, settlement_state: data.settlement_state,
+      settlement_progress: preparation?.stage ?? null,
+      settlement_statement_hash: preparation?.statement_hash ?? null,
+      settlement_progress_observed_at: preparation?.observed_at ?? null,
+      // Settlement progress cannot mark the chain transaction finalized.
       updated_at: data.updated_at, maySign: false, mayBroadcast: false,
       // This status mirrors the server's last observation. The client cannot
       // finalize payments, release escrow or instruct settlement through it.
