@@ -771,7 +771,10 @@ export function ProductPage() {
         expiresAt: quote.deadline,
       })
       // Quote remains informational until the server release gate passes.
-      setV3MainnetQuoteMessage(t(
+      setV3MainnetQuoteMessage(v3MainnetCheckoutEnabled ? t(
+        `Mainnet quote ready: ${envelope.messages[0].amount} nanotons total for product #${productId.toString()}. Recheck the details before authorizing payment.`,
+        `主网报价已准备：商品 #${productId.toString()}，总额 ${envelope.messages[0].amount} nanotons。请核对后再确认付款。`
+      ) : t(
         `Preview only: ${envelope.messages[0].amount} nanotons total (price ${quote.priceNano.toString()} + reserve ${quote.reserveNano.toString()} nanotons), product #${productId.toString()}. Payment remains disabled.`,
         `仅预览：商品 #${productId.toString()}，总额 ${quote.totalNano.toString()} nanotons（售价 ${quote.priceNano.toString()} + 预留金 ${quote.reserveNano.toString()}）。付款保持禁用。`
       ))
@@ -820,7 +823,8 @@ export function ProductPage() {
       ))
       return
     }
-    if (!product || v3PurchaseBusyRef.current || v3MainnetQuoteBusy) return
+    if (!product || product.deliveryMode !== "escrow" ||
+        v3PurchaseBusyRef.current || v3MainnetQuoteBusy) return
     v3PurchaseBusyRef.current = true
     const epoch = v3ObservationEpoch.current
     try {
@@ -861,6 +865,31 @@ export function ProductPage() {
           release.mayBroadcast !== false || !v3MainnetReleaseRef.current ||
           epoch !== v3ObservationEpoch.current) {
         throw new Error("Mainnet purchase release is not approved")
+      }
+      // The release lookup is asynchronous. The buyer, contract and listing
+      // can change while it is pending; perform a final account and order
+      // check immediately before opening the TON Connect payment modal.
+      const finalWallet = tonConnectUI.wallet
+      if (epoch !== v3ObservationEpoch.current ||
+          !v3MainnetReleaseRef.current ||
+          !finalWallet || finalWallet.account.chain !== "-239" ||
+          !Address.parse(finalWallet.account.address).equals(Address.parse(request.from)) ||
+          lockKey !== pendingMainnetPurchaseKey() ||
+          window.localStorage.getItem(lockKey) !== null ||
+          Math.floor(Date.now() / 1000) + 15 >= request.validUntil) {
+        throw new Error("Wallet, product or Mainnet release changed; wallet payment was not opened")
+      }
+      const finalObservation = await readV3MainnetProductOrder(productId, contract)
+      if (finalObservation.productStatus !== 2n || finalObservation.orderId !== null ||
+          !Number.isFinite(Date.parse(finalObservation.observedAt)) ||
+          Date.now() - Date.parse(finalObservation.observedAt) > 15000 ||
+          epoch !== v3ObservationEpoch.current ||
+          !tonConnectUI.wallet || tonConnectUI.wallet.account.chain !== "-239" ||
+          !Address.parse(tonConnectUI.wallet.account.address).equals(Address.parse(request.from)) ||
+          !v3MainnetReleaseRef.current ||
+          lockKey !== pendingMainnetPurchaseKey() ||
+          Math.floor(Date.now() / 1000) + 15 >= request.validUntil) {
+        throw new Error("Mainnet listing or wallet changed; payment request cancelled")
       }
       // Preserve an uncertain wallet submission as an attempted payment.
       // A wallet rejection must never automatically retry or submit twice.
@@ -1259,7 +1288,10 @@ export function ProductPage() {
               </span>
             </div>
             <p className="text-xs leading-5 text-zinc-400">
-              {t(
+              {v3MainnetCheckoutEnabled ? t(
+                "Verified V3 purchases use TON Connect at the chain price plus 0.2 TON reserve. Always confirm the contract and amount; delivery and settlement remain pending chain confirmation.",
+                "V3 商品通过 TON Connect 按链上售价加 0.2 TON 预留金付款。请核对合约与金额；交付和结算均以链上确认为准。"
+              ) : t(
                 "A verified V3 listing will be purchased through TON Connect with its on-chain price plus the 0.2 TON processing reserve. Your NFT delivery and settlement status will be tied to the on-chain order. This flow is not yet available on Mainnet.",
                 "正式上线后，已验证的 V3 商品将通过 TON Connect 支付链上售价及 0.2 TON 执行预留金，NFT 交付和结算状态将关联链上订单。目前主网交易功能尚未开放。"
               )}

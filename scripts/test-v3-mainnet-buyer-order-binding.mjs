@@ -45,3 +45,13 @@ test("S09 buyer order monitoring survives refresh and awaits chain indexing with
  assert.match(page,/Do not pay again; this page will keep checking/);
  assert.match(page,/const lockKey = pendingMainnetPurchaseKey\(\)/);
 });
+
+test("S09 Mainnet purchase checks current wallet and on-chain listing again after backend release",()=>{
+ assert.match(page,/product\.deliveryMode !== "escrow"/);
+ assert.match(page,/const finalWallet = tonConnectUI\.wallet/);
+ assert.match(page,/const finalObservation = await readV3MainnetProductOrder\(productId, contract\)/);
+ assert.match(page,/lockKey !== pendingMainnetPurchaseKey\(\)/);
+ assert.match(page,/window\.localStorage\.getItem\(lockKey\) !== null/);
+ assert.match(page,/Mainnet listing or wallet changed; payment request cancelled/);
+ assert.match(page,/Mainnet quote ready/);
+});
