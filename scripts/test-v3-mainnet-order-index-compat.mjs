@@ -37,3 +37,9 @@ test("S09 reconciliation rereads indexed payments by their immutable hash",()=>{
  assert.match(code,/txUrl\.searchParams\.set\("hash", String\(order\.payment_tx_hash\)\)/);
  assert.match(code,/order\.payment_tx_hash !== evidence\.paymentTxHash/);
 });
+
+test("S09 Mainnet purchase index exposes stable next-page boundary for sustained discovery",()=>{
+ assert.match(text,/V3_MAINNET_INDEX_SCAN_END_LT/);
+ assert.match(text,/nextEndLt/);
+ assert.match(text,/lastLt !== null && lastLt > 1n/);
+});

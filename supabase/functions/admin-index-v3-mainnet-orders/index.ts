@@ -125,10 +125,16 @@ Deno.serve(async (req: Request) => {
     const marketplace = Address.parse(configured).toRawString().toLowerCase();
     if (!/^0:[0-9a-f]{64}$/.test(marketplace)) throw Error("Wrong workchain");
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-    // Bounded Mainnet history pagination. Cursor by logical time rather
-    // than offset so new purchases cannot shift older orders between pages.
+    // Continue across polls from the previous authenticated page boundary,
+    // rather than always restarting from the newest 300 transactions.
+    // This database-free persistent scan cursor is operator-controlled and
+    // never authorizes a payment or any contract interaction.
+    const inputCursor = Deno.env.get("V3_MAINNET_INDEX_SCAN_END_LT");
+    if (inputCursor && !/^[1-9][0-9]*$/.test(inputCursor)) {
+      throw Error("Invalid Mainnet index scan cursor");
+    }
     const transactions: unknown[] = [];
-    let lastLt: bigint | null = null;
+    let lastLt: bigint | null = inputCursor ? BigInt(inputCursor) + 1n : null;
     let pageLimited = false;
     for (let pageIndex = 0; pageIndex < 3; pageIndex++) {
       const query = new URLSearchParams({ account: marketplace, limit: "100", sort: "desc" });
@@ -155,10 +161,12 @@ Deno.serve(async (req: Request) => {
         break;
       }
     }
+    const nextEndLt = pageLimited && lastLt !== null && lastLt > 1n
+      ? (lastLt - 1n).toString() : null;
     const purchases = observeMarketplaceV2Buys(transactions, marketplace);
     if (purchases.length === 0) return reply(200, {
       success: true, scanned: 0, inserted: 0, receipts: 0,
-      pageLimited, maySign: false, mayBroadcast: false,
+      pageLimited, nextEndLt, maySign: false, mayBroadcast: false,
     });
     const { data: listings, error: listingError } = await admin.from("products")
       .select("id,price,currency,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
@@ -183,7 +191,7 @@ Deno.serve(async (req: Request) => {
     // Prioritize orders that have not been indexed, including interrupted
     // inserts. Otherwise the newest five completed observations permanently
     // starve older purchases in the same RPC page.
-    if (!candidates.length) return reply(200, { success: true, scanned: 0, inserted: 0, receipts: 0, pageLimited, maySign: false, mayBroadcast: false });
+    if (!candidates.length) return reply(200, { success: true, scanned: 0, inserted: 0, receipts: 0, pageLimited, nextEndLt, maySign: false, mayBroadcast: false });
     // Supabase's Data API selects column names, not SQL cast expressions.
     // All numeric identities remain exact only when returned as JSON strings;
     // reject unsafe JS numbers rather than silently changing the order ID.
@@ -311,7 +319,7 @@ Deno.serve(async (req: Request) => {
     return reply(200, {
       success: true, scanned: inspected, inserted, receipts,
       pageLimited: pageLimited || pending.length > 5,
-      maySign: false, mayBroadcast: false,
+      nextEndLt, maySign: false, mayBroadcast: false,
       state: "observed_unfinalized",
     });
   } catch {
