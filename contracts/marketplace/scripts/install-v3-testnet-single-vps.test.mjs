@@ -37,6 +37,8 @@ test("S09 runtime synchronization fails closed and preserves the existing testne
  assert.match(install,/Stop settlement service before maintenance/);
  assert.match(install,/git -C "\$repo" diff --cached --quiet HEAD/);
  assert.match(install,/Refusing runtime symlink/);
- assert.match(install,/cmp -s "\$repo\/\$file" "\$target"/);
+ assert.match(install,/cmp -s "\$repo\/\$file" "\$stage\/\$relative"/);
+ assert.match(install,/cmp -s "\$repo\/\$file" "\$runtime\/\$relative"/);
+ assert.match(install,/mktemp -d \/tmp\/ton-v3-testnet-sync/);
  assert.doesNotMatch(install,/systemctl\s+(?:start|enable|restart)\s+ton-v3-testnet-settlement/);
 });
