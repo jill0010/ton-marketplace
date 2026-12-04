@@ -103,7 +103,7 @@ Deno.serve(async req => {
     if (scan) {
       const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
         .select(select).eq("network_global_id", -239).eq("marketplace_raw", marketplace)
-        .eq("payment_state", "unverified").is("payment_tx_hash", null)
+        .in("payment_state", ["unverified","observed"])
         .order("last_observed_at", { ascending: true, nullsFirst: true }).limit(5);
       if (error) throw Error("Unable to load Mainnet scan candidates");
       orders = data ?? [];
@@ -114,7 +114,8 @@ Deno.serve(async req => {
       if (!data || data.network_global_id !== -239 || data.marketplace_raw !== marketplace) {
         return response(origin, 404, { success: false, error: "Matching Mainnet order not found" });
       }
-      if (data.payment_state === "finalized" || data.payment_tx_hash) {
+      if (data.payment_state === "finalized" ||
+          !["unverified", "observed"].includes(String(data.payment_state))) {
         return response(origin, 409, { success: false, error: "Existing payment requires review" });
       }
       orders = [data];
@@ -126,8 +127,13 @@ Deno.serve(async req => {
     const outcomes: Array<{ order_id: string; found: boolean; persisted: boolean }> = [];
     for (const order of orders) {
       if (order.network_global_id !== -239 || order.marketplace_raw !== marketplace ||
-          order.payment_state === "finalized" || order.payment_tx_hash ||
-          String(order.reserve_nano) !== "200000000") throw Error("Mainnet order identity mismatch");
+          !["unverified","observed"].includes(String(order.payment_state)) ||
+          String(order.reserve_nano) !== "200000000" ||
+          (order.payment_state === "unverified" && order.payment_tx_hash !== null) ||
+          (order.payment_state === "observed" &&
+           !/^[0-9a-f]{64}$/.test(String(order.payment_tx_hash)))) {
+        throw Error("Mainnet order identity mismatch");
+      }
       const chainProductId = String(order.chain_product_id);
     const headers = { "Accept": "application/json", "X-API-Key": key };
     async function getter(method: string): Promise<string> {
@@ -169,6 +175,10 @@ Deno.serve(async req => {
       },
     );
     if (evidence) {
+    if (order.payment_state === "observed" &&
+        order.payment_tx_hash !== evidence.paymentTxHash) {
+      throw Error("Observed Mainnet payment transaction mismatch");
+    }
     const { error: insertError } = await admin.from("marketplace_v3_mainnet_receipts").insert({
       order_id: order.id, evidence_kind: "payment_inbound",
       account_raw: marketplace, tx_hash: evidence.paymentTxHash,
@@ -178,8 +188,21 @@ Deno.serve(async req => {
       tx_success: true, recipient_finalized: false, block_seqno: evidence.blockSeqno,
     });
     if (insertError && insertError.code !== "23505") throw Error("Could not persist Mainnet receipt");
-    // Never advance payment_state automatically. A separate independent
-    // buyer root/finality verifier must decide observed -> finalized.
+    // Preserve only the unfinalized observed phase. Never infer finality
+    // or delivery from a TON Center transaction page.
+    if (order.payment_state === "unverified") {
+      const { error: phaseError } = await admin.from("marketplace_v3_mainnet_orders")
+        .update({
+          payment_state: "observed",
+          payment_tx_hash: evidence.paymentTxHash,
+          updated_at: new Date().toISOString(),
+        }).eq("id", String(order.id))
+        .eq("network_global_id", -239).eq("payment_state", "unverified")
+        .is("payment_tx_hash", null);
+      if (phaseError) throw Error("Unable to preserve Mainnet observed payment phase");
+    }
+    // A separate independently authenticated finality verifier must decide
+    // observed -> finalized; receipt observation cannot advance settlement.
       outcomes.push({ order_id: String(order.id), found: true, persisted: !insertError });
     } else {
       outcomes.push({ order_id: String(order.id), found: false, persisted: false });
