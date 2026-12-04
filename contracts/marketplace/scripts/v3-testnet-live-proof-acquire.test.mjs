@@ -26,7 +26,8 @@ test("fresh TESTNET state must not accept a stale or unsupported masterchain",as
  const base={workchain:-1,shard:"-9223372036854775808",seqno:102017550,
   root_hash:"ab".repeat(32),file_hash:"cd".repeat(32)};
  let requests=0;
- const fetcher=async ()=>{
+ const fetcher=async (url)=>{
+  assert.equal(url,"https://testnet.tonapi.io/v2/liteserver/get_masterchain_info_ext?mode=0");
   requests++;
   return {status:200,json:async()=>({last:base,last_utime:100})};
  };
