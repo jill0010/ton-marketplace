@@ -20,7 +20,7 @@ assert.match(product, /useState\(false\)/);
 assert.match(product, /method:"checkoutReleaseStatus"/);
 assert.match(product, /release\.checkout_enabled !== true/);
 assert.match(product, /v3MainnetReleaseRef\.current/);
-assert.match(product, /if \(!v3MainnetCheckoutEnabled\)/);
+assert.match(product, /if \(!v3MainnetCheckoutEnabled \|\| !v3MainnetReleaseRef\.current\)/);
 assert.match(product, /disabled=\{!v3MainnetCheckoutEnabled \|\| v3MainnetQuoteBusy\}/);
 assert.doesNotMatch(product, /prepareMarketplaceV3TestnetPurchase\(/);
 assert.match(product, /VITE_V3_TESTNET_CHECKOUT_ENABLED === "true"/);
