@@ -1020,13 +1020,21 @@ export function ProductPage() {
           ["unverified", "observed", "finalized", "bounced", "manual_review"].includes(mirror.nft_delivery_state) &&
           ["unverified", "allocated", "in_flight", "refunded", "settled", "manual_review"].includes(mirror.reserve_state) &&
           ["unverified", "pending", "observed", "finalized", "manual_review"].includes(mirror.settlement_state) &&
+          typeof mirror.completed === "boolean" &&
           (mirror.settlement_progress === null ||
             ["quorum_assembled", "prepared_only", "submission_uncertain", "vault_observed_unfinalized"].includes(mirror.settlement_progress))) {
         buyerOrderVerified = true
-        completed = mirror.payment_state === "finalized" &&
+        const fullyFinalized = mirror.payment_state === "finalized" &&
           mirror.nft_delivery_state === "finalized" &&
           mirror.settlement_state === "finalized" &&
           ["refunded", "settled"].includes(mirror.reserve_state)
+        if (mirror.completed !== fullyFinalized) {
+          throw new Error(t(
+            "Mainnet order completion disagrees with its verified phases.",
+            "主网订单完成状态与各项确认阶段不一致。"
+          ))
+        }
+        completed = fullyFinalized
         const payment = mirror.payment_state === "observed"
           ? t("Payment observed (not finalized)", "已观察到付款（尚未最终确认）")
           : mirror.payment_state === "finalized"
