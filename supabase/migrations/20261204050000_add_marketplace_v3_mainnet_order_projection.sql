@@ -4,7 +4,7 @@
 -- Never merge with V2 marketplace_orders: chain order IDs are network-local.
 CREATE TABLE IF NOT EXISTS public.marketplace_v3_mainnet_orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  network_global_id integer NOT NULL DEFAULT -3 CHECK (network_global_id = -239),
+  network_global_id integer NOT NULL DEFAULT -239 CHECK (network_global_id = -239),
   marketplace_raw text NOT NULL CHECK (marketplace_raw ~ '^0:[0-9a-f]{64}$'),
   chain_order_id numeric(20,0) NOT NULL CHECK (chain_order_id BETWEEN 1 AND 18446744073709551615),
   chain_product_id numeric(20,0) NOT NULL CHECK (chain_product_id BETWEEN 1 AND 18446744073709551615),
