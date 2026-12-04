@@ -5,24 +5,30 @@ import {readFileSync, writeFileSync, renameSync, openSync, closeSync, existsSync
 import {resolve} from "node:path";
 import {timingSafeEqual, createHash} from "node:crypto";
 import {aggregateQuorum} from "./v3-independent-signing.mjs";
-import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 const cap=64*1024;
 const hex=/^[0-9a-f]{64}$/;
 function tokenMatch(actual, expected) {
   if (typeof actual!=="string"||typeof expected!=="string"||expected.length<32) return false;
   return timingSafeEqual(createHash("sha256").update(actual).digest(),createHash("sha256").update(expected).digest());
 }
-function statementFromBoc(boc, now) {
+function statementFromBoc(boc, now, network) {
   // Share the strict decoder with the signer; support schema 2 without
   // relaxing network, commitment or expiry validation.
-  return inspectTestnetStatementBoc(boc, now).cell;
+  return inspectNetworkStatementBoc(boc, network, now).cell;
 }
-export function createRelay({tokens,trustedKeys,storagePath,now=()=>Math.floor(Date.now()/1000)}) {
+export function createRelay({tokens,trustedKeys,storagePath,networkGlobalId=-3,now=()=>Math.floor(Date.now()/1000)}) {
+  if(![-3,-239].includes(networkGlobalId)) throw Error("Unsupported relay network");
   if(!Array.isArray(trustedKeys)||trustedKeys.length!==3||new Set(trustedKeys).size!==3||trustedKeys.some(k=>!hex.test(k))) throw Error("3 pinned public keys required");
   if(!tokens||!tokens.admin||[0,1,2].some(i=>!tokens[i])) throw Error("Separate admin and signer tokens required");
   if(new Set([tokens.admin,tokens[0],tokens[1],tokens[2]]).size!==4) throw Error("Shared token prohibited");
   const path=resolve(storagePath);
   const db=existsSync(path)?JSON.parse(readFileSync(path,"utf8")):{tasks:{}};
+  for(const task of Object.values(db.tasks)) {
+    const root = task;
+    if(networkGlobalId===-239 && root.networkGlobalId!==-239) throw Error("Mainnet relay storage network mismatch");
+    if(networkGlobalId===-3 && root.networkGlobalId!==undefined && root.networkGlobalId!==-3) throw Error("Testnet relay storage network mismatch");
+  }
   function save() {
     const tmp=path+".tmp-"+process.pid;
     const fd=openSync(tmp,"wx",0o600);
@@ -53,7 +59,7 @@ export function createRelay({tokens,trustedKeys,storagePath,now=()=>Math.floor(D
       let body="";for await(const chunk of req){body+=chunk;if(body.length>cap) throw Error("body too large");}
       const data=JSON.parse(body);
       if(url.pathname==="/tasks"&&who==="admin"){
-        const statement=statementFromBoc(data.statementBoc, now());
+        const statement=statementFromBoc(data.statementBoc, now(), networkGlobalId);
         const hash=statement.hash().toString("hex");
         if(hash!==data.statementHash||!hex.test(hash)) throw Error("statement mismatch");
         const root=statement.beginParse();root.loadUint(32);root.loadUint(16);root.loadInt(32);root.loadRef();root.loadRef();root.loadRef();
@@ -63,7 +69,7 @@ export function createRelay({tokens,trustedKeys,storagePath,now=()=>Math.floor(D
         const exp=Number(result.loadUintBig(64));result.loadUint(32);result.endParse();
         if(exp<=now()||exp>now()+900) throw Error("expired or oversized expiry");
         if(db.tasks[hash]) throw Error("duplicate task");
-        db.tasks[hash]={statementBoc:data.statementBoc,statementHash:hash,expiresAt:exp,packets:{}};
+        db.tasks[hash]={statementBoc:data.statementBoc,statementHash:hash,expiresAt:exp,networkGlobalId,packets:{}};
         save();return respond(201,{id:hash});
       }
       if(url.pathname==="/packets"&&typeof who==="number"){
@@ -86,7 +92,7 @@ export function createRelay({tokens,trustedKeys,storagePath,now=()=>Math.floor(D
         if(!hex.test(data.id)||!db.tasks[data.id]) throw Error("unknown task");
         const task=db.tasks[data.id];
         if(task.expiresAt<=now()) throw Error("expired task");
-        const statement=statementFromBoc(task.statementBoc, now());
+        const statement=statementFromBoc(task.statementBoc, now(), networkGlobalId);
         const packets=[0,1,2].map(i=>task.packets[i]);
         if(packets.some(p=>!p)) throw Error("missing signatures");
         const bundle=aggregateQuorum(statement,trustedKeys,packets);
