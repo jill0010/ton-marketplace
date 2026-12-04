@@ -19,7 +19,7 @@ export type Product = {
   marketplaceContractAddress?: string | null
   marketplaceProductId?: string | null
   nftItemAddress?: string | null
-  status: "listed"
+  status: "listed" | "sold"
   listingMode?: ListingMode
   auctionEndsAt?: string | null
   createdAt: string

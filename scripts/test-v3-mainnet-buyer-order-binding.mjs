@@ -77,3 +77,16 @@ test("S09 buyer does not follow another wallet's on-chain order after a local at
  assert.match(page,/An order exists for this listing, but it is not indexed for your wallet/);
  assert.match(page,/setV3MainnetOrderWatching\(false\)/);
 });
+
+
+test("S09 sold V3 listings retain order details but cannot be purchased again",()=>{
+ const service=readFileSync(new URL("../src/services/products.ts",import.meta.url),"utf8");
+ const productType=readFileSync(new URL("../src/types/product.ts",import.meta.url),"utf8");
+ assert.match(service,/\.in\("status", \["listed", "sold"\]\)/);
+ assert.match(service,/status: item\.status as "listed" \| "sold"/);
+ assert.match(productType,/status: "listed" \| "sold"/);
+ assert.match(page,/product\.status !== "listed" \|\| product\.deliveryMode !== "escrow"/);
+ assert.match(page,/product\.status !== "listed" \|\| !v3MainnetCheckoutEnabled/);
+ assert.match(page,/Sold — new purchases are closed/);
+ assert.match(page,/onClick=\{\(\) => void readV3MainnetOrderStatus\(\)\}/);
+});

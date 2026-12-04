@@ -167,7 +167,7 @@ export function ProductPage() {
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
   async function startManualCheckout() {
-    if (!product || checkoutBusy || checkout) return
+    if (!product || product.status !== "listed" || checkoutBusy || checkout) return
     if (!walletAddress) {
       setCheckoutMessage("请先连接 TON 主网钱包。")
       await tonConnectUI.openModal()
@@ -823,7 +823,7 @@ export function ProductPage() {
       ))
       return
     }
-    if (!product || product.deliveryMode !== "escrow" ||
+    if (!product || product.status !== "listed" || product.deliveryMode !== "escrow" ||
         v3PurchaseBusyRef.current || v3MainnetQuoteBusy) return
     v3PurchaseBusyRef.current = true
     const epoch = v3ObservationEpoch.current
@@ -1270,9 +1270,16 @@ export function ProductPage() {
         {product.priceTonExact}
       </p>
 
+      {product.status === "sold" && (
+        <p role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100">
+          {t("Sold — new purchases are closed. Existing buyer order details remain available below.",
+             "商品已售出，不能再次购买。原买家仍可在下方查询订单进度。")}
+        </p>
+      )}
+
       {product.deliveryMode === "manual" ? (
         <section className="space-y-3">
-          {!checkout && (
+          {product.status === "listed" && !checkout && (
             <button type="button" onClick={() => void startManualCheckout()} disabled={checkoutBusy} className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
               {checkoutBusy ? "正在创建订单…" : "立即购买"}
             </button>
@@ -1333,9 +1340,9 @@ export function ProductPage() {
               </div>
             )}
             <button type="button" onClick={() => void submitV3MainnetPurchase()}
-              disabled={!v3MainnetCheckoutEnabled || v3MainnetQuoteBusy}
+              disabled={product.status !== "listed" || !v3MainnetCheckoutEnabled || v3MainnetQuoteBusy}
               className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:bg-white/20 disabled:text-zinc-400"
-              aria-disabled={!v3MainnetCheckoutEnabled}>
+              aria-disabled={product.status !== "listed" || !v3MainnetCheckoutEnabled}>
               {v3MainnetCheckoutEnabled
                 ? t("Pay with TON Connect", "使用 TON Connect 购买")
                 : t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}

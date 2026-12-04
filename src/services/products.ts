@@ -28,7 +28,8 @@ function toProductType(type: string): ProductType | null {
 
 function toProduct(item: DatabaseProduct): Product | null {
   const productType = toProductType(item.type)
-  if (!productType || (item.currency !== "GRAM" && item.currency !== "TON")) return null
+  if (!productType || (item.currency !== "GRAM" && item.currency !== "TON") ||
+      !["listed", "sold"].includes(item.status)) return null
   if (item.delivery_mode !== "manual" && item.delivery_mode !== "escrow") return null
 
   const priceTonExact = String(item.price)
@@ -50,7 +51,7 @@ function toProduct(item: DatabaseProduct): Product | null {
     marketplaceContractAddress: item.marketplace_contract_address,
     marketplaceProductId: item.marketplace_product_id == null ? null : String(item.marketplace_product_id),
     nftItemAddress: item.nft_item_address,
-    status: "listed",
+    status: item.status as "listed" | "sold",
     listingMode: item.listing_kind === "auction" ? "auction" : "sale",
     auctionEndsAt: item.auction_ends_at ?? null,
     createdAt: item.created_at,
@@ -79,7 +80,7 @@ export async function getListedProductById(id: string): Promise<Product | null> 
     .from("products")
     .select(PRODUCT_SELECT)
     .eq("id", id)
-    .eq("status", "listed")
+    .in("status", ["listed", "sold"])
     .maybeSingle()
 
   if (error) throw new Error(`读取商品详情失败：${error.message}`)
