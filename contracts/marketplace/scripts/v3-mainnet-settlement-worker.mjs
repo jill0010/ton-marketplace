@@ -25,7 +25,15 @@ export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,now=
    // An already-expired statement must never enter a queue that could later
    // be consumed for settlement submission. No transaction is sent here.
    if(BigInt(record.expiresAt)<=BigInt(now+120))throw Error("Insufficient Mainnet settlement validity");
-   const stored=await saveRecord(record);
+   // Preserve the statement BOC alongside the independently verified quorum.
+  // A later production submission adapter must re-check both originals
+  // against the pinned epoch, on-chain Vault state and authenticated chain
+  // receipts; it cannot use this record as a broadcast permission.
+  const stored=await saveRecord({
+    ...record,
+    statementBoc:signed.statementBoc,
+    signatureBundleBoc:signed.signatureBundleBoc,
+  });
    if(stored==="existing")result.alreadyPrepared++;
    else if(stored==="created")result.prepared++;
    else throw Error("Unknown durable store result");
@@ -43,7 +51,10 @@ export function createMainnetRecordStore(out){
  mkdirSync(out,{recursive:true,mode:0o700});
  return record=>{
   if(record?.networkGlobalId!==-239||record?.quorumVerified!==true||record?.mayBroadcast!==false||
-     typeof record.statementHash!=="string"||!hex.test(record.statementHash))throw Error("Invalid store record");
+     typeof record.statementHash!=="string"||!hex.test(record.statementHash)||
+     typeof record.statementBoc!=="string"||record.statementBoc.length>8192||
+     typeof record.signatureBundleBoc!=="string"||record.signatureBundleBoc.length>4096)
+    throw Error("Invalid stored Mainnet quorum artifacts");
   const path=join(out,record.statementHash+".json");
   try{
    writeFileSync(path,JSON.stringify(record),{flag:"wx",mode:0o600});
@@ -51,7 +62,7 @@ export function createMainnetRecordStore(out){
   }catch(error){
    if(error.code!=="EEXIST")throw error;
    const existing=JSON.parse(readFileSync(path,"utf8"));
-   for(const field of ["statementHash","bodyBoc","marketplace","vault","orderId","epoch","networkGlobalId","quorumVerified","mayBroadcast"]){
+   for(const field of ["statementHash","bodyBoc","marketplace","vault","orderId","epoch","networkGlobalId","quorumVerified","mayBroadcast","statementBoc","signatureBundleBoc"]){
     if(existing[field]!==record[field])throw Error("Conflicting stored Mainnet quorum");
    }
    return "existing";
