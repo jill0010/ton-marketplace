@@ -93,3 +93,10 @@ test("S09 sold V3 listings retain order details but cannot be purchased again",(
  assert.match(page,/Sold — checkout closed/);
  assert.match(page,/onClick=\{\(\) => void readV3MainnetOrderStatus\(\)\}/);
 });
+
+
+test("S09 buyer-specific index lag does not terminate pending wallet order monitoring",()=>{
+ assert.match(page,/mirror\.found === false\) \{\s*setV3MainnetOrderWatching\(true\)/);
+ assert.match(page,/Do not pay again; monitoring will continue/);
+ assert.match(page,/A found:false projection cannot distinguish those cases/);
+});

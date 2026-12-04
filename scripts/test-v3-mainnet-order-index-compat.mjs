@@ -85,3 +85,18 @@ test("S09 index distinguishes RPC pagination from pending order backlog",()=>{
  assert.match(text,/pageLimited: pageLimited \|\| pending\.length > 5/);
  assert.match(text,/pendingBacklog: false/);
 });
+
+
+test("S09 indexed successful purchases close inventory without claiming settlement finality",()=>{
+ assert.match(text,/status: string/);
+ assert.match(text,/\.select\("id,price,currency,status,product_metadata,/);
+ assert.match(text,/let sold = 0/);
+ assert.match(text,/\.eq\("buyer_wallet_raw", observed\.buyerRaw\)|bound\.buyer_wallet_raw !== observed\.buyerRaw/);
+ assert.match(text,/\.eq\("tx_hash", observed\.marketplaceTransactionHash\)/);
+ assert.match(text,/\.eq\("message_hash", observed\.inboundMessageHash\)/);
+ assert.match(text,/\.eq\("tx_success", true\)/);
+ assert.match(text,/\.update\(\{ status: "sold", updated_at:/);
+ assert.match(text,/\.eq\("id", listing\.id\)\.eq\("status", "listed"\)/);
+ assert.match(text,/\.contains\("product_metadata", \{/);
+ assert.doesNotMatch(text,/payment_state: "finalized"/);
+});

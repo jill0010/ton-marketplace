@@ -8,7 +8,7 @@ import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-g
 type StackEntry = Record<string, unknown>;
 type Observation = ReturnType<typeof observeMarketplaceV2Buys>[number];
 type ProductRow = {
-  id: string; price: string | number; currency: string;
+  id: string; price: string | number; currency: string; status: string;
   product_metadata: Record<string, unknown> | null;
   marketplace_contract_address: string | null;
   marketplace_product_id: string | number | null;
@@ -171,7 +171,7 @@ Deno.serve(async (req: Request) => {
       pageLimited, pendingBacklog: false, nextEndLt, maySign: false, mayBroadcast: false,
     });
     const { data: listings, error: listingError } = await admin.from("products")
-      .select("id,price,currency,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
+      .select("id,price,currency,status,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
       .eq("delivery_mode", "escrow").in("status", ["listed", "sold"]).limit(501);
     if (listingError || !listings || listings.length > 500) throw Error("Product catalog unavailable or exceeds indexer bound");
     const rows = listings as ProductRow[];
@@ -321,8 +321,53 @@ Deno.serve(async (req: Request) => {
       }
       inspected++;
     }
+    // A contract-accepted purchase removes this NFT from sale even while
+    // delivery, reserve and seller payout remain independently unfinalized.
+    // Retry this idempotent catalog sync on every indexed purchase scan so an
+    // outage between order persistence and inventory update cannot relist it.
+    let sold = 0;
+    for (const { observed, listing } of candidates) {
+      if (listing.status !== "listed") continue;
+      const { data: bound, error: boundError } = await admin.from("marketplace_v3_mainnet_orders")
+        .select("id,buyer_wallet_raw,chain_product_id,price_nano,payment_state,payment_tx_hash")
+        .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
+        .eq("chain_product_id", observed.productId).maybeSingle();
+      if (boundError) throw Error("Mainnet inventory order lookup unavailable");
+      if (!bound) continue; // Purchase remains in the bounded pending batch.
+      if (bound.buyer_wallet_raw !== observed.buyerRaw ||
+          exactNumeric(bound.chain_product_id) !== observed.productId ||
+          exactNumeric(bound.price_nano) !== observed.expectedPriceNano ||
+          bound.payment_tx_hash !== observed.marketplaceTransactionHash ||
+          !["observed", "finalized"].includes(String(bound.payment_state))) {
+        throw Error("Mainnet inventory purchase identity conflict");
+      }
+      // Only server-observed successful payment receipts from the exact
+      // Marketplace and order may close a public catalog listing.
+      const { data: confirmed, error: receiptError } = await admin
+        .from("marketplace_v3_mainnet_receipts")
+        .select("id").eq("order_id", String(bound.id))
+        .eq("evidence_kind", "payment_inbound")
+        .eq("account_raw", marketplace)
+        .eq("tx_hash", observed.marketplaceTransactionHash)
+        .eq("message_hash", observed.inboundMessageHash)
+        .eq("tx_success", true).limit(1);
+      if (receiptError) throw Error("Mainnet inventory payment receipt unavailable");
+      if (!confirmed?.length) throw Error("Mainnet inventory payment receipt missing");
+      const { data: updated, error: catalogError } = await admin.from("products")
+        .update({ status: "sold", updated_at: new Date().toISOString() })
+        .eq("id", listing.id).eq("status", "listed")
+        .eq("delivery_mode", "escrow").eq("currency", "TON")
+        .eq("price", listing.price)
+        .contains("product_metadata", {
+          v3_mainnet_product_id: listing.product_metadata?.v3_mainnet_product_id,
+          v3_mainnet_marketplace_address: listing.product_metadata?.v3_mainnet_marketplace_address,
+        })
+        .select("id");
+      if (catalogError) throw Error("Unable to close purchased Mainnet catalog listing");
+      sold += updated?.length ?? 0;
+    }
     return reply(200, {
-      success: true, scanned: inspected, inserted, receipts,
+      success: true, scanned: inspected, inserted, receipts, sold,
       pageLimited: pageLimited || pending.length > 5,
       pendingBacklog: pending.length > 5,
       // Do not move past the current batch while more than five matching

@@ -1024,19 +1024,19 @@ export function ProductPage() {
                  mirror?.found === true && mirror?.order_id !== observation.orderId.toString(10)) {
         throw new Error(t("Mainnet order index conflicts with on-chain order ID.", "主网索引订单编号与链上订单不一致。"))
       }
-      // A chain order may have been created by a competing buyer while our
-      // wallet request was pending. The chain-order getter alone cannot prove
-      // this buyer was charged. Keep the local duplicate-payment lock, but
-      // stop polling an unrelated order rather than implying its fulfillment
-      // belongs to this customer.
+      // A chain order could belong to another buyer, OR the server index
+      // could simply lag behind the connected buyer's chain payment.
+      // A found:false projection cannot distinguish those cases. Preserve
+      // the duplicate-payment lock and continue read-only checks; never
+      // imply this order belongs to the connected wallet.
       const localKey = pendingMainnetPurchaseKey()
       const locallyAttempted = localKey !== null && window.localStorage.getItem(localKey) !== null
       if (locallyAttempted && !mirrorError && mirror?.success === true &&
           mirror.network === "mainnet" && mirror.found === false) {
-        setV3MainnetOrderWatching(false)
+        setV3MainnetOrderWatching(true)
         setV3MainnetOrderMessage(t(
-          "An order exists for this listing, but it is not indexed for your wallet. Do not pay again. Check wallet history before contacting support.",
-          "该商品已有链上订单，但订单未关联到当前钱包。请勿重复付款，先核对钱包交易记录，再联系支持人员。"
+          "This listing has an on-chain order, but your buyer-specific record is not indexed yet. It may belong to another buyer or indexing may be delayed. Do not pay again; monitoring will continue.",
+          "该商品已有链上订单，但暂未索引到当前买家。可能是其他买家下单，也可能是索引延迟。请勿重复付款，系统将继续查询。"
         ))
         return
       }
