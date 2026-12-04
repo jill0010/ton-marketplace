@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
-import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord} from "./v3-mainnet-settlement-worker.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot} from "./v3-mainnet-settlement-worker.mjs";
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
@@ -130,5 +130,31 @@ test("S09 resident Mainnet worker persists and prepares each signed order withou
   assert.equal(repeated.rejected,0);
   const broken=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,prepareRecord:()=>({statementHash:id,networkGlobalId:-239,mayBroadcast:true,lockCreated:true}),now});
   assert.equal(broken.rejected,1);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 operating worker emits order-specific quorum progress without claiming chain settlement",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-status-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const status=createMainnetSettlementStatusSnapshot(dir,{config,now:()=>now});
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const statuses=[];
+  const result=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now,prepareRecord:hash=>{
+   const prepared=queue.prepare(hash);
+   statuses.push(status(hash));
+   return prepared;
+  }});
+  assert.equal(result.prepared,1);
+  assert.equal(statuses.length,1);
+  assert.equal(statuses[0].orderId,"2");
+  assert.equal(statuses[0].stage,"prepared_only");
+  assert.equal(statuses[0].quorumVerified,true);
+  assert.equal(statuses[0].submitted,false);
+  assert.equal(statuses[0].finalized,false);
+  assert.equal(statuses[0].mayBroadcast,false);
+  assert.equal(statuses[0].maySign,false);
+  const unchanged=status(id);
+  assert.equal(unchanged.stage,"prepared_only");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });

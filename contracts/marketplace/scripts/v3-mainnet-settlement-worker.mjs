@@ -140,6 +140,45 @@ export function createMainnetSubmissionQueue(out,{config,now=()=>Math.floor(Date
   }
  };
 }
+// Produce an immutable, read-only order lifecycle snapshot from local
+// authenticated 3/3 assembly data. This is operational progress only, never
+// a claim that a chain settlement was submitted or finalized.
+export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.floor(Date.now()/1000)}={}) {
+ privateMainnetStoreDirectory(out);
+ if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only")
+  throw Error("Pinned Mainnet assembly configuration required");
+ return statementHash=>{
+  if(typeof statementHash!=="string"||!hex.test(statementHash))
+   throw Error("Invalid Mainnet statement hash");
+  const path=join(out,statementHash+".json");
+  const stat=lstatSync(path);
+  if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o022)!==0||stat.size>65536)
+   throw Error("Unsafe Mainnet settlement record");
+  const record=JSON.parse(readFileSync(path,"utf8"));
+  const checked=inspectMainnetPreparedRecord(record,config,now());
+  if(checked.statementHash!==statementHash)throw Error("Mainnet statement file identity conflict");
+  const lockPath=join(out,"order-"+checked.orderKey+".preparing");
+  let stage="quorum_assembled";
+  if(existsSync(lockPath)){
+   const lockInfo=lstatSync(lockPath);
+   if(!lockInfo.isFile()||lockInfo.isSymbolicLink()||(lockInfo.mode&0o022)!==0||lockInfo.size>8192)
+    throw Error("Unsafe Mainnet settlement order lock");
+   const lock=JSON.parse(readFileSync(lockPath,"utf8"));
+   if(lock.networkGlobalId!==-239||lock.marketplace!==checked.marketplace||
+      lock.vault!==checked.vault||lock.orderId!==checked.orderId||
+      lock.statementHash!==statementHash||lock.stage!=="prepared-only"||
+      lock.mayBroadcast!==false)
+    throw Error("Mainnet settlement order lock conflicts with quorum");
+   stage="prepared_only";
+  }
+  return Object.freeze({
+   networkGlobalId:-239,marketplace:checked.marketplace,
+   vault:checked.vault,orderId:checked.orderId,
+   statementHash,stage,quorumVerified:true,maySign:false,
+   mayBroadcast:false,submitted:false,finalized:false
+  });
+ };
+}
 export function createMainnetRecordStore(out){
  privateMainnetStoreDirectory(out);
  return record=>{
@@ -181,6 +220,7 @@ async function main(){
  // One resident service now assembles and prepares verified orders with
  // durable per-order locks. No separate service and no wallet broadcasts.
  const queue=createMainnetSubmissionQueue(out,{config});
+ const statusSnapshot=createMainnetSettlementStatusSnapshot(out,{config});
  const relayCall=async(path,body)=>{
   const res=await fetch("http://127.0.0.1:8788"+path,{
    method:body?"POST":"GET",
@@ -195,8 +235,13 @@ async function main(){
  if(!once&&!process.argv.includes("--poll"))throw Error("Use --once or --poll");
  do{
   try{
-   const result=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,prepareRecord:id=>queue.prepare(id)});
-   console.log(JSON.stringify({networkGlobalId:-239,...result}));
+   const statuses=[];
+   const result=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,prepareRecord:id=>{
+    const prepared=queue.prepare(id);
+    statuses.push(statusSnapshot(id));
+    return prepared;
+   }});
+   console.log(JSON.stringify({networkGlobalId:-239,...result,orders:statuses}));
    if(once&&result.rejected>0)process.exitCode=1;
   }catch(error){
    console.error("Mainnet assembly poll failed:",error.message);
