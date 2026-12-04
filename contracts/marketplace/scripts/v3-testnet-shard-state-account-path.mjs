@@ -3,7 +3,7 @@
 // a specified shard-state root commitment. The expected shard-state root MUST
 // still be authenticated by an independent, trusted TESTNET shard-block proof.
 // A caller-provided hash alone never grants signing or broadcasting authority.
-import {Address,beginCell,Cell,loadShardStateUnsplit,storeAccount}
+import {Address,Cell,Dictionary,loadAccount,loadDepthBalanceInfo,loadShardStateUnsplit}
  from "@ton/core";
 import {verifyMerkleRootCommitment} from "./v3-testnet-merkle-root-commitment.mjs";
 
@@ -14,7 +14,7 @@ const UINT64=/^(0|[1-9][0-9]{0,19})$/;
 export function verifyVaultShardStateMerklePath({
  shardStateProofBoc,expectedShardStateRootHash,expectedShardSeqno,
  account,expectedAccountHash,expectedCodeHash,
- expectedLastTransactionHash,expectedLastTransactionLt
+ expectedLastTransactionHash,expectedLastTransactionLt,accountBoc
 }={}){
  if(!RAW.test(account??"")||
     !HASH.test(expectedAccountHash??"")||
@@ -46,15 +46,39 @@ export function verifyVaultShardStateMerklePath({
  if(!state.accounts)
   throw Error("ShardStateUnsplit account dictionary missing or pruned");
  const key=BigInt("0x"+Address.parseRaw(account).hash.toString("hex"));
- const value=state.accounts.get(key)?.shardAccount;
- if(!value?.account||
-    value.account.addr.toRawString()!==account||
+ // Native LiteServer proofs may prune the Account reference itself.
+ // Recover its committed level-zero hash from the proved dictionary leaf.
+ const accountsRef=root.refs[0].refs[1];
+ const entries=Dictionary.load(Dictionary.Keys.BigUint(256),{
+  parse(slice){
+   loadDepthBalanceInfo(slice);
+   return {ref:slice.loadRef(),lastTransactionHash:slice.loadUintBig(256),
+    lastTransactionLt:slice.loadUintBig(64)};
+  },
+  serialize(){throw Error("Read-only proof dictionary");}
+ },accountsRef.beginParse());
+ const leaf=entries.get(key);
+ if(!leaf)throw Error("Vault dictionary key not proved");
+ let cell=leaf.ref;
+ if(cell.isExotic){
+  if(cell.type!==1||!Buffer.isBuffer(accountBoc)||accountBoc.length>8*1024*1024)
+   throw Error("Pruned Vault Account requires authenticated full Account BOC");
+  const full=Cell.fromBoc(accountBoc);
+  if(full.length!==1||full[0].isExotic||!full[0].hash(0).equals(cell.hash(0))||
+     full[0].depth(0)!==cell.depth(0))
+   throw Error("Full Account differs from proved pruned commitment");
+  cell=full[0];
+ }
+ const accountSlice=cell.beginParse();
+ if(!accountSlice.loadBit())throw Error("Vault Account absent");
+ const value={...leaf,account:loadAccount(accountSlice)};
+ accountSlice.endParse();
+ if(value.account.addr.toRawString()!==account||
     value.account.storage?.state?.type!=="active"||
     !value.account.storage.state.state?.code||
     !value.account.storage.state.state?.data)
   throw Error("Active Vault ShardAccount not present at requested dictionary key");
- const reconstructed=beginCell().storeBit(true).store(storeAccount(value.account)).endCell();
- const accountHash=reconstructed.hash().toString("hex");
+ const accountHash=cell.hash(0).toString("hex");
  if(accountHash!==expectedAccountHash||
     value.account.storage.state.state.code.hash().toString("hex")!==expectedCodeHash)
   throw Error("ShardState Vault Account or code hash differs from pinned identity");
