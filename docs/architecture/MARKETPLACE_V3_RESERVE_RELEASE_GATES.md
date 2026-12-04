@@ -1,6 +1,6 @@
 # Marketplace V3 reserve settlement — release gates
 
-Status: **NOT IMPLEMENTED, NOT DEPLOYED, NOT MAINNET READY**.
+Status (2026-12-04): **V3 TESTNET IMPLEMENTED AND FUNCTIONALLY ACCEPTED; S09 PREPARATION OPEN; MAINNET NOT READY.** The requirements below are retained as release criteria, not a claim that the original experimental implementation is still the active candidate.
 
 ## Verified V2 defect
 
@@ -49,3 +49,10 @@ Production reconciliation must be fail-closed:
 7. Require independent testnet transaction receipts for successful credit, genuine bounce, forged bounce (including adequately funded forged messages), delayed bounce, stale operation, and repeated retry before removing this release gate.
 
 **Operational rule:** An operator must not click retry based solely on `status == 4`, a plausible bounce body, a buyer claim, or a transaction hash supplied by the buyer. Record independently checked transaction hashes and balances, and keep uncertain cases frozen. The old V2 order 1 was already externally compensated and must never enter this process.
+
+
+## Consolidated S09 release preparation (2026-12-04)
+
+Use the accepted runtime revision `d78eafb4926335dc872a414f433da8b86e39f77b` as the starting baseline, with the [automatic settlement evidence](../s08-f03-automatic-testnet-settlement-2026-12-04.md) and [current risk assessment](../security/S08-05-RISK-REASSESSMENT-2026-12-01.md). Do not replay the accepted testnet order. Preserve existing locks and testnet-only configuration.
+
+The single release review must cover final source/toolchain and production StateInit identity, independent receipt archival, production signer isolation and recovery, reliable runtime updates, frontend/indexer operational readiness, and explicit owner release approval. Existing evidence is reused within its documented scope. No new numbered development stages or speculative proof searches. The existing mainnet deployment block remains enforced; this document does not authorize transactions or certify outstanding gates.
