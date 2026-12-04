@@ -347,6 +347,34 @@ export function createMainnetProgressPublisher({
 // On every worker cycle, recover already assembled and prepared orders.
 // This prevents a crash, restart or transient Supabase outage from stranding
 // valid local progress after a task leaves the relay's ready endpoint.
+// Single S09 production-integration loop: assemble and mirror all pending
+// Mainnet orders in the same polling cycle. Submission remains gated and is
+// intentionally NOT invoked here; an assembled 3/3 quorum is not payment.
+export async function synchronizeMainnetSettlementCycle({
+ config,relayCall,saveRecord,prepareRecord,
+ listProgress,publishProgress,now=Math.floor(Date.now()/1000)
+}={}){
+ if(typeof listProgress!=="function")throw Error("Mainnet progress snapshot required");
+ if(publishProgress!==null&&publishProgress!==undefined&&typeof publishProgress!=="function")
+  throw Error("Invalid Mainnet progress publisher");
+ const assembly=await assembleMainnetReadyOnce({
+  config,relayCall,saveRecord,prepareRecord,now
+ });
+ const snapshots=listProgress();
+ if(!Array.isArray(snapshots))throw Error("Invalid Mainnet order progress batch");
+ let published=0,delayed=0;
+ if(publishProgress){
+  for(const snapshot of snapshots){
+   try{await publishProgress(snapshot);published++;}
+   catch(error){
+    delayed++;
+    console.error("Mainnet progress mirror delayed:",error.message);
+   }
+  }
+ }
+ return Object.freeze({...assembly,progressPublished:published,
+  progressDelayed:delayed,orderProgress:snapshots,mayBroadcast:false});
+}
 export function listMainnetSettlementProgress(out,{config,now=()=>Math.floor(Date.now()/1000)}={}){
  privateMainnetStoreDirectory(out);
  if(config?.networkGlobalId!==-239||config.mode!=="assemble-only")
@@ -434,20 +462,13 @@ async function main(){
  if(!once&&!process.argv.includes("--poll"))throw Error("Use --once or --poll");
  do{
   try{
-   const statuses=[];
-   const result=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,prepareRecord:id=>{
-    const prepared=queue.prepare(id);
-    statuses.push(statusSnapshot(id));
-    return prepared;
-   }});
-   if(publishProgress){
-    const backlog=listMainnetSettlementProgress(out,{config});
-    for(const status of backlog){
-     try{await publishProgress(status);}
-     catch(error){console.error("Mainnet progress mirror delayed:",error.message);}
-    }
-   }
-   console.log(JSON.stringify({networkGlobalId:-239,...result,orders:statuses}));
+   const result=await synchronizeMainnetSettlementCycle({
+    config,relayCall,saveRecord:store,prepareRecord:id=>queue.prepare(id),
+    listProgress:()=>listMainnetSettlementProgress(out,{config}),
+    publishProgress
+   });
+   console.log(JSON.stringify({networkGlobalId:-239,...result,
+    orders:result.orderProgress}));
    if(once&&result.rejected>0)process.exitCode=1;
   }catch(error){
    console.error("Mainnet assembly poll failed:",error.message);
