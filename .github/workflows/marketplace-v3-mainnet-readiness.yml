@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/marketplace-v3-mainnet-readiness.yml"
+      - "contracts/marketplace/**"
+      - "supabase/functions/marketplace-v3*/**"
+      - "scripts/check-v3-release-blockers.mjs"
       - "src/lib/marketplaceV3*.ts"
       - "scripts/test-marketplace-v3-*.mjs"
       - "scripts/check-marketplace-v2-*.mjs"
@@ -27,10 +30,10 @@ jobs:
       run:
         working-directory: contracts/marketplace
     steps:
-      - name: Checkout immutable V3 release candidate (no wallet credentials)
+      - name: Checkout exact triggering release candidate (no wallet credentials)
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          ref: 4d97607a6bd22494e105852a3c375fc905a9d219
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -39,7 +42,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "4d97607a6bd22494e105852a3c375fc905a9d219"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           for file in \
             contracts/marketplace/contracts/MarketplaceReserveV3.tolk \
             contracts/marketplace/contracts/ReserveCoordinatorV3.tolk \
@@ -126,7 +129,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout current main
+      - name: Checkout same release candidate
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
@@ -151,6 +154,9 @@ jobs:
 
       - name: Verify V3 read-only getter integration contract
         run: node --test scripts/test-marketplace-v3-readonly-getter-contract.mjs
+
+      - name: Verify production checkout remains blocked
+        run: node scripts/check-v3-release-blockers.mjs
 
       - name: Build current frontend
         run: npm run build
