@@ -645,7 +645,9 @@ export function ProductPage() {
   }
 
   async function previewV3MainnetPurchase() {
-    if (v3MainnetQuoteBusy || !product) return
+    // Sold listings remain available for read-only buyer order tracking,
+    // but neither a new quote nor a wallet request may be created for them.
+    if (v3MainnetQuoteBusy || !product || product.status !== "listed") return
     const observationEpoch = v3ObservationEpoch.current
     setV3MainnetQuoteBusy(true)
     setV3MainnetPrepared(null)
@@ -1320,7 +1322,7 @@ export function ProductPage() {
               )}
             </p>
             <button type="button" onClick={() => void previewV3MainnetPurchase()}
-              disabled={v3MainnetQuoteBusy}
+              disabled={product.status !== "listed" || v3MainnetQuoteBusy}
               className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
               {v3MainnetQuoteBusy
                 ? t("Verifying your Mainnet purchase…", "正在核验主网购买……")
@@ -1343,9 +1345,11 @@ export function ProductPage() {
               disabled={product.status !== "listed" || !v3MainnetCheckoutEnabled || v3MainnetQuoteBusy}
               className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:bg-white/20 disabled:text-zinc-400"
               aria-disabled={product.status !== "listed" || !v3MainnetCheckoutEnabled}>
-              {v3MainnetCheckoutEnabled
-                ? t("Pay with TON Connect", "使用 TON Connect 购买")
-                : t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
+              {product.status === "sold"
+                ? t("Sold — checkout closed", "已售出 — 购买已关闭")
+                : v3MainnetCheckoutEnabled
+                  ? t("Pay with TON Connect", "使用 TON Connect 购买")
+                  : t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
             </button>
             <p className="text-xs text-zinc-500">{v3MainnetCheckoutEnabled
               ? t("Your payment is submitted through TON Connect only after a fresh chain preflight. NFT delivery and finality remain subject to on-chain confirmation.", "通过最新链上预检后才会请求 TON Connect 付款；NFT 交付及最终性需经链上确认。")
