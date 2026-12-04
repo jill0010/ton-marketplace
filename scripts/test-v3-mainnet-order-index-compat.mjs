@@ -64,7 +64,7 @@ test("S09 Mainnet reconciliation mirrors buyer NFT custody without declaring fin
 test("S09 Mainnet NFT delivery observation continues after independently finalized payment",()=>{
  const code=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
  assert.match(code,/\.in\("payment_state", \["unverified","observed","finalized"\]\)/);
- assert.match(code,/\.in\("nft_delivery_state", \["unverified","observed"\]\)/);
+ assert.match(code,/\.eq\("nft_delivery_state", "unverified"\)/);
  assert.match(code,/\.in\("payment_state", \["observed","finalized"\]\)/);
  assert.match(code,/\["observed","finalized"\]\.includes\(String\(order\.payment_state\)\)/);
  assert.match(code,/\.eq\("payment_tx_hash", evidence\.paymentTxHash\)/);
