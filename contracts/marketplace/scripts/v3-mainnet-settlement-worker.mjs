@@ -7,7 +7,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
 
 const hex=/^[0-9a-f]{64}$/;
-export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,now=Math.floor(Date.now()/1000)}){
+export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,prepareRecord,now=Math.floor(Date.now()/1000)}){
  if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
  if(typeof relayCall!=="function"||typeof saveRecord!=="function")throw Error("Missing authenticated relay or durable store");
  const response=await relayCall("/ready");
@@ -35,9 +35,18 @@ export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,now=
     statementBoc:signed.statementBoc,
     signatureBundleBoc:signed.signatureBundleBoc,
   });
+   if(stored!=="existing"&&stored!=="created")throw Error("Unknown durable store result");
+   // Persist the verified quorum first. Revalidate from the saved bytes
+   // before creating a durable order-level preparation lock.
+   if(prepareRecord){
+    if(typeof prepareRecord!=="function")throw Error("Invalid Mainnet preparation adapter");
+    const prepared=await prepareRecord(id);
+    if(prepared.statementHash!==id||prepared.networkGlobalId!==-239||
+       prepared.mayBroadcast!==false||(!prepared.lockCreated&&!prepared.blocked))
+     throw Error("Invalid Mainnet prepared order result");
+   }
    if(stored==="existing")result.alreadyPrepared++;
-   else if(stored==="created")result.prepared++;
-   else throw Error("Unknown durable store result");
+   else result.prepared++;
   }catch(error){
    result.rejected++;
    // Never write a partially verified settlement BOC.
@@ -169,6 +178,9 @@ async function main(){
  if(config.networkGlobalId!==-239||config.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
  if(token.startsWith("REPLACE_")||token.length>256)throw Error("Unconfigured Mainnet relay token");
  const store=createMainnetRecordStore(out);
+ // One resident service now assembles and prepares verified orders with
+ // durable per-order locks. No separate service and no wallet broadcasts.
+ const queue=createMainnetSubmissionQueue(out,{config});
  const relayCall=async(path,body)=>{
   const res=await fetch("http://127.0.0.1:8788"+path,{
    method:body?"POST":"GET",
@@ -183,7 +195,7 @@ async function main(){
  if(!once&&!process.argv.includes("--poll"))throw Error("Use --once or --poll");
  do{
   try{
-   const result=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store});
+   const result=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,prepareRecord:id=>queue.prepare(id)});
    console.log(JSON.stringify({networkGlobalId:-239,...result}));
    if(once&&result.rejected>0)process.exitCode=1;
   }catch(error){
