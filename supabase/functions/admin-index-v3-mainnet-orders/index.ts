@@ -153,9 +153,27 @@ Deno.serve(async (req: Request) => {
       if (matches.length !== 1) throw Error("Duplicate catalog bindings for Mainnet product");
       candidates.push({ observed, listing: matches[0] });
     }
-    // Discover only a bounded set of real, uniquely bound purchases per poll.
-    // Historic unrelated transactions must not exhaust the current scan budget.
-    for (const { observed, listing } of candidates.slice(0, 5)) {
+    // Prioritize orders that have not been indexed, including interrupted
+    // inserts. Otherwise the newest five completed observations permanently
+    // starve older purchases in the same RPC page.
+    if (!candidates.length) return reply(200, { success: true, scanned: 0, inserted: 0, receipts: 0, pageLimited: payload.transactions.length === 100, maySign: false, mayBroadcast: false });
+    const { data: indexed, error: indexedError } = await admin
+      .from("marketplace_v3_mainnet_orders")
+      .select("chain_product_id::text,payment_state,payment_tx_hash")
+      .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
+      .in("chain_product_id", candidates.map(x => x.observed.productId));
+    if (indexedError) throw Error("Unable to prioritize Mainnet order discovery");
+    const known = new Map((indexed ?? []).map(row => [String(row.chain_product_id), row]));
+    const pending = candidates.filter(({ observed }) => {
+      const row = known.get(observed.productId);
+      if (!row || row.payment_state === "unverified") return true;
+      if (row.payment_tx_hash !== observed.marketplaceTransactionHash ||
+          !["observed", "finalized"].includes(String(row.payment_state))) {
+        throw Error("Mainnet indexed payment identity conflict");
+      }
+      return false;
+    });
+    for (const { observed, listing } of pending.slice(0, 5)) {
       const id = observed.productId;
       const [orderResult, statusResult, productResult] = await Promise.all([
         getter(marketplace, key, "orderIdForProductV2", id),
@@ -250,7 +268,7 @@ Deno.serve(async (req: Request) => {
     }
     return reply(200, {
       success: true, scanned: inspected, inserted, receipts,
-      pageLimited: purchases.length === 100 || candidates.length > 5,
+      pageLimited: payload.transactions.length === 100 || pending.length > 5,
       maySign: false, mayBroadcast: false,
       state: "observed_unfinalized",
     });
