@@ -34,6 +34,8 @@ export function verifyRefundShardDescriptor(bytes,mc,shard,account) {
  if(flags>1||info.loadUint(32)!==m.seqno)throw Error('Invalid MC seqno/flags');
  b.loadRef();b.loadRef();
  const extra=b.loadRef().beginParse();
+ // BlockExtra has an implicit TL-B constructor tag (CRC32).
+ if(extra.loadUint(32)!==0x4a33f6fd)throw Error('Invalid BlockExtra constructor');
  extra.loadRef();extra.loadRef();extra.loadRef();
  extra.skip(512);
  if(!extra.loadBit())throw Error('Missing McBlockExtra');
