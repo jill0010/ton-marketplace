@@ -76,10 +76,15 @@ Deno.serve(async req => {
     }
     const input = body as Record<string, unknown>;
     const scan = Object.keys(input).length === 1 && input.mode === "scan";
+    const progressFields = ["mode","network_global_id","marketplace_raw","chain_order_id",
+      "vault_raw","statement_hash","stage"];
+    const progress = input.mode === "settlement_progress" &&
+      Object.keys(input).length === progressFields.length &&
+      Object.keys(input).every(key => progressFields.includes(key));
     const single = Object.keys(input).length === 1 && typeof input.order_id === "string" &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.order_id);
-    if (!scan && !single) return response(origin, 400, { success: false, error: "Invalid request" });
-    if (scan) {
+    if (!scan && !single && !progress) return response(origin, 400, { success: false, error: "Invalid request" });
+    if (scan || progress) {
       if (origin !== "" || !await operatorTokenMatches(req.headers.get("x-v3-reconcile-token"),
           Deno.env.get("V3_MAINNET_RECONCILE_TOKEN"))) {
         return response(origin, 403, { success: false, error: "Scoped Mainnet operator required" });
@@ -98,6 +103,66 @@ Deno.serve(async req => {
     if (!/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured)) throw Error("Mainnet-friendly address required");
     if (!marketplace.startsWith("0:")) throw Error("Invalid Mainnet marketplace workchain");
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    if (progress) {
+      // A 3/3-signature worker report can establish only local preparation
+      // progress, never a chain payment, NFT delivery, settlement or finality.
+      const stage = input.stage;
+      const orderId = input.chain_order_id;
+      const statementHash = input.statement_hash;
+      const vault = input.vault_raw;
+      if (input.network_global_id !== -239 ||
+          input.marketplace_raw !== marketplace ||
+          typeof orderId !== "string" || !/^[1-9][0-9]{0,19}$/.test(orderId) ||
+          BigInt(orderId) > 0xffff_ffff_ffff_ffffn ||
+          typeof statementHash !== "string" || !/^[0-9a-f]{64}$/.test(statementHash) ||
+          typeof vault !== "string" || !/^0:[0-9a-f]{64}$/.test(vault) ||
+          !["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"].includes(String(stage))) {
+        return response(origin, 400, { success: false, error: "Invalid Mainnet settlement progress" });
+      }
+      const { data: order, error: orderError } = await admin
+        .from("marketplace_v3_mainnet_orders")
+        .select("id,chain_order_id,network_global_id,marketplace_raw,payment_state")
+        .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
+        .eq("chain_order_id", orderId).maybeSingle();
+      if (orderError) throw Error("Mainnet progress order lookup failed");
+      if (!order || order.network_global_id !== -239 || order.marketplace_raw !== marketplace) {
+        return response(origin, 404, { success: false, error: "On-chain order not yet indexed" });
+      }
+      const exact = typeof order.chain_order_id === "string"
+        ? BigInt(order.chain_order_id).toString(10)
+        : Number.isSafeInteger(order.chain_order_id) ? String(order.chain_order_id) : "";
+      if (exact !== orderId ||
+          !["observed","finalized"].includes(String(order.payment_state))) {
+        return response(origin, 409, { success: false, error: "Payment evidence not yet indexed" });
+      }
+      const { data: previous, error: previousError } = await admin
+        .from("marketplace_v3_mainnet_settlement_progress")
+        .select("statement_hash,vault_raw,stage")
+        .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
+        .eq("chain_order_id", orderId).maybeSingle();
+      if (previousError) throw Error("Unable to load Mainnet settlement phase");
+      const stages = ["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"];
+      if (previous && (previous.statement_hash !== statementHash ||
+          previous.vault_raw !== vault || stages.indexOf(String(stage)) < stages.indexOf(String(previous.stage)))) {
+        return response(origin, 409, { success: false, error: "Settlement progress identity or phase conflict" });
+      }
+      if (!previous || previous.stage !== stage) {
+        const values = { network_global_id: -239, marketplace_raw: marketplace,
+          chain_order_id: orderId, vault_raw: vault, statement_hash: statementHash,
+          stage, observed_at: new Date().toISOString() };
+        const result = previous
+          ? await admin.from("marketplace_v3_mainnet_settlement_progress").update(values)
+              .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
+              .eq("chain_order_id", orderId).eq("statement_hash", statementHash)
+              .eq("stage", previous.stage).select("stage")
+          : await admin.from("marketplace_v3_mainnet_settlement_progress").insert(values).select("stage");
+        if (result.error || result.data?.length !== 1) {
+          throw Error("Mainnet settlement progress compare-and-set failed");
+        }
+      }
+      return response(origin, 200, { success: true, order_id: orderId, stage,
+        finalized: false, maySign: false, mayBroadcast: false });
+    }
     const select = "id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash,last_observed_at";
     const exactNumeric = (value: unknown): string => {
       if (typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value)) return BigInt(value).toString(10);
