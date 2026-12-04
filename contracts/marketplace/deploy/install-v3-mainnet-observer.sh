@@ -23,9 +23,5 @@ fi
 chmod 0640 /etc/ton-v3-mainnet-observer/runtime.env
 chown root:ton-v3-mainnet-observer /etc/ton-v3-mainnet-observer/runtime.env
 systemctl daemon-reload
-if systemctl is-active --quiet ton-v3-mainnet-observer.service; then
-  echo "Existing Mainnet observer active; refusing to change its running state." >&2
-  exit 1
-fi
 echo "S09 observer service staged but NOT enabled or started."
 echo "Configure Supabase migration/functions/secrets, runtime.env, private token file and /etc/ton-v3-mainnet-observer/ready before activating."
