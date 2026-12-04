@@ -604,8 +604,13 @@ export function ProductPage() {
     setV3MainnetQuoteMessage(t("Checking Mainnet purchase quote without payment…", "正在只读验证主网购买报价，不会付款……"))
     try {
       const wallet = tonConnectUI.wallet
-      if (!wallet || wallet.account.chain !== "-239") {
-        throw new Error(t("Connect a TON Mainnet wallet to preview the transaction.", "请先连接 TON 主网钱包才能预览交易。"))
+      if (!wallet) {
+        setV3MainnetQuoteMessage(t("Connect your TON wallet, then preview the purchase again.", "请连接 TON 钱包，然后重新预览购买。"))
+        await tonConnectUI.openModal()
+        return
+      }
+      if (wallet.account.chain !== "-239") {
+        throw new Error(t("Switch your wallet to TON Mainnet to preview the transaction.", "请将钱包切换到 TON 主网后预览交易。"))
       }
       const metadata = product.productMetadata ?? {}
       const rawId = metadata.v3_mainnet_product_id
@@ -704,11 +709,11 @@ export function ProductPage() {
         throw new Error("Wallet or listing changed during Mainnet preview")
       }
       if (observationEpoch !== v3ObservationEpoch.current) return
-      // Non-atomic getter observations are NOT payment
-      // authority: there is deliberately no sendTransaction() call here.
+      // The production release gate remains closed. Prepare an exact customer
+      // quote for review without treating a getter observation as payment authority.
       setV3MainnetQuoteMessage(t(
-        `Preview only: ${(BigInt(envelope.messages[0].amount) / 1000000000n).toString()}+ TON (exactly ${quote.totalNano.toString()} nanotons), product #${productId.toString()}. Read-only listing, price and custody checks passed; payment remains disabled.`,
-        `仅预览：商品 #${productId.toString()}，拟支付 ${quote.totalNano.toString()} nanotons（含 0.2 TON 预留金）。链上售价与 NFT 托管只读检查通过，付款保持禁用。`
+        `Preview only: ${envelope.messages[0].amount} nanotons total (price ${quote.priceNano.toString()} + reserve ${quote.reserveNano.toString()} nanotons), product #${productId.toString()}. Payment remains disabled.`,
+        `仅预览：商品 #${productId.toString()}，总额 ${quote.totalNano.toString()} nanotons（售价 ${quote.priceNano.toString()} + 预留金 ${quote.reserveNano.toString()}）。付款保持禁用。`
       ))
     } catch (cause) {
       if (observationEpoch === v3ObservationEpoch.current) {
