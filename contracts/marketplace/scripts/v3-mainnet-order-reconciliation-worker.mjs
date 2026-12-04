@@ -82,7 +82,8 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
     // A head page that is still capacity-limited must be revisited on the next
     // cycle. Never advance the historical cursor while head purchases remain.
     const head = await scanIndex(null);
-    if (cursor === null || head.pageLimited === true) return head;
+    if (cursor === null) return head;
+    if (head.pageLimited === true) return {...head, nextEndLt: cursor};
     const historical = await scanIndex(cursor);
     return {...historical,
       scanned: historical.scanned + head.scanned,
