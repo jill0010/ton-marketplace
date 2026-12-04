@@ -30,3 +30,13 @@ test("single-VPS activation requires explicit local opt-in, validated seeds and 
  assert.doesNotMatch(install,/systemctl\s+(?:start|enable|restart)\s+ton-v3-testnet-signer/);
  assert.doesNotMatch(install,/ExecStart=.*(?:sendBoc|sendTransaction|broadcast)/);
 });
+
+test("S09 runtime synchronization fails closed and preserves the existing testnet service",()=>{
+ assert.match(install,/--sync-testnet-runtime/);
+ assert.match(install,/ActiveState --value/);
+ assert.match(install,/Stop settlement service before maintenance/);
+ assert.match(install,/git -C "\$repo" diff --cached --quiet HEAD/);
+ assert.match(install,/Refusing runtime symlink/);
+ assert.match(install,/cmp -s "\$repo\/\$file" "\$target"/);
+ assert.doesNotMatch(install,/systemctl\s+(?:start|enable|restart)\s+ton-v3-testnet-settlement/);
+});
