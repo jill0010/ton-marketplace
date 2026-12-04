@@ -199,7 +199,7 @@ function listingConfiguration() {
   return {
     marketplace: requireConfiguredAddress("MARKETPLACE_V2_ADDRESS"),
     escrow: requireConfiguredAddress("NFT_ESCROW_V2_ADDRESS"),
-    enabled: config.enabled,
+    enabled: Deno.env.get("MARKETPLACE_V2_LISTING_ENABLED") === "true",
     isV3: false,
   };
 }
