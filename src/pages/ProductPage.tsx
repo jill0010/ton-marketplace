@@ -48,6 +48,9 @@ export function ProductPage() {
   const [v3PreflightMessage, setV3PreflightMessage] = useState("")
   const [v3MainnetOrderBusy, setV3MainnetOrderBusy] = useState(false)
   const [v3MainnetOrderMessage, setV3MainnetOrderMessage] = useState("")
+  const [v3MainnetOrderWatching, setV3MainnetOrderWatching] = useState(false)
+  const v3MainnetOrderInFlight = useRef(false)
+  const v3MainnetRefresh = useRef<() => Promise<void>>(async () => {})
   const [v3MainnetQuoteBusy, setV3MainnetQuoteBusy] = useState(false)
   const [v3MainnetQuoteMessage, setV3MainnetQuoteMessage] = useState("")
   const [v3MainnetPrepared, setV3MainnetPrepared] = useState<{
@@ -126,6 +129,7 @@ export function ProductPage() {
     setV3PreflightMessage("")
     setV3OrderMessage("")
     setV3MainnetOrderMessage("")
+    setV3MainnetOrderWatching(false)
     setV3MainnetQuoteMessage("")
     setV3MainnetPrepared(null)
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
@@ -749,7 +753,8 @@ export function ProductPage() {
   }
 
   async function readV3MainnetOrderStatus() {
-    if (v3MainnetOrderBusy || !product) return
+    if (v3MainnetOrderInFlight.current || !product) return
+    v3MainnetOrderInFlight.current = true
     const observationEpoch = v3ObservationEpoch.current
     setV3MainnetOrderBusy(true)
     setV3MainnetOrderMessage(t("Reading Mainnet V3 order…", "正在查询 V3 主网订单……"))
@@ -779,6 +784,7 @@ export function ProductPage() {
       const observation = await readV3MainnetProductOrder(productId, mainnetAddress)
       if (observationEpoch !== v3ObservationEpoch.current) return
       if (observation.orderId === null) {
+        setV3MainnetOrderWatching(false)
         setV3MainnetOrderMessage(t(
           "No on-chain order is recorded for this Mainnet listing. This read-only result does not authorize payment.",
           "主网链上尚无关联订单。本次只读查询不构成付款授权。"
@@ -795,6 +801,7 @@ export function ProductPage() {
         { body: { product_id: productId.toString(10), marketplace_address: mainnetAddress } }
       )
       if (observationEpoch !== v3ObservationEpoch.current) return
+      let completed = false
       let progress = t(
         "The Mainnet order index is unavailable or has not observed this transaction.",
         "主网订单索引暂不可用，或尚未观察到这笔交易。"
@@ -808,6 +815,10 @@ export function ProductPage() {
           ["unverified", "observed", "finalized", "bounced", "manual_review"].includes(mirror.nft_delivery_state) &&
           ["unverified", "allocated", "in_flight", "refunded", "settled", "manual_review"].includes(mirror.reserve_state) &&
           ["unverified", "pending", "observed", "finalized", "manual_review"].includes(mirror.settlement_state)) {
+        completed = mirror.payment_state === "finalized" &&
+          mirror.nft_delivery_state === "finalized" &&
+          mirror.settlement_state === "finalized" &&
+          ["refunded", "settled"].includes(mirror.reserve_state)
         const payment = mirror.payment_state === "observed"
           ? t("Payment observed (not finalized)", "已观察到付款（尚未最终确认）")
           : mirror.payment_state === "finalized"
@@ -821,6 +832,7 @@ export function ProductPage() {
                  mirror?.found === true && mirror?.order_id !== observation.orderId.toString(10)) {
         throw new Error(t("Mainnet order index conflicts with on-chain order ID.", "主网索引订单编号与链上订单不一致。"))
       }
+      setV3MainnetOrderWatching(!completed)
       setV3MainnetOrderMessage(t(
         `Mainnet order #${observation.orderId.toString()}, listing status ${status}, reserve getter ${reserve}. ${progress}`,
         `主网订单 #${observation.orderId.toString()}，商品状态码 ${status}，链上预留金状态码 ${reserve}。${progress}`
@@ -830,9 +842,21 @@ export function ProductPage() {
         setV3MainnetOrderMessage(cause instanceof Error ? cause.message : "Mainnet order query failed")
       }
     } finally {
+      v3MainnetOrderInFlight.current = false
       setV3MainnetOrderBusy(false)
     }
   }
+
+  // Only the mounted customer page polls. This never signs, pays, or dispatches
+  // transactions; a page navigation or wallet change cancels the watch.
+  v3MainnetRefresh.current = readV3MainnetOrderStatus
+  useEffect(() => {
+    if (!v3MainnetOrderWatching) return
+    const poll = window.setInterval(() => {
+      if (!document.hidden) void v3MainnetRefresh.current()
+    }, 15000)
+    return () => window.clearInterval(poll)
+  }, [v3MainnetOrderWatching, id, walletAddress, tonConnectUI.wallet?.account.chain])
 
   async function readV3TestnetOrderStatus() {
     if (v3OrderBusy || !product) return
@@ -1106,6 +1130,12 @@ export function ProductPage() {
               ? t("Reading Mainnet order…", "正在查询主网订单……")
               : t("View V3 Mainnet order status (read only)", "查询 V3 主网订单（只读）")}
           </button>
+          {v3MainnetOrderWatching && (
+            <p className="text-xs text-sky-300">{t(
+              "Order status refreshes every 15 seconds while this page is open.",
+              "页面打开期间，订单状态每 15 秒自动刷新。"
+            )}</p>
+          )}
           {v3MainnetOrderMessage && (
             <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
               {v3MainnetOrderMessage}
