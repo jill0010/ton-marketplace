@@ -76,8 +76,8 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return reply(origin, 405, { success: false, error: "Method not allowed" });
 
   try {
-    const configured = Deno.env.get("V3_PRODUCTION_TESTNET_MARKETPLACE_ADDRESS");
-    const apiKey = Deno.env.get("TONCENTER_TESTNET_API_KEY");
+    const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
+    const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY");
     if (!configured || !apiKey) {
       return reply(origin, 503, { success: false, error: "V3 Mainnet RPC is not configured" });
     }
