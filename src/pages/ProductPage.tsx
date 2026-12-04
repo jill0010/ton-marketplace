@@ -824,6 +824,14 @@ export function ProductPage() {
             </button>
             <p className="text-xs text-zinc-500">该商品采用链上 NFT 托管交易。主网合约完成部署及验证前，不会请求付款或转移资产。</p>
           </section>
+          {v3TestnetCheckoutEnabled && (
+            <p className="text-xs leading-5 text-amber-200">
+              {t(
+                "Testnet preview only: test TON has no monetary value. The buttons below read or submit Testnet transactions and never enable Mainnet V3 checkout.",
+                "以下功能仅供测试网预览：测试 TON 无实际货币价值。下方按钮只读取或提交测试网交易，不会启用主网 V3 购买。"
+              )}
+            </p>
+          )}
           <button type="button" onClick={() => void readV3TestnetCustodyBinding()} disabled={v3ReadBusy} className="w-full rounded-full border border-white/20 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
             {v3ReadBusy ? "正在读取测试网链上状态…" : "读取 V3 测试网托管合约"}
           </button>
