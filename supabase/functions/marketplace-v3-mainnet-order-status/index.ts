@@ -82,11 +82,16 @@ Deno.serve(async (req: Request) => {
       success: true, network: "mainnet", found: false,
       maySign: false, mayBroadcast: false,
     });
+    const exactNumeric = (value: unknown): string => {
+      if (typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value)) return BigInt(value).toString(10);
+      if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
+      throw Error("Unsafe Mainnet numeric identity from Data API");
+    };
     if (data.network_global_id !== -239 ||
         data.marketplace_raw !== expected.toRawString().toLowerCase() ||
         data.buyer_wallet_raw !== buyerRaw ||
-        String(data.chain_product_id) !== body.product_id ||
-        !/^[1-9][0-9]{0,19}$/.test(String(data.chain_order_id)) ||
+        exactNumeric(data.chain_product_id) !== body.product_id ||
+        !/^[1-9][0-9]{0,19}$/.test(exactNumeric(data.chain_order_id)) ||
         !["unverified","observed","finalized","rejected","manual_review"].includes(String(data.payment_state)) ||
         !["unverified","observed","finalized","bounced","manual_review"].includes(String(data.nft_delivery_state)) ||
         !["unverified","allocated","in_flight","refunded","settled","manual_review"].includes(String(data.reserve_state)) ||
@@ -95,7 +100,7 @@ Deno.serve(async (req: Request) => {
     }
     return respond(origin, 200, {
       success: true, network: "mainnet", found: true,
-      order_id: String(data.chain_order_id), product_id: body.product_id,
+      order_id: exactNumeric(data.chain_order_id), product_id: body.product_id,
       payment_state: data.payment_state, nft_delivery_state: data.nft_delivery_state,
       reserve_state: data.reserve_state, settlement_state: data.settlement_state,
       updated_at: data.updated_at, maySign: false, mayBroadcast: false,
