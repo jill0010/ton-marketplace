@@ -72,6 +72,8 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
         throw Error("Invalid Mainnet order index pagination boundary");
       }
       if (index?.success !== true || index.maySign !== false || index.mayBroadcast !== false ||
+          typeof index.pageLimited !== "boolean" || typeof index.pendingBacklog !== "boolean" ||
+          (index.pendingBacklog && !index.pageLimited) ||
           !Number.isInteger(index.scanned) || index.scanned < 0 || index.scanned > 5 ||
           !Number.isInteger(index.inserted) || index.inserted < 0 || index.inserted > index.scanned ||
           !Number.isInteger(index.receipts) || index.receipts < 0 || index.receipts > index.scanned) {
@@ -79,11 +81,11 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
       }
       return index;
     }
-    // A head page that is still capacity-limited must be revisited on the next
-    // cycle. Never advance the historical cursor while head purchases remain.
+    // Full chain history pages are not proof of an unprocessed purchase backlog.
+    // Only actual unindexed purchases should defer the historical scan.
     const head = await scanIndex(null);
     if (cursor === null) return head;
-    if (head.pageLimited === true) return {...head, nextEndLt: cursor};
+    if (head.pendingBacklog === true) return {...head, nextEndLt: cursor};
     const historical = await scanIndex(cursor);
     return {...historical,
       scanned: historical.scanned + head.scanned,

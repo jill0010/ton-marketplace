@@ -48,15 +48,15 @@ test("S09 current Mainnet buyer payments are indexed while historical backfill c
    indexCalls.push(request);
    if(request.end_lt===undefined) return {ok:true,json:async()=>({
     success:true,scanned:2,inserted:1,receipts:1,
-    nextEndLt:"9876543210",maySign:false,mayBroadcast:false
+    nextEndLt:"9876543210",pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false
    })};
    assert.equal(request.end_lt,"1234567890");
    return {ok:true,json:async()=>({
     success:true,scanned:1,inserted:0,receipts:0,
-    nextEndLt:"1234567000",maySign:false,mayBroadcast:false
+    nextEndLt:"1234567000",pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false
    })};
   }
-  return {ok:true,json:async()=>({success:true,scanned:1,found:1,persisted:1,maySign:false,mayBroadcast:false})};
+  return {ok:true,json:async()=>({success:true,scanned:1,found:1,persisted:1,pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false})};
  }});
  assert.deepEqual(indexCalls,[{mode:"index"},{mode:"index",end_lt:"1234567890"}]);
  assert.equal(result.ordersCreated,1);
@@ -72,10 +72,10 @@ test("S09 head-page backlog prevents historical cursor from skipping pending pur
    calls.push(JSON.parse(opts.body));
    return {ok:true,json:async()=>({
     success:true,scanned:5,inserted:5,receipts:5,
-    pageLimited:true,nextEndLt:null,maySign:false,mayBroadcast:false
+    pageLimited:true,pendingBacklog:true,nextEndLt:null,maySign:false,mayBroadcast:false
    })};
   }
-  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false})};
+  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false})};
  }});
  assert.deepEqual(calls,[{mode:"index"}]);
  assert.equal(result.nextEndLt,"1234567890");
@@ -90,12 +90,12 @@ test("S09 observer resumes purchase discovery with the returned cursor",async()=
    const request=JSON.parse(opts.body);
    if(request.end_lt===undefined){
     assert.deepEqual(request,{mode:"index"});
-    return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,nextEndLt:null,maySign:false,mayBroadcast:false})};
+    return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,nextEndLt:null,pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false})};
    }
    assert.deepEqual(request,{mode:"index",end_lt:"1234567890"});
-   return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,nextEndLt:"1234567000",maySign:false,mayBroadcast:false})};
+   return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,nextEndLt:"1234567000",pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false})};
   }
-  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false})};
+  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false})};
  }});
  assert.equal(result.nextEndLt,"1234567000");
  assert.equal(urls.length,3);
@@ -135,10 +135,10 @@ test("S09 live pending-order reconciliation starts without waiting for historica
  const operation=reconcileMainnetOnce({url,anonKey,token,fetcher:async(endpoint)=>{
   if(endpoint.endsWith("/admin-index-v3-mainnet-orders")){
    await pendingHistory;
-   return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,nextEndLt:null,maySign:false,mayBroadcast:false})};
+   return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,nextEndLt:null,pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false})};
   }
   scanStarted=true;
-  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false})};
+  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,pageLimited:false,pendingBacklog:false,maySign:false,mayBroadcast:false})};
  }});
  try{
   await Promise.resolve();
@@ -147,4 +147,30 @@ test("S09 live pending-order reconciliation starts without waiting for historica
  const result=await operation;
  assert.equal(result.scanned,0);
  assert.equal(result.mayBroadcast,false);
+});
+
+
+test("S09 busy chain head does not indefinitely block historical purchase discovery",async()=>{
+ const indexCalls=[];
+ const result=await reconcileMainnetOnce({url,anonKey,token,cursor:"1234567890",fetcher:async(endpoint,opts)=>{
+  if(endpoint.endsWith("/admin-index-v3-mainnet-orders")){
+   const req=JSON.parse(opts.body);
+   indexCalls.push(req);
+   return {ok:true,json:async()=>({success:true,scanned:0,inserted:0,receipts:0,
+    pageLimited:true,pendingBacklog:false,nextEndLt:req.end_lt?"1234567000":"9876543210",
+    maySign:false,mayBroadcast:false})};
+  }
+  return {ok:true,json:async()=>({success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false})};
+ }});
+ assert.deepEqual(indexCalls,[{mode:"index"},{mode:"index",end_lt:"1234567890"}]);
+ assert.equal(result.nextEndLt,"1234567000");
+ assert.equal(result.mayBroadcast,false);
+});
+
+test("S09 rejects ambiguous index backlog state",async()=>{
+ await assert.rejects(reconcileMainnetOnce({url,anonKey,token,fetcher:async endpoint=>({
+  ok:true,json:async()=>endpoint.endsWith("/admin-index-v3-mainnet-orders")
+   ? {success:true,scanned:0,inserted:0,receipts:0,pageLimited:true,maySign:false,mayBroadcast:false}
+   : {success:true,scanned:0,found:0,persisted:0,maySign:false,mayBroadcast:false}
+ })}),/Invalid Mainnet order discovery response/);
 });

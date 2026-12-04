@@ -168,7 +168,7 @@ Deno.serve(async (req: Request) => {
     const purchases = observeMarketplaceV2Buys(transactions, marketplace);
     if (purchases.length === 0) return reply(200, {
       success: true, scanned: 0, inserted: 0, receipts: 0,
-      pageLimited, nextEndLt, maySign: false, mayBroadcast: false,
+      pageLimited, pendingBacklog: false, nextEndLt, maySign: false, mayBroadcast: false,
     });
     const { data: listings, error: listingError } = await admin.from("products")
       .select("id,price,currency,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
@@ -193,7 +193,7 @@ Deno.serve(async (req: Request) => {
     // Prioritize orders that have not been indexed, including interrupted
     // inserts. Otherwise the newest five completed observations permanently
     // starve older purchases in the same RPC page.
-    if (!candidates.length) return reply(200, { success: true, scanned: 0, inserted: 0, receipts: 0, pageLimited, nextEndLt, maySign: false, mayBroadcast: false });
+    if (!candidates.length) return reply(200, { success: true, scanned: 0, inserted: 0, receipts: 0, pageLimited, pendingBacklog: false, nextEndLt, maySign: false, mayBroadcast: false });
     // Supabase's Data API selects column names, not SQL cast expressions.
     // All numeric identities remain exact only when returned as JSON strings;
     // reject unsafe JS numbers rather than silently changing the order ID.
@@ -324,6 +324,7 @@ Deno.serve(async (req: Request) => {
     return reply(200, {
       success: true, scanned: inspected, inserted, receipts,
       pageLimited: pageLimited || pending.length > 5,
+      pendingBacklog: pending.length > 5,
       // Do not move past the current batch while more than five matching
       // customer purchases remain unindexed. The next poll must retry them.
       nextEndLt: pending.length > 5 ? (inputCursor ?? null) : nextEndLt,

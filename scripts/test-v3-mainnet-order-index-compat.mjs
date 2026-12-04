@@ -78,3 +78,10 @@ test("S09 scan advances pending customer observations without starving recent pu
  assert.match(code,/\.order\("id", \{ ascending: true \}\)\.limit\(5\)/);
  assert.match(code,/\.eq\("marketplace_raw", marketplace\)/);
 });
+
+
+test("S09 index distinguishes RPC pagination from pending order backlog",()=>{
+ assert.match(text,/pendingBacklog: pending\.length > 5/);
+ assert.match(text,/pageLimited: pageLimited \|\| pending\.length > 5/);
+ assert.match(text,/pendingBacklog: false/);
+});
