@@ -143,14 +143,20 @@ Deno.serve(async (req: Request) => {
     const escrowRaw = tvmAddress(escrow[0]);
     let inserted = 0, receipts = 0, inspected = 0;
     const seen = new Set<string>();
+    const candidates: Array<{ observed: Observation; listing: ProductRow }> = [];
     for (const observed of purchases) {
       const id = observed.productId;
-      if (seen.has(id)) throw Error("Ambiguous purchases for one Mainnet product");
-      seen.add(id);
       const matches = rows.filter(row => matchesProduct(row, observed, marketplace));
       if (!matches.length) continue;
+      if (seen.has(id)) throw Error("Ambiguous purchases for one Mainnet product");
+      seen.add(id);
       if (matches.length !== 1) throw Error("Duplicate catalog bindings for Mainnet product");
-      const listing = matches[0];
+      candidates.push({ observed, listing: matches[0] });
+    }
+    // Discover only a bounded set of real, uniquely bound purchases per poll.
+    // Historic unrelated transactions must not exhaust the current scan budget.
+    for (const { observed, listing } of candidates.slice(0, 5)) {
+      const id = observed.productId;
       const [orderResult, statusResult, productResult] = await Promise.all([
         getter(marketplace, key, "orderIdForProductV2", id),
         getter(marketplace, key, "productStatusV2", id),
@@ -214,7 +220,7 @@ Deno.serve(async (req: Request) => {
         .select("payment_state,payment_tx_hash").eq("id", String(existing.id)).single();
       if (phaseError || !phase) throw Error("Mainnet order phase unavailable");
       if (phase.payment_state === "unverified" && phase.payment_tx_hash === null) {
-        const { error: phaseWriteError } = await admin.from("marketplace_v3_mainnet_orders")
+        const { data: updated, error: phaseWriteError } = await admin.from("marketplace_v3_mainnet_orders")
           .update({
             payment_state: "observed",
             payment_tx_hash: observed.marketplaceTransactionHash,
@@ -222,18 +228,30 @@ Deno.serve(async (req: Request) => {
           }).eq("id", String(existing.id))
           .eq("network_global_id", -239)
           .eq("payment_state", "unverified")
-          .is("payment_tx_hash", null);
+          .is("payment_tx_hash", null)
+          .select("id");
         if (phaseWriteError) throw Error("Unable to preserve observed Mainnet payment phase");
+        if (updated?.length === 0) {
+          // Lost a concurrent compare-and-set: verify the winner kept exactly
+          // this payment hash and never overwrite a later finality decision.
+          const reread = await admin.from("marketplace_v3_mainnet_orders")
+            .select("payment_state,payment_tx_hash").eq("id", String(existing.id)).single();
+          if (reread.error ||
+              !["observed", "finalized"].includes(String(reread.data?.payment_state)) ||
+              reread.data?.payment_tx_hash !== observed.marketplaceTransactionHash) {
+            throw Error("Concurrent Mainnet order state conflict");
+          }
+        }
       } else if (phase.payment_tx_hash !== observed.marketplaceTransactionHash ||
           !["observed","finalized"].includes(String(phase.payment_state))) {
         throw Error("Mainnet order phase or transaction conflict");
       }
       inspected++;
-      if (inspected >= 5) break;
     }
     return reply(200, {
       success: true, scanned: inspected, inserted, receipts,
-      pageLimited: true, maySign: false, mayBroadcast: false,
+      pageLimited: purchases.length === 100 || candidates.length > 5,
+      maySign: false, mayBroadcast: false,
       state: "observed_unfinalized",
     });
   } catch {
