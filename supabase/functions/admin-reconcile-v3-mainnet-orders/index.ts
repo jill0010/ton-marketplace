@@ -150,10 +150,14 @@ Deno.serve(async req => {
         .eq("chain_order_id", orderId).maybeSingle();
       if (previousError) throw Error("Unable to load Mainnet settlement phase");
       const stages = ["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"];
-      if (previous && (previous.statement_hash !== statementHash ||
-          previous.vault_raw !== vault || stages.indexOf(String(stage)) < stages.indexOf(String(previous.stage)))) {
-        return response(origin, 409, { success: false, error: "Settlement progress identity or phase conflict" });
+      if (previous && (previous.statement_hash !== statementHash || previous.vault_raw !== vault)) {
+        return response(origin, 409, { success: false, error: "Settlement progress identity conflict" });
       }
+      if (previous && stages.indexOf(String(stage)) < stages.indexOf(String(previous.stage))) {
+        return response(origin, 200, { success: true, order_id: orderId, stage: previous.stage,
+          finalized: false, maySign: false, mayBroadcast: false });
+      }
+      let effectiveStage = String(stage);
       if (!previous || previous.stage !== stage) {
         const values = { network_global_id: -239, marketplace_raw: marketplace,
           chain_order_id: orderId, vault_raw: vault, statement_hash: statementHash,
@@ -165,10 +169,22 @@ Deno.serve(async req => {
               .eq("stage", previous.stage).select("stage")
           : await admin.from("marketplace_v3_mainnet_settlement_progress").insert(values).select("stage");
         if (result.error || result.data?.length !== 1) {
-          throw Error("Mainnet settlement progress compare-and-set failed");
+          // Concurrent worker polls must not incorrectly report a successful
+          // transition or downgrade a later stage.
+          const latest = await admin.from("marketplace_v3_mainnet_settlement_progress")
+            .select("statement_hash,vault_raw,stage")
+            .eq("network_global_id",-239).eq("marketplace_raw",marketplace)
+            .eq("chain_order_id",orderId).maybeSingle();
+          if (latest.error || !latest.data ||
+              latest.data.statement_hash !== statementHash || latest.data.vault_raw !== vault ||
+              !stages.includes(latest.data.stage) ||
+              stages.indexOf(latest.data.stage) < stages.indexOf(String(stage))) {
+            throw Error("Mainnet settlement progress compare-and-set failed");
+          }
+          effectiveStage = latest.data.stage;
         }
       }
-      return response(origin, 200, { success: true, order_id: orderId, stage,
+      return response(origin, 200, { success: true, order_id: orderId, stage: effectiveStage,
         finalized: false, maySign: false, mayBroadcast: false });
     }
     const select = "id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash,last_observed_at";
