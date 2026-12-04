@@ -71,11 +71,12 @@ test("S09 Mainnet customer release rereads deployed Marketplace configuration",(
  assert.match(source,/return checks\.every\(Boolean\)/);
 });
 
-test("S09 buyer does not follow another wallet's on-chain order after a local attempt",()=>{
+test("S09 pending buyer does not claim an unindexed order belongs to this wallet",()=>{
  assert.match(page,/const locallyAttempted = localKey !== null/);
  assert.match(page,/mirror\.network === "mainnet" && mirror\.found === false/);
- assert.match(page,/An order exists for this listing, but it is not indexed for your wallet/);
- assert.match(page,/setV3MainnetOrderWatching\(false\)/);
+ assert.match(page,/setV3MainnetOrderWatching\(true\)/);
+ assert.match(page,/It may belong to another buyer or indexing may be delayed/);
+ assert.match(page,/Do not pay again; monitoring will continue/);
 });
 
 
