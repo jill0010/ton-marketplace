@@ -157,15 +157,21 @@ Deno.serve(async (req: Request) => {
     // inserts. Otherwise the newest five completed observations permanently
     // starve older purchases in the same RPC page.
     if (!candidates.length) return reply(200, { success: true, scanned: 0, inserted: 0, receipts: 0, pageLimited: payload.transactions.length === 100, maySign: false, mayBroadcast: false });
-    // Cast uint64 and nano-valued numeric columns to text. PostgreSQL JSON
-    // numbers above JS safe integer precision must never be compared as floats.
+    // Supabase's Data API selects column names, not SQL cast expressions.
+    // All numeric identities remain exact only when returned as JSON strings;
+    // reject unsafe JS numbers rather than silently changing the order ID.
     const { data: indexed, error: indexedError } = await admin
       .from("marketplace_v3_mainnet_orders")
-      .select("chain_product_id::text,payment_state,payment_tx_hash")
+      .select("chain_product_id,payment_state,payment_tx_hash")
       .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
       .in("chain_product_id", candidates.map(x => x.observed.productId));
     if (indexedError) throw Error("Unable to prioritize Mainnet order discovery");
-    const known = new Map((indexed ?? []).map(row => [String(row.chain_product_id), row]));
+    const exactNumeric = (value: unknown): string => {
+      if (typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value)) return BigInt(value).toString(10);
+      if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
+      throw Error("Unsafe Mainnet numeric identity from Data API");
+    };
+    const known = new Map((indexed ?? []).map(row => [exactNumeric(row.chain_product_id), row]));
     const pending = candidates.filter(({ observed }) => {
       const row = known.get(observed.productId);
       if (!row) return true;
@@ -207,7 +213,7 @@ Deno.serve(async (req: Request) => {
         price_nano: observed.expectedPriceNano, reserve_nano: "200000000",
       };
       const lookup = () => admin.from("marketplace_v3_mainnet_orders")
-        .select("id,network_global_id,marketplace_raw,chain_order_id::text,chain_product_id::text,payment_query_id::text,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,escrow_raw,price_nano::text,reserve_nano::text")
+        .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,escrow_raw,price_nano,reserve_nano")
         .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
         .eq("chain_product_id", id).maybeSingle();
       let { data: existing, error } = await lookup();
@@ -224,7 +230,10 @@ Deno.serve(async (req: Request) => {
         }
       }
       for (const [field, val] of Object.entries(values)) {
-        if (String((existing as Record<string, unknown>)[field]) !== String(val)) {
+        const actual = (existing as Record<string, unknown>)[field];
+        const matches = ["chain_order_id","chain_product_id","payment_query_id","price_nano","reserve_nano"].includes(field)
+          ? exactNumeric(actual) === exactNumeric(val) : String(actual) === String(val);
+        if (!matches) {
           throw Error("Mainnet order immutable identity conflict: " + field);
         }
       }
