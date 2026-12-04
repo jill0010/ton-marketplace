@@ -49,6 +49,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Validate interactive WSL Mainnet launcher syntax (no transactions)
+        run: bash -n scripts/prepare-v3-mainnet-tonconnect.sh
+
       - name: Check Mainnet workflow safety
         run: node scripts/check-mainnet-workflow-safety.mjs
 
