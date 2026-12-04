@@ -1022,6 +1022,22 @@ export function ProductPage() {
                  mirror?.found === true && mirror?.order_id !== observation.orderId.toString(10)) {
         throw new Error(t("Mainnet order index conflicts with on-chain order ID.", "主网索引订单编号与链上订单不一致。"))
       }
+      // A chain order may have been created by a competing buyer while our
+      // wallet request was pending. The chain-order getter alone cannot prove
+      // this buyer was charged. Keep the local duplicate-payment lock, but
+      // stop polling an unrelated order rather than implying its fulfillment
+      // belongs to this customer.
+      const localKey = pendingMainnetPurchaseKey()
+      const locallyAttempted = localKey !== null && window.localStorage.getItem(localKey) !== null
+      if (locallyAttempted && !mirrorError && mirror?.success === true &&
+          mirror.network === "mainnet" && mirror.found === false) {
+        setV3MainnetOrderWatching(false)
+        setV3MainnetOrderMessage(t(
+          "An order exists for this listing, but it is not indexed for your wallet. Do not pay again. Check wallet history before contacting support.",
+          "该商品已有链上订单，但订单未关联到当前钱包。请勿重复付款，先核对钱包交易记录，再联系支持人员。"
+        ))
+        return
+      }
       setV3MainnetOrderWatching(!completed)
       setV3MainnetOrderMessage(t(
         `Mainnet order #${observation.orderId.toString()}, listing status ${status}, reserve getter ${reserve}. ${progress}`,

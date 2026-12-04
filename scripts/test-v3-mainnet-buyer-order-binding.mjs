@@ -70,3 +70,10 @@ test("S09 Mainnet customer release rereads deployed Marketplace configuration",(
  assert.match(source,/await checkoutContractsConfigured\(marketplace, apiKey\)/);
  assert.match(source,/return checks\.every\(Boolean\)/);
 });
+
+test("S09 buyer does not follow another wallet's on-chain order after a local attempt",()=>{
+ assert.match(page,/const locallyAttempted = localKey !== null/);
+ assert.match(page,/mirror\.network === "mainnet" && mirror\.found === false/);
+ assert.match(page,/An order exists for this listing, but it is not indexed for your wallet/);
+ assert.match(page,/setV3MainnetOrderWatching\(false\)/);
+});
