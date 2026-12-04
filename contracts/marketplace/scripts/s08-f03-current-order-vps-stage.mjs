@@ -11,7 +11,7 @@ import {createHash} from "node:crypto";
 import {Cell,loadAccount} from "@ton/core";
 import {fetchCurrentTestnetVaultProof,fetchHistoricalTestnetBlock}
  from "./v3-testnet-live-proof-acquire.mjs";
-import {assertTestnetVaultCodeMatchesTestedBuild}
+import {assertTestnetVaultCodeMatchesTestedBuild,TESTED_VAULT_CODE_HASH}
  from "./v3-testnet-vault-code-parity.mjs";
 import {CURRENT_ORDER,writeCurrentOrderBundles}
  from "./s08-f03-current-order-build-bundles.mjs";
@@ -145,7 +145,10 @@ export async function prepareCurrentOrderVps({fetcher=fetch,activate=false}={}){
   ]);
   const identity=readCurrentVaultEnrollmentIdentity(head.accountStateBytes);
   // This checks actual TESTNET Vault bytecode against the CI-tested build.
-  await assertTestnetVaultCodeMatchesTestedBuild(CURRENT_ORDER.vault);
+  const codeParity=await assertTestnetVaultCodeMatchesTestedBuild(CURRENT_ORDER.vault);
+  if(identity.codeHash!==TESTED_VAULT_CODE_HASH||
+     codeParity.codeHash!==identity.codeHash)
+   throw Error("Authenticated current Vault code differs from CI-tested build; no signing or broadcast");
   const c5=Buffer.from(C5_BASE64,"base64");
   if(sha(c5)!==C5_SHA)throw Error("Current-order authenticated c5 asset mismatch");
   const roles=ROLES.map((role,i)=>{
