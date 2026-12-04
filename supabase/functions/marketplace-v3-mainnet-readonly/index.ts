@@ -81,10 +81,12 @@ Deno.serve(async (req: Request) => {
     if (!configured || !apiKey) {
       return reply(origin, 503, { success: false, error: "V3 Mainnet RPC is not configured" });
     }
-    const marketplace = Address.parse(configured);
-    if (/^(k|0Q)/.test(configured)) {
-      return reply(origin, 503, { success: false, error: "Mainnet Marketplace address must not use a Testnet prefix" });
+    // A raw account ID carries no test-only flag; forbid it for production
+    // configuration so operators must explicitly select a Mainnet address.
+    if (!/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured)) {
+      return reply(origin, 503, { success: false, error: "A user-friendly Mainnet Marketplace address is required" });
     }
+    const marketplace = Address.parse(configured);
     if (marketplace.workChain !== 0) throw new Error("Invalid configured Mainnet contract");
     const lengthHeader = req.headers.get("content-length");
     if (lengthHeader && (!/^[0-9]+$/.test(lengthHeader) ||
