@@ -32,3 +32,21 @@
 ## Same-day delivery policy
 
 Finish all safe code and test work that can be verified today. If any money-moving gate remains blocked, ship only the explicitly non-transactional frontend/preview features and retain the checkout safety gate. **Do not remove the gate to satisfy a calendar deadline.**
+
+## Current V3 release handoff — 2026-12-04
+
+The historical V2 table above is retained for provenance, not as the current V3 status. Use the existing S01–S10 roadmap; do not replay settled Testnet orders or create new proof projects.
+
+- Integrated V3 baseline: `8aea56a8dcc8ce85ea9603289bf0628ff6869ab7`.
+- Contracts and Mainnet readiness passed: https://github.com/jill0010/ton-marketplace/actions/runs/47268243679 and https://github.com/jill0010/ton-marketplace/actions/runs/47268243739.
+- Offline Mainnet configuration: https://github.com/jill0010/ton-marketplace/actions/runs/47267299893 (artifact 15808618829, source 9a807bd). Reuse its public inputs; confirm exact release code hashes and addresses before any signing. This is not deployment approval.
+- Automatic Testnet settlement: see `docs/s08-f03-live-automatic-settlement-2026-12-04.md`; operator evidence is not independent production custody verification.
+
+### Remaining launch sequence (no additional roadmap stages)
+
+1. Complete production configuration and release sign-off, including independent key custody, security review disposition and exact deployment manifest. Keep all signing and public checkout disabled until authorized.
+2. After explicit approval, use the existing interactive `contracts/marketplace/scripts/deploy-v3-mainnet.tolk` deployment path. Verify actual contract addresses, code and bindings before configuring official NFT collections. Never blindly retry a partial deployment.
+3. Complete production V3 customer checkout, backend order reconciliation and automatic settlement runtime configuration. Current Testnet-only checkout is not production checkout; do not substitute a manual payment flow or remove network guards to claim completion.
+4. With separate authorization, perform the controlled S09 live trade and reconcile NFT ownership, seller/platform payouts and reserve refund. Then enter S10 operations.
+
+**Current verdict: NO-GO for Mainnet transactions and public V3 checkout.** CI success and offline configuration are not live deployment, independent audit, or authorization. No new transaction is authorized by this handoff.
