@@ -292,7 +292,7 @@ export function createMainnetProgressPublisher({
  endpoint,anonKey,token,fetcher=fetch
 }={}){
  const url=new URL(endpoint);
- if(url.protocol!=="https:"||!/^[a-z0-9-]+\\.supabase\\.co$/.test(url.hostname)||
+ if(url.protocol!=="https:"||!/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)||
     url.pathname!=="/functions/v1/admin-reconcile-v3-mainnet-orders"||
     url.search||url.hash||url.username||url.password||url.port)
   throw Error("Unexpected Mainnet settlement progress endpoint");
@@ -371,13 +371,19 @@ async function main(){
  // durable per-order locks. No separate service and no wallet broadcasts.
  const queue=createMainnetSubmissionQueue(out,{config});
  const statusSnapshot=createMainnetSettlementStatusSnapshot(out,{config});
- const publishProgress=env.V3_MAINNET_RECONCILE_URL && env.V3_MAINNET_SUPABASE_ANON_KEY &&
-   env.V3_MAINNET_RECONCILE_TOKEN
-   ? createMainnetProgressPublisher({
-      endpoint:env.V3_MAINNET_RECONCILE_URL,
-      anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
-      token:env.V3_MAINNET_RECONCILE_TOKEN
-     }) : null;
+ // This service remains a local assembly-only process by default.
+ // Operator-configured read-only progress publishing uses its own token.
+ const hasProgressConfig=Boolean(env.V3_MAINNET_RECONCILE_URL ||
+   env.V3_MAINNET_SUPABASE_ANON_KEY || env.V3_MAINNET_RECONCILE_TOKEN);
+ if(hasProgressConfig &&
+    (!env.V3_MAINNET_RECONCILE_URL || !env.V3_MAINNET_SUPABASE_ANON_KEY ||
+     !env.V3_MAINNET_RECONCILE_TOKEN))
+  throw Error("Incomplete Mainnet settlement progress publisher configuration");
+ const publishProgress=hasProgressConfig ? createMainnetProgressPublisher({
+   endpoint:env.V3_MAINNET_RECONCILE_URL,
+   anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
+   token:env.V3_MAINNET_RECONCILE_TOKEN
+ }) : null;
  const relayCall=async(path,body)=>{
   const res=await fetch("http://127.0.0.1:8788"+path,{
    method:body?"POST":"GET",

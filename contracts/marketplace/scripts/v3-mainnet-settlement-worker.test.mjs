@@ -227,3 +227,10 @@ test("S09 Mainnet quorum progress publishes to the existing scoped reconciliatio
  await assert.rejects(publish({...progress,finalized:true}),/Unsafe Mainnet/);
  await assert.rejects(publish({...progress,mayBroadcast:true}),/Unsafe Mainnet/);
 });
+
+test("S09 Mainnet settlement progress publisher refuses non-Supabase endpoints",()=>{
+ assert.throws(()=>createMainnetProgressPublisher({
+  endpoint:"https://attacker.example/functions/v1/admin-reconcile-v3-mainnet-orders",
+  anonKey:"a".repeat(32),token:"b".repeat(48)
+ }),/Unexpected Mainnet/);
+});
