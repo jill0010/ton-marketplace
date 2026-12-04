@@ -146,6 +146,14 @@ fun main() {
     };
     val coordinator = coordinatorDestination.calculateAddress();
 
+    // Compare the actual deployment destinations against the offline candidate
+    // before sending any transaction. ContractState.toCell() is not assumed
+    // to be the canonical serialized StateInit used by calculateAddress().
+    assert (marketplace.address == env<address>("V3_EXPECTED_MARKETPLACE_ADDRESS")!) throw 839;
+    assert (escrow.address == env<address>("V3_EXPECTED_ESCROW_ADDRESS")!) throw 839;
+    assert (verifier == env<address>("V3_EXPECTED_VERIFIER_ADDRESS")!) throw 839;
+    assert (coordinator == env<address>("V3_EXPECTED_COORDINATOR_ADDRESS")!) throw 839;
+
     println("V3 trusted compiled marketplace code hash: {}", marketCode.hash());
     println("V3 trusted compiled escrow code hash: {}", build("NFTEscrowV2").hash());
     println("V3 trusted compiled vault code hash: {}", build("ReserveVaultV3").hash());

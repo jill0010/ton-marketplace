@@ -68,6 +68,11 @@ Write-Host "MAINNET -239; deployer $env:V3_MAINNET_DEPLOYER_ADDRESS; treasury $e
 Write-Host "This will send REAL mainnet deployment transactions and incur TON fees."
 $approval = Read-Host 'Type DEPLOY MAINNET to start TonConnect signing'
 if ($approval -cne 'DEPLOY MAINNET') { throw "Deployment cancelled; no deployment command started." }
+# Pass the verified account identities to the actual deployment script.
+$env:V3_EXPECTED_MARKETPLACE_ADDRESS = $expectedState["F04_MARKETPLACE_ADDRESS"]
+$env:V3_EXPECTED_ESCROW_ADDRESS = $expectedState["F04_ESCROW_ADDRESS"]
+$env:V3_EXPECTED_VERIFIER_ADDRESS = $expectedState["F04_VERIFIER_ADDRESS"]
+$env:V3_EXPECTED_COORDINATOR_ADDRESS = $expectedState["F04_COORDINATOR_ADDRESS"]
 $env:V3_MAINNET_DEPLOY_APPROVED = "true"
 acton script scripts/deploy-v3-mainnet.tolk --net mainnet --tonconnect
 if ($LASTEXITCODE -ne 0) { throw "Deployment script failed (exit $LASTEXITCODE). Inspect on-chain state before retrying." }
