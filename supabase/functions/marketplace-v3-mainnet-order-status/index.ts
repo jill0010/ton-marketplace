@@ -116,12 +116,29 @@ Deno.serve(async (req: Request) => {
          !/^[0-9a-f]{64}$/.test(String(preparation.statement_hash)))) {
       throw Error("Inconsistent Mainnet settlement progress");
     }
+    // A worker's Vault observation is unfinalized and cannot be reported
+    // as a settled buyer order. Confirm both projections agree before
+    // displaying a completed state. Never infer finality from this table.
+    if (data.settlement_state === "observed" &&
+        preparation?.stage !== "vault_observed_unfinalized") {
+      throw Error("Unmatched Mainnet settlement observation");
+    }
+    if (data.settlement_state === "finalized" &&
+        (data.payment_state !== "finalized" ||
+         data.nft_delivery_state !== "finalized" ||
+         !["refunded","settled"].includes(String(data.reserve_state)))) {
+      throw Error("Incomplete Mainnet settlement finality");
+    }
+    const completed = data.payment_state === "finalized" &&
+      data.nft_delivery_state === "finalized" &&
+      data.settlement_state === "finalized" &&
+      ["refunded","settled"].includes(String(data.reserve_state));
     return respond(origin, 200, {
       success: true, network: "mainnet", found: true,
       order_id: exactNumeric(data.chain_order_id), product_id: body.product_id,
       payment_state: data.payment_state, nft_delivery_state: data.nft_delivery_state,
       reserve_state: data.reserve_state, settlement_state: data.settlement_state,
-      settlement_progress: preparation?.stage ?? null,
+      completed, settlement_progress: preparation?.stage ?? null,
       settlement_statement_hash: preparation?.statement_hash ?? null,
       settlement_progress_observed_at: preparation?.observed_at ?? null,
       // Settlement progress cannot mark the chain transaction finalized.
