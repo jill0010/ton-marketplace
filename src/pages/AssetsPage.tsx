@@ -12,6 +12,8 @@ type NftAsset = {
   name: string
   description: string
   image_url: string | null
+  collection_authorized?: boolean
+  verification_status?: string
 }
 
 
@@ -139,7 +141,7 @@ export function AssetsPage() {
     // Do not send an NFT to a manually entered address. The production
     // listing page obtains the live Marketplace/Escrow binding and requires
     // an authenticated on-chain escrow registration before any transfer.
-    if (selected.type !== "gift") {
+    if (selected.type !== "gift" || selected.collection_authorized !== true) {
       setNotice(t(
         "The current V3 Mainnet escrow only supports verified collectible gifts. Username and number custody is not enabled.",
         "当前 V3 主网托管仅支持已核验的收藏礼物，用户名及收藏号码暂不能托管。",
@@ -224,10 +226,11 @@ export function AssetsPage() {
                   <div>
                     <p className="text-xs text-sky-300">{typeLabel(asset.type)}</p>
                     <h2 className="mt-1 break-words font-semibold text-white">{asset.name}</h2>
+                    {asset.verification_status === "discovered_unverified" && <p className="text-xs text-amber-300">{t("Discovered gift — collection verification pending; not eligible for custody.", "已发现礼物 — 集合真实性待核验，暂不可托管。")}</p>}
                     <p className="mt-1 break-all text-[11px] text-zinc-500">{asset.address}</p>
                   </div>
                   <button type="button" onClick={() => openListing(asset)} className="w-full rounded-xl border border-[#228bdc] bg-[#228bdc] px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1978c2] hover:border-[#1978c2]">
-                    {asset.type === "gift" ? t("Sell", "出售") : t("View listing availability", "查看上架支持情况")}
+                    {(asset.type === "gift" && asset.collection_authorized === true) ? t("Sell", "出售") : t("View listing availability", "查看上架支持情况")}
                   </button>
                 </div>
               </article>
@@ -236,7 +239,7 @@ export function AssetsPage() {
         </>
       )}
 
-      <p className="text-xs text-zinc-500">{t("Only verified official Telegram collections supported by the marketplace are shown.", "这里只显示商城已核验并支持的 Telegram 官方 NFT 集合。")} <Link to="/" className="text-sky-400 hover:underline">{t("Back to marketplace", "返回商城")}</Link></p>
+      <p className="text-xs text-zinc-500">{t("Wallet discovery is separate from custody authorization. Discovered gifts may require further verification.", "钱包资产发现与托管授权独立，自动发现的礼物可能仍需真实性核验。")} <Link to="/" className="text-sky-400 hover:underline">{t("Back to marketplace", "返回商城")}</Link></p>
 
       {selected && mode && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMode(null) }}>
@@ -244,20 +247,20 @@ export function AssetsPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-sky-300">{typeLabel(selected.type)}</p>
-                <h2 id="asset-listing-title" className="mt-1 text-xl font-semibold text-white">{selected.type === "gift" ? t("Set sale price", "设置出售价格") : t("Listing not supported yet", "当前尚不支持上架")}</h2>
+                <h2 id="asset-listing-title" className="mt-1 text-xl font-semibold text-white">{(selected.type === "gift" && selected.collection_authorized === true) ? t("Set sale price", "设置出售价格") : t("Listing not supported yet", "当前尚不支持上架")}</h2>
                 <p className="mt-1 text-sm text-zinc-400">{selected.name}</p>
               </div>
               <button type="button" onClick={() => setMode(null)} aria-label="Close" className="rounded-full px-3 py-1 text-xl text-zinc-400 hover:bg-white/10">×</button>
             </div>
 
-            {selected.type === "gift" && (
+            {(selected.type === "gift" && selected.collection_authorized === true) && (
               <label className="block space-y-2 text-sm text-zinc-300">
                 <span>{t("Sale price", "出售价格")}</span>
                 <input inputMode="decimal" value={salePrice} onChange={(event) => setSalePrice(event.target.value)} placeholder="1.0" className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-white outline-none focus:border-sky-400" />
               </label>
             )}
 
-            {selected.type === "gift" ? (
+            {(selected.type === "gift" && selected.collection_authorized === true) ? (
               <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100">
                 <p className="font-semibold">{t("V3 Mainnet escrow listing", "V3 主网托管上架")}</p>
                 <p className="mt-2">{t(
@@ -269,8 +272,8 @@ export function AssetsPage() {
               <div role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-sm leading-6 text-amber-100">
                 <p className="font-semibold">{t("Mainnet escrow does not support this NFT type", "主网托管合约尚不支持该 NFT 类型")}</p>
                 <p className="mt-2">{t(
-                  "The deployed V3 escrow currently permits only collectible gifts (kind 3). Username NFTs (kind 1) and collectible numbers (kind 2) cannot be deposited or listed until a compatible escrow contract is deployed and verified. Changing the website or enabling its release switch cannot enable these types.",
-                  "已部署的 V3 Escrow 当前只允许收藏礼物（kind 3）。用户名 NFT（kind 1）和收藏号码（kind 2）必须等待兼容的托管合约完成部署与核验，才能安全托管和上架。修改网页或打开上架开关都不能解除链上限制。",
+                  "This asset type or collection is not currently authorized for custody. Collection identity and live contract support must be verified before listing.",
+                  "该资产类型或集合尚未获得托管授权。上架前必须核验集合真实性及正式合约支持情况。",
                 )}</p>
                 <p className="mt-2 font-medium">{t("Do not manually transfer this NFT to the marketplace escrow.", "请勿手动将此 NFT 转入商城托管地址。")}</p>
               </div>
@@ -279,7 +282,7 @@ export function AssetsPage() {
             {notice && <p className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-3 text-sm leading-5 text-sky-200">{notice}</p>}
             <div className="flex gap-3">
               <button type="button" onClick={() => setMode(null)} className="flex-1 rounded-full border border-white/15 px-4 py-3 text-sm text-zinc-300">{t("Cancel", "取消")}</button>
-              {selected.type === "gift" && <button type="button" onClick={submitListingIntent} className="flex-1 rounded-full bg-sky-500 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-400">{t("Continue to secure listing", "进入安全上架流程")}</button>}
+              {(selected.type === "gift" && selected.collection_authorized === true) && <button type="button" onClick={submitListingIntent} className="flex-1 rounded-full bg-sky-500 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-400">{t("Continue to secure listing", "进入安全上架流程")}</button>}
             </div>
           </section>
         </div>
