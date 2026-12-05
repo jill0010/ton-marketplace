@@ -180,6 +180,60 @@ test("S09 real indexed order identity feeds only an independently pinned proof-b
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+test("S09 opted-in Mainnet discovery accepts finalized indexed orders without per-order pins only with existing proof",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"v3-mainnet-auto-index-"));
+ try{
+  const task=prepareMainnetReviewTask({fields,expected,config,now});
+  const evidence={schemaVersion:1,networkGlobalId:-239,
+   statementHash:task.statementHash,statementBoc:task.statementBoc};
+  writeFileSync(join(dir,"2.json"),JSON.stringify(evidence),{mode:0o600});
+  const policy={networkGlobalId:-239,mode:"mainnet-order-task-producer",
+   marketplace,epoch:1,orders:{},autoIndexedOrders:true,
+   minMasterchainSeqno:100};
+  const order={chainOrderId:"2",networkGlobalId:-239,
+   marketplace,buyer:fields.buyer,paymentTxHash:"aa".repeat(32),
+   paymentState:"finalized",maySign:false,mayBroadcast:false};
+  const reply={success:true,networkGlobalId:-239,marketplace,
+   maySign:false,mayBroadcast:false,orders:[order]};
+  let enqueued=0;
+  const run=(candidate,configuredPolicy=policy)=>enqueueIndexedMainnetOrders({
+   endpoint:"https://example.supabase.co/functions/v1/admin-reconcile-v3-mainnet-orders",
+   anonKey:"a".repeat(32),operatorToken:"b".repeat(48),
+   policy:configuredPolicy,config,token,resolveOrderVault:resolver,
+   evidenceDirectory:dir,evidenceDestinations:[dir],now,
+   fetcher:async()=>({ok:true,json:async()=>candidate}),
+   enqueue:async args=>{
+    enqueued++;
+    assert.equal(args.expected.orderId,"2");
+    assert.equal(args.expected.minMasterchainSeqno,100);
+    assert.equal(args.expected.receiptTransactionHash,fields.receiptTransactionHash);
+    assert.equal(args.evidence.statementHash,task.statementHash);
+    return {orderId:"2",networkGlobalId:-239,id:task.statementHash,
+     maySign:false,mayBroadcast:false,duplicate:false};
+   }
+  });
+  assert.deepEqual(await run(reply),[{orderId:"2",queued:true,duplicate:false}]);
+  assert.equal(enqueued,1);
+  let blocked=await run({...reply,orders:[{...order,paymentState:"observed"}]});
+  assert.equal(blocked[0].queued,false);
+  assert.match(blocked[0].error,/finalized payment/);
+  blocked=await run(reply,{...policy,autoIndexedOrders:false});
+  assert.equal(blocked[0].queued,false);
+  assert.match(blocked[0].error,/independently pinned/);
+  blocked=await run(reply,{...policy,minMasterchainSeqno:101});
+  assert.equal(blocked[0].queued,false);
+  assert.match(blocked[0].error,/anchor below/);
+  blocked=await run(reply,{...policy,minMasterchainSeqno:undefined});
+  assert.equal(blocked[0].queued,false);
+  assert.match(blocked[0].error,/Masterchain floor/);
+  assert.equal(enqueued,1);
+  rmSync(join(dir,"2.json"));
+  blocked=await run(reply);
+  assert.equal(blocked[0].queued,false);
+  assert.equal(enqueued,1);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test("S09 Mainnet producer prioritizes numeric chain order IDs",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"v3-mainnet-producer-order-"));
  try{
