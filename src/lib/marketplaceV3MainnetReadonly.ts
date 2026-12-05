@@ -1,4 +1,5 @@
 import { Address, Cell } from "@ton/core";
+import { Buffer } from "buffer";
 import { supabase } from "./supabase";
 
 /**
