@@ -8,6 +8,8 @@ on:
       - ".github/workflows/marketplace-v3-mainnet-readiness.yml"
       - "contracts/marketplace/**"
       - "supabase/functions/marketplace-v3*/**"
+      - "supabase/functions/admin-reconcile-v3-mainnet-orders/**"
+      - "supabase/functions/_shared/marketplace-v3-mainnet-vault-binding.mjs"
       - "scripts/check-v3-release-blockers.mjs"
       - "src/lib/marketplaceV3*.ts"
       - "scripts/test-marketplace-v3-*.mjs"
@@ -150,6 +152,9 @@ jobs:
 
       - name: Verify S09 Mainnet buyer order observer and history pagination
         run: node --test contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker.test.mjs
+
+      - name: Verify S09 per-order Mainnet Vault binding for Supabase settlement progress
+        run: node --test scripts/test-v3-mainnet-vault-binding.mjs
 
       - name: Verify S09 buyer-bound Mainnet order tracking
         run: node --test scripts/test-v3-mainnet-buyer-order-binding.mjs
