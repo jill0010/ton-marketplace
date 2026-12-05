@@ -13,6 +13,7 @@ on:
       - "supabase/functions/admin-index-v3-mainnet-orders/**"
       - "contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker*"
       - "supabase/functions/_shared/marketplace-v3-mainnet-payment-reconciliation.*"
+      - "supabase/functions/_shared/marketplace-v3-mainnet-vault-binding.*"
       - "supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql"
       - "supabase/functions/_shared/marketplace-v3-testnet-getter.*"
       - "scripts/check-marketplace-v2-customer-purchase-policy.mjs"
