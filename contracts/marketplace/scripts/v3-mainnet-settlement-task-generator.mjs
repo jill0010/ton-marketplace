@@ -80,10 +80,13 @@ export async function enqueueMainnetReviewTask({
  if(!Number.isSafeInteger(enqueueTime)||enqueueTime<now-30)
   throw Error("Invalid Mainnet candidate queue clock");
  if(enqueueTime>now+30){
-  const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,enqueueTime);
-  if(fresh.statementHash!==task.statementHash||
-     BigInt(fresh.expiresAt)<=BigInt(enqueueTime+120))
+  // A statement already past its expiry fails closed with this explicit
+  // producer error; the inspector handles malformed/forged statement data.
+  if(BigInt(task.expiresAt)<=BigInt(enqueueTime+120))
    throw Error("Mainnet candidate expired while resolving Marketplace order");
+  const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,enqueueTime);
+  if(fresh.statementHash!==task.statementHash)
+   throw Error("Mainnet candidate changed while resolving Marketplace order");
  }
  const response=await fetcher("http://127.0.0.1:8788/tasks",{
   method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},
