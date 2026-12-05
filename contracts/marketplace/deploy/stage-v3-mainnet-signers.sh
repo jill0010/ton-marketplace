@@ -81,11 +81,19 @@ for(let i=0;i<3;i++){
   chownSync(path,owner,group);
   chmodSync(path,name==='runtime.env'?0o640:0o600);
  }
- console.log('Mainnet signer '+i+': review-only staged; no seed or ready marker');
+ const evidence=dir+'/evidence';
+ if(!existsSync(evidence)){
+  execFileSync('install',['-d','-o',user,'-g',user,'-m','0700',evidence]);
+ }
+ const evidenceStat=lstatSync(evidence);
+ if(!evidenceStat.isDirectory()||evidenceStat.isSymbolicLink()||
+    evidenceStat.uid!==uid||(evidenceStat.mode&0o077)!==0)
+  throw Error('Unsafe Mainnet signer evidence directory');
+ console.log('Mainnet signer '+i+': private evidence directory staged; signing not enabled');
 }
 NODE
 install -m 0644 contracts/marketplace/deploy/systemd/ton-v3-mainnet-signer@.service /etc/systemd/system/ton-v3-mainnet-signer@.service
 systemctl daemon-reload
 echo "S09: three Mainnet validator review clients staged, disabled and not started."
 echo "Existing Mainnet relay, order observer and Testnet signer services were not modified."
-echo "Mainnet signing remains disabled until independent Mainnet evidence verification is implemented."
+echo "Mainnet signing remains disabled until evidence supply, pinned verifier configuration, keys and production release are ready."
