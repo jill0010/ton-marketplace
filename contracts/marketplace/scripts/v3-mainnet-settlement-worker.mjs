@@ -7,6 +7,7 @@ import {pathToFileURL,fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {Cell} from "@ton/core";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
+import {processMainnetSettlementInbox} from "./v3-mainnet-settlement-task-generator.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 
 const hex=/^[0-9a-f]{64}$/;
@@ -851,10 +852,34 @@ async function main(){
   if(!res.ok)throw Error("Mainnet relay HTTP "+res.status);
   return res.json();
  };
+ // The existing resident worker also delivers explicitly pinned new order
+ // candidates to the relay. The producer is opt-in, and cannot sign or send.
+ const producerPolicyPath=env.V3_MAINNET_PRODUCER_POLICY_FILE;
+ const producerInboxPath=env.V3_MAINNET_PRODUCER_INBOX_DIR;
+ const producerEnabled=Boolean(producerPolicyPath||producerInboxPath);
+ if(producerEnabled&&(!producerPolicyPath||!producerInboxPath||
+    !isAbsolute(producerPolicyPath)||!isAbsolute(producerInboxPath)||
+    /testnet/i.test(producerPolicyPath+" "+producerInboxPath)||
+    !mainnetOrderVaultResolver))
+  throw Error("Incomplete isolated Mainnet order producer configuration");
  const once=process.argv.includes("--once");
  if(!once&&!process.argv.includes("--poll"))throw Error("Use --once or --poll");
  do{
   try{
+   let taskProducer=null;
+   if(producerEnabled){
+    const stat=lstatSync(producerPolicyPath);
+    if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o007)!==0||
+       stat.size<2||stat.size>1048576)
+     throw Error("Unsafe Mainnet order producer policy file");
+    const policy=JSON.parse(readFileSync(producerPolicyPath,"utf8"));
+    taskProducer=await processMainnetSettlementInbox({
+     inbox:producerInboxPath,policy,config,token,
+     resolveOrderVault:mainnetOrderVaultResolver
+    });
+    if(taskProducer.some(item=>item.queued!==true))
+     throw Error("Mainnet producer refused one or more unverified order candidates");
+   }
    const result=await synchronizeMainnetSettlementCycle({
     config,relayCall,saveRecord:store,prepareRecord:id=>queue.prepare(id),
     listProgress:()=>listMainnetSettlementProgress(out,{config}),
@@ -862,7 +887,7 @@ async function main(){
     releaseApproved:settlementRelease
    });
    console.log(JSON.stringify({networkGlobalId:-239,...result,
-    orders:result.orderProgress}));
+    orders:result.orderProgress,taskProducer}));
    if(once&&result.rejected>0)process.exitCode=1;
   }catch(error){
    console.error("Mainnet assembly poll failed:",error.message);
