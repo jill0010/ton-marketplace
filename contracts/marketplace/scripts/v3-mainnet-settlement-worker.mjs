@@ -7,7 +7,7 @@ import {pathToFileURL,fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {Cell} from "@ton/core";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
-import {processMainnetSettlementInbox} from "./v3-mainnet-settlement-task-generator.mjs";
+import {processMainnetSettlementInbox,enqueueIndexedMainnetOrders} from "./v3-mainnet-settlement-task-generator.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {createMainnetFilesystemEvidenceVerifier,fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot} from "./v3-mainnet-masterchain-proof.mjs";
 
@@ -958,6 +958,13 @@ async function main(){
      (settlementRelease&&env.V3_MAINNET_EVIDENCE_DIR!==evidenceTargets[3])))
   throw Error("Incomplete isolated Mainnet evidence distribution configuration");
  const producerEnabled=Boolean(producerPolicyPath||producerInboxPath);
+ const indexedProducerEnabled=env.V3_MAINNET_INDEXED_PRODUCER_ENABLED==="true";
+ if(env.V3_MAINNET_INDEXED_PRODUCER_ENABLED!==undefined&&
+    !["true","false"].includes(env.V3_MAINNET_INDEXED_PRODUCER_ENABLED))
+  throw Error("Invalid Mainnet indexed producer flag");
+ if(indexedProducerEnabled&&(!producerEnabled||evidenceSource===null||
+    !hasProgressConfig))
+  throw Error("Indexed Mainnet producer requires existing policy, proof source and scoped Supabase authentication");
  if(producerEnabled&&(!producerPolicyPath||!producerInboxPath||
     !isAbsolute(producerPolicyPath)||!isAbsolute(producerInboxPath)||
     /testnet/i.test(producerPolicyPath+" "+producerInboxPath)||
@@ -983,6 +990,20 @@ async function main(){
       acquireCurrentEvidence:evidenceSource===null?null:fetchCurrentMainnetEvidenceSnapshot,
       acquireHistoricalEvidence:evidenceSource===null?null:fetchMainnetHistoricalTransactionSnapshot
      });
+     if(indexedProducerEnabled){
+      // Exact indexed payments trigger review only when the separately pinned
+      // local order policy and full proof file are already available.
+      const indexed=await enqueueIndexedMainnetOrders({
+       endpoint:env.V3_MAINNET_RECONCILE_URL,
+       anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
+       operatorToken:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE),
+       policy,config,token,resolveOrderVault:mainnetOrderVaultResolver,
+       evidenceDirectory:evidenceSource,evidenceDestinations:evidenceTargets,
+       acquireCurrentEvidence:fetchCurrentMainnetEvidenceSnapshot,
+       acquireHistoricalEvidence:fetchMainnetHistoricalTransactionSnapshot
+      });
+      taskProducer.push(...indexed);
+     }
      const rejected=taskProducer.filter(item=>item.queued!==true).length;
      if(rejected){
       console.error("Mainnet producer rejected "+rejected+" order candidates");
