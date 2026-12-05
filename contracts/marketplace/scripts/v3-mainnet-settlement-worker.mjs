@@ -240,8 +240,11 @@ export function createMainnetSettlementSubmitter(out,{
     ![config.marketplace,config.owner].includes(authorizedSender)||
     typeof config.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(config.vault))
   throw Error("S09 Mainnet contract and wallet identity not pinned");
- if(observeVault!==null&&typeof observeVault!=="function")
-  throw Error("Invalid Mainnet Vault observer");
+ // A production send must have the independent read-only Vault observer
+ // configured BEFORE wallet execution. Never broadcast a Mainnet settlement
+ // that the resident worker cannot reconcile after a process restart.
+ if(typeof observeVault!=="function")
+  throw Error("Mainnet settlement requires configured Vault observer");
  return async statementHash=>{
   if(typeof statementHash!=="string"||!hex.test(statementHash))
    throw Error("Invalid Mainnet settlement statement ID");
@@ -295,9 +298,6 @@ export function createMainnetSettlementSubmitter(out,{
   // can create the durable observed marker.
   if(typeof output!=="string"||!output.includes("S09_MAINNET_VAULT_SETTLEMENT_OBSERVED"))
    throw Error("Mainnet Vault submission is unconfirmed; read-only recovery required");
-  if(typeof observeVault!=="function")
-   return Object.freeze({networkGlobalId:-239,orderId:checked.orderId,
-    statementHash,submitted:false,masterchainFinalized:false});
   const recovery=await recoverMainnetUncertainSettlement(out,{
    config:{...config,mode:"assemble-only"},statementHash,observeVault,now
   });
