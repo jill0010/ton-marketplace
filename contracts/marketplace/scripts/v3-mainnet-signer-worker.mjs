@@ -10,6 +10,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {createMainnetOrderVaultResolver} from "./v3-mainnet-settlement-worker.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
+import {createMainnetFilesystemEvidenceVerifier} from "./v3-mainnet-masterchain-proof.mjs";
 
 const RAW=/^0:[0-9a-f]{64}$/;
 const HEX=/^[0-9a-f]{64}$/;
@@ -214,14 +215,33 @@ export async function pollMainnetSignerOnce({
 // This preflight is shared by CLI startup and regression checks. It prevents
 // an unconnected native verifier from being mistaken for a working Mainnet
 // signing daemon. No private key or relay task may be read before it passes.
-export function assertMainnetSignerRuntimeReady(config){
+export function assertMainnetSignerRuntimeReady(config,{
+ verifierReady=false,privateKeyReady=false,releaseApproved=false
+}={}){
  if(config?.networkGlobalId!==-239||
     !["mainnet-review-only","mainnet-signing"].includes(config?.mode))
   throw Error("Invalid Mainnet signer runtime identity");
- if(config.mode!=="mainnet-review-only")
+ const signing=config.mode==="mainnet-signing";
+ if(signing&&(verifierReady!==true||privateKeyReady!==true||
+              releaseApproved!==true))
   throw Error("MAINNET_SIGNER_NATIVE_PROOF_VERIFIER_NOT_CONFIGURED");
  return Object.freeze({networkGlobalId:-239,mode:config.mode,
-  signingEnabled:false,maySign:false,mayBroadcast:false});
+  signingEnabled:signing,maySign:false,mayBroadcast:false});
+}
+
+// Signer-only private seed file; it is never read during startup and is
+// accessed only after local cryptographic evidence is recomputed and accepted.
+export function readPrivateMainnetSignerSeed(path){
+ if(typeof path!=="string"||!isAbsolute(path)||/testnet/i.test(path))
+  throw Error("Mainnet signer key path must be absolute and isolated");
+ const st=lstatSync(path);
+ if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o077)!==0||
+    st.size<64||st.size>65||
+    (typeof process.getuid==="function"&&st.uid!==process.getuid()))
+  throw Error("Mainnet signer key file has unsafe permissions");
+ const seed=readFileSync(path,"utf8").trim();
+ if(!/^[a-f0-9]{64}$/.test(seed))throw Error("Invalid isolated Mainnet signer seed");
+ return seed;
 }
 
 export function readPrivateMainnetSignerConfig(path){
@@ -240,10 +260,44 @@ async function main(){
  const index=Number(arg);
  const directory="/etc/ton-v3-mainnet-signer-"+index;
  const config=readPrivateMainnetSignerConfig(directory+"/worker.json");
- // The native Mainnet chain verifier is not yet deployed. A signing-mode
- // configuration cannot silently run as read-only or accept relay booleans.
- // Reject before polling or accessing any signing key material.
- assertMainnetSignerRuntimeReady(config);
+ // The installed service remains review-only by default. Signing mode
+ // requires explicit operator release plus a locally pinned proof verifier.
+ let verifyMainnetEvidence=null,loadSeed=null;
+ if(config.mode==="mainnet-signing"){
+  const env=process.env;
+  if(env.V3_MAINNET_SIGNER_SIGNING_APPROVED!=="true"||
+     env.V3_MAINNET_S09_ACCEPTANCE_PASSED!=="true"||
+     env.V3_MAINNET_RELEASE_APPROVED!=="true"||
+     env.V3_MAINNET_NATIVE_EVIDENCE_ENABLED!=="true")
+   throw Error("Mainnet signer production release not approved");
+  const seedFile=directory+"/seed.hex";
+  const seedStat=lstatSync(seedFile);
+  if(!seedStat.isFile()||seedStat.isSymbolicLink()||
+     (seedStat.mode&0o077)!==0||seedStat.size<64||seedStat.size>65||
+     (typeof process.getuid==="function"&&seedStat.uid!==process.getuid()))
+   throw Error("Mainnet signer private seed is not staged securely");
+  verifyMainnetEvidence=createMainnetFilesystemEvidenceVerifier({
+   directory:directory+"/evidence",
+   binary:env.V3_MAINNET_LITE_CLIENT_BINARY,
+   config:env.V3_MAINNET_LITE_CLIENT_CONFIG,
+   policy:{
+    owner:env.V3_MAINNET_VAULT_OWNER,
+    fundingSource:env.V3_MAINNET_VAULT_FUNDING_SOURCE,
+    verifier:env.V3_MAINNET_VAULT_VERIFIER,
+    marketplace:config.marketplace
+   },
+   expectedCodeHash:env.V3_MAINNET_VAULT_CODE_HASH
+  });
+  loadSeed=async actualIndex=>{
+   if(actualIndex!==index)throw Error("Mainnet signer key index mismatch");
+   return readPrivateMainnetSignerSeed(seedFile);
+  };
+ }
+ assertMainnetSignerRuntimeReady(config,{
+  verifierReady:verifyMainnetEvidence!==null,
+  privateKeyReady:loadSeed!==null,
+  releaseApproved:config.mode==="mainnet-signing"
+ });
  const policyPath=directory+"/orders.json";
  const token=process.env.V3_MAINNET_SIGNER_RELAY_TOKEN;
  const apiKey=process.env.TONCENTER_MAINNET_API_KEY;
@@ -259,7 +313,8 @@ async function main(){
    // an unsafe or malformed update fails closed for this poll.
    const policy=readPrivateMainnetSignerConfig(policyPath);
    const result=await pollMainnetSignerOnce({
-    index,config,policy,token,resolveOrderVault
+    index,config,policy,token,resolveOrderVault,
+    verifyMainnetEvidence,loadSeed
    });
    console.log(JSON.stringify({networkGlobalId:-239,index,
     mode:config.mode,checked:result.checked,reviewed:result.reviewed,
