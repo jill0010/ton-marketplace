@@ -61,6 +61,10 @@ test("S09 Mainnet producer resolves live Marketplace order Vault before relay en
  await assert.rejects(enqueueMainnetReviewTask({fields,expected,config,token,
   resolveOrderVault:async id=>({...id,matched:false}),fetcher,now}),/not corroborated/);
  assert.equal(calls,1);
+ await assert.rejects(enqueueMainnetReviewTask({fields,expected,config,token,
+  resolveOrderVault:resolver,fetcher,now,currentTime:()=>now+601}),
+  /expired while resolving/);
+ assert.equal(calls,1);
  const duplicate=await enqueueMainnetReviewTask({fields,expected,config,token,
   resolveOrderVault:resolver,now,fetcher:async()=>({
    status:400,json:async()=>({error:"duplicate task"})
