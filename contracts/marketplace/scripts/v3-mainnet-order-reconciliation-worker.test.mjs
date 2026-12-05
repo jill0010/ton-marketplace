@@ -28,6 +28,20 @@ test("S09 production observer requests only unfinalized order scan", async () =>
   assert.equal(result.found, 1);
   assert.equal(result.mayBroadcast, false);
 });
+test("S09 observer emits scoped read-only discovery telemetry without settlement authority",async()=>{
+ let captured=null;
+ const result=await reconcileMainnetOnce({url,anonKey,token,
+  onObservation:async observation=>{captured=observation;},
+  fetcher:async endpoint=>({ok:true,json:async()=>endpoint.endsWith("/admin-index-v3-mainnet-orders")
+   ? {success:true,scanned:1,inserted:1,receipts:1,pageLimited:false,pendingBacklog:false,nextEndLt:null,maySign:false,mayBroadcast:false}
+   : {success:true,scanned:1,found:1,persisted:1,maySign:false,mayBroadcast:false}})
+ });
+ assert.deepEqual(captured,{networkGlobalId:-239,discovered:1,ordersCreated:1,
+  persisted:1,maySign:false,mayBroadcast:false});
+ assert.equal(result.maySign,false);
+ assert.equal(result.mayBroadcast,false);
+});
+
 test("S09 observer fails closed on redirect, insecure URL or broadcast claim", async () => {
   await assert.rejects(reconcileMainnetOnce({ url: url.replace("https:", "http:"),
     anonKey, token, fetcher: async () => { throw Error("not called"); } }));
