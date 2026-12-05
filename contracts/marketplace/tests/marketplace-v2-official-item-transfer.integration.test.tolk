@@ -126,6 +126,34 @@ get fun `test Marketplace V2 accepts a real deployed allowlisted NFT Item TEP-62
             { value: grams("0.05") },
         ),
     ).toHaveSuccessfulTx();
+    // The same official Gift Item code must not be enrolled under the
+    // username or +888 number kinds. The escrow checks the *typed* Item
+    // code hash, not merely a collection flag, before taking custody.
+    val rejectedGiftAsUsername = escrow.sendSetCollectionItemCodeV2(
+        owner.address,
+        owner.address,
+        1,
+        officialItemCode,
+        { value: grams("0.05") },
+    );
+    expect(rejectedGiftAsUsername).toHaveFailedTx({
+        from: owner.address,
+        to: escrow.address,
+        exitCode: ErrorsV2.InvalidCollectionItemCode,
+    });
+    val rejectedGiftAsNumber = escrow.sendSetCollectionItemCodeV2(
+        owner.address,
+        owner.address,
+        2,
+        officialItemCode,
+        { value: grams("0.05") },
+    );
+    expect(rejectedGiftAsNumber).toHaveFailedTx({
+        from: owner.address,
+        to: escrow.address,
+        exitCode: ErrorsV2.InvalidCollectionItemCode,
+    });
+
     expect(
         escrow.sendSetCollectionItemCodeV2(
             owner.address,
