@@ -21,7 +21,8 @@ test("S09 finality gate rejects RPC-only observations and boolean-only claims",(
 test("S09 buyer finality requires payment, NFT delivery, reserve and both payout phases",()=>{
  assert.match(source,/const payment=kinds\.has\("payment_inbound"\)/);
  assert.match(source,/const nftDelivery=kinds\.has\("nft_delivery"\)/);
- assert.match(source,/kinds\.has\("reserve_refund_receipt"\)/);
+ assert.match(source,/const reserve=kinds\.has\("reserve_refund_receipt"\)/);
+ assert.doesNotMatch(source,/const reserve=kinds\.has\("reserve_refund_receipt"\)\|\|/);
  assert.match(source,/const settlement=kinds\.has\("seller_payout"\)&&kinds\.has\("platform_payout"\)/);
  assert.match(source,/complete:payment&&nftDelivery&&reserve&&settlement/);
  assert.match(source,/maySign:false,mayBroadcast:false/);
