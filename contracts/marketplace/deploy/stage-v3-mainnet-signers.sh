@@ -177,4 +177,5 @@ systemctl daemon-reload
 echo "S09: three Mainnet validator review clients staged, disabled and not started."
 echo "Existing Mainnet relay, order observer and Testnet signer services were not modified."
 echo "Mainnet evidence handoff directories staged; no proofs generated, signatures or broadcasts performed."
+echo "Assembly service remains disabled; /etc/ton-v3-mainnet-settlement/ready is deliberately not created."
 echo "Mainnet signing remains disabled until chain evidence, per-order policy, keys and production release are ready."
