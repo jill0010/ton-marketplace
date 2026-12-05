@@ -14,7 +14,11 @@ function privateToken(path) {
   if (token.length < 32 || token.length > 256) throw Error("Invalid scoped operator token");
   return token;
 }
-export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null, fetcher = fetch }) {
+// A production observer can report order identities to the local settlement
+// integration without giving its database observations signing authority.
+// This optional callback receives only untrusted discovery counters and is
+// deliberately not capable of enqueueing settlement or signer packets.
+export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null, fetcher = fetch, onObservation = null }) {
   const endpoint = new URL(url);
   if (endpoint.protocol !== "https:" || !/^[a-z0-9-]+\.supabase\.co$/.test(endpoint.hostname) ||
       endpoint.pathname !== "/functions/v1/admin-reconcile-v3-mainnet-orders" ||
@@ -109,6 +113,16 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
     };
   })();
   const [data,index] = await Promise.all([liveScan,historicIndex]);
+  if(onObservation !== null) {
+    if(typeof onObservation !== "function") throw Error("Invalid Mainnet read-only observation callback");
+    // This is advisory telemetry only; no customer-provided fields, tokens,
+    // candidate settlement statements or proof claims cross the boundary.
+    await onObservation(Object.freeze({
+      networkGlobalId: -239, discovered: index.scanned,
+      ordersCreated: index.inserted, persisted: data.persisted,
+      maySign: false, mayBroadcast: false
+    }));
+  }
   return Object.freeze({ discovered: index.scanned, ordersCreated: index.inserted,
     listingsClosed: index.sold ?? 0,
     scanned: data.scanned, found: data.found, persisted: data.persisted,
