@@ -1049,3 +1049,38 @@ test("S09 staged remote credentials never imply release; scoped acceptance still
   restrictedOrderId:mainnetS09SubmissionOrderRestriction({remoteConfigured:true,scopedApproved:true})
  }),false);
 });
+
+test("S09 busy wallet lane does not consume per-order irreversible submission lock",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-serial-wallet-busy-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  queue.prepare(id);
+  const production={...config,mode:"mainnet-submit",owner:"0:"+"99".repeat(32)};
+  let probes=0,sends=0;
+  const remoteSubmit=async()=>{sends++;throw Error("Never send a busy wallet");};
+  remoteSubmit.preflight=async()=>{probes++;return false;};
+  const submit=createMainnetSettlementSubmitter(dir,{
+   config:production,authorizedSender:production.owner,
+   releaseApproved:true,now:()=>now,currentTime:()=>now,
+   remoteSubmit,
+   resolveOrderVault:async identity=>({...identity,matched:true}),
+   verifyMainnetEvidence:async identity=>({...identity,
+    masterchainProofVerified:true,shardTransactionIncluded:true,
+    currentVaultStateAuthenticated:true,statementReceiptsBound:true,
+    actionPreimageVerified:true,maySign:false,mayBroadcast:false}),
+   observeVault:async()=>{throw Error("No observer needed for blocked preflight");}
+  });
+  await assert.rejects(submit(id),/wallet lane busy/);
+  await assert.rejects(submit(id),/wallet lane busy/);
+  assert.equal(probes,2);
+  assert.equal(sends,0);
+  assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now})[0].stage,
+   "prepared_only");
+  const orderKey=createHash("sha256").update(JSON.stringify([
+   -239,marketplace,"0:"+"22".repeat(32),"2"
+  ])).digest("hex");
+  assert.equal(existsSync(join(dir,"order-"+orderKey+".submitting")),false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
