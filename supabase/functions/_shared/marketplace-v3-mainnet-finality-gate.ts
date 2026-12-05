@@ -54,11 +54,14 @@ export function inspectV3MainnetFinalityReceiptSet(input:{
  marketplace:string;
  orderId:string;
  buyer:string;
+ seller:string;
+ platformTreasury:string;
  nftItem:string;
  receipts:readonly V3MainnetFinalityReceipt[];
 }):V3MainnetFinalityDecision {
- const {marketplace,orderId,buyer,nftItem,receipts}=input;
- if(!RAW.test(marketplace)||!RAW.test(buyer)||!RAW.test(nftItem)||
+ const {marketplace,orderId,buyer,seller,platformTreasury,nftItem,receipts}=input;
+ if(!RAW.test(marketplace)||!RAW.test(buyer)||!RAW.test(seller)||
+    !RAW.test(platformTreasury)||!RAW.test(nftItem)||
     !/^[1-9][0-9]{0,19}$/.test(orderId)||
     BigInt(orderId)>UINT64||!Array.isArray(receipts)||receipts.length>12)
   throw Error("Invalid Mainnet finality order identity");
@@ -85,6 +88,10 @@ export function inspectV3MainnetFinalityReceiptSet(input:{
    throw Error("Finalized reserve refund must bind the buyer wallet");
   if(r.kind==="payment_inbound"&&r.account!==marketplace)
    throw Error("Finalized payment must bind the Marketplace");
+  if(r.kind==="seller_payout"&&r.account!==seller)
+   throw Error("Finalized seller payout must bind the indexed seller");
+  if(r.kind==="platform_payout"&&r.account!==platformTreasury)
+   throw Error("Finalized platform payout must bind the configured treasury");
  }
  const payment=kinds.has("payment_inbound");
  const nftDelivery=kinds.has("nft_delivery");
