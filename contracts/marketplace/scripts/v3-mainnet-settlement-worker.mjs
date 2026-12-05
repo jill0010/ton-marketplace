@@ -739,6 +739,29 @@ export function createMainnetRecordStore(out){
      typeof record.statementBoc!=="string"||record.statementBoc.length>8192||
      typeof record.signatureBundleBoc!=="string"||record.signatureBundleBoc.length>4096)
     throw Error("Invalid stored Mainnet quorum artifacts");
+  // One order identity can never acquire a second durable quorum after
+  // preparation/submission, even when a refreshed unsigned statement has
+  // a different hash. Reject before writing a second record: otherwise
+  // progress enumeration encounters a stale-order lock conflict and stalls.
+  const orderKey=mainnetSettlementOrderKey(record);
+  for(const [suffix,stage] of [
+   [".preparing","prepared-only"],[".submitting","uncertain-submission"]
+  ]){
+   const lockPath=join(out,"order-"+orderKey+suffix);
+   if(!existsSync(lockPath))continue;
+   const st=lstatSync(lockPath);
+   if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o022)!==0||
+      st.size<2||st.size>8192)
+    throw Error("Unsafe Mainnet settlement order lock");
+   const lock=JSON.parse(readFileSync(lockPath,"utf8"));
+   if(lock.networkGlobalId!==-239||lock.marketplace!==record.marketplace||
+      lock.vault!==record.vault||lock.orderId!==record.orderId||
+      lock.stage!==stage||lock.mayBroadcast!==false||
+      typeof lock.statementHash!=="string"||!hex.test(lock.statementHash))
+    throw Error("Invalid existing Mainnet order lock");
+   if(lock.statementHash!==record.statementHash)
+    throw Error("Mainnet order already locked to a different statement");
+  }
   const path=join(out,record.statementHash+".json");
   try{
    writeFileSync(path,JSON.stringify(record),{flag:"wx",mode:0o600});
