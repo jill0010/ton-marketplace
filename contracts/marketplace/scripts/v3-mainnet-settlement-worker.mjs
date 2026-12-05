@@ -842,17 +842,17 @@ export function createMainnetRecordStore(out){
  };
 }
 
-// The deployed S09 Supabase signer supports only order 1. Limit remote
-// submission attempts to that order until a separately reviewed multi-order
-// signer and durable DB lock exist; do not strand other orders with local
-// irreversible .submitting locks.
+// The S09 Supabase signer can validate uint64 orders, but the deployed
+// function and database must both be upgraded before ordinary orders may
+// reach it. Retain the single-order gate until a fully approved release;
+// configuring a remote endpoint by itself never grants signing authority.
 export function mainnetS09SubmissionOrderRestriction({
  remoteConfigured=false,globallyApproved=false,scopedApproved=false
 }={}){
  if(typeof remoteConfigured!=="boolean"||typeof globallyApproved!=="boolean"||
     typeof scopedApproved!=="boolean")
   throw Error("Invalid Mainnet settlement sender capability");
- return remoteConfigured||(!globallyApproved&&scopedApproved)?"1":null;
+ return !globallyApproved&&scopedApproved?"1":null;
 }
 
 // One production-release boundary for the existing S09 Mainnet worker.
