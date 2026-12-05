@@ -273,7 +273,7 @@ Deno.serve(async (request: Request) => {
           const getter = await response.json();
           const decoded = getter?.decoded;
           if (getter?.success !== true || getter?.exit_code !== 0 || decoded?.init !== true ||
-              typeof decoded.index !== "string" || !/^\\d{1,78}$/.test(decoded.index) ||
+              typeof decoded.index !== "string" || !/^\d{1,78}$/.test(decoded.index) ||
               normalizeTonAddress(decoded.collection_address) !== collectionAddress ||
               !isWalletOwner(decoded.owner_address, walletAddress)) continue;
           itemIndex = decoded.index;
