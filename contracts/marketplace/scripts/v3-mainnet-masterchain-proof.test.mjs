@@ -11,7 +11,7 @@ import {
  verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction,verifyMainnetAnchoredVaultPostState,
  mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity,
  verifyMainnetSettlementChainEvidence,createMainnetFilesystemEvidenceVerifier,
- fetchCurrentMainnetEvidenceSnapshot
+ fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -295,4 +295,38 @@ test("S09 producer obtains fresh untrusted Mainnet Vault BOCs without granting s
  await assert.rejects(fetchCurrentMainnetEvidenceSnapshot({
   account,minMasterchainSeqno:46894137,fetcher,now:()=>now
  }),/stale/);
+});
+
+test("S09 pinned Mainnet historical dispatch and receipt BOCs are fetched without signing",async()=>{
+ const account="0:"+"22".repeat(32);
+ const make=(wc,seq,word)=>{
+  const cell=beginCell().storeUint(word,32).endCell();
+  const bytes=cell.toBoc();
+  const id={workchain:wc,shard:"-9223372036854775808",seqno:seq,
+   root_hash:cell.hash().toString("base64"),
+   file_hash:createHash("sha256").update(bytes).digest("base64")};
+  return {id,bytes,reference:`(${wc},8000000000000000,${seq}):`+
+   cell.hash().toString("hex").toUpperCase()+":"+
+   createHash("sha256").update(bytes).digest("hex").toUpperCase()};
+ };
+ const mc=make(-1,46894136,0x11ef55aa),shard=make(0,123,0x22ef55aa);
+ const fetcher=async url=>{
+  const data=url.includes("/get_account_state/")?{
+   id:mc.id,shardblk:shard.id,proof:mc.bytes.toString("base64"),
+   state:mc.bytes.toString("base64")
+  }:url.includes("get_block/")&&decodeURIComponent(url).includes("(-1,")
+   ?{id:mc.id,data:mc.bytes.toString("base64")}
+   :{id:shard.id,data:shard.bytes.toString("base64")};
+  return {ok:true,json:async()=>data};
+ };
+ const snapshot=await fetchMainnetHistoricalTransactionSnapshot({
+  account,masterchainBlock:mc.reference,shardBlock:shard.reference,
+  transactionLt:"99",withAccount:true,fetcher
+ });
+ assert.equal(snapshot.networkGlobalId,-239);
+ assert.equal(snapshot.masterchainBoc,mc.bytes.toString("base64"));
+ assert.equal(snapshot.shardBoc,shard.bytes.toString("base64"));
+ assert.equal(snapshot.accountBoc,mc.bytes.toString("base64"));
+ assert.equal(snapshot.maySign,false);
+ assert.equal(snapshot.mayBroadcast,false);
 });
