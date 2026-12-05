@@ -25,6 +25,20 @@ type NFTEscrowV2AllowedMessage =
     | EscrowRefundAckV2
     | RetryRefundCallbackV2
 
+// An operator may approve new gift collections after verifying their canonical
+// Fragment Item code, but TeleMint usernames and +888 numbers use the two
+// immutable official collection addresses. Never accept a copycat collection
+// just because it deploys a byte-identical Item contract.
+fun isOfficialTelemintCollection(kind: uint8, collection: address): bool {
+    if (kind == 1) {
+        return collection == parseAddress("0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2");
+    }
+    if (kind == 2) {
+        return collection == parseAddress("0:0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2");
+    }
+    return kind == 3;
+}
+
 fun onInternalMessage(in: InMessage) {
     val msg = lazy NFTEscrowV2AllowedMessage.fromSlice(in.body);
 
@@ -43,6 +57,7 @@ fun onInternalMessage(in: InMessage) {
                 assert (codeResult.isFound) throw ErrorsV2.CollectionItemCodeNotConfigured;
                 val itemCode = NFTEscrowV2CollectionItemCode.fromCell(codeResult.loadValue());
                 assert (itemCode.kind == 1 || itemCode.kind == 2 || itemCode.kind == 3) throw ErrorsV2.InvalidCollectionItemCode;
+                assert (isOfficialTelemintCollection(itemCode.kind, msg.collection)) throw ErrorsV2.InvalidCollectionItemCode;
                 val codeHash = itemCode.code.hash();
                 assert (
                 (itemCode.kind == 1 && codeHash == 0xa7a2616a4d639a076c2f67e7cce0423fd2a1c2ee550ad651c1eda16ee13bcaca) ||
@@ -61,6 +76,7 @@ fun onInternalMessage(in: InMessage) {
             var storage = lazy NFTEscrowV2Storage.load();
             assert (in.senderAddress == storage.owner) throw ErrorsV2.NotOwner;
             assert (msg.kind == 1 || msg.kind == 2 || msg.kind == 3) throw ErrorsV2.InvalidProductKind;
+            assert (isOfficialTelemintCollection(msg.kind, msg.collection)) throw ErrorsV2.InvalidCollectionItemCode;
 
             val codeHash = msg.code.hash();
             assert (
@@ -138,6 +154,7 @@ fun onInternalMessage(in: InMessage) {
             assert (codeResult.isFound) throw ErrorsV2.CollectionItemCodeNotConfigured;
             val itemCode = NFTEscrowV2CollectionItemCode.fromCell(codeResult.loadValue());
             assert (itemCode.kind == createExtra.kind) throw ErrorsV2.InvalidCollectionItemCode;
+            assert (isOfficialTelemintCollection(itemCode.kind, msg.collection)) throw ErrorsV2.InvalidCollectionItemCode;
 
             val codeHash = itemCode.code.hash();
             assert (
