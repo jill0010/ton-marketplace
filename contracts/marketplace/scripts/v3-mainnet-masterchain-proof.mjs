@@ -461,15 +461,18 @@ export function createMainnetFilesystemEvidenceVerifier({
     (dirStat.mode&0o077)!==0)
   throw Error("Mainnet evidence directory must be private, regular and isolated");
  const from=(record,field)=>readMainnetProofBytes(record?.[field],field);
- const transaction=(source,withAccount=false)=>{
+ const transaction=(source,{withAccount=false,withTransaction=true}={})=>{
   if(!source||typeof source!=="object")
    throw Error("Missing Mainnet transaction evidence");
   const result={
    binary,config,serverIndex,masterchainBlock:source.masterchainBlock,
    masterchainBytes:from(source,"masterchainBoc"),
-   shardBlock:source.shardBlock,shardBytes:from(source,"shardBoc"),
-   transactionLt:source.transactionLt
+   shardBlock:source.shardBlock
   };
+  if(withTransaction){
+   result.shardBytes=from(source,"shardBoc");
+   result.transactionLt=source.transactionLt;
+  }
   if(withAccount){
    result.accountProofBytes=from(source,"accountProofBoc",8*1024*1024);
    result.accountBoc=from(source,"accountBoc",8*1024*1024);
@@ -498,9 +501,9 @@ export function createMainnetFilesystemEvidenceVerifier({
    throw Error("Mainnet proof file not bound to exact statement");
   const report=verifyMainnetSettlementChainEvidence({
    statementBoc:record.statementBoc,policy,expectedCodeHash,now:now(),
-   dispatch:transaction(record.dispatch,true),
+   dispatch:transaction(record.dispatch,{withAccount:true}),
    receipt:transaction(record.receipt),
-   current:transaction(record.current,true),
+   current:transaction(record.current,{withAccount:true,withTransaction:false}),
    actionListBoc:from(record,"actionListBoc",131072),
    receiptBodyHash:record.receiptBodyHash
   });
