@@ -12,7 +12,7 @@ fi
 command -v acton >/dev/null || { echo "BLOCKED: Acton CLI is required." >&2; exit 1; }
 echo 'S09 Mainnet collection configuration (Desk Calendar ONLY)'
 echo 'Administrator wallet: EQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVA0C7'
-echo 'Escrow address: EQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvIms'
+echo 'Escrow address: EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx'
 echo 'Three Mainnet configuration messages may require real TON network fees.'
 echo 'Collection: 0:4c71f300665314af55b75fc91d130ddf24c5006961f8f9772613947945f14863'
 echo 'No customer NFT transfers, purchases, or settlement messages are sent.'
