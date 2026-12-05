@@ -1,0 +1,169 @@
+// S09 Mainnet validator-facing loopback relay client.
+// This is the production network/identity review path. Signing is deliberately
+// closed until independently authenticated MAINNET Masterchain/shard/transaction
+// and current Vault proofs are integrated; testnet-only proof routines cannot
+// be reused as Mainnet signing authority. No seeds, signatures or broadcasts.
+import {readFileSync,lstatSync} from "node:fs";
+import {isAbsolute,resolve} from "node:path";
+import {fileURLToPath} from "node:url";
+import {setTimeout as sleep} from "node:timers/promises";
+import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {createMainnetOrderVaultResolver} from "./v3-mainnet-settlement-worker.mjs";
+
+const RAW=/^0:[0-9a-f]{64}$/;
+const HEX=/^[0-9a-f]{64}$/;
+const UINT64=0xffff_ffff_ffff_ffffn;
+const KEYS=["marketplace","vault","buyer","orderId","principal","operationId",
+ "queryId","epoch","dispatchTemplateHash","dispatchTransactionHash",
+ "dispatchMessageHash","receiptTransactionHash","receiptMessageHash"];
+const HASHES=["dispatchTemplateHash","dispatchTransactionHash",
+ "dispatchMessageHash","receiptTransactionHash","receiptMessageHash"];
+
+export function inspectMainnetSignerTask({task,config,policy,index,now=Math.floor(Date.now()/1000)}={}){
+ if(!Number.isInteger(index)||index<0||index>2||
+    config?.networkGlobalId!==-239||config?.signerIndex!==index||
+    config?.mode!=="mainnet-review-only"||
+    !RAW.test(config?.marketplace??"")||
+    !Number.isSafeInteger(config?.epoch)||config.epoch<1||
+    !Array.isArray(config?.trustedKeys)||config.trustedKeys.length!==3||
+    new Set(config.trustedKeys).size!==3||
+    config.trustedKeys.some(key=>!HEX.test(key)))
+  throw Error("Signer must use isolated Mainnet review-only configuration and three verifier keys");
+ if(policy?.networkGlobalId!==-239||policy?.signerIndex!==index||
+    policy?.mode!=="mainnet-order-review-only"||
+    policy?.marketplace!==config.marketplace||policy?.epoch!==config.epoch||
+    !policy.orders||typeof policy.orders!=="object"||Array.isArray(policy.orders))
+  throw Error("Independent local Mainnet order review policy required");
+ const s=inspectNetworkStatementBoc(task?.statementBoc,-239,now);
+ if(s.schemaVersion!==2||!HEX.test(task?.id??"")||
+    task.id!==s.statementHash||task.statementHash!==s.statementHash||
+    s.marketplace!==config.marketplace||s.epoch!==config.epoch||
+    s.principal!=="200000000"||s.settledAmount!==s.principal)
+  throw Error("Mainnet signer received a mismatched settlement task");
+ const pinned=policy.orders[s.orderId];
+ if(!pinned||typeof pinned!=="object"||pinned.networkGlobalId!==-239||
+    pinned.schemaVersion!==2||!RAW.test(pinned.vault??"")||
+    !RAW.test(pinned.buyer??"")||pinned.principal!=="200000000"||
+    !Number.isSafeInteger(pinned.minMasterchainSeqno)||
+    pinned.minMasterchainSeqno<1||s.masterchainSeqno<pinned.minMasterchainSeqno||
+    BigInt(s.orderId)>UINT64)
+  throw Error("Mainnet order lacks an independently pinned signer identity");
+ for(const field of HASHES)
+  if(!HEX.test(pinned[field]??"")||/^0+$/.test(pinned[field]))
+   throw Error("Missing pinned signer receipt commitment: "+field);
+ for(const field of KEYS)
+  if(String(pinned[field])!==String(s[field]))
+   throw Error("Mainnet signer order policy disagrees with statement: "+field);
+ // The relay is not evidence, and a locally pinned policy is not finality.
+ return Object.freeze({networkGlobalId:-239,signerIndex:index,
+  statementHash:s.statementHash,marketplace:s.marketplace,vault:s.vault,
+  orderId:s.orderId,epoch:s.epoch,reviewed:true,
+  cryptographicMainnetFinalityVerified:false,maySign:false,
+  mayBroadcast:false,signed:false});
+}
+
+export async function reviewMainnetSignerTask({
+ task,config,policy,index,resolveOrderVault,now=Math.floor(Date.now()/1000)
+}={}){
+ if(typeof resolveOrderVault!=="function")
+  throw Error("Mainnet signer requires independent Marketplace order lookup");
+ const review=inspectMainnetSignerTask({task,config,policy,index,now});
+ const resolved=await resolveOrderVault(Object.freeze({
+  networkGlobalId:-239,marketplace:review.marketplace,
+  vault:review.vault,orderId:review.orderId
+ }));
+ if(resolved?.matched!==true||resolved.networkGlobalId!==-239||
+    resolved.marketplace!==review.marketplace||
+    resolved.vault!==review.vault||resolved.orderId!==review.orderId)
+  throw Error("Mainnet signer Vault is not bound to the Marketplace order");
+ return review;
+}
+
+export async function pollMainnetSignerOnce({
+ index,config,policy,token,resolveOrderVault,
+ fetcher=fetch,now=Math.floor(Date.now()/1000)
+}={}){
+ if(!Number.isInteger(index)||index<0||index>2||
+    typeof token!=="string"||token.length<32||token.length>256||
+    token.startsWith("REPLACE_")||typeof fetcher!=="function")
+  throw Error("Mainnet signer index and independent relay token required");
+ // Validate the local identity before contacting the relay.
+ if(config?.mode!=="mainnet-review-only"||
+    config.networkGlobalId!==-239||config.signerIndex!==index||
+    policy?.networkGlobalId!==-239||policy.signerIndex!==index)
+  throw Error("Mainnet signer may only operate in review-only mode");
+ const res=await fetcher("http://127.0.0.1:8788/tasks",{
+  method:"GET",headers:{authorization:"Bearer "+token,
+   accept:"application/json"},redirect:"error",
+  signal:AbortSignal.timeout(10000)
+ });
+ if(!res?.ok)throw Error("Mainnet signer relay HTTP "+res?.status);
+ const payload=await res.json();
+ if(!Array.isArray(payload?.tasks)||payload.tasks.length>100)
+  throw Error("Invalid Mainnet signer task list");
+ const seen=new Set(),results=[];
+ for(const task of payload.tasks){
+  try{
+   if(!HEX.test(task?.id??"")||seen.has(task.id))
+    throw Error("Invalid or duplicate Mainnet signer task");
+   seen.add(task.id);
+   const reviewed=await reviewMainnetSignerTask({
+    task,config,policy,index,resolveOrderVault,now
+   });
+   results.push({orderId:reviewed.orderId,statementHash:reviewed.statementHash,
+    reviewed:true,signed:false,maySign:false,mayBroadcast:false});
+  }catch(error){
+   results.push({id:typeof task?.id==="string"?task.id:null,
+    reviewed:false,signed:false,error:error.message});
+  }
+ }
+ return Object.freeze({networkGlobalId:-239,index,checked:results.length,
+  reviewed:results.filter(r=>r.reviewed).length,signed:0,
+  results,maySign:false,mayBroadcast:false});
+}
+function readPrivateConfig(path){
+ if(typeof path!=="string"||!isAbsolute(path)||/testnet/i.test(path))
+  throw Error("Isolated Mainnet signer configuration path required");
+ const st=lstatSync(path);
+ if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o077)!==0||
+    st.size<2||st.size>1048576)
+  throw Error("Unsafe Mainnet signer configuration");
+ return JSON.parse(readFileSync(path,"utf8"));
+}
+async function main(){
+ const arg=process.argv[2];
+ if(!/^[012]$/.test(arg??"")||process.platform!=="linux")
+  throw Error("Linux Mainnet signer index required");
+ const index=Number(arg);
+ const directory="/etc/ton-v3-mainnet-signer-"+index;
+ const config=readPrivateConfig(directory+"/worker.json");
+ const policy=readPrivateConfig(directory+"/orders.json");
+ const token=process.env.V3_MAINNET_SIGNER_RELAY_TOKEN;
+ const apiKey=process.env.TONCENTER_MAINNET_API_KEY;
+ if(typeof apiKey!=="string"||apiKey.length<8)
+  throw Error("Mainnet signer read-only TONCenter key required");
+ const resolveOrderVault=createMainnetOrderVaultResolver({apiKey});
+ if(!process.argv.includes("--once")&&!process.argv.includes("--poll"))
+  throw Error("Use --once or --poll");
+ do{
+  try{
+   const result=await pollMainnetSignerOnce({
+    index,config,policy,token,resolveOrderVault
+   });
+   console.log(JSON.stringify({networkGlobalId:-239,index,
+    checked:result.checked,reviewed:result.reviewed,
+    signed:0,maySign:false,mayBroadcast:false}));
+   for(const failed of result.results.filter(x=>!x.reviewed))
+    console.error("Mainnet signer task rejected:",failed.error);
+   if(process.argv.includes("--once")&&result.results.some(x=>!x.reviewed))
+    process.exitCode=1;
+  }catch(error){
+   console.error("Mainnet signer review failed:",error.message);
+   if(process.argv.includes("--once"))process.exitCode=1;
+  }
+  if(process.argv.includes("--once"))break;
+  await sleep(15000);
+ }while(true);
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
+ await main();
