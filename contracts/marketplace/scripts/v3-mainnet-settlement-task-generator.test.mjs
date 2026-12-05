@@ -129,6 +129,8 @@ test("S09 bound order distributes fresh Mainnet Vault evidence to all three sign
   assert.equal(copies.every(item=>item.dispatch.masterchainBlock==="mc"),true);
   assert.equal(copies.every(item=>item.receipt.masterchainBlock==="mc"),true);
   assert.equal(copies.every(item=>item.dispatch.accountProofBoc==="Yw=="),true);
+  assert.equal(copies.every(item=>!Object.hasOwn(item.dispatch,"maySign")),true);
+  assert.equal(copies.every(item=>!Object.hasOwn(item.receipt,"account")),true);
   assert.equal(copies.every(item=>item.maySign!==true&&item.mayBroadcast!==true),true);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
