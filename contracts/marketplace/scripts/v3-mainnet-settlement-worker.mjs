@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {isAbsolute,join,resolve,dirname} from "node:path";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
+import {Cell} from "@ton/core";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 
@@ -221,13 +222,55 @@ export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.f
   });
  };
 }
+// Resolve the actual Vault bound to this order by the deployed Marketplace.
+// RPC agreement is a preflight identity check, not authenticated finality;
+// the Acton submission script re-checks the same binding before sending.
+export function createMainnetOrderVaultResolver({apiKey,fetcher=fetch}={}){
+ if(typeof apiKey!=="string"||apiKey.length<8||apiKey.length>256||
+    typeof fetcher!=="function")throw Error("Mainnet Marketplace read-only RPC credentials required");
+ return async identity=>{
+  if(identity?.networkGlobalId!==-239||
+     typeof identity.marketplace!=="string"||!/^0:[0-9a-f]{64}$/.test(identity.marketplace)||
+     typeof identity.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(identity.vault)||
+     typeof identity.orderId!=="string"||!/^[1-9][0-9]{0,19}$/.test(identity.orderId)||
+     BigInt(identity.orderId)>0xffff_ffff_ffff_ffffn)
+   throw Error("Unpinned Mainnet order Vault lookup");
+  const res=await fetcher("https://toncenter.com/api/v3/runGetMethod",{
+   method:"POST",headers:{"content-type":"application/json","X-API-Key":apiKey},
+   body:JSON.stringify({address:identity.marketplace,method:"marketplaceReserveVaultV3",
+    stack:[{type:"num",value:identity.orderId}]}),
+   redirect:"error",signal:AbortSignal.timeout(10000)
+  });
+  if(!res?.ok)throw Error("Mainnet order Vault getter unavailable");
+  const payload=await res.json();
+  const data=payload?.result&&typeof payload.result==="object"?payload.result:payload;
+  const entry=data?.stack?.[0];
+  const boc=typeof entry?.value==="string"?entry.value:entry?.value?.bytes;
+  if(payload?.ok===false||payload?.success===false||data?.exit_code!==0||
+     !Array.isArray(data.stack)||data.stack.length!==1||
+     !["slice","cell"].includes(entry?.type)||typeof boc!=="string"||
+     boc.length<16||boc.length>4096||!/^[A-Za-z0-9+/]+={0,2}$/.test(boc))
+   throw Error("Invalid Mainnet Marketplace Vault getter response");
+  const cells=Cell.fromBoc(Buffer.from(boc,"base64"));
+  if(cells.length!==1)throw Error("Invalid Mainnet order Vault BOC");
+  const slice=cells[0].beginParse();
+  const address=slice.loadAddress();
+  if(!address||slice.remainingBits!==0||slice.remainingRefs!==0)
+   throw Error("Invalid Mainnet order Vault address");
+  const boundVault=address.toRawString();
+  if(boundVault!==identity.vault)
+   throw Error("Mainnet order Vault differs from signed settlement");
+  return Object.freeze({networkGlobalId:-239,marketplace:identity.marketplace,
+   orderId:identity.orderId,vault:boundVault,matched:true});
+ };
+}
 // Production submission adapter for S09. Current installed systemd service
 // intentionally runs with mode=assemble-only, so this path cannot execute.
 // The broadcaster is separately gated and never called by the resident
 // assembly process. Every uncertain send is locked across process restarts.
 export function createMainnetSettlementSubmitter(out,{
  config,actonBinary,authorizedSender,releaseApproved=false,
- executor=execFileSync,observeVault=null,now=()=>Math.floor(Date.now()/1000)
+ executor=execFileSync,observeVault=null,resolveOrderVault=null,now=()=>Math.floor(Date.now()/1000)
 }={}){
  privateMainnetStoreDirectory(out);
  if(releaseApproved!==true||config?.mode!=="mainnet-submit"||
@@ -237,14 +280,15 @@ export function createMainnetSettlementSubmitter(out,{
     /testnet/i.test(actonBinary)||!existsSync(actonBinary)||
     !/^0:[0-9a-f]{64}$/.test(authorizedSender??"")||
     typeof config.owner!=="string"||!/^0:[0-9a-f]{64}$/.test(config.owner)||
-    ![config.marketplace,config.owner].includes(authorizedSender)||
-    typeof config.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(config.vault))
+    ![config.marketplace,config.owner].includes(authorizedSender))
   throw Error("S09 Mainnet contract and wallet identity not pinned");
  // A production send must have the independent read-only Vault observer
  // configured BEFORE wallet execution. Never broadcast a Mainnet settlement
  // that the resident worker cannot reconcile after a process restart.
  if(typeof observeVault!=="function")
   throw Error("Mainnet settlement requires configured Vault observer");
+ if(typeof resolveOrderVault!=="function")
+  throw Error("Mainnet settlement requires live per-order Marketplace Vault resolver");
  return async statementHash=>{
   if(typeof statementHash!=="string"||!hex.test(statementHash))
    throw Error("Invalid Mainnet settlement statement ID");
@@ -254,8 +298,7 @@ export function createMainnetSettlementSubmitter(out,{
    throw Error("Unsafe Mainnet submission record");
   const record=JSON.parse(readFileSync(recordPath,"utf8"));
   const checked=inspectMainnetPreparedRecord(record,{...config,mode:"assemble-only"},now());
-  if(checked.statementHash!==statementHash||checked.vault!==config.vault||
-     checked.marketplace!==config.marketplace)
+  if(checked.statementHash!==statementHash||checked.marketplace!==config.marketplace)
    throw Error("S09 Mainnet submission identity mismatch");
   const lockPath=join(out,"order-"+checked.orderKey+".preparing");
   const lockStat=lstatSync(lockPath);
@@ -267,6 +310,14 @@ export function createMainnetSettlementSubmitter(out,{
      lock.statementHash!==statementHash||lock.stage!=="prepared-only"||
      lock.mayBroadcast!==false)
    throw Error("Mainnet order not safely prepared for submission");
+  // Resolve before creating the irreversible submission lock. This is an
+  // independent read-only check of the on-chain order-to-Vault binding.
+  const bound=await resolveOrderVault(Object.freeze({networkGlobalId:-239,
+   marketplace:checked.marketplace,orderId:checked.orderId,vault:checked.vault}));
+  if(bound?.matched!==true||bound.networkGlobalId!==-239||
+     bound.marketplace!==checked.marketplace||bound.orderId!==checked.orderId||
+     bound.vault!==checked.vault)
+   throw Error("Mainnet Marketplace order Vault binding not verified");
   const sending=join(out,"order-"+checked.orderKey+".submitting");
   const fd=openSync(sending,"wx",0o600);
   try{writeFileSync(fd,JSON.stringify({
@@ -333,8 +384,7 @@ export async function recoverMainnetUncertainSettlement(out,{
  const replayTime=Math.min(observedNow,Number(record.expiresAt)-121);
  const checked=inspectMainnetPreparedRecord(record,config,replayTime);
  const statement=inspectNetworkStatementBoc(record.statementBoc,-239,replayTime);
- if(checked.statementHash!==statementHash||checked.marketplace!==config.marketplace||
-    (config.vault!==undefined&&checked.vault!==config.vault))
+ if(checked.statementHash!==statementHash||checked.marketplace!==config.marketplace)
   throw Error("Mainnet recovery identity mismatch");
  const prefix=join(out,"order-"+checked.orderKey);
  const sending=prefix+".submitting";
@@ -753,6 +803,8 @@ async function main(){
   throw Error("Incomplete Mainnet settlement submitter configuration");
  const mainnetVaultObserver=env.TONCENTER_MAINNET_API_KEY?
   createMainnetVaultSettlementObserver({apiKey:env.TONCENTER_MAINNET_API_KEY}):null;
+ const mainnetOrderVaultResolver=env.TONCENTER_MAINNET_API_KEY?
+  createMainnetOrderVaultResolver({apiKey:env.TONCENTER_MAINNET_API_KEY}):null;
  // Operator-configured read-only progress publishing uses its own token.
  // A released production worker must have this publisher connected so a
  // successful chain settlement cannot remain invisible to the buyer.
@@ -778,7 +830,8 @@ async function main(){
   config:{...config,mode:"mainnet-submit"},
   actonBinary:env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
-  observeVault:mainnetVaultObserver,releaseApproved:true
+  observeVault:mainnetVaultObserver,resolveOrderVault:mainnetOrderVaultResolver,
+  releaseApproved:true
  }):null;
  const recoverUncertain=mainnetVaultObserver?
   (hash=>recoverMainnetUncertainSettlement(out,{
