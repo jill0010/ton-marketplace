@@ -34,6 +34,7 @@ const GETTERS = new Set([
   "productV2",
   "orderIdForProductV2",
   "marketplaceReserveStatusV3",
+  "marketplaceReserveVaultV3",
   "get_nft_data",
   "escrowV2",
   "assetProductIdV2",
@@ -45,7 +46,7 @@ const WITH_PRODUCT_ID = new Set([
   "productV2",
   "orderIdForProductV2",
 ]);
-const WITH_ORDER_ID = new Set(["marketplaceReserveStatusV3"]);
+const WITH_ORDER_ID = new Set(["marketplaceReserveStatusV3", "marketplaceReserveVaultV3"]);
 const MAX_UINT64 = 0xffff_ffff_ffff_ffffn;
 const MAX_BODY_BYTES = 512;
 const NFT_METHOD = "get_nft_data";
