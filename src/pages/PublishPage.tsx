@@ -74,6 +74,7 @@ export function PublishPage() {
   const [publishError, setPublishError] = useState("");
   const [listingMessage, setListingMessage] = useState("");
   const [pendingListing, setPendingListing] = useState<PendingListing | null>(null);
+  const [registrationStatus, setRegistrationStatus] = useState("");
   const assetsRequestRef = useRef(0);
   const publishRequestRef = useRef(0);
 
@@ -116,6 +117,68 @@ export function PublishPage() {
       localStorage.setItem("ton-marketplace-pending-listing-v2", JSON.stringify(value));
     } else {
       localStorage.removeItem("ton-marketplace-pending-listing-v2");
+    }
+  }
+
+  // Read-only wallet timeout recovery. This never sends TON, replays a
+  // PublishProduct message, transfers the NFT, or clears the pending record.
+  async function inspectPendingRegistration(pending: PendingListing) {
+    if (publishing) return;
+    if (!isWalletVerified || !walletVerification ||
+        walletVerification.address !== pending.sellerWallet ||
+        tonConnectUI.wallet?.account.address !== pending.sellerWallet ||
+        tonConnectUI.wallet?.account.chain !== "-239" ||
+        !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
+        !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) {
+      setPublishError("请连接并验证原卖家钱包，避免使用其他钱包恢复上架记录。");
+      return;
+    }
+    setPublishing(true);
+    setPublishError("");
+    setRegistrationStatus("正在只读核对原有 Marketplace / Escrow 登记，不会发送钱包交易。");
+    try {
+      await ensureAnonymousSession();
+      const { data, error } = await anonymousSupabase.functions.invoke(
+        "marketplace-v2-state", {
+          body: {
+            action: "escrow-registration",
+            query_id: pending.queryId,
+            product_id: pending.productId,
+            wallet_address: pending.sellerWallet,
+            item_address: pending.asset.address,
+            collection_address: pending.asset.collection_address,
+            item_index: pending.asset.item_index,
+            kind: pending.asset.type,
+          },
+        },
+      );
+      if (error || data?.success !== true) {
+        throw new Error(data?.error || error?.message || "无法读取原有 Escrow 登记");
+      }
+      if (data.record_matches === false) {
+        throw new Error("链上登记与原 NFT、卖家或商品编号不一致，禁止转移和重复支付。");
+      }
+      if (data.registered !== true || typeof data.escrow_id !== "string" ||
+          !/^[1-9]\d*$/.test(data.escrow_id)) {
+        setRegistrationStatus("暂未查到对应的 Escrow 登记。保留原记录，禁止重复支付或转移 NFT。");
+        return;
+      }
+      const status = data.record_status;
+      if (status !== 0 && status !== 1) {
+        throw new Error("Escrow 不在可继续登记状态。原记录已保留。");
+      }
+      persistPendingListing({
+        ...pending,
+        escrowId: data.escrow_id,
+        step: status === 1 ? "sync" : "transfer",
+      });
+      setRegistrationStatus(status === 1
+        ? "原 NFT 托管登记已确认。此操作不会发送交易或自动发布，请继续核验 NFT 实际所有权。"
+        : "已核实原登记成功，NFT 尚未转入托管。为防止第三方抢购，指定买家合约限制未确认前暂停转移。");
+    } catch (error) {
+      setPublishError(error instanceof Error ? error.message : "登记核验失败");
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -694,18 +757,29 @@ export function PublishPage() {
         priceTon: pending.price,
       });
       setListingMessage(t("Confirm the Marketplace V2 listing request in your TON mainnet wallet…", "请在 TON 主网钱包中确认 Marketplace V2 上架请求……"));
-      await tonConnectUI.sendTransaction({
-        validUntil: Math.floor(Date.now() / 1000) + 300,
-        network: "-239",
-        from: sellerWallet,
-        messages: [{
-          address: pending.marketplaceAddress,
-          amount: MARKETPLACE_V2_LISTING_MESSAGE_VALUE.toString(),
-          payload,
-        }],
-      });
+      try {
+        await tonConnectUI.sendTransaction({
+          validUntil: Math.floor(Date.now() / 1000) + 300,
+          network: "-239",
+          from: sellerWallet,
+          messages: [{
+            address: pending.marketplaceAddress,
+            amount: MARKETPLACE_V2_LISTING_MESSAGE_VALUE.toString(),
+            payload,
+          }],
+        });
+      } catch {
+        // TON Connect can fail to acknowledge a transaction that reached
+        // Mainnet. Never replay a 0.2 TON registration on this error.
+        if (requestId === publishRequestRef.current) {
+          setPublishError("Tonkeeper 未返回确认，但交易可能已上链。请只读核对原登记，切勿再次支付 0.2 TON。");
+        }
+        return;
+      }
       if (requestId !== publishRequestRef.current) return;
-      await runPendingListing(pending, requestId);
+      // Do not automatically transfer a valuable NFT: the currently deployed
+      // Marketplace has no proven buyer restriction at the contract layer.
+      setListingMessage("上架登记已请求。请只读核对链上登记；指定买家限制确认之前禁止自动转移 NFT。");
     } catch (error) {
       if (requestId === publishRequestRef.current) {
         setPublishError(error instanceof Error ? error.message : "NFT listing failed.");
@@ -1016,16 +1090,18 @@ export function PublishPage() {
               {pendingListing && (
                 <button
                   type="button"
-                  onClick={() => void runPendingListing(pendingListing)}
+                  onClick={() => void inspectPendingRegistration(pendingListing)}
                   disabled={publishing}
                   className="w-full rounded-full border border-amber-400/30 px-5 py-3 text-sm font-medium text-amber-200 disabled:opacity-50"
                 >
-                  {pendingListing.step === "registration"
-                    ? t("Retry Escrow registration check", "重试 Escrow 登记检查")
-                    : pendingListing.step === "transfer"
-                      ? t("Continue NFT escrow transfer", "继续 NFT 托管转账")
-                      : t("Retry on-chain listing verification", "重试链上上架核验")}
+                  {t("Read-only check existing Escrow registration", "只读检查原 Escrow 登记（不会支付或转移 NFT）")}
                 </button>
+              )}
+
+              {registrationStatus && (
+                <p role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">
+                  {registrationStatus}
+                </p>
               )}
 
               {listingMessage && (
