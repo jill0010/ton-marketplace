@@ -47,6 +47,14 @@ if test ! -f /etc/ton-v3-mainnet-settlement/runtime.env; then
     '# V3_MAINNET_RECONCILE_URL=https://YOUR_PROJECT.supabase.co/functions/v1/admin-reconcile-v3-mainnet-orders' \
     '# V3_MAINNET_SUPABASE_ANON_KEY=REPLACE_WITH_SUPABASE_PUBLIC_KEY' \
     '# V3_MAINNET_RECONCILE_TOKEN_FILE=/etc/ton-v3-mainnet-settlement/reconcile.token' \
+    '# Vault read-only recovery: required before any Mainnet settlement submission' \
+    '# TONCENTER_MAINNET_API_KEY=REPLACE_WITH_MAINNET_API_KEY' \
+    '# Settlement remains disabled until S09 acceptance, production release and Supabase sync are configured' \
+    '# V3_MAINNET_S09_ACCEPTANCE_PASSED=false' \
+    '# V3_MAINNET_RELEASE_APPROVED=false' \
+    '# V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED=false' \
+    '# V3_MAINNET_SETTLEMENT_ACTON_BINARY=/absolute/path/to/acton' \
+    '# V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER=0:REPLACE_WITH_PINNED_RAW_ADDRESS' \
     > /etc/ton-v3-mainnet-settlement/runtime.env
 fi
 if test ! -f /etc/ton-v3-mainnet-settlement/config.json; then
@@ -72,4 +80,5 @@ systemctl daemon-reload
 echo "S09 production relay and assembly units staged. Neither is enabled or running."
 echo "Configure independently pinned public keys, unique secrets, operator-signed policy and ready markers before activation."
 echo "No private signer seeds should ever be placed on this relay/assembly account."
-echo "Read-only order progress publishing is optional; configure an isolated scoped token file with chmod 0600 and service ownership."
+echo "Read-only order progress publishing is optional until release; a released settlement worker requires Supabase progress publishing, TONCenter Vault observation and both production approval flags."
+echo "Never enable Mainnet settlement submission before S09 acceptance and on-chain finality checks."
