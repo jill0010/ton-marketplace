@@ -13,6 +13,7 @@ on:
       - "scripts/check-v3-release-blockers.mjs"
       - "src/lib/marketplaceV3*.ts"
       - "scripts/test-marketplace-v3-*.mjs"
+      - "scripts/test-v3-mainnet-buyer-order-binding.mjs"
       - "scripts/check-marketplace-v2-*.mjs"
       - "src/pages/ProductPage.tsx"
 
