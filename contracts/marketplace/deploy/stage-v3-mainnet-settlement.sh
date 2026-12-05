@@ -13,6 +13,14 @@ for file in \
   contracts/marketplace/deploy/systemd/ton-v3-mainnet-settlement.service; do
   test -f "$file" || { echo "Missing $file" >&2; exit 1; }
 done
+# Production Mainnet signers must not be running while an immutable
+# Marketplace identity is pinned or restaged.
+for index in 0 1 2; do
+  if systemctl is-active --quiet "ton-v3-mainnet-signer@$index.service"; then
+    echo "Refusing to restage Mainnet identity while signer $index is active" >&2
+    exit 1
+  fi
+done
 for unit in ton-v3-mainnet-signer-relay ton-v3-mainnet-settlement; do
   if systemctl is-active --quiet "$unit.service"; then
     echo "Refusing to modify an active Mainnet service: $unit" >&2
@@ -82,6 +90,10 @@ if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o007)!==0)
 const config=JSON.parse(readFileSync(path,'utf8'));
 if(config.networkGlobalId!==-239||config.mode!=='assemble-only')
   throw Error('Unexpected Mainnet settlement staging network or mode');
+if(config.marketplace!=='REPLACE_WITH_PINNED_MAINNET_MARKETPLACE_RAW' &&
+   config.marketplace!=='0:878c97aade95786b00574f1edea3b371664b71c9b4f81b3dd4903237ed36be40')
+  throw Error('Existing Mainnet Marketplace requires isolated migration review; do not reuse old signer policies');
+
 // Exact on-chain replacement identities from the successful S09 deployment.
 // Only initialize empty placeholder fields; refuse a conflicting prior Mainnet
 // identity rather than silently repointing an already staged signing service.
