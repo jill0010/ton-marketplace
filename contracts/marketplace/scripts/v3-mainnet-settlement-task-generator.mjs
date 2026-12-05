@@ -136,7 +136,7 @@ export async function enqueueMainnetReviewTask({
       snapshot.maySign!==false||snapshot.mayBroadcast!==false||
       !snapshot.current||typeof snapshot.current!=="object")
     throw Error("Mainnet current Account proof source differs from pinned order");
-   record={...evidence,current:snapshot.current};
+   record={...record,current:snapshot.current};
   }
   distributeMainnetSettlementEvidence({
    task,record,policy:{
