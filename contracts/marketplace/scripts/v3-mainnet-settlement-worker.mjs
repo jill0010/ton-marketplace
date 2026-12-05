@@ -842,6 +842,19 @@ export function createMainnetRecordStore(out){
  };
 }
 
+// The deployed S09 Supabase signer supports only order 1. Limit remote
+// submission attempts to that order until a separately reviewed multi-order
+// signer and durable DB lock exist; do not strand other orders with local
+// irreversible .submitting locks.
+export function mainnetS09SubmissionOrderRestriction({
+ remoteConfigured=false,globallyApproved=false,scopedApproved=false
+}={}){
+ if(typeof remoteConfigured!=="boolean"||typeof globallyApproved!=="boolean"||
+    typeof scopedApproved!=="boolean")
+  throw Error("Invalid Mainnet settlement sender capability");
+ return remoteConfigured||(!globallyApproved&&scopedApproved)?"1":null;
+}
+
 // One production-release boundary for the existing S09 Mainnet worker.
 // A broadcast-capable worker must also be able to mirror each order to the
 // buyer-facing projection, and both explicit release approvals must be set.
@@ -891,13 +904,15 @@ async function main(){
    env.V3_MAINNET_RELEASE_APPROVED==="true";
  const scopedApproved=env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_ENABLED==="true" &&
    env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY==="true";
- const restrictedOrderId=!globallyApproved&&scopedApproved?"1":null;
  if(!settlementRelease&&env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!==undefined&&
     env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!=="false")
   throw Error("Invalid Mainnet settlement release flag");
  const remoteEndpoint=env.V3_MAINNET_SUPABASE_SETTLEMENT_ENDPOINT;
  const remoteTokenFile=env.V3_MAINNET_SUPABASE_SETTLEMENT_TOKEN_FILE;
  const remoteConfigured=Boolean(remoteEndpoint||remoteTokenFile);
+ const restrictedOrderId=mainnetS09SubmissionOrderRestriction({
+  remoteConfigured,globallyApproved,scopedApproved
+ });
  if(remoteConfigured && (!remoteEndpoint||!remoteTokenFile||env.V3_MAINNET_SETTLEMENT_ACTON_BINARY))
   throw Error("S09 settlement transport must select exactly one sender");
  const submissionSettings=remoteConfigured?[
@@ -905,8 +920,9 @@ async function main(){
  ]:[
   env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER
  ];
- if(!settlementRelease&&submissionSettings.some(Boolean))
-  throw Error("Mainnet settlement submitter configured without release");
+ // Allow staged remote credentials in assembly-only mode so the resident
+ // Worker can restart following successful authentication preflight. The
+ // adapter remains absent until every explicit release gate is satisfied.
  if(settlementRelease&&submissionSettings.some(value=>!value))
   throw Error("Incomplete Mainnet settlement submitter configuration");
  const mainnetVaultObserver=env.TONCENTER_MAINNET_API_KEY?
