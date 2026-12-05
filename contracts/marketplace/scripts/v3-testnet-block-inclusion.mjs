@@ -4,7 +4,7 @@
 import {Cell,loadCurrencyCollection,loadTransaction} from "@ton/core";
 import {createHash} from "node:crypto";
 import {validateTransactionLocator} from "./v3-testnet-transaction-path.mjs";
-import {assertExactTestnetTransactionCell} from "./v3-testnet-transaction-cell.mjs";
+import {assertExactNetworkTransactionCell} from "./v3-testnet-transaction-cell.mjs";
 
 // HashmapAug leaf stores augmentation first and the value second; fork
 // stores both children followed by their augmented CurrencyCollection.
@@ -38,6 +38,8 @@ function augmentedLeaf(slice,key,bits,readValue) {
 }
 
 export function getExactTransactionCellFromBlock(blockBytes,options){
+ const networkGlobalId=options?.networkGlobalId??-3;
+ if(![-3,-239].includes(networkGlobalId))throw Error("Unsupported block network");
  const loc=validateTransactionLocator(options);
  const [,rootHash,fileHash]=loc.shardBlock.split(":");
  if(!Buffer.isBuffer(blockBytes)||blockBytes.length===0||blockBytes.length>32*1024*1024)throw Error("Invalid block bytes");
@@ -47,7 +49,7 @@ export function getExactTransactionCellFromBlock(blockBytes,options){
  const b=roots[0].beginParse();
  // block#11ef55aa global_id:int32 info:^BlockInfo
  // value_flow:^ValueFlow state_update:^(MERKLE_UPDATE ShardState) extra:^BlockExtra
- if(b.loadUint(32)!==0x11ef55aa||b.loadInt(32)!==-3)throw Error("Not a testnet block");
+ if(b.loadUint(32)!==0x11ef55aa||b.loadInt(32)!==networkGlobalId)throw Error("Block network mismatch");
  b.loadRef();b.loadRef();b.loadRef();
  const extra=b.loadRef().beginParse();
  // block_extra: in_msg_descr:^... out_msg_descr:^... account_blocks:^...
@@ -61,13 +63,16 @@ export function getExactTransactionCellFromBlock(blockBytes,options){
      throw Error("Account block mismatch");
    return augmentedLeaf(a,BigInt(loc.lt).toString(2).padStart(64,"0"),64,t=>t.loadRef());
  });
- const result=assertExactTestnetTransactionCell(tx.toBoc().toString("base64"),loc);
- return {transactionCell:tx,locator:loc,transaction:loadTransaction(tx.beginParse())};
+ const result=assertExactNetworkTransactionCell(tx.toBoc().toString("base64"),loc,networkGlobalId);
+ if(result.networkGlobalId!==networkGlobalId||result.transactionCellIdentityMatches!==true)
+  throw Error("Block transaction identity mismatch");
+ return {networkGlobalId,transactionCell:tx,locator:loc,transaction:loadTransaction(tx.beginParse())};
 }
 
 export function verifyExactTransactionInBlock(blockBytes,options){
  const {transactionCell,locator:loc}=getExactTransactionCellFromBlock(blockBytes,options);
- const result=assertExactTestnetTransactionCell(transactionCell.toBoc().toString("base64"),loc);
+ const networkGlobalId=options?.networkGlobalId??-3;
+ const result=assertExactNetworkTransactionCell(transactionCell.toBoc().toString("base64"),loc,networkGlobalId);
  return {...result,shardBlock:loc.shardBlock,transactionIncludedInExactBlock:true,
   cryptographicTransactionInclusionVerified:false,maySign:false};
 }
