@@ -88,7 +88,7 @@ export async function reviewMainnetSignerTask({
 export async function submitVerifiedMainnetSignerPacket({
  task,config,policy,index,token,resolveOrderVault,
  verifyMainnetEvidence,loadSeed,fetcher=fetch,
- now=Math.floor(Date.now()/1000)
+ now=Math.floor(Date.now()/1000),currentTime=()=>Math.floor(Date.now()/1000)
 }={}){
  if(config?.mode!=="mainnet-signing"||
     policy?.mode!=="mainnet-order-signing"||
@@ -127,10 +127,14 @@ export async function submitVerifiedMainnetSignerPacket({
     verified.actionPreimageVerified!==true||
     verified.maySign!==false||verified.mayBroadcast!==false)
   throw Error("Mainnet cryptographic transaction proof incomplete: no signing");
- // Recheck expiry immediately before accessing signer-only key material.
- const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,now);
+ // Proof acquisition may consume minutes. Never reuse the polling timestamp
+ // for the key-access decision after independent chain verification.
+ const keyAccessTime=currentTime();
+ if(!Number.isSafeInteger(keyAccessTime)||keyAccessTime<now-30)
+  throw Error("Invalid Mainnet signer key-access clock");
+ const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,keyAccessTime);
  if(fresh.statementHash!==review.statementHash||
-    BigInt(fresh.expiresAt)<=BigInt(now+30))
+    BigInt(fresh.expiresAt)<=BigInt(keyAccessTime+30))
   throw Error("Mainnet signing candidate expired before key access");
  const seed=await loadSeed(index);
  if(typeof seed!=="string"||!/^[0-9a-f]{64}$/.test(seed))
@@ -158,7 +162,8 @@ export async function submitVerifiedMainnetSignerPacket({
 export async function pollMainnetSignerOnce({
  index,config,policy,token,resolveOrderVault,
  verifyMainnetEvidence=null,loadSeed=null,
- fetcher=fetch,now=Math.floor(Date.now()/1000)
+ fetcher=fetch,now=Math.floor(Date.now()/1000),
+ currentTime=()=>Math.floor(Date.now()/1000)
 }={}){
  if(!Number.isInteger(index)||index<0||index>2||
     typeof token!=="string"||token.length<32||token.length>256||
@@ -191,7 +196,7 @@ export async function pollMainnetSignerOnce({
    if(config.mode==="mainnet-signing"){
     const signed=await submitVerifiedMainnetSignerPacket({
      task,config,policy,index,token,resolveOrderVault,
-     verifyMainnetEvidence,loadSeed,fetcher,now
+     verifyMainnetEvidence,loadSeed,fetcher,now,currentTime
     });
     results.push({orderId:signed.orderId,statementHash:signed.statementHash,
      reviewed:true,signed:true,maySign:false,mayBroadcast:false});
