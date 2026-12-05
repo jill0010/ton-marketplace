@@ -1034,9 +1034,9 @@ test("S09 Mainnet wallet execution requires current Supabase prepared-order ackn
 });
 
 
-test("S09 staged remote signing credentials never imply broadcast approval and limit the deployed signer to order 1",()=>{
- assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:true}),"1");
- assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:true,globallyApproved:true}),"1");
+test("S09 staged remote credentials never imply release; scoped acceptance still permits order 1 only",()=>{
+ assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:true}),null);
+ assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:true,globallyApproved:true}),null);
  assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:true,scopedApproved:true}),"1");
  assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:false,scopedApproved:true}),"1");
  assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:false,globallyApproved:true}),null);
@@ -1046,6 +1046,6 @@ test("S09 staged remote signing credentials never imply broadcast approval and l
   settlementSubmitApproved:false,
   progressPublisherReady:true,
   vaultObserverReady:true,
-  restrictedOrderId:mainnetS09SubmissionOrderRestriction({remoteConfigured:true})
+  restrictedOrderId:mainnetS09SubmissionOrderRestriction({remoteConfigured:true,scopedApproved:true})
  }),false);
 });
