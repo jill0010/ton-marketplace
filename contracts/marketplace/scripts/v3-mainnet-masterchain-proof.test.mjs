@@ -9,7 +9,8 @@ import {tmpdir} from "node:os";
 import {
  MAINNET_CHECKPOINT,inspectPinnedMainnetLiteConfig,
  verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction,verifyMainnetAnchoredVaultPostState,
- mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity
+ mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity,
+ verifyMainnetSettlementChainEvidence
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -182,4 +183,38 @@ test("S09 current Vault continuity cannot use forged history or arbitrary networ
    ...args,historical:{...history,statementHash:"ff".repeat(32)}
   }),/Same-order authenticated Mainnet historical/);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 unified Mainnet settlement proof rejects incomplete or mismatched receipt evidence before any chain query",()=>{
+ const time=1796100000;
+ const statement=buildV3SettlementStatement({
+  schemaVersion:2,networkGlobalId:-239,
+  marketplace:"0:"+"11".repeat(32),vault:"0:"+"22".repeat(32),
+  buyer:"0:"+"33".repeat(32),orderId:2,principal:"200000000",
+  operationId:1,queryId:1,dispatchTransactionHash:"44".repeat(32),
+  dispatchMessageHash:"55".repeat(32),dispatchTemplateHash:"88".repeat(32),
+  receiptTransactionHash:"66".repeat(32),receiptMessageHash:"55".repeat(32),
+  masterchainSeqno:46894135,expiresAt:time+300,epoch:1
+ });
+ const args={statementBoc:statement.toBoc().toString("base64"),now:time,
+  dispatch:{},receipt:{},current:{},policy:{},
+  expectedCodeHash:"aa".repeat(32),actionListBoc:Buffer.alloc(0),
+  receiptBodyHash:"bb".repeat(32)};
+ assert.throws(()=>verifyMainnetSettlementChainEvidence(args),/Complete Mainnet/);
+ assert.throws(()=>verifyMainnetSettlementChainEvidence({
+  ...args,actionListBoc:Buffer.from([0x01])
+ }),/Exact Mainnet Vault statement/);
+ const mismatched=buildV3SettlementStatement({
+  schemaVersion:2,networkGlobalId:-239,
+  marketplace:"0:"+"11".repeat(32),vault:"0:"+"22".repeat(32),
+  buyer:"0:"+"33".repeat(32),orderId:2,principal:"200000000",
+  operationId:1,queryId:1,dispatchTransactionHash:"44".repeat(32),
+  dispatchMessageHash:"55".repeat(32),dispatchTemplateHash:"88".repeat(32),
+  receiptTransactionHash:"66".repeat(32),receiptMessageHash:"77".repeat(32),
+  masterchainSeqno:46894135,expiresAt:time+300,epoch:1
+ });
+ assert.throws(()=>verifyMainnetSettlementChainEvidence({
+  ...args,statementBoc:mismatched.toBoc().toString("base64"),
+  actionListBoc:Buffer.from([0x01])
+ }),/outbound and inbound message identities disagree/);
 });
