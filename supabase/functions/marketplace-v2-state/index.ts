@@ -36,6 +36,10 @@ function parseNumericStackValue(entry: unknown): bigint {
   }
 
   try {
+    // TON Center encodes TVM true (-1) as signed hexadecimal "-0x1".
+    // JavaScript BigInt does not accept a sign before a hexadecimal prefix.
+    if (/^-0x[0-9a-f]+$/i.test(raw)) return -BigInt(raw.slice(1));
+    if (!/^(?:-?[0-9]+|0x[0-9a-f]+)$/i.test(raw)) throw new Error("Invalid integer");
     return BigInt(raw);
   } catch {
     throw new Error("TONCENTER returned an invalid numeric getter value");
