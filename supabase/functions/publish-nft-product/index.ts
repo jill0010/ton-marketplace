@@ -401,16 +401,24 @@ Deno.serve(async (req: Request) => {
     const marketplaceRaw = marketplace.toRawString();
     const escrowRaw = escrow.toRawString();
 
-    const { data: wallet, error: walletError } = await admin
-      .from("ton_verified_wallets")
-      .select("wallet_address, network")
-      .eq("user_id", authData.user.id)
-      .eq("network", "-239")
-      .maybeSingle();
-    if (walletError || !wallet) return reply({ success: false, code: "WALLET_NOT_VERIFIED", error: "Complete TON Proof verification before listing." }, 403, origin);
-    if (Address.parse(wallet.wallet_address).toRawString() !== sellerRaw) {
-      return reply({ success: false, code: "SELLER_WALLET_MISMATCH", error: "The listing wallet does not match the verified wallet." }, 403, origin);
+    const { data: identities, error: identityError } = await admin.rpc("get_current_ton_wallet_identity", { p_auth_user_id: authData.user.id });
+    if (identityError || !Array.isArray(identities) || identities.length > 1) {
+      return reply({success:false,code:"WALLET_IDENTITY_QUERY_FAILED",error:"Unable to verify current wallet identity."},503,origin);
     }
+    let wallet: {wallet_address:string;network:string} | null = null;
+    if (identities.length === 1) {
+      const identity = identities[0];
+      const expires = Date.parse(identity.proof_expires_at);
+      if (identity.network !== "-239" || !Number.isFinite(expires) || expires <= Date.now()) {
+        return reply({success:false,code:"WALLET_PROOF_EXPIRED",error:"Complete TON Proof verification again."},403,origin);
+      }
+      wallet = identity;
+    } else {
+      const {data:legacy,error:legacyError} = await admin.from("ton_verified_wallets").select("wallet_address, network").eq("user_id",authData.user.id).eq("network","-239").maybeSingle();
+      if (!legacyError) wallet = legacy;
+    }
+    if (!wallet) return reply({success:false,code:"WALLET_NOT_VERIFIED",error:"Complete TON Proof verification before listing."},403,origin);
+    if (Address.parse(wallet.wallet_address).toRawString() !== sellerRaw) return reply({success:false,code:"SELLER_WALLET_MISMATCH",error:"The listing wallet does not match the verified wallet."},403,origin);
 
     const { data: allowlist, error: allowlistError } = await admin
       .from("telegram_nft_collection_allowlist")
