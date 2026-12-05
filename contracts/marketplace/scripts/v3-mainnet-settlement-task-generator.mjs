@@ -109,9 +109,15 @@ export async function processMainnetSettlementInbox({
   throw Error("Pinned Mainnet producer policy required");
  if(typeof token!=="string"||token.length<32||typeof resolveOrderVault!=="function")
   throw Error("Mainnet producer relay and chain resolver required");
- const names=readdirSync(inbox,{withFileTypes:true})
-  .filter(entry=>entry.isFile()&&entry.name.endsWith(".json")&&ORDER.test(entry.name.slice(0,-5)))
-  .map(entry=>entry.name).sort();
+ // Consume only canonical order-id filenames. A symlink, directory or other
+ // unexpected candidate-shaped entry must fail closed rather than disappear
+ // from the producer scan and silently leave a payable order unprocessed.
+ const entries=readdirSync(inbox,{withFileTypes:true});
+ const candidateEntries=entries.filter(entry=>entry.name.endsWith(".json")&&
+   ORDER.test(entry.name.slice(0,-5)));
+ if(candidateEntries.some(entry=>!entry.isFile()))
+  throw Error("Unsafe Mainnet order inbox entry");
+ const names=candidateEntries.map(entry=>entry.name).sort();
  if(names.length>100)throw Error("Mainnet producer inbox too large");
  const results=[];
  for(const name of names){
