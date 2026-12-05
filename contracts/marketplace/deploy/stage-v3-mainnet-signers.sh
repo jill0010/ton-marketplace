@@ -8,6 +8,16 @@ test "$(id -u)" -eq 0 || { echo "Run as root" >&2; exit 1; }
 test -x /opt/ton-node24/bin/node
 test -f contracts/marketplace/scripts/v3-mainnet-signer-worker.mjs
 test -f contracts/marketplace/deploy/systemd/ton-v3-mainnet-signer@.service
+if systemctl is-active --quiet ton-v3-mainnet-settlement.service; then
+  echo "Refusing to restage active Mainnet settlement service" >&2
+  exit 1
+fi
+for index in 0 1 2; do
+  if systemctl is-active --quiet "ton-v3-mainnet-signer@$index.service"; then
+    echo "Refusing to restage active Mainnet signer" >&2
+    exit 1
+  fi
+done
 for index in 0 1 2; do
   account="ton-v3-mainnet-signer-$index"
   if id "$account" >/dev/null 2>&1; then
@@ -31,10 +41,7 @@ install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0750 /va
 # Prepare the existing Mainnet producer's private input paths, WITHOUT
 # enrolling an order, enabling a signer or authorizing a transaction.
 # Do not mutate a live settlement worker's environment beneath its process.
-if systemctl is-active --quiet ton-v3-mainnet-settlement.service; then
-  echo "Refusing to restage active Mainnet settlement service" >&2
-  exit 1
-fi
+
 install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0700 \
   /var/lib/ton-v3-mainnet-settlement/order-inbox \
   /var/lib/ton-v3-mainnet-settlement/producer-evidence
@@ -145,6 +152,16 @@ for(let i=0;i<3;i++){
        existing.epoch!==source.epoch||
        JSON.stringify(existing.trustedKeys)!==JSON.stringify(keys))
      throw Error('Mainnet signer '+i+' identity pins differ from active relay');
+   }
+   if(name==='runtime.env'&&rpcKey!=='REPLACE_WITH_MAINNET_READONLY_RPC_KEY'){
+    const previous=readPrivate(path);
+    const placeholder='TONCENTER_MAINNET_API_KEY=REPLACE_WITH_MAINNET_READONLY_RPC_KEY';
+    const lines=previous.split(/\r?\n/);
+    if(lines.filter(line=>line.startsWith('TONCENTER_MAINNET_API_KEY=')).length===1&&lines.includes(placeholder)){
+     // Only replace the original staging placeholder, never an operator key.
+     writeFileSync(path,lines.map(line=>line===placeholder?'TONCENTER_MAINNET_API_KEY='+rpcKey:line).join('\n'));
+     console.log('Provisioned Mainnet read-only RPC for '+user);
+    }
    }
    console.log('Preserving existing signer file: '+user+'/'+name);
    continue;
