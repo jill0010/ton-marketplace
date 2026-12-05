@@ -71,6 +71,16 @@ test("S09 Mainnet customer release rereads deployed Marketplace configuration",(
  assert.match(source,/return checks\.every\(Boolean\)/);
 });
 
+test("S09 Mainnet checkout uses per-order Vault readiness rather than one global Vault",()=>{
+ const readOnly=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
+ assert.match(readOnly,/V3_MAINNET_PER_ORDER_VAULT_SETTLEMENT_READY/);
+ assert.match(readOnly,/const identityValues = \[configuredCoordinator, configuredEscrow, configuredTreasury\]/);
+ assert.doesNotMatch(readOnly,/const configuredVault = Deno\.env\.get\("V3_MAINNET_VAULT_ADDRESS"\)/);
+ assert.match(readOnly,/V3_MAINNET_S09_ACCEPTANCE_PASSED/);
+ assert.match(readOnly,/V3_MAINNET_RELEASE_APPROVED/);
+ assert.match(readOnly,/await checkoutContractsConfigured\(marketplace, apiKey\)/);
+});
+
 test("S09 pending buyer does not claim an unindexed order belongs to this wallet",()=>{
  assert.match(page,/const locallyAttempted = localKey !== null/);
  assert.match(page,/mirror\.network === "mainnet" && mirror\.found === false/);
