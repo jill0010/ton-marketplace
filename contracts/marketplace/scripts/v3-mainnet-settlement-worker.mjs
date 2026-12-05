@@ -298,6 +298,86 @@ export function createMainnetSettlementSubmitter(out,{
    statementHash,submitted:true,masterchainFinalized:false});
  };
 }
+// Recover a previously attempted Mainnet submission without ever resending.
+// An authenticated on-chain observer must corroborate exact order identity
+// and Vault settled state; this only restores an unfinalized progress marker.
+export async function recoverMainnetUncertainSettlement(out,{
+ config,statementHash,observeVault,now=()=>Math.floor(Date.now()/1000)
+}={}){
+ privateMainnetStoreDirectory(out);
+ if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only"||
+    typeof statementHash!=="string"||!hex.test(statementHash)||
+    typeof observeVault!=="function")
+  throw Error("Invalid Mainnet settlement recovery configuration");
+ const recordPath=join(out,statementHash+".json");
+ const stat=lstatSync(recordPath);
+ if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o022)!==0||stat.size>65536)
+  throw Error("Unsafe Mainnet recovery record");
+ const record=JSON.parse(readFileSync(recordPath,"utf8"));
+ const observedNow=now();
+ if(!Number.isSafeInteger(observedNow)||
+    typeof record.expiresAt!=="string"||
+    !/^[1-9][0-9]{0,19}$/.test(record.expiresAt)||
+    BigInt(record.expiresAt)>BigInt(Number.MAX_SAFE_INTEGER)||
+    Number(record.expiresAt)<=121)
+  throw Error("Invalid Mainnet recovery validity");
+ const checked=inspectMainnetPreparedRecord(record,config,
+  Math.min(observedNow,Number(record.expiresAt)-121));
+ if(checked.statementHash!==statementHash||checked.marketplace!==config.marketplace||
+    (config.vault!==undefined&&checked.vault!==config.vault))
+  throw Error("Mainnet recovery identity mismatch");
+ const prefix=join(out,"order-"+checked.orderKey);
+ const sending=prefix+".submitting";
+ const status=lstatSync(sending);
+ if(!status.isFile()||status.isSymbolicLink()||(status.mode&0o022)!==0||
+    status.size>8192)
+  throw Error("Unsafe Mainnet uncertain submission lock");
+ const lock=JSON.parse(readFileSync(sending,"utf8"));
+ if(lock.networkGlobalId!==-239||lock.marketplace!==checked.marketplace||
+    lock.vault!==checked.vault||lock.orderId!==checked.orderId||
+    lock.statementHash!==statementHash||lock.stage!=="uncertain-submission"||
+    lock.mayBroadcast!==false)
+  throw Error("Mainnet recovery submission lock conflict");
+ const received=prefix+".vault-observed.json";
+ if(existsSync(received)){
+  const snapshot=createMainnetSettlementStatusSnapshot(out,{config,now})(statementHash);
+  if(snapshot.stage!=="vault_observed_unfinalized")
+   throw Error("Mainnet recovery receipt identity conflict");
+  return Object.freeze({statementHash,stage:snapshot.stage,recovered:false,
+   finalized:false,mayBroadcast:false});
+ }
+ const observation=await observeVault(Object.freeze({
+  networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
+  orderId:checked.orderId,statementHash
+ }));
+ if(observation?.networkGlobalId!==-239||
+    observation?.marketplace!==checked.marketplace||
+    observation?.vault!==checked.vault||
+    observation?.orderId!==checked.orderId||
+    observation?.statementHash!==statementHash||
+    observation?.vaultStatus!==3||
+    observation?.vaultInFlight!=="0"||
+    observation?.vaultPaid!==record.principal||
+    observation?.masterchainFinalized!==false)
+  throw Error("Mainnet Vault recovery observation is not bound to this settlement");
+ // Exclusive creation ensures an uncertain submission is never authorized
+ // for a second send, even if multiple observer loops run concurrently.
+ try{
+  writeFileSync(received,JSON.stringify({
+   networkGlobalId:-239,marketplace:checked.marketplace,
+   vault:checked.vault,orderId:checked.orderId,statementHash,
+   stage:"vault-observed-unfinalized",masterchainFinalized:false,
+   observedAt:Date.now()
+  }),{flag:"wx",mode:0o600});
+ }catch(error){
+  if(error.code!=="EEXIST")throw error;
+  const snapshot=createMainnetSettlementStatusSnapshot(out,{config,now})(statementHash);
+  if(snapshot.stage!=="vault_observed_unfinalized")
+   throw Error("Mainnet recovery receipt conflict");
+ }
+ return Object.freeze({statementHash,stage:"vault_observed_unfinalized",
+  recovered:true,finalized:false,mayBroadcast:false});
+}
 // Validate worker-origin settlement progress before publishing a DB mirror.
 // Local quorum/Acton observations are not wallet ownership or chain finality.
 
