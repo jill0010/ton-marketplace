@@ -59,7 +59,7 @@ if test ! -f /etc/ton-v3-mainnet-settlement/runtime.env; then
 fi
 if test ! -f /etc/ton-v3-mainnet-settlement/config.json; then
   printf '%s\n' \
-    '{"networkGlobalId":-239,"mode":"assemble-only","marketplace":"REPLACE_WITH_PINNED_RAW_ADDRESS","epoch":0,"trustedKeys":[]}' \
+    '{"networkGlobalId":-239,"mode":"assemble-only","marketplace":"REPLACE_WITH_PINNED_MAINNET_MARKETPLACE_RAW","owner":"REPLACE_WITH_PINNED_DEPLOYER_RAW","vault":"REPLACE_WITH_PINNED_MAINNET_VAULT_RAW","epoch":0,"trustedKeys":[]}' \
     > /etc/ton-v3-mainnet-settlement/config.json
 fi
 if test ! -f /etc/ton-v3-mainnet-relay/public-keys.json; then
@@ -78,6 +78,7 @@ chown root:ton-v3-mainnet-settlement /etc/ton-v3-mainnet-settlement/config.json
 chmod 0640 /etc/ton-v3-mainnet-settlement/config.json
 systemctl daemon-reload
 echo "S09 production relay and assembly units staged. Neither is enabled or running."
+echo "Pin distinct Mainnet Marketplace, owner wallet and Vault raw addresses in config.json; the submission adapter checks all three before any transaction."
 echo "Configure independently pinned public keys, unique secrets, operator-signed policy and ready markers before activation."
 echo "No private signer seeds should ever be placed on this relay/assembly account."
 echo "Read-only order progress publishing is optional until release; a released settlement worker requires Supabase progress publishing, TONCenter Vault observation and both production approval flags."
