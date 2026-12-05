@@ -14,8 +14,9 @@ const UINT64=/^(0|[1-9][0-9]{0,19})$/;
 export function verifyVaultShardStateMerklePath({
  shardStateProofBoc,expectedShardStateRootHash,expectedShardSeqno,
  account,expectedAccountHash,expectedCodeHash,
- expectedLastTransactionHash,expectedLastTransactionLt,accountBoc
+ expectedLastTransactionHash,expectedLastTransactionLt,accountBoc,networkGlobalId=-3
 }={}){
+ if(![-3,-239].includes(networkGlobalId))throw Error("Unsupported Vault state proof network");
  if(!RAW.test(account??"")||
     !HASH.test(expectedAccountHash??"")||
     !HASH.test(expectedCodeHash??"")||
@@ -40,7 +41,7 @@ export function verifyVaultShardStateMerklePath({
  }catch(error){
   throw Error("Cannot decode proved ShardStateUnsplit: "+error.message);
  }
- if(state.globalId!==-3||state.shardId?.workchainId!==0||
+ if(state.globalId!==networkGlobalId||state.shardId?.workchainId!==0||
     state.seqno!==expectedShardSeqno)
   throw Error("ShardStateUnsplit network, workchain or height mismatch");
  if(!state.accounts)
@@ -86,7 +87,7 @@ export function verifyVaultShardStateMerklePath({
     value.lastTransactionLt!==lt)
   throw Error("ShardState Vault last transaction does not match authenticated history");
  return Object.freeze({
-  networkGlobalId:-3,workchain:0,shardSeqno:state.seqno,
+  networkGlobalId,workchain:0,shardSeqno:state.seqno,
   account,accountKeyHex:key.toString(16).padStart(64,"0"),
   accountHash,codeHash:expectedCodeHash,
   lastTransactionHash:expectedLastTransactionHash,
