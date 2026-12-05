@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
+import {mkdtempSync,rmSync,writeFileSync,symlinkSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {prepareMainnetReviewTask,enqueueMainnetReviewTask,processMainnetSettlementInbox}
@@ -100,5 +100,8 @@ test("S09 current worker inbox reads pinned order candidates without granting si
   await assert.rejects(processMainnetSettlementInbox({inbox:dir,
    policy:{...policy,networkGlobalId:-3},config,token,
    resolveOrderVault:resolver,now}),/Pinned Mainnet/);
+  symlinkSync(join(dir,"2.json"),join(dir,"3.json"));
+  await assert.rejects(processMainnetSettlementInbox({inbox:dir,
+   policy,config,token,resolveOrderVault:resolver,now}),/Unsafe Mainnet order inbox entry/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
