@@ -204,19 +204,25 @@ async function deriveOwnerKey(phrase: string, scheme: string | undefined) {
 // Never infer wallet availability from process-local memory: each Edge
 // Function invocation can run on a different isolate or machine.
 type WalletSlot = { order_id:string;statement_hash:string;vault_raw:string;wallet_seqno:number };
-async function readWalletSlot(admin:ReturnType<typeof createClient>):Promise<WalletSlot|null> {
+async function readWalletSlot(admin:ReturnType<typeof serviceClient>):Promise<WalletSlot|null> {
  const {data,error}=await admin.from("mainnet_s09_wallet_submission_gate")
   .select("order_id,statement_hash,vault_raw,wallet_seqno")
   .eq("wallet_raw",OWNER).maybeSingle();
  if(error)deny(503,"S09 wallet submission gate unavailable");
  if(data===null)return null;
- if(!data||typeof data.order_id!=="string"||
-    typeof data.statement_hash!=="string"||!HEX.test(data.statement_hash)||
-    typeof data.vault_raw!=="string"||!RAW.test(data.vault_raw)||
-    typeof data.wallet_seqno!=="number"||!Number.isSafeInteger(data.wallet_seqno)||
-    data.wallet_seqno<0)
+ // The service-role client has no generated schema types. Validate returned
+ // JSON structurally instead of trusting the remote row or a TS assertion.
+ const unknownRow:unknown=data;
+ if(!unknownRow||typeof unknownRow!=="object"||Array.isArray(unknownRow))
   deny(503,"Invalid S09 wallet gate state");
- return data as WalletSlot;
+ const row=unknownRow as Record<string,unknown>;
+ if(typeof row.order_id!=="string"||
+    typeof row.statement_hash!=="string"||!HEX.test(row.statement_hash)||
+    typeof row.vault_raw!=="string"||!RAW.test(row.vault_raw)||
+    typeof row.wallet_seqno!=="number"||!Number.isSafeInteger(row.wallet_seqno)||
+    row.wallet_seqno<0)
+  deny(503,"Invalid S09 wallet gate state");
+ return row as WalletSlot;
 }
 async function walletSeqno(client:TonClient):Promise<number>{
  const seqno=(await method(client,Address.parseRaw(OWNER),"seqno")).readNumber();
@@ -254,7 +260,7 @@ function mainnetClient():TonClient{
 function serviceClient(){
  const dbKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
  const dbUrl=Deno.env.get("SUPABASE_URL");
- if(!dbKey||!dbUrl)deny(503,"S09 wallet submission database unavailable");
+ if(!dbKey||!dbUrl)throw new Rejected(503,"S09 wallet submission database unavailable");
  return createClient(dbUrl,dbKey,{auth:{persistSession:false}});
 }
 
