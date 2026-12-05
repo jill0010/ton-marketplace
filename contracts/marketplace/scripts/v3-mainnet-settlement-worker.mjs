@@ -959,6 +959,9 @@ async function main(){
   throw Error("Incomplete isolated Mainnet evidence distribution configuration");
  const producerEnabled=Boolean(producerPolicyPath||producerInboxPath);
  const indexedProducerEnabled=env.V3_MAINNET_INDEXED_PRODUCER_ENABLED==="true";
+ // The packaged producer policy is initially empty. It is safe to stage
+ // read-only assembly now, but no one can infer production order approval
+ // from the mere presence of its paths or from indexed DB rows.
  if(env.V3_MAINNET_INDEXED_PRODUCER_ENABLED!==undefined&&
     !["true","false"].includes(env.V3_MAINNET_INDEXED_PRODUCER_ENABLED))
   throw Error("Invalid Mainnet indexed producer flag");
