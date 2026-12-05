@@ -205,6 +205,64 @@ def rebind_unused_legacy(preflight=False):
     print('Backup:', backup)
 
 
+
+def verify_rebound():
+    """Read-only acceptance of the six existing review-only service identities."""
+    import re
+    checked = []
+    for path in CONFIG_FILES:
+        if not path.exists() or path.is_symlink():
+            raise RuntimeError('Missing rebound Mainnet configuration: ' + str(path))
+        st = path.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o007 or st.st_size < 2 or st.st_size > 1048576:
+            raise PermissionError('Unsafe rebound Mainnet file: ' + str(path))
+        cfg = json.loads(path.read_text())
+        if cfg.get('networkGlobalId') != -239 or cfg.get('marketplace') != EXPECTED_MARKETPLACE:
+            raise RuntimeError('Unrebound Mainnet Marketplace in: ' + str(path))
+        if cfg.get('epoch') != 1:
+            raise RuntimeError('Unexpected deployed verifier epoch in: ' + str(path))
+        if path.name in ('orders.json', 'order-policy.json'):
+            if cfg.get('orders') != {} or cfg.get('autoIndexedOrders') is True:
+                raise RuntimeError('Prior order approvals cannot enter replacement Mainnet')
+        if path.name == 'worker.json' and cfg.get('mode') != 'mainnet-review-only':
+            raise RuntimeError('Mainnet signer is not review-only: ' + str(path))
+        if path.name == 'orders.json' and cfg.get('mode') != 'mainnet-order-review-only':
+            raise RuntimeError('Mainnet signer order policy is not review-only')
+        checked.append((path, cfg))
+    assembly = checked[0][1]
+    if assembly.get('mode') != 'assemble-only' or assembly.get('owner') != EXPECTED_OWNER:
+        raise RuntimeError('Mainnet settlement must remain assemble-only with pinned owner')
+    trusted = assembly.get('trustedKeys')
+    if (not isinstance(trusted, list) or len(trusted) != 3 or
+            len(set(trusted)) != 3 or
+            not all(isinstance(v, str) and re.fullmatch('[0-9a-f]{64}', v) for v in trusted)):
+        raise RuntimeError('Mainnet 3/3 verifier public keys invalid')
+    keyfile = Path('/etc/ton-v3-mainnet-relay/public-keys.json')
+    if not keyfile.is_file() or keyfile.is_symlink() or keyfile.lstat().st_mode & 0o077:
+        raise PermissionError('Unsafe mainnet relay public key file')
+    if json.loads(keyfile.read_text()) != trusted:
+        raise RuntimeError('Relay public keys do not match pinned verifier keys')
+    for path, cfg in checked:
+        if path.name == 'worker.json' and cfg.get('trustedKeys') != trusted:
+            raise RuntimeError('Signer public keys differ from the configured 3/3 quorum')
+    envfile = Path('/etc/ton-v3-mainnet-settlement/runtime.env')
+    if not envfile.is_file() or envfile.is_symlink() or envfile.lstat().st_mode & 0o007:
+        raise PermissionError('Unsafe Mainnet settlement runtime environment')
+    for line in envfile.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        if key in ('V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED',
+                   'V3_MAINNET_INDEXED_PRODUCER_ENABLED',
+                   'V3_MAINNET_RELEASE_APPROVED'):
+            if value.strip().strip('"').strip("'") == 'true':
+                raise RuntimeError('Mainnet real-funds release flag must remain off: ' + key)
+    print('S09 replacement postflight: six identities match deployed Mainnet Marketplace.')
+    print('3/3 trusted keys and epoch 1 agree; review-only, no orders, no release flags.')
+    print('Read-only check passed; no service, wallet or database changes.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -212,11 +270,14 @@ def main():
     action.add_argument('--stage', action='store_true', help='write isolated inactive config, requires root')
     action.add_argument('--replace-unused-legacy', action='store_true', help='rebind stopped, empty Mainnet services after backup')
     action.add_argument('--preflight-unused-legacy', action='store_true', help='check old service state without stopping or writing')
+    action.add_argument('--verify-rebound', action='store_true', help='read-only postflight for six rebound Mainnet services')
     args = parser.parse_args()
     document = candidate()
     print('S09 pinned Mainnet Marketplace:', document['identities']['marketplace'])
     print('S09 candidate signing and checkout flags: all disabled')
-    if args.replace_unused_legacy:
+    if args.verify_rebound:
+        verify_rebound()
+    elif args.replace_unused_legacy:
         rebind_unused_legacy()
     elif args.preflight_unused_legacy:
         rebind_unused_legacy(preflight=True)
