@@ -66,7 +66,7 @@ if test ! -f /etc/ton-v3-mainnet-settlement/runtime.env; then
 fi
 if test ! -f /etc/ton-v3-mainnet-settlement/config.json; then
   printf '%s\n' \
-    '{"networkGlobalId":-239,"mode":"assemble-only","marketplace":"REPLACE_WITH_PINNED_MAINNET_MARKETPLACE_RAW","owner":"REPLACE_WITH_PINNED_DEPLOYER_RAW","vault":"REPLACE_WITH_PINNED_MAINNET_VAULT_RAW","epoch":0,"trustedKeys":[]}' \
+    '{"networkGlobalId":-239,"mode":"assemble-only","marketplace":"REPLACE_WITH_PINNED_MAINNET_MARKETPLACE_RAW","owner":"REPLACE_WITH_PINNED_DEPLOYER_RAW","epoch":0,"trustedKeys":[]}' \
     > /etc/ton-v3-mainnet-settlement/config.json
 fi
 # Upgrade previously staged configuration without overwriting pinned values.
@@ -84,8 +84,7 @@ if(config.networkGlobalId!==-239||config.mode!=='assemble-only')
   throw Error('Unexpected Mainnet settlement staging network or mode');
 let updated=false;
 for(const [key,placeholder] of [
-  ['owner','REPLACE_WITH_PINNED_DEPLOYER_RAW'],
-  ['vault','REPLACE_WITH_PINNED_MAINNET_VAULT_RAW']
+  ['owner','REPLACE_WITH_PINNED_DEPLOYER_RAW']
 ]){
   if(config[key]===undefined){config[key]=placeholder;updated=true;}
 }
@@ -95,9 +94,9 @@ if(updated){
   // Keep staging and atomically replaced files private until then.
   writeFileSync(tmp,JSON.stringify(config,null,2)+'\n',{flag:'wx',mode:0o640});
   renameSync(tmp,path);
-  console.log('Added missing owner/Vault fields to the existing Mainnet staging config; pin real addresses before production release.');
+  console.log('Added missing owner field to staged Mainnet config; pin the real deployer before production release.');
 }
-for(const key of ['marketplace','owner','vault']){
+for(const key of ['marketplace','owner']){
   if(typeof config[key]!=='string'||!/^0:[0-9a-f]{64}$/.test(config[key]))
     console.log('Mainnet deployment binding still required: '+key);
 }
@@ -126,8 +125,8 @@ chown ton-v3-mainnet-relay:ton-v3-mainnet-relay /etc/ton-v3-mainnet-relay/public
 chmod 0600 /etc/ton-v3-mainnet-relay/public-keys.json
 systemctl daemon-reload
 echo "S09 production relay and assembly units staged. Neither is enabled or running."
-echo "Pin distinct Mainnet Marketplace, owner wallet and Vault raw addresses in config.json; the submission adapter checks all three before any transaction."
+echo "Pin the Mainnet Marketplace and authorized owner raw addresses. Per-order Vault addresses are read from Marketplace on chain before settlement."
 echo "Configure independently pinned public keys, unique secrets, operator-signed policy and ready markers before activation."
 echo "No private signer seeds should ever be placed on this relay/assembly account."
-echo "Read-only order progress publishing is optional until release; a released settlement worker requires Supabase progress publishing, TONCenter Vault observation and both production approval flags."
+echo "Read-only progress publishing is optional until release; a released worker requires Supabase progress publishing, TONCenter per-order Marketplace/Vault lookups and both production approval flags."
 echo "Never enable Mainnet settlement submission before S09 acceptance and on-chain finality checks."
