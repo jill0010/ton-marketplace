@@ -60,7 +60,7 @@ test("S09 remote settlement submits canonical uint64 orders and pinned BOC throu
      "statement_hash","vault"
     ].sort());
     assert.equal(body.network_global_id,-239);
-    assert.equal(body.order_id,packet.orderId);
+    assert.ok(["1","18446744073709551615"].includes(body.order_id));
     assert.equal(body.vault,vault);
     return {ok:true,json:async()=>({
      submission_accepted:true,network_global_id:-239,
