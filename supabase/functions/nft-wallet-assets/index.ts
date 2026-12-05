@@ -22,6 +22,8 @@ type TonCenterNft = {
   init?: boolean;
   on_sale?: boolean;
   content?: Record<string, unknown>;
+  code_hash?: string;
+  collection?: { address?: string; code_hash?: string; collection_content?: Record<string, unknown> };
 };
 
 type TonCenterNftResponse = {
@@ -139,15 +141,6 @@ Deno.serve(async (request: Request) => {
       (allowlist ?? []) as AllowlistRow[],
     );
 
-    if (allowedCollections.size === 0) {
-      return jsonResponse({
-        success: true,
-        items: [],
-        truncated: false,
-        message: "No verified official Telegram NFT collections are enabled",
-      });
-    }
-
     const collected: TonCenterNft[] = [];
     const collectedMetadata: Record<string, AddressMetadata> = {};
     const collectedAddressBook: Record<string, AddressBookEntry> = {};
@@ -254,7 +247,19 @@ Deno.serve(async (request: Request) => {
       const content = nft.content ?? {};
       // All production escrow collections must be enabled in the server-side
       // allowlist. Fragment metadata alone never authorizes NFT custody.
-      const assetType = allowedCollections.get(collectionAddress);
+      const authorizedType = allowedCollections.get(collectionAddress);
+      // Discovery is read-only. Matching code and canonical metadata are
+      // signals, not proof of official collection identity or custody approval.
+      const giftUri = getString(content.uri);
+      const collectionUri = getString(nft.collection?.collection_content?.uri);
+      const slug = giftUri?.match(/^https:\/\/nft\.fragment\.com\/gift\/([a-z0-9]+)-[0-9]+\.json$/)?.[1];
+      const discoveredGift = !authorizedType && Boolean(slug) &&
+        collectionUri === `https://nft.fragment.com/collection/${slug}.json` &&
+        nft.code_hash === "MNzX1bb89ZaMJ5Hh4xrXMvJnLymG4daXDrA8yiLSMlE=" &&
+        nft.collection?.code_hash === "iEEMIg+CIYFmgmnOg+ucwNOznCGZnItV3gM2CiDnwoI=" &&
+        nft.collection?.address?.toLowerCase() === collectionAddress.toLowerCase() &&
+        isOfficialFragmentGift(content, itemInfo, itemMetadata, collectionMetadata);
+      const assetType = authorizedType ?? (discoveredGift ? "gift" : undefined);
       if (!assetType) continue;
       if (assetType === "gift" &&
           !isOfficialFragmentGift(content, itemInfo, itemMetadata, collectionMetadata)) {
@@ -286,6 +291,8 @@ Deno.serve(async (request: Request) => {
         collection_address: collectionAddress,
         item_index: itemIndex,
         type: assetType,
+        collection_authorized: authorizedType === assetType,
+        verification_status: authorizedType ? "allowlisted" : "discovered_unverified",
         name,
         description,
         image_url: imageUrl,
