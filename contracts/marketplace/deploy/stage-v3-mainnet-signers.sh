@@ -17,6 +17,17 @@ for index in 0 1 2; do
   fi
   install -d -o root -g "$account" -m 0750 "/etc/$account"
 done
+# S09 production proof fanout: settlement owns the four immutable proof
+# inboxes; all three signers receive read-only access via a supplementary
+# group. Signer seeds and signing policies remain private to each signer.
+test "$(id -u ton-v3-mainnet-settlement)" != 0
+install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0750 /var/lib/ton-v3-mainnet-settlement
+install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0750 /var/lib/ton-v3-mainnet-settlement/evidence
+for index in 0 1 2; do
+  usermod -aG ton-v3-mainnet-settlement "ton-v3-mainnet-signer-$index"
+  install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0750 "/var/lib/ton-v3-mainnet-settlement/evidence/signer-$index"
+done
+install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0750 /var/lib/ton-v3-mainnet-settlement/evidence/submitter
 # Reuse the verified 3/3 Mainnet public key pins and independent existing relay
 # tokens; only signer-i's token is copied to signer-i's own runtime environment.
 # No administrator token or private seed ever reaches a signer client.
@@ -106,4 +117,5 @@ install -m 0644 contracts/marketplace/deploy/systemd/ton-v3-mainnet-signer@.serv
 systemctl daemon-reload
 echo "S09: three Mainnet validator review clients staged, disabled and not started."
 echo "Existing Mainnet relay, order observer and Testnet signer services were not modified."
-echo "Mainnet signing remains disabled until evidence supply, pinned verifier configuration, keys and production release are ready."
+echo "Mainnet evidence handoff directories staged; no proofs generated, signatures or broadcasts performed."
+echo "Mainnet signing remains disabled until chain evidence, per-order policy, keys and production release are ready."
