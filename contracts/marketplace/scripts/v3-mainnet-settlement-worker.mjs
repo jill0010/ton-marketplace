@@ -533,7 +533,7 @@ export async function synchronizeMainnetSettlementCycle({
  });
  const pending=listProgress();
  if(!Array.isArray(pending))throw Error("Invalid Mainnet order progress batch");
- let submitted=0,submissionUncertain=0;
+ let submitted=0,submissionUncertain=0,expiredPrepared=0;
  if(submitPrepared!==null){
   // Order-level durable locks inside the submitter prevent repeats across
   // restarts; only a previously prepared quorum is eligible for submission.
@@ -553,8 +553,15 @@ export async function synchronizeMainnetSettlementCycle({
      console.error("Mainnet settlement submission requires reconciliation: no verified observation");
     }
    }catch(error){
-    submissionUncertain++;
-    console.error("Mainnet settlement submission needs reconciliation:",error.message);
+    // Expired, never-sent statements are not ambiguous wallet submissions.
+    // Keep the durable order lock: changing the classification never retries.
+    if(/expires too soon|expired|validity/i.test(String(error?.message))){
+     expiredPrepared++;
+     console.error("Mainnet prepared order expired without submission:",error.message);
+    }else{
+     submissionUncertain++;
+     console.error("Mainnet settlement submission needs reconciliation:",error.message);
+    }
    }
   }
  }
@@ -590,7 +597,7 @@ export async function synchronizeMainnetSettlementCycle({
    }
   }
  }
- return Object.freeze({...assembly,submitted,submissionUncertain,
+ return Object.freeze({...assembly,submitted,submissionUncertain,expiredPrepared,
   recovered,recoveryUncertain,progressPublished:published,progressDelayed:delayed,
   orderProgress:snapshots,mayBroadcast:false});
 }
