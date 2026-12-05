@@ -73,6 +73,16 @@ export async function enqueueMainnetReviewTask({
     bound.marketplace!==task.marketplace||bound.vault!==task.vault||
     bound.orderId!==task.orderId)
   throw Error("Mainnet order Vault not corroborated on Marketplace");
+ // Recheck validity immediately before handing the candidate to the
+ // resident relay. Marketplace lookup can be slow; stale statements must not
+ // occupy the signing queue even if they were fresh at the start of the scan.
+ const enqueueTime=Math.floor(Date.now()/1000);
+ if(enqueueTime>now+30){
+  const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,enqueueTime);
+  if(fresh.statementHash!==task.statementHash||
+     BigInt(fresh.expiresAt)<=BigInt(enqueueTime+120))
+   throw Error("Mainnet candidate expired while resolving Marketplace order");
+ }
  const response=await fetcher("http://127.0.0.1:8788/tasks",{
   method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},
   body:JSON.stringify({statementBoc:task.statementBoc,statementHash:task.statementHash}),
