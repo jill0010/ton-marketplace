@@ -78,6 +78,32 @@ test("S09 Mainnet producer resolves live Marketplace order Vault before relay en
   })}),/mismatched/);
 });
 
+test("S09 Mainnet producer prioritizes numeric chain order IDs",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"v3-mainnet-producer-order-"));
+ try{
+  const orderIds=["10","2","11"];
+  for(const orderId of orderIds)
+   writeFileSync(join(dir,orderId+".json"),JSON.stringify({
+    kind:"mainnet-settlement-candidate/v1",fields:{...fields,orderId}
+   }),{mode:0o600});
+  const policy={networkGlobalId:-239,mode:"mainnet-order-task-producer",
+   marketplace,epoch:1,orders:Object.fromEntries(orderIds.map(orderId=>[
+    orderId,{...expected,orderId}
+   ]))};
+  const seen=[];
+  const result=await processMainnetSettlementInbox({
+   inbox:dir,policy,config,token,resolveOrderVault:resolver,now,
+   enqueue:async ({fields})=>{
+    seen.push(fields.orderId);
+    return {orderId:fields.orderId,networkGlobalId:-239,
+     id:"aa".repeat(32),duplicate:false,maySign:false,mayBroadcast:false};
+   }
+  });
+  assert.deepEqual(seen,["2","10","11"]);
+  assert.equal(result.every(item=>item.queued),true);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test("S09 current worker inbox reads pinned order candidates without granting signatures",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"v3-mainnet-producer-"));
  try{
