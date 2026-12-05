@@ -383,6 +383,21 @@ test("S09 counts only an explicitly observed Mainnet receipt and awaits submitte
    submitPrepared:async hash=>{
     calls++;
     assert.equal(hash,id);
+    const prepared=snapshots()[0];
+    assert.equal(prepared.stage,"prepared_only");
+    const record=JSON.parse(readFileSync(join(dir,hash+".json"),"utf8"));
+    const checked=inspectMainnetPreparedRecord(record,config,now);
+    const prefix=join(dir,"order-"+checked.orderKey);
+    writeFileSync(prefix+".submitting",JSON.stringify({
+     networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
+     orderId:checked.orderId,statementHash:hash,
+     stage:"uncertain-submission",mayBroadcast:false
+    }),{flag:"wx",mode:0o600});
+    writeFileSync(prefix+".vault-observed.json",JSON.stringify({
+     networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
+     orderId:checked.orderId,statementHash:hash,stage:"vault-observed-unfinalized",
+     masterchainFinalized:false
+    }),{flag:"wx",mode:0o600});
     return {networkGlobalId:-239,statementHash:hash,submitted:true,masterchainFinalized:false};
    }
   });
@@ -695,5 +710,26 @@ test("S09 released Mainnet submitter rejects missing observer before any wallet 
    releaseApproved:true,executor:()=>{calls++;return "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED";}
   }),/requires configured Vault observer/);
   assert.equal(calls,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 worker rejects unpersisted Mainnet receipt as a confirmed submission",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-false-submission-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const snapshots=()=>listMainnetSettlementProgress(dir,{config,now:()=>now});
+  const result=await synchronizeMainnetSettlementCycle({
+   config,relayCall,saveRecord:store,prepareRecord:hash=>queue.prepare(hash),
+   now,listProgress:snapshots,releaseApproved:true,
+   submitPrepared:async hash=>({
+    networkGlobalId:-239,statementHash:hash,submitted:true,masterchainFinalized:false
+   })
+  });
+  assert.equal(result.submitted,0);
+  assert.equal(result.submissionUncertain,1);
+  assert.equal(result.orderProgress[0].stage,"prepared_only");
+  assert.equal(result.orderProgress[0].finalized,false);
+  assert.equal(result.mayBroadcast,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
