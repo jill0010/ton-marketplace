@@ -218,7 +218,8 @@ export function assertMainnetSignerRuntimeReady(config){
  if(config?.networkGlobalId!==-239||
     !["mainnet-review-only","mainnet-signing"].includes(config?.mode))
   throw Error("Invalid Mainnet signer runtime identity");
- assertMainnetSignerRuntimeReady(config);
+ if(config.mode!=="mainnet-review-only")
+  throw Error("MAINNET_SIGNER_NATIVE_PROOF_VERIFIER_NOT_CONFIGURED");
  return Object.freeze({networkGlobalId:-239,mode:config.mode,
   signingEnabled:false,maySign:false,mayBroadcast:false});
 }
@@ -242,8 +243,7 @@ async function main(){
  // The native Mainnet chain verifier is not yet deployed. A signing-mode
  // configuration cannot silently run as read-only or accept relay booleans.
  // Reject before polling or accessing any signing key material.
- if(config.mode!=="mainnet-review-only")
-  throw Error("MAINNET_SIGNER_NATIVE_PROOF_VERIFIER_NOT_CONFIGURED");
+ assertMainnetSignerRuntimeReady(config);
  const policyPath=directory+"/orders.json";
  const token=process.env.V3_MAINNET_SIGNER_RELAY_TOKEN;
  const apiKey=process.env.TONCENTER_MAINNET_API_KEY;
