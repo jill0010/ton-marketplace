@@ -769,13 +769,13 @@ test("S09 Mainnet submitter cannot send without independently authenticated tran
   const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
   queue.prepare(id);
   const executable=join(dir,"acton");
-  writeFileSync(executable,"#!/bin/sh\\nexit 0\\n",{mode:0o700});
+  writeFileSync(executable,"#!/bin/sh\nexit 0\n",{mode:0o700});
   chmodSync(executable,0o700);
   const params={...config,mode:"mainnet-submit",owner:"0:"+"99".repeat(32)};
   let attempted=0,evidenceChecks=0;
   const args={
    config:params,actonBinary:executable,authorizedSender:params.owner,
-   releaseApproved:true,now:()=>now,
+   releaseApproved:true,now:()=>now,currentTime:()=>now,
    resolveOrderVault:async identity=>({...identity,matched:true}),
    observeVault:async()=>{throw Error("Vault observer must not run");},
    executor:()=>{attempted++;throw Error("wallet should not run");}
@@ -813,7 +813,7 @@ test("S09 Mainnet submitter never treats Acton stdout alone as Vault confirmatio
   let executions=0;
   const submit=createMainnetSettlementSubmitter(dir,{
    config:params,actonBinary:executable,authorizedSender:sender,
-   releaseApproved:true,now:()=>now,
+   releaseApproved:true,now:()=>now,currentTime:()=>now,
    resolveOrderVault:async identity=>({...identity,matched:true}),
    verifyMainnetEvidence:async identity=>({...identity,masterchainProofVerified:true,
     shardTransactionIncluded:true,currentVaultStateAuthenticated:true,
@@ -850,7 +850,7 @@ test("S09 Mainnet submitter records unfinalized Vault status only after read-onl
   let observations=0;
   const submit=createMainnetSettlementSubmitter(dir,{
    config:params,actonBinary:executable,authorizedSender:params.owner,
-   releaseApproved:true,now:()=>now,
+   releaseApproved:true,now:()=>now,currentTime:()=>now,
    resolveOrderVault:async identity=>({...identity,matched:true}),
    verifyMainnetEvidence:async identity=>({...identity,masterchainProofVerified:true,
     shardTransactionIncluded:true,currentVaultStateAuthenticated:true,
