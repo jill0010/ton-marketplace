@@ -124,18 +124,19 @@ SERVICES = [
 ]
 
 
-def rebind_unused_legacy():
+def rebind_unused_legacy(preflight=False):
     import subprocess
     if os.geteuid() != 0:
         raise PermissionError('Root required to replace Mainnet configuration')
-    for service in SERVICES:
-        status = subprocess.run(['systemctl', 'is-active', '--quiet', service], check=False)
-        if status.returncode == 0:
-            raise RuntimeError('Mainnet service still active; stop first: ' + service)
-    for service in SERVICES:
-        status = subprocess.run(['systemctl', 'is-enabled', '--quiet', service], check=False)
-        if status.returncode == 0:
-            raise RuntimeError('Mainnet service is enabled; disable it before rebinding: ' + service)
+    if not preflight:
+        for service in SERVICES:
+            status = subprocess.run(['systemctl', 'is-active', '--quiet', service], check=False)
+            if status.returncode == 0:
+                raise RuntimeError('Mainnet service still active; stop first: ' + service)
+        for service in SERVICES:
+            status = subprocess.run(['systemctl', 'is-enabled', '--quiet', service], check=False)
+            if status.returncode == 0:
+                raise RuntimeError('Mainnet service is enabled; disable it before rebinding: ' + service)
     inspected = []
     for path in CONFIG_FILES:
         if not path.exists() or path.is_symlink():
@@ -170,6 +171,10 @@ def rebind_unused_legacy():
             for name in files:
                 raise RuntimeError('Persisted Mainnet state exists; manual assessment required: ' +
                                    str(Path(folder) / name))
+    if preflight:
+        print('S09 unused-legacy preflight passed: empty policies and no persisted order evidence.')
+        print('No files, services, keys or transactions were changed.')
+        return
     # Only after every preflight passes do we create immutable backups.
     import shutil
     backup = Path('/root/ton-v3-mainnet-pre-replacement-backup')
@@ -206,12 +211,15 @@ def main():
     action.add_argument('--check-only', action='store_true', help='validate pinned identities, no writes')
     action.add_argument('--stage', action='store_true', help='write isolated inactive config, requires root')
     action.add_argument('--replace-unused-legacy', action='store_true', help='rebind stopped, empty Mainnet services after backup')
+    action.add_argument('--preflight-unused-legacy', action='store_true', help='check old service state without stopping or writing')
     args = parser.parse_args()
     document = candidate()
     print('S09 pinned Mainnet Marketplace:', document['identities']['marketplace'])
     print('S09 candidate signing and checkout flags: all disabled')
     if args.replace_unused_legacy:
         rebind_unused_legacy()
+    elif args.preflight_unused_legacy:
+        rebind_unused_legacy(preflight=True)
     elif args.stage:
         stage(document)
     else:
