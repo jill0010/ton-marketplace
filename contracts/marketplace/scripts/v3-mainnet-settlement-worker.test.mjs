@@ -817,7 +817,7 @@ test("S09 Mainnet submitter never treats Acton stdout alone as Vault confirmatio
    resolveOrderVault:async identity=>({...identity,matched:true}),
    verifyMainnetEvidence:async identity=>({...identity,masterchainProofVerified:true,
     shardTransactionIncluded:true,currentVaultStateAuthenticated:true,
-    statementReceiptsBound:true,maySign:false,mayBroadcast:false}),
+    statementReceiptsBound:true,actionPreimageVerified:true,maySign:false,mayBroadcast:false}),
    executor:()=>{executions++;return "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED";},
    observeVault:async identity=>({...identity,
     vaultStatus:2,vaultPrincipal:identity.principal,
@@ -854,7 +854,7 @@ test("S09 Mainnet submitter records unfinalized Vault status only after read-onl
    resolveOrderVault:async identity=>({...identity,matched:true}),
    verifyMainnetEvidence:async identity=>({...identity,masterchainProofVerified:true,
     shardTransactionIncluded:true,currentVaultStateAuthenticated:true,
-    statementReceiptsBound:true,maySign:false,mayBroadcast:false}),
+    statementReceiptsBound:true,actionPreimageVerified:true,maySign:false,mayBroadcast:false}),
    executor:()=> "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED",
    observeVault:async identity=>{
     observations++;
@@ -871,6 +871,35 @@ test("S09 Mainnet submitter records unfinalized Vault status only after read-onl
   assert.equal(observations,1);
   assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now})[0].stage,
    "vault_observed_unfinalized");
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 refuses wallet execution if statement expires during slow Mainnet proof",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-send-expiry-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  assert.equal((await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now})).prepared,1);
+  queue.prepare(id);
+  const executable=join(dir,"acton");
+  writeFileSync(executable,"#!/bin/sh\\nexit 0\\n",{mode:0o700});
+  chmodSync(executable,0o700);
+  const params={...config,mode:"mainnet-submit",owner:"0:"+"99".repeat(32)};
+  let executed=0;
+  const submit=createMainnetSettlementSubmitter(dir,{
+   config:params,actonBinary:executable,authorizedSender:params.owner,
+   releaseApproved:true,now:()=>now,currentTime:()=>now+3600,
+   resolveOrderVault:async identity=>({...identity,matched:true}),
+   verifyMainnetEvidence:async identity=>({...identity,
+    masterchainProofVerified:true,shardTransactionIncluded:true,
+    currentVaultStateAuthenticated:true,statementReceiptsBound:true,
+    actionPreimageVerified:true,maySign:false,mayBroadcast:false}),
+   executor:()=>{executed++;throw Error("Expired proof must never reach wallet");},
+   observeVault:async()=>{throw Error("Vault observer must not run");}
+  });
+  await assert.rejects(submit(id),/outside short testnet validity window|expired before wallet execution/i);
+  assert.equal(executed,0);
+  assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now})[0].stage,"prepared_only");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
