@@ -4,9 +4,10 @@ import {randomBytes} from "node:crypto";
 import {mkdtempSync,readFileSync,rmSync,writeFileSync,chmodSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {Address,beginCell} from "@ton/core";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
-import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,assertMainnetSettlementProductionRelease,createMainnetProgressPublisher,createMainnetVaultSettlementObserver,recoverMainnetUncertainSettlement,listMainnetSettlementProgress,synchronizeMainnetSettlementCycle} from "./v3-mainnet-settlement-worker.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,createMainnetOrderVaultResolver,assertMainnetSettlementProductionRelease,createMainnetProgressPublisher,createMainnetVaultSettlementObserver,recoverMainnetUncertainSettlement,listMainnetSettlementProgress,synchronizeMainnetSettlementCycle} from "./v3-mainnet-settlement-worker.mjs";
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
@@ -639,6 +640,60 @@ test("S09 expired prepared Mainnet statement is not reported as a wallet submiss
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+test("S09 Mainnet Marketplace getter resolves canonical per-order Vault",async()=>{
+ const vault="0:"+"22".repeat(32);
+ const boc=beginCell().storeAddress(Address.parse(vault)).endCell().toBoc().toString("base64");
+ const calls=[];
+ const lookup=createMainnetOrderVaultResolver({apiKey:"key-"+"x".repeat(32),
+  fetcher:async(url,options)=>{
+   calls.push({url,body:JSON.parse(options.body)});
+   return {ok:true,json:async()=>({exit_code:0,stack:[{type:"slice",value:boc}]})};
+  }
+ });
+ const input={networkGlobalId:-239,marketplace,orderId:"2",vault};
+ assert.deepEqual(await lookup(input),{...input,matched:true});
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].url,"https://toncenter.com/api/v3/runGetMethod");
+ assert.deepEqual(calls[0].body,{address:marketplace,method:"marketplaceReserveVaultV3",
+  stack:[{type:"num",value:"2"}]});
+ await assert.rejects(lookup({...input,vault:"0:"+"99".repeat(32)}),/differs/);
+ await assert.rejects(lookup({...input,networkGlobalId:-3}),/Unpinned/);
+ await assert.rejects(lookup({...input,orderId:"18446744073709551616"}),/Unpinned/);
+ const invalid=createMainnetOrderVaultResolver({apiKey:"key-"+"x".repeat(32),
+  fetcher:async()=>({ok:true,json:async()=>({exit_code:0,stack:[{type:"num",value:"0"}]})})});
+ await assert.rejects(invalid(input),/Invalid/);
+});
+
+test("S09 submitter checks order Vault before wallet execution and irreversible lock",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-vault-binding-reject-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  queue.prepare(id);
+  const binary=join(dir,"acton");
+  writeFileSync(binary,"#!/bin/sh\nexit 0\n",{mode:0o700});
+  chmodSync(binary,0o700);
+  let executed=0;
+  const production={...config,mode:"mainnet-submit",owner:"0:"+"99".repeat(32),
+   vault:"0:"+"ff".repeat(32)};
+  const submit=createMainnetSettlementSubmitter(dir,{
+   config:production,actonBinary:binary,authorizedSender:production.owner,
+   releaseApproved:true,now:()=>now,
+   resolveOrderVault:async identity=>({...identity,matched:false}),
+   observeVault:async()=>{throw Error("observer must not run");},
+   executor:()=>{executed++;return "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED";}
+  });
+  await assert.rejects(submit(id),/binding not verified/);
+  assert.equal(executed,0);
+  assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now})[0].stage,"prepared_only");
+  assert.throws(()=>createMainnetSettlementSubmitter(dir,{
+   config:production,actonBinary:binary,authorizedSender:production.owner,
+   releaseApproved:true,observeVault:async()=>{}
+  }),/requires live per-order/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test("S09 Mainnet submitter never treats Acton stdout alone as Vault confirmation",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"mainnet-submit-observation-"));
  try{
@@ -656,6 +711,7 @@ test("S09 Mainnet submitter never treats Acton stdout alone as Vault confirmatio
   const submit=createMainnetSettlementSubmitter(dir,{
    config:params,actonBinary:executable,authorizedSender:sender,
    releaseApproved:true,now:()=>now,
+   resolveOrderVault:async identity=>({...identity,matched:true}),
    executor:()=>{executions++;return "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED";},
    observeVault:async identity=>({...identity,
     vaultStatus:2,vaultPrincipal:identity.principal,
@@ -689,6 +745,7 @@ test("S09 Mainnet submitter records unfinalized Vault status only after read-onl
   const submit=createMainnetSettlementSubmitter(dir,{
    config:params,actonBinary:executable,authorizedSender:params.owner,
    releaseApproved:true,now:()=>now,
+   resolveOrderVault:async identity=>({...identity,matched:true}),
    executor:()=> "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED",
    observeVault:async identity=>{
     observations++;
