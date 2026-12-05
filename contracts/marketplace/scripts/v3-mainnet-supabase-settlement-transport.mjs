@@ -1,0 +1,74 @@
+// S09: authenticated, mainnet-only transport to a dedicated Supabase signing service.
+// This module never reads or exports a wallet mnemonic and never assumes that
+// an HTTP acknowledgement proves the Vault settled on-chain.
+import {readFileSync,lstatSync} from "node:fs";
+import {isAbsolute} from "node:path";
+const raw=/^0:[0-9a-f]{64}$/;
+const hash=/^[0-9a-f]{64}$/;
+const decimal=/^[1-9][0-9]{0,19}$/;
+const base64=/^[A-Za-z0-9+/]+={0,2}$/;
+const HOST="qmvvlkierfiogituccbo.supabase.co";
+const PATH="/functions/v1/v3-mainnet-settlement-sign";
+export function createS09SupabaseSettlementTransport({
+ endpoint,tokenFile,authorizedSender,fetcher=fetch
+}={}){
+ let url;
+ try{url=new URL(endpoint)}catch{throw Error("Invalid S09 Supabase signing endpoint")}
+ if(url.protocol!=="https:"||url.hostname!==HOST||url.pathname!==PATH||
+    url.port||url.username||url.password||url.search||url.hash)
+  throw Error("S09 Supabase signing endpoint not pinned");
+ if(!isAbsolute(tokenFile??"")||!/\/etc\/ton-v3-mainnet-/.test(tokenFile)||
+    !raw.test(authorizedSender??"")||typeof fetcher!=="function")
+  throw Error("S09 signing transport configuration incomplete");
+ const stat=lstatSync(tokenFile);
+ if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o077)!==0||
+    stat.size<33||stat.size>512)
+  throw Error("Unsafe S09 signing transport token");
+ const token=readFileSync(tokenFile,"utf8").trim();
+ if(token.length<32||token.length>256||/\s/.test(token))
+  throw Error("Invalid S09 signing transport token");
+ return async record=>{
+  if(record?.networkGlobalId!==-239||
+     record.orderId!=="1"||
+     !raw.test(record.marketplace??"")||
+     !raw.test(record.vault??"")||
+     record.authorizedSender!==authorizedSender||
+     !hash.test(record.statementHash??"")||
+     ![record.statementBoc,record.signatureBundleBoc,record.bodyBoc].every(
+       cell=>typeof cell==="string"&&cell.length>8&&cell.length<32768&&base64.test(cell)
+     ))
+    throw Error("Unpinned S09 Supabase settlement request");
+  const response=await fetcher(url.href,{
+   method:"POST",
+   headers:{
+    authorization:"Bearer "+token,
+    "content-type":"application/json",
+    "cache-control":"no-store"
+   },
+   body:JSON.stringify({
+    network_global_id:-239,
+    order_id:record.orderId,
+    marketplace:record.marketplace,
+    vault:record.vault,
+    authorized_sender:record.authorizedSender,
+    statement_hash:record.statementHash,
+    statement_boc:record.statementBoc,
+    signature_bundle_boc:record.signatureBundleBoc,
+    settlement_body_boc:record.bodyBoc
+   }),
+   redirect:"error",
+   signal:AbortSignal.timeout(30000)
+  });
+  if(!response?.ok)throw Error("S09 Supabase settlement submission rejected");
+  const receipt=await response.json();
+  if(receipt?.submission_accepted!==true||
+     receipt.network_global_id!==-239||
+     receipt.order_id!=="1"||
+     receipt.statement_hash!==record.statementHash||
+     receipt.vault!==record.vault||
+     receipt.masterchain_finalized!==false)
+    throw Error("S09 Supabase settlement receipt identity mismatch");
+  // Submission acknowledgement never confers finality or unlocks retries.
+  return Object.freeze({submissionAccepted:true,masterchainFinalized:false});
+ };
+}
