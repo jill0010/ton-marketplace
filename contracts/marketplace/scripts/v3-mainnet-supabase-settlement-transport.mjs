@@ -27,7 +27,7 @@ export function createS09SupabaseSettlementTransport({
  const token=readFileSync(tokenFile,"utf8").trim();
  if(token.length<32||token.length>256||/\s/.test(token))
   throw Error("Invalid S09 signing transport token");
- return async record=>{
+ const submit=async record=>{
   if(record?.networkGlobalId!==-239||
      typeof record.orderId!=="string"||!decimal.test(record.orderId)||
      BigInt(record.orderId)>0xffff_ffff_ffff_ffffn||
@@ -72,4 +72,25 @@ export function createS09SupabaseSettlementTransport({
   // Submission acknowledgement never confers finality or unlocks retries.
   return Object.freeze({submissionAccepted:true,masterchainFinalized:false});
  };
+ // Authenticated read-only gate check: no valid settlement payload or wallet
+ // signing. Worker must call it BEFORE making an irreversible local lock.
+ submit.preflight=async()=>{
+  const response=await fetcher(url.href,{
+   method:"POST",
+   headers:{
+    authorization:"Bearer "+token,
+    "content-type":"application/json",
+    "cache-control":"no-store"
+   },
+   body:JSON.stringify({wallet_gate_probe:true}),
+   redirect:"error",signal:AbortSignal.timeout(30000)
+  });
+  if(!response?.ok)throw Error("S09 wallet gate preflight unavailable");
+  const result=await response.json();
+  if(typeof result?.wallet_available!=="boolean"||
+     result.transaction_submitted!==false)
+   throw Error("Invalid S09 wallet gate preflight response");
+  return result.wallet_available;
+ };
+ return submit;
 }
