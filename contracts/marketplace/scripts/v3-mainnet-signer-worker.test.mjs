@@ -276,3 +276,19 @@ test("S09 production signer key is never read unless full release and proof runt
   assert.throws(()=>readPrivateMainnetSignerSeed(file),/unsafe permissions/);
  }finally{rmSync(directory,{recursive:true,force:true});}
 });
+
+// Restriction applies before any signer key can be used.
+test("S09 Mainnet acceptance worker can never silently extend signing to order two",async()=>{
+ const signingConfig={...config,mode:"mainnet-signing"};
+ const signingPolicy={...policy,mode:"mainnet-order-signing"};
+ let seedAccesses=0;
+ await assert.rejects(submitVerifiedMainnetSignerPacket({
+  task,config:signingConfig,policy:signingPolicy,index:0,
+  token:"a".repeat(48),resolveOrderVault:resolver,
+  restrictedOrderId:"1",now,currentTime:()=>now,
+  verifyMainnetEvidence:async()=>{throw Error("Proof must not be read");},
+  loadSeed:async()=>{seedAccesses++;return "ab".repeat(32);},
+  fetcher:async()=>{throw Error("Network must not be called");}
+ }),/outside single-order acceptance/);
+ assert.equal(seedAccesses,0);
+});

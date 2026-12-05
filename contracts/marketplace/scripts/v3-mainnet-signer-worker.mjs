@@ -87,7 +87,7 @@ export async function reviewMainnetSignerTask({
 // The release is incomplete until the native Mainnet verifier is wired.
 export async function submitVerifiedMainnetSignerPacket({
  task,config,policy,index,token,resolveOrderVault,
- verifyMainnetEvidence,loadSeed,fetcher=fetch,
+ verifyMainnetEvidence,loadSeed,fetcher=fetch,restrictedOrderId=null,
  now=Math.floor(Date.now()/1000),currentTime=()=>Math.floor(Date.now()/1000)
 }={}){
  if(config?.mode!=="mainnet-signing"||
@@ -101,6 +101,8 @@ export async function submitVerifiedMainnetSignerPacket({
  const review=await reviewMainnetSignerTask({
   task,config,policy,index,resolveOrderVault,now
  });
+ if(restrictedOrderId!==null && (restrictedOrderId!=="1"||review.orderId!==restrictedOrderId))
+  throw Error("S09 signer cannot sign an order outside single-order acceptance");
  const statement=inspectNetworkStatementBoc(task.statementBoc,-239,now);
  const expected=Object.freeze({
   networkGlobalId:-239,statementHash:statement.statementHash,
@@ -163,7 +165,7 @@ export async function pollMainnetSignerOnce({
  index,config,policy,token,resolveOrderVault,
  verifyMainnetEvidence=null,loadSeed=null,
  fetcher=fetch,now=Math.floor(Date.now()/1000),
- currentTime=()=>Math.floor(Date.now()/1000)
+ currentTime=()=>Math.floor(Date.now()/1000),restrictedOrderId=null
 }={}){
  if(!Number.isInteger(index)||index<0||index>2||
     typeof token!=="string"||token.length<32||token.length>256||
@@ -196,7 +198,7 @@ export async function pollMainnetSignerOnce({
    if(config.mode==="mainnet-signing"){
     const signed=await submitVerifiedMainnetSignerPacket({
      task,config,policy,index,token,resolveOrderVault,
-     verifyMainnetEvidence,loadSeed,fetcher,now,currentTime
+     verifyMainnetEvidence,loadSeed,fetcher,now,currentTime,restrictedOrderId
     });
     results.push({orderId:signed.orderId,statementHash:signed.statementHash,
      reviewed:true,signed:true,maySign:false,mayBroadcast:false});
@@ -270,9 +272,13 @@ async function main(){
  let verifyMainnetEvidence=null,loadSeed=null;
  if(config.mode==="mainnet-signing"){
   const env=process.env;
+  const globallyApproved=env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true"&&
+    env.V3_MAINNET_RELEASE_APPROVED==="true";
+  const singleOrderApproved=env.V3_MAINNET_S09_SINGLE_ORDER_SIGNING_APPROVED==="true"&&
+    env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_ENABLED==="true"&&
+    env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY==="true";
   if(env.V3_MAINNET_SIGNER_SIGNING_APPROVED!=="true"||
-     env.V3_MAINNET_S09_ACCEPTANCE_PASSED!=="true"||
-     env.V3_MAINNET_RELEASE_APPROVED!=="true"||
+     (!globallyApproved&&!singleOrderApproved)||
      env.V3_MAINNET_NATIVE_EVIDENCE_ENABLED!=="true")
    throw Error("Mainnet signer production release not approved");
   const seedFile=directory+"/seed.hex";
@@ -319,9 +325,12 @@ async function main(){
    // add a newly verified order without restarting all three validators;
    // an unsafe or malformed update fails closed for this poll.
    const policy=readPrivateMainnetSignerConfig(policyPath);
+   const globallyApproved=process.env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true"&&
+     process.env.V3_MAINNET_RELEASE_APPROVED==="true";
+   const restrictedOrderId=config.mode==="mainnet-signing"&&!globallyApproved?"1":null;
    const result=await pollMainnetSignerOnce({
     index,config,policy,token,resolveOrderVault,
-    verifyMainnetEvidence,loadSeed
+    verifyMainnetEvidence,loadSeed,restrictedOrderId
    });
    console.log(JSON.stringify({networkGlobalId:-239,index,
     mode:config.mode,checked:result.checked,reviewed:result.reviewed,

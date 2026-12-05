@@ -277,7 +277,7 @@ export function createMainnetOrderVaultResolver({apiKey,fetcher=fetch}={}){
 export function createMainnetSettlementSubmitter(out,{
  config,actonBinary,authorizedSender,releaseApproved=false,
  executor=execFileSync,observeVault=null,resolveOrderVault=null,
- verifyMainnetEvidence=null,now=()=>Math.floor(Date.now()/1000),
+ verifyMainnetEvidence=null,restrictedOrderId=null,now=()=>Math.floor(Date.now()/1000),
  currentTime=()=>Math.floor(Date.now()/1000)
 }={}){
  privateMainnetStoreDirectory(out);
@@ -310,6 +310,10 @@ export function createMainnetSettlementSubmitter(out,{
   const checked=inspectMainnetPreparedRecord(record,{...config,mode:"assemble-only"},now());
   if(checked.statementHash!==statementHash||checked.marketplace!==config.marketplace)
    throw Error("S09 Mainnet submission identity mismatch");
+  // S09 acceptance broadcasts only the first verified on-chain order.
+  if(restrictedOrderId!==null &&
+     (restrictedOrderId!=="1"||checked.orderId!==restrictedOrderId))
+   throw Error("S09 single-order settlement cannot submit another order");
   const lockPath=join(out,"order-"+checked.orderKey+".preparing");
   const lockStat=lstatSync(lockPath);
   if(!lockStat.isFile()||lockStat.isSymbolicLink()||(lockStat.mode&0o022)!==0||lockStat.size>8192)
@@ -617,8 +621,10 @@ export function createMainnetProgressPublisher({
 export async function synchronizeMainnetSettlementCycle({
  config,relayCall,saveRecord,prepareRecord,
  listProgress,publishProgress,submitPrepared=null,recoverUncertain=null,
- releaseApproved=false,now=Math.floor(Date.now()/1000)
+ releaseApproved=false,restrictedOrderId=null,now=Math.floor(Date.now()/1000)
 }={}){
+ if(restrictedOrderId!==null&&restrictedOrderId!=="1")
+  throw Error("Invalid S09 acceptance settlement order restriction");
  if(typeof listProgress!=="function")throw Error("Mainnet progress snapshot required");
  if(publishProgress!==null&&publishProgress!==undefined&&typeof publishProgress!=="function")
   throw Error("Invalid Mainnet progress publisher");
@@ -654,6 +660,7 @@ export async function synchronizeMainnetSettlementCycle({
   // Order-level durable locks inside the submitter prevent repeats across
   // restarts; only a previously prepared quorum is eligible for submission.
   for(const progress of pending){
+   if(restrictedOrderId!==null && progress?.orderId!==restrictedOrderId)continue;
    if(progress?.stage!=="prepared_only")continue;
    // Historical snapshots remain visible, but expired statements cannot be sent.
    // Actual submission independently re-checks the same expiry and order lock.
@@ -832,11 +839,15 @@ export function createMainnetRecordStore(out){
 export function assertMainnetSettlementProductionRelease({
  settlementSubmitApproved=false,s09AcceptancePassed=false,
  mainnetReleaseApproved=false,progressPublisherReady=false,
- vaultObserverReady=false
+ vaultObserverReady=false,s09SingleOrderSettlementApproved=false,
+ restrictedOrderId=null
 }={}){
  if(settlementSubmitApproved!==true)return false;
- if(s09AcceptancePassed!==true||mainnetReleaseApproved!==true)
-  throw Error("Mainnet settlement submission requires S09 acceptance and production release");
+ const globallyApproved=s09AcceptancePassed===true&&mainnetReleaseApproved===true;
+ const singleOrderApproved=s09SingleOrderSettlementApproved===true&&
+   restrictedOrderId==="1"&&s09AcceptancePassed!==true;
+ if(!globallyApproved&&!singleOrderApproved)
+  throw Error("Mainnet settlement submission requires S09 acceptance or restricted one-order approval");
  if(progressPublisherReady!==true)
   throw Error("Mainnet settlement submission requires Supabase order progress synchronization");
  if(vaultObserverReady!==true)
@@ -866,6 +877,11 @@ async function main(){
  // a pinned sender, and the existing immutable per-order submission locks.
  // A partially configured release always fails closed before polling.
  const settlementRelease=env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED==="true";
+ const globallyApproved=env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true" &&
+   env.V3_MAINNET_RELEASE_APPROVED==="true";
+ const scopedApproved=env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_ENABLED==="true" &&
+   env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY==="true";
+ const restrictedOrderId=!globallyApproved&&scopedApproved?"1":null;
  if(!settlementRelease&&env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!==undefined&&
     env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!=="false")
   throw Error("Invalid Mainnet settlement release flag");
@@ -900,7 +916,9 @@ async function main(){
   s09AcceptancePassed:env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true",
   mainnetReleaseApproved:env.V3_MAINNET_RELEASE_APPROVED==="true",
   progressPublisherReady:publishProgress!==null,
-  vaultObserverReady:mainnetVaultObserver!==null
+  vaultObserverReady:mainnetVaultObserver!==null,
+  s09SingleOrderSettlementApproved:scopedApproved,
+  restrictedOrderId
  });
  // The same locally authenticated evidence path is recomputed by the
  // three signers and again by the submitter before creating a wallet lock.
@@ -923,7 +941,7 @@ async function main(){
   actonBinary:env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
   observeVault:mainnetVaultObserver,resolveOrderVault:mainnetOrderVaultResolver,
-  verifyMainnetEvidence,releaseApproved:true
+  verifyMainnetEvidence,releaseApproved:true,restrictedOrderId
  }):null;
  const recoverUncertain=mainnetVaultObserver?
   (hash=>recoverMainnetUncertainSettlement(out,{
@@ -1024,7 +1042,7 @@ async function main(){
     config,relayCall,saveRecord:store,prepareRecord:id=>queue.prepare(id),
     listProgress:()=>listMainnetSettlementProgress(out,{config}),
     publishProgress,submitPrepared,recoverUncertain,
-    releaseApproved:settlementRelease
+    releaseApproved:settlementRelease,restrictedOrderId
    });
    console.log(JSON.stringify({networkGlobalId:-239,...result,
     orders:result.orderProgress,taskProducer}));

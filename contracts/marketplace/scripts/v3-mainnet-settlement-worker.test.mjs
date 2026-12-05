@@ -945,6 +945,22 @@ test("S09 worker rejects unpersisted Mainnet receipt as a confirmed submission",
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+test("S09 single-order settlement keeps full production gate closed",()=>{
+ const scoped={settlementSubmitApproved:true,s09AcceptancePassed:false,
+  mainnetReleaseApproved:false,s09SingleOrderSettlementApproved:true,
+  restrictedOrderId:"1",progressPublisherReady:true,vaultObserverReady:true};
+ assert.equal(assertMainnetSettlementProductionRelease(scoped),true);
+ assert.throws(()=>assertMainnetSettlementProductionRelease({
+  ...scoped,restrictedOrderId:"2"
+ }),/single-order approval/);
+ assert.throws(()=>assertMainnetSettlementProductionRelease({
+  ...scoped,s09SingleOrderSettlementApproved:false
+ }),/single-order approval/);
+ assert.throws(()=>assertMainnetSettlementProductionRelease({
+  ...scoped,progressPublisherReady:false
+ }),/progress synchronization/);
+});
+
 test("S09 production Mainnet settlement requires acceptance and buyer order synchronization",()=>{
  const ready={settlementSubmitApproved:true,s09AcceptancePassed:true,
   mainnetReleaseApproved:true,progressPublisherReady:true,vaultObserverReady:true};
