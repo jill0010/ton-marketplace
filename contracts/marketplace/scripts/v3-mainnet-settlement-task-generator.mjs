@@ -2,7 +2,7 @@
 // Input facts come from a separately pinned operator order policy, never
 // from the relay or a customer's unsigned request. This only enqueues tasks;
 // each validator must independently authenticate chain evidence before signing.
-import {readFileSync,readdirSync,lstatSync,writeFileSync,openSync,closeSync,unlinkSync,chmodSync} from "node:fs";
+import {readFileSync,readdirSync,lstatSync,writeFileSync,openSync,closeSync,unlinkSync,chmodSync,renameSync} from "node:fs";
 import {resolve,isAbsolute} from "node:path";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {prepareIndependentSettlement} from "./v3-independent-settlement.mjs";
@@ -201,31 +201,48 @@ export function distributeMainnetSettlementEvidence({
        !process.getgroups?.().includes(stat.gid)))
    throw Error("Unsafe Mainnet evidence directory");
   const path=resolve(dir,task.statementHash+".json");
-  let existing=false;
+  let existing=false,refresh=false;
   try{
    const st=lstatSync(path);
    if(!st.isFile()||st.isSymbolicLink()||
       (st.mode&0o007)!==0||(st.mode&0o030)!==0||
-      st.size>128*1024*1024||
-      readFileSync(path,"utf8")!==raw)
-    throw Error("Conflicting Mainnet evidence already staged");
-   existing=true;
+      st.size>128*1024*1024)
+    throw Error("Unsafe Mainnet evidence already staged");
+   const oldBytes=readFileSync(path,"utf8");
+   existing=oldBytes===raw;
+   if(!existing){
+    const previous=JSON.parse(oldBytes);
+    // A current head must be refreshed during continuous 24/7 operations,
+    // but an existing immutable historical receipt/dispatch is NEVER changed.
+    const historical=value=>{
+     const {current,...pinned}=value;
+     return JSON.stringify(pinned);
+    };
+    if(historical(previous)!==historical(record))
+     throw Error("Conflicting Mainnet historical evidence already staged");
+    refresh=true;
+   }
   }catch(error){if(error.code!=="ENOENT")throw error;}
-  return {path,existing};
+  return {path,existing,refresh};
  });
- const created=[];
+ const created=[],staging=[];
  try{
   for(const item of outputs){
    if(item.existing)continue;
-   const fd=openSync(item.path,"wx",0o600);
+   const target=item.refresh?
+    item.path+".refresh-"+process.pid:item.path;
+   const fd=openSync(target,"wx",0o600);
+   staging.push(target);
    try{writeFileSync(fd,raw);}finally{closeSync(fd);}
-   // umask 0077 applies to production services. Restore read-only access
-   // to the pre-approved settlement evidence group after content is complete.
-   chmodSync(item.path,0o640);
-   created.push(item.path);
+   // The isolated signers may read complete bytes but never write them.
+   chmodSync(target,0o640);
+   if(item.refresh)renameSync(target,item.path);
+   else created.push(item.path);
+   staging.pop();
   }
  }catch(error){
-  for(const path of created)unlinkSync(path);
+  for(const path of staging)try{unlinkSync(path);}catch{}
+  for(const path of created)try{unlinkSync(path);}catch{}
   throw error;
  }
  return Object.freeze({networkGlobalId:-239,orderId:task.orderId,
