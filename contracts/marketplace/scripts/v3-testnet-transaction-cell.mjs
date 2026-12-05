@@ -6,7 +6,12 @@ import {Cell,loadTransaction} from "@ton/core";
 const HASH=/^[0-9a-f]{64}$/i;
 const DEC=/^[1-9][0-9]*$/;
 
-export function assertExactTestnetTransactionCell(boc,{account,lt,hash}){
+// Exact transaction TL-B decoding is network-neutral. This verifies its
+// identity and content hash only; a Mainnet transaction is not final until
+// its containing shard block is authenticated from Masterchain.
+export function assertExactNetworkTransactionCell(boc,{account,lt,hash},networkGlobalId){
+ if(![-3,-239].includes(networkGlobalId))
+  throw Error("Unsupported transaction network");
  if(typeof account!=="string"||!/^0:[a-f0-9]{64}$/i.test(account)
     ||typeof lt!=="string"||!DEC.test(lt)||BigInt(lt)>=(1n<<64n)
     ||typeof hash!=="string"||!HASH.test(hash)||/^0+$/.test(hash))
@@ -36,10 +41,15 @@ export function assertExactTestnetTransactionCell(boc,{account,lt,hash}){
  if(transaction.address!==BigInt("0x"+cellAccount)||transaction.lt!==BigInt(lt))
    throw Error("Decoded transaction identity mismatch");
  return {
-  networkGlobalId:-3,account:account.toLowerCase(),lt,hash:hash.toLowerCase(),
+  networkGlobalId,account:account.toLowerCase(),lt,hash:hash.toLowerCase(),
   transactionCellIdentityMatches:true,
   // A valid cell hash alone proves nothing about block inclusion: the cell
   // must also be cryptographically bound to authenticated block Merkle data.
   cryptographicTransactionInclusionVerified:false,maySign:false,
  };
+}
+
+// Preserve all existing Testnet call sites and their strict network pin.
+export function assertExactTestnetTransactionCell(boc,locator){
+ return assertExactNetworkTransactionCell(boc,locator,-3);
 }
