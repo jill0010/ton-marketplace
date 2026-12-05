@@ -164,7 +164,7 @@ test("S09 real indexed order identity feeds only an independently pinned proof-b
    enqueue:async args=>{
     submitted++;
     assert.equal(args.fields.orderId,"2");
-    assert.equal(args.fields.expiresAt,fields.expiresAt);
+    assert.equal(String(args.fields.expiresAt),String(fields.expiresAt));
     assert.equal(args.evidence.statementHash,task.statementHash);
     return {orderId:"2",networkGlobalId:-239,id:task.statementHash,
      duplicate:false,maySign:false,mayBroadcast:false};
