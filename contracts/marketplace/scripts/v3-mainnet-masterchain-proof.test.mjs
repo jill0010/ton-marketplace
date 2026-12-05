@@ -10,7 +10,8 @@ import {
  MAINNET_CHECKPOINT,inspectPinnedMainnetLiteConfig,
  verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction,verifyMainnetAnchoredVaultPostState,
  mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity,
- verifyMainnetSettlementChainEvidence,createMainnetFilesystemEvidenceVerifier
+ verifyMainnetSettlementChainEvidence,createMainnetFilesystemEvidenceVerifier,
+ fetchCurrentMainnetEvidenceSnapshot
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -260,4 +261,38 @@ test("S09 local signer/submission proof loader requires private order files and 
   chmodSync(dir,0o755);
   assert.throws(()=>createMainnetFilesystemEvidenceVerifier(args),/directory must be private/);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 producer obtains fresh untrusted Mainnet Vault BOCs without granting signing",async()=>{
+ const now=1796100000,account="0:"+"22".repeat(32);
+ const mc=beginCell().storeUint(0x11ef55aa,32).endCell();
+ const bytes=mc.toBoc();
+ const block={workchain:-1,shard:"-9223372036854775808",
+  seqno:46894136,root_hash:mc.hash().toString("base64"),
+  file_hash:createHash("sha256").update(bytes).digest("base64")};
+ const shard={...block,workchain:0,seqno:1};
+ const calls=[];
+ const fetcher=async (url)=>{
+  calls.push(url);
+  const payload=url.includes("get_masterchain_info_ext")
+   ? {last:block,last_utime:now}
+   : url.includes("get_account_state")
+   ? {id:block,shardblk:shard,proof:bytes.toString("base64"),
+      state:bytes.toString("base64")}
+   : {id:block,data:bytes.toString("base64")};
+  return {ok:true,json:async()=>payload};
+ };
+ const acquired=await fetchCurrentMainnetEvidenceSnapshot({
+  account,minMasterchainSeqno:46894135,fetcher,now:()=>now
+ });
+ assert.equal(acquired.networkGlobalId,-239);
+ assert.equal(acquired.account,account);
+ assert.equal(acquired.current.masterchainBoc,bytes.toString("base64"));
+ assert.equal(acquired.current.accountBoc,bytes.toString("base64"));
+ assert.equal(acquired.maySign,false);
+ assert.equal(acquired.mayBroadcast,false);
+ assert.equal(calls.length,3);
+ await assert.rejects(fetchCurrentMainnetEvidenceSnapshot({
+  account,minMasterchainSeqno:46894137,fetcher,now:()=>now
+ }),/stale/);
 });
