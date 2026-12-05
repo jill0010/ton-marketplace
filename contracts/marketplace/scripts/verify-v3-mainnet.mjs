@@ -1,14 +1,15 @@
-// Read-only Mainnet post-deployment verification; never signs or broadcasts.
+// S09 replacement Mainnet post-deployment verification; read-only, never signs or broadcasts.
+// Identity and compiled code hashes match the pinned four-contract December 5 deployment.
 import assert from "node:assert/strict";
 import { Address, Cell } from "@ton/core";
 import { decodeV3IntegerGetter } from "./verify-v3-production-testnet-bindings.mjs";
 import { decodeAddressGetter } from "./verify-v3-testnet-bindings.mjs";
 
 const candidate = {
- marketplace: ["kQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-KSN","26627352222305905159086835524661221931333597152472415367313533650397962669720"],
- escrow: ["kQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvDIm","81598614757632845067695927561143533301816638303328283688424659201933137039160"],
- verifier: ["kQBvoIfWSPGFbISEmxNjjm6qANKi__DyQLsleSfYnnTwiHxC","48554242493581306809943871609685410612388248846918929602271324865431812983630"],
- coordinator: ["kQA9cJDiE1zSJUt25RAYPpzXALxtnHFSzwKN3kwtwJBRLhxg","44220659510891585772478722253445660487247566930339294759940906561629100657154"],
+ marketplace: ["EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v","26627352222305905159086835524661221931333597152472415367313533650397962669720"],
+ escrow: ["EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx","105601242692031745976852338211109620588103537574173828076619767140303197666499"],
+ verifier: ["EQAU97H2T41G3ArAk2riKfTr_JkLEaj0WIjyjpOgowmaI3IK","48554242493581306809943871609685410612388248846918929602271324865431812983630"],
+ coordinator: ["EQDgXxyXS4Rlr4NEaRWAT-RjSEq0ltXreXtEreR7Z7s4oSGs","44220659510891585772478722253445660487247566930339294759940906561629100657154"],
 };
 const raw = value => Address.parse(value).toRawString();
 const owner = raw("UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-");
