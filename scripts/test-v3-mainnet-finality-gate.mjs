@@ -1,19 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import ts from "typescript";
+import {stripTypeScriptTypes} from "node:module";
 
 // Exercise the real, dependency-free Deno/TS finality boundary in Node's
 // offline safety gate. This does NOT manufacture or authenticate TON proofs.
 const path=new URL("../supabase/functions/_shared/marketplace-v3-mainnet-finality-gate.ts",import.meta.url);
 const source=readFileSync(path,"utf8");
-const compiled=ts.transpileModule(source,{
- compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022},
- reportDiagnostics:true
-});
-assert.equal(compiled.diagnostics?.filter(x=>x.category===ts.DiagnosticCategory.Error).length??0,0);
+const stripped=stripTypeScriptTypes(source,{mode:"strip"});
 const {inspectV3MainnetFinalityReceiptSet:inspect}=await import(
- "data:text/javascript;base64,"+Buffer.from(compiled.outputText).toString("base64")
+ "data:text/javascript;base64,"+Buffer.from(stripped).toString("base64")
 );
 
 const identity={
