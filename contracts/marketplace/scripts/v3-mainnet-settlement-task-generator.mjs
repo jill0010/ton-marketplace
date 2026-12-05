@@ -123,7 +123,13 @@ export async function enqueueMainnetReviewTask({
        snapshot.transactionLt!==evidence[part]?.transactionLt)
      throw Error("Mainnet historical proof source mismatches pinned "+part);
    }
-   record={...record,dispatch,receipt};
+   // Transport-only markers are not part of the signed proof schema.
+   // Retain the independently pinned transaction locators and the original
+   // C5/receipt preimages; never let RPC response metadata overwrite them.
+   const {networkGlobalId:dn,account:da,maySign:ds,mayBroadcast:db,...dispatchProof}=dispatch;
+   const {networkGlobalId:rn,account:ra,maySign:rs,mayBroadcast:rb,...receiptProof}=receipt;
+   record={...record,dispatch:{...evidence.dispatch,...dispatchProof},
+    receipt:{...evidence.receipt,...receiptProof}};
   }
   if(acquireCurrentEvidence!==null){
    if(typeof acquireCurrentEvidence!=="function")
