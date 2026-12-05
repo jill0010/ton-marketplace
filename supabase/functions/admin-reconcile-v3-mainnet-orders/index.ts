@@ -2,6 +2,7 @@ import { Address, Cell } from "npm:@ton/core@0.63.1";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { reconcileV3MainnetPurchaseObservation } from "../_shared/marketplace-v3-mainnet-payment-reconciliation.ts";
 import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-getter.ts";
+import { verifyMainnetOrderVaultBinding } from "../_shared/marketplace-v3-mainnet-vault-binding.mjs";
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78";
 const ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "http://localhost:5173"]);
@@ -119,14 +120,6 @@ Deno.serve(async req => {
           !["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"].includes(String(stage))) {
         return response(origin, 400, { success: false, error: "Invalid Mainnet settlement progress" });
       }
-      // Use a scoped operator token only for progress mirroring, never chain
-      // settlement authorization. Reject a progress report for a different Vault.
-      const configuredVault = Deno.env.get("V3_MAINNET_VAULT_ADDRESS");
-      if (!configuredVault || !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configuredVault) ||
-          Address.parseFriendly(configuredVault).isTestOnly ||
-          Address.parse(configuredVault).toRawString().toLowerCase() !== vault) {
-        return response(origin, 503, { success: false, error: "Pinned Mainnet Vault mismatch" });
-      }
       const { data: order, error: orderError } = await admin
         .from("marketplace_v3_mainnet_orders")
         .select("id,chain_order_id,network_global_id,marketplace_raw,payment_state,settlement_state")
@@ -142,6 +135,29 @@ Deno.serve(async req => {
       if (exact !== orderId ||
           !["observed","finalized"].includes(String(order.payment_state))) {
         return response(origin, 409, { success: false, error: "Payment evidence not yet indexed" });
+      }
+      // Marketplace owns each order's Vault. The old global
+      // V3_MAINNET_VAULT_ADDRESS check blocked legitimate later orders.
+      // Query the current on-chain order binding before accepting a worker
+      // progress report. This read-only check is NOT settlement finality.
+      try {
+        await verifyMainnetOrderVaultBinding({
+          marketplace, orderId, vault: vault as string, apiKey: key,
+          decodeAddress: (boc: string) => {
+            const slice = Cell.fromBase64(boc).beginParse();
+            const address = slice.loadAddress();
+            if (!address || slice.remainingBits !== 0 || slice.remainingRefs !== 0) {
+              throw Error("Invalid Mainnet bound Vault address slice");
+            }
+            return address.toRawString().toLowerCase();
+          },
+        });
+      } catch (error) {
+        // Fail closed: neither a forged worker report nor an RPC outage
+        // can advance the buyer-facing settlement projection.
+        return response(origin, 409, {
+          success: false, error: "Mainnet order Vault binding not verified",
+        });
       }
       const { data: previous, error: previousError } = await admin
         .from("marketplace_v3_mainnet_settlement_progress")
