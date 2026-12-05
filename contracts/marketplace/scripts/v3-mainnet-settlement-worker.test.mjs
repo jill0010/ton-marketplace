@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {randomBytes} from "node:crypto";
+import {randomBytes,createHash} from "node:crypto";
 import {mkdtempSync,readFileSync,rmSync,writeFileSync,chmodSync,existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -327,7 +327,7 @@ test("S09 locked Mainnet order still recovers during a signer relay outage witho
   const initial=listMainnetSettlementProgress(dir,{config,now:()=>now});
   assert.equal(initial.length,1);
   assert.equal(initial[0].stage,"prepared_only");
-  const orderKey=initial[0].orderKey;
+  const orderKey=createHash("sha256").update(JSON.stringify([-239,marketplace,"0:"+"22".repeat(32),"2"])).digest("hex");
   writeFileSync(join(dir,"order-"+orderKey+".submitting"),JSON.stringify({
    networkGlobalId:-239,marketplace,vault:"0:"+"22".repeat(32),orderId:"2",
    statementHash:id,startedAt:Date.now(),stage:"uncertain-submission",
