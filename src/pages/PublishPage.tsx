@@ -377,7 +377,7 @@ export function PublishPage() {
           // was never accepted. If either counter advanced, never reuse IDs.
           const { data: latest, error: stateError } = await anonymousSupabase.functions.invoke(
             "marketplace-v2-state",
-            { body: { action: "next-listing-ids" } },
+            { body: { action: "next-listing-ids", item_address: current.asset.address, wallet_address: current.sellerWallet } },
           );
           assertActive();
           if (
@@ -640,7 +640,7 @@ export function PublishPage() {
       await ensureAnonymousSession();
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
         "marketplace-v2-state",
-        { body: { action: "next-listing-ids" } },
+        { body: { action: "next-listing-ids", item_address: selectedAsset.address, wallet_address: sellerWallet } },
       );
       if (stateError) throw new Error(state?.error || stateError.message || "Unable to read Marketplace V2 state");
       if (state?.success !== true || typeof state.marketplace_address !== "string" ||

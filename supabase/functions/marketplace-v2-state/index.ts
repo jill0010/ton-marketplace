@@ -173,8 +173,25 @@ async function runGetMethod(
   return parseNumericStackValue(values[0]);
 }
 
+// Allow this user-authorized S09 Mainnet acceptance listing without opening
+// the general listing switch to other sellers or collectibles. The seller
+// must still pass TON Proof and sign the on-chain listing and NFT transfer.
+const S09_ACCEPTANCE_NFT = Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76");
+const S09_ACCEPTANCE_SELLER = Address.parse("UQAsLzF9uxcIAmTDx_tX7OslYMBZpH8lR4hpoh5PD8ac39T_");
+
+function isS09AcceptanceListing(body: Record<string, unknown>): boolean {
+  try {
+    return typeof body.item_address === "string" &&
+      typeof body.wallet_address === "string" &&
+      Address.parse(body.item_address).equals(S09_ACCEPTANCE_NFT) &&
+      Address.parse(body.wallet_address).equals(S09_ACCEPTANCE_SELLER);
+  } catch {
+    return false;
+  }
+}
+
 // The public listing API MUST never fall back to a legacy V2 address.
-function listingConfiguration() {
+function listingConfiguration(body: Record<string, unknown>) {
   const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
   if (!configured || !Address.parse(configured).equals(V3_MAINNET_MARKETPLACE)) {
     throw new Error("S09 V3 Mainnet Marketplace binding is missing or mismatched");
@@ -182,7 +199,7 @@ function listingConfiguration() {
   return {
     marketplace: V3_MAINNET_MARKETPLACE.toString({ testOnly: false, bounceable: true }),
     escrow: V3_MAINNET_ESCROW.toString({ testOnly: false, bounceable: true }),
-    enabled: Deno.env.get("V3_MAINNET_LISTING_ENABLED") === "true",
+    enabled: Deno.env.get("V3_MAINNET_LISTING_ENABLED") === "true" || isS09AcceptanceListing(body),
   };
 }
 
@@ -201,7 +218,7 @@ Deno.serve(async (request: Request) => {
     }
 
     if (body.action === "next-listing-ids") {
-      const config = listingConfiguration();
+      const config = listingConfiguration(body);
       const { marketplace, escrow } = config;
       const [
         nextProductId,
@@ -238,7 +255,7 @@ Deno.serve(async (request: Request) => {
     }
 
     if (body.action === "escrow-registration") {
-      const config = listingConfiguration();
+      const config = listingConfiguration(body);
       const { escrow } = config;
       if (
         typeof body.query_id !== "string" ||
