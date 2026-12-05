@@ -1,11 +1,12 @@
 import test from "node:test";
+import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import assert from "node:assert/strict";
 import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {
  MAINNET_CHECKPOINT,inspectPinnedMainnetLiteConfig,
- verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction
+ verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction,verifyMainnetAnchoredVaultPostState
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -65,5 +66,45 @@ test("S09 mainnet proof reader rejects fake/unpinned Lite Client before evidence
    transactionLt:"2",transactionHash:"33".repeat(32),
    shardBlock:"invalid",shardBytes:Buffer.from("fake")
   }),/Exact pinned Mainnet transaction BOC identity required/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet Vault post-state requires exact authenticated dispatch and private policy; never claims freshness",()=>{
+ const time=1796100000;
+ const input={
+  schemaVersion:2,networkGlobalId:-239,marketplace:"0:"+"11".repeat(32),
+  vault:"0:"+"22".repeat(32),buyer:"0:"+"33".repeat(32),
+  orderId:2,principal:"200000000",operationId:1,queryId:1,
+  dispatchTransactionHash:"44".repeat(32),
+  dispatchMessageHash:"55".repeat(32),
+  dispatchTemplateHash:"88".repeat(32),
+  receiptTransactionHash:"66".repeat(32),
+  receiptMessageHash:"77".repeat(32),
+  masterchainSeqno:100,expiresAt:time+300,epoch:1
+ };
+ const statementBoc=buildV3SettlementStatement(input).toBoc().toString("base64");
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-vault-poststate-"));
+ try{
+  const binary=join(dir,"lite-client"),file=join(dir,"mainnet-global.json");
+  writeFileSync(binary,"UNTRUSTED MOCK BINARY",{mode:0o700});
+  writeFileSync(file,JSON.stringify(config()),{mode:0o600});
+  const args={binary,config:file,masterchainBlock:"invalid",
+   masterchainBytes:Buffer.from("invalid"),shardBlock:"invalid",shardBytes:Buffer.from("invalid"),
+   accountProofBytes:Buffer.from("invalid"),accountBoc:Buffer.from("invalid"),
+   statementBoc,transactionLt:"123",transactionHash:input.dispatchTransactionHash,
+   expectedCodeHash:"aa".repeat(32),now:time,
+   policy:{owner:"0:"+"aa".repeat(32),fundingSource:"0:"+"bb".repeat(32),
+    marketplace:input.marketplace,verifier:"0:"+"cc".repeat(32)}
+  };
+  assert.throws(()=>verifyMainnetAnchoredVaultPostState(args),/Untrusted Mainnet Lite Client executable/);
+  assert.throws(()=>verifyMainnetAnchoredVaultPostState({...args,
+    transactionHash:input.receiptTransactionHash}),/Exact Mainnet Vault statement/);
+  assert.throws(()=>verifyMainnetAnchoredVaultPostState({...args,
+    accountProofBytes:undefined}),/Exact Mainnet Vault statement/);
+  assert.throws(()=>verifyMainnetAnchoredVaultPostState({...args,
+    policy:undefined}),/Exact Mainnet Vault statement/);
+  const testnet=buildV3SettlementStatement({...input,networkGlobalId:-3}).toBoc().toString("base64");
+  assert.throws(()=>verifyMainnetAnchoredVaultPostState({...args,
+    statementBoc:testnet}),/Statement network mismatch/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
