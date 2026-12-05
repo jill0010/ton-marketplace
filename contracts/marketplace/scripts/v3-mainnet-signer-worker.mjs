@@ -156,6 +156,7 @@ export async function submitVerifiedMainnetSignerPacket({
 
 export async function pollMainnetSignerOnce({
  index,config,policy,token,resolveOrderVault,
+ verifyMainnetEvidence=null,loadSeed=null,
  fetcher=fetch,now=Math.floor(Date.now()/1000)
 }={}){
  if(!Number.isInteger(index)||index<0||index>2||
@@ -163,10 +164,14 @@ export async function pollMainnetSignerOnce({
     token.startsWith("REPLACE_")||typeof fetcher!=="function")
   throw Error("Mainnet signer index and independent relay token required");
  // Validate the local identity before contacting the relay.
- if(config?.mode!=="mainnet-review-only"||
+ if(!["mainnet-review-only","mainnet-signing"].includes(config?.mode)||
     config.networkGlobalId!==-239||config.signerIndex!==index||
-    policy?.networkGlobalId!==-239||policy.signerIndex!==index)
-  throw Error("Mainnet signer may only operate in review-only mode");
+    policy?.networkGlobalId!==-239||policy.signerIndex!==index||
+    policy.mode!==(config.mode==="mainnet-signing"?"mainnet-order-signing":"mainnet-order-review-only"))
+  throw Error("Mainnet signer mode and independent policy mismatch");
+ if(config.mode==="mainnet-signing"&&
+    (typeof verifyMainnetEvidence!=="function"||typeof loadSeed!=="function"))
+  throw Error("Mainnet signing cannot poll without independently authenticated proof and private key provider");
  const res=await fetcher("http://127.0.0.1:8788/tasks",{
   method:"GET",headers:{authorization:"Bearer "+token,
    accept:"application/json"},redirect:"error",
@@ -182,18 +187,28 @@ export async function pollMainnetSignerOnce({
    if(!HEX.test(task?.id??"")||seen.has(task.id))
     throw Error("Invalid or duplicate Mainnet signer task");
    seen.add(task.id);
-   const reviewed=await reviewMainnetSignerTask({
-    task,config,policy,index,resolveOrderVault,now
-   });
-   results.push({orderId:reviewed.orderId,statementHash:reviewed.statementHash,
-    reviewed:true,signed:false,maySign:false,mayBroadcast:false});
+   if(config.mode==="mainnet-signing"){
+    const signed=await submitVerifiedMainnetSignerPacket({
+     task,config,policy,index,token,resolveOrderVault,
+     verifyMainnetEvidence,loadSeed,fetcher,now
+    });
+    results.push({orderId:signed.orderId,statementHash:signed.statementHash,
+     reviewed:true,signed:true,maySign:false,mayBroadcast:false});
+   }else{
+    const reviewed=await reviewMainnetSignerTask({
+     task,config,policy,index,resolveOrderVault,now
+    });
+    results.push({orderId:reviewed.orderId,statementHash:reviewed.statementHash,
+     reviewed:true,signed:false,maySign:false,mayBroadcast:false});
+   }
   }catch(error){
    results.push({id:typeof task?.id==="string"?task.id:null,
     reviewed:false,signed:false,error:error.message});
   }
  }
  return Object.freeze({networkGlobalId:-239,index,checked:results.length,
-  reviewed:results.filter(r=>r.reviewed).length,signed:0,
+  reviewed:results.filter(r=>r.reviewed).length,
+  signed:results.filter(r=>r.signed===true).length,
   results,maySign:false,mayBroadcast:false});
 }
 export function readPrivateMainnetSignerConfig(path){
