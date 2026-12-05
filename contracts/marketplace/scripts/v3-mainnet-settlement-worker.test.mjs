@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
-import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,createMainnetProgressPublisher,createMainnetVaultSettlementObserver,recoverMainnetUncertainSettlement,listMainnetSettlementProgress,synchronizeMainnetSettlementCycle} from "./v3-mainnet-settlement-worker.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,assertMainnetSettlementProductionRelease,createMainnetProgressPublisher,createMainnetVaultSettlementObserver,recoverMainnetUncertainSettlement,listMainnetSettlementProgress,synchronizeMainnetSettlementCycle} from "./v3-mainnet-settlement-worker.mjs";
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
@@ -732,4 +732,20 @@ test("S09 worker rejects unpersisted Mainnet receipt as a confirmed submission",
   assert.equal(result.orderProgress[0].finalized,false);
   assert.equal(result.mayBroadcast,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 production Mainnet settlement requires acceptance and buyer order synchronization",()=>{
+ const ready={settlementSubmitApproved:true,s09AcceptancePassed:true,
+  mainnetReleaseApproved:true,progressPublisherReady:true,vaultObserverReady:true};
+ assert.equal(assertMainnetSettlementProductionRelease(ready),true);
+ assert.equal(assertMainnetSettlementProductionRelease({
+  ...ready,settlementSubmitApproved:false
+ }),false);
+ for(const field of ["s09AcceptancePassed","mainnetReleaseApproved",
+  "progressPublisherReady","vaultObserverReady"]){
+  assert.throws(()=>assertMainnetSettlementProductionRelease({
+   ...ready,[field]:false
+  }),/Mainnet settlement submission requires/);
+ }
+ assert.equal(assertMainnetSettlementProductionRelease(),false);
 });
