@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Address,beginCell,Dictionary} from "@ton/core";
-import {inspectVaultStorage} from "./v3-testnet-vault-state.mjs";
+import {inspectVaultStorage,inspectNetworkVaultStorage} from "./v3-testnet-vault-state.mjs";
 const addr=n=>"0:"+n.repeat(64);
 const owner=addr("a"),fundingSource=addr("b"),marketplace=addr("1"),verifier=addr("c"),buyer=addr("3");
 const templateHash="8".repeat(64);
@@ -15,8 +15,8 @@ const code=beginCell().storeUint(0x12345678,32).endCell();
 const expectedCodeHash=code.hash().toString("hex");
 function vaultData({status=2,operationId=1n,queryId=1n,principal=200000000n,
  inFlight=200000000n,available=0n,paid=0n,active=0n,retryCount=0,
- buyerAddress=buyer,marketplaceAddress=marketplace,consumed=false}={}){
- const funding=beginCell().storeAddress(Address.parse(fundingSource)).storeAddress(Address.parse(marketplaceAddress)).storeInt(-3,32).endCell();
+ buyerAddress=buyer,marketplaceAddress=marketplace,consumed=false,networkGlobalId=-3}={}){
+ const funding=beginCell().storeAddress(Address.parse(fundingSource)).storeAddress(Address.parse(marketplaceAddress)).storeInt(networkGlobalId,32).endCell();
  const parties=beginCell().storeAddress(Address.parse(verifier)).storeAddress(Address.parse(buyerAddress)).endCell();
  const order=beginCell().storeUint(10,64).storeUint(1,256).endCell();
  const identity=beginCell().storeRef(funding).storeRef(parties).storeRef(order).endCell();
@@ -48,4 +48,23 @@ test("consumed, bounced, paid, pending, shortfall or insufficient reserve never 
   vaultData({inFlight:100000000n}),vaultData({available:1n}),
   vaultData({paid:1n}),vaultData({retryCount:2})
  ])assert.throws(()=>inspect(data),/not eligible/);
+});
+
+test("S09 mainnet Vault storage must match the statement network and every immutable order identity",()=>{
+ const mainnetStatement={...statement,networkGlobalId:-239};
+ const valid={code,data:vaultData({networkGlobalId:-239}),
+  expectedCodeHash,statement:mainnetStatement,policy,networkGlobalId:-239};
+ const result=inspectNetworkVaultStorage(valid);
+ assert.equal(result.networkGlobalId,-239);
+ assert.equal(result.storageMatched,true);
+ assert.equal(result.authenticatedAccountState,false);
+ assert.equal(result.maySign,false);
+ for(const bad of [
+  {...valid,networkGlobalId:-3},
+  {...valid,networkGlobalId:0},
+  {...valid,data:vaultData({networkGlobalId:-3})},
+  {...valid,statement:{...mainnetStatement,networkGlobalId:-3}},
+  {...valid,statement:{...mainnetStatement,orderId:"11"}}
+ ])assert.throws(()=>inspectNetworkVaultStorage(bad));
+ assert.throws(()=>inspectVaultStorage(valid),/Vault deployment identity mismatch/);
 });
