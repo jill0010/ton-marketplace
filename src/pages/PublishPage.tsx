@@ -483,7 +483,10 @@ export function PublishPage() {
       if (!assets.some(a=>Address.parse(a.address).equals(Address.parse(pending.asset.address)) && a.collection_authorized === true)) throw new Error("原 NFT 不在已验证卖家钱包资产列表中。");
       if (!window.confirm("确认将 "+pending.asset.name+" 转入主网托管，售价 "+pending.price+" TON，任何买家均可购买。附带 0.2 TON 执行费用。是否继续？")) return;
       persistPendingListing({...pending,transferAttemptedAt:Date.now()});
-      await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:pending.sellerWallet,messages:[{address:pending.asset.address,amount:MARKETPLACE_V2_NFT_TRANSFER_MESSAGE_VALUE.toString(),payload:buildNftEscrowTransferPayload(BigInt(pending.queryId),pending.escrowAddress,pending.sellerWallet)}]});
+      try { await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:pending.sellerWallet,messages:[{address:Address.parse(pending.asset.address).toString({bounceable:true,testOnly:false}),amount:MARKETPLACE_V2_NFT_TRANSFER_MESSAGE_VALUE.toString(),payload:buildNftEscrowTransferPayload(BigInt(pending.queryId),pending.escrowAddress,pending.sellerWallet)}]}); } catch(e) {
+        if (e instanceof Error && e.message.includes("SendTransactionRequest validation failed: Wrong 'address' format in message at index 0")) persistPendingListing({...pending,transferAttemptedAt:undefined});
+        throw e;
+      }
       setRegistrationStatus("托管交易已请求。请点击继续核对并同步商品，不要重复发送。");
     } catch(e) {
       setPublishError(e instanceof Error ? e.message : "托管恢复失败");
