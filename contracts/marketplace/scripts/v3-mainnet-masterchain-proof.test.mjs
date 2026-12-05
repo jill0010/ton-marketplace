@@ -1,12 +1,15 @@
 import test from "node:test";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
+import {beginCell,storeShardIdent} from "@ton/core";
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {
  MAINNET_CHECKPOINT,inspectPinnedMainnetLiteConfig,
- verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction,verifyMainnetAnchoredVaultPostState
+ verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction,verifyMainnetAnchoredVaultPostState,
+ mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -106,5 +109,77 @@ test("S09 Mainnet Vault post-state requires exact authenticated dispatch and pri
   const testnet=buildV3SettlementStatement({...input,networkGlobalId:-3}).toBoc().toString("base64");
   assert.throws(()=>verifyMainnetAnchoredVaultPostState({...args,
     statementBoc:testnet}),/Statement network mismatch/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet current head uses the BlockInfo timestamp, not a relay freshness flag",()=>{
+ const genUtime=1796100000,seqno=46894135;
+ const info=beginCell().storeUint(0x9bc7a987,32).storeUint(0,32)
+  .storeBit(false).storeUint(0,7).storeUint(0,8).storeUint(seqno,32)
+  .storeUint(0,32).store(storeShardIdent({
+   shardPrefixBits:0,workchainId:-1,shardPrefix:0n
+  })).storeUint(genUtime,32).endCell();
+ const block=beginCell().storeUint(0x11ef55aa,32).storeInt(-239,32)
+  .storeRef(info).storeRef(beginCell().endCell())
+  .storeRef(beginCell().endCell()).storeRef(beginCell().endCell()).endCell();
+ const bytes=block.toBoc();
+ const id="(-1,8000000000000000,"+seqno+"):"+
+  block.hash().toString("hex")+":"+
+  createHash("sha256").update(bytes).digest("hex");
+ assert.equal(mainnetMasterchainBlockTime(bytes,id),genUtime);
+ assert.throws(()=>mainnetMasterchainBlockTime(bytes,id.replace(
+  "46894135","46894136")),/height mismatch/);
+ const testnet=beginCell().storeUint(0x11ef55aa,32).storeInt(-3,32)
+  .storeRef(info).storeRef(beginCell().endCell())
+  .storeRef(beginCell().endCell()).storeRef(beginCell().endCell()).endCell();
+ assert.throws(()=>mainnetMasterchainBlockTime(testnet.toBoc(),id),/Wrong Mainnet/);
+});
+
+test("S09 current Vault continuity cannot use forged history or arbitrary network flags",()=>{
+ const time=1796100000;
+ const statement=buildV3SettlementStatement({
+  schemaVersion:2,networkGlobalId:-239,
+  marketplace:"0:"+"11".repeat(32),vault:"0:"+"22".repeat(32),
+  buyer:"0:"+"33".repeat(32),orderId:2,principal:"200000000",
+  operationId:1,queryId:1,dispatchTransactionHash:"44".repeat(32),
+  dispatchMessageHash:"55".repeat(32),dispatchTemplateHash:"88".repeat(32),
+  receiptTransactionHash:"66".repeat(32),receiptMessageHash:"77".repeat(32),
+  masterchainSeqno:46894135,expiresAt:time+300,epoch:1
+ });
+ const statementBoc=statement.toBoc().toString("base64");
+ const history={
+  networkGlobalId:-239,statementHash:statement.hash().toString("hex"),
+  marketplace:"0:"+"11".repeat(32),vault:"0:"+"22".repeat(32),
+  orderId:"2",masterchainProofVerified:true,
+  vaultHistoricalStateAuthenticated:true,accountMerklePathVerified:true,
+  vaultStorageMatched:true,authenticatedPostStateHash:"aa".repeat(32),
+  transactionHash:"44".repeat(32),transactionLt:"123",
+  masterchainBlock:"(-1,8000000000000000,46894135):"+"aa".repeat(32)+":"+"bb".repeat(32),
+  maySign:false,mayBroadcast:false
+ };
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-current-vault-"));
+ try{
+  const binary=join(dir,"lite-client"),file=join(dir,"global.json");
+  writeFileSync(binary,"UNTRUSTED",{mode:0o700});
+  writeFileSync(file,JSON.stringify(config()),{mode:0o600});
+  const args={binary,config:file,statementBoc,historical:history,
+   masterchainBlock:history.masterchainBlock,
+   masterchainBytes:Buffer.from("mc"),shardBlock:"invalid",
+   accountProofBytes:Buffer.from("proof"),accountBoc:Buffer.from("account"),
+   expectedCodeHash:"cc".repeat(32),now:time};
+  assert.throws(()=>verifyMainnetCurrentVaultContinuity(args),
+   /Untrusted Mainnet Lite Client executable/);
+  assert.throws(()=>verifyMainnetCurrentVaultContinuity({
+   ...args,historical:{...history,networkGlobalId:-3}
+  }),/Same-order authenticated Mainnet historical/);
+  assert.throws(()=>verifyMainnetCurrentVaultContinuity({
+   ...args,historical:{...history,authenticatedPostStateHash:undefined}
+  }),/Same-order authenticated Mainnet historical/);
+  assert.throws(()=>verifyMainnetCurrentVaultContinuity({
+   ...args,accountProofBytes:undefined
+  }),/Same-order authenticated Mainnet historical/);
+  assert.throws(()=>verifyMainnetCurrentVaultContinuity({
+   ...args,historical:{...history,statementHash:"ff".repeat(32)}
+  }),/Same-order authenticated Mainnet historical/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
