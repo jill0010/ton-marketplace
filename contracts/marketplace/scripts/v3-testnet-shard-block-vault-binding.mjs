@@ -5,14 +5,15 @@ import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {verifyMerkleRootCommitment} from "./v3-testnet-merkle-root-commitment.mjs";
 import {verifyVaultShardStateMerklePath} from "./v3-testnet-shard-state-account-path.mjs";
 
-export function verifyShardBlockVaultBinding({shardBlock,blockProofBoc,shardStateProofBoc,...pins}={}){
+export function verifyShardBlockVaultBinding({shardBlock,blockProofBoc,shardStateProofBoc,networkGlobalId=-3,...pins}={}){
+ if(![-3,-239].includes(networkGlobalId))throw Error("Unsupported Vault shard proof network");
  const id=parseLiteBlockId(shardBlock,0);
  const match=/^\(0,([0-9A-F]{16}),(\d+)\):([0-9A-F]{64}):[0-9A-F]{64}$/.exec(id);
  verifyMerkleRootCommitment({proofBoc:blockProofBoc,expectedRootHash:match[3].toLowerCase()});
  const block=Cell.fromBoc(Buffer.from(blockProofBoc,"base64"))[0].refs[0];
  if(block.isExotic)throw Error("Pruned Block");
  const s=block.beginParse();
- if(s.loadUint(32)!==0x11ef55aa||s.loadInt(32)!==-3)throw Error("Not a testnet Block");
+ if(s.loadUint(32)!==0x11ef55aa||s.loadInt(32)!==networkGlobalId)throw Error("Not a testnet Block");
  const info=s.loadRef();
  s.loadRef();
  const update=s.loadRef();
@@ -39,6 +40,6 @@ export function verifyShardBlockVaultBinding({shardBlock,blockProofBoc,shardStat
  const oldDepth=u.loadUint(16),newDepth=u.loadUint(16);
  const oldState=u.loadRef(),newState=u.loadRef();u.endParse();
  if(!oldHash.equals(oldState.hash(0))||!newHash.equals(newState.hash(0))||oldDepth!==oldState.depth(0)||newDepth!==newState.depth(0))throw Error("Invalid state update commitment");
- const account=verifyVaultShardStateMerklePath({...pins,shardStateProofBoc,expectedShardSeqno:Number(match[2]),expectedShardStateRootHash:newHash.toString("hex")});
- return Object.freeze({...account,shardBlock:id,blockToStateRootVerified:true,authenticatedShardBlockStateRoot:false,maySign:false,mayBroadcast:false});
+ const account=verifyVaultShardStateMerklePath({...pins,networkGlobalId,shardStateProofBoc,expectedShardSeqno:Number(match[2]),expectedShardStateRootHash:newHash.toString("hex")});
+ return Object.freeze({...account,networkGlobalId,shardBlock:id,blockToStateRootVerified:true,authenticatedShardBlockStateRoot:false,maySign:false,mayBroadcast:false});
 }
