@@ -868,17 +868,28 @@ async function main(){
   try{
    let taskProducer=null;
    if(producerEnabled){
-    const stat=lstatSync(producerPolicyPath);
-    if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o007)!==0||
-       stat.size<2||stat.size>1048576)
-     throw Error("Unsafe Mainnet order producer policy file");
-    const policy=JSON.parse(readFileSync(producerPolicyPath,"utf8"));
-    taskProducer=await processMainnetSettlementInbox({
-     inbox:producerInboxPath,policy,config,token,
-     resolveOrderVault:mainnetOrderVaultResolver
-    });
-    if(taskProducer.some(item=>item.queued!==true))
-     throw Error("Mainnet producer refused one or more unverified order candidates");
+    try{
+     const stat=lstatSync(producerPolicyPath);
+     if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o007)!==0||
+        stat.size<2||stat.size>1048576)
+      throw Error("Unsafe Mainnet order producer policy file");
+     const policy=JSON.parse(readFileSync(producerPolicyPath,"utf8"));
+     taskProducer=await processMainnetSettlementInbox({
+      inbox:producerInboxPath,policy,config,token,
+      resolveOrderVault:mainnetOrderVaultResolver
+     });
+     const rejected=taskProducer.filter(item=>item.queued!==true).length;
+     if(rejected){
+      console.error("Mainnet producer rejected "+rejected+" order candidates");
+      if(once)process.exitCode=1;
+     }
+    }catch(error){
+     // A damaged candidate inbox must never prevent the resident worker
+     // from assembling or recovering an already verified 3/3 settlement.
+     console.error("Mainnet order producer failed:",error.message);
+     taskProducer=[{queued:false,error:error.message}];
+     if(once)process.exitCode=1;
+    }
    }
    const result=await synchronizeMainnetSettlementCycle({
     config,relayCall,saveRecord:store,prepareRecord:id=>queue.prepare(id),
