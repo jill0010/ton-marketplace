@@ -29,7 +29,8 @@ export function createS09SupabaseSettlementTransport({
   throw Error("Invalid S09 signing transport token");
  return async record=>{
   if(record?.networkGlobalId!==-239||
-     record.orderId!=="1"||
+     typeof record.orderId!=="string"||!decimal.test(record.orderId)||
+     BigInt(record.orderId)>0xffff_ffff_ffff_ffffn||
      !raw.test(record.marketplace??"")||
      !raw.test(record.vault??"")||
      record.authorizedSender!==authorizedSender||
@@ -63,7 +64,7 @@ export function createS09SupabaseSettlementTransport({
   const receipt=await response.json();
   if(receipt?.submission_accepted!==true||
      receipt.network_global_id!==-239||
-     receipt.order_id!=="1"||
+     receipt.order_id!==record.orderId||
      receipt.statement_hash!==record.statementHash||
      receipt.vault!==record.vault||
      receipt.masterchain_finalized!==false)
