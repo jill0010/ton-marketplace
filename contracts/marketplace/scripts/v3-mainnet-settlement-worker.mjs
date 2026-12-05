@@ -275,7 +275,8 @@ export function createMainnetOrderVaultResolver({apiKey,fetcher=fetch}={}){
 // assembly process. Every uncertain send is locked across process restarts.
 export function createMainnetSettlementSubmitter(out,{
  config,actonBinary,authorizedSender,releaseApproved=false,
- executor=execFileSync,observeVault=null,resolveOrderVault=null,now=()=>Math.floor(Date.now()/1000)
+ executor=execFileSync,observeVault=null,resolveOrderVault=null,
+ verifyMainnetEvidence=null,now=()=>Math.floor(Date.now()/1000)
 }={}){
  privateMainnetStoreDirectory(out);
  if(releaseApproved!==true||config?.mode!=="mainnet-submit"||
@@ -294,6 +295,8 @@ export function createMainnetSettlementSubmitter(out,{
   throw Error("Mainnet settlement requires configured Vault observer");
  if(typeof resolveOrderVault!=="function")
   throw Error("Mainnet settlement requires live per-order Marketplace Vault resolver");
+ if(typeof verifyMainnetEvidence!=="function")
+  throw Error("Mainnet settlement requires independently authenticated transaction finality");
  return async statementHash=>{
   if(typeof statementHash!=="string"||!hex.test(statementHash))
    throw Error("Invalid Mainnet settlement statement ID");
@@ -323,6 +326,29 @@ export function createMainnetSettlementSubmitter(out,{
      bound.marketplace!==checked.marketplace||bound.orderId!==checked.orderId||
      bound.vault!==checked.vault)
    throw Error("Mainnet Marketplace order Vault binding not verified");
+  // A 3/3 quorum and RPC getter do not establish transaction finality.
+  // Verify authenticated Masterchain inclusion and current Vault state
+  // independently before creating an irreversible per-order send lock.
+  const statement=inspectNetworkStatementBoc(record.statementBoc,-239,now());
+  const verified=await verifyMainnetEvidence(Object.freeze({
+   networkGlobalId:-239,statementHash,statementBoc:record.statementBoc,
+   marketplace:checked.marketplace,vault:checked.vault,orderId:checked.orderId,
+   buyer:statement.buyer,principal:statement.principal,epoch:checked.epoch,
+   masterchainSeqno:statement.masterchainSeqno,
+   dispatchTransactionHash:statement.dispatchTransactionHash,
+   dispatchMessageHash:statement.dispatchMessageHash,
+   receiptTransactionHash:statement.receiptTransactionHash,
+   receiptMessageHash:statement.receiptMessageHash
+  }));
+  if(verified?.networkGlobalId!==-239||verified.statementHash!==statementHash||
+     verified.marketplace!==checked.marketplace||verified.vault!==checked.vault||
+     verified.orderId!==checked.orderId||
+     verified.masterchainProofVerified!==true||
+     verified.shardTransactionIncluded!==true||
+     verified.currentVaultStateAuthenticated!==true||
+     verified.statementReceiptsBound!==true||
+     verified.maySign!==false||verified.mayBroadcast!==false)
+   throw Error("Mainnet settlement lacks authenticated finality and current Vault evidence");
   const sending=join(out,"order-"+checked.orderKey+".submitting");
   const fd=openSync(sending,"wx",0o600);
   try{writeFileSync(fd,JSON.stringify({
@@ -867,7 +893,8 @@ async function main(){
   actonBinary:env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
   observeVault:mainnetVaultObserver,resolveOrderVault:mainnetOrderVaultResolver,
-  releaseApproved:true
+  // Production verifier is not wired; a premature release must fail closed.
+  verifyMainnetEvidence:null,releaseApproved:true
  }):null;
  const recoverUncertain=mainnetVaultObserver?
   (hash=>recoverMainnetUncertainSettlement(out,{
