@@ -3,7 +3,10 @@
 // Authentication alone never grants arbitrary V5 wallet signing.
 import { Address, Cell, Dictionary, TupleBuilder, SendMode, internal } from "npm:@ton/core@0.63.1";
 import { TonClient, WalletContractV5R1 } from "npm:@ton/ton@16.3.0";
-import { mnemonicToPrivateKey, signVerify } from "npm:@ton/crypto@3.3.0";
+import { keyPairFromSeed, mnemonicToPrivateKey, signVerify } from "npm:@ton/crypto@3.3.0";
+import { mnemonicToSeed, validateMnemonic } from "npm:@scure/bip39@2.4.0";
+import { wordlist as english } from "npm:@scure/bip39@2.4.0/wordlists/english.js";
+import { createHmac } from "node:crypto";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { Buffer } from "node:buffer";
 
@@ -159,6 +162,39 @@ async function requireBoundVault(client: TonClient, request: ReturnType<typeof p
       deny(422,"Invalid 3/3 settlement validator signature");
   }
 }
+// BIP39 / SLIP-0010 Ed25519 hardened path m/44'/607'/0'.
+// Never accept a key from its format alone: enforce the pinned owner wallet address.
+async function deriveOwnerKey(phrase: string, scheme: string | undefined) {
+  const words = phrase.trim().normalize("NFKD").split(/\s+/);
+  if (words.length !== 12 && words.length !== 24)
+    deny(503, "Settlement wallet mnemonic format unsupported");
+  const selected = scheme || (words.length === 12 ? "bip39" : "ton");
+  if (selected !== "ton" && selected !== "bip39")
+    deny(503, "Unsupported settlement wallet mnemonic scheme");
+  if (selected === "ton") {
+    if (words.length !== 24) deny(503, "TON mnemonic requires 24 words");
+    return await mnemonicToPrivateKey(words);
+  }
+  const phraseNfkd = words.join(" ");
+  if (!validateMnemonic(phraseNfkd, english))
+    deny(503, "Invalid BIP39 mnemonic checksum");
+  const seed = Buffer.from(await mnemonicToSeed(phraseNfkd));
+  let digest = createHmac("sha512", "ed25519 seed").update(seed).digest();
+  seed.fill(0);
+  for (const index of [44, 607, 0]) {
+    const hardened = Buffer.alloc(4);
+    hardened.writeUInt32BE((index + 0x80000000) >>> 0);
+    digest = createHmac("sha512", digest.subarray(32))
+      .update(Buffer.concat([Buffer.alloc(1), digest.subarray(0, 32), hardened]))
+      .digest();
+  }
+  const secretSeed = Buffer.from(digest.subarray(0, 32));
+  digest.fill(0);
+  const key = keyPairFromSeed(secretSeed);
+  secretSeed.fill(0);
+  return key;
+}
+
 async function execute(request: Request) {
   if (request.method !== "POST") deny(405, "POST only");
   const token = Deno.env.get("V3_MAINNET_SETTLEMENT_OPERATOR_TOKEN");
@@ -181,9 +217,9 @@ async function execute(request: Request) {
   await requireBoundVault(client,approved);
   const mnemonic = Deno.env.get("V3_MAINNET_WALLET_MNEMONIC");
   if(!mnemonic)throw new Rejected(503,"Settlement wallet not configured");
-  const words=mnemonic.trim().split(/\s+/);
-  if(words.length!==24)deny(503,"Settlement wallet mnemonic format unsupported");
-  const key=await mnemonicToPrivateKey(words);
+  const key=await deriveOwnerKey(
+    mnemonic,Deno.env.get("V3_MAINNET_WALLET_MNEMONIC_SCHEME")
+  );
   const wallet=WalletContractV5R1.create({workchain:0,publicKey:key.publicKey});
   if(wallet.address.toRawString()!==OWNER)
     deny(503,"Settlement wallet address differs from authorized Mainnet owner");
