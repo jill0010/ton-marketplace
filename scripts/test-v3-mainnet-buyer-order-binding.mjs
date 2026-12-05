@@ -190,3 +190,20 @@ test("S09 buyer read-only order status resolves its own Vault without authorizin
  assert.match(client,/paymentVerified: false/);
  assert.match(client,/purchaseAuthorized: false/);
 });
+
+test("S09 release pins all four newly deployed contracts, escrow and treasury",()=>{
+ const source=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
+ for(const address of [
+   "EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v",
+   "EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx",
+   "EQAU97H2T41G3ArAk2riKfTr_JkLEaj0WIjyjpOgowmaI3IK",
+   "EQDgXxyXS4Rlr4NEaRWAT-RjSEq0ltXreXtEreR7Z7s4oSGs",
+ ])assert.ok(source.includes(address),"Missing newly deployed Mainnet binding: "+address);
+ assert.match(source,/V3_MAINNET_VERIFIER_ADDRESS/);
+ assert.match(source,/marketplace\.equals\(PINNED_MAINNET\.marketplace\)/);
+ assert.match(source,/identityValues\.every\(\(value, index\) => Address\.parse\(value!\)\.equals\(expectedIdentities\[index\]\)\)/);
+ const stage=readFileSync(new URL("../contracts/marketplace/deploy/stage-v3-mainnet-settlement.sh",import.meta.url),"utf8");
+ assert.match(stage,/0:878c97aade95786b00574f1edea3b371664b71c9b4f81b3dd4903237ed36be40/);
+ assert.match(stage,/refuse automatic migration/);
+ assert.match(stage,/mode:'assemble-only'|mode.*assemble-only/);
+});

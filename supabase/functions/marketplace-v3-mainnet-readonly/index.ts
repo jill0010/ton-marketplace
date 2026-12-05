@@ -1,6 +1,16 @@
 import { Address } from "npm:@ton/core@0.63.1";
 import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-getter.ts";
 
+// S09 replacement deployment. Never authorize payments against an older
+// Marketplace or a valid-looking but unrelated escrow/coordinator/verifier.
+const PINNED_MAINNET = {
+  marketplace: Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v"),
+  escrow: Address.parse("EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx"),
+  coordinator: Address.parse("EQDgXxyXS4Rlr4NEaRWAT-RjSEq0ltXreXtEreR7Z7s4oSGs"),
+  verifier: Address.parse("EQAU97H2T41G3ArAk2riKfTr_JkLEaj0WIjyjpOgowmaI3IK"),
+  treasury: Address.parse("EQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD1-YH"),
+} as const;
+
 const ALLOWED_ORIGINS = new Set([
   "https://ton-marketplace-cvj.pages.dev",
   "http://localhost:5173",
@@ -134,6 +144,7 @@ Deno.serve(async (req: Request) => {
     const configuredCoordinator = Deno.env.get("V3_MAINNET_COORDINATOR_ADDRESS");
     const configuredEscrow = Deno.env.get("V3_MAINNET_ESCROW_ADDRESS");
     const configuredTreasury = Deno.env.get("V3_MAINNET_TREASURY_ADDRESS");
+    const configuredVerifier = Deno.env.get("V3_MAINNET_VERIFIER_ADDRESS");
     const validMainnetAddress = (value: string | undefined): boolean => {
       if (!value || !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(value)) return false;
       try {
@@ -142,8 +153,12 @@ Deno.serve(async (req: Request) => {
       } catch { return false; }
     };
     const identityValues = [configuredCoordinator, configuredEscrow, configuredTreasury];
+    const expectedIdentities = [PINNED_MAINNET.coordinator, PINNED_MAINNET.escrow, PINNED_MAINNET.treasury];
     const pinnedProduction = identityValues.every(validMainnetAddress) &&
-      new Set(identityValues.map(value => Address.parse(value!).toRawString())).size === identityValues.length;
+      new Set(identityValues.map(value => Address.parse(value!).toRawString())).size === identityValues.length &&
+      identityValues.every((value, index) => Address.parse(value!).equals(expectedIdentities[index])) &&
+      validMainnetAddress(configuredVerifier) &&
+      Address.parse(configuredVerifier!).equals(PINNED_MAINNET.verifier);
     const releaseCheck = Deno.env.get("V3_MAINNET_CUSTOMER_PURCHASE_ENABLED") === "true" &&
       Deno.env.get("V3_MAINNET_RELEASE_APPROVED") === "true" &&
       Deno.env.get("V3_MAINNET_S09_ACCEPTANCE_PASSED") === "true" &&
@@ -163,7 +178,9 @@ Deno.serve(async (req: Request) => {
       return reply(origin, 503, { success: false, error: "A user-friendly Mainnet Marketplace address is required" });
     }
     const marketplace = Address.parse(configured);
-    if (marketplace.workChain !== 0) throw new Error("Invalid configured Mainnet contract");
+    if (marketplace.workChain !== 0 || !marketplace.equals(PINNED_MAINNET.marketplace)) {
+      return reply(origin, 503, { success: false, error: "S09 Mainnet Marketplace deployment identity mismatch" });
+    }
     // A Marketplace must never share its account with escrow, coordinator
     // or treasury. Individual order Vault addresses are checked per order.
     const checkoutAllowed = releaseCheck &&

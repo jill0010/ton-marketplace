@@ -82,11 +82,24 @@ if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o007)!==0)
 const config=JSON.parse(readFileSync(path,'utf8'));
 if(config.networkGlobalId!==-239||config.mode!=='assemble-only')
   throw Error('Unexpected Mainnet settlement staging network or mode');
+// Exact on-chain replacement identities from the successful S09 deployment.
+// Only initialize empty placeholder fields; refuse a conflicting prior Mainnet
+// identity rather than silently repointing an already staged signing service.
+const pinned={
+  marketplace:'0:878c97aade95786b00574f1edea3b371664b71c9b4f81b3dd4903237ed36be40',
+  owner:'0:b9d578b2fa89205b5ef4a34c2563e6246f5661e0791740895c22d4052129d503',
+};
+const placeholders={
+  marketplace:'REPLACE_WITH_PINNED_MAINNET_MARKETPLACE_RAW',
+  owner:'REPLACE_WITH_PINNED_DEPLOYER_RAW',
+};
 let updated=false;
-for(const [key,placeholder] of [
-  ['owner','REPLACE_WITH_PINNED_DEPLOYER_RAW']
-]){
-  if(config[key]===undefined){config[key]=placeholder;updated=true;}
+for(const [key,expected] of Object.entries(pinned)){
+  if(config[key]===undefined||config[key]===placeholders[key]){
+    config[key]=expected;updated=true;
+  }else if(config[key]!==expected){
+    throw Error('S09 Mainnet '+key+' is pinned to a different deployment; refuse automatic migration');
+  }
 }
 if(updated){
   const tmp=path+'.staged-'+process.pid;
@@ -94,7 +107,7 @@ if(updated){
   // Keep staging and atomically replaced files private until then.
   writeFileSync(tmp,JSON.stringify(config,null,2)+'\n',{flag:'wx',mode:0o640});
   renameSync(tmp,path);
-  console.log('Added missing owner field to staged Mainnet config; pin the real deployer before production release.');
+  console.log('Pinned newly deployed S09 Marketplace and deployer in staged Mainnet config; submission remains disabled.');
 }
 for(const key of ['marketplace','owner']){
   if(typeof config[key]!=='string'||!/^0:[0-9a-f]{64}$/.test(config[key]))
