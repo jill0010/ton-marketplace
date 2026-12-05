@@ -662,6 +662,25 @@ export function createMainnetRecordStore(out){
  };
 }
 
+// One production-release boundary for the existing S09 Mainnet worker.
+// A broadcast-capable worker must also be able to mirror each order to the
+// buyer-facing projection, and both explicit release approvals must be set.
+// Assembly-only and read-only recovery remain usable without release.
+export function assertMainnetSettlementProductionRelease({
+ settlementSubmitApproved=false,s09AcceptancePassed=false,
+ mainnetReleaseApproved=false,progressPublisherReady=false,
+ vaultObserverReady=false
+}={}){
+ if(settlementSubmitApproved!==true)return false;
+ if(s09AcceptancePassed!==true||mainnetReleaseApproved!==true)
+  throw Error("Mainnet settlement submission requires S09 acceptance and production release");
+ if(progressPublisherReady!==true)
+  throw Error("Mainnet settlement submission requires Supabase order progress synchronization");
+ if(vaultObserverReady!==true)
+  throw Error("Mainnet settlement submission requires Vault observation");
+ return true;
+}
+
 async function main(){
  const env=process.env;
  if(env.V3_MAINNET_ASSEMBLY_ENABLED!=="true")throw Error("Mainnet assembly disabled");
@@ -697,15 +716,9 @@ async function main(){
   throw Error("Incomplete Mainnet settlement submitter configuration");
  const mainnetVaultObserver=env.TONCENTER_MAINNET_API_KEY?
   createMainnetVaultSettlementObserver({apiKey:env.TONCENTER_MAINNET_API_KEY}):null;
- const submitPrepared=settlementRelease?createMainnetSettlementSubmitter(out,{
-  config:{...config,mode:"mainnet-submit"},
-  actonBinary:env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
-  authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
-  observeVault:mainnetVaultObserver,releaseApproved:true
- }):null;
- // This service stays assembly-only unless a separate operator release
- // explicitly activates the settlement submission adapter.
  // Operator-configured read-only progress publishing uses its own token.
+ // A released production worker must have this publisher connected so a
+ // successful chain settlement cannot remain invisible to the buyer.
  const hasProgressConfig=Boolean(env.V3_MAINNET_RECONCILE_URL ||
    env.V3_MAINNET_SUPABASE_ANON_KEY || env.V3_MAINNET_RECONCILE_TOKEN_FILE);
  if(hasProgressConfig &&
@@ -717,6 +730,19 @@ async function main(){
    anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
    token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE)
  }) : null;
+ assertMainnetSettlementProductionRelease({
+  settlementSubmitApproved:settlementRelease,
+  s09AcceptancePassed:env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true",
+  mainnetReleaseApproved:env.V3_MAINNET_RELEASE_APPROVED==="true",
+  progressPublisherReady:publishProgress!==null,
+  vaultObserverReady:mainnetVaultObserver!==null
+ });
+ const submitPrepared=settlementRelease?createMainnetSettlementSubmitter(out,{
+  config:{...config,mode:"mainnet-submit"},
+  actonBinary:env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
+  authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
+  observeVault:mainnetVaultObserver,releaseApproved:true
+ }):null;
  const recoverUncertain=mainnetVaultObserver?
   (hash=>recoverMainnetUncertainSettlement(out,{
    config,statementHash:hash,observeVault:mainnetVaultObserver
