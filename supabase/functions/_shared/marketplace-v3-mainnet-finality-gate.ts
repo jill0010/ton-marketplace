@@ -88,7 +88,10 @@ export function inspectV3MainnetFinalityReceiptSet(input:{
  }
  const payment=kinds.has("payment_inbound");
  const nftDelivery=kinds.has("nft_delivery");
- const reserve=kinds.has("reserve_refund_receipt")||kinds.has("reserve_attestation");
+ // Reserve attestation alone may be a signed accounting statement; it is
+ // NOT proof that the buyer received the 0.2 TON refund. Only a recipient
+ // transaction cryptographically anchored to the buyer account may close it.
+ const reserve=kinds.has("reserve_refund_receipt");
  const settlement=kinds.has("seller_payout")&&kinds.has("platform_payout");
  return Object.freeze({
   complete:payment&&nftDelivery&&reserve&&settlement,
