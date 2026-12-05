@@ -6,6 +6,7 @@ import {isAbsolute,join,resolve,dirname} from "node:path";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
+import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 
 const hex=/^[0-9a-f]{64}$/;
 export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,prepareRecord,now=Math.floor(Date.now()/1000)}){
@@ -321,8 +322,9 @@ export async function recoverMainnetUncertainSettlement(out,{
     BigInt(record.expiresAt)>BigInt(Number.MAX_SAFE_INTEGER)||
     Number(record.expiresAt)<=121)
   throw Error("Invalid Mainnet recovery validity");
- const checked=inspectMainnetPreparedRecord(record,config,
-  Math.min(observedNow,Number(record.expiresAt)-121));
+ const replayTime=Math.min(observedNow,Number(record.expiresAt)-121);
+ const checked=inspectMainnetPreparedRecord(record,config,replayTime);
+ const statement=inspectNetworkStatementBoc(record.statementBoc,-239,replayTime);
  if(checked.statementHash!==statementHash||checked.marketplace!==config.marketplace||
     (config.vault!==undefined&&checked.vault!==config.vault))
   throw Error("Mainnet recovery identity mismatch");
@@ -348,7 +350,9 @@ export async function recoverMainnetUncertainSettlement(out,{
  }
  const observation=await observeVault(Object.freeze({
   networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
-  orderId:checked.orderId,statementHash
+  orderId:checked.orderId,statementHash,principal:statement.principal,
+  operationId:statement.operationId,queryId:statement.queryId,
+  dispatchMessageHash:statement.dispatchMessageHash
  }));
  if(observation?.networkGlobalId!==-239||
     observation?.marketplace!==checked.marketplace||
@@ -357,7 +361,10 @@ export async function recoverMainnetUncertainSettlement(out,{
     observation?.statementHash!==statementHash||
     observation?.vaultStatus!==3||
     observation?.vaultInFlight!=="0"||
-    observation?.vaultPaid!==record.principal||
+    observation?.vaultPaid!==statement.principal||
+    observation?.vaultOperationId!==statement.operationId||
+    observation?.vaultQueryId!==statement.queryId||
+    observation?.vaultDispatchMessageHash!==statement.dispatchMessageHash||
     observation?.masterchainFinalized!==false)
   throw Error("Mainnet Vault recovery observation is not bound to this settlement");
  // Exclusive creation ensures an uncertain submission is never authorized
@@ -377,6 +384,57 @@ export async function recoverMainnetUncertainSettlement(out,{
  }
  return Object.freeze({statementHash,stage:"vault_observed_unfinalized",
   recovered:true,finalized:false,mayBroadcast:false});
+}
+// Read-only Mainnet Vault RPC corroboration. Getter agreement is NOT
+// authenticated Masterchain finality and never authorizes a wallet send.
+export function createMainnetVaultSettlementObserver({
+ apiKey,fetcher=fetch
+}={}){
+ if(typeof apiKey!=="string"||apiKey.length<8||apiKey.length>256||
+    typeof fetcher!=="function")
+  throw Error("Pinned Mainnet getter credentials required");
+ return async identity=>{
+  if(identity?.networkGlobalId!==-239||
+     typeof identity.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(identity.vault)||
+     typeof identity.marketplace!=="string"||!/^0:[0-9a-f]{64}$/.test(identity.marketplace)||
+     typeof identity.orderId!=="string"||!/^[1-9][0-9]{0,19}$/.test(identity.orderId)||
+     typeof identity.principal!=="string"||!/^[1-9][0-9]*$/.test(identity.principal)||
+     typeof identity.operationId!=="string"||!/^[1-9][0-9]*$/.test(identity.operationId)||
+     typeof identity.queryId!=="string"||!/^[1-9][0-9]*$/.test(identity.queryId)||
+     typeof identity.dispatchMessageHash!=="string"||!hex.test(identity.dispatchMessageHash)||
+     typeof identity.statementHash!=="string"||!hex.test(identity.statementHash))
+   throw Error("Unpinned Mainnet Vault recovery identity");
+  const endpoint="https://toncenter.com/api/v3/runGetMethod";
+  const methods={
+   vaultStatus:"reserveVaultStatusV3",vaultInFlight:"reserveVaultInFlightV3",
+   vaultPaid:"reserveVaultPaidV3",vaultOperationId:"reserveVaultOperationV3",
+   vaultQueryId:"reserveVaultQueryV3",
+   vaultDispatchMessageHash:"reserveVaultDispatchMessageHashV3"
+  };
+  const values={};
+  for(const [field,method] of Object.entries(methods)){
+   const res=await fetcher(endpoint,{
+    method:"POST",headers:{"content-type":"application/json","X-API-Key":apiKey},
+    body:JSON.stringify({address:identity.vault,method,stack:[]}),
+    redirect:"error",signal:AbortSignal.timeout(10000)
+   });
+   if(!res?.ok)throw Error("Mainnet Vault getter unavailable: "+method);
+   const payload=await res.json();
+   const data=payload?.result&&typeof payload.result==="object"?payload.result:payload;
+   if(payload?.ok===false||payload?.success===false||
+      data?.exit_code!==0||!Array.isArray(data.stack)||data.stack.length!==1||
+      data.stack[0]?.type!=="num"||
+      typeof data.stack[0]?.value!=="string"||
+      !/^(?:0|[1-9][0-9]*|0x[0-9a-fA-F]+)$/.test(data.stack[0].value))
+    throw Error("Invalid Mainnet Vault getter: "+method);
+   const value=BigInt(data.stack[0].value);
+   if(value<0n||value>=(1n<<256n))throw Error("Mainnet Vault getter overflow");
+   values[field]=field==="vaultDispatchMessageHash"?
+    value.toString(16).padStart(64,"0"):field==="vaultStatus"?
+    Number(value):value.toString(10);
+  }
+  return Object.freeze({...identity,...values,masterchainFinalized:false});
+ };
 }
 // Validate worker-origin settlement progress before publishing a DB mirror.
 // Local quorum/Acton observations are not wallet ownership or chain finality.
