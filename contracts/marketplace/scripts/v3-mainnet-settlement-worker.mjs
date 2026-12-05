@@ -242,7 +242,7 @@ export function createMainnetSettlementSubmitter(out,{
     ![config.marketplace,config.owner].includes(authorizedSender)||
     typeof config.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(config.vault))
   throw Error("S09 Mainnet contract and wallet identity not pinned");
- return statementHash=>{
+ return async statementHash=>{
   if(typeof statementHash!=="string"||!hex.test(statementHash))
    throw Error("Invalid Mainnet settlement statement ID");
   const recordPath=join(out,statementHash+".json");
