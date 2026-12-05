@@ -7,11 +7,14 @@ import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {isAbsolute} from "node:path";
-import {Cell} from "@ton/core";
+import {Cell,loadAccount} from "@ton/core";
 import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
 import {verifyNetworkShardDescriptor} from "./v3-testnet-mc-shard-descriptor.mjs";
-import {verifyExactTransactionInBlock} from "./v3-testnet-block-inclusion.mjs";
+import {verifyExactTransactionInBlock,getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
+import {verifyNativeAccountProof} from "./v3-testnet-account-proof-roots.mjs";
+import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {inspectNetworkVaultStorage} from "./v3-testnet-vault-state.mjs";
 
 // Binary SHA-256 already pinned and exercised in S08 on Debian Linux x64.
 const LITE_CLIENT_SHA256="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
@@ -139,6 +142,87 @@ export function verifyMainnetAnchoredTransaction({
   masterchainProofVerified:true,exactShardDescriptorVerified:true,
   exactTransactionIncluded:true,
   currentVaultStateAuthenticated:false,statementReceiptsBound:false,
+  maySign:false,mayBroadcast:false
+ });
+}
+
+// Verify the Vault's *historical* post-state using the same authenticated
+// Mainnet shard block that contains its exact transaction. This authenticates
+// code/storage and the Account dictionary path, but is NOT a fresh-head
+// continuity proof. It intentionally never satisfies the signing/release gate.
+export function verifyMainnetAnchoredVaultPostState({
+ binary,config,masterchainBlock,masterchainBytes,
+ shardBlock,shardBytes,accountProofBytes,accountBoc,
+ statementBoc,policy,expectedCodeHash,
+ transactionLt,transactionHash,serverIndex=0,
+ now=Math.floor(Date.now()/1000)
+}={}){
+ const statement=inspectNetworkStatementBoc(statementBoc,-239,now);
+ if(statement.schemaVersion!==2||
+    typeof expectedCodeHash!=="string"||
+    !HASH.test(expectedCodeHash)||
+    typeof transactionHash!=="string"||!HASH.test(transactionHash)||
+    transactionHash!==statement.dispatchTransactionHash||
+    !Buffer.isBuffer(accountBoc)||accountBoc.length<1||
+    accountBoc.length>8*1024*1024||
+    !Buffer.isBuffer(accountProofBytes)||
+    !policy||typeof policy!=="object")
+  throw Error("Exact Mainnet Vault statement, account proof and dispatch identity required");
+ const anchored=verifyMainnetAnchoredTransaction({
+  binary,config,masterchainBlock,masterchainBytes,
+  shardBlock,shardBytes,account:statement.vault,
+  transactionLt,transactionHash,serverIndex
+ });
+ const seqno=Number(/^\(-1,8000000000000000,(\d+)\)/.exec(anchored.masterchainBlock)?.[1]);
+ if(!Number.isSafeInteger(seqno)||seqno<statement.masterchainSeqno)
+  throw Error("Mainnet Vault state predates settlement statement");
+ const transaction=getExactTransactionCellFromBlock(shardBytes,{
+  networkGlobalId:-239,shardBlock,account:statement.vault,
+  lt:transactionLt,hash:transactionHash
+ });
+ const cells=Cell.fromBoc(accountBoc);
+ if(cells.length!==1||cells[0].isExotic)
+  throw Error("Exactly one ordinary Mainnet Vault Account BOC required");
+ const accountHash=cells[0].hash(0);
+ if(!Buffer.isBuffer(transaction.transaction?.stateUpdate?.newHash)||
+    !accountHash.equals(transaction.transaction.stateUpdate.newHash))
+  throw Error("Mainnet Vault Account does not match authenticated transaction post-state");
+ const merkle=verifyNativeAccountProof({
+  proof:accountProofBytes,accountBoc,networkGlobalId:-239,
+  shardBlock,account:statement.vault,expectedAccountHash:accountHash.toString("hex"),
+  expectedCodeHash,expectedLastTransactionHash:transactionHash,
+  expectedLastTransactionLt:transactionLt
+ });
+ if(merkle.networkGlobalId!==-239||
+    merkle.blockToStateRootVerified!==true||
+    merkle.shardStateToAccountDictionaryPathVerified!==true||
+    merkle.account!==statement.vault||
+    merkle.accountHash!==accountHash.toString("hex"))
+  throw Error("Mainnet Vault Account not included in exact authenticated shard state");
+ const slice=cells[0].beginParse();
+ if(!slice.loadBit())throw Error("Missing Mainnet Vault Account");
+ const account=loadAccount(slice);slice.endParse();
+ if(account.addr.toRawString()!==statement.vault||
+    account.storage.state.type!=="active"||
+    !account.storage.state.state?.code||!account.storage.state.state?.data)
+  throw Error("Mainnet Vault Account identity or active state mismatch");
+ const storage=inspectNetworkVaultStorage({
+  code:account.storage.state.state.code,
+  data:account.storage.state.state.data,
+  expectedCodeHash,statement,policy,networkGlobalId:-239
+ });
+ if(storage.networkGlobalId!==-239||storage.storageMatched!==true||
+    storage.authenticatedAccountState!==false||storage.maySign!==false)
+  throw Error("Mainnet Vault storage policy mismatch");
+ return Object.freeze({
+  networkGlobalId:-239,statementHash:statement.statementHash,
+  marketplace:statement.marketplace,vault:statement.vault,orderId:statement.orderId,
+  transactionHash,transactionLt,masterchainBlock:anchored.masterchainBlock,
+  shardBlock,masterchainProofVerified:true,shardTransactionIncluded:true,
+  vaultHistoricalStateAuthenticated:true,accountMerklePathVerified:true,
+  vaultStorageMatched:true,latestVaultStateVerified:false,
+  currentVaultStateAuthenticated:false,subsequentTransactionsExcluded:false,
+  statementReceiptsBound:false,actionPreimageVerified:false,
   maySign:false,mayBroadcast:false
  });
 }
