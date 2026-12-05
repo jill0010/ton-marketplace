@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# S09 mainnet validator client staging alongside existing ACTIVE relay/observer.
+# Does not touch Testnet signers, copy seeds, start services, sign or broadcast.
+set -euo pipefail
+umask 077
+cd /opt/ton-marketplace
+test "$(id -u)" -eq 0 || { echo "Run as root" >&2; exit 1; }
+test -x /opt/ton-node24/bin/node
+test -f contracts/marketplace/scripts/v3-mainnet-signer-worker.mjs
+test -f contracts/marketplace/deploy/systemd/ton-v3-mainnet-signer@.service
+for index in 0 1 2; do
+  account="ton-v3-mainnet-signer-$index"
+  if id "$account" >/dev/null 2>&1; then
+    test "$(id -u "$account")" != 0
+  else
+    useradd --system --no-create-home --shell /usr/sbin/nologin "$account"
+  fi
+  install -d -o root -g "$account" -m 0750 "/etc/$account"
+done
+# Reuse the verified 3/3 Mainnet public key pins and independent existing relay
+# tokens; only signer-i's token is copied to signer-i's own runtime environment.
+# No administrator token or private seed ever reaches a signer client.
+ /opt/ton-node24/bin/node --input-type=module <<'NODE'
+import {readFileSync,existsSync,writeFileSync,chownSync,chmodSync,lstatSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+const readPrivate=path=>{
+ const st=lstatSync(path);
+ if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o007)!==0)
+  throw Error('Unsafe Mainnet staging source file');
+ return readFileSync(path,'utf8');
+};
+const source=JSON.parse(readPrivate('/etc/ton-v3-mainnet-settlement/config.json'));
+const keys=JSON.parse(readPrivate('/etc/ton-v3-mainnet-relay/public-keys.json'));
+if(source.networkGlobalId!==-239||source.mode!=='assemble-only'||
+   typeof source.marketplace!=='string'||!/^0:[0-9a-f]{64}$/.test(source.marketplace)||
+   !Number.isSafeInteger(source.epoch)||source.epoch<1||
+   !Array.isArray(keys)||keys.length!==3||new Set(keys).size!==3||
+   keys.some(key=>typeof key!=='string'||!/^[0-9a-f]{64}$/.test(key))||
+   !Array.isArray(source.trustedKeys)||
+   JSON.stringify(keys)!==JSON.stringify(source.trustedKeys))
+ throw Error('Mainnet settlement and relay public key pins must match before staging');
+const relayEnv=readPrivate('/etc/ton-v3-mainnet-relay/runtime.env');
+const settlementEnv=readPrivate('/etc/ton-v3-mainnet-settlement/runtime.env');
+const get=(data,key)=>{
+ const found=data.split(/\r?\n/).filter(line=>line.startsWith(key+'='));
+ if(found.length!==1)throw Error('Missing or ambiguous '+key+' runtime setting');
+ return found[0].slice(key.length+1);
+};
+let rpcKey='REPLACE_WITH_MAINNET_READONLY_RPC_KEY';
+try{
+ const value=get(settlementEnv,'TONCENTER_MAINNET_API_KEY');
+ if(value.length>=8&&!value.startsWith('REPLACE_'))rpcKey=value;
+}catch{}
+for(let i=0;i<3;i++){
+ const token=get(relayEnv,'V3_MAINNET_RELAY_SIGNER_'+i+'_TOKEN');
+ if(!/^[0-9a-f]{64}$/.test(token))
+  throw Error('Mainnet relay signer '+i+' token not safely provisioned');
+ const user='ton-v3-mainnet-signer-'+i,dir='/etc/'+user;
+ const uid=Number(execFileSync('id',['-u',user],{encoding:'utf8'}).trim());
+ const gid=Number(execFileSync('id',['-g',user],{encoding:'utf8'}).trim());
+ const files=[
+  ['worker.json',JSON.stringify({networkGlobalId:-239,signerIndex:i,
+    mode:'mainnet-review-only',marketplace:source.marketplace,
+    epoch:source.epoch,trustedKeys:keys},null,2)+'\n',uid,gid],
+  ['orders.json',JSON.stringify({networkGlobalId:-239,signerIndex:i,
+    mode:'mainnet-order-review-only',marketplace:source.marketplace,
+    epoch:source.epoch,orders:{}},null,2)+'\n',uid,gid],
+  ['runtime.env','V3_MAINNET_SIGNER_RELAY_TOKEN='+token+'\n'+
+    'TONCENTER_MAINNET_API_KEY='+rpcKey+'\n',0,gid]
+ ];
+ for(const [name,contents,owner,group] of files){
+  const path=dir+'/'+name;
+  if(existsSync(path)){
+   const st=lstatSync(path);
+   if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o007)!==0)
+    throw Error('Refusing unsafe existing Mainnet signer file');
+   console.log('Preserving existing signer file: '+user+'/'+name);
+   continue;
+  }
+  writeFileSync(path,contents,{flag:'wx',mode:0o600});
+  chownSync(path,owner,group);
+  chmodSync(path,name==='runtime.env'?0o640:0o600);
+ }
+ console.log('Mainnet signer '+i+': review-only staged; no seed or ready marker');
+}
+NODE
+install -m 0644 contracts/marketplace/deploy/systemd/ton-v3-mainnet-signer@.service /etc/systemd/system/ton-v3-mainnet-signer@.service
+systemctl daemon-reload
+echo "S09: three Mainnet validator review clients staged, disabled and not started."
+echo "Existing Mainnet relay, order observer and Testnet signer services were not modified."
+echo "Mainnet signing remains disabled until independent Mainnet evidence verification is implemented."
