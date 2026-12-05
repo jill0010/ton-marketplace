@@ -71,8 +71,8 @@ jobs:
       - name: Install locked Node dependencies for TON BOC verification
         working-directory: .
         run: npm ci --ignore-scripts
-      - name: Test S09 Mainnet order producer and 3/3 settlement assembly (no broadcast)
-        run: node --test scripts/v3-mainnet-settlement-task-generator.test.mjs scripts/v3-mainnet-settlement-worker.test.mjs
+      - name: Test S09 Mainnet order producer, signer review and 3/3 assembly (no signing or broadcast)
+        run: node --test scripts/v3-mainnet-settlement-task-generator.test.mjs scripts/v3-mainnet-signer-worker.test.mjs scripts/v3-mainnet-settlement-worker.test.mjs
 
       - name: Test V3 settlement attestation ABI and Ed25519 quorum model (reference only)
         run: node --test experiments/v3-settlement-attestation.test.mjs
