@@ -41,6 +41,18 @@ test("S09 customer checkout release is server-gated and checked before wallet su
  assert.match(page,/!v3MainnetReleaseRef\.current/);
 });
 
+test("S09 real purchase acceptance only enables product #1 with explicit settlement readiness",()=>{
+ const readOnly=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
+ assert.match(readOnly,/V3_MAINNET_S09_SINGLE_ORDER_PURCHASE_ENABLED/);
+ assert.match(readOnly,/V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY/);
+ assert.match(readOnly,/s09AcceptanceProductReady\(marketplace, apiKey\)/);
+ assert.match(readOnly,/orderIdForProductV2/);
+ assert.match(readOnly,/release_scope:checkoutAllowed \? "public"/);
+ assert.match(page,/release\.release_scope === "s09_single_order"/);
+ assert.match(page,/request\.messages\[0\]\.amount !== "210000000"/);
+ assert.match(page,/v3MainnetAcceptanceOnly/);
+});
+
 test("S09 buyer order monitoring survives refresh and awaits chain indexing without paying again",()=>{
  assert.match(page,/function pendingMainnetPurchaseKey\(\)/);
  assert.match(page,/window\.localStorage\.getItem\(key\) === null/);

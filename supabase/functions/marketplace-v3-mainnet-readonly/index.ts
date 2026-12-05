@@ -108,6 +108,45 @@ async function checkoutContractsConfigured(marketplace: Address, apiKey: string)
 }
 
 
+// S09 acceptance path: a one-product, one-order release independent of S09
+// completion. Disabled unless the operator has confirmed settlement readiness
+// AND separately enabled the limited purchase flag. Never sets the public gate.
+const S09_ACCEPTANCE_PRODUCT_ID = "1";
+const S09_ACCEPTANCE_PRICE_NANO = 10000000n;
+async function s09AcceptanceProductReady(marketplace: Address, apiKey: string): Promise<boolean> {
+  const request = async (method: string) => {
+    const response = await fetch("https://toncenter.com/api/v3/runGetMethod", {
+      method: "POST",
+      headers: {"Content-Type":"application/json","Accept":"application/json","X-API-Key":apiKey},
+      body: JSON.stringify({address:marketplace.toRawString(),method,
+        stack:[{type:"num",value:S09_ACCEPTANCE_PRODUCT_ID}]}),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw new Error("Acceptance RPC failed");
+    return extractV3TestnetGetterStack(await response.json(),11);
+  };
+  try {
+    const [status,order,product] = await Promise.all([
+      request("productStatusV2"),request("orderIdForProductV2"),request("productV2")
+    ]);
+    const number = (entry: Record<string,unknown>): bigint | null => {
+      if (entry?.type !== "num" || typeof entry.value !== "string" ||
+          !/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(entry.value)) return null;
+      return BigInt(entry.value);
+    };
+    const emptyOrder = order.length === 1 &&
+      (order[0].type === "null" ||
+        (order[0].type === "list" && Array.isArray(order[0].value) && order[0].value.length === 0));
+    const exactProduct = (product.length === 10 || product.length === 11) &&
+      number(product[0]) === 1n && number(product[3]) === S09_ACCEPTANCE_PRICE_NANO &&
+      number(product[7]) === 2n &&
+      (product.length === 10 || number(product[10]) === 0x87n);
+    return status.length === 1 && number(status[0]) === 2n && emptyOrder && exactProduct;
+  } catch {
+    return false; // Any unrecognized getter result forbids wallet payment.
+  }
+}
+
 function headers(origin: string): HeadersInit {
   return {
     "Access-Control-Allow-Origin": origin,
@@ -227,11 +266,28 @@ Deno.serve(async (req: Request) => {
     }
     const input = body as Record<string, unknown>;
     if (input.method === "checkoutReleaseStatus") {
-      if (Object.keys(input).length !== 1) {
+      const fields = Object.keys(input);
+      const publicQuery = fields.length === 1;
+      const singleOrderQuery = fields.length === 2 &&
+        fields.includes("method") && input.product_id === S09_ACCEPTANCE_PRODUCT_ID;
+      if (!publicQuery && !singleOrderQuery) {
         return reply(origin, 400, {success:false,error:"Unexpected checkout status fields"});
       }
+      // Read-only on-chain observations cannot attest settlement service health.
+      // An independent operator readiness approval is REQUIRED for the one-off
+      // acceptance purchase. This never flips S09 acceptance or public release.
+      const singleOrderAuthorized = singleOrderQuery &&
+        Deno.env.get("V3_MAINNET_S09_SINGLE_ORDER_PURCHASE_ENABLED") === "true" &&
+        Deno.env.get("V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY") === "true" &&
+        pinnedProduction &&
+        !identityValues.some(value => Address.parse(value!).equals(marketplace)) &&
+        await checkoutContractsConfigured(marketplace, apiKey) &&
+        await s09AcceptanceProductReady(marketplace, apiKey);
       return reply(origin, 200, {
-        success:true,network:"mainnet",checkout_enabled:checkoutAllowed,
+        success:true,network:"mainnet",
+        checkout_enabled:checkoutAllowed || singleOrderAuthorized,
+        release_scope:checkoutAllowed ? "public" :
+          singleOrderAuthorized ? "s09_single_order" : "disabled",
         maySign:false,mayBroadcast:false,
       });
     }

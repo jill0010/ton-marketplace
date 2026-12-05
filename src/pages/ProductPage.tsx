@@ -70,6 +70,7 @@ export function ProductPage() {
   // Start disabled until the operator-controlled backend release gate confirms
   // production readiness. A browser-only setting can never authorize payment.
   const [v3MainnetCheckoutEnabled, setV3MainnetCheckoutEnabled] = useState(false)
+  const [v3MainnetAcceptanceOnly, setV3MainnetAcceptanceOnly] = useState(false)
   const v3MainnetReleaseRef = useRef(false)
   // Staging-only. Even if the Vite flag is accidentally set in production,
   // the production hostname is not eligible for a wallet transaction.
@@ -144,17 +145,23 @@ export function ProductPage() {
     let cancelled = false
     v3MainnetReleaseRef.current = false
     setV3MainnetCheckoutEnabled(false)
+    setV3MainnetAcceptanceOnly(false)
     async function checkMainnetRelease() {
       try {
         const {data,error} = await supabase.functions.invoke("marketplace-v3-mainnet-readonly",{
-          body:{method:"checkoutReleaseStatus"},
+          body:{method:"checkoutReleaseStatus",
+            ...(product?.productMetadata?.v3_mainnet_product_id != null
+              ? {product_id:String(product.productMetadata.v3_mainnet_product_id)} : {})},
         })
         if (cancelled) return
         const enabled = !error && data?.success === true &&
           data.network === "mainnet" && data.checkout_enabled === true &&
           data.maySign === false && data.mayBroadcast === false
-        v3MainnetReleaseRef.current = enabled
-        setV3MainnetCheckoutEnabled(enabled)
+        const acceptanceOnly = enabled && data.release_scope === "s09_single_order" &&
+          String(product?.productMetadata?.v3_mainnet_product_id ?? "") === "1"
+        v3MainnetReleaseRef.current = enabled && (data.release_scope !== "s09_single_order" || acceptanceOnly)
+        setV3MainnetCheckoutEnabled(v3MainnetReleaseRef.current)
+        setV3MainnetAcceptanceOnly(acceptanceOnly)
       } catch {
         if (!cancelled) {
           v3MainnetReleaseRef.current = false
@@ -164,7 +171,8 @@ export function ProductPage() {
     }
     void checkMainnetRelease()
     return () => {cancelled = true;v3MainnetReleaseRef.current = false}
-  }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
+  }, [id, walletAddress, tonConnectUI.wallet?.account.chain,
+    product?.productMetadata?.v3_mainnet_product_id])
 
   async function startManualCheckout() {
     if (!product || product.status !== "listed" || checkoutBusy || checkout) return
@@ -883,13 +891,18 @@ export function ProductPage() {
         throw new Error("This wallet has already attempted this purchase. Check chain order status; do not pay again.")
       }
       const {data: release, error: releaseError} = await supabase.functions.invoke(
-        "marketplace-v3-mainnet-readonly",{body:{method:"checkoutReleaseStatus"}}
+        "marketplace-v3-mainnet-readonly",{body:{method:"checkoutReleaseStatus",product_id:productId.toString(10)}}
       )
       if (releaseError || release?.success !== true || release.network !== "mainnet" ||
           release.checkout_enabled !== true || release.maySign !== false ||
           release.mayBroadcast !== false || !v3MainnetReleaseRef.current ||
           epoch !== v3ObservationEpoch.current) {
         throw new Error("Mainnet purchase release is not approved")
+      }
+      if (release.release_scope === "s09_single_order" &&
+          (productId !== 1n || request.messages.length !== 1 ||
+           request.messages[0].amount !== "210000000" || request.network !== "-239")) {
+        throw new Error("S09 one-order acceptance scope or amount mismatch")
       }
       // The release lookup is asynchronous. The buyer, contract and listing
       // can change while it is pending; perform a final account and order
@@ -1357,7 +1370,10 @@ export function ProductPage() {
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-white">{t("NFT escrow checkout", "NFT 链上托管购买")}</h2>
               <span className="rounded-full border border-amber-400/30 px-2 py-1 text-xs text-amber-200">
-                {v3MainnetCheckoutEnabled ? t("Mainnet checkout available", "主网购买已开放") : t("Awaiting Mainnet launch", "等待主网上线")}
+                {v3MainnetCheckoutEnabled ? (v3MainnetAcceptanceOnly
+                  ? t("S09 single-order acceptance", "S09 单笔主网验收")
+                  : t("Mainnet checkout available", "主网购买已开放"))
+                  : t("Awaiting Mainnet launch", "等待主网上线")}
               </span>
             </div>
             <p className="text-xs leading-5 text-zinc-400">
