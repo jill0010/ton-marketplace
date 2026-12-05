@@ -60,7 +60,7 @@ export function prepareMainnetReviewTask({fields,expected,config,now=Math.floor(
 export async function enqueueMainnetReviewTask({
  fields,expected,config,token,resolveOrderVault,now=Math.floor(Date.now()/1000),
  fetcher=fetch,currentTime=()=>Math.floor(Date.now()/1000),
- evidence=null,evidenceDestinations=null
+ evidence=null,evidenceDestinations=null,acquireCurrentEvidence=null
 }={}){
  if(typeof token!=="string"||token.length<32||token.length>256||token.startsWith("REPLACE_"))
   throw Error("Configured Mainnet relay admin token required");
@@ -95,8 +95,22 @@ export async function enqueueMainnetReviewTask({
  if(evidence!==null||evidenceDestinations!==null){
   if(evidence===null||evidenceDestinations===null)
    throw Error("Incomplete Mainnet evidence distribution");
+  let record=evidence;
+  if(acquireCurrentEvidence!==null){
+   if(typeof acquireCurrentEvidence!=="function")
+    throw Error("Invalid Mainnet current evidence source");
+   const snapshot=await acquireCurrentEvidence({
+    account:task.vault,minMasterchainSeqno:expected.minMasterchainSeqno
+   });
+   if(snapshot?.networkGlobalId!==-239||
+      snapshot.account!==task.vault||
+      snapshot.maySign!==false||snapshot.mayBroadcast!==false||
+      !snapshot.current||typeof snapshot.current!=="object")
+    throw Error("Mainnet current Account proof source differs from pinned order");
+   record={...evidence,current:snapshot.current};
+  }
   distributeMainnetSettlementEvidence({
-   task,record:evidence,policy:{
+   task,record,policy:{
     orders:{[task.orderId]:expected}
    },config,destinations:evidenceDestinations,now:enqueueTime
   });
@@ -224,7 +238,7 @@ export function distributeMainnetSettlementEvidence({
 // The inbox cannot change the policy or trigger signing/broadcasting.
 export async function processMainnetSettlementInbox({
  inbox,policy,config,token,resolveOrderVault,enqueue=enqueueMainnetReviewTask,
- evidenceDirectory=null,evidenceDestinations=null,
+ evidenceDirectory=null,evidenceDestinations=null,acquireCurrentEvidence=null,
  now=Math.floor(Date.now()/1000)
 }={}){
  if(typeof inbox!=="string"||!isAbsolute(inbox)||/testnet/i.test(inbox))
@@ -288,7 +302,8 @@ export async function processMainnetSettlementInbox({
     evidence=JSON.parse(readFileSync(evidencePath,"utf8"));
    }
    const item=await enqueue({fields:candidate.fields,expected:policy.orders[orderId],
-    config,token,resolveOrderVault,now,evidence,evidenceDestinations});
+    config,token,resolveOrderVault,now,evidence,evidenceDestinations,
+    acquireCurrentEvidence});
    if(item.orderId!==orderId||item.networkGlobalId!==-239||
       item.maySign!==false||item.mayBroadcast!==false||
       !HASH.test(item.id??""))
