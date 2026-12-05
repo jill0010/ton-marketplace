@@ -457,9 +457,15 @@ export function createMainnetFilesystemEvidenceVerifier({
     typeof now!=="function")
   throw Error("Independent pinned Mainnet filesystem verifier configuration required");
  const dirStat=lstatSync(directory);
+ // Private signer-owned 0700 and shared settlement-owned 0750
+ // evidence directories are both supported; group access is read-only and
+ // never grants proof authenticity or access to signer private keys.
+ const privateDir=(dirStat.mode&0o077)===0;
+ const sharedDir=(dirStat.mode&0o077)===0o050&&
+   process.getgroups?.().includes(dirStat.gid)===true;
  if(!dirStat.isDirectory()||dirStat.isSymbolicLink()||
-    (dirStat.mode&0o077)!==0)
-  throw Error("Mainnet evidence directory must be private, regular and isolated");
+    (!privateDir&&!sharedDir))
+  throw Error("Mainnet evidence directory must be private or read-only to the isolated settlement group");
  const from=(record,field)=>readMainnetProofBytes(record?.[field],field);
  const transaction=(source,{withAccount=false,withTransaction=true}={})=>{
   if(!source||typeof source!=="object")
@@ -489,8 +495,10 @@ export function createMainnetFilesystemEvidenceVerifier({
   const file=join(directory,hash+".json");
   const stat=lstatSync(file);
   if(!stat.isFile()||stat.isSymbolicLink()||
-     (stat.mode&0o077)!==0||stat.size<50||
-     stat.size>128*1024*1024)
+     (stat.mode&0o007)!==0||(stat.mode&0o030)!==0||
+     (stat.mode&0o040)!==0&&
+      (!sharedDir||stat.gid!==dirStat.gid)||
+     stat.size<50||stat.size>128*1024*1024)
    throw Error("Private bounded Mainnet evidence JSON required");
   const record=JSON.parse(readFileSync(file,"utf8"));
   if(record?.schemaVersion!==1||record.networkGlobalId!==-239||
