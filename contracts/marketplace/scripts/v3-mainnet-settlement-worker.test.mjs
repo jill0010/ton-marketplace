@@ -652,6 +652,10 @@ test("S09 Mainnet Marketplace getter resolves canonical per-order Vault",async()
  });
  const input={networkGlobalId:-239,marketplace,orderId:"2",vault};
  assert.deepEqual(await lookup(input),{...input,matched:true});
+ const tupleLookup=createMainnetOrderVaultResolver({apiKey:"key-"+"x".repeat(32),
+  fetcher:async()=>({ok:true,json:async()=>({ok:true,result:{exit_code:0,
+   stack:[["tvm.Slice",{bytes:boc}]]}})})});
+ assert.deepEqual(await tupleLookup(input),{...input,matched:true});
  assert.equal(calls.length,1);
  assert.equal(calls[0].url,"https://toncenter.com/api/v3/runGetMethod");
  assert.deepEqual(calls[0].body,{address:marketplace,method:"marketplaceReserveVaultV3",
