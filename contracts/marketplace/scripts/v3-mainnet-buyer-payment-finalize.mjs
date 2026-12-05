@@ -3,6 +3,8 @@
 // any authenticated Supabase RPC call. Operator booleans never grant finality.
 // No signing, settlement broadcast or changes to NFT/reserve/payout states.
 import {verifyMainnetBuyerPaymentProof} from "./v3-mainnet-buyer-payment-proof.mjs";
+import {readFileSync,lstatSync} from "node:fs";
+import {isAbsolute} from "node:path";
 const HOST="qmvvlkierfiogituccbo.supabase.co";
 const PATH="/rest/v1/rpc/mainnet_s09_finalize_verified_payment";
 const RAW=/^0:[0-9a-f]{64}$/;
@@ -44,14 +46,21 @@ function verifyIndexedOrder(row){
  * @param {function} args.fetcher
  */
 export async function finalizeMainnetVerifiedBuyerPayment({
- indexedOrder,buyerProof,marketplaceProof,serviceRoleKey,endpoint,
+ indexedOrder,buyerProof,marketplaceProof,serviceRoleTokenFile,endpoint,
  getCurrentIndexedOrder,fetcher=fetch
 }={}){
  const expected=verifyIndexedOrder(indexedOrder);
  if(typeof getCurrentIndexedOrder!=="function"||
-    typeof serviceRoleKey!=="string"||serviceRoleKey.length<64||
-    /\s/.test(serviceRoleKey))
+    !isAbsolute(serviceRoleTokenFile??"")||
+    /testnet/i.test(serviceRoleTokenFile))
   throw Error("S09 payment finality operator configuration incomplete");
+ const fileStat=lstatSync(serviceRoleTokenFile);
+ if(!fileStat.isFile()||fileStat.isSymbolicLink()||
+    (fileStat.mode&0o077)!==0||fileStat.size<65||fileStat.size>8192)
+  throw Error("S09 service-role credential must be a private regular file");
+ const serviceRoleKey=readFileSync(serviceRoleTokenFile,"utf8").trim();
+ if(serviceRoleKey.length<64||serviceRoleKey.length>8192||/\s/.test(serviceRoleKey))
+  throw Error("Invalid S09 service-role credential");
  const url=endpointUrl(endpoint);
  // A TOCTOU-safe comparison of all immutable facts from a freshly loaded
  // indexed DB row immediately before heavyweight Lite Client verification.
