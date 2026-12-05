@@ -4,7 +4,8 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync,chmodSync,symlinkSync} fro
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
-import {inspectMainnetSignerTask,reviewMainnetSignerTask,pollMainnetSignerOnce,readPrivateMainnetSignerConfig}
+import {signApprovedStatement} from "./v3-independent-signing.mjs";
+import {inspectMainnetSignerTask,reviewMainnetSignerTask,pollMainnetSignerOnce,readPrivateMainnetSignerConfig,submitVerifiedMainnetSignerPacket}
  from "./v3-mainnet-signer-worker.mjs";
 
 const now=1796100000;
@@ -124,4 +125,76 @@ test("S09 validator loads updated private order policy without restarting the se
   chmodSync(file,0o644);
   assert.throws(()=>readPrivateMainnetSignerConfig(file),/Unsafe/);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet signer relays only independently authenticated 3/3 proof-bound Ed25519 packet",async()=>{
+ const seed="ab".repeat(32);
+ const pinned=signApprovedStatement(statement,id,0,seed);
+ const signingConfig={...config,mode:"mainnet-signing",
+  trustedKeys:[pinned.publicKey,...config.trustedKeys.slice(1)]};
+ const signingPolicy={...policy,mode:"mainnet-order-signing"};
+ let keyReads=0,packets=0,proofChecks=0;
+ const proof=async expected=>{
+  proofChecks++;
+  return {...expected,masterchainProofVerified:true,
+   shardTransactionIncluded:true,currentVaultStateAuthenticated:true,
+   statementReceiptsBound:true,actionPreimageVerified:true,
+   maySign:false,mayBroadcast:false};
+ };
+ const fetcher=async(url,options)=>{
+  packets++;
+  assert.equal(url,"http://127.0.0.1:8788/packets");
+  assert.equal(options.method,"POST");
+  const body=JSON.parse(options.body);
+  assert.equal(body.id,id);
+  assert.equal(body.packet.publicKey,pinned.publicKey);
+  assert.equal(body.packet.signature,pinned.signature);
+  return {ok:true,json:async()=>({accepted:true,collected:1})};
+ };
+ const result=await submitVerifiedMainnetSignerPacket({
+  task,config:signingConfig,policy:signingPolicy,index:0,
+  token:"t".repeat(48),resolveOrderVault:resolver,now,
+  verifyMainnetEvidence:proof,loadSeed:async()=>{keyReads++;return seed;},
+  fetcher
+ });
+ assert.equal(result.signed,true);
+ assert.equal(result.mayBroadcast,false);
+ assert.equal(proofChecks,1);
+ assert.equal(keyReads,1);
+ assert.equal(packets,1);
+});
+
+test("S09 Mainnet signer refuses private key access until complete exact chain evidence",async()=>{
+ const seed="ab".repeat(32);
+ const pinned=signApprovedStatement(statement,id,0,seed);
+ const signingConfig={...config,mode:"mainnet-signing",
+  trustedKeys:[pinned.publicKey,...config.trustedKeys.slice(1)]};
+ const signingPolicy={...policy,mode:"mainnet-order-signing"};
+ let keyReads=0,packets=0;
+ const options={task,config:signingConfig,policy:signingPolicy,index:0,
+  token:"t".repeat(48),resolveOrderVault:resolver,now,
+  loadSeed:async()=>{keyReads++;return seed;},
+  fetcher:async()=>{packets++;throw Error("packet must not be sent");}
+ };
+ await assert.rejects(submitVerifiedMainnetSignerPacket({
+  ...options,verifyMainnetEvidence:null
+ }),/requires independent authenticated proof/);
+ await assert.rejects(submitVerifiedMainnetSignerPacket({
+  ...options,verifyMainnetEvidence:async expected=>({...expected,
+   masterchainProofVerified:true,shardTransactionIncluded:true,
+   currentVaultStateAuthenticated:false,statementReceiptsBound:true,
+   actionPreimageVerified:true,maySign:false,mayBroadcast:false})
+ }),/cryptographic transaction proof incomplete/);
+ await assert.rejects(submitVerifiedMainnetSignerPacket({
+  ...options,verifyMainnetEvidence:async expected=>({...expected,
+   vault:"0:"+"f0".repeat(32),masterchainProofVerified:true,
+   shardTransactionIncluded:true,currentVaultStateAuthenticated:true,
+   statementReceiptsBound:true,actionPreimageVerified:true,
+   maySign:false,mayBroadcast:false})
+ }),/authenticated evidence mismatch/);
+ await assert.rejects(submitVerifiedMainnetSignerPacket({
+  ...options,config:config,policy
+ }),/requires independent authenticated proof/);
+ assert.equal(keyReads,0);
+ assert.equal(packets,0);
 });
