@@ -75,7 +75,7 @@ jobs:
         working-directory: .
         run: npm ci --ignore-scripts
       - name: Test S09 Mainnet order producer, signer review and 3/3 assembly (no signing or broadcast)
-        run: node --test scripts/v3-mainnet-settlement-task-generator.test.mjs scripts/v3-mainnet-signer-worker.test.mjs scripts/v3-mainnet-settlement-worker.test.mjs
+        run: node --test scripts/v3-mainnet-settlement-task-generator.test.mjs scripts/v3-mainnet-signer-worker.test.mjs scripts/v3-mainnet-settlement-worker.test.mjs scripts/v3-testnet-block-inclusion.test.mjs
 
       - name: Test V3 settlement attestation ABI and Ed25519 quorum model (reference only)
         run: node --test experiments/v3-settlement-attestation.test.mjs
