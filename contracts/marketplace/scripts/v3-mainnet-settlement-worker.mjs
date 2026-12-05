@@ -362,6 +362,7 @@ export async function recoverMainnetUncertainSettlement(out,{
     observation?.vaultStatus!==3||
     observation?.vaultInFlight!=="0"||
     observation?.vaultPaid!==statement.principal||
+    observation?.vaultPrincipal!==statement.principal||
     observation?.vaultOperationId!==statement.operationId||
     observation?.vaultQueryId!==statement.queryId||
     observation?.vaultDispatchMessageHash!==statement.dispatchMessageHash||
@@ -406,9 +407,9 @@ export function createMainnetVaultSettlementObserver({
    throw Error("Unpinned Mainnet Vault recovery identity");
   const endpoint="https://toncenter.com/api/v3/runGetMethod";
   const methods={
-   vaultStatus:"reserveVaultStatusV3",vaultInFlight:"reserveVaultInFlightV3",
-   vaultPaid:"reserveVaultPaidV3",vaultOperationId:"reserveVaultOperationV3",
-   vaultQueryId:"reserveVaultQueryV3",
+   vaultStatus:"reserveVaultStatusV3",vaultPrincipal:"reserveVaultPrincipalV3",
+   vaultInFlight:"reserveVaultInFlightV3",vaultPaid:"reserveVaultPaidV3",
+   vaultOperationId:"reserveVaultOperationV3",vaultQueryId:"reserveVaultQueryV3",
    vaultDispatchMessageHash:"reserveVaultDispatchMessageHashV3"
   };
   // Fetch a complete snapshot twice. Ordinary RPC getters have no pinned
