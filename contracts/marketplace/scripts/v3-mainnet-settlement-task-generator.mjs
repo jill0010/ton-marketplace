@@ -132,7 +132,13 @@ export async function processMainnetSettlementInbox({
    ORDER.test(entry.name.slice(0,-5)));
  if(candidateEntries.some(entry=>!entry.isFile()))
   throw Error("Unsafe Mainnet order inbox entry");
- const names=candidateEntries.map(entry=>entry.name).sort();
+ // Process numerically so a later large order ID cannot starve newly
+ // indexed earlier orders when the relay or chain lookup is temporarily slow.
+ // Order IDs are decimal uint64, so compare as BigInt rather than strings.
+ const names=candidateEntries.map(entry=>entry.name).sort((a,b)=>{
+  const left=BigInt(a.slice(0,-5)),right=BigInt(b.slice(0,-5));
+  return left<right?-1:left>right?1:0;
+ });
  if(names.length>100)throw Error("Mainnet producer inbox too large");
  const results=[];
  for(const name of names){
