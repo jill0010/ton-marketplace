@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
-import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,createMainnetProgressPublisher,listMainnetSettlementProgress,synchronizeMainnetSettlementCycle} from "./v3-mainnet-settlement-worker.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,createMainnetProgressPublisher,createMainnetVaultSettlementObserver,recoverMainnetUncertainSettlement,listMainnetSettlementProgress,synchronizeMainnetSettlementCycle} from "./v3-mainnet-settlement-worker.mjs";
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
@@ -443,4 +443,99 @@ test("S09 expired unsigned observation is never mistaken for finality",async()=>
   assert.equal(recovered[0].submitted,false);
   assert.equal(recovered[0].finalized,false);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 uncertain Mainnet settlement can recover only a signed order's read-only Vault observation",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-uncertain-recovery-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  assert.equal((await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now})).prepared,1);
+  const prepared=queue.prepare(id);
+  writeFileSync(join(dir,"order-"+prepared.orderKey+".submitting"),JSON.stringify({
+   networkGlobalId:-239,marketplace:prepared.marketplace,vault:prepared.vault,
+   orderId:prepared.orderId,statementHash:id,stage:"uncertain-submission",mayBroadcast:false
+  }),{flag:"wx",mode:0o600});
+  let observed=0;
+  const observeVault=async identity=>{
+   observed++;
+   assert.equal(identity.principal,"200000000");
+   assert.equal(identity.operationId,"1");
+   assert.equal(identity.queryId,"1");
+   assert.equal(identity.networkGlobalId,-239);
+   return {...identity,vaultStatus:3,vaultInFlight:"0",
+    vaultPaid:identity.principal,vaultOperationId:identity.operationId,
+    vaultQueryId:identity.queryId,
+    vaultDispatchMessageHash:identity.dispatchMessageHash,masterchainFinalized:false};
+  };
+  const recover=()=>recoverMainnetUncertainSettlement(dir,{
+   config,statementHash:id,observeVault,now:()=>now+3600
+  });
+  const result=await recover();
+  assert.equal(result.recovered,true);
+  assert.equal(result.finalized,false);
+  assert.equal(result.mayBroadcast,false);
+  assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now+3600})[0].stage,
+   "vault_observed_unfinalized");
+  assert.equal((await recover()).recovered,false);
+  assert.equal(observed,1);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet recovery never accepts mismatched Vault values or resends locked transactions",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-uncertain-reject-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  const prepared=queue.prepare(id);
+  writeFileSync(join(dir,"order-"+prepared.orderKey+".submitting"),JSON.stringify({
+   networkGlobalId:-239,marketplace:prepared.marketplace,vault:prepared.vault,
+   orderId:prepared.orderId,statementHash:id,stage:"uncertain-submission",mayBroadcast:false
+  }),{flag:"wx",mode:0o600});
+  let checked=0;
+  const run=()=>recoverMainnetUncertainSettlement(dir,{config,statementHash:id,
+   observeVault:async identity=>{
+    checked++;
+    return {...identity,vaultStatus:3,vaultInFlight:"0",
+     vaultPaid:"1",vaultOperationId:identity.operationId,
+     vaultQueryId:identity.queryId,
+     vaultDispatchMessageHash:identity.dispatchMessageHash,masterchainFinalized:false};
+   },now:()=>now+3600});
+  await assert.rejects(run(),/not bound/);
+  assert.equal(checked,1);
+  assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now+3600})[0].stage,
+   "submission_uncertain");
+  assert.equal(prepared.mayBroadcast,false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet Vault observer validates every getter without broadcasting",async()=>{
+ const values={
+  reserveVaultStatusV3:"3",reserveVaultInFlightV3:"0",
+  reserveVaultPaidV3:"200000000",reserveVaultOperationV3:"1",
+  reserveVaultQueryV3:"1",reserveVaultDispatchMessageHashV3:"0x"+ "55".repeat(32)
+ };
+ let calls=0;
+ const observe=createMainnetVaultSettlementObserver({apiKey:"test-api-key",
+  fetcher:async (url,req)=>{
+   assert.equal(url,"https://toncenter.com/api/v3/runGetMethod");
+   assert.equal(req.method,"POST");
+   assert.equal(req.redirect,"error");
+   const arg=JSON.parse(req.body);
+   assert.equal(arg.address,"0:"+"22".repeat(32));
+   assert.deepEqual(arg.stack,[]);
+   calls++;
+   return {ok:true,json:async()=>({exit_code:0,stack:[{type:"num",value:values[arg.method]}]})};
+  }
+ });
+ const identity={networkGlobalId:-239,marketplace,
+  vault:"0:"+"22".repeat(32),orderId:"2",principal:"200000000",
+  operationId:"1",queryId:"1",dispatchMessageHash:"55".repeat(32),statementHash:id};
+ const seen=await observe(identity);
+ assert.equal(calls,6);
+ assert.equal(seen.vaultStatus,3);
+ assert.equal(seen.vaultPaid,identity.principal);
+ assert.equal(seen.vaultDispatchMessageHash,identity.dispatchMessageHash);
+ assert.equal(seen.masterchainFinalized,false);
 });
