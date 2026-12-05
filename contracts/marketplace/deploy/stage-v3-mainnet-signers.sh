@@ -27,6 +27,33 @@ for index in 0 1 2; do
   fi
   install -d -o root -g "$account" -m 0750 "/etc/$account"
 done
+# Before creating accounts, directories, policies or units, reject stale
+# Mainnet order identities left by an earlier immutable Marketplace. These
+# files carry order-specific authorization and must never be silently reused.
+# This check contains no private key reads, token output, signing or broadcast.
+ /opt/ton-node24/bin/node --input-type=module <<'NODE_PRECHECK'
+import {existsSync,lstatSync,readFileSync} from 'node:fs';
+const expected='0:878c97aade95786b00574f1edea3b371664b71c9b4f81b3dd4903237ed36be40';
+const paths=[
+ '/etc/ton-v3-mainnet-settlement/config.json',
+ '/etc/ton-v3-mainnet-settlement/order-policy.json',
+ ...[0,1,2].flatMap(i=>[
+   '/etc/ton-v3-mainnet-signer-'+i+'/worker.json',
+   '/etc/ton-v3-mainnet-signer-'+i+'/orders.json'
+ ])
+];
+for(const path of paths){
+ if(!existsSync(path))continue;
+ const stat=lstatSync(path);
+ if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o007)!==0||
+    stat.size<2||stat.size>1048576)
+   throw Error('Unsafe Mainnet identity configuration: '+path);
+ const config=JSON.parse(readFileSync(path,'utf8'));
+ if(config.networkGlobalId!==-239 ||
+    config.marketplace!==expected)
+   throw Error('S09 replacement identity conflicts with existing Mainnet policy: '+path);
+}
+NODE_PRECHECK
 # S09 production proof fanout: settlement owns the four immutable proof
 # inboxes; all three signers receive read-only access via a supplementary
 # group. Signer seeds and signing policies remain private to each signer.
