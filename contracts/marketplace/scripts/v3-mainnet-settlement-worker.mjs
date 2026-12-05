@@ -9,7 +9,7 @@ import {Cell} from "@ton/core";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
 import {processMainnetSettlementInbox} from "./v3-mainnet-settlement-task-generator.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
-import {createMainnetFilesystemEvidenceVerifier} from "./v3-mainnet-masterchain-proof.mjs";
+import {createMainnetFilesystemEvidenceVerifier,fetchCurrentMainnetEvidenceSnapshot} from "./v3-mainnet-masterchain-proof.mjs";
 
 const hex=/^[0-9a-f]{64}$/;
 export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,prepareRecord,now=Math.floor(Date.now()/1000)}){
@@ -979,7 +979,8 @@ async function main(){
       inbox:producerInboxPath,policy,config,token,
       resolveOrderVault:mainnetOrderVaultResolver,
       evidenceDirectory:evidenceSource,
-      evidenceDestinations:evidenceTargets
+      evidenceDestinations:evidenceTargets,
+      acquireCurrentEvidence:evidenceSource===null?null:fetchCurrentMainnetEvidenceSnapshot
      });
      const rejected=taskProducer.filter(item=>item.queued!==true).length;
      if(rejected){
