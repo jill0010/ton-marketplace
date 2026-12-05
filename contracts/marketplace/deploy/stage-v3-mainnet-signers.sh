@@ -30,6 +30,11 @@ done
 install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0750 /var/lib/ton-v3-mainnet-settlement/evidence/submitter
 # Prepare the existing Mainnet producer's private input paths, WITHOUT
 # enrolling an order, enabling a signer or authorizing a transaction.
+# Do not mutate a live settlement worker's environment beneath its process.
+if systemctl is-active --quiet ton-v3-mainnet-settlement.service; then
+  echo "Refusing to restage active Mainnet settlement service" >&2
+  exit 1
+fi
 install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0700 \
   /var/lib/ton-v3-mainnet-settlement/order-inbox \
   /var/lib/ton-v3-mainnet-settlement/producer-evidence
