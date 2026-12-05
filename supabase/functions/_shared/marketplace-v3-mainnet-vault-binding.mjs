@@ -4,6 +4,16 @@
 const RAW=/^0:[0-9a-f]{64}$/;
 const ORDER=/^[1-9][0-9]{0,19}$/;
 const LIMIT=(1n<<64n)-1n;
+/**
+ * @param {{
+ *  marketplace?: string,
+ *  orderId?: string,
+ *  vault?: string,
+ *  apiKey?: string,
+ *  fetcher?: typeof fetch,
+ *  decodeAddress?: (encodedBoc: string) => string
+ * }} options
+ */
 export async function verifyMainnetOrderVaultBinding({
  marketplace,orderId,vault,apiKey,fetcher=fetch,decodeAddress
 }={}){
