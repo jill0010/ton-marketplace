@@ -9,6 +9,7 @@ import {Cell} from "@ton/core";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
 import {processMainnetSettlementInbox,enqueueIndexedMainnetOrders} from "./v3-mainnet-settlement-task-generator.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {createS09SupabaseSettlementTransport} from "./v3-mainnet-supabase-settlement-transport.mjs";
 import {createMainnetFilesystemEvidenceVerifier,fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot} from "./v3-mainnet-masterchain-proof.mjs";
 
 const hex=/^[0-9a-f]{64}$/;
@@ -276,7 +277,7 @@ export function createMainnetOrderVaultResolver({apiKey,fetcher=fetch}={}){
 // assembly process. Every uncertain send is locked across process restarts.
 export function createMainnetSettlementSubmitter(out,{
  config,actonBinary,authorizedSender,releaseApproved=false,
- executor=execFileSync,observeVault=null,resolveOrderVault=null,
+ executor=execFileSync,remoteSubmit=null,observeVault=null,resolveOrderVault=null,
  verifyMainnetEvidence=null,restrictedOrderId=null,now=()=>Math.floor(Date.now()/1000),
  currentTime=()=>Math.floor(Date.now()/1000)
 }={}){
@@ -284,8 +285,9 @@ export function createMainnetSettlementSubmitter(out,{
  if(releaseApproved!==true||config?.mode!=="mainnet-submit"||
     config?.networkGlobalId!==-239)
   throw Error("S09 Mainnet transaction submission not released");
- if(typeof actonBinary!=="string"||!isAbsolute(actonBinary)||
-    /testnet/i.test(actonBinary)||!existsSync(actonBinary)||
+ if((remoteSubmit!==null && typeof remoteSubmit!=="function")||
+    (remoteSubmit===null && (typeof actonBinary!=="string"||!isAbsolute(actonBinary)||
+      /testnet/i.test(actonBinary)||!existsSync(actonBinary)))||
     !/^0:[0-9a-f]{64}$/.test(authorizedSender??"")||
     typeof config.owner!=="string"||!/^0:[0-9a-f]{64}$/.test(config.owner)||
     ![config.marketplace,config.owner].includes(authorizedSender))
@@ -376,7 +378,14 @@ export function createMainnetSettlementSubmitter(out,{
   }));}finally{closeSync(fd);}
   // No automatic retries: a crash, timeout or wallet rejection leaves this
   // per-order lock in place until independently reconciled against the chain.
-  const output=executor(actonBinary,[
+  const output=remoteSubmit!==null ? await remoteSubmit(Object.freeze({
+   networkGlobalId:-239,orderId:checked.orderId,
+   marketplace:checked.marketplace,vault:checked.vault,
+   authorizedSender,statementHash,
+   statementBoc:record.statementBoc,
+   signatureBundleBoc:record.signatureBundleBoc,
+   bodyBoc:record.bodyBoc
+  })) : executor(actonBinary,[
    "script","scripts/s09-submit-settlement-mainnet.tolk","--net","mainnet"
   ],{cwd:resolve(dirname(fileURLToPath(import.meta.url)),".."),
    encoding:"utf8",timeout:210000,maxBuffer:1024*1024,
@@ -396,7 +405,8 @@ export function createMainnetSettlementSubmitter(out,{
   // before the API has indexed the transaction, or report an observation
   // which is not stable. Only the separately reconciled Vault status below
   // can create the durable observed marker.
-  if(typeof output!=="string"||!output.includes("S09_MAINNET_VAULT_SETTLEMENT_OBSERVED"))
+  if(remoteSubmit!==null ? output?.submissionAccepted!==true :
+     typeof output!=="string"||!output.includes("S09_MAINNET_VAULT_SETTLEMENT_OBSERVED"))
    throw Error("Mainnet Vault submission is unconfirmed; read-only recovery required");
   const recovery=await recoverMainnetUncertainSettlement(out,{
    config:{...config,mode:"assemble-only"},statementHash,observeVault,now
@@ -885,9 +895,15 @@ async function main(){
  if(!settlementRelease&&env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!==undefined&&
     env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!=="false")
   throw Error("Invalid Mainnet settlement release flag");
- const submissionSettings=[
-  env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
-  env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER
+ const remoteEndpoint=env.V3_MAINNET_SUPABASE_SETTLEMENT_ENDPOINT;
+ const remoteTokenFile=env.V3_MAINNET_SUPABASE_SETTLEMENT_TOKEN_FILE;
+ const remoteConfigured=Boolean(remoteEndpoint||remoteTokenFile);
+ if(remoteConfigured && (!remoteEndpoint||!remoteTokenFile||env.V3_MAINNET_SETTLEMENT_ACTON_BINARY))
+  throw Error("S09 settlement transport must select exactly one sender");
+ const submissionSettings=remoteConfigured?[
+  remoteEndpoint,remoteTokenFile,env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER
+ ]:[
+  env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER
  ];
  if(!settlementRelease&&submissionSettings.some(Boolean))
   throw Error("Mainnet settlement submitter configured without release");
@@ -940,6 +956,10 @@ async function main(){
   config:{...config,mode:"mainnet-submit"},
   actonBinary:env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
+  remoteSubmit:remoteConfigured?createS09SupabaseSettlementTransport({
+   endpoint:remoteEndpoint,tokenFile:remoteTokenFile,
+   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER
+  }):null,
   observeVault:mainnetVaultObserver,resolveOrderVault:mainnetOrderVaultResolver,
   verifyMainnetEvidence,releaseApproved:true,restrictedOrderId
  }):null;
