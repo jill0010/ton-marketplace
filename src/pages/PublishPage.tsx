@@ -74,12 +74,14 @@ export function PublishPage() {
   const [publishError, setPublishError] = useState("");
   const [listingMessage, setListingMessage] = useState("");
   const [pendingListing, setPendingListing] = useState<PendingListing | null>(null);
+  const [custodyReady, setCustodyReady] = useState<{pending:PendingListing;expires:number}|null>(null);
   const [registrationStatus, setRegistrationStatus] = useState("");
   const assetsRequestRef = useRef(0);
   const publishRequestRef = useRef(0);
 
   useEffect(() => {
     publishRequestRef.current += 1;
+    setCustodyReady(null);
     setPublishing(false);
 
     return () => {
@@ -481,16 +483,35 @@ export function PublishPage() {
         throw new Error("托管交易已请求或状态不允许。只读核对，不重复发送。");
       }
       if (!assets.some(a=>Address.parse(a.address).equals(Address.parse(pending.asset.address)) && a.collection_authorized === true)) throw new Error("原 NFT 不在已验证卖家钱包资产列表中。");
-      if (!window.confirm("确认将 "+pending.asset.name+" 转入主网托管，售价 "+pending.price+" TON，任何买家均可购买。附带 0.2 TON 执行费用。是否继续？")) return;
+      setCustodyReady({pending,expires:Date.now()+60000});
+      setRegistrationStatus("链上售价及登记已核验，请点击独立钱包确认按钮。");
+    } catch(e) {
+      setPublishError(e instanceof Error ? e.message : "托管恢复失败");
+    } finally {setPublishing(false);}
+  }
+
+  async function confirmCustody() {
+    const ready = custodyReady;
+    setCustodyReady(null);
+    if (!ready || ready.expires < Date.now() || publishing || !isWalletVerified ||
+        walletVerification?.address !== ready.pending.sellerWallet ||
+        tonConnectUI.wallet?.account.address !== ready.pending.sellerWallet ||
+        tonConnectUI.wallet?.account.chain !== "-239") {setPublishError("核验已过期或钱包变化，请重新核验。");return;}
+    const pending = ready.pending;
+    const saved = JSON.parse(localStorage.getItem("ton-marketplace-pending-listing-v2") ?? "null") as PendingListing|null;
+    if (!saved || saved.transferAttemptedAt || JSON.stringify(saved) !== JSON.stringify(pending)) {setPublishError("原登记已变化，禁止重复发送。");return;}
+    setPublishing(true);
+    setPublishError("");
+    try {
       persistPendingListing({...pending,transferAttemptedAt:Date.now()});
       try { await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:pending.sellerWallet,messages:[{address:Address.parse(pending.asset.address).toString({bounceable:true,testOnly:false}),amount:MARKETPLACE_V2_NFT_TRANSFER_MESSAGE_VALUE.toString(),payload:buildNftEscrowTransferPayload(BigInt(pending.queryId),pending.escrowAddress,pending.sellerWallet)}]}); } catch(e) {
         if (e instanceof Error && e.message.includes("SendTransactionRequest validation failed: Wrong 'address' format in message at index 0")) persistPendingListing({...pending,transferAttemptedAt:undefined});
         throw e;
       }
       setRegistrationStatus("托管交易已请求。请点击继续核对并同步商品，不要重复发送。");
-    } catch(e) {
-      setPublishError(e instanceof Error ? e.message : "托管恢复失败");
-    } finally {setPublishing(false);}
+
+    } catch(e) {setPublishError(e instanceof Error ? e.message : "钱包请求失败");}
+    finally {setPublishing(false);}
   }
 
   function getAssetTypeLabel(type: NftAsset["type"]) {
@@ -716,6 +737,7 @@ export function PublishPage() {
             <section className="space-y-3 rounded-3xl border border-white/10 p-5">
               <p className="text-sm text-white">原登记：{pendingListing.asset.name} / {pendingListing.price} TON / Escrow {pendingListing.escrowId}</p>
               <button type="button" disabled={publishing || pendingListing.step === "registration"} onClick={() => void resumeCustody(pendingListing)} className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:opacity-40">{pendingListing.transferAttemptedAt || pendingListing.step === "sync" ? "核对托管并同步商品（不重复付款）" : "核验原售价并继续 NFT 托管"}</button>
+              {custodyReady && <button type="button" disabled={publishing} onClick={() => void confirmCustody()} className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black">打开 Tonkeeper 确认托管（0.2 TON，售价 {custodyReady.pending.price} TON，任何买家可购买）</button>}
               {publishError && <p className="text-sm text-red-300">{publishError}</p>}
               {registrationStatus && <p className="text-sm text-amber-200">{registrationStatus}</p>}
             </section>
