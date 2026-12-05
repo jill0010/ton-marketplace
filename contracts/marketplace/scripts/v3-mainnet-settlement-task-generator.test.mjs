@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {mkdtempSync,rmSync,writeFileSync,symlinkSync} from "node:fs";
+import {mkdtempSync,rmSync,writeFileSync,symlinkSync,mkdirSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {prepareMainnetReviewTask,enqueueMainnetReviewTask,processMainnetSettlementInbox}
@@ -76,6 +76,48 @@ test("S09 Mainnet producer resolves live Marketplace order Vault before relay en
   resolveOrderVault:resolver,now,currentTime:()=>now,fetcher:async()=>({
    status:201,json:async()=>({id:"aa".repeat(32)})
   })}),/mismatched/);
+});
+
+test("S09 bound order distributes fresh Mainnet Vault evidence to all three signers and submitter",async()=>{
+ const root=mkdtempSync(join(tmpdir(),"v3-mainnet-evidence-fanout-"));
+ try{
+  const destinations=["signer-0","signer-1","signer-2","submitter"]
+   .map(name=>join(root,name));
+  for(const dir of destinations)mkdirSync(dir,{mode:0o700});
+  const task=prepareMainnetReviewTask({fields,expected,config,now});
+  const evidence={
+   schemaVersion:1,networkGlobalId:-239,
+   statementHash:task.statementHash,statementBoc:task.statementBoc,
+   dispatch:{masterchainBlock:"mc",masterchainBoc:"YQ==",
+    shardBlock:"shard",shardBoc:"Yg==",transactionLt:"10",
+    accountProofBoc:"Yw==",accountBoc:"ZA=="},
+   receipt:{masterchainBlock:"mc",masterchainBoc:"YQ==",
+    shardBlock:"shard",shardBoc:"Yg==",transactionLt:"11"},
+   actionListBoc:"ZQ==",receiptBodyHash:"aa".repeat(32)
+  };
+  let acquired=0,posted=0;
+  const result=await enqueueMainnetReviewTask({
+   fields,expected,config,token,resolveOrderVault:resolver,now,
+   currentTime:()=>now,evidence,evidenceDestinations:destinations,
+   acquireCurrentEvidence:async ({account,minMasterchainSeqno})=>{
+    acquired++;
+    assert.equal(account,vault);
+    assert.equal(minMasterchainSeqno,100);
+    return {networkGlobalId:-239,account,maySign:false,mayBroadcast:false,
+     current:{masterchainBlock:"fresh-mc",masterchainBoc:"Zg==",
+      shardBlock:"fresh-shard",accountProofBoc:"Zw==",accountBoc:"aA=="}};
+   },
+   fetcher:async()=>{posted++;return {status:201,json:async()=>({id:task.statementHash})};}
+  });
+  assert.equal(result.orderId,"2");
+  assert.equal(result.mayBroadcast,false);
+  assert.equal(acquired,1);
+  assert.equal(posted,1);
+  const copies=destinations.map(dir=>JSON.parse(readFileSync(join(dir,task.statementHash+".json"),"utf8")));
+  assert.equal(copies.every(item=>item.current.masterchainBlock==="fresh-mc"),true);
+  assert.equal(copies.every(item=>item.statementBoc===task.statementBoc),true);
+  assert.equal(copies.every(item=>item.maySign!==true&&item.mayBroadcast!==true),true);
+ }finally{rmSync(root,{recursive:true,force:true});}
 });
 
 test("S09 Mainnet producer prioritizes numeric chain order IDs",async()=>{
