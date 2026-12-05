@@ -9,6 +9,7 @@ import {fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {createMainnetOrderVaultResolver} from "./v3-mainnet-settlement-worker.mjs";
+import {signApprovedStatement} from "./v3-independent-signing.mjs";
 
 const RAW=/^0:[0-9a-f]{64}$/;
 const HEX=/^[0-9a-f]{64}$/;
@@ -22,7 +23,7 @@ const HASHES=["dispatchTemplateHash","dispatchTransactionHash",
 export function inspectMainnetSignerTask({task,config,policy,index,now=Math.floor(Date.now()/1000)}={}){
  if(!Number.isInteger(index)||index<0||index>2||
     config?.networkGlobalId!==-239||config?.signerIndex!==index||
-    config?.mode!=="mainnet-review-only"||
+    !["mainnet-review-only","mainnet-signing"].includes(config?.mode)||
     !RAW.test(config?.marketplace??"")||
     !Number.isSafeInteger(config?.epoch)||config.epoch<1||
     !Array.isArray(config?.trustedKeys)||config.trustedKeys.length!==3||
@@ -30,7 +31,7 @@ export function inspectMainnetSignerTask({task,config,policy,index,now=Math.floo
     config.trustedKeys.some(key=>!HEX.test(key)))
   throw Error("Signer must use isolated Mainnet review-only configuration and three verifier keys");
  if(policy?.networkGlobalId!==-239||policy?.signerIndex!==index||
-    policy?.mode!=="mainnet-order-review-only"||
+    policy?.mode!==(config.mode==="mainnet-signing"?"mainnet-order-signing":"mainnet-order-review-only")||
     policy?.marketplace!==config.marketplace||policy?.epoch!==config.epoch||
     !policy.orders||typeof policy.orders!=="object"||Array.isArray(policy.orders))
   throw Error("Independent local Mainnet order review policy required");
@@ -77,6 +78,81 @@ export async function reviewMainnetSignerTask({
     resolved.vault!==review.vault||resolved.orderId!==review.orderId)
   throw Error("Mainnet signer Vault is not bound to the Marketplace order");
  return review;
+}
+
+// Production signer integration. Only locally authenticated chain evidence
+// may cross this boundary. Neither a relay message, a policy JSON boolean nor
+// TONCenter getter is an acceptable substitute for an independent verifier.
+// The release is incomplete until the native Mainnet verifier is wired.
+export async function submitVerifiedMainnetSignerPacket({
+ task,config,policy,index,token,resolveOrderVault,
+ verifyMainnetEvidence,loadSeed,fetcher=fetch,
+ now=Math.floor(Date.now()/1000)
+}={}){
+ if(config?.mode!=="mainnet-signing"||
+    policy?.mode!=="mainnet-order-signing"||
+    typeof verifyMainnetEvidence!=="function"||
+    typeof loadSeed!=="function"||
+    typeof fetcher!=="function"||
+    typeof token!=="string"||token.length<32||token.length>256||
+    token.startsWith("REPLACE_"))
+  throw Error("Mainnet signing requires independent authenticated proof and signer-only key provider");
+ const review=await reviewMainnetSignerTask({
+  task,config,policy,index,resolveOrderVault,now
+ });
+ const statement=inspectNetworkStatementBoc(task.statementBoc,-239,now);
+ const expected=Object.freeze({
+  networkGlobalId:-239,statementHash:statement.statementHash,
+  marketplace:statement.marketplace,vault:statement.vault,
+  buyer:statement.buyer,orderId:statement.orderId,
+  principal:statement.principal,epoch:statement.epoch,
+  operationId:statement.operationId,queryId:statement.queryId,
+  masterchainSeqno:statement.masterchainSeqno,
+  dispatchTransactionHash:statement.dispatchTransactionHash,
+  receiptTransactionHash:statement.receiptTransactionHash,
+  dispatchMessageHash:statement.dispatchMessageHash,
+  receiptMessageHash:statement.receiptMessageHash,
+  dispatchTemplateHash:statement.dispatchTemplateHash
+ });
+ const verified=await verifyMainnetEvidence(expected);
+ for(const key of Object.keys(expected)){
+  if(verified?.[key]!==expected[key])
+   throw Error("Mainnet authenticated evidence mismatch: "+key);
+ }
+ if(verified.masterchainProofVerified!==true||
+    verified.shardTransactionIncluded!==true||
+    verified.currentVaultStateAuthenticated!==true||
+    verified.statementReceiptsBound!==true||
+    verified.actionPreimageVerified!==true||
+    verified.maySign!==false||verified.mayBroadcast!==false)
+  throw Error("Mainnet cryptographic transaction proof incomplete: no signing");
+ // Recheck expiry immediately before accessing signer-only key material.
+ const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,
+  Math.max(now,Math.floor(Date.now()/1000)));
+ if(fresh.statementHash!==review.statementHash||
+    fresh.expiresAt<=Math.floor(Date.now()/1000)+30)
+  throw Error("Mainnet signing candidate expired before key access");
+ const seed=await loadSeed(index);
+ if(typeof seed!=="string"||!/^[0-9a-f]{64}$/.test(seed))
+  throw Error("Invalid isolated Mainnet signing key");
+ const packet=signApprovedStatement(fresh.cell,review.statementHash,index,seed);
+ if(packet.publicKey!==config.trustedKeys[index]||
+    packet.statementHash!==review.statementHash)
+  throw Error("Mainnet signer key does not match pinned verifier public key");
+ const response=await fetcher("http://127.0.0.1:8788/packets",{
+  method:"POST",headers:{authorization:"Bearer "+token,
+   "content-type":"application/json"},
+  body:JSON.stringify({id:review.statementHash,packet}),
+  redirect:"error",signal:AbortSignal.timeout(10000)
+ });
+ if(!response?.ok)throw Error("Mainnet signer packet relay rejected: "+response?.status);
+ const accepted=await response.json();
+ if(accepted?.accepted!==true||!Number.isInteger(accepted.collected)||
+    accepted.collected<1||accepted.collected>3)
+  throw Error("Mainnet relay did not acknowledge exact signer packet");
+ return Object.freeze({networkGlobalId:-239,statementHash:review.statementHash,
+  orderId:review.orderId,index,signed:true,relayed:true,
+  mayBroadcast:false,masterchainFinalized:false});
 }
 
 export async function pollMainnetSignerOnce({
