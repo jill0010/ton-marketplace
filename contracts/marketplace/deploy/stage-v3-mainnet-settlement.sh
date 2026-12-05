@@ -39,6 +39,11 @@ if test ! -f /etc/ton-v3-mainnet-relay/runtime.env; then
     'V3_MAINNET_RELAY_SIGNER_2_TOKEN=REPLACE_WITH_DIFFERENT_RANDOM_32_PLUS' \
     > /etc/ton-v3-mainnet-relay/runtime.env
 fi
+# Reusing a VPS with an already active read-only Mainnet observer is
+# supported. This stage step never touches or restarts that observer.
+if systemctl is-active --quiet ton-v3-mainnet-observer.service; then
+  echo "Preserving active Mainnet order observer (no restart or configuration overwrite)."
+fi
 if test ! -f /etc/ton-v3-mainnet-settlement/runtime.env; then
   printf '%s\n' \
     '# Must exactly match V3_MAINNET_RELAY_ADMIN_TOKEN' \
@@ -96,8 +101,6 @@ NODE
 if test ! -f /etc/ton-v3-mainnet-relay/public-keys.json; then
   printf '%s\n' '[]' > /etc/ton-v3-mainnet-relay/public-keys.json
 fi
-chown ton-v3-mainnet-relay:ton-v3-mainnet-relay /etc/ton-v3-mainnet-relay/public-keys.json
-chmod 0600 /etc/ton-v3-mainnet-relay/public-keys.json
 for unit in relay settlement; do
   dir="/etc/ton-v3-mainnet-$unit"
   file="$dir/runtime.env"
