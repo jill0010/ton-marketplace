@@ -946,15 +946,16 @@ async function main(){
  // Optional Mainnet evidence fanout. Proof sources remain untrusted until
  // each isolated signer and the submitter independently authenticate them.
  const evidenceSource=env.V3_MAINNET_PRODUCER_EVIDENCE_DIR??null;
+ const evidenceBase="/var/lib/ton-v3-mainnet-settlement/evidence";
  const evidenceTargets=evidenceSource===null?null:[
-  "/etc/ton-v3-mainnet-signer-0/evidence",
-  "/etc/ton-v3-mainnet-signer-1/evidence",
-  "/etc/ton-v3-mainnet-signer-2/evidence",
-  env.V3_MAINNET_EVIDENCE_DIR
+  evidenceBase+"/signer-0",
+  evidenceBase+"/signer-1",
+  evidenceBase+"/signer-2",
+  evidenceBase+"/submitter"
  ];
  if(evidenceSource!==null&&
     (!isAbsolute(evidenceSource)||/testnet/i.test(evidenceSource)||
-     !evidenceTargets.every(path=>typeof path==="string"&&isAbsolute(path))))
+     (settlementRelease&&env.V3_MAINNET_EVIDENCE_DIR!==evidenceTargets[3])))
   throw Error("Incomplete isolated Mainnet evidence distribution configuration");
  const producerEnabled=Boolean(producerPolicyPath||producerInboxPath);
  if(producerEnabled&&(!producerPolicyPath||!producerInboxPath||
