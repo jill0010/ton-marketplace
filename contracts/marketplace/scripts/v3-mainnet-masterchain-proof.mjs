@@ -5,8 +5,8 @@
 // This by itself never authorizes signatures, payment, or state finalization.
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {readFileSync} from "node:fs";
-import {isAbsolute} from "node:path";
+import {readFileSync,lstatSync} from "node:fs";
+import {isAbsolute,join} from "node:path";
 import {Cell,loadAccount} from "@ton/core";
 import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
@@ -425,4 +425,98 @@ export function verifyMainnetSettlementChainEvidence({
   // Neither a proof report nor a 3/3 signature alone broadcasts funds.
   maySign:false,mayBroadcast:false
  });
+}
+
+// Resident signer/submitter bridge: one strictly private, immutable evidence
+// JSON per statementHash. The verifier's policy and code hash are supplied by
+// its own local configuration, never by the task/relay evidence JSON.
+// No network or file write occurs here. All proof flags are computed locally.
+function readMainnetProofBytes(value,label,maxBytes=32*1024*1024){
+ if(typeof value!=="string"||value.length<4||
+    value.length>Math.ceil(maxBytes*4/3)+8||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(value))
+  throw Error("Invalid Mainnet "+label+" BOC");
+ const buf=Buffer.from(value,"base64");
+ if(buf.length<1||buf.length>maxBytes||buf.toString("base64")!==value)
+  throw Error("Noncanonical or unbounded Mainnet "+label+" BOC");
+ return buf;
+}
+export function createMainnetFilesystemEvidenceVerifier({
+ directory,binary,config,policy,expectedCodeHash,serverIndex=0,
+ now=()=>Math.floor(Date.now()/1000)
+}={}){
+ if(typeof directory!=="string"||!isAbsolute(directory)||
+    /testnet/i.test(directory)||
+    typeof binary!=="string"||!isAbsolute(binary)||
+    typeof config!=="string"||!isAbsolute(config)||
+    !policy||typeof policy!=="object"||
+    ![policy.owner,policy.fundingSource,policy.verifier,policy.marketplace]
+      .every(x=>typeof x==="string"&&/^0:[a-f0-9]{64}$/.test(x))||
+    typeof expectedCodeHash!=="string"||!HASH.test(expectedCodeHash)||
+    !Number.isInteger(serverIndex)||serverIndex<0||serverIndex>63||
+    typeof now!=="function")
+  throw Error("Independent pinned Mainnet filesystem verifier configuration required");
+ const dirStat=lstatSync(directory);
+ if(!dirStat.isDirectory()||dirStat.isSymbolicLink()||
+    (dirStat.mode&0o077)!==0)
+  throw Error("Mainnet evidence directory must be private, regular and isolated");
+ const from=(record,field)=>readMainnetProofBytes(record?.[field],field);
+ const transaction=(source,withAccount=false)=>{
+  if(!source||typeof source!=="object")
+   throw Error("Missing Mainnet transaction evidence");
+  const result={
+   binary,config,serverIndex,masterchainBlock:source.masterchainBlock,
+   masterchainBytes:from(source,"masterchainBoc"),
+   shardBlock:source.shardBlock,shardBytes:from(source,"shardBoc"),
+   transactionLt:source.transactionLt
+  };
+  if(withAccount){
+   result.accountProofBytes=from(source,"accountProofBoc",8*1024*1024);
+   result.accountBoc=from(source,"accountBoc",8*1024*1024);
+  }
+  return result;
+ };
+ return async expected=>{
+  const hash=expected?.statementHash;
+  if(expected?.networkGlobalId!==-239||
+     typeof hash!=="string"||!HASH.test(hash)||
+     ![expected.marketplace,expected.vault,expected.orderId]
+       .every(x=>typeof x==="string"))
+   throw Error("Pinned Mainnet order identity required before reading proof");
+  const file=join(directory,hash+".json");
+  const stat=lstatSync(file);
+  if(!stat.isFile()||stat.isSymbolicLink()||
+     (stat.mode&0o077)!==0||stat.size<50||
+     stat.size>128*1024*1024)
+   throw Error("Private bounded Mainnet evidence JSON required");
+  const record=JSON.parse(readFileSync(file,"utf8"));
+  if(record?.schemaVersion!==1||record.networkGlobalId!==-239||
+     record.statementHash!==hash||
+     typeof record.statementBoc!=="string"||
+     (expected.statementBoc!==undefined&&
+      expected.statementBoc!==record.statementBoc))
+   throw Error("Mainnet proof file not bound to exact statement");
+  const report=verifyMainnetSettlementChainEvidence({
+   statementBoc:record.statementBoc,policy,expectedCodeHash,now:now(),
+   dispatch:transaction(record.dispatch,true),
+   receipt:transaction(record.receipt),
+   current:transaction(record.current,true),
+   actionListBoc:from(record,"actionListBoc",131072),
+   receiptBodyHash:record.receiptBodyHash
+  });
+  // Both the signer and submitter supply independently parsed order pins.
+  // Do not merge expected metadata into the returned cryptographic report.
+  for(const [key,value] of Object.entries(expected)){
+   if(key==="statementBoc")continue;
+   if(!Object.hasOwn(report,key)||report[key]!==value)
+    throw Error("Local Mainnet evidence differs from signed order: "+key);
+  }
+  if(report.statementHash!==hash||
+     report.masterchainProofVerified!==true||
+     report.currentVaultStateAuthenticated!==true||
+     report.statementReceiptsBound!==true||
+     report.actionPreimageVerified!==true)
+   throw Error("Mainnet local independent chain evidence incomplete");
+  return report;
+ };
 }
