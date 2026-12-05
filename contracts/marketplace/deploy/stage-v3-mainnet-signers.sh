@@ -114,6 +114,14 @@ for(let i=0;i<3;i++){
 }
 NODE
 install -m 0644 contracts/marketplace/deploy/systemd/ton-v3-mainnet-signer@.service /etc/systemd/system/ton-v3-mainnet-signer@.service
+# Update the existing disabled assembly unit's directory-mode policy so
+# supplementary-group signers can traverse only the settlement proof inbox.
+# Never restart, enable or change the active relay/observer.
+if systemctl is-active --quiet ton-v3-mainnet-settlement.service; then
+  echo "Refusing to restage an active Mainnet settlement unit" >&2
+  exit 1
+fi
+install -m 0644 contracts/marketplace/deploy/systemd/ton-v3-mainnet-settlement.service /etc/systemd/system/ton-v3-mainnet-settlement.service
 systemctl daemon-reload
 echo "S09: three Mainnet validator review clients staged, disabled and not started."
 echo "Existing Mainnet relay, order observer and Testnet signer services were not modified."
