@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
-import {mkdtempSync,readFileSync,rmSync,writeFileSync,chmodSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync,writeFileSync,chmodSync,existsSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {Address,beginCell} from "@ton/core";
@@ -114,6 +114,28 @@ test("S09 order-lock identity is network specific and cannot be replaced by a ne
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+
+test("S09 Mainnet refuses refreshed quorum for a locked order before persistence",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-refreshed-quorum-lock-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const first=await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  assert.equal(first.prepared,1);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const prepared=queue.prepare(id);
+  assert.equal(prepared.lockCreated,true);
+  const record=JSON.parse(readFileSync(join(dir,id+".json"),"utf8"));
+  const freshHash="af".repeat(32);
+  assert.throws(()=>store({...record,statementHash:freshHash}),/already locked to a different statement/);
+  assert.equal(existsSync(join(dir,freshHash+".json")),false);
+  assert.equal(store(record),"existing");
+  const statuses=listMainnetSettlementProgress(dir,{config,now:()=>now});
+  assert.equal(statuses.length,1);
+  assert.equal(statuses[0].stage,"prepared_only");
+  assert.equal(statuses[0].statementHash,id);
+  assert.equal(statuses[0].finalized,false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
 
 test("S09 resident Mainnet worker persists and prepares each signed order without wallet submission",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"mainnet-integrated-"));
