@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomBytes} from "node:crypto";
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync,writeFileSync,chmodSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
@@ -609,5 +609,74 @@ test("S09 expired prepared Mainnet statement is not reported as a wallet submiss
   assert.equal(run.submitted,0);
   assert.equal(run.orderProgress[0].stage,"prepared_only");
   assert.equal(run.mayBroadcast,false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet submitter never treats Acton stdout alone as Vault confirmation",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-submit-observation-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  queue.prepare(id);
+  const executable=join(dir,"acton");
+  writeFileSync(executable,"#!/bin/sh\nexit 0\n",{mode:0o700});
+  chmodSync(executable,0o700);
+  const params={...config,mode:"mainnet-submit",owner:"0:"+"99".repeat(32),
+   vault:"0:"+"22".repeat(32)};
+  const sender=params.owner;
+  let executions=0;
+  const submit=createMainnetSettlementSubmitter(dir,{
+   config:params,actonBinary:executable,authorizedSender:sender,
+   releaseApproved:true,now:()=>now,
+   executor:()=>{executions++;return "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED";},
+   observeVault:async identity=>({...identity,
+    vaultStatus:2,vaultPrincipal:identity.principal,
+    vaultPaid:"0",vaultInFlight:identity.principal,
+    vaultOperationId:identity.operationId,vaultQueryId:identity.queryId,
+    vaultDispatchMessageHash:identity.dispatchMessageHash,
+    masterchainFinalized:false})
+  });
+  await assert.rejects(submit(id),/not bound/);
+  assert.equal(executions,1);
+  assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now})[0].stage,
+   "submission_uncertain");
+  await assert.rejects(submit(id),/EEXIST/);
+  assert.equal(executions,1);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet submitter records unfinalized Vault status only after read-only corroboration",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-submit-corroborated-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  queue.prepare(id);
+  const executable=join(dir,"acton");
+  writeFileSync(executable,"#!/bin/sh\nexit 0\n",{mode:0o700});
+  chmodSync(executable,0o700);
+  const params={...config,mode:"mainnet-submit",owner:"0:"+"99".repeat(32),
+   vault:"0:"+"22".repeat(32)};
+  let observations=0;
+  const submit=createMainnetSettlementSubmitter(dir,{
+   config:params,actonBinary:executable,authorizedSender:params.owner,
+   releaseApproved:true,now:()=>now,
+   executor:()=> "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED",
+   observeVault:async identity=>{
+    observations++;
+    return {...identity,vaultStatus:3,vaultPrincipal:identity.principal,
+     vaultPaid:identity.principal,vaultInFlight:"0",
+     vaultOperationId:identity.operationId,vaultQueryId:identity.queryId,
+     vaultDispatchMessageHash:identity.dispatchMessageHash,
+     masterchainFinalized:false};
+   }
+  });
+  const receipt=await submit(id);
+  assert.equal(receipt.submitted,true);
+  assert.equal(receipt.masterchainFinalized,false);
+  assert.equal(observations,1);
+  assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now})[0].stage,
+   "vault_observed_unfinalized");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
