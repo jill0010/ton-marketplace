@@ -31,10 +31,10 @@ type NFTEscrowV2AllowedMessage =
 // just because it deploys a byte-identical Item contract.
 fun isOfficialTelemintCollection(kind: uint8, collection: address): bool {
     if (kind == 1) {
-        return collection == parseAddress("0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2");
+        return collection == beginCell().storeUint(4, 3).storeUint(0, 8).storeUint(0x80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2, 256).endCell().beginParse().loadAddress();
     }
     if (kind == 2) {
-        return collection == parseAddress("0:0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2");
+        return collection == beginCell().storeUint(4, 3).storeUint(0, 8).storeUint(0x0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2, 256).endCell().beginParse().loadAddress();
     }
     return kind == 3;
 }
