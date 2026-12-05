@@ -62,6 +62,37 @@ if test ! -f /etc/ton-v3-mainnet-settlement/config.json; then
     '{"networkGlobalId":-239,"mode":"assemble-only","marketplace":"REPLACE_WITH_PINNED_MAINNET_MARKETPLACE_RAW","owner":"REPLACE_WITH_PINNED_DEPLOYER_RAW","vault":"REPLACE_WITH_PINNED_MAINNET_VAULT_RAW","epoch":0,"trustedKeys":[]}' \
     > /etc/ton-v3-mainnet-settlement/config.json
 fi
+# Upgrade previously staged configuration without overwriting pinned values.
+# This script refuses active Mainnet services above; never edit a live signer.
+# Missing identities remain unmistakable placeholders until the operator pins
+# the real deployed addresses. No wallet key or transaction is read here.
+/opt/ton-node24/bin/node --input-type=module <<'NODE'
+import {lstatSync,readFileSync,writeFileSync,renameSync} from 'node:fs';
+const path='/etc/ton-v3-mainnet-settlement/config.json';
+const stat=lstatSync(path);
+if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o007)!==0)
+  throw Error('Unsafe staged Mainnet settlement configuration');
+const config=JSON.parse(readFileSync(path,'utf8'));
+if(config.networkGlobalId!==-239||config.mode!=='assemble-only')
+  throw Error('Unexpected Mainnet settlement staging network or mode');
+let updated=false;
+for(const [key,placeholder] of [
+  ['owner','REPLACE_WITH_PINNED_DEPLOYER_RAW'],
+  ['vault','REPLACE_WITH_PINNED_MAINNET_VAULT_RAW']
+]){
+  if(config[key]===undefined){config[key]=placeholder;updated=true;}
+}
+if(updated){
+  const tmp=path+'.staged-'+process.pid;
+  writeFileSync(tmp,JSON.stringify(config,null,2)+'\n',{flag:'wx',mode:0o640});
+  renameSync(tmp,path);
+  console.log('Added missing owner/Vault fields to the existing Mainnet staging config; pin real addresses before production release.');
+}
+for(const key of ['marketplace','owner','vault']){
+  if(typeof config[key]!=='string'||!/^0:[0-9a-f]{64}$/.test(config[key]))
+    console.log('Mainnet deployment binding still required: '+key);
+}
+NODE
 if test ! -f /etc/ton-v3-mainnet-relay/public-keys.json; then
   printf '%s\n' '[]' > /etc/ton-v3-mainnet-relay/public-keys.json
 fi
