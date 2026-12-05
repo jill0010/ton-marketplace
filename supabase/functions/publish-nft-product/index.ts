@@ -404,7 +404,7 @@ Deno.serve(async (req: Request) => {
       const getter = await getterResponse.json();
       const decoded = getter?.decoded;
       indexMatches = getter?.success === true && getter?.exit_code === 0 && decoded?.init === true &&
-        typeof decoded.index === "string" && /^\\d{1,78}$/.test(decoded.index) &&
+        typeof decoded.index === "string" && /^\d{1,78}$/.test(decoded.index) &&
         BigInt(decoded.index) === itemIndex &&
         typeof decoded.owner_address === "string" &&
         Address.parse(decoded.owner_address).toRawString() === escrowRaw &&
