@@ -220,8 +220,122 @@ export function verifyMainnetAnchoredVaultPostState({
   transactionHash,transactionLt,masterchainBlock:anchored.masterchainBlock,
   shardBlock,masterchainProofVerified:true,shardTransactionIncluded:true,
   vaultHistoricalStateAuthenticated:true,accountMerklePathVerified:true,
+  authenticatedPostStateHash:accountHash.toString("hex"),
   vaultStorageMatched:true,latestVaultStateVerified:false,
   currentVaultStateAuthenticated:false,subsequentTransactionsExcluded:false,
+  statementReceiptsBound:false,actionPreimageVerified:false,
+  maySign:false,mayBroadcast:false
+ });
+}
+
+// This timestamp is read from the original, authenticated MC BlockInfo,
+// NOT from RPC metadata or an untrusted "current" flag.
+export function mainnetMasterchainBlockTime(masterchainBytes,masterchainBlock){
+ const expected=parseLiteBlockId(masterchainBlock,-1);
+ if(!Buffer.isBuffer(masterchainBytes)||masterchainBytes.length<20||
+    masterchainBytes.length>32*1024*1024)
+  throw Error("Mainnet Masterchain bytes required for timestamp");
+ const roots=Cell.fromBoc(masterchainBytes);
+ if(roots.length!==1||roots[0].isExotic)
+  throw Error("One ordinary Mainnet Masterchain block required");
+ const b=roots[0].beginParse();
+ if(b.loadUint(32)!==0x11ef55aa||b.loadInt(32)!==-239)
+  throw Error("Wrong Mainnet Masterchain block network");
+ const info=b.loadRef().beginParse();
+ if(info.loadUint(32)!==0x9bc7a987)
+  throw Error("Invalid Mainnet Masterchain BlockInfo");
+ info.loadUint(32); // version
+ if(info.loadBit())throw Error("Shardchain BlockInfo cannot anchor current Vault");
+ info.skip(7);
+ const flags=info.loadUint(8),height=info.loadUint(32);
+ const blockSeqno=Number(/^\(-1,8000000000000000,(\d+)\)/.exec(expected)?.[1]);
+ if(flags>1||height!==blockSeqno)
+  throw Error("Mainnet Masterchain BlockInfo height mismatch");
+ info.loadUint(32); // vertical seqno
+ if(info.loadUint(2)!==0)throw Error("Invalid MC ShardIdent tag");
+ const bits=info.loadUint(6),wc=info.loadInt(32),prefix=info.loadUintBig(64);
+ if(bits!==0||wc!==-1||prefix!==0n)
+  throw Error("Unexpected Mainnet Masterchain ShardIdent");
+ return info.loadUint(32);
+}
+
+// A historical Account post-state is only usable if a newly authenticated,
+// sufficiently recent Mainnet MC shard-state proof shows the *same* account
+// Cell and last transaction hash/LT. This rules out later state mutations.
+// This still does not validate the outbound message/action preimage or permit
+// signing, and it must be rechecked for every attempted submission.
+export function verifyMainnetCurrentVaultContinuity({
+ binary,config,serverIndex=0,statementBoc,historical,
+ masterchainBlock,masterchainBytes,shardBlock,accountProofBytes,accountBoc,
+ expectedCodeHash,now=Math.floor(Date.now()/1000)
+}={}){
+ const statement=inspectNetworkStatementBoc(statementBoc,-239,now);
+ if(statement.schemaVersion!==2||
+    !historical||historical.networkGlobalId!==-239||
+    historical.statementHash!==statement.statementHash||
+    historical.vault!==statement.vault||
+    historical.marketplace!==statement.marketplace||
+    historical.orderId!==statement.orderId||
+    historical.masterchainProofVerified!==true||
+    historical.vaultHistoricalStateAuthenticated!==true||
+    historical.accountMerklePathVerified!==true||
+    historical.vaultStorageMatched!==true||
+    historical.maySign!==false||historical.mayBroadcast!==false||
+    !HASH.test(historical.authenticatedPostStateHash??"")||
+    !HASH.test(historical.transactionHash??"")||
+    !/^[1-9][0-9]{0,19}$/.test(historical.transactionLt??"")||
+    typeof expectedCodeHash!=="string"||!HASH.test(expectedCodeHash)||
+    !Buffer.isBuffer(accountProofBytes)||
+    !Buffer.isBuffer(accountBoc)||accountBoc.length<1||
+    accountBoc.length>8*1024*1024||
+    !Number.isSafeInteger(now)||now<1)
+  throw Error("Same-order authenticated Mainnet historical Vault state and exact current proof required");
+ const anchor=verifyMainnetMasterchainAnchor({
+  binary,config,serverIndex,masterchainBlock,masterchainBytes
+ });
+ const historicalSeqno=Number(/^\(-1,8000000000000000,(\d+)\)/.exec(
+  parseLiteBlockId(historical.masterchainBlock,-1))?.[1]);
+ if(!Number.isSafeInteger(historicalSeqno)||
+    anchor.seqno<historicalSeqno||anchor.seqno<statement.masterchainSeqno)
+  throw Error("Current Mainnet MC proof predates authenticated Vault history");
+ const genUtime=mainnetMasterchainBlockTime(masterchainBytes,anchor.masterchainBlock);
+ // A proven historical block alone cannot establish current Vault state.
+ if(genUtime>now+30||now-genUtime>120)
+  throw Error("Fresh authenticated Mainnet Masterchain state required");
+ const shard=verifyNetworkShardDescriptor(
+  masterchainBytes,anchor.masterchainBlock,shardBlock,statement.vault,-239
+ );
+ if(shard.exactDescriptorMatched!==true||shard.matchedAccount!==statement.vault)
+  throw Error("Mainnet current Vault shard is not selected by authenticated Masterchain");
+ const proof=verifyNativeAccountProof({
+  proof:accountProofBytes,accountBoc,networkGlobalId:-239,
+  shardBlock,account:statement.vault,
+  expectedAccountHash:historical.authenticatedPostStateHash,
+  expectedCodeHash,
+  expectedLastTransactionHash:historical.transactionHash,
+  expectedLastTransactionLt:historical.transactionLt
+ });
+ if(proof.networkGlobalId!==-239||
+    proof.blockToStateRootVerified!==true||
+    proof.shardStateToAccountDictionaryPathVerified!==true||
+    proof.account!==statement.vault||
+    proof.accountHash!==historical.authenticatedPostStateHash||
+    proof.lastTransactionHash!==historical.transactionHash||
+    proof.lastTransactionLt!==historical.transactionLt)
+  throw Error("Mainnet current Vault Merkle state changed after authenticated dispatch");
+ return Object.freeze({
+  networkGlobalId:-239,statementHash:statement.statementHash,
+  marketplace:statement.marketplace,vault:statement.vault,orderId:statement.orderId,
+  historicalTransactionHash:historical.transactionHash,
+  historicalTransactionLt:historical.transactionLt,
+  authenticatedPostStateHash:historical.authenticatedPostStateHash,
+  masterchainBlock:anchor.masterchainBlock,shardBlock,
+  currentHeadCreatedAt:genUtime,
+  masterchainProofVerified:true,exactShardDescriptorVerified:true,
+  currentVaultStateAuthenticated:true,latestVaultStateVerified:true,
+  subsequentTransactionsExcluded:true,
+  // Separate cryptographic wire-message/c5 and receipt verification is still
+  // compulsory before any private key access or wallet transaction.
   statementReceiptsBound:false,actionPreimageVerified:false,
   maySign:false,mayBroadcast:false
  });
