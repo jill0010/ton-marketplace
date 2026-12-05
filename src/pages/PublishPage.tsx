@@ -436,8 +436,8 @@ export function PublishPage() {
         }
 
         if (!registration) {
-          // Only retry the publish message if the on-chain counters prove it
-          // was never accepted. If either counter advanced, never reuse IDs.
+          // Read-only counter comparison; all automatic re-broadcasts are
+          // disabled, regardless of the returned counters.
           const { data: latest, error: stateError } = await anonymousSupabase.functions.invoke(
             "marketplace-v2-state",
             { body: { action: "next-listing-ids", item_address: current.asset.address, wallet_address: current.sellerWallet } },
@@ -516,8 +516,6 @@ export function PublishPage() {
           // on a public, unrestricted Marketplace. Do not automatically send
           // the 0.2 TON NFT transfer from any recovery path.
           throw new Error("原 Escrow 登记已确认，但当前主网合约没有已验证的指定买家限制。为防 NFT 被抢购，已禁止自动转入托管。");
-          current = { ...current, step: "sync" };
-          persistPendingListing(current);
         } else {
           throw new Error("Escrow 记录处于不可转移状态。为保护 NFT，已停止操作。");
         }
