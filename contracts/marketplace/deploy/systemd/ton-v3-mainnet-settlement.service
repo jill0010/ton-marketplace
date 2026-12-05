@@ -18,7 +18,7 @@ EnvironmentFile=/etc/ton-v3-mainnet-settlement/runtime.env
 # Outbound HTTPS is permitted only for the operator-configured Supabase URL.
 ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-mainnet-settlement-worker.mjs --poll
 StateDirectory=ton-v3-mainnet-settlement
-StateDirectoryMode=0700
+StateDirectoryMode=0750
 Restart=on-failure
 RestartSec=20
 NoNewPrivileges=true
