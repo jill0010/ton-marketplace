@@ -219,3 +219,15 @@ test("S09 release pins all four newly deployed contracts, escrow and treasury",(
  assert.match(stage,/refuse automatic migration/);
  assert.match(stage,/mode:'assemble-only'|mode.*assemble-only/);
 });
+
+test("S09 Mainnet indexed settlement discovery excludes progressed orders and prioritizes fresh pending orders",()=>{
+ const admin=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
+ const discovery=admin.slice(admin.indexOf("if (discover) {"),admin.indexOf("if (progress) {"));
+ assert.ok(discovery.length>200,"Mainnet settlement candidate discovery branch exists");
+ assert.match(discovery,/\.in\("payment_state",\["observed","finalized"\]\)/);
+ assert.match(discovery,/\.in\("settlement_state",\["unverified","pending"\]\)/);
+ assert.match(discovery,/\.order\("updated_at",\{ascending:false\}\)/);
+ assert.match(discovery,/\.order\("chain_order_id",\{ascending:false\}\)\.limit\(20\)/);
+ assert.match(discovery,/maySign:false,mayBroadcast:false/);
+ assert.doesNotMatch(discovery,/\.update\(|\.delete\(|\.insert\(/);
+});
