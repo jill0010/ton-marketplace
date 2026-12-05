@@ -441,3 +441,9 @@ verify_jwt = false
 
 [functions.admin-reconcile-v3-mainnet-orders]
 verify_jwt = false
+
+# S09 owner-wallet signer: isolated operator-token auth inside the function.
+# Public gateway JWT is not used because the VPS sends a dedicated non-JWT
+# Bearer token. Both release flags remain disabled in production by default.
+[functions.v3-mainnet-settlement-sign]
+verify_jwt = false
