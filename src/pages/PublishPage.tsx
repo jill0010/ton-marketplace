@@ -474,7 +474,13 @@ export function PublishPage() {
       if (data.record_status === 1) {
         persistPendingListing({...pending,step:"sync"});
         const result = await anonymousSupabase.functions.invoke("publish-nft-product",{body:{...body,escrow_id:pending.escrowId,name:pending.asset.name,description:pending.description}});
-        if (result.error || result.data?.success !== true) throw new Error(result.data?.error || result.error?.message || "商品同步失败");
+        if (result.error || result.data?.success !== true) {
+          let detail = result.data;
+          if (result.error && "context" in result.error && result.error.context instanceof Response) {
+            try { detail = await result.error.context.clone().json(); } catch { /* retain generic error */ }
+          }
+          throw new Error([detail?.code, detail?.error].filter(Boolean).join(": ") || result.error?.message || "商品同步失败");
+        }
         persistPendingListing(null);
         setRegistrationStatus("NFT 已托管，商品数据库同步成功。");
         return;
