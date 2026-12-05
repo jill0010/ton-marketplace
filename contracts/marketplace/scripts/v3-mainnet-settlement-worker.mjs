@@ -411,29 +411,39 @@ export function createMainnetVaultSettlementObserver({
    vaultQueryId:"reserveVaultQueryV3",
    vaultDispatchMessageHash:"reserveVaultDispatchMessageHashV3"
   };
-  const values={};
-  for(const [field,method] of Object.entries(methods)){
-   const res=await fetcher(endpoint,{
-    method:"POST",headers:{"content-type":"application/json","X-API-Key":apiKey},
-    body:JSON.stringify({address:identity.vault,method,stack:[]}),
-    redirect:"error",signal:AbortSignal.timeout(10000)
-   });
-   if(!res?.ok)throw Error("Mainnet Vault getter unavailable: "+method);
-   const payload=await res.json();
-   const data=payload?.result&&typeof payload.result==="object"?payload.result:payload;
-   if(payload?.ok===false||payload?.success===false||
-      data?.exit_code!==0||!Array.isArray(data.stack)||data.stack.length!==1||
-      data.stack[0]?.type!=="num"||
-      typeof data.stack[0]?.value!=="string"||
-      !/^(?:0|[1-9][0-9]*|0x[0-9a-fA-F]+)$/.test(data.stack[0].value))
-    throw Error("Invalid Mainnet Vault getter: "+method);
-   const value=BigInt(data.stack[0].value);
-   if(value<0n||value>=(1n<<256n))throw Error("Mainnet Vault getter overflow");
-   values[field]=field==="vaultDispatchMessageHash"?
-    value.toString(16).padStart(64,"0"):field==="vaultStatus"?
-    Number(value):value.toString(10);
-  }
-  return Object.freeze({...identity,...values,masterchainFinalized:false});
+  // Fetch a complete snapshot twice. Ordinary RPC getters have no pinned
+  // block identifier here: disagreement means the Vault changed while
+  // querying, so the recovery must remain uncertain.
+  const readSnapshot=async()=>{
+   const values={};
+   for(const [field,method] of Object.entries(methods)){
+    const res=await fetcher(endpoint,{
+     method:"POST",headers:{"content-type":"application/json","X-API-Key":apiKey},
+     body:JSON.stringify({address:identity.vault,method,stack:[]}),
+     redirect:"error",signal:AbortSignal.timeout(10000)
+    });
+    if(!res?.ok)throw Error("Mainnet Vault getter unavailable: "+method);
+    const payload=await res.json();
+    const data=payload?.result&&typeof payload.result==="object"?payload.result:payload;
+    if(payload?.ok===false||payload?.success===false||
+       data?.exit_code!==0||!Array.isArray(data.stack)||data.stack.length!==1||
+       data.stack[0]?.type!=="num"||
+       typeof data.stack[0]?.value!=="string"||
+       !/^(?:0|[1-9][0-9]*|0x[0-9a-fA-F]+)$/.test(data.stack[0].value))
+     throw Error("Invalid Mainnet Vault getter: "+method);
+    const value=BigInt(data.stack[0].value);
+    if(value<0n||value>=(1n<<256n))throw Error("Mainnet Vault getter overflow");
+    values[field]=field==="vaultDispatchMessageHash"?
+     value.toString(16).padStart(64,"0"):field==="vaultStatus"?
+     Number(value):value.toString(10);
+   }
+   return values;
+  };
+  const first=await readSnapshot();
+  const second=await readSnapshot();
+  if(Object.keys(methods).some(field=>first[field]!==second[field]))
+   throw Error("Mainnet Vault state changed during read-only recovery");
+  return Object.freeze({...identity,...second,masterchainFinalized:false});
  };
 }
 // Validate worker-origin settlement progress before publishing a DB mirror.
