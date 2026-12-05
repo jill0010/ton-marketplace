@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useTonAddress, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
@@ -15,7 +15,6 @@ type NftAsset = {
 }
 
 
-const ESCROW_ADDRESS = "UQC5nJds9rVxaDKAT-lQeJOzBlVXRj79xqUJ2k1eN4cLdWph"
 const ASSET_CACHE_TTL_MS = 60_000
 
 type CachedAssets = { savedAt: number; items: NftAsset[]; truncated: boolean }
@@ -49,6 +48,7 @@ export function AssetsPage() {
   const walletAddress = useTonAddress()
   const wallet = useTonWallet()
   const [tonConnectUI] = useTonConnectUI()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [assets, setAssets] = useState<NftAsset[]>([])
   const [loading, setLoading] = useState(false)
@@ -132,14 +132,31 @@ export function AssetsPage() {
 
   function submitListingIntent() {
     if (!selected || !mode) return
-    if (mode === "sale" && !validAmount(salePrice)) {
+    if (!validAmount(salePrice) || Number(salePrice) > 1000000000) {
       setNotice(t("Enter a valid sale price.", "请输入有效的出售价格。"))
       return
     }
-    setNotice(t(
-      "Your price details are ready, but secure NFT escrow deposits are not enabled yet. No wallet transaction has been sent and your NFT remains in your wallet.",
-      "价格信息已填写，但安全 NFT 托管功能尚未开放。系统没有发起钱包交易，您的 NFT 仍保留在自己的钱包中。"
-    ))
+    // Do not send an NFT to a manually entered address. The production
+    // listing page obtains the live Marketplace/Escrow binding and requires
+    // an authenticated on-chain escrow registration before any transfer.
+    if (selected.type !== "gift") {
+      setNotice(t(
+        "The current V3 Mainnet escrow only supports verified collectible gifts. Username and number custody is not enabled.",
+        "当前 V3 主网托管仅支持已核验的收藏礼物，用户名及收藏号码暂不能托管。",
+      ))
+      return
+    }
+    if (!walletAddress || wallet?.account.chain !== "-239") {
+      setNotice(t("Connect a TON Mainnet wallet before publishing.", "请先连接 TON 主网钱包后再上架。"))
+      return
+    }
+    const params = new URLSearchParams({
+      adminQuick: "1",
+      asset: selected.address,
+      price: salePrice,
+    })
+    setMode(null)
+    navigate(`/publish?${params.toString()}`)
   }
 
   function typeLabel(type: AssetType) {
@@ -239,16 +256,21 @@ export function AssetsPage() {
             </label>
 
             <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100">
-              <p className="font-semibold">{t("Escrow transfer is not active yet", "托管转移功能尚未开放")}</p>
-              <p className="mt-1">{t("The configured destination supplied for this project is:", "项目当前提供的托管目标地址为：")}</p>
-              <p className="mt-1 break-all font-mono">{ESCROW_ADDRESS}</p>
-              <p className="mt-2">{t("This address has not been verified as the deployed per-NFT escrow contract. No transfer or wallet password request will be triggered from this screen.", "该地址尚未核实为已部署的逐 NFT 托管合约。本页面不会发起转移，也不会要求钱包密码。")}</p>
+              <p className="font-semibold">{t("V3 Mainnet escrow verification", "V3 主网托管核验")}</p>
+              <p className="mt-2">{t(
+                "Confirming the price will open the existing production listing flow. It verifies the deployed Marketplace and Escrow addresses, registers the NFT on-chain, and checks the matching escrow record before requesting any NFT transfer.",
+                "确认价格后进入现有生产上架流程：先验证正式 Marketplace 与 Escrow 地址，再执行链上 NFT 登记、核对托管记录，随后才会请求钱包转移 NFT。",
+              )}</p>
+              <p className="mt-2">{t(
+                "No NFT transfer occurs on this screen. Mainnet listing is still subject to the server-controlled release gate.",
+                "本页面不会转移 NFT。主网上架仍受服务器发布开关限制。",
+              )}</p>
             </div>
 
             {notice && <p className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-3 text-sm leading-5 text-sky-200">{notice}</p>}
             <div className="flex gap-3">
               <button type="button" onClick={() => setMode(null)} className="flex-1 rounded-full border border-white/15 px-4 py-3 text-sm text-zinc-300">{t("Cancel", "取消")}</button>
-              <button type="button" onClick={submitListingIntent} className="flex-1 rounded-full bg-sky-500 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-400">{t("Review price", "确认价格信息")}</button>
+              <button type="button" onClick={submitListingIntent} className="flex-1 rounded-full bg-sky-500 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-400">{t("Continue to secure listing", "进入安全上架流程")}</button>
             </div>
           </section>
         </div>
