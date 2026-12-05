@@ -65,7 +65,7 @@ function stackItemValue(entry: unknown): unknown {
 
 function cellFromStackEntry(entry: unknown, expectedTag: "cell" | "slice"): Cell {
   const tag = stackItemTag(entry);
-  if (tag !== expectedTag && tag !== `tvm.${expectedTag}`) {
+  if (!tag || !([expectedTag, `tvm.${expectedTag}`].includes(tag.toLowerCase()) || (expectedTag === "slice" && ["cell", "tvm.cell"].includes(tag.toLowerCase())))) {
     throw new Error(`TONCENTER escrow record expected ${expectedTag} stack item`);
   }
   const value = stackItemValue(entry);
@@ -85,7 +85,7 @@ function cellFromStackEntry(entry: unknown, expectedTag: "cell" | "slice"): Cell
 
 function escrowRecordFromGetterStack(values: unknown[]): Cell {
   if (values.length === 1 && (stackItemTag(values[0]) === "cell" ||
-      stackItemTag(values[0]) === "tvm.cell")) {
+      stackItemTag(values[0])?.toLowerCase() === "tvm.cell")) {
     return cellFromStackEntry(values[0], "cell");
   }
 
@@ -99,6 +99,12 @@ function escrowRecordFromGetterStack(values: unknown[]): Cell {
   }
   // NFTEscrowV2Record: escrowId, nftItem, seller, productId, status,
   // queryId, extra: Cell<NFTEscrowV2RecordExtra>. Nothing may be omitted.
+  if (fields.length === 8) {
+    if (parseNumericStackValue(fields[7]) !== 0x85n) {
+      throw new Error("TONCENTER escrow record invalid optional struct marker");
+    }
+    fields = fields.slice(0, 7);
+  }
   if (fields.length !== 7) {
     throw new Error("TONCENTER escrow record getter has an invalid struct shape");
   }
@@ -160,9 +166,9 @@ async function runGetMethodCell(
       result.result.exit_code !== 0)) {
     throw new Error("TONCENTER getter execution failed");
   }
-  const values = result.stack ?? result.result?.stack;
+  const values = Array.isArray(result.result?.stack) ? result.result.stack : result.stack;
   if (!Array.isArray(values)) {
-    throw new Error("TONCENTER cell getter returned an unexpected stack");
+    throw new Error("S09 v21: TONCENTER escrow getter missing stack array");
   }
   return escrowRecordFromGetterStack(values);
 }
@@ -371,7 +377,7 @@ Deno.serve(async (request: Request) => {
         typeof body.item_index === "string" &&
         typeof body.kind === "string";
 
-      let matches = record.escrowId === escrowId && record.queryId === queryId;
+      let matches = hasExpectedFields && record.escrowId === escrowId && record.queryId === queryId;
       if (hasExpectedFields) {
         const kindMap: Record<string, number> = { username: 1, phone_number: 2, gift: 3 };
         matches = matches &&
