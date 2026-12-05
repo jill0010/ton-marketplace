@@ -226,9 +226,20 @@ export async function enqueueIndexedMainnetOrders({
    throw Error("Untrusted or duplicated Mainnet indexed order identity");
   seen.add(orderId);
   try{
-   const expected=policy.orders[orderId];
-   if(!expected||String(expected.orderId)!==orderId||
-      expected.buyer!==order.buyer)
+   // A release-wide, explicitly opted-in policy can discover a new paid
+   // order without requiring an operator to hand-write policy.orders[id].
+   // Discovery never authorizes signing: the independently checked chain
+   // binding, authenticated Lite Client evidence and signer policies remain
+   // mandatory. Observed (non-finalized) payments cannot use this path.
+   const manualExpected=Object.hasOwn(policy.orders,orderId)?
+    policy.orders[orderId]:null;
+   const automatic=manualExpected===null&&policy.autoIndexedOrders===true;
+   if(automatic&&(
+      order.paymentState!=="finalized"||
+      !Number.isSafeInteger(policy.minMasterchainSeqno)||
+      policy.minMasterchainSeqno<1))
+    throw Error("Automatic Mainnet order requires finalized payment and pinned Masterchain floor");
+   if(!manualExpected&&!automatic)
     throw Error("Mainnet indexed order is not independently pinned");
    // The indexed payment hash is NOT a settlement dispatch or receipt.
    // Never map purchase evidence onto outgoing settlement proof fields.
@@ -254,6 +265,17 @@ export async function enqueueIndexedMainnetOrders({
       statement.buyer!==order.buyer||
       statement.statementHash!==evidence.statementHash)
     throw Error("Mainnet indexed order statement does not match observed buyer");
+   // In automatic mode the complete original statement and its historical
+   // proof package supply the candidate facts. Never map the indexed
+   // payment hash to a dispatch/receipt hash or synthesize an expiry.
+   // A global operator-pinned Masterchain floor stops replay of old data.
+   const expected=automatic?{
+    ...Object.fromEntries(pinnedFields.map(field=>[field,statement[field]])),
+    networkGlobalId:-239,schemaVersion:2,
+    minMasterchainSeqno:policy.minMasterchainSeqno
+   }:manualExpected;
+   if(String(expected.orderId)!==orderId||expected.buyer!==order.buyer)
+    throw Error("Mainnet indexed order policy differs from finalized buyer");
    const fields={
     ...expected,networkGlobalId:-239,schemaVersion:2,
     masterchainSeqno:statement.masterchainSeqno,
