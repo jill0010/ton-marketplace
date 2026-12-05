@@ -140,7 +140,7 @@ export async function readV3MainnetNftOwner(nftItemAddress: string): Promise<{
     throw new Error("Mainnet NFT item is not initialized");
   }
   const owner = stack[3] as Record<string, unknown>;
-  if (!owner || owner.type !== "slice") {
+  if (!owner || !["slice", "cell"].includes(String(owner.type))) {
     throw new Error("Mainnet NFT owner is not a slice");
   }
   // TON Center v3 represents TVM slices as a base64-encoded cell.
@@ -208,7 +208,7 @@ export async function readV3MainnetMarketplaceEscrow(): Promise<{
   const result = await readMarketplaceV3MainnetGetter("escrowV2");
   if (result.stack.length !== 1) throw new Error("Invalid marketplace escrow getter");
   const entry = result.stack[0] as Record<string, unknown>;
-  if (!entry || entry.type !== "slice") throw new Error("Marketplace escrow is not an address slice");
+  if (!entry || !["slice", "cell"].includes(String(entry.type))) throw new Error("Marketplace escrow is not an address cell or slice");
   const encoded = typeof entry.cell === "string" ? entry.cell :
     typeof entry.value === "string" ? entry.value : null;
   if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length > 4096) {
