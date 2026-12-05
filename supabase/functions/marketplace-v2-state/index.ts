@@ -1,4 +1,4 @@
-import { Address, beginCell, Cell } from "npm:@ton/core";
+import { Address, beginCell, Cell, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
 
@@ -140,6 +140,60 @@ function escrowRecordFromGetterStack(values: unknown[]): Cell {
     .endCell();
 }
 
+function productRecordFromGetterStack(values: unknown[]): Cell {
+  if (values.length === 1 && stackItemTag(values[0])?.toLowerCase().replace("tvm.", "") === "cell") return cellFromStackEntry(values[0], "cell");
+  let fields = values;
+  if (values.length === 1 && ["tuple", "tvm.Tuple"].includes(stackItemTag(values[0]) ?? "")) {
+    const v = stackItemValue(values[0]);
+    fields = Array.isArray(v) ? v : v && typeof v === "object" && "elements" in v && Array.isArray(v.elements) ? v.elements : [];
+  }
+  if (fields.length === 11) {
+    if (parseNumericStackValue(fields[10]) !== 0x87n) throw new Error("Invalid product struct marker");
+    fields = fields.slice(0, 10);
+  }
+  if (fields.length !== 10) throw new Error("Invalid product struct shape");
+  const n = (i: number, bits: number) => { const v = parseNumericStackValue(fields[i]); if (v < 0n || v >= (1n << BigInt(bits))) throw new Error("Invalid product integer"); return v; };
+  const a = (i: number) => { const s = cellFromStackEntry(fields[i], "slice").beginParse(); const v = s.loadAddress(); s.endParse(); return v; };
+  return beginCell().storeUint(n(0,64),64).storeAddress(a(1)).storeAddress(a(2)).storeCoins(n(3,120)).storeUint(n(4,64),64).storeUint(n(5,64),64).storeUint(n(6,64),64).storeUint(n(7,8),8).storeUint(n(8,32),32).storeRef(cellFromStackEntry(fields[9],"cell")).endCell();
+}
+
+function parseMarketplaceProduct(cell: Cell) {
+  const slice = cell.beginParse();
+  const id = slice.loadUintBig(64);
+  const seller = slice.loadAddress();
+  const nftItem = slice.loadAddress();
+  const price = slice.loadCoins();
+  const escrowId = slice.loadUintBig(64);
+  const queryId = slice.loadUintBig(64);
+  slice.loadUintBig(64); // refundQueryId
+  const status = slice.loadUint(8);
+  const createdAt = slice.loadUint(32);
+  const extra = slice.loadRef().beginParse();
+  const collection = extra.loadAddress();
+  const itemIndex = extra.loadUintBig(256);
+  const kind = extra.loadUint(8);
+  extra.endParse();
+  slice.endParse();
+
+  if (!seller || !nftItem || !collection) {
+    throw new Error("Marketplace product record contains an invalid address");
+  }
+  return {
+    id,
+    seller: seller.toRawString(),
+    nftItem: nftItem.toRawString(),
+    price,
+    escrowId,
+    queryId,
+    status,
+    createdAt,
+    collection: collection.toRawString(),
+    itemIndex,
+    kind,
+  };
+}
+
+
 async function runGetMethodCell(
   address: string,
   method: string,
@@ -170,7 +224,7 @@ async function runGetMethodCell(
   if (!Array.isArray(values)) {
     throw new Error("S09 v21: TONCENTER escrow getter missing stack array");
   }
-  return escrowRecordFromGetterStack(values);
+  return method === "productV2" ? productRecordFromGetterStack(values) : escrowRecordFromGetterStack(values);
 }
 
 type EscrowRecordSnapshot = {
@@ -389,7 +443,21 @@ Deno.serve(async (request: Request) => {
           record.kind === kindMap[body.kind];
       }
 
+      let priceVerified = false;
+      let chainPriceNano: string | null = null;
+      if (matches && typeof body.price === "string") {
+        const product = parseMarketplaceProduct(await runGetMethodCell(config.marketplace, "productV2", [["num", "0x" + record.productId.toString(16)]]));
+        chainPriceNano = product.price.toString();
+        priceVerified = product.id === record.productId && product.queryId === queryId &&
+          product.seller === record.seller && product.nftItem === record.nftItem &&
+          product.collection === record.collection && product.itemIndex === record.itemIndex &&
+          product.kind === record.kind && product.price === toNano(body.price) &&
+          ((record.status === 0 && product.status === 1 && product.escrowId === 0n) ||
+           (record.status === 1 && product.status === 2 && product.escrowId === escrowId));
+      }
       return jsonResponse({
+        price_verified: priceVerified,
+        chain_price_nano: chainPriceNano,
         success: true,
         registered: matches && (record.status === 0 || record.status === 1),
         record_matches: matches,
