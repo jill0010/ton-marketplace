@@ -181,7 +181,7 @@ export async function enqueueIndexedMainnetOrders({
 }={}){
  const url=new URL(endpoint);
  if(url.protocol!=="https:"||
-    !/^[a-z0-9-]+\\.supabase\\.co$/.test(url.hostname)||
+    !/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)||
     url.pathname!=="/functions/v1/admin-reconcile-v3-mainnet-orders"||
     url.port||url.search||url.hash||url.username||url.password)
   throw Error("Unexpected Mainnet indexed order endpoint");
@@ -232,21 +232,37 @@ export async function enqueueIndexedMainnetOrders({
     throw Error("Mainnet indexed order is not independently pinned");
    // The indexed payment hash is NOT a settlement dispatch or receipt.
    // Never map purchase evidence onto outgoing settlement proof fields.
-   const fields={
-    ...expected,networkGlobalId:-239,schemaVersion:2,
-    masterchainSeqno:expected.masterchainSeqno??expected.minMasterchainSeqno,
-    expiresAt:now+600
-   };
-   const task=prepareMainnetReviewTask({fields,expected,config,now});
-   const path=resolve(evidenceDirectory,task.statementHash+".json");
-   const parent=lstatSync(evidenceDirectory),file=lstatSync(path);
+   // The immutable statement is supplied by the real dispatch/receipt
+   // evidence, not fabricated from a database order or the poll timestamp.
+   // Its expiry and Masterchain anchor must match the actual proof BOCs.
+   const parent=lstatSync(evidenceDirectory);
    if(!parent.isDirectory()||parent.isSymbolicLink()||
-      (parent.mode&0o077)!==0||
-      !file.isFile()||file.isSymbolicLink()||
+      (parent.mode&0o077)!==0)
+    throw Error("Unsafe Mainnet indexed evidence directory");
+   const path=resolve(evidenceDirectory,orderId+".json");
+   const file=lstatSync(path);
+   if(!file.isFile()||file.isSymbolicLink()||
       (file.mode&0o077)!==0||file.size<50||
       file.size>128*1024*1024)
     throw Error("Unsafe Mainnet indexed order evidence");
    const evidence=JSON.parse(readFileSync(path,"utf8"));
+   if(evidence?.schemaVersion!==1||evidence.networkGlobalId!==-239||
+      typeof evidence.statementBoc!=="string")
+    throw Error("Mainnet indexed order evidence missing an exact statement");
+   const statement=inspectNetworkStatementBoc(evidence.statementBoc,-239,now);
+   if(statement.orderId!==orderId||statement.marketplace!==config.marketplace||
+      statement.buyer!==order.buyer||
+      statement.statementHash!==evidence.statementHash)
+    throw Error("Mainnet indexed order statement does not match observed buyer");
+   const fields={
+    ...expected,networkGlobalId:-239,schemaVersion:2,
+    masterchainSeqno:statement.masterchainSeqno,
+    expiresAt:statement.expiresAt
+   };
+   const task=prepareMainnetReviewTask({fields,expected,config,now});
+   if(task.statementHash!==evidence.statementHash||
+      task.statementBoc!==evidence.statementBoc)
+    throw Error("Mainnet indexed order statement differs from pinned policy");
    const submitted=await enqueue({fields,expected,config,token,
     resolveOrderVault,now,evidence,evidenceDestinations,
     acquireCurrentEvidence,acquireHistoricalEvidence});
