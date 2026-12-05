@@ -625,7 +625,11 @@ test("S09 expired prepared Mainnet statement is not reported as a wallet submiss
   const run=await synchronizeMainnetSettlementCycle({
    config,relayCall:async path=>path==="/ready"?{tasks:[]}:Promise.reject(Error("Unexpected relay")),
    saveRecord:store,now:now+3600,listProgress:()=>listMainnetSettlementProgress(dir,{config,now:()=>now+3600}),
-   releaseApproved:true,submitPrepared:()=>{throw Error("Mainnet settlement record expires too soon");}
+   releaseApproved:true,submitPrepared:()=>{throw Error("Mainnet settlement record expires too soon");},
+   publishProgress:async state=>({
+    success:true,order_id:state.orderId,stage:state.stage,
+    finalized:false,maySign:false,mayBroadcast:false
+   })
   });
   assert.equal(run.expiredPrepared,1);
   assert.equal(run.submissionUncertain,0);
