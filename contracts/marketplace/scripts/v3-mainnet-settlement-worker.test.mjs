@@ -352,12 +352,16 @@ test("S09 released worker submits only prepared orders and mirrors resulting unf
     }),{flag:"wx",mode:0o600});
     return {submitted:false};
    },
-   publishProgress:async state=>published.push(state.stage)
+   publishProgress:async state=>{
+    published.push(state.stage);
+    return {success:true,order_id:state.orderId,stage:state.stage,
+     finalized:false,maySign:false,mayBroadcast:false};
+   }
   });
   assert.deepEqual(submitted,[id]);
   assert.equal(result.submitted,0);
   assert.equal(result.submissionUncertain,1);
-  assert.deepEqual(published,["submission_uncertain"]);
+  assert.deepEqual(published,["prepared_only","submission_uncertain"]);
   assert.equal(result.orderProgress[0].finalized,false);
   assert.equal(result.mayBroadcast,false);
   const again=await synchronizeMainnetSettlementCycle({
@@ -399,7 +403,11 @@ test("S09 counts only an explicitly observed Mainnet receipt and awaits submitte
      masterchainFinalized:false
     }),{flag:"wx",mode:0o600});
     return {networkGlobalId:-239,statementHash:hash,submitted:true,masterchainFinalized:false};
-   }
+   },
+   publishProgress:async state=>({
+    success:true,order_id:state.orderId,stage:state.stage,
+    finalized:false,maySign:false,mayBroadcast:false
+   })
   });
   assert.equal(calls,1);
   assert.equal(result.submitted,1);
@@ -724,6 +732,10 @@ test("S09 worker rejects unpersisted Mainnet receipt as a confirmed submission",
    now,listProgress:snapshots,releaseApproved:true,
    submitPrepared:async hash=>({
     networkGlobalId:-239,statementHash:hash,submitted:true,masterchainFinalized:false
+   }),
+   publishProgress:async state=>({
+    success:true,order_id:state.orderId,stage:state.stage,
+    finalized:false,maySign:false,mayBroadcast:false
    })
   });
   assert.equal(result.submitted,0);
@@ -748,4 +760,32 @@ test("S09 production Mainnet settlement requires acceptance and buyer order sync
   }),/Mainnet settlement submission requires/);
  }
  assert.equal(assertMainnetSettlementProductionRelease(),false);
+});
+
+test("S09 Mainnet wallet execution requires current Supabase prepared-order acknowledgement",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-pre-submit-sync-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const snapshots=()=>listMainnetSettlementProgress(dir,{config,now:()=>now});
+  let sends=0;
+  const run=publishProgress=>synchronizeMainnetSettlementCycle({
+   config,relayCall,saveRecord:store,prepareRecord:hash=>queue.prepare(hash),
+   now,listProgress:snapshots,releaseApproved:true,
+   submitPrepared:()=>{sends++;throw Error("No Mainnet wallet send expected");},
+   publishProgress
+  });
+  const missing=await run(null);
+  assert.equal(missing.submissionBlockedBySync,1);
+  assert.equal(missing.submitted,0);
+  const lagging=await run(async state=>({
+   success:true,order_id:state.orderId,stage:"quorum_assembled",
+   finalized:false,maySign:false,mayBroadcast:false
+  }));
+  assert.equal(lagging.submissionBlockedBySync,1);
+  const offline=await run(async()=>{throw Error("Mainnet order index unavailable");});
+  assert.equal(offline.submissionBlockedBySync,1);
+  assert.equal(sends,0);
+  assert.equal(snapshots()[0].stage,"prepared_only");
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
