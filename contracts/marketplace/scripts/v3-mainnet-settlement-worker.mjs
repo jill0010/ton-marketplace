@@ -9,6 +9,7 @@ import {Cell} from "@ton/core";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
 import {processMainnetSettlementInbox} from "./v3-mainnet-settlement-task-generator.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {createMainnetFilesystemEvidenceVerifier} from "./v3-mainnet-masterchain-proof.mjs";
 
 const hex=/^[0-9a-f]{64}$/;
 export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,prepareRecord,now=Math.floor(Date.now()/1000)}){
@@ -888,13 +889,28 @@ async function main(){
   progressPublisherReady:publishProgress!==null,
   vaultObserverReady:mainnetVaultObserver!==null
  });
+ // The same locally authenticated evidence path is recomputed by the
+ // three signers and again by the submitter before creating a wallet lock.
+ // Missing proof files or incomplete policy prevent Mainnet release.
+ const verifyMainnetEvidence=settlementRelease?
+  createMainnetFilesystemEvidenceVerifier({
+   directory:env.V3_MAINNET_EVIDENCE_DIR,
+   binary:env.V3_MAINNET_LITE_CLIENT_BINARY,
+   config:env.V3_MAINNET_LITE_CLIENT_CONFIG,
+   policy:{
+    owner:env.V3_MAINNET_VAULT_OWNER,
+    fundingSource:env.V3_MAINNET_VAULT_FUNDING_SOURCE,
+    verifier:env.V3_MAINNET_VAULT_VERIFIER,
+    marketplace:config.marketplace
+   },
+   expectedCodeHash:env.V3_MAINNET_VAULT_CODE_HASH
+  }):null;
  const submitPrepared=settlementRelease?createMainnetSettlementSubmitter(out,{
   config:{...config,mode:"mainnet-submit"},
   actonBinary:env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
   observeVault:mainnetVaultObserver,resolveOrderVault:mainnetOrderVaultResolver,
-  // Production verifier is not wired; a premature release must fail closed.
-  verifyMainnetEvidence:null,releaseApproved:true
+  verifyMainnetEvidence,releaseApproved:true
  }):null;
  const recoverUncertain=mainnetVaultObserver?
   (hash=>recoverMainnetUncertainSettlement(out,{
