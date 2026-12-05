@@ -3,14 +3,14 @@ import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {beginCell,storeShardIdent} from "@ton/core";
 import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
-import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {mkdtempSync,writeFileSync,rmSync,chmodSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {
  MAINNET_CHECKPOINT,inspectPinnedMainnetLiteConfig,
  verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction,verifyMainnetAnchoredVaultPostState,
  mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity,
- verifyMainnetSettlementChainEvidence
+ verifyMainnetSettlementChainEvidence,createMainnetFilesystemEvidenceVerifier
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -217,4 +217,47 @@ test("S09 unified Mainnet settlement proof rejects incomplete or mismatched rece
   ...args,statementBoc:mismatched.toBoc().toString("base64"),
   actionListBoc:Buffer.from([0x01])
  }),/outbound and inbound message identities disagree/);
+});
+
+test("S09 local signer/submission proof loader requires private order files and pinned identity",async()=>{
+ const time=1796100000,marketplace="0:"+"11".repeat(32),vault="0:"+"22".repeat(32);
+ const statement=buildV3SettlementStatement({
+  schemaVersion:2,networkGlobalId:-239,marketplace,vault,
+  buyer:"0:"+"33".repeat(32),orderId:2,principal:"200000000",
+  operationId:1,queryId:1,dispatchTransactionHash:"44".repeat(32),
+  dispatchMessageHash:"55".repeat(32),dispatchTemplateHash:"88".repeat(32),
+  receiptTransactionHash:"66".repeat(32),receiptMessageHash:"55".repeat(32),
+  masterchainSeqno:46894135,expiresAt:time+300,epoch:1
+ });
+ const hash=statement.hash().toString("hex"),statementBoc=statement.toBoc().toString("base64");
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-proof-files-"));
+ const policy={owner:"0:"+"aa".repeat(32),fundingSource:"0:"+"bb".repeat(32),
+  verifier:"0:"+"cc".repeat(32),marketplace};
+ try{
+  const binary=join(dir,"lite-client"),configFile=join(dir,"config.json");
+  writeFileSync(binary,"NOT TRUSTED LITE CLIENT",{mode:0o700});
+  writeFileSync(configFile,JSON.stringify(config()),{mode:0o600});
+  const args={directory:dir,binary,config:configFile,
+   policy,expectedCodeHash:"dd".repeat(32),now:()=>time};
+  const verifier=createMainnetFilesystemEvidenceVerifier(args);
+  const expected={networkGlobalId:-239,statementHash:hash,marketplace,vault,orderId:"2"};
+  await assert.rejects(verifier(expected),/ENOENT/);
+  const file=join(dir,hash+".json");
+  const bogus={masterchainBlock:"invalid",masterchainBoc:"AAAA",
+   shardBlock:"invalid",shardBoc:"AAAA",transactionLt:"123",
+   accountProofBoc:"AAAA",accountBoc:"AAAA"};
+  writeFileSync(file,JSON.stringify({
+   schemaVersion:1,networkGlobalId:-239,statementHash:hash,statementBoc,
+   dispatch:bogus,receipt:bogus,current:bogus,
+   actionListBoc:"AAAA",receiptBodyHash:"ee".repeat(32)
+  }),{mode:0o600});
+  await assert.rejects(verifier(expected),/Untrusted Mainnet Lite Client executable/);
+  await assert.rejects(verifier({...expected,statementHash:"ff".repeat(32)}),/ENOENT/);
+  await assert.rejects(verifier({...expected,statementBoc:"invalid"}),/not bound to exact statement/);
+  chmodSync(file,0o644);
+  await assert.rejects(verifier(expected),/Private bounded Mainnet evidence JSON required/);
+  chmodSync(file,0o600);
+  chmodSync(dir,0o755);
+  assert.throws(()=>createMainnetFilesystemEvidenceVerifier(args),/directory must be private/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
