@@ -33,6 +33,10 @@ fun main() {
             identity.vault == vault! && identity.orderId == orderId!) throw 869;
     val result = statement.result.load();
     assert (result.outcome == 1 && result.settledAmount == identity.principal) throw 869;
+    // Resolve the canonical Vault from the Marketplace for this exact order.
+    // Never rely solely on the address supplied by the signed statement.
+    val boundVault = net.runGetMethod<address?>(marketplace!, "marketplaceReserveVaultV3", [orderId!]);
+    assert (boundVault != null && boundVault! == vault!) throw 870;
     assert (net.runGetMethod<uint8>(vault!, "reserveVaultStatusV3") == 2) throw 870;
     assert (net.runGetMethod<coins>(vault!, "reserveVaultInFlightV3") == result.settledAmount) throw 870;
     val response = net.send(sender.address, createMessage({
