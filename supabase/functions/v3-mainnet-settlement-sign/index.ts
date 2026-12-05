@@ -1,4 +1,5 @@
-// S09 single-order Mainnet settlement: privileged endpoint, never browser-facing.
+// S09 mainnet settlement: privileged endpoint, never browser-facing.
+// Each request must bind to an independently authenticated on-chain order.
 // Fail-closed by default. One durable DB lock is written before ANY wallet send.
 // Authentication alone never grants arbitrary V5 wallet signing.
 import { Address, Cell, Dictionary, TupleBuilder, SendMode, internal } from "npm:@ton/core@0.63.1";
@@ -17,6 +18,8 @@ const RAW = /^0:[0-9a-f]{64}$/;
 const HEX = /^[0-9a-f]{64}$/;
 const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const BOC_MAX = 32768;
+const ORDER = /^[1-9][0-9]{0,19}$/;
+const UINT64_MAX = 0xffff_ffff_ffff_ffffn;
 const EXACT_KEYS = [
   "authorized_sender","marketplace","network_global_id","order_id",
   "settlement_body_boc","signature_bundle_boc","statement_boc","statement_hash","vault"
@@ -76,20 +79,21 @@ function getStatement(statement: Cell, now: number) {
   const epoch = result.loadUint(32);
   result.endParse();
   if(marketplace !== MARKETPLACE || !vault || !buyer ||
-     orderId !== 1n || principal !== 200000000n ||
+     orderId < 1n || orderId > UINT64_MAX || principal !== 200000000n ||
      !operationId || !queryId || !txHash || !msgHash || !templateHash ||
      !receiptTxHash || !receiptMsgHash ||
      outcome !== 1 || settledAmount !== principal || !mcSeqno || !epoch ||
      expiresAt <= BigInt(now + 30) || expiresAt > BigInt(now + 900))
     deny(422, "S09 statement identity or expiry mismatch");
-  return { vault,operationId,queryId,templateHash,epoch };
+  return { vault,orderId:orderId.toString(),principal,operationId,queryId,templateHash,epoch };
 }
 function parseRequest(value: unknown, now: number) {
   if (!value || typeof value !== "object" || Array.isArray(value))
     deny(422, "Invalid settlement request");
   const input = value as Record<string, unknown>;
   if (Object.keys(input).sort().join(",") !== EXACT_KEYS ||
-      input.network_global_id !== -239 || input.order_id !== "1" ||
+      input.network_global_id !== -239 || typeof input.order_id !== "string" ||
+      !ORDER.test(input.order_id) || BigInt(input.order_id) > UINT64_MAX ||
       input.marketplace !== MARKETPLACE || input.authorized_sender !== OWNER ||
       typeof input.vault !== "string" || !RAW.test(input.vault) ||
       typeof input.statement_hash !== "string" || !HEX.test(input.statement_hash))
@@ -106,10 +110,12 @@ function parseRequest(value: unknown, now: number) {
       statement.hash().toString("hex") !== input.statement_hash)
     deny(422, "S09 attestation BOC mismatch");
   const decoded = getStatement(statement, now);
-  if (decoded.vault !== input.vault) deny(422, "Statement Vault mismatch");
+  if (decoded.vault !== input.vault || decoded.orderId !== input.order_id)
+    deny(422, "Statement order or Vault mismatch");
   return {
     statement,bundle,body,decoded,
     vault: input.vault as string,
+    orderId: decoded.orderId,
     statementHash: input.statement_hash as string
   };
 }
@@ -120,9 +126,9 @@ async function method(client: TonClient, address: Address, name: string, number?
 }
 async function requireBoundVault(client: TonClient, request: ReturnType<typeof parseRequest>) {
   const vault = Address.parseRaw(request.vault);
-  const bound = (await method(client, Address.parseRaw(MARKETPLACE), "marketplaceReserveVaultV3", 1n)).readAddressOpt();
+  const bound = (await method(client, Address.parseRaw(MARKETPLACE), "marketplaceReserveVaultV3", BigInt(request.orderId))).readAddressOpt();
   if (!bound || bound.toRawString() !== request.vault)
-    deny(409,"Vault is not bound to the sole S09 order");
+    deny(409,"Vault is not bound to the requested Mainnet order");
   const status = (await method(client,vault,"reserveVaultStatusV3")).readBigNumber();
   const principal = (await method(client,vault,"reserveVaultPrincipalV3")).readBigNumber();
   const inFlight = (await method(client,vault,"reserveVaultInFlightV3")).readBigNumber();
@@ -202,12 +208,21 @@ async function execute(request: Request) {
      !constantTimeEqual(request.headers.get("authorization") || "", "Bearer " + token))
     deny(401,"Unauthorized settlement operator");
   // A fresh deployment or stored mnemonic NEVER grants signing permission.
-  if(Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") !== "true" ||
-     Deno.env.get("V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY") !== "true")
+  if(Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") !== "true")
     deny(503,"Mainnet settlement service not released");
   const payload = await request.text();
   if(payload.length > 65536)deny(413,"Settlement request too large");
   const approved = parseRequest(JSON.parse(payload),Math.floor(Date.now()/1000));
+  // Scoped acceptance authorizes only order 1; later orders require
+  // both explicit full-production approvals in addition to remote release.
+  if(approved.orderId === "1") {
+    if(Deno.env.get("V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY") !== "true" &&
+       !(Deno.env.get("V3_MAINNET_S09_ACCEPTANCE_PASSED") === "true" &&
+         Deno.env.get("V3_MAINNET_RELEASE_APPROVED") === "true"))
+      deny(503,"Mainnet settlement service not released");
+  } else if(Deno.env.get("V3_MAINNET_S09_ACCEPTANCE_PASSED") !== "true" ||
+            Deno.env.get("V3_MAINNET_RELEASE_APPROVED") !== "true")
+    deny(503,"Mainnet multi-order settlement not released");
   const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY");
   if(!apiKey)deny(503,"Mainnet RPC not configured");
   const client = new TonClient({
@@ -230,7 +245,7 @@ async function execute(request: Request) {
   // Unique order_id is a permanent lock, even when RPC or signing times out.
   // Never retry from this endpoint: reconcile the chain and unlock manually.
   const {error}=await admin.from("mainnet_s09_settlement_attempts").insert({
-    order_id:"1",statement_hash:approved.statementHash,
+    order_id:approved.orderId,statement_hash:approved.statementHash,
     vault_raw:approved.vault,submission_state:"attempt_uncertain"
   });
   if(error)deny(409,"S09 order already submitted or durable lock unavailable");
@@ -248,7 +263,7 @@ async function execute(request: Request) {
   });
   return json({
     submission_accepted:true,network_global_id:-239,
-    order_id:"1",statement_hash:approved.statementHash,
+    order_id:approved.orderId,statement_hash:approved.statementHash,
     vault:approved.vault,masterchain_finalized:false
   });
 }
