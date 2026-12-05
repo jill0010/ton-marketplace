@@ -59,7 +59,8 @@ export function prepareMainnetReviewTask({fields,expected,config,now=Math.floor(
 
 export async function enqueueMainnetReviewTask({
  fields,expected,config,token,resolveOrderVault,now=Math.floor(Date.now()/1000),
- fetcher=fetch,currentTime=()=>Math.floor(Date.now()/1000)
+ fetcher=fetch,currentTime=()=>Math.floor(Date.now()/1000),
+ evidence=null,evidenceDestinations=null
 }={}){
  if(typeof token!=="string"||token.length<32||token.length>256||token.startsWith("REPLACE_"))
   throw Error("Configured Mainnet relay admin token required");
@@ -87,6 +88,18 @@ export async function enqueueMainnetReviewTask({
   const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,enqueueTime);
   if(fresh.statementHash!==task.statementHash)
    throw Error("Mainnet candidate changed while resolving Marketplace order");
+ }
+ // Once the exact on-chain order Vault binding has been corroborated,
+ // prepare the same immutable evidence bytes for all three validators and
+ // the submitter. This step is purely a file handoff, not finality approval.
+ if(evidence!==null||evidenceDestinations!==null){
+  if(evidence===null||evidenceDestinations===null)
+   throw Error("Incomplete Mainnet evidence distribution");
+  distributeMainnetSettlementEvidence({
+   task,record:evidence,policy:{
+    orders:{[task.orderId]:expected}
+   },config,destinations:evidenceDestinations
+  });
  }
  const response=await fetcher("http://127.0.0.1:8788/tasks",{
   method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},
@@ -200,6 +213,7 @@ export function distributeMainnetSettlementEvidence({
 // The inbox cannot change the policy or trigger signing/broadcasting.
 export async function processMainnetSettlementInbox({
  inbox,policy,config,token,resolveOrderVault,enqueue=enqueueMainnetReviewTask,
+ evidenceDirectory=null,evidenceDestinations=null,
  now=Math.floor(Date.now()/1000)
 }={}){
  if(typeof inbox!=="string"||!isAbsolute(inbox)||/testnet/i.test(inbox))
@@ -242,8 +256,28 @@ export async function processMainnetSettlementInbox({
    if(candidate?.kind!=="mainnet-settlement-candidate/v1"||
       String(candidate.fields?.orderId)!==orderId)
     throw Error("Mainnet candidate order identity mismatch");
+   let evidence=null;
+   if(evidenceDirectory!==null||evidenceDestinations!==null){
+    if(typeof evidenceDirectory!=="string"||!isAbsolute(evidenceDirectory)||
+       /testnet/i.test(evidenceDirectory)||!Array.isArray(evidenceDestinations))
+     throw Error("Incomplete isolated Mainnet evidence source");
+    const source=lstatSync(evidenceDirectory);
+    if(!source.isDirectory()||source.isSymbolicLink()||
+       (source.mode&0o077)!==0)
+     throw Error("Unsafe Mainnet evidence source directory");
+    const prepared=prepareMainnetReviewTask({
+     fields:candidate.fields,expected:policy.orders[orderId],config,now
+    });
+    const evidencePath=resolve(evidenceDirectory,prepared.statementHash+".json");
+    const proof=lstatSync(evidencePath);
+    if(!proof.isFile()||proof.isSymbolicLink()||
+       (proof.mode&0o077)!==0||
+       proof.size<50||proof.size>128*1024*1024)
+     throw Error("Unsafe Mainnet evidence input file");
+    evidence=JSON.parse(readFileSync(evidencePath,"utf8"));
+   }
    const item=await enqueue({fields:candidate.fields,expected:policy.orders[orderId],
-    config,token,resolveOrderVault,now});
+    config,token,resolveOrderVault,now,evidence,evidenceDestinations});
    if(item.orderId!==orderId||item.networkGlobalId!==-239||
       item.maySign!==false||item.mayBroadcast!==false||
       !HASH.test(item.id??""))
