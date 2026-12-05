@@ -117,7 +117,15 @@ Deno.serve(async req => {
         .select("chain_order_id,marketplace_raw,network_global_id,buyer_wallet_raw,payment_tx_hash,reserve_nano,payment_state,settlement_state")
         .eq("network_global_id",-239).eq("marketplace_raw",marketplace)
         .in("payment_state",["observed","finalized"])
-        .order("chain_order_id",{ascending:true}).limit(20);
+        // The first twenty historical orders must not mask new eligible
+        // payments forever. Only orders still awaiting settlement preparation
+        // belong in this discovery feed; uncertain/observed submissions are
+        // recovered by the existing order-bound read-only worker path.
+        .in("settlement_state",["unverified","pending"])
+        // Prefer recently indexed candidates when a backlog exceeds one
+        // bounded batch. This is discovery only, never signing approval.
+        .order("updated_at",{ascending:false})
+        .order("chain_order_id",{ascending:false}).limit(20);
       if (error || !rows) throw Error("Mainnet indexed settlement orders unavailable");
       const orders = rows.map(row => {
         const exact = (value:unknown):string=>{
