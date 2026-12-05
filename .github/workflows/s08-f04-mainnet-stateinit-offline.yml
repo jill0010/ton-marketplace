@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/s08-f04-mainnet-stateinit-offline.yml'
+      - 'contracts/marketplace/scripts/verify-s09-mainnet-upgrade-candidate.py'
+      - 'contracts/marketplace/scripts/prepare-v3-mainnet-upgrade.sh'
+      - 'contracts/marketplace/contracts/NFTEscrowV2.tolk'
   workflow_dispatch:
     inputs:
       nonce:
@@ -54,6 +57,8 @@ jobs:
           assert re.fullmatch(r'[0-9]+',n) and 0<int(n)<2**63-1 and int(n)!=20261204, 'A fresh nonce is required for the incompatible Escrow upgrade'
           PY
       - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Validate interactive upgrade launcher syntax (no wallet)
+        run: bash -n scripts/prepare-v3-mainnet-upgrade.sh
       - name: Calculate candidate offline only
         run: |
           set -euo pipefail
@@ -130,6 +135,13 @@ jobs:
                   out.write('\nNot approved for deployment; old Marketplace and settlement remain intact.\n')
           print('S09 candidate recorded for a NEW Marketplace/Escrow/Verifier/Coordinator set; NO_GO')
           PY
+      - name: Verify pinned upgrade artifact against independent offline log parsing
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-s09-mainnet-upgrade-candidate.py \
+            evidence/manifest.json evidence/stateinit.log evidence/code-hashes.log \
+            "$GITHUB_SHA" > evidence/verified-exports.env
+          grep '^V3_EXPECTED_.*_ADDRESS=' evidence/verified-exports.env
       - uses: actions/upload-artifact@v4
         with:
           name: s09-mainnet-three-kind-replacement-candidate
