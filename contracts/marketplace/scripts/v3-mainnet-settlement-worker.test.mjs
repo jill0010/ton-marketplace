@@ -952,13 +952,32 @@ test("S09 single-order settlement keeps full production gate closed",()=>{
  assert.equal(assertMainnetSettlementProductionRelease(scoped),true);
  assert.throws(()=>assertMainnetSettlementProductionRelease({
   ...scoped,restrictedOrderId:"2"
- }),/single-order approval/);
+ }),/restricted one-order approval/);
  assert.throws(()=>assertMainnetSettlementProductionRelease({
   ...scoped,s09SingleOrderSettlementApproved:false
- }),/single-order approval/);
+ }),/restricted one-order approval/);
  assert.throws(()=>assertMainnetSettlementProductionRelease({
   ...scoped,progressPublisherReady:false
  }),/progress synchronization/);
+});
+
+test("S09 restricted settlement cycle never broadcasts an unrelated order",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-scoped-s09-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  let attempts=0;
+  const result=await synchronizeMainnetSettlementCycle({
+   config,relayCall,saveRecord:store,prepareRecord:hash=>queue.prepare(hash),
+   now,listProgress:()=>listMainnetSettlementProgress(dir,{config,now:()=>now}),
+   releaseApproved:true,restrictedOrderId:"1",
+   submitPrepared:async()=>{attempts++;throw Error("Unrelated order must not be submitted");},
+   publishProgress:async()=>{throw Error("Unrelated order must not be published for submission");}
+  });
+  assert.equal(attempts,0);
+  assert.equal(result.submitted,0);
+  assert.equal(result.submissionUncertain,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
 test("S09 production Mainnet settlement requires acceptance and buyer order synchronization",()=>{
