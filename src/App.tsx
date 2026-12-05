@@ -10,6 +10,7 @@ import { LanguageProvider } from "./lib/language"
 const FragmentCatalogPage = lazy(() => import("./pages/FragmentCatalogPage").then((module) => ({ default: module.FragmentCatalogPage })))
 const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })))
 const AssetsPage = lazy(() => import("./pages/AssetsPage").then((module) => ({ default: module.AssetsPage })))
+const PublishPage = lazy(() => import("./pages/PublishPage").then((module) => ({ default: module.PublishPage })))
 const MyBidsPage = lazy(() => import("./pages/MyBidsPage").then((module) => ({ default: module.MyBidsPage })))
 const MyProfilePage = lazy(() => import("./pages/MyProfilePage").then((module) => ({ default: module.MyProfilePage })))
 const ActiveSessionsPage = lazy(() => import("./pages/ActiveSessionsPage").then((module) => ({ default: module.ActiveSessionsPage })))
@@ -73,7 +74,7 @@ export default function App() {
                 <Route path="/premium" element={<RouteErrorBoundary><PremiumPage /></RouteErrorBoundary>} />
                 <Route path="/premium/history" element={<PremiumHistoryPage />} />
                 <Route path="/product/:id" element={<ProductPage />} />
-                <Route path="/publish" element={<Navigate to="/" replace />} />
+                <Route path="/publish" element={<RouteErrorBoundary><PublishPage /></RouteErrorBoundary>} />
 
                 <Route element={<AdminRoute />}>
                   <Route path="/admin/products" element={<ProductAdminPage />} />
