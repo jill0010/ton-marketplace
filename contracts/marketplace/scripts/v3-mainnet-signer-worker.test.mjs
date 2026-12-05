@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {mkdtempSync,readFileSync,rmSync,writeFileSync,chmodSync,symlinkSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
-import {inspectMainnetSignerTask,reviewMainnetSignerTask,pollMainnetSignerOnce}
+import {inspectMainnetSignerTask,reviewMainnetSignerTask,pollMainnetSignerOnce,readPrivateMainnetSignerConfig}
  from "./v3-mainnet-signer-worker.mjs";
 
 const now=1796100000;
@@ -105,4 +108,20 @@ test("S09 signer polls only its own Mainnet relay token and never submits packet
  assert.equal(denied.signed,0);
  assert.equal(denied.results[1].reviewed,false);
  assert.equal(denied.maySign,false);
+});
+
+test("S09 validator loads updated private order policy without restarting the service",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-review-policy-"));
+ try{
+  const file=join(dir,"orders.json");
+  writeFileSync(file,JSON.stringify({...policy,orders:{}}),{mode:0o600});
+  assert.equal(Object.keys(readPrivateMainnetSignerConfig(file).orders).length,0);
+  writeFileSync(file,JSON.stringify(policy),{mode:0o600});
+  assert.equal(Object.keys(readPrivateMainnetSignerConfig(file).orders).length,1);
+  const unsafe=join(dir,"linked.json");
+  symlinkSync(file,unsafe);
+  assert.throws(()=>readPrivateMainnetSignerConfig(unsafe),/Unsafe/);
+  chmodSync(file,0o644);
+  assert.throws(()=>readPrivateMainnetSignerConfig(file),/Unsafe/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
