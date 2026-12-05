@@ -74,6 +74,16 @@ for(let i=0;i<3;i++){
    const st=lstatSync(path);
    if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o007)!==0)
     throw Error('Refusing unsafe existing Mainnet signer file');
+   // Existing independent review/signing order policy and seed material are
+   // never replaced by a deployment refresh. Config drift fails closed.
+   if(name==='worker.json'){
+    const existing=JSON.parse(readFileSync(path,'utf8'));
+    if(existing.networkGlobalId!==-239||existing.signerIndex!==i||
+       existing.marketplace!==source.marketplace||
+       existing.epoch!==source.epoch||
+       JSON.stringify(existing.trustedKeys)!==JSON.stringify(keys))
+     throw Error('Mainnet signer '+i+' identity pins differ from active relay');
+   }
    console.log('Preserving existing signer file: '+user+'/'+name);
    continue;
   }
