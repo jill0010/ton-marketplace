@@ -149,9 +149,7 @@ export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.f
  privateMainnetStoreDirectory(out);
  if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only")
   throw Error("Pinned Mainnet assembly configuration required");
- if(observeVault!==null&&typeof observeVault!=="function")
-  throw Error("Invalid Mainnet Vault observer");
- return async statementHash=>{
+ return statementHash=>{
   if(typeof statementHash!=="string"||!hex.test(statementHash))
    throw Error("Invalid Mainnet statement hash");
   const path=join(out,statementHash+".json");
@@ -242,6 +240,8 @@ export function createMainnetSettlementSubmitter(out,{
     ![config.marketplace,config.owner].includes(authorizedSender)||
     typeof config.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(config.vault))
   throw Error("S09 Mainnet contract and wallet identity not pinned");
+ if(observeVault!==null&&typeof observeVault!=="function")
+  throw Error("Invalid Mainnet Vault observer");
  return async statementHash=>{
   if(typeof statementHash!=="string"||!hex.test(statementHash))
    throw Error("Invalid Mainnet settlement statement ID");
