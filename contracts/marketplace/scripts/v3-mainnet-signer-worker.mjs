@@ -227,6 +227,11 @@ async function main(){
  const index=Number(arg);
  const directory="/etc/ton-v3-mainnet-signer-"+index;
  const config=readPrivateMainnetSignerConfig(directory+"/worker.json");
+ // The native Mainnet chain verifier is not yet deployed. A signing-mode
+ // configuration cannot silently run as read-only or accept relay booleans.
+ // Reject before polling or accessing any signing key material.
+ if(config.mode!=="mainnet-review-only")
+  throw Error("MAINNET_SIGNER_NATIVE_PROOF_VERIFIER_NOT_CONFIGURED");
  const policyPath=directory+"/orders.json";
  const token=process.env.V3_MAINNET_SIGNER_RELAY_TOKEN;
  const apiKey=process.env.TONCENTER_MAINNET_API_KEY;
@@ -245,8 +250,8 @@ async function main(){
     index,config,policy,token,resolveOrderVault
    });
    console.log(JSON.stringify({networkGlobalId:-239,index,
-    checked:result.checked,reviewed:result.reviewed,
-    signed:0,maySign:false,mayBroadcast:false}));
+    mode:config.mode,checked:result.checked,reviewed:result.reviewed,
+    signed:result.signed,maySign:false,mayBroadcast:false}));
    for(const failed of result.results.filter(x=>!x.reviewed))
     console.error("Mainnet signer task rejected:",failed.error);
    if(process.argv.includes("--once")&&result.results.some(x=>!x.reviewed))
