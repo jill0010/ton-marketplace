@@ -281,8 +281,10 @@ async function main(){
      (seedStat.mode&0o077)!==0||seedStat.size<64||seedStat.size>65||
      (typeof process.getuid==="function"&&seedStat.uid!==process.getuid()))
    throw Error("Mainnet signer private seed is not staged securely");
+  // Signer reads only its own group-readable proof handoff. It still
+  // independently authenticates the bytes before private-key access.
   verifyMainnetEvidence=createMainnetFilesystemEvidenceVerifier({
-   directory:directory+"/evidence",
+   directory:"/var/lib/ton-v3-mainnet-settlement/evidence/signer-"+index,
    binary:env.V3_MAINNET_LITE_CLIENT_BINARY,
    config:env.V3_MAINNET_LITE_CLIENT_CONFIG,
    policy:{
