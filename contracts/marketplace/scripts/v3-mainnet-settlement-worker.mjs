@@ -502,7 +502,7 @@ export function createMainnetProgressPublisher({
 // intentionally NOT invoked here; an assembled 3/3 quorum is not payment.
 export async function synchronizeMainnetSettlementCycle({
  config,relayCall,saveRecord,prepareRecord,
- listProgress,publishProgress,submitPrepared=null,
+ listProgress,publishProgress,submitPrepared=null,recoverUncertain=null,
  releaseApproved=false,now=Math.floor(Date.now()/1000)
 }={}){
  if(typeof listProgress!=="function")throw Error("Mainnet progress snapshot required");
@@ -510,6 +510,8 @@ export async function synchronizeMainnetSettlementCycle({
   throw Error("Invalid Mainnet progress publisher");
  if(submitPrepared!==null&&typeof submitPrepared!=="function")
   throw Error("Invalid Mainnet settlement submission adapter");
+ if(recoverUncertain!==null&&typeof recoverUncertain!=="function")
+  throw Error("Invalid Mainnet settlement recovery adapter");
  // Production submission is a separately approved action: the ordinary
  // assembly service never sends a transaction, even if a caller accidentally
  // passes a submission function without the explicit release flag.
@@ -545,6 +547,26 @@ export async function synchronizeMainnetSettlementCycle({
    }
   }
  }
+ // Read-only recovery of previously attempted, still-locked Mainnet orders.
+ // This never retries a wallet transaction or declares chain finality.
+ let recovered=0,recoveryUncertain=0;
+ if(recoverUncertain){
+  const unresolved=listProgress();
+  if(!Array.isArray(unresolved))throw Error("Invalid Mainnet recovery batch");
+  for(const progress of unresolved){
+   if(progress?.stage!=="submission_uncertain")continue;
+   try{
+    const result=await recoverUncertain(progress.statementHash);
+    if(result?.stage==="vault_observed_unfinalized"&&
+       result?.finalized===false&&result?.mayBroadcast===false)
+     recovered++;
+    else recoveryUncertain++;
+   }catch(error){
+    recoveryUncertain++;
+    console.error("Mainnet uncertain order remains locked:",error.message);
+   }
+  }
+ }
  const snapshots=listProgress();
  if(!Array.isArray(snapshots))throw Error("Invalid Mainnet order progress batch");
  let published=0,delayed=0;
@@ -558,7 +580,7 @@ export async function synchronizeMainnetSettlementCycle({
   }
  }
  return Object.freeze({...assembly,submitted,submissionUncertain,
-  progressPublished:published,progressDelayed:delayed,
+  recovered,recoveryUncertain,progressPublished:published,progressDelayed:delayed,
   orderProgress:snapshots,mayBroadcast:false});
 }
 export function listMainnetSettlementProgress(out,{config,now=()=>Math.floor(Date.now()/1000)}={}){
@@ -655,6 +677,12 @@ async function main(){
    anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
    token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE)
  }) : null;
+ const mainnetVaultObserver=env.TONCENTER_MAINNET_API_KEY?
+  createMainnetVaultSettlementObserver({apiKey:env.TONCENTER_MAINNET_API_KEY}):null;
+ const recoverUncertain=mainnetVaultObserver?
+  (hash=>recoverMainnetUncertainSettlement(out,{
+   config,statementHash:hash,observeVault:mainnetVaultObserver
+  })):null;
  const relayCall=async(path,body)=>{
   const res=await fetch("http://127.0.0.1:8788"+path,{
    method:body?"POST":"GET",
@@ -672,7 +700,8 @@ async function main(){
    const result=await synchronizeMainnetSettlementCycle({
     config,relayCall,saveRecord:store,prepareRecord:id=>queue.prepare(id),
     listProgress:()=>listMainnetSettlementProgress(out,{config}),
-    publishProgress,submitPrepared,releaseApproved:settlementRelease
+    publishProgress,submitPrepared,recoverUncertain,
+    releaseApproved:settlementRelease
    });
    console.log(JSON.stringify({networkGlobalId:-239,...result,
     orders:result.orderProgress}));
