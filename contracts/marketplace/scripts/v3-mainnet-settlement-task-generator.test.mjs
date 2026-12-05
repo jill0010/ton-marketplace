@@ -95,10 +95,19 @@ test("S09 bound order distributes fresh Mainnet Vault evidence to all three sign
     shardBlock:"shard",shardBoc:"Yg==",transactionLt:"11"},
    actionListBoc:"ZQ==",receiptBodyHash:"aa".repeat(32)
   };
-  let acquired=0,posted=0;
+  let acquired=0,historicalAcquired=0,posted=0;
   const result=await enqueueMainnetReviewTask({
    fields,expected,config,token,resolveOrderVault:resolver,now,
    currentTime:()=>now,evidence,evidenceDestinations:destinations,
+   acquireHistoricalEvidence:async ({account,masterchainBlock,shardBlock,
+    transactionLt,withAccount})=>{
+    historicalAcquired++;
+    assert.equal(account,withAccount?vault:fields.buyer);
+    return {networkGlobalId:-239,account,masterchainBlock,shardBlock,
+     transactionLt,masterchainBoc:"YQ==",shardBoc:"Yg==",
+     ...(withAccount?{accountProofBoc:"Yw==",accountBoc:"ZA=="}:{}),
+     maySign:false,mayBroadcast:false};
+   },
    acquireCurrentEvidence:async ({account,minMasterchainSeqno})=>{
     acquired++;
     assert.equal(account,vault);
@@ -112,6 +121,7 @@ test("S09 bound order distributes fresh Mainnet Vault evidence to all three sign
   assert.equal(result.orderId,"2");
   assert.equal(result.mayBroadcast,false);
   assert.equal(acquired,1);
+  assert.equal(historicalAcquired,2);
   assert.equal(posted,1);
   const copies=destinations.map(dir=>JSON.parse(readFileSync(join(dir,task.statementHash+".json"),"utf8")));
   assert.equal(copies.every(item=>item.current.masterchainBlock==="fresh-mc"),true);
