@@ -26,6 +26,7 @@ const cors = (origin: string) => ({
 });
 
 function reply(data: Record<string, unknown>, status: number, origin: string) {
+  if (status >= 400) console.warn("publish-nft-product rejected", JSON.stringify({status, code: typeof data.code === "string" ? data.code : "REQUEST_FAILED"}));
   return Response.json(data, { status, headers: cors(origin) });
 }
 
@@ -319,7 +320,7 @@ function hashHex(value: unknown): string | null {
 
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin") ?? "";
-  if (!ALLOWED_ORIGINS.has(origin)) return new Response("Forbidden", { status: 403 });
+  if (!ALLOWED_ORIGINS.has(origin)) { console.warn("publish-nft-product rejected: ORIGIN_NOT_ALLOWED"); return new Response("Forbidden", { status: 403 }); }
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
   if (req.method !== "POST") return reply({ success: false, error: "Method not allowed" }, 405, origin);
 
