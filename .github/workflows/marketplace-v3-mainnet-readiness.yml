@@ -14,6 +14,8 @@ on:
       - "src/lib/marketplaceV3*.ts"
       - "scripts/test-marketplace-v3-*.mjs"
       - "scripts/test-v3-mainnet-buyer-order-binding.mjs"
+      - "scripts/test-v3-mainnet-finality-gate.mjs"
+      - "supabase/functions/_shared/marketplace-v3-mainnet-finality-gate.ts"
       - "scripts/check-marketplace-v2-*.mjs"
       - "src/pages/ProductPage.tsx"
 
@@ -159,6 +161,9 @@ jobs:
 
       - name: Verify S09 buyer-bound Mainnet order tracking
         run: node --test scripts/test-v3-mainnet-buyer-order-binding.mjs
+
+      - name: Verify S09 Mainnet receipt finality identity gate (no database writes)
+        run: node --test scripts/test-v3-mainnet-finality-gate.mjs
 
       - name: Verify S09 Mainnet order index Data API compatibility
         run: node --test scripts/test-v3-mainnet-order-index-compat.mjs
