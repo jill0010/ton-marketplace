@@ -112,6 +112,10 @@ for unit in relay settlement; do
 done
 chown root:ton-v3-mainnet-settlement /etc/ton-v3-mainnet-settlement/config.json
 chmod 0640 /etc/ton-v3-mainnet-settlement/config.json
+# Keep actual settlement broadcasting disabled by default even if a previous
+# operator added a stale approval flag to an existing staged environment.
+# This script never overrides established operator approval flags; it only
+# creates missing files. Any release is a separate reviewed production step.
 # The relay reads its pinned public keys as an unprivileged systemd user.
 # Its loader requires mode 0600: root ownership would prevent it reading
 # the file, while 0640 would be rejected by the private-file check.
