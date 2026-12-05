@@ -1,11 +1,11 @@
-import { Address } from "@ton/core";
+import { Address, Cell } from "@ton/core";
 import { supabase } from "./supabase";
 
 /**
  * Read-only Mainnet order observation. A getter is neither proof of a
  * finalized payment nor an authorization to submit a wallet transaction.
  */
-type MainnetMethod = "orderIdForProductV2" | "productStatusV2" | "marketplaceReserveStatusV3";
+type MainnetMethod = "orderIdForProductV2" | "productStatusV2" | "marketplaceReserveStatusV3" | "marketplaceReserveVaultV3";
 
 type GetterResponse = {
   contractAddress: Address;
@@ -30,7 +30,7 @@ function parseUint64(value: unknown, nullable: boolean): bigint | null {
 
 async function readGetter(method: MainnetMethod, id: bigint): Promise<GetterResponse> {
   if (id <= 0n || id > UINT64_MAX) throw new Error("Invalid Mainnet product or order ID");
-  const field = method === "marketplaceReserveStatusV3" ? "order_id" : "product_id";
+  const field = method === "marketplaceReserveStatusV3" || method === "marketplaceReserveVaultV3" ? "order_id" : "product_id";
   const { data, error } = await supabase.functions.invoke("marketplace-v3-mainnet-readonly", {
     body: { method, [field]: id.toString(10) },
   });
@@ -52,12 +52,37 @@ async function readGetter(method: MainnetMethod, id: bigint): Promise<GetterResp
   return { contractAddress, observedAt, stack: data.stack };
 }
 
+export function decodeV3MainnetOrderVaultStack(entry: unknown): string {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+    throw new Error("Invalid Mainnet order Vault response");
+  }
+  const value = entry as {type?: unknown; value?: unknown};
+  if (!["slice","cell"].includes(String(value.type))) {
+    throw new Error("Mainnet order does not have a bound Vault");
+  }
+  if (typeof value.value !== "string" ||
+      value.value.length < 16 || value.value.length > 4096 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(value.value)) {
+    throw new Error("Invalid Mainnet Vault address BOC");
+  }
+  const roots = Cell.fromBoc(Buffer.from(value.value, "base64"));
+  if (roots.length !== 1) throw new Error("Invalid Mainnet Vault BOC root count");
+  const slice = roots[0].beginParse();
+  const address = slice.loadAddress();
+  if (!address || address.workChain !== 0 ||
+      slice.remainingBits !== 0 || slice.remainingRefs !== 0) {
+    throw new Error("Invalid Mainnet order Vault address");
+  }
+  return address.toRawString().toLowerCase();
+}
+
 export type V3MainnetOrderObservation = Readonly<{
   marketplaceAddress: string;
   productId: bigint;
   orderId: bigint | null;
   productStatus: bigint | null;
   reserveStatus: bigint | null;
+  vaultAddress: string | null;
   observedAt: string;
   paymentVerified: false;
   purchaseAuthorized: false;
@@ -79,11 +104,18 @@ export async function readV3MainnetProductOrder(
   const orderId = parseUint64(order.stack[0], true);
   const productStatus = parseUint64(status.stack[0], true);
   if (orderId === 0n) throw new Error("Invalid Mainnet order ID");
-  const reserve = orderId === null ? null : await readGetter("marketplaceReserveStatusV3", orderId);
-  if (reserve && !reserve.contractAddress.equals(expected)) {
+  const [reserve, vault] = orderId === null
+    ? [null, null] as const
+    : await Promise.all([
+      readGetter("marketplaceReserveStatusV3", orderId),
+      readGetter("marketplaceReserveVaultV3", orderId),
+    ]);
+  if ((reserve && !reserve.contractAddress.equals(expected)) ||
+      (vault && !vault.contractAddress.equals(expected))) {
     throw new Error("Mainnet reserve status contract mismatch");
   }
-  const observations = [order.observedAt, status.observedAt, ...(reserve ? [reserve.observedAt] : [])];
+  const observations = [order.observedAt, status.observedAt,
+    ...(reserve ? [reserve.observedAt] : []), ...(vault ? [vault.observedAt] : [])];
   if (Date.now() - Math.min(...observations) > 15000 ||
       Math.max(...observations) - Math.min(...observations) > 5000) {
     throw new Error("Mainnet order changed during read; retry the query");
@@ -94,6 +126,7 @@ export async function readV3MainnetProductOrder(
     orderId,
     productStatus,
     reserveStatus: reserve ? parseUint64(reserve.stack[0], false) : null,
+    vaultAddress: vault ? decodeV3MainnetOrderVaultStack(vault.stack[0]) : null,
     observedAt: new Date(Math.min(...observations)).toISOString(),
     paymentVerified: false,
     purchaseAuthorized: false,
