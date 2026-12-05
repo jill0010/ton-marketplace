@@ -2,7 +2,7 @@
 // Input facts come from a separately pinned operator order policy, never
 // from the relay or a customer's unsigned request. This only enqueues tasks;
 // each validator must independently authenticate chain evidence before signing.
-import {readFileSync,readdirSync,lstatSync,writeFileSync,openSync,closeSync,unlinkSync} from "node:fs";
+import {readFileSync,readdirSync,lstatSync,writeFileSync,openSync,closeSync,unlinkSync,chmodSync} from "node:fs";
 import {resolve,isAbsolute} from "node:path";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {prepareIndependentSettlement} from "./v3-independent-settlement.mjs";
@@ -98,7 +98,7 @@ export async function enqueueMainnetReviewTask({
   distributeMainnetSettlementEvidence({
    task,record:evidence,policy:{
     orders:{[task.orderId]:expected}
-   },config,destinations:evidenceDestinations
+   },config,destinations:evidenceDestinations,now:enqueueTime
   });
  }
  const response=await fetcher("http://127.0.0.1:8788/tasks",{
@@ -126,7 +126,7 @@ export async function enqueueMainnetReviewTask({
 // The package is immutable, has no signing flags, and is never sent to a
 // signer whose independently pinned order policy does not match.
 export function distributeMainnetSettlementEvidence({
- task,record,policy,config,destinations
+ task,record,policy,config,destinations,now=Math.floor(Date.now()/1000)
 }={}){
  if(!task||!record||!policy||!config||
     task.networkGlobalId!==-239||record.schemaVersion!==1||
@@ -140,7 +140,7 @@ export function distributeMainnetSettlementEvidence({
     !ORDER.test(String(task.orderId??""))||
     !Object.hasOwn(policy.orders??{},task.orderId))
   throw Error("Mainnet evidence is not bound to an independently pinned order");
- const parsed=inspectNetworkStatementBoc(record.statementBoc,-239);
+ const parsed=inspectNetworkStatementBoc(record.statementBoc,-239,now);
  if(parsed.statementHash!==task.statementHash||
     parsed.marketplace!==task.marketplace||
     parsed.vault!==task.vault||parsed.orderId!==task.orderId||
@@ -177,13 +177,21 @@ export function distributeMainnetSettlementEvidence({
   if(typeof dir!=="string"||!isAbsolute(dir)||/testnet/i.test(dir))
    throw Error("Isolated Mainnet evidence path required");
   const stat=lstatSync(dir);
-  if(!stat.isDirectory()||stat.isSymbolicLink()||(stat.mode&0o077)!==0)
+  // An isolated 0700 directory is accepted; the production handoff uses
+  // a shared group-readable, non-writable 0750 directory. Proof bytes are
+  // public-chain material, never signer seeds or transaction authorization.
+  if(!stat.isDirectory()||stat.isSymbolicLink()||
+     (stat.mode&0o007)!==0||(stat.mode&0o020)!==0||
+     (stat.mode&0o070)!==0&&
+      ((stat.mode&0o070)!==0o050||
+       !process.getgroups?.().includes(stat.gid)))
    throw Error("Unsafe Mainnet evidence directory");
   const path=resolve(dir,task.statementHash+".json");
   let existing=false;
   try{
    const st=lstatSync(path);
-   if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o077)!==0||
+   if(!st.isFile()||st.isSymbolicLink()||
+      (st.mode&0o007)!==0||(st.mode&0o030)!==0||
       st.size>128*1024*1024||
       readFileSync(path,"utf8")!==raw)
     throw Error("Conflicting Mainnet evidence already staged");
@@ -197,6 +205,9 @@ export function distributeMainnetSettlementEvidence({
    if(item.existing)continue;
    const fd=openSync(item.path,"wx",0o600);
    try{writeFileSync(fd,raw);}finally{closeSync(fd);}
+   // umask 0077 applies to production services. Restore read-only access
+   // to the pre-approved settlement evidence group after content is complete.
+   chmodSync(item.path,0o640);
    created.push(item.path);
   }
  }catch(error){
