@@ -591,9 +591,17 @@ export async function synchronizeMainnetSettlementCycle({
  // passes a submission function without the explicit release flag.
  if(submitPrepared!==null&&releaseApproved!==true)
   throw Error("Mainnet settlement submission requires explicit release");
- const assembly=await assembleMainnetReadyOnce({
-  config,relayCall,saveRecord,prepareRecord,now
- });
+ // Failure of the relay or new quorum assembly must not strand an
+ // uncertain already-submitted Mainnet order. Recovery never re-sends.
+ let assembly;
+ try{
+  assembly=await assembleMainnetReadyOnce({
+   config,relayCall,saveRecord,prepareRecord,now
+  });
+ }catch(error){
+  console.error("Mainnet assembly unavailable; running locked-order read-only recovery:",error.message);
+  assembly={ready:0,prepared:0,alreadyPrepared:0,rejected:1,mayBroadcast:false};
+ }
  const pending=listProgress();
  if(!Array.isArray(pending))throw Error("Invalid Mainnet order progress batch");
  let submitted=0,submissionUncertain=0,expiredPrepared=0,submissionBlockedBySync=0;
