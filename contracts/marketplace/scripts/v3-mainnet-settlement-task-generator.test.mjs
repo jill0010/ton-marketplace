@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {prepareMainnetReviewTask,enqueueMainnetReviewTask,processMainnetSettlementInbox}
+ from "./v3-mainnet-settlement-task-generator.mjs";
+import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+
+const now=1796100000;
+const marketplace="0:"+"11".repeat(32),vault="0:"+"22".repeat(32);
+const fields={
+ schemaVersion:2,networkGlobalId:-239,marketplace,vault,
+ buyer:"0:"+"33".repeat(32),orderId:"2",principal:"200000000",
+ operationId:"1",queryId:"1",epoch:1,masterchainSeqno:100,
+ dispatchTemplateHash:"88".repeat(32),dispatchTransactionHash:"44".repeat(32),
+ dispatchMessageHash:"55".repeat(32),receiptTransactionHash:"66".repeat(32),
+ receiptMessageHash:"77".repeat(32),expiresAt:now+600
+};
+const expected={...fields,minMasterchainSeqno:100};
+const config={networkGlobalId:-239,mode:"assemble-only",marketplace,epoch:1};
+const token="t".repeat(48);
+const resolver=async identity=>({...identity,matched:true});
+
+test("S09 Mainnet producer binds unsigned task to separately pinned per-order receipt facts",()=>{
+ const task=prepareMainnetReviewTask({fields,expected,config,now});
+ assert.equal(task.networkGlobalId,-239);
+ assert.equal(task.maySign,false);
+ assert.equal(task.mayBroadcast,false);
+ assert.equal(task.orderId,"2");
+ const s=inspectNetworkStatementBoc(task.statementBoc,-239,now);
+ assert.equal(s.statementHash,task.statementHash);
+ assert.equal(s.vault,vault);
+ assert.equal(s.marketplace,marketplace);
+ assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,networkGlobalId:-3},expected,config,now}),/schema-2/);
+ assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,vault:"0:"+"ab".repeat(32)},expected,config,now}),/differs/);
+ assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,dispatchMessageHash:"ab".repeat(32)},expected,config,now}),/differs/);
+ assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,epoch:2},expected,config,now}),/epoch/);
+ assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,expiresAt:now+30},expected,config,now}),/fresh/);
+ assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,masterchainSeqno:99},expected,config,now}),/Masterchain/);
+});
+
+test("S09 Mainnet producer resolves live Marketplace order Vault before relay enqueue",async()=>{
+ const task=prepareMainnetReviewTask({fields,expected,config,now});
+ let calls=0;
+ const fetcher=async(url,options)=>{
+  calls++;
+  assert.equal(url,"http://127.0.0.1:8788/tasks");
+  assert.equal(options.method,"POST");
+  const payload=JSON.parse(options.body);
+  assert.equal(payload.statementHash,task.statementHash);
+  assert.equal(payload.statementBoc,task.statementBoc);
+  return {status:201,json:async()=>({id:task.statementHash})};
+ };
+ const queued=await enqueueMainnetReviewTask({fields,expected,config,token,
+  resolveOrderVault:resolver,fetcher,now});
+ assert.equal(queued.id,task.statementHash);
+ assert.equal(queued.maySign,false);
+ assert.equal(queued.mayBroadcast,false);
+ assert.equal(calls,1);
+ await assert.rejects(enqueueMainnetReviewTask({fields,expected,config,token,
+  resolveOrderVault:async id=>({...id,matched:false}),fetcher,now}),/not corroborated/);
+ assert.equal(calls,1);
+ const duplicate=await enqueueMainnetReviewTask({fields,expected,config,token,
+  resolveOrderVault:resolver,now,fetcher:async()=>({
+   status:400,json:async()=>({error:"duplicate task"})
+  })});
+ assert.equal(duplicate.duplicate,true);
+ assert.equal(duplicate.mayBroadcast,false);
+ await assert.rejects(enqueueMainnetReviewTask({fields,expected,config,token,
+  resolveOrderVault:resolver,now,fetcher:async()=>({
+   status:201,json:async()=>({id:"aa".repeat(32)})
+  })}),/mismatched/);
+});
+
+test("S09 current worker inbox reads pinned order candidates without granting signatures",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"v3-mainnet-producer-"));
+ try{
+  writeFileSync(join(dir,"2.json"),JSON.stringify({
+   kind:"mainnet-settlement-candidate/v1",fields
+  }),{mode:0o600});
+  let enqueues=0;
+  const policy={networkGlobalId:-239,mode:"mainnet-order-task-producer",
+   marketplace,epoch:1,orders:{"2":expected}};
+  const results=await processMainnetSettlementInbox({inbox:dir,policy,config,
+   token,resolveOrderVault:resolver,now,
+   enqueue:async args=>{
+    enqueues++;
+    assert.equal(args.expected,expected);
+    const prepared=prepareMainnetReviewTask(args);
+    return {id:prepared.statementHash,orderId:"2",networkGlobalId:-239,
+     duplicate:false,maySign:false,mayBroadcast:false};
+   }});
+  assert.deepEqual(results,[{orderId:"2",queued:true,duplicate:false}]);
+  assert.equal(enqueues,1);
+  const noPolicy=await processMainnetSettlementInbox({inbox:dir,
+   policy:{...policy,orders:{}},config,token,resolveOrderVault:resolver,now});
+  assert.equal(noPolicy[0].queued,false);
+  assert.match(noPolicy[0].error,/not pinned/);
+  await assert.rejects(processMainnetSettlementInbox({inbox:dir,
+   policy:{...policy,networkGlobalId:-3},config,token,
+   resolveOrderVault:resolver,now}),/Pinned Mainnet/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
