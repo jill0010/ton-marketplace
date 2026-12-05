@@ -507,6 +507,14 @@ export function createMainnetFilesystemEvidenceVerifier({
    actionListBoc:from(record,"actionListBoc",131072),
    receiptBodyHash:record.receiptBodyHash
   });
+  // Proof work may require several Lite Client round-trips. Re-check
+  // validity at completion using the local wall clock, never a task timestamp.
+  const finishedAt=Math.floor(Date.now()/1000);
+  inspectNetworkStatementBoc(record.statementBoc,-239,finishedAt);
+  if(!Number.isSafeInteger(report.currentHeadCreatedAt)||
+     report.currentHeadCreatedAt>finishedAt+30||
+     finishedAt-report.currentHeadCreatedAt>120)
+   throw Error("Mainnet Vault evidence expired during cryptographic verification");
   // Both the signer and submitter supply independently parsed order pins.
   // Do not merge expected metadata into the returned cryptographic report.
   for(const [key,value] of Object.entries(expected)){
