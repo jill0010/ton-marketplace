@@ -1056,7 +1056,7 @@ export function ProductPage() {
         const fullyFinalized = mirror.payment_state === "finalized" &&
           mirror.nft_delivery_state === "finalized" &&
           mirror.settlement_state === "finalized" &&
-          ["refunded", "settled"].includes(mirror.reserve_state)
+          mirror.reserve_state === "refunded"
         if (mirror.completed !== fullyFinalized) {
           throw new Error(t(
             "Mainnet order completion disagrees with its verified phases.",
