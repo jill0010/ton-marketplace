@@ -14,8 +14,8 @@ import { useLanguage } from "../lib/useLanguage.ts"
 import { GramTokenMark } from "../components/GramTokenMark";
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet.ts";
 
-const PRODUCTION_V3_MARKETPLACE = Address.parse("EQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-B8H");
-const PRODUCTION_V3_ESCROW = Address.parse("EQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvIms");
+const PRODUCTION_V3_MARKETPLACE = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
+const PRODUCTION_V3_ESCROW = Address.parse("EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx");
 
 type NftAsset = {
   address: string;
@@ -635,7 +635,7 @@ export function PublishPage() {
         throw new Error(t("This collection has not been approved for on-chain custody. Wallet discovery is not listing authorization.", "该集合尚未获得链上托管授权；钱包资产展示不代表允许上架。"));
       }
       if (selectedAsset.type !== "gift") {
-        throw new Error(t("The deployed production escrow does not yet support username or number custody. A verified replacement deployment is required.", "当前正式部署的托管合约尚不支持用户名或号码；必须先完成兼容版本的部署和核验。"));
+        throw new Error(t("The new production escrow is deployed, but username and number custody require official collection and item-code authorization before listing.", "新版主网托管合约已部署，但用户名及号码仍须完成官方集合和 NFT 代码授权后才能上架。"));
       }
       await ensureAnonymousSession();
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(

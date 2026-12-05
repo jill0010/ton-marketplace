@@ -214,9 +214,9 @@ Deno.serve(async (req: Request) => {
     const secret = serviceKey();
     const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
     const configuredV3 = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
-        const marketplaceValue = configuredV3;
-    const escrowValue = "EQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvIms";
-    if (!configuredV3 || !Address.parse(configuredV3).equals(Address.parse("EQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-B8H"))) {
+    const marketplaceValue = configuredV3;
+    const escrowValue = "EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx";
+    if (!configuredV3 || !Address.parse(configuredV3).equals(Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v"))) {
       return reply({ success: false, code: "V3_MAINNET_BINDING_MISMATCH", error: "S09 production listing requires the pinned V3 Marketplace." }, 503, origin);
     }
     if (!url || !publishable || !secret || !apiKey || !marketplaceValue || !escrowValue) {

@@ -36,10 +36,10 @@ fun main() {
     assert (env<bool>("V3_MAINNET_GIFT_ADMIN_WALLET_CONFIRMED") ?? false) throw 401;
     val admin = scripts.wallet("deployer");
     assert (admin.address == parseAddress("EQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVA0C7")) throw 401;
-    val market = MarketplaceV2 { address: parseAddress("EQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-B8H") };
-    val escrow = NFTEscrowV2 { address: parseAddress("EQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvIms") };
+    val market = MarketplaceV2 { address: parseAddress("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v") };
+    val escrow = NFTEscrowV2 { address: parseAddress("EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx") };
     assert (market.ownerV2() == admin.address && escrow.owner() == admin.address && market.escrowConfiguredV2() && market.escrowV2() == escrow.address && escrow.marketplace() == market.address) throw 401;
-    assert (net.runGetMethod<int32>(parseAddress("EQBvoIfWSPGFbISEmxNjjm6qANKi__DyQLsleSfYnnTwiMfI"), "verifierNetwork") == -239) throw 401;
+    assert (net.runGetMethod<int32>(parseAddress("EQAU97H2T41G3ArAk2riKfTr_JkLEaj0WIjyjpOgowmaI3IK"), "verifierNetwork") == -239) throw 401;
     val desk = parseCellFromHex("b5ee9c72010101010023000842022498bd63f3e9cc2c20c79abe58899a4816ea156855b8d4fcd47cda4bae9e911a");
     assert (desk.hash() == 0x8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32) throw 402;
     val deskCollection = parseAddress("0:4c71f300665314af55b75fc91d130ddf24c5006961f8f9772613947945f14863");

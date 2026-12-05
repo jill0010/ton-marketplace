@@ -4,8 +4,8 @@ import { handleCors, jsonResponse } from "./http.ts";
 
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
 const UINT64_MAX = (1n << 64n) - 1n;
-const V3_MAINNET_MARKETPLACE = Address.parse("EQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-B8H");
-const V3_MAINNET_ESCROW = Address.parse("EQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvIms");
+const V3_MAINNET_MARKETPLACE = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
+const V3_MAINNET_ESCROW = Address.parse("EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx");
 
 type ToncenterRunGetResponse = {
   ok?: boolean;
