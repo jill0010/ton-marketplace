@@ -60,7 +60,8 @@ export function prepareMainnetReviewTask({fields,expected,config,now=Math.floor(
 export async function enqueueMainnetReviewTask({
  fields,expected,config,token,resolveOrderVault,now=Math.floor(Date.now()/1000),
  fetcher=fetch,currentTime=()=>Math.floor(Date.now()/1000),
- evidence=null,evidenceDestinations=null,acquireCurrentEvidence=null
+ evidence=null,evidenceDestinations=null,acquireCurrentEvidence=null,
+ acquireHistoricalEvidence=null
 }={}){
  if(typeof token!=="string"||token.length<32||token.length>256||token.startsWith("REPLACE_"))
   throw Error("Configured Mainnet relay admin token required");
@@ -96,6 +97,34 @@ export async function enqueueMainnetReviewTask({
   if(evidence===null||evidenceDestinations===null)
    throw Error("Incomplete Mainnet evidence distribution");
   let record=evidence;
+  if(acquireHistoricalEvidence!==null){
+   if(typeof acquireHistoricalEvidence!=="function")
+    throw Error("Invalid Mainnet historical evidence source");
+   const [dispatch,receipt]=await Promise.all([
+    acquireHistoricalEvidence({
+     account:task.vault,masterchainBlock:evidence.dispatch?.masterchainBlock,
+     shardBlock:evidence.dispatch?.shardBlock,
+     transactionLt:evidence.dispatch?.transactionLt,withAccount:true
+    }),
+    acquireHistoricalEvidence({
+     account:expected.buyer,masterchainBlock:evidence.receipt?.masterchainBlock,
+     shardBlock:evidence.receipt?.shardBlock,
+     transactionLt:evidence.receipt?.transactionLt,withAccount:false
+    })
+   ]);
+   for(const [part,snapshot,account] of [
+    ["dispatch",dispatch,task.vault],["receipt",receipt,expected.buyer]
+   ]){
+    if(snapshot?.networkGlobalId!==-239||
+       snapshot.account!==account||
+       snapshot.maySign!==false||snapshot.mayBroadcast!==false||
+       snapshot.masterchainBlock!==evidence[part]?.masterchainBlock||
+       snapshot.shardBlock!==evidence[part]?.shardBlock||
+       snapshot.transactionLt!==evidence[part]?.transactionLt)
+     throw Error("Mainnet historical proof source mismatches pinned "+part);
+   }
+   record={...record,dispatch,receipt};
+  }
   if(acquireCurrentEvidence!==null){
    if(typeof acquireCurrentEvidence!=="function")
     throw Error("Invalid Mainnet current evidence source");
@@ -256,6 +285,7 @@ export function distributeMainnetSettlementEvidence({
 export async function processMainnetSettlementInbox({
  inbox,policy,config,token,resolveOrderVault,enqueue=enqueueMainnetReviewTask,
  evidenceDirectory=null,evidenceDestinations=null,acquireCurrentEvidence=null,
+ acquireHistoricalEvidence=null,
  now=Math.floor(Date.now()/1000)
 }={}){
  if(typeof inbox!=="string"||!isAbsolute(inbox)||/testnet/i.test(inbox))
@@ -320,7 +350,7 @@ export async function processMainnetSettlementInbox({
    }
    const item=await enqueue({fields:candidate.fields,expected:policy.orders[orderId],
     config,token,resolveOrderVault,now,evidence,evidenceDestinations,
-    acquireCurrentEvidence});
+    acquireCurrentEvidence,acquireHistoricalEvidence});
    if(item.orderId!==orderId||item.networkGlobalId!==-239||
       item.maySign!==false||item.mayBroadcast!==false||
       !HASH.test(item.id??""))
