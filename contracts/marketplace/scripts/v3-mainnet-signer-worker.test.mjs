@@ -59,7 +59,7 @@ test("S09 mainnet signer verifies exact network, epoch, order and receipt commit
  }),/disagrees/);
  assert.throws(()=>inspectMainnetSignerTask({
   task,config:{...config,mode:"mainnet-signing"},policy,index:0,now
- }),/review-only/);
+ }),/independent local Mainnet order review policy/i);
  const otherNetwork=buildV3SettlementStatement({...fields,networkGlobalId:-3});
  assert.throws(()=>inspectMainnetSignerTask({
   task:{id:otherNetwork.hash().toString("hex"),
