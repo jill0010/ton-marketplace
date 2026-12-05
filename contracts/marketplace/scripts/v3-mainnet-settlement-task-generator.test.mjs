@@ -32,7 +32,7 @@ test("S09 Mainnet producer binds unsigned task to separately pinned per-order re
  assert.equal(s.statementHash,task.statementHash);
  assert.equal(s.vault,vault);
  assert.equal(s.marketplace,marketplace);
- assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,networkGlobalId:-3},expected,config,now}),/schema-2/);
+ assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,networkGlobalId:-3},expected,config,now}),/pinned Mainnet order/);
  assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,vault:"0:"+"ab".repeat(32)},expected,config,now}),/differs/);
  assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,dispatchMessageHash:"ab".repeat(32)},expected,config,now}),/differs/);
  assert.throws(()=>prepareMainnetReviewTask({fields:{...fields,epoch:2},expected,config,now}),/epoch/);
