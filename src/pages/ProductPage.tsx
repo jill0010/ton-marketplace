@@ -1072,7 +1072,7 @@ export function ProductPage() {
           mirror.nft_delivery_state !== "finalized" ? 
             (mirror.payment_state === "unverified" ? "waiting" : "delivery") :
           mirror.settlement_state !== "finalized" ||
-          !["refunded", "settled"].includes(mirror.reserve_state) ? "settlement" : "payment")
+          mirror.reserve_state !== "refunded" ? "settlement" : "payment")
         const payment = mirror.payment_state === "observed"
           ? t("Payment observed (not finalized)", "已观察到付款（尚未最终确认）")
           : mirror.payment_state === "finalized"
