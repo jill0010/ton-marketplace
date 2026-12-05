@@ -126,13 +126,16 @@ Deno.serve(async (req: Request) => {
     if (data.settlement_state === "finalized" &&
         (data.payment_state !== "finalized" ||
          data.nft_delivery_state !== "finalized" ||
-         !["refunded","settled"].includes(String(data.reserve_state)))) {
+         data.reserve_state !== "refunded")) {
       throw Error("Incomplete Mainnet settlement finality");
     }
+    // A reserve marked "settled" can describe internal accounting, not a
+    // buyer refund. Never report the full purchase complete until the
+    // buyer's 0.2 TON refund has independent receipt finality.
     const completed = data.payment_state === "finalized" &&
       data.nft_delivery_state === "finalized" &&
       data.settlement_state === "finalized" &&
-      ["refunded","settled"].includes(String(data.reserve_state));
+      data.reserve_state === "refunded";
     return respond(origin, 200, {
       success: true, network: "mainnet", found: true,
       order_id: exactNumeric(data.chain_order_id), product_id: body.product_id,
