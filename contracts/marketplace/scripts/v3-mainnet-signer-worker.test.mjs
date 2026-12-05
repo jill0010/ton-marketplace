@@ -198,3 +198,42 @@ test("S09 Mainnet signer refuses private key access until complete exact chain e
  assert.equal(keyReads,0);
  assert.equal(packets,0);
 });
+
+test("S09 resident Mainnet signer poll sends one verified packet for its exact private key",async()=>{
+ const seed="ab".repeat(32);
+ const packet=signApprovedStatement(statement,id,0,seed);
+ const signingConfig={...config,mode:"mainnet-signing",
+  trustedKeys:[packet.publicKey,...config.trustedKeys.slice(1)]};
+ const signingPolicy={...policy,mode:"mainnet-order-signing"};
+ const calls=[];
+ const fetcher=async(url,options)=>{
+  calls.push({url,method:options.method});
+  if(options.method==="GET")
+   return {ok:true,json:async()=>({tasks:[task]})};
+  const envelope=JSON.parse(options.body);
+  assert.equal(envelope.id,id);
+  assert.deepEqual(envelope.packet,packet);
+  return {ok:true,json:async()=>({accepted:true,collected:1})};
+ };
+ const result=await pollMainnetSignerOnce({
+  index:0,config:signingConfig,policy:signingPolicy,token:"t".repeat(48),
+  resolveOrderVault:resolver,now,fetcher,
+  verifyMainnetEvidence:async fact=>({...fact,
+   masterchainProofVerified:true,shardTransactionIncluded:true,
+   currentVaultStateAuthenticated:true,statementReceiptsBound:true,
+   actionPreimageVerified:true,maySign:false,mayBroadcast:false}),
+  loadSeed:async()=>seed
+ });
+ assert.deepEqual(calls,[
+  {url:"http://127.0.0.1:8788/tasks",method:"GET"},
+  {url:"http://127.0.0.1:8788/packets",method:"POST"}
+ ]);
+ assert.equal(result.checked,1);
+ assert.equal(result.reviewed,1);
+ assert.equal(result.signed,1);
+ assert.equal(result.mayBroadcast,false);
+ await assert.rejects(pollMainnetSignerOnce({
+  index:0,config:signingConfig,policy:signingPolicy,token:"t".repeat(48),
+  resolveOrderVault:resolver,now,fetcher
+ }),/cannot poll without independently authenticated proof/);
+});
