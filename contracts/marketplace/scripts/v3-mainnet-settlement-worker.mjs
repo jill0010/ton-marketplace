@@ -193,7 +193,16 @@ export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.f
   // Report a wallet submission as unfinalized, never as settled funds.
   // Persisted attempts remain visible when a process restarts; do not
   // overwrite the order's on-chain status with a local success message.
-  const sending=join(out,"order-"+checked.orderKey+".submitting");
+  // A wallet-lane conflict must NOT consume this order's permanent local
+ // submission lock. Poll again after the earlier wallet transfer reaches the
+ // PAID Vault state and the V5R1 wallet seqno advances exactly once.
+ if(remoteSubmit!==null){
+  if(typeof remoteSubmit.preflight!=="function")
+   throw Error("S09 remote wallet lane preflight is required");
+  if(await remoteSubmit.preflight()!==true)
+   throw Error("Mainnet V5R1 wallet lane busy; no local submission attempted");
+ }
+ const sending=join(out,"order-"+checked.orderKey+".submitting");
   const observed=join(out,"order-"+checked.orderKey+".vault-observed.json");
   for(const [file,type] of [[sending,"uncertain"],[observed,"observed"]]){
    if(!existsSync(file))continue;
