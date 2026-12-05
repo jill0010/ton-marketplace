@@ -201,6 +201,63 @@ async function deriveOwnerKey(phrase: string, scheme: string | undefined) {
   return key;
 }
 
+// Never infer wallet availability from process-local memory: each Edge
+// Function invocation can run on a different isolate or machine.
+type WalletSlot = { order_id:string;statement_hash:string;vault_raw:string;wallet_seqno:number };
+async function readWalletSlot(admin:ReturnType<typeof createClient>):Promise<WalletSlot|null> {
+ const {data,error}=await admin.from("mainnet_s09_wallet_submission_gate")
+  .select("order_id,statement_hash,vault_raw,wallet_seqno")
+  .eq("wallet_raw",OWNER).maybeSingle();
+ if(error)deny(503,"S09 wallet submission gate unavailable");
+ if(data===null)return null;
+ if(!data||typeof data.order_id!=="string"||
+    typeof data.statement_hash!=="string"||!HEX.test(data.statement_hash)||
+    typeof data.vault_raw!=="string"||!RAW.test(data.vault_raw)||
+    typeof data.wallet_seqno!=="number"||!Number.isSafeInteger(data.wallet_seqno)||
+    data.wallet_seqno<0)
+  deny(503,"Invalid S09 wallet gate state");
+ return data as WalletSlot;
+}
+async function walletSeqno(client:TonClient):Promise<number>{
+ const seqno=(await method(client,Address.parseRaw(OWNER),"seqno")).readNumber();
+ if(!Number.isSafeInteger(seqno)||seqno<0||seqno>4294967295)
+  deny(503,"Unverifiable settlement wallet seqno");
+ return seqno;
+}
+// Only chain-observed PAID state on the exact previous order Vault and
+// exactly one wallet seqno increment can advance the wallet lane.
+// RPC failures / pending / bounced / ambiguous transfers remain blocked.
+async function previousWalletTransferConfirmed(
+ client:TonClient,slot:WalletSlot|null,currentSeqno:number
+):Promise<boolean>{
+ if(slot===null)return true;
+ if(!ORDER.test(slot.order_id)||BigInt(slot.order_id)>UINT64_MAX||
+    currentSeqno!==slot.wallet_seqno+1)return false;
+ try{
+  const bound=(await method(client,Address.parseRaw(MARKETPLACE),
+   "marketplaceReserveVaultV3",BigInt(slot.order_id))).readAddressOpt();
+  if(!bound||bound.toRawString()!==slot.vault_raw)return false;
+  const vault=Address.parseRaw(slot.vault_raw);
+  const status=(await method(client,vault,"reserveVaultStatusV3")).readBigNumber();
+  const paid=(await method(client,vault,"reserveVaultPaidV3")).readBigNumber();
+  const inFlight=(await method(client,vault,"reserveVaultInFlightV3")).readBigNumber();
+  return status===3n&&paid===200000000n&&inFlight===0n;
+ }catch{return false;}
+}
+function mainnetClient():TonClient{
+ const apiKey=Deno.env.get("TONCENTER_MAINNET_API_KEY");
+ if(!apiKey)deny(503,"Mainnet RPC not configured");
+ return new TonClient({
+  endpoint:"https://toncenter.com/api/v2/jsonRPC",apiKey
+ });
+}
+function serviceClient(){
+ const dbKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+ const dbUrl=Deno.env.get("SUPABASE_URL");
+ if(!dbKey||!dbUrl)deny(503,"S09 wallet submission database unavailable");
+ return createClient(dbUrl,dbKey,{auth:{persistSession:false}});
+}
+
 async function execute(request: Request) {
   if (request.method !== "POST") deny(405, "POST only");
   const token = Deno.env.get("V3_MAINNET_SETTLEMENT_OPERATOR_TOKEN");
@@ -212,7 +269,19 @@ async function execute(request: Request) {
     deny(503,"Mainnet settlement service not released");
   const payload = await request.text();
   if(payload.length > 65536)deny(413,"Settlement request too large");
-  const approved = parseRequest(JSON.parse(payload),Math.floor(Date.now()/1000));
+  const input=JSON.parse(payload);
+  // Authenticated, no-wallet-key readiness probe. The VPS checks this
+  // before it writes the local irreversible per-order .submitting marker.
+  if(input && typeof input==="object" && !Array.isArray(input) &&
+     Object.keys(input).length===1 && input.wallet_gate_probe===true){
+    const client=mainnetClient();
+    const admin=serviceClient();
+    const slot=await readWalletSlot(admin);
+    const seqno=await walletSeqno(client);
+    return json({wallet_available:await previousWalletTransferConfirmed(client,slot,seqno),
+      transaction_submitted:false});
+  }
+  const approved = parseRequest(input,Math.floor(Date.now()/1000));
   // Scoped acceptance authorizes only order 1; later orders require
   // both explicit full-production approvals in addition to remote release.
   if(approved.orderId === "1") {
@@ -223,12 +292,7 @@ async function execute(request: Request) {
   } else if(Deno.env.get("V3_MAINNET_S09_ACCEPTANCE_PASSED") !== "true" ||
             Deno.env.get("V3_MAINNET_RELEASE_APPROVED") !== "true")
     deny(503,"Mainnet multi-order settlement not released");
-  const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY");
-  if(!apiKey)deny(503,"Mainnet RPC not configured");
-  const client = new TonClient({
-    endpoint:"https://toncenter.com/api/v2/jsonRPC",
-    apiKey
-  });
+  const client=mainnetClient();
   await requireBoundVault(client,approved);
   const mnemonic = Deno.env.get("V3_MAINNET_WALLET_MNEMONIC");
   if(!mnemonic)throw new Rejected(503,"Settlement wallet not configured");
@@ -238,19 +302,31 @@ async function execute(request: Request) {
   const wallet=WalletContractV5R1.create({workchain:0,publicKey:key.publicKey});
   if(wallet.address.toRawString()!==OWNER)
     deny(503,"Settlement wallet address differs from authorized Mainnet owner");
-  const dbKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const dbUrl=Deno.env.get("SUPABASE_URL");
-  if(!dbKey||!dbUrl)throw new Rejected(503,"S09 durable attempt lock unavailable");
-  const admin=createClient(dbUrl,dbKey,{auth:{persistSession:false}});
-  // Unique order_id is a permanent lock, even when RPC or signing times out.
-  // Never retry from this endpoint: reconcile the chain and unlock manually.
-  const {error}=await admin.from("mainnet_s09_settlement_attempts").insert({
-    order_id:approved.orderId,statement_hash:approved.statementHash,
-    vault_raw:approved.vault,submission_state:"attempt_uncertain"
-  });
-  if(error)deny(409,"S09 order already submitted or durable lock unavailable");
+  const admin=serviceClient();
   const signer=client.open(wallet);
   const seqno=await signer.getSeqno();
+  if(!Number.isSafeInteger(seqno)||seqno<0||seqno>4294967295)
+    deny(503,"Unverifiable settlement wallet seqno");
+  const previous=await readWalletSlot(admin);
+  if(previous?.order_id===approved.orderId||
+     !await previousWalletTransferConfirmed(client,previous,seqno))
+    deny(409,"S09 settlement wallet busy or prior transfer unconfirmed");
+  // The wallet lane AND immutable per-order attempt are claimed in one
+  // Postgres transaction under a global advisory lock. If a competing Edge
+  // instance wins, the loser must not sign or retry automatically.
+  const {data:claimed,error:claimError}=await admin
+    .rpc("mainnet_s09_claim_wallet_submission",{
+      p_wallet_raw:OWNER,p_order_id:approved.orderId,
+      p_statement_hash:approved.statementHash,p_vault_raw:approved.vault,
+      p_wallet_seqno:seqno,
+      p_previous_order_id:previous?.order_id??null,
+      p_previous_statement_hash:previous?.statement_hash??null
+    });
+  if(claimError||claimed!==true)
+    deny(409,"S09 wallet or order already claimed; no wallet send");
+  // Any RPC error, timeout or crash after the claim remains permanently
+  // uncertain. The next order can proceed only after prior Vault PAID
+  // and exactly one V5R1 seqno increment are observed on-chain.
   await signer.sendTransfer({
     seqno,secretKey:key.secretKey,
     sendMode:SendMode.PAY_GAS_SEPARATELY,
