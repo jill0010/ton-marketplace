@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {beginCell,Dictionary} from '@ton/core';
-import {verifyRefundShardDescriptor} from './v3-testnet-mc-shard-descriptor.mjs';
+import {verifyRefundShardDescriptor,verifyNetworkShardDescriptor} from './v3-testnet-mc-shard-descriptor.mjs';
 
 const zero=beginCell().endCell();
 const root='11'.repeat(32),file='22'.repeat(32);
@@ -12,7 +12,7 @@ function leaf(seq) {
   .storeUint(0,32).storeUint(0n,64).storeUint(0n,64)
   .storeBuffer(Buffer.from(root,'hex')).storeBuffer(Buffer.from(file,'hex')).endCell();
 }
-function masterchain(tree){
+function masterchain(tree,networkGlobalId=-3){
  const d=Dictionary.empty(Dictionary.Keys.Int(32),Dictionary.Values.Cell());
  d.set(0,tree);
  const custom=beginCell().storeUint(0xcca5,16).storeBit(false).storeDict(d).endCell();
@@ -21,7 +21,7 @@ function masterchain(tree){
  const info=beginCell().storeUint(0x9bc7a987,32).storeUint(0,32)
   .storeBit(false).storeUint(0,7).storeUint(0,8)
   .storeUint(mcseq,32).endCell();
- const mc=beginCell().storeUint(0x11ef55aa,32).storeInt(-3,32)
+ const mc=beginCell().storeUint(0x11ef55aa,32).storeInt(networkGlobalId,32)
   .storeRef(info).storeRef(zero).storeRef(zero).storeRef(extra).endCell();
  const bytes=mc.toBoc();
  return {bytes,identity:'(-1,8000000000000000,'+mcseq+'):'+mc.hash().toString('hex')+':'+createHash('sha256').update(bytes).digest('hex')};
@@ -46,4 +46,20 @@ test('single shard tree still verifies exact Masterchain file/root',()=>{
  const {bytes,identity}=masterchain(leaf(seqno));
  assert.equal(verifyRefundShardDescriptor(bytes,identity,shard('8000000000000000')).exactDescriptorMatched,true);
  assert.throws(()=>verifyRefundShardDescriptor(bytes,identity.replace(/:[a-f0-9]{64}$/i,':'+ 'ff'.repeat(32)),shard('8000000000000000')),/file hash mismatch/);
+});
+
+test('S09 Mainnet MC block authenticates exact Vault shard tree, rejecting Testnet mixing',()=>{
+ const left='0:'+'10'.repeat(32),right='0:'+'90'.repeat(32);
+ const {bytes,identity}=masterchain(beginCell().storeBit(true)
+  .storeRef(leaf(seqno)).storeRef(leaf(seqno)).endCell(),-239);
+ const leftShard=shard('4000000000000000');
+ const matched=verifyNetworkShardDescriptor(bytes,identity,leftShard,left,-239);
+ assert.equal(matched.exactDescriptorMatched,true);
+ assert.equal(matched.matchedAccount,left);
+ assert.equal(matched.masterchainProofVerified,false);
+ assert.equal(matched.maySign,false);
+ assert.throws(()=>verifyNetworkShardDescriptor(bytes,identity,leftShard,left,-3),/network mismatch/);
+ assert.throws(()=>verifyRefundShardDescriptor(bytes,identity,leftShard,left),/network mismatch/);
+ assert.throws(()=>verifyNetworkShardDescriptor(bytes,identity,leftShard,right,-239),/not in requested/);
+ assert.throws(()=>verifyNetworkShardDescriptor(bytes,identity,leftShard,left,0),/Unsupported shard descriptor network/);
 });
