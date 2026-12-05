@@ -100,5 +100,5 @@ test("S09 Mainnet proof wrapper never accepts unverified operator booleans",()=>
   marketplaceTransactionHash:hash(f.receipt),messageHash:f.messageHash,
   buyerProof:{...proof},marketplaceProof:{...proof,account:marketplace,
    transactionHash:hash(f.receipt)}
- }),/Pinned Linux x64 Mainnet Lite Client paths required/);
+ }),/Exact pinned Mainnet transaction BOC identity required/);
 });
