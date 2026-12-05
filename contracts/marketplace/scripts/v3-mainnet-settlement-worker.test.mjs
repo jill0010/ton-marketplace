@@ -591,3 +591,23 @@ test("S09 Mainnet recovery refuses paid Vault state with mismatched locked princ
    "submission_uncertain");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 expired prepared Mainnet statement is not reported as a wallet submission",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-expired-prepared-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  queue.prepare(id);
+  const run=await synchronizeMainnetSettlementCycle({
+   config,relayCall:async path=>path==="/ready"?{tasks:[]}:Promise.reject(Error("Unexpected relay")),
+   saveRecord:store,now:now+3600,listProgress:()=>listMainnetSettlementProgress(dir,{config,now:()=>now+3600}),
+   releaseApproved:true,submitPrepared:()=>{throw Error("Mainnet settlement record expires too soon");}
+  });
+  assert.equal(run.expiredPrepared,1);
+  assert.equal(run.submissionUncertain,0);
+  assert.equal(run.submitted,0);
+  assert.equal(run.orderProgress[0].stage,"prepared_only");
+  assert.equal(run.mayBroadcast,false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
