@@ -227,10 +227,17 @@ test("S09 opted-in Mainnet discovery accepts finalized indexed orders without pe
   assert.equal(blocked[0].queued,false);
   assert.match(blocked[0].error,/Masterchain floor/);
   assert.equal(enqueued,1);
+  // The same complete proof may arrive as an immutable statement-hash
+  // artifact: no operator-created orderId.json alias is necessary.
   rmSync(join(dir,"2.json"));
+  writeFileSync(join(dir,task.statementHash+".json"),JSON.stringify(evidence),{mode:0o600});
+  assert.deepEqual(await run(reply),[{orderId:"2",queued:true,duplicate:false}]);
+  assert.equal(enqueued,2);
+  rmSync(join(dir,task.statementHash+".json"));
   blocked=await run(reply);
   assert.equal(blocked[0].queued,false);
-  assert.equal(enqueued,1);
+  assert.match(blocked[0].error,/No matching original Mainnet settlement proof/);
+  assert.equal(enqueued,2);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
