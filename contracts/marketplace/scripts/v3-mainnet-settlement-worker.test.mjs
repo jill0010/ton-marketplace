@@ -747,6 +747,7 @@ test("S09 submitter checks order Vault before wallet execution and irreversible 
    config:production,actonBinary:binary,authorizedSender:production.owner,
    releaseApproved:true,now:()=>now,
    resolveOrderVault:async identity=>({...identity,matched:false}),
+   verifyMainnetEvidence:async()=>{throw Error("evidence should not be checked");},
    observeVault:async()=>{throw Error("observer must not run");},
    executor:()=>{executed++;return "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED";}
   });
@@ -757,6 +758,42 @@ test("S09 submitter checks order Vault before wallet execution and irreversible 
    config:production,actonBinary:binary,authorizedSender:production.owner,
    releaseApproved:true,observeVault:async()=>{}
   }),/requires live per-order/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("S09 Mainnet submitter cannot send without independently authenticated transaction finality",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-finality-gate-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  queue.prepare(id);
+  const executable=join(dir,"acton");
+  writeFileSync(executable,"#!/bin/sh\\nexit 0\\n",{mode:0o700});
+  chmodSync(executable,0o700);
+  const params={...config,mode:"mainnet-submit",owner:"0:"+"99".repeat(32)};
+  let attempted=0,evidenceChecks=0;
+  const args={
+   config:params,actonBinary:executable,authorizedSender:params.owner,
+   releaseApproved:true,now:()=>now,
+   resolveOrderVault:async identity=>({...identity,matched:true}),
+   observeVault:async()=>{throw Error("Vault observer must not run");},
+   executor:()=>{attempted++;throw Error("wallet should not run");}
+  };
+  assert.throws(()=>createMainnetSettlementSubmitter(dir,args),/requires independently authenticated transaction finality/);
+  const submit=createMainnetSettlementSubmitter(dir,{
+   ...args,verifyMainnetEvidence:async identity=>{
+    evidenceChecks++;
+    return {...identity,masterchainProofVerified:true,
+     shardTransactionIncluded:true,currentVaultStateAuthenticated:false,
+     statementReceiptsBound:true,maySign:false,mayBroadcast:false};
+   }
+  });
+  await assert.rejects(submit(id),/lacks authenticated finality/);
+  assert.equal(evidenceChecks,1);
+  assert.equal(attempted,0);
+  assert.equal(existsSync(join(dir,"order-"+createHash("sha256").update(JSON.stringify([-239,marketplace,"0:"+"22".repeat(32),"2"])).digest("hex")+".submitting")),false);
+  assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now})[0].stage,"prepared_only");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
@@ -778,6 +815,9 @@ test("S09 Mainnet submitter never treats Acton stdout alone as Vault confirmatio
    config:params,actonBinary:executable,authorizedSender:sender,
    releaseApproved:true,now:()=>now,
    resolveOrderVault:async identity=>({...identity,matched:true}),
+   verifyMainnetEvidence:async identity=>({...identity,masterchainProofVerified:true,
+    shardTransactionIncluded:true,currentVaultStateAuthenticated:true,
+    statementReceiptsBound:true,maySign:false,mayBroadcast:false}),
    executor:()=>{executions++;return "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED";},
    observeVault:async identity=>({...identity,
     vaultStatus:2,vaultPrincipal:identity.principal,
@@ -812,6 +852,9 @@ test("S09 Mainnet submitter records unfinalized Vault status only after read-onl
    config:params,actonBinary:executable,authorizedSender:params.owner,
    releaseApproved:true,now:()=>now,
    resolveOrderVault:async identity=>({...identity,matched:true}),
+   verifyMainnetEvidence:async identity=>({...identity,masterchainProofVerified:true,
+    shardTransactionIncluded:true,currentVaultStateAuthenticated:true,
+    statementReceiptsBound:true,maySign:false,mayBroadcast:false}),
    executor:()=> "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED",
    observeVault:async identity=>{
     observations++;
