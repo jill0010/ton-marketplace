@@ -168,6 +168,100 @@ export async function enqueueMainnetReviewTask({
   networkGlobalId:-239,maySign:false,mayBroadcast:false});
 }
 
+// Read exact, payment-indexed Mainnet order identities through the existing
+// scoped Supabase operator endpoint. Database rows are DISCOVERY ONLY:
+// each candidate must still match separate local statement policy, live
+// Marketplace/Vault binding and independent chain proof.
+export async function enqueueIndexedMainnetOrders({
+ endpoint,anonKey,operatorToken,policy,config,token,
+ resolveOrderVault,evidenceDirectory,evidenceDestinations,
+ acquireCurrentEvidence=null,acquireHistoricalEvidence=null,
+ fetcher=fetch,enqueue=enqueueMainnetReviewTask,
+ now=Math.floor(Date.now()/1000)
+}={}){
+ const url=new URL(endpoint);
+ if(url.protocol!=="https:"||
+    !/^[a-z0-9-]+\\.supabase\\.co$/.test(url.hostname)||
+    url.pathname!=="/functions/v1/admin-reconcile-v3-mainnet-orders"||
+    url.port||url.search||url.hash||url.username||url.password)
+  throw Error("Unexpected Mainnet indexed order endpoint");
+ if(typeof anonKey!=="string"||anonKey.length<20||
+    typeof operatorToken!=="string"||operatorToken.length<32||
+    typeof fetcher!=="function"||typeof enqueue!=="function"||
+    policy?.networkGlobalId!==-239||
+    policy?.mode!=="mainnet-order-task-producer"||
+    policy.marketplace!==config?.marketplace||
+    policy.epoch!==config.epoch||
+    !policy.orders||typeof policy.orders!=="object"||
+    !isAbsolute(evidenceDirectory??"")||
+    /testnet/i.test(evidenceDirectory)||
+    !Array.isArray(evidenceDestinations)||
+    typeof resolveOrderVault!=="function")
+  throw Error("Pinned Mainnet order producer, evidence and operator authorization required");
+ const response=await fetcher(url.toString(),{
+  method:"POST",
+  headers:{"content-type":"application/json",apikey:anonKey,
+   authorization:"Bearer "+anonKey,"x-v3-reconcile-token":operatorToken},
+  body:JSON.stringify({mode:"settlement_candidates"}),
+  redirect:"error",signal:AbortSignal.timeout(25000)
+ });
+ if(!response?.ok)throw Error("Mainnet indexed order HTTP "+response?.status);
+ const data=await response.json();
+ if(data?.success!==true||data.networkGlobalId!==-239||
+    data.marketplace!==config.marketplace||
+    data.maySign!==false||data.mayBroadcast!==false||
+    !Array.isArray(data.orders)||data.orders.length>20)
+  throw Error("Untrusted Mainnet indexed order list");
+ const seen=new Set(),results=[];
+ for(const order of data.orders){
+  const orderId=order?.chainOrderId;
+  if(typeof orderId!=="string"||!ORDER.test(orderId)||
+     BigInt(orderId)>UINT64||seen.has(orderId)||
+     order.networkGlobalId!==-239||
+     order.marketplace!==config.marketplace||
+     !RAW.test(order.buyer??"")||
+     !HASH.test(order.paymentTxHash??"")||
+     !["observed","finalized"].includes(order.paymentState)||
+     order.maySign!==false||order.mayBroadcast!==false)
+   throw Error("Untrusted or duplicated Mainnet indexed order identity");
+  seen.add(orderId);
+  try{
+   const expected=policy.orders[orderId];
+   if(!expected||String(expected.orderId)!==orderId||
+      expected.buyer!==order.buyer)
+    throw Error("Mainnet indexed order is not independently pinned");
+   // The indexed payment hash is NOT a settlement dispatch or receipt.
+   // Never map purchase evidence onto outgoing settlement proof fields.
+   const fields={
+    ...expected,networkGlobalId:-239,schemaVersion:2,
+    masterchainSeqno:expected.masterchainSeqno??expected.minMasterchainSeqno,
+    expiresAt:now+600
+   };
+   const task=prepareMainnetReviewTask({fields,expected,config,now});
+   const path=resolve(evidenceDirectory,task.statementHash+".json");
+   const parent=lstatSync(evidenceDirectory),file=lstatSync(path);
+   if(!parent.isDirectory()||parent.isSymbolicLink()||
+      (parent.mode&0o077)!==0||
+      !file.isFile()||file.isSymbolicLink()||
+      (file.mode&0o077)!==0||file.size<50||
+      file.size>128*1024*1024)
+    throw Error("Unsafe Mainnet indexed order evidence");
+   const evidence=JSON.parse(readFileSync(path,"utf8"));
+   const submitted=await enqueue({fields,expected,config,token,
+    resolveOrderVault,now,evidence,evidenceDestinations,
+    acquireCurrentEvidence,acquireHistoricalEvidence});
+   if(submitted?.orderId!==orderId||submitted.networkGlobalId!==-239||
+      submitted.maySign!==false||submitted.mayBroadcast!==false||
+      !HASH.test(submitted.id??""))
+    throw Error("Invalid Mainnet indexed producer outcome");
+   results.push({orderId,queued:true,duplicate:submitted.duplicate===true});
+  }catch(error){
+   results.push({orderId,queued:false,error:error.message});
+  }
+ }
+ return results;
+}
+
 // S09 production handoff: one already prepared, statement-bound proof package
 // is delivered to three existing isolated signer accounts and the submitter.
 // This does not claim the proof authentic; each signer and the submitter
