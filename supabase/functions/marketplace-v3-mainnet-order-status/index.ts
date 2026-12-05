@@ -160,7 +160,7 @@ Deno.serve(async (req: Request) => {
       ]);
       const { data: receipts, error: receiptsError } = await admin
         .from("marketplace_v3_mainnet_receipts")
-        .select("evidence_kind,account_raw,tx_hash,message_hash,lt,tx_success,recipient_finalized,block_seqno")
+        .select("evidence_kind,account_raw,tx_hash,message_hash,lt,amount_nano,tx_success,recipient_finalized,block_seqno")
         .eq("order_id", String(data.id))
         .in("evidence_kind", Array.from(requiredAccounts.keys()))
         .limit(32);
@@ -172,7 +172,10 @@ Deno.serve(async (req: Request) => {
         const receipt = matches[0];
         const lt = exactNumeric(receipt.lt);
         const tx = account + ":" + String(receipt.tx_hash) + ":" + lt;
-        if (receipt.account_raw !== account ||
+        const refundAmount = kind === "reserve_refund_receipt"
+          ? BigInt(exactNumeric(receipt.amount_nano)) : null;
+        if ((refundAmount !== null && (refundAmount <= 0n || refundAmount > 200000000n)) ||
+            receipt.account_raw !== account ||
             !/^[0-9a-f]{64}$/.test(String(receipt.tx_hash)) ||
             !/^[0-9a-f]{64}$/.test(String(receipt.message_hash)) ||
             !/^[1-9][0-9]*$/.test(lt) ||
