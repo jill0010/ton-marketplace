@@ -26,7 +26,7 @@ jobs:
       V3_VALIDATOR_0_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_0_PUBLIC_KEY }}
       V3_VALIDATOR_1_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_1_PUBLIC_KEY }}
       V3_VALIDATOR_2_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_2_PUBLIC_KEY }}
-      V3_MAINNET_DEPLOYMENT_NONCE: ${{ inputs.nonce || '20261204' }}
+      V3_MAINNET_DEPLOYMENT_NONCE: ${{ inputs.nonce || '20261205' }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -51,7 +51,7 @@ jobs:
               for i,n in enumerate(nums):
                   out.write(f'V3_VALIDATOR_{i}_PUBLIC_KEY={n}\n')
           n=os.environ['V3_MAINNET_DEPLOYMENT_NONCE']
-          assert re.fullmatch(r'[0-9]+',n) and 0<int(n)<2**63-1
+          assert re.fullmatch(r'[0-9]+',n) and 0<int(n)<2**63-1 and int(n)!=20261204, 'A fresh nonce is required for the incompatible Escrow upgrade'
           PY
       - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
       - name: Calculate candidate offline only
@@ -63,16 +63,74 @@ jobs:
           acton script scripts/s08-f04-stateinit-offline.tolk | tee evidence/stateinit.log
           acton script scripts/s08-f04-code-hashes.tolk | tee evidence/code-hashes.log
           python3 - <<'PY'
-          import os,re,json,pathlib
-          p=pathlib.Path('evidence')
-          s=(p/'stateinit.log').read_text()
-          rows=re.findall(r'F04_(MARKETPLACE|ESCROW|VERIFIER|COORDINATOR)_(STATEINIT_HASH|ADDRESS):\s*(\S+)',s)
-          assert len(rows)==8 and len({(a,b) for a,b,c in rows})==8
-          assert 'F04_NETWORK_GLOBAL_ID: -239' in s and 'F04_THRESHOLD: 3' in s and 'F04_RELEASE_GATE: NO_GO' in s
-          inputs={k:os.environ[k] for k in ['V3_MAINNET_DEPLOYER_ADDRESS','PLATFORM_TREASURY_ADDRESS','V3_MAINNET_DEPLOYMENT_NONCE']+['V3_VALIDATOR_%d_PUBLIC_KEY'%i for i in range(3)]}
-          (p/'manifest.json').write_text(json.dumps(dict(source=os.environ['GITHUB_SHA'],inputs=inputs,outputs={a+'_'+b:c for a,b,c in rows},release_approved=False,signer_independence_verified=False,offline_only=True,nonce_approved_for_deployment=False),indent=2))
+          import os,re,json,pathlib,base64,binascii
+          folder=pathlib.Path('evidence')
+          state=(folder/'stateinit.log').read_text()
+          code=(folder/'code-hashes.log').read_text()
+          def require(label,source):
+              values=re.findall(r'^'+re.escape(label)+r':\s*(\S+)\s*$',source,re.M)
+              assert len(values)==1, f'Missing or ambiguous {label}'
+              return values[0]
+          assert require('F04_NETWORK_GLOBAL_ID',state)=='-239'
+          assert require('F04_THRESHOLD',state)=='3'
+          assert require('F04_RELEASE_GATE',state)=='NO_GO'
+          roles=('MARKETPLACE','ESCROW','VERIFIER','COORDINATOR')
+          code_roles=('MARKETPLACE','ESCROW','COORDINATOR','VAULT','VERIFIER')
+          def to_mainnet(friendly):
+              raw=base64.urlsafe_b64decode(friendly+'===')
+              assert len(raw)==36 and raw[0]==0x91 and raw[1]==0
+              assert binascii.crc_hqx(raw[:34],0)==int.from_bytes(raw[34:],'big')
+              payload=bytes([0x11])+raw[1:34]
+              return base64.urlsafe_b64encode(payload+binascii.crc_hqx(payload,0).to_bytes(2,'big')).decode().rstrip('=')
+          addresses={r:to_mainnet(require('F04_'+r+'_ADDRESS',state)) for r in roles}
+          state_hashes={r:require('F04_'+r+'_STATEINIT_HASH',state) for r in roles}
+          canonical_hashes={r:require('S09_'+r+'_CANONICAL_STATEINIT_HASH',state) for r in roles}
+          code_hashes={r:require('F04_'+r+'_CODE_HASH',code) for r in code_roles}
+          assert len(set(addresses.values()))==4, 'StateInit address collision'
+          assert all(v.isdigit() for v in state_hashes.values())
+          assert all(v.isdigit() for v in canonical_hashes.values())
+          assert all(v.isdigit() for v in code_hashes.values())
+          # The original escrow is immutable and still bound to the old Marketplace.
+          # Never issue a new Escrow deployment for an old Marketplace address.
+          old={
+            'MARKETPLACE':'kQC9chsygXr4YaiUPxBns3uvdBY1lP4eB0Zmp-IYHSaM-KSN',
+            'ESCROW':'kQBct_bRwO4FW5ZDLuDoxvWMqjG95fxG-LAzkPI_tDqZvDIm',
+            'VERIFIER':'kQBvoIfWSPGFbISEmxNjjm6qANKi__DyQLsleSfYnnTwiHxC',
+            'COORDINATOR':'kQA9cJDiE1zSJUt25RAYPpzXALxtnHFSzwKN3kwtwJBRLhxg',
+          }
+          assert all(addresses[r]!=to_mainnet(old[r]) for r in roles), 'Legacy-bound destination reused'
+          assert code_hashes['ESCROW']!='81598614757632845067695927561143533301816638303328283688424659201933137039160', 'Escrow code was not upgraded'
+          inputs={k:os.environ[k] for k in [
+            'V3_MAINNET_DEPLOYER_ADDRESS','PLATFORM_TREASURY_ADDRESS',
+            'V3_MAINNET_DEPLOYMENT_NONCE','V3_VALIDATOR_0_PUBLIC_KEY',
+            'V3_VALIDATOR_1_PUBLIC_KEY','V3_VALIDATOR_2_PUBLIC_KEY']}
+          manifest={
+            'schema':'s09-v3-mainnet-upgrade-candidate-1',
+            'source_commit':os.environ['GITHUB_SHA'],
+            'network_global_id':-239,
+            'inputs':inputs,
+            'addresses_mainnet':addresses,
+            'stateinit_hashes':state_hashes,
+            'canonical_stateinit_hashes':canonical_hashes,
+            'code_hashes':code_hashes,
+            'legacy_marketplace_must_remain_unchanged':True,
+            'release_approved':False,
+            'signer_independence_verified':False,
+            'offline_only':True,
+            'nonce_approved_for_deployment':False,
+          }
+          (folder/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+          summary=os.getenv('GITHUB_STEP_SUMMARY')
+          if summary:
+              with open(summary,'a') as out:
+                  out.write('## S09 Mainnet replacement-candidate identities (offline only)\n\n')
+                  out.write('Source: '+manifest['source_commit']+'\n\n')
+                  for role,address in addresses.items():
+                      out.write('- '+role+': '+address+'\n')
+                  out.write('\nNot approved for deployment; old Marketplace and settlement remain intact.\n')
+          print('S09 candidate recorded for a NEW Marketplace/Escrow/Verifier/Coordinator set; NO_GO')
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: f04-mainnet-stateinit-candidate
+          name: s09-mainnet-three-kind-replacement-candidate
           path: contracts/marketplace/evidence/
