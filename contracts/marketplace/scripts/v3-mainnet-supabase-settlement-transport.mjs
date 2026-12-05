@@ -17,7 +17,7 @@ export function createS09SupabaseSettlementTransport({
  if(url.protocol!=="https:"||url.hostname!==HOST||url.pathname!==PATH||
     url.port||url.username||url.password||url.search||url.hash)
   throw Error("S09 Supabase signing endpoint not pinned");
- if(!isAbsolute(tokenFile??"")||!/\/etc\/ton-v3-mainnet-/.test(tokenFile)||
+ if(!isAbsolute(tokenFile??"")||/testnet/i.test(tokenFile)||
     !raw.test(authorizedSender??"")||typeof fetcher!=="function")
   throw Error("S09 signing transport configuration incomplete");
  const stat=lstatSync(tokenFile);
