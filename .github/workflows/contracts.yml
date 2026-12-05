@@ -80,7 +80,7 @@ jobs:
         working-directory: .
         run: npm ci --ignore-scripts
       - name: Test S09 Mainnet order producer, signer review and 3/3 assembly (no signing or broadcast)
-        run: node --test scripts/v3-mainnet-settlement-task-generator.test.mjs scripts/v3-mainnet-signer-worker.test.mjs scripts/v3-mainnet-settlement-worker.test.mjs scripts/v3-mainnet-supabase-settlement-transport.test.mjs scripts/v3-mainnet-supabase-settlement-preflight.test.mjs scripts/v3-testnet-block-inclusion.test.mjs scripts/v3-testnet-mc-shard-descriptor.test.mjs scripts/v3-mainnet-masterchain-proof.test.mjs scripts/v3-testnet-vault-state.test.mjs scripts/v3-testnet-shard-block-vault-binding.test.mjs scripts/v3-testnet-shard-state-account-path.test.mjs
+        run: node --test scripts/v3-mainnet-settlement-task-generator.test.mjs scripts/v3-mainnet-signer-worker.test.mjs scripts/v3-mainnet-settlement-worker.test.mjs scripts/v3-mainnet-supabase-settlement-transport.test.mjs scripts/v3-mainnet-supabase-settlement-preflight.test.mjs scripts/v3-testnet-block-inclusion.test.mjs scripts/v3-testnet-mc-shard-descriptor.test.mjs scripts/v3-mainnet-masterchain-proof.test.mjs scripts/v3-mainnet-buyer-payment-proof.test.mjs scripts/v3-testnet-vault-state.test.mjs scripts/v3-testnet-shard-block-vault-binding.test.mjs scripts/v3-testnet-shard-state-account-path.test.mjs
 
       - name: Setup Deno for S09 Edge Function runtime check (no secrets)
         uses: denoland/setup-deno@v2
