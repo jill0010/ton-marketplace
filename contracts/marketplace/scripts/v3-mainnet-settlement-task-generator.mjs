@@ -2,7 +2,7 @@
 // Input facts come from a separately pinned operator order policy, never
 // from the relay or a customer's unsigned request. This only enqueues tasks;
 // each validator must independently authenticate chain evidence before signing.
-import {readFileSync,readdirSync,lstatSync} from "node:fs";
+import {readFileSync,readdirSync,lstatSync,writeFileSync,openSync,closeSync,unlinkSync} from "node:fs";
 import {resolve,isAbsolute} from "node:path";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {prepareIndependentSettlement} from "./v3-independent-settlement.mjs";
@@ -104,6 +104,95 @@ export async function enqueueMainnetReviewTask({
   throw Error("Mainnet relay rejected or mismatched order task");
  return Object.freeze({orderId:task.orderId,id:task.statementHash,duplicate:false,
   networkGlobalId:-239,maySign:false,mayBroadcast:false});
+}
+
+// S09 production handoff: one already prepared, statement-bound proof package
+// is delivered to three existing isolated signer accounts and the submitter.
+// This does not claim the proof authentic; each signer and the submitter
+// separately recompute the full Mainnet Merkle/Lite Client verification.
+// The package is immutable, has no signing flags, and is never sent to a
+// signer whose independently pinned order policy does not match.
+export function distributeMainnetSettlementEvidence({
+ task,record,policy,config,destinations
+}={}){
+ if(!task||!record||!policy||!config||
+    task.networkGlobalId!==-239||record.schemaVersion!==1||
+    record.networkGlobalId!==-239||
+    typeof task.statementHash!=="string"||!HASH.test(task.statementHash)||
+    record.statementHash!==task.statementHash||
+    typeof record.statementBoc!=="string"||
+    record.statementBoc!==task.statementBoc||
+    !RAW.test(task.marketplace??"")||task.marketplace!==config.marketplace||
+    !RAW.test(task.vault??"")||
+    !ORDER.test(String(task.orderId??""))||
+    !Object.hasOwn(policy.orders??{},task.orderId))
+  throw Error("Mainnet evidence is not bound to an independently pinned order");
+ const parsed=inspectNetworkStatementBoc(record.statementBoc,-239);
+ if(parsed.statementHash!==task.statementHash||
+    parsed.marketplace!==task.marketplace||
+    parsed.vault!==task.vault||parsed.orderId!==task.orderId||
+    parsed.epoch!==config.epoch)
+  throw Error("Mainnet evidence statement identity mismatch");
+ if(!Array.isArray(destinations)||destinations.length!==4||
+    new Set(destinations).size!==4)
+  throw Error("Three Mainnet signers and independent submitter required");
+ const fields=["dispatch","receipt","current"];
+ for(const field of fields){
+  const data=record[field];
+  if(!data||typeof data!=="object"||Array.isArray(data))
+   throw Error("Missing Mainnet "+field+" proof source");
+  for(const key of field==="dispatch"?
+   ["masterchainBlock","masterchainBoc","shardBlock","shardBoc","transactionLt","accountProofBoc","accountBoc"]:
+   field==="receipt"?
+   ["masterchainBlock","masterchainBoc","shardBlock","shardBoc","transactionLt"]:
+   ["masterchainBlock","masterchainBoc","shardBlock","accountProofBoc","accountBoc"]){
+   if(typeof data[key]!=="string"||data[key].length===0)
+    throw Error("Missing Mainnet "+field+"."+key);
+  }
+ }
+ if(typeof record.actionListBoc!=="string"||
+    typeof record.receiptBodyHash!=="string"||
+    !HASH.test(record.receiptBodyHash))
+  throw Error("Missing Mainnet action/receipt evidence");
+ const raw=JSON.stringify(record);
+ if(Buffer.byteLength(raw)>128*1024*1024)
+  throw Error("Oversized Mainnet evidence package");
+ // Verify every output directory and any preexisting artifact BEFORE
+ // creating a single new file; a partial distribution never authorizes
+ // signing, and no existing statement evidence is overwritten.
+ const outputs=destinations.map(dir=>{
+  if(typeof dir!=="string"||!isAbsolute(dir)||/testnet/i.test(dir))
+   throw Error("Isolated Mainnet evidence path required");
+  const stat=lstatSync(dir);
+  if(!stat.isDirectory()||stat.isSymbolicLink()||(stat.mode&0o077)!==0)
+   throw Error("Unsafe Mainnet evidence directory");
+  const path=resolve(dir,task.statementHash+".json");
+  let existing=false;
+  try{
+   const st=lstatSync(path);
+   if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o077)!==0||
+      st.size>128*1024*1024||
+      readFileSync(path,"utf8")!==raw)
+    throw Error("Conflicting Mainnet evidence already staged");
+   existing=true;
+  }catch(error){if(error.code!=="ENOENT")throw error;}
+  return {path,existing};
+ });
+ const created=[];
+ try{
+  for(const item of outputs){
+   if(item.existing)continue;
+   const fd=openSync(item.path,"wx",0o600);
+   try{writeFileSync(fd,raw);}finally{closeSync(fd);}
+   created.push(item.path);
+  }
+ }catch(error){
+  for(const path of created)unlinkSync(path);
+  throw error;
+ }
+ return Object.freeze({networkGlobalId:-239,orderId:task.orderId,
+  statementHash:task.statementHash,distributed:outputs.length,
+  maySign:false,mayBroadcast:false});
 }
 
 // Called by the existing resident Mainnet assembly process when an operator
