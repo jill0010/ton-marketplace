@@ -541,14 +541,41 @@ export async function synchronizeMainnetSettlementCycle({
  });
  const pending=listProgress();
  if(!Array.isArray(pending))throw Error("Invalid Mainnet order progress batch");
- let submitted=0,submissionUncertain=0,expiredPrepared=0;
+ let submitted=0,submissionUncertain=0,expiredPrepared=0,submissionBlockedBySync=0;
  if(submitPrepared!==null){
+  // Before ANY wallet execution, confirm that the buyer-facing Supabase
+  // order exists and accepts the exact prepared snapshot. A configured URL
+  // alone is not readiness: order indexing or scoped authentication may lag.
+  // This publishes preparation only; it never asserts payment or finality.
+  // A read-only retry on the next cycle is safe if the mirror is unavailable.
   // Order-level durable locks inside the submitter prevent repeats across
   // restarts; only a previously prepared quorum is eligible for submission.
   for(const progress of pending){
    if(progress?.stage!=="prepared_only")continue;
    // Historical snapshots remain visible, but expired statements cannot be sent.
    // Actual submission independently re-checks the same expiry and order lock.
+   // Never broadcast unless the current indexed order has accepted this
+   // exact 3/3 preparation. A publish failure blocks submission, not merely
+   // a post-submit status update.
+   if(typeof publishProgress!=="function"){
+    submissionBlockedBySync++;
+    console.error("Mainnet settlement submission blocked: Supabase progress mirror unavailable");
+    continue;
+   }
+   try{
+    const acknowledged=await publishProgress(progress);
+    if(acknowledged?.success!==true||
+       acknowledged?.order_id!==progress.orderId||
+       acknowledged?.stage!=="prepared_only"||
+       acknowledged?.finalized!==false||
+       acknowledged?.mayBroadcast!==false||
+       acknowledged?.maySign!==false)
+     throw Error("Mainnet prepared order not acknowledged by buyer index");
+   }catch(error){
+    submissionBlockedBySync++;
+    console.error("Mainnet settlement submission blocked by order synchronization:",error.message);
+    continue;
+   }
    try{
     const receipt=await submitPrepared(progress.statementHash);
     // Do not count a returned process or an uncertain attempt as a confirmed submission.
@@ -617,7 +644,7 @@ export async function synchronizeMainnetSettlementCycle({
    }
   }
  }
- return Object.freeze({...assembly,submitted,submissionUncertain,expiredPrepared,
+ return Object.freeze({...assembly,submitted,submissionUncertain,expiredPrepared,submissionBlockedBySync,
   recovered,recoveryUncertain,progressPublished:published,progressDelayed:delayed,
   orderProgress:snapshots,mayBroadcast:false});
 }
