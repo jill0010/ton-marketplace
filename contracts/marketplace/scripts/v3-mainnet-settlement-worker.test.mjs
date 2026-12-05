@@ -317,6 +317,46 @@ test("S09 resident Mainnet loop assembles 3/3 and mirrors durable order progress
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+test("S09 locked Mainnet order still recovers during a signer relay outage without a second send",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-relay-outage-recovery-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  queue.prepare(id);
+  const initial=listMainnetSettlementProgress(dir,{config,now:()=>now});
+  assert.equal(initial.length,1);
+  assert.equal(initial[0].stage,"prepared_only");
+  const orderKey=initial[0].orderKey;
+  writeFileSync(join(dir,"order-"+orderKey+".submitting"),JSON.stringify({
+   networkGlobalId:-239,marketplace,vault:"0:"+"22".repeat(32),orderId:"2",
+   statementHash:id,startedAt:Date.now(),stage:"uncertain-submission",
+   mayBroadcast:false
+  }),{flag:"wx",mode:0o600});
+  let recovered=0,published=0,walletCalls=0;
+  const result=await synchronizeMainnetSettlementCycle({
+   config,relayCall:async()=>{throw Error("relay temporarily offline");},
+   saveRecord:store,prepareRecord:hash=>queue.prepare(hash),now,
+   listProgress:()=>listMainnetSettlementProgress(dir,{config,now:()=>now}),
+   publishProgress:async()=>{published++;return {success:true};},
+   recoverUncertain:async hash=>{
+    assert.equal(hash,id);
+    recovered++;
+    return {stage:"vault_observed_unfinalized",finalized:false,mayBroadcast:false};
+   }
+  });
+  assert.equal(result.rejected,1);
+  assert.equal(result.recovered,1);
+  assert.equal(result.progressPublished,1);
+  assert.equal(result.submitted,0);
+  assert.equal(result.mayBroadcast,false);
+  assert.equal(recovered,1);
+  assert.equal(published,1);
+  assert.equal(walletCalls,0);
+  assert.equal(result.orderProgress[0].stage,"submission_uncertain");
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
 test("S09 Mainnet settlement cycle preserves orders when progress database is temporarily unavailable",async()=>{
  const dir=mkdtempSync(join(tmpdir(),"mainnet-delayed-progress-"));
  try{
