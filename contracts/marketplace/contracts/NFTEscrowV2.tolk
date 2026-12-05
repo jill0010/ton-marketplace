@@ -42,13 +42,14 @@ fun onInternalMessage(in: InMessage) {
                 val codeResult = collectionStorage.collectionItemCodes.get(msg.collection);
                 assert (codeResult.isFound) throw ErrorsV2.CollectionItemCodeNotConfigured;
                 val itemCode = NFTEscrowV2CollectionItemCode.fromCell(codeResult.loadValue());
-                assert (itemCode.kind == 3) throw ErrorsV2.InvalidCollectionItemCode;
+                assert (itemCode.kind == 1 || itemCode.kind == 2 || itemCode.kind == 3) throw ErrorsV2.InvalidCollectionItemCode;
                 val codeHash = itemCode.code.hash();
                 assert (
-                    codeHash ==
-                    0x8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32 ||
-                    codeHash == 0x30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251
-                ) throw ErrorsV2.InvalidCollectionItemCode;
+                (itemCode.kind == 1 && codeHash == 0xa7a2616a4d639a076c2f67e7cce0423fd2a1c2ee550ad651c1eda16ee13bcaca) ||
+                (itemCode.kind == 2 && codeHash == 0x5b092991650fbc48b3288b08acc7677b22e4c25d48458c56d2a17f23e806b6b4) ||
+                (itemCode.kind == 3 && (codeHash == 0x8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32 ||
+                    codeHash == 0x30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251))
+            ) throw ErrorsV2.InvalidCollectionItemCode;
             }
             collectionStorage.collections.set(msg.collection, msg.newStatus);
             callbacks.collectionStorage = collectionStorage.toCell();
@@ -59,12 +60,14 @@ fun onInternalMessage(in: InMessage) {
         SetCollectionItemCodeV2 => {
             var storage = lazy NFTEscrowV2Storage.load();
             assert (in.senderAddress == storage.owner) throw ErrorsV2.NotOwner;
-            assert (msg.kind == 3) throw ErrorsV2.InvalidProductKind;
+            assert (msg.kind == 1 || msg.kind == 2 || msg.kind == 3) throw ErrorsV2.InvalidProductKind;
 
             val codeHash = msg.code.hash();
             assert (
-                codeHash == 0x8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32 ||
-                codeHash == 0x30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251
+                (msg.kind == 1 && codeHash == 0xa7a2616a4d639a076c2f67e7cce0423fd2a1c2ee550ad651c1eda16ee13bcaca) ||
+                (msg.kind == 2 && codeHash == 0x5b092991650fbc48b3288b08acc7677b22e4c25d48458c56d2a17f23e806b6b4) ||
+                (msg.kind == 3 && (codeHash == 0x8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32 ||
+                    codeHash == 0x30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251))
             ) throw ErrorsV2.InvalidCollectionItemCode;
 
             var callbacks = storage.callbacks.load();
@@ -138,8 +141,10 @@ fun onInternalMessage(in: InMessage) {
 
             val codeHash = itemCode.code.hash();
             assert (
-                codeHash == 0x8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32 ||
-                codeHash == 0x30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251
+                (itemCode.kind == 1 && codeHash == 0xa7a2616a4d639a076c2f67e7cce0423fd2a1c2ee550ad651c1eda16ee13bcaca) ||
+                (itemCode.kind == 2 && codeHash == 0x5b092991650fbc48b3288b08acc7677b22e4c25d48458c56d2a17f23e806b6b4) ||
+                (itemCode.kind == 3 && (codeHash == 0x8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32 ||
+                    codeHash == 0x30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251))
             ) throw ErrorsV2.InvalidCollectionItemCode;
 
             // Fragment collectible Item StateInit (TeleMint usernames/numbers and
