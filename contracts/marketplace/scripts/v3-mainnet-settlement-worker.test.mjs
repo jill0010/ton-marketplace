@@ -787,6 +787,15 @@ test("S09 Mainnet wallet execution requires current Supabase prepared-order ackn
    finalized:false,maySign:false,mayBroadcast:false
   }));
   assert.equal(lagging.submissionBlockedBySync,1);
+  for(const stage of ["submission_uncertain","vault_observed_unfinalized"]){
+   const alreadyAdvanced=await run(async state=>({
+    success:true,order_id:state.orderId,stage,
+    finalized:false,maySign:false,mayBroadcast:false
+   }));
+   assert.equal(alreadyAdvanced.submissionBlockedBySync,1);
+   assert.equal(alreadyAdvanced.submissionUncertain,0);
+   assert.equal(alreadyAdvanced.submitted,0);
+  }
   const offline=await run(async()=>{throw Error("Mainnet order index unavailable");});
   assert.equal(offline.submissionBlockedBySync,1);
   assert.equal(sends,0);
