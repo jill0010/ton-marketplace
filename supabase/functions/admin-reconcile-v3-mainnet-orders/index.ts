@@ -227,10 +227,11 @@ Deno.serve(async req => {
       const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
         .select(select).eq("network_global_id", -239).eq("marketplace_raw", marketplace)
         .in("payment_state", ["unverified","observed","finalized"])
-        // Include every order still awaiting NFT delivery observation. An
-        // observed-only delivery is not chain finality and must remain visible
-        // to the customer, but repeating owner reads for it is unnecessary.
-        .eq("nft_delivery_state", "unverified")
+        // Keep observed-only deliveries in the recurring mainnet index.
+        // They are not finalized, and later payment/settlement reconciliation
+        // must not silently stop just because NFT ownership was seen once.
+        // The NFT owner getter below still runs only for unverified delivery.
+        .in("nft_delivery_state", ["unverified", "observed"])
         .order("last_observed_at", { ascending: true, nullsFirst: true })
         .order("id", { ascending: true }).limit(5);
       if (error) throw Error("Unable to load Mainnet scan candidates");
