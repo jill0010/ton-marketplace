@@ -24,7 +24,7 @@ function leaf(key,value){
  b.storeBuilder(value);
  return b.endCell();
 }
-function fixture(){
+function fixture(networkGlobalId=-3){
  const cell=beginCell().store(storeTransaction(transaction)).endCell();
  const txLeaf=leaf(BigInt(lt).toString(2).padStart(64,"0"),beginCell().storeRef(cell));
  const accountValue=beginCell().storeUint(5,4)
@@ -35,11 +35,11 @@ function fixture(){
  const accounts=beginCell().storeBit(1).storeRef(accountLeaf).endCell();
  const extra=beginCell().storeRef(beginCell()).storeRef(beginCell()).storeRef(accounts)
    .storeBuffer(Buffer.alloc(64)).storeBit(0).endCell();
- const blockCell=beginCell().storeUint(0x11ef55aa,32).storeInt(-3,32)
+ const blockCell=beginCell().storeUint(0x11ef55aa,32).storeInt(networkGlobalId,32)
    .storeRef(beginCell()).storeRef(beginCell()).storeRef(beginCell()).storeRef(extra).endCell();
  const bytes=blockCell.toBoc();
  const shardBlock=`(0,8000000000000000,103540951):${blockCell.hash().toString("hex")}:${createHash("sha256").update(bytes).digest("hex")}`;
- return {bytes,options:{account,lt,hash:cell.hash().toString("hex"),shardBlock}};
+ return {bytes,options:{networkGlobalId,account,lt,hash:cell.hash().toString("hex"),shardBlock}};
 }
 test("structural fixture binds exact two dictionary keys to transaction hash but grants no signing",()=>{
  const {bytes,options}=fixture();
@@ -59,4 +59,19 @@ test("rejects file hash, root hash, account, LT and cell hash mismatches",()=>{
  for(const delta of wrong)assert.throws(()=>verifyExactTransactionInBlock(bytes,{...options,...delta}));
  const mutated=Buffer.from(bytes);mutated[mutated.length-1]^=1;
  assert.throws(()=>verifyExactTransactionInBlock(mutated,options),/Block file hash mismatch/);
+});
+
+test("S09 Mainnet authentic shard BOC membership checks exact transaction but does not claim finality",()=>{
+ const {bytes,options}=fixture(-239);
+ const result=verifyExactTransactionInBlock(bytes,options);
+ assert.equal(result.networkGlobalId,-239);
+ assert.equal(result.transactionIncludedInExactBlock,true);
+ assert.equal(result.transactionCellIdentityMatches,true);
+ assert.equal(result.cryptographicTransactionInclusionVerified,false);
+ assert.equal(result.maySign,false);
+ assert.throws(()=>verifyExactTransactionInBlock(bytes,{...options,networkGlobalId:-3}),/Block network mismatch/);
+ assert.throws(()=>verifyExactTransactionInBlock(bytes,{...options,networkGlobalId:0}),/Unsupported block network/);
+ assert.throws(()=>verifyExactTransactionInBlock(bytes,{...options,hash:"ff".repeat(32)}),/Transaction cell hash does not match/);
+ const testnet=fixture(-3);
+ assert.throws(()=>verifyExactTransactionInBlock(testnet.bytes,{...testnet.options,networkGlobalId:-239}),/Block network mismatch/);
 });
