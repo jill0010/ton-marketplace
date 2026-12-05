@@ -25,6 +25,8 @@ type NftAsset = {
   name: string;
   description: string;
   image_url: string | null;
+  collection_authorized?: boolean;
+  verification_status?: string;
 };
 
 type PendingListing = {
@@ -279,8 +281,11 @@ export function PublishPage() {
     pending: PendingListing,
     requestId = ++publishRequestRef.current,
   ) {
-    // Never resume a legacy/unsupported NFT listing into the new production V3 Escrow.
-    if (pending.asset.type !== "gift" ||
+    // Never resume a discovered but unapproved NFT or a legacy listing
+    // against the existing production escrow. A new contract deployment cannot
+    // be inferred from the GitHub source code.
+    if (pending.asset.collection_authorized !== true ||
+        pending.asset.type !== "gift" ||
         !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
         !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) {
       setPublishError("当前商品不符合 V3 主网上架条件。未发送任何钱包交易。");
@@ -626,8 +631,11 @@ export function PublishPage() {
     setListingMessage(t("Checking Marketplace V2 deployment readiness…", "正在检查 Marketplace V2 部署状态……"));
 
     try {
+      if (selectedAsset.collection_authorized !== true) {
+        throw new Error(t("This collection has not been approved for on-chain custody. Wallet discovery is not listing authorization.", "该集合尚未获得链上托管授权；钱包资产展示不代表允许上架。"));
+      }
       if (selectedAsset.type !== "gift") {
-        throw new Error(t("Only verified Fragment gifts are currently supported by the deployed V3 escrow.", "当前已部署的 V3 托管合约仅支持已验证的 Fragment 收藏礼物，用户名及匿名号码暂不支持上架。"));
+        throw new Error(t("The deployed production escrow does not yet support username or number custody. A verified replacement deployment is required.", "当前正式部署的托管合约尚不支持用户名或号码；必须先完成兼容版本的部署和核验。"));
       }
       await ensureAnonymousSession();
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
@@ -651,7 +659,8 @@ export function PublishPage() {
         throw new Error(t("Marketplace V2 Escrow and platform treasury must both be configured before listing.", "上架前必须完成 Marketplace V2 Escrow 和平台金库配置。"));
       }
 
-      // Production V3 Escrow currently accepts audited Fragment gifts only.
+      // Only the existing deployed gift contract is eligible today.
+      // Future 1/2-kind support must use live contract capabilities, not a UI switch.
       const kind = MarketplaceV2AssetKind.Gift;
       const productId = BigInt(state.next_product_id);
       const queryId = BigInt(state.next_query_id);
@@ -857,8 +866,8 @@ export function PublishPage() {
             {!assetsLoading && !assetsError && assets.length === 0 && (
               <div className="rounded-2xl border border-dashed border-white/10 p-5 text-sm leading-6 text-zinc-400">
                 {t(
-                  "No approved Telegram collectibles were found in this wallet. Only collections verified and enabled by the marketplace can be listed.",
-                  "钱包中暂未发现符合发布条件的 Telegram 官方收藏品。只有经过商城核验并启用的官方 NFT 集合才能发布。",
+                  "No Telegram collectibles were found in this wallet.",
+                  "该钱包未找到 Telegram 收藏品。",
                 )}
               </div>
             )}
@@ -906,6 +915,11 @@ export function PublishPage() {
                         <p className="break-all text-xs text-zinc-500">
                           {asset.address}
                         </p>
+                        {asset.collection_authorized !== true && (
+                          <p className="text-xs text-amber-300">
+                            {t("Wallet asset only — custody collection not approved", "仅展示钱包资产——集合尚未获得托管授权")}
+                          </p>
+                        )}
                         {selected && (
                           <p className="text-xs text-emerald-300">
                             {t("Selected", "已选择")}
@@ -990,7 +1004,8 @@ export function PublishPage() {
               <button
                 type="button"
                 onClick={() => void handlePublish()}
-                disabled={publishing || Boolean(pendingListing) || !validPrice}
+                disabled={publishing || Boolean(pendingListing) || !validPrice ||
+                  selectedAsset.collection_authorized !== true || selectedAsset.type !== "gift"}
                 className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {publishing
