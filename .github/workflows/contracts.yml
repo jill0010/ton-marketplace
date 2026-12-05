@@ -55,6 +55,9 @@ jobs:
       - name: Validate S09 Mainnet signer staging shell syntax (no services started)
         run: bash -n deploy/stage-v3-mainnet-signers.sh
 
+      - name: Check isolated S09 replacement staging identities (no writes)
+        run: python3 deploy/stage-v3-mainnet-replacement.py --check-only
+
       - name: Check Mainnet workflow safety
         run: node scripts/check-mainnet-workflow-safety.mjs
 
