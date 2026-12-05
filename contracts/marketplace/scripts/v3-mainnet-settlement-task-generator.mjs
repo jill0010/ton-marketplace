@@ -250,16 +250,54 @@ export async function enqueueIndexedMainnetOrders({
    if(!parent.isDirectory()||parent.isSymbolicLink()||
       (parent.mode&0o077)!==0)
     throw Error("Unsafe Mainnet indexed evidence directory");
-   const path=resolve(evidenceDirectory,orderId+".json");
-   const file=lstatSync(path);
-   if(!file.isFile()||file.isSymbolicLink()||
-      (file.mode&0o077)!==0||file.size<50||
-      file.size>128*1024*1024)
-    throw Error("Unsafe Mainnet indexed order evidence");
-   const evidence=JSON.parse(readFileSync(path,"utf8"));
-   if(evidence?.schemaVersion!==1||evidence.networkGlobalId!==-239||
-      typeof evidence.statementBoc!=="string")
-    throw Error("Mainnet indexed order evidence missing an exact statement");
+   // Prefer the original order-id handoff. Automatic finalized orders can
+   // also reuse a complete proof package stored under its statement hash:
+   // the producer no longer needs an operator to rename/copy each file.
+   // Never construct a receipt or statement from an indexed payment row.
+   const readProof=path=>{
+    const file=lstatSync(path);
+    if(!file.isFile()||file.isSymbolicLink()||
+       (file.mode&0o077)!==0||file.size<50||
+       file.size>128*1024*1024)
+     throw Error("Unsafe Mainnet indexed order evidence");
+    const value=JSON.parse(readFileSync(path,"utf8"));
+    if(value?.schemaVersion!==1||value.networkGlobalId!==-239||
+       typeof value.statementBoc!=="string"||
+       !HASH.test(value.statementHash??""))
+     throw Error("Mainnet indexed order evidence missing an exact statement");
+    return value;
+   };
+   const originalPath=resolve(evidenceDirectory,orderId+".json");
+   let evidence=null;
+   try{
+    evidence=readProof(originalPath);
+   }catch(error){
+    if(error.code!=="ENOENT"||!automatic)throw error;
+    const entries=readdirSync(evidenceDirectory,{withFileTypes:true})
+     .filter(entry=>entry.name.endsWith(".json")&&
+       HASH.test(entry.name.slice(0,-5)));
+    // Keep a resident 15-second poll bounded. A proof flood cannot trigger
+    // unbounded disk reads or silently select an ambiguous statement.
+    if(entries.length>32)throw Error("Too many Mainnet proof candidates");
+    for(const entry of entries){
+     if(!entry.isFile())throw Error("Unsafe Mainnet indexed proof entry");
+     const candidate=readProof(resolve(evidenceDirectory,entry.name));
+     if(entry.name!==candidate.statementHash+".json")
+      throw Error("Mainnet proof filename/hash mismatch");
+     let parsed;
+     try{parsed=inspectNetworkStatementBoc(candidate.statementBoc,-239,now);}
+     catch{continue;} // Expired/irrelevant statements cannot enter the queue.
+     if(parsed.statementHash!==candidate.statementHash)
+      throw Error("Mainnet proof statement hash mismatch");
+     if(parsed.orderId!==orderId||parsed.marketplace!==config.marketplace||
+        parsed.buyer!==order.buyer)continue;
+     if(evidence!==null)
+      throw Error("Ambiguous Mainnet indexed order proof packages");
+     evidence=candidate;
+    }
+    if(evidence===null)
+     throw Error("No matching original Mainnet settlement proof for indexed order");
+   }
    const statement=inspectNetworkStatementBoc(evidence.statementBoc,-239,now);
    if(statement.orderId!==orderId||statement.marketplace!==config.marketplace||
       statement.buyer!==order.buyer||
