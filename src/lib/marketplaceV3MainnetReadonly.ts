@@ -19,7 +19,8 @@ const UINT64_MAX = 0xffff_ffff_ffff_ffffn;
 function parseUint64(value: unknown, nullable: boolean): bigint | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid Mainnet order getter");
   const entry = value as { type?: unknown; value?: unknown };
-  if (nullable && entry.type === "null") return null;
+  if (nullable && (entry.type === "null" ||
+      (entry.type === "list" && Array.isArray(entry.value) && entry.value.length === 0))) return null;
   if (entry.type !== "num" || typeof entry.value !== "string" ||
       !(/^(0|[1-9][0-9]*)$/.test(entry.value) || /^0x[0-9a-fA-F]+$/.test(entry.value))) {
     throw new Error("Invalid Mainnet order number");
