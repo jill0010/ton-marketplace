@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
-import {inspectMainnetSignerTask,reviewMainnetSignerTask,pollMainnetSignerOnce,readPrivateMainnetSignerConfig,submitVerifiedMainnetSignerPacket}
+import {inspectMainnetSignerTask,reviewMainnetSignerTask,pollMainnetSignerOnce,readPrivateMainnetSignerConfig,submitVerifiedMainnetSignerPacket,assertMainnetSignerRuntimeReady}
  from "./v3-mainnet-signer-worker.mjs";
 
 const now=1796100000;
@@ -236,4 +236,15 @@ test("S09 resident Mainnet signer poll sends one verified packet for its exact p
   index:0,config:signingConfig,policy:signingPolicy,token:"t".repeat(48),
   resolveOrderVault:resolver,now,fetcher
  }),/cannot poll without independently authenticated proof/);
+});
+
+test("S09 VPS runtime never silently enables Mainnet signing without native finality verifier",()=>{
+ assert.deepEqual(assertMainnetSignerRuntimeReady(config),{
+  networkGlobalId:-239,mode:"mainnet-review-only",
+  signingEnabled:false,maySign:false,mayBroadcast:false
+ });
+ assert.throws(()=>assertMainnetSignerRuntimeReady({...config,
+  mode:"mainnet-signing"}),/MAINNET_SIGNER_NATIVE_PROOF_VERIFIER_NOT_CONFIGURED/);
+ assert.throws(()=>assertMainnetSignerRuntimeReady({...config,
+  networkGlobalId:-3}),/Invalid Mainnet signer runtime identity/);
 });
