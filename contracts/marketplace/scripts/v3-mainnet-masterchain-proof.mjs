@@ -517,6 +517,72 @@ export async function fetchCurrentMainnetEvidenceSnapshot({
   }),maySign:false,mayBroadcast:false});
 }
 
+// Collect historical dispatch/receipt BOCs for an EXACT pinned Mainnet
+// transaction. Block locators are untrusted discovery hints; the signer and
+// submitter authenticate both blocks against the official Mainnet checkpoint.
+export async function fetchMainnetHistoricalTransactionSnapshot({
+ account,masterchainBlock,shardBlock,transactionLt,withAccount=false,
+ fetcher=fetch
+}={}){
+ if(typeof account!=="string"||!/^0:[a-f0-9]{64}$/.test(account)||
+    typeof transactionLt!=="string"||!/^[1-9][0-9]{0,19}$/.test(transactionLt)||
+    typeof fetcher!=="function"||typeof withAccount!=="boolean")
+  throw Error("Pinned Mainnet account and transaction locator required");
+ const mc=parseLiteBlockId(masterchainBlock,-1);
+ const shard=parseLiteBlockId(shardBlock,0);
+ const queryBlock=block=>{
+  const match=/^\((-?\d+),([0-9A-F]{16}),(\d+)\):([0-9A-F]{64}):([0-9A-F]{64})$/.exec(block);
+  if(!match)throw Error("Invalid Mainnet historical block reference");
+  return `(${match[1]},${match[2]},${match[3]},${match[4]},${match[5]})`;
+ };
+ const get=async path=>{
+  const res=await fetcher("https://tonapi.io"+path,{
+   method:"GET",headers:{accept:"application/json"},redirect:"error",
+   signal:AbortSignal.timeout(20000)
+  });
+  if(!res?.ok)throw Error("Mainnet historical LiteServer transport unavailable");
+  const data=await res.json();
+  if(!data||typeof data!=="object"||Array.isArray(data))
+   throw Error("Invalid Mainnet historical LiteServer payload");
+  return data;
+ };
+ const blockAt=async (reference)=>{
+  const item=await get("/v2/liteserver/get_block/"+
+   encodeURIComponent(queryBlock(reference)));
+  const workchain=reference===mc?-1:0;
+  if(mainnetLiteBlock(item.id,workchain)!==reference)
+   throw Error("Mainnet historical LiteServer block identity mismatch");
+  const bytes=readMainnetProofBytes(item.data,"historical block");
+  const parts=/^.+:([A-F0-9]{64}):([A-F0-9]{64})$/.exec(reference);
+  const roots=Cell.fromBoc(bytes);
+  if(roots.length!==1||roots[0].isExotic||
+     roots[0].hash().toString("hex")!==parts[1].toLowerCase()||
+     createHash("sha256").update(bytes).digest("hex")!==parts[2].toLowerCase())
+   throw Error("Mainnet historical block BOC hashes mismatch");
+  return bytes.toString("base64");
+ };
+ const requests=[blockAt(mc),blockAt(shard)];
+ if(withAccount){
+  requests.push(get("/v2/liteserver/get_account_state/"+
+   encodeURIComponent(account)+"?target_block="+
+   encodeURIComponent(queryBlock(mc))));
+ }
+ const [masterchainBoc,shardBoc,state]=await Promise.all(requests);
+ const result={networkGlobalId:-239,account,transactionLt,
+  masterchainBlock:mc,masterchainBoc,shardBlock:shard,shardBoc,
+  maySign:false,mayBroadcast:false};
+ if(withAccount){
+  if(mainnetLiteBlock(state.id,-1)!==mc||
+     mainnetLiteBlock(state.shardblk,0)!==shard)
+   throw Error("Mainnet historical Account state anchor differs from transaction");
+  result.accountProofBoc=readMainnetProofBytes(state.proof,
+   "historical account proof",8*1024*1024).toString("base64");
+  result.accountBoc=readMainnetProofBytes(state.state,
+   "historical account state",8*1024*1024).toString("base64");
+ }
+ return Object.freeze(result);
+}
+
 // Resident signer/submitter bridge: one strictly private, immutable evidence
 // JSON per statementHash. The verifier's policy and code hash are supplied by
 // its own local configuration, never by the task/relay evidence JSON.
