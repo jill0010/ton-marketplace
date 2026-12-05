@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {Address,beginCell} from "@ton/core";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement,aggregateQuorum} from "./v3-independent-signing.mjs";
-import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,createMainnetOrderVaultResolver,assertMainnetSettlementProductionRelease,createMainnetProgressPublisher,createMainnetVaultSettlementObserver,recoverMainnetUncertainSettlement,listMainnetSettlementProgress,synchronizeMainnetSettlementCycle} from "./v3-mainnet-settlement-worker.mjs";
+import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissionQueue,inspectMainnetPreparedRecord,createMainnetSettlementStatusSnapshot,createMainnetSettlementSubmitter,createMainnetOrderVaultResolver,assertMainnetSettlementProductionRelease,mainnetS09SubmissionOrderRestriction,createMainnetProgressPublisher,createMainnetVaultSettlementObserver,recoverMainnetUncertainSettlement,listMainnetSettlementProgress,synchronizeMainnetSettlementCycle} from "./v3-mainnet-settlement-worker.mjs";
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
@@ -1031,4 +1031,21 @@ test("S09 Mainnet wallet execution requires current Supabase prepared-order ackn
   assert.equal(sends,0);
   assert.equal(snapshots()[0].stage,"prepared_only");
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test("S09 staged remote signing credentials never imply broadcast approval and limit the deployed signer to order 1",()=>{
+ assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:true}),"1");
+ assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:true,globallyApproved:true}),"1");
+ assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:true,scopedApproved:true}),"1");
+ assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:false,scopedApproved:true}),"1");
+ assert.equal(mainnetS09SubmissionOrderRestriction({remoteConfigured:false,globallyApproved:true}),null);
+ assert.equal(mainnetS09SubmissionOrderRestriction(),null);
+ assert.throws(()=>mainnetS09SubmissionOrderRestriction({remoteConfigured:"true"}),/sender capability/);
+ assert.equal(assertMainnetSettlementProductionRelease({
+  settlementSubmitApproved:false,
+  progressPublisherReady:true,
+  vaultObserverReady:true,
+  restrictedOrderId:mainnetS09SubmissionOrderRestriction({remoteConfigured:true})
+ }),false);
 });
