@@ -1,0 +1,226 @@
+// S09 single-order Mainnet settlement: privileged endpoint, never browser-facing.
+// Fail-closed by default. One durable DB lock is written before ANY wallet send.
+// Authentication alone never grants arbitrary V5 wallet signing.
+import { Address, Cell, Dictionary, TupleBuilder, SendMode, internal } from "npm:@ton/core@0.63.1";
+import { TonClient, WalletContractV5R1 } from "npm:@ton/ton@16.3.0";
+import { mnemonicToPrivateKey, signVerify } from "npm:@ton/crypto@3.3.0";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+
+const MARKETPLACE = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v").toRawString();
+const VERIFIER = Address.parse("EQAU97H2T41G3ArAk2riKfTr_JkLEaj0WIjyjpOgowmaI3IK");
+const OWNER = "0:b9d578b2fa89205b5ef4a34c2563e6246f5661e0791740895c22d4052129d503";
+const RAW = /^0:[0-9a-f]{64}$/;
+const HEX = /^[0-9a-f]{64}$/;
+const B64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const BOC_MAX = 32768;
+const EXACT_KEYS = [
+  "authorized_sender","marketplace","network_global_id","order_id",
+  "settlement_body_boc","signature_bundle_boc","statement_boc","statement_hash","vault"
+].sort().join(",");
+
+class Rejected extends Error {
+  constructor(readonly status: number, reason: string) { super(reason); }
+}
+const deny = (code: number, reason: string): never => { throw new Rejected(code, reason); };
+const json = (value: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify(value), {
+    status, headers: {"content-type":"application/json","cache-control":"no-store"}
+  });
+function constantTimeEqual(a: string, b: string): boolean {
+  const left = new TextEncoder().encode(a), right = new TextEncoder().encode(b);
+  if (left.length !== right.length) return false;
+  let differences = 0;
+  for (let i = 0; i < left.length; i++) differences |= left[i] ^ right[i];
+  return differences === 0;
+}
+function oneCell(boc: unknown, kind: string): Cell {
+  if (typeof boc !== "string" || boc.length < 8 || boc.length > BOC_MAX || !B64.test(boc))
+    deny(422, "Invalid " + kind + " BOC");
+  const cells = Cell.fromBoc(Buffer.from(boc as string, "base64"));
+  if (cells.length !== 1) deny(422, "Noncanonical " + kind + " BOC");
+  return cells[0];
+}
+function getStatement(statement: Cell, now: number) {
+  const root = statement.beginParse();
+  if (root.loadUint(32) !== 0x56523301 ||
+      root.loadUint(16) !== 2 ||
+      root.loadInt(32) !== -239) deny(422, "Invalid statement domain");
+  const identity = root.loadRef().beginParse();
+  const operation = root.loadRef().beginParse();
+  const dispatch = root.loadRef().beginParse();
+  const result = root.loadRef().beginParse();
+  root.endParse();
+  const marketplace = identity.loadAddress()?.toRawString();
+  const vault = identity.loadAddress()?.toRawString();
+  const buyer = identity.loadAddress();
+  const orderId = identity.loadUintBig(64);
+  const principal = identity.loadCoins();
+  identity.endParse();
+  const operationId = operation.loadUintBig(64);
+  const queryId = operation.loadUintBig(64);
+  operation.endParse();
+  const txHash = dispatch.loadUintBig(256);
+  const msgHash = dispatch.loadUintBig(256);
+  const templateHash = dispatch.loadUintBig(256);
+  dispatch.endParse();
+  const outcome = result.loadUint(8);
+  const receiptTxHash = result.loadUintBig(256);
+  const receiptMsgHash = result.loadUintBig(256);
+  const settledAmount = result.loadCoins();
+  const mcSeqno = result.loadUint(32);
+  const expiresAt = result.loadUintBig(64);
+  const epoch = result.loadUint(32);
+  result.endParse();
+  if(marketplace !== MARKETPLACE || !vault || !buyer ||
+     orderId !== 1n || principal !== 200000000n ||
+     !operationId || !queryId || !txHash || !msgHash || !templateHash ||
+     !receiptTxHash || !receiptMsgHash ||
+     outcome !== 1 || settledAmount !== principal || !mcSeqno || !epoch ||
+     expiresAt <= BigInt(now + 30) || expiresAt > BigInt(now + 900))
+    deny(422, "S09 statement identity or expiry mismatch");
+  return { vault,operationId,queryId,templateHash,epoch };
+}
+function parseRequest(value: unknown, now: number) {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    deny(422, "Invalid settlement request");
+  const input = value as Record<string, unknown>;
+  if (Object.keys(input).sort().join(",") !== EXACT_KEYS ||
+      input.network_global_id !== -239 || input.order_id !== "1" ||
+      input.marketplace !== MARKETPLACE || input.authorized_sender !== OWNER ||
+      typeof input.vault !== "string" || !RAW.test(input.vault) ||
+      typeof input.statement_hash !== "string" || !HEX.test(input.statement_hash))
+    deny(422, "Unpinned S09 Mainnet settlement request");
+  const statement = oneCell(input.statement_boc, "statement");
+  const bundle = oneCell(input.signature_bundle_boc, "signature bundle");
+  const body = oneCell(input.settlement_body_boc, "settlement body");
+  const slice = body.beginParse();
+  if (slice.loadUint(32) !== 0x72730503) deny(422, "Unexpected Vault opcode");
+  const statementFromBody = slice.loadRef();
+  const bundleFromBody = slice.loadRef();
+  slice.endParse();
+  if (!statementFromBody.equals(statement) || !bundleFromBody.equals(bundle) ||
+      statement.hash().toString("hex") !== input.statement_hash)
+    deny(422, "S09 attestation BOC mismatch");
+  const decoded = getStatement(statement, now);
+  if (decoded.vault !== input.vault) deny(422, "Statement Vault mismatch");
+  return {
+    statement,bundle,body,decoded,
+    vault: input.vault as string,
+    statementHash: input.statement_hash as string
+  };
+}
+async function method(client: TonClient, address: Address, name: string, number?: bigint) {
+  const args = new TupleBuilder();
+  if (number !== undefined) args.writeNumber(number);
+  return (await client.runMethod(address,name,args.build())).stack;
+}
+async function requireBoundVault(client: TonClient, request: ReturnType<typeof parseRequest>) {
+  const vault = Address.parseRaw(request.vault);
+  const bound = (await method(client, Address.parseRaw(MARKETPLACE), "marketplaceReserveVaultV3", 1n)).readAddressOpt();
+  if (!bound || bound.toRawString() !== request.vault)
+    deny(409,"Vault is not bound to the sole S09 order");
+  const status = (await method(client,vault,"reserveVaultStatusV3")).readBigNumber();
+  const principal = (await method(client,vault,"reserveVaultPrincipalV3")).readBigNumber();
+  const inFlight = (await method(client,vault,"reserveVaultInFlightV3")).readBigNumber();
+  const operation = (await method(client,vault,"reserveVaultOperationV3")).readBigNumber();
+  const query = (await method(client,vault,"reserveVaultQueryV3")).readBigNumber();
+  const template = (await method(client,vault,"reserveVaultDispatchMessageHashV3")).readBigNumber();
+  if(status !== 2n || principal !== 200000000n || inFlight !== principal ||
+     operation !== request.decoded.operationId ||
+     query !== request.decoded.queryId ||
+     template !== request.decoded.templateHash)
+    deny(409,"Vault state does not authorize attestation");
+  const verifierNetwork = (await method(client,VERIFIER,"verifierNetwork")).readBigNumber();
+  const verifierEpoch = (await method(client,VERIFIER,"verifierEpoch")).readBigNumber();
+  const verifierThreshold = (await method(client,VERIFIER,"verifierThreshold")).readBigNumber();
+  const verifierMarketplace = (await method(client,VERIFIER,"verifierMarketplace")).readAddress();
+  if(verifierNetwork !== -239n || verifierEpoch !== BigInt(request.decoded.epoch) ||
+     verifierThreshold !== 3n || verifierMarketplace.toRawString() !== MARKETPLACE)
+    deny(409,"On-chain verifier policy mismatch");
+  const signatures = request.bundle.beginParse().loadDict(
+    Dictionary.Keys.Uint(8),Dictionary.Values.Cell()
+  );
+  if(signatures.keys().length !== 3 ||
+     ![0,1,2].every(index=>signatures.has(index)))
+    deny(422,"Exactly three validator signatures required");
+  const digest = request.statement.hash();
+  for(let index=0;index<3;index++){
+    const key = (await method(client,VERIFIER,"verifierValidatorKey",BigInt(index))).readBigNumber();
+    if(key<=0n || key>=(1n<<256n))deny(409,"Verifier validator key invalid");
+    const signatureCell = signatures.get(index)!;
+    const signatureSlice = signatureCell.beginParse();
+    if(signatureSlice.remainingBits!==512 || signatureSlice.remainingRefs!==0)
+      deny(422,"Validator signature cell invalid");
+    const signature = signatureSlice.loadBuffer(64);
+    signatureSlice.endParse();
+    const publicKey = Buffer.from(key.toString(16).padStart(64,"0"),"hex");
+    if(!signVerify(digest,signature,publicKey))
+      deny(422,"Invalid 3/3 settlement validator signature");
+  }
+}
+async function execute(request: Request) {
+  if (request.method !== "POST") deny(405, "POST only");
+  const token = Deno.env.get("V3_MAINNET_SETTLEMENT_OPERATOR_TOKEN");
+  if(!token || token.length<32 || token.length>256 ||
+     !constantTimeEqual(request.headers.get("authorization") || "", "Bearer " + token))
+    deny(401,"Unauthorized settlement operator");
+  // A fresh deployment or stored mnemonic NEVER grants signing permission.
+  if(Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") !== "true" ||
+     Deno.env.get("V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY") !== "true")
+    deny(503,"Mainnet settlement service not released");
+  const payload = await request.text();
+  if(payload.length > 65536)deny(413,"Settlement request too large");
+  const approved = parseRequest(JSON.parse(payload),Math.floor(Date.now()/1000));
+  const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY");
+  if(!apiKey)deny(503,"Mainnet RPC not configured");
+  const client = new TonClient({
+    endpoint:"https://toncenter.com/api/v2/jsonRPC",
+    apiKey
+  });
+  await requireBoundVault(client,approved);
+  const mnemonic = Deno.env.get("V3_MAINNET_WALLET_MNEMONIC");
+  if(!mnemonic)deny(503,"Settlement wallet not configured");
+  const words=mnemonic.trim().split(/\s+/);
+  if(words.length!==24)deny(503,"Settlement wallet mnemonic format unsupported");
+  const key=await mnemonicToPrivateKey(words);
+  const wallet=WalletContractV5R1.create({workchain:0,publicKey:key.publicKey});
+  if(wallet.address.toRawString()!==OWNER)
+    deny(503,"Settlement wallet address differs from authorized Mainnet owner");
+  const dbKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const dbUrl=Deno.env.get("SUPABASE_URL");
+  if(!dbKey||!dbUrl)deny(503,"S09 durable attempt lock unavailable");
+  const admin=createClient(dbUrl,dbKey,{auth:{persistSession:false}});
+  // Unique order_id is a permanent lock, even when RPC or signing times out.
+  // Never retry from this endpoint: reconcile the chain and unlock manually.
+  const {error}=await admin.from("mainnet_s09_settlement_attempts").insert({
+    order_id:"1",statement_hash:approved.statementHash,
+    vault_raw:approved.vault,submission_state:"attempt_uncertain"
+  });
+  if(error)deny(409,"S09 order already submitted or durable lock unavailable");
+  const signer=client.open(wallet);
+  const seqno=await signer.getSeqno();
+  await signer.sendTransfer({
+    seqno,secretKey:key.secretKey,
+    sendMode:SendMode.PAY_GAS_SEPARATELY,
+    messages:[internal({
+      to:Address.parseRaw(approved.vault),
+      value:120000000n,
+      bounce:true,
+      body:approved.body
+    })]
+  });
+  return json({
+    submission_accepted:true,network_global_id:-239,
+    order_id:"1",statement_hash:approved.statementHash,
+    vault:approved.vault,masterchain_finalized:false
+  });
+}
+Deno.serve(async request=>{
+  try { return await execute(request); }
+  catch(error){
+    // Do not expose the wallet, mnemonic, operator secret, BOC or chain API response.
+    const code=error instanceof Rejected ? error.status : 503;
+    const message=error instanceof Rejected ? error.message : "Settlement request not confirmed";
+    return json({success:false,error:message},code);
+  }
+});
