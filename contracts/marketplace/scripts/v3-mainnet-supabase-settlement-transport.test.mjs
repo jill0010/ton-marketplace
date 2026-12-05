@@ -41,7 +41,7 @@ test("S09 remote settlement rejects unpinned endpoint and no private token",()=>
   }),/incomplete/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
-test("S09 remote settlement passes only first order and pinned BOC through authenticated POST",async()=>{
+test("S09 remote settlement submits canonical uint64 orders and pinned BOC through authenticated POST",async()=>{
  const {dir,tokenFile}=setup();
  try{
   let requests=0;
@@ -60,11 +60,11 @@ test("S09 remote settlement passes only first order and pinned BOC through authe
      "statement_hash","vault"
     ].sort());
     assert.equal(body.network_global_id,-239);
-    assert.equal(body.order_id,"1");
+    assert.equal(body.order_id,packet.orderId);
     assert.equal(body.vault,vault);
     return {ok:true,json:async()=>({
      submission_accepted:true,network_global_id:-239,
-     order_id:"1",statement_hash:statementHash,vault,
+     order_id:body.order_id,statement_hash:statementHash,vault,
      masterchain_finalized:false
     })};
    }
@@ -72,13 +72,18 @@ test("S09 remote settlement passes only first order and pinned BOC through authe
   assert.deepEqual(await submit(packet),{
    submissionAccepted:true,masterchainFinalized:false
   });
+  assert.deepEqual(await submit({...packet,orderId:"18446744073709551615"}),{
+   submissionAccepted:true,masterchainFinalized:false
+  });
   for(const altered of [
-   {...packet,orderId:"2"},
+   {...packet,orderId:"0"},
+   {...packet,orderId:"01"},
+   {...packet,orderId:"18446744073709551616"},
    {...packet,networkGlobalId:-3},
    {...packet,authorizedSender:"0:"+"aa".repeat(32)},
    {...packet,bodyBoc:"not-base64!"}
   ])await assert.rejects(submit(altered),/Unpinned/);
-  assert.equal(requests,1);
+  assert.equal(requests,2);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test("S09 remote settlement treats HTTP failures and mismatched receipts as uncertain",async()=>{
@@ -89,7 +94,7 @@ test("S09 remote settlement treats HTTP failures and mismatched receipts as unce
   });
   await assert.rejects(create(async()=>({ok:false}))(packet),/rejected/);
   await assert.rejects(create(async()=>({ok:true,json:async()=>({
-   submission_accepted:true,network_global_id:-239,order_id:"2",
+   submission_accepted:true,network_global_id:-239,order_id:"3",
    statement_hash:statementHash,vault,masterchain_finalized:false
   })}))(packet),/mismatch/);
   await assert.rejects(create(async()=>({ok:true,json:async()=>({
