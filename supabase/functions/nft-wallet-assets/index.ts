@@ -222,13 +222,12 @@ Deno.serve(async (request: Request) => {
 
       if (!isWalletOwner(nft.owner_address, walletAddress)) continue;
 
-      const itemIndex = typeof nft.index === "number" && Number.isSafeInteger(nft.index) &&
+      let itemIndex = typeof nft.index === "number" && Number.isSafeInteger(nft.index) &&
           nft.index >= 0
         ? String(nft.index)
         : typeof nft.index === "string" && /^\d+$/.test(nft.index)
         ? nft.index
         : null;
-      if (itemIndex === null) continue;
 
       const itemMetadata = getAddressMetadata(collectedMetadata, itemAddress);
       const collectionMetadata = getAddressMetadata(
@@ -261,6 +260,29 @@ Deno.serve(async (request: Request) => {
         isOfficialFragmentGift(content, itemInfo, itemMetadata, collectionMetadata);
       const assetType = authorizedType ?? (discoveredGift ? "gift" : undefined);
       if (!assetType) continue;
+
+      if (assetType === "username") {
+        // TON Center's NFT list can report an incomplete username index.
+        // TeleMint escrow derives the Item StateInit from the full uint256.
+        try {
+          const response = await fetch(
+            `https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(itemAddress)}/methods/get_nft_data`,
+            { signal: AbortSignal.timeout(12000) },
+          );
+          if (!response.ok) continue;
+          const getter = await response.json();
+          const decoded = getter?.decoded;
+          if (getter?.success !== true || getter?.exit_code !== 0 || decoded?.init !== true ||
+              typeof decoded.index !== "string" || !/^\\d{1,78}$/.test(decoded.index) ||
+              normalizeTonAddress(decoded.collection_address) !== collectionAddress ||
+              !isWalletOwner(decoded.owner_address, walletAddress)) continue;
+          itemIndex = decoded.index;
+        } catch {
+          // Fail closed if the full on-chain item index cannot be verified.
+          continue;
+        }
+      }
+      if (itemIndex === null) continue;
       if (assetType === "gift" &&
           !isOfficialFragmentGift(content, itemInfo, itemMetadata, collectionMetadata)) {
         continue;

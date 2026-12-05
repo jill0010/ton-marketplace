@@ -390,10 +390,31 @@ Deno.serve(async (req: Request) => {
     if (typeof collectionValue !== "string" || Address.parse(collectionValue).toRawString() !== collectionRaw) {
       return reply({ success: false, code: "NFT_COLLECTION_MISMATCH", error: "The NFT Item collection does not match the approved collection." }, 409, origin);
     }
+    let indexMatches = String(nftItemData.index ?? "") === itemIndex.toString();
+    if (assetType === "username") {
+      // Confirm the full uint256 index directly from the official NFT contract.
+      // Indexed NFT data can expose a different, truncated index.
+      const getterResponse = await fetch(
+        `https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(nftRaw)}/methods/get_nft_data`,
+        { signal: AbortSignal.timeout(12000) },
+      );
+      if (!getterResponse.ok) {
+        return reply({ success: false, code: "NFT_INDEX_GETTER_FAILED", error: "Unable to confirm the username NFT item index on Mainnet." }, 502, origin);
+      }
+      const getter = await getterResponse.json();
+      const decoded = getter?.decoded;
+      indexMatches = getter?.success === true && getter?.exit_code === 0 && decoded?.init === true &&
+        typeof decoded.index === "string" && /^\\d{1,78}$/.test(decoded.index) &&
+        BigInt(decoded.index) === itemIndex &&
+        typeof decoded.owner_address === "string" &&
+        Address.parse(decoded.owner_address).toRawString() === escrowRaw &&
+        typeof decoded.collection_address === "string" &&
+        Address.parse(decoded.collection_address).toRawString() === collectionRaw;
+    }
     if (
       nftItemData.init !== true ||
       nftItemData.on_sale === true ||
-      String(nftItemData.index ?? "") !== itemIndex.toString()
+      !indexMatches
     ) {
       return reply({ success: false, code: "NFT_ITEM_STATE_MISMATCH", error: "The indexed NFT Item state does not match the submitted Item Index." }, 409, origin);
     }
