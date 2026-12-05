@@ -105,16 +105,114 @@ def stage(document):
             temporary.unlink(missing_ok=True)
 
 
+
+# Direct in-place replacement for an unused previous Mainnet Marketplace.
+# All six services must first be stopped by the operator; no process is
+# restarted by this tool. Existing policies/evidence are never re-authorized.
+LEGACY = '0:bd721b32817af861a8943f1067b37baf74163594fe1e074666a7e2181d268cf8'
+CONFIG_FILES = [
+    Path('/etc/ton-v3-mainnet-settlement/config.json'),
+    Path('/etc/ton-v3-mainnet-settlement/order-policy.json'),
+    *[Path(f'/etc/ton-v3-mainnet-signer-{i}/{name}')
+      for i in range(3) for name in ('worker.json', 'orders.json')],
+]
+SERVICES = [
+    'ton-v3-mainnet-observer.service',
+    'ton-v3-mainnet-settlement.service',
+    'ton-v3-mainnet-signer-relay.service',
+    *[f'ton-v3-mainnet-signer@{i}.service' for i in range(3)],
+]
+
+
+def rebind_unused_legacy():
+    import subprocess
+    if os.geteuid() != 0:
+        raise PermissionError('Root required to replace Mainnet configuration')
+    for service in SERVICES:
+        status = subprocess.run(['systemctl', 'is-active', '--quiet', service], check=False)
+        if status.returncode == 0:
+            raise RuntimeError('Mainnet service still active; stop first: ' + service)
+    for service in SERVICES:
+        status = subprocess.run(['systemctl', 'is-enabled', '--quiet', service], check=False)
+        if status.returncode == 0:
+            raise RuntimeError('Mainnet service is enabled; disable it before rebinding: ' + service)
+    inspected = []
+    for path in CONFIG_FILES:
+        if not path.exists() or path.is_symlink():
+            raise RuntimeError('Missing or symlinked prior Mainnet config: ' + str(path))
+        st = path.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o007:
+            raise PermissionError('Unsafe Mainnet configuration file: ' + str(path))
+        if st.st_size > 1048576 or st.st_size < 2:
+            raise RuntimeError('Invalid Mainnet config size: ' + str(path))
+        obj = json.loads(path.read_text())
+        if obj.get('networkGlobalId') != -239 or obj.get('marketplace') != LEGACY:
+            raise RuntimeError('Legacy Mainnet identity mismatch: ' + str(path))
+        if path.name in ('orders.json', 'order-policy.json'):
+            if not isinstance(obj.get('orders'), dict) or obj['orders']:
+                raise RuntimeError('Existing Mainnet order policy is not empty: ' + str(path))
+            if obj.get('autoIndexedOrders') is True:
+                raise RuntimeError('Automatic Mainnet order ingestion policy is enabled')
+        if path.name == 'config.json':
+            if obj.get('mode') != 'assemble-only' or obj.get('epoch') != 1 or len(obj.get('trustedKeys', [])) != 3:
+                raise RuntimeError('Prior settlement mode, epoch or public keys differ from deployment')
+        if path.name == 'worker.json':
+            if obj.get('mode') != 'mainnet-review-only' or obj.get('epoch') != 1:
+                raise RuntimeError('Mainnet signer is not in review-only epoch 1')
+        inspected.append((path, st, obj))
+    # The live observation state may contain pending purchases or signature
+    # approvals even if the operator believes there are no customers.
+    for root in (Path('/var/lib/ton-v3-mainnet-settlement'),
+                 Path('/var/lib/ton-v3-mainnet-relay')):
+        if not root.is_dir() or root.is_symlink():
+            raise RuntimeError('Missing or unsafe Mainnet state directory: ' + str(root))
+        for folder, dirs, files in os.walk(root, followlinks=False):
+            for name in files:
+                raise RuntimeError('Persisted Mainnet state exists; manual assessment required: ' +
+                                   str(Path(folder) / name))
+    # Only after every preflight passes do we create immutable backups.
+    import shutil
+    backup = Path('/root/ton-v3-mainnet-pre-replacement-backup')
+    backup.mkdir(mode=0o700, exist_ok=False)
+    for path, _, _ in inspected:
+        target = backup / path.relative_to('/etc')
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        shutil.copy2(path, target, follow_symlinks=False)
+    # Never clear trusted public keys or downgrade an already deployed epoch.
+    # All changes are identity-only; policy orders remain empty.
+    for path, st, obj in inspected:
+        obj['marketplace'] = EXPECTED_MARKETPLACE
+        payload = (json.dumps(obj, indent=2, sort_keys=True) + '\n').encode('utf8')
+        fd, temp = tempfile.mkstemp(prefix='.s09-', dir=path.parent)
+        try:
+            with os.fdopen(fd, 'wb') as out:
+                out.write(payload)
+                out.flush()
+                os.fsync(out.fileno())
+            os.chown(temp, st.st_uid, st.st_gid)
+            os.chmod(temp, stat.S_IMODE(st.st_mode))
+            os.replace(temp, path)
+        finally:
+            if os.path.lexists(temp):
+                os.unlink(temp)
+    print('S09 Mainnet identities rebound to pinned new Marketplace.')
+    print('Six services remain disabled; purchase/signing/broadcast still unapproved.')
+    print('Backup:', backup)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument('--check-only', action='store_true', help='validate pinned identities, no writes')
     action.add_argument('--stage', action='store_true', help='write isolated inactive config, requires root')
+    action.add_argument('--replace-unused-legacy', action='store_true', help='rebind stopped, empty Mainnet services after backup')
     args = parser.parse_args()
     document = candidate()
     print('S09 pinned Mainnet Marketplace:', document['identities']['marketplace'])
     print('S09 candidate signing and checkout flags: all disabled')
-    if args.stage:
+    if args.replace_unused_legacy:
+        rebind_unused_legacy()
+    elif args.stage:
         stage(document)
     else:
         print('Read-only stage validation passed; no files or services changed')
