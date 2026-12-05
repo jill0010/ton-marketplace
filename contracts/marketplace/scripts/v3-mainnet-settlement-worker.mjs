@@ -277,7 +277,8 @@ export function createMainnetOrderVaultResolver({apiKey,fetcher=fetch}={}){
 export function createMainnetSettlementSubmitter(out,{
  config,actonBinary,authorizedSender,releaseApproved=false,
  executor=execFileSync,observeVault=null,resolveOrderVault=null,
- verifyMainnetEvidence=null,now=()=>Math.floor(Date.now()/1000)
+ verifyMainnetEvidence=null,now=()=>Math.floor(Date.now()/1000),
+ currentTime=()=>Math.floor(Date.now()/1000)
 }={}){
  privateMainnetStoreDirectory(out);
  if(releaseApproved!==true||config?.mode!=="mainnet-submit"||
@@ -350,7 +351,19 @@ export function createMainnetSettlementSubmitter(out,{
      verified.statementReceiptsBound!==true||
      verified.maySign!==false||verified.mayBroadcast!==false)
    throw Error("Mainnet settlement lacks authenticated finality and current Vault evidence");
-  const sending=join(out,"order-"+checked.orderKey+".submitting");
+  // Verify the exact c5 action was authenticated, not merely a Vault getter.
+ if(verified.actionPreimageVerified!==true)
+  throw Error("Mainnet settlement requires authenticated c5 action preimage");
+ // The proof may take minutes. Re-evaluate statement expiry just before the
+ // durable submission lock and wallet invocation using the real wall clock.
+ const sendTime=currentTime();
+ if(!Number.isSafeInteger(sendTime))
+  throw Error("Invalid Mainnet settlement send clock");
+ const fresh=inspectNetworkStatementBoc(record.statementBoc,-239,sendTime);
+ if(fresh.statementHash!==statementHash||
+    BigInt(fresh.expiresAt)<=BigInt(sendTime+30))
+  throw Error("Mainnet settlement candidate expired before wallet execution");
+ const sending=join(out,"order-"+checked.orderKey+".submitting");
   const fd=openSync(sending,"wx",0o600);
   try{writeFileSync(fd,JSON.stringify({
    networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
