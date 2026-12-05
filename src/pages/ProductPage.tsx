@@ -721,7 +721,7 @@ export function ProductPage() {
       const addressAt = (entry: unknown) => {
         const v = entry as { type?: unknown; cell?: unknown; value?: unknown } | null
         const boc = v?.cell ?? v?.value
-        if (v?.type !== "slice" || typeof boc !== "string" || boc.length > 4096) throw new Error("Invalid address slice")
+        if (!v || (v.type !== "slice" && v.type !== "cell") || typeof boc !== "string" || boc.length > 4096 || !/^[A-Za-z0-9+/]+={0,2}$/.test(boc)) throw new Error("Invalid address cell or slice")
         const slice = Cell.fromBase64(boc).beginParse()
         const address = slice.loadAddress()
         if (slice.remainingBits || slice.remainingRefs || address.workChain !== 0) throw new Error("Invalid chain address")
