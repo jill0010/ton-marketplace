@@ -59,7 +59,7 @@ export function prepareMainnetReviewTask({fields,expected,config,now=Math.floor(
 
 export async function enqueueMainnetReviewTask({
  fields,expected,config,token,resolveOrderVault,now=Math.floor(Date.now()/1000),
- fetcher=fetch
+ fetcher=fetch,currentTime=()=>Math.floor(Date.now()/1000)
 }={}){
  if(typeof token!=="string"||token.length<32||token.length>256||token.startsWith("REPLACE_"))
   throw Error("Configured Mainnet relay admin token required");
@@ -76,7 +76,9 @@ export async function enqueueMainnetReviewTask({
  // Recheck validity immediately before handing the candidate to the
  // resident relay. Marketplace lookup can be slow; stale statements must not
  // occupy the signing queue even if they were fresh at the start of the scan.
- const enqueueTime=Math.floor(Date.now()/1000);
+ const enqueueTime=currentTime();
+ if(!Number.isSafeInteger(enqueueTime)||enqueueTime<now-30)
+  throw Error("Invalid Mainnet candidate queue clock");
  if(enqueueTime>now+30){
   const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,enqueueTime);
   if(fresh.statementHash!==task.statementHash||
