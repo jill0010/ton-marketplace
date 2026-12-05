@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # S09: stage only. Never start or enable services, sign, or broadcast.
 set -euo pipefail
+# Create private configuration files before the runtime permission checks.
+umask 027
 cd /opt/ton-marketplace
 test "$(id -u)" -eq 0 || { echo "Run as root" >&2; exit 1; }
 test -x /opt/ton-node24/bin/node
