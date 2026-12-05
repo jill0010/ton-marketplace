@@ -13,7 +13,9 @@ function parseBlock(id,wc) {
   root:m[4].toLowerCase(),file:m[5].toLowerCase()};
 }
 
-export function verifyRefundShardDescriptor(bytes,mc,shard,account) {
+export function verifyNetworkShardDescriptor(bytes,mc,shard,account,networkGlobalId) {
+ if(![-3,-239].includes(networkGlobalId))
+  throw Error("Unsupported shard descriptor network");
  const m=parseBlock(mc,-1),target=parseBlock(shard,0);
  if(!Buffer.isBuffer(bytes)||bytes.length===0||bytes.length>32*1024*1024)
   throw Error('Invalid block bytes');
@@ -23,8 +25,8 @@ export function verifyRefundShardDescriptor(bytes,mc,shard,account) {
  if(cells.length!==1||cells[0].hash().toString('hex')!==m.root)
   throw Error('Masterchain root hash mismatch');
  const b=cells[0].beginParse();
- if(b.loadUint(32)!==0x11ef55aa||b.loadInt(32)!==-3)
-  throw Error('Not a TESTNET block');
+ if(b.loadUint(32)!==0x11ef55aa||b.loadInt(32)!==networkGlobalId)
+  throw Error('Masterchain block network mismatch');
  const info=b.loadRef().beginParse();
  if(info.loadUint(32)!==0x9bc7a987)throw Error('Invalid BlockInfo');
  info.loadUint(32);
@@ -77,4 +79,9 @@ export function verifyRefundShardDescriptor(bytes,mc,shard,account) {
   node=side===0n?left:right;
   depth++;
  }
+}
+
+// Preserve the original S08 Testnet entrypoint and its -3 network pin.
+export function verifyRefundShardDescriptor(bytes,mc,shard,account){
+ return verifyNetworkShardDescriptor(bytes,mc,shard,account,-3);
 }
