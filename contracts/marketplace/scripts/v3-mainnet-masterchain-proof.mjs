@@ -427,6 +427,96 @@ export function verifyMainnetSettlementChainEvidence({
  });
 }
 
+// Read-only Mainnet LiteServer transport for the current Vault Account proof.
+// The HTTP service is UNTRUSTED: the independent native proof verifier below
+// still authenticates the Mainnet MC head, Merkle paths, state and receipts.
+// Historical dispatch and buyer receipt BOCs remain required separately.
+function mainnetLiteHash(value){
+ if(typeof value!=="string")throw Error("Missing Mainnet LiteServer hash");
+ if(HASH.test(value))return value;
+ if(!/^[A-Za-z0-9+/]{43}=$/.test(value))
+  throw Error("Invalid Mainnet LiteServer hash");
+ const decoded=Buffer.from(value,"base64");
+ if(decoded.length!==32||decoded.toString("base64")!==value)
+  throw Error("Invalid Mainnet LiteServer hash");
+ return decoded.toString("hex");
+}
+function mainnetLiteBlock(value,workchain){
+ if(value?.workchain!==workchain||
+    !Number.isSafeInteger(value.seqno)||value.seqno<1||
+    typeof value.shard!=="string")
+  throw Error("Invalid Mainnet LiteServer block reference");
+ const shardValue=/^-?[0-9]+$/.test(value.shard)
+  ?BigInt(value.shard):/^[A-Fa-f0-9]{16}$/.test(value.shard)
+  ?BigInt("0x"+value.shard):null;
+ if(shardValue===null||shardValue<-(1n<<63n)||
+    shardValue>(1n<<64n)-1n)
+  throw Error("Invalid Mainnet LiteServer shard");
+ const shard=BigInt.asUintN(64,shardValue).toString(16).toUpperCase().padStart(16,"0");
+ return parseLiteBlockId(`(${workchain},${shard},${value.seqno}):`+
+  mainnetLiteHash(value.root_hash).toUpperCase()+":"+
+  mainnetLiteHash(value.file_hash).toUpperCase(),workchain);
+}
+export async function fetchCurrentMainnetEvidenceSnapshot({
+ account,minMasterchainSeqno,fetcher=fetch,
+ now=()=>Math.floor(Date.now()/1000)
+}={}){
+ if(typeof account!=="string"||!/^0:[a-f0-9]{64}$/.test(account)||
+    !Number.isSafeInteger(minMasterchainSeqno)||minMasterchainSeqno<1||
+    typeof fetcher!=="function"||typeof now!=="function")
+  throw Error("Pinned Mainnet Vault account and Masterchain minimum required");
+ const api="https://tonapi.io";
+ const get=async path=>{
+  const response=await fetcher(api+path,{
+   method:"GET",headers:{accept:"application/json"},
+   redirect:"error",signal:AbortSignal.timeout(20000)
+  });
+  if(!response?.ok)throw Error("Mainnet LiteServer transport unavailable");
+  const data=await response.json();
+  if(!data||typeof data!=="object"||Array.isArray(data))
+   throw Error("Invalid Mainnet LiteServer response");
+  return data;
+ };
+ const info=await get("/v2/liteserver/get_masterchain_info_ext?mode=0");
+ const masterchainBlock=mainnetLiteBlock(info.last,-1);
+ const currentTime=now();
+ if(info.last.seqno<minMasterchainSeqno||
+    !Number.isSafeInteger(info.last_utime)||
+    !Number.isSafeInteger(currentTime)||
+    info.last_utime>currentTime+30||
+    currentTime-info.last_utime>180)
+  throw Error("Mainnet Masterchain account evidence head is stale");
+ const blockRef="(-1,8000000000000000,"+info.last.seqno+","+
+  mainnetLiteHash(info.last.root_hash).toUpperCase()+","+
+  mainnetLiteHash(info.last.file_hash).toUpperCase()+")";
+ const [state,block]=await Promise.all([
+  get("/v2/liteserver/get_account_state/"+encodeURIComponent(account)+
+   "?target_block="+encodeURIComponent(blockRef)),
+  get("/v2/liteserver/get_block/"+encodeURIComponent(blockRef))
+ ]);
+ if(mainnetLiteBlock(state.id,-1)!==masterchainBlock||
+    mainnetLiteBlock(block.id,-1)!==masterchainBlock)
+  throw Error("Mainnet account and Masterchain snapshot head mismatch");
+ const masterchainBytes=readMainnetProofBytes(block.data,"current masterchain");
+ const accountProofBytes=readMainnetProofBytes(state.proof,"current account proof",8*1024*1024);
+ const accountBytes=readMainnetProofBytes(state.state,"current account state",8*1024*1024);
+ const cells=Cell.fromBoc(masterchainBytes);
+ const match=/:([A-F0-9]{64}):([A-F0-9]{64})$/.exec(masterchainBlock);
+ if(cells.length!==1||cells[0].isExotic||
+    cells[0].hash().toString("hex")!==match?.[1].toLowerCase()||
+    createHash("sha256").update(masterchainBytes).digest("hex")!==match?.[2].toLowerCase())
+  throw Error("Mainnet Masterchain snapshot block hashes mismatch");
+ if(Cell.fromBoc(accountBytes).length!==1)
+  throw Error("Invalid Mainnet current Account state BOC");
+ return Object.freeze({networkGlobalId:-239,account,
+  current:Object.freeze({
+   masterchainBlock,masterchainBoc:masterchainBytes.toString("base64"),
+   shardBlock:mainnetLiteBlock(state.shardblk,0),
+   accountProofBoc:accountProofBytes.toString("base64"),
+   accountBoc:accountBytes.toString("base64")
+  }),maySign:false,mayBroadcast:false});
+}
+
 // Resident signer/submitter bridge: one strictly private, immutable evidence
 // JSON per statementHash. The verifier's policy and code hash are supplied by
 // its own local configuration, never by the task/relay evidence JSON.
