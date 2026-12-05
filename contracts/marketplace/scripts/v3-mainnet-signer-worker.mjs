@@ -127,10 +127,9 @@ export async function submitVerifiedMainnetSignerPacket({
     verified.maySign!==false||verified.mayBroadcast!==false)
   throw Error("Mainnet cryptographic transaction proof incomplete: no signing");
  // Recheck expiry immediately before accessing signer-only key material.
- const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,
-  Math.max(now,Math.floor(Date.now()/1000)));
+ const fresh=inspectNetworkStatementBoc(task.statementBoc,-239,now);
  if(fresh.statementHash!==review.statementHash||
-    fresh.expiresAt<=Math.floor(Date.now()/1000)+30)
+    BigInt(fresh.expiresAt)<=BigInt(now+30))
   throw Error("Mainnet signing candidate expired before key access");
  const seed=await loadSeed(index);
  if(typeof seed!=="string"||!/^[0-9a-f]{64}$/.test(seed))
