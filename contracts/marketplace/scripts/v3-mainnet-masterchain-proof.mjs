@@ -15,6 +15,7 @@ import {verifyExactTransactionInBlock,getExactTransactionCellFromBlock} from "./
 import {verifyNativeAccountProof} from "./v3-testnet-account-proof-roots.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {inspectNetworkVaultStorage} from "./v3-testnet-vault-state.mjs";
+import {verifyRefundActionToChainBinding} from "./v3-testnet-action-preimage-proof.mjs";
 
 // Binary SHA-256 already pinned and exercised in S08 on Debian Linux x64.
 const LITE_CLIENT_SHA256="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
@@ -337,6 +338,91 @@ export function verifyMainnetCurrentVaultContinuity({
   // Separate cryptographic wire-message/c5 and receipt verification is still
   // compulsory before any private key access or wallet transaction.
   statementReceiptsBound:false,actionPreimageVerified:false,
+  maySign:false,mayBroadcast:false
+ });
+}
+
+// One locally recomputed result for BOTH Mainnet validator signing and the
+// settlement submitter. All transaction/block/Account/OutList bytes are
+// authenticated afresh. Do not accept JSON proof booleans from the relay,
+// task producer, RPC, or an operator as signing authority.
+export function verifyMainnetSettlementChainEvidence({
+ statementBoc,dispatch,receipt,current,policy,expectedCodeHash,
+ actionListBoc,receiptBodyHash,now=Math.floor(Date.now()/1000)
+}={}){
+ const statement=inspectNetworkStatementBoc(statementBoc,-239,now);
+ if(statement.schemaVersion!==2||
+    !dispatch||!receipt||!current||!policy||
+    !Buffer.isBuffer(actionListBoc)||actionListBoc.length<1||
+    actionListBoc.length>131072||
+    typeof receiptBodyHash!=="string"||!HASH.test(receiptBodyHash))
+  throw Error("Complete Mainnet dispatch/receipt/current Account evidence and action preimage required");
+ if(statement.receiptMessageHash!==statement.dispatchMessageHash)
+  throw Error("Mainnet settlement statement outbound and inbound message identities disagree");
+ const historical=verifyMainnetAnchoredVaultPostState({
+  ...dispatch,statementBoc,policy,expectedCodeHash,
+  transactionHash:statement.dispatchTransactionHash,now
+ });
+ const head=verifyMainnetCurrentVaultContinuity({
+  ...current,statementBoc,historical,expectedCodeHash,now
+ });
+ // Verify the buyer receipt separately against its OWN MC-committed shard;
+ // a valid Vault dispatch cannot prove a recipient received funds.
+ const receiptAnchor=verifyMainnetAnchoredTransaction({
+  ...receipt,account:statement.buyer,
+  transactionHash:statement.receiptTransactionHash
+ });
+ if(receiptAnchor.networkGlobalId!==-239||
+    receiptAnchor.masterchainProofVerified!==true||
+    receiptAnchor.exactTransactionIncluded!==true||
+    head.currentVaultStateAuthenticated!==true)
+  throw Error("Mainnet settlement receipt/fresh Vault account not authenticated");
+ const d=getExactTransactionCellFromBlock(dispatch.shardBytes,{
+  networkGlobalId:-239,shardBlock:dispatch.shardBlock,
+  account:statement.vault,lt:dispatch.transactionLt,
+  hash:statement.dispatchTransactionHash
+ });
+ const r=getExactTransactionCellFromBlock(receipt.shardBytes,{
+  networkGlobalId:-239,shardBlock:receipt.shardBlock,
+  account:statement.buyer,lt:receipt.transactionLt,
+  hash:statement.receiptTransactionHash
+ });
+ const wire=verifyRefundActionToChainBinding({
+  dispatchTransactionCell:d.transactionCell,
+  receiptTransactionCell:r.transactionCell,
+  actionListBoc,storedTemplateHash:statement.dispatchTemplateHash,
+  source:statement.vault,buyer:statement.buyer,
+  amountNano:statement.principal,receiptBodyHash,
+  actualMessageHash:statement.dispatchMessageHash
+ });
+ if(wire.actionListPreimageVerified!==true||
+    wire.templateToExactMessageBindingVerified!==true||
+    wire.exactMessageAndAmountVerified!==true||
+    wire.dispatchTransactionHash!==statement.dispatchTransactionHash||
+    wire.receiptTransactionHash!==statement.receiptTransactionHash||
+    wire.refundBodyHash!==receiptBodyHash||
+    wire.maySign!==false||wire.mayBroadcast!==false)
+  throw Error("Mainnet receipt, actual c5 action and statement commitments do not match");
+ return Object.freeze({
+  networkGlobalId:-239,statementHash:statement.statementHash,
+  marketplace:statement.marketplace,vault:statement.vault,
+  buyer:statement.buyer,orderId:statement.orderId,
+  principal:statement.principal,epoch:statement.epoch,
+  operationId:statement.operationId,queryId:statement.queryId,
+  masterchainSeqno:statement.masterchainSeqno,
+  dispatchTransactionHash:statement.dispatchTransactionHash,
+  receiptTransactionHash:statement.receiptTransactionHash,
+  dispatchMessageHash:statement.dispatchMessageHash,
+  receiptMessageHash:statement.receiptMessageHash,
+  dispatchTemplateHash:statement.dispatchTemplateHash,
+  currentMasterchainBlock:head.masterchainBlock,
+  currentHeadCreatedAt:head.currentHeadCreatedAt,
+  masterchainProofVerified:true,shardTransactionIncluded:true,
+  exactShardDescriptorVerified:true,accountMerklePathVerified:true,
+  currentVaultStateAuthenticated:true,latestVaultStateVerified:true,
+  subsequentTransactionsExcluded:true,statementReceiptsBound:true,
+  actionPreimageVerified:true,
+  // Neither a proof report nor a 3/3 signature alone broadcasts funds.
   maySign:false,mayBroadcast:false
  });
 }
