@@ -167,3 +167,16 @@ test("S09 Mainnet reconciler keeps observed NFT deliveries in the pending scan",
  assert.match(admin,/recipient_finalized: false/);
  assert.doesNotMatch(admin,/\.eq\("nft_delivery_state", "unverified"\)\s*\.order\("last_observed_at"/);
 });
+
+test("S09 buyer read-only order status resolves its own Vault without authorizing purchase",()=>{
+ const edgeReadonly=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
+ const client=readFileSync(new URL("../src/lib/marketplaceV3MainnetReadonly.ts",import.meta.url),"utf8");
+ assert.match(edgeReadonly,/"marketplaceReserveVaultV3"/);
+ assert.match(edgeReadonly,/const WITH_ORDER_ID = new Set\(\["marketplaceReserveStatusV3", "marketplaceReserveVaultV3"\]\)/);
+ assert.match(client,/readGetter\("marketplaceReserveVaultV3", orderId\)/);
+ assert.match(client,/decodeV3MainnetOrderVaultStack\(vault\.stack\[0\]\)/);
+ assert.match(client,/vaultAddress: string \| null/);
+ assert.match(client,/slice\.remainingBits !== 0 \|\| slice\.remainingRefs !== 0/);
+ assert.match(client,/paymentVerified: false/);
+ assert.match(client,/purchaseAuthorized: false/);
+});
