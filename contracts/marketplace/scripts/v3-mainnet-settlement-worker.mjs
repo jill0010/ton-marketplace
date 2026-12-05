@@ -245,10 +245,14 @@ export function createMainnetOrderVaultResolver({apiKey,fetcher=fetch}={}){
   const payload=await res.json();
   const data=payload?.result&&typeof payload.result==="object"?payload.result:payload;
   const entry=data?.stack?.[0];
-  const boc=typeof entry?.value==="string"?entry.value:entry?.value?.bytes;
+  // TONCenter v3 returns a stack object; v2-compatible gateways return
+  // [type,{bytes}] tuples. Read-only getter validation remains fail-closed.
+  const entryType=Array.isArray(entry)?entry[0]:entry?.type;
+  const entryValue=Array.isArray(entry)?entry[1]:entry?.value;
+  const boc=typeof entryValue==="string"?entryValue:entryValue?.bytes;
   if(payload?.ok===false||payload?.success===false||data?.exit_code!==0||
      !Array.isArray(data.stack)||data.stack.length!==1||
-     !["slice","cell"].includes(entry?.type)||typeof boc!=="string"||
+     !["slice","cell","tvm.Slice","tvm.Cell"].includes(entryType)||typeof boc!=="string"||
      boc.length<16||boc.length>4096||!/^[A-Za-z0-9+/]+={0,2}$/.test(boc))
    throw Error("Invalid Mainnet Marketplace Vault getter response");
   const cells=Cell.fromBoc(Buffer.from(boc,"base64"));
