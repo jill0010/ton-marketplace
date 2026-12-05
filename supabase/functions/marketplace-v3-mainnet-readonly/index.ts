@@ -129,7 +129,8 @@ Deno.serve(async (req: Request) => {
     // Opening customer payments is a separate S09 production action, not
     // implied by successful code builds or enabling the signer relay.
     // Require all settlement components to have explicit deployment identities.
-    const configuredVault = Deno.env.get("V3_MAINNET_VAULT_ADDRESS");
+    // The Vault is bound separately for each order on Marketplace.
+    // Never make one global Vault an identity or checkout prerequisite.
     const configuredCoordinator = Deno.env.get("V3_MAINNET_COORDINATOR_ADDRESS");
     const configuredEscrow = Deno.env.get("V3_MAINNET_ESCROW_ADDRESS");
     const configuredTreasury = Deno.env.get("V3_MAINNET_TREASURY_ADDRESS");
@@ -140,12 +141,16 @@ Deno.serve(async (req: Request) => {
         return !account.isTestOnly && account.address.workChain === 0;
       } catch { return false; }
     };
-    const identityValues = [configuredVault, configuredCoordinator, configuredEscrow, configuredTreasury];
+    const identityValues = [configuredCoordinator, configuredEscrow, configuredTreasury];
     const pinnedProduction = identityValues.every(validMainnetAddress) &&
       new Set(identityValues.map(value => Address.parse(value!).toRawString())).size === identityValues.length;
     const releaseCheck = Deno.env.get("V3_MAINNET_CUSTOMER_PURCHASE_ENABLED") === "true" &&
       Deno.env.get("V3_MAINNET_RELEASE_APPROVED") === "true" &&
       Deno.env.get("V3_MAINNET_S09_ACCEPTANCE_PASSED") === "true" &&
+      // This explicit production acceptance cannot be inferred from a
+      // successful RPC getter or from the presence of three public keys.
+      // Mainnet validators and order-level settlement must be accepted first.
+      Deno.env.get("V3_MAINNET_PER_ORDER_VAULT_SETTLEMENT_READY") === "true" &&
       pinnedProduction;
     const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
     const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY");
@@ -159,8 +164,8 @@ Deno.serve(async (req: Request) => {
     }
     const marketplace = Address.parse(configured);
     if (marketplace.workChain !== 0) throw new Error("Invalid configured Mainnet contract");
-    // A Marketplace must never share its account with an escrow, Vault,
-    // coordinator or treasury. Do not release an unbound or copied deployment.
+    // A Marketplace must never share its account with escrow, coordinator
+    // or treasury. Individual order Vault addresses are checked per order.
     const checkoutAllowed = releaseCheck &&
       !identityValues.some(value => Address.parse(value!).equals(marketplace)) &&
       await checkoutContractsConfigured(marketplace, apiKey);
