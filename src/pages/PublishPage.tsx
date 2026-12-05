@@ -285,7 +285,7 @@ export function PublishPage() {
     // against the existing production escrow. A new contract deployment cannot
     // be inferred from the GitHub source code.
     if (pending.asset.collection_authorized !== true ||
-        pending.asset.type !== "gift" ||
+        (pending.asset.type !== "username" && pending.asset.type !== "gift") ||
         !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
         !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) {
       setPublishError("当前商品不符合 V3 主网上架条件。未发送任何钱包交易。");
@@ -634,8 +634,8 @@ export function PublishPage() {
       if (selectedAsset.collection_authorized !== true) {
         throw new Error(t("This collection has not been approved for on-chain custody. Wallet discovery is not listing authorization.", "该集合尚未获得链上托管授权；钱包资产展示不代表允许上架。"));
       }
-      if (selectedAsset.type !== "gift") {
-        throw new Error(t("The new production escrow is deployed, but username and number custody require official collection and item-code authorization before listing.", "新版主网托管合约已部署，但用户名及号码仍须完成官方集合和 NFT 代码授权后才能上架。"));
+      if (selectedAsset.type !== "username" && selectedAsset.type !== "gift") {
+        throw new Error(t("This collection kind is not enabled for V3 Mainnet custody.", "当前 NFT 类型尚未开放 V3 主网托管。"));
       }
       await ensureAnonymousSession();
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
@@ -659,9 +659,9 @@ export function PublishPage() {
         throw new Error(t("Marketplace V2 Escrow and platform treasury must both be configured before listing.", "上架前必须完成 Marketplace V2 Escrow 和平台金库配置。"));
       }
 
-      // Only the existing deployed gift contract is eligible today.
-      // Future 1/2-kind support must use live contract capabilities, not a UI switch.
-      const kind = MarketplaceV2AssetKind.Gift;
+      // Official Telegram usernames are enabled on the deployed Escrow; numbers remain disabled.
+      // The server still checks the collection allowlist and on-chain custody registration.
+      const kind = selectedAsset.type === "username" ? MarketplaceV2AssetKind.Username : MarketplaceV2AssetKind.Gift;
       const productId = BigInt(state.next_product_id);
       const queryId = BigInt(state.next_query_id);
       const pending: PendingListing = {
@@ -1005,7 +1005,7 @@ export function PublishPage() {
                 type="button"
                 onClick={() => void handlePublish()}
                 disabled={publishing || Boolean(pendingListing) || !validPrice ||
-                  selectedAsset.collection_authorized !== true || selectedAsset.type !== "gift"}
+                  selectedAsset.collection_authorized !== true || (selectedAsset.type !== "username" && selectedAsset.type !== "gift")}
                 className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {publishing

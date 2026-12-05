@@ -141,10 +141,10 @@ export function AssetsPage() {
     // Do not send an NFT to a manually entered address. The production
     // listing page obtains the live Marketplace/Escrow binding and requires
     // an authenticated on-chain escrow registration before any transfer.
-    if (selected.type !== "gift" || selected.collection_authorized !== true) {
+    if (selected.collection_authorized !== true || (selected.type !== "username" && selected.type !== "gift")) {
       setNotice(t(
-        "The current V3 Mainnet escrow only supports verified collectible gifts. Username and number custody is not enabled.",
-        "当前 V3 主网托管仅支持已核验的收藏礼物，用户名及收藏号码暂不能托管。",
+        "Only enabled, verified username and gift collections may be listed. Collectible numbers are not yet enabled.",
+        "当前仅支持已授权的官方用户名和收藏礼物集合，收藏号码暂未开放。",
       ))
       return
     }
@@ -230,7 +230,7 @@ export function AssetsPage() {
                     <p className="mt-1 break-all text-[11px] text-zinc-500">{asset.address}</p>
                   </div>
                   <button type="button" onClick={() => openListing(asset)} className="w-full rounded-xl border border-[#228bdc] bg-[#228bdc] px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1978c2] hover:border-[#1978c2]">
-                    {(asset.type === "gift" && asset.collection_authorized === true) ? t("Sell", "出售") : t("View listing availability", "查看上架支持情况")}
+                    {(asset.collection_authorized === true && (asset.type === "username" || asset.type === "gift")) ? t("Sell", "出售") : t("View listing availability", "查看上架支持情况")}
                   </button>
                 </div>
               </article>
@@ -247,20 +247,20 @@ export function AssetsPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs text-sky-300">{typeLabel(selected.type)}</p>
-                <h2 id="asset-listing-title" className="mt-1 text-xl font-semibold text-white">{(selected.type === "gift" && selected.collection_authorized === true) ? t("Set sale price", "设置出售价格") : t("Listing not supported yet", "当前尚不支持上架")}</h2>
+                <h2 id="asset-listing-title" className="mt-1 text-xl font-semibold text-white">{(selected.collection_authorized === true && (selected.type === "username" || selected.type === "gift")) ? t("Set sale price", "设置出售价格") : t("Listing not supported yet", "当前尚不支持上架")}</h2>
                 <p className="mt-1 text-sm text-zinc-400">{selected.name}</p>
               </div>
               <button type="button" onClick={() => setMode(null)} aria-label="Close" className="rounded-full px-3 py-1 text-xl text-zinc-400 hover:bg-white/10">×</button>
             </div>
 
-            {(selected.type === "gift" && selected.collection_authorized === true) && (
+            {(selected.collection_authorized === true && (selected.type === "username" || selected.type === "gift")) && (
               <label className="block space-y-2 text-sm text-zinc-300">
                 <span>{t("Sale price", "出售价格")}</span>
                 <input inputMode="decimal" value={salePrice} onChange={(event) => setSalePrice(event.target.value)} placeholder="1.0" className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-white outline-none focus:border-sky-400" />
               </label>
             )}
 
-            {(selected.type === "gift" && selected.collection_authorized === true) ? (
+            {(selected.collection_authorized === true && (selected.type === "username" || selected.type === "gift")) ? (
               <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100">
                 <p className="font-semibold">{t("V3 Mainnet escrow listing", "V3 主网托管上架")}</p>
                 <p className="mt-2">{t(
@@ -282,7 +282,7 @@ export function AssetsPage() {
             {notice && <p className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-3 text-sm leading-5 text-sky-200">{notice}</p>}
             <div className="flex gap-3">
               <button type="button" onClick={() => setMode(null)} className="flex-1 rounded-full border border-white/15 px-4 py-3 text-sm text-zinc-300">{t("Cancel", "取消")}</button>
-              {(selected.type === "gift" && selected.collection_authorized === true) && <button type="button" onClick={submitListingIntent} className="flex-1 rounded-full bg-sky-500 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-400">{t("Continue to secure listing", "进入安全上架流程")}</button>}
+              {(selected.collection_authorized === true && (selected.type === "username" || selected.type === "gift")) && <button type="button" onClick={submitListingIntent} className="flex-1 rounded-full bg-sky-500 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-400">{t("Continue to secure listing", "进入安全上架流程")}</button>}
             </div>
           </section>
         </div>

@@ -8,10 +8,13 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 const TONCENTER_BASE = "https://toncenter.com/api/v2";
 const TONCENTER_V3_BASE = "https://toncenter.com/api/v3";
-const ALLOWED_FRAGMENT_ITEM_CODE_HASHES = new Set([
-  "8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32",
-  "30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251",
-]);
+const APPROVED_ITEM_CODE_HASHES: Record<string, ReadonlySet<string>> = {
+  username: new Set(["a7a2616a4d639a076c2f67e7cce0423fd2a1c2ee550ad651c1eda16ee13bcaca"]),
+  gift: new Set([
+    "8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32",
+    "30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251",
+  ]),
+};
 const UINT64_MAX = (1n << 64n) - 1n;
 
 const cors = (origin: string) => ({
@@ -248,15 +251,13 @@ Deno.serve(async (req: Request) => {
     const kind = kindMap[assetType];
     if (!kind) return reply({ success: false, error: "Unsupported Telegram NFT type" }, 400, origin);
 
-    // Escrow V2 currently enables only the two audited Fragment Gift Item Code
-    // hashes for kind=3. TeleMint username/phone-number code hashes have not
-    // yet been independently verified, so fail closed before any chain lookup
-    // or database write instead of allowing a misleading partial publish flow.
-    if (kind !== 3) {
+    // Official username item code and collection were pinned and authorized
+    // on Mainnet. Collectible numbers stay fail-closed until separately enabled.
+    if (kind !== 1 && kind !== 3) {
       return reply({
         success: false,
         code: "ASSET_KIND_NOT_ENABLED",
-        error: "Telegram usernames and collectible phone numbers are not enabled for escrow yet. Only verified Fragment gifts can be listed.",
+        error: "Only authorized official Telegram usernames and verified Fragment gifts can be listed.",
       }, 403, origin);
     }
 
@@ -398,7 +399,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const itemCodeHash = hashHex(nftItemData.code_hash);
-    if (!itemCodeHash || !ALLOWED_FRAGMENT_ITEM_CODE_HASHES.has(itemCodeHash)) {
+    if (!itemCodeHash || !APPROVED_ITEM_CODE_HASHES[assetType]?.has(itemCodeHash)) {
       return reply({ success: false, code: "NFT_ITEM_CODE_NOT_APPROVED", error: "This NFT Item code hash is not approved by the Marketplace V2 escrow contract." }, 403, origin);
     }
 
