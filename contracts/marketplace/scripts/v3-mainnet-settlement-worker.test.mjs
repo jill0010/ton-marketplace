@@ -680,3 +680,20 @@ test("S09 Mainnet submitter records unfinalized Vault status only after read-onl
    "vault_observed_unfinalized");
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 released Mainnet submitter rejects missing observer before any wallet attempt",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-no-observer-"));
+ try{
+  const executable=join(dir,"acton");
+  writeFileSync(executable,"#!/bin/sh\nexit 0\n",{mode:0o700});
+  chmodSync(executable,0o700);
+  const params={...config,mode:"mainnet-submit",owner:"0:"+"99".repeat(32),
+   vault:"0:"+"22".repeat(32)};
+  let calls=0;
+  assert.throws(()=>createMainnetSettlementSubmitter(dir,{
+   config:params,actonBinary:executable,authorizedSender:params.owner,
+   releaseApproved:true,executor:()=>{calls++;return "S09_MAINNET_VAULT_SETTLEMENT_OBSERVED";}
+  }),/requires configured Vault observer/);
+  assert.equal(calls,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
