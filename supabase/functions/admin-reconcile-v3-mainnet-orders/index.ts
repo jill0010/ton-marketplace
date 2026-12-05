@@ -77,6 +77,11 @@ Deno.serve(async req => {
     }
     const input = body as Record<string, unknown>;
     const scan = Object.keys(input).length === 1 && input.mode === "scan";
+    // Existing scoped operator endpoint also supplies exact observed order
+    // identities to the resident S09 producer. These are discovery facts,
+    // never chain finality, receipt proof or settlement authorization.
+    const discover = Object.keys(input).length === 1 &&
+      input.mode === "settlement_candidates";
     const progressFields = ["mode","network_global_id","marketplace_raw","chain_order_id",
       "vault_raw","statement_hash","stage"];
     const progress = input.mode === "settlement_progress" &&
@@ -84,8 +89,8 @@ Deno.serve(async req => {
       Object.keys(input).every(key => progressFields.includes(key));
     const single = Object.keys(input).length === 1 && typeof input.order_id === "string" &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.order_id);
-    if (!scan && !single && !progress) return response(origin, 400, { success: false, error: "Invalid request" });
-    if (scan || progress) {
+    if (!scan && !discover && !single && !progress) return response(origin, 400, { success: false, error: "Invalid request" });
+    if (scan || discover || progress) {
       if (origin !== "" || !await operatorTokenMatches(req.headers.get("x-v3-reconcile-token"),
           Deno.env.get("V3_MAINNET_RECONCILE_TOKEN"))) {
         return response(origin, 403, { success: false, error: "Scoped Mainnet operator required" });
@@ -104,6 +109,42 @@ Deno.serve(async req => {
     if (!/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured)) throw Error("Mainnet-friendly address required");
     if (!marketplace.startsWith("0:")) throw Error("Invalid Mainnet marketplace workchain");
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    if (discover) {
+      // Only chain-indexed payments may enter the local candidate discovery.
+      // No operator-controlled unsigned request can create a database order.
+      const { data: rows, error } = await admin
+        .from("marketplace_v3_mainnet_orders")
+        .select("chain_order_id,marketplace_raw,network_global_id,buyer_wallet_raw,payment_tx_hash,reserve_nano,payment_state,settlement_state")
+        .eq("network_global_id",-239).eq("marketplace_raw",marketplace)
+        .in("payment_state",["observed","finalized"])
+        .order("chain_order_id",{ascending:true}).limit(20);
+      if (error || !rows) throw Error("Mainnet indexed settlement orders unavailable");
+      const orders = rows.map(row => {
+        const exact = (value:unknown):string=>{
+          if(typeof value==="string" && /^(0|[1-9][0-9]*)$/.test(value))
+            return BigInt(value).toString(10);
+          if(typeof value==="number" && Number.isSafeInteger(value) && value>=0)
+            return String(value);
+          throw Error("Unsafe Mainnet indexed numeric identity");
+        };
+        const id=exact(row.chain_order_id),reserve=exact(row.reserve_nano);
+        if(!/^[1-9][0-9]{0,19}$/.test(id)||
+           BigInt(id)>0xffff_ffff_ffff_ffffn||
+           reserve!=="200000000"||
+           row.network_global_id!==-239||row.marketplace_raw!==marketplace||
+           typeof row.buyer_wallet_raw!=="string"||
+           !/^0:[a-f0-9]{64}$/.test(row.buyer_wallet_raw)||
+           typeof row.payment_tx_hash!=="string"||
+           !/^[a-f0-9]{64}$/.test(row.payment_tx_hash))
+          throw Error("Untrusted Mainnet settlement order index identity");
+        return {chainOrderId:id,marketplace,networkGlobalId:-239,
+          buyer:row.buyer_wallet_raw,paymentTxHash:row.payment_tx_hash,
+          paymentState:row.payment_state,
+          maySign:false,mayBroadcast:false};
+      });
+      return response(origin,200,{success:true,networkGlobalId:-239,
+        marketplace,orders,maySign:false,mayBroadcast:false});
+    }
     if (progress) {
       // A 3/3-signature worker report can establish only local preparation
       // progress, never a chain payment, NFT delivery, settlement or finality.
