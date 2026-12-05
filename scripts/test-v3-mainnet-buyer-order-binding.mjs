@@ -178,6 +178,22 @@ test("S09 buyer completion only follows a consistent finalized order projection"
  assert.match(page,/mirror\.settlement_state === "finalized"/);
 });
 
+test("S09 customer completion requires independently finalized buyer refund and payout receipts",()=>{
+ assert.match(edge,/if \(completed\) \{/);
+ assert.match(edge,/V3_MAINNET_TREASURY_ADDRESS/);
+ assert.match(edge,/\.from\("marketplace_v3_mainnet_receipts"\)/);
+ assert.match(edge,/\.eq\("order_id", String\(data\.id\)\)/);
+ for(const kind of ["payment_inbound","nft_delivery","reserve_refund_receipt","seller_payout","platform_payout"])
+  assert.ok(edge.includes('["'+kind+'",'),"Missing finality receipt: "+kind);
+ assert.match(edge,/receipt\.recipient_finalized !== true/);
+ assert.match(edge,/receipt\.tx_success !== true/);
+ assert.match(edge,/receipt\.tx_hash !== data\.payment_tx_hash/);
+ assert.match(edge,/receipt\.tx_hash !== data\.nft_delivery_tx_hash/);
+ assert.match(edge,/Missing or ambiguous Mainnet finality receipt/);
+ assert.match(edge,/uniqueTransactions\.has\(tx\)/);
+ assert.doesNotMatch(edge,/\.update\(\{\s*settlement_state: "finalized"/);
+});
+
 test("S09 buyer rejects server-versus-client Mainnet completion disagreement",()=>{
  assert.match(page,/typeof mirror\.completed === "boolean"/);
  assert.match(page,/const fullyFinalized = mirror\.payment_state === "finalized"/);
