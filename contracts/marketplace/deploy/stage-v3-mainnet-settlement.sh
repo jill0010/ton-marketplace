@@ -107,6 +107,12 @@ for unit in relay settlement; do
 done
 chown root:ton-v3-mainnet-settlement /etc/ton-v3-mainnet-settlement/config.json
 chmod 0640 /etc/ton-v3-mainnet-settlement/config.json
+# The relay reads its pinned public keys as an unprivileged systemd user.
+# Its loader requires mode 0600: root ownership would prevent it reading
+# the file, while 0640 would be rejected by the private-file check.
+# Keep the token files separately root-managed; never put signer seeds here.
+chown ton-v3-mainnet-relay:ton-v3-mainnet-relay /etc/ton-v3-mainnet-relay/public-keys.json
+chmod 0600 /etc/ton-v3-mainnet-relay/public-keys.json
 systemctl daemon-reload
 echo "S09 production relay and assembly units staged. Neither is enabled or running."
 echo "Pin distinct Mainnet Marketplace, owner wallet and Vault raw addresses in config.json; the submission adapter checks all three before any transaction."
