@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync,rmSync,writeFileSync,symlinkSync,mkdirSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {prepareMainnetReviewTask,enqueueMainnetReviewTask,processMainnetSettlementInbox}
+import {prepareMainnetReviewTask,enqueueMainnetReviewTask,processMainnetSettlementInbox,enqueueIndexedMainnetOrders}
  from "./v3-mainnet-settlement-task-generator.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 
@@ -133,6 +133,51 @@ test("S09 bound order distributes fresh Mainnet Vault evidence to all three sign
   assert.equal(copies.every(item=>!Object.hasOwn(item.receipt,"account")),true);
   assert.equal(copies.every(item=>item.maySign!==true&&item.mayBroadcast!==true),true);
  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("S09 real indexed order identity feeds only an independently pinned proof-backed candidate",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"v3-mainnet-indexed-order-"));
+ try{
+  const task=prepareMainnetReviewTask({fields,expected,config,now});
+  writeFileSync(join(dir,"2.json"),JSON.stringify({
+   schemaVersion:1,networkGlobalId:-239,
+   statementHash:task.statementHash,statementBoc:task.statementBoc
+  }),{mode:0o600});
+  const policy={networkGlobalId:-239,mode:"mainnet-order-task-producer",
+   marketplace,epoch:1,orders:{"2":expected}};
+  const reply={success:true,networkGlobalId:-239,marketplace,maySign:false,
+   mayBroadcast:false,orders:[{chainOrderId:"2",networkGlobalId:-239,
+    marketplace,buyer:fields.buyer,paymentTxHash:"aa".repeat(32),
+    paymentState:"observed",maySign:false,mayBroadcast:false}]};
+  let submitted=0;
+  const run=payload=>enqueueIndexedMainnetOrders({
+   endpoint:"https://example.supabase.co/functions/v1/admin-reconcile-v3-mainnet-orders",
+   anonKey:"a".repeat(32),operatorToken:"b".repeat(48),
+   policy,config,token,resolveOrderVault:resolver,
+   evidenceDirectory:dir,evidenceDestinations:[dir],now,
+   fetcher:async (url,options)=>{
+    assert.equal(new URL(url).hostname,"example.supabase.co");
+    assert.deepEqual(JSON.parse(options.body),{mode:"settlement_candidates"});
+    assert.equal(options.headers["x-v3-reconcile-token"],"b".repeat(48));
+    return {ok:true,json:async()=>payload};
+   },
+   enqueue:async args=>{
+    submitted++;
+    assert.equal(args.fields.orderId,"2");
+    assert.equal(args.fields.expiresAt,fields.expiresAt);
+    assert.equal(args.evidence.statementHash,task.statementHash);
+    return {orderId:"2",networkGlobalId:-239,id:task.statementHash,
+     duplicate:false,maySign:false,mayBroadcast:false};
+   }
+  });
+  const first=await run(reply);
+  assert.deepEqual(first,[{orderId:"2",queued:true,duplicate:false}]);
+  assert.equal(submitted,1);
+  const forged=await run({...reply,orders:[{...reply.orders[0],buyer:"0:"+"ff".repeat(32)}]});
+  assert.equal(forged[0].queued,false);
+  assert.equal(submitted,1);
+  await assert.rejects(run({...reply,mayBroadcast:true}),/Untrusted Mainnet indexed order list/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
 test("S09 Mainnet producer prioritizes numeric chain order IDs",async()=>{
