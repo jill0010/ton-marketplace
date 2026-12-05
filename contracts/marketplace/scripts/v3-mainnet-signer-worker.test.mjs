@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {buildV3SettlementStatement} from "./v3-settlement-statement.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
-import {inspectMainnetSignerTask,reviewMainnetSignerTask,pollMainnetSignerOnce,readPrivateMainnetSignerConfig,submitVerifiedMainnetSignerPacket,assertMainnetSignerRuntimeReady}
+import {inspectMainnetSignerTask,reviewMainnetSignerTask,pollMainnetSignerOnce,readPrivateMainnetSignerConfig,submitVerifiedMainnetSignerPacket,assertMainnetSignerRuntimeReady,readPrivateMainnetSignerSeed}
  from "./v3-mainnet-signer-worker.mjs";
 
 const now=1796100000;
@@ -247,4 +247,25 @@ test("S09 VPS runtime never silently enables Mainnet signing without native fina
   mode:"mainnet-signing"}),/MAINNET_SIGNER_NATIVE_PROOF_VERIFIER_NOT_CONFIGURED/);
  assert.throws(()=>assertMainnetSignerRuntimeReady({...config,
   networkGlobalId:-3}),/Invalid Mainnet signer runtime identity/);
+});
+
+test("S09 production signer key is never read unless full release and proof runtime are staged",()=>{
+ const signed={...config,mode:"mainnet-signing"};
+ assert.throws(()=>assertMainnetSignerRuntimeReady(signed,{verifierReady:true,
+  privateKeyReady:true}),/MAINNET_SIGNER_NATIVE_PROOF_VERIFIER_NOT_CONFIGURED/);
+ assert.deepEqual(assertMainnetSignerRuntimeReady(signed,{
+  verifierReady:true,privateKeyReady:true,releaseApproved:true
+ }),{networkGlobalId:-239,mode:"mainnet-signing",signingEnabled:true,
+  maySign:false,mayBroadcast:false});
+ const directory=mkdtempSync(join(tmpdir(),"mainnet-signer-seed-"));
+ try{
+  const file=join(directory,"seed.hex");
+  writeFileSync(file,"ab".repeat(32)+"\n",{mode:0o600});
+  assert.equal(readPrivateMainnetSignerSeed(file),"ab".repeat(32));
+  chmodSync(file,0o644);
+  assert.throws(()=>readPrivateMainnetSignerSeed(file),/unsafe permissions/);
+  chmodSync(file,0o600);
+  writeFileSync(file,"INVALID PRIVATE KEY",{mode:0o600});
+  assert.throws(()=>readPrivateMainnetSignerSeed(file),/unsafe permissions/);
+ }finally{rmSync(directory,{recursive:true,force:true});}
 });
