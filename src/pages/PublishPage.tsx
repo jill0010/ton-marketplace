@@ -456,69 +456,7 @@ export function PublishPage() {
             ));
           }
 
-          const kind = current.asset.type === "username"
-            ? MarketplaceV2AssetKind.Username
-            : current.asset.type === "phone_number"
-            ? MarketplaceV2AssetKind.PhoneNumber
-            : MarketplaceV2AssetKind.Gift;
-          const retryPayload = buildPublishProductV2Payload({
-            expectedProductId: BigInt(current.productId),
-            queryId: BigInt(current.queryId),
-            nftItem: current.asset.address,
-            collection: current.asset.collection_address,
-            itemIndex: BigInt(current.asset.item_index),
-            kind,
-            priceTon: current.price,
-          });
-          current = { ...current, publishAttemptedAt: Date.now() };
-          persistPendingListing(current);
-          await tonConnectUI.sendTransaction({
-            validUntil: Math.floor(Date.now() / 1000) + 300,
-            network: "-239",
-            from: current.sellerWallet,
-            messages: [{
-              address: current.marketplaceAddress,
-              amount: MARKETPLACE_V2_LISTING_MESSAGE_VALUE.toString(),
-              payload: retryPayload,
-            }],
-          });
-
-          for (let attempt = 0; attempt < 40; attempt += 1) {
-            assertActive();
-            const { data, error } = await anonymousSupabase.functions.invoke(
-              "marketplace-v2-state",
-              {
-                body: {
-                  action: "escrow-registration",
-                  query_id: current.queryId,
-                  product_id: current.productId,
-                  wallet_address: current.sellerWallet,
-                  item_address: current.asset.address,
-                  collection_address: current.asset.collection_address,
-                  item_index: current.asset.item_index,
-                  kind: current.asset.type,
-                },
-              },
-            );
-            if (data?.record_matches === false) {
-              throw new Error("Escrow query ID 已被其他商品占用，已阻止 NFT 转移。");
-            }
-            if (data?.success === true && data.registered === true &&
-                typeof data.escrow_id === "string" && data.record_status === 1) {
-              registration = { escrowId: data.escrow_id, status: data.record_status };
-              break;
-            }
-            if (data?.listing_enabled !== true) {
-              throw new Error("Marketplace V2 上架功能已暂停，已阻止 NFT 转移。");
-            }
-            if (data?.success === true && data.registered === true &&
-                typeof data.escrow_id === "string" && data.record_status === 0) {
-              registration = { escrowId: data.escrow_id, status: data.record_status };
-              break;
-            }
-            if (error && attempt === 39) throw new Error(error.message);
-            await new Promise((resolve) => window.setTimeout(resolve, 1500));
-          }
+          throw new Error("链上登记未出现。为避免重复扣费，禁止自动重发 0.2 TON。请保留原记录并联系管理员核对交易。");
         }
 
         if (!registration) {
@@ -574,44 +512,10 @@ export function PublishPage() {
             throw new Error("Marketplace V2 上架开关已关闭。NFT 仍在卖家钱包中，未执行转移。");
           }
           current = { ...current, escrowId: preflight.escrow_id };
-          if (current.transferAttemptedAt) {
-            const remaining = 30000 - (Date.now() - current.transferAttemptedAt);
-            if (remaining > 0) await new Promise((resolve) => window.setTimeout(resolve, remaining));
-          }
-          assertActive();
-
-          const { data: owned, error: ownedError } = await anonymousSupabase.functions.invoke(
-            "nft-wallet-assets",
-            { body: { wallet_address: current.sellerWallet } },
-          );
-          assertActive();
-          if (ownedError || owned?.success !== true || !Array.isArray(owned.items)) {
-            throw new Error("无法重新确认 NFT 当前持有人，已停止转移。");
-          }
-
-          const stillOwned = owned.items.some(
-            (item: NftAsset) => item.address === current.asset.address,
-          );
-          if (stillOwned) {
-            current = { ...current, transferAttemptedAt: Date.now() };
-            persistPendingListing(current);
-            setListingMessage(t("Escrow registration matches this NFT. Confirm the NFT transfer in your TON mainnet wallet…", "托管登记与此 NFT 完全匹配。请在 TON 主网钱包中确认 NFT 转移……"));
-            await tonConnectUI.sendTransaction({
-              validUntil: Math.floor(Date.now() / 1000) + 300,
-              network: "-239",
-              from: current.sellerWallet,
-              messages: [{
-                address: current.asset.address,
-                amount: MARKETPLACE_V2_NFT_TRANSFER_MESSAGE_VALUE.toString(),
-                payload: buildNftEscrowTransferPayload(
-                  BigInt(current.queryId),
-                  current.escrowAddress,
-                  current.sellerWallet,
-                ),
-              }],
-            });
-          }
-
+          // A verified escrow record is not permission to put a valuable NFT
+          // on a public, unrestricted Marketplace. Do not automatically send
+          // the 0.2 TON NFT transfer from any recovery path.
+          throw new Error("原 Escrow 登记已确认，但当前主网合约没有已验证的指定买家限制。为防 NFT 被抢购，已禁止自动转入托管。");
           current = { ...current, step: "sync" };
           persistPendingListing(current);
         } else {
