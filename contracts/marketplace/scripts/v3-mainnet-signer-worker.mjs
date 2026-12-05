@@ -211,6 +211,18 @@ export async function pollMainnetSignerOnce({
   signed:results.filter(r=>r.signed===true).length,
   results,maySign:false,mayBroadcast:false});
 }
+// This preflight is shared by CLI startup and regression checks. It prevents
+// an unconnected native verifier from being mistaken for a working Mainnet
+// signing daemon. No private key or relay task may be read before it passes.
+export function assertMainnetSignerRuntimeReady(config){
+ if(config?.networkGlobalId!==-239||
+    !["mainnet-review-only","mainnet-signing"].includes(config?.mode))
+  throw Error("Invalid Mainnet signer runtime identity");
+ assertMainnetSignerRuntimeReady(config);
+ return Object.freeze({networkGlobalId:-239,mode:config.mode,
+  signingEnabled:false,maySign:false,mayBroadcast:false});
+}
+
 export function readPrivateMainnetSignerConfig(path){
  if(typeof path!=="string"||!isAbsolute(path)||/testnet/i.test(path))
   throw Error("Isolated Mainnet signer configuration path required");
