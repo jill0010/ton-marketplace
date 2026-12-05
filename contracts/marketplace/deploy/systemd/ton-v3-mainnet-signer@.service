@@ -8,6 +8,7 @@ ConditionPathExists=/etc/ton-v3-mainnet-signer-%i/ready
 Type=simple
 User=ton-v3-mainnet-signer-%i
 Group=ton-v3-mainnet-signer-%i
+SupplementaryGroups=ton-v3-mainnet-settlement
 WorkingDirectory=/opt/ton-marketplace
 Environment=NODE_ENV=production
 EnvironmentFile=/etc/ton-v3-mainnet-signer-%i/runtime.env
