@@ -153,7 +153,7 @@ test("S09 Mainnet signer relays only independently authenticated 3/3 proof-bound
  };
  const result=await submitVerifiedMainnetSignerPacket({
   task,config:signingConfig,policy:signingPolicy,index:0,
-  token:"t".repeat(48),resolveOrderVault:resolver,now,
+  token:"t".repeat(48),resolveOrderVault:resolver,now,currentTime:()=>now,
   verifyMainnetEvidence:proof,loadSeed:async()=>{keyReads++;return seed;},
   fetcher
  });
@@ -172,7 +172,7 @@ test("S09 Mainnet signer refuses private key access until complete exact chain e
  const signingPolicy={...policy,mode:"mainnet-order-signing"};
  let keyReads=0,packets=0;
  const options={task,config:signingConfig,policy:signingPolicy,index:0,
-  token:"t".repeat(48),resolveOrderVault:resolver,now,
+  token:"t".repeat(48),resolveOrderVault:resolver,now,currentTime:()=>now,
   loadSeed:async()=>{keyReads++;return seed;},
   fetcher:async()=>{packets++;throw Error("packet must not be sent");}
  };
@@ -192,6 +192,13 @@ test("S09 Mainnet signer refuses private key access until complete exact chain e
    statementReceiptsBound:true,actionPreimageVerified:true,
    maySign:false,mayBroadcast:false})
  }),/authenticated evidence mismatch/);
+ await assert.rejects(submitVerifiedMainnetSignerPacket({
+  ...options,currentTime:()=>now+600,
+  verifyMainnetEvidence:async expected=>({...expected,
+   masterchainProofVerified:true,shardTransactionIncluded:true,
+   currentVaultStateAuthenticated:true,statementReceiptsBound:true,
+   actionPreimageVerified:true,maySign:false,mayBroadcast:false})
+ }),/Statement outside short testnet validity window|expired before key access/);
  await assert.rejects(submitVerifiedMainnetSignerPacket({
   ...options,config:config,policy
  }),/requires independent authenticated proof/);
@@ -217,7 +224,7 @@ test("S09 resident Mainnet signer poll sends one verified packet for its exact p
  };
  const result=await pollMainnetSignerOnce({
   index:0,config:signingConfig,policy:signingPolicy,token:"t".repeat(48),
-  resolveOrderVault:resolver,now,fetcher,
+  resolveOrderVault:resolver,now,currentTime:()=>now,fetcher,
   verifyMainnetEvidence:async fact=>({...fact,
    masterchainProofVerified:true,shardTransactionIncluded:true,
    currentVaultStateAuthenticated:true,statementReceiptsBound:true,
