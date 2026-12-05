@@ -10,6 +10,8 @@ import {isAbsolute} from "node:path";
 import {Cell} from "@ton/core";
 import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
+import {verifyNetworkShardDescriptor} from "./v3-testnet-mc-shard-descriptor.mjs";
+import {verifyExactTransactionInBlock} from "./v3-testnet-block-inclusion.mjs";
 
 // Binary SHA-256 already pinned and exercised in S08 on Debian Linux x64.
 const LITE_CLIENT_SHA256="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
@@ -96,6 +98,46 @@ export function verifyMainnetMasterchainAnchor({
   ...target,checkpointBlock:policy.checkpointBlock,
   masterchainProofVerified:true,
   shardDescriptorVerified:false,transactionInclusionVerified:false,
+  currentVaultStateAuthenticated:false,statementReceiptsBound:false,
+  maySign:false,mayBroadcast:false
+ });
+}
+
+// End-to-end structural path for ONE exact Mainnet transaction:
+// trusted checkpoint --Lite Client blkproofchain--> authenticated MC BOC
+// --ShardHashes descriptor--> shard BOC --HashmapAug--> transaction Cell.
+// Independent current Vault state and statement message bindings are still
+// required before either signer or settlement submitter can approve funds.
+export function verifyMainnetAnchoredTransaction({
+ binary,config,masterchainBlock,masterchainBytes,
+ shardBlock,shardBytes,account,transactionLt,transactionHash,serverIndex=0
+}={}){
+ if(typeof account!=="string"||!/^0:[a-f0-9]{64}$/.test(account)||
+    typeof transactionLt!=="string"||
+    typeof transactionHash!=="string"||
+    !Buffer.isBuffer(shardBytes))
+  throw Error("Exact pinned Mainnet transaction BOC identity required");
+ const masterchain=verifyMainnetMasterchainAnchor({
+  binary,config,masterchainBlock,masterchainBytes,serverIndex
+ });
+ const descriptor=verifyNetworkShardDescriptor(
+  masterchainBytes,masterchain.masterchainBlock,shardBlock,account,-239
+ );
+ if(descriptor.exactDescriptorMatched!==true||
+    descriptor.matchedAccount!==account)
+  throw Error("Mainnet shard block not bound to authenticated Masterchain");
+ const transaction=verifyExactTransactionInBlock(shardBytes,{
+  networkGlobalId:-239,shardBlock,account,lt:transactionLt,hash:transactionHash
+ });
+ if(transaction.networkGlobalId!==-239||
+    transaction.transactionIncludedInExactBlock!==true||
+    transaction.transactionCellIdentityMatches!==true)
+  throw Error("Mainnet transaction not present in anchored shard block");
+ return Object.freeze({
+  networkGlobalId:-239,masterchainBlock:masterchain.masterchainBlock,
+  shardBlock,account,transactionLt,transactionHash,
+  masterchainProofVerified:true,exactShardDescriptorVerified:true,
+  exactTransactionIncluded:true,
   currentVaultStateAuthenticated:false,statementReceiptsBound:false,
   maySign:false,mayBroadcast:false
  });
