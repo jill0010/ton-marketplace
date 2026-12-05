@@ -1,0 +1,141 @@
+// S09 mainnet order producer: reuse the existing resident assembly worker.
+// Input facts come from a separately pinned operator order policy, never
+// from the relay or a customer's unsigned request. This only enqueues tasks;
+// each validator must independently authenticate chain evidence before signing.
+import {readFileSync,readdirSync,lstatSync} from "node:fs";
+import {resolve,isAbsolute} from "node:path";
+import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {prepareIndependentSettlement} from "./v3-independent-settlement.mjs";
+
+const RAW=/^0:[0-9a-f]{64}$/;
+const HASH=/^[0-9a-f]{64}$/;
+const ORDER=/^[1-9][0-9]{0,19}$/;
+const UINT64=0xffff_ffff_ffff_ffffn;
+const pinnedFields=["marketplace","vault","buyer","orderId","principal","operationId",
+ "queryId","epoch","dispatchTemplateHash","dispatchTransactionHash",
+ "dispatchMessageHash","receiptTransactionHash","receiptMessageHash"];
+const hashes=["dispatchTemplateHash","dispatchTransactionHash","dispatchMessageHash",
+ "receiptTransactionHash","receiptMessageHash"];
+
+export function prepareMainnetReviewTask({fields,expected,config,now=Math.floor(Date.now()/1000)}={}){
+ if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only"||
+    !RAW.test(config.marketplace??"")||!Number.isSafeInteger(config.epoch)||config.epoch<1)
+  throw Error("Mainnet Marketplace and verifier epoch must be pinned");
+ if(expected?.networkGlobalId!==-239||expected?.schemaVersion!==2||
+    fields?.networkGlobalId!==-239||fields?.schemaVersion!==2||
+    !RAW.test(expected.marketplace??"")||expected.marketplace!==config.marketplace||
+    !RAW.test(expected.vault??"")||!RAW.test(expected.buyer??"")||
+    !ORDER.test(String(expected.orderId??""))||
+    BigInt(expected.orderId)>UINT64||
+    expected.principal!=="200000000"||
+    !Number.isSafeInteger(expected.epoch)||expected.epoch!==config.epoch||
+    !Number.isSafeInteger(expected.minMasterchainSeqno)||expected.minMasterchainSeqno<1)
+  throw Error("Missing independently pinned Mainnet order and reserve policy");
+ for(const field of hashes)
+  if(!HASH.test(expected[field]??"")||/^0+$/.test(expected[field]))
+   throw Error("Missing pinned Mainnet receipt commitment: "+field);
+ for(const field of ["operationId","queryId"])
+  if(!ORDER.test(String(expected[field]??""))||BigInt(expected[field])>UINT64)
+   throw Error("Invalid pinned Mainnet "+field);
+ if(!Number.isSafeInteger(now)||now<1||
+    !ORDER.test(String(fields.expiresAt??""))||
+    BigInt(fields.expiresAt)<=BigInt(now+120)||
+    BigInt(fields.expiresAt)>BigInt(now+900))
+  throw Error("Mainnet unsigned candidate needs a fresh bounded expiry");
+ const prepared=prepareIndependentSettlement(fields);
+ const statement=inspectNetworkStatementBoc(prepared.statementBoc,-239,now);
+ if(statement.schemaVersion!==2||statement.epoch!==config.epoch)
+  throw Error("Mainnet statement epoch or schema mismatch");
+ for(const field of pinnedFields)
+  if(String(expected[field])!==String(statement[field]))
+   throw Error("Mainnet candidate differs from pinned order: "+field);
+ if(statement.masterchainSeqno<expected.minMasterchainSeqno)
+  throw Error("Mainnet receipt anchor below pinned Masterchain minimum");
+ return Object.freeze({networkGlobalId:-239,statementBoc:prepared.statementBoc,
+  statementHash:statement.statementHash,marketplace:statement.marketplace,
+  vault:statement.vault,orderId:statement.orderId,expiresAt:statement.expiresAt,
+  maySign:false,mayBroadcast:false});
+}
+
+export async function enqueueMainnetReviewTask({
+ fields,expected,config,token,resolveOrderVault,now=Math.floor(Date.now()/1000),
+ fetcher=fetch
+}={}){
+ if(typeof token!=="string"||token.length<32||token.length>256||token.startsWith("REPLACE_"))
+  throw Error("Configured Mainnet relay admin token required");
+ if(typeof resolveOrderVault!=="function"||typeof fetcher!=="function")
+  throw Error("Mainnet order Vault resolver and relay connection required");
+ const task=prepareMainnetReviewTask({fields,expected,config,now});
+ const identity=Object.freeze({networkGlobalId:-239,marketplace:task.marketplace,
+  vault:task.vault,orderId:task.orderId});
+ const bound=await resolveOrderVault(identity);
+ if(bound?.matched!==true||bound.networkGlobalId!==-239||
+    bound.marketplace!==task.marketplace||bound.vault!==task.vault||
+    bound.orderId!==task.orderId)
+  throw Error("Mainnet order Vault not corroborated on Marketplace");
+ const response=await fetcher("http://127.0.0.1:8788/tasks",{
+  method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},
+  body:JSON.stringify({statementBoc:task.statementBoc,statementHash:task.statementHash}),
+  redirect:"error",signal:AbortSignal.timeout(10000)
+ });
+ if(!response||typeof response.status!=="number")
+  throw Error("Invalid Mainnet relay response");
+ let reply;
+ try{reply=await response.json();}catch{throw Error("Mainnet relay response is not JSON");}
+ if(response.status===400&&reply?.error==="duplicate task")
+  return Object.freeze({orderId:task.orderId,id:task.statementHash,duplicate:true,
+   networkGlobalId:-239,maySign:false,mayBroadcast:false});
+ if(response.status!==201||reply?.id!==task.statementHash)
+  throw Error("Mainnet relay rejected or mismatched order task");
+ return Object.freeze({orderId:task.orderId,id:task.statementHash,duplicate:false,
+  networkGlobalId:-239,maySign:false,mayBroadcast:false});
+}
+
+// Called by the existing resident Mainnet assembly process when an operator
+// has configured an order policy and deposited immutable receipt candidates.
+// The inbox cannot change the policy or trigger signing/broadcasting.
+export async function processMainnetSettlementInbox({
+ inbox,policy,config,token,resolveOrderVault,enqueue=enqueueMainnetReviewTask,
+ now=Math.floor(Date.now()/1000)
+}={}){
+ if(typeof inbox!=="string"||!isAbsolute(inbox)||/testnet/i.test(inbox))
+  throw Error("Isolated Mainnet producer inbox required");
+ const stat=lstatSync(inbox);
+ if(!stat.isDirectory()||stat.isSymbolicLink()||(stat.mode&0o022)!==0)
+  throw Error("Mainnet producer inbox must be a private real directory");
+ if(policy?.networkGlobalId!==-239||policy.mode!=="mainnet-order-task-producer"||
+    policy.marketplace!==config?.marketplace||policy.epoch!==config.epoch||
+    !policy.orders||typeof policy.orders!=="object"||Array.isArray(policy.orders))
+  throw Error("Pinned Mainnet producer policy required");
+ if(typeof token!=="string"||token.length<32||typeof resolveOrderVault!=="function")
+  throw Error("Mainnet producer relay and chain resolver required");
+ const names=readdirSync(inbox,{withFileTypes:true})
+  .filter(entry=>entry.isFile()&&ORDER.test(entry.name.replace(/\\.json$/,""))&&entry.name.endsWith(".json"))
+  .map(entry=>entry.name).sort();
+ if(names.length>100)throw Error("Mainnet producer inbox too large");
+ const results=[];
+ for(const name of names){
+  const orderId=name.slice(0,-5);
+  try{
+   if(!Object.hasOwn(policy.orders,orderId))throw Error("Mainnet order not pinned in producer policy");
+   const path=resolve(inbox,name);
+   const file=lstatSync(path);
+   if(!file.isFile()||file.isSymbolicLink()||(file.mode&0o022)!==0||
+      file.size<2||file.size>65536)throw Error("Unsafe Mainnet order candidate");
+   const candidate=JSON.parse(readFileSync(path,"utf8"));
+   if(candidate?.kind!=="mainnet-settlement-candidate/v1"||
+      String(candidate.fields?.orderId)!==orderId)
+    throw Error("Mainnet candidate order identity mismatch");
+   const item=await enqueue({fields:candidate.fields,expected:policy.orders[orderId],
+    config,token,resolveOrderVault,now});
+   if(item.orderId!==orderId||item.networkGlobalId!==-239||
+      item.maySign!==false||item.mayBroadcast!==false||
+      !HASH.test(item.id??""))
+    throw Error("Unexpected Mainnet unsigned producer result");
+   results.push({orderId,queued:true,duplicate:item.duplicate===true});
+  }catch(error){
+   results.push({orderId,queued:false,error:error.message});
+  }
+ }
+ return results;
+}
