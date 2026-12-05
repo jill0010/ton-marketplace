@@ -89,6 +89,8 @@ for(const [key,placeholder] of [
 }
 if(updated){
   const tmp=path+'.staged-'+process.pid;
+  // The stage script restores root:service-group ownership after replacement.
+  // Keep staging and atomically replaced files private until then.
   writeFileSync(tmp,JSON.stringify(config,null,2)+'\n',{flag:'wx',mode:0o640});
   renameSync(tmp,path);
   console.log('Added missing owner/Vault fields to the existing Mainnet staging config; pin real addresses before production release.');
