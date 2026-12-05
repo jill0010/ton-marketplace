@@ -10,6 +10,7 @@ on:
     paths:
       - "contracts/**"
       - "supabase/functions/publish-nft-product/**"
+      - "supabase/functions/v3-mainnet-settlement-sign/**"
       - ".github/workflows/contracts.yml"
       - ".github/workflows/deploy-marketplace-v2-mainnet.yml"
   pull_request:
@@ -19,6 +20,7 @@ on:
     paths:
       - "contracts/**"
       - "supabase/functions/publish-nft-product/**"
+      - "supabase/functions/v3-mainnet-settlement-sign/**"
       - ".github/workflows/contracts.yml"
   workflow_dispatch:
 
@@ -78,7 +80,16 @@ jobs:
         working-directory: .
         run: npm ci --ignore-scripts
       - name: Test S09 Mainnet order producer, signer review and 3/3 assembly (no signing or broadcast)
-        run: node --test scripts/v3-mainnet-settlement-task-generator.test.mjs scripts/v3-mainnet-signer-worker.test.mjs scripts/v3-mainnet-settlement-worker.test.mjs scripts/v3-testnet-block-inclusion.test.mjs scripts/v3-testnet-mc-shard-descriptor.test.mjs scripts/v3-mainnet-masterchain-proof.test.mjs scripts/v3-testnet-vault-state.test.mjs scripts/v3-testnet-shard-block-vault-binding.test.mjs scripts/v3-testnet-shard-state-account-path.test.mjs
+        run: node --test scripts/v3-mainnet-settlement-task-generator.test.mjs scripts/v3-mainnet-signer-worker.test.mjs scripts/v3-mainnet-settlement-worker.test.mjs scripts/v3-mainnet-supabase-settlement-transport.test.mjs scripts/v3-testnet-block-inclusion.test.mjs scripts/v3-testnet-mc-shard-descriptor.test.mjs scripts/v3-mainnet-masterchain-proof.test.mjs scripts/v3-testnet-vault-state.test.mjs scripts/v3-testnet-shard-block-vault-binding.test.mjs scripts/v3-testnet-shard-state-account-path.test.mjs
+
+      - name: Setup Deno for S09 Edge Function runtime check (no secrets)
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check S09 Supabase signer (no wallet or broadcast)
+        working-directory: .
+        run: deno check --config supabase/functions/deno.json supabase/functions/v3-mainnet-settlement-sign/index.ts
 
       - name: Test V3 settlement attestation ABI and Ed25519 quorum model (reference only)
         run: node --test experiments/v3-settlement-attestation.test.mjs
