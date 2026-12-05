@@ -109,6 +109,14 @@ export function inspectMainnetBuyerPaymentTraceCells({
  * Inputs are immutable facts retrieved from a separately indexed order;
  * proof packages are only evidence sources, never trusted boolean claims.
  */
+function verifiedMasterchainHeight(block) {
+ const match=typeof block==="string"?
+  block.match(/^\\(-1,[0-9a-fA-F]{16},([0-9]+)\\):/):null;
+ if(!match||!Number.isSafeInteger(Number(match[1]))||Number(match[1])<=0)
+  throw Error("Authenticated Mainnet masterchain block height missing");
+ return Number(match[1]);
+}
+
 export function verifyMainnetBuyerPaymentProof({
  buyer,marketplace,productId,queryId,priceNano,
  buyerTransactionHash,marketplaceTransactionHash,messageHash,
@@ -154,6 +162,9 @@ export function verifyMainnetBuyerPaymentProof({
  return Object.freeze({
   ...trace,buyerWalletRootVerified:true,marketplaceReceiptVerified:true,
   masterchainProofVerified:true,recipientFinalized:true,
+  // Retain exact independently authenticated Marketplace receipt location.
+  paymentTransactionLt:marketplaceVerified.transactionLt,
+  paymentMasterchainSeqno:verifiedMasterchainHeight(marketplaceVerified.masterchainBlock),
   // Payment only. Delivery, payout and refund still require separate proofs.
   nftDeliveryFinalized:false,reserveRefundFinalized:false,
   sellerPayoutFinalized:false,platformPayoutFinalized:false,
