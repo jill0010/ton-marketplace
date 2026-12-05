@@ -30,6 +30,15 @@ type ManualCheckout = {
   expiresAt: string
 }
 
+// Display helper only. Transaction amounts remain exact nanotons in the
+// original TON Connect envelope and are never rounded for wallet submission.
+function formatMainnetTon(nanotons: string): string {
+  if (!/^(0|[1-9][0-9]*)$/.test(nanotons)) return "—"
+  const amount = BigInt(nanotons)
+  const fractional = (amount % 1_000_000_000n).toString().padStart(9, "0").replace(/0+$/, "")
+  return (amount / 1_000_000_000n).toString() + (fractional ? "." + fractional : "")
+}
+
 export function ProductPage() {
   const { language, t } = useLanguage()
   const [tonConnectUI] = useTonConnectUI()
@@ -48,6 +57,9 @@ export function ProductPage() {
   const [v3PreflightMessage, setV3PreflightMessage] = useState("")
   const [v3MainnetOrderBusy, setV3MainnetOrderBusy] = useState(false)
   const [v3MainnetOrderMessage, setV3MainnetOrderMessage] = useState("")
+  const [v3MainnetOrderPhase, setV3MainnetOrderPhase] = useState<
+    "waiting" | "payment" | "delivery" | "settlement" | "completed" | "attention" | null
+  >(null)
   const [v3MainnetOrderWatching, setV3MainnetOrderWatching] = useState(false)
   const v3MainnetOrderInFlight = useRef(false)
   const v3MainnetRefresh = useRef<() => Promise<void>>(async () => {})
@@ -134,6 +146,7 @@ export function ProductPage() {
     setV3PreflightMessage("")
     setV3OrderMessage("")
     setV3MainnetOrderMessage("")
+    setV3MainnetOrderPhase(null)
     setV3MainnetOrderWatching(false)
     setV3MainnetQuoteMessage("")
     setV3MainnetPrepared(null)
@@ -938,6 +951,7 @@ export function ProductPage() {
       setV3MainnetQuoteMessage(t("Confirm this payment in your wallet.", "请在钱包内确认付款。"))
       await tonConnectUI.sendTransaction(request)
       setV3MainnetOrderWatching(true)
+      setV3MainnetOrderPhase("waiting")
       setV3MainnetQuoteMessage(t(
         "Wallet request submitted; on-chain payment and NFT delivery are not yet confirmed. Do not pay twice.",
         "钱包请求已提交，但链上付款和 NFT 交付尚未确认。请勿重复付款。"
@@ -989,6 +1003,7 @@ export function ProductPage() {
         const pendingKey = pendingMainnetPurchaseKey()
         const locallyPending = pendingKey !== null && window.localStorage.getItem(pendingKey) !== null
         setV3MainnetOrderWatching(locallyPending)
+        setV3MainnetOrderPhase(locallyPending ? "waiting" : null)
         setV3MainnetOrderMessage(locallyPending
           ? t("The previous Mainnet purchase attempt is awaiting chain indexing. Do not pay again; this page will keep checking.", "此前的主网购买请求仍待链上索引。请勿重复付款，此页面将继续查询。")
           : t("No on-chain order is recorded for this Mainnet listing. This read-only result does not authorize payment.", "主网链上尚无关联订单。本次只读查询不构成付款授权。"))
@@ -999,6 +1014,7 @@ export function ProductPage() {
       const buyerWallet = tonConnectUI.wallet
       if (!buyerWallet || buyerWallet.account.chain !== "-239") {
         setV3MainnetOrderWatching(false)
+        setV3MainnetOrderPhase(null)
         setV3MainnetOrderMessage(t(
           "Connect your Mainnet wallet to view the buyer-specific order progress.",
           "请连接主网钱包以查看与该买家对应的订单进度。"
@@ -1048,6 +1064,15 @@ export function ProductPage() {
           ))
         }
         completed = fullyFinalized
+        setV3MainnetOrderPhase(fullyFinalized ? "completed" :
+          ["rejected", "manual_review"].includes(mirror.payment_state) ||
+          ["bounced", "manual_review"].includes(mirror.nft_delivery_state) ||
+          mirror.reserve_state === "manual_review" ||
+          mirror.settlement_state === "manual_review" ? "attention" :
+          mirror.nft_delivery_state !== "finalized" ? 
+            (mirror.payment_state === "unverified" ? "waiting" : "delivery") :
+          mirror.settlement_state !== "finalized" ||
+          !["refunded", "settled"].includes(mirror.reserve_state) ? "settlement" : "payment")
         const payment = mirror.payment_state === "observed"
           ? t("Payment observed (not finalized)", "已观察到付款（尚未最终确认）")
           : mirror.payment_state === "finalized"
@@ -1080,6 +1105,7 @@ export function ProductPage() {
       if (locallyAttempted && !mirrorError && mirror?.success === true &&
           mirror.network === "mainnet" && mirror.found === false) {
         setV3MainnetOrderWatching(true)
+        setV3MainnetOrderPhase("waiting")
         setV3MainnetOrderMessage(t(
           "This listing has an on-chain order, but your buyer-specific record is not indexed yet. It may belong to another buyer or indexing may be delayed. Do not pay again; monitoring will continue.",
           "该商品已有链上订单，但暂未索引到当前买家。可能是其他买家下单，也可能是索引延迟。请勿重复付款，系统将继续查询。"
@@ -1091,6 +1117,7 @@ export function ProductPage() {
         // already submitted a request, keep its duplicate-payment lock and
         // monitor indexing; otherwise do not poll another buyer's order.
         setV3MainnetOrderWatching(locallyAttempted)
+        setV3MainnetOrderPhase(locallyAttempted ? "waiting" : null)
         setV3MainnetOrderMessage(locallyAttempted
           ? t("Your purchase attempt is not yet matched to the buyer order index. This chain order may belong to someone else; do not pay again. Continue checking your wallet history.",
               "此前的购买尝试尚未匹配到买家订单索引。链上订单可能属于其他买家，请勿重复付款，并核对钱包交易记录。")
@@ -1128,6 +1155,7 @@ export function ProductPage() {
     try {
       if (window.localStorage.getItem(key) === null) return
       setV3MainnetOrderWatching(true)
+      setV3MainnetOrderPhase("waiting")
       void v3MainnetRefresh.current()
     } catch {
       // Storage is optional, not payment authorization.
@@ -1395,10 +1423,10 @@ export function ProductPage() {
             {v3MainnetPrepared && (
               <div className="space-y-1 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-zinc-200">
                 <p>{t("Product", "商品")} #{v3MainnetPrepared.productId}</p>
-                <p>{t("Price", "售价")}: {v3MainnetPrepared.priceNano} nanotons</p>
-                <p>{t("Processing reserve", "执行预留金")}: {v3MainnetPrepared.reserveNano} nanotons</p>
-                <p className="font-semibold">{t("Total", "总额")}: {v3MainnetPrepared.totalNano} nanotons</p>
-                <p className="break-all">{t("Order query ID", "订单查询编号")}: {v3MainnetPrepared.queryId}</p>
+                <p>{t("Price", "售价")}: {formatMainnetTon(v3MainnetPrepared.priceNano)} TON</p>
+                <p>{t("Processing reserve", "执行预留金")}: {formatMainnetTon(v3MainnetPrepared.reserveNano)} TON</p>
+                <p className="font-semibold text-sky-200">{t("Total to send", "钱包需发送")}: {formatMainnetTon(v3MainnetPrepared.totalNano)} TON</p>
+                <p className="text-zinc-400">{t("Includes the separate execution reserve. A wallet request is not proof of payment or delivery.", "金额包含执行预留金；钱包提交请求不代表付款或交付已确认。")}</p>
                 <p>{t("Quote valid until", "报价有效期至")}: {new Date(v3MainnetPrepared.expiresAt * 1000).toLocaleString()}</p>
                 <p className="text-amber-200">{v3MainnetCheckoutEnabled
                   ? t("Confirm the current listing and amount before paying.", "付款前请核对商品和金额。")
@@ -1432,13 +1460,40 @@ export function ProductPage() {
           >
             {v3MainnetOrderBusy
               ? t("Reading Mainnet order…", "正在查询主网订单……")
-              : t("View V3 Mainnet order status (read only)", "查询 V3 主网订单（只读）")}
+              : t("View my purchase progress", "查看我的购买进度")}
           </button>
           {v3MainnetOrderWatching && (
             <p className="text-xs text-sky-300">{t(
               "Order status refreshes every 15 seconds while this page is open.",
               "页面打开期间，订单状态每 15 秒自动刷新。"
             )}</p>
+          )}
+          {v3MainnetOrderPhase && (
+            <div aria-label="Mainnet order progress" className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
+              <p className="mb-2 text-xs font-medium text-zinc-200">{t("Purchase progress (read only)", "购买进度（只读）")}</p>
+              <ol className="space-y-2 text-xs text-zinc-300">
+                {([
+                  ["waiting", t("Waiting for chain indexing", "等待链上确认订单")],
+                  ["payment", t("Payment confirmation", "付款确认")],
+                  ["delivery", t("NFT delivery confirmation", "NFT 交付确认")],
+                  ["settlement", t("Reserve and settlement confirmation", "预留金与结算确认")],
+                  ["completed", t("Order completed", "订单已完成")],
+                ] as const).map(([phase, label], index) => {
+                  const phases = ["waiting", "payment", "delivery", "settlement", "completed"]
+                  const currentIndex = phases.indexOf(v3MainnetOrderPhase)
+                  const active = v3MainnetOrderPhase === "attention" ? index === 0 : currentIndex >= index
+                  return <li key={phase} className={active ? "text-sky-200" : "text-zinc-500"}>
+                    <span className="mr-2">{active ? "●" : "○"}</span>{label}
+                  </li>
+                })}
+              </ol>
+              {v3MainnetOrderPhase === "attention" && (
+                <p className="mt-2 text-amber-200">{t("This order needs manual review. Do not make another payment.", "订单需人工核对，请勿再次付款。")}</p>
+              )}
+              {v3MainnetOrderPhase === "completed" && (
+                <p className="mt-2 text-emerald-300">{t("The order index reports all delivery and settlement phases finalized.", "订单索引显示交付与结算阶段均已最终确认。")}</p>
+              )}
+            </div>
           )}
           {v3MainnetOrderMessage && (
             <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
@@ -1453,25 +1508,29 @@ export function ProductPage() {
               )}
             </p>
           )}
-          <button type="button" onClick={() => void readV3TestnetCustodyBinding()} disabled={v3ReadBusy} className="w-full rounded-full border border-white/20 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
-            {v3ReadBusy ? "正在读取测试网链上状态…" : "读取 V3 测试网托管合约"}
-          </button>
-          {v3ReadMessage && <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">{v3ReadMessage}</p>}
-          <button type="button" onClick={() => void checkV3TestnetPurchasePrerequisites()} disabled={v3PreflightBusy} className="w-full rounded-full border border-sky-500/40 px-4 py-2.5 text-sm text-sky-200 hover:bg-sky-500/10 disabled:opacity-50">
-            {v3PreflightBusy ? "正在检查测试网购买条件…" : "检查 V3 测试网购买条件（不付款）"}
-          </button>
-          {v3PreflightMessage && <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">{v3PreflightMessage}</p>}
           {v3TestnetCheckoutEnabled && (
-            <button type="button" onClick={() => void checkV3TestnetPurchasePrerequisites(true)}
-              disabled={v3PreflightBusy || v3OrderBusy}
-              className="w-full rounded-full border border-amber-400/60 bg-amber-500/15 px-4 py-3 text-sm font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50">
-              {v3PreflightBusy ? "正在重新验证测试网购买条件…" : "使用测试网 TON 购买（需钱包确认）"}
-            </button>
+            <div className="space-y-2 border-t border-amber-500/20 pt-3">
+              <button type="button" onClick={() => void readV3TestnetCustodyBinding()} disabled={v3ReadBusy} className="w-full rounded-full border border-white/20 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
+                          {v3ReadBusy ? "正在读取测试网链上状态…" : "读取 V3 测试网托管合约"}
+                        </button>
+                        {v3ReadMessage && <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">{v3ReadMessage}</p>}
+                        <button type="button" onClick={() => void checkV3TestnetPurchasePrerequisites()} disabled={v3PreflightBusy} className="w-full rounded-full border border-sky-500/40 px-4 py-2.5 text-sm text-sky-200 hover:bg-sky-500/10 disabled:opacity-50">
+                          {v3PreflightBusy ? "正在检查测试网购买条件…" : "检查 V3 测试网购买条件（不付款）"}
+                        </button>
+                        {v3PreflightMessage && <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">{v3PreflightMessage}</p>}
+                        {v3TestnetCheckoutEnabled && (
+                          <button type="button" onClick={() => void checkV3TestnetPurchasePrerequisites(true)}
+                            disabled={v3PreflightBusy || v3OrderBusy}
+                            className="w-full rounded-full border border-amber-400/60 bg-amber-500/15 px-4 py-3 text-sm font-semibold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50">
+                            {v3PreflightBusy ? "正在重新验证测试网购买条件…" : "使用测试网 TON 购买（需钱包确认）"}
+                          </button>
+                        )}
+                        <button type="button" onClick={() => void readV3TestnetOrderStatus()} disabled={v3OrderBusy} className="w-full rounded-full border border-white/20 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
+                          {v3OrderBusy ? "正在查询测试网订单…" : "查询 V3 测试网订单与预留金状态"}
+                        </button>
+                        {v3OrderMessage && <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">{v3OrderMessage}</p>}
+            </div>
           )}
-          <button type="button" onClick={() => void readV3TestnetOrderStatus()} disabled={v3OrderBusy} className="w-full rounded-full border border-white/20 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
-            {v3OrderBusy ? "正在查询测试网订单…" : "查询 V3 测试网订单与预留金状态"}
-          </button>
-          {v3OrderMessage && <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">{v3OrderMessage}</p>}
         </>
       )}
 
