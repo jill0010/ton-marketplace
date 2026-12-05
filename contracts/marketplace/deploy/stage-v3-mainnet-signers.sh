@@ -28,6 +28,52 @@ for index in 0 1 2; do
   install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0750 "/var/lib/ton-v3-mainnet-settlement/evidence/signer-$index"
 done
 install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0750 /var/lib/ton-v3-mainnet-settlement/evidence/submitter
+# Prepare the existing Mainnet producer's private input paths, WITHOUT
+# enrolling an order, enabling a signer or authorizing a transaction.
+install -d -o ton-v3-mainnet-settlement -g ton-v3-mainnet-settlement -m 0700 \
+  /var/lib/ton-v3-mainnet-settlement/order-inbox \
+  /var/lib/ton-v3-mainnet-settlement/producer-evidence
+# Never replace existing policy. No order is approved by this staging step.
+if [ ! -e /etc/ton-v3-mainnet-settlement/order-policy.json ]; then
+  /opt/ton-node24/bin/node --input-type=module <<'NODE_POLICY'
+import {readFileSync,writeFileSync,chownSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+const cfg=JSON.parse(readFileSync('/etc/ton-v3-mainnet-settlement/config.json','utf8'));
+if(cfg.networkGlobalId!==-239||cfg.mode!=='assemble-only'||
+   typeof cfg.marketplace!=='string'||!/^0:[0-9a-f]{64}$/.test(cfg.marketplace)||
+   !Number.isSafeInteger(cfg.epoch)||cfg.epoch<1)
+ throw Error('Mainnet producer policy must match pinned settlement configuration');
+const file='/etc/ton-v3-mainnet-settlement/order-policy.json';
+writeFileSync(file,JSON.stringify({networkGlobalId:-239,
+ mode:'mainnet-order-task-producer',marketplace:cfg.marketplace,
+ epoch:cfg.epoch,orders:{}},null,2)+'\n',{flag:'wx',mode:0o600});
+const uid=Number(execFileSync('id',['-u','ton-v3-mainnet-settlement'],{encoding:'utf8'}).trim());
+const gid=Number(execFileSync('id',['-g','ton-v3-mainnet-settlement'],{encoding:'utf8'}).trim());
+chownSync(file,uid,gid);
+NODE_POLICY
+fi
+# Append missing paths only. Never rotate tokens, overwrite operator choices,
+# add orders to an allowlist or change the existing funds release settings.
+python3 - <<'PY'
+from pathlib import Path
+file=Path('/etc/ton-v3-mainnet-settlement/runtime.env')
+lines=file.read_text().splitlines()
+existing={line.partition('=')[0] for line in lines
+          if '=' in line and not line.lstrip().startswith('#')}
+defaults={
+ 'V3_MAINNET_PRODUCER_POLICY_FILE':'/etc/ton-v3-mainnet-settlement/order-policy.json',
+ 'V3_MAINNET_PRODUCER_INBOX_DIR':'/var/lib/ton-v3-mainnet-settlement/order-inbox',
+ 'V3_MAINNET_PRODUCER_EVIDENCE_DIR':'/var/lib/ton-v3-mainnet-settlement/producer-evidence',
+ 'V3_MAINNET_EVIDENCE_DIR':'/var/lib/ton-v3-mainnet-settlement/evidence/submitter',
+ 'V3_MAINNET_INDEXED_PRODUCER_ENABLED':'false',
+}
+missing=[key+'='+value for key,value in defaults.items() if key not in existing]
+if missing:
+    with file.open('a') as output:
+        if lines and lines[-1]:output.write('\n')
+        output.write('\n'.join(missing)+'\n')
+print('S09 producer input staged; indexed producer still disabled.')
+PY
 # Reuse the verified 3/3 Mainnet public key pins and independent existing relay
 # tokens; only signer-i's token is copied to signer-i's own runtime environment.
 # No administrator token or private seed ever reaches a signer client.
