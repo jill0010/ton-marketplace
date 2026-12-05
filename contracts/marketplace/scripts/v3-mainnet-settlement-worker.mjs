@@ -923,6 +923,8 @@ async function main(){
  });
  if(remoteConfigured && (!remoteEndpoint||!remoteTokenFile||env.V3_MAINNET_SETTLEMENT_ACTON_BINARY))
   throw Error("S09 settlement transport must select exactly one sender");
+ if(settlementRelease&&globallyApproved&&!remoteConfigured)
+  throw Error("Mainnet multi-order settlement requires the serialized Supabase wallet sender");
  const submissionSettings=remoteConfigured?[
   remoteEndpoint,remoteTokenFile,env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER
  ]:[
