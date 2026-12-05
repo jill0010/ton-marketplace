@@ -564,13 +564,23 @@ export async function synchronizeMainnetSettlementCycle({
    }
    try{
     const acknowledged=await publishProgress(progress);
+    // A previous poll (or another worker) may already have persisted the
+    // same statement at a later phase. Such a response is not permission to
+    // broadcast again: only a current, exact prepared-only acknowledgement
+    // may enter the wallet submitter. Later phases stay locked and follow
+    // the existing recovery path rather than being counted as sync errors.
     if(acknowledged?.success!==true||
        acknowledged?.order_id!==progress.orderId||
-       acknowledged?.stage!=="prepared_only"||
        acknowledged?.finalized!==false||
        acknowledged?.mayBroadcast!==false||
-       acknowledged?.maySign!==false)
+       acknowledged?.maySign!==false||
+       !["prepared_only","submission_uncertain","vault_observed_unfinalized"].includes(acknowledged?.stage))
      throw Error("Mainnet prepared order not acknowledged by buyer index");
+    if(acknowledged.stage!=="prepared_only"){
+     submissionBlockedBySync++;
+     console.error("Mainnet order already progressed in Supabase; wallet submission remains locked");
+     continue;
+    }
    }catch(error){
     submissionBlockedBySync++;
     console.error("Mainnet settlement submission blocked by order synchronization:",error.message);
