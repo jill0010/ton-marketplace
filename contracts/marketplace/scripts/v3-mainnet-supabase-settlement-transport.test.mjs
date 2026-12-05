@@ -103,3 +103,42 @@ test("S09 remote settlement treats HTTP failures and mismatched receipts as unce
   })}))(packet),/mismatch/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 authenticated wallet admission preflight never submits a settlement BOC",async()=>{
+ const {dir,tokenFile}=setup();
+ try{
+  let probes=0;
+  const adapter=createS09SupabaseSettlementTransport({
+   endpoint,tokenFile,authorizedSender:sender,
+   fetcher:async(url,options)=>{
+    assert.equal(url,endpoint);
+    assert.equal(options.method,"POST");
+    assert.match(options.headers.authorization,/^Bearer x{64}$/);
+    assert.deepEqual(JSON.parse(options.body),{wallet_gate_probe:true});
+    probes++;
+    return {ok:true,json:async()=>({
+     wallet_available:probes===2,transaction_submitted:false
+    })};
+   }
+  });
+  assert.equal(await adapter.preflight(),false);
+  assert.equal(await adapter.preflight(),true);
+  assert.equal(probes,2);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test("S09 wallet admission preflight fails closed on invalid or unavailable response",async()=>{
+ const {dir,tokenFile}=setup();
+ try{
+  for(const response of [
+   {ok:false},
+   {ok:true,json:async()=>({wallet_available:true})},
+   {ok:true,json:async()=>({wallet_available:"true",transaction_submitted:false})},
+   {ok:true,json:async()=>({wallet_available:true,transaction_submitted:true})}
+  ]){
+   const adapter=createS09SupabaseSettlementTransport({
+    endpoint,tokenFile,authorizedSender:sender,fetcher:async()=>response
+   });
+   await assert.rejects(adapter.preflight(),/wallet gate/);
+  }
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
