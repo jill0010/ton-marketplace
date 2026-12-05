@@ -1,4 +1,4 @@
-import { Address, Cell } from "npm:@ton/core";
+import { Address, beginCell, Cell } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
 
@@ -46,6 +46,94 @@ function parseNumericStackValue(entry: unknown): bigint {
   }
 }
 
+// TON Center v2 may return a Tolk struct as seven separate TVM stack
+// entries, or as a tuple. Older contracts/getters can return one serialized
+// Cell. Decode only those exact shapes and reserialize the struct so the
+// existing full escrow record parser and identity checks remain unchanged.
+function stackItemTag(entry: unknown): string | null {
+  if (Array.isArray(entry) && typeof entry[0] === "string") return entry[0];
+  if (entry !== null && typeof entry === "object" && "type" in entry &&
+      typeof entry.type === "string") return entry.type;
+  return null;
+}
+
+function stackItemValue(entry: unknown): unknown {
+  if (Array.isArray(entry)) return entry[1];
+  if (entry !== null && typeof entry === "object" && "value" in entry) return entry.value;
+  return undefined;
+}
+
+function cellFromStackEntry(entry: unknown, expectedTag: "cell" | "slice"): Cell {
+  const tag = stackItemTag(entry);
+  if (tag !== expectedTag && tag !== `tvm.${expectedTag}`) {
+    throw new Error(`TONCENTER escrow record expected ${expectedTag} stack item`);
+  }
+  const value = stackItemValue(entry);
+  const bytes = typeof value === "string"
+    ? value
+    : value && typeof value === "object" && "bytes" in value &&
+        typeof value.bytes === "string"
+    ? value.bytes
+    : undefined;
+  if (typeof bytes !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(bytes)) {
+    throw new Error("TONCENTER returned an invalid escrow record BoC");
+  }
+  const roots = Cell.fromBoc(Buffer.from(bytes, "base64"));
+  if (roots.length !== 1) throw new Error("TONCENTER returned an invalid escrow record BoC");
+  return roots[0];
+}
+
+function escrowRecordFromGetterStack(values: unknown[]): Cell {
+  if (values.length === 1 && (stackItemTag(values[0]) === "cell" ||
+      stackItemTag(values[0]) === "tvm.cell")) {
+    return cellFromStackEntry(values[0], "cell");
+  }
+
+  let fields: unknown[] = values;
+  if (values.length === 1 &&
+      (stackItemTag(values[0]) === "tuple" || stackItemTag(values[0]) === "tvm.Tuple")) {
+    const value = stackItemValue(values[0]);
+    fields = Array.isArray(value) ? value :
+      value !== null && typeof value === "object" && "elements" in value &&
+      Array.isArray(value.elements) ? value.elements : [];
+  }
+  // NFTEscrowV2Record: escrowId, nftItem, seller, productId, status,
+  // queryId, extra: Cell<NFTEscrowV2RecordExtra>. Nothing may be omitted.
+  if (fields.length !== 7) {
+    throw new Error("TONCENTER escrow record getter has an invalid struct shape");
+  }
+  const asUnsigned = (entry: unknown, bits: number): bigint => {
+    const value = parseNumericStackValue(entry);
+    if (value < 0n || value >= (1n << BigInt(bits))) {
+      throw new Error("TONCENTER escrow record integer is out of range");
+    }
+    return value;
+  };
+  const asAddress = (entry: unknown): Address => {
+    const slice = cellFromStackEntry(entry, "slice").beginParse();
+    const address = slice.loadAddress();
+    slice.endParse();
+    if (!address) throw new Error("TONCENTER escrow record contains a null address");
+    return address;
+  };
+  const escrowId = asUnsigned(fields[0], 64);
+  const nftItem = asAddress(fields[1]);
+  const seller = asAddress(fields[2]);
+  const productId = asUnsigned(fields[3], 64);
+  const status = asUnsigned(fields[4], 8);
+  const queryId = asUnsigned(fields[5], 64);
+  const extra = cellFromStackEntry(fields[6], "cell");
+  return beginCell()
+    .storeUint(escrowId, 64)
+    .storeAddress(nftItem)
+    .storeAddress(seller)
+    .storeUint(productId, 64)
+    .storeUint(status, 8)
+    .storeUint(queryId, 64)
+    .storeRef(extra)
+    .endCell();
+}
+
 async function runGetMethodCell(
   address: string,
   method: string,
@@ -65,32 +153,18 @@ async function runGetMethodCell(
   });
   if (!response.ok) throw new Error(`TONCENTER getter request failed (${response.status})`);
 
-  const result = await response.json() as ToncenterRunGetResponse;
-  if (result.ok !== true) throw new Error("TONCENTER getter execution failed");
+  const result = await response.json() as ToncenterRunGetResponse & {
+    result?: { stack?: unknown[]; exit_code?: number };
+  };
+  if (result.ok !== true || (result.result?.exit_code !== undefined &&
+      result.result.exit_code !== 0)) {
+    throw new Error("TONCENTER getter execution failed");
+  }
   const values = result.stack ?? result.result?.stack;
-  if (!Array.isArray(values) || values.length !== 1) {
+  if (!Array.isArray(values)) {
     throw new Error("TONCENTER cell getter returned an unexpected stack");
   }
-
-  const entry = values[0];
-  let bytes: string | undefined;
-  if (Array.isArray(entry) && entry[0] === "cell") {
-    const value = entry[1];
-    if (typeof value === "string") bytes = value;
-    else if (value && typeof value === "object" && "bytes" in value &&
-      typeof value.bytes === "string") bytes = value.bytes;
-  } else if (entry && typeof entry === "object" && "type" in entry &&
-    entry.type === "cell" && "value" in entry) {
-    const value = entry.value;
-    if (typeof value === "string") bytes = value;
-    else if (value && typeof value === "object" && "bytes" in value &&
-      typeof value.bytes === "string") bytes = value.bytes;
-  }
-
-  if (!bytes) throw new Error("TONCENTER returned an invalid escrow record cell");
-  const roots = Cell.fromBoc(Buffer.from(bytes, "base64"));
-  if (roots.length !== 1) throw new Error("TONCENTER returned an invalid escrow record BoC");
-  return roots[0];
+  return escrowRecordFromGetterStack(values);
 }
 
 type EscrowRecordSnapshot = {
