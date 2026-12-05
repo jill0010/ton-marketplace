@@ -121,7 +121,7 @@ export async function pollMainnetSignerOnce({
   reviewed:results.filter(r=>r.reviewed).length,signed:0,
   results,maySign:false,mayBroadcast:false});
 }
-function readPrivateConfig(path){
+export function readPrivateMainnetSignerConfig(path){
  if(typeof path!=="string"||!isAbsolute(path)||/testnet/i.test(path))
   throw Error("Isolated Mainnet signer configuration path required");
  const st=lstatSync(path);
@@ -136,7 +136,7 @@ async function main(){
   throw Error("Linux Mainnet signer index required");
  const index=Number(arg);
  const directory="/etc/ton-v3-mainnet-signer-"+index;
- const config=readPrivateConfig(directory+"/worker.json");
+ const config=readPrivateMainnetSignerConfig(directory+"/worker.json");
  const policyPath=directory+"/orders.json";
  const token=process.env.V3_MAINNET_SIGNER_RELAY_TOKEN;
  const apiKey=process.env.TONCENTER_MAINNET_API_KEY;
@@ -150,7 +150,7 @@ async function main(){
    // Refresh the independent order allowlist every poll. The operator can
    // add a newly verified order without restarting all three validators;
    // an unsafe or malformed update fails closed for this poll.
-   const policy=readPrivateConfig(policyPath);
+   const policy=readPrivateMainnetSignerConfig(policyPath);
    const result=await pollMainnetSignerOnce({
     index,config,policy,token,resolveOrderVault
    });
