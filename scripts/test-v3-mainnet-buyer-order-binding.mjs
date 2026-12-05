@@ -159,3 +159,11 @@ test("S09 buyer rejects server-versus-client Mainnet completion disagreement",()
  assert.match(page,/mirror\.completed !== fullyFinalized/);
  assert.match(page,/completed = fullyFinalized/);
 });
+
+test("S09 Mainnet reconciler keeps observed NFT deliveries in the pending scan",()=>{
+ const admin=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
+ assert.match(admin,/\.in\("nft_delivery_state", \["unverified", "observed"\]\)/);
+ assert.match(admin,/status === "5" && order\.nft_delivery_state === "unverified"/);
+ assert.match(admin,/recipient_finalized: false/);
+ assert.doesNotMatch(admin,/\.eq\("nft_delivery_state", "unverified"\)\s*\.order\("last_observed_at"/);
+});
