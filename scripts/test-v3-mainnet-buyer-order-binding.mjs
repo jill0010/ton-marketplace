@@ -185,9 +185,9 @@ test("S09 customer completion requires independently finalized buyer refund and 
  assert.match(edge,/\.eq\("order_id", String\(data\.id\)\)/);
  for(const kind of ["payment_inbound","nft_delivery","reserve_refund_receipt","seller_payout","platform_payout"])
   assert.ok(edge.includes('["'+kind+'",'),"Missing finality receipt: "+kind);
- assert.match(edge,/receipt\\.recipient_finalized !== true/);
+ assert.match(edge,/receipt\.recipient_finalized !== true/);
  assert.match(edge,/kind === "reserve_refund_receipt"/);
- assert.match(edge,/refundAmount <= 0n \\|\\| refundAmount > 200000000n/);
+ assert.match(edge,/refundAmount <= 0n \|\| refundAmount > 200000000n/);
  assert.match(edge,/receipt\.tx_success !== true/);
  assert.match(edge,/receipt\.tx_hash !== data\.payment_tx_hash/);
  assert.match(edge,/receipt\.tx_hash !== data\.nft_delivery_tx_hash/);
