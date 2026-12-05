@@ -149,7 +149,9 @@ export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.f
  privateMainnetStoreDirectory(out);
  if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only")
   throw Error("Pinned Mainnet assembly configuration required");
- return statementHash=>{
+ if(observeVault!==null&&typeof observeVault!=="function")
+  throw Error("Invalid Mainnet Vault observer");
+ return async statementHash=>{
   if(typeof statementHash!=="string"||!hex.test(statementHash))
    throw Error("Invalid Mainnet statement hash");
   const path=join(out,statementHash+".json");
@@ -227,7 +229,7 @@ export function createMainnetSettlementStatusSnapshot(out,{config,now=()=>Math.f
 // assembly process. Every uncertain send is locked across process restarts.
 export function createMainnetSettlementSubmitter(out,{
  config,actonBinary,authorizedSender,releaseApproved=false,
- executor=execFileSync,now=()=>Math.floor(Date.now()/1000)
+ executor=execFileSync,observeVault=null,now=()=>Math.floor(Date.now()/1000)
 }={}){
  privateMainnetStoreDirectory(out);
  if(releaseApproved!==true||config?.mode!=="mainnet-submit"||
@@ -287,14 +289,20 @@ export function createMainnetSettlementSubmitter(out,{
     V3_S09_STATEMENT_HASH:BigInt("0x"+statementHash).toString(),
     V3_S09_SETTLEMENT_BODY_BOC:record.bodyBoc}
   });
+  // The Acton process output is only an attempt receipt. It may finish
+  // before the API has indexed the transaction, or report an observation
+  // which is not stable. Only the separately reconciled Vault status below
+  // can create the durable observed marker.
   if(typeof output!=="string"||!output.includes("S09_MAINNET_VAULT_SETTLEMENT_OBSERVED"))
-   throw Error("Mainnet Vault submission is unconfirmed; manual chain reconciliation required");
-  const received=join(out,"order-"+checked.orderKey+".vault-observed.json");
-  writeFileSync(received,JSON.stringify({
-   networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
-   orderId:checked.orderId,statementHash,
-   stage:"vault-observed-unfinalized",masterchainFinalized:false,observedAt:Date.now()
-  }),{flag:"wx",mode:0o600});
+   throw Error("Mainnet Vault submission is unconfirmed; read-only recovery required");
+  if(typeof observeVault!=="function")
+   return Object.freeze({networkGlobalId:-239,orderId:checked.orderId,
+    statementHash,submitted:false,masterchainFinalized:false});
+  const recovery=await recoverMainnetUncertainSettlement(out,{
+   config:{...config,mode:"assemble-only"},statementHash,observeVault,now
+  });
+  if(recovery.stage!=="vault_observed_unfinalized"||recovery.finalized!==false)
+   throw Error("Mainnet Vault settlement needs read-only recovery");
   return Object.freeze({networkGlobalId:-239,orderId:checked.orderId,
    statementHash,submitted:true,masterchainFinalized:false});
  };
@@ -675,11 +683,13 @@ async function main(){
   throw Error("Mainnet settlement submitter configured without release");
  if(settlementRelease&&submissionSettings.some(value=>!value))
   throw Error("Incomplete Mainnet settlement submitter configuration");
+ const mainnetVaultObserver=env.TONCENTER_MAINNET_API_KEY?
+  createMainnetVaultSettlementObserver({apiKey:env.TONCENTER_MAINNET_API_KEY}):null;
  const submitPrepared=settlementRelease?createMainnetSettlementSubmitter(out,{
   config:{...config,mode:"mainnet-submit"},
   actonBinary:env.V3_MAINNET_SETTLEMENT_ACTON_BINARY,
   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
-  releaseApproved:true
+  observeVault:mainnetVaultObserver,releaseApproved:true
  }):null;
  // This service stays assembly-only unless a separate operator release
  // explicitly activates the settlement submission adapter.
@@ -695,8 +705,6 @@ async function main(){
    anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
    token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE)
  }) : null;
- const mainnetVaultObserver=env.TONCENTER_MAINNET_API_KEY?
-  createMainnetVaultSettlementObserver({apiKey:env.TONCENTER_MAINNET_API_KEY}):null;
  const recoverUncertain=mainnetVaultObserver?
   (hash=>recoverMainnetUncertainSettlement(out,{
    config,statementHash:hash,observeVault:mainnetVaultObserver
