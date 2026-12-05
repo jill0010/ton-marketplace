@@ -71,7 +71,7 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
-      .select("network_global_id,marketplace_raw,chain_order_id,chain_product_id,buyer_wallet_raw,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
+      .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,payment_tx_hash,nft_delivery_tx_hash,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
       .eq("network_global_id", -239)
       .eq("marketplace_raw", expected.toRawString().toLowerCase())
       .eq("chain_product_id", body.product_id)
@@ -136,6 +136,59 @@ Deno.serve(async (req: Request) => {
       data.nft_delivery_state === "finalized" &&
       data.settlement_state === "finalized" &&
       data.reserve_state === "refunded";
+    if (completed) {
+      // The order projection is not proof by itself. A separately audited
+      // verifier must persist independently authenticated recipient receipts
+      // before a buyer can see a completed order. This endpoint never
+      // changes receipt flags, invokes the signer or authorizes a transfer.
+      const treasuryAddress = Deno.env.get("V3_MAINNET_TREASURY_ADDRESS");
+      if (!treasuryAddress) throw Error("Mainnet treasury identity unavailable");
+      const treasury = Address.parse(treasuryAddress);
+      if (treasury.workChain !== 0 ||
+          !/^0:[0-9a-f]{64}$/.test(String(data.seller_wallet_raw)) ||
+          !/^0:[0-9a-f]{64}$/.test(String(data.nft_item_raw)) ||
+          !/^[0-9a-f]{64}$/.test(String(data.payment_tx_hash)) ||
+          !/^[0-9a-f]{64}$/.test(String(data.nft_delivery_tx_hash))) {
+        throw Error("Incomplete finalized Mainnet order identity");
+      }
+      const requiredAccounts = new Map<string, string>([
+        ["payment_inbound", expected.toRawString().toLowerCase()],
+        ["nft_delivery", String(data.nft_item_raw)],
+        ["reserve_refund_receipt", buyerRaw],
+        ["seller_payout", String(data.seller_wallet_raw)],
+        ["platform_payout", treasury.toRawString().toLowerCase()],
+      ]);
+      const { data: receipts, error: receiptsError } = await admin
+        .from("marketplace_v3_mainnet_receipts")
+        .select("evidence_kind,account_raw,tx_hash,message_hash,lt,tx_success,recipient_finalized,block_seqno")
+        .eq("order_id", String(data.id))
+        .in("evidence_kind", Array.from(requiredAccounts.keys()))
+        .limit(32);
+      if (receiptsError || !receipts) throw Error("Finalized Mainnet receipts unavailable");
+      const uniqueTransactions = new Set<string>();
+      for (const [kind, account] of requiredAccounts) {
+        const matches = receipts.filter(item => item.evidence_kind === kind);
+        if (matches.length !== 1) throw Error("Missing or ambiguous Mainnet finality receipt");
+        const receipt = matches[0];
+        const lt = exactNumeric(receipt.lt);
+        const tx = account + ":" + String(receipt.tx_hash) + ":" + lt;
+        if (receipt.account_raw !== account ||
+            !/^[0-9a-f]{64}$/.test(String(receipt.tx_hash)) ||
+            !/^[0-9a-f]{64}$/.test(String(receipt.message_hash)) ||
+            !/^[1-9][0-9]*$/.test(lt) ||
+            !Number.isSafeInteger(receipt.block_seqno) || receipt.block_seqno < 1 ||
+            receipt.tx_success !== true || receipt.recipient_finalized !== true ||
+            uniqueTransactions.has(tx) ||
+            (kind === "payment_inbound" && receipt.tx_hash !== data.payment_tx_hash) ||
+            (kind === "nft_delivery" && receipt.tx_hash !== data.nft_delivery_tx_hash)) {
+          throw Error("Unverified or conflicting Mainnet finality receipt");
+        }
+        uniqueTransactions.add(tx);
+      }
+      // The persisted recipient_finalized flag is evidence provenance
+      // supplied by the trusted verifier, not cryptographic proof performed
+      // in this read-only HTTP handler. No verifier => no completed order.
+    }
     return respond(origin, 200, {
       success: true, network: "mainnet", found: true,
       order_id: exactNumeric(data.chain_order_id), product_id: body.product_id,
