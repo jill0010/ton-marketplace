@@ -5,6 +5,7 @@ import { Address, Cell, Dictionary, TupleBuilder, SendMode, internal } from "npm
 import { TonClient, WalletContractV5R1 } from "npm:@ton/ton@16.3.0";
 import { mnemonicToPrivateKey, signVerify } from "npm:@ton/crypto@3.3.0";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { Buffer } from "node:buffer";
 
 const MARKETPLACE = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v").toRawString();
 const VERIFIER = Address.parse("EQAU97H2T41G3ArAk2riKfTr_JkLEaj0WIjyjpOgowmaI3IK");
