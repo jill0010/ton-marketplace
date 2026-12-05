@@ -552,13 +552,25 @@ export async function synchronizeMainnetSettlementCycle({
    try{
     const receipt=await submitPrepared(progress.statementHash);
     // Do not count a returned process or an uncertain attempt as a confirmed submission.
+    // Do not trust an adapter receipt alone. A persisted, order-bound Vault
+    // observation is mandatory before this cycle reports a submission.
+    // This is operational progress, not authenticated Masterchain finality.
+    const latest=listProgress();
+    if(!Array.isArray(latest))throw Error("Invalid Mainnet submission state batch");
+    const observed=latest.find(entry=>
+     entry?.statementHash===progress.statementHash &&
+     entry?.marketplace===progress.marketplace &&
+     entry?.vault===progress.vault &&
+     entry?.orderId===progress.orderId);
     if(receipt?.submitted===true&&receipt?.masterchainFinalized===false&&
        receipt?.statementHash===progress.statementHash&&
-       receipt?.networkGlobalId===-239){
+       receipt?.networkGlobalId===-239&&
+       observed?.stage==="vault_observed_unfinalized"&&
+       observed?.submitted===true&&observed?.finalized===false){
      submitted++;
     }else{
      submissionUncertain++;
-     console.error("Mainnet settlement submission requires reconciliation: no verified observation");
+     console.error("Mainnet settlement submission requires reconciliation: no persisted Vault observation");
     }
    }catch(error){
     // Expired, never-sent statements are not ambiguous wallet submissions.
