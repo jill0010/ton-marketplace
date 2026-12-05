@@ -533,9 +533,32 @@ test("S09 Mainnet Vault observer validates every getter without broadcasting",as
   vault:"0:"+"22".repeat(32),orderId:"2",principal:"200000000",
   operationId:"1",queryId:"1",dispatchMessageHash:"55".repeat(32),statementHash:id};
  const seen=await observe(identity);
- assert.equal(calls,6);
+ assert.equal(calls,12);
  assert.equal(seen.vaultStatus,3);
  assert.equal(seen.vaultPaid,identity.principal);
  assert.equal(seen.vaultDispatchMessageHash,identity.dispatchMessageHash);
  assert.equal(seen.masterchainFinalized,false);
+});
+
+test("S09 Mainnet observer refuses inconsistent getter snapshots rather than reporting a settlement",async()=>{
+ let calls=0;
+ const observe=createMainnetVaultSettlementObserver({apiKey:"test-api-key",
+  fetcher:async (_url,req)=>{
+   calls++;
+   const method=JSON.parse(req.body).method;
+   const base={
+    reserveVaultStatusV3:"3",reserveVaultInFlightV3:"0",
+    reserveVaultPaidV3:"200000000",reserveVaultOperationV3:"1",
+    reserveVaultQueryV3:"1",
+    reserveVaultDispatchMessageHashV3:"0x"+"55".repeat(32)
+   };
+   if(calls>6 && method==="reserveVaultPaidV3")base[method]="200000001";
+   return {ok:true,json:async()=>({exit_code:0,stack:[{type:"num",value:base[method]}]})};
+  }
+ });
+ const identity={networkGlobalId:-239,marketplace,
+  vault:"0:"+"22".repeat(32),orderId:"2",principal:"200000000",
+  operationId:"1",queryId:"1",dispatchMessageHash:"55".repeat(32),statementHash:id};
+ await assert.rejects(observe(identity),/state changed/);
+ assert.equal(calls,12);
 });
