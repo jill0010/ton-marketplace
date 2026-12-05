@@ -179,7 +179,7 @@ async function execute(request: Request) {
   });
   await requireBoundVault(client,approved);
   const mnemonic = Deno.env.get("V3_MAINNET_WALLET_MNEMONIC");
-  if(!mnemonic)deny(503,"Settlement wallet not configured");
+  if(!mnemonic)throw new Rejected(503,"Settlement wallet not configured");
   const words=mnemonic.trim().split(/\s+/);
   if(words.length!==24)deny(503,"Settlement wallet mnemonic format unsupported");
   const key=await mnemonicToPrivateKey(words);
@@ -188,7 +188,7 @@ async function execute(request: Request) {
     deny(503,"Settlement wallet address differs from authorized Mainnet owner");
   const dbKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const dbUrl=Deno.env.get("SUPABASE_URL");
-  if(!dbKey||!dbUrl)deny(503,"S09 durable attempt lock unavailable");
+  if(!dbKey||!dbUrl)throw new Rejected(503,"S09 durable attempt lock unavailable");
   const admin=createClient(dbUrl,dbKey,{auth:{persistSession:false}});
   // Unique order_id is a permanent lock, even when RPC or signing times out.
   // Never retry from this endpoint: reconcile the chain and unlock manually.
