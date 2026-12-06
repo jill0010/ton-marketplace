@@ -216,7 +216,10 @@ export function recoverCommittedMainnetRefundAction({message,storedTemplateHash,
   for(const forceRef of [false,true]){
    const template=beginCell().store(storeMessageRelaxed({
     info:{type:"internal",ihrDisabled:true,bounce:true,bounced:false,src,
-     dest:message.info.dest,value:message.info.value,ihrFee:0n,forwardFee:0n,
+     // TVM v12 renamed the VarUInteger16 ihr_fee field to extra_flags.
+     // Tolk RichBounce sets both bits (new bounce + full original body).
+     // @ton/core retains the legacy property name for the same wire field.
+     dest:message.info.dest,value:message.info.value,ihrFee:3n,forwardFee:0n,
      createdLt:0n,createdAt:0},body:message.body
    },{forceRef})).endCell();
    if(beginCell().storeRef(template).endCell().hash().toString("hex")!==storedTemplateHash)continue;

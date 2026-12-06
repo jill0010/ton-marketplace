@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {acquireMainnetBuyerPaymentProof,inspectS09PaymentTransactionLocators}
+import {Address,beginCell,storeMessageRelaxed,Cell} from "@ton/core";
+import {acquireMainnetBuyerPaymentProof,inspectS09PaymentTransactionLocators,recoverCommittedMainnetRefundAction}
  from "./v3-mainnet-payment-proof-acquire.mjs";
 const A="0:"+"11".repeat(32),B="0:"+"22".repeat(32);
 const HEX="ab".repeat(32),MSG="cd".repeat(32),BH="ef".repeat(32);
@@ -116,4 +117,25 @@ test("S09 refund acquisition preserves exact historical Vault Account proof",asy
  assert.equal(result.buyerProof.accountBoc,"account-state");
  assert.equal(result.marketplaceProof.accountBoc,undefined);
  assert.equal(result.maySign,false);
+});
+
+
+test("S09 reconstructs Tolk RichBounce refund action using TVM v12 extra_flags, never accepting a mismatched commitment",()=>{
+ const body=beginCell().storeUint(0x72730506,32).storeUint(1,64)
+  .storeUint(1,64).storeUint(1,64).storeCoins(200000000n).endCell();
+ const message={info:{type:"internal",ihrDisabled:true,bounce:true,bounced:false,
+  src:Address.parse(A),dest:Address.parse(B),value:{coins:200000000n},
+  ihrFee:3n,forwardFee:1234n,createdLt:99n,createdAt:1796100000},body};
+ const template=beginCell().store(storeMessageRelaxed({
+  info:{...message.info,src:null,forwardFee:0n,createdLt:0n,createdAt:0},body
+ })).endCell();
+ const storedTemplateHash=beginCell().storeRef(template).endCell().hash().toString("hex");
+ const action=beginCell().storeRef(beginCell().endCell()).storeUint(0x0ec3c86d,32)
+  .storeUint(1,8).storeRef(template).endCell();
+ const actionListHash=action.hash().toString("hex");
+ const args={message,vault:A,storedTemplateHash,actionListHash};
+ const recovered=recoverCommittedMainnetRefundAction(args);
+ assert.equal(Cell.fromBoc(recovered)[0].hash().toString("hex"),actionListHash);
+ assert.throws(()=>recoverCommittedMainnetRefundAction({...args,actionListHash:"ff".repeat(32)}),/preimage unavailable/);
+ assert.throws(()=>recoverCommittedMainnetRefundAction({...args,storedTemplateHash:"ff".repeat(32)}),/preimage unavailable/);
 });
