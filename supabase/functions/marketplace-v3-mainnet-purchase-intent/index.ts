@@ -181,6 +181,35 @@ Deno.serve(async(req:Request)=>{
        (order[0]?.type==="list"&&Array.isArray(order[0].value)&&order[0].value.length===0)))||
      !activeProduct(product,productId,price))
    throw Error("Mainnet product no longer eligible");
+  // Return a still-valid earlier intent for the SAME authenticated buyer
+  // and wallet; never create a second unpaid query ID on refresh/double click.
+  // A recent expired/observed attempt remains uncertain until chain review,
+  // so it must NOT silently become a new payment request.
+  const {data:prior,error:priorError}=await db
+   .from("marketplace_v3_mainnet_purchase_intents")
+   .select("id,marketplace_raw,chain_product_id,buyer_wallet_raw,price_nano,reserve_nano,payment_query_id,deadline_seconds,state")
+   .eq("requester_id",userResult.user.id).eq("catalog_product_id",x.product_uuid)
+   .eq("buyer_wallet_raw",buyer)
+   .gte("created_at",new Date(Date.now()-600000).toISOString())
+   .order("created_at",{ascending:false}).limit(2);
+  if(priorError)throw Error("Existing purchase attempt lookup unavailable");
+  if(prior?.length){
+   const previous=prior[0];
+   if(prior.length!==1||
+      String(previous.chain_product_id)!==productId||
+      previous.marketplace_raw!==MAINNET.toRawString().toLowerCase()||
+      String(previous.price_nano)!==price.toString()||
+      String(previous.reserve_nano)!=="200000000"||
+      previous.state!=="prepared"||
+      !Number.isSafeInteger(previous.deadline_seconds)||
+      previous.deadline_seconds<=Math.floor(Date.now()/1000)+30)
+    throw Error("Previous Mainnet purchase attempt needs chain review; do not pay twice");
+   return reply(origin,200,{success:true,network:"mainnet",intent_id:previous.id,
+    product_id:productId,marketplace_raw:previous.marketplace_raw,
+    buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
+    query_id:String(previous.payment_query_id),
+    deadline_seconds:previous.deadline_seconds,maySign:false,mayBroadcast:false});
+  }
   // Do not reserve the listing in the catalog; other buyers' unsigned
   // requests cannot block it. A real on-chain purchase wins the order.
   const {count,error:recentError}=await db.from("marketplace_v3_mainnet_purchase_intents")
