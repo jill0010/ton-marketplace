@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {readFileSync} from "node:fs";
+import {runMainnetPaymentFinalityOnce} from "./v3-mainnet-payment-finality-runner.mjs";
+const id="11111111-2222-4333-8444-555555555555";
+const raw=s=>"0:"+s.repeat(64);
+const buyer=raw("2"),marketplace=raw("1");
+const tx="a".repeat(64),msg="b".repeat(64);
+const row={id,network_global_id:-239,marketplace_raw:marketplace,
+ chain_order_id:"1",chain_product_id:"2",payment_query_id:"3",
+ buyer_wallet_raw:buyer,price_nano:"10000000",
+ reserve_nano:"200000000",payment_state:"observed",payment_tx_hash:tx};
+const receipt={account_raw:marketplace,tx_hash:tx,message_hash:msg,
+ lt:"123",query_id:"3",amount_nano:"210000000",
+ tx_success:true,recipient_finalized:false};
+function setup(){
+ const dir=mkdtempSync(join(tmpdir(),"s09-finality-runner-"));
+ const proofDirectory=join(dir,"proof");
+ const fs=requireFs();
+ fs.mkdirSync(proofDirectory,{mode:0o700});
+ const serviceRoleTokenFile=join(dir,"key");
+ writeFileSync(serviceRoleTokenFile,"a".repeat(128)+"\n",{mode:0o600});
+ return {dir,proofDirectory,serviceRoleTokenFile,
+  cleanup:()=>rmSync(dir,{recursive:true,force:true})};
+}
+function requireFs(){return requireShim;}
+import * as requireShim from "node:fs";
+function opts(files,fetcher){
+ return {serviceRoleTokenFile:files.serviceRoleTokenFile,
+  proofDirectory:files.proofDirectory,
+  binary:"/opt/ton/lite-client",config:"/opt/ton/global-config.json",fetcher};
+}
+function mockFetcher({rows=[row],receipts=[receipt],onPost}={}){
+ return async(url,options)=>{
+  if(options.method==="POST"){onPost?.();throw Error("No real writes in CI");}
+  assert.equal(options.method,"GET");
+  assert.equal(new URL(url).origin,"https://qmvvlkierfiogituccbo.supabase.co");
+  const data=new URL(url).pathname.endsWith("/marketplace_v3_mainnet_receipts")?
+   receipts:rows;
+  return {ok:true,json:async()=>data};
+ };
+}
+test("S09 missing independently staged proof never writes payment finality",async()=>{
+ const files=setup();let writes=0;
+ try{
+  const out=await runMainnetPaymentFinalityOnce(opts(files,mockFetcher({
+   onPost:()=>{writes++;}
+  })));
+  assert.deepEqual(out,{networkGlobalId:-239,scanned:1,
+   paymentFinalized:0,missingProof:1,maySign:false,mayBroadcast:false});
+  assert.equal(writes,0);
+ }finally{files.cleanup();}
+});
+test("S09 bad receipt query/amount/identity and network cannot promote payment",async()=>{
+ const files=setup();let writes=0;
+ try{
+  for(const receipts of [
+   [{...receipt,query_id:"4"}],[{...receipt,amount_nano:"209999999"}],
+   [{...receipt,account_raw:buyer}],[],
+   [receipt,receipt]
+  ]){
+   await assert.rejects(runMainnetPaymentFinalityOnce(opts(files,mockFetcher({
+    receipts,onPost:()=>{writes++;}
+   }))),/receipt|amount|query|identity/i);
+  }
+  await assert.rejects(runMainnetPaymentFinalityOnce(opts(files,mockFetcher({
+   rows:[{...row,network_global_id:-3}],onPost:()=>{writes++;}
+  }))),/identity/i);
+  assert.equal(writes,0);
+ }finally{files.cleanup();}
+});
+test("S09 a staged fake proof flag cannot bypass pinned native Mainnet Lite validation",async()=>{
+ const files=setup();let writes=0;
+ try{
+  const proof=(account,transactionHash)=>({
+   account,transactionHash,transactionLt:"123",
+   masterchainBlock:"(-1,8000000000000000,46894135):"+"A".repeat(64)+":"+"B".repeat(64),
+   shardBlock:"(0,8000000000000000,100):"+"A".repeat(64)+":"+"B".repeat(64),
+   masterchainBoc:Buffer.alloc(64).toString("base64"),
+   shardBoc:Buffer.alloc(64).toString("base64"),
+   masterchainProofVerified:true,exactTransactionIncluded:true
+  });
+  writeFileSync(join(files.proofDirectory,id+".json"),JSON.stringify({
+   schemaVersion:1,networkGlobalId:-239,orderId:"1",
+   marketplace,buyer,paymentTxHash:tx,inboundMessageHash:msg,
+   buyerProof:proof(buyer,"c".repeat(64)),
+   marketplaceProof:proof(marketplace,tx)
+  }),{mode:0o600});
+  await assert.rejects(runMainnetPaymentFinalityOnce(opts(files,mockFetcher({
+   onPost:()=>{writes++;}
+  }))),/Pinned Linux|Untrusted|Mainnet|proof|identity/i);
+  assert.equal(writes,0);
+ }finally{files.cleanup();}
+});
+test("S09 existing VPS observer only invokes finality on explicit opt-in",()=>{
+ const code=readFileSync(new URL("./v3-mainnet-order-reconciliation-worker.mjs",import.meta.url),"utf8");
+ assert.match(code,/V3_MAINNET_PAYMENT_FINALITY_ENABLED === "true"/);
+ assert.match(code,/await runMainnetPaymentFinalityOnce/);
+ assert.match(code,/V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE/);
+ assert.match(code,/V3_MAINNET_PAYMENT_FINALITY_PROOF_DIRECTORY/);
+});
