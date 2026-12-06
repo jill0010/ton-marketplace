@@ -11,7 +11,7 @@ import {
  verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction,verifyMainnetAnchoredVaultPostState,
  mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity,
  verifyMainnetSettlementChainEvidence,createMainnetFilesystemEvidenceVerifier,
- fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot
+ fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot,readMainnetTransportBoc
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -277,9 +277,9 @@ test("S09 producer obtains fresh untrusted Mainnet Vault BOCs without granting s
   const payload=url.includes("get_masterchain_info_ext")
    ? {last:block,last_utime:now}
    : url.includes("get_account_state")
-   ? {id:block,shardblk:shard,proof:bytes.toString("base64"),
-      state:bytes.toString("base64")}
-   : {id:block,data:bytes.toString("base64")};
+   ? {id:block,shardblk:shard,proof:bytes.toString("hex"),
+      state:bytes.toString("base64").replace(/=+$/,"")}
+   : {id:block,data:bytes.toString("hex")};
   return {ok:true,json:async()=>payload};
  };
  const acquired=await fetchCurrentMainnetEvidenceSnapshot({
@@ -312,8 +312,8 @@ test("S09 pinned Mainnet historical dispatch and receipt BOCs are fetched withou
  const mc=make(-1,46894136,0x11ef55aa),shard=make(0,123,0x22ef55aa);
  const fetcher=async url=>{
   const data=url.includes("/get_account_state/")?{
-   id:mc.id,shardblk:shard.id,proof:mc.bytes.toString("base64"),
-   state:mc.bytes.toString("base64")
+   id:mc.id,shardblk:shard.id,proof:mc.bytes.toString("base64").replace(/=+$/,""),
+   state:mc.bytes.toString("hex")
   }:url.includes("get_block/")&&decodeURIComponent(url).includes("(-1,")
    ?{id:mc.id,data:mc.bytes.toString("base64")}
    :{id:shard.id,data:shard.bytes.toString("base64")};
@@ -329,4 +329,16 @@ test("S09 pinned Mainnet historical dispatch and receipt BOCs are fetched withou
  assert.equal(snapshot.accountBoc,mc.bytes.toString("base64"));
  assert.equal(snapshot.maySign,false);
  assert.equal(snapshot.mayBroadcast,false);
+});
+
+
+test("S09 transport normalizes exact BOC bytes without relaxing size or serialization checks",()=>{
+ const bytes=beginCell().storeUint(123,16).endCell().toBoc();
+ for(const value of [bytes.toString("hex"),bytes.toString("hex").toUpperCase(),
+  bytes.toString("base64"),bytes.toString("base64").replace(/=+$/,"")])
+  assert.deepEqual(readMainnetTransportBoc(value,"test"),bytes);
+ for(const invalid of ["AAAA","b5ee9c72"," b5ee9c72","A","b5ee9c72ff",
+  bytes.toString("base64")+"="])
+  assert.throws(()=>readMainnetTransportBoc(invalid,"test"));
+ assert.throws(()=>readMainnetTransportBoc(bytes.toString("hex"),"test",bytes.length-1));
 });

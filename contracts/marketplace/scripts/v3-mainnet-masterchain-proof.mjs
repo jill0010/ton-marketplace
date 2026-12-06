@@ -499,9 +499,9 @@ export async function fetchCurrentMainnetEvidenceSnapshot({
  if(mainnetLiteBlock(state.id,-1)!==masterchainBlock||
     mainnetLiteBlock(block.id,-1)!==masterchainBlock)
   throw Error("Mainnet account and Masterchain snapshot head mismatch");
- const masterchainBytes=readMainnetProofBytes(block.data,"current masterchain");
- const accountProofBytes=readMainnetProofBytes(state.proof,"current account proof",8*1024*1024);
- const accountBytes=readMainnetProofBytes(state.state,"current account state",8*1024*1024);
+ const masterchainBytes=readMainnetTransportBoc(block.data,"current masterchain");
+ const accountProofBytes=readMainnetTransportBoc(state.proof,"current account proof",8*1024*1024);
+ const accountBytes=readMainnetTransportBoc(state.state,"current account state",8*1024*1024);
  const cells=Cell.fromBoc(masterchainBytes);
  const match=/:([A-F0-9]{64}):([A-F0-9]{64})$/.exec(masterchainBlock);
  if(cells.length!==1||cells[0].isExotic||
@@ -554,20 +554,7 @@ export async function fetchMainnetHistoricalTransactionSnapshot({
   const workchain=reference===mc?-1:0;
   if(mainnetLiteBlock(item.id,workchain)!==reference)
    throw Error("Mainnet historical LiteServer block identity mismatch");
-  // TonAPI LiteServer may serialize raw block bytes as hex or unpadded
-  // base64. Normalize only the transport encoding; verify both block hashes
-  // below before returning any bytes to the independent native verifier.
-  const encoded=item.data;
-  let canonical=encoded;
-  if(typeof encoded==="string"&&encoded.length<=64*1024*1024&&
-     /^(?:b5ee9c72|68ff65f3|acc3a728)(?:[0-9a-f]{2})*$/i.test(encoded)){
-   canonical=Buffer.from(encoded,"hex").toString("base64");
-  }else if(typeof encoded==="string"&&encoded.length<=Math.ceil(32*1024*1024*4/3)&&
-     /^[A-Za-z0-9+/]+$/.test(encoded)&&encoded.length%4!==1){
-   const padded=encoded+"=".repeat((4-encoded.length%4)%4);
-   if(Buffer.from(padded,"base64").toString("base64")===padded)canonical=padded;
-  }
-  const bytes=readMainnetProofBytes(canonical,"historical block");
+  const bytes=readMainnetTransportBoc(item.data,"historical block");
   const parts=/^.+:([A-F0-9]{64}):([A-F0-9]{64})$/.exec(reference);
   const roots=Cell.fromBoc(bytes);
   if(roots.length!==1||roots[0].isExotic||
@@ -590,9 +577,9 @@ export async function fetchMainnetHistoricalTransactionSnapshot({
   if(mainnetLiteBlock(state.id,-1)!==mc||
      mainnetLiteBlock(state.shardblk,0)!==shard)
    throw Error("Mainnet historical Account state anchor differs from transaction");
-  result.accountProofBoc=readMainnetProofBytes(state.proof,
+  result.accountProofBoc=readMainnetTransportBoc(state.proof,
    "historical account proof",8*1024*1024).toString("base64");
-  result.accountBoc=readMainnetProofBytes(state.state,
+  result.accountBoc=readMainnetTransportBoc(state.state,
    "historical account state",8*1024*1024).toString("base64");
  }
  return Object.freeze(result);
@@ -602,6 +589,29 @@ export async function fetchMainnetHistoricalTransactionSnapshot({
 // JSON per statementHash. The verifier's policy and code hash are supplied by
 // its own local configuration, never by the task/relay evidence JSON.
 // No network or file write occurs here. All proof flags are computed locally.
+// TonAPI LiteServer byte fields can arrive as hex or unpadded standard
+// base64. Normalize only at the transport boundary; stored proof JSON
+// continues to require canonical padded base64. Do not change BOC bytes,
+// Merkle roots, block hashes, proof limits or the native verification path.
+export function readMainnetTransportBoc(value,label,maxBytes=32*1024*1024){
+ if(typeof value!=="string"||value.length<4||value.length>maxBytes*2+8)
+  throw Error("Invalid or oversized Mainnet "+label+" transport BOC");
+ let canonical=value;
+ if(/^(?:b5ee9c72|68ff65f3|acc3a728)(?:[0-9a-f]{2})*$/i.test(value)){
+  canonical=Buffer.from(value,"hex").toString("base64");
+ }else if(/^[A-Za-z0-9+/]+$/.test(value)&&value.length%4!==1){
+  const padded=value+"=".repeat((4-value.length%4)%4);
+  if(Buffer.from(padded,"base64").toString("base64")===padded)canonical=padded;
+ }
+ const bytes=readMainnetProofBytes(canonical,label,maxBytes);
+ if(bytes.length<4||!["b5ee9c72","68ff65f3","acc3a728"].includes(bytes.subarray(0,4).toString("hex")))
+  throw Error("Invalid Mainnet "+label+" BOC magic");
+ // A proof can contain multiple roots; native verification authenticates
+ // their exact required structure. Parsing here only checks serialization.
+ try{if(Cell.fromBoc(bytes).length<1)throw Error("empty BOC");}
+ catch{throw Error("Malformed Mainnet "+label+" transport BOC");}
+ return bytes;
+}
 function readMainnetProofBytes(value,label,maxBytes=32*1024*1024){
  if(typeof value!=="string"||value.length<4||
     value.length>Math.ceil(maxBytes*4/3)+8||
