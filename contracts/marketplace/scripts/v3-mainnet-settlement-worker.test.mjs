@@ -1084,3 +1084,36 @@ test("S09 busy wallet lane does not consume per-order irreversible submission lo
   assert.equal(existsSync(join(dir,"order-"+orderKey+".submitting")),false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("S09 resident cycle defers a busy Mainnet wallet lane without classifying a broadcast",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-cycle-wallet-lane-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  const snapshots=()=>listMainnetSettlementProgress(dir,{config,now:()=>now});
+  let attempted=0;
+  const run=()=>synchronizeMainnetSettlementCycle({
+   config,relayCall,saveRecord:store,prepareRecord:hash=>queue.prepare(hash),
+   now,listProgress:snapshots,releaseApproved:true,
+   publishProgress:async state=>({
+    success:true,order_id:state.orderId,stage:state.stage,
+    finalized:false,maySign:false,mayBroadcast:false
+   }),
+   submitPrepared:async()=>{
+    attempted++;
+    throw Error("Mainnet V5R1 wallet lane busy; no local submission attempted");
+   }
+  });
+  const first=await run();
+  assert.equal(first.submissionDeferredWalletBusy,1);
+  assert.equal(first.submissionUncertain,0);
+  assert.equal(first.submitted,0);
+  assert.equal(first.orderProgress[0].stage,"prepared_only");
+  assert.equal(first.mayBroadcast,false);
+  const second=await run();
+  assert.equal(second.submissionDeferredWalletBusy,1);
+  assert.equal(second.submissionUncertain,0);
+  assert.equal(second.orderProgress[0].stage,"prepared_only");
+  assert.equal(attempted,2);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
