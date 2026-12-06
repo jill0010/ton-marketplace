@@ -245,6 +245,30 @@ Deno.serve(async (req: Request) => {
     });
     for (const { observed, listing } of pending.slice(0, 5)) {
       const id = observed.productId;
+      // A real successful chain transaction must match one pre-existing,
+      // server-created intent. Browser claims cannot insert chain orders.
+      // Already indexed historic orders remain idempotent above.
+      const { data: intents, error: intentError } = await admin
+        .from("marketplace_v3_mainnet_purchase_intents")
+        .select("id,deadline_seconds,chain_product_id,buyer_wallet_raw,price_nano,reserve_nano,payment_query_id,state")
+        .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
+        .eq("catalog_product_id", listing.id)
+        .eq("chain_product_id", id).eq("buyer_wallet_raw", observed.buyerRaw)
+        .eq("payment_query_id", observed.paymentQueryId).limit(2);
+      if (intentError || !intents || intents.length !== 1) {
+        throw Error("Mainnet on-chain purchase lacks one exact prepayment intent");
+      }
+      const intent = intents[0];
+      if (!["prepared", "observed"].includes(String(intent.state)) ||
+          exactNumeric(intent.chain_product_id) !== id ||
+          exactNumeric(intent.payment_query_id) !== observed.paymentQueryId ||
+          exactNumeric(intent.deadline_seconds) !== String(observed.deadline) ||
+          exactNumeric(intent.price_nano) !== observed.expectedPriceNano ||
+          exactNumeric(intent.reserve_nano) !== observed.reserveNano ||
+          observed.reserveNano !== "200000000" ||
+          intent.buyer_wallet_raw !== observed.buyerRaw) {
+        throw Error("Mainnet on-chain purchase differs from committed quote");
+      }
       const [orderResult, statusResult, productResult] = await Promise.all([
         getter(marketplace, key, "orderIdForProductV2", id),
         getter(marketplace, key, "productStatusV2", id),
@@ -294,6 +318,18 @@ Deno.serve(async (req: Request) => {
         if (!matches) {
           throw Error("Mainnet order immutable identity conflict: " + field);
         }
+      }
+      // Bind the real chain-assigned order ID to the same prepayment intent,
+      // using a service-role-only transactional identity comparison. This is
+      // order synchronization, NOT a payment-finality assertion.
+      const { data: bound, error: bindError } = await admin.rpc(
+        "mainnet_s09_bind_chain_order_intent", {
+          p_intent_id: String(intent.id),
+          p_order_id: String(existing.id),
+          p_deadline_seconds: observed.deadline,
+        });
+      if (bindError || bound !== true) {
+        throw Error("Mainnet purchase intent/order atomic binding failed");
       }
       const saved = await admin.from("marketplace_v3_mainnet_receipts").insert({
         order_id: existing.id, evidence_kind: "payment_inbound",
