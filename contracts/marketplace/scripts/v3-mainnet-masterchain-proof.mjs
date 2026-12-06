@@ -554,7 +554,20 @@ export async function fetchMainnetHistoricalTransactionSnapshot({
   const workchain=reference===mc?-1:0;
   if(mainnetLiteBlock(item.id,workchain)!==reference)
    throw Error("Mainnet historical LiteServer block identity mismatch");
-  const bytes=readMainnetProofBytes(item.data,"historical block");
+  // TonAPI LiteServer may serialize raw block bytes as hex or unpadded
+  // base64. Normalize only the transport encoding; verify both block hashes
+  // below before returning any bytes to the independent native verifier.
+  const encoded=item.data;
+  let canonical=encoded;
+  if(typeof encoded==="string"&&encoded.length<=64*1024*1024&&
+     /^(?:b5ee9c72|68ff65f3|acc3a728)(?:[0-9a-f]{2})*$/i.test(encoded)){
+   canonical=Buffer.from(encoded,"hex").toString("base64");
+  }else if(typeof encoded==="string"&&encoded.length<=Math.ceil(32*1024*1024*4/3)&&
+     /^[A-Za-z0-9+/]+$/.test(encoded)&&encoded.length%4!==1){
+   const padded=encoded+"=".repeat((4-encoded.length%4)%4);
+   if(Buffer.from(padded,"base64").toString("base64")===padded)canonical=padded;
+  }
+  const bytes=readMainnetProofBytes(canonical,"historical block");
   const parts=/^.+:([A-F0-9]{64}):([A-F0-9]{64})$/.exec(reference);
   const roots=Cell.fromBoc(bytes);
   if(roots.length!==1||roots[0].isExotic||
