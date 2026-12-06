@@ -269,3 +269,13 @@ test("S09 replacement checkout binds the exact relisted NFT, seller, escrow and 
  assert.ok(intent.includes("x.product_uuid!==S09_RELIST_PRODUCT_UUID"));
  assert.ok(intent.includes("Address.parse(catalog.nft_item_address).equals(S09_RELIST_NFT)"));
 });
+
+
+test("S09 wallet callback loss does not block buyer order monitoring or unlock another payment",()=>{
+ const lock=page.indexOf('state: "wallet-requested"');
+ const monitor=page.indexOf("setV3MainnetOrderWatching(true)",lock);
+ const send=page.indexOf("tonConnectUI.sendTransaction(request, { modals: []",lock);
+ assert.ok(lock>=0&&monitor>lock&&send>monitor);
+ assert.ok(page.includes("Wallet acknowledgement timed out"));
+ assert.ok(page.includes("if (timer !== undefined) clearTimeout(timer)"));
+});

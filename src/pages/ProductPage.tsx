@@ -1044,14 +1044,35 @@ export function ProductPage() {
         intentId: intent.intent_id, queryId: intent.query_id,
         createdAt: new Date().toISOString(), state: "wallet-requested"
       }))
-      setV3MainnetQuoteMessage(t("Confirm this payment in your wallet.", "请在钱包内确认付款。"))
-      await tonConnectUI.sendTransaction(request)
+      // The durable attempt lock is already stored. Chain monitoring must
+      // not depend on a mobile wallet returning a TON Connect response.
       setV3MainnetOrderWatching(true)
       setV3MainnetOrderPhase("waiting")
       setV3MainnetQuoteMessage(t(
-        "Wallet request submitted; on-chain payment and NFT delivery are not yet confirmed. Do not pay twice.",
-        "钱包请求已提交，但链上付款和 NFT 交付尚未确认。请勿重复付款。"
+        "Confirm this payment in your wallet. Monitoring on-chain order status; do not pay twice.",
+        "请在钱包内确认付款。网页将自动查询链上订单，请勿重复付款。"
       ))
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([
+          tonConnectUI.sendTransaction(request, { modals: [], notifications: ["before"] }),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("Wallet acknowledgement timed out")), 30000)
+          })
+        ])
+      } catch {
+        // Rejection and timeout are both uncertain after dispatch. Never
+        // clear the lock, retry, or reset the current chain observation.
+        if (epoch === v3ObservationEpoch.current) {
+          setV3MainnetQuoteMessage(t(
+            "Wallet acknowledgement unavailable. Do not pay again; monitoring will continue.",
+            "钱包回执未返回。请勿再次付款，网页将继续查询链上订单。"
+          ))
+        }
+      } finally {
+        if (timer !== undefined) clearTimeout(timer)
+        if (epoch === v3ObservationEpoch.current) void v3MainnetRefresh.current()
+      }
     } catch (cause) {
       if (epoch === v3ObservationEpoch.current) {
         setV3MainnetQuoteMessage(cause instanceof Error ? cause.message : "Mainnet purchase unavailable")
