@@ -83,9 +83,13 @@ export function inspectS09PaymentTransactionLocators({
     hashHex(inbound.in_msg?.hash)!==order.inboundMessageHash||
     rawAccount(inbound.in_msg?.source)!==order.buyer)
   throw Error("S09 marketplace inbound payment locator mismatch");
+ // The transactionsByMessage endpoint itself filters by exact message
+ // hash and direction. Its out_msgs display can be incomplete, so never
+ // treat that indexer's message list as evidence of cryptographic delivery.
+ // Accept exactly ONE buyer-account candidate, then the native verifier
+ // MUST prove the actual outbound Cell equals Marketplace's inbound Cell.
  const out=sourceTransactions.filter(tx=>tx&&
-  rawAccount(tx.account)===order.buyer&&Array.isArray(tx.out_msgs)&&
-  tx.out_msgs.some(msg=>hashHex(msg.hash)===order.inboundMessageHash));
+  rawAccount(tx.account)===order.buyer);
  if(out.length!==1)throw Error("S09 buyer wallet outbound locator missing or ambiguous");
  const buyer=out[0];
  if(hashHex(buyer.hash)===order.paymentTxHash)
