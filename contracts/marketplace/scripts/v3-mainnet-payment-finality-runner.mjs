@@ -5,6 +5,7 @@
 import {readFileSync,lstatSync,existsSync} from "node:fs";
 import {isAbsolute,join} from "node:path";
 import {finalizeMainnetVerifiedBuyerPayment} from "./v3-mainnet-buyer-payment-finalize.mjs";
+import {acquireMainnetBuyerPaymentProof} from "./v3-mainnet-payment-proof-acquire.mjs";
 const ROOT="https://qmvvlkierfiogituccbo.supabase.co";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH=/^[0-9a-f]{64}$/;
@@ -80,10 +81,12 @@ function readPackage(directory,order,binary,config){
  * The Proof JSON cannot authorize anything without native Lite verification.
  */
 export async function runMainnetPaymentFinalityOnce({
- serviceRoleTokenFile,proofDirectory,binary,config,fetcher=fetch
+ serviceRoleTokenFile,proofDirectory,binary,config,fetcher=fetch,
+ proofAcquirer=acquireMainnetBuyerPaymentProof
 }={}){
  if(!isAbsolute(binary??"")||!isAbsolute(config??"")||
-    typeof fetcher!=="function")throw Error("Pinned Mainnet verifier required");
+    typeof fetcher!=="function"||typeof proofAcquirer!=="function")
+  throw Error("Pinned Mainnet verifier required");
  const dir=proofDir(proofDirectory),token=privateKey(serviceRoleTokenFile);
  const get=async(endpoint)=>{
   if(endpoint.origin!==ROOT||!endpoint.pathname.startsWith("/rest/v1/"))
@@ -138,8 +141,16 @@ export async function runMainnetPaymentFinalityOnce({
   if(row.payment_state!=="observed")
    throw Error("Mainnet finality scanner received non-observed payment");
   const expected=await hydrate(row);
-  const proof=readPackage(dir,expected,binary,config);
-  if(!proof){missingProof++;continue;}
+  // Prefer existing private evidence when present; otherwise locate both
+  // historical transactions and fetch fresh MC/shard BOCs automatically.
+  // All discovery results remain untrusted until the native verifier passes.
+  const staged=readPackage(dir,expected,binary,config);
+  const acquired=staged??await proofAcquirer({order:expected});
+  if(!acquired){missingProof++;continue;}
+  const proof={
+   buyerProof:{...acquired.buyerProof,binary,config},
+   marketplaceProof:{...acquired.marketplaceProof,binary,config}
+  };
   const result=await finalizeMainnetVerifiedBuyerPayment({
    indexedOrder:expected,...proof,serviceRoleTokenFile,
    endpoint:ROOT+"/rest/v1/rpc/mainnet_s09_finalize_verified_payment",
