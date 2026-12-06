@@ -41,7 +41,15 @@ function rawAccount(value){
 }
 function shardId(value){
  if(typeof value!=="string")throw Error("S09 block shard missing");
- const normalized=value.toUpperCase();
+ let normalized=value.toUpperCase();
+ // v3 block_ref uses 16-digit hex, while lookupBlock implementations may
+ // return signed decimal for the same 64-bit shard ID.
+ if(/^-?[0-9]{1,20}$/.test(value)&&!SEP.test(value)){
+  const numeric=BigInt(value);
+  if(numeric<-(1n<<63n)||numeric>=(1n<<63n))
+   throw Error("Invalid 64-bit S09 shard ID");
+  normalized=BigInt.asUintN(64,numeric).toString(16).toUpperCase().padStart(16,"0");
+ }
  if(!SEP.test(normalized))throw Error("Invalid S09 shard ID");
  return normalized;
 }
@@ -96,12 +104,17 @@ export function inspectS09PaymentTransactionLocators({
  return Object.freeze({buyer:locate(buyer),marketplace:locate(inbound)});
 }
 export async function acquireMainnetBuyerPaymentProof({
- order,fetcher=fetch,historicalFetcher=fetchMainnetHistoricalTransactionSnapshot
+ order,fetcher=fetch,historicalFetcher=fetchMainnetHistoricalTransactionSnapshot,
+ toncenterApiKey=process.env.TONCENTER_API_KEY
 }={}){
  if(typeof fetcher!=="function"||typeof historicalFetcher!=="function"||
     !order||!RAW.test(order.marketplace??"")||!RAW.test(order.buyer??"")||
     !HASH.test(order.paymentTxHash??"")||!HASH.test(order.inboundMessageHash??""))
   throw Error("Exact indexed Mainnet payment required for proof acquisition");
+ if(toncenterApiKey!==undefined&&
+    (typeof toncenterApiKey!=="string"||
+     !/^[A-Za-z0-9._-]{16,512}$/.test(toncenterApiKey)))
+  throw Error("Invalid Mainnet Toncenter API key");
  const get=async(path,searchParams)=>{
   const url=new URL(path,BASE);
   for(const [key,value] of Object.entries(searchParams))url.searchParams.set(key,String(value));
@@ -110,7 +123,8 @@ export async function acquireMainnetBuyerPaymentProof({
    throw Error("Unpinned S09 Mainnet proof acquisition endpoint");
   const res=await fetcher(url.href,{
    method:"GET",redirect:"error",signal:AbortSignal.timeout(20000),
-   headers:{accept:"application/json"}
+   headers:{"accept":"application/json",
+    ...(toncenterApiKey?{"X-API-Key":toncenterApiKey}:{})}
   });
   if(!res?.ok)throw Error("S09 Mainnet payment proof discovery unavailable");
   const value=await res.json();
