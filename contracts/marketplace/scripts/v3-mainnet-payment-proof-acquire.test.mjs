@@ -72,7 +72,7 @@ test("S09 locator ambiguity and buyer/source spoofing fail before historical pro
   {recipientTransactions:[recipient],sourceTransactions:[source,source]},
   {recipientTransactions:[{...recipient,in_msg:{...recipient.in_msg,source:A}}],
    sourceTransactions:[source]},
-  {recipientTransactions:[recipient],sourceTransactions:[{...source,out_msgs:[]}]},
+  {recipientTransactions:[recipient],sourceTransactions:[{...source,account:A}]},
   {recipientTransactions:[{...recipient,hash:BH}],sourceTransactions:[source]},
   {recipientTransactions:[recipient],sourceTransactions:[{...source,block_ref:{...source.block_ref,workchain:-1}}]}
  ]){
@@ -83,6 +83,15 @@ test("S09 locator ambiguity and buyer/source spoofing fail before historical pro
   order:{...order,inboundMessageHash:BH},...m
  }),/mismatch|missing|ambiguous/i);
  assert.equal(m.history.length,0);
+});
+test("S09 incomplete indexer out_msgs is only a locator hint, never proof",()=>{
+ const loc=inspectS09PaymentTransactionLocators({
+  order,recipientTransactions:[recipient],
+  sourceTransactions:[{...source,out_msgs:[]}]
+ });
+ assert.equal(loc.buyer.transactionHash,BH);
+ assert.equal(loc.marketplace.transactionHash,HEX);
+ // Native verified message Cells, not indexer fields, decide finality.
 });
 test("S09 wrong resolved historical identity is never accepted as proof",async()=>{
  const m=mock();
