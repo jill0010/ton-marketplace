@@ -276,6 +276,9 @@ function serviceClient(){
  }catch{
   throw new Rejected(503,"S09 wallet submission database unavailable");
  }
+ // Deno's type checker does not narrow a URL validated inside try/catch.
+ if(typeof dbUrl!=="string"||typeof dbKey!=="string")
+  throw new Rejected(503,"S09 wallet submission database unavailable");
  return createClient(dbUrl,dbKey,{auth:{persistSession:false}});
 }
 
