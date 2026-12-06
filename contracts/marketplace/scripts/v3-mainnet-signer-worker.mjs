@@ -42,7 +42,19 @@ export function inspectMainnetSignerTask({task,config,policy,index,now=Math.floo
     s.marketplace!==config.marketplace||s.epoch!==config.epoch||
     s.principal!=="200000000"||s.settledAmount!==s.principal)
   throw Error("Mainnet signer received a mismatched settlement task");
- const pinned=policy.orders[s.orderId];
+ // Each signer independently opts into proof-backed discovery in its OWN
+ // private policy. The producer's discovery flag never authorizes signing.
+ // This path is signing-only and still requires authenticated historical,
+ // current Vault and action-preimage proofs before any seed is accessed.
+ const explicit=Object.hasOwn(policy.orders,s.orderId)?policy.orders[s.orderId]:null;
+ const automatic=explicit===null&&config.mode==="mainnet-signing"&&
+  policy.autoProofBackedOrders===true;
+ const pinned=automatic&&
+  Number.isSafeInteger(policy.minMasterchainSeqno)&&
+  policy.minMasterchainSeqno>0&&s.masterchainSeqno>=policy.minMasterchainSeqno?
+  {...Object.fromEntries(KEYS.map(key=>[key,s[key]])),
+   networkGlobalId:-239,schemaVersion:2,
+   minMasterchainSeqno:policy.minMasterchainSeqno}:explicit;
  if(!pinned||typeof pinned!=="object"||pinned.networkGlobalId!==-239||
     pinned.schemaVersion!==2||!RAW.test(pinned.vault??"")||
     !RAW.test(pinned.buyer??"")||pinned.principal!=="200000000"||
