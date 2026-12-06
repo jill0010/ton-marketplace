@@ -288,9 +288,6 @@ async function execute(request: Request) {
   if(!token || token.length<32 || token.length>256 ||
      !constantTimeEqual(request.headers.get("authorization") || "", "Bearer " + token))
     deny(401,"Unauthorized settlement operator");
-  // A fresh deployment or stored mnemonic NEVER grants signing permission.
-  if(Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") !== "true")
-    deny(503,"Mainnet settlement service not released");
   const payload = await request.text();
   if(payload.length > 65536)deny(413,"Settlement request too large");
   const input=JSON.parse(payload);
@@ -305,6 +302,9 @@ async function execute(request: Request) {
     return json({wallet_available:await previousWalletTransferConfirmed(client,slot,seqno),
       transaction_submitted:false});
   }
+  // A fresh deployment or stored mnemonic NEVER grants signing permission.
+  if(Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") !== "true")
+    deny(503,"Mainnet settlement service not released");
   const approved = parseRequest(input,Math.floor(Date.now()/1000));
   // Scoped acceptance authorizes only order 1; later orders require
   // both explicit full-production approvals in addition to remote release.
