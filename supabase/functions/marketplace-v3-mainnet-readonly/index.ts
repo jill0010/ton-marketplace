@@ -114,20 +114,21 @@ async function checkoutContractsConfigured(marketplace: Address, apiKey: string)
 const S09_ACCEPTANCE_PRODUCT_ID = "1";
 const S09_ACCEPTANCE_PRICE_NANO = 10000000n;
 async function s09AcceptanceProductReady(marketplace: Address, apiKey: string): Promise<boolean> {
-  const request = async (method: string) => {
+  const request = async (method: string, withProductId = true) => {
     const response = await fetch("https://toncenter.com/api/v3/runGetMethod", {
       method: "POST",
       headers: {"Content-Type":"application/json","Accept":"application/json","X-API-Key":apiKey},
       body: JSON.stringify({address:marketplace.toRawString(),method,
-        stack:[{type:"num",value:S09_ACCEPTANCE_PRODUCT_ID}]}),
+        stack:withProductId ? [{type:"num",value:S09_ACCEPTANCE_PRODUCT_ID}] : []}),
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new Error("Acceptance RPC failed");
     return extractV3TestnetGetterStack(await response.json(),11);
   };
   try {
-    const [status,order,product] = await Promise.all([
-      request("productStatusV2"),request("orderIdForProductV2"),request("productV2")
+    const [status,order,product,nextOrder] = await Promise.all([
+      request("productStatusV2"),request("orderIdForProductV2"),request("productV2"),
+      request("nextOrderIdV3", false)
     ]);
     const number = (entry: Record<string,unknown>): bigint | null => {
       if (entry?.type !== "num" || typeof entry.value !== "string" ||
@@ -141,7 +142,8 @@ async function s09AcceptanceProductReady(marketplace: Address, apiKey: string): 
       number(product[0]) === 1n && number(product[3]) === S09_ACCEPTANCE_PRICE_NANO &&
       number(product[7]) === 2n &&
       (product.length === 10 || number(product[10]) === 0x87n);
-    return status.length === 1 && number(status[0]) === 2n && emptyOrder && exactProduct;
+    return nextOrder.length === 1 && number(nextOrder[0]) === 1n &&
+      status.length === 1 && number(status[0]) === 2n && emptyOrder && exactProduct;
   } catch {
     return false; // Any unrecognized getter result forbids wallet payment.
   }
