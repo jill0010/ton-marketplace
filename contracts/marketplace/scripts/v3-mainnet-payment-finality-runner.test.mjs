@@ -34,7 +34,8 @@ import * as requireShim from "node:fs";
 function opts(files,fetcher){
  return {serviceRoleTokenFile:files.serviceRoleTokenFile,
   proofDirectory:files.proofDirectory,
-  binary:files.binary,config:files.config,fetcher};
+  binary:files.binary,config:files.config,fetcher,
+  proofAcquirer:async()=>null};
 }
 function mockFetcher({rows=[row],receipts=[receipt],onPost}={}){
  return async(url,options)=>{
@@ -104,4 +105,18 @@ test("S09 existing VPS observer only invokes finality on explicit opt-in",()=>{
  assert.match(code,/await runMainnetPaymentFinalityOnce/);
  assert.match(code,/V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE/);
  assert.match(code,/V3_MAINNET_PAYMENT_FINALITY_PROOF_DIRECTORY/);
+});
+
+test("S09 missing proof triggers automatic acquisition without file staging",async()=>{
+ const files=setup();let calls=0;
+ try{
+  const result=await runMainnetPaymentFinalityOnce({
+   ...opts(files,mockFetcher()),proofAcquirer:async({order})=>{
+    calls++;assert.equal(order.paymentTxHash,tx);return null;
+   }
+  });
+  assert.equal(calls,1);
+  assert.equal(result.missingProof,1);
+  assert.equal(result.paymentFinalized,0);
+ }finally{files.cleanup();}
 });
