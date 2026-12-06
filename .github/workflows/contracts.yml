@@ -143,6 +143,8 @@ jobs:
       - name: Build
         run: acton build
 
+      - name: Type-check S09 scoped payment finality gateway (no database writes)
+        run: deno check --config supabase/functions/deno.json supabase/functions/v3-mainnet-payment-finality/index.ts
       - name: Compile S09 Mainnet gift configuration script (no signer, no transaction)
         shell: bash
         env:
