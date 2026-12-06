@@ -23,7 +23,10 @@ function setup(){
  fs.mkdirSync(proofDirectory,{mode:0o700});
  const serviceRoleTokenFile=join(dir,"key");
  writeFileSync(serviceRoleTokenFile,"a".repeat(128)+"\n",{mode:0o600});
- return {dir,proofDirectory,serviceRoleTokenFile,
+ const binary=join(dir,"fake-lite-client"),config=join(dir,"fake-global-config.json");
+ writeFileSync(binary,"NOT AN OFFICIAL MAINNET LITE CLIENT",{mode:0o700});
+ writeFileSync(config,"{}",{mode:0o600});
+ return {dir,proofDirectory,serviceRoleTokenFile,binary,config,
   cleanup:()=>rmSync(dir,{recursive:true,force:true})};
 }
 function requireFs(){return requireShim;}
@@ -31,7 +34,7 @@ import * as requireShim from "node:fs";
 function opts(files,fetcher){
  return {serviceRoleTokenFile:files.serviceRoleTokenFile,
   proofDirectory:files.proofDirectory,
-  binary:"/opt/ton/lite-client",config:"/opt/ton/global-config.json",fetcher};
+  binary:files.binary,config:files.config,fetcher};
 }
 function mockFetcher({rows=[row],receipts=[receipt],onPost}={}){
  return async(url,options)=>{
@@ -91,7 +94,7 @@ test("S09 a staged fake proof flag cannot bypass pinned native Mainnet Lite vali
   }),{mode:0o600});
   await assert.rejects(runMainnetPaymentFinalityOnce(opts(files,mockFetcher({
    onPost:()=>{writes++;}
-  }))),/Pinned Linux|Untrusted|Mainnet|proof|identity/i);
+  }))),/Untrusted Mainnet Lite Client executable|Pinned Linux/i);
   assert.equal(writes,0);
  }finally{files.cleanup();}
 });
