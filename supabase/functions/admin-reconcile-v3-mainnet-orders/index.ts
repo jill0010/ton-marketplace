@@ -369,6 +369,31 @@ Deno.serve(async req => {
         (page as { transactions: unknown[] }).transactions.length > 100) {
       throw Error("Invalid Mainnet transaction page");
     }
+    // Resolve omitted parent transaction hashes using the same strict
+    // message binding as the production purchase indexer.
+    for (const value of (page as { transactions: unknown[] }).transactions) {
+      const tx = value as { in_msg?: { hash?: string; opcode?: string; source?: string; in_msg_tx_hash?: string } };
+      const msg = tx?.in_msg;
+      if (!msg || msg.in_msg_tx_hash || msg.opcode?.toLowerCase() !== "0x71b00100" ||
+          typeof msg.hash !== "string" || typeof msg.source !== "string") continue;
+      const parentUrl = new URL("https://toncenter.com/api/v3/transactionsByMessage");
+      parentUrl.searchParams.set("msg_hash", msg.hash);
+      parentUrl.searchParams.set("direction", "out");
+      const parentResponse = await fetch(parentUrl, { headers, redirect: "error", signal: AbortSignal.timeout(9000) });
+      if (!parentResponse.ok) throw Error("Mainnet parent lookup unavailable");
+      const parents = await parentResponse.json();
+      if (!Array.isArray(parents.transactions)) throw Error("Mainnet parent lookup unavailable");
+      const matches = parents.transactions.filter((parent: any) =>
+        typeof parent?.hash === "string" && typeof parent.account === "string" &&
+        Address.parse(parent.account).equals(Address.parse(msg.source!)) &&
+        parent.emulated === false && parent.description?.aborted === false &&
+        parent.description?.compute_ph?.success === true && parent.description?.action?.success === true &&
+        Array.isArray(parent.out_msgs) && parent.out_msgs.some((out: any) =>
+          out.hash === msg.hash && typeof out.destination === "string" &&
+          Address.parse(out.destination).equals(Address.parse(marketplace))));
+      if (matches.length !== 1) throw Error("Mainnet purchase parent lookup ambiguous");
+      msg.in_msg_tx_hash = matches[0].hash;
+    }
     const evidence = reconcileV3MainnetPurchaseObservation(
       (page as { transactions: unknown[] }).transactions,
       {
@@ -436,7 +461,7 @@ Deno.serve(async req => {
       const owner = nftStack[3] as {type?: unknown; cell?: unknown; value?: unknown};
       const encoded = owner?.cell ?? owner?.value;
       if (init?.type !== "num" || !["-1","-0x1"].includes(String(init.value)) ||
-          owner?.type !== "slice" || typeof encoded !== "string" ||
+          (owner?.type !== "slice" && owner?.type !== "cell") || typeof encoded !== "string" ||
           encoded.length > 4096 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
         throw Error("Uninitialized or invalid Mainnet NFT owner");
       }
