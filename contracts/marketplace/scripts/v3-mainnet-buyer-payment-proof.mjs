@@ -165,6 +165,7 @@ export function verifyMainnetBuyerPaymentProof({
   // Retain exact independently authenticated Marketplace receipt location.
   paymentTransactionLt:marketplaceVerified.transactionLt,
   paymentMasterchainSeqno:verifiedMasterchainHeight(marketplaceVerified.masterchainBlock),
+  buyerTransactionLt:buyerVerified.transactionLt,
   // Payment only. Delivery, payout and refund still require separate proofs.
   nftDeliveryFinalized:false,reserveRefundFinalized:false,
   sellerPayoutFinalized:false,platformPayoutFinalized:false,
