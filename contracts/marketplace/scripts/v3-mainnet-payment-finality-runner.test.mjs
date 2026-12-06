@@ -120,3 +120,18 @@ test("S09 missing proof triggers automatic acquisition without file staging",asy
   assert.equal(result.paymentFinalized,0);
  }finally{files.cleanup();}
 });
+
+test("S09 live polling does not require a manually staged proof directory",async()=>{
+ const files=setup();
+ try{
+  const options=opts(files,mockFetcher());
+  delete options.proofDirectory;
+  let acquisitions=0;
+  const result=await runMainnetPaymentFinalityOnce({
+   ...options,proofAcquirer:async()=>{acquisitions++;return null;}
+  });
+  assert.equal(acquisitions,1);
+  assert.equal(result.paymentFinalized,0);
+  assert.equal(result.missingProof,1);
+ }finally{files.cleanup();}
+});
