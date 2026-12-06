@@ -335,8 +335,8 @@ Deno.serve(async (req: Request) => {
     const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
     const configuredV3 = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
     const marketplaceValue = configuredV3;
-    const escrowValue = "EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx";
-    if (!configuredV3 || !Address.parse(configuredV3).equals(Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v"))) {
+    const escrowValue = "EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC";
+    if (!configuredV3 || !Address.parse(configuredV3).equals(Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"))) {
       return reply({ success: false, code: "V3_MAINNET_BINDING_MISMATCH", error: "S09 production listing requires the pinned V3 Marketplace." }, 503, origin);
     }
     if (!url || !publishable || !secret || !apiKey || !marketplaceValue || !escrowValue) {
@@ -352,6 +352,12 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const sellerAddress = requireAddress(body?.wallet_address, "wallet address");
     const nftItem = requireAddress(body?.item_address, "NFT Item address");
+    // The replacement acceptance path must be enforced at the final database publication too.
+    if (Deno.env.get("V3_MAINNET_S09_RELIST_ENABLED") !== "true" ||
+        !sellerAddress.equals(Address.parse("UQDTtkpmLDRH_A1i3Au6blmI1g3JQlrKiiPgZ85d-UKk_G17")) ||
+        !nftItem.equals(Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76"))) {
+      return reply({ success: false, code: "S09_RELIST_NOT_AUTHORIZED", error: "Replacement listing is not authorized for this wallet and NFT." }, 403, origin);
+    }
     const collection = requireAddress(body?.collection_address, "NFT collection address");
     const marketplace = requireAddress(marketplaceValue, "Marketplace V2 address");
     const escrow = requireAddress(escrowValue, "NFT Escrow V2 address");

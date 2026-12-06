@@ -4,8 +4,8 @@ import { handleCors, jsonResponse } from "./http.ts";
 
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
 const UINT64_MAX = (1n << 64n) - 1n;
-const V3_MAINNET_MARKETPLACE = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
-const V3_MAINNET_ESCROW = Address.parse("EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx");
+const V3_MAINNET_MARKETPLACE = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
+const V3_MAINNET_ESCROW = Address.parse("EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC");
 
 type ToncenterRunGetResponse = {
   ok?: boolean;
@@ -315,7 +315,7 @@ async function runGetMethod(
 // the general listing switch to other sellers or collectibles. The seller
 // must still pass TON Proof and sign the on-chain listing and NFT transfer.
 const S09_ACCEPTANCE_NFT = Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76");
-const S09_ACCEPTANCE_SELLER = Address.parse("UQAsLzF9uxcIAmTDx_tX7OslYMBZpH8lR4hpoh5PD8ac39T_");
+const S09_ACCEPTANCE_SELLER = Address.parse("UQDTtkpmLDRH_A1i3Au6blmI1g3JQlrKiiPgZ85d-UKk_G17");
 
 function isS09AcceptanceListing(body: Record<string, unknown>): boolean {
   try {
@@ -337,7 +337,7 @@ function listingConfiguration(body: Record<string, unknown>) {
   return {
     marketplace: V3_MAINNET_MARKETPLACE.toString({ testOnly: false, bounceable: true }),
     escrow: V3_MAINNET_ESCROW.toString({ testOnly: false, bounceable: true }),
-    enabled: Deno.env.get("V3_MAINNET_LISTING_ENABLED") === "true" || isS09AcceptanceListing(body),
+    enabled: Deno.env.get("V3_MAINNET_S09_RELIST_ENABLED") === "true" && isS09AcceptanceListing(body),
   };
 }
 

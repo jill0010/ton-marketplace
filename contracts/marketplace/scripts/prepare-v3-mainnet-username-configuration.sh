@@ -12,8 +12,8 @@ fi
 command -v acton >/dev/null || { echo "BLOCKED: Acton CLI is required." >&2; exit 1; }
 echo 'S09 MAINNET Telegram Usernames collection configuration'
 echo 'Admin wallet: EQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVA0C7'
-echo 'Marketplace: EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v'
-echo 'Escrow: EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx'
+echo 'Marketplace: EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg'
+echo 'Escrow: EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC'
 echo 'Collection: 0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2'
 echo 'Reference item: @svip662 (0:9a01b92584248000031a91c5d8ea606328b0a59dbfe4c3df3068af18806627be)'
 echo 'The script submits three real Mainnet admin messages, each with 0.05 TON attached, plus network fees.'

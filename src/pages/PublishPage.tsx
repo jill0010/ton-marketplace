@@ -14,8 +14,8 @@ import { useLanguage } from "../lib/useLanguage.ts"
 import { GramTokenMark } from "../components/GramTokenMark";
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet.ts";
 
-const PRODUCTION_V3_MARKETPLACE = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
-const PRODUCTION_V3_ESCROW = Address.parse("EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx");
+const PRODUCTION_V3_MARKETPLACE = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
+const PRODUCTION_V3_ESCROW = Address.parse("EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC");
 
 type NftAsset = {
   address: string;
