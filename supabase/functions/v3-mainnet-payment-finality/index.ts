@@ -51,10 +51,40 @@ async function constantToken(input:string|null,expected:string|undefined){
  return wrong===0;
 }
 function database(){
- const url=Deno.env.get("SUPABASE_URL");
- const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
- if(url!==HOST||!key||key.length<64)throw Error("S09 internal database unavailable");
- return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ const rawUrl=Deno.env.get("SUPABASE_URL")?.trim()??"";
+ let parsedUrl:URL;
+ try{parsedUrl=new URL(rawUrl);}catch{
+  console.error("S09 database configuration rejected: invalid SUPABASE_URL");
+  throw Error("S09 internal database unavailable");
+ }
+ if(parsedUrl.origin!==HOST||parsedUrl.username||parsedUrl.password||
+    parsedUrl.search||parsedUrl.hash||!(parsedUrl.pathname===""||parsedUrl.pathname==="/")){
+  console.error("S09 database configuration rejected: unexpected SUPABASE_URL origin");
+  throw Error("S09 internal database unavailable");
+ }
+
+ // Hosted Edge Functions expose new secret keys as a JSON dictionary
+ // (normally {"default":"sb_secret_..."}). Keep the legacy service-role
+ // variable as a backwards-compatible fallback for projects not migrated yet.
+ let key="";
+ const secretKeysRaw=Deno.env.get("SUPABASE_SECRET_KEYS");
+ if(secretKeysRaw){
+  try{
+   const parsed:unknown=JSON.parse(secretKeysRaw);
+   if(parsed!==null&&typeof parsed==="object"&&!Array.isArray(parsed)){
+    const candidate=(parsed as Record<string,unknown>).default;
+    if(typeof candidate==="string")key=candidate.trim();
+   }
+  }catch{
+   console.error("S09 database configuration notice: SUPABASE_SECRET_KEYS is not valid JSON");
+  }
+ }
+ if(!key)key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim()??"";
+ if(key.length<20||key.length>512){
+  console.error("S09 database configuration rejected: no usable default secret or legacy service-role key");
+  throw Error("S09 internal database unavailable");
+ }
+ return createClient(parsedUrl.origin,key,{auth:{persistSession:false,autoRefreshToken:false}});
 }
 type Db=ReturnType<typeof database>;
 const SELECT_ORDER="id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash";
