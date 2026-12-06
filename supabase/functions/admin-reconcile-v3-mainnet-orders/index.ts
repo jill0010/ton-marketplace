@@ -53,6 +53,38 @@ async function operatorTokenMatches(actual: string | null, expected: string | un
   return difference === 0;
 }
 
+// The old hash is already recorded in the operator-only projection. Check
+// its exact original Cell, not a caller-supplied expiration timestamp.
+function matchesExpiredMainnetPreparation(value: unknown, hash: string,
+  marketplace: string, vault: string, orderId: string): boolean {
+  if (typeof value !== "string" || value.length > 8192 ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return false;
+  try {
+    const cell = Cell.fromBase64(value);
+    if (cell.hash().toString("hex") !== hash) return false;
+    const root = cell.beginParse();
+    if (root.loadUint(32) !== 0x56523301 || root.loadUint(16) !== 2 ||
+        root.loadInt(32) !== -239) return false;
+    const identity = root.loadRef().beginParse();
+    root.loadRef(); root.loadRef();
+    const result = root.loadRef().beginParse();
+    root.endParse();
+    if (identity.loadAddress().toRawString() !== marketplace ||
+        identity.loadAddress().toRawString() !== vault) return false;
+    identity.loadAddress();
+    if (identity.loadUintBig(64).toString() !== orderId ||
+        identity.loadCoins() !== 200000000n) return false;
+    identity.endParse();
+    if (result.loadUint(8) !== 1) return false;
+    result.skip(512);
+    if (result.loadCoins() !== 200000000n || result.loadUint(32) < 1) return false;
+    const expiry = result.loadUintBig(64);
+    if (result.loadUint(32) < 1) return false;
+    result.endParse();
+    return expiry > 0n && expiry <= BigInt(Math.floor(Date.now()/1000));
+  } catch { return false; }
+}
+
 Deno.serve(async req => {
   const origin = req.headers.get("origin") ?? "";
   if (origin && !allowedOrigin(origin)) return new Response("Forbidden", { status: 403 });
@@ -84,9 +116,13 @@ Deno.serve(async req => {
       input.mode === "settlement_candidates";
     const progressFields = ["mode","network_global_id","marketplace_raw","chain_order_id",
       "vault_raw","statement_hash","stage"];
+    const expiredBocs = input.expired_statement_bocs;
+    const hasExpiredBocs = Object.hasOwn(input, "expired_statement_bocs");
     const progress = input.mode === "settlement_progress" &&
-      Object.keys(input).length === progressFields.length &&
-      Object.keys(input).every(key => progressFields.includes(key));
+      progressFields.every(key => Object.hasOwn(input, key)) &&
+      Object.keys(input).every(key => progressFields.includes(key) || key === "expired_statement_bocs") &&
+      (!hasExpiredBocs || (Array.isArray(expiredBocs) && expiredBocs.length <= 32 &&
+        expiredBocs.every(value => typeof value === "string" && value.length <= 8192)));
     const single = Object.keys(input).length === 1 && typeof input.order_id === "string" &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.order_id);
     if (!scan && !discover && !single && !progress) return response(origin, 400, { success: false, error: "Invalid request" });
@@ -216,7 +252,22 @@ Deno.serve(async req => {
       if (previousError) throw Error("Unable to load Mainnet settlement phase");
       const stages = ["quorum_assembled","prepared_only","submission_uncertain","vault_observed_unfinalized"];
       if (previous && (previous.statement_hash !== statementHash || previous.vault_raw !== vault)) {
-        return response(origin, 409, { success: false, error: "Settlement progress identity conflict" });
+        if (previous.vault_raw !== vault || stage !== "prepared_only" ||
+            !["quorum_assembled", "prepared_only"].includes(previous.stage) ||
+            !Array.isArray(expiredBocs) || !expiredBocs.some(value =>
+              matchesExpiredMainnetPreparation(value, previous.statement_hash, marketplace, vault as string, orderId))) {
+          return response(origin, 409, { success: false, error: "Settlement progress identity conflict" });
+        }
+        // Coordinate with the irreversible wallet-claim transaction. This
+        // only replaces the projection; never resets an attempt or wallet lock.
+        const { data: rotated, error: rotationError } = await admin.rpc("mainnet_s09_replace_expired_preparation", {
+          p_marketplace_raw: marketplace, p_order_id: orderId, p_vault_raw: vault,
+          p_previous_statement_hash: previous.statement_hash, p_statement_hash: statementHash
+        });
+        if (rotationError || rotated !== true)
+          return response(origin, 409, { success: false, error: "Expired settlement preparation remains locked" });
+        return response(origin, 200, { success: true, order_id: orderId, stage: "prepared_only",
+          finalized: false, maySign: false, mayBroadcast: false });
       }
       if (previous && stages.indexOf(String(stage)) < stages.indexOf(String(previous.stage))) {
         return response(origin, 200, { success: true, order_id: orderId, stage: previous.stage,

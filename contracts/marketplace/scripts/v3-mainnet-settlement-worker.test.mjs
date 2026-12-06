@@ -11,15 +11,17 @@ import {assembleMainnetReadyOnce,createMainnetRecordStore,createMainnetSubmissio
 
 const now=1796100000;
 const marketplace="0:"+"11".repeat(32);
-const statement=buildV3SettlementStatement({
+const statementFields={
  schemaVersion:2,networkGlobalId:-239,marketplace,vault:"0:"+"22".repeat(32),
  buyer:"0:"+"33".repeat(32),orderId:2,principal:"200000000",operationId:1,queryId:1,
  dispatchTransactionHash:"44".repeat(32),dispatchMessageHash:"55".repeat(32),
  dispatchTemplateHash:"88".repeat(32),receiptTransactionHash:"66".repeat(32),
  receiptMessageHash:"77".repeat(32),masterchainSeqno:100,expiresAt:now+300,epoch:1
-});
+};
+const statement=buildV3SettlementStatement(statementFields);
 const id=statement.hash().toString("hex");
-const packets=[0,1,2].map(i=>signApprovedStatement(statement,id,i,randomBytes(32).toString("hex")));
+const seeds=[0,1,2].map(()=>randomBytes(32).toString("hex"));
+const packets=seeds.map((seed,i)=>signApprovedStatement(statement,id,i,seed));
 const keys=packets.map(p=>p.publicKey);
 const config={networkGlobalId:-239,mode:"assemble-only",marketplace,epoch:1,trustedKeys:keys};
 const signatureBundleBoc=aggregateQuorum(statement,keys,packets).toBoc().toString("base64");
@@ -1117,4 +1119,54 @@ test("S09 resident cycle defers a busy Mainnet wallet lane without classifying a
   assert.equal(second.orderProgress[0].stage,"prepared_only");
   assert.equal(attempted,2);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+
+test("S09 expired never-submitted preparation rotates to fresh verified 3/3 but attempted orders stay locked",async()=>{
+ for(const attempted of [false,true]){
+  const dir=mkdtempSync(join(tmpdir(),"mainnet-expired-preparation-"));
+  try{
+   let clock=now;
+   const store=createMainnetRecordStore(dir,{config,now:()=>clock});
+   const queue=createMainnetSubmissionQueue(dir,{config,now:()=>clock});
+   await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,prepareRecord:hash=>queue.prepare(hash),now});
+   const old=JSON.parse(readFileSync(join(dir,id+".json"),"utf8"));
+   const checked=inspectMainnetPreparedRecord(old,config,now);
+   const prefix=join(dir,"order-"+checked.orderKey);
+   if(attempted)writeFileSync(prefix+".submitting",JSON.stringify({
+    networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
+    orderId:checked.orderId,statementHash:id,stage:"uncertain-submission",mayBroadcast:false
+   }),{mode:0o600});
+   const next=buildV3SettlementStatement({...statementFields,expiresAt:now+600});
+   const nextHash=next.hash().toString("hex");
+   const nextPackets=seeds.map((seed,i)=>signApprovedStatement(next,nextHash,i,seed));
+   const nextReply={statementHash:nextHash,statementBoc:next.toBoc().toString("base64"),
+    signatureBundleBoc:aggregateQuorum(next,keys,nextPackets).toBoc().toString("base64")};
+   const nextRelay=async path=>path==="/ready"?{tasks:[{id:nextHash}]}:nextReply;
+   clock=now+100;
+   assert.equal((await assembleMainnetReadyOnce({config,relayCall:nextRelay,saveRecord:store,
+    prepareRecord:hash=>queue.prepare(hash),now:clock})).rejected,1);
+   clock=now+301;
+   const result=await assembleMainnetReadyOnce({config,relayCall:nextRelay,saveRecord:store,
+    prepareRecord:hash=>queue.prepare(hash),now:clock});
+   assert.equal(result.rejected,attempted?1:0);
+   assert.equal(JSON.parse(readFileSync(prefix+".preparing","utf8")).statementHash,attempted?id:nextHash);
+   assert.equal(existsSync(prefix+".retired-"+id+".json"),!attempted);
+   assert.equal(existsSync(join(dir,id+".json")),true);
+   assert.equal(existsSync(prefix+".submitting"),attempted);
+   if(!attempted){
+    const snapshots=listMainnetSettlementProgress(dir,{config,now:()=>clock});
+    assert.equal(snapshots.length,1);
+    assert.equal(snapshots[0].statementHash,nextHash);
+    let sent;
+    const publish=createMainnetProgressPublisher({out:dir,
+     endpoint:"https://example.supabase.co/functions/v1/admin-reconcile-v3-mainnet-orders",
+     anonKey:"a".repeat(32),token:"b".repeat(32),
+     fetcher:async(url,options)=>{sent=JSON.parse(options.body);return {ok:true,json:async()=>({
+      success:true,order_id:"2",stage:"prepared_only",finalized:false,maySign:false,mayBroadcast:false})};}});
+    await publish(snapshots[0]);
+    assert.deepEqual(sent.expired_statement_bocs,[old.statementBoc]);
+   }
+  }finally{rmSync(dir,{recursive:true,force:true});}
+ }
 });

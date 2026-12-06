@@ -1,7 +1,7 @@
 // S09 Mainnet quorum assembly. No signer seeds, wallet, or transaction broadcasting.
-import {readFileSync,writeFileSync,mkdirSync,lstatSync,openSync,closeSync,existsSync,readdirSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,lstatSync,openSync,closeSync,existsSync,readdirSync,renameSync,unlinkSync} from "node:fs";
 import {execFileSync} from "node:child_process";
-import {createHash} from "node:crypto";
+import {createHash,randomUUID} from "node:crypto";
 import {isAbsolute,join,resolve,dirname} from "node:path";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -587,7 +587,7 @@ function readPrivateMainnetOperatorToken(path){
  return token;
 }
 export function createMainnetProgressPublisher({
- endpoint,anonKey,token,fetcher=fetch
+ endpoint,anonKey,token,fetcher=fetch,out=null
 }={}){
  const url=new URL(endpoint);
  if(url.protocol!=="https:"||!/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)||
@@ -608,6 +608,7 @@ export function createMainnetProgressPublisher({
      record.quorumVerified!==true||record.maySign!==false||
      record.mayBroadcast!==false||record.finalized!==false)
    throw Error("Unsafe Mainnet progress publication");
+  const expiredBocs=retiredMainnetStatementBocs(out,record);
   const res=await fetcher(url.toString(),{
    method:"POST",headers:{"content-type":"application/json",
     apikey:anonKey,authorization:"Bearer "+anonKey,
@@ -615,7 +616,8 @@ export function createMainnetProgressPublisher({
    body:JSON.stringify({mode:"settlement_progress",
     network_global_id:-239,marketplace_raw:record.marketplace,
     chain_order_id:record.orderId,vault_raw:record.vault,
-    statement_hash:record.statementHash,stage:record.stage}),
+    statement_hash:record.statementHash,stage:record.stage,
+    ...(expiredBocs.length?{expired_statement_bocs:expiredBocs}:{})}),
    redirect:"error",signal:AbortSignal.timeout(15000)
   });
   if(!res.ok)throw Error("Mainnet progress mirror HTTP "+res.status);
@@ -811,7 +813,23 @@ export function listMainnetSettlementProgress(out,{config,now=()=>Math.floor(Dat
  }
  return statuses;
 }
-export function createMainnetRecordStore(out){
+// A preparation is not an attempted wallet transaction. Only a fully expired
+// 3/3 preparation can be replaced, and only inside the single resident worker.
+// The original signed record and preparation lock remain available for audit.
+function mainnetPathPresent(path){
+ try{lstatSync(path);return true;}catch(error){if(error.code==="ENOENT")return false;throw error;}
+}
+function readMainnetPrivateRecord(path,maxBytes){
+ const stat=lstatSync(path);
+ if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o022)!==0||
+    stat.size<2||stat.size>maxBytes)throw Error("Unsafe Mainnet settlement record");
+ return JSON.parse(readFileSync(path,"utf8"));
+}
+function assertNoMainnetAttempt(prefix){
+ for(const suffix of [".submitting",".vault-observed.json"])
+  if(mainnetPathPresent(prefix+suffix))throw Error("Mainnet order has a durable submission attempt; never rotate");
+}
+export function createMainnetRecordStore(out,{config=null,now=()=>Math.floor(Date.now()/1000)}={}){
  privateMainnetStoreDirectory(out);
  return record=>{
   if(record?.networkGlobalId!==-239||record?.quorumVerified!==true||record?.mayBroadcast!==false||
@@ -819,42 +837,96 @@ export function createMainnetRecordStore(out){
      typeof record.statementBoc!=="string"||record.statementBoc.length>8192||
      typeof record.signatureBundleBoc!=="string"||record.signatureBundleBoc.length>4096)
     throw Error("Invalid stored Mainnet quorum artifacts");
-  // One order identity can never acquire a second durable quorum after
-  // preparation/submission, even when a refreshed unsigned statement has
-  // a different hash. Reject before writing a second record: otherwise
-  // progress enumeration encounters a stale-order lock conflict and stalls.
-  const orderKey=mainnetSettlementOrderKey(record);
+  const orderKey=mainnetSettlementOrderKey(record),prefix=join(out,"order-"+orderKey);
+  let retired=null;
   for(const [suffix,stage] of [
    [".preparing","prepared-only"],[".submitting","uncertain-submission"]
   ]){
-   const lockPath=join(out,"order-"+orderKey+suffix);
-   if(!existsSync(lockPath))continue;
-   const st=lstatSync(lockPath);
-   if(!st.isFile()||st.isSymbolicLink()||(st.mode&0o022)!==0||
-      st.size<2||st.size>8192)
-    throw Error("Unsafe Mainnet settlement order lock");
-   const lock=JSON.parse(readFileSync(lockPath,"utf8"));
+   const lockPath=prefix+suffix;
+   if(!mainnetPathPresent(lockPath))continue;
+   const lock=readMainnetPrivateRecord(lockPath,8192);
    if(lock.networkGlobalId!==-239||lock.marketplace!==record.marketplace||
       lock.vault!==record.vault||lock.orderId!==record.orderId||
       lock.stage!==stage||lock.mayBroadcast!==false||
       typeof lock.statementHash!=="string"||!hex.test(lock.statementHash))
     throw Error("Invalid existing Mainnet order lock");
-   if(lock.statementHash!==record.statementHash)
+   if(lock.statementHash===record.statementHash)continue;
+   if(suffix!==".preparing"||config===null)
     throw Error("Mainnet order already locked to a different statement");
+   assertNoMainnetAttempt(prefix);
+   const previous=readMainnetPrivateRecord(join(out,lock.statementHash+".json"),65536);
+   const time=now(),expiry=Number(previous.expiresAt);
+   if(!Number.isSafeInteger(time)||!Number.isSafeInteger(expiry)||expiry<=121||
+      expiry>time)throw Error("Mainnet order already locked to a different statement");
+   const old=inspectMainnetPreparedRecord(previous,config,expiry-121);
+   const fresh=inspectMainnetPreparedRecord(record,config,time);
+   if(old.statementHash!==lock.statementHash||old.orderKey!==orderKey||
+      fresh.orderKey!==orderKey||fresh.statementHash!==record.statementHash)
+    throw Error("Mainnet expired preparation identity mismatch");
+   const before=inspectNetworkStatementBoc(previous.statementBoc,-239,expiry-121);
+   const after=inspectNetworkStatementBoc(record.statementBoc,-239,time);
+   for(const key of ["networkGlobalId","schemaVersion","marketplace","vault","buyer",
+    "orderId","principal","operationId","queryId","dispatchTransactionHash",
+    "dispatchMessageHash","dispatchTemplateHash","receiptTransactionHash",
+    "receiptMessageHash","settledAmount","masterchainSeqno","epoch"])
+    if(before[key]!==after[key])throw Error("Mainnet refreshed statement changes committed refund: "+key);
+   retired=lock;
   }
   const path=join(out,record.statementHash+".json");
-  try{
-   writeFileSync(path,JSON.stringify(record),{flag:"wx",mode:0o600});
-   return "created";
-  }catch(error){
+  let result="created";
+  try{writeFileSync(path,JSON.stringify(record),{flag:"wx",mode:0o600,flush:true});}
+  catch(error){
    if(error.code!=="EEXIST")throw error;
-   const existing=JSON.parse(readFileSync(path,"utf8"));
-   for(const field of ["statementHash","bodyBoc","marketplace","vault","orderId","epoch","networkGlobalId","quorumVerified","mayBroadcast","statementBoc","signatureBundleBoc"]){
+   const existing=readMainnetPrivateRecord(path,65536);
+   for(const field of ["statementHash","bodyBoc","marketplace","vault","orderId","epoch","expiresAt","networkGlobalId","quorumVerified","mayBroadcast","statementBoc","signatureBundleBoc"]){
     if(existing[field]!==record[field])throw Error("Conflicting stored Mainnet quorum");
    }
-   return "existing";
+   result="existing";
   }
+  if(retired){
+   // Write the historical lock first. The atomic rename is the only point
+   // where the current preparation changes; a crash before it is retryable.
+   const archive=prefix+".retired-"+retired.statementHash+".json";
+   try{writeFileSync(archive,JSON.stringify(retired),{flag:"wx",mode:0o600,flush:true});}
+   catch(error){
+    if(error.code!=="EEXIST"||
+       JSON.stringify(readMainnetPrivateRecord(archive,8192))!==JSON.stringify(retired))throw error;
+   }
+   const temp=prefix+".rotate-"+randomUUID();
+   try{
+    writeFileSync(temp,JSON.stringify({...retired,statementHash:record.statementHash,
+     createdAt:Date.now()}),{flag:"wx",mode:0o600,flush:true});
+    assertNoMainnetAttempt(prefix);
+    if(JSON.stringify(readMainnetPrivateRecord(prefix+".preparing",8192))!==JSON.stringify(retired))
+     throw Error("Mainnet preparation changed during expiry recovery");
+    renameSync(temp,prefix+".preparing");
+   }finally{if(mainnetPathPresent(temp))unlinkSync(temp);}
+   console.log("Mainnet expired never-submitted preparation replaced: "+retired.statementHash);
+  }
+  return result;
  };
+}
+
+// The remote mirror may still contain any earlier prepared hash after a
+// network outage. Supply its original bounded BOC, never an asserted expiry.
+function retiredMainnetStatementBocs(out,record){
+ if(out===null||record.stage!=="prepared_only")return [];
+ const prefix="order-"+mainnetSettlementOrderKey(record)+".retired-";
+ const entries=readdirSync(out).filter(name=>name.startsWith(prefix)&&
+  /^[0-9a-f]{64}\.json$/.test(name.slice(prefix.length)));
+ if(entries.length>32)throw Error("Too many retired Mainnet preparations");
+ return entries.map(name=>{
+  const lock=readMainnetPrivateRecord(join(out,name),8192);
+  const hash=name.slice(prefix.length,-5);
+  if(lock.statementHash!==hash||lock.stage!=="prepared-only"||
+     lock.mayBroadcast!==false||mainnetSettlementOrderKey(lock)!==mainnetSettlementOrderKey(record))
+   throw Error("Invalid retired Mainnet preparation");
+  const previous=readMainnetPrivateRecord(join(out,hash+".json"),65536);
+  if(previous.statementHash!==hash||typeof previous.statementBoc!=="string"||
+     previous.statementBoc.length>8192)
+   throw Error("Missing retired Mainnet statement");
+  return previous.statementBoc;
+ });
 }
 
 // The S09 Supabase signer can validate uint64 orders, but the deployed
@@ -907,7 +979,7 @@ async function main(){
  const config=JSON.parse(readFileSync(configPath,"utf8"));
  if(config.networkGlobalId!==-239||config.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
  if(token.startsWith("REPLACE_")||token.length>256)throw Error("Unconfigured Mainnet relay token");
- const store=createMainnetRecordStore(out);
+ const store=createMainnetRecordStore(out,{config});
  // One resident service now assembles and prepares verified orders with
  // durable per-order locks. No separate service and no wallet broadcasts.
  const queue=createMainnetSubmissionQueue(out,{config});
@@ -958,7 +1030,7 @@ async function main(){
  const publishProgress=hasProgressConfig ? createMainnetProgressPublisher({
    endpoint:env.V3_MAINNET_RECONCILE_URL,
    anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
-   token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE)
+   token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE),out
  }) : null;
  assertMainnetSettlementProductionRelease({
   settlementSubmitApproved:settlementRelease,
