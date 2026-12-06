@@ -443,7 +443,7 @@ Deno.serve(async req => {
     // When the purchased NFT is now owned by this exact indexed buyer,
     // mirror delivery as *observed* only. Neither a Marketplace status of 5
     // nor a successful NFT getter is Masterchain finality or payout evidence.
-    if (status === "5" && order.nft_delivery_state === "unverified") {
+    if (["3", "5"].includes(status) && order.nft_delivery_state === "unverified") {
       const nftResponse = await fetch("https://toncenter.com/api/v3/runGetMethod", {
         method: "POST",
         headers: { ...headers, "Content-Type": "application/json" },
