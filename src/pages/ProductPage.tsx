@@ -876,7 +876,7 @@ export function ProductPage() {
     try {
       // Re-run all custody, product, seller, price and contract checks, and
       // regenerate the quote at the instant the customer elects to purchase.
-      const request = await previewV3MainnetPurchase()
+      let request = await previewV3MainnetPurchase()
       if (!request) throw new Error("Mainnet checkout verification did not complete")
       const wallet = tonConnectUI.wallet
       if (!wallet || wallet.account.chain !== "-239" ||
@@ -942,10 +942,82 @@ export function ProductPage() {
           Math.floor(Date.now() / 1000) + 15 >= request.validUntil) {
         throw new Error("Mainnet listing or wallet changed; payment request cancelled")
       }
+      // The quote displayed above was informational. Before asking TON
+      // Connect to pay, persist one canonical server-issued purchase intent.
+      // The server independently enforces the same S09 release gate, current
+      // chain listing, exact price, buyer wallet and unique payment query ID.
+      // No browser-provided transaction hash can create a chain order.
+      await ensureAnonymousSession()
+      const { data: intent, error: intentError } = await supabase.functions.invoke(
+        "marketplace-v3-mainnet-purchase-intent", {
+          body: {
+            product_uuid: product.id,
+            product_id: productId.toString(10),
+            marketplace_address: contract,
+            buyer_address: request.from,
+            price_nano: (BigInt(request.messages[0].amount) - 200000000n).toString(10),
+          },
+        }
+      )
+      if (intentError || intent?.success !== true || intent?.network !== "mainnet" ||
+          typeof intent?.intent_id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(intent.intent_id) ||
+          intent.product_id !== productId.toString(10) ||
+          intent.marketplace_raw !== Address.parse(contract).toRawString().toLowerCase() ||
+          intent.buyer_wallet_raw !== Address.parse(request.from).toRawString().toLowerCase() ||
+          intent.price_nano !== (BigInt(request.messages[0].amount) - 200000000n).toString(10) ||
+          intent.reserve_nano !== "200000000" ||
+          typeof intent.query_id !== "string" ||
+          !/^[1-9][0-9]{0,19}$/.test(intent.query_id) ||
+          BigInt(intent.query_id) > 0xffff_ffff_ffff_ffffn ||
+          !Number.isSafeInteger(intent.deadline_seconds) ||
+          intent.maySign !== false || intent.mayBroadcast !== false) {
+        throw new Error("Mainnet server purchase intent not persisted; payment not requested")
+      }
+      const issuedAt = Math.floor(Date.now() / 1000)
+      const canonicalQuote = prepareMarketplaceV3MainnetQuote({
+        marketplaceAddress: contract,
+        productId,
+        priceNano: BigInt(intent.price_nano),
+        queryId: BigInt(intent.query_id),
+        nowSeconds: issuedAt,
+        deadlineSeconds: intent.deadline_seconds,
+      })
+      request = buildMarketplaceV3MainnetWalletRequest({
+        quote: canonicalQuote,
+        expectedMarketplaceAddress: contract,
+        walletChain: "-239",
+        buyerAddress: intent.buyer_wallet_raw,
+        nowSeconds: issuedAt,
+      })
+      if (request.messages.length !== 1 ||
+          request.messages[0].amount !==
+            (BigInt(intent.price_nano) + BigInt(intent.reserve_nano)).toString(10) ||
+          request.from !== Address.parse(intent.buyer_wallet_raw).toRawString() ||
+          epoch !== v3ObservationEpoch.current ||
+          !tonConnectUI.wallet || tonConnectUI.wallet.account.chain !== "-239" ||
+          !Address.parse(tonConnectUI.wallet.account.address).equals(Address.parse(request.from)) ||
+          lockKey !== pendingMainnetPurchaseKey() ||
+          window.localStorage.getItem(lockKey) !== null ||
+          !v3MainnetReleaseRef.current) {
+        throw new Error("Mainnet wallet or canonical server intent changed; no payment requested")
+      }
+      // Display the exact authoritative order intent used in the wallet.
+      setV3MainnetPrepared({
+        productId: productId.toString(10),
+        buyerAddress: intent.buyer_wallet_raw,
+        contractAddress: intent.marketplace_raw,
+        priceNano: intent.price_nano,
+        reserveNano: intent.reserve_nano,
+        totalNano: request.messages[0].amount,
+        queryId: intent.query_id,
+        expiresAt: intent.deadline_seconds,
+      })
       // Preserve an uncertain wallet submission as an attempted payment.
       // A wallet rejection must never automatically retry or submit twice.
       window.localStorage.setItem(lockKey, JSON.stringify({
         network: "-239", payload: request.messages[0].payload,
+        intentId: intent.intent_id, queryId: intent.query_id,
         createdAt: new Date().toISOString(), state: "wallet-requested"
       }))
       setV3MainnetQuoteMessage(t("Confirm this payment in your wallet.", "请在钱包内确认付款。"))
