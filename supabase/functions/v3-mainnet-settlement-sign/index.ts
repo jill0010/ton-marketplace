@@ -258,9 +258,24 @@ function mainnetClient():TonClient{
  });
 }
 function serviceClient(){
- const dbKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
  const dbUrl=Deno.env.get("SUPABASE_URL");
- if(!dbKey||!dbUrl)throw new Rejected(503,"S09 wallet submission database unavailable");
+ let dbKey:string|undefined;
+ try {
+  const url=new URL(dbUrl??"");
+  if(url.origin!=="https://qmvvlkierfiogituccbo.supabase.co"||
+     url.pathname!=="/"||url.username||url.password||url.search||url.hash)
+   throw Error("Unexpected database origin");
+  const keys=Deno.env.get("SUPABASE_SECRET_KEYS");
+  if(keys){
+   const parsed=JSON.parse(keys);
+   if(typeof parsed?.default==="string")dbKey=parsed.default;
+  }
+  dbKey??=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if(!dbKey||dbKey.length<20||dbKey.length>512||/\s/.test(dbKey))
+   throw Error("Invalid database credential");
+ }catch{
+  throw new Rejected(503,"S09 wallet submission database unavailable");
+ }
  return createClient(dbUrl,dbKey,{auth:{persistSession:false}});
 }
 
