@@ -28,6 +28,7 @@ export function prepareMarketplaceV3MainnetQuote(input: {
   priceNano: bigint;
   nowSeconds: number;
   queryId?: bigint;
+  deadlineSeconds?: number;
 }): MarketplaceV3MainnetQuote {
   const address = Address.parseFriendly(input.marketplaceAddress);
   if (address.isTestOnly || address.address.workChain !== 0) {
@@ -46,7 +47,12 @@ export function prepareMarketplaceV3MainnetQuote(input: {
   if (queryId <= 0n || queryId > 0xffff_ffff_ffff_ffffn) {
     throw new Error("Invalid Mainnet payment query ID");
   }
-  const deadline = input.nowSeconds + 300;
+  const deadline = input.deadlineSeconds ?? input.nowSeconds + 300;
+  if (!Number.isSafeInteger(deadline) ||
+      deadline <= input.nowSeconds + 15 ||
+      deadline > input.nowSeconds + 300) {
+    throw new Error("Mainnet server purchase intent is expired or invalid");
+  }
   return Object.freeze({
     network: MARKETPLACE_V3_MAINNET_CHAIN,
     address: address.address.toString({ testOnly: false, bounceable: true }),
