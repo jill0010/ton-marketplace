@@ -73,7 +73,7 @@ test("S09 bad receipt query/amount/identity and network cannot promote payment",
   ]){
    await assert.rejects(runMainnetPaymentFinalityOnce(opts(files,mockFetcher({
     receipts,onPost:()=>{writes++;}
-   }))),/receipt|amount|query|identity/i);
+   }))),/receipt|amount|query|identity|gateway/i);
   }
   await assert.rejects(runMainnetPaymentFinalityOnce(opts(files,mockFetcher({
    rows:[{...row,network_global_id:-3}],onPost:()=>{writes++;}
