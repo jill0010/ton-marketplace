@@ -263,6 +263,125 @@ def verify_rebound():
     print('Read-only check passed; no service, wallet or database changes.')
 
 
+# Relisting deployment: do not overwrite the December 5 identity manifest or
+# silently reinterpret old order policies, tasks, evidence or history cursors.
+RELIST_SOURCE = '8e7d70d990792ed08ccf3e5ab812900d097d8b8f'
+RELIST_ADDRESSES = {
+    'marketplace': 'EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg',
+    'escrow': 'EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC',
+    'verifier': 'EQDIO-y0M_WIC8khSjazG_6-F3nl8frIdSyduzcZtXk6R3Eh',
+    'coordinator': 'EQAbPtigEL6T_VyRjCObc68QxIQVbiSifLczGDCLrN7GH3ze',
+    'owner': ADDRESSES['owner'], 'treasury': ADDRESSES['treasury'],
+}
+RELIST_STAGE = Path('/etc/ton-v3-mainnet-s09-relist')
+RELIST_FLAGS = (
+    'V3_MAINNET_S09_ACCEPTANCE_PASSED', 'V3_MAINNET_RELEASE_APPROVED',
+    'V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED', 'V3_MAINNET_INDEXED_PRODUCER_ENABLED',
+    'V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_ENABLED',
+    'V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY',
+    'V3_MAINNET_S09_SINGLE_ORDER_PURCHASE_ENABLED',
+    'V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED',
+    'V3_MAINNET_S09_RELIST_RELEASE_READY', 'V3_MAINNET_CUSTOMER_PURCHASE_ENABLED',
+    'V3_MAINNET_PER_ORDER_VAULT_SETTLEMENT_READY', 'V3_MAINNET_S09_RELIST_ENABLED',
+)
+RELIST_STATE = (
+    Path('/var/lib/ton-v3-mainnet-observer'),
+    Path('/var/lib/ton-v3-mainnet-settlement'),
+    Path('/var/lib/ton-v3-mainnet-relay'),
+)
+RELIST_ETC = (
+    Path('/etc/ton-v3-mainnet-observer'),
+    Path('/etc/ton-v3-mainnet-settlement'),
+    Path('/etc/ton-v3-mainnet-relay'),
+    *[Path(f'/etc/ton-v3-mainnet-signer-{i}') for i in range(3)],
+)
+
+
+def relist_stage():
+    """Prepare public identities only; do not read, copy or modify private keys."""
+    if os.geteuid() != 0:
+        raise PermissionError('Root required for isolated relist staging')
+    identities = {role: parse_mainnet_address(addr) for role, addr in RELIST_ADDRESSES.items()}
+    if identities['marketplace'] != '0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5':
+        raise RuntimeError('Relist candidate identity mismatch')
+    document = {
+        'schema': 's09-used-marketplace-relist-stage-1',
+        'networkGlobalId': -239, 'sourceCommit': RELIST_SOURCE,
+        'previousMarketplace': EXPECTED_MARKETPLACE,
+        'identities': identities, 'friendlyAddresses': RELIST_ADDRESSES,
+        'orderPolicies': {}, 'mode': 'assemble-only',
+        'releaseFlags': {key: False for key in RELIST_FLAGS},
+    }
+    RELIST_STAGE.mkdir(mode=0o700, exist_ok=True)
+    st = RELIST_STAGE.lstat()
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o077:
+        raise PermissionError('Unsafe relist stage directory')
+    dest = RELIST_STAGE / 'candidate.json'
+    payload = (json.dumps(document, indent=2, sort_keys=True) + '\n').encode()
+    if dest.exists() or dest.is_symlink():
+        ds = dest.lstat()
+        if not stat.S_ISREG(ds.st_mode) or ds.st_uid != 0 or ds.st_mode & 0o077 or dest.read_bytes() != payload:
+            raise RuntimeError('Existing candidate differs; do not overwrite')
+    else:
+        with dest.open('xb') as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(payload)
+    print('New deployment identities staged:', dest)
+    print('Old services, order policies, cursors, evidence and secrets unchanged.')
+    return document
+
+
+def prepare_used_relist():
+    """Create an inert, separate config set. Never activate or discard old obligations."""
+    import re
+    doc = relist_stage()
+    keys = None
+    prepared = []
+    for path in CONFIG_FILES:
+        st = path.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o007 or st.st_size > 1048576:
+            raise PermissionError('Unsafe old identity file: ' + str(path))
+        obj = json.loads(path.read_text())
+        if obj.get('networkGlobalId') != -239 or obj.get('marketplace') != EXPECTED_MARKETPLACE or obj.get('epoch') != 1:
+            raise RuntimeError('Unexpected old deployment identity: ' + str(path))
+        if path.name == 'config.json':
+            keys = obj.get('trustedKeys')
+            if (obj.get('mode') != 'assemble-only' or obj.get('owner') != EXPECTED_OWNER
+                or not isinstance(keys, list) or len(keys) != 3 or len(set(keys)) != 3
+                or not all(isinstance(k, str) and re.fullmatch('[0-9a-f]{64}', k) for k in keys)):
+                raise RuntimeError('Unexpected old settlement public policy')
+        if path.name == 'worker.json' and (obj.get('trustedKeys') != keys or obj.get('mode') != 'mainnet-review-only'):
+            raise RuntimeError('Signer identity differs from quorum')
+        if path.name in ('orders.json', 'order-policy.json'):
+            if not isinstance(obj.get('orders'), dict):
+                raise RuntimeError('Unexpected order policy')
+            obj['orders'] = {}
+            obj['autoIndexedOrders'] = False
+        obj['marketplace'] = doc['identities']['marketplace']
+        prepared.append((path, obj))
+    public_keys = Path('/etc/ton-v3-mainnet-relay/public-keys.json')
+    st = public_keys.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_mode & 0o077 or json.loads(public_keys.read_text()) != keys:
+        raise RuntimeError('Relay public keys differ from settlement policy')
+    # Only public config and blank policies, never environment files or seeds.
+    for path, obj in prepared:
+        dest = RELIST_STAGE / path.relative_to('/etc')
+        dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not stat.S_ISDIR(dest.parent.lstat().st_mode) or dest.parent.lstat().st_mode & 0o077:
+            raise PermissionError('Unsafe prepared policy directory')
+        payload = (json.dumps(obj, indent=2, sort_keys=True) + '\n').encode()
+        if dest.exists() or dest.is_symlink():
+            ds = dest.lstat()
+            if not stat.S_ISREG(ds.st_mode) or ds.st_uid != 0 or ds.st_mode & 0o077 or dest.read_bytes() != payload:
+                raise RuntimeError('Prepared policy differs; refuse overwrite')
+        else:
+            with dest.open('xb') as f:
+                os.fchmod(f.fileno(), 0o600)
+                f.write(payload)
+    print('Prepared eight separate identity/policy files with empty order maps.')
+    print('New config is inert. No live state, policies, services or secrets changed.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
@@ -271,7 +390,11 @@ def main():
     action.add_argument('--replace-unused-legacy', action='store_true', help='rebind stopped, empty Mainnet services after backup')
     action.add_argument('--preflight-unused-legacy', action='store_true', help='check old service state without stopping or writing')
     action.add_argument('--verify-rebound', action='store_true', help='read-only postflight for six rebound Mainnet services')
+    action.add_argument('--prepare-used-relist', action='store_true', help='prepare separate inert relisting identities and blank order policies')
     args = parser.parse_args()
+    if args.prepare_used_relist:
+        prepare_used_relist()
+        return
     document = candidate()
     print('S09 pinned Mainnet Marketplace:', document['identities']['marketplace'])
     print('S09 candidate signing and checkout flags: all disabled')
