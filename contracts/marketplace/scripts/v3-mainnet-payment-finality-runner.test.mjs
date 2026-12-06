@@ -21,30 +21,35 @@ function setup(){
  const proofDirectory=join(dir,"proof");
  const fs=requireFs();
  fs.mkdirSync(proofDirectory,{mode:0o700});
- const serviceRoleTokenFile=join(dir,"key");
- writeFileSync(serviceRoleTokenFile,"a".repeat(128)+"\n",{mode:0o600});
+ const scopedTokenFile=join(dir,"key");
+ writeFileSync(scopedTokenFile,"a".repeat(128)+"\n",{mode:0o600});
  const binary=join(dir,"fake-lite-client"),config=join(dir,"fake-global-config.json");
  writeFileSync(binary,"NOT AN OFFICIAL MAINNET LITE CLIENT",{mode:0o700});
  writeFileSync(config,"{}",{mode:0o600});
- return {dir,proofDirectory,serviceRoleTokenFile,binary,config,
+ return {dir,proofDirectory,scopedTokenFile,binary,config,
   cleanup:()=>rmSync(dir,{recursive:true,force:true})};
 }
 function requireFs(){return requireShim;}
 import * as requireShim from "node:fs";
 function opts(files,fetcher){
- return {serviceRoleTokenFile:files.serviceRoleTokenFile,
+ return {scopedTokenFile:files.scopedTokenFile,
   proofDirectory:files.proofDirectory,
   binary:files.binary,config:files.config,fetcher,
   proofAcquirer:async()=>null};
 }
 function mockFetcher({rows=[row],receipts=[receipt],onPost}={}){
  return async(url,options)=>{
-  if(options.method==="POST"){onPost?.();throw Error("No real writes in CI");}
-  assert.equal(options.method,"GET");
-  assert.equal(new URL(url).origin,"https://qmvvlkierfiogituccbo.supabase.co");
-  const data=new URL(url).pathname.endsWith("/marketplace_v3_mainnet_receipts")?
-   receipts:rows;
-  return {ok:true,json:async()=>data};
+  assert.equal(options.method,"POST");
+  assert.equal(new URL(url).href,"https://qmvvlkierfiogituccbo.supabase.co/functions/v1/v3-mainnet-payment-finality");
+  assert.equal(typeof options.headers["x-v3-payment-finality-token"],"string");
+  assert.equal(options.headers.authorization,undefined);
+  assert.equal(options.headers.apikey,undefined);
+  const request=JSON.parse(options.body);
+  if(request.action==="finalize"){onPost?.();throw Error("No real writes in CI");}
+  if(request.action==="list")
+   return {ok:true,json:async()=>({success:true,networkGlobalId:-239,maySign:false,mayBroadcast:false,orders:rows})};
+  assert.equal(request.action,"get");
+  return {ok:true,json:async()=>({success:true,networkGlobalId:-239,maySign:false,mayBroadcast:false,orders:rows,receipt:receipts.length===1?receipts[0]:null})};
  };
 }
 test("S09 missing independently staged proof never writes payment finality",async()=>{
