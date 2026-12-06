@@ -139,8 +139,11 @@ export async function handleS09PaymentGateway(req:Request){
   const orders=await readOrders(db,String(body.order_id));
   const order=orders[0],receipt=await readReceipt(db,String(body.order_id));
   if(action==="get")return done({orders,receipt});
-  bind(obj(body.claim),order,receipt);
-  const {data,error}=await db.rpc("mainnet_s09_finalize_verified_payment",body.claim);
+  const claim=obj(body.claim);
+  bind(claim,order,receipt);
+  // Privileged DB writes are scoped to a pinned existing order. The API
+  // does not take arbitrary SQL filters, table names or other update fields.
+  const {data,error}=await db.rpc("mainnet_s09_finalize_verified_payment",claim);
   if(error||data!==true)return fail(409,"S09 payment-only database transaction declined");
   return done({paymentFinalized:true,orderId:String(body.order_id)});
  }catch(error){
