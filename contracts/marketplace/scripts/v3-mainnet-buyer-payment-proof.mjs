@@ -111,7 +111,7 @@ export function inspectMainnetBuyerPaymentTraceCells({
  */
 function verifiedMasterchainHeight(block) {
  const match=typeof block==="string"?
-  block.match(/^\\(-1,[0-9a-fA-F]{16},([0-9]+)\\):/):null;
+  block.match(/^\(-1,[0-9a-fA-F]{16},([0-9]+)\):/):null;
  if(!match||!Number.isSafeInteger(Number(match[1]))||Number(match[1])<=0)
   throw Error("Authenticated Mainnet masterchain block height missing");
  return Number(match[1]);
