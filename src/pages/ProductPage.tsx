@@ -13,7 +13,7 @@ import { getListedProductById } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
 import { GramTokenMark } from "../components/GramTokenMark"
-import { ensureAnonymousSession, supabase } from "../lib/supabase"
+import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase"
 import {
   PRODUCT_TYPE_LABELS,
   PRODUCT_TYPE_LABELS_ZH,
@@ -948,7 +948,7 @@ export function ProductPage() {
       // chain listing, exact price, buyer wallet and unique payment query ID.
       // No browser-provided transaction hash can create a chain order.
       await ensureAnonymousSession()
-      const { data: intent, error: intentError } = await supabase.functions.invoke(
+      const { data: intent, error: intentError } = await anonymousSupabase.functions.invoke(
         "marketplace-v3-mainnet-purchase-intent", {
           body: {
             product_uuid: product.id,
