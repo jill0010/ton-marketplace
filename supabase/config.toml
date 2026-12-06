@@ -447,3 +447,9 @@ verify_jwt = false
 # Bearer token. Both release flags remain disabled in production by default.
 [functions.v3-mainnet-settlement-sign]
 verify_jwt = false
+
+# S09 payment-only VPS operator gateway. JWT checking is intentionally
+# replaced by its independent 48+ character scoped token in the function.
+# Gateway never uses wallet signing keys or enables mainnet transactions.
+[functions.v3-mainnet-payment-finality]
+verify_jwt = false
