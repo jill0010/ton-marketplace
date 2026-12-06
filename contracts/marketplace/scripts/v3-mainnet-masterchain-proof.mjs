@@ -486,6 +486,28 @@ function mainnetLiteBlock(value,workchain){
   mainnetLiteHash(value.root_hash).toUpperCase()+":"+
   mainnetLiteHash(value.file_hash).toUpperCase(),workchain);
 }
+// Retry only temporary HTTP availability failures, never malformed proofs.
+// Keep the existing host, bounded request time and all native proof checks.
+export async function fetchMainnetLiteJson(path,fetcher=fetch,
+ sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+ if(typeof path!=="string"||!path.startsWith("/v2/liteserver/"))
+  throw Error("Invalid Mainnet LiteServer route");
+ for(let attempt=0;attempt<3;attempt++){
+  const response=await fetcher("https://tonapi.io"+path,{
+   method:"GET",headers:{accept:"application/json"},
+   redirect:"error",signal:AbortSignal.timeout(20000)
+  });
+  if(response?.ok){
+   const data=await response.json();
+   if(!data||typeof data!=="object"||Array.isArray(data))
+    throw Error("Invalid Mainnet LiteServer response");
+   return data;
+  }
+  if(![429,500,502,503,504].includes(response?.status)||attempt===2)
+   throw Error("Mainnet LiteServer transport unavailable (HTTP "+(response?.status??"unknown")+")");
+  await sleep(2000*(attempt+1));
+ }
+}
 export async function fetchCurrentMainnetEvidenceSnapshot({
  account,minMasterchainSeqno,fetcher=fetch,
  now=()=>Math.floor(Date.now()/1000)
@@ -494,18 +516,7 @@ export async function fetchCurrentMainnetEvidenceSnapshot({
     !Number.isSafeInteger(minMasterchainSeqno)||minMasterchainSeqno<1||
     typeof fetcher!=="function"||typeof now!=="function")
   throw Error("Pinned Mainnet Vault account and Masterchain minimum required");
- const api="https://tonapi.io";
- const get=async path=>{
-  const response=await fetcher(api+path,{
-   method:"GET",headers:{accept:"application/json"},
-   redirect:"error",signal:AbortSignal.timeout(20000)
-  });
-  if(!response?.ok)throw Error("Mainnet LiteServer transport unavailable");
-  const data=await response.json();
-  if(!data||typeof data!=="object"||Array.isArray(data))
-   throw Error("Invalid Mainnet LiteServer response");
-  return data;
- };
+ const get=path=>fetchMainnetLiteJson(path,fetcher);
  const info=await get("/v2/liteserver/get_masterchain_info_ext?mode=0");
  const masterchainBlock=mainnetLiteBlock(info.last,-1);
  const currentTime=now();
@@ -564,17 +575,7 @@ export async function fetchMainnetHistoricalTransactionSnapshot({
   if(!match)throw Error("Invalid Mainnet historical block reference");
   return `(${match[1]},${match[2]},${match[3]},${match[4]},${match[5]})`;
  };
- const get=async path=>{
-  const res=await fetcher("https://tonapi.io"+path,{
-   method:"GET",headers:{accept:"application/json"},redirect:"error",
-   signal:AbortSignal.timeout(20000)
-  });
-  if(!res?.ok)throw Error("Mainnet historical LiteServer transport unavailable");
-  const data=await res.json();
-  if(!data||typeof data!=="object"||Array.isArray(data))
-   throw Error("Invalid Mainnet historical LiteServer payload");
-  return data;
- };
+ const get=path=>fetchMainnetLiteJson(path,fetcher);
  const blockAt=async (reference)=>{
   const item=await get("/v2/liteserver/get_block/"+
    encodeURIComponent(queryBlock(reference)));
@@ -729,13 +730,27 @@ export function createMainnetFilesystemEvidenceVerifier({
   // Fetch a genuinely fresh head AFTER slow historical authentication.
   // The transport is untrusted; the full native chain and Merkle checks
   // below remain mandatory for each signer and the submitter.
-  const snapshot=await fetchCurrentMainnetEvidenceSnapshot({
-   account:statement.vault,minMasterchainSeqno:statement.masterchainSeqno,now
-  });
+  // The producer already hands off an untrusted fresh head to every
+  // isolated verifier. Prefer that exact snapshot if still recent; avoid
+  // four competing HTTP requests per order. Never trust its timestamp or
+  // proof flags: derive age from the block and authenticate it below.
+  let current=record.current;
+  let recent=false;
+  if(current){
+   const bytes=from(current,"masterchainBoc");
+   const time=mainnetMasterchainBlockTime(bytes,current.masterchainBlock);
+   recent=time<=now()+30&&now()-time<=45;
+  }
+  if(!recent){
+   const snapshot=await fetchCurrentMainnetEvidenceSnapshot({
+    account:statement.vault,minMasterchainSeqno:statement.masterchainSeqno,now
+   });
+   current=snapshot.current;
+  }
   const report=verifyMainnetSettlementChainEvidence({
    statementBoc:record.statementBoc,policy,expectedCodeHash,now:now(),
    dispatch,receipt,
-   current:transaction(snapshot.current,{withAccount:true,withTransaction:false}),
+   current:transaction(current,{withAccount:true,withTransaction:false}),
    actionListBoc:from(record,"actionListBoc",131072),
    receiptBodyHash:record.receiptBodyHash
   });

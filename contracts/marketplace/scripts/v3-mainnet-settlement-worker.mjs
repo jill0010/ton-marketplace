@@ -106,7 +106,7 @@ export function inspectMainnetPreparedRecord(record,config,now=Math.floor(Date.n
  return Object.freeze({
   statementHash:regenerated.statementHash,networkGlobalId:-239,
   marketplace:regenerated.marketplace,vault:regenerated.vault,
-  orderId:regenerated.orderId,expiresAt:regenerated.expiresAt,
+  orderId:regenerated.orderId,epoch:regenerated.epoch,expiresAt:regenerated.expiresAt,
   orderKey:mainnetSettlementOrderKey(regenerated),mayBroadcast:false
  });
 }

@@ -12,7 +12,7 @@ import {
  mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity,
  verifyMainnetSettlementChainEvidence,createMainnetFilesystemEvidenceVerifier,
  fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot,readMainnetTransportBoc,
- selectMainnetProofSource
+ selectMainnetProofSource,fetchMainnetLiteJson
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -354,4 +354,16 @@ test("S09 incremental Mainnet proof starts only from a strictly earlier authenti
  assert.equal(selectMainnetProofSource(checkpoint,110084513,anchors),checkpoint);
  assert.equal(selectMainnetProofSource(checkpoint,110084514,anchors),anchors[0].masterchainBlock);
  assert.equal(selectMainnetProofSource(checkpoint,110084599,anchors),anchors[1].masterchainBlock);
+});
+
+
+test("S09 LiteServer temporary HTTP failures retry without treating failures as proof",async()=>{
+ let calls=0,waits=0;
+ const result=await fetchMainnetLiteJson("/v2/liteserver/test",async()=>{
+  calls++;
+  return calls===1?{ok:false,status:429}:{ok:true,json:async()=>({value:1})};
+ },async()=>{waits++;});
+ assert.deepEqual(result,{value:1});
+ assert.equal(calls,2);assert.equal(waits,1);
+ await assert.rejects(fetchMainnetLiteJson("/v2/liteserver/test",async()=>({ok:false,status:403}),async()=>{throw Error("must not retry");}),/HTTP 403/);
 });

@@ -784,6 +784,7 @@ test("S09 Mainnet submitter cannot send without independently authenticated tran
   const submit=createMainnetSettlementSubmitter(dir,{
    ...args,verifyMainnetEvidence:async identity=>{
     evidenceChecks++;
+    assert.equal(identity.epoch,config.epoch);
     return {...identity,masterchainProofVerified:true,
      shardTransactionIncluded:true,currentVaultStateAuthenticated:false,
      statementReceiptsBound:true,maySign:false,mayBroadcast:false};
