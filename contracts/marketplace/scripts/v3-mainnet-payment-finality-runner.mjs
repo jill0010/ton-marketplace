@@ -14,11 +14,11 @@ const exact=v=>typeof v==="string"&&/^[1-9][0-9]*$/.test(v)?v:
  Number.isSafeInteger(v)&&v>0?String(v):null;
 function privateKey(path){
  if(!isAbsolute(path??"")||/testnet/i.test(path))
-  throw Error("Pinned private Mainnet service role token file required");
+  throw Error("Pinned private Mainnet scoped operator token file required");
  const stat=lstatSync(path);
  if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o077)!==0||
     stat.size<65||stat.size>8192)
-  throw Error("Unsafe S09 service role token file");
+  throw Error("Unsafe S09 scoped operator token file");
  const value=readFileSync(path,"utf8").trim();
  if(value.length<64||value.length>8192||!/^[-a-zA-Z0-9._~+/=]+$/.test(value))
   throw Error("Invalid private S09 database token");
@@ -84,50 +84,47 @@ function readPackage(directory,order,binary,config){
  * The Proof JSON cannot authorize anything without native Lite verification.
  */
 export async function runMainnetPaymentFinalityOnce({
- serviceRoleTokenFile,proofDirectory,binary,config,fetcher=fetch,
+ scopedTokenFile,proofDirectory,binary,config,fetcher=fetch,
  proofAcquirer=acquireMainnetBuyerPaymentProof
 }={}){
  if(!isAbsolute(binary??"")||!isAbsolute(config??"")||
     typeof fetcher!=="function"||typeof proofAcquirer!=="function")
   throw Error("Pinned Mainnet verifier required");
- const dir=proofDir(proofDirectory),token=privateKey(serviceRoleTokenFile);
- const get=async(endpoint)=>{
-  if(endpoint.origin!==ROOT||!endpoint.pathname.startsWith("/rest/v1/"))
-   throw Error("Unpinned Mainnet order endpoint");
-  const response=await fetcher(endpoint.href,{
-   method:"GET",redirect:"error",signal:AbortSignal.timeout(15000),
-   headers:{apikey:token,authorization:"Bearer "+token,accept:"application/json"}
+ const dir=proofDir(proofDirectory),token=privateKey(scopedTokenFile);
+ const GATEWAY=ROOT+"/functions/v1/v3-mainnet-payment-finality";
+ const get=async(action,orderId)=>{
+  const response=await fetcher(GATEWAY,{
+   method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
+   headers:{"x-v3-payment-finality-token":token,
+    "content-type":"application/json","accept":"application/json"},
+   body:JSON.stringify(action==="list"?{action:"list"}:
+    {action:"get",order_id:orderId})
   });
   if(!response?.ok)throw Error("S09 observed payment lookup unavailable");
   const body=await response.json();
-  if(!Array.isArray(body)||body.length>5)
-   throw Error("Unexpected S09 indexed payment rows");
+  if(body?.success!==true||body?.networkGlobalId!==-239||
+     body.maySign!==false||body.mayBroadcast!==false||
+     !Array.isArray(body.orders)||body.orders.length>5||
+     (action==="get"&&(!body.receipt||body.orders.length!==1)))
+   throw Error("Untrusted scoped S09 payment gateway response");
   return body;
  };
- const ordersUrl=new URL("/rest/v1/marketplace_v3_mainnet_orders",ROOT);
- ordersUrl.searchParams.set("select","id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash");
- ordersUrl.searchParams.set("network_global_id","eq.-239");
- ordersUrl.searchParams.set("payment_state","eq.observed");
- ordersUrl.searchParams.set("order","updated_at.asc");
- ordersUrl.searchParams.set("limit","5");
- const indexed=await get(ordersUrl);
+ const indexed=(await get("list")).orders;
  let finalized=0,missingProof=0;
  const hydrate=async row=>{
   if(!UUID.test(row?.id??"")||row.network_global_id!==-239||
      !RAW.test(row.marketplace_raw??"")||!RAW.test(row.buyer_wallet_raw??"")||
      !HASH.test(row.payment_tx_hash??""))
    throw Error("Unsafe indexed Mainnet order identity");
-  const receiptUrl=new URL("/rest/v1/marketplace_v3_mainnet_receipts",ROOT);
-  receiptUrl.searchParams.set("select","account_raw,tx_hash,message_hash,lt,query_id,amount_nano,tx_success,recipient_finalized");
-  receiptUrl.searchParams.set("order_id","eq."+row.id);
-  receiptUrl.searchParams.set("evidence_kind","eq.payment_inbound");
-  receiptUrl.searchParams.set("limit","5");
-  const receipts=await get(receiptUrl);
-  if(receipts.length!==1||receipts[0].account_raw!==row.marketplace_raw||
-     receipts[0].tx_hash!==row.payment_tx_hash||
-     receipts[0].tx_success!==true||receipts[0].recipient_finalized!==false)
+  const receipts=await get("get",row.id);
+  if(receipts.orders.length!==1||receipts.orders[0].id!==row.id||
+     receipts.orders[0].payment_tx_hash!==row.payment_tx_hash||
+     receipts.receipt.account_raw!==row.marketplace_raw||
+     receipts.receipt.tx_hash!==row.payment_tx_hash||
+     receipts.receipt.tx_success!==true||
+     receipts.receipt.recipient_finalized!==false)
    throw Error("Incomplete or conflicting indexed Mainnet payment receipt");
-  const rc=receipts[0],price=exact(row.price_nano),reserve=exact(row.reserve_nano);
+  const rc=receipts.receipt,price=exact(row.price_nano),reserve=exact(row.reserve_nano);
   if(!HASH.test(rc.message_hash??"")||!price||reserve!=="200000000"||
      !exact(row.chain_order_id)||!exact(row.chain_product_id)||
      !exact(row.payment_query_id)||!exact(rc.lt)||!exact(rc.amount_nano)||
@@ -155,17 +152,13 @@ export async function runMainnetPaymentFinalityOnce({
    marketplaceProof:{...acquired.marketplaceProof,binary,config}
   };
   const result=await finalizeMainnetVerifiedBuyerPayment({
-   indexedOrder:expected,...proof,serviceRoleTokenFile,
-   endpoint:ROOT+"/rest/v1/rpc/mainnet_s09_finalize_verified_payment",
+   indexedOrder:expected,...proof,scopedTokenFile,
+   endpoint:GATEWAY,
    getCurrentIndexedOrder:async(orderId)=>{
     if(orderId!==expected.orderId)throw Error("Mainnet order identity mismatch");
-    const freshUrl=new URL(ordersUrl);
-    freshUrl.searchParams.delete("order");
-    freshUrl.searchParams.delete("limit");
-    freshUrl.searchParams.set("id","eq."+expected.id);
-    const fresh=await get(freshUrl);
-    if(fresh.length!==1)throw Error("Observed Mainnet order disappeared");
-    return hydrate(fresh[0]);
+    const fresh=await get("get",expected.id);
+    if(fresh.orders.length!==1)throw Error("Observed Mainnet order disappeared");
+    return hydrate(fresh.orders[0]);
    },fetcher
   });
   if(result.paymentFinalized!==true||result.orderCompleted!==false)
