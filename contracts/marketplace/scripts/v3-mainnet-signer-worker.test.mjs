@@ -292,3 +292,66 @@ test("S09 Mainnet acceptance worker can never silently extend signing to order t
  }),/outside single-order acceptance/);
  assert.equal(seedAccesses,0);
 });
+
+test("S09 independent signer opt-in accepts only proof-backed automatic Mainnet orders",async()=>{
+ const seed="ab".repeat(32);
+ const packet=signApprovedStatement(statement,id,0,seed);
+ const signingConfig={...config,mode:"mainnet-signing",
+  trustedKeys:[packet.publicKey,...config.trustedKeys.slice(1)]};
+ const automaticPolicy={...policy,mode:"mainnet-order-signing",orders:{},
+  autoProofBackedOrders:true,minMasterchainSeqno:100};
+ let proofChecks=0,keyReads=0,packets=0;
+ const review=inspectMainnetSignerTask({task,config:signingConfig,
+  policy:automaticPolicy,index:0,now});
+ assert.equal(review.reviewed,true);
+ assert.equal(review.cryptographicMainnetFinalityVerified,false);
+ assert.equal(review.maySign,false);
+ assert.throws(()=>inspectMainnetSignerTask({task,config,
+  policy:{...policy,orders:{},autoProofBackedOrders:true,minMasterchainSeqno:100},
+  index:0,now}),/independently pinned/);
+ for(const denied of [
+  {...automaticPolicy,autoProofBackedOrders:false},
+  {...automaticPolicy,minMasterchainSeqno:101},
+  {...automaticPolicy,minMasterchainSeqno:undefined},
+  {...automaticPolicy,orders:{"2":{...fields,minMasterchainSeqno:100,
+   buyer:"0:"+"ff".repeat(32)}}}
+ ]){
+  assert.throws(()=>inspectMainnetSignerTask({task,config:signingConfig,
+   policy:denied,index:0,now}),/independently pinned|disagrees/);
+ }
+ const result=await submitVerifiedMainnetSignerPacket({
+  task,config:signingConfig,policy:automaticPolicy,index:0,
+  token:"t".repeat(48),resolveOrderVault:resolver,now,currentTime:()=>now,
+  verifyMainnetEvidence:async facts=>{
+   proofChecks++;
+   return {...facts,masterchainProofVerified:true,
+    shardTransactionIncluded:true,currentVaultStateAuthenticated:true,
+    statementReceiptsBound:true,actionPreimageVerified:true,
+    maySign:false,mayBroadcast:false};
+  },
+  loadSeed:async()=>{keyReads++;return seed;},
+  fetcher:async(url,options)=>{
+   packets++;
+   assert.equal(url,"http://127.0.0.1:8788/packets");
+   assert.equal(JSON.parse(options.body).packet.signature,packet.signature);
+   return {ok:true,json:async()=>({accepted:true,collected:1})};
+  }
+ });
+ assert.equal(result.signed,true);
+ assert.equal(proofChecks,1);
+ assert.equal(keyReads,1);
+ assert.equal(packets,1);
+ const rejected=await submitVerifiedMainnetSignerPacket({
+  task,config:signingConfig,policy:automaticPolicy,index:0,
+  token:"t".repeat(48),resolveOrderVault:resolver,now,currentTime:()=>now,
+  verifyMainnetEvidence:async facts=>({...facts,
+   masterchainProofVerified:true,shardTransactionIncluded:true,
+   currentVaultStateAuthenticated:true,statementReceiptsBound:false,
+   actionPreimageVerified:true,maySign:false,mayBroadcast:false}),
+  loadSeed:async()=>{keyReads++;return seed;},
+  fetcher:async()=>{packets++;throw Error("unexpected packet");}
+ }).then(()=>null,error=>error);
+ assert.match(rejected.message,/cryptographic transaction proof incomplete/);
+ assert.equal(keyReads,1);
+ assert.equal(packets,1);
+});
