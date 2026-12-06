@@ -42,7 +42,7 @@ function mock(){
    masterchainBoc:Buffer.from("fake historical masterchain").toString("base64"),
    shardBoc:Buffer.from("fake historical shard").toString("base64")};
  };
- return {calls,history,fetcher,historicalFetcher};
+ return {calls,history,fetcher,historicalFetcher,toncenterApiKey:"0123456789abcdef0123456789abcdef"};
 }
 test("S09 indexed payment locates BOTH original buyer wallet and Marketplace transactions",()=>{
  const located=inspectS09PaymentTransactionLocators({order,
