@@ -79,6 +79,21 @@ function inspectBlockIdentity(bytes,target){
  return Object.freeze({networkGlobalId:-239,masterchainBlock:block,
   seqno,blockBytesMatched:true,maySign:false,mayBroadcast:false});
 }
+// Each isolated process maintains its own bounded memory-only trust chain.
+// Entries are inserted only after the pinned executable verifies a complete
+// chain from the immutable checkpoint or an already authenticated ancestor.
+// No RPC, relay, file, or caller can populate this cache.
+const verifiedMainnetAnchors=new Map();
+export function selectMainnetProofSource(checkpoint,targetSeqno,verified){
+ let source=checkpoint;
+ let seqno=Number(/^\(-1,8000000000000000,(\d+)\)/.exec(checkpoint)?.[1]);
+ for(const candidate of verified){
+  if(candidate.seqno>seqno&&candidate.seqno<targetSeqno){
+   seqno=candidate.seqno;source=candidate.masterchainBlock;
+  }
+ }
+ return source;
+}
 export function verifyMainnetMasterchainAnchor({
  binary,config,masterchainBlock,masterchainBytes,serverIndex=0
 }={}){
@@ -88,16 +103,28 @@ export function verifyMainnetMasterchainAnchor({
   throw Error("Pinned Linux x64 Mainnet Lite Client paths required");
  if(createHash("sha256").update(readFileSync(binary)).digest("hex")!==LITE_CLIENT_SHA256)
   throw Error("Untrusted Mainnet Lite Client executable");
- const policy=inspectPinnedMainnetLiteConfig(readFileSync(config),serverIndex);
+ const configBytes=readFileSync(config);
+ const policy=inspectPinnedMainnetLiteConfig(configBytes,serverIndex);
  const target=inspectBlockIdentity(masterchainBytes,masterchainBlock);
  if(target.seqno<policy.checkpointSeqno)
   throw Error("Target Mainnet MC block predates pinned checkpoint");
- const stdout=execFileSync(binary,[
-  "-C",config,"-i",String(serverIndex),"-t","210",
-  "-c","blkproofchain "+policy.checkpointBlock+" "+target.masterchainBlock
- ],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,
-  stdio:["ignore","pipe","pipe"]});
- assertCompleteProof(stdout,target.masterchainBlock);
+ const scope=JSON.stringify([LITE_CLIENT_SHA256,binary,config,
+  createHash("sha256").update(configBytes).digest("hex"),policy.checkpointBlock]);
+ const key=JSON.stringify([scope,target.masterchainBlock]);
+ if(!verifiedMainnetAnchors.has(key)){
+  const source=selectMainnetProofSource(policy.checkpointBlock,target.seqno,
+   [...verifiedMainnetAnchors.values()].filter(x=>x.scope===scope));
+  const stdout=execFileSync(binary,[
+   "-C",config,"-i",String(serverIndex),"-t","210",
+   "-c","blkproofchain "+source+" "+target.masterchainBlock
+  ],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,
+   stdio:["ignore","pipe","pipe"]});
+  assertCompleteProof(stdout,target.masterchainBlock);
+  if(verifiedMainnetAnchors.size>=64)
+   verifiedMainnetAnchors.delete(verifiedMainnetAnchors.keys().next().value);
+  verifiedMainnetAnchors.set(key,Object.freeze({scope,seqno:target.seqno,
+   masterchainBlock:target.masterchainBlock}));
+ }
  return Object.freeze({
   ...target,checkpointBlock:policy.checkpointBlock,
   masterchainProofVerified:true,
@@ -688,11 +715,27 @@ export function createMainnetFilesystemEvidenceVerifier({
      (expected.statementBoc!==undefined&&
       expected.statementBoc!==record.statementBoc))
    throw Error("Mainnet proof file not bound to exact statement");
+  const statement=inspectNetworkStatementBoc(record.statementBoc,-239,now());
+  if(statement.statementHash!==hash||statement.marketplace!==expected.marketplace||
+     statement.vault!==expected.vault||statement.orderId!==expected.orderId)
+   throw Error("Mainnet local evidence identity mismatch");
+  const dispatch=transaction(record.dispatch,{withAccount:true});
+  const receipt=transaction(record.receipt);
+  // Warm historical anchors first. They are immutable, but never substitute
+  // for a current authenticated account or the receipt inclusion checks.
+  // Even an expired task may leave valid anchors in this process's cache.
+  for(const part of [dispatch,receipt])verifyMainnetMasterchainAnchor(part);
+  inspectNetworkStatementBoc(record.statementBoc,-239,now());
+  // Fetch a genuinely fresh head AFTER slow historical authentication.
+  // The transport is untrusted; the full native chain and Merkle checks
+  // below remain mandatory for each signer and the submitter.
+  const snapshot=await fetchCurrentMainnetEvidenceSnapshot({
+   account:statement.vault,minMasterchainSeqno:statement.masterchainSeqno,now
+  });
   const report=verifyMainnetSettlementChainEvidence({
    statementBoc:record.statementBoc,policy,expectedCodeHash,now:now(),
-   dispatch:transaction(record.dispatch,{withAccount:true}),
-   receipt:transaction(record.receipt),
-   current:transaction(record.current,{withAccount:true,withTransaction:false}),
+   dispatch,receipt,
+   current:transaction(snapshot.current,{withAccount:true,withTransaction:false}),
    actionListBoc:from(record,"actionListBoc",131072),
    receiptBodyHash:record.receiptBodyHash
   });

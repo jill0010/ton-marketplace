@@ -291,6 +291,9 @@ export async function enqueueIndexedMainnetOrders({
       throw Error("Mainnet proof statement hash mismatch");
      if(parsed.orderId!==orderId||parsed.marketplace!==config.marketplace||
         parsed.buyer!==order.buyer)continue;
+     // Do not keep reusing a statement that cannot meet the queue's
+     // remaining-lifetime gate. Obtain a fresh exact refund package instead.
+     if(BigInt(parsed.expiresAt)<=BigInt(now+120))continue;
      if(evidence!==null)
       throw Error("Ambiguous Mainnet indexed order proof packages");
      evidence=candidate;

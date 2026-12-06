@@ -11,7 +11,8 @@ import {
  verifyMainnetMasterchainAnchor,verifyMainnetAnchoredTransaction,verifyMainnetAnchoredVaultPostState,
  mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity,
  verifyMainnetSettlementChainEvidence,createMainnetFilesystemEvidenceVerifier,
- fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot,readMainnetTransportBoc
+ fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot,readMainnetTransportBoc,
+ selectMainnetProofSource
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -341,4 +342,16 @@ test("S09 transport normalizes exact BOC bytes without relaxing size or serializ
   bytes.toString("base64")+"="])
   assert.throws(()=>readMainnetTransportBoc(invalid,"test"));
  assert.throws(()=>readMainnetTransportBoc(bytes.toString("hex"),"test",bytes.length-1));
+});
+
+
+test("S09 incremental Mainnet proof starts only from a strictly earlier authenticated anchor",()=>{
+ const block=(seqno,suffix)=>"(-1,8000000000000000,"+seqno+"):"+suffix;
+ const checkpoint=block(46894135,"checkpoint");
+ const anchors=[{seqno:110084513,masterchainBlock:block(110084513,"dispatch")},
+  {seqno:110084514,masterchainBlock:block(110084514,"receipt")},
+  {seqno:110084600,masterchainBlock:block(110084600,"later")}];
+ assert.equal(selectMainnetProofSource(checkpoint,110084513,anchors),checkpoint);
+ assert.equal(selectMainnetProofSource(checkpoint,110084514,anchors),anchors[0].masterchainBlock);
+ assert.equal(selectMainnetProofSource(checkpoint,110084599,anchors),anchors[1].masterchainBlock);
 });
