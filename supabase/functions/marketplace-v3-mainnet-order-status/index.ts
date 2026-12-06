@@ -98,6 +98,21 @@ Deno.serve(async (req: Request) => {
         !["unverified","pending","observed","finalized","manual_review"].includes(String(data.settlement_state))) {
       throw Error("Inconsistent Mainnet order projection");
     }
+    // Every new S09 order shown to customers must be tied to one immutable
+    // server purchase intent, which the on-chain indexer matched before
+    // inserting any payment receipt. This is an identity linkage only.
+    const {data:intents,error:intentError}=await admin
+      .from("marketplace_v3_mainnet_purchase_intents")
+      .select("id,network_global_id,marketplace_raw,chain_product_id,buyer_wallet_raw,payment_query_id,price_nano,reserve_nano,state,bound_order_id")
+      .eq("bound_order_id",String(data.id)).limit(2);
+    if(intentError||!intents||intents.length!==1)throw Error("Mainnet purchase intent binding missing");
+    const intent=intents[0];
+    if(intent.state!=="observed"||intent.network_global_id!==-239||
+       intent.marketplace_raw!==expected.toRawString().toLowerCase()||
+       exactNumeric(intent.chain_product_id)!==body.product_id||
+       intent.buyer_wallet_raw!==buyerRaw||
+       intent.bound_order_id!==data.id)
+      throw Error("Mainnet purchase intent/order identity mismatch");
     // The separate settlement projection only reports operator-observed
     // process progress. It is not cryptographic chain finality.
     const { data: preparation, error: prepError } = await admin
@@ -195,6 +210,7 @@ Deno.serve(async (req: Request) => {
     return respond(origin, 200, {
       success: true, network: "mainnet", found: true,
       order_id: exactNumeric(data.chain_order_id), product_id: body.product_id,
+      intent_id: intent.id,
       payment_state: data.payment_state, nft_delivery_state: data.nft_delivery_state,
       reserve_state: data.reserve_state, settlement_state: data.settlement_state,
       completed, settlement_progress: preparation?.stage ?? null,
