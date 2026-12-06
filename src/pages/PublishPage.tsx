@@ -448,8 +448,11 @@ export function PublishPage() {
     } catch (error) {
       if (requestId === publishRequestRef.current) {
         setPublishError(error instanceof Error ? error.message : "NFT listing failed.");
-        setPublishing(false);
       }
+    } finally {
+      // Success and uncertain wallet acknowledgements must both release the
+      // busy flag. The persisted registration still prevents a second payment.
+      if (requestId === publishRequestRef.current) setPublishing(false);
     }
   }
 
