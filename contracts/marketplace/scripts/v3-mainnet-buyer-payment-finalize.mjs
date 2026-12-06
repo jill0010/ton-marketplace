@@ -87,6 +87,8 @@ export async function finalizeMainnetVerifiedBuyerPayment({
     verified.maySign!==false||verified.mayBroadcast!==false||
     verified.marketplaceTransactionHash!==current.paymentTxHash||
     verified.inboundMessageHash!==current.inboundMessageHash||
+    verified.buyerTransactionHash!==buyerProof?.transactionHash||
+    verified.buyerTransactionLt!==buyerProof?.transactionLt||
     !exactPositiveUint64(verified.paymentTransactionLt)||
     !Number.isSafeInteger(verified.paymentMasterchainSeqno)||
     verified.paymentMasterchainSeqno<=0)
@@ -108,7 +110,9 @@ export async function finalizeMainnetVerifiedBuyerPayment({
    p_payment_tx_hash:current.paymentTxHash,
    p_inbound_message_hash:current.inboundMessageHash,
    p_payment_tx_lt:verified.paymentTransactionLt,
-   p_payment_masterchain_seqno:verified.paymentMasterchainSeqno
+   p_payment_masterchain_seqno:verified.paymentMasterchainSeqno,
+   p_buyer_tx_hash:verified.buyerTransactionHash,
+   p_buyer_tx_lt:verified.buyerTransactionLt
   })
  });
  if(!response?.ok)throw Error("S09 Mainnet finality persistence uncertain; reconcile, do not retry blindly");
