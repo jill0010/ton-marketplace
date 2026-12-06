@@ -102,3 +102,18 @@ test("S09 wrong resolved historical identity is never accepted as proof",async()
   })
  }),/identity mismatch/);
 });
+
+
+test("S09 refund acquisition preserves exact historical Vault Account proof",async()=>{
+ const m=mock();
+ const result=await acquireMainnetBuyerPaymentProof({order,...m,sourceWithAccount:true,
+  historicalFetcher:async args=>{
+   const snapshot=await m.historicalFetcher(args);
+   return {...snapshot,...(args.withAccount?{accountProofBoc:"account-proof",accountBoc:"account-state"}:{})};
+  }});
+ assert.equal(m.history.filter(x=>x.withAccount).length,1);
+ assert.equal(m.history.find(x=>x.withAccount).account,B);
+ assert.equal(result.buyerProof.accountBoc,"account-state");
+ assert.equal(result.marketplaceProof.accountBoc,undefined);
+ assert.equal(result.maySign,false);
+});

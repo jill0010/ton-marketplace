@@ -3,7 +3,10 @@
 // Their responses NEVER establish finality. The existing native Lite Client
 // verifier independently authenticates every returned MC/shard BOC before
 // the caller may update an indexed order's payment phase.
-import {Address} from "@ton/core";
+import {Address, Cell, beginCell, storeMessageRelaxed} from "@ton/core";
+import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
+import {verifyRefundActionToChainBinding} from "./v3-testnet-action-preimage-proof.mjs";
+import {prepareIndependentSettlement} from "./v3-independent-settlement.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
 import {fetchMainnetHistoricalTransactionSnapshot} from "./v3-mainnet-masterchain-proof.mjs";
 
@@ -110,9 +113,10 @@ export function inspectS09PaymentTransactionLocators({
 }
 export async function acquireMainnetBuyerPaymentProof({
  order,fetcher=fetch,historicalFetcher=fetchMainnetHistoricalTransactionSnapshot,
- toncenterApiKey=process.env.TONCENTER_API_KEY
+ toncenterApiKey=process.env.TONCENTER_MAINNET_API_KEY??process.env.TONCENTER_API_KEY,
+ sourceWithAccount=false
 }={}){
- if(typeof fetcher!=="function"||typeof historicalFetcher!=="function"||
+ if(typeof fetcher!=="function"||typeof historicalFetcher!=="function"||typeof sourceWithAccount!=="boolean"||
     !order||!RAW.test(order.marketplace??"")||!RAW.test(order.buyer??"")||
     !HASH.test(order.paymentTxHash??"")||!HASH.test(order.inboundMessageHash??""))
   throw Error("Exact indexed Mainnet payment required for proof acquisition");
@@ -168,12 +172,12 @@ export async function acquireMainnetBuyerPaymentProof({
    unique.set(key,blockReference(b.result,workchain,shard,seqno));
   }
  }
- const produce=async tx=>{
+ const produce=async (tx,withAccount=false)=>{
   const masterchainBlock=unique.get(`-1:8000000000000000:${tx.mcSeqno}`);
   const shardBlock=unique.get(`0:${tx.shard}:${tx.shardSeqno}`);
   const snapshot=await historicalFetcher({
    account:tx.account,transactionLt:tx.transactionLt,
-   masterchainBlock,shardBlock,withAccount:false
+   masterchainBlock,shardBlock,withAccount
   });
   if(snapshot?.networkGlobalId!==-239||snapshot.account!==tx.account||
      snapshot.transactionLt!==tx.transactionLt||
@@ -187,12 +191,165 @@ export async function acquireMainnetBuyerPaymentProof({
    transactionHash:tx.transactionHash,
    masterchainBlock,shardBlock,
    masterchainBytes:Buffer.from(snapshot.masterchainBoc,"base64"),
-   shardBytes:Buffer.from(snapshot.shardBoc,"base64")
+   shardBytes:Buffer.from(snapshot.shardBoc,"base64"),
+   ...(withAccount?{accountProofBoc:snapshot.accountProofBoc,accountBoc:snapshot.accountBoc}:{})
   };
  };
  const [buyerProof,marketplaceProof]=await Promise.all([
-  produce(locator.buyer),produce(locator.marketplace)
+  produce(locator.buyer,sourceWithAccount),produce(locator.marketplace)
  ]);
  return Object.freeze({buyerProof,marketplaceProof,maySign:false,mayBroadcast:false,
   verified:false});
+}
+
+
+// Recover a candidate c5 preimage ONLY when both original on-chain hash
+// commitments match. No guessed serialization can satisfy the signers.
+export function recoverCommittedMainnetRefundAction({message,storedTemplateHash,actionListHash,vault}={}){
+ if(message?.info?.type!=="internal"||message.info.bounced!==false||
+    message.info.bounce!==true||message.info.value.coins!==200000000n||
+    !HASH.test(storedTemplateHash??"")||!HASH.test(actionListHash??"")||
+    !RAW.test(vault??"")||!message.body||message.init)
+  throw Error("Unsupported exact Mainnet reserve refund message");
+ const candidates=new Map();
+ for(const src of [null,Address.parse(vault)]){
+  for(const forceRef of [false,true]){
+   const template=beginCell().store(storeMessageRelaxed({
+    info:{type:"internal",ihrDisabled:true,bounce:true,bounced:false,src,
+     dest:message.info.dest,value:message.info.value,ihrFee:0n,forwardFee:0n,
+     createdLt:0n,createdAt:0},body:message.body
+   },{forceRef})).endCell();
+   if(beginCell().storeRef(template).endCell().hash().toString("hex")!==storedTemplateHash)continue;
+   const c5=beginCell().storeRef(beginCell().endCell()).storeUint(0x0ec3c86d,32)
+    .storeUint(1,8).storeRef(template).endCell();
+   if(c5.hash().toString("hex")===actionListHash)candidates.set(c5.hash().toString("hex"),c5);
+  }
+ }
+ if(candidates.size!==1)throw Error("Original Mainnet refund action preimage unavailable; never bypass c5 commitment");
+ return [...candidates.values()][0].toBoc();
+}
+
+// Acquire actual refund dispatch and receipt from the newly indexed order.
+// The indexer supplies locators, NOT finality. All four independently
+// configured proof verifiers still authenticate the exact chain cells.
+export async function acquireMainnetIndexedRefundEvidence({
+ order,config,policy,apiKey,fetcher=fetch,
+ historicalFetcher=fetchMainnetHistoricalTransactionSnapshot,
+ now=Math.floor(Date.now()/1000)
+}={}){
+ if(order?.networkGlobalId!==-239||order.paymentState!=="finalized"||
+    config?.networkGlobalId!==-239||order.marketplace!==config.marketplace||
+    !RAW.test(order.buyer??"")||!DEC.test(order.chainOrderId??"")||
+    !Number.isSafeInteger(config.epoch)||config.epoch<1||
+    !Number.isSafeInteger(policy?.minMasterchainSeqno)||policy.minMasterchainSeqno<1||
+    typeof apiKey!=="string"||apiKey.length<16||typeof fetcher!=="function")
+  throw Error("Finalized, independently scoped Mainnet order required for refund evidence");
+ const get=async(path,params)=>{
+  const url=new URL(path,BASE);
+  for(const [key,value] of Object.entries(params))url.searchParams.set(key,String(value));
+  const res=await fetcher(url.href,{method:"GET",headers:{"X-API-Key":apiKey,accept:"application/json"},
+   redirect:"error",signal:AbortSignal.timeout(20000)});
+  if(!res?.ok)throw Error("Mainnet refund transaction lookup unavailable");
+  return await res.json();
+ };
+ const getter=async(address,method,stack=[])=>{
+  const res=await fetcher(BASE+"/api/v3/runGetMethod",{method:"POST",
+   headers:{"X-API-Key":apiKey,"content-type":"application/json"},
+   body:JSON.stringify({address,method,stack}),redirect:"error",signal:AbortSignal.timeout(10000)});
+  if(!res?.ok)throw Error("Mainnet refund getter unavailable: "+method);
+  const payload=await res.json(),data=payload?.result??payload;
+  if(payload?.ok===false||data?.exit_code!==0||!Array.isArray(data.stack)||data.stack.length!==1)
+   throw Error("Invalid Mainnet refund getter: "+method);
+  return data.stack[0];
+ };
+ const entry=await getter(config.marketplace,"marketplaceReserveVaultV3",[{type:"num",value:order.chainOrderId}]);
+ if(!["slice","cell"].includes(entry?.type)||typeof entry.value!=="string"||entry.value.length>4096)
+  throw Error("Missing Mainnet order Vault");
+ const slice=Cell.fromBase64(entry.value).beginParse(),vault=slice.loadAddress().toRawString();
+ if(slice.remainingBits||slice.remainingRefs||!RAW.test(vault)||vault===order.buyer)
+  throw Error("Invalid Mainnet order Vault");
+ const integer=async method=>{
+  const e=await getter(vault,method);
+  if(e?.type!=="num"||typeof e.value!=="string"||!/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(e.value))
+   throw Error("Invalid Vault numeric getter: "+method);
+  return BigInt(e.value);
+ };
+ const [status,operationId,queryId,template]=await Promise.all([
+  integer("reserveVaultStatusV3"),integer("reserveVaultOperationV3"),
+  integer("reserveVaultQueryV3"),integer("reserveVaultDispatchMessageHashV3")
+ ]);
+ if(status!==2n||operationId<1n||queryId<1n||template<=0n||template>=(1n<<256n))
+  throw Error("Mainnet Vault refund not awaiting independent settlement");
+ const storedTemplateHash=template.toString(16).padStart(64,"0");
+ const history=await get("/api/v3/transactions",{account:vault,limit:20,sort:"desc"});
+ if(!Array.isArray(history?.transactions)||history.transactions.length>20)
+  throw Error("Invalid Vault transaction history");
+ const messages=[];
+ for(const tx of history.transactions){
+  if(rawAccount(tx.account)!==vault||!Array.isArray(tx.out_msgs))continue;
+  for(const msg of tx.out_msgs){
+   if(!msg?.destination||rawAccount(msg.destination)!==order.buyer||
+      String(msg.value)!=="200000000")continue;
+   messages.push({hash:hashHex(msg.hash),txHash:hashHex(tx.hash)});
+  }
+ }
+ // Retries or ambiguous receipts require explicit review; never select by
+ // recency alone and never substitute the purchase transaction for refund.
+ if(messages.length!==1)throw Error("Exact unique Vault refund dispatch not yet indexed");
+ const msg=messages[0];
+ const received=await get("/api/v3/transactionsByMessage",{msg_hash:msg.hash,direction:"in",limit:10});
+ const recipients=received?.transactions;
+ if(!Array.isArray(recipients)||recipients.length!==1||
+    rawAccount(recipients[0].account)!==order.buyer)
+  throw Error("Exact buyer reserve receipt not yet indexed");
+ const receiptHash=hashHex(recipients[0].hash);
+ const pair=await acquireMainnetBuyerPaymentProof({
+  order:{marketplace:order.buyer,buyer:vault,paymentTxHash:receiptHash,inboundMessageHash:msg.hash},
+  fetcher,historicalFetcher,toncenterApiKey:apiKey,sourceWithAccount:true
+ });
+ const d=pair.buyerProof,r=pair.marketplaceProof;
+ if(d.transactionHash!==msg.txHash||r.transactionHash!==receiptHash||
+    typeof d.accountProofBoc!=="string"||typeof d.accountBoc!=="string")
+  throw Error("Exact refund dispatch Account proof unavailable");
+ const tx=(p)=>getExactTransactionCellFromBlock(p.shardBytes,{
+  networkGlobalId:-239,shardBlock:p.shardBlock,account:p.account,
+  lt:p.transactionLt,hash:p.transactionHash
+ });
+ const dispatch=tx(d),receipt=tx(r);
+ const incoming=receipt.transaction.inMessage;
+ if(!incoming||incoming.info.type!=="internal"||incoming.info.src.toRawString()!==vault)
+  throw Error("Invalid buyer refund message");
+ const body=incoming.body.beginParse();
+ if(body.loadUint(32)!==0x72730506||body.loadUintBig(64)!==BigInt(order.chainOrderId)||
+    body.loadUintBig(64)!==operationId||body.loadUintBig(64)!==queryId||
+    body.loadCoins()!==200000000n)
+  throw Error("Refund body differs from exact Vault operation");
+ body.endParse();
+ const phase=dispatch.transaction.description;
+ if(phase.type!=="generic"||!phase.actionPhase||typeof phase.actionPhase.actionListHash!=="bigint")
+  throw Error("Missing committed Mainnet refund action list");
+ const actionListBoc=recoverCommittedMainnetRefundAction({
+  message:incoming,storedTemplateHash,vault,
+  actionListHash:phase.actionPhase.actionListHash.toString(16).padStart(64,"0")
+ });
+ const receiptBodyHash=incoming.body.hash().toString("hex");
+ verifyRefundActionToChainBinding({dispatchTransactionCell:dispatch.transactionCell,
+  receiptTransactionCell:receipt.transactionCell,actionListBoc,storedTemplateHash,
+  source:vault,buyer:order.buyer,amountNano:"200000000",receiptBodyHash,actualMessageHash:msg.hash});
+ const seq=p=>Number(/^\(-1,8000000000000000,(\d+)\)/.exec(p.masterchainBlock)?.[1]);
+ const masterchainSeqno=Math.min(seq(d),seq(r));
+ if(!Number.isSafeInteger(masterchainSeqno)||masterchainSeqno<policy.minMasterchainSeqno)
+  throw Error("Refund predates independently pinned Mainnet Masterchain floor");
+ const prepared=prepareIndependentSettlement({networkGlobalId:-239,schemaVersion:2,
+  marketplace:config.marketplace,vault,buyer:order.buyer,orderId:order.chainOrderId,
+  principal:"200000000",operationId:operationId.toString(),queryId:queryId.toString(),
+  epoch:config.epoch,masterchainSeqno,expiresAt:now+900,
+  dispatchTemplateHash:storedTemplateHash,dispatchTransactionHash:d.transactionHash,
+  dispatchMessageHash:msg.hash,receiptTransactionHash:r.transactionHash,receiptMessageHash:msg.hash});
+ const pack=p=>({masterchainBlock:p.masterchainBlock,shardBlock:p.shardBlock,
+  transactionLt:p.transactionLt,masterchainBoc:p.masterchainBytes.toString("base64"),
+  shardBoc:p.shardBytes.toString("base64")});
+ return {schemaVersion:1,networkGlobalId:-239,...prepared,
+  dispatch:{...pack(d),accountProofBoc:d.accountProofBoc,accountBoc:d.accountBoc},
+  receipt:pack(r),actionListBoc:actionListBoc.toString("base64"),receiptBodyHash};
 }

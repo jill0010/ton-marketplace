@@ -175,7 +175,7 @@ export async function enqueueMainnetReviewTask({
 export async function enqueueIndexedMainnetOrders({
  endpoint,anonKey,operatorToken,policy,config,token,
  resolveOrderVault,evidenceDirectory,evidenceDestinations,
- acquireCurrentEvidence=null,acquireHistoricalEvidence=null,
+ acquireCurrentEvidence=null,acquireHistoricalEvidence=null,acquireIndexedEvidence=null,
  fetcher=fetch,enqueue=enqueueMainnetReviewTask,
  now=Math.floor(Date.now()/1000)
 }={}){
@@ -294,6 +294,21 @@ export async function enqueueIndexedMainnetOrders({
      if(evidence!==null)
       throw Error("Ambiguous Mainnet indexed order proof packages");
      evidence=candidate;
+    }
+    if(evidence===null&&typeof acquireIndexedEvidence==="function"){
+     evidence=await acquireIndexedEvidence({order,config,policy,now});
+     const candidate=inspectNetworkStatementBoc(evidence?.statementBoc,-239,now);
+     if(evidence.schemaVersion!==1||evidence.networkGlobalId!==-239||
+        candidate.statementHash!==evidence.statementHash||candidate.orderId!==orderId||
+        candidate.marketplace!==config.marketplace||candidate.buyer!==order.buyer)
+      throw Error("Acquired Mainnet refund evidence identity mismatch");
+     const raw=JSON.stringify(evidence);
+     if(Buffer.byteLength(raw)>128*1024*1024)throw Error("Oversized Mainnet acquired refund evidence");
+     const dest=resolve(evidenceDirectory,candidate.statementHash+".json");
+     const temp=dest+".acquire-"+process.pid;
+     const fd=openSync(temp,"wx",0o600);
+     try{try{writeFileSync(fd,raw);}finally{closeSync(fd);}renameSync(temp,dest);}
+     catch(error){try{unlinkSync(temp);}catch{}throw error;}
     }
     if(evidence===null)
      throw Error("No matching original Mainnet settlement proof for indexed order");

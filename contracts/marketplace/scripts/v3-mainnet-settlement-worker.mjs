@@ -8,6 +8,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {Cell} from "@ton/core";
 import {assembleValidatedMainnetSettlement} from "./v3-testnet-settlement-assembly.mjs";
 import {processMainnetSettlementInbox,enqueueIndexedMainnetOrders} from "./v3-mainnet-settlement-task-generator.mjs";
+import {acquireMainnetIndexedRefundEvidence} from "./v3-mainnet-payment-proof-acquire.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {createS09SupabaseSettlementTransport} from "./v3-mainnet-supabase-settlement-transport.mjs";
 import {createMainnetFilesystemEvidenceVerifier,fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot} from "./v3-mainnet-masterchain-proof.mjs";
@@ -1073,6 +1074,10 @@ async function main(){
        policy,config,token,resolveOrderVault:mainnetOrderVaultResolver,
        evidenceDirectory:evidenceSource,evidenceDestinations:evidenceTargets,
        acquireCurrentEvidence:fetchCurrentMainnetEvidenceSnapshot,
+       acquireIndexedEvidence:async args=>{
+        if(!globallyApproved&&args.order.chainOrderId!=="1")throw Error("S09 refund evidence outside scoped order");
+        return acquireMainnetIndexedRefundEvidence({...args,apiKey:env.TONCENTER_MAINNET_API_KEY});
+       },
        acquireHistoricalEvidence:fetchMainnetHistoricalTransactionSnapshot
       });
       taskProducer.push(...indexed);
