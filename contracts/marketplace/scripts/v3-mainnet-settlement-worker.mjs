@@ -669,6 +669,7 @@ export async function synchronizeMainnetSettlementCycle({
  const pending=listProgress();
  if(!Array.isArray(pending))throw Error("Invalid Mainnet order progress batch");
  let submitted=0,submissionUncertain=0,expiredPrepared=0,submissionBlockedBySync=0;
+ let submissionDeferredWalletBusy=0;
  if(submitPrepared!==null){
   // Before ANY wallet execution, confirm that the buyer-facing Supabase
   // order exists and accepts the exact prepared snapshot. A configured URL
@@ -738,9 +739,14 @@ export async function synchronizeMainnetSettlementCycle({
      console.error("Mainnet settlement submission requires reconciliation: no persisted Vault observation");
     }
    }catch(error){
-    // Expired, never-sent statements are not ambiguous wallet submissions.
-    // Keep the durable order lock: changing the classification never retries.
-    if(/expires too soon|expired|validity/i.test(String(error?.message))){
+    // The wallet lane probe happens before the irreversible .submitting lock.
+    // A busy lane is NOT a broadcast attempt; preserve the prepared order
+    // unchanged for the next cycle instead of declaring an uncertain send.
+    if(error?.message==="Mainnet V5R1 wallet lane busy; no local submission attempted"){
+     submissionDeferredWalletBusy++;
+     console.error("Mainnet wallet lane occupied; prepared order safely deferred");
+    }else if(/expires too soon|expired|validity/i.test(String(error?.message))){
+     // An expired, never-sent statement is not a broadcast attempt.
      expiredPrepared++;
      console.error("Mainnet prepared order expired without submission:",error.message);
     }else{
@@ -783,7 +789,7 @@ export async function synchronizeMainnetSettlementCycle({
   }
  }
  return Object.freeze({...assembly,submitted,submissionUncertain,expiredPrepared,submissionBlockedBySync,
-  recovered,recoveryUncertain,progressPublished:published,progressDelayed:delayed,
+  submissionDeferredWalletBusy,recovered,recoveryUncertain,progressPublished:published,progressDelayed:delayed,
   orderProgress:snapshots,mayBroadcast:false});
 }
 export function listMainnetSettlementProgress(out,{config,now=()=>Math.floor(Date.now()/1000)}={}){
