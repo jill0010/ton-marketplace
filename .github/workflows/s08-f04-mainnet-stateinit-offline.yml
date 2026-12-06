@@ -7,6 +7,8 @@ on:
       - 'contracts/marketplace/scripts/verify-s09-mainnet-upgrade-candidate.py'
       - 'contracts/marketplace/scripts/prepare-v3-mainnet-upgrade.sh'
       - 'contracts/marketplace/contracts/NFTEscrowV2.tolk'
+      - 'contracts/marketplace/contracts/MarketplaceReserveV3.tolk'
+      - 'contracts/marketplace/tests/s08-f05-v3-reserve-refund-race.integration.test.tolk'
   workflow_dispatch:
     inputs:
       nonce:

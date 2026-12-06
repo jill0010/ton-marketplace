@@ -426,7 +426,7 @@ get fun `test V3 authenticated delivery releases NFT index and permits new owner
     };
     expect(net.send(seller, createMessage({
         bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address, body: callback,
-    }))).toHaveFailedTx({to: market.address});
+    }))).toHaveFailedTx({to: market.address, exitCode: 214});
     expect(market.assetProductIdV2(nft)!!).toEqual(1);
     expect(net.send(escrow, createMessage({
         bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address, body: callback,
@@ -440,6 +440,6 @@ get fun `test V3 authenticated delivery releases NFT index and permits new owner
     expect(market.orderV2(1)!!.deliveryStatus).toEqual(2);
     expect(net.send(escrow, createMessage({
         bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address, body: callback,
-    }))).toHaveFailedTx({to: market.address});
+    }))).toHaveFailedTx({to: market.address, exitCode: 214});
     expect(market.assetProductIdV2(nft)!!).toEqual(productId);
 }
