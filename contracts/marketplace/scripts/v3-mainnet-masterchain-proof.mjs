@@ -446,9 +446,11 @@ function mainnetLiteBlock(value,workchain){
     !Number.isSafeInteger(value.seqno)||value.seqno<1||
     typeof value.shard!=="string")
   throw Error("Invalid Mainnet LiteServer block reference");
- const shardValue=/^-?[0-9]+$/.test(value.shard)
-  ?BigInt(value.shard):/^[A-Fa-f0-9]{16}$/.test(value.shard)
-  ?BigInt("0x"+value.shard):null;
+ // LiteServer block IDs use fixed-width hexadecimal, including digit-only
+ // IDs such as 8000000000000000. Decimal encodings are handled separately.
+ const shardValue=/^[A-Fa-f0-9]{16}$/.test(value.shard)
+  ?BigInt("0x"+value.shard):/^-?[0-9]{1,20}$/.test(value.shard)
+  ?BigInt(value.shard):null;
  if(shardValue===null||shardValue<-(1n<<63n)||
     shardValue>(1n<<64n)-1n)
   throw Error("Invalid Mainnet LiteServer shard");
