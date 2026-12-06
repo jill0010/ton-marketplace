@@ -121,7 +121,16 @@ Deno.serve(async (req: Request) => {
       return reply(400, { success: false, error: "Invalid Mainnet index cursor" });
     }
     const url = Deno.env.get("SUPABASE_URL");
-    const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    let service = "";
+    try {
+      const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "null");
+      if (secretKeys && typeof secretKeys === "object" &&
+          !Array.isArray(secretKeys) && typeof secretKeys.default === "string") {
+        service = secretKeys.default.trim();
+      }
+    } catch { /* Legacy key fallback only; never log credentials. */ }
+    if (!service) service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ?? "";
+    if (service.length < 20 || service.length > 512) service = "";
     const key = Deno.env.get("TONCENTER_MAINNET_API_KEY");
     const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
     if (!url || !service || !key || !configured ||
