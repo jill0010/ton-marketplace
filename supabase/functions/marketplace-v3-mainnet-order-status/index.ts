@@ -71,7 +71,7 @@ Deno.serve(async (req: Request) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
-      .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,payment_tx_hash,nft_delivery_tx_hash,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
+      .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,price_nano,reserve_nano,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,payment_tx_hash,nft_delivery_tx_hash,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
       .eq("network_global_id", -239)
       .eq("marketplace_raw", expected.toRawString().toLowerCase())
       .eq("chain_product_id", body.product_id)
@@ -110,6 +110,9 @@ Deno.serve(async (req: Request) => {
     if(intent.state!=="observed"||intent.network_global_id!==-239||
        intent.marketplace_raw!==expected.toRawString().toLowerCase()||
        exactNumeric(intent.chain_product_id)!==body.product_id||
+       exactNumeric(intent.payment_query_id)!==exactNumeric(data.payment_query_id)||
+       exactNumeric(intent.price_nano)!==exactNumeric(data.price_nano)||
+       exactNumeric(intent.reserve_nano)!==exactNumeric(data.reserve_nano)||
        intent.buyer_wallet_raw!==buyerRaw||
        intent.bound_order_id!==data.id)
       throw Error("Mainnet purchase intent/order identity mismatch");
