@@ -57,3 +57,21 @@ test("S09 payment finality requires root-owned 0600 operator credential file",as
   }),/private regular file/);
  }finally{cleanup();}
 });
+
+test("S09 payment finalization migration binds wallet root and recipient receipt atomically",async()=>{
+ const {readFileSync}=await import("node:fs");
+ const sql=readFileSync(new URL("../../../supabase/migrations/20261206203000_s09_payment_finality_promotion.sql",import.meta.url),"utf8");
+ assert.match(sql,/CREATE TABLE IF NOT EXISTS public\.marketplace_v3_mainnet_payment_proof_bindings/);
+ assert.match(sql,/p_buyer_tx_hash text/);
+ assert.match(sql,/p_buyer_tx_lt text/);
+ assert.match(sql,/INSERT INTO public\.marketplace_v3_mainnet_payment_proof_bindings/);
+ assert.match(sql,/ON CONFLICT \(order_id\) DO NOTHING/);
+ assert.match(sql,/buyer_proof_hash IS DISTINCT FROM p_buyer_tx_hash/);
+ assert.match(sql,/indexed_amount IS DISTINCT FROM order_price \+ order_reserve/);
+ assert.match(sql,/FOR UPDATE/);
+ assert.match(sql,/WHERE id=row_id AND payment_state='observed'/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION public\.mainnet_s09_finalize_verified_payment/);
+ assert.match(sql,/GRANT EXECUTE ON FUNCTION public\.mainnet_s09_finalize_verified_payment/);
+ assert.match(sql,/TO service_role/);
+ assert.doesNotMatch(sql,/SET (nft_delivery_state|reserve_state|settlement_state)\s*=/);
+});
