@@ -442,7 +442,11 @@ Deno.serve(async (req: Request) => {
       maySign: false, mayBroadcast: false,
       state: "observed_unfinalized",
     });
-  } catch {
+  } catch (error) {
+    // Keep client responses generic; log only known static validation failures.
+    const reason = error instanceof Error ? error.message : "";
+    const safeReasons = new Set(["Mainnet on-chain purchase lacks one exact prepayment intent", "Mainnet on-chain purchase differs from committed quote", "Observed purchase has invalid chain state", "Mainnet chain listing differs from buy", "Mainnet purchase intent/order atomic binding failed", "Mainnet inventory payment receipt missing", "Unable to close purchased Mainnet catalog listing", "Mainnet RPC unavailable", "Mainnet order insertion failed", "Invalid unsigned TVM number", "Unsupported V3 product getter structure"]);
+    console.warn("S09 Mainnet order index refused", safeReasons.has(reason) ? reason : "Other validation or upstream failure");
     return reply(502, { success: false, error: "Mainnet order discovery unavailable or inconsistent" });
   }
 });
