@@ -9,7 +9,7 @@ import "@contracts/ReserveVaultV3"
 import "@contracts/types"
 import "@wrappers/MarketplaceV2.gen"
 
-fun setupF05V3Race(): (MarketplaceV2, address, address, address, address, address, address) {
+fun setupF05V3Race(fundedVault: bool): (MarketplaceV2, address, address, address, address, address, address) {
     val owner = testing.treasury("f05V3RaceOwner");
     val seller = testing.treasury("f05V3RaceSeller");
     val escrow = testing.treasury("f05V3RaceEscrow");
@@ -54,7 +54,7 @@ fun setupF05V3Race(): (MarketplaceV2, address, address, address, address, addres
             marketplace: marketAddress,
             verifier: owner.address,
             networkGlobalId: -3,
-            vaultCode: build("Empty"),
+            vaultCode: fundedVault ? build("ReserveVaultV3") : build("Empty"),
             bindings: [],
         }.toCell(),
     };
@@ -89,7 +89,7 @@ fun setupF05V3Race(): (MarketplaceV2, address, address, address, address, addres
 }
 
 get fun `test F05 V3 direct coordinator rejection returns NFT before paying buyer and rejects replay`() {
-    val (market, _, seller, escrow, buyer, nft, coordinator) = setupF05V3Race();
+    val (market, _, seller, escrow, buyer, nft, coordinator) = setupF05V3Race(false);
     // Occupy the coordinator order ID so the real allocation will RichBounce.
     val conflict = net.send(market.address, createMessage({
         bounce: BounceMode.RichBounce,
@@ -147,7 +147,7 @@ get fun `test F05 V3 direct coordinator rejection returns NFT before paying buye
 }
 
 get fun `test F05 V3 failed vault allocation never releases NFT and requires seller return before refund`() {
-    val (market, owner, seller, escrow, buyer, nft, coordinator) = setupF05V3Race();
+    val (market, owner, seller, escrow, buyer, nft, coordinator) = setupF05V3Race(false);
     val result = market.sendBuyProductV2(
         buyer, 1, grams("4"), 1001, testing.getNow() + 600, {value: grams("4.2")},
     );
@@ -204,7 +204,7 @@ get fun `test F05 V3 failed vault allocation never releases NFT and requires sel
 }
 
 get fun `test F05 V3 owner backstop rejects unauthorized short and replayed recovery`() {
-    val (market, owner, _, _, buyer, _, _) = setupF05V3Race();
+    val (market, owner, _, _, buyer, _, _) = setupF05V3Race(false);
     val first = market.sendBuyProductV2(
         buyer, 1, grams("4"), 1001, testing.getNow() + 600, {value: grams("4.2")},
     );
@@ -222,7 +222,7 @@ get fun `test F05 V3 owner backstop rejects unauthorized short and replayed reco
 }
 
 get fun `test F05 V3 owner backstop enforces authenticated deficient bounce then NFT return and once-only refund`() {
-    val (market, owner, seller, escrow, buyer, nft, coordinator) = setupF05V3Race();
+    val (market, owner, seller, escrow, buyer, nft, coordinator) = setupF05V3Race(false);
     // Pre-register the coordinator order to force exit 783 on the real purchase.
     expect(net.send(market.address, createMessage({
         bounce: BounceMode.RichBounce, value: grams("0.28"), dest: coordinator,
@@ -280,7 +280,7 @@ get fun `test F05 V3 owner backstop enforces authenticated deficient bounce then
 
 
 get fun `test F05 V3 deficient rich bounce owner funding and custody gated refund`() {
-    val (market, owner, seller, escrow, buyer, nft, coordinator) = setupF05V3Race();
+    val (market, owner, seller, escrow, buyer, nft, coordinator) = setupF05V3Race(false);
     // Execute exactly the marketplace purchase hop, then discard the unexecuted
     // coordinator allocation. This establishes an authentic pending order and
     // payment hash without letting the normal high-value bounce run.
@@ -408,4 +408,38 @@ get fun `test F05 V3 deficient rich bounce owner funding and custody gated refun
     expect(duplicate).toHaveSuccessfulTx({to: market.address});
     expect(duplicate.findTransaction({from: market.address, to: buyer}) == null).toEqual(true);
     expect(market.payoutV2(refundOp)!!.status).toEqual(2);
+}
+
+get fun `test V3 authenticated delivery releases NFT index and permits new owner relisting`() {
+    val (market, _, seller, escrow, buyer, nft, _) = setupF05V3Race(true);
+    val collection = testing.treasury("f05V3RaceCollection").address;
+    val purchase = market.sendBuyProductV2(
+        buyer, 1, grams("4"), 1001, testing.getNow() + 600, {value: grams("4.2")},
+    );
+    expect(purchase).toHaveSuccessfulTx({to: market.address});
+    val reserve = net.runGetMethod<MarketplaceReserveBindingV3?>(market.address, "purchaseReserveV3", [1])!!;
+    expect(reserve.status).toEqual(2);
+    expect(market.assetProductIdV2(nft)!!).toEqual(1);
+    val operations = market.orderV2(1)!!.extra.load().operations.load();
+    val callback = EscrowReleasedV2 {
+        orderId: 1, productId: 1, escrowId: 1, queryId: operations.releaseQueryId, nftItem: nft, buyer,
+    };
+    expect(net.send(seller, createMessage({
+        bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address, body: callback,
+    }))).toHaveFailedTx({to: market.address});
+    expect(market.assetProductIdV2(nft)!!).toEqual(1);
+    expect(net.send(escrow, createMessage({
+        bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address, body: callback,
+    }))).toHaveSuccessfulTx({to: market.address});
+    expect(market.orderV2(1)!!.deliveryStatus).toEqual(2);
+    expect(market.assetProductIdV2(nft) == null).toEqual(true);
+    val productId = market.nextProductIdV2();
+    val queryId = market.nextQueryIdV2();
+    expect(market.sendPublishProductV2(buyer, productId, queryId, nft, collection, 7, 3, grams("4"), {value: grams("0.2")})).toHaveSuccessfulTx({to: market.address});
+    expect(market.assetProductIdV2(nft)!!).toEqual(productId);
+    expect(market.orderV2(1)!!.deliveryStatus).toEqual(2);
+    expect(net.send(escrow, createMessage({
+        bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address, body: callback,
+    }))).toHaveFailedTx({to: market.address});
+    expect(market.assetProductIdV2(nft)!!).toEqual(productId);
 }

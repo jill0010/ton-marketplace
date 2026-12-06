@@ -639,20 +639,27 @@ Deno.serve(async (req: Request) => {
       ? imageCandidate.slice(0, 2048)
       : null;
 
+    // A catalog row identifies one listing, not the lifetime of an NFT.
+    // Keep sold/delisted rows for historical order reconciliation.
     const { data: existing, error: existingError } = await admin
       .from("products")
-      .select("id, seller_wallet_raw, marketplace_product_id, marketplace_contract_address")
-      .eq("nft_item_address", nftRaw)
+      .select("id, seller_wallet_raw, nft_item_address")
+      .eq("marketplace_contract_address", marketplaceRaw)
+      .eq("marketplace_product_id", productId.toString())
       .maybeSingle();
     if (existingError) throw existingError;
     if (existing) {
-      if (existing.seller_wallet_raw === sellerRaw &&
-          String(existing.marketplace_product_id) === productId.toString() &&
-          typeof existing.marketplace_contract_address === "string" &&
-          Address.parse(existing.marketplace_contract_address).equals(marketplace)) {
+      if (existing.seller_wallet_raw === sellerRaw && existing.nft_item_address === nftRaw) {
         return reply({ success: true, alreadyListed: true, product: { id: existing.id } }, 200, origin);
       }
-      return reply({ success: false, code: "NFT_ALREADY_LISTED", error: "This NFT Item already has a marketplace product record." }, 409, origin);
+      return reply({ success: false, code: "NFT_ALREADY_LISTED", error: "This marketplace product ID is already bound to another listing." }, 409, origin);
+    }
+    const { data: active, error: activeError } = await admin.from("products")
+      .select("id").eq("nft_item_address", nftRaw)
+      .not("status", "in", "(sold,delisted)").limit(1);
+    if (activeError) throw activeError;
+    if (active?.length) {
+      return reply({ success: false, code: "NFT_ALREADY_LISTED", error: "An active marketplace product record already exists for this NFT." }, 409, origin);
     }
 
     const now = new Date().toISOString();

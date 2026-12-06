@@ -636,6 +636,13 @@ fun onInternalMessage(in: InMessage) {
             order.deliveryStatus = 2;
             order.sellerPayoutStatus = 2;
             order.platformPayoutStatus = 2;
+            // The authenticated escrow callback proves delivery to this order's buyer.
+            // Release only this product's active NFT index; retain the historical
+            // product and order records and never clear a later listing's binding.
+            val listingResult = storage.assetListings.get(asset.nftItem);
+            if (listingResult.isFound && listingResult.loadValue() == order.productId) {
+                storage.assetListings.delete(asset.nftItem);
+            }
             payoutStorage.payouts.set(sellerPayout.operationId, sellerPayout.toCell());
             payoutStorage.payouts.set(platformPayout.operationId, platformPayout.toCell());
             orderStorage.orders.set(order.id, order.toCell());
