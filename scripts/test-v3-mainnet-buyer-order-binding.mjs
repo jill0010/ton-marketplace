@@ -206,7 +206,12 @@ test("S09 buyer rejects server-versus-client Mainnet completion disagreement",()
 test("S09 Mainnet reconciler keeps observed NFT deliveries in the pending scan",()=>{
  const admin=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
  assert.match(admin,/\.in\("nft_delivery_state", \["unverified", "observed"\]\)/);
- assert.match(admin,/status === "5" && order\.nft_delivery_state === "unverified"/);
+ // Chain status 3 (sold) and 5 both require independent NFT-owner equality;
+  // only an observed delivery is persisted, never finalized.
+  assert.match(admin,/\["3", "5"\]\.includes\(status\) && order\.nft_delivery_state === "unverified"/);
+  assert.match(admin,/nftOwner\.toRawString\(\)\.toLowerCase\(\) === order\.buyer_wallet_raw/);
+  assert.match(admin,/nft_delivery_state: "observed"/);
+  assert.doesNotMatch(admin,/nft_delivery_state: "finalized"/);
  assert.match(admin,/recipient_finalized: false/);
  assert.doesNotMatch(admin,/\.eq\("nft_delivery_state", "unverified"\)\s*\.order\("last_observed_at"/);
 });
