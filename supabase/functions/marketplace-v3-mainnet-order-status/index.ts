@@ -38,7 +38,16 @@ Deno.serve(async (req: Request) => {
   try {
     const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
     const url = Deno.env.get("SUPABASE_URL");
-    const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    let service = "";
+    try {
+      const secretKeys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "null");
+      if (secretKeys && typeof secretKeys === "object" &&
+          !Array.isArray(secretKeys) && typeof secretKeys.default === "string") {
+        service = secretKeys.default.trim();
+      }
+    } catch { /* Legacy key fallback only; never log credentials. */ }
+    if (!service) service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ?? "";
+    if (service.length < 20 || service.length > 512) service = "";
     if (!configured || !url || !service || !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured) ||
         Address.parseFriendly(configured).isTestOnly) {
       return respond(origin, 503, { success: false, error: "Mainnet order status is not configured" });
