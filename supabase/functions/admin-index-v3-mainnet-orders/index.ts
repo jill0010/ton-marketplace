@@ -174,6 +174,28 @@ Deno.serve(async (req: Request) => {
     }
     const nextEndLt = pageLimited && lastLt !== null && lastLt > 1n
       ? (lastLt - 1n).toString() : null;
+    // TON Center V3 transaction pages may omit in_msg_tx_hash. Resolve
+    // the emitting transaction by the exact inbound message hash before
+    // passing the candidate to the existing strict observation parser.
+    for (const value of transactions) {
+      const tx = value as { in_msg?: { hash?: string; opcode?: string; source?: string; in_msg_tx_hash?: string } };
+      const msg = tx?.in_msg;
+      if (!msg || msg.in_msg_tx_hash || msg.opcode?.toLowerCase() !== "0x71b00100" ||
+          typeof msg.hash !== "string" || typeof msg.source !== "string") continue;
+      const query = new URLSearchParams({ msg_hash: msg.hash, direction: "out" });
+      const parents = await mainnetRpc("transactionsByMessage?" + query, key);
+      if (!Array.isArray(parents.transactions)) throw Error("Mainnet parent lookup unavailable");
+      const matches = parents.transactions.filter((parent: any) =>
+        typeof parent?.hash === "string" && typeof parent.account === "string" &&
+        Address.parse(parent.account).equals(Address.parse(msg.source!)) &&
+        parent.emulated === false && parent.description?.aborted === false &&
+        parent.description?.compute_ph?.success === true && parent.description?.action?.success === true &&
+        Array.isArray(parent.out_msgs) && parent.out_msgs.some((out: any) =>
+          out.hash === msg.hash && typeof out.destination === "string" &&
+          Address.parse(out.destination).equals(Address.parse(marketplace))));
+      if (matches.length !== 1) throw Error("Mainnet purchase parent lookup ambiguous");
+      msg.in_msg_tx_hash = matches[0].hash;
+    }
     const purchases = observeMarketplaceV2Buys(transactions, marketplace);
     if (purchases.length === 0) return reply(200, {
       success: true, scanned: 0, inserted: 0, receipts: 0,
