@@ -1098,7 +1098,8 @@ export function ProductPage() {
       // An indexed order is a server-observed projection, not an instruction to
       // pay or an independent finality proof. Compare its immutable IDs against
       // the live on-chain getter before showing customer-facing progress.
-      const { data: mirror, error: mirrorError } = await supabase.functions.invoke(
+      await ensureAnonymousSession()
+      const { data: mirror, error: mirrorError } = await anonymousSupabase.functions.invoke(
         "marketplace-v3-mainnet-order-status",
         { body: { product_id: productId.toString(10), marketplace_address: mainnetAddress,
           buyer_address: buyerAddress.toRawString() } }
