@@ -232,10 +232,10 @@ test("S09 buyer read-only order status resolves its own Vault without authorizin
 test("S09 release pins all four newly deployed contracts, escrow and treasury",()=>{
  const source=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
  for(const address of [
-   "EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v",
-   "EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx",
-   "EQAU97H2T41G3ArAk2riKfTr_JkLEaj0WIjyjpOgowmaI3IK",
-   "EQDgXxyXS4Rlr4NEaRWAT-RjSEq0ltXreXtEreR7Z7s4oSGs",
+   "EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg",
+   "EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC",
+   "EQDIO-y0M_WIC8khSjazG_6-F3nl8frIdSyduzcZtXk6R3Eh",
+   "EQAbPtigEL6T_VyRjCObc68QxIQVbiSifLczGDCLrN7GH3ze",
  ])assert.ok(source.includes(address),"Missing newly deployed Mainnet binding: "+address);
  assert.match(source,/V3_MAINNET_VERIFIER_ADDRESS/);
  assert.match(source,/marketplace\.equals\(PINNED_MAINNET\.marketplace\)/);

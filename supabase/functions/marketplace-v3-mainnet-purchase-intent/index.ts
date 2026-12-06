@@ -24,7 +24,7 @@ function extractV3TestnetGetterStack(input:unknown,maxEntries=8):Array<Record<st
 }
 
 const HOST="https://qmvvlkierfiogituccbo.supabase.co";
-const MAINNET=Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
+const MAINNET=Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
 const MAX_UINT64=18446744073709551615n;
 const ORIGINS=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
 function allowedOrigin(input:string){

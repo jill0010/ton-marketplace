@@ -4,10 +4,10 @@ import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-g
 // S09 replacement deployment. Never authorize payments against an older
 // Marketplace or a valid-looking but unrelated escrow/coordinator/verifier.
 const PINNED_MAINNET = {
-  marketplace: Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v"),
-  escrow: Address.parse("EQCH1C23MbPRF4rWq5UG2ZoJsIBVF_fs4ULil_SxRcLPUgJx"),
-  coordinator: Address.parse("EQDgXxyXS4Rlr4NEaRWAT-RjSEq0ltXreXtEreR7Z7s4oSGs"),
-  verifier: Address.parse("EQAU97H2T41G3ArAk2riKfTr_JkLEaj0WIjyjpOgowmaI3IK"),
+  marketplace: Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"),
+  escrow: Address.parse("EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC"),
+  coordinator: Address.parse("EQAbPtigEL6T_VyRjCObc68QxIQVbiSifLczGDCLrN7GH3ze"),
+  verifier: Address.parse("EQDIO-y0M_WIC8khSjazG_6-F3nl8frIdSyduzcZtXk6R3Eh"),
   treasury: Address.parse("EQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD1-YH"),
 } as const;
 
@@ -200,7 +200,8 @@ Deno.serve(async (req: Request) => {
       identityValues.every((value, index) => Address.parse(value!).equals(expectedIdentities[index])) &&
       validMainnetAddress(configuredVerifier) &&
       Address.parse(configuredVerifier!).equals(PINNED_MAINNET.verifier);
-    const releaseCheck = Deno.env.get("V3_MAINNET_CUSTOMER_PURCHASE_ENABLED") === "true" &&
+    const releaseCheck = Deno.env.get("V3_MAINNET_S09_RELIST_RELEASE_READY") === "true" &&
+      Deno.env.get("V3_MAINNET_CUSTOMER_PURCHASE_ENABLED") === "true" &&
       Deno.env.get("V3_MAINNET_RELEASE_APPROVED") === "true" &&
       Deno.env.get("V3_MAINNET_S09_ACCEPTANCE_PASSED") === "true" &&
       // This explicit production acceptance cannot be inferred from a
@@ -279,6 +280,7 @@ Deno.serve(async (req: Request) => {
       // An independent operator readiness approval is REQUIRED for the one-off
       // acceptance purchase. This never flips S09 acceptance or public release.
       const singleOrderAuthorized = singleOrderQuery &&
+        Deno.env.get("V3_MAINNET_S09_RELIST_RELEASE_READY") === "true" &&
         Deno.env.get("V3_MAINNET_S09_SINGLE_ORDER_PURCHASE_ENABLED") === "true" &&
         Deno.env.get("V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY") === "true" &&
         pinnedProduction &&

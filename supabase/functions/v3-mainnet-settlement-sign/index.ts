@@ -11,8 +11,8 @@ import { createHmac } from "node:crypto";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { Buffer } from "node:buffer";
 
-const MARKETPLACE = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v").toRawString();
-const VERIFIER = Address.parse("EQAU97H2T41G3ArAk2riKfTr_JkLEaj0WIjyjpOgowmaI3IK");
+const MARKETPLACE = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg").toRawString();
+const VERIFIER = Address.parse("EQDIO-y0M_WIC8khSjazG_6-F3nl8frIdSyduzcZtXk6R3Eh");
 const OWNER = "0:b9d578b2fa89205b5ef4a34c2563e6246f5661e0791740895c22d4052129d503";
 const RAW = /^0:[0-9a-f]{64}$/;
 const HEX = /^[0-9a-f]{64}$/;
@@ -303,7 +303,8 @@ async function execute(request: Request) {
       transaction_submitted:false});
   }
   // A fresh deployment or stored mnemonic NEVER grants signing permission.
-  if(Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") !== "true")
+  if(Deno.env.get("V3_MAINNET_S09_RELIST_RELEASE_READY") !== "true" ||
+      Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") !== "true")
     deny(503,"Mainnet settlement service not released");
   const approved = parseRequest(input,Math.floor(Date.now()/1000));
   // Scoped acceptance authorizes only order 1; later orders require

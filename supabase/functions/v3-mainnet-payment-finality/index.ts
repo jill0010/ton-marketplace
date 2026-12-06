@@ -6,7 +6,7 @@ import {Address} from "npm:@ton/core@0.63.1";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 
 const HOST="https://qmvvlkierfiogituccbo.supabase.co";
-const MARKETPLACE=Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v").toRawString().toLowerCase();
+const MARKETPLACE=Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg").toRawString().toLowerCase();
 const RAW=/^0:[0-9a-f]{64}$/;
 const HASH=/^[0-9a-f]{64}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

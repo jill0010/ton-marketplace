@@ -65,8 +65,11 @@ Deno.serve(async (req: Request) => {
         body.marketplace_address.length > 128) {
       return respond(origin, 400, { success: false });
     }
-    const expected = Address.parse(configured);
-    if (!Address.parse(body.marketplace_address).equals(expected)) {
+    // A historical read must select the original contract namespace, never the current product number alone.
+    const expected = Address.parse(body.marketplace_address);
+    const current = Address.parse(configured);
+    const historical = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
+    if (!expected.equals(current) && !expected.equals(historical)) {
       return respond(origin, 404, { success: false });
     }
     // This is a display-only query. A supplied wallet address is not a proof

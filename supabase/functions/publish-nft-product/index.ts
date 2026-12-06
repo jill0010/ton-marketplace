@@ -676,7 +676,8 @@ Deno.serve(async (req: Request) => {
         type: assetType,
         description,
         price: priceRaw,
-        currency: "GRAM",
+        // Native chain denomination used by purchase intent and order index; UI may display GRAM.
+        currency: "TON",
         image_url: imageUrl,
         status: "listed",
         delivery_mode: "escrow",
