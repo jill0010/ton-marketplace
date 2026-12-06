@@ -6,7 +6,7 @@ import {verifyMainnetBuyerPaymentProof} from "./v3-mainnet-buyer-payment-proof.m
 import {readFileSync,lstatSync} from "node:fs";
 import {isAbsolute} from "node:path";
 const HOST="qmvvlkierfiogituccbo.supabase.co";
-const PATH="/rest/v1/rpc/mainnet_s09_finalize_verified_payment";
+const PATH="/functions/v1/v3-mainnet-payment-finality";
 const RAW=/^0:[0-9a-f]{64}$/;
 const HASH=/^[0-9a-f]{64}$/;
 const UINT64=(1n<<64n)-1n;
@@ -23,7 +23,9 @@ function endpointUrl(value){
  return url;
 }
 function verifyIndexedOrder(row){
- if(!row||row.networkGlobalId!==-239||!RAW.test(row.marketplace??"")||
+ if(!row||typeof row.id!=="string"||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(row.id)||
+    row.networkGlobalId!==-239||!RAW.test(row.marketplace??"")||
     !RAW.test(row.buyer??"")||!HASH.test(row.paymentTxHash??"")||
     !HASH.test(row.inboundMessageHash??"")||
     !exactPositiveUint64(row.orderId)||!exactPositiveUint64(row.productId)||
@@ -46,26 +48,26 @@ function verifyIndexedOrder(row){
  * @param {function} args.fetcher
  */
 export async function finalizeMainnetVerifiedBuyerPayment({
- indexedOrder,buyerProof,marketplaceProof,serviceRoleTokenFile,endpoint,
+ indexedOrder,buyerProof,marketplaceProof,scopedTokenFile,endpoint,
  getCurrentIndexedOrder,fetcher=fetch
 }={}){
  const expected=verifyIndexedOrder(indexedOrder);
  if(typeof getCurrentIndexedOrder!=="function"||
-    !isAbsolute(serviceRoleTokenFile??"")||
-    /testnet/i.test(serviceRoleTokenFile))
-  throw Error("S09 payment finality operator configuration incomplete");
- const fileStat=lstatSync(serviceRoleTokenFile);
+    !isAbsolute(scopedTokenFile??"")||
+    /testnet/i.test(scopedTokenFile))
+  throw Error("S09 payment finality scoped operator configuration incomplete");
+ const fileStat=lstatSync(scopedTokenFile);
  if(!fileStat.isFile()||fileStat.isSymbolicLink()||
     (fileStat.mode&0o077)!==0||fileStat.size<65||fileStat.size>8192)
-  throw Error("S09 service-role credential must be a private regular file");
- const serviceRoleKey=readFileSync(serviceRoleTokenFile,"utf8").trim();
- if(serviceRoleKey.length<64||serviceRoleKey.length>8192||!/^[a-zA-Z0-9._~+/=-]+$/.test(serviceRoleKey))
-  throw Error("Invalid S09 service-role credential");
+  throw Error("S09 scoped operator credential must be a private regular file");
+ const scopedToken=readFileSync(scopedTokenFile,"utf8").trim();
+ if(scopedToken.length<64||scopedToken.length>8192||!/^[a-zA-Z0-9._~+/=-]+$/.test(scopedToken))
+  throw Error("Invalid S09 scoped operator credential");
  const url=endpointUrl(endpoint);
  // A TOCTOU-safe comparison of all immutable facts from a freshly loaded
  // indexed DB row immediately before heavyweight Lite Client verification.
  const current=verifyIndexedOrder(await getCurrentIndexedOrder(expected.orderId));
- for(const key of ["networkGlobalId","marketplace","buyer","orderId","productId",
+ for(const key of ["id","networkGlobalId","marketplace","buyer","orderId","productId",
   "queryId","priceNano","reserveNano","paymentTxHash","inboundMessageHash","paymentState"]){
   if(current[key]!==expected[key])
    throw Error("Mainnet indexed payment identity changed during verification");
@@ -96,12 +98,11 @@ export async function finalizeMainnetVerifiedBuyerPayment({
  const response=await fetcher(url.href,{
   method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
   headers:{
-   authorization:"Bearer "+serviceRoleKey,
-   apikey:serviceRoleKey,
+   "x-v3-payment-finality-token":scopedToken,
    "content-type":"application/json",
    "cache-control":"no-store"
   },
-  body:JSON.stringify({
+  body:JSON.stringify({action:"finalize",order_id:current.id,claim:{
    p_marketplace_raw:current.marketplace,
    p_chain_order_id:current.orderId,
    p_chain_product_id:current.productId,
@@ -113,11 +114,14 @@ export async function finalizeMainnetVerifiedBuyerPayment({
    p_payment_masterchain_seqno:verified.paymentMasterchainSeqno,
    p_buyer_tx_hash:verified.buyerTransactionHash,
    p_buyer_tx_lt:verified.buyerTransactionLt
-  })
+  }})
  });
  if(!response?.ok)throw Error("S09 Mainnet finality persistence uncertain; reconcile, do not retry blindly");
  const result=await response.json();
- if(result!==true)throw Error("S09 Mainnet finality acknowledgement invalid");
+ if(result?.success!==true||result?.paymentFinalized!==true||
+    result?.orderId!==current.id||result?.networkGlobalId!==-239||
+    result?.maySign!==false||result?.mayBroadcast!==false)
+  throw Error("S09 Mainnet finality acknowledgement invalid");
  return Object.freeze({
   paymentFinalized:true,orderId:current.orderId,
   marketplace:current.marketplace,paymentTxHash:current.paymentTxHash,
