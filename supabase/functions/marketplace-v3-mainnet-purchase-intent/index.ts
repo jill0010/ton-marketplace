@@ -1,0 +1,194 @@
+// S09 single Mainnet checkout integration. Persist only an unsigned purchase
+// intent, never a chain order or proof. The browser receives an immutable
+// query ID and deadline; TON Connect is the only payment transport.
+import {Address} from "npm:@ton/core@0.63.1";
+import {createClient} from "npm:@supabase/supabase-js@2.118.0";
+import {extractV3TestnetGetterStack} from "../_shared/marketplace-v3-testnet-getter.ts";
+
+const HOST="https://qmvvlkierfiogituccbo.supabase.co";
+const MAINNET=Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
+const MAX_UINT64=18446744073709551615n;
+const ORIGINS=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
+function allowedOrigin(input:string){
+ if(ORIGINS.has(input))return true;
+ try {
+  const u=new URL(input),suffix=".ton-marketplace-cvj.pages.dev";
+  const sub=u.hostname.endsWith(suffix)?u.hostname.slice(0,-suffix.length):"";
+  return u.protocol==="https:"&&u.port===""&&u.username===""&&u.password===""&&
+   u.pathname==="/"&&/^[a-z0-9-]+$/.test(sub);
+ } catch{return false;}
+}
+function headers(origin:string){return {
+ "Access-Control-Allow-Origin":origin,
+ "Access-Control-Allow-Headers":"authorization,apikey,x-client-info,content-type",
+ "Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"
+};}
+function reply(origin:string,code:number,body:Record<string,unknown>){
+ return Response.json(body,{status:code,headers:headers(origin)});
+}
+function decimal(input:unknown,max=MAX_UINT64):string{
+ if(typeof input!=="string"||!/^[1-9][0-9]{0,19}$/.test(input)||BigInt(input)>max)
+  throw Error("Invalid unsigned Mainnet integer");
+ return BigInt(input).toString(10);
+}
+function rawAccount(input:unknown):string{
+ if(typeof input!=="string"||input.length>128)throw Error("Invalid buyer account");
+ const address=Address.parse(input);
+ if(address.workChain!==0||address.equals(MAINNET))throw Error("Wrong buyer network");
+ return address.toRawString().toLowerCase();
+}
+function nanos(price:unknown):bigint{
+ if(typeof price!=="string"&&typeof price!=="number")throw Error("Invalid catalog price");
+ const value=String(price);
+ if(!/^(0|[1-9][0-9]*)(?:\.[0-9]{1,9})?$/.test(value))throw Error("Invalid TON precision");
+ const [whole,frac=""]=value.split(".");
+ return BigInt(whole)*1000000000n+BigInt((frac+"000000000").slice(0,9));
+}
+function database(){
+ const url=Deno.env.get("SUPABASE_URL")??"";
+ const parsed=new URL(url);
+ if(parsed.origin!==HOST||parsed.username||parsed.password||parsed.search||parsed.hash||
+    !["","/"].includes(parsed.pathname))throw Error("Invalid production Supabase origin");
+ let secret="";
+ try{
+  const keys=JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"null");
+  if(keys&&typeof keys.default==="string")secret=keys.default.trim();
+ }catch{/* legacy compatibility below */}
+ if(!secret)secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??"";
+ if(secret.length<20||secret.length>512)throw Error("Server database key unavailable");
+ return createClient(parsed.origin,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+}
+async function getter(apiKey:string,method:string,id:string){
+ const res=await fetch("https://toncenter.com/api/v3/runGetMethod",{
+  method:"POST",headers:{"content-type":"application/json","x-api-key":apiKey},
+  body:JSON.stringify({address:MAINNET.toRawString(),method,
+   stack:[{type:"num",value:id}]}),redirect:"error",signal:AbortSignal.timeout(9000)
+ });
+ if(!res.ok)throw Error("Mainnet listing getter unavailable");
+ const payload:unknown=await res.json();
+ return extractV3TestnetGetterStack(payload as Record<string,unknown>,11);
+}
+function number(value:unknown):bigint{
+ const item=value as {type?:unknown;value?:unknown};
+ if(item?.type!=="num"||typeof item.value!=="string"||
+    !/^(?:-?[0-9]+|-?0x[0-9a-f]+)$/i.test(item.value))throw Error("Invalid chain numeric field");
+ return item.value.startsWith("-0x")?-BigInt(item.value.slice(1)):BigInt(item.value);
+}
+function activeProduct(stack:Record<string,unknown>[],id:string,price:bigint):boolean{
+ const nested=stack.length===1?stack[0] as {type?:unknown;items?:unknown}:null;
+ const fields=stack.length===10||stack.length===11?stack.slice(0,10):
+  nested?.type==="tuple"&&Array.isArray(nested.items)?nested.items:null;
+ return !!fields&&fields.length===10&&number(fields[0])===BigInt(id)&&
+  number(fields[3])===price&&number(fields[7])===2n;
+}
+function randomQueryId():string{
+ // 52 random bits: collision-resistant while preserving exact numeric JSON
+ // round trips through PostgREST and JavaScript (under MAX_SAFE_INTEGER).
+ const bytes=new Uint8Array(7);crypto.getRandomValues(bytes);bytes[0]&=0x0f;
+ let value=0n;for(const b of bytes)value=(value<<8n)|BigInt(b);
+ return (value+1n).toString(10);
+}
+Deno.serve(async(req:Request)=>{
+ const origin=req.headers.get("origin")??"";
+ if(!allowedOrigin(origin))return new Response("Forbidden",{status:403});
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:headers(origin)});
+ if(req.method!=="POST")return reply(origin,405,{success:false,error:"POST required"});
+ const len=Number(req.headers.get("content-length")??"0");
+ if(!Number.isSafeInteger(len)||len>2048)return reply(origin,413,{success:false});
+ try{
+  const raw=await req.text();
+  if(raw.length>2048)throw Error("Purchase request too large");
+  const body:unknown=JSON.parse(raw);
+  if(!body||typeof body!=="object"||Array.isArray(body))throw Error("Invalid input");
+  const x=body as Record<string,unknown>;
+  if(Object.keys(x).sort().join(",")!==
+    ["buyer_address","marketplace_address","price_nano","product_id","product_uuid"].sort().join(","))
+   throw Error("Unexpected purchase input");
+  const productId=decimal(x.product_id);
+  if(typeof x.product_uuid!=="string"||
+     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x.product_uuid))
+   throw Error("Invalid catalog product");
+  if(typeof x.marketplace_address!=="string"||x.marketplace_address.length>128||
+     !Address.parse(x.marketplace_address).equals(MAINNET))
+   throw Error("Unpinned Mainnet contract");
+  const buyer=rawAccount(x.buyer_address);
+  const price=BigInt(decimal(x.price_nano,(1n<<120n)-1n));
+  // Reuse the existing operator-controlled public/single-order release gate.
+  // No new payment flag is introduced by this endpoint.
+  const userBearer=req.headers.get("authorization")??"";
+  const clientKey=req.headers.get("apikey")??"";
+  if(!/^Bearer [A-Za-z0-9._-]{20,4096}$/.test(userBearer)||clientKey.length<20||
+     clientKey.length>512)throw Error("Buyer session required");
+  const db=database();
+  const {data:userResult,error:userError}=await db.auth.getUser(userBearer.slice(7));
+  if(userError||!userResult.user?.id)throw Error("Invalid buyer session");
+  const scopeBody=productId==="1"?{method:"checkoutReleaseStatus",product_id:"1"}:
+   {method:"checkoutReleaseStatus"};
+  const gate=await fetch(HOST+"/functions/v1/marketplace-v3-mainnet-readonly",{
+   method:"POST",headers:{"content-type":"application/json",origin,
+    authorization:userBearer,apikey:clientKey},body:JSON.stringify(scopeBody),
+   redirect:"error",signal:AbortSignal.timeout(12000)
+  });
+  if(!gate.ok)throw Error("Mainnet release gate unavailable");
+  const release=await gate.json() as Record<string,unknown>;
+  if(release.success!==true||release.network!=="mainnet"||
+     release.checkout_enabled!==true||release.maySign!==false||
+     release.mayBroadcast!==false||
+     !["public","s09_single_order"].includes(String(release.release_scope))||
+     (release.release_scope==="s09_single_order"&&productId!=="1"))
+   throw Error("Mainnet checkout not approved");
+  const {data:catalog,error:catalogError}=await db.from("products")
+   .select("id,price,currency,status,delivery_mode,listing_kind,product_metadata,marketplace_contract_address,marketplace_product_id")
+   .eq("id",x.product_uuid).maybeSingle();
+  if(catalogError||!catalog||catalog.status!=="listed"||catalog.currency!=="TON"||
+     catalog.delivery_mode!=="escrow"||catalog.listing_kind==="auction"||
+     String(catalog.product_metadata?.v3_mainnet_product_id??"")!==productId||
+     typeof catalog.product_metadata?.v3_mainnet_marketplace_address!=="string"||
+     !Address.parse(catalog.product_metadata.v3_mainnet_marketplace_address).equals(MAINNET)||
+     (catalog.marketplace_contract_address&&
+      !Address.parse(catalog.marketplace_contract_address).equals(MAINNET))||
+     (catalog.marketplace_product_id!=null&&String(catalog.marketplace_product_id)!==productId)||
+     nanos(catalog.price)!==price)
+   throw Error("Catalog listing and signed purchase amount differ");
+  if(release.release_scope==="s09_single_order"&&price!==10000000n)
+   throw Error("Single-order acceptance price mismatch");
+  const key=Deno.env.get("TONCENTER_MAINNET_API_KEY");
+  if(!key)throw Error("Mainnet RPC credentials unavailable");
+  const [status,order,product]=await Promise.all([
+   getter(key,"productStatusV2",productId),getter(key,"orderIdForProductV2",productId),
+   getter(key,"productV2",productId)
+  ]);
+  if(status.length!==1||number(status[0])!==2n||
+     !(order.length===1&&(order[0]?.type==="null"||
+       (order[0]?.type==="list"&&Array.isArray(order[0].value)&&order[0].value.length===0)))||
+     !activeProduct(product,productId,price))
+   throw Error("Mainnet product no longer eligible");
+  // Do not reserve the listing in the catalog; other buyers' unsigned
+  // requests cannot block it. A real on-chain purchase wins the order.
+  const {count,error:recentError}=await db.from("marketplace_v3_mainnet_purchase_intents")
+   .select("id",{count:"exact",head:true}).eq("requester_id",userResult.user.id)
+   .gte("created_at",new Date(Date.now()-600000).toISOString());
+  if(recentError||count===null||count>=5)throw Error("Purchase request rate limit");
+  const deadline=Math.floor(Date.now()/1000)+300;
+  for(let attempt=0;attempt<3;attempt++){
+   const queryId=randomQueryId();
+   const {data,error}=await db.from("marketplace_v3_mainnet_purchase_intents").insert({
+    catalog_product_id:x.product_uuid,requester_id:userResult.user.id,network_global_id:-239,
+    marketplace_raw:MAINNET.toRawString().toLowerCase(),chain_product_id:productId,
+    buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
+    payment_query_id:queryId,deadline_seconds:deadline,state:"prepared"
+   }).select("id").single();
+   if(error?.code==="23505")continue;
+   if(error||!data)throw Error("Unable to persist Mainnet purchase intent");
+   return reply(origin,200,{success:true,network:"mainnet",intent_id:data.id,
+    product_id:productId,marketplace_raw:MAINNET.toRawString().toLowerCase(),
+    buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
+    query_id:queryId,deadline_seconds:deadline,maySign:false,mayBroadcast:false});
+  }
+  throw Error("Mainnet intent query ID collision");
+ }catch(error){
+  console.error("S09 Mainnet checkout intent refused",
+   error instanceof Error?error.message:"Invalid request");
+  return reply(origin,409,{success:false,error:"Mainnet checkout intent unavailable or not approved"});
+ }
+});
