@@ -4,6 +4,7 @@
 // verifier independently authenticates every returned MC/shard BOC before
 // the caller may update an indexed order's payment phase.
 import {Address} from "@ton/core";
+import {setTimeout as sleep} from "node:timers/promises";
 import {fetchMainnetHistoricalTransactionSnapshot} from "./v3-mainnet-masterchain-proof.mjs";
 
 const BASE="https://toncenter.com";
@@ -115,7 +116,16 @@ export async function acquireMainnetBuyerPaymentProof({
     (typeof toncenterApiKey!=="string"||
      !/^[A-Za-z0-9._-]{16,512}$/.test(toncenterApiKey)))
   throw Error("Invalid Mainnet Toncenter API key");
+ let lastToncenterRead=0;
  const get=async(path,searchParams)=>{
+  // Without a TON Center API key, public endpoints are rate-limited.
+  // These read-only requests execute sequentially; throttle the unkeyed
+  // path instead of retrying a payment-finality RPC or skipping proof.
+  if(!toncenterApiKey&&lastToncenterRead){
+   const pause=Math.max(0,1200-(Date.now()-lastToncenterRead));
+   if(pause)await sleep(pause);
+  }
+  lastToncenterRead=Date.now();
   const url=new URL(path,BASE);
   for(const [key,value] of Object.entries(searchParams))url.searchParams.set(key,String(value));
   if(url.origin!==BASE||!["/api/v3/transactions","/api/v3/transactionsByMessage",
@@ -132,12 +142,12 @@ export async function acquireMainnetBuyerPaymentProof({
    throw Error("Invalid Mainnet payment discovery response");
   return value;
  };
- const [recipient,source]=await Promise.all([
-  get("/api/v3/transactions",{account:order.marketplace,hash:order.paymentTxHash,limit:2}),
-  get("/api/v3/transactionsByMessage",{
-   msg_hash:order.inboundMessageHash,direction:"out",limit:10
-  })
- ]);
+ const recipient=await get("/api/v3/transactions",{
+  account:order.marketplace,hash:order.paymentTxHash,limit:2
+ });
+ const source=await get("/api/v3/transactionsByMessage",{
+  msg_hash:order.inboundMessageHash,direction:"out",limit:10
+ });
  const locator=inspectS09PaymentTransactionLocators({
   order,recipientTransactions:recipient.transactions,
   sourceTransactions:source.transactions
