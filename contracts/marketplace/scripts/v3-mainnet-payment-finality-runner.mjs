@@ -25,6 +25,9 @@ function privateKey(path){
  return value;
 }
 function proofDir(path){
+ // Staged proof packages remain optional. Production normally acquires
+ // both transactions and their BOCs directly on every unverified order.
+ if(path===undefined||path===null||path==="")return null;
  if(!isAbsolute(path??"")||/testnet/i.test(path))
   throw Error("Mainnet proof package directory not pinned");
  const stat=lstatSync(path);
@@ -144,7 +147,7 @@ export async function runMainnetPaymentFinalityOnce({
   // Prefer existing private evidence when present; otherwise locate both
   // historical transactions and fetch fresh MC/shard BOCs automatically.
   // All discovery results remain untrusted until the native verifier passes.
-  const staged=readPackage(dir,expected,binary,config);
+  const staged=dir?readPackage(dir,expected,binary,config):null;
   const acquired=staged??await proofAcquirer({order:expected});
   if(!acquired){missingProof++;continue;}
   const proof={
