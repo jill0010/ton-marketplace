@@ -83,6 +83,8 @@ export function ProductPage() {
   // production readiness. A browser-only setting can never authorize payment.
   const [v3MainnetCheckoutEnabled, setV3MainnetCheckoutEnabled] = useState(false)
   const [v3MainnetAcceptanceOnly, setV3MainnetAcceptanceOnly] = useState(false)
+  const [v3MainnetReleaseStatus, setV3MainnetReleaseStatus] = useState<"checking" | "available" | "disabled" | "unavailable">("checking")
+  const [v3MainnetReleaseRefresh, setV3MainnetReleaseRefresh] = useState(0)
   const v3MainnetReleaseRef = useRef(false)
   // Staging-only. Even if the Vite flag is accidentally set in production,
   // the production hostname is not eligible for a wallet transaction.
@@ -152,40 +154,62 @@ export function ProductPage() {
     setV3MainnetPrepared(null)
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
-  // Check release status on mount and after listing / wallet changes.
-  // A failed lookup keeps the Mainnet purchase button disabled.
+  // Re-read the server-controlled release when the operator approves Product 1.
+  // The first response is not permanent: a currently open product page must
+  // see a later scoped S09 release without requiring a wallet reconnect.
+  // Refreshes are read-only; they never authorize payment on their own.
   useEffect(() => {
     let cancelled = false
+    let inFlight = false
     v3MainnetReleaseRef.current = false
     setV3MainnetCheckoutEnabled(false)
     setV3MainnetAcceptanceOnly(false)
+    setV3MainnetReleaseStatus("checking")
+
     async function checkMainnetRelease() {
+      if (inFlight || cancelled) return
+      inFlight = true
       try {
+        const chainProductId = String(product?.productMetadata?.v3_mainnet_product_id ?? "")
         const {data,error} = await supabase.functions.invoke("marketplace-v3-mainnet-readonly",{
           body:{method:"checkoutReleaseStatus",
-            ...(product?.productMetadata?.v3_mainnet_product_id != null
-              ? {product_id:String(product.productMetadata.v3_mainnet_product_id)} : {})},
+            ...(chainProductId ? {product_id:chainProductId} : {})},
         })
         if (cancelled) return
-        const enabled = !error && data?.success === true &&
-          data.network === "mainnet" && data.checkout_enabled === true &&
-          data.maySign === false && data.mayBroadcast === false
-        const acceptanceOnly = enabled && data.release_scope === "s09_single_order" &&
-          String(product?.productMetadata?.v3_mainnet_product_id ?? "") === "1"
-        v3MainnetReleaseRef.current = enabled && (data.release_scope !== "s09_single_order" || acceptanceOnly)
-        setV3MainnetCheckoutEnabled(v3MainnetReleaseRef.current)
+        const validResponse = !error && data?.success === true &&
+          data.network === "mainnet" && data.maySign === false && data.mayBroadcast === false
+        const acceptanceOnly = validResponse && data.checkout_enabled === true &&
+          data.release_scope === "s09_single_order" && chainProductId === "1"
+        const publicRelease = validResponse && data.checkout_enabled === true &&
+          data.release_scope === "public"
+        const enabled = acceptanceOnly || publicRelease
+        v3MainnetReleaseRef.current = enabled
+        setV3MainnetCheckoutEnabled(enabled)
         setV3MainnetAcceptanceOnly(acceptanceOnly)
+        setV3MainnetReleaseStatus(!validResponse ? "unavailable" :
+          enabled ? "available" : "disabled")
       } catch {
         if (!cancelled) {
           v3MainnetReleaseRef.current = false
           setV3MainnetCheckoutEnabled(false)
+          setV3MainnetAcceptanceOnly(false)
+          setV3MainnetReleaseStatus("unavailable")
         }
+      } finally {
+        inFlight = false
       }
     }
     void checkMainnetRelease()
-    return () => {cancelled = true;v3MainnetReleaseRef.current = false}
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void checkMainnetRelease()
+    }, 30000)
+    return () => {
+      cancelled = true
+      v3MainnetReleaseRef.current = false
+      window.clearInterval(interval)
+    }
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain,
-    product?.productMetadata?.v3_mainnet_product_id])
+    product?.productMetadata?.v3_mainnet_product_id, v3MainnetReleaseRefresh])
 
   async function startManualCheckout() {
     if (!product || product.status !== "listed" || checkoutBusy || checkout) return
@@ -1519,6 +1543,23 @@ export function ProductPage() {
             <p className="text-xs text-zinc-500">{v3MainnetCheckoutEnabled
               ? t("Your payment is submitted through TON Connect only after a fresh chain preflight. NFT delivery and finality remain subject to on-chain confirmation.", "通过最新链上预检后才会请求 TON Connect 付款；NFT 交付及最终性需经链上确认。")
               : t("Mainnet escrow checkout remains disabled pending S09 acceptance. No payment will be requested.", "S09 验收完成前主网链上购买保持禁用，不会请求付款。")}</p>
+            {!v3MainnetCheckoutEnabled && product.status === "listed" && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p role="status" className="text-xs text-amber-200">
+                  {v3MainnetReleaseStatus === "checking"
+                    ? t("Checking the server's purchase authorization…", "正在查询服务端单笔购买授权……")
+                    : v3MainnetReleaseStatus === "unavailable"
+                      ? t("The server authorization check is unavailable; payment remains locked.", "服务端购买授权查询失败，付款继续锁定。")
+                      : t("The server has not authorized this purchase yet.", "服务端尚未放行该商品的购买。")}
+                </p>
+                <button type="button"
+                  onClick={() => setV3MainnetReleaseRefresh(value => value + 1)}
+                  disabled={v3MainnetReleaseStatus === "checking"}
+                  className="rounded-full border border-white/20 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/10 disabled:opacity-50">
+                  {t("Refresh purchase authorization", "刷新购买授权")}
+                </button>
+              </div>
+            )}
           </section>
           {v3MainnetQuoteMessage && (
             <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
