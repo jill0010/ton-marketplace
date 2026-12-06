@@ -208,7 +208,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         const {runMainnetPaymentFinalityOnce} =
           await import("./v3-mainnet-payment-finality-runner.mjs");
         const finality = await runMainnetPaymentFinalityOnce({
-          serviceRoleTokenFile:process.env.V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE,
+          scopedTokenFile:process.env.V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE,
           proofDirectory:process.env.V3_MAINNET_PAYMENT_FINALITY_PROOF_DIRECTORY,
           binary:process.env.V3_MAINNET_LITE_CLIENT_BINARY,
           config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,
