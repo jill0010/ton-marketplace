@@ -71,8 +71,14 @@ export function observeMarketplaceV2Buys(
     const transactionHash = normalizeHash(tx.hash);
     const messageHash = normalizeHash(msg.hash);
     const parentTransactionHash = normalizeHash(msg.in_msg_tx_hash);
-    if (!transactionHash || !messageHash || !parentTransactionHash) continue;
-    if (typeof tx.mc_block_seqno !== "number" || typeof tx.lt !== "string") continue;
+    if (!transactionHash || !messageHash || !parentTransactionHash) {
+      console.warn("Marketplace observation skipped: missing transaction, message or parent hash", { transaction: !!transactionHash, message: !!messageHash, parent: !!parentTransactionHash });
+      continue;
+    }
+    if (typeof tx.mc_block_seqno !== "number" || typeof tx.lt !== "string") {
+      console.warn("Marketplace observation skipped: invalid block or logical time type", { blockType: typeof tx.mc_block_seqno, ltType: typeof tx.lt });
+      continue;
+    }
 
     try {
       const decoded = validateBuyProductV2Transaction({
@@ -106,7 +112,10 @@ export function observeMarketplaceV2Buys(
         transactionLt: tx.lt,
         masterchainBlockSeqno: tx.mc_block_seqno,
       });
-    } catch {
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "";
+      const known = ["Inbound payment does not equal gross price plus the exact 0.2 TON reserve", "Marketplace purchase transaction did not execute successfully on chain", "Marketplace transaction is not masterchain-finalized", "BuyProductV2 body contains unexpected trailing data", "BuyProductV2 contains a zero or invalid required field"];
+      if (known.includes(reason)) console.warn("Marketplace observation rejected:", reason);
       // A V3 page can contain unrelated messages, malformed rows or failed
       // candidate purchases. They are intentionally excluded from observations.
     }
