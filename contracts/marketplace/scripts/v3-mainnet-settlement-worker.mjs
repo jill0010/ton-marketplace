@@ -478,7 +478,8 @@ export async function recoverMainnetUncertainSettlement(out,{
   networkGlobalId:-239,marketplace:checked.marketplace,vault:checked.vault,
   orderId:checked.orderId,statementHash,principal:statement.principal,
   operationId:statement.operationId,queryId:statement.queryId,
-  dispatchMessageHash:statement.dispatchMessageHash
+  dispatchMessageHash:statement.dispatchMessageHash,
+  dispatchTemplateHash:statement.dispatchTemplateHash
  }));
  if(observation?.networkGlobalId!==-239||
     observation?.marketplace!==checked.marketplace||
@@ -491,7 +492,9 @@ export async function recoverMainnetUncertainSettlement(out,{
     observation?.vaultPrincipal!==statement.principal||
     observation?.vaultOperationId!==statement.operationId||
     observation?.vaultQueryId!==statement.queryId||
-    observation?.vaultDispatchMessageHash!==statement.dispatchMessageHash||
+    // Despite its legacy getter name, the Vault stores the pre-send template
+    // commitment, not the actual outbound message hash (schema 2).
+    observation?.vaultDispatchMessageHash!==statement.dispatchTemplateHash||
     observation?.masterchainFinalized!==false)
   throw Error("Mainnet Vault recovery observation is not bound to this settlement");
  // Exclusive creation ensures an uncertain submission is never authorized
@@ -529,6 +532,7 @@ export function createMainnetVaultSettlementObserver({
      typeof identity.operationId!=="string"||!/^[1-9][0-9]*$/.test(identity.operationId)||
      typeof identity.queryId!=="string"||!/^[1-9][0-9]*$/.test(identity.queryId)||
      typeof identity.dispatchMessageHash!=="string"||!hex.test(identity.dispatchMessageHash)||
+     typeof identity.dispatchTemplateHash!=="string"||!hex.test(identity.dispatchTemplateHash)||
      typeof identity.statementHash!=="string"||!hex.test(identity.statementHash))
    throw Error("Unpinned Mainnet Vault recovery identity");
   const endpoint="https://toncenter.com/api/v3/runGetMethod";

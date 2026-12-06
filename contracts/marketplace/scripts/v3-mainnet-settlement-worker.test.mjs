@@ -555,7 +555,7 @@ test("S09 uncertain Mainnet settlement can recover only a signed order's read-on
     vaultPaid:identity.principal,vaultPrincipal:identity.principal,
     vaultOperationId:identity.operationId,
     vaultQueryId:identity.queryId,
-    vaultDispatchMessageHash:identity.dispatchMessageHash,masterchainFinalized:false};
+    vaultDispatchMessageHash:identity.dispatchTemplateHash,masterchainFinalized:false};
   };
   const recover=()=>recoverMainnetUncertainSettlement(dir,{
    config,statementHash:id,observeVault,now:()=>now+3600
@@ -590,7 +590,7 @@ test("S09 Mainnet recovery never accepts mismatched Vault values or resends lock
      vaultPaid:"1",vaultPrincipal:identity.principal,
      vaultOperationId:identity.operationId,
      vaultQueryId:identity.queryId,
-     vaultDispatchMessageHash:identity.dispatchMessageHash,masterchainFinalized:false};
+     vaultDispatchMessageHash:identity.dispatchTemplateHash,masterchainFinalized:false};
    },now:()=>now+3600});
   await assert.rejects(run(),/not bound/);
   assert.equal(checked,1);
@@ -604,7 +604,7 @@ test("S09 Mainnet Vault observer validates every getter without broadcasting",as
  const values={
   reserveVaultStatusV3:"3",reserveVaultPrincipalV3:"200000000",
   reserveVaultInFlightV3:"0",reserveVaultPaidV3:"200000000",reserveVaultOperationV3:"1",
-  reserveVaultQueryV3:"1",reserveVaultDispatchMessageHashV3:"0x"+ "55".repeat(32)
+  reserveVaultQueryV3:"1",reserveVaultDispatchMessageHashV3:"0x"+ "88".repeat(32)
  };
  let calls=0;
  const observe=createMainnetVaultSettlementObserver({apiKey:"test-api-key",
@@ -621,13 +621,14 @@ test("S09 Mainnet Vault observer validates every getter without broadcasting",as
  });
  const identity={networkGlobalId:-239,marketplace,
   vault:"0:"+"22".repeat(32),orderId:"2",principal:"200000000",
-  operationId:"1",queryId:"1",dispatchMessageHash:"55".repeat(32),statementHash:id};
+  operationId:"1",queryId:"1",dispatchMessageHash:"55".repeat(32),dispatchTemplateHash:"88".repeat(32),statementHash:id};
  const seen=await observe(identity);
  assert.equal(calls,14);
  assert.equal(seen.vaultStatus,3);
  assert.equal(seen.vaultPaid,identity.principal);
  assert.equal(seen.vaultPrincipal,identity.principal);
- assert.equal(seen.vaultDispatchMessageHash,identity.dispatchMessageHash);
+ assert.equal(seen.vaultDispatchMessageHash,identity.dispatchTemplateHash);
+ assert.notEqual(seen.vaultDispatchMessageHash,identity.dispatchMessageHash);
  assert.equal(seen.masterchainFinalized,false);
 });
 
@@ -641,7 +642,7 @@ test("S09 Mainnet observer refuses inconsistent getter snapshots rather than rep
     reserveVaultStatusV3:"3",reserveVaultPrincipalV3:"200000000",
     reserveVaultInFlightV3:"0",reserveVaultPaidV3:"200000000",reserveVaultOperationV3:"1",
     reserveVaultQueryV3:"1",
-    reserveVaultDispatchMessageHashV3:"0x"+"55".repeat(32)
+    reserveVaultDispatchMessageHashV3:"0x"+"88".repeat(32)
    };
    if(calls>7 && method==="reserveVaultPaidV3")base[method]="200000001";
    return {ok:true,json:async()=>({exit_code:0,stack:[{type:"num",value:base[method]}]})};
@@ -649,7 +650,7 @@ test("S09 Mainnet observer refuses inconsistent getter snapshots rather than rep
  });
  const identity={networkGlobalId:-239,marketplace,
   vault:"0:"+"22".repeat(32),orderId:"2",principal:"200000000",
-  operationId:"1",queryId:"1",dispatchMessageHash:"55".repeat(32),statementHash:id};
+  operationId:"1",queryId:"1",dispatchMessageHash:"55".repeat(32),dispatchTemplateHash:"88".repeat(32),statementHash:id};
  await assert.rejects(observe(identity),/state changed/);
  assert.equal(calls,14);
 });
@@ -672,7 +673,7 @@ test("S09 Mainnet recovery refuses paid Vault state with mismatched locked princ
     vaultStatus:3,vaultPrincipal:"1",vaultPaid:identity.principal,
     vaultInFlight:"0",vaultOperationId:identity.operationId,
     vaultQueryId:identity.queryId,
-    vaultDispatchMessageHash:identity.dispatchMessageHash,
+    vaultDispatchMessageHash:identity.dispatchTemplateHash,
     masterchainFinalized:false})
   }),/not bound/);
   assert.equal(listMainnetSettlementProgress(dir,{config,now:()=>now+3600})[0].stage,
@@ -826,7 +827,7 @@ test("S09 Mainnet submitter never treats Acton stdout alone as Vault confirmatio
     vaultStatus:2,vaultPrincipal:identity.principal,
     vaultPaid:"0",vaultInFlight:identity.principal,
     vaultOperationId:identity.operationId,vaultQueryId:identity.queryId,
-    vaultDispatchMessageHash:identity.dispatchMessageHash,
+    vaultDispatchMessageHash:identity.dispatchTemplateHash,
     masterchainFinalized:false})
   });
   await assert.rejects(submit(id),/not bound/);
@@ -864,7 +865,7 @@ test("S09 Mainnet submitter records unfinalized Vault status only after read-onl
     return {...identity,vaultStatus:3,vaultPrincipal:identity.principal,
      vaultPaid:identity.principal,vaultInFlight:"0",
      vaultOperationId:identity.operationId,vaultQueryId:identity.queryId,
-     vaultDispatchMessageHash:identity.dispatchMessageHash,
+     vaultDispatchMessageHash:identity.dispatchTemplateHash,
      masterchainFinalized:false};
    }
   });
@@ -1169,4 +1170,29 @@ test("S09 expired never-submitted preparation rotates to fresh verified 3/3 but 
    }
   }finally{rmSync(dir,{recursive:true,force:true});}
  }
+});
+
+test("S09 read-only recovery rejects actual message hash in place of Vault template commitment",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"mainnet-template-recovery-"));
+ try{
+  const store=createMainnetRecordStore(dir);
+  const queue=createMainnetSubmissionQueue(dir,{config,now:()=>now});
+  await assembleMainnetReadyOnce({config,relayCall,saveRecord:store,now});
+  const prepared=queue.prepare(id);
+  const prefix=join(dir,"order-"+prepared.orderKey);
+  writeFileSync(prefix+".submitting",JSON.stringify({
+   networkGlobalId:-239,marketplace:prepared.marketplace,vault:prepared.vault,
+   orderId:prepared.orderId,statementHash:id,stage:"uncertain-submission",mayBroadcast:false
+  }),{flag:"wx",mode:0o600});
+  const recover=actual=>recoverMainnetUncertainSettlement(dir,{config,statementHash:id,
+   now:()=>now+3600,observeVault:async identity=>({...identity,
+    vaultStatus:3,vaultPrincipal:identity.principal,vaultPaid:identity.principal,
+    vaultInFlight:"0",vaultOperationId:identity.operationId,vaultQueryId:identity.queryId,
+    vaultDispatchMessageHash:actual?identity.dispatchMessageHash:identity.dispatchTemplateHash,
+    masterchainFinalized:false})});
+  await assert.rejects(recover(true),/not bound/);
+  assert.equal(existsSync(prefix+".vault-observed.json"),false);
+  assert.equal((await recover(false)).stage,"vault_observed_unfinalized");
+  assert.equal(existsSync(prefix+".submitting"),true);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
