@@ -1,7 +1,7 @@
 name: Mainnet Release StateInit Offline Verification
 on:
   push:
-    branches: [main]
+    branches: [main, s09-relist-svip662]
     paths:
       - '.github/workflows/s08-f04-mainnet-stateinit-offline.yml'
       - 'contracts/marketplace/scripts/verify-s09-mainnet-upgrade-candidate.py'
@@ -17,7 +17,7 @@ permissions:
   contents: read
 jobs:
   offline:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/s09-relist-svip662'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -29,7 +29,7 @@ jobs:
       V3_VALIDATOR_0_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_0_PUBLIC_KEY }}
       V3_VALIDATOR_1_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_1_PUBLIC_KEY }}
       V3_VALIDATOR_2_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_2_PUBLIC_KEY }}
-      V3_MAINNET_DEPLOYMENT_NONCE: ${{ inputs.nonce || '20261205' }}
+      V3_MAINNET_DEPLOYMENT_NONCE: ${{ inputs.nonce || (github.ref == 'refs/heads/s09-relist-svip662' && '2026120622' || '20261205') }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
