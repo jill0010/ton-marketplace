@@ -1,4 +1,6 @@
-// S09 VPS read-only mainnet observer. No signing, settlement or wallet imports.
+// S09 VPS Mainnet observer: read-only by default. An independent, explicitly
+// enabled native Lite Client proof continuation may promote payment ONLY;
+// neither path signs, submits wallet messages, or marks delivery complete.
 import { lstatSync, readFileSync, writeFileSync, renameSync, openSync, closeSync, existsSync, unlinkSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -199,6 +201,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       });
       cursorStore.write(result.nextEndLt);
       console.log(JSON.stringify({ networkGlobalId: -239, ...result }));
+      // Strictly opt-in continuation of the SAME observer poll. The release
+      // switch for real customer purchases remains separate and disabled.
+      // No proof file => no database finality write, not an error or approval.
+      if (process.env.V3_MAINNET_PAYMENT_FINALITY_ENABLED === "true") {
+        const {runMainnetPaymentFinalityOnce} =
+          await import("./v3-mainnet-payment-finality-runner.mjs");
+        const finality = await runMainnetPaymentFinalityOnce({
+          serviceRoleTokenFile:process.env.V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE,
+          proofDirectory:process.env.V3_MAINNET_PAYMENT_FINALITY_PROOF_DIRECTORY,
+          binary:process.env.V3_MAINNET_LITE_CLIENT_BINARY,
+          config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,
+        });
+        console.log(JSON.stringify(finality));
+      }
     } catch (error) {
       console.error("Mainnet observation failed:", error.message);
       if (mode === "--once") process.exitCode = 1;
