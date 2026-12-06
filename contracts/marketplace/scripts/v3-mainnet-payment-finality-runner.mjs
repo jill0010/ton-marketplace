@@ -119,6 +119,10 @@ export async function runMainnetPaymentFinalityOnce({
   const receipts=await get("get",row.id);
   if(receipts.orders.length!==1||receipts.orders[0].id!==row.id||
      receipts.orders[0].payment_tx_hash!==row.payment_tx_hash||
+     receipts.orders[0].marketplace_raw!==row.marketplace_raw||
+     receipts.orders[0].buyer_wallet_raw!==row.buyer_wallet_raw||
+     exact(receipts.orders[0].chain_order_id)!==exact(row.chain_order_id)||
+     exact(receipts.orders[0].payment_query_id)!==exact(row.payment_query_id)||
      receipts.receipt.account_raw!==row.marketplace_raw||
      receipts.receipt.tx_hash!==row.payment_tx_hash||
      receipts.receipt.tx_success!==true||
