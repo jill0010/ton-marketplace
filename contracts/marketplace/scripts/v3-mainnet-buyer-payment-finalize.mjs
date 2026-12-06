@@ -59,7 +59,7 @@ export async function finalizeMainnetVerifiedBuyerPayment({
     (fileStat.mode&0o077)!==0||fileStat.size<65||fileStat.size>8192)
   throw Error("S09 service-role credential must be a private regular file");
  const serviceRoleKey=readFileSync(serviceRoleTokenFile,"utf8").trim();
- if(serviceRoleKey.length<64||serviceRoleKey.length>8192||/\s/.test(serviceRoleKey))
+ if(serviceRoleKey.length<64||serviceRoleKey.length>8192||!/^[a-zA-Z0-9._~+/=-]+$/.test(serviceRoleKey))
   throw Error("Invalid S09 service-role credential");
  const url=endpointUrl(endpoint);
  // A TOCTOU-safe comparison of all immutable facts from a freshly loaded
