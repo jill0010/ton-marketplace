@@ -3,7 +3,25 @@
 // query ID and deadline; TON Connect is the only payment transport.
 import {Address} from "npm:@ton/core@0.63.1";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
-import {extractV3TestnetGetterStack} from "../_shared/marketplace-v3-testnet-getter.ts";
+// Local strict parser keeps this function independently deployable.
+function extractV3TestnetGetterStack(input:unknown,maxEntries=8):Array<Record<string,unknown>>{
+ if(!input||typeof input!=="object"||Array.isArray(input))throw Error("Invalid getter response");
+ const root=input as Record<string,unknown>;
+ const data=root.result&&typeof root.result==="object"&&!Array.isArray(root.result)?
+  root.result as Record<string,unknown>:root;
+ if(root.ok===false||root.success===false||data.ok===false||data.success===false||
+    data.exit_code!==0||!Array.isArray(data.stack)||data.stack.length>maxEntries)
+  throw Error("Mainnet getter failed");
+ const entries:Array<Record<string,unknown>>=[];
+ for(const value of data.stack){
+  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Invalid stack");
+  const entry=value as Record<string,unknown>;
+  if(!["num","null","cell","slice","tuple","list"].includes(String(entry.type)))
+   throw Error("Invalid stack type");
+  entries.push(entry);
+ }
+ return entries;
+}
 
 const HOST="https://qmvvlkierfiogituccbo.supabase.co";
 const MAINNET=Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
