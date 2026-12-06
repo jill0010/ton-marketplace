@@ -205,7 +205,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // switch for real customer purchases remains separate and disabled.
       // No proof file => no database finality write, not an error or approval.
       if (process.env.V3_MAINNET_PAYMENT_FINALITY_ENABLED === "true") {
-        const {runMainnetPaymentFinalityOnce} =
+        const {runMainnetPaymentFinalityOnce,runMainnetCompletedOrderFinalityOnce} =
           await import("./v3-mainnet-payment-finality-runner.mjs");
         const finality = await runMainnetPaymentFinalityOnce({
           scopedTokenFile:process.env.V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE,
@@ -214,6 +214,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
           config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,
         });
         console.log(JSON.stringify(finality));
+        const completed = await runMainnetCompletedOrderFinalityOnce({
+          scopedTokenFile:process.env.V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE,
+          binary:process.env.V3_MAINNET_LITE_CLIENT_BINARY,
+          config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,
+        });
+        console.log(JSON.stringify(completed));
       }
     } catch (error) {
       console.error("Mainnet observation failed:", error.message);

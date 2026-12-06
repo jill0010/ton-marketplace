@@ -8,7 +8,7 @@ import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs
 import {verifyRefundActionToChainBinding} from "./v3-testnet-action-preimage-proof.mjs";
 import {prepareIndependentSettlement} from "./v3-independent-settlement.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
-import {fetchMainnetHistoricalTransactionSnapshot} from "./v3-mainnet-masterchain-proof.mjs";
+import {fetchMainnetHistoricalTransactionSnapshot,verifyMainnetAnchoredTransaction} from "./v3-mainnet-masterchain-proof.mjs";
 
 const BASE="https://toncenter.com";
 const RAW=/^0:[a-f0-9]{64}$/;
@@ -355,4 +355,116 @@ export async function acquireMainnetIndexedRefundEvidence({
  return {schemaVersion:1,networkGlobalId:-239,...prepared,
   dispatch:{...pack(d),accountProofBoc:d.accountProofBoc,accountBoc:d.accountBoc},
   receipt:pack(r),actionListBoc:actionListBoc.toString("base64"),receiptBodyHash};
+}
+
+
+// Read-only order trace reader. Index results are locators only. Reuse raw
+// block bytes for the SAME exact block identity, but authenticate every
+// transaction/account/shard path independently before exposing its Cell.
+export function createMainnetFinalityTraceReader({
+ binary,config,fetcher=fetch,historicalFetcher=fetchMainnetHistoricalTransactionSnapshot,
+ apiKey=process.env.TONCENTER_MAINNET_API_KEY??process.env.TONCENTER_API_KEY
+}={}){
+ if(typeof binary!=="string"||typeof config!=="string"||
+    typeof fetcher!=="function"||typeof historicalFetcher!=="function")
+  throw Error("Pinned Mainnet order finality reader required");
+ if(apiKey!==undefined&&(typeof apiKey!=="string"||!/^[A-Za-z0-9._-]{16,512}$/.test(apiKey)))
+  throw Error("Invalid Mainnet finality API key");
+ const blocks=new Map(),snapshots=new Map(),verified=new Map();
+ let lastRead=0;
+ async function get(path,params){
+  if(!["/api/v3/transactions","/api/v3/transactionsByMessage","/api/v2/lookupBlock"].includes(path))
+   throw Error("Unexpected Mainnet finality locator endpoint");
+  const url=new URL(path,BASE);
+  for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
+  for(let attempt=0;attempt<3;attempt++){
+   if(!apiKey&&lastRead)await sleep(Math.max(0,1200-(Date.now()-lastRead)));
+   lastRead=Date.now();
+   const res=await fetcher(url.href,{method:"GET",redirect:"error",
+    signal:AbortSignal.timeout(20000),headers:{accept:"application/json",
+     ...(apiKey?{"X-API-Key":apiKey}:{})}});
+   if(res?.ok)return await res.json();
+   if(![429,500,502,503,504].includes(res?.status)||attempt===2)
+    throw Error("Mainnet finality locator HTTP "+(res?.status??"unknown"));
+   await sleep(2000*(attempt+1));
+  }
+ }
+ async function block(workchain,shard,seqno){
+  const key=[workchain,shard,seqno].join(":");
+  if(!blocks.has(key)){
+   const b=await get("/api/v2/lookupBlock",{workchain,
+    shard:BigInt.asIntN(64,BigInt("0x"+shard)).toString(),seqno});
+   if(b?.ok!==true)throw Error("Mainnet finality block locator unavailable");
+   blocks.set(key,blockReference(b.result,workchain,shard,seqno));
+  }
+  return blocks.get(key);
+ }
+ async function anchor(row){
+  const account=rawAccount(row?.account),transactionHash=hashHex(row?.hash),
+   transactionLt=positive(row?.lt);
+  if(row?.block_ref?.workchain!==0)throw Error("Mainnet finality shard locator mismatch");
+  const seqno=uintSeq(row.mc_block_seqno),shardSeqno=uintSeq(row.block_ref.seqno),
+   shard=shardId(row.block_ref.shard);
+  const key=JSON.stringify([account,transactionHash,transactionLt,seqno,shard,shardSeqno]);
+  if(verified.has(key))return verified.get(key);
+  if(verified.size>=48)throw Error("Mainnet finality trace exceeds transaction bound");
+  const masterchainBlock=await block(-1,"8000000000000000",seqno);
+  const shardBlock=await block(0,shard,shardSeqno);
+  const snapshotKey=masterchainBlock+":"+shardBlock;
+  if(!snapshots.has(snapshotKey)){
+   if(snapshots.size>=16)throw Error("Mainnet finality trace exceeds block bound");
+   const data=await historicalFetcher({account,transactionLt,masterchainBlock,shardBlock,withAccount:false});
+   if(data?.networkGlobalId!==-239||data.masterchainBlock!==masterchainBlock||
+      data.shardBlock!==shardBlock||data.account!==account||data.transactionLt!==transactionLt)
+    throw Error("Mainnet finality historical block identity conflict");
+   snapshots.set(snapshotKey,{masterchainBytes:Buffer.from(data.masterchainBoc,"base64"),
+    shardBytes:Buffer.from(data.shardBoc,"base64")});
+  }
+  const bytes=snapshots.get(snapshotKey);
+  const checked=verifyMainnetAnchoredTransaction({binary,config,masterchainBlock,shardBlock,
+   account,transactionHash,transactionLt,...bytes});
+  if(checked.exactTransactionIncluded!==true||checked.masterchainProofVerified!==true||
+     checked.exactShardDescriptorVerified!==true||checked.networkGlobalId!==-239)
+   throw Error("Unverified Mainnet order transaction");
+  const {transactionCell,transaction}=getExactTransactionCellFromBlock(bytes.shardBytes,{
+   networkGlobalId:-239,shardBlock,account,lt:transactionLt,hash:transactionHash});
+  const result=Object.freeze({account,transactionHash,transactionLt,masterchainSeqno:seqno,
+   transactionCell,transaction});
+  verified.set(key,result);
+  return result;
+ }
+ function rows(data,max){
+  if(!Array.isArray(data?.transactions)||data.transactions.length>max)
+   throw Error("Unexpected Mainnet finality transaction page");
+  return data.transactions;
+ }
+ async function byHash(account,hash){
+  const list=rows(await get("/api/v3/transactions",{account,hash,limit:2}),2)
+   .filter(x=>rawAccount(x.account)===account&&hashHex(x.hash)===hash);
+  if(list.length!==1)throw Error("Exact Mainnet finality transaction locator missing");
+  return anchor(list[0]);
+ }
+ async function byMessage(account,hash,direction){
+  if(!["in","out"].includes(direction))throw Error("Invalid Mainnet finality message direction");
+  const list=rows(await get("/api/v3/transactionsByMessage",{msg_hash:hash,direction,limit:10}),10)
+   .filter(x=>rawAccount(x.account)===account&&
+    (direction==="out"||hashHex(x.in_msg?.hash)===hash));
+  if(list.length!==1)throw Error("Exact Mainnet finality message locator missing or ambiguous");
+  return anchor(list[0]);
+ }
+ async function attestation(vault,verifier,statementHash){
+  const list=rows(await get("/api/v3/transactions",{account:vault,limit:20,sort:"desc"}),20)
+   .filter(row=>{
+    const m=row?.in_msg;
+    if(!m||String(m.opcode).toLowerCase()!=="0x72730402"||
+       typeof m.source!=="string"||rawAccount(m.source)!==verifier)return false;
+    try{
+     const s=Cell.fromBase64(m.message_content.body).beginParse();
+     return s.loadUint(32)===0x72730402&&s.loadUintBig(256).toString(16).padStart(64,"0")===statementHash;
+    }catch{return false;}
+   });
+  if(list.length!==1)throw Error("Exact Vault attestation callback locator missing or ambiguous");
+  return anchor(list[0]);
+ }
+ return Object.freeze({byHash,byMessage,attestation});
 }

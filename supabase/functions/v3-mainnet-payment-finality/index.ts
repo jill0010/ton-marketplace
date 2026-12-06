@@ -144,6 +144,55 @@ function bind(claim:Json,order:Json,receipt:Json){
     receipt.tx_hash!==order.payment_tx_hash)
   throw Error("Unbound observed payment amount or recipient");
 }
+// Only an existing independently finalized payment with an observed,
+ // exact Vault submission can enter the completed-order proof continuation.
+async function completedCandidates(db:Db,id?:string){
+ let query=db.from("marketplace_v3_mainnet_orders")
+  .select(SELECT_ORDER+",seller_wallet_raw,nft_item_raw,escrow_raw,nft_delivery_state,reserve_state,settlement_state")
+  .eq("network_global_id",-239).eq("marketplace_raw",MARKETPLACE)
+  .eq("payment_state","finalized").eq("settlement_state","observed")
+  .in("nft_delivery_state",["unverified","observed"]);
+ if(id)query=query.eq("id",id);
+ else query=query.order("updated_at",{ascending:true}).limit(MAX_ROWS);
+ const {data:rows,error}=await query;
+ if(error||!Array.isArray(rows)||rows.length>MAX_ROWS||(id&&rows.length!==1))
+  throw Error("Mainnet completed-order candidates unavailable");
+ const result=[];
+ for(const row of rows){
+  // supabase-js type inference is generic here; validate the actual row.
+  const r=row as unknown as Record<string,unknown>;
+  const chainOrderId=num(String(r.chain_order_id));
+  if(r.network_global_id!==-239||r.marketplace_raw!==MARKETPLACE||
+     !UUID.test(String(r.id))||![r.buyer_wallet_raw,r.seller_wallet_raw,r.nft_item_raw,r.escrow_raw]
+       .every(x=>RAW.test(String(x)))||!HASH.test(String(r.payment_tx_hash))||
+     String(r.reserve_nano)!=="200000000"||
+     !/^[1-9][0-9]{0,35}$/.test(String(r.price_nano)))
+   throw Error("Invalid completed Mainnet indexed order");
+  const {data:p,error:pe}=await db.from("marketplace_v3_mainnet_settlement_progress")
+   .select("statement_hash,vault_raw,stage").eq("network_global_id",-239)
+   .eq("marketplace_raw",MARKETPLACE).eq("chain_order_id",chainOrderId).maybeSingle();
+  const {data:a,error:ae}=await db.from("mainnet_s09_settlement_attempts")
+   .select("statement_hash,vault_raw").eq("order_id",chainOrderId).maybeSingle();
+  const {data:receipts,error:re}=await db.from("marketplace_v3_mainnet_receipts")
+   .select(SELECT_RECEIPT).eq("order_id",String(r.id)).eq("evidence_kind","payment_inbound").limit(2);
+  if(pe||ae||re)throw Error("Mainnet completed-order evidence lookup failed");
+  if(!p||p.stage!=="vault_observed_unfinalized"||!a||
+     a.statement_hash!==p.statement_hash||a.vault_raw!==p.vault_raw||
+     !HASH.test(p.statement_hash)||!RAW.test(p.vault_raw)||
+     !receipts||receipts.length!==1||receipts[0].recipient_finalized!==true||
+     receipts[0].tx_success!==true||receipts[0].tx_hash!==r.payment_tx_hash||
+     receipts[0].account_raw!==MARKETPLACE||!HASH.test(receipts[0].message_hash))
+   throw Error("Mainnet completed-order exact receipt/attempt binding unavailable");
+  result.push({id:String(r.id),networkGlobalId:-239,marketplace:MARKETPLACE,
+   buyer:String(r.buyer_wallet_raw),seller:String(r.seller_wallet_raw),nft:String(r.nft_item_raw),
+   escrow:String(r.escrow_raw),vault:p.vault_raw,statementHash:p.statement_hash,
+   orderId:chainOrderId,productId:num(String(r.chain_product_id)),queryId:num(String(r.payment_query_id)),
+   priceNano:String(r.price_nano),reserveNano:"200000000",paymentTxHash:String(r.payment_tx_hash),
+   inboundMessageHash:receipts[0].message_hash});
+ }
+ return result;
+}
+
 export async function handleS09PaymentGateway(req:Request){
  if(req.headers.has("origin"))return fail(403,"Server-only S09 endpoint");
  if(req.method!=="POST")return fail(405,"POST required");
@@ -158,14 +207,42 @@ export async function handleS09PaymentGateway(req:Request){
   if(raw.length>MAX_BODY)return fail(413,"Oversized S09 request");
   const body=obj(JSON.parse(raw));
   const action=body.action;
-  if(action!=="list"&&action!=="get"&&action!=="finalize")
+  if(action!=="list"&&action!=="get"&&action!=="finalize"&&
+     action!=="completed_candidates"&&action!=="finalize_completed")
    return fail(422,"Unsupported Mainnet finality action");
-  only(body,action==="list"?["action"]:action==="get"?
+  only(body,action==="list"||action==="completed_candidates"?["action"]:action==="get"?
    ["action","order_id"]:["action","order_id","claim"]);
-  if(action!=="list"&&!UUID.test(String(body.order_id??"")))
+  if(action!=="list"&&action!=="completed_candidates"&&!UUID.test(String(body.order_id??"")))
    return fail(422,"Invalid S09 order UUID");
   const db=database();
   if(action==="list")return done({orders:await readOrders(db)});
+  if(action==="completed_candidates")return done({orders:await completedCandidates(db)});
+  if(action==="finalize_completed"){
+   const expected=(await completedCandidates(db,String(body.order_id)))[0];
+   const claim=obj(body.claim);only(claim,["statement_hash","receipts"]);
+   if(claim.statement_hash!==expected.statementHash||!Array.isArray(claim.receipts)||claim.receipts.length!==5)
+    throw Error("Mainnet completed-order claim identity mismatch");
+   for(const entry of claim.receipts){
+    const item=obj(entry);
+    only(item,["evidence_kind","account_raw","tx_hash","message_hash","lt","query_id","amount_nano","block_seqno"]);
+    if(!RAW.test(String(item.account_raw))||!HASH.test(String(item.tx_hash))||
+       !HASH.test(String(item.message_hash))||!Number.isSafeInteger(item.block_seqno)||
+       Number(item.block_seqno)<1||Number(item.block_seqno)>4294967295)
+     throw Error("Invalid completed Mainnet receipt identity");
+    num(item.lt);num(item.query_id);
+    if(item.amount_nano!==null&&
+       (typeof item.amount_nano!=="string"||!/^[1-9][0-9]{0,35}$/.test(item.amount_nano)))
+     throw Error("Invalid completed Mainnet receipt amount");
+   }
+   // Scoped native verifier reports are not spend authorizations. The
+   // atomic RPC repeats identity, phase, amount and immutable receipt CAS.
+   const {data,error}=await db.rpc("mainnet_s09_finalize_verified_completed_order",{
+    p_order_id:expected.id,p_marketplace_raw:MARKETPLACE,p_statement_hash:expected.statementHash,
+    p_receipts:claim.receipts
+   });
+   if(error||data!==true)return fail(409,"Mainnet completed-order finality database transaction declined");
+   return done({orderCompleted:true,orderId:expected.id});
+  }
   const orders=await readOrders(db,String(body.order_id));
   const order=orders[0],receipt=await readReceipt(db,String(body.order_id));
   if(action==="get")return done({orders,receipt});

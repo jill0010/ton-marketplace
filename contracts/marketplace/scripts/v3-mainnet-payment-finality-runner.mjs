@@ -6,6 +6,7 @@ import {readFileSync,lstatSync,existsSync} from "node:fs";
 import {isAbsolute,join} from "node:path";
 import {finalizeMainnetVerifiedBuyerPayment} from "./v3-mainnet-buyer-payment-finalize.mjs";
 import {acquireMainnetBuyerPaymentProof} from "./v3-mainnet-payment-proof-acquire.mjs";
+import {verifyMainnetCompletedOrder} from "./v3-mainnet-completed-order-finality.mjs";
 const ROOT="https://qmvvlkierfiogituccbo.supabase.co";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH=/^[0-9a-f]{64}$/;
@@ -171,4 +172,45 @@ export async function runMainnetPaymentFinalityOnce({
  }
  return Object.freeze({networkGlobalId:-239,scanned:indexed.length,
   paymentFinalized:finalized,missingProof,maySign:false,mayBroadcast:false});
+}
+
+
+// Continue the SAME observation service after payment-only proof processing.
+// Each completed order is authenticated end to end before any status write.
+export async function runMainnetCompletedOrderFinalityOnce({
+ scopedTokenFile,binary,config,fetcher=fetch,verifyOrder=verifyMainnetCompletedOrder
+}={}){
+ if(!isAbsolute(binary??"")||!isAbsolute(config??"")||typeof verifyOrder!=="function")
+  throw Error("Pinned Mainnet completed-order proof verifier required");
+ const token=privateKey(scopedTokenFile),endpoint=ROOT+"/functions/v1/v3-mainnet-payment-finality";
+ const call=async body=>{
+  const res=await fetcher(endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(20000),
+   headers:{"x-v3-payment-finality-token":token,"content-type":"application/json","accept":"application/json"},
+   body:JSON.stringify(body)});
+  if(!res?.ok)throw Error("S09 completed-order finality gateway HTTP "+(res?.status??"unknown"));
+  const data=await res.json();
+  if(data?.success!==true||data.networkGlobalId!==-239||data.maySign!==false||data.mayBroadcast!==false)
+   throw Error("Invalid Mainnet completed-order gateway response");
+  return data;
+ };
+ const list=(await call({action:"completed_candidates"})).orders;
+ if(!Array.isArray(list)||list.length>5)throw Error("Unexpected Mainnet completed-order candidate list");
+ let completed=0,rejected=0;
+ for(const order of list){
+  try{
+   if(!UUID.test(order?.id??"")||order.networkGlobalId!==-239)
+    throw Error("Unpinned Mainnet completed-order identity");
+   const result=await verifyOrder({order,binary,config});
+   if(result?.statementHash!==order.statementHash||result.maySign!==false||
+      result.mayBroadcast!==false||!Array.isArray(result.receipts)||result.receipts.length!==5)
+    throw Error("Incomplete independent Mainnet order finality report");
+   const acknowledged=await call({action:"finalize_completed",order_id:order.id,
+    claim:{statement_hash:result.statementHash,receipts:result.receipts}});
+   if(acknowledged.orderCompleted!==true||acknowledged.orderId!==order.id)
+    throw Error("Mainnet completed-order finality acknowledgement mismatch");
+   completed++;
+  }catch(error){rejected++;console.error("Mainnet completed-order finality rejected:",error.message);}
+ }
+ return Object.freeze({networkGlobalId:-239,completedScanned:list.length,orderCompleted:completed,
+  completedRejected:rejected,maySign:false,mayBroadcast:false});
 }

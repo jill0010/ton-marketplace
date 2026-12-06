@@ -140,3 +140,35 @@ test("S09 live polling does not require a manually staged proof directory",async
   assert.equal(result.missingProof,1);
  }finally{files.cleanup();}
 });
+
+
+import {runMainnetCompletedOrderFinalityOnce} from "./v3-mainnet-payment-finality-runner.mjs";
+import {inspectMainnetPayoutBody} from "./v3-mainnet-completed-order-finality.mjs";
+import {beginCell} from "@ton/core";
+
+test("S09 completed-order payout receipt binds exact order, opcode and integer amount",()=>{
+ const body=beginCell().storeUint(0x71b00101,32).storeUint(1n,64)
+  .storeUint(2n,64).storeUint(3n,64).endCell();
+ const input={opcode:0x71b00101,orderId:"1",amount:"9700000",value:9700000n};
+ assert.deepEqual(inspectMainnetPayoutBody(body,input),{operation:"2",query:"3"});
+ assert.throws(()=>inspectMainnetPayoutBody(body,{...input,orderId:"2"}),/order mismatch/);
+ assert.throws(()=>inspectMainnetPayoutBody(body,{...input,value:9699999n}),/amount mismatch/);
+ assert.throws(()=>inspectMainnetPayoutBody(body,{...input,opcode:0x71b00102}),/opcode mismatch/);
+});
+
+test("S09 completed-order observer never promotes a failed native proof",async()=>{
+ const files=setup();let writes=0;
+ try{
+  const out=await runMainnetCompletedOrderFinalityOnce({
+   ...files,verifyOrder:async()=>{throw Error("untrusted chain proof");},
+   fetcher:async(_url,opts)=>{
+    const request=JSON.parse(opts.body);
+    if(request.action!=="completed_candidates"){writes++;throw Error("unexpected finality write");}
+    return {ok:true,json:async()=>({success:true,networkGlobalId:-239,maySign:false,mayBroadcast:false,
+     orders:[{id,networkGlobalId:-239}]})};
+   }
+  });
+  assert.equal(out.completedScanned,1);assert.equal(out.completedRejected,1);
+  assert.equal(out.orderCompleted,0);assert.equal(writes,0);
+ }finally{files.cleanup();}
+});

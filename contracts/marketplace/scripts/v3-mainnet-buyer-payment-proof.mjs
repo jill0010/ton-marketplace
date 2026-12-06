@@ -18,7 +18,7 @@ function uint64(value){
     BigInt(value)>UINT64_MAX)throw Error("Invalid Mainnet order uint64");
  return BigInt(value);
 }
-function messages(cell){
+export function messages(cell){
  const s=cell.beginParse();
  if(s.loadUint(4)!==7)throw Error("Invalid authenticated transaction TL-B");
  s.skip(256+64+256+64+32);
