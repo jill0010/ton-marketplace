@@ -45,7 +45,7 @@ function tvmUnsigned(entry: unknown): bigint {
 function tvmAddress(entry: unknown): string {
   const x = entry as StackEntry | null;
   const encoded = x?.cell ?? x?.value;
-  if (x?.type !== "slice" || typeof encoded !== "string" ||
+  if ((x?.type !== "slice" && x?.type !== "cell") || typeof encoded !== "string" ||
       encoded.length > 4096 || !/^[a-z0-9+/]+={0,2}$/i.test(encoded)) throw Error("Invalid TVM address slice");
   const slice = Cell.fromBase64(encoded).beginParse();
   const address = slice.loadAddress();
