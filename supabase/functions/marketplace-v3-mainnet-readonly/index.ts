@@ -1,4 +1,4 @@
-import { Address } from "npm:@ton/core@0.63.1";
+import { Address, Cell } from "npm:@ton/core@0.63.1";
 import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-getter.ts";
 
 // S09 replacement deployment. Never authorize payments against an older
@@ -113,6 +113,16 @@ async function checkoutContractsConfigured(marketplace: Address, apiKey: string)
 // AND separately enabled the limited purchase flag. Never sets the public gate.
 const S09_ACCEPTANCE_PRODUCT_ID = "1";
 const S09_ACCEPTANCE_PRICE_NANO = 10000000n;
+const S09_ACCEPTANCE_SELLER = Address.parse("UQDTtkpmLDRH_A1i3Au6blmI1g3JQlrKiiPgZ85d-UKk_G17");
+const S09_ACCEPTANCE_NFT = Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76");
+function matchesAcceptanceAddress(entry: Record<string, unknown>, expected: Address): boolean {
+  if (!entry || !["slice", "cell"].includes(String(entry.type)) || typeof entry.value !== "string" || entry.value.length > 4096) return false;
+  try {
+    const slice = Cell.fromBase64(entry.value).beginParse();
+    const address = slice.loadAddress();
+    return address.equals(expected) && slice.remainingBits === 0 && slice.remainingRefs === 0;
+  } catch { return false; }
+}
 async function s09AcceptanceProductReady(marketplace: Address, apiKey: string): Promise<boolean> {
   const request = async (method: string, withProductId = true) => {
     const response = await fetch("https://toncenter.com/api/v3/runGetMethod", {
@@ -139,7 +149,10 @@ async function s09AcceptanceProductReady(marketplace: Address, apiKey: string): 
       (order[0].type === "null" ||
         (order[0].type === "list" && Array.isArray(order[0].value) && order[0].value.length === 0));
     const exactProduct = (product.length === 10 || product.length === 11) &&
-      number(product[0]) === 1n && number(product[3]) === S09_ACCEPTANCE_PRICE_NANO &&
+      number(product[0]) === 1n &&
+      matchesAcceptanceAddress(product[1], S09_ACCEPTANCE_SELLER) &&
+      matchesAcceptanceAddress(product[2], S09_ACCEPTANCE_NFT) &&
+      number(product[4]) === 1n && number(product[3]) === S09_ACCEPTANCE_PRICE_NANO &&
       number(product[7]) === 2n &&
       (product.length === 10 || number(product[10]) === 0x87n);
     return nextOrder.length === 1 && number(nextOrder[0]) === 1n &&

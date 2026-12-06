@@ -25,6 +25,8 @@ function extractV3TestnetGetterStack(input:unknown,maxEntries=8):Array<Record<st
 
 const HOST="https://qmvvlkierfiogituccbo.supabase.co";
 const MAINNET=Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
+const S09_RELIST_PRODUCT_UUID="68174374-e52e-46d3-9a71-e1c4180498d9";
+const S09_RELIST_NFT=Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76");
 const MAX_UINT64=18446744073709551615n;
 const ORIGINS=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
 function allowedOrigin(input:string){
@@ -156,7 +158,7 @@ Deno.serve(async(req:Request)=>{
      (release.release_scope==="s09_single_order"&&productId!=="1"))
    throw Error("Mainnet checkout not approved");
   const {data:catalog,error:catalogError}=await db.from("products")
-   .select("id,price,currency,status,delivery_mode,listing_kind,product_metadata,marketplace_contract_address,marketplace_product_id")
+   .select("id,price,currency,status,delivery_mode,listing_kind,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
    .eq("id",x.product_uuid).maybeSingle();
   if(catalogError||!catalog||catalog.status!=="listed"||catalog.currency!=="TON"||
      catalog.delivery_mode!=="escrow"||catalog.listing_kind==="auction"||
@@ -168,8 +170,12 @@ Deno.serve(async(req:Request)=>{
      (catalog.marketplace_product_id!=null&&String(catalog.marketplace_product_id)!==productId)||
      nanos(catalog.price)!==price)
    throw Error("Catalog listing and signed purchase amount differ");
-  if(release.release_scope==="s09_single_order"&&price!==10000000n)
-   throw Error("Single-order acceptance price mismatch");
+  if(release.release_scope==="s09_single_order"&&(
+    price!==10000000n||x.product_uuid!==S09_RELIST_PRODUCT_UUID||
+    typeof catalog.nft_item_address!=="string"||!Address.parse(catalog.nft_item_address).equals(S09_RELIST_NFT)||
+    typeof catalog.marketplace_contract_address!=="string"||!Address.parse(catalog.marketplace_contract_address).equals(MAINNET)||
+    String(catalog.marketplace_product_id)!=="1"))
+   throw Error("Single-order replacement listing identity mismatch");
   const key=Deno.env.get("TONCENTER_MAINNET_API_KEY");
   if(!key)throw Error("Mainnet RPC credentials unavailable");
   const [status,order,product]=await Promise.all([

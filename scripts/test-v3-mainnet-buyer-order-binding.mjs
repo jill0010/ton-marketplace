@@ -257,3 +257,15 @@ test("S09 Mainnet indexed settlement discovery excludes progressed orders and pr
  assert.match(discovery,/maySign:false,mayBroadcast:false/);
  assert.doesNotMatch(discovery,/\.update\(|\.delete\(|\.insert\(/);
 });
+
+
+test("S09 replacement checkout binds the exact relisted NFT, seller, escrow and catalog UUID",()=>{
+ const ro=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
+ const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",import.meta.url),"utf8");
+ assert.ok(ro.includes("matchesAcceptanceAddress(product[1], S09_ACCEPTANCE_SELLER)"));
+ assert.ok(ro.includes("matchesAcceptanceAddress(product[2], S09_ACCEPTANCE_NFT)"));
+ assert.ok(ro.includes("number(product[4]) === 1n"));
+ assert.ok(intent.includes("68174374-e52e-46d3-9a71-e1c4180498d9"));
+ assert.ok(intent.includes("x.product_uuid!==S09_RELIST_PRODUCT_UUID"));
+ assert.ok(intent.includes("Address.parse(catalog.nft_item_address).equals(S09_RELIST_NFT)"));
+});
