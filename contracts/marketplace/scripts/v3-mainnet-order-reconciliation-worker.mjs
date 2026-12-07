@@ -20,7 +20,9 @@ function privateToken(path) {
 // integration without giving its database observations signing authority.
 // This optional callback receives only untrusted discovery counters and is
 // deliberately not capable of enqueueing settlement or signer packets.
-export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null, fetcher = fetch, onObservation = null }) {
+export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null, fetcher = fetch, onObservation = null, chainVersion = "v3-mainnet" }) {
+  if(!["v3-mainnet","v4-mainnet"].includes(chainVersion))throw Error("Invalid Mainnet observer version");
+  const scope=chainVersion==="v4-mainnet"?{chain_version:chainVersion}:{};
   const endpoint = new URL(url);
   if (endpoint.protocol !== "https:" || !/^[a-z0-9-]+\.supabase\.co$/.test(endpoint.hostname) ||
       endpoint.pathname !== "/functions/v1/admin-reconcile-v3-mainnet-orders" ||
@@ -42,7 +44,7 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
         "content-type": "application/json", apikey: anonKey,
         authorization: "Bearer " + anonKey, "x-v3-reconcile-token": token,
       },
-      body: JSON.stringify({ mode: "scan" }), redirect: "error",
+      body: JSON.stringify({ mode: "scan", ...scope }), redirect: "error",
       signal: AbortSignal.timeout(25000),
     });
     if (!response.ok) throw Error("Mainnet observer HTTP " + response.status);
@@ -68,7 +70,7 @@ export async function reconcileMainnetOnce({ url, anonKey, token, cursor = null,
           "content-type": "application/json", apikey: anonKey,
           authorization: "Bearer " + anonKey, "x-v3-reconcile-token": token,
         },
-        body: JSON.stringify(atCursor === null ? { mode: "index" } : { mode: "index", end_lt: atCursor }),
+        body: JSON.stringify(atCursor === null ? { mode: "index", ...scope } : { mode: "index", end_lt: atCursor, ...scope }),
         redirect: "error", signal: AbortSignal.timeout(25000),
       });
       if (!indexed.ok) throw Error("Mainnet discovery HTTP " + indexed.status);
@@ -190,13 +192,19 @@ export function createMainnetHistoryCursorStore(path) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!["--once", "--poll"].includes(process.argv[2])) throw Error("Use --once or --poll");
   const mode = process.argv[2];
-  const cursorStore = createMainnetHistoryCursorStore(process.env.V3_MAINNET_RECONCILE_CURSOR_FILE);
+  const chainVersion=process.env.MAINNET_OBSERVER_CHAIN_VERSION??"v3-mainnet";
+  if(!["v3-mainnet","v4-mainnet"].includes(chainVersion))throw Error("Invalid Mainnet observer version");
+  const v4=chainVersion==="v4-mainnet";
+  const cursorPath=v4?process.env.V4_MAINNET_RECONCILE_CURSOR_FILE:process.env.V3_MAINNET_RECONCILE_CURSOR_FILE;
+  if(v4&&(!cursorPath||!cursorPath.startsWith("/var/lib/ton-v4-mainnet-observer/")))throw Error("V4 requires its own cursor directory");
+  const cursorStore = createMainnetHistoryCursorStore(cursorPath);
   do {
     try {
       const result = await reconcileMainnetOnce({
         url: process.env.V3_MAINNET_RECONCILE_URL,
         anonKey: process.env.V3_MAINNET_SUPABASE_ANON_KEY,
-        token: privateToken(process.env.V3_MAINNET_RECONCILE_TOKEN_FILE),
+        token: privateToken(v4?process.env.V4_MAINNET_RECONCILE_TOKEN_FILE:process.env.V3_MAINNET_RECONCILE_TOKEN_FILE),
+        chainVersion,
         cursor: cursorStore.read(),
       });
       cursorStore.write(result.nextEndLt);
@@ -204,7 +212,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Strictly opt-in continuation of the SAME observer poll. The release
       // switch for real customer purchases remains separate and disabled.
       // No proof file => no database finality write, not an error or approval.
-      if (process.env.V3_MAINNET_PAYMENT_FINALITY_ENABLED === "true") {
+      if (!v4 && process.env.V3_MAINNET_PAYMENT_FINALITY_ENABLED === "true") {
         const {runMainnetPaymentFinalityOnce,runMainnetCompletedOrderFinalityOnce} =
           await import("./v3-mainnet-payment-finality-runner.mjs");
         const finality = await runMainnetPaymentFinalityOnce({

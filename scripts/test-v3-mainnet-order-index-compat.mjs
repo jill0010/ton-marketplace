@@ -120,3 +120,18 @@ test("S09 purchase index deduplicates identical RPC overlap without confusing se
  assert.match(text,/Conflicting Mainnet purchases for one product/);
  assert.match(text,/seen\.set\(id, observed\)/);
 });
+
+test("V4 observer uses a distinct version, credential, cursor and catalog namespace",()=>{
+ const worker=readFileSync(new URL("../contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker.mjs",import.meta.url),"utf8");
+ const reconcile=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
+ const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",import.meta.url),"utf8");
+ assert.match(text,/V4_MAINNET_RECONCILE_TOKEN/);
+ assert.match(text,/catalogQuery\.in\("product_metadata->>v4_mainnet_product_id", purchasedIds\)/);
+ assert.match(text,/V4 escrow binding mismatch/);
+ assert.match(reconcile,/V4 settlement routing not enabled/);
+ assert.match(worker,/V4_MAINNET_RECONCILE_CURSOR_FILE/);
+ assert.match(worker,/!v4 && process\.env\.V3_MAINNET_PAYMENT_FINALITY_ENABLED/);
+ assert.match(intent,/action:"v4-checkout-quote"/);
+ assert.match(intent,/marketplace_raw:marketplace\.toRawString\(\)\.toLowerCase\(\)/);
+ assert.match(intent,/chain_version:"v4-mainnet",checkout_enabled:false/);
+});

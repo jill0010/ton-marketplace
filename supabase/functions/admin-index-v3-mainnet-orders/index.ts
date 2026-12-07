@@ -1,6 +1,8 @@
 // S09: discover existing, successful TON Mainnet V3 purchases and register
 // chain-anchored order mirrors. Observation only: never sign, send, or finalize.
 import { Address, Cell } from "npm:@ton/core@0.63.1";
+import { getV4MainnetBinding } from "../_shared/marketplace-v4-release.ts";
+
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { observeMarketplaceV2Buys } from "../_shared/marketplace-v2-chain-observation.ts";
 import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-getter.ts";
@@ -89,12 +91,16 @@ function productFields(stack: StackEntry[]): StackEntry[] {
   }
   throw Error("Unsupported V3 product getter structure");
 }
-function matchesProduct(row: ProductRow, observed: Observation, marketplace: string): boolean {
+function matchesProduct(row: ProductRow, observed: Observation, marketplace: string, v4:boolean): boolean {
   const m = row.product_metadata ?? {};
+  const idKey=v4?"v4_mainnet_product_id":"v3_mainnet_product_id";
+  const addressKey=v4?"v4_mainnet_marketplace_address":"v3_mainnet_marketplace_address";
+  const address=m[addressKey];
   if (row.currency !== "TON" ||
-      String(m.v3_mainnet_product_id ?? "") !== observed.productId ||
-      typeof m.v3_mainnet_marketplace_address !== "string" ||
-      !Address.parse(m.v3_mainnet_marketplace_address).equals(Address.parse(marketplace)) ||
+      (v4?m.chain_version!=="v4-mainnet":m.chain_version==="v4-mainnet"||m.v4_mainnet_product_id!=null)||
+      String(m[idKey] ?? "") !== observed.productId ||
+      typeof address !== "string" ||
+      !Address.parse(address).equals(Address.parse(marketplace)) ||
       (row.marketplace_contract_address &&
         !Address.parse(row.marketplace_contract_address).equals(Address.parse(marketplace))) ||
       (row.marketplace_product_id != null &&
@@ -105,17 +111,20 @@ function matchesProduct(row: ProductRow, observed: Observation, marketplace: str
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return reply(405, { success: false });
   if (req.headers.get("origin")) return reply(403, { success: false });
-  if (!await tokenMatches(req.headers.get("x-v3-reconcile-token"),
-      Deno.env.get("V3_MAINNET_RECONCILE_TOKEN"))) return reply(403, { success: false });
   try {
     const body: unknown = await req.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return reply(400, { success: false, error: "Expected index request" });
     }
     const input = body as Record<string, unknown>;
+    const v4=input.chain_version==="v4-mainnet";
+    const binding=v4?getV4MainnetBinding():null;
+    if (!await tokenMatches(req.headers.get("x-v3-reconcile-token"),
+        Deno.env.get(v4?"V4_MAINNET_RECONCILE_TOKEN":"V3_MAINNET_RECONCILE_TOKEN"))) return reply(403, { success: false });
+    if(v4&&!binding)return reply(503,{success:false,error:"V4 observation not configured"});
     const fields = Object.keys(input);
     if (input.mode !== "index" || !fields.includes("mode") ||
-        fields.some(field => !["mode","end_lt"].includes(field)) ||
+        fields.some(field => !["mode","end_lt",...(v4?["chain_version"]:[])].includes(field)) ||
         (input.end_lt !== undefined && (typeof input.end_lt !== "string" ||
           !/^[1-9][0-9]*$/.test(input.end_lt)))) {
       return reply(400, { success: false, error: "Invalid Mainnet index cursor" });
@@ -132,7 +141,7 @@ Deno.serve(async (req: Request) => {
     if (!service) service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ?? "";
     if (service.length < 20 || service.length > 512) service = "";
     const key = Deno.env.get("TONCENTER_MAINNET_API_KEY");
-    const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
+    const configured = v4?Address.parse(binding!.marketplace).toString({testOnly:false,bounceable:true}):Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
     if (!url || !service || !key || !configured ||
         !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured) ||
         Address.parseFriendly(configured).isTestOnly) {
@@ -206,16 +215,19 @@ Deno.serve(async (req: Request) => {
     // real customer orders from being indexed as the storefront grows.
     // PostgREST's JSON path uses ->> (text), preserving uint64 IDs exactly.
     const purchasedIds = [...new Set(purchases.map(buy => buy.productId))];
-    const { data: listings, error: listingError } = await admin.from("products")
+    const catalogQuery = admin.from("products")
       .select("id,price,currency,status,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
       .eq("delivery_mode", "escrow").in("status", ["listed", "sold"])
-      .in("product_metadata->>v3_mainnet_product_id", purchasedIds)
-      .limit(501);
+      .eq("marketplace_contract_address",marketplace);
+    const { data: listings, error: listingError } = await (v4?
+      catalogQuery.in("product_metadata->>v4_mainnet_product_id", purchasedIds):
+      catalogQuery.in("product_metadata->>v3_mainnet_product_id", purchasedIds)).limit(501);
     if (listingError || !listings || listings.length > 500) throw Error("Matching Mainnet product catalog unavailable or ambiguous");
     const rows = listings as ProductRow[];
     const escrow = await getter(marketplace, key, "escrowV2");
     if (escrow.length !== 1) throw Error("Missing immutable escrow binding");
     const escrowRaw = tvmAddress(escrow[0]);
+    if(v4&&!Address.parse(escrowRaw).equals(Address.parse(binding!.escrow)))throw Error("V4 escrow binding mismatch");
     let inserted = 0, receipts = 0, inspected = 0;
     // A paginated RPC may repeat the same transaction at a boundary. Accept
     // only an identical immutable payment binding; conflicting purchases for
@@ -224,7 +236,7 @@ Deno.serve(async (req: Request) => {
     const candidates: Array<{ observed: Observation; listing: ProductRow }> = [];
     for (const observed of purchases) {
       const id = observed.productId;
-      const matches = rows.filter(row => matchesProduct(row, observed, marketplace));
+      const matches = rows.filter(row => matchesProduct(row, observed, marketplace,v4));
       if (!matches.length) continue;
       const previous = seen.get(id);
       if (previous) {
@@ -446,7 +458,11 @@ Deno.serve(async (req: Request) => {
         .eq("id", listing.id).eq("status", "listed")
         .eq("delivery_mode", "escrow").eq("currency", "TON")
         .eq("price", listing.price)
-        .contains("product_metadata", {
+        .contains("product_metadata", v4?{
+          chain_version:"v4-mainnet",
+          v4_mainnet_product_id: listing.product_metadata?.v4_mainnet_product_id,
+          v4_mainnet_marketplace_address: listing.product_metadata?.v4_mainnet_marketplace_address,
+        }:{
           v3_mainnet_product_id: listing.product_metadata?.v3_mainnet_product_id,
           v3_mainnet_marketplace_address: listing.product_metadata?.v3_mainnet_marketplace_address,
         })

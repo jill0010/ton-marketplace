@@ -1,6 +1,8 @@
 // S09 customer-facing Mainnet V3 order status. No client-supplied payment
 // assertion, signing, broadcast or state mutation. Only chain-indexed rows.
 import { Address } from "npm:@ton/core@0.63.1";
+import { getV4MainnetBinding } from "../_shared/marketplace-v4-release.ts";
+
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "http://localhost:5173"]);
@@ -69,7 +71,9 @@ Deno.serve(async (req: Request) => {
     const expected = Address.parse(body.marketplace_address);
     const current = Address.parse(configured);
     const historical = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
-    if (!expected.equals(current) && !expected.equals(historical)) {
+    const binding=getV4MainnetBinding();
+    const v4=!!binding&&expected.equals(Address.parse(binding.marketplace));
+    if (!expected.equals(current) && !expected.equals(historical) && !v4) {
       return respond(origin, 404, { success: false });
     }
     // This is a display-only query. A supplied wallet address is not a proof
@@ -171,7 +175,7 @@ Deno.serve(async (req: Request) => {
       // verifier must persist independently authenticated recipient receipts
       // before a buyer can see a completed order. This endpoint never
       // changes receipt flags, invokes the signer or authorizes a transfer.
-      const treasuryAddress = Deno.env.get("V3_MAINNET_TREASURY_ADDRESS");
+      const treasuryAddress = v4?binding!.treasury:Deno.env.get("V3_MAINNET_TREASURY_ADDRESS");
       if (!treasuryAddress) throw Error("Mainnet treasury identity unavailable");
       const treasury = Address.parse(treasuryAddress);
       if (treasury.workChain !== 0 ||

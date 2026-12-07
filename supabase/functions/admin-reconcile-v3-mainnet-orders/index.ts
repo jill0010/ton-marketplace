@@ -2,6 +2,8 @@ import { Address, Cell } from "npm:@ton/core@0.63.1";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { reconcileV3MainnetPurchaseObservation } from "../_shared/marketplace-v3-mainnet-payment-reconciliation.ts";
 import { extractV3TestnetGetterStack } from "../_shared/marketplace-v3-testnet-getter.ts";
+import { getV4MainnetBinding } from "../_shared/marketplace-v4-release.ts";
+
 import { verifyMainnetOrderVaultBinding } from "../_shared/marketplace-v3-mainnet-vault-binding.mjs";
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78";
@@ -95,7 +97,7 @@ Deno.serve(async req => {
     const anon = Deno.env.get("SUPABASE_ANON_KEY");
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const key = Deno.env.get("TONCENTER_MAINNET_API_KEY");
-    const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
+    let configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
     if (!url || !anon || !service || !key || !configured) {
       return response(origin, 503, { success: false, error: "Mainnet indexer is not configured" });
     }
@@ -108,7 +110,17 @@ Deno.serve(async req => {
       return response(origin, 400, { success: false, error: "Invalid request" });
     }
     const input = body as Record<string, unknown>;
-    const scan = Object.keys(input).length === 1 && input.mode === "scan";
+    const v4=input.chain_version==="v4-mainnet";
+    if(v4){
+      const binding=getV4MainnetBinding();
+      if(!binding)return response(origin,503,{success:false,error:"V4 observation not configured"});
+      configured=Address.parse(binding.marketplace).toString({testOnly:false,bounceable:true});
+      // Only observation for now. Settlement candidates and progress retain
+      // their existing V3 scope until the V4 signer/finality services exist.
+      if(input.mode!=="scan"||Object.keys(input).length!==2)
+        return response(origin,400,{success:false,error:"V4 settlement routing not enabled"});
+    }
+    const scan = Object.keys(input).length === (v4?2:1) && input.mode === "scan";
     // Existing scoped operator endpoint also supplies exact observed order
     // identities to the resident S09 producer. These are discovery facts,
     // never chain finality, receipt proof or settlement authorization.
@@ -128,7 +140,7 @@ Deno.serve(async req => {
     if (!scan && !discover && !single && !progress) return response(origin, 400, { success: false, error: "Invalid request" });
     if (scan || discover || progress) {
       if (origin !== "" || !await operatorTokenMatches(req.headers.get("x-v3-reconcile-token"),
-          Deno.env.get("V3_MAINNET_RECONCILE_TOKEN"))) {
+          Deno.env.get(v4?"V4_MAINNET_RECONCILE_TOKEN":"V3_MAINNET_RECONCILE_TOKEN"))) {
         return response(origin, 403, { success: false, error: "Scoped Mainnet operator required" });
       }
     } else {

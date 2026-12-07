@@ -2,6 +2,8 @@
 // intent, never a chain order or proof. The browser receives an immutable
 // query ID and deadline; TON Connect is the only payment transport.
 import {Address} from "npm:@ton/core@0.63.1";
+import { getV4MainnetBinding, v4MainnetReleaseReady } from "../_shared/marketplace-v4-release.ts";
+
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 // Local strict parser keeps this function independently deployable.
 function extractV3TestnetGetterStack(input:unknown,maxEntries=8):Array<Record<string,unknown>>{
@@ -121,17 +123,23 @@ Deno.serve(async(req:Request)=>{
   const body:unknown=JSON.parse(raw);
   if(!body||typeof body!=="object"||Array.isArray(body))throw Error("Invalid input");
   const x=body as Record<string,unknown>;
-  if(Object.keys(x).sort().join(",")!==
-    ["buyer_address","marketplace_address","price_nano","product_id","product_uuid"].sort().join(","))
+  const v4=x.chain_version==="v4-mainnet";
+  const fields=["buyer_address","marketplace_address","price_nano","product_id","product_uuid",...(v4?["chain_version"]:[])];
+  if(Object.keys(x).sort().join(",")!==fields.sort().join(","))
    throw Error("Unexpected purchase input");
   const productId=decimal(x.product_id);
   if(typeof x.product_uuid!=="string"||
      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x.product_uuid))
    throw Error("Invalid catalog product");
+  const binding=v4?getV4MainnetBinding():null;
+  if(v4&&(!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k))))
+   throw Error("V4 Mainnet checkout not approved");
+  const marketplace=v4?Address.parse(binding!.marketplace):MAINNET;
   if(typeof x.marketplace_address!=="string"||x.marketplace_address.length>128||
-     !Address.parse(x.marketplace_address).equals(MAINNET))
+     !Address.parse(x.marketplace_address).equals(marketplace))
    throw Error("Unpinned Mainnet contract");
   const buyer=rawAccount(x.buyer_address);
+  if(Address.parse(buyer).equals(marketplace))throw Error("Wrong buyer account");
   const price=BigInt(decimal(x.price_nano,(1n<<120n)-1n));
   // Reuse the existing operator-controlled public/single-order release gate.
   // No new payment flag is introduced by this endpoint.
@@ -142,6 +150,8 @@ Deno.serve(async(req:Request)=>{
   const db=database();
   const {data:userResult,error:userError}=await db.auth.getUser(userBearer.slice(7));
   if(userError||!userResult.user?.id)throw Error("Invalid buyer session");
+  let release:Record<string,unknown>={release_scope:"v4"};
+  if(!v4){
   const scopeBody=productId==="1"?{method:"checkoutReleaseStatus",product_id:"1"}:
    {method:"checkoutReleaseStatus"};
   const gate=await fetch(HOST+"/functions/v1/marketplace-v3-mainnet-readonly",{
@@ -150,23 +160,26 @@ Deno.serve(async(req:Request)=>{
    redirect:"error",signal:AbortSignal.timeout(12000)
   });
   if(!gate.ok)throw Error("Mainnet release gate unavailable");
-  const release=await gate.json() as Record<string,unknown>;
+  release=await gate.json() as Record<string,unknown>;
   if(release.success!==true||release.network!=="mainnet"||
      release.checkout_enabled!==true||release.maySign!==false||
      release.mayBroadcast!==false||
      !["public","s09_single_order"].includes(String(release.release_scope))||
      (release.release_scope==="s09_single_order"&&productId!=="1"))
    throw Error("Mainnet checkout not approved");
+  }
   const {data:catalog,error:catalogError}=await db.from("products")
-   .select("id,price,currency,status,delivery_mode,listing_kind,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
+   .select("id,price,currency,status,delivery_mode,listing_kind,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address,seller_wallet_raw")
    .eq("id",x.product_uuid).maybeSingle();
   if(catalogError||!catalog||catalog.status!=="listed"||catalog.currency!=="TON"||
      catalog.delivery_mode!=="escrow"||catalog.listing_kind==="auction"||
-     String(catalog.product_metadata?.v3_mainnet_product_id??"")!==productId||
-     typeof catalog.product_metadata?.v3_mainnet_marketplace_address!=="string"||
-     !Address.parse(catalog.product_metadata.v3_mainnet_marketplace_address).equals(MAINNET)||
+     (v4?catalog.product_metadata?.chain_version!=="v4-mainnet":
+      catalog.product_metadata?.chain_version==="v4-mainnet"||catalog.product_metadata?.v4_mainnet_product_id!=null)||
+     String(catalog.product_metadata?.[v4?"v4_mainnet_product_id":"v3_mainnet_product_id"]??"")!==productId||
+     typeof catalog.product_metadata?.[v4?"v4_mainnet_marketplace_address":"v3_mainnet_marketplace_address"]!=="string"||
+     !Address.parse(catalog.product_metadata[v4?"v4_mainnet_marketplace_address":"v3_mainnet_marketplace_address"]).equals(marketplace)||
      (catalog.marketplace_contract_address&&
-      !Address.parse(catalog.marketplace_contract_address).equals(MAINNET))||
+      !Address.parse(catalog.marketplace_contract_address).equals(marketplace))||
      (catalog.marketplace_product_id!=null&&String(catalog.marketplace_product_id)!==productId)||
      nanos(catalog.price)!==price)
    throw Error("Catalog listing and signed purchase amount differ");
@@ -176,6 +189,29 @@ Deno.serve(async(req:Request)=>{
     typeof catalog.marketplace_contract_address!=="string"||!Address.parse(catalog.marketplace_contract_address).equals(MAINNET)||
     String(catalog.marketplace_product_id)!=="1"))
    throw Error("Single-order replacement listing identity mismatch");
+  if(v4){
+   if(typeof catalog.nft_item_address!=="string"||typeof catalog.seller_wallet_raw!=="string"||
+      !catalog.marketplace_contract_address||String(catalog.marketplace_product_id)!==productId||
+      Address.parse(catalog.seller_wallet_raw).equals(Address.parse(buyer))||
+      Address.parse(binding!.escrow).equals(Address.parse(buyer)))throw Error("Invalid V4 buyer or catalog identity");
+   const verified=await fetch(HOST+"/functions/v1/marketplace-v2-state",{
+    method:"POST",headers:{"content-type":"application/json",origin,authorization:userBearer,apikey:clientKey},
+    body:JSON.stringify({action:"v4-checkout-quote",network_global_id:-239,marketplace_address:marketplace.toRawString(),
+      product_id:productId,item_address:catalog.nft_item_address,seller_address:catalog.seller_wallet_raw,price_nano:price.toString()}),
+    redirect:"error",signal:AbortSignal.timeout(30000)
+   });
+   if(!verified.ok)throw Error("V4 quote unavailable");
+   const q=await verified.json();
+   if(q.success!==true||q.quote_verified!==true||q.chain_version!=="v4-mainnet"||q.network_global_id!==-239||
+      q.maySign!==false||q.mayBroadcast!==false||q.checkout_enabled!==false||q.product_id!==productId||
+      !Address.parse(q.marketplace_address).equals(marketplace)||
+      !Address.parse(q.nft_item_address).equals(Address.parse(catalog.nft_item_address))||
+      !Address.parse(q.seller_address).equals(Address.parse(catalog.seller_wallet_raw))||
+      q.price_nano!==price.toString()||q.reserve_nano!=="200000000"||q.total_nano!==(price+200000000n).toString())
+    throw Error("V4 quote mismatch");
+   // No wallet authorization is returned. A persisted intent is only an
+   // immutable correlation record for an independently observed payment.
+  }else{
   const key=Deno.env.get("TONCENTER_MAINNET_API_KEY");
   if(!key)throw Error("Mainnet RPC credentials unavailable");
   const [status,order,product]=await Promise.all([
@@ -187,6 +223,7 @@ Deno.serve(async(req:Request)=>{
        (order[0]?.type==="list"&&Array.isArray(order[0].value)&&order[0].value.length===0)))||
      !activeProduct(product,productId,price))
    throw Error("Mainnet product no longer eligible");
+  }
   // Return a still-valid earlier intent for the SAME authenticated buyer
   // and wallet; never create a second unpaid query ID on refresh/double click.
   // A recent expired/observed attempt remains uncertain until chain review,
@@ -203,14 +240,14 @@ Deno.serve(async(req:Request)=>{
    const previous=prior[0];
    if(prior.length!==1||
       String(previous.chain_product_id)!==productId||
-      previous.marketplace_raw!==MAINNET.toRawString().toLowerCase()||
+      previous.marketplace_raw!==marketplace.toRawString().toLowerCase()||
       String(previous.price_nano)!==price.toString()||
       String(previous.reserve_nano)!=="200000000"||
       previous.state!=="prepared"||
       !Number.isSafeInteger(previous.deadline_seconds)||
       previous.deadline_seconds<=Math.floor(Date.now()/1000)+30)
     throw Error("Previous Mainnet purchase attempt needs chain review; do not pay twice");
-   return reply(origin,200,{success:true,network:"mainnet",intent_id:previous.id,
+   return reply(origin,200,{success:true,network:"mainnet",...(v4?{chain_version:"v4-mainnet",checkout_enabled:false}:{}),intent_id:previous.id,
     product_id:productId,marketplace_raw:previous.marketplace_raw,
     buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
     query_id:String(previous.payment_query_id),
@@ -227,13 +264,13 @@ Deno.serve(async(req:Request)=>{
    const queryId=randomQueryId();
    const {data,error}=await db.from("marketplace_v3_mainnet_purchase_intents").insert({
     catalog_product_id:x.product_uuid,requester_id:userResult.user.id,network_global_id:-239,
-    marketplace_raw:MAINNET.toRawString().toLowerCase(),chain_product_id:productId,
+    marketplace_raw:marketplace.toRawString().toLowerCase(),chain_product_id:productId,
     buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
     payment_query_id:queryId,deadline_seconds:deadline,state:"prepared"
    }).select("id").single();
    if(error?.code==="23505")continue;
    if(error||!data)throw Error("Unable to persist Mainnet purchase intent");
-   return reply(origin,200,{success:true,network:"mainnet",intent_id:data.id,
+   return reply(origin,200,{success:true,network:"mainnet",...(v4?{chain_version:"v4-mainnet",checkout_enabled:false}:{}),intent_id:data.id,
     product_id:productId,marketplace_raw:MAINNET.toRawString().toLowerCase(),
     buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
     query_id:queryId,deadline_seconds:deadline,maySign:false,mayBroadcast:false});
