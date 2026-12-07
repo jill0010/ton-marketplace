@@ -1,0 +1,4 @@
+export type ProductGuard={status:string;delivery_mode:string;listing_kind:string;marketplace_contract_address:unknown;marketplace_product_id:unknown;marketplace_query_id:unknown;escrow_id:unknown;seller_wallet_raw:unknown};
+export function isUnboundManual(p:ProductGuard){return p.delivery_mode==="manual"&&p.listing_kind==="fixed_price"&&[p.marketplace_contract_address,p.marketplace_product_id,p.marketplace_query_id,p.escrow_id,p.seller_wallet_raw].every(v=>v===null)}
+export function actionAllowed(p:ProductGuard,action:string,history:boolean){if(!isUnboundManual(p)||history)return false;if(action==="delist")return p.status==="listed";if(action==="delete")return ["draft","delisted"].includes(p.status);return action==="edit"&&["listed","draft","delisted"].includes(p.status)}
+export function validPrice(v:unknown):v is string{return typeof v==="string"&&/^\d{1,10}(\.\d{1,9})?$/.test(v)&&Number(v)>0&&Number(v)<=1000000000}

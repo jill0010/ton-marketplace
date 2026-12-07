@@ -6,6 +6,8 @@ on:
     paths:
       - "src/**"
       - "supabase/functions/_shared/marketplace-v4-sale-terms*"
+      - "supabase/functions/_shared/admin-product-management-policy*"
+      - "supabase/functions/admin-product-management/**"
       - "supabase/functions/publish-nft-product/**"
       - "scripts/test-marketplace-v3-preflight.mjs"
       - "scripts/test-marketplace-v3-readonly-getter-contract.mjs"
@@ -232,6 +234,8 @@ jobs:
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-sale-terms.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts supabase/functions/publish-nft-product/index.ts
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/admin-product-management-policy.test.ts
+          deno check --config supabase/functions/deno.json supabase/functions/admin-product-management/index.ts
 
       - name: Build production frontend
         run: npm run build

@@ -457,3 +457,6 @@ verify_jwt = false
 # Public, read-only gift details. Catalog lookup uses anon RLS; no service key.
 [functions.gift-public-details]
 verify_jwt = false
+
+[functions.admin-product-management]
+verify_jwt = true
