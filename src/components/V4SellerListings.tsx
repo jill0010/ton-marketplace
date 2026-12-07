@@ -149,9 +149,17 @@ export function V4SellerListings() {
           next.query_id !== row.query_id) throw new Error("Listing identity changed");
       const changed = next.price_nano !== row.price_nano || next.product_status !== row.product_status || next.escrow_status !== row.escrow_status;
       const resolved = reconcilePending(next);
+      let syncMessage = t("Catalog synchronization not released.", "商城同步尚未开放。");
+      if (import.meta.env.VITE_V4_CATALOG_SYNC_ENABLED === "true" && !isUncertain(next)) {
+        const {data,error} = await anonymousSupabase.functions.invoke("marketplace-v2-state", {
+          body:{action:"sync-seller-listing-v4",wallet_address:wallet.account.address,product_id:next.product_id},
+        });
+        syncMessage = error || data?.success !== true ? t("Catalog sync failed; refresh again.", "商城同步失败，请再次刷新。") : data.sync === "not_published" ? t("No catalog row yet.", "尚未生成商城商品。") : t("Catalog state synchronized.", "商城状态已同步。");
+      }
+      if (run !== generation.current || ui.wallet?.account.address !== wallet.account.address) return;
       setRows(prev => prev.map(x => x.product_id === row.product_id ? next : x));
       setDialog(null);
-      setMessage(isUncertain(next) ? t("The previous wallet request is still unresolved. Do not repeat it.", "上次钱包请求尚未确认，请勿重复发送。") : (changed || resolved) ? t("Updated on-chain state observed. Catalog sync is separate.", "已读取更新后的链上状态，商城同步独立处理。") :
+      setMessage(isUncertain(next) ? t("The previous wallet request is still unresolved. Do not repeat it.", "上次钱包请求尚未确认，请勿重复发送。") : (changed || resolved) ? t("Updated on-chain state observed.", "已读取更新后的链上状态。") + " " + syncMessage :
         t("No state change observed yet. Do not repeat an uncertain transaction.", "暂未观察到状态变化，请勿重复发送结果不明确的交易。"));
     } catch (e) { if (run === generation.current) setMessage(e instanceof Error ? e.message : String(e)); }
     finally { lock.current = false; setBusy(false); }

@@ -229,6 +229,9 @@ jobs:
       - name: Test V4 seller management transaction preparation (no network)
         run: node --experimental-strip-types --test scripts/test-v4-seller-listing.mjs
 
+      - name: Test V4 dynamic fee and catalog projection (no network)
+        run: deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-fee-projection.test.ts
+
       - name: Type-check V4 seller listing read gateway
         run: deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts
 

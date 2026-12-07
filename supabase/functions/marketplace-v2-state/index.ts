@@ -1,6 +1,9 @@
 import { Address, beginCell, Cell, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { v4FeeAmounts, catalogMutation } from "../_shared/marketplace-v4-fee-projection.ts";
+import { decodeMarketplaceV4OrderCell } from "../_shared/marketplace-v2-order-cell.ts";
 
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -413,6 +416,7 @@ async function sellerV4State(body: Record<string, unknown>) {
       nft_item: product.nftItem, seller: product.seller, price_nano: product.price.toString(),
       product_status: product.status, escrow_id: escrowId.toString(), escrow_status: recordStatus,
       has_order: orderFlag === -1n,
+      collection: product.collection, item_index: product.itemIndex.toString(), kind: product.kind,
     };
   }
   const listings = [];
@@ -446,6 +450,123 @@ async function readV4AddressGetter(address: string, method: "escrowV2" | "market
   return value;
 }
 
+
+function v4Admin() {
+  const url = Deno.env.get("SUPABASE_URL");
+  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+    JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default;
+  if (!url || !secret) throw Error("V4 database configuration unavailable");
+  return createClient(url, secret, {auth:{persistSession:false, autoRefreshToken:false}});
+}
+function v4Market() {
+  const market = Address.parse(Deno.env.get("V4_MAINNET_MARKETPLACE_ADDRESS") ?? "");
+  if (market.workChain !== 0 || market.equals(V3_MAINNET_MARKETPLACE) || market.equals(V3_MAINNET_ESCROW))
+    throw Error("Invalid V4 marketplace binding");
+  return market.toRawString();
+}
+async function verifiedV4Seller(req: Request, seller: string) {
+  const token = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
+  const url = Deno.env.get("SUPABASE_URL");
+  const publishable = Deno.env.get("SUPABASE_ANON_KEY") ?? JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}").default;
+  if (!token || !url || !publishable) throw Error("Authenticated seller required");
+  const auth = createClient(url,publishable,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data,error} = await auth.auth.getUser(token);
+  if (error || data.user?.is_anonymous !== true) throw Error("Authenticated seller required");
+  const admin = v4Admin();
+  const {data:ids,error:identityError} = await admin.rpc("get_current_ton_wallet_identity",{p_auth_user_id:data.user.id});
+  if (identityError || !Array.isArray(ids) || ids.length !== 1 || ids[0].network !== "-239" ||
+      Address.parse(ids[0].wallet_address).toRawString() !== seller ||
+      !(Date.parse(ids[0].proof_expires_at) > Date.now())) throw Error("Verified seller identity required");
+  return admin;
+}
+const CATALOG_FIELDS = "id,price,status,currency,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index,marketplace_contract_address,marketplace_product_id,marketplace_query_id,escrow_id,chain_verified_at";
+type V4CatalogRow = {id:string;price:string|number;status:string;currency:string;delivery_mode:string;
+ seller_wallet_raw:string;nft_item_address:string;collection_address:string;item_index:string|number;
+ marketplace_contract_address:string;marketplace_product_id:string|number;marketplace_query_id:string|number;
+ escrow_id:string|number;chain_verified_at:string|null};
+function exactDecimal(x:unknown) {
+  if (typeof x === "number" && !Number.isSafeInteger(x)) throw Error("Unsafe database integer");
+  if (typeof x !== "string" && typeof x !== "number") throw Error("Missing database identity");
+  const s=String(x); if (!/^\d+$/.test(s)) throw Error("Invalid database identity"); return s;
+}
+async function v4ExactCatalogState(row:V4CatalogRow) {
+  const m = v4Market();
+  const response = await sellerV4State({wallet_address:row.seller_wallet_raw,product_id:exactDecimal(row.marketplace_product_id)});
+  const data = await response.json();
+  const chain = data.listings?.[0];
+  if (!response.ok || data.success !== true || data.marketplace_address !== m || data.listings?.length !== 1 ||
+      row.marketplace_contract_address !== m || row.currency !== "TON" || row.delivery_mode !== "escrow" ||
+      chain.seller !== row.seller_wallet_raw || chain.nft_item !== row.nft_item_address ||
+      chain.collection !== row.collection_address || chain.item_index !== exactDecimal(row.item_index) ||
+      chain.query_id !== exactDecimal(row.marketplace_query_id) || chain.product_id !== exactDecimal(row.marketplace_product_id) ||
+      chain.escrow_id !== exactDecimal(row.escrow_id)) throw Error("V4 catalog and chain binding mismatch");
+  return chain;
+}
+async function v4CatalogSync(req:Request,body:Record<string,unknown>) {
+  if (Deno.env.get("V4_CATALOG_SYNC_RELEASE_APPROVED") !== "true")
+    return jsonResponse({success:false,error:"V4 catalog sync is not released"},403);
+  if (typeof body.wallet_address !== "string" || typeof body.product_id !== "string" ||
+      !/^[1-9][0-9]{0,19}$/.test(body.product_id) || BigInt(body.product_id)>UINT64_MAX)
+    return jsonResponse({success:false,error:"Invalid seller or product"},400);
+  const seller=Address.parse(body.wallet_address).toRawString(), m=v4Market();
+  const admin=await verifiedV4Seller(req,seller);
+  const {data,error}=await admin.from("products").select(CATALOG_FIELDS)
+    .eq("marketplace_contract_address",m).eq("marketplace_product_id",body.product_id)
+    .eq("seller_wallet_raw",seller).maybeSingle();
+  if(error)throw Error("V4 catalog lookup failed");
+  if(!data)return jsonResponse({success:true,sync:"not_published"});
+  const row=data as V4CatalogRow;
+  const chain=await v4ExactCatalogState(row);
+  const patch=catalogMutation({status:row.status,price:String(row.price)},chain);
+  if(!patch)return jsonResponse({success:true,sync:"unchanged"});
+  // Compare against the original row to prevent a concurrent terminal update
+  // or more recent synchronization from being overwritten.
+  let update=admin.from("products").update({...patch,chain_verified_at:new Date().toISOString()})
+    .eq("id",row.id).eq("marketplace_contract_address",m).eq("seller_wallet_raw",seller)
+    .eq("marketplace_product_id",body.product_id).eq("status","listed").eq("price",row.price);
+  update=row.chain_verified_at===null ? update.is("chain_verified_at",null) : update.eq("chain_verified_at",row.chain_verified_at);
+  const saved=await update.select("id");
+  if(saved.error || saved.data?.length!==1) throw Error("V4 catalog changed concurrently; refresh again");
+  return jsonResponse({success:true,sync:"updated"});
+}
+async function v4CheckoutPreview(body:Record<string,unknown>) {
+  if (Deno.env.get("V4_CHECKOUT_PREVIEW_APPROVED") !== "true")
+    return jsonResponse({success:false,error:"V4 checkout preview not released"},403);
+  if(typeof body.product_uuid!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.product_uuid))
+    return jsonResponse({success:false,error:"Invalid product"},400);
+  const m=v4Market();
+  const {data,error}=await v4Admin().from("products").select(CATALOG_FIELDS)
+    .eq("id",body.product_uuid).eq("marketplace_contract_address",m).eq("status","listed").maybeSingle();
+  if(error||!data)throw Error("V4 listing unavailable");
+  const row=data as V4CatalogRow;
+  const chain=await v4ExactCatalogState(row);
+  const fee=await runGetMethod(m,"marketplaceFeeBpsV4");
+  if(chain.product_status!==2||chain.escrow_status!==1||chain.has_order!==false||
+     toNano(String(row.price)).toString()!==chain.price_nano||fee<0n||fee>500n)throw Error("V4 listing or quote changed");
+  return jsonResponse({success:true,network:"mainnet",chain_version:"v4",marketplace_address:m,
+    product_uuid:row.id, product_id:chain.product_id, ...v4FeeAmounts(chain.price_nano,Number(fee)),
+    observed_at:new Date().toISOString(),may_broadcast:false});
+}
+async function v4OrderFeePreview(body:Record<string,unknown>) {
+  if (Deno.env.get("V4_CHECKOUT_PREVIEW_APPROVED") !== "true")
+    return jsonResponse({success:false,error:"V4 order preview not released"},403);
+  const m=v4Market();
+  if(typeof body.order_id!=="string" || !/^[1-9][0-9]{0,19}$/.test(body.order_id) || BigInt(body.order_id)>UINT64_MAX)
+    return jsonResponse({success:false,error:"Invalid order"},400);
+  if(await runGetMethod(m,"listingLifecycleVersionV4")!==4n)throw Error("V4 version mismatch");
+  const key=Deno.env.get("TONCENTER_MAINNET_API_KEY")??Deno.env.get("TONCENTER_API_KEY");
+  if(!key)throw Error("TONCENTER configuration unavailable");
+  const response=await fetch(TONCENTER_RUN_GET_URL,{method:"POST",signal:AbortSignal.timeout(8000),
+    headers:{"Content-Type":"application/json","X-API-Key":key},body:JSON.stringify({address:m,method:"orderCellV2",stack:[["num","0x"+BigInt(body.order_id).toString(16)]]})});
+  if(!response.ok)throw Error("V4 order read failed");
+  const data=await response.json();const stack=data.result?.stack??data.stack;
+  if(data.ok!==true||data.result?.exit_code!==0||!Array.isArray(stack)||stack.length!==1)throw Error("Invalid V4 order response");
+  const decoded=decodeMarketplaceV4OrderCell(cellFromStackEntry(stack[0],"cell").toBoc().toString("base64"));
+  if(decoded.order.id!==body.order_id)throw Error("V4 order mismatch");
+  // Observational data only; not authenticated historical state or settlement authorization.
+  return jsonResponse({success:true,network:"mainnet",chain_version:"v4",marketplace_address:m,order_id:decoded.order.id,...decoded.fee});
+}
+
 Deno.serve(async (request: Request) => {
   const corsResponse = handleCors(request);
   if (corsResponse) return corsResponse;
@@ -477,6 +598,9 @@ Deno.serve(async (request: Request) => {
         fee_bps: Number(fee), observed_at: new Date().toISOString()});
     }
 
+    if (body.action === "sync-seller-listing-v4") return await v4CatalogSync(request,body);
+    if (body.action === "checkout-preview-v4") return await v4CheckoutPreview(body);
+    if (body.action === "order-fee-preview-v4") return await v4OrderFeePreview(body);
     if (body.action === "seller-listing-v4") return await sellerV4State(body);
 
     if (body.action === "next-listing-ids") {

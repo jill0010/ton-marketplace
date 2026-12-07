@@ -1,5 +1,6 @@
 import { Address, Cell } from "npm:@ton/core@0.63.1";
 import { Buffer } from "node:buffer";
+import { validateV4FeeSnapshot } from "./marketplace-v4-fee-projection.ts";
 
 export type MarketplaceV2OrderSnapshot = {
   id: string;
@@ -130,4 +131,10 @@ export function decodeMarketplaceV2OrderCell(orderCellBocBase64: string): Market
     platformPayoutOperationId, buyerRefundOperationId, sellerPayoutQueryId,
     platformPayoutQueryId, buyerRefundQueryId,
   };
+}
+
+/** Explicit V4-only decode, for a separately pinned V4 Marketplace. Legacy V3 decoder remains unchanged. */
+export function decodeMarketplaceV4OrderCell(boc: string) {
+  const order = decodeMarketplaceV2OrderCell(boc);
+  return {order, fee: validateV4FeeSnapshot(order)};
 }
