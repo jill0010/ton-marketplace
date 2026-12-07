@@ -60,11 +60,14 @@ export function AssetsPage() {
   const [selected, setSelected] = useState<NftAsset | null>(null)
   const [salePrice, setSalePrice] = useState("")
   const [registeredPrice, setRegisteredPrice] = useState<string | null>(null)
+  const [checkingOldListing, setCheckingOldListing] = useState(false)
+  const [confirmExpiredListing, setConfirmExpiredListing] = useState(false)
+  const priceRecoveryRef = useRef(0)
   const [notice, setNotice] = useState("")
   const [confirming, setConfirming] = useState(false)
   const [checkingSession, setCheckingSession] = useState(false)
   const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; resume: boolean; expires: number; awaitingProof: boolean; sawUnverified: boolean } | null>(null)
-  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(() => loadAssets(true))
+  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, recoverUnregisteredListing, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(() => loadAssets(true))
 
   const selectedType = searchParams.get("type")
   const filteredAssets = useMemo(
@@ -169,6 +172,9 @@ export function AssetsPage() {
   }, [walletAddress, wallet?.account.chain]);
 
   function openListing(asset: NftAsset) {
+    priceRecoveryRef.current++
+    setCheckingOldListing(false)
+    setConfirmExpiredListing(false)
     if (publishing || confirming) return
     setSelected(asset)
     setMode("sale")
@@ -182,12 +188,38 @@ export function AssetsPage() {
     } catch (cause) { setSalePrice(""); setNotice(cause instanceof Error ? cause.message : "Unable to read listing state.") }
   }
 
+  async function unlockListingPrice(confirmExpired = false) {
+    if(!selected || !wallet || checkingOldListing || publishing) return
+    const id=++priceRecoveryRef.current
+    setCheckingOldListing(true)
+    setNotice("")
+    try {
+      const pending=getPendingListing(wallet.account.address,selected.address)
+      if(!pending) {setRegisteredPrice(null);setConfirmExpiredListing(false);return}
+      const result=await recoverUnregisteredListing(pending,confirmExpired)
+      if(id!==priceRecoveryRef.current)return
+      if(result==="cleared") {
+        setRegisteredPrice(null);setConfirmExpiredListing(false)
+        setNotice(t("Old unregistered request cleared. Enter a new sale price. No transaction was sent.","旧未登记请求已清理，可以输入新的售价。未发起交易。"))
+      } else if(result==="confirm_expired") {
+        setConfirmExpiredListing(true)
+        setNotice(t("No on-chain reservation was found and the previous wallet request has expired. Confirm that the old wallet request was cancelled or failed before clearing it. A new listing may incur a new fee; this check does not prove the old fee was refunded.","未发现链上占用，原钱包请求已过期。请确认旧钱包请求已取消或失败后再清理。重新上架可能产生新费用，此核验不代表旧费用已退回。"))
+      } else if(result==="wait") {
+        setNotice(t("The old wallet request may still be valid. Cancel it in your wallet and retry after ten minutes from the original request.","旧钱包请求可能仍有效。请在钱包取消原请求，并在原请求发起满十分钟后重试。"))
+      } else setNotice(t("The old listing cannot be safely cleared. Its original price and custody recovery are preserved.","无法安全清理原上架记录，保留原售价及托管恢复流程。"))
+    } catch(cause) {if(id===priceRecoveryRef.current)setNotice(cause instanceof Error?cause.message:"Unable to check old listing.")}
+    finally {if(id===priceRecoveryRef.current)setCheckingOldListing(false)}
+  }
+
   const validAmount = (value: string) => /^\d+(\.\d{1,9})?$/.test(value) && Number(value) > 0
 
   const canListSelected = selected?.collection_authorized === true
   const salePriceValid = validAmount(salePrice) && Number(salePrice) <= 1000000000
 
   function closeSale() {
+    priceRecoveryRef.current++
+    setCheckingOldListing(false)
+    setConfirmExpiredListing(false)
     if (publishing) stopListing()
     intentRef.current = null
     setConfirming(false)
@@ -419,9 +451,9 @@ export function AssetsPage() {
                   <GramTokenMark className="h-4 w-4" />
                   <input id="asset-sale-price" autoFocus inputMode="decimal" aria-label={t("Sell price in TON", "出售价格（TON）")} value={salePrice} readOnly={registeredPrice !== null} onChange={(event) => { setSalePrice(event.target.value); setNotice("") }} placeholder="0" className="min-w-0 flex-1 bg-transparent py-3 text-base font-medium text-white outline-none placeholder:text-[#75808d]" />
                 </div>
-                {registeredPrice !== null && <p className="mt-3 text-sm leading-5 text-[#a4b0bc]">{t("An unfinished request exists at " + registeredPrice + " TON. Continue only if you accept this original price. The current contract cannot edit or cancel a pending registration. The registration payment will not be repeated.", "存在售价为 " + registeredPrice + " TON 的未完成请求。仅在接受原售价时继续。当前合约不支持修改或取消待托管登记，不会重复支付登记款。")}</p>}
+                {registeredPrice !== null && <div className="mt-3 space-y-3 text-sm leading-5 text-[#a4b0bc]"><p>{t("An unfinished request exists at " + registeredPrice + " TON. Check the old request to unlock the price if it was not registered on-chain.", "存在售价为 " + registeredPrice + " TON 的未完成请求。若原请求未在链上登记，可核验后解锁售价。")}</p><button type="button" disabled={checkingOldListing||publishing} onClick={()=>void unlockListingPrice(confirmExpiredListing)} className="w-full rounded-lg border border-[#4488cd] px-4 py-2 text-sm font-semibold text-sky-300 disabled:opacity-50">{checkingOldListing?t("Checking old request…","正在核验旧请求…"):confirmExpiredListing?t("Confirm old request cancelled or failed","确认旧请求已取消或失败"):t("Change price","更改价格")}</button></div>}
                 {notice && <p role="alert" className="mt-3 text-sm text-red-300">{notice}</p>}
-                <button type="submit" disabled={!salePriceValid || connecting || verifying || publishing} className="mt-10 flex min-h-[50px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#5197dc] disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" disabled={!salePriceValid || connecting || verifying || publishing || checkingOldListing} className="mt-10 flex min-h-[50px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#5197dc] disabled:cursor-not-allowed disabled:opacity-50">
                   <span>{registeredPrice !== null ? t("Continue at", "按原价继续") : salePriceValid ? t("Sell for", "出售") : t("Sell", "出售")}</span>
                   {salePriceValid && <><GramTokenMark className="h-4 w-4" /><span className="break-all">{salePrice}</span><span className="sr-only">TON</span></>}
                 </button>

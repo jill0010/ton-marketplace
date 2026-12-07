@@ -138,6 +138,38 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     return assets;
   }
 
+  // Explicit recovery of a local registration attempt only. Never discard
+  // an NFT custody request, acknowledged transfer or existing chain listing.
+  async function recoverUnregisteredListing(pending: PendingListing, confirmExpired = false): Promise<"cleared" | "locked" | "confirm_expired" | "wait"> {
+    if(busyRef.current || pending.step!=="registration" || pending.escrowId!=="0" ||
+       pending.transferAttemptedAt!==undefined || pending.transferAcknowledgedAt!==undefined ||
+       !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
+       !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW))return "locked";
+    const requestId=publishRequestRef.current;
+    currentListing(pending,requestId,true);
+    await ensureAnonymousSession();
+    const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{
+      action:"recover-unregistered-listing",product_id:pending.productId,query_id:pending.queryId,
+      wallet_address:pending.sellerWallet,item_address:pending.asset.address,
+      collection_address:pending.asset.collection_address,item_index:pending.asset.item_index,kind:pending.asset.type
+    }});
+    currentListing(pending,requestId,true);
+    if(error||data?.success!==true||data.mayBroadcast!==false)throw Error(t("Unable to check the old listing. No new transaction was requested.","暂时无法查询旧上架请求，未发起新交易。"));
+    if(data.no_reservation!==true)return "locked";
+    // If IDs are still current, the old external wallet request must have
+    // expired (five-minute validity plus five-minute observation margin).
+    // Even then absence is not a receipt of refund: require explicit consent.
+    if(data.identifiers_superseded!==true){
+      if(data.same_identifiers!==true)return "locked";
+      if(typeof pending.publishAttemptedAt!=="number"||!Number.isFinite(pending.publishAttemptedAt)||
+         Date.now()-pending.publishAttemptedAt<600000)return "wait";
+      if(!confirmExpired)return "confirm_expired";
+    }
+    currentListing(pending,requestId,true);
+    persistPendingListing(null,pending);
+    return "cleared";
+  }
+
   async function handlePublish(selectedAsset: ListingNftAsset, price: string, description = "") {
     if (!isWalletVerified || !walletVerification || busyRef.current) return;
     if (!/^\d+(\.\d{1,9})?$/.test(price.trim()) || Number(price) <= 0 || Number(price) > 1000000000) { setPublishError(t("Invalid sale price.", "出售价格无效。")); return; }
@@ -436,5 +468,5 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
 
   function stopListing() { stopRequestedRef.current = true; }
 
-  return { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing };
+  return { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, getPendingListing, getRecoverableAssets, recoverUnregisteredListing, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing };
 }

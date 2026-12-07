@@ -274,6 +274,7 @@ async function runGetMethod(
   address: string,
   method: string,
   stack: unknown[] = [],
+  optionalNullAsZero = false,
 ): Promise<bigint> {
   const apiKey = (Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY"));
   if (!apiKey) {
@@ -308,6 +309,7 @@ async function runGetMethod(
     throw new Error("TONCENTER getter returned an unexpected stack");
   }
 
+  if (optionalNullAsZero && stackItemTag(values[0])?.toLowerCase().replace("tvm.", "") === "null") return 0n;
   return parseNumericStackValue(values[0]);
 }
 
@@ -478,6 +480,40 @@ Deno.serve(async (request: Request) => {
         collection_ready: await collectionReady(body.collection_address, body.kind),
         chain_version: "v3-mainnet",
       });
+    }
+
+    if (body.action === "recover-unregistered-listing") {
+      // Read-only. Never infer absence from an RPC failure or an elapsed timer.
+      // A real pending chain registration remains immutable and is preserved.
+      const config=listingConfiguration(body);
+      if(typeof body.product_id!=="string"||!/^\d{1,20}$/.test(body.product_id)||
+         typeof body.query_id!=="string"||!/^\d{1,20}$/.test(body.query_id)||
+         typeof body.item_address!=="string"||typeof body.item_index!=="string"||
+         typeof body.wallet_address!=="string"||typeof body.collection_address!=="string") {
+        return jsonResponse({success:false,error:"Invalid recovery identity"},400);
+      }
+      const id=BigInt(body.product_id),query=BigInt(body.query_id),item=Address.parse(body.item_address);
+      if(id<=0n||query<=0n||id>UINT64_MAX||query>UINT64_MAX||item.workChain!==0)return jsonResponse({success:false,error:"Invalid recovery identity"},400);
+      const arg=beginCell().storeAddress(item).endCell().toBoc().toString("base64");
+      const [nextProduct,nextQuery,assetProduct,escrowId,ownerMatches]=await Promise.all([
+        runGetMethod(config.marketplace,"nextProductIdV2"),
+        runGetMethod(config.marketplace,"nextQueryIdV2"),
+        runGetMethod(config.marketplace,"assetProductIdV2",[["tvm.Slice",arg]],true),
+        runGetMethod(config.escrow,"escrowIdForQueryV2",[["num","0x"+query.toString(16)]]),
+        selectedNftReady(body),
+      ]);
+      let oldEscrowMatches=false;
+      if(escrowId!==0n){
+        const record=parseEscrowRecord(await runGetMethodCell(config.escrow,"escrowRecordV2",[["num","0x"+escrowId.toString(16)]]));
+        // A query reused by an unrelated NFT must not block recovery.
+        oldEscrowMatches=record.nftItem===item.toRawString();
+      }
+      const noReservation=assetProduct===0n&&!oldEscrowMatches&&ownerMatches;
+      const superseded=nextProduct>id||nextQuery>query;
+      const sameIdentifiers=nextProduct===id&&nextQuery===query;
+      return jsonResponse({success:true,no_reservation:noReservation,identifiers_superseded:superseded,
+        same_identifiers:sameIdentifiers,asset_product_id:assetProduct.toString(),
+        old_escrow_matches:oldEscrowMatches,owner_matches:ownerMatches,mayBroadcast:false});
     }
 
     if (body.action === "escrow-registration") {
