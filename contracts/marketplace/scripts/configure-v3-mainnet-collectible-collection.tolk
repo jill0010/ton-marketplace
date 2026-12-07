@@ -32,13 +32,13 @@ fun main() {
     val init: ContractState = { code: code, data: beginCell().storeRef(cfg).storeUint(0, 1).endCell() };
     assert (AutoDeployAddress { workchain: 0, stateInit: init }.calculateAddress() == item) throw 402;
     if (step == 1) {
-        val tx = escrow.sendSetCollectionStatusV2(admin, collection, 2, { value: grams("0.05") });
+        val tx = escrow.sendSetCollectionStatusV2(admin.address, collection, 2, { value: grams("0.05") });
         tx.waitForTrace();
     } else if (step == 2) {
-        val tx = escrow.sendSetCollectionItemCodeV2(admin, collection, kind as uint8, code, { value: grams("0.05") });
+        val tx = escrow.sendSetCollectionItemCodeV2(admin.address, collection, kind as uint8, code, { value: grams("0.05") });
         tx.waitForTrace();
     } else {
-        val tx = escrow.sendSetCollectionStatusV2(admin, collection, 1, { value: grams("0.05") });
+        val tx = escrow.sendSetCollectionStatusV2(admin.address, collection, 1, { value: grams("0.05") });
         tx.waitForTrace();
     }
     println("Configuration step submitted; independent storage confirmation required.");

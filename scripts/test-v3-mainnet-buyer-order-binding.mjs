@@ -320,5 +320,19 @@ test("S10 public listing and publication both require all existing coordinated r
  for(const check of ["SELLER_WALLET_MISMATCH","COLLECTION_NOT_APPROVED","ESCROW_NOT_CONFIRMED",
   "ESCROW_RECORD_MISMATCH","NFT_NOT_IN_ESCROW","NFT_ITEM_CODE_NOT_APPROVED"])
   assert.ok(pub.includes(check),check);
- assert.match(pub,/if \(kind !== 1 && kind !== 3\)/);
+ // The supported asset set now includes official collectible numbers.
+ // Keep all coordinated flags and custody checks above; enforce the exact
+ // three-kind mapping, the number collection pin and item-code policy.
+ assert.match(pub,/const kindMap: Record<string, number> = \{ username: 1, phone_number: 2, gift: 3 \}/);
+ assert.match(pub,/if \(!kind\) return reply\(\{ success: false, error: "Unsupported Telegram NFT type" \}, 400, origin\)/);
+ assert.match(pub,/assetType === "phone_number" && collection\.toRawString\(\) !== "0:0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2"/);
+ assert.match(pub,/phone_number: new Set\(\["5b092991650fbc48b3288b08acc7677b22e4c25d48458c56d2a17f23e806b6b4"\]\)/);
+ assert.match(pub,/APPROVED_ITEM_CODE_HASHES\[assetType\]\?\.has\(itemCodeHash\)/);
+ assert.match(state,/collection_ready: await collectionReady\(body\.collection_address, body\.kind\)/);
+ const hook=readFileSync(new URL("../src/hooks/useNftListing.ts",import.meta.url),"utf8");
+ assert.match(hook,/selectedAsset\.type === "phone_number" \? MarketplaceV2AssetKind\.PhoneNumber/);
+ const gate=hook.indexOf("if (state.collection_ready !== true)");
+ const wallet=hook.indexOf("tonConnectUI.sendTransaction(",gate);
+ const pending=hook.indexOf("persistPendingListing(pending)",gate);
+ assert.ok(gate>=0&&pending>gate&&wallet>pending,"Collection readiness must precede the listing wallet request");
 });
