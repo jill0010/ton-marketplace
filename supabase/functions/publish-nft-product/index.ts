@@ -371,10 +371,15 @@ Deno.serve(async (req: Request) => {
       if(identityError||!Array.isArray(identities)||identities.length!==1)return reply({success:false,error:"Verify the seller wallet before delisting."},403,origin);
       const identity=identities[0],expires=Date.parse(identity.proof_expires_at);
       if(identity.network!=="-239"||!Number.isFinite(expires)||expires<=Date.now()||requireAddress(identity.wallet_address,"verified wallet").toRawString()!==seller)return reply({success:false,error:"Seller wallet verification required."},403,origin);
-      const {data:row,error:rowError}=await admin.from("products").select("id,status,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index,marketplace_contract_address,marketplace_product_id,marketplace_query_id,escrow_id,price,type").eq("id",body.product_uuid).maybeSingle();
+      const {data:row,error:rowError}=await admin.from("products").select("id,status,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,price::text,type").eq("id",body.product_uuid).maybeSingle();
       if(rowError)throw rowError;
       const market=Address.parse(marketplaceValue).toRawString(),escrow=Address.parse(escrowValue).toRawString();
       if(!row||row.delivery_mode!=="escrow"||row.seller_wallet_raw!==seller||row.marketplace_contract_address!==market||!["listed","delisted"].includes(row.status))return reply({success:false,error:"Only the original seller can delist this NFT."},403,origin);
+      // PostgREST numeric JSON values otherwise round uint256 in JavaScript.
+      // Reject unexpected numeric types instead of silently losing precision.
+      if(typeof row.item_index!=="string"||!/^\d{1,78}$/.test(row.item_index)||BigInt(row.item_index)>=(1n<<256n)||
+         [row.marketplace_product_id,row.marketplace_query_id,row.escrow_id,row.price].some(v=>typeof v!=="string"))
+        return reply({success:false,code:"DELIST_EXACT_FIELDS_REQUIRED",error:"Exact listing fields unavailable."},503,origin);
       const id=parseUint64(row.marketplace_product_id,"product_id"),escrowId=parseUint64(row.escrow_id,"escrow_id"),queryId=parseUint64(row.marketplace_query_id,"query_id");
       const nft=requireAddress(row.nft_item_address,"NFT").toRawString(),collection=requireAddress(row.collection_address,"collection").toRawString();
       const arg=(v:bigint)=>[["num","0x"+v.toString(16)]];
@@ -384,7 +389,7 @@ Deno.serve(async (req: Request) => {
         runGetMethod(market,"orderIdForProductV2",arg(id),true),
       ]);
       const kind=({username:1,phone_number:2,gift:3} as Record<string,number>)[row.type];
-      if(orderId!==0n||product.id!==id||product.seller!==seller||product.nftItem!==nft||product.escrowId!==escrowId||product.queryId!==queryId||product.price!==toNano(String(row.price))||product.collection!==collection||product.itemIndex!==BigInt(row.item_index)||product.kind!==kind||record.escrowId!==escrowId||record.productId!==id||record.seller!==seller||record.nftItem!==nft||record.queryId!==queryId||record.collection!==collection||record.itemIndex!==product.itemIndex||record.kind!==kind)return reply({success:false,error:"Listing binding changed or a buyer order exists."},409,origin);
+      if(orderId!==0n||product.id!==id||product.seller!==seller||product.nftItem!==nft||product.escrowId!==escrowId||product.queryId!==queryId||product.price!==toNano(String(row.price))||product.collection!==collection||product.itemIndex!==BigInt(row.item_index)||product.kind!==kind||record.escrowId!==escrowId||record.productId!==id||record.seller!==seller||record.nftItem!==nft||record.queryId!==queryId||record.collection!==collection||record.itemIndex!==product.itemIndex||record.kind!==kind)return reply({success:false,code:"DELIST_BINDING_MISMATCH",error:"Listing binding changed or a buyer order exists."},409,origin);
       const key=Deno.env.get("TONAPI_API_KEY");
       const getterResponse=await fetch("https://tonapi.io/v2/blockchain/accounts/"+encodeURIComponent(nft)+"/methods/get_nft_data",{headers:key?{Authorization:"Bearer "+key}:{},redirect:"error",signal:AbortSignal.timeout(12000)});
       if(!getterResponse.ok)throw Error("Unable to confirm NFT owner");

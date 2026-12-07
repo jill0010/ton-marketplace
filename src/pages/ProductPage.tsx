@@ -1329,7 +1329,7 @@ export function ProductPage() {
     const epoch=v3ObservationEpoch.current;
     const current=()=>epoch===v3ObservationEpoch.current&&tonConnectUI.wallet?.account.chain==="-239"&&Address.parse(tonConnectUI.wallet.account.address).toRawString()===seller;
     delistInFlight.current=true;
-    setDelistBusy(true);
+    if(send)setDelistBusy(true);
     try{
       if(!isWalletVerified){
         if(send){setDelistMessage(t("Verify your seller wallet, then select Delist again.","请验证卖家钱包后再次点击下架。"));await connectAndVerifyWallet();}
@@ -1338,7 +1338,12 @@ export function ProductPage() {
       await ensureAnonymousSession();
       const {data,error}=await anonymousSupabase.functions.invoke("publish-nft-product",{body:{action:"seller-delist-status",product_uuid:productUuid,wallet_address:seller}});
       if(!current())return;
-      if(error||data?.success!==true||data.mayBroadcast!==false)throw Error(t("Unable to verify the seller and NFT return status. No new transaction was sent.","暂时无法核验卖家及 NFT 退回状态，未发起新交易。"));
+      if(error||data?.success!==true||data.mayBroadcast!==false){
+        // Surface failures on deliberate action or an outstanding return,
+        // not during ordinary background reads of an untouched listing.
+        if(send||localStorage.getItem(key)!==null)throw Error(t("Unable to verify the seller and NFT return status. No new transaction was sent.","暂时无法核验卖家及 NFT 退回状态，未发起新交易。"));
+        return;
+      }
       if(data.delisted===true){
         localStorage.removeItem(key);
         invalidateListedProductsCache();
@@ -1353,6 +1358,7 @@ export function ProductPage() {
         return;
       }
       if(!send)return;
+      setDelistMessage("");
       if(data.can_cancel!==true||String(data.product_id)!==String(product.marketplaceProductId)||
          !product.marketplaceContractAddress||!Address.parse(data.marketplace_address).equals(Address.parse(product.marketplaceContractAddress))||
          !Address.parse(data.marketplace_address).equals(Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"))||
@@ -1384,13 +1390,14 @@ export function ProductPage() {
     if(!isSeller||!product||product.deliveryMode!=="escrow")return;
     const key=delistKey();
     if(!key)return;
-    // Restore pending requests after reload, and reconcile external
-    // cancellation while this seller's page remains open.
-    try{if(localStorage.getItem(key)!==null)setDelistPending(true)}catch{/* optional */}
+    // Poll only while a return is pending; leave untouched listings idle.
+    let pending=delistPending;
+    try{if(localStorage.getItem(key)!==null){pending=true;setDelistPending(true)}}catch{/* optional */}
+    if(!pending)return;
     void delistWatchRef.current();
     const poll=window.setInterval(()=>{if(!document.hidden)void delistWatchRef.current()},15000);
     return ()=>window.clearInterval(poll);
-  },[id,product?.id,isSeller,isWalletVerified,walletAddress]);
+  },[id,product?.id,isSeller,isWalletVerified,walletAddress,delistPending]);
 
   async function readV3TestnetOrderStatus() {
     if (v3OrderBusy || !product) return

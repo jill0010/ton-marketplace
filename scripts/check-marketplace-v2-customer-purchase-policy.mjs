@@ -12,7 +12,20 @@ const stateFunction = await readFile(
 );
 
 const delistFunction = await readFile(path.join(root,"supabase/functions/publish-nft-product/index.ts"),"utf8");
+const exactIndex = "78531568021519672347004675612848723867291988260897347665098621449652078271102";
 const checks = [
+  {
+    name: "seller delist preserves exact uint256 and uint64 database fields",
+    pass: BigInt(Number(exactIndex)) !== BigInt(exactIndex) &&
+      /item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,price::text/.test(delistFunction) &&
+      /typeof row\.item_index!=="string"/.test(delistFunction) &&
+      /product\.itemIndex!==BigInt\(row\.item_index\)/.test(delistFunction),
+  },
+  {
+    name: "untouched seller listings do not poll return status or block the Delist button",
+    pass: /if\(!pending\)return;\s*void delistWatchRef\.current\(\)/.test(productPage) &&
+      /if\(send\)setDelistBusy\(true\)/.test(productPage),
+  },
   {
     name: "production purchase uses one customer button; seller cannot buy own listing",
     pass: /product\.status==="listed" && \(isSeller \?/.test(productPage) &&
