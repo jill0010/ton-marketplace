@@ -43,6 +43,8 @@ struct MarketplaceReserveStorageV3 {
     assetListings: map<address, uint64>
     queryToProduct: map<uint64, uint64>
     purchaseStorage: Cell<MarketplaceReservePurchaseStorageV3>
+    // V4 replacement StateInit only; not compatible with existing V3 data.
+    feeBpsV4: uint16 = 300
 }
 
 fun MarketplaceReserveStorageV3.load(): MarketplaceReserveStorageV3 {
@@ -75,6 +77,7 @@ type MarketplaceReserveMessageV3 =
     | PublishProductV2
     | CancelProductV2
     | ChangeListingPriceV4
+    | SetMarketplaceFeeV4
     | CancelPendingListingV4
     | PendingEscrowCancelledV4
     | EscrowDepositedV2
@@ -316,6 +319,15 @@ fun onInternalMessage(in: InMessage) {
             storage.save();
         }
 
+        SetMarketplaceFeeV4 => {
+            var storage = MarketplaceReserveStorageV3.load();
+            assert (in.senderAddress == storage.owner) throw ErrorsV2.NotOwner;
+            assert (in.valueCoins >= grams("0.02")) throw ErrorsV2.InvalidRelease;
+            assert (msg.newFeeBps <= 500 && msg.expectedFeeBps == storage.feeBpsV4) throw ErrorsV2.InvalidRelease;
+            storage.feeBpsV4 = msg.newFeeBps;
+            storage.save();
+        }
+
         BuyProductV2 => {
             var storage = lazy MarketplaceReserveStorageV3.load();
             var purchase = storage.purchaseStorage.load();
@@ -384,7 +396,9 @@ fun onInternalMessage(in: InMessage) {
                 !orderStorage.paymentQueryToOrder.get(buyerRefundQueryId).isFound
             ) throw ErrorsV2.InvalidPurchase;
 
-            val amounts = calculateSettlementAmounts(product.price);
+            val feeBps = storage.feeBpsV4;
+            assert (feeBps <= 500) throw ErrorsV2.InvalidPurchase;
+            val amounts = calculateSettlementAmountsV4(product.price, feeBps);
             val productExtra = product.extra.load();
             val operations = MarketplaceV2OrderOperations {
                 paymentQueryId: msg.queryId,
@@ -410,7 +424,7 @@ fun onInternalMessage(in: InMessage) {
                 }.toCell(),
                 settlement: MarketplaceV2OrderSettlement {
                     gross: amounts.gross,
-                    feeBps: 300,
+                    feeBps,
                     feeRoundingVersion: 1,
                     platformFee: amounts.platformFee,
                     sellerProceeds: amounts.sellerAmount,
@@ -666,17 +680,20 @@ fun onInternalMessage(in: InMessage) {
             });
             sellerTransfer.send(SEND_MODE_PAY_FEES_SEPARATELY);
 
-            val platformTransfer = createMessage({
-                bounce: BounceMode.RichBounce,
-                value: platformPayout.amount,
-                dest: platformPayout.beneficiary,
-                body: PlatformPayoutV2 {
-                    orderId: order.id,
-                    operationId: platformPayout.operationId,
-                    queryId: platformPayout.queryId,
-                },
-            });
-            platformTransfer.send(SEND_MODE_PAY_FEES_SEPARATELY);
+            // A zero-valued liability is satisfied without creating a transfer.
+            if (platformPayout.amount > 0) {
+                val platformTransfer = createMessage({
+                    bounce: BounceMode.RichBounce,
+                    value: platformPayout.amount,
+                    dest: platformPayout.beneficiary,
+                    body: PlatformPayoutV2 {
+                        orderId: order.id,
+                        operationId: platformPayout.operationId,
+                        queryId: platformPayout.queryId,
+                    },
+                });
+                platformTransfer.send(SEND_MODE_PAY_FEES_SEPARATELY);
+            }
 
             // The per-order reserve is released only after the Escrow confirms
             // NFT delivery and the marketplace has committed both payout liabilities.
@@ -1771,3 +1788,5 @@ get fun listingHasOrderV4(productId: uint64): bool {
     val orders = purchase.orders.load();
     return orders.productToOrder.get(productId).isFound;
 }
+
+get fun marketplaceFeeBpsV4(): uint16 { return MarketplaceReserveStorageV3.load().feeBpsV4; }

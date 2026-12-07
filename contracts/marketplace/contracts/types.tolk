@@ -621,6 +621,15 @@ fun calculateSettlementAmounts(gross: coins): SettlementAmounts {
     };
 }
 
+// V4 preserves exact floor rounding and principal conservation.
+fun calculateSettlementAmountsV4(gross: coins, feeBps: uint16): SettlementAmounts {
+    assert (feeBps <= 500) throw ErrorsV2.InvalidPurchase;
+    val fee = (gross / 10000) * feeBps + (gross % 10000) * feeBps / 10000;
+    return SettlementAmounts {
+        gross: gross, platformFee: fee, sellerAmount: gross - fee,
+    };
+}
+
 // Isolated Marketplace V2 purchase, escrow delivery, payout and refund protocol.
 struct PublishProductV2Extra {
     itemIndex: uint256
@@ -647,6 +656,11 @@ struct (0x71b00012) CancelProductV2 {
 
 
  // V4 candidate listing management ABI. Existing V3 addresses do not implement it.
+struct (0x71b00206) SetMarketplaceFeeV4 {
+    expectedFeeBps: uint16
+    newFeeBps: uint16
+}
+
 struct (0x71b00201) ChangeListingPriceV4 {
     productId: uint64
     expectedPrice: coins

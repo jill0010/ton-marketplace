@@ -428,7 +428,7 @@ async function sellerV4State(body: Record<string, unknown>) {
   });
 }
 
-async function readV4AddressGetter(address: string, method: "escrowV2" | "marketplace"): Promise<Address> {
+async function readV4AddressGetter(address: string, method: "escrowV2" | "marketplace" | "ownerV2"): Promise<Address> {
   const key = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
   if (!key) throw new Error("TONCENTER server configuration unavailable");
   const response = await fetch(TONCENTER_RUN_GET_URL, {
@@ -458,6 +458,23 @@ Deno.serve(async (request: Request) => {
     const body = await request.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return jsonResponse({ error: "Invalid request body" }, 400);
+    }
+
+    if (body.action === "fee-settings-v4") {
+      if (Deno.env.get("V4_FEE_MANAGEMENT_RELEASE_APPROVED") !== "true") {
+        return jsonResponse({success: false, error: "V4 fee management not released"}, 403);
+      }
+      const market = Address.parse(Deno.env.get("V4_MAINNET_MARKETPLACE_ADDRESS") ?? "");
+      if (market.workChain !== 0 || market.equals(V3_MAINNET_MARKETPLACE) || market.equals(V3_MAINNET_ESCROW)) throw new Error("Invalid V4 deployment");
+      const [version, fee, owner] = await Promise.all([
+        runGetMethod(market.toRawString(), "listingLifecycleVersionV4"),
+        runGetMethod(market.toRawString(), "marketplaceFeeBpsV4"),
+        readV4AddressGetter(market.toRawString(), "ownerV2"),
+      ]);
+      if (version !== 4n || fee < 0n || fee > 500n) throw new Error("Invalid V4 fee settings");
+      return jsonResponse({success: true, network: "mainnet", chain_version: "v4",
+        marketplace_address: market.toRawString(), owner: owner.toRawString(),
+        fee_bps: Number(fee), observed_at: new Date().toISOString()});
     }
 
     if (body.action === "seller-listing-v4") return await sellerV4State(body);

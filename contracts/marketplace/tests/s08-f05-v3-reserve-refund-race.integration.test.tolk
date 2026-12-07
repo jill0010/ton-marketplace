@@ -443,3 +443,47 @@ get fun `test V3 authenticated delivery releases NFT index and permits new owner
     }))).toHaveFailedTx({to: market.address, exitCode: 214});
     expect(market.assetProductIdV2(nft)!!).toEqual(productId);
 }
+
+get fun `test V4 fee owner bounds and order snapshot including zero platform payout`() {
+    val (market, owner, seller, escrow, buyer, nft, _) = setupF05V3Race(true);
+    expect(net.runGetMethod<int>(market.address, "marketplaceFeeBpsV4", [])).toEqual(300);
+    expect(net.send(seller, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: SetMarketplaceFeeV4 {expectedFeeBps: 300, newFeeBps: 0},
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.NotOwner});
+    expect(net.send(owner, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: SetMarketplaceFeeV4 {expectedFeeBps: 300, newFeeBps: 501},
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.InvalidRelease});
+    expect(net.send(owner, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: SetMarketplaceFeeV4 {expectedFeeBps: 300, newFeeBps: 0},
+    }))).toHaveSuccessfulTx({to: market.address});
+    expect(market.sendBuyProductV2(buyer, 1, grams("4"), 1001, testing.getNow()+600, {value: grams("4.2")})).toHaveSuccessfulTx({to: market.address});
+    val order = market.orderV2(1)!!;
+    val settlement = order.extra.load().settlement.load();
+    expect(settlement.feeBps).toEqual(0);
+    expect(settlement.platformFee).toEqual(0);
+    expect(settlement.sellerProceeds).toEqual(grams("4"));
+    expect(net.send(owner, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: SetMarketplaceFeeV4 {expectedFeeBps: 0, newFeeBps: 500},
+    }))).toHaveSuccessfulTx({to: market.address});
+    expect(net.runGetMethod<int>(market.address, "marketplaceFeeBpsV4", [])).toEqual(500);
+    expect(net.send(owner, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: SetMarketplaceFeeV4 {expectedFeeBps: 0, newFeeBps: 300},
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.InvalidRelease});
+    expect(market.orderV2(1)!!.extra.load().settlement.load().feeBps).toEqual(0);
+    val op = order.extra.load().operations.load();
+    val delivered = net.send(escrow, createMessage({
+        bounce: BounceMode.Only256BitsOfBody, value: grams("0.03"), dest: market.address,
+        body: EscrowReleasedV2 {orderId: 1, productId: 1, escrowId: 1, queryId: op.releaseQueryId, nftItem: nft, buyer},
+    }));
+    expect(delivered).toHaveSuccessfulTx({to: market.address});
+    expect(delivered.findTransaction({from:market.address, to:testing.treasury("f05V3RaceTreasury").address}) == null).toEqual(true);
+    expect(market.payoutV2(op.platformPayoutOperationId)!!.amount).toEqual(0);
+    expect(market.payoutV2(op.platformPayoutOperationId)!!.status).toEqual(2);
+    expect(calculateSettlementAmountsV4(grams("100"), 500).platformFee).toEqual(grams("5"));
+    expect(calculateSettlementAmountsV4(101, 500).platformFee).toEqual(5);
+}

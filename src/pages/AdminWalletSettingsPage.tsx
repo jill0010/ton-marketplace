@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Address, toNano } from "@ton/core"
 import { useTonAddress, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
 import { supabase } from "../lib/supabase"
+import { AdminV4FeeSettings } from "../components/AdminV4FeeSettings"
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78"
 
@@ -184,6 +185,8 @@ export function AdminWalletSettingsPage() {
         <h1 className="mt-2 text-2xl font-semibold text-white sm:text-3xl">商城托管钱包</h1>
         <p className="mt-2 text-sm text-zinc-400">管理商城公开钱包地址、平台手续费金库，并为托管钱包充值主网 GRAM。</p>
       </header>
+
+      <AdminV4FeeSettings />
 
       <section className="space-y-4 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-4">
         <h2 className="font-semibold text-amber-200">私钥安全说明</h2>

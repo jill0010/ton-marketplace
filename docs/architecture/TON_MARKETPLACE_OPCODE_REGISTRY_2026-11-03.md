@@ -222,3 +222,5 @@ Requires confirmed funding status and at least 0.01 TON newly attached operation
 | `0x71b00203` | `CancelPendingEscrowV4` | Marketplace → Escrow | Candidate |
 | `0x71b00204` | `PendingEscrowCancelledV4` | Escrow → Marketplace | Candidate |
 | `0x71b00205` | `RecoverLateListingDepositV4` | Seller → Escrow | Candidate |
+
+| `0x71b00206` | `SetMarketplaceFeeV4` | Owner → Marketplace | Candidate |
