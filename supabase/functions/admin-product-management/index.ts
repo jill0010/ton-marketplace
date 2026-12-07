@@ -36,12 +36,12 @@ Deno.serve(async req=>{
    return reply({success:true,counts:results.map(r=>r.count),v4Binding:!!getV4MainnetBinding(),v4Released:v4MainnetReleaseReady(k=>Deno.env.get(k)),observedAt:new Date().toISOString()});
   }
   if(body.action==="list"){
-   const search=typeof body.search==="string"?body.search.trim():"",category=body.category??"all",status=body.status??"all",page=Number(body.page??0),size=30;
+   const search:string=typeof body.search==="string"?body.search.trim():"",category=body.category??"all",status=body.status??"all",page=Number(body.page??0),size=30;
    if(search.length>120||!["all","username","number","gift"].includes(category)||!["all","listed","delisted","draft","sold"].includes(status)||!Number.isSafeInteger(page)||page<0||page>100000)return reply({success:false,error:"筛选条件无效"},400);
    let q=db.from("products").select(FIELDS,{count:"exact"}).order("created_at",{ascending:false}).order("id",{ascending:true});
    if(category==="number")q=q.in("type",["phone_number","number"]);else if(category!=="all")q=q.eq("type",category);
    if(status!=="all")q=q.eq("status",status);
-   if(search){if(UUID.test(search))q=q.eq("id",search);else if(/^(?:0:[0-9a-f]{64}|[EU]Q[A-Za-z0-9_-]{46})$/i.test(search))q=q.eq("nft_item_address",search);else q=q.ilike("name","%"+search.replace(/[%_\\]/g,c=>"\\"+c)+"%");}
+   if(search){if(UUID.test(search))q=q.eq("id",search);else if(/^(?:0:[0-9a-f]{64}|[EU]Q[A-Za-z0-9_-]{46})$/i.test(search))q=q.eq("nft_item_address",search);else q=q.ilike("name","%"+search.replace(/[%_\\]/g,(c:string)=>"\\"+c)+"%");}
    const {data,error,count}=await q.range(page*size,page*size+size-1);
    if(error||count===null)throw Error("Product query failed");
    return reply({success:true,products:data??[],total:count,page,pageSize:size});
