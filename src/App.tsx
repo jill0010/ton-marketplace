@@ -16,6 +16,7 @@ const MyBidsPage = lazy(() => import("./pages/MyBidsPage").then((module) => ({ d
 const MyProfilePage = lazy(() => import("./pages/MyProfilePage").then((module) => ({ default: module.MyProfilePage })))
 const ActiveSessionsPage = lazy(() => import("./pages/ActiveSessionsPage").then((module) => ({ default: module.ActiveSessionsPage })))
 const ProductPage = lazy(() => import("./pages/ProductPage").then((module) => ({ default: module.ProductPage })))
+const AdminDashboardPage = lazy(() => import("./pages/AdminDashboardPage").then(module => ({default:module.AdminDashboardPage})))
 const ProductAdminPage = lazy(() => import("./pages/ProductAdminPage").then((module) => ({ default: module.ProductAdminPage })))
 const ProductManagePage = lazy(() => import("./pages/ProductManagePage").then((module) => ({ default: module.ProductManagePage })))
 const ManualProductOrdersAdminPage = lazy(() => import("./pages/ManualProductOrdersAdminPage").then((module) => ({ default: module.ManualProductOrdersAdminPage })))
@@ -61,7 +62,7 @@ export default function App() {
             }
           >
             <Routes>
-              <Route path="/admin" element={<Navigate to="/admin/products" replace />} />
+              <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/admin/reset-password" element={<AdminResetPasswordPage />} />
 
@@ -78,7 +79,9 @@ export default function App() {
                 <Route path="/product/:id" element={<ProductPage />} />
                 <Route path="/publish" element={<RouteErrorBoundary><PublishPage /></RouteErrorBoundary>} />
 
-                <Route element={<AdminRoute />}>
+              </Route>
+              <Route element={<AdminRoute />}>
+                  <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
                   <Route path="/admin/products" element={<ProductAdminPage />} />
                   <Route path="/admin/manage-products" element={<ProductManagePage />} />
                   <Route path="/admin/product-orders" element={<ManualProductOrdersAdminPage />} />
@@ -87,7 +90,6 @@ export default function App() {
                   <Route path="/admin/premium-pricing" element={<PremiumPricingAdminPage />} />
                   <Route path="/admin/premium-orders" element={<PremiumOrdersAdminPage />} />
                   <Route path="/admin/wallet-settings" element={<AdminWalletSettingsPage />} />
-                </Route>
               </Route>
             </Routes>
           </Suspense>

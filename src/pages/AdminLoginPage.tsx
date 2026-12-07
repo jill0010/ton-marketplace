@@ -36,7 +36,7 @@ export function AdminLoginPage() {
         throw new Error("当前账号没有管理员权限。")
       }
 
-      navigate("/admin/products", { replace: true })
+      navigate("/admin/dashboard", { replace: true })
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "登录失败，请稍后重试。",

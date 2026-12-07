@@ -437,7 +437,7 @@ export function ProductAdminPage() {
           </p>
         </div>
         <a href="/admin/manage-products" className="rounded-full border border-green-400/40 px-4 py-2 text-sm font-medium text-green-300 hover:bg-green-400/10">
-          下架商品
+          商品管理
         </a>
       </header>
 
