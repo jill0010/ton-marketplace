@@ -589,6 +589,8 @@ async function v4CheckoutPreview(body:Record<string,unknown>) {
 }
 
 async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
+  const walletRequested=body.request_wallet===true;
+  if(walletRequested&&(Deno.env.get("V4_WALLET_CHECKOUT_APPROVED")!=="true"||Deno.env.get("V4_ORDER_INDEX_RELEASE_APPROVED")!=="true")) return jsonResponse({success:false,error:"V4 wallet checkout not released"},403);
   if(Deno.env.get("V4_PURCHASE_INTENT_APPROVED")!=="true"||Deno.env.get("V4_CUSTOMER_PURCHASE_RELEASE_APPROVED")!=="true"||Deno.env.get("V4_SETTLEMENT_RELEASE_APPROVED")!=="true")
     return jsonResponse({success:false,error:"V4 purchase registration is not released"},403);
   if(typeof body.product_uuid!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.product_uuid)||
@@ -631,10 +633,24 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
     .eq("requester_id",requester).eq("marketplace_raw",m).eq("catalog_product_id",row.id).eq("buyer_wallet_raw",buyer)
     .order("created_at",{ascending:false}).limit(2);
   if(priorError)throw Error("Previous purchase lookup unavailable");
-  function result(intentId:string,queryId:string,deadline:number){
+  async function result(intentId:string,queryId:string,deadline:number){
+    if(walletRequested){
+      if(body.expected_fee_bps!==Number(fee))throw Error("Fee quote changed; refresh before payment");
+      if(deadline<=Math.floor(Date.now()/1000)+30)throw Error("V4 purchase intent expired");
+      // A conditional UPDATE claims at most one wallet prompt across tabs
+      // and retries. Neither this claim nor a wallet acknowledgement proves payment.
+      const claimed=await admin.from("marketplace_v3_mainnet_purchase_intents")
+        .update({wallet_requested_at:new Date().toISOString()})
+        .eq("id",intentId).eq("network_global_id",-239).eq("marketplace_raw",m)
+        .eq("requester_id",requester).eq("buyer_wallet_raw",buyer).eq("catalog_product_id",row.id)
+        .eq("chain_product_id",chain.product_id).eq("price_nano",chain.price_nano)
+        .eq("payment_query_id",queryId).eq("deadline_seconds",deadline)
+        .eq("state","prepared").is("wallet_requested_at",null).select("id");
+      if(claimed.error||claimed.data?.length!==1)throw Error("Wallet request already claimed or unavailable; do not repeat payment");
+    }
     return jsonResponse({success:true,network:"mainnet",chain_version:"v4",marketplace_address:m,product_uuid:row.id,
       product_id:chain.product_id,buyer_wallet_raw:buyer,intent_id:intentId,query_id:queryId,deadline_seconds:deadline,
-      ...amounts,maySign:false,mayBroadcast:false});
+      ...amounts,wallet_request_claimed:walletRequested,maySign:false,mayBroadcast:false});
   }
   if(prior?.length){
     const old=prior[0];

@@ -40,3 +40,17 @@ test("V4 new listing route never mixes deployments and keeps legacy pending rout
  assert.throws(()=>listingRoute(a(1),v3e,a(1),a(2)));
  assert.throws(()=>listingRoute(a(1),a(2),undefined,undefined));
 });
+
+import {buildV4WalletPurchase} from "../src/lib/marketplaceV4Purchase.ts";
+test("V4 wallet purchase uses exact registered query, fee quote and principal plus reserve",()=>{
+ const productUuid="11111111-1111-4111-8111-111111111111",intent="22222222-2222-4222-8222-222222222222";
+ const quote={product_id:"3",grossNano:"1000000000",reserveNano:"200000000",totalNano:"1200000000",feeBps:0,platformFeeNano:"0",sellerProceedsNano:"1000000000"};
+ const response={...quote,success:true,chain_version:"v4",network:"mainnet",wallet_request_claimed:true,maySign:false,mayBroadcast:false,marketplace_address:a(1),buyer_wallet_raw:a(4),product_uuid:productUuid,intent_id:intent,query_id:"999",deadline_seconds:1300};
+ const input={response,quote,productUuid,marketplace:a(1),escrow:a(2),wallet:a(4),chain:"-239",now:1000};
+ const tx=buildV4WalletPurchase(input);
+ assert.equal(tx.messages[0].amount,"1200000000");assert.equal(tx.from,a(4));assert.equal(tx.validUntil,1300);
+ const s=Cell.fromBase64(tx.messages[0].payload).beginParse();
+ assert.equal(s.loadUint(32),0x71b00100);assert.equal(s.loadUintBig(64),3n);assert.equal(s.loadCoins(),1000000000n);assert.equal(s.loadUintBig(64),999n);assert.equal(s.loadUint(32),1300);s.endParse();
+ for(const patch of [{wallet_request_claimed:false},{mayBroadcast:true},{grossNano:"2000000000"},{feeBps:300},{buyer_wallet_raw:a(5)},{deadline_seconds:1001},{product_id:"4"}])assert.throws(()=>buildV4WalletPurchase({...input,response:{...response,...patch}}));
+ assert.throws(()=>buildV4WalletPurchase({...input,chain:"-3"}));assert.throws(()=>buildV4WalletPurchase({...input,marketplace:"EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"}));
+});
