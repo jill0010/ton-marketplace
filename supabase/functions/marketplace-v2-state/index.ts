@@ -274,7 +274,7 @@ async function runGetMethod(
   address: string,
   method: string,
   stack: unknown[] = [],
-  optionalNullAsZero = false,
+  optionalAssetId = false,
 ): Promise<bigint> {
   const apiKey = (Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY"));
   if (!apiKey) {
@@ -309,7 +309,17 @@ async function runGetMethod(
     throw new Error("TONCENTER getter returned an unexpected stack");
   }
 
-  if (optionalNullAsZero && stackItemTag(values[0])?.toLowerCase().replace("tvm.", "") === "null") return 0n;
+  if (optionalAssetId) {
+    const tag=stackItemTag(values[0])?.toLowerCase().replace("tvm.", "");
+    const value=stackItemValue(values[0]);
+    const exit=(result.result as {exit_code?:number}|undefined)?.exit_code ?? (result as {exit_code?:number}).exit_code;
+    if(exit!==0)throw Error("Optional asset getter did not exit successfully");
+    if(tag==="null"&&value===null)return -1n;
+    if(tag==="list"&&value!==null&&typeof value==="object"&&"elements" in value&&Array.isArray(value.elements)&&value.elements.length===0)return -1n;
+    const id=parseNumericStackValue(values[0]);
+    if(id<=0n||id>UINT64_MAX)throw Error("Invalid optional asset ID");
+    return id;
+  }
   return parseNumericStackValue(values[0]);
 }
 
@@ -495,10 +505,11 @@ Deno.serve(async (request: Request) => {
       const id=BigInt(body.product_id),query=BigInt(body.query_id),item=Address.parse(body.item_address);
       if(id<=0n||query<=0n||id>UINT64_MAX||query>UINT64_MAX||item.workChain!==0)return jsonResponse({success:false,error:"Invalid recovery identity"},400);
       const arg=beginCell().storeAddress(item).endCell().toBoc().toString("base64");
-      const [nextProduct,nextQuery,assetProduct,escrowId,ownerMatches]=await Promise.all([
+      const [nextProduct,nextQuery,assetProduct,assetEscrow,escrowId,ownerMatches]=await Promise.all([
         runGetMethod(config.marketplace,"nextProductIdV2"),
         runGetMethod(config.marketplace,"nextQueryIdV2"),
         runGetMethod(config.marketplace,"assetProductIdV2",[["tvm.Slice",arg]],true),
+        runGetMethod(config.escrow,"assetEscrowIdV2",[["tvm.Slice",arg]],true),
         runGetMethod(config.escrow,"escrowIdForQueryV2",[["num","0x"+query.toString(16)]]),
         selectedNftReady(body),
       ]);
@@ -508,11 +519,11 @@ Deno.serve(async (request: Request) => {
         // A query reused by an unrelated NFT must not block recovery.
         oldEscrowMatches=record.nftItem===item.toRawString();
       }
-      const noReservation=assetProduct===0n&&!oldEscrowMatches&&ownerMatches;
+      const noReservation=assetProduct===-1n&&assetEscrow===-1n&&!oldEscrowMatches&&ownerMatches;
       const superseded=nextProduct>id||nextQuery>query;
       const sameIdentifiers=nextProduct===id&&nextQuery===query;
       return jsonResponse({success:true,no_reservation:noReservation,identifiers_superseded:superseded,
-        same_identifiers:sameIdentifiers,asset_product_id:assetProduct.toString(),
+        same_identifiers:sameIdentifiers,asset_product_id:assetProduct===-1n?null:assetProduct.toString(),
         old_escrow_matches:oldEscrowMatches,owner_matches:ownerMatches,mayBroadcast:false});
     }
 
