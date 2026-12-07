@@ -1,5 +1,6 @@
 ﻿import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { invalidateListedProductsCache } from "../services/products";
 import { TonConnectButton } from "@tonconnect/ui-react";
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage.ts";
@@ -8,6 +9,7 @@ import { useNftListing, type ListingNftAsset as NftAsset } from "../hooks/useNft
 
 export function PublishPage() {
   const { t } = useLanguage();
+  const navigate = useNavigate();
 
   const publishParams = new URLSearchParams(window.location.search);
   const adminQuickPublish = publishParams.get("adminQuick") === "1";
@@ -33,7 +35,12 @@ export function PublishPage() {
   const [price, setPrice] = useState(requestedPrice ?? "");
   const [description, setDescription] = useState("");
   const assetsRequestRef = useRef(0);
-  const { publishing, publishError, listingMessage, registrationStatus, getPendingListing, handlePublish: startListing } = useNftListing(refreshAssets);
+  const { publishing, publishError, listingMessage, registrationStatus, getPendingListing, handlePublish: startListing } = useNftListing((listing) => {
+    assetsRequestRef.current++;
+    invalidateListedProductsCache();
+    try { if(walletAddress) sessionStorage.removeItem(`ton-marketplace:wallet-assets:v2:${walletAddress.toLowerCase()}`); } catch { /* optional cache */ }
+    navigate("/product/" + listing.productId);
+  });
 
   useEffect(() => {
     let cancelled = false;

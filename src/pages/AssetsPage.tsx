@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
 import { Address } from "@ton/core"
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
-import { useNftListing, type ListingNftAsset } from "../hooks/useNftListing"
+import { useNftListing, type ListingNftAsset, type CompletedListing } from "../hooks/useNftListing"
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
 import { GramTokenMark } from "../components/GramTokenMark"
+import { invalidateListedProductsCache } from "../services/products"
 
 type AssetType = "username" | "phone_number" | "gift"
 type NftAsset = ListingNftAsset
@@ -43,6 +44,7 @@ function writeAssetCache(walletAddress: string, items: NftAsset[], truncated: bo
 
 export function AssetsPage() {
   const { t } = useLanguage()
+  const navigate = useNavigate()
   const { walletAddress, isWalletVerified, connecting, verifying, connectAndVerifyWallet, proofMessage } = useVerifiedTonWallet()
   const wallet = useTonWallet()
   const [tonConnectUI] = useTonConnectUI()
@@ -64,7 +66,25 @@ export function AssetsPage() {
   const [confirming, setConfirming] = useState(false)
   const [checkingSession, setCheckingSession] = useState(false)
   const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; expires: number; awaitingProof: boolean; sawUnverified: boolean } | null>(null)
-  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(() => loadAssets(true))
+  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(finishListing)
+
+  function finishListing(listing: CompletedListing) {
+    // Do not wait for the wallet inventory API after a verified publication.
+    // Prevent a stale inventory response from restoring the sold/listed NFT.
+    assetReadRef.current++
+    activeReadRef.current = null
+    try {
+      if (walletAddress) sessionStorage.removeItem(`ton-marketplace:wallet-assets:v2:${walletAddress.toLowerCase()}`)
+    } catch { /* optional cache */ }
+    invalidateListedProductsCache()
+    setAssets(items => items.filter(item => !Address.parse(item.address).equals(Address.parse(listing.assetAddress))))
+    intentRef.current = null
+    setCheckingSession(false)
+    setConfirming(false)
+    setMode(null)
+    setSelected(null)
+    navigate("/product/" + listing.productId)
+  }
 
   const selectedType = searchParams.get("type")
   const filteredAssets = useMemo(

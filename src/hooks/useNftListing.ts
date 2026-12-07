@@ -44,7 +44,9 @@ type PendingListing = {
   transferAcknowledgedAt?: number;
 };
 
-export function useNftListing(onComplete: () => void | Promise<void>) {
+export type CompletedListing = { productId: string; assetAddress: string; sellerWallet: string; price: string };
+
+export function useNftListing(onComplete: (listing: CompletedListing) => void | Promise<void>) {
   const { t } = useLanguage();
   const [tonConnectUI] = useTonConnectUI();
   const { walletAddress, isWalletVerified, walletVerification } = useVerifiedTonWallet();
@@ -392,10 +394,15 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
             throw new Error([detail?.code, detail?.error].filter(Boolean).join(": ") || result.error?.message || t("Unable to publish NFT.", "商品同步失败。"));
           }
           currentListing(pending, requestId);
+          const productId = result.data.product?.id;
+          if (typeof productId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)) {
+            throw Error(t("Listing was confirmed but the product link is missing. Check listing status without sending another transaction.", "上架已确认，但商品链接暂缺。请查询原上架状态，不要再次发送交易。"));
+          }
           persistPendingListing(null, pending);
           setRegistrationStatus("");
           setListingMessage(t("NFT listed successfully!", "NFT 已成功上架！"));
-          void onComplete();
+          // Completion is driven by the verified server result, not a translated message or timer.
+          void onComplete({productId, assetAddress: pending.asset.address, sellerWallet: pending.sellerWallet, price: pending.price});
           return;
         }
         if (data.record_status !== 0 || pending.step === "sync") {

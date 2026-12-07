@@ -69,6 +69,14 @@ const CATALOG_CACHE_TTL = 60_000
 type CatalogSnapshot = { savedAt: number; items: Product[] }
 let catalogSnapshot: CatalogSnapshot | null = null
 let catalogRequest: Promise<Product[]> | null = null
+let catalogEpoch = 0
+
+export function invalidateListedProductsCache() {
+  catalogEpoch++
+  catalogSnapshot = null
+  catalogRequest = null
+  try { sessionStorage.removeItem(CATALOG_CACHE_KEY) } catch { /* optional */ }
+}
 
 export function getCachedListedProducts(): Product[] | null {
   try {
@@ -85,7 +93,7 @@ export function getCachedListedProducts(): Product[] | null {
   return null
 }
 
-async function fetchPublicCatalog(): Promise<Product[]> {
+async function fetchPublicCatalog(epoch: number): Promise<Product[]> {
   const url = new URL("/rest/v1/products", import.meta.env.VITE_SUPABASE_URL)
   url.searchParams.set("select", PUBLIC_CATALOG_SELECT)
   url.searchParams.set("status", "eq.listed")
@@ -108,15 +116,19 @@ async function fetchPublicCatalog(): Promise<Product[]> {
     const product = toProduct(item)
     return product && product.status === "listed" && product.listingMode !== "auction" ? [product] : []
   })
-  catalogSnapshot = { savedAt: Date.now(), items }
-  try { sessionStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(catalogSnapshot)) } catch { /* optional */ }
+  if(epoch === catalogEpoch) {
+    catalogSnapshot = { savedAt: Date.now(), items }
+    try { sessionStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(catalogSnapshot)) } catch { /* optional */ }
+  }
   return items
 }
 
 export function getListedProducts(): Promise<Product[]> {
   if (catalogRequest) return catalogRequest
-  catalogRequest = fetchPublicCatalog().finally(() => { catalogRequest = null })
-  return catalogRequest
+  const epoch = catalogEpoch
+  const request = fetchPublicCatalog(epoch).finally(() => { if(catalogRequest === request) catalogRequest = null })
+  catalogRequest = request
+  return request
 }
 
 export async function getListedProductById(id: string): Promise<Product | null> {
