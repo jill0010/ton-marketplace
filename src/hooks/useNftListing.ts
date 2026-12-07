@@ -3,6 +3,9 @@ import { useTonConnectUI } from "@tonconnect/ui-react";
 import { Address } from "@ton/core";
 import {
   buildPublishProductV2Payload,
+  buildSingleApprovalV4TransferPayload,
+  MARKETPLACE_V4_NFT_TRANSFER_MESSAGE_VALUE,
+  createMarketplaceV2PaymentQueryId,
   buildNftEscrowTransferPayload,
   MARKETPLACE_V2_NFT_TRANSFER_MESSAGE_VALUE,
   MARKETPLACE_V2_LISTING_MESSAGE_VALUE,
@@ -11,6 +14,7 @@ import {
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage.ts"
 import { useVerifiedTonWallet } from "./useVerifiedTonWallet.ts";
+import { getV4MainnetBinding } from "../../supabase/functions/_shared/marketplace-v4-release.ts";
 
 const PRODUCTION_V3_MARKETPLACE = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
 const PRODUCTION_V3_ESCROW = Address.parse("EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC");
@@ -28,6 +32,7 @@ export type ListingNftAsset = {
 };
 
 type PendingListing = {
+  chainVersion?: "v4-mainnet";
   asset: ListingNftAsset;
   productId: string;
   queryId: string;
@@ -197,6 +202,12 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     try {
       const previous=getPendingListing(sellerWallet, selectedAsset.address);
       if(previous){
+        if(previous.chainVersion==="v4-mainnet"){
+          if(previous.price!==price.trim())throw Error(t("The original NFT transfer is unresolved. Keep its original price and check its status.","原 NFT 转移尚未确认，请保留原售价并查询状态。"));
+          setPendingListing(previous);
+          await advanceV4Listing(previous,requestId);
+          return;
+        }
         const result=await recoverUnregisteredListing(previous,requestId);
         if(result==="wait")throw Error(t("The previous wallet request may still be valid. Cancel it in your wallet and retry after its expiry and confirmation window. Your new price has not been submitted.", "原钱包请求可能仍有效，请在钱包取消原请求，待有效期及确认窗口结束后重试。新售价尚未提交。"));
         if(result==="locked"){
@@ -212,6 +223,10 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
         throw new Error(t("This collection has not been approved for on-chain custody. Wallet discovery is not listing authorization.", "该集合尚未获得链上托管授权；钱包资产展示不代表允许上架。"));
       }
       await ensureAnonymousSession();
+      if(getV4MainnetBinding()){
+        await startV4Listing(selectedAsset,price.trim(),description.trim(),sellerWallet,requestId);
+        return;
+      }
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
         "marketplace-v2-state",
         { body: { action: "next-listing-ids", item_address: selectedAsset.address, wallet_address: sellerWallet, collection_address: selectedAsset.collection_address, item_index: selectedAsset.item_index, kind: selectedAsset.type } },
@@ -332,17 +347,78 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
   }
 
   function currentListing(pending: PendingListing, requestId: number, recordWalletResult = false) {
+    const v4=pending.chainVersion==="v4-mainnet"?getV4MainnetBinding():null;
+    const bound=pending.chainVersion==="v4-mainnet"
+      ? !!v4&&Address.parse(pending.marketplaceAddress).equals(Address.parse(v4.marketplace))&&Address.parse(pending.escrowAddress).equals(Address.parse(v4.escrow))
+      : Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE)&&Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW);
     if ((!recordWalletResult && stopRequestedRef.current) || requestId !== publishRequestRef.current ||
         tonConnectUI.wallet?.account.address !== pending.sellerWallet ||
         tonConnectUI.wallet?.account.chain !== "-239" ||
-        !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
-        !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) {
+        !bound) {
       throw new Error(t("Wallet changed. Reconnect the original seller wallet to continue.", "钱包已变化，请连接原卖家钱包继续上架。"));
     }
     const saved = getPendingListing(pending.sellerWallet, pending.asset.address);
     if (!saved || JSON.stringify(saved) !== JSON.stringify(pending)) {
       throw new Error(t("The original listing changed. Reload to continue safely.", "原上架记录已变化，请刷新页面后继续。"));
     }
+  }
+
+  // One customer-funded message. All allocated contract IDs are discovered
+  // afterward by NFT address. An uncertain acknowledgement is never replayed.
+  async function startV4Listing(asset:ListingNftAsset,price:string,description:string,sellerWallet:string,requestId:number){
+    const binding=getV4MainnetBinding();
+    if(!binding)throw Error("V4 production binding unavailable");
+    const body={wallet_address:sellerWallet,item_address:asset.address,collection_address:asset.collection_address,item_index:asset.item_index,kind:asset.type,price,network_global_id:-239};
+    const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{...body,action:"v4-listing-prepare"}});
+    if(error||data?.success!==true||data.chain_version!=="v4-mainnet"||data.listing_enabled!==true||
+       !Address.parse(data.marketplace_address).equals(Address.parse(binding.marketplace))||
+       !Address.parse(data.escrow_address).equals(Address.parse(binding.escrow)))throw Error(t("V4 listing is not yet available.","V4 上架暂未开放。"));
+    const kind=asset.type==="username"?MarketplaceV2AssetKind.Username:asset.type==="phone_number"?MarketplaceV2AssetKind.PhoneNumber:MarketplaceV2AssetKind.Gift;
+    const validUntil=Math.floor(Date.now()/1000)+300;
+    const payload=buildSingleApprovalV4TransferPayload({queryId:createMarketplaceV2PaymentQueryId(),escrowAddress:binding.escrow,sellerAddress:sellerWallet,collection:asset.collection_address,itemIndex:BigInt(asset.item_index),kind,priceTon:price});
+    const pending:PendingListing={chainVersion:"v4-mainnet",asset,price,description,productId:"0",queryId:"0",escrowId:"0",marketplaceAddress:binding.marketplace,escrowAddress:binding.escrow,sellerWallet,step:"transfer",transferAttemptedAt:Date.now(),publishValidUntil:validUntil};
+    if(requestId!==publishRequestRef.current||stopRequestedRef.current||tonConnectUI.wallet?.account.address!==sellerWallet||tonConnectUI.wallet?.account.chain!=="-239"||getPendingListing(sellerWallet,asset.address))throw Error("Listing identity changed; no transaction requested");
+    persistPendingListing(pending);
+    currentListing(pending,requestId);
+    setWalletConfirmation(true);
+    setListingMessage(t("Confirm the NFT listing once in your wallet.","请在钱包确认一次 NFT 上架。"));
+    void withWalletTimeout(tonConnectUI.sendTransaction({validUntil,network:"-239",from:sellerWallet,messages:[{address:Address.parse(asset.address).toString({bounceable:true,testOnly:false}),amount:MARKETPLACE_V4_NFT_TRANSFER_MESSAGE_VALUE.toString(),payload}]},{modals:[],notifications:[]})).catch(()=>{
+      // Even a rejected or timed-out bridge may be ambiguous. Observe only.
+      if(requestId===publishRequestRef.current)setWalletConfirmation(false);
+    });
+    await advanceV4Listing(pending,requestId);
+  }
+  async function advanceV4Listing(initial:PendingListing,requestId:number){
+    let pending=initial;
+    setRegistrationStatus(t("Waiting for listing confirmation…","正在等待上架确认……"));
+    const body={wallet_address:pending.sellerWallet,item_address:pending.asset.address,collection_address:pending.asset.collection_address,item_index:pending.asset.item_index,kind:pending.asset.type,price:pending.price,network_global_id:-239};
+    for(let attempt=0;attempt<30;attempt++){
+      currentListing(pending,requestId);
+      await ensureAnonymousSession();
+      const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{...body,action:"v4-listing-status"}});
+      currentListing(pending,requestId);
+      if(!error&&data?.success===true&&data.chain_version==="v4-mainnet"&&data.network_global_id===-239&&data.receipt_status==="active"&&
+        Address.parse(data.marketplace_address).equals(Address.parse(pending.marketplaceAddress))&&Address.parse(data.escrow_address).equals(Address.parse(pending.escrowAddress))&&
+        [data.product_id,data.query_id,data.escrow_id].every(v=>typeof v==="string"&&/^[1-9][0-9]{0,19}$/.test(v))){
+        if(pending.productId!=="0"&&(pending.productId!==data.product_id||pending.queryId!==data.query_id||pending.escrowId!==data.escrow_id))throw Error("V4 listing receipt changed; original request preserved");
+        setWalletConfirmation(false);
+        pending={...pending,productId:data.product_id,queryId:data.query_id,escrowId:data.escrow_id,step:"sync"};
+        persistPendingListing(pending);
+        const result=await anonymousSupabase.functions.invoke("publish-nft-product",{body:{...body,action:"v4-sync-listing",chain_version:"v4-mainnet",product_id:pending.productId,query_id:pending.queryId,escrow_id:pending.escrowId,name:pending.asset.name,description:pending.description}});
+        currentListing(pending,requestId);
+        const id=result.data?.product?.id;
+        if(result.error||result.data?.success!==true||typeof id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error(t("NFT custody confirmed; product synchronization is pending. Check status without another transfer.","NFT 托管已确认，商品同步待完成。请查询状态，不要再次转移。"));
+        persistPendingListing(null,pending);
+        setRegistrationStatus("");
+        setListingMessage(t("NFT listed successfully!","NFT 已成功上架！"));
+        void onComplete({productId:id,assetAddress:pending.asset.address,sellerWallet:pending.sellerWallet,price:pending.price});
+        return;
+      }
+      await new Promise<void>(resolve=>setTimeout(resolve,3000));
+    }
+    currentListing(pending,requestId);
+    setWalletConfirmation(false);
+    setRegistrationStatus(t("Listing is pending. Check status without another transfer.","上架待确认，请查询状态，不要再次转移 NFT。"));
   }
 
   // Invoked only from a seller's explicit listing/continue action, not on
@@ -489,7 +565,8 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     resetListingFeedback();
     setPendingListing(pending);
     try {
-      await advanceListing(pending, requestId, retryCustody, observeOnly);
+      if(pending.chainVersion==="v4-mainnet")await advanceV4Listing(pending,requestId);
+      else await advanceListing(pending, requestId, retryCustody, observeOnly);
     } catch (error) {
       if (requestId === publishRequestRef.current) {
         setPublishError(error instanceof Error ? error.message : t("Unable to continue listing.", "无法继续上架。"));
