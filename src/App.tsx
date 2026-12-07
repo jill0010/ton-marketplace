@@ -6,6 +6,7 @@ import { AdminRoute } from "./components/AdminRoute"
 import { TonConnectLanguageSync } from "./components/TonConnectLanguageSync"
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary"
 import { LanguageProvider } from "./lib/language"
+import { VerifiedTonWalletProvider } from "./hooks/useVerifiedTonWallet"
 
 const FragmentCatalogPage = lazy(() => import("./pages/FragmentCatalogPage").then((module) => ({ default: module.FragmentCatalogPage })))
 const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })))
@@ -50,6 +51,7 @@ export default function App() {
         }}
       >
         <TonConnectLanguageSync />
+        <VerifiedTonWalletProvider>
         <BrowserRouter>
           <Suspense
             fallback={
@@ -90,6 +92,7 @@ export default function App() {
             </Routes>
           </Suspense>
         </BrowserRouter>
+        </VerifiedTonWalletProvider>
       </TonConnectUIProvider>
     </LanguageProvider>
   )

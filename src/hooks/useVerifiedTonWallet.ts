@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { createContext, createElement, useContext, useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
 
@@ -9,12 +9,13 @@ export type WalletVerification = {
   walletVersion: string;
 };
 
-export function useVerifiedTonWallet() {
+function useVerifiedTonWalletState() {
   const [tonConnectUI] = useTonConnectUI();
   const walletAddress = useTonAddress();
 
   const [connecting, setConnecting] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [walletVerification, setWalletVerification] = useState<
     WalletVerification | null
   >(null);
@@ -34,6 +35,7 @@ export function useVerifiedTonWallet() {
 
     async function restoreWalletVerification() {
       if (!walletAddress) {
+        setRestoring(false);
         setWalletVerification(null);
         setProofMessage("");
         return;
@@ -46,6 +48,7 @@ export function useVerifiedTonWallet() {
         return;
       }
 
+      setRestoring(true);
       setWalletVerification(null);
       setProofMessage("正在恢复钱包身份验证状态……");
 
@@ -157,6 +160,10 @@ export function useVerifiedTonWallet() {
         );
 
         setProofMessage(`无法恢复钱包验证状态：${message}`);
+      } finally {
+        if (active && requestId === restoreRequestRef.current && sessionId === walletSessionRef.current) {
+          setRestoring(false);
+        }
       }
     }
 
@@ -180,6 +187,7 @@ export function useVerifiedTonWallet() {
           restoreRequestRef.current += 1;
           setWalletVerification(null);
           setVerifying(false);
+          setRestoring(false);
           verificationInProgressRef.current = false;
           verificationWalletRef.current = null;
           pendingProofRef.current = false;
@@ -256,6 +264,7 @@ export function useVerifiedTonWallet() {
 
         verificationWalletRef.current = account.address + ":" + account.chain;
         verificationInProgressRef.current = true;
+        setRestoring(false);
         setVerifying(true);
         setProofMessage("正在向服务器验证钱包签名……");
 
@@ -385,7 +394,7 @@ export function useVerifiedTonWallet() {
   }, [tonConnectUI]);
   // Request a one-time challenge and open the wallet connection modal.
   async function connectAndVerifyWallet() {
-    if (connecting || verifying) return;
+    if (connecting || verifying || restoring || isWalletVerified) return;
 
 
     setConnecting(true);
@@ -467,10 +476,25 @@ export function useVerifiedTonWallet() {
   return {
     walletAddress,
     connecting,
-    verifying,
+    verifying: verifying || restoring,
     walletVerification,
     proofMessage,
     isWalletVerified,
     connectAndVerifyWallet,
   };
+}
+
+// A single proof state and TON Connect listener for all routes. The server
+// session remains authoritative; never trust a browser-only verified flag.
+const VerifiedTonWalletContext = createContext<ReturnType<typeof useVerifiedTonWalletState> | null>(null);
+
+export function VerifiedTonWalletProvider({ children }: PropsWithChildren) {
+  const value = useVerifiedTonWalletState();
+  return createElement(VerifiedTonWalletContext.Provider, { value }, children);
+}
+
+export function useVerifiedTonWallet() {
+  const value = useContext(VerifiedTonWalletContext);
+  if (!value) throw new Error("VerifiedTonWalletProvider is required");
+  return value;
 }

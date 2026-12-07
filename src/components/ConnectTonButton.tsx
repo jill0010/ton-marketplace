@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react"
+import { useTonConnectUI } from "@tonconnect/ui-react"
+import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useLanguage } from "../lib/useLanguage"
 
 type MenuItem = {
@@ -39,7 +40,7 @@ function MenuIcon({ name }: { name: MenuItem["icon"] }) {
 
 export function ConnectTonButton() {
   const { language, t } = useLanguage()
-  const walletAddress = useTonAddress()
+  const { walletAddress, connecting, verifying, connectAndVerifyWallet, proofMessage } = useVerifiedTonWallet()
   const [tonConnectUI] = useTonConnectUI()
   const [menuOpen, setMenuOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
@@ -70,7 +71,7 @@ export function ConnectTonButton() {
 
   function handleButtonClick() {
     if (!walletAddress) {
-      void tonConnectUI.openModal()
+      void connectAndVerifyWallet()
       return
     }
     setMenuError("")
@@ -104,6 +105,8 @@ export function ConnectTonButton() {
       <button
         type="button"
         onClick={handleButtonClick}
+        disabled={!walletAddress && (connecting || verifying)}
+        aria-busy={connecting || verifying}
         aria-haspopup={walletAddress ? "menu" : undefined}
         aria-expanded={walletAddress ? menuOpen : undefined}
         aria-label={walletAddress ? t("Wallet menu: ", "钱包菜单：") + shortAddress : t("Connect TON wallet", "连接 TON 钱包")}
@@ -116,13 +119,14 @@ export function ConnectTonButton() {
         {walletAddress ? (
           <span className="whitespace-nowrap text-[15px] font-semibold tracking-[-0.02em]">{shortAddress}</span>
         ) : (
-          <span className="whitespace-nowrap text-sm font-semibold">{language === "zh" || language === "zh-TW" ? "连接 TON" : "Connect TON"}</span>
+          <span className="whitespace-nowrap text-sm font-semibold">{connecting || verifying ? t("Connecting…", "正在连接…") : language === "zh" || language === "zh-TW" ? "连接 TON" : "Connect TON"}</span>
         )}
         <svg viewBox="0 0 20 20" aria-hidden="true" className={`h-4 w-4 shrink-0 fill-none stroke-current opacity-75 transition-transform duration-150 ${menuOpen ? "rotate-180" : ""}`} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="m4 7 6 6 6-6" />
         </svg>
       </button>
 
+      {!walletAddress && proofMessage && !connecting && !verifying && <p role="status" className="mt-1 max-w-[256px] text-xs text-zinc-400">{proofMessage}</p>}
       {walletAddress && menuOpen && (
         <div role="menu" aria-label={t("Wallet navigation", "钱包导航")} className="absolute right-0 z-50 mt-2 w-[256px] overflow-hidden rounded-xl border border-white/10 bg-[#2d3948] py-1.5 shadow-2xl">
           {MENU_ITEMS.map((item) => (
