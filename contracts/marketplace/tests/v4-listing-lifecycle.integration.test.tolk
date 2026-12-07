@@ -80,7 +80,7 @@ get fun `test V4 seller-only price change and pending cancellation unlock both i
     expect(net.send(attacker, createMessage({
         bounce: true, value: grams("0.05"), dest: market.address,
         body: ChangeListingPriceV4 {productId: 1, expectedPrice: grams("265"), newPrice: grams("100")},
-    }))).toHaveFailedTx({to: market.address});
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.InvalidRelease});
     expect(net.send(seller, createMessage({
         bounce: true, value: grams("0.05"), dest: market.address,
         body: ChangeListingPriceV4 {productId: 1, expectedPrice: grams("265"), newPrice: grams("100")},
@@ -89,15 +89,15 @@ get fun `test V4 seller-only price change and pending cancellation unlock both i
     expect(net.send(seller, createMessage({
         bounce: true, value: grams("0.05"), dest: market.address,
         body: ChangeListingPriceV4 {productId: 1, expectedPrice: grams("265"), newPrice: grams("300")},
-    }))).toHaveFailedTx({to: market.address});
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.InvalidRelease});
     expect(net.send(attacker, createMessage({
         bounce: true, value: grams("0.2"), dest: market.address,
         body: CancelPendingListingV4 {productId: 1},
-    }))).toHaveFailedTx({to: market.address});
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.InvalidRefund});
     expect(net.send(attacker, createMessage({
         bounce: true, value: grams("0.08"), dest: escrow.address,
         body: CancelPendingEscrowV4 {productId: 1, queryId: 1, nftItem: nft, seller},
-    }))).toHaveFailedTx({to: escrow.address});
+    }))).toHaveFailedTx({to: escrow.address, exitCode: ErrorsV2.InvalidRefund});
     expect(net.send(seller, createMessage({
         bounce: true, value: grams("0.2"), dest: market.address,
         body: CancelPendingListingV4 {productId: 1},
@@ -110,7 +110,7 @@ get fun `test V4 seller-only price change and pending cancellation unlock both i
     expect(net.send(seller, createMessage({
         bounce: true, value: grams("0.05"), dest: market.address,
         body: ChangeListingPriceV4 {productId: 1, expectedPrice: grams("100"), newPrice: grams("300")},
-    }))).toHaveFailedTx({to: market.address});
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.InvalidRelease});
 }
 
 get fun `test V4 cancelled query accepts late matching notification without opening a sale and returns to seller`() {
@@ -124,7 +124,7 @@ get fun `test V4 cancelled query accepts late matching notification without open
     expect(net.send(attacker, createMessage({
         bounce: true, value: grams("0.05"), dest: escrow.address,
         body: NftOwnershipAssigned {queryId: 1, prevOwner: seller, forwardPayload: payload.beginParse()},
-    }))).toHaveFailedTx({to: escrow.address});
+    }))).toHaveFailedTx({to: escrow.address, exitCode: ErrorsV2.InvalidRelease});
     expect(net.send(nft, createMessage({
         bounce: true, value: grams("0.05"), dest: escrow.address,
         body: NftOwnershipAssigned {queryId: 1, prevOwner: seller, forwardPayload: payload.beginParse()},
@@ -134,7 +134,7 @@ get fun `test V4 cancelled query accepts late matching notification without open
     expect(net.send(attacker, createMessage({
         bounce: true, value: grams("0.2"), dest: escrow.address,
         body: RecoverLateListingDepositV4 {escrowId: 1, recoveryQueryId: 9223372036854775808},
-    }))).toHaveFailedTx({to: escrow.address});
+    }))).toHaveFailedTx({to: escrow.address, exitCode: ErrorsV2.InvalidRefund});
     val recovery = net.send(seller, createMessage({
         bounce: true, value: grams("0.2"), dest: escrow.address,
         body: RecoverLateListingDepositV4 {escrowId: 1, recoveryQueryId: 9223372036854775808},
