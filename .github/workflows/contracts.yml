@@ -235,6 +235,50 @@ jobs:
           acton build
           acton test --backtrace full
 
+      - name: Derive V4 recovery Mainnet candidate offline (public inputs only)
+        shell: bash
+        env:
+          V4_MAINNET_DEPLOYER_ADDRESS: 'UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-'
+          PLATFORM_TREASURY_ADDRESS: 'UQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD17vC'
+          V3_VALIDATOR_0_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_0_PUBLIC_KEY }}
+          V3_VALIDATOR_1_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_1_PUBLIC_KEY }}
+          V3_VALIDATOR_2_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_2_PUBLIC_KEY }}
+          V4_MAINNET_DEPLOYMENT_NONCE: '2026120704'
+        run: |
+          set -euo pipefail
+          CANDIDATE="$(mktemp -d)"
+          trap 'rm -rf "$CANDIDATE"' EXIT
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --production-candidate
+          cd "$CANDIDATE"
+          test "$(find scripts -type f | wc -l)" -eq 2
+          acton build
+          acton test --backtrace full
+          # Normalize the existing public Mainnet validator keys, not seeds.
+          for i in 0 1 2; do
+            key="V3_VALIDATOR_${i}_PUBLIC_KEY"
+            value="$(python3 -c 'import os,re,sys;k=os.environ[sys.argv[1]].strip();n=int(k.removeprefix("0x"),16) if re.fullmatch(r"(?:0x)?[0-9a-fA-F]{64}",k) else int(k,10);assert 3<n<2**256;print(n)' "$key")"
+            export "$key=$value"
+          done
+          for i in 1 2; do
+            acton script scripts/v4-mainnet-stateinit-offline.tolk > "state-$i.log"
+            acton script scripts/v4-mainnet-code-hashes.tolk > "code-$i.log"
+            grep '^V4_MAINNET_' "state-$i.log" > "manifest-$i.txt"
+            grep '^V4_MAINNET_' "code-$i.log" >> "manifest-$i.txt"
+          done
+          cmp manifest-1.txt manifest-2.txt
+          grep -Fxq 'V4_MAINNET_NETWORK_GLOBAL_ID: -239' manifest-1.txt
+          grep -Fxq 'V4_MAINNET_THRESHOLD: 3' manifest-1.txt
+          grep -Fxq 'V4_MAINNET_RELEASE_GATE: NO_GO' manifest-1.txt
+          for role in MARKETPLACE ESCROW VERIFIER COORDINATOR; do
+            grep -Eq "^V4_MAINNET_${role}_ADDRESS: " manifest-1.txt
+            grep -Eq "^V4_MAINNET_${role}_CANONICAL_STATEINIT_HASH: [0-9]+$" manifest-1.txt
+          done
+          for role in MARKETPLACE ESCROW VERIFIER COORDINATOR VAULT; do
+            grep -Eq "^V4_MAINNET_${role}_CODE_HASH: [0-9]+$" manifest-1.txt
+          done
+          cat manifest-1.txt
+          { echo '## V4 Mainnet recovery candidate (offline, not released)'; echo "Source: $GITHUB_SHA"; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build and test isolated single-approval listing candidate (emulator only)
         shell: bash
         run: |

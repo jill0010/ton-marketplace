@@ -5,7 +5,8 @@ import {resolve,sep,join} from "node:path";
 import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const dest=resolve(process.argv[2]??"");
-const recoveryPreview=process.argv[3]==="--recovery-preview";
+const productionCandidate=process.argv[3]==="--production-candidate";
+const recoveryPreview=process.argv[3]==="--recovery-preview"||productionCandidate;
 if(process.argv.length>4||(process.argv.length===4&&!recoveryPreview))throw Error("Unknown candidate mode");
 if(!process.argv[2]||!existsSync(dest)||readdirSync(dest).length!==0||realpathSync(dest).startsWith(realpathSync(root)+sep)||realpathSync(dest)===realpathSync(root))throw Error("Provide an empty directory outside the contract project");
 const read=p=>readFileSync(join(root,p),"utf8");
@@ -120,7 +121,24 @@ if(recoveryPreview){
  // This build changes storage and code. It must not reuse the deployed V4
  // scripts or address manifest. Only Acton build/test is supported.
  rmSync(join(dest,"scripts"),{recursive:true,force:true});
- console.log("V4 RECOVERY PREVIEW: emulator only; no deployment scripts generated");
+ if(productionCandidate){
+  // Derive Mainnet identities from the recovery storage layout, never from
+  // the deployed Testnet fixture. No wallet/deploy/bind script is emitted.
+  let offline=read("scripts/s08-f04-stateinit-offline.tolk");
+  offline=replace(offline,"payoutStorage: MarketplaceV2PayoutStorage {","payoutStorage: SingleApprovalPayoutStorageV4 {");
+  offline=replace(offline,"payouts: [], payoutQueryToOperation: [],","payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [],");
+  offline=replace(offline,"collections: [], collectionItemCodes: [],","collections: [], collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [],");
+  offline=offline.replaceAll("V3_MAINNET_DEPLOYER_ADDRESS","V4_MAINNET_DEPLOYER_ADDRESS")
+    .replaceAll("V3_MAINNET_DEPLOYMENT_NONCE","V4_MAINNET_DEPLOYMENT_NONCE")
+    .replaceAll("F04_","V4_MAINNET_").replaceAll("S09_","V4_MAINNET_");
+  offline=replace(offline,"nonce! > 0 && nonce! < 9223372036854775807","nonce! == 2026120704");
+  mkdirSync(join(dest,"scripts"));
+  write("scripts/v4-mainnet-stateinit-offline.tolk",offline);
+  write("scripts/v4-mainnet-code-hashes.tolk",read("scripts/s08-f04-code-hashes.tolk").replaceAll("F04_","V4_MAINNET_"));
+  console.log("V4 MAINNET OFFLINE CANDIDATE: no wallet, deployment, binding or release");
+ }else{
+  console.log("V4 RECOVERY PREVIEW: emulator only; no deployment scripts generated");
+ }
 }
 
 console.log("Isolated candidate generated; no transaction was sent. NOT MAINNET DEPLOYABLE.");

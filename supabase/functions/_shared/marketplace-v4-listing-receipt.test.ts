@@ -18,16 +18,18 @@ Deno.test("V4 TEP-62 one-transfer ABI preserves all three kinds and uint256",()=
  check(MARKETPLACE_V4_NFT_TRANSFER_MESSAGE_VALUE===400000000n);
 });
 Deno.test("V4 receipt requires exact allocated IDs, seller, asset, price and both active states",()=>{
- const identity={seller,nftItem,collection,itemIndex,kind:3};
+ for(const kind of [1,2,3] as const){
+ const identity={seller,nftItem,collection,itemIndex,kind};
  const expected={...identity,productId:7n,escrowId:9n,price:1234567891n};
  const product={...identity,id:7n,escrowId:9n,queryId:11n,price:expected.price,status:2};
  const record={...identity,escrowId:9n,productId:7n,queryId:11n,status:1};
  check(matchV4ListingReceipt(expected,product,record));
- for(const mutation of [{price:1n},{status:1},{status:3},{escrowId:8n},{id:8n},{seller:nftItem},{itemIndex:1n},{kind:2},{queryId:12n}]){
+ for(const mutation of [{price:1n},{status:1},{status:3},{escrowId:8n},{id:8n},{seller:nftItem},{itemIndex:1n},{kind:kind===1?2:1},{queryId:12n}]){
   check(!matchV4ListingReceipt(expected,{...product,...mutation},record),"Incorrect product accepted");
  }
- for(const mutation of [{status:7},{status:5},{status:9},{queryId:12n},{productId:8n},{collection:seller},{itemIndex:1n},{kind:1}]){
+ for(const mutation of [{status:7},{status:5},{status:9},{queryId:12n},{productId:8n},{collection:seller},{itemIndex:1n},{kind:kind===1?2:1}]){
   check(!matchV4ListingReceipt(expected,product,{...record,...mutation}),"Incorrect escrow accepted");
+ }
  }
 });
 Deno.test("V4 payload refuses invalid price, overflow and zero/high-bit query",()=>{
