@@ -489,7 +489,7 @@ async function verifiedV4Seller(req: Request, seller: string) {
       !(Date.parse(ids[0].proof_expires_at) > Date.now())) throw Error("Verified seller identity required");
   return admin;
 }
-const CATALOG_FIELDS = "id,price,status,currency,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index,marketplace_contract_address,marketplace_product_id,marketplace_query_id,escrow_id,chain_verified_at";
+const CATALOG_FIELDS = "id,price::text,status,currency,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,chain_verified_at";
 type V4CatalogRow = {id:string;price:string|number;status:string;currency:string;delivery_mode:string;
  seller_wallet_raw:string;nft_item_address:string;collection_address:string;item_index:string|number;
  marketplace_contract_address:string;marketplace_product_id:string|number;marketplace_query_id:string|number;
@@ -587,6 +587,81 @@ async function v4CheckoutPreview(body:Record<string,unknown>) {
     product_uuid:row.id, product_id:chain.product_id, ...v4FeeAmounts(chain.price_nano,Number(fee)),
     observed_at:new Date().toISOString(),may_broadcast:false});
 }
+
+async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
+  if(Deno.env.get("V4_PURCHASE_INTENT_APPROVED")!=="true"||Deno.env.get("V4_CUSTOMER_PURCHASE_RELEASE_APPROVED")!=="true"||Deno.env.get("V4_SETTLEMENT_RELEASE_APPROVED")!=="true")
+    return jsonResponse({success:false,error:"V4 purchase registration is not released"},403);
+  if(typeof body.product_uuid!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.product_uuid)||
+     typeof body.wallet_address!=="string"||typeof body.price_nano!=="string"||!(/^[1-9][0-9]{0,35}$/.test(body.price_nano)))
+    return jsonResponse({success:false,error:"Invalid purchase request"},400);
+  const buyer=Address.parse(body.wallet_address).toRawString(),m=v4Market();
+  const admin=await verifiedV4Seller(req,buyer);
+  const token=(req.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
+  if(!token)throw Error("Buyer session required");
+  const {data:auth,error:authError}=await admin.auth.getUser(token);
+  if(authError||!auth.user||auth.user.is_anonymous!==true)throw Error("Invalid buyer session");
+  const requester=auth.user.id;
+  const {data,error}=await admin.from("products").select(CATALOG_FIELDS+",listing_kind")
+    .eq("id",body.product_uuid).eq("marketplace_contract_address",m).eq("status","listed").maybeSingle();
+  if(error||!data||data.listing_kind==="auction")throw Error("V4 listing unavailable");
+  const row=data as V4CatalogRow,chain=await v4ExactCatalogState(row);
+  const binding=await listingConfiguration({chain_version:"v4"});
+  const escrow=Address.parse(binding.escrow).toRawString();
+  if(!binding.enabled||chain.product_status!==2||chain.escrow_status!==1||chain.has_order!==false||
+     chain.price_nano!==body.price_nano||toNano(String(row.price)).toString()!==chain.price_nano||
+     [m,escrow,chain.nft_item,chain.seller].includes(buyer))throw Error("V4 purchase identity or price changed");
+  // Require an independent current NFT owner observation before preparing an
+  // unsigned intent; this observation does not establish transaction finality.
+  const rpc=await fetch("https://tonapi.io/v2/blockchain/accounts/"+encodeURIComponent(chain.nft_item)+"/methods/get_nft_data",
+    {signal:AbortSignal.timeout(10000),redirect:"error"});
+  if(!rpc.ok)throw Error("NFT custody lookup unavailable");
+  const nft=await rpc.json();
+  if(nft.success!==true||nft.exit_code!==0||!nft.decoded||
+     typeof nft.decoded.owner_address!=="string"||Address.parse(nft.decoded.owner_address).toRawString()!==escrow||
+     typeof nft.decoded.collection_address!=="string"||Address.parse(nft.decoded.collection_address).toRawString()!==chain.collection)
+    throw Error("V4 NFT custody observation mismatch");
+  const fee=await runGetMethod(m,"marketplaceFeeBpsV4");
+  if(fee<0n||fee>500n)throw Error("Invalid V4 fee");
+  const amounts=v4FeeAmounts(chain.price_nano,Number(fee));
+  const now=Math.floor(Date.now()/1000);
+  // Use the existing server-only intent table, scoped by deployment and buyer.
+  // An unsigned intent does not create a chain order, reserve the NFT or prove payment.
+  const {data:prior,error:priorError}=await admin.from("marketplace_v3_mainnet_purchase_intents")
+    .select("id,chain_product_id::text,price_nano::text,reserve_nano::text,payment_query_id::text,deadline_seconds,state")
+    .eq("requester_id",requester).eq("marketplace_raw",m).eq("catalog_product_id",row.id).eq("buyer_wallet_raw",buyer)
+    .order("created_at",{ascending:false}).limit(2);
+  if(priorError)throw Error("Previous purchase lookup unavailable");
+  function result(intentId:string,queryId:string,deadline:number){
+    return jsonResponse({success:true,network:"mainnet",chain_version:"v4",marketplace_address:m,product_uuid:row.id,
+      product_id:chain.product_id,buyer_wallet_raw:buyer,intent_id:intentId,query_id:queryId,deadline_seconds:deadline,
+      ...amounts,maySign:false,mayBroadcast:false});
+  }
+  if(prior?.length){
+    const old=prior[0];
+    if(prior.length!==1||old.state!=="prepared"||old.chain_product_id!==chain.product_id||old.price_nano!==chain.price_nano||
+       old.reserve_nano!=="200000000"||!Number.isSafeInteger(old.deadline_seconds)||old.deadline_seconds<=now+30)
+      throw Error("Existing V4 purchase request needs reconciliation; do not pay twice");
+    return result(old.id,old.payment_query_id,old.deadline_seconds);
+  }
+  const {count,error:rateError}=await admin.from("marketplace_v3_mainnet_purchase_intents").select("id",{count:"exact",head:true})
+    .eq("requester_id",requester).gte("created_at",new Date(Date.now()-600000).toISOString());
+  if(rateError||count===null||count>=5)throw Error("Purchase request rate limit");
+  // A deterministic query ID per immutable listing/buyer session makes
+  // concurrent duplicate requests collide instead of creating new intents.
+  // Keep it within the exact 52-bit JSON integer range. A rare collision
+  // fails closed; no wallet transaction has been sent by this endpoint.
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(["v4-purchase",m,row.id,requester,buyer,chain.product_id]))));
+  let query=BigInt(digest[0]&15);for(const x of digest.slice(1,7))query=(query<<8n)|BigInt(x);
+  const queryId=(query+1n).toString(),deadline=now+300;
+  const inserted=await admin.from("marketplace_v3_mainnet_purchase_intents").insert({
+    network_global_id:-239,marketplace_raw:m,catalog_product_id:row.id,requester_id:requester,
+    chain_product_id:chain.product_id,buyer_wallet_raw:buyer,price_nano:chain.price_nano,reserve_nano:"200000000",
+    payment_query_id:queryId,deadline_seconds:deadline,state:"prepared"
+  }).select("id").single();
+  if(inserted.error||!inserted.data)throw Error("V4 intent already exists or could not be recorded; refresh without payment");
+  return result(inserted.data.id,queryId,deadline);
+}
+
 async function v4OrderFeePreview(body:Record<string,unknown>) {
   if (Deno.env.get("V4_CHECKOUT_PREVIEW_APPROVED") !== "true")
     return jsonResponse({success:false,error:"V4 order preview not released"},403);
@@ -640,6 +715,7 @@ Deno.serve(async (request: Request) => {
 
     if (body.action === "scan-catalog-v4") return await v4CatalogScan(request,body);
     if (body.action === "sync-seller-listing-v4") return await v4CatalogSync(request,body);
+    if (body.action === "prepare-purchase-v4") return await v4PreparePurchase(request,body);
     if (body.action === "checkout-preview-v4") return await v4CheckoutPreview(body);
     if (body.action === "order-fee-preview-v4") return await v4OrderFeePreview(body);
     if (body.action === "seller-listing-v4") return await sellerV4State(body);
