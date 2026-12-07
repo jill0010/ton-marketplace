@@ -3,6 +3,12 @@ name: S08 F03 Bind Isolated 3-of-3 TON Testnet (Manual One Attempt)
 on:
   workflow_dispatch:
     inputs:
+      candidate_version:
+        description: 'V4 single approval (main) or historical V3 candidate'
+        type: choice
+        options: [v4, v3]
+        default: v4
+        required: true
       confirm_testnet_only:
         description: 'I approve three owner bindings on existing 3/3 TESTNET contracts only; no Mainnet, NFT purchase, or settlement.'
         required: true
@@ -23,7 +29,7 @@ concurrency:
 
 jobs:
   bind-testnet-only:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_testnet_only == true && inputs.confirm_no_automatic_retry == true && github.run_attempt == 1 && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version == 'v3' && inputs.confirm_testnet_only == true && inputs.confirm_no_automatic_retry == true && github.run_attempt == 1 && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     environment: testnet
@@ -129,3 +135,139 @@ jobs:
             echo "F03_BIND_STEP_VERIFIED: $step"
           done
           echo 'Three owner links verified. Mainnet remains NO_GO.'
+
+  bind-v4-testnet-only:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version == 'v4' && inputs.confirm_testnet_only == true && inputs.confirm_no_automatic_retry == true && github.run_attempt == 1 && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: testnet
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    env:
+      DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+      V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+      PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+      V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
+      V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
+      V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
+      V4_TESTNET_CANDIDATE_NONCE: '20261207'
+      V4_F03_NETWORK_GLOBAL_ID: '-3'
+      V4_F03_TESTED_VAULT_CODE_HASH: 'edf1c426c03e4941e7be7632ca0c0f9b2cebe8fbc8d2b11a533886b4babafc4f'
+      V4_TESTNET_BIND_APPROVED: 'true'
+      V4_TESTNET_BROADCAST_SAFETY_ACCEPTED: 'true'
+      V4_F03_RUN_ID: ${{ github.run_id }}
+      V4_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
+      V4_PINNED_MARKETPLACE_ADDRESS: 'kQAGjU9Ph1ab1YRNRmu-ZTCIX40n_YPe8usswef6mhzFce55'
+      V4_PINNED_ESCROW_ADDRESS: 'kQAwqV4Sz2aQDF7hReUqZLDdkYxvgfQTqJRE-90N2cWEdMy6'
+      V4_PINNED_VERIFIER_ADDRESS: 'kQA5HMEbWHAE5p8BDdu8cRjgO0dYtqiIOIUtOXpF7pLHFXGp'
+      V4_PINNED_COORDINATOR_ADDRESS: 'kQBRGeMBkaTFP3qcJbufaxg840Gzo2ej0AwtaIihwZV2Ot1V'
+
+    steps:
+      - name: Checkout pinned branch without persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Enforce one-shot execution and require only Testnet wallet secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_REF" = 'refs/heads/main'
+          test "$V4_F03_NETWORK_GLOBAL_ID" = '-3'
+          test "$V4_TESTNET_CANDIDATE_NONCE" = '20261207'
+          test -n "$DEPLOYER_MNEMONIC" || { echo "::error::TESTNET_DEPLOYER_MNEMONIC missing"; exit 1; }
+          test -n "$TONCENTER_API_KEY" || { echo "::error::TONCENTER_TESTNET_API_KEY missing"; exit 1; }
+          echo 'Independent four-contract 3/3 TESTNET-only binding gate passed.'
+
+      - name: Install locked verification dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+
+      - name: Setup Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+
+      - name: Build isolated V4 candidate from the current commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          acton build
+          CANDIDATE="$(mktemp -d)"
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE"
+          cd "$CANDIDATE"
+          acton build
+          acton test --backtrace full
+          echo "V4_CANDIDATE_DIR=$CANDIDATE" >> "$GITHUB_ENV"
+
+      - name: Derive exact StateInit addresses and code hashes, no wallet
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$V4_CANDIDATE_DIR"
+          acton script scripts/v4-stateinit-offline.tolk > "$RUNNER_TEMP/f03-offline.log" 2>&1
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          log=Path(os.environ['RUNNER_TEMP']+'/f03-offline.log').read_text()
+          known={
+            'MARKETPLACE':os.environ['V4_PINNED_MARKETPLACE_ADDRESS'],
+            'ESCROW':os.environ['V4_PINNED_ESCROW_ADDRESS'],
+            'VERIFIER':os.environ['V4_PINNED_VERIFIER_ADDRESS'],
+            'COORDINATOR':os.environ['V4_PINNED_COORDINATOR_ADDRESS'],
+          }
+          with open(os.environ['GITHUB_ENV'],'a') as env:
+            for role,address in known.items():
+              match=re.findall(r'^V4_TESTNET_'+role+r'_ADDRESS:\s*(\S+)', log, re.M)
+              assert len(match)==1 and match[0]==address, 'StateInit address mismatch: '+role
+              hashes=re.findall(r'^V4_TESTNET_'+role+r'_CODE_HASH:\s*(\S+)',log,re.M)
+              assert len(hashes)==1, 'Missing candidate code hash: '+role
+              env.write('V4_EXPECTED_'+role+'_CODE_HASH='+hashes[0]+'\n')
+          expected=int(os.environ['V4_F03_TESTED_VAULT_CODE_HASH'],16)
+          actual=re.findall(r'^V4_TESTNET_VAULT_CODE_HASH:\s*(\S+)',log,re.M)
+          assert len(actual)==1, 'Missing compiled Vault code hash in offline derivation'
+          actual_hash=int(actual[0],0)
+          print('V4_TESTNET_VAULT_CODE_HASH_ACTUAL: '+format(actual_hash,'064x'))
+          assert actual_hash==expected, 'Vault code diverged from successfully tested build'
+          assert 'V4_TESTNET_THRESHOLD: 3' in log and 'V4_TESTNET_RELEASE_GATE: NO_GO' in log
+          print('PASS: pinned addresses and code hashes from fresh offline StateInit derivation.')
+          PY
+
+      - name: Verify four already-deployed V4 accounts before binding
+        run: node scripts/v4-testnet-deployment-preflight.mjs coordinator after
+
+      - name: Bind three owner links and verify each on Testnet
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$V4_CANDIDATE_DIR"
+          umask 077
+          cat > wallets.toml <<'WALLETS'
+          [wallets.deployer]
+          kind = "v5r1"
+          workchain = 0
+          keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
+          WALLETS
+          trap 'rm -f wallets.toml' EXIT
+          for step in 1 2 3; do
+            node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-deployment-preflight.mjs" coordinator after
+            export V4_TESTNET_BIND_STEP="$step"
+            if ! acton script scripts/v4-bind-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-bind-$step.log" 2>&1; then
+              echo "::error::V4 binding uncertain at step $step. STOP; read-only recovery only. Never rerun."
+              exit 1
+            fi
+            grep -Fq "F03_BIND_STEP_VERIFIED: $step" "$RUNNER_TEMP/v4-bind-$step.log" || {
+              echo "::error::Missing confirmed binding receipt for step $step. Do not retry."
+              exit 1
+            }
+            echo "V4_BIND_STEP_VERIFIED: $step"
+          done
+          node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-deployment-preflight.mjs" coordinator after
+          echo 'All three V4 owner links verified. No NFT transfer or purchase. Mainnet NO_GO.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean temporary testnet wallet configuration
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${V4_CANDIDATE_DIR:-}" ]; then rm -f "$V4_CANDIDATE_DIR/wallets.toml"; fi
