@@ -633,7 +633,7 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
   // Use the existing server-only intent table, scoped by deployment and buyer.
   // An unsigned intent does not create a chain order, reserve the NFT or prove payment.
   const {data:prior,error:priorError}=await admin.from("marketplace_v3_mainnet_purchase_intents")
-    .select("id,chain_product_id::text,price_nano::text,reserve_nano::text,payment_query_id::text,deadline_seconds,state")
+    .select("id,chain_product_id::text,price_nano::text,reserve_nano::text,payment_query_id::text,deadline_seconds,state,wallet_requested_at,bound_order_id")
     .eq("requester_id",requester).eq("marketplace_raw",m).eq("catalog_product_id",row.id).eq("buyer_wallet_raw",buyer)
     .order("created_at",{ascending:false}).limit(2);
   if(priorError)throw Error("Previous purchase lookup unavailable");
@@ -658,9 +658,24 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
   }
   if(prior?.length){
     const old=prior[0];
-    if(prior.length!==1||old.state!=="prepared"||old.chain_product_id!==chain.product_id||old.price_nano!==chain.effective_price_nano||
-       old.reserve_nano!=="200000000"||!Number.isSafeInteger(old.deadline_seconds)||old.deadline_seconds<=now+30)
-      throw Error("Existing V4 purchase request needs reconciliation; do not pay twice");
+    if(prior.length!==1||old.state!=="prepared"||old.chain_product_id!==chain.product_id||
+       old.reserve_nano!=="200000000"||old.bound_order_id!==null||old.wallet_requested_at!==null||
+       !Number.isSafeInteger(old.deadline_seconds))
+      throw Error("Existing wallet request needs reconciliation; do not pay twice");
+    if(old.price_nano!==chain.effective_price_nano||old.deadline_seconds<=now+30){
+      // No wallet payload was authorized. Rotate the *unclaimed* quote by
+      // CAS using its old price/deadline, so a concurrent claim cannot win twice.
+      const deadline=Math.min(now+300,chain.expires_at||now+300);
+      if(deadline<=now+30)throw Error("Sale expiry too close");
+      const changed=await admin.from("marketplace_v3_mainnet_purchase_intents")
+        .update({price_nano:chain.effective_price_nano,deadline_seconds:deadline})
+        .eq("id",old.id).eq("marketplace_raw",m).eq("requester_id",requester)
+        .eq("buyer_wallet_raw",buyer).eq("chain_product_id",chain.product_id).eq("state","prepared")
+        .eq("price_nano",old.price_nano).eq("deadline_seconds",old.deadline_seconds)
+        .is("wallet_requested_at",null).is("bound_order_id",null).select("id");
+      if(changed.error||changed.data?.length!==1)throw Error("Quote changed concurrently; refresh without paying");
+      return result(old.id,old.payment_query_id,deadline);
+    }
     return result(old.id,old.payment_query_id,old.deadline_seconds);
   }
   const {count,error:rateError}=await admin.from("marketplace_v3_mainnet_purchase_intents").select("id",{count:"exact",head:true})
@@ -672,7 +687,8 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
   // fails closed; no wallet transaction has been sent by this endpoint.
   const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(["v4-purchase",m,row.id,requester,buyer,chain.product_id]))));
   let query=BigInt(digest[0]&15);for(const x of digest.slice(1,7))query=(query<<8n)|BigInt(x);
-  const queryId=(query+1n).toString(),deadline=now+300;
+  const queryId=(query+1n).toString(),deadline=Math.min(now+300,chain.expires_at||now+300);
+  if(deadline<=now+30)throw Error("Sale expiry too close");
   const inserted=await admin.from("marketplace_v3_mainnet_purchase_intents").insert({
     network_global_id:-239,marketplace_raw:m,catalog_product_id:row.id,requester_id:requester,
     chain_product_id:chain.product_id,buyer_wallet_raw:buyer,price_nano:chain.effective_price_nano,reserve_nano:"200000000",

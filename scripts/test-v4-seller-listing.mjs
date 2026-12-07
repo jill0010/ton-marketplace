@@ -68,3 +68,11 @@ test("V4 USDT anchor uses integer ceiling and encodes atomic listing terms",()=>
  const e=s.loadRef().beginParse();s.endParse();
  assert.equal(e.loadUintBig(256),7n);assert.equal(e.loadUint(8),1);assert.equal(e.loadCoins(),toNano("250"));assert.equal(e.loadUint(32),2000000000);assert.equal(e.loadUintBig(64),1000000000n);e.endParse();
 });
+
+test("V4 seller can change anchor and expiry atomically; old fixed-price action disabled for anchor",()=>{
+ const listing={...row,anchor_micros:"1000000000",expires_at:2000000000,effective_price_nano:toNano("250").toString()};
+ assert(!availableSellerActions(listing).includes("price"));assert(availableSellerActions(listing).includes("terms"));
+ const tx=prepareV4SellerAction({...input,listing,action:"terms",newTerms:{expiresAt:0,anchorMicros:"0",priceTon:"100"}});
+ const s=Cell.fromBase64(tx.payload).beginParse();assert.equal(s.loadUint(32),0x71b0020a);assert.equal(s.loadUintBig(64),1n);assert.equal(s.loadUint(32),2000000000);assert.equal(s.loadUintBig(64),1000000000n);assert.equal(s.loadUint(32),0);assert.equal(s.loadUintBig(64),0n);assert.equal(s.loadCoins(),toNano("265"));assert.equal(s.loadCoins(),toNano("100"));s.endParse();
+ assert.throws(()=>prepareV4SellerAction({...input,listing,action:"price"}));
+});

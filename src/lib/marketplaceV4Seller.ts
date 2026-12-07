@@ -6,13 +6,16 @@ export type SellerListingV4 = {
   nft_item: string;
   seller: string;
   price_nano: string;
+  anchor_micros?: string;
+  expires_at?: number;
+  effective_price_nano?: string;
   product_status: number;
   escrow_id: string;
   escrow_status: number | null;
   has_order: boolean;
 };
 
-export type SellerActionV4 = "price" | "cancel" | "withdraw" | "recover";
+export type SellerActionV4 = "terms" | "price" | "cancel" | "withdraw" | "recover";
 
 const OLD_MARKET = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
 const OLD_ESCROW = Address.parse("EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC");
@@ -35,9 +38,11 @@ export function checkedV4Addresses(marketplace: string, escrow: string) {
 export function availableSellerActions(row: SellerListingV4): SellerActionV4[] {
   const p = row.product_status, e = row.escrow_status;
   if (row.has_order !== false) return [];
-  if (p === 1 && e === 0) return ["price", "cancel"];
+  const termsKnown=typeof row.anchor_micros==="string"&&Number.isSafeInteger(row.expires_at);
+  const edit:SellerActionV4[]=termsKnown ? (row.anchor_micros==="0"?["price","terms"]:["terms"]) : ["price"];
+  if (p === 1 && e === 0) return [...edit, "cancel"];
   if (p === 1 && e === 1) return ["cancel"];
-  if (p === 2 && e === 1) return ["price", "withdraw"];
+  if (p === 2 && e === 1) return [...edit, "withdraw"];
   if (p === 7 && (e === 0 || e === 1 || e === 6 || e === 7 || e === 8)) return ["cancel"];
   if (p === 6 && e === 1) return ["withdraw"];
   if (p === 5 && e === 7) return ["recover"];
@@ -47,6 +52,7 @@ export function availableSellerActions(row: SellerListingV4): SellerActionV4[] {
 export function prepareV4SellerAction(input: {
   marketplace: string; escrow: string; wallet: string; chain: string;
   listing: SellerListingV4; action: SellerActionV4; newPrice?: string; recoveryQuery?: bigint;
+  newTerms?: {expiresAt:number;anchorMicros:string;priceTon:string};
 }) {
   const binding = checkedV4Addresses(input.marketplace, input.escrow);
   const row = input.listing;
@@ -63,6 +69,17 @@ export function prepareV4SellerAction(input: {
   let amount = toNano("0.2");
   const b = beginCell();
   switch (input.action) {
+    case "terms": {
+      const next=input.newTerms;
+      const expiry=row.expires_at,anchor=row.anchor_micros;
+      if(!next||typeof expiry!=="number"||!Number.isSafeInteger(expiry)||expiry<0||expiry>0xffffffff||typeof anchor!=="string"||!/^\d{1,16}$/.test(anchor)||BigInt(anchor)>1000000000000000n||!Number.isSafeInteger(next.expiresAt)||next.expiresAt<0||next.expiresAt>0xffffffff||!/^\d{1,16}$/.test(next.anchorMicros)||BigInt(next.anchorMicros)>1000000000000000n)throw Error("Invalid sale terms");
+      if(!/^\d+(\.\d{1,9})?$/.test(next.priceTon))throw Error("Invalid sale price");
+      const price=toNano(next.priceTon);
+      if(price<=0n||price>toNano("1000000000"))throw Error("Invalid sale price");
+      if(expiry===next.expiresAt&&anchor===next.anchorMicros&&oldPrice===price)throw Error("Unchanged sale terms");
+      b.storeUint(0x71b0020a,32).storeUint(product,64).storeUint(expiry,32).storeUint(BigInt(anchor),64).storeUint(next.expiresAt,32).storeUint(BigInt(next.anchorMicros),64).storeCoins(oldPrice).storeCoins(price);
+      amount=toNano("0.05");break;
+    }
     case "price": {
       if (typeof input.newPrice !== "string" || !/^\d+(\.\d{1,9})?$/.test(input.newPrice)) throw new Error("Invalid sale price");
       const price = toNano(input.newPrice);
