@@ -7,6 +7,10 @@ import "@contracts/types"
 import "@wrappers/MarketplaceV2.gen"
 
 fun main() {
+    if (env<bool>("V4_TESTNET_SCRIPT_COMPILE_ONLY") ?? false) {
+        println("V4_PURCHASE_POSTFLIGHT_SCRIPT_COMPILED");
+        return;
+    }
     val buyer = parseAddress("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu");
     val seller = parseAddress("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0");
     val marketplaceAddress = parseAddress("kQAGjU9Ph1ab1YRNRmu-ZTCIX40n_YPe8usswef6mhzFce55");

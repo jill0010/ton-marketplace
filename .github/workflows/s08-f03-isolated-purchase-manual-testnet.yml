@@ -164,7 +164,6 @@ jobs:
       V4_F03_NETWORK_GLOBAL_ID: '-3'
       V4_F03_TESTED_VAULT_CODE_HASH: 'edf1c426c03e4941e7be7632ca0c0f9b2cebe8fbc8d2b11a533886b4babafc4f'
       V4_TESTNET_PURCHASE_APPROVED: 'true'
-      DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
       V4_TESTNET_BROADCAST_SAFETY_ACCEPTED: 'true'
       V4_F03_RUN_ID: ${{ github.run_id }}
       V4_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -188,7 +187,6 @@ jobs:
           test "$V4_F03_NETWORK_GLOBAL_ID" = '-3'
           test "$V4_TESTNET_CANDIDATE_NONCE" = '20261207'
           test -n "$TONCENTER_API_KEY" || { echo "::error::TONCENTER_TESTNET_API_KEY missing"; exit 1; }
-          test -n "$DEPLOYER_MNEMONIC" || { echo "::error::Missing Testnet buyer wallet"; exit 1; }
           echo 'V4 one Testnet purchase approved; no settlement signing.'
 
       - name: Install locked verification dependencies
@@ -257,10 +255,30 @@ jobs:
           console.log('V4 buyer has at least 0.26 Testnet TON.');
           NODE
 
-      - name: Perform only one V4 Testnet purchase with verified distinct buyer
+      - name: Compile both V4 purchase scripts and run live read-only preflight without buyer secret
         shell: bash
         run: |
           set -euo pipefail
+          cd "$V4_CANDIDATE_DIR"
+          test ! -e wallets.toml
+          unset DEPLOYER_MNEMONIC SELLER_MNEMONIC
+          V4_TESTNET_SCRIPT_COMPILE_ONLY=true acton script scripts/v4-purchase-testnet.tolk | tee "$RUNNER_TEMP/v4-purchase-compile.log"
+          grep -Fq 'V4_PURCHASE_SCRIPT_COMPILED' "$RUNNER_TEMP/v4-purchase-compile.log"
+          V4_TESTNET_SCRIPT_COMPILE_ONLY=true acton script scripts/v4-purchase-testnet-postflight.tolk | tee "$RUNNER_TEMP/v4-postflight-compile.log"
+          grep -Fq 'V4_PURCHASE_POSTFLIGHT_SCRIPT_COMPILED' "$RUNNER_TEMP/v4-postflight-compile.log"
+          export V4_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 600 ))"
+          # No wallet secret/configuration exists in this step. Keep the actual
+          # read-only compiler/VM error visible instead of deleting it.
+          V4_TESTNET_PREFLIGHT_ONLY=true acton script scripts/v4-purchase-testnet.tolk --net testnet | tee "$RUNNER_TEMP/v4-buy-preflight.log"
+          grep -Fq 'V4_PURCHASE_PREFLIGHT_PASSED' "$RUNNER_TEMP/v4-buy-preflight.log"
+
+      - name: Perform only one V4 Testnet purchase with verified distinct buyer
+        env:
+          DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOYER_MNEMONIC" || { echo "::error::Missing Testnet buyer wallet"; exit 1; }
           cd "$V4_CANDIDATE_DIR"
           umask 077
           cat > wallets.toml <<'WALLETS'
@@ -271,13 +289,9 @@ jobs:
           WALLETS
           trap 'rm -f wallets.toml' EXIT
           export V4_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 600 ))"
-          V4_TESTNET_PREFLIGHT_ONLY=true acton script scripts/v4-purchase-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-buy-preflight.log" 2>&1 || {
-            echo '::error::V4 read-only purchase preflight failed; no payment sent.'
-            exit 1
-          }
-          grep -Fq 'V4_PURCHASE_PREFLIGHT_PASSED' "$RUNNER_TEMP/v4-buy-preflight.log"
-          echo 'V4_PURCHASE_PREFLIGHT_PASSED'
           if ! V4_TESTNET_PREFLIGHT_ONLY=false acton script scripts/v4-purchase-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-buy.log" 2>&1; then
+            sed -E 's/\x1B\[[0-9;]*[mK]//g' "$RUNNER_TEMP/v4-buy.log" | grep -Eo 'V4_PURCHASE_(ACTIVE_INDEX_OK|LISTING_BINDINGS_OK|VERIFIER_QUERY_OK|CUSTODY_OK|PREFLIGHT_PASSED)' || true
+            grep -Eio '(exit code|exit_code|exception code|throw|error code)[[:space:]:=]+-?[0-9]+' "$RUNNER_TEMP/v4-buy.log" | sort -u || true
             echo '::error::V4 purchase uncertain. Never resend; reconcile on-chain.'
             exit 1
           fi
@@ -297,7 +311,7 @@ jobs:
             fi
             sleep 5
           done
-          test "$verified" = true || { echo '::error::Read-only purchase postflight not confirmed; never resend.'; exit 1; }
+          test "$verified" = true || { cat "$RUNNER_TEMP/v4-order-proof.log"; echo '::error::Read-only purchase postflight not confirmed; never resend.'; exit 1; }
           grep -Fq 'F03_POSTFLIGHT_ORDER_CREATED: true' "$RUNNER_TEMP/v4-order-proof.log"
           grep -Fq 'F03_POSTFLIGHT_BUYER_RECEIVED_NFT: true' "$RUNNER_TEMP/v4-order-proof.log"
           grep -E '^(F03_POSTFLIGHT_|V3_TESTNET_(ORDER_ID|PRODUCT_ID|VAULT_ADDRESS):)' "$RUNNER_TEMP/v4-order-proof.log"

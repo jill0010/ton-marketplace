@@ -249,6 +249,13 @@ jobs:
             if [ "$action" = list ]; then expected=975; fi
             grep -Fq "$expected" "${action}.log" || { cat "${action}.log"; exit 1; }
           done
+          # Both actual purchase scripts must compile and execute their no-I/O
+          # branch before any manual workflow is permitted to use them.
+          unset V4_TESTNET_PURCHASE_APPROVED
+          V4_TESTNET_SCRIPT_COMPILE_ONLY=true acton script scripts/v4-purchase-testnet.tolk | tee purchase-compile.log
+          grep -Fq 'V4_PURCHASE_SCRIPT_COMPILED' purchase-compile.log
+          V4_TESTNET_SCRIPT_COMPILE_ONLY=true acton script scripts/v4-purchase-testnet-postflight.tolk | tee purchase-postflight-compile.log
+          grep -Fq 'V4_PURCHASE_POSTFLIGHT_SCRIPT_COMPILED' purchase-postflight-compile.log
           echo 'V4 Testnet topology derived; deployment not performed.'
 
       - name: Exercise V2 deployment script in emulator

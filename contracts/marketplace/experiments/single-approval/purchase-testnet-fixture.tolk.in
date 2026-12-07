@@ -8,6 +8,11 @@ import "@wrappers/MarketplaceV2.gen"
 import "@wrappers/NFTEscrowV2.gen"
 
 fun main() {
+    // Explicit compile-only exit: no network getters, wallet or send.
+    if (env<bool>("V4_TESTNET_SCRIPT_COMPILE_ONLY") ?? false) {
+        println("V4_PURCHASE_SCRIPT_COMPILED");
+        return;
+    }
     assert (env<bool>("V4_TESTNET_PURCHASE_APPROVED") ?? false) throw 911;
     assert ((env<int>("V4_F03_NETWORK_GLOBAL_ID") ?? 0) == -3) throw 911;
     assert ((env<int>("V4_F03_RUN_ATTEMPT") ?? 0) == 1) throw 911;
@@ -23,20 +28,21 @@ fun main() {
     val productIdResult = marketplace.assetProductIdV2(nftItem);
     assert (productIdResult != null) throw 913;
     val productId = productIdResult!!;
+    println("V4_PURCHASE_ACTIVE_INDEX_OK");
     assert (productId == 1 && marketplace.nextQueryIdV2() == 20261208) throw 913;
     assert (net.runGetMethod<uint64>(marketplace.address, "nextOrderIdV3") == 1) throw 913;
     val productStatus = marketplace.productStatusV2(productId);
     assert (productStatus != null && productStatus!! == 2) throw 913;
     assert (marketplace.orderIdForProductV2(productId) == null) throw 914;
     // Prevent expensive or non-bouncing invalid purchases before wallet submission.
-    val listing = marketplace.productV2(productId);
-    assert (listing != null) throw 915;
-    assert (listing!!.id == productId && listing!!.price == grams("0.01")) throw 915;
-    assert (listing!!.seller == parseAddress("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0") && listing!!.seller != buyerAddress && listing!!.escrowId == 1) throw 915;
+    val listing = marketplace.productV2(productId)!!;
+    assert (listing.id == productId && listing.price == grams("0.01")) throw 915;
+    assert (listing.seller == parseAddress("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0") && listing.seller != buyerAddress && listing.escrowId == 1) throw 915;
     assert (marketplace.treasuryConfiguredV2() && marketplace.escrowConfiguredV2()) throw 915;
     assert (net.runGetMethod<bool>(marketplace.address, "marketplaceReserveCoordinatorConfiguredV3")) throw 915;
     assert (marketplace.escrowV2() == parseAddress("kQAwqV4Sz2aQDF7hReUqZLDdkYxvgfQTqJRE-90N2cWEdMy6")) throw 915;
     assert (marketplace.ownerV2() == buyerAddress && marketplace.treasuryV2() == parseAddress("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0")) throw 915;
+    println("V4_PURCHASE_LISTING_BINDINGS_OK");
     val coordinator = parseAddress("kQBRGeMBkaTFP3qcJbufaxg840Gzo2ej0AwtaIihwZV2Ot1V");
     val verifier = parseAddress("kQA5HMEbWHAE5p8BDdu8cRjgO0dYtqiIOIUtOXpF7pLHFXGp");
     assert (net.runGetMethod<address>(marketplace.address, "marketplaceReserveCoordinatorV3") == coordinator) throw 915;
@@ -49,12 +55,14 @@ fun main() {
     val paymentQueryId = marketplace.nextQueryIdV2() + 10000;
     assert (paymentQueryId > marketplace.nextQueryIdV2() + 3) throw 915;
     assert (!net.runGetMethod<bool>(marketplace.address, "paymentQueryUsedV3", [paymentQueryId])) throw 915;
+    println("V4_PURCHASE_VERIFIER_QUERY_OK");
     val nft = net.runGetMethod<tuple>(nftItem, "get_nft_data");
     assert ((nft.get(3) as address) == marketplace.escrowV2()) throw 913;
     val escrow = NFTEscrowV2 {address: marketplace.escrowV2()};
     val record = escrow.escrowRecordV2(1)!!;
-    assert (record.status == 1 && record.productId == productId && record.nftItem == nftItem && record.seller == listing!!.seller && record.queryId == listing!!.queryId && record.queryId == 20261207) throw 913;
+    assert (record.status == 1 && record.productId == productId && record.nftItem == nftItem && record.seller == listing.seller && record.queryId == listing.queryId && record.queryId == 20261207) throw 913;
     assert (escrow.assetEscrowIdV2(nftItem) == 1) throw 913;
+    println("V4_PURCHASE_CUSTODY_OK");
     if (env<bool>("V4_TESTNET_PREFLIGHT_ONLY") ?? true) {
         println("V4_PURCHASE_PREFLIGHT_PASSED");
         return;
