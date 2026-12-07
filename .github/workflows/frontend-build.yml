@@ -235,6 +235,9 @@ jobs:
       - name: Type-check V4 publication and V3 compatibility
         run: deno check --config supabase/functions/deno.json supabase/functions/publish-nft-product/index.ts
 
+      - name: Type-check V4 independent rate publisher
+        run: deno check --config supabase/functions/deno.json supabase/functions/v4-price-oracle/index.ts
+
       - name: Type-check V4 seller listing read gateway
         run: deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts
 

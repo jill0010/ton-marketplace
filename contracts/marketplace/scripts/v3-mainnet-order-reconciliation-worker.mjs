@@ -332,6 +332,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         console.log(JSON.stringify({chainVersion:"v4",...result}));
       }catch(error){console.error("V4 completed-order finality failed:",error.message);if(mode==="--once")process.exitCode=1;}
     }
+    if(process.env.V4_ORACLE_PUBLISH_ENABLED==="true"){
+      try{
+        const token=privateToken(process.env.V4_ORACLE_OPERATOR_TOKEN_FILE);
+        const market=process.env.V4_MAINNET_MARKETPLACE_RAW;
+        if(!/^0:[0-9a-f]{64}$/.test(market??""))throw Error("Missing V4 oracle deployment");
+        const key=process.env.V3_MAINNET_SUPABASE_ANON_KEY;
+        if(!key)throw Error("Missing Supabase API key");
+        const response=await fetch("https://qmvvlkierfiogituccbo.supabase.co/functions/v1/v4-price-oracle",{
+          method:"POST",redirect:"error",signal:AbortSignal.timeout(25000),
+          headers:{apikey:key,authorization:"Bearer "+key,"x-v4-oracle-token":token,"content-type":"application/json"},
+          body:"{}"});
+        if(!response.ok)throw Error("Oracle service HTTP "+response.status);
+        const data=await response.json();
+        if(data.success!==true||data.marketplace!==market||typeof data.submitted!=="boolean")throw Error("Oracle acknowledgement mismatch");
+        console.log(JSON.stringify({version:"v4",oracleSubmitted:data.submitted}));
+      }catch(error){console.error("V4 oracle publication failed:",error.message);if(mode==="--once")process.exitCode=1;}
+    }
     if (mode === "--once") break;
     await sleep(30000);
   } while (true);

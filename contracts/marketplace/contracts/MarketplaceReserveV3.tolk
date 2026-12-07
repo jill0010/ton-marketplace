@@ -1986,3 +1986,10 @@ get fun tonUsdtRateMicrosV4(): uint64 {
 get fun tonUsdtRateExpiresAtV4(): uint32 {
     return MarketplaceReserveStorageV3.load().purchaseStorage.load().payoutStorage.load().rateExpiresAtV4;
 }
+
+get fun priceOracleAddressV4(): address? {
+    return MarketplaceReserveStorageV3.load().purchaseStorage.load().payoutStorage.load().priceOracleV4;
+}
+get fun tonUsdtRateObservedAtV4(): uint32 {
+    return MarketplaceReserveStorageV3.load().purchaseStorage.load().payoutStorage.load().rateObservedAtV4;
+}

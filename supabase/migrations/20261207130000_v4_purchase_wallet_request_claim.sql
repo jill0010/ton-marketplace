@@ -1379,3 +1379,19 @@ REVOKE ALL ON FUNCTION public.mainnet_v4_replace_expired_preparation(text,text,t
  FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.mainnet_v4_replace_expired_preparation(text,text,text,text,text)
  TO service_role;
+
+-- Dedicated oracle wallet; separate from the settlement owner wallet lane.
+CREATE TABLE IF NOT EXISTS public.marketplace_v4_oracle_attempts (
+ wallet_raw text NOT NULL CHECK(wallet_raw ~ '^0:[0-9a-f]{64}$'),
+ wallet_seqno bigint NOT NULL CHECK(wallet_seqno BETWEEN 0 AND 4294967295),
+ marketplace_raw text NOT NULL CHECK(marketplace_raw ~ '^0:[0-9a-f]{64}$'),
+ observed_at_seconds bigint NOT NULL CHECK(observed_at_seconds BETWEEN 1 AND 4294967295),
+ rate_micros numeric(10,0) NOT NULL CHECK(rate_micros BETWEEN 10000 AND 1000000000),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(wallet_raw,wallet_seqno)
+);
+ALTER TABLE public.marketplace_v4_oracle_attempts ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.marketplace_v4_oracle_attempts FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT ON public.marketplace_v4_oracle_attempts TO service_role;
+CREATE TRIGGER marketplace_v4_oracle_attempt_immutable BEFORE UPDATE OR DELETE ON public.marketplace_v4_oracle_attempts
+ FOR EACH ROW EXECUTE FUNCTION public.mainnet_s09_reject_attempt_mutation();

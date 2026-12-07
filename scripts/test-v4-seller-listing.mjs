@@ -76,3 +76,10 @@ test("V4 seller can change anchor and expiry atomically; old fixed-price action 
  const s=Cell.fromBase64(tx.payload).beginParse();assert.equal(s.loadUint(32),0x71b0020a);assert.equal(s.loadUintBig(64),1n);assert.equal(s.loadUint(32),2000000000);assert.equal(s.loadUintBig(64),1000000000n);assert.equal(s.loadUint(32),0);assert.equal(s.loadUintBig(64),0n);assert.equal(s.loadCoins(),toNano("265"));assert.equal(s.loadCoins(),toNano("100"));s.endParse();
  assert.throws(()=>prepareV4SellerAction({...input,listing,action:"price"}));
 });
+
+import {selectTonUsdtRate} from "../supabase/functions/_shared/v4-ton-usdt-rate.ts";
+test("V4 oracle requires two fresh consistent spot observations",()=>{
+ const now=2000000000000,a={price:"4.000000",timestampMs:now-5000},b={price:"4.020000",timestampMs:now-1000};
+ assert.deepEqual(selectTonUsdtRate(a,b,now),{rateMicros:"4010000",observedAt:1999999995,expiresAt:2000000175});
+ for(const patch of [{price:"4.1"},{timestampMs:now-61000},{timestampMs:now+3000},{price:"0"}])assert.throws(()=>selectTonUsdtRate(a,{...b,...patch},now));
+});
