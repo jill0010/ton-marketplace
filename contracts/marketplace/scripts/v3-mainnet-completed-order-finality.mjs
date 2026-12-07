@@ -74,7 +74,7 @@ export async function verifyMainnetCompletedOrder({order,binary,config}={}){
 
 // Candidate only. Deployment and code pins must come from reviewed local
 // operator configuration, never from an indexed order or client request.
-// No production finality writer consumes this result yet.
+// The V4 writer is separately gated and accepts only native verified results.
 export async function verifyV4MainnetCompletedOrder({order,binary,config,deployment}={}){
  assert(deployment&&["marketplace","escrow","coordinator","verifier","treasury","submitter"].every(k=>RAW.test(deployment[k]??""))&&
   HASH.test(deployment.marketplaceCodeHash??"")&&deployment.marketplace!==DEPLOYMENT.marketplace&&
@@ -204,5 +204,5 @@ async function verifyCompleted({order,binary,config,d,v4}){
   receipt("reserve_attestation",callback,query,"200000000")
  ];
  assert(new Set(receipts.map(x=>x.tx_hash)).size===receipts.length,"duplicated phase transaction");
- return Object.freeze({statementHash:order.statementHash,receipts,...(snapshot?{chainVersion:"v4",feeSnapshot:snapshot,mayFinalize:false}:{}),maySign:false,mayBroadcast:false});
+ return Object.freeze({statementHash:order.statementHash,receipts,...(snapshot?{chainVersion:"v4",feeSnapshot:snapshot,marketplaceCodeHash:d.marketplaceCodeHash,verifiedCompleted:true,mayFinalize:false}:{}),maySign:false,mayBroadcast:false});
 }

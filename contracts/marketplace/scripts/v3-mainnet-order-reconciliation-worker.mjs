@@ -318,6 +318,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         console.log(JSON.stringify({chainVersion:"v4",...result}));
       }catch(error){console.error("V4 payment finality failed:",error.message);if(mode==="--once")process.exitCode=1;}
     }
+    if(process.env.V4_COMPLETED_ORDER_FINALITY_ENABLED==="true"){
+      try{
+        const path=process.env.V4_MAINNET_FINALITY_DEPLOYMENT_FILE;
+        if(typeof path!=="string"||!path.startsWith("/"))throw Error("V4 deployment file missing");
+        const stat=lstatSync(path);
+        if(!stat.isFile()||stat.isSymbolicLink()||(stat.mode&0o022)!==0||stat.size>8192)throw Error("Unsafe V4 deployment file");
+        const deployment=JSON.parse(readFileSync(path,"utf8"));
+        if(deployment.marketplace!==process.env.V4_MAINNET_MARKETPLACE_RAW)throw Error("V4 finality deployment mismatch");
+        const {runMainnetCompletedOrderFinalityOnce}=await import("./v3-mainnet-payment-finality-runner.mjs");
+        const result=await runMainnetCompletedOrderFinalityOnce({scopedTokenFile:process.env.V4_MAINNET_PAYMENT_FINALITY_TOKEN_FILE,
+          binary:process.env.V3_MAINNET_LITE_CLIENT_BINARY,config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,v4Deployment:deployment});
+        console.log(JSON.stringify({chainVersion:"v4",...result}));
+      }catch(error){console.error("V4 completed-order finality failed:",error.message);if(mode==="--once")process.exitCode=1;}
+    }
     if (mode === "--once") break;
     await sleep(30000);
   } while (true);

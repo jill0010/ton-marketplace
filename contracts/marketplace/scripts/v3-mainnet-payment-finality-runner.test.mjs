@@ -189,3 +189,18 @@ test("V4 payment finality scopes token and marketplace; missing proof writes not
   await assert.rejects(runMainnetPaymentFinalityOnce({...opts(files,fetcher),v4Marketplace:"0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5"}));
  }finally{files.cleanup();}
 });
+
+test("V4 completed-order observer refuses foreign deployment candidates without writing",async()=>{
+ const files=setup();let writes=0;
+ try{
+  const deployment={marketplace,treasury:raw("4"),marketplaceCodeHash:"c".repeat(64)};
+  const out=await runMainnetCompletedOrderFinalityOnce({...files,v4Deployment:deployment,fetcher:async(_url,options)=>{
+   assert.equal(options.headers["x-v3-payment-finality-token"],undefined);
+   assert.equal(typeof options.headers["x-v4-payment-finality-token"],"string");
+   const request=JSON.parse(options.body);
+   if(request.action!=="completed_candidates"){writes++;throw Error("Unexpected write");}
+   return {ok:true,json:async()=>({success:true,networkGlobalId:-239,chainVersion:"v4",marketplace,maySign:false,mayBroadcast:false,orders:[{id,networkGlobalId:-239,marketplace:raw("3")}]})};
+  }});
+  assert.equal(out.completedRejected,1);assert.equal(out.orderCompleted,0);assert.equal(writes,0);
+ }finally{files.cleanup();}
+});

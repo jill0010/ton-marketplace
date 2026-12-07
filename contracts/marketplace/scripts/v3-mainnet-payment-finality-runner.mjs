@@ -6,7 +6,7 @@ import {readFileSync,lstatSync,existsSync} from "node:fs";
 import {isAbsolute,join} from "node:path";
 import {finalizeMainnetVerifiedBuyerPayment} from "./v3-mainnet-buyer-payment-finalize.mjs";
 import {acquireMainnetBuyerPaymentProof} from "./v3-mainnet-payment-proof-acquire.mjs";
-import {verifyMainnetCompletedOrder} from "./v3-mainnet-completed-order-finality.mjs";
+import {verifyMainnetCompletedOrder,verifyV4MainnetCompletedOrder} from "./v3-mainnet-completed-order-finality.mjs";
 const ROOT="https://qmvvlkierfiogituccbo.supabase.co";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH=/^[0-9a-f]{64}$/;
@@ -181,18 +181,22 @@ export async function runMainnetPaymentFinalityOnce({
 // Continue the SAME observation service after payment-only proof processing.
 // Each completed order is authenticated end to end before any status write.
 export async function runMainnetCompletedOrderFinalityOnce({
- scopedTokenFile,binary,config,fetcher=fetch,verifyOrder=verifyMainnetCompletedOrder
+ scopedTokenFile,binary,config,fetcher=fetch,verifyOrder=verifyMainnetCompletedOrder,v4Deployment=null
 }={}){
  if(!isAbsolute(binary??"")||!isAbsolute(config??"")||typeof verifyOrder!=="function")
   throw Error("Pinned Mainnet completed-order proof verifier required");
+ const v4=v4Deployment!==null;
+ if(v4&&(!RAW.test(v4Deployment.marketplace??"")||!HASH.test(v4Deployment.marketplaceCodeHash??"")||!RAW.test(v4Deployment.treasury??"")||["0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5","0:99c65062b622c4f9eba9524732cf76ff22a1481f009c64ffa76acbe9e8e9f43f"].includes(v4Deployment.marketplace)))throw Error("V4 deployment pins required");
+ const header=v4?"x-v4-payment-finality-token":"x-v3-payment-finality-token";
  const token=privateKey(scopedTokenFile),endpoint=ROOT+"/functions/v1/v3-mainnet-payment-finality";
  const call=async body=>{
   const res=await fetcher(endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(20000),
-   headers:{"x-v3-payment-finality-token":token,"content-type":"application/json","accept":"application/json"},
+   headers:{[header]:token,"content-type":"application/json","accept":"application/json"},
    body:JSON.stringify(body)});
   if(!res?.ok)throw Error("S09 completed-order finality gateway HTTP "+(res?.status??"unknown"));
   const data=await res.json();
-  if(data?.success!==true||data.networkGlobalId!==-239||data.maySign!==false||data.mayBroadcast!==false)
+  if(data?.success!==true||data.networkGlobalId!==-239||data.maySign!==false||data.mayBroadcast!==false||
+     (v4&&(data.chainVersion!=="v4"||data.marketplace!==v4Deployment.marketplace)))
    throw Error("Invalid Mainnet completed-order gateway response");
   return data;
  };
@@ -203,12 +207,15 @@ export async function runMainnetCompletedOrderFinalityOnce({
   try{
    if(!UUID.test(order?.id??"")||order.networkGlobalId!==-239)
     throw Error("Unpinned Mainnet completed-order identity");
-   const result=await verifyOrder({order,binary,config});
+   if(v4&&order.marketplace!==v4Deployment.marketplace)throw Error("V4 indexed order deployment mismatch");
+   const result=await (v4?verifyV4MainnetCompletedOrder({order,binary,config,deployment:v4Deployment}):verifyOrder({order,binary,config}));
    if(result?.statementHash!==order.statementHash||result.maySign!==false||
-      result.mayBroadcast!==false||!Array.isArray(result.receipts)||result.receipts.length!==5)
+      result.mayBroadcast!==false||!Array.isArray(result.receipts)||
+      (v4 ? (result.chainVersion!=="v4"||result.verifiedCompleted!==true||result.marketplaceCodeHash!==v4Deployment.marketplaceCodeHash||
+       !result.feeSnapshot||result.receipts.length!==(result.feeSnapshot.platformReceiptRequired?5:4)) : result.receipts.length!==5))
     throw Error("Incomplete independent Mainnet order finality report");
    const acknowledged=await call({action:"finalize_completed",order_id:order.id,
-    claim:{statement_hash:result.statementHash,receipts:result.receipts}});
+    claim:{statement_hash:result.statementHash,receipts:result.receipts,...(v4?{fee_snapshot:result.feeSnapshot,marketplace_code_hash:result.marketplaceCodeHash}:{})}});
    if(acknowledged.orderCompleted!==true||acknowledged.orderId!==order.id)
     throw Error("Mainnet completed-order finality acknowledgement mismatch");
    completed++;
