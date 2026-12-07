@@ -11,7 +11,6 @@ import {
 } from "../lib/marketplaceV2.ts";
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage.ts"
-import { GramTokenMark } from "../components/GramTokenMark";
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet.ts";
 
 const PRODUCTION_V3_MARKETPLACE = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
@@ -74,14 +73,12 @@ export function PublishPage() {
   const [publishError, setPublishError] = useState("");
   const [listingMessage, setListingMessage] = useState("");
   const [pendingListing, setPendingListing] = useState<PendingListing | null>(null);
-  const [custodyReady, setCustodyReady] = useState<{pending:PendingListing;expires:number}|null>(null);
   const [registrationStatus, setRegistrationStatus] = useState("");
   const assetsRequestRef = useRef(0);
   const publishRequestRef = useRef(0);
 
   useEffect(() => {
     publishRequestRef.current += 1;
-    setCustodyReady(null);
     setPublishing(false);
 
     return () => {
@@ -119,68 +116,6 @@ export function PublishPage() {
       localStorage.setItem("ton-marketplace-pending-listing-v2", JSON.stringify(value));
     } else {
       localStorage.removeItem("ton-marketplace-pending-listing-v2");
-    }
-  }
-
-  // Read-only wallet timeout recovery. This never sends TON, replays a
-  // PublishProduct message, transfers the NFT, or clears the pending record.
-  async function inspectPendingRegistration(pending: PendingListing) {
-    if (publishing) return;
-    if (!isWalletVerified || !walletVerification ||
-        walletVerification.address !== pending.sellerWallet ||
-        tonConnectUI.wallet?.account.address !== pending.sellerWallet ||
-        tonConnectUI.wallet?.account.chain !== "-239" ||
-        !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
-        !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) {
-      setPublishError("请连接并验证原卖家钱包，避免使用其他钱包恢复上架记录。");
-      return;
-    }
-    setPublishing(true);
-    setPublishError("");
-    setRegistrationStatus("正在只读核对原有 Marketplace / Escrow 登记，不会发送钱包交易。");
-    try {
-      await ensureAnonymousSession();
-      const { data, error } = await anonymousSupabase.functions.invoke(
-        "marketplace-v2-state", {
-          body: {
-            action: "escrow-registration",
-            query_id: pending.queryId,
-            product_id: pending.productId,
-            wallet_address: pending.sellerWallet,
-            item_address: pending.asset.address,
-            collection_address: pending.asset.collection_address,
-            item_index: pending.asset.item_index,
-            kind: pending.asset.type,
-          },
-        },
-      );
-      if (error || data?.success !== true) {
-        throw new Error(data?.error || error?.message || "无法读取原有 Escrow 登记");
-      }
-      if (data.record_matches === false) {
-        throw new Error("链上登记与原 NFT、卖家或商品编号不一致，禁止转移和重复支付。");
-      }
-      if (data.registered !== true || typeof data.escrow_id !== "string" ||
-          !/^[1-9]\d*$/.test(data.escrow_id)) {
-        setRegistrationStatus("暂未查到对应的 Escrow 登记。保留原记录，禁止重复支付或转移 NFT。");
-        return;
-      }
-      const status = data.record_status;
-      if (status !== 0 && status !== 1) {
-        throw new Error("Escrow 不在可继续登记状态。原记录已保留。");
-      }
-      persistPendingListing({
-        ...pending,
-        escrowId: data.escrow_id,
-        step: status === 1 ? "sync" : "transfer",
-      });
-      setRegistrationStatus(status === 1
-        ? "原 NFT 托管登记已确认。此操作不会发送交易或自动发布，请继续核验 NFT 实际所有权。"
-        : "已核实原登记成功，NFT 尚未转入托管。请核验原售价后继续托管；任何买家均可购买。");
-    } catch (error) {
-      setPublishError(error instanceof Error ? error.message : "登记核验失败");
-    } finally {
-      setPublishing(false);
     }
   }
 
@@ -356,7 +291,7 @@ export function PublishPage() {
     const requestId = ++publishRequestRef.current;
     setPublishing(true);
     setPublishError("");
-    setListingMessage(t("Checking Marketplace V2 deployment readiness…", "正在检查 Marketplace V2 部署状态……"));
+    setListingMessage(t("Preparing your listing…", "正在准备上架……"));
 
     try {
       if (selectedAsset.collection_authorized !== true) {
@@ -421,9 +356,9 @@ export function PublishPage() {
         kind,
         priceTon: pending.price,
       });
-      setListingMessage(t("Confirm the Marketplace V2 listing request in your TON mainnet wallet…", "请在 TON 主网钱包中确认 Marketplace V2 上架请求……"));
+      setListingMessage(t("Confirm the listing fee in your wallet. The NFT transfer will require a separate wallet confirmation.", "请在钱包确认上架费用。之后钱包会另行请求确认 NFT 托管。"));
       try {
-        await tonConnectUI.sendTransaction({
+        await withWalletTimeout(tonConnectUI.sendTransaction({
           validUntil: Math.floor(Date.now() / 1000) + 300,
           network: "-239",
           from: sellerWallet,
@@ -432,19 +367,17 @@ export function PublishPage() {
             amount: MARKETPLACE_V2_LISTING_MESSAGE_VALUE.toString(),
             payload,
           }],
-        });
+        }));
       } catch {
         // TON Connect can fail to acknowledge a transaction that reached
         // Mainnet. Never replay a 0.2 TON registration on this error.
         if (requestId === publishRequestRef.current) {
-          setPublishError("Tonkeeper 未返回确认，但交易可能已上链。请只读核对原登记，切勿再次支付 0.2 TON。");
+          setPublishError(t("Wallet confirmation is uncertain. Select Continue listing to check the existing request without paying again.", "钱包确认结果暂不明确。请点击继续上架，系统将核对原请求，不会重复支付。"));
         }
         return;
       }
       if (requestId !== publishRequestRef.current) return;
-      // Do not automatically transfer a valuable NFT: the currently deployed
-      // Marketplace has no proven buyer restriction at the contract layer.
-      setListingMessage("上架登记已请求。请只读核对链上登记；指定买家限制确认之前禁止自动转移 NFT。");
+      await advanceListing(pending, requestId);
     } catch (error) {
       if (requestId === publishRequestRef.current) {
         setPublishError(error instanceof Error ? error.message : "NFT listing failed.");
@@ -456,71 +389,141 @@ export function PublishPage() {
     }
   }
 
-  async function resumeCustody(pending: PendingListing) {
-    if (publishing || !isWalletVerified || walletVerification?.address !== pending.sellerWallet ||
-        tonConnectUI.wallet?.account.address !== pending.sellerWallet ||
-        tonConnectUI.wallet?.account.chain !== "-239") return;
-    if (!Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
-        !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) return;
-    setPublishing(true);
-    setPublishError("");
+  // A missing wallet acknowledgement is not evidence that nothing was sent.
+  // Keep the original request and never replay either wallet transaction.
+  async function withWalletTimeout<T>(promise: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await ensureAnonymousSession();
-      const body = {query_id:pending.queryId,product_id:pending.productId,wallet_address:pending.sellerWallet,
-        item_address:pending.asset.address,collection_address:pending.asset.collection_address,
-        item_index:pending.asset.item_index,kind:pending.asset.type,price:pending.price};
-      const {data,error} = await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{...body,action:"escrow-registration"}});
-      if (error || data?.success !== true || data.registered !== true || data.record_matches !== true ||
-          data.price_verified !== true || data.escrow_id !== pending.escrowId || data.listing_enabled !== true) {
-        throw new Error("链上登记或售价核验未通过，禁止转移。链上价格（nano）："+String(data?.chain_price_nano ?? "unknown"));
-      }
-      if (data.record_status === 1) {
-        persistPendingListing({...pending,step:"sync"});
-        const result = await anonymousSupabase.functions.invoke("publish-nft-product",{body:{...body,escrow_id:pending.escrowId,name:pending.asset.name,description:pending.description}});
-        if (result.error || result.data?.success !== true) {
-          let detail = result.data;
-          if (result.error && "context" in result.error && result.error.context instanceof Response) {
-            try { detail = await result.error.context.clone().json(); } catch { /* retain generic error */ }
-          }
-          throw new Error([detail?.code, detail?.error].filter(Boolean).join(": ") || result.error?.message || "商品同步失败");
-        }
-        persistPendingListing(null);
-        setRegistrationStatus("NFT 已托管，商品数据库同步成功。");
-        return;
-      }
-      if (data.record_status !== 0 || pending.transferAttemptedAt || pending.step !== "transfer") {
-        throw new Error("托管交易已请求或状态不允许。只读核对，不重复发送。");
-      }
-      if (!assets.some(a=>Address.parse(a.address).equals(Address.parse(pending.asset.address)) && a.collection_authorized === true)) throw new Error("原 NFT 不在已验证卖家钱包资产列表中。");
-      setCustodyReady({pending,expires:Date.now()+60000});
-      setRegistrationStatus("链上售价及登记已核验，请点击独立钱包确认按钮。");
-    } catch(e) {
-      setPublishError(e instanceof Error ? e.message : "托管恢复失败");
-    } finally {setPublishing(false);}
+      return await Promise.race([promise, new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Wallet acknowledgement timed out")), 90000);
+      })]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
-  async function confirmCustody() {
-    const ready = custodyReady;
-    setCustodyReady(null);
-    if (!ready || ready.expires < Date.now() || publishing || !isWalletVerified ||
-        walletVerification?.address !== ready.pending.sellerWallet ||
-        tonConnectUI.wallet?.account.address !== ready.pending.sellerWallet ||
-        tonConnectUI.wallet?.account.chain !== "-239") {setPublishError("核验已过期或钱包变化，请重新核验。");return;}
-    const pending = ready.pending;
-    const saved = JSON.parse(localStorage.getItem("ton-marketplace-pending-listing-v2") ?? "null") as PendingListing|null;
-    if (!saved || saved.transferAttemptedAt || JSON.stringify(saved) !== JSON.stringify(pending)) {setPublishError("原登记已变化，禁止重复发送。");return;}
+  function currentListing(pending: PendingListing, requestId: number) {
+    if (requestId !== publishRequestRef.current ||
+        tonConnectUI.wallet?.account.address !== pending.sellerWallet ||
+        tonConnectUI.wallet?.account.chain !== "-239" ||
+        !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
+        !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) {
+      throw new Error(t("Wallet changed. Reconnect the original seller wallet to continue.", "钱包已变化，请连接原卖家钱包继续上架。"));
+    }
+    const saved = JSON.parse(localStorage.getItem("ton-marketplace-pending-listing-v2") ?? "null") as PendingListing | null;
+    if (!saved || JSON.stringify(saved) !== JSON.stringify(pending)) {
+      throw new Error(t("The original listing changed. Reload to continue safely.", "原上架记录已变化，请刷新页面后继续。"));
+    }
+  }
+
+  // Invoked only from a seller's explicit listing/continue action, not on
+  // mount. Read-only checks run internally; wallet authorization is separate.
+  async function advanceListing(initial: PendingListing, requestId: number) {
+    let pending = initial;
+    setListingMessage("");
+    setRegistrationStatus(t("Preparing your listing…", "正在准备上架，请保持页面打开……"));
+    for (let attempt = 0; attempt < 20; attempt++) {
+      currentListing(pending, requestId);
+      await ensureAnonymousSession();
+      currentListing(pending, requestId);
+      const body = {
+        query_id: pending.queryId, product_id: pending.productId,
+        wallet_address: pending.sellerWallet, item_address: pending.asset.address,
+        collection_address: pending.asset.collection_address,
+        item_index: pending.asset.item_index, kind: pending.asset.type, price: pending.price,
+      };
+      const { data, error } = await anonymousSupabase.functions.invoke("marketplace-v2-state", {
+        body: { ...body, action: "escrow-registration" },
+      });
+      currentListing(pending, requestId);
+      if (error || data?.success !== true) {
+        throw new Error(t("Unable to check listing status. Continue the existing listing; no payment is repeated.", "暂时无法查询上架状态，请继续原上架流程，不会重复支付。"));
+      }
+      if (data.record_matches === false || (data.registered === true && data.price_verified !== true)) {
+        throw new Error(t("The on-chain listing identity or price does not match. No NFT was transferred.", "链上商品身份或售价不一致，已停止操作，不会转移 NFT。"));
+      }
+      if (data.registered === true && typeof data.escrow_id === "string" &&
+          /^[1-9]\d*$/.test(data.escrow_id)) {
+        if (data.record_matches !== true || data.price_verified !== true || data.listing_enabled !== true ||
+            (pending.escrowId !== "0" && pending.escrowId !== data.escrow_id)) {
+          throw new Error(t("Listing safety checks failed. The original request is preserved.", "上架安全核验未通过，原记录已保留。"));
+        }
+        if (data.record_status === 1) {
+          pending = { ...pending, escrowId: data.escrow_id, step: "sync" };
+          persistPendingListing(pending);
+          setRegistrationStatus(t("Publishing your NFT…", "正在发布商品……"));
+          currentListing(pending, requestId);
+          const result = await anonymousSupabase.functions.invoke("publish-nft-product", {
+            body: { ...body, escrow_id: pending.escrowId, name: pending.asset.name, description: pending.description },
+          });
+          currentListing(pending, requestId);
+          if (result.error || result.data?.success !== true) {
+            let detail = result.data;
+            if (result.error && "context" in result.error && result.error.context instanceof Response) {
+              try { detail = await result.error.context.clone().json(); } catch { /* retain generic error */ }
+            }
+            throw new Error([detail?.code, detail?.error].filter(Boolean).join(": ") || result.error?.message || t("Unable to publish NFT.", "商品同步失败。"));
+          }
+          currentListing(pending, requestId);
+          persistPendingListing(null);
+          setRegistrationStatus("");
+          setListingMessage(t("NFT listed successfully!", "NFT 已成功上架！"));
+          void refreshAssets();
+          return;
+        }
+        if (data.record_status !== 0 || pending.step === "sync") {
+          throw new Error(t("Listing state is not eligible to proceed.", "当前上架状态不允许继续。"));
+        }
+        if (!pending.transferAttemptedAt) {
+          if (!assets.some(a => Address.parse(a.address).equals(Address.parse(pending.asset.address)) &&
+              a.collection_authorized === true)) {
+            throw new Error(t("The original NFT is not in the verified seller wallet.", "原 NFT 不在已验证卖家钱包资产列表中。"));
+          }
+          pending = { ...pending, escrowId: data.escrow_id, step: "transfer" };
+          persistPendingListing(pending);
+          currentListing(pending, requestId);
+          setRegistrationStatus(t(
+            "Confirm NFT custody in your wallet. The NFT will be publicly listed at " + pending.price + " TON.",
+            "请在钱包确认 NFT 托管。商品将以 " + pending.price + " TON 公开出售。"
+          ));
+          const payload = buildNftEscrowTransferPayload(BigInt(pending.queryId), pending.escrowAddress, pending.sellerWallet);
+          const destination = Address.parse(pending.asset.address).toString({ bounceable: true, testOnly: false });
+          currentListing(pending, requestId);
+          pending = { ...pending, transferAttemptedAt: Date.now() };
+          persistPendingListing(pending);
+          try {
+            await withWalletTimeout(tonConnectUI.sendTransaction({
+              validUntil: Math.floor(Date.now() / 1000) + 300, network: "-239", from: pending.sellerWallet,
+              messages: [{ address: destination, amount: MARKETPLACE_V2_NFT_TRANSFER_MESSAGE_VALUE.toString(), payload }],
+            }));
+          } catch {
+            throw new Error(t("Wallet confirmation is uncertain. Continue listing to check the same request without another transfer.", "钱包确认结果暂不明确。请继续上架，系统只会核对原请求，不会重复转移。"));
+          }
+          currentListing(pending, requestId);
+          attempt = -1;
+        }
+        setRegistrationStatus(t("Waiting for NFT custody confirmation…", "正在等待链上确认，请保持页面打开……"));
+      }
+      await new Promise<void>(resolve => setTimeout(resolve, 3000));
+    }
+    currentListing(pending, requestId);
+    setRegistrationStatus(t("The network is still processing. Continue listing to resume without another payment.", "链上仍在处理，请点击继续上架恢复进度，不会重复支付。"));
+  }
+
+  async function continueListing(pending: PendingListing) {
+    if (publishing || !isWalletVerified || walletVerification?.address !== pending.sellerWallet) return;
+    const requestId = ++publishRequestRef.current;
     setPublishing(true);
     setPublishError("");
     try {
-      persistPendingListing({...pending,transferAttemptedAt:Date.now()});
-      try { await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:pending.sellerWallet,messages:[{address:Address.parse(pending.asset.address).toString({bounceable:true,testOnly:false}),amount:MARKETPLACE_V2_NFT_TRANSFER_MESSAGE_VALUE.toString(),payload:buildNftEscrowTransferPayload(BigInt(pending.queryId),pending.escrowAddress,pending.sellerWallet)}]}); } catch(e) {
-        if (e instanceof Error && e.message.includes("SendTransactionRequest validation failed: Wrong 'address' format in message at index 0")) persistPendingListing({...pending,transferAttemptedAt:undefined});
-        throw e;
+      await advanceListing(pending, requestId);
+    } catch (error) {
+      if (requestId === publishRequestRef.current) {
+        setPublishError(error instanceof Error ? error.message : t("Unable to continue listing.", "无法继续上架。"));
       }
-      setRegistrationStatus("托管交易已请求。请点击继续核对并同步商品，不要重复发送。");
-
-    } catch(e) {setPublishError(e instanceof Error ? e.message : "钱包请求失败");}
-    finally {setPublishing(false);}
+    } finally {
+      if (requestId === publishRequestRef.current) setPublishing(false);
+    }
   }
 
   function getAssetTypeLabel(type: NftAsset["type"]) {
@@ -744,14 +747,16 @@ export function PublishPage() {
 
           {pendingListing && (
             <section className="space-y-3 rounded-3xl border border-white/10 p-5">
-              <p className="text-sm text-white">原登记：{pendingListing.asset.name} / {pendingListing.price} TON / Escrow {pendingListing.escrowId}</p>
-              <button type="button" disabled={publishing || pendingListing.step === "registration"} onClick={() => void resumeCustody(pendingListing)} className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:opacity-40">{pendingListing.transferAttemptedAt || pendingListing.step === "sync" ? "核对托管并同步商品（不重复付款）" : "核验原售价并继续 NFT 托管"}</button>
-              {custodyReady && <button type="button" disabled={publishing} onClick={() => void confirmCustody()} className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black">打开 Tonkeeper 确认托管（0.2 TON，售价 {custodyReady.pending.price} TON，任何买家可购买）</button>}
+              <h2 className="text-lg font-medium text-white">{t("Your listing", "商品上架")}</h2>
+              <p className="text-sm text-white">{pendingListing.asset.name} · {pendingListing.price} TON</p>
+              <p className="text-xs text-zinc-400">{t("Resume the existing listing without another listing payment. Only confirm wallet requests you intend to authorize.", "继续原上架流程，不会重复支付上架费用。请仅确认你本人授权的钱包请求。")}</p>
+              <button type="button" disabled={publishing} onClick={() => void continueListing(pendingListing)} className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:opacity-40">{publishing ? t("Listing in progress…", "正在上架……") : t("Continue listing", "继续上架")}</button>
               {publishError && <p className="text-sm text-red-300">{publishError}</p>}
-              {registrationStatus && <p className="text-sm text-amber-200">{registrationStatus}</p>}
+              {(registrationStatus || listingMessage) && <p role="status" className="text-sm text-amber-200">{registrationStatus || listingMessage}</p>}
             </section>
           )}
-          {selectedAsset && (
+          {!pendingListing && listingMessage && <p role="status" className="rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-zinc-300">{listingMessage}</p>}
+          {selectedAsset && !pendingListing && (
             <section className="space-y-4 rounded-3xl border border-white/10 bg-white/[0.02] p-5">
               <h2 className="text-lg font-medium text-white">
                 {t("Listing Details", "商品发布信息")}
@@ -774,7 +779,7 @@ export function PublishPage() {
                   htmlFor="publish-price"
                   className="block text-sm text-zinc-300"
                 >
-                  <span className="inline-flex items-center gap-1.5"><GramTokenMark className="h-4 w-4" />{t("Price (GRAM)", "售价（GRAM）")}</span>
+                  {t("Price (TON)", "售价（TON）")}
                 </label>
                 <input
                   id="publish-price"
@@ -784,7 +789,7 @@ export function PublishPage() {
                   step="any"
                   value={price}
                   onChange={(event) => setPrice(event.target.value)}
-                  placeholder={t("Enter price in GRAM", "请输入 GRAM 售价")}
+                  placeholder={t("Enter price in TON", "请输入 TON 售价")}
                   className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400"
                 />
               </div>
@@ -828,36 +833,13 @@ export function PublishPage() {
               >
                 {publishing
                   ? t("Processing…", "处理中……")
-                  : t("Publish with on-chain escrow", "链上托管并上架")}
+                  : t("List NFT", "立即上架")}
               </button>
-
-              {pendingListing && (
-                <button
-                  type="button"
-                  onClick={() => void inspectPendingRegistration(pendingListing)}
-                  disabled={publishing}
-                  className="w-full rounded-full border border-amber-400/30 px-5 py-3 text-sm font-medium text-amber-200 disabled:opacity-50"
-                >
-                  {t("Read-only check existing Escrow registration", "只读检查原 Escrow 登记（不会支付或转移 NFT）")}
-                </button>
-              )}
-
-              {registrationStatus && (
-                <p role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">
-                  {registrationStatus}
-                </p>
-              )}
-
-              {listingMessage && (
-                <p role="status" className="rounded-xl border border-white/10 bg-black/20 p-3 text-xs leading-5 text-zinc-300">
-                  {listingMessage}
-                </p>
-              )}
 
               <p className="text-xs leading-5 text-zinc-500">
                 {t(
-                  "The listing is only published after Marketplace V2 confirms escrow registration, NFT ownership transfer, and database verification.",
-                  "只有 Marketplace V2 确认托管登记、NFT 所有权转移和数据库核验后，商品才会公开上架。",
+                  "Confirm the required wallet requests. Your NFT will be publicly listed at the specified TON price after on-chain confirmation.",
+                  "请确认必要的钱包授权。链上确认后，NFT 将按你填写的 TON 售价公开上架。",
                 )}
               </p>
 
