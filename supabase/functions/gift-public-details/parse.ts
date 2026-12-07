@@ -4,7 +4,7 @@ export const rawAddress = (v: unknown): string | null =>
 export const publicAddress = (v: unknown): string | null =>
   rawAddress(v) ?? (typeof v === "string" && /^[EU][Qf][A-Za-z0-9_-]{46}$/.test(v) ? v : null);
 export function plain(html: string): string {
-  return html.replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi," ")
+  return html.replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;|&#xA0;|&#8239;|&#x202f;/gi," ")
     .replace(/&amp;/g,"&").replace(/&#44;/g,",").replace(/\s+/g," ").trim();
 }
 export function cells(html: string): string[][] {
@@ -19,8 +19,7 @@ export function addressIn(html: string): string | null {
 export function issuedFrom(html: string): string | null {
   for (const row of cells(html)) {
     if (row.length !== 2 || !/^(quantity|issued)$/i.test(plain(row[0]))) continue;
-    const match=plain(row[1]).match(/^([\d, ]+)\s+(?:of|\/)\s+([\d, ]+)$/i)
-      ?? plain(row[1]).match(/^([\d, ]+)\/([\d, ]+)$/);
+    const match=plain(row[1]).match(/^([\d, ]+?)\s*(?:of|\/)\s*([\d, ]+?)(?:\s+issued)?$/i);
     if (match) {
       const a=match[1].replace(/[ ,]/g,""), b=match[2].replace(/[ ,]/g,"");
       if (/^\d{1,12}$/.test(a) && /^\d{1,12}$/.test(b) && BigInt(a)<=BigInt(b) && BigInt(b)>0n) return a+" of "+b;
@@ -66,9 +65,48 @@ export function giftSlug(metadata: Record<string,unknown>, title:string, image:u
       if(url.protocol!=="https:"||url.username||url.password||url.port)continue;
       const m=url.hostname==="t.me"?url.pathname.match(/^\/nft\/([^/]+)\/?$/):
         url.hostname==="nft.fragment.com"?url.pathname.match(/^\/gift\/([^/.]+)(?:\.(?:lottie\.json|json|tgs|webp|(?:medium\.|small\.)?jpg|png))?$/i):null;
-      if(m&&valid(m[1]))return m[1].toLowerCase();
+      if(m&&valid(m[1]))return m[1];
     }catch{/* invalid URL */}
   }
-  const m=chainBacked?title.match(/^([A-Za-z][A-Za-z0-9 '\u2019-]{0,100})\s+#(\d{1,12})$/):null;
-  return m?m[1].replace(/[^a-z0-9]/gi,"").toLowerCase()+"-"+m[2]:null;
+  const m=title.match(/^([A-Za-z][A-Za-z0-9 '\u2019-]{0,100})\s+#(\d{1,12})$/);
+  return m&&(chainBacked||valid(m[1].replace(/[^a-z0-9]/gi,"")+"-"+m[2]))?m[1].replace(/[^a-z0-9]/gi,"")+"-"+m[2]:null;
+}
+
+export function slugFromTitle(title:string):string|null {
+  const m=title.match(/^([A-Za-z][A-Za-z0-9 '\u2019-]{0,100})\s+#(\d{1,12})$/);
+  return m?m[1].replace(/[^a-z0-9]/gi,"")+"-"+m[2]:null;
+}
+export function identityMatches(html:string,slug:string):boolean{
+  // Reject homepage redirects, unrelated gifts and soft-404 responses.
+  const titles=[...html.matchAll(/<(?:title|h1)\b[^>]*>([\s\S]*?)<\/(?:title|h1)>/gi)].map(m=>plain(m[1]));
+  for(const tag of html.match(/<meta\b[^>]*>/gi)??[]){
+    if(!/(?:property|name)=["']og:title["']/i.test(tag))continue;
+    const title=tag.match(/content=["']([^"']+)["']/i)?.[1];
+    if(title)titles.push(plain(title));
+  }
+  return titles.some(t=>slugFromTitle(t.replace(/\s*[-|]\s*Telegram.*$/i,"").trim())?.toLowerCase()===slug.toLowerCase());
+}
+export function telegramFields(html:string,slug:string){
+  if(!identityMatches(html,slug))throw Error("telegram gift identity mismatch");
+  let owner:string|null=null, ownerAddress:string|null=null, nftAddress:string|null=null;
+  const attributes:Record<string,string>={};
+  for(const row of cells(html)){
+    if(row.length!==2)continue;
+    const key=plain(row[0]).toLowerCase(), value=plain(row[1]);
+    if(key==="owner"){
+      ownerAddress=addressIn(row[1]);
+      // Telegram may publish a display name rather than a wallet address.
+      owner=ownerAddress??(value&&value.length<=150?value:null);
+    }
+    if(["nft address","gift address","nft contract","contract address"].includes(key))nftAddress=addressIn(row[1]);
+    if(["model","backdrop","symbol"].includes(key)&&value&&value.length<=160)attributes[key]=value;
+  }
+  // Explicit explorer link labelled as the NFT, never an arbitrary owner link.
+  for(const a of html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)){
+    if(!/^(view nft on (?:ton|blockchain)|view on blockchain|nft address|gift address|view nft)$/i.test(plain(a[2])))continue;
+    const href=a[1].match(/href=["']([^"']+)["']/i)?.[1];
+    if(!href)continue;
+    try{const u=new URL(href);if(u.protocol==="https:"&&["tonviewer.com","tonscan.org","ton.cx"].includes(u.hostname))nftAddress??=addressIn(u.pathname);}catch{/* ignore */}
+  }
+  return {owner,ownerAddress,nftAddress,issued:issuedFrom(html),attributes};
 }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { supabase } from "../lib/supabase"
 
 export type GiftHistoryRow = { id: string; address: string; timestamp: number | null; dateLabel: string | null; amount: string | null; kind: "sale" | "transfer"; source: "toncenter" | "fragment" }
-type GiftData = { owner: string | null; ownerSource: "tonapi" | "fragment" | null; issued: string | null; history: GiftHistoryRow[]; nextOffset: number | null; historyStatus: "available" | "unavailable"; historySource: "toncenter" | "fragment" | null; fragmentUrl: string | null }
+type GiftData = { owner: string | null; ownerAddress?: string | null; ownerSource: "tonapi" | "toncenter" | "telegram" | "fragment" | null; attributes?: Record<string, string>; nftAddress?: string | null; issued: string | null; history: GiftHistoryRow[]; nextOffset: number | null; historyStatus: "available" | "unavailable" | "no_public_chain"; historySource: "toncenter" | "fragment" | null; fragmentUrl: string | null }
 const cache = new Map<string, { expires: number; data: GiftData }>()
 async function readGift(id: string, offset: number): Promise<GiftData> {
   const key = id + ":" + offset

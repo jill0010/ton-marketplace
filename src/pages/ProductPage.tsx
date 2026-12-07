@@ -1440,7 +1440,7 @@ export function ProductPage() {
   const walletLink = (address: string) => "https://tonviewer.com/" + encodeURIComponent(address)
   const shortWallet = (address: string) => address.length > 24 ? address.slice(0, 12) + " ... " + address.slice(-10) : address
   const attributeValue = (key: string) => {
-    const value = attributes.find(([name]) => name === key)?.[1]
+    const value = giftDetails.data?.attributes?.[key] ?? attributes.find(([name]) => name === key)?.[1]
     return typeof value === "string" ? value : null
   }
   const giftRows: [string, string | null][] = [
@@ -1499,7 +1499,7 @@ export function ProductPage() {
                 {giftRows.map(([label, value], index) => (
                   <div key={label} className="grid grid-cols-[minmax(78px,0.8fr)_minmax(0,1.6fr)] gap-3 border-b border-black/20 px-4 py-3 last:border-0">
                     <dt className="text-[#9aabba]">{label}</dt>
-                    <dd className="min-w-0 break-words font-semibold text-white">{index === 0 && value ? <><a href={walletLink(value)} target="_blank" rel="noreferrer" title={value} className="text-sky-300 hover:underline">{shortWallet(value)}</a><span className="mt-1 block text-xs font-normal text-zinc-400">{giftDetails.data?.ownerSource === "tonapi" ? t("Current on-chain owner (may be escrow)", "当前链上持有人（可能为托管合约）") : t("Public Fragment record", "Fragment 公开记录")}</span></> : value ?? (giftDetails.busy && (index === 0 || index === 4) ? t("Loading…", "加载中…") : "—")}</dd>
+                    <dd className="min-w-0 break-words font-semibold text-white">{index === 0 && value ? <>{giftDetails.data?.ownerAddress ? <a href={walletLink(giftDetails.data.ownerAddress)} target="_blank" rel="noreferrer" title={giftDetails.data.ownerAddress} className="text-sky-300 hover:underline">{shortWallet(value)}</a> : <span>{value}</span>}<span className="mt-1 block text-xs font-normal text-zinc-400">{giftDetails.data?.ownerSource === "tonapi" || giftDetails.data?.ownerSource === "toncenter" ? t("Current on-chain owner (may be escrow)", "当前链上持有人（可能为托管合约）") : giftDetails.data?.ownerSource === "telegram" ? t("Public Telegram owner", "Telegram 公开持有人") : t("Public Fragment record", "Fragment 公开记录")}</span></> : value ?? (giftDetails.busy && (index === 0 || index === 4) ? t("Loading…", "加载中…") : "—")}</dd>
                   </div>
                 ))}
               </dl>
@@ -1740,7 +1740,7 @@ export function ProductPage() {
               </div>
             ))}
             {giftDetails.busy && <p role="status" className="px-4 py-4 text-center text-sm text-zinc-400">{t("Loading history…", "正在加载持有历史…")}</p>}
-            {!giftDetails.busy && !giftDetails.data?.history.length && <p className="px-4 py-5 text-center text-sm text-zinc-400">{giftDetails.data?.historyStatus === "available" ? t("No indexed transfers found.", "未找到已索引的转移记录。") : t("Ownership history is currently unavailable.", "暂时无法获取持有历史。")}</p>}
+            {!giftDetails.busy && !giftDetails.data?.history.length && <p className="px-4 py-5 text-center text-sm text-zinc-400">{giftDetails.data?.historyStatus === "available" ? t("No indexed transfers found.", "未找到已索引的转移记录。") : giftDetails.data?.historyStatus === "no_public_chain" ? t("No public on-chain NFT address found for this Telegram gift. On-chain history is unavailable.", "该 Telegram 礼物尚未找到公开链上 NFT 地址，无法展示链上持有历史。") : t("Ownership history is currently unavailable.", "暂时无法获取持有历史。")}</p>}
             {giftDetails.error && <p className="px-4 py-2 text-center text-xs text-amber-300">{t("Unable to refresh public gift data.", "公开礼物数据刷新失败。")}</p>}
             {giftDetails.data?.historySource && <p className="px-4 py-2 text-xs text-zinc-400">{giftDetails.data.historySource === "toncenter" ? t("Source: TON chain index; prices only when identified by TonAPI.", "来源：TON 链上索引；仅展示 TonAPI 已识别的成交金额。") : t("Source: public Fragment history; only currently published rows.", "来源：Fragment 公开历史，仅展示当前公开记录。")}</p>}
             {giftDetails.data?.nextOffset != null && <button type="button" disabled={giftDetails.busy} onClick={() => void giftDetails.loadMore()} className="block w-full border-t border-black/20 px-4 py-3 text-center text-sm font-semibold text-sky-300 hover:bg-white/5 disabled:opacity-50">{t("Show more", "显示更多")}</button>}

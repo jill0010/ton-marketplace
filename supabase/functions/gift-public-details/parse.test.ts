@@ -1,4 +1,4 @@
-import { issuedFrom, fragmentFields, giftSlug, addressIn } from "./parse.ts";
+import { issuedFrom, fragmentFields, giftSlug, addressIn, telegramFields, identityMatches } from "./parse.ts";
 const assert=(v:unknown)=>{if(!v)throw Error("assertion failed");};
 const a="0:"+"a".repeat(64), b="0:"+"b".repeat(64);
 Deno.test("quantity requires labelled pair",()=>{
@@ -12,7 +12,19 @@ Deno.test("fragment table matches explicit headings and never guesses prices",()
   assert(addressIn(a+" "+b)===null);
 });
 Deno.test("only canonical gift URLs and indexed title",()=>{
-  assert(giftSlug({telegram_url:"https://t.me/nft/MoodPack-55345"},"",null,false)==="moodpack-55345");
+  assert(giftSlug({telegram_url:"https://t.me/nft/MoodPack-55345"},"",null,false)==="MoodPack-55345");
   assert(giftSlug({telegram_url:"https://evil.example/nft/MoodPack-55345"},"",null,false)===null);
-  assert(giftSlug({},"Mood Pack #55345",null,true)==="moodpack-55345");
+  assert(giftSlug({},"Mood Pack #55345",null,true)==="MoodPack-55345");
+});
+
+Deno.test("actual Telegram quantity format and display-name owner",()=>{
+ const html='<title>Mood Pack #55345</title><table><tr><th>Owner</th><td>MRKT Bank</td></tr><tr><th>Model</th><td>Grand Slam <mark>2.5%</mark></td></tr><tr><th>Quantity</th><td>185&nbsp;361/198&#8239;560 issued</td></tr></table>';
+ const data=telegramFields(html,"MoodPack-55345");
+ assert(data.owner==="MRKT Bank"&&data.ownerAddress===null&&data.nftAddress===null&&data.issued==="185361 of 198560");
+ assert(data.attributes.model==="Grand Slam 2.5%");
+ assert(!identityMatches("<title>Buy and Sell Usernames</title>","MoodPack-55345"));
+});
+Deno.test("owner wallet must never be used as NFT address",()=>{
+ const html='<title>Mood Pack #55345</title><tr><th>Owner</th><td>'+a+'</td></tr><tr><th>NFT address</th><td>'+b+'</td></tr>';
+ const data=telegramFields(html,"MoodPack-55345");assert(data.ownerAddress===a&&data.nftAddress===b);
 });
