@@ -2,7 +2,7 @@ name: S08 F03 Isolated Refund Exact Block Bytes Inclusion
 on:
   workflow_dispatch:
   push:
-    branches: [feature/reserve-refund-v3-audit]
+    branches: [feature/reserve-refund-v3-audit, main]
     paths:
       - '.github/workflows/s08-f03-isolated-refund-block-inclusion.yml'
       - 'contracts/marketplace/scripts/s08-f03-order1-action-preimage-diagnostic.mjs'
@@ -10,6 +10,7 @@ permissions:
   contents: read
 jobs:
   verify:
+    if: ${{ github.ref == 'refs/heads/feature/reserve-refund-v3-audit' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -208,3 +209,63 @@ jobs:
         with:
           name: s08-f03-isolated-refund-block-inclusion
           path: evidence/
+
+  verify-v4-existing-order:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Fetch pinned official Testnet Lite Client
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o lite-client https://github.com/ton-blockchain/ton/releases/download/v2026.11/lite-client-linux-x86_64
+          echo 'adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb  lite-client' | sha256sum -c -
+          chmod +x lite-client
+          curl -fL --retry 3 -o testnet.json https://ton.org/testnet-global.config.json
+          python3 - <<'PY'
+          import json
+          c=json.load(open('testnet.json'))
+          assert c['validator']['init_block']['seqno']==58834988
+          assert c['validator']['init_block']['root_hash']=='jHEWFMBqUT4CbdFFby8Bo7W0EvWpn/GwUOI+mxAyMdk='
+          PY
+      - name: Retrieve real V4 refund block and reuse existing exact-message and predecessor verifier
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/v4/db
+          block='(0,8000000000000000,108021425):FFEA85951E42E3D2836D9D27ADAF90EBC247035BE7F0FAF74DCE3937C37B15B9:D4E6E07CC3ADAB0404899485EBAA32BD06F48C8E688677F776F3B83D8B0D926A'
+          hash='d4e6e07cc3adab0404899485ebaa32bd06f48c8e688677f776f3b83d8b0d926a'
+          for i in 6 5 7 4 0 1 2 3; do
+            timeout 45 ./lite-client -C testnet.json -D "$PWD/evidence/v4/db" -i "$i" -t 35 -c "getblock $block" > "evidence/v4/server-$i.log" 2>&1 || true
+            find evidence/v4/db -type f -exec sha256sum {} + > evidence/v4/files.txt
+            if grep -q "^$hash " evidence/v4/files.txt; then break; fi
+          done
+          grep -q "^$hash " evidence/v4/files.txt
+          export BLOCK_FILE="$(grep "^$hash " evidence/v4/files.txt | head -n1 | cut -c67-)"
+          cp "$BLOCK_FILE" evidence/v4/refund-shard.boc
+          node --input-type=module <<'JS' | tee evidence/v4/refund-evidence.json
+          import {readFileSync} from 'node:fs';
+          import {Cell} from '@ton/core';
+          import {verifyExactRefundInBlock} from './contracts/marketplace/scripts/v3-testnet-refund-message-binding.mjs';
+          import {inspectRefundDispatchPrestate} from './contracts/marketplace/scripts/v3-testnet-refund-prestate-identity.mjs';
+          const o=JSON.parse(readFileSync('contracts/marketplace/experiments/single-approval/testnet-order-1-observation.json','utf8'));
+          if(o.networkGlobalId!==-3||o.maySign!==false||o.mayBroadcast!==false)throw Error('Unexpected scope');
+          const b=readFileSync(process.env.BLOCK_FILE);
+          const receiptBodyHash=Cell.fromBoc(Buffer.from(o.receiptBodyBocHex,'hex'))[0].hash().toString('hex');
+          const refund=verifyExactRefundInBlock(b,{shardBlock:o.shardBlock,dispatch:o.dispatch,receipt:o.receipt,amountNano:o.principal,messageHash:o.messageHash,receiptBodyHash});
+          if(!refund.exactMessageAndAmountVerified||!refund.transactionIncludedInExactBlock||refund.maySign!==false)throw Error('V4 refund message not proven');
+          const predecessor=inspectRefundDispatchPrestate(b,{...o.dispatch,shardBlock:o.shardBlock});
+          console.log(JSON.stringify({networkGlobalId:-3,marketplace:o.marketplace,vault:o.vault,orderId:o.orderId,refund,predecessor,masterchainFinalityVerified:false,actionListPreimageVerified:false,maySign:false,mayBroadcast:false},null,2));
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: v4-existing-order-1-refund-evidence
+          path: evidence/v4/
+          if-no-files-found: warn

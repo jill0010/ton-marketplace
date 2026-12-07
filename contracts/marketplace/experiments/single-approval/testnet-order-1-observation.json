@@ -1,0 +1,41 @@
+{
+  "networkGlobalId": -3,
+  "orderId": "1",
+  "productId": "1",
+  "purchaseWorkflowRun": 47802848427,
+  "listingWorkflowRun": 47798119563,
+  "marketplace": "0:068d4f4f87569bd5844d466bbe6530885f8d27fd83def2eb2cc1e7fa9a1cc571",
+  "escrow": "0:30a95e12cf66900c5ee145e52a64b0dd918c6f81f413a89444fbdd0dd9c58474",
+  "coordinator": "0:5119e30191a4c53f7a9c25bb9f6b183ce341b3a367a3d00c2d6888a1c195763a",
+  "vault": "0:ec19fdbe96358ecba0a97a7bfb24788dc699996bc0029b92f3033c13eb8ee4b6",
+  "buyer": "0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d",
+  "nft": "0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764",
+  "principal": "200000000",
+  "operationId": "1",
+  "queryId": "1",
+  "epoch": 1,
+  "dispatchTemplateHash": "6fdcf6a6056d67f1d3596b1ae748561374a74a841d4993f9bb4e752ed45869ee",
+  "shardBlock": "(0,8000000000000000,108021425):FFEA85951E42E3D2836D9D27ADAF90EBC247035BE7F0FAF74DCE3937C37B15B9:D4E6E07CC3ADAB0404899485EBAA32BD06F48C8E688677F776F3B83D8B0D926A",
+  "dispatch": {
+    "account": "0:ec19fdbe96358ecba0a97a7bfb24788dc699996bc0029b92f3033c13eb8ee4b6",
+    "lt": "114650332000025",
+    "hash": "a2d51f3d388afa4bba161c712376b73b8ad6a6a2cffffec09c0f4b4c40f56f4e"
+  },
+  "receipt": {
+    "account": "0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d",
+    "lt": "114650332000027",
+    "hash": "88feab164f7ef0661dc30b9f04f927692d14004a0358e7835ad527813a3944af"
+  },
+  "messageHash": "f38b9c2112f16b69814e9fb16d6e8ffb640f1507a535082db8167a54354c2d20",
+  "receiptBodyBocHex": "b5ee9c720101010100230000417273050600000000000000010000000000000001000000000000000140bebc2008",
+  "purchasePaymentTransactionHash": "d7531e80113da0cec67803c94ce59cfef520cfd289044ae03d841cd96360c981",
+  "observedVaultStatus": 2,
+  "observedPaidNano": "0",
+  "observedInFlightNano": "200000000",
+  "observedAt": "2026-12-07T10:48:53Z",
+  "source": "Successful GitHub purchase run and TonAPI public testnet transaction/getter observations; these are untrusted locators pending native proof validation.",
+  "masterchainFinalityVerified": false,
+  "actionListPreimageVerified": false,
+  "maySign": false,
+  "mayBroadcast": false
+}
