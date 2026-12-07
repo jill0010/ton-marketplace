@@ -176,7 +176,7 @@ export async function enqueueIndexedMainnetOrders({
  endpoint,anonKey,operatorToken,policy,config,token,
  resolveOrderVault,evidenceDirectory,evidenceDestinations,
  acquireCurrentEvidence=null,acquireHistoricalEvidence=null,acquireIndexedEvidence=null,
- fetcher=fetch,enqueue=enqueueMainnetReviewTask,
+ fetcher=fetch,enqueue=enqueueMainnetReviewTask,v4=false,
  now=Math.floor(Date.now()/1000)
 }={}){
  const url=new URL(endpoint);
@@ -201,7 +201,7 @@ export async function enqueueIndexedMainnetOrders({
  const response=await fetcher(url.toString(),{
   method:"POST",
   headers:{"content-type":"application/json",apikey:anonKey,
-   authorization:"Bearer "+anonKey,"x-v3-reconcile-token":operatorToken},
+   authorization:"Bearer "+anonKey,"x-v3-reconcile-token":operatorToken,...(v4?{"x-marketplace-version":"v4"}:{})},
   body:JSON.stringify({mode:"settlement_candidates"}),
   redirect:"error",signal:AbortSignal.timeout(25000)
  });
@@ -221,7 +221,7 @@ export async function enqueueIndexedMainnetOrders({
      order.marketplace!==config.marketplace||
      !RAW.test(order.buyer??"")||
      !HASH.test(order.paymentTxHash??"")||
-     !["observed","finalized"].includes(order.paymentState)||
+     !(v4?["finalized"]:["observed","finalized"]).includes(order.paymentState)||
      order.maySign!==false||order.mayBroadcast!==false)
    throw Error("Untrusted or duplicated Mainnet indexed order identity");
   seen.add(orderId);

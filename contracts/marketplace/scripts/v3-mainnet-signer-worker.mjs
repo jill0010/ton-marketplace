@@ -279,14 +279,17 @@ async function main(){
  const index=Number(arg);
  const directory="/etc/ton-v3-mainnet-signer-"+index;
  const config=readPrivateMainnetSignerConfig(directory+"/worker.json");
+ const legacy="0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5";
+ const v4=process.env.V4_MAINNET_SETTLEMENT_MODE==="true";
+ if(v4?(!RAW.test(process.env.V4_MAINNET_MARKETPLACE_RAW??"")||config.marketplace!==process.env.V4_MAINNET_MARKETPLACE_RAW||config.marketplace===legacy||config.marketplace==="0:99c65062b622c4f9eba9524732cf76ff22a1481f009c64ffa76acbe9e8e9f43f"):config.marketplace!==legacy)throw Error("Signer deployment mismatch");
  // The installed service remains review-only by default. Signing mode
  // requires explicit operator release plus a locally pinned proof verifier.
  let verifyMainnetEvidence=null,loadSeed=null;
  if(config.mode==="mainnet-signing"){
   const env=process.env;
-  const globallyApproved=env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true"&&
-    env.V3_MAINNET_RELEASE_APPROVED==="true";
-  const singleOrderApproved=env.V3_MAINNET_S09_SINGLE_ORDER_SIGNING_APPROVED==="true"&&
+  const globallyApproved=v4?(env.V4_SETTLEMENT_RELEASE_APPROVED==="true"&&env.V4_REMOTE_BROADCAST_APPROVED==="true"):(env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true"&&
+    env.V3_MAINNET_RELEASE_APPROVED==="true");
+  const singleOrderApproved=!v4&&env.V3_MAINNET_S09_SINGLE_ORDER_SIGNING_APPROVED==="true"&&
     env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_ENABLED==="true"&&
     env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY==="true";
   if(env.V3_MAINNET_SIGNER_SIGNING_APPROVED!=="true"||
@@ -337,8 +340,8 @@ async function main(){
    // add a newly verified order without restarting all three validators;
    // an unsafe or malformed update fails closed for this poll.
    const policy=readPrivateMainnetSignerConfig(policyPath);
-   const globallyApproved=process.env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true"&&
-     process.env.V3_MAINNET_RELEASE_APPROVED==="true";
+   const globallyApproved=v4?(process.env.V4_SETTLEMENT_RELEASE_APPROVED==="true"&&process.env.V4_REMOTE_BROADCAST_APPROVED==="true"):(process.env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true"&&
+     process.env.V3_MAINNET_RELEASE_APPROVED==="true");
    const restrictedOrderId=config.mode==="mainnet-signing"&&!globallyApproved?"1":null;
    const result=await pollMainnetSignerOnce({
     index,config,policy,token,resolveOrderVault,

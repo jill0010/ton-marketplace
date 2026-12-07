@@ -95,7 +95,10 @@ Deno.serve(async req => {
     const anon = Deno.env.get("SUPABASE_ANON_KEY");
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const key = Deno.env.get("TONCENTER_MAINNET_API_KEY");
-    const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
+    const v4=req.headers.get("x-marketplace-version")==="v4";
+    if(req.headers.has("x-marketplace-version")&&!v4)return response(origin,400,{success:false,error:"Unknown version"});
+    if(v4&&(origin||Deno.env.get("V4_SETTLEMENT_RELEASE_APPROVED")!=="true"))return response(origin,403,{success:false,error:"V4 settlement reconciliation not released"});
+    const configured = Deno.env.get(v4?"V4_MAINNET_MARKETPLACE_ADDRESS":"V3_MAINNET_MARKETPLACE_ADDRESS");
     if (!url || !anon || !service || !key || !configured) {
       return response(origin, 503, { success: false, error: "Mainnet indexer is not configured" });
     }
@@ -125,6 +128,7 @@ Deno.serve(async req => {
         expiredBocs.every(value => typeof value === "string" && value.length <= 8192)));
     const single = Object.keys(input).length === 1 && typeof input.order_id === "string" &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.order_id);
+    if(v4&&!discover&&!progress)return response(origin,403,{success:false,error:"V4 route supports settlement discovery and progress only"});
     if (!scan && !discover && !single && !progress) return response(origin, 400, { success: false, error: "Invalid request" });
     if (scan || discover || progress) {
       if (origin !== "" || !await operatorTokenMatches(req.headers.get("x-v3-reconcile-token"),
@@ -144,6 +148,7 @@ Deno.serve(async req => {
     const marketplace = Address.parse(configured).toRawString().toLowerCase();
     if (!/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured)) throw Error("Mainnet-friendly address required");
     if (!marketplace.startsWith("0:")) throw Error("Invalid Mainnet marketplace workchain");
+    if(v4&&["0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5","0:99c65062b622c4f9eba9524732cf76ff22a1481f009c64ffa76acbe9e8e9f43f"].includes(marketplace))throw Error("Invalid V4 settlement route");
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
     if (discover) {
       // Only chain-indexed payments may enter the local candidate discovery.
@@ -152,7 +157,7 @@ Deno.serve(async req => {
         .from("marketplace_v3_mainnet_orders")
         .select("chain_order_id,marketplace_raw,network_global_id,buyer_wallet_raw,payment_tx_hash,reserve_nano,payment_state,settlement_state")
         .eq("network_global_id",-239).eq("marketplace_raw",marketplace)
-        .in("payment_state",["observed","finalized"])
+        .in("payment_state",v4?["finalized"]:["observed","finalized"])
         // The first twenty historical orders must not mask new eligible
         // payments forever. Only orders still awaiting settlement preparation
         // belong in this discovery feed; uncertain/observed submissions are
@@ -218,7 +223,7 @@ Deno.serve(async req => {
         ? BigInt(order.chain_order_id).toString(10)
         : Number.isSafeInteger(order.chain_order_id) ? String(order.chain_order_id) : "";
       if (exact !== orderId ||
-          !["observed","finalized"].includes(String(order.payment_state))) {
+          !(v4?["finalized"]:["observed","finalized"]).includes(String(order.payment_state))) {
         return response(origin, 409, { success: false, error: "Payment evidence not yet indexed" });
       }
       // Marketplace owns each order's Vault. The old global
@@ -244,6 +249,12 @@ Deno.serve(async req => {
           success: false, error: "Mainnet order Vault binding not verified",
         });
       }
+      if(v4 && ["submission_uncertain","vault_observed_unfinalized"].includes(String(stage))) {
+        const attempt=await admin.from("mainnet_v4_settlement_attempts").select("statement_hash,vault_raw")
+          .eq("network_global_id",-239).eq("marketplace_raw",marketplace).eq("chain_order_id",orderId).maybeSingle();
+        if(attempt.error||!attempt.data||attempt.data.statement_hash!==statementHash||attempt.data.vault_raw!==vault)
+          return response(origin,409,{success:false,error:"V4 irreversible attempt not recorded"});
+      }
       const { data: previous, error: previousError } = await admin
         .from("marketplace_v3_mainnet_settlement_progress")
         .select("statement_hash,vault_raw,stage")
@@ -260,7 +271,7 @@ Deno.serve(async req => {
         }
         // Coordinate with the irreversible wallet-claim transaction. This
         // only replaces the projection; never resets an attempt or wallet lock.
-        const { data: rotated, error: rotationError } = await admin.rpc("mainnet_s09_replace_expired_preparation", {
+        const { data: rotated, error: rotationError } = await admin.rpc(v4?"mainnet_v4_replace_expired_preparation":"mainnet_s09_replace_expired_preparation", {
           p_marketplace_raw: marketplace, p_order_id: orderId, p_vault_raw: vault,
           p_previous_statement_hash: previous.statement_hash, p_statement_hash: statementHash
         });

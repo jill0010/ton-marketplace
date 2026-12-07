@@ -591,7 +591,7 @@ function readPrivateMainnetOperatorToken(path){
  return token;
 }
 export function createMainnetProgressPublisher({
- endpoint,anonKey,token,fetcher=fetch,out=null
+ endpoint,anonKey,token,fetcher=fetch,out=null,v4Marketplace=null
 }={}){
  const url=new URL(endpoint);
  if(url.protocol!=="https:"||!/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)||
@@ -604,6 +604,7 @@ export function createMainnetProgressPublisher({
  return async record=>{
   if(record?.networkGlobalId!==-239||
      typeof record.marketplace!=="string"||!/^0:[0-9a-f]{64}$/.test(record.marketplace)||
+     (v4Marketplace!==null&&record.marketplace!==v4Marketplace)||
      typeof record.vault!=="string"||!/^0:[0-9a-f]{64}$/.test(record.vault)||
      typeof record.orderId!=="string"||!/^[1-9][0-9]{0,19}$/.test(record.orderId)||
      BigInt(record.orderId)>0xffff_ffff_ffff_ffffn||
@@ -616,7 +617,7 @@ export function createMainnetProgressPublisher({
   const res=await fetcher(url.toString(),{
    method:"POST",headers:{"content-type":"application/json",
     apikey:anonKey,authorization:"Bearer "+anonKey,
-    "x-v3-reconcile-token":token},
+    "x-v3-reconcile-token":token,...(v4Marketplace!==null?{"x-marketplace-version":"v4"}:{})},
    body:JSON.stringify({mode:"settlement_progress",
     network_global_id:-239,marketplace_raw:record.marketplace,
     chain_order_id:record.orderId,vault_raw:record.vault,
@@ -981,6 +982,9 @@ async function main(){
  if(!configStat.isFile()||configStat.isSymbolicLink()||(configStat.mode&0o007)!==0)
   throw Error("Mainnet assembly configuration must be a private regular file");
  const config=JSON.parse(readFileSync(configPath,"utf8"));
+ const legacy="0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5";
+ const v4=env.V4_MAINNET_SETTLEMENT_MODE==="true";
+ if(v4?(!/^0:[0-9a-f]{64}$/.test(env.V4_MAINNET_MARKETPLACE_RAW??"")||config.marketplace!==env.V4_MAINNET_MARKETPLACE_RAW||config.marketplace===legacy||config.marketplace==="0:99c65062b622c4f9eba9524732cf76ff22a1481f009c64ffa76acbe9e8e9f43f"):config.marketplace!==legacy)throw Error("Settlement runtime deployment mismatch");
  if(config.networkGlobalId!==-239||config.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
  if(token.startsWith("REPLACE_")||token.length>256)throw Error("Unconfigured Mainnet relay token");
  const store=createMainnetRecordStore(out,{config});
@@ -991,15 +995,17 @@ async function main(){
  // a pinned sender, and the existing immutable per-order submission locks.
  // A partially configured release always fails closed before polling.
  const settlementRelease=env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED==="true";
- const globallyApproved=env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true" &&
-   env.V3_MAINNET_RELEASE_APPROVED==="true";
- const scopedApproved=env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_ENABLED==="true" &&
+ const globallyApproved=v4?(env.V4_SETTLEMENT_RELEASE_APPROVED==="true"&&env.V4_REMOTE_BROADCAST_APPROVED==="true"):(env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true" &&
+   env.V3_MAINNET_RELEASE_APPROVED==="true");
+ if(v4&&settlementRelease&&!globallyApproved)throw Error("V4 settlement release closed");
+ const scopedApproved=!v4&&env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_ENABLED==="true" &&
    env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_READY==="true";
  if(!settlementRelease&&env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!==undefined&&
     env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED!=="false")
   throw Error("Invalid Mainnet settlement release flag");
  const remoteEndpoint=env.V3_MAINNET_SUPABASE_SETTLEMENT_ENDPOINT;
- const remoteTokenFile=env.V3_MAINNET_SUPABASE_SETTLEMENT_TOKEN_FILE;
+ const remoteTokenFile=v4?env.V4_MAINNET_SUPABASE_SETTLEMENT_TOKEN_FILE:env.V3_MAINNET_SUPABASE_SETTLEMENT_TOKEN_FILE;
+ if(v4&&settlementRelease&&(!remoteTokenFile||remoteTokenFile===env.V3_MAINNET_SUPABASE_SETTLEMENT_TOKEN_FILE))throw Error("Distinct V4 remote credential required");
  const remoteConfigured=Boolean(remoteEndpoint||remoteTokenFile);
  const restrictedOrderId=mainnetS09SubmissionOrderRestriction({
   remoteConfigured,globallyApproved,scopedApproved
@@ -1034,12 +1040,12 @@ async function main(){
  const publishProgress=hasProgressConfig ? createMainnetProgressPublisher({
    endpoint:env.V3_MAINNET_RECONCILE_URL,
    anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
-   token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE),out
+   token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE),out,v4Marketplace:v4?config.marketplace:null
  }) : null;
  assertMainnetSettlementProductionRelease({
   settlementSubmitApproved:settlementRelease,
-  s09AcceptancePassed:env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true",
-  mainnetReleaseApproved:env.V3_MAINNET_RELEASE_APPROVED==="true",
+  s09AcceptancePassed:v4?globallyApproved:env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true",
+  mainnetReleaseApproved:v4?globallyApproved:env.V3_MAINNET_RELEASE_APPROVED==="true",
   progressPublisherReady:publishProgress!==null,
   vaultObserverReady:mainnetVaultObserver!==null,
   s09SingleOrderSettlementApproved:scopedApproved,
@@ -1067,7 +1073,7 @@ async function main(){
   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,
   remoteSubmit:remoteConfigured?createS09SupabaseSettlementTransport({
    endpoint:remoteEndpoint,tokenFile:remoteTokenFile,
-   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER
+   authorizedSender:env.V3_MAINNET_SETTLEMENT_AUTHORIZED_SENDER,v4Marketplace:v4?config.marketplace:null
   }):null,
   observeVault:mainnetVaultObserver,resolveOrderVault:mainnetOrderVaultResolver,
   verifyMainnetEvidence,releaseApproved:true,restrictedOrderId
@@ -1147,7 +1153,7 @@ async function main(){
        endpoint:env.V3_MAINNET_RECONCILE_URL,
        anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
        operatorToken:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE),
-       policy,config,token,resolveOrderVault:mainnetOrderVaultResolver,
+       policy,config,token,v4,resolveOrderVault:mainnetOrderVaultResolver,
        evidenceDirectory:evidenceSource,evidenceDestinations:evidenceTargets,
        acquireCurrentEvidence:fetchCurrentMainnetEvidenceSnapshot,
        acquireIndexedEvidence:async args=>{
