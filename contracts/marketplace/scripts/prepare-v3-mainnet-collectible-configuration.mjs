@@ -20,9 +20,31 @@ assert(Array.isArray(manifest)&&manifest.length>0&&manifest.length<=100,"Invalid
 const raw=v=>Address.parse(v).toRawString();
 const apiKey=process.env.TONCENTER_MAINNET_API_KEY??process.env.TONCENTER_API_KEY;
 const tonApiKey=process.env.TONAPI_API_KEY;
+// The public indexers enforce per-IP and per-key limits. Pace every GET,
+// honor Retry-After, and retry only transient HTTP failures. No writes,
+// wallet requests or validation failures are retried here.
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const nextRequestAt=new Map();
 async function json(url,headers={}){
- const res=await fetch(url,{headers,redirect:"error",signal:AbortSignal.timeout(20000)});
- assert(res.ok,"Public RPC HTTP "+res.status+" at "+new URL(url).hostname);return await res.json();
+ const host=new URL(url).hostname;
+ const interval=host==="tonapi.io"?3500:host==="toncenter.com"?2000:1000;
+ for(let attempt=0;attempt<6;attempt++){
+  const wait=Math.max(0,(nextRequestAt.get(host)??0)-Date.now());
+  if(wait)await sleep(wait);
+  nextRequestAt.set(host,Date.now()+interval);
+  const res=await fetch(url,{headers,redirect:"error",signal:AbortSignal.timeout(20000)});
+  if(res.ok)return await res.json();
+  const status=res.status, retryAfter=res.headers.get("retry-after");
+  await res.body?.cancel();
+  if(![429,502,503,504].includes(status)||attempt===5)
+   throw Error("Public RPC HTTP "+status+" at "+host+"; no collection validation was bypassed");
+  const requested=retryAfter===null?0:/^\d+$/.test(retryAfter)?Number(retryAfter)*1000:Math.max(0,Date.parse(retryAfter)-Date.now());
+  const delay=Math.max(interval,Math.min(60000,5000*2**attempt),Number.isFinite(requested)?requested:0);
+  if(delay>120000)throw Error("Public RPC HTTP "+status+" at "+host+"; Retry-After exceeds 120 seconds, retry later");
+  console.error("Public RPC HTTP "+status+" at "+host+"; retry "+(attempt+1)+"/5 in "+Math.ceil(delay/1000)+"s");
+  nextRequestAt.set(host,Math.max(nextRequestAt.get(host)??0,Date.now()+delay));
+ }
+ throw Error("Public RPC retry limit reached");
 }
 async function account(address){
  const u=new URL("https://toncenter.com/api/v2/getAddressInformation");u.searchParams.set("address",raw(address));
@@ -82,7 +104,12 @@ function stage(s,c){
  throw Error("Unexpected collection state: "+c.collection+"; do not overwrite or replay");
 }
 const verified=[];const seen=new Set();
-for(const c of manifest){const item=await verify(c);assert(!seen.has(item.collection),"Duplicate collection");seen.add(item.collection);verified.push(item);}
+for(const c of manifest){
+ const item=await verify(c);
+ assert(!seen.has(item.collection),"Duplicate collection");
+ seen.add(item.collection);verified.push(item);
+ console.error("Verified collection "+verified.length+"/"+manifest.length+": "+item.name);
+}
 let snapshot=await inspect();
 const plans=verified.map(c=>({assetType:c.kind===2?"phone_number":"gift",collection:c.collection,reference:c.reference,name:c.name,codeHash:c.hash,nextStep:stage(snapshot(c.collection),c)}));
 console.log(JSON.stringify({mode:apply?"interactive-admin":"read-only",plans,attachedTON:plans.reduce((n,p)=>n+(4-p.nextStep)*5,0)/100},null,2));
