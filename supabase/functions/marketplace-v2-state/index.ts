@@ -477,7 +477,8 @@ Deno.serve(async (request: Request) => {
       }
       const seller=Address.parse(body.wallet_address),nft=Address.parse(body.item_address),collection=Address.parse(body.collection_address);
       const index=BigInt(body.item_index),price=toNano(body.price);
-      const kind=({username:1,phone_number:2,gift:3} as Record<string,number>)[String(body.kind)];
+      const kinds:Record<string,number>={username:1,phone_number:2,gift:3};
+      const kind=typeof body.kind==="string"&&Object.hasOwn(kinds,body.kind)?kinds[body.kind]:0;
       if([seller,nft,collection].some(a=>a.workChain!==0)||!kind||index>=(1n<<256n)||price<=0n||price>toNano("1000000000")||
         seller.equals(V4_TESTNET_ESCROW)||nft.equals(V4_TESTNET_ESCROW)||nft.equals(V4_TESTNET_MARKETPLACE))
         return jsonResponse({success:false,error:"Invalid V4 Testnet listing identity"},400);

@@ -158,7 +158,7 @@ export function buildSingleApprovalV4TransferPayload(input: SingleApprovalV4Inpu
   if (queryId === 0n || queryId >= (1n << 63n)) throw Error("Invalid customer query ID");
   if (input.itemIndex < 0n || input.itemIndex >= (1n << 256n)) throw Error("Invalid uint256 item index");
   if (!Object.values(MarketplaceV2AssetKind).includes(input.kind)) throw Error("Invalid NFT kind");
-  if (!/^\\d+(\\.\\d{1,9})?$/.test(input.priceTon)) throw Error("Invalid sale price");
+  if (!/^\d+(\.\d{1,9})?$/.test(input.priceTon)) throw Error("Invalid sale price");
   const price = toNano(input.priceTon);
   if (price <= 0n || price > toNano("1000000000")) throw Error("Invalid sale price");
   const escrow = Address.parse(input.escrowAddress);
