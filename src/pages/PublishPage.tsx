@@ -33,7 +33,7 @@ export function PublishPage() {
   const [price, setPrice] = useState(requestedPrice ?? "");
   const [description, setDescription] = useState("");
   const assetsRequestRef = useRef(0);
-  const { publishing, publishError, listingMessage, registrationStatus, getPendingListing, handlePublish: startListing, continueListing } = useNftListing(refreshAssets);
+  const { publishing, publishError, listingMessage, registrationStatus, getPendingListing, handlePublish: startListing } = useNftListing(refreshAssets);
 
   useEffect(() => {
     let cancelled = false;
@@ -427,18 +427,8 @@ export function PublishPage() {
             )}
           </section>
 
-          {pendingListing && (
-            <section className="space-y-3 rounded-3xl border border-white/10 p-5">
-              <h2 className="text-lg font-medium text-white">{t("Your listing", "商品上架")}</h2>
-              <p className="text-sm text-white">{pendingListing.asset.name} · {pendingListing.price} TON</p>
-              <p className="text-xs text-zinc-400">{t("Resume the existing listing without another listing payment. Only confirm wallet requests you intend to authorize.", "继续原上架流程，不会重复支付上架费用。请仅确认你本人授权的钱包请求。")}</p>
-              <button type="button" disabled={publishing} onClick={() => void continueListing(pendingListing)} className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:opacity-40">{publishing ? t("Listing in progress…", "正在上架……") : t("Continue listing", "继续上架")}</button>
-              {publishError && <p className="text-sm text-red-300">{publishError}</p>}
-              {(registrationStatus || listingMessage) && <p role="status" className="text-sm text-amber-200">{registrationStatus || listingMessage}</p>}
-            </section>
-          )}
-          {!pendingListing && listingMessage && <p role="status" className="rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-zinc-300">{listingMessage}</p>}
-          {selectedAsset && !pendingListing && (
+          {(registrationStatus || listingMessage) && <p role="status" className="rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-zinc-300">{registrationStatus || listingMessage}</p>}
+          {selectedAsset && (
             <section className="space-y-4 rounded-3xl border border-white/10 bg-white/[0.02] p-5">
               <h2 className="text-lg font-medium text-white">
                 {t("Listing Details", "商品发布信息")}
@@ -502,6 +492,7 @@ export function PublishPage() {
                 </div>
               )}
 
+              {pendingListing && <p className="text-xs text-zinc-400">{t("An earlier request exists at "+pendingListing.price+" TON. The system checks it automatically. A replacement may incur a new listing fee; a confirmed registration keeps its price.", "存在售价 "+pendingListing.price+" TON 的旧请求。系统将自动核验；替换可能产生新费用，已确认登记保留原售价。")}</p>}
               {publishError && (
                 <p className="text-sm text-red-300">{publishError}</p>
               )}
@@ -509,7 +500,7 @@ export function PublishPage() {
               <button
                 type="button"
                 onClick={() => void handlePublish()}
-                disabled={publishing || Boolean(pendingListing) || !validPrice ||
+                disabled={publishing || !validPrice ||
                   selectedAsset.collection_authorized !== true}
                 className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
               >

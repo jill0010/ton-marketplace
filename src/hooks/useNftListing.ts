@@ -39,6 +39,7 @@ type PendingListing = {
   sellerWallet: string;
   step: "registration" | "transfer" | "sync";
   publishAttemptedAt?: number;
+  publishValidUntil?: number;
   transferAttemptedAt?: number;
   transferAcknowledgedAt?: number;
 };
@@ -138,34 +139,37 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     return assets;
   }
 
-  // Explicit recovery of a local registration attempt only. Never discard
-  // an NFT custody request, acknowledged transfer or existing chain listing.
-  async function recoverUnregisteredListing(pending: PendingListing, confirmExpired = false): Promise<"cleared" | "locked" | "confirm_expired" | "wait"> {
-    if(busyRef.current || pending.step!=="registration" || pending.escrowId!=="0" ||
+  // Reconcile the old registration inside the normal Sell action, under
+  // the same busy lock. Local drafts never determine an on-chain price.
+  // Never discard an NFT custody request or existing chain reservation.
+  async function recoverUnregisteredListing(pending: PendingListing, requestId: number): Promise<"cleared" | "locked" | "wait"> {
+    if(pending.step!=="registration" || pending.escrowId!=="0" ||
        pending.transferAttemptedAt!==undefined || pending.transferAcknowledgedAt!==undefined ||
        !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
        !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW))return "locked";
-    const requestId=publishRequestRef.current;
-    currentListing(pending,requestId,true);
+    currentListing(pending,requestId);
     await ensureAnonymousSession();
     const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{
       action:"recover-unregistered-listing",product_id:pending.productId,query_id:pending.queryId,
       wallet_address:pending.sellerWallet,item_address:pending.asset.address,
       collection_address:pending.asset.collection_address,item_index:pending.asset.item_index,kind:pending.asset.type
     }});
-    currentListing(pending,requestId,true);
+    currentListing(pending,requestId);
     if(error||data?.success!==true||data.mayBroadcast!==false)throw Error(t("Unable to check the old listing. No new transaction was requested.","暂时无法查询旧上架请求，未发起新交易。"));
     if(data.no_reservation!==true)return "locked";
-    // If IDs are still current, the old external wallet request must have
-    // expired (five-minute validity plus five-minute observation margin).
-    // Even then absence is not a receipt of refund: require explicit consent.
+    // Superseded IDs cannot be accepted by the current contract. Otherwise
+    // retain the old request until its wallet validity and observation margin
+    // have elapsed. Absence is not evidence that a prior fee was refunded.
     if(data.identifiers_superseded!==true){
       if(data.same_identifiers!==true)return "locked";
-      if(typeof pending.publishAttemptedAt!=="number"||!Number.isFinite(pending.publishAttemptedAt)||
-         Date.now()-pending.publishAttemptedAt<600000)return "wait";
-      if(!confirmExpired)return "confirm_expired";
+      const attemptedAt=pending.publishAttemptedAt;
+      if(typeof attemptedAt!=="number"||!Number.isFinite(attemptedAt))return "wait";
+      const expiresAt=typeof pending.publishValidUntil==="number"&&Number.isSafeInteger(pending.publishValidUntil)
+        ? Math.max(attemptedAt+300000,pending.publishValidUntil*1000)
+        : attemptedAt+300000;
+      if(Date.now()<expiresAt+300000)return "wait";
     }
-    currentListing(pending,requestId,true);
+    currentListing(pending,requestId);
     persistPendingListing(null,pending);
     return "cleared";
   }
@@ -189,7 +193,19 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     setListingMessage(t("Preparing your listing…", "正在准备上架……"));
 
     try {
-      if (getPendingListing(sellerWallet, selectedAsset.address)) throw new Error(t("This NFT already has an unresolved listing. No new payment was sent.", "此 NFT 尚有未完成的上架，未发送新付款。"));
+      const previous=getPendingListing(sellerWallet, selectedAsset.address);
+      if(previous){
+        const result=await recoverUnregisteredListing(previous,requestId);
+        if(result==="wait")throw Error(t("The previous wallet request may still be valid. Cancel it in your wallet and retry after its expiry and confirmation window. Your new price has not been submitted.", "原钱包请求可能仍有效，请在钱包取消原请求，待有效期及确认窗口结束后重试。新售价尚未提交。"));
+        if(result==="locked"){
+          // A confirmed chain registration must continue at its original
+          // exact price; never silently submit or substitute a different price.
+          if(previous.price!==price.trim())throw Error(t("The original listing cannot be safely replaced. Its original price is "+previous.price+" TON. No new wallet transaction was requested.", "原上架记录暂不可安全替换，原售价为 "+previous.price+" TON。未发起新钱包交易。"));
+          setPendingListing(previous);
+          await advanceListing(previous,requestId);
+          return;
+        }
+      }
       if (selectedAsset.collection_authorized !== true) {
         throw new Error(t("This collection has not been approved for on-chain custody. Wallet discovery is not listing authorization.", "该集合尚未获得链上托管授权；钱包资产展示不代表允许上架。"));
       }
@@ -227,6 +243,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         : MarketplaceV2AssetKind.Gift;
       const productId = BigInt(state.next_product_id);
       const queryId = BigInt(state.next_query_id);
+      const validUntil = Math.floor(Date.now() / 1000) + 300;
       const pending: PendingListing = {
         asset: selectedAsset,
         productId: productId.toString(),
@@ -239,14 +256,13 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         sellerWallet,
         step: "registration",
         publishAttemptedAt: Date.now(),
+        publishValidUntil: validUntil,
         transferAttemptedAt: undefined,
       };
 
       if (requestId !== publishRequestRef.current || tonConnectUI.wallet?.account.address !== sellerWallet || tonConnectUI.wallet?.account.chain !== "-239" || getPendingListing(sellerWallet, selectedAsset.address)) throw new Error(t("Wallet or pending listing changed. No new payment was sent.", "钱包或待上架记录已变化，未发送新付款。"));
-      // Persist the identifiers before opening the wallet so a reload cannot
-      // orphan a listing that was already accepted by Marketplace V2.
-      persistPendingListing(pending);
-
+      // Build and validate the payload before persisting an unresolved
+      // request. A local construction failure must not lock a draft price.
       const payload = buildPublishProductV2Payload({
         expectedProductId: productId,
         queryId,
@@ -256,12 +272,14 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         kind,
         priceTon: pending.price,
       });
+      // Persist immediately before opening the wallet, never before payload validation.
+      persistPendingListing(pending);
       setListingMessage(t("Confirm the listing fee in your wallet. The NFT transfer will require a separate wallet confirmation.", "请在钱包确认上架费用。之后钱包会另行请求确认 NFT 托管。"));
       try {
         currentListing(pending, requestId);
         setWalletConfirmation(true);
         await withWalletTimeout(tonConnectUI.sendTransaction({
-          validUntil: Math.floor(Date.now() / 1000) + 300,
+          validUntil,
           network: "-239",
           from: sellerWallet,
           messages: [{
@@ -468,5 +486,5 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
 
   function stopListing() { stopRequestedRef.current = true; }
 
-  return { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, getPendingListing, getRecoverableAssets, recoverUnregisteredListing, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing };
+  return { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing };
 }
