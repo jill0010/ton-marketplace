@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reconcileMainnetOnce, createMainnetHistoryCursorStore, syncV4CatalogOnce } from "./v3-mainnet-order-reconciliation-worker.mjs";
+import { reconcileMainnetOnce, createMainnetHistoryCursorStore, syncV4CatalogOnce, indexV4OrdersOnce } from "./v3-mainnet-order-reconciliation-worker.mjs";
 import {mkdtempSync,readFileSync,rmSync,writeFileSync,symlinkSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -281,4 +281,20 @@ test("V4 catalog observation is separate, cursor-bound and rejects broadcast cla
  for(const patch of [{mayBroadcast:true},{next_cursor:cursor},{failed:3}]){
    await assert.rejects(syncV4CatalogOnce({url,anonKey,token,cursor,fetcher:async()=>({ok:true,json:async()=>({...good,...patch})})}));
  }
+});
+
+test("V4 order observation scopes deployment, scans live head and history without finality authority",async()=>{
+ const marketplace="0:"+"a".repeat(64),cursor="500",calls=[];
+ const good={success:true,chain_version:"v4",marketplace_raw:marketplace,scanned:1,inserted:1,receipts:1,sold:1,pageLimited:true,pendingBacklog:false,nextEndLt:"400",maySign:false,mayBroadcast:false};
+ const v=await indexV4OrdersOnce({url,anonKey,token,marketplace,cursor,fetcher:async(endpoint,opts)=>{
+  assert.equal(endpoint,"https://example.supabase.co/functions/v1/admin-index-v3-mainnet-orders");
+  assert.equal(opts.headers["x-v3-reconcile-token"],token);assert.equal(opts.redirect,"error");
+  calls.push(JSON.parse(opts.body));return {ok:true,json:async()=>good};
+ }});
+ assert.deepEqual(calls,[{mode:"index",chain_version:"v4"},{mode:"index",chain_version:"v4",end_lt:cursor}]);
+ assert.equal(v.inserted,2);assert.equal(v.nextEndLt,"400");assert.equal(v.mayBroadcast,false);
+ for(const patch of [{chain_version:"v3"},{marketplace_raw:"0:"+"b".repeat(64)},{maySign:true},{receipts:2}]){
+  await assert.rejects(indexV4OrdersOnce({url,anonKey,token,marketplace,fetcher:async()=>({ok:true,json:async()=>({...good,...patch})})}));
+ }
+ await assert.rejects(indexV4OrdersOnce({url,anonKey,token,marketplace:"0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5",fetcher:async()=>{throw Error("must not fetch")}}));
 });
