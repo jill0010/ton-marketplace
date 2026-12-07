@@ -489,7 +489,7 @@ async function verifiedV4Seller(req: Request, seller: string) {
       !(Date.parse(ids[0].proof_expires_at) > Date.now())) throw Error("Verified seller identity required");
   return admin;
 }
-const CATALOG_FIELDS = "id,price::text,status,currency,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,chain_verified_at";
+const CATALOG_FIELDS = "id,price::text,status,currency,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,chain_verified_at,listing_kind";
 type V4CatalogRow = {id:string;price:string|number;status:string;currency:string;delivery_mode:string;
  seller_wallet_raw:string;nft_item_address:string;collection_address:string;item_index:string|number;
  marketplace_contract_address:string;marketplace_product_id:string|number;marketplace_query_id:string|number;
@@ -601,7 +601,7 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
   const {data:auth,error:authError}=await admin.auth.getUser(token);
   if(authError||!auth.user||auth.user.is_anonymous!==true)throw Error("Invalid buyer session");
   const requester=auth.user.id;
-  const {data,error}=await admin.from("products").select(CATALOG_FIELDS+",listing_kind")
+  const {data,error}=await admin.from("products").select(CATALOG_FIELDS)
     .eq("id",body.product_uuid).eq("marketplace_contract_address",m).eq("status","listed").maybeSingle();
   if(error||!data||data.listing_kind==="auction")throw Error("V4 listing unavailable");
   const row=data as V4CatalogRow,chain=await v4ExactCatalogState(row);
