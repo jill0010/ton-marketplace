@@ -142,3 +142,21 @@ test("S09 wallet admission preflight fails closed on invalid or unavailable resp
   }
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("V4 transport binds both wallet preflight and acknowledgement to deployment",async()=>{
+ const {dir,tokenFile}=setup();let calls=0;
+ try{
+  const submit=createS09SupabaseSettlementTransport({endpoint,tokenFile,authorizedSender:sender,v4Marketplace:marketplace,fetcher:async(_url,opts)=>{
+   calls++;assert.equal(opts.headers["x-marketplace-version"],"v4");
+   const body=JSON.parse(opts.body);
+   return {ok:true,json:async()=>body.wallet_gate_probe?{wallet_available:true,transaction_submitted:false,chain_version:"v4",marketplace}:
+    {submission_accepted:true,network_global_id:-239,order_id:body.order_id,statement_hash:statementHash,vault,masterchain_finalized:false,chain_version:"v4",marketplace}};
+  }});
+  assert.equal(await submit.preflight(),true);
+  await submit(packet);
+  await assert.rejects(submit({...packet,marketplace:vault}),/Unpinned/);
+  assert.equal(calls,2);
+  const wrong=createS09SupabaseSettlementTransport({endpoint,tokenFile,authorizedSender:sender,v4Marketplace:marketplace,fetcher:async()=>({ok:true,json:async()=>({wallet_available:true,transaction_submitted:false})})});
+  await assert.rejects(wrong.preflight(),/wallet gate/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

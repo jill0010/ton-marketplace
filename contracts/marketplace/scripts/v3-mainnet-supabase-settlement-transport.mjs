@@ -10,8 +10,10 @@ const base64=/^[A-Za-z0-9+/]+={0,2}$/;
 const HOST="qmvvlkierfiogituccbo.supabase.co";
 const PATH="/functions/v1/v3-mainnet-settlement-sign";
 export function createS09SupabaseSettlementTransport({
- endpoint,tokenFile,authorizedSender,fetcher=fetch
+ endpoint,tokenFile,authorizedSender,fetcher=fetch,v4Marketplace=null
 }={}){
+ if(v4Marketplace!==null&&(!raw.test(v4Marketplace)||["0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5","0:99c65062b622c4f9eba9524732cf76ff22a1481f009c64ffa76acbe9e8e9f43f"].includes(v4Marketplace)))throw Error("Invalid V4 settlement pin");
+ const versionHeader=v4Marketplace===null?{}:{"x-marketplace-version":"v4"};
  let url;
  try{url=new URL(endpoint)}catch{throw Error("Invalid S09 Supabase signing endpoint")}
  if(url.protocol!=="https:"||url.hostname!==HOST||url.pathname!==PATH||
@@ -31,7 +33,7 @@ export function createS09SupabaseSettlementTransport({
   if(record?.networkGlobalId!==-239||
      typeof record.orderId!=="string"||!decimal.test(record.orderId)||
      BigInt(record.orderId)>0xffff_ffff_ffff_ffffn||
-     !raw.test(record.marketplace??"")||
+     !raw.test(record.marketplace??"")||(v4Marketplace!==null&&record.marketplace!==v4Marketplace)||
      !raw.test(record.vault??"")||
      record.authorizedSender!==authorizedSender||
      !hash.test(record.statementHash??"")||
@@ -42,7 +44,7 @@ export function createS09SupabaseSettlementTransport({
   const response=await fetcher(url.href,{
    method:"POST",
    headers:{
-    authorization:"Bearer "+token,
+    authorization:"Bearer "+token,...versionHeader,
     "content-type":"application/json",
     "cache-control":"no-store"
    },
@@ -67,7 +69,7 @@ export function createS09SupabaseSettlementTransport({
      receipt.order_id!==record.orderId||
      receipt.statement_hash!==record.statementHash||
      receipt.vault!==record.vault||
-     receipt.masterchain_finalized!==false)
+     receipt.masterchain_finalized!==false||(v4Marketplace!==null&&(receipt.chain_version!=="v4"||receipt.marketplace!==v4Marketplace)))
     throw Error("S09 Supabase settlement receipt identity mismatch");
   // Submission acknowledgement never confers finality or unlocks retries.
   return Object.freeze({submissionAccepted:true,masterchainFinalized:false});
@@ -78,7 +80,7 @@ export function createS09SupabaseSettlementTransport({
   const response=await fetcher(url.href,{
    method:"POST",
    headers:{
-    authorization:"Bearer "+token,
+    authorization:"Bearer "+token,...versionHeader,
     "content-type":"application/json",
     "cache-control":"no-store"
    },
@@ -88,7 +90,7 @@ export function createS09SupabaseSettlementTransport({
   if(!response?.ok)throw Error("S09 wallet gate preflight unavailable");
   const result=await response.json();
   if(typeof result?.wallet_available!=="boolean"||
-     result.transaction_submitted!==false)
+     result.transaction_submitted!==false||(v4Marketplace!==null&&(result.chain_version!=="v4"||result.marketplace!==v4Marketplace)))
    throw Error("Invalid S09 wallet gate preflight response");
   return result.wallet_available;
  };
