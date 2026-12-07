@@ -1,13 +1,18 @@
 name: Mainnet Release StateInit Offline Verification
 on:
   push:
-    branches: [main, s09-relist-svip662]
+    branches: [main, s09-relist-svip662, feature/v4-listing-lifecycle]
     paths:
       - '.github/workflows/s08-f04-mainnet-stateinit-offline.yml'
       - 'contracts/marketplace/scripts/verify-s09-mainnet-upgrade-candidate.py'
       - 'contracts/marketplace/scripts/prepare-v3-mainnet-upgrade.sh'
       - 'contracts/marketplace/contracts/NFTEscrowV2.tolk'
       - 'contracts/marketplace/contracts/MarketplaceReserveV3.tolk'
+      - 'contracts/marketplace/contracts/types.tolk'
+      - 'contracts/marketplace/contracts/ReserveCoordinatorV3.tolk'
+      - 'contracts/marketplace/contracts/ReserveVaultV3.tolk'
+      - 'contracts/marketplace/contracts/SettlementAttestationVerifierV3.tolk'
+      - 'contracts/marketplace/scripts/s08-f04-stateinit-offline.tolk'
       - 'contracts/marketplace/tests/s08-f05-v3-reserve-refund-race.integration.test.tolk'
   workflow_dispatch:
     inputs:
@@ -19,7 +24,7 @@ permissions:
   contents: read
 jobs:
   offline:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/s09-relist-svip662'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/s09-relist-svip662' || github.ref == 'refs/heads/feature/v4-listing-lifecycle'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -31,7 +36,8 @@ jobs:
       V3_VALIDATOR_0_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_0_PUBLIC_KEY }}
       V3_VALIDATOR_1_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_1_PUBLIC_KEY }}
       V3_VALIDATOR_2_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_2_PUBLIC_KEY }}
-      V3_MAINNET_DEPLOYMENT_NONCE: ${{ inputs.nonce || (github.ref == 'refs/heads/s09-relist-svip662' && '2026120622' || '20261205') }}
+      V3_MAINNET_DEPLOYMENT_NONCE: ${{ inputs.nonce || (github.ref == 'refs/heads/feature/v4-listing-lifecycle' && '2026120701' || github.ref == 'refs/heads/s09-relist-svip662' && '2026120622' || '20261205') }}
+      V4_OFFLINE_CANDIDATE: ${{ github.ref == 'refs/heads/feature/v4-listing-lifecycle' }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -144,7 +150,14 @@ jobs:
             evidence/manifest.json evidence/stateinit.log evidence/code-hashes.log \
             "$GITHUB_SHA" > evidence/verified-exports.env
           grep '^V3_EXPECTED_.*_ADDRESS=' evidence/verified-exports.env
+      - name: Bind V4 offline manifest to current mainnet deployment identities
+        if: github.ref == 'refs/heads/feature/v4-listing-lifecycle'
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare-v4-offline-manifest.py evidence "$GITHUB_SHA"
+          # Never give the V3 interactive launcher a V4 export file.
+          rm -f evidence/verified-exports.env evidence/manifest.json
       - uses: actions/upload-artifact@v4
         with:
-          name: s09-mainnet-three-kind-replacement-candidate
+          name: ${{ github.ref == 'refs/heads/feature/v4-listing-lifecycle' && 'v4-mainnet-offline-candidate' || 's09-mainnet-three-kind-replacement-candidate' }}
           path: contracts/marketplace/evidence/

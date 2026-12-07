@@ -7,6 +7,7 @@ on:
       - master
       - architecture/unified-trading-v1
       - feature/reserve-refund-v3-audit
+      - feature/v4-listing-lifecycle
     paths:
       - "contracts/**"
       - "supabase/functions/publish-nft-product/**"

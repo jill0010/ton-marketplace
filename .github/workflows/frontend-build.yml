@@ -2,9 +2,13 @@ name: Frontend Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/v4-listing-lifecycle]
     paths:
       - "src/**"
+      - "supabase/functions/v4-price-oracle/**"
+      - "supabase/functions/_shared/v4-ton-usdt-rate.ts"
+      - "supabase/migrations/20261207130000_v4_purchase_wallet_request_claim.sql"
+      - "scripts/test-v4-seller-listing.mjs"
       - "scripts/test-marketplace-v3-preflight.mjs"
       - "scripts/test-marketplace-v3-readonly-getter-contract.mjs"
       - "supabase/functions/marketplace-v3-testnet-readonly/**"
