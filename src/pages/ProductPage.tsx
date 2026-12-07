@@ -8,7 +8,7 @@ import { readV3MainnetProductOrder } from "../lib/marketplaceV3MainnetReadonly"
 import { readMarketplaceV3MainnetGetter, readV3MainnetMarketplaceEscrow, readV3MainnetNftOwner } from "../lib/marketplaceV3MainnetListing"
 import { buildMarketplaceV3MainnetWalletRequest, prepareMarketplaceV3MainnetQuote } from "../lib/marketplaceV3MainnetPurchaseSubmit"
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react"
-import { Link, useParams } from "react-router-dom"
+import { useNavigate, useParams } from "react-router-dom"
 import { getListedProductById } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
@@ -45,9 +45,20 @@ export function ProductPage() {
   const [tonConnectUI] = useTonConnectUI()
   const walletAddress = useTonAddress()
   const { id } = useParams()
+  const navigate = useNavigate()
   const [product, setProduct] = useState<Product | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
+
+  function goBack() {
+    // BrowserRouter stores its history index; a direct-entry page has no
+    // earlier in-app entry. Do not redirect normal Back to /catalog.
+    const index = window.history.state?.idx
+    if (typeof index === "number" && index > 0) navigate(-1)
+    else navigate(product ? `/?category=${product.type}` : "/", { replace: true })
+  }
+
+  useEffect(() => { window.scrollTo(0, 0) }, [id])
   const [checkout, setCheckout] = useState<ManualCheckout | null>(null)
   const [checkoutBusy, setCheckoutBusy] = useState(false)
   const [checkoutMessage, setCheckoutMessage] = useState("")
@@ -1374,9 +1385,9 @@ export function ProductPage() {
         >
           {t("Reload", "重新加载")}
         </button>
-        <Link to="/catalog" className="block text-sm text-zinc-400 underline">
-          {t("Back to Products", "返回商品列表")}
-        </Link>
+        <button type="button" onClick={goBack} className="block text-sm text-zinc-400 underline">
+          {t("Back", "返回上一页")}
+        </button>
       </div>
     )
   }
@@ -1393,9 +1404,9 @@ export function ProductPage() {
             "商品可能不存在、已下架，或不再出售。"
           )}
         </p>
-        <Link to="/catalog" className="text-sm text-zinc-400 underline">
-          {t("Back to Products", "返回商品列表")}
-        </Link>
+        <button type="button" onClick={goBack} className="text-sm text-zinc-400 underline">
+          {t("Back", "返回上一页")}
+        </button>
       </div>
     )
   }
@@ -1421,12 +1432,35 @@ export function ProductPage() {
     number: ["Number", "编号"],
   }
 
-  return (
-    <div className="mx-auto max-w-xl space-y-6 rounded-3xl border border-white/10 p-6">
-      <p className="text-xs uppercase tracking-wider text-zinc-500">
-        {typeLabel}
-      </p>
+  const isGift = product.type === "gift"
+  const giftSource = giftAnimation?.match(/^https:\/\/nft\.fragment\.com\/gift\/([a-z0-9_-]+)\.lottie\.json$/)?.[1]
+  const historyUrl = giftSource ? "https://fragment.com/gift/" + giftSource : null
+  const attributeValue = (key: string) => {
+    const value = attributes.find(([name]) => name === key)?.[1]
+    return typeof value === "string" ? value : null
+  }
+  const giftRows: [string, string | null][] = [
+    [t("Owner", "持有人"), null],
+    [t("Model", "型号"), attributeValue("model")],
+    [t("Backdrop", "背景"), attributeValue("backdrop")],
+    [t("Symbol", "符号"), attributeValue("symbol")],
+    [t("Issued", "发行数量"), attributeValue("quantity")],
+  ]
 
+  return (
+    <div className={isGift ? "mx-auto max-w-4xl space-y-5" : "mx-auto max-w-xl space-y-6 rounded-3xl border border-white/10 p-6"}>
+      <header className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={goBack} aria-label={t("Back", "返回上一页")} title={t("Back", "返回上一页")}
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" /></svg>
+        </button>
+        {isGift ? <>
+          <h1 className="min-w-0 break-words text-2xl font-bold text-white sm:text-3xl">{product.title}</h1>
+          <span className={product.status === "sold" ? "rounded-md bg-red-500/10 px-2 py-1 text-xs font-semibold text-red-300" : "rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-300"}>{product.status === "sold" ? t("Sold", "已售出") : t("For sale", "出售中")}</span>
+        </> : <p className="text-xs uppercase tracking-wider text-zinc-500">{typeLabel}</p>}
+      </header>
+      <div className={isGift ? "grid min-w-0 items-start gap-6 md:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" : "space-y-6"}>
+        <div className={isGift ? "order-1 min-w-0 space-y-3 md:order-2" : "space-y-6"}>
       {giftAnimation ? (
         <GiftDetailMedia key={giftAnimation} imageUrl={product.imageUrl} animationUrl={giftAnimation}
           title={product.title} replayLabel={t("Replay gift animation", "重新播放礼物动画")} />
@@ -1449,40 +1483,51 @@ export function ProductPage() {
         </div>
       )}
 
-      {attributes.length > 0 && (
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-          <h2 className="mb-3 text-sm font-semibold text-white">{t("Collectible attributes", "收藏品属性")}</h2>
-          <dl className="grid grid-cols-2 gap-3">
-            {attributes.map(([key, value]) => (
-              <div key={key} className="min-w-0">
-                <dt className="text-xs text-zinc-500">{attributeLabels[key]?.[language === "en" ? 0 : 1] ?? key}</dt>
-                <dd className="mt-1 break-words text-sm text-zinc-200">{String(value)}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      )}
 
-      {telegramUrl && (
-        <a href={telegramUrl} target="_blank" rel="noreferrer" className="inline-block text-sm text-sky-300 underline">
-          {t("View original Telegram gift page", "查看 Telegram 原始礼物页面")}
-        </a>
-      )}
-
-      {product.type === "username" && (
-        <p className="text-base font-medium tracking-wide text-zinc-300">
-          username
-        </p>
-      )}
-
-      <h1 className="text-4xl font-medium text-white">{product.type === "number" ? formatTelegramNumber(product.title) : product.title}</h1>
-
-      <p className="text-zinc-400">{product.subtitle}</p>
-
-      <p className="flex items-center gap-2 text-3xl font-semibold text-emerald-300">
-        <GramTokenMark className="h-7 w-7" />
-        {product.priceTonExact}
-      </p>
+          {isGift && telegramUrl && (
+            <a href={telegramUrl} target="_blank" rel="noreferrer" className="inline-block break-all text-sm text-sky-300 hover:underline">{t("View original Telegram gift page", "查看 Telegram 原始礼物页面")}</a>
+          )}
+        </div>
+        <div className={isGift ? "order-2 min-w-0 space-y-5 md:order-1" : "space-y-6"}>
+          {isGift ? (
+            <>
+              <dl className="overflow-hidden rounded-xl bg-[#202930] text-sm">
+                {giftRows.map(([label, value]) => (
+                  <div key={label} className="grid grid-cols-[minmax(78px,0.8fr)_minmax(0,1.6fr)] gap-3 border-b border-black/20 px-4 py-3 last:border-0">
+                    <dt className="text-[#9aabba]">{label}</dt>
+                    <dd className="min-w-0 break-words font-semibold text-white">{value ?? "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+              <section className="overflow-hidden rounded-xl bg-[#202930]">
+                <div className="bg-[#283440] px-4 py-3 text-sm font-medium text-[#9aabba]">{t("Sale Price", "出售价格")}</div>
+                <div className="flex items-center gap-2 px-4 py-4 text-lg font-bold text-white">
+                  <GramTokenMark className="h-5 w-5" />{product.priceTonExact}
+                </div>
+              </section>
+            </>
+          ) : (
+            <>
+              {attributes.length > 0 && (
+                <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+                  <h2 className="mb-3 text-sm font-semibold text-white">{t("Collectible attributes", "收藏品属性")}</h2>
+                  <dl className="grid grid-cols-2 gap-3">
+                    {attributes.map(([key, value]) => (
+                      <div key={key} className="min-w-0">
+                        <dt className="text-xs text-zinc-500">{attributeLabels[key]?.[language === "en" ? 0 : 1] ?? key}</dt>
+                        <dd className="mt-1 break-words text-sm text-zinc-200">{String(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
+              {telegramUrl && <a href={telegramUrl} target="_blank" rel="noreferrer" className="inline-block text-sm text-sky-300 underline">{t("View original Telegram gift page", "查看 Telegram 原始礼物页面")}</a>}
+              {product.type === "username" && <p className="text-base font-medium tracking-wide text-zinc-300">username</p>}
+              <h1 className="text-4xl font-medium text-white">{product.type === "number" ? formatTelegramNumber(product.title) : product.title}</h1>
+              <p className="text-zinc-400">{product.subtitle}</p>
+              <p className="flex items-center gap-2 text-3xl font-semibold text-emerald-300"><GramTokenMark className="h-7 w-7" />{product.priceTonExact}</p>
+            </>
+          )}
 
       {product.status === "sold" && (
         <p role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100">
@@ -1674,9 +1719,20 @@ export function ProductPage() {
         </>
       )}
 
-      <Link to="/catalog" className="inline-block text-sm text-zinc-400">
-        {t("Back to Products", "返回商品列表")}
-      </Link>
+        </div>
+      </div>
+      {isGift && (
+        <section className="space-y-4 pt-4">
+          <h2 className="text-xl font-bold text-white sm:text-2xl">{t("Ownership History", "持有历史")}</h2>
+          <div className="overflow-hidden rounded-xl bg-[#202930]">
+            <div className="grid grid-cols-[1fr_1fr_1fr] gap-2 bg-[#283440] px-4 py-3 text-xs font-semibold text-[#9aabba] sm:text-sm">
+              <span>{t("Sale price", "成交价格")}</span><span>{t("Date", "日期")}</span><span>{t("Buyer", "买家")}</span>
+            </div>
+            <p className="px-4 py-5 text-center text-sm text-zinc-400">{t("Verified ownership history is not available in this marketplace yet.", "本商城暂未接入已核实的持有历史。")}</p>
+            {historyUrl && <a href={historyUrl} target="_blank" rel="noreferrer" className="block border-t border-black/20 px-4 py-3 text-center text-sm font-semibold text-sky-300 hover:bg-white/5">{t("View ownership history on Fragment", "在 Fragment 查看持有历史")}</a>}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ProductCard } from "../components/ProductCard"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { getListedProducts } from "../services/products"
@@ -24,18 +24,63 @@ function getGiftSeries(title: string): string {
   return title.replace(/\s*#\d+\s*$/, "").trim() || title
 }
 
+// Each browser-history entry keeps its own view, so Back and Forward
+// restore the originating category rather than resetting to Numbers.
+type HomeView = {
+  searchQuery: string
+  selectedType: ProductType | null
+  priceDescending: boolean
+  priceSortActive: boolean
+  selectedGiftSeries: string | null
+  giftSeriesQuery: string
+}
+const homeViews = new Map<string, HomeView>()
+const homeScroll = new Map<string, number>()
+
 export function HomePage() {
   const { t } = useLanguage()
   const navigate = useNavigate()
+  const location = useLocation()
+  const entryKey = location.key
+  const previousView = homeViews.get(entryKey)
+  const initialScroll = useRef(homeScroll.get(entryKey) ?? 0)
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
-  const [searchQuery, setSearchQuery] = useState("")
-  const [selectedType, setSelectedType] = useState<ProductType | null>("number")
-  const [priceDescending, setPriceDescending] = useState(true)
-  const [priceSortActive, setPriceSortActive] = useState(false)
-  const [selectedGiftSeries, setSelectedGiftSeries] = useState<string | null>(null)
-  const [giftSeriesQuery, setGiftSeriesQuery] = useState("")
+  const [searchQuery, setSearchQuery] = useState(previousView?.searchQuery ?? "")
+  const [selectedType, setSelectedType] = useState<ProductType | null>(() => {
+    if (previousView) return previousView.selectedType
+    const category = new URLSearchParams(location.search).get("category")
+    return category === "gift" || category === "username" || category === "number" ? category : "number"
+  })
+  const [priceDescending, setPriceDescending] = useState(previousView?.priceDescending ?? true)
+  const [priceSortActive, setPriceSortActive] = useState(previousView?.priceSortActive ?? false)
+  const [selectedGiftSeries, setSelectedGiftSeries] = useState<string | null>(previousView?.selectedGiftSeries ?? null)
+  const [giftSeriesQuery, setGiftSeriesQuery] = useState(previousView?.giftSeriesQuery ?? "")
+
+  useEffect(() => {
+    homeViews.set(entryKey, { searchQuery, selectedType, priceDescending, priceSortActive, selectedGiftSeries, giftSeriesQuery })
+    // Bound the in-memory history cache; no wallet or personal data is stored.
+    if (homeViews.size > 100) {
+      const oldest = homeViews.keys().next().value
+      if (oldest !== undefined) { homeViews.delete(oldest); homeScroll.delete(oldest) }
+    }
+  }, [entryKey, searchQuery, selectedType, priceDescending, priceSortActive, selectedGiftSeries, giftSeriesQuery])
+
+  useEffect(() => {
+    if (loading) return
+    let listening = false
+    const save = () => homeScroll.set(entryKey, window.scrollY)
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo(0, initialScroll.current)
+      window.addEventListener("scroll", save, { passive: true })
+      listening = true
+    })
+    return () => {
+      window.cancelAnimationFrame(frame)
+      if (listening) window.removeEventListener("scroll", save)
+    }
+  }, [entryKey, loading])
 
   const loadProducts = useCallback(async (isActive: () => boolean = () => true) => {
     try {
