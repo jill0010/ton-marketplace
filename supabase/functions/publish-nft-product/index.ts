@@ -352,10 +352,20 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const sellerAddress = requireAddress(body?.wallet_address, "wallet address");
     const nftItem = requireAddress(body?.item_address, "NFT Item address");
-    // The replacement acceptance path must be enforced at the final database publication too.
-    if (Deno.env.get("V3_MAINNET_S09_RELIST_ENABLED") !== "true" ||
-        !sellerAddress.equals(Address.parse("UQDTtkpmLDRH_A1i3Au6blmI1g3JQlrKiiPgZ85d-UKk_G17")) ||
-        !nftItem.equals(Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76"))) {
+    // S10 public listing is authorized only by the coordinated production
+    // release, not by a client flag. Keep S09's scoped exception separate.
+    // TON Proof, verified collection/code hash, escrow custody and exact
+    // product identity are still required below in BOTH modes.
+    const publicListingEnabled = Deno.env.get("V3_MAINNET_S09_RELIST_RELEASE_READY") === "true" &&
+      Deno.env.get("V3_MAINNET_S09_ACCEPTANCE_PASSED") === "true" &&
+      Deno.env.get("V3_MAINNET_RELEASE_APPROVED") === "true" &&
+      Deno.env.get("V3_MAINNET_PER_ORDER_VAULT_SETTLEMENT_READY") === "true" &&
+      Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") === "true" &&
+      Deno.env.get("V3_MAINNET_CUSTOMER_PURCHASE_ENABLED") === "true";
+    const restrictedListingEnabled = Deno.env.get("V3_MAINNET_S09_RELIST_ENABLED") === "true" &&
+        sellerAddress.equals(Address.parse("UQDTtkpmLDRH_A1i3Au6blmI1g3JQlrKiiPgZ85d-UKk_G17")) &&
+        nftItem.equals(Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76"));
+    if (!publicListingEnabled && !restrictedListingEnabled) {
       return reply({ success: false, code: "S09_RELIST_NOT_AUTHORIZED", error: "Replacement listing is not authorized for this wallet and NFT." }, 403, origin);
     }
     const collection = requireAddress(body?.collection_address, "NFT collection address");

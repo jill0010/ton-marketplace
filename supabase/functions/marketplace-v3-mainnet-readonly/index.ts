@@ -221,6 +221,7 @@ Deno.serve(async (req: Request) => {
       // successful RPC getter or from the presence of three public keys.
       // Mainnet validators and order-level settlement must be accepted first.
       Deno.env.get("V3_MAINNET_PER_ORDER_VAULT_SETTLEMENT_READY") === "true" &&
+      Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") === "true" &&
       pinnedProduction;
     const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
     const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY");
@@ -284,9 +285,14 @@ Deno.serve(async (req: Request) => {
     if (input.method === "checkoutReleaseStatus") {
       const fields = Object.keys(input);
       const publicQuery = fields.length === 1;
-      const singleOrderQuery = fields.length === 2 &&
-        fields.includes("method") && input.product_id === S09_ACCEPTANCE_PRODUCT_ID;
-      if (!publicQuery && !singleOrderQuery) {
+      // Product pages include the chain product ID for every listing, not
+      // just the acceptance NFT. Validate uint64 and exact request keys.
+      const productQuery = fields.length === 2 && fields.includes("product_id") &&
+        typeof input.product_id === "string" &&
+        /^[1-9][0-9]{0,19}$/.test(input.product_id) &&
+        BigInt(input.product_id) <= 18446744073709551615n;
+      const singleOrderQuery = productQuery && input.product_id === S09_ACCEPTANCE_PRODUCT_ID;
+      if (!publicQuery && !productQuery) {
         return reply(origin, 400, {success:false,error:"Unexpected checkout status fields"});
       }
       // Read-only on-chain observations cannot attest settlement service health.

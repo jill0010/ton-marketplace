@@ -279,3 +279,46 @@ test("S09 wallet callback loss does not block buyer order monitoring or unlock a
  assert.ok(page.includes("Wallet acknowledgement timed out"));
  assert.ok(page.includes("if (timer !== undefined) clearTimeout(timer)"));
 });
+
+
+test("S10 public checkout supports arbitrary valid uint64 product IDs without widening restricted S09",()=>{
+ const source=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
+ const start=source.indexOf("      const publicQuery = fields.length === 1;");
+ const end=source.indexOf("      if (!publicQuery && !productQuery)",start);
+ assert.ok(start>=0&&end>start);
+ const classifier=new Function("input","S09_ACCEPTANCE_PRODUCT_ID",
+  "const fields=Object.keys(input);"+source.slice(start,end)+
+  "return {valid:publicQuery||productQuery,single:singleOrderQuery};");
+ for(const id of ["1","2","18446744073709551615"]){
+  assert.deepEqual(classifier({method:"checkoutReleaseStatus",product_id:id},"1"),{valid:true,single:id==="1"});
+ }
+ for(const id of ["0","-1","01","18446744073709551616",1,"","abc"]){
+  assert.deepEqual(classifier({method:"checkoutReleaseStatus",product_id:id},"1"),{valid:false,single:false});
+ }
+ assert.equal(classifier({method:"checkoutReleaseStatus",product_id:"2",extra:true},"1").valid,false);
+ assert.match(source,/V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED/);
+});
+
+test("S10 public listing and publication both require all existing coordinated release flags",()=>{
+ const state=readFileSync(new URL("../supabase/functions/marketplace-v2-state/index.ts",import.meta.url),"utf8");
+ const pub=readFileSync(new URL("../supabase/functions/publish-nft-product/index.ts",import.meta.url),"utf8");
+ const stateExpr=state.match(/enabled: \((Deno\.env\.get\("V3_MAINNET_S09_RELIST_RELEASE_READY"\)[\s\S]*?)\) \|\|/)[1];
+ const pubExpr=pub.match(/const publicListingEnabled = ([\s\S]*?);/)[1];
+ assert.equal(stateExpr.replace(/\s+/g,""),pubExpr.replace(/\s+/g,""));
+ const flags=["V3_MAINNET_S09_RELIST_RELEASE_READY","V3_MAINNET_S09_ACCEPTANCE_PASSED",
+  "V3_MAINNET_RELEASE_APPROVED","V3_MAINNET_PER_ORDER_VAULT_SETTLEMENT_READY",
+  "V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED","V3_MAINNET_CUSTOMER_PURCHASE_ENABLED"];
+ for(const expr of [stateExpr,pubExpr]){
+  const evaluate=new Function("Deno","return ("+expr+");");
+  const all=new Set(flags);
+  const env={env:{get:key=>all.has(key)?"true":"false"}};
+  assert.equal(evaluate(env),true);
+  for(const flag of flags){all.delete(flag);assert.equal(evaluate(env),false,flag);all.add(flag);}
+ }
+ assert.match(state,/V3_MAINNET_S09_RELIST_ENABLED"\) === "true" && isS09AcceptanceListing\(body\)/);
+ assert.match(pub,/if \(!publicListingEnabled && !restrictedListingEnabled\)/);
+ for(const check of ["SELLER_WALLET_MISMATCH","COLLECTION_NOT_APPROVED","ESCROW_NOT_CONFIRMED",
+  "ESCROW_RECORD_MISMATCH","NFT_NOT_IN_ESCROW","NFT_ITEM_CODE_NOT_APPROVED"])
+  assert.ok(pub.includes(check),check);
+ assert.match(pub,/if \(kind !== 1 && kind !== 3\)/);
+});

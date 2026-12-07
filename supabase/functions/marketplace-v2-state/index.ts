@@ -337,7 +337,15 @@ function listingConfiguration(body: Record<string, unknown>) {
   return {
     marketplace: V3_MAINNET_MARKETPLACE.toString({ testOnly: false, bounceable: true }),
     escrow: V3_MAINNET_ESCROW.toString({ testOnly: false, bounceable: true }),
-    enabled: Deno.env.get("V3_MAINNET_S09_RELIST_ENABLED") === "true" && isS09AcceptanceListing(body),
+    // S10 public mode requires the same explicit coordinated release as
+    // checkout. In restricted mode retain the exact original S09 scope.
+    enabled: (Deno.env.get("V3_MAINNET_S09_RELIST_RELEASE_READY") === "true" &&
+      Deno.env.get("V3_MAINNET_S09_ACCEPTANCE_PASSED") === "true" &&
+      Deno.env.get("V3_MAINNET_RELEASE_APPROVED") === "true" &&
+      Deno.env.get("V3_MAINNET_PER_ORDER_VAULT_SETTLEMENT_READY") === "true" &&
+      Deno.env.get("V3_MAINNET_S09_REMOTE_BROADCAST_ENABLED") === "true" &&
+      Deno.env.get("V3_MAINNET_CUSTOMER_PURCHASE_ENABLED") === "true") ||
+      (Deno.env.get("V3_MAINNET_S09_RELIST_ENABLED") === "true" && isS09AcceptanceListing(body)),
   };
 }
 
