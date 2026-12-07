@@ -9,7 +9,8 @@ import { readMarketplaceV3MainnetGetter, readV3MainnetMarketplaceEscrow, readV3M
 import { buildMarketplaceV3MainnetWalletRequest, prepareMarketplaceV3MainnetQuote } from "../lib/marketplaceV3MainnetPurchaseSubmit"
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react"
 import { useNavigate, useParams } from "react-router-dom"
-import { getListedProductById } from "../services/products"
+import { getListedProductById, invalidateListedProductsCache } from "../services/products"
+import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
 import { GramTokenMark } from "../components/GramTokenMark"
@@ -45,9 +46,16 @@ export function ProductPage() {
   const { language, t } = useLanguage()
   const [tonConnectUI] = useTonConnectUI()
   const walletAddress = useTonAddress()
+  const { isWalletVerified, connectAndVerifyWallet } = useVerifiedTonWallet()
+  const [delistBusy,setDelistBusy] = useState(false)
+  const [delistPending,setDelistPending] = useState(false)
+  const [delistMessage,setDelistMessage] = useState("")
+  const delistInFlight = useRef(false)
+  const delistWatchRef = useRef<() => Promise<void>>(async()=>{})
   const { id } = useParams()
   const navigate = useNavigate()
   const [product, setProduct] = useState<Product | null>(null)
+  const isSeller = (()=>{try{return Boolean(product?.sellerWalletRaw && walletAddress && tonConnectUI.wallet?.account.chain==="-239" && Address.parse(product.sellerWalletRaw).equals(Address.parse(walletAddress)))}catch{return false}})()
   const giftDetails = useGiftPublicDetails(product?.type === "gift" && product.id === id ? product.id : null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -69,7 +77,7 @@ export function ProductPage() {
   const [v3ReadMessage, setV3ReadMessage] = useState("")
   const [v3PreflightBusy, setV3PreflightBusy] = useState(false)
   const [v3PreflightMessage, setV3PreflightMessage] = useState("")
-  const [v3MainnetOrderBusy, setV3MainnetOrderBusy] = useState(false)
+  const [, setV3MainnetOrderBusy] = useState(false)
   const [v3MainnetOrderMessage, setV3MainnetOrderMessage] = useState("")
   const [v3MainnetOrderPhase, setV3MainnetOrderPhase] = useState<
     "waiting" | "payment" | "delivery" | "settlement" | "completed" | "attention" | null
@@ -96,9 +104,9 @@ export function ProductPage() {
   // Start disabled until the operator-controlled backend release gate confirms
   // production readiness. A browser-only setting can never authorize payment.
   const [v3MainnetCheckoutEnabled, setV3MainnetCheckoutEnabled] = useState(false)
-  const [v3MainnetAcceptanceOnly, setV3MainnetAcceptanceOnly] = useState(false)
+  const [, setV3MainnetAcceptanceOnly] = useState(false)
   const [v3MainnetReleaseStatus, setV3MainnetReleaseStatus] = useState<"checking" | "available" | "disabled" | "unavailable">("checking")
-  const [v3MainnetReleaseRefresh, setV3MainnetReleaseRefresh] = useState(0)
+  const [v3MainnetReleaseRefresh] = useState(0)
   const v3MainnetReleaseRef = useRef(false)
   // Staging-only. Even if the Vite flag is accidentally set in production,
   // the production hostname is not eligible for a wallet transaction.
@@ -166,6 +174,8 @@ export function ProductPage() {
     setV3MainnetOrderWatching(false)
     setV3MainnetQuoteMessage("")
     setV3MainnetPrepared(null)
+    setDelistPending(false)
+    setDelistMessage("")
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
   // Re-read the server-controlled release when the operator approves Product 1.
@@ -896,8 +906,9 @@ export function ProductPage() {
       ))
       return
     }
-    if (!product || product.status !== "listed" || product.deliveryMode !== "escrow" ||
+    if (!product || product.status !== "listed" || product.deliveryMode !== "escrow" || isSeller ||
         v3PurchaseBusyRef.current || v3MainnetQuoteBusy) return
+    if(!tonConnectUI.wallet){await tonConnectUI.openModal();return}
     // Refuse a second wallet request before even regenerating a quote.
     // A local attempt is an uncertain payment, never safe to retry blindly.
     const existingAttemptKey = pendingMainnetPurchaseKey()
@@ -1301,6 +1312,76 @@ export function ProductPage() {
     return () => window.clearInterval(poll)
   }, [v3MainnetOrderWatching, id, walletAddress, tonConnectUI.wallet?.account.chain])
 
+  function delistKey(){
+    if(!product||!isSeller||!walletAddress)return null;
+    return "ton-marketplace:delist:"+product.id+":"+Address.parse(walletAddress).toRawString();
+  }
+
+  async function checkSellerDelist(send=false) {
+    if(!product||!isSeller||product.deliveryMode!=="escrow"||delistInFlight.current)return;
+    const key=delistKey(),wallet=tonConnectUI.wallet;
+    if(!key||!wallet||wallet.account.chain!=="-239")return;
+    const seller=Address.parse(wallet.account.address).toRawString(),productUuid=product.id;
+    const epoch=v3ObservationEpoch.current;
+    const current=()=>epoch===v3ObservationEpoch.current&&tonConnectUI.wallet?.account.chain==="-239"&&Address.parse(tonConnectUI.wallet.account.address).toRawString()===seller;
+    delistInFlight.current=true;
+    setDelistBusy(true);
+    try{
+      if(!isWalletVerified){
+        if(send){setDelistMessage(t("Verify your seller wallet, then select Delist again.","请验证卖家钱包后再次点击下架。"));await connectAndVerifyWallet();}
+        return;
+      }
+      await ensureAnonymousSession();
+      const {data,error}=await anonymousSupabase.functions.invoke("publish-nft-product",{body:{action:"seller-delist-status",product_uuid:productUuid,wallet_address:seller}});
+      if(!current())return;
+      if(error||data?.success!==true||data.mayBroadcast!==false)throw Error(t("Unable to verify the seller and NFT return status. No new transaction was sent.","暂时无法核验卖家及 NFT 退回状态，未发起新交易。"));
+      if(data.delisted===true){
+        localStorage.removeItem(key);
+        invalidateListedProductsCache();
+        try{sessionStorage.removeItem("ton-marketplace:wallet-assets:v2:"+walletAddress.toLowerCase());}catch{/* optional */}
+        setDelistPending(false);
+        navigate("/assets",{replace:true});
+        return;
+      }
+      if(data.return_pending===true||localStorage.getItem(key)!==null){
+        setDelistPending(true);
+        setDelistMessage(t("Waiting for NFT return. Do not submit another transaction.","正在等待 NFT 退回，请勿重复提交。"));
+        return;
+      }
+      if(!send)return;
+      if(data.can_cancel!==true||String(data.product_id)!==String(product.marketplaceProductId)||
+         !product.marketplaceContractAddress||!Address.parse(data.marketplace_address).equals(Address.parse(product.marketplaceContractAddress))||
+         !Address.parse(data.marketplace_address).equals(Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"))||
+         !/^[1-9][0-9]{0,19}$/.test(data.product_id)||BigInt(data.product_id)>0xffff_ffff_ffff_ffffn||!current())throw Error(t("This listing is not eligible for delisting.","当前商品不符合下架条件。"));
+      if(!window.confirm(t("Delist this NFT and return it to your wallet? The wallet request attaches 0.2 TON for execution; network fees may apply.","确认下架并将 NFT 退回钱包？钱包请求附带 0.2 TON 执行金额，可能产生网络费用。")))return;
+      if(!current()||localStorage.getItem(key)!==null)return;
+      const payload=beginCell().storeUint(0x71b00012,32).storeUint(BigInt(data.product_id),64).endCell().toBoc().toString("base64");
+      localStorage.setItem(key,JSON.stringify({productId:data.product_id,requestedAt:Date.now()}));
+      setDelistPending(true);
+      setDelistMessage(t("Confirm the delisting transaction in your wallet.","请在钱包确认下架交易。"));
+      try{
+        await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:seller,messages:[{address:Address.parse(data.marketplace_address).toString({bounceable:true,testOnly:false}),amount:toNano("0.2").toString(),payload}]});
+      }catch(cause){
+        if(cause instanceof Error&&cause.name==="UserRejectsError"){localStorage.removeItem(key);if(current()){setDelistPending(false);setDelistMessage(t("Delisting cancelled.","已取消下架。"));}return;}
+        // Uncertain acknowledgement is not proof of failure. Poll only.
+      }
+      if(current())setDelistMessage(t("Waiting for NFT return. Do not submit another transaction.","正在等待 NFT 退回，请勿重复提交。"));
+    }catch(cause){if(current())setDelistMessage(cause instanceof Error?cause.message:"Delisting unavailable");}
+    finally{delistInFlight.current=false;setDelistBusy(false);}
+  }
+  delistWatchRef.current=()=>checkSellerDelist();
+  useEffect(()=>{
+    if(!isSeller||!product||product.deliveryMode!=="escrow")return;
+    const key=delistKey();
+    if(!key)return;
+    // Restore pending requests after reload, and reconcile external
+    // cancellation while this seller's page remains open.
+    try{if(localStorage.getItem(key)!==null)setDelistPending(true)}catch{/* optional */}
+    void delistWatchRef.current();
+    const poll=window.setInterval(()=>{if(!document.hidden)void delistWatchRef.current()},15000);
+    return ()=>window.clearInterval(poll);
+  },[id,product?.id,isSeller,isWalletVerified,walletAddress]);
+
   async function readV3TestnetOrderStatus() {
     if (v3OrderBusy || !product) return
     const observationEpoch = v3ObservationEpoch.current
@@ -1499,7 +1580,7 @@ export function ProductPage() {
                 {giftRows.map(([label, value], index) => (
                   <div key={label} className="grid grid-cols-[minmax(78px,0.8fr)_minmax(0,1.6fr)] gap-3 border-b border-black/20 px-4 py-3 last:border-0">
                     <dt className="text-[#9aabba]">{label}</dt>
-                    <dd className="min-w-0 break-words font-semibold text-white">{index === 0 && value ? <>{giftDetails.data?.ownerAddress ? <a href={walletLink(giftDetails.data.ownerAddress)} target="_blank" rel="noreferrer" title={giftDetails.data.ownerAddress} className="text-sky-300 hover:underline">{shortWallet(value)}</a> : <span>{value}</span>}<span className="mt-1 block text-xs font-normal text-zinc-400">{giftDetails.data?.ownerSource === "tonapi" || giftDetails.data?.ownerSource === "toncenter" ? t("Current on-chain owner (may be escrow)", "当前链上持有人（可能为托管合约）") : giftDetails.data?.ownerSource === "telegram" ? t("Public Telegram owner", "Telegram 公开持有人") : t("Public Fragment record", "Fragment 公开记录")}</span></> : value ?? (giftDetails.busy && (index === 0 || index === 4) ? t("Loading…", "加载中…") : "—")}</dd>
+                    <dd className="min-w-0 break-words font-semibold text-white">{index === 0 && value ? <>{giftDetails.data?.ownerAddress ? <a href={walletLink(giftDetails.data.ownerAddress)} target="_blank" rel="noreferrer" title={giftDetails.data.ownerAddress} className="text-sky-300 hover:underline">{shortWallet(value)}</a> : <span>{value}</span>}</> : value ?? (giftDetails.busy && (index === 0 || index === 4) ? t("Loading…", "加载中…") : "—")}</dd>
                   </div>
                 ))}
               </dl>
@@ -1566,98 +1647,29 @@ export function ProductPage() {
         </section>
       ) : (
         <>
-          <section aria-label="V3 Marketplace checkout" className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-white">{t("NFT escrow checkout", "NFT 链上托管购买")}</h2>
-              <span className="rounded-full border border-amber-400/30 px-2 py-1 text-xs text-amber-200">
-                {v3MainnetCheckoutEnabled ? (v3MainnetAcceptanceOnly
-                  ? t("S09 single-order acceptance", "S09 单笔主网验收")
-                  : t("Mainnet checkout available", "主网购买已开放"))
-                  : t("Awaiting Mainnet launch", "等待主网上线")}
-              </span>
-            </div>
-            <p className="text-xs leading-5 text-zinc-400">
-              {v3MainnetCheckoutEnabled ? t(
-                "Verified V3 purchases use TON Connect at the chain price plus 0.2 TON reserve. Always confirm the contract and amount; delivery and settlement remain pending chain confirmation.",
-                "V3 商品通过 TON Connect 按链上售价加 0.2 TON 预留金付款。请核对合约与金额；交付和结算均以链上确认为准。"
-              ) : t(
-                "A verified V3 listing will be purchased through TON Connect with its on-chain price plus the 0.2 TON processing reserve. Your NFT delivery and settlement status will be tied to the on-chain order. This flow is not yet available on Mainnet.",
-                "正式上线后，已验证的 V3 商品将通过 TON Connect 支付链上售价及 0.2 TON 执行预留金，NFT 交付和结算状态将关联链上订单。目前主网交易功能尚未开放。"
-              )}
-            </p>
-            <button type="button" onClick={() => void previewV3MainnetPurchase()}
-              disabled={product.status !== "listed" || v3MainnetQuoteBusy}
-              className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
-              {v3MainnetQuoteBusy
-                ? t("Verifying your Mainnet purchase…", "正在核验主网购买……")
-                : t("Prepare my V3 purchase (no payment)", "准备 V3 购买（不付款）")}
+          {product.status==="listed" && (isSeller ? (
+            <button type="button" onClick={()=>void checkSellerDelist(true)} disabled={delistBusy||delistPending} className="w-full rounded-xl bg-[#b74747] px-4 py-3 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50">
+              {delistPending?t("Delisting…","下架中…"):delistBusy?t("Checking…","正在核验…"):t("Delist","下架")}
             </button>
-            {v3MainnetPrepared && (
-              <div className="space-y-1 rounded-xl border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-zinc-200">
-                <p>{t("Product", "商品")} #{v3MainnetPrepared.productId}</p>
-                <p>{t("Price", "售价")}: {formatMainnetTon(v3MainnetPrepared.priceNano)} TON</p>
-                <p>{t("Processing reserve", "执行预留金")}: {formatMainnetTon(v3MainnetPrepared.reserveNano)} TON</p>
-                <p className="font-semibold text-sky-200">{t("Total to send", "钱包需发送")}: {formatMainnetTon(v3MainnetPrepared.totalNano)} TON</p>
-                <p className="text-zinc-400">{t("Includes the separate execution reserve. A wallet request is not proof of payment or delivery.", "金额包含执行预留金；钱包提交请求不代表付款或交付已确认。")}</p>
-                <p>{t("Quote valid until", "报价有效期至")}: {new Date(v3MainnetPrepared.expiresAt * 1000).toLocaleString()}</p>
-                <p className="text-amber-200">{v3MainnetCheckoutEnabled
-                  ? t("Confirm the current listing and amount before paying.", "付款前请核对商品和金额。")
-                  : t("Payment is not enabled. This quote cannot be sent to a wallet.", "付款尚未开放，此报价不能提交到钱包。")}</p>
-              </div>
-            )}
-            <button type="button" onClick={() => void submitV3MainnetPurchase()}
-              disabled={product.status !== "listed" || !v3MainnetCheckoutEnabled || v3MainnetQuoteBusy}
-              className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:bg-white/20 disabled:text-zinc-400"
-              aria-disabled={product.status !== "listed" || !v3MainnetCheckoutEnabled}>
-              {product.status === "sold"
-                ? t("Sold — checkout closed", "已售出 — 购买已关闭")
-                : v3MainnetCheckoutEnabled
-                  ? t("Pay with TON Connect", "使用 TON Connect 购买")
-                  : t("Escrow checkout (Coming Soon)", "链上托管购买（即将开放）")}
-            </button>
-            <p className="text-xs text-zinc-500">{v3MainnetCheckoutEnabled
-              ? t("Your payment is submitted through TON Connect only after a fresh chain preflight. NFT delivery and finality remain subject to on-chain confirmation.", "通过最新链上预检后才会请求 TON Connect 付款；NFT 交付及最终性需经链上确认。")
-              : t("Mainnet escrow checkout remains disabled pending S09 acceptance. No payment will be requested.", "S09 验收完成前主网链上购买保持禁用，不会请求付款。")}</p>
-            {!v3MainnetCheckoutEnabled && product.status === "listed" && (
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p role="status" className="text-xs text-amber-200">
-                  {v3MainnetReleaseStatus === "checking"
-                    ? t("Checking the server's purchase authorization…", "正在查询服务端单笔购买授权……")
-                    : v3MainnetReleaseStatus === "unavailable"
-                      ? t("The server authorization check is unavailable; payment remains locked.", "服务端购买授权查询失败，付款继续锁定。")
-                      : t("The server has not authorized this purchase yet.", "服务端尚未放行该商品的购买。")}
-                </p>
-                <button type="button"
-                  onClick={() => setV3MainnetReleaseRefresh(value => value + 1)}
-                  disabled={v3MainnetReleaseStatus === "checking"}
-                  className="rounded-full border border-white/20 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/10 disabled:opacity-50">
-                  {t("Refresh purchase authorization", "刷新购买授权")}
-                </button>
-              </div>
-            )}
-          </section>
-          {v3MainnetQuoteMessage && (
-            <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
-              {v3MainnetQuoteMessage}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={() => void readV3MainnetOrderStatus()}
-            disabled={v3MainnetOrderBusy}
-            className="w-full rounded-full border border-white/20 px-4 py-2.5 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50"
-          >
-            {v3MainnetOrderBusy
-              ? t("Reading Mainnet order…", "正在查询主网订单……")
-              : t("View my purchase progress", "查看我的购买进度")}
-          </button>
-          {v3MainnetOrderWatching && (
+          ) : (
+            <>
+              <button type="button" onClick={()=>void submitV3MainnetPurchase()} disabled={!v3MainnetCheckoutEnabled||v3MainnetQuoteBusy||v3MainnetOrderWatching} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
+                {v3MainnetOrderWatching?t("Purchase pending…","购买处理中…"):v3MainnetQuoteBusy?t("Preparing purchase…","正在准备购买…"):t("Buy","购买")}
+              </button>
+              {v3MainnetCheckoutEnabled && <p className="text-xs text-zinc-400">{t("Total with 0.2 TON reserve","含 0.2 TON 预留金的总额")}: {formatMainnetTon((toNano(product.priceTonExact)+200000000n).toString())} TON</p>}
+              {!v3MainnetCheckoutEnabled&&<p role="status" className="text-xs text-zinc-400">{v3MainnetReleaseStatus==="checking"?t("Checking availability…","正在检查购买状态…"):t("Purchase currently unavailable.","暂不可购买。")}</p>}
+            </>
+          ))}
+          {isSeller&&delistMessage&&<p role="status" className="text-sm text-zinc-300">{delistMessage}</p>}
+          {!isSeller&&v3MainnetPrepared&&v3MainnetOrderWatching&&<p className="text-xs text-zinc-400">{t("Wallet payment total","钱包付款总额")}: {formatMainnetTon(v3MainnetPrepared.totalNano)} TON</p>}
+          {!isSeller&&v3MainnetQuoteMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetQuoteMessage}</p>}
+          {!isSeller && v3MainnetOrderWatching && (
             <p className="text-xs text-sky-300">{t(
               "Order status refreshes every 15 seconds while this page is open.",
               "页面打开期间，订单状态每 15 秒自动刷新。"
             )}</p>
           )}
-          {v3MainnetOrderPhase && (
+          {!isSeller && v3MainnetOrderWatching && v3MainnetOrderPhase && (
             <div aria-label="Mainnet order progress" className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <p className="mb-2 text-xs font-medium text-zinc-200">{t("Purchase progress (read only)", "购买进度（只读）")}</p>
               <ol className="space-y-2 text-xs text-zinc-300">
@@ -1684,7 +1696,7 @@ export function ProductPage() {
               )}
             </div>
           )}
-          {v3MainnetOrderMessage && (
+          {!isSeller && v3MainnetOrderWatching && v3MainnetOrderMessage && (
             <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
               {v3MainnetOrderMessage}
             </p>

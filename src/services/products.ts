@@ -13,6 +13,7 @@ type DatabaseProduct = {
   marketplace_contract_address?: string | null
   marketplace_product_id?: string | number | null
   nft_item_address?: string | null
+  seller_wallet_raw?: string | null
   status: string
   delivery_mode: string
   listing_kind?: string | null
@@ -51,6 +52,7 @@ function toProduct(item: DatabaseProduct): Product | null {
     marketplaceContractAddress: item.marketplace_contract_address,
     marketplaceProductId: item.marketplace_product_id == null ? null : String(item.marketplace_product_id),
     nftItemAddress: item.nft_item_address,
+    sellerWalletRaw: item.seller_wallet_raw,
     status: item.status as "listed" | "sold",
     listingMode: item.listing_kind === "auction" ? "auction" : "sale",
     auctionEndsAt: item.auction_ends_at ?? null,
@@ -58,7 +60,7 @@ function toProduct(item: DatabaseProduct): Product | null {
   }
 }
 
-const PRODUCT_SELECT = "id, name, type, description, price, currency, image_url, product_metadata, marketplace_contract_address, marketplace_product_id, nft_item_address, status, delivery_mode, listing_kind, auction_ends_at, created_at"
+const PRODUCT_SELECT = "id, name, type, description, price, currency, image_url, product_metadata, marketplace_contract_address, marketplace_product_id, nft_item_address, seller_wallet_raw, status, delivery_mode, listing_kind, auction_ends_at, created_at"
 
 // The public catalog does not depend on a wallet, an administrator session,
 // or the GoTrue auth lock. RLS still limits the request to public listed rows.
