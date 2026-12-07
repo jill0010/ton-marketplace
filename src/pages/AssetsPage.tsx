@@ -57,16 +57,22 @@ export function AssetsPage() {
   const [confirming, setConfirming] = useState(false)
   const [checkingSession, setCheckingSession] = useState(false)
   const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; resume: boolean; expires: number; awaitingProof: boolean; sawUnverified: boolean } | null>(null)
-  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, handlePublish, continueListing, resetListingFeedback } = useNftListing(loadAssets)
+  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback } = useNftListing(loadAssets)
 
   const selectedType = searchParams.get("type")
   const filteredAssets = useMemo(
-    () => assets.filter((asset) =>
+    () => {
+      const visible = [...assets]
+      if (wallet?.account.address) for (const asset of getRecoverableAssets(wallet.account.address)) {
+        if (!visible.some(a => Address.parse(a.address).equals(Address.parse(asset.address)))) visible.push(asset)
+      }
+      return visible.filter((asset) =>
       selectedType === "phone_number" || selectedType === "gift" || selectedType === "username"
         ? asset.type === selectedType
         : true
-    ),
-    [assets, selectedType],
+      )
+    },
+    [assets, selectedType, wallet?.account.address, activeListing],
   )
 
   async function loadAssets() {
@@ -126,8 +132,12 @@ export function AssetsPage() {
     if (publishing || confirming) return
     setSelected(asset)
     setMode("sale")
-    setSalePrice("")
     setNotice("")
+    resetListingFeedback()
+    try {
+      const pending = wallet?.account.address ? getPendingListing(wallet.account.address, asset.address) : null
+      setSalePrice(pending?.price ?? "")
+    } catch (cause) { setSalePrice(""); setNotice(cause instanceof Error ? cause.message : "Unable to read listing state.") }
   }
 
   const validAmount = (value: string) => /^\d+(\.\d{1,9})?$/.test(value) && Number(value) > 0
@@ -172,13 +182,14 @@ export function AssetsPage() {
       return
     }
     const seller = wallet.account.address
-    if (pendingListing && (pendingListing.sellerWallet !== seller ||
-        !Address.parse(pendingListing.asset.address).equals(Address.parse(selected.address)) ||
-        pendingListing.price !== salePrice.trim())) {
-      setNotice(t("An existing listing must be resolved at its original price first. No new payment was sent.", "请先按原售价处理已有上架记录，未发送新付款。"))
-      return
-    }
-    beginListing(selected, salePrice.trim(), seller, Boolean(pendingListing))
+    try {
+      const pending = getPendingListing(seller, selected.address)
+      if (pending && pending.price !== salePrice.trim()) {
+        setNotice(t("This NFT has an unfinished listing at " + pending.price + " TON. No new payment was sent.", "此 NFT 有一笔尚未完成的上架，原售价为 " + pending.price + " TON，未发送新付款。"))
+        return
+      }
+      void beginListing(selected, salePrice.trim(), seller, Boolean(pending))
+    } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Unable to read listing state.") }
   }
 
   async function beginListing(asset: NftAsset, price: string, seller: string, resume: boolean) {
@@ -201,8 +212,10 @@ export function AssetsPage() {
       if (isWalletVerified && data.verified === true && data.address === seller && data.network === "-239") {
         intentRef.current = null
         setCheckingSession(false)
-        if (resume && pendingListing) void continueListing(pendingListing)
-        else void handlePublish(asset, price)
+        const pending = getPendingListing(seller, asset.address)
+        if (resume && pending && pending.price === price) void continueListing(pending)
+        else if (!resume && !pending) void handlePublish(asset, price)
+        else setNotice(t("This listing changed. No new payment was sent.", "该上架记录已变化，未发送新付款。"))
         return
       }
       intent.awaitingProof = true
@@ -227,23 +240,13 @@ export function AssetsPage() {
       setNotice(t("Wallet or listing authorization changed. Start again.", "钱包或上架授权已变化，请重新操作。"))
       return
     }
-    if (intent.resume && pendingListing && pendingListing.sellerWallet === intent.seller &&
-        pendingListing.price === intent.price && Address.parse(pendingListing.asset.address).equals(Address.parse(intent.asset.address))) {
-      void continueListing(pendingListing)
-    } else if (!intent.resume && !pendingListing) {
-      void handlePublish(intent.asset, intent.price)
-    } else {
-      setNotice(t("The original listing changed. No new payment was sent.", "原上架记录已变化，未发送新付款。"))
-    }
-  }, [isWalletVerified, wallet, pendingListing])
-
-  function resumeExisting() {
-    if (!pendingListing || !wallet || pendingListing.sellerWallet !== wallet.account.address) return
-    setSelected(pendingListing.asset)
-    setSalePrice(pendingListing.price)
-    setMode("sale")
-    beginListing(pendingListing.asset, pendingListing.price, pendingListing.sellerWallet, true)
-  }
+    try {
+      const pending = getPendingListing(intent.seller, intent.asset.address)
+      if (intent.resume && pending && pending.price === intent.price) void continueListing(pending)
+      else if (!intent.resume && !pending) void handlePublish(intent.asset, intent.price)
+      else setNotice(t("This listing changed. No new payment was sent.", "该上架记录已变化，未发送新付款。"))
+    } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Unable to read listing state.") }
+  }, [isWalletVerified, wallet, activeListing])
 
   function typeLabel(type: AssetType) {
     if (type === "username") return t("Usernames", "用户名")
@@ -325,19 +328,13 @@ export function AssetsPage() {
 
       <p className="text-xs text-zinc-500">{t("Wallet discovery is separate from custody authorization. Discovered gifts may require further verification.", "钱包资产发现与托管授权独立，自动发现的礼物可能仍需真实性核验。")} <Link to="/" className="text-sky-400 hover:underline">{t("Back to marketplace", "返回商城")}</Link></p>
 
-      {pendingListing && wallet?.account.address === pendingListing.sellerWallet && !confirming && (
-        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-zinc-300">
-          <span>{pendingListing.asset.name} · {pendingListing.price} TON</span>
-          <button type="button" onClick={resumeExisting} disabled={publishing || connecting || verifying} className="ml-3 rounded-lg bg-[#4488cd] px-4 py-2 font-semibold text-white disabled:opacity-50">{t("Continue listing", "继续上架")}</button>
-        </div>
-      )}
       {selected && mode && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !publishing) closeSale() }}>
           {confirming ? (
             <section role="dialog" aria-modal="true" aria-labelledby="wallet-confirmation-title" className="relative w-full max-w-[416px] rounded-2xl bg-[#222d36] px-8 py-8 text-center shadow-2xl">
               {!publishing && <button type="button" onClick={closeSale} aria-label={t("Close", "关闭")} className="absolute right-4 top-4 h-8 w-8 rounded-full bg-white/10 text-xl text-white">×</button>}
               <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-[22px] bg-[#111923] ring-2 ring-[#4488cd]/50"><svg viewBox="0 0 24 24" className="h-11 w-11" fill="none" stroke="white" strokeWidth="1.7" aria-hidden="true"><path d="M3 5h18L12 21 3 5Z"/><path d="M12 5v16"/></svg></div>
-              <h2 id="wallet-confirmation-title" className="text-xl font-semibold text-white">{walletConfirmation ? t("Confirm the transaction in your wallet", "请在钱包中确认交易") : checkingSession ? t("Preparing listing", "正在准备上架") : intentRef.current ? t("Confirm wallet connection", "请在钱包中确认连接") : publishing ? t("Listing in progress", "正在上架") : publishError || notice ? t("Listing needs attention", "上架需要处理") : pendingListing ? t("Listing pending", "等待上架") : listingMessage ? t("NFT listed", "NFT 已上架") : t("Preparing listing", "正在准备上架")}</h2>
+              <h2 id="wallet-confirmation-title" className="text-xl font-semibold text-white">{walletConfirmation ? t("Confirm the transaction in your wallet", "请在钱包中确认交易") : checkingSession ? t("Preparing listing", "正在准备上架") : intentRef.current ? t("Confirm wallet connection", "请在钱包中确认连接") : publishing ? t("Listing in progress", "正在上架") : publishError || notice ? t("Listing needs attention", "上架需要处理") : activeListing && selected && Address.parse(activeListing.asset.address).equals(Address.parse(selected.address)) ? t("Listing pending", "等待上架") : listingMessage ? t("NFT listed", "NFT 已上架") : t("Preparing listing", "正在准备上架")}</h2>
               <p className="mt-2 text-sm text-[#9da9b4]">{selected.name} · {salePrice} TON</p>
               <p role="status" className="mt-3 text-sm text-[#9da9b4]">{publishError || notice || (checkingSession ? t("Restoring wallet session…", "正在恢复钱包会话……") : intentRef.current ? proofMessage : registrationStatus || listingMessage)}</p>
               {!publishing && !checkingSession && !connecting && !verifying && <button type="button" onClick={closeSale} className="mt-5 w-full rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-semibold text-white">{t("Close", "关闭")}</button>}

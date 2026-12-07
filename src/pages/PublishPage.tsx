@@ -32,7 +32,7 @@ export function PublishPage() {
   const [price, setPrice] = useState(requestedPrice ?? "");
   const [description, setDescription] = useState("");
   const assetsRequestRef = useRef(0);
-  const { publishing, publishError, listingMessage, registrationStatus, pendingListing, handlePublish: startListing, continueListing } = useNftListing(refreshAssets);
+  const { publishing, publishError, listingMessage, registrationStatus, getPendingListing, handlePublish: startListing, continueListing } = useNftListing(refreshAssets);
 
   useEffect(() => {
     let cancelled = false;
@@ -195,6 +195,11 @@ export function PublishPage() {
   async function handlePublish() {
     if (!selectedAsset || !validPrice) return;
     await startListing(selectedAsset, price, description);
+  }
+
+  let pendingListing = null;
+  if (selectedAsset && walletVerification) {
+    try { pendingListing = getPendingListing(walletVerification.address, selectedAsset.address); } catch { /* starting a listing fails closed on invalid storage */ }
   }
 
   function getAssetTypeLabel(type: NftAsset["type"]) {

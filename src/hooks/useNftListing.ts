@@ -66,43 +66,76 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     };
   }, [walletAddress, isWalletVerified]);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("ton-marketplace-pending-listing-v2");
-      if (!saved) return;
-      const parsed = JSON.parse(saved) as PendingListing;
-      if (
-        parsed &&
-        parsed.asset &&
-        typeof parsed.productId === "string" &&
-        typeof parsed.queryId === "string" &&
-        typeof parsed.sellerWallet === "string" &&
-        typeof parsed.marketplaceAddress === "string" &&
-        typeof parsed.escrowAddress === "string" &&
-        ["registration", "transfer", "sync"].includes(parsed.step)
-      ) {
-        setPendingListing(parsed);
-      } else {
-        setPublishError("Invalid saved listing; do not repeat an uncertain payment.");
-      }
-    } catch {
-      setPublishError("Invalid saved listing; do not repeat an uncertain payment.");
-    }
-  }, []);
+  function pendingKey(seller: string, asset: string) {
+    return "ton-marketplace-pending-listing-v3:" + Address.parse(seller).toRawString() + ":" + Address.parse(asset).toRawString();
+  }
 
-  function persistPendingListing(value: PendingListing | null) {
-    setPendingListing(value);
-    if (value) {
-      localStorage.setItem("ton-marketplace-pending-listing-v2", JSON.stringify(value));
-    } else {
-      localStorage.removeItem("ton-marketplace-pending-listing-v2");
+  // Only unresolved requests are persisted, isolated by seller and NFT.
+  // Read the previous singleton only when it belongs to this exact NFT.
+  function getPendingListing(seller: string, asset: string): PendingListing | null {
+    const key = pendingKey(seller, asset);
+    const scoped = localStorage.getItem(key);
+    const legacy = localStorage.getItem("ton-marketplace-pending-listing-v2");
+    function parse(raw: string): PendingListing {
+      const value = JSON.parse(raw) as PendingListing;
+      if (!value?.asset || typeof value.productId !== "string" ||
+          typeof value.queryId !== "string" || typeof value.price !== "string" ||
+          typeof value.sellerWallet !== "string" || typeof value.marketplaceAddress !== "string" ||
+          typeof value.escrowAddress !== "string" ||
+          !["registration", "transfer", "sync"].includes(value.step)) {
+        throw new Error("Invalid unresolved listing. No new payment was sent.");
+      }
+      return value;
     }
+    if (scoped) {
+      const value = parse(scoped);
+      if (pendingKey(value.sellerWallet, value.asset.address) !== key) throw new Error("Unresolved listing identity mismatch.");
+      return value;
+    }
+    if (legacy) {
+      const value = parse(legacy);
+      if (pendingKey(value.sellerWallet, value.asset.address) === key) return value;
+    }
+    return null;
+  }
+
+  function persistPendingListing(value: PendingListing | null, completed?: PendingListing) {
+    const identity = value ?? completed;
+    if (!identity) throw new Error("Missing listing identity.");
+    const key = pendingKey(identity.sellerWallet, identity.asset.address);
+    const legacy = localStorage.getItem("ton-marketplace-pending-listing-v2");
+    let matchingLegacy = false;
+    if (legacy) {
+      const previous = JSON.parse(legacy) as PendingListing;
+      matchingLegacy = pendingKey(previous.sellerWallet, previous.asset.address) === key;
+    }
+    if (value) {
+      localStorage.setItem(key, JSON.stringify(value));
+    } else {
+      localStorage.removeItem(key);
+    }
+    // Migrate only this NFT; never delete another unresolved payment record.
+    if (matchingLegacy) localStorage.removeItem("ton-marketplace-pending-listing-v2");
+    setPendingListing(value);
+  }
+
+  function getRecoverableAssets(seller: string): ListingNftAsset[] {
+    const assets: ListingNftAsset[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || (!key.startsWith("ton-marketplace-pending-listing-v3:") && key !== "ton-marketplace-pending-listing-v2")) continue;
+      try {
+        const pending = JSON.parse(localStorage.getItem(key) ?? "null") as PendingListing | null;
+        if (pending?.asset && (pending.transferAttemptedAt || pending.step === "sync") &&
+            Address.parse(pending.sellerWallet).equals(Address.parse(seller))) assets.push(pending.asset);
+      } catch { /* malformed record is not a recoverable asset */ }
+    }
+    return assets;
   }
 
   async function handlePublish(selectedAsset: ListingNftAsset, price: string, description = "") {
     if (!isWalletVerified || !walletVerification || busyRef.current) return;
     if (!/^\d+(\.\d{1,9})?$/.test(price.trim()) || Number(price) <= 0 || Number(price) > 1000000000) { setPublishError(t("Invalid sale price.", "出售价格无效。")); return; }
-    if (localStorage.getItem("ton-marketplace-pending-listing-v2")) { setPublishError(t("An existing listing must be resolved first. No new payment was sent.", "请先处理原有上架记录，未发送新的付款。")); return; }
 
     const sellerWallet = walletVerification.address;
     const wallet = tonConnectUI.wallet;
@@ -118,6 +151,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     setListingMessage(t("Preparing your listing…", "正在准备上架……"));
 
     try {
+      if (getPendingListing(sellerWallet, selectedAsset.address)) throw new Error(t("This NFT already has an unresolved listing. No new payment was sent.", "此 NFT 尚有未完成的上架，未发送新付款。"));
       if (selectedAsset.collection_authorized !== true) {
         throw new Error(t("This collection has not been approved for on-chain custody. Wallet discovery is not listing authorization.", "该集合尚未获得链上托管授权；钱包资产展示不代表允许上架。"));
       }
@@ -166,11 +200,10 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         transferAttemptedAt: undefined,
       };
 
-      if (requestId !== publishRequestRef.current || tonConnectUI.wallet?.account.address !== sellerWallet || tonConnectUI.wallet?.account.chain !== "-239" || localStorage.getItem("ton-marketplace-pending-listing-v2")) throw new Error(t("Wallet or pending listing changed. No new payment was sent.", "钱包或待上架记录已变化，未发送新付款。"));
+      if (requestId !== publishRequestRef.current || tonConnectUI.wallet?.account.address !== sellerWallet || tonConnectUI.wallet?.account.chain !== "-239" || getPendingListing(sellerWallet, selectedAsset.address)) throw new Error(t("Wallet or pending listing changed. No new payment was sent.", "钱包或待上架记录已变化，未发送新付款。"));
       // Persist the identifiers before opening the wallet so a reload cannot
       // orphan a listing that was already accepted by Marketplace V2.
-      setPendingListing(pending);
-      localStorage.setItem("ton-marketplace-pending-listing-v2", JSON.stringify(pending));
+      persistPendingListing(pending);
 
       const payload = buildPublishProductV2Payload({
         expectedProductId: productId,
@@ -237,7 +270,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) {
       throw new Error(t("Wallet changed. Reconnect the original seller wallet to continue.", "钱包已变化，请连接原卖家钱包继续上架。"));
     }
-    const saved = JSON.parse(localStorage.getItem("ton-marketplace-pending-listing-v2") ?? "null") as PendingListing | null;
+    const saved = getPendingListing(pending.sellerWallet, pending.asset.address);
     if (!saved || JSON.stringify(saved) !== JSON.stringify(pending)) {
       throw new Error(t("The original listing changed. Reload to continue safely.", "原上架记录已变化，请刷新页面后继续。"));
     }
@@ -292,7 +325,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
             throw new Error([detail?.code, detail?.error].filter(Boolean).join(": ") || result.error?.message || t("Unable to publish NFT.", "商品同步失败。"));
           }
           currentListing(pending, requestId);
-          persistPendingListing(null);
+          persistPendingListing(null, pending);
           setRegistrationStatus("");
           setListingMessage(t("NFT listed successfully!", "NFT 已成功上架！"));
           void onComplete();
@@ -345,6 +378,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     busyRef.current = true;
     setPublishing(true);
     resetListingFeedback();
+    setPendingListing(pending);
     try {
       await advanceListing(pending, requestId);
     } catch (error) {
@@ -360,5 +394,5 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     setPublishError(""); setListingMessage(""); setRegistrationStatus("");
   }
 
-  return { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, handlePublish, continueListing, resetListingFeedback };
+  return { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback };
 }
