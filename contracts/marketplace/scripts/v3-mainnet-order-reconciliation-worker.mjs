@@ -305,6 +305,19 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         console.log(JSON.stringify(v));
       }catch(error){console.error("V4 order index observation failed:",error.message);if(mode==="--once")process.exitCode=1;}
     }
+    // V4 payment-only proof continuation. Separate token and address;
+    // does not authorize signing, submission or completed-order writes.
+    if(process.env.V4_PAYMENT_FINALITY_ENABLED==="true"){
+      try{
+        const {runMainnetPaymentFinalityOnce}=await import("./v3-mainnet-payment-finality-runner.mjs");
+        if(!process.env.V4_MAINNET_MARKETPLACE_RAW)throw Error("Missing V4 marketplace pin");
+        const result=await runMainnetPaymentFinalityOnce({
+          scopedTokenFile:process.env.V4_MAINNET_PAYMENT_FINALITY_TOKEN_FILE,
+          binary:process.env.V3_MAINNET_LITE_CLIENT_BINARY,config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,
+          v4Marketplace:process.env.V4_MAINNET_MARKETPLACE_RAW});
+        console.log(JSON.stringify({chainVersion:"v4",...result}));
+      }catch(error){console.error("V4 payment finality failed:",error.message);if(mode==="--once")process.exitCode=1;}
+    }
     if (mode === "--once") break;
     await sleep(30000);
   } while (true);

@@ -86,17 +86,19 @@ function readPackage(directory,order,binary,config){
  */
 export async function runMainnetPaymentFinalityOnce({
  scopedTokenFile,proofDirectory,binary,config,fetcher=fetch,
- proofAcquirer=acquireMainnetBuyerPaymentProof
+ proofAcquirer=acquireMainnetBuyerPaymentProof,v4Marketplace=null
 }={}){
  if(!isAbsolute(binary??"")||!isAbsolute(config??"")||
     typeof fetcher!=="function"||typeof proofAcquirer!=="function")
   throw Error("Pinned Mainnet verifier required");
+ if(v4Marketplace!==null&&(!RAW.test(v4Marketplace)||["0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5","0:99c65062b622c4f9eba9524732cf76ff22a1481f009c64ffa76acbe9e8e9f43f"].includes(v4Marketplace)))throw Error("Invalid V4 payment pin");
+ const header=v4Marketplace===null?"x-v3-payment-finality-token":"x-v4-payment-finality-token";
  const dir=proofDir(proofDirectory),token=privateKey(scopedTokenFile);
  const GATEWAY=ROOT+"/functions/v1/v3-mainnet-payment-finality";
  const get=async(action,orderId)=>{
   const response=await fetcher(GATEWAY,{
    method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
-   headers:{"x-v3-payment-finality-token":token,
+   headers:{[header]:token,
     "content-type":"application/json","accept":"application/json"},
    body:JSON.stringify(action==="list"?{action:"list"}:
     {action:"get",order_id:orderId})
@@ -105,6 +107,7 @@ export async function runMainnetPaymentFinalityOnce({
   const body=await response.json();
   if(body?.success!==true||body?.networkGlobalId!==-239||
      body.maySign!==false||body.mayBroadcast!==false||
+     (v4Marketplace!==null&&(body.chainVersion!=="v4"||body.marketplace!==v4Marketplace))||
      !Array.isArray(body.orders)||body.orders.length>5||
      (action==="get"&&(!body.receipt||body.orders.length!==1)))
    throw Error("Untrusted scoped S09 payment gateway response");
@@ -114,7 +117,7 @@ export async function runMainnetPaymentFinalityOnce({
  let finalized=0,missingProof=0;
  const hydrate=async row=>{
   if(!UUID.test(row?.id??"")||row.network_global_id!==-239||
-     !RAW.test(row.marketplace_raw??"")||!RAW.test(row.buyer_wallet_raw??"")||
+     !RAW.test(row.marketplace_raw??"")||(v4Marketplace!==null&&row.marketplace_raw!==v4Marketplace)||!RAW.test(row.buyer_wallet_raw??"")||
      !HASH.test(row.payment_tx_hash??""))
    throw Error("Unsafe indexed Mainnet order identity");
   const receipts=await get("get",row.id);
@@ -164,7 +167,7 @@ export async function runMainnetPaymentFinalityOnce({
     const fresh=await get("get",expected.id);
     if(fresh.orders.length!==1)throw Error("Observed Mainnet order disappeared");
     return hydrate(fresh.orders[0]);
-   },fetcher
+   },fetcher,v4Marketplace
   });
   if(result.paymentFinalized!==true||result.orderCompleted!==false)
    throw Error("Invalid Mainnet payment-only finality acknowledgement");

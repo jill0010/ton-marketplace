@@ -89,9 +89,9 @@ function database(){
 type Db=ReturnType<typeof database>;
 const SELECT_ORDER="id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash";
 const SELECT_RECEIPT="account_raw,tx_hash,message_hash,lt,query_id,amount_nano,tx_success,recipient_finalized";
-async function readOrders(db:Db,orderId?:string){
+async function readOrders(db:Db,marketplace:string,orderId?:string){
  let query=db.from("marketplace_v3_mainnet_orders").select(SELECT_ORDER)
-  .eq("network_global_id",-239).eq("marketplace_raw",MARKETPLACE)
+  .eq("network_global_id",-239).eq("marketplace_raw",marketplace)
   .eq("payment_state","observed");
  if(orderId)query=query.eq("id",orderId);
  else query=query.order("updated_at",{ascending:true}).limit(MAX_ROWS);
@@ -100,7 +100,7 @@ async function readOrders(db:Db,orderId?:string){
     (orderId&&data.length!==1))throw Error("Observed Mainnet order query declined");
  for(const row of data){
   if(!UUID.test(row.id??"")||row.network_global_id!==-239||
-     row.marketplace_raw!==MARKETPLACE||!RAW.test(row.buyer_wallet_raw??"")||
+     row.marketplace_raw!==marketplace||!RAW.test(row.buyer_wallet_raw??"")||
      !HASH.test(row.payment_tx_hash??"")||row.payment_state!=="observed")
    throw Error("Observed Mainnet order has conflicting identity");
  }
@@ -118,9 +118,9 @@ async function readReceipt(db:Db,id:string){
   throw Error("Receipt is not a successful observed payment");
  return r;
 }
-function bind(claim:Json,order:Json,receipt:Json){
+function bind(claim:Json,order:Json,receipt:Json,marketplace:string){
  only(claim,KEYS);
- if(claim.p_marketplace_raw!==MARKETPLACE||
+ if(claim.p_marketplace_raw!==marketplace||
     claim.p_marketplace_raw!==order.marketplace_raw||
     claim.p_buyer_wallet_raw!==order.buyer_wallet_raw||
     claim.p_payment_tx_hash!==order.payment_tx_hash||
@@ -140,7 +140,7 @@ function bind(claim:Json,order:Json,receipt:Json){
  if(String(order.reserve_nano)!=="200000000"||
     BigInt(String(receipt.amount_nano))!==
     BigInt(String(order.price_nano))+200000000n||
-    receipt.account_raw!==MARKETPLACE||
+    receipt.account_raw!==marketplace||
     receipt.tx_hash!==order.payment_tx_hash)
   throw Error("Unbound observed payment amount or recipient");
 }
@@ -196,8 +196,11 @@ async function completedCandidates(db:Db,id?:string){
 export async function handleS09PaymentGateway(req:Request){
  if(req.headers.has("origin"))return fail(403,"Server-only S09 endpoint");
  if(req.method!=="POST")return fail(405,"POST required");
- const token=Deno.env.get("V3_MAINNET_PAYMENT_FINALITY_TOKEN");
- if(!await constantToken(req.headers.get("x-v3-payment-finality-token"),token))
+ const v4=req.headers.has("x-v4-payment-finality-token");
+ if(v4&&(req.headers.has("x-v3-payment-finality-token")||Deno.env.get("V4_FINALITY_RELEASE_APPROVED")!=="true"))return fail(403,"V4 finality not released");
+ const token=Deno.env.get(v4?"V4_MAINNET_PAYMENT_FINALITY_TOKEN":"V3_MAINNET_PAYMENT_FINALITY_TOKEN");
+ if(v4&&token===Deno.env.get("V3_MAINNET_PAYMENT_FINALITY_TOKEN"))return fail(403,"Distinct V4 token required");
+ if(!await constantToken(req.headers.get(v4?"x-v4-payment-finality-token":"x-v3-payment-finality-token"),token))
   return fail(403,"Scoped Mainnet operator token required");
  const declared=Number(req.headers.get("content-length")??"0");
  if(!Number.isSafeInteger(declared)||declared>MAX_BODY)
@@ -207,6 +210,10 @@ export async function handleS09PaymentGateway(req:Request){
   if(raw.length>MAX_BODY)return fail(413,"Oversized S09 request");
   const body=obj(JSON.parse(raw));
   const action=body.action;
+  const marketplace=v4?Address.parse(Deno.env.get("V4_MAINNET_MARKETPLACE_ADDRESS")??"").toRawString():MARKETPLACE;
+  if(v4&&(!RAW.test(marketplace)||marketplace===MARKETPLACE||marketplace==="0:99c65062b622c4f9eba9524732cf76ff22a1481f009c64ffa76acbe9e8e9f43f"))return fail(503,"V4 deployment not pinned");
+  if(v4&&action!=="list"&&action!=="get"&&action!=="finalize")return fail(403,"V4 completed-order persistence not released");
+  const respond=(data:Json)=>done(v4?{...data,chainVersion:"v4",marketplace}:data);
   if(action!=="list"&&action!=="get"&&action!=="finalize"&&
      action!=="completed_candidates"&&action!=="finalize_completed")
    return fail(422,"Unsupported Mainnet finality action");
@@ -215,7 +222,7 @@ export async function handleS09PaymentGateway(req:Request){
   if(action!=="list"&&action!=="completed_candidates"&&!UUID.test(String(body.order_id??"")))
    return fail(422,"Invalid S09 order UUID");
   const db=database();
-  if(action==="list")return done({orders:await readOrders(db)});
+  if(action==="list")return respond({orders:await readOrders(db,marketplace)});
   if(action==="completed_candidates")return done({orders:await completedCandidates(db)});
   if(action==="finalize_completed"){
    const expected=(await completedCandidates(db,String(body.order_id)))[0];
@@ -243,16 +250,16 @@ export async function handleS09PaymentGateway(req:Request){
    if(error||data!==true)return fail(409,"Mainnet completed-order finality database transaction declined");
    return done({orderCompleted:true,orderId:expected.id});
   }
-  const orders=await readOrders(db,String(body.order_id));
+  const orders=await readOrders(db,marketplace,String(body.order_id));
   const order=orders[0],receipt=await readReceipt(db,String(body.order_id));
-  if(action==="get")return done({orders,receipt});
+  if(action==="get")return respond({orders,receipt});
   const claim=obj(body.claim);
-  bind(claim,order,receipt);
+  bind(claim,order,receipt,marketplace);
   // Privileged DB writes are scoped to a pinned existing order. The API
   // does not take arbitrary SQL filters, table names or other update fields.
   const {data,error}=await db.rpc("mainnet_s09_finalize_verified_payment",claim);
   if(error||data!==true)return fail(409,"S09 payment-only database transaction declined");
-  return done({paymentFinalized:true,orderId:String(body.order_id)});
+  return respond({paymentFinalized:true,orderId:String(body.order_id)});
  }catch(error){
   console.error("S09 scoped payment request rejected",error instanceof Error?error.message:"invalid request");
   return fail(409,"S09 observed payment not eligible");

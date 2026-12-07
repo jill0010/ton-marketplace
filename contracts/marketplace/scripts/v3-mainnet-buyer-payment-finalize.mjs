@@ -49,9 +49,10 @@ function verifyIndexedOrder(row){
  */
 export async function finalizeMainnetVerifiedBuyerPayment({
  indexedOrder,buyerProof,marketplaceProof,scopedTokenFile,endpoint,
- getCurrentIndexedOrder,fetcher=fetch
+ getCurrentIndexedOrder,fetcher=fetch,v4Marketplace=null
 }={}){
  const expected=verifyIndexedOrder(indexedOrder);
+ if(v4Marketplace!==null&&(!RAW.test(v4Marketplace)||v4Marketplace!==expected.marketplace||["0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5","0:99c65062b622c4f9eba9524732cf76ff22a1481f009c64ffa76acbe9e8e9f43f"].includes(v4Marketplace)))throw Error("V4 payment deployment mismatch");
  if(typeof getCurrentIndexedOrder!=="function"||
     !isAbsolute(scopedTokenFile??"")||
     /testnet/i.test(scopedTokenFile))
@@ -98,7 +99,7 @@ export async function finalizeMainnetVerifiedBuyerPayment({
  const response=await fetcher(url.href,{
   method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
   headers:{
-   "x-v3-payment-finality-token":scopedToken,
+   [v4Marketplace===null?"x-v3-payment-finality-token":"x-v4-payment-finality-token"]:scopedToken,
    "content-type":"application/json",
    "cache-control":"no-store"
   },
@@ -120,7 +121,8 @@ export async function finalizeMainnetVerifiedBuyerPayment({
  const result=await response.json();
  if(result?.success!==true||result?.paymentFinalized!==true||
     result?.orderId!==current.id||result?.networkGlobalId!==-239||
-    result?.maySign!==false||result?.mayBroadcast!==false)
+    result?.maySign!==false||result?.mayBroadcast!==false||
+    (v4Marketplace!==null&&(result?.chainVersion!=="v4"||result?.marketplace!==v4Marketplace)))
   throw Error("S09 Mainnet finality acknowledgement invalid");
  return Object.freeze({
   paymentFinalized:true,orderId:current.orderId,

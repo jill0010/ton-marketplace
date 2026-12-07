@@ -172,3 +172,20 @@ test("S09 completed-order observer never promotes a failed native proof",async()
   assert.equal(out.orderCompleted,0);assert.equal(writes,0);
  }finally{files.cleanup();}
 });
+
+test("V4 payment finality scopes token and marketplace; missing proof writes nothing",async()=>{
+ const files=setup();let writes=0;
+ try{
+  const fetcher=async(_url,options)=>{
+   assert.equal(options.headers["x-v3-payment-finality-token"],undefined);
+   assert.equal(typeof options.headers["x-v4-payment-finality-token"],"string");
+   const request=JSON.parse(options.body);
+   if(request.action==="finalize"){writes++;throw Error("No writes in test");}
+   return {ok:true,json:async()=>({success:true,networkGlobalId:-239,chainVersion:"v4",marketplace,maySign:false,mayBroadcast:false,orders:[row],receipt})};
+  };
+  const out=await runMainnetPaymentFinalityOnce({...opts(files,fetcher),v4Marketplace:marketplace});
+  assert.equal(out.missingProof,1);assert.equal(writes,0);
+  await assert.rejects(runMainnetPaymentFinalityOnce({...opts(files,fetcher),v4Marketplace:raw("3")}));
+  await assert.rejects(runMainnetPaymentFinalityOnce({...opts(files,fetcher),v4Marketplace:"0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5"}));
+ }finally{files.cleanup();}
+});
