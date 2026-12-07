@@ -5,6 +5,7 @@
 import {readFileSync,writeFileSync,realpathSync} from "node:fs";
 import {resolve} from "node:path";
 import {createHash} from "node:crypto";
+import {Cell} from "@ton/core";
 import {verifyVaultPostStateAtAuthenticatedTransaction} from "./v3-testnet-vault-account-proof.mjs";
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
 import {deriveTestnetReviewCandidate,prepareTestnetReviewTask} from "./v3-testnet-settlement-task-generator.mjs";
@@ -30,8 +31,31 @@ const MC=Object.freeze({
 });
 const C5_SHA256="c6aedaa88e4017bd0ac112806b8ef59d42876405eee56cf3675730fd7e875d80";
 const digest=v=>createHash("sha256").update(v).digest("hex");
+const v4=JSON.parse(readFileSync(new URL("../experiments/single-approval/testnet-order-1-observation.json",import.meta.url),"utf8"));
+const v4mc=v4.masterchainCandidates.find(a=>a.seqno===102772769);
+if(!v4mc||v4.networkGlobalId!==-3||v4.orderId!=="1"||v4.maySign!==false||v4.mayBroadcast!==false)throw Error("Invalid pinned V4 observation");
+export const V4_ORDER=Object.freeze({
+ schemaVersion:2,networkGlobalId:-3,marketplace:v4.marketplace,vault:v4.vault,buyer:v4.buyer,
+ orderId:v4.orderId,principal:v4.principal,operationId:v4.operationId,queryId:v4.queryId,epoch:v4.epoch,
+ minMasterchainSeqno:v4mc.seqno,dispatchTemplateHash:v4.dispatchTemplateHash,
+ dispatchTransactionHash:v4.dispatch.hash,dispatchMessageHash:v4.messageHash,receiptTransactionHash:v4.receipt.hash,
+ receiptMessageHash:Cell.fromBoc(Buffer.from(v4.receiptBodyBocHex,"hex"))[0].hash().toString("hex")
+});
+export const V4_ORDER_PINS=Object.freeze({
+ order:V4_ORDER,mc:Object.freeze({masterchainSeqno:v4mc.seqno,masterchainRootHash:v4mc.rootHash,masterchainFileHash:v4mc.fileHash,shardBlock:v4.shardBlock}),
+ dispatchLt:v4.dispatch.lt,receiptLt:v4.receipt.lt,
+ c5Sha:"0dfba313c245b22bef31d6ea6da16589b22db6c46521732ea9860feca73ddee7",
+ owner:v4.buyer,verifier:"0:391cc11b587004e69f010ddbbc7118e03b4758b6a88838852d397a45ee92c715",fundingSource:v4.coordinator,
+ publicKeys:Object.freeze([91583129736447748137358088811709055138823580345195037503481727538127505440433n,86538561694385596698203718321630176019928528025319316782943817652228733931955n,21426681939528249340441595822601297168026381293261918731440585434661929731111n].map(n=>n.toString(16).padStart(64,"0")))
+});
+function orderPins(version){
+ if(version==="v3")return {order:CURRENT_ORDER,mc:MC,dispatchLt:"113852492000025",receiptLt:"113852492000027",c5Sha:C5_SHA256};
+ if(version==="v4")return V4_ORDER_PINS;
+ throw Error("Unsupported TESTNET order version");
+}
 const allowed=/^0:[0-9a-f]{64}$/;
-export function readCurrentOrderEnrollment(manifest) {
+export function readCurrentOrderEnrollment(manifest,{version="v3"}={}) {
+ const pins=orderPins(version),CURRENT_ORDER=pins.order,MC=pins.mc;
  if(manifest?.networkGlobalId!==-3||!Array.isArray(manifest.roles)||manifest.roles.length!==4)
   throw Error("Four enrolled TESTNET worker roles required");
  return manifest.roles.map((r,i)=>{
@@ -41,7 +65,8 @@ export function readCurrentOrderEnrollment(manifest) {
      r.policy.vault!==CURRENT_ORDER.vault||
      !allowed.test(r.policy.owner??"")||!allowed.test(r.policy.verifier??"")||
      !allowed.test(r.policy.fundingSource??"")||
-     !/^[0-9a-f]{64}$/.test(r.expectedCodeHash??""))
+     !/^[0-9a-f]{64}$/.test(r.expectedCodeHash??"")||
+     (version==="v4"&&[ "owner","verifier","fundingSource"].some(k=>r.policy[k]!==pins[k])))
    throw Error("Current deployment role pins mismatch: "+i);
   const file=k=>{
    if(typeof r[k]!=="string"||!r[k].startsWith("/"))
@@ -50,7 +75,7 @@ export function readCurrentOrderEnrollment(manifest) {
   };
   const binary=file("binary"),config=file("config"),blockFile=file("blockFile");
   const actionListFile=file("actionListFile"),accountBocFile=file("accountBocFile");
-  if(digest(readFileSync(actionListFile))!==C5_SHA256)
+  if(digest(readFileSync(actionListFile))!==pins.c5Sha)
    throw Error("Current Order 1 c5 does not match authenticated Actions preimage");
   // CURRENT account Merkle evidence is downloaded fresh by the running
   // signer and settlement workers, never pinned to a stale local file.
@@ -58,21 +83,22 @@ export function readCurrentOrderEnrollment(manifest) {
    mode:"testnet-proof-review-only",signerIndex:index,principalNano:CURRENT_ORDER.principal};
   const local={binary,config,serverIndex:r.serverIndex??0};
   const evidence={networkGlobalId:-3,testnetOnly:true,
-   dispatch:{...MC,lt:"113852492000025"},
-   receipt:{...MC,lt:"113852492000027"}};
+   dispatch:{...MC,lt:pins.dispatchLt},
+   receipt:{...MC,lt:pins.receiptLt}};
   return {policy,evidence,
    localProof:{...local,dispatchBlockFile:blockFile,receiptBlockFile:blockFile,
     actionListFile},
    vaultProof:{policy,expectedCodeHash:r.expectedCodeHash,
     proof:{...MC,transactionHash:CURRENT_ORDER.dispatchTransactionHash,
-      transactionLt:"113852492000025"},
+      transactionLt:pins.dispatchLt},
     local:{...local,blockFile,accountBocFile}}
   };
  });
 }
-export function writeCurrentOrderBundles({enrollment,output,skipVerification=false}){
+export function writeCurrentOrderBundles({enrollment,output,skipVerification=false,version="v3"}){
+ const CURRENT_ORDER=orderPins(version).order;
  if(skipVerification)throw Error("Cannot bypass independent evidence verification");
- const bundles=readCurrentOrderEnrollment(enrollment);
+ const bundles=readCurrentOrderEnrollment(enrollment,{version});
  const signers=bundles.slice(0,3),settlement=bundles[3];
  const fields=deriveTestnetReviewCandidate({expected:CURRENT_ORDER,signerBundles:signers});
  const statement=prepareTestnetReviewTask({fields,expected:CURRENT_ORDER}).statementBoc;

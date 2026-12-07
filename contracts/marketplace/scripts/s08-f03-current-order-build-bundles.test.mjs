@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {CURRENT_ORDER,readCurrentOrderEnrollment} from "./s08-f03-current-order-build-bundles.mjs";
+import {CURRENT_ORDER,V4_ORDER,V4_ORDER_PINS,readCurrentOrderEnrollment} from "./s08-f03-current-order-build-bundles.mjs";
 const OLD_VAULT="0:6b425f427f34a370685e0c855139189758871fc54a04c9e68ee562f55036eafd";
 test("current S08 order points to the new TESTNET Vault and authentic refund hashes",()=>{
  assert.equal(CURRENT_ORDER.networkGlobalId,-3);
@@ -20,4 +20,16 @@ test("current bundle builder refuses the archived Vault before accessing any evi
   expectedCodeHash:"a".repeat(64)
  }))}),/pins mismatch/);
  assert.throws(()=>readCurrentOrderEnrollment({networkGlobalId:-239,roles:[]}),/Four enrolled TESTNET/);
+});
+
+test("V4 staging pins the real existing order separately from the old V3 instance",()=>{
+ assert.equal(V4_ORDER.networkGlobalId,-3);
+ assert.equal(V4_ORDER.minMasterchainSeqno,102772769);
+ assert.notEqual(V4_ORDER.marketplace,CURRENT_ORDER.marketplace);
+ assert.notEqual(V4_ORDER.vault,CURRENT_ORDER.vault);
+ assert.equal(V4_ORDER_PINS.publicKeys.length,3);
+ assert.equal(new Set(V4_ORDER_PINS.publicKeys).size,3);
+ assert.throws(()=>readCurrentOrderEnrollment({networkGlobalId:-3,roles:[0,1,2,0].map(i=>({
+ policy:{networkGlobalId:-3,marketplace:CURRENT_ORDER.marketplace,vault:CURRENT_ORDER.vault,signerIndex:i,owner:V4_ORDER_PINS.owner,verifier:V4_ORDER_PINS.verifier,fundingSource:V4_ORDER_PINS.fundingSource},expectedCodeHash:"a".repeat(64)
+ }))},{version:"v4"}),/pins mismatch/);
 });
