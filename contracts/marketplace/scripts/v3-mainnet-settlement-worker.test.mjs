@@ -1207,3 +1207,11 @@ test("V4 runtime isolates relay and state from V3",async()=>{
  assert.throws(()=>assertV4StagePaths(v4,legacy.etc+"settlement/config.json",legacy.state+"settlement"),/isolated/);
  assert.doesNotThrow(()=>assertV4StagePaths(v4,v4.etc+"settlement/config.json",v4.state+"settlement"));
 });
+
+test("V4 progress publisher isolates contract version",async()=>{
+ const {V4_MARKETPLACE}=await import("./v4-mainnet-runtime.mjs");
+ let calls=0;
+ const pub=createMainnetProgressPublisher({endpoint:"https://qmvvlkierfiogituccbo.supabase.co/functions/v1/admin-reconcile-v3-mainnet-orders",anonKey:"a".repeat(32),token:"b".repeat(32),chainVersion:"v4-mainnet",fetcher:async(_,opts)=>{calls++;const body=JSON.parse(opts.body);assert.equal(body.chain_version,"v4-mainnet");assert.equal(body.marketplace_raw,V4_MARKETPLACE);return {ok:true,json:async()=>({success:true,maySign:false,mayBroadcast:false,finalized:false,stage:"prepared_only",order_id:"1"})};}});
+ const record={networkGlobalId:-239,marketplace:V4_MARKETPLACE,vault:"0:"+"22".repeat(32),orderId:"1",statementHash:"ab".repeat(32),stage:"prepared_only",quorumVerified:true,maySign:false,mayBroadcast:false,finalized:false};
+ await assert.rejects(pub({...record,marketplace}),/version mismatch/);assert.equal(calls,0);await pub(record);assert.equal(calls,1);
+});

@@ -212,18 +212,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Strictly opt-in continuation of the SAME observer poll. The release
       // switch for real customer purchases remains separate and disabled.
       // No proof file => no database finality write, not an error or approval.
-      if (!v4 && process.env.V3_MAINNET_PAYMENT_FINALITY_ENABLED === "true") {
+      if (process.env[v4?"V4_MAINNET_PAYMENT_FINALITY_ENABLED":"V3_MAINNET_PAYMENT_FINALITY_ENABLED"] === "true") {
         const {runMainnetPaymentFinalityOnce,runMainnetCompletedOrderFinalityOnce} =
           await import("./v3-mainnet-payment-finality-runner.mjs");
         const finality = await runMainnetPaymentFinalityOnce({
-          scopedTokenFile:process.env.V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE,
-          proofDirectory:process.env.V3_MAINNET_PAYMENT_FINALITY_PROOF_DIRECTORY,
+          chainVersion,
+          scopedTokenFile:process.env[v4?"V4_MAINNET_PAYMENT_FINALITY_TOKEN_FILE":"V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE"],
+          proofDirectory:process.env[v4?"V4_MAINNET_PAYMENT_FINALITY_PROOF_DIRECTORY":"V3_MAINNET_PAYMENT_FINALITY_PROOF_DIRECTORY"],
           binary:process.env.V3_MAINNET_LITE_CLIENT_BINARY,
           config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,
         });
         console.log(JSON.stringify(finality));
         const completed = await runMainnetCompletedOrderFinalityOnce({
-          scopedTokenFile:process.env.V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE,
+          chainVersion,
+          scopedTokenFile:process.env[v4?"V4_MAINNET_PAYMENT_FINALITY_TOKEN_FILE":"V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE"],
           binary:process.env.V3_MAINNET_LITE_CLIENT_BINARY,
           config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,
         });

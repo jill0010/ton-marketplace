@@ -115,16 +115,14 @@ Deno.serve(async req => {
       const binding=getV4MainnetBinding();
       if(!binding)return response(origin,503,{success:false,error:"V4 observation not configured"});
       configured=Address.parse(binding.marketplace).toString({testOnly:false,bounceable:true});
-      // Only observation for now. Settlement candidates and progress retain
-      // their existing V3 scope until the V4 signer/finality services exist.
-      if(input.mode!=="scan"||Object.keys(input).length!==2)
-        return response(origin,400,{success:false,error:"V4 settlement routing not enabled"});
+      if(!["scan","settlement_candidates","settlement_progress"].includes(String(input.mode)))
+        return response(origin,400,{success:false,error:"Invalid V4 operator mode"});
     }
     const scan = Object.keys(input).length === (v4?2:1) && input.mode === "scan";
     // Existing scoped operator endpoint also supplies exact observed order
     // identities to the resident S09 producer. These are discovery facts,
     // never chain finality, receipt proof or settlement authorization.
-    const discover = Object.keys(input).length === 1 &&
+    const discover = Object.keys(input).length === (v4?2:1) &&
       input.mode === "settlement_candidates";
     const progressFields = ["mode","network_global_id","marketplace_raw","chain_order_id",
       "vault_raw","statement_hash","stage"];
@@ -132,7 +130,7 @@ Deno.serve(async req => {
     const hasExpiredBocs = Object.hasOwn(input, "expired_statement_bocs");
     const progress = input.mode === "settlement_progress" &&
       progressFields.every(key => Object.hasOwn(input, key)) &&
-      Object.keys(input).every(key => progressFields.includes(key) || key === "expired_statement_bocs") &&
+      Object.keys(input).every(key => progressFields.includes(key) || key === "expired_statement_bocs" || (v4&&key==="chain_version")) &&
       (!hasExpiredBocs || (Array.isArray(expiredBocs) && expiredBocs.length <= 32 &&
         expiredBocs.every(value => typeof value === "string" && value.length <= 8192)));
     const single = Object.keys(input).length === 1 && typeof input.order_id === "string" &&

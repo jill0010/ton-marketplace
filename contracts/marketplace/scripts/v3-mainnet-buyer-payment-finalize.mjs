@@ -5,6 +5,7 @@
 import {verifyMainnetBuyerPaymentProof} from "./v3-mainnet-buyer-payment-proof.mjs";
 import {readFileSync,lstatSync} from "node:fs";
 import {isAbsolute} from "node:path";
+import {mainnetRuntime} from "./v4-mainnet-runtime.mjs";
 const HOST="qmvvlkierfiogituccbo.supabase.co";
 const PATH="/functions/v1/v3-mainnet-payment-finality";
 const RAW=/^0:[0-9a-f]{64}$/;
@@ -102,7 +103,7 @@ export async function finalizeMainnetVerifiedBuyerPayment({
    "content-type":"application/json",
    "cache-control":"no-store"
   },
-  body:JSON.stringify({action:"finalize",order_id:current.id,claim:{
+  body:JSON.stringify({action:"finalize",...(mainnetRuntime(current.marketplace).version==="v4"?{chain_version:"v4-mainnet"}:{}),order_id:current.id,claim:{
    p_marketplace_raw:current.marketplace,
    p_chain_order_id:current.orderId,
    p_chain_product_id:current.productId,

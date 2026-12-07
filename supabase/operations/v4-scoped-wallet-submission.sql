@@ -149,7 +149,7 @@ DECLARE
  hashes text[]:=ARRAY[]::text[];
 BEGIN
  IF auth.role() IS DISTINCT FROM 'service_role'
-    OR p_marketplace_raw IS DISTINCT FROM '0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5'
+    OR p_marketplace_raw IS NULL OR p_marketplace_raw NOT IN ('0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5','0:cc3972b1f2910d4e03dfb0a249e6c13d08fc4cb32affb6b490b86cf635d8889f')
     OR p_statement_hash !~ '^[0-9a-f]{64}$'
     OR jsonb_typeof(p_receipts) IS DISTINCT FROM 'array'
     OR jsonb_array_length(p_receipts)<>5

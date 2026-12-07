@@ -76,3 +76,7 @@ The shared signer and transport support explicit V4 scope, an independent operat
 ## V4 VPS runtime staging
 
 V4 review and assembly use loopback 8789 and separate service users, config and state; V3 retains 8788. V4 rejects V3 config paths and signing/submission, indexed settlement and progress remain closed pending native finality integration. Service definitions are staged only, not installed or started. The archived candidate address is not a live deployment assertion.
+
+## V4 scoped finality integration
+
+The existing native finality reader selects the archived V4 contract identities, checks the same original transaction and message hashes, and submits version-scoped payment/completion claims through the shared gateway. V4 uses a separate finality token. Candidate discovery/progress are scoped to the exact contract. The staged SQL completion RPC permits only the two pinned contracts and preserves per-contract attempt identity. The V4 immutable production binding remains null and signer/submitter release remains closed. No live proofs, deployment, migration or wallet transaction were performed by this commit. The existing V3 endpoint and default service remain compatible.

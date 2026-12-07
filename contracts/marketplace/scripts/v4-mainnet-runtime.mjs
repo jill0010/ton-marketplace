@@ -15,3 +15,5 @@ export function assertV4StagePaths(runtime,configPath,out){
  if(runtime.version==="v4"&&(configPath!==runtime.etc+"settlement/config.json"||out!==runtime.state+"settlement"))
   throw Error("V4 requires isolated settlement configuration and state");
 }
+
+export const V4_DEPLOYMENT=Object.freeze({marketplace:V4_MARKETPLACE,escrow:"0:49b8c35a15bec491e251e80220f6752e0cac4e5006cc6f3eba678fc2c8d27d16",coordinator:"0:57a5adb9429a012a8b170c727e44e4226e831810f4f3c1d9628f60e15c45ef19",verifier:"0:413b61416e20407d6d49d7e2c52d10f876b1d26c6908efdbaf86c460bf493027",treasury:"0:132954d3ce0d2195c01dd6005096f07a26b4cc46281f27077686cca4692503d7"});

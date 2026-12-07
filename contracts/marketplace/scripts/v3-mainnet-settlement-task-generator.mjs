@@ -203,7 +203,7 @@ export async function enqueueIndexedMainnetOrders({
   method:"POST",
   headers:{"content-type":"application/json",apikey:anonKey,
    authorization:"Bearer "+anonKey,"x-v3-reconcile-token":operatorToken},
-  body:JSON.stringify({mode:"settlement_candidates"}),
+  body:JSON.stringify({mode:"settlement_candidates",...(mainnetRuntime(config.marketplace).version==="v4"?{chain_version:"v4-mainnet"}:{})}),
   redirect:"error",signal:AbortSignal.timeout(25000)
  });
  if(!response?.ok)throw Error("Mainnet indexed order HTTP "+response?.status);

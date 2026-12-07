@@ -7,6 +7,8 @@ import {isAbsolute,join} from "node:path";
 import {finalizeMainnetVerifiedBuyerPayment} from "./v3-mainnet-buyer-payment-finalize.mjs";
 import {acquireMainnetBuyerPaymentProof} from "./v3-mainnet-payment-proof-acquire.mjs";
 import {verifyMainnetCompletedOrder} from "./v3-mainnet-completed-order-finality.mjs";
+import {V4_MARKETPLACE} from "./v4-mainnet-runtime.mjs";
+function scopeFor(version){if(!["v3-mainnet","v4-mainnet"].includes(version))throw Error("Invalid finality version");return version==="v4-mainnet"?{chain_version:version}:{};}
 const ROOT="https://qmvvlkierfiogituccbo.supabase.co";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH=/^[0-9a-f]{64}$/;
@@ -86,11 +88,12 @@ function readPackage(directory,order,binary,config){
  */
 export async function runMainnetPaymentFinalityOnce({
  scopedTokenFile,proofDirectory,binary,config,fetcher=fetch,
- proofAcquirer=acquireMainnetBuyerPaymentProof
+ chainVersion="v3-mainnet",proofAcquirer=acquireMainnetBuyerPaymentProof
 }={}){
  if(!isAbsolute(binary??"")||!isAbsolute(config??"")||
     typeof fetcher!=="function"||typeof proofAcquirer!=="function")
   throw Error("Pinned Mainnet verifier required");
+ const scope=scopeFor(chainVersion);
  const dir=proofDir(proofDirectory),token=privateKey(scopedTokenFile);
  const GATEWAY=ROOT+"/functions/v1/v3-mainnet-payment-finality";
  const get=async(action,orderId)=>{
@@ -98,8 +101,8 @@ export async function runMainnetPaymentFinalityOnce({
    method:"POST",redirect:"error",signal:AbortSignal.timeout(15000),
    headers:{"x-v3-payment-finality-token":token,
     "content-type":"application/json","accept":"application/json"},
-   body:JSON.stringify(action==="list"?{action:"list"}:
-    {action:"get",order_id:orderId})
+   body:JSON.stringify(action==="list"?{action:"list",...scope}:
+    {action:"get",order_id:orderId,...scope})
   });
   if(!response?.ok)throw Error("S09 observed payment lookup unavailable");
   const body=await response.json();
@@ -114,7 +117,7 @@ export async function runMainnetPaymentFinalityOnce({
  let finalized=0,missingProof=0;
  const hydrate=async row=>{
   if(!UUID.test(row?.id??"")||row.network_global_id!==-239||
-     !RAW.test(row.marketplace_raw??"")||!RAW.test(row.buyer_wallet_raw??"")||
+     !RAW.test(row.marketplace_raw??"")||(chainVersion==="v4-mainnet")!==(row.marketplace_raw===V4_MARKETPLACE)||!RAW.test(row.buyer_wallet_raw??"")||
      !HASH.test(row.payment_tx_hash??""))
    throw Error("Unsafe indexed Mainnet order identity");
   const receipts=await get("get",row.id);
@@ -178,15 +181,16 @@ export async function runMainnetPaymentFinalityOnce({
 // Continue the SAME observation service after payment-only proof processing.
 // Each completed order is authenticated end to end before any status write.
 export async function runMainnetCompletedOrderFinalityOnce({
- scopedTokenFile,binary,config,fetcher=fetch,verifyOrder=verifyMainnetCompletedOrder
+ scopedTokenFile,binary,config,fetcher=fetch,chainVersion="v3-mainnet",verifyOrder=verifyMainnetCompletedOrder
 }={}){
  if(!isAbsolute(binary??"")||!isAbsolute(config??"")||typeof verifyOrder!=="function")
   throw Error("Pinned Mainnet completed-order proof verifier required");
+ const scope=scopeFor(chainVersion);
  const token=privateKey(scopedTokenFile),endpoint=ROOT+"/functions/v1/v3-mainnet-payment-finality";
  const call=async body=>{
   const res=await fetcher(endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(20000),
    headers:{"x-v3-payment-finality-token":token,"content-type":"application/json","accept":"application/json"},
-   body:JSON.stringify(body)});
+   body:JSON.stringify({...body,...scope})});
   if(!res?.ok)throw Error("S09 completed-order finality gateway HTTP "+(res?.status??"unknown"));
   const data=await res.json();
   if(data?.success!==true||data.networkGlobalId!==-239||data.maySign!==false||data.mayBroadcast!==false)
@@ -198,7 +202,7 @@ export async function runMainnetCompletedOrderFinalityOnce({
  let completed=0,rejected=0;
  for(const order of list){
   try{
-   if(!UUID.test(order?.id??"")||order.networkGlobalId!==-239)
+   if(!UUID.test(order?.id??"")||order.networkGlobalId!==-239||(chainVersion==="v4-mainnet")!==(order.marketplace===V4_MARKETPLACE))
     throw Error("Unpinned Mainnet completed-order identity");
    const result=await verifyOrder({order,binary,config});
    if(result?.statementHash!==order.statementHash||result.maySign!==false||

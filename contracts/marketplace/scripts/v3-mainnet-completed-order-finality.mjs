@@ -3,6 +3,7 @@
 // complete an order. Every relevant original transaction and connecting
 // message Cell is independently authenticated against the pinned MC chain.
 import {loadMessage} from "@ton/core";
+import {V4_DEPLOYMENT,V4_MARKETPLACE} from "./v4-mainnet-runtime.mjs";
 import {messages,inspectMainnetBuyerPaymentTraceCells} from "./v3-mainnet-buyer-payment-proof.mjs";
 import {createMainnetFinalityTraceReader} from "./v3-mainnet-payment-proof-acquire.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
@@ -68,7 +69,7 @@ const DEPLOYMENT=Object.freeze({
  treasury:"0:132954d3ce0d2195c01dd6005096f07a26b4cc46281f27077686cca4692503d7"
 });
 export async function verifyMainnetCompletedOrder({order,binary,config}={}){
- const d=DEPLOYMENT;
+ const d=order?.marketplace===V4_MARKETPLACE?V4_DEPLOYMENT:DEPLOYMENT;
  assert(order?.networkGlobalId===-239&&order.marketplace===d.marketplace&&order.escrow===d.escrow&&
   [order.buyer,order.seller,order.nft,order.vault].every(x=>RAW.test(x??""))&&
   [order.paymentTxHash,order.inboundMessageHash,order.statementHash].every(x=>HASH.test(x??""))&&

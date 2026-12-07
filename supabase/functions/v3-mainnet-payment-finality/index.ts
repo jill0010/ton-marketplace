@@ -4,6 +4,7 @@
 // The scoped token is NOT cryptographic proof; guard it like an operator key.
 import {Address} from "npm:@ton/core@0.63.1";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
+import {getV4MainnetBinding} from "../_shared/marketplace-v4-release.ts";
 
 const HOST="https://qmvvlkierfiogituccbo.supabase.co";
 const MARKETPLACE=Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg").toRawString().toLowerCase();
@@ -89,9 +90,9 @@ function database(){
 type Db=ReturnType<typeof database>;
 const SELECT_ORDER="id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,buyer_wallet_raw,price_nano,reserve_nano,payment_state,payment_tx_hash";
 const SELECT_RECEIPT="account_raw,tx_hash,message_hash,lt,query_id,amount_nano,tx_success,recipient_finalized";
-async function readOrders(db:Db,orderId?:string){
+async function readOrders(db:Db,orderId?:string,marketplace=MARKETPLACE){
  let query=db.from("marketplace_v3_mainnet_orders").select(SELECT_ORDER)
-  .eq("network_global_id",-239).eq("marketplace_raw",MARKETPLACE)
+  .eq("network_global_id",-239).eq("marketplace_raw",marketplace)
   .eq("payment_state","observed");
  if(orderId)query=query.eq("id",orderId);
  else query=query.order("updated_at",{ascending:true}).limit(MAX_ROWS);
@@ -100,7 +101,7 @@ async function readOrders(db:Db,orderId?:string){
     (orderId&&data.length!==1))throw Error("Observed Mainnet order query declined");
  for(const row of data){
   if(!UUID.test(row.id??"")||row.network_global_id!==-239||
-     row.marketplace_raw!==MARKETPLACE||!RAW.test(row.buyer_wallet_raw??"")||
+     row.marketplace_raw!==marketplace||!RAW.test(row.buyer_wallet_raw??"")||
      !HASH.test(row.payment_tx_hash??"")||row.payment_state!=="observed")
    throw Error("Observed Mainnet order has conflicting identity");
  }
@@ -118,9 +119,9 @@ async function readReceipt(db:Db,id:string){
   throw Error("Receipt is not a successful observed payment");
  return r;
 }
-function bind(claim:Json,order:Json,receipt:Json){
+function bind(claim:Json,order:Json,receipt:Json,marketplace=MARKETPLACE){
  only(claim,KEYS);
- if(claim.p_marketplace_raw!==MARKETPLACE||
+ if(claim.p_marketplace_raw!==marketplace||
     claim.p_marketplace_raw!==order.marketplace_raw||
     claim.p_buyer_wallet_raw!==order.buyer_wallet_raw||
     claim.p_payment_tx_hash!==order.payment_tx_hash||
@@ -140,16 +141,16 @@ function bind(claim:Json,order:Json,receipt:Json){
  if(String(order.reserve_nano)!=="200000000"||
     BigInt(String(receipt.amount_nano))!==
     BigInt(String(order.price_nano))+200000000n||
-    receipt.account_raw!==MARKETPLACE||
+    receipt.account_raw!==marketplace||
     receipt.tx_hash!==order.payment_tx_hash)
   throw Error("Unbound observed payment amount or recipient");
 }
 // Only an existing independently finalized payment with an observed,
  // exact Vault submission can enter the completed-order proof continuation.
-async function completedCandidates(db:Db,id?:string){
+async function completedCandidates(db:Db,id?:string,marketplace=MARKETPLACE,escrow?:string){
  let query=db.from("marketplace_v3_mainnet_orders")
   .select(SELECT_ORDER+",seller_wallet_raw,nft_item_raw,escrow_raw,nft_delivery_state,reserve_state,settlement_state")
-  .eq("network_global_id",-239).eq("marketplace_raw",MARKETPLACE)
+  .eq("network_global_id",-239).eq("marketplace_raw",marketplace)
   .eq("payment_state","finalized").eq("settlement_state","observed")
   .in("nft_delivery_state",["unverified","observed"]);
  if(id)query=query.eq("id",id);
@@ -162,7 +163,7 @@ async function completedCandidates(db:Db,id?:string){
   // supabase-js type inference is generic here; validate the actual row.
   const r=row as unknown as Record<string,unknown>;
   const chainOrderId=num(String(r.chain_order_id));
-  if(r.network_global_id!==-239||r.marketplace_raw!==MARKETPLACE||
+  if(r.network_global_id!==-239||r.marketplace_raw!==marketplace||(escrow!==undefined&&r.escrow_raw!==escrow)||
      !UUID.test(String(r.id))||![r.buyer_wallet_raw,r.seller_wallet_raw,r.nft_item_raw,r.escrow_raw]
        .every(x=>RAW.test(String(x)))||!HASH.test(String(r.payment_tx_hash))||
      String(r.reserve_nano)!=="200000000"||
@@ -170,7 +171,7 @@ async function completedCandidates(db:Db,id?:string){
    throw Error("Invalid completed Mainnet indexed order");
   const {data:p,error:pe}=await db.from("marketplace_v3_mainnet_settlement_progress")
    .select("statement_hash,vault_raw,stage").eq("network_global_id",-239)
-   .eq("marketplace_raw",MARKETPLACE).eq("chain_order_id",chainOrderId).maybeSingle();
+   .eq("marketplace_raw",marketplace).eq("chain_order_id",chainOrderId).maybeSingle();
   const {data:a,error:ae}=await db.from("mainnet_s09_settlement_attempts")
    .select("statement_hash,vault_raw").eq("order_id",chainOrderId).eq("vault_raw",p?.vault_raw??"").eq("statement_hash",p?.statement_hash??"").maybeSingle();
   const {data:receipts,error:re}=await db.from("marketplace_v3_mainnet_receipts")
@@ -181,9 +182,9 @@ async function completedCandidates(db:Db,id?:string){
      !HASH.test(p.statement_hash)||!RAW.test(p.vault_raw)||
      !receipts||receipts.length!==1||receipts[0].recipient_finalized!==true||
      receipts[0].tx_success!==true||receipts[0].tx_hash!==r.payment_tx_hash||
-     receipts[0].account_raw!==MARKETPLACE||!HASH.test(receipts[0].message_hash))
+     receipts[0].account_raw!==marketplace||!HASH.test(receipts[0].message_hash))
    throw Error("Mainnet completed-order exact receipt/attempt binding unavailable");
-  result.push({id:String(r.id),networkGlobalId:-239,marketplace:MARKETPLACE,
+  result.push({id:String(r.id),networkGlobalId:-239,marketplace:marketplace,
    buyer:String(r.buyer_wallet_raw),seller:String(r.seller_wallet_raw),nft:String(r.nft_item_raw),
    escrow:String(r.escrow_raw),vault:p.vault_raw,statementHash:p.statement_hash,
    orderId:chainOrderId,productId:num(String(r.chain_product_id)),queryId:num(String(r.payment_query_id)),
@@ -196,9 +197,6 @@ async function completedCandidates(db:Db,id?:string){
 export async function handleS09PaymentGateway(req:Request){
  if(req.headers.has("origin"))return fail(403,"Server-only S09 endpoint");
  if(req.method!=="POST")return fail(405,"POST required");
- const token=Deno.env.get("V3_MAINNET_PAYMENT_FINALITY_TOKEN");
- if(!await constantToken(req.headers.get("x-v3-payment-finality-token"),token))
-  return fail(403,"Scoped Mainnet operator token required");
  const declared=Number(req.headers.get("content-length")??"0");
  if(!Number.isSafeInteger(declared)||declared>MAX_BODY)
   return fail(413,"S09 request size exceeds bound");
@@ -206,6 +204,15 @@ export async function handleS09PaymentGateway(req:Request){
   const raw=await req.text();
   if(raw.length>MAX_BODY)return fail(413,"Oversized S09 request");
   const body=obj(JSON.parse(raw));
+  const v4=body.chain_version==="v4-mainnet";
+  const token=Deno.env.get(v4?"V4_MAINNET_PAYMENT_FINALITY_TOKEN":"V3_MAINNET_PAYMENT_FINALITY_TOKEN");
+  if(!await constantToken(req.headers.get("x-v3-payment-finality-token"),token))
+   return fail(403,"Scoped Mainnet operator token required");
+  const binding=getV4MainnetBinding();
+  if(v4&&!binding)return fail(503,"V4 finality not configured");
+  const marketplace=v4?Address.parse(binding!.marketplace).toRawString():MARKETPLACE;
+  const escrow=v4?Address.parse(binding!.escrow).toRawString():undefined;
+  if(v4)delete body.chain_version;
   const action=body.action;
   if(action!=="list"&&action!=="get"&&action!=="finalize"&&
      action!=="completed_candidates"&&action!=="finalize_completed")
@@ -215,10 +222,10 @@ export async function handleS09PaymentGateway(req:Request){
   if(action!=="list"&&action!=="completed_candidates"&&!UUID.test(String(body.order_id??"")))
    return fail(422,"Invalid S09 order UUID");
   const db=database();
-  if(action==="list")return done({orders:await readOrders(db)});
-  if(action==="completed_candidates")return done({orders:await completedCandidates(db)});
+  if(action==="list")return done({orders:await readOrders(db,undefined,marketplace)});
+  if(action==="completed_candidates")return done({orders:await completedCandidates(db,undefined,marketplace,escrow)});
   if(action==="finalize_completed"){
-   const expected=(await completedCandidates(db,String(body.order_id)))[0];
+   const expected=(await completedCandidates(db,String(body.order_id),marketplace,escrow))[0];
    const claim=obj(body.claim);only(claim,["statement_hash","receipts"]);
    if(claim.statement_hash!==expected.statementHash||!Array.isArray(claim.receipts)||claim.receipts.length!==5)
     throw Error("Mainnet completed-order claim identity mismatch");
@@ -237,17 +244,17 @@ export async function handleS09PaymentGateway(req:Request){
    // Scoped native verifier reports are not spend authorizations. The
    // atomic RPC repeats identity, phase, amount and immutable receipt CAS.
    const {data,error}=await db.rpc("mainnet_s09_finalize_verified_completed_order",{
-    p_order_id:expected.id,p_marketplace_raw:MARKETPLACE,p_statement_hash:expected.statementHash,
+    p_order_id:expected.id,p_marketplace_raw:marketplace,p_statement_hash:expected.statementHash,
     p_receipts:claim.receipts
    });
    if(error||data!==true)return fail(409,"Mainnet completed-order finality database transaction declined");
    return done({orderCompleted:true,orderId:expected.id});
   }
-  const orders=await readOrders(db,String(body.order_id));
+  const orders=await readOrders(db,String(body.order_id),marketplace);
   const order=orders[0],receipt=await readReceipt(db,String(body.order_id));
   if(action==="get")return done({orders,receipt});
   const claim=obj(body.claim);
-  bind(claim,order,receipt);
+  bind(claim,order,receipt,marketplace);
   // Privileged DB writes are scoped to a pinned existing order. The API
   // does not take arbitrary SQL filters, table names or other update fields.
   const {data,error}=await db.rpc("mainnet_s09_finalize_verified_payment",claim);

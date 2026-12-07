@@ -13,7 +13,7 @@ import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {createS09SupabaseSettlementTransport} from "./v3-mainnet-supabase-settlement-transport.mjs";
 import {createMainnetFilesystemEvidenceVerifier,fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot} from "./v3-mainnet-masterchain-proof.mjs";
 
-import {assertMainnetRuntimeVersion,assertV4StagePaths} from "./v4-mainnet-runtime.mjs";
+import {mainnetRuntime,assertMainnetRuntimeVersion,assertV4StagePaths} from "./v4-mainnet-runtime.mjs";
 const hex=/^[0-9a-f]{64}$/;
 export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,prepareRecord,now=Math.floor(Date.now()/1000)}){
  if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
@@ -592,7 +592,7 @@ function readPrivateMainnetOperatorToken(path){
  return token;
 }
 export function createMainnetProgressPublisher({
- endpoint,anonKey,token,fetcher=fetch,out=null
+ endpoint,anonKey,token,fetcher=fetch,out=null,chainVersion="v3-mainnet"
 }={}){
  const url=new URL(endpoint);
  if(url.protocol!=="https:"||!/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)||
@@ -613,12 +613,13 @@ export function createMainnetProgressPublisher({
      record.quorumVerified!==true||record.maySign!==false||
      record.mayBroadcast!==false||record.finalized!==false)
    throw Error("Unsafe Mainnet progress publication");
+  if(mainnetRuntime(record.marketplace).chainVersion!==chainVersion)throw Error("Mainnet progress version mismatch");
   const expiredBocs=retiredMainnetStatementBocs(out,record);
   const res=await fetcher(url.toString(),{
    method:"POST",headers:{"content-type":"application/json",
     apikey:anonKey,authorization:"Bearer "+anonKey,
     "x-v3-reconcile-token":token},
-   body:JSON.stringify({mode:"settlement_progress",
+   body:JSON.stringify({mode:"settlement_progress",...(chainVersion==="v4-mainnet"?{chain_version:chainVersion}:{}),
     network_global_id:-239,marketplace_raw:record.marketplace,
     chain_order_id:record.orderId,vault_raw:record.vault,
     statement_hash:record.statementHash,stage:record.stage,
@@ -1038,7 +1039,7 @@ async function main(){
  const publishProgress=hasProgressConfig ? createMainnetProgressPublisher({
    endpoint:env.V3_MAINNET_RECONCILE_URL,
    anonKey:env.V3_MAINNET_SUPABASE_ANON_KEY,
-   token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE),out
+   token:readPrivateMainnetOperatorToken(env.V3_MAINNET_RECONCILE_TOKEN_FILE),out,chainVersion:runtime.chainVersion
  }) : null;
  assertMainnetSettlementProductionRelease({
   settlementSubmitApproved:settlementRelease,
@@ -1110,7 +1111,7 @@ async function main(){
   throw Error("Incomplete isolated Mainnet evidence distribution configuration");
  const producerEnabled=Boolean(producerPolicyPath||producerInboxPath);
  const indexedProducerEnabled=env.V3_MAINNET_INDEXED_PRODUCER_ENABLED==="true";
- if(runtime.version==="v4"&&(indexedProducerEnabled||hasProgressConfig))throw Error("V4 indexed settlement and progress routes not yet released");
+ // V4 discovery and progress now use separate operator scope. Signing remains closed.
  // The packaged producer policy is initially empty. It is safe to stage
  // read-only assembly now, but no one can infer production order approval
  // from the mere presence of its paths or from indexed DB rows.
