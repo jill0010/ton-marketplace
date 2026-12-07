@@ -237,6 +237,7 @@ fun onInternalMessage(in: InMessage) {
         }
 
         RecoverLateListingDepositV4 => {
+            assert (in.valueCoins >= grams("0.15")) throw ErrorsV2.InvalidRefund;
             var storage = lazy NFTEscrowV2Storage.load();
             var callbacks = storage.callbacks.load();
             var refundCallbacks = callbacks.refundStorage.load();
@@ -989,3 +990,5 @@ get fun refundCallbackV2(escrowId: uint64): EscrowRefundCallbackV2? {
     }
     return EscrowRefundCallbackV2.fromCell(result.loadValue());
 }
+
+get fun listingLifecycleVersionV4(): uint16 { return 4; }

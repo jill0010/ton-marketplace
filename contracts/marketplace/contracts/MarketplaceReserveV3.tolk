@@ -867,6 +867,7 @@ fun onInternalMessage(in: InMessage) {
         }
 
         ChangeListingPriceV4 => {
+            assert (in.valueCoins >= grams("0.02")) throw ErrorsV2.InvalidRelease;
             var storage = lazy MarketplaceReserveStorageV3.load();
             val result = storage.products.get(msg.productId);
             assert (result.isFound) throw ErrorsV2.InvalidRelease;
@@ -880,6 +881,7 @@ fun onInternalMessage(in: InMessage) {
         }
 
         CancelPendingListingV4 => {
+            assert (in.valueCoins >= grams("0.15")) throw ErrorsV2.InvalidRefund;
             var storage = lazy MarketplaceReserveStorageV3.load();
             assert (storage.escrowConfigured) throw ErrorsV2.InvalidRefund;
             val result = storage.products.get(msg.productId);
@@ -1761,3 +1763,5 @@ get fun marketplaceReserveCoordinatorV3(): address {
 get fun marketplaceReserveCoordinatorConfiguredV3(): bool {
     return MarketplaceReserveStorageV3.load().purchaseStorage.load().coordinatorConfigured;
 }
+
+get fun listingLifecycleVersionV4(): uint16 { return 4; }

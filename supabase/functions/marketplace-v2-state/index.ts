@@ -349,6 +349,100 @@ function listingConfiguration(body: Record<string, unknown>) {
   };
 }
 
+
+/** V4 candidate reads only. No client-supplied contract destination, no
+ * transaction submission, no production catalog mutation. Separate release
+ * pins are required; the existing V3 endpoints retain their original routing. */
+async function sellerV4State(body: Record<string, unknown>) {
+  if (Deno.env.get("V4_SELLER_MANAGEMENT_RELEASE_APPROVED") !== "true") {
+    return jsonResponse({success: false, error: "V4 seller management is not released"}, 403);
+  }
+  const marketplace = Address.parse(Deno.env.get("V4_MAINNET_MARKETPLACE_ADDRESS") ?? "");
+  const escrow = Address.parse(Deno.env.get("V4_MAINNET_ESCROW_ADDRESS") ?? "");
+  if (marketplace.workChain !== 0 || escrow.workChain !== 0 || marketplace.equals(escrow) ||
+      marketplace.equals(V3_MAINNET_MARKETPLACE) || marketplace.equals(V3_MAINNET_ESCROW) ||
+      escrow.equals(V3_MAINNET_MARKETPLACE) || escrow.equals(V3_MAINNET_ESCROW)) {
+    throw new Error("V4 replacement contracts are not configured");
+  }
+  if (typeof body.wallet_address !== "string") return jsonResponse({success: false, error: "Invalid seller"}, 400);
+  const seller = Address.parse(body.wallet_address);
+  if (seller.workChain !== 0) return jsonResponse({success: false, error: "Invalid seller workchain"}, 400);
+  const m = marketplace.toRawString(), e = escrow.toRawString();
+  const [mv, ev, next, marketEscrow, escrowMarket] = await Promise.all([
+    runGetMethod(m, "listingLifecycleVersionV4"),
+    runGetMethod(e, "listingLifecycleVersionV4"),
+    runGetMethod(m, "nextProductIdV2"),
+    readV4AddressGetter(m, "escrowV2"),
+    readV4AddressGetter(e, "marketplace"),
+  ]);
+  if (mv !== 4n || ev !== 4n || next < 1n || next > UINT64_MAX ||
+      !marketEscrow.equals(escrow) || !escrowMarket.equals(marketplace)) throw new Error("V4 contract version or mutual binding mismatch");
+  const readId = (value: unknown) => {
+    if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/.test(value)) throw new Error("Invalid product cursor");
+    const id = BigInt(value);
+    if (id > UINT64_MAX) throw new Error("Invalid product cursor");
+    return id;
+  };
+  const exact = body.product_id === undefined ? null : readId(body.product_id);
+  if (exact !== null && exact >= next) return jsonResponse({success: false, error: "Product not found"}, 404);
+  const requestedCursor = body.cursor === undefined ? next - 1n : readId(body.cursor);
+  const start = exact ?? (requestedCursor < next ? requestedCursor : next - 1n);
+  const ids: bigint[] = [];
+  for (let id = start; id > 0n && ids.length < (exact === null ? 6 : 1); id--) ids.push(id);
+  async function readListing(id: bigint) {
+    const product = parseMarketplaceProduct(await runGetMethodCell(m, "productV2", [["num", "0x" + id.toString(16)]]));
+    if (product.id !== id || product.seller !== seller.toRawString()) return null;
+    if (exact === null && ![1, 2, 5, 6, 7].includes(product.status)) return null;
+    const escrowId = await runGetMethod(e, "escrowIdForQueryV2", [["num", "0x" + product.queryId.toString(16)]]);
+    let recordStatus: number | null = null;
+    if (escrowId !== 0n) {
+      const record = parseEscrowRecord(await runGetMethodCell(e, "escrowRecordV2", [["num", "0x" + escrowId.toString(16)]]));
+      if (record.escrowId !== escrowId || record.productId !== id || record.queryId !== product.queryId ||
+          record.seller !== product.seller || record.nftItem !== product.nftItem ||
+          record.collection !== product.collection || record.itemIndex !== product.itemIndex ||
+          record.kind !== product.kind || (product.escrowId !== 0n && product.escrowId !== escrowId)) {
+        throw new Error("V4 listing and escrow identity mismatch");
+      }
+      recordStatus = record.status;
+    }
+    if (exact === null && product.status === 5 && recordStatus !== 7 && recordStatus !== 8) return null;
+    return {
+      product_id: id.toString(), query_id: product.queryId.toString(),
+      nft_item: product.nftItem, seller: product.seller, price_nano: product.price.toString(),
+      product_status: product.status, escrow_id: escrowId.toString(), escrow_status: recordStatus,
+    };
+  }
+  const listings = [];
+  // Bound reads per request. Never silently skip a failed RPC observation.
+  for (let i = 0; i < ids.length; i += 2) {
+    const values = await Promise.all(ids.slice(i, i + 2).map(readListing));
+    listings.push(...values.filter(v => v !== null));
+  }
+  return jsonResponse({
+    success: true, network: "mainnet", chain_version: "v4", marketplace_address: m,
+    escrow_address: e, seller: seller.toRawString(), observed_at: new Date().toISOString(),
+    listings, next_cursor: exact === null && start > BigInt(ids.length) ? (start - BigInt(ids.length)).toString() : null,
+  });
+}
+
+async function readV4AddressGetter(address: string, method: "escrowV2" | "marketplace"): Promise<Address> {
+  const key = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
+  if (!key) throw new Error("TONCENTER server configuration unavailable");
+  const response = await fetch(TONCENTER_RUN_GET_URL, {
+    method: "POST", signal: AbortSignal.timeout(8000),
+    headers: {"Content-Type": "application/json", "X-API-Key": key},
+    body: JSON.stringify({address, method, stack: []}),
+  });
+  if (!response.ok) throw new Error("V4 binding getter failed");
+  const result = await response.json();
+  const stack = result.result?.stack ?? result.stack;
+  if (result.ok !== true || result.result?.exit_code !== 0 || !Array.isArray(stack) || stack.length !== 1) throw new Error("Invalid V4 binding response");
+  const slice = cellFromStackEntry(stack[0], "slice").beginParse();
+  const value = slice.loadAddress();
+  slice.endParse();
+  return value;
+}
+
 Deno.serve(async (request: Request) => {
   const corsResponse = handleCors(request);
   if (corsResponse) return corsResponse;
@@ -362,6 +456,8 @@ Deno.serve(async (request: Request) => {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return jsonResponse({ error: "Invalid request body" }, 400);
     }
+
+    if (body.action === "seller-listing-v4") return await sellerV4State(body);
 
     if (body.action === "next-listing-ids") {
       const config = listingConfiguration(body);

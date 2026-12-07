@@ -226,5 +226,11 @@ jobs:
       - name: Test Marketplace V3 Testnet purchase preflight (no transactions)
         run: node --test scripts/test-marketplace-v3-preflight.mjs
 
+      - name: Test V4 seller management transaction preparation (no network)
+        run: node --experimental-strip-types --test scripts/test-v4-seller-listing.mjs
+
+      - name: Type-check V4 seller listing read gateway
+        run: deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts
+
       - name: Build production frontend
         run: npm run build
