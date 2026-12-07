@@ -57,6 +57,7 @@ export function AssetsPage() {
   const [mode, setMode] = useState<"sale" | null>(null)
   const [selected, setSelected] = useState<NftAsset | null>(null)
   const [salePrice, setSalePrice] = useState("")
+  const [registeredPrice, setRegisteredPrice] = useState<string | null>(null)
   const [notice, setNotice] = useState("")
   const [confirming, setConfirming] = useState(false)
   const [checkingSession, setCheckingSession] = useState(false)
@@ -165,9 +166,11 @@ export function AssetsPage() {
     setSelected(asset)
     setMode("sale")
     setNotice("")
+    setRegisteredPrice(null)
     resetListingFeedback()
     try {
       const pending = wallet?.account.address ? getPendingListing(wallet.account.address, asset.address) : null
+      setRegisteredPrice(pending?.price ?? null)
       setSalePrice(pending?.price ?? "")
     } catch (cause) { setSalePrice(""); setNotice(cause instanceof Error ? cause.message : "Unable to read listing state.") }
   }
@@ -218,7 +221,9 @@ export function AssetsPage() {
     try {
       const pending = getPendingListing(seller, selected.address)
       if (pending && pending.price !== salePrice.trim()) {
-        setNotice(t("This NFT has an unfinished listing at " + pending.price + " TON. No new payment was sent.", "此 NFT 有一笔尚未完成的上架，原售价为 " + pending.price + " TON，未发送新付款。"))
+        setRegisteredPrice(pending.price)
+        setSalePrice(pending.price)
+        setNotice(t("The original request must use " + pending.price + " TON. Confirm again only if you accept that price. No new payment was sent.", "原上架请求必须使用 " + pending.price + " TON。仅在接受该售价时再次确认，未发送新付款。"))
         return
       }
       void beginListing(selected, salePrice.trim(), seller, Boolean(pending))
@@ -401,11 +406,12 @@ export function AssetsPage() {
                 <label htmlFor="asset-sale-price" className="mb-2 block px-2 text-sm font-semibold text-white">{t("Sell price", "出售价格")}</label>
                 <div className="flex min-h-[46px] items-center gap-3 rounded-lg bg-[#262e36] px-4 focus-within:ring-1 focus-within:ring-[#448bce]">
                   <GramTokenMark className="h-4 w-4" />
-                  <input id="asset-sale-price" autoFocus inputMode="decimal" aria-label={t("Sell price in TON", "出售价格（TON）")} value={salePrice} onChange={(event) => { setSalePrice(event.target.value); setNotice("") }} placeholder="0" className="min-w-0 flex-1 bg-transparent py-3 text-base font-medium text-white outline-none placeholder:text-[#75808d]" />
+                  <input id="asset-sale-price" autoFocus inputMode="decimal" aria-label={t("Sell price in TON", "出售价格（TON）")} value={salePrice} readOnly={registeredPrice !== null} onChange={(event) => { setSalePrice(event.target.value); setNotice("") }} placeholder="0" className="min-w-0 flex-1 bg-transparent py-3 text-base font-medium text-white outline-none placeholder:text-[#75808d]" />
                 </div>
+                {registeredPrice !== null && <p className="mt-3 text-sm leading-5 text-[#a4b0bc]">{t("An unfinished request exists at " + registeredPrice + " TON. Continue only if you accept this original price. The current contract cannot edit or cancel a pending registration. The registration payment will not be repeated.", "存在售价为 " + registeredPrice + " TON 的未完成请求。仅在接受原售价时继续。当前合约不支持修改或取消待托管登记，不会重复支付登记款。")}</p>}
                 {notice && <p role="alert" className="mt-3 text-sm text-red-300">{notice}</p>}
                 <button type="submit" disabled={!salePriceValid || connecting || verifying || publishing} className="mt-10 flex min-h-[50px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#5197dc] disabled:cursor-not-allowed disabled:opacity-50">
-                  <span>{salePriceValid ? t("Sell for", "出售") : t("Sell", "出售")}</span>
+                  <span>{registeredPrice !== null ? t("Continue at", "按原价继续") : salePriceValid ? t("Sell for", "出售") : t("Sell", "出售")}</span>
                   {salePriceValid && <><GramTokenMark className="h-4 w-4" /><span className="break-all">{salePrice}</span><span className="sr-only">TON</span></>}
                 </button>
               </form>
