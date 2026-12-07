@@ -5,6 +5,8 @@ import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {readFileSync} from "node:fs";
 import {runMainnetPaymentFinalityOnce} from "./v3-mainnet-payment-finality-runner.mjs";
+import {mainnetObserverFinalityEnabled} from "./v3-mainnet-order-reconciliation-worker.mjs";
+import {V4_MARKETPLACE} from "./v4-mainnet-runtime.mjs";
 const id="11111111-2222-4333-8444-555555555555";
 const raw=s=>"0:"+s.repeat(64);
 const buyer=raw("2"),marketplace=raw("1");
@@ -106,7 +108,16 @@ test("S09 a staged fake proof flag cannot bypass pinned native Mainnet Lite vali
 });
 test("S09 existing VPS observer only invokes finality on explicit opt-in",()=>{
  const code=readFileSync(new URL("./v3-mainnet-order-reconciliation-worker.mjs",import.meta.url),"utf8");
- assert.match(code,/V3_MAINNET_PAYMENT_FINALITY_ENABLED === "true"/);
+ assert.match(code,/if \(mainnetObserverFinalityEnabled\(chainVersion,process\.env\)\)/);
+ for(const version of ["v3-mainnet","v4-mainnet"]){
+  const own=version==="v3-mainnet"?"V3_MAINNET_PAYMENT_FINALITY_ENABLED":"V4_MAINNET_PAYMENT_FINALITY_ENABLED";
+  const other=version==="v3-mainnet"?"V4_MAINNET_PAYMENT_FINALITY_ENABLED":"V3_MAINNET_PAYMENT_FINALITY_ENABLED";
+  assert.equal(mainnetObserverFinalityEnabled(version,{}),false);
+  assert.equal(mainnetObserverFinalityEnabled(version,{[other]:"true"}),false);
+  assert.equal(mainnetObserverFinalityEnabled(version,{[own]:"false",[other]:"true"}),false);
+  assert.equal(mainnetObserverFinalityEnabled(version,{[own]:"true"}),true);
+ }
+ assert.throws(()=>mainnetObserverFinalityEnabled("v4-testnet",{}),/Invalid Mainnet observer version/);
  assert.match(code,/await runMainnetPaymentFinalityOnce/);
  assert.match(code,/V3_MAINNET_PAYMENT_FINALITY_TOKEN_FILE/);
  assert.match(code,/V3_MAINNET_PAYMENT_FINALITY_PROOF_DIRECTORY/);
@@ -170,5 +181,21 @@ test("S09 completed-order observer never promotes a failed native proof",async()
   });
   assert.equal(out.completedScanned,1);assert.equal(out.completedRejected,1);
   assert.equal(out.orderCompleted,0);assert.equal(writes,0);
+ }finally{files.cleanup();}
+});
+
+test("V4 finality discovery rejects legacy orders and never promotes missing proof",async()=>{
+ const files=setup();let writes=0,requests=0;
+ try{
+  const scoped=mockFetcher({rows:[{...row,marketplace_raw:V4_MARKETPLACE}],
+    receipts:[{...receipt,account_raw:V4_MARKETPLACE}],onPost:()=>writes++});
+  const result=await runMainnetPaymentFinalityOnce({...opts(files,async(url,options)=>{
+    requests++;assert.equal(JSON.parse(options.body).chain_version,"v4-mainnet");
+    return scoped(url,options);
+   }),chainVersion:"v4-mainnet"});
+  assert.equal(result.missingProof,1);assert.equal(result.paymentFinalized,0);
+  assert.equal(requests,2);assert.equal(writes,0);
+  await assert.rejects(runMainnetPaymentFinalityOnce({...opts(files,mockFetcher({onPost:()=>writes++})),chainVersion:"v4-mainnet"}),/identity/i);
+  assert.equal(writes,0);
  }finally{files.cleanup();}
 });

@@ -189,6 +189,12 @@ export function createMainnetHistoryCursorStore(path) {
   }
  };
 }
+// Finality is opt-in for each deployment; a V3 approval cannot enable V4.
+export function mainnetObserverFinalityEnabled(chainVersion,env){
+  if(chainVersion==="v3-mainnet")return env.V3_MAINNET_PAYMENT_FINALITY_ENABLED === "true";
+  if(chainVersion==="v4-mainnet")return env.V4_MAINNET_PAYMENT_FINALITY_ENABLED === "true";
+  throw Error("Invalid Mainnet observer version");
+}
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!["--once", "--poll"].includes(process.argv[2])) throw Error("Use --once or --poll");
   const mode = process.argv[2];
@@ -212,7 +218,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       // Strictly opt-in continuation of the SAME observer poll. The release
       // switch for real customer purchases remains separate and disabled.
       // No proof file => no database finality write, not an error or approval.
-      if (process.env[v4?"V4_MAINNET_PAYMENT_FINALITY_ENABLED":"V3_MAINNET_PAYMENT_FINALITY_ENABLED"] === "true") {
+      if (mainnetObserverFinalityEnabled(chainVersion,process.env)) {
         const {runMainnetPaymentFinalityOnce,runMainnetCompletedOrderFinalityOnce} =
           await import("./v3-mainnet-payment-finality-runner.mjs");
         const finality = await runMainnetPaymentFinalityOnce({

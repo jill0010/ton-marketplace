@@ -128,9 +128,13 @@ test("V4 observer uses a distinct version, credential, cursor and catalog namesp
  assert.match(text,/V4_MAINNET_RECONCILE_TOKEN/);
  assert.match(text,/catalogQuery\.in\("product_metadata->>v4_mainnet_product_id", purchasedIds\)/);
  assert.match(text,/V4 escrow binding mismatch/);
- assert.match(reconcile,/V4 settlement routing not enabled/);
+ assert.match(reconcile,/if\(!binding\)return response\(origin,503/);
+ assert.match(reconcile,/\["scan","settlement_candidates","settlement_progress"\]\.includes\(String\(input\.mode\)\)/);
+ assert.match(reconcile,/V4_MAINNET_RECONCILE_TOKEN/);
+ assert.match(reconcile,/\.eq\("marketplace_raw",marketplace\)/);
  assert.match(worker,/V4_MAINNET_RECONCILE_CURSOR_FILE/);
- assert.match(worker,/!v4 && process\.env\.V3_MAINNET_PAYMENT_FINALITY_ENABLED/);
+ assert.match(worker,/mainnetObserverFinalityEnabled\(chainVersion,process\.env\)/);
+ assert.match(worker,/V4_MAINNET_PAYMENT_FINALITY_TOKEN_FILE/);
  assert.match(intent,/action:"v4-checkout-quote"/);
  assert.match(intent,/marketplace_raw:marketplace\.toRawString\(\)\.toLowerCase\(\)/);
  assert.match(intent,/chain_version:"v4-mainnet",checkout_enabled:false/);
