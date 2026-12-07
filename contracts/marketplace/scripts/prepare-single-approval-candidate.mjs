@@ -82,4 +82,6 @@ for(const [old,name,gate] of [
 }
 
 write("scripts/v4-list-testnet.tolk",read("experiments/single-approval/list-testnet-fixture.tolk.in"));
+write("scripts/v4-purchase-testnet.tolk",read("experiments/single-approval/purchase-testnet-fixture.tolk.in"));
+write("scripts/v4-purchase-testnet-postflight.tolk",read("experiments/single-approval/purchase-testnet-postflight.tolk.in"));
 console.log("Isolated candidate and gated Testnet scripts generated; no transaction was sent. NOT MAINNET DEPLOYABLE.");
