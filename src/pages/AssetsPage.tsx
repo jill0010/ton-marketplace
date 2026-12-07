@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { useTonWallet } from "@tonconnect/ui-react"
+import { useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
 import { Address } from "@ton/core"
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useNftListing, type ListingNftAsset } from "../hooks/useNftListing"
@@ -44,6 +44,7 @@ export function AssetsPage() {
   const { t } = useLanguage()
   const { walletAddress, isWalletVerified, connecting, verifying, connectAndVerifyWallet, proofMessage } = useVerifiedTonWallet()
   const wallet = useTonWallet()
+  const [tonConnectUI] = useTonConnectUI()
   const [searchParams, setSearchParams] = useSearchParams()
   const [assets, setAssets] = useState<NftAsset[]>([])
   const [loading, setLoading] = useState(false)
@@ -54,8 +55,9 @@ export function AssetsPage() {
   const [salePrice, setSalePrice] = useState("")
   const [notice, setNotice] = useState("")
   const [confirming, setConfirming] = useState(false)
-  const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; resume: boolean; expires: number } | null>(null)
-  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, handlePublish, continueListing } = useNftListing(loadAssets)
+  const [checkingSession, setCheckingSession] = useState(false)
+  const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; resume: boolean; expires: number; awaitingProof: boolean; sawUnverified: boolean } | null>(null)
+  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, handlePublish, continueListing, resetListingFeedback } = useNftListing(loadAssets)
 
   const selectedType = searchParams.get("type")
   const filteredAssets = useMemo(
@@ -136,6 +138,7 @@ export function AssetsPage() {
   function closeSale() {
     intentRef.current = null
     setConfirming(false)
+    setCheckingSession(false)
     setMode(null)
   }
 
@@ -178,28 +181,50 @@ export function AssetsPage() {
     beginListing(selected, salePrice.trim(), seller, Boolean(pendingListing))
   }
 
-  function beginListing(asset: NftAsset, price: string, seller: string, resume: boolean) {
-    if (publishing || confirming || connecting || verifying) return
+  async function beginListing(asset: NftAsset, price: string, seller: string, resume: boolean) {
+    if (publishing || confirming || connecting || verifying || intentRef.current) return
     setNotice("")
+    resetListingFeedback()
     setConfirming(true)
-    if (isWalletVerified) {
-      if (resume && pendingListing) void continueListing(pendingListing)
-      else void handlePublish(asset, price)
-      return
+    setCheckingSession(true)
+    const intent = { asset, price, seller, resume, expires: Date.now() + 300000, awaitingProof: false, sawUnverified: false }
+    intentRef.current = intent
+    try {
+      // Check the authoritative session before opening any funded wallet request.
+      await ensureAnonymousSession()
+      const { data, error } = await anonymousSupabase.functions.invoke("ton-proof-status", { body: {} })
+      if (intentRef.current !== intent) return
+      if (error || data?.success !== true) throw new Error(t("Unable to restore wallet session. No transaction was sent.", "无法恢复钱包会话，未发送交易。"))
+      if (tonConnectUI.wallet?.account.address !== seller || tonConnectUI.wallet?.account.chain !== "-239") {
+        throw new Error(t("Wallet changed. No transaction was sent.", "钱包已变化，未发送交易。"))
+      }
+      if (isWalletVerified && data.verified === true && data.address === seller && data.network === "-239") {
+        intentRef.current = null
+        setCheckingSession(false)
+        if (resume && pendingListing) void continueListing(pendingListing)
+        else void handlePublish(asset, price)
+        return
+      }
+      intent.awaitingProof = true
+      intent.sawUnverified = !isWalletVerified
+      setCheckingSession(false)
+      await connectAndVerifyWallet(true)
+    } catch (cause) {
+      if (intentRef.current !== intent) return
+      intentRef.current = null
+      setNotice(cause instanceof Error ? cause.message : t("Unable to prepare listing.", "无法准备上架。"))
+      setCheckingSession(false)
     }
-    // The seller's explicit click authorizes this specific asset and price;
-    // after first/expired proof only the original wallet may resume.
-    intentRef.current = { asset, price, seller, resume, expires: Date.now() + 300000 }
-    void connectAndVerifyWallet()
   }
 
   useEffect(() => {
     const intent = intentRef.current
-    if (!intent || !isWalletVerified || !wallet) return
+    if (!intent || !intent.awaitingProof) return
+    if (!isWalletVerified) { intent.sawUnverified = true; return }
+    if (!intent.sawUnverified || !wallet) return
     intentRef.current = null
     if (Date.now() > intent.expires || wallet.account.address !== intent.seller || wallet.account.chain !== "-239") {
       setNotice(t("Wallet or listing authorization changed. Start again.", "钱包或上架授权已变化，请重新操作。"))
-      setConfirming(false)
       return
     }
     if (intent.resume && pendingListing && pendingListing.sellerWallet === intent.seller &&
@@ -209,7 +234,6 @@ export function AssetsPage() {
       void handlePublish(intent.asset, intent.price)
     } else {
       setNotice(t("The original listing changed. No new payment was sent.", "原上架记录已变化，未发送新付款。"))
-      setConfirming(false)
     }
   }, [isWalletVerified, wallet, pendingListing])
 
@@ -313,10 +337,10 @@ export function AssetsPage() {
             <section role="dialog" aria-modal="true" aria-labelledby="wallet-confirmation-title" className="relative w-full max-w-[416px] rounded-2xl bg-[#222d36] px-8 py-8 text-center shadow-2xl">
               {!publishing && <button type="button" onClick={closeSale} aria-label={t("Close", "关闭")} className="absolute right-4 top-4 h-8 w-8 rounded-full bg-white/10 text-xl text-white">×</button>}
               <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-[22px] bg-[#111923] ring-2 ring-[#4488cd]/50"><svg viewBox="0 0 24 24" className="h-11 w-11" fill="none" stroke="white" strokeWidth="1.7" aria-hidden="true"><path d="M3 5h18L12 21 3 5Z"/><path d="M12 5v16"/></svg></div>
-              <h2 id="wallet-confirmation-title" className="text-xl font-semibold text-white">{walletConfirmation ? t("Confirm the transaction in your wallet", "请在钱包中确认交易") : intentRef.current ? t("Confirm wallet connection", "请在钱包中确认连接") : publishing ? t("Listing in progress", "正在上架") : publishError ? t("Listing needs attention", "上架需要处理") : pendingListing ? t("Listing pending", "等待上架") : t("NFT listed", "NFT 已上架")}</h2>
+              <h2 id="wallet-confirmation-title" className="text-xl font-semibold text-white">{walletConfirmation ? t("Confirm the transaction in your wallet", "请在钱包中确认交易") : checkingSession ? t("Preparing listing", "正在准备上架") : intentRef.current ? t("Confirm wallet connection", "请在钱包中确认连接") : publishing ? t("Listing in progress", "正在上架") : publishError || notice ? t("Listing needs attention", "上架需要处理") : pendingListing ? t("Listing pending", "等待上架") : listingMessage ? t("NFT listed", "NFT 已上架") : t("Preparing listing", "正在准备上架")}</h2>
               <p className="mt-2 text-sm text-[#9da9b4]">{selected.name} · {salePrice} TON</p>
-              <p role="status" className="mt-3 text-sm text-[#9da9b4]">{publishError || notice || (intentRef.current ? proofMessage : registrationStatus || listingMessage)}</p>
-              {!publishing && !connecting && !verifying && <button type="button" onClick={closeSale} className="mt-5 w-full rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-semibold text-white">{t("Close", "关闭")}</button>}
+              <p role="status" className="mt-3 text-sm text-[#9da9b4]">{publishError || notice || (checkingSession ? t("Restoring wallet session…", "正在恢复钱包会话……") : intentRef.current ? proofMessage : registrationStatus || listingMessage)}</p>
+              {!publishing && !checkingSession && !connecting && !verifying && <button type="button" onClick={closeSale} className="mt-5 w-full rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-semibold text-white">{t("Close", "关闭")}</button>}
             </section>
           ) : (
           <section role="dialog" aria-modal="true" aria-labelledby="asset-listing-title" className="w-full max-w-[400px] rounded-xl bg-[#1c2025] px-6 pb-6 pt-7 shadow-2xl sm:px-6">

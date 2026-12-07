@@ -114,7 +114,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     const requestId = ++publishRequestRef.current;
     busyRef.current = true;
     setPublishing(true);
-    setPublishError("");
+    resetListingFeedback();
     setListingMessage(t("Preparing your listing…", "正在准备上架……"));
 
     try {
@@ -344,7 +344,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     const requestId = ++publishRequestRef.current;
     busyRef.current = true;
     setPublishing(true);
-    setPublishError("");
+    resetListingFeedback();
     try {
       await advanceListing(pending, requestId);
     } catch (error) {
@@ -356,5 +356,9 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     }
   }
 
-  return { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, handlePublish, continueListing };
+  function resetListingFeedback() {
+    setPublishError(""); setListingMessage(""); setRegistrationStatus("");
+  }
+
+  return { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, handlePublish, continueListing, resetListingFeedback };
 }

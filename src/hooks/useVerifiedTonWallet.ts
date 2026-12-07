@@ -393,8 +393,8 @@ function useVerifiedTonWalletState() {
     };
   }, [tonConnectUI]);
   // Request a one-time challenge and open the wallet connection modal.
-  async function connectAndVerifyWallet() {
-    if (connecting || verifying || restoring || isWalletVerified) return;
+  async function connectAndVerifyWallet(forceFreshProof = false) {
+    if (connecting || verifying || restoring || (isWalletVerified && !forceFreshProof)) return;
 
 
     setConnecting(true);
