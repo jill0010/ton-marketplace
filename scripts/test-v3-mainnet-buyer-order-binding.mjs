@@ -320,7 +320,25 @@ test("S10 public listing and publication both require all existing coordinated r
   for(const flag of flags){all.delete(flag);assert.equal(evaluate(env),false,flag);all.add(flag);}
  }
  assert.match(state,/V3_MAINNET_S09_RELIST_ENABLED"\) === "true" && isS09AcceptanceListing\(body\)/);
- assert.match(pub,/if \(!publicListingEnabled && !restrictedListingEnabled\)/);
+ // V3 retains its six-flag public gate and restricted exception; V4 is
+ // a separate route that must reject absent bindings, wrong versions/networks
+ // and incomplete release flags before the legacy gate is bypassed.
+ const legacyGate=pub.indexOf("if (!v4Request && !publicListingEnabled && !restrictedListingEnabled)");
+ const v4Gate=pub.indexOf('if(v4Request&&(!v4||body.chain_version!=="v4-mainnet"||body.network_global_id!==-239||!v4MainnetReleaseReady(k=>Deno.env.get(k))))');
+ assert.ok(v4Gate>=0&&legacyGate>v4Gate,"V4 gate must precede legacy gate");
+ assert.match(pub,/const v4Request=body\?\.action==="v4-sync-listing";/);
+ assert.match(pub,/if\(!v4Request&&body\?\.chain_version==="v4-mainnet"\)/);
+ assert.match(pub.slice(v4Gate,legacyGate),/code:"V4_MAINNET_RELEASE_CLOSED"/);
+ const release=readFileSync(new URL("../supabase/functions/_shared/marketplace-v4-release.ts",import.meta.url),"utf8");
+ const flagExpr=release.match(/return getV4MainnetBinding\(\)!==null&&([\s\S]*?);/)[1];
+ const ready=new Function("getV4MainnetBinding","readEnv","return getV4MainnetBinding()!==null&&"+flagExpr+";");
+ const v4Flags=["V4_MAINNET_CUSTODY_RECOVERY_ACCEPTED","V4_MAINNET_ASSET_CLASSES_ACCEPTED","V4_MAINNET_CHECKOUT_AND_SETTLEMENT_READY","V4_MAINNET_DATABASE_SYNC_READY","V4_MAINNET_RELEASE_APPROVED"];
+ const enabled=new Set(v4Flags);
+ const env=key=>enabled.has(key)?"true":"false";
+ assert.equal(ready(()=>null,env),false);
+ assert.equal(ready(()=>({}),env),true);
+ for(const flag of v4Flags){enabled.delete(flag);assert.equal(ready(()=>({}),env),false,flag);enabled.add(flag);}
+ assert.match(state,/!binding\|\|!v4MainnetReleaseReady\(k=>Deno.env.get\(k\)\)/);
  for(const check of ["SELLER_WALLET_MISMATCH","COLLECTION_NOT_APPROVED","ESCROW_NOT_CONFIRMED",
   "ESCROW_RECORD_MISMATCH","NFT_NOT_IN_ESCROW","NFT_ITEM_CODE_NOT_APPROVED"])
   assert.ok(pub.includes(check),check);
