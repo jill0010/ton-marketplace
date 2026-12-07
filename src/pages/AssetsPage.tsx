@@ -8,6 +8,7 @@ import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { V4SellerListings } from "../components/V4SellerListings"
+import {anchoredTonPrice,usdtMicros,type V4SaleTerms} from "../lib/marketplaceV4SaleTerms"
 
 type AssetType = "username" | "phone_number" | "gift"
 type NftAsset = ListingNftAsset
@@ -58,11 +59,16 @@ export function AssetsPage() {
   const [mode, setMode] = useState<"sale" | null>(null)
   const [selected, setSelected] = useState<NftAsset | null>(null)
   const [salePrice, setSalePrice] = useState("")
+  const termsEnabled=import.meta.env.VITE_V4_LISTING_ENABLED==="true"&&import.meta.env.VITE_V4_SALE_TERMS_ENABLED==="true"
+  const [denomination,setDenomination]=useState<"TON"|"USDT">("TON")
+  const [duration,setDuration]=useState("0")
+  const [rate,setRate]=useState<{micros:string;expiry:number}|null>(null)
+  const [clock,setClock]=useState(Date.now())
   const [registeredPrice, setRegisteredPrice] = useState<string | null>(null)
   const [notice, setNotice] = useState("")
   const [confirming, setConfirming] = useState(false)
   const [checkingSession, setCheckingSession] = useState(false)
-  const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; resume: boolean; expires: number; awaitingProof: boolean; sawUnverified: boolean } | null>(null)
+  const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; resume: boolean; expires: number; awaitingProof: boolean; sawUnverified: boolean; terms?:V4SaleTerms } | null>(null)
   const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(() => loadAssets(true))
 
   const selectedType = searchParams.get("type")
@@ -168,6 +174,7 @@ export function AssetsPage() {
     setMode("sale")
     setNotice("")
     setRegisteredPrice(null)
+    setDenomination("TON");setDuration("0");setRate(null)
     resetListingFeedback()
     try {
       const pending = wallet?.account.address ? getPendingListing(wallet.account.address, asset.address) : null
@@ -179,7 +186,22 @@ export function AssetsPage() {
   const validAmount = (value: string) => /^\d+(\.\d{1,9})?$/.test(value) && Number(value) > 0
 
   const canListSelected = selected?.collection_authorized === true && (selected.type === "username" || selected.type === "gift")
-  const salePriceValid = validAmount(salePrice) && Number(salePrice) <= 1000000000
+  useEffect(()=>{
+    if(!mode||!termsEnabled||denomination!=="USDT"||registeredPrice!==null)return;
+    let cancelled=false;
+    async function refresh(){
+      try{
+        const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{action:"sale-rate-v4"}});
+        if(error||data?.success!==true||data.chain_version!=="v4"||data.network!=="mainnet"||!Address.parse(data.marketplace_address).equals(Address.parse(import.meta.env.VITE_V4_MAINNET_MARKETPLACE_ADDRESS))||typeof data.rate_micros!=="string"||!Number.isSafeInteger(data.expires_at))throw Error("Rate unavailable");
+        if(!cancelled)setRate({micros:data.rate_micros,expiry:data.expires_at});
+      }catch{if(!cancelled)setRate(null)}
+    }
+    void refresh();const poll=setInterval(()=>void refresh(),30000),tick=setInterval(()=>setClock(Date.now()),1000);
+    return()=>{cancelled=true;clearInterval(poll);clearInterval(tick)};
+  },[mode,termsEnabled,denomination,registeredPrice]);
+  let tonPrice=salePrice;
+  if(denomination==="USDT"){try{tonPrice=rate&&rate.expiry>clock/1000?anchoredTonPrice(usdtMicros(salePrice).toString(),rate.micros):""}catch{tonPrice=""}}
+  const salePriceValid = validAmount(tonPrice) && Number(tonPrice) <= 1000000000
 
   function closeSale() {
     if (publishing) stopListing()
@@ -200,7 +222,7 @@ export function AssetsPage() {
 
   function submitListingIntent() {
     if (!selected || !mode) return
-    if (!validAmount(salePrice) || Number(salePrice) > 1000000000) {
+    if (!salePriceValid) {
       setNotice(t("Enter a valid sale price.", "请输入有效的出售价格。"))
       return
     }
@@ -227,17 +249,19 @@ export function AssetsPage() {
         setNotice(t("The original request must use " + pending.price + " TON. Confirm again only if you accept that price. No new payment was sent.", "原上架请求必须使用 " + pending.price + " TON。仅在接受该售价时再次确认，未发送新付款。"))
         return
       }
-      void beginListing(selected, salePrice.trim(), seller, Boolean(pending))
+      const terms=termsEnabled&&!pending?{expiresAt:duration==="0"?0:Math.floor(Date.now()/1000)+Number(duration),anchorMicros:denomination==="USDT"?usdtMicros(salePrice).toString():"0"}:undefined;
+      if(denomination==="USDT"&&(!rate||rate.expiry<=Math.floor(Date.now()/1000)+30))throw Error(t("Refresh the rate before listing.","汇率即将失效，请刷新后上架。"));
+      void beginListing(selected, tonPrice.trim(), seller, Boolean(pending),terms)
     } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Unable to read listing state.") }
   }
 
-  async function beginListing(asset: NftAsset, price: string, seller: string, resume: boolean) {
+  async function beginListing(asset: NftAsset, price: string, seller: string, resume: boolean,terms?:V4SaleTerms) {
     if (publishing || confirming || connecting || verifying || intentRef.current) return
     setNotice("")
     resetListingFeedback()
     setConfirming(true)
     setCheckingSession(true)
-    const intent = { asset, price, seller, resume, expires: Date.now() + 300000, awaitingProof: false, sawUnverified: false }
+    const intent = { asset, price, seller, resume, terms, expires: Date.now() + 300000, awaitingProof: false, sawUnverified: false }
     intentRef.current = intent
     try {
       // Check the authoritative session before opening any funded wallet request.
@@ -253,7 +277,7 @@ export function AssetsPage() {
         setCheckingSession(false)
         const pending = getPendingListing(seller, asset.address)
         if (resume && pending && pending.price === price) void continueListing(pending)
-        else if (!resume && !pending) void handlePublish(asset, price)
+        else if (!resume && !pending) void handlePublish(asset, price,"",terms)
         else setNotice(t("This listing changed. No new payment was sent.", "该上架记录已变化，未发送新付款。"))
         return
       }
@@ -282,7 +306,7 @@ export function AssetsPage() {
     try {
       const pending = getPendingListing(intent.seller, intent.asset.address)
       if (intent.resume && pending && pending.price === intent.price) void continueListing(pending)
-      else if (!intent.resume && !pending) void handlePublish(intent.asset, intent.price)
+      else if (!intent.resume && !pending) void handlePublish(intent.asset, intent.price,"",intent.terms)
       else setNotice(t("This listing changed. No new payment was sent.", "该上架记录已变化，未发送新付款。"))
     } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Unable to read listing state.") }
   }, [isWalletVerified, wallet, activeListing])
@@ -406,16 +430,21 @@ export function AssetsPage() {
 
             {canListSelected ? (
               <form className="mt-8" onSubmit={(event) => { event.preventDefault(); submitListingIntent() }}>
+                {termsEnabled&&registeredPrice===null&&<div className="mb-4 space-y-3">
+                  <label className="block text-sm text-white">{t("Pricing currency","定价方式")}<select value={denomination} onChange={e=>{setDenomination(e.target.value==="USDT"?"USDT":"TON");setSalePrice("");setNotice("")}} className="mt-1 w-full rounded-lg bg-[#262e36] p-3 text-white"><option value="TON">TON</option><option value="USDT">{t("USDT anchor","锚定 USDT")}</option></select></label>
+                  <label className="block text-sm text-white">{t("Sale duration","出售有效期")}<select value={duration} onChange={e=>setDuration(e.target.value)} className="mt-1 w-full rounded-lg bg-[#262e36] p-3 text-white"><option value="0">{t("No expiry","永久出售")}</option><option value="86400">{t("24 hours","24 小时")}</option><option value="259200">{t("3 days","3 天")}</option><option value="604800">{t("7 days","7 天")}</option><option value="2592000">{t("30 days","30 天")}</option></select></label>
+                  {denomination==="USDT"&&<p className="text-sm text-zinc-300">{tonPrice?t("Current TON quote: ","当前 TON 报价：")+tonPrice+" TON":t("Waiting for a valid on-chain rate","等待有效链上汇率")}</p>}
+                </div>}
                 <label htmlFor="asset-sale-price" className="mb-2 block px-2 text-sm font-semibold text-white">{t("Sell price", "出售价格")}</label>
                 <div className="flex min-h-[46px] items-center gap-3 rounded-lg bg-[#262e36] px-4 focus-within:ring-1 focus-within:ring-[#448bce]">
-                  <GramTokenMark className="h-4 w-4" />
-                  <input id="asset-sale-price" autoFocus inputMode="decimal" aria-label={t("Sell price in TON", "出售价格（TON）")} value={salePrice} readOnly={registeredPrice !== null} onChange={(event) => { setSalePrice(event.target.value); setNotice("") }} placeholder="0" className="min-w-0 flex-1 bg-transparent py-3 text-base font-medium text-white outline-none placeholder:text-[#75808d]" />
+                  {denomination==="USDT"?<span className="text-emerald-400 text-sm">USDT</span>:<GramTokenMark className="h-4 w-4" />}
+                  <input id="asset-sale-price" autoFocus inputMode="decimal" aria-label={t("Sell price", "出售价格")+" ("+denomination+")"} value={salePrice} readOnly={registeredPrice !== null} onChange={(event) => { setSalePrice(event.target.value); setNotice("") }} placeholder="0" className="min-w-0 flex-1 bg-transparent py-3 text-base font-medium text-white outline-none placeholder:text-[#75808d]" />
                 </div>
                 {registeredPrice !== null && <p className="mt-3 text-sm leading-5 text-[#a4b0bc]">{t("An unfinished request exists at " + registeredPrice + " TON. Continue only if you accept this original price. The current contract cannot edit or cancel a pending registration. The registration payment will not be repeated.", "存在售价为 " + registeredPrice + " TON 的未完成请求。仅在接受原售价时继续。当前合约不支持修改或取消待托管登记，不会重复支付登记款。")}</p>}
                 {notice && <p role="alert" className="mt-3 text-sm text-red-300">{notice}</p>}
                 <button type="submit" disabled={!salePriceValid || connecting || verifying || publishing} className="mt-10 flex min-h-[50px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#5197dc] disabled:cursor-not-allowed disabled:opacity-50">
                   <span>{registeredPrice !== null ? t("Continue at", "按原价继续") : salePriceValid ? t("Sell for", "出售") : t("Sell", "出售")}</span>
-                  {salePriceValid && <><GramTokenMark className="h-4 w-4" /><span className="break-all">{salePrice}</span><span className="sr-only">TON</span></>}
+                  {salePriceValid && <><GramTokenMark className="h-4 w-4" /><span className="break-all">{tonPrice}</span><span className="sr-only">TON</span></>}
                 </button>
               </form>
             ) : (

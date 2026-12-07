@@ -496,6 +496,13 @@ Deno.serve(async (req: Request) => {
       return reply({ success: false, code: "ESCROW_NOT_CONFIRMED", error: "The Marketplace product and Escrow registration do not yet match this seller, NFT, collection, index, kind, and price." }, 409, origin);
     }
 
+    let saleExpiry=0,anchorMicros="0",effectivePrice=priceRaw;
+    if(v4){
+      const args=[["num","0x"+productId.toString(16)]];
+      const [expiry,anchor,effective]=await Promise.all([runGetMethod(marketplaceRaw,"listingExpiryV4",args),runGetMethod(marketplaceRaw,"listingAnchorMicrosV4",args),runGetMethod(marketplaceRaw,"listingEffectivePriceV4",args)]);
+      if(expiry<0n||expiry>0xffffffffn||anchor<0n||anchor>1000000000000000n||effective<=0n||effective>1000000000000000000n||String(expiry)!==String(body.expires_at??0)||String(anchor)!==String(body.anchor_micros??"0"))throw Error("V4 sale terms mismatch or expired");
+      saleExpiry=Number(expiry);anchorMicros=String(anchor);effectivePrice=(effective/1000000000n).toString()+"."+(effective%1000000000n).toString().padStart(9,"0");
+    }
     const escrowRecord = parseEscrowRecord(await runGetMethodCell(
       escrowRaw,
       "escrowRecordV2",
@@ -706,13 +713,14 @@ Deno.serve(async (req: Request) => {
         name,
         type: assetType,
         description,
-        price: priceRaw,
+        price: effectivePrice,
         // Native chain denomination used by purchase intent and order index; UI may display GRAM.
         currency: "TON",
         image_url: imageUrl,
         status: "listed",
         delivery_mode: "escrow",
         product_metadata: v4 ? {
+          v4_sale_expires_at:saleExpiry,v4_anchor_micros:anchorMicros,v4_sale_available:true,
           v4_mainnet_product_id: productId.toString(),
           v4_mainnet_marketplace_address: marketplace.toString({ testOnly: false, bounceable: true }),
         } : {

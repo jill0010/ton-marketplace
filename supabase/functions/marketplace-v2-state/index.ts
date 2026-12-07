@@ -419,13 +419,16 @@ async function sellerV4State(body: Record<string, unknown>) {
       recordStatus = record.status;
     }
     if (exact === null && product.status === 5 && recordStatus !== 7 && recordStatus !== 8) return null;
-    const orderFlag = await runGetMethod(m, "listingHasOrderV4", [["num", "0x" + id.toString(16)]]);
+    const args=[["num","0x"+id.toString(16)]];
+    const [orderFlag,expiry,anchor,effective]=await Promise.all([runGetMethod(m,"listingHasOrderV4",args),runGetMethod(m,"listingExpiryV4",args),runGetMethod(m,"listingAnchorMicrosV4",args),runGetMethod(m,"listingEffectivePriceV4",args)]);
+    if(expiry<0n||expiry>0xffffffffn||anchor<0n||anchor>1000000000000000n||effective<0n||effective>=(1n<<120n))throw Error("Invalid V4 listing terms");
     if (orderFlag !== 0n && orderFlag !== -1n) throw new Error("Invalid listing order binding");
     return {
       product_id: id.toString(), query_id: product.queryId.toString(),
       nft_item: product.nftItem, seller: product.seller, price_nano: product.price.toString(),
       product_status: product.status, escrow_id: escrowId.toString(), escrow_status: recordStatus,
       has_order: orderFlag === -1n,
+      expires_at:Number(expiry),anchor_micros:anchor.toString(),effective_price_nano:effective.toString(),
       collection: product.collection, item_index: product.itemIndex.toString(), kind: product.kind,
     };
   }
@@ -489,11 +492,11 @@ async function verifiedV4Seller(req: Request, seller: string) {
       !(Date.parse(ids[0].proof_expires_at) > Date.now())) throw Error("Verified seller identity required");
   return admin;
 }
-const CATALOG_FIELDS = "id,price::text,status,currency,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,chain_verified_at,listing_kind";
+const CATALOG_FIELDS = "id,price::text,status,currency,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,chain_verified_at,listing_kind,product_metadata";
 type V4CatalogRow = {id:string;price:string|number;status:string;currency:string;delivery_mode:string;
  seller_wallet_raw:string;nft_item_address:string;collection_address:string;item_index:string|number;
  marketplace_contract_address:string;marketplace_product_id:string|number;marketplace_query_id:string|number;
- escrow_id:string|number;chain_verified_at:string|null};
+ escrow_id:string|number;chain_verified_at:string|null;product_metadata?:Record<string,unknown>|null};
 function exactDecimal(x:unknown) {
   if (typeof x === "number" && !Number.isSafeInteger(x)) throw Error("Unsafe database integer");
   if (typeof x !== "string" && typeof x !== "number") throw Error("Missing database identity");
@@ -530,11 +533,11 @@ async function v4CatalogSync(req:Request,body:Record<string,unknown>) {
 async function syncV4CatalogRow(admin:ReturnType<typeof v4Admin>,row:V4CatalogRow) {
   const m=v4Market(),seller=row.seller_wallet_raw;
   const chain=await v4ExactCatalogState(row);
-  const patch=catalogMutation({status:row.status,price:String(row.price)},chain);
+  const patch=catalogMutation({status:row.status,price:String(row.price)}, {...chain,price_nano:chain.effective_price_nano==="0"?chain.price_nano:chain.effective_price_nano});
   if(!patch)return "unchanged";
   // Compare against the original row to prevent a concurrent terminal update
   // or more recent synchronization from being overwritten.
-  let update=admin.from("products").update({...patch,chain_verified_at:new Date().toISOString()})
+  let update=admin.from("products").update({...patch,product_metadata:{...row.product_metadata,v4_sale_expires_at:chain.expires_at,v4_anchor_micros:chain.anchor_micros,v4_sale_available:chain.effective_price_nano!=="0"&&chain.product_status===2},chain_verified_at:new Date().toISOString()})
     .eq("id",row.id).eq("marketplace_contract_address",m).eq("seller_wallet_raw",seller)
     .eq("marketplace_product_id",exactDecimal(row.marketplace_product_id)).eq("status","listed").eq("price",row.price);
   update=row.chain_verified_at===null ? update.is("chain_verified_at",null) : update.eq("chain_verified_at",row.chain_verified_at);
@@ -582,9 +585,9 @@ async function v4CheckoutPreview(body:Record<string,unknown>) {
   const chain=await v4ExactCatalogState(row);
   const fee=await runGetMethod(m,"marketplaceFeeBpsV4");
   if(chain.product_status!==2||chain.escrow_status!==1||chain.has_order!==false||
-     toNano(String(row.price)).toString()!==chain.price_nano||fee<0n||fee>500n)throw Error("V4 listing or quote changed");
+     chain.effective_price_nano==="0"||fee<0n||fee>500n)throw Error("V4 listing expired, rate stale or quote unavailable");
   return jsonResponse({success:true,network:"mainnet",chain_version:"v4",marketplace_address:m,
-    product_uuid:row.id, product_id:chain.product_id, ...v4FeeAmounts(chain.price_nano,Number(fee)),
+    product_uuid:row.id, product_id:chain.product_id, ...v4FeeAmounts(chain.effective_price_nano,Number(fee)),expires_at:chain.expires_at,anchor_micros:chain.anchor_micros,
     observed_at:new Date().toISOString(),may_broadcast:false});
 }
 
@@ -610,7 +613,7 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
   const binding=await listingConfiguration({chain_version:"v4"});
   const escrow=Address.parse(binding.escrow).toRawString();
   if(!binding.enabled||chain.product_status!==2||chain.escrow_status!==1||chain.has_order!==false||
-     chain.price_nano!==body.price_nano||toNano(String(row.price)).toString()!==chain.price_nano||
+     chain.effective_price_nano==="0"||chain.effective_price_nano!==body.price_nano||
      [m,escrow,chain.nft_item,chain.seller].includes(buyer))throw Error("V4 purchase identity or price changed");
   // Require an independent current NFT owner observation before preparing an
   // unsigned intent; this observation does not establish transaction finality.
@@ -624,7 +627,8 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
     throw Error("V4 NFT custody observation mismatch");
   const fee=await runGetMethod(m,"marketplaceFeeBpsV4");
   if(fee<0n||fee>500n)throw Error("Invalid V4 fee");
-  const amounts=v4FeeAmounts(chain.price_nano,Number(fee));
+  if(chain.anchor_micros!=="0"&&Deno.env.get("V4_ANCHORED_CHECKOUT_APPROVED")!=="true")throw Error("Anchored wallet checkout not released");
+  const amounts=v4FeeAmounts(chain.effective_price_nano,Number(fee));
   const now=Math.floor(Date.now()/1000);
   // Use the existing server-only intent table, scoped by deployment and buyer.
   // An unsigned intent does not create a chain order, reserve the NFT or prove payment.
@@ -643,7 +647,7 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
         .update({wallet_requested_at:new Date().toISOString()})
         .eq("id",intentId).eq("network_global_id",-239).eq("marketplace_raw",m)
         .eq("requester_id",requester).eq("buyer_wallet_raw",buyer).eq("catalog_product_id",row.id)
-        .eq("chain_product_id",chain.product_id).eq("price_nano",chain.price_nano)
+        .eq("chain_product_id",chain.product_id).eq("price_nano",chain.effective_price_nano)
         .eq("payment_query_id",queryId).eq("deadline_seconds",deadline)
         .eq("state","prepared").is("wallet_requested_at",null).select("id");
       if(claimed.error||claimed.data?.length!==1)throw Error("Wallet request already claimed or unavailable; do not repeat payment");
@@ -654,7 +658,7 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
   }
   if(prior?.length){
     const old=prior[0];
-    if(prior.length!==1||old.state!=="prepared"||old.chain_product_id!==chain.product_id||old.price_nano!==chain.price_nano||
+    if(prior.length!==1||old.state!=="prepared"||old.chain_product_id!==chain.product_id||old.price_nano!==chain.effective_price_nano||
        old.reserve_nano!=="200000000"||!Number.isSafeInteger(old.deadline_seconds)||old.deadline_seconds<=now+30)
       throw Error("Existing V4 purchase request needs reconciliation; do not pay twice");
     return result(old.id,old.payment_query_id,old.deadline_seconds);
@@ -671,7 +675,7 @@ async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
   const queryId=(query+1n).toString(),deadline=now+300;
   const inserted=await admin.from("marketplace_v3_mainnet_purchase_intents").insert({
     network_global_id:-239,marketplace_raw:m,catalog_product_id:row.id,requester_id:requester,
-    chain_product_id:chain.product_id,buyer_wallet_raw:buyer,price_nano:chain.price_nano,reserve_nano:"200000000",
+    chain_product_id:chain.product_id,buyer_wallet_raw:buyer,price_nano:chain.effective_price_nano,reserve_nano:"200000000",
     payment_query_id:queryId,deadline_seconds:deadline,state:"prepared"
   }).select("id").single();
   if(inserted.error||!inserted.data)throw Error("V4 intent already exists or could not be recorded; refresh without payment");
@@ -712,6 +716,13 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Invalid request body" }, 400);
     }
 
+    if(body.action==="sale-rate-v4") {
+      if(Deno.env.get("V4_SALE_TERMS_APPROVED")!=="true")return jsonResponse({success:false,error:"V4 sale terms not released"},403);
+      const m=v4Market();
+      const [version,rate,expiry]=await Promise.all([runGetMethod(m,"listingLifecycleVersionV4"),runGetMethod(m,"tonUsdtRateMicrosV4"),runGetMethod(m,"tonUsdtRateExpiresAtV4")]);
+      if(version!==4n||rate<=0n||rate>1000000000n||expiry<=BigInt(Math.floor(Date.now()/1000))||expiry>0xffffffffn)throw Error("TON/USDT rate unavailable");
+      return jsonResponse({success:true,network:"mainnet",chain_version:"v4",marketplace_address:m,rate_micros:rate.toString(),expires_at:Number(expiry)});
+    }
     if (body.action === "fee-settings-v4") {
       if (Deno.env.get("V4_FEE_MANAGEMENT_RELEASE_APPROVED") !== "true") {
         return jsonResponse({success: false, error: "V4 fee management not released"}, 403);
@@ -829,7 +840,13 @@ Deno.serve(async (request: Request) => {
       if (matches && typeof body.price === "string") {
         const product = parseMarketplaceProduct(await runGetMethodCell(config.marketplace, "productV2", [["num", "0x" + record.productId.toString(16)]]));
         chainPriceNano = product.price.toString();
-        priceVerified = product.id === record.productId && product.queryId === queryId &&
+        let termsMatch=true;
+        if(body.chain_version==="v4"){
+          const args=[["num","0x"+record.productId.toString(16)]];
+          const [expiry,anchor,effective]=await Promise.all([runGetMethod(config.marketplace,"listingExpiryV4",args),runGetMethod(config.marketplace,"listingAnchorMicrosV4",args),runGetMethod(config.marketplace,"listingEffectivePriceV4",args)]);
+          termsMatch=String(expiry)===String(body.expires_at??0)&&String(anchor)===String(body.anchor_micros??"0")&&effective>0n;
+        }
+        priceVerified = termsMatch && product.id === record.productId && product.queryId === queryId &&
           product.seller === record.seller && product.nftItem === record.nftItem &&
           product.collection === record.collection && product.itemIndex === record.itemIndex &&
           product.kind === record.kind && product.price === toNano(body.price) &&

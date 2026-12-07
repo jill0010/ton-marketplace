@@ -12,6 +12,7 @@ import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage.ts"
 import { useVerifiedTonWallet } from "./useVerifiedTonWallet.ts";
 import { listingRoute } from "../lib/marketplaceListingRoute.ts";
+import {buildPublishProductV4Payload,type V4SaleTerms} from "../lib/marketplaceV4SaleTerms.ts";
 
 function route(m:string,e:string) {
   return listingRoute(m,e,import.meta.env.VITE_V4_MAINNET_MARKETPLACE_ADDRESS,import.meta.env.VITE_V4_MAINNET_ESCROW_ADDRESS);
@@ -35,6 +36,7 @@ type PendingListing = {
   queryId: string;
   escrowId: string;
   price: string;
+  saleTerms?: V4SaleTerms;
   description: string;
   marketplaceAddress: string;
   escrowAddress: string;
@@ -140,7 +142,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     return assets;
   }
 
-  async function handlePublish(selectedAsset: ListingNftAsset, price: string, description = "") {
+  async function handlePublish(selectedAsset: ListingNftAsset, price: string, description = "", saleTerms?:V4SaleTerms) {
     if (!isWalletVerified || !walletVerification || busyRef.current) return;
     if (!/^\d+(\.\d{1,9})?$/.test(price.trim()) || Number(price) <= 0 || Number(price) > 1000000000) { setPublishError(t("Invalid sale price.", "出售价格无效。")); return; }
 
@@ -178,6 +180,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         throw new Error(typeof state?.error === "string" ? state.error : "Marketplace V2 mainnet contracts are not configured.");
       }
       const expectedVersion = import.meta.env.VITE_V4_LISTING_ENABLED === "true" ? "v4" : "v3";
+      if(saleTerms&&expectedVersion!=="v4")throw Error("Sale terms require V4");
       if (route(state.marketplace_address,state.escrow_address) !== expectedVersion ||
           state.chain_version !== expectedVersion + "-mainnet") {
         throw new Error("上架接口返回的合约不是已部署的生产 V3 Marketplace 和 Escrow。未发送钱包交易。");
@@ -200,6 +203,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         queryId: queryId.toString(),
         escrowId: "0",
         price: price.trim(),
+        ...(saleTerms?{saleTerms}:{}),
         description: description.trim(),
         marketplaceAddress: state.marketplace_address,
         escrowAddress: state.escrow_address,
@@ -214,7 +218,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
       // orphan a listing that was already accepted by Marketplace V2.
       persistPendingListing(pending);
 
-      const payload = buildPublishProductV2Payload({
+      const payloadInput = {
         expectedProductId: productId,
         queryId,
         nftItem: selectedAsset.address,
@@ -222,7 +226,8 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         itemIndex: BigInt(selectedAsset.item_index),
         kind,
         priceTon: pending.price,
-      });
+      };
+      const payload = saleTerms ? buildPublishProductV4Payload(payloadInput,saleTerms) : buildPublishProductV2Payload(payloadInput);
       setListingMessage(t("Confirm the listing fee in your wallet. The NFT transfer will require a separate wallet confirmation.", "请在钱包确认上架费用。之后钱包会另行请求确认 NFT 托管。"));
       try {
         currentListing(pending, requestId);
@@ -307,6 +312,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         wallet_address: pending.sellerWallet, item_address: pending.asset.address,
         collection_address: pending.asset.collection_address,
         item_index: pending.asset.item_index, kind: pending.asset.type, price: pending.price,
+        ...(pending.saleTerms?{expires_at:pending.saleTerms.expiresAt,anchor_micros:pending.saleTerms.anchorMicros}:{}),
       };
       const { data, error } = await anonymousSupabase.functions.invoke("marketplace-v2-state", {
         body: { ...body, action: "escrow-registration" },
