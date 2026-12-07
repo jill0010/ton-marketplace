@@ -9,6 +9,7 @@ export type SellerListingV4 = {
   product_status: number;
   escrow_id: string;
   escrow_status: number | null;
+  has_order: boolean;
 };
 
 export type SellerActionV4 = "price" | "cancel" | "withdraw" | "recover";
@@ -33,7 +34,9 @@ export function checkedV4Addresses(marketplace: string, escrow: string) {
 
 export function availableSellerActions(row: SellerListingV4): SellerActionV4[] {
   const p = row.product_status, e = row.escrow_status;
+  if (row.has_order !== false) return [];
   if (p === 1 && e === 0) return ["price", "cancel"];
+  if (p === 1 && e === 1) return ["cancel"];
   if (p === 2 && e === 1) return ["price", "withdraw"];
   if (p === 7 && (e === 0 || e === 1 || e === 6 || e === 7 || e === 8)) return ["cancel"];
   if (p === 6 && e === 1) return ["withdraw"];

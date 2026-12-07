@@ -3,7 +3,7 @@ import test from "node:test";
 import { Address, Cell, toNano } from "@ton/core";
 import { availableSellerActions, prepareV4SellerAction } from "../src/lib/marketplaceV4Seller.ts";
 const a = n => "0:" + n.toString(16).padStart(64, "0");
-const row = {product_id:"1", query_id:"2", nft_item:a(3), seller:a(4), price_nano:toNano("265").toString(), product_status:1, escrow_id:"5", escrow_status:0};
+const row = {product_id:"1", query_id:"2", nft_item:a(3), seller:a(4), price_nano:toNano("265").toString(), product_status:1, escrow_id:"5", escrow_status:0, has_order:false};
 const input = {marketplace:a(1), escrow:a(2), wallet:a(4), chain:"-239", listing:row, action:"price", newPrice:"100"};
 test("V4 seller action wire encoding and expected old price", () => {
   const tx = prepareV4SellerAction(input);
@@ -27,6 +27,6 @@ test("cancel, delist and recover target correct contract and opcode", () => {
   assert.equal(s.loadUint(32), 0x71b00205); assert.equal(s.loadUintBig(64),5n); assert.equal(s.loadUintBig(64),1n<<63n); s.endParse();
 });
 test("fail closed for old V3, wrong seller/network, sold or mismatched states", () => {
-  for(const patch of [{marketplace:"EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"},{wallet:a(9)},{chain:"-3"},{listing:{...row, product_status:3}},{listing:{...row, escrow_status:1}},{newPrice:"0"},{newPrice:"265"}]) assert.throws(()=>prepareV4SellerAction({...input,...patch}));
+  for(const patch of [{marketplace:"EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"},{wallet:a(9)},{chain:"-3"},{listing:{...row, product_status:3}},{listing:{...row, has_order:true}},{listing:{...row, escrow_status:1}},{newPrice:"0"},{newPrice:"265"}]) assert.throws(()=>prepareV4SellerAction({...input,...patch}));
   assert.deepEqual(availableSellerActions({...row,product_status:5,escrow_status:8}),[]);
 });

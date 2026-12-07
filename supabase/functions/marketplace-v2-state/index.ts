@@ -406,10 +406,13 @@ async function sellerV4State(body: Record<string, unknown>) {
       recordStatus = record.status;
     }
     if (exact === null && product.status === 5 && recordStatus !== 7 && recordStatus !== 8) return null;
+    const orderFlag = await runGetMethod(m, "listingHasOrderV4", [["num", "0x" + id.toString(16)]]);
+    if (orderFlag !== 0n && orderFlag !== -1n) throw new Error("Invalid listing order binding");
     return {
       product_id: id.toString(), query_id: product.queryId.toString(),
       nft_item: product.nftItem, seller: product.seller, price_nano: product.price.toString(),
       product_status: product.status, escrow_id: escrowId.toString(), escrow_status: recordStatus,
+      has_order: orderFlag === -1n,
     };
   }
   const listings = [];

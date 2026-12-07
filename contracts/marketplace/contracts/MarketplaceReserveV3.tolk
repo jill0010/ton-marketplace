@@ -1765,3 +1765,9 @@ get fun marketplaceReserveCoordinatorConfiguredV3(): bool {
 }
 
 get fun listingLifecycleVersionV4(): uint16 { return 4; }
+
+get fun listingHasOrderV4(productId: uint64): bool {
+    val purchase = MarketplaceReserveStorageV3.load().purchaseStorage.load();
+    val orders = purchase.orders.load();
+    return orders.productToOrder.get(productId).isFound;
+}

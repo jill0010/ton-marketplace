@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Address, fromNano } from "@ton/core";
+import { Address, fromNano, toNano } from "@ton/core";
 import { useTonConnectUI } from "@tonconnect/ui-react";
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase";
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet";
@@ -20,7 +20,28 @@ export function V4SellerListings() {
   const [price, setPrice] = useState("");
   const generation = useRef(0);
   const lock = useRef(false);
-  const uncertain = useRef(new Set<string>());
+  // Keep only unresolved wallet requests, scoped to the deployment, seller,
+  // and product. Closing the page must not authorize a replay.
+  function pendingKey(row: SellerListingV4) {
+    return "ton-marketplace-v4-unresolved:" + String(import.meta.env.VITE_V4_MAINNET_MARKETPLACE_ADDRESS) + ":" + row.seller + ":" + row.product_id;
+  }
+  function isUncertain(row: SellerListingV4) {
+    try { return localStorage.getItem(pendingKey(row)) !== null; }
+    catch { return true; }
+  }
+  function reconcilePending(row: SellerListingV4) {
+    const raw = localStorage.getItem(pendingKey(row));
+    if (!raw) return false;
+    const intent = JSON.parse(raw);
+    if (intent.nft !== row.nft_item || intent.query !== row.query_id) return false;
+    const reached =
+      (intent.action === "price" && row.price_nano === intent.expectedPrice) ||
+      (intent.action === "cancel" && row.product_status === 5 && [5,6,7,8].includes(row.escrow_status ?? -1)) ||
+      (intent.action === "withdraw" && row.product_status === 5 && row.escrow_status === 5) ||
+      (intent.action === "recover" && row.product_status === 5 && row.escrow_status === 6);
+    if (reached) localStorage.removeItem(pendingKey(row));
+    return reached;
+  }
   useEffect(() => {
     generation.current++;
     setRows([]); setCursor(null); setLoaded(false); setDialog(null); setMessage("");
@@ -46,7 +67,7 @@ export function V4SellerListings() {
     for (const row of listings) {
       if (row.seller !== data.seller || Address.parse(row.nft_item).workChain !== 0 ||
           !/^[1-9][0-9]{0,19}$/.test(row.product_id) || !/^[1-9][0-9]{0,36}$/.test(row.price_nano) ||
-          !Number.isInteger(row.product_status) || (row.escrow_status !== null && !Number.isInteger(row.escrow_status))) {
+          typeof row.has_order !== "boolean" || !Number.isInteger(row.product_status) || (row.escrow_status !== null && !Number.isInteger(row.escrow_status))) {
         throw new Error("Invalid seller listing response");
       }
     }
@@ -61,6 +82,7 @@ export function V4SellerListings() {
     try {
       const result = await read(wallet.account.address, more && cursor ? {cursor} : {});
       if (run !== generation.current || ui.wallet?.account.address !== wallet.account.address) return;
+      for (const row of result.listings) reconcilePending(row);
       setRows(prev => more ? [...prev, ...result.listings.filter(x => !prev.some(y => y.product_id === x.product_id))] : result.listings);
       setCursor(result.cursor); setLoaded(true);
     } catch (e) { if (run === generation.current) setMessage(e instanceof Error ? e.message : String(e)); }
@@ -68,14 +90,14 @@ export function V4SellerListings() {
   }
 
   function open(row: SellerListingV4, action: SellerActionV4) {
-    if (lock.current || uncertain.current.has(row.product_id)) return;
+    if (lock.current || isUncertain(row)) return;
     setPrice(fromNano(BigInt(row.price_nano))); setMessage(""); setDialog({row, action});
   }
 
   async function submit() {
     const wallet = ui.wallet, intent = dialog;
     if (!intent || !wallet || lock.current || wallet.account.chain !== "-239" || !isWalletVerified ||
-        uncertain.current.has(intent.row.product_id)) return;
+        isUncertain(intent.row)) return;
     lock.current = true; setBusy(true); setMessage("");
     const run = generation.current;
     try {
@@ -89,13 +111,16 @@ export function V4SellerListings() {
           row.nft_item !== intent.row.nft_item || row.query_id !== intent.row.query_id ||
           row.escrow_id !== intent.row.escrow_id || row.price_nano !== intent.row.price_nano ||
           row.product_status !== intent.row.product_status || row.escrow_status !== intent.row.escrow_status ||
+          row.has_order !== intent.row.has_order ||
           generation.current !== run || ui.wallet?.account.address !== wallet.account.address ||
           ui.wallet?.account.chain !== "-239") throw new Error(t("Listing changed. Refresh before confirming.", "链上商品状态已变化，请刷新后重新确认。"));
       const tx = prepareV4SellerAction({...current, listing: row, wallet: wallet.account.address,
         chain: wallet.account.chain, action: intent.action, newPrice: price, recoveryQuery: newV4RecoveryQuery()});
       // Wallet acknowledgement is NOT a successful on-chain operation.
       // Mark the request before opening the wallet; never auto-resubmit.
-      uncertain.current.add(row.product_id);
+      if (isUncertain(row)) throw new Error("A previous wallet request is unresolved.");
+      localStorage.setItem(pendingKey(row), JSON.stringify({action: intent.action, nft: row.nft_item,
+        query: row.query_id, expectedPrice: intent.action === "price" ? toNano(price).toString() : null}));
       setMessage(t("Confirm the transaction in your wallet.", "请在钱包中确认交易。"));
       await ui.sendTransaction({validUntil: Math.floor(Date.now()/1000) + 180, network: "-239",
         from: wallet.account.address, messages: [tx]});
@@ -105,7 +130,7 @@ export function V4SellerListings() {
       }
     } catch (e) {
       if (run === generation.current) {
-        if (e instanceof Error && e.name === "UserRejectsError") uncertain.current.delete(intent.row.product_id);
+        if (e instanceof Error && e.name === "UserRejectsError") localStorage.removeItem(pendingKey(intent.row));
         setMessage(e instanceof Error ? e.message : String(e));
       }
     } finally { lock.current = false; setBusy(false); }
@@ -123,10 +148,10 @@ export function V4SellerListings() {
       if (!next || next.product_id !== row.product_id || next.nft_item !== row.nft_item ||
           next.query_id !== row.query_id) throw new Error("Listing identity changed");
       const changed = next.price_nano !== row.price_nano || next.product_status !== row.product_status || next.escrow_status !== row.escrow_status;
-      if (changed) uncertain.current.delete(row.product_id);
+      const resolved = reconcilePending(next);
       setRows(prev => prev.map(x => x.product_id === row.product_id ? next : x));
       setDialog(null);
-      setMessage(changed ? t("Updated on-chain state observed. Catalog sync is separate.", "已读取更新后的链上状态，商城同步独立处理。") :
+      setMessage(isUncertain(next) ? t("The previous wallet request is still unresolved. Do not repeat it.", "上次钱包请求尚未确认，请勿重复发送。") : (changed || resolved) ? t("Updated on-chain state observed. Catalog sync is separate.", "已读取更新后的链上状态，商城同步独立处理。") :
         t("No state change observed yet. Do not repeat an uncertain transaction.", "暂未观察到状态变化，请勿重复发送结果不明确的交易。"));
     } catch (e) { if (run === generation.current) setMessage(e instanceof Error ? e.message : String(e)); }
     finally { lock.current = false; setBusy(false); }
@@ -146,7 +171,7 @@ export function V4SellerListings() {
       <p className="break-all text-xs text-zinc-400">{row.nft_item}</p>
       <p className="text-sm text-zinc-400">{row.product_status === 1 ? t("Pending custody", "待托管") : row.product_status === 2 ? t("Listed", "已上架") : row.product_status === 7 ? t("Cancelling", "取消处理中") : row.product_status === 6 ? t("Return pending", "待退回") : row.escrow_status === 7 ? t("Recovery available", "可找回") : t("Closed / processing", "已关闭 / 处理中")}</p>
       <div className="flex flex-wrap gap-2">
-        {availableSellerActions(row).map(a => <button key={a} type="button" disabled={busy || !isWalletVerified || uncertain.current.has(row.product_id)} onClick={() => open(row,a)} className="rounded-lg bg-[#4488cd] px-3 py-2 text-sm text-white disabled:opacity-50">{label(a)}</button>)}
+        {availableSellerActions(row).map(a => <button key={a} type="button" disabled={busy || !isWalletVerified || isUncertain(row)} onClick={() => open(row,a)} className="rounded-lg bg-[#4488cd] px-3 py-2 text-sm text-white disabled:opacity-50">{label(a)}</button>)}
         <button type="button" disabled={busy} onClick={() => void check(row)} className="rounded-lg border border-white/15 px-3 py-2 text-sm text-zinc-200">{t("Check status", "查询状态")}</button>
       </div>
     </article>)}
@@ -158,7 +183,7 @@ export function V4SellerListings() {
         {dialog.action === "price" ? <label className="block text-sm text-zinc-200">{t("New price (TON)", "新售价（TON）")}<input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} disabled={busy} className="mt-2 w-full rounded-lg bg-[#151c24] p-3 text-white"/></label> : <p className="text-sm text-zinc-300">{t("Only the original seller can authorize this request. NFT return is confirmed by the chain.", "仅原卖家可授权此操作，NFT 退回以链上确认为准。")}</p>}
         <p className="text-xs text-zinc-400">{t("Wallet message value: ", "钱包交易附带金额：")}{dialog.action === "price" ? "0.05" : "0.2"} TON</p>
         {message && <p role="status" className="text-sm text-zinc-300">{message}</p>}
-        <button type="button" disabled={busy || uncertain.current.has(dialog.row.product_id)} onClick={() => void submit()} className="w-full rounded-lg bg-[#4488cd] p-3 font-semibold text-white disabled:opacity-50">{busy ? t("Processing…", "正在处理…") : t("Confirm in wallet", "钱包确认")}</button>
+        <button type="button" disabled={busy || isUncertain(dialog.row)} onClick={() => void submit()} className="w-full rounded-lg bg-[#4488cd] p-3 font-semibold text-white disabled:opacity-50">{busy ? t("Processing…", "正在处理…") : t("Confirm in wallet", "钱包确认")}</button>
         <button type="button" disabled={busy} onClick={() => setDialog(null)} className="w-full text-sm text-zinc-300">{t("Close", "关闭")}</button>
       </section>
     </div>}
