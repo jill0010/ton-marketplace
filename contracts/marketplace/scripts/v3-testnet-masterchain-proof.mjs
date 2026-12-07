@@ -32,9 +32,11 @@ export function isRetryableLiteServerProofFailure(error){
  const unavailable=/\b(?:Error\s*:\s*602|error(?:\s*code)?\s*[:=]\s*602|state already gc'd|cannot load state|cannot obtain block proof|ETIMEDOUT|timed out|connection (?:closed|reset|refused)|network is unreachable)\b/i;
  // Recovered 602 is emitted alongside a generic fatal CLI footer.
  // Do not mistake a standalone fatal/proof rejection for availability.
- return unavailable.test(detail);
+ return error?.code==="ETIMEDOUT"||unavailable.test(detail);
 }
-export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fileHash,serverIndex=0}){
+export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fileHash,serverIndex=0,proofTimeoutSeconds=210,maxServerAttempts}){
+ if(!Number.isSafeInteger(proofTimeoutSeconds)||proofTimeoutSeconds<210||proofTimeoutSeconds>900)throw Error("Invalid bounded proof timeout");
+ if(maxServerAttempts!==undefined&&(!Number.isSafeInteger(maxServerAttempts)||maxServerAttempts<1||maxServerAttempts>32))throw Error("Invalid proof server attempt limit");
  if(process.platform!=="linux"||process.arch!=="x64")throw Error("Only pinned Linux x64 binary supported; Windows requires separately verified distribution");
  if(!isAbsolute(binary)||!isAbsolute(config))throw Error("Local absolute paths required");
  if(createHash("sha256").update(readFileSync(binary)).digest("hex")!==PIN)throw Error("Untrusted Lite Client binary");
@@ -51,11 +53,11 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
  const failures=[];
  // Every attempt starts at the same pinned checkpoint and must independently
  // authenticate the exact requested block. Never combine partial proofs.
- for(let offset=0;offset<c.liteservers.length;offset++){
+ for(let offset=0;offset<Math.min(c.liteservers.length,maxServerAttempts??c.liteservers.length);offset++){
   const index=(serverIndex+offset)%c.liteservers.length;
   try{
-   const log=execFileSync(binary,["-C",config,"-i",String(index),"-t","210","-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,stdio:["ignore","pipe","pipe"]});
-   assertCompleteProof(log,target);
+   const result=execFileSync(binary,["-C",config,"-i",String(index),"-t",String(proofTimeoutSeconds),"-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:(proofTimeoutSeconds+20)*1000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
+   assertCompleteProof(result,target);
    const verified=Object.freeze({networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false});
    if(verifiedAnchors.size>=64)verifiedAnchors.delete(verifiedAnchors.keys().next().value);
    verifiedAnchors.set(cacheKey,verified);

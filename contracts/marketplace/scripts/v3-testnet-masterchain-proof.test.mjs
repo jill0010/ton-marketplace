@@ -43,3 +43,9 @@ test("network unavailability can retry but cryptographic rejection cannot",()=>{
   assert.equal(isRetryableLiteServerProofFailure({stderr:x}),false,x);
  }
 });
+
+test("explicit process deadline is retryable but never overrides a cryptographic rejection",()=>{
+ assert.equal(isRetryableLiteServerProofFailure({code:"ETIMEDOUT"}),true);
+ assert.equal(isRetryableLiteServerProofFailure({code:"ETIMEDOUT",stderr:"invalid proof"}),false);
+ assert.equal(isRetryableLiteServerProofFailure({code:"ENOBUFS"}),false);
+});

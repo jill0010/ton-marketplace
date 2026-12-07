@@ -25,6 +25,7 @@ const receiptBodyHash=Cell.fromBoc(Buffer.from(o.receiptBodyBocHex,"hex"))[0].ha
 // current order template, beneficiary, amount and exact message pair.
 const refund=verifyRefundActionToChainBinding({dispatchTransactionCell:d.transactionCell,receiptTransactionCell:r.transactionCell,actionListBoc:c5,storedTemplateHash:o.dispatchTemplateHash,source:o.vault,buyer:o.buyer,amountNano:o.principal,receiptBodyHash,actualMessageHash:o.messageHash});
 if(!refund.templateToExactMessageBindingVerified||!refund.actionListPreimageVerified||refund.maySign!==false)throw Error("V4 c5 verification failed");
+console.log("V4_C5_AND_EXACT_MESSAGE_BINDING_VERIFIED: true");
 mkdirSync(output,{recursive:true});
 const db=join(output,"mc-db");mkdirSync(db,{recursive:true});
 function files(dir){return readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(join(dir,e.name)):[join(dir,e.name)]);}
@@ -42,7 +43,11 @@ for(const anchor of o.masterchainCandidates){
  // The locator API is untrusted: first inspect exact block bytes, then
  // authenticate the selected anchor from the official pinned checkpoint.
  if(![o.vault,o.buyer].every(account=>verifyRefundShardDescriptor(bytes,mc,o.shardBlock,account).exactDescriptorMatched))continue;
- const proof=verifyTestnetMasterchainAnchor({binary,config,...anchor,serverIndex:6});
+ console.log("V4_EXACT_REFUND_SHARD_DESCRIPTOR_MATCHED: "+anchor.seqno);
+ // The official checkpoint is more than 43 million masterchain blocks behind
+ // this target. Allow the full proof chain to finish; never accept partial
+ // chains, substitute a public API claim, or change the trusted checkpoint.
+ const proof=verifyTestnetMasterchainAnchor({binary,config,...anchor,serverIndex:6,proofTimeoutSeconds:900,maxServerAttempts:2});
  if(!proof.masterchainProofVerified||proof.networkGlobalId!==-3||proof.masterchainBlock!==mc)throw Error("V4 Masterchain authentication failed");
  writeFileSync(join(output,"refund-masterchain.boc"),bytes,{flag:"wx"});
  selected=anchor;break;
