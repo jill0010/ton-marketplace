@@ -267,3 +267,21 @@ test("S09 historical purchase backlog retains its cursor while live buyer orders
  assert.equal(result.persisted,1);
  assert.equal(result.mayBroadcast,false);
 });
+
+test("V4 observation scopes live and historical requests without touching V3",async()=>{
+ const calls=[];
+ const result=await reconcileMainnetOnce({url,anonKey,token,chainVersion:"v4-mainnet",cursor:"1234567890",
+  fetcher:async(endpoint,opts)=>{
+   const body=JSON.parse(opts.body);calls.push(body);
+   assert.equal(opts.headers["x-v3-reconcile-token"],token);
+   assert.equal(body.chain_version,"v4-mainnet");
+   return {ok:true,json:async()=>endpoint.endsWith("/admin-index-v3-mainnet-orders")?
+    {success:true,scanned:1,inserted:1,receipts:1,pageLimited:false,pendingBacklog:false,nextEndLt:null,maySign:false,mayBroadcast:false}:
+    {success:true,scanned:1,found:1,persisted:1,maySign:false,mayBroadcast:false}};
+  }
+ });
+ assert.deepEqual(calls,[{mode:"scan",chain_version:"v4-mainnet"},{mode:"index",chain_version:"v4-mainnet"},{mode:"index",end_lt:"1234567890",chain_version:"v4-mainnet"}]);
+ assert.equal(result.ordersCreated,2);
+ assert.equal(result.mayBroadcast,false);
+ await assert.rejects(reconcileMainnetOnce({url,anonKey,token,chainVersion:"v4-testnet",fetcher:async()=>{throw Error("Unexpected request");}}),/Invalid Mainnet observer version/);
+});
