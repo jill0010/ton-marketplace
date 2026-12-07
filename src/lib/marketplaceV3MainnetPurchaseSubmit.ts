@@ -129,3 +129,27 @@ export function buildMarketplaceV3MainnetWalletRequest(input: {
     }],
   };
 }
+
+// V4 keeps the same on-chain buy opcode/schema, but a V3 intent can never
+// become a V4 wallet envelope. Only an explicitly authorized V4 intent can
+// prepare one; this pure function never sends a wallet transaction.
+export function buildMarketplaceV4MainnetWalletRequest(input:{
+  intent:Record<string,unknown>;
+  marketplaceAddress:string; productId:bigint; priceNano:bigint;
+  buyerAddress:string; walletChain:string; nowSeconds:number;
+}){
+  const {intent,marketplaceAddress,productId,priceNano,buyerAddress,walletChain,nowSeconds}=input;
+  if(intent.success!==true||intent.chain_version!=="v4-mainnet"||intent.network!=="mainnet"||
+     intent.checkout_enabled!==true||intent.maySign!==false||intent.mayBroadcast!==false||
+     typeof intent.intent_id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(intent.intent_id)||
+     intent.marketplace_raw!==Address.parse(marketplaceAddress).toRawString().toLowerCase()||
+     intent.product_id!==productId.toString()||
+     intent.buyer_wallet_raw!==Address.parse(buyerAddress).toRawString().toLowerCase()||
+     intent.price_nano!==priceNano.toString()||intent.reserve_nano!=="200000000"||
+     typeof intent.query_id!=="string"||!/^[1-9][0-9]{0,19}$/.test(intent.query_id)||
+     typeof intent.deadline_seconds!=="number")throw Error("V4 wallet payment intent not authorized");
+  const quote=prepareMarketplaceV3MainnetQuote({marketplaceAddress,productId,priceNano,
+    queryId:BigInt(intent.query_id),deadlineSeconds:intent.deadline_seconds,nowSeconds});
+  return buildMarketplaceV3MainnetWalletRequest({quote,expectedMarketplaceAddress:marketplaceAddress,
+    buyerAddress,walletChain,nowSeconds});
+}

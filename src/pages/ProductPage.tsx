@@ -6,7 +6,7 @@ import { preflightMarketplaceV3TestnetPurchase } from "../lib/marketplaceV3Prefl
 import { buildMarketplaceV3TestnetWalletRequest } from "../lib/marketplaceV3TestnetPurchaseSubmit"
 import { readV3MainnetProductOrder } from "../lib/marketplaceV3MainnetReadonly"
 import { readMarketplaceV3MainnetGetter, readV3MainnetMarketplaceEscrow, readV3MainnetNftOwner } from "../lib/marketplaceV3MainnetListing"
-import { buildMarketplaceV3MainnetWalletRequest, prepareMarketplaceV3MainnetQuote } from "../lib/marketplaceV3MainnetPurchaseSubmit"
+import { buildMarketplaceV3MainnetWalletRequest, prepareMarketplaceV3MainnetQuote, buildMarketplaceV4MainnetWalletRequest } from "../lib/marketplaceV3MainnetPurchaseSubmit"
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react"
 import { useNavigate, useParams } from "react-router-dom"
 import { getListedProductById, invalidateListedProductsCache } from "../services/products"
@@ -948,6 +948,108 @@ export function ProductPage() {
     } finally { setV3MainnetQuoteBusy(false) }
   }
 
+  function v4PurchaseIdentity() {
+    const meta=product?.productMetadata
+    if(!product||meta?.chain_version!=="v4-mainnet"||product.deliveryMode!=="escrow"||
+       typeof meta.v4_mainnet_product_id!=="string"||!/^[1-9][0-9]{0,19}$/.test(meta.v4_mainnet_product_id)||
+       meta.v4_mainnet_product_id!==product.marketplaceProductId||
+       BigInt(meta.v4_mainnet_product_id)>0xffff_ffff_ffff_ffffn||
+       typeof meta.v4_mainnet_marketplace_address!=="string"||!product.marketplaceContractAddress||
+       !Address.parse(meta.v4_mainnet_marketplace_address).equals(Address.parse(product.marketplaceContractAddress)))return null
+    const marketplace=Address.parseFriendly(meta.v4_mainnet_marketplace_address)
+    if(marketplace.isTestOnly||marketplace.address.workChain!==0)return null
+    return {productId:meta.v4_mainnet_product_id,marketplace:meta.v4_mainnet_marketplace_address,
+      raw:marketplace.address.toRawString(),uuid:product.id,price:toNano(product.priceTonExact)}
+  }
+
+  async function readV4OrderStatus() {
+    if(!isV4Listing||!product||v3MainnetOrderInFlight.current)return
+    const wallet=tonConnectUI.wallet
+    if(!wallet||wallet.account.chain!=="-239"||isSeller)return
+    const epoch=v3ObservationEpoch.current
+    v3MainnetOrderInFlight.current=true
+    try {
+      const identity=v4PurchaseIdentity()
+      if(!identity)return
+      const buyer=Address.parse(wallet.account.address).toRawString()
+      const {data,error}=await supabase.functions.invoke("marketplace-v3-mainnet-order-status",{body:{
+        product_id:identity.productId,marketplace_address:identity.marketplace,buyer_address:buyer}})
+      if(epoch!==v3ObservationEpoch.current)return
+      if(error||data?.success!==true||data.network!=="mainnet"||data.maySign!==false||data.mayBroadcast!==false)
+        throw Error("V4 order status unavailable")
+      if(data.found===false){
+        setV3MainnetOrderMessage(t("No indexed order for this wallet yet. If you paid, do not pay again.","当前钱包尚无已索引订单。若已付款，请勿重复付款。"))
+        return
+      }
+      if(data.found!==true||data.product_id!==identity.productId||typeof data.completed!=="boolean")
+        throw Error("V4 order identity mismatch")
+      const completed=data.payment_state==="finalized"&&data.nft_delivery_state==="finalized"&&data.reserve_state==="refunded"&&data.settlement_state==="finalized"
+      if(data.completed!==completed)throw Error("V4 order finality mismatch")
+      setV3MainnetOrderMessage(completed?t("Order completed","订单已完成"):
+        t("Order observed; delivery and settlement confirmation pending.","订单已记录，等待交付及结算确认。"))
+      setV3MainnetOrderWatching(!completed)
+    }catch{
+      if(epoch===v3ObservationEpoch.current)setV3MainnetOrderMessage(t("V4 order status unavailable. Do not repeat a payment.","V4 订单状态暂不可查询，请勿重复付款。"))
+    }finally{v3MainnetOrderInFlight.current=false}
+  }
+
+  async function submitV4MainnetPurchase() {
+    if(!isV4Listing||!product||product.status!=="listed"||isSeller||v3PurchaseBusyRef.current)return
+    // Current server responses explicitly keep checkout_enabled=false.
+    // The complete wallet path is staged but cannot open until the production
+    // settlement service is ready and the server changes that authorization.
+    const wallet=tonConnectUI.wallet
+    if(!wallet){await tonConnectUI.openModal();return}
+    if(wallet.account.chain!=="-239")return
+    const epoch=v3ObservationEpoch.current
+    v3PurchaseBusyRef.current=true
+    setV3MainnetQuoteBusy(true)
+    try{
+      const identity=v4PurchaseIdentity()
+      if(!identity||!product.sellerWalletRaw)throw Error("Invalid V4 catalog binding")
+      const buyer=Address.parse(wallet.account.address).toRawString()
+      if(Address.parse(buyer).equals(Address.parse(product.sellerWalletRaw)))throw Error("Seller cannot buy own listing")
+      const key=["v4-mainnet-purchase-attempt-v1",identity.raw,identity.productId,buyer].join(":")
+      if(localStorage.getItem(key)!==null){
+        setV3MainnetOrderWatching(true)
+        await readV4OrderStatus()
+        return
+      }
+      await ensureAnonymousSession()
+      const {data:intent,error}=await anonymousSupabase.functions.invoke("marketplace-v3-mainnet-purchase-intent",{body:{
+        chain_version:"v4-mainnet",product_uuid:identity.uuid,product_id:identity.productId,
+        marketplace_address:identity.marketplace,buyer_address:buyer,price_nano:identity.price.toString()
+      }})
+      if(error||!intent)throw Error("V4 checkout unavailable")
+      const request=buildMarketplaceV4MainnetWalletRequest({intent,marketplaceAddress:identity.marketplace,
+        productId:BigInt(identity.productId),priceNano:identity.price,buyerAddress:buyer,walletChain:wallet.account.chain,
+        nowSeconds:Math.floor(Date.now()/1000)})
+      const current=tonConnectUI.wallet
+      if(epoch!==v3ObservationEpoch.current||current?.account.chain!=="-239"||
+         !Address.parse(current.account.address).equals(Address.parse(buyer))||
+         localStorage.getItem(key)!==null||Math.floor(Date.now()/1000)+15>=request.validUntil)
+        throw Error("V4 listing or wallet changed")
+      localStorage.setItem(key,JSON.stringify({intentId:intent.intent_id,queryId:intent.query_id,createdAt:new Date().toISOString()}))
+      setV3MainnetOrderWatching(true)
+      setV3MainnetQuoteMessage(t("Confirm in your wallet. Do not pay twice.","请在钱包确认，请勿重复付款。"))
+      // No retry, even if the wallet acknowledgement is lost.
+      void tonConnectUI.sendTransaction(request,{modals:[],notifications:["before"]}).catch(()=>{
+        if(epoch===v3ObservationEpoch.current)setV3MainnetQuoteMessage(t("Wallet response unavailable; do not pay again.","钱包回执未返回，请勿重复付款。"))
+      })
+      void readV4OrderStatus()
+    }catch{
+      if(epoch===v3ObservationEpoch.current)setV3MainnetQuoteMessage(t("V4 payment is not available. No new payment was requested.","V4 付款尚不可用，未请求新付款。"))
+    }finally{v3PurchaseBusyRef.current=false;setV3MainnetQuoteBusy(false)}
+  }
+
+  useEffect(()=>{
+    if(!isV4Listing||!product||!walletAddress||isSeller)return
+    const refresh=()=>{if(!document.hidden)void readV4OrderStatus()}
+    refresh()
+    const timer=window.setInterval(refresh,15000)
+    return ()=>window.clearInterval(timer)
+  },[isV4Listing,product?.id,product?.status,walletAddress,isSeller,tonConnectUI.wallet?.account.chain])
+
   function pendingMainnetPurchaseKey() {
     if (isV4Listing) return null
     const wallet = tonConnectUI.wallet
@@ -1738,6 +1840,8 @@ export function ProductPage() {
         <section className="space-y-3">
           {product.status==="listed"&&!isSeller&&<button type="button" onClick={()=>void previewV4MainnetPurchase()} disabled={v3MainnetQuoteBusy} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{v3MainnetQuoteBusy?t("Checking…","正在核验…"):t("Check V4 purchase quote","查询 V4 购买报价")}</button>}
           <p role="status" className="text-xs text-zinc-400">{isSeller?t("V4 seller delisting is not yet enabled.","V4 卖家下架尚未开放。"):t("V4 payment and settlement are not yet enabled.","V4 付款及结算尚未开放。")}</p>
+          {product.status==="listed"&&!isSeller&&<button type="button" onClick={()=>void submitV4MainnetPurchase()} disabled={true} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{t("Buy","购买")}</button>}
+          {v3MainnetOrderMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetOrderMessage}</p>}
           {v3MainnetQuoteMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetQuoteMessage}</p>}
         </section>
       ) : product.deliveryMode === "manual" ? (

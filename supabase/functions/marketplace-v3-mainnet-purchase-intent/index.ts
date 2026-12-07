@@ -271,7 +271,7 @@ Deno.serve(async(req:Request)=>{
    if(error?.code==="23505")continue;
    if(error||!data)throw Error("Unable to persist Mainnet purchase intent");
    return reply(origin,200,{success:true,network:"mainnet",...(v4?{chain_version:"v4-mainnet",checkout_enabled:false}:{}),intent_id:data.id,
-    product_id:productId,marketplace_raw:MAINNET.toRawString().toLowerCase(),
+    product_id:productId,marketplace_raw:marketplace.toRawString().toLowerCase(),
     buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
     query_id:queryId,deadline_seconds:deadline,maySign:false,mayBroadcast:false});
   }

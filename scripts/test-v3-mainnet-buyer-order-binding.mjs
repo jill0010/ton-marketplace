@@ -382,3 +382,16 @@ test("V4 catalog listings never enter V3 or manual checkout and quote cannot aut
  assert.ok(quote.includes("checkout_enabled:false,maySign:false,mayBroadcast:false"));
  assert.ok(!quote.includes("sendTransaction")&&!quote.includes(".insert("));
 });
+
+test("V4 checkout uses scoped server intent and durable attempt before opening wallet",()=>{
+ const page=readFileSync(new URL("../src/pages/ProductPage.tsx",import.meta.url),"utf8");
+ const lib=readFileSync(new URL("../src/lib/marketplaceV3MainnetPurchaseSubmit.ts",import.meta.url),"utf8");
+ const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",import.meta.url),"utf8");
+ const submit=page.slice(page.indexOf("async function submitV4MainnetPurchase"),page.indexOf("function pendingMainnetPurchaseKey"));
+ assert.ok(submit.includes('chain_version:"v4-mainnet"'));
+ assert.ok(submit.indexOf("localStorage.setItem(key")<submit.indexOf("tonConnectUI.sendTransaction(request"));
+ assert.match(lib,/intent\.checkout_enabled!==true/);
+ assert.match(intent,/product_id:productId,marketplace_raw:marketplace\.toRawString\(\)\.toLowerCase\(\)/);
+ assert.doesNotMatch(intent,/product_id:productId,marketplace_raw:MAINNET/);
+ assert.match(page,/onClick=\{\(\)=>void submitV4MainnetPurchase\(\)\} disabled=\{true\}/);
+});
