@@ -59,7 +59,7 @@ BEGIN
   END;
   IF NOT public.mainnet_v4_finalize_verified_completed_order(oid,market,st,receipts,snap,treasury,repeat('4',64)) THEN RAISE EXCEPTION 'V4 finalization failed'; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.marketplace_v4_mainnet_finalized_fees WHERE order_id=oid AND fee_bps=rate AND platform_fee_nano=fee) THEN RAISE EXCEPTION 'Immutable fee missing'; END IF;
-  IF (SELECT count(*) FROM public.marketplace_v3_mainnet_receipts WHERE order_id=oid AND evidence_kind='platform_payout')<>CASE WHEN fee=0 THEN 0 ELSE 1 END THEN RAISE EXCEPTION 'Incorrect platform receipt count'; END IF;
+  IF (SELECT count(*) FROM public.marketplace_v3_mainnet_receipts WHERE order_id=oid AND evidence_kind='platform_payout')<>(CASE WHEN fee=0 THEN 0 ELSE 1 END) THEN RAISE EXCEPTION 'Incorrect platform receipt count'; END IF;
   previous_hash:=st;previous_market:=market;previous_id:=i::text;
  END LOOP;
  IF NOT EXISTS(SELECT 1 FROM public.mainnet_s09_settlement_attempts WHERE order_id='1' AND statement_hash=repeat('1',64)) THEN RAISE EXCEPTION 'Legacy attempt lost'; END IF;
