@@ -7,6 +7,7 @@ on:
       - master
       - architecture/unified-trading-v1
       - feature/reserve-refund-v3-audit
+      - feature/v4-unified
     paths:
       - "contracts/**"
       - "supabase/functions/publish-nft-product/**"
@@ -311,6 +312,18 @@ jobs:
           done
           cat manifest-1.txt
           { echo '## V4 Mainnet recovery candidate (offline, not released)'; echo "Source: $GITHUB_SHA"; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build and test unified V4 sale policy with custody-first recovery (emulator only)
+        if: github.ref == 'refs/heads/feature/v4-unified'
+        run: |
+          set -euo pipefail
+          CANDIDATE="$(mktemp -d)"
+          trap 'rm -rf "$CANDIDATE"' EXIT
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --unified-preview
+          cd "$CANDIDATE"
+          test ! -d scripts
+          acton build
+          acton test --backtrace full
 
       - name: Build and test isolated single-approval listing candidate (emulator only)
         shell: bash

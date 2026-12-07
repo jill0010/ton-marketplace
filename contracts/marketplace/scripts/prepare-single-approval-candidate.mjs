@@ -3,11 +3,13 @@
 import {cpSync,existsSync,mkdirSync,readFileSync,readdirSync,realpathSync,writeFileSync,rmSync} from "node:fs";
 import {resolve,sep,join} from "node:path";
 import {fileURLToPath} from "node:url";
+import {integrateSalePolicy} from "./merge-v4-sale-policy.mjs";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const dest=resolve(process.argv[2]??"");
 const productionDeploy=process.argv[3]==="--production-deploy";
 const productionCandidate=process.argv[3]==="--production-candidate"||productionDeploy;
-const recoveryPreview=process.argv[3]==="--recovery-preview"||productionCandidate;
+const unifiedPreview=process.argv[3]==="--unified-preview";
+const recoveryPreview=process.argv[3]==="--recovery-preview"||productionCandidate||unifiedPreview;
 if(process.argv.length>4||(process.argv.length===4&&!recoveryPreview))throw Error("Unknown candidate mode");
 if(!process.argv[2]||!existsSync(dest)||readdirSync(dest).length!==0||realpathSync(dest).startsWith(realpathSync(root)+sep)||realpathSync(dest)===realpathSync(root))throw Error("Provide an empty directory outside the contract project");
 const read=p=>readFileSync(join(root,p),"utf8");
@@ -165,4 +167,8 @@ if(recoveryPreview){
  }
 }
 
+if(unifiedPreview){
+ integrateSalePolicy(dest);
+ console.log("UNIFIED V4 emulator only; existing deployment manifests must not be reused.");
+}
 console.log("Isolated candidate generated; no transaction was sent. Release remains disabled.");
