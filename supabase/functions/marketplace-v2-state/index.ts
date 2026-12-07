@@ -332,7 +332,17 @@ function isS09AcceptanceListing(body: Record<string, unknown>): boolean {
 }
 
 // The public listing API MUST never fall back to a legacy V2 address.
-function listingConfiguration(body: Record<string, unknown>) {
+async function listingConfiguration(body: Record<string, unknown>) {
+  if (body.chain_version === "v4") {
+    if (Deno.env.get("V4_LISTING_RELEASE_APPROVED") !== "true" || Deno.env.get("V4_CUSTOMER_PURCHASE_RELEASE_APPROVED") !== "true" || Deno.env.get("V4_SETTLEMENT_RELEASE_APPROVED") !== "true") throw Error("V4 coordinated listing release is closed");
+    const m=Address.parse(v4Market()),e=Address.parse(Deno.env.get("V4_MAINNET_ESCROW_ADDRESS")??"");
+    if (e.workChain!==0||e.equals(m)||e.equals(V3_MAINNET_MARKETPLACE)||e.equals(V3_MAINNET_ESCROW)) throw Error("Invalid V4 escrow binding");
+    const marketplace=m.toRawString(),escrow=e.toRawString();
+    const [mv,ev,me,em]=await Promise.all([runGetMethod(marketplace,"listingLifecycleVersionV4"),runGetMethod(escrow,"listingLifecycleVersionV4"),readV4AddressGetter(marketplace,"escrowV2"),readV4AddressGetter(escrow,"marketplace")]);
+    if(mv!==4n||ev!==4n||!me.equals(e)||!em.equals(m))throw Error("V4 mutual contract binding mismatch");
+    return {marketplace,escrow,enabled:true};
+  }
+  if (body.chain_version !== undefined && body.chain_version !== "v3") throw Error("Unsupported listing version");
   const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
   if (!configured || !Address.parse(configured).equals(V3_MAINNET_MARKETPLACE)) {
     throw new Error("S09 V3 Mainnet Marketplace binding is missing or mismatched");
@@ -604,7 +614,7 @@ Deno.serve(async (request: Request) => {
     if (body.action === "seller-listing-v4") return await sellerV4State(body);
 
     if (body.action === "next-listing-ids") {
-      const config = listingConfiguration(body);
+      const config = await listingConfiguration(body);
       const { marketplace, escrow } = config;
       const [
         nextProductId,
@@ -636,12 +646,12 @@ Deno.serve(async (request: Request) => {
         escrow_configured: escrowConfigured === -1n,
         treasury_configured: treasuryConfigured === -1n,
         listing_enabled: config.enabled && escrowConfigured === -1n && treasuryConfigured === -1n && coordinatorConfigured === -1n,
-        chain_version: "v3-mainnet",
+        chain_version: body.chain_version === "v4" ? "v4-mainnet" : "v3-mainnet",
       });
     }
 
     if (body.action === "escrow-registration") {
-      const config = listingConfiguration(body);
+      const config = await listingConfiguration(body);
       const { escrow } = config;
       if (
         typeof body.query_id !== "string" ||
@@ -662,7 +672,7 @@ Deno.serve(async (request: Request) => {
       );
 
       if (escrowId === 0n) {
-        return jsonResponse({ success: true, registered: false, escrow_id: "0", listing_enabled: config.enabled });
+        return jsonResponse({ success: true, registered: false, escrow_id: "0", listing_enabled: config.enabled, chain_version: body.chain_version === "v4" ? "v4-mainnet" : "v3-mainnet" });
       }
 
       const recordCell = await runGetMethodCell(
@@ -711,6 +721,7 @@ Deno.serve(async (request: Request) => {
         record_matches: matches,
         escrow_id: escrowId.toString(),
         record_status: record.status,
+        chain_version: body.chain_version === "v4" ? "v4-mainnet" : "v3-mainnet",
         listing_enabled: config.enabled,
       });
     }
