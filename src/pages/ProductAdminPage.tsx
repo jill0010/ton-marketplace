@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { GramTokenMark } from "../components/GramTokenMark";
+import {SALE_DURATION_OPTIONS,saleDurationSeconds} from "../../supabase/functions/_shared/marketplace-v4-sale-terms.ts";
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78";
 
@@ -88,6 +89,8 @@ function parseIdentifier(value: string) {
 export function ProductAdminPage() {
   const [identifier, setIdentifier] = useState("");
   const [price, setPrice] = useState("");
+  const [saleDuration,setSaleDuration]=useState(0);
+  const [batchDuration,setBatchDuration]=useState(0);
   const [resolved, setResolved] = useState<ResolvedNft | null>(null);
   const [resolving, setResolving] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -189,6 +192,7 @@ export function ProductAdminPage() {
               animated_url: nft.animated_url ?? null,
               attributes: nft.attributes ?? {},
               ...(nft.metadata ?? {}),
+              admin_sale_cycle_seconds: saleDurationSeconds(batchDuration),
             },
           });
           if (insertError) throw new Error("数据库写入失败：" + insertError.message);
@@ -401,7 +405,10 @@ export function ProductAdminPage() {
         nft_item_address: resolved.address,
         collection_address: resolved.collection_address,
         item_index: resolved.item_index,
-        product_metadata: { source: resolved.source, telegram_url: resolved.telegram_url ?? null, animated_url: resolved.animated_url ?? null, attributes: resolved.attributes ?? {}, ...(resolved.metadata ?? {}) },
+        listing_kind: "fixed_price",
+        auction_ends_at: null,
+        minimum_bid: null,
+        product_metadata: { source: resolved.source, telegram_url: resolved.telegram_url ?? null, animated_url: resolved.animated_url ?? null, attributes: resolved.attributes ?? {}, ...(resolved.metadata ?? {}), admin_sale_cycle_seconds:saleDurationSeconds(saleDuration) },
       });
       if (insertError) throw new Error(`发布失败：${insertError.message}`);
 
@@ -446,6 +453,11 @@ export function ProductAdminPage() {
           <p className="mt-1 text-sm leading-6 text-zinc-400">下载 CSV 模板（Excel 可打开），填写用户名、+888 号码、售价和币种，再上传文件。系统逐行调用 NFT 链上核验并写入商品数据库。</p>
           <p className="mt-2 text-xs leading-5 text-amber-200/90">填写规则：enabled 填 true 才会处理；currency 填 TON 或 GRAM。当前仅支持固定售价出售，不处理拍卖。标识暂支持 @用户名和 +888 号码。</p>
         </div>
+        <label className="block space-y-2 text-sm text-zinc-300">
+          <span>批量商品出售周期（到期自动续期）</span>
+          <select value={batchDuration} disabled={batchRunning} onChange={e=>setBatchDuration(saleDurationSeconds(Number(e.target.value)))} className="w-full rounded-xl border border-white/15 bg-zinc-900 px-4 py-3 text-white">{SALE_DURATION_OPTIONS.map(o=><option key={o.seconds} value={o.seconds}>{o.zh}</option>)}</select>
+          <span className="block text-xs text-zinc-400">本次批量发布统一采用该周期，已售出或下架后不会自动恢复。</span>
+        </label>
         <button type="button" onClick={downloadBatchTemplate} className="rounded-full border border-sky-300/40 px-4 py-2 text-sm font-semibold text-sky-200 hover:bg-sky-300/10">下载 Export 模板（CSV / Excel 可打开）</button>
         <label className="block space-y-2 text-sm text-zinc-300">
           <span>上传填写完成的 CSV 文件（最多 200 行 / 2 MB）</span>
@@ -529,6 +541,11 @@ export function ProductAdminPage() {
           />
         </div>
 
+        <label className="block space-y-2 text-sm text-zinc-300">
+          <span>出售周期（管理员商品自动续期）</span>
+          <select value={saleDuration} disabled={resolving||publishing} onChange={e=>setSaleDuration(saleDurationSeconds(Number(e.target.value)))} className="w-full rounded-xl border border-white/15 bg-zinc-900 px-4 py-3 text-white">{SALE_DURATION_OPTIONS.map(o=><option key={o.seconds} value={o.seconds}>{o.zh}</option>)}</select>
+          <span className="block text-xs text-zinc-400">每个周期结束后自动开始下一周期，持续出售，直到成交或手动下架。</span>
+        </label>
         <button
           type="button"
           onClick={() => void publishManualListing()}

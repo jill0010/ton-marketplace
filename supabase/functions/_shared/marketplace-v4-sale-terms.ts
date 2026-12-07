@@ -32,3 +32,34 @@ export function assertUnifiedOriginalReceipt(s:ReceiptSlice,expected:{itemIndex:
  s.loadUint(32)!==terms.expiresAt||s.loadUintBig(64)!==BigInt(terms.anchorMicros))throw Error("Original unified listing receipt mismatch");
  s.endParse();
 }
+
+ // Shared fixed-price and future auction duration policy.
+export const SALE_DURATION_OPTIONS=[
+ {seconds:0,en:"Indefinite",zh:"永久出售"},
+ {seconds:15552000,en:"180 days",zh:"180 天"},
+ {seconds:2592000,en:"30 days",zh:"30 天"},
+ {seconds:604800,en:"7 days",zh:"7 天"},
+ {seconds:86400,en:"24 hours",zh:"24 小时"},
+ {seconds:600,en:"10 minutes",zh:"10 分钟"},
+] as const;
+export function saleDurationSeconds(value:unknown):number{
+ if(typeof value!=="number"||!SALE_DURATION_OPTIONS.some(x=>x.seconds===value))throw Error("Unsupported sale duration");
+ return value;
+}
+export function saleExpiryFromDuration(seconds:number,nowSeconds:number):number{
+ const duration=saleDurationSeconds(seconds);
+ if(!Number.isSafeInteger(nowSeconds)||nowSeconds<0||nowSeconds>0xffffffff-duration)throw Error("Invalid sale start time");
+ return duration===0?0:nowSeconds+duration;
+}
+// Only administrator-created manual fixed-price listings use this policy.
+// The immutable database creation time anchors consecutive cycles; no job
+// writes status='listed', no timer changes availability or custody.
+export function manualSaleCycleEnd(product:{status:string;deliveryMode:string;listingMode?:string;createdAt:string;productMetadata?:Record<string,unknown>},nowMs:number):number|null{
+ if(product.status!=="listed"||product.deliveryMode!=="manual"||product.listingMode!=="sale"||!Number.isFinite(nowMs))return null;
+ const seconds=product.productMetadata?.admin_sale_cycle_seconds;
+ if(typeof seconds!=="number"||seconds===0||!SALE_DURATION_OPTIONS.some(x=>x.seconds===seconds))return null;
+ const start=Date.parse(product.createdAt),cycle=seconds*1000;
+ if(!Number.isFinite(start)||nowMs<start)return null;
+ const end=start+(Math.floor((nowMs-start)/cycle)+1)*cycle;
+ return Number.isSafeInteger(end)?end:null;
+}

@@ -8,7 +8,7 @@ import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
 import { GramTokenMark } from "../components/GramTokenMark"
 import {getV4MainnetBinding} from "../../supabase/functions/_shared/marketplace-v4-release.ts"
-import {usdtMicros,quoteAnchorNano,nanoToTon,type UnifiedSaleTerms} from "../../supabase/functions/_shared/marketplace-v4-sale-terms.ts"
+import {usdtMicros,quoteAnchorNano,nanoToTon,SALE_DURATION_OPTIONS,saleExpiryFromDuration,type UnifiedSaleTerms} from "../../supabase/functions/_shared/marketplace-v4-sale-terms.ts"
 import { invalidateListedProductsCache } from "../services/products"
 
 type AssetType = "username" | "phone_number" | "gift"
@@ -292,7 +292,7 @@ export function AssetsPage() {
       setNotice(t("Connect a TON Mainnet wallet before publishing.", "请先连接 TON 主网钱包后再上架。"))
       return
     }
-    const terms=unifiedEnabled&&registeredPrice===null?{expiresAt:duration==="0"?0:Math.floor(Date.now()/1000)+Number(duration),anchorMicros:denomination==="USDT"?usdtMicros(salePrice):"0"}:undefined
+    const terms=unifiedEnabled&&registeredPrice===null?{expiresAt:saleExpiryFromDuration(Number(duration),Math.floor(Date.now()/1000)),anchorMicros:denomination==="USDT"?usdtMicros(salePrice):"0"}:undefined
     void beginListing(selected, tonPrice.trim(), wallet.account.address,terms)
   }
 
@@ -469,7 +469,7 @@ export function AssetsPage() {
               <form className="mt-8" onSubmit={(event) => { event.preventDefault(); submitListingIntent() }}>
                 {unifiedEnabled&&registeredPrice===null&&<div className="mb-4 space-y-3">
                   <label className="block text-sm text-white">{t("Pricing currency","定价方式")}<select value={denomination} onChange={e=>{setDenomination(e.target.value==="USDT"?"USDT":"TON");setSalePrice("");setRate(null)}} className="mt-1 w-full rounded-lg bg-[#262e36] p-3 text-white"><option value="TON">TON</option><option value="USDT">{t("USDT anchor","锚定 USDT")}</option></select></label>
-                  <label className="block text-sm text-white">{t("Sale duration","出售期限")}<select value={duration} onChange={e=>setDuration(e.target.value)} className="mt-1 w-full rounded-lg bg-[#262e36] p-3 text-white"><option value="0">{t("Indefinite","永久")}</option><option value="86400">{t("24 hours","24 小时")}</option><option value="259200">{t("3 days","3 天")}</option><option value="604800">{t("7 days","7 天")}</option><option value="2592000">{t("30 days","30 天")}</option></select></label>
+                  <label className="block text-sm text-white">{t("Sale duration","出售期限")}<select value={duration} onChange={e=>setDuration(e.target.value)} className="mt-1 w-full rounded-lg bg-[#262e36] p-3 text-white">{SALE_DURATION_OPTIONS.map(o=><option key={o.seconds} value={String(o.seconds)}>{t(o.en,o.zh)}</option>)}</select></label>
                   {denomination==="USDT"&&<p className="text-sm text-zinc-300">{tonPrice?tonPrice+" TON":t("Waiting for live on-chain rate","等待有效链上汇率")}</p>}
                 </div>}
                 <label htmlFor="asset-sale-price" className="mb-2 block px-2 text-sm font-semibold text-white">{t("Sell price", "出售价格")}</label>

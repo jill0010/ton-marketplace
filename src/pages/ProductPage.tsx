@@ -14,6 +14,7 @@ import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
 import { GramTokenMark } from "../components/GramTokenMark"
+import {AdminSaleCountdown} from "../components/AdminSaleCountdown"
 import { GiftDetailMedia, giftAnimationUrl } from "../components/GiftDetailMedia"
 import { useGiftPublicDetails } from "../hooks/useGiftPublicDetails"
 import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase"
@@ -1829,6 +1830,7 @@ export function ProductPage() {
             </>
           )}
 
+      <AdminSaleCountdown product={product}/>
       {product.status === "sold" && (
         <p role="status" className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100">
           {t("Sold — new purchases are closed. Existing buyer order details remain available below.",
