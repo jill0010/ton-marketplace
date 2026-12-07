@@ -76,7 +76,8 @@ fun main() {
         println("V4_COLLECTION_STAGE_SUBMITTED: {}", stage!);
         return;
     }
-    val seller = scripts.wallet("seller");
+    // Existing successful Testnet purchase uses this Treasury wallet alias and BIP39 scheme.
+    val seller = scripts.wallet("treasury");
     assert (seller.address == expectedSeller) throw 976;
     println("V4_SELLER_WALLET_MATCHED: {}", stage!);
     val queryId = env<int>("V4_TESTNET_TRANSFER_QUERY");

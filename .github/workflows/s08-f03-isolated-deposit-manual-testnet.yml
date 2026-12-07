@@ -9,7 +9,7 @@ on:
         default: v4
         required: true
       approve_v4_collection_setup:
-        description: 'V4 only: authorize three Testnet collection setup transactions (0.05 TON each) before the one seller NFT transfer.'
+        description: 'V4 collection setup already confirmed in run 47795728286. Leave UNCHECKED to resume stage 4 only.'
         type: boolean
         default: false
         required: true
@@ -125,7 +125,7 @@ jobs:
           echo 'No purchase, settlement or mainnet authorized. S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
 
   list-v4-testnet-only:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version == 'v4' && inputs.approve_v4_collection_setup == true && inputs.approve_one_nft_deposit == true && inputs.acknowledge_no_retry == true && inputs.confirm_no_purchase_or_mainnet == true && github.run_attempt == 1 && github.ref == 'refs/heads/main' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version == 'v4' && inputs.approve_v4_collection_setup == false && inputs.approve_one_nft_deposit == true && inputs.acknowledge_no_retry == true && inputs.confirm_no_purchase_or_mainnet == true && github.run_attempt == 1 && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     environment: testnet
@@ -133,7 +133,6 @@ jobs:
       run:
         working-directory: contracts/marketplace
     env:
-      DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
       TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
       V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
       PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
@@ -172,10 +171,9 @@ jobs:
           test "$GITHUB_REF" = 'refs/heads/main'
           test "$V4_F03_NETWORK_GLOBAL_ID" = '-3'
           test "$V4_TESTNET_CANDIDATE_NONCE" = '20261207'
-          test -n "$DEPLOYER_MNEMONIC" || { echo "::error::TESTNET_DEPLOYER_MNEMONIC missing"; exit 1; }
           test -n "$TONCENTER_API_KEY" || { echo "::error::TONCENTER_TESTNET_API_KEY missing"; exit 1; }
           test -n "$SELLER_MNEMONIC" || { echo "::error::Missing Testnet seller wallet"; exit 1; }
-          echo 'V4 testnet collection setup and one seller NFT transfer approved.'
+          echo 'V4 stage 4 only: one seller NFT transfer approved; completed collection configuration will not be repeated.'
 
       - name: Install locked verification dependencies
         working-directory: .
@@ -229,81 +227,55 @@ jobs:
           print('PASS: pinned addresses and code hashes from fresh offline StateInit derivation.')
           PY
 
-      - name: Verify deployed candidate and first collection stage
+      - name: Verify deployed candidate and completed collection configuration
         run: |
           node scripts/v4-testnet-deployment-preflight.mjs coordinator after
-          node scripts/v4-testnet-collection-preflight.mjs 1
+          node scripts/v4-testnet-collection-preflight.mjs 4
 
-      - name: Configure fixture collection then perform exactly one seller NFT transfer
+      - name: Resume only stage 4 with existing BIP39 Treasury seller
         shell: bash
         run: |
           set -euo pipefail
           cd "$V4_CANDIDATE_DIR"
           umask 077
           trap 'rm -f wallets.toml' EXIT
-          # Print only non-secret, fixed checkpoints and numeric error codes.
-          # GitHub's secret masking is not relied on for arbitrary wallet logs.
-          report_failure() {
-            local logfile="$1"
-            grep -E '^V4_(PREFLIGHT_[A-Z_]+_OK|READONLY_PREFLIGHT_PASSED|ADMIN_WALLET_MATCHED|SELLER_WALLET_MATCHED): [1-4]$' "$logfile" || true
-            grep -Eio '(exit code|exit_code|exception code|throw|error code)[[:space:]:=]+-?[0-9]+' "$logfile" | sort -u || true
-            if grep -Fq 'Cannot compile script' "$logfile"; then
-              echo 'V4 script compilation failed.'
-            elif grep -Eiq 'wallet.*(not found|invalid|configuration|missing)' "$logfile"; then
-              echo 'V4 wallet configuration could not be loaded or validated.'
-            elif grep -Eiq 'RPC|liteserver|timeout|connection' "$logfile"; then
-              echo 'V4 script reported a network/RPC error.'
-            fi
-          }
-          for stage in 1 2 3 4; do
-            node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-deployment-preflight.mjs" coordinator after
-            node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-collection-preflight.mjs" "$stage"
-            export V4_TESTNET_LISTING_STAGE="$stage"
-            # First execute the same live getters with wallet access disabled.
-            # Use only the signer needed for the current stage.
-            rm -f wallets.toml
-            if [ "$stage" -lt 4 ]; then
-              cat > wallets.toml <<'WALLETS'
-          [wallets.deployer]
+          node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-deployment-preflight.mjs" coordinator after
+          node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-collection-preflight.mjs" 4
+          export V4_TESTNET_LISTING_STAGE=4
+          # Exact previously used Treasury wallet configuration. No owner
+          # signing key and no collection setup commands are available here.
+          cat > wallets.toml <<'WALLETS'
+          [wallets.treasury]
           kind = "v5r1"
           workchain = 0
-          keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
-          WALLETS
-            else
-              cat > wallets.toml <<'WALLETS'
-          [wallets.seller]
-          kind = "v5r1"
-          workchain = 0
+          mnemonic-scheme = "bip39"
           keys = { mnemonic-env = "SELLER_MNEMONIC" }
           WALLETS
-            fi
-            if ! V4_TESTNET_PREFLIGHT_ONLY=true acton script scripts/v4-list-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-preflight-$stage.log" 2>&1; then
-              report_failure "$RUNNER_TEMP/v4-preflight-$stage.log"
-              echo "::error::V4 read-only script preflight failed at stage $stage; no transaction sent for this stage."
-              exit 1
-            fi
-            grep -Fq "V4_READONLY_PREFLIGHT_PASSED: $stage" "$RUNNER_TEMP/v4-preflight-$stage.log"
-            echo "V4_READONLY_PREFLIGHT_PASSED: $stage"
-            if ! V4_TESTNET_PREFLIGHT_ONLY=false acton script scripts/v4-list-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-list-$stage.log" 2>&1; then
-              report_failure "$RUNNER_TEMP/v4-list-$stage.log"
-              echo "::error::V4 listing stage $stage uncertain; STOP. Read-only recovery only, no retry."
-              exit 1
-            fi
-            if [ "$stage" -lt 4 ]; then
-              grep -Fq "V4_COLLECTION_STAGE_SUBMITTED: $stage" "$RUNNER_TEMP/v4-list-$stage.log"
-              verified=false
-              for poll in 1 2 3 4 5 6 7 8; do
-                if node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-collection-preflight.mjs" "$((stage+1))"; then verified=true; break; fi
-                sleep 5
-              done
-              test "$verified" = true
-            else
-              grep -Fq 'V4_TESTNET_SINGLE_TRANSFER_CONFIRMED: 1' "$RUNNER_TEMP/v4-list-$stage.log"
-              grep -Fq 'V4_TESTNET_ESCROW_ID: 1' "$RUNNER_TEMP/v4-list-$stage.log"
-              grep -E '^V4_TESTNET_(SINGLE_TRANSFER_CONFIRMED|ESCROW_ID|MAINNET_RELEASE):' "$RUNNER_TEMP/v4-list-$stage.log"
-            fi
-          done
-          echo 'V4 testnet fixture listed with one seller transfer. No purchase or mainnet.' >> "$GITHUB_STEP_SUMMARY"
+          report_failure() {
+            local logfile="$1"
+            # Strip terminal color escapes; print only public fixed checkpoints
+            # and numeric error codes, never arbitrary signer output.
+            sed -E 's/\x1B\[[0-9;]*[mK]//g' "$logfile" | grep -Eo 'V4_(PREFLIGHT_[A-Z_]+_OK|READONLY_PREFLIGHT_PASSED|SELLER_WALLET_MATCHED): 4' || true
+            grep -Eio '(exit code|exit_code|exception code|throw|error code)[[:space:]:=]+-?[0-9]+' "$logfile" | sort -u || true
+            if grep -Eiq 'mnemonic|bip39|wallet' "$logfile"; then echo 'Wallet/mnemonic configuration error reported.'; fi
+            if grep -Eiq 'RPC|liteserver|timeout|connection' "$logfile"; then echo 'Network/RPC error reported.'; fi
+          }
+          if ! V4_TESTNET_PREFLIGHT_ONLY=true acton script scripts/v4-list-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-preflight-4.log" 2>&1; then
+            report_failure "$RUNNER_TEMP/v4-preflight-4.log"
+            echo "::error::Stage 4 read-only preflight failed; no NFT transfer sent."
+            exit 1
+          fi
+          grep -Fq 'V4_READONLY_PREFLIGHT_PASSED: 4' "$RUNNER_TEMP/v4-preflight-4.log"
+          echo 'V4_READONLY_PREFLIGHT_PASSED: 4'
+          if ! V4_TESTNET_PREFLIGHT_ONLY=false acton script scripts/v4-list-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-list-4.log" 2>&1; then
+            report_failure "$RUNNER_TEMP/v4-list-4.log"
+            echo "::error::Stage 4 result uncertain; no retry. Reconcile NFT ownership and on-chain indexes."
+            exit 1
+          fi
+          grep -Fq 'V4_TESTNET_SINGLE_TRANSFER_CONFIRMED: 1' "$RUNNER_TEMP/v4-list-4.log"
+          grep -Fq 'V4_TESTNET_ESCROW_ID: 1' "$RUNNER_TEMP/v4-list-4.log"
+          grep -E '^V4_TESTNET_(SINGLE_TRANSFER_CONFIRMED|ESCROW_ID|MAINNET_RELEASE):' "$RUNNER_TEMP/v4-list-4.log"
+          echo 'V4 testnet fixture listed with one seller transfer; no repeated collection configuration, purchase or mainnet.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Clean temporary testnet wallet configuration
         if: always()
