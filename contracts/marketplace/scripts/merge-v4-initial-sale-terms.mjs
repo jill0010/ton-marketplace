@@ -11,11 +11,27 @@ export function integrateInitialSaleTerms(dest){
  types=replace(types,"    singleApprovalPrices: map<uint64, coins>","    singleApprovalPrices: map<uint64, Cell<PendingSingleApprovalSaleV4>>");
  types+="\nstruct PendingSingleApprovalSaleV4 {\n    price: coins\n    expiresAt: uint32\n    anchorMicros: uint64\n}\nstruct OriginalSingleApprovalReceiptV4 {\n    productId: uint64\n    original: Cell<SingleApprovalListingExtraV4>\n}\n";
  types=replace(types,"    singleApprovalReceipts: map<uint64, uint64>","    singleApprovalReceipts: map<uint64, Cell<OriginalSingleApprovalReceiptV4>>");
+ types=replace(types,"    quarantinedSingleApprovalV4: map<address, address>\n}","    quarantinedSingleApprovalV4: map<address, address>\n    intakePausedV4: bool = false\n}");
+ types+="\nstruct (0x71b00407) SetIntakePauseV4 {\n    expectedPaused: bool\n    newPaused: bool\n}\n";
  write("contracts/types.tolk",types);
  let e=read("contracts/NFTEscrowV2.tolk");
+ e=replace(e,"    | RecoverQuarantinedSingleApprovalV4\n","    | RecoverQuarantinedSingleApprovalV4\n    | SetIntakePauseV4\n");
+ e=replace(e,"        NftOwnershipAssigned => {",`        SetIntakePauseV4 => {
+            var storage = lazy NFTEscrowV2Storage.load();
+            assert (in.senderAddress == storage.owner) throw ErrorsV2.NotOwner;
+            var callbacks = storage.callbacks.load();
+            var collections = callbacks.collectionStorage.load();
+            assert (in.valueCoins >= grams("0.02") && collections.intakePausedV4 == msg.expectedPaused && msg.newPaused != msg.expectedPaused) throw ErrorsV2.InvalidRelease;
+            collections.intakePausedV4 = msg.newPaused;
+            callbacks.collectionStorage = collections.toCell();
+            storage.callbacks = callbacks.toCell();
+            storage.save();
+        }
+
+        NftOwnershipAssigned => {`);
  e=replace(e,"fun sendSingleApprovalRegistrationV4(marketplace: address, record: NFTEscrowV2Record, price: coins) {","fun sendSingleApprovalRegistrationV4(marketplace: address, record: NFTEscrowV2Record, price: coins, terms: ListingTermsV4) {");
  e=replace(e,"extra: PublishProductV2Extra {itemIndex: extra.itemIndex, kind: extra.kind, price}.toCell(),","extra: SingleApprovalListingExtraV4 {itemIndex: extra.itemIndex, kind: extra.kind, price, expiresAt: terms.expiresAt, anchorMicros: terms.anchorMicros}.toCell(),");
- e=replace(e,'val canList = approved.isFound && approved.loadValue() == 1 && itemCode.kind == data.kind && data.price > 0 && in.valueCoins >= grams("0.2");','val now = blockchain.now();\n            val validTerms = data.price > 0 && data.price <= 1000000000000000000 && data.anchorMicros <= 1000000000000000 && (data.expiresAt == 0 || (data.expiresAt > now && data.expiresAt <= now + 31536000));\n            val canList = approved.isFound && approved.loadValue() == 1 && itemCode.kind == data.kind && validTerms && in.valueCoins >= grams("0.2");');
+ e=replace(e,'val canList = approved.isFound && approved.loadValue() == 1 && itemCode.kind == data.kind && data.price > 0 && in.valueCoins >= grams("0.2");','val now = blockchain.now();\n            val validTerms = data.price > 0 && data.price <= 1000000000000000000 && data.anchorMicros <= 1000000000000000 && (data.expiresAt == 0 || (data.expiresAt > now && data.expiresAt <= now + 31536000));\n            val canList = !collections.intakePausedV4 && approved.isFound && approved.loadValue() == 1 && itemCode.kind == data.kind && validTerms && in.valueCoins >= grams("0.2");');
  e=replace(e,"                collections.singleApprovalPrices.set(escrowId, data.price);","                collections.singleApprovalPrices.set(escrowId, PendingSingleApprovalSaleV4 {price: data.price, expiresAt: data.expiresAt, anchorMicros: data.anchorMicros}.toCell());");
  e=replace(e,"sendSingleApprovalRegistrationV4(storage.marketplace, record, data.price);","sendSingleApprovalRegistrationV4(storage.marketplace, record, data.price, ListingTermsV4 {expiresAt: data.expiresAt, anchorMicros: data.anchorMicros});");
  // Exact bind consumes the single pending record via the existing deletion.
@@ -33,7 +49,7 @@ export function integrateInitialSaleTerms(dest){
  m+="\nget fun unifiedListingProtocolV4(): uint16 { return 1; }\nget fun originalListingExtraCellV4(escrowId: uint64): cell? {\n    val entry = MarketplaceReserveStorageV3.load().purchaseStorage.load().payoutStorage.load().singleApprovalReceipts.get(escrowId);\n    if (!entry.isFound) { return null; }\n    return OriginalSingleApprovalReceiptV4.fromCell(entry.loadValue()).original;\n}\n";
  write("contracts/MarketplaceReserveV3.tolk",m);
  e=read("contracts/NFTEscrowV2.tolk");
- e+="\nget fun unifiedListingProtocolV4(): uint16 { return 1; }\n";
+ e+="\nget fun unifiedListingProtocolV4(): uint16 { return 1; }\nget fun intakePausedV4(): bool { return NFTEscrowV2Storage.load().callbacks.load().collectionStorage.load().intakePausedV4; }\n";
  write("contracts/NFTEscrowV2.tolk",e);
  let test=read("tests/single-approval-v4.test.tolk");
  test=test.replaceAll("extra: PublishProductV2Extra {itemIndex, kind: 3, price: grams(\"4\")}.toCell()","extra: SingleApprovalListingExtraV4 {itemIndex, kind: 3, price: grams(\"4\")}.toCell()");
@@ -56,5 +72,20 @@ export function integrateInitialSaleTerms(dest){
     }));
     expect(altered).toHaveFailedTx({to: marketplace.address, exitCode: ErrorsV2.InvalidRelease});
     // Stale price must fail before funding or NFT delivery.`);
+ test=replace(test,'    expect(correctRecovery).toHaveSuccessfulTx({to: nftItem});',`    expect(correctRecovery).toHaveSuccessfulTx({to: nftItem});
+    // A paused intake authenticates the actual NFT, then returns it rather
+    // than allocating a new Marketplace listing or leaving custody untracked.
+    expect(net.send(attacker.address, createMessage({bounce: true, value: grams("0.05"), dest: escrow.address, body: SetIntakePauseV4 {expectedPaused: false, newPaused: true}}))).toHaveFailedTx({to: escrow.address, exitCode: ErrorsV2.NotOwner});
+    expect(net.send(owner.address, createMessage({bounce: true, value: grams("0.05"), dest: escrow.address, body: SetIntakePauseV4 {expectedPaused: false, newPaused: true}}))).toHaveSuccessfulTx({to: escrow.address});
+    expect(net.runGetMethod<bool>(escrow.address, "intakePausedV4", [])).toEqual(true);
+    val pausedPayload = beginCell().storeUint(1, 1).storeRef(SingleApprovalPayloadV4 {collection: owner.address, itemIndex, kind: 3, price: grams("6")}.toCell()).endCell();
+    val pausedDeposit = net.send(buyer.address, createMessage({bounce: true, value: grams("0.4"), dest: nftItem, body: NftTransfer {queryId: 1006, newOwner: escrow.address, responseDestination: buyer.address, customPayload: null, forwardAmount: grams("0.25"), forwardPayload: pausedPayload.beginParse()}}));
+    expect(pausedDeposit).toHaveSuccessfulTx({to: nftItem});
+    expect(net.runGetMethodExt<tuple>(nftItem, "get_nft_data").unwrap().get(3) as address).toEqual(buyer.address);
+    expect(escrow.assetEscrowIdV2(nftItem) == null).toEqual(true);
+    expect(marketplace.productV2(3) == null).toEqual(true);
+    expect(net.send(owner.address, createMessage({bounce: true, value: grams("0.05"), dest: escrow.address, body: SetIntakePauseV4 {expectedPaused: false, newPaused: true}}))).toHaveFailedTx({to: escrow.address, exitCode: ErrorsV2.InvalidRelease});
+    expect(net.send(owner.address, createMessage({bounce: true, value: grams("0.05"), dest: escrow.address, body: SetIntakePauseV4 {expectedPaused: true, newPaused: false}}))).toHaveSuccessfulTx({to: escrow.address});
+    expect(net.runGetMethod<bool>(escrow.address, "intakePausedV4", [])).toEqual(false);`);
  write("tests/single-approval-v4.test.tolk",test);
 }

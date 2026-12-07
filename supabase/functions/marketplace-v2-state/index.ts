@@ -553,6 +553,7 @@ Deno.serve(async (request: Request) => {
       const binding=getV4MainnetBinding();
       if(body.network_global_id!==-239||!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))
         return jsonResponse({success:false,listing_enabled:false,error:"V4 Mainnet release not enabled"},503);
+      if(await runGetMethod(binding.escrow,"intakePausedV4")!==0n)return jsonResponse({success:false,listing_enabled:false,error:"V4 on-chain intake paused"},503);
       const terms=parseUnifiedSaleTerms(body.sale_terms),now=Math.floor(Date.now()/1000);
       if(terms.expiresAt!==0&&(terms.expiresAt<=now+330||terms.expiresAt>now+31536000))throw Error("Invalid listing expiry");
       if(typeof body.price!=="string"||!/^\d+(\.\d{1,9})?$/.test(body.price))throw Error("Invalid listing price");
