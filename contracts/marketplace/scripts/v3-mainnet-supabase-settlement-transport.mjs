@@ -10,8 +10,11 @@ const base64=/^[A-Za-z0-9+/]+={0,2}$/;
 const HOST="qmvvlkierfiogituccbo.supabase.co";
 const PATH="/functions/v1/v3-mainnet-settlement-sign";
 export function createS09SupabaseSettlementTransport({
- endpoint,tokenFile,authorizedSender,fetcher=fetch
+ endpoint,tokenFile,authorizedSender,fetcher=fetch,chainVersion="v3-mainnet"
 }={}){
+ if(!["v3-mainnet","v4-mainnet"].includes(chainVersion))throw Error("Invalid Mainnet settlement version");
+ const v4=chainVersion==="v4-mainnet";
+ const pinnedV4="0:cc3972b1f2910d4e03dfb0a249e6c13d08fc4cb32affb6b490b86cf635d8889f";
  let url;
  try{url=new URL(endpoint)}catch{throw Error("Invalid S09 Supabase signing endpoint")}
  if(url.protocol!=="https:"||url.hostname!==HOST||url.pathname!==PATH||
@@ -31,7 +34,7 @@ export function createS09SupabaseSettlementTransport({
   if(record?.networkGlobalId!==-239||
      typeof record.orderId!=="string"||!decimal.test(record.orderId)||
      BigInt(record.orderId)>0xffff_ffff_ffff_ffffn||
-     !raw.test(record.marketplace??"")||
+     !raw.test(record.marketplace??"")||(v4?record.marketplace!==pinnedV4:record.marketplace===pinnedV4)||
      !raw.test(record.vault??"")||
      record.authorizedSender!==authorizedSender||
      !hash.test(record.statementHash??"")||
@@ -47,6 +50,7 @@ export function createS09SupabaseSettlementTransport({
     "cache-control":"no-store"
    },
    body:JSON.stringify({
+    ...(v4?{chain_version:chainVersion}:{}),
     network_global_id:-239,
     order_id:record.orderId,
     marketplace:record.marketplace,
@@ -63,7 +67,7 @@ export function createS09SupabaseSettlementTransport({
   if(!response?.ok)throw Error("S09 Supabase settlement submission rejected");
   const receipt=await response.json();
   if(receipt?.submission_accepted!==true||
-     receipt.network_global_id!==-239||
+     receipt.network_global_id!==-239||(v4&&(receipt.chain_version!==chainVersion||receipt.marketplace!==pinnedV4))||
      receipt.order_id!==record.orderId||
      receipt.statement_hash!==record.statementHash||
      receipt.vault!==record.vault||
@@ -82,7 +86,7 @@ export function createS09SupabaseSettlementTransport({
     "content-type":"application/json",
     "cache-control":"no-store"
    },
-   body:JSON.stringify({wallet_gate_probe:true}),
+   body:JSON.stringify({wallet_gate_probe:true,...(v4?{chain_version:chainVersion}:{})}),
    redirect:"error",signal:AbortSignal.timeout(30000)
   });
   if(!response?.ok)throw Error("S09 wallet gate preflight unavailable");

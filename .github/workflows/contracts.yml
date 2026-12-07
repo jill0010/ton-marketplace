@@ -95,6 +95,28 @@ jobs:
         with:
           deno-version: v2.x
 
+      - name: Verify V4 scoped settlement locks in isolated PostgreSQL
+        working-directory: .
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql
+          sudo -u postgres createdb v4_wallet_ci
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_wallet_ci <<'SQL'
+          CREATE ROLE anon;
+          CREATE ROLE authenticated;
+          CREATE ROLE service_role;
+          CREATE SCHEMA auth;
+          CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql AS $$ SELECT 'service_role'::text $$;
+          CREATE TABLE public.marketplace_v3_mainnet_orders(id uuid,network_global_id integer,marketplace_raw text,chain_order_id numeric,payment_state text,settlement_state text,nft_delivery_state text,reserve_state text,reserve_nano numeric,buyer_wallet_raw text,seller_wallet_raw text,nft_item_raw text,payment_tx_hash text,price_nano numeric,nft_delivery_tx_hash text,updated_at timestamptz);
+          CREATE TABLE public.marketplace_v3_mainnet_settlement_progress(network_global_id integer,marketplace_raw text,chain_order_id numeric,statement_hash text,vault_raw text,stage text,observed_at timestamptz);
+          CREATE TABLE public.marketplace_v3_mainnet_receipts(id uuid,order_id uuid,evidence_kind text,account_raw text,tx_hash text,message_hash text,lt numeric,query_id numeric,amount_nano numeric,tx_success boolean,recipient_finalized boolean,block_seqno bigint);
+          CREATE TABLE public.marketplace_v3_mainnet_payment_proof_bindings(order_id uuid,account_raw text);
+          SQL
+          for f in supabase/migrations/20261205150000_s09_mainnet_settlement_attempts.sql supabase/migrations/20261206190000_s09_multi_order_settlement_attempts.sql supabase/migrations/20261206193000_s09_wallet_serial_submission_gate.sql; do
+            sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_wallet_ci -f "$f"
+          done
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_wallet_ci -f supabase/tests/v4-scoped-wallet-submission.test.sql
+
       - name: Type-check S09 Supabase signer (no wallet or broadcast)
         working-directory: .
         run: deno check --config supabase/functions/deno.json supabase/functions/v3-mainnet-settlement-sign/index.ts

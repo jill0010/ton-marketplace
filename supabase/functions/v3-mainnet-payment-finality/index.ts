@@ -172,7 +172,7 @@ async function completedCandidates(db:Db,id?:string){
    .select("statement_hash,vault_raw,stage").eq("network_global_id",-239)
    .eq("marketplace_raw",MARKETPLACE).eq("chain_order_id",chainOrderId).maybeSingle();
   const {data:a,error:ae}=await db.from("mainnet_s09_settlement_attempts")
-   .select("statement_hash,vault_raw").eq("order_id",chainOrderId).maybeSingle();
+   .select("statement_hash,vault_raw").eq("order_id",chainOrderId).eq("vault_raw",p?.vault_raw??"").eq("statement_hash",p?.statement_hash??"").maybeSingle();
   const {data:receipts,error:re}=await db.from("marketplace_v3_mainnet_receipts")
    .select(SELECT_RECEIPT).eq("order_id",String(r.id)).eq("evidence_kind","payment_inbound").limit(2);
   if(pe||ae||re)throw Error("Mainnet completed-order evidence lookup failed");

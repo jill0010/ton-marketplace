@@ -142,3 +142,18 @@ test("S09 wallet admission preflight fails closed on invalid or unavailable resp
   }
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("V4 transport rejects V3 namespace and requires exact V4 acknowledgement",async()=>{
+ const {dir,tokenFile}=setup();
+ try{
+  const market="0:cc3972b1f2910d4e03dfb0a249e6c13d08fc4cb32affb6b490b86cf635d8889f";let calls=0;
+  const submit=createS09SupabaseSettlementTransport({endpoint,tokenFile,authorizedSender:sender,chainVersion:"v4-mainnet",fetcher:async(_,opts)=>{
+   calls++;const b=JSON.parse(opts.body);assert.equal(b.chain_version,"v4-mainnet");
+   if(b.wallet_gate_probe)return {ok:true,json:async()=>({wallet_available:false,transaction_submitted:false})};
+   return {ok:true,json:async()=>({submission_accepted:true,network_global_id:-239,chain_version:"v4-mainnet",marketplace:market,order_id:b.order_id,statement_hash:statementHash,vault,masterchain_finalized:false})};
+  }});
+  await assert.rejects(submit(packet),/Unpinned/);assert.equal(calls,0);
+  assert.equal(await submit.preflight(),false);
+  assert.deepEqual(await submit({...packet,marketplace:market}),{submissionAccepted:true,masterchainFinalized:false});
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
