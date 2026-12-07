@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "phone_number",
+    "collection": "0:0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2",
+    "reference": "0:2ce0c5b18eb172d474784c8d0f44ebf3debd13a7829f82af66f2c17bc4e3d39e",
+    "slug": "88807286093"
+  },
+  {
+    "kind": "gift",
+    "collection": "0:4c71f300665314af55b75fc91d130ddf24c5006961f8f9772613947945f14863",
+    "reference": "0:ca0cfd519f763102b5bec9d9e3af43592ea362fb773fa319ea09c4f162c171e0",
+    "slug": "deskcalendar-45754"
+  },
+  {
+    "kind": "gift",
+    "collection": "0:ab180f6c942a24b200fe3724438ed1f248a3744ecf24ea176e78991491965d0f",
+    "reference": "0:ecfb43e3e16f6f5360cf3a408e3a83204db895dc11fb9801ae927315c69494d2",
+    "slug": "signetring-2359"
+  },
+  {
+    "kind": "gift",
+    "collection": "0:d0e838d169b4d8480c5fdb1ad9b27b17b6a7089b56e3f5d179c7f87c94d8d63e",
+    "reference": "0:6df6953ac68cbb138e8c7531a23f30063e3758bdefec5894d210633cbd4bca44",
+    "slug": "evileye-11014"
+  }
+]

@@ -13,6 +13,7 @@ import {
 } from "./shared/telegram-nft-validation.ts";
 import { tonCenterGet } from "./shared/toncenter.ts";
 import { handleCors, jsonResponse } from "./shared/http.ts";
+import { readCollectionPolicy, normalizeItemHash } from "./shared/v3-collection-policy.ts";
 
 type TonCenterNft = {
   address?: string;
@@ -163,7 +164,7 @@ Deno.serve(async (request: Request) => {
 
     // Fetch the first page to determine whether more pages exist, then fetch
     // subsequent pages in small parallel batches to reduce total round trips.
-    const [{ data: allowlist, error: allowlistError }, firstPage] = await Promise.all([allowlistRequest, fetchNftPage(0)]);
+    const [{ data: allowlist, error: allowlistError }, firstPage, chainPolicy] = await Promise.all([allowlistRequest, fetchNftPage(0), readCollectionPolicy()]);
     if (allowlistError) {
       throw new Error("Unable to load official collection allowlist");
     }
@@ -198,7 +199,7 @@ Deno.serve(async (request: Request) => {
       truncated = true;
     }
 
-    let partial = false;
+    let partial = !chainPolicy;
     const parseItem = async (nft: TonCenterNft) => {
       if (
         !nft.address ||
@@ -296,6 +297,8 @@ Deno.serve(async (request: Request) => {
         return undefined;
       }
 
+      const itemHash = normalizeItemHash(nft.code_hash);
+      const collectionReady = Boolean(authorizedType === assetType && itemHash && chainPolicy?.(collectionAddress,assetType,itemHash));
       const name = itemInfo?.name ||
         getString(content.name) ||
         itemAddress;
@@ -314,8 +317,8 @@ Deno.serve(async (request: Request) => {
         collection_address: collectionAddress,
         item_index: itemIndex,
         type: assetType,
-        collection_authorized: authorizedType === assetType,
-        verification_status: authorizedType ? "allowlisted" : "discovered_unverified",
+        collection_authorized: collectionReady,
+        verification_status: collectionReady ? "allowlisted" : authorizedType ? "collection_pending" : "discovered_unverified",
         name,
         description,
         image_url: imageUrl,

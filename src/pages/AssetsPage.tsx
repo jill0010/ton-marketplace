@@ -351,6 +351,7 @@ export function AssetsPage() {
                   <div>
                     <p className="text-xs text-sky-300">{typeLabel(asset.type)}</p>
                     <h2 className="mt-1 break-words font-semibold text-white">{asset.name}</h2>
+                    {asset.verification_status === "collection_pending" && <p className="text-xs text-amber-300">{t("Mainnet collection authorization is pending.", "主网集合托管授权待完成。")}</p>}
                     {asset.verification_status === "discovered_unverified" && <p className="text-xs text-amber-300">{t("Discovered gift — collection verification pending; not eligible for custody.", "已发现礼物 — 集合真实性待核验，暂不可托管。")}</p>}
                     <p className="mt-1 break-all text-[11px] text-zinc-500">{asset.address}</p>
                   </div>
