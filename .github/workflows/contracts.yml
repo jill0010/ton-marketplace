@@ -219,6 +219,37 @@ jobs:
           cd "$CANDIDATE"
           acton build
           acton test --backtrace full
+          # Derive the exact candidate topology without opening a wallet.
+          export V3_TESTNET_DEPLOYER_ADDRESS='0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          export PLATFORM_TREASURY_ADDRESS='0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          export V3_VALIDATOR_0_PUBLIC_KEY='91583129736447748137358088811709055138823580345195037503481727538127505440433'
+          export V3_VALIDATOR_1_PUBLIC_KEY='86538561694385596698203718321630176019928528025319316782943817652228733931955'
+          export V3_VALIDATOR_2_PUBLIC_KEY='21426681939528249340441595822601297168026381293261918731440585434661929731111'
+          export V4_TESTNET_CANDIDATE_NONCE=20261207
+          acton script scripts/v4-stateinit-offline.tolk | tee candidate-1.log
+          acton script scripts/v4-stateinit-offline.tolk | tee candidate-2.log
+          grep '^V4_TESTNET_' candidate-1.log > manifest-1.txt
+          grep '^V4_TESTNET_' candidate-2.log > manifest-2.txt
+          cmp manifest-1.txt manifest-2.txt
+          grep -Fq 'V4_TESTNET_NETWORK_GLOBAL_ID: -3' manifest-1.txt
+          grep -Fq 'V4_TESTNET_THRESHOLD: 3' manifest-1.txt
+          grep -Fq 'V4_TESTNET_RELEASE_GATE: NO_GO' manifest-1.txt
+          for role in MARKETPLACE ESCROW VERIFIER COORDINATOR; do
+            grep -Eq "^V4_TESTNET_${role}_ADDRESS: " manifest-1.txt
+            grep -Eq "^V4_TESTNET_${role}_CODE_HASH: [0-9]+" manifest-1.txt
+          done
+          # Compile the execution paths but reject before wallet access.
+          unset V4_TESTNET_DEPLOY_APPROVED V4_TESTNET_BIND_APPROVED V4_TESTNET_LISTING_APPROVED
+          for action in deploy bind list; do
+            if acton script "scripts/v4-${action}-testnet.tolk" > "${action}.log" 2>&1; then
+              echo "Unexpected approval for ${action}"
+              exit 1
+            fi
+            expected=821
+            if [ "$action" = list ]; then expected=975; fi
+            grep -Fq "$expected" "${action}.log" || { cat "${action}.log"; exit 1; }
+          done
+          echo 'V4 Testnet topology derived; deployment not performed.'
 
       - name: Exercise V2 deployment script in emulator
         run: acton script scripts/deploy-v2.tolk

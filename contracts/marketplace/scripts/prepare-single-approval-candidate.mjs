@@ -41,7 +41,7 @@ const bounceAt=escrow.indexOf("fun onBouncedMessage(");
 const bounceBranch=escrow.indexOf("            if (record.status == 2) {",bounceAt);
 if(bounceAt<0||bounceBranch<0)throw Error("Missing bounce handler");
 escrow=escrow.slice(0,bounceBranch)+"            if (record.status == 8) {\n                if (record.productId == 0 && record.queryId == transfer.queryId && in.senderAddress == record.nftItem && transfer.newOwner == record.seller) {\n                    val active = storage.assetToEscrow.get(record.nftItem);\n                    if (active.isFound && active.loadValue() == escrowId) {\n                        record.status = 9;\n                        record.queryId = 0;\n                        storage.records.set(escrowId, record.toCell());\n                        storage.queryToEscrow.delete(transfer.queryId);\n                        storage.save();\n                    }\n                }\n                return;\n            }\n"+escrow.slice(bounceBranch);
-write("contracts/NFTEscrowV2.tolk",escrow);
+write("contracts/NFTEscrowV2.tolk",escrow+"\nget fun singleApprovalCollectionReadyV4(collection: address, kind: uint8, codeHash: uint256): bool {\n    val collections = NFTEscrowV2Storage.load().callbacks.load().collectionStorage.load();\n    val status = collections.collections.get(collection);\n    val configured = collections.collectionItemCodes.get(collection);\n    if (!status.isFound || status.loadValue() != 1 || !configured.isFound) {\n        return false;\n    }\n    val itemCode = NFTEscrowV2CollectionItemCode.fromCell(configured.loadValue());\n    return itemCode.kind == kind && itemCode.code.hash() == codeHash && isOfficialTelemintCollection(kind, collection);\n}\n");
 // The existing testnet fixture variant also imports the extended storage
 // schema; it is not used or deployed by this candidate.
 let fixture=read("tests/marketplace-v2-official-item-transfer.integration.test.tolk");
@@ -52,4 +52,32 @@ fixture=block(fixture,"    val marketplace = MarketplaceV2.fromStorage(","    va
 fixture=replace(fixture,"            collectionItemCodes: [],","            collectionItemCodes: [],\n            singleApprovalPrices: [],");
 const helpers="fun singleApprovalStatementV4(\n    vault: address,\n    marketplace: address,\n    buyer: address,\n    operationId: uint64,\n    queryId: uint64,\n    outcome: uint8,\n    settledAmount: coins,\n    dispatchMessageHash: uint256,\n    networkGlobalId: int32 = -3,\n): cell {\n    val identity = beginCell()\n        .storeAddress(marketplace)\n        .storeAddress(vault)\n        .storeAddress(buyer)\n        .storeUint(1, 64)\n        .storeCoins(grams(\"0.2\"))\n        .endCell();\n    val operation = beginCell().storeUint(operationId, 64).storeUint(queryId, 64).endCell();\n    val dispatch = beginCell().storeUint(4, 256).storeUint(5, 256).storeUint(dispatchMessageHash, 256).endCell();\n    val result = beginCell()\n        .storeUint(outcome, 8)\n        .storeUint(6, 256)\n        .storeUint(7, 256)\n        .storeCoins(settledAmount)\n        .storeUint(123456, 32)\n        .storeUint(testing.getNow() + 600, 64)\n        .storeUint(4, 32)\n        .endCell();\n    return beginCell()\n        .storeUint(0x56523301, 32)\n        .storeUint(2, 16)\n        .storeInt(networkGlobalId, 32)\n        .storeRef(identity)\n        .storeRef(operation)\n        .storeRef(dispatch)\n        .storeRef(result)\n        .endCell();\n}\n\nfun singleApprovalSignaturesV4(statement: cell, key0: KeyPair, key1: KeyPair, key2: KeyPair, full: bool): cell {\n    var signatures: map<uint8, cell> = [];\n    signatures.set(0, beginCell().storeSlice(crypto.sign(key0.privateKey, statement)).endCell());\n    signatures.set(1, beginCell().storeSlice(crypto.sign(key1.privateKey, statement)).endCell());\n    if (full) {\n        signatures.set(2, beginCell().storeSlice(crypto.sign(key2.privateKey, statement)).endCell());\n    }\n    return SettlementSignatureBundleV3 {signatures}.toCell();\n}\n\nfun singleApprovalSubmitV4(vault: address, sender: address, statement: cell, signatures: cell): SendResultList {\n    return net.send(sender, createMessage({\n        bounce: BounceMode.RichBounce, value: grams(\"0.05\"), dest: vault,\n        body: SubmitReserveAttestationV3 {statement, signatures: signatures as Cell<SettlementSignatureBundleV3>}.toCell(),\n    }));\n}\n\n";
 write("tests/single-approval-v4.test.tolk",fixture+testTail+"\n"+helpers);
-console.log("Isolated candidate generated; compile and run emulator tests only. NOT MAINNET DEPLOYABLE.");
+
+function adaptTestnetTemplate(name) {
+  let source=read("scripts/"+name);
+  source=replace(source,"payoutStorage: MarketplaceV2PayoutStorage {","payoutStorage: SingleApprovalPayoutStorageV4 {");
+  source=replace(source,"payouts: [], payoutQueryToOperation: [],","payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [],");
+  source=replace(source,"collections: [], collectionItemCodes: [],","collections: [], collectionItemCodes: [], singleApprovalPrices: [],");
+  // Distinct nonce and environment namespace, never reuse V3's pinned targets.
+  source=source.replaceAll("V3_TESTNET_CANDIDATE_NONCE","V4_TESTNET_CANDIDATE_NONCE")
+    .replaceAll("20261203","20261207").replaceAll("V3_F03_","V4_F03_").replaceAll("F03_PINNED_","V4_PINNED_")
+    .replaceAll("F03_TESTNET_","V4_TESTNET_").replaceAll("F03_3OF3_","V4_3OF3_");
+  return source;
+}
+mkdirSync(join(dest,"scripts"));
+let offline=adaptTestnetTemplate("s08-f03-testnet-stateinit-offline.tolk");
+offline=replace(offline,"nonce! > 0 && nonce! < 9223372036854775807","nonce! == 20261207");
+write("scripts/v4-stateinit-offline.tolk",offline);
+for(const [old,name,gate] of [
+  ["s08-f03-deploy-3of3-testnet.tolk","v4-deploy-testnet.tolk","V4_TESTNET_DEPLOY_APPROVED"],
+  ["s08-f03-bind-3of3-testnet.tolk","v4-bind-testnet.tolk","V4_TESTNET_BIND_APPROVED"]
+]){
+  let script=adaptTestnetTemplate(old);
+  // All wallet access follows an explicit V4 approval and network guard.
+  script=replace(script,'    val deployer = scripts.wallet("deployer");','    assert ((env<int>("V4_F03_NETWORK_GLOBAL_ID") ?? 0) == -3) throw 821;\n    val deployer = scripts.wallet("deployer");');
+  if(!script.includes(gate))throw Error("Missing V4 approval guard: "+gate);
+  write("scripts/"+name,script);
+}
+
+write("scripts/v4-list-testnet.tolk",read("experiments/single-approval/list-testnet-fixture.tolk"));
+console.log("Isolated candidate and gated Testnet scripts generated; no transaction was sent. NOT MAINNET DEPLOYABLE.");
