@@ -1712,7 +1712,7 @@ export function ProductPage() {
               {!v3MainnetCheckoutEnabled&&<p role="status" className="text-xs text-zinc-400">{v3MainnetReleaseStatus==="checking"?t("Checking availability…","正在检查购买状态…"):t("Purchase currently unavailable.","暂不可购买。")}</p>}
             </>
           ))}
-          {delistConfirmation&&isSeller&&product.status==="listed"&&delistConfirmation.productId===product.id&&delistConfirmation.seller===Address.parse(walletAddress).toRawString()&&!delistPending&&<DelistConfirmation name={product.name} t={t} onCancel={()=>setDelistConfirmation(null)} onConfirm={()=>{setDelistConfirmation(null);void checkSellerDelist(true)}}/>}
+          {delistConfirmation&&isSeller&&product.status==="listed"&&delistConfirmation.productId===product.id&&delistConfirmation.seller===Address.parse(walletAddress).toRawString()&&!delistPending&&<DelistConfirmation name={product.title} t={t} onCancel={()=>setDelistConfirmation(null)} onConfirm={()=>{setDelistConfirmation(null);void checkSellerDelist(true)}}/>}
           {isSeller&&delistMessage&&<p role="status" className="text-sm text-zinc-300">{delistMessage}</p>}
           {!isSeller&&v3MainnetPrepared&&v3MainnetOrderWatching&&<p className="text-xs text-zinc-400">{t("Wallet payment total","钱包付款总额")}: {formatMainnetTon(v3MainnetPrepared.totalNano)} TON</p>}
           {!isSeller&&v3MainnetQuoteMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetQuoteMessage}</p>}
