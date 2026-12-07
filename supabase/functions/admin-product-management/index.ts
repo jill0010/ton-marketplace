@@ -1,3 +1,4 @@
+import {validControlScope} from "../_shared/v4-admin-control-policy.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {actionAllowed,isUnboundManual,validPrice} from "../_shared/admin-product-management-policy.ts";
 import {saleDurationSeconds} from "../_shared/marketplace-v4-sale-terms.ts";
@@ -25,6 +26,30 @@ Deno.serve(async req=>{
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const body=await req.json();
   if(!body||typeof body!=="object")return reply({success:false,error:"无效请求"},400);
+  if(body.action==="v4-controls"){
+   const [state,audit]=await Promise.all([
+    db.from("v4_admin_controls").select("revision,paused,updated_at").eq("id",1).single(),
+    db.from("v4_admin_control_audit").select("scope,paused,reason,revision,created_at").order("revision",{ascending:false}).limit(30)
+   ]);
+   if(state.error||!state.data||audit.error)throw Error("V4 control storage unavailable");
+   return reply({success:true,state:state.data,audit:audit.data??[]});
+  }
+  if(body.action==="v4-set-control"){
+   if(!validControlScope(body.scope)||typeof body.paused!=="boolean"||
+    typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500||
+    !Number.isSafeInteger(body.revision)||body.revision<0||
+    typeof body.requestId!=="string"||!UUID.test(body.requestId)||
+    body.confirmation!==(body.paused?"PAUSE":"RESUME"))return reply({success:false,error:"控制操作参数无效"},400);
+   const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
+   if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")
+    return reply({success:false,error:"请先完成管理员双因素验证"},403);
+   const {data,error}=await db.rpc("v4_set_admin_control",{
+    p_actor:identity.user.id,p_scope:body.scope,p_paused:body.paused,p_reason:body.reason.trim(),
+    p_revision:body.revision,p_request:body.requestId
+   });
+   if(error)return reply({success:false,error:"控制状态已变化或操作未确认，请刷新审计记录后再操作"},409);
+   return reply({success:true,revision:data});
+  }
   if(body.action==="overview"){
    const results=await Promise.all([
     db.from("products").select("id",{count:"exact",head:true}),

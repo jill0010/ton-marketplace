@@ -1,3 +1,4 @@
+import {V4AdminControls} from "../components/V4AdminControls";
 import {useEffect,useState} from "react";
 import {Link} from "react-router-dom";
 import {adminProducts} from "../lib/adminProducts";
@@ -11,8 +12,9 @@ export function AdminDashboardPage(){
  {error&&<p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-200">统计暂不可用：{error}。不展示推测数值。</p>}
  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{cards.map(([label,desc,url],i)=><Link key={label} to={url} className="rounded-2xl border border-white/10 bg-[#141923] p-5 hover:border-sky-400/40"><p className="text-sm text-zinc-400">{label}</p><p className="mt-2 text-3xl font-semibold tabular-nums">{data?data.counts[i]:"—"}</p><p className="mt-2 text-xs text-zinc-500">{desc}</p></Link>)}</div>
  {data&&<p className="text-xs text-zinc-500">数据库统计时间：{new Date(data.observedAt).toLocaleString()}；不代表链上最终性。</p>}
- <section className="rounded-2xl border border-amber-400/25 bg-amber-400/[0.04] p-5"><h2 className="text-lg font-semibold text-amber-100">紧急控制中心</h2><p className="mt-2 text-sm text-zinc-300">V4 绑定：{data?(data.v4Binding?"已配置":"未配置"):"未核验"} · V4 业务放行：{data?(data.v4Released?"已开放":"关闭"):"未核验"}</p><p className="mt-3 text-sm text-zinc-400">以下为待接入的合约及服务控制能力。未部署并核验前不提供可点击的高危操作按钮。</p><div className="mt-3 grid gap-2 sm:grid-cols-2">{["暂停新增购买与上架","指定商品及资产类别隔离","汇率保护与恢复","安全重试交付及退款","独立签名服务控制","管理员安全交接与审计"].map(x=><div key={x} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 p-3 text-sm"><span>{x}</span><span className="shrink-0 text-xs text-zinc-500">待接入</span></div>)}</div></section>
+ <p className="text-sm text-zinc-400">V4 绑定：{data?(data.v4Binding?"已配置":"未配置"):"未核验"} · V4 基础放行：{data?(data.v4Released?"已批准":"关闭"):"未核验"}</p>
+ <V4AdminControls/>
  {groups.map(g=><section key={g.title}><h2 className="mb-3 text-lg font-semibold">{g.title}</h2><div className="grid gap-3 sm:grid-cols-2">{g.items.map(([title,desc,url])=><Link key={url} to={url} className="rounded-xl border border-white/10 bg-white/[0.03] p-4 hover:border-sky-400/40"><p className="font-semibold">{title}</p><p className="mt-1 text-sm text-zinc-400">{desc}</p></Link>)}</div></section>)}
- <section className="rounded-xl border border-white/10 p-4 text-sm text-zinc-400"><h2 className="font-semibold text-white">系统与安全</h2><p className="mt-2">实时 VPS 健康、服务重启、双因素验证和持久操作审计尚未接通。现有测试网诊断可通过独立入口查看。</p><Link to="/admin/marketplace-v3-testnet" className="mt-3 inline-block text-sky-300">测试网诊断</Link></section>
+ <section className="rounded-xl border border-white/10 p-4 text-sm text-zinc-400"><h2 className="font-semibold text-white">系统与安全</h2><p className="mt-2">实时 VPS 健康和服务重启尚未接通。紧急控制使用独立双因素验证及审计记录（需要数据库安装）。现有测试网诊断可通过独立入口查看。</p><Link to="/admin/marketplace-v3-testnet" className="mt-3 inline-block text-sky-300">测试网诊断</Link></section>
  </div>
 }

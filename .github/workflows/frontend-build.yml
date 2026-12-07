@@ -7,6 +7,9 @@ on:
       - "src/**"
       - "supabase/functions/_shared/marketplace-v4-sale-terms*"
       - "supabase/functions/_shared/admin-product-management-policy*"
+      - "supabase/functions/_shared/v4-admin-control*"
+      - "supabase/functions/marketplace-v3-mainnet-purchase-intent/**"
+      - "supabase/operations/v4-admin-controls.sql"
       - "supabase/functions/admin-product-management/**"
       - "supabase/functions/publish-nft-product/**"
       - "scripts/test-marketplace-v3-preflight.mjs"
@@ -236,6 +239,11 @@ jobs:
           deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts supabase/functions/publish-nft-product/index.ts
           deno test --config supabase/functions/deno.json supabase/functions/_shared/admin-product-management-policy.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/admin-product-management/index.ts
+
+      - name: V4 admin emergency policy tests and endpoint checks
+        run: |
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-admin-control-policy.test.ts
+          deno check --config supabase/functions/deno.json supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts
 
       - name: Build production frontend
         run: npm run build

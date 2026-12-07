@@ -1,3 +1,4 @@
+import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
 // S09 single Mainnet checkout integration. Persist only an unsigned purchase
 // intent, never a chain order or proof. The browser receives an immutable
 // query ID and deadline; TON Connect is the only payment transport.
@@ -169,7 +170,7 @@ Deno.serve(async(req:Request)=>{
    throw Error("Mainnet checkout not approved");
   }
   const {data:catalog,error:catalogError}=await db.from("products")
-   .select("id,price,currency,status,delivery_mode,listing_kind,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address,seller_wallet_raw")
+   .select("id,type,price,currency,status,delivery_mode,listing_kind,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address,seller_wallet_raw")
    .eq("id",x.product_uuid).maybeSingle();
   if(catalogError||!catalog||catalog.status!=="listed"||catalog.currency!=="TON"||
      catalog.delivery_mode!=="escrow"||catalog.listing_kind==="auction"||
@@ -236,6 +237,7 @@ Deno.serve(async(req:Request)=>{
    .gte("created_at",new Date(Date.now()-600000).toISOString())
    .order("created_at",{ascending:false}).limit(2);
   if(priorError)throw Error("Existing purchase attempt lookup unavailable");
+  if(v4&&!await v4ControlAllows("checkout",catalog.type==="number"?"phone_number":catalog.type,Address.parse(catalog.nft_item_address).toRawString().toLowerCase(),String(catalog.product_metadata?.v4_anchor_micros??"0")!=="0"))throw Error("V4 checkout paused or control unavailable");
   if(prior?.length){
    const previous=prior[0];
    if(prior.length!==1||
@@ -261,6 +263,7 @@ Deno.serve(async(req:Request)=>{
   if(recentError||count===null||count>=5)throw Error("Purchase request rate limit");
   const deadline=Math.floor(Date.now()/1000)+300;
   for(let attempt=0;attempt<3;attempt++){
+  if(v4&&!await v4ControlAllows("checkout",catalog.type==="number"?"phone_number":catalog.type,Address.parse(catalog.nft_item_address).toRawString().toLowerCase(),String(catalog.product_metadata?.v4_anchor_micros??"0")!=="0"))throw Error("V4 checkout paused or control unavailable");
    const queryId=randomQueryId();
    const {data,error}=await db.from("marketplace_v3_mainnet_purchase_intents").insert({
     catalog_product_id:x.product_uuid,requester_id:userResult.user.id,network_global_id:-239,

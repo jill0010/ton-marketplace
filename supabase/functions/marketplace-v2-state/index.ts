@@ -1,3 +1,4 @@
+import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
 import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt } from "../_shared/marketplace-v4-sale-terms.ts";
 import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
@@ -532,6 +533,9 @@ Deno.serve(async (request: Request) => {
       if(!ready||productIndex!==id||escrowIndex!==product.escrowId||orderId!==-1n||
          !matchV4ListingReceipt({productId:id,escrowId:product.escrowId,seller:seller.toRawString(),nftItem:nft.toRawString(),collection:product.collection,itemIndex:product.itemIndex,kind:product.kind,price},product,record))
         return jsonResponse({...closed,error:"V4 listing or custody no longer matches"},409);
+      const anchor=await runGetMethod(market,"listingAnchorMicrosV4",idArg(id));
+      if(!await v4ControlAllows("checkout",kind,nft.toRawString().toLowerCase(),anchor!==0n))
+        return jsonResponse({...closed,error:"V4 checkout paused or control unavailable"},503);
       return jsonResponse({...closed,success:true,quote_verified:true,marketplace_address:market,product_id:id.toString(),
         nft_item_address:nft.toRawString(),seller_address:seller.toRawString(),price_nano:price.toString(),
         reserve_nano:"200000000",total_nano:(price+200000000n).toString()});
@@ -539,6 +543,7 @@ Deno.serve(async (request: Request) => {
     if(body.action==="v4-unified-rate"){
       const binding=getV4MainnetBinding();
       if(!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))return jsonResponse({success:false,error:"V4 release closed"},503);
+      if(!await v4ControlAllows("rate"))return jsonResponse({success:false,error:"V4 rate service paused or unavailable"},503);
       const [protocol,rate,expiry]=await Promise.all(["unifiedListingProtocolV4","tonUsdtRateMicrosV4","tonUsdtRateExpiresAtV4"].map(method=>runGetMethod(binding.marketplace,method)));
       if(protocol!==1n||rate<=0n||rate>1000000000n||expiry<=BigInt(Math.floor(Date.now()/1000))||expiry>0xffffffffn)throw Error("Fresh unified rate unavailable");
       return jsonResponse({success:true,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,marketplace_address:binding.marketplace,rate_micros:rate.toString(),expires_at:Number(expiry)});
@@ -557,6 +562,8 @@ Deno.serve(async (request: Request) => {
         if(expiry<=BigInt(now+30)||quoteAnchorNano(terms.anchorMicros,rate.toString())!==price)throw Error("Rate changed; refresh before requesting wallet");
       }
       const ready=await v4MainnetPreflight(binding,body);
+      if(!ready||typeof body.item_address!=="string"||!await v4ControlAllows("listing",body.kind,Address.parse(body.item_address).toRawString().toLowerCase(),terms.anchorMicros!=="0"))
+        return jsonResponse({success:false,listing_enabled:false,error:"V4 listing paused or control unavailable"},503);
       return jsonResponse({success:ready,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,sale_terms:terms,marketplace_address:binding.marketplace,escrow_address:binding.escrow,listing_enabled:ready,mayBroadcast:false});
     }
     if (body.action === "v4-testnet-listing-status"||body.action==="v4-listing-status") {
