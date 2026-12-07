@@ -645,6 +645,41 @@ struct (0x71b00012) CancelProductV2 {
     productId: uint64
 }
 
+
+ // V4 candidate listing management ABI. Existing V3 addresses do not implement it.
+struct (0x71b00201) ChangeListingPriceV4 {
+    productId: uint64
+    expectedPrice: coins
+    newPrice: coins
+}
+
+struct (0x71b00202) CancelPendingListingV4 {
+    productId: uint64
+}
+
+struct (0x71b00203) CancelPendingEscrowV4 {
+    productId: uint64
+    queryId: uint64
+    nftItem: address
+    seller: address
+}
+
+struct (0x71b00204) PendingEscrowCancelledV4 {
+    productId: uint64
+    queryId: uint64
+    escrowId: uint64
+    nftItem: address
+    seller: address
+    alreadyDeposited: bool
+}
+
+// A cancelled record is retained to return a late, exactly correlated NFT
+// notification to its original seller, never to a caller-selected address.
+struct (0x71b00205) RecoverLateListingDepositV4 {
+    escrowId: uint64
+    recoveryQueryId: uint64
+}
+
 // Buyer purchase request. The buyer identity is always in.senderAddress;
 // expectedPrice and deadline are replay/price protection, never payment proof.
 struct (0x71b00100) BuyProductV2 {
