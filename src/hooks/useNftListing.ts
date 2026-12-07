@@ -289,7 +289,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
             amount: MARKETPLACE_V2_LISTING_MESSAGE_VALUE.toString(),
             payload,
           }],
-        }));
+        }, { modals: [], notifications: [] }));
       } catch (cause) {
         if (cause instanceof Error && cause.name === "UserRejectsError" && requestId === publishRequestRef.current) {
           currentListing(pending, requestId, true);
@@ -347,8 +347,9 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
 
   // Invoked only from a seller's explicit listing/continue action, not on
   // mount. Read-only checks run internally; wallet authorization is separate.
-  async function advanceListing(initial: PendingListing, requestId: number, retryCustody = false) {
+  async function advanceListing(initial: PendingListing, requestId: number, retryCustody = false, observeOnly = false) {
     let pending = initial;
+    const custodyReply: { state: "none" | "waiting" | "acknowledged" | "rejected" | "uncertain" } = { state: "none" };
     setListingMessage("");
     setRegistrationStatus(t("Preparing your listing…", "正在准备上架，请保持页面打开……"));
     for (let attempt = 0; attempt < 20; attempt++) {
@@ -366,6 +367,11 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
       });
       currentListing(pending, requestId);
       if (error || data?.success !== true) {
+        if (pending.transferAttemptedAt || pending.step === "sync") {
+          setRegistrationStatus(t("Waiting for chain confirmation. No transaction will be repeated.", "正在等待链上确认，不会重复发起交易。"));
+          await new Promise<void>(resolve => setTimeout(resolve, 3000));
+          continue;
+        }
         throw new Error(t("Unable to check listing status. Continue the existing listing; no payment is repeated.", "暂时无法查询上架状态，请继续原上架流程，不会重复支付。"));
       }
       if (data.record_matches === false || (data.registered === true && data.price_verified !== true)) {
@@ -378,6 +384,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
           throw new Error(t("Listing safety checks failed. The original request is preserved.", "上架安全核验未通过，原记录已保留。"));
         }
         if (data.record_status === 1) {
+          setWalletConfirmation(false);
           pending = { ...pending, escrowId: data.escrow_id, step: "sync" };
           persistPendingListing(pending);
           setRegistrationStatus(t("Publishing your NFT…", "正在发布商品……"));
@@ -408,10 +415,24 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
         if (data.record_status !== 0 || pending.step === "sync") {
           throw new Error(t("Listing state is not eligible to proceed.", "当前上架状态不允许继续。"));
         }
+        // The verified chain result above takes precedence over wallet bridge
+        // replies, including a missing or delayed acknowledgement.
+        if (custodyReply.state === "acknowledged" && !pending.transferAcknowledgedAt) {
+          pending = { ...pending, transferAcknowledgedAt: Date.now() };
+          persistPendingListing(pending);
+          setWalletConfirmation(false);
+        } else if (custodyReply.state === "rejected") {
+          // Preserve the attempt marker until expiry: an asynchronous chain
+          // observation is not proof that a transaction never arrived.
+          setWalletConfirmation(false);
+          setRegistrationStatus(t("Wallet declined the request. Checking the existing listing before any retry.", "钱包拒绝了请求，正在核验原上架记录，暂不重试。"));
+        } else if (custodyReply.state === "uncertain") {
+          setWalletConfirmation(false);
+        }
         const priorAttemptExpired = typeof pending.transferAttemptedAt === "number" &&
           Number.isFinite(pending.transferAttemptedAt) && Date.now() - pending.transferAttemptedAt >= 600000;
         const mayOfferRetry = priorAttemptExpired && !pending.transferAcknowledgedAt;
-        if (!pending.transferAttemptedAt || mayOfferRetry) {
+        if (!observeOnly && custodyReply.state === "none" && (!pending.transferAttemptedAt || mayOfferRetry)) {
           const live = await anonymousSupabase.functions.invoke("nft-wallet-assets", { body: { wallet_address: pending.sellerWallet } });
           currentListing(pending, requestId);
           if (live.error || live.data?.success !== true || !Array.isArray(live.data.items) || !live.data.items.some((a: ListingNftAsset) => Address.parse(a.address).equals(Address.parse(pending.asset.address)) && a.collection_authorized === true)) {
@@ -436,28 +457,19 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
           currentListing(pending, requestId);
           pending = { ...pending, transferAttemptedAt: Date.now(), transferAcknowledgedAt: undefined };
           persistPendingListing(pending);
-          try {
-            setWalletConfirmation(true);
-            await withWalletTimeout(tonConnectUI.sendTransaction({
-              validUntil: Math.floor(Date.now() / 1000) + 300, network: "-239", from: pending.sellerWallet,
-              messages: [{ address: destination, amount: MARKETPLACE_V2_NFT_TRANSFER_MESSAGE_VALUE.toString(), payload }],
-            }));
-          } catch (cause) {
-            if (cause instanceof Error && cause.name === "UserRejectsError") {
-              currentListing(pending, requestId, true);
-              pending = { ...pending, transferAttemptedAt: undefined, transferAcknowledgedAt: undefined };
-              persistPendingListing(pending);
-              setRetryCustodyAvailable(true);
-              setRegistrationStatus(t("Transaction cancelled. You can confirm custody again without repeating registration.", "交易已取消，可重新确认托管，不会重复支付登记款。"));
-              return;
-            }
-            throw new Error(t("Wallet confirmation is uncertain. Check the same listing again before any retry.", "钱包确认结果暂不明确，请先重新查询此商品状态。"));
-          } finally { if (requestId === publishRequestRef.current) setWalletConfirmation(false); }
-          // Preserve positive wallet acknowledgement even if the user hid the dialog.
-          currentListing(pending, requestId, true);
-          pending = { ...pending, transferAcknowledgedAt: Date.now() };
-          persistPendingListing(pending);
-          currentListing(pending, requestId);
+          // The wallet bridge is not the source of truth for custody.
+          // Start exactly one wallet request; immediately observe the chain.
+          // Late bridge replies update only this local observation object.
+          custodyReply.state = "waiting";
+          setWalletConfirmation(true);
+          void withWalletTimeout(tonConnectUI.sendTransaction({
+            validUntil: Math.floor(Date.now() / 1000) + 300, network: "-239", from: pending.sellerWallet,
+            messages: [{ address: destination, amount: MARKETPLACE_V2_NFT_TRANSFER_MESSAGE_VALUE.toString(), payload }],
+          }, { modals: [], notifications: [] })).then(
+            () => { custodyReply.state = "acknowledged"; },
+            (cause: unknown) => { custodyReply.state = cause instanceof Error && cause.name === "UserRejectsError" ? "rejected" : "uncertain"; },
+          );
+          // Do not await the wallet's acknowledgement before reading Escrow.
           attempt = -1;
         }
         setRegistrationStatus(t("Waiting for NFT custody confirmation…", "正在等待链上确认，请保持页面打开……"));
@@ -468,7 +480,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     setRegistrationStatus(t("Custody is not confirmed yet. Check status again without repeating payment.", "托管尚未确认，可重新查询状态，不会重复付款。"));
   }
 
-  async function continueListing(pending: PendingListing, retryCustody = false) {
+  async function continueListing(pending: PendingListing, retryCustody = false, observeOnly = false) {
     if (busyRef.current || !isWalletVerified || walletVerification?.address !== pending.sellerWallet) return;
     const requestId = ++publishRequestRef.current;
     busyRef.current = true;
@@ -477,7 +489,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     resetListingFeedback();
     setPendingListing(pending);
     try {
-      await advanceListing(pending, requestId, retryCustody);
+      await advanceListing(pending, requestId, retryCustody, observeOnly);
     } catch (error) {
       if (requestId === publishRequestRef.current) {
         setPublishError(error instanceof Error ? error.message : t("Unable to continue listing.", "无法继续上架。"));

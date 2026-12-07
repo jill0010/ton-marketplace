@@ -68,6 +68,31 @@ export function AssetsPage() {
   const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; expires: number; awaitingProof: boolean; sawUnverified: boolean } | null>(null)
   const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(finishListing)
 
+  const resumedWallet = useRef<string | null>(null)
+  // Restore one interrupted custody/sync attempt automatically after a reload.
+  // This path is read-only with respect to wallets: never request a signature.
+  useEffect(() => {
+    if (!walletAddress || !isWalletVerified || !wallet || wallet.account.chain !== "-239") return
+    const seller = wallet.account.address
+    if (resumedWallet.current === seller) return
+    const timer = window.setTimeout(() => {
+      if (publishing || confirming || mode) return
+      resumedWallet.current = seller
+      try {
+        const unresolved = getRecoverableAssets(seller).map(asset => getPendingListing(seller, asset.address))
+          .filter(pending => pending && (pending.transferAttemptedAt || pending.step === "sync"))
+        if (unresolved.length !== 1 || !unresolved[0]) return
+        const pending = unresolved[0]
+        setSelected(pending.asset)
+        setSalePrice(pending.price)
+        setMode("sale")
+        setConfirming(true)
+        void continueListing(pending, false, true)
+      } catch { /* malformed local records never authorize a wallet request */ }
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [walletAddress, isWalletVerified, wallet?.account.address, wallet?.account.chain, publishing, confirming, mode])
+
   function finishListing(listing: CompletedListing) {
     // Do not wait for the wallet inventory API after a verified publication.
     // Prevent a stale inventory response from restoring the sold/listed NFT.

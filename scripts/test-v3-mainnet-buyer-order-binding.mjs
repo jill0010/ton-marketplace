@@ -340,3 +340,14 @@ test("S10 public listing and publication both require all existing coordinated r
  const pending=hook.indexOf("persistPendingListing(pending)",gate);
  assert.ok(gate>=0&&pending>gate&&wallet>pending,"Collection readiness must precede the listing wallet request");
 });
+
+test("NFT custody publication observes chain without waiting for a wallet bridge acknowledgement",()=>{
+ const hook=readFileSync(new URL("../src/hooks/useNftListing.ts",import.meta.url),"utf8");
+ const assets=readFileSync(new URL("../src/pages/AssetsPage.tsx",import.meta.url),"utf8");
+ assert.match(hook,/void withWalletTimeout\(tonConnectUI\.sendTransaction\(/);
+ assert.match(hook,/\{ modals: \[\], notifications: \[\] \}/);
+ assert.match(hook,/if \(data\.record_status === 1\) \{\s*setWalletConfirmation\(false\)/);
+ assert.match(hook,/!observeOnly && custodyReply\.state === "none"/);
+ assert.match(assets,/void continueListing\(pending, false, true\)/);
+ assert.match(hook,/await advanceListing\(pending, requestId, retryCustody, observeOnly\)/);
+});
