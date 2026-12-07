@@ -19,7 +19,7 @@ type CachedAssets = { savedAt: number; items: NftAsset[]; truncated: boolean }
 
 function readAssetCache(walletAddress: string): CachedAssets | null {
   try {
-    const raw = sessionStorage.getItem(`ton-marketplace:wallet-assets:${walletAddress.toLowerCase()}`)
+    const raw = sessionStorage.getItem(`ton-marketplace:wallet-assets:v2:${walletAddress.toLowerCase()}`)
     if (!raw) return null
     const cached = JSON.parse(raw) as CachedAssets
     if (!Array.isArray(cached.items) || typeof cached.savedAt !== "number") return null
@@ -33,7 +33,7 @@ function readAssetCache(walletAddress: string): CachedAssets | null {
 function writeAssetCache(walletAddress: string, items: NftAsset[], truncated: boolean) {
   try {
     sessionStorage.setItem(
-      `ton-marketplace:wallet-assets:${walletAddress.toLowerCase()}`,
+      `ton-marketplace:wallet-assets:v2:${walletAddress.toLowerCase()}`,
       JSON.stringify({ savedAt: Date.now(), items, truncated } satisfies CachedAssets),
     )
   } catch {
@@ -54,6 +54,8 @@ export function AssetsPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [truncated, setTruncated] = useState(false)
+  const [partial, setPartial] = useState(false)
+  const [authorizationUnavailable, setAuthorizationUnavailable] = useState(false)
   const [mode, setMode] = useState<"sale" | null>(null)
   const [selected, setSelected] = useState<NftAsset | null>(null)
   const [salePrice, setSalePrice] = useState("")
@@ -87,6 +89,8 @@ export function AssetsPage() {
       activeReadRef.current = null;
       setAssets([]);
       setTruncated(false);
+      setPartial(false);
+      setAuthorizationUnavailable(false);
       setLoading(false);
       setAssetsRefreshing(false);
       return;
@@ -104,9 +108,13 @@ export function AssetsPage() {
     if (cached) {
       setAssets(cached.items);
       setTruncated(cached.truncated);
+      setPartial(false);
+      setAuthorizationUnavailable(false);
     } else if (!force) {
       setAssets([]);
       setTruncated(false);
+      setPartial(false);
+      setAuthorizationUnavailable(false);
     }
     setError("");
     if (!force && cached && Date.now() - cached.savedAt <= ASSET_CACHE_FRESH_MS) {
@@ -135,15 +143,14 @@ export function AssetsPage() {
         typeof item.item_index === "string" && /^\d+$/.test(item.item_index) &&
         ["username", "phone_number", "gift"].includes(item.type)
       );
-      // Incomplete upstream results must not overwrite a known complete cache.
-      if (data.partial === true) {
-        setAssets(valid);
-        setTruncated(true);
-        return;
-      }
+      // Distinguish actual pagination limits from temporary upstream failures.
+      // Never cache incomplete or authorization-unavailable snapshots.
       setAssets(valid);
       setTruncated(data.truncated === true);
-      writeAssetCache(address, valid, data.truncated === true);
+      setPartial(data.partial === true);
+      setAuthorizationUnavailable(data.authorization_unavailable === true);
+      if(data.partial!==true && data.truncated!==true && data.authorization_unavailable!==true)
+        writeAssetCache(address, valid, false);
     } catch (cause) {
       if (current()) setError(cause instanceof Error ? cause.message : "读取钱包资产失败");
     } finally {
@@ -327,15 +334,17 @@ export function AssetsPage() {
             ] as const).map(([type, label]) => (
               <button key={type} type="button" onClick={() => setSearchParams(type === selectedType ? {} : { type })} className={`rounded-xl border px-3 py-3 text-sm transition ${selectedType === type ? "border-sky-400 bg-sky-400/10 text-white" : "border-white/10 bg-white/[0.02] text-zinc-400 hover:border-white/25"}`}>
                 {label}
-                <span className="ml-2 text-xs text-zinc-500">{assets.filter((asset) => asset.type === type).length}</span>
+                <span className="ml-2 text-xs text-zinc-500">{(partial || truncated) && assets.filter((asset) => asset.type === type).length === 0 ? "—" : assets.filter((asset) => asset.type === type).length}</span>
               </button>
             ))}
           </div>
 
           {truncated && <p className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-200">{t("The wallet asset list reached the retrieval limit and may be incomplete.", "钱包资产数量达到读取上限，当前列表可能不完整。")}</p>}
+          {partial && <p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-200">{t("Some assets could not be verified temporarily. Refresh assets to retry.", "部分资产暂时无法核验，请刷新资产重试。")}</p>}
+          {authorizationUnavailable && <p role="status" className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm text-amber-200">{t("Mainnet authorization is temporarily unavailable. Refresh before selling.", "主网授权状态暂时无法读取，请刷新后再出售。")}</p>}
           {loading && <p className="text-sm text-zinc-400">{t("Loading wallet assets…", "正在读取钱包资产…")}</p>}
           {error && <p className="rounded-xl border border-red-500/20 p-4 text-sm text-red-300">{error}</p>}
-          {!loading && !error && filteredAssets.length === 0 && (
+          {!loading && !error && !partial && !truncated && filteredAssets.length === 0 && (
             <div className="rounded-2xl border border-dashed border-white/10 p-8 text-center text-sm text-zinc-400">
               {t("No eligible assets found in this category.", "此分类中没有找到符合条件的资产。")}
             </div>
@@ -351,6 +360,7 @@ export function AssetsPage() {
                   <div>
                     <p className="text-xs text-sky-300">{typeLabel(asset.type)}</p>
                     <h2 className="mt-1 break-words font-semibold text-white">{asset.name}</h2>
+                    {asset.verification_status === "authorization_unavailable" && <p className="text-xs text-amber-300">{t("Authorization temporarily unavailable.", "授权状态暂时无法读取。")}</p>}
                     {asset.verification_status === "collection_pending" && <p className="text-xs text-amber-300">{t("Mainnet collection authorization is pending.", "主网集合托管授权待完成。")}</p>}
                     {asset.verification_status === "discovered_unverified" && <p className="text-xs text-amber-300">{t("Discovered gift — collection verification pending; not eligible for custody.", "已发现礼物 — 集合真实性待核验，暂不可托管。")}</p>}
                     <p className="mt-1 break-all text-[11px] text-zinc-500">{asset.address}</p>

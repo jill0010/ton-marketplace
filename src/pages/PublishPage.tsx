@@ -26,6 +26,7 @@ export function PublishPage() {
 
   const [assets, setAssets] = useState<NftAsset[]>([]);
   const [assetsTruncated, setAssetsTruncated] = useState(false);
+  const [assetsPartial, setAssetsPartial] = useState(false);
   const [selectedAddress, setSelectedAddress] = useState("");
   const [assetsLoading, setAssetsLoading] = useState(false);
   const [assetsError, setAssetsError] = useState("");
@@ -49,6 +50,7 @@ export function PublishPage() {
 
       setAssetsLoading(true);
       setAssetsTruncated(false);
+      setAssetsPartial(false);
       setAssetsError("");
       setAssets([]);
       setSelectedAddress("");
@@ -88,6 +90,7 @@ export function PublishPage() {
             : validAssets;
           setAssets(visibleAssets);
           setAssetsTruncated(data.truncated === true);
+          setAssetsPartial(data.partial === true || data.authorization_unavailable === true);
           if (visibleAssets.length > 0) {
             setSelectedAddress(visibleAssets[0].address);
           } else if (adminQuickPublish && requestedAssetAddress) {
@@ -127,6 +130,7 @@ export function PublishPage() {
     setSelectedAddress("");
     setAssetsLoading(true);
       setAssetsTruncated(false);
+      setAssetsPartial(false);
 
     try {
       await ensureAnonymousSession();
@@ -162,6 +166,7 @@ export function PublishPage() {
         : validAssets;
       setAssets(visibleAssets);
       setAssetsTruncated(data.truncated === true);
+          setAssetsPartial(data.partial === true || data.authorization_unavailable === true);
 
       if (visibleAssets.length > 0) {
         setSelectedAddress(visibleAssets[0].address);
@@ -337,6 +342,7 @@ export function PublishPage() {
                 {t("Loading wallet assets...", "正在读取钱包 NFT...")}
               </p>
             )}
+            {assetsPartial && <p role="status" className="text-sm text-amber-300">{t("Some assets or authorization states could not be verified temporarily. Refresh to retry.", "部分资产或授权状态暂时无法核验，请刷新后重试。")}</p>}
             {assetsTruncated && (
               <p className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-sm leading-6 text-amber-200">
                 {t(

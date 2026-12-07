@@ -13,7 +13,7 @@ import {
 } from "./shared/telegram-nft-validation.ts";
 import { tonCenterGet } from "./shared/toncenter.ts";
 import { handleCors, jsonResponse } from "./shared/http.ts";
-import { readCollectionPolicy, normalizeItemHash } from "./shared/v3-collection-policy.ts";
+import { readCollectionPolicy, normalizeItemHash, exactItemIndex } from "./shared/v3-collection-policy.ts";
 
 type TonCenterNft = {
   address?: string;
@@ -135,6 +135,7 @@ Deno.serve(async (request: Request) => {
       .eq("enabled", true);
 
     const collected: TonCenterNft[] = [];
+    const collectedAddresses = new Set<string>();
     const collectedMetadata: Record<string, AddressMetadata> = {};
     const collectedAddressBook: Record<string, AddressBookEntry> = {};
 
@@ -156,7 +157,11 @@ Deno.serve(async (request: Request) => {
     };
 
     const mergePage = (result: TonCenterNftResponse) => {
-      collected.push(...(result.nft_items ?? []));
+      for(const item of result.nft_items ?? []) {
+        if(!item.address)continue;
+        const key=item.address.toLowerCase();
+        if(!collectedAddresses.has(key)){collectedAddresses.add(key);collected.push(item);}
+      }
       if (result.metadata) Object.assign(collectedMetadata, result.metadata);
       if (result.address_book) Object.assign(collectedAddressBook, result.address_book);
       return (result.nft_items ?? []).length;
@@ -199,7 +204,10 @@ Deno.serve(async (request: Request) => {
       truncated = true;
     }
 
-    let partial = !chainPolicy;
+    let partial = false;
+    // An unavailable custody policy is not a missing wallet inventory page.
+    const authorizationUnavailable = !chainPolicy;
+    const tonApiKey = Deno.env.get("TONAPI_API_KEY");
     const parseItem = async (nft: TonCenterNft) => {
       if (
         !nft.address ||
@@ -223,12 +231,7 @@ Deno.serve(async (request: Request) => {
 
       if (!isWalletOwner(nft.owner_address, walletAddress)) return undefined;
 
-      let itemIndex = typeof nft.index === "number" && Number.isSafeInteger(nft.index) &&
-          nft.index >= 0
-        ? String(nft.index)
-        : typeof nft.index === "string" && /^\d+$/.test(nft.index)
-        ? nft.index
-        : null;
+      let itemIndex = exactItemIndex(nft.index);
 
       const itemMetadata = getAddressMetadata(collectedMetadata, itemAddress);
       const collectionMetadata = getAddressMetadata(
@@ -262,29 +265,39 @@ Deno.serve(async (request: Request) => {
       const assetType = authorizedType ?? (discoveredGift ? "gift" : undefined);
       if (!assetType) return undefined;
 
-      if (["username", "phone_number", "gift"].includes(assetType)) {
-        // All official Telegram NFT kinds derive StateInit from the full uint256 index.
-        // Indexer numbers may be truncated or negative; always use the contract getter.
+      const itemHash = normalizeItemHash(nft.code_hash);
+      const readyCode = Boolean(authorizedType === assetType && itemHash && chainPolicy?.(collectionAddress,assetType,itemHash));
+      // Normally the indexed uint256 is exact. Verify it against the actual
+      // address using the pinned on-chain code, rather than issuing one
+      // unauthenticated TonAPI request per wallet NFT. Unapproved collections
+      // remain display-only. Live owner/index is checked before any new listing.
+      if (itemIndex === null || (readyCode && !chainPolicy?.(collectionAddress,assetType,itemHash!,itemAddress,itemIndex))) {
         try {
-          const response = await fetch(
-            `https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(itemAddress)}/methods/get_nft_data`,
-            { signal: AbortSignal.timeout(12000) },
-          );
-          if (!response.ok) { partial = true; return undefined; }
-          const getter = await response.json();
-          const decoded = getter?.decoded;
-          if (getter?.success !== true || getter?.exit_code !== 0 || decoded?.init !== true ||
-              typeof decoded.index !== "string" || !/^\d{1,78}$/.test(decoded.index) ||
-              normalizeTonAddress(decoded.collection_address) !== collectionAddress ||
-              !isWalletOwner(decoded.owner_address, walletAddress)) return undefined;
-          itemIndex = decoded.index;
-        } catch {
-          // Keep incomplete reads distinguishable from a complete wallet snapshot.
-          partial = true;
-          return undefined;
-        }
+          const url = `https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(itemAddress)}/methods/get_nft_data`;
+          let decoded: { init?:boolean; index?:string; collection_address?:string; owner_address?:string } | undefined;
+          for(let attempt=0;attempt<3;attempt++){
+            const response=await fetch(url,{headers:tonApiKey?{Authorization:"Bearer "+tonApiKey}:{},redirect:"error",signal:AbortSignal.timeout(8000)});
+            if(response.ok){
+              const getter=await response.json();
+              if(getter?.success!==true||getter?.exit_code!==0)throw Error("NFT getter failed");
+              decoded=getter.decoded;break;
+            }
+            if(![429,502,503,504].includes(response.status)||attempt===2)throw Error("NFT getter HTTP "+response.status);
+            const retry=response.headers.get("retry-after");
+            await response.body?.cancel();
+            const delay=retry && /^\d+$/.test(retry)?Number(retry)*1000:1500*(attempt+1);
+            if(delay>5000)throw Error("NFT getter temporarily limited");
+            await new Promise(resolve=>setTimeout(resolve,Math.max(1500,delay)));
+          }
+          const index=exactItemIndex(decoded?.index);
+          if(decoded?.init!==true||index===null||!decoded.collection_address||!decoded.owner_address||
+             normalizeTonAddress(decoded.collection_address)!==collectionAddress||!isWalletOwner(decoded.owner_address,walletAddress)) {
+            partial=true;return undefined;
+          }
+          itemIndex=index;
+        }catch {partial=true;return undefined;}
       }
-      if (itemIndex === null) return undefined;
+      if (itemIndex === null) {partial=true;return undefined;}
       if (assetType === "gift" &&
           !isOfficialFragmentGift(content, itemInfo, itemMetadata, collectionMetadata)) {
         return undefined;
@@ -297,8 +310,7 @@ Deno.serve(async (request: Request) => {
         return undefined;
       }
 
-      const itemHash = normalizeItemHash(nft.code_hash);
-      const collectionReady = Boolean(authorizedType === assetType && itemHash && chainPolicy?.(collectionAddress,assetType,itemHash));
+      const collectionReady = Boolean(readyCode && chainPolicy?.(collectionAddress,assetType,itemHash!,itemAddress,itemIndex));
       const name = itemInfo?.name ||
         getString(content.name) ||
         itemAddress;
@@ -318,7 +330,7 @@ Deno.serve(async (request: Request) => {
         item_index: itemIndex,
         type: assetType,
         collection_authorized: collectionReady,
-        verification_status: collectionReady ? "allowlisted" : authorizedType ? "collection_pending" : "discovered_unverified",
+        verification_status: collectionReady ? "allowlisted" : authorizedType ? (authorizationUnavailable ? "authorization_unavailable" : "collection_pending") : "discovered_unverified",
         name,
         description,
         image_url: imageUrl,
@@ -341,6 +353,7 @@ Deno.serve(async (request: Request) => {
       items,
       truncated,
       partial,
+      authorization_unavailable: authorizationUnavailable,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";

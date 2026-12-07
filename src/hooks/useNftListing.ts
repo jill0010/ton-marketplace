@@ -164,7 +164,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
       await ensureAnonymousSession();
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
         "marketplace-v2-state",
-        { body: { action: "next-listing-ids", item_address: selectedAsset.address, wallet_address: sellerWallet, collection_address: selectedAsset.collection_address, kind: selectedAsset.type } },
+        { body: { action: "next-listing-ids", item_address: selectedAsset.address, wallet_address: sellerWallet, collection_address: selectedAsset.collection_address, item_index: selectedAsset.item_index, kind: selectedAsset.type } },
       );
       if (stateError) throw new Error(state?.error || stateError.message || "Unable to read Marketplace V2 state");
       if (state?.success !== true || typeof state.marketplace_address !== "string" ||
@@ -178,6 +178,9 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
       }
       if (state.collection_ready !== true) {
         throw new Error(t("This collection is not yet configured in the mainnet escrow. No wallet transaction was requested.", "此集合尚未完成主网托管配置，未发送钱包交易。"));
+      }
+      if (state.item_ready !== true) {
+        throw new Error(t("Unable to confirm the current NFT owner and index. No wallet transaction was requested. Refresh assets and try again.", "暂时无法核验 NFT 当前所有者及索引，未发送钱包交易。请刷新资产后重试。"));
       }
       if (state.listing_enabled !== true) {
         throw new Error(t("Marketplace V2 NFT listing is paused until deployment and testnet rehearsal are approved.", "Marketplace V2 尚未完成部署及测试网验收，NFT 上架仍处于关闭状态。"));

@@ -1,4 +1,4 @@
-import { Address, Cell, Dictionary } from "npm:@ton/core@0.63.1";
+import { Address, Cell, Dictionary, beginCell, contractAddress } from "npm:@ton/core@0.63.1";
 import { Buffer } from "node:buffer";
 const V3_MAINNET_MARKETPLACE=Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
 const V3_MAINNET_ESCROW=Address.parse("EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC");
@@ -8,7 +8,27 @@ const COLLECTION_CODES: Record<string, { kind:number; hashes:string[]; collectio
   phone_number: {kind:2, hashes:["5b092991650fbc48b3288b08acc7677b22e4c25d48458c56d2a17f23e806b6b4"], collection:"0:0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2"},
   gift: {kind:3, hashes:["8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32","30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251"]}
 };
-export async function readCollectionPolicy():Promise<((collectionValue:unknown, kindValue:unknown, itemHash?:string)=>boolean)|null> {
+// Exact StateInit reconstruction is independent of the indexer's numeric
+// serialization. A truncated uint256 index cannot derive the real NFT address.
+export function exactItemIndex(value: unknown): string | null {
+  if(typeof value==="number") {
+    if(!Number.isSafeInteger(value)||value<0)return null;
+    value=String(value);
+  }
+  if(typeof value!=="string"||!/^\d{1,78}$/.test(value))return null;
+  const n=BigInt(value);
+  return n<(1n<<256n)?n.toString():null;
+}
+export function matchesItemStateInit(code:Cell, collection:Address, itemAddress:string, index:unknown):boolean {
+  try {
+    const exact=exactItemIndex(index);
+    if(exact===null)return false;
+    const cfg=beginCell().storeUint(BigInt(exact),256).storeAddress(collection).endCell();
+    const data=beginCell().storeRef(cfg).storeBit(false).endCell();
+    return contractAddress(0,{code,data}).equals(Address.parse(itemAddress));
+  }catch{return false;}
+}
+export async function readCollectionPolicy():Promise<((collectionValue:unknown, kindValue:unknown, itemHash?:string, itemAddress?:string, itemIndex?:unknown)=>boolean)|null> {
   try {
     const apiKey=Deno.env.get("TONCENTER_MAINNET_API_KEY")??Deno.env.get("TONCENTER_API_KEY");
     if(!apiKey)return null;
@@ -35,15 +55,16 @@ export async function readCollectionPolicy():Promise<((collectionValue:unknown, 
     const statuses=col.loadDict(Dictionary.Keys.Address(),Dictionary.Values.Uint(8));
     const codes=col.loadDict(Dictionary.Keys.Address(),Dictionary.Values.Cell());
     if(col.remainingBits||col.remainingRefs)return null;
-    return (collectionValue,kindValue,itemHash)=>{try{
+    return (collectionValue,kindValue,itemHash,itemAddress,itemIndex)=>{try{
       if(typeof collectionValue!=="string"||typeof kindValue!=="string"||!Object.hasOwn(COLLECTION_CODES,kindValue))return false;
       const collection=Address.parse(collectionValue),policy=COLLECTION_CODES[kindValue];
       if((policy.collection&&collection.toRawString()!==policy.collection)||statuses.get(collection)!==1)return false;
     const codeCell=codes.get(collection);
     if(!codeCell)return false;
     const item=codeCell.beginParse();
-    const kind=item.loadUint(8), hash=item.loadRef().hash().toString("hex");
-    return !item.remainingBits&&!item.remainingRefs&&kind===policy.kind&&policy.hashes.includes(hash)&&(!itemHash||hash===itemHash);
+    const kind=item.loadUint(8), code=item.loadRef(), hash=code.hash().toString("hex");
+    return !item.remainingBits&&!item.remainingRefs&&kind===policy.kind&&policy.hashes.includes(hash)&&(!itemHash||hash===itemHash)&&
+      (itemAddress===undefined || matchesItemStateInit(code,collection,itemAddress,itemIndex));
     }catch{return false;}};
   }catch{return null;}
 }

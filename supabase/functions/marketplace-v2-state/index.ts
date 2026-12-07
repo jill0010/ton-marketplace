@@ -397,6 +397,35 @@ async function collectionReady(collectionValue:unknown, kindValue:unknown):Promi
   }catch{return false;}
 }
 
+// One selected NFT is checked live immediately before any funded listing.
+// Inventory loading does not need to call the public getter for every asset.
+async function selectedNftReady(body:Record<string,unknown>):Promise<boolean>{
+ try {
+  if(typeof body.item_address!=="string"||typeof body.wallet_address!=="string"||typeof body.collection_address!=="string")return false;
+  const nft=Address.parse(body.item_address),wallet=Address.parse(body.wallet_address),collection=Address.parse(body.collection_address);
+  if(nft.workChain!==0||wallet.workChain!==0||collection.workChain!==0)return false;
+  if(body.item_index!==undefined&&(typeof body.item_index!=="string"||!/^\d{1,78}$/.test(body.item_index)||BigInt(body.item_index)>=(1n<<256n)))return false;
+  const matches=(index:bigint,owner:Address,col:Address)=>index>=0n&&index<(1n<<256n)&&owner.equals(wallet)&&col.equals(collection)&&(body.item_index===undefined||index===BigInt(body.item_index as string));
+  const key=Deno.env.get("TONCENTER_MAINNET_API_KEY")??Deno.env.get("TONCENTER_API_KEY");
+  try {
+   if(!key)throw Error("Missing RPC configuration");
+   const res=await fetch(TONCENTER_RUN_GET_URL,{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":key},body:JSON.stringify({address:nft.toRawString(),method:"get_nft_data",stack:[]}),redirect:"error",signal:AbortSignal.timeout(8000)});
+   if(!res.ok)throw Error("Getter HTTP "+res.status);
+   const data=await res.json(),stack=data.result?.stack??data.stack;
+   if(data.ok!==true||data.result?.exit_code!==0||!Array.isArray(stack)||stack.length!==5)throw Error("Unexpected NFT getter stack");
+   if(parseNumericStackValue(stack[0])!==-1n)return false;
+   const asAddress=(entry:unknown)=>{const s=cellFromStackEntry(entry,"slice").beginParse(),a=s.loadAddress();s.endParse();return a;};
+   return matches(parseNumericStackValue(stack[1]),asAddress(stack[3]),asAddress(stack[2]));
+  }catch{
+   const key=Deno.env.get("TONAPI_API_KEY");
+   const res=await fetch(`https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(nft.toRawString())}/methods/get_nft_data`,{headers:key?{Authorization:"Bearer "+key}:{},redirect:"error",signal:AbortSignal.timeout(8000)});
+   if(!res.ok)return false;
+   const data=await res.json(),d=data.decoded;
+   return data.success===true&&data.exit_code===0&&d?.init===true&&typeof d.index==="string"&&/^\d{1,78}$/.test(d.index)&&matches(BigInt(d.index),Address.parse(d.owner_address),Address.parse(d.collection_address));
+  }
+ }catch{return false;}
+}
+
 Deno.serve(async (request: Request) => {
   const corsResponse = handleCors(request);
   if (corsResponse) return corsResponse;
@@ -435,15 +464,17 @@ Deno.serve(async (request: Request) => {
         throw new Error("Marketplace V2 returned invalid listing identifiers");
       }
 
+      const itemReady = await selectedNftReady(body);
       return jsonResponse({
         success: true,
+        item_ready: itemReady,
         next_product_id: nextProductId.toString(),
         next_query_id: nextQueryId.toString(),
         marketplace_address: marketplace,
         escrow_address: escrow,
         escrow_configured: escrowConfigured === -1n,
         treasury_configured: treasuryConfigured === -1n,
-        listing_enabled: config.enabled && escrowConfigured === -1n && treasuryConfigured === -1n && coordinatorConfigured === -1n,
+        listing_enabled: config.enabled && escrowConfigured === -1n && treasuryConfigured === -1n && coordinatorConfigured === -1n && itemReady,
         collection_ready: await collectionReady(body.collection_address, body.kind),
         chain_version: "v3-mainnet",
       });

@@ -67,8 +67,11 @@ jobs:
       - name: Type-check shared wallet authentication
         run: deno check --config supabase/functions/deno.json supabase/functions/_shared/auth.ts
 
-      - name: Type-check wallet NFT asset endpoint
-        run: deno check --config supabase/functions/deno.json supabase/functions/nft-wallet-assets/index.ts
+      - name: Type-check wallet NFT asset endpoint and selected-item listing preflight
+        run: deno check --config supabase/functions/deno.json supabase/functions/nft-wallet-assets/index.ts supabase/functions/marketplace-v2-state/index.ts
+
+      - name: Test full uint256 index and NFT address derivation
+        run: deno test --config supabase/functions/deno.json supabase/functions/nft-wallet-assets/shared/v3-collection-policy_test.ts
 
       - name: Type-check TON Proof challenge
         run: deno check --config supabase/functions/deno.json supabase/functions/ton-proof-challenge/index.ts
