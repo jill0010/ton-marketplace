@@ -57,7 +57,7 @@ export function AssetsPage() {
   const [confirming, setConfirming] = useState(false)
   const [checkingSession, setCheckingSession] = useState(false)
   const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; resume: boolean; expires: number; awaitingProof: boolean; sawUnverified: boolean } | null>(null)
-  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback } = useNftListing(loadAssets)
+  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(loadAssets)
 
   const selectedType = searchParams.get("type")
   const filteredAssets = useMemo(
@@ -146,6 +146,7 @@ export function AssetsPage() {
   const salePriceValid = validAmount(salePrice) && Number(salePrice) <= 1000000000
 
   function closeSale() {
+    if (publishing) stopListing()
     intentRef.current = null
     setConfirming(false)
     setCheckingSession(false)
@@ -155,7 +156,7 @@ export function AssetsPage() {
   useEffect(() => {
     if (!mode) return
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !publishing) closeSale()
+      if (event.key === "Escape") closeSale()
     }
     document.addEventListener("keydown", handleEscape)
     return () => document.removeEventListener("keydown", handleEscape)
@@ -329,15 +330,27 @@ export function AssetsPage() {
       <p className="text-xs text-zinc-500">{t("Wallet discovery is separate from custody authorization. Discovered gifts may require further verification.", "钱包资产发现与托管授权独立，自动发现的礼物可能仍需真实性核验。")} <Link to="/" className="text-sky-400 hover:underline">{t("Back to marketplace", "返回商城")}</Link></p>
 
       {selected && mode && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !publishing) closeSale() }}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSale() }}>
           {confirming ? (
-            <section role="dialog" aria-modal="true" aria-labelledby="wallet-confirmation-title" className="relative w-full max-w-[416px] rounded-2xl bg-[#222d36] px-8 py-8 text-center shadow-2xl">
-              {!publishing && <button type="button" onClick={closeSale} aria-label={t("Close", "关闭")} className="absolute right-4 top-4 h-8 w-8 rounded-full bg-white/10 text-xl text-white">×</button>}
-              <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-[22px] bg-[#111923] ring-2 ring-[#4488cd]/50"><svg viewBox="0 0 24 24" className="h-11 w-11" fill="none" stroke="white" strokeWidth="1.7" aria-hidden="true"><path d="M3 5h18L12 21 3 5Z"/><path d="M12 5v16"/></svg></div>
-              <h2 id="wallet-confirmation-title" className="text-xl font-semibold text-white">{walletConfirmation ? t("Confirm the transaction in your wallet", "请在钱包中确认交易") : checkingSession ? t("Preparing listing", "正在准备上架") : intentRef.current ? t("Confirm wallet connection", "请在钱包中确认连接") : publishing ? t("Listing in progress", "正在上架") : publishError || notice ? t("Listing needs attention", "上架需要处理") : activeListing && selected && Address.parse(activeListing.asset.address).equals(Address.parse(selected.address)) ? t("Listing pending", "等待上架") : listingMessage ? t("NFT listed", "NFT 已上架") : t("Preparing listing", "正在准备上架")}</h2>
-              <p className="mt-2 text-sm text-[#9da9b4]">{selected.name} · {salePrice} TON</p>
-              <p role="status" className="mt-3 text-sm text-[#9da9b4]">{publishError || notice || (checkingSession ? t("Restoring wallet session…", "正在恢复钱包会话……") : intentRef.current ? proofMessage : registrationStatus || listingMessage)}</p>
-              {!publishing && !checkingSession && !connecting && !verifying && <button type="button" onClick={closeSale} className="mt-5 w-full rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-semibold text-white">{t("Close", "关闭")}</button>}
+            <section role="dialog" aria-modal="true" aria-labelledby="wallet-confirmation-title" className="relative flex min-h-[278px] w-full max-w-[416px] flex-col items-center justify-center rounded-2xl border border-white/[0.04] bg-[#222c35] px-8 pb-8 pt-14 text-center shadow-2xl">
+              <button type="button" onClick={closeSale} aria-label={t("Close", "关闭")} className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full bg-[#35414c] text-[23px] font-normal leading-none text-white hover:bg-[#46535e]">×</button>
+              <div className="relative mb-5 flex h-[86px] w-[86px] shrink-0 items-center justify-center rounded-[23px] bg-[#18242e] p-[5px]">
+                {(publishing || checkingSession || connecting || verifying) && <span aria-hidden="true" className="absolute inset-0 animate-spin rounded-[23px] border-[3px] border-[#344c62] border-r-[#60a5fa] motion-reduce:animate-none" />}
+                {wallet && "imageUrl" in wallet && typeof wallet.imageUrl === "string" && wallet.imageUrl.startsWith("https://") ? (
+                  <img alt="" src={wallet.imageUrl} className="relative h-[76px] w-[76px] rounded-[19px] object-cover" />
+                ) : (
+                  <div className="relative flex h-[76px] w-[76px] items-center justify-center rounded-[19px] bg-gradient-to-b from-[#101822] to-[#2449a5]"><svg viewBox="0 0 48 48" className="h-12 w-12" aria-hidden="true"><path d="M4 15 24 5l20 10-20 29z" fill="white"/><path d="m4 15 20 10 20-10M24 25v19" stroke="#101822" strokeWidth="2" fill="none"/></svg></div>
+                )}
+              </div>
+              <h2 id="wallet-confirmation-title" className="max-w-[300px] text-[22px] font-bold leading-[1.25] tracking-[-0.025em] text-white">{walletConfirmation ? t("Confirm the transaction in your wallet", "请在钱包中确认交易") : checkingSession ? t("Preparing listing", "正在准备上架") : intentRef.current ? t("Confirm wallet connection", "请在钱包中确认连接") : publishing ? t("Confirming your listing", "正在确认上架") : publishError || notice ? t("Listing needs attention", "上架需要处理") : activeListing && selected && Address.parse(activeListing.asset.address).equals(Address.parse(selected.address)) ? t("Listing pending", "等待上架") : listingMessage ? t("NFT listed", "NFT 已上架") : t("Preparing listing", "正在准备上架")}</h2>
+              <p className="mt-2 text-[15px] leading-5 text-[#8e9aa6]">{walletConfirmation ? t("It will only take a moment.", "请在钱包完成确认。") : selected.name + " · " + salePrice + " TON"}</p>
+              {!walletConfirmation && <p role="status" className="mt-2 max-w-[340px] text-sm leading-5 text-[#9da9b4]">{publishError || notice || (checkingSession ? t("Restoring wallet session…", "正在恢复钱包会话……") : intentRef.current ? proofMessage : registrationStatus || listingMessage)}</p>}
+              {!publishing && !checkingSession && !connecting && !verifying && activeListing && selected && Address.parse(activeListing.asset.address).equals(Address.parse(selected.address)) && (
+                <div className="mt-5 w-full space-y-2">
+                  {retryCustodyAvailable && <p className="text-xs leading-4 text-[#9da9b4]">{t("A new custody request may incur network fees. The listing registration will not be repeated.", "重新发起托管可能产生网络费用，不会重复支付上架登记款。")}</p>}
+                  <button type="button" onClick={() => void continueListing(activeListing, retryCustodyAvailable)} className="w-full rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-semibold text-white">{retryCustodyAvailable ? t("Confirm NFT custody again", "重新确认 NFT 托管") : t("Check listing status", "查询上架状态")}</button>
+                </div>
+              )}
             </section>
           ) : (
           <section role="dialog" aria-modal="true" aria-labelledby="asset-listing-title" className="w-full max-w-[400px] rounded-xl bg-[#1c2025] px-6 pb-6 pt-7 shadow-2xl sm:px-6">
