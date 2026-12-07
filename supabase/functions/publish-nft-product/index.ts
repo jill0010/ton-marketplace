@@ -1,3 +1,4 @@
+import { parseUnifiedSaleTerms, nanoToTon, assertUnifiedOriginalReceipt } from "../_shared/marketplace-v4-sale-terms.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { Address, beginCell, Cell, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
@@ -250,6 +251,7 @@ async function runGetMethodCell(address: string, method: string, stack: unknown[
   if (data.ok !== true || data.result?.exit_code !== 0 || !Array.isArray(values)) throw new Error("Invalid getter response");
   if (method === "productV2") return productRecordFromGetterStack(values);
   if (method === "escrowRecordV2") return escrowRecordFromGetterStack(values);
+  if(method==="originalListingExtraCellV4"&&values.length===1)return cellFromStackEntry(values[0],"cell");
   throw new Error("Unsupported record getter");
 }
 
@@ -513,6 +515,17 @@ Deno.serve(async (req: Request) => {
       "productV2",
       [["num", "0x" + productId.toString(16)]],
     ));
+    let saleMetadata:Record<string,unknown>={},catalogPrice=priceRaw;
+    if(v4Request){
+      const terms=parseUnifiedSaleTerms(body.sale_terms);
+      const idArg=(id:bigint)=>[["num","0x"+id.toString(16)]];
+      if(await runGetMethod(marketplaceRaw,"unifiedListingProtocolV4")!==1n||await runGetMethod(escrowRaw,"unifiedListingProtocolV4")!==1n)throw Error("Unified ABI required");
+      assertUnifiedOriginalReceipt((await runGetMethodCell(marketplaceRaw,"originalListingExtraCellV4",idArg(requestedEscrowId))).beginParse(),{itemIndex,kind,price:priceNano,terms});
+      const [expiry,anchor,effective]=await Promise.all(["listingExpiryV4","listingAnchorMicrosV4","listingEffectivePriceV4"].map(method=>runGetMethod(marketplaceRaw,method,idArg(productId))));
+      if(expiry<0n||expiry>0xffffffffn||anchor<0n||anchor>1000000000000000n||effective<0n||effective>1000000000000000000n)throw Error("Invalid current unified listing terms");
+      catalogPrice=nanoToTon(effective>0n?effective:productRecord.price);
+      saleMetadata={v4_unified_protocol:1,v4_sale_expires_at:Number(expiry),v4_anchor_micros:anchor.toString(),v4_sale_available:effective>0n};
+    }
     const registeredEscrowId = await runGetMethod(
       escrowRaw,
       "escrowIdForQueryV2",
@@ -524,7 +537,7 @@ Deno.serve(async (req: Request) => {
       productRecord.id !== productId ||
       productRecord.seller !== sellerRaw ||
       productRecord.nftItem !== nftRaw ||
-      productRecord.price !== priceNano ||
+      (!v4Request && productRecord.price !== priceNano) ||
       productRecord.escrowId !== requestedEscrowId ||
       productRecord.queryId !== queryId ||
       productRecord.collection !== collectionRaw ||
@@ -745,7 +758,7 @@ Deno.serve(async (req: Request) => {
         name,
         type: assetType,
         description,
-        price: priceRaw,
+        price: catalogPrice,
         // Native chain denomination used by purchase intent and order index; UI may display GRAM.
         currency: "TON",
         image_url: imageUrl,
@@ -753,6 +766,7 @@ Deno.serve(async (req: Request) => {
         delivery_mode: "escrow",
         product_metadata: v4Request?{
           chain_version:"v4-mainnet",
+          ...saleMetadata,
           v4_mainnet_product_id:productId.toString(),
           v4_mainnet_marketplace_address:marketplace.toString({testOnly:false,bounceable:true}),
         }:{

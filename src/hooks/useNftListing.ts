@@ -14,6 +14,7 @@ import {
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage.ts"
 import { useVerifiedTonWallet } from "./useVerifiedTonWallet.ts";
+import {parseUnifiedSaleTerms,type UnifiedSaleTerms} from "../../supabase/functions/_shared/marketplace-v4-sale-terms.ts";
 import { getV4MainnetBinding } from "../../supabase/functions/_shared/marketplace-v4-release.ts";
 
 const PRODUCTION_V3_MARKETPLACE = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
@@ -33,6 +34,7 @@ export type ListingNftAsset = {
 
 type PendingListing = {
   chainVersion?: "v4-mainnet";
+  saleTerms?: UnifiedSaleTerms;
   asset: ListingNftAsset;
   productId: string;
   queryId: string;
@@ -181,7 +183,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     return "cleared";
   }
 
-  async function handlePublish(selectedAsset: ListingNftAsset, price: string, description = "") {
+  async function handlePublish(selectedAsset: ListingNftAsset, price: string, description = "",saleTerms?:UnifiedSaleTerms) {
     if (!isWalletVerified || !walletVerification || busyRef.current) return;
     if (!/^\d+(\.\d{1,9})?$/.test(price.trim()) || Number(price) <= 0 || Number(price) > 1000000000) { setPublishError(t("Invalid sale price.", "出售价格无效。")); return; }
 
@@ -224,9 +226,10 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
       }
       await ensureAnonymousSession();
       if(getV4MainnetBinding()){
-        await startV4Listing(selectedAsset,price.trim(),description.trim(),sellerWallet,requestId);
+        await startV4Listing(selectedAsset,price.trim(),description.trim(),sellerWallet,requestId,saleTerms??{expiresAt:0,anchorMicros:"0"});
         return;
       }
+      if(saleTerms)throw Error("Unified V4 sale terms require a reviewed V4 binding");
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
         "marketplace-v2-state",
         { body: { action: "next-listing-ids", item_address: selectedAsset.address, wallet_address: sellerWallet, collection_address: selectedAsset.collection_address, item_index: selectedAsset.item_index, kind: selectedAsset.type } },
@@ -365,18 +368,19 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
 
   // One customer-funded message. All allocated contract IDs are discovered
   // afterward by NFT address. An uncertain acknowledgement is never replayed.
-  async function startV4Listing(asset:ListingNftAsset,price:string,description:string,sellerWallet:string,requestId:number){
+  async function startV4Listing(asset:ListingNftAsset,price:string,description:string,sellerWallet:string,requestId:number,saleTerms:UnifiedSaleTerms){
+    const terms=parseUnifiedSaleTerms(saleTerms);
     const binding=getV4MainnetBinding();
     if(!binding)throw Error("V4 production binding unavailable");
-    const body={wallet_address:sellerWallet,item_address:asset.address,collection_address:asset.collection_address,item_index:asset.item_index,kind:asset.type,price,network_global_id:-239};
+    const body={wallet_address:sellerWallet,item_address:asset.address,collection_address:asset.collection_address,item_index:asset.item_index,kind:asset.type,price,network_global_id:-239,sale_terms:terms};
     const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{...body,action:"v4-listing-prepare"}});
-    if(error||data?.success!==true||data.chain_version!=="v4-mainnet"||data.listing_enabled!==true||
+    if(error||data?.success!==true||data.chain_version!=="v4-mainnet"||data.listing_enabled!==true||data.unified_protocol!==1||data.sale_terms?.expiresAt!==terms.expiresAt||data.sale_terms?.anchorMicros!==terms.anchorMicros||
        !Address.parse(data.marketplace_address).equals(Address.parse(binding.marketplace))||
        !Address.parse(data.escrow_address).equals(Address.parse(binding.escrow)))throw Error(t("V4 listing is not yet available.","V4 上架暂未开放。"));
     const kind=asset.type==="username"?MarketplaceV2AssetKind.Username:asset.type==="phone_number"?MarketplaceV2AssetKind.PhoneNumber:MarketplaceV2AssetKind.Gift;
     const validUntil=Math.floor(Date.now()/1000)+300;
-    const payload=buildSingleApprovalV4TransferPayload({queryId:createMarketplaceV2PaymentQueryId(),escrowAddress:binding.escrow,sellerAddress:sellerWallet,collection:asset.collection_address,itemIndex:BigInt(asset.item_index),kind,priceTon:price});
-    const pending:PendingListing={chainVersion:"v4-mainnet",asset,price,description,productId:"0",queryId:"0",escrowId:"0",marketplaceAddress:binding.marketplace,escrowAddress:binding.escrow,sellerWallet,step:"transfer",transferAttemptedAt:Date.now(),publishValidUntil:validUntil};
+    const payload=buildSingleApprovalV4TransferPayload({queryId:createMarketplaceV2PaymentQueryId(),escrowAddress:binding.escrow,sellerAddress:sellerWallet,collection:asset.collection_address,itemIndex:BigInt(asset.item_index),kind,priceTon:price,unifiedTerms:{expiresAt:terms.expiresAt,anchorMicros:BigInt(terms.anchorMicros)}});
+    const pending:PendingListing={chainVersion:"v4-mainnet",saleTerms:terms,asset,price,description,productId:"0",queryId:"0",escrowId:"0",marketplaceAddress:binding.marketplace,escrowAddress:binding.escrow,sellerWallet,step:"transfer",transferAttemptedAt:Date.now(),publishValidUntil:validUntil};
     if(requestId!==publishRequestRef.current||stopRequestedRef.current||tonConnectUI.wallet?.account.address!==sellerWallet||tonConnectUI.wallet?.account.chain!=="-239"||getPendingListing(sellerWallet,asset.address))throw Error("Listing identity changed; no transaction requested");
     persistPendingListing(pending);
     currentListing(pending,requestId);
@@ -391,13 +395,13 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
   async function advanceV4Listing(initial:PendingListing,requestId:number){
     let pending=initial;
     setRegistrationStatus(t("Waiting for listing confirmation…","正在等待上架确认……"));
-    const body={wallet_address:pending.sellerWallet,item_address:pending.asset.address,collection_address:pending.asset.collection_address,item_index:pending.asset.item_index,kind:pending.asset.type,price:pending.price,network_global_id:-239};
+    const body={wallet_address:pending.sellerWallet,item_address:pending.asset.address,collection_address:pending.asset.collection_address,item_index:pending.asset.item_index,kind:pending.asset.type,price:pending.price,network_global_id:-239,sale_terms:parseUnifiedSaleTerms(pending.saleTerms)};
     for(let attempt=0;attempt<30;attempt++){
       currentListing(pending,requestId);
       await ensureAnonymousSession();
       const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{...body,action:"v4-listing-status"}});
       currentListing(pending,requestId);
-      if(!error&&data?.success===true&&data.chain_version==="v4-mainnet"&&data.network_global_id===-239&&data.receipt_status==="active"&&
+      if(!error&&data?.success===true&&data.chain_version==="v4-mainnet"&&data.network_global_id===-239&&data.receipt_status==="active"&&data.unified_protocol===1&&data.sale_terms?.expiresAt===body.sale_terms.expiresAt&&data.sale_terms?.anchorMicros===body.sale_terms.anchorMicros&&
         Address.parse(data.marketplace_address).equals(Address.parse(pending.marketplaceAddress))&&Address.parse(data.escrow_address).equals(Address.parse(pending.escrowAddress))&&
         [data.product_id,data.query_id,data.escrow_id].every(v=>typeof v==="string"&&/^[1-9][0-9]{0,19}$/.test(v))){
         if(pending.productId!=="0"&&(pending.productId!==data.product_id||pending.queryId!==data.query_id||pending.escrowId!==data.escrow_id))throw Error("V4 listing receipt changed; original request preserved");

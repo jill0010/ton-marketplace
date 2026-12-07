@@ -2,9 +2,11 @@ name: Frontend Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/v4-unified]
     paths:
       - "src/**"
+      - "supabase/functions/_shared/marketplace-v4-sale-terms*"
+      - "supabase/functions/publish-nft-product/**"
       - "scripts/test-marketplace-v3-preflight.mjs"
       - "scripts/test-marketplace-v3-readonly-getter-contract.mjs"
       - "supabase/functions/marketplace-v3-testnet-readonly/**"
@@ -225,6 +227,11 @@ jobs:
 
       - name: Test Marketplace V3 Testnet purchase preflight (no transactions)
         run: node --test scripts/test-marketplace-v3-preflight.mjs
+
+      - name: Unified V4 listing terms and receipt verification
+        run: |
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-sale-terms.test.ts
+          deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts supabase/functions/publish-nft-product/index.ts
 
       - name: Build production frontend
         run: npm run build

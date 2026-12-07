@@ -1,3 +1,4 @@
+import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt } from "../_shared/marketplace-v4-sale-terms.ts";
 import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
@@ -235,6 +236,7 @@ async function runGetMethodCell(
   if (!Array.isArray(values)) {
     throw new Error("S09 v21: TONCENTER escrow getter missing stack array");
   }
+  if(method==="originalListingExtraCellV4"){if(values.length!==1||result.result?.exit_code!==0)throw Error("Invalid original receipt getter");return cellFromStackEntry(values[0],"cell");}
   return method === "productV2" ? productRecordFromGetterStack(values) : escrowRecordFromGetterStack(values);
 }
 
@@ -470,6 +472,7 @@ async function v4MainnetPreflight(binding:V4MainnetBinding,body:Record<string,un
    if(!root.loadAddress().equals(Address.parse(binding.owner)))return false;
    if(!root.loadAddress().equals(Address.parse(address===binding.marketplace?binding.escrow:binding.marketplace)))return false;
   }
+  if(await runGetMethod(binding.marketplace,"unifiedListingProtocolV4")!==1n||await runGetMethod(binding.escrow,"unifiedListingProtocolV4")!==1n)return false;
   for(const method of ["escrowConfiguredV2","treasuryConfiguredV2","marketplaceReserveCoordinatorConfiguredV3"]){
    if(await runGetMethod(binding.marketplace,method)!==-1n)return false;
   }
@@ -533,12 +536,28 @@ Deno.serve(async (request: Request) => {
         nft_item_address:nft.toRawString(),seller_address:seller.toRawString(),price_nano:price.toString(),
         reserve_nano:"200000000",total_nano:(price+200000000n).toString()});
     }
+    if(body.action==="v4-unified-rate"){
+      const binding=getV4MainnetBinding();
+      if(!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))return jsonResponse({success:false,error:"V4 release closed"},503);
+      const [protocol,rate,expiry]=await Promise.all(["unifiedListingProtocolV4","tonUsdtRateMicrosV4","tonUsdtRateExpiresAtV4"].map(method=>runGetMethod(binding.marketplace,method)));
+      if(protocol!==1n||rate<=0n||rate>1000000000n||expiry<=BigInt(Math.floor(Date.now()/1000))||expiry>0xffffffffn)throw Error("Fresh unified rate unavailable");
+      return jsonResponse({success:true,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,marketplace_address:binding.marketplace,rate_micros:rate.toString(),expires_at:Number(expiry)});
+    }
     if(body.action==="v4-listing-prepare"){
       const binding=getV4MainnetBinding();
       if(body.network_global_id!==-239||!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))
         return jsonResponse({success:false,listing_enabled:false,error:"V4 Mainnet release not enabled"},503);
+      const terms=parseUnifiedSaleTerms(body.sale_terms),now=Math.floor(Date.now()/1000);
+      if(terms.expiresAt!==0&&(terms.expiresAt<=now+330||terms.expiresAt>now+31536000))throw Error("Invalid listing expiry");
+      if(typeof body.price!=="string"||!/^\d+(\.\d{1,9})?$/.test(body.price))throw Error("Invalid listing price");
+      const price=toNano(body.price);
+      if(price<=0n||price>1000000000000000000n)throw Error("Invalid listing price");
+      if(terms.anchorMicros!=="0"){
+        const [rate,expiry]=await Promise.all(["tonUsdtRateMicrosV4","tonUsdtRateExpiresAtV4"].map(method=>runGetMethod(binding.marketplace,method)));
+        if(expiry<=BigInt(now+30)||quoteAnchorNano(terms.anchorMicros,rate.toString())!==price)throw Error("Rate changed; refresh before requesting wallet");
+      }
       const ready=await v4MainnetPreflight(binding,body);
-      return jsonResponse({success:ready,chain_version:"v4-mainnet",network_global_id:-239,marketplace_address:binding.marketplace,escrow_address:binding.escrow,listing_enabled:ready,mayBroadcast:false});
+      return jsonResponse({success:ready,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,sale_terms:terms,marketplace_address:binding.marketplace,escrow_address:binding.escrow,listing_enabled:ready,mayBroadcast:false});
     }
     if (body.action === "v4-testnet-listing-status"||body.action==="v4-listing-status") {
       const testnet=body.action==="v4-testnet-listing-status";
@@ -578,11 +597,17 @@ Deno.serve(async (request: Request) => {
         runGetMethodCell(marketplace,"productV2",idArg(productId),network).then(parseMarketplaceProduct),
         runGetMethodCell(escrow,"escrowRecordV2",idArg(escrowId),network).then(parseEscrowRecord)
       ]);
-      const matched=matchV4ListingReceipt({productId,escrowId,seller:seller.toRawString(),nftItem:nft.toRawString(),collection:collection.toRawString(),itemIndex:index,kind,price},product,record);
+      let terms:ReturnType<typeof parseUnifiedSaleTerms>|null=null;
+      if(!testnet){
+        terms=parseUnifiedSaleTerms(body.sale_terms);
+        if(await runGetMethod(marketplace,"unifiedListingProtocolV4")!==1n||await runGetMethod(escrow,"unifiedListingProtocolV4")!==1n)throw Error("Unified ABI required");
+        assertUnifiedOriginalReceipt((await runGetMethodCell(marketplace,"originalListingExtraCellV4",idArg(escrowId))).beginParse(),{itemIndex:index,kind,price,terms});
+      }
+      const matched=matchV4ListingReceipt({productId,escrowId,seller:seller.toRawString(),nftItem:nft.toRawString(),collection:collection.toRawString(),itemIndex:index,kind,price:testnet?price:product.price},product,record);
       if(!matched)return jsonResponse({...common,receipt_status:"pending-or-mismatch",retry_allowed:false});
       const ownerMatches=await selectedNftReady({...body,wallet_address:escrow},network);
       if(!ownerMatches)return jsonResponse({...common,receipt_status:"ownership-unconfirmed",retry_allowed:false});
-      return jsonResponse({...common,receipt_status:"active",product_id:productId.toString(),escrow_id:escrowId.toString(),query_id:product.queryId.toString(),price_nano:product.price.toString(),retry_allowed:false});
+      return jsonResponse({...common,receipt_status:"active",product_id:productId.toString(),escrow_id:escrowId.toString(),query_id:product.queryId.toString(),price_nano:product.price.toString(),...(terms?{unified_protocol:1,sale_terms:terms}:{}),retry_allowed:false});
     }
 
     if (body.action === "next-listing-ids") {
