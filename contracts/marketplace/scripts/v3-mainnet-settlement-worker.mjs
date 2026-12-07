@@ -13,6 +13,7 @@ import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {createS09SupabaseSettlementTransport} from "./v3-mainnet-supabase-settlement-transport.mjs";
 import {createMainnetFilesystemEvidenceVerifier,fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot} from "./v3-mainnet-masterchain-proof.mjs";
 
+import {assertMainnetRuntimeVersion,assertV4StagePaths} from "./v4-mainnet-runtime.mjs";
 const hex=/^[0-9a-f]{64}$/;
 export async function assembleMainnetReadyOnce({config,relayCall,saveRecord,prepareRecord,now=Math.floor(Date.now()/1000)}){
  if(config?.networkGlobalId!==-239||config?.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
@@ -981,6 +982,8 @@ async function main(){
  if(!configStat.isFile()||configStat.isSymbolicLink()||(configStat.mode&0o007)!==0)
   throw Error("Mainnet assembly configuration must be a private regular file");
  const config=JSON.parse(readFileSync(configPath,"utf8"));
+ const runtime=assertMainnetRuntimeVersion(config.marketplace,env.MAINNET_RUNTIME_CHAIN_VERSION??"v3-mainnet");
+ assertV4StagePaths(runtime,configPath,out);
  if(config.networkGlobalId!==-239||config.mode!=="assemble-only")throw Error("Mainnet assembly-only configuration required");
  if(token.startsWith("REPLACE_")||token.length>256)throw Error("Unconfigured Mainnet relay token");
  const store=createMainnetRecordStore(out,{config});
@@ -991,6 +994,7 @@ async function main(){
  // a pinned sender, and the existing immutable per-order submission locks.
  // A partially configured release always fails closed before polling.
  const settlementRelease=env.V3_MAINNET_SETTLEMENT_SUBMIT_APPROVED==="true";
+ if(runtime.version==="v4"&&settlementRelease)throw Error("V4 runtime is assembly-only pending native finality integration");
  const globallyApproved=env.V3_MAINNET_S09_ACCEPTANCE_PASSED==="true" &&
    env.V3_MAINNET_RELEASE_APPROVED==="true";
  const scopedApproved=env.V3_MAINNET_S09_SINGLE_ORDER_SETTLEMENT_ENABLED==="true" &&
@@ -1077,7 +1081,7 @@ async function main(){
    config,statementHash:hash,observeVault:mainnetVaultObserver
   })):null;
  const relayCall=async(path,body)=>{
-  const res=await fetch("http://127.0.0.1:8788"+path,{
+  const res=await fetch(runtime.relayUrl+path,{
    method:body?"POST":"GET",
    headers:{authorization:"Bearer "+token,"content-type":"application/json"},
    body:body?JSON.stringify(body):undefined,
@@ -1093,7 +1097,7 @@ async function main(){
  // Optional Mainnet evidence fanout. Proof sources remain untrusted until
  // each isolated signer and the submitter independently authenticate them.
  const evidenceSource=env.V3_MAINNET_PRODUCER_EVIDENCE_DIR??null;
- const evidenceBase="/var/lib/ton-v3-mainnet-settlement/evidence";
+ const evidenceBase=runtime.state+"settlement/evidence";
  const evidenceTargets=evidenceSource===null?null:[
   evidenceBase+"/signer-0",
   evidenceBase+"/signer-1",
@@ -1106,6 +1110,7 @@ async function main(){
   throw Error("Incomplete isolated Mainnet evidence distribution configuration");
  const producerEnabled=Boolean(producerPolicyPath||producerInboxPath);
  const indexedProducerEnabled=env.V3_MAINNET_INDEXED_PRODUCER_ENABLED==="true";
+ if(runtime.version==="v4"&&(indexedProducerEnabled||hasProgressConfig))throw Error("V4 indexed settlement and progress routes not yet released");
  // The packaged producer policy is initially empty. It is safe to stage
  // read-only assembly now, but no one can infer production order approval
  // from the mere presence of its paths or from indexed DB rows.

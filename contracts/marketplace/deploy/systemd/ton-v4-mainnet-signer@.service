@@ -1,0 +1,36 @@
+[Unit]
+Description=TON V4 Mainnet signer %i (per-order review only; no signatures or wallet)
+After=network-online.target ton-v4-mainnet-signer-relay.service
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v4-mainnet-signer-%i/ready
+
+[Service]
+Type=simple
+User=ton-v4-mainnet-signer-%i
+Group=ton-v4-mainnet-signer-%i
+SupplementaryGroups=ton-v4-mainnet-settlement
+WorkingDirectory=/opt/ton-marketplace
+Environment=NODE_ENV=production
+Environment=MAINNET_RUNTIME_CHAIN_VERSION=v4-mainnet
+EnvironmentFile=/etc/ton-v4-mainnet-signer-%i/runtime.env
+ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-mainnet-signer-worker.mjs %i --poll
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

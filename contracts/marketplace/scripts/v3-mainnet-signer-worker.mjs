@@ -12,6 +12,7 @@ import {createMainnetOrderVaultResolver} from "./v3-mainnet-settlement-worker.mj
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
 import {createMainnetFilesystemEvidenceVerifier} from "./v3-mainnet-masterchain-proof.mjs";
 
+import {mainnetRuntime,assertMainnetRuntimeVersion} from "./v4-mainnet-runtime.mjs";
 const RAW=/^0:[0-9a-f]{64}$/;
 const HEX=/^[0-9a-f]{64}$/;
 const UINT64=0xffff_ffff_ffff_ffffn;
@@ -157,7 +158,7 @@ export async function submitVerifiedMainnetSignerPacket({
  if(packet.publicKey!==config.trustedKeys[index]||
     packet.statementHash!==review.statementHash)
   throw Error("Mainnet signer key does not match pinned verifier public key");
- const response=await fetcher("http://127.0.0.1:8788/packets",{
+ const response=await fetcher(mainnetRuntime(config.marketplace).relayUrl+"/packets",{
   method:"POST",headers:{authorization:"Bearer "+token,
    "content-type":"application/json"},
   body:JSON.stringify({id:review.statementHash,packet}),
@@ -192,7 +193,7 @@ export async function pollMainnetSignerOnce({
  if(config.mode==="mainnet-signing"&&
     (typeof verifyMainnetEvidence!=="function"||typeof loadSeed!=="function"))
   throw Error("Mainnet signing cannot poll without independently authenticated proof and private key provider");
- const res=await fetcher("http://127.0.0.1:8788/tasks",{
+ const res=await fetcher(mainnetRuntime(config.marketplace).relayUrl+"/tasks",{
   method:"GET",headers:{authorization:"Bearer "+token,
    accept:"application/json"},redirect:"error",
   signal:AbortSignal.timeout(10000)
@@ -277,8 +278,12 @@ async function main(){
  if(!/^[012]$/.test(arg??"")||process.platform!=="linux")
   throw Error("Linux Mainnet signer index required");
  const index=Number(arg);
- const directory="/etc/ton-v3-mainnet-signer-"+index;
+ const declared=process.env.MAINNET_RUNTIME_CHAIN_VERSION??"v3-mainnet";
+ if(!["v3-mainnet","v4-mainnet"].includes(declared))throw Error("Unknown Mainnet signer runtime");
+ const directory="/etc/ton-"+declared+"-signer-"+index;
  const config=readPrivateMainnetSignerConfig(directory+"/worker.json");
+ const runtime=assertMainnetRuntimeVersion(config.marketplace,declared);
+ if(runtime.version==="v4"&&config.mode!=="mainnet-review-only")throw Error("V4 signer remains review-only pending native finality integration");
  // The installed service remains review-only by default. Signing mode
  // requires explicit operator release plus a locally pinned proof verifier.
  let verifyMainnetEvidence=null,loadSeed=null;
@@ -302,7 +307,7 @@ async function main(){
   // Signer reads only its own group-readable proof handoff. It still
   // independently authenticates the bytes before private-key access.
   verifyMainnetEvidence=createMainnetFilesystemEvidenceVerifier({
-   directory:"/var/lib/ton-v3-mainnet-settlement/evidence/signer-"+index,
+   directory:runtime.state+"settlement/evidence/signer-"+index,
    binary:env.V3_MAINNET_LITE_CLIENT_BINARY,
    config:env.V3_MAINNET_LITE_CLIENT_CONFIG,
    policy:{

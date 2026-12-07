@@ -7,6 +7,7 @@ import {resolve,isAbsolute} from "node:path";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
 import {prepareIndependentSettlement} from "./v3-independent-settlement.mjs";
 
+import {mainnetRuntime} from "./v4-mainnet-runtime.mjs";
 const RAW=/^0:[0-9a-f]{64}$/;
 const HASH=/^[0-9a-f]{64}$/;
 const ORDER=/^[1-9][0-9]{0,19}$/;
@@ -150,7 +151,7 @@ export async function enqueueMainnetReviewTask({
    },config,destinations:evidenceDestinations,now:enqueueTime
   });
  }
- const response=await fetcher("http://127.0.0.1:8788/tasks",{
+ const response=await fetcher(mainnetRuntime(config.marketplace).relayUrl+"/tasks",{
   method:"POST",headers:{authorization:"Bearer "+token,"content-type":"application/json"},
   body:JSON.stringify({statementBoc:task.statementBoc,statementHash:task.statementHash}),
   redirect:"error",signal:AbortSignal.timeout(10000)

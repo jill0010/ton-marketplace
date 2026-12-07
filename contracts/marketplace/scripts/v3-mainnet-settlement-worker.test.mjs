@@ -1196,3 +1196,14 @@ test("S09 read-only recovery rejects actual message hash in place of Vault templ
   assert.equal(existsSync(prefix+".submitting"),true);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("V4 runtime isolates relay and state from V3",async()=>{
+ const {mainnetRuntime,assertMainnetRuntimeVersion,assertV4StagePaths,V4_MARKETPLACE}=await import("./v4-mainnet-runtime.mjs");
+ const legacy=mainnetRuntime(marketplace),v4=mainnetRuntime(V4_MARKETPLACE);
+ assert.equal(legacy.port,8788);assert.equal(v4.port,8789);
+ assert.notEqual(v4.state,legacy.state);assert.notEqual(v4.etc,legacy.etc);
+ assert.throws(()=>assertMainnetRuntimeVersion(V4_MARKETPLACE,"v3-mainnet"),/version mismatch/);
+ assert.throws(()=>assertMainnetRuntimeVersion(marketplace,"v4-mainnet"),/version mismatch/);
+ assert.throws(()=>assertV4StagePaths(v4,legacy.etc+"settlement/config.json",legacy.state+"settlement"),/isolated/);
+ assert.doesNotThrow(()=>assertV4StagePaths(v4,v4.etc+"settlement/config.json",v4.state+"settlement"));
+});

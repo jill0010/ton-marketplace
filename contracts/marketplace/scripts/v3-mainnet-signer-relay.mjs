@@ -3,6 +3,7 @@ import {readFileSync,lstatSync} from "node:fs";
 import {isAbsolute,dirname} from "node:path";
 import {createRelay} from "./v3-testnet-signer-relay.mjs";
 
+import {mainnetRuntime,V4_MARKETPLACE} from "./v4-mainnet-runtime.mjs";
 const HEX=/^[0-9a-f]{64}$/;
 function privateFile(path, owner="relay") {
  if(typeof path!=="string"||!isAbsolute(path)||/testnet/i.test(path))
@@ -36,6 +37,10 @@ async function main() {
  const tokens={admin:env.V3_MAINNET_RELAY_ADMIN_TOKEN,0:env.V3_MAINNET_RELAY_SIGNER_0_TOKEN,1:env.V3_MAINNET_RELAY_SIGNER_1_TOKEN,2:env.V3_MAINNET_RELAY_SIGNER_2_TOKEN};
  const keys=JSON.parse(privateFile(keyFile,"public keys"));
  const config=validateMainnetRelayConfig({storagePath,keyFile,tokens,keys});
- createRelay(config).listen(8788,"127.0.0.1",()=>console.log("Mainnet 3/3 relay ready (assembly only; no broadcast)"));
+ const declared=env.MAINNET_RUNTIME_CHAIN_VERSION??"v3-mainnet";
+ if(!["v3-mainnet","v4-mainnet"].includes(declared))throw Error("Unknown Mainnet relay version");
+ const runtime=mainnetRuntime(declared==="v4-mainnet"?V4_MARKETPLACE:null);
+ if(runtime.version==="v4"&&(storagePath!==runtime.state+"relay/tasks.json"||keyFile!==runtime.etc+"relay/public-keys.json"))throw Error("V4 requires separate relay storage and keys");
+ createRelay(config).listen(runtime.port,"127.0.0.1",()=>console.log("Mainnet 3/3 relay ready (assembly only; no broadcast)"));
 }
 if(process.argv[1]&&import.meta.url===new URL("file://"+process.argv[1]).href)await main();

@@ -1,0 +1,48 @@
+[Unit]
+Description=TON V4 Mainnet settlement assembly (no broadcast)
+After=network-online.target ton-v4-mainnet-signer-relay.service
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v4-mainnet-settlement/ready
+
+[Service]
+Type=simple
+User=ton-v4-mainnet-settlement
+Group=ton-v4-mainnet-settlement
+WorkingDirectory=/opt/ton-marketplace
+Environment=NODE_ENV=production
+Environment=MAINNET_RUNTIME_CHAIN_VERSION=v4-mainnet
+Environment=V3_MAINNET_ASSEMBLY_ENABLED=true
+Environment=V3_MAINNET_ASSEMBLY_CONFIG=/etc/ton-v4-mainnet-settlement/config.json
+Environment=V3_MAINNET_ASSEMBLY_DIR=/var/lib/ton-v4-mainnet-settlement
+EnvironmentFile=/etc/ton-v4-mainnet-settlement/runtime.env
+# Read-only progress reporting can be explicitly configured in runtime.env.
+# Outbound HTTPS is permitted only for the operator-configured Supabase URL.
+ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v3-mainnet-settlement-worker.mjs --poll
+StateDirectory=ton-v4-mainnet-settlement
+StateDirectoryMode=0750
+Restart=on-failure
+RestartSec=20
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# Progress reporting requires outbound HTTPS. Sending a wallet transaction
+# remains barred by the assembly-only runtime mode and a separate release gate.
+IPAddressDeny=any
+IPAddressAllow=localhost
+IPAddressAllow=0.0.0.0/0
+IPAddressAllow=::/0
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

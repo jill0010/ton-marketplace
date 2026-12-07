@@ -72,3 +72,7 @@ The V4 browser now constructs an exact Mainnet wallet envelope only from a V4 se
 ## V4 scoped remote settlement
 
 The shared signer and transport support explicit V4 scope, an independent operator token and exact V4 verifier/marketplace identity. The V4 binding remains null and the release remains closed. The staged SQL in supabase/operations/v4-scoped-wallet-submission.sql keeps old attempts and a single wallet lane, adds a marketplace/order composite identity, and updates legacy preparation/finality lookups. CI runs the SQL on an isolated local PostgreSQL fixture. Before production use, generate a migration with the Supabase CLI and copy the reviewed SQL into it; coordinate migration and signer rollout, do not install a second wallet lane or reset existing attempts. The native V4 settlement/finality worker still requires version-scoped configuration and qualification. No production SQL was applied.
+
+## V4 VPS runtime staging
+
+V4 review and assembly use loopback 8789 and separate service users, config and state; V3 retains 8788. V4 rejects V3 config paths and signing/submission, indexed settlement and progress remain closed pending native finality integration. Service definitions are staged only, not installed or started. The archived candidate address is not a live deployment assertion.
