@@ -10,6 +10,9 @@ on:
     paths:
       - "contracts/**"
       - "supabase/functions/publish-nft-product/**"
+      - "src/lib/marketplaceV2.ts"
+      - "supabase/functions/marketplace-v2-state/**"
+      - "supabase/functions/_shared/marketplace-v4-listing-receipt*"
       - "supabase/functions/v3-mainnet-settlement-sign/**"
       - ".github/workflows/contracts.yml"
       - ".github/workflows/deploy-marketplace-v2-mainnet.yml"
@@ -20,6 +23,9 @@ on:
     paths:
       - "contracts/**"
       - "supabase/functions/publish-nft-product/**"
+      - "src/lib/marketplaceV2.ts"
+      - "supabase/functions/marketplace-v2-state/**"
+      - "supabase/functions/_shared/marketplace-v4-listing-receipt*"
       - "supabase/functions/v3-mainnet-settlement-sign/**"
       - ".github/workflows/contracts.yml"
   workflow_dispatch:
