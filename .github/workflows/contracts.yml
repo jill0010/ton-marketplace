@@ -160,6 +160,20 @@ jobs:
           cat "$RUNNER_TEMP/mainnet-gift-compile.log"
           grep -Eq '401|custom THROW' "$RUNNER_TEMP/mainnet-gift-compile.log"
 
+      - name: Check unified Mainnet collectible configuration (no signer, no transaction)
+        shell: bash
+        env:
+          V3_COLLECTION_BATCH_CONFIRMED: "false"
+        run: |
+          set -euo pipefail
+          node --check scripts/prepare-v3-mainnet-collectible-configuration.mjs
+          if acton script scripts/configure-v3-mainnet-collectible-collection.tolk --net testnet > "$RUNNER_TEMP/mainnet-collectible-compile.log" 2>&1; then
+            echo "::error::Configuration must reject absent explicit approval."
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/mainnet-collectible-compile.log"
+          grep -Eq '401|custom THROW' "$RUNNER_TEMP/mainnet-collectible-compile.log"
+
       - name: Rehearse Testnet fixture custody listing
         env:
           TESTNET_FIXTURE_ENABLED: "true"

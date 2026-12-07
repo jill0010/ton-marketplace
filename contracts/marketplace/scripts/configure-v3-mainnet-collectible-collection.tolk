@@ -22,7 +22,7 @@ fun main() {
     val kind = env<int>("V3_COLLECTION_KIND")!;
     val step = env<int>("V3_COLLECTION_STEP")!;
     val code = parseCellFromHex(env<string>("V3_COLLECTION_CODE_HEX")!);
-    assert (index >= 0 && index < (1 << 256)) throw 402;
+    assert (index >= 0) throw 402;
     assert (step == 1 || step == 2 || step == 3) throw 402;
     assert ((kind == 2 && collection == parseAddress("0:0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2") && code.hash() == 0x5b092991650fbc48b3288b08acc7677b22e4c25d48458c56d2a17f23e806b6b4)
         || (kind == 3 && (code.hash() == 0x8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32 || code.hash() == 0x30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251))) throw 402;
@@ -35,7 +35,7 @@ fun main() {
         val tx = escrow.sendSetCollectionStatusV2(admin, collection, 2, { value: grams("0.05") });
         tx.waitForTrace();
     } else if (step == 2) {
-        val tx = escrow.sendSetCollectionItemCodeV2(admin, collection, kind, code, { value: grams("0.05") });
+        val tx = escrow.sendSetCollectionItemCodeV2(admin, collection, kind as uint8, code, { value: grams("0.05") });
         tx.waitForTrace();
     } else {
         val tx = escrow.sendSetCollectionStatusV2(admin, collection, 1, { value: grams("0.05") });
