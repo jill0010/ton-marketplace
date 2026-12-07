@@ -91,6 +91,12 @@ jobs:
         working-directory: .
         run: deno check --config supabase/functions/deno.json supabase/functions/v3-mainnet-settlement-sign/index.ts
 
+      - name: Verify V4 customer single-transfer ABI and contract-assigned receipt reconciliation
+        working-directory: .
+        run: |
+          deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts
+
       - name: Test V3 settlement attestation ABI and Ed25519 quorum model (reference only)
         run: node --test experiments/v3-settlement-attestation.test.mjs
 

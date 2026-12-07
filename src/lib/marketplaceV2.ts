@@ -142,3 +142,37 @@ export function marketplaceV2PurchaseValue(priceNano: bigint): bigint {
   }
   return priceNano + MARKETPLACE_V2_EXECUTION_RESERVE;
 }
+
+// V4 custody-first ABI. Product/query/escrow identifiers are allocated by
+// the contracts, never guessed by the browser. These are tested attachment
+// amounts, not a promise about production gas or actual net fees.
+export const MARKETPLACE_V4_SINGLE_APPROVAL_OPCODE = 0x71b00400;
+export const MARKETPLACE_V4_NFT_TRANSFER_MESSAGE_VALUE = toNano("0.4");
+export const MARKETPLACE_V4_NFT_FORWARD_AMOUNT = toNano("0.25");
+export type SingleApprovalV4Input = {
+  queryId: bigint; escrowAddress: string; sellerAddress: string;
+  collection: string; itemIndex: bigint; kind: MarketplaceV2AssetKind; priceTon: string;
+};
+export function buildSingleApprovalV4TransferPayload(input: SingleApprovalV4Input): string {
+  const queryId = asUint64(input.queryId, "queryId");
+  if (queryId === 0n || queryId >= (1n << 63n)) throw Error("Invalid customer query ID");
+  if (input.itemIndex < 0n || input.itemIndex >= (1n << 256n)) throw Error("Invalid uint256 item index");
+  if (!Object.values(MarketplaceV2AssetKind).includes(input.kind)) throw Error("Invalid NFT kind");
+  if (!/^\\d+(\\.\\d{1,9})?$/.test(input.priceTon)) throw Error("Invalid sale price");
+  const price = toNano(input.priceTon);
+  if (price <= 0n || price > toNano("1000000000")) throw Error("Invalid sale price");
+  const escrow = Address.parse(input.escrowAddress);
+  const seller = Address.parse(input.sellerAddress);
+  const collection = Address.parse(input.collection);
+  if ([escrow, seller, collection].some(a => a.workChain !== 0) ||
+      escrow.equals(seller) || escrow.equals(collection)) throw Error("Invalid custody address");
+  const payload = beginCell()
+    .storeUint(MARKETPLACE_V4_SINGLE_APPROVAL_OPCODE, 32)
+    .storeAddress(collection).storeUint(input.itemIndex, 256)
+    .storeUint(input.kind, 8).storeCoins(price).endCell();
+  return beginCell()
+    .storeUint(MARKETPLACE_V2_OPCODES.nftTransfer, 32).storeUint(queryId, 64)
+    .storeAddress(escrow).storeAddress(seller)
+    .storeBit(0).storeCoins(MARKETPLACE_V4_NFT_FORWARD_AMOUNT)
+    .storeBit(1).storeRef(payload).endCell().toBoc().toString("base64");
+}

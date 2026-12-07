@@ -1,9 +1,18 @@
 import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
+import { matchV4ListingReceipt } from "../_shared/marketplace-v4-listing-receipt.ts";
 
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
 const UINT64_MAX = (1n << 64n) - 1n;
+// Testnet observation only. There is no V4 Mainnet release address yet.
+const V4_TESTNET_MARKETPLACE = Address.parse("kQAGjU9Ph1ab1YRNRmu-ZTCIX40n_YPe8usswef6mhzFce55");
+const V4_TESTNET_ESCROW = Address.parse("kQAwqV4Sz2aQDF7hReUqZLDdkYxvgfQTqJRE-90N2cWEdMy6");
+function getterRpc(network: "mainnet" | "testnet") {
+  return network === "testnet"
+    ? { url: "https://testnet.toncenter.com/api/v2/runGetMethod", apiKey: Deno.env.get("TONCENTER_TESTNET_API_KEY") }
+    : { url: TONCENTER_RUN_GET_URL, apiKey: Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY") };
+}
 const V3_MAINNET_MARKETPLACE = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
 const V3_MAINNET_ESCROW = Address.parse("EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC");
 
@@ -198,11 +207,12 @@ async function runGetMethodCell(
   address: string,
   method: string,
   stack: unknown[] = [],
+  network: "mainnet" | "testnet" = "mainnet",
 ): Promise<Cell> {
-  const apiKey = (Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY"));
+  const { url, apiKey } = getterRpc(network);
   if (!apiKey) throw new Error("TONCENTER server configuration unavailable");
 
-  const response = await fetch(TONCENTER_RUN_GET_URL, {
+  const response = await fetch(url, {
     method: "POST",
     headers: {
       "Accept": "application/json",
@@ -275,13 +285,14 @@ async function runGetMethod(
   method: string,
   stack: unknown[] = [],
   optionalAssetId = false,
+  network: "mainnet" | "testnet" = "mainnet",
 ): Promise<bigint> {
-  const apiKey = (Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY"));
+  const { url, apiKey } = getterRpc(network);
   if (!apiKey) {
     throw new Error("TONCENTER server configuration unavailable");
   }
 
-  const response = await fetch(TONCENTER_RUN_GET_URL, {
+  const response = await fetch(url, {
     method: "POST",
     headers: {
       "Accept": "application/json",
@@ -411,17 +422,17 @@ async function collectionReady(collectionValue:unknown, kindValue:unknown):Promi
 
 // One selected NFT is checked live immediately before any funded listing.
 // Inventory loading does not need to call the public getter for every asset.
-async function selectedNftReady(body:Record<string,unknown>):Promise<boolean>{
+async function selectedNftReady(body:Record<string,unknown>,network:"mainnet"|"testnet"="mainnet"):Promise<boolean>{
  try {
   if(typeof body.item_address!=="string"||typeof body.wallet_address!=="string"||typeof body.collection_address!=="string")return false;
   const nft=Address.parse(body.item_address),wallet=Address.parse(body.wallet_address),collection=Address.parse(body.collection_address);
   if(nft.workChain!==0||wallet.workChain!==0||collection.workChain!==0)return false;
   if(body.item_index!==undefined&&(typeof body.item_index!=="string"||!/^\d{1,78}$/.test(body.item_index)||BigInt(body.item_index)>=(1n<<256n)))return false;
   const matches=(index:bigint,owner:Address,col:Address)=>index>=0n&&index<(1n<<256n)&&owner.equals(wallet)&&col.equals(collection)&&(body.item_index===undefined||index===BigInt(body.item_index as string));
-  const key=Deno.env.get("TONCENTER_MAINNET_API_KEY")??Deno.env.get("TONCENTER_API_KEY");
+  const {url,apiKey:key}=getterRpc(network);
   try {
    if(!key)throw Error("Missing RPC configuration");
-   const res=await fetch(TONCENTER_RUN_GET_URL,{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":key},body:JSON.stringify({address:nft.toRawString(),method:"get_nft_data",stack:[]}),redirect:"error",signal:AbortSignal.timeout(8000)});
+   const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":key},body:JSON.stringify({address:nft.toRawString(),method:"get_nft_data",stack:[]}),redirect:"error",signal:AbortSignal.timeout(8000)});
    if(!res.ok)throw Error("Getter HTTP "+res.status);
    const data=await res.json(),stack=data.result?.stack??data.stack;
    if(data.ok!==true||data.result?.exit_code!==0||!Array.isArray(stack)||stack.length!==5)throw Error("Unexpected NFT getter stack");
@@ -429,8 +440,9 @@ async function selectedNftReady(body:Record<string,unknown>):Promise<boolean>{
    const asAddress=(entry:unknown)=>{const s=cellFromStackEntry(entry,"slice").beginParse(),a=s.loadAddress();s.endParse();return a;};
    return matches(parseNumericStackValue(stack[1]),asAddress(stack[3]),asAddress(stack[2]));
   }catch{
-   const key=Deno.env.get("TONAPI_API_KEY");
-   const res=await fetch(`https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(nft.toRawString())}/methods/get_nft_data`,{headers:key?{Authorization:"Bearer "+key}:{},redirect:"error",signal:AbortSignal.timeout(8000)});
+   const key=network==="mainnet"?Deno.env.get("TONAPI_API_KEY"):undefined;
+   const host=network==="testnet"?"https://testnet.tonapi.io":"https://tonapi.io";
+   const res=await fetch(`${host}/v2/blockchain/accounts/${encodeURIComponent(nft.toRawString())}/methods/get_nft_data`,{headers:key?{Authorization:"Bearer "+key}:{},redirect:"error",signal:AbortSignal.timeout(8000)});
    if(!res.ok)return false;
    const data=await res.json(),d=data.decoded;
    return data.success===true&&data.exit_code===0&&d?.init===true&&typeof d.index==="string"&&/^\d{1,78}$/.test(d.index)&&matches(BigInt(d.index),Address.parse(d.owner_address),Address.parse(d.collection_address));
@@ -450,6 +462,45 @@ Deno.serve(async (request: Request) => {
     const body = await request.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return jsonResponse({ error: "Invalid request body" }, 400);
+    }
+
+    // V4 discovers contract-assigned IDs by NFT, not by a guessed next ID.
+    // Explicit Testnet isolation: no mainnet switch, write or wallet request.
+    if (body.action === "v4-testnet-listing-status") {
+      if (body.network_global_id !== -3 ||
+          typeof body.wallet_address !== "string" ||
+          typeof body.item_address !== "string" ||
+          typeof body.collection_address !== "string" ||
+          typeof body.item_index !== "string" || !/^\d{1,78}$/.test(body.item_index) ||
+          typeof body.price !== "string" || !/^\d+(\.\d{1,9})?$/.test(body.price)) {
+        return jsonResponse({success:false,error:"Invalid V4 Testnet listing identity"},400);
+      }
+      const seller=Address.parse(body.wallet_address),nft=Address.parse(body.item_address),collection=Address.parse(body.collection_address);
+      const index=BigInt(body.item_index),price=toNano(body.price);
+      const kind=({username:1,phone_number:2,gift:3} as Record<string,number>)[String(body.kind)];
+      if([seller,nft,collection].some(a=>a.workChain!==0)||!kind||index>=(1n<<256n)||price<=0n||price>toNano("1000000000")||
+        seller.equals(V4_TESTNET_ESCROW)||nft.equals(V4_TESTNET_ESCROW)||nft.equals(V4_TESTNET_MARKETPLACE))
+        return jsonResponse({success:false,error:"Invalid V4 Testnet listing identity"},400);
+      const marketplace=V4_TESTNET_MARKETPLACE.toRawString(),escrow=V4_TESTNET_ESCROW.toRawString();
+      const arg=[["tvm.Slice",beginCell().storeAddress(nft).endCell().toBoc().toString("base64")]];
+      const [productId,escrowId]=await Promise.all([
+        runGetMethod(marketplace,"assetProductIdV2",arg,true,"testnet"),
+        runGetMethod(escrow,"assetEscrowIdV2",arg,true,"testnet")
+      ]);
+      const common={success:true,chain_version:"v4-testnet",network_global_id:-3,marketplace_address:marketplace,escrow_address:escrow,listing_enabled:false,mayBroadcast:false};
+      // A missing index can mean a pending callback, completed sale, returned
+      // NFT or lagging RPC. Never conclude a previous transfer is safe to repeat.
+      if(productId<1n||escrowId<1n)return jsonResponse({...common,receipt_status:"not-active",retry_allowed:false});
+      const idArg=(id:bigint)=>[["num","0x"+id.toString(16)]];
+      const [product,record]=await Promise.all([
+        runGetMethodCell(marketplace,"productV2",idArg(productId),"testnet").then(parseMarketplaceProduct),
+        runGetMethodCell(escrow,"escrowRecordV2",idArg(escrowId),"testnet").then(parseEscrowRecord)
+      ]);
+      const matched=matchV4ListingReceipt({productId,escrowId,seller:seller.toRawString(),nftItem:nft.toRawString(),collection:collection.toRawString(),itemIndex:index,kind,price},product,record);
+      if(!matched)return jsonResponse({...common,receipt_status:"pending-or-mismatch",retry_allowed:false});
+      const ownerMatches=await selectedNftReady({...body,wallet_address:escrow},"testnet");
+      if(!ownerMatches)return jsonResponse({...common,receipt_status:"ownership-unconfirmed",retry_allowed:false});
+      return jsonResponse({...common,receipt_status:"active",product_id:productId.toString(),escrow_id:escrowId.toString(),query_id:product.queryId.toString(),price_nano:product.price.toString(),retry_allowed:false});
     }
 
     if (body.action === "next-listing-ids") {
