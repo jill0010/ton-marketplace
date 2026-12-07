@@ -318,6 +318,23 @@ function hashHex(value: unknown): string | null {
   }
 }
 
+async function verifyV4ListingBinding(market:Address,escrow:Address) {
+  const legacy=["EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg","EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC"].map(x=>Address.parse(x));
+  if(market.workChain!==0||escrow.workChain!==0||market.equals(escrow)||legacy.some(x=>x.equals(market)||x.equals(escrow)))throw Error("Invalid V4 contract binding");
+  async function addressGetter(address:string,method:string) {
+    const key=Deno.env.get("TONCENTER_MAINNET_API_KEY")??Deno.env.get("TONCENTER_API_KEY");
+    if(!key)throw Error("TON Center key unavailable");
+    const res=await fetch(TONCENTER_BASE+"/runGetMethod",{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":key},body:JSON.stringify({address,method,stack:[]}),signal:AbortSignal.timeout(12000)});
+    if(!res.ok)throw Error("V4 binding getter unavailable");
+    const data=await res.json(),stack=data.result?.stack??data.stack;
+    if(data.ok!==true||(data.result?.exit_code!==undefined&&data.result.exit_code!==0)||!Array.isArray(stack)||stack.length!==1)throw Error("Invalid V4 binding getter");
+    const slice=cellFromStackEntry(stack[0],"slice").beginParse(),result=slice.loadAddress();slice.endParse();return result;
+  }
+  const m=market.toRawString(),e=escrow.toRawString();
+  const [mv,ev,me,em,c,t]=await Promise.all([runGetMethod(m,"listingLifecycleVersionV4"),runGetMethod(e,"listingLifecycleVersionV4"),addressGetter(m,"escrowV2"),addressGetter(e,"marketplace"),runGetMethod(m,"marketplaceReserveCoordinatorConfiguredV3"),runGetMethod(m,"treasuryConfiguredV2")]);
+  if(mv!==4n||ev!==4n||!me.equals(escrow)||!em.equals(market)||c!==-1n||t!==-1n)throw Error("V4 binding or settlement configuration mismatch");
+}
+
 Deno.serve(async (req: Request) => {
   const origin = req.headers.get("origin") ?? "";
   if (!ALLOWED_ORIGINS.has(origin)) { console.warn("publish-nft-product rejected: ORIGIN_NOT_ALLOWED"); return new Response("Forbidden", { status: 403 }); }
@@ -333,10 +350,13 @@ Deno.serve(async (req: Request) => {
       JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}").default;
     const secret = serviceKey();
     const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
+    const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body) || (body.chain_version !== undefined && !["v3","v4"].includes(body.chain_version))) return reply({success:false,error:"Invalid listing version"},400,origin);
+    const v4=body.chain_version==="v4";
     const configuredV3 = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
-    const marketplaceValue = configuredV3;
-    const escrowValue = "EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC";
-    if (!configuredV3 || !Address.parse(configuredV3).equals(Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"))) {
+    const marketplaceValue = v4 ? Deno.env.get("V4_MAINNET_MARKETPLACE_ADDRESS") : configuredV3;
+    const escrowValue = v4 ? Deno.env.get("V4_MAINNET_ESCROW_ADDRESS") : "EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC";
+    if (!v4 && (!configuredV3 || !Address.parse(configuredV3).equals(Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg")))) {
       return reply({ success: false, code: "V3_MAINNET_BINDING_MISMATCH", error: "S09 production listing requires the pinned V3 Marketplace." }, 503, origin);
     }
     if (!url || !publishable || !secret || !apiKey || !marketplaceValue || !escrowValue) {
@@ -349,7 +369,6 @@ Deno.serve(async (req: Request) => {
       return reply({ success: false, error: "A valid anonymous seller session is required" }, 401, origin);
     }
 
-    const body = await req.json();
     const sellerAddress = requireAddress(body?.wallet_address, "wallet address");
     const nftItem = requireAddress(body?.item_address, "NFT Item address");
     // S10 public listing is authorized only by the coordinated production
@@ -365,12 +384,14 @@ Deno.serve(async (req: Request) => {
     const restrictedListingEnabled = Deno.env.get("V3_MAINNET_S09_RELIST_ENABLED") === "true" &&
         sellerAddress.equals(Address.parse("UQDTtkpmLDRH_A1i3Au6blmI1g3JQlrKiiPgZ85d-UKk_G17")) &&
         nftItem.equals(Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76"));
-    if (!publicListingEnabled && !restrictedListingEnabled) {
+    const v4Released = Deno.env.get("V4_LISTING_RELEASE_APPROVED")==="true" && Deno.env.get("V4_CUSTOMER_PURCHASE_RELEASE_APPROVED")==="true" && Deno.env.get("V4_SETTLEMENT_RELEASE_APPROVED")==="true";
+    if (v4 ? !v4Released : (!publicListingEnabled && !restrictedListingEnabled)) {
       return reply({ success: false, code: "S09_RELIST_NOT_AUTHORIZED", error: "Replacement listing is not authorized for this wallet and NFT." }, 403, origin);
     }
     const collection = requireAddress(body?.collection_address, "NFT collection address");
     const marketplace = requireAddress(marketplaceValue, "Marketplace V2 address");
     const escrow = requireAddress(escrowValue, "NFT Escrow V2 address");
+    if(v4) await verifyV4ListingBinding(marketplace,escrow);
     const productId = parseUint64(body?.product_id, "product_id");
     const queryId = parseUint64(body?.query_id, "query_id");
     const requestedEscrowId = parseUint64(body?.escrow_id, "escrow_id");
@@ -429,7 +450,7 @@ Deno.serve(async (req: Request) => {
         return reply({success:false,code:"WALLET_PROOF_EXPIRED",error:"Complete TON Proof verification again."},403,origin);
       }
       wallet = identity;
-    } else {
+    } else if (!v4) {
       const {data:legacy,error:legacyError} = await admin.from("ton_verified_wallets").select("wallet_address, network").eq("user_id",authData.user.id).eq("network","-239").maybeSingle();
       if (!legacyError) wallet = legacy;
     }
@@ -691,7 +712,10 @@ Deno.serve(async (req: Request) => {
         image_url: imageUrl,
         status: "listed",
         delivery_mode: "escrow",
-        product_metadata: {
+        product_metadata: v4 ? {
+          v4_mainnet_product_id: productId.toString(),
+          v4_mainnet_marketplace_address: marketplace.toString({ testOnly: false, bounceable: true }),
+        } : {
           v3_mainnet_product_id: productId.toString(),
           v3_mainnet_marketplace_address: marketplace.toString({ testOnly: false, bounceable: true }),
         },

@@ -187,10 +187,73 @@ export function createMainnetHistoryCursorStore(path) {
   }
  };
 }
+
+export async function syncV4CatalogOnce({url,anonKey,token,cursor=null,fetcher=fetch}) {
+  const endpoint=new URL(url);
+  if(endpoint.protocol!=="https:"||!/^[a-z0-9-]+\.supabase\.co$/.test(endpoint.hostname)||
+     endpoint.pathname!=="/functions/v1/admin-reconcile-v3-mainnet-orders"||
+     endpoint.search||endpoint.hash||endpoint.username||endpoint.password||endpoint.port||
+     typeof anonKey!=="string"||anonKey.length<20||typeof token!=="string"||token.length<32||token.length>256)
+    throw Error("Invalid V4 catalog observer configuration");
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if(cursor!==null&&(typeof cursor!=="string"||!uuid.test(cursor)))throw Error("Invalid V4 catalog cursor");
+  endpoint.pathname="/functions/v1/marketplace-v2-state";
+  const response=await fetcher(endpoint.toString(),{method:"POST",redirect:"error",signal:AbortSignal.timeout(25000),
+    headers:{"content-type":"application/json",apikey:anonKey,authorization:"Bearer "+anonKey,"x-v3-reconcile-token":token},
+    body:JSON.stringify({action:"scan-catalog-v4",cursor})});
+  if(!response.ok)throw Error("V4 catalog observer HTTP "+response.status);
+  const v=await response.json();
+  if(v.success!==true||v.maySign!==false||v.mayBroadcast!==false||
+     !Number.isInteger(v.scanned)||v.scanned<0||v.scanned>3||
+     !Number.isInteger(v.updated)||v.updated<0||!Number.isInteger(v.failed)||v.failed<0||v.updated+v.failed>v.scanned||
+     (v.next_cursor!==null&&(typeof v.next_cursor!=="string"||!uuid.test(v.next_cursor)||v.scanned!==3||
+        (cursor!==null&&v.next_cursor.toLowerCase()<=cursor.toLowerCase()))))
+    throw Error("Invalid V4 catalog observation");
+  return Object.freeze({scanned:v.scanned,updated:v.updated,failed:v.failed,nextCursor:v.next_cursor,maySign:false,mayBroadcast:false});
+}
+
+
+export async function indexV4OrdersOnce({url,anonKey,token,marketplace,cursor=null,fetcher=fetch}){
+ const endpoint=new URL(url);
+ const raw=/^0:[0-9a-f]{64}$/;
+ const oldMarket="0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5",oldEscrow="0:99c65062b622c4f9eba9524732cf76ff22a1481f009c64ffa76acbe9e8e9f43f";
+ if(endpoint.protocol!=="https:"||!/^[a-z0-9-]+\.supabase\.co$/.test(endpoint.hostname)||
+    endpoint.pathname!=="/functions/v1/admin-reconcile-v3-mainnet-orders"||endpoint.search||endpoint.hash||endpoint.username||endpoint.password||endpoint.port||
+    typeof anonKey!=="string"||anonKey.length<20||typeof token!=="string"||token.length<32||token.length>256||
+    !raw.test(marketplace??"")||[oldMarket,oldEscrow].includes(marketplace))throw Error("Invalid V4 index observer configuration");
+ const validCursor=x=>typeof x==="string"&&/^[1-9][0-9]{0,29}$/.test(x);
+ if(cursor!==null&&!validCursor(cursor))throw Error("Invalid V4 order cursor");
+ endpoint.pathname="/functions/v1/admin-index-v3-mainnet-orders";
+ async function read(end){
+  const response=await fetcher(endpoint.toString(),{method:"POST",redirect:"error",signal:AbortSignal.timeout(25000),
+    headers:{"content-type":"application/json",apikey:anonKey,authorization:"Bearer "+anonKey,"x-v3-reconcile-token":token},
+    body:JSON.stringify({mode:"index",chain_version:"v4",...(end===null?{}:{end_lt:end})})});
+  if(!response.ok)throw Error("V4 order index HTTP "+response.status);
+  const v=await response.json();
+  if(v.success!==true||v.chain_version!=="v4"||v.marketplace_raw!==marketplace||v.maySign!==false||v.mayBroadcast!==false||
+     !Number.isInteger(v.scanned)||v.scanned<0||v.scanned>5||!Number.isInteger(v.inserted)||v.inserted<0||v.inserted>v.scanned||
+     !Number.isInteger(v.receipts)||v.receipts<0||v.receipts>v.scanned||
+     (v.sold!==undefined&&(!Number.isInteger(v.sold)||v.sold<0||v.sold>500))||
+     typeof v.pageLimited!=="boolean"||typeof v.pendingBacklog!=="boolean"||(v.pendingBacklog&&!v.pageLimited)||
+     (v.nextEndLt!==null&&(!validCursor(v.nextEndLt)||(end!==null&&BigInt(v.nextEndLt)>BigInt(end)))))
+    throw Error("Invalid V4 indexed observation");
+  return v;
+ }
+ const head=await read(null);
+ const history=cursor!==null&&!head.pendingBacklog?await read(cursor):null;
+ const next=history?(history.pendingBacklog&&history.nextEndLt===null?cursor:history.nextEndLt):
+  cursor!==null&&head.pendingBacklog?cursor:head.nextEndLt;
+ return Object.freeze({chainVersion:"v4",marketplace,scanned:head.scanned+(history?.scanned??0),
+  inserted:head.inserted+(history?.inserted??0),receipts:head.receipts+(history?.receipts??0),
+  sold:(head.sold??0)+(history?.sold??0),nextEndLt:next,maySign:false,mayBroadcast:false});
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!["--once", "--poll"].includes(process.argv[2])) throw Error("Use --once or --poll");
   const mode = process.argv[2];
   const cursorStore = createMainnetHistoryCursorStore(process.env.V3_MAINNET_RECONCILE_CURSOR_FILE);
+  let v4CatalogCursor=null;
+  let v4OrderCursor=null;
   do {
     try {
       const result = await reconcileMainnetOnce({
@@ -224,6 +287,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } catch (error) {
       console.error("Mainnet observation failed:", error.message);
       if (mode === "--once") process.exitCode = 1;
+    }
+    // Separate failure boundary: V4 catalog failures never block legacy orders.
+    if(process.env.V4_CATALOG_OBSERVER_ENABLED==="true"){
+      try{
+        const v=await syncV4CatalogOnce({url:process.env.V3_MAINNET_RECONCILE_URL,anonKey:process.env.V3_MAINNET_SUPABASE_ANON_KEY,
+          token:privateToken(process.env.V3_MAINNET_RECONCILE_TOKEN_FILE),cursor:v4CatalogCursor});
+        v4CatalogCursor=v.nextCursor;
+        console.log(JSON.stringify({version:"v4",catalog:v}));
+      }catch(error){console.error("V4 catalog observation failed:",error.message);if(mode==="--once")process.exitCode=1;}
+    }
+    if(process.env.V4_ORDER_INDEX_OBSERVER_ENABLED==="true"){
+      try{
+        const v=await indexV4OrdersOnce({url:process.env.V3_MAINNET_RECONCILE_URL,anonKey:process.env.V3_MAINNET_SUPABASE_ANON_KEY,
+          token:privateToken(process.env.V3_MAINNET_RECONCILE_TOKEN_FILE),marketplace:process.env.V4_MAINNET_MARKETPLACE_RAW,cursor:v4OrderCursor});
+        v4OrderCursor=v.nextEndLt;
+        console.log(JSON.stringify(v));
+      }catch(error){console.error("V4 order index observation failed:",error.message);if(mode==="--once")process.exitCode=1;}
     }
     if (mode === "--once") break;
     await sleep(30000);

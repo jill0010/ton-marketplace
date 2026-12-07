@@ -1,3 +1,4 @@
+import { V4CheckoutPreview, isV4CatalogAddress } from "../components/V4CheckoutPreview"
 ﻿import { useEffect, useRef, useState } from "react"
 import { Address, Cell, beginCell, toNano } from "@ton/core"
 import { readMarketplaceV3TestnetGetter, readV3TestnetMarketplaceEscrow, inspectV3TestnetNftCustody, inspectV3TestnetAssetProductBinding } from "../lib/marketplaceV3TestnetReadonly"
@@ -1564,6 +1565,8 @@ export function ProductPage() {
           )}
           {checkoutMessage && <p role="status" className="rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">{checkoutMessage}</p>}
         </section>
+      ) : product.marketplaceContractAddress && isV4CatalogAddress(product.marketplaceContractAddress) ? (
+        <V4CheckoutPreview key={product.id} productId={String(product.id)} marketplace={product.marketplaceContractAddress} />
       ) : (
         <>
           <section aria-label="V3 Marketplace checkout" className="space-y-2 rounded-2xl border border-white/10 bg-white/[0.03] p-4">

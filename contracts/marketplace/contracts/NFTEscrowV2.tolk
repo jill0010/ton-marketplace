@@ -22,6 +22,8 @@ type NFTEscrowV2AllowedMessage =
     | EscrowReleaseFailureAckV2
     | RetryReleaseFailureCallbackV2
     | RefundEscrowV2
+    | CancelPendingEscrowV4
+    | RecoverLateListingDepositV4
     | EscrowRefundAckV2
     | RetryRefundCallbackV2
 
@@ -200,6 +202,73 @@ fun onInternalMessage(in: InMessage) {
             storage.save();
         }
 
+        CancelPendingEscrowV4 => {
+            var storage = lazy NFTEscrowV2Storage.load();
+            assert (in.senderAddress == storage.marketplace) throw ErrorsV2.InvalidRefund;
+            val indexed = storage.queryToEscrow.get(msg.queryId);
+            assert (indexed.isFound) throw ErrorsV2.InvalidRefund;
+            val escrowId = indexed.loadValue();
+            val result = storage.records.get(escrowId);
+            assert (result.isFound) throw ErrorsV2.InvalidRefund;
+            var record = NFTEscrowV2Record.fromCell(result.loadValue());
+            assert (record.productId == msg.productId && record.queryId == msg.queryId &&
+                record.nftItem == msg.nftItem && record.seller == msg.seller) throw ErrorsV2.InvalidRefund;
+            assert (record.status == 0 || record.status == 1 || record.status == 6 ||
+                record.status == 7 || record.status == 8) throw ErrorsV2.InvalidRefund;
+            val alreadyDeposited = record.status == 1;
+            if (record.status == 0) {
+                // Retain the old query as a tombstone, so a delayed transfer
+                // can be returned without reviving the cancelled listing.
+                record.status = 6;
+                storage.records.set(escrowId, record.toCell());
+                val itemIndex = storage.assetToEscrow.get(record.nftItem);
+                if (itemIndex.isFound && itemIndex.loadValue() == escrowId) {
+                    storage.assetToEscrow.delete(record.nftItem);
+                }
+                storage.save();
+            }
+            createMessage({
+                bounce: BounceMode.RichBounce, value: grams("0.05"), dest: storage.marketplace,
+                body: PendingEscrowCancelledV4 {
+                    productId: record.productId, queryId: record.queryId, escrowId,
+                    nftItem: record.nftItem, seller: record.seller, alreadyDeposited,
+                },
+            }).send(SEND_MODE_REGULAR);
+        }
+
+        RecoverLateListingDepositV4 => {
+            assert (in.valueCoins >= grams("0.15")) throw ErrorsV2.InvalidRefund;
+            var storage = lazy NFTEscrowV2Storage.load();
+            var callbacks = storage.callbacks.load();
+            var refundCallbacks = callbacks.refundStorage.load();
+            val result = storage.records.get(msg.escrowId);
+            assert (result.isFound) throw ErrorsV2.InvalidRefund;
+            var record = NFTEscrowV2Record.fromCell(result.loadValue());
+            assert (in.senderAddress == record.seller && record.status == 7) throw ErrorsV2.InvalidRefund;
+            // Separate high query namespace; retain every used query mapping
+            // to prevent a delayed excess from acknowledging a later return.
+            assert (msg.recoveryQueryId >= (1 << 63)) throw ErrorsV2.InvalidRefund;
+            assert (!storage.queryToEscrow.get(msg.recoveryQueryId).isFound) throw ErrorsV2.InvalidRefund;
+            record.status = 8;
+            storage.records.set(msg.escrowId, record.toCell());
+            storage.queryToEscrow.set(msg.recoveryQueryId, msg.escrowId);
+            refundCallbacks.pendingRefunds.set(msg.escrowId, EscrowRefundCallbackV2 {
+                escrowId: msg.escrowId, productId: record.productId,
+                queryId: msg.recoveryQueryId, nftItem: record.nftItem, seller: record.seller,
+            }.toCell());
+            callbacks.refundStorage = refundCallbacks.toCell();
+            storage.callbacks = callbacks.toCell();
+            storage.save();
+            createMessage({
+                bounce: BounceMode.RichBounce, value: grams("0.05"), dest: record.nftItem,
+                body: NftTransfer {
+                    queryId: msg.recoveryQueryId, newOwner: record.seller,
+                    responseDestination: contract.getAddress(), customPayload: null,
+                    forwardAmount: grams("0.01"), forwardPayload: beginCell().endCell().beginParse(),
+                },
+            }).send(SEND_MODE_PAY_FEES_SEPARATELY);
+        }
+
         NftOwnershipAssigned => {
             var storage = lazy NFTEscrowV2Storage.load();
             var callbacks = storage.callbacks.load();
@@ -212,7 +281,7 @@ fun onInternalMessage(in: InMessage) {
             assert (in.senderAddress == record.nftItem) throw ErrorsV2.InvalidRelease;
             assert (msg.prevOwner == record.seller) throw ErrorsV2.InvalidRelease;
             assert (record.queryId == msg.queryId) throw ErrorsV2.InvalidRelease;
-            assert (record.status == 0) throw ErrorsV2.InvalidRelease;
+            assert (record.status == 0 || record.status == 6) throw ErrorsV2.InvalidRelease;
 
             // Require the exact seller-authorized listing payload. A valid NFT
             // Item must not activate a listing from an unrelated transfer that
@@ -229,6 +298,13 @@ fun onInternalMessage(in: InMessage) {
             payloadData.assertEnd();
             payload.assertEnd();
 
+            if (record.status == 6) {
+                // Late transfer to a cancelled query: recoverable, never listed.
+                record.status = 7;
+                storage.records.set(escrowId, record.toCell());
+                storage.save();
+                return;
+            }
             record.status = 1;
             storage.records.set(escrowId, record.toCell());
 
@@ -492,6 +568,19 @@ fun onInternalMessage(in: InMessage) {
                     },
                 });
                 callbackMessage.send(SEND_MODE_REGULAR);
+            } else if (record.status == 8) {
+                val pendingResult = refundCallbacks.pendingRefunds.get(escrowId);
+                assert (pendingResult.isFound) throw ErrorsV2.InvalidRefund;
+                val pending = EscrowRefundCallbackV2.fromCell(pendingResult.loadValue());
+                assert (pending.queryId == msg.queryId && pending.productId == record.productId &&
+                    pending.escrowId == escrowId && pending.nftItem == record.nftItem &&
+                    pending.seller == record.seller) throw ErrorsV2.InvalidRefund;
+                record.status = 6;
+                storage.records.set(escrowId, record.toCell());
+                refundCallbacks.pendingRefunds.delete(escrowId);
+                callbacks.refundStorage = refundCallbacks.toCell();
+                storage.callbacks = callbacks.toCell();
+                storage.save();
             } else if (record.status == 4) {
                 val pendingResult = refundCallbacks.pendingRefunds.get(escrowId);
                 assert (pendingResult.isFound) throw ErrorsV2.InvalidRefund;
@@ -766,6 +855,21 @@ fun onBouncedMessage(in: InMessageBounced) {
                     });
                     failureMessage.send(SEND_MODE_REGULAR);
                 }
+            } else if (record.status == 8) {
+                val pendingResult = refundCallbacks.pendingRefunds.get(escrowId);
+                if (!pendingResult.isFound) { return; }
+                val pending = EscrowRefundCallbackV2.fromCell(pendingResult.loadValue());
+                if (in.senderAddress == record.nftItem && pending.queryId == transfer.queryId &&
+                    pending.seller == transfer.newOwner && pending.nftItem == record.nftItem &&
+                    pending.escrowId == escrowId && pending.productId == record.productId &&
+                    pending.seller == record.seller) {
+                    record.status = 7;
+                    storage.records.set(escrowId, record.toCell());
+                    refundCallbacks.pendingRefunds.delete(escrowId);
+                    callbacks.refundStorage = refundCallbacks.toCell();
+                    storage.callbacks = callbacks.toCell();
+                    storage.save();
+                }
             } else if (record.status == 4) {
                 val pendingResult = refundCallbacks.pendingRefunds.get(escrowId);
                 if (!pendingResult.isFound) {
@@ -886,3 +990,5 @@ get fun refundCallbackV2(escrowId: uint64): EscrowRefundCallbackV2? {
     }
     return EscrowRefundCallbackV2.fromCell(result.loadValue());
 }
+
+get fun listingLifecycleVersionV4(): uint16 { return 4; }

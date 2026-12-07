@@ -43,6 +43,8 @@ struct MarketplaceReserveStorageV3 {
     assetListings: map<address, uint64>
     queryToProduct: map<uint64, uint64>
     purchaseStorage: Cell<MarketplaceReservePurchaseStorageV3>
+    // V4 replacement StateInit only; not compatible with existing V3 data.
+    feeBpsV4: uint16 = 300
 }
 
 fun MarketplaceReserveStorageV3.load(): MarketplaceReserveStorageV3 {
@@ -74,6 +76,10 @@ type MarketplaceReserveMessageV3 =
     | EscrowReleaseFailedV2
     | PublishProductV2
     | CancelProductV2
+    | ChangeListingPriceV4
+    | SetMarketplaceFeeV4
+    | CancelPendingListingV4
+    | PendingEscrowCancelledV4
     | EscrowDepositedV2
     | EscrowRefundedV2
 
@@ -313,6 +319,15 @@ fun onInternalMessage(in: InMessage) {
             storage.save();
         }
 
+        SetMarketplaceFeeV4 => {
+            var storage = MarketplaceReserveStorageV3.load();
+            assert (in.senderAddress == storage.owner) throw ErrorsV2.NotOwner;
+            assert (in.valueCoins >= grams("0.02")) throw ErrorsV2.InvalidRelease;
+            assert (msg.newFeeBps <= 500 && msg.expectedFeeBps == storage.feeBpsV4) throw ErrorsV2.InvalidRelease;
+            storage.feeBpsV4 = msg.newFeeBps;
+            storage.save();
+        }
+
         BuyProductV2 => {
             var storage = lazy MarketplaceReserveStorageV3.load();
             var purchase = storage.purchaseStorage.load();
@@ -381,7 +396,9 @@ fun onInternalMessage(in: InMessage) {
                 !orderStorage.paymentQueryToOrder.get(buyerRefundQueryId).isFound
             ) throw ErrorsV2.InvalidPurchase;
 
-            val amounts = calculateSettlementAmounts(product.price);
+            val feeBps = storage.feeBpsV4;
+            assert (feeBps <= 500) throw ErrorsV2.InvalidPurchase;
+            val amounts = calculateSettlementAmountsV4(product.price, feeBps);
             val productExtra = product.extra.load();
             val operations = MarketplaceV2OrderOperations {
                 paymentQueryId: msg.queryId,
@@ -407,7 +424,7 @@ fun onInternalMessage(in: InMessage) {
                 }.toCell(),
                 settlement: MarketplaceV2OrderSettlement {
                     gross: amounts.gross,
-                    feeBps: 300,
+                    feeBps,
                     feeRoundingVersion: 1,
                     platformFee: amounts.platformFee,
                     sellerProceeds: amounts.sellerAmount,
@@ -663,17 +680,20 @@ fun onInternalMessage(in: InMessage) {
             });
             sellerTransfer.send(SEND_MODE_PAY_FEES_SEPARATELY);
 
-            val platformTransfer = createMessage({
-                bounce: BounceMode.RichBounce,
-                value: platformPayout.amount,
-                dest: platformPayout.beneficiary,
-                body: PlatformPayoutV2 {
-                    orderId: order.id,
-                    operationId: platformPayout.operationId,
-                    queryId: platformPayout.queryId,
-                },
-            });
-            platformTransfer.send(SEND_MODE_PAY_FEES_SEPARATELY);
+            // A zero-valued liability is satisfied without creating a transfer.
+            if (platformPayout.amount > 0) {
+                val platformTransfer = createMessage({
+                    bounce: BounceMode.RichBounce,
+                    value: platformPayout.amount,
+                    dest: platformPayout.beneficiary,
+                    body: PlatformPayoutV2 {
+                        orderId: order.id,
+                        operationId: platformPayout.operationId,
+                        queryId: platformPayout.queryId,
+                    },
+                });
+                platformTransfer.send(SEND_MODE_PAY_FEES_SEPARATELY);
+            }
 
             // The per-order reserve is released only after the Escrow confirms
             // NFT delivery and the marketplace has committed both payout liabilities.
@@ -863,6 +883,94 @@ fun onInternalMessage(in: InMessage) {
             createEscrow.send(SEND_MODE_REGULAR);
         }
 
+        ChangeListingPriceV4 => {
+            assert (in.valueCoins >= grams("0.02")) throw ErrorsV2.InvalidRelease;
+            var storage = lazy MarketplaceReserveStorageV3.load();
+            val result = storage.products.get(msg.productId);
+            assert (result.isFound) throw ErrorsV2.InvalidRelease;
+            var product = MarketplaceV2Product.fromCell(result.loadValue());
+            assert (in.senderAddress == product.seller) throw ErrorsV2.InvalidRelease;
+            assert (product.status == 1 || product.status == 2) throw ErrorsV2.InvalidRelease;
+            assert (msg.newPrice > 0 && product.price == msg.expectedPrice) throw ErrorsV2.InvalidRelease;
+            product.price = msg.newPrice;
+            storage.products.set(product.id, product.toCell());
+            storage.save();
+        }
+
+        CancelPendingListingV4 => {
+            assert (in.valueCoins >= grams("0.15")) throw ErrorsV2.InvalidRefund;
+            var storage = lazy MarketplaceReserveStorageV3.load();
+            assert (storage.escrowConfigured) throw ErrorsV2.InvalidRefund;
+            val result = storage.products.get(msg.productId);
+            assert (result.isFound) throw ErrorsV2.InvalidRefund;
+            var product = MarketplaceV2Product.fromCell(result.loadValue());
+            assert (in.senderAddress == product.seller) throw ErrorsV2.InvalidRefund;
+            // 7 is an in-flight cancellation, never purchasable. Repeating
+            // the exact seller request can recover a lost escrow callback.
+            assert (product.status == 1 || product.status == 7) throw ErrorsV2.InvalidRefund;
+            product.status = 7;
+            storage.products.set(product.id, product.toCell());
+            storage.save();
+            createMessage({
+                bounce: BounceMode.RichBounce,
+                value: grams("0.08"),
+                dest: storage.escrow,
+                body: CancelPendingEscrowV4 {
+                    productId: product.id, queryId: product.queryId,
+                    nftItem: product.nftItem, seller: product.seller,
+                },
+            }).send(SEND_MODE_REGULAR);
+        }
+
+        PendingEscrowCancelledV4 => {
+            var storage = lazy MarketplaceReserveStorageV3.load();
+            var purchase = storage.purchaseStorage.load();
+            assert (in.senderAddress == storage.escrow && storage.escrowConfigured) throw ErrorsV2.InvalidRefund;
+            val result = storage.products.get(msg.productId);
+            assert (result.isFound && msg.escrowId > 0) throw ErrorsV2.InvalidRefund;
+            var product = MarketplaceV2Product.fromCell(result.loadValue());
+            assert (product.id == msg.productId && product.queryId == msg.queryId &&
+                product.nftItem == msg.nftItem && product.seller == msg.seller) throw ErrorsV2.InvalidRefund;
+            // Terminal/correlated duplicate callbacks cannot clear a new listing.
+            if (product.status == 5 || product.status == 6) {
+                assert (product.escrowId == msg.escrowId) throw ErrorsV2.InvalidRefund;
+                return;
+            }
+            assert (product.status == 7) throw ErrorsV2.InvalidRefund;
+            product.escrowId = msg.escrowId;
+            if (!msg.alreadyDeposited) {
+                product.status = 5;
+                storage.products.set(product.id, product.toCell());
+                val indexed = storage.assetListings.get(product.nftItem);
+                if (indexed.isFound && indexed.loadValue() == product.id) {
+                    storage.assetListings.delete(product.nftItem);
+                }
+                storage.save();
+                return;
+            }
+            // The NFT arrived before cancellation. Never activate a sale;
+            // reuse the existing confirmed seller-return lifecycle instead.
+            val refundQueryId = storage.nextQueryId;
+            val orders = purchase.orders.load();
+            assert (refundQueryId > 0 && refundQueryId < (1 << 63)) throw ErrorsV2.InvalidRefund;
+            assert (!purchase.refundQueryToProduct.get(refundQueryId).isFound &&
+                !orders.paymentQueryToOrder.get(refundQueryId).isFound) throw ErrorsV2.InvalidRefund;
+            product.status = 6;
+            product.refundQueryId = refundQueryId;
+            storage.products.set(product.id, product.toCell());
+            purchase.refundQueryToProduct.set(refundQueryId, product.id);
+            storage.purchaseStorage = purchase.toCell();
+            storage.nextQueryId = refundQueryId + 1;
+            storage.save();
+            createMessage({
+                bounce: BounceMode.RichBounce, value: grams("0.05"), dest: storage.escrow,
+                body: RefundEscrowV2 {
+                    escrowId: product.escrowId, productId: product.id,
+                    queryId: refundQueryId, seller: product.seller,
+                },
+            }).send(SEND_MODE_REGULAR);
+        }
+
         CancelProductV2 => {
             var storage = lazy MarketplaceReserveStorageV3.load();
             var purchase = storage.purchaseStorage.load();
@@ -944,9 +1052,17 @@ fun onInternalMessage(in: InMessage) {
                 storage.products.set(productId, product.toCell());
                 storage.save();
             } else {
-                // Duplicate callback is idempotent, but only for the exact confirmed escrow.
-                assert (product.status == 2) throw ErrorsV2.InvalidReleaseConfirmation;
-                assert (product.escrowId == msg.escrowId) throw ErrorsV2.InvalidReleaseConfirmation;
+                // Deposit callback may race with seller cancellation. Record
+                // the escrow identity without making the listing purchasable.
+                if (product.status == 7) {
+                    assert (product.escrowId == 0 || product.escrowId == msg.escrowId) throw ErrorsV2.InvalidReleaseConfirmation;
+                    product.escrowId = msg.escrowId;
+                    storage.products.set(productId, product.toCell());
+                    storage.save();
+                } else {
+                    assert (product.status == 2 || product.status == 6 || product.status == 5) throw ErrorsV2.InvalidReleaseConfirmation;
+                    assert (product.escrowId == msg.escrowId) throw ErrorsV2.InvalidReleaseConfirmation;
+                }
             }
 
             val ack = createMessage({
@@ -1467,7 +1583,7 @@ fun onBouncedMessage(in: InMessageBounced) {
             val productExtra = product.extra.load();
             val createExtra = create.extra.load();
             if (
-                product.status == 1 && product.id == create.productId &&
+                (product.status == 1 || product.status == 7) && product.id == create.productId &&
                 product.queryId == create.queryId &&
                 product.nftItem == create.nftItem &&
                 productExtra.collection == create.collection &&
@@ -1664,3 +1780,13 @@ get fun marketplaceReserveCoordinatorV3(): address {
 get fun marketplaceReserveCoordinatorConfiguredV3(): bool {
     return MarketplaceReserveStorageV3.load().purchaseStorage.load().coordinatorConfigured;
 }
+
+get fun listingLifecycleVersionV4(): uint16 { return 4; }
+
+get fun listingHasOrderV4(productId: uint64): bool {
+    val purchase = MarketplaceReserveStorageV3.load().purchaseStorage.load();
+    val orders = purchase.orders.load();
+    return orders.productToOrder.get(productId).isFound;
+}
+
+get fun marketplaceFeeBpsV4(): uint16 { return MarketplaceReserveStorageV3.load().feeBpsV4; }

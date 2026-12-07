@@ -7,6 +7,7 @@ import { useNftListing, type ListingNftAsset } from "../hooks/useNftListing"
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
 import { GramTokenMark } from "../components/GramTokenMark"
+import { V4SellerListings } from "../components/V4SellerListings"
 
 type AssetType = "username" | "phone_number" | "gift"
 type NftAsset = ListingNftAsset
@@ -363,6 +364,8 @@ export function AssetsPage() {
           </div>
         </>
       )}
+
+      <V4SellerListings />
 
       <p className="text-xs text-zinc-500">{t("Wallet discovery is separate from custody authorization. Discovered gifts may require further verification.", "钱包资产发现与托管授权独立，自动发现的礼物可能仍需真实性核验。")} <Link to="/" className="text-sky-400 hover:underline">{t("Back to marketplace", "返回商城")}</Link></p>
 

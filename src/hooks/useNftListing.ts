@@ -11,9 +11,11 @@ import {
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage.ts"
 import { useVerifiedTonWallet } from "./useVerifiedTonWallet.ts";
+import { listingRoute } from "../lib/marketplaceListingRoute.ts";
 
-const PRODUCTION_V3_MARKETPLACE = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
-const PRODUCTION_V3_ESCROW = Address.parse("EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC");
+function route(m:string,e:string) {
+  return listingRoute(m,e,import.meta.env.VITE_V4_MAINNET_MARKETPLACE_ADDRESS,import.meta.env.VITE_V4_MAINNET_ESCROW_ADDRESS);
+}
 
 export type ListingNftAsset = {
   address: string;
@@ -167,7 +169,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
       await ensureAnonymousSession();
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
         "marketplace-v2-state",
-        { body: { action: "next-listing-ids", item_address: selectedAsset.address, wallet_address: sellerWallet } },
+        { body: { action: "next-listing-ids", chain_version: import.meta.env.VITE_V4_LISTING_ENABLED === "true" ? "v4" : "v3", item_address: selectedAsset.address, wallet_address: sellerWallet } },
       );
       if (stateError) throw new Error(state?.error || stateError.message || "Unable to read Marketplace V2 state");
       if (state?.success !== true || typeof state.marketplace_address !== "string" ||
@@ -175,8 +177,9 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
           typeof state.next_query_id !== "string") {
         throw new Error(typeof state?.error === "string" ? state.error : "Marketplace V2 mainnet contracts are not configured.");
       }
-      if (!Address.parse(state.marketplace_address).equals(PRODUCTION_V3_MARKETPLACE) ||
-          !Address.parse(state.escrow_address).equals(PRODUCTION_V3_ESCROW)) {
+      const expectedVersion = import.meta.env.VITE_V4_LISTING_ENABLED === "true" ? "v4" : "v3";
+      if (route(state.marketplace_address,state.escrow_address) !== expectedVersion ||
+          state.chain_version !== expectedVersion + "-mainnet") {
         throw new Error("上架接口返回的合约不是已部署的生产 V3 Marketplace 和 Escrow。未发送钱包交易。");
       }
       if (state.listing_enabled !== true) {
@@ -279,8 +282,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     if ((!recordWalletResult && stopRequestedRef.current) || requestId !== publishRequestRef.current ||
         tonConnectUI.wallet?.account.address !== pending.sellerWallet ||
         tonConnectUI.wallet?.account.chain !== "-239" ||
-        !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
-        !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW)) {
+        !route(pending.marketplaceAddress,pending.escrowAddress)) {
       throw new Error(t("Wallet changed. Reconnect the original seller wallet to continue.", "钱包已变化，请连接原卖家钱包继续上架。"));
     }
     const saved = getPendingListing(pending.sellerWallet, pending.asset.address);
@@ -300,6 +302,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
       await ensureAnonymousSession();
       currentListing(pending, requestId);
       const body = {
+        chain_version: route(pending.marketplaceAddress,pending.escrowAddress),
         query_id: pending.queryId, product_id: pending.productId,
         wallet_address: pending.sellerWallet, item_address: pending.asset.address,
         collection_address: pending.asset.collection_address,
@@ -312,6 +315,8 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
       if (error || data?.success !== true) {
         throw new Error(t("Unable to check listing status. Continue the existing listing; no payment is repeated.", "暂时无法查询上架状态，请继续原上架流程，不会重复支付。"));
       }
+      if (data.chain_version !== undefined && data.chain_version !== body.chain_version + "-mainnet") throw new Error("Listing response version mismatch");
+      if (body.chain_version === "v4" && data.chain_version !== "v4-mainnet") throw new Error("V4 listing response binding missing");
       if (data.record_matches === false || (data.registered === true && data.price_verified !== true)) {
         throw new Error(t("The on-chain listing identity or price does not match. No NFT was transferred.", "链上商品身份或售价不一致，已停止操作，不会转移 NFT。"));
       }

@@ -212,3 +212,15 @@ The production vault stores identity, accounting and operation state in separate
 | `0x72730204` | `RetryTestReserveAllocationAck` | Owner-funded replay of an already confirmed funding callback; no new reserve transfer |
 
 Requires confirmed funding status and at least 0.01 TON newly attached operational funding. Only the original order, payment commitment and vault are sent. It cannot retry failed principal-return messages or recover deployed V2 funds.
+
+## V4 listing lifecycle candidate (not deployed)
+
+| Opcode | Message | Direction | Status |
+|---|---|---|---|
+| `0x71b00201` | `ChangeListingPriceV4` | Seller → Marketplace | Candidate |
+| `0x71b00202` | `CancelPendingListingV4` | Seller → Marketplace | Candidate |
+| `0x71b00203` | `CancelPendingEscrowV4` | Marketplace → Escrow | Candidate |
+| `0x71b00204` | `PendingEscrowCancelledV4` | Escrow → Marketplace | Candidate |
+| `0x71b00205` | `RecoverLateListingDepositV4` | Seller → Escrow | Candidate |
+
+| `0x71b00206` | `SetMarketplaceFeeV4` | Owner → Marketplace | Candidate |

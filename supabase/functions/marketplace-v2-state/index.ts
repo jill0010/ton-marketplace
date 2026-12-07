@@ -1,6 +1,9 @@
 import { Address, beginCell, Cell, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+import { v4FeeAmounts, catalogMutation } from "../_shared/marketplace-v4-fee-projection.ts";
+import { decodeMarketplaceV4OrderCell } from "../_shared/marketplace-v2-order-cell.ts";
 
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -329,7 +332,17 @@ function isS09AcceptanceListing(body: Record<string, unknown>): boolean {
 }
 
 // The public listing API MUST never fall back to a legacy V2 address.
-function listingConfiguration(body: Record<string, unknown>) {
+async function listingConfiguration(body: Record<string, unknown>) {
+  if (body.chain_version === "v4") {
+    if (Deno.env.get("V4_LISTING_RELEASE_APPROVED") !== "true" || Deno.env.get("V4_CUSTOMER_PURCHASE_RELEASE_APPROVED") !== "true" || Deno.env.get("V4_SETTLEMENT_RELEASE_APPROVED") !== "true") throw Error("V4 coordinated listing release is closed");
+    const m=Address.parse(v4Market()),e=Address.parse(Deno.env.get("V4_MAINNET_ESCROW_ADDRESS")??"");
+    if (e.workChain!==0||e.equals(m)||e.equals(V3_MAINNET_MARKETPLACE)||e.equals(V3_MAINNET_ESCROW)) throw Error("Invalid V4 escrow binding");
+    const marketplace=m.toRawString(),escrow=e.toRawString();
+    const [mv,ev,me,em]=await Promise.all([runGetMethod(marketplace,"listingLifecycleVersionV4"),runGetMethod(escrow,"listingLifecycleVersionV4"),readV4AddressGetter(marketplace,"escrowV2"),readV4AddressGetter(escrow,"marketplace")]);
+    if(mv!==4n||ev!==4n||!me.equals(e)||!em.equals(m))throw Error("V4 mutual contract binding mismatch");
+    return {marketplace:m.toString({bounceable:true,testOnly:false}),escrow:e.toString({bounceable:true,testOnly:false}),enabled:true};
+  }
+  if (body.chain_version !== undefined && body.chain_version !== "v3") throw Error("Unsupported listing version");
   const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
   if (!configured || !Address.parse(configured).equals(V3_MAINNET_MARKETPLACE)) {
     throw new Error("S09 V3 Mainnet Marketplace binding is missing or mismatched");
@@ -349,6 +362,342 @@ function listingConfiguration(body: Record<string, unknown>) {
   };
 }
 
+
+/** V4 candidate reads only. No client-supplied contract destination, no
+ * transaction submission, no production catalog mutation. Separate release
+ * pins are required; the existing V3 endpoints retain their original routing. */
+async function sellerV4State(body: Record<string, unknown>) {
+  if (Deno.env.get("V4_SELLER_MANAGEMENT_RELEASE_APPROVED") !== "true") {
+    return jsonResponse({success: false, error: "V4 seller management is not released"}, 403);
+  }
+  const marketplace = Address.parse(Deno.env.get("V4_MAINNET_MARKETPLACE_ADDRESS") ?? "");
+  const escrow = Address.parse(Deno.env.get("V4_MAINNET_ESCROW_ADDRESS") ?? "");
+  if (marketplace.workChain !== 0 || escrow.workChain !== 0 || marketplace.equals(escrow) ||
+      marketplace.equals(V3_MAINNET_MARKETPLACE) || marketplace.equals(V3_MAINNET_ESCROW) ||
+      escrow.equals(V3_MAINNET_MARKETPLACE) || escrow.equals(V3_MAINNET_ESCROW)) {
+    throw new Error("V4 replacement contracts are not configured");
+  }
+  if (typeof body.wallet_address !== "string") return jsonResponse({success: false, error: "Invalid seller"}, 400);
+  const seller = Address.parse(body.wallet_address);
+  if (seller.workChain !== 0) return jsonResponse({success: false, error: "Invalid seller workchain"}, 400);
+  const m = marketplace.toRawString(), e = escrow.toRawString();
+  const [mv, ev, next, marketEscrow, escrowMarket] = await Promise.all([
+    runGetMethod(m, "listingLifecycleVersionV4"),
+    runGetMethod(e, "listingLifecycleVersionV4"),
+    runGetMethod(m, "nextProductIdV2"),
+    readV4AddressGetter(m, "escrowV2"),
+    readV4AddressGetter(e, "marketplace"),
+  ]);
+  if (mv !== 4n || ev !== 4n || next < 1n || next > UINT64_MAX ||
+      !marketEscrow.equals(escrow) || !escrowMarket.equals(marketplace)) throw new Error("V4 contract version or mutual binding mismatch");
+  const readId = (value: unknown) => {
+    if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/.test(value)) throw new Error("Invalid product cursor");
+    const id = BigInt(value);
+    if (id > UINT64_MAX) throw new Error("Invalid product cursor");
+    return id;
+  };
+  const exact = body.product_id === undefined ? null : readId(body.product_id);
+  if (exact !== null && exact >= next) return jsonResponse({success: false, error: "Product not found"}, 404);
+  const requestedCursor = body.cursor === undefined ? next - 1n : readId(body.cursor);
+  const start = exact ?? (requestedCursor < next ? requestedCursor : next - 1n);
+  const ids: bigint[] = [];
+  for (let id = start; id > 0n && ids.length < (exact === null ? 6 : 1); id--) ids.push(id);
+  async function readListing(id: bigint) {
+    const product = parseMarketplaceProduct(await runGetMethodCell(m, "productV2", [["num", "0x" + id.toString(16)]]));
+    if (product.id !== id || product.seller !== seller.toRawString()) return null;
+    if (exact === null && ![1, 2, 5, 6, 7].includes(product.status)) return null;
+    const escrowId = await runGetMethod(e, "escrowIdForQueryV2", [["num", "0x" + product.queryId.toString(16)]]);
+    let recordStatus: number | null = null;
+    if (escrowId !== 0n) {
+      const record = parseEscrowRecord(await runGetMethodCell(e, "escrowRecordV2", [["num", "0x" + escrowId.toString(16)]]));
+      if (record.escrowId !== escrowId || record.productId !== id || record.queryId !== product.queryId ||
+          record.seller !== product.seller || record.nftItem !== product.nftItem ||
+          record.collection !== product.collection || record.itemIndex !== product.itemIndex ||
+          record.kind !== product.kind || (product.escrowId !== 0n && product.escrowId !== escrowId)) {
+        throw new Error("V4 listing and escrow identity mismatch");
+      }
+      recordStatus = record.status;
+    }
+    if (exact === null && product.status === 5 && recordStatus !== 7 && recordStatus !== 8) return null;
+    const orderFlag = await runGetMethod(m, "listingHasOrderV4", [["num", "0x" + id.toString(16)]]);
+    if (orderFlag !== 0n && orderFlag !== -1n) throw new Error("Invalid listing order binding");
+    return {
+      product_id: id.toString(), query_id: product.queryId.toString(),
+      nft_item: product.nftItem, seller: product.seller, price_nano: product.price.toString(),
+      product_status: product.status, escrow_id: escrowId.toString(), escrow_status: recordStatus,
+      has_order: orderFlag === -1n,
+      collection: product.collection, item_index: product.itemIndex.toString(), kind: product.kind,
+    };
+  }
+  const listings = [];
+  // Bound reads per request. Never silently skip a failed RPC observation.
+  for (let i = 0; i < ids.length; i += 2) {
+    const values = await Promise.all(ids.slice(i, i + 2).map(readListing));
+    listings.push(...values.filter(v => v !== null));
+  }
+  return jsonResponse({
+    success: true, network: "mainnet", chain_version: "v4", marketplace_address: m,
+    escrow_address: e, seller: seller.toRawString(), observed_at: new Date().toISOString(),
+    listings, next_cursor: exact === null && start > BigInt(ids.length) ? (start - BigInt(ids.length)).toString() : null,
+  });
+}
+
+async function readV4AddressGetter(address: string, method: "escrowV2" | "marketplace" | "ownerV2"): Promise<Address> {
+  const key = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
+  if (!key) throw new Error("TONCENTER server configuration unavailable");
+  const response = await fetch(TONCENTER_RUN_GET_URL, {
+    method: "POST", signal: AbortSignal.timeout(8000),
+    headers: {"Content-Type": "application/json", "X-API-Key": key},
+    body: JSON.stringify({address, method, stack: []}),
+  });
+  if (!response.ok) throw new Error("V4 binding getter failed");
+  const result = await response.json();
+  const stack = result.result?.stack ?? result.stack;
+  if (result.ok !== true || result.result?.exit_code !== 0 || !Array.isArray(stack) || stack.length !== 1) throw new Error("Invalid V4 binding response");
+  const slice = cellFromStackEntry(stack[0], "slice").beginParse();
+  const value = slice.loadAddress();
+  slice.endParse();
+  return value;
+}
+
+
+function v4Admin() {
+  const url = Deno.env.get("SUPABASE_URL");
+  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+    JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default;
+  if (!url || !secret) throw Error("V4 database configuration unavailable");
+  return createClient(url, secret, {auth:{persistSession:false, autoRefreshToken:false}});
+}
+function v4Market() {
+  const market = Address.parse(Deno.env.get("V4_MAINNET_MARKETPLACE_ADDRESS") ?? "");
+  if (market.workChain !== 0 || market.equals(V3_MAINNET_MARKETPLACE) || market.equals(V3_MAINNET_ESCROW))
+    throw Error("Invalid V4 marketplace binding");
+  return market.toRawString();
+}
+async function verifiedV4Seller(req: Request, seller: string) {
+  const token = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
+  const url = Deno.env.get("SUPABASE_URL");
+  const publishable = Deno.env.get("SUPABASE_ANON_KEY") ?? JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}").default;
+  if (!token || !url || !publishable) throw Error("Authenticated seller required");
+  const auth = createClient(url,publishable,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data,error} = await auth.auth.getUser(token);
+  if (error || data.user?.is_anonymous !== true) throw Error("Authenticated seller required");
+  const admin = v4Admin();
+  const {data:ids,error:identityError} = await admin.rpc("get_current_ton_wallet_identity",{p_auth_user_id:data.user.id});
+  if (identityError || !Array.isArray(ids) || ids.length !== 1 || ids[0].network !== "-239" ||
+      Address.parse(ids[0].wallet_address).toRawString() !== seller ||
+      !(Date.parse(ids[0].proof_expires_at) > Date.now())) throw Error("Verified seller identity required");
+  return admin;
+}
+const CATALOG_FIELDS = "id,price::text,status,currency,delivery_mode,seller_wallet_raw,nft_item_address,collection_address,item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,chain_verified_at,listing_kind";
+type V4CatalogRow = {id:string;price:string|number;status:string;currency:string;delivery_mode:string;
+ seller_wallet_raw:string;nft_item_address:string;collection_address:string;item_index:string|number;
+ marketplace_contract_address:string;marketplace_product_id:string|number;marketplace_query_id:string|number;
+ escrow_id:string|number;chain_verified_at:string|null};
+function exactDecimal(x:unknown) {
+  if (typeof x === "number" && !Number.isSafeInteger(x)) throw Error("Unsafe database integer");
+  if (typeof x !== "string" && typeof x !== "number") throw Error("Missing database identity");
+  const s=String(x); if (!/^\d+$/.test(s)) throw Error("Invalid database identity"); return s;
+}
+async function v4ExactCatalogState(row:V4CatalogRow) {
+  const m = v4Market();
+  const response = await sellerV4State({wallet_address:row.seller_wallet_raw,product_id:exactDecimal(row.marketplace_product_id)});
+  const data = await response.json();
+  const chain = data.listings?.[0];
+  if (!response.ok || data.success !== true || data.marketplace_address !== m || data.listings?.length !== 1 ||
+      row.marketplace_contract_address !== m || row.currency !== "TON" || row.delivery_mode !== "escrow" ||
+      chain.seller !== row.seller_wallet_raw || chain.nft_item !== row.nft_item_address ||
+      chain.collection !== row.collection_address || chain.item_index !== exactDecimal(row.item_index) ||
+      chain.query_id !== exactDecimal(row.marketplace_query_id) || chain.product_id !== exactDecimal(row.marketplace_product_id) ||
+      chain.escrow_id !== exactDecimal(row.escrow_id)) throw Error("V4 catalog and chain binding mismatch");
+  return chain;
+}
+async function v4CatalogSync(req:Request,body:Record<string,unknown>) {
+  if (Deno.env.get("V4_CATALOG_SYNC_RELEASE_APPROVED") !== "true")
+    return jsonResponse({success:false,error:"V4 catalog sync is not released"},403);
+  if (typeof body.wallet_address !== "string" || typeof body.product_id !== "string" ||
+      !/^[1-9][0-9]{0,19}$/.test(body.product_id) || BigInt(body.product_id)>UINT64_MAX)
+    return jsonResponse({success:false,error:"Invalid seller or product"},400);
+  const seller=Address.parse(body.wallet_address).toRawString(), m=v4Market();
+  const admin=await verifiedV4Seller(req,seller);
+  const {data,error}=await admin.from("products").select(CATALOG_FIELDS)
+    .eq("marketplace_contract_address",m).eq("marketplace_product_id",body.product_id)
+    .eq("seller_wallet_raw",seller).maybeSingle();
+  if(error)throw Error("V4 catalog lookup failed");
+  if(!data)return jsonResponse({success:true,sync:"not_published"});
+  return jsonResponse({success:true,sync:await syncV4CatalogRow(admin,data as V4CatalogRow)});
+}
+async function syncV4CatalogRow(admin:ReturnType<typeof v4Admin>,row:V4CatalogRow) {
+  const m=v4Market(),seller=row.seller_wallet_raw;
+  const chain=await v4ExactCatalogState(row);
+  const patch=catalogMutation({status:row.status,price:String(row.price)},chain);
+  if(!patch)return "unchanged";
+  // Compare against the original row to prevent a concurrent terminal update
+  // or more recent synchronization from being overwritten.
+  let update=admin.from("products").update({...patch,chain_verified_at:new Date().toISOString()})
+    .eq("id",row.id).eq("marketplace_contract_address",m).eq("seller_wallet_raw",seller)
+    .eq("marketplace_product_id",exactDecimal(row.marketplace_product_id)).eq("status","listed").eq("price",row.price);
+  update=row.chain_verified_at===null ? update.is("chain_verified_at",null) : update.eq("chain_verified_at",row.chain_verified_at);
+  const saved=await update.select("id");
+  if(saved.error || saved.data?.length!==1) throw Error("V4 catalog changed concurrently; refresh again");
+  return "updated";
+}
+
+async function v4CatalogScan(req:Request,body:Record<string,unknown>) {
+  if(Deno.env.get("V4_CATALOG_SYNC_RELEASE_APPROVED")!=="true"||Deno.env.get("V4_CATALOG_OBSERVER_ENABLED")!=="true"||req.headers.get("origin"))
+    return jsonResponse({success:false,error:"V4 observer unavailable"},403);
+  const given=req.headers.get("x-v3-reconcile-token"),secret=Deno.env.get("V3_MAINNET_RECONCILE_TOKEN");
+  if(!given||!secret||given.length<32||given.length>256||secret.length<32||secret.length>256)
+    return jsonResponse({success:false,error:"V4 observer unauthorized"},403);
+  const [x,y]=await Promise.all([given,secret].map(s=>crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))));
+  const aa=new Uint8Array(x),bb=new Uint8Array(y);let diff=0;
+  for(let i=0;i<aa.length;i++)diff|=aa[i]^bb[i];
+  if(diff!==0)return jsonResponse({success:false,error:"V4 observer unauthorized"},403);
+  const cursor=body.cursor??null;
+  if(cursor!==null&&(typeof cursor!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursor)))
+    return jsonResponse({success:false,error:"Invalid V4 catalog cursor"},400);
+  const admin=v4Admin();
+  let query=admin.from("products").select(CATALOG_FIELDS).eq("marketplace_contract_address",v4Market()).eq("status","listed").order("id").limit(3);
+  if(typeof cursor==="string")query=query.gt("id",cursor);
+  const {data,error}=await query;
+  if(error||!data)throw Error("V4 catalog scan failed");
+  let updated=0,failed=0;
+  for(const row of data){
+    try{if(await syncV4CatalogRow(admin,row as V4CatalogRow)==="updated")updated++;}
+    catch{failed++;}
+  }
+  return jsonResponse({success:true,scanned:data.length,updated,failed,next_cursor:data.length===3?data[2].id:null,maySign:false,mayBroadcast:false});
+}
+
+async function v4CheckoutPreview(body:Record<string,unknown>) {
+  if (Deno.env.get("V4_CHECKOUT_PREVIEW_APPROVED") !== "true")
+    return jsonResponse({success:false,error:"V4 checkout preview not released"},403);
+  if(typeof body.product_uuid!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.product_uuid))
+    return jsonResponse({success:false,error:"Invalid product"},400);
+  const m=v4Market();
+  const {data,error}=await v4Admin().from("products").select(CATALOG_FIELDS)
+    .eq("id",body.product_uuid).eq("marketplace_contract_address",m).eq("status","listed").maybeSingle();
+  if(error||!data)throw Error("V4 listing unavailable");
+  const row=data as V4CatalogRow;
+  const chain=await v4ExactCatalogState(row);
+  const fee=await runGetMethod(m,"marketplaceFeeBpsV4");
+  if(chain.product_status!==2||chain.escrow_status!==1||chain.has_order!==false||
+     toNano(String(row.price)).toString()!==chain.price_nano||fee<0n||fee>500n)throw Error("V4 listing or quote changed");
+  return jsonResponse({success:true,network:"mainnet",chain_version:"v4",marketplace_address:m,
+    product_uuid:row.id, product_id:chain.product_id, ...v4FeeAmounts(chain.price_nano,Number(fee)),
+    observed_at:new Date().toISOString(),may_broadcast:false});
+}
+
+async function v4PreparePurchase(req:Request,body:Record<string,unknown>) {
+  const walletRequested=body.request_wallet===true;
+  if(walletRequested&&(Deno.env.get("V4_WALLET_CHECKOUT_APPROVED")!=="true"||Deno.env.get("V4_ORDER_INDEX_RELEASE_APPROVED")!=="true")) return jsonResponse({success:false,error:"V4 wallet checkout not released"},403);
+  if(Deno.env.get("V4_PURCHASE_INTENT_APPROVED")!=="true"||Deno.env.get("V4_CUSTOMER_PURCHASE_RELEASE_APPROVED")!=="true"||Deno.env.get("V4_SETTLEMENT_RELEASE_APPROVED")!=="true")
+    return jsonResponse({success:false,error:"V4 purchase registration is not released"},403);
+  if(typeof body.product_uuid!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.product_uuid)||
+     typeof body.wallet_address!=="string"||typeof body.price_nano!=="string"||!(/^[1-9][0-9]{0,35}$/.test(body.price_nano)))
+    return jsonResponse({success:false,error:"Invalid purchase request"},400);
+  const buyer=Address.parse(body.wallet_address).toRawString(),m=v4Market();
+  const admin=await verifiedV4Seller(req,buyer);
+  const token=(req.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
+  if(!token)throw Error("Buyer session required");
+  const {data:auth,error:authError}=await admin.auth.getUser(token);
+  if(authError||!auth.user||auth.user.is_anonymous!==true)throw Error("Invalid buyer session");
+  const requester=auth.user.id;
+  const {data,error}=await admin.from("products").select(CATALOG_FIELDS)
+    .eq("id",body.product_uuid).eq("marketplace_contract_address",m).eq("status","listed").maybeSingle();
+  if(error||!data||data.listing_kind==="auction")throw Error("V4 listing unavailable");
+  const row=data as V4CatalogRow,chain=await v4ExactCatalogState(row);
+  const binding=await listingConfiguration({chain_version:"v4"});
+  const escrow=Address.parse(binding.escrow).toRawString();
+  if(!binding.enabled||chain.product_status!==2||chain.escrow_status!==1||chain.has_order!==false||
+     chain.price_nano!==body.price_nano||toNano(String(row.price)).toString()!==chain.price_nano||
+     [m,escrow,chain.nft_item,chain.seller].includes(buyer))throw Error("V4 purchase identity or price changed");
+  // Require an independent current NFT owner observation before preparing an
+  // unsigned intent; this observation does not establish transaction finality.
+  const rpc=await fetch("https://tonapi.io/v2/blockchain/accounts/"+encodeURIComponent(chain.nft_item)+"/methods/get_nft_data",
+    {signal:AbortSignal.timeout(10000),redirect:"error"});
+  if(!rpc.ok)throw Error("NFT custody lookup unavailable");
+  const nft=await rpc.json();
+  if(nft.success!==true||nft.exit_code!==0||!nft.decoded||
+     typeof nft.decoded.owner_address!=="string"||Address.parse(nft.decoded.owner_address).toRawString()!==escrow||
+     typeof nft.decoded.collection_address!=="string"||Address.parse(nft.decoded.collection_address).toRawString()!==chain.collection)
+    throw Error("V4 NFT custody observation mismatch");
+  const fee=await runGetMethod(m,"marketplaceFeeBpsV4");
+  if(fee<0n||fee>500n)throw Error("Invalid V4 fee");
+  const amounts=v4FeeAmounts(chain.price_nano,Number(fee));
+  const now=Math.floor(Date.now()/1000);
+  // Use the existing server-only intent table, scoped by deployment and buyer.
+  // An unsigned intent does not create a chain order, reserve the NFT or prove payment.
+  const {data:prior,error:priorError}=await admin.from("marketplace_v3_mainnet_purchase_intents")
+    .select("id,chain_product_id::text,price_nano::text,reserve_nano::text,payment_query_id::text,deadline_seconds,state")
+    .eq("requester_id",requester).eq("marketplace_raw",m).eq("catalog_product_id",row.id).eq("buyer_wallet_raw",buyer)
+    .order("created_at",{ascending:false}).limit(2);
+  if(priorError)throw Error("Previous purchase lookup unavailable");
+  async function result(intentId:string,queryId:string,deadline:number){
+    if(walletRequested){
+      if(body.expected_fee_bps!==Number(fee))throw Error("Fee quote changed; refresh before payment");
+      if(deadline<=Math.floor(Date.now()/1000)+30)throw Error("V4 purchase intent expired");
+      // A conditional UPDATE claims at most one wallet prompt across tabs
+      // and retries. Neither this claim nor a wallet acknowledgement proves payment.
+      const claimed=await admin.from("marketplace_v3_mainnet_purchase_intents")
+        .update({wallet_requested_at:new Date().toISOString()})
+        .eq("id",intentId).eq("network_global_id",-239).eq("marketplace_raw",m)
+        .eq("requester_id",requester).eq("buyer_wallet_raw",buyer).eq("catalog_product_id",row.id)
+        .eq("chain_product_id",chain.product_id).eq("price_nano",chain.price_nano)
+        .eq("payment_query_id",queryId).eq("deadline_seconds",deadline)
+        .eq("state","prepared").is("wallet_requested_at",null).select("id");
+      if(claimed.error||claimed.data?.length!==1)throw Error("Wallet request already claimed or unavailable; do not repeat payment");
+    }
+    return jsonResponse({success:true,network:"mainnet",chain_version:"v4",marketplace_address:m,product_uuid:row.id,
+      product_id:chain.product_id,buyer_wallet_raw:buyer,intent_id:intentId,query_id:queryId,deadline_seconds:deadline,
+      ...amounts,wallet_request_claimed:walletRequested,maySign:false,mayBroadcast:false});
+  }
+  if(prior?.length){
+    const old=prior[0];
+    if(prior.length!==1||old.state!=="prepared"||old.chain_product_id!==chain.product_id||old.price_nano!==chain.price_nano||
+       old.reserve_nano!=="200000000"||!Number.isSafeInteger(old.deadline_seconds)||old.deadline_seconds<=now+30)
+      throw Error("Existing V4 purchase request needs reconciliation; do not pay twice");
+    return result(old.id,old.payment_query_id,old.deadline_seconds);
+  }
+  const {count,error:rateError}=await admin.from("marketplace_v3_mainnet_purchase_intents").select("id",{count:"exact",head:true})
+    .eq("requester_id",requester).gte("created_at",new Date(Date.now()-600000).toISOString());
+  if(rateError||count===null||count>=5)throw Error("Purchase request rate limit");
+  // A deterministic query ID per immutable listing/buyer session makes
+  // concurrent duplicate requests collide instead of creating new intents.
+  // Keep it within the exact 52-bit JSON integer range. A rare collision
+  // fails closed; no wallet transaction has been sent by this endpoint.
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(["v4-purchase",m,row.id,requester,buyer,chain.product_id]))));
+  let query=BigInt(digest[0]&15);for(const x of digest.slice(1,7))query=(query<<8n)|BigInt(x);
+  const queryId=(query+1n).toString(),deadline=now+300;
+  const inserted=await admin.from("marketplace_v3_mainnet_purchase_intents").insert({
+    network_global_id:-239,marketplace_raw:m,catalog_product_id:row.id,requester_id:requester,
+    chain_product_id:chain.product_id,buyer_wallet_raw:buyer,price_nano:chain.price_nano,reserve_nano:"200000000",
+    payment_query_id:queryId,deadline_seconds:deadline,state:"prepared"
+  }).select("id").single();
+  if(inserted.error||!inserted.data)throw Error("V4 intent already exists or could not be recorded; refresh without payment");
+  return result(inserted.data.id,queryId,deadline);
+}
+
+async function v4OrderFeePreview(body:Record<string,unknown>) {
+  if (Deno.env.get("V4_CHECKOUT_PREVIEW_APPROVED") !== "true")
+    return jsonResponse({success:false,error:"V4 order preview not released"},403);
+  const m=v4Market();
+  if(typeof body.order_id!=="string" || !/^[1-9][0-9]{0,19}$/.test(body.order_id) || BigInt(body.order_id)>UINT64_MAX)
+    return jsonResponse({success:false,error:"Invalid order"},400);
+  if(await runGetMethod(m,"listingLifecycleVersionV4")!==4n)throw Error("V4 version mismatch");
+  const key=Deno.env.get("TONCENTER_MAINNET_API_KEY")??Deno.env.get("TONCENTER_API_KEY");
+  if(!key)throw Error("TONCENTER configuration unavailable");
+  const response=await fetch(TONCENTER_RUN_GET_URL,{method:"POST",signal:AbortSignal.timeout(8000),
+    headers:{"Content-Type":"application/json","X-API-Key":key},body:JSON.stringify({address:m,method:"orderCellV2",stack:[["num","0x"+BigInt(body.order_id).toString(16)]]})});
+  if(!response.ok)throw Error("V4 order read failed");
+  const data=await response.json();const stack=data.result?.stack??data.stack;
+  if(data.ok!==true||data.result?.exit_code!==0||!Array.isArray(stack)||stack.length!==1)throw Error("Invalid V4 order response");
+  const decoded=decodeMarketplaceV4OrderCell(cellFromStackEntry(stack[0],"cell").toBoc().toString("base64"));
+  if(decoded.order.id!==body.order_id)throw Error("V4 order mismatch");
+  // Observational data only; not authenticated historical state or settlement authorization.
+  return jsonResponse({success:true,network:"mainnet",chain_version:"v4",marketplace_address:m,order_id:decoded.order.id,...decoded.fee});
+}
+
 Deno.serve(async (request: Request) => {
   const corsResponse = handleCors(request);
   if (corsResponse) return corsResponse;
@@ -363,8 +712,32 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Invalid request body" }, 400);
     }
 
+    if (body.action === "fee-settings-v4") {
+      if (Deno.env.get("V4_FEE_MANAGEMENT_RELEASE_APPROVED") !== "true") {
+        return jsonResponse({success: false, error: "V4 fee management not released"}, 403);
+      }
+      const market = Address.parse(Deno.env.get("V4_MAINNET_MARKETPLACE_ADDRESS") ?? "");
+      if (market.workChain !== 0 || market.equals(V3_MAINNET_MARKETPLACE) || market.equals(V3_MAINNET_ESCROW)) throw new Error("Invalid V4 deployment");
+      const [version, fee, owner] = await Promise.all([
+        runGetMethod(market.toRawString(), "listingLifecycleVersionV4"),
+        runGetMethod(market.toRawString(), "marketplaceFeeBpsV4"),
+        readV4AddressGetter(market.toRawString(), "ownerV2"),
+      ]);
+      if (version !== 4n || fee < 0n || fee > 500n) throw new Error("Invalid V4 fee settings");
+      return jsonResponse({success: true, network: "mainnet", chain_version: "v4",
+        marketplace_address: market.toRawString(), owner: owner.toRawString(),
+        fee_bps: Number(fee), observed_at: new Date().toISOString()});
+    }
+
+    if (body.action === "scan-catalog-v4") return await v4CatalogScan(request,body);
+    if (body.action === "sync-seller-listing-v4") return await v4CatalogSync(request,body);
+    if (body.action === "prepare-purchase-v4") return await v4PreparePurchase(request,body);
+    if (body.action === "checkout-preview-v4") return await v4CheckoutPreview(body);
+    if (body.action === "order-fee-preview-v4") return await v4OrderFeePreview(body);
+    if (body.action === "seller-listing-v4") return await sellerV4State(body);
+
     if (body.action === "next-listing-ids") {
-      const config = listingConfiguration(body);
+      const config = await listingConfiguration(body);
       const { marketplace, escrow } = config;
       const [
         nextProductId,
@@ -396,12 +769,12 @@ Deno.serve(async (request: Request) => {
         escrow_configured: escrowConfigured === -1n,
         treasury_configured: treasuryConfigured === -1n,
         listing_enabled: config.enabled && escrowConfigured === -1n && treasuryConfigured === -1n && coordinatorConfigured === -1n,
-        chain_version: "v3-mainnet",
+        chain_version: body.chain_version === "v4" ? "v4-mainnet" : "v3-mainnet",
       });
     }
 
     if (body.action === "escrow-registration") {
-      const config = listingConfiguration(body);
+      const config = await listingConfiguration(body);
       const { escrow } = config;
       if (
         typeof body.query_id !== "string" ||
@@ -422,7 +795,7 @@ Deno.serve(async (request: Request) => {
       );
 
       if (escrowId === 0n) {
-        return jsonResponse({ success: true, registered: false, escrow_id: "0", listing_enabled: config.enabled });
+        return jsonResponse({ success: true, registered: false, escrow_id: "0", listing_enabled: config.enabled, chain_version: body.chain_version === "v4" ? "v4-mainnet" : "v3-mainnet" });
       }
 
       const recordCell = await runGetMethodCell(
@@ -471,6 +844,7 @@ Deno.serve(async (request: Request) => {
         record_matches: matches,
         escrow_id: escrowId.toString(),
         record_status: record.status,
+        chain_version: body.chain_version === "v4" ? "v4-mainnet" : "v3-mainnet",
         listing_enabled: config.enabled,
       });
     }

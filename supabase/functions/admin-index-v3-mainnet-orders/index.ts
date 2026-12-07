@@ -89,17 +89,20 @@ function productFields(stack: StackEntry[]): StackEntry[] {
   }
   throw Error("Unsupported V3 product getter structure");
 }
-function matchesProduct(row: ProductRow, observed: Observation, marketplace: string): boolean {
+function matchesProduct(row: ProductRow, observed: Observation, marketplace: string, v4 = false): boolean {
   const m = row.product_metadata ?? {};
+  const idKey = v4 ? "v4_mainnet_product_id" : "v3_mainnet_product_id";
+  const addressKey = v4 ? "v4_mainnet_marketplace_address" : "v3_mainnet_marketplace_address";
+  if (v4 && (!row.marketplace_contract_address || !Address.parse(row.marketplace_contract_address).equals(Address.parse(marketplace)) || row.marketplace_product_id == null || String(row.marketplace_product_id) !== observed.productId)) return false;
   if (row.currency !== "TON" ||
-      String(m.v3_mainnet_product_id ?? "") !== observed.productId ||
-      typeof m.v3_mainnet_marketplace_address !== "string" ||
-      !Address.parse(m.v3_mainnet_marketplace_address).equals(Address.parse(marketplace)) ||
+      String(m[idKey] ?? "") !== observed.productId ||
+      typeof m[addressKey] !== "string" ||
+      !Address.parse(m[addressKey] as string).equals(Address.parse(marketplace)) ||
       (row.marketplace_contract_address &&
         !Address.parse(row.marketplace_contract_address).equals(Address.parse(marketplace))) ||
       (row.marketplace_product_id != null &&
         String(row.marketplace_product_id) !== observed.productId) ||
-      nanos(row.price).toString() !== observed.expectedPriceNano) return false;
+      (!v4 && nanos(row.price).toString() !== observed.expectedPriceNano)) return false;
   return true;
 }
 Deno.serve(async (req: Request) => {
@@ -115,11 +118,14 @@ Deno.serve(async (req: Request) => {
     const input = body as Record<string, unknown>;
     const fields = Object.keys(input);
     if (input.mode !== "index" || !fields.includes("mode") ||
-        fields.some(field => !["mode","end_lt"].includes(field)) ||
+        fields.some(field => !["mode","end_lt","chain_version"].includes(field)) ||
+        (input.chain_version !== undefined && input.chain_version !== "v4") ||
         (input.end_lt !== undefined && (typeof input.end_lt !== "string" ||
           !/^[1-9][0-9]*$/.test(input.end_lt)))) {
       return reply(400, { success: false, error: "Invalid Mainnet index cursor" });
     }
+    const v4 = input.chain_version === "v4";
+    if (v4 && Deno.env.get("V4_ORDER_INDEX_RELEASE_APPROVED") !== "true") return reply(403, {success:false,error:"V4 order index not released"});
     const url = Deno.env.get("SUPABASE_URL");
     let service = "";
     try {
@@ -132,7 +138,7 @@ Deno.serve(async (req: Request) => {
     if (!service) service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")?.trim() ?? "";
     if (service.length < 20 || service.length > 512) service = "";
     const key = Deno.env.get("TONCENTER_MAINNET_API_KEY");
-    const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS");
+    const configured = Deno.env.get(v4 ? "V4_MAINNET_MARKETPLACE_ADDRESS" : "V3_MAINNET_MARKETPLACE_ADDRESS");
     if (!url || !service || !key || !configured ||
         !/^[EU]Q[A-Za-z0-9_-]{46}$/.test(configured) ||
         Address.parseFriendly(configured).isTestOnly) {
@@ -141,6 +147,14 @@ Deno.serve(async (req: Request) => {
     const marketplace = Address.parse(configured).toRawString().toLowerCase();
     if (!/^0:[0-9a-f]{64}$/.test(marketplace)) throw Error("Wrong workchain");
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    const result = (payload: Record<string, unknown>) => reply(200, v4 ? {...payload,chain_version:"v4",marketplace_raw:marketplace} : payload);
+    if (v4) {
+      const legacyM=Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"),legacyE=Address.parse("EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC");
+      const m=Address.parse(marketplace),e=Address.parse(Deno.env.get("V4_MAINNET_ESCROW_ADDRESS")??"");
+      if(e.workChain!==0||m.equals(e)||[m,e].some(x=>x.equals(legacyM)||x.equals(legacyE))) throw Error("Invalid V4 order index binding");
+      const [mv,ev,me,em]=await Promise.all([getter(marketplace,key,"listingLifecycleVersionV4"),getter(e.toRawString(),key,"listingLifecycleVersionV4"),getter(marketplace,key,"escrowV2"),getter(e.toRawString(),key,"marketplace")]);
+      if(oneNumber(mv)!==4n||oneNumber(ev)!==4n||me.length!==1||em.length!==1||tvmAddress(me[0])!==e.toRawString()||tvmAddress(em[0])!==marketplace) throw Error("V4 order index binding mismatch");
+    }
     // Resume an operator-authenticated history scan via the request. The
     // cursor is not a wallet authorization, and cannot alter any order.
     const inputCursor = input.end_lt as string | undefined;
@@ -197,7 +211,7 @@ Deno.serve(async (req: Request) => {
       msg.in_msg_tx_hash = matches[0].hash;
     }
     const purchases = observeMarketplaceV2Buys(transactions, marketplace);
-    if (purchases.length === 0) return reply(200, {
+    if (purchases.length === 0) return result({
       success: true, scanned: 0, inserted: 0, receipts: 0,
       pageLimited, pendingBacklog: false, nextEndLt, maySign: false, mayBroadcast: false,
     });
@@ -206,11 +220,14 @@ Deno.serve(async (req: Request) => {
     // real customer orders from being indexed as the storefront grows.
     // PostgREST's JSON path uses ->> (text), preserving uint64 IDs exactly.
     const purchasedIds = [...new Set(purchases.map(buy => buy.productId))];
-    const { data: listings, error: listingError } = await admin.from("products")
+    const metadataIdKey=v4?"v4_mainnet_product_id":"v3_mainnet_product_id";
+    const metadataAddressKey=v4?"v4_mainnet_marketplace_address":"v3_mainnet_marketplace_address";
+    let listingQuery=admin.from("products")
       .select("id,price,currency,status,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
       .eq("delivery_mode", "escrow").in("status", ["listed", "sold"])
-      .in("product_metadata->>v3_mainnet_product_id", purchasedIds)
-      .limit(501);
+      .in("product_metadata->>"+metadataIdKey, purchasedIds);
+    if(v4)listingQuery=listingQuery.eq("marketplace_contract_address",marketplace);
+    const {data:listings,error:listingError}=await listingQuery.limit(501);
     if (listingError || !listings || listings.length > 500) throw Error("Matching Mainnet product catalog unavailable or ambiguous");
     const rows = listings as ProductRow[];
     const escrow = await getter(marketplace, key, "escrowV2");
@@ -224,7 +241,7 @@ Deno.serve(async (req: Request) => {
     const candidates: Array<{ observed: Observation; listing: ProductRow }> = [];
     for (const observed of purchases) {
       const id = observed.productId;
-      const matches = rows.filter(row => matchesProduct(row, observed, marketplace));
+      const matches = rows.filter(row => matchesProduct(row, observed, marketplace, v4));
       if (!matches.length) continue;
       const previous = seen.get(id);
       if (previous) {
@@ -245,7 +262,7 @@ Deno.serve(async (req: Request) => {
     // Prioritize orders that have not been indexed, including interrupted
     // inserts. Otherwise the newest five completed observations permanently
     // starve older purchases in the same RPC page.
-    if (!candidates.length) return reply(200, { success: true, scanned: 0, inserted: 0, receipts: 0, pageLimited, pendingBacklog: false, nextEndLt, maySign: false, mayBroadcast: false });
+    if (!candidates.length) return result({ success: true, scanned: 0, inserted: 0, receipts: 0, pageLimited, pendingBacklog: false, nextEndLt, maySign: false, mayBroadcast: false });
     // Supabase's Data API selects column names, not SQL cast expressions.
     // All numeric identities remain exact only when returned as JSON strings;
     // reject unsafe JS numbers rather than silently changing the order ID.
@@ -447,14 +464,14 @@ Deno.serve(async (req: Request) => {
         .eq("delivery_mode", "escrow").eq("currency", "TON")
         .eq("price", listing.price)
         .contains("product_metadata", {
-          v3_mainnet_product_id: listing.product_metadata?.v3_mainnet_product_id,
-          v3_mainnet_marketplace_address: listing.product_metadata?.v3_mainnet_marketplace_address,
+          [metadataIdKey]: listing.product_metadata?.[metadataIdKey],
+          [metadataAddressKey]: listing.product_metadata?.[metadataAddressKey],
         })
         .select("id");
       if (catalogError) throw Error("Unable to close purchased Mainnet catalog listing");
       sold += updated?.length ?? 0;
     }
-    return reply(200, {
+    return result({
       success: true, scanned: inspected, inserted, receipts, sold,
       pageLimited: pageLimited || pending.length > 5,
       pendingBacklog: pending.length > 5,
