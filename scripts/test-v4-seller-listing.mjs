@@ -54,3 +54,17 @@ test("V4 wallet purchase uses exact registered query, fee quote and principal pl
  for(const patch of [{wallet_request_claimed:false},{mayBroadcast:true},{grossNano:"2000000000"},{feeBps:300},{buyer_wallet_raw:a(5)},{deadline_seconds:1001},{product_id:"4"}])assert.throws(()=>buildV4WalletPurchase({...input,response:{...response,...patch}}));
  assert.throws(()=>buildV4WalletPurchase({...input,chain:"-3"}));assert.throws(()=>buildV4WalletPurchase({...input,marketplace:"EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"}));
 });
+
+import {anchoredTonPrice,usdtMicros,buildPublishProductV4Payload} from "../src/lib/marketplaceV4SaleTerms.ts";
+test("V4 USDT anchor uses integer ceiling and encodes atomic listing terms",()=>{
+ assert.equal(usdtMicros("1000.123456"),1000123456n);
+ assert.equal(anchoredTonPrice("1000000000","4000000"),"250");
+ assert.equal(toNano(anchoredTonPrice("1","3000000")),334n);
+ for(const x of ["0","-1","1.1234567","1e3"])assert.throws(()=>usdtMicros(x));
+ assert.throws(()=>anchoredTonPrice("1000000000","0"));
+ const payload=buildPublishProductV4Payload({expectedProductId:1n,queryId:2n,nftItem:a(3),collection:a(4),itemIndex:7n,kind:1,priceTon:"250"},{expiresAt:2000000000,anchorMicros:"1000000000"});
+ const s=Cell.fromBase64(payload).beginParse();
+ assert.equal(s.loadUint(32),0x71b00207);assert.equal(s.loadUintBig(64),1n);assert.equal(s.loadUintBig(64),2n);assert.equal(s.loadAddress().toRawString(),a(3));assert.equal(s.loadAddress().toRawString(),a(4));
+ const e=s.loadRef().beginParse();s.endParse();
+ assert.equal(e.loadUintBig(256),7n);assert.equal(e.loadUint(8),1);assert.equal(e.loadCoins(),toNano("250"));assert.equal(e.loadUint(32),2000000000);assert.equal(e.loadUintBig(64),1000000000n);e.endParse();
+});

@@ -71,7 +71,10 @@ export async function getListedProducts(): Promise<Product[]> {
 
   return (data as DatabaseProduct[]).flatMap((item) => {
     const product = toProduct(item)
-    return product && product.listingMode !== "auction" ? [product] : []
+    const metadata=product?.productMetadata;
+    const expiry=metadata?.v4_sale_expires_at;
+    const unavailable=metadata?.v4_sale_available===false||(typeof expiry==="number"&&expiry>0&&expiry<=Math.floor(Date.now()/1000));
+    return product && !unavailable && product.listingMode !== "auction" ? [product] : []
   })
 }
 
