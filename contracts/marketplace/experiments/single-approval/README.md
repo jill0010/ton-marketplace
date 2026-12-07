@@ -22,3 +22,9 @@ The initial candidate tests one real gift transfer, exact sender derivation, rej
 Permanent Escrow receipt indexes prevent an old registration from creating a phantom listing after delisting or sale. The candidate also handles well-formed ownership notifications whose canonical sender can be authenticated but whose price, collection status, asset kind or funding is unsuitable: record the custody first, then return to the actual previous owner if sufficient execution value is attached; otherwise retain a funded retry path. The return has its own high-bit query namespace, exact NFT excess confirmation and correlated RichBounce recovery. No arbitrary recipient can be selected.
 
 The extended real-item emulator scenario checks normal delisting, historical receipt replay, zero-price return, paused-collection return, underfunded return and relisting at a different price. It does not establish recovery for completely malformed payloads, unknown collections, zero notification value or all bounce schedules. These remain blockers for a live deployment. Candidate gas values are not a production fee schedule.
+
+## Third candidate iteration: purchase and settlement integration
+
+The single-transfer official gift scenario continues from a fresh relist into the existing V3 purchase path, real NFT delivery, seller/platform payouts and coordinator-created reserve vault. It deploys the real verifier with three ephemeral emulator keys and asserts that 2/3 cannot settle, 3/3 settles the 0.2 TON reserve, stale price and duplicate purchase are rejected. The attestation uses synthetic emulator evidence, not a live chain proof. Explicit operating prefunding in the scenario is not a new fee schedule.
+
+This iteration does not change any deployed production source or service. Live testnet configuration, integration of actual chain proof production, recovery of completely malformed/unidentified deposits, and asset-class coverage remain release prerequisites.
