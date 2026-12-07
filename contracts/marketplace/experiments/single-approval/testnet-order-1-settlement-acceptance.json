@@ -1,0 +1,54 @@
+{
+  "networkGlobalId": -3,
+  "orderId": "1",
+  "productId": "1",
+  "marketplace": "0:068d4f4f87569bd5844d466bbe6530885f8d27fd83def2eb2cc1e7fa9a1cc571",
+  "vault": "0:ec19fdbe96358ecba0a97a7bfb24788dc699996bc0029b92f3033c13eb8ee4b6",
+  "buyer": "0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d",
+  "listingRun": 47798119563,
+  "purchaseRun": 47802848427,
+  "refundFinalityRun": 47807573037,
+  "workerCommit": "cc6ba6d7d442302cb37297411ba06aa9ccaf3e9e",
+  "statementHash": "dc86ee8045496e12b759b00fc2384b62d773b44b5e17b65a6dc15b0c3547294e",
+  "signatureIndicesReportedByOperator": [
+    0,
+    1,
+    2
+  ],
+  "quorumVerifiedReportedByOperator": true,
+  "settlementConfirmedReportedByOperator": true,
+  "settlement": {
+    "transactionHash": "58023d88b37f1798eea2cd4887850ec7f08f99c338b02910be0bdcd68903c7a3",
+    "lt": "114663344000003",
+    "inboundMessageHash": "cf7961a1f5b03ceecc3c2f929c63aebfd7d22a4cf2d662c06009623ea0718ddf",
+    "opcode": "0x72730503",
+    "attachedNano": "120000000",
+    "success": true,
+    "aborted": false
+  },
+  "verifierCallback": {
+    "transactionHash": "65b302b25f0e29cb8be778509e2e1fc4da2661556aa3137d3b9c1de6b0a74c69",
+    "lt": "114663344000007",
+    "opcode": "0x72730402",
+    "success": true,
+    "aborted": false
+  },
+  "observedVault": {
+    "status": 3,
+    "paidNano": "200000000",
+    "inFlightNano": "0"
+  },
+  "originalRefund": {
+    "transactionHash": "a2d51f3d388afa4bba161c712376b73b8ad6a6a2cffffec09c0f4b4c40f56f4e",
+    "recipientTransactionHash": "88feab164f7ef0661dc30b9f04f927692d14004a0358e7835ad527813a3944af",
+    "amountNano": "200000000"
+  },
+  "duplicateSubmissionBlockedReportedByOperator": true,
+  "observedDate": "2026-12-07",
+  "sources": [
+    "Operator VPS journal: three matching signatures, verified quorum, confirmed TESTNET settlement, duplicate order lock messages.",
+    "TonAPI TESTNET account transaction history and Vault getters (read-only observation; not a new native proof of the settlement transaction)."
+  ],
+  "testnetTradeAcceptance": true,
+  "mainnetReleaseApproved": false
+}
