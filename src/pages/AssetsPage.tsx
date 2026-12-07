@@ -177,7 +177,7 @@ export function AssetsPage() {
 
   const validAmount = (value: string) => /^\d+(\.\d{1,9})?$/.test(value) && Number(value) > 0
 
-  const canListSelected = selected?.collection_authorized === true && (selected.type === "username" || selected.type === "gift")
+  const canListSelected = selected?.collection_authorized === true
   const salePriceValid = validAmount(salePrice) && Number(salePrice) <= 1000000000
 
   function closeSale() {
@@ -206,10 +206,10 @@ export function AssetsPage() {
     // Do not send an NFT to a manually entered address. The production
     // listing page obtains the live Marketplace/Escrow binding and requires
     // an authenticated on-chain escrow registration before any transfer.
-    if (selected.collection_authorized !== true || (selected.type !== "username" && selected.type !== "gift")) {
+    if (selected.collection_authorized !== true) {
       setNotice(t(
-        "Only enabled, verified username and gift collections may be listed. Collectible numbers are not yet enabled.",
-        "当前仅支持已授权的官方用户名和收藏礼物集合，收藏号码暂未开放。",
+        "Only approved official Telegram collectible collections may be listed.",
+        "仅允许已授权的官方 Telegram 收藏品集合上架。",
       ))
       return
     }
@@ -355,7 +355,7 @@ export function AssetsPage() {
                     <p className="mt-1 break-all text-[11px] text-zinc-500">{asset.address}</p>
                   </div>
                   <button type="button" onClick={() => openListing(asset)} className="w-full rounded-xl border border-[#228bdc] bg-[#228bdc] px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1978c2] hover:border-[#1978c2]">
-                    {(asset.collection_authorized === true && (asset.type === "username" || asset.type === "gift")) ? t("Sell", "出售") : t("View listing availability", "查看上架支持情况")}
+                    {(asset.collection_authorized === true) ? t("Sell", "出售") : t("View listing availability", "查看上架支持情况")}
                   </button>
                 </div>
               </article>
@@ -397,7 +397,7 @@ export function AssetsPage() {
               <p className="mt-2 text-sm text-[#8e99a5]">{canListSelected
                 ? selected.type === "username"
                   ? t("Sell username on Fragment", "在 Fragment 出售用户名")
-                  : t("Sell gift on Fragment", "在 Fragment 出售礼物")
+                  : selected.type === "phone_number" ? t("Sell collectible number", "出售收藏号码") : t("Sell collectible gift", "出售收藏礼物")
                 : t("Listing not supported yet", "当前尚不支持上架")}</p>
             </div>
 

@@ -10,6 +10,7 @@ const TONCENTER_BASE = "https://toncenter.com/api/v2";
 const TONCENTER_V3_BASE = "https://toncenter.com/api/v3";
 const APPROVED_ITEM_CODE_HASHES: Record<string, ReadonlySet<string>> = {
   username: new Set(["a7a2616a4d639a076c2f67e7cce0423fd2a1c2ee550ad651c1eda16ee13bcaca"]),
+  phone_number: new Set(["5b092991650fbc48b3288b08acc7677b22e4c25d48458c56d2a17f23e806b6b4"]),
   gift: new Set([
     "8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32",
     "30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251",
@@ -384,14 +385,9 @@ Deno.serve(async (req: Request) => {
     const kind = kindMap[assetType];
     if (!kind) return reply({ success: false, error: "Unsupported Telegram NFT type" }, 400, origin);
 
-    // Official username item code and collection were pinned and authorized
-    // on Mainnet. Collectible numbers stay fail-closed until separately enabled.
-    if (kind !== 1 && kind !== 3) {
-      return reply({
-        success: false,
-        code: "ASSET_KIND_NOT_ENABLED",
-        error: "Only authorized official Telegram usernames and verified Fragment gifts can be listed.",
-      }, 403, origin);
+    // The official TeleMint number collection is immutable in the escrow contract.
+    if (assetType === "phone_number" && collection.toRawString() !== "0:0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2") {
+      return reply({ success: false, code: "COLLECTION_NOT_APPROVED", error: "Not the official Telegram number collection." }, 403, origin);
     }
 
     const priceRaw = String(body?.price ?? "");
@@ -532,7 +528,7 @@ Deno.serve(async (req: Request) => {
       return reply({ success: false, code: "NFT_COLLECTION_MISMATCH", error: "The NFT Item collection does not match the approved collection." }, 409, origin);
     }
     let indexMatches = String(nftItemData.index ?? "") === itemIndex.toString();
-    if (assetType === "username") {
+    if (["username", "phone_number", "gift"].includes(assetType)) {
       // Confirm the full uint256 index directly from the official NFT contract.
       // Indexed NFT data can expose a different, truncated index.
       const getterResponse = await fetch(
@@ -540,7 +536,7 @@ Deno.serve(async (req: Request) => {
         { signal: AbortSignal.timeout(12000) },
       );
       if (!getterResponse.ok) {
-        return reply({ success: false, code: "NFT_INDEX_GETTER_FAILED", error: "Unable to confirm the username NFT item index on Mainnet." }, 502, origin);
+        return reply({ success: false, code: "NFT_INDEX_GETTER_FAILED", error: "Unable to confirm the NFT item index on Mainnet." }, 502, origin);
       }
       const getter = await getterResponse.json();
       const decoded = getter?.decoded;

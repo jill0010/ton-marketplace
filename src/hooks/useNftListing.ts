@@ -161,13 +161,10 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
       if (selectedAsset.collection_authorized !== true) {
         throw new Error(t("This collection has not been approved for on-chain custody. Wallet discovery is not listing authorization.", "该集合尚未获得链上托管授权；钱包资产展示不代表允许上架。"));
       }
-      if (selectedAsset.type !== "username" && selectedAsset.type !== "gift") {
-        throw new Error(t("This collection kind is not enabled for V3 Mainnet custody.", "当前 NFT 类型尚未开放 V3 主网托管。"));
-      }
       await ensureAnonymousSession();
       const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
         "marketplace-v2-state",
-        { body: { action: "next-listing-ids", item_address: selectedAsset.address, wallet_address: sellerWallet } },
+        { body: { action: "next-listing-ids", item_address: selectedAsset.address, wallet_address: sellerWallet, collection_address: selectedAsset.collection_address, kind: selectedAsset.type } },
       );
       if (stateError) throw new Error(state?.error || stateError.message || "Unable to read Marketplace V2 state");
       if (state?.success !== true || typeof state.marketplace_address !== "string" ||
@@ -179,6 +176,9 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
           !Address.parse(state.escrow_address).equals(PRODUCTION_V3_ESCROW)) {
         throw new Error("上架接口返回的合约不是已部署的生产 V3 Marketplace 和 Escrow。未发送钱包交易。");
       }
+      if (state.collection_ready !== true) {
+        throw new Error(t("This collection is not yet configured in the mainnet escrow. No wallet transaction was requested.", "此集合尚未完成主网托管配置，未发送钱包交易。"));
+      }
       if (state.listing_enabled !== true) {
         throw new Error(t("Marketplace V2 NFT listing is paused until deployment and testnet rehearsal are approved.", "Marketplace V2 尚未完成部署及测试网验收，NFT 上架仍处于关闭状态。"));
       }
@@ -186,9 +186,10 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         throw new Error(t("Marketplace V2 Escrow and platform treasury must both be configured before listing.", "上架前必须完成 Marketplace V2 Escrow 和平台金库配置。"));
       }
 
-      // Official Telegram usernames are enabled on the deployed Escrow; numbers remain disabled.
-      // The server still checks the collection allowlist and on-chain custody registration.
-      const kind = selectedAsset.type === "username" ? MarketplaceV2AssetKind.Username : MarketplaceV2AssetKind.Gift;
+      // Preserve the distinct contract asset kind for all three official collectible types.
+      const kind = selectedAsset.type === "username" ? MarketplaceV2AssetKind.Username
+        : selectedAsset.type === "phone_number" ? MarketplaceV2AssetKind.PhoneNumber
+        : MarketplaceV2AssetKind.Gift;
       const productId = BigInt(state.next_product_id);
       const queryId = BigInt(state.next_query_id);
       const pending: PendingListing = {

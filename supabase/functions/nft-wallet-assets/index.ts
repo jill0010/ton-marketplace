@@ -261,9 +261,9 @@ Deno.serve(async (request: Request) => {
       const assetType = authorizedType ?? (discoveredGift ? "gift" : undefined);
       if (!assetType) return undefined;
 
-      if (assetType === "username") {
-        // TON Center's NFT list can report an incomplete username index.
-        // TeleMint escrow derives the Item StateInit from the full uint256.
+      if (["username", "phone_number", "gift"].includes(assetType)) {
+        // All official Telegram NFT kinds derive StateInit from the full uint256 index.
+        // Indexer numbers may be truncated or negative; always use the contract getter.
         try {
           const response = await fetch(
             `https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(itemAddress)}/methods/get_nft_data`,

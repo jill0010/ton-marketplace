@@ -504,7 +504,7 @@ export function PublishPage() {
                 type="button"
                 onClick={() => void handlePublish()}
                 disabled={publishing || Boolean(pendingListing) || !validPrice ||
-                  selectedAsset.collection_authorized !== true || (selectedAsset.type !== "username" && selectedAsset.type !== "gift")}
+                  selectedAsset.collection_authorized !== true}
                 className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {publishing
