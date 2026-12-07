@@ -217,10 +217,9 @@ Deno.serve(async (req: Request) => {
     const purchasedIds = [...new Set(purchases.map(buy => buy.productId))];
     const catalogQuery = admin.from("products")
       .select("id,price,currency,status,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address")
-      .eq("delivery_mode", "escrow").in("status", ["listed", "sold"])
-      .eq("marketplace_contract_address",marketplace);
+      .eq("delivery_mode", "escrow").in("status", ["listed", "sold"]);
     const { data: listings, error: listingError } = await (v4?
-      catalogQuery.in("product_metadata->>v4_mainnet_product_id", purchasedIds):
+      catalogQuery.in("product_metadata->>v4_mainnet_product_id", purchasedIds).eq("marketplace_contract_address",marketplace):
       catalogQuery.in("product_metadata->>v3_mainnet_product_id", purchasedIds)).limit(501);
     if (listingError || !listings || listings.length > 500) throw Error("Matching Mainnet product catalog unavailable or ambiguous");
     const rows = listings as ProductRow[];

@@ -97,7 +97,7 @@ test("S09 indexed successful purchases close inventory without claiming settleme
  assert.match(text,/\.eq\("tx_success", true\)/);
  assert.match(text,/\.update\(\{ status: "sold", updated_at:/);
  assert.match(text,/\.eq\("id", listing\.id\)\.eq\("status", "listed"\)/);
- assert.match(text,/\.contains\("product_metadata", \{/);
+ assert.match(text,/\.contains\("product_metadata", v4\?\{/);
  assert.doesNotMatch(text,/payment_state: "finalized"/);
 });
 
