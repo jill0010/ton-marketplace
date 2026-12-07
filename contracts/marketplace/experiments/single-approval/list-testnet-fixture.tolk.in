@@ -2,6 +2,7 @@
 // Do not use on Mainnet; caller must independently verify deployed code hashes,
 // account identities and the selected disposable fixture before approval.
 import "@acton/env"
+import "@acton/fmt"
 import "@acton/io"
 import "@acton/emulation/network"
 import "@acton/emulation/scripts"
