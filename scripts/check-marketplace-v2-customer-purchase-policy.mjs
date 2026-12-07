@@ -15,6 +15,16 @@ const delistFunction = await readFile(path.join(root,"supabase/functions/publish
 const exactIndex = "78531568021519672347004675612848723867291988260897347665098621449652078271102";
 const checks = [
   {
+    name: "delist uses centered themed confirmation before fresh seller preflight",
+    pass: !/window\.confirm\(/.test(productPage) &&
+      /<dialog ref=\{dialog\}/.test(productPage) &&
+      /element\.showModal\(\)/.test(productPage) &&
+      /onConfirm=\{\(\)=>\{setDelistConfirmation\(null\);void checkSellerDelist\(true\)\}\}/.test(productPage) &&
+      /delistConfirmation\.productId===product\.id/.test(productPage) &&
+      /delistConfirmation\.seller===Address\.parse\(walletAddress\)\.toRawString\(\)/.test(productPage) &&
+      /Unused execution funds are not automatically returned/.test(productPage),
+  },
+  {
     name: "seller delist preserves exact uint256 and uint64 database fields",
     pass: BigInt(Number(exactIndex)) !== BigInt(exactIndex) &&
       /item_index::text,marketplace_contract_address,marketplace_product_id::text,marketplace_query_id::text,escrow_id::text,price::text/.test(delistFunction) &&

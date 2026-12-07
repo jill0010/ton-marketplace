@@ -42,6 +42,40 @@ function formatMainnetTon(nanotons: string): string {
   return (amount / 1_000_000_000n).toString() + (fractional ? "." + fractional : "")
 }
 
+// Native HTML dialog uses the page's theme and top layer, not a browser
+// confirm prompt. Confirmation itself never submits a wallet transaction.
+function DelistConfirmation({name,t,onCancel,onConfirm}:{name:string;t:(english:string,chinese:string)=>string;onCancel:()=>void;onConfirm:()=>void}) {
+  const dialog=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{
+    const element=dialog.current
+    if(!element)return
+    element.showModal()
+    return ()=>{if(element.open)element.close()}
+  },[])
+  return (
+    <dialog ref={dialog} aria-labelledby="delist-dialog-title" aria-describedby="delist-dialog-description"
+      onCancel={event=>{event.preventDefault();onCancel()}}
+      onClick={event=>{if(event.target===event.currentTarget)onCancel()}}
+      className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[400px] rounded-2xl border border-white/10 bg-[#202930] p-0 text-white shadow-2xl backdrop:bg-black/75">
+      <div className="space-y-5 p-6">
+        <div className="space-y-2 text-center">
+          <h2 id="delist-dialog-title" className="text-xl font-bold">{t("Delist NFT","下架 NFT")}</h2>
+          <p className="break-words text-sm font-medium text-zinc-200">{name}</p>
+          <p id="delist-dialog-description" className="text-sm leading-6 text-zinc-400">{t("Remove this listing and return the NFT to your wallet.","下架该商品并将 NFT 退回你的钱包。")}</p>
+        </div>
+        <div className="space-y-2 rounded-xl bg-black/20 p-4">
+          <div className="flex items-center justify-between gap-3 text-sm"><span className="text-zinc-400">{t("Execution amount","附带执行金额")}</span><span className="flex items-center gap-1 font-semibold"><GramTokenMark className="h-4 w-4"/>0.2 TON</span></div>
+          <p className="text-xs leading-5 text-zinc-400">{t("Paid by the seller. Network fees may apply. Unused execution funds are not automatically returned to the seller by the current contract.","由卖家承担，可能产生网络费用。当前合约不会自动向卖家退回未使用的执行资金。")}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" autoFocus onClick={onCancel} className="rounded-xl bg-white/10 px-4 py-3 text-sm font-semibold hover:bg-white/15">{t("Cancel","取消")}</button>
+          <button type="button" onClick={onConfirm} className="rounded-xl bg-[#b74747] px-4 py-3 text-sm font-semibold text-white hover:bg-red-500">{t("Confirm delist","确认下架")}</button>
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
 export function ProductPage() {
   const { language, t } = useLanguage()
   const [tonConnectUI] = useTonConnectUI()
@@ -50,6 +84,7 @@ export function ProductPage() {
   const [delistBusy,setDelistBusy] = useState(false)
   const [delistPending,setDelistPending] = useState(false)
   const [delistMessage,setDelistMessage] = useState("")
+  const [delistConfirmation,setDelistConfirmation] = useState<{productId:string; seller:string}|null>(null)
   const delistInFlight = useRef(false)
   const delistWatchRef = useRef<() => Promise<void>>(async()=>{})
   const { id } = useParams()
@@ -176,6 +211,7 @@ export function ProductPage() {
     setV3MainnetPrepared(null)
     setDelistPending(false)
     setDelistMessage("")
+    setDelistConfirmation(null)
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
   // Re-read the server-controlled release when the operator approves Product 1.
@@ -1363,7 +1399,6 @@ export function ProductPage() {
          !product.marketplaceContractAddress||!Address.parse(data.marketplace_address).equals(Address.parse(product.marketplaceContractAddress))||
          !Address.parse(data.marketplace_address).equals(Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"))||
          !/^[1-9][0-9]{0,19}$/.test(data.product_id)||BigInt(data.product_id)>0xffff_ffff_ffff_ffffn||!current())throw Error(t("This listing is not eligible for delisting.","当前商品不符合下架条件。"));
-      if(!window.confirm(t("Delist this NFT and return it to your wallet? The wallet request attaches 0.2 TON for execution; network fees may apply.","确认下架并将 NFT 退回钱包？钱包请求附带 0.2 TON 执行金额，可能产生网络费用。")))return;
       if(!current()||localStorage.getItem(key)!==null)return;
       const payload=beginCell().storeUint(0x71b00012,32).storeUint(BigInt(data.product_id),64).endCell().toBoc().toString("base64");
       localStorage.setItem(key,JSON.stringify({productId:data.product_id,requestedAt:Date.now()}));
@@ -1665,7 +1700,7 @@ export function ProductPage() {
       ) : (
         <>
           {product.status==="listed" && (isSeller ? (
-            <button type="button" onClick={()=>void checkSellerDelist(true)} disabled={delistBusy||delistPending} className="w-full rounded-xl bg-[#b74747] px-4 py-3 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50">
+            <button type="button" onClick={()=>{if(walletAddress&&!delistInFlight.current){setDelistMessage("");setDelistConfirmation({productId:product.id,seller:Address.parse(walletAddress).toRawString()})}}} disabled={delistBusy||delistPending} className="w-full rounded-xl bg-[#b74747] px-4 py-3 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50">
               {delistPending?t("Delisting…","下架中…"):delistBusy?t("Checking…","正在核验…"):t("Delist","下架")}
             </button>
           ) : (
@@ -1677,6 +1712,7 @@ export function ProductPage() {
               {!v3MainnetCheckoutEnabled&&<p role="status" className="text-xs text-zinc-400">{v3MainnetReleaseStatus==="checking"?t("Checking availability…","正在检查购买状态…"):t("Purchase currently unavailable.","暂不可购买。")}</p>}
             </>
           ))}
+          {delistConfirmation&&isSeller&&product.status==="listed"&&delistConfirmation.productId===product.id&&delistConfirmation.seller===Address.parse(walletAddress).toRawString()&&!delistPending&&<DelistConfirmation name={product.name} t={t} onCancel={()=>setDelistConfirmation(null)} onConfirm={()=>{setDelistConfirmation(null);void checkSellerDelist(true)}}/>}
           {isSeller&&delistMessage&&<p role="status" className="text-sm text-zinc-300">{delistMessage}</p>}
           {!isSeller&&v3MainnetPrepared&&v3MainnetOrderWatching&&<p className="text-xs text-zinc-400">{t("Wallet payment total","钱包付款总额")}: {formatMainnetTon(v3MainnetPrepared.totalNano)} TON</p>}
           {!isSeller&&v3MainnetQuoteMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetQuoteMessage}</p>}
