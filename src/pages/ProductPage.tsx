@@ -214,6 +214,9 @@ export function ProductPage() {
     setDelistConfirmation(null)
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
+  const isV4Listing = product?.productMetadata?.chain_version === "v4-mainnet" ||
+    product?.productMetadata?.v4_mainnet_product_id != null
+
   // Re-read the server-controlled release when the operator approves Product 1.
   // The first response is not permanent: a currently open product page must
   // see a later scoped S09 release without requiring a wallet reconnect.
@@ -228,6 +231,10 @@ export function ProductPage() {
 
     async function checkMainnetRelease() {
       if (inFlight || cancelled) return
+      if (isV4Listing) {
+        setV3MainnetReleaseStatus("disabled")
+        return
+      }
       inFlight = true
       try {
         const chainProductId = String(product?.productMetadata?.v3_mainnet_product_id ?? "")
@@ -269,7 +276,7 @@ export function ProductPage() {
       window.clearInterval(interval)
     }
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain,
-    product?.productMetadata?.v3_mainnet_product_id, v3MainnetReleaseRefresh])
+    product?.productMetadata?.v3_mainnet_product_id, v3MainnetReleaseRefresh, isV4Listing])
 
   async function startManualCheckout() {
     if (!product || product.status !== "listed" || checkoutBusy || checkout) return
@@ -753,6 +760,7 @@ export function ProductPage() {
     // Sold listings remain available for read-only buyer order tracking,
     // but neither a new quote nor a wallet request may be created for them.
     if (v3MainnetQuoteBusy || !product || product.status !== "listed") return
+    if (isV4Listing) return
     const observationEpoch = v3ObservationEpoch.current
     setV3MainnetQuoteBusy(true)
     setV3MainnetPrepared(null)
@@ -907,7 +915,41 @@ export function ProductPage() {
     }
   }
 
+  async function previewV4MainnetPurchase() {
+    if (!isV4Listing || !product || product.status !== "listed" || isSeller || v3MainnetQuoteBusy) return
+    const epoch = v3ObservationEpoch.current
+    setV3MainnetQuoteBusy(true)
+    setV3MainnetQuoteMessage("")
+    try {
+      const meta = product.productMetadata ?? {}
+      const id = meta.v4_mainnet_product_id
+      const address = meta.v4_mainnet_marketplace_address
+      if (meta.chain_version !== "v4-mainnet" || typeof id !== "string" ||
+          !/^[1-9][0-9]{0,19}$/.test(id) || BigInt(id) > 0xffff_ffff_ffff_ffffn ||
+          id !== product.marketplaceProductId || typeof address !== "string" ||
+          !product.marketplaceContractAddress || !product.nftItemAddress || !product.sellerWalletRaw ||
+          !Address.parse(address).equals(Address.parse(product.marketplaceContractAddress))) throw Error("Invalid V4 listing binding")
+      const price = toNano(product.priceTonExact)
+      const {data,error} = await supabase.functions.invoke("marketplace-v2-state", {body:{
+        action:"v4-checkout-quote",network_global_id:-239,marketplace_address:address,product_id:id,
+        item_address:product.nftItemAddress,seller_address:product.sellerWalletRaw,price_nano:price.toString()
+      }})
+      if(epoch!==v3ObservationEpoch.current)return
+      if(error||data?.success!==true||data.quote_verified!==true||data.chain_version!=="v4-mainnet"||
+         data.network_global_id!==-239||data.checkout_enabled!==false||data.maySign!==false||data.mayBroadcast!==false||
+         data.product_id!==id||!Address.parse(data.marketplace_address).equals(Address.parse(address))||
+         !Address.parse(data.nft_item_address).equals(Address.parse(product.nftItemAddress))||
+         !Address.parse(data.seller_address).equals(Address.parse(product.sellerWalletRaw))||
+         data.price_nano!==price.toString()||data.reserve_nano!=="200000000"||data.total_nano!==(price+200000000n).toString())
+        throw Error("V4 checkout is not available")
+      setV3MainnetQuoteMessage(t("Verified quote (payment disabled): ","已核验报价（付款未开放）：")+formatMainnetTon(data.total_nano)+" TON")
+    } catch {
+      if(epoch===v3ObservationEpoch.current)setV3MainnetQuoteMessage(t("V4 checkout currently unavailable.","V4 购买暂未开放。"))
+    } finally { setV3MainnetQuoteBusy(false) }
+  }
+
   function pendingMainnetPurchaseKey() {
+    if (isV4Listing) return null
     const wallet = tonConnectUI.wallet
     const metadata = product?.productMetadata ?? {}
     const productId = metadata.v3_mainnet_product_id
@@ -933,6 +975,7 @@ export function ProductPage() {
   }
 
   async function submitV3MainnetPurchase() {
+    if (isV4Listing) return
     // The server release gate is checked again at click-time and immediately
     // before wallet submission. Cached previews do not authorize payment.
     if (!v3MainnetCheckoutEnabled || !v3MainnetReleaseRef.current) {
@@ -1144,7 +1187,7 @@ export function ProductPage() {
   }
 
   async function readV3MainnetOrderStatus() {
-    if (v3MainnetOrderInFlight.current || !product) return
+    if (v3MainnetOrderInFlight.current || !product || isV4Listing) return
     v3MainnetOrderInFlight.current = true
     const observationEpoch = v3ObservationEpoch.current
     setV3MainnetOrderBusy(true)
@@ -1358,7 +1401,7 @@ export function ProductPage() {
   }
 
   async function checkSellerDelist(send=false) {
-    if(!product||!isSeller||product.deliveryMode!=="escrow"||delistInFlight.current)return;
+    if(!product||!isSeller||product.deliveryMode!=="escrow"||delistInFlight.current||isV4Listing)return;
     const key=delistKey(),wallet=tonConnectUI.wallet;
     if(!key||!wallet||wallet.account.chain!=="-239")return;
     const seller=Address.parse(wallet.account.address).toRawString(),productUuid=product.id;
@@ -1691,7 +1734,13 @@ export function ProductPage() {
         </p>
       )}
 
-      {product.deliveryMode === "manual" ? (
+      {isV4Listing ? (
+        <section className="space-y-3">
+          {product.status==="listed"&&!isSeller&&<button type="button" onClick={()=>void previewV4MainnetPurchase()} disabled={v3MainnetQuoteBusy} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{v3MainnetQuoteBusy?t("Checking…","正在核验…"):t("Check V4 purchase quote","查询 V4 购买报价")}</button>}
+          <p role="status" className="text-xs text-zinc-400">{isSeller?t("V4 seller delisting is not yet enabled.","V4 卖家下架尚未开放。"):t("V4 payment and settlement are not yet enabled.","V4 付款及结算尚未开放。")}</p>
+          {v3MainnetQuoteMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetQuoteMessage}</p>}
+        </section>
+      ) : product.deliveryMode === "manual" ? (
         <section className="space-y-3">
           {product.status === "listed" && !checkout && (
             <button type="button" onClick={() => void startManualCheckout()} disabled={checkoutBusy} className="w-full rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">

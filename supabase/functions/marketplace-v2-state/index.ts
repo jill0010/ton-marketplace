@@ -498,6 +498,41 @@ Deno.serve(async (request: Request) => {
 
     // V4 discovers contract-assigned IDs by NFT, not by a guessed next ID.
     // Explicit Testnet isolation: no mainnet switch, write or wallet request.
+    // Quote the exact V4 catalog identity. This is intentionally read-only:
+    // no unsigned intent, order row, wallet message or settlement task.
+    if(body.action==="v4-checkout-quote"){
+      const binding=getV4MainnetBinding();
+      const closed={success:false,chain_version:"v4-mainnet",network_global_id:-239,checkout_enabled:false,maySign:false,mayBroadcast:false};
+      if(!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))return jsonResponse({...closed,error:"V4 checkout not released"},503);
+      if(body.network_global_id!==-239||typeof body.marketplace_address!=="string"||
+         !Address.parse(body.marketplace_address).equals(Address.parse(binding.marketplace))||
+         typeof body.product_id!=="string"||!/^[1-9][0-9]{0,19}$/.test(body.product_id)||
+         typeof body.price_nano!=="string"||!/^[1-9][0-9]{0,35}$/.test(body.price_nano)||
+         typeof body.item_address!=="string"||typeof body.seller_address!=="string")
+        return jsonResponse({...closed,error:"Invalid V4 quote identity"},400);
+      const id=BigInt(body.product_id),price=BigInt(body.price_nano),market=Address.parse(binding.marketplace).toRawString(),escrow=Address.parse(binding.escrow).toRawString();
+      if(id>UINT64_MAX||price+200000000n>=(1n<<120n))return jsonResponse(closed,400);
+      const nft=Address.parse(body.item_address),seller=Address.parse(body.seller_address);
+      if(nft.workChain!==0||seller.workChain!==0||seller.equals(Address.parse(escrow)))return jsonResponse(closed,400);
+      const idArg=(id:bigint)=>[["num","0x"+id.toString(16)]];
+      const product=parseMarketplaceProduct(await runGetMethodCell(market,"productV2",idArg(id)));
+      const kind=Object.keys(COLLECTION_CODES).find(k=>COLLECTION_CODES[k].kind===product.kind);
+      if(!kind||product.escrowId<1n||product.queryId<1n)return jsonResponse(closed,409);
+      const arg=[["tvm.Slice",beginCell().storeAddress(nft).endCell().toBoc().toString("base64")]];
+      const [record,productIndex,escrowIndex,orderId,ready]=await Promise.all([
+        runGetMethodCell(escrow,"escrowRecordV2",idArg(product.escrowId)).then(parseEscrowRecord),
+        runGetMethod(market,"assetProductIdV2",arg,true),
+        runGetMethod(escrow,"assetEscrowIdV2",arg,true),
+        runGetMethod(market,"orderIdForProductV2",idArg(id),true),
+        v4MainnetPreflight(binding,{item_address:nft.toRawString(),wallet_address:escrow,collection_address:product.collection,item_index:product.itemIndex.toString(),kind})
+      ]);
+      if(!ready||productIndex!==id||escrowIndex!==product.escrowId||orderId!==-1n||
+         !matchV4ListingReceipt({productId:id,escrowId:product.escrowId,seller:seller.toRawString(),nftItem:nft.toRawString(),collection:product.collection,itemIndex:product.itemIndex,kind:product.kind,price},product,record))
+        return jsonResponse({...closed,error:"V4 listing or custody no longer matches"},409);
+      return jsonResponse({...closed,success:true,quote_verified:true,marketplace_address:market,product_id:id.toString(),
+        nft_item_address:nft.toRawString(),seller_address:seller.toRawString(),price_nano:price.toString(),
+        reserve_nano:"200000000",total_nano:(price+200000000n).toString()});
+    }
     if(body.action==="v4-listing-prepare"){
       const binding=getV4MainnetBinding();
       if(body.network_global_id!==-239||!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))

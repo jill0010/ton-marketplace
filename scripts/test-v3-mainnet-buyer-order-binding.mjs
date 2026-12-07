@@ -369,3 +369,16 @@ test("NFT custody publication observes chain without waiting for a wallet bridge
  assert.match(assets,/void continueListing\(pending, false, true\)/);
  assert.match(hook,/await advanceListing\(pending, requestId, retryCustody, observeOnly\)/);
 });
+
+
+test("V4 catalog listings never enter V3 or manual checkout and quote cannot authorize payment",()=>{
+ const page=readFileSync(new URL("../src/pages/ProductPage.tsx",import.meta.url),"utf8");
+ const state=readFileSync(new URL("../supabase/functions/marketplace-v2-state/index.ts",import.meta.url),"utf8");
+ assert.match(page,/async function submitV3MainnetPurchase\(\) \{\s*if \(isV4Listing\) return/);
+ assert.match(page,/\{isV4Listing \? \(/);
+ assert.match(page,/if \(isV4Listing\) return null/);
+ const quote=state.slice(state.indexOf('if(body.action==="v4-checkout-quote")'),state.indexOf('if(body.action==="v4-listing-prepare")'));
+ assert.ok(quote.includes("matchV4ListingReceipt")&&quote.includes("orderId!==-1n")&&quote.includes("v4MainnetPreflight"));
+ assert.ok(quote.includes("checkout_enabled:false,maySign:false,mayBroadcast:false"));
+ assert.ok(!quote.includes("sendTransaction")&&!quote.includes(".insert("));
+});
