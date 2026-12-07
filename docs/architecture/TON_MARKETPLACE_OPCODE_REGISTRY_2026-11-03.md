@@ -224,3 +224,8 @@ Requires confirmed funding status and at least 0.01 TON newly attached operation
 | `0x71b00205` | `RecoverLateListingDepositV4` | Seller → Escrow | Candidate |
 
 | `0x71b00206` | `SetMarketplaceFeeV4` | Owner → Marketplace | Candidate |
+
+| `0x71b00207` | `PublishProductV4` | Seller → Marketplace | Candidate |
+| `0x71b00208` | `SetPriceOracleV4` | Owner → Marketplace | Candidate |
+| `0x71b00209` | `UpdateTonUsdtRateV4` | Authorized rate publisher → Marketplace | Candidate |
+| `0x71b0020A` | `ChangeListingTermsV4` | Seller → Marketplace | Candidate |

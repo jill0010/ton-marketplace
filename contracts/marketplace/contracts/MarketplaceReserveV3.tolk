@@ -75,6 +75,10 @@ type MarketplaceReserveMessageV3 =
     | EscrowReleasedV2
     | EscrowReleaseFailedV2
     | PublishProductV2
+    | PublishProductV4
+    | SetPriceOracleV4
+    | UpdateTonUsdtRateV4
+    | ChangeListingTermsV4
     | CancelProductV2
     | ChangeListingPriceV4
     | SetMarketplaceFeeV4
@@ -328,6 +332,41 @@ fun onInternalMessage(in: InMessage) {
             storage.save();
         }
 
+        SetPriceOracleV4 => {
+            var storage = MarketplaceReserveStorageV3.load();
+            assert (in.senderAddress == storage.owner && in.valueCoins >= grams("0.02")) throw ErrorsV2.NotOwner;
+            assert (msg.oracle != contract.getAddress() && msg.oracle != storage.escrow) throw ErrorsV2.InvalidRelease;
+            var purchase = storage.purchaseStorage.load();
+            var payouts = purchase.payoutStorage.load();
+            payouts.priceOracleV4 = msg.oracle;
+            // Rotating the publisher invalidates the previous quote.
+            payouts.tonRateMicrosV4 = 0;
+            payouts.rateObservedAtV4 = 0;
+            payouts.rateExpiresAtV4 = 0;
+            purchase.payoutStorage = payouts.toCell();
+            storage.purchaseStorage = purchase.toCell();
+            storage.save();
+        }
+
+        UpdateTonUsdtRateV4 => {
+            var storage = MarketplaceReserveStorageV3.load();
+            var purchase = storage.purchaseStorage.load();
+            var payouts = purchase.payoutStorage.load();
+            assert (payouts.priceOracleV4 != null && in.senderAddress == payouts.priceOracleV4!!) throw ErrorsV2.NotOwner;
+            val now = blockchain.now();
+            assert (in.valueCoins >= grams("0.02") &&
+                msg.rateMicros > 0 && msg.rateMicros <= 1000000000 &&
+                msg.observedAt > payouts.rateObservedAtV4 && msg.observedAt <= now &&
+                msg.observedAt + 120 >= now && msg.expiresAt > now &&
+                msg.expiresAt <= msg.observedAt + 300) throw ErrorsV2.InvalidRelease;
+            payouts.tonRateMicrosV4 = msg.rateMicros;
+            payouts.rateObservedAtV4 = msg.observedAt;
+            payouts.rateExpiresAtV4 = msg.expiresAt;
+            purchase.payoutStorage = payouts.toCell();
+            storage.purchaseStorage = purchase.toCell();
+            storage.save();
+        }
+
         BuyProductV2 => {
             var storage = lazy MarketplaceReserveStorageV3.load();
             var purchase = storage.purchaseStorage.load();
@@ -335,7 +374,7 @@ fun onInternalMessage(in: InMessage) {
             assert (purchase.treasuryConfigured) throw ErrorsV2.InvalidPurchase;
             assert (storage.escrowConfigured) throw ErrorsV2.InvalidPurchase;
             assert (msg.queryId > 0) throw ErrorsV2.InvalidPurchase;
-            assert (msg.deadline >= in.createdAt) throw ErrorsV2.InvalidPurchase;
+            assert (msg.deadline >= blockchain.now() && msg.deadline >= in.createdAt) throw ErrorsV2.InvalidPurchase;
             assert (msg.deadline <= in.createdAt + 900) throw ErrorsV2.InvalidPurchase;
 
             val productResult = storage.products.get(msg.productId);
@@ -347,6 +386,16 @@ fun onInternalMessage(in: InMessage) {
             assert (in.senderAddress != storage.escrow) throw ErrorsV2.InvalidPurchase;
             assert (in.senderAddress != contract.getAddress()) throw ErrorsV2.InvalidPurchase;
             assert (in.senderAddress != product.nftItem) throw ErrorsV2.InvalidPurchase;
+            val termsStorage = purchase.payoutStorage.load();
+            val termsEntry = termsStorage.listingTermsV4.get(product.id);
+            if (termsEntry.isFound) {
+                val terms = ListingTermsV4.fromCell(termsEntry.loadValue());
+                assert (terms.expiresAt == 0 || blockchain.now() < terms.expiresAt) throw ErrorsV2.InvalidPurchase;
+                if (terms.anchorMicros > 0) {
+                    assert (termsStorage.rateExpiresAtV4 > blockchain.now()) throw ErrorsV2.InvalidPurchase;
+                    product.price = anchoredPriceV4(terms.anchorMicros, termsStorage.tonRateMicrosV4);
+                }
+            }
             assert (msg.expectedPrice == product.price) throw ErrorsV2.InvalidPurchase;
 
             // The 0.2 TON buyer reserve is isolated through the coordinator.
@@ -883,6 +932,113 @@ fun onInternalMessage(in: InMessage) {
             createEscrow.send(SEND_MODE_REGULAR);
         }
 
+        PublishProductV4 => {
+            var storage = lazy MarketplaceReserveStorageV3.load();
+            assert (storage.escrowConfigured) throw ErrorsV2.InvalidRelease;
+            val publishExtra = msg.extra.load();
+            assert (publishExtra.price > 0) throw ErrorsV2.InvalidRelease;
+            assert (
+                publishExtra.kind == 1 || publishExtra.kind == 2 || publishExtra.kind == 3
+            ) throw ErrorsV2.InvalidRelease;
+
+            // Reserve the NFT Item before asking Escrow to create its custody record.
+            val existing = storage.assetListings.get(msg.nftItem);
+            assert (!existing.isFound) throw ErrorsV2.AssetAlreadyEscrowed;
+
+            val productId = storage.nextProductId;
+            val queryId = storage.nextQueryId;
+            assert (msg.expectedProductId == productId) throw ErrorsV2.InvalidRelease;
+            assert (msg.queryId == queryId) throw ErrorsV2.InvalidRelease;
+            var purchase = storage.purchaseStorage.load();
+            var termsStorage = purchase.payoutStorage.load();
+            val now = blockchain.now();
+            assert (publishExtra.expiresAt == 0 || (publishExtra.expiresAt >= now + 60 && publishExtra.expiresAt <= now + 31536000)) throw ErrorsV2.InvalidRelease;
+            assert (publishExtra.anchorMicros <= 1000000000000000) throw ErrorsV2.InvalidRelease;
+            if (publishExtra.anchorMicros > 0) {
+                assert (termsStorage.rateExpiresAtV4 > now) throw ErrorsV2.InvalidRelease;
+                assert (publishExtra.price == anchoredPriceV4(publishExtra.anchorMicros, termsStorage.tonRateMicrosV4)) throw ErrorsV2.InvalidRelease;
+            }
+            val orderStorage = purchase.orders.load();
+            assert (productId > 0 && queryId > 0) throw ErrorsV2.InvalidRelease;
+            assert (
+                !orderStorage.paymentQueryToOrder.get(queryId).isFound
+            ) throw ErrorsV2.InvalidRelease;
+
+            val product = MarketplaceV2Product {
+                id: productId,
+                seller: in.senderAddress,
+                nftItem: msg.nftItem,
+                price: publishExtra.price,
+                escrowId: 0,
+                queryId,
+                refundQueryId: 0,
+                status: 1,
+                createdAt: in.createdAt,
+                extra: MarketplaceV2ProductExtra {
+                    collection: msg.collection,
+                    itemIndex: publishExtra.itemIndex,
+                    kind: publishExtra.kind,
+                }.toCell(),
+            };
+
+            termsStorage.listingTermsV4.set(productId, ListingTermsV4 {expiresAt: publishExtra.expiresAt, anchorMicros: publishExtra.anchorMicros}.toCell());
+            purchase.payoutStorage = termsStorage.toCell();
+            storage.purchaseStorage = purchase.toCell();
+            storage.products.set(productId, product.toCell());
+            storage.assetListings.set(msg.nftItem, productId);
+            storage.queryToProduct.set(queryId, productId);
+            storage.nextProductId = productId + 1;
+            storage.nextQueryId = queryId + 1;
+            storage.save();
+
+            val createEscrow = createMessage({
+                bounce: BounceMode.RichBounce,
+                value: grams("0.05"),
+                dest: storage.escrow,
+                body: CreateEscrowV2 {
+                    productId,
+                    nftItem: msg.nftItem,
+                    collection: msg.collection,
+                    seller: in.senderAddress,
+                    queryId,
+                    extra: CreateEscrowV2Extra {
+                        itemIndex: publishExtra.itemIndex,
+                        kind: publishExtra.kind,
+                    }.toCell(),
+                },
+            });
+            createEscrow.send(SEND_MODE_REGULAR);
+        }
+
+        ChangeListingTermsV4 => {
+            assert (in.valueCoins >= grams("0.02")) throw ErrorsV2.InvalidRelease;
+            var storage = MarketplaceReserveStorageV3.load();
+            var purchase = storage.purchaseStorage.load();
+            var payouts = purchase.payoutStorage.load();
+            val result = storage.products.get(msg.productId);
+            assert (result.isFound) throw ErrorsV2.InvalidRelease;
+            var product = MarketplaceV2Product.fromCell(result.loadValue());
+            assert (product.seller == in.senderAddress && (product.status == 1 || product.status == 2)) throw ErrorsV2.InvalidRelease;
+            val orders = purchase.orders.load();
+            assert (!orders.productToOrder.get(product.id).isFound) throw ErrorsV2.InvalidRelease;
+            val entry = payouts.listingTermsV4.get(product.id);
+            var terms = ListingTermsV4 {expiresAt: 0, anchorMicros: 0};
+            if (entry.isFound) { terms = ListingTermsV4.fromCell(entry.loadValue()); }
+            assert (msg.expectedExpiry == terms.expiresAt && msg.expectedAnchorMicros == terms.anchorMicros && msg.expectedPrice == product.price) throw ErrorsV2.InvalidRelease;
+            val now = blockchain.now();
+            assert (msg.newExpiry == 0 || (msg.newExpiry >= now + 60 && msg.newExpiry <= now + 31536000)) throw ErrorsV2.InvalidRelease;
+            assert (msg.newPrice > 0 && msg.newAnchorMicros <= 1000000000000000) throw ErrorsV2.InvalidRelease;
+            if (msg.newAnchorMicros > 0) {
+                assert (payouts.rateExpiresAtV4 > now && msg.newPrice == anchoredPriceV4(msg.newAnchorMicros, payouts.tonRateMicrosV4)) throw ErrorsV2.InvalidRelease;
+            }
+            product.price = msg.newPrice;
+            payouts.listingTermsV4.set(product.id, ListingTermsV4 {expiresAt: msg.newExpiry, anchorMicros: msg.newAnchorMicros}.toCell());
+            purchase.payoutStorage = payouts.toCell();
+            storage.purchaseStorage = purchase.toCell();
+            storage.products.set(product.id, product.toCell());
+            storage.save();
+        }
+
         ChangeListingPriceV4 => {
             assert (in.valueCoins >= grams("0.02")) throw ErrorsV2.InvalidRelease;
             var storage = lazy MarketplaceReserveStorageV3.load();
@@ -891,6 +1047,8 @@ fun onInternalMessage(in: InMessage) {
             var product = MarketplaceV2Product.fromCell(result.loadValue());
             assert (in.senderAddress == product.seller) throw ErrorsV2.InvalidRelease;
             assert (product.status == 1 || product.status == 2) throw ErrorsV2.InvalidRelease;
+            val terms = storage.purchaseStorage.load().payoutStorage.load().listingTermsV4.get(product.id);
+            if (terms.isFound) { assert (ListingTermsV4.fromCell(terms.loadValue()).anchorMicros == 0) throw ErrorsV2.InvalidRelease; }
             assert (msg.newPrice > 0 && product.price == msg.expectedPrice) throw ErrorsV2.InvalidRelease;
             product.price = msg.newPrice;
             storage.products.set(product.id, product.toCell());
@@ -1790,3 +1948,41 @@ get fun listingHasOrderV4(productId: uint64): bool {
 }
 
 get fun marketplaceFeeBpsV4(): uint16 { return MarketplaceReserveStorageV3.load().feeBpsV4; }
+
+get fun listingExpiryV4(productId: uint64): uint32 {
+    val entry = MarketplaceReserveStorageV3.load().purchaseStorage.load().payoutStorage.load().listingTermsV4.get(productId);
+    if (!entry.isFound) { return 0; }
+    return ListingTermsV4.fromCell(entry.loadValue()).expiresAt;
+}
+
+get fun listingAnchorMicrosV4(productId: uint64): uint64 {
+    val entry = MarketplaceReserveStorageV3.load().purchaseStorage.load().payoutStorage.load().listingTermsV4.get(productId);
+    if (!entry.isFound) { return 0; }
+    return ListingTermsV4.fromCell(entry.loadValue()).anchorMicros;
+}
+
+get fun listingEffectivePriceV4(productId: uint64): coins {
+    val storage = MarketplaceReserveStorageV3.load();
+    val found = storage.products.get(productId);
+    if (!found.isFound) { return 0; }
+    val product = MarketplaceV2Product.fromCell(found.loadValue());
+    if (product.status != 1 && product.status != 2) { return product.price; }
+    val payouts = storage.purchaseStorage.load().payoutStorage.load();
+    val entry = payouts.listingTermsV4.get(productId);
+    if (!entry.isFound) { return product.price; }
+    val terms = ListingTermsV4.fromCell(entry.loadValue());
+    if (terms.expiresAt > 0 && blockchain.now() >= terms.expiresAt) { return 0; }
+    if (terms.anchorMicros == 0) { return product.price; }
+    if (payouts.rateExpiresAtV4 <= blockchain.now() || payouts.tonRateMicrosV4 == 0) { return 0; }
+    return anchoredPriceV4(terms.anchorMicros, payouts.tonRateMicrosV4);
+}
+
+get fun tonUsdtRateMicrosV4(): uint64 {
+    val payouts = MarketplaceReserveStorageV3.load().purchaseStorage.load().payoutStorage.load();
+    if (payouts.rateExpiresAtV4 <= blockchain.now()) { return 0; }
+    return payouts.tonRateMicrosV4;
+}
+
+get fun tonUsdtRateExpiresAtV4(): uint32 {
+    return MarketplaceReserveStorageV3.load().purchaseStorage.load().payoutStorage.load().rateExpiresAtV4;
+}

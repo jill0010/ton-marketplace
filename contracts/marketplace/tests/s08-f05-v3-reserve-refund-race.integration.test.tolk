@@ -487,3 +487,41 @@ get fun `test V4 fee owner bounds and order snapshot including zero platform pay
     expect(calculateSettlementAmountsV4(grams("100"), 500).platformFee).toEqual(grams("5"));
     expect(calculateSettlementAmountsV4(101, 500).platformFee).toEqual(5);
 }
+
+get fun `test V4 oracle authorization expiry and ceiling anchor math`() {
+    val (market, owner, seller, _, buyer, _, _) = setupF05V3Race(true);
+    val now = testing.getNow();
+    expect(net.send(seller, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: SetPriceOracleV4 {oracle: owner},
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.NotOwner});
+    expect(net.send(owner, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: SetPriceOracleV4 {oracle: owner},
+    }))).toHaveSuccessfulTx({to: market.address});
+    expect(net.send(seller, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: UpdateTonUsdtRateV4 {rateMicros: 4000000, observedAt: now, expiresAt: now+300},
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.NotOwner});
+    expect(net.send(owner, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: UpdateTonUsdtRateV4 {rateMicros: 4000000, observedAt: now, expiresAt: now+300},
+    }))).toHaveSuccessfulTx({to: market.address});
+    expect(anchoredPriceV4(1000000000, 4000000)).toEqual(grams("250"));
+    expect(anchoredPriceV4(1, 3000000)).toEqual(334);
+    expect(net.send(seller, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: ChangeListingTermsV4 {productId: 1, expectedExpiry: 0, expectedAnchorMicros: 0,
+            newExpiry: now+600, newAnchorMicros: 16000000, expectedPrice: grams("4"), newPrice: grams("4")},
+    }))).toHaveSuccessfulTx({to: market.address});
+    expect(net.runGetMethod<int>(market.address, "listingEffectivePriceV4", [1])).toEqual(grams("4"));
+    expect(net.send(owner, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: UpdateTonUsdtRateV4 {rateMicros: 5000000, observedAt: now, expiresAt: now+300},
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.InvalidRelease});
+    expect(net.send(seller, createMessage({
+        bounce: true, value: grams("0.05"), dest: market.address,
+        body: ChangeListingPriceV4 {productId: 1, expectedPrice: grams("4"), newPrice: grams("3")},
+    }))).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.InvalidRelease});
+    expect(market.sendBuyProductV2(buyer, 1, grams("3"), 1001, now+200, {value: grams("3.2")})).toHaveFailedTx({to: market.address, exitCode: ErrorsV2.InvalidPurchase});
+}

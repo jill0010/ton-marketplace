@@ -879,9 +879,67 @@ struct MarketplaceV2OrderStorage {
     refundQueryToOrder: map<uint64, uint64>
 }
 
+// V4 sale terms use a separate nested dictionary, not the root cell's
+// already occupied four reference slots. Zero expiry means indefinite;
+// zero USDT anchor means fixed TON. No auction state is held here.
+struct ListingTermsV4 {
+    expiresAt: uint32
+    anchorMicros: uint64
+}
+
+struct (0x71b00207) PublishProductV4 {
+    expectedProductId: uint64
+    queryId: uint64
+    nftItem: address
+    collection: address
+    extra: Cell<PublishProductV4Extra>
+}
+
+struct PublishProductV4Extra {
+    itemIndex: uint256
+    kind: uint8
+    price: coins
+    expiresAt: uint32
+    anchorMicros: uint64
+}
+
+struct (0x71b00208) SetPriceOracleV4 {
+    oracle: address
+}
+
+struct (0x71b00209) UpdateTonUsdtRateV4 {
+    rateMicros: uint64
+    observedAt: uint32
+    expiresAt: uint32
+}
+
+struct (0x71b0020A) ChangeListingTermsV4 {
+    productId: uint64
+    expectedExpiry: uint32
+    expectedAnchorMicros: uint64
+    newExpiry: uint32
+    newAnchorMicros: uint64
+    expectedPrice: coins
+    newPrice: coins
+}
+
+fun anchoredPriceV4(anchorMicros: uint64, rateMicros: uint64): coins {
+    assert (anchorMicros > 0 && rateMicros > 0) throw ErrorsV2.InvalidPurchase;
+    // Round UP to the next nanotons: the gross never falls below the
+    // requested anchor at the authorized rate. The fee is separate.
+    val price = (anchorMicros * 1000000000 + rateMicros - 1) / rateMicros;
+    assert (price > 0 && price <= grams("1000000000")) throw ErrorsV2.InvalidPurchase;
+    return price;
+}
+
 struct MarketplaceV2PayoutStorage {
     payouts: map<uint64, Cell<MarketplaceV2Payout>>
     payoutQueryToOperation: map<uint64, uint64>
+    listingTermsV4: map<uint64, Cell<ListingTermsV4>> = []
+    priceOracleV4: address? = null
+    tonRateMicrosV4: uint64 = 0
+    rateObservedAtV4: uint32 = 0
+    rateExpiresAtV4: uint32 = 0
 }
 
 // Purchase state is nested in one referenced cell so the root storage cell
