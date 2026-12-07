@@ -570,6 +570,8 @@ struct NFTEscrowV2ReleaseCallbackStorage {
 struct NFTEscrowV2RefundCallbackStorage {
     pendingRefunds: map<uint64, Cell<EscrowRefundCallbackV2>>
     refundCallbacks: map<uint64, Cell<EscrowRefundCallbackV2>>
+    // Late custody is exclusive, including while a newer pending reservation exists.
+    lateAssetToEscrowV4: map<address, uint64> = []
 }
 
 struct NFTEscrowV2CallbackStorage {

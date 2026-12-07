@@ -223,7 +223,12 @@ fun onInternalMessage(in: InMessage) {
                 storage.records.set(escrowId, record.toCell());
                 val itemIndex = storage.assetToEscrow.get(record.nftItem);
                 if (itemIndex.isFound && itemIndex.loadValue() == escrowId) {
-                    storage.assetToEscrow.delete(record.nftItem);
+                    val late = storage.callbacks.load().refundStorage.load().lateAssetToEscrowV4.get(record.nftItem);
+                    if (late.isFound) {
+                        storage.assetToEscrow.set(record.nftItem, late.loadValue());
+                    } else {
+                        storage.assetToEscrow.delete(record.nftItem);
+                    }
                 }
                 storage.save();
             }
@@ -245,6 +250,10 @@ fun onInternalMessage(in: InMessage) {
             assert (result.isFound) throw ErrorsV2.InvalidRefund;
             var record = NFTEscrowV2Record.fromCell(result.loadValue());
             assert (in.senderAddress == record.seller && record.status == 7) throw ErrorsV2.InvalidRefund;
+            val late = refundCallbacks.lateAssetToEscrowV4.get(record.nftItem);
+            val indexed = storage.assetToEscrow.get(record.nftItem);
+            assert (late.isFound && late.loadValue() == msg.escrowId &&
+                indexed.isFound && indexed.loadValue() == msg.escrowId) throw ErrorsV2.InvalidRefund;
             // Separate high query namespace; retain every used query mapping
             // to prevent a delayed excess from acknowledging a later return.
             assert (msg.recoveryQueryId >= (1 << 63)) throw ErrorsV2.InvalidRefund;
@@ -298,13 +307,32 @@ fun onInternalMessage(in: InMessage) {
             payloadData.assertEnd();
             payload.assertEnd();
 
+            var refunds = callbacks.refundStorage.load();
+            val late = refunds.lateAssetToEscrowV4.get(record.nftItem);
+            val indexed = storage.assetToEscrow.get(record.nftItem);
+            assert (!late.isFound) throw ErrorsV2.InvalidRelease;
             if (record.status == 6) {
-                // Late transfer to a cancelled query: recoverable, never listed.
+                // A competing reservation may still be pending, but never allow
+                // a second live custody claim or transfer out of its active sale.
+                if (indexed.isFound) {
+                    val otherId = indexed.loadValue();
+                    val otherResult = storage.records.get(otherId);
+                    assert (otherId != escrowId && otherResult.isFound) throw ErrorsV2.InvalidRelease;
+                    val other = NFTEscrowV2Record.fromCell(otherResult.loadValue());
+                    assert (other.status == 0 && other.nftItem == record.nftItem &&
+                        other.seller == record.seller) throw ErrorsV2.InvalidRelease;
+                } else {
+                    storage.assetToEscrow.set(record.nftItem, escrowId);
+                }
                 record.status = 7;
                 storage.records.set(escrowId, record.toCell());
+                refunds.lateAssetToEscrowV4.set(record.nftItem, escrowId);
+                callbacks.refundStorage = refunds.toCell();
+                storage.callbacks = callbacks.toCell();
                 storage.save();
                 return;
             }
+            assert (indexed.isFound && indexed.loadValue() == escrowId) throw ErrorsV2.InvalidRelease;
             record.status = 1;
             storage.records.set(escrowId, record.toCell());
 
@@ -575,8 +603,14 @@ fun onInternalMessage(in: InMessage) {
                 assert (pending.queryId == msg.queryId && pending.productId == record.productId &&
                     pending.escrowId == escrowId && pending.nftItem == record.nftItem &&
                     pending.seller == record.seller) throw ErrorsV2.InvalidRefund;
+                val late = refundCallbacks.lateAssetToEscrowV4.get(record.nftItem);
+                val indexed = storage.assetToEscrow.get(record.nftItem);
+                assert (late.isFound && late.loadValue() == escrowId &&
+                    indexed.isFound && indexed.loadValue() == escrowId) throw ErrorsV2.InvalidRefund;
                 record.status = 6;
                 storage.records.set(escrowId, record.toCell());
+                refundCallbacks.lateAssetToEscrowV4.delete(record.nftItem);
+                storage.assetToEscrow.delete(record.nftItem);
                 refundCallbacks.pendingRefunds.delete(escrowId);
                 callbacks.refundStorage = refundCallbacks.toCell();
                 storage.callbacks = callbacks.toCell();

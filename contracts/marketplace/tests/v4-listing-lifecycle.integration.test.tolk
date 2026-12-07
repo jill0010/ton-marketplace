@@ -11,7 +11,7 @@ import "@wrappers/NFTEscrowV2.gen"
 // Preseed the exact pending registration in both contracts. The NFT address
 // is a treasury stand-in; ownership/excess messages below are emulator
 // fixtures, not proof of real Telegram Item ownership or deployment readiness.
-fun setupV4Listing(): (MarketplaceV2, NFTEscrowV2, address, address, address) {
+fun setupV4Listing(conflict: bool): (MarketplaceV2, NFTEscrowV2, address, address, address) {
     val owner = testing.treasury("v4ListingOwner").address;
     val seller = testing.treasury("v4ListingSeller").address;
     val attacker = testing.treasury("v4ListingAttacker").address;
@@ -40,6 +40,22 @@ fun setupV4Listing(): (MarketplaceV2, NFTEscrowV2, address, address, address) {
     }.toCell());
     marketStorage.assetListings.set(nft, 1);
     marketStorage.queryToProduct.set(1, 1);
+    if (conflict) {
+        var old = MarketplaceV2Product.fromCell(marketStorage.products.get(1).loadValue());
+        old.status = 5;
+        old.escrowId = 1;
+        marketStorage.products.set(1, old.toCell());
+        var newer = old;
+        newer.id = 2;
+        newer.queryId = 2;
+        newer.escrowId = 0;
+        newer.status = 1;
+        marketStorage.products.set(2, newer.toCell());
+        marketStorage.assetListings.set(nft, 2);
+        marketStorage.queryToProduct.set(2, 2);
+        marketStorage.nextProductId = 3;
+        marketStorage.nextQueryId = 3;
+    }
     val state: ContractState = {code: build("MarketplaceReserveV3"), data: marketStorage.toCell()};
     val marketAddress = AutoDeployAddress {workchain: 0, stateInit: state}.calculateAddress();
     val market = MarketplaceV2 {address: marketAddress, stateInit: state};
@@ -66,6 +82,20 @@ fun setupV4Listing(): (MarketplaceV2, NFTEscrowV2, address, address, address) {
     }.toCell());
     escrowStorage.assetToEscrow.set(nft, 1);
     escrowStorage.queryToEscrow.set(1, 1);
+    if (conflict) {
+        var old = NFTEscrowV2Record.fromCell(escrowStorage.records.get(1).loadValue());
+        old.status = 6;
+        escrowStorage.records.set(1, old.toCell());
+        var newer = old;
+        newer.escrowId = 2;
+        newer.productId = 2;
+        newer.queryId = 2;
+        newer.status = 0;
+        escrowStorage.records.set(2, newer.toCell());
+        escrowStorage.assetToEscrow.set(nft, 2);
+        escrowStorage.queryToEscrow.set(2, 2);
+        escrowStorage.nextEscrowId = 3;
+    }
     val escrow = NFTEscrowV2.fromStorage(escrowStorage);
     expect(escrow.deploy(owner, {value: grams("0.5")})).toHaveSuccessfulDeploy({to: escrow.address});
     expect(net.send(owner, createMessage({
@@ -76,7 +106,7 @@ fun setupV4Listing(): (MarketplaceV2, NFTEscrowV2, address, address, address) {
 }
 
 get fun `test V4 seller-only price change and pending cancellation unlock both indexes`() {
-    val (market, escrow, seller, attacker, nft) = setupV4Listing();
+    val (market, escrow, seller, attacker, nft) = setupV4Listing(false);
     expect(net.send(attacker, createMessage({
         bounce: true, value: grams("0.05"), dest: market.address,
         body: ChangeListingPriceV4 {productId: 1, expectedPrice: grams("265"), newPrice: grams("100")},
@@ -114,7 +144,7 @@ get fun `test V4 seller-only price change and pending cancellation unlock both i
 }
 
 get fun `test V4 cancelled query accepts late matching notification without opening a sale and returns to seller`() {
-    val (market, escrow, seller, attacker, nft) = setupV4Listing();
+    val (market, escrow, seller, attacker, nft) = setupV4Listing(false);
     expect(net.send(seller, createMessage({
         bounce: true, value: grams("0.2"), dest: market.address,
         body: CancelPendingListingV4 {productId: 1},
@@ -148,4 +178,44 @@ get fun `test V4 cancelled query accepts late matching notification without open
     }))).toHaveSuccessfulTx({to: escrow.address});
     expect(escrow.escrowRecordV2(1)!!.status).toEqual(6);
     expect(market.productV2(1)!!.status).toEqual(5);
+}
+
+get fun `test V4 late custody cannot recover across a newer pending listing`() {
+    val (market, escrow, seller, _, nft) = setupV4Listing(true);
+    val oldPayload = beginCell().storeUint(1, 1)
+        .storeRef(beginCell().storeUint(0x53564950, 32).storeUint(1, 64).endCell()).endCell();
+    val newPayload = beginCell().storeUint(1, 1)
+        .storeRef(beginCell().storeUint(0x53564950, 32).storeUint(2, 64).endCell()).endCell();
+    expect(net.send(nft, createMessage({
+        bounce: true, value: grams("0.05"), dest: escrow.address,
+        body: NftOwnershipAssigned {queryId: 1, prevOwner: seller, forwardPayload: oldPayload.beginParse()},
+    }))).toHaveSuccessfulTx({to: escrow.address});
+    expect(escrow.escrowRecordV2(1)!!.status).toEqual(7);
+    expect(escrow.assetEscrowIdV2(nft)).toEqual(2);
+    expect(net.send(nft, createMessage({
+        bounce: true, value: grams("0.05"), dest: escrow.address,
+        body: NftOwnershipAssigned {queryId: 2, prevOwner: seller, forwardPayload: newPayload.beginParse()},
+    }))).toHaveFailedTx({to: escrow.address, exitCode: ErrorsV2.InvalidRelease});
+    expect(net.send(seller, createMessage({
+        bounce: true, value: grams("0.2"), dest: escrow.address,
+        body: RecoverLateListingDepositV4 {escrowId: 1, recoveryQueryId: 9223372036854775808},
+    }))).toHaveFailedTx({to: escrow.address, exitCode: ErrorsV2.InvalidRefund});
+    expect(net.send(seller, createMessage({
+        bounce: true, value: grams("0.2"), dest: market.address,
+        body: CancelPendingListingV4 {productId: 2},
+    }))).toHaveSuccessfulTx({to: market.address});
+    expect(market.productV2(2)!!.status).toEqual(5);
+    expect(escrow.escrowRecordV2(2)!!.status).toEqual(6);
+    expect(escrow.assetEscrowIdV2(nft)).toEqual(1);
+    expect(net.send(seller, createMessage({
+        bounce: true, value: grams("0.2"), dest: escrow.address,
+        body: RecoverLateListingDepositV4 {escrowId: 1, recoveryQueryId: 9223372036854775808},
+    }))).toHaveSuccessfulTx({to: escrow.address});
+    expect(escrow.escrowRecordV2(1)!!.status).toEqual(8);
+    expect(net.send(nft, createMessage({
+        bounce: true, value: grams("0.05"), dest: escrow.address,
+        body: NftExcesses {queryId: 9223372036854775808},
+    }))).toHaveSuccessfulTx({to: escrow.address});
+    expect(escrow.assetEscrowIdV2(nft) == null).toEqual(true);
+    expect(escrow.escrowRecordV2(1)!!.status).toEqual(6);
 }
