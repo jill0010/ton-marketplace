@@ -60,7 +60,9 @@ function adaptTestnetTemplate(name) {
   source=replace(source,"collections: [], collectionItemCodes: [],","collections: [], collectionItemCodes: [], singleApprovalPrices: [],");
   // Distinct nonce and environment namespace, never reuse V3's pinned targets.
   source=source.replaceAll("V3_TESTNET_CANDIDATE_NONCE","V4_TESTNET_CANDIDATE_NONCE")
-    .replaceAll("20261203","20261207").replaceAll("V3_F03_","V4_F03_").replaceAll("F03_PINNED_","V4_PINNED_")
+    .replaceAll("20261203","20261207")
+    .replaceAll("V3_F03_TESTNET_","V4_TESTNET_")
+    .replaceAll("V3_F03_","V4_F03_").replaceAll("F03_PINNED_","V4_PINNED_")
     .replaceAll("F03_TESTNET_","V4_TESTNET_").replaceAll("F03_3OF3_","V4_3OF3_");
   return source;
 }
@@ -75,7 +77,7 @@ for(const [old,name,gate] of [
   let script=adaptTestnetTemplate(old);
   // All wallet access follows an explicit V4 approval and network guard.
   script=replace(script,'    val deployer = scripts.wallet("deployer");','    assert ((env<int>("V4_F03_NETWORK_GLOBAL_ID") ?? 0) == -3) throw 821;\n    val deployer = scripts.wallet("deployer");');
-  if(!script.includes(gate))throw Error("Missing V4 approval guard: "+gate);
+  if(!script.includes('env<bool>("'+gate+'")')||script.includes("V4_V4_"))throw Error("Invalid V4 approval guard: "+gate);
   write("scripts/"+name,script);
 }
 
