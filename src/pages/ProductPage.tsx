@@ -1401,22 +1401,33 @@ export function ProductPage() {
          !/^[1-9][0-9]{0,19}$/.test(data.product_id)||BigInt(data.product_id)>0xffff_ffff_ffff_ffffn||!current())throw Error(t("This listing is not eligible for delisting.","当前商品不符合下架条件。"));
       if(!current()||localStorage.getItem(key)!==null)return;
       const payload=beginCell().storeUint(0x71b00012,32).storeUint(BigInt(data.product_id),64).endCell().toBoc().toString("base64");
-      localStorage.setItem(key,JSON.stringify({productId:data.product_id,requestedAt:Date.now()}));
+      const attempt=JSON.stringify({productId:data.product_id,requestedAt:Date.now()});
+      localStorage.setItem(key,attempt);
       setDelistPending(true);
       setDelistMessage(t("Confirm the delisting transaction in your wallet.","请在钱包确认下架交易。"));
+      // The chain, not the wallet bridge acknowledgement, determines success.
+      // Persist the attempt before opening the wallet and release the read lock
+      // immediately so the existing return observer can run concurrently.
+      const sameAttempt=()=>current()&&localStorage.getItem(key)===attempt;
+      const walletFailed=(cause:unknown)=>{
+        if(!sameAttempt())return;
+        if(cause instanceof Error&&cause.name==="UserRejectsError"){
+          localStorage.removeItem(key);
+          setDelistPending(false);
+          setDelistMessage(t("Delisting cancelled.","已取消下架。"));
+          return;
+        }
+        // A lost response does not justify resending. Keep the attempt lock.
+        setDelistMessage(t("Waiting for NFT return. Do not submit another transaction.","正在等待 NFT 退回，请勿重复提交。"));
+      };
       try{
-        let timer:ReturnType<typeof setTimeout>|undefined;
-        try {
-          await Promise.race([
-            tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:seller,messages:[{address:Address.parse(data.marketplace_address).toString({bounceable:true,testOnly:false}),amount:toNano("0.2").toString(),payload}]}),
-            new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error("Wallet acknowledgement timed out")),90000)})
-          ]);
-        }finally{if(timer!==undefined)clearTimeout(timer);}
-      }catch(cause){
-        if(cause instanceof Error&&cause.name==="UserRejectsError"){localStorage.removeItem(key);if(current()){setDelistPending(false);setDelistMessage(t("Delisting cancelled.","已取消下架。"));}return;}
-        // Uncertain acknowledgement is not proof of failure. Poll only.
-      }
-      if(current())setDelistMessage(t("Waiting for NFT return. Do not submit another transaction.","正在等待 NFT 退回，请勿重复提交。"));
+        void tonConnectUI.sendTransaction({
+          validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:seller,
+          messages:[{address:Address.parse(data.marketplace_address).toString({bounceable:true,testOnly:false}),amount:toNano("0.2").toString(),payload}]
+        }, { modals: [], notifications: [] }).then(()=>{
+          if(sameAttempt())setDelistMessage(t("Waiting for NFT return. Do not submit another transaction.","正在等待 NFT 退回，请勿重复提交。"));
+        },walletFailed);
+      }catch(cause){walletFailed(cause);}
     }catch(cause){if(current())setDelistMessage(cause instanceof Error?cause.message:"Delisting unavailable");}
     finally{delistInFlight.current=false;setDelistBusy(false);}
   }
@@ -1430,8 +1441,15 @@ export function ProductPage() {
     try{if(localStorage.getItem(key)!==null){pending=true;setDelistPending(true)}}catch{/* optional */}
     if(!pending)return;
     void delistWatchRef.current();
-    const poll=window.setInterval(()=>{if(!document.hidden)void delistWatchRef.current()},15000);
-    return ()=>window.clearInterval(poll);
+    const refresh=()=>{if(!document.hidden)void delistWatchRef.current()};
+    const poll=window.setInterval(refresh,5000);
+    document.addEventListener("visibilitychange",refresh);
+    window.addEventListener("focus",refresh);
+    return ()=>{
+      window.clearInterval(poll);
+      document.removeEventListener("visibilitychange",refresh);
+      window.removeEventListener("focus",refresh);
+    };
   },[id,product?.id,isSeller,isWalletVerified,walletAddress,delistPending]);
 
   async function readV3TestnetOrderStatus() {

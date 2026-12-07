@@ -13,7 +13,18 @@ const stateFunction = await readFile(
 
 const delistFunction = await readFile(path.join(root,"supabase/functions/publish-nft-product/index.ts"),"utf8");
 const exactIndex = "78531568021519672347004675612848723867291988260897347665098621449652078271102";
+const delistFlow = productPage.slice(productPage.indexOf("  async function checkSellerDelist("),productPage.indexOf("  async function readV3TestnetOrderStatus()"));
 const checks = [
+  {
+    name: "seller return observation does not wait for the wallet bridge",
+    pass: /localStorage\.setItem\(key,attempt\);[\s\S]*?void tonConnectUI\.sendTransaction\(/.test(delistFlow) &&
+      !/await\s+Promise\.race|await\s+tonConnectUI\.sendTransaction/.test(delistFlow) &&
+      /\{ modals: \[\], notifications: \[\] \}/.test(delistFlow) &&
+      /finally\{delistInFlight\.current=false;setDelistBusy\(false\);\}/.test(delistFlow) &&
+      /window\.setInterval\(refresh,5000\)/.test(delistFlow) &&
+      /if\(data\.delisted===true\)\{[\s\S]*?localStorage\.removeItem\(key\);[\s\S]*?navigate\("\/assets",\{replace:true\}\)/.test(delistFlow) &&
+      /const sameAttempt=\(\)=>current\(\)&&localStorage\.getItem\(key\)===attempt/.test(delistFlow),
+  },
   {
     name: "delist uses centered themed confirmation before fresh seller preflight",
     pass: !/window\.confirm\(/.test(productPage) &&
