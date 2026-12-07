@@ -14,6 +14,7 @@ import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { GiftDetailMedia, giftAnimationUrl } from "../components/GiftDetailMedia"
+import { useGiftPublicDetails } from "../hooks/useGiftPublicDetails"
 import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase"
 import {
   PRODUCT_TYPE_LABELS,
@@ -47,6 +48,7 @@ export function ProductPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [product, setProduct] = useState<Product | null>(null)
+  const giftDetails = useGiftPublicDetails(product?.type === "gift" && product.id === id ? product.id : null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -1434,17 +1436,19 @@ export function ProductPage() {
 
   const isGift = product.type === "gift"
   const giftSource = giftAnimation?.match(/^https:\/\/nft\.fragment\.com\/gift\/([a-z0-9_-]+)\.lottie\.json$/)?.[1]
-  const historyUrl = giftSource ? "https://fragment.com/gift/" + giftSource : null
+  const historyUrl = giftDetails.data?.fragmentUrl ?? (giftSource ? "https://fragment.com/gift/" + giftSource : null)
+  const walletLink = (address: string) => "https://tonviewer.com/" + encodeURIComponent(address)
+  const shortWallet = (address: string) => address.length > 24 ? address.slice(0, 12) + " ... " + address.slice(-10) : address
   const attributeValue = (key: string) => {
     const value = attributes.find(([name]) => name === key)?.[1]
     return typeof value === "string" ? value : null
   }
   const giftRows: [string, string | null][] = [
-    [t("Owner", "持有人"), null],
+    [t("Owner", "持有人"), giftDetails.data?.owner ?? null],
     [t("Model", "型号"), attributeValue("model")],
     [t("Backdrop", "背景"), attributeValue("backdrop")],
     [t("Symbol", "符号"), attributeValue("symbol")],
-    [t("Issued", "发行数量"), attributeValue("quantity")],
+    [t("Issued", "发行数量"), giftDetails.data?.issued ?? attributeValue("quantity")],
   ]
 
   return (
@@ -1492,10 +1496,10 @@ export function ProductPage() {
           {isGift ? (
             <>
               <dl className="overflow-hidden rounded-xl bg-[#202930] text-sm">
-                {giftRows.map(([label, value]) => (
+                {giftRows.map(([label, value], index) => (
                   <div key={label} className="grid grid-cols-[minmax(78px,0.8fr)_minmax(0,1.6fr)] gap-3 border-b border-black/20 px-4 py-3 last:border-0">
                     <dt className="text-[#9aabba]">{label}</dt>
-                    <dd className="min-w-0 break-words font-semibold text-white">{value ?? "—"}</dd>
+                    <dd className="min-w-0 break-words font-semibold text-white">{index === 0 && value ? <><a href={walletLink(value)} target="_blank" rel="noreferrer" title={value} className="text-sky-300 hover:underline">{shortWallet(value)}</a><span className="mt-1 block text-xs font-normal text-zinc-400">{giftDetails.data?.ownerSource === "tonapi" ? t("Current on-chain owner (may be escrow)", "当前链上持有人（可能为托管合约）") : t("Public Fragment record", "Fragment 公开记录")}</span></> : value ?? (giftDetails.busy && (index === 0 || index === 4) ? t("Loading…", "加载中…") : "—")}</dd>
                   </div>
                 ))}
               </dl>
@@ -1728,7 +1732,18 @@ export function ProductPage() {
             <div className="grid grid-cols-[1fr_1fr_1fr] gap-2 bg-[#283440] px-4 py-3 text-xs font-semibold text-[#9aabba] sm:text-sm">
               <span>{t("Sale price", "成交价格")}</span><span>{t("Date", "日期")}</span><span>{t("Buyer", "买家")}</span>
             </div>
-            <p className="px-4 py-5 text-center text-sm text-zinc-400">{t("Verified ownership history is not available in this marketplace yet.", "本商城暂未接入已核实的持有历史。")}</p>
+            {giftDetails.data?.history.map(row => (
+              <div key={row.id} className="grid grid-cols-[1fr_1fr_1fr] gap-2 border-t border-black/20 px-4 py-3 text-xs sm:text-sm">
+                <span className="flex items-center gap-1 font-semibold text-white">{row.amount ? <><GramTokenMark className="h-4 w-4 shrink-0" />{row.amount}</> : t("Transferred", "已转移")}</span>
+                <span className="break-words text-zinc-400">{row.timestamp ? new Date(row.timestamp * 1000).toLocaleString() : row.dateLabel}</span>
+                <a href={walletLink(row.address)} target="_blank" rel="noreferrer" title={row.address} className="min-w-0 truncate text-sky-300 hover:underline">{shortWallet(row.address)}</a>
+              </div>
+            ))}
+            {giftDetails.busy && <p role="status" className="px-4 py-4 text-center text-sm text-zinc-400">{t("Loading history…", "正在加载持有历史…")}</p>}
+            {!giftDetails.busy && !giftDetails.data?.history.length && <p className="px-4 py-5 text-center text-sm text-zinc-400">{giftDetails.data?.historyStatus === "available" ? t("No indexed transfers found.", "未找到已索引的转移记录。") : t("Ownership history is currently unavailable.", "暂时无法获取持有历史。")}</p>}
+            {giftDetails.error && <p className="px-4 py-2 text-center text-xs text-amber-300">{t("Unable to refresh public gift data.", "公开礼物数据刷新失败。")}</p>}
+            {giftDetails.data?.historySource && <p className="px-4 py-2 text-xs text-zinc-400">{giftDetails.data.historySource === "toncenter" ? t("Source: TON chain index; prices only when identified by TonAPI.", "来源：TON 链上索引；仅展示 TonAPI 已识别的成交金额。") : t("Source: public Fragment history; only currently published rows.", "来源：Fragment 公开历史，仅展示当前公开记录。")}</p>}
+            {giftDetails.data?.nextOffset != null && <button type="button" disabled={giftDetails.busy} onClick={() => void giftDetails.loadMore()} className="block w-full border-t border-black/20 px-4 py-3 text-center text-sm font-semibold text-sky-300 hover:bg-white/5 disabled:opacity-50">{t("Show more", "显示更多")}</button>}
             {historyUrl && <a href={historyUrl} target="_blank" rel="noreferrer" className="block border-t border-black/20 px-4 py-3 text-center text-sm font-semibold text-sky-300 hover:bg-white/5">{t("View ownership history on Fragment", "在 Fragment 查看持有历史")}</a>}
           </div>
         </section>
