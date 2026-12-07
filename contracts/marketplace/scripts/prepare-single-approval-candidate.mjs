@@ -4,6 +4,7 @@ import {cpSync,existsSync,mkdirSync,readFileSync,readdirSync,realpathSync,writeF
 import {resolve,sep,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {integrateSalePolicy} from "./merge-v4-sale-policy.mjs";
+import {integrateInitialSaleTerms} from "./merge-v4-initial-sale-terms.mjs";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const dest=resolve(process.argv[2]??"");
 const productionDeploy=process.argv[3]==="--production-deploy";
@@ -169,6 +170,7 @@ if(recoveryPreview){
 
 if(unifiedPreview){
  integrateSalePolicy(dest);
+ integrateInitialSaleTerms(dest);
  console.log("UNIFIED V4 emulator only; existing deployment manifests must not be reused.");
 }
 console.log("Isolated candidate generated; no transaction was sent. Release remains disabled.");

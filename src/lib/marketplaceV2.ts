@@ -152,6 +152,8 @@ export const MARKETPLACE_V4_NFT_FORWARD_AMOUNT = toNano("0.25");
 export type SingleApprovalV4Input = {
   queryId: bigint; escrowAddress: string; sellerAddress: string;
   collection: string; itemIndex: bigint; kind: MarketplaceV2AssetKind; priceTon: string;
+  // Explicitly present only for the distinct, not-yet-released unified ABI.
+  unifiedTerms?: {expiresAt:number;anchorMicros:bigint};
 };
 export function buildSingleApprovalV4TransferPayload(input: SingleApprovalV4Input): string {
   const queryId = asUint64(input.queryId, "queryId");
@@ -166,10 +168,14 @@ export function buildSingleApprovalV4TransferPayload(input: SingleApprovalV4Inpu
   const collection = Address.parse(input.collection);
   if ([escrow, seller, collection].some(a => a.workChain !== 0) ||
       escrow.equals(seller) || escrow.equals(collection)) throw Error("Invalid custody address");
-  const payload = beginCell()
-    .storeUint(MARKETPLACE_V4_SINGLE_APPROVAL_OPCODE, 32)
-    .storeAddress(collection).storeUint(input.itemIndex, 256)
-    .storeUint(input.kind, 8).storeCoins(price).endCell();
+  const terms=input.unifiedTerms;
+  if(terms&&(!Number.isSafeInteger(terms.expiresAt)||terms.expiresAt<0||terms.expiresAt>0xffffffff||terms.anchorMicros<0n||terms.anchorMicros>1000000000000000n))throw Error("Invalid unified sale terms");
+  const builder=beginCell()
+    .storeUint(terms?0x71b00405:MARKETPLACE_V4_SINGLE_APPROVAL_OPCODE,32)
+    .storeAddress(collection).storeUint(input.itemIndex,256)
+    .storeUint(input.kind,8).storeCoins(price);
+  if(terms)builder.storeUint(terms.expiresAt,32).storeUint(terms.anchorMicros,64);
+  const payload=builder.endCell();
   return beginCell()
     .storeUint(MARKETPLACE_V2_OPCODES.nftTransfer, 32).storeUint(queryId, 64)
     .storeAddress(escrow).storeAddress(seller)
