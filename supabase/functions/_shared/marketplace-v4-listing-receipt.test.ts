@@ -37,3 +37,6 @@ Deno.test("V4 payload refuses invalid price, overflow and zero/high-bit query",(
   check(rejected,"Invalid payload accepted");
  }
 });
+
+import { getV4MainnetBinding, v4MainnetReleaseReady } from "./marketplace-v4-release.ts";
+Deno.test("V4 mainnet remains closed even with all flags enabled until reviewed binding is committed",()=>{check(getV4MainnetBinding()===null);check(!v4MainnetReleaseReady(()=>"true"));});

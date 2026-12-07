@@ -2,6 +2,7 @@ import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
 import { matchV4ListingReceipt } from "../_shared/marketplace-v4-listing-receipt.ts";
+import { getV4MainnetBinding, v4MainnetReleaseReady, type V4MainnetBinding } from "../_shared/marketplace-v4-release.ts";
 
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
 const UINT64_MAX = (1n << 64n) - 1n;
@@ -450,6 +451,37 @@ async function selectedNftReady(body:Record<string,unknown>,network:"mainnet"|"t
  }catch{return false;}
 }
 
+async function v4MainnetPreflight(binding:V4MainnetBinding,body:Record<string,unknown>):Promise<boolean>{
+ try{
+  const key=getterRpc("mainnet").apiKey;
+  if(!key||typeof body.collection_address!=="string"||typeof body.kind!=="string"||!Object.hasOwn(COLLECTION_CODES,body.kind))return false;
+  const policy=COLLECTION_CODES[body.kind],collection=Address.parse(body.collection_address);
+  if(policy.collection&&collection.toRawString()!==policy.collection)return false;
+  for(const [address,hash] of [[binding.marketplace,binding.marketplaceCodeHash],[binding.escrow,binding.escrowCodeHash]]){
+   if(!/^[0-9a-f]{64}$/.test(hash))return false;
+   const url=new URL("https://toncenter.com/api/v2/getAddressInformation");url.searchParams.set("address",address);
+   const response=await fetch(url,{headers:{"X-API-Key":key},redirect:"error",signal:AbortSignal.timeout(12000)});
+   if(!response.ok)return false;
+   const {ok,result}=await response.json();
+   if(ok!==true||result?.state!=="active"||typeof result.code!=="string"||typeof result.data!=="string")return false;
+   const code=Cell.fromBoc(Buffer.from(result.code,"base64")),data=Cell.fromBoc(Buffer.from(result.data,"base64"));
+   if(code.length!==1||data.length!==1||code[0].hash().toString("hex")!==hash)return false;
+   const root=data[0].beginParse();
+   if(!root.loadAddress().equals(Address.parse(binding.owner)))return false;
+   if(!root.loadAddress().equals(Address.parse(address===binding.marketplace?binding.escrow:binding.marketplace)))return false;
+  }
+  for(const method of ["escrowConfiguredV2","treasuryConfiguredV2","marketplaceReserveCoordinatorConfiguredV3"]){
+   if(await runGetMethod(binding.marketplace,method)!==-1n)return false;
+  }
+  const arg=beginCell().storeAddress(collection).endCell().toBoc().toString("base64");
+  let ready=false;
+  for(const hash of policy.hashes){
+   if(await runGetMethod(binding.escrow,"singleApprovalCollectionReadyV4",[["tvm.Slice",arg],["num","0x"+policy.kind.toString(16)],["num","0x"+hash]])===-1n){ready=true;break;}
+  }
+  return ready&&await selectedNftReady(body);
+ }catch{return false;}
+}
+
 Deno.serve(async (request: Request) => {
   const corsResponse = handleCors(request);
   if (corsResponse) return corsResponse;
@@ -466,8 +498,22 @@ Deno.serve(async (request: Request) => {
 
     // V4 discovers contract-assigned IDs by NFT, not by a guessed next ID.
     // Explicit Testnet isolation: no mainnet switch, write or wallet request.
-    if (body.action === "v4-testnet-listing-status") {
-      if (body.network_global_id !== -3 ||
+    if(body.action==="v4-listing-prepare"){
+      const binding=getV4MainnetBinding();
+      if(body.network_global_id!==-239||!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))
+        return jsonResponse({success:false,listing_enabled:false,error:"V4 Mainnet release not enabled"},503);
+      const ready=await v4MainnetPreflight(binding,body);
+      return jsonResponse({success:ready,chain_version:"v4-mainnet",network_global_id:-239,marketplace_address:binding.marketplace,escrow_address:binding.escrow,listing_enabled:ready,mayBroadcast:false});
+    }
+    if (body.action === "v4-testnet-listing-status"||body.action==="v4-listing-status") {
+      const testnet=body.action==="v4-testnet-listing-status";
+      const binding=testnet?null:getV4MainnetBinding();
+      if(!testnet&&!binding)return jsonResponse({success:false,error:"V4 Mainnet binding unavailable"},503);
+      const network=testnet?"testnet":"mainnet";
+      const globalId=testnet?-3:-239;
+      const marketAddress=testnet?V4_TESTNET_MARKETPLACE:Address.parse(binding!.marketplace);
+      const escrowAddress=testnet?V4_TESTNET_ESCROW:Address.parse(binding!.escrow);
+      if (body.network_global_id !== globalId ||
           typeof body.wallet_address !== "string" ||
           typeof body.item_address !== "string" ||
           typeof body.collection_address !== "string" ||
@@ -480,26 +526,26 @@ Deno.serve(async (request: Request) => {
       const kinds:Record<string,number>={username:1,phone_number:2,gift:3};
       const kind=typeof body.kind==="string"&&Object.hasOwn(kinds,body.kind)?kinds[body.kind]:0;
       if([seller,nft,collection].some(a=>a.workChain!==0)||!kind||index>=(1n<<256n)||price<=0n||price>toNano("1000000000")||
-        seller.equals(V4_TESTNET_ESCROW)||nft.equals(V4_TESTNET_ESCROW)||nft.equals(V4_TESTNET_MARKETPLACE))
+        seller.equals(escrowAddress)||nft.equals(escrowAddress)||nft.equals(marketAddress))
         return jsonResponse({success:false,error:"Invalid V4 Testnet listing identity"},400);
-      const marketplace=V4_TESTNET_MARKETPLACE.toRawString(),escrow=V4_TESTNET_ESCROW.toRawString();
+      const marketplace=marketAddress.toRawString(),escrow=escrowAddress.toRawString();
       const arg=[["tvm.Slice",beginCell().storeAddress(nft).endCell().toBoc().toString("base64")]];
       const [productId,escrowId]=await Promise.all([
-        runGetMethod(marketplace,"assetProductIdV2",arg,true,"testnet"),
-        runGetMethod(escrow,"assetEscrowIdV2",arg,true,"testnet")
+        runGetMethod(marketplace,"assetProductIdV2",arg,true,network),
+        runGetMethod(escrow,"assetEscrowIdV2",arg,true,network)
       ]);
-      const common={success:true,chain_version:"v4-testnet",network_global_id:-3,marketplace_address:marketplace,escrow_address:escrow,listing_enabled:false,mayBroadcast:false};
+      const common={success:true,chain_version:testnet?"v4-testnet":"v4-mainnet",network_global_id:globalId,marketplace_address:marketplace,escrow_address:escrow,listing_enabled:false,mayBroadcast:false};
       // A missing index can mean a pending callback, completed sale, returned
       // NFT or lagging RPC. Never conclude a previous transfer is safe to repeat.
       if(productId<1n||escrowId<1n)return jsonResponse({...common,receipt_status:"not-active",retry_allowed:false});
       const idArg=(id:bigint)=>[["num","0x"+id.toString(16)]];
       const [product,record]=await Promise.all([
-        runGetMethodCell(marketplace,"productV2",idArg(productId),"testnet").then(parseMarketplaceProduct),
-        runGetMethodCell(escrow,"escrowRecordV2",idArg(escrowId),"testnet").then(parseEscrowRecord)
+        runGetMethodCell(marketplace,"productV2",idArg(productId),network).then(parseMarketplaceProduct),
+        runGetMethodCell(escrow,"escrowRecordV2",idArg(escrowId),network).then(parseEscrowRecord)
       ]);
       const matched=matchV4ListingReceipt({productId,escrowId,seller:seller.toRawString(),nftItem:nft.toRawString(),collection:collection.toRawString(),itemIndex:index,kind,price},product,record);
       if(!matched)return jsonResponse({...common,receipt_status:"pending-or-mismatch",retry_allowed:false});
-      const ownerMatches=await selectedNftReady({...body,wallet_address:escrow},"testnet");
+      const ownerMatches=await selectedNftReady({...body,wallet_address:escrow},network);
       if(!ownerMatches)return jsonResponse({...common,receipt_status:"ownership-unconfirmed",retry_allowed:false});
       return jsonResponse({...common,receipt_status:"active",product_id:productId.toString(),escrow_id:escrowId.toString(),query_id:product.queryId.toString(),price_nano:product.price.toString(),retry_allowed:false});
     }

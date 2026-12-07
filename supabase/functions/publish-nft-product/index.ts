@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { Address, beginCell, Cell, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
+import { getV4MainnetBinding, v4MainnetReleaseReady } from "../_shared/marketplace-v4-release.ts";
 
 const ALLOWED_ORIGINS = new Set([
   "https://ton-marketplace-cvj.pages.dev",
@@ -344,8 +345,14 @@ Deno.serve(async (req: Request) => {
     const secret = serviceKey();
     const apiKey = Deno.env.get("TONCENTER_MAINNET_API_KEY") ?? Deno.env.get("TONCENTER_API_KEY");
     const configuredV3 = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
-    const marketplaceValue = configuredV3;
-    const escrowValue = "EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC";
+    const body = await req.json();
+    const v4Request=body?.action==="v4-sync-listing";
+    const v4=v4Request?getV4MainnetBinding():null;
+    if(v4Request&&(!v4||body.chain_version!=="v4-mainnet"||body.network_global_id!==-239||!v4MainnetReleaseReady(k=>Deno.env.get(k))))
+      return reply({success:false,code:"V4_MAINNET_RELEASE_CLOSED",error:"V4 Mainnet publication is not enabled."},503,origin);
+    if(!v4Request&&body?.chain_version==="v4-mainnet")return reply({success:false,error:"Unsupported V4 action"},400,origin);
+    const marketplaceValue = v4?.marketplace??configuredV3;
+    const escrowValue = v4?.escrow??"EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC";
     if (!configuredV3 || !Address.parse(configuredV3).equals(Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"))) {
       return reply({ success: false, code: "V3_MAINNET_BINDING_MISMATCH", error: "S09 production listing requires the pinned V3 Marketplace." }, 503, origin);
     }
@@ -359,7 +366,6 @@ Deno.serve(async (req: Request) => {
       return reply({ success: false, error: "A valid anonymous seller session is required" }, 401, origin);
     }
 
-    const body = await req.json();
     // Seller delisting uses the already deployed CancelProductV2 message.
     // No server signing, administrative cancellation, or client-asserted
     // ownership. The database is changed only after the NFT is returned.
@@ -424,7 +430,7 @@ Deno.serve(async (req: Request) => {
     const restrictedListingEnabled = Deno.env.get("V3_MAINNET_S09_RELIST_ENABLED") === "true" &&
         sellerAddress.equals(Address.parse("UQDTtkpmLDRH_A1i3Au6blmI1g3JQlrKiiPgZ85d-UKk_G17")) &&
         nftItem.equals(Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76"));
-    if (!publicListingEnabled && !restrictedListingEnabled) {
+    if (!v4Request && !publicListingEnabled && !restrictedListingEnabled) {
       return reply({ success: false, code: "S09_RELIST_NOT_AUTHORIZED", error: "Replacement listing is not authorized for this wallet and NFT." }, 403, origin);
     }
     const collection = requireAddress(body?.collection_address, "NFT collection address");
@@ -745,7 +751,11 @@ Deno.serve(async (req: Request) => {
         image_url: imageUrl,
         status: "listed",
         delivery_mode: "escrow",
-        product_metadata: {
+        product_metadata: v4Request?{
+          chain_version:"v4-mainnet",
+          v4_mainnet_product_id:productId.toString(),
+          v4_mainnet_marketplace_address:marketplace.toString({testOnly:false,bounceable:true}),
+        }:{
           v3_mainnet_product_id: productId.toString(),
           v3_mainnet_marketplace_address: marketplace.toString({ testOnly: false, bounceable: true }),
         },
@@ -764,6 +774,12 @@ Deno.serve(async (req: Request) => {
       .single();
 
     if (insertError || !product) {
+      // Concurrent polling can win the unique insert. Reconcile only the
+      // exact instance/product/seller/NFT; never update another product.
+      if(insertError?.code==="23505"){
+        const {data:prior,error:priorError}=await admin.from("products").select("id,seller_wallet_raw,nft_item_address").eq("marketplace_contract_address",marketplaceRaw).eq("marketplace_product_id",productId.toString()).maybeSingle();
+        if(!priorError&&prior?.seller_wallet_raw===sellerRaw&&prior?.nft_item_address===nftRaw)return reply({success:true,alreadyListed:true,product:{id:prior.id}},200,origin);
+      }
       console.error("Verified Marketplace V2 listing database insert failed", insertError?.message);
       return reply({ success: false, error: "The NFT is escrowed on-chain, but the database listing could not be created. Contact support with the NFT Item address; do not transfer it again." }, 500, origin);
     }

@@ -13,6 +13,7 @@ on:
       - "src/lib/marketplaceV2.ts"
       - "supabase/functions/marketplace-v2-state/**"
       - "supabase/functions/_shared/marketplace-v4-listing-receipt*"
+      - "supabase/functions/_shared/marketplace-v4-release.ts"
       - "supabase/functions/v3-mainnet-settlement-sign/**"
       - ".github/workflows/contracts.yml"
       - ".github/workflows/deploy-marketplace-v2-mainnet.yml"
@@ -26,6 +27,7 @@ on:
       - "src/lib/marketplaceV2.ts"
       - "supabase/functions/marketplace-v2-state/**"
       - "supabase/functions/_shared/marketplace-v4-listing-receipt*"
+      - "supabase/functions/_shared/marketplace-v4-release.ts"
       - "supabase/functions/v3-mainnet-settlement-sign/**"
       - ".github/workflows/contracts.yml"
   workflow_dispatch:
@@ -100,7 +102,7 @@ jobs:
       - name: Verify V4 customer single-transfer ABI and contract-assigned receipt reconciliation
         working-directory: .
         run: |
-          deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts
+          deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts supabase/functions/publish-nft-product/index.ts
           deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts
 
       - name: Test V3 settlement attestation ABI and Ed25519 quorum model (reference only)
