@@ -533,6 +533,7 @@ Deno.serve(async (request: Request) => {
       if(!ready||productIndex!==id||escrowIndex!==product.escrowId||orderId!==-1n||
          !matchV4ListingReceipt({productId:id,escrowId:product.escrowId,seller:seller.toRawString(),nftItem:nft.toRawString(),collection:product.collection,itemIndex:product.itemIndex,kind:product.kind,price},product,record))
         return jsonResponse({...closed,error:"V4 listing or custody no longer matches"},409);
+      if(await runGetMethod(market,"purchasePausedV4")!==0n)return jsonResponse({...closed,error:"V4 on-chain purchase paused"},503);
       const anchor=await runGetMethod(market,"listingAnchorMicrosV4",idArg(id));
       if(!await v4ControlAllows("checkout",kind,nft.toRawString().toLowerCase(),anchor!==0n))
         return jsonResponse({...closed,error:"V4 checkout paused or control unavailable"},503);
