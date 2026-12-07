@@ -509,6 +509,8 @@ get fun `test V4 oracle authorization expiry and ceiling anchor math`() {
     }))).toHaveSuccessfulTx({to: market.address});
     expect(anchoredPriceV4(1000000000, 4000000)).toEqual(grams("250"));
     expect(anchoredPriceV4(1, 3000000)).toEqual(334);
+    // Exact upper boundary in nanotons; avoid grams() conversion overflow.
+    expect(anchoredPriceV4(1000000000000000, 1000000)).toEqual(1000000000000000000);
     expect(net.send(seller, createMessage({
         bounce: true, value: grams("0.05"), dest: market.address,
         body: ChangeListingTermsV4 {productId: 1, expectedExpiry: 0, expectedAnchorMicros: 0,

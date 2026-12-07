@@ -928,7 +928,9 @@ fun anchoredPriceV4(anchorMicros: uint64, rateMicros: uint64): coins {
     // Round UP to the next nanotons: the gross never falls below the
     // requested anchor at the authorized rate. The fee is separate.
     val price = (anchorMicros * 1000000000 + rateMicros - 1) / rateMicros;
-    assert (price > 0 && price <= grams("1000000000")) throw ErrorsV2.InvalidPurchase;
+    // One billion TON expressed directly in nanotons. The compiler's
+    // grams() string conversion rejects this large decimal constant.
+    assert (price > 0 && price <= 1000000000000000000) throw ErrorsV2.InvalidPurchase;
     return price;
 }
 
