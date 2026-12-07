@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/v4-listing-lifecycle
     paths:
       - "supabase/functions/_shared/auth.ts"
       - "supabase/functions/ton-proof-status/**"
@@ -153,3 +154,29 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql --host 127.0.0.1 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/tests/canonical-wallet-identity.test.sql
+
+      - name: Apply and exercise V4 migration in separate disposable PostgreSQL database
+        if: github.ref == 'refs/heads/feature/v4-listing-lifecycle' || github.event_name == 'pull_request'
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          createdb --host 127.0.0.1 --username postgres v4_migration_test
+          pg() { psql --host 127.0.0.1 --username postgres --dbname v4_migration_test --set ON_ERROR_STOP=1 "$@"; }
+          pg -f supabase/tests/canonical-wallet-identity-bootstrap.sql
+          pg -c 'ALTER ROLE service_role BYPASSRLS; CREATE TABLE public.products (id uuid PRIMARY KEY); GRANT USAGE ON SCHEMA auth TO service_role; CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT current_user::text $$;'
+          for migration in \
+            20261204050000_add_marketplace_v3_mainnet_order_projection.sql \
+            20261204120000_add_v3_mainnet_settlement_progress.sql \
+            20261205150000_s09_mainnet_settlement_attempts.sql \
+            20261206190000_s09_multi_order_settlement_attempts.sql \
+            20261206193000_s09_wallet_serial_submission_gate.sql \
+            20261206203000_s09_payment_finality_promotion.sql \
+            20261206210000_s09_mainnet_purchase_intents.sql \
+            20261207001000_s09_replace_expired_preparation.sql \
+            20261207004000_s09_completed_order_finality.sql \
+            20261207130000_v4_purchase_wallet_request_claim.sql
+          do
+            pg --single-transaction -f "supabase/migrations/$migration"
+          done
+          pg -f supabase/tests/marketplace-v4-migration.test.sql
