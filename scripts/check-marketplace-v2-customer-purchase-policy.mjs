@@ -11,15 +11,33 @@ const stateFunction = await readFile(
   "utf8",
 );
 
+const delistFunction = await readFile(path.join(root,"supabase/functions/publish-nft-product/index.ts"),"utf8");
 const checks = [
   {
+    name: "production purchase uses one customer button; seller cannot buy own listing",
+    pass: /product\.status==="listed" && \(isSeller \?/.test(productPage) &&
+      /product\.deliveryMode !== "escrow" \|\| isSeller/.test(productPage) &&
+      !/Prepare my V3 purchase \(no payment\)|View my purchase progress|Current on-chain owner \(may be escrow\)/.test(productPage),
+  },
+  {
+    name: "seller delisting requires authenticated seller and returned NFT before database synchronization",
+    pass: /row\.seller_wallet_raw!==seller/.test(delistFunction) &&
+      /identity\.network!=="-239"/.test(delistFunction) &&
+      /orderId!==0n/.test(delistFunction) &&
+      /product\.status===5&&record\.status===5&&owner===seller/.test(delistFunction) &&
+      /\.eq\("status","listed"\)\.eq\("seller_wallet_raw",seller\)/.test(delistFunction),
+  },
+  {
     name: "escrow checkout remains visibly disabled",
-    pass: /Escrow checkout \(Coming Soon\)/.test(productPage),
+    pass: /disabled=\{!v3MainnetCheckoutEnabled\|\|v3MainnetQuoteBusy\|\|v3MainnetOrderWatching\}/.test(productPage) &&
+      /Purchase currently unavailable\./.test(productPage),
   },
   {
     name: "escrow checkout remains subject to backend S09 release approval",
-    pass: /S09 验收完成前主网链上购买保持禁用/.test(productPage) &&
-      /release\.checkout_enabled !== true/.test(productPage),
+    pass: /if \(!v3MainnetCheckoutEnabled \|\| !v3MainnetReleaseRef\.current\)/.test(productPage) &&
+      /release\.checkout_enabled !== true/.test(productPage) &&
+      /marketplace-v3-mainnet-purchase-intent/.test(productPage) &&
+      /v3MainnetReleaseRef\.current/.test(productPage),
   },
   {
     name: "manual checkout remains restricted to manual-delivery products",

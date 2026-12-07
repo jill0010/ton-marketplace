@@ -1360,7 +1360,13 @@ export function ProductPage() {
       setDelistPending(true);
       setDelistMessage(t("Confirm the delisting transaction in your wallet.","请在钱包确认下架交易。"));
       try{
-        await tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:seller,messages:[{address:Address.parse(data.marketplace_address).toString({bounceable:true,testOnly:false}),amount:toNano("0.2").toString(),payload}]});
+        let timer:ReturnType<typeof setTimeout>|undefined;
+        try {
+          await Promise.race([
+            tonConnectUI.sendTransaction({validUntil:Math.floor(Date.now()/1000)+300,network:"-239",from:seller,messages:[{address:Address.parse(data.marketplace_address).toString({bounceable:true,testOnly:false}),amount:toNano("0.2").toString(),payload}]}),
+            new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error("Wallet acknowledgement timed out")),90000)})
+          ]);
+        }finally{if(timer!==undefined)clearTimeout(timer);}
       }catch(cause){
         if(cause instanceof Error&&cause.name==="UserRejectsError"){localStorage.removeItem(key);if(current()){setDelistPending(false);setDelistMessage(t("Delisting cancelled.","已取消下架。"));}return;}
         // Uncertain acknowledgement is not proof of failure. Poll only.
