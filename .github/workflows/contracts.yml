@@ -196,6 +196,9 @@ jobs:
           cat "$RUNNER_TEMP/mainnet-gift-compile.log"
           grep -Eq '401|custom THROW' "$RUNNER_TEMP/mainnet-gift-compile.log"
 
+      - name: Validate V4 production service staging (no system writes)
+        run: python3 deploy/stage-v4-mainnet.py --check-only
+
       - name: Check unified Mainnet collectible configuration (no signer, no transaction)
         shell: bash
         env:

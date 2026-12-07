@@ -13,10 +13,15 @@ const ESCROW_HASH=10560124269203174597685233821110962058810353757417382807661976
 const NUMBER_COLLECTION="0:0e41dc1dc3c9067ed24248580e12b3359818d83dee0304fabcf80845eafafdb2";
 const NUMBER_HASH="5b092991650fbc48b3288b08acc7677b22e4c25d48458c56d2a17f23e806b6b4";
 const GIFT_HASHES=new Set(["8b711e6809672c0335dc61d1da1dcc4059c973248af707bd586245085ea70b32","30dcd7d5b6fcf5968c2791e1e31ad732f2672f2986e1d6970eb03cca22d23251"]);
-const args=process.argv.slice(2),apply=args.includes("--apply"),paths=args.filter(x=>x!=="--apply");
+const args=process.argv.slice(2),apply=args.includes("--apply"),v4ReadOnly=args.includes("--v4-readonly"),paths=args.filter(x=>x!=="--apply"&&x!=="--v4-readonly");
+assert(!(apply&&v4ReadOnly),"V4 reference verification never sends transactions");
 assert(paths.length<=1&&paths.every(x=>!x.startsWith("-")),"Usage: node ... [reviewed-manifest.json] [--apply]");
 const manifest=JSON.parse(readFileSync(paths[0]??new URL("./v3-mainnet-collectible-candidates.json",import.meta.url),"utf8"));
 assert(Array.isArray(manifest)&&manifest.length>0&&manifest.length<=100,"Invalid reviewed collection manifest");
+if(v4ReadOnly){
+ assert(paths.length===0,"Use the reviewed official V4 reference set");
+ manifest.unshift({kind:"username",collection:"0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2",reference:"0:9a01b92584248000031a91c5d8ea606328b0a59dbfe4c3df3068af18806627be",slug:"svip662"});
+}
 const raw=v=>Address.parse(v).toRawString();
 const apiKey=process.env.TONCENTER_MAINNET_API_KEY??process.env.TONCENTER_API_KEY;
 const tonApiKey=process.env.TONAPI_API_KEY;
@@ -70,7 +75,19 @@ async function inspect(){
   const s=v.beginParse(),kind=s.loadUint(8),hash=s.loadRef().hash().toString("hex");assert(!s.remainingBits&&!s.remainingRefs);return {status,kind,hash};
  };
 }
+async function verifyUsername(c){
+ assert(v4ReadOnly&&c.collection==="0:80d78a35f955a14b679faa887ff4cd5bfc0f43b4a4eea2a7e6927f3701b273c2"&&c.reference==="0:9a01b92584248000031a91c5d8ea606328b0a59dbfe4c3df3068af18806627be","Unpinned username reference");
+ const p=await account(c.reference),code=oneBoc(p.code),hash=code.hash().toString("hex");
+ assert.equal(hash,"a7a2616a4d639a076c2f67e7cce0423fd2a1c2ee550ad651c1eda16ee13bcaca","Username item code mismatch");
+ const h=tonApiKey?{Authorization:"Bearer "+tonApiKey}:{};
+ const getter=await json("https://tonapi.io/v2/blockchain/accounts/"+encodeURIComponent(c.reference)+"/methods/get_nft_data",h),d=getter.decoded;
+ assert(getter.success===true&&getter.exit_code===0&&d?.init===true&&raw(d.collection_address)===c.collection&&String(d.index)==="97044057470478396279592320422347360703855151746146048789377035483047118367276","Username getter mismatch");
+ const cfg=beginCell().storeUint(BigInt(d.index),256).storeAddress(Address.parse(c.collection)).endCell();
+ assert(contractAddress(0,{code,data:beginCell().storeRef(cfg).storeBit(false).endCell()}).equals(Address.parse(c.reference)),"Username StateInit mismatch");
+ return {collection:c.collection,reference:c.reference,kind:1,hash,index:String(d.index),slug:c.slug,name:"@"+c.slug};
+}
 async function verify(c){
+ if(c?.kind==="username")return verifyUsername(c);
  assert(c&&["phone_number","gift"].includes(c.kind)&&typeof c.slug==="string");
  const collection=raw(c.collection),reference=raw(c.reference),kind=c.kind==="gift"?3:2;
  assert(Address.parse(collection).workChain===0&&Address.parse(reference).workChain===0);
@@ -109,6 +126,11 @@ for(const c of manifest){
  assert(!seen.has(item.collection),"Duplicate collection");
  seen.add(item.collection);verified.push(item);
  console.error("Verified collection "+verified.length+"/"+manifest.length+": "+item.name);
+}
+if(v4ReadOnly){
+ assert.deepEqual([...new Set(verified.map(c=>c.kind))].sort(),[1,2,3],"All three official asset kinds required");
+ console.log(JSON.stringify({mode:"v4-reference-readonly",networkGlobalId:-239,referenceIdentityVerified:true,transferEmulationVerified:false,collectionConfigurationVerified:false,maySign:false,mayBroadcast:false,assets:verified.map(({codeHex,...item})=>item)},null,2));
+ process.exit(0);
 }
 let snapshot=await inspect();
 const plans=verified.map(c=>({assetType:c.kind===2?"phone_number":"gift",collection:c.collection,reference:c.reference,name:c.name,codeHash:c.hash,nextStep:stage(snapshot(c.collection),c)}));
