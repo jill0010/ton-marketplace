@@ -30,3 +30,13 @@ test("fail closed for old V3, wrong seller/network, sold or mismatched states", 
   for(const patch of [{marketplace:"EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"},{wallet:a(9)},{chain:"-3"},{listing:{...row, product_status:3}},{listing:{...row, has_order:true}},{listing:{...row, escrow_status:1}},{newPrice:"0"},{newPrice:"265"}]) assert.throws(()=>prepareV4SellerAction({...input,...patch}));
   assert.deepEqual(availableSellerActions({...row,product_status:5,escrow_status:8}),[]);
 });
+
+import {listingRoute} from "../src/lib/marketplaceListingRoute.ts";
+test("V4 new listing route never mixes deployments and keeps legacy pending route",()=>{
+ const v3m="EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg",v3e="EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC";
+ assert.equal(listingRoute(v3m,v3e,undefined,undefined),"v3");
+ assert.equal(listingRoute(v3m,v3e,a(1),a(2)),"v3");
+ assert.equal(listingRoute(a(1),a(2),a(1),a(2)),"v4");
+ assert.throws(()=>listingRoute(a(1),v3e,a(1),a(2)));
+ assert.throws(()=>listingRoute(a(1),a(2),undefined,undefined));
+});

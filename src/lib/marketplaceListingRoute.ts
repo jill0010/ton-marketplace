@@ -1,5 +1,5 @@
 import { Address } from "@ton/core";
-import { checkedV4Addresses } from "./marketplaceV4Seller";
+import { checkedV4Addresses } from "./marketplaceV4Seller.ts";
 const V3_M = "EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg";
 const V3_E = "EQCZxlBitiLE-eupUkcyz3b_IqFIHwCcZP-nasvp6On0PxnC";
 export function listingRoute(marketplace:string,escrow:string,v4Marketplace:string|undefined,v4Escrow:string|undefined):"v3"|"v4" {

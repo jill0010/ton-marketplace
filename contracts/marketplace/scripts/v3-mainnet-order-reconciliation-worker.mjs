@@ -187,10 +187,36 @@ export function createMainnetHistoryCursorStore(path) {
   }
  };
 }
+
+export async function syncV4CatalogOnce({url,anonKey,token,cursor=null,fetcher=fetch}) {
+  const endpoint=new URL(url);
+  if(endpoint.protocol!=="https:"||!/^[a-z0-9-]+\.supabase\.co$/.test(endpoint.hostname)||
+     endpoint.pathname!=="/functions/v1/admin-reconcile-v3-mainnet-orders"||
+     endpoint.search||endpoint.hash||endpoint.username||endpoint.password||endpoint.port||
+     typeof anonKey!=="string"||anonKey.length<20||typeof token!=="string"||token.length<32||token.length>256)
+    throw Error("Invalid V4 catalog observer configuration");
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if(cursor!==null&&(typeof cursor!=="string"||!uuid.test(cursor)))throw Error("Invalid V4 catalog cursor");
+  endpoint.pathname="/functions/v1/marketplace-v2-state";
+  const response=await fetcher(endpoint.toString(),{method:"POST",redirect:"error",signal:AbortSignal.timeout(25000),
+    headers:{"content-type":"application/json",apikey:anonKey,authorization:"Bearer "+anonKey,"x-v3-reconcile-token":token},
+    body:JSON.stringify({action:"scan-catalog-v4",cursor})});
+  if(!response.ok)throw Error("V4 catalog observer HTTP "+response.status);
+  const v=await response.json();
+  if(v.success!==true||v.maySign!==false||v.mayBroadcast!==false||
+     !Number.isInteger(v.scanned)||v.scanned<0||v.scanned>3||
+     !Number.isInteger(v.updated)||v.updated<0||!Number.isInteger(v.failed)||v.failed<0||v.updated+v.failed>v.scanned||
+     (v.next_cursor!==null&&(typeof v.next_cursor!=="string"||!uuid.test(v.next_cursor)||v.scanned!==3||
+        (cursor!==null&&v.next_cursor.toLowerCase()<=cursor.toLowerCase()))))
+    throw Error("Invalid V4 catalog observation");
+  return Object.freeze({scanned:v.scanned,updated:v.updated,failed:v.failed,nextCursor:v.next_cursor,maySign:false,mayBroadcast:false});
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (!["--once", "--poll"].includes(process.argv[2])) throw Error("Use --once or --poll");
   const mode = process.argv[2];
   const cursorStore = createMainnetHistoryCursorStore(process.env.V3_MAINNET_RECONCILE_CURSOR_FILE);
+  let v4CatalogCursor=null;
   do {
     try {
       const result = await reconcileMainnetOnce({
@@ -224,6 +250,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } catch (error) {
       console.error("Mainnet observation failed:", error.message);
       if (mode === "--once") process.exitCode = 1;
+    }
+    // Separate failure boundary: V4 catalog failures never block legacy orders.
+    if(process.env.V4_CATALOG_OBSERVER_ENABLED==="true"){
+      try{
+        const v=await syncV4CatalogOnce({url:process.env.V3_MAINNET_RECONCILE_URL,anonKey:process.env.V3_MAINNET_SUPABASE_ANON_KEY,
+          token:privateToken(process.env.V3_MAINNET_RECONCILE_TOKEN_FILE),cursor:v4CatalogCursor});
+        v4CatalogCursor=v.nextCursor;
+        console.log(JSON.stringify({version:"v4",catalog:v}));
+      }catch(error){console.error("V4 catalog observation failed:",error.message);if(mode==="--once")process.exitCode=1;}
     }
     if (mode === "--once") break;
     await sleep(30000);

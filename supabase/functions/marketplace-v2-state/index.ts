@@ -340,7 +340,7 @@ async function listingConfiguration(body: Record<string, unknown>) {
     const marketplace=m.toRawString(),escrow=e.toRawString();
     const [mv,ev,me,em]=await Promise.all([runGetMethod(marketplace,"listingLifecycleVersionV4"),runGetMethod(escrow,"listingLifecycleVersionV4"),readV4AddressGetter(marketplace,"escrowV2"),readV4AddressGetter(escrow,"marketplace")]);
     if(mv!==4n||ev!==4n||!me.equals(e)||!em.equals(m))throw Error("V4 mutual contract binding mismatch");
-    return {marketplace,escrow,enabled:true};
+    return {marketplace:m.toString({bounceable:true,testOnly:false}),escrow:e.toString({bounceable:true,testOnly:false}),enabled:true};
   }
   if (body.chain_version !== undefined && body.chain_version !== "v3") throw Error("Unsupported listing version");
   const configured = Deno.env.get("V3_MAINNET_MARKETPLACE_ADDRESS")?.trim();
@@ -525,20 +525,50 @@ async function v4CatalogSync(req:Request,body:Record<string,unknown>) {
     .eq("seller_wallet_raw",seller).maybeSingle();
   if(error)throw Error("V4 catalog lookup failed");
   if(!data)return jsonResponse({success:true,sync:"not_published"});
-  const row=data as V4CatalogRow;
+  return jsonResponse({success:true,sync:await syncV4CatalogRow(admin,data as V4CatalogRow)});
+}
+async function syncV4CatalogRow(admin:ReturnType<typeof v4Admin>,row:V4CatalogRow) {
+  const m=v4Market(),seller=row.seller_wallet_raw;
   const chain=await v4ExactCatalogState(row);
   const patch=catalogMutation({status:row.status,price:String(row.price)},chain);
-  if(!patch)return jsonResponse({success:true,sync:"unchanged"});
+  if(!patch)return "unchanged";
   // Compare against the original row to prevent a concurrent terminal update
   // or more recent synchronization from being overwritten.
   let update=admin.from("products").update({...patch,chain_verified_at:new Date().toISOString()})
     .eq("id",row.id).eq("marketplace_contract_address",m).eq("seller_wallet_raw",seller)
-    .eq("marketplace_product_id",body.product_id).eq("status","listed").eq("price",row.price);
+    .eq("marketplace_product_id",exactDecimal(row.marketplace_product_id)).eq("status","listed").eq("price",row.price);
   update=row.chain_verified_at===null ? update.is("chain_verified_at",null) : update.eq("chain_verified_at",row.chain_verified_at);
   const saved=await update.select("id");
   if(saved.error || saved.data?.length!==1) throw Error("V4 catalog changed concurrently; refresh again");
-  return jsonResponse({success:true,sync:"updated"});
+  return "updated";
 }
+
+async function v4CatalogScan(req:Request,body:Record<string,unknown>) {
+  if(Deno.env.get("V4_CATALOG_SYNC_RELEASE_APPROVED")!=="true"||Deno.env.get("V4_CATALOG_OBSERVER_ENABLED")!=="true"||req.headers.get("origin"))
+    return jsonResponse({success:false,error:"V4 observer unavailable"},403);
+  const given=req.headers.get("x-v3-reconcile-token"),secret=Deno.env.get("V3_MAINNET_RECONCILE_TOKEN");
+  if(!given||!secret||given.length<32||given.length>256||secret.length<32||secret.length>256)
+    return jsonResponse({success:false,error:"V4 observer unauthorized"},403);
+  const [x,y]=await Promise.all([given,secret].map(s=>crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))));
+  const aa=new Uint8Array(x),bb=new Uint8Array(y);let diff=0;
+  for(let i=0;i<aa.length;i++)diff|=aa[i]^bb[i];
+  if(diff!==0)return jsonResponse({success:false,error:"V4 observer unauthorized"},403);
+  const cursor=body.cursor??null;
+  if(cursor!==null&&(typeof cursor!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursor)))
+    return jsonResponse({success:false,error:"Invalid V4 catalog cursor"},400);
+  const admin=v4Admin();
+  let query=admin.from("products").select(CATALOG_FIELDS).eq("marketplace_contract_address",v4Market()).eq("status","listed").order("id").limit(3);
+  if(typeof cursor==="string")query=query.gt("id",cursor);
+  const {data,error}=await query;
+  if(error||!data)throw Error("V4 catalog scan failed");
+  let updated=0,failed=0;
+  for(const row of data){
+    try{if(await syncV4CatalogRow(admin,row as V4CatalogRow)==="updated")updated++;}
+    catch{failed++;}
+  }
+  return jsonResponse({success:true,scanned:data.length,updated,failed,next_cursor:data.length===3?data[2].id:null,maySign:false,mayBroadcast:false});
+}
+
 async function v4CheckoutPreview(body:Record<string,unknown>) {
   if (Deno.env.get("V4_CHECKOUT_PREVIEW_APPROVED") !== "true")
     return jsonResponse({success:false,error:"V4 checkout preview not released"},403);
@@ -608,6 +638,7 @@ Deno.serve(async (request: Request) => {
         fee_bps: Number(fee), observed_at: new Date().toISOString()});
     }
 
+    if (body.action === "scan-catalog-v4") return await v4CatalogScan(request,body);
     if (body.action === "sync-seller-listing-v4") return await v4CatalogSync(request,body);
     if (body.action === "checkout-preview-v4") return await v4CheckoutPreview(body);
     if (body.action === "order-fee-preview-v4") return await v4OrderFeePreview(body);
