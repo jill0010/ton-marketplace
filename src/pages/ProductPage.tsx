@@ -13,6 +13,7 @@ import { getListedProductById } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
 import { GramTokenMark } from "../components/GramTokenMark"
+import { GiftDetailMedia, giftAnimationUrl } from "../components/GiftDetailMedia"
 import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase"
 import {
   PRODUCT_TYPE_LABELS,
@@ -1407,6 +1408,7 @@ export function ProductPage() {
   const metadata = product.productMetadata ?? {}
   const animatedUrl = typeof metadata.animated_url === "string" ? metadata.animated_url : null
   const telegramUrl = typeof metadata.telegram_url === "string" ? metadata.telegram_url : null
+  const giftAnimation = giftAnimationUrl(product)
   const rawAttributes = metadata.attributes
   const attributes = rawAttributes && typeof rawAttributes === "object" && !Array.isArray(rawAttributes)
     ? Object.entries(rawAttributes as Record<string, unknown>).filter(([, value]) => typeof value === "string" && value.trim())
@@ -1425,7 +1427,10 @@ export function ProductPage() {
         {typeLabel}
       </p>
 
-      {product.imageUrl && (
+      {giftAnimation ? (
+        <GiftDetailMedia key={giftAnimation} imageUrl={product.imageUrl} animationUrl={giftAnimation}
+          title={product.title} replayLabel={t("Replay gift animation", "重新播放礼物动画")} />
+      ) : product.imageUrl && (
         <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
           <img
             src={product.imageUrl}
@@ -1438,7 +1443,7 @@ export function ProductPage() {
         </div>
       )}
 
-      {animatedUrl && (
+      {animatedUrl && !giftAnimation && (
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-black/20">
           <video src={animatedUrl} controls playsInline preload="metadata" className="max-h-[520px] w-full object-contain" />
         </div>
