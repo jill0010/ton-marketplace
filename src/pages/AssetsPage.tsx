@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { useTonAddress, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
+import { GramTokenMark } from "../components/GramTokenMark"
 
 type AssetType = "username" | "phone_number" | "gift"
 type NftAsset = {
@@ -132,6 +133,18 @@ export function AssetsPage() {
 
   const validAmount = (value: string) => /^\d+(\.\d{1,9})?$/.test(value) && Number(value) > 0
 
+  const canListSelected = selected?.collection_authorized === true && (selected.type === "username" || selected.type === "gift")
+  const salePriceValid = validAmount(salePrice) && Number(salePrice) <= 1000000000
+
+  useEffect(() => {
+    if (!mode) return
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setMode(null)
+    }
+    document.addEventListener("keydown", handleEscape)
+    return () => document.removeEventListener("keydown", handleEscape)
+  }, [mode])
+
   function submitListingIntent() {
     if (!selected || !mode) return
     if (!validAmount(salePrice) || Number(salePrice) > 1000000000) {
@@ -243,47 +256,36 @@ export function AssetsPage() {
 
       {selected && mode && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMode(null) }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="asset-listing-title" className="w-full max-w-lg space-y-5 rounded-3xl border border-white/10 bg-[#151c26] p-5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs text-sky-300">{typeLabel(selected.type)}</p>
-                <h2 id="asset-listing-title" className="mt-1 text-xl font-semibold text-white">{(selected.collection_authorized === true && (selected.type === "username" || selected.type === "gift")) ? t("Set sale price", "设置出售价格") : t("Listing not supported yet", "当前尚不支持上架")}</h2>
-                <p className="mt-1 text-sm text-zinc-400">{selected.name}</p>
-              </div>
-              <button type="button" onClick={() => setMode(null)} aria-label="Close" className="rounded-full px-3 py-1 text-xl text-zinc-400 hover:bg-white/10">×</button>
+          <section role="dialog" aria-modal="true" aria-labelledby="asset-listing-title" className="w-full max-w-[400px] rounded-xl bg-[#1c2025] px-6 pb-6 pt-7 shadow-2xl sm:px-6">
+            <button type="button" onClick={() => setMode(null)} aria-label={t("Close", "关闭")} className="sr-only focus:not-sr-only focus:mb-2 focus:rounded-md focus:px-2 focus:py-1 focus:text-white">{t("Close", "关闭")}</button>
+            <div className="text-center">
+              <h2 id="asset-listing-title" className="break-words text-[28px] font-bold leading-tight tracking-[-0.025em] text-white">{selected.name}</h2>
+              <p className="mt-2 text-sm text-[#8e99a5]">{canListSelected
+                ? selected.type === "username"
+                  ? t("Sell username on Fragment", "在 Fragment 出售用户名")
+                  : t("Sell gift on Fragment", "在 Fragment 出售礼物")
+                : t("Listing not supported yet", "当前尚不支持上架")}</p>
             </div>
 
-            {(selected.collection_authorized === true && (selected.type === "username" || selected.type === "gift")) && (
-              <label className="block space-y-2 text-sm text-zinc-300">
-                <span>{t("Sale price", "出售价格")}</span>
-                <input inputMode="decimal" value={salePrice} onChange={(event) => setSalePrice(event.target.value)} placeholder="1.0" className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-white outline-none focus:border-sky-400" />
-              </label>
-            )}
-
-            {(selected.collection_authorized === true && (selected.type === "username" || selected.type === "gift")) ? (
-              <div className="rounded-xl border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-100">
-                <p className="font-semibold">{t("V3 Mainnet escrow listing", "V3 主网托管上架")}</p>
-                <p className="mt-2">{t(
-                  "Continue to the production listing page. The Marketplace and Escrow binding, seller identity and on-chain escrow registration are checked before any wallet transfer. Listings remain subject to the server release gate.",
-                  "继续进入正式上架页面。钱包转移前会核验 Marketplace 和 Escrow 绑定、卖家身份及链上托管登记。上架仍受服务器发布开关控制。",
-                )}</p>
-              </div>
+            {canListSelected ? (
+              <form className="mt-8" onSubmit={(event) => { event.preventDefault(); submitListingIntent() }}>
+                <label htmlFor="asset-sale-price" className="mb-2 block px-2 text-sm font-semibold text-white">{t("Sell price", "出售价格")}</label>
+                <div className="flex min-h-[46px] items-center gap-3 rounded-lg bg-[#262e36] px-4 focus-within:ring-1 focus-within:ring-[#448bce]">
+                  <GramTokenMark className="h-4 w-4" />
+                  <input id="asset-sale-price" autoFocus inputMode="decimal" aria-label={t("Sell price in TON", "出售价格（TON）")} value={salePrice} onChange={(event) => { setSalePrice(event.target.value); setNotice("") }} placeholder="0" className="min-w-0 flex-1 bg-transparent py-3 text-base font-medium text-white outline-none placeholder:text-[#75808d]" />
+                </div>
+                {notice && <p role="alert" className="mt-3 text-sm text-red-300">{notice}</p>}
+                <button type="submit" disabled={!salePriceValid} className="mt-10 flex min-h-[50px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#5197dc] disabled:cursor-not-allowed disabled:opacity-50">
+                  <span>{salePriceValid ? t("Sell for", "出售") : t("Sell", "出售")}</span>
+                  {salePriceValid && <><GramTokenMark className="h-4 w-4" /><span className="break-all">{salePrice}</span><span className="sr-only">TON</span></>}
+                </button>
+              </form>
             ) : (
-              <div role="status" className="rounded-xl border border-amber-400/25 bg-amber-400/5 p-3 text-sm leading-6 text-amber-100">
-                <p className="font-semibold">{t("Mainnet escrow does not support this NFT type", "主网托管合约尚不支持该 NFT 类型")}</p>
-                <p className="mt-2">{t(
-                  "This asset type or collection is not currently authorized for custody. Collection identity and live contract support must be verified before listing.",
-                  "该资产类型或集合尚未获得托管授权。上架前必须核验集合真实性及正式合约支持情况。",
-                )}</p>
-                <p className="mt-2 font-medium">{t("Do not manually transfer this NFT to the marketplace escrow.", "请勿手动将此 NFT 转入商城托管地址。")}</p>
+              <div className="mt-6 space-y-4">
+                <p role="status" className="rounded-lg bg-[#262e36] p-3 text-sm leading-6 text-amber-100">{t("This asset type or collection is not currently authorized for custody. Do not manually transfer this NFT to the marketplace escrow.", "该资产类型或集合暂未获得托管授权，请勿手动将 NFT 转入商城托管地址。")}</p>
+                <button type="button" onClick={() => setMode(null)} className="w-full rounded-lg bg-[#262e36] px-4 py-3 text-sm font-semibold text-white">{t("Close", "关闭")}</button>
               </div>
             )}
-
-            {notice && <p className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-3 text-sm leading-5 text-sky-200">{notice}</p>}
-            <div className="flex gap-3">
-              <button type="button" onClick={() => setMode(null)} className="flex-1 rounded-full border border-white/15 px-4 py-3 text-sm text-zinc-300">{t("Cancel", "取消")}</button>
-              {(selected.collection_authorized === true && (selected.type === "username" || selected.type === "gift")) && <button type="button" onClick={submitListingIntent} className="flex-1 rounded-full bg-sky-500 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-400">{t("Continue to secure listing", "进入安全上架流程")}</button>}
-            </div>
           </section>
         </div>
       )}
