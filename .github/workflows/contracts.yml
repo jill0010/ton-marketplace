@@ -248,9 +248,11 @@ jobs:
           set -euo pipefail
           CANDIDATE="$(mktemp -d)"
           trap 'rm -rf "$CANDIDATE"' EXIT
-          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --production-candidate
+          bash -n scripts/prepare-v4-mainnet-deployment.sh
+          PINNED="$(realpath experiments/single-approval/mainnet-candidate-manifest.txt)"
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --production-deploy
           cd "$CANDIDATE"
-          test "$(find scripts -type f | wc -l)" -eq 2
+          test "$(find scripts -type f | wc -l)" -eq 3
           acton build
           acton test --backtrace full
           # Normalize the existing public Mainnet validator keys, not seeds.
@@ -266,6 +268,12 @@ jobs:
             grep '^V4_MAINNET_' "code-$i.log" >> "manifest-$i.txt"
           done
           cmp manifest-1.txt manifest-2.txt
+          cmp "$PINNED" manifest-1.txt
+          unset V4_MAINNET_DEPLOY_APPROVED
+          if acton script scripts/v4-deploy-mainnet.tolk > deployment-closed.log 2>&1; then
+            echo 'V4 deployment unexpectedly approved'; exit 1
+          fi
+          grep -Fq '821' deployment-closed.log || { cat deployment-closed.log; exit 1; }
           grep -Fxq 'V4_MAINNET_NETWORK_GLOBAL_ID: -239' manifest-1.txt
           grep -Fxq 'V4_MAINNET_THRESHOLD: 3' manifest-1.txt
           grep -Fxq 'V4_MAINNET_RELEASE_GATE: NO_GO' manifest-1.txt

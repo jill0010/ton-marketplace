@@ -5,7 +5,8 @@ import {resolve,sep,join} from "node:path";
 import {fileURLToPath} from "node:url";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const dest=resolve(process.argv[2]??"");
-const productionCandidate=process.argv[3]==="--production-candidate";
+const productionDeploy=process.argv[3]==="--production-deploy";
+const productionCandidate=process.argv[3]==="--production-candidate"||productionDeploy;
 const recoveryPreview=process.argv[3]==="--recovery-preview"||productionCandidate;
 if(process.argv.length>4||(process.argv.length===4&&!recoveryPreview))throw Error("Unknown candidate mode");
 if(!process.argv[2]||!existsSync(dest)||readdirSync(dest).length!==0||realpathSync(dest).startsWith(realpathSync(root)+sep)||realpathSync(dest)===realpathSync(root))throw Error("Provide an empty directory outside the contract project");
@@ -135,10 +136,33 @@ if(recoveryPreview){
   mkdirSync(join(dest,"scripts"));
   write("scripts/v4-mainnet-stateinit-offline.tolk",offline);
   write("scripts/v4-mainnet-code-hashes.tolk",read("scripts/s08-f04-code-hashes.tolk").replaceAll("F04_","V4_MAINNET_"));
-  console.log("V4 MAINNET OFFLINE CANDIDATE: no wallet, deployment, binding or release");
+  if(productionDeploy){
+   let deploy=read("scripts/deploy-v3-mainnet.tolk");
+   deploy=replace(deploy,"payoutStorage: MarketplaceV2PayoutStorage {","payoutStorage: SingleApprovalPayoutStorageV4 {");
+   deploy=replace(deploy,"payoutQueryToOperation: [],","payoutQueryToOperation: [], singleApprovalReceipts: [],");
+   deploy=replace(deploy,"collectionItemCodes: [],","collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [],");
+   deploy=deploy.replaceAll("V3_MAINNET_DEPLOY_APPROVED","V4_MAINNET_DEPLOY_APPROVED")
+     .replaceAll("V3_MAINNET_DEPLOYER_ADDRESS","V4_MAINNET_DEPLOYER_ADDRESS")
+     .replaceAll("V3_MAINNET_DEPLOYMENT_NONCE","V4_MAINNET_DEPLOYMENT_NONCE")
+     .replaceAll("V3_EXPECTED_","V4_EXPECTED_");
+   deploy=replace(deploy,"freshNonce! > 0 && freshNonce! < 9223372036854775807","freshNonce! == 2026120704");
+   const hashes=read("experiments/single-approval/mainnet-candidate-manifest.txt");
+   const roles={MARKETPLACE:"MarketplaceReserveV3",ESCROW:"NFTEscrowV2",VERIFIER:"SettlementAttestationVerifierV3",COORDINATOR:"ReserveCoordinatorV3",VAULT:"ReserveVaultV3"};
+   let checks="";
+   for(const [role,name] of Object.entries(roles)){
+    const line=hashes.split("\n").find(x=>x.startsWith("V4_MAINNET_"+role+"_CODE_HASH: "));
+    const hash=line?.split(": ")[1];
+    if(!hash||!/^[0-9]+$/.test(hash))throw Error("Invalid pinned V4 code hash");
+    checks+='    assert (build("'+name+'").hash() == '+hash+') throw 839;\n';
+   }
+   deploy=replace(deploy,'    val marketDeploy = marketplace.deploy(deployer.address, { value: grams("0.4") });',checks+'    val marketDeploy = marketplace.deploy(deployer.address, { value: grams("0.4") });');
+   deploy=deploy.replaceAll("PRODUCTION V3 MAINNET deployment","PRODUCTION V4 MAINNET deployment").replaceAll("V3 mainnet ","V4 mainnet ").replaceAll("V3 trusted compiled","V4 trusted compiled");
+   write("scripts/v4-deploy-mainnet.tolk",deploy);
+  }
+  console.log("V4 MAINNET candidate generated; no wallet or transaction invoked");
  }else{
   console.log("V4 RECOVERY PREVIEW: emulator only; no deployment scripts generated");
  }
 }
 
-console.log("Isolated candidate generated; no transaction was sent. NOT MAINNET DEPLOYABLE.");
+console.log("Isolated candidate generated; no transaction was sent. Release remains disabled.");
