@@ -15,6 +15,7 @@ export async function tonCenterGet<T>(
 
   const response = await fetch(`${TONCENTER_BASE_URL}${path}`, {
     method: "GET",
+    signal: AbortSignal.timeout(15000),
     headers: {
       "Accept": "application/json",
       "X-API-Key": apiKey,

@@ -127,19 +127,11 @@ Deno.serve(async (request: Request) => {
       },
     });
 
-    const { data: allowlist, error: allowlistError } = await supabase
+    const allowlistRequest = supabase
       .from("telegram_nft_collection_allowlist")
       .select("asset_type, collection_address, network, enabled")
       .eq("network", "-239")
       .eq("enabled", true);
-
-    if (allowlistError) {
-      throw new Error("Unable to load official collection allowlist");
-    }
-
-    const allowedCollections = buildAllowedCollections(
-      (allowlist ?? []) as AllowlistRow[],
-    );
 
     const collected: TonCenterNft[] = [];
     const collectedMetadata: Record<string, AddressMetadata> = {};
@@ -171,7 +163,16 @@ Deno.serve(async (request: Request) => {
 
     // Fetch the first page to determine whether more pages exist, then fetch
     // subsequent pages in small parallel batches to reduce total round trips.
-    let lastPageSize = mergePage(await fetchNftPage(0));
+    const [{ data: allowlist, error: allowlistError }, firstPage] = await Promise.all([allowlistRequest, fetchNftPage(0)]);
+    if (allowlistError) {
+      throw new Error("Unable to load official collection allowlist");
+    }
+
+    const allowedCollections = buildAllowedCollections(
+      (allowlist ?? []) as AllowlistRow[],
+    );
+
+    let lastPageSize = mergePage(firstPage);
     let pagesFetched = 1;
 
     while (lastPageSize === pageSize && pagesFetched < maxPages) {
@@ -197,9 +198,8 @@ Deno.serve(async (request: Request) => {
       truncated = true;
     }
 
-    const items = [];
-
-    for (const nft of collected) {
+    let partial = false;
+    const parseItem = async (nft: TonCenterNft) => {
       if (
         !nft.address ||
         !nft.owner_address ||
@@ -207,7 +207,7 @@ Deno.serve(async (request: Request) => {
         nft.init !== true ||
         nft.on_sale === true
       ) {
-        continue;
+        return undefined;
       }
 
       let itemAddress: string;
@@ -217,10 +217,10 @@ Deno.serve(async (request: Request) => {
         itemAddress = normalizeTonAddress(nft.address);
         collectionAddress = normalizeTonAddress(nft.collection_address);
       } catch {
-        continue;
+        return undefined;
       }
 
-      if (!isWalletOwner(nft.owner_address, walletAddress)) continue;
+      if (!isWalletOwner(nft.owner_address, walletAddress)) return undefined;
 
       let itemIndex = typeof nft.index === "number" && Number.isSafeInteger(nft.index) &&
           nft.index >= 0
@@ -239,7 +239,7 @@ Deno.serve(async (request: Request) => {
         !isVerifiedMetadata(itemMetadata, "nft_items") ||
         !isVerifiedMetadata(collectionMetadata, "nft_collections")
       ) {
-        continue;
+        return undefined;
       }
 
       const itemInfo = getTokenInfo(collectedMetadata, itemAddress);
@@ -259,7 +259,7 @@ Deno.serve(async (request: Request) => {
         nft.collection?.address?.toLowerCase() === collectionAddress.toLowerCase() &&
         isOfficialFragmentGift(content, itemInfo, itemMetadata, collectionMetadata);
       const assetType = authorizedType ?? (discoveredGift ? "gift" : undefined);
-      if (!assetType) continue;
+      if (!assetType) return undefined;
 
       if (assetType === "username") {
         // TON Center's NFT list can report an incomplete username index.
@@ -269,30 +269,31 @@ Deno.serve(async (request: Request) => {
             `https://tonapi.io/v2/blockchain/accounts/${encodeURIComponent(itemAddress)}/methods/get_nft_data`,
             { signal: AbortSignal.timeout(12000) },
           );
-          if (!response.ok) continue;
+          if (!response.ok) { partial = true; return undefined; }
           const getter = await response.json();
           const decoded = getter?.decoded;
           if (getter?.success !== true || getter?.exit_code !== 0 || decoded?.init !== true ||
               typeof decoded.index !== "string" || !/^\d{1,78}$/.test(decoded.index) ||
               normalizeTonAddress(decoded.collection_address) !== collectionAddress ||
-              !isWalletOwner(decoded.owner_address, walletAddress)) continue;
+              !isWalletOwner(decoded.owner_address, walletAddress)) return undefined;
           itemIndex = decoded.index;
         } catch {
-          // Fail closed if the full on-chain item index cannot be verified.
-          continue;
+          // Keep incomplete reads distinguishable from a complete wallet snapshot.
+          partial = true;
+          return undefined;
         }
       }
-      if (itemIndex === null) continue;
+      if (itemIndex === null) return undefined;
       if (assetType === "gift" &&
           !isOfficialFragmentGift(content, itemInfo, itemMetadata, collectionMetadata)) {
-        continue;
+        return undefined;
       }
 
       if (
         assetType === "phone_number" &&
         !hasTeleitemInterface(collectedAddressBook, itemAddress)
       ) {
-        continue;
+        return undefined;
       }
 
       const name = itemInfo?.name ||
@@ -308,7 +309,7 @@ Deno.serve(async (request: Request) => {
         getString(content.image_url) ||
         null;
 
-      items.push({
+      return {
         address: itemAddress,
         collection_address: collectionAddress,
         item_index: itemIndex,
@@ -318,13 +319,25 @@ Deno.serve(async (request: Request) => {
         name,
         description,
         image_url: imageUrl,
-      });
-    }
+      };
+    };
+    // Limit outstanding getter requests to avoid a burst against the public RPC.
+    // Preserve the source ordering while independent NFT reads overlap.
+    const results: Awaited<ReturnType<typeof parseItem>>[] = new Array(collected.length);
+    let cursor = 0;
+    await Promise.all(Array.from({ length: Math.min(4, collected.length) }, async () => {
+      while (cursor < collected.length) {
+        const i = cursor++;
+        results[i] = await parseItem(collected[i]);
+      }
+    }));
+    const items = results.filter((item): item is NonNullable<typeof item> => item !== undefined);
 
     return jsonResponse({
       success: true,
       items,
       truncated,
+      partial,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";

@@ -12,7 +12,8 @@ type AssetType = "username" | "phone_number" | "gift"
 type NftAsset = ListingNftAsset
 
 
-const ASSET_CACHE_TTL_MS = 60_000
+const ASSET_CACHE_TTL_MS = 10 * 60_000
+const ASSET_CACHE_FRESH_MS = 30_000
 
 type CachedAssets = { savedAt: number; items: NftAsset[]; truncated: boolean }
 
@@ -47,6 +48,9 @@ export function AssetsPage() {
   const [tonConnectUI] = useTonConnectUI()
   const [searchParams, setSearchParams] = useSearchParams()
   const [assets, setAssets] = useState<NftAsset[]>([])
+  const assetReadRef = useRef(0)
+  const activeReadRef = useRef<{ key: string; id: number } | null>(null)
+  const [assetsRefreshing, setAssetsRefreshing] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [truncated, setTruncated] = useState(false)
@@ -57,7 +61,7 @@ export function AssetsPage() {
   const [confirming, setConfirming] = useState(false)
   const [checkingSession, setCheckingSession] = useState(false)
   const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; resume: boolean; expires: number; awaitingProof: boolean; sawUnverified: boolean } | null>(null)
-  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(loadAssets)
+  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(() => loadAssets(true))
 
   const selectedType = searchParams.get("type")
   const filteredAssets = useMemo(
@@ -75,58 +79,86 @@ export function AssetsPage() {
     [assets, selectedType, wallet?.account.address, activeListing],
   )
 
-  async function loadAssets() {
-    if (!walletAddress) {
-      setAssets([])
-      return
+  async function loadAssets(force = false) {
+    const connected = tonConnectUI.wallet;
+    if (!walletAddress || !connected || connected.account.chain !== "-239") {
+      assetReadRef.current++;
+      activeReadRef.current = null;
+      setAssets([]);
+      setTruncated(false);
+      setLoading(false);
+      setAssetsRefreshing(false);
+      return;
     }
-
-    if (wallet?.account.chain !== "-239") {
-      setAssets([])
-      setError(t("Switch your connected wallet to TON Mainnet to read its assets.", "请将已连接的钱包切换到 TON 主网后再读取资产。"))
-      return
-    }
-
-    const cached = readAssetCache(walletAddress)
+    const address = walletAddress;
+    const rawAddress = connected.account.address;
+    const key = rawAddress + ":" + connected.account.chain;
+    if (activeReadRef.current?.key === key && !force) return;
+    const id = ++assetReadRef.current;
+    activeReadRef.current = { key, id };
+    const current = () => id === assetReadRef.current &&
+      tonConnectUI.wallet?.account.address === rawAddress &&
+      tonConnectUI.wallet?.account.chain === "-239";
+    const cached = readAssetCache(address);
     if (cached) {
-      // Render the last successful wallet snapshot immediately while refreshing.
-      setAssets(cached.items)
-      setTruncated(cached.truncated)
+      setAssets(cached.items);
+      setTruncated(cached.truncated);
+    } else if (!force) {
+      setAssets([]);
+      setTruncated(false);
     }
-    setLoading(true)
-    setError("")
-    setNotice("")
+    setError("");
+    if (!force && cached && Date.now() - cached.savedAt <= ASSET_CACHE_FRESH_MS) {
+      setLoading(false);
+      setAssetsRefreshing(false);
+      activeReadRef.current = null;
+      return;
+    }
+    setLoading(!cached && !force);
+    setAssetsRefreshing(true);
     try {
-      await ensureAnonymousSession()
+      await ensureAnonymousSession();
+      if (!current()) return;
       const { data, error: invokeError } = await anonymousSupabase.functions.invoke(
         "nft-wallet-assets",
-        { body: { wallet_address: walletAddress } },
-      )
-      if (invokeError) throw new Error(invokeError.message || "读取钱包资产失败")
+        { body: { wallet_address: address } },
+      );
+      if (!current()) return;
+      if (invokeError) throw new Error(invokeError.message || "读取钱包资产失败");
       if (data?.success !== true || !Array.isArray(data.items)) {
-        throw new Error(typeof data?.error === "string" ? data.error : "钱包资产返回格式错误")
+        throw new Error(typeof data?.error === "string" ? data.error : "钱包资产返回格式错误");
       }
       const valid = data.items.filter((item: NftAsset) =>
         typeof item.address === "string" &&
         typeof item.collection_address === "string" &&
         typeof item.item_index === "string" && /^\d+$/.test(item.item_index) &&
         ["username", "phone_number", "gift"].includes(item.type)
-      )
-      setAssets(valid)
-      setTruncated(data.truncated === true)
-      writeAssetCache(walletAddress, valid, data.truncated === true)
+      );
+      // Incomplete upstream results must not overwrite a known complete cache.
+      if (data.partial === true) {
+        setAssets(valid);
+        setTruncated(true);
+        return;
+      }
+      setAssets(valid);
+      setTruncated(data.truncated === true);
+      writeAssetCache(address, valid, data.truncated === true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "读取钱包资产失败")
+      if (current()) setError(cause instanceof Error ? cause.message : "读取钱包资产失败");
     } finally {
-      setLoading(false)
+      if (current()) {
+        setLoading(false);
+        setAssetsRefreshing(false);
+        activeReadRef.current = null;
+      }
     }
   }
 
   useEffect(() => {
-    void loadAssets()
-    // Load public on-chain NFT holdings as soon as TON Connect provides the wallet address.
+    void loadAssets();
+    return () => { assetReadRef.current++; activeReadRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [walletAddress, wallet?.account.chain])
+  }, [walletAddress, wallet?.account.chain]);
 
   function openListing(asset: NftAsset) {
     if (publishing || confirming) return
@@ -264,8 +296,8 @@ export function AssetsPage() {
           <p className="mt-2 text-sm text-zinc-400">{t("Official Telegram collectibles held by your connected TON wallet.", "自动读取当前连接 TON 钱包持有的 Telegram 官方收藏品。")}</p>
         </div>
         {walletAddress && (
-          <button type="button" onClick={() => void loadAssets()} disabled={loading} className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
-            {loading ? t("Refreshing…", "正在刷新…") : t("Refresh assets", "刷新资产")}
+          <button type="button" onClick={() => void loadAssets(true)} disabled={assetsRefreshing} className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
+            {assetsRefreshing ? t("Refreshing…", "正在刷新…") : t("Refresh assets", "刷新资产")}
           </button>
         )}
       </div>
@@ -308,7 +340,7 @@ export function AssetsPage() {
             {filteredAssets.map((asset) => (
               <article key={asset.address} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
                 <div className="aspect-square bg-black/20">
-                  {asset.image_url ? <img src={asset.image_url} alt={asset.name} loading="lazy" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-sm text-zinc-500">TON NFT</div>}
+                  {asset.image_url ? <img src={asset.image_url} alt={asset.name} loading="lazy" decoding="async" className="h-full w-full object-contain" /> : <div className="flex h-full items-center justify-center text-sm text-zinc-500">TON NFT</div>}
                 </div>
                 <div className="space-y-3 p-4">
                   <div>
