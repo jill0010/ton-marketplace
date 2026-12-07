@@ -6,6 +6,7 @@ import {loadMessage} from "@ton/core";
 import {messages,inspectMainnetBuyerPaymentTraceCells} from "./v3-mainnet-buyer-payment-proof.mjs";
 import {createMainnetFinalityTraceReader} from "./v3-mainnet-payment-proof-acquire.mjs";
 import {inspectNetworkStatementBoc} from "./v3-testnet-statement-inspect.mjs";
+import {inspectV4OrderSettlementData,requireNoV4PlatformTransfer} from "./v4-mainnet-order-fee-proof.mjs";
 
 const RAW=/^0:[0-9a-f]{64}$/,HASH=/^[0-9a-f]{64}$/,DEC=/^[1-9][0-9]{0,19}$/;
 const address=x=>x?.toRawString()?.toLowerCase();
@@ -68,7 +69,19 @@ const DEPLOYMENT=Object.freeze({
  treasury:"0:132954d3ce0d2195c01dd6005096f07a26b4cc46281f27077686cca4692503d7"
 });
 export async function verifyMainnetCompletedOrder({order,binary,config}={}){
- const d=DEPLOYMENT;
+ return verifyCompleted({order,binary,config,d:DEPLOYMENT,v4:false});
+}
+
+// Candidate only. Deployment and code pins must come from reviewed local
+// operator configuration, never from an indexed order or client request.
+// No production finality writer consumes this result yet.
+export async function verifyV4MainnetCompletedOrder({order,binary,config,deployment}={}){
+ assert(deployment&&["marketplace","escrow","coordinator","verifier","treasury","submitter"].every(k=>RAW.test(deployment[k]??""))&&
+  HASH.test(deployment.marketplaceCodeHash??"")&&deployment.marketplace!==DEPLOYMENT.marketplace&&
+  deployment.escrow!==DEPLOYMENT.escrow&&deployment.marketplace!==deployment.escrow,"V4 deployment pins required");
+ return verifyCompleted({order,binary,config,d:deployment,v4:true});
+}
+async function verifyCompleted({order,binary,config,d,v4}){
  assert(order?.networkGlobalId===-239&&order.marketplace===d.marketplace&&order.escrow===d.escrow&&
   [order.buyer,order.seller,order.nft,order.vault].every(x=>RAW.test(x??""))&&
   [order.paymentTxHash,order.inboundMessageHash,order.statementHash].every(x=>HASH.test(x??""))&&
@@ -129,17 +142,28 @@ export async function verifyMainnetCompletedOrder({order,binary,config}={}){
  eq64(delivery,order.orderId,"delivery order");eq64(delivery,order.productId,"delivery product");
  eq64(delivery,escrowId,"delivery escrow");eq64(delivery,releaseQuery,"delivery query");
  eqAddr(delivery,order.nft,"delivery NFT");eqAddr(delivery,order.buyer,"delivery buyer");noTail(delivery);
- const gross=BigInt(order.priceNano),fee=gross*3n/100n,sellerAmount=gross-fee;
- assert(fee>0n&&sellerAmount>0n,"unsupported zero payout");
+ const snapshot=v4?inspectV4OrderSettlementData(await reader.postState(delivered,d.marketplaceCodeHash),{
+  order,deployment:d,escrowId,releaseQuery
+ }):null;
+ const gross=BigInt(order.priceNano),fee=snapshot?BigInt(snapshot.platformFeeNano):gross*3n/100n,sellerAmount=gross-fee;
+ assert((v4||fee>0n)&&sellerAmount>0n,"unsupported zero payout");
  const seller=await follow(delivered,order.seller,0x71b00101);
- const platform=await follow(delivered,d.treasury,0x71b00102);
  const sellerMsg=inbound(seller,order.marketplace,0x71b00101).m;
- const platformMsg=inbound(platform,order.marketplace,0x71b00102).m;
  const sellerId=inspectMainnetPayoutBody(sellerMsg.body,{opcode:0x71b00101,orderId:order.orderId,
   amount:sellerAmount.toString(),value:sellerMsg.info.value.coins});
- const feeId=inspectMainnetPayoutBody(platformMsg.body,{opcode:0x71b00102,orderId:order.orderId,
-  amount:fee.toString(),value:platformMsg.info.value.coins});
- assert(sellerId.operation!==feeId.operation&&sellerId.query!==feeId.query,"reused payout identity");
+ if(snapshot)assert(sellerId.operation===snapshot.sellerOperation&&sellerId.query===snapshot.sellerQuery,"seller payout snapshot identity");
+ let platform=null,feeId=null;
+ if(fee>0n){
+  platform=await follow(delivered,d.treasury,0x71b00102);
+  const platformMsg=inbound(platform,order.marketplace,0x71b00102).m;
+  feeId=inspectMainnetPayoutBody(platformMsg.body,{opcode:0x71b00102,orderId:order.orderId,
+   amount:fee.toString(),value:platformMsg.info.value.coins});
+  assert(sellerId.operation!==feeId.operation&&sellerId.query!==feeId.query,"reused payout identity");
+  if(snapshot)assert(feeId.operation===snapshot.platformOperation&&feeId.query===snapshot.platformQuery,"platform payout snapshot identity");
+ }else{
+  assert(v4&&snapshot&&snapshot.platformReceiptRequired===false,"zero payout requires V4 state proof");
+  requireNoV4PlatformTransfer(messages(delivered.transactionCell).outbound);
+ }
  const dispatch=await follow(delivered,order.vault,0x72730502);
  const dispatchBody=inbound(dispatch,order.marketplace,0x72730502).s;
  eq64(dispatchBody,order.orderId,"refund dispatch order");noTail(dispatchBody);
@@ -165,7 +189,7 @@ export async function verifyMainnetCompletedOrder({order,binary,config}={}){
   statement.receiptTransactionHash===refund.transactionHash&&statement.receiptMessageHash===msgHash(refund)&&
   statement.masterchainSeqno<=refund.masterchainSeqno,"attestation and exact refund receipt mismatch");
  const submit=await parent(verified,order.vault,0x72730401);
- const submission=inbound(submit,"0:b9d578b2fa89205b5ef4a34c2563e6246f5661e0791740895c22d4052129d503",0x72730503).s;
+ const submission=inbound(submit,v4?d.submitter:"0:b9d578b2fa89205b5ef4a34c2563e6246f5661e0791740895c22d4052129d503",0x72730503).s;
  assert(hash(submission.loadRef())===statement.statementHash,"submitted statement differs from verified statement");
  submission.loadRef();noTail(submission);
  const ack=inbound(callback,d.verifier,0x72730402).s;
@@ -175,10 +199,10 @@ export async function verifyMainnetCompletedOrder({order,binary,config}={}){
  const receipts=[
   receipt("nft_delivery",nft,releaseQuery,null),
   receipt("seller_payout",seller,sellerId.query,sellerAmount.toString()),
-  receipt("platform_payout",platform,feeId.query,fee.toString()),
+  ...(platform&&feeId?[receipt("platform_payout",platform,feeId.query,fee.toString())]:[]),
   receipt("reserve_refund_receipt",refund,query,"200000000"),
   receipt("reserve_attestation",callback,query,"200000000")
  ];
  assert(new Set(receipts.map(x=>x.tx_hash)).size===receipts.length,"duplicated phase transaction");
- return Object.freeze({statementHash:order.statementHash,receipts,maySign:false,mayBroadcast:false});
+ return Object.freeze({statementHash:order.statementHash,receipts,...(snapshot?{chainVersion:"v4",feeSnapshot:snapshot,mayFinalize:false}:{}),maySign:false,mayBroadcast:false});
 }

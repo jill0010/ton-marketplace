@@ -3,8 +3,9 @@
 // Their responses NEVER establish finality. The existing native Lite Client
 // verifier independently authenticates every returned MC/shard BOC before
 // the caller may update an indexed order's payment phase.
-import {Address, Cell, beginCell, storeMessageRelaxed} from "@ton/core";
+import {Address, Cell, beginCell, storeMessageRelaxed, loadAccount} from "@ton/core";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
+import {verifyNativeAccountProof} from "./v3-testnet-account-proof-roots.mjs";
 import {verifyRefundActionToChainBinding} from "./v3-testnet-action-preimage-proof.mjs";
 import {prepareIndependentSettlement} from "./v3-independent-settlement.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -371,6 +372,7 @@ export function createMainnetFinalityTraceReader({
  if(apiKey!==undefined&&(typeof apiKey!=="string"||!/^[A-Za-z0-9._-]{16,512}$/.test(apiKey)))
   throw Error("Invalid Mainnet finality API key");
  const blocks=new Map(),snapshots=new Map(),verified=new Map();
+ const anchoredLocators=new WeakMap();
  let lastRead=0;
  async function get(path,params){
   if(!["/api/v3/transactions","/api/v3/transactionsByMessage","/api/v2/lookupBlock"].includes(path))
@@ -431,6 +433,7 @@ export function createMainnetFinalityTraceReader({
   const result=Object.freeze({account,transactionHash,transactionLt,masterchainSeqno:seqno,
    transactionCell,transaction});
   verified.set(key,result);
+  anchoredLocators.set(result,{masterchainBlock,shardBlock,account,transactionLt,transactionHash});
   return result;
  }
  function rows(data,max){
@@ -466,5 +469,33 @@ export function createMainnetFinalityTraceReader({
   if(list.length!==1)throw Error("Exact Vault attestation callback locator missing or ambiguous");
   return anchor(list[0]);
  }
- return Object.freeze({byHash,byMessage,attestation});
+ async function postState(transaction,expectedCodeHash){
+  const locator=anchoredLocators.get(transaction);
+  if(!locator||!HASH.test(expectedCodeHash??""))throw Error("Authenticated transaction and pinned contract code required");
+  const {account,transactionLt,transactionHash,masterchainBlock,shardBlock}=locator;
+  const data=await historicalFetcher({account,transactionLt,masterchainBlock,shardBlock,withAccount:true});
+  if(data?.networkGlobalId!==-239||data.account!==account||data.transactionLt!==transactionLt||
+     data.masterchainBlock!==masterchainBlock||data.shardBlock!==shardBlock||
+     typeof data.accountBoc!=="string"||typeof data.accountProofBoc!=="string"||
+     data.accountBoc.length>12*1024*1024||data.accountProofBoc.length>12*1024*1024)
+   throw Error("Historical account state locator mismatch");
+  const accountBoc=Buffer.from(data.accountBoc,"base64"),cells=Cell.fromBoc(accountBoc);
+  if(cells.length!==1||cells[0].isExotic||!Buffer.isBuffer(transaction.transaction.stateUpdate?.newHash)||
+     !cells[0].hash(0).equals(transaction.transaction.stateUpdate.newHash))
+   throw Error("Historical account does not match authenticated transaction post-state");
+  const proof=verifyNativeAccountProof({proof:Buffer.from(data.accountProofBoc,"base64"),accountBoc,
+    networkGlobalId:-239,shardBlock,account,expectedAccountHash:cells[0].hash(0).toString("hex"),
+    expectedCodeHash,expectedLastTransactionHash:transactionHash,expectedLastTransactionLt:transactionLt});
+  if(proof.networkGlobalId!==-239||proof.blockToStateRootVerified!==true||proof.shardStateToAccountDictionaryPathVerified!==true||
+     proof.account!==account||proof.accountHash!==cells[0].hash(0).toString("hex"))
+   throw Error("Historical account proof not authenticated");
+  const s=cells[0].beginParse();if(!s.loadBit())throw Error("Missing historical account");
+  const value=loadAccount(s);s.endParse();
+  const active=value.storage.state;
+  if(value.addr.toRawString()!==account||active.type!=="active"||!active.state.code||!active.state.data||
+     active.state.code.hash().toString("hex")!==expectedCodeHash)
+   throw Error("Historical contract code or identity mismatch");
+  return active.state.data;
+ }
+ return Object.freeze({byHash,byMessage,attestation,postState});
 }
