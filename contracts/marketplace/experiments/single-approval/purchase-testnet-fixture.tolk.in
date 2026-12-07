@@ -61,7 +61,9 @@ fun main() {
     val escrow = NFTEscrowV2 {address: marketplace.escrowV2()};
     val record = escrow.escrowRecordV2(1)!!;
     assert (record.status == 1 && record.productId == productId && record.nftItem == nftItem && record.seller == listing.seller && record.queryId == listing.queryId && record.queryId == 20261207) throw 913;
-    assert (escrow.assetEscrowIdV2(nftItem) == 1) throw 913;
+    val activeEscrowId = escrow.assetEscrowIdV2(nftItem);
+    assert (activeEscrowId != null) throw 913;
+    assert (activeEscrowId!! == 1) throw 913;
     println("V4_PURCHASE_CUSTODY_OK");
     if (env<bool>("V4_TESTNET_PREFLIGHT_ONLY") ?? true) {
         println("V4_PURCHASE_PREFLIGHT_PASSED");
