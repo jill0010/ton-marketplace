@@ -37,7 +37,8 @@ async function corroborateHistorical(task,s){
    corroboratedTransfers.set(key,Date.now());
    return true;
   }catch(e){
-   if(e.message!=="Testnet history HTTP 429"||attempt===3)throw e;
+   const transient=e.message==="Testnet history HTTP 429"||e.message==="fetch failed"||e.name==="TimeoutError"||e.name==="AbortError";
+   if(!transient||attempt===3)throw e;
    const delay=5000*2**attempt+index*2500;
    if(Number(s.expiresAt)*1000-Date.now()<=delay+10000)throw Error("Insufficient validity for RPC retry; awaiting refreshed candidate");
    await sleep(delay);

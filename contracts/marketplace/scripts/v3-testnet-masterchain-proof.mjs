@@ -34,8 +34,20 @@ export function isRetryableLiteServerProofFailure(error){
  // Do not mistake a standalone fatal/proof rejection for availability.
  return error?.code==="ETIMEDOUT"||unavailable.test(detail);
 }
-export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fileHash,serverIndex=0,proofTimeoutSeconds=210,maxServerAttempts}){
- if(!Number.isSafeInteger(proofTimeoutSeconds)||proofTimeoutSeconds<210||proofTimeoutSeconds>900)throw Error("Invalid bounded proof timeout");
+// Pure selection helper; only the private verified cache is used in the verifier.
+// A later head must still be authenticated by a complete official proof.
+export function selectTestnetProofSource(checkpoint,targetSeqno,verified){
+ let source=checkpoint;
+ let height=Number(/^\(-1,8000000000000000,(\d+)\)/.exec(checkpoint)?.[1]);
+ for(const a of verified){
+  if(a.seqno>height&&a.seqno<targetSeqno){
+   source=a.masterchainBlock;height=a.seqno;
+  }
+ }
+ return source;
+}
+export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fileHash,serverIndex=0,proofTimeoutSeconds,maxServerAttempts}){
+ if(proofTimeoutSeconds!==undefined&&(!Number.isSafeInteger(proofTimeoutSeconds)||proofTimeoutSeconds<210||proofTimeoutSeconds>900))throw Error("Invalid bounded proof timeout");
  if(maxServerAttempts!==undefined&&(!Number.isSafeInteger(maxServerAttempts)||maxServerAttempts<1||maxServerAttempts>32))throw Error("Invalid proof server attempt limit");
  if(process.platform!=="linux"||process.arch!=="x64")throw Error("Only pinned Linux x64 binary supported; Windows requires separately verified distribution");
  if(!isAbsolute(binary)||!isAbsolute(config))throw Error("Local absolute paths required");
@@ -45,20 +57,26 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
  if(init?.workchain!==-1||init.seqno!==checkpoint.seqno||init.root_hash!==checkpoint.root_hash||init.file_hash!==checkpoint.file_hash)throw Error("Untrusted testnet checkpoint");
  if(!Number.isInteger(serverIndex)||serverIndex<0||serverIndex>=c.liteservers?.length||!Array.isArray(c.liteservers))throw Error("Invalid server index");
  if(seqno<checkpoint.seqno)throw Error("Target predates checkpoint");
- const source=block(checkpoint.seqno,Buffer.from(checkpoint.root_hash,"base64").toString("hex"),Buffer.from(checkpoint.file_hash,"base64").toString("hex"));
+ const initial=block(checkpoint.seqno,Buffer.from(checkpoint.root_hash,"base64").toString("hex"),Buffer.from(checkpoint.file_hash,"base64").toString("hex"));
  const target=block(seqno,rootHash,fileHash);
- const cacheKey=JSON.stringify([PIN,binary,config,createHash("sha256").update(configBytes).digest("hex"),source,target]);
+ const scope=JSON.stringify([PIN,binary,config,createHash("sha256").update(configBytes).digest("hex"),initial]);
+ const cacheKey=JSON.stringify([scope,target]);
  const cached=verifiedAnchors.get(cacheKey);
  if(cached)return {...cached};
+ const source=selectTestnetProofSource(initial,seqno,[...verifiedAnchors.values()].filter(a=>a.scope===scope));
+ const sourceHeight=Number(/^\(-1,8000000000000000,(\d+)\)/.exec(source)[1]);
+ const deadline=proofTimeoutSeconds??(seqno-sourceHeight>1000000?900:210);
  const failures=[];
- // Every attempt starts at the same pinned checkpoint and must independently
- // authenticate the exact requested block. Never combine partial proofs.
+ // Each attempt proves the entire requested segment from the original pinned
+ // checkpoint or a strictly earlier block already authenticated in THIS process.
+ // No partial chain, external proof flag or persisted cache is trusted.
  for(let offset=0;offset<Math.min(c.liteservers.length,maxServerAttempts??c.liteservers.length);offset++){
   const index=(serverIndex+offset)%c.liteservers.length;
   try{
-   const result=execFileSync(binary,["-C",config,"-i",String(index),"-t",String(proofTimeoutSeconds),"-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:(proofTimeoutSeconds+20)*1000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
+   const result=execFileSync(binary,["-C",config,"-i",String(index),"-t",String(deadline),"-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:(deadline+20)*1000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
    assertCompleteProof(result,target);
-   const verified=Object.freeze({networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false});
+   const verified=Object.freeze({scope,seqno,networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false});
+   console.log("TESTNET authenticated Masterchain segment "+sourceHeight+" -> "+seqno);
    if(verifiedAnchors.size>=64)verifiedAnchors.delete(verifiedAnchors.keys().next().value);
    verifiedAnchors.set(cacheKey,verified);
    return {...verified};

@@ -5,6 +5,7 @@
 import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {setTimeout as sleep} from "node:timers/promises";
 import {createHash} from "node:crypto";
 import {Cell} from "@ton/core";
 import {inspectTestnetStatementBoc} from "./v3-testnet-statement-inspect.mjs";
@@ -58,11 +59,20 @@ export function normalizeLiteBlock(obj,workchain){
 async function json(path,{fetcher=fetch}={}){
  const url=ORIGIN+path;
  for(let attempt=0;attempt<3;attempt++){
-  const res=await fetcher(url,{
-    method:"GET",headers:{accept:"application/json"},
-    redirect:"error",signal:AbortSignal.timeout(22000)
-  });
-  if([429,500,502,503,504].includes(res.status)&&attempt<2)continue;
+  let res;
+  try{
+   res=await fetcher(url,{
+     method:"GET",headers:{accept:"application/json"},
+     redirect:"error",signal:AbortSignal.timeout(22000)
+   });
+  }catch(error){
+   const transient=error?.message==="fetch failed"||error?.name==="TimeoutError"||error?.name==="AbortError";
+   if(!transient||attempt===2)throw error;
+   await sleep(1000*2**attempt);continue;
+  }
+  if([429,500,502,503,504].includes(res.status)&&attempt<2){
+   await sleep(1000*2**attempt);continue;
+  }
   if(res.status!==200)throw Error("Raw TESTNET LiteServer HTTP "+res.status+" at "+path.split("?")[0]);
   const payload=await res.json();
   if(!payload||typeof payload!=="object"||Array.isArray(payload))

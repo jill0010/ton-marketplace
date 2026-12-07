@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {assertCompleteProof,isRetryableLiteServerProofFailure} from "./v3-testnet-masterchain-proof.mjs";
+import {assertCompleteProof,isRetryableLiteServerProofFailure,selectTestnetProofSource} from "./v3-testnet-masterchain-proof.mjs";
 
 const target="(-1,8000000000000000,98360221):"+"90".repeat(32)+":"+"ca".repeat(32);
 const ok="valid complete proof chain: last block is "+target;
@@ -48,4 +48,13 @@ test("explicit process deadline is retryable but never overrides a cryptographic
  assert.equal(isRetryableLiteServerProofFailure({code:"ETIMEDOUT"}),true);
  assert.equal(isRetryableLiteServerProofFailure({code:"ETIMEDOUT",stderr:"invalid proof"}),false);
  assert.equal(isRetryableLiteServerProofFailure({code:"ENOBUFS"}),false);
+});
+
+test("advance only from the nearest strictly earlier locally authenticated anchor",()=>{
+ const checkpoint="(-1,8000000000000000,58834988):"+"aa".repeat(32)+":"+"bb".repeat(32);
+ const row=n=>({seqno:n,masterchainBlock:"(-1,8000000000000000,"+n+"):"+"ab".repeat(32)+":"+"cd".repeat(32)});
+ const prior=row(102772769),newer=row(102772800),equal=row(102772801),future=row(102772802);
+ assert.equal(selectTestnetProofSource(checkpoint,102772801,[future,equal,prior,newer]),newer.masterchainBlock);
+ assert.equal(selectTestnetProofSource(checkpoint,102772769,[future,equal,prior]),checkpoint);
+ assert.equal(selectTestnetProofSource(checkpoint,102772801,[]),checkpoint);
 });
