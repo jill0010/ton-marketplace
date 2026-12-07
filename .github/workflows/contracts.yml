@@ -223,6 +223,18 @@ jobs:
       - name: Test
         run: acton test --backtrace full
 
+      - name: Rehearse V4 abnormal custody recovery without changing deployed Testnet fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          CANDIDATE="$(mktemp -d)"
+          trap 'rm -rf "$CANDIDATE"' EXIT
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --recovery-preview
+          cd "$CANDIDATE"
+          test ! -d scripts
+          acton build
+          acton test --backtrace full
+
       - name: Build and test isolated single-approval listing candidate (emulator only)
         shell: bash
         run: |
