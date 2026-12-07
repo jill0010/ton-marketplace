@@ -1,21 +1,15 @@
-import { useEffect, useMemo, useState } from "react"
-import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import { useTonAddress, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
+import { useTonWallet } from "@tonconnect/ui-react"
+import { Address } from "@ton/core"
+import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
+import { useNftListing, type ListingNftAsset } from "../hooks/useNftListing"
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
 import { GramTokenMark } from "../components/GramTokenMark"
 
 type AssetType = "username" | "phone_number" | "gift"
-type NftAsset = {
-  address: string
-  collection_address: string
-  type: AssetType
-  name: string
-  description: string
-  image_url: string | null
-  collection_authorized?: boolean
-  verification_status?: string
-}
+type NftAsset = ListingNftAsset
 
 
 const ASSET_CACHE_TTL_MS = 60_000
@@ -48,10 +42,8 @@ function writeAssetCache(walletAddress: string, items: NftAsset[], truncated: bo
 
 export function AssetsPage() {
   const { t } = useLanguage()
-  const walletAddress = useTonAddress()
+  const { walletAddress, isWalletVerified, connecting, verifying, connectAndVerifyWallet, proofMessage } = useVerifiedTonWallet()
   const wallet = useTonWallet()
-  const [tonConnectUI] = useTonConnectUI()
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [assets, setAssets] = useState<NftAsset[]>([])
   const [loading, setLoading] = useState(false)
@@ -61,6 +53,9 @@ export function AssetsPage() {
   const [selected, setSelected] = useState<NftAsset | null>(null)
   const [salePrice, setSalePrice] = useState("")
   const [notice, setNotice] = useState("")
+  const [confirming, setConfirming] = useState(false)
+  const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; resume: boolean; expires: number } | null>(null)
+  const { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, handlePublish, continueListing } = useNftListing(loadAssets)
 
   const selectedType = searchParams.get("type")
   const filteredAssets = useMemo(
@@ -106,6 +101,7 @@ export function AssetsPage() {
       const valid = data.items.filter((item: NftAsset) =>
         typeof item.address === "string" &&
         typeof item.collection_address === "string" &&
+        typeof item.item_index === "string" && /^\d+$/.test(item.item_index) &&
         ["username", "phone_number", "gift"].includes(item.type)
       )
       setAssets(valid)
@@ -125,6 +121,7 @@ export function AssetsPage() {
   }, [walletAddress, wallet?.account.chain])
 
   function openListing(asset: NftAsset) {
+    if (publishing || confirming) return
     setSelected(asset)
     setMode("sale")
     setSalePrice("")
@@ -136,14 +133,20 @@ export function AssetsPage() {
   const canListSelected = selected?.collection_authorized === true && (selected.type === "username" || selected.type === "gift")
   const salePriceValid = validAmount(salePrice) && Number(salePrice) <= 1000000000
 
+  function closeSale() {
+    intentRef.current = null
+    setConfirming(false)
+    setMode(null)
+  }
+
   useEffect(() => {
     if (!mode) return
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setMode(null)
+      if (event.key === "Escape" && !publishing) closeSale()
     }
     document.addEventListener("keydown", handleEscape)
     return () => document.removeEventListener("keydown", handleEscape)
-  }, [mode])
+  }, [mode, publishing])
 
   function submitListingIntent() {
     if (!selected || !mode) return
@@ -165,13 +168,57 @@ export function AssetsPage() {
       setNotice(t("Connect a TON Mainnet wallet before publishing.", "请先连接 TON 主网钱包后再上架。"))
       return
     }
-    const params = new URLSearchParams({
-      adminQuick: "1",
-      asset: selected.address,
-      price: salePrice,
-    })
-    setMode(null)
-    navigate(`/publish?${params.toString()}`)
+    const seller = wallet.account.address
+    if (pendingListing && (pendingListing.sellerWallet !== seller ||
+        !Address.parse(pendingListing.asset.address).equals(Address.parse(selected.address)) ||
+        pendingListing.price !== salePrice.trim())) {
+      setNotice(t("An existing listing must be resolved at its original price first. No new payment was sent.", "请先按原售价处理已有上架记录，未发送新付款。"))
+      return
+    }
+    beginListing(selected, salePrice.trim(), seller, Boolean(pendingListing))
+  }
+
+  function beginListing(asset: NftAsset, price: string, seller: string, resume: boolean) {
+    if (publishing || confirming || connecting || verifying) return
+    setNotice("")
+    setConfirming(true)
+    if (isWalletVerified) {
+      if (resume && pendingListing) void continueListing(pendingListing)
+      else void handlePublish(asset, price)
+      return
+    }
+    // The seller's explicit click authorizes this specific asset and price;
+    // after first/expired proof only the original wallet may resume.
+    intentRef.current = { asset, price, seller, resume, expires: Date.now() + 300000 }
+    void connectAndVerifyWallet()
+  }
+
+  useEffect(() => {
+    const intent = intentRef.current
+    if (!intent || !isWalletVerified || !wallet) return
+    intentRef.current = null
+    if (Date.now() > intent.expires || wallet.account.address !== intent.seller || wallet.account.chain !== "-239") {
+      setNotice(t("Wallet or listing authorization changed. Start again.", "钱包或上架授权已变化，请重新操作。"))
+      setConfirming(false)
+      return
+    }
+    if (intent.resume && pendingListing && pendingListing.sellerWallet === intent.seller &&
+        pendingListing.price === intent.price && Address.parse(pendingListing.asset.address).equals(Address.parse(intent.asset.address))) {
+      void continueListing(pendingListing)
+    } else if (!intent.resume && !pendingListing) {
+      void handlePublish(intent.asset, intent.price)
+    } else {
+      setNotice(t("The original listing changed. No new payment was sent.", "原上架记录已变化，未发送新付款。"))
+      setConfirming(false)
+    }
+  }, [isWalletVerified, wallet, pendingListing])
+
+  function resumeExisting() {
+    if (!pendingListing || !wallet || pendingListing.sellerWallet !== wallet.account.address) return
+    setSelected(pendingListing.asset)
+    setSalePrice(pendingListing.price)
+    setMode("sale")
+    beginListing(pendingListing.asset, pendingListing.price, pendingListing.sellerWallet, true)
   }
 
   function typeLabel(type: AssetType) {
@@ -199,7 +246,7 @@ export function AssetsPage() {
         <section className="rounded-3xl border border-white/10 bg-white/[0.03] p-6">
           <h2 className="text-lg font-medium text-white">{t("Connect your TON wallet", "连接 TON 钱包")}</h2>
           <p className="mt-2 text-sm text-zinc-400">{t("Connect your TON wallet to automatically load its public NFT assets.", "连接 TON 钱包后，系统将自动读取该地址的公开 NFT 资产。")}</p>
-          <button type="button" onClick={() => void tonConnectUI.openModal()} className="mt-5 rounded-full bg-sky-500 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">
+          <button type="button" onClick={() => void connectAndVerifyWallet()} disabled={connecting || verifying} className="mt-5 rounded-full bg-sky-500 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50">
             {t("Connect wallet", "连接钱包")}
           </button>
         </section>
@@ -254,8 +301,24 @@ export function AssetsPage() {
 
       <p className="text-xs text-zinc-500">{t("Wallet discovery is separate from custody authorization. Discovered gifts may require further verification.", "钱包资产发现与托管授权独立，自动发现的礼物可能仍需真实性核验。")} <Link to="/" className="text-sky-400 hover:underline">{t("Back to marketplace", "返回商城")}</Link></p>
 
+      {pendingListing && wallet?.account.address === pendingListing.sellerWallet && !confirming && (
+        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-zinc-300">
+          <span>{pendingListing.asset.name} · {pendingListing.price} TON</span>
+          <button type="button" onClick={resumeExisting} disabled={publishing || connecting || verifying} className="ml-3 rounded-lg bg-[#4488cd] px-4 py-2 font-semibold text-white disabled:opacity-50">{t("Continue listing", "继续上架")}</button>
+        </div>
+      )}
       {selected && mode && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setMode(null) }}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !publishing) closeSale() }}>
+          {confirming ? (
+            <section role="dialog" aria-modal="true" aria-labelledby="wallet-confirmation-title" className="relative w-full max-w-[416px] rounded-2xl bg-[#222d36] px-8 py-8 text-center shadow-2xl">
+              {!publishing && <button type="button" onClick={closeSale} aria-label={t("Close", "关闭")} className="absolute right-4 top-4 h-8 w-8 rounded-full bg-white/10 text-xl text-white">×</button>}
+              <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-[22px] bg-[#111923] ring-2 ring-[#4488cd]/50"><svg viewBox="0 0 24 24" className="h-11 w-11" fill="none" stroke="white" strokeWidth="1.7" aria-hidden="true"><path d="M3 5h18L12 21 3 5Z"/><path d="M12 5v16"/></svg></div>
+              <h2 id="wallet-confirmation-title" className="text-xl font-semibold text-white">{walletConfirmation ? t("Confirm the transaction in your wallet", "请在钱包中确认交易") : intentRef.current ? t("Confirm wallet connection", "请在钱包中确认连接") : publishing ? t("Listing in progress", "正在上架") : publishError ? t("Listing needs attention", "上架需要处理") : pendingListing ? t("Listing pending", "等待上架") : t("NFT listed", "NFT 已上架")}</h2>
+              <p className="mt-2 text-sm text-[#9da9b4]">{selected.name} · {salePrice} TON</p>
+              <p role="status" className="mt-3 text-sm text-[#9da9b4]">{publishError || notice || (intentRef.current ? proofMessage : registrationStatus || listingMessage)}</p>
+              {!publishing && !connecting && !verifying && <button type="button" onClick={closeSale} className="mt-5 w-full rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-semibold text-white">{t("Close", "关闭")}</button>}
+            </section>
+          ) : (
           <section role="dialog" aria-modal="true" aria-labelledby="asset-listing-title" className="w-full max-w-[400px] rounded-xl bg-[#1c2025] px-6 pb-6 pt-7 shadow-2xl sm:px-6">
             <button type="button" onClick={() => setMode(null)} aria-label={t("Close", "关闭")} className="sr-only focus:not-sr-only focus:mb-2 focus:rounded-md focus:px-2 focus:py-1 focus:text-white">{t("Close", "关闭")}</button>
             <div className="text-center">
@@ -275,7 +338,7 @@ export function AssetsPage() {
                   <input id="asset-sale-price" autoFocus inputMode="decimal" aria-label={t("Sell price in TON", "出售价格（TON）")} value={salePrice} onChange={(event) => { setSalePrice(event.target.value); setNotice("") }} placeholder="0" className="min-w-0 flex-1 bg-transparent py-3 text-base font-medium text-white outline-none placeholder:text-[#75808d]" />
                 </div>
                 {notice && <p role="alert" className="mt-3 text-sm text-red-300">{notice}</p>}
-                <button type="submit" disabled={!salePriceValid} className="mt-10 flex min-h-[50px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#5197dc] disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="submit" disabled={!salePriceValid || connecting || verifying || publishing} className="mt-10 flex min-h-[50px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#5197dc] disabled:cursor-not-allowed disabled:opacity-50">
                   <span>{salePriceValid ? t("Sell for", "出售") : t("Sell", "出售")}</span>
                   {salePriceValid && <><GramTokenMark className="h-4 w-4" /><span className="break-all">{salePrice}</span><span className="sr-only">TON</span></>}
                 </button>
@@ -287,6 +350,7 @@ export function AssetsPage() {
               </div>
             )}
           </section>
+          )}
         </div>
       )}
     </div>
