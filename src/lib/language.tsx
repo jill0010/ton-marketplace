@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import { LanguageContext } from "./language-context"
 import type { Language } from "./language-context"
@@ -170,11 +170,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const t = (english: string, chinese: string) => {
+  const t = useCallback((english: string, chinese: string) => {
     if (language === "en") return english
     if (language === "zh") return chinese
     return TRANSLATIONS[language]?.[english] ?? english
-  }
+  }, [language])
 
   useEffect(() => {
     document.documentElement.lang =

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ProductCard } from "../components/ProductCard"
 import { GramTokenMark } from "../components/GramTokenMark"
-import { getListedProducts } from "../services/products"
+import { getCachedListedProducts, getListedProducts } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
 import type { Product, ProductType } from "../types/product"
@@ -44,8 +44,11 @@ export function HomePage() {
   const entryKey = location.key
   const previousView = homeViews.get(entryKey)
   const initialScroll = useRef(homeScroll.get(entryKey) ?? 0)
-  const [products, setProducts] = useState<Product[]>([])
-  const [loading, setLoading] = useState(true)
+  const [initialCatalog] = useState(getCachedListedProducts)
+  const [products, setProducts] = useState<Product[]>(initialCatalog ?? [])
+  const [loading, setLoading] = useState(initialCatalog === null)
+  const [refreshing, setRefreshing] = useState(true)
+  const [hasCatalog, setHasCatalog] = useState(initialCatalog !== null)
   const [error, setError] = useState("")
   const [searchQuery, setSearchQuery] = useState(previousView?.searchQuery ?? "")
   const [selectedType, setSelectedType] = useState<ProductType | null>(() => {
@@ -83,21 +86,16 @@ export function HomePage() {
   }, [entryKey, loading])
 
   const loadProducts = useCallback(async (isActive: () => boolean = () => true) => {
+    if (isActive()) { setRefreshing(true); setError("") }
     try {
       const result = await getListedProducts()
-      if (isActive()) setProducts(result)
-    } catch (err) {
-      if (isActive()) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : t("Failed to load products. Please try again.", "读取商品失败，请稍后重试。")
-        )
-      }
+      if (isActive()) { setProducts(result); setHasCatalog(true) }
+    } catch {
+      if (isActive()) setError("catalog")
     } finally {
-      if (isActive()) setLoading(false)
+      if (isActive()) { setLoading(false); setRefreshing(false) }
     }
-  }, [t])
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -214,7 +212,7 @@ export function HomePage() {
               >
                 <span className="font-medium">{t(category.en, category.zh)}</span>
                 <span className="mt-2 block text-xs text-zinc-500">
-                  {loading ? t("Loading…", "加载中…") : t(`${count} listed`, `${count} 件在售`)}
+                  {loading ? t("Loading…", "加载中…") : !hasCatalog ? "—" : t(`${count} listed`, `${count} 件在售`)}
                 </span>
               </button>
             )
@@ -240,18 +238,19 @@ export function HomePage() {
           )}
         </div>
 
-        {loading && <p className="text-sm text-zinc-400">{t("Loading products…", "正在加载商品…")}</p>}
+        {loading && <div role="status" aria-label={t("Loading products…", "正在加载商品…")} className="space-y-2 rounded-2xl border border-white/10 p-4">{Array.from({length: 4}, (_, i) => <div key={i} aria-hidden="true" className="h-12 animate-pulse rounded-lg bg-white/[0.05] motion-reduce:animate-none" />)}</div>}
+        {!loading && refreshing && <p role="status" className="mb-3 text-xs text-zinc-500">{t("Updating listings…", "正在更新在售商品…")}</p>}
 
         {!loading && error && (
           <div className="rounded-2xl border border-red-500/30 p-5">
-            <p className="text-sm text-red-300">{error}</p>
-            <button type="button" onClick={() => { setLoading(true); setError(""); void loadProducts() }} className="mt-4 rounded-full border border-white/20 px-4 py-2 text-sm text-white">
+            <p className="text-sm text-red-300">{hasCatalog ? t("Unable to refresh listings. Showing the last loaded catalog.", "暂时无法更新，当前显示上次读取的商品。") : t("Failed to load products. Please try again.", "读取商品失败，请稍后重试。")}</p>
+            <button type="button" disabled={refreshing} onClick={() => { if (!hasCatalog) setLoading(true); void loadProducts() }} className="mt-4 rounded-full border border-white/20 px-4 py-2 text-sm text-white">
               {t("Retry", "重试")}
             </button>
           </div>
         )}
 
-        {!loading && !error && (
+        {!loading && hasCatalog && (
           <div className={selectedType === "gift" ? "grid min-w-0 max-w-full gap-5 lg:grid-cols-[230px_minmax(0,1fr)]" : "block"}>
             {selectedType === "gift" && (
               <aside className="h-fit rounded-2xl border border-white/10 bg-white/[0.025] p-4">
