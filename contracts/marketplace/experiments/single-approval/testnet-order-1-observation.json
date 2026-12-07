@@ -37,5 +37,17 @@
   "masterchainFinalityVerified": false,
   "actionListPreimageVerified": false,
   "maySign": false,
-  "mayBroadcast": false
+  "mayBroadcast": false,
+  "masterchainCandidates": [
+    {
+      "seqno": 102772769,
+      "rootHash": "4e8bc0f5c5b17d4b4ce6bde1ced0b3c814a936f10997328cfdc2d6c2aa33ec28",
+      "fileHash": "9aad4ff006518305f6f115d1ff28d8beba2db26db0ee5675e6857f02a5097549"
+    },
+    {
+      "seqno": 102772768,
+      "rootHash": "91a1eb467d6cdce9866d88f72ace8ffea8be2bb5e6642752045fae1b99d7450f",
+      "fileHash": "20d0f8a615cdf587f12f8b81fc6b3905ac3299c153fa6d339f6f81bfd191fcf7"
+    }
+  ]
 }

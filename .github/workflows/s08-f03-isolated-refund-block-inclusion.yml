@@ -213,7 +213,7 @@ jobs:
   verify-v4-existing-order:
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -263,6 +263,10 @@ jobs:
           const predecessor=inspectRefundDispatchPrestate(b,{...o.dispatch,shardBlock:o.shardBlock});
           console.log(JSON.stringify({networkGlobalId:-3,marketplace:o.marketplace,vault:o.vault,orderId:o.orderId,refund,predecessor,masterchainFinalityVerified:false,actionListPreimageVerified:false,maySign:false,mayBroadcast:false},null,2));
           JS
+      - name: Authenticate V4 refund and prepare unsigned settlement review using existing proof modules
+        run: |
+          set -euo pipefail
+          node contracts/marketplace/scripts/v4-testnet-settlement-evidence.mjs "$PWD/lite-client" "$PWD/testnet.json" "$PWD/evidence/v4/refund-shard.boc" "$PWD/evidence/v4/review" | tee evidence/v4/settlement-review.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
