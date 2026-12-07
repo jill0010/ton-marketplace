@@ -236,7 +236,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
         }));
       } catch (cause) {
         if (cause instanceof Error && cause.name === "UserRejectsError" && requestId === publishRequestRef.current) {
-          currentListing(pending, requestId);
+          currentListing(pending, requestId, true);
           persistPendingListing(null, pending);
           setListingMessage("");
           setPublishError(t("Transaction cancelled. You can sell again.", "交易已取消，可以重新出售。"));
@@ -275,8 +275,8 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
     }
   }
 
-  function currentListing(pending: PendingListing, requestId: number) {
-    if (stopRequestedRef.current || requestId !== publishRequestRef.current ||
+  function currentListing(pending: PendingListing, requestId: number, recordWalletResult = false) {
+    if ((!recordWalletResult && stopRequestedRef.current) || requestId !== publishRequestRef.current ||
         tonConnectUI.wallet?.account.address !== pending.sellerWallet ||
         tonConnectUI.wallet?.account.chain !== "-239" ||
         !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
@@ -383,7 +383,7 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
             }));
           } catch (cause) {
             if (cause instanceof Error && cause.name === "UserRejectsError") {
-              currentListing(pending, requestId);
+              currentListing(pending, requestId, true);
               pending = { ...pending, transferAttemptedAt: undefined, transferAcknowledgedAt: undefined };
               persistPendingListing(pending);
               setRetryCustodyAvailable(true);
@@ -392,9 +392,11 @@ export function useNftListing(onComplete: () => void | Promise<void>) {
             }
             throw new Error(t("Wallet confirmation is uncertain. Check the same listing again before any retry.", "钱包确认结果暂不明确，请先重新查询此商品状态。"));
           } finally { if (requestId === publishRequestRef.current) setWalletConfirmation(false); }
-          currentListing(pending, requestId);
+          // Preserve positive wallet acknowledgement even if the user hid the dialog.
+          currentListing(pending, requestId, true);
           pending = { ...pending, transferAcknowledgedAt: Date.now() };
           persistPendingListing(pending);
+          currentListing(pending, requestId);
           attempt = -1;
         }
         setRegistrationStatus(t("Waiting for NFT custody confirmation…", "正在等待链上确认，请保持页面打开……"));
