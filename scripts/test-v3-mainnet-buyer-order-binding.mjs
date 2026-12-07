@@ -50,7 +50,9 @@ test("S09 real purchase acceptance only enables product #1 with explicit settlem
  assert.match(readOnly,/release_scope:checkoutAllowed \? "public"/);
  assert.match(page,/release\.release_scope === "s09_single_order"/);
  assert.match(page,/request\.messages\[0\]\.amount !== "210000000"/);
- assert.match(page,/v3MainnetAcceptanceOnly/);
+ assert.match(page,/data\.release_scope === "s09_single_order" && chainProductId === "1"/);
+ assert.match(page,/const enabled = acceptanceOnly \|\| publicRelease/);
+ assert.match(page,/setV3MainnetCheckoutEnabled\(enabled\)/);
 });
 
 test("S09 buyer order monitoring survives refresh and awaits chain indexing without paying again",()=>{
@@ -109,12 +111,14 @@ test("S09 sold V3 listings retain order details but cannot be purchased again",(
  assert.match(service,/status: item\.status as "listed" \| "sold"/);
  assert.match(productType,/status: "listed" \| "sold"/);
  assert.match(page,/product\.status !== "listed" \|\| product\.deliveryMode !== "escrow"/);
- assert.match(page,/product\.status !== "listed" \|\| !v3MainnetCheckoutEnabled/);
+ assert.match(page,/product\.status==="listed" && \(isSeller \?/);
  assert.match(page,/Sold — new purchases are closed/);
  assert.match(page,/if \(v3MainnetQuoteBusy \|\| !product \|\| product\.status !== "listed"\) return/);
- assert.match(page,/disabled=\{product\.status !== "listed" \|\| v3MainnetQuoteBusy\}/);
- assert.match(page,/Sold — checkout closed/);
- assert.match(page,/onClick=\{\(\) => void readV3MainnetOrderStatus\(\)\}/);
+ assert.match(page,/onClick=\{\(\)=>void submitV3MainnetPurchase\(\)\} disabled=\{!v3MainnetCheckoutEnabled\|\|v3MainnetQuoteBusy\|\|v3MainnetOrderWatching\}/);
+ assert.match(page,/if \(product\.status === "sold" && !isSeller\) void v3MainnetRefresh\.current\(\)/);
+ assert.match(page,/\{!isSeller && v3MainnetOrderPhase && \(/);
+ assert.match(page,/setV3MainnetOrderPhase\(fullyFinalized \? "completed"/);
+ assert.doesNotMatch(page,/onClick=\{\(\) => void readV3MainnetOrderStatus\(\)\}/);
 });
 
 
@@ -135,7 +139,7 @@ test("S09 buyer order progress never presents another wallet's order as verified
 });
 
 test("S09 buyer monitoring does not restart on unrelated product-object refreshes",()=>{
- assert.match(page,/\[id, product\?\.id, walletAddress, tonConnectUI\.wallet\?\.account\.chain\]/);
+ assert.match(page,/\[id, product\?\.id, product\?\.status, walletAddress, tonConnectUI\.wallet\?\.account\.chain, isSeller\]/);
  assert.match(page,/setV3MainnetOrderWatching\(!completed\)/);
  assert.match(page,/never\s*\n\s*\/\/ clears the durable payment-attempt lock/);
 });

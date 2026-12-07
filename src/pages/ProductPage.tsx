@@ -1296,14 +1296,18 @@ export function ProductPage() {
     const key = pendingMainnetPurchaseKey()
     if (!key) return
     try {
-      if (window.localStorage.getItem(key) === null) return
+      if (window.localStorage.getItem(key) === null) {
+        // Sold listings remain readable by the original buyer on another device.
+        if (product.status === "sold" && !isSeller) void v3MainnetRefresh.current()
+        return
+      }
       setV3MainnetOrderWatching(true)
       setV3MainnetOrderPhase("waiting")
       void v3MainnetRefresh.current()
     } catch {
       // Storage is optional, not payment authorization.
     }
-  }, [id, product?.id, walletAddress, tonConnectUI.wallet?.account.chain])
+  }, [id, product?.id, product?.status, walletAddress, tonConnectUI.wallet?.account.chain, isSeller])
   useEffect(() => {
     if (!v3MainnetOrderWatching) return
     const poll = window.setInterval(() => {
@@ -1675,7 +1679,7 @@ export function ProductPage() {
               "页面打开期间，订单状态每 15 秒自动刷新。"
             )}</p>
           )}
-          {!isSeller && v3MainnetOrderWatching && v3MainnetOrderPhase && (
+          {!isSeller && v3MainnetOrderPhase && (
             <div aria-label="Mainnet order progress" className="rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <p className="mb-2 text-xs font-medium text-zinc-200">{t("Purchase progress (read only)", "购买进度（只读）")}</p>
               <ol className="space-y-2 text-xs text-zinc-300">
@@ -1702,7 +1706,7 @@ export function ProductPage() {
               )}
             </div>
           )}
-          {!isSeller && v3MainnetOrderWatching && v3MainnetOrderMessage && (
+          {!isSeller && (v3MainnetOrderWatching || v3MainnetOrderPhase) && v3MainnetOrderMessage && (
             <p role="status" className="break-all rounded-xl bg-white/[0.05] p-3 text-xs leading-5 text-zinc-300">
               {v3MainnetOrderMessage}
             </p>
