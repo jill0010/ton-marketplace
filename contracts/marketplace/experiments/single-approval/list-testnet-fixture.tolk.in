@@ -22,10 +22,15 @@ fun main() {
     val collection = env<address>("V4_TESTNET_FIXTURE_COLLECTION");
     val index = env<int>("V4_TESTNET_FIXTURE_INDEX");
     assert (marketAddress != null && escrowAddress != null && verifier != null && coordinator != null && expectedSeller != null && nft != null && collection != null && index != null && index! >= 0) throw 976;
+    assert (nft! == parseAddress("0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764") && collection! == parseAddress("0:010fe0bc01673c3e796bb19620f9a0d6ac1dcc86c0747ad5c8f7528eea566cdc") && index! == 1 && expectedSeller! == parseAddress("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0")) throw 976;
+    assert ((env<int>("V4_F03_RUN_ATTEMPT") ?? 0) == 1 && (env<int>("V4_F03_RUN_ID") ?? 0) > 0) throw 975;
+    val stage = env<int>("V4_TESTNET_LISTING_STAGE");
+    assert (stage != null && stage! >= 1 && stage! <= 4) throw 975;
     val marketplace = MarketplaceV2 {address: marketAddress!};
     val escrow = NFTEscrowV2 {address: escrowAddress!};
     assert (marketplace.ownerV2() == escrow.owner() && marketplace.escrowConfiguredV2() && marketplace.escrowV2() == escrow.address && escrow.marketplace() == marketplace.address) throw 977;
-    assert (marketplace.treasuryConfiguredV2()) throw 977;
+    assert (marketplace.ownerV2() == parseAddress("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu") && marketplace.treasuryConfiguredV2() && marketplace.treasuryV2() == expectedSeller!) throw 977;
+    assert (marketplace.nextProductIdV2() == 1 && marketplace.nextQueryIdV2() == 20261207 && net.runGetMethod<uint64>(marketplace.address, "nextOrderIdV3") == 1) throw 978;
     assert (net.runGetMethod<bool>(marketplace.address, "marketplaceReserveCoordinatorConfiguredV3")) throw 977;
     assert (net.runGetMethod<address>(marketplace.address, "marketplaceReserveCoordinatorV3") == coordinator!) throw 977;
     assert (net.runGetMethod<address>(coordinator!, "reserveCoordinatorVerifierV3") == verifier!) throw 977;
@@ -35,10 +40,29 @@ fun main() {
     val cfg = beginCell().storeUint(index!, 256).storeAddress(collection!).endCell();
     val state: ContractState = {code, data: beginCell().storeRef(cfg).storeUint(0, 1).endCell()};
     assert (AutoDeployAddress {workchain: 0, stateInit: state}.calculateAddress() == nft!) throw 979;
-    assert (net.runGetMethod<bool>(escrow.address, "singleApprovalCollectionReadyV4", [collection!, 3, code.hash()])) throw 979;
     val before = net.runGetMethod<tuple>(nft!, "get_nft_data");
     assert ((before.get(0) as int) == -1 && (before.get(1) as int) == index! && (before.get(2) as address) == collection! && (before.get(3) as address) == expectedSeller!) throw 978;
     assert (marketplace.assetProductIdV2(nft!) == null && escrow.assetEscrowIdV2(nft!) == null) throw 978;
+    // Stages 1-3 are administrator-only setup, never a seller transfer.
+    // The calling workflow independently verifies the collection storage
+    // before and after each setup stage.
+    if (stage! < 4) {
+        val admin = scripts.wallet("deployer");
+        assert (admin.address == marketplace.ownerV2()) throw 976;
+        if (stage! == 1) {
+            val tx = escrow.sendSetCollectionStatusV2(admin.address, collection!, 2, {value: grams("0.05")});
+            tx.waitForTrace();
+        } else if (stage! == 2) {
+            val tx = escrow.sendSetCollectionItemCodeV2(admin.address, collection!, 3, code, {value: grams("0.05")});
+            tx.waitForTrace();
+        } else {
+            val tx = escrow.sendSetCollectionStatusV2(admin.address, collection!, 1, {value: grams("0.05")});
+            tx.waitForTrace();
+        }
+        println("V4_COLLECTION_STAGE_SUBMITTED: {}", stage!);
+        return;
+    }
+    assert (net.runGetMethod<bool>(escrow.address, "singleApprovalCollectionReadyV4", [collection!, 3, code.hash()])) throw 979;
     val seller = scripts.wallet("seller");
     assert (seller.address == expectedSeller!) throw 976;
     val queryId = env<int>("V4_TESTNET_TRANSFER_QUERY");

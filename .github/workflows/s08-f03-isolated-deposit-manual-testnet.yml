@@ -2,8 +2,19 @@ name: S08 F03 Isolated NFT Deposit (Manual Testnet Step 5)
 on:
   workflow_dispatch:
     inputs:
+      candidate_version:
+        description: 'V4 single-approval testnet listing or historical V3 deposit'
+        type: choice
+        options: [v4, v3]
+        default: v4
+        required: true
+      approve_v4_collection_setup:
+        description: 'V4 only: authorize three Testnet collection setup transactions (0.05 TON each) before the one seller NFT transfer.'
+        type: boolean
+        default: false
+        required: true
       approve_one_nft_deposit:
-        description: 'Authorize ONE TESTNET NFT ownership transfer to the pinned Escrow, product 1, query 20261203, attached 0.2 TON.'
+        description: 'Authorize ONE TESTNET NFT ownership transfer to the pinned Escrow: V4 attaches 0.4 Testnet TON, historical V3 attaches 0.2 Testnet TON.'
         required: true
         type: boolean
         default: false
@@ -24,7 +35,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   one-shot-testnet-deposit:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' && github.run_attempt == 1 && inputs.approve_one_nft_deposit == true && inputs.acknowledge_no_retry == true && inputs.confirm_no_purchase_or_mainnet == true }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version == 'v3' && github.ref == 'refs/heads/feature/reserve-refund-v3-audit' && github.run_attempt == 1 && inputs.approve_one_nft_deposit == true && inputs.acknowledge_no_retry == true && inputs.confirm_no_purchase_or_mainnet == true }}
     environment: testnet
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -112,3 +123,159 @@ jobs:
           rm -f wallets.toml
           echo 'F03 Step 5: independent TESTNET NFT deposit only, no automatic funded retry.' >> "$GITHUB_STEP_SUMMARY"
           echo 'No purchase, settlement or mainnet authorized. S09 NO_GO.' >> "$GITHUB_STEP_SUMMARY"
+
+  list-v4-testnet-only:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version == 'v4' && inputs.approve_v4_collection_setup == true && inputs.approve_one_nft_deposit == true && inputs.acknowledge_no_retry == true && inputs.confirm_no_purchase_or_mainnet == true && github.run_attempt == 1 && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    environment: testnet
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    env:
+      DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+      V3_TESTNET_DEPLOYER_ADDRESS: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+      PLATFORM_TREASURY_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+      V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
+      V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
+      V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
+      V4_TESTNET_CANDIDATE_NONCE: '20261207'
+      V4_F03_NETWORK_GLOBAL_ID: '-3'
+      V4_F03_TESTED_VAULT_CODE_HASH: 'edf1c426c03e4941e7be7632ca0c0f9b2cebe8fbc8d2b11a533886b4babafc4f'
+      V4_TESTNET_LISTING_APPROVED: 'true'
+      V4_TESTNET_SELLER_ADDRESS: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+      V4_TESTNET_FIXTURE_NFT: '0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764'
+      V4_TESTNET_FIXTURE_COLLECTION: '0:010fe0bc01673c3e796bb19620f9a0d6ac1dcc86c0747ad5c8f7528eea566cdc'
+      V4_TESTNET_FIXTURE_INDEX: '1'
+      V4_TESTNET_TRANSFER_QUERY: '2026120701'
+      SELLER_MNEMONIC: ${{ secrets.TESTNET_SELLER_MNEMONIC }}
+      V4_TESTNET_BROADCAST_SAFETY_ACCEPTED: 'true'
+      V4_F03_RUN_ID: ${{ github.run_id }}
+      V4_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
+      V4_PINNED_MARKETPLACE_ADDRESS: 'kQAGjU9Ph1ab1YRNRmu-ZTCIX40n_YPe8usswef6mhzFce55'
+      V4_PINNED_ESCROW_ADDRESS: 'kQAwqV4Sz2aQDF7hReUqZLDdkYxvgfQTqJRE-90N2cWEdMy6'
+      V4_PINNED_VERIFIER_ADDRESS: 'kQA5HMEbWHAE5p8BDdu8cRjgO0dYtqiIOIUtOXpF7pLHFXGp'
+      V4_PINNED_COORDINATOR_ADDRESS: 'kQBRGeMBkaTFP3qcJbufaxg840Gzo2ej0AwtaIihwZV2Ot1V'
+
+    steps:
+      - name: Checkout pinned branch without persisted credentials
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Enforce one-shot execution and require only Testnet wallet secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_REF" = 'refs/heads/main'
+          test "$V4_F03_NETWORK_GLOBAL_ID" = '-3'
+          test "$V4_TESTNET_CANDIDATE_NONCE" = '20261207'
+          test -n "$DEPLOYER_MNEMONIC" || { echo "::error::TESTNET_DEPLOYER_MNEMONIC missing"; exit 1; }
+          test -n "$TONCENTER_API_KEY" || { echo "::error::TONCENTER_TESTNET_API_KEY missing"; exit 1; }
+          test -n "$SELLER_MNEMONIC" || { echo "::error::Missing Testnet seller wallet"; exit 1; }
+          echo 'V4 testnet collection setup and one seller NFT transfer approved.'
+
+      - name: Install locked verification dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+
+      - name: Setup Acton
+        uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
+
+      - name: Build isolated V4 candidate from the current commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          acton build
+          CANDIDATE="$(mktemp -d)"
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE"
+          cd "$CANDIDATE"
+          acton build
+          acton test --backtrace full
+          echo "V4_CANDIDATE_DIR=$CANDIDATE" >> "$GITHUB_ENV"
+
+      - name: Derive exact StateInit addresses and code hashes, no wallet
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$V4_CANDIDATE_DIR"
+          acton script scripts/v4-stateinit-offline.tolk > "$RUNNER_TEMP/f03-offline.log" 2>&1
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          log=Path(os.environ['RUNNER_TEMP']+'/f03-offline.log').read_text()
+          known={
+            'MARKETPLACE':os.environ['V4_PINNED_MARKETPLACE_ADDRESS'],
+            'ESCROW':os.environ['V4_PINNED_ESCROW_ADDRESS'],
+            'VERIFIER':os.environ['V4_PINNED_VERIFIER_ADDRESS'],
+            'COORDINATOR':os.environ['V4_PINNED_COORDINATOR_ADDRESS'],
+          }
+          with open(os.environ['GITHUB_ENV'],'a') as env:
+            for role,address in known.items():
+              match=re.findall(r'^V4_TESTNET_'+role+r'_ADDRESS:\s*(\S+)', log, re.M)
+              assert len(match)==1 and match[0]==address, 'StateInit address mismatch: '+role
+              hashes=re.findall(r'^V4_TESTNET_'+role+r'_CODE_HASH:\s*(\S+)',log,re.M)
+              assert len(hashes)==1, 'Missing candidate code hash: '+role
+              env.write('V4_EXPECTED_'+role+'_CODE_HASH='+hashes[0]+'\n')
+          expected=int(os.environ['V4_F03_TESTED_VAULT_CODE_HASH'],16)
+          actual=re.findall(r'^V4_TESTNET_VAULT_CODE_HASH:\s*(\S+)',log,re.M)
+          assert len(actual)==1, 'Missing compiled Vault code hash in offline derivation'
+          actual_hash=int(actual[0],0)
+          print('V4_TESTNET_VAULT_CODE_HASH_ACTUAL: '+format(actual_hash,'064x'))
+          assert actual_hash==expected, 'Vault code diverged from successfully tested build'
+          assert 'V4_TESTNET_THRESHOLD: 3' in log and 'V4_TESTNET_RELEASE_GATE: NO_GO' in log
+          print('PASS: pinned addresses and code hashes from fresh offline StateInit derivation.')
+          PY
+
+      - name: Verify deployed candidate and first collection stage
+        run: |
+          node scripts/v4-testnet-deployment-preflight.mjs coordinator after
+          node scripts/v4-testnet-collection-preflight.mjs 1
+
+      - name: Configure fixture collection then perform exactly one seller NFT transfer
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$V4_CANDIDATE_DIR"
+          umask 077
+          cat > wallets.toml <<'WALLETS'
+          [wallets.deployer]
+          kind = "v5r1"
+          workchain = 0
+          keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
+          [wallets.seller]
+          kind = "v5r1"
+          workchain = 0
+          keys = { mnemonic-env = "SELLER_MNEMONIC" }
+          WALLETS
+          trap 'rm -f wallets.toml' EXIT
+          for stage in 1 2 3 4; do
+            node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-deployment-preflight.mjs" coordinator after
+            node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-collection-preflight.mjs" "$stage"
+            export V4_TESTNET_LISTING_STAGE="$stage"
+            if ! acton script scripts/v4-list-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-list-$stage.log" 2>&1; then
+              echo "::error::V4 listing stage $stage uncertain; STOP. Read-only recovery only, no retry."
+              exit 1
+            fi
+            if [ "$stage" -lt 4 ]; then
+              grep -Fq "V4_COLLECTION_STAGE_SUBMITTED: $stage" "$RUNNER_TEMP/v4-list-$stage.log"
+              verified=false
+              for poll in 1 2 3 4 5 6 7 8; do
+                if node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/v4-testnet-collection-preflight.mjs" "$((stage+1))"; then verified=true; break; fi
+                sleep 5
+              done
+              test "$verified" = true
+            else
+              grep -Fq 'V4_TESTNET_SINGLE_TRANSFER_CONFIRMED: 1' "$RUNNER_TEMP/v4-list-$stage.log"
+              grep -Fq 'V4_TESTNET_ESCROW_ID: 1' "$RUNNER_TEMP/v4-list-$stage.log"
+              grep -E '^V4_TESTNET_(SINGLE_TRANSFER_CONFIRMED|ESCROW_ID|MAINNET_RELEASE):' "$RUNNER_TEMP/v4-list-$stage.log"
+            fi
+          done
+          echo 'V4 testnet fixture listed with one seller transfer. No purchase or mainnet.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Clean temporary testnet wallet configuration
+        if: always()
+        run: |
+          if [ -n "${V4_CANDIDATE_DIR:-}" ]; then rm -f "$V4_CANDIDATE_DIR/wallets.toml"; fi
