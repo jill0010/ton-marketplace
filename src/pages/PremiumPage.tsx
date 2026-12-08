@@ -824,7 +824,7 @@ export function PremiumPage() {
       }
       if (order?.success !== true || typeof order.orderId !== "string" ||
           typeof order.paymentAddress !== "string" || typeof order.amountNano !== "string" ||
-          typeof order.memo !== "string" || order.amount !== gramForUsdt(selected.marketUsd).toFixed(2) ||
+          typeof order.memo !== "string" || Number(order.amount) !== gramForUsdt(selected.marketUsd) ||
           !/^\d+$/.test(order.amountNano) || BigInt(order.amountNano) !== BigInt(Math.round(gramForUsdt(selected.marketUsd)*100)) * 10000000n) {
         throw new Error(typeof order?.error === "string" ? order.error : "Invalid GRAM order response")
       }
