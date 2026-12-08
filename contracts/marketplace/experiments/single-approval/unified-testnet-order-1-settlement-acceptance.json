@@ -1,0 +1,30 @@
+{
+  "networkGlobalId": -3,
+  "marketplace": "0:bf7eec7551c9b38d5e0be7c817de0090b852b65ce03cf0065e6fe0298cfdeb82",
+  "vault": "0:b2282fa3cf29d59da5f954a85cf4126dc106433a50cf0f4d9b59f41e6d9ba954",
+  "orderId": "1",
+  "productId": "1",
+  "purchaseRun": 47996969805,
+  "workerCommit": "80a0a7673ca191051567e1e439bb5395e4866d1e",
+  "workerCI": 48000941856,
+  "firstStatementHash": "e283d2dbfd51efedfc1d9fc8c41b562c0f0428a98edfa6ddc3fbbec593c72c6f",
+  "firstStatementRejectedBeforeSubmission": "Settlement validity insufficient before submission",
+  "statementHash": "d18bcd612c144e23a79cbf92744e5deda9990c8337b59a58ad29b86de7efd8ae",
+  "signatureIndicesReportedByOperator": [
+    2,
+    1,
+    0
+  ],
+  "quorumVerifiedReportedByOperator": true,
+  "settlementConfirmedReportedByOperator": true,
+  "duplicateSubmissionBlockedReportedByOperator": true,
+  "inferredGuardedPostflight": {
+    "status": 3,
+    "paidNano": "200000000",
+    "inFlightNano": "0"
+  },
+  "source": "Operator-provided VPS journal 2026-12-08: all 3 signatures, verified quorum, confirmed TESTNET settlement, repeated order lock. Final status values inferred from guarded submission script, not separately downloaded chain receipt.",
+  "testnetSignedAnchorTradeAcceptance": true,
+  "independentSettlementTransactionReceiptArchived": false,
+  "mainnetReleaseApproved": false
+}

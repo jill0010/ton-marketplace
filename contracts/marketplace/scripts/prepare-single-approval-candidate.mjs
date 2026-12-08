@@ -12,7 +12,8 @@ const productionDeploy=process.argv[3]==="--production-deploy";
 const productionCandidate=process.argv[3]==="--production-candidate"||productionDeploy;
 const unifiedDeployment=process.argv[3]==="--unified-testnet-deploy";
 const unifiedOffline=process.argv[3]==="--unified-testnet-offline"||unifiedDeployment;
-const unifiedPreview=process.argv[3]==="--unified-preview"||unifiedOffline;
+const unifiedMainnetOffline=process.argv[3]==="--unified-mainnet-offline";
+const unifiedPreview=process.argv[3]==="--unified-preview"||unifiedOffline||unifiedMainnetOffline;
 const recoveryPreview=process.argv[3]==="--recovery-preview"||productionCandidate||unifiedPreview;
 if(process.argv.length>4||(process.argv.length===4&&!recoveryPreview))throw Error("Unknown candidate mode");
 if(!process.argv[2]||!existsSync(dest)||readdirSync(dest).length!==0||realpathSync(dest).startsWith(realpathSync(root)+sep)||realpathSync(dest)===realpathSync(root))throw Error("Provide an empty directory outside the contract project");
@@ -175,7 +176,21 @@ if(unifiedPreview){
  integrateSalePolicy(dest);
  integrateInitialSaleTerms(dest);
  integrateSignedQuotes(dest);
- if(unifiedOffline){
+ if(unifiedMainnetOffline){
+  // The signed-quote network is encoded explicitly in StateInit. No wallet
+  // or executable deployment program is emitted by this mode.
+  let offline=read("scripts/s08-f04-stateinit-offline.tolk");
+  offline=replace(offline,"payoutStorage: MarketplaceV2PayoutStorage {","payoutStorage: SingleApprovalPayoutStorageV4 {");
+  offline=replace(offline,"payouts: [], payoutQueryToOperation: [],","payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [], listingTermsV4: [], priceOracleV4: null, tonRateMicrosV4: 0, rateObservedAtV4: 0, rateExpiresAtV4: 0, quotePublicKeyV4: 0, quoteNetworkV4: -239,");
+  offline=replace(offline,"        escrowConfigured: false,\n        nextProductId: 1,","        escrowConfigured: false,\n        feeBpsV4: 300,\n        purchasePausedV4: false,\n        nextProductId: 1,");
+  offline=replace(offline,"collections: [], collectionItemCodes: [],","collections: [], collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [], intakePausedV4: false,");
+  offline=replace(offline,"nonce! > 0 && nonce! < 9223372036854775807","nonce! == 2026120803");
+  offline=offline.replaceAll("V3_MAINNET_DEPLOYER_ADDRESS","UNIFIED_V4_MAINNET_DEPLOYER_ADDRESS").replaceAll("V3_MAINNET_DEPLOYMENT_NONCE","UNIFIED_V4_MAINNET_DEPLOYMENT_NONCE").replaceAll("F04_","UNIFIED_V4_MAINNET_").replaceAll("S09_","UNIFIED_V4_MAINNET_");
+  mkdirSync(join(dest,"scripts"));
+  write("scripts/unified-v4-mainnet-stateinit-offline.tolk",offline);
+  write("scripts/unified-v4-mainnet-code-hashes.tolk",read("scripts/s08-f04-code-hashes.tolk").replaceAll("F04_","UNIFIED_V4_MAINNET_"));
+  console.log("Unified V4 MAINNET offline topology only; no executable deploy or bind script emitted.");
+ }else if(unifiedOffline){
   // New immutable testnet topology, based on the final merged storage.
   // Only the no-wallet StateInit program is emitted, never the old
   // deployment/binding/listing/purchase programs or their pinned manifests.

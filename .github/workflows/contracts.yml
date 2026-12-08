@@ -371,6 +371,72 @@ jobs:
           cat manifest-1.txt
           { echo '## Unified V4 Testnet topology (offline only)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120802'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Derive unified V4 Mainnet topology from accepted code (offline only)
+        if: github.ref == 'refs/heads/feature/v4-unified'
+        shell: bash
+        env:
+          UNIFIED_V4_MAINNET_DEPLOYER_ADDRESS: 'UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-'
+          PLATFORM_TREASURY_ADDRESS: 'UQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD17vC'
+          V3_VALIDATOR_0_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_0_PUBLIC_KEY }}
+          V3_VALIDATOR_1_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_1_PUBLIC_KEY }}
+          V3_VALIDATOR_2_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_2_PUBLIC_KEY }}
+          UNIFIED_V4_MAINNET_DEPLOYMENT_NONCE: '2026120803'
+        run: |
+          set -euo pipefail
+          CANDIDATE="$(mktemp -d)"
+          trap 'rm -rf "$CANDIDATE"' EXIT
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --unified-mainnet-offline
+          cd "$CANDIDATE"
+          test "$(find scripts -type f | wc -l)" -eq 2
+          test ! -e wallets.toml
+          acton build
+          acton test --backtrace full
+          for i in 0 1 2; do
+            key="V3_VALIDATOR_${i}_PUBLIC_KEY"
+            value="$(python3 -c 'import os,re,sys;k=os.environ[sys.argv[1]].strip();n=int(k.removeprefix("0x"),16) if re.fullmatch(r"(?:0x)?[0-9a-fA-F]{64}",k) else int(k,10);assert 3<n<2**256;print(n)' "$key")"
+            export "$key=$value"
+          done
+          for i in 1 2; do
+            acton script scripts/unified-v4-mainnet-stateinit-offline.tolk > "state-$i.log"
+            acton script scripts/unified-v4-mainnet-code-hashes.tolk > "code-$i.log"
+            grep '^UNIFIED_V4_MAINNET_' "state-$i.log" > "manifest-$i.txt"
+            grep '^UNIFIED_V4_MAINNET_' "code-$i.log" >> "manifest-$i.txt"
+          done
+          cmp manifest-1.txt manifest-2.txt
+          python3 - <<'PY'
+          import base64,binascii
+          lines=open("manifest-1.txt").read().splitlines()
+          pairs=[line.split(": ",1) for line in lines]
+          m=dict(pairs)
+          assert len(m)==len(pairs)
+          prefix="UNIFIED_V4_MAINNET_"
+          assert m[prefix+"NETWORK_GLOBAL_ID"]=="-239"
+          assert m[prefix+"THRESHOLD"]=="3"
+          assert m[prefix+"RELEASE_GATE"]=="NO_GO"
+          hashes={
+            "MARKETPLACE":43546453274877622503210712930247395435524210497410059515358328297473840879638,
+            "ESCROW":74368024799114919623452203871874306796306251703724266404376049430213246815899,
+            "VERIFIER":48554242493581306809943871609685410612388248846918929602271324865431812983630,
+            "COORDINATOR":44220659510891585772478722253445660487247566930339294759940906561629100657154,
+            "VAULT":107625309043853252011306698445185137821770107715334319494179553030855435418703
+          }
+          for role,expected in hashes.items():
+              assert int(m[prefix+role+"_CODE_HASH"])==expected, "Code differs from accepted Testnet: "+role
+          addresses=set()
+          for role in ("MARKETPLACE","ESCROW","VERIFIER","COORDINATOR"):
+              raw=base64.urlsafe_b64decode(m[prefix+role+"_ADDRESS"])
+              assert len(raw)==36 and raw[:2]==bytes([0x91,0])
+              assert binascii.crc_hqx(raw[:34],0)==int.from_bytes(raw[34:],"big")
+              assert int(m[prefix+role+"_CANONICAL_STATEINIT_HASH"])==int.from_bytes(raw[2:34],"big")
+              payload=bytes([0x11])+raw[1:34]
+              address=base64.urlsafe_b64encode(payload+binascii.crc_hqx(payload,0).to_bytes(2,"big")).decode()
+              addresses.add(address)
+              print(prefix+role+"_MAINNET_FRIENDLY: "+address)
+          assert len(addresses)==4
+          PY
+          cat manifest-1.txt
+          { echo '## Unified V4 Mainnet candidate (offline; NO_GO)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120803'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Verify isolated historical and unified V4 Testnet settlement identities
         if: github.ref == 'refs/heads/feature/v4-unified'
         run: |
