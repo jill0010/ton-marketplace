@@ -12,7 +12,8 @@ const i=roles.indexOf(role);
 if(i<0||!["before","after"].includes(phase))throw Error("Invalid stage");
 const deploy=process.env.UNIFIED_V4_TESTNET_DEPLOY_APPROVED==="true";
 const bind=process.env.UNIFIED_V4_TESTNET_BIND_APPROVED==="true";
-if(Number(deploy)+Number(bind)!==1||(!deploy&&(role!=="coordinator"||phase!=="after")))throw Error("Only one approved operation; binding/listing require all-active preflight");
+const list=process.env.UNIFIED_V4_TESTNET_LISTING_APPROVED==="true";
+if(Number(deploy)+Number(bind)+Number(list)!==1||(!deploy&&(role!=="coordinator"||phase!=="after")))throw Error("Only one approved operation; binding/listing require all-active preflight");
 if(!process.env.TONCENTER_API_KEY)throw Error("Missing testnet RPC key");
 for(const [j,name] of roles.entries()){
   if(j)await new Promise(r=>setTimeout(r,1300));

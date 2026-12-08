@@ -379,7 +379,7 @@ jobs:
           trap 'rm -rf "$CANDIDATE"' EXIT
           node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --unified-testnet-deploy
           cd "$CANDIDATE"
-          test "$(find scripts -type f | wc -l)" -eq 3
+          test "$(find scripts -type f | wc -l)" -eq 4
           acton build
           for phase in deploy bind; do
             if acton script "scripts/unified-v4-$phase-testnet.tolk" > "$phase-closed.log" 2>&1; then
@@ -387,6 +387,8 @@ jobs:
             fi
             grep -Fq '821' "$phase-closed.log" || { cat "$phase-closed.log"; exit 1; }
           done
+          if acton script scripts/unified-v4-list-testnet.tolk > list-closed.log 2>&1; then exit 1; fi
+          grep -Fq '975' list-closed.log || { cat list-closed.log; exit 1; }
 
       - name: Build and test isolated single-approval listing candidate (emulator only)
         shell: bash

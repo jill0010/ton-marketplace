@@ -205,6 +205,7 @@ if(unifiedPreview){
     script=script.replaceAll("V4_TESTNET_","UNIFIED_V4_TESTNET_").replaceAll("V4_F03_","UNIFIED_V4_F03_").replaceAll("V4_PINNED_","UNIFIED_V4_PINNED_").replaceAll("V4_3OF3_","UNIFIED_V4_3OF3_");
     write("scripts/"+name,script);
    }
+   write("scripts/unified-v4-list-testnet.tolk",read("experiments/single-approval/unified-list-testnet-fixture.tolk.in"));
   }else console.log("UNIFIED V4 testnet offline topology only; no executable deployment program emitted.");
  }else{
   console.log("UNIFIED V4 emulator only; existing deployment manifests must not be reused.");
