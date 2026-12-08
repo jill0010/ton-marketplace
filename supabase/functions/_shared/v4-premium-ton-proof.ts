@@ -74,3 +74,27 @@ export async function discoverTonInvoice(i:Invoice):Promise<string[]>{
  }
  throw Error("TON history pagination limit");
 }
+
+export async function probeTonRoute(receiver:string){
+ let stage="configuration";
+ try{
+  const providers=tonProviders();
+  stage="masterchain_and_wallet_getter";
+  const heads=await Promise.all(providers.map(async p=>{
+   const [mc,dest]=await Promise.all([request(p,"v3","masterchainInfo",{}),wallet(p,receiver)]);
+   if(mc.last?.global_id!==-239||mc.last?.workchain!==-1||!Number.isSafeInteger(mc.last.seqno)||mc.last.seqno<3)throw Error("Invalid masterchain identity");
+   return {seq:mc.last.seqno,dest};
+  }));
+  if(heads[0].dest!==heads[1].dest)throw Error("Wallet disagreement");
+  const seq=Math.min(...heads.map(x=>x.seq))-2;
+  stage="common_block_and_history";
+  const now=Math.floor(Date.now()/1000);
+  const blocks=await Promise.all(providers.map(async p=>{
+   const [b,h]=await Promise.all([request(p,"v3","blocks",{workchain:"-1",seqno:String(seq),limit:"2"}),request(p,"v3","transactions",{account:heads[0].dest,start_utime:String(now-60),end_utime:String(now),limit:"10",sort:"asc"})]);
+   if(!Array.isArray(b.blocks)||b.blocks.length!==1||b.blocks[0].global_id!==-239||b.blocks[0].seqno!==seq||!Array.isArray(h.transactions))throw Error("Invalid block or history");
+   return hash(b.blocks[0].root_hash);
+  }));
+  if(blocks[0]!==blocks[1])throw Error("Provider disagreement");
+  return {ok:true,network:"TON",token:MASTER,masterchainSeqno:seq,receiverJettonWallet:heads[0].dest,receiptVerified:false};
+ }catch{return {ok:false,network:"TON",token:MASTER,stage,receiptVerified:false}}
+}

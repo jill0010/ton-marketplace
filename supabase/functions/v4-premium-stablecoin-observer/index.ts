@@ -1,7 +1,8 @@
-import {discoverTonInvoice,verifyTonInvoice} from "../_shared/v4-premium-ton-proof.ts";
-import {discoverTronInvoice,verifyTronInvoice} from "../_shared/v4-premium-tron-proof.ts";
+import {PREMIUM_STABLECOIN_ROUTES} from "../_shared/v4-premium-stablecoin-routes.ts";
+import {discoverTonInvoice,verifyTonInvoice,probeTonRoute} from "../_shared/v4-premium-ton-proof.ts";
+import {discoverTronInvoice,verifyTronInvoice,probeTronRoute} from "../_shared/v4-premium-tron-proof.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
-import {discoverEvmInvoice,verifyEvmInvoice} from "../_shared/v4-premium-evm-proof.ts";
+import {discoverEvmInvoice,verifyEvmInvoice,probeEvmRoute} from "../_shared/v4-premium-evm-proof.ts";
 import {notifyPremiumPayment} from "../_shared/v4-premium-payment-notification.ts";
 async function equal(a:string|null,b:string|undefined){
  if(!a||!b||a.length<48||b.length<48||a.length>256||b.length>256)return false;
@@ -12,6 +13,24 @@ Deno.serve(async req=>{
  const reply=(status:number,body:Record<string,unknown>)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
  try{
   if(req.method!=="POST"||req.headers.has("origin")||!await equal(req.headers.get("x-v4-premium-observer-token"),Deno.env.get("V4_PREMIUM_OBSERVER_TOKEN")))return reply(403,{success:false});
+  // Explicit authenticated read-only probe; available only while checkout and scanner are disabled.
+  const probe=req.headers.get("x-v4-premium-preflight");
+  if(probe!==null){
+   if(Deno.env.get("V4_PREMIUM_STABLECOIN_RELEASED")==="true"||Deno.env.get("V4_PREMIUM_AUTO_SCAN_ENABLED")==="true")return reply(409,{success:false,error:"Disable release before preflight"});
+   const route=PREMIUM_STABLECOIN_ROUTES.find(r=>r.currency+"_"+r.network===probe);
+   if(!route)return reply(400,{success:false,error:"Unknown preflight route"});
+   const candidates:Record<string,{token:string;decimals:number}>={
+    USDT_ETH:{token:"0xdac17f958d2ee523a2206206994597c13d831ec7",decimals:6},
+    USDT_POL:{token:"0xc2132d05d31c914a87c6611c10748aeb04b58e8f",decimals:6},
+    USDT_BSC:{token:"0x55d398326f99059ff775485246999027b3197955",decimals:18},
+    USDC_ETH:{token:"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",decimals:6},
+    USDC_Base:{token:"0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",decimals:6},
+    USDC_POL:{token:"0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",decimals:6}
+   };
+   const candidate=candidates[probe];
+   const result=route.network==="TON"?await probeTonRoute(route.receiver):route.network==="TRX"?await probeTronRoute(route.receiver):await probeEvmRoute(route.network,route.receiver,candidate.token,candidate.decimals);
+   return reply(result.ok?200:503,{success:result.ok,route:probe,...result,readOnly:true,mayBroadcast:false});
+  }
   if(Deno.env.get("V4_PREMIUM_AUTO_SCAN_ENABLED")!=="true")return reply(503,{success:false,error:"Observer not released"});
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret)return reply(503,{success:false});

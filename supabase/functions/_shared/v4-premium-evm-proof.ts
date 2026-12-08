@@ -85,3 +85,35 @@ export async function discoverEvmInvoice(i:Invoice,cursor:string|null=null):Prom
  if(hashes.size>20)throw Error("Ambiguous discovery; manual review required");
  return {hashes:[...hashes],nextBlock:(last+1n).toString(),complete};
 }
+
+/** Read-only provider acceptance. No invoice, database mutation or transaction submission. */
+export async function probeEvmRoute(network:string,receiver:string,token:string,decimals:number){
+ let stage="configuration";
+ try{
+  const urls=endpoints(network);
+  if(!ADDRESS.test(token)||!ADDRESS.test(receiver))throw Error("Invalid route");
+  stage="chain_and_finalized";
+  const heads=await Promise.all(urls.map(async u=>{
+   const [chain,head]=await Promise.all([rpc(u,"eth_chainId",[]),rpc(u,"eth_getBlockByNumber",["finalized",false])]);
+   if(integer(chain)!==BigInt(CHAIN_IDS[network])||!HASH.test(head.hash)||integer(head.number)<=0n)throw Error("Invalid finalized head");
+   const age=Date.now()/1000-Number(integer(head.timestamp));
+   if(age< -60||age>7200)throw Error("Stale finalized head");
+   return integer(head.number);
+  }));
+  const n=heads[0]<heads[1]?heads[0]:heads[1],tag="0x"+n.toString(16);
+  stage="canonical_block_token_and_logs";
+  const target="0x"+"0".repeat(24)+receiver.slice(2).toLowerCase();
+  const results=await Promise.all(urls.map(async u=>{
+   const [block,code,d,logs,balance]=await Promise.all([
+    rpc(u,"eth_getBlockByNumber",[tag,false]),rpc(u,"eth_getCode",[token,tag]),
+    rpc(u,"eth_call",[{to:token,data:"0x313ce567"},tag]),
+    rpc(u,"eth_getLogs",[{fromBlock:tag,toBlock:tag,address:token,topics:[TRANSFER,null,target]}]),
+    rpc(u,"eth_call",[{to:token,data:"0x70a08231"+target.slice(2)},tag])
+   ]);
+   if(!HASH.test(block.hash)||integer(block.number)!==n||typeof code!=="string"||!/^0x[0-9a-f]{2,}$/i.test(code)||integer(d)!==BigInt(decimals)||!Array.isArray(logs)||!/^0x[0-9a-f]{64}$/i.test(balance))throw Error("Incompatible token interface");
+   return {blockHash:block.hash.toLowerCase(),code:code.toLowerCase(),decimals:Number(integer(d)),balance:integer(balance).toString(),logs:logs.map((l:any)=>{if(!HASH.test(l.transactionHash)||!HASH.test(l.blockHash)||l.blockHash.toLowerCase()!==block.hash.toLowerCase())throw Error("Invalid log");return l.transactionHash.toLowerCase()+":"+integer(l.logIndex).toString()}).sort()};
+  }));
+  if(JSON.stringify(results[0])!==JSON.stringify(results[1]))throw Error("Provider disagreement");
+  return {ok:true,network,token,decimals,finalizedBlock:n.toString(),receiptVerified:false};
+ }catch{return {ok:false,network,token,stage,receiptVerified:false}}
+}

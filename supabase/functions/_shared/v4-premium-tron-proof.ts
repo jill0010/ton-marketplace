@@ -77,3 +77,29 @@ export async function discoverTronInvoice(i:Invoice):Promise<string[]>{
  }
  throw Error("TRON scan pagination limit");
 }
+
+export async function probeTronRoute(receiver:string){
+ let stage="configuration";
+ try{
+  const {a,b,genesis}=tronProviders();
+  await addressHex(receiver);
+  stage="genesis_and_solidified_head";
+  const heads=await Promise.all([a,b].map(async u=>{
+   const [g,h]=await Promise.all([rpc(u,"getblockbynum",{num:0}),rpc(u,"getnowblock",{})]);
+   const n=h.block_header?.raw_data?.number,t=h.block_header?.raw_data?.timestamp;
+   if(g.blockID?.toLowerCase()!==genesis||!HASH.test(h.blockID)||!Number.isSafeInteger(n)||n<=0||!Number.isSafeInteger(t)||Date.now()-t>300000||t>Date.now()+60000)throw Error("Invalid solidified head");
+   return n;
+  }));
+  stage="common_block_and_token";
+  const n=Math.min(...heads);
+  const results=await Promise.all([a,b].map(async u=>{
+   const [block,d]=await Promise.all([rpc(u,"getblockbynum",{num:n,visible:false}),rpc(u,"triggerconstantcontract",{owner_address:receiver,contract_address:USDT,function_selector:"decimals()",parameter:"",visible:true})]);
+   if(!HASH.test(block.blockID)||block.block_header?.raw_data?.number!==n||d.result?.result!==true||!HASH.test(d.constant_result?.[0])||BigInt("0x"+d.constant_result[0])!==6n)throw Error("Invalid token or block");
+   return block.blockID.toLowerCase();
+  }));
+  if(results[0]!==results[1])throw Error("Provider disagreement");
+  stage="indexed_discovery";
+  const now=Date.now();await discoverTronInvoice({network:"TRX",currency:"USDT",receiver,token_identifier:USDT,amount_micros:"1",created_at:new Date(now-60000).toISOString(),expires_at:new Date(now).toISOString()});
+  return {ok:true,network:"TRX",token:USDT,decimals:6,solidifiedBlock:n,receiptVerified:false};
+ }catch{return {ok:false,network:"TRX",token:USDT,stage,receiptVerified:false}}
+}
