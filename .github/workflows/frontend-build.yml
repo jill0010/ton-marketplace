@@ -15,6 +15,7 @@ on:
       - "supabase/functions/v4-ads-finality/**"
       - "contracts/marketplace/scripts/v4-ads-deposit-observer*.mjs"
       - "supabase/operations/v4-ads.sql"
+      - "supabase/operations/prepare-v4-ads-install.sh"
       - "supabase/operations/v4-ads-commerce*.sql"
       - "supabase/functions/v4-negotiation/**"
       - "supabase/functions/v4-negotiation-finality/**"
@@ -182,9 +183,15 @@ jobs:
             exit 1
           fi
           docker exec "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
-          for f in supabase/operations/v4-ads.sql supabase/operations/v4-ads-commerce.sql supabase/operations/v4-ads-commerce.test.sql; do
-            docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$f"
-          done
+          bash -n supabase/operations/prepare-v4-ads-install.sh
+          bash supabase/operations/prepare-v4-ads-install.sh > "$RUNNER_TEMP/v4-ads-install.sql"
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/v4-ads-install.sql"
+          # A second installation must fail without replacing the existing ledger.
+          if docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/v4-ads-install.sql"; then
+            echo "::error::Ads installation unexpectedly accepted an existing schema"
+            exit 1
+          fi
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-commerce.test.sql
 
       - name: Verify Ads validation and Edge Function
         run: |
