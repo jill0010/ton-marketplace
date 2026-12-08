@@ -22,6 +22,7 @@ on:
       - "contracts/marketplace/deploy/systemd/ton-v4-auto-rate.*"
       - "contracts/marketplace/scripts/v4-negotiation-*.mjs"
       - "supabase/operations/v4-negotiation.sql"
+      - "supabase/operations/v4-negotiation-incentives.sql"
       - "supabase/functions/marketplace-v3-mainnet-purchase-intent/**"
       - "supabase/operations/v4-admin-controls.sql"
       - "supabase/functions/admin-product-management/**"

@@ -50,6 +50,39 @@ Deno.serve(async req=>{
    if(error)return reply({success:false,error:"控制状态已变化或操作未确认，请刷新审计记录后再操作"},409);
    return reply({success:true,revision:data});
   }
+  if(["v4-incentive-list","v4-incentive-decide","v4-incentive-report"].includes(body.action)){
+   const binding=getV4MainnetBinding();
+   if(!binding)return reply({success:false,error:"V4 正式合约尚未绑定，奖励功能未开放"},503);
+   const {Address}=await import("npm:@ton/core@0.63.1");
+   const market=Address.parse(binding.marketplace).toRawString(),treasury=Address.parse(binding.treasury).toRawString();
+   if(body.action==="v4-incentive-list"){
+    const page=body.page??0,filter=body.filter??"all",category=body.category??"all";
+    if(!Number.isSafeInteger(page)||page<0||page>10000||!["all","eligible","approved","declined","reported","other"].includes(filter)||!["all","username","number","gift"].includes(category))return reply({success:false,error:"筛选参数无效"},400);
+    let q=db.from("v4_negotiation_incentive_candidates").select("*",{count:"exact"}).eq("marketplace_raw",market).eq("treasury_raw",treasury);
+    if(category!=="all")q=q.eq("category",category);
+    if(filter==="eligible")q=q.eq("eligibility","eligible").is("decision",null);
+    if(filter==="other")q=q.neq("eligibility","eligible").is("decision",null);
+    if(filter==="approved")q=q.eq("decision","approved").is("reported_tx_hash",null);
+    if(filter==="declined")q=q.eq("decision","declined");
+    if(filter==="reported")q=q.not("reported_tx_hash","is",null);
+    const {data,error,count}=await q.order("paid_at",{ascending:false,nullsFirst:false}).order("unlock_id").range(page*30,page*30+29);
+    if(error||count===null)throw Error("Incentive records unavailable");
+    return reply({success:true,rows:data??[],count,treasury});
+   }
+   const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
+   if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")return reply({success:false,error:"请先完成管理员双因素验证"},403);
+   if(!v4MainnetReleaseReady(k=>Deno.env.get(k))||Deno.env.get("V4_NEGOTIATION_INCENTIVES_APPROVED")!=="true")return reply({success:false,error:"奖励审批功能尚未正式放行"},503);
+   if(body.action==="v4-incentive-decide"){
+    if(typeof body.unlock_id!=="string"||!UUID.test(body.unlock_id)||typeof body.reward_nano!=="string"||!/^(0|[1-9][0-9]{0,9})$/.test(body.reward_nano)||BigInt(body.reward_nano)>1000000000n||typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500||body.confirmation!==(body.reward_nano==="0"?"DECLINE":"APPROVE"))return reply({success:false,error:"奖励参数无效"},400);
+    const {data,error}=await db.rpc("v4_decide_negotiation_incentive",{p_unlock:body.unlock_id,p_marketplace:market,p_treasury:treasury,p_reward:body.reward_nano,p_reason:body.reason.trim(),p_actor:identity.user.id});
+    if(error||!data)return reply({success:false,error:"不可分配或已审核，请刷新"},409);
+    return reply({success:true,reward_id:data,transactionSubmitted:false});
+   }
+   if(typeof body.reward_id!=="string"||!UUID.test(body.reward_id)||typeof body.tx_hash!=="string"||!/^[0-9a-f]{64}$/.test(body.tx_hash)||body.confirmation!=="REPORT")return reply({success:false,error:"交易记录无效"},400);
+   const {data,error}=await db.rpc("v4_report_negotiation_incentive",{p_id:body.reward_id,p_marketplace:market,p_treasury:treasury,p_tx:body.tx_hash,p_actor:identity.user.id});
+   if(error||data!==true)return reply({success:false,error:"记录冲突或已登记，请刷新"},409);
+   return reply({success:true,verified:false,transactionSubmitted:false});
+  }
   if(body.action==="v4-negotiation-overview"){
    const filter=body.status??"all";
    if(!["all","pending","paid","review"].includes(filter))return reply({success:false,error:"无效状态"},400);

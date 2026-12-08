@@ -65,16 +65,21 @@ GRANT EXECUTE ON FUNCTION public.v4_set_negotiation_contact(uuid,text,text,text)
 -- contact edit. Preserve the exact consented snapshot for an existing intent.
 CREATE UNIQUE INDEX IF NOT EXISTS v4_negotiation_buyer_listing ON public.v4_negotiation_unlocks(product_id,buyer_raw);
 GRANT INSERT,UPDATE ON public.v4_negotiation_unlocks TO service_role;
+-- Bind the historical listing at the time the buyer prepares the service.
+-- Older rows without this evidence remain ineligible for incentive approval.
+ALTER TABLE public.v4_negotiation_unlocks ADD COLUMN IF NOT EXISTS marketplace_raw text CHECK(marketplace_raw ~ '^0:[0-9a-f]{64}$');
+ALTER TABLE public.v4_negotiation_unlocks ADD COLUMN IF NOT EXISTS chain_product_id numeric(20,0) CHECK(chain_product_id BETWEEN 1 AND 18446744073709551615);
+ALTER TABLE public.v4_negotiation_unlocks ADD COLUMN IF NOT EXISTS nft_item_raw text CHECK(nft_item_raw ~ '^0:[0-9a-f]{64}$');
 ALTER TABLE public.v4_negotiation_unlocks ADD COLUMN IF NOT EXISTS buyer_tx_hash text;
 ALTER TABLE public.v4_negotiation_unlocks ADD COLUMN IF NOT EXISTS masterchain_seqno bigint;
 CREATE OR REPLACE FUNCTION public.v4_prepare_negotiation(p_product_id uuid,p_buyer text,p_marketplace text,p_treasury text,p_contact_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
-DECLARE c public.v4_negotiation_contacts%ROWTYPE; u public.v4_negotiation_unlocks%ROWTYPE; paused_scopes text[];
+DECLARE c public.v4_negotiation_contacts%ROWTYPE; u public.v4_negotiation_unlocks%ROWTYPE; listing public.products%ROWTYPE; paused_scopes text[];
 BEGIN
  IF p_buyer !~ '^0:[0-9a-f]{64}$' OR p_treasury !~ '^0:[0-9a-f]{64}$' OR p_buyer=p_treasury THEN RAISE EXCEPTION 'invalid buyer'; END IF;
  SELECT paused INTO paused_scopes FROM public.v4_admin_controls WHERE id=1 FOR SHARE;
  IF NOT FOUND OR paused_scopes && ARRAY['all','checkout','negotiation'] THEN RAISE EXCEPTION 'negotiation paused'; END IF;
- PERFORM 1 FROM public.products WHERE id=p_product_id AND NOT ('item:'||nft_item_address=ANY(paused_scopes)) AND NOT ((CASE WHEN type::text='number' THEN 'phone_number' ELSE type::text END)=ANY(paused_scopes)) AND status='listed' AND delivery_mode='escrow'
+ SELECT * INTO listing FROM public.products WHERE id=p_product_id AND NOT ('item:'||nft_item_address=ANY(paused_scopes)) AND NOT ((CASE WHEN type::text='number' THEN 'phone_number' ELSE type::text END)=ANY(paused_scopes)) AND status='listed' AND delivery_mode='escrow'
   AND listing_kind IS DISTINCT FROM 'auction' AND marketplace_contract_address=p_marketplace
   AND seller_wallet_raw<>p_buyer AND product_metadata->>'chain_version'='v4-mainnet'
   AND ((product_metadata->>'v4_sale_expires_at')::bigint=0 OR (product_metadata->>'v4_sale_expires_at')::bigint>extract(epoch FROM now()))
@@ -83,9 +88,9 @@ BEGIN
  SELECT * INTO u FROM public.v4_negotiation_unlocks WHERE product_id=p_product_id AND buyer_raw=p_buyer;
  IF FOUND THEN RETURN jsonb_build_object('created',false,'id',u.id,'state',u.state); END IF;
  SELECT * INTO c FROM public.v4_negotiation_contacts WHERE product_id=p_product_id AND id=p_contact_id AND revoked_at IS NULL;
- IF NOT FOUND OR c.seller_raw=p_buyer THEN RAISE EXCEPTION 'consent unavailable'; END IF;
- INSERT INTO public.v4_negotiation_unlocks(product_id,contact_id,buyer_raw,network_global_id,treasury_raw,expires_at)
- VALUES(p_product_id,c.id,p_buyer,-239,p_treasury,now()+interval '5 minutes') RETURNING * INTO u;
+ IF NOT FOUND OR c.seller_raw=p_buyer OR c.seller_raw IS DISTINCT FROM listing.seller_wallet_raw OR listing.marketplace_product_id IS NULL OR listing.nft_item_address IS NULL THEN RAISE EXCEPTION 'consent unavailable'; END IF;
+ INSERT INTO public.v4_negotiation_unlocks(product_id,contact_id,buyer_raw,network_global_id,treasury_raw,expires_at,marketplace_raw,chain_product_id,nft_item_raw)
+ VALUES(p_product_id,c.id,p_buyer,-239,p_treasury,now()+interval '5 minutes',p_marketplace,listing.marketplace_product_id,listing.nft_item_address) RETURNING * INTO u;
  RETURN jsonb_build_object('created',true,'id',u.id,'state',u.state,'payment_ref',u.payment_ref,'expires_at',u.expires_at);
 END;
 $$;
