@@ -115,7 +115,7 @@ Deno.serve(async req => {
       const binding=getV4MainnetBinding();
       if(!binding)return response(origin,503,{success:false,error:"V4 observation not configured"});
       configured=Address.parse(binding.marketplace).toString({testOnly:false,bounceable:true});
-      if(!["scan","settlement_candidates","settlement_progress"].includes(String(input.mode)))
+      if(!["scan","settlement_candidates","settlement_progress","admin_reobserve"].includes(String(input.mode)))
         return response(origin,400,{success:false,error:"Invalid V4 operator mode"});
     }
     const scan = Object.keys(input).length === (v4?2:1) && input.mode === "scan";
@@ -133,9 +133,14 @@ Deno.serve(async req => {
       Object.keys(input).every(key => progressFields.includes(key) || key === "expired_statement_bocs" || (v4&&key==="chain_version")) &&
       (!hasExpiredBocs || (Array.isArray(expiredBocs) && expiredBocs.length <= 32 &&
         expiredBocs.every(value => typeof value === "string" && value.length <= 8192)));
-    const single = Object.keys(input).length === 1 && typeof input.order_id === "string" &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.order_id);
+    const v4Single=v4&&input.mode==="admin_reobserve"&&Object.keys(input).length===5&&
+      typeof input.reason==="string"&&input.reason.trim().length>=5&&input.reason.length<=500&&
+      typeof input.request_id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.request_id)&&
+      typeof input.order_id==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.order_id);
+    const single = (!v4&&Object.keys(input).length === 1 && typeof input.order_id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.order_id)) || v4Single;
     if (!scan && !discover && !single && !progress) return response(origin, 400, { success: false, error: "Invalid request" });
+    let reviewActor:string|null=null;
     if (scan || discover || progress) {
       if (origin !== "" || !await operatorTokenMatches(req.headers.get("x-v3-reconcile-token"),
           Deno.env.get(v4?"V4_MAINNET_RECONCILE_TOKEN":"V3_MAINNET_RECONCILE_TOKEN"))) {
@@ -149,6 +154,11 @@ Deno.serve(async req => {
       const { data: who, error: authError } = await auth.auth.getUser(token);
       if (authError || who.user?.id !== ADMIN_UID || who.user.is_anonymous) {
         return response(origin, 403, { success: false, error: "Administrator required" });
+      }
+      if(v4Single){
+       const {data:claims,error:claimError}=await auth.auth.getClaims(token);
+       if(claimError||claims?.claims.sub!==who.user.id||claims?.claims.aal!=="aal2")return response(origin,403,{success:false,error:"Administrator MFA required"});
+       reviewActor=who.user.id;
       }
     }
     const marketplace = Address.parse(configured).toRawString().toLowerCase();
@@ -364,7 +374,7 @@ Deno.serve(async req => {
       orders = data ?? [];
     } else {
       const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
-        .select(select).eq("id", String(input.order_id)).maybeSingle();
+        .select(select).eq("id", String(input.order_id)).eq("network_global_id",-239).eq("marketplace_raw",marketplace).maybeSingle();
       if (error) throw Error("Unable to load Mainnet order");
       if (!data || data.network_global_id !== -239 || data.marketplace_raw !== marketplace) {
         return response(origin, 404, { success: false, error: "Matching Mainnet order not found" });
@@ -372,9 +382,21 @@ Deno.serve(async req => {
       if (!["unverified", "observed", "finalized"].includes(String(data.payment_state))) {
         return response(origin, 409, { success: false, error: "Existing payment requires review" });
       }
+      if(v4Single){
+       if(!reviewActor)throw Error("Missing review actor");
+       const {error:auditError}=await admin.from("v4_admin_order_reviews").insert({request_id:input.request_id,actor:reviewActor,order_id:data.id,marketplace_raw:marketplace,reason:String(input.reason).trim()});
+       if(auditError)return response(origin,409,{success:false,error:"Review audit unavailable or duplicate request"});
+      }
       orders = [data];
     }
+    async function recordV4Scan(scanned:number,found:number,persisted:number){
+      if(!v4||!scan)return;
+      const {error}=await admin.from("v4_observer_scan_status").upsert({marketplace_raw:marketplace,last_success_at:new Date().toISOString(),scanned,found,persisted},{onConflict:"marketplace_raw"});
+      // Telemetry must not block the existing observer loop.
+      if(error)console.warn("V4 observer scan telemetry unavailable");
+    }
     if (orders.length === 0) {
+      await recordV4Scan(0,0,0);
       return response(origin, 200, { success: true, scanned: 0, found: 0, persisted: 0,
         maySign: false, mayBroadcast: false });
     }
@@ -570,6 +592,7 @@ Deno.serve(async req => {
       if (error) throw Error("Unable to advance read-only scan cursor");
     }
     }
+    await recordV4Scan(outcomes.length,outcomes.filter(o=>o.found).length,outcomes.filter(o=>o.persisted).length);
     return response(origin, 200, {
       success: true, scanned: outcomes.length,
       found: outcomes.filter(o => o.found).length,

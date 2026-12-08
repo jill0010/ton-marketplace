@@ -1,3 +1,4 @@
+import {V4OrderAdminPanel} from "../components/V4OrderAdminPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -145,6 +146,7 @@ export function MarketplaceEscrowAdminPage() {
         <button type="button" onClick={() => void loadOrders()} disabled={loading} className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">{loading ? "读取中…" : "刷新订单"}</button>
       </header>
 
+      <V4OrderAdminPanel/>
       {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-300">{error}</p>}
 
       <section className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">

@@ -90,4 +90,28 @@ CREATE TABLE IF NOT EXISTS public.v4_admin_custody_preparations (
 ALTER TABLE public.v4_admin_custody_preparations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.v4_admin_custody_preparations FROM PUBLIC,anon,authenticated,service_role;
 GRANT SELECT,INSERT ON public.v4_admin_custody_preparations TO service_role;
+-- Only authenticated administrator re-observation requests, never payment retries.
+CREATE TABLE IF NOT EXISTS public.v4_admin_order_reviews (
+ request_id uuid PRIMARY KEY,
+ actor uuid NOT NULL,
+ order_id uuid NOT NULL REFERENCES public.marketplace_v3_mainnet_orders(id) ON DELETE RESTRICT,
+ marketplace_raw text NOT NULL CHECK(marketplace_raw ~ '^0:[0-9a-f]{64}$'),
+ reason text NOT NULL CHECK(length(reason) BETWEEN 5 AND 500),
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS v4_admin_order_reviews_order_idx ON public.v4_admin_order_reviews(order_id,created_at DESC);
+ALTER TABLE public.v4_admin_order_reviews ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.v4_admin_order_reviews FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,INSERT ON public.v4_admin_order_reviews TO service_role;
+-- This is a successful scoped observation API scan, not a systemd heartbeat.
+CREATE TABLE IF NOT EXISTS public.v4_observer_scan_status (
+ marketplace_raw text PRIMARY KEY CHECK(marketplace_raw ~ '^0:[0-9a-f]{64}$'),
+ last_success_at timestamptz NOT NULL DEFAULT now(),
+ scanned integer NOT NULL CHECK(scanned BETWEEN 0 AND 5),
+ found integer NOT NULL CHECK(found BETWEEN 0 AND scanned),
+ persisted integer NOT NULL CHECK(persisted BETWEEN 0 AND found)
+);
+ALTER TABLE public.v4_observer_scan_status ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.v4_observer_scan_status FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,INSERT,UPDATE ON public.v4_observer_scan_status TO service_role;
 COMMIT;

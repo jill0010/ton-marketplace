@@ -239,7 +239,7 @@ jobs:
           deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-sale-terms.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts supabase/functions/publish-nft-product/index.ts
           deno test --config supabase/functions/deno.json supabase/functions/_shared/admin-product-management-policy.test.ts
-          deno check --config supabase/functions/deno.json supabase/functions/admin-product-management/index.ts
+          deno check --config supabase/functions/deno.json supabase/functions/admin-product-management/index.ts supabase/functions/admin-marketplace-orders/index.ts
 
       - name: V4 admin emergency policy tests and endpoint checks
         run: |

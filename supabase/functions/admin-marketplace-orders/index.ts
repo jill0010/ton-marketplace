@@ -1,3 +1,5 @@
+import {Address} from "npm:@ton/core";
+import {getV4MainnetBinding} from "../_shared/marketplace-v4-release.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78";
@@ -58,6 +60,17 @@ Deno.serve(async (req: Request) => {
     const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(requestedLimit, 200)) : 100;
 
     const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
+    if(body?.chain_version==="v4-mainnet"){
+      const binding=getV4MainnetBinding();
+      if(!binding)return reply({success:true,configured:false,orders:[],scan:null},200,origin);
+      const marketplace=Address.parse(binding.marketplace).toRawString().toLowerCase();
+      const [ordersResult,scanResult]=await Promise.all([
+       admin.from("marketplace_v3_mainnet_orders").select("id,chain_order_id,chain_product_id,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,payment_state,nft_delivery_state,reserve_state,settlement_state,payment_tx_hash,last_observed_at,created_at").eq("network_global_id",-239).eq("marketplace_raw",marketplace).order("created_at",{ascending:false}).limit(limit),
+       admin.from("v4_observer_scan_status").select("last_success_at,scanned,found,persisted").eq("marketplace_raw",marketplace).maybeSingle()
+      ]);
+      if(ordersResult.error)throw ordersResult.error;
+      return reply({success:true,configured:true,marketplace,orders:ordersResult.data??[],scan:scanResult.error?null:scanResult.data,scanAvailable:!scanResult.error,chainIsAuthoritative:false,mayBroadcast:false},200,origin);
+    }
     let orderQuery = admin.from("marketplace_orders")
       .select("id, chain_order_id, product_id, escrow_id, buyer_wallet_raw, seller_wallet_raw, treasury_wallet_raw, nft_item_raw, collection_raw, gross_nano, fee_bps, platform_fee_nano, seller_proceeds_nano, processing_reserve_nano, status, delivery_status, seller_payout_status, platform_payout_status, buyer_refund_status, payment_tx_hash, delivery_tx_hash, created_at, updated_at")
       .order("created_at", { ascending: false })
