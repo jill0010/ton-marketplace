@@ -1,3 +1,4 @@
+import { tronProviders } from "../_shared/v4-premium-tron-proof.ts";
 import QRCode from "npm:qrcode@1.5.4";
 import { findPremiumStablecoinRoute } from "../_shared/v4-premium-stablecoin-routes.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
@@ -71,6 +72,11 @@ Deno.serve(async (req: Request) => {
     if (Deno.env.get("V4_PREMIUM_STABLECOIN_RELEASED") !== "true") {
       return reply({success:false,error:"Stablecoin checkout is not released"},503,origin);
     }
+    if(route.network==="TON")return reply({success:false,error:"TON verification not integrated"},503,origin);
+    if(route.network==="TRX"){
+      if(Deno.env.get("V4_PREMIUM_TRON_VERIFY_ENABLED")!=="true")return reply({success:false,error:"TRON verification not released"},503,origin);
+      tronProviders();
+    }else if(Deno.env.get("V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")return reply({success:false,error:"EVM verification not released"},503,origin);
     const {data,error} = await admin.rpc("v4_create_premium_stablecoin_invoice", {
       p_user_id:authData.user.id,p_request_id:requestId,p_buyer_wallet:wallet.wallet_address.toLowerCase(),
       p_plan_id:planId,p_recipient:username,p_currency:route.currency,p_network:route.network,p_receiver:route.receiver

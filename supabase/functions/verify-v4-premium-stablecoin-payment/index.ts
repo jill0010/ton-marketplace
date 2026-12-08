@@ -1,3 +1,4 @@
+import { verifyTronInvoice } from "../_shared/v4-premium-tron-proof.ts";
 import { notifyPremiumPayment } from "../_shared/v4-premium-payment-notification.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { verifyEvmInvoice } from "../_shared/v4-premium-evm-proof.ts";
@@ -44,10 +45,11 @@ Deno.serve(async (req: Request) => {
     }
 
     const body=await req.json();
-    if(typeof body?.invoice_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.invoice_id)||typeof body?.tx_hash!=="string"||!/^0x[0-9a-f]{64}$/i.test(body.tx_hash))return reply({success:false,error:"Invalid invoice or transaction"},400,origin);
+    if(typeof body?.invoice_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.invoice_id)||typeof body?.tx_hash!=="string"||!/^(?:0x)?[0-9a-f]{64}$/i.test(body.tx_hash))return reply({success:false,error:"Invalid invoice or transaction"},400,origin);
     const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:i,error:ie}=await admin.from("v4_premium_stablecoin_invoices").select("*").eq("id",body.invoice_id).eq("user_id",authData.user.id).maybeSingle();
     if(ie||!i)return reply({success:false,error:"Invoice not found"},404,origin);
+    if(i.network==="TRX" ? !/^[0-9a-f]{64}$/i.test(body.tx_hash) : !/^0x[0-9a-f]{64}$/i.test(body.tx_hash))return reply({success:false,error:"Transaction network mismatch"},400,origin);
     const {data:w}=await admin.from("ton_verified_wallets").select("wallet_address").eq("user_id",authData.user.id).eq("network","-239").maybeSingle();
     if(w?.wallet_address?.toLowerCase()!==i.buyer_wallet)return reply({success:false,error:"Wallet mismatch"},403,origin);
     const {data:accepted,error:receiptError}=await admin.from("v4_premium_stablecoin_receipts").select("event_id").eq("invoice_id",i.id).maybeSingle();
@@ -57,9 +59,9 @@ Deno.serve(async (req: Request) => {
       const telegramNotified=await notifyPremiumPayment(admin,i.id);
       return reply({success:true,paymentVerified:true,orderId:i.id,telegramNotified},200,origin);
     }
-    if(Deno.env.get("V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")return reply({success:false,error:"Verification not released"},503,origin);
-    const proof=await verifyEvmInvoice(i,body.tx_hash);
-    const {data:result,error:pe}=await admin.rpc("v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:proof.eventId,p_evidence:proof});
+    if(Deno.env.get(i.network==="TRX"?"V4_PREMIUM_TRON_VERIFY_ENABLED":"V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")return reply({success:false,error:"Verification not released"},503,origin);
+    const proof=i.network==="TRX"?await verifyTronInvoice(i,body.tx_hash):await verifyEvmInvoice(i,body.tx_hash);
+    const {data:result,error:pe}=await admin.rpc(i.network==="TRX"?"v4_promote_premium_tron_payment":"v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:proof.eventId,p_evidence:proof});
     if(pe||!result)return reply({success:false,error:"Payment reconciliation unavailable"},409,origin);
     const telegramNotified=await notifyPremiumPayment(admin,i.id);
     return reply({success:true,paymentVerified:true,orderId:i.id,telegramNotified},200,origin);

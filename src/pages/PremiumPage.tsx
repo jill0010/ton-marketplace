@@ -1003,10 +1003,10 @@ export function PremiumPage() {
           </div>}
         </div>
         <p className="text-xs text-amber-300">{t("Send the exact amount using only the displayed token and network. Do not pay after expiration. Keep your transaction reference.", "请仅使用所示币种和网络支付准确金额，过期后不要付款，请保留交易凭证。")}</p>
-        {!["TON","TRX"].includes(stableInvoice.network) && <div className="space-y-2">
+        {stableInvoice.network !== "TON" && <div className="space-y-2">
           <label htmlFor="premium-txhash" className="text-sm">{t("Transaction hash", "付款交易哈希")}</label>
-          <input id="premium-txhash" value={stableTxHash} onChange={e=>setStableTxHash(e.target.value)} maxLength={66} className="w-full rounded-lg bg-black/30 p-3 text-sm" placeholder="0x…" />
-          <button type="button" disabled={checkoutBusy || !isWalletVerified || !/^0x[0-9a-fA-F]{64}$/.test(stableTxHash.trim())} onClick={()=>void checkStablePayment()} className="w-full rounded-xl bg-[#248BDA] p-3 font-semibold disabled:opacity-50">{t("Check payment", "核实付款")}</button>
+          <input id="premium-txhash" value={stableTxHash} onChange={e=>setStableTxHash(e.target.value)} maxLength={66} className="w-full rounded-lg bg-black/30 p-3 text-sm" placeholder={stableInvoice.network === "TRX" ? "64-character transaction ID" : "0x…"} />
+          <button type="button" disabled={checkoutBusy || !isWalletVerified || !(stableInvoice.network === "TRX" ? /^[0-9a-fA-F]{64}$/ : /^0x[0-9a-fA-F]{64}$/).test(stableTxHash.trim())} onClick={()=>void checkStablePayment()} className="w-full rounded-xl bg-[#248BDA] p-3 font-semibold disabled:opacity-50">{t("Check payment", "核实付款")}</button>
         </div>}
         <p className="text-xs text-slate-400">{t("Invoice ID", "付款单号")}: {stableInvoice.orderId}</p>
         <Link to="/premium/history" className="block text-center text-sm text-sky-300">{t("View Order History", "查看历史订单")}</Link>
