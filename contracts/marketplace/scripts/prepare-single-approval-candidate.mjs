@@ -12,7 +12,8 @@ const productionDeploy=process.argv[3]==="--production-deploy";
 const productionCandidate=process.argv[3]==="--production-candidate"||productionDeploy;
 const unifiedDeployment=process.argv[3]==="--unified-testnet-deploy";
 const unifiedOffline=process.argv[3]==="--unified-testnet-offline"||unifiedDeployment;
-const unifiedMainnetOffline=process.argv[3]==="--unified-mainnet-offline";
+const unifiedMainnetDeploy=process.argv[3]==="--unified-mainnet-deploy";
+const unifiedMainnetOffline=process.argv[3]==="--unified-mainnet-offline"||unifiedMainnetDeploy;
 const unifiedPreview=process.argv[3]==="--unified-preview"||unifiedOffline||unifiedMainnetOffline;
 const recoveryPreview=process.argv[3]==="--recovery-preview"||productionCandidate||unifiedPreview;
 if(process.argv.length>4||(process.argv.length===4&&!recoveryPreview))throw Error("Unknown candidate mode");
@@ -189,7 +190,9 @@ if(unifiedPreview){
   mkdirSync(join(dest,"scripts"));
   write("scripts/unified-v4-mainnet-stateinit-offline.tolk",offline);
   write("scripts/unified-v4-mainnet-code-hashes.tolk",read("scripts/s08-f04-code-hashes.tolk").replaceAll("F04_","UNIFIED_V4_MAINNET_"));
-  console.log("Unified V4 MAINNET offline topology only; no executable deploy or bind script emitted.");
+  if(unifiedMainnetDeploy){
+   write("scripts/unified-v4-mainnet-deploy.tolk",read("experiments/single-approval/unified-mainnet-deploy.tolk.in"));
+  }else console.log("Unified V4 MAINNET offline topology only; no executable deploy or bind script emitted.");
  }else if(unifiedOffline){
   // New immutable testnet topology, based on the final merged storage.
   // Only the no-wallet StateInit program is emitted, never the old

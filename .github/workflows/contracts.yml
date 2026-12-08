@@ -437,6 +437,40 @@ jobs:
           cat manifest-1.txt
           { echo '## Unified V4 Mainnet candidate (offline; NO_GO)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120803'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Compile pinned unified V4 Mainnet deployment without wallet access
+        if: github.ref == 'refs/heads/feature/v4-unified'
+        env:
+          UNIFIED_V4_MAINNET_DEPLOYER_ADDRESS: 'UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-'
+          PLATFORM_TREASURY_ADDRESS: 'UQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD17vC'
+          V3_VALIDATOR_0_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_0_PUBLIC_KEY }}
+          V3_VALIDATOR_1_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_1_PUBLIC_KEY }}
+          V3_VALIDATOR_2_PUBLIC_KEY: ${{ vars.V3_VALIDATOR_2_PUBLIC_KEY }}
+          UNIFIED_V4_MAINNET_DEPLOYMENT_NONCE: '2026120803'
+        run: |
+          set -euo pipefail
+          bash -n scripts/prepare-unified-v4-mainnet-deployment.sh
+          node --check scripts/unified-v4-mainnet-deployment-preflight.mjs
+          CANDIDATE="$(mktemp -d)"
+          trap 'rm -rf "$CANDIDATE"' EXIT
+          PINNED="$(realpath experiments/single-approval/unified-mainnet-candidate-manifest.txt)"
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --unified-mainnet-deploy
+          cd "$CANDIDATE"
+          test "$(find scripts -type f | wc -l)" -eq 3
+          acton build
+          for i in 0 1 2; do
+            key="V3_VALIDATOR_${i}_PUBLIC_KEY"
+            value="$(python3 -c 'import os,re,sys;k=os.environ[sys.argv[1]].strip();n=int(k.removeprefix("0x"),16) if re.fullmatch(r"(?:0x)?[0-9a-fA-F]{64}",k) else int(k,10);assert 3<n<2**256;print(n)' "$key")"
+            export "$key=$value"
+          done
+          acton script scripts/unified-v4-mainnet-stateinit-offline.tolk > state.log
+          acton script scripts/unified-v4-mainnet-code-hashes.tolk > code.log
+          grep '^UNIFIED_V4_MAINNET_' state.log > manifest.txt
+          grep '^UNIFIED_V4_MAINNET_' code.log >> manifest.txt
+          cmp "$PINNED" manifest.txt
+          unset UNIFIED_V4_MAINNET_DEPLOY_APPROVED
+          if acton script scripts/unified-v4-mainnet-deploy.tolk > closed.log 2>&1; then exit 1; fi
+          grep -Fq '821' closed.log || { cat closed.log; exit 1; }
+
       - name: Verify isolated historical and unified V4 Testnet settlement identities
         if: github.ref == 'refs/heads/feature/v4-unified'
         run: |

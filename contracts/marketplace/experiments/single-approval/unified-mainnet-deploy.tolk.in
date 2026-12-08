@@ -1,0 +1,206 @@
+// Production V3 Mainnet deployment. Interactive signer only; do not use CI wallet seeds.
+import "@acton/build"
+import "@acton/env"
+import "@acton/io"
+import "@acton/emulation/network"
+import "@acton/emulation/scripts"
+import "@contracts/MarketplaceReserveV3"
+import "@contracts/ReserveCoordinatorV3"
+import "@contracts/ReserveVaultV3"
+import "@contracts/SettlementAttestationVerifierV3"
+import "@contracts/types"
+import "@wrappers/MarketplaceV2.gen"
+import "@wrappers/NFTEscrowV2.gen"
+
+fun main() {
+    assert (env<bool>("UNIFIED_V4_MAINNET_DEPLOY_APPROVED") ?? false) throw 821;
+    assert ((env<int>("UNIFIED_V4_MAINNET_NETWORK_GLOBAL_ID") ?? 0) == -239) throw 821;
+    val step = env<int>("UNIFIED_V4_MAINNET_STAGE");
+    assert (step != null && step! >= 1 && step! <= 7) throw 821;
+    val expectedDeployer = env<address>("UNIFIED_V4_MAINNET_DEPLOYER_ADDRESS");
+    assert (expectedDeployer != null) throw 821;
+    val deployer = scripts.wallet("deployer");
+    // Mainnet wallet and public treasury must be supplied explicitly.
+    assert (deployer.address == expectedDeployer!) throw 821;
+    val treasuryAddress = env<address>("PLATFORM_TREASURY_ADDRESS");
+    assert (treasuryAddress != null) throw 822;
+    assert (deployer.address != treasuryAddress!) throw 822;
+
+    val validator0 = env<int>("V3_VALIDATOR_0_PUBLIC_KEY");
+    val validator1 = env<int>("V3_VALIDATOR_1_PUBLIC_KEY");
+    val validator2 = env<int>("V3_VALIDATOR_2_PUBLIC_KEY");
+    assert (validator0 != null && validator1 != null && validator2 != null) throw 823;
+    assert (
+        validator0!! != validator1!! &&
+        validator0!! != validator2!! &&
+        validator1!! != validator2!!
+    ) throw 823;
+
+    // Reuse the exact positive nonce recorded by the successful offline
+    // Mainnet StateInit verification. Never silently default to a different
+    // StateInit or deploy an address not present in the release evidence.
+    val freshNonce = env<int>("UNIFIED_V4_MAINNET_DEPLOYMENT_NONCE");
+    assert (freshNonce != null && freshNonce! == 2026120803) throw 839;
+    println("Mainnet deployer: {}", deployer.address);
+    println("Mainnet treasury: {}", treasuryAddress!);
+    val initial = MarketplaceReserveStorageV3 {
+        owner: deployer.address,
+        escrow: deployer.address,
+        escrowConfigured: false,
+        feeBpsV4: 300,
+        purchasePausedV4: false,
+        nextProductId: 1,
+        nextQueryId: freshNonce!,
+        products: [],
+        assetListings: [],
+        queryToProduct: [],
+        purchaseStorage: MarketplaceReservePurchaseStorageV3 {
+            coordinator: deployer.address,
+            coordinatorConfigured: false,
+            reserves: [],
+            schemaVersion: 3,
+            treasury: treasuryAddress!,
+            treasuryConfigured: false,
+            nextOrderId: 1,
+            nextOperationId: 1,
+            refundQueryToProduct: [],
+            orders: MarketplaceV2OrderStorage {
+                orders: [],
+                productToOrder: [],
+                paymentQueryToOrder: [],
+                refundQueryToOrder: [],
+            }.toCell(),
+            payoutStorage: SingleApprovalPayoutStorageV4 {
+                payouts: [],
+                payoutQueryToOperation: [], singleApprovalReceipts: [], listingTermsV4: [], priceOracleV4: null,
+                tonRateMicrosV4: 0, rateObservedAtV4: 0, rateExpiresAtV4: 0, quotePublicKeyV4: 0, quoteNetworkV4: -239,
+            }.toCell(),
+        }.toCell(),
+    };
+    val marketCode = build("MarketplaceReserveV3");
+    val marketState: ContractState = { code: marketCode, data: initial.toCell() };
+    val marketDestination = AutoDeployAddress {
+        workchain: 0,
+        stateInit: marketState,
+    };
+    val marketplace = MarketplaceV2 {
+        address: marketDestination.calculateAddress(),
+        stateInit: marketState,
+    };
+
+    val escrow = NFTEscrowV2.fromStorage(NFTEscrowV2Storage {
+        owner: deployer.address,
+        marketplace: marketplace.address,
+        records: [],
+        assetToEscrow: [],
+        nextEscrowId: 1,
+        queryToEscrow: [],
+        callbacks: NFTEscrowV2CallbackStorage {
+            depositCallbacks: [],
+            releaseStorage: NFTEscrowV2ReleaseCallbackStorage {
+                pendingReleases: [],
+                releaseCallbacks: [],
+                releaseFailureCallbacks: [],
+            }.toCell(),
+            refundStorage: NFTEscrowV2RefundCallbackStorage {
+                pendingRefunds: [],
+                refundCallbacks: [],
+            }.toCell(),
+            collectionStorage: NFTEscrowV2CollectionStorage {
+                collections: [],
+                collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [], intakePausedV4: false,
+            }.toCell(),
+        }.toCell(),
+    });
+
+    var validatorKeys: map<uint8, uint256> = [];
+    validatorKeys.set(0, validator0!! as uint256);
+    validatorKeys.set(1, validator1!! as uint256);
+    validatorKeys.set(2, validator2!! as uint256);
+    val verifierState: ContractState = {
+        code: build("SettlementAttestationVerifierV3"),
+        data: SettlementVerifierStorageV3 {
+            owner: deployer.address,
+            marketplace: marketplace.address,
+            networkGlobalId: -239,
+            epoch: 1,
+            threshold: 3,
+            validatorKeys,
+            consumedStatements: [],
+        }.toCell(),
+    };
+    val verifierDestination = AutoDeployAddress {
+        workchain: 0,
+        stateInit: verifierState,
+    };
+    val verifier = verifierDestination.calculateAddress();
+
+    val coordinatorState: ContractState = {
+        code: build("ReserveCoordinatorV3"),
+        data: ReserveCoordinatorStorageV3 {
+            owner: deployer.address,
+            marketplace: marketplace.address,
+            verifier,
+            networkGlobalId: -239,
+            vaultCode: build("ReserveVaultV3"),
+            bindings: [],
+        }.toCell(),
+    };
+    val coordinatorDestination = AutoDeployAddress {
+        workchain: 0,
+        stateInit: coordinatorState,
+    };
+    val coordinator = coordinatorDestination.calculateAddress();
+
+    // Compare the actual deployment destinations against the offline candidate
+    // before sending any transaction. ContractState.toCell() is not assumed
+    // to be the canonical serialized StateInit used by calculateAddress().
+    assert (marketplace.address == env<address>("UNIFIED_V4_EXPECTED_MARKETPLACE_ADDRESS")!) throw 839;
+    assert (escrow.address == env<address>("UNIFIED_V4_EXPECTED_ESCROW_ADDRESS")!) throw 839;
+    assert (verifier == env<address>("UNIFIED_V4_EXPECTED_VERIFIER_ADDRESS")!) throw 839;
+    assert (coordinator == env<address>("UNIFIED_V4_EXPECTED_COORDINATOR_ADDRESS")!) throw 839;
+
+    assert (build("MarketplaceReserveV3").hash() == 43546453274877622503210712930247395435524210497410059515358328297473840879638) throw 839;
+    assert (build("NFTEscrowV2").hash() == 74368024799114919623452203871874306796306251703724266404376049430213246815899) throw 839;
+    assert (build("SettlementAttestationVerifierV3").hash() == 48554242493581306809943871609685410612388248846918929602271324865431812983630) throw 839;
+    assert (build("ReserveCoordinatorV3").hash() == 44220659510891585772478722253445660487247566930339294759940906561629100657154) throw 839;
+    assert (build("ReserveVaultV3").hash() == 107625309043853252011306698445185137821770107715334319494179553030855435418703) throw 839;
+    // Each invocation sends at most one transaction; the enclosing operator
+    // program independently checks all four live code hashes before/after.
+    if (step! == 1) {
+        val result = marketplace.deploy(deployer.address, { value: grams("0.4") });
+        assert (result.waitForFirstTransaction() != null) throw 824;
+    } else if (step! == 2) {
+        val result = escrow.deploy(deployer.address, { value: grams("0.6") });
+        assert (result.waitForFirstTransaction() != null) throw 825;
+    } else if (step! == 3) {
+        val result = net.send(deployer.address, createMessage({bounce: false, value: grams("0.2"), dest: verifierDestination}));
+        assert (result.waitForFirstTransaction() != null) throw 826;
+    } else if (step! == 4) {
+        val result = net.send(deployer.address, createMessage({bounce: false, value: grams("0.1"), dest: coordinatorDestination}));
+        assert (result.waitForFirstTransaction() != null) throw 827;
+    } else {
+        assert (marketplace.ownerV2() == deployer.address && escrow.owner() == deployer.address && escrow.marketplace() == marketplace.address) throw 843;
+        assert (net.runGetMethod<int32>(verifier, "verifierNetwork") == -239 && net.runGetMethod<uint8>(verifier, "verifierThreshold") == 3 && net.runGetMethod<uint32>(verifier, "verifierEpoch") == 1) throw 846;
+        assert (net.runGetMethod<address>(coordinator, "reserveCoordinatorMarketplaceV3") == marketplace.address && net.runGetMethod<address>(coordinator, "reserveCoordinatorVerifierV3") == verifier) throw 847;
+        assert (net.runGetMethod<int32>(marketplace.address, "quoteNetworkV4") == -239 && net.runGetMethod<uint256>(marketplace.address, "quotePublicKeyV4") == 0 && net.runGetMethod<uint16>(marketplace.address, "signedQuoteProtocolV4") == 1) throw 846;
+        assert (marketplace.escrowConfiguredV2() == (step! > 5) && marketplace.treasuryConfiguredV2() == (step! > 6) && !net.runGetMethod<bool>(marketplace.address, "marketplaceReserveCoordinatorConfiguredV3")) throw 844;
+        if (step! > 5) { assert (marketplace.escrowV2() == escrow.address) throw 837; }
+        if (step! > 6) { assert (marketplace.treasuryV2() == treasuryAddress!) throw 838; }
+        if (step! == 5) {
+            val result = net.send(deployer.address, createMessage({bounce: BounceMode.RichBounce, value: grams("0.05"), dest: marketplace.address, body: SetMarketplaceV2Escrow {escrow: escrow.address}.toCell()}));
+            result.waitForTrace();
+            assert (marketplace.escrowConfiguredV2() && marketplace.escrowV2() == escrow.address) throw 831;
+        } else if (step! == 6) {
+            val result = marketplace.sendSetMarketplaceV2Treasury(deployer.address, treasuryAddress!, {value: grams("0.05")});
+            result.waitForTrace();
+            assert (marketplace.treasuryConfiguredV2() && marketplace.treasuryV2() == treasuryAddress!) throw 832;
+        } else {
+            val result = net.send(deployer.address, createMessage({bounce: BounceMode.RichBounce, value: grams("0.05"), dest: marketplace.address, body: SetReserveCoordinatorV3 {coordinator}.toCell()}));
+            result.waitForTrace();
+            assert (net.runGetMethod<bool>(marketplace.address, "marketplaceReserveCoordinatorConfiguredV3") && net.runGetMethod<address>(marketplace.address, "marketplaceReserveCoordinatorV3") == coordinator) throw 836;
+        }
+    }
+    println("UNIFIED_V4_MAINNET_STAGE_SUBMITTED: {}", step!);
+    println("UNIFIED_V4_MAINNET_RELEASE: NO_GO");
+}
