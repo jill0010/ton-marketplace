@@ -43,3 +43,34 @@ export async function verifyTronInvoice(i:Invoice,tx:string){
  const [x,y]=await Promise.all([inspect(a,genesis,i,hash,receiver,token),inspect(b,genesis,i,hash,receiver,token)]);
  if(JSON.stringify(x)!==JSON.stringify(y))throw Error("TRON receipt mismatch");return x;
 }
+
+// Indexed discovery is not proof; every candidate is independently verified by both SolidityNodes.
+export async function discoverTronInvoice(i:Invoice):Promise<string[]>{
+ if(i.network!=="TRX"||i.currency!=="USDT"||i.token_identifier!==USDT)throw Error("Invalid route");
+ await addressHex(i.receiver);tronProviders();
+ const base=Deno.env.get("V4_PREMIUM_TRON_INDEXER")??"https://api.trongrid.io";
+ const root=new URL(base);if(root.protocol!=="https:"||root.username||root.password||root.search||root.hash)throw Error("Invalid indexer");
+ const min=Date.parse(i.created_at),max=Date.parse(i.expires_at);
+ if(!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||min>max)throw Error("Invalid window");
+ const hashes=new Set<string>(),seen=new Set<string>();
+ let cursor="";
+ for(let page=0;page<10;page++){
+  const url=new URL("/v1/accounts/"+i.receiver+"/transactions/trc20",root);
+  url.search=new URLSearchParams({only_confirmed:"true",only_to:"true",contract_address:USDT,min_timestamp:String(min),max_timestamp:String(max),limit:"200",order_by:"block_timestamp,asc",...(cursor?{fingerprint:cursor}:{})}).toString();
+  const headers:Record<string,string>={accept:"application/json"};
+  const key=Deno.env.get("V4_PREMIUM_TRON_INDEXER_KEY");if(key)headers["TRON-PRO-API-KEY"]=key;
+  const r=await fetch(url,{headers,redirect:"error",signal:AbortSignal.timeout(8000)});
+  if(!r.ok)throw Error("TRON discovery unavailable");
+  const body=await r.json();
+  if(body.success!==true||!Array.isArray(body.data))throw Error("Invalid TRON history");
+  for(const row of body.data){
+   if(row.type==="Transfer"&&row.to===i.receiver&&row.token_info?.address===USDT&&Number(row.token_info.decimals)===6&&Number.isSafeInteger(row.block_timestamp)&&row.block_timestamp>=min&&row.block_timestamp<=max&&/^\d+$/.test(String(row.value))&&BigInt(row.value)===BigInt(i.amount_micros)&&HASH.test(row.transaction_id))hashes.add(row.transaction_id.toLowerCase());
+  }
+  if(hashes.size>20)throw Error("Ambiguous TRON history");
+  const next=body.meta?.fingerprint;
+  if(!next){if(body.data.length>=200)throw Error("Incomplete TRON history");return [...hashes]}
+  if(typeof next!=="string"||next.length>4096||seen.has(next))throw Error("Invalid TRON cursor");
+  seen.add(next);cursor=next;
+ }
+ throw Error("TRON scan pagination limit");
+}

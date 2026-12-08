@@ -13,7 +13,7 @@ declare i public.v4_premium_stablecoin_invoices%rowtype; k uuid;
 begin
  select x.* into i from public.v4_premium_stablecoin_invoices x
  left join public.v4_premium_evm_scan_state s on s.invoice_id=x.id
- where x.network in ('ETH','POL','BSC','Base') and x.expires_at>now()-interval '7 days'
+ where x.network in ('ETH','POL','BSC','Base','TRX') and x.expires_at>now()-interval '7 days'
  and not exists(select 1 from public.v4_premium_stablecoin_receipts r where r.invoice_id=x.id)
  and (s.invoice_id is null or (s.leased_until<=now() and s.next_scan_at<=now()))
  order by coalesce(s.next_scan_at,x.created_at),x.id

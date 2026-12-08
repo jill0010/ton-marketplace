@@ -1,3 +1,4 @@
+import {discoverTronInvoice,verifyTronInvoice} from "../_shared/v4-premium-tron-proof.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {discoverEvmInvoice,verifyEvmInvoice} from "../_shared/v4-premium-evm-proof.ts";
 import {notifyPremiumPayment} from "../_shared/v4-premium-payment-notification.ts";
@@ -20,19 +21,21 @@ Deno.serve(async req=>{
   let confirmed=false,scanError=false;
   if(i?.id){
    try{
-    if(Deno.env.get("V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")throw Error("EVM observer disabled");
-    const hashes=await discoverEvmInvoice(i);
+    const tron=i.network==="TRX";
+    if(Deno.env.get(tron?"V4_PREMIUM_TRON_VERIFY_ENABLED":"V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")throw Error("Network observer disabled");
+    const hashes=tron?await discoverTronInvoice(i):await discoverEvmInvoice(i);
     const matches=[];
-    for(const hash of hashes){try{matches.push(await verifyEvmInvoice(i,hash))}catch{/* Not a verified payment. */}}
+    // If a candidate cannot be resolved, retry rather than silently accepting a different one.
+    for(const hash of hashes)matches.push(tron?await verifyTronInvoice(i,hash):await verifyEvmInvoice(i,hash));
     if(matches.length===1){
-     const p=matches[0],{data,error}=await db.rpc("v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:p.eventId,p_evidence:p});
+     const p=matches[0],{data,error}=await db.rpc(tron?"v4_promote_premium_tron_payment":"v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:p.eventId,p_evidence:p});
      if(error||data!==i.id)throw Error("Reconciliation failed");
      confirmed=true;
     }else if(matches.length>1){throw Error("Multiple candidate payments; review required")}
    }catch{scanError=true}
    await db.rpc("v4_finish_premium_evm_scan",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_failed:scanError});
   }
-  // Independent retry of confirmed but unnotified orders, including TRON manual verification.
+  // Independent retry of confirmed but unnotified orders.
   const {data:notifications}=await db.rpc("v4_pending_premium_paid_notifications");
   let notified=0;
   for(const row of (Array.isArray(notifications)?notifications:[]).slice(0,3))if(await notifyPremiumPayment(db,row.order_id))notified++;
