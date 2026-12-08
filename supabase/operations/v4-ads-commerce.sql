@@ -252,6 +252,37 @@ returns jsonb language sql stable security invoker set search_path='' as $$
 $$;
 revoke all on function public.ads_fixed_display(text),public.ads_fixed_snapshot(text) from public,anon,authenticated;
 grant execute on function public.ads_fixed_display(text),public.ads_fixed_snapshot(text) to service_role;
+-- Deposit acceptance and finality are separate. Stopping new deposits never
+-- prevents an already submitted transaction from being reconciled.
+create table public.ads_deposit_observer_status(
+ id integer primary key check(id=1), last_seen_at timestamptz not null
+);
+alter table public.ads_deposit_observer_status enable row level security;
+revoke all on public.ads_deposit_observer_status from public,anon,authenticated,service_role;
+grant select,insert,update on public.ads_deposit_observer_status to service_role;
+create function public.ads_deposit_ready()
+returns boolean language sql stable security invoker set search_path='' as $$
+ select exists(select 1 from public.ads_deposit_observer_status where id=1 and last_seen_at>now()-interval '5 minutes');
+$$;
+create function public.ads_deposit_heartbeat()
+returns void language sql security invoker set search_path='' as $$
+ insert into public.ads_deposit_observer_status values(1,now()) on conflict(id) do update set last_seen_at=excluded.last_seen_at;
+$$;
+create function public.ads_deposit_snapshot(p_wallet text)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select coalesce(jsonb_agg(to_jsonb(d) order by d.created_at desc),'[]'::jsonb) from (
+ select id,amount_nano::text,created_at,expires_at,paid_at,tx_hash
+ from public.ads_deposits where wallet_raw=p_wallet order by created_at desc limit 100)d;
+$$;
+create function public.ads_deposit_pending(p_after uuid)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select coalesce(jsonb_agg(to_jsonb(d) order by d.id),'[]'::jsonb) from (
+ select id,wallet_raw,treasury_raw,amount_nano::text,created_at,expires_at
+ from public.ads_deposits where tx_hash is null and (p_after is null or id>p_after)
+ order by id limit 5)d;
+$$;
+revoke all on function public.ads_deposit_ready(),public.ads_deposit_heartbeat(),public.ads_deposit_snapshot(text),public.ads_deposit_pending(uuid) from public,anon,authenticated;
+grant execute on function public.ads_deposit_ready(),public.ads_deposit_heartbeat(),public.ads_deposit_snapshot(text),public.ads_deposit_pending(uuid) to service_role;
 -- All functions remain service-only, including the internal charge primitive.
 do $$
 declare f regprocedure;

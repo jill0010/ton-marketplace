@@ -9,9 +9,14 @@ begin
  perform public.ads_grant_credit(g,a,'gift',1000000000,null,actor,'Fixture gift');
  if (select gift_nano from public.ads_accounts where wallet_raw=a)<>1000000000 then raise exception 'Gift replay';end if;
  perform public.ads_grant_credit(gen_random_uuid(),a,'coupon',500000000,now()+interval '1 day',actor,'Fixture coupon');
+ if public.ads_deposit_ready() then raise exception 'Observer incorrectly ready';end if;
+ perform public.ads_deposit_heartbeat();
+ if not public.ads_deposit_ready() then raise exception 'Observer heartbeat';end if;
  d:=public.ads_prepare_deposit(a,t,5000000000,actor,p);dep:=(d->>'id')::uuid;
+ if jsonb_array_length(public.ads_deposit_pending(null))<>1 or jsonb_array_length(public.ads_deposit_snapshot(b))<>0 then raise exception 'Deposit isolation';end if;
  if not public.ads_finalize_deposit(dep,a,t,5000000000,repeat('1',64),repeat('2',64),repeat('3',64),123,date_trunc('second',now())) then raise exception 'Deposit';end if;
  if not public.ads_finalize_deposit(dep,a,t,5000000000,repeat('1',64),repeat('2',64),repeat('3',64),123,date_trunc('second',now())) then raise exception 'Replay';end if;
+ if jsonb_array_length(public.ads_deposit_pending(null))<>0 or public.ads_deposit_snapshot(a)->0->>'amount_nano'<>'5000000000' then raise exception 'Deposit mirror';end if;
  if (select paid_nano from public.ads_accounts where wallet_raw=a)<>5000000000 then raise exception 'Duplicate credit';end if;
  rr:=gen_random_uuid();
  if not public.ads_transfer_paid(rr,a,b,1000000000,actor,repeat('4',64)) or not public.ads_transfer_paid(rr,a,b,1000000000,actor,repeat('4',64)) then raise exception 'Transfer';end if;

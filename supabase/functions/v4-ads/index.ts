@@ -1,5 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
-import {Address} from "npm:@ton/core@0.63.1";
+import {Address,beginCell} from "npm:@ton/core@0.63.1";
 import {AD_LANGUAGES,AD_PLACEMENTS,UUID,contentFields,amountNano,safeTarget,adsTransferText,verifyAdsTransfer,ADS_SIGN_DOMAIN} from "../_shared/v4-ads-policy.ts";
 const ADMIN_UID="0744f173-3f36-438f-b265-9cb3be95ad78";
 const origins=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
@@ -20,6 +20,14 @@ Deno.serve(async req=>{
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const fixedEnabled=Deno.env.get("V4_ADS_FIXED_ENABLED")==="true";
   const transferEnabled=Deno.env.get("V4_ADS_TRANSFER_ENABLED")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN;
+  let depositTreasury:string|null=null;
+  if(Deno.env.get("V4_ADS_DEPOSIT_ACCEPT_NEW")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN){
+   try{depositTreasury=wallet(Deno.env.get("V4_ADS_TREASURY_RAW"));}catch{/* fail closed */}
+  }
+  const depositReady=async()=>{
+   if(!depositTreasury)return false;
+   const {data,error}=await db.rpc("ads_deposit_ready");return !error&&data===true;
+  };
   // Public delivery is curated content plus paid, active fixed bookings.
   // CPC remains closed until trusted receipt verification is wired.
   if(b.action==="display"){
@@ -96,7 +104,14 @@ Deno.serve(async req=>{
     if(result.error||!result.data)throw Error("Booking snapshot unavailable");
     fixed=result.data;
    }
-   return reply(200,{success:true,wallet:owner,account:data,fixed,transferEnabled,commercialBillingEnabled:fixed.enabled});
+   const depositConfigured=Deno.env.get("V4_ADS_DEPOSIT_HISTORY_ENABLED")==="true"||!!depositTreasury;
+   let deposits=[];
+   if(depositConfigured){
+    const result=await db.rpc("ads_deposit_snapshot",{p_wallet:owner});
+    if(result.error||!Array.isArray(result.data))throw Error("Deposit history unavailable");
+    deposits=result.data;
+   }
+   return reply(200,{success:true,wallet:owner,account:data,fixed,transferEnabled,depositEnabled:await depositReady(),deposits,commercialBillingEnabled:fixed.enabled});
   }
   if(b.action==="submit"){
    const f=contentFields(b);
@@ -104,6 +119,18 @@ Deno.serve(async req=>{
    const {data,error}=await db.rpc("ads_submit_campaign",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement}});
    if(error)throw Error("Application rejected");
    return reply(200,{success:true,id:data,status:"pending",commercialBillingEnabled:false});
+  }
+  if(b.action==="deposit-prepare"){
+   if(!depositTreasury||!await depositReady())return reply(503,{success:false,error:"Deposit observer unavailable"});
+   if(!uuid(b.request_id)||b.confirmation!=="NONREFUNDABLE")return reply(400,{success:false});
+   const amount=amountNano(b.amount_nano);
+   if(BigInt(amount)<100000000n||owner===depositTreasury)return reply(400,{success:false,error:"Invalid deposit"});
+   const {data,error}=await db.rpc("ads_prepare_deposit",{p_wallet:owner,p_treasury:depositTreasury,p_amount:amount,p_actor:actor,p_request:b.request_id});
+   if(error||!data||!uuid(data.id))throw Error("Deposit unavailable");
+   if(data.created!==true)return reply(409,{success:false,error:"Existing intent: do not send again"});
+   const validUntil=Math.floor(Date.parse(data.expires_at)/1000);
+   if(validUntil<=Math.floor(Date.now()/1000)+60)throw Error("Insufficient payment window");
+   return reply(200,{success:true,id:data.id,treasury:depositTreasury,amount_nano:amount,valid_until:validUntil,payload:beginCell().storeUint(0,32).storeStringTail("v4-ads-deposit:"+data.id).endCell().toBoc().toString("base64")});
   }
   if(b.action==="transfer-status"){
    if(!uuid(b.request_id))return reply(400,{success:false});

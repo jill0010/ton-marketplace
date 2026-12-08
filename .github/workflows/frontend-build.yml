@@ -12,6 +12,8 @@ on:
       - "supabase/functions/_shared/v4-negotiation-policy*"
       - "supabase/functions/_shared/v4-ads-policy*"
       - "supabase/functions/v4-ads/**"
+      - "supabase/functions/v4-ads-finality/**"
+      - "contracts/marketplace/scripts/v4-ads-deposit-observer*.mjs"
       - "supabase/operations/v4-ads.sql"
       - "supabase/operations/v4-ads-commerce*.sql"
       - "supabase/functions/v4-negotiation/**"
@@ -171,7 +173,7 @@ jobs:
       - name: Verify Ads validation and Edge Function
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-policy.test.ts
-          deno check --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts supabase/functions/v4-ads-finality/index.ts
 
       - name: Verify private V4 negotiation consent policy
         run: |
@@ -189,7 +191,7 @@ jobs:
         run: npm ci
 
       - name: Test negotiation observer locator and proof boundary
-        run: node --test contracts/marketplace/scripts/v4-negotiation-observer.test.mjs
+        run: node --test contracts/marketplace/scripts/v4-negotiation-observer.test.mjs contracts/marketplace/scripts/v4-ads-deposit-observer.test.mjs
 
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=moderate

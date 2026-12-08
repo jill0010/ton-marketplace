@@ -204,7 +204,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const cursorPath=v4?process.env.V4_MAINNET_RECONCILE_CURSOR_FILE:process.env.V3_MAINNET_RECONCILE_CURSOR_FILE;
   if(v4&&(!cursorPath||!cursorPath.startsWith("/var/lib/ton-v4-mainnet-observer/")))throw Error("V4 requires its own cursor directory");
   const cursorStore = createMainnetHistoryCursorStore(cursorPath);
-  let negotiationAfter=null;
+  let negotiationAfter=null,adsDepositAfter=null;
   do {
     try {
       const result = await reconcileMainnetOnce({
@@ -253,6 +253,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         negotiationAfter=r.nextAfter;
         console.log(JSON.stringify({negotiation:r}));
       }catch{console.error("V4 negotiation observation unavailable");if(mode==="--once")process.exitCode=1;}
+    }
+    if(v4&&process.env.V4_ADS_DEPOSIT_OBSERVER_ENABLED==="true"){
+      try{
+        const path=process.env.V4_ADS_PROOF_TOKEN_FILE;
+        if(!path?.startsWith("/etc/ton-v4-mainnet-observer/"))throw Error("Missing isolated Ads token file");
+        const {runAdsDepositObserverOnce}=await import("./v4-ads-deposit-observer.mjs");
+        const r=await runAdsDepositObserverOnce({token:privateToken(path),anonKey:process.env.V3_MAINNET_SUPABASE_ANON_KEY,binary:process.env.V3_MAINNET_LITE_CLIENT_BINARY,config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,after:adsDepositAfter});
+        adsDepositAfter=r.nextAfter;console.log(JSON.stringify({adsDeposits:r}));
+      }catch{console.error("V4 Ads deposit observation unavailable");if(mode==="--once")process.exitCode=1;}
     }
     if (mode === "--once") break;
     await sleep(30000);
