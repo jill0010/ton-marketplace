@@ -371,6 +371,23 @@ jobs:
           cat manifest-1.txt
           { echo '## Unified V4 Testnet topology (offline only)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120802'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Compile unified V4 Testnet deployment and binding scripts without wallet
+        if: github.ref == 'refs/heads/feature/v4-unified'
+        run: |
+          set -euo pipefail
+          CANDIDATE="$(mktemp -d)"
+          trap 'rm -rf "$CANDIDATE"' EXIT
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --unified-testnet-deploy
+          cd "$CANDIDATE"
+          test "$(find scripts -type f | wc -l)" -eq 3
+          acton build
+          for phase in deploy bind; do
+            if acton script "scripts/unified-v4-$phase-testnet.tolk" > "$phase-closed.log" 2>&1; then
+              echo "Unapproved Testnet operation unexpectedly passed"; exit 1
+            fi
+            grep -Fq '821' "$phase-closed.log" || { cat "$phase-closed.log"; exit 1; }
+          done
+
       - name: Build and test isolated single-approval listing candidate (emulator only)
         shell: bash
         run: |

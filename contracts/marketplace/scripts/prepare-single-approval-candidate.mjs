@@ -10,7 +10,8 @@ const root=fileURLToPath(new URL("../",import.meta.url));
 const dest=resolve(process.argv[2]??"");
 const productionDeploy=process.argv[3]==="--production-deploy";
 const productionCandidate=process.argv[3]==="--production-candidate"||productionDeploy;
-const unifiedOffline=process.argv[3]==="--unified-testnet-offline";
+const unifiedDeployment=process.argv[3]==="--unified-testnet-deploy";
+const unifiedOffline=process.argv[3]==="--unified-testnet-offline"||unifiedDeployment;
 const unifiedPreview=process.argv[3]==="--unified-preview"||unifiedOffline;
 const recoveryPreview=process.argv[3]==="--recovery-preview"||productionCandidate||unifiedPreview;
 if(process.argv.length>4||(process.argv.length===4&&!recoveryPreview))throw Error("Unknown candidate mode");
@@ -189,7 +190,22 @@ if(unifiedPreview){
   offline=offline.replaceAll("V4_TESTNET_","UNIFIED_V4_TESTNET_");
   mkdirSync(join(dest,"scripts"));
   write("scripts/unified-v4-testnet-stateinit-offline.tolk",offline);
-  console.log("UNIFIED V4 testnet offline topology only; no executable deployment program emitted.");
+  if(unifiedDeployment){
+   // Explicit separate mode; never emit historical candidate send programs.
+   for(const [template,name] of [["s08-f03-deploy-3of3-testnet.tolk","unified-v4-deploy-testnet.tolk"],["s08-f03-bind-3of3-testnet.tolk","unified-v4-bind-testnet.tolk"]]){
+    let script=adaptTestnetTemplate(template);
+    script=replace(script,"nonce! == 20261207","nonce! == 2026120802");
+    script=replace(script,"owner: deployer.address, escrow: deployer.address, escrowConfigured: false,","owner: deployer.address, escrow: deployer.address, escrowConfigured: false, feeBpsV4: 300, purchasePausedV4: false,");
+    script=replace(script,"payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [],","payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [], listingTermsV4: [], priceOracleV4: null, tonRateMicrosV4: 0, rateObservedAtV4: 0, rateExpiresAtV4: 0, quotePublicKeyV4: 0, quoteNetworkV4: -3,");
+    script=replace(script,"collectionItemCodes: [], singleApprovalPrices: [],","collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [], intakePausedV4: false,");
+    script=replace(script,'    val deployer = scripts.wallet("deployer");','    assert ((env<int>("V4_F03_NETWORK_GLOBAL_ID") ?? 0) == -3) throw 821;\n    val deployer = scripts.wallet("deployer");');
+    const checks="    assert (build(\"MarketplaceReserveV3\").hash() == 43546453274877622503210712930247395435524210497410059515358328297473840879638) throw 839;\n    assert (build(\"NFTEscrowV2\").hash() == 74368024799114919623452203871874306796306251703724266404376049430213246815899) throw 839;\n    assert (build(\"SettlementAttestationVerifierV3\").hash() == 48554242493581306809943871609685410612388248846918929602271324865431812983630) throw 839;\n    assert (build(\"ReserveCoordinatorV3\").hash() == 44220659510891585772478722253445660487247566930339294759940906561629100657154) throw 839;\n    assert (build(\"ReserveVaultV3\").hash() == 107625309043853252011306698445185137821770107715334319494179553030855435418703) throw 839;\n";
+    script=replace(script,"    val marketStorage = MarketplaceReserveStorageV3 {",checks+"    val marketStorage = MarketplaceReserveStorageV3 {");
+    // Explicit candidate pins are additionally enforced by the outer read-only preflight.
+    script=script.replaceAll("V4_TESTNET_","UNIFIED_V4_TESTNET_").replaceAll("V4_F03_","UNIFIED_V4_F03_").replaceAll("V4_PINNED_","UNIFIED_V4_PINNED_").replaceAll("V4_3OF3_","UNIFIED_V4_3OF3_");
+    write("scripts/"+name,script);
+   }
+  }else console.log("UNIFIED V4 testnet offline topology only; no executable deployment program emitted.");
  }else{
   console.log("UNIFIED V4 emulator only; existing deployment manifests must not be reused.");
  }
