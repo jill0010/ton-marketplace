@@ -46,8 +46,12 @@ Deno.serve(async (req: Request) => {
     const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:i,error}=await admin.from("v4_premium_stablecoin_invoices").select("id,buyer_wallet,expires_at").eq("id",body.invoice_id).eq("user_id",authData.user.id).maybeSingle();
     if(error||!i)return reply({success:false,error:"Invoice not found"},404,origin);
-    const {data:w,error:we}=await admin.from("ton_verified_wallets").select("wallet_address").eq("user_id",authData.user.id).eq("network","-239").maybeSingle();
-    if(we||w?.wallet_address?.toLowerCase()!==i.buyer_wallet)return reply({success:false,error:"Wallet mismatch"},403,origin);
+    const {data:identityRows,error:identityError}=await admin.rpc("get_current_ton_wallet_identity",{p_auth_user_id:authData.user.id});
+    const identity=Array.isArray(identityRows)&&identityRows.length===1?identityRows[0]:null;
+    const proofExpiry=Date.parse(identity?.proof_expires_at??"");
+    const verifiedAt=Date.parse(identity?.verified_at??"");
+    const validIdentity=!identityError&&identity?.network==="-239"&&typeof identity.wallet_address==="string"&&/^0:[a-fA-F0-9]{64}$/.test(identity.wallet_address)&&Number.isFinite(proofExpiry)&&proofExpiry>Date.now()&&Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()+30000;
+    if(!validIdentity||identity.wallet_address.toLowerCase()!==i.buyer_wallet)return reply({success:false,error:"Wallet mismatch"},403,origin);
     const {data:r,error:re}=await admin.from("v4_premium_stablecoin_receipts").select("invoice_id").eq("invoice_id",i.id).maybeSingle();
     if(re)return reply({success:false,error:"Status unavailable"},503,origin);
     return reply({success:true,paymentVerified:!!r,status:r?"confirmed":Date.parse(i.expires_at)<=Date.now()?"expired":"pending"},200,origin);

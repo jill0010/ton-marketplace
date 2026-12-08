@@ -54,8 +54,12 @@ Deno.serve(async (req: Request) => {
     const route=findPremiumStablecoinRoute(i.currency,i.network),tron=i.network==="TRX",ton=i.network==="TON";
     if(!route||i.token_identifier!==route.token_identifier||i.receiver!==route.receiver)return reply({success:false,error:"Invoice route mismatch"},409,origin);
     if((tron||ton) ? !/^[0-9a-f]{64}$/i.test(body.tx_hash) : !/^0x[0-9a-f]{64}$/i.test(body.tx_hash))return reply({success:false,error:"Transaction network mismatch"},400,origin);
-    const {data:w}=await admin.from("ton_verified_wallets").select("wallet_address").eq("user_id",authData.user.id).eq("network","-239").maybeSingle();
-    if(w?.wallet_address?.toLowerCase()!==i.buyer_wallet)return reply({success:false,error:"Wallet mismatch"},403,origin);
+    const {data:identityRows,error:identityError}=await admin.rpc("get_current_ton_wallet_identity",{p_auth_user_id:authData.user.id});
+    const identity=Array.isArray(identityRows)&&identityRows.length===1?identityRows[0]:null;
+    const proofExpiry=Date.parse(identity?.proof_expires_at??"");
+    const verifiedAt=Date.parse(identity?.verified_at??"");
+    const validIdentity=!identityError&&identity?.network==="-239"&&typeof identity.wallet_address==="string"&&/^0:[a-fA-F0-9]{64}$/.test(identity.wallet_address)&&Number.isFinite(proofExpiry)&&proofExpiry>Date.now()&&Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()+30000;
+    if(!validIdentity||identity.wallet_address.toLowerCase()!==i.buyer_wallet)return reply({success:false,error:"Wallet mismatch"},403,origin);
     const {data:accepted,error:receiptError}=await admin.from("v4_premium_stablecoin_receipts").select("event_id").eq("invoice_id",i.id).maybeSingle();
     if(receiptError)return reply({success:false,error:"Payment status unavailable"},503,origin);
     if(accepted){

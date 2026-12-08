@@ -57,13 +57,13 @@ Deno.serve(async (req: Request) => {
     }
 
     const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: wallet, error: walletError } = await admin.from("ton_verified_wallets")
-      .select("wallet_address, network, verified_at").eq("user_id", authData.user.id).eq("network", "-239").maybeSingle();
-    const verifiedAt = new Date(wallet?.verified_at ?? "").getTime();
-    if (walletError || !wallet || !/^0:[a-fA-F0-9]{64}$/.test(wallet.wallet_address) ||
-        !Number.isFinite(verifiedAt) || verifiedAt > Date.now() + 30_000 || Date.now() - verifiedAt > 600_000) {
-      return reply({ success: false, code: "WALLET_NOT_VERIFIED", error: "Connect and verify your TON Mainnet wallet before placing a Premium order" }, 403, origin);
-    }
+    const {data:identityRows,error:identityError}=await admin.rpc("get_current_ton_wallet_identity",{p_auth_user_id:authData.user.id});
+    const identity=Array.isArray(identityRows)&&identityRows.length===1?identityRows[0]:null;
+    const proofExpiry=Date.parse(identity?.proof_expires_at??"");
+    const verifiedAt=Date.parse(identity?.verified_at??"");
+    const validIdentity=!identityError&&identity?.network==="-239"&&typeof identity.wallet_address==="string"&&/^0:[a-fA-F0-9]{64}$/.test(identity.wallet_address)&&Number.isFinite(proofExpiry)&&proofExpiry>Date.now()&&Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()+30000;
+    if(!validIdentity)return reply({success:false,code:"WALLET_NOT_VERIFIED",error:"Verify your TON Mainnet wallet before placing a Premium order"},403,origin);
+    const wallet=identity;
     const route = findPremiumStablecoinRoute(body?.currency, body?.network);
     const requestId = body?.request_id;
     if (!route || typeof requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
