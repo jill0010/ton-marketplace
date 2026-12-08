@@ -57,4 +57,37 @@ CREATE TABLE IF NOT EXISTS public.v4_admin_chain_preparations (
 ALTER TABLE public.v4_admin_chain_preparations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.v4_admin_chain_preparations FROM PUBLIC,anon,authenticated,service_role;
 GRANT SELECT,INSERT ON public.v4_admin_chain_preparations TO service_role;
+-- Public visibility is a projection only. Do not change custody/order status.
+-- A restrictive policy also applies to direct REST queries; service-role
+-- reconciliation and administration retain full historical access.
+CREATE OR REPLACE FUNCTION public.v4_catalog_item_visible(p_item text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+ SELECT COALESCE((SELECT NOT ('item:'||lower(p_item)=ANY(c.paused))
+ FROM public.v4_admin_controls c WHERE c.id=1),false)
+ AND COALESCE(p_item ~ '^0:[0-9a-fA-F]{64}$',false)
+$$;
+REVOKE ALL ON FUNCTION public.v4_catalog_item_visible(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.v4_catalog_item_visible(text) TO anon,authenticated;
+DROP POLICY IF EXISTS v4_catalog_item_isolation ON public.products;
+CREATE POLICY v4_catalog_item_isolation ON public.products AS RESTRICTIVE
+ FOR SELECT TO anon,authenticated USING (
+  CASE WHEN status='listed' AND product_metadata->>'chain_version'='v4-mainnet'
+  THEN public.v4_catalog_item_visible(nft_item_address)
+  ELSE true END
+ );
+-- A preparation record is not a submission or a finality receipt.
+CREATE TABLE IF NOT EXISTS public.v4_admin_custody_preparations (
+ request_id uuid PRIMARY KEY,
+ actor uuid NOT NULL,
+ escrow_address text NOT NULL CHECK(escrow_address ~ '^0:[0-9a-f]{64}$'),
+ escrow_id text NOT NULL CHECK(escrow_id ~ '^[1-9][0-9]{0,19}$'),
+ nft_address text NOT NULL CHECK(nft_address ~ '^0:[0-9a-f]{64}$'),
+ seller_address text NOT NULL CHECK(seller_address ~ '^0:[0-9a-f]{64}$'),
+ reason text NOT NULL CHECK(length(reason) BETWEEN 5 AND 500),
+ expires_at timestamptz NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.v4_admin_custody_preparations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.v4_admin_custody_preparations FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,INSERT ON public.v4_admin_custody_preparations TO service_role;
 COMMIT;

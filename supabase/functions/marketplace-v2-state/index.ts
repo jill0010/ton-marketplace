@@ -1,5 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
-import {v4AdminChange} from "../_shared/v4-admin-chain-policy.ts";
+import {v4AdminChange,unregisteredReturnEligible} from "../_shared/v4-admin-chain-policy.ts";
 import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
 import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt } from "../_shared/marketplace-v4-sale-terms.ts";
 import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
@@ -514,6 +514,19 @@ async function v4AdminSnapshot(binding:V4MainnetBinding){
  return {owner:Address.parse(binding.owner).toRawString(),marketplace:Address.parse(binding.marketplace).toString({bounceable:true,testOnly:false}),escrow:Address.parse(binding.escrow).toString({bounceable:true,testOnly:false}),
  purchase:purchase===-1n?1:0,intake:intake===-1n?1:0,fee:Number(fee),rateMicros:rate.toString(),rateExpiresAt:Number(expiry),observedAt:new Date().toISOString()};
 }
+async function v4QuarantinedSeller(escrow:string,arg:unknown[]):Promise<string|null>{
+ const {url,apiKey}=getterRpc("mainnet");
+ if(!apiKey)throw Error("V4 RPC unavailable");
+ const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":apiKey},body:JSON.stringify({address:escrow,method:"quarantinedSellerV4",stack:arg}),redirect:"error",signal:AbortSignal.timeout(12000)});
+ if(!res.ok)throw Error("Quarantine lookup unavailable");
+ const data=await res.json(),values=data.result?.stack??data.stack;
+ if(data.ok!==true||data.result?.exit_code!==0||!Array.isArray(values)||values.length!==1)throw Error("Invalid quarantine observation");
+ const tag=stackItemTag(values[0])?.toLowerCase().replace("tvm.",""),value=stackItemValue(values[0]);
+ if(tag==="null"&&value===null)return null;
+ if(tag==="list"&&value&&typeof value==="object"&&"elements" in value&&Array.isArray(value.elements)&&value.elements.length===0)return null;
+ const slice=cellFromStackEntry(values[0],"slice").beginParse(),seller=slice.loadAddress();slice.endParse();
+ return seller.toRawString();
+}
 async function v4AdminAction(request:Request,body:Record<string,unknown>):Promise<Response>{
  const fail=(error:string,status=503)=>jsonResponse({success:false,error,mayBroadcast:false},status);
  const origin=request.headers.get("origin")??"";
@@ -528,17 +541,36 @@ async function v4AdminAction(request:Request,body:Record<string,unknown>):Promis
  if(!binding)return fail("统一 V4 尚未绑定最终主网合约，禁止链上操作");
  const state=await v4AdminSnapshot(binding);
  if(body.action==="v4-admin-chain-state")return jsonResponse({success:true,state,mayBroadcast:false});
- if(body.action==="v4-admin-custody"){
+ if(body.action==="v4-admin-custody"||body.action==="v4-admin-custody-prepare"){
   if(typeof body.item!=="string"||body.item.length>128)return fail("Invalid NFT address",400);
   const nft=Address.parse(body.item);
   if(nft.workChain!==0)return fail("Invalid NFT workchain",400);
   const arg=[["tvm.Slice",beginCell().storeAddress(nft).endCell().toBoc().toString("base64")]];
   const id=await runGetMethod(binding.escrow,"assetEscrowIdV2",arg,true);
-  if(id===-1n)return jsonResponse({success:true,record:null,mayBroadcast:false});
+  if(id===-1n){
+   if(body.action!=="v4-admin-custody")return fail("No active escrow record",409);
+   const quarantinedSeller=await v4QuarantinedSeller(binding.escrow,arg);
+   return jsonResponse({success:true,record:null,quarantinedSeller,mayBroadcast:false});
+  }
   const rec=parseEscrowRecord(await runGetMethodCell(binding.escrow,"escrowRecordV2",[["num","0x"+id.toString(16)]]));
   if(rec.escrowId!==id||!Address.parse(rec.nftItem).equals(nft))return fail("NFT record mismatch",409);
   const stillHeld=await selectedNftReady({item_address:rec.nftItem,wallet_address:binding.escrow,collection_address:rec.collection,item_index:rec.itemIndex.toString()});
-  return jsonResponse({success:true,record:{escrowId:id.toString(),status:rec.status,productId:rec.productId.toString(),seller:rec.seller,nft:rec.nftItem,custodyVerified:stillHeld},mayBroadcast:false});
+  const marketId=await runGetMethod(binding.marketplace,"assetProductIdV2",arg,true);
+  const eligible=unregisteredReturnEligible(rec,stillHeld,marketId);
+  if(body.action==="v4-admin-custody")return jsonResponse({success:true,record:{escrowId:id.toString(),status:rec.status,productId:rec.productId.toString(),seller:rec.seller,nft:rec.nftItem,custodyVerified:stillHeld,returnEligible:eligible},quarantinedSeller:null,mayBroadcast:false});
+  const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
+  if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")return fail("管理员双因素验证未完成",403);
+  if(!eligible||body.escrowId!==id.toString()||typeof body.seller!=="string"||!Address.parse(body.seller).equals(Address.parse(rec.seller)))return fail("托管状态已变化或不允许退回",409);
+  if(typeof body.wallet!=="string"||!Address.parse(body.wallet).equals(Address.parse(binding.owner))||body.confirmation!=="CONFIRM"||
+   typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500||typeof body.requestId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId))return fail("Owner wallet or confirmation invalid",400);
+  const secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
+  if(!secret)return fail("Audit unavailable");
+  const validUntil=Math.floor(Date.now()/1000)+120;
+  const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {error:auditError}=await db.from("v4_admin_custody_preparations").insert({request_id:body.requestId,actor:identity.user.id,escrow_address:Address.parse(binding.escrow).toRawString(),escrow_id:id.toString(),nft_address:rec.nftItem,seller_address:rec.seller,reason:body.reason.trim(),expires_at:new Date(validUntil*1000).toISOString()});
+  if(auditError)return fail("操作准备记录写入失败",409);
+  const payload=beginCell().storeUint(0x71b00403,32).storeUint(id,64).endCell().toBoc().toString("base64");
+  return jsonResponse({success:true,owner:state.owner,network:"-239",destination:state.escrow,amount:"150000000",payload,validUntil,escrowId:id.toString(),seller:rec.seller,mayBroadcast:false});
  }
  if(body.action!=="v4-admin-chain-prepare")return fail("Unsupported admin operation",400);
  const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
@@ -573,7 +605,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Invalid request body" }, 400);
     }
 
-    if(["v4-admin-chain-state","v4-admin-chain-prepare","v4-admin-custody"].includes(body.action))return await v4AdminAction(request,body);
+    if(["v4-admin-chain-state","v4-admin-chain-prepare","v4-admin-custody","v4-admin-custody-prepare"].includes(body.action))return await v4AdminAction(request,body);
     // V4 discovers contract-assigned IDs by NFT, not by a guessed next ID.
     // Explicit Testnet isolation: no mainnet switch, write or wallet request.
     // Quote the exact V4 catalog identity. This is intentionally read-only:
