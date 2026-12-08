@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { FunctionsHttpError } from "@supabase/supabase-js"
 import { Link } from "react-router-dom"
 import { supabase } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
@@ -45,7 +46,12 @@ const STABLE_METHODS=new Set(["USDT_ETH","USDT_TON","USDT_POL","USDT_BSC","USDT_
 function group(status:string){return ["paid","processing","payment_detected"].includes(status)?"delivery":status==="completed"?"completed":status.startsWith("refund")?"refund":status==="exception"?"exception":["pending","payment_submitted","expired","cancelled"].includes(status)?"pending":"other"}
 type DeliveryInput = { reference: string; note: string }
 
-const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78"
+async function adminActionError(error: unknown, fallback: string) {
+  if (error instanceof FunctionsHttpError) {
+    try { const data = await error.context.json(); if (typeof data?.error === "string") return data.error } catch { /* response unavailable */ }
+  }
+  return error instanceof Error ? error.message : fallback
+}
 
 function dateLabel(value: string | null) {
   if (!value) return "—"
@@ -71,30 +77,59 @@ export function PremiumOrdersAdminPage() {
   const [deliveries,setDeliveries]=useState<DeliveryRecord[]>([])
   const [fulfillmentError,setFulfillmentError]=useState(false)
   const [queueError,setQueueError]=useState("")
+  const [queueLoading,setQueueLoading]=useState(true)
+  const [snapshotReady,setSnapshotReady]=useState(false)
+  const loadGeneration=useRef(0)
 
   const loadOrders = useCallback(async () => {
+    const generation=++loadGeneration.current
+    const current=()=>loadGeneration.current===generation
     setLoading(true)
     setError("")
+    setQueueError("")
+    setQueueLoading(true)
     try {
-      const { data: userData, error: userError } = await supabase.auth.getUser()
-      if (userError || userData.user?.id !== ADMIN_UID) {
-        throw new Error("当前账号不是授权管理员。")
-      }
+      // The Edge Function authenticates the administrator on every request.
+      // Do not add a redundant serial auth.getUser network round trip.
       const snapshot=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"order_page",order_id:"00000000-0000-0000-0000-000000000000"}})
-      if(snapshot.error||snapshot.data?.success!==true){setFulfillmentError(true);setOrders([]);setPayments([]);setPending([]);setLogs([]);setDeliveries([]);throw Error("Order page unavailable / 订单列表暂不可用")}
+      if(!current())return
+      if(snapshot.error||snapshot.data?.success!==true) {
+        setFulfillmentError(true);setSnapshotReady(false)
+        setOrders([]);setPayments([]);setPending([]);setLogs([]);setDeliveries([])
+        throw Error(snapshot.error?await adminActionError(snapshot.error,"订单列表暂不可用"):"Order page unavailable / 订单列表暂不可用")
+      }
       setFulfillmentError(false);setOrders(snapshot.data.orders??[]);setPayments(snapshot.data.payments??[]);setPending(snapshot.data.pending??[]);setLogs(snapshot.data.logs??[]);setDeliveries(snapshot.data.deliveries??[])
-      const reports=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_unmatched",order_id:"00000000-0000-0000-0000-000000000000"}})
-      setUnmatched(reports.error?[]:reports.data?.claims??[])
-      const queue=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_review_queue",order_id:"00000000-0000-0000-0000-000000000000"}})
-      if(queue.error||queue.data?.success!==true){setQueueError("Review queue unavailable / 审核队列暂不可用");setReviewQueue({exceptions:[],refunds:[],invoices:[]})}else{setQueueError("");setReviewQueue(queue.data)}
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "读取 Premium 订单失败。")
-    } finally {
+      setSnapshotReady(true)
+      // Publish the main snapshot immediately. Secondary review requests
+      // run concurrently and never keep the primary order list loading.
       setLoading(false)
+      void (async()=>{
+        try {
+          const [reports,queue]=await Promise.allSettled([
+            supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_unmatched",order_id:"00000000-0000-0000-0000-000000000000"}}),
+            supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_review_queue",order_id:"00000000-0000-0000-0000-000000000000"}})
+          ])
+          if(!current())return
+          const reportOk=reports.status==="fulfilled"&&!reports.value.error&&reports.value.data?.success===true
+          const queueOk=queue.status==="fulfilled"&&!queue.value.error&&queue.value.data?.success===true
+          if(reportOk&&reports.status==="fulfilled")setUnmatched(reports.value.data.claims??[])
+          if(queueOk&&queue.status==="fulfilled")setReviewQueue(queue.value.data)
+          setQueueError(reportOk&&queueOk?"":"Review queue unavailable / 审核队列暂不可用")
+        }catch{
+          if(current())setQueueError("Review queue unavailable / 审核队列暂不可用")
+        }finally{if(current())setQueueLoading(false)}
+      })()
+    } catch (cause) {
+      if(!current())return
+      setFulfillmentError(true)
+      setError(cause instanceof Error ? cause.message : "读取 Premium 订单失败。")
+      setQueueLoading(false)
+    } finally {
+      if(current())setLoading(false)
     }
   }, [])
 
-  useEffect(() => { void loadOrders() }, [loadOrders])
+  useEffect(() => { void loadOrders(); return ()=>{loadGeneration.current++} }, [loadOrders])
 
   async function deleteAbandoned(id:string,kind:"order"|"invoice"){
     if(busyOrder||loading||fulfillmentError)return
@@ -121,7 +156,7 @@ export function PremiumOrdersAdminPage() {
       const { data, error } = await supabase.functions.invoke("admin-premium-order-action", {
         body: { action: "confirm_gram_payment", order_id: order.id, payment_id: payment.id },
       })
-      if (error) throw new Error(error.message || "Premium payment confirmation failed")
+      if (error) throw new Error(await adminActionError(error,"Premium payment confirmation failed"))
       if (data?.success !== true || data?.status !== "paid") {
         throw new Error(typeof data?.error === "string" ? data.error : "Premium payment confirmation failed")
       }
@@ -173,24 +208,12 @@ export function PremiumOrdersAdminPage() {
     finally{setBusyOrder("")}
   }
 
-  async function startDelivery(order:PremiumOrder){
-    if(busyOrder||order.status!=="paid")return
-    setBusyOrder(order.id);setError("");setMessage("")
-    try{
-      const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"start_delivery",order_id:order.id}})
-      if(error||data?.success!==true||data.status!=="processing")throw Error(t("Delivery could not be started","无法开始交付"))
-      setMessage(t("Delivery started. Open Telegram and manually activate the selected plan.","已开始交付。请前往 Telegram 人工开通对应套餐。"))
-      await loadOrders()
-    }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusyOrder("")}
-  }
-
   async function completeDelivery(order: PremiumOrder) {
-    if (busyOrder) return
+    if (busyOrder || loading || fulfillmentError) return
     if (order.status !== "paid" && order.status !== "processing") {
       setError("请先确认收款，再记录 Premium 开通。")
       return
     }
-    if(STABLE_METHODS.has(order.payment_method)&&order.status!=="processing"){setError(t("Start delivery first","请先点击开始交付"));return}
     if(!window.confirm(t("Confirm only after you have actually activated Telegram Premium for @","仅在实际为以下用户开通会员后确认：@")+order.recipient_username+" · "+order.plan_name))return
     setBusyOrder(order.id)
     setError("")
@@ -205,7 +228,7 @@ export function PremiumOrdersAdminPage() {
           note: input.note.trim(),
         },
       })
-      if (error) throw new Error(error.message || "Premium delivery request failed")
+      if (error) throw new Error(await adminActionError(error,"Premium delivery request failed"))
       if (data?.success !== true || data?.status !== "completed") {
         throw new Error(typeof data?.error === "string" ? data.error : "Premium delivery could not be confirmed")
       }
@@ -265,9 +288,9 @@ export function PremiumOrdersAdminPage() {
 
       {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-300">{error}</p>}
       {message && <p role="status" className="rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4 text-sm text-emerald-300">{message}</p>}
-      {loading && <p className="py-8 text-center text-sm text-zinc-400">{t("Loading orders…", "正在读取订单……")}</p>}
+      {loading && !snapshotReady && <p className="py-8 text-center text-sm text-zinc-400">{t("Loading orders…", "正在读取订单……")}</p>}
       {fulfillmentError&&<p role="alert" className="rounded-xl border border-amber-400/30 p-3 text-sm text-amber-300">{t("Invoice and delivery details unavailable. Refresh before fulfilling.","付款单及交付详情暂不可用，请刷新后再交付。")}</p>}
-      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">{tabs.map(tab=><button key={tab.id} type="button" aria-pressed={statusFilter===tab.id} onClick={()=>setStatusFilter(tab.id)} className={`rounded-xl border p-3 text-left ${statusFilter===tab.id?"border-sky-400 bg-sky-400/10":"border-white/10"}`}><p className="text-xs text-zinc-400">{tab.label}</p><p className="mt-1 text-xl font-semibold">{tab.count}</p></button>)}</div>
+      <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">{tabs.map(tab=><button key={tab.id} type="button" aria-pressed={statusFilter===tab.id} onClick={()=>setStatusFilter(tab.id)} className={`rounded-xl border p-3 text-left ${statusFilter===tab.id?"border-sky-400 bg-sky-400/10":"border-white/10"}`}><p className="text-xs text-zinc-400">{tab.label}</p><p className="mt-1 text-xl font-semibold">{!snapshotReady ? "—" : tab.id==="exception"&&(queueLoading||queueError) ? "—" : tab.count}</p></button>)}</div>
       <p className="text-xs text-zinc-500">{t("Counts reflect the latest 200 orders and 200 unpaid invoices. Refresh before manual delivery.","统计为最近200笔订单及200笔未付款单；人工交付前请刷新。")}</p>
       {!loading && !error && orders.length === 0 && pending.length===0 && <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-10 text-center text-sm text-zinc-400">{t("No Premium orders yet.", "目前还没有 Premium 订单。")}</div>}
 
@@ -283,7 +306,8 @@ export function PremiumOrdersAdminPage() {
           <button type="button" disabled={!!busyOrder} onClick={()=>void reviewException(x.invoice_id)} className="rounded-lg border border-white/20 px-3 py-1 text-xs">{t("Record review","记录核查")}</button>
         </div>})}
         {unmatched.map(c=><div key={c.id} className="space-y-1 border-t border-white/10 pt-3 text-xs"><p>{t("Reported transfer","客户申报转账")} · {c.state}</p><p className="break-all">{c.invoice_id}</p><p className="break-all">{c.tx_hash}</p><p>{(Number(c.claimed_amount_micros)/1e6).toFixed(6)}</p>{c.state==="reported"&&<button type="button" disabled={!!busyOrder} onClick={()=>void verifyUnmatched(c.id)} className="rounded-lg border border-white/20 px-3 py-1">{t("Verify transfer","核验异常转账")}</button>}</div>)}
-        {!reviewQueue.exceptions.length&&!unmatched.length&&!queueError&&<p className="text-xs text-zinc-400">{t("No diagnostics","暂无核查记录")}</p>}
+        {queueLoading&&<p className="text-xs text-zinc-400">{t("Loading review queue…","正在读取核查队列……")}</p>}
+        {!queueLoading&&!reviewQueue.exceptions.length&&!unmatched.length&&!queueError&&<p className="text-xs text-zinc-400">{t("No diagnostics","暂无核查记录")}</p>}
       </section>}
       <div className="flex flex-wrap gap-2"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("Order, recipient, wallet or payment method","订单号、用户名、钱包或支付方式")} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/20 p-2 text-sm"/></div>
       {(statusFilter==="pending"||statusFilter==="all")&&<section className="space-y-3">
@@ -300,8 +324,7 @@ export function PremiumOrdersAdminPage() {
             : order.payment_method==="USDT_TRC20"?Number(order.usd_amount??0).toFixed(2)+" USDT":Number(order.gram_amount).toFixed(6)+" "+order.payment_method.split("_")[0]
           const canConfirm = order.status === "payment_detected" && payment?.chain_status === "confirmed"
           const stable=STABLE_METHODS.has(order.payment_method)
-          const canStart=order.status==="paid"&&payment?.chain_status==="confirmed"
-          const canComplete = !fulfillmentError&&(order.status === "processing" || (!stable&&order.status==="paid"))
+          const canComplete = !loading&&!fulfillmentError&&payment?.chain_status==="confirmed"&&(stable||payment.admin_confirmed)&&(order.status==="processing"||order.status==="paid")
           const delivery=deliveries.find(d=>d.order_id===order.id)
           const orderLogs=logs.filter(l=>l.order_id===order.id)
           const input = inputs[order.id] ?? { reference: "", note: "" }
@@ -366,10 +389,9 @@ export function PremiumOrdersAdminPage() {
               <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
                 {order.payment_method === "USDT_TRC20" && order.status === "pending" && Date.parse(order.expires_at)>Date.now() && <button type="button" onClick={() => void confirmUsdtPayment(order)} disabled={Boolean(busyOrder)} className="rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-black hover:bg-emerald-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Confirm USDT received", "确认 USDT 已到账")}</button>}
                 {order.can_archive&&<button type="button" disabled={!!busyOrder||loading||fulfillmentError} onClick={()=>void deleteAbandoned(order.id,"order")} className="rounded-full border border-red-400/40 px-4 py-2 text-sm text-red-300 disabled:opacity-50">{t("Delete order","删除订单")}</button>}
-                {canConfirm && payment && <button type="button" onClick={() => void confirmPayment(order, payment)} disabled={Boolean(busyOrder)} className="rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-black hover:bg-emerald-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Confirm payment received", "确认收到款项")}</button>}
+                {canConfirm && !fulfillmentError && payment && <button type="button" onClick={() => void confirmPayment(order, payment)} disabled={Boolean(busyOrder)||loading} className="rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-black hover:bg-emerald-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Confirm payment received", "确认收到款项")}</button>}
                 {order.status==="refund_requested" && <><button type="button" disabled={!!busyOrder} onClick={()=>void refundAction(order,"approve_refund")} className="rounded-full bg-amber-400 px-4 py-2 text-sm text-black">{t("Approve refund","同意退款")}</button><button type="button" disabled={!!busyOrder} onClick={()=>void refundAction(order,"reject_refund")} className="rounded-full border border-white/20 px-4 py-2 text-sm">{t("Reject refund","拒绝退款")}</button></>}
                 {order.status==="refund_pending" && <button type="button" disabled={!!busyOrder} onClick={()=>void refundAction(order,"record_manual_refund")} className="rounded-full bg-amber-400 px-4 py-2 text-sm text-black">{t("Record manual refund","标记人工已退款")}</button>}
-                {canStart&&!fulfillmentError&&<button type="button" disabled={!!busyOrder} onClick={()=>void startDelivery(order)} className="rounded-full bg-sky-400 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50">{t("Start delivery","开始交付")}</button>}
                 {canComplete && <button type="button" onClick={() => void completeDelivery(order)} disabled={Boolean(busyOrder)} className="rounded-full bg-sky-400 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Confirm delivery completed", "确认交付完成")}</button>}
                 {order.status === "completed" && <span className="text-sm text-emerald-300">{t("Premium delivery recorded", "已记录 Premium 开通完成")} · {dateLabel(order.completed_at)}</span>}
               </div>
