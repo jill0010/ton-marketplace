@@ -942,6 +942,9 @@ export function PremiumPage() {
           setWalletVerification(null)
           throw Error(t("Wallet verification expired. Reconnect and verify again.", "钱包验证已过期，请重新连接并验证。"))
         }
+        if (/not released|route unavailable|checkout is not released/i.test(detail.message)||detail.code==="PAYMENT_ROUTE_UNAVAILABLE") {
+          throw Error(t("This payment network is not open yet. Please choose another available method. No payment order was created.", "该付款网络暂未开放，请选择其他已开放的付款方式。本次未创建付款订单。"))
+        }
         throw Error(detail.message)
       }
       if (data?.success !== true) throw Error(t("This payment network is currently unavailable.", "该付款网络暂未开放。"))
@@ -1053,7 +1056,7 @@ export function PremiumPage() {
           {(["USDT","USDC"] as const).map(method=><div key={method} className="relative">
             <button type="button" aria-expanded={networkMenu===method} aria-pressed={paymentMethod===method} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>setNetworkMenu(networkMenu===method?null:method)} className={`flex min-h-14 w-full items-center justify-center gap-1 rounded-xl border px-1.5 text-xs font-bold sm:text-sm ${paymentMethod===method?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
               <img src={method==="USDT"?"/usdt-logo.svg":"/usdc-logo.svg"} alt="" className="h-4 w-4 shrink-0"/>{method}
-              {paymentMethod===method&&<span className="text-[10px] text-slate-400">{paymentNetwork}</span>}
+              {paymentMethod===method&&<span className="text-xs font-semibold text-slate-400 sm:text-sm">{paymentNetwork}</span>}
               <svg className="ml-auto h-3 w-3 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 6 5 5 5-5"/></svg>
             </button>
             {networkMenu===method&&<div className="absolute left-0 right-0 top-full z-30 mt-1 min-w-[112px] rounded-lg bg-[#303c49] py-1 shadow-xl">
