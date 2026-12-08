@@ -848,6 +848,7 @@ export function PremiumPage() {
 
     setCheckoutBusy(true)
     setCheckoutMessage(t("Creating your GRAM order…", "正在创建 GRAM 订单……"))
+    let rejectedOrderId = ""
     try {
       await ensureAnonymousSession()
       const { data: order, error: orderError } = await anonymousSupabase.functions.invoke(
@@ -883,19 +884,33 @@ export function PremiumPage() {
         throw new Error("The connected wallet changed after verification. Reconnect and verify it before paying.");
       }
 
+      try {
       await tonConnectUI.sendTransaction({
         validUntil: Math.floor(Date.now() / 1000) + 300,
         network: "-239",
         from: verifiedSender,
         messages: [{ address: order.paymentAddress, amount: order.amountNano, payload }],
       })
+      } catch (cause) {
+        if (cause instanceof Error && (cause.name === "UserRejectsError" || cause.constructor.name === "UserRejectsError")) rejectedOrderId = order.orderId
+        throw cause
+      }
 
       setGramWalletSubmitted(true)
       setCheckoutMessage(t("Wallet submitted the transfer. Waiting for TON Mainnet confirmation…", "钱包已提交转账，正在等待 TON 主网确认……"))
       await new Promise((resolve) => window.setTimeout(resolve, 2500))
       await verifyGramOrder(order.orderId)
     } catch (error) {
-      setCheckoutMessage(error instanceof Error ? error.message : "Unable to submit GRAM payment.")
+      if (rejectedOrderId) {
+        try {
+          const {data,error:cancelError}=await anonymousSupabase.functions.invoke("v4-premium-customer-orders",{body:{action:"cancel_gram_checkout",wallet:walletVerification?.address,order_id:rejectedOrderId}})
+          if(cancelError||data?.success!==true)throw Error("Cancellation record unavailable")
+          setPendingOrderId("");setGramReceipt(null);setGramWalletSubmitted(false)
+          setCheckoutMessage(t("Payment cancelled. No purchase was completed.","已取消付款，未完成购买。"))
+        }catch{
+          setCheckoutMessage(t("Wallet declined the request. The order was retained for verification; do not pay again if funds were sent.","钱包已拒绝付款请求，订单暂保留以供核验。如已扣款请勿重复付款。"))
+        }
+      }else setCheckoutMessage(error instanceof Error ? error.message : "Unable to submit GRAM payment.")
     } finally {
       setCheckoutBusy(false)
     }
