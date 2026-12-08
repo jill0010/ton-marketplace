@@ -11,6 +11,8 @@ on:
       - "supabase/functions/_shared/v4-admin-chain-policy*"
       - "supabase/functions/_shared/v4-negotiation-policy*"
       - "supabase/functions/v4-negotiation/**"
+      - "supabase/functions/v4-negotiation-finality/**"
+      - "contracts/marketplace/scripts/v4-negotiation-proof.mjs"
       - "supabase/operations/v4-negotiation.sql"
       - "supabase/functions/marketplace-v3-mainnet-purchase-intent/**"
       - "supabase/operations/v4-admin-controls.sql"
@@ -140,7 +142,8 @@ jobs:
       - name: Verify private V4 negotiation consent policy
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-negotiation-policy.test.ts
-          deno check --config supabase/functions/deno.json supabase/functions/v4-negotiation/index.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-negotiation/index.ts supabase/functions/v4-negotiation-finality/index.ts
+          node --check contracts/marketplace/scripts/v4-negotiation-proof.mjs
 
       - name: Install locked dependencies
         run: npm ci

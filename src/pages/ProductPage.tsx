@@ -1,3 +1,4 @@
+import {V4NegotiationBuyer} from "../components/V4NegotiationBuyer"
 import {V4NegotiationSeller} from "../components/V4NegotiationSeller"
 ﻿import { useEffect, useRef, useState } from "react"
 import { Address, Cell, beginCell, toNano } from "@ton/core"
@@ -1844,7 +1845,10 @@ export function ProductPage() {
           {product.status==="listed"&&product.listingMode!=="auction"&&isSeller&&isWalletVerified&&<V4NegotiationSeller key={product.id} productId={product.id} t={t}/>}
           {product.status==="listed"&&!isSeller&&<button type="button" onClick={()=>void previewV4MainnetPurchase()} disabled={v3MainnetQuoteBusy} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{v3MainnetQuoteBusy?t("Checking…","正在核验…"):t("Check V4 purchase quote","查询 V4 购买报价")}</button>}
           <p role="status" className="text-xs text-zinc-400">{isSeller?t("V4 seller delisting is not yet enabled.","V4 卖家下架尚未开放。"):t("V4 payment and settlement are not yet enabled.","V4 付款及结算尚未开放。")}</p>
-          {product.status==="listed"&&!isSeller&&<button type="button" onClick={()=>void submitV4MainnetPurchase()} disabled={true} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{t("Buy","购买")}</button>}
+          {!isSeller&&product.listingMode!=="auction"&&<div className="flex gap-2">
+            {product.status==="listed"&&<button type="button" onClick={()=>void submitV4MainnetPurchase()} disabled={true} className="flex-1 rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{t("Buy","购买")}</button>}
+            <V4NegotiationBuyer key={product.id+":"+walletAddress} productId={product.id} listed={product.status==="listed"} t={t}/>
+          </div>}
           {v3MainnetOrderMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetOrderMessage}</p>}
           {v3MainnetQuoteMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetQuoteMessage}</p>}
         </section>

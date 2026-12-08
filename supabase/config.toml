@@ -463,3 +463,7 @@ verify_jwt = true
 
 [functions.v4-negotiation]
 verify_jwt = true
+
+# Dedicated independent proof worker token; no browser origin or JWT accepted as proof.
+[functions.v4-negotiation-finality]
+verify_jwt = false
