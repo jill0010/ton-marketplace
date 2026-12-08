@@ -17,6 +17,17 @@ Deno.serve(async req=>{
   const probe=req.headers.get("x-v4-premium-preflight");
   if(probe!==null){
    if(Deno.env.get("V4_PREMIUM_STABLECOIN_RELEASED")==="true"||Deno.env.get("V4_PREMIUM_AUTO_SCAN_ENABLED")==="true")return reply(409,{success:false,error:"Disable release before preflight"});
+   if(probe==="BOT"){
+    const token=Deno.env.get("TELEGRAM_BOT_TOKEN"),chatId=Deno.env.get("TELEGRAM_ADMIN_CHAT_ID");
+    const notificationEnabled=Deno.env.get("V4_PREMIUM_PAID_BOT_ENABLED")==="true";
+    if(!token||!chatId)return reply(503,{success:false,botConfigured:false,notificationEnabled,readOnly:true,mayBroadcast:false});
+    try{
+     const [me,chat]=await Promise.all(["getMe","getChat"].map(method=>fetch("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify(method==="getChat"?{chat_id:chatId}:{}),signal:AbortSignal.timeout(8000)}).then(r=>r.json())));
+     const botIdentityMatches=me.ok===true&&me.result?.username?.toLowerCase()==="nfttzbot";
+     const chatAccessible=chat.ok===true&&String(chat.result?.id)===String(chatId);
+     return reply(botIdentityMatches&&chatAccessible?200:503,{success:botIdentityMatches&&chatAccessible,botConfigured:true,botIdentityMatches,chatAccessible,notificationEnabled,readOnly:true,mayBroadcast:false});
+    }catch{return reply(503,{success:false,botConfigured:true,readOnly:true,mayBroadcast:false})}
+   }
    const route=PREMIUM_STABLECOIN_ROUTES.find(r=>r.currency+"_"+r.network===probe);
    if(!route)return reply(400,{success:false,error:"Unknown preflight route"});
    const candidate={token:route.token_identifier,decimals:route.decimals},pair=req.headers.get("x-v4-premium-probe-pair")??"configured";

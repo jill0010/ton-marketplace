@@ -70,7 +70,9 @@ Deno.serve(async (req: Request) => {
       return reply({success:false,error:"Invalid payment route or request ID"},400,origin);
     }
     // Keep this independent of the database switch until a real observer is integrated.
-    if (Deno.env.get("V4_PREMIUM_STABLECOIN_RELEASED") !== "true" || Deno.env.get("V4_PREMIUM_AUTO_SCAN_ENABLED") !== "true") {
+    const publicReleased=Deno.env.get("V4_PREMIUM_STABLECOIN_RELEASED")==="true";
+    const acceptance=!publicReleased&&Deno.env.get("V4_PREMIUM_ACCEPTANCE_ENABLED")==="true";
+    if ((!publicReleased&&!acceptance) || Deno.env.get("V4_PREMIUM_AUTO_SCAN_ENABLED") !== "true") {
       return reply({success:false,error:"Stablecoin checkout is not released"},503,origin);
     }
     if(route.network==="TON"){
@@ -81,10 +83,10 @@ Deno.serve(async (req: Request) => {
       tronProviders();
     }else if(Deno.env.get("V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")return reply({success:false,error:"EVM verification not released"},503,origin);
     const {data:bound,error:bindingError}=await admin.from("v4_premium_stablecoin_routes").select("receiver,token_identifier,enabled,observer_ready").eq("currency",route.currency).eq("network",route.network).maybeSingle();
-    if(bindingError||!bound||bound.receiver!==route.receiver||bound.token_identifier!==route.token_identifier||bound.enabled!==true||bound.observer_ready!==true)return reply({success:false,error:"Payment route unavailable"},503,origin);
-    const {data,error} = await admin.rpc("v4_create_premium_stablecoin_invoice", {
+    if(bindingError||!bound||bound.receiver!==route.receiver||bound.token_identifier!==route.token_identifier||(acceptance?(bound.enabled!==false||bound.observer_ready!==false):(bound.enabled!==true||bound.observer_ready!==true)))return reply({success:false,error:"Payment route unavailable"},503,origin);
+    const {data,error} = await admin.rpc("v4_create_premium_invoice_core", {
       p_user_id:authData.user.id,p_request_id:requestId,p_buyer_wallet:wallet.wallet_address.toLowerCase(),
-      p_plan_id:planId,p_recipient:username,p_currency:route.currency,p_network:route.network,p_receiver:route.receiver
+      p_plan_id:planId,p_recipient:username,p_currency:route.currency,p_network:route.network,p_receiver:route.receiver,p_acceptance:acceptance,p_token_identifier:route.token_identifier
     });
     if(error || !data) return reply({success:false,error:"Unable to create invoice or route unavailable"},409,origin);
     const invoice=Array.isArray(data)?data[0]:data;
@@ -92,7 +94,7 @@ Deno.serve(async (req: Request) => {
       return reply({success:false,error:"Invoice route mismatch"},503,origin);
     const qrDataUrl = await QRCode.toDataURL(invoice.receiver, { errorCorrectionLevel: "M", width: 256, margin: 4 });
     return reply({success:true,qrDataUrl,orderId:invoice.id,currency:invoice.currency,network:invoice.network,
-      paymentAddress:invoice.receiver,amount:invoice.amount_text,expiresAt:invoice.expires_at},200,origin);
+      paymentAddress:invoice.receiver,tokenIdentifier:route.token_identifier,controlledAcceptance:acceptance,amount:invoice.amount_text,expiresAt:invoice.expires_at},200,origin);
   } catch {
     return reply({success:false,error:"Unable to create stablecoin invoice"},500,origin);
   }
