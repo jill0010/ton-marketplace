@@ -1,3 +1,4 @@
+import { notifyPremiumPayment } from "../_shared/v4-premium-payment-notification.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { verifyEvmInvoice } from "../_shared/v4-premium-evm-proof.ts";
 const ALLOWED_ORIGINS = new Set([
@@ -49,10 +50,18 @@ Deno.serve(async (req: Request) => {
     if(ie||!i)return reply({success:false,error:"Invoice not found"},404,origin);
     const {data:w}=await admin.from("ton_verified_wallets").select("wallet_address").eq("user_id",authData.user.id).eq("network","-239").maybeSingle();
     if(w?.wallet_address?.toLowerCase()!==i.buyer_wallet)return reply({success:false,error:"Wallet mismatch"},403,origin);
+    const {data:accepted,error:receiptError}=await admin.from("v4_premium_stablecoin_receipts").select("event_id").eq("invoice_id",i.id).maybeSingle();
+    if(receiptError)return reply({success:false,error:"Payment status unavailable"},503,origin);
+    if(accepted){
+      if(!accepted.event_id.startsWith(body.tx_hash.toLowerCase()+":"))return reply({success:false,error:"Another payment is already recorded"},409,origin);
+      const telegramNotified=await notifyPremiumPayment(admin,i.id);
+      return reply({success:true,paymentVerified:true,orderId:i.id,telegramNotified},200,origin);
+    }
     if(Deno.env.get("V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")return reply({success:false,error:"Verification not released"},503,origin);
     const proof=await verifyEvmInvoice(i,body.tx_hash);
     const {data:result,error:pe}=await admin.rpc("v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:proof.eventId,p_evidence:proof});
     if(pe||!result)return reply({success:false,error:"Payment reconciliation unavailable"},409,origin);
-    return reply({success:true,paymentVerified:true,orderId:i.id},200,origin);
+    const telegramNotified=await notifyPremiumPayment(admin,i.id);
+    return reply({success:true,paymentVerified:true,orderId:i.id,telegramNotified},200,origin);
   }catch{return reply({success:false,error:"Payment not confirmed"},409,origin)}
 });

@@ -879,6 +879,29 @@ export function PremiumPage() {
     finally {setCheckoutBusy(false)}
   }
 
+  useEffect(() => {
+    if (!stableInvoice || !isWalletVerified) return
+    let active = true, checking = false
+    async function refreshInvoice() {
+      if (!active || checking || !stableInvoice) return
+      checking = true
+      try {
+        const {data,error} = await anonymousSupabase.functions.invoke("v4-premium-stablecoin-status",{body:{invoice_id:stableInvoice.orderId}})
+        if (active && !error && data?.success === true && data?.paymentVerified === true) {
+          setStableInvoice(null)
+          setStableTxHash("")
+          stableRequest.current = null
+          setPaymentConfirmed(true)
+          setCheckoutMessage("")
+        }
+      } catch { /* A failed status check never confirms payment. */ }
+      finally { checking = false }
+    }
+    void refreshInvoice()
+    const timer = window.setInterval(() => void refreshInvoice(), 15000)
+    return () => {active=false;window.clearInterval(timer)}
+  }, [stableInvoice,isWalletVerified])
+
   const secondsLeft = stableInvoice ? Math.max(0, Math.ceil((Date.parse(stableInvoice.expiresAt) - clock) / 1000)) : 0
 
   // =====================================================
