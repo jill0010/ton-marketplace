@@ -18,14 +18,21 @@ Deno.serve(async req=>{
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret||Deno.env.get("V4_ADS_STAGED_ENABLED")!=="true")return reply(503,{success:false,error:"Ads not released"});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
-  // Public path: only curated, in-window, explicitly enabled official/free
-  // content. Never expose campaign wallets, balances, or unreviewed creative.
+  const fixedEnabled=Deno.env.get("V4_ADS_FIXED_ENABLED")==="true";
+  // Public delivery is curated content plus paid, active fixed bookings.
+  // CPC remains closed until trusted receipt verification is wired.
   if(b.action==="display"){
    if(!AD_LANGUAGES.some(x=>x===b.language))return reply(400,{success:false});
    const now=new Date().toISOString();
    const {data,error}=await db.from("ads_official_content").select("id,placement,kind,title,description,target_url,sort_order,ends_at").eq("enabled",true).contains("languages",[b.language]).lte("starts_at",now).or("ends_at.is.null,ends_at.gt."+now).order("sort_order").order("id").limit(100);
    if(error)throw Error("Display unavailable");
-   return reply(200,{success:true,items:(data??[]).filter(x=>{try{safeTarget(x.target_url,true);return true}catch{return false}}),commercialBillingEnabled:false});
+   const official=(data??[]).filter(x=>{try{safeTarget(x.target_url,true);return true}catch{return false}});
+   if(!fixedEnabled)return reply(200,{success:true,items:official,commercialBillingEnabled:false});
+   const {data:booked,error:be}=await db.rpc("ads_fixed_display",{p_language:b.language});
+   if(be||!Array.isArray(booked))throw Error("Fixed delivery unavailable");
+   const fixed=booked.filter(x=>{try{safeTarget(x.target_url);return true}catch{return false}});
+   const reserved=new Set(fixed.map(x=>x.placement));
+   return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...fixed],commercialBillingEnabled:true});
   }
   const token=(req.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
   if(!token)return reply(401,{success:false,error:"Login required"});
@@ -82,7 +89,13 @@ Deno.serve(async req=>{
   if(b.action==="snapshot"){
    const {data,error}=await db.rpc("ads_customer_snapshot",{p_wallet:owner});
    if(error)throw Error("Account unavailable");
-   return reply(200,{success:true,wallet:owner,account:data,commercialBillingEnabled:false});
+   let fixed={enabled:false,daily_nano:"0",bookings:[]};
+   if(fixedEnabled){
+    const result=await db.rpc("ads_fixed_snapshot",{p_wallet:owner});
+    if(result.error||!result.data)throw Error("Booking snapshot unavailable");
+    fixed=result.data;
+   }
+   return reply(200,{success:true,wallet:owner,account:data,fixed,commercialBillingEnabled:fixed.enabled});
   }
   if(b.action==="submit"){
    const f=contentFields(b);
@@ -90,6 +103,13 @@ Deno.serve(async req=>{
    const {data,error}=await db.rpc("ads_submit_campaign",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement}});
    if(error)throw Error("Application rejected");
    return reply(200,{success:true,id:data,status:"pending",commercialBillingEnabled:false});
+  }
+  if(b.action==="book-fixed"){
+   if(!fixedEnabled)return reply(503,{success:false,error:"Fixed ads not released"});
+   if(!uuid(b.id)||!uuid(b.request_id)||!Number.isInteger(b.days)||b.days<1||b.days>90||b.confirmation!=="BOOK")return reply(400,{success:false});
+   const {data,error}=await db.rpc("ads_book_fixed",{p_id:b.request_id,p_campaign:b.id,p_wallet:owner,p_days:b.days,p_expected:amountNano(b.expected_nano),p_actor:actor});
+   if(error||data!==true)throw Error("Booking rejected or quote changed");
+   return reply(200,{success:true,id:b.request_id});
   }
   if(b.action==="pause"){
    if(!uuid(b.id))return reply(400,{success:false});

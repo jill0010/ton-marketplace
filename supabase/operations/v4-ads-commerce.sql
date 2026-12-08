@@ -223,6 +223,35 @@ begin
  on conflict(campaign_id,day,language,device) do update set valid_clicks=ads_daily_stats.valid_clicks+1,spend_nano=ads_daily_stats.spend_nano+excluded.spend_nano;
  return true;
 end $$;
+-- Delivery reads paid, currently active bookings only. Never expose account identity.
+create function public.ads_fixed_display(p_language text)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select coalesce(jsonb_agg(to_jsonb(x) order by x.placement),'[]'::jsonb) from (
+ select b.id,c.placement,'fixed'::text as kind,c.title,c.description,c.target_url,0 as sort_order,b.ends_at
+ from public.ads_fixed_bookings b
+ join public.ads_campaigns c on c.id=b.campaign_id
+ join public.ads_accounts a on a.wallet_raw=c.wallet_raw
+ join public.ads_charges h on h.id=b.id and h.campaign_id=c.id and h.kind='fixed'
+ join public.ads_billing_settings s on s.id=1 and s.enabled
+ where c.status='approved' and c.mode='fixed' and not a.frozen
+ and p_language=any(b.languages) and p_language=any(c.languages)
+ and b.starts_at<=now() and b.ends_at>now()
+ order by b.placement,b.starts_at,b.id
+ ) x;
+$$;
+create function public.ads_fixed_snapshot(p_wallet text)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object(
+ 'enabled',coalesce((select enabled and fixed_daily_nano>0 from public.ads_billing_settings where id=1),false),
+ 'daily_nano',coalesce((select fixed_daily_nano::text from public.ads_billing_settings where id=1),'0'),
+ 'bookings',coalesce((select jsonb_agg(to_jsonb(b) order by b.starts_at desc) from (
+ select f.id,f.campaign_id,f.placement,f.languages,f.starts_at,f.ends_at,h.amount_nano::text
+ from public.ads_fixed_bookings f join public.ads_campaigns c on c.id=f.campaign_id
+ join public.ads_charges h on h.id=f.id where c.wallet_raw=p_wallet
+ order by f.starts_at desc limit 100)b),'[]'::jsonb));
+$$;
+revoke all on function public.ads_fixed_display(text),public.ads_fixed_snapshot(text) from public,anon,authenticated;
+grant execute on function public.ads_fixed_display(text),public.ads_fixed_snapshot(text) to service_role;
 -- All functions remain service-only, including the internal charge primitive.
 do $$
 declare f regprocedure;

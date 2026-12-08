@@ -22,6 +22,18 @@ begin
  update public.ads_billing_settings set enabled=true,fixed_daily_nano=1000000000,desktop_cpc_nano=10000000,mobile_cpc_nano=20000000 where id=1;
  if not public.ads_book_fixed(book,c,a,2,2000000000,actor) or not public.ads_book_fixed(book,c,a,2,2000000000,actor) then raise exception 'Book';end if;
  if (select paid_nano from public.ads_accounts where wallet_raw=a)<>3500000000 or (select gift_nano from public.ads_accounts where wallet_raw=a)<>0 or (select coupon_nano from public.ads_charges where id=book)<>500000000 then raise exception 'Allocation';end if;
+ if jsonb_array_length(public.ads_fixed_display('en'))<>1 or jsonb_array_length(public.ads_fixed_display('ru'))<>0 then raise exception 'Fixed language delivery';end if;
+ if public.ads_fixed_display('en')->0->>'kind'<>'fixed' or (public.ads_fixed_display('en')->0) ? 'wallet_raw' then raise exception 'Public payload';end if;
+ if jsonb_array_length(public.ads_fixed_snapshot(a)->'bookings')<>1 or jsonb_array_length(public.ads_fixed_snapshot(b)->'bookings')<>0 then raise exception 'Booking isolation';end if;
+ update public.ads_accounts set frozen=true where wallet_raw=a;
+ if jsonb_array_length(public.ads_fixed_display('en'))<>0 then raise exception 'Frozen delivery';end if;
+ update public.ads_accounts set frozen=false where wallet_raw=a;
+ perform public.ads_review_campaign(actor,c,'paused');
+ if jsonb_array_length(public.ads_fixed_display('en'))<>0 then raise exception 'Paused delivery';end if;
+ perform public.ads_review_campaign(actor,c,'approved');
+ update public.ads_billing_settings set enabled=false where id=1;
+ if jsonb_array_length(public.ads_fixed_display('en'))<>0 then raise exception 'Disabled delivery';end if;
+ update public.ads_billing_settings set enabled=true where id=1;
  c2:=public.ads_submit_campaign(b,'{"title":"Conflict","description":"","target_url":"https://example.com","languages":["en"],"mode":"fixed","placement":"L1"}');
  perform public.ads_review_campaign(actor,c2,'approved');
  begin perform public.ads_book_fixed(gen_random_uuid(),c2,b,1,1000000000,actor);raise exception 'Overlap accepted';exception when others then if sqlerrm='Overlap accepted' then raise;end if;end;

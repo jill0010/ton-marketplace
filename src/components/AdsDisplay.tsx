@@ -40,10 +40,13 @@ export function OfficialNotice(){
 export function AdSlot({placement}:{placement:string}){
  const {t}=useLanguage();const items=useContext(DisplayContext).filter(x=>x.placement===placement&&(!x.ends_at||Date.parse(x.ends_at)>Date.now()));
  const [closed,setClosed]=useState(()=>{try{return sessionStorage.getItem("ads-hide-"+placement)==="1"}catch{return false}});
- const rot=useRotation(items,60000+({L1:0,L2:4000,L3:8000,R1:12000,R2:16000,R3:20000}[placement as "L1"]??0),true,!closed);
- if(closed||!rot.item)return null;
+ const fixed=items.filter(x=>x.kind==="fixed");
+ const curated=items.filter(x=>x.kind!=="fixed"&&x.kind!=="free");
+ const rotation=closed?curated:fixed.length?[...curated,...fixed]:items;
+ const rot=useRotation(rotation,60000+({L1:0,L2:4000,L3:8000,R1:12000,R2:16000,R3:20000}[placement as "L1"]??0),true,true);
+ if(!rot.item||closed&&(rot.item.kind==="free"||rot.item.kind==="fixed"))return null;
  return <div ref={rot.ref} onMouseEnter={()=>rot.setPaused(true)} onMouseLeave={()=>rot.setPaused(false)} onFocus={()=>rot.setPaused(true)} onBlur={()=>rot.setPaused(false)} className="min-w-0 rounded-xl border border-white/10 bg-[#151923] p-3">
- <div className="flex items-center justify-between gap-2"><span className="text-[10px] uppercase tracking-wide text-zinc-400">{rot.item.kind==="free"?t("Sponsored","赞助广告"):t("Marketplace promotion","商城官方推广")}</span><button className="px-2 text-zinc-400" aria-label={t("Close ad","关闭广告")} onClick={()=>{setClosed(true);try{sessionStorage.setItem("ads-hide-"+placement,"1")}catch{/* session only */}}}>×</button></div>
+ <div className="flex items-center justify-between gap-2"><span className="text-[10px] uppercase tracking-wide text-zinc-400">{["free","fixed"].includes(rot.item.kind)?t("Sponsored","赞助广告"):t("Marketplace promotion","商城官方推广")}</span>{["free","fixed"].includes(rot.item.kind)&&<button className="px-2 text-zinc-400" aria-label={t("Close ad","关闭广告")} onClick={()=>{setClosed(true);try{sessionStorage.setItem("ads-hide-"+placement,"1")}catch{/* session only */}}}>×</button>}</div>
  <p className="mt-2 break-words text-sm font-semibold">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400">{rot.item.description}</p><div className="mt-3"><AdLink item={rot.item} label={t("Learn more","了解更多")}/></div>
  </div>;
 }
