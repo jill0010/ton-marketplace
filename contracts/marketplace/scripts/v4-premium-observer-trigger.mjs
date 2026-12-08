@@ -1,0 +1,12 @@
+import {readFileSync} from "node:fs";
+const endpoint=process.env.V4_PREMIUM_OBSERVER_ENDPOINT;
+const file=process.env.V4_PREMIUM_OBSERVER_TOKEN_FILE;
+if(!endpoint||!file)throw Error("Observer config missing");
+const u=new URL(endpoint);
+if(u.protocol!=="https:"||u.hostname!=="qmvvlkierfiogituccbo.supabase.co"||u.pathname!=="/functions/v1/v4-premium-stablecoin-observer"||u.username||u.password||u.search||u.hash)throw Error("Unexpected observer endpoint");
+const token=readFileSync(file,"utf8").trim();
+if(token.length<48||token.length>256)throw Error("Invalid observer token");
+const r=await fetch(u,{method:"POST",redirect:"error",headers:{"content-type":"application/json","x-v4-premium-observer-token":token},body:"{}",signal:AbortSignal.timeout(145000)});
+const result=await r.json();
+if(!r.ok||result.success!==true||result.mayBroadcast!==false)throw Error("Observer did not complete");
+console.log(JSON.stringify({scanned:result.scanned===true,confirmed:result.confirmed===true,notified:Number(result.notified??0),mayBroadcast:false}));

@@ -1,0 +1,23 @@
+[Unit]
+Description=V4 Premium stablecoin observer trigger
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v4-premium-observer/ready
+
+[Service]
+Type=oneshot
+User=ton-v4-premium-observer
+Group=ton-v4-premium-observer
+WorkingDirectory=/opt/ton-marketplace
+EnvironmentFile=/etc/ton-v4-premium-observer/runtime.env
+ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v4-premium-observer-trigger.mjs
+TimeoutStartSec=155
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+LimitCORE=0

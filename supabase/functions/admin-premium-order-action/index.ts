@@ -1,3 +1,4 @@
+import {verifyPremiumRefund} from "../_shared/v4-premium-refund-proof.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78";
@@ -86,8 +87,25 @@ Deno.serve(async (req: Request) => {
       error = result.error;
     } else if (["approve_refund","reject_refund","record_manual_refund"].includes(action)) {
       const tx=typeof body?.refund_tx==="string"?body.refund_tx.trim().toLowerCase():null;
-      const result=await admin.rpc("v4_admin_premium_refund",{p_order_id:orderId,p_actor_id:ADMIN_UID,p_action:action,p_tx:tx});
-      data=result.data;error=result.error;
+      if(action==="record_manual_refund"){
+        const [invoice,refund]=await Promise.all([
+         admin.from("v4_premium_stablecoin_invoices").select("*").eq("id",orderId).maybeSingle(),
+         admin.from("v4_premium_refunds").select("original_sender,reviewed_at,network,state").eq("order_id",orderId).maybeSingle()
+        ]);
+        if(invoice.error||refund.error||!refund.data)return reply({success:false,error:"Refund details unavailable"},409,origin);
+        if(invoice.data){
+          if(!tx)return reply({success:false,error:"Refund hash required"},400,origin);
+          const proof=await verifyPremiumRefund(invoice.data,refund.data,tx);
+          const result=await admin.rpc("v4_record_verified_premium_refund",{p_order_id:orderId,p_actor_id:ADMIN_UID,p_tx:tx,p_evidence:proof});
+          data=result.data;error=result.error;
+        }else{
+          const result=await admin.rpc("v4_admin_premium_refund",{p_order_id:orderId,p_actor_id:ADMIN_UID,p_action:action,p_tx:tx});
+          data=result.data;error=result.error;
+        }
+      }else{
+        const result=await admin.rpc("v4_admin_premium_refund",{p_order_id:orderId,p_actor_id:ADMIN_UID,p_action:action,p_tx:tx});
+        data=result.data;error=result.error;
+      }
     } else if (action === "complete_delivery") {
       const reference = typeof body?.delivery_reference === "string" ? body.delivery_reference.trim() : "";
       const note = typeof body?.note === "string" ? body.note.trim() : "";

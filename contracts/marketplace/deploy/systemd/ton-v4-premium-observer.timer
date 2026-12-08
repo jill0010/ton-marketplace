@@ -1,0 +1,11 @@
+[Unit]
+Description=Check V4 Premium receipts periodically
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+Unit=ton-v4-premium-observer.service
+
+[Install]
+WantedBy=timers.target
