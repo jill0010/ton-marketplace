@@ -120,7 +120,7 @@ Deno.serve(async (req: Request) => {
       return reply({ success: false, error: "The verified wallet record is invalid" }, 409, origin);
     }
     const verifiedAt = new Date(wallet.verified_at).getTime();
-    if (!Number.isFinite(verifiedAt) || verifiedAt > Date.now() + 30_000 || Date.now() - verifiedAt > 600_000) {
+    if (!Number.isFinite(verifiedAt) || verifiedAt > Date.now() + 30_000) {
       return reply({
         success: false,
         code: "WALLET_PROOF_EXPIRED",
