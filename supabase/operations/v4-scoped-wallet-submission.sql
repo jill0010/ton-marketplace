@@ -145,6 +145,11 @@ DECLARE
  expected_account text;
  expected_amount numeric;
  nft_hash text;
+ v4 boolean;
+ fee_amount numeric;
+ seller_amount numeric;
+ min_bps numeric;
+ expected_count integer;
  seen text[]:=ARRAY[]::text[];
  hashes text[]:=ARRAY[]::text[];
 BEGIN
@@ -152,7 +157,7 @@ BEGIN
     OR p_marketplace_raw IS NULL OR p_marketplace_raw NOT IN ('0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5','0:cc3972b1f2910d4e03dfb0a249e6c13d08fc4cb32affb6b490b86cf635d8889f')
     OR p_statement_hash !~ '^[0-9a-f]{64}$'
     OR jsonb_typeof(p_receipts) IS DISTINCT FROM 'array'
-    OR jsonb_array_length(p_receipts)<>5
+    OR jsonb_array_length(p_receipts) NOT IN (4,5)
  THEN RAISE EXCEPTION 'Invalid scoped Mainnet completed-order claim'; END IF;
  SELECT * INTO o FROM public.marketplace_v3_mainnet_orders
   WHERE id=p_order_id AND network_global_id=-239 AND marketplace_raw=p_marketplace_raw FOR UPDATE;
@@ -161,6 +166,27 @@ BEGIN
     OR o.reserve_state NOT IN ('unverified','allocated','in_flight','refunded')
     OR o.reserve_nano<>200000000
  THEN RAISE EXCEPTION 'Mainnet completed-order phase conflict'; END IF;
+ v4:=o.marketplace_raw<>'0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5';
+ IF v4 THEN
+  -- The scoped native verifier has authenticated the entire delivery
+  -- transaction and all original payout receipts. Independently repeat
+  -- integer fee bounds, exact conservation and required receipt set here.
+  SELECT COALESCE(sum((e->>'amount_nano')::numeric),0) INTO fee_amount
+   FROM jsonb_array_elements(p_receipts) e WHERE e->>'evidence_kind'='platform_payout';
+  SELECT COALESCE(sum((e->>'amount_nano')::numeric),0) INTO seller_amount
+   FROM jsonb_array_elements(p_receipts) e WHERE e->>'evidence_kind'='seller_payout';
+  min_bps:=ceil(fee_amount*10000/o.price_nano);
+  IF fee_amount<0 OR seller_amount<=0 OR seller_amount+fee_amount<>o.price_nano
+     OR min_bps NOT BETWEEN 0 AND 500 OR floor(o.price_nano*min_bps/10000)<>fee_amount
+  THEN RAISE EXCEPTION 'V4 completed-order fee mismatch'; END IF;
+ ELSE
+  fee_amount:=floor(o.price_nano*3/100);
+  seller_amount:=o.price_nano-fee_amount;
+  IF fee_amount<=0 THEN RAISE EXCEPTION 'V3 zero payout unsupported'; END IF;
+ END IF;
+ expected_count:=CASE WHEN fee_amount=0 THEN 4 ELSE 5 END;
+ IF jsonb_array_length(p_receipts)<>expected_count
+ THEN RAISE EXCEPTION 'Completed-order receipt count mismatch'; END IF;
  SELECT * INTO p FROM public.marketplace_v3_mainnet_settlement_progress
   WHERE network_global_id=-239 AND marketplace_raw=o.marketplace_raw AND chain_order_id=o.chain_order_id FOR UPDATE;
  IF NOT FOUND OR p.stage<>'vault_observed_unfinalized' OR p.statement_hash IS DISTINCT FROM p_statement_hash
@@ -188,8 +214,8 @@ BEGIN
   seen:=array_append(seen,x.evidence_kind);hashes:=array_append(hashes,x.tx_hash);
   CASE x.evidence_kind
    WHEN 'nft_delivery' THEN expected_account:=o.nft_item_raw;expected_amount:=NULL;nft_hash:=x.tx_hash;
-   WHEN 'seller_payout' THEN expected_account:=o.seller_wallet_raw;expected_amount:=o.price_nano-floor(o.price_nano*3/100);
-   WHEN 'platform_payout' THEN expected_account:='0:132954d3ce0d2195c01dd6005096f07a26b4cc46281f27077686cca4692503d7';expected_amount:=floor(o.price_nano*3/100);
+   WHEN 'seller_payout' THEN expected_account:=o.seller_wallet_raw;expected_amount:=seller_amount;
+   WHEN 'platform_payout' THEN expected_account:='0:132954d3ce0d2195c01dd6005096f07a26b4cc46281f27077686cca4692503d7';expected_amount:=fee_amount;
    WHEN 'reserve_refund_receipt' THEN expected_account:=o.buyer_wallet_raw;expected_amount:=o.reserve_nano;
    WHEN 'reserve_attestation' THEN expected_account:=p.vault_raw;expected_amount:=o.reserve_nano;
    ELSE RAISE EXCEPTION 'Unexpected Mainnet completed-order phase';
@@ -214,7 +240,10 @@ BEGIN
        WHERE z.order_id=o.id AND z.evidence_kind=x.evidence_kind AND z.id<>existing.id)
   THEN RAISE EXCEPTION 'Conflicting immutable Mainnet completed-order receipt'; END IF;
  END LOOP;
- IF cardinality(seen)<>5 OR nft_hash IS NULL OR
+ IF cardinality(seen)<>expected_count OR nft_hash IS NULL OR
+    NOT (seen @> ARRAY['nft_delivery','seller_payout','reserve_refund_receipt','reserve_attestation']::text[]) OR
+    (('platform_payout'=ANY(seen)) IS DISTINCT FROM (fee_amount>0)) OR
+    (fee_amount=0 AND EXISTS(SELECT 1 FROM public.marketplace_v3_mainnet_receipts z WHERE z.order_id=o.id AND z.evidence_kind='platform_payout')) OR
     (o.nft_delivery_tx_hash IS NOT NULL AND o.nft_delivery_tx_hash<>nft_hash)
  THEN RAISE EXCEPTION 'Incomplete Mainnet completed-order receipt set'; END IF;
  UPDATE public.marketplace_v3_mainnet_orders SET nft_delivery_state='finalized',

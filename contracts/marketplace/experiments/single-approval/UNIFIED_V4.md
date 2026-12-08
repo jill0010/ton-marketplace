@@ -80,3 +80,12 @@ Shared browser rate subscription (one refresh per storefront, not per card), dyn
 
 ## Signed quote compatibility follow-up
 The native window confirmation conflicted with the existing centered themed dialog policy; replaced it with a themed exact-amount confirmation with expiry, wallet/product epoch and cancellation guards. Existing V4 reconciliation and completed-order trace now select the signed buy opcode only in the pinned V4 scope. V3 remains unchanged. Full completed-order acceptance still requires actual immutable order fee handling (existing verifier assumes 3% and nonzero payout), final production binding and integrated testnet evidence. No checkout release or transactions.
+
+## V4 dynamic fee finality
+Authenticated original delivery transaction determines actual payout amounts, not the mutable current fee setting. For anchored purchases verify the fee also matches the signed quote; for fixed TON require exact conservation and an amount attainable at integer 0–500 bps. A zero platform fee requires absence of a platform payout opcode in the authenticated delivery transaction; no fabricated receipt. Four real receipts for zero, five otherwise. Scoped SQL repeats conservation, range, attainable bps and exact phase set. V3 remains fixed 3% with five receipts. Staged SQL still uses the previous mainnet candidate pin; do not install until final mainnet bindings are updated. No deployment or real transaction.
+Latest offline testnet candidate from successful Contracts run 47984322019, source 654dfd9cb9474dbef88c0dfe6c272f8e4c81f2ee, nonce 2026120802, network -3, release NO_GO:
+- Marketplace: kQC_fux1UcmzjV4L58gX3gCQuFK2XOA88AZeb-ApjP3rgtiU
+- Escrow: kQCchTpT7uts2FkjxXNOasOmzu9tpgTjWol2jiHQgOHsY_oK
+- Verifier: kQAhIYR2ett6hX0OxA7Nps2SFYvOhLa0HQGOMXlspwu-E8eA
+- Coordinator: kQCclyqDG5nrCV4aDWS3CFbK5zCzd5eangiMZERXCEv1ZKC4
+These are candidate addresses, not deployed contracts. Actual testnet binding and quote public-key setup remain required.

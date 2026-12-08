@@ -154,7 +154,7 @@ test("S09 live polling does not require a manually staged proof directory",async
 
 
 import {runMainnetCompletedOrderFinalityOnce} from "./v3-mainnet-payment-finality-runner.mjs";
-import {inspectMainnetPayoutBody} from "./v3-mainnet-completed-order-finality.mjs";
+import {inspectMainnetPayoutBody,verifyCompletedPayoutAmounts} from "./v3-mainnet-completed-order-finality.mjs";
 import {beginCell} from "@ton/core";
 
 test("S09 completed-order payout receipt binds exact order, opcode and integer amount",()=>{
@@ -198,4 +198,18 @@ test("V4 finality discovery rejects legacy orders and never promotes missing pro
   await assert.rejects(runMainnetPaymentFinalityOnce({...opts(files,mockFetcher({onPost:()=>writes++})),chainVersion:"v4-mainnet"}),/identity/i);
   assert.equal(writes,0);
  }finally{files.cleanup();}
+});
+
+test("V4 payout verification supports zero to five percent and binds signed fee",()=>{
+ const gross=1000000001n;
+ for(const bps of [0,1,300,500]){
+  const fee=gross*BigInt(bps)/10000n;
+  assert.deepEqual(verifyCompletedPayoutAmounts({gross,sellerAmount:gross-fee,platformAmount:fee,v4:true,signedFeeBps:bps}),{sellerAmount:gross-fee,fee});
+ }
+ const fee=gross*501n/10000n;
+ assert.throws(()=>verifyCompletedPayoutAmounts({gross,sellerAmount:gross-fee,platformAmount:fee,v4:true}));
+ assert.throws(()=>verifyCompletedPayoutAmounts({gross,sellerAmount:gross,platformAmount:0n,v4:false}));
+ assert.throws(()=>verifyCompletedPayoutAmounts({gross,sellerAmount:gross,platformAmount:0n,v4:true,signedFeeBps:300}));
+ assert.throws(()=>verifyCompletedPayoutAmounts({gross,sellerAmount:gross-1n,platformAmount:0n,v4:true}));
+ assert.throws(()=>verifyCompletedPayoutAmounts({gross,sellerAmount:gross-1n,platformAmount:1n,v4:true}));
 });

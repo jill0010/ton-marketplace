@@ -227,7 +227,7 @@ export async function handleS09PaymentGateway(req:Request){
   if(action==="finalize_completed"){
    const expected=(await completedCandidates(db,String(body.order_id),marketplace,escrow))[0];
    const claim=obj(body.claim);only(claim,["statement_hash","receipts"]);
-   if(claim.statement_hash!==expected.statementHash||!Array.isArray(claim.receipts)||claim.receipts.length!==5)
+   if(claim.statement_hash!==expected.statementHash||!Array.isArray(claim.receipts)||(claim.receipts.length!==5&&!(v4&&claim.receipts.length===4)))
     throw Error("Mainnet completed-order claim identity mismatch");
    for(const entry of claim.receipts){
     const item=obj(entry);

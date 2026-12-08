@@ -68,6 +68,24 @@ const DEPLOYMENT=Object.freeze({
  verifier:"0:c83becb433f5880bc9214a36b31bfebe1779e5f1fac8752c9dbb3719b5793a47",
  treasury:"0:132954d3ce0d2195c01dd6005096f07a26b4cc46281f27077686cca4692503d7"
 });
+// V4 uses the purchase-time fee, never the current mutable fee getter.
+// For fixed TON orders, the exact authenticated delivery transaction's
+// outgoing seller amount determines the fee; the approved contract code
+// enforces the basis points at purchase. For anchored orders, additionally
+// compare against the fee committed in the authenticated signed quote.
+export function verifyCompletedPayoutAmounts({gross,sellerAmount,platformAmount,v4=false,signedFeeBps=null}){
+ assert(typeof gross==="bigint"&&gross>0n&&typeof sellerAmount==="bigint"&&sellerAmount>0n&&typeof platformAmount==="bigint"&&platformAmount>=0n,"invalid payout amounts");
+ assert(sellerAmount+platformAmount===gross,"payout conservation");
+ if(!v4){assert(platformAmount===gross*3n/100n&&platformAmount>0n,"V3 fixed fee mismatch");}
+ else {
+  assert(platformAmount<=gross*500n/10000n,"V4 fee exceeds five percent");
+  // Reject amounts that cannot be produced by any allowed integer bps.
+  const minBps=(platformAmount*10000n+gross-1n)/gross;
+  assert(minBps<=500n&&gross*minBps/10000n===platformAmount,"V4 fee is not a valid basis-point amount");
+  if(signedFeeBps!==null)assert(Number.isInteger(signedFeeBps)&&signedFeeBps>=0&&signedFeeBps<=500&&platformAmount===gross*BigInt(signedFeeBps)/10000n,"signed purchase fee mismatch");
+ }
+ return {sellerAmount,fee:platformAmount};
+}
 export async function verifyMainnetCompletedOrder({order,binary,config}={}){
  const d=order?.marketplace===V4_MARKETPLACE?V4_DEPLOYMENT:DEPLOYMENT;
  assert(order?.networkGlobalId===-239&&order.marketplace===d.marketplace&&order.escrow===d.escrow&&
@@ -134,17 +152,38 @@ export async function verifyMainnetCompletedOrder({order,binary,config}={}){
  eq64(delivery,order.orderId,"delivery order");eq64(delivery,order.productId,"delivery product");
  eq64(delivery,escrowId,"delivery escrow");eq64(delivery,releaseQuery,"delivery query");
  eqAddr(delivery,order.nft,"delivery NFT");eqAddr(delivery,order.buyer,"delivery buyer");noTail(delivery);
- const gross=BigInt(order.priceNano),fee=gross*3n/100n,sellerAmount=gross-fee;
- assert(fee>0n&&sellerAmount>0n,"unsupported zero payout");
+ const v4=order.marketplace===V4_MARKETPLACE,gross=BigInt(order.priceNano);
+ const sellerOut=outbound(delivered,order.seller,0x71b00101);
+ // Count the platform opcode across all authenticated outbound messages;
+ // no synthetic receipt for a zero fee and no silently ignored wrong recipient.
+ const platformCells=messages(delivered.transactionCell).outbound.filter(c=>{
+  const m=loadMessage(c.beginParse()),s=m.body.beginParse();return s.remainingBits>=32&&s.loadUint(32)===0x71b00102;
+ });
+ assert(platformCells.length<=1,"ambiguous platform payout");
+ const platformOut=platformCells.length?message(platformCells[0],order.marketplace,d.treasury,0x71b00102):null;
+ let signedFeeBps=null;
+ if(buyOpcode===0x71b0020D){
+  const b=inbound(pay,order.buyer,buyOpcode).s;
+  b.loadUintBig(64);b.loadCoins();b.loadUintBig(64);b.loadUint(32);
+  const q=b.loadRef().beginParse();
+  q.loadUint(32);q.loadInt(32);q.loadAddress();q.loadAddress();q.loadUintBig(64);q.loadUintBig(64);q.loadUint(32);q.loadUintBig(64);q.loadUint(32);q.loadUintBig(64);q.loadUint(32);
+  signedFeeBps=q.loadUint(16);noTail(q);
+ }
+ const {sellerAmount,fee}=verifyCompletedPayoutAmounts({gross,sellerAmount:sellerOut.m.info.value.coins,platformAmount:platformOut?.m.info.value.coins??0n,v4,signedFeeBps});
+ assert((fee>0n)===!!platformOut,"zero fee payout mismatch");
  const seller=await follow(delivered,order.seller,0x71b00101);
- const platform=await follow(delivered,d.treasury,0x71b00102);
  const sellerMsg=inbound(seller,order.marketplace,0x71b00101).m;
- const platformMsg=inbound(platform,order.marketplace,0x71b00102).m;
  const sellerId=inspectMainnetPayoutBody(sellerMsg.body,{opcode:0x71b00101,orderId:order.orderId,
   amount:sellerAmount.toString(),value:sellerMsg.info.value.coins});
- const feeId=inspectMainnetPayoutBody(platformMsg.body,{opcode:0x71b00102,orderId:order.orderId,
-  amount:fee.toString(),value:platformMsg.info.value.coins});
- assert(sellerId.operation!==feeId.operation&&sellerId.query!==feeId.query,"reused payout identity");
+ let platformReceipt=null;
+ if(fee>0n){
+  const platform=await follow(delivered,d.treasury,0x71b00102);
+  const platformMsg=inbound(platform,order.marketplace,0x71b00102).m;
+  const feeId=inspectMainnetPayoutBody(platformMsg.body,{opcode:0x71b00102,orderId:order.orderId,
+   amount:fee.toString(),value:platformMsg.info.value.coins});
+  assert(sellerId.operation!==feeId.operation&&sellerId.query!==feeId.query,"reused payout identity");
+  platformReceipt=receipt("platform_payout",platform,feeId.query,fee.toString());
+ }
  const dispatch=await follow(delivered,order.vault,0x72730502);
  const dispatchBody=inbound(dispatch,order.marketplace,0x72730502).s;
  eq64(dispatchBody,order.orderId,"refund dispatch order");noTail(dispatchBody);
@@ -180,7 +219,7 @@ export async function verifyMainnetCompletedOrder({order,binary,config}={}){
  const receipts=[
   receipt("nft_delivery",nft,releaseQuery,null),
   receipt("seller_payout",seller,sellerId.query,sellerAmount.toString()),
-  receipt("platform_payout",platform,feeId.query,fee.toString()),
+  ...(platformReceipt?[platformReceipt]:[]),
   receipt("reserve_refund_receipt",refund,query,"200000000"),
   receipt("reserve_attestation",callback,query,"200000000")
  ];

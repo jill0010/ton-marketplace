@@ -206,7 +206,7 @@ export async function runMainnetCompletedOrderFinalityOnce({
     throw Error("Unpinned Mainnet completed-order identity");
    const result=await verifyOrder({order,binary,config});
    if(result?.statementHash!==order.statementHash||result.maySign!==false||
-      result.mayBroadcast!==false||!Array.isArray(result.receipts)||result.receipts.length!==5)
+      result.mayBroadcast!==false||!Array.isArray(result.receipts)||(result.receipts.length!==5&&!(chainVersion==="v4-mainnet"&&result.receipts.length===4)))
     throw Error("Incomplete independent Mainnet order finality report");
    const acknowledged=await call({action:"finalize_completed",order_id:order.id,
     claim:{statement_hash:result.statementHash,receipts:result.receipts}});
