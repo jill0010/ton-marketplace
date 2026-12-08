@@ -1842,6 +1842,7 @@ export function ProductPage() {
 
       {isV4Listing ? (
         <section className="space-y-3">
+          {isSeller&&new URLSearchParams(window.location.search).get("negotiation")==="unsaved"&&<p role="alert" className="text-sm text-amber-200">{t("Listing completed, but contact was not saved. Set it below; no extra listing transaction is required.","商品已上架，但联系方式未保存。请在下方重新设置，无需再次上架交易。")}</p>}
           {product.status==="listed"&&product.listingMode!=="auction"&&isSeller&&isWalletVerified&&<V4NegotiationSeller key={product.id} productId={product.id} t={t}/>}
           {product.status==="listed"&&!isSeller&&<button type="button" onClick={()=>void previewV4MainnetPurchase()} disabled={v3MainnetQuoteBusy} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{v3MainnetQuoteBusy?t("Checking…","正在核验…"):t("Check V4 purchase quote","查询 V4 购买报价")}</button>}
           <p role="status" className="text-xs text-zinc-400">{isSeller?t("V4 seller delisting is not yet enabled.","V4 卖家下架尚未开放。"):t("V4 payment and settlement are not yet enabled.","V4 付款及结算尚未开放。")}</p>

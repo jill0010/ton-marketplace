@@ -20,6 +20,12 @@ export function V4NegotiationBuyer({productId,listed,t}:{productId:string;listed
   if(isWalletVerified&&walletAddress)void call("buyer-status").then(r=>{if(alive){setState(r.state);if(r.state==="paid"&&typeof r.contact==="string")setContact(r.contact)}}).catch(()=>{});
   return()=>{alive=false};
  },[productId,listed,walletAddress,isWalletVerified]);
+ useEffect(()=>{
+  if(!isWalletVerified||!walletAddress||state!=="pending")return;
+  let alive=true;
+  const timer=setInterval(()=>{if(lock.current)return;void call("buyer-status").then(r=>{if(alive&&r.state==="paid"&&typeof r.contact==="string"&&/^[a-z][a-z0-9_]{3,30}[a-z0-9]$/i.test(r.contact)){setContact(r.contact);setState("paid");setMessage("");}}).catch(()=>{});},15000);
+  return()=>{alive=false;clearInterval(timer)};
+ },[productId,walletAddress,isWalletVerified,state]);
  async function run(pay:boolean){
   if(lock.current)return;lock.current=true;setBusy(true);setMessage("");
   try{
@@ -41,7 +47,7 @@ export function V4NegotiationBuyer({productId,listed,t}:{productId:string;listed
   }catch(e){setMessage(e instanceof Error?e.message:"Unavailable");}finally{setBusy(false);lock.current=false;}
  }
  if(!available&&state==="none")return null;
- return <><button type="button" className="w-full rounded-xl border border-sky-500/50 px-4 py-3 text-sm font-semibold text-sky-200" onClick={()=>setOpen(true)}>{t("Negotiate price","商议价格")}</button>
+ return <><button type="button" className="flex-1 rounded-xl border border-sky-500/50 px-4 py-3 text-sm font-semibold text-sky-200" onClick={()=>setOpen(true)}>{t("Negotiate price","商议价格")}</button>
  {open&&<div role="dialog" aria-modal="true" aria-label={t("Negotiate price","商议价格")} className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"><section className="w-full max-w-sm space-y-4 rounded-2xl bg-[#202930] p-5 text-white">
  <h2 className="text-lg font-bold">{t("Negotiate price","商议价格")}</h2>
  {state==="paid"&&contact?<><p className="break-all text-xl">@{contact}</p><a href={"https://t.me/"+contact} target="_blank" rel="noreferrer" className="block rounded bg-sky-600 p-3 text-center">{t("Contact seller","联系卖家")}</a><p className="text-xs text-zinc-300">{t("Keep NFT payments on the marketplace.","请通过商城完成 NFT 交易。")}</p></>:<>

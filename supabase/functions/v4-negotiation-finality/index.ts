@@ -23,7 +23,10 @@ Deno.serve(async req=>{
   const treasury=Address.parse(binding.treasury).toRawString().toLowerCase();
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
   if(b.action==="pending"){
-   const {data,error}=await db.from("v4_negotiation_unlocks").select("id,buyer_raw,treasury_raw,payment_ref,created_at,expires_at,amount_nano").eq("network_global_id",-239).eq("state","pending").eq("treasury_raw",treasury).order("created_at",{ascending:true}).range(Number.isSafeInteger(b.offset)&&b.offset>=0&&b.offset<10000?b.offset:0,(Number.isSafeInteger(b.offset)&&b.offset>=0&&b.offset<10000?b.offset:0)+4);
+   if(b.after!==null&&(typeof b.after!=="string"||!UUID.test(b.after)))return reply(400,{success:false});
+   let query=db.from("v4_negotiation_unlocks").select("id,buyer_raw,treasury_raw,payment_ref,created_at,expires_at,amount_nano").eq("network_global_id",-239).eq("state","pending").eq("treasury_raw",treasury).order("id",{ascending:true}).limit(5);
+   if(b.after!==null)query=query.gt("id",b.after);
+   const {data,error}=await query;
    if(error)return reply(503,{success:false});return reply(200,{success:true,orders:data??[],mayBroadcast:false});
   }
   if(b.action!=="finalize"||!UUID.test(b.id)||!UUID.test(b.payment_ref)||!RAW.test(b.buyer_raw)||b.treasury_raw!==treasury||![b.tx_hash,b.message_hash,b.buyer_tx_hash].every(x=>typeof x==="string"&&HASH.test(x))||!Number.isSafeInteger(b.masterchain_seqno)||b.masterchain_seqno<1||!Number.isSafeInteger(b.paid_at)||b.paid_at<1||b.paid_at>Math.floor(Date.now()/1000))return reply(400,{success:false});

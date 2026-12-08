@@ -36,7 +36,7 @@ ALTER TABLE public.v4_negotiation_contacts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.v4_negotiation_unlocks ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.v4_negotiation_contacts,public.v4_negotiation_unlocks FROM PUBLIC,anon,authenticated,service_role;
 GRANT SELECT,INSERT,UPDATE ON public.v4_negotiation_contacts TO service_role;
--- No payment state writes granted by this preparatory migration.
+-- Initial read grant; the staged guarded RPCs below use service-role writes.
 GRANT SELECT ON public.v4_negotiation_unlocks TO service_role;
 CREATE OR REPLACE FUNCTION public.v4_set_negotiation_contact(p_product_id uuid,p_seller_raw text,p_marketplace_raw text,p_handle text)
 RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
@@ -69,10 +69,12 @@ ALTER TABLE public.v4_negotiation_unlocks ADD COLUMN IF NOT EXISTS buyer_tx_hash
 ALTER TABLE public.v4_negotiation_unlocks ADD COLUMN IF NOT EXISTS masterchain_seqno bigint;
 CREATE OR REPLACE FUNCTION public.v4_prepare_negotiation(p_product_id uuid,p_buyer text,p_marketplace text,p_treasury text,p_contact_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
-DECLARE c public.v4_negotiation_contacts%ROWTYPE; u public.v4_negotiation_unlocks%ROWTYPE;
+DECLARE c public.v4_negotiation_contacts%ROWTYPE; u public.v4_negotiation_unlocks%ROWTYPE; paused_scopes text[];
 BEGIN
  IF p_buyer !~ '^0:[0-9a-f]{64}$' OR p_treasury !~ '^0:[0-9a-f]{64}$' OR p_buyer=p_treasury THEN RAISE EXCEPTION 'invalid buyer'; END IF;
- PERFORM 1 FROM public.products WHERE id=p_product_id AND status='listed' AND delivery_mode='escrow'
+ SELECT paused INTO paused_scopes FROM public.v4_admin_controls WHERE id=1 FOR SHARE;
+ IF NOT FOUND OR paused_scopes && ARRAY['all','checkout','negotiation'] THEN RAISE EXCEPTION 'negotiation paused'; END IF;
+ PERFORM 1 FROM public.products WHERE id=p_product_id AND NOT ('item:'||nft_item_address=ANY(paused_scopes)) AND NOT ((CASE WHEN type::text='number' THEN 'phone_number' ELSE type::text END)=ANY(paused_scopes)) AND status='listed' AND delivery_mode='escrow'
   AND listing_kind IS DISTINCT FROM 'auction' AND marketplace_contract_address=p_marketplace
   AND seller_wallet_raw<>p_buyer AND product_metadata->>'chain_version'='v4-mainnet'
   AND ((product_metadata->>'v4_sale_expires_at')::bigint=0 OR (product_metadata->>'v4_sale_expires_at')::bigint>extract(epoch FROM now()))

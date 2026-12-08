@@ -1,7 +1,7 @@
-export type Operation = "checkout" | "listing" | "rate";
+export type Operation = "checkout" | "listing" | "rate" | "negotiation";
 const categories = ["username","phone_number","gift"];
 export function validControlScope(scope:unknown):scope is string {
- return typeof scope==="string" && (["all","checkout","listing","rate",...categories].includes(scope)||/^item:0:[0-9a-f]{64}$/.test(scope));
+ return typeof scope==="string" && (["all","checkout","listing","rate","negotiation",...categories].includes(scope)||/^item:0:[0-9a-f]{64}$/.test(scope));
 }
 export function controlAllows(paused:unknown,operation:Operation,kind?:unknown,item?:unknown,anchored=false):boolean {
  if(!Array.isArray(paused)||paused.length>1000||!paused.every(validControlScope))return false;

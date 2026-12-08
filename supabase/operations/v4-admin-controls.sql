@@ -27,7 +27,7 @@ DECLARE current_state public.v4_admin_controls%ROWTYPE;
 BEGIN
  IF p_actor IS NULL OR p_request IS NULL OR p_paused IS NULL OR p_revision IS NULL OR p_reason IS NULL
  OR length(btrim(p_reason)) NOT BETWEEN 5 AND 500 OR p_scope IS NULL OR
- NOT (p_scope IN ('all','checkout','listing','username','phone_number','gift','rate') OR p_scope ~ '^item:0:[0-9a-f]{64}$')
+ NOT (p_scope IN ('all','checkout','listing','username','phone_number','gift','rate','negotiation') OR p_scope ~ '^item:0:[0-9a-f]{64}$')
  THEN RAISE EXCEPTION 'Invalid control change'; END IF;
  SELECT * INTO STRICT current_state FROM public.v4_admin_controls WHERE id=1 FOR UPDATE;
  IF current_state.revision<>p_revision THEN RAISE EXCEPTION 'Control state changed'; END IF;

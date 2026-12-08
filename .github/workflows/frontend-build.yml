@@ -12,7 +12,7 @@ on:
       - "supabase/functions/_shared/v4-negotiation-policy*"
       - "supabase/functions/v4-negotiation/**"
       - "supabase/functions/v4-negotiation-finality/**"
-      - "contracts/marketplace/scripts/v4-negotiation-proof.mjs"
+      - "contracts/marketplace/scripts/v4-negotiation-*.mjs"
       - "supabase/operations/v4-negotiation.sql"
       - "supabase/functions/marketplace-v3-mainnet-purchase-intent/**"
       - "supabase/operations/v4-admin-controls.sql"
@@ -147,6 +147,9 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci
+
+      - name: Test negotiation observer locator and proof boundary
+        run: node --test contracts/marketplace/scripts/v4-negotiation-observer.test.mjs
 
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=moderate

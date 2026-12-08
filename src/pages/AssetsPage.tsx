@@ -66,6 +66,8 @@ export function AssetsPage() {
   const unifiedEnabled=!!getV4MainnetBinding()
   const [denomination,setDenomination]=useState<"TON"|"USDT">("TON")
   const [duration,setDuration]=useState("0")
+  const [negotiate,setNegotiate]=useState(false),[telegramContact,setTelegramContact]=useState("")
+  const consentRef=useRef<{asset:string;seller:string;contact:string}|null>(null)
   const [rate,setRate]=useState<{micros:string;expiry:number}|null>(null)
   const [clock,setClock]=useState(Date.now())
   const [registeredPrice, setRegisteredPrice] = useState<string | null>(null)
@@ -100,7 +102,14 @@ export function AssetsPage() {
     return () => window.clearTimeout(timer)
   }, [walletAddress, isWalletVerified, wallet?.account.address, wallet?.account.chain, publishing, confirming, mode])
 
-  function finishListing(listing: CompletedListing) {
+  async function finishListing(listing: CompletedListing) {
+    const consent=consentRef.current;consentRef.current=null;
+    let contactUnsaved=false;
+    if(consent){try{
+      if(!Address.parse(consent.asset).equals(Address.parse(listing.assetAddress))||!Address.parse(consent.seller).equals(Address.parse(listing.sellerWallet))||!tonConnectUI.wallet||!Address.parse(tonConnectUI.wallet.account.address).equals(Address.parse(consent.seller)))throw Error("Consent identity changed");
+      const {data,error}=await anonymousSupabase.functions.invoke("v4-negotiation",{body:{action:"seller-set",product_id:listing.productId,enabled:true,contact:consent.contact}});
+      if(error||data?.success!==true)throw Error("Contact not saved");
+    }catch{contactUnsaved=true;}}
     // Do not wait for the wallet inventory API after a verified publication.
     // Prevent a stale inventory response from restoring the sold/listed NFT.
     assetReadRef.current++
@@ -115,7 +124,7 @@ export function AssetsPage() {
     setConfirming(false)
     setMode(null)
     setSelected(null)
-    navigate("/product/" + listing.productId)
+    navigate("/product/" + listing.productId+(contactUnsaved?"?negotiation=unsaved":""))
   }
 
   const selectedType = searchParams.get("type")
@@ -227,6 +236,7 @@ export function AssetsPage() {
     setNotice("")
     setRegisteredPrice(null)
     setDenomination("TON");setDuration("0");setRate(null)
+    setNegotiate(false);setTelegramContact("");consentRef.current=null
     resetListingFeedback()
     try {
       const pending = wallet?.account.address ? getPendingListing(wallet.account.address, asset.address) : null
@@ -293,6 +303,8 @@ export function AssetsPage() {
       return
     }
     const terms=unifiedEnabled&&registeredPrice===null?{expiresAt:saleExpiryFromDuration(Number(duration),Math.floor(Date.now()/1000)),anchorMicros:denomination==="USDT"?usdtMicros(salePrice):"0"}:undefined
+    if(unifiedEnabled&&negotiate&&!/^@?[A-Za-z][A-Za-z0-9_]{3,30}[A-Za-z0-9]$/.test(telegramContact.trim())){setNotice(t("Enter a valid Telegram username.","请输入有效的 Telegram 用户名。"));return;}
+    consentRef.current=unifiedEnabled&&negotiate?{asset:selected.address,seller:wallet.account.address,contact:telegramContact.trim()}:null;
     void beginListing(selected, tonPrice.trim(), wallet.account.address,terms)
   }
 
@@ -477,6 +489,10 @@ export function AssetsPage() {
                   {denomination==="USDT"?<span className="text-emerald-300">USDT</span>:<GramTokenMark className="h-4 w-4" />}
                   <input id="asset-sale-price" autoFocus inputMode="decimal" aria-label={t("Sell price", "出售价格")+" ("+denomination+")"} value={salePrice} onChange={(event) => { setSalePrice(event.target.value); setNotice("") }} placeholder="0" className="min-w-0 flex-1 bg-transparent py-3 text-base font-medium text-white outline-none placeholder:text-[#75808d]" />
                 </div>
+                {unifiedEnabled&&registeredPrice===null&&<div className="mt-4 space-y-2 border-t border-white/10 pt-4">
+                  <label className="flex items-center gap-2 text-sm text-white"><input type="checkbox" checked={negotiate} onChange={e=>setNegotiate(e.target.checked)}/>{t("Allow price negotiation","允许买家商议价格")}</label>
+                  {negotiate&&<><label className="block text-sm text-white">{t("Telegram contact","Telegram 联系方式")}<input value={telegramContact} onChange={e=>setTelegramContact(e.target.value)} placeholder="@username" maxLength={33} className="mt-1 w-full rounded-lg bg-[#262e36] p-3"/></label><p className="text-xs text-zinc-400">{t("Saved privately after listing. The 1 TON unlock fee belongs to the platform. If the page closes before saving, set it on the listing detail page.","上架完成后私有保存，1 TON 解锁费用归平台。若保存前关闭页面，可在商品详情中重新设置。")}</p></>}
+                </div>}
                 {registeredPrice !== null && <p className="mt-3 text-xs leading-5 text-[#a4b0bc]">{t("An earlier request exists. Selling checks it automatically; if it can be safely replaced, a new listing fee may apply. A confirmed listing retains its original price.", "存在旧上架请求，出售时将自动核验。若可安全替换，重新上架可能产生新费用；已确认登记保留原售价。")}</p>}
                 {notice && <p role="alert" className="mt-3 text-sm text-red-300">{notice}</p>}
                 <button type="submit" disabled={!salePriceValid || connecting || verifying || publishing} className="mt-10 flex min-h-[50px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#4488cd] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#5197dc] disabled:cursor-not-allowed disabled:opacity-50">

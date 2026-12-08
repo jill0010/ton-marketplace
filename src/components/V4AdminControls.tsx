@@ -6,7 +6,7 @@ import {adminProducts} from "../lib/adminProducts";
 import {supabase} from "../lib/supabase";
 type ControlState={revision:number;paused:string[];updated_at:string};
 type Audit={scope:string;paused:boolean;reason:string;revision:number;created_at:string};
-const scopes=[["all","全部 V4 新交易"],["checkout","新增购买"],["listing","新增上架"],["username","用户名"],["phone_number","匿名号码"],["gift","收藏礼物"],["rate","USDT 锚定报价"]];
+const scopes=[["all","全部 V4 新交易"],["checkout","新增购买"],["listing","新增上架"],["username","用户名"],["phone_number","匿名号码"],["gift","收藏礼物"],["rate","USDT 锚定报价"],["negotiation","商议价格新增付费"]];
 export function V4AdminControls(){
  const [state,setState]=useState<ControlState|null>(null),[audit,setAudit]=useState<Audit[]>([]),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [params]=useSearchParams();const prefill=params.get("isolateNft")??"";

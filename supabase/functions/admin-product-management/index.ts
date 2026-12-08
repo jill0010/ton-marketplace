@@ -50,6 +50,19 @@ Deno.serve(async req=>{
    if(error)return reply({success:false,error:"控制状态已变化或操作未确认，请刷新审计记录后再操作"},409);
    return reply({success:true,revision:data});
   }
+  if(body.action==="v4-negotiation-overview"){
+   const filter=body.status??"all";
+   if(!["all","pending","paid","review"].includes(filter))return reply({success:false,error:"无效状态"},400);
+   const [paid,pending,review,expired]=await Promise.all([
+    ...["paid","pending","review"].map(state=>db.from("v4_negotiation_unlocks").select("id",{count:"exact",head:true}).eq("state",state)),
+    db.from("v4_negotiation_unlocks").select("id",{count:"exact",head:true}).eq("state","pending").lt("expires_at",new Date().toISOString())
+   ]);
+   let q=db.from("v4_negotiation_unlocks").select("id,product_id,buyer_raw,state,created_at,expires_at,paid_at,tx_hash").order("created_at",{ascending:false}).limit(100);
+   if(filter!=="all")q=q.eq("state",filter);
+   const rows=await q;
+   if([paid,pending,review,expired].some(r=>r.error||r.count===null)||rows.error)throw Error("Negotiation statistics unavailable");
+   return reply({success:true,paid:paid.count,pending:pending.count,review:review.count,expired:expired.count,grossTon:String(paid.count),orders:rows.data??[]});
+  }
   if(body.action==="overview"){
    const results=await Promise.all([
     db.from("products").select("id",{count:"exact",head:true}),

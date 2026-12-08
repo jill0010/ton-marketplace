@@ -204,6 +204,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const cursorPath=v4?process.env.V4_MAINNET_RECONCILE_CURSOR_FILE:process.env.V3_MAINNET_RECONCILE_CURSOR_FILE;
   if(v4&&(!cursorPath||!cursorPath.startsWith("/var/lib/ton-v4-mainnet-observer/")))throw Error("V4 requires its own cursor directory");
   const cursorStore = createMainnetHistoryCursorStore(cursorPath);
+  let negotiationAfter=null;
   do {
     try {
       const result = await reconcileMainnetOnce({
@@ -240,6 +241,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     } catch (error) {
       console.error("Mainnet observation failed:", error.message);
       if (mode === "--once") process.exitCode = 1;
+    }
+    // Separate exception boundary: an unavailable negotiation lookup never
+    // blocks the original NFT order observation/finality continuation.
+    if(v4&&process.env.V4_NEGOTIATION_OBSERVER_ENABLED==="true"){
+      try{
+        const path=process.env.V4_NEGOTIATION_PROOF_TOKEN_FILE;
+        if(!path?.startsWith("/etc/ton-v4-mainnet-observer/"))throw Error("Missing isolated negotiation token file");
+        const {runNegotiationObserverOnce}=await import("./v4-negotiation-observer.mjs");
+        const r=await runNegotiationObserverOnce({token:privateToken(path),anonKey:process.env.V3_MAINNET_SUPABASE_ANON_KEY,binary:process.env.V3_MAINNET_LITE_CLIENT_BINARY,config:process.env.V3_MAINNET_LITE_CLIENT_CONFIG,after:negotiationAfter});
+        negotiationAfter=r.nextAfter;
+        console.log(JSON.stringify({negotiation:r}));
+      }catch{console.error("V4 negotiation observation unavailable");if(mode==="--once")process.exitCode=1;}
     }
     if (mode === "--once") break;
     await sleep(30000);

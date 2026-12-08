@@ -31,7 +31,8 @@ Deno.serve(async(req)=>{
   const {data:active,error:activeError}=await db.from("v4_negotiation_contacts").select("id,seller_raw").eq("product_id",product.id).is("revoked_at",null).maybeSingle();
   if(activeError)return reply(503,{success:false,error:"Negotiation unavailable"});
   const available=!!active&&active.seller_raw===product.seller_wallet_raw&&eligible&&released&&
-   await v4ControlAllows("checkout",product.type==="number"?"phone_number":product.type,product.nft_item_address);
+   await v4ControlAllows("checkout",product.type==="number"?"phone_number":product.type,product.nft_item_address)&&
+   await v4ControlAllows("negotiation",product.type==="number"?"phone_number":product.type,product.nft_item_address);
   if(body.action==="availability")return reply(200,{success:true,available,amount_nano:"1000000000"});
   const {data:rows,error:proofError}=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:identity.user.id});
   if(proofError||!Array.isArray(rows)||rows.length!==1||rows[0].network!=="-239"||!(Date.parse(rows[0].proof_expires_at)>Date.now()))return reply(403,{success:false,error:"Fresh wallet proof required"});
