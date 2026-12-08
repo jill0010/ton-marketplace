@@ -51,6 +51,11 @@ Deno.serve(async (req: Request) => {
        typeof body?.wallet!=="string"||w.wallet_address.toLowerCase()!==body.wallet.toLowerCase())
       return reply({success:false,code:"WALLET_NOT_VERIFIED",error:"Verify the connected wallet on the Premium page"},403,origin);
     body.wallet=w.wallet_address.toLowerCase();
+    if(body.action==="cancel_gram_checkout"){
+      if(typeof body.order_id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.order_id))return reply({success:false,error:"Invalid order ID"},400,origin);
+      const {data,error}=await admin.rpc("v4_cancel_unpaid_gram_checkout",{p_order_id:body.order_id,p_user_id:authData.user.id,p_wallet:body.wallet});
+      return reply(error||data!==true?{success:false,error:"Order is not eligible for cancellation"}:{success:true},error||data!==true?409:200,origin);
+    }
     if(body.action==="report_unmatched"){
      if(typeof body.order_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.order_id)||typeof body.tx_hash!=="string"||!/^(?:0x)?[0-9a-f]{64}$/i.test(body.tx_hash)||typeof body.amount!=="string"||!/^\d{1,10}(?:\.\d{1,6})?$/.test(body.amount))return reply({success:false,error:"Invalid transfer report"},400,origin);
      const [whole,frac=""]=body.amount.split(".");
@@ -66,7 +71,7 @@ Deno.serve(async (req: Request) => {
     }
     if(body.action!=="history")return reply({success:false,error:"Unknown action"},400,origin);
     const [orders,invoices]=await Promise.all([
-      admin.from("premium_orders").select("id,order_no,recipient_username,plan_name,usd_amount,gram_amount,gram_usd_rate,payment_method,status,created_at,expires_at,paid_at,completed_at").eq("user_id",authData.user.id).eq("buyer_wallet",body.wallet).order("created_at",{ascending:false}).limit(100),
+      admin.from("premium_orders").select("id,order_no,recipient_username,plan_name,usd_amount,gram_amount,gram_usd_rate,payment_method,status,created_at,expires_at,paid_at,completed_at,customer_cancelled_at").eq("user_id",authData.user.id).eq("buyer_wallet",body.wallet).order("created_at",{ascending:false}).limit(100),
       admin.from("v4_premium_stablecoin_invoices").select("id,recipient_username,plan_id,base_usd,amount_micros,currency,network,created_at,expires_at").eq("user_id",authData.user.id).eq("buyer_wallet",body.wallet).order("created_at",{ascending:false}).limit(100)
     ]);
     if(orders.error||invoices.error)return reply({success:false,error:"History unavailable"},503,origin);
@@ -82,7 +87,7 @@ Deno.serve(async (req: Request) => {
     const receipted=new Set((receiptResult.data??[]).map(r=>r.invoice_id));
     for(const i of pendingInvoices){
       if(receipted.has(i.id))continue;
-      rows.push({id:i.id,order_no:"SC-"+i.id,recipient_username:i.recipient_username,plan_name:i.plan_id==="year"?"12 months":i.plan_id==="half-year"?"6 months":"3 months",usd_amount:i.base_usd,gram_amount:Number(i.amount_micros)/1e6,gram_usd_rate:1,payment_method:i.currency+"_"+i.network,status:Date.parse(i.expires_at)<=Date.now()?"expired":"pending",created_at:i.created_at,expires_at:i.expires_at,paid_at:null,completed_at:null});
+      rows.push({id:i.id,order_no:"SC-"+i.id,recipient_username:i.recipient_username,plan_name:i.plan_id==="year"?"12 months":i.plan_id==="half-year"?"6 months":"3 months",usd_amount:i.base_usd,gram_amount:Number(i.amount_micros)/1e6,gram_usd_rate:1,payment_method:i.currency+"_"+i.network,status:Date.parse(i.expires_at)<=Date.now()?"expired":"pending",created_at:i.created_at,expires_at:i.expires_at,paid_at:null,completed_at:null,customer_cancelled_at:null});
     }
     rows.sort((a,b)=>b.created_at.localeCompare(a.created_at));
     return reply({success:true,orders:rows.slice(0,100),payments:payments??[]},200,origin);

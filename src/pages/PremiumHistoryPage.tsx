@@ -19,6 +19,7 @@ type PremiumOrder = {
   expires_at: string | null
   paid_at: string | null
   completed_at: string | null
+  customer_cancelled_at?: string | null
 }
 
 type PremiumPayment = {
@@ -65,6 +66,7 @@ export function PremiumHistoryPage() {
   const [actionMessage, setActionMessage] = useState("")
   const [snapshotWallet,setSnapshotWallet]=useState("")
   const [autoChecking,setAutoChecking]=useState(false)
+  const [showAbandoned,setShowAbandoned]=useState(false)
   const generation=useRef(0)
   const busy=useRef(false)
   const scanBusy=useRef(false)
@@ -150,7 +152,7 @@ export function PremiumHistoryPage() {
 
   useEffect(()=>{
     generation.current++;busy.current=false;scanBusy.current=false;checkedAt.current.clear()
-    setOrders([]);setPayments([]);setSnapshotWallet("");setActionMessage("");setAutoChecking(false);setError("")
+    setOrders([]);setPayments([]);setSnapshotWallet("");setActionMessage("");setAutoChecking(false);setShowAbandoned(false);setError("")
     if(!walletAddress){setLoading(false);return}
     void loadHistory()
     const refresh=()=>{if(document.visibilityState==="visible")void loadHistory(true)}
@@ -187,8 +189,24 @@ export function PremiumHistoryPage() {
     }catch(e){setActionMessage(e instanceof Error?e.message:String(e))}
     finally{setCheckingOrderId("")}
   }
-  const visibleOrders=snapshotWallet===walletAddress?orders:[]
+  const ownedOrders=snapshotWallet===walletAddress?orders:[]
   const paymentByOrder = new Map((snapshotWallet===walletAddress?payments:[]).map((payment) => [payment.order_id, payment]))
+  const abandoned=(order:PremiumOrder)=>order.payment_method==="GRAM"&&order.status==="pending"&&!order.paid_at&&!order.completed_at&&!paymentByOrder.has(order.id)&&(Boolean(order.customer_cancelled_at)||Date.parse(order.expires_at??"")<=Date.now())
+  const hasAbandoned=ownedOrders.some(abandoned)
+  const visibleOrders=ownedOrders.filter(o=>showAbandoned||!abandoned(o))
+  async function cancelCheckout(order:PremiumOrder){
+    if(checkingOrderId||!window.confirm(t("Cancel this unpaid checkout? Only cancel if you did not send funds.","取消这笔未付款订单？请仅在没有实际转账时取消。")))return
+    setCheckingOrderId(order.id)
+    try{
+      await ensureAnonymousSession()
+      const {data,error}=await anonymousSupabase.functions.invoke("v4-premium-customer-orders",{body:{action:"cancel_gram_checkout",wallet:walletAddress,order_id:order.id}})
+      if(error||data?.success!==true)throw Error(t("Cancellation unavailable. Please refresh.","取消失败，请刷新记录。"))
+      if(snapshotWallet===walletAddress)setOrders(current=>current.map(o=>o.id===order.id?{...o,customer_cancelled_at:new Date().toISOString()}:o))
+      setActionMessage(t("Unpaid checkout archived.","未付款订单已取消。"))
+      await loadHistory(true)
+    }catch(e){setActionMessage(e instanceof Error?e.message:String(e))}
+    finally{setCheckingOrderId("")}
+  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -254,7 +272,8 @@ export function PremiumHistoryPage() {
         <div className="space-y-3">
           {visibleOrders.map((order) => {
             const payment = paymentByOrder.get(order.id)
-            const [statusEn, statusZh] = STATUS_LABELS[order.status] ?? [order.status, order.status]
+            const displayStatus=abandoned(order)?(order.customer_cancelled_at?"cancelled":"expired"):order.status
+            const [statusEn, statusZh] = STATUS_LABELS[displayStatus] ?? [displayStatus, displayStatus]
             const completed = order.status === "completed"
             const detected = order.status === "payment_detected"
             return (
@@ -294,7 +313,8 @@ export function PremiumHistoryPage() {
                     </p>
                   </div>
                 )}
-                {order.payment_method==="GRAM"&&["pending","payment_submitted","payment_detected"].includes(order.status)&&payment?.chain_status!=="confirmed"&&<p role="status" className="text-xs text-sky-300">{autoChecking?t("Automatically checking payment…","正在自动核实链上付款……"):t("Waiting for automatic payment confirmation","等待自动核实付款")}</p>}
+                {!abandoned(order)&&order.payment_method==="GRAM"&&["pending","payment_submitted","payment_detected"].includes(order.status)&&payment?.chain_status!=="confirmed"&&<p role="status" className="text-xs text-sky-300">{autoChecking?t("Automatically checking payment…","正在自动核实链上付款……"):t("Waiting for automatic payment confirmation","等待自动核实付款")}</p>}
+                {!abandoned(order)&&order.payment_method==="GRAM"&&order.status==="pending"&&!payment&&!order.paid_at&&<button type="button" disabled={!!checkingOrderId||loading||!!error} onClick={()=>void cancelCheckout(order)} className="rounded-full border border-white/20 px-4 py-2 text-xs text-zinc-300">{t("Cancel unpaid order","取消未付款订单")}</button>}
                 {payment?.chain_status==="confirmed" && ["payment_detected","paid","processing"].includes(order.status) && <button type="button" disabled={!!checkingOrderId||loading||!!error} onClick={()=>void requestRefund(order)} className="rounded-full border border-amber-400/30 px-4 py-2 text-xs text-amber-200">{t("Request refund","申请退款")}</button>}
                 {order.order_no.startsWith("SC-") && <button type="button" disabled={!!checkingOrderId||loading||!!error} onClick={()=>void reportUnmatched(order)} className="rounded-full border border-white/20 px-4 py-2 text-xs">{t("Report unmatched payment","申报异常付款")}</button>}
                 {order.completed_at && (
@@ -306,6 +326,7 @@ export function PremiumHistoryPage() {
         </div>
       )}
 
+      {hasAbandoned&&<div className="text-center"><button type="button" onClick={()=>setShowAbandoned(v=>!v)} className="text-xs text-zinc-500 hover:text-zinc-300">{showAbandoned?t("Hide cancelled checkouts","隐藏废弃付款单"):t("View cancelled or expired checkouts","查看已取消或过期付款单")}</button></div>}
       <div className="text-center">
         <Link to="/premium" className="text-sm text-sky-300 hover:underline">← {t("Back to Premium", "返回会员购买")}</Link>
       </div>
