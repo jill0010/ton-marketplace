@@ -1,3 +1,4 @@
+import {discoverTonInvoice,verifyTonInvoice} from "../_shared/v4-premium-ton-proof.ts";
 import {discoverTronInvoice,verifyTronInvoice} from "../_shared/v4-premium-tron-proof.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {discoverEvmInvoice,verifyEvmInvoice} from "../_shared/v4-premium-evm-proof.ts";
@@ -21,14 +22,14 @@ Deno.serve(async req=>{
   let confirmed=false,scanError=false;
   if(i?.id){
    try{
-    const tron=i.network==="TRX";
-    if(Deno.env.get(tron?"V4_PREMIUM_TRON_VERIFY_ENABLED":"V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")throw Error("Network observer disabled");
-    const hashes=tron?await discoverTronInvoice(i):await discoverEvmInvoice(i);
+    const tron=i.network==="TRX",ton=i.network==="TON";
+    if(Deno.env.get(ton?"V4_PREMIUM_TON_VERIFY_ENABLED":tron?"V4_PREMIUM_TRON_VERIFY_ENABLED":"V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")throw Error("Network observer disabled");
+    const hashes=ton?await discoverTonInvoice(i):tron?await discoverTronInvoice(i):await discoverEvmInvoice(i);
     const matches=[];
     // If a candidate cannot be resolved, retry rather than silently accepting a different one.
-    for(const hash of hashes)matches.push(tron?await verifyTronInvoice(i,hash):await verifyEvmInvoice(i,hash));
+    for(const hash of hashes)matches.push(ton?await verifyTonInvoice(i,hash):tron?await verifyTronInvoice(i,hash):await verifyEvmInvoice(i,hash));
     if(matches.length===1){
-     const p=matches[0],{data,error}=await db.rpc(tron?"v4_promote_premium_tron_payment":"v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:p.eventId,p_evidence:p});
+     const p=matches[0],{data,error}=await db.rpc(ton?"v4_promote_premium_ton_payment":tron?"v4_promote_premium_tron_payment":"v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:p.eventId,p_evidence:p});
      if(error||data!==i.id)throw Error("Reconciliation failed");
      confirmed=true;
     }else if(matches.length>1){throw Error("Multiple candidate payments; review required")}
