@@ -161,13 +161,29 @@ jobs:
           DB="ads-ci-$GITHUB_RUN_ID"
           docker run -d --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
           trap 'docker rm -f "$DB" >/dev/null' EXIT
-          for i in $(seq 1 40); do
-            if docker exec "$DB" pg_isready -U postgres >/dev/null; then break; fi
+          # The image's initialization server only listens on a Unix socket.
+          # Wait for the final TCP listener, not the transient bootstrap server.
+          ready=false
+          for i in $(seq 1 90); do
+            if docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1 &&
+               docker exec "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -Atqc 'select 1' >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' "$DB")" != true ]; then
+              docker logs "$DB"
+              exit 1
+            fi
             sleep 1
           done
-          docker exec "$DB" psql -U postgres -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
+          if [ "$ready" != true ]; then
+            docker logs "$DB"
+            echo "::error::PostgreSQL final TCP server did not become ready"
+            exit 1
+          fi
+          docker exec "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
           for f in supabase/operations/v4-ads.sql supabase/operations/v4-ads-commerce.sql supabase/operations/v4-ads-commerce.test.sql; do
-            docker exec -i "$DB" psql -U postgres -v ON_ERROR_STOP=1 < "$f"
+            docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$f"
           done
 
       - name: Verify Ads validation and Edge Function
