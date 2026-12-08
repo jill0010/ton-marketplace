@@ -25,6 +25,33 @@ function toNano(value: string | number) {
   return (BigInt(whole) * 1_000_000_000n + BigInt((fraction + "000000000").slice(0, 9))).toString();
 }
 
+// The product is denominated in USDT; GRAM here is the existing native TON asset.
+async function liveQuote() {
+  const response = await fetch(
+    "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network,tether&vs_currencies=usd&include_last_updated_at=true",
+    { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) },
+  );
+  if (!response.ok) throw new Error("Live quote unavailable");
+  const data = await response.json();
+  const ton = data?.["the-open-network"], tether = data?.tether;
+  const now = Math.floor(Date.now() / 1000);
+  for (const asset of [ton, tether]) {
+    const age = now - Number(asset?.last_updated_at);
+    if (!Number.isFinite(Number(asset?.usd)) || Number(asset?.usd) <= 0 ||
+        !Number.isFinite(age) || age < -60 || age > 600) throw new Error("Live quote stale or invalid");
+  }
+  const usdRate = Number(ton.usd);
+  const usdtRate = usdRate / Number(tether.usd);
+  if (!Number.isFinite(usdtRate) || usdtRate <= 0) throw new Error("Invalid USDT quote");
+  return { usdRate, usdtRate };
+}
+
+function gramForUsdt(usdt: number, rate: number) {
+  const cents = Math.ceil(usdt / rate * 100);
+  if (!Number.isSafeInteger(cents) || cents <= 0) throw new Error("Invalid quoted amount");
+  return (cents / 100).toFixed(2);
+}
+
 function html(value: string) {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
@@ -60,6 +87,10 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = await req.json();
+    if (body?.action === "quote") {
+      try { return reply({ success: true, ...await liveQuote() }, 200, origin); }
+      catch { return reply({ success: false, code: "QUOTE_UNAVAILABLE", error: "Live GRAM/USDT quote unavailable" }, 503, origin); }
+    }
     const planId = body?.plan_id;
     const username = typeof body?.recipient_username === "string"
       ? body.recipient_username.trim().replace(/^@+/, "")
@@ -67,7 +98,7 @@ Deno.serve(async (req: Request) => {
     if (!["year", "half-year", "quarter"].includes(planId)) {
       return reply({ success: false, error: "Invalid Premium plan" }, 400, origin);
     }
-    if (username.length < 5 || username.length > 32 || !/^[A-Za-z][A-Za-z0-9_]*$/.test(username)) {
+    if (username.length < 4 || username.length > 32 || !/^[A-Za-z][A-Za-z0-9_]*$/.test(username)) {
       return reply({ success: false, error: "Enter the Telegram username that will receive Premium" }, 400, origin);
     }
 
@@ -100,38 +131,24 @@ Deno.serve(async (req: Request) => {
 
     const { data: plan, error: planError } = await admin
       .from("premium_pricing")
-      .select("id, period, market_usd, gram_price")
+      .select("id, period, market_usd")
       .eq("id", planId)
       .maybeSingle();
     if (planError || !plan) return reply({ success: false, error: "Premium pricing is unavailable" }, 503, origin);
 
-    const gramAmountRaw = String(plan.gram_price).trim();
-    const gramAmount = Number(gramAmountRaw);
     const marketUsd = Number(plan.market_usd);
-    if (
-      !/^\d+(?:\.\d{1,9})?$/.test(gramAmountRaw) ||
-      !Number.isFinite(gramAmount) ||
-      gramAmount <= 0 ||
-      !Number.isFinite(marketUsd) ||
-      marketUsd <= 0
-    ) {
+    if (!Number.isFinite(marketUsd) || marketUsd <= 0) {
       return reply({ success: false, error: "Invalid Premium pricing configuration" }, 503, origin);
     }
-    const amountNano = toNano(gramAmountRaw).toString();
-
-    const quoteResponse = await fetch(
-      "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd&include_last_updated_at=true",
-      { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) },
-    );
-    if (!quoteResponse.ok) return reply({ success: false, error: "Live GRAM/USD quote unavailable; no order was created" }, 503, origin);
-    const quoteData = await quoteResponse.json();
-    const quote = quoteData?.["the-open-network"];
-    const rate = Number(quote?.usd);
-    const updatedAt = Number(quote?.last_updated_at);
-    const age = Math.floor(Date.now() / 1000) - updatedAt;
-    if (!Number.isFinite(rate) || rate <= 0 || !Number.isFinite(updatedAt) || age < -60 || age > 600) {
-      return reply({ success: false, error: "Live GRAM/USD quote is stale or invalid; no order was created" }, 503, origin);
+    let quote: Awaited<ReturnType<typeof liveQuote>>;
+    try { quote = await liveQuote(); }
+    catch { return reply({ success: false, code: "QUOTE_UNAVAILABLE", error: "Live GRAM/USDT quote unavailable; no order was created" }, 503, origin); }
+    const gramAmountRaw = gramForUsdt(marketUsd, quote.usdtRate);
+    const rate = quote.usdRate;
+    if (body.expected_amount !== gramAmountRaw || Number(body.expected_usdt) !== marketUsd) {
+      return reply({ success: false, code: "QUOTE_CHANGED", error: "Price changed; refresh the quote and confirm again." }, 409, origin);
     }
+    const amountNano = toNano(gramAmountRaw);
 
     const orderNo = "GR" + Date.now().toString(36).toUpperCase() + crypto.randomUUID().replaceAll("-", "").slice(0, 10).toUpperCase();
     const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
@@ -145,7 +162,7 @@ Deno.serve(async (req: Request) => {
         plan_id: plan.id,
         plan_name: plan.period,
         market_usd: marketUsd,
-        usd_amount: Number((gramAmount * rate).toFixed(8)),
+        usd_amount: marketUsd,
         gram_usd_rate: rate,
         gram_amount: gramAmountRaw,
         payment_address: RECEIVER_FRIENDLY,
