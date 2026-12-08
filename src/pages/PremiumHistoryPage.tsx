@@ -67,64 +67,96 @@ export function PremiumHistoryPage() {
   const [autoChecking,setAutoChecking]=useState(false)
   const generation=useRef(0)
   const busy=useRef(false)
+  const scanBusy=useRef(false)
+  const translate=useRef(t)
+  translate.current=t
   const checkedAt=useRef(new Map<string,number>())
 
+  // A slow authentication/chain request must not hold the history spinner.
   const loadHistory = useCallback(async (background=false) => {
     if (!walletAddress || busy.current) return
-    const id=++generation.current
+    const id=generation.current
     const current=()=>generation.current===id
     busy.current=true
     if(!background)setLoading(true)
     setError("")
+    const controller=new AbortController()
+    const timeout=window.setTimeout(()=>controller.abort(),8000)
+    let timer:number|undefined
     try {
-      await ensureAnonymousSession()
-      async function read() {
-        const {data,error}=await anonymousSupabase.functions.invoke("v4-premium-customer-orders",{body:{action:"history",wallet:walletAddress}})
-        if(error||data?.success!==true)throw Error(t("Unable to read history. If wallet identity has not been verified, verify it once on the Premium page.","暂时无法读取记录。如钱包身份尚未验证，请在会员页验证一次。"))
-        return {orders:(data.orders??[]) as PremiumOrder[],payments:(data.payments??[]) as PremiumPayment[]}
-      }
-      const result=await read()
+      const session=await Promise.race([
+        ensureAnonymousSession(),
+        new Promise<never>((_,reject)=>{timer=window.setTimeout(()=>reject(Error("SESSION_TIMEOUT")),5000)})
+      ])
+      window.clearTimeout(timer)
       if(!current())return
-      setSnapshotWallet(walletAddress);setOrders(result.orders);setPayments(result.payments);setLoading(false)
-      // Immediately use the recorded receipt. Only unresolved GRAM orders
-      // need a live network scan; bound rate and never query a paid order.
+      // Use the already obtained session token for this read. Avoid acquiring
+      // the Supabase auth lock a second time via functions.invoke().
+      const response=await fetch(import.meta.env.VITE_SUPABASE_URL+"/functions/v1/v4-premium-customer-orders",{
+        method:"POST",
+        headers:{"Content-Type":"application/json",apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+session.access_token},
+        body:JSON.stringify({action:"history",wallet:walletAddress}),
+        signal:controller.signal,
+        cache:"no-store"
+      })
+      if(!current())return
+      if(response.status===401||response.status===403){
+        setSnapshotWallet("");setOrders([]);setPayments([])
+        throw Error(translate.current("Wallet session unavailable. Verify your wallet again if needed.","钱包会话暂不可用，必要时请重新验证钱包。"))
+      }
+      if(!response.ok)throw Error("HISTORY_UNAVAILABLE")
+      const data=await response.json()
+      if(!current())return
+      if(data?.success!==true||!Array.isArray(data.orders)||!Array.isArray(data.payments))throw Error("HISTORY_UNAVAILABLE")
+      const result={orders:data.orders as PremiumOrder[],payments:data.payments as PremiumPayment[]}
+      setSnapshotWallet(walletAddress);setOrders(result.orders);setPayments(result.payments)
+      setLoading(false)
+      // Never await chain verification in the history loading path.
       const paid=new Set(result.payments.filter(p=>p.chain_status==="confirmed").map(p=>p.order_id))
       const now=Date.now()
       const candidates=result.orders.filter(o=>o.payment_method==="GRAM"&&["pending","payment_submitted","payment_detected"].includes(o.status)&&!paid.has(o.id)&&Date.parse(o.expires_at??"")>now-24*3600000&&(checkedAt.current.get(o.id)??0)<now-30000).slice(0,3)
-      if(!candidates.length)return
-      setAutoChecking(true)
-      let changed=false
-      for(const o of candidates){
-        if(!current())return
-        checkedAt.current.set(o.id,Date.now())
-        try {
-          const {data,error}=await anonymousSupabase.functions.invoke("verify-gram-premium-payment",{body:{order_id:o.id}})
-          if(!error&&data?.success===true&&data.paymentVerified===true)changed=true
-        }catch{/* Preserve unconfirmed status. */}
-      }
-      if(changed&&current()){
-        const updated=await read()
-        if(!current())return
-        setOrders(updated.orders);setPayments(updated.payments)
+      if(candidates.length&&!scanBusy.current){
+        scanBusy.current=true
+        setAutoChecking(true)
+        void (async()=>{
+          let changed=false
+          try {
+            for(const o of candidates){
+              if(!current())return
+              checkedAt.current.set(o.id,Date.now())
+              const scanController=new AbortController()
+              const scanTimer=window.setTimeout(()=>scanController.abort(),12000)
+              try {
+                const {data,error}=await anonymousSupabase.functions.invoke("verify-gram-premium-payment",{body:{order_id:o.id},signal:scanController.signal})
+                if(!error&&data?.success===true&&data.paymentVerified===true)changed=true
+              }catch{/* No false payment confirmation. */}
+              finally{window.clearTimeout(scanTimer)}
+            }
+          }finally{
+            if(current()){scanBusy.current=false;setAutoChecking(false);if(changed)void loadHistory(true)}
+          }
+        })()
       }
     }catch(cause){
       if(current()){
-        setError(cause instanceof Error?cause.message:t("Unable to load transaction history.","暂时无法读取交易记录。"))
-        // Authentication failures must not leave a different wallet's history visible.
-        if(!background){setSnapshotWallet("");setOrders([]);setPayments([])}
+        const message=cause instanceof Error?cause.message:""
+        setError(message==="SESSION_TIMEOUT"||message==="HISTORY_UNAVAILABLE"||controller.signal.aborted?translate.current("History is temporarily unavailable. Refresh to retry.","交易记录暂时无法读取，请点击刷新重试。"):message||translate.current("Unable to load transaction history.","暂时无法读取交易记录。"))
       }
     }finally{
-      if(current()){busy.current=false;setLoading(false);setAutoChecking(false)}
+      window.clearTimeout(timeout);window.clearTimeout(timer)
+      if(current()){busy.current=false;setLoading(false)}
     }
-  },[t,walletAddress])
+  },[walletAddress])
 
   useEffect(()=>{
-    generation.current++;busy.current=false;checkedAt.current.clear()
-    setOrders([]);setPayments([]);setSnapshotWallet("");setActionMessage("");setAutoChecking(false)
+    generation.current++;busy.current=false;scanBusy.current=false;checkedAt.current.clear()
+    setOrders([]);setPayments([]);setSnapshotWallet("");setActionMessage("");setAutoChecking(false);setError("")
     if(!walletAddress){setLoading(false);return}
     void loadHistory()
-    const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void loadHistory(true)},20000)
-    return()=>{generation.current++;busy.current=false;window.clearInterval(timer)}
+    const refresh=()=>{if(document.visibilityState==="visible")void loadHistory(true)}
+    const timer=window.setInterval(refresh,20000)
+    window.addEventListener("focus",refresh)
+    return()=>{generation.current++;busy.current=false;scanBusy.current=false;window.clearInterval(timer);window.removeEventListener("focus",refresh)}
   },[loadHistory,walletAddress])
 
   async function requestRefund(order:PremiumOrder) {
