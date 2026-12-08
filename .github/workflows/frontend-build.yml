@@ -13,6 +13,7 @@ on:
       - "supabase/functions/_shared/v4-ads-policy*"
       - "supabase/functions/v4-ads/**"
       - "supabase/operations/v4-ads.sql"
+      - "supabase/operations/v4-ads-commerce*.sql"
       - "supabase/functions/v4-negotiation/**"
       - "supabase/functions/v4-negotiation-finality/**"
       - "supabase/functions/v4-auto-rate/**"
@@ -150,6 +151,22 @@ jobs:
           done
           deno --version
           test "$(deno --version | head -n 1)" = "deno 2.6.4 (stable, release, x86_64-unknown-linux-gnu)" || deno --version | head -n 1 | grep -Eq '^deno 2\\.6\\.4([[:space:]]|$)'
+
+      - name: Verify Ads schema and billing in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB="ads-ci-$GITHUB_RUN_ID"
+          docker run -d --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
+          trap 'docker rm -f "$DB" >/dev/null' EXIT
+          for i in $(seq 1 40); do
+            if docker exec "$DB" pg_isready -U postgres >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec "$DB" psql -U postgres -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role bypassrls;'
+          for f in supabase/operations/v4-ads.sql supabase/operations/v4-ads-commerce.sql supabase/operations/v4-ads-commerce.test.sql; do
+            docker exec -i "$DB" psql -U postgres -v ON_ERROR_STOP=1 < "$f"
+          done
 
       - name: Verify Ads validation and Edge Function
         run: |
