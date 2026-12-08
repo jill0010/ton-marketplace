@@ -332,10 +332,12 @@ jobs:
           export V3_VALIDATOR_2_PUBLIC_KEY='21426681939528249340441595822601297168026381261918731440585434661929731111'
           export UNIFIED_V4_TESTNET_CANDIDATE_NONCE=2026120801
           for i in 1 2; do
-            acton script scripts/unified-v4-testnet-stateinit-offline.tolk > "unified-$i.log"
-            grep '^UNIFIED_V4_TESTNET_' "unified-$i.log" > "manifest-$i.txt"
+            echo "Deriving unified Testnet topology (pass $i)"
+            acton script scripts/unified-v4-testnet-stateinit-offline.tolk 2>&1 | tee "unified-$i.log"
+            grep '^UNIFIED_V4_TESTNET_' "unified-$i.log" > "manifest-$i.txt" || { echo 'Missing unified topology output'; exit 1; }
           done
-          cmp manifest-1.txt manifest-2.txt
+          diff -u manifest-1.txt manifest-2.txt
+          echo 'Checking unified network, threshold and release gate'
           grep -Fxq 'UNIFIED_V4_TESTNET_NETWORK_GLOBAL_ID: -3' manifest-1.txt
           grep -Fxq 'UNIFIED_V4_TESTNET_THRESHOLD: 3' manifest-1.txt
           grep -Fxq 'UNIFIED_V4_TESTNET_RELEASE_GATE: NO_GO' manifest-1.txt

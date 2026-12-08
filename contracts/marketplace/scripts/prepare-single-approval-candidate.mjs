@@ -179,6 +179,11 @@ if(unifiedPreview){
   let offline=adaptTestnetTemplate("s08-f03-testnet-stateinit-offline.tolk");
   offline=replace(offline,"collectionItemCodes: [], singleApprovalPrices: [],","collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [],");
   offline=replace(offline,"nonce! > 0 && nonce! < 9223372036854775807","nonce! == 2026120801");
+  // Explicitly encode the complete unified initial storage rather than rely
+  // on defaults in the historical deployment template.
+  offline=replace(offline,"        escrowConfigured: false,\n        nextProductId: 1,","        escrowConfigured: false,\n        feeBpsV4: 300,\n        purchasePausedV4: false,\n        nextProductId: 1,");
+  offline=replace(offline,"payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [],","payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [],\n                listingTermsV4: [], priceOracleV4: null,\n                tonRateMicrosV4: 0, rateObservedAtV4: 0, rateExpiresAtV4: 0,");
+  offline=replace(offline,"collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [],","collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [], intakePausedV4: false,");
   offline=offline.replaceAll("V4_TESTNET_","UNIFIED_V4_TESTNET_");
   mkdirSync(join(dest,"scripts"));
   write("scripts/unified-v4-testnet-stateinit-offline.tolk",offline);
