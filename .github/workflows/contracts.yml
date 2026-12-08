@@ -313,17 +313,61 @@ jobs:
           cat manifest-1.txt
           { echo '## V4 Mainnet recovery candidate (offline, not released)'; echo "Source: $GITHUB_SHA"; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build and test unified V4 sale policy with custody-first recovery (emulator only)
+      - name: Build and test unified V4 and derive final Testnet candidate offline
         if: github.ref == 'refs/heads/feature/v4-unified'
         run: |
           set -euo pipefail
           CANDIDATE="$(mktemp -d)"
           trap 'rm -rf "$CANDIDATE"' EXIT
-          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --unified-preview
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --unified-testnet-offline
           cd "$CANDIDATE"
-          test ! -d scripts
+          test "$(find scripts -type f | wc -l)" -eq 1
+          test -f scripts/unified-v4-testnet-stateinit-offline.tolk
           acton build
           acton test --backtrace full
+          export V3_TESTNET_DEPLOYER_ADDRESS='0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          export PLATFORM_TREASURY_ADDRESS='0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          export V3_VALIDATOR_0_PUBLIC_KEY='91583129736447748137358088811709055138823580345195037503481727538127505440433'
+          export V3_VALIDATOR_1_PUBLIC_KEY='86538561694385596698203718321630176019928528025319316782943817652228733931955'
+          export V3_VALIDATOR_2_PUBLIC_KEY='21426681939528249340441595822601297168026381261918731440585434661929731111'
+          export UNIFIED_V4_TESTNET_CANDIDATE_NONCE=2026120801
+          for i in 1 2; do
+            acton script scripts/unified-v4-testnet-stateinit-offline.tolk > "unified-$i.log"
+            grep '^UNIFIED_V4_TESTNET_' "unified-$i.log" > "manifest-$i.txt"
+          done
+          cmp manifest-1.txt manifest-2.txt
+          grep -Fxq 'UNIFIED_V4_TESTNET_NETWORK_GLOBAL_ID: -3' manifest-1.txt
+          grep -Fxq 'UNIFIED_V4_TESTNET_THRESHOLD: 3' manifest-1.txt
+          grep -Fxq 'UNIFIED_V4_TESTNET_RELEASE_GATE: NO_GO' manifest-1.txt
+          for role in MARKETPLACE ESCROW VERIFIER COORDINATOR; do
+            grep -Eq "^UNIFIED_V4_TESTNET_${role}_ADDRESS: [A-Za-z0-9_-]{48}$" manifest-1.txt
+            grep -Eq "^UNIFIED_V4_TESTNET_${role}_CANONICAL_HASH: [0-9]+$" manifest-1.txt
+          done
+          for role in MARKETPLACE ESCROW VERIFIER COORDINATOR VAULT; do
+            grep -Eq "^UNIFIED_V4_TESTNET_${role}_CODE_HASH: [0-9]+$" manifest-1.txt
+          done
+          node --input-type=module - manifest-1.txt <<'JS'
+          import {readFileSync} from "node:fs";
+          import assert from "node:assert/strict";
+          const lines=readFileSync(process.argv[2],"utf8").trim().split("\n");
+          const pairs=lines.map(line=>line.split(": "));
+          const m=new Map(pairs);
+          assert.equal(m.size,pairs.length,"Duplicate manifest field");
+          const addresses=new Set();
+          function crc16(bytes){let crc=0;for(const byte of bytes){crc^=byte<<8;for(let bit=0;bit<8;bit++)crc=((crc<<1)^((crc&0x8000)?0x1021:0))&0xffff;}return crc;}
+          for(const role of ["MARKETPLACE","ESCROW","VERIFIER","COORDINATOR"]){
+            const value=m.get("UNIFIED_V4_TESTNET_"+role+"_ADDRESS"),raw=Buffer.from(value,"base64url");
+            assert.equal(raw.length,36);
+            assert.equal(raw[0],0x91,"Expected testnet-only bounceable address");
+            assert.equal(raw[1],0);
+            assert.equal(crc16(raw.subarray(0,34)),raw.readUInt16BE(34));
+            assert.equal(BigInt("0x"+raw.subarray(2,34).toString("hex")),BigInt(m.get("UNIFIED_V4_TESTNET_"+role+"_CANONICAL_HASH")));
+            addresses.add(value);
+          }
+          assert.equal(addresses.size,4);
+          JS
+          cat manifest-1.txt
+          { echo '## Unified V4 Testnet topology (offline only)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120801'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build and test isolated single-approval listing candidate (emulator only)
         shell: bash

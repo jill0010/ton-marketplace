@@ -9,7 +9,8 @@ const root=fileURLToPath(new URL("../",import.meta.url));
 const dest=resolve(process.argv[2]??"");
 const productionDeploy=process.argv[3]==="--production-deploy";
 const productionCandidate=process.argv[3]==="--production-candidate"||productionDeploy;
-const unifiedPreview=process.argv[3]==="--unified-preview";
+const unifiedOffline=process.argv[3]==="--unified-testnet-offline";
+const unifiedPreview=process.argv[3]==="--unified-preview"||unifiedOffline;
 const recoveryPreview=process.argv[3]==="--recovery-preview"||productionCandidate||unifiedPreview;
 if(process.argv.length>4||(process.argv.length===4&&!recoveryPreview))throw Error("Unknown candidate mode");
 if(!process.argv[2]||!existsSync(dest)||readdirSync(dest).length!==0||realpathSync(dest).startsWith(realpathSync(root)+sep)||realpathSync(dest)===realpathSync(root))throw Error("Provide an empty directory outside the contract project");
@@ -171,6 +172,19 @@ if(recoveryPreview){
 if(unifiedPreview){
  integrateSalePolicy(dest);
  integrateInitialSaleTerms(dest);
- console.log("UNIFIED V4 emulator only; existing deployment manifests must not be reused.");
+ if(unifiedOffline){
+  // New immutable testnet topology, based on the final merged storage.
+  // Only the no-wallet StateInit program is emitted, never the old
+  // deployment/binding/listing/purchase programs or their pinned manifests.
+  let offline=adaptTestnetTemplate("s08-f03-testnet-stateinit-offline.tolk");
+  offline=replace(offline,"collectionItemCodes: [], singleApprovalPrices: [],","collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [],");
+  offline=replace(offline,"nonce! > 0 && nonce! < 9223372036854775807","nonce! == 2026120801");
+  offline=offline.replaceAll("V4_TESTNET_","UNIFIED_V4_TESTNET_");
+  mkdirSync(join(dest,"scripts"));
+  write("scripts/unified-v4-testnet-stateinit-offline.tolk",offline);
+  console.log("UNIFIED V4 testnet offline topology only; no executable deployment program emitted.");
+ }else{
+  console.log("UNIFIED V4 emulator only; existing deployment manifests must not be reused.");
+ }
 }
 console.log("Isolated candidate generated; no transaction was sent. Release remains disabled.");
