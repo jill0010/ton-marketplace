@@ -42,6 +42,52 @@ function decodeComment(bodyBase64: string): string | null {
     return null;
   }
 }
+// TON Center v2 exposes ordinary comments as msg.dataText (base64 UTF-8).
+// Never substitute an untyped, presentation-only message string for a memo.
+function incomingMemo(msgData: Record<string, unknown> | null): string | null {
+  if (typeof msgData?.body === "string") return decodeComment(msgData.body);
+  if (msgData?.["@type"] !== "msg.dataText" || typeof msgData.text !== "string" ||
+      !/^[A-Za-z0-9+/]+={0,2}$/.test(msgData.text)) return null;
+  const bytes = Buffer.from(msgData.text, "base64");
+  if (bytes.toString("base64") !== msgData.text) return null;
+  const memo = bytes.toString("utf8");
+  return /^[A-Z0-9]{1,80}$/.test(memo) ? memo : null;
+}
+
+function exactUint(value: unknown): bigint | null {
+  if (typeof value === "number" && (!Number.isSafeInteger(value) || value < 0)) return null;
+  if (typeof value !== "number" && typeof value !== "string") return null;
+  return /^\d+$/.test(String(value)) ? BigInt(String(value)) : null;
+}
+
+async function corroborateNativeReceipt(hash: string, sender: string, amount: bigint, memo: string, timestamp: number) {
+  const response = await fetch("https://tonapi.io/v2/blockchain/transactions/" + hash,
+    {headers:{Accept:"application/json"}, signal:AbortSignal.timeout(8000)});
+  if (!response.ok) throw Error("Independent TON receipt lookup unavailable");
+  const tx = await response.json();
+  const msg = tx?.in_msg;
+  if (tx?.hash !== hash || tx.transaction_type !== "TransOrd" ||
+      tx.account?.address !== RECEIVER_RAW || Number(tx.utime) * 1000 !== timestamp ||
+      msg?.msg_type !== "int_msg" || msg.bounced !== false ||
+      msg.source?.address !== sender || msg.destination?.address !== RECEIVER_RAW ||
+      exactUint(msg.value) !== amount || msg.decoded_op_name !== "text_comment" ||
+      msg.decoded_body?.text !== memo || tx.destroyed !== false ||
+      !Array.isArray(tx.out_msgs) || tx.out_msgs.length !== 0 ||
+      exactUint(tx.credit_phase?.credit) !== amount) return false;
+  // A native non-bounceable transfer may credit an uninitialized account
+  // despite skipped execution. Only accept explicit full credit, no fees,
+  // no bounce, no outgoing message and a sufficient resulting balance.
+  if (tx.aborted === true) {
+    const balance = exactUint(tx.end_balance);
+    return tx.success === true && msg.bounce === false &&
+      ["nonexist","uninit"].includes(tx.orig_status) && tx.end_status === "uninit" &&
+      tx.compute_phase?.skipped === true && tx.compute_phase?.skip_reason === "cskip_no_state" &&
+      exactUint(tx.total_fees) === 0n && exactUint(tx.credit_phase?.fees_collected) === 0n &&
+      balance !== null && balance >= amount;
+  }
+  return tx.success === true && tx.aborted === false;
+}
+
 function txHashHex(value: unknown): string | null {
   if (typeof value !== "string") return null;
   if (/^[0-9a-f]{64}$/i.test(value)) return value.toLowerCase();
@@ -169,9 +215,7 @@ Deno.serve(async (req: Request) => {
     if (!["pending", "payment_submitted", "payment_detected"].includes(order.status)) {
       return reply({ success: false, error: "This order is not awaiting payment" }, 409, origin);
     }
-    if (Date.now() > new Date(order.expires_at).getTime()) {
-      return reply({ success: false, error: "This order has expired" }, 410, origin);
-    }
+    // A late verification can still recognize a transfer received during the original invoice window.
 
     const expectedNano = nanoAmount(order.gram_amount);
     const createdAt = new Date(order.created_at).getTime();
@@ -244,8 +288,7 @@ Deno.serve(async (req: Request) => {
       const incomingValue = String(incoming.value ?? "");
       if (!/^\d+$/.test(incomingValue) || BigInt(incomingValue) !== expectedNano) continue;
       const msgData = incoming.msg_data as Record<string, unknown> | null;
-      const bodyBoc = typeof msgData?.body === "string" ? msgData.body : "";
-      const memo = decodeComment(bodyBoc);
+      const memo = incomingMemo(msgData);
       if (memo !== order.order_no) continue;
       const utime = Number(candidate.utime);
       const timestamp = utime * 1000;
@@ -256,6 +299,11 @@ Deno.serve(async (req: Request) => {
       if (description?.aborted === true || compute?.success === false || action?.success === false) continue;
       const hash = txHashHex((candidate.transaction_id as Record<string, unknown> | null)?.hash);
       if (!hash) continue;
+      try {
+        if (!await corroborateNativeReceipt(hash, senderRaw, expectedNano, order.order_no, timestamp)) continue;
+      } catch {
+        return reply({ success:false, code:"RECEIPT_LOOKUP_UNAVAILABLE", error:"Independent TON receipt verification is temporarily unavailable. Do not pay again." }, 502, origin);
+      }
       match = { candidate, incoming, hash, timestamp };
       break;
     }

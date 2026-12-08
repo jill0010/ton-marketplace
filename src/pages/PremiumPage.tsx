@@ -107,6 +107,10 @@ export function PremiumPage() {
   const [checkoutBusy, setCheckoutBusy] = useState(false)
   const [checkoutMessage, setCheckoutMessage] = useState("")
   const [pendingOrderId, setPendingOrderId] = useState("")
+  const [gramReceipt, setGramReceipt] = useState<{orderNo:string; amount:string; expiresAt:string} | null>(null)
+  const [gramChecking, setGramChecking] = useState(false)
+  const gramCheckRef = useRef(false)
+  const [gramWalletSubmitted, setGramWalletSubmitted] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState<"GRAM" | "USDT" | "USDC">("GRAM")
   const [paymentNetwork, setPaymentNetwork] = useState("ETH")
   const [giftPreview, setGiftPreview] = useState(false)
@@ -763,28 +767,44 @@ export function PremiumPage() {
   
 
   async function verifyGramOrder(orderId: string) {
-    if (!orderId || checkoutBusy) return
-    setCheckoutBusy(true)
-    setCheckoutMessage(t("Checking TON Mainnet for your GRAM transfer…", "正在 TON 主网核实 GRAM 到账……"))
+    if (!orderId || gramCheckRef.current) return
+    gramCheckRef.current = true
+    setGramChecking(true)
     try {
+      await ensureAnonymousSession()
       const { data, error } = await anonymousSupabase.functions.invoke(
-        "verify-gram-premium-payment",
-        { body: { order_id: orderId } },
+        "verify-gram-premium-payment", { body: { order_id: orderId } },
       )
-      if (error) throw new Error(error.message || "Payment verification request failed")
+      if (error) {
+        const detail = await checkoutError(error)
+        if (detail.code === "GRAM_TRANSFER_NOT_FOUND") {
+          setCheckoutMessage(t("Payment has not been confirmed on-chain yet. Do not pay again if your wallet was debited.", "链上暂未确认付款；如果钱包已扣款，请勿重复付款。"))
+          return
+        }
+        throw Error(detail.message)
+      }
       if (data?.success === true && data?.paymentVerified === true) {
         setPendingOrderId("")
         setPaymentConfirmed(true)
         setCheckoutMessage("")
       } else {
-        setCheckoutMessage(typeof data?.error === "string" ? data.error : "Payment has not appeared on-chain yet. Please retry shortly.")
+        setCheckoutMessage(t("Payment is not confirmed. Check your wallet or contact support.", "付款尚未确认，请检查钱包记录或联系客服。"))
       }
     } catch (error) {
       setCheckoutMessage(error instanceof Error ? error.message : "Payment verification failed.")
     } finally {
-      setCheckoutBusy(false)
+      gramCheckRef.current = false
+      setGramChecking(false)
     }
   }
+
+  useEffect(() => {
+    if (!pendingOrderId || checkoutBusy || !gramWalletSubmitted || !gramReceipt) return
+    const timer = window.setInterval(() => {
+      if (Date.now() < Date.parse(gramReceipt.expiresAt)) void verifyGramOrder(pendingOrderId)
+    }, 20000)
+    return () => window.clearInterval(timer)
+  }, [pendingOrderId, checkoutBusy, gramWalletSubmitted, gramReceipt])
 
   async function buyPremiumWithGram() {
     if (checkoutBusy) return
@@ -830,6 +850,8 @@ export function PremiumPage() {
       }
 
       setPendingOrderId(order.orderId)
+      setGramWalletSubmitted(false)
+      setGramReceipt({orderNo: String(order.orderNo), amount: String(order.amount), expiresAt: String(order.expiresAt)})
       setCheckoutMessage(t("Confirm the native GRAM transfer in your wallet…", "请在钱包中确认原生 GRAM 转账……"))
       const payload = beginCell().storeUint(0, 32).storeStringTail(order.memo).endCell().toBoc().toString("base64")
       const verifiedSender = tonConnectUI.wallet?.account.address;
@@ -844,20 +866,10 @@ export function PremiumPage() {
         messages: [{ address: order.paymentAddress, amount: order.amountNano, payload }],
       })
 
+      setGramWalletSubmitted(true)
       setCheckoutMessage(t("Wallet submitted the transfer. Waiting for TON Mainnet confirmation…", "钱包已提交转账，正在等待 TON 主网确认……"))
       await new Promise((resolve) => window.setTimeout(resolve, 2500))
-      const { data: verification, error: verificationError } = await anonymousSupabase.functions.invoke(
-        "verify-gram-premium-payment",
-        { body: { order_id: order.orderId } },
-      )
-      if (verificationError) throw new Error(verificationError.message || "Payment verification request failed")
-      if (verification?.success === true && verification?.paymentVerified === true) {
-        setPendingOrderId("")
-        setPaymentConfirmed(true)
-        setCheckoutMessage("")
-      } else {
-        setCheckoutMessage(typeof verification?.error === "string" ? verification.error : t("Transfer submitted. Use Check payment after the transaction appears on-chain.", "转账已提交，交易上链后请点击“核实付款”。"))
-      }
+      await verifyGramOrder(order.orderId)
     } catch (error) {
       setCheckoutMessage(error instanceof Error ? error.message : "Unable to submit GRAM payment.")
     } finally {
@@ -1034,7 +1046,13 @@ export function PremiumPage() {
         {walletAddress && !isWalletVerified && <button type="button" disabled={connecting || verifying || checkoutBusy} onClick={async () => { try { await tonConnectUI.disconnect(); await connectAndVerifyWallet() } catch { setProofMessage(t("Reconnect failed; please try again.", "重新连接失败，请重试。")) } }} className="w-full rounded-xl border border-sky-400 px-4 py-3 text-sky-300">{t("Reconnect and verify wallet", "重新连接并验证钱包")}</button>}
         {!walletAddress && <button type="button" disabled={connecting || verifying} onClick={() => void connectAndVerifyWallet()} className="w-full rounded-xl border border-sky-400 px-4 py-3 text-sky-300">{t("Connect Wallet", "连接钱包")}</button>}
         <button type="button" onClick={() => { setPaymentConfirmed(false); setGiftPreview(true) }} disabled={checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected || (paymentMethod === "GRAM" && gramForUsdt(selected.marketUsd) <= 0) || Boolean(stableInvoice) || Boolean(pendingOrderId)} className="w-full rounded-xl bg-[#248BDA] px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
-        {pendingOrderId && <button type="button" onClick={() => void verifyGramOrder(pendingOrderId)} disabled={checkoutBusy} className="w-full rounded-xl border border-white/15 px-4 py-2 text-sm">{t("Check payment", "核实付款")}</button>}
+        {pendingOrderId && <section role="status" className="space-y-3 rounded-xl border border-sky-400/30 bg-[#192027] p-4">
+          <h2 className="text-base font-semibold">{gramWalletSubmitted ? t("Waiting for on-chain confirmation", "等待链上付款确认") : t("Order created · payment not confirmed", "订单已创建 · 尚未确认付款")}</h2>
+          {gramReceipt && <><p className="text-sm font-semibold">{Number(gramReceipt.amount).toFixed(2)} GRAM</p><p className="break-all text-xs text-slate-300">{t("Order", "订单")}：{gramReceipt.orderNo}</p></>}
+          <p className="text-xs text-amber-300">{t("If your wallet was debited, do not pay again. A new order notification is not a payment confirmation.", "如果钱包已扣款，请勿重复付款。新订单通知不代表已到账。")}</p>
+          <button type="button" onClick={() => void verifyGramOrder(pendingOrderId)} disabled={checkoutBusy || gramChecking} className="w-full rounded-xl border border-white/15 px-4 py-2 text-sm">{gramChecking ? t("Checking payment…", "正在核实付款……") : t("Check payment", "核实付款")}</button>
+          <Link to="/premium/history" className="block text-center text-sm text-sky-300">{t("View Order History", "查看历史订单")}</Link>
+        </section>}
       </section>
       {giftPreview && selected && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4" onClick={() => setGiftPreview(false)}>
         <section role="dialog" aria-modal="true" aria-labelledby="premium-gift-title" className="w-full max-w-sm space-y-4 rounded-2xl bg-[#192027] p-5 text-center shadow-xl" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") setGiftPreview(false) }}>
@@ -1079,11 +1097,12 @@ export function PremiumPage() {
         <p className="text-xs text-slate-400">{t("Invoice ID", "付款单号")}: {stableInvoice.orderId}</p>
         <Link to="/premium/history" className="block text-center text-sm text-sky-300">{t("View Order History", "查看历史订单")}</Link>
       </section>}
-      {paymentConfirmed && <section role="status" className="space-y-3 rounded-xl bg-[#192027] p-5 text-center">
+      {paymentConfirmed && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"><section role="dialog" aria-modal="true" aria-label={t("Payment Successful", "付款成功")} className="w-full max-w-sm space-y-3 rounded-xl bg-[#192027] p-5 text-center">
         <h2 className="text-lg font-semibold text-emerald-300">{t("Payment Successful", "付款成功")}</h2>
         <p className="text-sm leading-6 text-slate-300">{t("Your payment has been confirmed. Your discounted Telegram Premium order is being processed and is expected to be fulfilled within 1–100 minutes. Processing may take longer during peak periods or service delays.", "您的付款已确认，特惠 Telegram Premium 订单正在处理中。预计将在1–100分钟内完成开通。如遇订单高峰或服务延迟，处理时间可能有所延长。")}</p>
         <Link to="/premium/history" className="block rounded-xl bg-[#248BDA] px-4 py-3 font-semibold">{t("View Order History", "查看历史订单")}</Link>
-      </section>}
+        <button type="button" onClick={() => setPaymentConfirmed(false)} className="w-full rounded-xl border border-white/15 p-2">{t("Close", "关闭")}</button>
+      </section></div>}
       {checkoutMessage && <p role="status" className="rounded-xl bg-[#252f39] p-3 text-xs leading-5 text-slate-300">{checkoutMessage}</p>}
       <div className="pt-1 text-center"><Link to="/premium/history" className="text-sm text-sky-300 hover:underline">{t("View Transactions History", "查看交易记录")}</Link></div>
     </div>
