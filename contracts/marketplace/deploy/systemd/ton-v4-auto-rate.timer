@@ -1,0 +1,11 @@
+[Unit]
+Description=Check TON V4 Oracle publication every 30 seconds
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=ton-v4-auto-rate.service
+
+[Install]
+WantedBy=timers.target
