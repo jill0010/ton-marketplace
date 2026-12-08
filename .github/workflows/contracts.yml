@@ -330,7 +330,7 @@ jobs:
           export V3_VALIDATOR_0_PUBLIC_KEY='91583129736447748137358088811709055138823580345195037503481727538127505440433'
           export V3_VALIDATOR_1_PUBLIC_KEY='86538561694385596698203718321630176019928528025319316782943817652228733931955'
           export V3_VALIDATOR_2_PUBLIC_KEY='21426681939528249340441595822601297168026381293261918731440585434661929731111'
-          export UNIFIED_V4_TESTNET_CANDIDATE_NONCE=2026120801
+          export UNIFIED_V4_TESTNET_CANDIDATE_NONCE=2026120802
           for i in 1 2; do
             echo "Deriving unified Testnet topology (pass $i)"
             acton script scripts/unified-v4-testnet-stateinit-offline.tolk 2>&1 | tee "unified-$i.log"
@@ -369,7 +369,7 @@ jobs:
           assert.equal(addresses.size,4);
           JS
           cat manifest-1.txt
-          { echo '## Unified V4 Testnet topology (offline only)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120801'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo '## Unified V4 Testnet topology (offline only)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120802'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build and test isolated single-approval listing candidate (emulator only)
         shell: bash

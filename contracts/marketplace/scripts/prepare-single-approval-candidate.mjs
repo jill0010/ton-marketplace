@@ -5,6 +5,7 @@ import {resolve,sep,join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {integrateSalePolicy} from "./merge-v4-sale-policy.mjs";
 import {integrateInitialSaleTerms} from "./merge-v4-initial-sale-terms.mjs";
+import {integrateSignedQuotes} from "./merge-v4-signed-quotes.mjs";
 const root=fileURLToPath(new URL("../",import.meta.url));
 const dest=resolve(process.argv[2]??"");
 const productionDeploy=process.argv[3]==="--production-deploy";
@@ -172,17 +173,18 @@ if(recoveryPreview){
 if(unifiedPreview){
  integrateSalePolicy(dest);
  integrateInitialSaleTerms(dest);
+ integrateSignedQuotes(dest);
  if(unifiedOffline){
   // New immutable testnet topology, based on the final merged storage.
   // Only the no-wallet StateInit program is emitted, never the old
   // deployment/binding/listing/purchase programs or their pinned manifests.
   let offline=adaptTestnetTemplate("s08-f03-testnet-stateinit-offline.tolk");
   offline=replace(offline,"collectionItemCodes: [], singleApprovalPrices: [],","collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [],");
-  offline=replace(offline,"nonce! > 0 && nonce! < 9223372036854775807","nonce! == 2026120801");
+  offline=replace(offline,"nonce! > 0 && nonce! < 9223372036854775807","nonce! == 2026120802");
   // Explicitly encode the complete unified initial storage rather than rely
   // on defaults in the historical deployment template.
   offline=replace(offline,"        escrowConfigured: false,\n        nextProductId: 1,","        escrowConfigured: false,\n        feeBpsV4: 300,\n        purchasePausedV4: false,\n        nextProductId: 1,");
-  offline=replace(offline,"payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [],","payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [],\n                listingTermsV4: [], priceOracleV4: null,\n                tonRateMicrosV4: 0, rateObservedAtV4: 0, rateExpiresAtV4: 0,");
+  offline=replace(offline,"payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [],","payouts: [], payoutQueryToOperation: [], singleApprovalReceipts: [],\n                listingTermsV4: [], priceOracleV4: null,\n                tonRateMicrosV4: 0, rateObservedAtV4: 0, rateExpiresAtV4: 0, quotePublicKeyV4: 0, quoteNetworkV4: -3,");
   offline=replace(offline,"collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [],","collectionItemCodes: [], singleApprovalPrices: [], quarantinedSingleApprovalV4: [], intakePausedV4: false,");
   offline=offline.replaceAll("V4_TESTNET_","UNIFIED_V4_TESTNET_");
   mkdirSync(join(dest,"scripts"));
