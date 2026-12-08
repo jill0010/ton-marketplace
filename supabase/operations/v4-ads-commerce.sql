@@ -222,7 +222,7 @@ begin
  select * into strict c from public.ads_campaigns where id=r.campaign_id and status='approved' and mode='cpc' for update;
  if r.viewer_wallet=c.wallet_raw or not(r.language=any(c.languages)) or (c.placement<>'shared' and c.placement<>r.placement) or ((r.device='mobile')<>(r.placement='mobile')) then return false; end if;
  select case when r.device='mobile' then mobile_cpc_nano else desktop_cpc_nano end into strict rate from public.ads_billing_settings where id=1 and enabled for share;
- if not c.cpc_enabled or rate<>r.price_nano or rate<=0 or rate>case when r.device='mobile' then c.mobile_cap_nano else c.desktop_cap_nano end then return false; end if;
+ if not c.cpc_enabled or rate<>r.price_nano or rate<=0 or rate>(case when r.device='mobile' then c.mobile_cap_nano else c.desktop_cap_nano end) then return false; end if;
  if exists(select 1 from public.ads_fixed_bookings where placement=r.placement and r.language=any(languages) and starts_at<=now() and ends_at>now()) then return false;end if;
  insert into public.ads_click_dedup values(c.id,r.viewer_key,d) on conflict do nothing;
  if not found then return false; end if;
@@ -338,7 +338,7 @@ returns bigint language sql stable security invoker set search_path='' as $$
  cross join lateral (select case when p_placement='mobile' then s.mobile_cpc_nano else s.desktop_cpc_nano end as rate)r
  where c.id=p_campaign and c.mode='cpc' and c.status='approved' and c.cpc_enabled and not a.frozen
  and p_language=any(c.languages) and p_placement in ('L1','L2','L3','R1','R2','R3','mobile') and (c.placement='shared' or c.placement=p_placement)
- and r.rate>0 and r.rate<=case when p_placement='mobile' then c.mobile_cap_nano else c.desktop_cap_nano end
+ and r.rate>0 and r.rate<=(case when p_placement='mobile' then c.mobile_cap_nano else c.desktop_cap_nano end)
  and c.total_budget_nano >= r.rate+(select coalesce(sum(amount_nano),0) from public.ads_charges where campaign_id=c.id)
  and c.daily_budget_nano >= r.rate+(select coalesce(sum(amount_nano),0) from public.ads_charges where campaign_id=c.id and created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC')
  and a.paid_nano::numeric+a.gift_nano+(select coalesce(sum(remaining_nano),0) from public.ads_coupons where wallet_raw=c.wallet_raw and expires_at>now())>=r.rate
