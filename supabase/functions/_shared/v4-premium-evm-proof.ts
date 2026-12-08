@@ -16,7 +16,7 @@ function integer(x:unknown):bigint {if(typeof x!=="string" || !/^0x[0-9a-f]+$/i.
 class RpcFailure extends Error {
  constructor(public readonly code:string){super(code)}
 }
-async function rpc(url:string,method:string,params:unknown[]) {
+async function rpcOnce(url:string,method:string,params:unknown[]) {
  let res:Response;
  try{res=await fetch(url,{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(8000)})}catch(e){throw new RpcFailure(e instanceof Error&&(e.name==="TimeoutError"||e.name==="AbortError")?"timeout":"transport")}
  if(!res.ok) throw new RpcFailure("http_"+res.status);
@@ -24,6 +24,26 @@ async function rpc(url:string,method:string,params:unknown[]) {
  if(body.error)throw new RpcFailure(Number.isSafeInteger(body.error.code)?"rpc_"+body.error.code:"rpc_error");
  if(body.id!==1||body.result==null)throw new RpcFailure("empty_result");
  return body.result;
+}
+// Base public endpoints are prone to shared-IP burst limits. Serialize requests
+// per endpoint within an isolate; a 429 gets one bounded retry, then fails closed.
+const baseRpcHosts=new Set(["base-rpc.publicnode.com","base.drpc.org","mainnet.base.org","base.public.blockpi.network","base-mainnet.g.alchemy.com"]);
+const baseQueues=new Map<string,Promise<void>>();
+const delay=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
+async function rpc(url:string,method:string,params:unknown[]) {
+ const host=new URL(url).hostname;
+ if(!baseRpcHosts.has(host))return rpcOnce(url,method,params);
+ const previous=baseQueues.get(host)??Promise.resolve();
+ const task=previous.then(async()=>{
+  try{return await rpcOnce(url,method,params)}catch(e){
+   if(!(e instanceof RpcFailure)||e.code!=="http_429")throw e;
+   await delay(2500);
+   return rpcOnce(url,method,params);
+  }
+ });
+ const tail=task.then(()=>delay(400),()=>delay(400));
+ baseQueues.set(host,tail);
+ try{return await task}finally{void tail.then(()=>{if(baseQueues.get(host)===tail)baseQueues.delete(host)})}
 }
 type Invoice={network:string;receiver:string;token_identifier:string;amount_micros:string|number;created_at:string;expires_at:string};
 async function inspect(url:string,i:Invoice,hash:string){
@@ -96,16 +116,18 @@ export async function discoverEvmInvoice(i:Invoice,cursor:string|null=null):Prom
 /** Read-only provider acceptance. No invoice, database mutation or transaction submission. */
 // Fixed public alternatives are probe-only. No caller-provided URL, no automatic switch.
 const PROBE_ALTERNATIVES:Record<string,string>={BSC:"https://rpc-bsc.48.club",Base:"https://mainnet.base.org"};
+const BASE_PROBE_ALTERNATIVES:Record<string,string>={primary_blockpi:"https://base.public.blockpi.network/v1/rpc/public",primary_alchemy_public:"https://base-mainnet.g.alchemy.com/public"};
 export async function probeEvmRoute(network:string,receiver:string,token:string,decimals:number,pair="configured"){
  let stage="configuration";
  const diagnostics:{provider:string;check:string;ok:boolean;reason?:string;ageSeconds?:number}[]=[];
  try{
   const configured=endpoints(network);
-  const alternate=PROBE_ALTERNATIVES[network];
-  if(pair!=="configured"&&(!alternate||!["primary_alternative","secondary_alternative"].includes(pair)))throw Error("Unsupported probe pair");
-  const urls=pair==="configured"?configured:[configured[pair==="primary_alternative"?0:1],alternate] as const;
+  const baseAlternate=network==="Base"?BASE_PROBE_ALTERNATIVES[pair]:undefined;
+  const alternate=baseAlternate??PROBE_ALTERNATIVES[network];
+  if(pair!=="configured"&&(!alternate||(!baseAlternate&&!["primary_alternative","secondary_alternative"].includes(pair))))throw Error("Unsupported probe pair");
+  const urls=pair==="configured"?configured:[configured[pair==="secondary_alternative"?1:0],alternate] as const;
   if(new URL(urls[0]).hostname===new URL(urls[1]).hostname)throw Error("Independent providers required");
-  const labels=pair==="configured"?["primary","secondary"]:[pair==="primary_alternative"?"primary":"secondary","alternative"];
+  const labels=pair==="configured"?["primary","secondary"]:[pair==="secondary_alternative"?"secondary":"primary","alternative"];
   const check=async<T>(idx:number,name:string,run:()=>Promise<T>):Promise<T>=>{
    try{const result=await run();diagnostics.push({provider:labels[idx],check:name,ok:true});return result}
    catch(e){diagnostics.push({provider:labels[idx],check:name,ok:false,reason:e instanceof RpcFailure?e.code:"invalid_result"});throw e}

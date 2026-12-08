@@ -28,7 +28,8 @@ Deno.serve(async req=>{
     USDC_POL:{token:"0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",decimals:6}
    };
    const candidate=candidates[probe],pair=req.headers.get("x-v4-premium-probe-pair")??"configured";
-   if(pair!=="configured"&&(!["USDT_BSC","USDC_Base"].includes(probe)||!["primary_alternative","secondary_alternative"].includes(pair)))return reply(400,{success:false,error:"Unsupported probe pair"});
+   const allowedPairs=probe==="USDC_Base"?["configured","primary_alternative","secondary_alternative","primary_blockpi","primary_alchemy_public"]:probe==="USDT_BSC"?["configured","primary_alternative","secondary_alternative"]:["configured"];
+   if(!allowedPairs.includes(pair))return reply(400,{success:false,error:"Unsupported probe pair"});
    const result=route.network==="TON"?await probeTonRoute(route.receiver):route.network==="TRX"?await probeTronRoute(route.receiver):await probeEvmRoute(route.network,route.receiver,candidate.token,candidate.decimals,pair);
    return reply(result.ok?200:503,{success:result.ok,route:probe,...result,readOnly:true,mayBroadcast:false});
   }
