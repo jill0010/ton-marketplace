@@ -1,3 +1,6 @@
+import {verifyEvmInvoice} from "../_shared/v4-premium-evm-proof.ts";
+import {verifyTronInvoice} from "../_shared/v4-premium-tron-proof.ts";
+import {verifyTonInvoice} from "../_shared/v4-premium-ton-proof.ts";
 import {verifyPremiumRefund} from "../_shared/v4-premium-refund-proof.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
@@ -59,6 +62,20 @@ Deno.serve(async (req: Request) => {
     let data: unknown;
     let error: { message: string } | null = null;
 
+    if(action==="list_unmatched"){
+      const {data,error}=await admin.from("v4_premium_unmatched_claims").select("id,invoice_id,tx_hash,claimed_amount_micros,state,created_at").order("created_at",{ascending:false}).limit(100);
+      return reply(error?{success:false}:{success:true,claims:data??[]},error?503:200,origin);
+    }
+    if(action==="verify_unmatched"){
+      const {data:c,error:ce}=await admin.from("v4_premium_unmatched_claims").select("*").eq("id",orderId).maybeSingle();
+      if(ce||!c||c.state!=="reported")return reply({success:false,error:"Claim unavailable"},409,origin);
+      const {data:i,error:ie}=await admin.from("v4_premium_stablecoin_invoices").select("*").eq("id",c.invoice_id).maybeSingle();
+      if(ie||!i)return reply({success:false,error:"Invoice unavailable"},409,origin);
+      const candidate={...i,amount_micros:String(c.claimed_amount_micros),expires_at:new Date().toISOString()};
+      const proof=i.network==="TON"?await verifyTonInvoice(candidate,c.tx_hash):i.network==="TRX"?await verifyTronInvoice(candidate,c.tx_hash):await verifyEvmInvoice(candidate,"0x"+c.tx_hash);
+      const {data,error}=await admin.rpc("v4_record_premium_unmatched",{p_claim:c.id,p_actor:ADMIN_UID,p_evidence:proof});
+      return reply(error?{success:false,error:"Transfer may be allocated or require normal verification"}:{success:true,classification:data},error?409:200,origin);
+    }
     if(action==="list_review_queue"){
       const [exceptions,refunds]=await Promise.all([
        admin.from("v4_premium_payment_exceptions").select("invoice_id,reason,occurrences,candidate_hashes,last_seen_at,reviewed_at,review_note").order("last_seen_at",{ascending:false}).limit(100),

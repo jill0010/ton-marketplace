@@ -45,6 +45,14 @@ Deno.serve(async (req: Request) => {
     const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:w,error:we}=await admin.from("ton_verified_wallets").select("wallet_address").eq("user_id",authData.user.id).eq("network","-239").maybeSingle();
     if(we||!w||w.wallet_address.toLowerCase()!==body?.wallet)return reply({success:false,error:"Verify the connected wallet on the Premium page"},403,origin);
+    if(body.action==="report_unmatched"){
+     if(typeof body.order_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.order_id)||typeof body.tx_hash!=="string"||!/^(?:0x)?[0-9a-f]{64}$/i.test(body.tx_hash)||typeof body.amount!=="string"||!/^\d{1,10}(?:\.\d{1,6})?$/.test(body.amount))return reply({success:false,error:"Invalid transfer report"},400,origin);
+     const [whole,frac=""]=body.amount.split(".");
+     const micros=BigInt(whole)*1000000n+BigInt((frac+"000000").slice(0,6));
+     if(micros<=0n||micros>9007199254740991n)return reply({success:false,error:"Invalid amount"},400,origin);
+     const {data,error}=await admin.rpc("v4_report_premium_unmatched",{p_invoice:body.order_id,p_user:authData.user.id,p_wallet:body.wallet,p_hash:body.tx_hash.toLowerCase().replace(/^0x/,""),p_amount:micros.toString()});
+     return reply(error?{success:false,error:"Report unavailable"}:{success:true,claimId:data},error?409:200,origin);
+    }
     if(body.action==="request_refund"){
      if(typeof body.order_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.order_id)||typeof body.reason!=="string"||body.reason.trim().length<1||body.reason.length>1000)return reply({success:false,error:"Invalid refund request"},400,origin);
      const {data,error}=await admin.rpc("v4_request_premium_refund",{p_order_id:body.order_id,p_user_id:authData.user.id,p_wallet:body.wallet,p_reason:body.reason});

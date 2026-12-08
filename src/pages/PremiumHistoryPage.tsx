@@ -143,6 +143,21 @@ export function PremiumHistoryPage() {
     }catch(e){setActionMessage(e instanceof Error?e.message:String(e))}
     finally{setCheckingOrderId("")}
   }
+  async function reportUnmatched(order:PremiumOrder){
+    if(checkingOrderId)return
+    const hash=window.prompt(t("Actual transaction hash","实际付款交易哈希"))
+    if(!hash?.trim())return
+    const amount=window.prompt(t("Actual amount transferred (up to 6 decimals)","实际转账金额（最多6位小数）"))
+    if(!amount?.trim())return
+    setCheckingOrderId(order.id)
+    try{
+      await ensureAnonymousSession()
+      const {data,error}=await anonymousSupabase.functions.invoke("v4-premium-customer-orders",{body:{action:"report_unmatched",wallet:walletAddress,order_id:order.id,tx_hash:hash.trim(),amount:amount.trim()}})
+      if(error||data?.success!==true)throw Error(t("Report unavailable","提交核查失败"))
+      setActionMessage(t("Report submitted for review; this is not a payment confirmation.","已提交人工核查，尚不代表付款确认。"))
+    }catch(e){setActionMessage(e instanceof Error?e.message:String(e))}
+    finally{setCheckingOrderId("")}
+  }
   const paymentByOrder = new Map(payments.map((payment) => [payment.order_id, payment]))
 
   return (
@@ -263,6 +278,7 @@ export function PremiumHistoryPage() {
                     </button>
                   )}
                 {payment?.chain_status==="confirmed" && ["payment_detected","paid","processing"].includes(order.status) && <button type="button" disabled={!!checkingOrderId} onClick={()=>void requestRefund(order)} className="rounded-full border border-amber-400/30 px-4 py-2 text-xs text-amber-200">{t("Request refund","申请退款")}</button>}
+                {order.order_no.startsWith("SC-") && <button type="button" disabled={!!checkingOrderId} onClick={()=>void reportUnmatched(order)} className="rounded-full border border-white/20 px-4 py-2 text-xs">{t("Report unmatched payment","申报异常付款")}</button>}
                 {order.completed_at && (
                   <p className="text-xs text-emerald-300">{t("Completed", "完成时间")}：{formatDate(order.completed_at, language)}</p>
                 )}

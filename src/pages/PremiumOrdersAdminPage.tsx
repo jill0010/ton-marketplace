@@ -56,6 +56,7 @@ export function PremiumOrdersAdminPage() {
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
   const [reviewQueue,setReviewQueue]=useState<{exceptions:{invoice_id:string;reason:string;occurrences:number;candidate_hashes:string[];reviewed_at:string|null;last_seen_at:string;review_note:string|null}[];refunds:{order_id:string;network:string;original_sender:string;amount:number|string;state:string;reason:string;refund_tx:string|null}[];invoices:{id:string;currency:string;network:string;recipient_username:string;amount_micros:number|string;receiver:string;expires_at:string}[]}>({exceptions:[],refunds:[],invoices:[]})
+  const [unmatched,setUnmatched]=useState<{id:string;invoice_id:string;tx_hash:string;claimed_amount_micros:number|string;state:string;created_at:string}[]>([])
   const [search,setSearch]=useState("")
   const [statusFilter,setStatusFilter]=useState("all")
   const [queueError,setQueueError]=useState("")
@@ -76,6 +77,8 @@ export function PremiumOrdersAdminPage() {
       if (orderError) throw orderError
       const rows = (data ?? []) as PremiumOrder[]
       setOrders(rows)
+      const reports=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_unmatched",order_id:"00000000-0000-0000-0000-000000000000"}})
+      setUnmatched(reports.error?[]:reports.data?.claims??[])
       const queue=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_review_queue",order_id:"00000000-0000-0000-0000-000000000000"}})
       if(queue.error||queue.data?.success!==true){setQueueError("Review queue unavailable / 审核队列暂不可用");setReviewQueue({exceptions:[],refunds:[],invoices:[]})}else{setQueueError("");setReviewQueue(queue.data)}
       if (rows.length) {
@@ -205,6 +208,17 @@ export function PremiumOrdersAdminPage() {
     }catch(e){setError(e instanceof Error?e.message:String(e))}
     finally{setBusyOrder("")}
   }
+  async function verifyUnmatched(id:string){
+    if(busyOrder)return
+    setBusyOrder(id)
+    try{
+      const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"verify_unmatched",order_id:id}})
+      if(error||data?.success!==true)throw Error(t("Unable to verify unmatched transfer","异常转账核验失败"))
+      setMessage(t("Transfer verified; ownership and disposition still require review.","已核验链上转账，资金归属及处理仍需人工审核。"))
+      await loadOrders()
+    }catch(e){setError(e instanceof Error?e.message:String(e))}
+    finally{setBusyOrder("")}
+  }
   const refundByOrder=new Map(reviewQueue.refunds.map(r=>[r.order_id,r]))
   const invoiceById=new Map(reviewQueue.invoices.map(i=>[i.id,i]))
   const filteredOrders=orders.filter(o=>(statusFilter==="all"||o.status===statusFilter)&&[o.order_no,o.recipient_username,o.buyer_wallet??"",o.payment_method].join(" ").toLowerCase().includes(search.trim().toLowerCase()))
@@ -240,7 +254,8 @@ export function PremiumOrdersAdminPage() {
           {x.review_note && <p className="text-xs">{x.review_note}</p>}
           <button type="button" disabled={!!busyOrder} onClick={()=>void reviewException(x.invoice_id)} className="rounded-lg border border-white/20 px-3 py-1 text-xs">{t("Record review","记录核查")}</button>
         </div>})}
-        {!reviewQueue.exceptions.length&&!queueError&&<p className="text-xs text-zinc-400">{t("No diagnostics","暂无核查记录")}</p>}
+        {unmatched.map(c=><div key={c.id} className="space-y-1 border-t border-white/10 pt-3 text-xs"><p>{t("Reported transfer","客户申报转账")} · {c.state}</p><p className="break-all">{c.invoice_id}</p><p className="break-all">{c.tx_hash}</p><p>{(Number(c.claimed_amount_micros)/1e6).toFixed(6)}</p>{c.state==="reported"&&<button type="button" disabled={!!busyOrder} onClick={()=>void verifyUnmatched(c.id)} className="rounded-lg border border-white/20 px-3 py-1">{t("Verify transfer","核验异常转账")}</button>}</div>)}
+        {!reviewQueue.exceptions.length&&!unmatched.length&&!queueError&&<p className="text-xs text-zinc-400">{t("No diagnostics","暂无核查记录")}</p>}
       </section>
       <div className="flex flex-wrap gap-2"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("Order, recipient, wallet or payment method","订单号、用户名、钱包或支付方式")} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/20 p-2 text-sm"/><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="rounded-lg bg-zinc-900 p-2 text-sm">{["all","pending","payment_detected","paid","processing","completed","refund_requested","refund_pending","refunded","expired","exception"].map(s=><option key={s} value={s}>{s}</option>)}</select></div>
       <section className="space-y-4">
