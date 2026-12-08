@@ -14,6 +14,9 @@ on:
       - "supabase/functions/v4-negotiation-finality/**"
       - "supabase/functions/v4-auto-rate/**"
       - "supabase/functions/_shared/v4-auto-rate-policy*"
+      - "supabase/functions/_shared/v4-cached-rate.ts"
+      - "supabase/functions/_shared/v4-signed-anchor*"
+      - "supabase/operations/v4-signed-rate.sql"
       - "supabase/operations/v4-auto-rate.sql"
       - "contracts/marketplace/scripts/v4-auto-rate-trigger.mjs"
       - "contracts/marketplace/deploy/systemd/ton-v4-auto-rate.*"
@@ -152,7 +155,7 @@ jobs:
 
       - name: Verify V4 automatic Oracle rate policy
         run: |
-          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-auto-rate-policy.test.ts
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-auto-rate-policy.test.ts supabase/functions/_shared/v4-signed-anchor.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-auto-rate/index.ts
           node --check contracts/marketplace/scripts/v4-auto-rate-trigger.mjs
 

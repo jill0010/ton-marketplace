@@ -1,3 +1,4 @@
+import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {v4AdminChange,unregisteredReturnEligible,parseV4AdminRate,v4AdminRateWindow} from "../_shared/v4-admin-chain-policy.ts";
 import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
@@ -573,23 +574,7 @@ async function v4AdminAction(request:Request,body:Record<string,unknown>):Promis
   const payload=beginCell().storeUint(0x71b00403,32).storeUint(id,64).endCell().toBoc().toString("base64");
   return jsonResponse({success:true,owner:state.owner,network:"-239",destination:state.escrow,amount:"150000000",payload,validUntil,escrowId:id.toString(),seller:rec.seller,mayBroadcast:false});
  }
- if(body.action==="v4-admin-rate-prepare"){
-  const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
-  if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")return fail("管理员双因素验证未完成",403);
-  if(!state.oracle||typeof body.wallet!=="string"||!Address.parse(body.wallet).equals(Address.parse(state.oracle))||
-   body.confirmation!=="RATE"||typeof body.source!=="string"||body.source.trim().length<5||body.source.length>500||
-   typeof body.requestId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId))return fail("Oracle wallet or confirmation invalid",400);
-  if(!await v4ControlAllows("rate"))return fail("汇率服务已暂停或控制策略不可用",409);
-  const rateMicros=parseV4AdminRate(body.rate);
-  const {observedAt,expiresAt,validUntil}=v4AdminRateWindow(body.observedAt,state.rateObservedAt,Math.floor(Date.now()/1000));
-  const secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
-  if(!secret)return fail("Audit unavailable");
-  const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
-  const {error:auditError}=await db.from("v4_admin_rate_preparations").insert({request_id:body.requestId,actor:identity.user.id,marketplace_raw:Address.parse(binding.marketplace).toRawString(),oracle_raw:state.oracle,rate_micros:rateMicros.toString(),observed_at_epoch:observedAt,expires_at_epoch:expiresAt,source_note:body.source.trim()});
-  if(auditError)return fail("汇率准备记录写入失败，禁止发起钱包请求",409);
-  const payload=beginCell().storeUint(0x71b00209,32).storeUint(rateMicros,64).storeUint(observedAt,32).storeUint(expiresAt,32).endCell().toBoc().toString("base64");
-  return jsonResponse({success:true,oracle:state.oracle,network:"-239",destination:state.marketplace,amount:"50000000",payload,rateMicros:rateMicros.toString(),observedAt,expiresAt,validUntil,mayBroadcast:false});
- }
+ if(body.action==="v4-admin-rate-prepare")return fail("定时链上汇率已停用，请使用链下报价服务",410);
  if(body.action!=="v4-admin-chain-prepare")return fail("Unsupported admin operation",400);
  const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
  if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")return fail("管理员双因素验证未完成",403);
@@ -658,20 +643,25 @@ Deno.serve(async (request: Request) => {
          !matchV4ListingReceipt({productId:id,escrowId:product.escrowId,seller:seller.toRawString(),nftItem:nft.toRawString(),collection:product.collection,itemIndex:product.itemIndex,kind:product.kind,price},product,record))
         return jsonResponse({...closed,error:"V4 listing or custody no longer matches"},409);
       if(await runGetMethod(market,"purchasePausedV4")!==0n)return jsonResponse({...closed,error:"V4 on-chain purchase paused"},503);
-      const anchor=await runGetMethod(market,"listingAnchorMicrosV4",idArg(id));
+      const [anchor,listingExpiry,fee,key,network,protocol]=await Promise.all([
+        runGetMethod(market,"listingAnchorMicrosV4",idArg(id)),runGetMethod(market,"listingExpiryV4",idArg(id)),runGetMethod(market,"marketplaceFeeBpsV4"),runGetMethod(market,"quotePublicKeyV4"),runGetMethod(market,"quoteNetworkV4"),runGetMethod(market,"signedQuoteProtocolV4")]);
+      if(protocol!==1n||network!==-239n||anchor<0n||anchor>1000000000000000n||listingExpiry<0n||listingExpiry>0xffffffffn||fee<0n||fee>500n||(listingExpiry!==0n&&listingExpiry<=BigInt(Math.floor(Date.now()/1000))))return jsonResponse(closed,409);
       if(!await v4ControlAllows("checkout",kind,nft.toRawString().toLowerCase(),anchor!==0n))
         return jsonResponse({...closed,error:"V4 checkout paused or control unavailable"},503);
+      const rate=anchor>0n?await cachedV4Rate():null;
+      if(anchor>0n&&key<=0n)return jsonResponse(closed,503);
+      const gross=rate?quoteAnchorNano(anchor.toString(),rate.micros):price;
       return jsonResponse({...closed,success:true,quote_verified:true,marketplace_address:market,product_id:id.toString(),
-        nft_item_address:nft.toRawString(),seller_address:seller.toRawString(),price_nano:price.toString(),
-        reserve_nano:"200000000",total_nano:(price+200000000n).toString()});
+        nft_item_address:nft.toRawString(),seller_address:seller.toRawString(),price_nano:gross.toString(),catalog_price_nano:price.toString(),
+        anchor_micros:anchor.toString(),listing_expiry:Number(listingExpiry),fee_bps:Number(fee),quote_key:key.toString(),rate_micros:rate?.micros??null,rate_observed_at:rate?.observedAt??null,rate_expires_at:rate?.expiresAt??null,
+        reserve_nano:"200000000",total_nano:(gross+200000000n).toString()});
     }
     if(body.action==="v4-unified-rate"){
       const binding=getV4MainnetBinding();
       if(!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))return jsonResponse({success:false,error:"V4 release closed"},503);
       if(!await v4ControlAllows("rate"))return jsonResponse({success:false,error:"V4 rate service paused or unavailable"},503);
-      const [protocol,rate,expiry]=await Promise.all(["unifiedListingProtocolV4","tonUsdtRateMicrosV4","tonUsdtRateExpiresAtV4"].map(method=>runGetMethod(binding.marketplace,method)));
-      if(protocol!==1n||rate<=0n||rate>1000000000n||expiry<=BigInt(Math.floor(Date.now()/1000))||expiry>0xffffffffn)throw Error("Fresh unified rate unavailable");
-      return jsonResponse({success:true,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,marketplace_address:binding.marketplace,rate_micros:rate.toString(),expires_at:Number(expiry)});
+      const rate=await cachedV4Rate();
+      return jsonResponse({success:true,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,marketplace_address:binding.marketplace,rate_micros:rate.micros,expires_at:rate.expiresAt,observed_at:rate.observedAt});
     }
     if(body.action==="v4-listing-prepare"){
       const binding=getV4MainnetBinding();
@@ -684,8 +674,8 @@ Deno.serve(async (request: Request) => {
       const price=toNano(body.price);
       if(price<=0n||price>1000000000000000000n)throw Error("Invalid listing price");
       if(terms.anchorMicros!=="0"){
-        const [rate,expiry]=await Promise.all(["tonUsdtRateMicrosV4","tonUsdtRateExpiresAtV4"].map(method=>runGetMethod(binding.marketplace,method)));
-        if(expiry<=BigInt(now+30)||quoteAnchorNano(terms.anchorMicros,rate.toString())!==price)throw Error("Rate changed; refresh before requesting wallet");
+        const rate=await cachedV4Rate();
+        if(rate.expiresAt<=now+30||quoteAnchorNano(terms.anchorMicros,rate.micros)!==price)throw Error("Rate changed; refresh before requesting wallet");
       }
       const ready=await v4MainnetPreflight(binding,body);
       if(!ready||typeof body.item_address!=="string"||!await v4ControlAllows("listing",body.kind,Address.parse(body.item_address).toRawString().toLowerCase(),terms.anchorMicros!=="0"))

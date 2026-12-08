@@ -1,3 +1,4 @@
+import {buildSignedAnchor,type AnchorQuote} from "../_shared/v4-signed-anchor.ts";
 import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
 // S09 single Mainnet checkout integration. Persist only an unsigned purchase
 // intent, never a chain order or proof. The browser receives an immutable
@@ -141,7 +142,8 @@ Deno.serve(async(req:Request)=>{
    throw Error("Unpinned Mainnet contract");
   const buyer=rawAccount(x.buyer_address);
   if(Address.parse(buyer).equals(marketplace))throw Error("Wrong buyer account");
-  const price=BigInt(decimal(x.price_nano,(1n<<120n)-1n));
+  const catalogPrice=BigInt(decimal(x.price_nano,(1n<<120n)-1n));
+  let price=catalogPrice,anchorQuote:Omit<AnchorQuote,"queryId"|"deadline">|null=null,quoteKey=0n;
   // Reuse the existing operator-controlled public/single-order release gate.
   // No new payment flag is introduced by this endpoint.
   const userBearer=req.headers.get("authorization")??"";
@@ -191,6 +193,8 @@ Deno.serve(async(req:Request)=>{
     String(catalog.marketplace_product_id)!=="1"))
    throw Error("Single-order replacement listing identity mismatch");
   if(v4){
+   const {data:proof,error:proofError}=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:userResult.user.id});
+   if(proofError||!Array.isArray(proof)||proof.length!==1||proof[0].network!=="-239"||!(Date.parse(proof[0].proof_expires_at)>Date.now())||!Address.parse(proof[0].wallet_address).equals(Address.parse(buyer)))throw Error("Fresh buyer wallet proof required");
    if(typeof catalog.nft_item_address!=="string"||typeof catalog.seller_wallet_raw!=="string"||
       !catalog.marketplace_contract_address||String(catalog.marketplace_product_id)!==productId||
       Address.parse(catalog.seller_wallet_raw).equals(Address.parse(buyer))||
@@ -208,8 +212,14 @@ Deno.serve(async(req:Request)=>{
       !Address.parse(q.marketplace_address).equals(marketplace)||
       !Address.parse(q.nft_item_address).equals(Address.parse(catalog.nft_item_address))||
       !Address.parse(q.seller_address).equals(Address.parse(catalog.seller_wallet_raw))||
-      q.price_nano!==price.toString()||q.reserve_nano!=="200000000"||q.total_nano!==(price+200000000n).toString())
+      q.catalog_price_nano!==catalogPrice.toString()||q.reserve_nano!=="200000000"||typeof q.price_nano!=="string"||! /^[1-9][0-9]{0,19}$/.test(q.price_nano)||q.total_nano!==(BigInt(q.price_nano)+200000000n).toString())
     throw Error("V4 quote mismatch");
+   if(String(catalog.product_metadata?.v4_anchor_micros??"0")!==q.anchor_micros)throw Error("Anchor metadata mismatch");
+   price=BigInt(q.price_nano);
+   if(q.anchor_micros!=="0"){
+    quoteKey=BigInt(q.quote_key);
+    anchorQuote={network:-239,marketplace:marketplace.toRawString(),buyer,productId:BigInt(productId),anchorMicros:BigInt(q.anchor_micros),listingExpiry:q.listing_expiry,rateMicros:BigInt(q.rate_micros),observedAt:q.rate_observed_at,feeBps:q.fee_bps};
+   }else if(price!==catalogPrice)throw Error("Fixed price mismatch");
    // No wallet authorization is returned. A persisted intent is only an
    // immutable correlation record for an independently observed payment.
   }else{
@@ -239,6 +249,7 @@ Deno.serve(async(req:Request)=>{
   if(priorError)throw Error("Existing purchase attempt lookup unavailable");
   if(v4&&!await v4ControlAllows("checkout",catalog.type==="number"?"phone_number":catalog.type,Address.parse(catalog.nft_item_address).toRawString().toLowerCase(),String(catalog.product_metadata?.v4_anchor_micros??"0")!=="0"))throw Error("V4 checkout paused or control unavailable");
   if(prior?.length){
+   if(anchorQuote)throw Error("Existing signed purchase attempt requires review; do not pay twice");
    const previous=prior[0];
    if(prior.length!==1||
       String(previous.chain_product_id)!==productId||
@@ -261,22 +272,30 @@ Deno.serve(async(req:Request)=>{
    .select("id",{count:"exact",head:true}).eq("requester_id",userResult.user.id)
    .gte("created_at",new Date(Date.now()-600000).toISOString());
   if(recentError||count===null||count>=5)throw Error("Purchase request rate limit");
-  const deadline=Math.floor(Date.now()/1000)+300;
+  const deadline=anchorQuote?Math.min(anchorQuote.observedAt+90,anchorQuote.listingExpiry===0?0xffffffff:anchorQuote.listingExpiry-1,Math.floor(Date.now()/1000)+60):Math.floor(Date.now()/1000)+300;
   for(let attempt=0;attempt<3;attempt++){
   if(v4&&!await v4ControlAllows("checkout",catalog.type==="number"?"phone_number":catalog.type,Address.parse(catalog.nft_item_address).toRawString().toLowerCase(),String(catalog.product_metadata?.v4_anchor_micros??"0")!=="0"))throw Error("V4 checkout paused or control unavailable");
    const queryId=randomQueryId();
+   let signedPayload:string|undefined;
+   if(anchorQuote){
+    const secret=Deno.env.get("V4_QUOTE_SIGNING_SEED_HEX");
+    if(!secret||!/^[0-9a-f]{64}$/i.test(secret))throw Error("Quote signer unavailable");
+    const seed=Uint8Array.from(secret.match(/../g)!,x=>parseInt(x,16));
+    const signed=buildSignedAnchor({...anchorQuote,queryId:BigInt(queryId),deadline},seed,quoteKey,Math.floor(Date.now()/1000));
+    if(signed.price!==price)throw Error("Signed price mismatch");signedPayload=signed.payload;
+   }
    const {data,error}=await db.from("marketplace_v3_mainnet_purchase_intents").insert({
     catalog_product_id:x.product_uuid,requester_id:userResult.user.id,network_global_id:-239,
     marketplace_raw:marketplace.toRawString().toLowerCase(),chain_product_id:productId,
     buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
-    payment_query_id:queryId,deadline_seconds:deadline,state:"prepared"
+    payment_query_id:queryId,deadline_seconds:deadline,state:"prepared",...(signedPayload?{v4_signed_payload:signedPayload}:{})
    }).select("id").single();
    if(error?.code==="23505")continue;
    if(error||!data)throw Error("Unable to persist Mainnet purchase intent");
    return reply(origin,200,{success:true,network:"mainnet",...(v4?{chain_version:"v4-mainnet",checkout_enabled:false}:{}),intent_id:data.id,
     product_id:productId,marketplace_raw:marketplace.toRawString().toLowerCase(),
     buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
-    query_id:queryId,deadline_seconds:deadline,maySign:false,mayBroadcast:false});
+    query_id:queryId,deadline_seconds:deadline,...(signedPayload?{signed_payload:signedPayload}:{}),maySign:false,mayBroadcast:false});
   }
   throw Error("Mainnet intent query ID collision");
  }catch(error){

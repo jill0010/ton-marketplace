@@ -943,7 +943,7 @@ export function ProductPage() {
          data.product_id!==id||!Address.parse(data.marketplace_address).equals(Address.parse(address))||
          !Address.parse(data.nft_item_address).equals(Address.parse(product.nftItemAddress))||
          !Address.parse(data.seller_address).equals(Address.parse(product.sellerWalletRaw))||
-         data.price_nano!==price.toString()||data.reserve_nano!=="200000000"||data.total_nano!==(price+200000000n).toString())
+         data.catalog_price_nano!==price.toString()||String(meta.v4_anchor_micros??"0")!==data.anchor_micros||typeof data.price_nano!=="string"||! /^[1-9][0-9]{0,19}$/.test(data.price_nano)||data.reserve_nano!=="200000000"||data.total_nano!==(BigInt(data.price_nano)+200000000n).toString())
         throw Error("V4 checkout is not available")
       setV3MainnetQuoteMessage(t("Verified quote (payment disabled): ","已核验报价（付款未开放）：")+formatMainnetTon(data.total_nano)+" TON")
     } catch {
