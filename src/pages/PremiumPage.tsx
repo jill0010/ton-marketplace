@@ -1,6 +1,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { beginCell } from "@ton/core"
+import { FunctionsHttpError } from "@supabase/supabase-js"
 import {
   useTonAddress,
   useTonConnectUI,
@@ -26,7 +27,6 @@ type PricingRow = {
   id: Plan["id"]
   period: string
   market_usd: number | string
-  gram_price: number | string
 }
 
 type WalletVerification = {
@@ -34,6 +34,7 @@ type WalletVerification = {
   address: string
   network: string
   walletVersion: string
+  verifiedAt: number
 }
 
 const INITIAL_PLANS: Plan[] = [
@@ -60,6 +61,16 @@ const INITIAL_PLANS: Plan[] = [
   },
 ]
 
+async function checkoutError(error: unknown) {
+  if (error instanceof FunctionsHttpError) {
+    try {
+      const data = await error.context.json()
+      return { code: typeof data?.code === "string" ? data.code : "", message: typeof data?.error === "string" ? data.error : error.message }
+    } catch { /* No readable server response. */ }
+  }
+  return { code: "", message: error instanceof Error ? error.message : "Checkout unavailable" }
+}
+
 export function PremiumPage() {
   const { t } = useLanguage()
   const [tonConnectUI] = useTonConnectUI()
@@ -85,6 +96,9 @@ export function PremiumPage() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState("")
+  const [quoteRate, setQuoteRate] = useState<number | null>(null)
+  const [proofClock, setProofClock] = useState(Date.now())
+  useEffect(() => { const timer = window.setInterval(() => setProofClock(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
   const [connecting, setConnecting] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [walletVerification, setWalletVerification] =
@@ -202,6 +216,34 @@ export function PremiumPage() {
     }
   }, [username])
 
+  async function fetchGramRate() {
+    await ensureAnonymousSession()
+    const {data,error} = await anonymousSupabase.functions.invoke("create-gram-premium-order", {body:{action:"quote"}})
+    const rate = Number(data?.usdtRate)
+    if (error || data?.success !== true || !Number.isFinite(rate) || rate <= 0) throw Error("Live quote unavailable")
+    return rate
+  }
+
+  useEffect(() => {
+    let active = true
+    let busy = false
+    async function refresh() {
+      if (busy) return
+      busy = true
+      try { const rate = await fetchGramRate(); if (active) setQuoteRate(rate) }
+      catch { if (active) setQuoteRate(null) }
+      finally { busy = false }
+    }
+    void refresh()
+    const timer = window.setInterval(() => void refresh(), 60000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [])
+
+  function gramForUsdt(usdt: number) {
+    const cents = quoteRate === null ? 0 : Math.ceil(usdt / quoteRate * 100)
+    return Number.isSafeInteger(cents) && cents > 0 ? cents / 100 : 0
+  }
+
   // =====================================================
   // 1. 读取会员套餐价格
   // =====================================================
@@ -215,7 +257,7 @@ export function PremiumPage() {
 
       const { data, error } = await supabase
         .from("premium_pricing")
-        .select("id, period, market_usd, gram_price")
+        .select("id, period, market_usd")
 
       if (!active) return
 
@@ -234,13 +276,10 @@ export function PremiumPage() {
         if (!row) return []
 
         const marketUsd = Number(row.market_usd)
-        const gramPrice = Number(row.gram_price)
 
         if (
           !Number.isFinite(marketUsd) ||
-          marketUsd <= 0 ||
-          !Number.isFinite(gramPrice) ||
-          gramPrice <= 0
+          marketUsd <= 0
         ) {
           return []
         }
@@ -248,7 +287,7 @@ export function PremiumPage() {
         return [{
           ...initial,
           marketUsd,
-          gramPrice,
+          gramPrice: 0,
         }]
       })
 
@@ -405,6 +444,7 @@ export function PremiumPage() {
           address: data.address,
           network: data.network,
           walletVersion: data.walletVersion,
+          verifiedAt: Date.parse(data.verifiedAt ?? ""),
         })
 
         setProofMessage(
@@ -581,6 +621,7 @@ export function PremiumPage() {
             address: data.address,
             network: data.network,
             walletVersion: data.walletVersion,
+            verifiedAt: Date.now(),
           })
 
           setProofMessage(
@@ -751,8 +792,8 @@ export function PremiumPage() {
       setCheckoutMessage(t("Connect and verify a TON Mainnet wallet first.", "请先连接并验证 TON 主网钱包。"))
       return
     }
-    if (!selected) {
-      setCheckoutMessage(t("Select a Premium plan first.", "请先选择 Premium 套餐。"))
+    if (!selected || gramForUsdt(selected.marketUsd) <= 0) {
+      setCheckoutMessage(t("Select a Premium plan with a live quote.", "请选择有实时报价的会员套餐。"))
       return
     }
     const recipientUsername = username.trim().replace(/^@+/, "")
@@ -767,12 +808,24 @@ export function PremiumPage() {
       await ensureAnonymousSession()
       const { data: order, error: orderError } = await anonymousSupabase.functions.invoke(
         "create-gram-premium-order",
-        { body: { plan_id: selected.id, recipient_username: recipientUsername } },
+        { body: { plan_id: selected.id, recipient_username: recipientUsername, expected_amount: gramForUsdt(selected.marketUsd).toFixed(2), expected_usdt: selected.marketUsd } },
       )
-      if (orderError) throw new Error(orderError.message || "Unable to create order")
+      if (orderError) {
+        const detail = await checkoutError(orderError)
+        if (["WALLET_NOT_VERIFIED", "WALLET_PROOF_EXPIRED"].includes(detail.code)) {
+          setWalletVerification(null)
+          throw Error(t("Wallet verification expired. Reconnect and verify again.", "钱包验证已过期，请重新连接并验证。"))
+        }
+        if (detail.code === "QUOTE_CHANGED") {
+          try { setQuoteRate(await fetchGramRate()) } catch { setQuoteRate(null) }
+          throw Error(t("Price changed. Review the new price and confirm again.", "报价已更新，请核对新价格并重新确认。"))
+        }
+        throw Error(detail.message)
+      }
       if (order?.success !== true || typeof order.orderId !== "string" ||
           typeof order.paymentAddress !== "string" || typeof order.amountNano !== "string" ||
-          typeof order.memo !== "string") {
+          typeof order.memo !== "string" || Number(order.amount) !== gramForUsdt(selected.marketUsd) ||
+          !/^\d+$/.test(order.amountNano) || BigInt(order.amountNano) !== BigInt(Math.round(gramForUsdt(selected.marketUsd)*100)) * 10000000n) {
         throw new Error(typeof order?.error === "string" ? order.error : "Invalid GRAM order response")
       }
 
@@ -831,6 +884,7 @@ export function PremiumPage() {
 
   const isWalletVerified =
     walletVerification?.verified === true &&
+    Number.isFinite(walletVerification.verifiedAt) && proofClock - walletVerification.verifiedAt < 600000 && walletVerification.verifiedAt <= proofClock + 30000 &&
     walletVerification.network === "-239" &&
     walletVerification.address ===
       tonConnectUI.wallet?.account.address &&
@@ -849,7 +903,15 @@ export function PremiumPage() {
       const { data, error } = await anonymousSupabase.functions.invoke("create-v4-premium-stablecoin-order", {
         body: { plan_id: selected.id, recipient_username: normalizedRecipient, currency, network, request_id: stableRequest.current.id }
       })
-      if (error || data?.success !== true) throw Error(t("This payment network is currently unavailable.", "该付款网络暂未开放。"))
+      if (error) {
+        const detail = await checkoutError(error)
+        if (["WALLET_NOT_VERIFIED", "WALLET_PROOF_EXPIRED"].includes(detail.code)) {
+          setWalletVerification(null)
+          throw Error(t("Wallet verification expired. Reconnect and verify again.", "钱包验证已过期，请重新连接并验证。"))
+        }
+        throw Error(detail.message)
+      }
+      if (data?.success !== true) throw Error(t("This payment network is currently unavailable.", "该付款网络暂未开放。"))
       if (data.currency !== currency || data.network !== network || typeof data.orderId !== "string" ||
           typeof data.paymentAddress !== "string" || !/^(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{48}|T[1-9A-HJ-NP-Za-km-z]{33})$/.test(data.paymentAddress) ||
           typeof data.tokenIdentifier !== "string" || !/^(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{48}|T[1-9A-HJ-NP-Za-km-z]{33})$/.test(data.tokenIdentifier) || typeof data.controlledAcceptance !== "boolean" ||
@@ -940,10 +1002,11 @@ export function PremiumPage() {
           return <button key={plan.id} type="button" onClick={() => { setSelectedPlan(plan.id); setGiftPreview(false) }} className={`grid w-full grid-cols-[auto_minmax(0,1fr)_5.5rem_4rem] items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors ${active ? "border-sky-400 bg-[#202b36] shadow-[inset_0_0_0_1px_rgba(56,189,248,0.12)]" : "border-white/10 bg-[#131a22] hover:border-white/20 hover:bg-[#1a2530]"}`}>
             <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${active ? "border-sky-400" : "border-slate-400"}`}>{active && <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />}</span>
             <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">{t(plan.period, plan.periodZh)} <span className="rounded bg-sky-500 px-1.5 py-0.5 text-[10px] font-bold text-white">-{discount}%</span></span>
-            <span className="flex w-[5.5rem] items-center justify-start gap-1.5 whitespace-nowrap text-sm font-bold"><span className="flex h-5 w-5 shrink-0 items-center justify-center"><GramTokenMark className="h-4 w-4" /></span><span>{plan.gramPrice.toFixed(2)}</span></span>
+            <span className="flex w-[5.5rem] items-center justify-start gap-1.5 whitespace-nowrap text-sm font-bold"><span className="flex h-5 w-5 shrink-0 items-center justify-center"><GramTokenMark className="h-4 w-4" /></span><span>{gramForUsdt(plan.marketUsd) > 0 ? gramForUsdt(plan.marketUsd).toFixed(2) : "—"}</span></span>
             <span className="whitespace-nowrap text-sm text-slate-400">${plan.marketUsd.toFixed(2)}</span>
           </button>
         })}
+        {!loading && quoteRate === null && <p className="text-xs text-amber-300">{t("Live GRAM quote unavailable; stablecoin prices are unchanged.", "实时 GRAM 报价暂不可用，稳定币价格不受影响。")}</p>}
         {loading && <p className="px-4 text-xs text-slate-400">{t("Loading plans…", "正在加载套餐……")}</p>}
         {loadError && <p className="px-4 text-xs text-red-300">{loadError}</p>}
       </section>
@@ -968,8 +1031,9 @@ export function PremiumPage() {
       </section>
       <section className="space-y-3">
         {proofMessage && !proofMessage.startsWith("钱包身份验证已恢复") && <p className="text-xs text-slate-400">{proofMessage}</p>}
+        {walletAddress && !isWalletVerified && <button type="button" disabled={connecting || verifying || checkoutBusy} onClick={async () => { try { await tonConnectUI.disconnect(); await connectAndVerifyWallet() } catch { setProofMessage(t("Reconnect failed; please try again.", "重新连接失败，请重试。")) } }} className="w-full rounded-xl border border-sky-400 px-4 py-3 text-sky-300">{t("Reconnect and verify wallet", "重新连接并验证钱包")}</button>}
         {!walletAddress && <button type="button" disabled={connecting || verifying} onClick={() => void connectAndVerifyWallet()} className="w-full rounded-xl border border-sky-400 px-4 py-3 text-sky-300">{t("Connect Wallet", "连接钱包")}</button>}
-        <button type="button" onClick={() => { setPaymentConfirmed(false); setGiftPreview(true) }} disabled={checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected || Boolean(stableInvoice) || Boolean(pendingOrderId)} className="w-full rounded-xl bg-[#248BDA] px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
+        <button type="button" onClick={() => { setPaymentConfirmed(false); setGiftPreview(true) }} disabled={checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected || (paymentMethod === "GRAM" && gramForUsdt(selected.marketUsd) <= 0) || Boolean(stableInvoice) || Boolean(pendingOrderId)} className="w-full rounded-xl bg-[#248BDA] px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
         {pendingOrderId && <button type="button" onClick={() => void verifyGramOrder(pendingOrderId)} disabled={checkoutBusy} className="w-full rounded-xl border border-white/15 px-4 py-2 text-sm">{t("Check payment", "核实付款")}</button>}
       </section>
       {giftPreview && selected && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4" onClick={() => setGiftPreview(false)}>
@@ -985,8 +1049,8 @@ export function PremiumPage() {
             <p className="font-semibold">Telegram Premium</p>
             <p className="text-sm text-slate-300">{t(selected.period, selected.periodZh)}</p>
           </div>
-          <p className="text-sm font-medium">{paymentMethod === "GRAM" ? selected.gramPrice.toFixed(2) + " GRAM" : selected.marketUsd.toFixed(2) + " " + paymentMethod + " · " + paymentNetwork}</p>
-          <button type="button" disabled={checkoutBusy || !recipientValid || !isWalletVerified || Boolean(stableInvoice) || Boolean(pendingOrderId)} onClick={() => { setGiftPreview(false); if (paymentMethod === "GRAM") void buyPremiumWithGram(); else void createStableInvoice() }} className="w-full rounded-xl bg-[#248BDA] px-4 py-3 font-semibold disabled:opacity-50">{t("Buy Gift for", "购买礼物给")} @{normalizedRecipient}</button>
+          <p className="text-sm font-medium">{paymentMethod === "GRAM" ? (gramForUsdt(selected.marketUsd) > 0 ? gramForUsdt(selected.marketUsd).toFixed(2) + " GRAM" : "—") : selected.marketUsd.toFixed(2) + " " + paymentMethod + " · " + paymentNetwork}</p>
+          <button type="button" disabled={checkoutBusy || !recipientValid || !isWalletVerified || (paymentMethod === "GRAM" && gramForUsdt(selected.marketUsd) <= 0) || Boolean(stableInvoice) || Boolean(pendingOrderId)} onClick={() => { setGiftPreview(false); if (paymentMethod === "GRAM") void buyPremiumWithGram(); else void createStableInvoice() }} className="w-full rounded-xl bg-[#248BDA] px-4 py-3 font-semibold disabled:opacity-50">{t("Buy Gift for", "购买礼物给")} @{normalizedRecipient}</button>
         </section>
       </div>}
       {stableInvoice && <section className="space-y-4 rounded-2xl bg-[#192027] p-5">
