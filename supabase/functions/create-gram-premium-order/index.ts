@@ -103,14 +103,13 @@ Deno.serve(async (req: Request) => {
     }
 
     const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: wallet, error: walletError } = await admin
-      .from("ton_verified_wallets")
-      .select("wallet_address, network, verified_at")
-      .eq("user_id", authData.user.id)
-      .eq("network", "-239")
-      .maybeSingle();
+    const { data: identity, error: walletError } = await admin
+      .rpc("get_current_ton_wallet_identity", { p_auth_user_id: authData.user.id });
+    const wallet = Array.isArray(identity) && identity.length === 1 ? identity[0] : null;
+    const proofExpiresAt = Date.parse(wallet?.proof_expires_at ?? "");
 
-    if (walletError || !wallet) {
+    if (walletError || !wallet || wallet.network !== "-239" ||
+        !Number.isFinite(proofExpiresAt) || proofExpiresAt <= Date.now()) {
       return reply({ success: false, code: "WALLET_NOT_VERIFIED", error: "Complete TON Proof wallet verification before creating a GRAM order" }, 403, origin);
     }
 
