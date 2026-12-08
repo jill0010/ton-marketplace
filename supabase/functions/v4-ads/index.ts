@@ -5,6 +5,7 @@ const ADMIN_UID="0744f173-3f36-438f-b265-9cb3be95ad78";
 const origins=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
 function wallet(v:unknown){if(typeof v!=="string")throw Error("Invalid wallet");const a=Address.parse(v);if(a.workChain!==0)throw Error("Workchain zero required");return a.toRawString().toLowerCase();}
 const uuid=(v:unknown)=>typeof v==="string"&&UUID.test(v);
+const price=(v:unknown)=>v==="0"?"0":amountNano(v);
 Deno.serve(async req=>{
  const origin=req.headers.get("origin")??"";
  if(!origins.has(origin))return new Response("Forbidden",{status:403});
@@ -19,6 +20,9 @@ Deno.serve(async req=>{
   if(!url||!secret||Deno.env.get("V4_ADS_STAGED_ENABLED")!=="true")return reply(503,{success:false,error:"Ads not released"});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const fixedEnabled=Deno.env.get("V4_ADS_FIXED_ENABLED")==="true";
+  const viewerSecret=Deno.env.get("V4_ADS_VIEWER_KEY")??"";
+  const cpcEnabled=Deno.env.get("V4_ADS_CPC_ENABLED")==="true"&&viewerSecret.length>=48;
+  const ratesAdmin=Deno.env.get("V4_ADS_RATE_ADMIN_ENABLED")==="true";
   const transferEnabled=Deno.env.get("V4_ADS_TRANSFER_ENABLED")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN;
   let depositTreasury:string|null=null;
   if(Deno.env.get("V4_ADS_DEPOSIT_ACCEPT_NEW")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN){
@@ -36,12 +40,14 @@ Deno.serve(async req=>{
    const {data,error}=await db.from("ads_official_content").select("id,placement,kind,title,description,target_url,sort_order,ends_at").eq("enabled",true).contains("languages",[b.language]).lte("starts_at",now).or("ends_at.is.null,ends_at.gt."+now).order("sort_order").order("id").limit(100);
    if(error)throw Error("Display unavailable");
    const official=(data??[]).filter(x=>{try{safeTarget(x.target_url,true);return true}catch{return false}});
-   if(!fixedEnabled)return reply(200,{success:true,items:official,commercialBillingEnabled:false});
-   const {data:booked,error:be}=await db.rpc("ads_fixed_display",{p_language:b.language});
-   if(be||!Array.isArray(booked))throw Error("Fixed delivery unavailable");
-   const fixed=booked.filter(x=>{try{safeTarget(x.target_url);return true}catch{return false}});
-   const reserved=new Set(fixed.map(x=>x.placement));
-   return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...fixed],commercialBillingEnabled:true});
+   const commercial:{id:string;placement:string;kind:string;target_url:string}[]=[];
+   for(const [enabled,rpc] of [[fixedEnabled,"ads_fixed_display"],[cpcEnabled,"ads_cpc_display"]] as const){
+    if(!enabled)continue;
+    const result=await db.rpc(rpc,{p_language:b.language});
+    if(!result.error&&Array.isArray(result.data))commercial.push(...result.data.filter(x=>{try{safeTarget(x.target_url);return true}catch{return false}}));
+   }
+   const reserved=new Set(commercial.filter(x=>x.kind==="fixed").map(x=>x.placement));
+   return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...commercial],commercialBillingEnabled:commercial.length>0});
   }
   const token=(req.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
   if(!token)return reply(401,{success:false,error:"Login required"});
@@ -52,6 +58,18 @@ Deno.serve(async req=>{
    if(actor!==ADMIN_UID||identity.user.is_anonymous)return reply(403,{success:false,error:"Admin required"});
    const {data:claims,error:ce}=await db.auth.getClaims(token);
    if(ce||claims?.claims.sub!==actor||claims?.claims.aal!=="aal2")return reply(403,{success:false,error:"Admin MFA required"});
+   if(b.action==="admin-billing-status"){
+    if(!ratesAdmin)return reply(200,{success:true,available:false});
+    const {data,error}=await db.rpc("ads_billing_snapshot");
+    if(error||!data)throw Error("Billing settings unavailable");
+    return reply(200,{success:true,available:true,rates:data,fixedReleased:fixedEnabled,cpcReleased:cpcEnabled});
+   }
+   if(b.action==="admin-billing-save"){
+    if(!ratesAdmin||b.confirmation!=="SET RATES"||typeof b.enabled!=="boolean")return reply(403,{success:false});
+    const {error}=await db.rpc("ads_configure_billing",{p_actor:actor,p_enabled:b.enabled,p_desktop:price(b.desktop_nano),p_mobile:price(b.mobile_nano),p_fixed:price(b.fixed_nano)});
+    if(error)throw Error("Billing settings rejected");
+    return reply(200,{success:true});
+   }
    if(b.action==="admin-accounts"){
     const after=b.after?wallet(b.after):"";
     const {data,error}=await db.rpc("ads_account_export",{p_after:after,p_paid_only:b.paid_only===true});
@@ -111,7 +129,12 @@ Deno.serve(async req=>{
     if(result.error||!Array.isArray(result.data))throw Error("Deposit history unavailable");
     deposits=result.data;
    }
-   return reply(200,{success:true,wallet:owner,account:data,fixed,transferEnabled,depositEnabled:await depositReady(),deposits,commercialBillingEnabled:fixed.enabled});
+   let cpc=null;
+   if(cpcEnabled){
+    const result=await db.rpc("ads_cpc_snapshot",{p_wallet:owner});
+    if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=result.data;
+   }
+   return reply(200,{success:true,wallet:owner,account:data,fixed,cpc,transferEnabled,depositEnabled:await depositReady(),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
   }
   if(b.action==="submit"){
    const f=contentFields(b);
@@ -119,6 +142,28 @@ Deno.serve(async req=>{
    const {data,error}=await db.rpc("ads_submit_campaign",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement}});
    if(error)throw Error("Application rejected");
    return reply(200,{success:true,id:data,status:"pending",commercialBillingEnabled:false});
+  }
+  if(b.action==="cpc-budget"){
+   if(!cpcEnabled||!uuid(b.id)||typeof b.enabled!=="boolean"||b.confirmation!=="AUTHORIZE CPC")return reply(403,{success:false});
+   const {error}=await db.rpc("ads_set_cpc_budget",{p_campaign:b.id,p_wallet:owner,p_daily:b.enabled?amountNano(b.daily_nano):"0",p_total:b.enabled?amountNano(b.total_nano):"0",p_desktop:b.enabled?price(b.desktop_nano):"0",p_mobile:b.enabled?price(b.mobile_nano):"0",p_enabled:b.enabled});
+   if(error)throw Error("CPC budget rejected");
+   return reply(200,{success:true});
+  }
+  if(["cpc-view-start","cpc-view-visible","cpc-click"].includes(b.action)){
+   if(!cpcEnabled||origin!=="https://"+ADS_SIGN_DOMAIN||!identity.user.is_anonymous)return reply(403,{success:false});
+   if(b.action==="cpc-view-start"){
+    if(!uuid(b.id)||!AD_LANGUAGES.includes(b.language)||!AD_PLACEMENTS.includes(b.placement))return reply(400,{success:false});
+    const encoder=new TextEncoder(),key=await crypto.subtle.importKey("raw",encoder.encode(viewerSecret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const bytes=new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode("v4-ads:"+owner)));
+    const viewerKey=Array.from(bytes,v=>v.toString(16).padStart(2,"0")).join("");
+    const {data,error}=await db.rpc("ads_issue_view",{p_campaign:b.id,p_viewer:owner,p_key:viewerKey,p_actor:actor,p_language:b.language,p_placement:b.placement});
+    if(error)throw Error("View receipt unavailable");
+    return reply(200,{success:true,receipt:data??null});
+   }
+   if(!uuid(b.receipt))return reply(400,{success:false});
+   const {data,error}=await db.rpc(b.action==="cpc-click"?"ads_click_verified":"ads_confirm_view",{p_receipt:b.receipt,p_viewer:owner,p_actor:actor});
+   if(error)throw Error("Event rejected");
+   return reply(200,{success:true,accepted:data===true});
   }
   if(b.action==="deposit-prepare"){
    if(!depositTreasury||!await depositReady())return reply(503,{success:false,error:"Deposit observer unavailable"});

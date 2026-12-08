@@ -86,6 +86,14 @@ create table public.ads_click_dedup (
 );
 alter table public.ads_campaigns add column daily_budget_nano bigint not null default 0 check(daily_budget_nano>=0);
 alter table public.ads_campaigns add column total_budget_nano bigint not null default 0 check(total_budget_nano>=0);
+alter table public.ads_campaigns add column cpc_enabled boolean not null default false;
+alter table public.ads_campaigns add column desktop_cap_nano bigint not null default 0 check(desktop_cap_nano between 0 and 100000000000);
+alter table public.ads_campaigns add column mobile_cap_nano bigint not null default 0 check(mobile_cap_nano between 0 and 100000000000);
+alter table public.ads_view_receipts add column viewer_actor uuid;
+alter table public.ads_view_receipts add column rejected_at timestamptz;
+create index ads_receipt_viewer_time on public.ads_view_receipts(viewer_key,issued_at desc);
+create index ads_charge_campaign_time on public.ads_charges(campaign_id,created_at);
+create index ads_campaign_delivery on public.ads_campaigns(mode,status,cpc_enabled);
 do $$
 declare t text;
 begin
@@ -163,6 +171,7 @@ begin
  if found then return old.campaign_id=p_campaign and old.amount_nano=p_amount and old.kind=p_kind; end if;
  if c.status<>'approved' or c.mode<>p_kind or a.frozen then raise exception 'Campaign unavailable'; end if;
  if p_kind='cpc' then
+  if not c.cpc_enabled then raise exception 'CPC not authorized';end if;
   select coalesce(sum(amount_nano),0) into total from public.ads_charges where campaign_id=p_campaign;
   if total+p_amount>c.total_budget_nano then raise exception 'Total budget exceeded'; end if;
   select coalesce(sum(amount_nano),0) into total from public.ads_charges where campaign_id=p_campaign and created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC';
@@ -213,7 +222,7 @@ begin
  select * into strict c from public.ads_campaigns where id=r.campaign_id and status='approved' and mode='cpc' for update;
  if r.viewer_wallet=c.wallet_raw or not(r.language=any(c.languages)) or (c.placement<>'shared' and c.placement<>r.placement) or ((r.device='mobile')<>(r.placement='mobile')) then return false; end if;
  select case when r.device='mobile' then mobile_cpc_nano else desktop_cpc_nano end into strict rate from public.ads_billing_settings where id=1 and enabled for share;
- if rate<>r.price_nano or rate<=0 then return false; end if;
+ if not c.cpc_enabled or rate<>r.price_nano or rate<=0 or rate>case when r.device='mobile' then c.mobile_cap_nano else c.desktop_cap_nano end then return false; end if;
  if exists(select 1 from public.ads_fixed_bookings where placement=r.placement and r.language=any(languages) and starts_at<=now() and ends_at>now()) then return false;end if;
  insert into public.ads_click_dedup values(c.id,r.viewer_key,d) on conflict do nothing;
  if not found then return false; end if;
@@ -283,6 +292,125 @@ returns jsonb language sql stable security invoker set search_path='' as $$
 $$;
 revoke all on function public.ads_deposit_ready(),public.ads_deposit_heartbeat(),public.ads_deposit_snapshot(text),public.ads_deposit_pending(uuid) from public,anon,authenticated;
 grant execute on function public.ads_deposit_ready(),public.ads_deposit_heartbeat(),public.ads_deposit_snapshot(text),public.ads_deposit_pending(uuid) to service_role;
+-- Rates are operator-configured. A higher CPC rate cannot silently increase
+-- an advertiser's previously authorized per-click price.
+create function public.ads_billing_snapshot()
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object('enabled',enabled,'desktop_nano',desktop_cpc_nano::text,'mobile_nano',mobile_cpc_nano::text,'fixed_nano',fixed_daily_nano::text)
+ from public.ads_billing_settings where id=1;
+$$;
+create function public.ads_configure_billing(p_actor uuid,p_enabled boolean,p_desktop bigint,p_mobile bigint,p_fixed bigint)
+returns void language plpgsql security invoker set search_path='' as $$
+begin
+ if p_actor is null or p_enabled is null or p_desktop is null or p_desktop not between 0 and 100000000000 or p_mobile is null or p_mobile not between 0 and 100000000000 or p_fixed is null or p_fixed not between 0 and 1000000000000 then raise exception 'Invalid rates';end if;
+ update public.ads_billing_settings set enabled=p_enabled,desktop_cpc_nano=p_desktop,mobile_cpc_nano=p_mobile,fixed_daily_nano=p_fixed where id=1;
+ if not found then raise exception 'Missing billing settings';end if;
+ insert into public.ads_admin_audit(actor,action,target,detail) values(p_actor,'billing-configure','Ads',jsonb_build_object('enabled',p_enabled,'desktop_nano',p_desktop::text,'mobile_nano',p_mobile::text,'fixed_nano',p_fixed::text));
+end $$;
+create function public.ads_cpc_snapshot(p_wallet text)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object('rates',public.ads_billing_snapshot(),'campaigns',coalesce((select jsonb_agg(to_jsonb(c)) from (
+ select id,cpc_enabled,daily_budget_nano::text,total_budget_nano::text,desktop_cap_nano::text,mobile_cap_nano::text,
+ (select coalesce(sum(h.amount_nano),0)::text from public.ads_charges h where h.campaign_id=x.id) as spent_nano
+ from public.ads_campaigns x where wallet_raw=p_wallet and mode='cpc' order by created_at desc limit 100)c),'[]'::jsonb));
+$$;
+create function public.ads_set_cpc_budget(p_campaign uuid,p_wallet text,p_daily bigint,p_total bigint,p_desktop bigint,p_mobile bigint,p_enabled boolean)
+returns void language plpgsql security invoker set search_path='' as $$
+declare c public.ads_campaigns%rowtype;s public.ads_billing_settings%rowtype;
+begin
+ select * into strict s from public.ads_billing_settings where id=1 for share;
+ select * into strict c from public.ads_campaigns where id=p_campaign and wallet_raw=p_wallet and mode='cpc' for update;
+ if p_enabled is null then raise exception 'Explicit authorization required';end if;
+ if not p_enabled then update public.ads_campaigns set cpc_enabled=false where id=c.id;return;end if;
+ if not s.enabled or c.status<>'approved' or p_daily is null or p_total is null or p_daily<1 or p_total<p_daily or p_total>1000000000000000 or p_desktop is distinct from s.desktop_cpc_nano or p_mobile is distinct from s.mobile_cpc_nano or (p_desktop=0 and p_mobile=0) then raise exception 'Budget or price unavailable';end if;
+ perform 1 from public.ads_accounts where wallet_raw=p_wallet and not frozen for share;
+ if not found then raise exception 'Frozen account';end if;
+ if p_total<(select coalesce(sum(amount_nano),0) from public.ads_charges where campaign_id=c.id) then raise exception 'Budget below prior spend';end if;
+ update public.ads_campaigns set daily_budget_nano=p_daily,total_budget_nano=p_total,desktop_cap_nano=p_desktop,mobile_cap_nano=p_mobile,cpc_enabled=true where id=c.id;
+end $$;
+-- Eligibility is rechecked at receipt issue and charge time, not trusted
+-- from the display cache. The reserved slot is not sold twice.
+create function public.ads_cpc_price(p_campaign uuid,p_language text,p_placement text)
+returns bigint language sql stable security invoker set search_path='' as $$
+ select coalesce((
+ select r.rate from public.ads_campaigns c join public.ads_accounts a on a.wallet_raw=c.wallet_raw
+ join public.ads_billing_settings s on s.id=1 and s.enabled
+ cross join lateral (select case when p_placement='mobile' then s.mobile_cpc_nano else s.desktop_cpc_nano end as rate)r
+ where c.id=p_campaign and c.mode='cpc' and c.status='approved' and c.cpc_enabled and not a.frozen
+ and p_language=any(c.languages) and p_placement in ('L1','L2','L3','R1','R2','R3','mobile') and (c.placement='shared' or c.placement=p_placement)
+ and r.rate>0 and r.rate<=case when p_placement='mobile' then c.mobile_cap_nano else c.desktop_cap_nano end
+ and c.total_budget_nano >= r.rate+(select coalesce(sum(amount_nano),0) from public.ads_charges where campaign_id=c.id)
+ and c.daily_budget_nano >= r.rate+(select coalesce(sum(amount_nano),0) from public.ads_charges where campaign_id=c.id and created_at>=date_trunc('day',now() at time zone 'UTC') at time zone 'UTC')
+ and a.paid_nano::numeric+a.gift_nano+(select coalesce(sum(remaining_nano),0) from public.ads_coupons where wallet_raw=c.wallet_raw and expires_at>now())>=r.rate
+ and not exists(select 1 from public.ads_fixed_bookings b where b.placement=p_placement and p_language=any(b.languages) and b.starts_at<=now() and b.ends_at>now())
+ ),0);
+$$;
+create function public.ads_cpc_display(p_language text)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select coalesce(jsonb_agg(to_jsonb(x) order by x.placement,x.sort_order),'[]'::jsonb) from (
+ select c.id,slots.placement,'cpc'::text as kind,c.title,c.description,c.target_url,0 as sort_order,null::timestamptz as ends_at
+ from unnest(array['L1','L2','L3','R1','R2','R3','mobile']) slots(placement)
+ cross join lateral (
+ select v.id,v.title,v.description,v.target_url from public.ads_campaigns v
+ where v.mode='cpc' and v.status='approved' and v.cpc_enabled and p_language=any(v.languages) and (v.placement='shared' or v.placement=slots.placement)
+ and public.ads_cpc_price(v.id,p_language,slots.placement)>0
+ order by md5(v.id::text||slots.placement||date_trunc('minute',now())::text),v.id limit 6
+ )c
+ )x;
+$$;
+-- Only the Edge Function supplies a fresh wallet-verified identity. A
+-- receipt is tied to the session, campaign, placement, locale and quote.
+-- Visibility is a client signal with server time bounds, not proof of humanity.
+create function public.ads_issue_view(p_campaign uuid,p_viewer text,p_key text,p_actor uuid,p_language text,p_placement text)
+returns uuid language plpgsql security invoker set search_path='' as $$
+declare rate bigint;existing uuid;v uuid;
+begin
+ if p_actor is null or p_viewer is null or p_viewer !~ '^0:[0-9a-f]{64}$' or p_key is null or p_key !~ '^[0-9a-f]{64}$' then return null;end if;
+ perform pg_advisory_xact_lock(hashtextextended(p_key,4817061205));
+ rate:=public.ads_cpc_price(p_campaign,p_language,p_placement);
+ if rate<=0 or exists(select 1 from public.ads_campaigns where id=p_campaign and wallet_raw=p_viewer) then return null;end if;
+ if exists(select 1 from public.ads_click_dedup where campaign_id=p_campaign and viewer_key=p_key and day=(now() at time zone 'UTC')::date) then return null;end if;
+ select id into existing from public.ads_view_receipts where campaign_id=p_campaign and viewer_key=p_key and viewer_actor=p_actor and placement=p_placement and language=p_language and price_nano=rate and issued_at>now()-interval '5 minutes' and clicked_at is null and rejected_at is null order by issued_at desc limit 1;
+ if found then return existing;end if;
+ if (select count(*) from public.ads_view_receipts where viewer_key=p_key and issued_at>now()-interval '1 minute')>=30 or (select count(*) from public.ads_view_receipts where viewer_key=p_key and issued_at>now()-interval '1 day')>=500 then return null;end if;
+ insert into public.ads_view_receipts(campaign_id,viewer_key,viewer_wallet,viewer_actor,language,device,placement,price_nano)
+ values(p_campaign,p_key,p_viewer,p_actor,p_language,case when p_placement='mobile' then 'mobile' else 'desktop' end,p_placement,rate) returning id into v;
+ return v;
+end $$;
+create function public.ads_confirm_view(p_receipt uuid,p_viewer text,p_actor uuid)
+returns boolean language plpgsql security invoker set search_path='' as $$
+declare r public.ads_view_receipts%rowtype;
+begin
+ select * into r from public.ads_view_receipts where id=p_receipt and viewer_wallet=p_viewer and viewer_actor=p_actor for update;
+ if not found or r.issued_at<now()-interval '5 minutes' or r.issued_at>now()-interval '1 second' or r.clicked_at is not null or r.rejected_at is not null then return false;end if;
+ if r.visible_at is not null then return true;end if;
+ if public.ads_cpc_price(r.campaign_id,r.language,r.placement)<>r.price_nano then return false;end if;
+ update public.ads_view_receipts set visible_at=now() where id=r.id;
+ insert into public.ads_daily_stats(campaign_id,day,language,device,impressions) values(r.campaign_id,(now() at time zone 'UTC')::date,r.language,r.device,1)
+ on conflict(campaign_id,day,language,device) do update set impressions=ads_daily_stats.impressions+1;
+ return true;
+end $$;
+create function public.ads_click_verified(p_receipt uuid,p_viewer text,p_actor uuid)
+returns boolean language plpgsql security invoker set search_path='' as $$
+declare r public.ads_view_receipts%rowtype;charged boolean:=false;
+begin
+ select * into r from public.ads_view_receipts where id=p_receipt and viewer_wallet=p_viewer and viewer_actor=p_actor for update;
+ if not found or r.visible_at is null or r.clicked_at is not null or r.rejected_at is not null then return false;end if;
+ -- Keep a fixed lock order: billing settings before campaign. If budget,
+ -- price, freeze or dedup rejects the click no debit can survive.
+ perform 1 from public.ads_billing_settings where id=1 for share;
+ begin
+  if public.ads_cpc_price(r.campaign_id,r.language,r.placement)=r.price_nano then charged:=public.ads_bill_click(r.id,p_actor);end if;
+ exception when others then charged:=false;
+ end;
+ if charged then return true;end if;
+ update public.ads_view_receipts set rejected_at=now() where id=r.id;
+ insert into public.ads_daily_stats(campaign_id,day,language,device,invalid_clicks) values(r.campaign_id,(now() at time zone 'UTC')::date,r.language,r.device,1)
+ on conflict(campaign_id,day,language,device) do update set invalid_clicks=ads_daily_stats.invalid_clicks+1;
+ return false;
+end $$;
+revoke all on function public.ads_billing_snapshot(),public.ads_configure_billing(uuid,boolean,bigint,bigint,bigint),public.ads_cpc_snapshot(text),public.ads_set_cpc_budget(uuid,text,bigint,bigint,bigint,bigint,boolean),public.ads_cpc_price(uuid,text,text),public.ads_cpc_display(text),public.ads_issue_view(uuid,text,text,uuid,text,text),public.ads_confirm_view(uuid,text,uuid),public.ads_click_verified(uuid,text,uuid) from public,anon,authenticated;
+grant execute on function public.ads_billing_snapshot(),public.ads_configure_billing(uuid,boolean,bigint,bigint,bigint),public.ads_cpc_snapshot(text),public.ads_set_cpc_budget(uuid,text,bigint,bigint,bigint,bigint,boolean),public.ads_cpc_price(uuid,text,text),public.ads_cpc_display(text),public.ads_issue_view(uuid,text,text,uuid,text,text),public.ads_confirm_view(uuid,text,uuid),public.ads_click_verified(uuid,text,uuid) to service_role;
 -- All functions remain service-only, including the internal charge primitive.
 do $$
 declare f regprocedure;

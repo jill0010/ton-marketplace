@@ -2,23 +2,24 @@ import {createContext,useContext,useEffect,useRef,useState,type PropsWithChildre
 import {Link} from "react-router-dom";
 import {adsCall,type AdContent} from "../lib/ads";
 import {useLanguage} from "../lib/useLanguage";
+import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 const DisplayContext=createContext<AdContent[]>([]);
 export function AdsDisplayProvider({children}:PropsWithChildren){
  const {language}=useLanguage();const [result,setResult]=useState<{language:string;items:AdContent[]}|null>(null);
  useEffect(()=>{let active=true;const load=()=>void adsCall<{items:AdContent[]}>({action:"display",language}).then(r=>{if(active)setResult({language,items:r.items})}).catch(()=>{if(active)setResult(null)});load();const timer=window.setInterval(load,60000);return()=>{active=false;clearInterval(timer)}},[language]);
  return <DisplayContext.Provider value={result?.language===language?result.items:[]}>{children}</DisplayContext.Provider>;
 }
-function AdLink({item,label}:{item:AdContent;label:string}){
- return item.target_url.startsWith("/")?<Link className="text-sm text-sky-300 hover:underline" to={item.target_url}>{label}</Link>:<a className="text-sm text-sky-300 hover:underline" href={item.target_url} target="_blank" rel="noopener noreferrer sponsored">{label} ↗</a>;
+function AdLink({item,label,onClick}:{item:AdContent;label:string;onClick?:()=>void}){
+ return item.target_url.startsWith("/")?<Link className="text-sm text-sky-300 hover:underline" to={item.target_url}>{label}</Link>:<a className="text-sm text-sky-300 hover:underline" href={item.target_url} onClick={e=>{if(e.nativeEvent.isTrusted)onClick?.()}} target="_blank" rel="noopener noreferrer sponsored">{label} ↗</a>;
 }
 function useRotation(items:AdContent[],interval:number,random:boolean,enabled=true){
  const [index,setIndex]=useState(0),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false);
  const ref=useRef<HTMLDivElement>(null);const fingerprint=items.map(x=>x.id).join(",");
  useEffect(()=>{setIndex(random&&items.length?Math.floor(Math.random()*items.length):0)},[fingerprint,random,items.length]);
- useEffect(()=>{const el=ref.current;if(!el)return;const observer=new IntersectionObserver(es=>setVisible(es[0]?.isIntersecting===true),{threshold:0.5});observer.observe(el);return()=>observer.disconnect()},[fingerprint]);
+ useEffect(()=>{const el=ref.current;if(!el)return;const observer=new IntersectionObserver(es=>setVisible(es[0]?.isIntersecting===true&&es[0].intersectionRatio>=0.5),{threshold:0.5});observer.observe(el);return()=>observer.disconnect()},[fingerprint]);
  useEffect(()=>{if(!enabled||paused||!visible||items.length<2||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
  const timer=window.setInterval(()=>{if(!document.hidden)setIndex(i=>random?(i+1+Math.floor(Math.random()*(items.length-1)))%items.length:(i+1)%items.length)},interval);return()=>clearInterval(timer)},[enabled,paused,visible,items.length,interval,random]);
- return {ref,index,item:items[index%Math.max(1,items.length)],setIndex,setPaused};
+ return {ref,index,item:items[index%Math.max(1,items.length)],setIndex,setPaused,visible};
 }
 export function OfficialHero(){
  const {t}=useLanguage(),items=useContext(DisplayContext).filter(x=>x.placement==="hero"&&(!x.ends_at||Date.parse(x.ends_at)>Date.now()));
@@ -38,16 +39,33 @@ export function OfficialNotice(){
  return <div role={item.kind==="urgent"?"alert":"status"} className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 border-b border-white/10 bg-sky-950/30 px-4 py-2 text-sm"><strong>{t(item.kind==="urgent"?"Urgent notice":"Marketplace announcement",item.kind==="urgent"?"紧急通知":"平台公告")}</strong><span className="min-w-0 break-words">{item.title} · {item.description}</span><AdLink item={item} label={t("Learn more","了解更多")}/></div>;
 }
 export function AdSlot({placement}:{placement:string}){
- const {t}=useLanguage();const items=useContext(DisplayContext).filter(x=>x.placement===placement&&(!x.ends_at||Date.parse(x.ends_at)>Date.now()));
+ const {t,language}=useLanguage(),w=useVerifiedTonWallet();const items=useContext(DisplayContext).filter(x=>x.placement===placement&&(!x.ends_at||Date.parse(x.ends_at)>Date.now()));
  const [closed,setClosed]=useState(()=>{try{return sessionStorage.getItem("ads-hide-"+placement)==="1"}catch{return false}});
  const fixed=items.filter(x=>x.kind==="fixed");
- const curated=items.filter(x=>x.kind!=="fixed"&&x.kind!=="free");
+ const curated=items.filter(x=>!["fixed","free","cpc"].includes(x.kind));
  const rotation=closed?curated:fixed.length?[...curated,...fixed]:items;
  const rot=useRotation(rotation,60000+({L1:0,L2:4000,L3:8000,R1:12000,R2:16000,R3:20000}[placement as "L1"]??0),true,true);
- if(!rot.item||closed&&(rot.item.kind==="free"||rot.item.kind==="fixed"))return null;
+ const identity=w.isWalletVerified?w.walletVerification?.address:null;
+ const candidate=rot.item?.kind==="cpc"?rot.item.id:null;
+ const [documentVisible,setDocumentVisible]=useState(!document.hidden);
+ useEffect(()=>{const sync=()=>setDocumentVisible(!document.hidden);document.addEventListener("visibilitychange",sync);return()=>document.removeEventListener("visibilitychange",sync)},[]);
+ const receiptRef=useRef<{receipt:string;campaign:string;language:string;wallet:string}|null>(null);
+ useEffect(()=>{
+  receiptRef.current=null;
+  if(!identity||!candidate||!rot.visible||!documentVisible||closed)return;
+  let active=true,timer:number|undefined;
+  void adsCall<{receipt:string|null}>({action:"cpc-view-start",wallet:identity,id:candidate,language,placement}).then(r=>{
+   if(!active||!r.receipt)return;
+   const receipt=r.receipt;
+   timer=window.setTimeout(()=>{if(!active||document.hidden)return;void adsCall<{accepted:boolean}>({action:"cpc-view-visible",wallet:identity,receipt}).then(x=>{if(active&&x.accepted&&!document.hidden)receiptRef.current={receipt,campaign:candidate,language,wallet:identity}}).catch(()=>{})},1200);
+  }).catch(()=>{});
+  return()=>{active=false;if(timer!==undefined)clearTimeout(timer);receiptRef.current=null};
+ },[identity,candidate,language,placement,rot.visible,documentVisible,closed]);
+ function recordClick(){const r=receiptRef.current;if(!r||!identity||r.wallet!==identity||r.campaign!==candidate||r.language!==language||!rot.visible||document.hidden)return;receiptRef.current=null;void adsCall({action:"cpc-click",wallet:identity,receipt:r.receipt}).catch(()=>{});}
+ if(!rot.item||closed&&["free","fixed","cpc"].includes(rot.item.kind))return null;
  return <div ref={rot.ref} onMouseEnter={()=>rot.setPaused(true)} onMouseLeave={()=>rot.setPaused(false)} onFocus={()=>rot.setPaused(true)} onBlur={()=>rot.setPaused(false)} className="min-w-0 rounded-xl border border-white/10 bg-[#151923] p-3">
- <div className="flex items-center justify-between gap-2"><span className="text-[10px] uppercase tracking-wide text-zinc-400">{["free","fixed"].includes(rot.item.kind)?t("Sponsored","赞助广告"):t("Marketplace promotion","商城官方推广")}</span>{["free","fixed"].includes(rot.item.kind)&&<button className="px-2 text-zinc-400" aria-label={t("Close ad","关闭广告")} onClick={()=>{setClosed(true);try{sessionStorage.setItem("ads-hide-"+placement,"1")}catch{/* session only */}}}>×</button>}</div>
- <p className="mt-2 break-words text-sm font-semibold">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400">{rot.item.description}</p><div className="mt-3"><AdLink item={rot.item} label={t("Learn more","了解更多")}/></div>
+ <div className="flex items-center justify-between gap-2"><span className="text-[10px] uppercase tracking-wide text-zinc-400">{["free","fixed","cpc"].includes(rot.item.kind)?t("Sponsored","赞助广告"):t("Marketplace promotion","商城官方推广")}</span>{["free","fixed","cpc"].includes(rot.item.kind)&&<button className="px-2 text-zinc-400" aria-label={t("Close ad","关闭广告")} onClick={()=>{setClosed(true);try{sessionStorage.setItem("ads-hide-"+placement,"1")}catch{/* session only */}}}>×</button>}</div>
+ <p className="mt-2 break-words text-sm font-semibold">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400">{rot.item.description}</p><div className="mt-3"><AdLink item={rot.item} label={t("Learn more","了解更多")} onClick={recordClick}/></div>
  </div>;
 }
 export function AdRail({side}:{side:"L"|"R"}){return <aside className="sticky top-[var(--market-header-offset,76px)] self-start space-y-3 [@media(max-height:650px)]:[&>*:nth-child(n+2)]:hidden [@media(max-height:850px)]:[&>*:nth-child(n+3)]:hidden">{[1,2,3].map(n=><AdSlot key={n} placement={side+n}/>)}</aside>}
