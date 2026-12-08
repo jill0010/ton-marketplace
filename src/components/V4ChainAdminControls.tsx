@@ -1,8 +1,9 @@
+import {parseV4AdminRate} from "../../supabase/functions/_shared/v4-admin-chain-policy.ts";
 import {useRef,useState} from "react";
 import {Address,beginCell} from "@ton/core";
 import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
 import {supabase} from "../lib/supabase";
-type ChainState={owner:string;marketplace:string;escrow:string;purchase:number;intake:number;fee:number;rateMicros:string;rateExpiresAt:number;observedAt:string};
+type ChainState={owner:string;marketplace:string;escrow:string;purchase:number;intake:number;fee:number;rateMicros:string;rateExpiresAt:number;rateObservedAt:number;oracle:string|null;observedAt:string};
 type Custody={escrowId:string;status:number;productId:string;seller:string;nft:string;custodyVerified:boolean;returnEligible:boolean};
 type Operation="purchase"|"intake"|"fee";
 async function call(body:Record<string,unknown>){
@@ -17,13 +18,29 @@ export function V4ChainAdminControls(){
  const [state,setState]=useState<ChainState|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[message,setMessage]=useState("");
  const [operation,setOperation]=useState<Operation>("purchase"),[fee,setFee]=useState(""),[reason,setReason]=useState(""),[confirm,setConfirm]=useState(""),[otp,setOtp]=useState("");
  const [item,setItem]=useState(""),[record,setRecord]=useState<Custody|null>(null),[looked,setLooked]=useState(false),[quarantined,setQuarantined]=useState<string|null>(null);
+ const [rate,setRate]=useState(""),[source,setSource]=useState(""),[rateConfirm,setRateConfirm]=useState(""),[rateOtp,setRateOtp]=useState("");
  const [uncertain,setUncertain]=useState(false);const lock=useRef(false);
  const ownerConnected=!!state&&wallet?.account.chain==="-239"&&same(wallet.account.address,state.owner);
+ const oracleConnected=!!state?.oracle&&wallet?.account.chain==="-239"&&same(wallet.account.address,state.oracle);
+ let rateValid=false;try{rateValid=parseV4AdminRate(rate)>0n;}catch{/* invalid rate */}
  const next=operation==="fee"&&/^\d{1,3}$/.test(fee)?Number(fee):operation==="fee"?NaN:state?1-state[operation]:NaN;
  const changeValid=!!state&&Number.isInteger(next)&&next!==state[operation]&&next>=0&&next<=(operation==="fee"?500:1);
  async function run(fn:()=>Promise<void>){if(lock.current)return;lock.current=true;setBusy(true);setError("");setMessage("");try{await fn();}catch(e){setError(e instanceof Error?e.message:"操作未完成");}finally{lock.current=false;setBusy(false);}}
  async function refresh(){setState(null);const r=await call({action:"v4-admin-chain-state"});setState(r.state);}
  async function inspect(){setRecord(null);setQuarantined(null);setLooked(false);const r=await call({action:"v4-admin-custody",item:item.trim()});setRecord(r.record);setQuarantined(r.quarantinedSeller??null);setLooked(true);}
+ async function publishRate(){
+  if(!state?.oracle||!oracleConnected||uncertain||rateConfirm!=="RATE"||source.trim().length<5||!/^\d{6}$/.test(rateOtp))throw Error("请检查汇率发布条件");
+  const micros=parseV4AdminRate(rate),oracle=state.oracle,dest=state.marketplace,observedAt=Math.floor(Date.now()/1000);
+  const {data,error}=await supabase.auth.mfa.listFactors();if(error)throw error;
+  if(!data.totp.length)throw Error("请先设置双因素验证");
+  const verified=await supabase.auth.mfa.challengeAndVerify({factorId:data.totp[0].id,code:rateOtp});setRateOtp("");if(verified.error)throw verified.error;
+  const r=await call({action:"v4-admin-rate-prepare",rate,source,observedAt,wallet:oracle,confirmation:rateConfirm,requestId:crypto.randomUUID()});
+  const payload=beginCell().storeUint(0x71b00209,32).storeUint(micros,64).storeUint(observedAt,32).storeUint(observedAt+300,32).endCell().toBoc().toString("base64"),now=Math.floor(Date.now()/1000);
+  if(r.network!=="-239"||r.mayBroadcast!==false||!same(r.oracle,oracle)||!same(r.destination,dest)||r.payload!==payload||r.rateMicros!==micros.toString()||r.observedAt!==observedAt||r.expiresAt!==observedAt+300||r.amount!=="50000000"||!Number.isSafeInteger(r.validUntil)||r.validUntil<=now||r.validUntil>observedAt+110||ui.wallet?.account.chain!=="-239"||!same(ui.wallet.account.address,oracle))throw Error("汇率发布请求不匹配");
+  setRateConfirm("");setUncertain(true);
+  try{await ui.sendTransaction({validUntil:r.validUntil,network:"-239",from:oracle,messages:[{address:dest,amount:"50000000",payload}]});setMessage("钱包已返回汇率发布请求，尚未确认生效；请核查链上状态，不要重复提交。");}
+  catch{setError("钱包结果未确认，请核查交易记录。");}
+ }
  async function recover(){
   if(!state||!record?.returnEligible||!ownerConnected||uncertain||confirm!=="CONFIRM"||reason.trim().length<5||!/^\d{6}$/.test(otp))throw Error("请检查退回条件");
   const owner=state.owner,dest=state.escrow;
@@ -70,6 +87,16 @@ export function V4ChainAdminControls(){
  <label className="block text-sm">输入 CONFIRM 确认；钱包附带 0.05 TON（不是手续费费率）<input value={confirm} onChange={e=>setConfirm(e.target.value)} className="mt-1 w-full rounded bg-zinc-900 p-2"/></label>
  <button disabled={busy||uncertain||!ownerConnected||!changeValid||confirm!=="CONFIRM"||reason.trim().length<5||!/^\d{6}$/.test(otp)} onClick={()=>void run(submit)} className="rounded bg-amber-500 px-4 py-2 text-black disabled:opacity-40">在钱包确认链上操作</button>
  </div>}
+ <div className="border-t border-white/10 pt-4 space-y-2"><h3 className="font-semibold">USDT 锚定汇率发布（人工应急）</h3>
+ <p className="text-sm text-zinc-400">仅发布管理员在此刻核对的外部市场报价，有效期最多 5 分钟。不会自动获取市场报价或变更 Oracle 钱包。输入错误会影响所有锚定商品，请先核对来源。</p>
+ <p className="text-sm break-all">合约指定 Oracle：{state?.oracle??"未配置或未核验"}</p>
+ {state?.oracle&&<><button disabled={busy} className="rounded border px-3 py-2 text-sm" onClick={()=>void run(async()=>{await ui.openModal();})}>{oracleConnected?"Oracle 钱包已连接":"连接 Oracle 钱包"}</button>
+ <label className="block text-sm">当前核对的 USDT / TON 汇率<input value={rate} onChange={e=>{setRate(e.target.value);setRateConfirm("");}} inputMode="decimal" maxLength={12} className="mt-1 w-full rounded bg-zinc-900 p-2"/></label>
+ <label className="block text-sm">报价来源与核对说明<input value={source} onChange={e=>setSource(e.target.value)} maxLength={500} className="mt-1 w-full rounded bg-zinc-900 p-2"/></label>
+ <label className="block text-sm">六位身份验证器验证码<input value={rateOtp} onChange={e=>setRateOtp(e.target.value)} inputMode="numeric" maxLength={6} className="mt-1 w-full rounded bg-zinc-900 p-2"/></label>
+ <label className="block text-sm">确认刚刚核对过市场汇率后输入 RATE（钱包附带 0.05 TON）<input value={rateConfirm} onChange={e=>setRateConfirm(e.target.value)} className="mt-1 w-full rounded bg-zinc-900 p-2"/></label>
+ <button disabled={busy||uncertain||!oracleConnected||!rateValid||source.trim().length<5||rateConfirm!=="RATE"||!/^\d{6}$/.test(rateOtp)} onClick={()=>void run(publishRate)} className="rounded border px-3 py-2 text-sm disabled:opacity-40">在 Oracle 钱包确认汇率发布</button></>}
+ </div>
  {uncertain&&<p className="text-sm text-amber-200">本页面已发起过钱包请求。请先核查交易及状态；本次页面会话不再允许提交其他链上操作。</p>}
  <div className="border-t border-white/10 pt-4 space-y-2"><h3 className="font-semibold">异常 NFT 托管查询</h3><p className="text-sm text-zinc-400">查询活动托管及未登记隔离记录。仅对状态为待退回、没有商品和订单绑定且已核验托管的 NFT 准备退回；接收人由合约记录决定。</p>
  <input aria-label="NFT 地址" placeholder="NFT 合约地址" className="w-full rounded bg-zinc-900 p-2 text-sm" value={item} onChange={e=>{setItem(e.target.value);setRecord(null);setQuarantined(null);setLooked(false);setConfirm("");}}/>

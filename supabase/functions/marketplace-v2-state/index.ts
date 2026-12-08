@@ -1,5 +1,5 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
-import {v4AdminChange,unregisteredReturnEligible} from "../_shared/v4-admin-chain-policy.ts";
+import {v4AdminChange,unregisteredReturnEligible,parseV4AdminRate,v4AdminRateWindow} from "../_shared/v4-admin-chain-policy.ts";
 import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
 import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt } from "../_shared/marketplace-v4-sale-terms.ts";
 import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
@@ -504,20 +504,21 @@ async function v4AdminSnapshot(binding:V4MainnetBinding){
   const root=data[0].beginParse();
   if(!root.loadAddress().equals(Address.parse(binding.owner))||!root.loadAddress().equals(Address.parse(peer)))throw Error("V4 owner or peer mismatch");
  }
- const [mp,ep,purchase,intake,fee,rate,expiry]=await Promise.all([
+ const [mp,ep,purchase,intake,fee,rate,expiry,rateObserved,oracle]=await Promise.all([
   runGetMethod(binding.marketplace,"unifiedListingProtocolV4"),runGetMethod(binding.escrow,"unifiedListingProtocolV4"),
   runGetMethod(binding.marketplace,"purchasePausedV4"),runGetMethod(binding.escrow,"intakePausedV4"),
   runGetMethod(binding.marketplace,"marketplaceFeeBpsV4"),runGetMethod(binding.marketplace,"tonUsdtRateMicrosV4"),
-  runGetMethod(binding.marketplace,"tonUsdtRateExpiresAtV4")
+  runGetMethod(binding.marketplace,"tonUsdtRateExpiresAtV4"),runGetMethod(binding.marketplace,"tonUsdtRateObservedAtV4"),
+  v4OptionalAddress(binding.marketplace,"priceOracleAddressV4",[])
  ]);
  if(mp!==1n||ep!==1n||![0n,-1n].includes(purchase)||![0n,-1n].includes(intake)||fee<0n||fee>500n||rate<0n||rate>1000000000n||expiry<0n||expiry>0xffffffffn)throw Error("V4 control getter mismatch");
  return {owner:Address.parse(binding.owner).toRawString(),marketplace:Address.parse(binding.marketplace).toString({bounceable:true,testOnly:false}),escrow:Address.parse(binding.escrow).toString({bounceable:true,testOnly:false}),
- purchase:purchase===-1n?1:0,intake:intake===-1n?1:0,fee:Number(fee),rateMicros:rate.toString(),rateExpiresAt:Number(expiry),observedAt:new Date().toISOString()};
+ purchase:purchase===-1n?1:0,intake:intake===-1n?1:0,fee:Number(fee),rateMicros:rate.toString(),rateExpiresAt:Number(expiry),rateObservedAt:Number(rateObserved),oracle,observedAt:new Date().toISOString()};
 }
-async function v4QuarantinedSeller(escrow:string,arg:unknown[]):Promise<string|null>{
+async function v4OptionalAddress(contractAddress:string,method:"quarantinedSellerV4"|"priceOracleAddressV4",arg:unknown[]):Promise<string|null>{
  const {url,apiKey}=getterRpc("mainnet");
  if(!apiKey)throw Error("V4 RPC unavailable");
- const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":apiKey},body:JSON.stringify({address:escrow,method:"quarantinedSellerV4",stack:arg}),redirect:"error",signal:AbortSignal.timeout(12000)});
+ const res=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":apiKey},body:JSON.stringify({address:contractAddress,method,stack:arg}),redirect:"error",signal:AbortSignal.timeout(12000)});
  if(!res.ok)throw Error("Quarantine lookup unavailable");
  const data=await res.json(),values=data.result?.stack??data.stack;
  if(data.ok!==true||data.result?.exit_code!==0||!Array.isArray(values)||values.length!==1)throw Error("Invalid quarantine observation");
@@ -549,7 +550,7 @@ async function v4AdminAction(request:Request,body:Record<string,unknown>):Promis
   const id=await runGetMethod(binding.escrow,"assetEscrowIdV2",arg,true);
   if(id===-1n){
    if(body.action!=="v4-admin-custody")return fail("No active escrow record",409);
-   const quarantinedSeller=await v4QuarantinedSeller(binding.escrow,arg);
+   const quarantinedSeller=await v4OptionalAddress(binding.escrow,"quarantinedSellerV4",arg);
    return jsonResponse({success:true,record:null,quarantinedSeller,mayBroadcast:false});
   }
   const rec=parseEscrowRecord(await runGetMethodCell(binding.escrow,"escrowRecordV2",[["num","0x"+id.toString(16)]]));
@@ -571,6 +572,23 @@ async function v4AdminAction(request:Request,body:Record<string,unknown>):Promis
   if(auditError)return fail("操作准备记录写入失败",409);
   const payload=beginCell().storeUint(0x71b00403,32).storeUint(id,64).endCell().toBoc().toString("base64");
   return jsonResponse({success:true,owner:state.owner,network:"-239",destination:state.escrow,amount:"150000000",payload,validUntil,escrowId:id.toString(),seller:rec.seller,mayBroadcast:false});
+ }
+ if(body.action==="v4-admin-rate-prepare"){
+  const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
+  if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")return fail("管理员双因素验证未完成",403);
+  if(!state.oracle||typeof body.wallet!=="string"||!Address.parse(body.wallet).equals(Address.parse(state.oracle))||
+   body.confirmation!=="RATE"||typeof body.source!=="string"||body.source.trim().length<5||body.source.length>500||
+   typeof body.requestId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId))return fail("Oracle wallet or confirmation invalid",400);
+  if(!await v4ControlAllows("rate"))return fail("汇率服务已暂停或控制策略不可用",409);
+  const rateMicros=parseV4AdminRate(body.rate);
+  const {observedAt,expiresAt,validUntil}=v4AdminRateWindow(body.observedAt,state.rateObservedAt,Math.floor(Date.now()/1000));
+  const secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
+  if(!secret)return fail("Audit unavailable");
+  const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {error:auditError}=await db.from("v4_admin_rate_preparations").insert({request_id:body.requestId,actor:identity.user.id,marketplace_raw:Address.parse(binding.marketplace).toRawString(),oracle_raw:state.oracle,rate_micros:rateMicros.toString(),observed_at_epoch:observedAt,expires_at_epoch:expiresAt,source_note:body.source.trim()});
+  if(auditError)return fail("汇率准备记录写入失败，禁止发起钱包请求",409);
+  const payload=beginCell().storeUint(0x71b00209,32).storeUint(rateMicros,64).storeUint(observedAt,32).storeUint(expiresAt,32).endCell().toBoc().toString("base64");
+  return jsonResponse({success:true,oracle:state.oracle,network:"-239",destination:state.marketplace,amount:"50000000",payload,rateMicros:rateMicros.toString(),observedAt,expiresAt,validUntil,mayBroadcast:false});
  }
  if(body.action!=="v4-admin-chain-prepare")return fail("Unsupported admin operation",400);
  const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
@@ -605,7 +623,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Invalid request body" }, 400);
     }
 
-    if(["v4-admin-chain-state","v4-admin-chain-prepare","v4-admin-custody","v4-admin-custody-prepare"].includes(body.action))return await v4AdminAction(request,body);
+    if(["v4-admin-chain-state","v4-admin-chain-prepare","v4-admin-custody","v4-admin-custody-prepare","v4-admin-rate-prepare"].includes(body.action))return await v4AdminAction(request,body);
     // V4 discovers contract-assigned IDs by NFT, not by a guessed next ID.
     // Explicit Testnet isolation: no mainnet switch, write or wallet request.
     // Quote the exact V4 catalog identity. This is intentionally read-only:

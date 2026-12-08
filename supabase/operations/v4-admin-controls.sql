@@ -114,4 +114,20 @@ CREATE TABLE IF NOT EXISTS public.v4_observer_scan_status (
 ALTER TABLE public.v4_observer_scan_status ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.v4_observer_scan_status FROM PUBLIC,anon,authenticated,service_role;
 GRANT SELECT,INSERT,UPDATE ON public.v4_observer_scan_status TO service_role;
+-- Manual oracle quote preparation, not a rate feed or finality receipt.
+CREATE TABLE IF NOT EXISTS public.v4_admin_rate_preparations (
+ request_id uuid PRIMARY KEY,
+ actor uuid NOT NULL,
+ marketplace_raw text NOT NULL CHECK(marketplace_raw ~ '^0:[0-9a-f]{64}$'),
+ oracle_raw text NOT NULL CHECK(oracle_raw ~ '^0:[0-9a-f]{64}$'),
+ rate_micros bigint NOT NULL CHECK(rate_micros BETWEEN 1 AND 1000000000),
+ observed_at_epoch bigint NOT NULL CHECK(observed_at_epoch BETWEEN 1 AND 4294966995),
+ expires_at_epoch bigint NOT NULL CHECK(expires_at_epoch=observed_at_epoch+300),
+ source_note text NOT NULL CHECK(length(source_note) BETWEEN 5 AND 500),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(marketplace_raw,observed_at_epoch)
+);
+ALTER TABLE public.v4_admin_rate_preparations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.v4_admin_rate_preparations FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,INSERT ON public.v4_admin_rate_preparations TO service_role;
 COMMIT;
