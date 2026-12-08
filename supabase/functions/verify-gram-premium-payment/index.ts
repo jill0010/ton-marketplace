@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { Address, Cell } from "npm:@ton/core@0.63.1";
 import { Buffer } from "node:buffer";
+import { isCreditedUninitializedReceipt } from "./receipt-credit.ts";
 
 const RECEIVER_FRIENDLY = "UQBLw8lmwDXPdZXudHrTPpLAfHQW5N55aQgBuH2Lqosjpiha";
 const RECEIVER_RAW = Address.parse(RECEIVER_FRIENDLY).toRawString();
@@ -60,7 +61,7 @@ function exactUint(value: unknown): bigint | null {
   return /^\d+$/.test(String(value)) ? BigInt(String(value)) : null;
 }
 
-async function corroborateNativeReceipt(hash: string, sender: string, amount: bigint, memo: string, timestamp: number) {
+async function corroborateNativeReceipt(hash: string, sender: string, amount: bigint, memo: string, timestamp: number, center: Record<string, unknown>) {
   const response = await fetch("https://tonapi.io/v2/blockchain/transactions/" + hash,
     {headers:{Accept:"application/json"}, signal:AbortSignal.timeout(8000)});
   if (!response.ok) throw Error("Independent TON receipt lookup unavailable");
@@ -75,15 +76,10 @@ async function corroborateNativeReceipt(hash: string, sender: string, amount: bi
       !Array.isArray(tx.out_msgs) || tx.out_msgs.length !== 0 ||
       exactUint(tx.credit_phase?.credit) !== amount) return false;
   // A native non-bounceable transfer may credit an uninitialized account
-  // despite skipped execution. Only accept explicit full credit, no fees,
-  // no bounce, no outgoing message and a sufficient resulting balance.
+  // despite skipped execution. Require exact full credit, no bounce or outgoing
+  // message, and reconcile any storage fee with the independent provider.
   if (tx.aborted === true) {
-    const balance = exactUint(tx.end_balance);
-    return tx.success === true && msg.bounce === false &&
-      ["nonexist","uninit"].includes(tx.orig_status) && tx.end_status === "uninit" &&
-      tx.compute_phase?.skipped === true && tx.compute_phase?.skip_reason === "cskip_no_state" &&
-      exactUint(tx.total_fees) === 0n && exactUint(tx.credit_phase?.fees_collected) === 0n &&
-      balance !== null && balance >= amount;
+    return isCreditedUninitializedReceipt(tx, amount, center);
   }
   return tx.success === true && tx.aborted === false;
 }
@@ -300,7 +296,7 @@ Deno.serve(async (req: Request) => {
       const hash = txHashHex((candidate.transaction_id as Record<string, unknown> | null)?.hash);
       if (!hash) continue;
       try {
-        if (!await corroborateNativeReceipt(hash, senderRaw, expectedNano, order.order_no, timestamp)) continue;
+        if (!await corroborateNativeReceipt(hash, senderRaw, expectedNano, order.order_no, timestamp, candidate)) continue;
       } catch {
         return reply({ success:false, code:"RECEIPT_LOOKUP_UNAVAILABLE", error:"Independent TON receipt verification is temporarily unavailable. Do not pay again." }, 502, origin);
       }
