@@ -19,15 +19,7 @@ Deno.serve(async req=>{
    if(Deno.env.get("V4_PREMIUM_STABLECOIN_RELEASED")==="true"||Deno.env.get("V4_PREMIUM_AUTO_SCAN_ENABLED")==="true")return reply(409,{success:false,error:"Disable release before preflight"});
    const route=PREMIUM_STABLECOIN_ROUTES.find(r=>r.currency+"_"+r.network===probe);
    if(!route)return reply(400,{success:false,error:"Unknown preflight route"});
-   const candidates:Record<string,{token:string;decimals:number}>={
-    USDT_ETH:{token:"0xdac17f958d2ee523a2206206994597c13d831ec7",decimals:6},
-    USDT_POL:{token:"0xc2132d05d31c914a87c6611c10748aeb04b58e8f",decimals:6},
-    USDT_BSC:{token:"0x55d398326f99059ff775485246999027b3197955",decimals:18},
-    USDC_ETH:{token:"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",decimals:6},
-    USDC_Base:{token:"0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",decimals:6},
-    USDC_POL:{token:"0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",decimals:6}
-   };
-   const candidate=candidates[probe],pair=req.headers.get("x-v4-premium-probe-pair")??"configured";
+   const candidate={token:route.token_identifier,decimals:route.decimals},pair=req.headers.get("x-v4-premium-probe-pair")??"configured";
    const allowedPairs=probe==="USDC_Base"?["configured","primary_alternative","secondary_alternative","primary_blockpi","primary_alchemy_public"]:probe==="USDT_BSC"?["configured","primary_alternative","secondary_alternative"]:["configured"];
    if(!allowedPairs.includes(pair))return reply(400,{success:false,error:"Unsupported probe pair"});
    const result=route.network==="TON"?await probeTonRoute(route.receiver):route.network==="TRX"?await probeTronRoute(route.receiver):await probeEvmRoute(route.network,route.receiver,candidate.token,candidate.decimals,pair);
@@ -45,6 +37,8 @@ Deno.serve(async req=>{
    let candidates:string[]=[],failure='scan_unresolved',nextBlock:string|null=null,complete=false;
    try{
     const tron=i.network==="TRX",ton=i.network==="TON";
+    const route=PREMIUM_STABLECOIN_ROUTES.find(r=>r.currency===i.currency&&r.network===i.network);
+    if(!route||i.token_identifier!==route.token_identifier||i.receiver!==route.receiver)throw Error("Invoice route binding mismatch");
     if(Deno.env.get(ton?"V4_PREMIUM_TON_VERIFY_ENABLED":tron?"V4_PREMIUM_TRON_VERIFY_ENABLED":"V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")throw Error("Network observer disabled");
     let hashes:string[];
     if(ton||tron) hashes=ton?await discoverTonInvoice(i):await discoverTronInvoice(i);

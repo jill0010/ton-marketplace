@@ -70,7 +70,7 @@ Deno.serve(async (req: Request) => {
       return reply({success:false,error:"Invalid payment route or request ID"},400,origin);
     }
     // Keep this independent of the database switch until a real observer is integrated.
-    if (Deno.env.get("V4_PREMIUM_STABLECOIN_RELEASED") !== "true") {
+    if (Deno.env.get("V4_PREMIUM_STABLECOIN_RELEASED") !== "true" || Deno.env.get("V4_PREMIUM_AUTO_SCAN_ENABLED") !== "true") {
       return reply({success:false,error:"Stablecoin checkout is not released"},503,origin);
     }
     if(route.network==="TON"){
@@ -80,6 +80,8 @@ Deno.serve(async (req: Request) => {
       if(Deno.env.get("V4_PREMIUM_TRON_VERIFY_ENABLED")!=="true")return reply({success:false,error:"TRON verification not released"},503,origin);
       tronProviders();
     }else if(Deno.env.get("V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")return reply({success:false,error:"EVM verification not released"},503,origin);
+    const {data:bound,error:bindingError}=await admin.from("v4_premium_stablecoin_routes").select("receiver,token_identifier,enabled,observer_ready").eq("currency",route.currency).eq("network",route.network).maybeSingle();
+    if(bindingError||!bound||bound.receiver!==route.receiver||bound.token_identifier!==route.token_identifier||bound.enabled!==true||bound.observer_ready!==true)return reply({success:false,error:"Payment route unavailable"},503,origin);
     const {data,error} = await admin.rpc("v4_create_premium_stablecoin_invoice", {
       p_user_id:authData.user.id,p_request_id:requestId,p_buyer_wallet:wallet.wallet_address.toLowerCase(),
       p_plan_id:planId,p_recipient:username,p_currency:route.currency,p_network:route.network,p_receiver:route.receiver

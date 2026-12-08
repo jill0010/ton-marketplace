@@ -960,7 +960,7 @@ export function PremiumPage() {
         {paymentMethod !== "GRAM" && <>
           <label htmlFor="premium-network" className="block text-sm">{t("Payment network", "付款网络")}</label>
           <select id="premium-network" value={paymentNetwork} onChange={e => setPaymentNetwork(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#252f39] p-3 text-sm">
-            {(paymentMethod === "USDT" ? ["ETH", "TON", "POL", "BSC", "TRX"] : ["ETH", "Base", "POL"]).map(network => <option key={network} value={network}>{network}</option>)}
+            {(paymentMethod === "USDT" ? ["ETH", "TON", "POL", "BSC", "TRX"] : ["ETH", "Base", "POL"]).map(network => <option key={network} value={network}>{paymentMethod === "USDT" && network === "POL" ? "POL (USDT0)" : paymentMethod === "USDT" && network === "BSC" ? "BSC (Binance-Peg USDT)" : network}</option>)}
           </select>
           <p role="status" className="text-xs text-slate-300">{t("Availability and the exact payment amount are confirmed by the server before payment.", "付款前由服务器确认网络可用性及准确付款金额。")}</p>
         </>}
@@ -994,7 +994,7 @@ export function PremiumPage() {
         <p className="text-center font-mono text-lg">{Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2,"0")}</p>
         {secondsLeft > 0 && <img src={stableInvoice.qrDataUrl} alt={t("Receiving address QR code", "收款地址二维码")} className="mx-auto h-56 w-56 rounded-lg bg-white p-1" />}
         <div className="space-y-2 rounded-xl bg-black/20 p-3">
-          <p className="text-sm">{stableInvoice.currency} · {stableInvoice.network}</p>
+          <p className="text-sm">{stableInvoice.currency} · {stableInvoice.network}{stableInvoice.currency === "USDT" && stableInvoice.network === "POL" ? " (USDT0)" : stableInvoice.currency === "USDT" && stableInvoice.network === "BSC" ? " (Binance-Peg USDT)" : ""}</p>
           <p className="font-semibold">{stableInvoice.amount} {stableInvoice.currency}</p>
           <p className="break-all text-xs">{stableInvoice.paymentAddress}</p>
           {secondsLeft > 0 && <div className="flex gap-2">
@@ -1003,10 +1003,10 @@ export function PremiumPage() {
           </div>}
         </div>
         <p className="text-xs text-amber-300">{t("Send the exact amount using only the displayed token and network. Do not pay after expiration. Keep your transaction reference.", "请仅使用所示币种和网络支付准确金额，过期后不要付款，请保留交易凭证。")}</p>
-        {stableInvoice.network !== "TON" && <div className="space-y-2">
-          <label htmlFor="premium-txhash" className="text-sm">{t("Transaction hash", "付款交易哈希")}</label>
-          <input id="premium-txhash" value={stableTxHash} onChange={e=>setStableTxHash(e.target.value)} maxLength={66} className="w-full rounded-lg bg-black/30 p-3 text-sm" placeholder={stableInvoice.network === "TRX" ? "64-character transaction ID" : "0x…"} />
-          <button type="button" disabled={checkoutBusy || !isWalletVerified || !(stableInvoice.network === "TRX" ? /^[0-9a-fA-F]{64}$/ : /^0x[0-9a-fA-F]{64}$/).test(stableTxHash.trim())} onClick={()=>void checkStablePayment()} className="w-full rounded-xl bg-[#248BDA] p-3 font-semibold disabled:opacity-50">{t("Check payment", "核实付款")}</button>
+        {<div className="space-y-2">
+          <label htmlFor="premium-txhash" className="text-sm">{stableInvoice.network === "TON" ? t("Receiving jetton-wallet transaction hash (hex)", "收款 Jetton 钱包交易哈希（十六进制）") : t("Transaction hash", "付款交易哈希")}</label>
+          <input id="premium-txhash" value={stableTxHash} onChange={e=>setStableTxHash(e.target.value)} maxLength={66} className="w-full rounded-lg bg-black/30 p-3 text-sm" placeholder={(stableInvoice.network === "TRX" || stableInvoice.network === "TON") ? "64-character transaction ID" : "0x…"} />
+          <button type="button" disabled={checkoutBusy || !isWalletVerified || !((stableInvoice.network === "TRX" || stableInvoice.network === "TON") ? /^[0-9a-fA-F]{64}$/ : /^0x[0-9a-fA-F]{64}$/).test(stableTxHash.trim())} onClick={()=>void checkStablePayment()} className="w-full rounded-xl bg-[#248BDA] p-3 font-semibold disabled:opacity-50">{t("Check payment", "核实付款")}</button>
         </div>}
         <p className="text-xs text-slate-400">{t("Invoice ID", "付款单号")}: {stableInvoice.orderId}</p>
         <Link to="/premium/history" className="block text-center text-sm text-sky-300">{t("View Order History", "查看历史订单")}</Link>
