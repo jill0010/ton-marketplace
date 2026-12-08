@@ -1,0 +1,120 @@
+import "@acton/env"
+import "@acton/io"
+import "@acton/fmt"
+import "@acton/crypto"
+import "@acton/emulation/network"
+import "@acton/emulation/scripts"
+import "@contracts/types"
+import "@wrappers/MarketplaceV2.gen"
+import "@wrappers/NFTEscrowV2.gen"
+
+fun main() {
+    // Explicit compile-only exit: no network getters, wallet or send.
+    if (env<bool>("UNIFIED_V4_TESTNET_SCRIPT_COMPILE_ONLY") ?? false) {
+        println("V4_PURCHASE_SCRIPT_COMPILED");
+        return;
+    }
+    assert (env<bool>("UNIFIED_V4_TESTNET_PURCHASE_APPROVED") ?? false) throw 911;
+    assert ((env<int>("UNIFIED_V4_F03_NETWORK_GLOBAL_ID") ?? 0) == -3) throw 911;
+    assert ((env<int>("UNIFIED_V4_F03_RUN_ATTEMPT") ?? 0) == 1) throw 911;
+    assert ((env<int>("UNIFIED_V4_F03_RUN_ID") ?? 0) > 0) throw 911;
+    val buyerAddress = parseAddress("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0");
+    val ownerAddress = parseAddress("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu");
+    val marketplaceAddress = parseAddress("kQC_fux1UcmzjV4L58gX3gCQuFK2XOA88AZeb-ApjP3rgtiU");
+    val nftItem = parseAddress("0:24ef755d50c766fc7f5160b3557e31da1007c30be7d59b6b386dcfd7ebaf5764");
+    val deadline = env<int>("UNIFIED_V4_TESTNET_BUY_DEADLINE") ?? 0;
+    assert (deadline > 0 && deadline <= 4294967295) throw 912;
+    val marketplace = MarketplaceV2 { address: marketplaceAddress };
+    // Product IDs are monotonic and may not be 1 after previous failed
+    // fixture runs. Resolve the exact listing by its unique NFT Item address.
+    val productIdResult = marketplace.assetProductIdV2(nftItem);
+    assert (productIdResult != null) throw 913;
+    val productId = productIdResult!!;
+    println("V4_PURCHASE_ACTIVE_INDEX_OK");
+    assert (productId == 1 && marketplace.nextQueryIdV2() == 2026120803) throw 913;
+    assert (net.runGetMethod<uint64>(marketplace.address, "nextOrderIdV3") == 1) throw 913;
+    val productStatus = marketplace.productStatusV2(productId);
+    assert (productStatus != null && productStatus!! == 2) throw 913;
+    assert (marketplace.orderIdForProductV2(productId) == null) throw 914;
+    // Prevent expensive or non-bouncing invalid purchases before wallet submission.
+    val listing = marketplace.productV2(productId)!!;
+    assert (listing.id == productId && listing.price == grams("0.01")) throw 915;
+    assert (listing.seller == ownerAddress && listing.seller != buyerAddress && listing.escrowId == 1) throw 915;
+    assert (marketplace.treasuryConfiguredV2() && marketplace.escrowConfiguredV2()) throw 915;
+    assert (net.runGetMethod<bool>(marketplace.address, "marketplaceReserveCoordinatorConfiguredV3")) throw 915;
+    assert (marketplace.escrowV2() == parseAddress("kQCchTpT7uts2FkjxXNOasOmzu9tpgTjWol2jiHQgOHsY_oK")) throw 915;
+    assert (marketplace.ownerV2() == ownerAddress && marketplace.treasuryV2() == parseAddress("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0")) throw 915;
+    println("V4_PURCHASE_LISTING_BINDINGS_OK");
+    val coordinator = parseAddress("kQCclyqDG5nrCV4aDWS3CFbK5zCzd5eangiMZERXCEv1ZKC4");
+    val verifier = parseAddress("kQAhIYR2ett6hX0OxA7Nps2SFYvOhLa0HQGOMXlspwu-E8eA");
+    assert (net.runGetMethod<address>(marketplace.address, "marketplaceReserveCoordinatorV3") == coordinator) throw 915;
+    assert (net.runGetMethod<address>(coordinator, "reserveCoordinatorVerifierV3") == verifier) throw 915;
+    assert (net.runGetMethod<uint8>(verifier, "verifierThreshold") == 3) throw 915;
+    assert (net.runGetMethod<int32>(verifier, "verifierNetwork") == -3) throw 915;
+    assert (net.runGetMethod<uint32>(verifier, "verifierEpoch") == 1) throw 915;
+    // Use a per-deployment monotonic payment query ID instead of reusing 8005.
+    // The existing Marketplace address may retain state across repeated Testnet runs.
+    val paymentQueryId = marketplace.nextQueryIdV2() + 10000;
+    assert (paymentQueryId > marketplace.nextQueryIdV2() + 3) throw 915;
+    assert (!net.runGetMethod<bool>(marketplace.address, "paymentQueryUsedV3", [paymentQueryId])) throw 915;
+    println("V4_PURCHASE_VERIFIER_QUERY_OK");
+    val nft = net.runGetMethod<tuple>(nftItem, "get_nft_data");
+    assert ((nft.get(3) as address) == marketplace.escrowV2()) throw 913;
+    val escrow = NFTEscrowV2 {address: marketplace.escrowV2()};
+    val record = escrow.escrowRecordV2(1)!!;
+    assert (record.status == 1 && record.productId == productId && record.nftItem == nftItem && record.seller == listing.seller && record.queryId == listing.queryId && record.queryId == 2026120802) throw 913;
+    val activeEscrowId = escrow.assetEscrowIdV2(nftItem);
+    assert (activeEscrowId != null) throw 913;
+    assert (activeEscrowId!! == 1) throw 913;
+    assert (net.runGetMethod<uint64>(marketplace.address, "listingAnchorMicrosV4", [productId]) == 40000 && net.runGetMethod<uint32>(marketplace.address, "listingExpiryV4", [productId]) == 0) throw 915;
+    assert (net.runGetMethod<int32>(marketplace.address, "quoteNetworkV4") == -3 && net.runGetMethod<uint16>(marketplace.address, "signedQuoteProtocolV4") == 1) throw 915;
+    assert (net.runGetMethod<uint256>(marketplace.address, "quotePublicKeyV4") == 0 && net.runGetMethod<uint16>(marketplace.address, "marketplaceFeeBpsV4") == 300 && !net.runGetMethod<bool>(marketplace.address, "purchasePausedV4")) throw 915;
+    println("V4_PURCHASE_CUSTODY_OK");
+    if (env<bool>("UNIFIED_V4_TESTNET_PREFLIGHT_ONLY") ?? true) {
+        println("V4_PURCHASE_PREFLIGHT_PASSED");
+        return;
+    }
+    // Testnet-only ephemeral quote key. No production seed, no persistent
+    // signer, and no permission to sign settlement attestations.
+    val admin = scripts.wallet("deployer");
+    val buyer = scripts.wallet("treasury");
+    assert (admin.address == ownerAddress && buyer.address == buyerAddress && admin.address != buyer.address) throw 912;
+    val quoteKey = crypto.generateKeyPair();
+    val bind = net.send(admin.address, createMessage({
+        bounce: true, value: grams("0.05"), dest: marketplace.address,
+        body: SetQuoteKeyV4 {expectedKey: 0, newKey: quoteKey.publicKey}.toCell(),
+    }));
+    bind.waitForTrace();
+    assert (net.runGetMethod<uint256>(marketplace.address, "quotePublicKeyV4") == quoteKey.publicKey) throw 917;
+    println("UNIFIED_V4_QUOTE_KEY_BOUND: {}", quoteKey.publicKey);
+    assert (marketplace.orderIdForProductV2(productId) == null && !net.runGetMethod<bool>(marketplace.address, "paymentQueryUsedV3", [paymentQueryId])) throw 914;
+    // Fixed test fixture rate (2 USDT/TON), not a live market rate. The
+    // resulting 0.02 TON differs from the 0.01 TON listing reference.
+    val quote = SignedAnchorQuoteV4 {
+        domain: 0x56345131, network: -3, marketplace: marketplace.address, buyer: buyerAddress,
+        productId, anchorMicros: 40000, listingExpiry: 0, queryId: paymentQueryId,
+        deadline: deadline as uint32, rateMicros: 2000000, observedAt: (deadline-75) as uint32, feeBps: 300,
+    }.toCell();
+    val signature = beginCell().storeSlice(crypto.sign(quoteKey.privateKey, quote)).endCell();
+    val result = net.send(buyer.address, createMessage({
+        bounce: true, value: grams("0.22"), dest: marketplace.address,
+        body: BuyAnchoredV4 {productId, expectedPrice: grams("0.02"), queryId: paymentQueryId, deadline: deadline as uint32, quote, signature}.toCell(),
+    }));
+    // Wait for the complete wallet -> Marketplace -> reserve/escrow trace.
+    // Waiting only for the buyer wallet transaction can let the following
+    // read-only verifier run before the order has been persisted.
+    result.waitForTrace();
+    // A completed trace can contain an aborted Marketplace transaction. Never
+    // claim success until the on-chain product->order index is persisted.
+    val persistedOrderId = marketplace.orderIdForProductV2(productId);
+    println("V4 Testnet payment query ID: {}", paymentQueryId);
+    println("V4 Testnet post-purchase persisted order ID: {}", persistedOrderId);
+    if (persistedOrderId == null) {
+        println("UNIFIED_V4_TESTNET_PURCHASE_REJECTED: Full trace completed but Marketplace did not create an order. Do not pay again; inspect the trace.");
+        throw 916;
+    }
+    println("V4 Testnet purchase submitted once. Full trace observed. Product ID: {}; gross: 0.02 TON; reserve: 0.2 TON.", productId);
+    println("Buyer: {}", buyerAddress);
+    println("NFT Item: {}", nftItem);
+    println("Do not repeat this payment; run read-only delivery and reserve checks.");
+}

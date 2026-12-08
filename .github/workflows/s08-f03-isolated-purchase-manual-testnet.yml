@@ -3,13 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       candidate_version:
-        description: 'V4 single-approval product or historical V3 product'
+        description: 'Unified V4 signed anchor purchase or historical V3 product'
         type: choice
         options: [v4, v3]
         default: v4
         required: true
       approve_one_testnet_purchase:
-        description: 'Authorize ONE actual TESTNET purchase of escrowed Product 1: 0.01 TON price + 0.2 TON processing reserve, V4 buyer is Deployer, V3 buyer is Treasury.'
+        description: 'Unified V4: authorize one test-only quote key bind (0.05 TON) and one Product 1 purchase (0.02 TON + 0.2 reserve), Treasury buyer. Testnet only.'
         type: boolean
         required: true
         default: false
@@ -146,7 +146,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   purchase-v4-testnet-only:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version == 'v4' && inputs.approve_one_testnet_purchase == true && inputs.acknowledge_no_retry == true && inputs.confirm_testnet_only_no_settlement == true && github.run_attempt == 1 && github.ref == 'refs/heads/main' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_version == 'v4' && inputs.approve_one_testnet_purchase == true && inputs.acknowledge_no_retry == true && inputs.confirm_testnet_only_no_settlement == true && github.run_attempt == 1 && github.ref == 'refs/heads/feature/v4-unified' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     environment: testnet
@@ -160,17 +160,17 @@ jobs:
       V3_VALIDATOR_0_PUBLIC_KEY: '91583129736447748137358088811709055138823580345195037503481727538127505440433'
       V3_VALIDATOR_1_PUBLIC_KEY: '86538561694385596698203718321630176019928528025319316782943817652228733931955'
       V3_VALIDATOR_2_PUBLIC_KEY: '21426681939528249340441595822601297168026381293261918731440585434661929731111'
-      V4_TESTNET_CANDIDATE_NONCE: '20261207'
-      V4_F03_NETWORK_GLOBAL_ID: '-3'
-      V4_F03_TESTED_VAULT_CODE_HASH: 'edf1c426c03e4941e7be7632ca0c0f9b2cebe8fbc8d2b11a533886b4babafc4f'
-      V4_TESTNET_PURCHASE_APPROVED: 'true'
-      V4_TESTNET_BROADCAST_SAFETY_ACCEPTED: 'true'
-      V4_F03_RUN_ID: ${{ github.run_id }}
-      V4_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
-      V4_PINNED_MARKETPLACE_ADDRESS: 'kQAGjU9Ph1ab1YRNRmu-ZTCIX40n_YPe8usswef6mhzFce55'
-      V4_PINNED_ESCROW_ADDRESS: 'kQAwqV4Sz2aQDF7hReUqZLDdkYxvgfQTqJRE-90N2cWEdMy6'
-      V4_PINNED_VERIFIER_ADDRESS: 'kQA5HMEbWHAE5p8BDdu8cRjgO0dYtqiIOIUtOXpF7pLHFXGp'
-      V4_PINNED_COORDINATOR_ADDRESS: 'kQBRGeMBkaTFP3qcJbufaxg840Gzo2ej0AwtaIihwZV2Ot1V'
+      UNIFIED_V4_TESTNET_CANDIDATE_NONCE: '2026120802'
+      UNIFIED_V4_F03_NETWORK_GLOBAL_ID: '-3'
+      UNIFIED_V4_F03_TESTED_VAULT_CODE_HASH: 'edf1c426c03e4941e7be7632ca0c0f9b2cebe8fbc8d2b11a533886b4babafc4f'
+      UNIFIED_V4_TESTNET_PURCHASE_APPROVED: 'true'
+      UNIFIED_V4_TESTNET_BROADCAST_SAFETY_ACCEPTED: 'true'
+      UNIFIED_V4_F03_RUN_ID: ${{ github.run_id }}
+      UNIFIED_V4_F03_RUN_ATTEMPT: ${{ github.run_attempt }}
+      UNIFIED_V4_PINNED_MARKETPLACE_ADDRESS: 'kQC_fux1UcmzjV4L58gX3gCQuFK2XOA88AZeb-ApjP3rgtiU'
+      UNIFIED_V4_PINNED_ESCROW_ADDRESS: 'kQCchTpT7uts2FkjxXNOasOmzu9tpgTjWol2jiHQgOHsY_oK'
+      UNIFIED_V4_PINNED_VERIFIER_ADDRESS: 'kQAhIYR2ett6hX0OxA7Nps2SFYvOhLa0HQGOMXlspwu-E8eA'
+      UNIFIED_V4_PINNED_COORDINATOR_ADDRESS: 'kQCclyqDG5nrCV4aDWS3CFbK5zCzd5eangiMZERXCEv1ZKC4'
 
     steps:
       - name: Checkout pinned branch without persisted credentials
@@ -183,11 +183,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$GITHUB_REF" = 'refs/heads/main'
-          test "$V4_F03_NETWORK_GLOBAL_ID" = '-3'
-          test "$V4_TESTNET_CANDIDATE_NONCE" = '20261207'
+          test "$GITHUB_REF" = 'refs/heads/feature/v4-unified'
+          test "$UNIFIED_V4_F03_NETWORK_GLOBAL_ID" = '-3'
+          test "$UNIFIED_V4_TESTNET_CANDIDATE_NONCE" = '2026120802'
           test -n "$TONCENTER_API_KEY" || { echo "::error::TONCENTER_TESTNET_API_KEY missing"; exit 1; }
-          echo 'V4 one Testnet purchase approved; no settlement signing.'
+          echo 'Unified V4: one quote key binding (0.05 Testnet TON) and one signed purchase (0.22 Testnet TON); no settlement signing.'
 
       - name: Install locked verification dependencies
         working-directory: .
@@ -202,7 +202,7 @@ jobs:
           set -euo pipefail
           acton build
           CANDIDATE="$(mktemp -d)"
-          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE"
+          node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --unified-testnet-deploy
           cd "$CANDIDATE"
           acton build
           acton test --backtrace full
@@ -213,46 +213,46 @@ jobs:
         run: |
           set -euo pipefail
           cd "$V4_CANDIDATE_DIR"
-          acton script scripts/v4-stateinit-offline.tolk > "$RUNNER_TEMP/f03-offline.log" 2>&1
+          acton script scripts/unified-v4-testnet-stateinit-offline.tolk > "$RUNNER_TEMP/f03-offline.log" 2>&1
           python3 - <<'PY'
           import os,re
           from pathlib import Path
           log=Path(os.environ['RUNNER_TEMP']+'/f03-offline.log').read_text()
           known={
-            'MARKETPLACE':os.environ['V4_PINNED_MARKETPLACE_ADDRESS'],
-            'ESCROW':os.environ['V4_PINNED_ESCROW_ADDRESS'],
-            'VERIFIER':os.environ['V4_PINNED_VERIFIER_ADDRESS'],
-            'COORDINATOR':os.environ['V4_PINNED_COORDINATOR_ADDRESS'],
+            'MARKETPLACE':os.environ['UNIFIED_V4_PINNED_MARKETPLACE_ADDRESS'],
+            'ESCROW':os.environ['UNIFIED_V4_PINNED_ESCROW_ADDRESS'],
+            'VERIFIER':os.environ['UNIFIED_V4_PINNED_VERIFIER_ADDRESS'],
+            'COORDINATOR':os.environ['UNIFIED_V4_PINNED_COORDINATOR_ADDRESS'],
           }
           with open(os.environ['GITHUB_ENV'],'a') as env:
             for role,address in known.items():
-              match=re.findall(r'^V4_TESTNET_'+role+r'_ADDRESS:\s*(\S+)', log, re.M)
+              match=re.findall(r'^UNIFIED_V4_TESTNET_'+role+r'_ADDRESS:\s*(\S+)', log, re.M)
               assert len(match)==1 and match[0]==address, 'StateInit address mismatch: '+role
-              hashes=re.findall(r'^V4_TESTNET_'+role+r'_CODE_HASH:\s*(\S+)',log,re.M)
+              hashes=re.findall(r'^UNIFIED_V4_TESTNET_'+role+r'_CODE_HASH:\s*(\S+)',log,re.M)
               assert len(hashes)==1, 'Missing candidate code hash: '+role
-              env.write('V4_EXPECTED_'+role+'_CODE_HASH='+hashes[0]+'\n')
-          expected=int(os.environ['V4_F03_TESTED_VAULT_CODE_HASH'],16)
-          actual=re.findall(r'^V4_TESTNET_VAULT_CODE_HASH:\s*(\S+)',log,re.M)
+              env.write('UNIFIED_V4_EXPECTED_'+role+'_CODE_HASH='+hashes[0]+'\n')
+          expected=int(os.environ['UNIFIED_V4_F03_TESTED_VAULT_CODE_HASH'],16)
+          actual=re.findall(r'^UNIFIED_V4_TESTNET_VAULT_CODE_HASH:\s*(\S+)',log,re.M)
           assert len(actual)==1, 'Missing compiled Vault code hash in offline derivation'
           actual_hash=int(actual[0],0)
-          print('V4_TESTNET_VAULT_CODE_HASH_ACTUAL: '+format(actual_hash,'064x'))
+          print('UNIFIED_V4_TESTNET_VAULT_CODE_HASH_ACTUAL: '+format(actual_hash,'064x'))
           assert actual_hash==expected, 'Vault code diverged from successfully tested build'
-          assert 'V4_TESTNET_THRESHOLD: 3' in log and 'V4_TESTNET_RELEASE_GATE: NO_GO' in log
+          assert 'UNIFIED_V4_TESTNET_THRESHOLD: 3' in log and 'UNIFIED_V4_TESTNET_RELEASE_GATE: NO_GO' in log
           print('PASS: pinned addresses and code hashes from fresh offline StateInit derivation.')
           PY
 
       - name: Verify deployed candidate and buyer balance
         run: |
           set -euo pipefail
-          node scripts/v4-testnet-deployment-preflight.mjs coordinator after
+          node scripts/unified-v4-testnet-deployment-preflight.mjs coordinator after
           node --input-type=module <<'NODE'
           const url=new URL('https://testnet.toncenter.com/api/v2/getAddressInformation');
-          url.searchParams.set('address',process.env.V3_TESTNET_DEPLOYER_ADDRESS);
+          url.searchParams.set('address',process.env.PLATFORM_TREASURY_ADDRESS);
           const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000),headers:{'X-API-Key':process.env.TONCENTER_API_KEY}});
           if(!res.ok)throw Error('Buyer balance RPC failure');
           const j=await res.json();
-          if(j.ok!==true||!/^\d+$/.test(String(j.result?.balance))||BigInt(j.result.balance)<260000000n)throw Error('Buyer balance insufficient or invalid');
-          console.log('V4 buyer has at least 0.26 Testnet TON.');
+          if(j.ok!==true||!/^\d+$/.test(String(j.result?.balance))||BigInt(j.result.balance)<270000000n)throw Error('Buyer balance insufficient or invalid');
+          console.log('V4 buyer has at least 0.27 Testnet TON.');
           NODE
 
       - name: Compile both V4 purchase scripts and run live read-only preflight without buyer secret
@@ -262,23 +262,24 @@ jobs:
           cd "$V4_CANDIDATE_DIR"
           test ! -e wallets.toml
           unset DEPLOYER_MNEMONIC SELLER_MNEMONIC
-          V4_TESTNET_SCRIPT_COMPILE_ONLY=true acton script scripts/v4-purchase-testnet.tolk | tee "$RUNNER_TEMP/v4-purchase-compile.log"
+          UNIFIED_V4_TESTNET_SCRIPT_COMPILE_ONLY=true acton script scripts/unified-v4-purchase-testnet.tolk | tee "$RUNNER_TEMP/v4-purchase-compile.log"
           grep -Fq 'V4_PURCHASE_SCRIPT_COMPILED' "$RUNNER_TEMP/v4-purchase-compile.log"
-          V4_TESTNET_SCRIPT_COMPILE_ONLY=true acton script scripts/v4-purchase-testnet-postflight.tolk | tee "$RUNNER_TEMP/v4-postflight-compile.log"
+          UNIFIED_V4_TESTNET_SCRIPT_COMPILE_ONLY=true acton script scripts/unified-v4-purchase-testnet-postflight.tolk | tee "$RUNNER_TEMP/v4-postflight-compile.log"
           grep -Fq 'V4_PURCHASE_POSTFLIGHT_SCRIPT_COMPILED' "$RUNNER_TEMP/v4-postflight-compile.log"
-          export V4_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 600 ))"
+          export UNIFIED_V4_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 75 ))"
           # No wallet secret/configuration exists in this step. Keep the actual
           # read-only compiler/VM error visible instead of deleting it.
-          V4_TESTNET_PREFLIGHT_ONLY=true acton script scripts/v4-purchase-testnet.tolk --net testnet | tee "$RUNNER_TEMP/v4-buy-preflight.log"
+          UNIFIED_V4_TESTNET_PREFLIGHT_ONLY=true acton script scripts/unified-v4-purchase-testnet.tolk --net testnet | tee "$RUNNER_TEMP/v4-buy-preflight.log"
           grep -Fq 'V4_PURCHASE_PREFLIGHT_PASSED' "$RUNNER_TEMP/v4-buy-preflight.log"
 
       - name: Perform only one V4 Testnet purchase with verified distinct buyer
         env:
           DEPLOYER_MNEMONIC: ${{ secrets.TESTNET_DEPLOYER_MNEMONIC }}
+          SELLER_MNEMONIC: ${{ secrets.TESTNET_SELLER_MNEMONIC }}
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$DEPLOYER_MNEMONIC" || { echo "::error::Missing Testnet buyer wallet"; exit 1; }
+          test -n "$DEPLOYER_MNEMONIC" && test -n "$SELLER_MNEMONIC" || { echo "::error::Missing Testnet admin or buyer wallet"; exit 1; }
           cd "$V4_CANDIDATE_DIR"
           umask 077
           cat > wallets.toml <<'WALLETS'
@@ -286,16 +287,23 @@ jobs:
           kind = "v5r1"
           workchain = 0
           keys = { mnemonic-env = "DEPLOYER_MNEMONIC" }
+          [wallets.treasury]
+          kind = "v5r1"
+          workchain = 0
+          mnemonic-scheme = "bip39"
+          keys = { mnemonic-env = "SELLER_MNEMONIC" }
           WALLETS
           trap 'rm -f wallets.toml' EXIT
-          export V4_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 600 ))"
-          if ! V4_TESTNET_PREFLIGHT_ONLY=false acton script scripts/v4-purchase-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-buy.log" 2>&1; then
+          export UNIFIED_V4_TESTNET_BUY_DEADLINE="$(( $(date +%s) + 75 ))"
+          if ! UNIFIED_V4_TESTNET_PREFLIGHT_ONLY=false acton script scripts/unified-v4-purchase-testnet.tolk --net testnet > "$RUNNER_TEMP/v4-buy.log" 2>&1; then
             sed -E 's/\x1B\[[0-9;]*[mK]//g' "$RUNNER_TEMP/v4-buy.log" | grep -Eo 'V4_PURCHASE_(ACTIVE_INDEX_OK|LISTING_BINDINGS_OK|VERIFIER_QUERY_OK|CUSTODY_OK|PREFLIGHT_PASSED)' || true
             grep -Eio '(exit code|exit_code|exception code|throw|error code)[[:space:]:=]+-?[0-9]+' "$RUNNER_TEMP/v4-buy.log" | sort -u || true
             echo '::error::V4 purchase uncertain. Never resend; reconcile on-chain.'
             exit 1
           fi
+          grep -Eq '^UNIFIED_V4_QUOTE_KEY_BOUND: [0-9]+$' "$RUNNER_TEMP/v4-buy.log"
           grep -Fq 'V4 Testnet purchase submitted once.' "$RUNNER_TEMP/v4-buy.log"
+          grep -E '^UNIFIED_V4_QUOTE_KEY_BOUND: [0-9]+$' "$RUNNER_TEMP/v4-buy.log"
           echo 'V4 purchase submitted once; no funded retry.'
 
       - name: Read-only verify NFT delivery, payout and reserve status
@@ -305,7 +313,7 @@ jobs:
           cd "$V4_CANDIDATE_DIR"
           verified=false
           for poll in 1 2 3 4 5 6; do
-            if acton script scripts/v4-purchase-testnet-postflight.tolk --net testnet > "$RUNNER_TEMP/v4-order-proof.log" 2>&1; then
+            if acton script scripts/unified-v4-purchase-testnet-postflight.tolk --net testnet > "$RUNNER_TEMP/v4-order-proof.log" 2>&1; then
               verified=true
               break
             fi
