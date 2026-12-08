@@ -41,4 +41,20 @@ BEGIN
 END; $$;
 REVOKE ALL ON FUNCTION public.v4_set_admin_control(uuid,text,boolean,text,integer,uuid) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.v4_set_admin_control(uuid,text,boolean,text,integer,uuid) TO service_role;
+-- Records preparation only, never claims a transaction was signed or finalized.
+CREATE TABLE IF NOT EXISTS public.v4_admin_chain_preparations (
+ request_id uuid PRIMARY KEY,
+ actor uuid NOT NULL,
+ operation text NOT NULL CHECK(operation IN ('purchase','intake','fee')),
+ expected_value integer NOT NULL,
+ new_value integer NOT NULL,
+ contract_address text NOT NULL CHECK(contract_address ~ '^0:[0-9a-f]{64}$'),
+ reason text NOT NULL CHECK(length(reason) BETWEEN 5 AND 500),
+ expires_at timestamptz NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ CHECK(expected_value<>new_value AND ((operation='fee' AND expected_value BETWEEN 0 AND 500 AND new_value BETWEEN 0 AND 500) OR (operation IN ('purchase','intake') AND expected_value BETWEEN 0 AND 1 AND new_value BETWEEN 0 AND 1)))
+);
+ALTER TABLE public.v4_admin_chain_preparations ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.v4_admin_chain_preparations FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,INSERT ON public.v4_admin_chain_preparations TO service_role;
 COMMIT;

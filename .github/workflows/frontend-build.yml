@@ -8,6 +8,7 @@ on:
       - "supabase/functions/_shared/marketplace-v4-sale-terms*"
       - "supabase/functions/_shared/admin-product-management-policy*"
       - "supabase/functions/_shared/v4-admin-control*"
+      - "supabase/functions/_shared/v4-admin-chain-policy*"
       - "supabase/functions/marketplace-v3-mainnet-purchase-intent/**"
       - "supabase/operations/v4-admin-controls.sql"
       - "supabase/functions/admin-product-management/**"
@@ -242,7 +243,7 @@ jobs:
 
       - name: V4 admin emergency policy tests and endpoint checks
         run: |
-          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-admin-control-policy.test.ts
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-admin-control-policy.test.ts supabase/functions/_shared/v4-admin-chain-policy.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts
 
       - name: Build production frontend

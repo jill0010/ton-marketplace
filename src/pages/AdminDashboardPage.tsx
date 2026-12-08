@@ -1,3 +1,4 @@
+import {V4ChainAdminControls} from "../components/V4ChainAdminControls";
 import {V4AdminControls} from "../components/V4AdminControls";
 import {useEffect,useState} from "react";
 import {Link} from "react-router-dom";
@@ -14,6 +15,7 @@ export function AdminDashboardPage(){
  {data&&<p className="text-xs text-zinc-500">数据库统计时间：{new Date(data.observedAt).toLocaleString()}；不代表链上最终性。</p>}
  <p className="text-sm text-zinc-400">V4 绑定：{data?(data.v4Binding?"已配置":"未配置"):"未核验"} · V4 基础放行：{data?(data.v4Released?"已批准":"关闭"):"未核验"}</p>
  <V4AdminControls/>
+ <V4ChainAdminControls/>
  {groups.map(g=><section key={g.title}><h2 className="mb-3 text-lg font-semibold">{g.title}</h2><div className="grid gap-3 sm:grid-cols-2">{g.items.map(([title,desc,url])=><Link key={url} to={url} className="rounded-xl border border-white/10 bg-white/[0.03] p-4 hover:border-sky-400/40"><p className="font-semibold">{title}</p><p className="mt-1 text-sm text-zinc-400">{desc}</p></Link>)}</div></section>)}
  <section className="rounded-xl border border-white/10 p-4 text-sm text-zinc-400"><h2 className="font-semibold text-white">系统与安全</h2><p className="mt-2">实时 VPS 健康和服务重启尚未接通。紧急控制使用独立双因素验证及审计记录（需要数据库安装）。现有测试网诊断可通过独立入口查看。</p><Link to="/admin/marketplace-v3-testnet" className="mt-3 inline-block text-sky-300">测试网诊断</Link></section>
  </div>

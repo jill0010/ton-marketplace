@@ -48,6 +48,6 @@ export function V4AdminControls(){
  <button disabled={busy||!state||!verified||confirm!==word||reason.trim().length<5||(scope==="item"&&!/^item:0:[0-9a-f]{64}$/.test(key))} className="rounded bg-amber-500 px-4 py-2 font-semibold text-black disabled:opacity-40" onClick={()=>void run(change)}>{target?"执行暂停":"恢复入口"}</button>
  <h3 className="font-semibold">最近操作记录</h3>
  <div className="space-y-2 text-sm">{audit.map(a=><div key={a.revision} className="rounded border border-white/10 p-2">{a.paused?"暂停":"恢复"} · {a.scope} · {new Date(a.created_at).toLocaleString()}<p className="break-all text-zinc-400">{a.reason}</p></div>)}</div>
- <p className="text-xs text-zinc-500">链上暂停、目录隐藏、自动退款重试、VPS 服务控制和管理员交接尚未接入；请通过现有订单中心核查异常，不提供未经验证的资金操作。</p>
+ <p className="text-xs text-zinc-500">链上全局暂停及费率操作请使用独立链上管理区；目录隐藏、自动退款重试、VPS 服务控制和管理员交接尚未接入；请通过现有订单中心核查异常，不提供未经验证的资金操作。</p>
  </section>
 }

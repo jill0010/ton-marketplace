@@ -1,3 +1,5 @@
+import {createClient} from "npm:@supabase/supabase-js@2.118.0";
+import {v4AdminChange} from "../_shared/v4-admin-chain-policy.ts";
 import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
 import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt } from "../_shared/marketplace-v4-sale-terms.ts";
 import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
@@ -486,6 +488,77 @@ async function v4MainnetPreflight(binding:V4MainnetBinding,body:Record<string,un
  }catch{return false;}
 }
 
+// Fixed mainnet binding, independently checked against active code and owner.
+async function v4AdminSnapshot(binding:V4MainnetBinding){
+ const key=getterRpc("mainnet").apiKey;
+ if(!key)throw Error("V4 RPC unavailable");
+ for(const [address,peer,hash] of [[binding.marketplace,binding.escrow,binding.marketplaceCodeHash],[binding.escrow,binding.marketplace,binding.escrowCodeHash]]){
+  if(!/^[0-9a-f]{64}$/.test(hash))throw Error("V4 code hash missing");
+  const url=new URL("https://toncenter.com/api/v2/getAddressInformation");url.searchParams.set("address",address);
+  const response=await fetch(url,{headers:{"X-API-Key":key},redirect:"error",signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw Error("V4 account unavailable");
+  const {ok,result}=await response.json();
+  if(ok!==true||result?.state!=="active"||typeof result.code!=="string"||typeof result.data!=="string")throw Error("V4 account inactive");
+  const code=Cell.fromBoc(Buffer.from(result.code,"base64")),data=Cell.fromBoc(Buffer.from(result.data,"base64"));
+  if(code.length!==1||data.length!==1||code[0].hash().toString("hex")!==hash)throw Error("V4 code mismatch");
+  const root=data[0].beginParse();
+  if(!root.loadAddress().equals(Address.parse(binding.owner))||!root.loadAddress().equals(Address.parse(peer)))throw Error("V4 owner or peer mismatch");
+ }
+ const [mp,ep,purchase,intake,fee,rate,expiry]=await Promise.all([
+  runGetMethod(binding.marketplace,"unifiedListingProtocolV4"),runGetMethod(binding.escrow,"unifiedListingProtocolV4"),
+  runGetMethod(binding.marketplace,"purchasePausedV4"),runGetMethod(binding.escrow,"intakePausedV4"),
+  runGetMethod(binding.marketplace,"marketplaceFeeBpsV4"),runGetMethod(binding.marketplace,"tonUsdtRateMicrosV4"),
+  runGetMethod(binding.marketplace,"tonUsdtRateExpiresAtV4")
+ ]);
+ if(mp!==1n||ep!==1n||![0n,-1n].includes(purchase)||![0n,-1n].includes(intake)||fee<0n||fee>500n||rate<0n||rate>1000000000n||expiry<0n||expiry>0xffffffffn)throw Error("V4 control getter mismatch");
+ return {owner:Address.parse(binding.owner).toRawString(),marketplace:Address.parse(binding.marketplace).toString({bounceable:true,testOnly:false}),escrow:Address.parse(binding.escrow).toString({bounceable:true,testOnly:false}),
+ purchase:purchase===-1n?1:0,intake:intake===-1n?1:0,fee:Number(fee),rateMicros:rate.toString(),rateExpiresAt:Number(expiry),observedAt:new Date().toISOString()};
+}
+async function v4AdminAction(request:Request,body:Record<string,unknown>):Promise<Response>{
+ const fail=(error:string,status=503)=>jsonResponse({success:false,error,mayBroadcast:false},status);
+ const origin=request.headers.get("origin")??"";
+ if(!["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"].includes(origin))return fail("Origin not allowed",403);
+ const token=(request.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
+ const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_ANON_KEY")??JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")??"{}").default;
+ if(!token||!url||!key)return fail("Admin session unavailable",401);
+ const auth=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:identity,error}=await auth.auth.getUser(token);
+ if(error||identity.user?.id!=="0744f173-3f36-438f-b265-9cb3be95ad78"||identity.user.is_anonymous)return fail("Admin identity required",403);
+ const binding=getV4MainnetBinding();
+ if(!binding)return fail("统一 V4 尚未绑定最终主网合约，禁止链上操作");
+ const state=await v4AdminSnapshot(binding);
+ if(body.action==="v4-admin-chain-state")return jsonResponse({success:true,state,mayBroadcast:false});
+ if(body.action==="v4-admin-custody"){
+  if(typeof body.item!=="string"||body.item.length>128)return fail("Invalid NFT address",400);
+  const nft=Address.parse(body.item);
+  if(nft.workChain!==0)return fail("Invalid NFT workchain",400);
+  const arg=[["tvm.Slice",beginCell().storeAddress(nft).endCell().toBoc().toString("base64")]];
+  const id=await runGetMethod(binding.escrow,"assetEscrowIdV2",arg,true);
+  if(id===-1n)return jsonResponse({success:true,record:null,mayBroadcast:false});
+  const rec=parseEscrowRecord(await runGetMethodCell(binding.escrow,"escrowRecordV2",[["num","0x"+id.toString(16)]]));
+  if(rec.escrowId!==id||!Address.parse(rec.nftItem).equals(nft))return fail("NFT record mismatch",409);
+  const stillHeld=await selectedNftReady({item_address:rec.nftItem,wallet_address:binding.escrow,collection_address:rec.collection,item_index:rec.itemIndex.toString()});
+  return jsonResponse({success:true,record:{escrowId:id.toString(),status:rec.status,productId:rec.productId.toString(),seller:rec.seller,nft:rec.nftItem,custodyVerified:stillHeld},mayBroadcast:false});
+ }
+ if(body.action!=="v4-admin-chain-prepare")return fail("Unsupported admin operation",400);
+ const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
+ if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")return fail("管理员双因素验证未完成",403);
+ if(typeof body.wallet!=="string"||!Address.parse(body.wallet).equals(Address.parse(binding.owner))||body.confirmation!=="CONFIRM"||
+  typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500||typeof body.requestId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId))return fail("Owner wallet or confirmation invalid",400);
+ const change=v4AdminChange(body.operation,body.expected,body.next);
+ const current=body.operation==="purchase"?state.purchase:body.operation==="intake"?state.intake:state.fee;
+ if(change.expected!==current)return fail("链上状态已变化，请刷新后再操作",409);
+ const destination=change.target==="escrow"?state.escrow:state.marketplace;
+ const payload=beginCell().storeUint(change.opcode,32).storeUint(change.expected,change.bits).storeUint(change.next,change.bits).endCell().toBoc().toString("base64");
+ const validUntil=Math.floor(Date.now()/1000)+120;
+ const secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
+ if(!secret)return fail("Audit unavailable");
+ const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {error:auditError}=await db.from("v4_admin_chain_preparations").insert({request_id:body.requestId,actor:identity.user.id,operation:body.operation,expected_value:change.expected,new_value:change.next,contract_address:Address.parse(destination).toRawString(),reason:body.reason.trim(),expires_at:new Date(validUntil*1000).toISOString()});
+ if(auditError)return fail("操作准备记录写入失败，禁止发起钱包请求",409);
+ return jsonResponse({success:true,owner:state.owner,network:"-239",destination,amount:"50000000",payload,validUntil,mayBroadcast:false});
+}
+
 Deno.serve(async (request: Request) => {
   const corsResponse = handleCors(request);
   if (corsResponse) return corsResponse;
@@ -500,6 +573,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Invalid request body" }, 400);
     }
 
+    if(["v4-admin-chain-state","v4-admin-chain-prepare","v4-admin-custody"].includes(body.action))return await v4AdminAction(request,body);
     // V4 discovers contract-assigned IDs by NFT, not by a guessed next ID.
     // Explicit Testnet isolation: no mainnet switch, write or wallet request.
     // Quote the exact V4 catalog identity. This is intentionally read-only:
