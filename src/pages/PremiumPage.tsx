@@ -35,6 +35,7 @@ type WalletVerification = {
   network: string
   walletVersion: string
   verifiedAt: number
+  proofExpiresAt: number
 }
 
 const INITIAL_PLANS: Plan[] = [
@@ -99,6 +100,7 @@ export function PremiumPage() {
   const [quoteRate, setQuoteRate] = useState<number | null>(null)
   const [proofClock, setProofClock] = useState(Date.now())
   useEffect(() => { const timer = window.setInterval(() => setProofClock(Date.now()), 1000); return () => window.clearInterval(timer) }, [])
+  const [restoringProof, setRestoringProof] = useState(true)
   const [connecting, setConnecting] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [walletVerification, setWalletVerification] =
@@ -113,6 +115,15 @@ export function PremiumPage() {
   const [gramWalletSubmitted, setGramWalletSubmitted] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState<"GRAM" | "USDT" | "USDC">("GRAM")
   const [paymentNetwork, setPaymentNetwork] = useState("ETH")
+  const [networkMenu, setNetworkMenu] = useState<"USDT"|"USDC"|null>(null)
+  const networkMenuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!networkMenu) return
+    function outside(e: PointerEvent) { if (!networkMenuRef.current?.contains(e.target as Node)) setNetworkMenu(null) }
+    function escape(e: KeyboardEvent) { if (e.key === "Escape") setNetworkMenu(null) }
+    document.addEventListener("pointerdown", outside); document.addEventListener("keydown", escape)
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape) }
+  }, [networkMenu])
   const [giftPreview, setGiftPreview] = useState(false)
   const [stableInvoice, setStableInvoice] = useState<{orderId:string; currency:string; network:string; paymentAddress:string; tokenIdentifier:string; controlledAcceptance:boolean; amount:string; expiresAt:string; qrDataUrl:string} | null>(null)
   const [stableTxHash, setStableTxHash] = useState("")
@@ -322,10 +333,12 @@ export function PremiumPage() {
     const requestId = ++restoreRequestRef.current
 
     async function restoreWalletVerification() {
+      setRestoringProof(true)
       // 钱包尚未连接
       if (!walletAddress) {
         setWalletVerification(null)
         setProofMessage("")
+        setRestoringProof(false)
         return
       }
 
@@ -334,6 +347,7 @@ export function PremiumPage() {
         pendingProofRef.current ||
         verificationInProgressRef.current
       ) {
+        setRestoringProof(false)
         return
       }
 
@@ -405,7 +419,7 @@ export function PremiumPage() {
         }
 
         // 当前匿名用户没有已验证钱包记录
-        if (data.verified !== true) {
+        if (data.verified !== true || data.canonical !== true || !Number.isFinite(Date.parse(data.proofExpiresAt ?? "")) || Date.parse(data.proofExpiresAt) <= Date.now()) {
           setWalletVerification(null)
           setProofMessage(
             "当前登录会话没有已验证的钱包记录，请重新完成 TON Proof 验证。",
@@ -449,6 +463,7 @@ export function PremiumPage() {
           network: data.network,
           walletVersion: data.walletVersion,
           verifiedAt: Date.parse(data.verifiedAt ?? ""),
+          proofExpiresAt: Date.parse(data.proofExpiresAt ?? ""),
         })
 
         setProofMessage(
@@ -477,6 +492,8 @@ export function PremiumPage() {
         setProofMessage(
           `无法恢复钱包验证状态：${message}`,
         )
+      } finally {
+        if (active && requestId === restoreRequestRef.current) setRestoringProof(false)
       }
     }
 
@@ -620,12 +637,16 @@ export function PremiumPage() {
             )
           }
 
+          const {data: persisted, error: persistedError} = await anonymousSupabase.functions.invoke("ton-proof-status", {body:{}})
+          if (persistedError || persisted?.verified !== true || persisted.canonical !== true || persisted.address !== account.address || !Number.isFinite(Date.parse(persisted.proofExpiresAt ?? "")) || Date.parse(persisted.proofExpiresAt) <= Date.now()) throw Error("Wallet identity could not be restored")
+          if (!active || tonConnectUI.wallet?.account.address !== account.address) return
           setWalletVerification({
             verified: true,
             address: data.address,
             network: data.network,
             walletVersion: data.walletVersion,
-            verifiedAt: Date.now(),
+            verifiedAt: Date.parse(persisted.verifiedAt),
+            proofExpiresAt: Date.parse(persisted.proofExpiresAt),
           })
 
           setProofMessage(
@@ -799,12 +820,12 @@ export function PremiumPage() {
   }
 
   useEffect(() => {
-    if (!pendingOrderId || checkoutBusy || !gramWalletSubmitted || !gramReceipt) return
+    if (!pendingOrderId || checkoutBusy || !gramReceipt) return
     const timer = window.setInterval(() => {
       if (Date.now() < Date.parse(gramReceipt.expiresAt)) void verifyGramOrder(pendingOrderId)
     }, 20000)
     return () => window.clearInterval(timer)
-  }, [pendingOrderId, checkoutBusy, gramWalletSubmitted, gramReceipt])
+  }, [pendingOrderId, checkoutBusy, gramReceipt])
 
   async function buyPremiumWithGram() {
     if (checkoutBusy) return
@@ -896,7 +917,7 @@ export function PremiumPage() {
 
   const isWalletVerified =
     walletVerification?.verified === true &&
-    Number.isFinite(walletVerification.verifiedAt) && proofClock - walletVerification.verifiedAt < 600000 && walletVerification.verifiedAt <= proofClock + 30000 &&
+    Number.isFinite(walletVerification.verifiedAt) && Number.isFinite(walletVerification.proofExpiresAt) && walletVerification.proofExpiresAt > proofClock && walletVerification.verifiedAt <= proofClock + 30000 &&
     walletVerification.network === "-239" &&
     walletVerification.address ===
       tonConnectUI.wallet?.account.address &&
@@ -1025,32 +1046,36 @@ export function PremiumPage() {
 
       <section className="space-y-4 rounded-2xl border border-white/10 bg-[#13171c] p-5">
         <h2 className="text-sm font-semibold">{t("Payment Method", "付款方式")}</h2>
-        <div className="grid grid-cols-3 gap-2">
-          {(["GRAM", "USDT", "USDC"] as const).map((method) => (
-            <button key={method} type="button" aria-pressed={paymentMethod === method} disabled={checkoutBusy || giftPreview} onClick={() => { setPaymentMethod(method); setPaymentNetwork("ETH"); setPaymentConfirmed(false) }} className={`flex min-h-14 items-center justify-center gap-2 rounded-xl border px-2 py-3 text-sm font-bold ${paymentMethod === method ? "border-sky-400 bg-[#202b36]" : "border-white/10 bg-[#0f1216]"}`}>
-              {method === "GRAM" ? <GramTokenMark className="h-5 w-5 shrink-0" /> : method === "USDT" ? <img src="/usdt-logo.png" alt="" className="h-5 w-5 object-contain" /> : <span aria-hidden="true" className="rounded-full bg-blue-600 px-1.5">$</span>}
-              {method}
+        <div ref={networkMenuRef} className="grid grid-cols-3 gap-2">
+          <button type="button" aria-pressed={paymentMethod==="GRAM"} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>{setPaymentMethod("GRAM");setNetworkMenu(null);setPaymentConfirmed(false)}} className={`flex min-h-14 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold sm:text-sm ${paymentMethod==="GRAM"?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
+            <GramTokenMark className="h-4 w-4 shrink-0"/> GRAM <span className="text-slate-400">TON</span>
+          </button>
+          {(["USDT","USDC"] as const).map(method=><div key={method} className="relative">
+            <button type="button" aria-expanded={networkMenu===method} aria-pressed={paymentMethod===method} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>setNetworkMenu(networkMenu===method?null:method)} className={`flex min-h-14 w-full items-center justify-center gap-1 rounded-xl border px-1.5 text-xs font-bold sm:text-sm ${paymentMethod===method?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
+              <img src={method==="USDT"?"/usdt-logo.svg":"/usdc-logo.svg"} alt="" className="h-4 w-4 shrink-0"/>{method}
+              {paymentMethod===method&&<span className="text-[10px] text-slate-400">{paymentNetwork}</span>}
+              <svg className="ml-auto h-3 w-3 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 6 5 5 5-5"/></svg>
             </button>
-          ))}
+            {networkMenu===method&&<div className="absolute left-0 right-0 top-full z-30 mt-1 min-w-[112px] rounded-lg bg-[#303c49] py-1 shadow-xl">
+              {(method==="USDT"?["ETH","TON","POL","BSC","TRX"]:["ETH","Base","POL"]).map(network=><button key={network} type="button" onClick={()=>{setPaymentMethod(method);setPaymentNetwork(network);setNetworkMenu(null);setPaymentConfirmed(false)}} className="flex w-full items-center justify-center gap-1.5 px-2 py-3 text-left text-xs font-semibold hover:bg-white/10 focus:bg-white/10">
+                <span className="relative inline-flex"><img src={method==="USDT"?"/usdt-logo.svg":"/usdc-logo.svg"} alt="" className="h-4 w-4"/><span className={`absolute -bottom-0.5 -right-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full border border-[#303c49] text-[6px] text-white ${network==="POL"?"bg-violet-600":network==="BSC"?"bg-yellow-500":network==="TRX"?"bg-red-500":network==="Base"?"bg-blue-600":network==="TON"?"bg-sky-500":"bg-slate-500"}`}>{network==="ETH"?"♦":network==="POL"?"∞":network==="BSC"?"◆":network==="TRX"?"△":network==="TON"?"▽":"●"}</span></span>
+                <span>{method} <span className="text-slate-400">{network}</span></span>
+              </button>)}
+            </div>}
+          </div>)}
         </div>
-        {paymentMethod !== "GRAM" && <>
-          <label htmlFor="premium-network" className="block text-sm">{t("Payment network", "付款网络")}</label>
-          <select id="premium-network" value={paymentNetwork} onChange={e => setPaymentNetwork(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#252f39] p-3 text-sm">
-            {(paymentMethod === "USDT" ? ["ETH", "TON", "POL", "BSC", "TRX"] : ["ETH", "Base", "POL"]).map(network => <option key={network} value={network}>{paymentMethod === "USDT" && network === "POL" ? "POL (USDT0)" : paymentMethod === "USDT" && network === "BSC" ? "BSC (Binance-Peg USDT)" : network}</option>)}
-          </select>
-          <p role="status" className="text-xs text-slate-300">{t("Availability and the exact payment amount are confirmed by the server before payment.", "付款前由服务器确认网络可用性及准确付款金额。")}</p>
-        </>}
+        {paymentMethod!=="GRAM"&&<p className="text-xs text-slate-300">{paymentMethod==="USDT"&&paymentNetwork==="POL"?"USDT0 · ":paymentMethod==="USDT"&&paymentNetwork==="BSC"?"Binance-Peg USDT · ":""}{t("Availability and exact amount are confirmed by the server before payment.","付款前由服务器确认网络可用性及准确付款金额。")}</p>}
       </section>
       <section className="space-y-3">
         {proofMessage && !proofMessage.startsWith("钱包身份验证已恢复") && <p className="text-xs text-slate-400">{proofMessage}</p>}
-        {walletAddress && !isWalletVerified && <button type="button" disabled={connecting || verifying || checkoutBusy} onClick={async () => { try { await tonConnectUI.disconnect(); await connectAndVerifyWallet() } catch { setProofMessage(t("Reconnect failed; please try again.", "重新连接失败，请重试。")) } }} className="w-full rounded-xl border border-sky-400 px-4 py-3 text-sky-300">{t("Reconnect and verify wallet", "重新连接并验证钱包")}</button>}
+        {walletAddress && !isWalletVerified && !restoringProof && !verifying && <button type="button" disabled={connecting || verifying || checkoutBusy} onClick={async () => { try { await tonConnectUI.disconnect(); await connectAndVerifyWallet() } catch { setProofMessage(t("Reconnect failed; please try again.", "重新连接失败，请重试。")) } }} className="w-full rounded-xl border border-sky-400 px-4 py-3 text-sky-300">{t("Verify wallet identity", "验证钱包身份")}</button>}
         {!walletAddress && <button type="button" disabled={connecting || verifying} onClick={() => void connectAndVerifyWallet()} className="w-full rounded-xl border border-sky-400 px-4 py-3 text-sky-300">{t("Connect Wallet", "连接钱包")}</button>}
         <button type="button" onClick={() => { setPaymentConfirmed(false); setGiftPreview(true) }} disabled={checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected || (paymentMethod === "GRAM" && gramForUsdt(selected.marketUsd) <= 0) || Boolean(stableInvoice) || Boolean(pendingOrderId)} className="w-full rounded-xl bg-[#248BDA] px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
         {pendingOrderId && <section role="status" className="space-y-3 rounded-xl border border-sky-400/30 bg-[#192027] p-4">
           <h2 className="text-base font-semibold">{gramWalletSubmitted ? t("Waiting for on-chain confirmation", "等待链上付款确认") : t("Order created · payment not confirmed", "订单已创建 · 尚未确认付款")}</h2>
           {gramReceipt && <><p className="text-sm font-semibold">{Number(gramReceipt.amount).toFixed(2)} GRAM</p><p className="break-all text-xs text-slate-300">{t("Order", "订单")}：{gramReceipt.orderNo}</p></>}
           <p className="text-xs text-amber-300">{t("If your wallet was debited, do not pay again. A new order notification is not a payment confirmation.", "如果钱包已扣款，请勿重复付款。新订单通知不代表已到账。")}</p>
-          <button type="button" onClick={() => void verifyGramOrder(pendingOrderId)} disabled={checkoutBusy || gramChecking} className="w-full rounded-xl border border-white/15 px-4 py-2 text-sm">{gramChecking ? t("Checking payment…", "正在核实付款……") : t("Check payment", "核实付款")}</button>
+          <p className="text-xs text-slate-300">{gramChecking ? t("Checking payment…", "正在核实付款……") : t("Payment status is checked automatically.", "系统自动核实付款状态。")}</p>
           <Link to="/premium/history" className="block text-center text-sm text-sky-300">{t("View Order History", "查看历史订单")}</Link>
         </section>}
       </section>

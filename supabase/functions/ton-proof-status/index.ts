@@ -154,6 +154,8 @@ async function getVerifiedWallet(
       network: row.network,
       walletVersion: row.wallet_version,
       verifiedAt: row.verified_at,
+      proofExpiresAt: row.proof_expires_at as string | null,
+      canonical: true,
     };
   }
 
@@ -211,6 +213,8 @@ async function getVerifiedWallet(
     network: row.network,
     walletVersion: row.wallet_version,
     verifiedAt: row.verified_at,
+    proofExpiresAt: null as string | null,
+    canonical: false,
   };
 }
 
@@ -348,6 +352,8 @@ Deno.serve(async (req: Request) => {
         network: wallet.network,
         walletVersion: wallet.walletVersion,
         verifiedAt: wallet.verifiedAt,
+        proofExpiresAt: wallet.proofExpiresAt,
+        canonical: wallet.canonical,
       },
       200,
       origin,

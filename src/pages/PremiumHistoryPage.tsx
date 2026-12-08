@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useTonAddress } from "@tonconnect/ui-react"
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
@@ -63,72 +63,69 @@ export function PremiumHistoryPage() {
   const [error, setError] = useState("")
   const [checkingOrderId, setCheckingOrderId] = useState("")
   const [actionMessage, setActionMessage] = useState("")
+  const [snapshotWallet,setSnapshotWallet]=useState("")
+  const [autoChecking,setAutoChecking]=useState(false)
+  const generation=useRef(0)
+  const busy=useRef(false)
+  const checkedAt=useRef(new Map<string,number>())
 
-  const loadHistory = useCallback(async () => {
-    if (!walletAddress) {
-      setOrders([])
-      setPayments([])
-      setLoading(false)
-      setError("")
-      return
-    }
-    setOrders([])
-    setPayments([])
-    setLoading(true)
+  const loadHistory = useCallback(async (background=false) => {
+    if (!walletAddress || busy.current) return
+    const id=++generation.current
+    const current=()=>generation.current===id
+    busy.current=true
+    if(!background)setLoading(true)
     setError("")
     try {
       await ensureAnonymousSession()
-      const {data,error:historyError}=await anonymousSupabase.functions.invoke("v4-premium-customer-orders",{body:{action:"history",wallet:walletAddress}})
-      if(historyError||data?.success!==true)throw Error(t("Verify your connected wallet on the Premium page before viewing history.","请先在会员页面验证当前钱包，再查看历史订单。"))
-      setOrders((data.orders??[]) as PremiumOrder[])
-      setPayments((data.payments??[]) as PremiumPayment[])
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("Unable to load transaction history.", "暂时无法读取交易记录。"))
-    } finally {
-      setLoading(false)
-    }
-  }, [t, walletAddress])
-
-  useEffect(() => {
-    void loadHistory()
-  }, [loadHistory])
-
-  async function verifyOrderPayment(order: PremiumOrder) {
-    if (checkingOrderId) return
-    setCheckingOrderId(order.id)
-    setActionMessage("")
-    try {
-      await ensureAnonymousSession()
-      const { data, error: verifyError } = await anonymousSupabase.functions.invoke(
-        "verify-gram-premium-payment",
-        { body: { order_id: order.id } },
-      )
-      if (verifyError) throw verifyError
-      if (data?.success === true && data?.paymentVerified === true) {
-        setActionMessage(
-          t(
-            `Order ${data.orderNo} is confirmed on TON Mainnet. Premium activation is pending administrator review.`,
-            `订单 ${data.orderNo} 已在 TON 主网确认到账，等待管理员审核并开通 Premium。`,
-          ),
-        )
-        await loadHistory()
-      } else {
-        setActionMessage(
-          typeof data?.error === "string"
-            ? data.error
-            : t("The transfer is not confirmed yet. Please retry shortly.", "暂未查到对应链上转账，请稍后重试。"),
-        )
+      async function read() {
+        const {data,error}=await anonymousSupabase.functions.invoke("v4-premium-customer-orders",{body:{action:"history",wallet:walletAddress}})
+        if(error||data?.success!==true)throw Error(t("Unable to read history. If wallet identity has not been verified, verify it once on the Premium page.","暂时无法读取记录。如钱包身份尚未验证，请在会员页验证一次。"))
+        return {orders:(data.orders??[]) as PremiumOrder[],payments:(data.payments??[]) as PremiumPayment[]}
       }
-    } catch (cause) {
-      setActionMessage(
-        cause instanceof Error
-          ? cause.message
-          : t("Unable to verify this payment right now.", "暂时无法核实这笔付款。"),
-      )
-    } finally {
-      setCheckingOrderId("")
+      const result=await read()
+      if(!current())return
+      setSnapshotWallet(walletAddress);setOrders(result.orders);setPayments(result.payments);setLoading(false)
+      // Immediately use the recorded receipt. Only unresolved GRAM orders
+      // need a live network scan; bound rate and never query a paid order.
+      const paid=new Set(result.payments.filter(p=>p.chain_status==="confirmed").map(p=>p.order_id))
+      const now=Date.now()
+      const candidates=result.orders.filter(o=>o.payment_method==="GRAM"&&["pending","payment_submitted","payment_detected"].includes(o.status)&&!paid.has(o.id)&&Date.parse(o.expires_at??"")>now-24*3600000&&(checkedAt.current.get(o.id)??0)<now-30000).slice(0,3)
+      if(!candidates.length)return
+      setAutoChecking(true)
+      let changed=false
+      for(const o of candidates){
+        if(!current())return
+        checkedAt.current.set(o.id,Date.now())
+        try {
+          const {data,error}=await anonymousSupabase.functions.invoke("verify-gram-premium-payment",{body:{order_id:o.id}})
+          if(!error&&data?.success===true&&data.paymentVerified===true)changed=true
+        }catch{/* Preserve unconfirmed status. */}
+      }
+      if(changed&&current()){
+        const updated=await read()
+        if(!current())return
+        setOrders(updated.orders);setPayments(updated.payments)
+      }
+    }catch(cause){
+      if(current()){
+        setError(cause instanceof Error?cause.message:t("Unable to load transaction history.","暂时无法读取交易记录。"))
+        // Authentication failures must not leave a different wallet's history visible.
+        if(!background){setSnapshotWallet("");setOrders([]);setPayments([])}
+      }
+    }finally{
+      if(current()){busy.current=false;setLoading(false);setAutoChecking(false)}
     }
-  }
+  },[t,walletAddress])
+
+  useEffect(()=>{
+    generation.current++;busy.current=false;checkedAt.current.clear()
+    setOrders([]);setPayments([]);setSnapshotWallet("");setActionMessage("");setAutoChecking(false)
+    if(!walletAddress){setLoading(false);return}
+    void loadHistory()
+    const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void loadHistory(true)},20000)
+    return()=>{generation.current++;busy.current=false;window.clearInterval(timer)}
+  },[loadHistory,walletAddress])
 
   async function requestRefund(order:PremiumOrder) {
     const reason=window.prompt(t("Reason for refund (before delivery)","请输入退款原因（仅限交付前）"))
@@ -158,7 +155,8 @@ export function PremiumHistoryPage() {
     }catch(e){setActionMessage(e instanceof Error?e.message:String(e))}
     finally{setCheckingOrderId("")}
   }
-  const paymentByOrder = new Map(payments.map((payment) => [payment.order_id, payment]))
+  const visibleOrders=snapshotWallet===walletAddress?orders:[]
+  const paymentByOrder = new Map((snapshotWallet===walletAddress?payments:[]).map((payment) => [payment.order_id, payment]))
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -202,9 +200,9 @@ export function PremiumHistoryPage() {
         </p>
       )}
 
-      {loading && <p className="py-8 text-center text-sm text-zinc-400">{t("Loading transaction history…", "正在读取交易记录…")}</p>}
+      {loading && !visibleOrders.length && <p className="py-8 text-center text-sm text-zinc-400">{t("Loading transaction history…", "正在读取交易记录…")}</p>}
 
-      {!loading && !error && orders.length === 0 && (
+      {!loading && !error && visibleOrders.length === 0 && (
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-12 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-sky-400/10 text-sky-300">
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
@@ -220,9 +218,9 @@ export function PremiumHistoryPage() {
         </div>
       )}
 
-      {!loading && orders.length > 0 && (
+      {visibleOrders.length > 0 && (
         <div className="space-y-3">
-          {orders.map((order) => {
+          {visibleOrders.map((order) => {
             const payment = paymentByOrder.get(order.id)
             const [statusEn, statusZh] = STATUS_LABELS[order.status] ?? [order.status, order.status]
             const completed = order.status === "completed"
@@ -264,21 +262,9 @@ export function PremiumHistoryPage() {
                     </p>
                   </div>
                 )}
-                {order.payment_method === "GRAM" &&
-                  ["pending", "payment_submitted", "payment_detected"].includes(order.status) && (
-                    <button
-                      type="button"
-                      onClick={() => void verifyOrderPayment(order)}
-                      disabled={Boolean(checkingOrderId)}
-                      className="rounded-full border border-sky-400/30 px-4 py-2 text-xs font-medium text-sky-200 hover:bg-sky-400/10 disabled:opacity-50"
-                    >
-                      {checkingOrderId === order.id
-                        ? t("Checking TON Mainnet…", "正在核实 TON 主网……")
-                        : t("Check on-chain payment", "核实链上付款")}
-                    </button>
-                  )}
-                {payment?.chain_status==="confirmed" && ["payment_detected","paid","processing"].includes(order.status) && <button type="button" disabled={!!checkingOrderId} onClick={()=>void requestRefund(order)} className="rounded-full border border-amber-400/30 px-4 py-2 text-xs text-amber-200">{t("Request refund","申请退款")}</button>}
-                {order.order_no.startsWith("SC-") && <button type="button" disabled={!!checkingOrderId} onClick={()=>void reportUnmatched(order)} className="rounded-full border border-white/20 px-4 py-2 text-xs">{t("Report unmatched payment","申报异常付款")}</button>}
+                {order.payment_method==="GRAM"&&["pending","payment_submitted","payment_detected"].includes(order.status)&&payment?.chain_status!=="confirmed"&&<p role="status" className="text-xs text-sky-300">{autoChecking?t("Automatically checking payment…","正在自动核实链上付款……"):t("Waiting for automatic payment confirmation","等待自动核实付款")}</p>}
+                {payment?.chain_status==="confirmed" && ["payment_detected","paid","processing"].includes(order.status) && <button type="button" disabled={!!checkingOrderId||loading||!!error} onClick={()=>void requestRefund(order)} className="rounded-full border border-amber-400/30 px-4 py-2 text-xs text-amber-200">{t("Request refund","申请退款")}</button>}
+                {order.order_no.startsWith("SC-") && <button type="button" disabled={!!checkingOrderId||loading||!!error} onClick={()=>void reportUnmatched(order)} className="rounded-full border border-white/20 px-4 py-2 text-xs">{t("Report unmatched payment","申报异常付款")}</button>}
                 {order.completed_at && (
                   <p className="text-xs text-emerald-300">{t("Completed", "完成时间")}：{formatDate(order.completed_at, language)}</p>
                 )}

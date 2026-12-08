@@ -43,8 +43,14 @@ Deno.serve(async (req: Request) => {
 
     const body=await req.json();
     const admin=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
-    const {data:w,error:we}=await admin.from("ton_verified_wallets").select("wallet_address").eq("user_id",authData.user.id).eq("network","-239").maybeSingle();
-    if(we||!w||w.wallet_address.toLowerCase()!==body?.wallet)return reply({success:false,error:"Verify the connected wallet on the Premium page"},403,origin);
+    const {data:identities,error:we}=await admin.rpc("get_current_ton_wallet_identity",{p_auth_user_id:authData.user.id});
+    const w=Array.isArray(identities)&&identities.length===1?identities[0]:null;
+    const expiry=Date.parse(w?.proof_expires_at??"");
+    if(we)return reply({success:false,error:"Wallet identity lookup unavailable"},503,origin);
+    if(!w||w.network!=="-239"||!Number.isFinite(expiry)||expiry<=Date.now()||
+       typeof body?.wallet!=="string"||w.wallet_address.toLowerCase()!==body.wallet.toLowerCase())
+      return reply({success:false,code:"WALLET_NOT_VERIFIED",error:"Verify the connected wallet on the Premium page"},403,origin);
+    body.wallet=w.wallet_address.toLowerCase();
     if(body.action==="report_unmatched"){
      if(typeof body.order_id!=="string"||!/^[0-9a-f-]{36}$/i.test(body.order_id)||typeof body.tx_hash!=="string"||!/^(?:0x)?[0-9a-f]{64}$/i.test(body.tx_hash)||typeof body.amount!=="string"||!/^\d{1,10}(?:\.\d{1,6})?$/.test(body.amount))return reply({success:false,error:"Invalid transfer report"},400,origin);
      const [whole,frac=""]=body.amount.split(".");
@@ -65,14 +71,17 @@ Deno.serve(async (req: Request) => {
     ]);
     if(orders.error||invoices.error)return reply({success:false,error:"History unavailable"},503,origin);
     const rows=orders.data??[],ids=rows.map(o=>o.id);
-    const {data:payments,error:pe}=ids.length?await admin.from("premium_payments").select("order_id,network,tx_hash,chain_status,admin_confirmed").in("order_id",ids):{data:[],error:null};
-    if(pe)return reply({success:false,error:"History unavailable"},503,origin);
-    for(const i of invoices.data??[]){
-      if(ids.includes(i.id))continue;
-      // An invoice with an accepted receipt must never reappear as unpaid.
-      const {data:r,error}=await admin.from("v4_premium_stablecoin_receipts").select("invoice_id").eq("invoice_id",i.id).maybeSingle();
-      if(error)return reply({success:false,error:"History unavailable"},503,origin);
-      if(r)continue;
+    const orderIds=new Set(ids);
+    const pendingInvoices=(invoices.data??[]).filter(i=>!orderIds.has(i.id));
+    const [paymentResult,receiptResult]=await Promise.all([
+      ids.length?admin.from("premium_payments").select("order_id,network,tx_hash,chain_status,admin_confirmed").in("order_id",ids):Promise.resolve({data:[],error:null}),
+      pendingInvoices.length?admin.from("v4_premium_stablecoin_receipts").select("invoice_id").in("invoice_id",pendingInvoices.map(i=>i.id)):Promise.resolve({data:[],error:null})
+    ]);
+    if(paymentResult.error||receiptResult.error)return reply({success:false,error:"History unavailable"},503,origin);
+    const payments=paymentResult.data;
+    const receipted=new Set((receiptResult.data??[]).map(r=>r.invoice_id));
+    for(const i of pendingInvoices){
+      if(receipted.has(i.id))continue;
       rows.push({id:i.id,order_no:"SC-"+i.id,recipient_username:i.recipient_username,plan_name:i.plan_id==="year"?"12 months":i.plan_id==="half-year"?"6 months":"3 months",usd_amount:i.base_usd,gram_amount:Number(i.amount_micros)/1e6,gram_usd_rate:1,payment_method:i.currency+"_"+i.network,status:Date.parse(i.expires_at)<=Date.now()?"expired":"pending",created_at:i.created_at,expires_at:i.expires_at,paid_at:null,completed_at:null});
     }
     rows.sort((a,b)=>b.created_at.localeCompare(a.created_at));
