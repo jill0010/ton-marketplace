@@ -1,0 +1,5 @@
+# Free-first Premium production update
+Source 34717a1da6ee0eead987661036a16c9b18e877ad. Production project qmvvlkierfiogituccbo.
+Migration install_v4_premium_free_scan_disabled returned success. Readback: routes=8, released=0, invoices=0, new_columns=3, anon_execute=false, authenticated_execute=false, empty_scan=null.
+Redeployed create-v4-premium-stablecoin-order v2, verify-v4-premium-stablecoin-payment v2, v4-premium-stablecoin-observer v2, admin-premium-order-action v49; all ACTIVE on readback. No live payment verification, endpoint invocation or provider validation performed.
+VPS staging script installs the pinned observer into a separate root-owned runtime directory without changing the existing working tree or enabling the timer. It generates a local scoped operator token if absent; Supabase secret must subsequently be synchronized securely. No API credentials are printed. Provider keys, compatibility, release flags, and actual funds remain pending. No VPS installation was performed by this session.
