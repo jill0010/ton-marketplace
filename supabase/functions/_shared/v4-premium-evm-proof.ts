@@ -13,10 +13,17 @@ function endpoints(network:string){
 const TRANSFER="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const HASH=/^0x[0-9a-f]{64}$/i, ADDRESS=/^0x[0-9a-f]{40}$/i;
 function integer(x:unknown):bigint {if(typeof x!=="string" || !/^0x[0-9a-f]+$/i.test(x)) throw Error("Invalid RPC quantity");return BigInt(x)}
+class RpcFailure extends Error {
+ constructor(public readonly code:string){super(code)}
+}
 async function rpc(url:string,method:string,params:unknown[]) {
- const res=await fetch(url,{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(8000)});
- if(!res.ok) throw Error("RPC unavailable");
- const body=await res.json();if(body.error || body.id!==1 || body.result==null)throw Error("RPC result unavailable");return body.result;
+ let res:Response;
+ try{res=await fetch(url,{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params}),signal:AbortSignal.timeout(8000)})}catch(e){throw new RpcFailure(e instanceof Error&&(e.name==="TimeoutError"||e.name==="AbortError")?"timeout":"transport")}
+ if(!res.ok) throw new RpcFailure("http_"+res.status);
+ let body:any;try{body=await res.json()}catch{throw new RpcFailure("invalid_json")}
+ if(body.error)throw new RpcFailure(Number.isSafeInteger(body.error.code)?"rpc_"+body.error.code:"rpc_error");
+ if(body.id!==1||body.result==null)throw new RpcFailure("empty_result");
+ return body.result;
 }
 type Invoice={network:string;receiver:string;token_identifier:string;amount_micros:string|number;created_at:string;expires_at:string};
 async function inspect(url:string,i:Invoice,hash:string){
@@ -87,23 +94,43 @@ export async function discoverEvmInvoice(i:Invoice,cursor:string|null=null):Prom
 }
 
 /** Read-only provider acceptance. No invoice, database mutation or transaction submission. */
-export async function probeEvmRoute(network:string,receiver:string,token:string,decimals:number){
+// Fixed public alternatives are probe-only. No caller-provided URL, no automatic switch.
+const PROBE_ALTERNATIVES:Record<string,string>={BSC:"https://rpc-bsc.48.club",Base:"https://mainnet.base.org"};
+export async function probeEvmRoute(network:string,receiver:string,token:string,decimals:number,pair="configured"){
  let stage="configuration";
+ const diagnostics:{provider:string;check:string;ok:boolean;reason?:string;ageSeconds?:number}[]=[];
  try{
-  const urls=endpoints(network);
+  const configured=endpoints(network);
+  const alternate=PROBE_ALTERNATIVES[network];
+  if(pair!=="configured"&&(!alternate||!["primary_alternative","secondary_alternative"].includes(pair)))throw Error("Unsupported probe pair");
+  const urls=pair==="configured"?configured:[configured[pair==="primary_alternative"?0:1],alternate] as const;
+  if(new URL(urls[0]).hostname===new URL(urls[1]).hostname)throw Error("Independent providers required");
+  const labels=pair==="configured"?["primary","secondary"]:[pair==="primary_alternative"?"primary":"secondary","alternative"];
+  const check=async<T>(idx:number,name:string,run:()=>Promise<T>):Promise<T>=>{
+   try{const result=await run();diagnostics.push({provider:labels[idx],check:name,ok:true});return result}
+   catch(e){diagnostics.push({provider:labels[idx],check:name,ok:false,reason:e instanceof RpcFailure?e.code:"invalid_result"});throw e}
+  };
   if(!ADDRESS.test(token)||!ADDRESS.test(receiver))throw Error("Invalid route");
   stage="chain_and_finalized";
-  const heads=await Promise.all(urls.map(async u=>{
-   const [chain,head]=await Promise.all([rpc(u,"eth_chainId",[]),rpc(u,"eth_getBlockByNumber",["finalized",false])]);
-   if(integer(chain)!==BigInt(CHAIN_IDS[network])||!HASH.test(head.hash)||integer(head.number)<=0n)throw Error("Invalid finalized head");
-   const age=Date.now()/1000-Number(integer(head.timestamp));
-   if(age< -60||age>7200)throw Error("Stale finalized head");
+  const checks=await Promise.allSettled(urls.map(async (u,idx)=>{
+   const chain=await check(idx,"chain_id",async()=>{const v=await rpc(u,"eth_chainId",[]);if(integer(v)!==BigInt(CHAIN_IDS[network]))throw new RpcFailure("wrong_chain");return v});
+   void chain;
+   const head=await check(idx,"finalized",async()=>{
+    const h=await rpc(u,"eth_getBlockByNumber",["finalized",false]);
+    if(!HASH.test(h.hash)||integer(h.number)<=0n)throw new RpcFailure("invalid_finalized_head");
+    const age=Math.floor(Date.now()/1000-Number(integer(h.timestamp)));
+    diagnostics.push({provider:labels[idx],check:"finalized_age",ok:age>=-60&&age<=7200,ageSeconds:age});
+    if(age< -60||age>7200)throw new RpcFailure("stale_finalized");
+    return h;
+   });
    return integer(head.number);
   }));
+  if(checks.some(c=>c.status==="rejected"))return {ok:false,network,token,stage,pair,diagnostics,receiptVerified:false};
+  const heads=checks.map(c=>(c as PromiseFulfilledResult<bigint>).value);
   const n=heads[0]<heads[1]?heads[0]:heads[1],tag="0x"+n.toString(16);
   stage="canonical_block_token_and_logs";
   const target="0x"+"0".repeat(24)+receiver.slice(2).toLowerCase();
-  const results=await Promise.all(urls.map(async u=>{
+  const results=await Promise.allSettled(urls.map(async (u,idx)=>check(idx,"canonical_block_token_and_logs",async()=>{
    const [block,code,d,logs,balance]=await Promise.all([
     rpc(u,"eth_getBlockByNumber",[tag,false]),rpc(u,"eth_getCode",[token,tag]),
     rpc(u,"eth_call",[{to:token,data:"0x313ce567"},tag]),
@@ -112,8 +139,10 @@ export async function probeEvmRoute(network:string,receiver:string,token:string,
    ]);
    if(!HASH.test(block.hash)||integer(block.number)!==n||typeof code!=="string"||!/^0x[0-9a-f]{2,}$/i.test(code)||integer(d)!==BigInt(decimals)||!Array.isArray(logs)||!/^0x[0-9a-f]{64}$/i.test(balance))throw Error("Incompatible token interface");
    return {blockHash:block.hash.toLowerCase(),code:code.toLowerCase(),decimals:Number(integer(d)),balance:integer(balance).toString(),logs:logs.map((l:any)=>{if(!HASH.test(l.transactionHash)||!HASH.test(l.blockHash)||l.blockHash.toLowerCase()!==block.hash.toLowerCase())throw Error("Invalid log");return l.transactionHash.toLowerCase()+":"+integer(l.logIndex).toString()}).sort()};
-  }));
-  if(JSON.stringify(results[0])!==JSON.stringify(results[1]))throw Error("Provider disagreement");
-  return {ok:true,network,token,decimals,finalizedBlock:n.toString(),receiptVerified:false};
- }catch{return {ok:false,network,token,stage,receiptVerified:false}}
+  })));
+  if(results.some(r=>r.status==="rejected"))return {ok:false,network,token,stage,pair,diagnostics,receiptVerified:false};
+  const values=results.map(r=>(r as PromiseFulfilledResult<unknown>).value);
+  if(JSON.stringify(values[0])!==JSON.stringify(values[1]))throw new RpcFailure("provider_disagreement");
+  return {ok:true,network,token,decimals,finalizedBlock:n.toString(),pair,diagnostics,receiptVerified:false};
+ }catch(e){return {ok:false,network,token,stage,pair,diagnostics,reason:e instanceof RpcFailure?e.code:"invalid_result",receiptVerified:false}}
 }

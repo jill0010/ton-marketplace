@@ -27,8 +27,9 @@ Deno.serve(async req=>{
     USDC_Base:{token:"0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",decimals:6},
     USDC_POL:{token:"0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",decimals:6}
    };
-   const candidate=candidates[probe];
-   const result=route.network==="TON"?await probeTonRoute(route.receiver):route.network==="TRX"?await probeTronRoute(route.receiver):await probeEvmRoute(route.network,route.receiver,candidate.token,candidate.decimals);
+   const candidate=candidates[probe],pair=req.headers.get("x-v4-premium-probe-pair")??"configured";
+   if(pair!=="configured"&&(!["USDT_BSC","USDC_Base"].includes(probe)||!["primary_alternative","secondary_alternative"].includes(pair)))return reply(400,{success:false,error:"Unsupported probe pair"});
+   const result=route.network==="TON"?await probeTonRoute(route.receiver):route.network==="TRX"?await probeTronRoute(route.receiver):await probeEvmRoute(route.network,route.receiver,candidate.token,candidate.decimals,pair);
    return reply(result.ok?200:503,{success:result.ok,route:probe,...result,readOnly:true,mayBroadcast:false});
   }
   if(Deno.env.get("V4_PREMIUM_AUTO_SCAN_ENABLED")!=="true")return reply(503,{success:false,error:"Observer not released"});
