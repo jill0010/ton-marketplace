@@ -2,11 +2,10 @@ import { useEffect, useState } from "react"
 import { useLanguage } from "../lib/useLanguage"
 import { supabase } from "../lib/supabase"
 
-type PlanId = "month" | "quarter" | "half-year" | "year"
+type PlanId = "quarter" | "half-year" | "year"
 type PriceMap = Record<PlanId, string>
 
 const PLAN_FIELDS: { id: PlanId; title: string; period: string }[] = [
-  { id: "month", title: "1 个月", period: "1 month" },
   { id: "quarter", title: "3 个月", period: "3 months" },
   { id: "half-year", title: "6 个月", period: "6 months" },
   { id: "year", title: "12 个月", period: "12 months" },
@@ -15,7 +14,6 @@ const PLAN_FIELDS: { id: PlanId; title: string; period: string }[] = [
 export function PremiumPricingAdminPage() {
   const { t } = useLanguage()
   const [prices, setPrices] = useState<PriceMap>({
-    month: "4.29",
     quarter: "10.99",
     "half-year": "14.99",
     year: "27.99",
@@ -34,7 +32,7 @@ export function PremiumPricingAdminPage() {
       const { data, error } = await supabase
         .from("premium_pricing")
         .select("id, market_usd")
-        .in("id", ["month", "quarter", "half-year", "year"])
+        .in("id", ["quarter", "half-year", "year"])
       if (!active) return
       if (error) {
         setLoadError("读取数据库失败：" + error.message)
@@ -94,12 +92,11 @@ export function PremiumPricingAdminPage() {
         return
       }
       setPrices((current) => ({
-        month: Number(current.month).toFixed(2),
         quarter: Number(current.quarter).toFixed(2),
         "half-year": Number(current["half-year"]).toFixed(2),
         year: Number(current.year).toFixed(2),
       }))
-      setMessage("四个 Premium 套餐的美元价格已保存。")
+      setMessage("三个 Premium 套餐的美元价格已保存。")
     } catch {
       setSaveError("保存时发生意外错误，请检查网络后重试。")
     } finally {

@@ -15,7 +15,7 @@ import {
 } from "../lib/supabase"
 
 type Plan = {
-  id: "month" | "year" | "half-year" | "quarter"
+  id: "year" | "half-year" | "quarter"
   period: string
   periodZh: string
   marketUsd: number
@@ -37,13 +37,6 @@ type WalletVerification = {
 }
 
 const INITIAL_PLANS: Plan[] = [
-  {
-    id: "month",
-    period: "1 month",
-    periodZh: "1 个月",
-    marketUsd: 4.29,
-    gramPrice: 1,
-  },
   {
     id: "quarter",
     period: "3 months",
@@ -809,6 +802,10 @@ export function PremiumPage() {
 
   async function createUsdtOrder() {
     if (checkoutBusy || !selected) return
+    if (!isWalletVerified || !tonConnectUI.wallet || tonConnectUI.wallet.account.chain !== "-239") {
+      setCheckoutMessage(t("Connect and verify a TON Mainnet wallet first.", "请先连接并验证 TON 主网钱包。"))
+      return
+    }
     const recipientUsername = username.trim().replace(/^@+/, "")
     if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(recipientUsername)) {
       setCheckoutMessage(t("Enter a valid Telegram username (4–32 characters).", "请输入有效的 Telegram 用户名（4–32 个字符）。"))
@@ -892,7 +889,7 @@ export function PremiumPage() {
         <h2 className="px-1 text-sm font-semibold">{t("Choose duration", "选择持续时间")}</h2>
         {!loading && !loadError && plans.map((plan) => {
           const active = selectedPlan === plan.id
-          const discount = ({ month: 18, quarter: 30, "half-year": 57, year: 72 } as Record<string, number>)[plan.id] ?? 0
+          const discount = ({ quarter: 30, "half-year": 57, year: 72 } as Record<string, number>)[plan.id] ?? 0
           return <button key={plan.id} type="button" onClick={() => { setSelectedPlan(plan.id); setUsdtOrder(null) }} className={`grid w-full grid-cols-[auto_minmax(0,1fr)_5.5rem_4rem] items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors ${active ? "border-sky-400 bg-[#202b36] shadow-[inset_0_0_0_1px_rgba(56,189,248,0.12)]" : "border-white/10 bg-[#131a22] hover:border-white/20 hover:bg-[#1a2530]"}`}>
             <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${active ? "border-sky-400" : "border-slate-400"}`}>{active && <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />}</span>
             <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">{t(plan.period, plan.periodZh)} <span className="rounded bg-sky-500 px-1.5 py-0.5 text-[10px] font-bold text-white">-{discount}%</span></span>
@@ -923,7 +920,8 @@ export function PremiumPage() {
         <button type="button" onClick={buyPremiumWithGram} disabled={checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected} className={`w-full rounded-xl px-4 py-3 font-semibold text-white transition-colors ${checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected ? "bg-[#248BDA] text-white cursor-not-allowed" : "bg-sky-700 hover:bg-sky-600"}`}>{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
         {pendingOrderId && <button type="button" onClick={() => void verifyGramOrder(pendingOrderId)} disabled={checkoutBusy} className="w-full rounded-xl border border-white/15 px-4 py-2 text-sm">{t("Check payment", "核实付款")}</button>}
       </section> : <section className="space-y-3">
-        <button type="button" onClick={createUsdtOrder} disabled={checkoutBusy || !recipientValid || loading || Boolean(loadError) || !selected} className={`w-full rounded-xl px-4 py-3 font-semibold text-white transition-colors ${checkoutBusy || !recipientValid || loading || Boolean(loadError) || !selected ? "bg-[#248BDA] text-white cursor-not-allowed" : "bg-sky-700 hover:bg-sky-600"}`}>{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
+        {proofMessage && !proofMessage.startsWith("钱包身份验证已恢复") && <p className="text-xs text-slate-400">{proofMessage}</p>}
+        <button type="button" onClick={createUsdtOrder} disabled={checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected} className={`w-full rounded-xl px-4 py-3 font-semibold text-white transition-colors ${checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected ? "bg-[#248BDA] text-white cursor-not-allowed" : "bg-sky-700 hover:bg-sky-600"}`}>{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
         {usdtOrder && <div className="space-y-3 rounded-xl border border-emerald-400/30 bg-[#202d34] p-4">
           <p className="text-sm font-semibold text-emerald-300">{t("USDT-TRC20 payment details", "USDT-TRC20 收款信息")}</p><p className="text-xs text-slate-300">{t("Order", "订单号")}: {usdtOrder.orderNo}</p><p className="text-lg font-bold">{usdtOrder.amount} USDT</p><p className="break-all rounded-lg bg-black/20 p-3 text-xs">{usdtOrder.paymentAddress}</p>
           <button type="button" onClick={() => void navigator.clipboard.writeText(usdtOrder.paymentAddress)} className="w-full rounded-lg border border-white/15 px-3 py-2 text-sm">{t("Copy receiving address", "复制收款地址")}</button>

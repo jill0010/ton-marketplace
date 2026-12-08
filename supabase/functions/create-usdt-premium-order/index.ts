@@ -49,7 +49,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const planId = body?.plan_id;
     const username = typeof body?.recipient_username === "string" ? body.recipient_username.trim().replace(/^@+/, "") : "";
-    if (!["month", "quarter", "half-year", "year"].includes(planId)) {
+    if (!["quarter", "half-year", "year"].includes(planId)) {
       return reply({ success: false, error: "Invalid Premium plan" }, 400, origin);
     }
     if (username.length < 4 || username.length > 32 || !/^[A-Za-z][A-Za-z0-9_]*$/.test(username)) {
@@ -57,6 +57,18 @@ Deno.serve(async (req: Request) => {
     }
 
     const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: wallet, error: walletError } = await admin.from("ton_verified_wallets")
+      .select("wallet_address, network, verified_at").eq("user_id", authData.user.id).eq("network", "-239").maybeSingle();
+    const verifiedAt = new Date(wallet?.verified_at ?? "").getTime();
+    if (walletError || !wallet || !/^0:[a-fA-F0-9]{64}$/.test(wallet.wallet_address) ||
+        !Number.isFinite(verifiedAt) || verifiedAt > Date.now() + 30_000 || Date.now() - verifiedAt > 600_000) {
+      return reply({ success: false, code: "WALLET_NOT_VERIFIED", error: "Connect and verify your TON Mainnet wallet before placing a Premium order" }, 403, origin);
+    }
+    // New receiving routes require independently verified network-specific payment reconciliation.
+    // Fail closed until the replacement multi-network checkout is ready.
+    if (Deno.env.get("PREMIUM_LEGACY_TRC20_CHECKOUT_ENABLED") !== "true") {
+      return reply({ success: false, error: "Stablecoin checkout is being upgraded; no order was created" }, 503, origin);
+    }
     const { data: plan, error: planError } = await admin.from("premium_pricing")
       .select("id, period, market_usd").eq("id", planId).maybeSingle();
     if (planError || !plan) return reply({ success: false, error: "Premium pricing is unavailable" }, 503, origin);
@@ -69,7 +81,7 @@ Deno.serve(async (req: Request) => {
     const { data: order, error: insertError } = await admin.from("premium_orders").insert({
       order_no: orderNo,
       user_id: authData.user.id,
-      buyer_wallet: null,
+      buyer_wallet: wallet.wallet_address.toLowerCase(),
       recipient_username: username,
       plan_id: plan.id,
       plan_name: plan.period,
