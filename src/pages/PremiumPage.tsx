@@ -96,7 +96,8 @@ export function PremiumPage() {
   const [paymentMethod, setPaymentMethod] = useState<"GRAM" | "USDT" | "USDC">("GRAM")
   const [paymentNetwork, setPaymentNetwork] = useState("ETH")
   const [giftPreview, setGiftPreview] = useState(false)
-  const [stableInvoice, setStableInvoice] = useState<{orderId:string; currency:string; network:string; paymentAddress:string; amount:string; expiresAt:string} | null>(null)
+  const [stableInvoice, setStableInvoice] = useState<{orderId:string; currency:string; network:string; paymentAddress:string; amount:string; expiresAt:string; qrDataUrl:string} | null>(null)
+  const [stableTxHash, setStableTxHash] = useState("")
   const stableRequest = useRef<{key:string; id:string} | null>(null)
   const [clock, setClock] = useState(Date.now())
   useEffect(() => {
@@ -851,6 +852,7 @@ export function PremiumPage() {
       if (error || data?.success !== true) throw Error(t("This payment network is currently unavailable.", "该付款网络暂未开放。"))
       if (data.currency !== currency || data.network !== network || typeof data.orderId !== "string" ||
           typeof data.paymentAddress !== "string" || !/^(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{48}|T[1-9A-HJ-NP-Za-km-z]{33})$/.test(data.paymentAddress) ||
+          typeof data.qrDataUrl !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.qrDataUrl) || data.qrDataUrl.length > 200000 ||
           typeof data.amount !== "string" || !/^\d+\.\d{6}$/.test(data.amount) || Number(data.amount) <= 0 ||
           !Number.isFinite(Date.parse(data.expiresAt)) || Date.parse(data.expiresAt) <= Date.now() ||
           tonConnectUI.wallet?.account.address !== buyer) throw Error("Invalid or expired invoice")
@@ -859,6 +861,22 @@ export function PremiumPage() {
     } catch (cause) {
       setCheckoutMessage(cause instanceof Error ? cause.message : t("Unable to create invoice", "无法创建付款订单"))
     } finally { setCheckoutBusy(false) }
+  }
+
+  async function checkStablePayment() {
+    if (!stableInvoice || checkoutBusy || !isWalletVerified) return
+    setCheckoutBusy(true)
+    try {
+      await ensureAnonymousSession()
+      const {data,error} = await anonymousSupabase.functions.invoke("verify-v4-premium-stablecoin-payment", {body:{invoice_id:stableInvoice.orderId,tx_hash:stableTxHash.trim()}})
+      if(error || data?.success !== true || data?.paymentVerified !== true) throw Error(t("Payment not confirmed. Check your transaction reference or contact support.", "付款尚未确认，请检查交易哈希或联系客服。"))
+      setStableInvoice(null)
+      setStableTxHash("")
+      stableRequest.current = null
+      setPaymentConfirmed(true)
+      setCheckoutMessage("")
+    } catch(cause) { setCheckoutMessage(cause instanceof Error ? cause.message : t("Verification unavailable", "暂无法核验")) }
+    finally {setCheckoutBusy(false)}
   }
 
   const secondsLeft = stableInvoice ? Math.max(0, Math.ceil((Date.parse(stableInvoice.expiresAt) - clock) / 1000)) : 0
@@ -951,6 +969,7 @@ export function PremiumPage() {
         <h2 className="text-center text-xl font-semibold">{t("Complete Payment", "完成付款")}</h2>
         <p className="text-center text-sm text-slate-300">{secondsLeft > 0 ? t("Waiting for payment confirmation", "等待付款确认") : t("Invoice expired. Do not send payment.", "订单已过期，请勿继续付款。")}</p>
         <p className="text-center font-mono text-lg">{Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2,"0")}</p>
+        {secondsLeft > 0 && <img src={stableInvoice.qrDataUrl} alt={t("Receiving address QR code", "收款地址二维码")} className="mx-auto h-56 w-56 rounded-lg bg-white p-1" />}
         <div className="space-y-2 rounded-xl bg-black/20 p-3">
           <p className="text-sm">{stableInvoice.currency} · {stableInvoice.network}</p>
           <p className="font-semibold">{stableInvoice.amount} {stableInvoice.currency}</p>
@@ -961,6 +980,11 @@ export function PremiumPage() {
           </div>}
         </div>
         <p className="text-xs text-amber-300">{t("Send the exact amount using only the displayed token and network. Do not pay after expiration. Keep your transaction reference.", "请仅使用所示币种和网络支付准确金额，过期后不要付款，请保留交易凭证。")}</p>
+        {!["TON","TRX"].includes(stableInvoice.network) && <div className="space-y-2">
+          <label htmlFor="premium-txhash" className="text-sm">{t("Transaction hash", "付款交易哈希")}</label>
+          <input id="premium-txhash" value={stableTxHash} onChange={e=>setStableTxHash(e.target.value)} maxLength={66} className="w-full rounded-lg bg-black/30 p-3 text-sm" placeholder="0x…" />
+          <button type="button" disabled={checkoutBusy || !isWalletVerified || !/^0x[0-9a-fA-F]{64}$/.test(stableTxHash.trim())} onClick={()=>void checkStablePayment()} className="w-full rounded-xl bg-[#248BDA] p-3 font-semibold disabled:opacity-50">{t("Check payment", "核实付款")}</button>
+        </div>}
         <p className="text-xs text-slate-400">{t("Invoice ID", "付款单号")}: {stableInvoice.orderId}</p>
         <Link to="/premium/history" className="block text-center text-sm text-sky-300">{t("View Order History", "查看历史订单")}</Link>
       </section>}

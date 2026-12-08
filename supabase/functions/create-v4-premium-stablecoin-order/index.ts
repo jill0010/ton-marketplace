@@ -1,3 +1,4 @@
+import QRCode from "npm:qrcode@1.5.4";
 import { findPremiumStablecoinRoute } from "../_shared/v4-premium-stablecoin-routes.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
@@ -78,7 +79,8 @@ Deno.serve(async (req: Request) => {
     const invoice=Array.isArray(data)?data[0]:data;
     if(!invoice || invoice.receiver!==route.receiver || invoice.currency!==route.currency || invoice.network!==route.network)
       return reply({success:false,error:"Invoice route mismatch"},503,origin);
-    return reply({success:true,orderId:invoice.id,currency:invoice.currency,network:invoice.network,
+    const qrDataUrl = await QRCode.toDataURL(invoice.receiver, { errorCorrectionLevel: "M", width: 256, margin: 4 });
+    return reply({success:true,qrDataUrl,orderId:invoice.id,currency:invoice.currency,network:invoice.network,
       paymentAddress:invoice.receiver,amount:invoice.amount_text,expiresAt:invoice.expires_at},200,origin);
   } catch {
     return reply({success:false,error:"Unable to create stablecoin invoice"},500,origin);
