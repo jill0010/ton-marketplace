@@ -1,6 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {Address} from "npm:@ton/core@0.63.1";
-import {AD_LANGUAGES,AD_PLACEMENTS,UUID,contentFields,amountNano,safeTarget} from "../_shared/v4-ads-policy.ts";
+import {AD_LANGUAGES,AD_PLACEMENTS,UUID,contentFields,amountNano,safeTarget,adsTransferText,verifyAdsTransfer,ADS_SIGN_DOMAIN} from "../_shared/v4-ads-policy.ts";
 const ADMIN_UID="0744f173-3f36-438f-b265-9cb3be95ad78";
 const origins=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
 function wallet(v:unknown){if(typeof v!=="string")throw Error("Invalid wallet");const a=Address.parse(v);if(a.workChain!==0)throw Error("Workchain zero required");return a.toRawString().toLowerCase();}
@@ -13,12 +13,13 @@ Deno.serve(async req=>{
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply(405,{success:false});
  try{
-  const raw=await req.text();if(raw.length>12000)return reply(413,{success:false});
+  const raw=await req.text();if(raw.length>120000)return reply(413,{success:false});
   const b=JSON.parse(raw);if(!b||typeof b!=="object"||Array.isArray(b))return reply(400,{success:false});
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret||Deno.env.get("V4_ADS_STAGED_ENABLED")!=="true")return reply(503,{success:false,error:"Ads not released"});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const fixedEnabled=Deno.env.get("V4_ADS_FIXED_ENABLED")==="true";
+  const transferEnabled=Deno.env.get("V4_ADS_TRANSFER_ENABLED")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN;
   // Public delivery is curated content plus paid, active fixed bookings.
   // CPC remains closed until trusted receipt verification is wired.
   if(b.action==="display"){
@@ -95,7 +96,7 @@ Deno.serve(async req=>{
     if(result.error||!result.data)throw Error("Booking snapshot unavailable");
     fixed=result.data;
    }
-   return reply(200,{success:true,wallet:owner,account:data,fixed,commercialBillingEnabled:fixed.enabled});
+   return reply(200,{success:true,wallet:owner,account:data,fixed,transferEnabled,commercialBillingEnabled:fixed.enabled});
   }
   if(b.action==="submit"){
    const f=contentFields(b);
@@ -103,6 +104,29 @@ Deno.serve(async req=>{
    const {data,error}=await db.rpc("ads_submit_campaign",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement}});
    if(error)throw Error("Application rejected");
    return reply(200,{success:true,id:data,status:"pending",commercialBillingEnabled:false});
+  }
+  if(b.action==="transfer-status"){
+   if(!uuid(b.request_id))return reply(400,{success:false});
+   const {data,error}=await db.from("ads_transfers").select("id").eq("id",b.request_id).eq("from_wallet",owner).eq("actor",actor).maybeSingle();
+   if(error)throw Error("Transfer status unavailable");
+   return reply(200,{success:true,completed:!!data});
+  }
+  if(b.action==="transfer-prepare"||b.action==="transfer-commit"){
+   if(!transferEnabled)return reply(503,{success:false,error:"Transfers not released"});
+   if(!uuid(b.request_id))return reply(400,{success:false});
+   const to=wallet(b.to),amount=amountNano(b.amount_nano);
+   const expires=b.action==="transfer-prepare"?Math.floor(Date.now()/1000)+180:b.expires;
+   const intent={id:String(b.request_id).toLowerCase(),actor,from:owner,to,amount,expires};
+   const text=adsTransferText(intent);
+   if(b.action==="transfer-prepare"){
+    const {data,error}=await db.rpc("ads_customer_snapshot",{p_wallet:owner});
+    if(error||!data||data.frozen||BigInt(data.paid_nano)<BigInt(amount))throw Error("Insufficient transferable credit");
+    return reply(200,{success:true,request_id:intent.id,to,amount_nano:amount,expires,text});
+   }
+   const digest=await verifyAdsTransfer(intent,b.proof,b.state_init);
+   const {data,error}=await db.rpc("ads_transfer_paid",{p_id:intent.id,p_from:owner,p_to:to,p_amount:amount,p_actor:actor,p_signature_digest:digest});
+   if(error||data!==true)throw Error("Transfer rejected");
+   return reply(200,{success:true,id:intent.id});
   }
   if(b.action==="book-fixed"){
    if(!fixedEnabled)return reply(503,{success:false,error:"Fixed ads not released"});

@@ -1,7 +1,8 @@
 import {useEffect,useState} from "react";
+import {useTonConnectUI} from "@tonconnect/ui-react";
 import {useLanguage} from "../lib/useLanguage";
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
-import {adLanguages,adsCall,ton,saveCsv,type Account,type FixedAds} from "../lib/ads";
+import {adLanguages,adsCall,ton,nano,saveCsv,type Account,type FixedAds} from "../lib/ads";
 import type {Language} from "../lib/language-context";
 const copy={
  en:["Ads Manager","Verify wallet","Paid balance","Gift balance","Coupon balance","Create campaign","Title","Description","HTTPS destination","Target languages","Pricing","Placement","Submit for review","My campaigns","Statistics (last 31 days)","Refresh","Export CSV","Payment and transfers not yet open. Approval does not start paid delivery.","No statistics collected yet","Pause","Ledger","All"],
@@ -13,15 +14,53 @@ const copy={
  es:["Gestión de anuncios","Verificar cartera","Saldo recargado","Saldo regalado","Cupones","Crear anuncio","Título","Descripción","Enlace HTTPS","Idiomas objetivo","Tarifa","Ubicación","Enviar a revisión","Mis anuncios","Estadísticas de 31 días","Actualizar","Exportar CSV","Recargas, transferencias y difusión de pago aún cerradas. Aprobar no inicia la difusión.","Sin estadísticas","Pausar","Historial","Todo"],
  ar:["إدارة الإعلانات","تحقق من المحفظة","الرصيد المدفوع","رصيد الهدايا","القسائم","إنشاء إعلان","العنوان","الوصف","رابط HTTPS","اللغات المستهدفة","التسعير","الموضع","إرسال للمراجعة","إعلاناتي","إحصاءات آخر 31 يوماً","تحديث","تصدير CSV","الشحن والتحويل والعرض المدفوع غير متاحة بعد. الموافقة لا تبدأ العرض.","لا توجد إحصاءات","إيقاف","السجل","الكل"]
 } satisfies Record<Language,string[]>;
+type TransferDraft={request_id:string;to:string;amount_nano:string;expires:number;text:string};
 const field="w-full rounded-lg border border-white/15 bg-[#151923] p-2 text-sm";
 export function AdsPage(){
  const {language,t}=useLanguage(),l=copy[language],w=useVerifiedTonWallet();
- const [data,setData]=useState<{wallet:string;account:Account;fixed?:FixedAds}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[rev,setRev]=useState(0);
+ const [tonConnectUI]=useTonConnectUI();
+ const [data,setData]=useState<{wallet:string;account:Account;fixed?:FixedAds;transferEnabled?:boolean}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(""),[rev,setRev]=useState(0);
  const [title,setTitle]=useState(""),[description,setDescription]=useState(""),[url,setUrl]=useState(""),[langs,setLangs]=useState<Language[]>([language]),[mode,setMode]=useState("cpc"),[placement,setPlacement]=useState("shared"),[filter,setFilter]=useState("all"),[device,setDevice]=useState("all"),[campaign,setCampaign]=useState("all");
  const identity=w.isWalletVerified?w.walletVerification?.address:null;
- useEffect(()=>{let active=true;setData(null);setError("");if(identity)void adsCall<{wallet:string;account:Account;fixed?:FixedAds}>({action:"snapshot",wallet:identity}).then(r=>{if(active)setData(r)}).catch(e=>{if(active)setError(String(e.message))});return()=>{active=false}},[identity,rev]);
+ useEffect(()=>{let active=true;setData(null);setError("");if(identity)void adsCall<{wallet:string;account:Account;fixed?:FixedAds;transferEnabled?:boolean}>({action:"snapshot",wallet:identity}).then(r=>{if(active)setData(r)}).catch(e=>{if(active)setError(String(e.message))});return()=>{active=false}},[identity,rev]);
  const account=identity&&data?.wallet===identity?data.account:null;
  const fixed=account?data?.fixed:undefined;
+ const transferEnabled=account&&data?.transferEnabled===true;
+ const [to,setTo]=useState(""),[transferAmount,setTransferAmount]=useState("");
+ const [signed,setSigned]=useState<{owner:string;draft:TransferDraft;proof:unknown;stateInit:string}|null>(null);
+ const [transferNotice,setTransferNotice]=useState("");
+ async function submitTransfer(){
+  if(!identity||!account||!transferEnabled||busy||account.frozen)return;
+  setBusy(true);setError("");setTransferNotice("");
+  try{
+   let entry=signed;
+   if(entry&&entry.owner!==identity)throw Error("Wallet changed");
+   if(!entry){
+    const amount=nano(transferAmount);
+    const draft=await adsCall<TransferDraft>({action:"transfer-prepare",wallet:identity,request_id:crypto.randomUUID(),to,amount_nano:amount});
+    const stateInit=tonConnectUI.wallet?.account.walletStateInit;
+    if(!stateInit||tonConnectUI.wallet?.account.address!==identity||tonConnectUI.wallet?.account.chain!=="-239")throw Error("Wallet changed");
+    if(!window.confirm(t("Transfer prepaid credit (not a blockchain payment): ","转移预存广告余额（非链上转账）：")+ton(draft.amount_nano)+" TON → "+draft.to))return;
+    const proof=await tonConnectUI.signData({type:"text",text:draft.text,network:"-239",from:identity});
+    if(tonConnectUI.wallet?.account.address!==identity||tonConnectUI.wallet?.account.chain!=="-239")throw Error("Wallet changed");
+    entry={owner:identity,draft,proof,stateInit};setSigned(entry);
+   }
+   const {draft,proof,stateInit}=entry;
+   await adsCall({action:"transfer-commit",wallet:identity,request_id:draft.request_id,to:draft.to,amount_nano:draft.amount_nano,expires:draft.expires,proof,state_init:stateInit});
+   setSigned(null);setTo("");setTransferAmount("");setTransferNotice(t("Transfer recorded.","余额已转移。"));setRev(x=>x+1);
+  }catch(e){setError(e instanceof Error?e.message:"Transfer not confirmed")}
+  finally{setBusy(false)}
+ }
+ async function checkTransfer(){
+  if(!identity||!signed||signed.owner!==identity||busy)return;
+  setBusy(true);setError("");
+  try{
+   const r=await adsCall<{completed:boolean}>({action:"transfer-status",wallet:identity,request_id:signed.draft.request_id});
+   if(r.completed){setSigned(null);setTo("");setTransferAmount("");setTransferNotice(t("Transfer recorded.","余额已转移。"))}
+   else setTransferNotice(t("No recorded transfer. Do not create another transfer while the signed request is unresolved.","未查到入账记录，请勿在签名请求未核对完毕时重复发起。"));
+   setRev(x=>x+1);
+  }catch(e){setError(e instanceof Error?e.message:"Status unavailable")}finally{setBusy(false)}
+ }
  const [days,setDays]=useState("1");
  const [pending,setPending]=useState<{wallet:string;campaign:string;days:number;amount:string;id:string}|null>(null);
  const duration=Number(days),validDays=/^[1-9][0-9]?$/.test(days)&&duration<=90;
@@ -39,10 +78,11 @@ export function AdsPage(){
  useEffect(()=>{if(pending&&fixed?.bookings.some(b=>b.id===pending.id))setPending(null)},[pending,fixed]);
  const act=async(b:Record<string,unknown>)=>{if(!identity||busy)return;setBusy(true);setError("");try{await adsCall({...b,wallet:identity});setRev(x=>x+1)}catch(e){setError(e instanceof Error?e.message:"Request failed")}finally{setBusy(false)}};
  const stats=account?.stats.filter(s=>(filter==="all"||s.language===filter)&&(device==="all"||s.device===device)&&(campaign==="all"||s.campaign_id===campaign))??[];
- return <div className="space-y-5"><h1 className="text-3xl font-semibold">{l[0]}</h1><p className="rounded-lg border border-white/10 p-3 text-sm text-zinc-400">{fixed?.enabled?t("Fixed bookings are available. Deposits, transfers and CPC are not released. Review alone does not start paid delivery.","固定广告位预订已开放。充值、转移和 CPC 尚未开放，审核通过不代表已开始付费投放。"):l[17]}</p>
+ return <div className="space-y-5"><h1 className="text-3xl font-semibold">{l[0]}</h1><p className="rounded-lg border border-white/10 p-3 text-sm text-zinc-400">{fixed?.enabled||transferEnabled?t("Only the enabled controls below are released. Deposits and CPC remain closed; review alone does not start paid delivery.","仅下方已启用的功能可用。充值与 CPC 尚未开放，审核通过不代表开始付费投放。"):l[17]}</p>
  {!identity?<button disabled={w.connecting||w.verifying} className="rounded-lg bg-sky-800 px-4 py-2" onClick={()=>void w.connectAndVerifyWallet()}>{l[1]}</button>:<div className="flex flex-wrap items-center gap-3"><span className="break-all text-xs text-zinc-400">{identity}</span><button className="rounded border px-3 py-2 text-sm" onClick={()=>setRev(x=>x+1)}>{l[15]}</button><button className="rounded border px-3 py-2 text-sm" onClick={()=>void w.connectAndVerifyWallet(true)}>{l[1]}</button></div>}
  {error&&<p role="alert" className="text-red-300">{error}</p>}
  {account&&<><div className="grid gap-3 sm:grid-cols-3">{[[l[2],account.paid_nano],[l[3],account.gift_nano],[l[4],account.coupon_nano]].map(([name,value])=><div key={name} className="rounded-xl border border-white/10 bg-[#151923] p-4"><p className="text-sm text-zinc-400">{name}</p><p className="mt-2 text-xl font-semibold">{ton(value)} TON</p></div>)}</div>
+ {transferEnabled&&<section className="space-y-2 rounded-xl border border-white/10 p-4"><h2 className="text-xl font-semibold">{t("Transfer prepaid credit","转移充值余额")}</h2><p className="text-xs text-zinc-400">{t("Only prepaid balance can be transferred. Gifts and coupons are excluded. No withdrawal or refund.","仅充值余额可转移，赠送余额及优惠券不可转移，不可提现或退款。")}</p><label className="block">{t("Recipient wallet","接收钱包")}<input className={field} value={to} disabled={busy||!!signed} onChange={e=>setTo(e.target.value)}/></label><label className="block">{t("Amount (TON)","金额（TON）")}<input className={field} value={transferAmount} inputMode="decimal" disabled={busy||!!signed} onChange={e=>setTransferAmount(e.target.value)}/></label><button disabled={busy||account.frozen||(!signed&&(!to.trim()||!transferAmount.trim()))||!!signed&&signed.owner!==identity} onClick={()=>void submitTransfer()} className="rounded border px-3 py-2 disabled:opacity-50">{signed?t("Retry same signed request","重试同一签名请求"):t("Review and sign","确认并签名")}</button>{signed&&<><button disabled={busy||signed.owner!==identity} onClick={()=>void checkTransfer()} className="ml-2 rounded border px-3 py-2">{t("Check status","核对状态")}</button><p className="break-all text-xs">{signed.draft.request_id}</p></>}{transferNotice&&<p role="status" className="text-sm">{transferNotice}</p>}</section>}
  <form className="space-y-3 rounded-xl border border-white/10 p-4" onSubmit={e=>{e.preventDefault();void act({action:"submit",title,description,target_url:url,languages:langs,mode,placement})}}><h2 className="text-xl font-semibold">{l[5]}</h2><label className="block text-sm">{l[6]}<input required maxLength={80} className={field} value={title} onChange={e=>setTitle(e.target.value)}/></label><label className="block text-sm">{l[7]}<textarea maxLength={180} className={field} value={description} onChange={e=>setDescription(e.target.value)}/></label><label className="block text-sm">{l[8]}<input required type="url" className={field} value={url} onChange={e=>setUrl(e.target.value)}/></label><fieldset><legend>{l[9]}</legend><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{adLanguages.map(([id,name])=><label key={id} className="text-sm"><input type="checkbox" checked={langs.includes(id)} onChange={e=>setLangs(old=>e.target.checked?[...old,id]:old.filter(x=>x!==id))}/> {name}</label>)}</div></fieldset><label className="block text-sm">{l[10]}<select className={field} value={mode} onChange={e=>{setMode(e.target.value);setPlacement(e.target.value==="fixed"?"L1":"shared")}}><option value="cpc">CPC</option><option value="fixed">Fixed</option></select></label><label className="block text-sm">{l[11]}<select className={field} value={placement} onChange={e=>setPlacement(e.target.value)}>{(mode==="fixed"?["L1","L2","L3","R1","R2","R3"]:["shared","L1","L2","L3","R1","R2","R3","mobile"]).map(x=><option key={x}>{x}</option>)}</select></label><button disabled={busy||account.frozen||langs.length===0} className="rounded-lg bg-sky-800 px-4 py-2 disabled:opacity-50">{l[12]}</button></form>
  {fixed?.enabled&&<section className="space-y-2 rounded-xl border border-white/10 p-4"><h2 className="text-xl font-semibold">{t("Fixed slot booking","固定广告位预订")}</h2><p>{ton(fixed.daily_nano)} TON / {t("day","天")}</p><label>{t("Days (1–90)","天数（1–90）")}<input type="number" min={1} max={90} className={field} value={days} disabled={busy||!!pending} onChange={e=>setDays(e.target.value)}/></label><p>{t("Total","合计")}: {ton(total)} TON</p><p className="text-xs text-zinc-400">{t("Payment consumes ad credit immediately. Delivery stops if the campaign is paused or the account is frozen.","预订立即扣除广告余额；广告暂停或账户冻结时停止展示。")}</p>{pending&&<p className="text-xs break-all">{t("Pending request","待核对请求")}: {pending.id}</p>}{account.campaigns.filter(c=>c.mode==="fixed"&&c.status==="approved").map(c=><button key={c.id} disabled={busy||!validDays||account.frozen||!!pending&&pending.campaign!==c.id} onClick={()=>void book(c.id)} className="block rounded border px-3 py-2 disabled:opacity-50">{t("Book","预订")} · {c.title} · {c.placement}</button>)}{fixed.bookings.map(b=><p key={b.id} className="text-sm break-words">{b.placement} · {ton(b.amount_nano)} TON · {new Date(b.starts_at).toLocaleString(language)} – {new Date(b.ends_at).toLocaleString(language)}</p>)}</section>}
  <section className="space-y-3"><h2 className="text-xl font-semibold">{l[13]}</h2>{account.campaigns.map(c=><article className="rounded border border-white/10 p-3" key={c.id}><p className="font-medium">{c.title}</p><p className="text-xs text-zinc-400">{c.mode} · {c.placement} · {c.languages.join(", ")} · {c.status}</p>{["pending","approved"].includes(c.status)&&<button disabled={busy} onClick={()=>void act({action:"pause",id:c.id})} className="mt-2 rounded border px-3 py-1 text-sm">{l[19]}</button>}</article>)}</section>
