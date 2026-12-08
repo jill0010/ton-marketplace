@@ -139,7 +139,7 @@ $$;
 revoke all on function public.ads_grant_credit(uuid,text,text,bigint,timestamptz,uuid,text), public.ads_customer_snapshot(text), public.ads_account_export(text,boolean) from public,anon,authenticated;
 grant execute on function public.ads_grant_credit(uuid,text,text,bigint,timestamptz,uuid,text), public.ads_customer_snapshot(text), public.ads_account_export(text,boolean) to service_role;
 create function public.ads_submit_campaign(p_wallet text,p_data jsonb)
-returns uuid language plpgsql security invoker set search_path='' as $
+returns uuid language plpgsql security invoker set search_path='' as $$
 declare v uuid;
 begin
  insert into public.ads_accounts(wallet_raw) values(p_wallet) on conflict do nothing;
@@ -149,9 +149,9 @@ begin
  insert into public.ads_campaigns(wallet_raw,title,description,target_url,languages,mode,placement)
  values(p_wallet,p_data->>'title',p_data->>'description',p_data->>'target_url',array(select jsonb_array_elements_text(p_data->'languages')),p_data->>'mode',p_data->>'placement') returning id into v;
  return v;
-end $;
+end $$;
 create function public.ads_save_official(p_actor uuid,p_id uuid,p_data jsonb)
-returns uuid language plpgsql security invoker set search_path='' as $
+returns uuid language plpgsql security invoker set search_path='' as $$
 declare v uuid;
 begin
  if p_id is null then
@@ -163,23 +163,23 @@ begin
  end if;
  insert into public.ads_admin_audit(actor,action,target,detail) values(p_actor,'official-save',v::text,p_data);
  return v;
-end $;
+end $$;
 create function public.ads_review_campaign(p_actor uuid,p_id uuid,p_status text)
-returns void language plpgsql security invoker set search_path='' as $
+returns void language plpgsql security invoker set search_path='' as $$
 begin
  if p_status not in ('approved','rejected','paused') then raise exception 'Invalid review'; end if;
  update public.ads_campaigns set status=p_status where id=p_id;
  if not found then raise exception 'Missing campaign'; end if;
  insert into public.ads_admin_audit(actor,action,target,detail) values(p_actor,'campaign-review',p_id::text,jsonb_build_object('status',p_status));
-end $;
+end $$;
 create function public.ads_freeze_account(p_actor uuid,p_wallet text,p_frozen boolean,p_reason text)
-returns void language plpgsql security invoker set search_path='' as $
+returns void language plpgsql security invoker set search_path='' as $$
 begin
  if p_reason is null or length(trim(p_reason)) not between 5 and 500 then raise exception 'Reason required'; end if;
  update public.ads_accounts set frozen=p_frozen where wallet_raw=p_wallet;
  if not found then raise exception 'Missing account'; end if;
  insert into public.ads_admin_audit(actor,action,target,detail) values(p_actor,'account-freeze',p_wallet,jsonb_build_object('frozen',p_frozen,'reason',p_reason));
-end $;
+end $$;
 revoke all on function public.ads_submit_campaign(text,jsonb),public.ads_save_official(uuid,uuid,jsonb),public.ads_review_campaign(uuid,uuid,text),public.ads_freeze_account(uuid,text,boolean,text) from public,anon,authenticated;
 grant execute on function public.ads_submit_campaign(text,jsonb),public.ads_save_official(uuid,uuid,jsonb),public.ads_review_campaign(uuid,uuid,text),public.ads_freeze_account(uuid,text,boolean,text) to service_role;
 commit;
