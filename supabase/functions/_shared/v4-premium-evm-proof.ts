@@ -35,3 +35,41 @@ export async function verifyEvmInvoice(i:Invoice,hash:string) {
  if(JSON.stringify(x)!==JSON.stringify(y))throw Error("RPC evidence mismatch");
  return x;
 }
+
+// Discover candidates only; each candidate must pass verifyEvmInvoice before promotion.
+// Scan a complete finalized time window in bounded chunks. No cursor advancement on failure.
+export async function discoverEvmInvoice(i:Invoice):Promise<string[]> {
+ const key=i.network.toUpperCase(),url=Deno.env.get("V4_PREMIUM_RPC_"+key);
+ if(!url||new URL(url).protocol!=="https:"||!CHAIN_IDS[i.network]||!ADDRESS.test(i.receiver)||!ADDRESS.test(i.token_identifier))throw Error("Discovery unavailable");
+ if(integer(await rpc(url,"eth_chainId",[]))!==BigInt(CHAIN_IDS[i.network]))throw Error("Wrong chain");
+ const final=await rpc(url,"eth_getBlockByNumber",["finalized",false]),head=integer(final.number);
+ const start=Math.ceil(Date.parse(i.created_at)/1000),end=Math.floor(Date.parse(i.expires_at)/1000);
+ if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end)throw Error("Invalid invoice window");
+ const stamp=async(n:bigint)=>Number(integer((await rpc(url,"eth_getBlockByNumber",["0x"+n.toString(16),false])).timestamp));
+ async function lowerBound(t:number) {
+  let lo=0n,hi=head+1n;
+  while(lo<hi){const mid=(lo+hi)/2n;if(await stamp(mid)<t)lo=mid+1n;else hi=mid}
+  return lo;
+ }
+ if(Number(integer(final.timestamp))<start)return [];
+ const [first,exclusive]=await Promise.all([lowerBound(start),lowerBound(end+1)]);
+ const last=exclusive-1n;
+ if(last<first)return [];
+ if(last-first>10000n)throw Error("Discovery window exceeds bounded scan");
+ const target="0x"+"0".repeat(24)+i.receiver.slice(2).toLowerCase();
+ const hashes=new Set<string>();
+ for(let from=first;from<=last;from+=500n){
+  const to=from+499n<last?from+499n:last;
+  const logs=await rpc(url,"eth_getLogs",[{fromBlock:"0x"+from.toString(16),toBlock:"0x"+to.toString(16),address:i.token_identifier,topics:[TRANSFER,null,target]}]);
+  if(!Array.isArray(logs)||logs.length>=1000)throw Error("Incomplete discovery response");
+  for(const l of logs){
+   if(l.removed!==true&&HASH.test(l.transactionHash)&&HASH.test(l.data)){
+    const value=integer(l.data),micros=BigInt(i.amount_micros);
+    // Filter by possible supported decimal scales; proof checks actual decimals.
+    if(Array.from({length:13},(_,k)=>micros*10n**BigInt(k)).includes(value))hashes.add(l.transactionHash.toLowerCase());
+   }
+  }
+ }
+ if(hashes.size>20)throw Error("Ambiguous discovery; manual review required");
+ return [...hashes];
+}
