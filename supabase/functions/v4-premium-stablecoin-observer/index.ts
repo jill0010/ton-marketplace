@@ -21,19 +21,27 @@ Deno.serve(async req=>{
   const i=Array.isArray(pending)?pending[0]:pending;
   let confirmed=false,scanError=false;
   if(i?.id){
+   let candidates:string[]=[],failure='scan_unresolved';
    try{
     const tron=i.network==="TRX",ton=i.network==="TON";
     if(Deno.env.get(ton?"V4_PREMIUM_TON_VERIFY_ENABLED":tron?"V4_PREMIUM_TRON_VERIFY_ENABLED":"V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")throw Error("Network observer disabled");
     const hashes=ton?await discoverTonInvoice(i):tron?await discoverTronInvoice(i):await discoverEvmInvoice(i);
+    candidates=hashes;
     const matches=[];
     // If a candidate cannot be resolved, retry rather than silently accepting a different one.
     for(const hash of hashes)matches.push(ton?await verifyTonInvoice(i,hash):tron?await verifyTronInvoice(i,hash):await verifyEvmInvoice(i,hash));
     if(matches.length===1){
+     failure='reconciliation_failed';
      const p=matches[0],{data,error}=await db.rpc(ton?"v4_promote_premium_ton_payment":tron?"v4_promote_premium_tron_payment":"v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:p.eventId,p_evidence:p});
      if(error||data!==i.id)throw Error("Reconciliation failed");
      confirmed=true;
-    }else if(matches.length>1){throw Error("Multiple candidate payments; review required")}
-   }catch{scanError=true}
+    }else if(matches.length>1){failure='multiple_candidates';throw Error("Multiple candidate payments; review required")}
+    else if(Date.parse(i.expires_at)<Date.now()-86400000){failure='expired_unresolved';throw Error("Expired invoice unresolved")}
+   }catch{
+    scanError=true;
+    const {error:diagnosticError}=await db.rpc("v4_record_premium_payment_exception",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_reason:failure,p_hashes:candidates.slice(0,20)});
+    if(diagnosticError)console.error("Unable to persist Premium scan diagnostic");
+   }
    await db.rpc("v4_finish_premium_evm_scan",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_failed:scanError});
   }
   // Independent retry of confirmed but unnotified orders.

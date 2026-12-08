@@ -58,6 +58,22 @@ Deno.serve(async (req: Request) => {
     let data: unknown;
     let error: { message: string } | null = null;
 
+    if(action==="list_review_queue"){
+      const [exceptions,refunds]=await Promise.all([
+       admin.from("v4_premium_payment_exceptions").select("invoice_id,reason,occurrences,candidate_hashes,last_seen_at,reviewed_at,review_note").order("last_seen_at",{ascending:false}).limit(100),
+       admin.from("v4_premium_refunds").select("order_id,network,original_sender,amount,state,reason,refund_tx,requested_at").order("requested_at",{ascending:false}).limit(200)
+      ]);
+      if(exceptions.error||refunds.error)return reply({success:false,error:"Review queue unavailable"},503,origin);
+      const ids=(exceptions.data??[]).map(x=>x.invoice_id);
+      const invoiceRows=ids.length?await admin.from("v4_premium_stablecoin_invoices").select("id,currency,network,recipient_username,amount_micros,receiver,expires_at").in("id",ids):{data:[],error:null};
+      if(invoiceRows.error)return reply({success:false,error:"Invoice details unavailable"},503,origin);
+      return reply({success:true,exceptions:exceptions.data??[],refunds:refunds.data??[],invoices:invoiceRows.data??[]},200,origin);
+    }
+    if(action==="review_exception"){
+      const note=typeof body.note==="string"?body.note.trim():"";
+      const {data,error}=await admin.rpc("v4_review_premium_payment_exception",{p_invoice_id:orderId,p_actor_id:ADMIN_UID,p_note:note});
+      return reply({success:!error&&data===true},!error&&data===true?200:409,origin);
+    }
     if (action === "confirm_gram_payment") {
       const paymentId = typeof body?.payment_id === "string" ? body.payment_id : "";
       if (!/^[0-9a-f-]{36}$/i.test(paymentId)) return reply({ success: false, error: "Invalid payment ID" }, 400, origin);

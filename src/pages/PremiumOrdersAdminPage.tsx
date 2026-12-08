@@ -55,6 +55,10 @@ export function PremiumOrdersAdminPage() {
   const [busyOrder, setBusyOrder] = useState("")
   const [error, setError] = useState("")
   const [message, setMessage] = useState("")
+  const [reviewQueue,setReviewQueue]=useState<{exceptions:{invoice_id:string;reason:string;occurrences:number;candidate_hashes:string[];reviewed_at:string|null;last_seen_at:string;review_note:string|null}[];refunds:{order_id:string;network:string;original_sender:string;amount:number|string;state:string;reason:string;refund_tx:string|null}[];invoices:{id:string;currency:string;network:string;recipient_username:string;amount_micros:number|string;receiver:string;expires_at:string}[]}>({exceptions:[],refunds:[],invoices:[]})
+  const [search,setSearch]=useState("")
+  const [statusFilter,setStatusFilter]=useState("all")
+  const [queueError,setQueueError]=useState("")
 
   const loadOrders = useCallback(async () => {
     setLoading(true)
@@ -72,6 +76,8 @@ export function PremiumOrdersAdminPage() {
       if (orderError) throw orderError
       const rows = (data ?? []) as PremiumOrder[]
       setOrders(rows)
+      const queue=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_review_queue",order_id:"00000000-0000-0000-0000-000000000000"}})
+      if(queue.error||queue.data?.success!==true){setQueueError("Review queue unavailable / 审核队列暂不可用");setReviewQueue({exceptions:[],refunds:[],invoices:[]})}else{setQueueError("");setReviewQueue(queue.data)}
       if (rows.length) {
         const { data: paymentRows, error: paymentError } = await supabase
           .from("premium_payments")
@@ -151,7 +157,7 @@ export function PremiumOrdersAdminPage() {
     try{
       const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action,order_id:order.id,refund_tx:tx?.trim()}})
       if(error||data?.success!==true)throw Error("Refund action failed")
-      window.location.reload()
+      await loadOrders()
     }catch(e){window.alert(e instanceof Error?e.message:String(e))}
     finally{setBusyOrder("")}
   }
@@ -188,6 +194,20 @@ export function PremiumOrdersAdminPage() {
     }
   }
 
+  async function reviewException(id:string){
+    const note=window.prompt(t("Record investigation note (does not confirm payment)","记录核查备注（不会确认到账）"))
+    if(!note?.trim()||busyOrder)return
+    setBusyOrder(id)
+    try{
+      const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"review_exception",order_id:id,note:note.trim()}})
+      if(error||data?.success!==true)throw Error("Review failed")
+      await loadOrders()
+    }catch(e){setError(e instanceof Error?e.message:String(e))}
+    finally{setBusyOrder("")}
+  }
+  const refundByOrder=new Map(reviewQueue.refunds.map(r=>[r.order_id,r]))
+  const invoiceById=new Map(reviewQueue.invoices.map(i=>[i.id,i]))
+  const filteredOrders=orders.filter(o=>(statusFilter==="all"||o.status===statusFilter)&&[o.order_no,o.recipient_username,o.buyer_wallet??"",o.payment_method].join(" ").toLowerCase().includes(search.trim().toLowerCase()))
   const paymentByOrder = new Map(payments.map((payment) => [payment.order_id, payment]))
 
   return (
@@ -209,12 +229,27 @@ export function PremiumOrdersAdminPage() {
       {loading && <p className="py-8 text-center text-sm text-zinc-400">{t("Loading orders…", "正在读取订单……")}</p>}
       {!loading && !error && orders.length === 0 && <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-10 text-center text-sm text-zinc-400">{t("No Premium orders yet.", "目前还没有 Premium 订单。")}</div>}
 
+      {queueError && <p role="alert" className="text-sm text-amber-300">{queueError}</p>}
+      <section className="space-y-3 rounded-xl border border-white/10 p-4">
+        <h2 className="font-semibold">{t("Payment investigation queue","异常付款核查队列")}</h2>
+        <p className="text-xs text-zinc-400">{t("Diagnostic only. Reviewing a case does not confirm payment or authorize refunds.","仅供核查；记录备注不会确认付款或授权退款。")}</p>
+        {reviewQueue.exceptions.map(x=>{const i=invoiceById.get(x.invoice_id);return <div key={x.invoice_id} className="space-y-1 border-t border-white/10 pt-3 text-sm">
+          <p>{x.reason} · {x.occurrences} · {dateLabel(x.last_seen_at)}</p><p className="break-all text-xs">{x.invoice_id} · {i?.currency} {i?.network} · @{i?.recipient_username}</p>
+          {i && <p className="break-all text-xs">{(Number(i.amount_micros)/1e6).toFixed(6)} · {i.receiver}</p>}
+          {x.candidate_hashes.map(h=><p key={h} className="break-all text-xs">{h}</p>)}
+          {x.review_note && <p className="text-xs">{x.review_note}</p>}
+          <button type="button" disabled={!!busyOrder} onClick={()=>void reviewException(x.invoice_id)} className="rounded-lg border border-white/20 px-3 py-1 text-xs">{t("Record review","记录核查")}</button>
+        </div>})}
+        {!reviewQueue.exceptions.length&&!queueError&&<p className="text-xs text-zinc-400">{t("No diagnostics","暂无核查记录")}</p>}
+      </section>
+      <div className="flex flex-wrap gap-2"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("Order, recipient, wallet or payment method","订单号、用户名、钱包或支付方式")} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/20 p-2 text-sm"/><select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="rounded-lg bg-zinc-900 p-2 text-sm">{["all","pending","payment_detected","paid","processing","completed","refund_requested","refund_pending","refunded","expired","exception"].map(s=><option key={s} value={s}>{s}</option>)}</select></div>
       <section className="space-y-4">
-        {orders.map((order) => {
+        {filteredOrders.map((order) => {
           const payment = paymentByOrder.get(order.id)
+          const refund=refundByOrder.get(order.id)
           const amount = order.payment_method === "GRAM"
             ? <span className="inline-flex items-center gap-1.5"><GramTokenMark className="h-4 w-4" />{Number(order.gram_amount).toFixed(2)} GRAM</span>
-            : Number(order.usd_amount ?? 0).toFixed(2) + " USDT"
+            : order.payment_method==="USDT_TRC20"?Number(order.usd_amount??0).toFixed(2)+" USDT":Number(order.gram_amount).toFixed(6)+" "+order.payment_method.split("_")[0]
           const canConfirm = order.status === "payment_detected" && payment?.chain_status === "confirmed"
           const canComplete = order.status === "paid" || order.status === "processing"
           const input = inputs[order.id] ?? { reference: "", note: "" }
@@ -236,6 +271,7 @@ export function PremiumOrdersAdminPage() {
                 <div><p className="text-xs text-zinc-500">{t("Expires", "过期时间")}</p><p className="mt-1 text-sm text-white">{dateLabel(order.expires_at)}</p></div>
               </div>
 
+              {refund && <div className="space-y-1 rounded-lg border border-amber-400/20 p-3 text-xs text-amber-200"><p>{t("Refund request","退款申请")} · {refund.state}</p><p>{t("Reason","原因")}：{refund.reason}</p><p className="break-all">{t("Original payment sender","原付款地址")}：{refund.original_sender}</p><p>{refund.amount} · {refund.network}</p>{refund.refund_tx&&<p className="break-all">{t("Manual refund reference","人工退款凭证")}：{refund.refund_tx}</p>}<p>{t("Confirm address ownership and actual transfer manually; exchange deposit addresses may require support.","退款前人工确认地址归属及实际转账；交易所代付地址须联系客服核实。")}</p></div>}
               {payment && (
                 <div className="space-y-2 border-t border-white/10 pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -243,7 +279,7 @@ export function PremiumOrdersAdminPage() {
                     <span className={payment.admin_confirmed ? "text-xs text-emerald-300" : "text-xs text-amber-300"}>{payment.admin_confirmed ? t("Admin confirmed", "管理员已确认") : t("Awaiting admin confirmation", "等待管理员确认")}</span>
                   </div>
                   <p className="break-all text-xs text-zinc-400">{t("Sender", "付款钱包")}：{payment.sender_wallet ?? "—"}</p>
-                  <p className="break-all text-xs text-zinc-400">{t("Transaction", "交易哈希")}：<a href={payment.network === "TON_MAINNET" ? "https://tonviewer.com/transaction/" + encodeURIComponent(payment.tx_hash) : "https://tronscan.org/#/transaction/" + encodeURIComponent(payment.tx_hash)} target="_blank" rel="noreferrer" className="text-sky-300 hover:underline">{payment.tx_hash}</a></p>
+                  <p className="break-all text-xs text-zinc-400">{t("Transaction", "交易哈希")}：<a href={payment.network === "TON_MAINNET" ? "https://tonviewer.com/transaction/" + encodeURIComponent(payment.tx_hash) : undefined} target="_blank" rel="noreferrer" className="text-sky-300 hover:underline">{payment.tx_hash}</a></p>
                   <p className="text-xs text-zinc-500">{t("Chain time", "链上时间")}：{dateLabel(payment.chain_timestamp)}</p>
                 </div>
               )}
