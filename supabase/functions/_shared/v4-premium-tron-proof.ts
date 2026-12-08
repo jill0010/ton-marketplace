@@ -17,12 +17,15 @@ async function addressHex(address:string){
 }
 type Invoice={network:string;currency:string;receiver:string;token_identifier:string;amount_micros:string|number;created_at:string;expires_at:string};
 export function tronProviders(){
- const a=Deno.env.get("V4_PREMIUM_TRON_RPC"),b=Deno.env.get("V4_PREMIUM_TRON_RPC_SECONDARY"),genesis=Deno.env.get("V4_PREMIUM_TRON_GENESIS_ID")?.toLowerCase();
+ const a=Deno.env.get("V4_PREMIUM_TRON_RPC")??"https://tron-solidity-rpc.publicnode.com",b=Deno.env.get("V4_PREMIUM_TRON_RPC_SECONDARY")??"https://api.trongrid.io",genesis=Deno.env.get("V4_PREMIUM_TRON_GENESIS_ID")?.toLowerCase();
  if(!a||!b||!genesis||!HASH.test(genesis)||new URL(a).protocol!=="https:"||new URL(b).protocol!=="https:"||new URL(a).hostname===new URL(b).hostname)throw Error("TRON independent mainnet nodes not configured");
  return {a,b,genesis};
 }
 async function rpc(base:string,path:string,body:unknown){
- const response=await fetch(base.replace(/\/$/,"")+"/walletsolidity/"+path,{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
+ const headers:Record<string,string>={"content-type":"application/json"};
+ const key=Deno.env.get("V4_PREMIUM_TRON_FREE_KEY");
+ if(key&&new URL(base).hostname==="api.trongrid.io")headers["TRON-PRO-API-KEY"]=key;
+ const response=await fetch(base.replace(/\/$/,"")+"/walletsolidity/"+path,{method:"POST",redirect:"error",headers,body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
  if(!response.ok)throw Error("TRON node unavailable");return await response.json();
 }
 async function inspect(url:string,genesis:string,i:Invoice,hash:string,receiver:string,token:string){
@@ -58,7 +61,7 @@ export async function discoverTronInvoice(i:Invoice):Promise<string[]>{
   const url=new URL("/v1/accounts/"+i.receiver+"/transactions/trc20",root);
   url.search=new URLSearchParams({only_confirmed:"true",only_to:"true",contract_address:USDT,min_timestamp:String(min),max_timestamp:String(max),limit:"200",order_by:"block_timestamp,asc",...(cursor?{fingerprint:cursor}:{})}).toString();
   const headers:Record<string,string>={accept:"application/json"};
-  const key=Deno.env.get("V4_PREMIUM_TRON_INDEXER_KEY");if(key)headers["TRON-PRO-API-KEY"]=key;
+  const key=Deno.env.get("V4_PREMIUM_TRON_INDEXER_KEY")??(root.hostname==="api.trongrid.io"?Deno.env.get("V4_PREMIUM_TRON_FREE_KEY"):undefined);if(key)headers["TRON-PRO-API-KEY"]=key;
   const r=await fetch(url,{headers,redirect:"error",signal:AbortSignal.timeout(8000)});
   if(!r.ok)throw Error("TRON discovery unavailable");
   const body=await r.json();

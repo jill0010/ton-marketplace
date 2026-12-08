@@ -9,7 +9,7 @@ function hash(x:unknown){if(typeof x!=="string")throw Error("Invalid hash");if(H
 type Invoice={network:string;currency:string;receiver:string;token_identifier:string;amount_micros:string|number;created_at:string;expires_at:string};
 type Provider={v2:string;v3:string;key?:string};
 export function tonProviders():Provider[]{
- const out=["PRIMARY","SECONDARY"].map(s=>({v2:Deno.env.get("V4_PREMIUM_TON_V2_"+s)??"",v3:Deno.env.get("V4_PREMIUM_TON_V3_"+s)??"",key:Deno.env.get("V4_PREMIUM_TON_KEY_"+s)}));
+ const out=["PRIMARY","SECONDARY"].map(s=>({v2:Deno.env.get("V4_PREMIUM_TON_V2_"+s)??(s==="PRIMARY"?"https://toncenter.com/api/v2":""),v3:Deno.env.get("V4_PREMIUM_TON_V3_"+s)??(s==="PRIMARY"?"https://toncenter.com/api/v3":""),key:Deno.env.get("V4_PREMIUM_TON_KEY_"+s)??(s==="PRIMARY"?Deno.env.get("TONCENTER_API_KEY"):undefined)}));
  for(const p of out)for(const u of [p.v2,p.v3]){const n=new URL(u);if(n.protocol!=="https:"||n.username||n.password||n.search||n.hash)throw Error("Invalid TON provider")}
  if(new URL(out[0].v2).hostname===new URL(out[1].v2).hostname||new URL(out[0].v3).hostname===new URL(out[1].v3).hostname)throw Error("Independent TON providers required");
  return out;

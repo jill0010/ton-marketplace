@@ -21,11 +21,16 @@ Deno.serve(async req=>{
   const i=Array.isArray(pending)?pending[0]:pending;
   let confirmed=false,scanError=false;
   if(i?.id){
-   let candidates:string[]=[],failure='scan_unresolved';
+   let candidates:string[]=[],failure='scan_unresolved',nextBlock:string|null=null,complete=false;
    try{
     const tron=i.network==="TRX",ton=i.network==="TON";
     if(Deno.env.get(ton?"V4_PREMIUM_TON_VERIFY_ENABLED":tron?"V4_PREMIUM_TRON_VERIFY_ENABLED":"V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")throw Error("Network observer disabled");
-    const hashes=ton?await discoverTonInvoice(i):tron?await discoverTronInvoice(i):await discoverEvmInvoice(i);
+    let hashes:string[];
+    if(ton||tron) hashes=ton?await discoverTonInvoice(i):await discoverTronInvoice(i);
+    else {
+     const progress=i.scan_complete===true?{hashes:[],nextBlock:i.next_scan_block??null,complete:true}:await discoverEvmInvoice(i,i.next_scan_block??null);
+     hashes=progress.hashes;nextBlock=progress.nextBlock;complete=progress.complete;
+    }
     candidates=hashes;
     const matches=[];
     // If a candidate cannot be resolved, retry rather than silently accepting a different one.
@@ -36,13 +41,14 @@ Deno.serve(async req=>{
      if(error||data!==i.id)throw Error("Reconciliation failed");
      confirmed=true;
     }else if(matches.length>1){failure='multiple_candidates';throw Error("Multiple candidate payments; review required")}
-    else if(Date.parse(i.expires_at)<Date.now()-86400000){failure='expired_unresolved';throw Error("Expired invoice unresolved")}
+    else if(Date.parse(i.expires_at)<Date.now()-86400000){failure="expired_unresolved";const {error}=await db.rpc("v4_record_premium_payment_exception",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_reason:failure,p_hashes:[]});if(error)throw Error("Diagnostic unavailable")}
    }catch{
     scanError=true;
     const {error:diagnosticError}=await db.rpc("v4_record_premium_payment_exception",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_reason:failure,p_hashes:candidates.slice(0,20)});
     if(diagnosticError)console.error("Unable to persist Premium scan diagnostic");
    }
-   await db.rpc("v4_finish_premium_evm_scan",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_failed:scanError});
+   const {data:finished,error:finishError}=await db.rpc("v4_finish_premium_free_scan",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_failed:scanError,p_next_block:!scanError&&!candidates.length?nextBlock:null,p_complete:!scanError&&!candidates.length&&complete});
+   if(finishError||finished!==true)scanError=true;
   }
   // Independent retry of confirmed but unnotified orders.
   const {data:notifications}=await db.rpc("v4_pending_premium_paid_notifications");
