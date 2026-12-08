@@ -62,6 +62,11 @@ Deno.serve(async (req: Request) => {
     let data: unknown;
     let error: { message: string } | null = null;
 
+    if(action==="fulfillment_snapshot"){
+      if(!Array.isArray(body.order_ids)||body.order_ids.length>200||body.order_ids.some((id:unknown)=>typeof id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))return reply({success:false,error:"Invalid order page"},400,origin);
+      const {data,error}=await admin.rpc("v4_admin_premium_fulfillment_snapshot",{p_actor_id:ADMIN_UID,p_order_ids:body.order_ids});
+      return reply(error||!data?{success:false,error:"Fulfillment snapshot unavailable"}:{success:true,...data},error||!data?503:200,origin);
+    }
     if(action==="list_unmatched"){
       const {data,error}=await admin.from("v4_premium_unmatched_claims").select("id,invoice_id,tx_hash,claimed_amount_micros,state,created_at").order("created_at",{ascending:false}).limit(100);
       return reply(error?{success:false}:{success:true,claims:data??[]},error?503:200,origin);
@@ -123,6 +128,9 @@ Deno.serve(async (req: Request) => {
         const result=await admin.rpc("v4_admin_premium_refund",{p_order_id:orderId,p_actor_id:ADMIN_UID,p_action:action,p_tx:tx});
         data=result.data;error=result.error;
       }
+    } else if (action === "start_delivery") {
+      const result=await admin.rpc("v4_admin_start_premium_delivery",{p_order_id:orderId,p_actor_id:ADMIN_UID});
+      data=result.data;error=result.error;
     } else if (action === "complete_delivery") {
       const reference = typeof body?.delivery_reference === "string" ? body.delivery_reference.trim() : "";
       const note = typeof body?.note === "string" ? body.note.trim() : "";
