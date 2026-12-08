@@ -48,9 +48,30 @@ export const V4_ORDER_PINS=Object.freeze({
  owner:v4.buyer,verifier:"0:391cc11b587004e69f010ddbbc7118e03b4758b6a88838852d397a45ee92c715",fundingSource:v4.coordinator,
  publicKeys:Object.freeze([91583129736447748137358088811709055138823580345195037503481727538127505440433n,86538561694385596698203718321630176019928528025319316782943817652228733931955n,21426681939528249340441595822601297168026381293261918731440585434661929731111n].map(n=>n.toString(16).padStart(64,"0")))
 });
+// The unified V4 deployment is a THIRD instance, not the legacy V4 order.
+const unified=JSON.parse(readFileSync(new URL("../experiments/single-approval/unified-testnet-order-1-refund-observation.json",import.meta.url),"utf8"));
+const uMc=unified.masterchainCandidates[0],uC5=Buffer.from(unified.c5Base64,"base64");
+if(unified.networkGlobalId!==-3||unified.orderId!=="1"||unified.maySign!==false||unified.mayBroadcast!==false||
+ unified.masterchainFinalityVerified!==false||unified.currentVaultProofVerified!==false||
+ unified.dispatch.account!==unified.vault||unified.receipt.account!==unified.buyer||
+ digest(uC5)!==unified.c5Sha256||
+ Cell.fromBoc(Buffer.from(unified.receiptBodyBocHex,"hex"))[0].hash().toString("hex")!==unified.receiptBodyHash)
+ throw Error("Invalid unified V4 refund observation");
+export const UNIFIED_V4_ORDER=Object.freeze({
+ schemaVersion:2,networkGlobalId:-3,marketplace:unified.marketplace,vault:unified.vault,buyer:unified.buyer,
+ orderId:unified.orderId,principal:unified.principal,operationId:unified.operationId,queryId:unified.queryId,epoch:unified.epoch,
+ minMasterchainSeqno:uMc.seqno,dispatchTemplateHash:unified.dispatchTemplateHash,dispatchTransactionHash:unified.dispatch.hash,
+ dispatchMessageHash:unified.messageHash,receiptTransactionHash:unified.receipt.hash,receiptMessageHash:unified.receiptBodyHash
+});
+export const UNIFIED_V4_ORDER_PINS=Object.freeze({
+ order:UNIFIED_V4_ORDER,mc:Object.freeze({masterchainSeqno:uMc.seqno,masterchainRootHash:uMc.rootHash,masterchainFileHash:uMc.fileHash,shardBlock:unified.shardBlock}),
+ dispatchLt:unified.dispatch.lt,receiptLt:unified.receipt.lt,c5Sha:unified.c5Sha256,c5Base64:unified.c5Base64,
+ owner:unified.owner,verifier:unified.verifier,fundingSource:unified.fundingSource,publicKeys:V4_ORDER_PINS.publicKeys
+});
 function orderPins(version){
  if(version==="v3")return {order:CURRENT_ORDER,mc:MC,dispatchLt:"113852492000025",receiptLt:"113852492000027",c5Sha:C5_SHA256};
  if(version==="v4")return V4_ORDER_PINS;
+ if(version==="unified-v4")return UNIFIED_V4_ORDER_PINS;
  throw Error("Unsupported TESTNET order version");
 }
 const allowed=/^0:[0-9a-f]{64}$/;
@@ -66,7 +87,7 @@ export function readCurrentOrderEnrollment(manifest,{version="v3"}={}) {
      !allowed.test(r.policy.owner??"")||!allowed.test(r.policy.verifier??"")||
      !allowed.test(r.policy.fundingSource??"")||
      !/^[0-9a-f]{64}$/.test(r.expectedCodeHash??"")||
-     (version==="v4"&&[ "owner","verifier","fundingSource"].some(k=>r.policy[k]!==pins[k])))
+     (version!=="v3"&&[ "owner","verifier","fundingSource"].some(k=>r.policy[k]!==pins[k])))
    throw Error("Current deployment role pins mismatch: "+i);
   const file=k=>{
    if(typeof r[k]!=="string"||!r[k].startsWith("/"))

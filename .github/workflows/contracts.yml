@@ -371,6 +371,13 @@ jobs:
           cat manifest-1.txt
           { echo '## Unified V4 Testnet topology (offline only)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120802'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify isolated historical and unified V4 Testnet settlement identities
+        if: github.ref == 'refs/heads/feature/v4-unified'
+        run: |
+          node --check scripts/s08-f03-current-order-vps-stage.mjs
+          node --check scripts/v3-testnet-stage-settlement.mjs
+          node --test scripts/s08-f03-current-order-build-bundles.test.mjs scripts/v3-testnet-settlement-task-inbox.test.mjs scripts/v3-testnet-settlement-submission-gate.test.mjs
+
       - name: Compile unified V4 Testnet deployment and binding scripts without wallet
         if: github.ref == 'refs/heads/feature/v4-unified'
         run: |

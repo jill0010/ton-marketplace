@@ -3,7 +3,7 @@
 import {readFileSync,writeFileSync,mkdirSync,renameSync,existsSync,copyFileSync,constants,lstatSync,chownSync,chmodSync,unlinkSync} from "node:fs";
 import {join,dirname} from "node:path";
 import {hasOrderLock} from "./v3-testnet-order-identity.mjs";
-import {V4_ORDER_PINS} from "./s08-f03-current-order-build-bundles.mjs";
+import {V4_ORDER_PINS,UNIFIED_V4_ORDER_PINS} from "./s08-f03-current-order-build-bundles.mjs";
 import {execFileSync} from "node:child_process";
 import {prepareTestnetReviewTask,deriveTestnetReviewCandidate} from "./v3-testnet-settlement-task-generator.mjs";
 import {verifyLocalAutomaticReview} from "./v3-testnet-auto-approval-policy.mjs";
@@ -80,8 +80,9 @@ const migration=worker.marketplace!==expected.marketplace||
  (previous&&previous.vault!==expected.vault);
 const targetMarketplace="0:29483b2bd26e796936c64d1583acdc91a36f308095c8474ceb7f0b4cdfb6693e";
 const targetVault="0:8f84f1bd8bb6479017d1fd8a759124424d14612e3cb0daacbc1ec82909d9f2be";
-const v4Migration=process.argv[3]==="--migrate-v4-testnet";
-if(v4Migration&&Object.keys(V4_ORDER_PINS.order).some(k=>expected[k]!==V4_ORDER_PINS.order[k]))
+const v4Migration=process.argv[3]==="--migrate-v4-testnet"||process.argv[3]==="--migrate-unified-v4-testnet";
+const migrationPins=process.argv[3]==="--migrate-unified-v4-testnet"?UNIFIED_V4_ORDER_PINS:V4_ORDER_PINS;
+if(v4Migration&&Object.keys(migrationPins.order).some(k=>expected[k]!==migrationPins.order[k]))
  throw Error("V4 migration must pin the exact existing TESTNET order");
 if(migration){
  if(!(v4Migration||(process.argv[3]==="--migrate-current-testnet"&&

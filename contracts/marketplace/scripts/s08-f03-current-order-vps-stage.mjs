@@ -13,7 +13,7 @@ import {fetchCurrentTestnetVaultProof,fetchHistoricalTestnetBlock}
  from "./v3-testnet-live-proof-acquire.mjs";
 import {assertTestnetVaultCodeMatchesTestedBuild,TESTED_VAULT_CODE_HASH}
  from "./v3-testnet-vault-code-parity.mjs";
-import {CURRENT_ORDER,V4_ORDER_PINS,writeCurrentOrderBundles}
+import {CURRENT_ORDER,V4_ORDER_PINS,UNIFIED_V4_ORDER_PINS,writeCurrentOrderBundles}
  from "./s08-f03-current-order-build-bundles.mjs";
 import {verifySingleVpsConfiguration} from "./verify-v3-testnet-single-vps.mjs";
 import {hasOrderLock} from "./v3-testnet-order-identity.mjs";
@@ -29,6 +29,7 @@ const sha=b=>createHash("sha256").update(b).digest("hex");
 function selectVersion(version){
  if(version==="v3")return {order:CURRENT_ORDER,shard:CURRENT_SHARD,c5:Buffer.from(C5_BASE64,"base64"),c5Sha:C5_SHA,verifier:VERIFIER,prefix:"current-order1-"};
  if(version==="v4")return {...V4_ORDER_PINS,shard:V4_ORDER_PINS.mc.shardBlock,c5:readFileSync(new URL("../evidence/s08-f03-order1/verified-c5.boc",import.meta.url)),prefix:"v4-order1-"};
+ if(version==="unified-v4")return {...UNIFIED_V4_ORDER_PINS,shard:UNIFIED_V4_ORDER_PINS.mc.shardBlock,c5:Buffer.from(UNIFIED_V4_ORDER_PINS.c5Base64,"base64"),prefix:"unified-v4-order1-"};
  throw Error("Unsupported TESTNET order version");
 }
 export function readCurrentVaultEnrollmentIdentity(raw,{version="v3"}={}){
@@ -59,7 +60,7 @@ export function readCurrentVaultEnrollmentIdentity(raw,{version="v3"}={}){
  const paymentHash=order.loadUintBig(256);order.endParse();identity.endParse();
  if(marketplace!==CURRENT_ORDER.marketplace||globalId!==-3||
     verifier!==pins.verifier||buyer!==CURRENT_ORDER.buyer||
-    (version==="v4"&&(owner!==pins.owner||fundingSource!==pins.fundingSource))||
+    (version!=="v3"&&(owner!==pins.owner||fundingSource!==pins.fundingSource))||
     orderId!==CURRENT_ORDER.orderId||paymentHash===0n)
   throw Error("Current Vault deployment identity differs from pinned S08 order");
  const balances=d.loadRef().beginParse();
@@ -146,7 +147,7 @@ export async function prepareCurrentOrderVps({fetcher=fetch,activate=false,versi
   throw Error("Root Debian x64 TESTNET evidence staging required");
  // Check enrolled local keys against the exact V4 deployment public keys.
  // No private key material is logged or transferred.
- if(version==="v4"){
+ if(version!=="v3"){
   const keys=JSON.parse(readFileSync("/etc/ton-v3-testnet-relay/public-keys.json","utf8"));
   if(JSON.stringify(keys)!==JSON.stringify(pins.publicKeys))throw Error("V4 deployed verifier keys do not match local Testnet relay");
   const preflight=verifySingleVpsConfiguration();
@@ -201,7 +202,7 @@ export async function prepareCurrentOrderVps({fetcher=fetch,activate=false,versi
   writeFileSync(bundlePath,JSON.stringify(bundle)+"\n",{mode:0o600});
   const stage=execFileSync(process.execPath,[
    resolve(dirname(new URL(import.meta.url).pathname),"v3-testnet-stage-settlement.mjs"),
-   bundlePath,version==="v4"?"--migrate-v4-testnet":"--migrate-current-testnet"
+   bundlePath,version==="unified-v4"?"--migrate-unified-v4-testnet":version==="v4"?"--migrate-v4-testnet":"--migrate-current-testnet"
   ],{encoding:"utf8",timeout:1200000,maxBuffer:32768,
      stdio:["ignore","pipe","pipe"]});
   const applied=JSON.parse(stage.trim().split("\n").at(-1));
@@ -219,7 +220,7 @@ export async function prepareCurrentOrderVps({fetcher=fetch,activate=false,versi
 }
 if(process.argv[1]&&resolve(process.argv[1])===new URL(import.meta.url).pathname){
  const args=process.argv.slice(2);
- if(new Set(args).size!==args.length||args.some(a=>!["--activate-testnet","--v4"].includes(a)))
-  throw Error("Usage: node s08-f03-current-order-vps-stage.mjs [--v4] [--activate-testnet]");
- console.log(JSON.stringify(await prepareCurrentOrderVps({version:args.includes("--v4")?"v4":"v3",activate:args.includes("--activate-testnet")})));
+ if(new Set(args).size!==args.length||args.some(a=>!["--activate-testnet","--v4","--unified-v4"].includes(a))||(args.includes("--v4")&&args.includes("--unified-v4")))
+  throw Error("Usage: node s08-f03-current-order-vps-stage.mjs [--v4 | --unified-v4] [--activate-testnet]");
+ console.log(JSON.stringify(await prepareCurrentOrderVps({version:args.includes("--unified-v4")?"unified-v4":args.includes("--v4")?"v4":"v3",activate:args.includes("--activate-testnet")})));
 }
