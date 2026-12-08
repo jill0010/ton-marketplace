@@ -39,6 +39,9 @@ const STATUS_LABELS: Record<string, [string, string]> = {
   expired: ["Expired", "已过期"],
   cancelled: ["Cancelled", "已取消"],
   exception: ["Requires support", "需要联系客服"],
+  refund_requested: ["Refund requested", "退款审核中"],
+  refund_pending: ["Refund approved", "等待人工退款"],
+  refunded: ["Manual refund recorded", "已记录人工退款"],
 }
 
 function formatDate(value: string | null, language: string) {
@@ -53,7 +56,7 @@ function formatDate(value: string | null, language: string) {
 
 export function PremiumHistoryPage() {
   const { t, language } = useLanguage()
-  const walletAddress = useTonAddress()
+  const walletAddress = useTonAddress(false)
   const [orders, setOrders] = useState<PremiumOrder[]>([])
   const [payments, setPayments] = useState<PremiumPayment[]>([])
   const [loading, setLoading] = useState(true)
@@ -69,30 +72,16 @@ export function PremiumHistoryPage() {
       setError("")
       return
     }
+    setOrders([])
+    setPayments([])
     setLoading(true)
     setError("")
     try {
       await ensureAnonymousSession()
-      const { data, error: ordersError } = await anonymousSupabase
-        .from("premium_orders")
-        .select("id, order_no, recipient_username, plan_name, usd_amount, gram_amount, gram_usd_rate, payment_method, status, created_at, expires_at, paid_at, completed_at")
-        .order("created_at", { ascending: false })
-        .limit(100)
-
-      if (ordersError) throw ordersError
-      const rows = (data ?? []) as PremiumOrder[]
-      setOrders(rows)
-
-      if (rows.length) {
-        const { data: paymentRows, error: paymentsError } = await anonymousSupabase
-          .from("premium_payments")
-          .select("order_id, network, tx_hash, chain_status, admin_confirmed")
-          .in("order_id", rows.map((order) => order.id))
-        if (paymentsError) throw paymentsError
-        setPayments((paymentRows ?? []) as PremiumPayment[])
-      } else {
-        setPayments([])
-      }
+      const {data,error:historyError}=await anonymousSupabase.functions.invoke("v4-premium-customer-orders",{body:{action:"history",wallet:walletAddress}})
+      if(historyError||data?.success!==true)throw Error(t("Verify your connected wallet on the Premium page before viewing history.","请先在会员页面验证当前钱包，再查看历史订单。"))
+      setOrders((data.orders??[]) as PremiumOrder[])
+      setPayments((data.payments??[]) as PremiumPayment[])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Unable to load transaction history.", "暂时无法读取交易记录。"))
     } finally {
@@ -141,6 +130,19 @@ export function PremiumHistoryPage() {
     }
   }
 
+  async function requestRefund(order:PremiumOrder) {
+    const reason=window.prompt(t("Reason for refund (before delivery)","请输入退款原因（仅限交付前）"))
+    if(!reason?.trim()||checkingOrderId)return
+    setCheckingOrderId(order.id)
+    try{
+      await ensureAnonymousSession()
+      const {data,error}=await anonymousSupabase.functions.invoke("v4-premium-customer-orders",{body:{action:"request_refund",wallet:walletAddress,order_id:order.id,reason:reason.trim()}})
+      if(error||data?.success!==true)throw Error(t("Refund request unavailable","退款申请未成功"))
+      setActionMessage(t("Refund requested. Please wait for administrator review.","已申请退款，请等待管理员审核。"))
+      await loadHistory()
+    }catch(e){setActionMessage(e instanceof Error?e.message:String(e))}
+    finally{setCheckingOrderId("")}
+  }
   const paymentByOrder = new Map(payments.map((payment) => [payment.order_id, payment]))
 
   return (
@@ -225,7 +227,7 @@ export function PremiumHistoryPage() {
                 <div className="grid grid-cols-2 gap-3 border-t border-white/10 pt-3 sm:grid-cols-3">
                   <div>
                     <p className="text-xs text-zinc-500">{t("Amount", "金额")}</p>
-                    <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-white">{order.payment_method === "GRAM" ? <><GramTokenMark className="h-4 w-4" />{Number(order.gram_amount).toFixed(2)} GRAM</> : `${Number(order.usd_amount).toFixed(2)} USDT`}</p>
+                    <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold text-white">{order.payment_method === "GRAM" ? <><GramTokenMark className="h-4 w-4" />{Number(order.gram_amount).toFixed(2)} GRAM</> : order.payment_method === "USDT_TRC20" ? `${Number(order.usd_amount).toFixed(2)} USDT` : `${Number(order.gram_amount).toFixed(6)} ${order.payment_method.split("_")[0]}`}</p>
                   </div>
                   <div>
                     <p className="text-xs text-zinc-500">{t("Payment method", "支付方式")}</p>
@@ -239,7 +241,7 @@ export function PremiumHistoryPage() {
                 {payment && (
                   <div className="space-y-1 border-t border-white/10 pt-3">
                     <p className="text-xs text-zinc-500">{t("Transaction ID", "交易哈希（TxID）")}</p>
-                    <a href={`https://tonviewer.com/transaction/${encodeURIComponent(payment.tx_hash)}`} target="_blank" rel="noreferrer" className="block break-all text-xs text-sky-300 hover:underline">
+                    <a href={payment.network === "TON_MAINNET" ? `https://tonviewer.com/transaction/${encodeURIComponent(payment.tx_hash)}` : undefined} target="_blank" rel="noreferrer" className="block break-all text-xs text-sky-300 hover:underline">
                       {payment.tx_hash}
                     </a>
                     <p className="text-xs text-zinc-500">
@@ -260,6 +262,7 @@ export function PremiumHistoryPage() {
                         : t("Check on-chain payment", "核实链上付款")}
                     </button>
                   )}
+                {payment?.chain_status==="confirmed" && ["payment_detected","paid","processing"].includes(order.status) && <button type="button" disabled={!!checkingOrderId} onClick={()=>void requestRefund(order)} className="rounded-full border border-amber-400/30 px-4 py-2 text-xs text-amber-200">{t("Request refund","申请退款")}</button>}
                 {order.completed_at && (
                   <p className="text-xs text-emerald-300">{t("Completed", "完成时间")}：{formatDate(order.completed_at, language)}</p>
                 )}

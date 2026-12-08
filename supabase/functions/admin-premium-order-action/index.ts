@@ -68,6 +68,10 @@ Deno.serve(async (req: Request) => {
       });
       data = result.data;
       error = result.error;
+    } else if (["approve_refund","reject_refund","record_manual_refund"].includes(action)) {
+      const tx=typeof body?.refund_tx==="string"?body.refund_tx.trim().toLowerCase():null;
+      const result=await admin.rpc("v4_admin_premium_refund",{p_order_id:orderId,p_actor_id:ADMIN_UID,p_action:action,p_tx:tx});
+      data=result.data;error=result.error;
     } else if (action === "complete_delivery") {
       const reference = typeof body?.delivery_reference === "string" ? body.delivery_reference.trim() : "";
       const note = typeof body?.note === "string" ? body.note.trim() : "";

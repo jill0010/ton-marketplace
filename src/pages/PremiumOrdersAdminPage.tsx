@@ -142,6 +142,20 @@ export function PremiumOrdersAdminPage() {
     }
   }
 
+  async function refundAction(order:PremiumOrder,action:string) {
+    if(busyOrder)return
+    const tx=action==="record_manual_refund"?window.prompt(t("Enter the actual manual refund transaction hash. This records your confirmation, not an automatic transfer.","请输入已经实际手动退款的交易哈希。此操作仅记录人工退款，不会自动转账。")):null
+    if(action==="record_manual_refund"&&!tx?.trim())return
+    if(!window.confirm(t("Confirm this refund action?","确认执行此退款操作？")))return
+    setBusyOrder(order.id)
+    try{
+      const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action,order_id:order.id,refund_tx:tx?.trim()}})
+      if(error||data?.success!==true)throw Error("Refund action failed")
+      window.location.reload()
+    }catch(e){window.alert(e instanceof Error?e.message:String(e))}
+    finally{setBusyOrder("")}
+  }
+
   async function completeDelivery(order: PremiumOrder) {
     if (busyOrder) return
     if (order.status !== "paid" && order.status !== "processing") {
@@ -260,6 +274,8 @@ export function PremiumOrdersAdminPage() {
               <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
                 {order.payment_method === "USDT_TRC20" && order.status === "pending" && <button type="button" onClick={() => void confirmUsdtPayment(order)} disabled={Boolean(busyOrder)} className="rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-black hover:bg-emerald-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Confirm USDT received", "确认 USDT 已到账")}</button>}
                 {canConfirm && payment && <button type="button" onClick={() => void confirmPayment(order, payment)} disabled={Boolean(busyOrder)} className="rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-black hover:bg-emerald-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Confirm payment received", "确认收到款项")}</button>}
+                {order.status==="refund_requested" && <><button type="button" disabled={!!busyOrder} onClick={()=>void refundAction(order,"approve_refund")} className="rounded-full bg-amber-400 px-4 py-2 text-sm text-black">{t("Approve refund","同意退款")}</button><button type="button" disabled={!!busyOrder} onClick={()=>void refundAction(order,"reject_refund")} className="rounded-full border border-white/20 px-4 py-2 text-sm">{t("Reject refund","拒绝退款")}</button></>}
+                {order.status==="refund_pending" && <button type="button" disabled={!!busyOrder} onClick={()=>void refundAction(order,"record_manual_refund")} className="rounded-full bg-amber-400 px-4 py-2 text-sm text-black">{t("Record manual refund","标记人工已退款")}</button>}
                 {canComplete && <button type="button" onClick={() => void completeDelivery(order)} disabled={Boolean(busyOrder)} className="rounded-full bg-sky-400 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Mark Premium activated", "标记 Premium 已开通")}</button>}
                 {order.status === "completed" && <span className="text-sm text-emerald-300">{t("Premium delivery recorded", "已记录 Premium 开通完成")} · {dateLabel(order.completed_at)}</span>}
               </div>
