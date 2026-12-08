@@ -93,8 +93,10 @@ export function PremiumPage() {
   const [checkoutBusy, setCheckoutBusy] = useState(false)
   const [checkoutMessage, setCheckoutMessage] = useState("")
   const [pendingOrderId, setPendingOrderId] = useState("")
-  const [paymentMethod, setPaymentMethod] = useState<"GRAM" | "USDT_TRC20">("GRAM")
-  const [usdtOrder, setUsdtOrder] = useState<{ orderId: string; orderNo: string; amount: string; paymentAddress: string; expiresAt: string } | null>(null)
+  const [paymentMethod, setPaymentMethod] = useState<"GRAM" | "USDT" | "USDC">("GRAM")
+  const [paymentNetwork, setPaymentNetwork] = useState("ETH")
+  const [giftPreview, setGiftPreview] = useState(false)
+  const [paymentConfirmed, setPaymentConfirmed] = useState(false)
 
   const pendingProofRef = useRef(false)
   const verificationInProgressRef = useRef(false)
@@ -708,7 +710,7 @@ export function PremiumPage() {
   }
 
   // Keep the existing proof flow available without changing the current wallet button behavior.
-  void connectAndVerifyWallet
+  
 
   async function verifyGramOrder(orderId: string) {
     if (!orderId || checkoutBusy) return
@@ -722,7 +724,8 @@ export function PremiumPage() {
       if (error) throw new Error(error.message || "Payment verification request failed")
       if (data?.success === true && data?.paymentVerified === true) {
         setPendingOrderId("")
-        setCheckoutMessage("Payment confirmed for order " + data.orderNo + ". Premium will be activated manually by the administrator.")
+        setPaymentConfirmed(true)
+        setCheckoutMessage("")
       } else {
         setCheckoutMessage(typeof data?.error === "string" ? data.error : "Payment has not appeared on-chain yet. Please retry shortly.")
       }
@@ -788,7 +791,8 @@ export function PremiumPage() {
       if (verificationError) throw new Error(verificationError.message || "Payment verification request failed")
       if (verification?.success === true && verification?.paymentVerified === true) {
         setPendingOrderId("")
-        setCheckoutMessage("Payment confirmed for order " + verification.orderNo + ". Premium will be activated manually by the administrator.")
+        setPaymentConfirmed(true)
+        setCheckoutMessage("")
       } else {
         setCheckoutMessage(typeof verification?.error === "string" ? verification.error : t("Transfer submitted. Use Check payment after the transaction appears on-chain.", "转账已提交，交易上链后请点击“核实付款”。"))
       }
@@ -799,41 +803,6 @@ export function PremiumPage() {
     }
   }
 
-
-  async function createUsdtOrder() {
-    if (checkoutBusy || !selected) return
-    if (!isWalletVerified || !tonConnectUI.wallet || tonConnectUI.wallet.account.chain !== "-239") {
-      setCheckoutMessage(t("Connect and verify a TON Mainnet wallet first.", "请先连接并验证 TON 主网钱包。"))
-      return
-    }
-    const recipientUsername = username.trim().replace(/^@+/, "")
-    if (!/^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(recipientUsername)) {
-      setCheckoutMessage(t("Enter a valid Telegram username (4–32 characters).", "请输入有效的 Telegram 用户名（4–32 个字符）。"))
-      return
-    }
-    setCheckoutBusy(true)
-    setCheckoutMessage(t("Creating your USDT order…", "正在创建 USDT 订单……"))
-    setUsdtOrder(null)
-    try {
-      await ensureAnonymousSession()
-      const { data, error } = await anonymousSupabase.functions.invoke("create-usdt-premium-order", {
-        body: { plan_id: selected.id, recipient_username: recipientUsername },
-      })
-      if (error) throw new Error(error.message || "Unable to create USDT order")
-      if (data?.success !== true || typeof data.orderId !== "string" || typeof data.orderNo !== "string" ||
-          typeof data.amount !== "string" || typeof data.paymentAddress !== "string") {
-        throw new Error(typeof data?.error === "string" ? data.error : "Invalid USDT order response")
-      }
-      setUsdtOrder({ orderId: data.orderId, orderNo: data.orderNo, amount: data.amount, paymentAddress: data.paymentAddress, expiresAt: data.expiresAt })
-      setCheckoutMessage(data.telegramNotified
-        ? t("Order created. The administrator has been notified by Telegram.", "订单已创建，管理员已收到 Telegram 机器人通知。")
-        : t("Order created. Telegram notification could not be confirmed.", "订单已创建，但无法确认机器人通知是否送达。"))
-    } catch (error) {
-      setCheckoutMessage(error instanceof Error ? error.message : "Unable to create USDT order.")
-    } finally {
-      setCheckoutBusy(false)
-    }
-  }
 
   // =====================================================
   // 6. 当前套餐与验证状态
@@ -864,9 +833,9 @@ export function PremiumPage() {
 
 
   return (
-    <div className="mx-auto min-h-screen max-w-2xl space-y-6 bg-[#0b0d12] px-4 py-7 text-white sm:px-6">
-      <div className="space-y-2 px-1">
-        <h1 className="flex items-center gap-3 text-3xl font-bold tracking-tight sm:text-4xl">{t("Buy Telegram Premium", "购买 Telegram Premium")}
+    <div className="mx-auto min-h-screen max-w-[520px] space-y-5 bg-[#111417] px-4 py-7 text-white sm:px-6">
+      <div className="space-y-3 px-1 text-center">
+        <h1 className="flex items-center justify-center gap-3 text-2xl font-bold tracking-tight sm:text-3xl">{t("Buy Telegram Premium", "购买 Telegram Premium")}
           <img src="/premium-star-original.svg" alt="Telegram Premium" className="h-9 w-9 shrink-0 object-contain sm:h-10 sm:w-10" />
         </h1>
         <p className="text-sm leading-relaxed text-slate-300">{t("Use your crypto wallet to buy a Telegram Premium subscription for yourself or your friends and colleagues.", "使用您的加密货币钱包为自己或您的朋友和同事购买 Telegram Premium 会员资格。")}</p>
@@ -887,10 +856,10 @@ export function PremiumPage() {
 
       <section className="space-y-3">
         <h2 className="px-1 text-sm font-semibold">{t("Choose duration", "选择持续时间")}</h2>
-        {!loading && !loadError && plans.map((plan) => {
+        {!loading && !loadError && [...plans].reverse().map((plan) => {
           const active = selectedPlan === plan.id
           const discount = ({ quarter: 30, "half-year": 57, year: 72 } as Record<string, number>)[plan.id] ?? 0
-          return <button key={plan.id} type="button" onClick={() => { setSelectedPlan(plan.id); setUsdtOrder(null) }} className={`grid w-full grid-cols-[auto_minmax(0,1fr)_5.5rem_4rem] items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors ${active ? "border-sky-400 bg-[#202b36] shadow-[inset_0_0_0_1px_rgba(56,189,248,0.12)]" : "border-white/10 bg-[#131a22] hover:border-white/20 hover:bg-[#1a2530]"}`}>
+          return <button key={plan.id} type="button" onClick={() => { setSelectedPlan(plan.id); setGiftPreview(false) }} className={`grid w-full grid-cols-[auto_minmax(0,1fr)_5.5rem_4rem] items-center gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors ${active ? "border-sky-400 bg-[#202b36] shadow-[inset_0_0_0_1px_rgba(56,189,248,0.12)]" : "border-white/10 bg-[#131a22] hover:border-white/20 hover:bg-[#1a2530]"}`}>
             <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${active ? "border-sky-400" : "border-slate-400"}`}>{active && <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />}</span>
             <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">{t(plan.period, plan.periodZh)} <span className="rounded bg-sky-500 px-1.5 py-0.5 text-[10px] font-bold text-white">-{discount}%</span></span>
             <span className="flex w-[5.5rem] items-center justify-start gap-1.5 whitespace-nowrap text-sm font-bold"><span className="flex h-5 w-5 shrink-0 items-center justify-center"><GramTokenMark className="h-4 w-4" /></span><span>{plan.gramPrice.toFixed(2)}</span></span>
@@ -903,30 +872,49 @@ export function PremiumPage() {
 
       <section className="space-y-4 rounded-2xl border border-white/10 bg-[#13171c] p-5">
         <h2 className="text-sm font-semibold">{t("Payment Method", "付款方式")}</h2>
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => { setPaymentMethod("GRAM"); setUsdtOrder(null) }} className={`flex min-h-14 items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-bold transition-colors ${paymentMethod === "GRAM" ? "border-sky-400 bg-[#202b36]" : "border-white/10 bg-[#0f1216] hover:border-white/20"}`}>
-            <GramTokenMark className="h-5 w-5 shrink-0" />
-            <span className="text-sm font-bold">GRAM <span className="text-sm font-normal text-slate-400">TON</span></span>
-          </button>
-          <button type="button" onClick={() => { setPaymentMethod("USDT_TRC20"); setUsdtOrder(null) }} className={`flex min-h-14 items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-bold transition-colors ${paymentMethod === "USDT_TRC20" ? "border-sky-400 bg-[#202b36]" : "border-white/10 bg-[#0f1216] hover:border-white/20"}`}>
-            <img src="/usdt-logo.png" alt="" aria-hidden="true" className="h-5 w-5 shrink-0 object-contain" />
-            <span className="text-sm font-bold">USDT <span className="text-sm font-normal text-slate-400">TRC-20</span></span>
-          </button>
+        <div className="grid grid-cols-3 gap-2">
+          {(["GRAM", "USDT", "USDC"] as const).map((method) => (
+            <button key={method} type="button" aria-pressed={paymentMethod === method} disabled={checkoutBusy || giftPreview} onClick={() => { setPaymentMethod(method); setPaymentNetwork("ETH"); setPaymentConfirmed(false) }} className={`flex min-h-14 items-center justify-center gap-2 rounded-xl border px-2 py-3 text-sm font-bold ${paymentMethod === method ? "border-sky-400 bg-[#202b36]" : "border-white/10 bg-[#0f1216]"}`}>
+              {method === "GRAM" ? <GramTokenMark className="h-5 w-5 shrink-0" /> : method === "USDT" ? <img src="/usdt-logo.png" alt="" className="h-5 w-5 object-contain" /> : <span aria-hidden="true" className="rounded-full bg-blue-600 px-1.5">$</span>}
+              {method}
+            </button>
+          ))}
         </div>
+        {paymentMethod !== "GRAM" && <>
+          <label htmlFor="premium-network" className="block text-sm">{t("Payment network", "付款网络")}</label>
+          <select id="premium-network" value={paymentNetwork} onChange={e => setPaymentNetwork(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#252f39] p-3 text-sm">
+            {(paymentMethod === "USDT" ? ["ETH", "TON", "POL", "BSC", "TRX"] : ["ETH", "Base", "POL"]).map(network => <option key={network} value={network}>{network}</option>)}
+          </select>
+          <p role="status" className="text-xs text-slate-300">{t("Stablecoin payments are not available yet. No payment address will be issued until network verification is ready.", "稳定币支付暂未开放，网络核验就绪后才会生成收款地址。")}</p>
+        </>}
       </section>
-
-      {paymentMethod === "GRAM" ? <section className="space-y-3">
+      <section className="space-y-3">
         {proofMessage && !proofMessage.startsWith("钱包身份验证已恢复") && <p className="text-xs text-slate-400">{proofMessage}</p>}
-        <button type="button" onClick={buyPremiumWithGram} disabled={checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected} className={`w-full rounded-xl px-4 py-3 font-semibold text-white transition-colors ${checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected ? "bg-[#248BDA] text-white cursor-not-allowed" : "bg-sky-700 hover:bg-sky-600"}`}>{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
+        {!walletAddress && <button type="button" disabled={connecting || verifying} onClick={() => void connectAndVerifyWallet()} className="w-full rounded-xl border border-sky-400 px-4 py-3 text-sky-300">{t("Connect Wallet", "连接钱包")}</button>}
+        <button type="button" onClick={() => { setPaymentConfirmed(false); setGiftPreview(true) }} disabled={checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected || paymentMethod !== "GRAM" || Boolean(pendingOrderId)} className="w-full rounded-xl bg-[#248BDA] px-4 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
         {pendingOrderId && <button type="button" onClick={() => void verifyGramOrder(pendingOrderId)} disabled={checkoutBusy} className="w-full rounded-xl border border-white/15 px-4 py-2 text-sm">{t("Check payment", "核实付款")}</button>}
-      </section> : <section className="space-y-3">
-        {proofMessage && !proofMessage.startsWith("钱包身份验证已恢复") && <p className="text-xs text-slate-400">{proofMessage}</p>}
-        <button type="button" onClick={createUsdtOrder} disabled={checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected} className={`w-full rounded-xl px-4 py-3 font-semibold text-white transition-colors ${checkoutBusy || !recipientValid || !isWalletVerified || loading || Boolean(loadError) || !selected ? "bg-[#248BDA] text-white cursor-not-allowed" : "bg-sky-700 hover:bg-sky-600"}`}>{checkoutBusy ? t("Processing…", "处理中……") : t("Gift Telegram Premium", "赠送 Telegram Premium")}</button>
-        {usdtOrder && <div className="space-y-3 rounded-xl border border-emerald-400/30 bg-[#202d34] p-4">
-          <p className="text-sm font-semibold text-emerald-300">{t("USDT-TRC20 payment details", "USDT-TRC20 收款信息")}</p><p className="text-xs text-slate-300">{t("Order", "订单号")}: {usdtOrder.orderNo}</p><p className="text-lg font-bold">{usdtOrder.amount} USDT</p><p className="break-all rounded-lg bg-black/20 p-3 text-xs">{usdtOrder.paymentAddress}</p>
-          <button type="button" onClick={() => void navigator.clipboard.writeText(usdtOrder.paymentAddress)} className="w-full rounded-lg border border-white/15 px-3 py-2 text-sm">{t("Copy receiving address", "复制收款地址")}</button>
-          <p className="text-xs leading-5 text-amber-300">{t("Send USDT on TRON (TRC20) network only. The administrator will verify receipt and manually activate Premium. Do not send on another network.", "请仅通过波场 TRON（TRC20）网络转账。转账后由管理员核实到账并人工开通会员，切勿使用其他网络。")}</p>
-        </div>}
+      </section>
+      {giftPreview && selected && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4" onClick={() => setGiftPreview(false)}>
+        <section role="dialog" aria-modal="true" aria-labelledby="premium-gift-title" className="w-full max-w-sm space-y-4 rounded-2xl bg-[#192027] p-5 text-center shadow-xl" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") setGiftPreview(false) }}>
+          <div className="flex items-center justify-between">
+            <h2 id="premium-gift-title" className="text-lg font-semibold">{t("Gift Telegram Premium", "赠送 Telegram Premium")}</h2>
+            <button autoFocus type="button" aria-label={t("Close", "关闭")} onClick={() => setGiftPreview(false)} className="p-2 text-slate-300">×</button>
+          </div>
+          <p className="text-sm text-slate-300">{t("Do you want to purchase a Telegram Premium subscription for", "确认赠送 Telegram Premium 给")} <strong>@{normalizedRecipient}</strong>?</p>
+          <div className="mx-auto max-w-xs space-y-3 rounded-xl bg-[#252f39] p-5">
+            <p className="text-sm">{t("You received a gift!", "您收到了一份礼物！")}</p>
+            <img src="/premium-star-original.svg" alt="" className="mx-auto h-24 w-24 object-contain" />
+            <p className="font-semibold">Telegram Premium</p>
+            <p className="text-sm text-slate-300">{t(selected.period, selected.periodZh)}</p>
+          </div>
+          <p className="text-sm font-medium">{selected.gramPrice.toFixed(2)} GRAM</p>
+          <button type="button" disabled={checkoutBusy || !recipientValid || !isWalletVerified || paymentMethod !== "GRAM" || Boolean(pendingOrderId)} onClick={() => { setGiftPreview(false); void buyPremiumWithGram() }} className="w-full rounded-xl bg-[#248BDA] px-4 py-3 font-semibold disabled:opacity-50">{t("Buy Gift for", "购买礼物给")} @{normalizedRecipient}</button>
+        </section>
+      </div>}
+      {paymentConfirmed && <section role="status" className="space-y-3 rounded-xl bg-[#192027] p-5 text-center">
+        <h2 className="text-lg font-semibold text-emerald-300">{t("Payment Successful", "付款成功")}</h2>
+        <p className="text-sm leading-6 text-slate-300">{t("Your payment has been confirmed. Your discounted Telegram Premium order is being processed and is expected to be fulfilled within 1–100 minutes. Processing may take longer during peak periods or service delays.", "您的付款已确认，特惠 Telegram Premium 订单正在处理中。预计将在1–100分钟内完成开通。如遇订单高峰或服务延迟，处理时间可能有所延长。")}</p>
+        <Link to="/premium/history" className="block rounded-xl bg-[#248BDA] px-4 py-3 font-semibold">{t("View Order History", "查看历史订单")}</Link>
       </section>}
       {checkoutMessage && <p role="status" className="rounded-xl bg-[#252f39] p-3 text-xs leading-5 text-slate-300">{checkoutMessage}</p>}
       <div className="pt-1 text-center"><Link to="/premium/history" className="text-sm text-sky-300 hover:underline">{t("View Transactions History", "查看交易记录")}</Link></div>
