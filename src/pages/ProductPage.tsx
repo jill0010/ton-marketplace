@@ -80,11 +80,24 @@ function DelistConfirmation({name,t,onCancel,onConfirm}:{name:string;t:(english:
   )
 }
 
+function AnchorPurchaseConfirmation({total,t,onCancel,onConfirm}:{total:string;t:(en:string,zh:string)=>string;onCancel:()=>void;onConfirm:()=>void}){
+ const dialog=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const element=dialog.current;if(!element)return;element.showModal();return()=>{if(element.open)element.close();};},[]);
+ return <dialog ref={dialog} aria-labelledby="anchor-purchase-title" onCancel={e=>{e.preventDefault();onCancel();}} onClick={e=>{if(e.target===e.currentTarget)onCancel();}} className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[400px] rounded-2xl border border-white/10 bg-[#202930] p-6 text-white shadow-2xl backdrop:bg-black/75">
+ <h2 id="anchor-purchase-title" className="text-xl font-bold">{t("Confirm purchase quote","确认购买报价")}</h2>
+ <p className="my-3 text-2xl font-bold">{total} TON</p>
+ <p className="mb-4 text-sm text-zinc-300">{t("Includes 0.2 TON processing reserve. Wallet network fees may apply. Expired quotes cannot be paid.","包含 0.2 TON 执行预留金，钱包可能额外收取网络费。报价过期后无法付款。")}</p>
+ <div className="grid grid-cols-2 gap-3"><button autoFocus type="button" onClick={onCancel} className="rounded-xl bg-white/10 p-3">{t("Cancel","取消")}</button><button type="button" onClick={onConfirm} className="rounded-xl bg-sky-600 p-3">{t("Confirm in wallet","前往钱包确认")}</button></div>
+ </dialog>;
+}
 export function ProductPage() {
   const { language, t } = useLanguage()
   const [tonConnectUI] = useTonConnectUI()
   const walletAddress = useTonAddress()
   const { isWalletVerified, connectAndVerifyWallet } = useVerifiedTonWallet()
+  const [anchorConfirmation,setAnchorConfirmation]=useState<{total:string}|null>(null)
+  const anchorDecision=useRef<((accepted:boolean)=>void)|null>(null)
+  function resolveAnchorConfirmation(accepted:boolean){const resolve=anchorDecision.current;anchorDecision.current=null;setAnchorConfirmation(null);resolve?.(accepted)}
   const [delistBusy,setDelistBusy] = useState(false)
   const [delistPending,setDelistPending] = useState(false)
   const [delistMessage,setDelistMessage] = useState("")
@@ -217,6 +230,8 @@ export function ProductPage() {
     setDelistPending(false)
     setDelistMessage("")
     setDelistConfirmation(null)
+    resolveAnchorConfirmation(false)
+    return ()=>{const resolve=anchorDecision.current;anchorDecision.current=null;resolve?.(false)}
   }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
 
   const isV4Listing = product?.productMetadata?.chain_version === "v4-mainnet" ||
@@ -1030,7 +1045,11 @@ export function ProductPage() {
       const request=buildMarketplaceV4MainnetWalletRequest({intent,marketplaceAddress:identity.marketplace,
         productId:BigInt(identity.productId),priceNano:price,anchorMicros:anchor??"0",buyerAddress:buyer,walletChain:wallet.account.chain,
         nowSeconds:Math.floor(Date.now()/1000)})
-      if(anchor&&!window.confirm(t("Confirm exact total including 0.2 TON reserve: ","确认本次准确总额（含 0.2 TON 预留金）：")+formatMainnetTon(request.messages[0].amount)+" TON"))return;
+      if(anchor){
+        if(epoch!==v3ObservationEpoch.current||request.validUntil<=Math.floor(Date.now()/1000)+15)return;
+        const accepted=await new Promise<boolean>(resolve=>{anchorDecision.current=resolve;setAnchorConfirmation({total:formatMainnetTon(request.messages[0].amount)});const timeout=window.setTimeout(()=>{if(anchorDecision.current===finish)resolveAnchorConfirmation(false)},Math.max(0,(request.validUntil-15)*1000-Date.now()));function finish(value:boolean){window.clearTimeout(timeout);resolve(value)}anchorDecision.current=finish;});
+        if(!accepted)return;
+      }
       const current=tonConnectUI.wallet
       if(epoch!==v3ObservationEpoch.current||current?.account.chain!=="-239"||
          !Address.parse(current.account.address).equals(Address.parse(buyer))||
@@ -1844,6 +1863,7 @@ export function ProductPage() {
         </p>
       )}
 
+      {anchorConfirmation&&<AnchorPurchaseConfirmation total={anchorConfirmation.total} t={t} onCancel={()=>resolveAnchorConfirmation(false)} onConfirm={()=>resolveAnchorConfirmation(true)}/>}
       {isV4Listing ? (
         <section className="space-y-3">
           {isSeller&&new URLSearchParams(window.location.search).get("negotiation")==="unsaved"&&<p role="alert" className="text-sm text-amber-200">{t("Listing completed, but contact was not saved. Set it below; no extra listing transaction is required.","商品已上架，但联系方式未保存。请在下方重新设置，无需再次上架交易。")}</p>}

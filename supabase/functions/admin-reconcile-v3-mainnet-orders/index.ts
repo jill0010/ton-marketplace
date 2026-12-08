@@ -457,7 +457,7 @@ Deno.serve(async req => {
     for (const value of (page as { transactions: unknown[] }).transactions) {
       const tx = value as { in_msg?: { hash?: string; opcode?: string; source?: string; in_msg_tx_hash?: string } };
       const msg = tx?.in_msg;
-      if (!msg || msg.in_msg_tx_hash || msg.opcode?.toLowerCase() !== "0x71b00100" ||
+      if (!msg || msg.in_msg_tx_hash || !(msg.opcode?.toLowerCase()==="0x71b00100"||(v4&&msg.opcode?.toLowerCase()==="0x71b0020d")) ||
           typeof msg.hash !== "string" || typeof msg.source !== "string") continue;
       const parentUrl = new URL("https://toncenter.com/api/v3/transactionsByMessage");
       parentUrl.searchParams.set("msg_hash", msg.hash);
@@ -480,7 +480,7 @@ Deno.serve(async req => {
     const evidence = reconcileV3MainnetPurchaseObservation(
       (page as { transactions: unknown[] }).transactions,
       {
-        network: "-239", marketplaceRaw: marketplace,
+        network: "-239", marketplaceRaw: marketplace,allowV4Signed:v4,
         orderId: exactNumeric(order.chain_order_id), productId: exactNumeric(order.chain_product_id),
         paymentQueryId: exactNumeric(order.payment_query_id), buyerRaw: String(order.buyer_wallet_raw),
         priceNano: exactNumeric(order.price_nano), reserveNano: exactNumeric(order.reserve_nano) as "200000000",

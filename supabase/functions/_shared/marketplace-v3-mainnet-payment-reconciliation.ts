@@ -20,6 +20,7 @@ export type V3MainnetOrderBinding = Readonly<{
   reserveNano: "200000000";
   onChainOrderIdForProduct: string;
   onChainProductStatus: string;
+  allowV4Signed?:boolean;
 }>;
 
 export type V3MainnetPaymentEvidence = Readonly<{
@@ -67,7 +68,7 @@ export function reconcileV3MainnetPurchaseObservation(
       !["3", "5"].includes(binding.onChainProductStatus)) {
     throw new Error("V3 Mainnet chain order binding is missing or inconsistent");
   }
-  const observed = observeMarketplaceV2Buys(transactions, binding.marketplaceRaw);
+  const observed = observeMarketplaceV2Buys(transactions, binding.marketplaceRaw,binding.allowV4Signed===true);
   const productTransactions = observed.filter(x => x.productId === binding.productId);
   if (productTransactions.some(x =>
     x.paymentQueryId !== binding.paymentQueryId ||

@@ -92,7 +92,11 @@ export async function verifyMainnetCompletedOrder({order,binary,config}={}){
   return prev;
  }
  const pay=await reader.byHash(order.marketplace,order.paymentTxHash);
- const buyerTx=await parent(pay,order.buyer,0x71b00100);
+ const payCell=messages(pay.transactionCell).inbound;
+ assert(!!payCell,"missing purchase message");
+ const buyOpcode=loadMessage(payCell.beginParse()).body.beginParse().loadUint(32);
+ assert(buyOpcode===0x71b00100||(order.marketplace===V4_MARKETPLACE&&buyOpcode===0x71b0020D),"unexpected purchase opcode");
+ const buyerTx=await parent(pay,order.buyer,buyOpcode);
  inspectMainnetBuyerPaymentTraceCells({
   buyerTransactionCell:buyerTx.transactionCell,marketplaceTransactionCell:pay.transactionCell,
   buyer:order.buyer,marketplace:order.marketplace,productId:order.productId,
@@ -102,7 +106,7 @@ export async function verifyMainnetCompletedOrder({order,binary,config}={}){
  const allocBody=inbound(alloc,order.marketplace,0x72730601).s;
  eq64(allocBody,order.orderId,"allocation order");eqAddr(allocBody,order.buyer,"allocation buyer");
  assert(allocBody.loadUintBig(256).toString(16).padStart(64,"0")===
-  hash(inbound(pay,order.buyer,0x71b00100).m.body),"allocation payment body commitment");
+  hash(inbound(pay,order.buyer,buyOpcode).m.body),"allocation payment body commitment");
  noTail(allocBody);
  const fund=await follow(alloc,order.vault,0x72730501);
  const funded=await follow(fund,d.coordinator,0x72730505);
