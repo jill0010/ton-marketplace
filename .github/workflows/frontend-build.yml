@@ -9,6 +9,9 @@ on:
       - "supabase/functions/_shared/admin-product-management-policy*"
       - "supabase/functions/_shared/v4-admin-control*"
       - "supabase/functions/_shared/v4-admin-chain-policy*"
+      - "supabase/functions/_shared/v4-negotiation-policy*"
+      - "supabase/functions/v4-negotiation/**"
+      - "supabase/operations/v4-negotiation.sql"
       - "supabase/functions/marketplace-v3-mainnet-purchase-intent/**"
       - "supabase/operations/v4-admin-controls.sql"
       - "supabase/functions/admin-product-management/**"
@@ -133,6 +136,11 @@ jobs:
           done
           deno --version
           test "$(deno --version | head -n 1)" = "deno 2.6.4 (stable, release, x86_64-unknown-linux-gnu)" || deno --version | head -n 1 | grep -Eq '^deno 2\\.6\\.4([[:space:]]|$)'
+
+      - name: Verify private V4 negotiation consent policy
+        run: |
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-negotiation-policy.test.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-negotiation/index.ts
 
       - name: Install locked dependencies
         run: npm ci

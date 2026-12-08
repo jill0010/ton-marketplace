@@ -460,3 +460,6 @@ verify_jwt = false
 
 [functions.admin-product-management]
 verify_jwt = true
+
+[functions.v4-negotiation]
+verify_jwt = true

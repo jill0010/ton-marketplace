@@ -1,3 +1,4 @@
+import {V4NegotiationSeller} from "../components/V4NegotiationSeller"
 ﻿import { useEffect, useRef, useState } from "react"
 import { Address, Cell, beginCell, toNano } from "@ton/core"
 import { readMarketplaceV3TestnetGetter, readV3TestnetMarketplaceEscrow, inspectV3TestnetNftCustody, inspectV3TestnetAssetProductBinding } from "../lib/marketplaceV3TestnetReadonly"
@@ -1840,6 +1841,7 @@ export function ProductPage() {
 
       {isV4Listing ? (
         <section className="space-y-3">
+          {product.status==="listed"&&product.listingMode!=="auction"&&isSeller&&isWalletVerified&&<V4NegotiationSeller key={product.id} productId={product.id} t={t}/>}
           {product.status==="listed"&&!isSeller&&<button type="button" onClick={()=>void previewV4MainnetPurchase()} disabled={v3MainnetQuoteBusy} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{v3MainnetQuoteBusy?t("Checking…","正在核验…"):t("Check V4 purchase quote","查询 V4 购买报价")}</button>}
           <p role="status" className="text-xs text-zinc-400">{isSeller?t("V4 seller delisting is not yet enabled.","V4 卖家下架尚未开放。"):t("V4 payment and settlement are not yet enabled.","V4 付款及结算尚未开放。")}</p>
           {product.status==="listed"&&!isSeller&&<button type="button" onClick={()=>void submitV4MainnetPurchase()} disabled={true} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{t("Buy","购买")}</button>}
