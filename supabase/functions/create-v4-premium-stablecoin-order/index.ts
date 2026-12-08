@@ -1,0 +1,86 @@
+import { findPremiumStablecoinRoute } from "../_shared/v4-premium-stablecoin-routes.ts";
+import { createClient } from "npm:@supabase/supabase-js@2.118.0";
+
+const ALLOWED_ORIGINS = new Set([
+  "https://ton-marketplace-cvj.pages.dev",
+  "http://localhost:5173",
+]);
+const cors = (origin: string) => ({
+  "Access-Control-Allow-Origin": origin,
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
+  "Cache-Control": "no-store",
+});
+function reply(data: Record<string, unknown>, status: number, origin: string) {
+  return Response.json(data, { status, headers: cors(origin) });
+}
+function serviceKey() {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
+  const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+  return keys.default as string | undefined;
+}
+
+Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("origin") ?? "";
+  if (!ALLOWED_ORIGINS.has(origin)) return new Response("Forbidden", { status: 403 });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
+  if (req.method !== "POST") return reply({ success: false, error: "Method not allowed" }, 405, origin);
+
+  try {
+    const token = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!token) return reply({ success: false, error: "Authentication required" }, 401, origin);
+    const url = Deno.env.get("SUPABASE_URL");
+    const publishable = Deno.env.get("SUPABASE_ANON_KEY") ??
+      JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}").default;
+    const secret = serviceKey();
+    if (!url || !publishable || !secret) return reply({ success: false, error: "Checkout service is not configured" }, 503, origin);
+
+    const auth = createClient(url, publishable, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: authData, error: authError } = await auth.auth.getUser(token);
+    if (authError || !authData.user || authData.user.is_anonymous !== true) {
+      return reply({ success: false, error: "A valid anonymous buyer session is required" }, 401, origin);
+    }
+
+    const body = await req.json();
+    const planId = body?.plan_id;
+    const username = typeof body?.recipient_username === "string" ? body.recipient_username.trim().replace(/^@+/, "") : "";
+    if (!["quarter", "half-year", "year"].includes(planId)) {
+      return reply({ success: false, error: "Invalid Premium plan" }, 400, origin);
+    }
+    if (username.length < 4 || username.length > 32 || !/^[A-Za-z][A-Za-z0-9_]*$/.test(username)) {
+      return reply({ success: false, error: "请输入有效的 Telegram 用户名（4–32 位，字母开头，可包含数字和下划线）。" }, 400, origin);
+    }
+
+    const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: wallet, error: walletError } = await admin.from("ton_verified_wallets")
+      .select("wallet_address, network, verified_at").eq("user_id", authData.user.id).eq("network", "-239").maybeSingle();
+    const verifiedAt = new Date(wallet?.verified_at ?? "").getTime();
+    if (walletError || !wallet || !/^0:[a-fA-F0-9]{64}$/.test(wallet.wallet_address) ||
+        !Number.isFinite(verifiedAt) || verifiedAt > Date.now() + 30_000 || Date.now() - verifiedAt > 600_000) {
+      return reply({ success: false, code: "WALLET_NOT_VERIFIED", error: "Connect and verify your TON Mainnet wallet before placing a Premium order" }, 403, origin);
+    }
+    const route = findPremiumStablecoinRoute(body?.currency, body?.network);
+    const requestId = body?.request_id;
+    if (!route || typeof requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {
+      return reply({success:false,error:"Invalid payment route or request ID"},400,origin);
+    }
+    // Keep this independent of the database switch until a real observer is integrated.
+    if (Deno.env.get("V4_PREMIUM_STABLECOIN_RELEASED") !== "true") {
+      return reply({success:false,error:"Stablecoin checkout is not released"},503,origin);
+    }
+    const {data,error} = await admin.rpc("v4_create_premium_stablecoin_invoice", {
+      p_user_id:authData.user.id,p_request_id:requestId,p_buyer_wallet:wallet.wallet_address.toLowerCase(),
+      p_plan_id:planId,p_recipient:username,p_currency:route.currency,p_network:route.network,p_receiver:route.receiver
+    });
+    if(error || !data) return reply({success:false,error:"Unable to create invoice or route unavailable"},409,origin);
+    const invoice=Array.isArray(data)?data[0]:data;
+    if(!invoice || invoice.receiver!==route.receiver || invoice.currency!==route.currency || invoice.network!==route.network)
+      return reply({success:false,error:"Invoice route mismatch"},503,origin);
+    return reply({success:true,orderId:invoice.id,currency:invoice.currency,network:invoice.network,
+      paymentAddress:invoice.receiver,amount:invoice.amount_text,expiresAt:invoice.expires_at},200,origin);
+  } catch {
+    return reply({success:false,error:"Unable to create stablecoin invoice"},500,origin);
+  }
+});
