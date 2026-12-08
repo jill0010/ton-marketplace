@@ -1,0 +1,102 @@
+import {createClient} from "npm:@supabase/supabase-js@2.118.0";
+import {Address} from "npm:@ton/core@0.63.1";
+import {AD_LANGUAGES,AD_PLACEMENTS,UUID,contentFields,amountNano,safeTarget} from "../_shared/v4-ads-policy.ts";
+const ADMIN_UID="0744f173-3f36-438f-b265-9cb3be95ad78";
+const origins=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
+function wallet(v:unknown){if(typeof v!=="string")throw Error("Invalid wallet");const a=Address.parse(v);if(a.workChain!==0)throw Error("Workchain zero required");return a.toRawString().toLowerCase();}
+const uuid=(v:unknown)=>typeof v==="string"&&UUID.test(v);
+Deno.serve(async req=>{
+ const origin=req.headers.get("origin")??"";
+ if(!origins.has(origin))return new Response("Forbidden",{status:403});
+ const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,apikey,x-client-info,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
+ const reply=(status:number,body:Record<string,unknown>)=>Response.json(body,{status,headers});
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
+ if(req.method!=="POST")return reply(405,{success:false});
+ try{
+  const raw=await req.text();if(raw.length>12000)return reply(413,{success:false});
+  const b=JSON.parse(raw);if(!b||typeof b!=="object"||Array.isArray(b))return reply(400,{success:false});
+  const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
+  if(!url||!secret||Deno.env.get("V4_ADS_STAGED_ENABLED")!=="true")return reply(503,{success:false,error:"Ads not released"});
+  const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+  // Public path: only curated, in-window, explicitly enabled official/free
+  // content. Never expose campaign wallets, balances, or unreviewed creative.
+  if(b.action==="display"){
+   if(!AD_LANGUAGES.some(x=>x===b.language))return reply(400,{success:false});
+   const now=new Date().toISOString();
+   const {data,error}=await db.from("ads_official_content").select("id,placement,kind,title,description,target_url,sort_order,ends_at").eq("enabled",true).contains("languages",[b.language]).lte("starts_at",now).or("ends_at.is.null,ends_at.gt."+now).order("sort_order").order("id").limit(100);
+   if(error)throw Error("Display unavailable");
+   return reply(200,{success:true,items:(data??[]).filter(x=>{try{safeTarget(x.target_url,true);return true}catch{return false}}),commercialBillingEnabled:false});
+  }
+  const token=(req.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
+  if(!token)return reply(401,{success:false,error:"Login required"});
+  const {data:identity,error:ae}=await db.auth.getUser(token);
+  if(ae||!identity.user?.id)return reply(401,{success:false,error:"Invalid session"});
+  const actor=identity.user.id;
+  if(typeof b.action==="string"&&b.action.startsWith("admin-")){
+   if(actor!==ADMIN_UID||identity.user.is_anonymous)return reply(403,{success:false,error:"Admin required"});
+   const {data:claims,error:ce}=await db.auth.getClaims(token);
+   if(ce||claims?.claims.sub!==actor||claims?.claims.aal!=="aal2")return reply(403,{success:false,error:"Admin MFA required"});
+   if(b.action==="admin-accounts"){
+    const after=b.after?wallet(b.after):"";
+    const {data,error}=await db.rpc("ads_account_export",{p_after:after,p_paid_only:b.paid_only===true});
+    if(error)throw Error("Export unavailable");
+    return reply(200,{success:true,rows:data??[]});
+   }
+   if(b.action==="admin-list"){
+    const [content,campaigns]=await Promise.all([db.from("ads_official_content").select("*").order("sort_order").limit(100),db.from("ads_campaigns").select("*").order("created_at",{ascending:false}).limit(100)]);
+    if(content.error||campaigns.error)throw Error("Admin data unavailable");
+    return reply(200,{success:true,content:content.data,campaigns:campaigns.data});
+   }
+   if(b.action==="admin-grant"){
+    if(b.confirmation!=="GRANT"||!uuid(b.request_id)||!["gift","coupon"].includes(b.kind)||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(400,{success:false,error:"Invalid grant"});
+    const {data,error}=await db.rpc("ads_grant_credit",{p_request:b.request_id,p_wallet:wallet(b.wallet),p_kind:b.kind,p_amount:amountNano(b.amount_nano),p_expiry:b.kind==="coupon"?b.expires_at:null,p_actor:actor,p_reason:b.reason});
+    if(error)throw Error("Grant rejected");
+    return reply(200,{success:true,id:data,realDeposit:false,transferable:false});
+   }
+   // Creation and review audit use one transaction in a separate RPC below.
+   if(b.action==="admin-content"){
+    const f=contentFields(b,true);
+    if(!["hero","notice",...AD_PLACEMENTS].includes(b.placement)||!["official","urgent","promotion","free"].includes(b.kind)||typeof b.enabled!=="boolean"||!Number.isInteger(b.sort_order)||b.sort_order<0||b.sort_order>10000||b.id&&!uuid(b.id))return reply(400,{success:false,error:"Invalid official content"});
+    const {data,error}=await db.rpc("ads_save_official",{p_actor:actor,p_id:b.id??null,p_data:{...f,placement:b.placement,kind:b.kind,enabled:b.enabled,sort_order:b.sort_order,starts_at:b.starts_at??new Date().toISOString(),ends_at:b.ends_at??null}});
+    if(error)throw Error("Content not saved");
+    return reply(200,{success:true,id:data});
+   }
+   if(b.action==="admin-review"){
+    if(!uuid(b.id)||!["approved","rejected","paused"].includes(b.status))return reply(400,{success:false});
+    const {error}=await db.rpc("ads_review_campaign",{p_actor:actor,p_id:b.id,p_status:b.status});
+    if(error)throw Error("Review rejected");
+    return reply(200,{success:true,commercialBillingEnabled:false});
+   }
+   if(b.action==="admin-freeze"){
+    if(typeof b.frozen!=="boolean"||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(400,{success:false});
+    const {error}=await db.rpc("ads_freeze_account",{p_actor:actor,p_wallet:wallet(b.wallet),p_frozen:b.frozen,p_reason:b.reason.trim()});
+    if(error)throw Error("Freeze rejected");
+    return reply(200,{success:true});
+   }
+   return reply(400,{success:false});
+  }
+  const {data:proof,error:pe}=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:actor});
+  if(pe||!Array.isArray(proof)||proof.length!==1||proof[0].network!=="-239"||!(Date.parse(proof[0].proof_expires_at)>Date.now()))return reply(403,{success:false,error:"Fresh TON Proof required"});
+  const owner=wallet(proof[0].wallet_address);
+  if(wallet(b.wallet)!==owner)return reply(403,{success:false,error:"Wallet changed"});
+  if(b.action==="snapshot"){
+   const {data,error}=await db.rpc("ads_customer_snapshot",{p_wallet:owner});
+   if(error)throw Error("Account unavailable");
+   return reply(200,{success:true,wallet:owner,account:data,commercialBillingEnabled:false});
+  }
+  if(b.action==="submit"){
+   const f=contentFields(b);
+   if(!["cpc","fixed"].includes(b.mode)||!["shared",...AD_PLACEMENTS].includes(b.placement)||b.mode==="fixed"&&["shared","mobile"].includes(b.placement))return reply(400,{success:false,error:"Invalid placement"});
+   const {data,error}=await db.rpc("ads_submit_campaign",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement}});
+   if(error)throw Error("Application rejected");
+   return reply(200,{success:true,id:data,status:"pending",commercialBillingEnabled:false});
+  }
+  if(b.action==="pause"){
+   if(!uuid(b.id))return reply(400,{success:false});
+   const {data,error}=await db.from("ads_campaigns").update({status:"paused"}).eq("wallet_raw",owner).eq("id",b.id).in("status",["pending","approved"]).select("id").maybeSingle();
+   if(error||!data)throw Error("Pause rejected");
+   return reply(200,{success:true});
+  }
+  return reply(400,{success:false,error:"Payment and transfer not released"});
+ }catch{return reply(400,{success:false,error:"Ads request rejected or unavailable"});}
+});

@@ -470,3 +470,7 @@ verify_jwt = false
 
 [functions.v4-auto-rate]
 verify_jwt = false
+
+# Public display only; all other actions enforce explicit Auth, TON Proof or MFA.
+[functions.v4-ads]
+verify_jwt = false

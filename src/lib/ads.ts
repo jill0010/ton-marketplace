@@ -1,0 +1,15 @@
+import {anonymousSupabase,supabase} from "./supabase";
+import type {Language} from "./language-context";
+export const adLanguages:readonly [Language,string][]=[["en","English"],["ru","Русский"],["ja","日本語"],["fr","Français"],["es","Español"],["zh","简体中文"],["zh-TW","繁體中文"],["ar","العربية"]];
+export type AdContent={id:string;placement:string;kind:string;title:string;description:string;target_url:string;sort_order:number;ends_at:string|null};
+export type Campaign={id:string;title:string;description:string;target_url:string;languages:Language[];mode:string;placement:string;status:string;created_at:string;wallet_raw?:string};
+export type AdStat={campaign_id:string;day:string;language:string;device:string;impressions:string;valid_clicks:string;invalid_clicks:string;spend_nano:string};
+export type Account={paid_nano:string;gift_nano:string;coupon_nano:string;frozen:boolean;campaigns:Campaign[];stats:AdStat[];ledger:{id:string;kind:string;amount_nano:string;created_at:string}[]};
+export async function adsCall<T>(body:Record<string,unknown>,admin=false):Promise<T>{
+ const {data,error}=await (admin?supabase:anonymousSupabase).functions.invoke("v4-ads",{body});
+ if(error||!data||data.success!==true)throw Error("Ads unavailable or request rejected. Verify session and retry read-only.");
+ return data as T;
+}
+export function ton(n:string){const v=BigInt(n);return (v/1000000000n).toString()+"."+(v%1000000000n).toString().padStart(9,"0").replace(/0+$/,"").padEnd(2,"0");}
+export function nano(v:string){if(!/^(?:0|[1-9]\d{0,6})(?:\.\d{1,9})?$/.test(v))throw Error("Invalid TON amount");const [a,b=""]=v.split(".");const n=BigInt(a)*1000000000n+BigInt(b.padEnd(9,"0"));if(n<1n||n>1000000000000000n)throw Error("Invalid TON amount");return String(n);}
+export function saveCsv(name:string,rows:string[][]){const csv=rows.map(row=>row.map(value=>{const v=/^[=+\-@\t\r]/.test(value)?"'"+value:value;return '"'+v.replaceAll('"','""')+'"'}).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}

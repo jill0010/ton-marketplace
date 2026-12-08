@@ -9,6 +9,9 @@ import { LanguageProvider } from "./lib/language"
 import { VerifiedTonWalletProvider } from "./hooks/useVerifiedTonWallet"
 
 const FragmentCatalogPage = lazy(() => import("./pages/FragmentCatalogPage").then((module) => ({ default: module.FragmentCatalogPage })))
+const AdsPage=lazy(()=>import("./pages/AdsPage").then(m=>({default:m.AdsPage})));
+const AdsAdminPage=lazy(()=>import("./pages/AdsAdminPage").then(m=>({default:m.AdsAdminPage})));
+const MarketplaceInfoPage=lazy(()=>import("./pages/MarketplaceInfoPage").then(m=>({default:m.MarketplaceInfoPage})));
 const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })))
 const AssetsPage = lazy(() => import("./pages/AssetsPage").then((module) => ({ default: module.AssetsPage })))
 const PublishPage = lazy(() => import("./pages/PublishPage").then((module) => ({ default: module.PublishPage })))
@@ -68,6 +71,8 @@ export default function App() {
 
               <Route element={<Layout />}>
                 <Route path="/" element={<HomePage />} />
+                <Route path="/ads" element={<RouteErrorBoundary><AdsPage/></RouteErrorBoundary>}/>
+                {["/top-auctions","/about","/terms","/privacy","/support","/offchain","/telegram-login"].map(path=><Route key={path} path={path} element={<MarketplaceInfoPage/>}/>)}
                 <Route path="/assets" element={<RouteErrorBoundary><AssetsPage /></RouteErrorBoundary>} />
                 <Route path="/profile" element={<RouteErrorBoundary><MyProfilePage /></RouteErrorBoundary>} />
                 <Route path="/my-bids" element={<RouteErrorBoundary><MyBidsPage /></RouteErrorBoundary>} />
@@ -82,6 +87,7 @@ export default function App() {
               </Route>
               <Route element={<AdminRoute />}>
                   <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
+                  <Route path="/admin/ads" element={<AdsAdminPage/>}/>
                   <Route path="/admin/products" element={<ProductAdminPage />} />
                   <Route path="/admin/manage-products" element={<ProductManagePage />} />
                   <Route path="/admin/product-orders" element={<ManualProductOrdersAdminPage />} />

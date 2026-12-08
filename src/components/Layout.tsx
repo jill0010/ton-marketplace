@@ -1,20 +1,26 @@
-import { Link, Outlet } from "react-router-dom"
+import { Link, Outlet, useLocation } from "react-router-dom"
+import { useEffect, useRef } from "react"
+import { AdsDisplayProvider, AdRail, OfficialNotice } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
 import { useLanguage } from "../lib/useLanguage"
 
 export function Layout() {
   const { language, setLanguage, t } = useLanguage()
+  const {pathname}=useLocation()
+  const header=useRef<HTMLElement>(null)
+  useEffect(()=>{const el=header.current;if(!el)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty("--market-header-offset",(el.offsetHeight+12)+"px"));observer.observe(el);return()=>{observer.disconnect();document.documentElement.style.removeProperty("--market-header-offset")}},[])
 
   return (
-    <div className="min-h-svh bg-[#0b0d12] text-zinc-100">
-      <header className="border-b border-white/10">
+    <AdsDisplayProvider><div className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
+      <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#0b0d12]">
         <div className="mx-auto flex max-w-6xl min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-4">
           <Link to="/" className="inline-flex items-center" aria-label="NFT MARKET">
-            <img src="/fragment-wordmark.svg" alt="FRAGMENT" className="h-8 w-auto max-w-[190px]" />
-            <span className="sr-only">NFT MARKET</span>
+            <span className="text-lg font-bold tracking-tight">NFT MARKET</span>
           </Link>
 
           <nav className="flex min-w-0 flex-wrap items-center gap-2">
+            <Link to="/premium" className="px-2 py-2 text-sm">Telegram Premium</Link>
+            <Link to="/ads" className="px-2 py-2 text-sm">Ads</Link>
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as typeof language)}
@@ -31,25 +37,21 @@ export function Layout() {
               <option value="ar">العربية</option>
             </select>
 
+            <Link to="/telegram-login" className="rounded-xl border border-sky-400/25 px-3 py-2.5 text-sm text-sky-300" translate="no">Telegram Login</Link>
             <div className="flex items-center">
               <ConnectTonButton />
             </div>
           </nav>
         </div>
       </header>
-
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        <Outlet />
-      </main>
+      <OfficialNotice/>
+      <div className="mx-auto w-full flex-1 px-4 py-8">
+        {pathname==="/"?<div className="mx-auto grid max-w-[1560px] grid-cols-[minmax(0,1fr)] gap-4 min-[1600px]:grid-cols-[180px_minmax(0,1152px)_180px]"><div className="hidden min-[1600px]:block"><AdRail side="L"/></div><main className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div className="hidden min-[1600px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
+      </div>
 
       <footer className="border-t border-white/10">
-        <p className="mx-auto max-w-6xl px-4 py-6 text-xs text-zinc-500">
-          {t(
-            "Marketplace preview: search and filtering are available. Wallet payments are not enabled yet.",
-            "商城演示阶段：支持搜索与筛选，钱包支付暂未启用。"
-          )}
-        </p>
+        <nav className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-zinc-400"><span>© {new Date().getFullYear()} NFT MARKET</span><div className="flex flex-wrap gap-4">{[["/top-auctions","Top Auctions","热门拍卖"],["/about","About","关于我们"],["/terms","Terms","服务条款"],["/privacy","Privacy","隐私政策"],["/support","Support","客服"]].map(([to,en,zh])=><Link key={to} to={to} className="hover:text-white">{t(en,zh)}</Link>)}</div></nav>
       </footer>
-    </div>
+    </div></AdsDisplayProvider>
   )
 }

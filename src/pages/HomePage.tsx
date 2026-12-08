@@ -1,3 +1,4 @@
+import {OfficialHero,AdSlot} from "../components/AdsDisplay";
 import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
@@ -12,7 +13,7 @@ const HOME_CATEGORIES = [
   { type: "number", en: "Numbers", zh: "匿名号码" },
   { type: "username", en: "Usernames", zh: "用户名" },
   { type: "gift", en: "Gifts", zh: "收藏礼物" },
-  { type: "premium", en: "Telegram Premium", zh: "Telegram 高级版" },
+  { type: "offchain", en: "Off-chain Assets", zh: "未上链资产" },
 ] as const
 
 const POPULAR_TITLES: Record<"number" | "username" | "gift", [string, string]> = {
@@ -151,23 +152,7 @@ export function HomePage() {
 
   return (
     <div className="space-y-10">
-      <section className="rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent px-6 py-10">
-        <p className="text-sm text-zinc-400">
-          {t("GRAM Digital Asset Marketplace · Phase 2", "GRAM 数字资产商城 · 阶段 2")}
-        </p>
-        <h1 className="mt-3 max-w-2xl text-4xl font-medium tracking-tight text-white">
-          {t(
-            "Explore Usernames, Numbers, Gifts and Telegram Premium",
-            "浏览匿名号码、用户名、收藏礼物与 Telegram 高级版"
-          )}
-        </h1>
-        <p className="mt-4 max-w-xl text-zinc-400">
-          {t(
-            "Browse listed products from the database. Wallet payments will be added in a later phase.",
-            "浏览数据库中的在售商品。钱包支付将在后续阶段接入。"
-          )}
-        </p>
-      </section>
+      <OfficialHero/>
 
       <section className="space-y-4">
         <div className="relative">
@@ -189,7 +174,7 @@ export function HomePage() {
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {HOME_CATEGORIES.map((category) => {
-            const isPremium = category.type === "premium"
+            const isPremium = category.type === "offchain"
             const count = products.filter((item) => item.type === category.type).length
             const isSelected = selectedType === category.type
 
@@ -197,7 +182,7 @@ export function HomePage() {
               return (
                 <Link
                   key={category.type}
-                  to="/premium"
+                  to="/offchain"
                   reloadDocument
                   className="block w-full min-w-0 rounded-2xl border border-white/20 bg-white/[0.06] p-5 text-left text-white transition hover:border-white/40 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                 >
@@ -224,6 +209,7 @@ export function HomePage() {
         </div>
       </section>
 
+      <div className="md:hidden"><AdSlot placement="mobile"/></div>
       <section>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <h2 className="text-xl font-semibold tracking-tight text-white">{selectedTitle}</h2>
