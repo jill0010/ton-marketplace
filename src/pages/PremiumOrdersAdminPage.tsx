@@ -20,6 +20,7 @@ type PremiumOrder = {
   expires_at: string
   paid_at: string | null
   completed_at: string | null
+  can_archive: boolean
 }
 
 type PremiumPayment = {
@@ -37,11 +38,11 @@ type PremiumPayment = {
   telegram_notified_at: string | null
 }
 
-type PendingInvoice={id:string;currency:string;network:string;recipient_username:string;plan_id:string;amount_micros:string;receiver:string;created_at:string;expires_at:string}
+type PendingInvoice={id:string;currency:string;network:string;recipient_username:string;plan_id:string;amount_micros:string;receiver:string;created_at:string;expires_at:string;can_archive:boolean}
 type OrderLog={order_id:string;action:string;old_status:string|null;new_status:string|null;note:string|null;created_at:string}
 type DeliveryRecord={order_id:string;delivery_reference:string|null;note:string|null;delivered_at:string|null}
 const STABLE_METHODS=new Set(["USDT_ETH","USDT_TON","USDT_POL","USDT_BSC","USDT_TRX","USDC_ETH","USDC_Base","USDC_POL"])
-function group(status:string){return ["paid","processing","payment_detected"].includes(status)?"delivery":status==="completed"?"completed":status.startsWith("refund")?"refund":status==="exception"?"exception":"other"}
+function group(status:string){return ["paid","processing","payment_detected"].includes(status)?"delivery":status==="completed"?"completed":status.startsWith("refund")?"refund":status==="exception"?"exception":["pending","payment_submitted","expired","cancelled"].includes(status)?"pending":"other"}
 type DeliveryInput = { reference: string; note: string }
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78"
@@ -79,31 +80,13 @@ export function PremiumOrdersAdminPage() {
       if (userError || userData.user?.id !== ADMIN_UID) {
         throw new Error("当前账号不是授权管理员。")
       }
-      const { data, error: orderError } = await supabase
-        .from("premium_orders")
-        .select("id, order_no, buyer_wallet, recipient_username, plan_name, gram_amount, gram_usd_rate, usd_amount, payment_method, payment_address, status, created_at, expires_at, paid_at, completed_at")
-        .order("created_at", { ascending: false })
-        .limit(200)
-      if (orderError) throw orderError
-      const rows = (data ?? []) as PremiumOrder[]
-      setOrders(rows)
-      const snapshot=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"fulfillment_snapshot",order_id:"00000000-0000-0000-0000-000000000000",order_ids:rows.map(o=>o.id)}})
-      if(snapshot.error||snapshot.data?.success!==true){setFulfillmentError(true);setPending([]);setLogs([]);setDeliveries([])}
-      else{setFulfillmentError(false);setPending(snapshot.data.pending??[]);setLogs(snapshot.data.logs??[]);setDeliveries(snapshot.data.deliveries??[])}
+      const snapshot=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"order_page",order_id:"00000000-0000-0000-0000-000000000000"}})
+      if(snapshot.error||snapshot.data?.success!==true){setFulfillmentError(true);setOrders([]);setPayments([]);setPending([]);setLogs([]);setDeliveries([]);throw Error("Order page unavailable / 订单列表暂不可用")}
+      setFulfillmentError(false);setOrders(snapshot.data.orders??[]);setPayments(snapshot.data.payments??[]);setPending(snapshot.data.pending??[]);setLogs(snapshot.data.logs??[]);setDeliveries(snapshot.data.deliveries??[])
       const reports=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_unmatched",order_id:"00000000-0000-0000-0000-000000000000"}})
       setUnmatched(reports.error?[]:reports.data?.claims??[])
       const queue=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_review_queue",order_id:"00000000-0000-0000-0000-000000000000"}})
       if(queue.error||queue.data?.success!==true){setQueueError("Review queue unavailable / 审核队列暂不可用");setReviewQueue({exceptions:[],refunds:[],invoices:[]})}else{setQueueError("");setReviewQueue(queue.data)}
-      if (rows.length) {
-        const { data: paymentRows, error: paymentError } = await supabase
-          .from("premium_payments")
-          .select("id, order_id, network, tx_hash, sender_wallet, receiver_wallet, amount, chain_status, admin_confirmed, admin_confirmed_at, chain_timestamp, telegram_notified_at")
-          .in("order_id", rows.map((order) => order.id))
-        if (paymentError) throw paymentError
-        setPayments((paymentRows ?? []) as PremiumPayment[])
-      } else {
-        setPayments([])
-      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "读取 Premium 订单失败。")
     } finally {
@@ -112,6 +95,18 @@ export function PremiumOrdersAdminPage() {
   }, [])
 
   useEffect(() => { void loadOrders() }, [loadOrders])
+
+  async function deleteAbandoned(id:string,kind:"order"|"invoice"){
+    if(busyOrder||loading||fulfillmentError)return
+    if(!window.confirm(t("Delete this expired unpaid record from the active list? Its history is retained for late payment recovery.","删除这笔已过期的未付款订单？将从日常列表移除，保留迟到款项核查记录。")))return
+    setBusyOrder(id);setError("");setMessage("")
+    try{
+      const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"delete_abandoned_order",order_id:id,kind}})
+      if(error||data?.success!==true||data.status!=="archived")throw Error(t("Cannot delete this order. Payment or evidence may exist.","不能删除该订单，可能已有付款或相关凭证。"))
+      setMessage(t("Abandoned order deleted from active list","废弃订单已从列表删除"))
+      await loadOrders()
+    }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusyOrder("")}
+  }
 
   async function confirmPayment(order: PremiumOrder, payment: PremiumPayment) {
     if (busyOrder) return
@@ -250,8 +245,8 @@ export function PremiumOrdersAdminPage() {
   const matches=(s:string)=>s.toLowerCase().includes(search.trim().toLowerCase())
   const filteredOrders=orders.filter(o=>(statusFilter==="all"||group(o.status)===statusFilter)&&matches([o.order_no,o.recipient_username,o.buyer_wallet??"",o.payment_method].join(" ")))
   const filteredPending=pending.filter(i=>matches([i.id,i.recipient_username,i.currency,i.network,i.receiver].join(" ")))
-  const statusLabel=(s:string)=>s==="paid"?t("Paid · awaiting delivery","已到账 · 待交付"):s==="processing"?t("Delivering","交付中"):s==="payment_detected"?t("Awaiting confirmation","待确认收款"):s==="completed"?t("Delivered","已交付"):s==="refund_requested"?t("Refund requested","退款申请"):s==="refund_pending"?t("Refund pending","待退款"):s==="refunded"?t("Refunded","已退款"):s
-  const tabs=[{id:"delivery",label:t("Delivery queue","待交付 / 交付中"),count:orders.filter(o=>group(o.status)==="delivery").length},{id:"pending",label:t("Unpaid stablecoin invoices","待付款 / 已过期"),count:pending.length},{id:"completed",label:t("Delivered","已交付"),count:orders.filter(o=>o.status==="completed").length},{id:"refund",label:t("Refunds","退款"),count:orders.filter(o=>group(o.status)==="refund").length},{id:"exception",label:t("Exceptions","异常"),count:reviewQueue.exceptions.length+unmatched.length},{id:"all",label:t("All orders","全部订单"),count:orders.length+pending.length}]
+  const statusLabel=(s:string)=>s==="pending"?t("Unpaid","待付款"):s==="expired"?t("Expired","已过期"):s==="cancelled"?t("Cancelled","已取消"):s==="paid"?t("Paid · awaiting delivery","已到账 · 待交付"):s==="processing"?t("Delivering","交付中"):s==="payment_detected"?t("Awaiting confirmation","待确认收款"):s==="completed"?t("Delivered","已交付"):s==="refund_requested"?t("Refund requested","退款申请"):s==="refund_pending"?t("Refund pending","待退款"):s==="refunded"?t("Refunded","已退款"):s
+  const tabs=[{id:"delivery",label:t("Delivery queue","待交付 / 交付中"),count:orders.filter(o=>group(o.status)==="delivery").length},{id:"pending",label:t("Unpaid / expired","待付款 / 已过期"),count:pending.length+orders.filter(o=>group(o.status)==="pending").length},{id:"completed",label:t("Delivered","已交付"),count:orders.filter(o=>o.status==="completed").length},{id:"refund",label:t("Refunds","退款"),count:orders.filter(o=>group(o.status)==="refund").length},{id:"exception",label:t("Exceptions","异常"),count:reviewQueue.exceptions.length+unmatched.length+orders.filter(o=>group(o.status)==="exception").length},{id:"all",label:t("All orders","全部订单"),count:orders.length+pending.length}]
   const paymentByOrder = new Map(payments.map((payment) => [payment.order_id, payment]))
 
   return (
@@ -292,10 +287,11 @@ export function PremiumOrdersAdminPage() {
       </section>}
       <div className="flex flex-wrap gap-2"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("Order, recipient, wallet or payment method","订单号、用户名、钱包或支付方式")} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/20 p-2 text-sm"/></div>
       {(statusFilter==="pending"||statusFilter==="all")&&<section className="space-y-3">
-        {filteredPending.map(i=><article key={i.id} className="space-y-2 rounded-xl border border-white/10 p-4"><p className="text-xs text-zinc-500">SC-{i.id}</p><h2 className="font-semibold">@{i.recipient_username} · {i.plan_id==="quarter"?t("3 months","3个月"):i.plan_id==="half-year"?t("6 months","6个月"):t("12 months","12个月")}</h2><p className="text-sm">{(Number(i.amount_micros)/1e6).toFixed(6)} {i.currency} · {i.network}</p><p className="text-xs text-amber-300">{Date.parse(i.expires_at)<=Date.now()?t("Expired — do not pay","已过期，请勿付款"):t("Awaiting verified payment","等待核验到账")}</p><p className="break-all text-xs text-zinc-400">{i.receiver}</p><p className="text-xs text-zinc-500">{dateLabel(i.created_at)} → {dateLabel(i.expires_at)}</p></article>)}
-        {!filteredPending.length&&<p className="text-sm text-zinc-400">{t("No matching unpaid stablecoin invoices","没有符合条件的待付款单")}</p>}
+        {filteredPending.map(i=><article key={i.id} className="space-y-2 rounded-xl border border-white/10 p-4"><p className="text-xs text-zinc-500">SC-{i.id}</p><h2 className="font-semibold">@{i.recipient_username} · {i.plan_id==="quarter"?t("3 months","3个月"):i.plan_id==="half-year"?t("6 months","6个月"):t("12 months","12个月")}</h2><p className="text-sm">{(Number(i.amount_micros)/1e6).toFixed(6)} {i.currency} · {i.network}</p><p className="text-xs text-amber-300">{Date.parse(i.expires_at)<=Date.now()?t("Expired — do not pay","已过期，请勿付款"):t("Awaiting verified payment","等待核验到账")}</p><p className="break-all text-xs text-zinc-400">{i.receiver}</p><p className="text-xs text-zinc-500">{dateLabel(i.created_at)} → {dateLabel(i.expires_at)}</p>{i.can_archive&&<button type="button" disabled={!!busyOrder||loading||fulfillmentError} onClick={()=>void deleteAbandoned(i.id,"invoice")} className="rounded-lg border border-red-400/40 px-3 py-2 text-xs text-red-300 disabled:opacity-50">{t("Delete order","删除订单")}</button>}</article>)}
+        {!filteredPending.length&&!filteredOrders.length&&<p className="text-sm text-zinc-400">{t("No matching unpaid stablecoin invoices","没有符合条件的待付款单")}</p>}
       </section>}
       <section className="space-y-4">
+        {!loading&&!error&&!filteredOrders.length&&statusFilter!=="pending"&&statusFilter!=="exception"&&statusFilter!=="all"&&<p className="rounded-xl border border-white/10 p-6 text-center text-sm text-zinc-400">{t("No matching orders","暂无符合条件的订单")}</p>}
         {filteredOrders.map((order) => {
           const payment = paymentByOrder.get(order.id)
           const refund=refundByOrder.get(order.id)
@@ -317,7 +313,7 @@ export function PremiumOrdersAdminPage() {
                   <h2 className="mt-1 text-lg font-semibold text-white">{order.plan_name} · @{order.recipient_username}</h2>
                   <p className="mt-1 break-all text-xs text-zinc-500">{order.buyer_wallet ?? "Buyer wallet not recorded"}</p>
                 </div>
-                <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-zinc-200">{statusLabel(order.status)}</span>
+                <span className="rounded-full bg-white/10 px-3 py-1 text-xs text-zinc-200">{order.status==="pending"&&Date.parse(order.expires_at)<=Date.now()?t("Expired","已过期"):statusLabel(order.status)}</span>
               </div>
 
               <div className="grid gap-3 border-t border-white/10 pt-3 sm:grid-cols-4">
@@ -342,7 +338,7 @@ export function PremiumOrdersAdminPage() {
                 </div>
               )}
 
-              {order.payment_method === "USDT_TRC20" && order.status === "pending" && (
+              {order.payment_method === "USDT_TRC20" && order.status === "pending" && Date.parse(order.expires_at)>Date.now() && (
                 <div className="space-y-2 border-t border-white/10 pt-3">
                   <label className="block space-y-1 text-xs text-zinc-400">
                     TRON transaction hash (64 hex characters)
@@ -368,7 +364,8 @@ export function PremiumOrdersAdminPage() {
               )}
 
               <div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
-                {order.payment_method === "USDT_TRC20" && order.status === "pending" && <button type="button" onClick={() => void confirmUsdtPayment(order)} disabled={Boolean(busyOrder)} className="rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-black hover:bg-emerald-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Confirm USDT received", "确认 USDT 已到账")}</button>}
+                {order.payment_method === "USDT_TRC20" && order.status === "pending" && Date.parse(order.expires_at)>Date.now() && <button type="button" onClick={() => void confirmUsdtPayment(order)} disabled={Boolean(busyOrder)} className="rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-black hover:bg-emerald-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Confirm USDT received", "确认 USDT 已到账")}</button>}
+                {order.can_archive&&<button type="button" disabled={!!busyOrder||loading||fulfillmentError} onClick={()=>void deleteAbandoned(order.id,"order")} className="rounded-full border border-red-400/40 px-4 py-2 text-sm text-red-300 disabled:opacity-50">{t("Delete order","删除订单")}</button>}
                 {canConfirm && payment && <button type="button" onClick={() => void confirmPayment(order, payment)} disabled={Boolean(busyOrder)} className="rounded-full bg-emerald-400 px-4 py-2 text-sm font-semibold text-black hover:bg-emerald-300 disabled:opacity-50">{busyOrder === order.id ? t("Saving…", "保存中…") : t("Confirm payment received", "确认收到款项")}</button>}
                 {order.status==="refund_requested" && <><button type="button" disabled={!!busyOrder} onClick={()=>void refundAction(order,"approve_refund")} className="rounded-full bg-amber-400 px-4 py-2 text-sm text-black">{t("Approve refund","同意退款")}</button><button type="button" disabled={!!busyOrder} onClick={()=>void refundAction(order,"reject_refund")} className="rounded-full border border-white/20 px-4 py-2 text-sm">{t("Reject refund","拒绝退款")}</button></>}
                 {order.status==="refund_pending" && <button type="button" disabled={!!busyOrder} onClick={()=>void refundAction(order,"record_manual_refund")} className="rounded-full bg-amber-400 px-4 py-2 text-sm text-black">{t("Record manual refund","标记人工已退款")}</button>}

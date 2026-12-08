@@ -62,6 +62,15 @@ Deno.serve(async (req: Request) => {
     let data: unknown;
     let error: { message: string } | null = null;
 
+    if(action==="order_page"){
+      const {data,error}=await admin.rpc("v4_admin_premium_order_page",{p_actor_id:ADMIN_UID});
+      return reply(error||!data?{success:false,error:"Order page unavailable"}:{success:true,...data},error||!data?503:200,origin);
+    }
+    if(action==="delete_abandoned_order"){
+      if(!["order","invoice"].includes(body.kind))return reply({success:false,error:"Invalid record kind"},400,origin);
+      const {data,error}=await admin.rpc("v4_admin_archive_premium_order",{p_actor_id:ADMIN_UID,p_order_id:orderId,p_kind:body.kind});
+      return reply(error||data?.status!=="archived"?{success:false,error:"Only expired unpaid records without financial evidence may be deleted"}:{success:true,status:"archived"},error||data?.status!=="archived"?409:200,origin);
+    }
     if(action==="fulfillment_snapshot"){
       if(!Array.isArray(body.order_ids)||body.order_ids.length>200||body.order_ids.some((id:unknown)=>typeof id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))return reply({success:false,error:"Invalid order page"},400,origin);
       const {data,error}=await admin.rpc("v4_admin_premium_fulfillment_snapshot",{p_actor_id:ADMIN_UID,p_order_ids:body.order_ids});
