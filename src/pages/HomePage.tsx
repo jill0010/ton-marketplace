@@ -1,3 +1,4 @@
+import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ProductCard } from "../components/ProductCard"
@@ -46,6 +47,7 @@ export function HomePage() {
   const initialScroll = useRef(homeScroll.get(entryKey) ?? 0)
   const [initialCatalog] = useState(getCachedListedProducts)
   const [products, setProducts] = useState<Product[]>(initialCatalog ?? [])
+  const rate=useV4DisplayRate(products.some(p=>productAnchor(p)!==null));
   const [loading, setLoading] = useState(initialCatalog === null)
   const [refreshing, setRefreshing] = useState(true)
   const [hasCatalog, setHasCatalog] = useState(initialCatalog !== null)
@@ -130,11 +132,13 @@ export function HomePage() {
     })
     return result.sort((a, b) => {
       if (priceSortActive) {
-        return priceDescending ? b.priceTon - a.priceTon : a.priceTon - b.priceTon
+        const ap=displayProductPrice(a,rate),bp=displayProductPrice(b,rate);
+        if(ap===null||bp===null)return ap===bp?0:ap===null?1:-1;
+        return priceDescending ? Number(bp)-Number(ap) : Number(ap)-Number(bp)
       }
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     })
-  }, [products, searchQuery, selectedType, selectedGiftSeries, priceDescending, priceSortActive])
+  }, [products, searchQuery, selectedType, selectedGiftSeries, priceDescending, priceSortActive,rate])
 
   function selectCategory(type: ProductType) {
     setSelectedType(type)
@@ -331,7 +335,7 @@ export function HomePage() {
                               <td className="px-5 py-3">
                                 <div className="flex items-center gap-1.5 font-bold tabular-nums text-white">
                                   <GramTokenMark className="h-4 w-4" />
-                                  <span>{product.priceTon.toLocaleString()}</span>
+                                  <span>{displayProductPrice(product,rate)??t("Rate unavailable","汇率暂不可用")}{productAnchor(product)&&<small className="block text-xs text-zinc-400">{anchorLabel(productAnchor(product)!)} USDT</small>}</span>
                                 </div>
                                 <p className="mt-0.5 text-xs text-[#9aabba]">{t("Sale price", "出售价格")}</p>
                               </td>

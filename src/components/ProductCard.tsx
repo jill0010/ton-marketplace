@@ -1,3 +1,4 @@
+import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useLanguage } from "../lib/useLanguage"
@@ -16,6 +17,7 @@ const TYPE_ART: Record<Product["type"], string> = {
 export function ProductCard({ product, compact = false }: ProductCardProps) {
   const { language, t } = useLanguage()
   const [imageFailed, setImageFailed] = useState(false)
+  const anchor=productAnchor(product),rate=useV4DisplayRate(anchor!==null),price=displayProductPrice(product,rate);
   const showImage = Boolean(product.imageUrl) && !imageFailed
   const typeLabel = language === "en" ? PRODUCT_TYPE_LABELS[product.type] : PRODUCT_TYPE_LABELS_ZH[product.type]
 
@@ -29,7 +31,7 @@ export function ProductCard({ product, compact = false }: ProductCardProps) {
         <h2 className={compact ? "truncate text-base font-semibold text-white" : "mt-1 truncate text-lg font-medium text-white"}>{product.type === "number" ? formatTelegramNumber(product.title) : product.title}</h2>
         {product.type !== "gift" && <p className={compact ? "mt-1 line-clamp-1 text-xs text-zinc-400" : "mt-1 line-clamp-2 text-sm text-zinc-400"}>{product.subtitle || (product.deliveryMode === "manual" ? t("Manual delivery by seller", "管理员人工交付") : "")}</p>}
         <div className="mt-3 flex items-center justify-between gap-2">
-          <p className={`flex items-center gap-2 ${compact ? "text-sm" : "text-lg"} font-semibold text-emerald-300`}><GramTokenMark className="h-5 w-5" /><span>{product.priceTon}</span></p>
+          <p className={`flex items-center gap-2 ${compact ? "text-sm" : "text-lg"} font-semibold text-emerald-300`}><GramTokenMark className="h-5 w-5" /><span>{price??t("Rate unavailable","汇率暂不可用")}{anchor&&<small className="block text-xs font-normal text-zinc-400">{anchorLabel(anchor)} USDT</small>}</span></p>
           <span className={`shrink-0 rounded-xl px-4 py-2 text-sm font-extrabold tracking-wide transition active:scale-[0.98] ${product.type === "gift" ? "bg-[#25443d] text-[#42ef91] hover:bg-[#2d5148]" : "bg-sky-500 text-white shadow-lg shadow-sky-950/20 hover:bg-sky-400"}`}>
             {product.type === "gift" ? t("Sell", "出售") : t("Details", "详情")}
           </span>

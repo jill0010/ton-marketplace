@@ -1,3 +1,4 @@
+import {quoteAnchorNano} from "./marketplace-v4-sale-terms.ts";
 import { Address, Cell } from "npm:@ton/core@0.63.1";
 import { Buffer } from "node:buffer";
 
@@ -11,6 +12,7 @@ export type DecodedBuyProductV2 = {
   deadline: number;
   reserveNano: bigint;
   totalPaymentNano: bigint;
+  signedAnchor?:{anchorMicros:string;bodyHash:string};
 };
 
 function decodeBase64(value: string): Buffer {
@@ -64,6 +66,7 @@ export function validateBuyProductV2Transaction(input: {
   aborted: boolean;
   computeSuccess: boolean;
   actionSuccess: boolean;
+  allowV4Signed?:boolean;
 }): DecodedBuyProductV2 & { buyerRaw: string; marketplaceTransactionHash: string; inboundMessageHash: string } {
   const marketplace = Address.parse(input.expectedMarketplaceAddress).toRawString().toLowerCase();
   const destination = Address.parse(input.destination).toRawString().toLowerCase();
@@ -81,7 +84,18 @@ export function validateBuyProductV2Transaction(input: {
   if (!/^(0|[1-9][0-9]*)$/.test(input.transactionValueNano)) {
     throw new Error("Invalid inbound transaction value");
   }
-  const decoded = decodeBuyProductV2Body(input.bodyBocBase64);
+  const root=Cell.fromBase64(input.bodyBocBase64),header=root.beginParse();
+  let decoded:Omit<DecodedBuyProductV2,"reserveNano"|"totalPaymentNano">;
+  if(input.allowV4Signed===true&&header.loadUint(32)===0x71b0020D){
+    const productId=header.loadUintBig(64),expectedPriceNano=header.loadCoins(),queryId=header.loadUintBig(64),deadline=header.loadUint(32);
+    const q=header.loadRef().beginParse(),sig=header.loadRef().beginParse();header.endParse();
+    if(q.loadUint(32)!==0x56345131||q.loadInt(32)!==-239||q.loadAddress().toRawString()!==marketplace||q.loadAddress().toRawString()!==buyerRaw||q.loadUintBig(64)!==productId)throw Error("Signed purchase identity mismatch");
+    const anchorMicros=q.loadUintBig(64).toString(),expiry=q.loadUint(32);
+    if(q.loadUintBig(64)!==queryId||q.loadUint(32)!==deadline)throw Error("Signed purchase query mismatch");
+    const rate=q.loadUintBig(64),observed=q.loadUint(32),fee=q.loadUint(16);q.endParse();
+    if(productId<=0n||queryId<=0n||observed<=0||deadline<observed||deadline>observed+90||(expiry!==0&&expiry<=deadline)||fee>500||sig.remainingBits!==512||sig.remainingRefs!==0||quoteAnchorNano(anchorMicros,rate.toString())!==expectedPriceNano)throw Error("Invalid signed purchase structure");
+    decoded={productId,expectedPriceNano,queryId,deadline,signedAnchor:{anchorMicros,bodyHash:root.hash().toString("hex")}};
+  }else decoded=decodeBuyProductV2Body(input.bodyBocBase64);
   const reserveNano = MARKETPLACE_V2_PROCESSING_RESERVE_NANO;
   const totalPaymentNano = decoded.expectedPriceNano + reserveNano;
   if (BigInt(input.transactionValueNano) !== totalPaymentNano) {

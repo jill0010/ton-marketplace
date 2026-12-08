@@ -85,3 +85,15 @@ Deno.test("rejects underpayment, overpayment, emulation, aborted and unfinalized
     if (!rejected) throw new Error("An invalid purchase transaction was accepted");
   }
 });
+
+Deno.test("V4 anchored body requires explicit scope and exact buyer and price",()=>{
+ const quote=beginCell().storeUint(0x56345131,32).storeInt(-239,32).storeAddress(marketplace).storeAddress(buyer).storeUint(42,64).storeUint(6000000,64).storeUint(0,32).storeUint(queryId,64).storeUint(deadline,32).storeUint(4000000,64).storeUint(deadline-60,32).storeUint(300,16).endCell();
+ const signature=beginCell().storeUint(1,512).endCell();
+ const payload=beginCell().storeUint(0x71b0020D,32).storeUint(42,64).storeCoins(price).storeUint(queryId,64).storeUint(deadline,32).storeRef(quote).storeRef(signature).endCell().toBoc().toString("base64");
+ const input=transaction({bodyBocBase64:payload,allowV4Signed:true}) as Parameters<typeof validateBuyProductV2Transaction>[0];
+ const accepted=validateBuyProductV2Transaction(input);
+ if(accepted.signedAnchor?.anchorMicros!=="6000000"||accepted.expectedPriceNano!==price)throw Error("Wrong signed observation");
+ for(const patch of [{allowV4Signed:false},{source:marketplace.toRawString()},{transactionValueNano:"1700000001"}]){
+  let rejected=false;try{validateBuyProductV2Transaction({...input,...patch});}catch{rejected=true;}if(!rejected)throw Error("Invalid signed observation accepted");
+ }
+});

@@ -1,3 +1,4 @@
+import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
 import {V4NegotiationBuyer} from "../components/V4NegotiationBuyer"
 import {V4NegotiationSeller} from "../components/V4NegotiationSeller"
 ﻿import { useEffect, useRef, useState } from "react"
@@ -93,6 +94,7 @@ export function ProductPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [product, setProduct] = useState<Product | null>(null)
+  const anchor=productAnchor(product),displayRate=useV4DisplayRate(anchor!==null),displayPrice=product?displayProductPrice(product,displayRate):null
   const isSeller = (()=>{try{return Boolean(product?.sellerWalletRaw && walletAddress && tonConnectUI.wallet?.account.chain==="-239" && Address.parse(product.sellerWalletRaw).equals(Address.parse(walletAddress)))}catch{return false}})()
   const giftDetails = useGiftPublicDetails(product?.type === "gift" && product.id === id ? product.id : null)
   const [loading, setLoading] = useState(true)
@@ -1024,9 +1026,11 @@ export function ProductPage() {
         marketplace_address:identity.marketplace,buyer_address:buyer,price_nano:identity.price.toString()
       }})
       if(error||!intent)throw Error("V4 checkout unavailable")
+      const price=anchor?BigInt(String(intent.price_nano)):identity.price;
       const request=buildMarketplaceV4MainnetWalletRequest({intent,marketplaceAddress:identity.marketplace,
-        productId:BigInt(identity.productId),priceNano:identity.price,buyerAddress:buyer,walletChain:wallet.account.chain,
+        productId:BigInt(identity.productId),priceNano:price,anchorMicros:anchor??"0",buyerAddress:buyer,walletChain:wallet.account.chain,
         nowSeconds:Math.floor(Date.now()/1000)})
+      if(anchor&&!window.confirm(t("Confirm exact total including 0.2 TON reserve: ","确认本次准确总额（含 0.2 TON 预留金）：")+formatMainnetTon(request.messages[0].amount)+" TON"))return;
       const current=tonConnectUI.wallet
       if(epoch!==v3ObservationEpoch.current||current?.account.chain!=="-239"||
          !Address.parse(current.account.address).equals(Address.parse(buyer))||
@@ -1805,7 +1809,7 @@ export function ProductPage() {
               <section className="overflow-hidden rounded-xl bg-[#202930]">
                 <div className="bg-[#283440] px-4 py-3 text-sm font-medium text-[#9aabba]">{t("Sale Price", "出售价格")}</div>
                 <div className="flex items-center gap-2 px-4 py-4 text-lg font-bold text-white">
-                  <GramTokenMark className="h-5 w-5" />{product.priceTonExact}
+                  <GramTokenMark className="h-5 w-5" />{displayPrice??t("Rate unavailable","汇率暂不可用")}{anchor&&<small className="text-xs text-zinc-400">{anchorLabel(anchor)} USDT</small>}
                 </div>
               </section>
             </>
@@ -1828,7 +1832,7 @@ export function ProductPage() {
               {product.type === "username" && <p className="text-base font-medium tracking-wide text-zinc-300">username</p>}
               <h1 className="text-4xl font-medium text-white">{product.type === "number" ? formatTelegramNumber(product.title) : product.title}</h1>
               <p className="text-zinc-400">{product.subtitle}</p>
-              <p className="flex items-center gap-2 text-3xl font-semibold text-emerald-300"><GramTokenMark className="h-7 w-7" />{product.priceTonExact}</p>
+              <p className="flex items-center gap-2 text-3xl font-semibold text-emerald-300"><GramTokenMark className="h-7 w-7" />{displayPrice??t("Rate unavailable","汇率暂不可用")}{anchor&&<small className="text-xs text-zinc-400">{anchorLabel(anchor)} USDT</small>}</p>
             </>
           )}
 

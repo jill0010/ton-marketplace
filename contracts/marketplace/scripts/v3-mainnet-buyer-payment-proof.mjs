@@ -1,3 +1,4 @@
+import {V4_MARKETPLACE} from "./v4-mainnet-runtime.mjs";
 // S09: independently authenticated buyer-wallet -> Marketplace payment trace.
 // Two distinct transactions must be anchored through official Mainnet Lite
 // Client Masterchain proofs. A TON Center trace alone is NOT finality.
@@ -87,11 +88,20 @@ export function inspectMainnetBuyerPaymentTraceCells({
  if(buy.body.hash().toString("hex")!==outbound.body.hash().toString("hex"))
   throw Error("Mainnet buy message body mismatch");
  const body=buy.body.beginParse();
- if(body.remainingBits<32||body.loadUint(32)!==BUY_OPCODE||
-    body.loadUintBig(64)!==product||body.loadCoins()!==BigInt(priceNano)||
-    body.loadUintBig(64)!==query||body.loadUint(32)<=0||
-    body.remainingBits!==0||body.remainingRefs!==0)
-  throw Error("Authenticated Mainnet BuyProductV2 body differs from indexed order");
+ if(body.remainingBits<32)throw Error("Missing buy opcode");
+ const opcode=body.loadUint(32),signed=opcode===0x71b0020D&&marketplace===V4_MARKETPLACE;
+ if((opcode!==BUY_OPCODE&&!signed)||body.loadUintBig(64)!==product||body.loadCoins()!==BigInt(priceNano)||body.loadUintBig(64)!==query)throw Error("Authenticated Mainnet buy differs from indexed order");
+ const deadline=body.loadUint(32);
+ if(deadline<=0)throw Error("Invalid buy deadline");
+ if(signed){
+  const q=body.loadRef().beginParse(),sig=body.loadRef().beginParse();
+  if(q.loadUint(32)!==0x56345131||q.loadInt(32)!==-239||!eqAddress(q.loadAddress(),marketplace)||!eqAddress(q.loadAddress(),buyer)||q.loadUintBig(64)!==product)throw Error("Authenticated signed identity differs");
+  const anchor=q.loadUintBig(64),expiry=q.loadUint(32);
+  if(q.loadUintBig(64)!==query||q.loadUint(32)!==deadline)throw Error("Authenticated signed query differs");
+  const rate=q.loadUintBig(64),observed=q.loadUint(32),fee=q.loadUint(16);q.endParse();
+  if(anchor<=0n||anchor>1000000000000000n||rate<=0n||rate>1000000000n||(anchor*1000000000n+rate-1n)/rate!==BigInt(priceNano)||observed<=0||deadline<observed||deadline>observed+90||marketplaceTx.now<observed||marketplaceTx.now>deadline||(expiry!==0&&expiry<=marketplaceTx.now)||fee>500||sig.remainingBits!==512||sig.remainingRefs!==0)throw Error("Authenticated signed price or validity mismatch");
+ }
+ if(body.remainingBits!==0||body.remainingRefs!==0)throw Error("Authenticated buy contains trailing data");
  return Object.freeze({
   networkGlobalId:-239,buyer,marketplace,
   productId,queryId,priceNano,reserveNano:RESERVE.toString(),

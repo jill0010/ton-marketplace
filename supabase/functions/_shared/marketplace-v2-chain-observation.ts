@@ -47,6 +47,7 @@ export type MarketplaceV2BuyObservation = {
   parentTransactionHash: string;
   transactionLt: string;
   masterchainBlockSeqno: number;
+  signedAnchor?:{anchorMicros:string;bodyHash:string};
 };
 
 /**
@@ -56,6 +57,7 @@ export type MarketplaceV2BuyObservation = {
 export function observeMarketplaceV2Buys(
   transactions: unknown,
   expectedMarketplaceAddress: string,
+  allowV4Signed=false,
 ): MarketplaceV2BuyObservation[] {
   if (!Array.isArray(transactions)) throw new Error("TON Center transaction page is not an array");
   const observations: MarketplaceV2BuyObservation[] = [];
@@ -93,10 +95,11 @@ export function observeMarketplaceV2Buys(
         emulated: tx.emulated === true,
         aborted: tx.description?.aborted !== false,
         computeSuccess: tx.description?.compute_ph?.success === true,
-        actionSuccess: tx.description?.action?.success === true,
+        actionSuccess: tx.description?.action?.success === true,allowV4Signed,
       });
       if (!/^(0|[1-9][0-9]*)$/.test(tx.lt)) continue;
       observations.push({
+        ...(decoded.signedAnchor?{signedAnchor:decoded.signedAnchor}:{}),
         productId: decoded.productId.toString(),
         expectedPriceNano: decoded.expectedPriceNano.toString(),
         reserveNano: decoded.reserveNano.toString(),

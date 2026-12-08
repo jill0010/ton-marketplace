@@ -105,7 +105,7 @@ function matchesProduct(row: ProductRow, observed: Observation, marketplace: str
         !Address.parse(row.marketplace_contract_address).equals(Address.parse(marketplace))) ||
       (row.marketplace_product_id != null &&
         String(row.marketplace_product_id) !== observed.productId) ||
-      nanos(row.price).toString() !== observed.expectedPriceNano) return false;
+      (observed.signedAnchor?(!v4||String(m.v4_anchor_micros??"0")!==observed.signedAnchor.anchorMicros):(v4&&String(m.v4_anchor_micros??"0")!=="0")||nanos(row.price).toString()!==observed.expectedPriceNano)) return false;
   return true;
 }
 Deno.serve(async (req: Request) => {
@@ -189,7 +189,7 @@ Deno.serve(async (req: Request) => {
     for (const value of transactions) {
       const tx = value as { in_msg?: { hash?: string; opcode?: string; source?: string; in_msg_tx_hash?: string } };
       const msg = tx?.in_msg;
-      if (!msg || msg.in_msg_tx_hash || msg.opcode?.toLowerCase() !== "0x71b00100" ||
+      if (!msg || msg.in_msg_tx_hash || !(msg.opcode?.toLowerCase()==="0x71b00100"||(v4&&msg.opcode?.toLowerCase()==="0x71b0020d")) ||
           typeof msg.hash !== "string" || typeof msg.source !== "string") continue;
       const query = new URLSearchParams({ msg_hash: msg.hash, direction: "out" });
       const parents = await mainnetRpc("transactionsByMessage?" + query, key);
@@ -205,7 +205,7 @@ Deno.serve(async (req: Request) => {
       if (matches.length !== 1) throw Error("Mainnet purchase parent lookup ambiguous");
       msg.in_msg_tx_hash = matches[0].hash;
     }
-    const purchases = observeMarketplaceV2Buys(transactions, marketplace);
+    const purchases = observeMarketplaceV2Buys(transactions, marketplace,v4);
     if (purchases.length === 0) return reply(200, {
       success: true, scanned: 0, inserted: 0, receipts: 0,
       pageLimited, pendingBacklog: false, nextEndLt, maySign: false, mayBroadcast: false,
@@ -292,7 +292,7 @@ Deno.serve(async (req: Request) => {
       // Already indexed historic orders remain idempotent above.
       const { data: intents, error: intentError } = await admin
         .from("marketplace_v3_mainnet_purchase_intents")
-        .select("id,deadline_seconds,chain_product_id,buyer_wallet_raw,price_nano,reserve_nano,payment_query_id,state")
+        .select("id,deadline_seconds,chain_product_id,buyer_wallet_raw,price_nano,reserve_nano,payment_query_id,state"+(v4?",v4_signed_payload":""))
         .eq("network_global_id", -239).eq("marketplace_raw", marketplace)
         .eq("catalog_product_id", listing.id)
         .eq("chain_product_id", id).eq("buyer_wallet_raw", observed.buyerRaw)
@@ -300,7 +300,10 @@ Deno.serve(async (req: Request) => {
       if (intentError || !intents || intents.length !== 1) {
         throw Error("Mainnet on-chain purchase lacks one exact prepayment intent");
       }
-      const intent = intents[0];
+      const intent = intents[0] as unknown as {state:string;chain_product_id:unknown;payment_query_id:unknown;deadline_seconds:unknown;price_nano:unknown;reserve_nano:unknown;buyer_wallet_raw:string;id:string;v4_signed_payload?:string|null};
+      if(observed.signedAnchor){
+        if(!v4||typeof intent.v4_signed_payload!=="string"||Cell.fromBase64(intent.v4_signed_payload).hash().toString("hex")!==observed.signedAnchor.bodyHash)throw Error("Signed payment differs from persisted intent");
+      }else if(intent.v4_signed_payload)throw Error("Unexpected unsigned payment");
       if (!["prepared", "observed"].includes(String(intent.state)) ||
           exactNumeric(intent.chain_product_id) !== id ||
           exactNumeric(intent.payment_query_id) !== observed.paymentQueryId ||

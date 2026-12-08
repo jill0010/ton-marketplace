@@ -1,3 +1,4 @@
+import {quoteAnchorNano} from "../../supabase/functions/_shared/marketplace-v4-sale-terms";
 import { Address, Cell, toNano } from "@ton/core";
 import { MARKETPLACE_V2_OPCODES, buildBuyProductV2Payload, createMarketplaceV2PaymentQueryId } from "./marketplaceV2";
 import {
@@ -136,7 +137,7 @@ export function buildMarketplaceV3MainnetWalletRequest(input: {
 export function buildMarketplaceV4MainnetWalletRequest(input:{
   intent:Record<string,unknown>;
   marketplaceAddress:string; productId:bigint; priceNano:bigint;
-  buyerAddress:string; walletChain:string; nowSeconds:number;
+  buyerAddress:string; walletChain:string; nowSeconds:number; anchorMicros?:string;
 }){
   const {intent,marketplaceAddress,productId,priceNano,buyerAddress,walletChain,nowSeconds}=input;
   if(intent.success!==true||intent.chain_version!=="v4-mainnet"||intent.network!=="mainnet"||
@@ -150,6 +151,18 @@ export function buildMarketplaceV4MainnetWalletRequest(input:{
      typeof intent.deadline_seconds!=="number")throw Error("V4 wallet payment intent not authorized");
   const quote=prepareMarketplaceV3MainnetQuote({marketplaceAddress,productId,priceNano,
     queryId:BigInt(intent.query_id),deadlineSeconds:intent.deadline_seconds,nowSeconds});
-  return buildMarketplaceV3MainnetWalletRequest({quote,expectedMarketplaceAddress:marketplaceAddress,
-    buyerAddress,walletChain,nowSeconds});
+  if(!input.anchorMicros||input.anchorMicros==="0"){
+    if(intent.signed_payload!=null)throw Error("Unexpected anchored payload");
+    return buildMarketplaceV3MainnetWalletRequest({quote,expectedMarketplaceAddress:marketplaceAddress,buyerAddress,walletChain,nowSeconds});
+  }
+  if(walletChain!=="-239"||typeof intent.signed_payload!=="string"||intent.signed_payload.length>2048)throw Error("Missing signed V4 quote");
+  const body=Cell.fromBase64(intent.signed_payload).beginParse();
+  if(body.loadUint(32)!==0x71b0020D||body.loadUintBig(64)!==productId||body.loadCoins()!==priceNano||body.loadUintBig(64)!==quote.queryId||body.loadUint(32)!==quote.deadline)throw Error("Signed payment mismatch");
+  const q=body.loadRef().beginParse(),sig=body.loadRef().beginParse();body.endParse();
+  if(q.loadUint(32)!==0x56345131||q.loadInt(32)!==-239||!q.loadAddress().equals(Address.parse(marketplaceAddress))||!q.loadAddress().equals(Address.parse(buyerAddress))||q.loadUintBig(64)!==productId||q.loadUintBig(64)!==BigInt(input.anchorMicros))throw Error("Signed quote identity mismatch");
+  const expiry=q.loadUint(32);
+  if(q.loadUintBig(64)!==quote.queryId||q.loadUint(32)!==quote.deadline)throw Error("Signed quote query mismatch");
+  const rate=q.loadUintBig(64),observed=q.loadUint(32),fee=q.loadUint(16);q.endParse();
+  if(sig.remainingBits!==512||sig.remainingRefs!==0||observed>nowSeconds||quote.deadline>observed+90||(expiry!==0&&expiry<=quote.deadline)||fee>500||quoteAnchorNano(input.anchorMicros,rate.toString())!==priceNano)throw Error("Invalid signed quote price or validity");
+  return {network:MARKETPLACE_V3_MAINNET_CHAIN,from:Address.parse(buyerAddress).toRawString(),validUntil:quote.deadline,messages:[{address:quote.address,amount:quote.totalNano.toString(),payload:intent.signed_payload}]};
 }
