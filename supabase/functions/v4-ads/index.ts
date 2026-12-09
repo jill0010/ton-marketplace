@@ -24,7 +24,14 @@ Deno.serve(async req=>{
   const viewerSecret=Deno.env.get("V4_ADS_VIEWER_KEY")??"";
   const cpcEnabled=Deno.env.get("V4_ADS_CPC_ENABLED")==="true"&&viewerSecret.length>=48;
   const ratesAdmin=Deno.env.get("V4_ADS_RATE_ADMIN_ENABLED")==="true";
-  const transferEnabled=Deno.env.get("V4_ADS_TRANSFER_ENABLED")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN;
+  const transferPublic=Deno.env.get("V4_ADS_TRANSFER_ENABLED")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN;
+  const transferAcceptance=Deno.env.get("V4_ADS_TRANSFER_ACCEPTANCE_ENABLED")==="true";
+  let transferScope:{from:string;to:string;amount:string;id:string}|null=null;
+  if(transferAcceptance&&origin==="https://"+ADS_SIGN_DOMAIN){try{
+   const from=wallet(Deno.env.get("V4_ADS_TRANSFER_ACCEPTANCE_FROM")),to=wallet(Deno.env.get("V4_ADS_TRANSFER_ACCEPTANCE_TO")),amount=amountNano(Deno.env.get("V4_ADS_TRANSFER_ACCEPTANCE_AMOUNT_NANO")),id=Deno.env.get("V4_ADS_TRANSFER_ACCEPTANCE_ID")??"";
+   if(from===to||!uuid(id))throw Error("Invalid acceptance scope");
+   transferScope={from,to,amount,id:id.toLowerCase()};
+  }catch{/* fail closed */}}
   const acceptanceMode=Deno.env.get("V4_ADS_DEPOSIT_ACCEPTANCE_ENABLED")==="true";
   let acceptanceWallet:string|null=null,acceptanceAmount:string|null=null;
   const replacementPrior=Deno.env.get("V4_ADS_DEPOSIT_ACCEPTANCE_REPLACE_ID")??"";
@@ -180,6 +187,7 @@ Deno.serve(async req=>{
   if(pe||!Array.isArray(proof)||proof.length!==1||proof[0].network!=="-239"||!(Date.parse(proof[0].proof_expires_at)>Date.now()))return reply(403,{success:false,error:"Fresh TON Proof required"});
   const owner=wallet(proof[0].wallet_address);
   if(wallet(b.wallet)!==owner)return reply(403,{success:false,error:"Wallet changed"});
+  const transferEnabled=transferAcceptance?transferScope?.from===owner:transferPublic;
   if(b.action==="report"){
    if(!uuid(b.id)||!["scam","adult","misleading","impersonation","malicious","other"].includes(b.category)||typeof b.detail!=="string"||b.detail.length>500)return reply(400,{success:false});
    const {data,error}=await db.rpc("ads_report_campaign",{p_campaign:b.id,p_wallet:owner,p_category:b.category,p_detail:b.detail.trim()});
@@ -286,10 +294,12 @@ Deno.serve(async req=>{
    if(!transferEnabled)return reply(503,{success:false,error:"Transfers not released"});
    if(!uuid(b.request_id))return reply(400,{success:false});
    const to=wallet(b.to),amount=amountNano(b.amount_nano);
+   if(transferAcceptance&&(!transferScope||transferScope.from!==owner||transferScope.to!==to||transferScope.amount!==amount||(b.action==="transfer-commit"&&b.request_id!==transferScope.id)))return reply(403,{success:false,error:"Outside transfer acceptance scope"});
    const expires=b.action==="transfer-prepare"?Math.floor(Date.now()/1000)+180:b.expires;
-   const intent={id:String(b.request_id).toLowerCase(),actor,from:owner,to,amount,expires};
+   const intent={id:transferAcceptance&&transferScope?transferScope.id:String(b.request_id).toLowerCase(),actor,from:owner,to,amount,expires};
    const text=adsTransferText(intent);
    if(b.action==="transfer-prepare"){
+    if(transferAcceptance){const existing=await db.from("ads_transfers").select("id").eq("id",intent.id).maybeSingle();if(existing.error||existing.data)return reply(409,{success:false,error:"Acceptance transfer already recorded or unavailable"});}
     const {data,error}=await db.rpc("ads_customer_snapshot",{p_wallet:owner});
     if(error||!data||data.frozen||BigInt(data.paid_nano)<BigInt(amount))throw Error("Insufficient transferable credit");
     return reply(200,{success:true,request_id:intent.id,to,amount_nano:amount,expires,text});
