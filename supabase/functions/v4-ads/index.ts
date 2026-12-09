@@ -95,6 +95,22 @@ Deno.serve(async req=>{
     if(error)throw Error("Content not saved");
     return reply(200,{success:true,id:data});
    }
+   if(b.action==="admin-moderation-list"){
+    const [settings,reports]=await Promise.all([db.from("ads_moderation_settings").select("*").eq("id",1).single(),db.from("ads_reports").select("id,campaign_id,version,category,detail,created_at").order("created_at",{ascending:false}).limit(200)]);
+    if(settings.error||reports.error)throw Error("Moderation unavailable");
+    return reply(200,{success:true,settings:settings.data,reports:reports.data});
+   }
+   if(b.action==="admin-moderation-save"){
+    if(!["manual","shadow","paused"].includes(b.mode)||!Array.isArray(b.hosts)||b.hosts.length>100||b.hosts.some((h:unknown)=>typeof h!=="string"||h.length>253)||!Number.isInteger(b.hours)||b.hours<1||b.hours>168)return reply(400,{success:false});
+    const {error}=await db.rpc("ads_configure_moderation",{p_actor:actor,p_mode:b.mode,p_hosts:b.hosts,p_hours:b.hours});
+    if(error)throw Error("Moderation settings rejected");
+    return reply(200,{success:true});
+   }
+   if(b.action==="admin-moderation-recheck"){
+    const {data,error}=await db.rpc("ads_recheck_moderation",{p_limit:50});
+    if(error)throw Error("Recheck failed");
+    return reply(200,{success:true,count:data});
+   }
    if(b.action==="admin-review"){
     if(!uuid(b.id)||!["approved","rejected","paused"].includes(b.status))return reply(400,{success:false});
     const {error}=await db.rpc("ads_review_campaign",{p_actor:actor,p_id:b.id,p_status:b.status});
@@ -113,6 +129,12 @@ Deno.serve(async req=>{
   if(pe||!Array.isArray(proof)||proof.length!==1||proof[0].network!=="-239"||!(Date.parse(proof[0].proof_expires_at)>Date.now()))return reply(403,{success:false,error:"Fresh TON Proof required"});
   const owner=wallet(proof[0].wallet_address);
   if(wallet(b.wallet)!==owner)return reply(403,{success:false,error:"Wallet changed"});
+  if(b.action==="report"){
+   if(!uuid(b.id)||!["scam","adult","misleading","impersonation","malicious","other"].includes(b.category)||typeof b.detail!=="string"||b.detail.length>500)return reply(400,{success:false});
+   const {data,error}=await db.rpc("ads_report_campaign",{p_campaign:b.id,p_wallet:owner,p_category:b.category,p_detail:b.detail.trim()});
+   if(error)throw Error("Report rejected");
+   return reply(200,{success:true,created:data===true});
+  }
   if(b.action==="snapshot"){
    const {data,error}=await db.rpc("ads_customer_snapshot",{p_wallet:owner});
    if(error)throw Error("Account unavailable");

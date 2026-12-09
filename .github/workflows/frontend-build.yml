@@ -17,6 +17,7 @@ on:
       - "supabase/operations/v4-ads.sql"
       - "supabase/operations/prepare-v4-ads-install.sh"
       - "supabase/operations/v4-ads-commerce*.sql"
+      - "supabase/operations/v4-ads-moderation*.sql"
       - "supabase/functions/v4-negotiation/**"
       - "supabase/functions/v4-negotiation-finality/**"
       - "supabase/functions/v4-auto-rate/**"
@@ -192,6 +193,8 @@ jobs:
             exit 1
           fi
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-commerce.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation.test.sql
 
       - name: Verify Premium fast payment database policy in disposable PostgreSQL
         shell: bash

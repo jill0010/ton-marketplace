@@ -48,6 +48,9 @@ export function AdSlot({placement}:{placement:string}){
  const identity=w.isWalletVerified?w.walletVerification?.address:null;
  const candidate=rot.item?.kind==="cpc"?rot.item.id:null;
  const [documentVisible,setDocumentVisible]=useState(!document.hidden);
+ const [reportMessage,setReportMessage]=useState("");
+ async function reportAd(id:string){if(!identity){setReportMessage(t("Verify your wallet to report an ad.","请验证钱包后举报。"));return;}const category=window.prompt(t("Reason: scam, adult, misleading, impersonation, malicious, other","举报类别：scam 诈骗、adult 违规、misleading 虚假宣传、impersonation 仿冒、malicious 恶意链接、other 其他"),"scam");if(!category||!["scam","adult","misleading","impersonation","malicious","other"].includes(category))return;const detail=window.prompt(t("Additional details (optional)","补充说明（可选）"),"");if(detail===null)return;try{await adsCall({action:"report",wallet:identity,id,category,detail:detail.slice(0,500)});setReportMessage(t("Report received.","举报已收到。"))}catch{setReportMessage(t("Report unavailable. Try again after verifying your wallet.","举报暂不可用，请验证钱包后重试。"))}}
+
  useEffect(()=>{const sync=()=>setDocumentVisible(!document.hidden);document.addEventListener("visibilitychange",sync);return()=>document.removeEventListener("visibilitychange",sync)},[]);
  const receiptRef=useRef<{receipt:string;campaign:string;language:string;wallet:string}|null>(null);
  useEffect(()=>{
@@ -65,6 +68,7 @@ export function AdSlot({placement}:{placement:string}){
  if(!rot.item||closed&&["free","fixed","cpc"].includes(rot.item.kind))return null;
  return <div ref={rot.ref} onMouseEnter={()=>rot.setPaused(true)} onMouseLeave={()=>rot.setPaused(false)} onFocus={()=>rot.setPaused(true)} onBlur={()=>rot.setPaused(false)} className="min-w-0 rounded-xl border border-white/10 bg-[#151923] p-3">
  <div className="flex items-center justify-between gap-2"><span className="text-[10px] uppercase tracking-wide text-zinc-400">{["free","fixed","cpc"].includes(rot.item.kind)?t("Sponsored","赞助广告"):t("Marketplace promotion","商城官方推广")}</span>{["free","fixed","cpc"].includes(rot.item.kind)&&<button className="px-2 text-zinc-400" aria-label={t("Close ad","关闭广告")} onClick={()=>{setClosed(true);try{sessionStorage.setItem("ads-hide-"+placement,"1")}catch{/* session only */}}}>×</button>}</div>
+ {["fixed","cpc"].includes(rot.item.kind)&&<div className="mt-1"><button className="text-xs text-zinc-400 underline" onClick={()=>void reportAd(rot.item.id)}>{t("Report ad","举报广告")}</button>{reportMessage&&<p role="status" className="text-xs text-zinc-400">{reportMessage}</p>}</div>}
  <p className="mt-2 break-words text-sm font-semibold">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400">{rot.item.description}</p><div className="mt-3"><AdLink item={rot.item} label={t("Learn more","了解更多")} onClick={recordClick}/></div>
  </div>;
 }
