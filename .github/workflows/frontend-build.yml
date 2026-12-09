@@ -325,5 +325,10 @@ jobs:
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-admin-control-policy.test.ts supabase/functions/_shared/v4-admin-chain-policy.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts
 
+      - name: Verify Premium USDT-TON wallet payment (offline)
+        run: |
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-payment.test.ts
+          deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
+
       - name: Build production frontend
         run: npm run build

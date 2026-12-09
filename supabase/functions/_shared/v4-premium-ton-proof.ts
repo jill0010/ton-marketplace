@@ -30,6 +30,11 @@ async function wallet(p:Provider,owner:string){
  if(typeof boc!=="string")throw Error("Missing wallet");
  return Cell.fromBoc(Buffer.from(boc,"base64"))[0].beginParse().loadAddress().toRawString();
 }
+export async function resolvePremiumUsdtSenderWallet(owner:string) {
+ const [a,b]=await Promise.all(tonProviders().map(p=>wallet(p,owner)));
+ if(a!==b||a===raw(owner)||a===raw(MASTER))throw Error("USDT wallet provider disagreement");
+ return Address.parse(a).toString({bounceable:true});
+}
 function validate(i:Invoice){
  if(i.network!=="TON"||i.currency!=="USDT"||raw(i.token_identifier)!==raw(MASTER)||!/^\d+$/.test(String(i.amount_micros))||BigInt(i.amount_micros)<=0n||!Number.isSafeInteger(Number(i.amount_micros)))throw Error("Invalid TON invoice");
  return {start:Math.ceil(Date.parse(i.created_at)/1000),end:Math.floor(Date.parse(i.expires_at)/1000)};
