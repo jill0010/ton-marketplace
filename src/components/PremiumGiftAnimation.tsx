@@ -1,26 +1,99 @@
+import { useEffect, useRef, useState } from "react"
+import type { AnimationItem } from "lottie-web"
 import "./PremiumGiftAnimation.css"
 
 type PremiumPlanId = "quarter" | "half-year" | "year"
 
-const giftFrames: Record<PremiumPlanId, string> = {
-  quarter: "/premium-gifts/quarter.png",
-  "half-year": "/premium-gifts/half-year.png",
-  year: "/premium-gifts/year.png",
+const gifts: Record<PremiumPlanId, { frame: string; animation: string }> = {
+  quarter: { frame: "/premium-gifts/quarter.png", animation: "/premium-gifts/gift3.tgs" },
+  "half-year": { frame: "/premium-gifts/half-year.png", animation: "/premium-gifts/gift6.tgs" },
+  year: { frame: "/premium-gifts/year.png", animation: "/premium-gifts/gift12.tgs" },
 }
 
-// The supplied canvas captures are still frames, not original animation timelines.
-// CSS gives each gift a gentle entrance and idle motion without third-party scripts.
-export function PremiumGiftAnimation({ planId }: { planId: PremiumPlanId }) {
+function GiftPlayer({ planId }: { planId: PremiumPlanId }) {
+  const target = useRef<HTMLDivElement>(null)
+  const [ready, setReady] = useState(false)
+  const gift = gifts[planId]
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let generation = 0
+    let player: AnimationItem | null = null
+    let request: AbortController | null = null
+    function stop() {
+      generation++
+      request?.abort()
+      request = null
+      player?.destroy()
+      player = null
+    }
+    async function start() {
+      stop()
+      setReady(false)
+      if (motion.matches || controller.signal.aborted || typeof DecompressionStream === "undefined") return
+      const current = generation
+      const fetchController = new AbortController()
+      request = fetchController
+      const active = () => !controller.signal.aborted && current === generation
+      try {
+        const [response, { default: lottie }] = await Promise.all([
+          fetch(gift.animation, { signal: fetchController.signal, cache: "force-cache" }),
+          import("lottie-web"),
+        ])
+        if (!response.ok || !response.body) throw new Error("Gift asset unavailable")
+        const data = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json()
+        if (!active() || !target.current) return
+        if (!data || !Array.isArray(data.layers) || !Number.isFinite(data.fr) || data.fr <= 0 ||
+            !Number.isFinite(data.ip) || !Number.isFinite(data.op) || data.op <= data.ip) {
+          throw new Error("Invalid gift timeline")
+        }
+        const instance = lottie.loadAnimation({
+          container: target.current,
+          renderer: "svg",
+          loop: true,
+          autoplay: false,
+          animationData: data,
+          rendererSettings: { preserveAspectRatio: "xMidYMid meet", runExpressions: false },
+        })
+        player = instance
+        const loaded = () => {
+          if (!active() || player !== instance) return
+          instance.play()
+          setReady(true)
+        }
+        instance.addEventListener("DOMLoaded", loaded)
+        instance.addEventListener("data_failed", () => {
+          if (active()) {
+            stop()
+            setReady(false)
+          }
+        })
+      } catch {
+        if (active()) {
+          stop()
+          setReady(false)
+        }
+      }
+    }
+    void start()
+    const motionChange = () => { void start() }
+    motion.addEventListener("change", motionChange)
+    return () => {
+      controller.abort()
+      motion.removeEventListener("change", motionChange)
+      stop()
+    }
+  }, [gift.animation])
+
   return (
-    <div key={planId} className="premium-gift-animation" aria-hidden="true">
-      <img
-        src={giftFrames[planId]}
-        width={144}
-        height={144}
-        alt=""
-        draggable={false}
-        className="premium-gift-animation__frame"
-      />
+    <div className="premium-gift-animation" aria-hidden="true">
+      {!ready && <img src={gift.frame} width={144} height={144} alt="" draggable={false} className="premium-gift-animation__frame" />}
+      <div ref={target} className="premium-gift-animation__player" style={{ visibility: ready ? "visible" : "hidden" }} />
     </div>
   )
+}
+
+export function PremiumGiftAnimation({ planId }: { planId: PremiumPlanId }) {
+  return <GiftPlayer key={planId} planId={planId} />
 }
