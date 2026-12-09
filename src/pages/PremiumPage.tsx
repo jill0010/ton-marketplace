@@ -129,11 +129,12 @@ export function PremiumPage() {
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape) }
   }, [networkMenu])
   const [giftPreview, setGiftPreview] = useState(false)
-  const [stableInvoice, setStableInvoice] = useState<{orderId:string; currency:string; network:string; paymentAddress:string; tokenIdentifier:string; controlledAcceptance:boolean; amount:string; expiresAt:string; qrDataUrl:string|null} | null>(null)
+  const [stableInvoice, setStableInvoice] = useState<{orderId:string; currency:string; network:string; paymentAddress:string; tokenIdentifier:string; controlledAcceptance:boolean; amount:string; expiresAt:string; qrDataUrl:string|null; tonWallet?:string; buyerWallet?:string} | null>(null)
   const [stableTxHash, setStableTxHash] = useState("")
   const [stableModalOpen, setStableModalOpen] = useState(false)
   const [walletPrompt, setWalletPrompt] = useState(false)
   const [tonSubmitted, setTonSubmitted] = useState(false)
+  const [tonLaunchReady, setTonLaunchReady] = useState(false)
   const attemptedTonInvoice = useRef(new Set<string>())
   const checkoutLock=useRef(false)
   const resumeInvoiceId = new URLSearchParams(window.location.search).get("resume_invoice")
@@ -976,6 +977,7 @@ export function PremiumPage() {
     checkoutLock.current=true
     setCheckoutBusy(true)
     setTonSubmitted(false)
+    setTonLaunchReady(false)
     let openedInvoice=false
     setResumeCandidate(null)
     setCheckoutMessage("")
@@ -1019,23 +1021,73 @@ export function PremiumPage() {
         if(!buyer||typeof data.tonWallet!=="string"||typeof data.buyerWallet!=="string")throw Error(t("Wallet payment preparation unavailable. Keep this invoice; do not pay twice.","钱包付款准备暂不可用，请保留此订单，勿重复付款。"))
         const attemptKey="premium-ton-payment-attempt:"+data.orderId
         if(attemptedTonInvoice.current.has(data.orderId)||localStorage.getItem(attemptKey))throw Error(t("Payment already requested; check history. Do not pay again.","已请求过钱包付款，请查看交易记录，勿重复付款。"))
-        const tx=premiumTonUsdtTransaction(data,buyer,selected.marketUsd)
-        if(tonConnectUI.wallet?.account.address!==buyer||tonConnectUI.wallet?.account.chain!=="-239"||!walletVerification||walletVerification.proofExpiresAt<=Date.now())throw Error("Wallet changed or verification expired")
-        localStorage.setItem(attemptKey,"requested")
-        attemptedTonInvoice.current.add(data.orderId)
-        setStableModalOpen(false)
-        setWalletPrompt(true)
-        try { await tonConnectUI.sendTransaction(tx) } catch(cause) {
-          if(cause instanceof Error&&(cause.name==="UserRejectsError"||cause.constructor.name==="UserRejectsError")){localStorage.removeItem(attemptKey);attemptedTonInvoice.current.delete(data.orderId)}
-          throw cause
-        }
-        setTonSubmitted(true)
-        setCheckoutMessage(t("Wallet submitted payment. Waiting for chain confirmation. Do not pay again.","钱包已提交付款，正在等待链上确认，请勿重复付款。"))
+        // Validate the prepared invoice, but do not dispatch a wallet action
+        // from a network-response callback (browser user activation may be gone).
+        premiumTonUsdtTransaction(data,buyer,selected.marketUsd)
+        setTonLaunchReady(true)
+        setCheckoutMessage(t("Invoice ready. Click Pay in wallet to open your connected wallet.","付款单已准备好，请点击在钱包中付款，直接打开已连接的钱包。"))
       }
     } catch (cause) {
       const reason=cause instanceof Error?cause.message:t("Unable to create invoice","无法创建付款订单")
       setCheckoutMessage(openedInvoice?t("Invoice created. Wallet payment was not confirmed: ","订单已创建，钱包付款尚未确认：")+reason:reason)
     } finally { setWalletPrompt(false); checkoutLock.current=false; setCheckoutBusy(false); if(openedInvoice&&currency==="USDT"&&network==="TON")setStableModalOpen(true) }
+  }
+
+  // Keep the actual SDK invocation synchronous with the user's click.
+  // No auth, fetch, timer or RPC before sendTransaction.
+  async function launchPreparedTonPayment() {
+    const invoice=stableInvoice
+    const buyer=walletVerification?.address
+    if(!tonLaunchReady||!invoice||!selected||!buyer||!invoice.tonWallet||!invoice.buyerWallet||
+      checkoutBusy||checkoutLock.current||!isWalletVerified||tonSubmitted||
+      invoice.currency!=="USDT"||invoice.network!=="TON")return
+    const attemptKey="premium-ton-payment-attempt:"+invoice.orderId
+    let dispatched=false
+    checkoutLock.current=true
+    setCheckoutBusy(true)
+    try{
+      if(tonConnectUI.wallet?.account.address!==buyer||tonConnectUI.wallet?.account.chain!=="-239"||
+        !walletVerification||walletVerification.proofExpiresAt<=Date.now())throw Error("Wallet changed or verification expired")
+      if(attemptedTonInvoice.current.has(invoice.orderId)||localStorage.getItem(attemptKey)){
+        setTonLaunchReady(false)
+        throw Error(t("Previous wallet request may have been submitted. Check your wallet and history; do not pay again.","之前的钱包请求可能已经提交，请检查钱包及历史记录，不要重复付款。"))
+      }
+      const tx=premiumTonUsdtTransaction({...invoice,tonWallet:invoice.tonWallet,buyerWallet:invoice.buyerWallet},buyer,selected.marketUsd)
+      // Store the validity deadline before invoking the SDK. Unknown outcomes
+      // remain blocked; only an explicit wallet rejection can permit retry.
+      localStorage.setItem(attemptKey,JSON.stringify({state:"requested",validUntil:tx.validUntil}))
+      attemptedTonInvoice.current.add(invoice.orderId)
+      setTonLaunchReady(false)
+      setCheckoutMessage("")
+      setStableModalOpen(false)
+      setWalletPrompt(true)
+      dispatched=true
+      const result=await tonConnectUI.sendTransaction(tx,{modals:["before","error"],notifications:["error"],skipRedirectToWallet:"never"})
+      if(!result||typeof result.boc!=="string"||!result.boc)throw Error("Wallet response missing transaction confirmation")
+      localStorage.setItem(attemptKey,JSON.stringify({state:"submitted",validUntil:tx.validUntil}))
+      setTonSubmitted(true)
+      setCheckoutMessage(t("Wallet submitted payment. Waiting for chain confirmation. Do not pay again.","钱包已提交付款，等待链上确认，请勿重复付款。"))
+    }catch(cause){
+      const rejected=cause instanceof Error&&(cause.name==="UserRejectsError"||cause.constructor.name==="UserRejectsError")
+      if(dispatched&&rejected){
+        localStorage.removeItem(attemptKey)
+        attemptedTonInvoice.current.delete(invoice.orderId)
+        // Re-prepare through the server before retry, including receipt check.
+        setStableInvoice(null)
+        setStableModalOpen(false)
+        setResumeCandidate({id:invoice.orderId,buyer,plan:selected.id,recipient:normalizedRecipient})
+        setCheckoutMessage(t("Wallet rejected payment. Continue the same order to check it again.","钱包已明确拒绝付款。请继续原订单，重新核对后再付款。"))
+      }else{
+        const name=cause instanceof Error?cause.name:"UnknownError"
+        const message=cause instanceof Error?cause.message:String(cause)
+        setCheckoutMessage(t("Wallet payment not confirmed: ","钱包付款尚未确认：")+name+": "+message+(dispatched?t(". Check your wallet before any further payment.","。请先检查钱包，勿重复付款。"):""))
+      }
+    }finally{
+      setWalletPrompt(false)
+      checkoutLock.current=false
+      setCheckoutBusy(false)
+      if(!dispatched||attemptedTonInvoice.current.has(invoice.orderId))setStableModalOpen(true)
+    }
   }
 
   async function checkStablePayment() {
@@ -1196,7 +1248,7 @@ export function PremiumPage() {
         <h2 className="text-center text-xl font-semibold">{t("Complete Payment", "完成付款")}</h2>
         <p className="text-center text-sm text-slate-300">{secondsLeft > 0 ? t("Waiting for payment confirmation", "等待付款确认") : t("Invoice expired. Do not send payment.", "订单已过期，请勿继续付款。")}</p>
         <p className="text-center font-mono text-lg">{Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2,"0")}</p>
-        {stableInvoice.network==="TON"&&<p className="text-center text-sm text-sky-300">{tonSubmitted?t("Wallet submitted. Waiting for confirmation.","钱包已提交，等待链上确认。"):t("Check your wallet and order history before any further payment. Do not pay twice.","请检查钱包及订单历史，切勿重复付款。")}</p>}
+        {stableInvoice.network==="TON"&&<p className="text-center text-sm text-sky-300">{tonLaunchReady?t("Ready for wallet payment","已准备好钱包付款"):tonSubmitted?t("Wallet submitted. Waiting for confirmation.","钱包已提交，等待链上确认。"):t("Check your wallet and order history before any further payment. Do not pay twice.","请检查钱包及订单历史，切勿重复付款。")}</p>}
         {secondsLeft > 0 && stableInvoice.network!=="TON" && stableInvoice.qrDataUrl && <img src={stableInvoice.qrDataUrl} alt={t("Receiving address QR code", "收款地址二维码")} className="mx-auto h-56 w-56 rounded-lg bg-white p-1" />}
         <div className="space-y-2 rounded-xl bg-black/20 p-3">
           <p className="text-sm">{stableInvoice.currency} · {stableInvoice.network}{stableInvoice.currency === "USDT" && stableInvoice.network === "POL" ? " (USDT0)" : stableInvoice.currency === "USDT" && stableInvoice.network === "BSC" ? " (Binance-Peg USDT)" : ""}</p>
@@ -1211,6 +1263,7 @@ export function PremiumPage() {
           </div>}
         </div>
         <p className="text-xs text-amber-300">{t("Send the exact amount using only the displayed token and network. Do not pay after expiration. Keep your transaction reference.", "请仅使用所示币种和网络支付准确金额，过期后不要付款，请保留交易凭证。")}</p>
+        {stableInvoice.network==="TON"&&tonLaunchReady&&secondsLeft>15&&<button type="button" disabled={checkoutBusy||!isWalletVerified} onClick={()=>void launchPreparedTonPayment()} className="w-full rounded-xl bg-[#248BDA] p-3 font-semibold disabled:opacity-50">{t("Pay in wallet","在钱包中付款")}</button>}
         {stableInvoice.network!=="TON"&&<details className="space-y-2"><summary className="cursor-pointer text-xs text-slate-400">{t("Payment not detected? Submit transaction reference","付款未识别？提交交易凭证")}</summary>
           <label htmlFor="premium-txhash" className="text-sm">{stableInvoice.network === "TON" ? t("Receiving jetton-wallet transaction hash (hex)", "收款 Jetton 钱包交易哈希（十六进制）") : t("Transaction hash", "付款交易哈希")}</label>
           <input id="premium-txhash" value={stableTxHash} onChange={e=>setStableTxHash(e.target.value)} maxLength={66} className="w-full rounded-lg bg-black/30 p-3 text-sm" placeholder={(stableInvoice.network === "TRX" || stableInvoice.network === "TON") ? "64-character transaction ID" : "0x…"} />
