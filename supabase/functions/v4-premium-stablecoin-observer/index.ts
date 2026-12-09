@@ -68,7 +68,12 @@ Deno.serve(async req=>{
      confirmed=true;
     }else if(matches.length>1){failure='multiple_candidates';throw Error("Multiple candidate payments; review required")}
     else if(Date.parse(i.expires_at)<Date.now()-86400000){failure="expired_unresolved";const {error}=await db.rpc("v4_record_premium_payment_exception",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_reason:failure,p_hashes:[]});if(error)throw Error("Diagnostic unavailable")}
-   }catch{
+   }catch(cause){
+    if(i.network==="TON"){
+     const m=cause instanceof Error?cause.message:"";
+     const known=/^(?:TON provider disagreement|Reconciliation failed|Invoice route binding mismatch|Network observer disabled|Multiple candidate payments; review required|Invalid TON invoice|Invalid history|Unstable pagination|Ambiguous TON history|TON history pagination limit|TON (?:runGetMethod|transactions|masterchainInfo|blocks) (?:HTTP [1-5][0-9]{2}|transport failure|invalid JSON))$/;
+     console.warn("Premium TON scan failure stage="+failure+" reason="+(known.test(m)?m:"receipt verification failed"));
+    }
     scanError=true;
     const {error:diagnosticError}=await db.rpc("v4_record_premium_payment_exception",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_reason:failure,p_hashes:candidates.slice(0,20)});
     if(diagnosticError)console.error("Unable to persist Premium scan diagnostic");

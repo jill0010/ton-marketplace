@@ -18,8 +18,10 @@ async function request(p:Provider,version:"v2"|"v3",method:string,params:Record<
  const url=new URL(p[version].replace(/\/$/,"")+"/"+method);url.search=new URLSearchParams(params).toString();
  const headers:Record<string,string>={accept:"application/json"};if(p.key)headers["X-API-Key"]=p.key;
  if(body)headers["content-type"]="application/json";
- const r=await fetch(url,{headers,method:body?"POST":"GET",...(body?{body:JSON.stringify(body)}:{}),redirect:"error",signal:AbortSignal.timeout(8000)});
- if(!r.ok)throw Error("TON provider unavailable");return await r.json();
+ let r:Response;
+ try{r=await fetch(url,{headers,method:body?"POST":"GET",...(body?{body:JSON.stringify(body)}:{}),redirect:"error",signal:AbortSignal.timeout(8000)})}catch{throw Error("TON "+method+" transport failure")}
+ if(!r.ok)throw Error("TON "+method+" HTTP "+r.status);
+ try{return await r.json()}catch{throw Error("TON "+method+" invalid JSON")}
 }
 async function wallet(p:Provider,owner:string){
  const slice=beginCell().storeAddress(Address.parse(owner)).endCell().toBoc().toString("base64");
@@ -61,7 +63,14 @@ async function inspect(p:Provider,i:Invoice,txHash:string){
 }
 export async function verifyTonInvoice(i:Invoice,tx:string){
  if(!HASH.test(tx))throw Error("Invalid TON transaction hash");
- const [a,b]=await Promise.all(tonProviders().map(p=>inspect(p,i,tx.toLowerCase())));
+ const [a,b]=await Promise.all(tonProviders().map(async(p,index)=>{
+  try{return await inspect(p,i,tx.toLowerCase())}catch(cause){
+   const m=cause instanceof Error?cause.message:"";
+   const known=/^(?:Invalid hash|Invalid TON invoice|Master getter failed|Missing wallet|Missing receiving transaction|Receiving transaction not successful|Masterchain reference not mature|Invalid jetton wallet source|Missing masterchain block|TON (?:runGetMethod|transactions|masterchainInfo|blocks) (?:HTTP [1-5][0-9]{2}|transport failure|invalid JSON))$/;
+   console.warn("Premium TON proof provider="+(index===0?"primary":"secondary")+" reason="+(known.test(m)?m:"unexpected receipt schema"));
+   throw cause;
+  }
+ }));
  if(JSON.stringify(a)!==JSON.stringify(b))throw Error("TON provider disagreement");return a;
 }
 export async function discoverTonInvoice(i:Invoice):Promise<string[]>{
