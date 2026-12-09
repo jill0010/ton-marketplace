@@ -46,7 +46,7 @@ export function Layout() {
       </header>
       <OfficialNotice/>
       <div className="mx-auto w-full flex-1 px-4 py-8">
-        {pathname==="/"?<div className="mx-auto grid max-w-[1560px] grid-cols-[minmax(0,1fr)] gap-4 min-[1600px]:grid-cols-[180px_minmax(0,1152px)_180px]"><div className="hidden min-[1600px]:block"><AdRail side="L"/></div><main className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div className="hidden min-[1600px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
+        {pathname==="/"?<div className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 min-[1200px]:grid-cols-[minmax(160px,1fr)_minmax(0,1152px)_minmax(160px,1fr)]"><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="L"/></div><main className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
       </div>
 
       <footer className="border-t border-white/10">
