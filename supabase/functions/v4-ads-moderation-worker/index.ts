@@ -1,6 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {checkAi,checkUrl} from "../_shared/v4-ads-external-policy.ts";
-import {checkImageSafety} from "../_shared/v4-ads-image-policy.ts";
+import {reviewAdMedia} from "../_shared/v4-ads-image-policy.ts";
 async function equal(a:string,b:string){const enc=new TextEncoder();const [x,y]=await Promise.all([crypto.subtle.digest("SHA-256",enc.encode(a)),crypto.subtle.digest("SHA-256",enc.encode(b))]);let diff=0;const xx=new Uint8Array(x),yy=new Uint8Array(y);for(let i=0;i<xx.length;i++)diff|=xx[i]^yy[i];return diff===0;}
 Deno.serve(async req=>{
  const reply=(status:number,body:Record<string,unknown>)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -19,9 +19,8 @@ Deno.serve(async req=>{
   const c=claim.data;if(!c)return reply(200,{success:true,local:local.data,external:0,providersReady:true,mayBroadcast:false});
   if(typeof c.lease!=="string"||typeof c.title!=="string"||typeof c.description!=="string"||typeof c.target_url!=="string")throw Error("Invalid claim");
   const png=typeof c.image_png==="string"?c.image_png:null;
-  const [link,screen]=await Promise.all([checkUrl(c.target_url,urlKey),png?checkImageSafety(png,Deno.env.get("V4_ADS_CSAM_API_KEY")??""):Promise.resolve(null)]);
-  const ai=png&&screen!=="clear"?(screen==="flagged"?"flagged":"unavailable"):await checkAi(c.title,c.description,aiKey,fetch,png??undefined);
-  const finish=png?await db.rpc("ads_finish_image_review",{p_lease:c.lease,p_ai:ai,p_url:link,p_image:screen==="clear"?ai:screen}):await db.rpc("ads_finish_external_review",{p_lease:c.lease,p_ai:ai,p_url:link});if(finish.error)throw Error("Finish failed");
+  const [link,ai]=await Promise.all([checkUrl(c.target_url,urlKey),png?reviewAdMedia(png,c.title,c.description,Deno.env.get("V4_ADS_CSAM_API_KEY")??"",aiKey):checkAi(c.title,c.description,aiKey)]);
+  const finish=png?await db.rpc("ads_finish_image_review",{p_lease:c.lease,p_ai:ai,p_url:link,p_image:ai}):await db.rpc("ads_finish_external_review",{p_lease:c.lease,p_ai:ai,p_url:link});if(finish.error)throw Error("Finish failed");
   return reply(200,{success:true,local:local.data,external:finish.data===true?1:0,providersReady:true,mayBroadcast:false});
  }catch{return reply(500,{success:false,mayBroadcast:false})}
 });
