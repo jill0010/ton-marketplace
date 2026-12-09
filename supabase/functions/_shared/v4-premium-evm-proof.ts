@@ -46,10 +46,18 @@ async function rpc(url:string,method:string,params:unknown[]) {
  try{return await task}finally{void tail.then(()=>{if(baseQueues.get(host)===tail)baseQueues.delete(host)})}
 }
 type Invoice={network:string;receiver:string;token_identifier:string;amount_micros:string|number;created_at:string;expires_at:string};
-async function inspect(url:string,i:Invoice,hash:string){
+export function premiumSafeDepth(block:bigint,safe:bigint,latest:bigint,minimum:number){
+ return Number.isInteger(minimum)&&minimum>=6&&minimum<=64&&block>0n&&safe>=block&&latest>=safe&&latest-block+1n>=BigInt(minimum);
+}
+async function inspect(url:string,i:Invoice,hash:string,minimum=0){
  const chain=CHAIN_IDS[i.network];if(!chain || !ADDRESS.test(i.receiver) || !ADDRESS.test(i.token_identifier))throw Error("Unsupported route");
- const [cid,receipt,finalized]=await Promise.all([rpc(url,"eth_chainId",[]),rpc(url,"eth_getTransactionReceipt",[hash]),rpc(url,"eth_getBlockByNumber",["finalized",false])]);
- if(integer(cid)!==BigInt(chain)||receipt.transactionHash?.toLowerCase()!==hash||integer(receipt.status)!==1n||!HASH.test(receipt.blockHash)||integer(receipt.blockNumber)>integer(finalized.number))throw Error("Not finalized");
+ const [cid,receipt,finalized]=await Promise.all([rpc(url,"eth_chainId",[]),rpc(url,"eth_getTransactionReceipt",[hash]),rpc(url,"eth_getBlockByNumber",[minimum?"safe":"finalized",false])]);
+ if(integer(cid)!==BigInt(chain)||receipt.transactionHash?.toLowerCase()!==hash||integer(receipt.status)!==1n||!HASH.test(receipt.blockHash)||integer(receipt.blockNumber)>integer(finalized.number))throw Error(minimum?"Not safe":"Not finalized");
+ if(minimum){
+  if(i.network!=="ETH")throw Error("Fast route unsupported");
+  const latest=await rpc(url,"eth_getBlockByNumber",["latest",false]);
+  if(!premiumSafeDepth(integer(receipt.blockNumber),integer(finalized.number),integer(latest.number),minimum))throw Error("Insufficient safe depth");
+ }
  const [block,decimal]=await Promise.all([rpc(url,"eth_getBlockByNumber",[receipt.blockNumber,false]),rpc(url,"eth_call",[{to:i.token_identifier,data:"0x313ce567"},receipt.blockNumber])]);
  if(block.hash?.toLowerCase()!==receipt.blockHash.toLowerCase()||integer(block.number)!==integer(receipt.blockNumber))throw Error("Not canonical");
  const timestamp=Number(integer(block.timestamp))*1000;
@@ -63,23 +71,46 @@ async function inspect(url:string,i:Invoice,hash:string){
  const log=logs[0];
  const sender="0x"+log.topics[1].slice(-40).toLowerCase();
  if(sender==="0x"+"0".repeat(40)||sender===i.receiver.toLowerCase())throw Error("Invalid sender");
- return {eventId:hash+":"+integer(log.logIndex).toString(),txHash:hash,blockHash:receipt.blockHash.toLowerCase(),sender,chainTimestamp:new Date(timestamp).toISOString(),amountMicros:String(i.amount_micros),token:i.token_identifier.toLowerCase(),receiver:i.receiver.toLowerCase(),network:i.network};
+ return {proof:{eventId:hash+":"+integer(log.logIndex).toString(),txHash:hash,blockHash:receipt.blockHash.toLowerCase(),sender,chainTimestamp:new Date(timestamp).toISOString(),amountMicros:String(i.amount_micros),token:i.token_identifier.toLowerCase(),receiver:i.receiver.toLowerCase(),network:i.network},blockNumber:integer(receipt.blockNumber).toString()};
 }
 export async function verifyEvmInvoice(i:Invoice,hash:string) {
  if(!HASH.test(hash)||!CHAIN_IDS[i.network])throw Error("Unsupported transaction");
  const [a,b]=endpoints(i.network);
  const [x,y]=await Promise.all([inspect(a,i,hash.toLowerCase()),inspect(b,i,hash.toLowerCase())]);
  if(JSON.stringify(x)!==JSON.stringify(y))throw Error("RPC evidence mismatch");
+ return x.proof;
+}
+export async function verifyEvmFastInvoice(i:Invoice,hash:string,minimum:number){
+ if(i.network!=="ETH"||!HASH.test(hash)||!Number.isInteger(minimum)||minimum<6||minimum>64)throw Error("Invalid fast proof request");
+ const [a,b]=endpoints(i.network);
+ const [x,y]=await Promise.all([inspect(a,i,hash.toLowerCase(),minimum),inspect(b,i,hash.toLowerCase(),minimum)]);
+ if(JSON.stringify(x)!==JSON.stringify(y))throw Error("Fast RPC evidence mismatch");
  return x;
+}
+export async function reviewEvmFastReceipt(i:Invoice,receipt:{event_id:string;block_number:string;block_hash:string;confirmations:number;evidence:Record<string,unknown>}){
+ if(i.network!=="ETH"||!/^\d+$/.test(receipt.block_number)||!HASH.test(receipt.block_hash))throw Error("Invalid fast receipt");
+ const n=BigInt(receipt.block_number),hex="0x"+n.toString(16),hash=receipt.event_id.split(":")[0];
+ const observations=await Promise.all(endpoints("ETH").map(async url=>{
+  const [chain,safe,final,block]=await Promise.all([rpc(url,"eth_chainId",[]),rpc(url,"eth_getBlockByNumber",["safe",false]),rpc(url,"eth_getBlockByNumber",["finalized",false]),rpc(url,"eth_getBlockByNumber",[hex,false])]);
+  if(integer(chain)!==1n||integer(safe.number)<n||integer(safe.number)<integer(final.number)||integer(block.number)!==n||!HASH.test(block.hash))throw Error("Fast canonical review unavailable");
+  return {hash:block.hash.toLowerCase(),final:integer(final.number)>=n};
+ }));
+ if(observations[0].hash!==observations[1].hash)throw Error("Canonical providers disagree");
+ if(observations[0].hash!==receipt.block_hash)return {state:"reorg" as const,canonicalHash:observations[0].hash};
+ const final=observations.every(x=>x.final);
+ const proof=final?await verifyEvmInvoice(i,hash):(await verifyEvmFastInvoice(i,hash,receipt.confirmations)).proof;
+ if(Object.keys(proof).length!==Object.keys(receipt.evidence).length||Object.entries(proof).some(([k,v])=>receipt.evidence[k]!==v))throw Error("Fast receipt evidence changed");
+ return {state:final?"finalized" as const:"pending" as const,canonicalHash:observations[0].hash};
 }
 
 // A cursor advances only across finalized blocks successfully queried with no candidate.
 // One invocation scans at most four chunks. Candidates are still verified independently.
-export async function discoverEvmInvoice(i:Invoice,cursor:string|null=null):Promise<{hashes:string[];nextBlock:string|null;complete:boolean}> {
+export async function discoverEvmInvoice(i:Invoice,cursor:string|null=null,headTag:"finalized"|"safe"="finalized"):Promise<{hashes:string[];nextBlock:string|null;complete:boolean}> {
+ if(headTag==="safe"&&i.network!=="ETH")throw Error("Fast route unsupported");
  const [url]=endpoints(i.network);
  if(!CHAIN_IDS[i.network]||!ADDRESS.test(i.receiver)||!ADDRESS.test(i.token_identifier))throw Error("Discovery unavailable");
  if(integer(await rpc(url,"eth_chainId",[]))!==BigInt(CHAIN_IDS[i.network]))throw Error("Wrong chain");
- const final=await rpc(url,"eth_getBlockByNumber",["finalized",false]),head=integer(final.number);
+ const final=await rpc(url,"eth_getBlockByNumber",[headTag,false]),head=integer(final.number);
  const start=Math.ceil(Date.parse(i.created_at)/1000),end=Math.floor(Date.parse(i.expires_at)/1000);
  const finalTime=Number(integer(final.timestamp));
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end||!Number.isSafeInteger(finalTime))throw Error("Invalid invoice window");

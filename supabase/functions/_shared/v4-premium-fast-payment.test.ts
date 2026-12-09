@@ -1,0 +1,37 @@
+import {premiumSafeDepth,verifyEvmFastInvoice,reviewEvmFastReceipt} from "./v4-premium-evm-proof.ts";
+Deno.test("ETH fast proof requires both safe height and at least six latest confirmations",()=>{
+ if(!premiumSafeDepth(100n,100n,105n,6))throw Error("six confirmations rejected");
+ for(const [block,safe,latest,min] of [[100n,99n,110n,6],[100n,100n,104n,6],[100n,106n,105n,6],[100n,100n,105n,5],[100n,100n,105n,12]] as const){
+  if(premiumSafeDepth(block,safe,latest,min))throw Error("unsafe depth accepted");
+ }
+});
+const tx="0x"+"a".repeat(64),old="0x"+"b".repeat(64),replacement="0x"+"c".repeat(64),receiver="0x"+"1".repeat(40),sender="0x"+"2".repeat(40),token="0x"+"3".repeat(40);
+const i={network:"ETH",receiver,token_identifier:token,amount_micros:"11500000",created_at:new Date(0).toISOString(),expires_at:new Date(2000000).toISOString()};
+Deno.test("dual safe proof, provider disagreement and reorg review",async()=>{
+ const saved=["V4_PREMIUM_RPC_ETH","V4_PREMIUM_RPC_ETH_SECONDARY"].map(k=>[k,Deno.env.get(k)] as const);
+ Deno.env.set(saved[0][0],"https://one.example");Deno.env.set(saved[1][0],"https://two.example");
+ const original=globalThis.fetch;let mode="safe";
+ globalThis.fetch=async(input,init)=>{
+  const {method,params}=JSON.parse(String(init?.body)),secondary=String(input).includes("two.example");
+  let result:unknown;
+  if(method==="eth_chainId")result="0x1";
+  if(method==="eth_getTransactionReceipt")result={transactionHash:tx,status:"0x1",blockHash:old,blockNumber:"0x64",logs:[{address:token,transactionHash:tx,blockHash:old,topics:["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","0x"+"0".repeat(24)+sender.slice(2),"0x"+"0".repeat(24)+receiver.slice(2)],data:"0x"+(11500000n).toString(16).padStart(64,"0"),logIndex:"0x0"}]};
+  if(method==="eth_call")result="0x6";
+  if(method==="eth_getBlockByNumber"){
+   if(params[0]==="safe")result={number:mode==="unsafe"&&secondary?"0x63":"0x64"};
+   else if(params[0]==="latest")result={number:"0x69"};
+   else if(params[0]==="finalized")result={number:mode==="finalized"?"0x64":"0x60"};
+   else result={number:"0x64",hash:mode==="reorg"||mode==="disagree"&&secondary?replacement:old,timestamp:"0x64"};
+  }
+  return Response.json({jsonrpc:"2.0",id:1,result});
+ };
+ try{
+  const fast=await verifyEvmFastInvoice(i,tx,6);
+  const row={event_id:fast.proof.eventId,block_number:fast.blockNumber,block_hash:old,confirmations:6,evidence:fast.proof};
+  if((await reviewEvmFastReceipt(i,row)).state!=="pending")throw Error("not pending");
+  mode="finalized";if((await reviewEvmFastReceipt(i,row)).state!=="finalized")throw Error("not finalized");
+  mode="reorg";if((await reviewEvmFastReceipt(i,row)).state!=="reorg")throw Error("reorg not detected");
+  mode="disagree";let rejected=false;try{await reviewEvmFastReceipt(i,row)}catch{rejected=true}if(!rejected)throw Error("disagreement accepted");
+  mode="unsafe";rejected=false;try{await verifyEvmFastInvoice(i,tx,6)}catch{rejected=true}if(!rejected)throw Error("unsafe provider accepted");
+ }finally{globalThis.fetch=original;for(const [k,v] of saved){if(v===undefined)Deno.env.delete(k);else Deno.env.set(k,v)}}
+});

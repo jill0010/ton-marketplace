@@ -54,6 +54,13 @@ Deno.serve(async (req: Request) => {
     if(!validIdentity||identity.wallet_address.toLowerCase()!==i.buyer_wallet)return reply({success:false,error:"Wallet mismatch"},403,origin);
     const {data:r,error:re}=await admin.from("v4_premium_stablecoin_receipts").select("invoice_id").eq("invoice_id",i.id).maybeSingle();
     if(re)return reply({success:false,error:"Status unavailable"},503,origin);
-    return reply({success:true,paymentVerified:!!r,status:r?"confirmed":Date.parse(i.expires_at)<=Date.now()?"expired":"pending"},200,origin);
+    let confirmationLevel="finalized";
+    if(r&&Deno.env.get("V4_PREMIUM_FAST_SCHEMA_READY")==="true"){
+      const {data:f,error:fe}=await admin.from("v4_premium_fast_receipts").select("state").eq("invoice_id",i.id).maybeSingle();
+      if(fe)return reply({success:false,error:"Status unavailable"},503,origin);
+      if(f?.state==="reorg")return reply({success:true,paymentVerified:false,status:"exception",confirmationLevel:"reorg"},200,origin);
+      if(f?.state==="pending")confirmationLevel="safe";
+    }
+    return reply({success:true,paymentVerified:!!r,status:r?"confirmed":Date.parse(i.expires_at)<=Date.now()?"expired":"pending",confirmationLevel:r?confirmationLevel:null},200,origin);
  }catch{return reply({success:false,error:"Status unavailable"},503,origin)}
 });

@@ -64,8 +64,14 @@ Deno.serve(async (req: Request) => {
     if(receiptError)return reply({success:false,error:"Payment status unavailable"},503,origin);
     if(accepted){
       if(!accepted.event_id.startsWith(body.tx_hash.toLowerCase()+":"))return reply({success:false,error:"Another payment is already recorded"},409,origin);
+      let confirmationLevel="finalized";
+      if(Deno.env.get("V4_PREMIUM_FAST_SCHEMA_READY")==="true"){
+       const {data:f,error:fe}=await admin.from("v4_premium_fast_receipts").select("state").eq("invoice_id",i.id).maybeSingle();
+       if(fe||f?.state==="reorg")return reply({success:false,error:"Payment requires investigation"},409,origin);
+       if(f?.state==="pending")confirmationLevel="safe";
+      }
       const telegramNotified=await notifyPremiumPayment(admin,i.id);
-      return reply({success:true,paymentVerified:true,orderId:i.id,telegramNotified},200,origin);
+      return reply({success:true,paymentVerified:true,orderId:i.id,telegramNotified,confirmationLevel},200,origin);
     }
     if(Deno.env.get(ton?"V4_PREMIUM_TON_VERIFY_ENABLED":tron?"V4_PREMIUM_TRON_VERIFY_ENABLED":"V4_PREMIUM_EVM_VERIFY_ENABLED")!=="true")return reply({success:false,error:"Verification not released"},503,origin);
     const proof=ton?await verifyTonInvoice(i,body.tx_hash):tron?await verifyTronInvoice(i,body.tx_hash):await verifyEvmInvoice(i,body.tx_hash);

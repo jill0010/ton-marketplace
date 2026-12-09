@@ -2,7 +2,7 @@ import {PREMIUM_STABLECOIN_ROUTES} from "../_shared/v4-premium-stablecoin-routes
 import {discoverTonInvoice,verifyTonInvoice,probeTonRoute} from "../_shared/v4-premium-ton-proof.ts";
 import {discoverTronInvoice,verifyTronInvoice,probeTronRoute} from "../_shared/v4-premium-tron-proof.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
-import {discoverEvmInvoice,verifyEvmInvoice,probeEvmRoute} from "../_shared/v4-premium-evm-proof.ts";
+import {discoverEvmInvoice,verifyEvmInvoice,probeEvmRoute,verifyEvmFastInvoice,reviewEvmFastReceipt} from "../_shared/v4-premium-evm-proof.ts";
 import {notifyPremiumPayment} from "../_shared/v4-premium-payment-notification.ts";
 async function equal(a:string|null,b:string|undefined){
  if(!a||!b||a.length<48||b.length<48||a.length>256||b.length>256)return false;
@@ -40,6 +40,28 @@ Deno.serve(async req=>{
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret)return reply(503,{success:false});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+  // Review even while fast issuance is disabled. A review failure never promotes a payment.
+  if(Deno.env.get("V4_PREMIUM_FAST_SCHEMA_READY")==="true"){
+   const {data:job,error:claimError}=await db.rpc("v4_claim_premium_fast_review");
+   if(claimError)console.warn("Premium fast review claim unavailable");
+   if(job?.invoice&&job?.receipt){
+    const i=job.invoice,f=job.receipt;
+    let state="error",canonicalHash:string|null=null;
+    try{
+     if(f.state==="reorg"){
+      const token=Deno.env.get("TELEGRAM_BOT_TOKEN"),chat=Deno.env.get("TELEGRAM_ADMIN_CHAT_ID");
+      if(token&&chat){
+       const r=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:chat,text:"⚠ Premium payment reorganization / 快速到账链上重组\nOrder: SC-"+i.id+"\nAmount: "+(Number(i.amount_micros)/1e6).toFixed(6)+" "+i.currency+" ETH\nFast acceptance paused. Review fulfillment and loss; do not automatically refund."}),signal:AbortSignal.timeout(8000)});
+       if(r.ok&&(await r.json()).ok===true)state="alerted";
+      }
+     }else{
+      const reviewed=await reviewEvmFastReceipt(i,f);state=reviewed.state;canonicalHash=reviewed.canonicalHash;
+     }
+    }catch{console.warn("Premium fast review unresolved")}
+    const {data:done,error:finishReviewError}=await db.rpc("v4_finish_premium_fast_review",{p_invoice_id:i.id,p_lease_id:f.lease_id,p_result:state,p_canonical_hash:canonicalHash});
+    if(finishReviewError||done!==true)console.warn("Premium fast review update unavailable");
+   }
+  }
   const {data:pending,error}=await db.rpc("v4_claim_premium_evm_scan");
   if(error)return reply(503,{success:false});
   const i=Array.isArray(pending)?pending[0]:pending;
@@ -66,6 +88,21 @@ Deno.serve(async req=>{
      const p=matches[0],{data,error}=await db.rpc(ton?"v4_promote_premium_ton_payment":tron?"v4_promote_premium_tron_payment":"v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:p.eventId,p_evidence:p});
      if(error||data!==i.id)throw Error("Reconciliation failed");
      confirmed=true;
+    }else if(matches.length===0&&i.network==="ETH"&&!complete&&Deno.env.get("V4_PREMIUM_FAST_SCHEMA_READY")==="true"){
+     // The safe scan never advances the finalized cursor. If any fast check fails,
+     // the ordinary finalized scanner remains authoritative and continues.
+     try{
+      const {data:minimum,error:policyError}=await db.rpc("v4_premium_fast_candidate",{p_invoice:i.id});
+      if(!policyError&&Number.isInteger(minimum)&&minimum>=6&&minimum<=64){
+       const safe=await discoverEvmInvoice(i,nextBlock??i.next_scan_block??null,"safe");
+       if(safe.hashes.length===1){
+        const fast=await verifyEvmFastInvoice(i,safe.hashes[0],minimum);
+        const {data:accepted,error:fastError}=await db.rpc("v4_promote_premium_fast_eth",{p_invoice_id:i.id,p_event_id:fast.proof.eventId,p_evidence:fast.proof,p_block_number:fast.blockNumber,p_confirmations:minimum});
+        if(!fastError&&accepted===i.id)confirmed=true;
+        else if(fastError)console.warn("Premium fast promotion deferred");
+       }
+      }
+     }catch{console.warn("Premium fast proof deferred to finality")}
     }else if(matches.length>1){failure='multiple_candidates';throw Error("Multiple candidate payments; review required")}
     else if(Date.parse(i.expires_at)<Date.now()-86400000){failure="expired_unresolved";const {error}=await db.rpc("v4_record_premium_payment_exception",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_reason:failure,p_hashes:[]});if(error)throw Error("Diagnostic unavailable")}
    }catch(cause){

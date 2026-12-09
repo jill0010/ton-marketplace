@@ -62,6 +62,13 @@ Deno.serve(async (req: Request) => {
     let data: unknown;
     let error: { message: string } | null = null;
 
+    if(action==="fast_policy"||action==="fast_settings"){
+      if(Deno.env.get("V4_PREMIUM_FAST_SCHEMA_READY")!=="true")return reply({success:false,error:"Fast payment schema not released"},503,origin);
+      if(action==="fast_settings"&&(typeof body.enabled!=="boolean"||!Number.isSafeInteger(body.maxOrderMicros)||!Number.isSafeInteger(body.maxExposureMicros)||!Number.isInteger(body.confirmations)))return reply({success:false,error:"Invalid fast policy"},400,origin);
+      const args=action==="fast_policy"?{p_actor:ADMIN_UID}:{p_actor:ADMIN_UID,p_enabled:body.enabled,p_max_order:body.maxOrderMicros,p_max_exposure:body.maxExposureMicros,p_confirmations:body.confirmations};
+      const {data,error}=await admin.rpc(action==="fast_policy"?"v4_admin_premium_fast_snapshot":"v4_admin_premium_fast_settings",args);
+      return reply(error||!data?{success:false,error:"Fast payment policy unavailable or risk limit exceeded"}:{success:true,...data},error||!data?409:200,origin);
+    }
     if(action==="order_page"){
       const {data,error}=await admin.rpc("v4_admin_premium_order_page",{p_actor_id:ADMIN_UID});
       return reply(error||!data?{success:false,error:"Order page unavailable"}:{success:true,...data},error||!data?503:200,origin);

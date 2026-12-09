@@ -329,7 +329,8 @@ jobs:
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-payment.test.ts
           deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-historical-block.test.ts
-          deno check --config supabase/functions/deno.json supabase/functions/v4-premium-stablecoin-observer/index.ts
+          deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-fast-payment.test.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-premium-stablecoin-observer/index.ts supabase/functions/admin-premium-order-action/index.ts supabase/functions/v4-premium-stablecoin-status/index.ts supabase/functions/verify-v4-premium-stablecoin-payment/index.ts
           deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
 
       - name: Build production frontend

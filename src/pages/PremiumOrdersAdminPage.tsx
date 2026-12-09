@@ -45,6 +45,7 @@ type DeliveryRecord={order_id:string;delivery_reference:string|null;note:string|
 const STABLE_METHODS=new Set(["USDT_ETH","USDT_TON","USDT_POL","USDT_BSC","USDT_TRX","USDC_ETH","USDC_Base","USDC_POL"])
 function group(status:string){return ["paid","processing","payment_detected"].includes(status)?"delivery":status==="completed"?"completed":status.startsWith("refund")?"refund":status==="exception"?"exception":["pending","payment_submitted","expired","cancelled"].includes(status)?"pending":"other"}
 type DeliveryInput = { reference: string; note: string }
+type FastSnapshot={policy:{enabled:boolean;max_order_micros:number;max_exposure_micros:number;confirmations:number};healthy:boolean;exposureMicros:string;receipts:{invoice_id:string;state:string;last_error:boolean;last_checked_at:string}[]}
 
 async function adminActionError(error: unknown, fallback: string) {
   if (error instanceof FunctionsHttpError) {
@@ -80,6 +81,19 @@ export function PremiumOrdersAdminPage() {
   const [queueLoading,setQueueLoading]=useState(true)
   const [snapshotReady,setSnapshotReady]=useState(false)
   const loadGeneration=useRef(0)
+  const [fast,setFast]=useState<FastSnapshot|null>(null)
+  const [fastDraft,setFastDraft]=useState({enabled:false,maxOrder:50,maxExposure:500,confirmations:6})
+  const [fastBusy,setFastBusy]=useState(false)
+  async function saveFast(){
+    if(fastBusy||!fast)return
+    if(!window.confirm(t("Enable or change Premium-only early delivery risk settings?","确认修改仅限 Premium 的快速到账风险设置？")))return
+    setFastBusy(true)
+    try{
+      const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"fast_settings",order_id:"00000000-0000-0000-0000-000000000000",enabled:fastDraft.enabled,maxOrderMicros:Math.round(fastDraft.maxOrder*1e6),maxExposureMicros:Math.round(fastDraft.maxExposure*1e6),confirmations:fastDraft.confirmations}})
+      if(error||data?.success!==true)throw Error(t("Settings rejected; check risk limits.","设置未保存，请检查风险额度及异常订单。"))
+      setFast(data);setMessage(t("Fast payment settings saved.","快速到账设置已保存。"))
+    }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setFastBusy(false)}
+  }
 
   const loadOrders = useCallback(async () => {
     const generation=++loadGeneration.current
@@ -100,6 +114,11 @@ export function PremiumOrdersAdminPage() {
       }
       setFulfillmentError(false);setOrders(snapshot.data.orders??[]);setPayments(snapshot.data.payments??[]);setPending(snapshot.data.pending??[]);setLogs(snapshot.data.logs??[]);setDeliveries(snapshot.data.deliveries??[])
       setSnapshotReady(true)
+      void supabase.functions.invoke("admin-premium-order-action",{body:{action:"fast_policy",order_id:"00000000-0000-0000-0000-000000000000"}}).then(({data,error})=>{
+        if(!current())return
+        if(error||data?.success!==true||!data.policy){setFast(null);return}
+        setFast(data);setFastDraft({enabled:data.policy.enabled,maxOrder:Number(data.policy.max_order_micros)/1e6,maxExposure:Number(data.policy.max_exposure_micros)/1e6,confirmations:data.policy.confirmations})
+      }).catch(()=>{if(current())setFast(null)})
       // Publish the main snapshot immediately. Secondary review requests
       // run concurrently and never keep the primary order list loading.
       setLoading(false)
@@ -286,6 +305,21 @@ export function PremiumOrdersAdminPage() {
         </div>
       </header>
 
+      <details className="space-y-3 rounded-xl border border-white/10 p-4">
+        <summary className="cursor-pointer font-semibold">{t("Premium fast payment settings","Premium 快速到账设置")}</summary>
+        {!fast?<p className="text-xs text-zinc-400">{t("Unavailable or not deployed. Strict verification remains the default.","配置暂不可用或尚未部署，默认维持严格确认。")}</p>:<>
+          <p className="text-sm">{t("ETH USDT/USDC only; both RPCs must report Safe. Other networks and NFT settlement are unchanged.","仅限 ETH 网络 USDT/USDC，双节点 Safe。其他网络及 NFT 结算保持不变。")}</p>
+          <p className="text-sm text-amber-200">{t("Outstanding risk","未最终确认及未处理重组风险")}：{(Number(fast.exposureMicros)/1e6).toFixed(6)} / {Number(fast.policy.max_exposure_micros)/1e6} USDT-equivalent · {fast.healthy?t("Healthy","复核正常"):t("Paused by risk guard","风险门禁阻断")}</p>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={fastDraft.enabled} onChange={e=>setFastDraft({...fastDraft,enabled:e.target.checked})}/>{t("Enable fast payment for newly created invoices","启用新订单快速到账")}</label>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <label className="text-xs">{t("Per-order limit","单笔上限")}<input type="number" min={1} max={50} step="1" value={fastDraft.maxOrder} onChange={e=>setFastDraft({...fastDraft,maxOrder:Number(e.target.value)})} className="block w-full rounded border border-white/15 bg-black/20 p-2"/></label>
+            <label className="text-xs">{t("Total risk limit","累计风险上限")}<input type="number" min={1} max={500} step="1" value={fastDraft.maxExposure} onChange={e=>setFastDraft({...fastDraft,maxExposure:Number(e.target.value)})} className="block w-full rounded border border-white/15 bg-black/20 p-2"/></label>
+            <label className="text-xs">{t("ETH confirmations","ETH 最少确认数")}<input type="number" min={6} max={64} step="1" value={fastDraft.confirmations} onChange={e=>setFastDraft({...fastDraft,confirmations:Number(e.target.value)})} className="block w-full rounded border border-white/15 bg-black/20 p-2"/></label>
+          </div>
+          <button type="button" disabled={fastBusy} onClick={()=>void saveFast()} className="rounded-lg bg-sky-400 px-4 py-2 text-sm text-black disabled:opacity-50">{t("Save settings","保存设置")}</button>
+          <p className="text-xs text-zinc-400">{t("Refunds require finality. Reorganizations pause fast payment and preserve delivery history.","退款须等最终确认；链上重组自动暂停快速到账，保留交付证据。")}</p>
+        </>}
+      </details>
       {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-300">{error}</p>}
       {message && <p role="status" className="rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-4 text-sm text-emerald-300">{message}</p>}
       {loading && !snapshotReady && <p className="py-8 text-center text-sm text-zinc-400">{t("Loading orders…", "正在读取订单……")}</p>}
@@ -318,6 +352,7 @@ export function PremiumOrdersAdminPage() {
         {!loading&&!error&&!filteredOrders.length&&statusFilter!=="pending"&&statusFilter!=="exception"&&statusFilter!=="all"&&<p className="rounded-xl border border-white/10 p-6 text-center text-sm text-zinc-400">{t("No matching orders","暂无符合条件的订单")}</p>}
         {filteredOrders.map((order) => {
           const payment = paymentByOrder.get(order.id)
+          const fastReceipt=fast?.receipts.find(f=>f.invoice_id===order.id)
           const refund=refundByOrder.get(order.id)
           const amount = order.payment_method === "GRAM"
             ? <span className="inline-flex items-center gap-1.5"><GramTokenMark className="h-4 w-4" />{Number(order.gram_amount).toFixed(2)} GRAM</span>
@@ -347,6 +382,7 @@ export function PremiumOrdersAdminPage() {
               </div>
 
               {refund && <div className="space-y-1 rounded-lg border border-amber-400/20 p-3 text-xs text-amber-200"><p>{t("Refund request","退款申请")} · {refund.state}</p><p>{t("Reason","原因")}：{refund.reason}</p><p className="break-all">{t("Original payment sender","原付款地址")}：{refund.original_sender}</p><p>{refund.amount} · {refund.network}</p>{refund.refund_tx&&<p className="break-all">{t("Manual refund reference","人工退款凭证")}：{refund.refund_tx}</p>}<p>{t("Confirm address ownership and actual transfer manually; exchange deposit addresses may require support.","退款前人工确认地址归属及实际转账；交易所代付地址须联系客服核实。")}</p></div>}
+              {fastReceipt&&<p className={fastReceipt.state==="reorg"?"text-xs text-red-300":"text-xs text-amber-200"}>{fastReceipt.state==="reorg"?t("Reorganized · quarantined","链上重组 · 已隔离"):fastReceipt.state==="finalized"?t("Finality rechecked","最终性复核完成"):t("Safe payment · finality pending; refunds disabled","快速到账 · 最终性复核中，暂不可退款")}{fastReceipt.last_error?" · "+t("Review unavailable","复核异常"):""}</p>}
               {payment && (
                 <div className="space-y-2 border-t border-white/10 pt-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
