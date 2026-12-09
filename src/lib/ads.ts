@@ -8,7 +8,8 @@ export type BillingRates={enabled:boolean;desktop_nano:string;mobile_nano:string
 export type CpcSettings={rates:BillingRates;campaigns:{id:string;cpc_enabled:boolean;daily_budget_nano:string;total_budget_nano:string;desktop_cap_nano:string;mobile_cap_nano:string;spent_nano:string}[]};
 export type FixedBooking={id:string;campaign_id:string;placement:string;languages:Language[];starts_at:string;ends_at:string;amount_nano:string};
 export type FixedAds={enabled:boolean;daily_nano:string;bookings:FixedBooking[]};
-export type Account={paid_nano:string;gift_nano:string;coupon_nano:string;frozen:boolean;campaigns:Campaign[];stats:AdStat[];ledger:{id:string;kind:string;amount_nano:string;created_at:string}[]};
+export type AdAppeal={id:string;campaign_id:string;version:number;reason:string;state:string;created_at:string;decision_reason:string|null};
+export type Account={appeals?:AdAppeal[];paid_nano:string;gift_nano:string;coupon_nano:string;frozen:boolean;campaigns:Campaign[];stats:AdStat[];ledger:{id:string;kind:string;amount_nano:string;created_at:string}[]};
 export async function adsCall<T>(body:Record<string,unknown>,admin=false):Promise<T>{
  const {data,error}=await (admin?supabase:anonymousSupabase).functions.invoke("v4-ads",{body});
  if(error||!data||data.success!==true)throw Error("Ads unavailable or request rejected. Verify session and retry read-only.");

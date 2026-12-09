@@ -101,9 +101,26 @@ Deno.serve(async req=>{
     return reply(200,{success:true,settings:settings.data,reports:reports.data});
    }
    if(b.action==="admin-moderation-save"){
-    if(!["manual","shadow","paused"].includes(b.mode)||!Array.isArray(b.hosts)||b.hosts.length>100||b.hosts.some((h:unknown)=>typeof h!=="string"||h.length>253)||!Number.isInteger(b.hours)||b.hours<1||b.hours>168)return reply(400,{success:false});
+    if(!["manual","shadow","hybrid","automatic","paused"].includes(b.mode)||!Array.isArray(b.hosts)||b.hosts.length>100||b.hosts.some((h:unknown)=>typeof h!=="string"||h.length>253)||!Number.isInteger(b.hours)||b.hours<1||b.hours>168)return reply(400,{success:false});
     const {error}=await db.rpc("ads_configure_moderation",{p_actor:actor,p_mode:b.mode,p_hosts:b.hosts,p_hours:b.hours});
     if(error)throw Error("Moderation settings rejected");
+    return reply(200,{success:true});
+   }
+   if(b.action==="admin-trusted-hosts"){
+    if(!Array.isArray(b.hosts)||b.hosts.length>100||b.hosts.some((h:unknown)=>typeof h!=="string"||h.length>253))return reply(400,{success:false});
+    const {error}=await db.rpc("ads_configure_trusted_hosts",{p_actor:actor,p_hosts:b.hosts});
+    if(error)throw Error("Trusted hosts rejected");
+    return reply(200,{success:true});
+   }
+   if(b.action==="admin-appeals"){
+    const {data,error}=await db.from("ads_appeals").select("*").order("created_at",{ascending:false}).limit(100);
+    if(error)throw Error("Appeals unavailable");
+    return reply(200,{success:true,rows:data});
+   }
+   if(b.action==="admin-appeal-decision"){
+    if(!uuid(b.id)||typeof b.reopen!=="boolean"||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(400,{success:false});
+    const {error}=await db.rpc("ads_decide_appeal",{p_actor:actor,p_id:b.id,p_reopen:b.reopen,p_reason:b.reason.trim()});
+    if(error)throw Error("Appeal decision rejected");
     return reply(200,{success:true});
    }
    if(b.action==="admin-external-review-save"){
@@ -146,9 +163,16 @@ Deno.serve(async req=>{
    if(error)throw Error("Report rejected");
    return reply(200,{success:true,created:data===true});
   }
+  if(b.action==="appeal"){
+   if(!uuid(b.id)||typeof b.reason!=="string"||b.reason.trim().length<10||b.reason.length>500)return reply(400,{success:false});
+   const {data,error}=await db.rpc("ads_submit_appeal",{p_wallet:owner,p_campaign:b.id,p_reason:b.reason.trim()});
+   if(error)throw Error("Appeal rejected");
+   return reply(200,{success:true,id:data});
+  }
   if(b.action==="snapshot"){
    const {data,error}=await db.rpc("ads_customer_snapshot",{p_wallet:owner});
    if(error)throw Error("Account unavailable");
+   const appeals=await db.rpc("ads_customer_appeals",{p_wallet:owner});if(appeals.error)throw Error("Appeals unavailable");
    let fixed={enabled:false,daily_nano:"0",bookings:[]};
    if(fixedEnabled){
     const result=await db.rpc("ads_fixed_snapshot",{p_wallet:owner});
@@ -167,7 +191,7 @@ Deno.serve(async req=>{
     const result=await db.rpc("ads_cpc_snapshot",{p_wallet:owner});
     if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=result.data;
    }
-   return reply(200,{success:true,wallet:owner,account:data,fixed,cpc,transferEnabled,depositEnabled:await depositReady(),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
+   return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data},fixed,cpc,transferEnabled,depositEnabled:await depositReady(),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
   }
   if(b.action==="submit"){
    const f=contentFields(b);
