@@ -10,6 +10,7 @@ import { Link } from "react-router-dom"
 import { useLanguage } from "../lib/useLanguage"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { PremiumGiftAnimation } from "../components/PremiumGiftAnimation"
+import { UsdtNetworkMark } from "../components/UsdtNetworkMark"
 import { premiumTonUsdtTransaction } from "../lib/premiumTonPayment"
 import {
   anonymousSupabase,
@@ -1196,13 +1197,13 @@ export function PremiumPage() {
           </button>
           {(["USDT"] as const).map(method=><div key={method} className="relative">
             <button type="button" aria-expanded={networkMenu===method} aria-pressed={paymentMethod===method} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>setNetworkMenu(networkMenu===method?null:method)} className={`flex min-h-14 w-full items-center justify-center gap-1 rounded-xl border px-1.5 text-xs font-bold sm:text-sm ${paymentMethod===method?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
-              <img src="/usdt-logo.svg?v=diamond-2" alt="" className="h-5 w-5 shrink-0"/>{method}
+              <UsdtNetworkMark network={paymentMethod===method?paymentNetwork:undefined}/>{method}
               {paymentMethod===method&&<span className="text-xs font-semibold text-slate-400 sm:text-sm">{paymentNetwork}</span>}
               <svg className="ml-auto h-3 w-3 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 6 5 5 5-5"/></svg>
             </button>
             {networkMenu===method&&<div className="absolute left-0 right-0 top-full z-30 mt-1 min-w-[112px] rounded-lg bg-[#303c49] py-1 shadow-xl">
               {(["TON","TRX","ETH"]).map(network=><button key={network} type="button" onClick={()=>{setPaymentMethod(method);setPaymentNetwork(network);setPaymentChosen(true);setNetworkMenu(null);setPaymentConfirmed(false);setCheckoutMessage("")}} className="flex w-full items-center justify-center gap-1.5 px-2 py-3 text-left text-xs font-semibold hover:bg-white/10 focus:bg-white/10">
-                <span className="relative inline-flex"><img src="/usdt-logo.svg?v=diamond-2" alt="" className="h-5 w-5"/><span className={`absolute -bottom-0.5 -right-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full border border-[#303c49] text-[6px] text-white ${network==="TRX"?"bg-red-500":network==="TON"?"bg-sky-500":"bg-slate-500"}`}>{network==="ETH"?"♦":network==="TRX"?"△":"▽"}</span></span>
+                <UsdtNetworkMark network={network}/>
                 <span>{method} <span className="text-slate-400">{network}</span></span>
               </button>)}
             </div>}
