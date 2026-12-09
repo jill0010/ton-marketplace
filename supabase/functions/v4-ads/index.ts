@@ -113,6 +113,18 @@ Deno.serve(async req=>{
     if(error)throw Error("Trusted hosts rejected");
     return reply(200,{success:true});
    }
+   if(b.action==="admin-fixed-compensation-list"){
+    const {data,error}=await db.rpc("ads_fixed_compensation_list");
+    if(error)throw Error("Compensation records unavailable");
+    return reply(200,{success:true,rows:data??[],enabled:Deno.env.get("V4_ADS_FIXED_COMPENSATION_ENABLED")==="true"});
+   }
+   if(b.action==="admin-fixed-compensation-decide"){
+    if(Deno.env.get("V4_ADS_FIXED_COMPENSATION_ENABLED")!=="true"||b.confirmation!=="DECIDE COMPENSATION"||!uuid(b.id)||typeof b.approve!=="boolean"||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(403,{success:false});
+    const expected=price(b.expected_nano);if(!b.approve&&expected!=="0")return reply(400,{success:false});
+    const {data,error}=await db.rpc("ads_decide_fixed_compensation",{p_actor:actor,p_booking:b.id,p_approve:b.approve,p_expected:expected,p_reason:b.reason.trim()});
+    if(error||data!==true)throw Error("Compensation decision rejected");
+    return reply(200,{success:true,mayBroadcast:false});
+   }
    if(b.action==="admin-appeals"){
     const {data,error}=await db.from("ads_appeals").select("*").order("created_at",{ascending:false}).limit(100);
     if(error)throw Error("Appeals unavailable");
@@ -175,10 +187,10 @@ Deno.serve(async req=>{
    if(error)throw Error("Account unavailable");
    const appeals=await db.rpc("ads_customer_appeals",{p_wallet:owner});if(appeals.error)throw Error("Appeals unavailable");
    let fixed={enabled:false,daily_nano:"0",bookings:[]};
-   if(fixedEnabled){
+   {
     const result=await db.rpc("ads_fixed_snapshot",{p_wallet:owner});
     if(result.error||!result.data)throw Error("Booking snapshot unavailable");
-    fixed=result.data;
+    fixed={...result.data,enabled:fixedEnabled&&result.data.enabled===true};
    }
    const depositConfigured=Deno.env.get("V4_ADS_DEPOSIT_HISTORY_ENABLED")==="true"||!!depositTreasury;
    let deposits=[];
