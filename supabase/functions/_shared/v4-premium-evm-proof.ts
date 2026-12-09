@@ -49,7 +49,23 @@ type Invoice={network:string;receiver:string;token_identifier:string;amount_micr
 export function premiumSafeDepth(block:bigint,safe:bigint,latest:bigint,minimum:number){
  return Number.isInteger(minimum)&&minimum>=6&&minimum<=64&&block>0n&&safe>=block&&latest>=safe&&latest-block+1n>=BigInt(minimum);
 }
-async function inspect(url:string,i:Invoice,hash:string,minimum=0){
+// Only the explicitly bound Ethereum USDT contract has this narrow metadata fallback.
+ // Transfer receipt, raw amount, canonical block and finality are still checked by both RPCs.
+const ETH_USDT="0xdac17f958d2ee523a2206206994597c13d831ec7";
+async function historicalDecimals(url:string,i:Invoice,block:string,allowPrimary403:boolean){
+ const fixed=i.network==="ETH"&&i.token_identifier.toLowerCase()===ETH_USDT;
+ let result:unknown;
+ try{result=await rpc(url,"eth_call",[{to:i.token_identifier,data:"0x313ce567"},block])}
+ catch(cause){
+  if(!fixed||!allowPrimary403||!(cause instanceof RpcFailure)||cause.code!=="http_403"||cause.method!=="eth_call")throw cause;
+  console.warn("Premium ETH USDT primary historical decimals forbidden; fixed six decimals, secondary historical metadata still required");
+  return 6n;
+ }
+ const d=integer(result);
+ if(fixed&&d!==6n)throw Error("Unexpected ETH USDT decimals");
+ return d;
+}
+async function inspect(url:string,i:Invoice,hash:string,minimum=0,allowPrimary403=false){
  const chain=CHAIN_IDS[i.network];if(!chain || !ADDRESS.test(i.receiver) || !ADDRESS.test(i.token_identifier))throw Error("Unsupported route");
  const [cid,receipt,finalized]=await Promise.all([rpc(url,"eth_chainId",[]),rpc(url,"eth_getTransactionReceipt",[hash]),rpc(url,"eth_getBlockByNumber",[minimum?"safe":"finalized",false])]);
  if(integer(cid)!==BigInt(chain)||receipt.transactionHash?.toLowerCase()!==hash||integer(receipt.status)!==1n||!HASH.test(receipt.blockHash)||integer(receipt.blockNumber)>integer(finalized.number))throw Error(minimum?"Not safe":"Not finalized");
@@ -58,11 +74,11 @@ async function inspect(url:string,i:Invoice,hash:string,minimum=0){
   const latest=await rpc(url,"eth_getBlockByNumber",["latest",false]);
   if(!premiumSafeDepth(integer(receipt.blockNumber),integer(finalized.number),integer(latest.number),minimum))throw Error("Insufficient safe depth");
  }
- const [block,decimal]=await Promise.all([rpc(url,"eth_getBlockByNumber",[receipt.blockNumber,false]),rpc(url,"eth_call",[{to:i.token_identifier,data:"0x313ce567"},receipt.blockNumber])]);
+ const [block,decimal]=await Promise.all([rpc(url,"eth_getBlockByNumber",[receipt.blockNumber,false]),historicalDecimals(url,i,receipt.blockNumber,allowPrimary403)]);
  if(block.hash?.toLowerCase()!==receipt.blockHash.toLowerCase()||integer(block.number)!==integer(receipt.blockNumber))throw Error("Not canonical");
  const timestamp=Number(integer(block.timestamp))*1000;
  if(!Number.isSafeInteger(timestamp)||timestamp<Date.parse(i.created_at)||timestamp>Date.parse(i.expires_at))throw Error("Transfer outside invoice window");
- const decimals=integer(decimal);if(decimals<6n||decimals>18n)throw Error("Unsupported token decimals");
+ const decimals=decimal;if(decimals<6n||decimals>18n)throw Error("Unsupported token decimals");
  if(!/^\d+$/.test(String(i.amount_micros))||!Number.isSafeInteger(Number(i.amount_micros)))throw Error("Invalid invoice amount");
  const amount=BigInt(i.amount_micros)*10n**(decimals-6n);
  const target="0x"+"0".repeat(24)+i.receiver.slice(2).toLowerCase();
@@ -76,14 +92,14 @@ async function inspect(url:string,i:Invoice,hash:string,minimum=0){
 export async function verifyEvmInvoice(i:Invoice,hash:string) {
  if(!HASH.test(hash)||!CHAIN_IDS[i.network])throw Error("Unsupported transaction");
  const [a,b]=endpoints(i.network);
- const [x,y]=await Promise.all([inspect(a,i,hash.toLowerCase()),inspect(b,i,hash.toLowerCase())]);
+ const [x,y]=await Promise.all([inspect(a,i,hash.toLowerCase(),0,true),inspect(b,i,hash.toLowerCase())]);
  if(JSON.stringify(x)!==JSON.stringify(y))throw Error("RPC evidence mismatch");
  return x.proof;
 }
 export async function verifyEvmFastInvoice(i:Invoice,hash:string,minimum:number){
  if(i.network!=="ETH"||!HASH.test(hash)||!Number.isInteger(minimum)||minimum<6||minimum>64)throw Error("Invalid fast proof request");
  const [a,b]=endpoints(i.network);
- const [x,y]=await Promise.all([inspect(a,i,hash.toLowerCase(),minimum),inspect(b,i,hash.toLowerCase(),minimum)]);
+ const [x,y]=await Promise.all([inspect(a,i,hash.toLowerCase(),minimum,true),inspect(b,i,hash.toLowerCase(),minimum)]);
  if(JSON.stringify(x)!==JSON.stringify(y))throw Error("Fast RPC evidence mismatch");
  return x;
 }

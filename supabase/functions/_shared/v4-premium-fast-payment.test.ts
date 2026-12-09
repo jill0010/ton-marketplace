@@ -64,3 +64,32 @@ Deno.test("recent finalized invoice discovery avoids unrelated ancient blocks an
   if(r.hashes.length!==1||r.hashes[0]!==tx||firstLog!==from+1n||lastLog!==to||r.nextBlock!==(to+1n).toString()||!r.complete)throw Error("incorrect discovery window");
  }finally{globalThis.fetch=original;for(const [k,v] of saved){if(v===undefined)Deno.env.delete(k);else Deno.env.set(k,v)}}
 });
+
+Deno.test("ETH USDT primary historical eth_call 403 uses fixed raw units but secondary must independently verify exact decimals",async()=>{
+ const saved=["V4_PREMIUM_RPC_ETH","V4_PREMIUM_RPC_ETH_SECONDARY"].map(k=>[k,Deno.env.get(k)] as const);
+ Deno.env.set(saved[0][0],"https://one.example");Deno.env.set(saved[1][0],"https://two.example");
+ const original=globalThis.fetch,official="0xdac17f958d2ee523a2206206994597c13d831ec7";
+ let mode="primary403",contract=official;
+ globalThis.fetch=async(input,init)=>{
+  const {method,params}=JSON.parse(String((init as {body?:unknown}|undefined)?.body)),secondary=String(input).includes("two.example");
+  let result:unknown;
+  if(method==="eth_chainId")result="0x1";
+  else if(method==="eth_getTransactionReceipt")result={transactionHash:tx,status:"0x1",blockHash:old,blockNumber:"0x64",logs:[{address:contract,transactionHash:tx,blockHash:old,topics:["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","0x"+"0".repeat(24)+sender.slice(2),"0x"+"0".repeat(24)+receiver.slice(2)],data:"0x"+(mode==="wrongAmount"&&secondary?11500001n:11500000n).toString(16).padStart(64,"0"),logIndex:"0x0"}]};
+  else if(method==="eth_getBlockByNumber")result=params[0]==="finalized"?{number:"0x65"}:{number:"0x64",hash:old,timestamp:"0x64"};
+  else if(method==="eth_call"){
+   if(!secondary||mode==="both403")return new Response("",{status:403});
+   result=mode==="wrongDecimals"?"0x12":"0x6";
+  }else throw Error("unexpected RPC");
+  return Response.json({jsonrpc:"2.0",id:1,result});
+ };
+ try{
+  const {verifyEvmInvoice}=await import("./v4-premium-evm-proof.ts");
+  const invoice={...i,token_identifier:official};
+  if((await verifyEvmInvoice(invoice,tx)).amountMicros!=="11500000")throw Error("fixed amount not accepted");
+  for(const variant of ["both403","wrongDecimals","wrongAmount","otherToken"]){
+   mode=variant;contract=variant==="otherToken"?token:official;
+   let rejected=false;try{await verifyEvmInvoice({...invoice,token_identifier:contract},tx)}catch{rejected=true}
+   if(!rejected)throw Error("unsafe fallback "+variant);
+  }
+ }finally{globalThis.fetch=original;for(const [k,v] of saved){if(v===undefined)Deno.env.delete(k);else Deno.env.set(k,v)}}
+});
