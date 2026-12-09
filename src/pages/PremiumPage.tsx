@@ -67,10 +67,10 @@ async function checkoutError(error: unknown) {
   if (error instanceof FunctionsHttpError) {
     try {
       const data = await error.context.json()
-      return { code: typeof data?.code === "string" ? data.code : "", message: typeof data?.error === "string" ? data.error : error.message }
+      return { code: typeof data?.code === "string" ? data.code : "", message: typeof data?.error === "string" ? data.error : error.message, resumeInvoiceId: typeof data?.resumeInvoiceId === "string" ? data.resumeInvoiceId : "" }
     } catch { /* No readable server response. */ }
   }
-  return { code: "", message: error instanceof Error ? error.message : "Checkout unavailable" }
+  return { code: "", message: error instanceof Error ? error.message : "Checkout unavailable", resumeInvoiceId: "" }
 }
 
 export function PremiumPage() {
@@ -137,6 +137,7 @@ export function PremiumPage() {
   const attemptedTonInvoice = useRef(new Set<string>())
   const checkoutLock=useRef(false)
   const resumeInvoiceId = new URLSearchParams(window.location.search).get("resume_invoice")
+  const [resumeCandidate,setResumeCandidate]=useState<{id:string;buyer:string|undefined;plan:string;recipient:string}|null>(null)
   useEffect(()=>{
     if(!giftPreview&&!(stableInvoice&&stableModalOpen)&&!walletPrompt)return
     const old=document.body.style.overflow
@@ -959,11 +960,11 @@ export function PremiumPage() {
       tonConnectUI.wallet?.account.address &&
     tonConnectUI.wallet?.account.chain === "-239"
 
-  async function createStableInvoice() {
+  async function createStableInvoice(explicitResumeId?:string) {
     if (checkoutBusy || checkoutLock.current || !paymentChosen || !selected || !recipientValid || !isWalletVerified || paymentMethod === "GRAM" || stableInvoice || pendingOrderId) return
     const currency = paymentMethod, network = paymentNetwork
     const buyer = walletVerification?.address
-    const resume = currency==="USDT"&&network==="TON" ? resumeInvoiceId : null
+    const resume = currency==="USDT"&&network==="TON" ? (explicitResumeId??resumeInvoiceId) : null
     const key = JSON.stringify([buyer, selected.id, normalizedRecipient, currency, network, resume])
     if (stableRequest.current?.key !== key) {
       const storageKey="premium-invoice-request:"+key
@@ -976,6 +977,7 @@ export function PremiumPage() {
     setCheckoutBusy(true)
     setTonSubmitted(false)
     let openedInvoice=false
+    setResumeCandidate(null)
     setCheckoutMessage("")
     try {
       await ensureAnonymousSession()
@@ -987,6 +989,10 @@ export function PremiumPage() {
         if (["WALLET_NOT_VERIFIED", "WALLET_PROOF_EXPIRED"].includes(detail.code)) {
           setWalletVerification(null)
           throw Error(t("Wallet verification expired. Reconnect and verify again.", "钱包验证已过期，请重新连接并验证。"))
+        }
+        if(detail.code==="CONTROLLED_INVOICE_EXISTS"&&currency==="USDT"&&network==="TON"&&!resume&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(detail.resumeInvoiceId)){
+          setResumeCandidate({id:detail.resumeInvoiceId,buyer,plan:selected.id,recipient:normalizedRecipient})
+          throw Error(t("Existing order found. Continue only if your wallet has not been debited.","已找到原付款单。如果钱包尚未扣款，请点击下方继续已有订单。"))
         }
         if(detail.code==="CONTROLLED_INVOICE_EXISTS"||detail.code==="INVOICE_CREATION_UNCONFIRMED"||detail.message==="Unable to create invoice or route unavailable"){
           throw Error(t("An invoice may already exist. Check transaction history. Do not create or pay another order until its status is clear.","可能已有付款订单，请先查看交易记录。确认状态前不要重复下单或付款。"))
@@ -1221,6 +1227,10 @@ export function PremiumPage() {
         <button type="button" onClick={() => setPaymentConfirmed(false)} className="w-full rounded-xl border border-white/15 p-2">{t("Close", "关闭")}</button>
       </section></div>}
       {checkoutMessage && <p role="status" className="rounded-xl bg-[#252f39] p-3 text-xs leading-5 text-slate-300">{checkoutMessage}</p>}
+      {resumeCandidate&&paymentMethod==="USDT"&&paymentNetwork==="TON"&&resumeCandidate.buyer===walletVerification?.address&&resumeCandidate.plan===selected?.id&&resumeCandidate.recipient===normalizedRecipient&&!stableInvoice&&!pendingOrderId&&<button type="button" disabled={checkoutBusy||!isWalletVerified||!recipientValid} onClick={()=>{
+        if(!window.confirm(t("Confirm your wallet has not been debited and no payment is pending. Never pay twice.","请确认钱包未扣款，也没有正在处理的付款。切勿重复付款。")))return
+        void createStableInvoice(resumeCandidate.id)
+      }} className="w-full rounded-xl border border-sky-400 px-4 py-3 text-sm font-semibold text-sky-300">{t("Continue existing USDT-TON order","继续已有 USDT-TON 订单")}</button>}
       <div className="pt-1 text-center"><Link to="/premium/history" className="text-sm text-sky-300 hover:underline">{t("View Transactions History", "查看交易记录")}</Link></div>
     </div>
   )
