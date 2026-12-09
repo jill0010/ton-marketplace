@@ -20,9 +20,18 @@ Deno.serve(async req=>{
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret||Deno.env.get("V4_ADS_STAGED_ENABLED")!=="true")return reply(503,{success:false,error:"Ads not released"});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
-  const fixedEnabled=Deno.env.get("V4_ADS_FIXED_ENABLED")==="true";
+  const fixedPublic=Deno.env.get("V4_ADS_FIXED_ENABLED")==="true";
+  const fixedAcceptance=Deno.env.get("V4_ADS_FIXED_ACCEPTANCE_ENABLED")==="true";
+  let fixedScope:{owner:string;campaign:string}|null=null;
+  if(fixedAcceptance){try{
+   const owner=wallet(Deno.env.get("V4_ADS_FIXED_ACCEPTANCE_WALLET"));
+   const campaign=Deno.env.get("V4_ADS_FIXED_ACCEPTANCE_CAMPAIGN")??"";
+   if(!uuid(campaign))throw Error("Invalid fixed scope");
+   fixedScope={owner,campaign};
+  }catch{/* fail closed */}}
+  const fixedEnabled=fixedAcceptance?!!fixedScope:fixedPublic;
   const viewerSecret=Deno.env.get("V4_ADS_VIEWER_KEY")??"";
-  const cpcEnabled=Deno.env.get("V4_ADS_CPC_ENABLED")==="true"&&viewerSecret.length>=48;
+  const cpcEnabled=!fixedAcceptance&&Deno.env.get("V4_ADS_CPC_ENABLED")==="true"&&viewerSecret.length>=48;
   const ratesAdmin=Deno.env.get("V4_ADS_RATE_ADMIN_ENABLED")==="true";
   const transferPublic=Deno.env.get("V4_ADS_TRANSFER_ENABLED")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN;
   const transferAcceptance=Deno.env.get("V4_ADS_TRANSFER_ACCEPTANCE_ENABLED")==="true";
@@ -62,7 +71,7 @@ Deno.serve(async req=>{
    for(const [enabled,rpc] of [[fixedEnabled,"ads_fixed_display"],[cpcEnabled,"ads_cpc_display"]] as const){
     if(!enabled)continue;
     const result=await db.rpc(rpc,{p_language:b.language});
-    if(!result.error&&Array.isArray(result.data))commercial.push(...result.data.filter(x=>{try{safeTarget(x.target_url);return true}catch{return false}}));
+    if(!result.error&&Array.isArray(result.data))commercial.push(...result.data.filter(x=>{try{safeTarget(x.target_url);return !fixedAcceptance||(rpc==="ads_fixed_display"&&x.campaign_id===fixedScope?.campaign)}catch{return false}}));
    }
    const reserved=new Set(commercial.filter(x=>x.kind==="fixed").map(x=>x.placement));
    return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...commercial],commercialBillingEnabled:commercial.length>0});
@@ -84,7 +93,9 @@ Deno.serve(async req=>{
    }
    if(b.action==="admin-billing-save"){
     if(!ratesAdmin||b.confirmation!=="SET RATES"||typeof b.enabled!=="boolean")return reply(403,{success:false});
-    const {error}=await db.rpc("ads_configure_billing",{p_actor:actor,p_enabled:b.enabled,p_desktop:price(b.desktop_nano),p_mobile:price(b.mobile_nano),p_fixed:price(b.fixed_nano)});
+    const desktop=price(b.desktop_nano),mobile=price(b.mobile_nano),fixed=price(b.fixed_nano);
+    if(fixedAcceptance&&(!fixedScope||desktop!=="0"||mobile!=="0"||(b.enabled&&fixed!=="10000000")))return reply(403,{success:false,error:"Outside fixed acceptance rates"});
+    const {error}=await db.rpc("ads_configure_billing",{p_actor:actor,p_enabled:b.enabled,p_desktop:desktop,p_mobile:mobile,p_fixed:fixed});
     if(error)throw Error("Billing settings rejected");
     return reply(200,{success:true});
    }
@@ -208,7 +219,7 @@ Deno.serve(async req=>{
    {
     const result=await db.rpc("ads_fixed_snapshot",{p_wallet:owner});
     if(result.error||!result.data)throw Error("Booking snapshot unavailable");
-    fixed={...result.data,enabled:fixedEnabled&&result.data.enabled===true};
+    fixed={...result.data,enabled:fixedEnabled&&result.data.enabled===true&&(!fixedAcceptance||fixedScope?.owner===owner)};
    }
    const depositConfigured=Deno.env.get("V4_ADS_DEPOSIT_HISTORY_ENABLED")==="true"||!!depositTreasury;
    let deposits=[];
@@ -312,7 +323,9 @@ Deno.serve(async req=>{
   if(b.action==="book-fixed"){
    if(!fixedEnabled)return reply(503,{success:false,error:"Fixed ads not released"});
    if(!uuid(b.id)||!uuid(b.request_id)||!Number.isInteger(b.days)||b.days<1||b.days>90||b.confirmation!=="BOOK")return reply(400,{success:false});
-   const {data,error}=await db.rpc("ads_book_fixed",{p_id:b.request_id,p_campaign:b.id,p_wallet:owner,p_days:b.days,p_expected:amountNano(b.expected_nano),p_actor:actor});
+   const expected=amountNano(b.expected_nano);
+   if(fixedAcceptance&&(!fixedScope||origin!=="https://"+ADS_SIGN_DOMAIN||owner!==fixedScope.owner||b.id!==fixedScope.campaign||b.days!==1||expected!=="10000000"))return reply(403,{success:false,error:"Outside fixed acceptance scope"});
+   const {data,error}=await db.rpc(fixedAcceptance?"ads_book_fixed_acceptance":"ads_book_fixed",{p_id:b.request_id,p_campaign:b.id,p_wallet:owner,p_days:b.days,p_expected:expected,p_actor:actor});
    if(error||data!==true)throw Error("Booking rejected or quote changed");
    return reply(200,{success:true,id:b.request_id});
   }
