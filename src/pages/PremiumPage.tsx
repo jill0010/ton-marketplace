@@ -1173,7 +1173,10 @@ export function PremiumPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="px-1 text-sm font-semibold">{t("Choose duration", "选择持续时间")}</h2>
+        <h2 className="flex flex-wrap items-center gap-3 px-1 text-sm font-semibold">
+          {t("Choose duration", "选择持续时间")}
+          <span className="inline-flex items-center rounded-md bg-[#283532] px-2 py-1 text-xs font-bold leading-tight text-[#77df91]">-20% SALE</span>
+        </h2>
         {!loading && !loadError && [...plans].reverse().map((plan) => {
           const active = selectedPlan === plan.id
           const discount = ({ quarter: 30, "half-year": 57, year: 72 } as Record<string, number>)[plan.id] ?? 0
