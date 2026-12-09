@@ -27,19 +27,20 @@ Deno.serve(async req=>{
   const transferEnabled=Deno.env.get("V4_ADS_TRANSFER_ENABLED")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN;
   const acceptanceMode=Deno.env.get("V4_ADS_DEPOSIT_ACCEPTANCE_ENABLED")==="true";
   let acceptanceWallet:string|null=null,acceptanceAmount:string|null=null;
+  const replacementPrior=Deno.env.get("V4_ADS_DEPOSIT_ACCEPTANCE_REPLACE_ID")??"";
   if(acceptanceMode){try{
    acceptanceWallet=wallet(Deno.env.get("V4_ADS_DEPOSIT_ACCEPTANCE_WALLET"));
    acceptanceAmount=amountNano(Deno.env.get("V4_ADS_DEPOSIT_ACCEPTANCE_AMOUNT_NANO"));
-   if(BigInt(acceptanceAmount)<100000000n)throw Error("Acceptance amount too small");
+   if(BigInt(acceptanceAmount)<100000000n||(replacementPrior&&!uuid(replacementPrior)))throw Error("Invalid acceptance scope");
   }catch{acceptanceWallet=null;acceptanceAmount=null;}}
   let depositTreasury:string|null=null;
   if((acceptanceMode?!!acceptanceWallet&&!!acceptanceAmount:Deno.env.get("V4_ADS_DEPOSIT_ACCEPT_NEW")==="true")&&origin==="https://"+ADS_SIGN_DOMAIN){
    try{depositTreasury=wallet(Deno.env.get("V4_ADS_TREASURY_RAW"));}catch{/* fail closed */}
   }
-  const depositReady=async(owner:string)=>{
+  const depositReady=async(owner:string,actor:string)=>{
    if(!depositTreasury||owner===depositTreasury)return false;
    if(acceptanceMode&&owner!==acceptanceWallet)return false;
-   const {data,error}=acceptanceMode?await db.rpc("ads_acceptance_deposit_available",{p_wallet:owner}):await db.rpc("ads_deposit_ready");
+   const {data,error}=acceptanceMode?(replacementPrior?await db.rpc("ads_acceptance_replacement_available",{p_prior:replacementPrior,p_wallet:owner,p_treasury:depositTreasury,p_amount:acceptanceAmount,p_actor:actor}):await db.rpc("ads_acceptance_deposit_available",{p_wallet:owner})):await db.rpc("ads_deposit_ready");
    return !error&&data===true;
   };
   // Public delivery is curated content plus paid, active fixed bookings.
@@ -213,7 +214,7 @@ Deno.serve(async req=>{
     const result=await db.rpc("ads_cpc_snapshot",{p_wallet:owner});
     if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=result.data;
    }
-   return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data},imageUploadEnabled:Deno.env.get("V4_ADS_IMAGE_UPLOAD_ENABLED")==="true"&&!!Deno.env.get("V4_ADS_CSAM_API_KEY"),fixed,cpc,transferEnabled,depositEnabled:await depositReady(owner),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
+   return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data},imageUploadEnabled:Deno.env.get("V4_ADS_IMAGE_UPLOAD_ENABLED")==="true"&&!!Deno.env.get("V4_ADS_CSAM_API_KEY"),fixed,cpc,transferEnabled,depositEnabled:await depositReady(owner,actor),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
   }
   if(b.action==="submit"){
    const f=contentFields(b);
@@ -262,12 +263,13 @@ Deno.serve(async req=>{
    return reply(200,{success:true,id:d.id,treasury:depositTreasury,amount_nano:amount,valid_until:validUntil,payload:beginCell().storeUint(0,32).storeStringTail("v4-ads-deposit:"+d.id).endCell().toBoc().toString("base64")});
   }
   if(b.action==="deposit-prepare"){
-   if(!depositTreasury||!await depositReady(owner))return reply(503,{success:false,error:"Deposit observer unavailable"});
+   if(!depositTreasury||!await depositReady(owner,actor))return reply(503,{success:false,error:"Deposit observer unavailable"});
    if(!uuid(b.request_id)||b.confirmation!=="NONREFUNDABLE")return reply(400,{success:false});
    const amount=amountNano(b.amount_nano);
    if(BigInt(amount)<100000000n||owner===depositTreasury)return reply(400,{success:false,error:"Invalid deposit"});
    if(acceptanceMode&&(owner!==acceptanceWallet||amount!==acceptanceAmount))return reply(403,{success:false,error:"Outside acceptance scope"});
-   const {data,error}=await db.rpc(acceptanceMode?"ads_prepare_acceptance_deposit":"ads_prepare_deposit",{p_wallet:owner,p_treasury:depositTreasury,p_amount:amount,p_actor:actor,p_request:b.request_id});
+   const params={p_wallet:owner,p_treasury:depositTreasury,p_amount:amount,p_actor:actor,p_request:b.request_id};
+   const {data,error}=acceptanceMode&&replacementPrior?await db.rpc("ads_prepare_acceptance_replacement",{...params,p_prior:replacementPrior}):await db.rpc(acceptanceMode?"ads_prepare_acceptance_deposit":"ads_prepare_deposit",params);
    if(error||!data||!uuid(data.id))throw Error("Deposit unavailable");
    if(data.created!==true)return reply(409,{success:false,error:"Existing intent: do not send again"});
    const validUntil=Math.floor(Date.parse(data.expires_at)/1000);
