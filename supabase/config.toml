@@ -481,3 +481,7 @@ verify_jwt = false
 # Internal operator endpoint: independent scoped token is validated in the handler.
 [functions.v4-premium-stablecoin-observer]
 verify_jwt = false
+
+# Dedicated scoped token checked by worker; disabled unless explicit server release.
+[functions.v4-ads-moderation-worker]
+verify_jwt = false

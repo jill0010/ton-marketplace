@@ -16,6 +16,8 @@ on:
       - "contracts/marketplace/scripts/v4-ads-deposit-observer*.mjs"
       - "supabase/operations/v4-ads.sql"
       - "supabase/operations/prepare-v4-ads-install.sh"
+      - "supabase/operations/prepare-v4-ads-upgrade.sh"
+      - "supabase/config.toml"
       - "supabase/operations/v4-ads-commerce*.sql"
       - "supabase/operations/v4-ads-moderation*.sql"
       - "supabase/functions/_shared/v4-ads-external-policy*"
@@ -197,15 +199,17 @@ jobs:
             exit 1
           fi
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-commerce.test.sql
-          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation.sql
+          bash -n supabase/operations/prepare-v4-ads-upgrade.sh
+          bash supabase/operations/prepare-v4-ads-upgrade.sh > "$RUNNER_TEMP/v4-ads-upgrade.sql"
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/v4-ads-upgrade.sql"
+          if docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/v4-ads-upgrade.sql"; then
+            echo "::error::Ads upgrade unexpectedly accepted a second execution"
+            exit 1
+          fi
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation.test.sql
-          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-external.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-external.test.sql
-          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-decisions.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-decisions.test.sql
-          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-images.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-images.test.sql
-          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-compensation.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-compensation.test.sql
 
       - name: Verify Premium fast payment database policy in disposable PostgreSQL
