@@ -76,6 +76,8 @@ Deno.serve(async (req: Request) => {
       return reply({success:false,error:"Stablecoin checkout is not released"},503,origin);
     }
     if(route.network==="TON"){
+      // Reject legacy clients before allocating or returning a payable invoice.
+      if(body?.wallet_payment!=="jetton-v1")return reply({success:false,code:"WALLET_CHECKOUT_REQUIRED",error:"Refresh the page: USDT-TON requires wallet payment, not an address QR code"},409,origin);
       if(Deno.env.get("V4_PREMIUM_TON_VERIFY_ENABLED")!=="true"||Deno.env.get("V4_PREMIUM_AUTO_SCAN_ENABLED")!=="true")return reply({success:false,error:"TON verification not released"},503,origin);
       tonProviders();
     }else if(route.network==="TRX"){
@@ -85,6 +87,9 @@ Deno.serve(async (req: Request) => {
     const {data:bound,error:bindingError}=await admin.from("v4_premium_stablecoin_routes").select("receiver,token_identifier,enabled,observer_ready").eq("currency",route.currency).eq("network",route.network).maybeSingle();
     if(bindingError||!bound||bound.receiver!==route.receiver||bound.token_identifier!==route.token_identifier||(acceptance?(bound.enabled!==false||bound.observer_ready!==false):(bound.enabled!==true||bound.observer_ready!==true)))return reply({success:false,error:"Payment route unavailable"},503,origin);
     const resumeId=body?.resume_invoice_id;
+    // Controlled legacy invoices may have native-coin transfers. Do not reopen them
+    // for a second payment before the operator resolves the original funds.
+    if(acceptance&&resumeId!==undefined)return reply({success:false,error:"Controlled invoice requires operator reconciliation before another payment"},409,origin);
     if(resumeId!==undefined&&(route.network!=="TON"||route.currency!=="USDT"||typeof resumeId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resumeId)))return reply({success:false,error:"Invalid existing invoice"},400,origin);
     const tonWallet=route.network==="TON"?await resolvePremiumUsdtSenderWallet(wallet.wallet_address):null;
     let invoice;
@@ -110,7 +115,7 @@ Deno.serve(async (req: Request) => {
       const {data:receipt,error:re}=await admin.from("v4_premium_stablecoin_receipts").select("invoice_id").eq("invoice_id",invoice.id).maybeSingle();
       if(se||!stored||re||receipt||Date.parse(stored.expires_at)<=Date.now()+30000||(await discoverTonInvoice(stored)).length>0)return reply({success:false,error:"Existing payment or invoice verification required; check history before paying"},409,origin);
     }
-    const qrDataUrl = await QRCode.toDataURL(invoice.receiver, { errorCorrectionLevel: "M", width: 256, margin: 4 });
+    const qrDataUrl = route.network==="TON"?null:await QRCode.toDataURL(invoice.receiver, { errorCorrectionLevel: "M", width: 256, margin: 4 });
     return reply({success:true,qrDataUrl,orderId:invoice.id,currency:invoice.currency,network:invoice.network,
       paymentAddress:invoice.receiver,tokenIdentifier:route.token_identifier,controlledAcceptance:acceptance,amount:invoice.amount_text,expiresAt:invoice.expires_at,...(tonWallet?{tonWallet,buyerWallet:wallet.wallet_address}: {})},200,origin);
   } catch {
