@@ -1,0 +1,26 @@
+.premium-gift-animation {
+  width: 144px;
+  height: 144px;
+  flex: 0 0 144px;
+  margin-top: 1px;
+  animation: premium-gift-enter 480ms cubic-bezier(.2,.8,.25,1) both;
+}
+.premium-gift-animation__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: premium-gift-float 3.2s 480ms ease-in-out infinite;
+}
+@keyframes premium-gift-enter {
+  0% { opacity: 0; transform: translateY(9px) scale(.84); }
+  70% { opacity: 1; transform: translateY(-2px) scale(1.035); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes premium-gift-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .premium-gift-animation, .premium-gift-animation__frame { animation: none; }
+}

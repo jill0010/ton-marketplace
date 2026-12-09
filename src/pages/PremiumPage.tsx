@@ -9,6 +9,7 @@ import {
 import { Link } from "react-router-dom"
 import { useLanguage } from "../lib/useLanguage"
 import { GramTokenMark } from "../components/GramTokenMark"
+import { PremiumGiftAnimation } from "../components/PremiumGiftAnimation"
 import { premiumTonUsdtTransaction } from "../lib/premiumTonPayment"
 import {
   anonymousSupabase,
@@ -1233,7 +1234,7 @@ export function PremiumPage() {
           <div className="mx-auto flex h-[260px] w-[224px] max-w-full flex-col items-center rounded-[16px] bg-[#242e38] pt-4 text-white">
             <p className="text-[14px] leading-[19px] font-bold">{t("Telegram Premium Gift","Telegram Premium 礼物")}</p>
             <p className="text-[13px] leading-[19px]">{t("Subscription gift","会员订阅礼物")}</p>
-            <img src="/premium-gift-preview.webp" alt="" className="mt-[1px] h-[144px] w-[144px] object-contain" />
+            <PremiumGiftAnimation planId={selected.id} />
             <p className="mt-[10px] text-[15px] leading-5 font-bold">Telegram Premium</p>
             <p className="text-[13px] leading-5">{t(selected.period,selected.periodZh)}</p>
           </div>
