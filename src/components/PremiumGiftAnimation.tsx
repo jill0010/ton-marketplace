@@ -48,13 +48,16 @@ function GiftPlayer({ planId }: { planId: PremiumPlanId }) {
             !Number.isFinite(data.ip) || !Number.isFinite(data.op) || data.op <= data.ip) {
           throw new Error("Invalid gift timeline")
         }
+        // Lottie 5.13 supports runExpressions at runtime, but its published SVGRendererConfig omits it.
+        // A structurally typed variable preserves the runtime option without an unsafe cast.
+        const rendererSettings = { preserveAspectRatio: "xMidYMid meet", runExpressions: false }
         const instance = lottie.loadAnimation({
           container: target.current,
           renderer: "svg",
           loop: true,
           autoplay: false,
           animationData: data,
-          rendererSettings: { preserveAspectRatio: "xMidYMid meet", runExpressions: false },
+          rendererSettings,
         })
         player = instance
         const loaded = () => {
