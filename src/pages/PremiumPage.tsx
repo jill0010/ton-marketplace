@@ -9,6 +9,7 @@ import {
 import { Link } from "react-router-dom"
 import { useLanguage } from "../lib/useLanguage"
 import { GramTokenMark } from "../components/GramTokenMark"
+import { premiumTonUsdtTransaction } from "../lib/premiumTonPayment"
 import {
   anonymousSupabase,
   ensureAnonymousSession,
@@ -130,6 +131,18 @@ export function PremiumPage() {
   const [giftPreview, setGiftPreview] = useState(false)
   const [stableInvoice, setStableInvoice] = useState<{orderId:string; currency:string; network:string; paymentAddress:string; tokenIdentifier:string; controlledAcceptance:boolean; amount:string; expiresAt:string; qrDataUrl:string} | null>(null)
   const [stableTxHash, setStableTxHash] = useState("")
+  const [stableModalOpen, setStableModalOpen] = useState(false)
+  const [walletPrompt, setWalletPrompt] = useState(false)
+  const [tonSubmitted, setTonSubmitted] = useState(false)
+  const attemptedTonInvoice = useRef(new Set<string>())
+  const checkoutLock=useRef(false)
+  const resumeInvoiceId = new URLSearchParams(window.location.search).get("resume_invoice")
+  useEffect(()=>{
+    if(!giftPreview&&!stableModalOpen&&!walletPrompt)return
+    const old=document.body.style.overflow
+    document.body.style.overflow="hidden"
+    return()=>{document.body.style.overflow=old}
+  },[giftPreview,stableModalOpen,walletPrompt])
   const stableRequest = useRef<{key:string; id:string} | null>(null)
   const [clock, setClock] = useState(Date.now())
   useEffect(() => {
@@ -831,7 +844,7 @@ export function PremiumPage() {
   }, [pendingOrderId, checkoutBusy, gramReceipt])
 
   async function buyPremiumWithGram() {
-    if (checkoutBusy || !paymentChosen || paymentMethod!=="GRAM" || pendingOrderId) return
+    if (checkoutBusy || checkoutLock.current || !paymentChosen || paymentMethod!=="GRAM" || pendingOrderId) return
     if (!isWalletVerified || !tonConnectUI.wallet || tonConnectUI.wallet.account.chain !== "-239") {
       setCheckoutMessage(t("Connect and verify a TON Mainnet wallet first.", "请先连接并验证 TON 主网钱包。"))
       return
@@ -846,6 +859,7 @@ export function PremiumPage() {
       return
     }
 
+    checkoutLock.current=true
     setCheckoutBusy(true)
     setCheckoutMessage(t("Creating your GRAM order…", "正在创建 GRAM 订单……"))
     let rejectedOrderId = ""
@@ -885,6 +899,7 @@ export function PremiumPage() {
       }
 
       try {
+      setWalletPrompt(true)
       await tonConnectUI.sendTransaction({
         validUntil: Math.floor(Date.now() / 1000) + 300,
         network: "-239",
@@ -896,6 +911,7 @@ export function PremiumPage() {
         throw cause
       }
 
+      setWalletPrompt(false)
       setGramWalletSubmitted(true)
       setCheckoutMessage(t("Wallet submitted the transfer. Waiting for TON Mainnet confirmation…", "钱包已提交转账，正在等待 TON 主网确认……"))
       await new Promise((resolve) => window.setTimeout(resolve, 2500))
@@ -912,6 +928,8 @@ export function PremiumPage() {
         }
       }else setCheckoutMessage(error instanceof Error ? error.message : "Unable to submit GRAM payment.")
     } finally {
+      setWalletPrompt(false)
+      checkoutLock.current=false
       setCheckoutBusy(false)
     }
   }
@@ -942,17 +960,20 @@ export function PremiumPage() {
     tonConnectUI.wallet?.account.chain === "-239"
 
   async function createStableInvoice() {
-    if (checkoutBusy || !paymentChosen || !selected || !recipientValid || !isWalletVerified || paymentMethod === "GRAM" || stableInvoice || pendingOrderId) return
+    if (checkoutBusy || checkoutLock.current || !paymentChosen || !selected || !recipientValid || !isWalletVerified || paymentMethod === "GRAM" || stableInvoice || pendingOrderId) return
     const currency = paymentMethod, network = paymentNetwork
     const buyer = walletVerification?.address
-    const key = JSON.stringify([buyer, selected.id, normalizedRecipient, currency, network])
+    const resume = currency==="USDT"&&network==="TON" ? resumeInvoiceId : null
+    const key = JSON.stringify([buyer, selected.id, normalizedRecipient, currency, network, resume])
     if (stableRequest.current?.key !== key) stableRequest.current = {key, id: crypto.randomUUID()}
+    checkoutLock.current=true
     setCheckoutBusy(true)
+    setTonSubmitted(false)
     setCheckoutMessage("")
     try {
       await ensureAnonymousSession()
       const { data, error } = await anonymousSupabase.functions.invoke("create-v4-premium-stablecoin-order", {
-        body: { plan_id: selected.id, recipient_username: normalizedRecipient, currency, network, request_id: stableRequest.current.id }
+        body: { plan_id: selected.id, recipient_username: normalizedRecipient, currency, network, request_id: stableRequest.current.id, ...(resume?{resume_invoice_id:resume}:{}) }
       })
       if (error) {
         const detail = await checkoutError(error)
@@ -975,9 +996,22 @@ export function PremiumPage() {
           tonConnectUI.wallet?.account.address !== buyer) throw Error("Invalid or expired invoice")
       setClock(Date.now())
       setStableInvoice(data)
+      setStableModalOpen(true)
+      if(currency==="USDT"&&network==="TON"){
+        if(!buyer||typeof data.tonWallet!=="string"||typeof data.buyerWallet!=="string")throw Error(t("Wallet payment preparation unavailable. Keep this invoice; do not pay twice.","钱包付款准备暂不可用，请保留此订单，勿重复付款。"))
+        if(attemptedTonInvoice.current.has(data.orderId))throw Error(t("Payment already requested; check history.","已请求钱包付款，请查看交易记录。"))
+        const tx=premiumTonUsdtTransaction(data,buyer,selected.marketUsd)
+        if(tonConnectUI.wallet?.account.address!==buyer||tonConnectUI.wallet?.account.chain!=="-239"||!walletVerification||walletVerification.proofExpiresAt<=Date.now())throw Error("Wallet changed or verification expired")
+        attemptedTonInvoice.current.add(data.orderId)
+        setStableModalOpen(false)
+        setWalletPrompt(true)
+        await tonConnectUI.sendTransaction(tx)
+        setTonSubmitted(true)
+        setCheckoutMessage(t("Wallet submitted payment. Waiting for chain confirmation. Do not pay again.","钱包已提交付款，正在等待链上确认，请勿重复付款。"))
+      }
     } catch (cause) {
       setCheckoutMessage(cause instanceof Error ? cause.message : t("Unable to create invoice", "无法创建付款订单"))
-    } finally { setCheckoutBusy(false) }
+    } finally { setWalletPrompt(false); checkoutLock.current=false; setCheckoutBusy(false); if(currency==="USDT"&&network==="TON")setStableModalOpen(true) }
   }
 
   async function checkStablePayment() {
@@ -988,6 +1022,7 @@ export function PremiumPage() {
       const {data,error} = await anonymousSupabase.functions.invoke("verify-v4-premium-stablecoin-payment", {body:{invoice_id:stableInvoice.orderId,tx_hash:stableTxHash.trim()}})
       if(error || data?.success !== true || data?.paymentVerified !== true) throw Error(t("Payment not confirmed. Check your transaction reference or contact support.", "付款尚未确认，请检查交易哈希或联系客服。"))
       setStableInvoice(null)
+      setStableModalOpen(false)
       setStableTxHash("")
       stableRequest.current = null
       setPaymentConfirmed(true)
@@ -1006,6 +1041,7 @@ export function PremiumPage() {
         const {data,error} = await anonymousSupabase.functions.invoke("v4-premium-stablecoin-status",{body:{invoice_id:stableInvoice.orderId}})
         if (active && !error && data?.success === true && data?.paymentVerified === true) {
           setStableInvoice(null)
+          setStableModalOpen(false)
           setStableTxHash("")
           stableRequest.current = null
           setPaymentConfirmed(true)
@@ -1102,28 +1138,40 @@ export function PremiumPage() {
           <Link to="/premium/history" className="block text-center text-sm text-sky-300">{t("View Order History", "查看历史订单")}</Link>
         </section>}
       </section>
-      {giftPreview && selected && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4" onClick={() => setGiftPreview(false)}>
-        <section role="dialog" aria-modal="true" aria-labelledby="premium-gift-title" className="w-full max-w-sm space-y-4 rounded-2xl bg-[#192027] p-5 text-center shadow-xl" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Escape") setGiftPreview(false) }}>
-          <div className="flex items-center justify-between">
-            <h2 id="premium-gift-title" className="text-lg font-semibold">{t("Gift Telegram Premium", "赠送 Telegram Premium")}</h2>
-            <button autoFocus type="button" aria-label={t("Close", "关闭")} onClick={() => setGiftPreview(false)} className="p-2 text-slate-300">×</button>
+      {giftPreview && selected && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4" onClick={() => setGiftPreview(false)}>
+        <section role="dialog" aria-modal="true" aria-labelledby="premium-gift-title" className="relative w-full max-w-[360px] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-[8px] bg-[#1a2026] p-5 text-center shadow-xl" onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape")setGiftPreview(false)}}>
+          <button autoFocus type="button" aria-label={t("Close","关闭")} onClick={()=>setGiftPreview(false)} className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-xl text-slate-400">×</button>
+          <h2 id="premium-gift-title" className="mb-[15px] text-[18px] leading-[22px] font-bold">{t("Gift Telegram Premium","赠送 Telegram Premium")}</h2>
+          <p className="mx-2 mb-[15px] text-[14px] leading-[19px] text-[#9baebf]">{t("Do you want to buy a Telegram Premium subscription for","是否为")} <strong>{telegramProfile?.displayName||"@"+normalizedRecipient}</strong>{t("?"," 购买 Telegram Premium？")}</p>
+          <p className="mb-5 text-[14px] leading-[19px] text-[#9baebf]">{t("The recipient will receive a gift like this:","接收人将收到如下会员礼物：")}</p>
+          <div className="mx-auto flex h-[260px] w-[224px] max-w-full flex-col items-center rounded-[16px] bg-[#242e38] pt-4 text-white">
+            <p className="text-[14px] leading-[19px] font-bold">{t("Telegram Premium Gift","Telegram Premium 礼物")}</p>
+            <p className="text-[13px] leading-[19px]">{t("Subscription gift","会员订阅礼物")}</p>
+            <img src="/premium-gift-preview.webp" alt="" className="mt-[1px] h-[144px] w-[144px] object-contain" />
+            <p className="mt-[10px] text-[15px] leading-5 font-bold">Telegram Premium</p>
+            <p className="text-[13px] leading-5">{t(selected.period,selected.periodZh)}</p>
           </div>
-          <p className="text-sm text-slate-300">{t("Do you want to purchase a Telegram Premium subscription for", "确认赠送 Telegram Premium 给")} <strong>@{normalizedRecipient}</strong>?</p>
-          <div className="mx-auto max-w-xs space-y-3 rounded-xl bg-[#252f39] p-5">
-            <p className="text-sm">{t("You received a gift!", "您收到了一份礼物！")}</p>
-            <img src="/premium-star-original.svg" alt="" className="mx-auto h-24 w-24 object-contain" />
-            <p className="font-semibold">Telegram Premium</p>
-            <p className="text-sm text-slate-300">{t(selected.period, selected.periodZh)}</p>
+          <div className="mt-[10px] min-h-[38px] text-[13px] leading-[18px] text-[#cbd7e5]">
+            {paymentMethod==="GRAM"?gramForUsdt(selected.marketUsd).toFixed(2)+" GRAM · TON":selected.marketUsd.toFixed(2)+" "+paymentMethod+" · "+paymentNetwork}
+            {paymentMethod==="USDT"&&paymentNetwork==="TON"&&<p className="text-[11px] text-slate-400">{t("Exact invoice amount in wallet; 0.1 TON attached for gas (unused gas may return).","钱包显示准确账单金额；附带 0.1 TON 用于链上费用（剩余费用可能退回）。")}</p>}
+            {resumeInvoiceId&&paymentMethod==="USDT"&&paymentNetwork==="TON"&&<p className="text-xs text-amber-300">{t("Resume existing invoice only if you have not paid.","仅在尚未付款时继续原订单。")}</p>}
           </div>
-          <p className="text-sm font-medium">{paymentMethod === "GRAM" ? (gramForUsdt(selected.marketUsd) > 0 ? gramForUsdt(selected.marketUsd).toFixed(2) + " GRAM" : "—") : selected.marketUsd.toFixed(2) + " " + paymentMethod + " · " + paymentNetwork}</p>
-          <button type="button" disabled={checkoutBusy || !paymentChosen || !recipientValid || !isWalletVerified || (paymentMethod === "GRAM" && gramForUsdt(selected.marketUsd) <= 0) || Boolean(stableInvoice) || Boolean(pendingOrderId)} onClick={() => { setGiftPreview(false); if (paymentMethod === "GRAM") void buyPremiumWithGram(); else void createStableInvoice() }} className="w-full rounded-xl bg-[#248BDA] px-4 py-3 font-semibold disabled:opacity-50">{t("Continue with", "继续使用")} {paymentMethod} · {paymentMethod==="GRAM"?"TON":paymentNetwork}</button>
+          <button type="button" disabled={checkoutBusy||!paymentChosen||!recipientValid||!isWalletVerified||(paymentMethod==="GRAM"&&gramForUsdt(selected.marketUsd)<=0)||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>{if(resumeInvoiceId&&paymentMethod==="USDT"&&paymentNetwork==="TON"&&!window.confirm(t("Confirm this invoice has not been paid. Never send a second payment.","请确认原订单尚未付款，切勿重复转账。")))return;setGiftPreview(false);if(paymentMethod==="GRAM")void buyPremiumWithGram();else void createStableInvoice()}} className="mt-[20px] h-[46px] w-full rounded-[8px] bg-[#248bda] px-4 text-[15px] leading-[18px] font-bold disabled:opacity-50">{t("Buy Gift for","购买礼物给")} {telegramProfile?.displayName||"@"+normalizedRecipient}</button>
         </section>
       </div>}
-      {stableInvoice && <section className="space-y-4 rounded-2xl bg-[#192027] p-5">
+      {walletPrompt && <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4"><section role="status" className="w-full max-w-[416px] rounded-[16px] bg-[#222d37] px-6 py-12 text-center shadow-xl">
+        <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-[24px] border-2 border-[#477ca9] bg-[#172438]"><GramTokenMark className="h-10 w-10"/></div>
+        <h2 className="text-[22px] leading-7 font-bold">{t("Confirm the transaction in your wallet","请在钱包中确认交易")}</h2>
+        <p className="mt-2 text-[15px] text-slate-400">{t("It will only take a moment.","请在已连接的钱包中完成确认。")}</p>
+      </section></div>}
+      {stableInvoice&&!stableModalOpen&&!walletPrompt&&<button type="button" onClick={()=>setStableModalOpen(true)} className="w-full rounded-lg border border-white/15 p-3 text-sm">{t("View pending payment","查看待付款订单")}</button>}
+      {stableInvoice && stableModalOpen && !walletPrompt && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"><section role="dialog" aria-modal="true" aria-label={t("Complete Payment","完成付款")} className="relative max-h-[calc(100dvh-32px)] w-full max-w-[360px] overflow-y-auto space-y-4 rounded-[8px] bg-[#1a2026] p-5 shadow-xl">
+        <button type="button" aria-label={t("Close","关闭")} onClick={()=>setStableModalOpen(false)} className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-xl text-slate-400">×</button>
         <h2 className="text-center text-xl font-semibold">{t("Complete Payment", "完成付款")}</h2>
         <p className="text-center text-sm text-slate-300">{secondsLeft > 0 ? t("Waiting for payment confirmation", "等待付款确认") : t("Invoice expired. Do not send payment.", "订单已过期，请勿继续付款。")}</p>
         <p className="text-center font-mono text-lg">{Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2,"0")}</p>
-        {secondsLeft > 0 && <img src={stableInvoice.qrDataUrl} alt={t("Receiving address QR code", "收款地址二维码")} className="mx-auto h-56 w-56 rounded-lg bg-white p-1" />}
+        {stableInvoice.network==="TON"&&<p className="text-center text-sm text-sky-300">{tonSubmitted?t("Wallet submitted. Waiting for confirmation.","钱包已提交，等待链上确认。"):t("Check your wallet and order history before any further payment. Do not pay twice.","请检查钱包及订单历史，切勿重复付款。")}</p>}
+        {secondsLeft > 0 && stableInvoice.network!=="TON" && <img src={stableInvoice.qrDataUrl} alt={t("Receiving address QR code", "收款地址二维码")} className="mx-auto h-56 w-56 rounded-lg bg-white p-1" />}
         <div className="space-y-2 rounded-xl bg-black/20 p-3">
           <p className="text-sm">{stableInvoice.currency} · {stableInvoice.network}{stableInvoice.currency === "USDT" && stableInvoice.network === "POL" ? " (USDT0)" : stableInvoice.currency === "USDT" && stableInvoice.network === "BSC" ? " (Binance-Peg USDT)" : ""}</p>
           {stableInvoice.controlledAcceptance && <p className="text-xs text-amber-300">{t("Controlled acceptance order — real payment", "受控验收订单 — 真实付款")}</p>}
@@ -1131,20 +1179,20 @@ export function PremiumPage() {
           <p className="break-all text-xs text-slate-400">{stableInvoice.tokenIdentifier}</p>
           <p className="font-semibold">{stableInvoice.amount} {stableInvoice.currency}</p>
           <p className="break-all text-xs">{stableInvoice.paymentAddress}</p>
-          {secondsLeft > 0 && <div className="flex gap-2">
+          {secondsLeft > 0 && stableInvoice.network!=="TON" && <div className="flex gap-2">
             <button type="button" onClick={() => void navigator.clipboard.writeText(stableInvoice.amount).catch(() => setCheckoutMessage(t("Copy failed", "复制失败")))} className="flex-1 rounded-lg border border-white/15 p-2 text-xs">{t("Copy amount", "复制金额")}</button>
             <button type="button" onClick={() => void navigator.clipboard.writeText(stableInvoice.paymentAddress).catch(() => setCheckoutMessage(t("Copy failed", "复制失败")))} className="flex-1 rounded-lg border border-white/15 p-2 text-xs">{t("Copy address", "复制地址")}</button>
           </div>}
         </div>
         <p className="text-xs text-amber-300">{t("Send the exact amount using only the displayed token and network. Do not pay after expiration. Keep your transaction reference.", "请仅使用所示币种和网络支付准确金额，过期后不要付款，请保留交易凭证。")}</p>
-        {<div className="space-y-2">
+        {stableInvoice.network!=="TON"&&<details className="space-y-2"><summary className="cursor-pointer text-xs text-slate-400">{t("Payment not detected? Submit transaction reference","付款未识别？提交交易凭证")}</summary>
           <label htmlFor="premium-txhash" className="text-sm">{stableInvoice.network === "TON" ? t("Receiving jetton-wallet transaction hash (hex)", "收款 Jetton 钱包交易哈希（十六进制）") : t("Transaction hash", "付款交易哈希")}</label>
           <input id="premium-txhash" value={stableTxHash} onChange={e=>setStableTxHash(e.target.value)} maxLength={66} className="w-full rounded-lg bg-black/30 p-3 text-sm" placeholder={(stableInvoice.network === "TRX" || stableInvoice.network === "TON") ? "64-character transaction ID" : "0x…"} />
           <button type="button" disabled={checkoutBusy || !isWalletVerified || !((stableInvoice.network === "TRX" || stableInvoice.network === "TON") ? /^[0-9a-fA-F]{64}$/ : /^0x[0-9a-fA-F]{64}$/).test(stableTxHash.trim())} onClick={()=>void checkStablePayment()} className="w-full rounded-xl bg-[#248BDA] p-3 font-semibold disabled:opacity-50">{t("Check payment", "核实付款")}</button>
-        </div>}
+        </details>}
         <p className="text-xs text-slate-400">{t("Invoice ID", "付款单号")}: {stableInvoice.orderId}</p>
         <Link to="/premium/history" className="block text-center text-sm text-sky-300">{t("View Order History", "查看历史订单")}</Link>
-      </section>}
+      </section></div>}
       {paymentConfirmed && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"><section role="dialog" aria-modal="true" aria-label={t("Payment Successful", "付款成功")} className="w-full max-w-sm space-y-3 rounded-xl bg-[#192027] p-5 text-center">
         <h2 className="text-lg font-semibold text-emerald-300">{t("Payment Successful", "付款成功")}</h2>
         <p className="text-sm leading-6 text-slate-300">{t("Your payment has been confirmed. Your discounted Telegram Premium order is being processed and is expected to be fulfilled within 1–100 minutes. Processing may take longer during peak periods or service delays.", "您的付款已确认，特惠 Telegram Premium 订单正在处理中。预计将在1–100分钟内完成开通。如遇订单高峰或服务延迟，处理时间可能有所延长。")}</p>
