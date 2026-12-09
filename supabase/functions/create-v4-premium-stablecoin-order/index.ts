@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
       const {data:i,error:ie}=await admin.from("v4_premium_stablecoin_invoices").select("id,user_id,buyer_wallet,recipient_username,plan_id,currency,network,receiver,token_identifier,amount_micros,created_at,expires_at").eq("id",resumeId).eq("user_id",authData.user.id).maybeSingle();
       if(ie||!i||i.buyer_wallet!==wallet.wallet_address.toLowerCase()||i.recipient_username!==username||i.plan_id!==planId||i.currency!==route.currency||i.network!==route.network||i.receiver!==route.receiver||i.token_identifier!==route.token_identifier||Date.parse(i.expires_at)<=Date.now()+30000)return reply({success:false,error:"Existing invoice unavailable or expired; check history before paying"},409,origin);
       const {data:receipt,error:re}=await admin.from("v4_premium_stablecoin_receipts").select("invoice_id").eq("invoice_id",i.id).maybeSingle();
-      if(re||receipt||(await discoverTonInvoice(i)).length>0)return reply({success:false,error:"Existing invoice may already be paid; check history"},409,origin);
+      if(re||receipt)return reply({success:false,error:"Existing invoice may already be paid; check history"},409,origin);
       const n=BigInt(i.amount_micros);invoice={...i,amount_text:String(n/1000000n)+"."+String(n%1000000n).padStart(6,"0")};
     }else{
       const {data,error} = await admin.rpc("v4_create_premium_invoice_core", {
@@ -104,6 +104,12 @@ Deno.serve(async (req: Request) => {
     }
     if(!invoice || invoice.receiver!==route.receiver || invoice.currency!==route.currency || invoice.network!==route.network)
       return reply({success:false,error:"Invoice route mismatch"},503,origin);
+    if(tonWallet){
+      // Covers idempotent allocator retries too, not only explicitly resumed invoices.
+      const {data:stored,error:se}=await admin.from("v4_premium_stablecoin_invoices").select("id,currency,network,receiver,token_identifier,amount_micros,created_at,expires_at").eq("id",invoice.id).eq("user_id",authData.user.id).maybeSingle();
+      const {data:receipt,error:re}=await admin.from("v4_premium_stablecoin_receipts").select("invoice_id").eq("invoice_id",invoice.id).maybeSingle();
+      if(se||!stored||re||receipt||Date.parse(stored.expires_at)<=Date.now()+30000||(await discoverTonInvoice(stored)).length>0)return reply({success:false,error:"Existing payment or invoice verification required; check history before paying"},409,origin);
+    }
     const qrDataUrl = await QRCode.toDataURL(invoice.receiver, { errorCorrectionLevel: "M", width: 256, margin: 4 });
     return reply({success:true,qrDataUrl,orderId:invoice.id,currency:invoice.currency,network:invoice.network,
       paymentAddress:invoice.receiver,tokenIdentifier:route.token_identifier,controlledAcceptance:acceptance,amount:invoice.amount_text,expiresAt:invoice.expires_at,...(tonWallet?{tonWallet,buyerWallet:wallet.wallet_address}: {})},200,origin);
