@@ -138,11 +138,11 @@ export function PremiumPage() {
   const checkoutLock=useRef(false)
   const resumeInvoiceId = new URLSearchParams(window.location.search).get("resume_invoice")
   useEffect(()=>{
-    if(!giftPreview&&!stableModalOpen&&!walletPrompt)return
+    if(!giftPreview&&!(stableInvoice&&stableModalOpen)&&!walletPrompt)return
     const old=document.body.style.overflow
     document.body.style.overflow="hidden"
     return()=>{document.body.style.overflow=old}
-  },[giftPreview,stableModalOpen,walletPrompt])
+  },[giftPreview,stableInvoice,stableModalOpen,walletPrompt])
   const stableRequest = useRef<{key:string; id:string} | null>(null)
   const [clock, setClock] = useState(Date.now())
   useEffect(() => {
@@ -969,6 +969,7 @@ export function PremiumPage() {
     checkoutLock.current=true
     setCheckoutBusy(true)
     setTonSubmitted(false)
+    let openedInvoice=false
     setCheckoutMessage("")
     try {
       await ensureAnonymousSession()
@@ -996,22 +997,28 @@ export function PremiumPage() {
           tonConnectUI.wallet?.account.address !== buyer) throw Error("Invalid or expired invoice")
       setClock(Date.now())
       setStableInvoice(data)
+      openedInvoice=true
       setStableModalOpen(true)
       if(currency==="USDT"&&network==="TON"){
         if(!buyer||typeof data.tonWallet!=="string"||typeof data.buyerWallet!=="string")throw Error(t("Wallet payment preparation unavailable. Keep this invoice; do not pay twice.","钱包付款准备暂不可用，请保留此订单，勿重复付款。"))
-        if(attemptedTonInvoice.current.has(data.orderId))throw Error(t("Payment already requested; check history.","已请求钱包付款，请查看交易记录。"))
+        const attemptKey="premium-ton-payment-attempt:"+data.orderId
+        if(attemptedTonInvoice.current.has(data.orderId)||localStorage.getItem(attemptKey))throw Error(t("Payment already requested; check history. Do not pay again.","已请求过钱包付款，请查看交易记录，勿重复付款。"))
         const tx=premiumTonUsdtTransaction(data,buyer,selected.marketUsd)
         if(tonConnectUI.wallet?.account.address!==buyer||tonConnectUI.wallet?.account.chain!=="-239"||!walletVerification||walletVerification.proofExpiresAt<=Date.now())throw Error("Wallet changed or verification expired")
+        localStorage.setItem(attemptKey,"requested")
         attemptedTonInvoice.current.add(data.orderId)
         setStableModalOpen(false)
         setWalletPrompt(true)
-        await tonConnectUI.sendTransaction(tx)
+        try { await tonConnectUI.sendTransaction(tx) } catch(cause) {
+          if(cause instanceof Error&&(cause.name==="UserRejectsError"||cause.constructor.name==="UserRejectsError")){localStorage.removeItem(attemptKey);attemptedTonInvoice.current.delete(data.orderId)}
+          throw cause
+        }
         setTonSubmitted(true)
         setCheckoutMessage(t("Wallet submitted payment. Waiting for chain confirmation. Do not pay again.","钱包已提交付款，正在等待链上确认，请勿重复付款。"))
       }
     } catch (cause) {
       setCheckoutMessage(cause instanceof Error ? cause.message : t("Unable to create invoice", "无法创建付款订单"))
-    } finally { setWalletPrompt(false); checkoutLock.current=false; setCheckoutBusy(false); if(currency==="USDT"&&network==="TON")setStableModalOpen(true) }
+    } finally { setWalletPrompt(false); checkoutLock.current=false; setCheckoutBusy(false); if(openedInvoice&&currency==="USDT"&&network==="TON")setStableModalOpen(true) }
   }
 
   async function checkStablePayment() {
@@ -1190,6 +1197,7 @@ export function PremiumPage() {
           <input id="premium-txhash" value={stableTxHash} onChange={e=>setStableTxHash(e.target.value)} maxLength={66} className="w-full rounded-lg bg-black/30 p-3 text-sm" placeholder={(stableInvoice.network === "TRX" || stableInvoice.network === "TON") ? "64-character transaction ID" : "0x…"} />
           <button type="button" disabled={checkoutBusy || !isWalletVerified || !((stableInvoice.network === "TRX" || stableInvoice.network === "TON") ? /^[0-9a-fA-F]{64}$/ : /^0x[0-9a-fA-F]{64}$/).test(stableTxHash.trim())} onClick={()=>void checkStablePayment()} className="w-full rounded-xl bg-[#248BDA] p-3 font-semibold disabled:opacity-50">{t("Check payment", "核实付款")}</button>
         </details>}
+        {checkoutMessage&&<p role="status" className="rounded-lg bg-black/20 p-3 text-xs text-slate-300">{checkoutMessage}</p>}
         <p className="text-xs text-slate-400">{t("Invoice ID", "付款单号")}: {stableInvoice.orderId}</p>
         <Link to="/premium/history" className="block text-center text-sm text-sky-300">{t("View Order History", "查看历史订单")}</Link>
       </section></div>}
