@@ -12,7 +12,17 @@ export type AdAppeal={id:string;campaign_id:string;version:number;reason:string;
 export type Account={appeals?:AdAppeal[];paid_nano:string;gift_nano:string;coupon_nano:string;frozen:boolean;campaigns:Campaign[];stats:AdStat[];ledger:{id:string;kind:string;amount_nano:string;created_at:string}[]};
 export async function adsCall<T>(body:Record<string,unknown>,admin=false):Promise<T>{
  const {data,error}=await (admin?supabase:anonymousSupabase).functions.invoke("v4-ads",{body});
- if(error||!data||data.success!==true)throw Error("Ads unavailable or request rejected. Verify session and retry read-only.");
+ if(error||!data||data.success!==true){
+  const ctx=(error as {context?:unknown}|null)?.context;
+  if(ctx instanceof Response){
+   let reason="";try{const body=await ctx.clone().json();if(typeof body?.error==="string")reason=body.error}catch{/* no response body */}
+   if(reason==="Admin MFA required")throw Error("管理员需要先完成双因素验证。");
+   if(reason==="Admin required")throw Error("当前会话没有管理员权限。");
+   if(reason==="Fresh TON Proof required")throw Error("钱包验证已过期，请重新验证钱包。");
+   throw Error("Ads 请求未确认（HTTP "+ctx.status+"）。请先刷新核对状态。");
+  }
+  throw Error("Ads unavailable or request rejected. Verify session and retry read-only.");
+ }
  return data as T;
 }
 export function ton(n:string){const v=BigInt(n);return (v/1000000000n).toString()+"."+(v%1000000000n).toString().padStart(9,"0").replace(/0+$/,"").padEnd(2,"0");}
