@@ -2,7 +2,7 @@ import {anonymousSupabase,supabase} from "./supabase";
 import type {Language} from "./language-context";
 export const adLanguages:readonly [Language,string][]=[["en","English"],["ru","Русский"],["ja","日本語"],["fr","Français"],["es","Español"],["zh","简体中文"],["zh-TW","繁體中文"],["ar","العربية"]];
 export type AdContent={campaign_id?:string;image_png?:string|null;id:string;placement:string;kind:string;title:string;description:string;target_url:string;sort_order:number;ends_at:string|null};
-export type Campaign={id:string;title:string;description:string;target_url:string;languages:Language[];mode:string;placement:string;status:string;created_at:string;wallet_raw?:string};
+export type Campaign={image_png?:string|null;has_media?:boolean;id:string;title:string;description:string;target_url:string;languages:Language[];mode:string;placement:string;status:string;created_at:string;wallet_raw?:string};
 export type AdStat={campaign_id:string;day:string;language:string;device:string;impressions:string;valid_clicks:string;invalid_clicks:string;spend_nano:string};
 export type BillingRates={enabled:boolean;desktop_nano:string;mobile_nano:string;fixed_nano:string};
 export type CpcSettings={rates:BillingRates;campaigns:{id:string;cpc_enabled:boolean;daily_budget_nano:string;total_budget_nano:string;desktop_cap_nano:string;mobile_cap_nano:string;spent_nano:string}[]};
@@ -18,6 +18,8 @@ export async function adsCall<T>(body:Record<string,unknown>,admin=false):Promis
    let reason="";try{const body=await ctx.clone().json();if(typeof body?.error==="string")reason=body.error}catch{/* no response body */}
    if(reason==="Admin MFA required")throw Error("管理员需要先完成双因素验证。");
    if(reason==="Admin required")throw Error("当前会话没有管理员权限。");
+   if(reason==="Image upload not released")throw Error("素材上传尚未开放，请联系管理员。");
+   if(reason==="Media safety review not cleared")throw Error("素材尚未通过安全筛查，未保存。");
    if(reason==="Fresh TON Proof required")throw Error("钱包验证已过期，请重新验证钱包。");
    throw Error("Ads 请求未确认（HTTP "+ctx.status+"）。请先刷新核对状态。");
   }
