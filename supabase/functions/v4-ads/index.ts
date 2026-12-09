@@ -268,8 +268,8 @@ Deno.serve(async req=>{
    const f=contentFields(b);
    if(!["cpc","fixed"].includes(b.mode)||!["shared",...AD_PLACEMENTS].includes(b.placement)||b.mode==="fixed"&&["shared","mobile"].includes(b.placement))return reply(400,{success:false,error:"Invalid placement"});
    let image_png:string|null=null;
-   if(b.image_png!==undefined&&b.image_png!==null){if(!await customerMediaReady())return reply(403,{success:false,error:"Image upload not released"});image_png=validateAdMedia(b.image_png);}
-   const {data,error}=await db.rpc("ads_submit_campaign",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement,image_png}});
+   if(b.image_png!==undefined&&b.image_png!==null){if(!await customerMediaReady())return reply(403,{success:false,error:"Image upload not released"});if(b.media_policy_accepted!==true||b.media_policy_version!=="ads-media-2026-12-10-v1")return reply(400,{success:false,error:"Media policy consent required"});image_png=validateAdMedia(b.image_png);}
+   const {data,error}=await db.rpc("ads_submit_campaign_with_policy",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement,image_png},p_policy:image_png?b.media_policy_version:null,p_accepted:image_png?b.media_policy_accepted:false});
    if(error)throw Error("Application rejected");
    const row=await db.from("ads_campaigns").select("status").eq("id",data).eq("wallet_raw",owner).single();if(row.error)throw Error("Campaign status unavailable");
    return reply(200,{success:true,id:data,status:row.data.status,commercialBillingEnabled:false});
