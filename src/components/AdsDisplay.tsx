@@ -26,12 +26,17 @@ function useRotation(items:AdContent[],interval:number,random:boolean,enabled=tr
 export function OfficialHero(){
  const {t}=useLanguage(),items=useContext(DisplayContext).filter(x=>x.placement==="hero"&&(!x.ends_at||Date.parse(x.ends_at)>Date.now()));
  const [running,setRunning]=useState(true);const rot=useRotation(items,12000,false,running);
+ const media=rot.item?.image_png;
  return <div ref={rot.ref} onMouseEnter={()=>rot.setPaused(true)} onMouseLeave={()=>rot.setPaused(false)} onFocus={()=>rot.setPaused(true)} onBlur={()=>rot.setPaused(false)} className="relative min-h-[210px] rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent px-6 py-8">
+ <div className={media?"grid min-w-0 items-center gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,32%)] md:gap-6":"min-w-0"}>
+ <div className="min-w-0">
  <p className="text-xs font-medium tracking-wider text-sky-300">{rot.item?t("Marketplace announcement","商城官方消息"):"NFT MARKET"}</p>
- <h1 className="mt-3 max-w-3xl break-words text-2xl font-medium tracking-tight text-white sm:text-4xl">{rot.item?.title??t("Explore Usernames, Numbers, Gifts and Telegram Premium","浏览匿名号码、用户名、收藏礼物与 Telegram 高级版")}</h1>
+ <h1 className="mt-3 max-w-3xl break-words text-2xl font-medium tracking-tight text-white [overflow-wrap:anywhere] sm:text-4xl">{rot.item?.title??t("Explore Usernames, Numbers, Gifts and Telegram Premium","浏览匿名号码、用户名、收藏礼物与 Telegram 高级版")}</h1>
  <p className="mt-3 max-w-2xl break-words text-sm text-zinc-400">{rot.item?.description??t("Browse digital assets and marketplace services.","浏览数字资产与商城服务。")}</p>
- {rot.item?.image_png&&<AdMedia value={rot.item.image_png} className="mt-3 max-h-56"/>}
  {rot.item&&<div className="mt-4"><AdLink item={rot.item} label={t("Learn more","了解更多")}/></div>}
+ </div>
+ {media&&<div className="mx-auto w-full min-w-0 max-w-[320px] overflow-hidden rounded-xl border border-white/10 bg-black/15 p-2 md:mx-0 md:justify-self-end"><AdMedia key={rot.item?.id} value={media} className="aspect-video max-h-48"/></div>}
+ </div>
  {items.length>1&&<div className="mt-5 flex items-center justify-center gap-3 text-xs"><button aria-label="Previous" onClick={()=>rot.setIndex(i=>(i+items.length-1)%items.length)}>‹</button><span>{rot.index%items.length+1} / {items.length}</span><button aria-label="Next" onClick={()=>rot.setIndex(i=>(i+1)%items.length)}>›</button><button className="rounded border border-white/15 px-2 py-1" onClick={()=>setRunning(x=>!x)}>{running?t("Pause","暂停"):t("Resume","继续")}</button></div>}
  </div>;
 }
