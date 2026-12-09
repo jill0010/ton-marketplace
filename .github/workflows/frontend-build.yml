@@ -14,6 +14,7 @@ on:
       - "supabase/functions/v4-ads/**"
       - "supabase/functions/v4-ads-finality/**"
       - "contracts/marketplace/scripts/v4-ads-deposit-observer*.mjs"
+      - "contracts/marketplace/deploy/systemd/ton-v4-ads-deposit-observer.*"
       - "supabase/operations/v4-ads.sql"
       - "supabase/operations/prepare-v4-ads-install.sh"
       - "supabase/operations/prepare-v4-ads-upgrade.sh"

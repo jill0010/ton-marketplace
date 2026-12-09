@@ -22,3 +22,22 @@ test("no match does not count as a payment",async()=>{
  const result=await runAdsDepositObserverOnce({token:"x".repeat(48),anonKey:"y".repeat(20),binary:"/lite-client",config:"/mainnet.json",fetcher,locate:async()=>null});
  assert.deepEqual(requests,["pending","heartbeat"]);assert.equal(result.finalized,0);
 });
+
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {depositCycle} from "./v4-ads-deposit-observer-trigger.mjs";
+test("dedicated observer persists cursor and wraps without signing",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"ads-cycle-"));const cursorFile=join(dir,"cursor.json");
+ try{
+  const seen=[];const observe=async({after})=>{seen.push(after);return {errors:0,nextAfter:after===null?order.id:null,maySign:false,mayBroadcast:false}};
+  await depositCycle({cursorFile,options:{},observe});
+  assert.equal(JSON.parse(readFileSync(cursorFile,"utf8")).after,order.id);
+  await depositCycle({cursorFile,options:{},observe});
+  assert.deepEqual(seen,[null,order.id]);
+  assert.equal(JSON.parse(readFileSync(cursorFile,"utf8")).after,null);
+  await assert.rejects(depositCycle({cursorFile,options:{},observe:async()=>({errors:0,nextAfter:null,maySign:false,mayBroadcast:true})}),/Invalid observer result/);
+  writeFileSync(cursorFile,"bad");
+  await assert.rejects(depositCycle({cursorFile,options:{},observe}),SyntaxError);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});

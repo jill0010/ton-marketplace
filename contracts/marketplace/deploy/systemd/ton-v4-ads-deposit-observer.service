@@ -1,0 +1,32 @@
+[Unit]
+Description=TON V4 Ads deposit proof observer (no signing or broadcast)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v4-ads-deposit-observer/ready
+
+[Service]
+Type=oneshot
+User=ton-v4-ads-deposit-observer
+Group=ton-v4-ads-deposit-observer
+WorkingDirectory=/opt/ton-v4-ads-deposit-observer
+Environment=NODE_ENV=production
+Environment=V4_ADS_DEPOSIT_CURSOR_FILE=/var/lib/ton-v4-ads-deposit-observer/cursor.json
+EnvironmentFile=/etc/ton-v4-ads-deposit-observer/runtime.env
+ExecStart=/opt/ton-node24/bin/node /opt/ton-v4-ads-deposit-observer/contracts/marketplace/scripts/v4-ads-deposit-observer-trigger.mjs
+StateDirectory=ton-v4-ads-deposit-observer
+StateDirectoryMode=0700
+TimeoutStartSec=45min
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+LimitCORE=0

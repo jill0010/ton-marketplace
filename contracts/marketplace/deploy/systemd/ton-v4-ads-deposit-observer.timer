@@ -1,0 +1,11 @@
+[Unit]
+Description=Scan V4 Ads deposit proof queue
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=2s
+Unit=ton-v4-ads-deposit-observer.service
+
+[Install]
+WantedBy=timers.target
