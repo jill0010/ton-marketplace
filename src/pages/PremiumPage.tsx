@@ -965,7 +965,13 @@ export function PremiumPage() {
     const buyer = walletVerification?.address
     const resume = currency==="USDT"&&network==="TON" ? resumeInvoiceId : null
     const key = JSON.stringify([buyer, selected.id, normalizedRecipient, currency, network, resume])
-    if (stableRequest.current?.key !== key) stableRequest.current = {key, id: crypto.randomUUID()}
+    if (stableRequest.current?.key !== key) {
+      const storageKey="premium-invoice-request:"+key
+      const saved=sessionStorage.getItem(storageKey)
+      const id=saved&&/^[0-9a-f-]{36}$/i.test(saved)?saved:crypto.randomUUID()
+      sessionStorage.setItem(storageKey,id)
+      stableRequest.current={key,id}
+    }
     checkoutLock.current=true
     setCheckoutBusy(true)
     setTonSubmitted(false)
@@ -982,8 +988,12 @@ export function PremiumPage() {
           setWalletVerification(null)
           throw Error(t("Wallet verification expired. Reconnect and verify again.", "钱包验证已过期，请重新连接并验证。"))
         }
+        if(detail.code==="CONTROLLED_INVOICE_EXISTS"||detail.code==="INVOICE_CREATION_UNCONFIRMED"||detail.message==="Unable to create invoice or route unavailable"){
+          throw Error(t("An invoice may already exist. Check transaction history. Do not create or pay another order until its status is clear.","可能已有付款订单，请先查看交易记录。确认状态前不要重复下单或付款。"))
+        }
+        if(detail.code==="CONTROLLED_RESUME_DENIED")throw Error(t("This invoice cannot be resumed under the current permit. Check history.","当前许可不允许恢复此付款单，请查看交易记录。"))
         if (/not released|route unavailable|checkout is not released/i.test(detail.message)||detail.code==="PAYMENT_ROUTE_UNAVAILABLE") {
-          throw Error(t("This payment network is not open yet. Please choose another available method. No payment order was created.", "该付款网络暂未开放，请选择其他已开放的付款方式。本次未创建付款订单。"))
+          throw Error(t("This payment network is not open yet. Please choose another available method.","该付款网络暂未开放，请选择其他已开放的付款方式。"))
         }
         throw Error(detail.message)
       }
@@ -1017,7 +1027,8 @@ export function PremiumPage() {
         setCheckoutMessage(t("Wallet submitted payment. Waiting for chain confirmation. Do not pay again.","钱包已提交付款，正在等待链上确认，请勿重复付款。"))
       }
     } catch (cause) {
-      setCheckoutMessage(cause instanceof Error ? cause.message : t("Unable to create invoice", "无法创建付款订单"))
+      const reason=cause instanceof Error?cause.message:t("Unable to create invoice","无法创建付款订单")
+      setCheckoutMessage(openedInvoice?t("Invoice created. Wallet payment was not confirmed: ","订单已创建，钱包付款尚未确认：")+reason:reason)
     } finally { setWalletPrompt(false); checkoutLock.current=false; setCheckoutBusy(false); if(openedInvoice&&currency==="USDT"&&network==="TON")setStableModalOpen(true) }
   }
 
@@ -1031,6 +1042,7 @@ export function PremiumPage() {
       setStableInvoice(null)
       setStableModalOpen(false)
       setStableTxHash("")
+      if(stableRequest.current)sessionStorage.removeItem("premium-invoice-request:"+stableRequest.current.key)
       stableRequest.current = null
       setPaymentConfirmed(true)
       setCheckoutMessage("")
@@ -1050,6 +1062,7 @@ export function PremiumPage() {
           setStableInvoice(null)
           setStableModalOpen(false)
           setStableTxHash("")
+          if(stableRequest.current)sessionStorage.removeItem("premium-invoice-request:"+stableRequest.current.key)
           stableRequest.current = null
           setPaymentConfirmed(true)
           setCheckoutMessage("")
