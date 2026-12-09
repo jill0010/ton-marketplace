@@ -106,6 +106,17 @@ Deno.serve(async req=>{
     if(error)throw Error("Moderation settings rejected");
     return reply(200,{success:true});
    }
+   if(b.action==="admin-external-review-save"){
+    if(typeof b.enabled!=="boolean"||typeof b.enforce!=="boolean"||!Number.isInteger(b.limit)||b.limit<1||b.limit>500||(b.enforce&&!b.enabled))return reply(400,{success:false});
+    const {error}=await db.rpc("ads_configure_external_review",{p_actor:actor,p_enabled:b.enabled,p_enforce:b.enforce,p_limit:b.limit});
+    if(error)throw Error("External review settings rejected");
+    return reply(200,{success:true});
+   }
+   if(b.action==="admin-external-review-history"){
+    const {data,error}=await db.from("ads_external_review_attempts").select("id,campaign_id,version,started_at,finished_at,ai_result,url_result,applied").order("started_at",{ascending:false}).limit(100);
+    if(error)throw Error("Review history unavailable");
+    return reply(200,{success:true,rows:data});
+   }
    if(b.action==="admin-moderation-recheck"){
     const {data,error}=await db.rpc("ads_recheck_moderation",{p_limit:50});
     if(error)throw Error("Recheck failed");

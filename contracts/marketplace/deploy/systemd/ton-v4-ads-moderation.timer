@@ -1,0 +1,11 @@
+[Unit]
+Description=Process due Ads moderation reviews
+
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=ton-v4-ads-moderation.service
+
+[Install]
+WantedBy=timers.target

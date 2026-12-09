@@ -18,6 +18,9 @@ on:
       - "supabase/operations/prepare-v4-ads-install.sh"
       - "supabase/operations/v4-ads-commerce*.sql"
       - "supabase/operations/v4-ads-moderation*.sql"
+      - "supabase/functions/_shared/v4-ads-external-policy*"
+      - "supabase/functions/v4-ads-moderation-worker/**"
+      - "contracts/marketplace/scripts/v4-ads-moderation-trigger.mjs"
       - "supabase/functions/v4-negotiation/**"
       - "supabase/functions/v4-negotiation-finality/**"
       - "supabase/functions/v4-auto-rate/**"
@@ -195,6 +198,8 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-commerce.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-external.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-moderation-external.test.sql
 
       - name: Verify Premium fast payment database policy in disposable PostgreSQL
         shell: bash
@@ -216,7 +221,9 @@ jobs:
       - name: Verify Ads validation and Edge Function
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-policy.test.ts
-          deno check --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts supabase/functions/v4-ads-finality/index.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts supabase/functions/v4-ads-finality/index.ts supabase/functions/v4-ads-moderation-worker/index.ts
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-external-policy.test.ts
+          node --check contracts/marketplace/scripts/v4-ads-moderation-trigger.mjs
 
       - name: Verify private V4 negotiation consent policy
         run: |

@@ -1,0 +1,23 @@
+[Unit]
+Description=V4 Ads moderation worker trigger
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/ton-v4-ads-moderation/ready
+
+[Service]
+Type=oneshot
+User=ton-v4-ads-moderation
+Group=ton-v4-ads-moderation
+WorkingDirectory=/opt/ton-marketplace
+EnvironmentFile=/etc/ton-v4-ads-moderation/runtime.env
+ExecStart=/opt/ton-node24/bin/node /opt/ton-marketplace/contracts/marketplace/scripts/v4-ads-moderation-trigger.mjs
+TimeoutStartSec=45
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+LimitCORE=0

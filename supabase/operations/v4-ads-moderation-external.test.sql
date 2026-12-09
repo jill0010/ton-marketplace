@@ -1,0 +1,33 @@
+begin;
+set local role service_role;
+do $$
+declare a text:='0:'||repeat('a',64);actor uuid:=gen_random_uuid();c uuid;l uuid;j jsonb;
+begin
+ perform public.ads_grant_credit(gen_random_uuid(),a,'gift',1000000000,null,actor,'Fixture credit');
+ c:=public.ads_submit_campaign(a,'{"title":"Test","description":"","target_url":"https://example.com","languages":["en"],"mode":"cpc","placement":"shared"}');
+ if public.ads_claim_external_review() is not null then raise exception 'Disabled provider called';end if;
+ perform public.ads_configure_external_review(actor,true,false,5);
+ j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
+ if l is null or public.ads_claim_external_review() is not null then raise exception 'Lease failed';end if;
+ if not public.ads_finish_external_review(l,'clear','clear') or public.ads_finish_external_review(l,'clear','clear') then raise exception 'Finish replay';end if;
+ if (select status from public.ads_campaigns where id=c)<>'pending' then raise exception 'Automatic approval';end if;
+ perform public.ads_review_campaign(actor,c,'approved');
+ j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
+ update public.ads_campaigns set title='New version' where id=c;
+ if public.ads_finish_external_review(l,'clear','unsafe') then raise exception 'Stale verdict';end if;
+ perform public.ads_configure_external_review(actor,true,true,5);
+ perform public.ads_review_campaign(actor,c,'approved');
+ j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
+ if not public.ads_finish_external_review(l,'clear','unsafe') or (select status from public.ads_campaigns where id=c)<>'paused' then raise exception 'Unsafe URL not paused';end if;
+ begin perform public.ads_review_campaign(actor,c,'approved');raise exception 'Unsafe bypass';exception when others then if sqlerrm='Unsafe bypass' then raise;end if;end;
+ update public.ads_campaigns set target_url='https://example.org' where id=c;
+ j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
+ if not public.ads_finish_external_review(l,'unavailable','clear') or (select external_verdict from public.ads_campaigns where id=c)<>'unavailable' then raise exception 'Provider failure';end if;
+ update public.ads_campaigns set external_due_at=now() where id=c;
+ j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
+ if l is null or not public.ads_finish_external_review(l,'flagged','clear') then raise exception 'AI flag';end if;
+ update public.ads_campaigns set external_due_at=now() where id=c;
+ if public.ads_claim_external_review() is not null then raise exception 'Daily cap';end if;
+ if has_function_privilege('anon','public.ads_claim_external_review()','EXECUTE') or has_table_privilege('authenticated','public.ads_external_review_attempts','SELECT') then raise exception 'Public grant';end if;
+end $$;
+rollback;
