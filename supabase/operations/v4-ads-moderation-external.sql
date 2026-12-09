@@ -4,7 +4,7 @@ alter table public.ads_moderation_settings add column external_enabled boolean n
  add column enforce_unsafe_url boolean not null default false,
  add column daily_review_limit integer not null default 50 check(daily_review_limit between 1 and 500),
  add column policy_revision bigint not null default 1,
- check(not enforce_unsafe_url or external_enabled);
+ add constraint ads_external_enforcement_requires_enabled check(not enforce_unsafe_url or external_enabled);
 alter table public.ads_campaigns add column external_due_at timestamptz not null default now(),
  add column external_lease uuid,
  add column external_lease_until timestamptz,
