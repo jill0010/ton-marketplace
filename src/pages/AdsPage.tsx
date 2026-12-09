@@ -1,4 +1,5 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
+import {Address,beginCell} from "@ton/core";
 import {useTonConnectUI} from "@tonconnect/ui-react";
 import {useLanguage} from "../lib/useLanguage";
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
@@ -39,7 +40,7 @@ export function AdsPage(){
   }catch(e){setError(e instanceof Error?e.message:"Image rejected")}finally{setImageBusy(false)}
  }
  const identity=w.isWalletVerified?w.walletVerification?.address:null;
- useEffect(()=>{let active=true;setData(null);setError("");if(identity)void adsCall<{wallet:string;account:Account;imageUploadEnabled?:boolean;fixed?:FixedAds;transferEnabled?:boolean;depositEnabled?:boolean;deposits?:DepositRow[];cpc?:CpcSettings|null}>({action:"snapshot",wallet:identity}).then(r=>{if(active)setData(r)}).catch(e=>{if(active)setError(String(e.message))});return()=>{active=false}},[identity,rev]);
+ useEffect(()=>{let active=true;setData(previous=>previous?.wallet===identity?previous:null);if(identity)void adsCall<{wallet:string;account:Account;imageUploadEnabled?:boolean;fixed?:FixedAds;transferEnabled?:boolean;depositEnabled?:boolean;deposits?:DepositRow[];cpc?:CpcSettings|null}>({action:"snapshot",wallet:identity}).then(r=>{if(active)setData(r)}).catch(e=>{if(active)setError(String(e.message))});return()=>{active=false}},[identity,rev]);
  const account=identity&&data?.wallet===identity?data.account:null;
  const fixed=account?data?.fixed:undefined;
  const cpc=account?data?.cpc:null;
@@ -60,21 +61,71 @@ export function AdsPage(){
  const deposits=account?data?.deposits??[]:[];
  const [depositAmount,setDepositAmount]=useState(""),[depositNotice,setDepositNotice]=useState("");
  const activeDeposit=deposits.some(d=>!d.tx_hash&&Date.parse(d.expires_at)>Date.now());
+ const [preparedDeposit,setPreparedDeposit]=useState<{owner:string;quote:DepositQuote}|null>(null);
+ const depositLock=useRef(false),attemptedDeposits=useRef(new Set<string>());
+ useEffect(()=>{setPreparedDeposit(null);setDepositNotice("");setError("")},[identity]);
+ function checkedDeposit(q:DepositQuote,owner:string,amount:string){
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(q.id)||q.amount_nano!==amount||
+   !Number.isSafeInteger(q.valid_until)||q.valid_until<=Math.floor(Date.now()/1000)+30||
+   tonConnectUI.wallet?.account.address!==owner||tonConnectUI.wallet?.account.chain!=="-239")throw Error(t("Payment quote expired or wallet changed","付款订单已过期或钱包已变更"));
+  const target=Address.parseRaw(q.treasury);
+  if(target.workChain!==0||target.toRawString()===owner)throw Error("Invalid treasury");
+  const payload=beginCell().storeUint(0,32).storeStringTail("v4-ads-deposit:"+q.id).endCell().toBoc().toString("base64");
+  if(q.payload!==payload)throw Error("Invalid deposit memo");
+  return {network:"-239" as const,from:owner,validUntil:q.valid_until,messages:[{address:target.toString({bounceable:false,testOnly:false,urlSafe:true}),amount:q.amount_nano,payload:q.payload}]};
+ }
  async function deposit(){
-  if(!identity||!account||!depositEnabled||busy||activeDeposit||account.frozen)return;
-  setBusy(true);setError("");setDepositNotice("");
+  if(!identity||!account||!depositEnabled||busy||activeDeposit||account.frozen||depositLock.current)return;
+  depositLock.current=true;setBusy(true);setError("");setDepositNotice("");setPreparedDeposit(null);
   try{
    const amount=nano(depositAmount);
    if(BigInt(amount)<100000000n)throw Error(t("Minimum deposit: 0.1 TON","最低充值：0.1 TON"));
    if(!window.confirm(t("Prepaid advertising credit is nonrefundable and cannot be withdrawn. Deposit ","广告费预存后不退款、不可提现。确认充值 ")+ton(amount)+" TON?"))return;
    const quote=await adsCall<DepositQuote>({action:"deposit-prepare",wallet:identity,request_id:crypto.randomUUID(),amount_nano:amount,confirmation:"NONREFUNDABLE"});
-   if(quote.amount_nano!==amount||quote.valid_until<=Math.floor(Date.now()/1000)+30||tonConnectUI.wallet?.account.address!==identity||tonConnectUI.wallet?.account.chain!=="-239")throw Error("Payment quote expired or wallet changed");
-   setDepositNotice(t("A deposit intent was created. Do not send a second payment for it.","已创建充值订单，请勿重复付款。")+" "+quote.id);
-   await tonConnectUI.sendTransaction({network:"-239",from:identity,validUntil:quote.valid_until,messages:[{address:quote.treasury,amount:quote.amount_nano,payload:quote.payload}]});
-   setDepositNotice(t("Wallet submitted payment. Balance changes only after authenticated on-chain verification.","钱包已提交付款，只有链上核验完成后才会入账。")+" "+quote.id);
+   checkedDeposit(quote,identity,amount);
+   setPreparedDeposit({owner:identity,quote});
+   setDepositNotice(t("Order ready. Click Open wallet to pay.","订单已准备好，请点击打开钱包付款。")+" "+quote.id);
+  }catch(e){setDepositNotice(t("Order preparation failed: ","订单准备失败：")+(e instanceof Error?e.message:"Unknown error"))}
+  finally{depositLock.current=false;setBusy(false);setRev(x=>x+1)}
+ }
+ async function resumeDeposit(d:DepositRow){
+  if(!identity||!account||busy||depositLock.current||account.frozen||d.tx_hash||Date.parse(d.expires_at)<=Date.now())return;
+  const key="ads-deposit-payment-attempt:"+d.id;
+  if(attemptedDeposits.current.has(d.id)||localStorage.getItem(key)){setDepositNotice(t("A previous wallet request may have been sent. Check your wallet; do not pay again.","此前钱包付款请求可能已发出，请核对钱包，不要重复付款。"));return}
+  if(!window.confirm(t("Continue only if this order has never been sent to the wallet or paid. Do not pay twice.","仅在此订单从未发起钱包付款且未付款时继续，请勿重复付款。")))return;
+  depositLock.current=true;setBusy(true);setPreparedDeposit(null);setDepositNotice("");
+  try{
+   const quote=await adsCall<DepositQuote>({action:"deposit-resume",wallet:identity,id:d.id,confirmation:"NOT_SENT"});
+   if(quote.id!==d.id)throw Error("Order identity changed");
+   checkedDeposit(quote,identity,d.amount_nano);
+   setPreparedDeposit({owner:identity,quote});
+   setDepositNotice(t("Original order ready. Click Open wallet to pay.","原订单已准备好，请点击打开钱包付款。")+" "+quote.id);
+  }catch(e){setDepositNotice(t("Cannot resume order: ","无法继续订单：")+(e instanceof Error?e.message:"Unknown error"))}
+  finally{depositLock.current=false;setBusy(false)}
+ }
+ // No network or asynchronous preparation before the SDK call: keep browser user activation.
+ async function launchDeposit(){
+  const draft=preparedDeposit;
+  if(!identity||!draft||draft.owner!==identity||!account||account.frozen||busy||depositLock.current)return;
+  const q=draft.quote,key="ads-deposit-payment-attempt:"+q.id;
+  let dispatched=false;depositLock.current=true;setBusy(true);setError("");
+  try{
+   const tx=checkedDeposit(q,identity,q.amount_nano);
+   if(attemptedDeposits.current.has(q.id)||localStorage.getItem(key))throw Error(t("Previous wallet request may have been sent. Do not pay again.","此前钱包请求可能已发出，请勿重复付款。"));
+   localStorage.setItem(key,JSON.stringify({state:"requested",validUntil:tx.validUntil}));
+   attemptedDeposits.current.add(q.id);setPreparedDeposit(null);
+   setDepositNotice(t("Confirm payment in your wallet.","请在钱包中确认付款。")+" "+q.id);
+   dispatched=true;
+   const result=await tonConnectUI.sendTransaction(tx,{modals:["before","error"],notifications:["error"],skipRedirectToWallet:"never"});
+   if(!result||typeof result.boc!=="string"||!result.boc)throw Error("Wallet response missing transaction confirmation");
+   localStorage.setItem(key,JSON.stringify({state:"submitted",validUntil:tx.validUntil}));
+   setDepositNotice(t("Wallet submitted payment. Waiting for authenticated on-chain verification. Do not pay again.","钱包已提交付款，等待链上核验，请勿重复付款。")+" "+q.id);
    setDepositAmount("");
-  }catch(e){setError(e instanceof Error?e.message:"Deposit not confirmed")}
-  finally{setBusy(false);setRev(x=>x+1)}
+  }catch(e){
+   const rejected=e instanceof Error&&(e.name==="UserRejectsError"||e.constructor.name==="UserRejectsError");
+   if(dispatched&&rejected){localStorage.removeItem(key);attemptedDeposits.current.delete(q.id);setDepositNotice(t("Wallet explicitly rejected payment. Continue the same order if still valid.","钱包已明确拒绝付款，可在原订单有效期内继续。"))}
+   else{setPreparedDeposit(null);setDepositNotice(t(dispatched?"Wallet outcome uncertain. Check wallet history; do not pay again: ":"Wallet not launched: ",dispatched?"钱包结果未确认，请核对钱包记录，勿重复付款：":"钱包尚未打开：")+(e instanceof Error?e.message:"Unknown error"))}
+  }finally{depositLock.current=false;setBusy(false);setRev(x=>x+1)}
  }
  const hasPendingDeposit=deposits.some(d=>!d.tx_hash);
  useEffect(()=>{if(!identity||!hasPendingDeposit)return;const timer=window.setInterval(()=>setRev(x=>x+1),30000);return()=>clearInterval(timer)},[identity,hasPendingDeposit]);
@@ -135,7 +186,7 @@ export function AdsPage(){
  {!identity?<button disabled={w.connecting||w.verifying} className="rounded-lg bg-sky-800 px-4 py-2" onClick={()=>void w.connectAndVerifyWallet()}>{l[1]}</button>:<div className="flex flex-wrap items-center gap-3"><span className="break-all text-xs text-zinc-400">{identity}</span><button className="rounded border px-3 py-2 text-sm" onClick={()=>setRev(x=>x+1)}>{l[15]}</button><button className="rounded border px-3 py-2 text-sm" onClick={()=>void w.connectAndVerifyWallet(true)}>{l[1]}</button></div>}
  {error&&<p role="alert" className="text-red-300">{error}</p>}
  {account&&<><div className="grid gap-3 sm:grid-cols-3">{[[l[2],account.paid_nano],[l[3],account.gift_nano],[l[4],account.coupon_nano]].map(([name,value])=><div key={name} className="rounded-xl border border-white/10 bg-[#151923] p-4"><p className="text-sm text-zinc-400">{name}</p><p className="mt-2 text-xl font-semibold">{ton(value)} TON</p></div>)}</div>
- {(depositEnabled||deposits.length>0)&&<section className="space-y-2 rounded-xl border border-white/10 p-4"><h2 className="text-xl font-semibold">{t("Deposit advertising credit","充值广告余额")}</h2><p className="text-xs text-zinc-400">{t("TON mainnet · minimum 0.1 TON · nonrefundable · no withdrawal","TON 主网 · 最低 0.1 TON · 不退款 · 不可提现")}</p>{depositEnabled&&<><label className="block">{t("Deposit amount (TON)","充值金额（TON）")}<input className={field} value={depositAmount} inputMode="decimal" disabled={busy||activeDeposit} onChange={e=>setDepositAmount(e.target.value)}/></label><button disabled={busy||activeDeposit||account.frozen||!depositAmount.trim()} onClick={()=>void deposit()} className="rounded border px-3 py-2 disabled:opacity-50">{t("Review and pay","确认并付款")}</button></>}{depositNotice&&<p role="status" className="text-xs break-all">{depositNotice}</p>}{deposits.map(d=><article key={d.id} className="rounded border border-white/10 p-2 text-xs break-all"><p>{ton(d.amount_nano)} TON · {d.tx_hash?t("Credited","已入账"):Date.parse(d.expires_at)>Date.now()?t("Awaiting verification","等待链上核验"):t("Expired window; contact support if already paid","付款窗口已过期；如已付款请联系支持")}</p><p>{d.id}</p>{d.tx_hash&&<p>{d.tx_hash}</p>}</article>)}</section>}
+ {(depositEnabled||deposits.length>0||preparedDeposit?.owner===identity)&&<section className="space-y-2 rounded-xl border border-white/10 p-4"><h2 className="text-xl font-semibold">{t("Deposit advertising credit","充值广告余额")}</h2><p className="text-xs text-zinc-400">{t("TON mainnet · minimum 0.1 TON · nonrefundable · no withdrawal","TON 主网 · 最低 0.1 TON · 不退款 · 不可提现")}</p>{depositEnabled&&<><label className="block">{t("Deposit amount (TON)","充值金额（TON）")}<input className={field} value={depositAmount} inputMode="decimal" disabled={busy||activeDeposit} onChange={e=>setDepositAmount(e.target.value)}/></label><button disabled={busy||activeDeposit||account.frozen||!depositAmount.trim()} onClick={()=>void deposit()} className="rounded border px-3 py-2 disabled:opacity-50">{t("Prepare deposit order","准备充值订单")}</button></>}{preparedDeposit?.owner===identity&&<div className="space-y-2 rounded-lg border border-sky-400/30 p-3"><p className="text-sm">{ton(preparedDeposit.quote.amount_nano)} TON · {preparedDeposit.quote.id}</p><button disabled={busy||account.frozen} onClick={()=>void launchDeposit()} className="rounded bg-sky-700 px-4 py-2 text-white disabled:opacity-50">{t("Open wallet to pay","打开钱包付款")}</button></div>}{depositNotice&&<p role="status" className="text-xs break-all">{depositNotice}</p>}{deposits.map(d=><article key={d.id} className="rounded border border-white/10 p-2 text-xs break-all"><p>{ton(d.amount_nano)} TON · {d.tx_hash?t("Credited","已入账"):Date.parse(d.expires_at)>Date.now()?t("Awaiting verification","等待链上核验"):t("Expired window; contact support if already paid","付款窗口已过期；如已付款请联系支持")}</p><p>{d.id}</p>{!d.tx_hash&&Date.parse(d.expires_at)>Date.now()&&preparedDeposit?.quote.id!==d.id&&<button disabled={busy||account.frozen} className="mt-2 rounded border px-3 py-1" onClick={()=>void resumeDeposit(d)}>{t("Continue original order","继续原充值订单")}</button>}{d.tx_hash&&<p>{d.tx_hash}</p>}</article>)}</section>}
  {transferEnabled&&<section className="space-y-2 rounded-xl border border-white/10 p-4"><h2 className="text-xl font-semibold">{t("Transfer prepaid credit","转移充值余额")}</h2><p className="text-xs text-zinc-400">{t("Only prepaid balance can be transferred. Gifts and coupons are excluded. No withdrawal or refund.","仅充值余额可转移，赠送余额及优惠券不可转移，不可提现或退款。")}</p><label className="block">{t("Recipient wallet","接收钱包")}<input className={field} value={to} disabled={busy||!!signed} onChange={e=>setTo(e.target.value)}/></label><label className="block">{t("Amount (TON)","金额（TON）")}<input className={field} value={transferAmount} inputMode="decimal" disabled={busy||!!signed} onChange={e=>setTransferAmount(e.target.value)}/></label><button disabled={busy||account.frozen||(!signed&&(!to.trim()||!transferAmount.trim()))||!!signed&&signed.owner!==identity} onClick={()=>void submitTransfer()} className="rounded border px-3 py-2 disabled:opacity-50">{signed?t("Retry same signed request","重试同一签名请求"):t("Review and sign","确认并签名")}</button>{signed&&<><button disabled={busy||signed.owner!==identity} onClick={()=>void checkTransfer()} className="ml-2 rounded border px-3 py-2">{t("Check status","核对状态")}</button><p className="break-all text-xs">{signed.draft.request_id}</p></>}{transferNotice&&<p role="status" className="text-sm">{transferNotice}</p>}</section>}
  <form className="space-y-3 rounded-xl border border-white/10 p-4" onSubmit={e=>{e.preventDefault();void act({action:"submit",title,description,target_url:url,languages:langs,mode,placement,image_png:data?.imageUploadEnabled?imagePng:null})}}><h2 className="text-xl font-semibold">{l[5]}</h2><label className="block text-sm">{l[6]}<input required maxLength={80} className={field} value={title} onChange={e=>setTitle(e.target.value)}/></label><label className="block text-sm">{l[7]}<textarea maxLength={180} className={field} value={description} onChange={e=>setDescription(e.target.value)}/></label><label className="block text-sm">{l[8]}<input required type="url" className={field} value={url} onChange={e=>setUrl(e.target.value)}/></label>{data?.imageUploadEnabled&&<label className="block text-sm">{t("Optional ad image (static PNG, resized to 480 × 270)","可选广告图片（静态PNG，自动缩小至480×270）")}<input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||imageBusy} className={field} onChange={e=>void chooseImage(e.target.files?.[0])}/>{imagePng&&<img alt="" className="mt-2 max-h-32 max-w-full rounded" src={"data:image/png;base64,"+imagePng}/>}<p className="text-xs text-zinc-400">{t("Images require safety screening before publication.","图片通过安全筛查后才可发布。")}</p></label>}<fieldset><legend>{l[9]}</legend><div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{adLanguages.map(([id,name])=><label key={id} className="text-sm"><input type="checkbox" checked={langs.includes(id)} onChange={e=>setLangs(old=>e.target.checked?[...old,id]:old.filter(x=>x!==id))}/> {name}</label>)}</div></fieldset><label className="block text-sm">{l[10]}<select className={field} value={mode} onChange={e=>{setMode(e.target.value);setPlacement(e.target.value==="fixed"?"L1":"shared")}}><option value="cpc">CPC</option><option value="fixed">Fixed</option></select></label><label className="block text-sm">{l[11]}<select className={field} value={placement} onChange={e=>setPlacement(e.target.value)}>{(mode==="fixed"?["L1","L2","L3","R1","R2","R3"]:["shared","L1","L2","L3","R1","R2","R3","mobile"]).map(x=><option key={x}>{x}</option>)}</select></label><button disabled={busy||imageBusy||account.frozen||langs.length===0} className="rounded-lg bg-sky-800 px-4 py-2 disabled:opacity-50">{l[12]}</button></form>
  {cpc&&<section className="space-y-2 rounded-xl border border-white/10 p-4"><h2 className="text-xl font-semibold">{t("CPC budget and delivery","CPC 预算及投放")}</h2><p>{t("Desktop","桌面端")}: {ton(cpc.rates.desktop_nano)} TON · {t("Mobile","手机端")}: {ton(cpc.rates.mobile_nano)} TON / {t("validated click","有效点击")}</p><p className="text-xs text-zinc-400">{t("Only wallet-verified visitors can generate a billable click. Repeat clicks, self-clicks and rejected receipts are not charged. Higher prices require renewed authorization.","仅已验证钱包访客的合格点击可计费。重复点击、自己的点击及被拒绝的凭证不扣费。价格上涨须重新授权。")}</p><select className={field} value={cpcCampaign} onChange={e=>{const id=e.target.value;setCpcCampaign(id);const old=cpc.campaigns.find(c=>c.id===id);setDaily(old?ton(old.daily_budget_nano):"");setBudget(old?ton(old.total_budget_nano):"")}}><option value="">{t("Select approved CPC campaign","选择已审核 CPC 广告")}</option>{account.campaigns.filter(c=>c.mode==="cpc"&&c.status==="approved").map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select>{cpcDraft&&<><p className="text-sm">{cpcDraft.cpc_enabled?t("Authorized","已授权"):t("Not authorized","未授权")} · {t("Lifetime spend","累计消费")} {ton(cpcDraft.spent_nano)} TON</p><label className="block">{t("Daily limit (UTC)","每日预算（UTC）")}<input className={field} value={daily} inputMode="decimal" onChange={e=>setDaily(e.target.value)}/></label><label className="block">{t("Lifetime total budget","累计总预算")}<input className={field} value={budget} inputMode="decimal" onChange={e=>setBudget(e.target.value)}/></label><button disabled={busy||account.frozen||!cpc.rates.enabled} className="rounded border px-3 py-2" onClick={()=>void authorizeCpc(true)}>{t("Authorize rates and start delivery","授权当前单价并开始投放")}</button>{cpcDraft.cpc_enabled&&<button disabled={busy} className="ml-2 rounded border px-3 py-2" onClick={()=>void authorizeCpc(false)}>{t("Stop CPC","停止投放")}</button>}</>}</section>}
