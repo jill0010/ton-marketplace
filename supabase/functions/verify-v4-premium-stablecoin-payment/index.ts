@@ -64,6 +64,8 @@ Deno.serve(async (req: Request) => {
     if(receiptError)return reply({success:false,error:"Payment status unavailable"},503,origin);
     if(accepted){
       if(!accepted.event_id.startsWith(body.tx_hash.toLowerCase()+":"))return reply({success:false,error:"Another payment is already recorded"},409,origin);
+      const {data:payment,error:paymentError}=await admin.from("premium_payments").select("chain_status").eq("order_id",i.id).maybeSingle();
+      if(paymentError||payment?.chain_status!=="confirmed")return reply({success:false,error:"Payment requires investigation"},409,origin);
       let confirmationLevel="finalized";
       if(Deno.env.get("V4_PREMIUM_FAST_SCHEMA_READY")==="true"){
        const {data:f,error:fe}=await admin.from("v4_premium_fast_receipts").select("state").eq("invoice_id",i.id).maybeSingle();

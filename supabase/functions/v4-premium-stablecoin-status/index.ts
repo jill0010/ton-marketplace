@@ -54,6 +54,11 @@ Deno.serve(async (req: Request) => {
     if(!validIdentity||identity.wallet_address.toLowerCase()!==i.buyer_wallet)return reply({success:false,error:"Wallet mismatch"},403,origin);
     const {data:r,error:re}=await admin.from("v4_premium_stablecoin_receipts").select("invoice_id").eq("invoice_id",i.id).maybeSingle();
     if(re)return reply({success:false,error:"Status unavailable"},503,origin);
+    if(r){
+      const {data:payment,error:pe}=await admin.from("premium_payments").select("chain_status").eq("order_id",i.id).maybeSingle();
+      if(pe||!payment)return reply({success:false,error:"Status unavailable"},503,origin);
+      if(payment.chain_status!=="confirmed")return reply({success:true,paymentVerified:false,status:"exception"},200,origin);
+    }
     let confirmationLevel="finalized";
     if(r&&Deno.env.get("V4_PREMIUM_FAST_SCHEMA_READY")==="true"){
       const {data:f,error:fe}=await admin.from("v4_premium_fast_receipts").select("state").eq("invoice_id",i.id).maybeSingle();

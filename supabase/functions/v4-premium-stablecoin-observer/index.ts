@@ -88,7 +88,7 @@ Deno.serve(async req=>{
      const p=matches[0],{data,error}=await db.rpc(ton?"v4_promote_premium_ton_payment":tron?"v4_promote_premium_tron_payment":"v4_promote_premium_evm_payment",{p_invoice_id:i.id,p_event_id:p.eventId,p_evidence:p});
      if(error||data!==i.id)throw Error("Reconciliation failed");
      confirmed=true;
-    }else if(matches.length===0&&i.network==="ETH"&&!complete&&Deno.env.get("V4_PREMIUM_FAST_SCHEMA_READY")==="true"){
+    }else if(matches.length===0&&i.network==="ETH"&&!complete&&Date.parse(i.expires_at)>Date.now()-86400000&&Deno.env.get("V4_PREMIUM_FAST_SCHEMA_READY")==="true"){
      // The safe scan never advances the finalized cursor. If any fast check fails,
      // the ordinary finalized scanner remains authoritative and continues.
      try{

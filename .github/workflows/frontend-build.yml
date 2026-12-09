@@ -193,6 +193,23 @@ jobs:
           fi
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-commerce.test.sql
 
+      - name: Verify Premium fast payment database policy in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB="premium-fast-ci-$GITHUB_RUN_ID"
+          docker run -d --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
+          trap 'docker rm -f "$DB" >/dev/null' EXIT
+          ready=false
+          for i in $(seq 1 90); do
+            if docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then ready=true; break; fi
+            sleep 1
+          done
+          test "$ready" = true
+          for f in v4-premium-fast-payment.fixture v4-premium-stablecoin v4-premium-evm-promotion v4-premium-fast-payment v4-premium-fast-payment.test; do
+            docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
+          done
+
       - name: Verify Ads validation and Edge Function
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-policy.test.ts
