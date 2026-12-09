@@ -165,7 +165,8 @@ export function AdsPage(){
     const stateInit=tonConnectUI.wallet?.account.walletStateInit;
     if(!stateInit||tonConnectUI.wallet?.account.address!==identity||tonConnectUI.wallet?.account.chain!=="-239"||draft.expires<=Math.floor(Date.now()/1000)+10)throw Error(t("Wallet changed or signature window expired","钱包已变更或签名窗口已过期"));
     // Keep the request ID even if the wallet never returns its bridge response.
-    // Do not allow an abandoned promise to commit a transfer later.
+    // UI 5.0.1 signData options do not expose AbortSignal. Abort only the local wait;
+    // an abandoned wallet promise cannot reach transfer-commit through this code.
     const controller=new AbortController();
     transferAbort.current=controller;
     setUnresolvedTransfer({owner:identity,draft});
@@ -174,7 +175,7 @@ export function AdsPage(){
     const timer=window.setTimeout(()=>controller.abort(),timeout);
     let proof:unknown;
     try{
-     const request=tonConnectUI.signData({type:"text",text:draft.text,network:"-239",from:identity},{modals:[],notifications:[],skipRedirectToWallet:"never",signal:controller.signal});
+     const request=tonConnectUI.signData({type:"text",text:draft.text,network:"-239",from:identity},{modals:[],notifications:[],skipRedirectToWallet:"never"});
      proof=await Promise.race([request,new Promise<never>((_,reject)=>{
       if(controller.signal.aborted)reject(Error("Signature response timeout"));
       else controller.signal.addEventListener("abort",()=>reject(Error("Signature response timeout or cancelled")),{once:true});
@@ -201,7 +202,7 @@ export function AdsPage(){
    else if(!signed){
     // No commit was initiated without a signature. The abandoned response cannot commit.
     setUnresolvedTransfer(null);
-    setTransferNotice(t("No recorded transfer or usable signature. Reconnect the wallet if needed and prepare again.","未查到转移记录，也未收到可用签名。必要时重新连接钱包，再准备转移。"));
+    setTransferNotice(t("No recorded transfer or usable signature. Close the old request in the wallet and reconnect before preparing again.","未查到转移记录，也未收到可用签名。请关闭钱包中的旧请求，重新连接钱包后再准备转移。"));
    }else if(pendingTransfer.draft.expires<=Math.floor(Date.now()/1000)){
     // An expired signature is no longer usable. Do not create a new financial intent
     // if its previous commit response was uncertain.
