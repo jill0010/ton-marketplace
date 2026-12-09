@@ -1,11 +1,12 @@
-import {useState} from "react";import {Link} from "react-router-dom";
+import {useEffect,useState} from "react";import {AdsAdminMfa} from "../components/AdsAdminMfa";import {Link} from "react-router-dom";
 import {adsCall,adLanguages,nano,ton,saveCsv,type AdContent,type Campaign,type BillingRates,type AdAppeal} from "../lib/ads";
 import type {Language} from "../lib/language-context";
 type Content=AdContent&{languages:Language[];enabled:boolean;starts_at:string};
 type WalletRow={wallet_raw:string;paid_nano:string;gift_nano:string;lifetime_paid_nano:string;frozen:boolean;created_at:string};
 const field="w-full rounded border border-white/15 bg-[#151923] p-2 text-sm";
 const initial={id:null as string|null,placement:"hero",kind:"promotion",title:"",description:"",target_url:"",languages:["en","zh"] as Language[],enabled:false,sort_order:0,starts_at:"",ends_at:""};
-export function AdsAdminPage(){
+export function AdsAdminPage(){return <AdsAdminMfa><AdsAdminContent/></AdsAdminMfa>}
+function AdsAdminContent(){
  const [content,setContent]=useState<Content[]>([]),[campaigns,setCampaigns]=useState<Campaign[]>([]),[accounts,setAccounts]=useState<WalletRow[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[note,setNote]=useState(""),[paid,setPaid]=useState(true);
  const [draft,setDraft]=useState(initial),[wallet,setWallet]=useState(""),[amount,setAmount]=useState(""),[kind,setKind]=useState("gift"),[expiry,setExpiry]=useState(""),[reason,setReason]=useState(""),[requestId,setRequestId]=useState(()=>crypto.randomUUID());
  const [search,setSearch]=useState("");
@@ -24,7 +25,8 @@ export function AdsAdminPage(){
  async function loadRates(){const r=await adsCall<{available:boolean;rates?:BillingRates;fixedReleased?:boolean;cpcReleased?:boolean}>({action:"admin-billing-status"},true);setRates(r);if(r.rates){setDesktop(ton(r.rates.desktop_nano));setMobile(ton(r.rates.mobile_nano));setFixedPrice(ton(r.rates.fixed_nano));setBillingEnabled(r.rates.enabled)}}
  async function saveRates(){const parse=(v:string)=>/^0(?:\.0{1,9})?$/.test(v)?"0":nano(v);if(!window.confirm("确认修改广告费率及数据库计费开关？费率上涨不会自动扩大已有 CPC 授权。"))return;await adsCall({action:"admin-billing-save",confirmation:"SET RATES",enabled:billingEnabled,desktop_nano:parse(desktop),mobile_nano:parse(mobile),fixed_nano:parse(fixedPrice)},true);await loadRates();setNote("广告费率已保存")}
  async function run(f:()=>Promise<void>){if(busy)return;setBusy(true);setError("");setNote("");try{await f()}catch(e){setError(e instanceof Error?e.message:"操作失败")}finally{setBusy(false)}}
- async function load(){const r=await adsCall<{content:Content[];campaigns:Campaign[]}>({action:"admin-list"},true);setContent(r.content);setCampaigns(r.campaigns)}
+ async function load(){const r=await adsCall<{content:Content[];campaigns:Campaign[]}>({action:"admin-list"},true);setContent(r.content);setCampaigns(r.campaigns);setNote("已读取 "+r.campaigns.length+" 条广告申请。")}
+ useEffect(()=>{void run(load)},[]);
  async function exportRows(download:boolean){let after="",rows:WalletRow[]=[];for(let i=0;i<500;i++){const r=await adsCall<{rows:WalletRow[]}>({action:"admin-accounts",after,paid_only:paid},true);rows.push(...r.rows);if(r.rows.length<200){setAccounts(rows);if(download)saveCsv("ads-wallets.csv",[["wallet","actual_recharged_nano","paid_balance_nano","gift_balance_nano","frozen","created_at"],...rows.map(x=>[x.wallet_raw,x.lifetime_paid_nano,x.paid_nano,x.gift_nano,String(x.frozen),x.created_at])]);return}after=r.rows[r.rows.length-1].wallet_raw;}throw Error("超过单次导出上限，未导出不完整文件")}
  return <div className="space-y-6"><Link to="/admin/products" className="text-sky-300">返回后台</Link><h1 className="text-2xl font-semibold">Ads 广告管理</h1><p className="text-sm text-zinc-400">需要管理员双因素验证。商业功能由独立放行开关控制。免费推广不计为付费广告收入。</p>
  <button disabled={busy} onClick={()=>void run(load)} className="rounded border px-3 py-2">刷新内容及申请</button>{error&&<p role="alert" className="text-red-300">{error}</p>}{note&&<p role="status" className="text-emerald-300">{note}</p>}
