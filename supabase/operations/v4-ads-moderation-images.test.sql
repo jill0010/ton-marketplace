@@ -1,0 +1,34 @@
+begin;
+set local role service_role;
+do $$
+declare w text:='0:'||repeat('a',64);actor_id uuid:=gen_random_uuid();v_campaign uuid;v_lease uuid;v_result boolean;v_data jsonb;v_png text:='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=';
+begin
+ perform public.ads_grant_credit(gen_random_uuid(),w,'gift',1000000000,null,actor_id,'Fixture credit');
+ perform public.ads_configure_external_review(actor_id,true,true,20);
+ perform public.ads_configure_trusted_hosts(actor_id,array['example.com']);
+ perform public.ads_configure_moderation(actor_id,'hybrid','{}',24);
+ v_campaign:=public.ads_submit_campaign(w,jsonb_build_object('title','Image','description','','target_url','https://example.com','languages',jsonb_build_array('en'),'mode','cpc','placement','shared','image_png',v_png));
+ begin perform public.ads_review_campaign(actor_id,v_campaign,'approved');raise exception 'Image approval bypass';exception when others then if sqlerrm<>'Current image safety evidence required' then raise;end if;end;
+ v_data:=public.ads_claim_external_review();v_lease:=(v_data->>'lease')::uuid;
+ if v_data->>'image_png' is distinct from v_png then raise exception 'Image claim mismatch';end if;
+ v_result:=public.ads_finish_external_review(v_lease,'clear','clear');
+ if v_result is distinct from true then raise exception 'Text review not applied';end if;
+ if not exists(select 1 from public.ads_campaigns where id=v_campaign and status='pending') then raise exception 'Text-only auto approval';end if;
+ update public.ads_campaigns set external_due_at=now() where id=v_campaign;
+ v_lease:=(public.ads_claim_external_review()->>'lease')::uuid;
+ v_result:=public.ads_finish_image_review(v_lease,'unavailable','clear','unavailable');
+ if v_result is distinct from true then raise exception 'Unavailable image review';end if;
+ if not exists(select 1 from public.ads_campaigns where id=v_campaign and status='pending') then raise exception 'Unavailable image approved';end if;
+ update public.ads_campaigns set external_due_at=now() where id=v_campaign;
+ v_lease:=(public.ads_claim_external_review()->>'lease')::uuid;
+ v_result:=public.ads_finish_image_review(v_lease,'clear','clear','clear');
+ if v_result is distinct from true then raise exception 'Image review not applied';end if;
+ if not exists(select 1 from public.ads_campaigns where id=v_campaign and status='approved' and not cpc_enabled) then raise exception 'Approved image status';end if;
+ update public.ads_campaigns set external_due_at=now() where id=v_campaign;
+ v_lease:=(public.ads_claim_external_review()->>'lease')::uuid;
+ v_result:=public.ads_finish_image_review(v_lease,'flagged','clear','flagged');
+ if v_result is distinct from true then raise exception 'Image flag not applied';end if;
+ if not exists(select 1 from public.ads_campaigns where id=v_campaign and status='paused' and not cpc_enabled) then raise exception 'Image flag not paused';end if;
+ if has_function_privilege('anon','public.ads_finish_image_review(uuid,text,text,text)','EXECUTE') then raise exception 'Public image verdict grant';end if;
+end $$;
+rollback;

@@ -1,7 +1,7 @@
 import {anonymousSupabase,supabase} from "./supabase";
 import type {Language} from "./language-context";
 export const adLanguages:readonly [Language,string][]=[["en","English"],["ru","Русский"],["ja","日本語"],["fr","Français"],["es","Español"],["zh","简体中文"],["zh-TW","繁體中文"],["ar","العربية"]];
-export type AdContent={id:string;placement:string;kind:string;title:string;description:string;target_url:string;sort_order:number;ends_at:string|null};
+export type AdContent={image_png?:string|null;id:string;placement:string;kind:string;title:string;description:string;target_url:string;sort_order:number;ends_at:string|null};
 export type Campaign={id:string;title:string;description:string;target_url:string;languages:Language[];mode:string;placement:string;status:string;created_at:string;wallet_raw?:string};
 export type AdStat={campaign_id:string;day:string;language:string;device:string;impressions:string;valid_clicks:string;invalid_clicks:string;spend_nano:string};
 export type BillingRates={enabled:boolean;desktop_nano:string;mobile_nano:string;fixed_nano:string};

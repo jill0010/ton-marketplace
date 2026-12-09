@@ -1,3 +1,4 @@
+import {validateAdPng} from "../_shared/v4-ads-image-policy.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {Address,beginCell} from "npm:@ton/core@0.63.1";
 import {AD_LANGUAGES,AD_PLACEMENTS,UUID,contentFields,amountNano,safeTarget,adsTransferText,verifyAdsTransfer,ADS_SIGN_DOMAIN} from "../_shared/v4-ads-policy.ts";
@@ -77,7 +78,7 @@ Deno.serve(async req=>{
     return reply(200,{success:true,rows:data??[]});
    }
    if(b.action==="admin-list"){
-    const [content,campaigns]=await Promise.all([db.from("ads_official_content").select("*").order("sort_order").limit(100),db.from("ads_campaigns").select("*").order("created_at",{ascending:false}).limit(100)]);
+    const [content,campaigns]=await Promise.all([db.from("ads_official_content").select("*").order("sort_order").limit(100),db.from("ads_campaigns").select("id,wallet_raw,title,description,target_url,languages,mode,placement,status,created_at,moderation_version,external_verdict,external_checked_at,auto_approved_at").order("created_at",{ascending:false}).limit(100)]);
     if(content.error||campaigns.error)throw Error("Admin data unavailable");
     return reply(200,{success:true,content:content.data,campaigns:campaigns.data});
    }
@@ -130,7 +131,7 @@ Deno.serve(async req=>{
     return reply(200,{success:true});
    }
    if(b.action==="admin-external-review-history"){
-    const {data,error}=await db.from("ads_external_review_attempts").select("id,campaign_id,version,started_at,finished_at,ai_result,url_result,applied").order("started_at",{ascending:false}).limit(100);
+    const {data,error}=await db.from("ads_external_review_attempts").select("id,campaign_id,version,started_at,finished_at,ai_result,url_result,image_result,applied").order("started_at",{ascending:false}).limit(100);
     if(error)throw Error("Review history unavailable");
     return reply(200,{success:true,rows:data});
    }
@@ -191,14 +192,17 @@ Deno.serve(async req=>{
     const result=await db.rpc("ads_cpc_snapshot",{p_wallet:owner});
     if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=result.data;
    }
-   return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data},fixed,cpc,transferEnabled,depositEnabled:await depositReady(),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
+   return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data},imageUploadEnabled:Deno.env.get("V4_ADS_IMAGE_UPLOAD_ENABLED")==="true"&&!!Deno.env.get("V4_ADS_CSAM_API_KEY"),fixed,cpc,transferEnabled,depositEnabled:await depositReady(),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
   }
   if(b.action==="submit"){
    const f=contentFields(b);
    if(!["cpc","fixed"].includes(b.mode)||!["shared",...AD_PLACEMENTS].includes(b.placement)||b.mode==="fixed"&&["shared","mobile"].includes(b.placement))return reply(400,{success:false,error:"Invalid placement"});
-   const {data,error}=await db.rpc("ads_submit_campaign",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement}});
+   let image_png:string|null=null;
+   if(b.image_png!==undefined&&b.image_png!==null){if(Deno.env.get("V4_ADS_IMAGE_UPLOAD_ENABLED")!=="true"||!Deno.env.get("V4_ADS_CSAM_API_KEY"))return reply(403,{success:false,error:"Image upload not released"});image_png=validateAdPng(b.image_png);}
+   const {data,error}=await db.rpc("ads_submit_campaign",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement,image_png}});
    if(error)throw Error("Application rejected");
-   return reply(200,{success:true,id:data,status:"pending",commercialBillingEnabled:false});
+   const row=await db.from("ads_campaigns").select("status").eq("id",data).eq("wallet_raw",owner).single();if(row.error)throw Error("Campaign status unavailable");
+   return reply(200,{success:true,id:data,status:row.data.status,commercialBillingEnabled:false});
   }
   if(b.action==="cpc-budget"){
    if(!cpcEnabled||!uuid(b.id)||typeof b.enabled!=="boolean"||b.confirmation!=="AUTHORIZE CPC")return reply(403,{success:false});
