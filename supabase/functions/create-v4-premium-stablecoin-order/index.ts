@@ -87,6 +87,19 @@ Deno.serve(async (req: Request) => {
     const {data:bound,error:bindingError}=await admin.from("v4_premium_stablecoin_routes").select("receiver,token_identifier,enabled,observer_ready").eq("currency",route.currency).eq("network",route.network).maybeSingle();
     if(bindingError||!bound||bound.receiver!==route.receiver||bound.token_identifier!==route.token_identifier||(acceptance?(bound.enabled!==false||bound.observer_ready!==false):(bound.enabled!==true||bound.observer_ready!==true)))return reply({success:false,error:"Payment route unavailable"},503,origin);
     const resumeId=body?.resume_invoice_id;
+    // Discovery is read-only. A separate explicit resume request is required
+    // before returning a wallet-payment payload. No new invoice is allocated.
+    if(acceptance&&route.currency==="USDT"&&route.network==="TON"&&resumeId===undefined){
+      const {data:permit,error:pe}=await admin.from("v4_premium_acceptance_permit").select("invoice_id,buyer_wallet,recipient_username,plan_id,currency,network,authorized_until,consumed_at").eq("singleton",true).maybeSingle();
+      if(pe)return reply({success:false,code:"INVOICE_LOOKUP_UNAVAILABLE",error:"Unable to check existing order"},503,origin);
+      if(permit?.invoice_id&&permit.consumed_at&&Date.parse(permit.authorized_until)>Date.now()&&permit.buyer_wallet===wallet.wallet_address.toLowerCase()&&permit.recipient_username===username&&permit.plan_id===planId&&permit.currency===route.currency&&permit.network===route.network){
+        const {data:i,error:ie}=await admin.from("v4_premium_stablecoin_invoices").select("id,buyer_wallet,recipient_username,plan_id,currency,network,receiver,token_identifier,expires_at").eq("id",permit.invoice_id).eq("user_id",authData.user.id).maybeSingle();
+        const {data:receipt,error:re}=await admin.from("v4_premium_stablecoin_receipts").select("invoice_id").eq("invoice_id",permit.invoice_id).maybeSingle();
+        if(ie||re||!i||receipt||i.buyer_wallet!==wallet.wallet_address.toLowerCase()||i.recipient_username!==username||i.plan_id!==planId||i.currency!==route.currency||i.network!==route.network||i.receiver!==route.receiver||i.token_identifier!==route.token_identifier||Date.parse(i.expires_at)<=Date.now()+30000)
+          return reply({success:false,code:"CONTROLLED_RESUME_DENIED",error:"Existing invoice unavailable, expired or paid; check history"},409,origin);
+        return reply({success:false,code:"CONTROLLED_INVOICE_EXISTS",error:"An existing controlled order requires explicit resume confirmation",resumeInvoiceId:i.id},409,origin);
+      }
+    }
     // Resume only the current controlled invoice, never an earlier permit's invoice.
     if(acceptance&&resumeId!==undefined){
       const {data:permit,error:permitError}=await admin.from("v4_premium_acceptance_permit").select("invoice_id,buyer_wallet,recipient_username,plan_id,currency,network,authorized_until,consumed_at").eq("singleton",true).maybeSingle();
