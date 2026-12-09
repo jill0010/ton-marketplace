@@ -115,11 +115,12 @@ export function PremiumPage() {
   const gramCheckRef = useRef(false)
   const [gramWalletSubmitted, setGramWalletSubmitted] = useState(false)
   // A route link selects the payment form only; it never creates or pays an order.
-  const linkedTonUsdt = new URLSearchParams(window.location.search).get("payment")==="USDT" && new URLSearchParams(window.location.search).get("network")==="TON"
-  const [paymentMethod, setPaymentMethod] = useState<"GRAM" | "USDT" | "USDC">(()=>linkedTonUsdt?"USDT":"GRAM")
-  const [paymentNetwork, setPaymentNetwork] = useState(()=>linkedTonUsdt?"TON":"ETH")
-  const [paymentChosen,setPaymentChosen]=useState(()=>linkedTonUsdt)
-  const [networkMenu, setNetworkMenu] = useState<"USDT"|"USDC"|null>(null)
+  const linkedNetwork=new URLSearchParams(window.location.search).get("network")??""
+  const linkedUsdt = new URLSearchParams(window.location.search).get("payment")==="USDT" && ["TON","TRX","ETH"].includes(linkedNetwork)
+  const [paymentMethod, setPaymentMethod] = useState<"GRAM" | "USDT">(()=>linkedUsdt?"USDT":"GRAM")
+  const [paymentNetwork, setPaymentNetwork] = useState(()=>linkedUsdt?linkedNetwork:"ETH")
+  const [paymentChosen,setPaymentChosen]=useState(()=>linkedUsdt)
+  const [networkMenu, setNetworkMenu] = useState<"USDT"|null>(null)
   const networkMenuRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!networkMenu) return
@@ -966,6 +967,7 @@ export function PremiumPage() {
   async function createStableInvoice(explicitResumeId?:string) {
     if (checkoutBusy || checkoutLock.current || !paymentChosen || !selected || !recipientValid || !isWalletVerified || paymentMethod === "GRAM" || stableInvoice || pendingOrderId) return
     const currency = paymentMethod, network = paymentNetwork
+    if(currency!=="USDT"||!["TON","TRX","ETH"].includes(network))return
     const buyer = walletVerification?.address
     const resume = currency==="USDT"&&network==="TON" ? (explicitResumeId??resumeInvoiceId) : null
     const key = JSON.stringify([buyer, selected.id, normalizedRecipient, currency, network, resume])
@@ -1187,26 +1189,26 @@ export function PremiumPage() {
 
       <section className="space-y-4 rounded-2xl border border-white/10 bg-[#13171c] p-5">
         <h2 className="text-sm font-semibold">{t("Payment Method", "付款方式")}</h2>
-        <div ref={networkMenuRef} className="grid grid-cols-3 gap-2">
+        <div ref={networkMenuRef} className="grid grid-cols-2 gap-2">
           <button type="button" aria-pressed={paymentChosen&&paymentMethod==="GRAM"} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>{setPaymentMethod("GRAM");setPaymentChosen(true);setNetworkMenu(null);setPaymentConfirmed(false);setCheckoutMessage("")}} className={`flex min-h-14 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold sm:text-sm ${paymentChosen&&paymentMethod==="GRAM"?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
             <GramTokenMark className="h-4 w-4 shrink-0"/> GRAM <span className="text-slate-400">TON</span>
           </button>
-          {(["USDT","USDC"] as const).map(method=><div key={method} className="relative">
+          {(["USDT"] as const).map(method=><div key={method} className="relative">
             <button type="button" aria-expanded={networkMenu===method} aria-pressed={paymentMethod===method} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>setNetworkMenu(networkMenu===method?null:method)} className={`flex min-h-14 w-full items-center justify-center gap-1 rounded-xl border px-1.5 text-xs font-bold sm:text-sm ${paymentMethod===method?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
-              <img src={method==="USDT"?"/usdt-logo.svg":"/usdc-logo.svg"} alt="" className="h-4 w-4 shrink-0"/>{method}
+              <img src="/usdt-logo.svg" alt="" className="h-4 w-4 shrink-0"/>{method}
               {paymentMethod===method&&<span className="text-xs font-semibold text-slate-400 sm:text-sm">{paymentNetwork}</span>}
               <svg className="ml-auto h-3 w-3 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 6 5 5 5-5"/></svg>
             </button>
             {networkMenu===method&&<div className="absolute left-0 right-0 top-full z-30 mt-1 min-w-[112px] rounded-lg bg-[#303c49] py-1 shadow-xl">
-              {(method==="USDT"?["ETH","TON","POL","BSC","TRX"]:["ETH","Base","POL"]).map(network=><button key={network} type="button" onClick={()=>{setPaymentMethod(method);setPaymentNetwork(network);setPaymentChosen(true);setNetworkMenu(null);setPaymentConfirmed(false);setCheckoutMessage("")}} className="flex w-full items-center justify-center gap-1.5 px-2 py-3 text-left text-xs font-semibold hover:bg-white/10 focus:bg-white/10">
-                <span className="relative inline-flex"><img src={method==="USDT"?"/usdt-logo.svg":"/usdc-logo.svg"} alt="" className="h-4 w-4"/><span className={`absolute -bottom-0.5 -right-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full border border-[#303c49] text-[6px] text-white ${network==="POL"?"bg-violet-600":network==="BSC"?"bg-yellow-500":network==="TRX"?"bg-red-500":network==="Base"?"bg-blue-600":network==="TON"?"bg-sky-500":"bg-slate-500"}`}>{network==="ETH"?"♦":network==="POL"?"∞":network==="BSC"?"◆":network==="TRX"?"△":network==="TON"?"▽":"●"}</span></span>
+              {(["TON","TRX","ETH"]).map(network=><button key={network} type="button" onClick={()=>{setPaymentMethod(method);setPaymentNetwork(network);setPaymentChosen(true);setNetworkMenu(null);setPaymentConfirmed(false);setCheckoutMessage("")}} className="flex w-full items-center justify-center gap-1.5 px-2 py-3 text-left text-xs font-semibold hover:bg-white/10 focus:bg-white/10">
+                <span className="relative inline-flex"><img src="/usdt-logo.svg" alt="" className="h-4 w-4"/><span className={`absolute -bottom-0.5 -right-0.5 flex h-2.5 w-2.5 items-center justify-center rounded-full border border-[#303c49] text-[6px] text-white ${network==="TRX"?"bg-red-500":network==="TON"?"bg-sky-500":"bg-slate-500"}`}>{network==="ETH"?"♦":network==="TRX"?"△":"▽"}</span></span>
                 <span>{method} <span className="text-slate-400">{network}</span></span>
               </button>)}
             </div>}
           </div>)}
         </div>
         {!paymentChosen&&<p role="status" className="text-xs text-sky-300">{t("Choose a payment currency and network before continuing.","请先明确选择付款币种及网络。")}</p>}
-        {paymentMethod!=="GRAM"&&<p className="text-xs text-slate-300">{paymentMethod==="USDT"&&paymentNetwork==="POL"?"USDT0 · ":paymentMethod==="USDT"&&paymentNetwork==="BSC"?"Binance-Peg USDT · ":""}{t("Availability and exact amount are confirmed by the server before payment.","付款前由服务器确认网络可用性及准确付款金额。")}</p>}
+        {paymentMethod!=="GRAM"&&<p className="text-xs text-slate-300">{t("Availability and exact amount are confirmed by the server before payment.","付款前由服务器确认网络可用性及准确付款金额。")}</p>}
       </section>
       <section className="space-y-3">
         {proofMessage && !proofMessage.startsWith("钱包身份验证已恢复") && <p className="text-xs text-slate-400">{proofMessage}</p>}

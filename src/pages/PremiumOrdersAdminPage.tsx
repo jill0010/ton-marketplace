@@ -308,7 +308,7 @@ export function PremiumOrdersAdminPage() {
       <details className="space-y-3 rounded-xl border border-white/10 p-4">
         <summary className="cursor-pointer font-semibold">{t("Premium fast payment settings","Premium 快速到账设置")}</summary>
         {!fast?<p className="text-xs text-zinc-400">{t("Unavailable or not deployed. Strict verification remains the default.","配置暂不可用或尚未部署，默认维持严格确认。")}</p>:<>
-          <p className="text-sm">{t("ETH USDT/USDC only; both RPCs must report Safe. Other networks and NFT settlement are unchanged.","仅限 ETH 网络 USDT/USDC，双节点 Safe。其他网络及 NFT 结算保持不变。")}</p>
+          <p className="text-sm">{t("ETH USDT only; both RPCs must report Safe. Other networks and NFT settlement are unchanged.","仅限 ETH 网络 USDT，双节点 Safe。其他网络及 NFT 结算保持不变。")}</p>
           <p className="text-sm text-amber-200">{t("Outstanding risk","未最终确认及未处理重组风险")}：{(Number(fast.exposureMicros)/1e6).toFixed(6)} / {Number(fast.policy.max_exposure_micros)/1e6} USDT-equivalent · {fast.healthy?t("Healthy","复核正常"):t("Paused by risk guard","风险门禁阻断")}</p>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={fastDraft.enabled} onChange={e=>setFastDraft({...fastDraft,enabled:e.target.checked})}/>{t("Enable fast payment for newly created invoices","启用新订单快速到账")}</label>
           <div className="grid gap-2 sm:grid-cols-3">
