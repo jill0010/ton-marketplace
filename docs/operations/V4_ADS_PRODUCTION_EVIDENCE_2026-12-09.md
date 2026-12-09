@@ -1,0 +1,7 @@
+# Ads production integration evidence — 2026-12-09
+- Source: 5bb553f404d2f743173be21ab2cd14244dacd40b, Frontend Build #48276312392 passed.
+- Production Supabase qmvvlkierfiogituccbo: upgrade succeeded; readback 21 Ads tables, 21 RLS, zero accounts/ledger/deposits, billing disabled, manual review, external disabled, public RPC grants 0, deposit observer not ready.
+- Edge Functions readback: v4-ads ACTIVE v10, v4-ads-moderation-worker ACTIVE v1, existing v4-ads-finality ACTIVE v9 retained.
+- User VPS output: secrets set 9, timer active, worker success {"local":0,"external":0,"providersReady":false,"mayBroadcast":false}. Local moderation connected; providers absent. No secrets recorded.
+- Main integration limited to Ads UI, links and layout; Premium payment/ordering files, existing admin authorization and current product categories untouched. Ads public entry and homepage replacement visible only when public display call succeeds. No placeholder Telegram login, offchain, auction routes or unreleased contracts merged. Existing frontend workflow runs on src changes. Backend source remains on feature/v4-unified; production deployment used that revision.
+- Money gates remain off; no proof observer configured, no real deposit/transfer/billing evidence. Public display staging gate still closed after VPS setup. Browser deployment and feature-specific smoke checks not yet confirmed. External review/provider keys and full locale audit pending.

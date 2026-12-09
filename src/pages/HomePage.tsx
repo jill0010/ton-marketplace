@@ -1,3 +1,4 @@
+import {OfficialHero,AdSlot,useAdsDisplayAvailable} from "../components/AdsDisplay"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ProductCard } from "../components/ProductCard"
@@ -141,13 +142,14 @@ export function HomePage() {
     setSelectedGiftSeries(null)
   }
 
+  const adsAvailable=useAdsDisplayAvailable()
   const selectedTitle = selectedType
     ? t(...POPULAR_TITLES[selectedType])
     : t("Popular Listings", "热门商品")
 
   return (
     <div className="space-y-10">
-      <section className="rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent px-6 py-10">
+      {adsAvailable?<OfficialHero/>:<section className="rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent px-6 py-10">
         <p className="text-sm text-zinc-400">
           {t("GRAM Digital Asset Marketplace · Phase 2", "GRAM 数字资产商城 · 阶段 2")}
         </p>
@@ -163,7 +165,7 @@ export function HomePage() {
             "浏览数据库中的在售商品。钱包支付将在后续阶段接入。"
           )}
         </p>
-      </section>
+      </section>}
 
       <section className="space-y-4">
         <div className="relative">
@@ -220,6 +222,7 @@ export function HomePage() {
         </div>
       </section>
 
+      {adsAvailable&&<div className="md:hidden"><AdSlot placement="mobile"/></div>}
       <section>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <h2 className="text-xl font-semibold tracking-tight text-white">{selectedTitle}</h2>

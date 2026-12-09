@@ -83,6 +83,7 @@ export function AdminRoute() {
           <span className="text-sm font-semibold">
             TON MARKETPLACE · 管理后台
           </span>
+          <Link to="/admin/ads" className="text-sm text-zinc-300 hover:text-white">Ads 广告管理</Link>
           <Link to="/admin/premium-orders" className="text-sm text-zinc-300 hover:text-white">Premium 订单</Link>
           <Link to="/admin/premium-pricing" className="text-sm text-zinc-300 hover:text-white">Premium 定价</Link>
           <Link to="/admin/products" className="text-sm text-zinc-300 hover:text-white">商品管理</Link>

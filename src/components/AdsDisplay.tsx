@@ -1,0 +1,81 @@
+import {createContext,useContext,useEffect,useRef,useState,type PropsWithChildren} from "react";
+import {Link} from "react-router-dom";
+import {adsCall,type AdContent} from "../lib/ads";
+import {useLanguage} from "../lib/useLanguage";
+import {adsText} from "../lib/ads-copy";
+import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
+const DisplayContext=createContext<AdContent[]>([]);
+const DisplayAvailableContext=createContext(false);
+export function useAdsDisplayAvailable(){return useContext(DisplayAvailableContext)}
+export function AdsDisplayProvider({children}:PropsWithChildren){
+ const {language}=useLanguage();const [result,setResult]=useState<{language:string;items:AdContent[]}|null>(null);
+ useEffect(()=>{let active=true;const load=()=>void adsCall<{items:AdContent[]}>({action:"display",language}).then(r=>{if(active)setResult({language,items:r.items})}).catch(()=>{if(active)setResult(null)});load();const timer=window.setInterval(load,60000);return()=>{active=false;clearInterval(timer)}},[language]);
+ return <DisplayAvailableContext.Provider value={result?.language===language}><DisplayContext.Provider value={result?.language===language?result.items:[]}>{children}</DisplayContext.Provider></DisplayAvailableContext.Provider>;
+}
+function AdLink({item,label,onClick}:{item:AdContent;label:string;onClick?:()=>void}){
+ return item.target_url.startsWith("/")?<Link className="text-sm text-sky-300 hover:underline" to={item.target_url}>{label}</Link>:<a className="text-sm text-sky-300 hover:underline" href={item.target_url} onClick={e=>{if(e.nativeEvent.isTrusted)onClick?.()}} target="_blank" rel="noopener noreferrer sponsored">{label} ↗</a>;
+}
+function useRotation(items:AdContent[],interval:number,random:boolean,enabled=true){
+ const [index,setIndex]=useState(0),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false);
+ const ref=useRef<HTMLDivElement>(null);const fingerprint=items.map(x=>x.id).join(",");
+ useEffect(()=>{setIndex(random&&items.length?Math.floor(Math.random()*items.length):0)},[fingerprint,random,items.length]);
+ useEffect(()=>{const el=ref.current;if(!el)return;const observer=new IntersectionObserver(es=>setVisible(es[0]?.isIntersecting===true&&es[0].intersectionRatio>=0.5),{threshold:0.5});observer.observe(el);return()=>observer.disconnect()},[fingerprint]);
+ useEffect(()=>{if(!enabled||paused||!visible||items.length<2||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+ const timer=window.setInterval(()=>{if(!document.hidden)setIndex(i=>random?(i+1+Math.floor(Math.random()*(items.length-1)))%items.length:(i+1)%items.length)},interval);return()=>clearInterval(timer)},[enabled,paused,visible,items.length,interval,random]);
+ return {ref,index,item:items[index%Math.max(1,items.length)],setIndex,setPaused,visible};
+}
+export function OfficialHero(){
+ const {t}=useLanguage(),items=useContext(DisplayContext).filter(x=>x.placement==="hero"&&(!x.ends_at||Date.parse(x.ends_at)>Date.now()));
+ const [running,setRunning]=useState(true);const rot=useRotation(items,12000,false,running);
+ return <div ref={rot.ref} onMouseEnter={()=>rot.setPaused(true)} onMouseLeave={()=>rot.setPaused(false)} onFocus={()=>rot.setPaused(true)} onBlur={()=>rot.setPaused(false)} className="relative min-h-[210px] rounded-3xl border border-white/10 bg-gradient-to-br from-white/[0.06] to-transparent px-6 py-8">
+ <p className="text-xs font-medium tracking-wider text-sky-300">{rot.item?t("Marketplace announcement","商城官方消息"):"NFT MARKET"}</p>
+ <h1 className="mt-3 max-w-3xl break-words text-2xl font-medium tracking-tight text-white sm:text-4xl">{rot.item?.title??t("Explore Usernames, Numbers, Gifts and Telegram Premium","浏览匿名号码、用户名、收藏礼物与 Telegram 高级版")}</h1>
+ <p className="mt-3 max-w-2xl break-words text-sm text-zinc-400">{rot.item?.description??t("Browse digital assets and marketplace services.","浏览数字资产与商城服务。")}</p>
+ {rot.item&&<div className="mt-4"><AdLink item={rot.item} label={t("Learn more","了解更多")}/></div>}
+ {items.length>1&&<div className="mt-5 flex items-center justify-center gap-3 text-xs"><button aria-label="Previous" onClick={()=>rot.setIndex(i=>(i+items.length-1)%items.length)}>‹</button><span>{rot.index%items.length+1} / {items.length}</span><button aria-label="Next" onClick={()=>rot.setIndex(i=>(i+1)%items.length)}>›</button><button className="rounded border border-white/15 px-2 py-1" onClick={()=>setRunning(x=>!x)}>{running?t("Pause","暂停"):t("Resume","继续")}</button></div>}
+ </div>;
+}
+export function OfficialNotice(){
+ const {t}=useLanguage();const items=useContext(DisplayContext).filter(x=>x.placement==="notice"&&(!x.ends_at||Date.parse(x.ends_at)>Date.now()));
+ const item=items.find(x=>x.kind==="urgent")??items[0];
+ if(!item)return null;
+ return <div role={item.kind==="urgent"?"alert":"status"} className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 border-b border-white/10 bg-sky-950/30 px-4 py-2 text-sm"><strong>{t(item.kind==="urgent"?"Urgent notice":"Marketplace announcement",item.kind==="urgent"?"紧急通知":"平台公告")}</strong><span className="min-w-0 break-words">{item.title} · {item.description}</span><AdLink item={item} label={t("Learn more","了解更多")}/></div>;
+}
+export function AdSlot({placement}:{placement:string}){
+ const {t,language}=useLanguage(),w=useVerifiedTonWallet();const items=useContext(DisplayContext).filter(x=>x.placement===placement&&(!x.ends_at||Date.parse(x.ends_at)>Date.now()));
+ const [closed,setClosed]=useState(()=>{try{return sessionStorage.getItem("ads-hide-"+placement)==="1"}catch{return false}});
+ const fixed=items.filter(x=>x.kind==="fixed");
+ const curated=items.filter(x=>!["fixed","free","cpc"].includes(x.kind));
+ const rotation=closed?curated:fixed.length?[...curated,...fixed]:items;
+ const rot=useRotation(rotation,60000+({L1:0,L2:4000,L3:8000,R1:12000,R2:16000,R3:20000}[placement as "L1"]??0),true,true);
+ const identity=w.isWalletVerified?w.walletVerification?.address:null;
+ const candidate=rot.item?.kind==="cpc"?rot.item.id:null;
+ const [documentVisible,setDocumentVisible]=useState(!document.hidden);
+ const [reportMessage,setReportMessage]=useState("");
+ const [menuItem,setMenuItem]=useState<string|null>(null),[aboutItem,setAboutItem]=useState<string|null>(null);
+ async function reportAd(id:string){if(!identity){setReportMessage(adsText(language,"verifyReport"));return;}const category=window.prompt(t("Reason: scam, adult, misleading, impersonation, malicious, other","举报类别：scam 诈骗、adult 违规、misleading 虚假宣传、impersonation 仿冒、malicious 恶意链接、other 其他"),"scam");if(!category||!["scam","adult","misleading","impersonation","malicious","other"].includes(category))return;const detail=window.prompt(adsText(language,"details"),"");if(detail===null)return;try{await adsCall({action:"report",wallet:identity,id,category,detail:detail.slice(0,500)});setReportMessage(adsText(language,"reportReceived"))}catch{setReportMessage(adsText(language,"reportUnavailable"))}}
+
+ useEffect(()=>{const sync=()=>setDocumentVisible(!document.hidden);document.addEventListener("visibilitychange",sync);return()=>document.removeEventListener("visibilitychange",sync)},[]);
+ const receiptRef=useRef<{receipt:string;campaign:string;language:string;wallet:string}|null>(null);
+ useEffect(()=>{
+  receiptRef.current=null;
+  if(!identity||!candidate||!rot.visible||!documentVisible||closed)return;
+  let active=true,timer:number|undefined;
+  void adsCall<{receipt:string|null}>({action:"cpc-view-start",wallet:identity,id:candidate,language,placement}).then(r=>{
+   if(!active||!r.receipt)return;
+   const receipt=r.receipt;
+   timer=window.setTimeout(()=>{if(!active||document.hidden)return;void adsCall<{accepted:boolean}>({action:"cpc-view-visible",wallet:identity,receipt}).then(x=>{if(active&&x.accepted&&!document.hidden)receiptRef.current={receipt,campaign:candidate,language,wallet:identity}}).catch(()=>{})},1200);
+  }).catch(()=>{});
+  return()=>{active=false;if(timer!==undefined)clearTimeout(timer);receiptRef.current=null};
+ },[identity,candidate,language,placement,rot.visible,documentVisible,closed]);
+ function recordClick(){const r=receiptRef.current;if(!r||!identity||r.wallet!==identity||r.campaign!==candidate||r.language!==language||!rot.visible||document.hidden)return;receiptRef.current=null;void adsCall({action:"cpc-click",wallet:identity,receipt:r.receipt}).catch(()=>{});}
+ if(!rot.item||closed&&["free","fixed","cpc"].includes(rot.item.kind))return null;
+ return <div ref={rot.ref} onMouseEnter={()=>rot.setPaused(true)} onMouseLeave={()=>rot.setPaused(false)} onFocus={()=>rot.setPaused(true)} onBlur={()=>rot.setPaused(false)} className="min-w-0 rounded-xl border border-white/10 bg-[#151923] p-3">
+ <div className="flex items-center justify-between gap-2"><span className="text-[10px] uppercase tracking-wide text-zinc-400">{["free","fixed","cpc"].includes(rot.item.kind)?adsText(language,"sponsored"):adsText(language,"official")}</span>{["free","fixed","cpc"].includes(rot.item.kind)&&<button className="px-2 text-zinc-400" aria-label={adsText(language,"options")} aria-expanded={menuItem===rot.item.id} onClick={()=>{setMenuItem(menuItem===rot.item.id?null:rot.item.id);setAboutItem(null)}}>⋯</button>}</div>
+ {menuItem===rot.item.id&&["free","fixed","cpc"].includes(rot.item.kind)&&<div className="space-y-2 rounded border border-white/10 p-2 text-xs"><button className="block underline" onClick={()=>setAboutItem(aboutItem===rot.item.id?null:rot.item.id)}>{adsText(language,"about")}</button>{aboutItem===rot.item.id&&<p className="break-all">{t("Shown based on the selected interface language and placement. Destination: ","按所选界面语言和广告位展示。目标地址：")}{rot.item.target_url}</p>}{["fixed","cpc"].includes(rot.item.kind)&&<button className="block underline" onClick={()=>void reportAd(rot.item.campaign_id??rot.item.id)}>{adsText(language,"report")}</button>}<button className="block underline" onClick={()=>{setClosed(true);setMenuItem(null);try{sessionStorage.setItem("ads-hide-"+placement,"1")}catch{/* session only */}}}>{adsText(language,"hide")}</button></div>}
+ {reportMessage&&<p role="status" className="text-xs text-zinc-400">{reportMessage}</p>}
+ {rot.item.image_png&&/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(rot.item.image_png)&&rot.item.image_png.length<=65536&&<img className="mt-2 w-full rounded object-contain" alt="" loading="lazy" src={"data:image/png;base64,"+rot.item.image_png}/>}
+ <p className="mt-2 break-words text-sm font-semibold">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400">{rot.item.description}</p><div className="mt-3"><AdLink item={rot.item} label={t("Learn more","了解更多")} onClick={recordClick}/></div>
+ </div>;
+}
+export function AdRail({side}:{side:"L"|"R"}){return <aside className="sticky top-[var(--market-header-offset,76px)] self-start space-y-3 [@media(max-height:650px)]:[&>*:nth-child(n+2)]:hidden [@media(max-height:850px)]:[&>*:nth-child(n+3)]:hidden">{[1,2,3].map(n=><AdSlot key={n} placement={side+n}/>)}</aside>}
