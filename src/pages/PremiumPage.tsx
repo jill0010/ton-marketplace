@@ -153,6 +153,7 @@ export function PremiumPage() {
     return () => window.clearInterval(timer)
   }, [stableInvoice])
   const [paymentConfirmed, setPaymentConfirmed] = useState(false)
+  const [fastPaymentConfirmed,setFastPaymentConfirmed]=useState(false)
 
   const pendingProofRef = useRef(false)
   const verificationInProgressRef = useRef(false)
@@ -824,6 +825,7 @@ export function PremiumPage() {
       }
       if (data?.success === true && data?.paymentVerified === true) {
         setPendingOrderId("")
+        setFastPaymentConfirmed(false)
         setPaymentConfirmed(true)
         setCheckoutMessage("")
       } else {
@@ -1102,6 +1104,7 @@ export function PremiumPage() {
       setStableTxHash("")
       if(stableRequest.current)sessionStorage.removeItem("premium-invoice-request:"+stableRequest.current.key)
       stableRequest.current = null
+      setFastPaymentConfirmed(data.confirmationLevel==="safe")
       setPaymentConfirmed(true)
       setCheckoutMessage("")
     } catch(cause) { setCheckoutMessage(cause instanceof Error ? cause.message : t("Verification unavailable", "暂无法核验")) }
@@ -1122,8 +1125,11 @@ export function PremiumPage() {
           setStableTxHash("")
           if(stableRequest.current)sessionStorage.removeItem("premium-invoice-request:"+stableRequest.current.key)
           stableRequest.current = null
+          setFastPaymentConfirmed(data.confirmationLevel==="safe")
           setPaymentConfirmed(true)
           setCheckoutMessage("")
+        }else if(active&&!error&&data?.status==="exception"){
+          setCheckoutMessage(t("Payment requires investigation. Do not pay again.","付款需要异常核查，请勿重复付款。"))
         }
       } catch { /* A failed status check never confirms payment. */ }
       finally { checking = false }
@@ -1275,6 +1281,7 @@ export function PremiumPage() {
       </section></div>}
       {paymentConfirmed && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"><section role="dialog" aria-modal="true" aria-label={t("Payment Successful", "付款成功")} className="w-full max-w-sm space-y-3 rounded-xl bg-[#192027] p-5 text-center">
         <h2 className="text-lg font-semibold text-emerald-300">{t("Payment Successful", "付款成功")}</h2>
+        {fastPaymentConfirmed&&<p className="text-xs text-amber-200">{t("Safe confirmation accepted. Final chain confirmation is still being monitored.","已通过快速安全确认，后台仍在追踪链上最终确认。")}</p>}
         <p className="text-sm leading-6 text-slate-300">{t("Your payment has been confirmed. Your discounted Telegram Premium order is being processed and is expected to be fulfilled within 1–100 minutes. Processing may take longer during peak periods or service delays.", "您的付款已确认，特惠 Telegram Premium 订单正在处理中。预计将在1–100分钟内完成开通。如遇订单高峰或服务延迟，处理时间可能有所延长。")}</p>
         <Link to="/premium/history" className="block rounded-xl bg-[#248BDA] px-4 py-3 font-semibold">{t("View Order History", "查看历史订单")}</Link>
         <button type="button" onClick={() => setPaymentConfirmed(false)} className="w-full rounded-xl border border-white/15 p-2">{t("Close", "关闭")}</button>
