@@ -1,7 +1,7 @@
 begin;
 set local role service_role;
 do $$
-declare a text:='0:'||repeat('a',64);actor uuid:=gen_random_uuid();c uuid;l uuid;j jsonb;
+declare a text:='0:'||repeat('a',64);actor uuid:=gen_random_uuid();c uuid;l uuid;j jsonb;applied boolean;actual_status text;actual_verdict text;
 begin
  perform public.ads_grant_credit(gen_random_uuid(),a,'gift',1000000000,null,actor,'Fixture credit');
  c:=public.ads_submit_campaign(a,'{"title":"Test","description":"","target_url":"https://example.com","languages":["en"],"mode":"cpc","placement":"shared"}');
@@ -9,7 +9,10 @@ begin
  perform public.ads_configure_external_review(actor,true,false,5);
  j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
  if l is null or public.ads_claim_external_review() is not null then raise exception 'Lease failed';end if;
- if not public.ads_finish_external_review(l,'clear','clear') or public.ads_finish_external_review(l,'clear','clear') then raise exception 'Finish replay';end if;
+ applied:=public.ads_finish_external_review(l,'clear','clear');
+ if applied is distinct from true then raise exception 'Initial finish not applied';end if;
+ applied:=public.ads_finish_external_review(l,'clear','clear');
+ if applied is distinct from false then raise exception 'Finish replay';end if;
  if (select status from public.ads_campaigns where id=c)<>'pending' then raise exception 'Automatic approval';end if;
  perform public.ads_review_campaign(actor,c,'approved');
  j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
@@ -18,14 +21,27 @@ begin
  perform public.ads_configure_external_review(actor,true,true,5);
  perform public.ads_review_campaign(actor,c,'approved');
  j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
- if not public.ads_finish_external_review(l,'clear','unsafe') or (select status from public.ads_campaigns where id=c)<>'paused' then raise exception 'Unsafe URL not paused';end if;
+ if l is null then raise exception 'Unsafe review lease missing';end if;
+ applied:=public.ads_finish_external_review(l,'clear','unsafe');
+ if applied is distinct from true then raise exception 'Unsafe verdict not applied';end if;
+ select status,external_verdict into strict actual_status,actual_verdict from public.ads_campaigns where id=c;
+ if actual_status is distinct from 'paused' or actual_verdict is distinct from 'unsafe_url' then raise exception 'Unsafe URL not paused: status %, verdict %',actual_status,actual_verdict;end if;
+ if not exists(select 1 from public.ads_external_review_attempts where id=l and applied and url_result='unsafe' and finished_at is not null) then raise exception 'Unsafe review evidence missing';end if;
  begin perform public.ads_review_campaign(actor,c,'approved');raise exception 'Unsafe bypass';exception when others then if sqlerrm='Unsafe bypass' then raise;end if;end;
  update public.ads_campaigns set target_url='https://example.org' where id=c;
  j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
- if not public.ads_finish_external_review(l,'unavailable','clear') or (select external_verdict from public.ads_campaigns where id=c)<>'unavailable' then raise exception 'Provider failure';end if;
+ if l is null then raise exception 'Unavailable review lease missing';end if;
+ applied:=public.ads_finish_external_review(l,'unavailable','clear');
+ if applied is distinct from true then raise exception 'Unavailable verdict not recorded';end if;
+ select external_verdict,status into strict actual_verdict,actual_status from public.ads_campaigns where id=c;
+ if actual_verdict is distinct from 'unavailable' or actual_status is distinct from 'pending' then raise exception 'Provider failure: status %, verdict %',actual_status,actual_verdict;end if;
  update public.ads_campaigns set external_due_at=now() where id=c;
  j:=public.ads_claim_external_review();l:=(j->>'lease')::uuid;
- if l is null or not public.ads_finish_external_review(l,'flagged','clear') then raise exception 'AI flag';end if;
+ if l is null then raise exception 'AI review lease missing';end if;
+ applied:=public.ads_finish_external_review(l,'flagged','clear');
+ if applied is distinct from true then raise exception 'AI flag not recorded';end if;
+ select external_verdict,status into strict actual_verdict,actual_status from public.ads_campaigns where id=c;
+ if actual_verdict is distinct from 'review' or actual_status is distinct from 'pending' then raise exception 'AI flag state: status %, verdict %',actual_status,actual_verdict;end if;
  update public.ads_campaigns set external_due_at=now() where id=c;
  if public.ads_claim_external_review() is not null then raise exception 'Daily cap';end if;
  if has_function_privilege('anon','public.ads_claim_external_review()','EXECUTE') or has_table_privilege('authenticated','public.ads_external_review_attempts','SELECT') then raise exception 'Public grant';end if;
