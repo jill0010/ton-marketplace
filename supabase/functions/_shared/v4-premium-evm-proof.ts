@@ -14,7 +14,7 @@ const TRANSFER="0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3
 const HASH=/^0x[0-9a-f]{64}$/i, ADDRESS=/^0x[0-9a-f]{40}$/i;
 function integer(x:unknown):bigint {if(typeof x!=="string" || !/^0x[0-9a-f]+$/i.test(x)) throw Error("Invalid RPC quantity");return BigInt(x)}
 class RpcFailure extends Error {
- constructor(public readonly code:string){super(code)}
+ constructor(public readonly code:string,public readonly method?:string){super(method?method+" "+code:code)}
 }
 async function rpcOnce(url:string,method:string,params:unknown[]) {
  let res:Response;
@@ -32,7 +32,7 @@ const baseQueues=new Map<string,Promise<void>>();
 const delay=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,ms));
 async function rpc(url:string,method:string,params:unknown[]) {
  const host=new URL(url).hostname;
- if(!baseRpcHosts.has(host))return rpcOnce(url,method,params);
+ if(!baseRpcHosts.has(host)){try{return await rpcOnce(url,method,params)}catch(e){if(e instanceof RpcFailure)throw new RpcFailure(e.code,method);throw e}}
  const previous=baseQueues.get(host)??Promise.resolve();
  const task=previous.then(async()=>{
   try{return await rpcOnce(url,method,params)}catch(e){
@@ -115,13 +115,28 @@ export async function discoverEvmInvoice(i:Invoice,cursor:string|null=null,headT
  const finalTime=Number(integer(final.timestamp));
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>end||!Number.isSafeInteger(finalTime))throw Error("Invalid invoice window");
  if(finalTime<start)return {hashes:[],nextBlock:cursor,complete:false};
- const stamp=async(n:bigint)=>Number(integer((await rpc(url,"eth_getBlockByNumber",["0x"+n.toString(16),false])).timestamp));
+ const timestamps=new Map<bigint,number>([[head,finalTime]]);
+ const stamp=async(n:bigint)=>{
+  const known=timestamps.get(n);if(known!==undefined)return known;
+  const block=await rpc(url,"eth_getBlockByNumber",["0x"+n.toString(16),false]);
+  const value=Number(integer(block.timestamp));
+  if(integer(block.number)!==n||!Number.isSafeInteger(value)||value<0)throw Error("Invalid discovery block");
+  timestamps.set(n,value);return value;
+ };
  async function lowerBound(t:number,lo:bigint,hi:bigint) {
   while(lo<hi){const mid=(lo+hi)/2n;if(await stamp(mid)<t)lo=mid+1n;else hi=mid}
   return lo;
  }
  if(cursor!==null&&!/^\d+$/.test(cursor))throw Error("Invalid cursor");
- const first=cursor===null?await lowerBound(start,0n,head+1n):BigInt(cursor);
+ // Start near the head; expand backwards only until a verified earlier timestamp.
+ // This avoids historical RPC calls millions of blocks away for a recent invoice.
+ let first:bigint;
+ if(cursor!==null)first=BigInt(cursor);
+ else{
+  let step=256n,lo=head>step?head-step:0n;
+  while(lo>0n&&await stamp(lo)>=start){step*=2n;lo=head>step?head-step:0n}
+  first=await lowerBound(start,lo,head+1n);
+ }
  if(first>head)return {hashes:[],nextBlock:first.toString(),complete:finalTime>end&&first===head+1n};
  const boundedLast=first+1999n<head?first+1999n:head;
  const boundedTime=boundedLast===head?finalTime:await stamp(boundedLast);

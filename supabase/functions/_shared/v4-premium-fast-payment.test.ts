@@ -1,4 +1,4 @@
-import {premiumSafeDepth,verifyEvmFastInvoice,reviewEvmFastReceipt} from "./v4-premium-evm-proof.ts";
+import {premiumSafeDepth,verifyEvmFastInvoice,reviewEvmFastReceipt,discoverEvmInvoice} from "./v4-premium-evm-proof.ts";
 Deno.test("ETH fast proof requires both safe height and at least six latest confirmations",()=>{
  if(!premiumSafeDepth(100n,100n,105n,6))throw Error("six confirmations rejected");
  for(const [block,safe,latest,min] of [[100n,99n,110n,6],[100n,100n,104n,6],[100n,106n,105n,6],[100n,100n,105n,5],[100n,100n,105n,12]] as const){
@@ -33,5 +33,34 @@ Deno.test("dual safe proof, provider disagreement and reorg review",async()=>{
   mode="reorg";if((await reviewEvmFastReceipt(i,row)).state!=="reorg")throw Error("reorg not detected");
   mode="disagree";let rejected=false;try{await reviewEvmFastReceipt(i,row)}catch{rejected=true}if(!rejected)throw Error("disagreement accepted");
   mode="unsafe";rejected=false;try{await verifyEvmFastInvoice(i,tx,6)}catch{rejected=true}if(!rejected)throw Error("unsafe provider accepted");
+ }finally{globalThis.fetch=original;for(const [k,v] of saved){if(v===undefined)Deno.env.delete(k);else Deno.env.set(k,v)}}
+});
+
+Deno.test("recent finalized invoice discovery avoids unrelated ancient blocks and preserves exact window",async()=>{
+ const saved=["V4_PREMIUM_RPC_ETH","V4_PREMIUM_RPC_ETH_SECONDARY"].map(k=>[k,Deno.env.get(k)] as const);
+ Deno.env.set(saved[0][0],"https://one.example");Deno.env.set(saved[1][0],"https://two.example");
+ const original=globalThis.fetch,head=26590776n,headTime=1796796887n;
+ const stamp=(n:bigint)=>headTime-(head-n)*12n;
+ const qty=(n:bigint)=>"0x"+n.toString(16);
+ let firstLog:bigint|null=null,lastLog:bigint|null=null;
+ globalThis.fetch=async(_input,init)=>{
+  const {method,params}=JSON.parse(String((init as {body?:unknown}|undefined)?.body));
+  let result:unknown;
+  if(method==="eth_chainId")result="0x1";
+  else if(method==="eth_getBlockByNumber"){
+   const n=params[0]==="finalized"?head:BigInt(params[0]);
+   if(n<head-256n||n>head)throw Error("unnecessary historical request");
+   result={number:qty(n),timestamp:qty(stamp(n))};
+  }else if(method==="eth_getLogs"){
+   firstLog=BigInt(params[0].fromBlock);lastLog=BigInt(params[0].toBlock);
+   result=[{transactionHash:tx,data:"0x"+(11500000n).toString(16).padStart(64,"0")}];
+  }else throw Error("unexpected RPC");
+  return Response.json({jsonrpc:"2.0",id:1,result});
+ };
+ try{
+  const from=head-70n,to=head-10n;
+  const invoice={...i,created_at:new Date(Number(stamp(from))*1000+1).toISOString(),expires_at:new Date(Number(stamp(to))*1000).toISOString()};
+  const r=await discoverEvmInvoice(invoice);
+  if(r.hashes.length!==1||r.hashes[0]!==tx||firstLog!==from+1n||lastLog!==to||r.nextBlock!==(to+1n).toString()||!r.complete)throw Error("incorrect discovery window");
  }finally{globalThis.fetch=original;for(const [k,v] of saved){if(v===undefined)Deno.env.delete(k);else Deno.env.set(k,v)}}
 });

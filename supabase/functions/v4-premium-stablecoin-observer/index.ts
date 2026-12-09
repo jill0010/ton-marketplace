@@ -111,6 +111,11 @@ Deno.serve(async req=>{
      const known=/^(?:TON provider disagreement|Reconciliation failed|Invoice route binding mismatch|Network observer disabled|Multiple candidate payments; review required|Invalid TON invoice|Invalid history|Unstable pagination|Ambiguous TON history|TON history pagination limit|TON (?:runGetMethod|transactions|masterchainInfo|blocks) (?:HTTP [1-5][0-9]{2}|transport failure|invalid JSON))$/;
      console.warn("Premium TON scan failure stage="+failure+" reason="+(known.test(m)?m:"receipt verification failed"));
     }
+    if(["ETH","POL","BSC","Base"].includes(i.network)){
+     const message=cause instanceof Error?cause.message:"";
+     const safe=/^(?:eth_(?:chainId|getTransactionReceipt|getBlockByNumber|getLogs|call) (?:timeout|transport|http_[1-5][0-9]{2}|invalid_json|rpc_-?[0-9]+|rpc_error|empty_result)|Not finalized|Not canonical|RPC evidence mismatch|Invalid discovery block|Invalid RPC quantity|Incomplete discovery response|Wrong chain|No unique matching transfer|Transfer outside invoice window|Independent free RPCs not configured|Reconciliation failed)$/;
+     console.warn("Premium EVM scan network="+i.network+" stage="+failure+" reason="+(safe.test(message)?message:"verification or discovery unresolved"));
+    }
     scanError=true;
     const {error:diagnosticError}=await db.rpc("v4_record_premium_payment_exception",{p_invoice_id:i.id,p_lease_id:i.lease_id,p_reason:failure,p_hashes:candidates.slice(0,20)});
     if(diagnosticError)console.error("Unable to persist Premium scan diagnostic");
