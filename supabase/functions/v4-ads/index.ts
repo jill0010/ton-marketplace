@@ -102,7 +102,9 @@ Deno.serve(async req=>{
     if(!ratesAdmin||b.confirmation!=="SET RATES"||typeof b.enabled!=="boolean")return reply(403,{success:false});
     const desktop=price(b.desktop_nano),mobile=price(b.mobile_nano),fixed=price(b.fixed_nano);
     if(fixedAcceptance&&(!fixedScope||desktop!=="0"||mobile!=="0"||(b.enabled&&fixed!=="10000000")))return reply(403,{success:false,error:"Outside fixed acceptance rates"});
-    const {error}=await db.rpc("ads_configure_billing",{p_actor:actor,p_enabled:b.enabled,p_desktop:desktop,p_mobile:mobile,p_fixed:fixed});
+    const mediaRates={p_image_desktop_nano:price(b.image_desktop_nano),p_image_mobile_nano:price(b.image_mobile_nano),p_image_fixed_nano:price(b.image_fixed_nano),p_gif_desktop_nano:price(b.gif_desktop_nano),p_gif_mobile_nano:price(b.gif_mobile_nano),p_gif_fixed_nano:price(b.gif_fixed_nano)};
+    if(fixedAcceptance&&Object.values(mediaRates).some(v=>v!=="0"))return reply(403,{success:false,error:"Outside fixed acceptance rates"});
+    const {error}=await db.rpc("ads_configure_media_billing",{p_actor:actor,p_enabled:b.enabled,p_desktop:desktop,p_mobile:mobile,p_fixed:fixed,...mediaRates});
     if(error)throw Error("Billing settings rejected");
     return reply(200,{success:true});
    }
