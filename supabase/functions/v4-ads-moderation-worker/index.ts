@@ -14,13 +14,15 @@ Deno.serve(async req=>{
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const local=await db.rpc("ads_recheck_moderation",{p_limit:50});if(local.error)throw Error("Local recheck failed");
   const aiKey=Deno.env.get("V4_ADS_OPENAI_API_KEY")??"",urlKey=Deno.env.get("V4_ADS_WEB_RISK_API_KEY")??"";
-  if(!aiKey||!urlKey)return reply(200,{success:true,local:local.data,external:0,providersReady:false,mayBroadcast:false});
+  const urlOnly=Deno.env.get("V4_ADS_LOCAL_OFFICIAL_MODE")==="true";
+  const providersReady=!!aiKey&&!!urlKey&&!urlOnly;
+  if(!urlKey||!aiKey&&!urlOnly)return reply(200,{success:true,local:local.data,external:0,providersReady:false,urlOnly,mayBroadcast:false});
   const claim=await db.rpc("ads_claim_external_review");if(claim.error)throw Error("Claim failed");
-  const c=claim.data;if(!c)return reply(200,{success:true,local:local.data,external:0,providersReady:true,mayBroadcast:false});
+  const c=claim.data;if(!c)return reply(200,{success:true,local:local.data,external:0,providersReady,urlOnly,mayBroadcast:false});
   if(typeof c.lease!=="string"||typeof c.title!=="string"||typeof c.description!=="string"||typeof c.target_url!=="string")throw Error("Invalid claim");
   const png=typeof c.image_png==="string"?c.image_png:null;
-  const [link,ai]=await Promise.all([checkUrl(c.target_url,urlKey),png?reviewAdMedia(png,c.title,c.description,Deno.env.get("V4_ADS_CSAM_API_KEY")??"",aiKey):checkAi(c.title,c.description,aiKey)]);
+  const [link,ai]=await Promise.all([checkUrl(c.target_url,urlKey),urlOnly?Promise.resolve("unavailable" as const):png?reviewAdMedia(png,c.title,c.description,Deno.env.get("V4_ADS_CSAM_API_KEY")??"",aiKey):checkAi(c.title,c.description,aiKey)]);
   const finish=png?await db.rpc("ads_finish_image_review",{p_lease:c.lease,p_ai:ai,p_url:link,p_image:ai}):await db.rpc("ads_finish_external_review",{p_lease:c.lease,p_ai:ai,p_url:link});if(finish.error)throw Error("Finish failed");
-  return reply(200,{success:true,local:local.data,external:finish.data===true?1:0,providersReady:true,mayBroadcast:false});
+  return reply(200,{success:true,local:local.data,external:finish.data===true?1:0,providersReady,urlOnly,mayBroadcast:false});
  }catch{return reply(500,{success:false,mayBroadcast:false})}
 });

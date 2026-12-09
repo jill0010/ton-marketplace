@@ -1,3 +1,5 @@
+import {parseOfficialDigests,officialDigestAllowed} from "../_shared/v4-ads-local-media.ts";
+import {checkUrl} from "../_shared/v4-ads-external-policy.ts";
 import {validateAdMedia,reviewAdMedia} from "../_shared/v4-ads-image-policy.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {Address,beginCell} from "npm:@ton/core@0.63.1";
@@ -20,7 +22,10 @@ Deno.serve(async req=>{
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret||Deno.env.get("V4_ADS_STAGED_ENABLED")!=="true")return reply(503,{success:false,error:"Ads not released"});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
-  const mediaReady=Deno.env.get("V4_ADS_IMAGE_UPLOAD_ENABLED")==="true"&&!!Deno.env.get("V4_ADS_CSAM_API_KEY")&&!!Deno.env.get("V4_ADS_OPENAI_API_KEY");
+  const localOfficialMode=Deno.env.get("V4_ADS_LOCAL_OFFICIAL_MODE")==="true";
+  const officialDigests=parseOfficialDigests(Deno.env.get("V4_ADS_OFFICIAL_MEDIA_SHA256")??"");
+  const officialLocalReady=localOfficialMode&&officialDigests.size>0&&!!Deno.env.get("V4_ADS_WEB_RISK_API_KEY");
+  const mediaReady=!localOfficialMode&&Deno.env.get("V4_ADS_IMAGE_UPLOAD_ENABLED")==="true"&&!!Deno.env.get("V4_ADS_CSAM_API_KEY")&&!!Deno.env.get("V4_ADS_OPENAI_API_KEY");
   const customerMediaReady=async()=>{if(!mediaReady||!Deno.env.get("V4_ADS_WEB_RISK_API_KEY")||Deno.env.get("V4_ADS_MODERATION_WORKER_ENABLED")!=="true")return false;const r=await db.from("ads_moderation_settings").select("external_enabled,mode").eq("id",1).single();return !r.error&&r.data?.external_enabled===true&&r.data?.mode!=="paused";};
   const fixedPublic=Deno.env.get("V4_ADS_FIXED_ENABLED")==="true";
   const fixedAcceptance=Deno.env.get("V4_ADS_FIXED_ACCEPTANCE_ENABLED")==="true";
@@ -68,7 +73,7 @@ Deno.serve(async req=>{
    const now=new Date().toISOString();
    const {data,error}=await db.from("ads_official_content").select("id,placement,kind,title,description,target_url,sort_order,ends_at,image_png").eq("enabled",true).contains("languages",[b.language]).lte("starts_at",now).or("ends_at.is.null,ends_at.gt."+now).order("sort_order").order("id").limit(100);
    if(error)throw Error("Display unavailable");
-   const official=(data??[]).filter(x=>{try{safeTarget(x.target_url,true);return true}catch{return false}});
+   const official=await Promise.all((data??[]).filter(x=>{try{safeTarget(x.target_url,true);return true}catch{return false}}).map(async x=>({...x,image_png:localOfficialMode&&x.image_png&&!await officialDigestAllowed(x.image_png,officialDigests)?null:x.image_png})));
    const commercial:{id:string;placement:string;kind:string;target_url:string}[]=[];
    for(const [enabled,rpc] of [[fixedEnabled,"ads_fixed_display"],[cpcEnabled,"ads_cpc_display"]] as const){
     if(!enabled)continue;
@@ -116,7 +121,7 @@ Deno.serve(async req=>{
     if(imageIds.length){const [attempts,settings]=await Promise.all([db.from("ads_external_review_attempts").select("campaign_id,version,policy_revision,image_result,ai_result,url_result,finished_at").in("campaign_id",imageIds).eq("applied",true).order("finished_at",{ascending:false}).limit(500),db.from("ads_moderation_settings").select("policy_revision,review_hours").eq("id",1).single()]);
      if(!attempts.error&&!settings.error&&settings.data){const seen=new Set<string>();for(const a of attempts.data??[]){const c=campaigns.data?.find(c=>c.id===a.campaign_id);if(!c||c.moderation_version!==a.version||seen.has(a.campaign_id))continue;seen.add(a.campaign_id);if(a.policy_revision===settings.data.policy_revision&&a.image_result==="clear"&&a.ai_result==="clear"&&a.url_result==="clear"&&Date.parse(a.finished_at)>Date.now()-settings.data.review_hours*3600000)clear.add(a.campaign_id);}}
     }
-    return reply(200,{success:true,content:content.data,campaigns:(campaigns.data??[]).map(c=>({...c,has_media:c.image_png!=null,image_png:clear.has(c.id)?c.image_png:null})),imageUploadEnabled:mediaReady});
+    return reply(200,{success:true,content:content.data,campaigns:(campaigns.data??[]).map(c=>({...c,has_media:c.image_png!=null,image_png:clear.has(c.id)?c.image_png:null})),imageUploadEnabled:mediaReady||officialLocalReady,officialLocalMode:localOfficialMode});
    }
    if(b.action==="admin-grant"){
     if(b.confirmation!=="GRANT"||!uuid(b.request_id)||!["gift","coupon"].includes(b.kind)||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(400,{success:false,error:"Invalid grant"});
@@ -133,7 +138,13 @@ Deno.serve(async req=>{
     if(b.id){const old=await db.from("ads_official_content").select("image_png,enabled,title,description").eq("id",b.id).single();if(old.error||!old.data)throw Error("Official content unavailable");prior=old.data;}
     if(b.image_png!==undefined)image_png=b.image_png===null?null:validateAdMedia(b.image_png);
     const next=image_png===undefined?prior?.image_png:image_png;
-    if(next&&(next!==prior?.image_png||b.enabled&&(!prior?.enabled||prior.title!==f.title||prior.description!==f.description))){
+    if(localOfficialMode&&next&&b.enabled){
+     if(!officialLocalReady||!await officialDigestAllowed(next,officialDigests))return reply(403,{success:false,error:"Official media not enrolled"});
+     // An internal path is first-party; external URLs are screened with Web Risk.
+     if(!f.target_url.startsWith("/")&&await checkUrl(f.target_url,Deno.env.get("V4_ADS_WEB_RISK_API_KEY")??"")!=="clear")return reply(422,{success:false,error:"Official link review not cleared"});
+    }
+    if(localOfficialMode&&next&&next!==prior?.image_png&&(!officialLocalReady||!await officialDigestAllowed(next,officialDigests)))return reply(403,{success:false,error:"Official media not enrolled"});
+    if(!localOfficialMode&&next&&(next!==prior?.image_png||b.enabled&&(!prior?.enabled||prior.title!==f.title||prior.description!==f.description))){
      if(!mediaReady)return reply(403,{success:false,error:"Image upload not released"});
      const verdict=await reviewAdMedia(next,f.title,f.description,Deno.env.get("V4_ADS_CSAM_API_KEY")??"",Deno.env.get("V4_ADS_OPENAI_API_KEY")??"");
      if(verdict!=="clear")return reply(422,{success:false,error:"Media safety review not cleared"});

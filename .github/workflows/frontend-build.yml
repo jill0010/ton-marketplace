@@ -26,6 +26,8 @@ on:
       - "supabase/operations/v4-ads-moderation*.sql"
       - "supabase/functions/_shared/v4-ads-external-policy*"
       - "supabase/functions/_shared/v4-ads-image-policy*"
+      - "supabase/functions/_shared/v4-ads-local-media*"
+      - "contracts/marketplace/scripts/v4-ads-local-screen.py"
       - "supabase/functions/v4-ads-moderation-worker/**"
       - "contracts/marketplace/scripts/v4-ads-moderation-trigger.mjs"
       - "supabase/functions/v4-negotiation/**"
@@ -247,7 +249,8 @@ jobs:
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-policy.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts supabase/functions/v4-ads-finality/index.ts supabase/functions/v4-ads-moderation-worker/index.ts
-          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-external-policy.test.ts supabase/functions/_shared/v4-ads-image-policy.test.ts
+          deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-external-policy.test.ts supabase/functions/_shared/v4-ads-image-policy.test.ts supabase/functions/_shared/v4-ads-local-media.test.ts
+          python3 -m py_compile contracts/marketplace/scripts/v4-ads-local-screen.py
           node --check contracts/marketplace/scripts/v4-ads-moderation-trigger.mjs
 
       - name: Verify private V4 negotiation consent policy
