@@ -247,6 +247,20 @@ Deno.serve(async req=>{
    if(error)throw Error("Event rejected");
    return reply(200,{success:true,accepted:data===true});
   }
+  // Re-open only the original unexpired unpaid intent; never create a second acceptance order.
+  if(b.action==="deposit-resume"){
+   if(!depositTreasury||!uuid(b.id)||b.confirmation!=="NOT_SENT"||owner===depositTreasury||origin!=="https://"+ADS_SIGN_DOMAIN)return reply(403,{success:false});
+   if(acceptanceMode&&owner!==acceptanceWallet)return reply(403,{success:false});
+   const ready=await db.rpc("ads_deposit_ready");
+   if(ready.error||ready.data!==true)return reply(503,{success:false,error:"Deposit observer unavailable"});
+   const {data:d,error}=await db.from("ads_deposits").select("id,wallet_raw,treasury_raw,amount_nano,expires_at,tx_hash,paid_at").eq("id",b.id).eq("wallet_raw",owner).eq("actor",actor).maybeSingle();
+   if(error||!d||d.tx_hash!==null||d.paid_at!==null||d.treasury_raw!==depositTreasury)return reply(409,{success:false,error:"Existing payment cannot be resumed"});
+   const amount=amountNano(String(d.amount_nano)),validUntil=Math.floor(Date.parse(d.expires_at)/1000);
+   if(!Number.isSafeInteger(validUntil)||validUntil<=Math.floor(Date.now()/1000)+60||(acceptanceMode&&amount!==acceptanceAmount))return reply(409,{success:false,error:"Original payment window expired or acceptance scope changed"});
+   const account=await db.from("ads_accounts").select("frozen").eq("wallet_raw",owner).single();
+   if(account.error||account.data.frozen!==false)return reply(403,{success:false});
+   return reply(200,{success:true,id:d.id,treasury:depositTreasury,amount_nano:amount,valid_until:validUntil,payload:beginCell().storeUint(0,32).storeStringTail("v4-ads-deposit:"+d.id).endCell().toBoc().toString("base64")});
+  }
   if(b.action==="deposit-prepare"){
    if(!depositTreasury||!await depositReady(owner))return reply(503,{success:false,error:"Deposit observer unavailable"});
    if(!uuid(b.request_id)||b.confirmation!=="NONREFUNDABLE")return reply(400,{success:false});
