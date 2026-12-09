@@ -49,7 +49,27 @@ function transfer(tx:any,i:Invoice){
  if(amount!==BigInt(i.amount_micros))return null;
  return {sender,source:raw(m.source),messageHash:hash(m.hash)};
 }
-async function inspect(p:Provider,i:Invoice,txHash:string){
+// Secondary historical v3 block access may be forbidden by the provider plan.
+ // Keep both transaction/wallet proofs and primary block verification; only substitute
+ // an independent, fixed-host historical block endpoint for the secondary block lookup.
+export async function premiumTonMasterchainHash(p:Provider,ref:number,allowHistoricalFallback:boolean):Promise<string>{
+ if(!Number.isSafeInteger(ref)||ref<1)throw Error("Invalid masterchain sequence");
+ let block:any;
+ try{block=await request(p,"v3","blocks",{workchain:"-1",seqno:String(ref),limit:"2"})}
+ catch(cause){
+  if(!allowHistoricalFallback||!(cause instanceof Error)||cause.message!=="TON blocks HTTP 403")throw cause;
+  const primary=tonProviders()[0];
+  if(new URL(primary.v3).hostname==="tonapi.io")throw Error("Independent historical block source required");
+  const r=await fetch("https://tonapi.io/v2/blockchain/blocks/(-1,8000000000000000,"+ref+")",{headers:{accept:"application/json"},redirect:"error",signal:AbortSignal.timeout(8000)});
+  if(!r.ok)throw Error("TON historical fallback unavailable");
+  const b=await r.json();
+  if(b?.global_id!==-239||b.workchain_id!==-1||b.shard!=="8000000000000000"||b.seqno!==ref||typeof b.root_hash!=="string"||!HASH.test(b.root_hash))throw Error("Invalid historical fallback block");
+  return hash(b.root_hash);
+ }
+ if(!Array.isArray(block.blocks)||block.blocks.length!==1||block.blocks[0].global_id!==-239||block.blocks[0].seqno!==ref)throw Error("Missing masterchain block");
+ return hash(block.blocks[0].root_hash);
+}
+async function inspect(p:Provider,i:Invoice,txHash:string,allowHistoricalFallback=false){
  const {start,end}=validate(i),dest=await wallet(p,i.receiver);
  const [r,mc]=await Promise.all([request(p,"v3","transactions",{account:dest,hash:txHash,limit:"2"}),request(p,"v3","masterchainInfo",{})]);
  if(!Array.isArray(r.transactions)||r.transactions.length!==1)throw Error("Missing receiving transaction");
@@ -57,16 +77,15 @@ async function inspect(p:Provider,i:Invoice,txHash:string){
  if(hash(tx.hash)!==txHash||raw(tx.account)!==dest||!Number.isSafeInteger(tx.now)||tx.now<start||tx.now>end||tx.description?.aborted!==false||tx.description?.compute_ph?.success!==true||tx.description?.action?.success!==true||raw(tx.in_msg.destination)!==dest)throw Error("Receiving transaction not successful");
  if(mc.last?.global_id!==-239||mc.last?.workchain!==-1||!Number.isSafeInteger(ref)||ref<1||mc.last.seqno<ref+2)throw Error("Masterchain reference not mature");
  const tr=transfer(tx,i);if(!tr||tr.sender===raw(i.receiver)||await wallet(p,tr.sender)!==tr.source)throw Error("Invalid jetton wallet source");
- const block=await request(p,"v3","blocks",{workchain:"-1",seqno:String(ref),limit:"2"});
- if(!Array.isArray(block.blocks)||block.blocks.length!==1||block.blocks[0].global_id!==-239||block.blocks[0].seqno!==ref)throw Error("Missing masterchain block");
- return {eventId:txHash+":0",txHash,blockHash:hash(block.blocks[0].root_hash),sender:tr.sender,chainTimestamp:new Date(tx.now*1000).toISOString(),amountMicros:String(i.amount_micros),token:i.token_identifier,receiver:i.receiver,network:"TON",receiverJettonWallet:dest,messageHash:tr.messageHash,masterchainSeqno:ref};
+ const blockHash=await premiumTonMasterchainHash(p,ref,allowHistoricalFallback);
+ return {eventId:txHash+":0",txHash,blockHash,sender:tr.sender,chainTimestamp:new Date(tx.now*1000).toISOString(),amountMicros:String(i.amount_micros),token:i.token_identifier,receiver:i.receiver,network:"TON",receiverJettonWallet:dest,messageHash:tr.messageHash,masterchainSeqno:ref};
 }
 export async function verifyTonInvoice(i:Invoice,tx:string){
  if(!HASH.test(tx))throw Error("Invalid TON transaction hash");
  const [a,b]=await Promise.all(tonProviders().map(async(p,index)=>{
-  try{return await inspect(p,i,tx.toLowerCase())}catch(cause){
+  try{return await inspect(p,i,tx.toLowerCase(),index===1)}catch(cause){
    const m=cause instanceof Error?cause.message:"";
-   const known=/^(?:Invalid hash|Invalid TON invoice|Master getter failed|Missing wallet|Missing receiving transaction|Receiving transaction not successful|Masterchain reference not mature|Invalid jetton wallet source|Missing masterchain block|TON (?:runGetMethod|transactions|masterchainInfo|blocks) (?:HTTP [1-5][0-9]{2}|transport failure|invalid JSON))$/;
+   const known=/^(?:Invalid hash|Invalid TON invoice|Master getter failed|Missing wallet|Missing receiving transaction|Receiving transaction not successful|Masterchain reference not mature|Invalid jetton wallet source|Missing masterchain block|Invalid masterchain sequence|Independent historical block source required|TON historical fallback unavailable|Invalid historical fallback block|TON (?:runGetMethod|transactions|masterchainInfo|blocks) (?:HTTP [1-5][0-9]{2}|transport failure|invalid JSON))$/;
    console.warn("Premium TON proof provider="+(index===0?"primary":"secondary")+" reason="+(known.test(m)?m:"unexpected receipt schema"));
    throw cause;
   }
