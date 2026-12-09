@@ -42,6 +42,7 @@ begin
  rejected:=false;begin perform public.v4_admin_premium_fast_settings(actor,true,50000000,500000000,6);exception when others then rejected:=true;end;
  if not rejected then raise exception 'unresolved reorg re-enabled';end if;
  job:=public.v4_claim_premium_fast_review();k:=(job->'receipt'->>'lease_id')::uuid;
- if not public.v4_finish_premium_fast_review(b,k,'alerted',null) or (select alert_sent_at from public.v4_premium_fast_receipts where invoice_id=b) is null then raise exception 'alert tracking failed';end if;
+ if not public.v4_finish_premium_fast_review(b,k,'alerted',null) then raise exception 'alert update failed';end if;
+ if (select alert_sent_at from public.v4_premium_fast_receipts where invoice_id=b) is null then raise exception 'alert tracking failed';end if;
 end $$;
 rollback;

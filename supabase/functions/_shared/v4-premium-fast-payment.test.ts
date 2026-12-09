@@ -12,7 +12,7 @@ Deno.test("dual safe proof, provider disagreement and reorg review",async()=>{
  Deno.env.set(saved[0][0],"https://one.example");Deno.env.set(saved[1][0],"https://two.example");
  const original=globalThis.fetch;let mode="safe";
  globalThis.fetch=async(input,init)=>{
-  const {method,params}=JSON.parse(String(init?.body)),secondary=String(input).includes("two.example");
+  const {method,params}=JSON.parse(String((init as {body?:unknown}|undefined)?.body)),secondary=String(input).includes("two.example");
   let result:unknown;
   if(method==="eth_chainId")result="0x1";
   if(method==="eth_getTransactionReceipt")result={transactionHash:tx,status:"0x1",blockHash:old,blockNumber:"0x64",logs:[{address:token,transactionHash:tx,blockHash:old,topics:["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef","0x"+"0".repeat(24)+sender.slice(2),"0x"+"0".repeat(24)+receiver.slice(2)],data:"0x"+(11500000n).toString(16).padStart(64,"0"),logIndex:"0x0"}]};
