@@ -9,18 +9,12 @@ create table if not exists public.v4_premium_stablecoin_routes (
  observer_ready boolean not null default false,
  primary key(currency,network),
  check (not enabled or (observer_ready and token_identifier is not null)),
- check ((currency='USDT' and network in ('ETH','TON','POL','BSC','TRX')) or
-        (currency='USDC' and network in ('ETH','Base','POL')))
+ check (currency='USDT' and network in ('ETH','TON','TRX'))
 );
 insert into public.v4_premium_stablecoin_routes(currency,network,receiver)
 values ('USDT','ETH','0xB3fb1E896E937a1EfD9D491b3ea967d53eF4cf71'),
 ('USDT','TON','UQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD17vC'),
-('USDT','POL','0xB3fb1E896E937a1EfD9D491b3ea967d53eF4cf71'),
-('USDT','BSC','0xB3fb1E896E937a1EfD9D491b3ea967d53eF4cf71'),
-('USDT','TRX','TV2HKYeZLb96nBETx9szAm7xuK8cK3wTwh'),
-('USDC','ETH','0xB3fb1E896E937a1EfD9D491b3ea967d53eF4cf71'),
-('USDC','Base','0xB3fb1E896E937a1EfD9D491b3ea967d53eF4cf71'),
-('USDC','POL','0xB3fb1E896E937a1EfD9D491b3ea967d53eF4cf71')
+('USDT','TRX','TV2HKYeZLb96nBETx9szAm7xuK8cK3wTwh')
 on conflict(currency,network) do nothing;
 create table if not exists public.v4_premium_stablecoin_invoices (
  id uuid primary key default gen_random_uuid(),

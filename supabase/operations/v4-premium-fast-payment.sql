@@ -44,7 +44,7 @@ $$;
 create or replace function public.v4_premium_fast_candidate(p_invoice uuid)
 returns integer language sql stable security invoker set search_path=public,pg_temp as $$
  select p.confirmations from public.v4_premium_fast_policy p join public.v4_premium_stablecoin_invoices i on i.id=p_invoice
- where p.singleton and p.enabled and public.v4_premium_fast_available() and i.network='ETH' and i.currency in ('USDT','USDC')
+ where p.singleton and p.enabled and public.v4_premium_fast_available() and i.network='ETH' and i.currency='USDT'
  and i.created_at>=p.enabled_since and i.amount_micros<=p.max_order_micros
  and i.amount_micros+(select coalesce(sum(f.amount_micros),0) from public.v4_premium_fast_receipts f where f.state<>'finalized')<=p.max_exposure_micros
  and not exists(select 1 from public.v4_premium_stablecoin_receipts r where r.invoice_id=i.id);
@@ -57,7 +57,7 @@ begin
  select * into p from public.v4_premium_fast_policy where singleton for update;
  if not found then return null;end if;
  select * into i from public.v4_premium_stablecoin_invoices where id=p_invoice_id for update;
- if not found or i.network<>'ETH' or i.currency not in ('USDT','USDC') then return null;end if;
+ if not found or i.network<>'ETH' or i.currency<>'USDT' then return null;end if;
  if public.v4_premium_fast_candidate(i.id) is distinct from p_confirmations or p_confirmations is null then return null;end if;
  if p_block_number is null or p_block_number<=0 or coalesce(p_evidence->>'blockHash','') !~ '^0x[0-9a-f]{64}$' or p_evidence->>'eventId' is distinct from p_event_id then raise exception 'invalid fast proof';end if;
  insert into public.v4_premium_fast_receipts(invoice_id,event_id,amount_micros,block_number,block_hash,confirmations)

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-names=(stablecoin stablecoin-checkout evm-promotion tron-promotion ton-promotion paid-notification evm-auto-scan refunds payment-exceptions unmatched free-scan fast-payment)
-counts=(0 1 1 1 1 2 3 3 2 2 2 8)
+names=(stablecoin stablecoin-checkout evm-promotion tron-promotion ton-promotion paid-notification evm-auto-scan refunds payment-exceptions unmatched free-scan fast-payment retire-untested-routes)
+counts=(0 1 1 1 1 2 3 3 2 2 2 8 0)
 for i in "${!names[@]}"; do
  file="supabase/operations/v4-premium-${names[i]}.sql"
  test -s "$file"
