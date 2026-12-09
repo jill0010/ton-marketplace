@@ -24,7 +24,7 @@ async function main(){
  accessSync(binary,constants.X_OK);
  const pinned=inspectPinnedMainnetLiteConfig(readFileSync(config));
  if(pinned.networkGlobalId!==-239)throw Error("Incorrect Mainnet config");
- const result=await depositCycle({cursorFile,options:{token:readFileSync(tokenFile,"utf8").trim(),anonKey,binary,config}});
+ const result=await depositCycle({cursorFile,options:{token:readFileSync(tokenFile,"utf8").trim(),anonKey,binary,config,onError:error=>console.error(JSON.stringify({adsDepositError:error}))}});
  console.log(JSON.stringify({adsDeposits:result}));
  if(result.errors!==0)process.exitCode=1;
 }

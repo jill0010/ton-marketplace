@@ -41,3 +41,24 @@ test("dedicated observer persists cursor and wraps without signing",async()=>{
   await assert.rejects(depositCycle({cursorFile,options:{},observe}),SyntaxError);
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+test("locator retries transient rate limits without treating them as no payment",async()=>{
+ let attempts=0;const delays=[];
+ const fetcher=async()=>++attempts===1?{ok:false,status:429}:{ok:true,json:async()=>({transactions:[tx]})};
+ assert.equal(await locateAdsDeposit(order,{fetcher,wait:async ms=>delays.push(ms)}),hash);
+ assert.equal(attempts,2);assert.deepEqual(delays,[2000]);
+ await assert.rejects(locateAdsDeposit(order,{fetcher:async()=>({ok:false,status:429}),wait:async()=>{}}),/Ads locator HTTP 429/);
+});
+test("verified claim is finalized and heartbeat renewed",async()=>{
+ const requests=[];
+ const claim={action:"finalize",id:order.id,wallet_raw:order.wallet_raw,treasury_raw:order.treasury_raw,amount_nano:order.amount_nano,tx_hash:hash,message_hash:"b".repeat(64),buyer_tx_hash:"c".repeat(64),masterchain_seqno:1,paid_at:1796688001};
+ const fetcher=async(_url,opts)=>{requests.push(JSON.parse(opts.body));return {ok:true,json:async()=>({success:true,orders:[order],mayBroadcast:false})}};
+ const result=await runAdsDepositObserverOnce({token:"x".repeat(48),anonKey:"y".repeat(20),binary:"/lite-client",config:"/mainnet.json",fetcher,locate:async()=>hash,verify:async()=>claim});
+ assert.deepEqual(requests.map(x=>x.action),["pending","finalize","heartbeat"]);assert.deepEqual(requests[1],claim);assert.equal(result.finalized,1);assert.equal(result.errors,0);
+});
+test("finalization rejection is distinguished from proof failure without renewing heartbeat",async()=>{
+ const requests=[],diagnostics=[];
+ const fetcher=async(_url,opts)=>{const a=JSON.parse(opts.body).action;requests.push(a);return a==="finalize"?{ok:false,status:409}:{ok:true,json:async()=>({success:true,orders:[order],mayBroadcast:false})}};
+ const result=await runAdsDepositObserverOnce({token:"x".repeat(48),anonKey:"y".repeat(20),binary:"/lite-client",config:"/mainnet.json",fetcher,locate:async()=>hash,verify:async()=>({action:"finalize",id:order.id,wallet_raw:order.wallet_raw,treasury_raw:order.treasury_raw,amount_nano:order.amount_nano,tx_hash:hash}),onError:e=>diagnostics.push(e)});
+ assert.deepEqual(requests,["pending","finalize"]);assert.equal(result.finalized,0);assert.equal(result.errors,1);assert.deepEqual(diagnostics,[{orderId:order.id,phase:"finalize",reason:"Ads finality gateway HTTP 409"}]);
+});
