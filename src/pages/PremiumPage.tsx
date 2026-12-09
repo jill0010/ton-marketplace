@@ -1202,7 +1202,7 @@ export function PremiumPage() {
               <svg className="ml-auto h-3 w-3 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 6 5 5 5-5"/></svg>
             </button>
             {networkMenu===method&&<div className="absolute left-0 right-0 top-full z-30 mt-1 min-w-[112px] rounded-lg bg-[#303c49] py-1 shadow-xl">
-              {(["TON","TRX","ETH"]).map(network=><button key={network} type="button" onClick={()=>{setPaymentMethod(method);setPaymentNetwork(network);setPaymentChosen(true);setNetworkMenu(null);setPaymentConfirmed(false);setCheckoutMessage("")}} className="flex w-full items-center justify-center gap-1.5 px-2 py-3 text-left text-xs font-semibold hover:bg-white/10 focus:bg-white/10">
+              {(["ETH","TON","TRX"]).map(network=><button key={network} type="button" onClick={()=>{setPaymentMethod(method);setPaymentNetwork(network);setPaymentChosen(true);setNetworkMenu(null);setPaymentConfirmed(false);setCheckoutMessage("")}} className="flex w-full items-center justify-center gap-1.5 px-2 py-3 text-left text-xs font-semibold hover:bg-white/10 focus:bg-white/10">
                 <UsdtNetworkMark network={network}/>
                 <span>{method} <span className="text-slate-400">{network}</span></span>
               </button>)}
