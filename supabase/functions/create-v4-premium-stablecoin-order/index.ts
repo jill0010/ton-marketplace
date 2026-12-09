@@ -87,9 +87,12 @@ Deno.serve(async (req: Request) => {
     const {data:bound,error:bindingError}=await admin.from("v4_premium_stablecoin_routes").select("receiver,token_identifier,enabled,observer_ready").eq("currency",route.currency).eq("network",route.network).maybeSingle();
     if(bindingError||!bound||bound.receiver!==route.receiver||bound.token_identifier!==route.token_identifier||(acceptance?(bound.enabled!==false||bound.observer_ready!==false):(bound.enabled!==true||bound.observer_ready!==true)))return reply({success:false,error:"Payment route unavailable"},503,origin);
     const resumeId=body?.resume_invoice_id;
-    // Controlled legacy invoices may have native-coin transfers. Do not reopen them
-    // for a second payment before the operator resolves the original funds.
-    if(acceptance&&resumeId!==undefined)return reply({success:false,error:"Controlled invoice requires operator reconciliation before another payment"},409,origin);
+    // Resume only the current controlled invoice, never an earlier permit's invoice.
+    if(acceptance&&resumeId!==undefined){
+      const {data:permit,error:permitError}=await admin.from("v4_premium_acceptance_permit").select("invoice_id,buyer_wallet,recipient_username,plan_id,currency,network,authorized_until,consumed_at").eq("singleton",true).maybeSingle();
+      if(permitError||!permit||permit.invoice_id!==resumeId||!permit.consumed_at||Date.parse(permit.authorized_until)<=Date.now()||permit.buyer_wallet!==wallet.wallet_address.toLowerCase()||permit.recipient_username!==username||permit.plan_id!==planId||permit.currency!==route.currency||permit.network!==route.network)
+        return reply({success:false,code:"CONTROLLED_RESUME_DENIED",error:"Controlled invoice is not bound to the current permit"},409,origin);
+    }
     if(resumeId!==undefined&&(route.network!=="TON"||route.currency!=="USDT"||typeof resumeId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(resumeId)))return reply({success:false,error:"Invalid existing invoice"},400,origin);
     const tonWallet=route.network==="TON"?await resolvePremiumUsdtSenderWallet(wallet.wallet_address):null;
     let invoice;
@@ -104,7 +107,14 @@ Deno.serve(async (req: Request) => {
         p_user_id:authData.user.id,p_request_id:requestId,p_buyer_wallet:wallet.wallet_address.toLowerCase(),
         p_plan_id:planId,p_recipient:username,p_currency:route.currency,p_network:route.network,p_receiver:route.receiver,p_acceptance:acceptance,p_token_identifier:route.token_identifier
       });
-      if(error || !data) return reply({success:false,error:"Unable to create invoice or route unavailable"},409,origin);
+      if(error || !data){
+        if(acceptance&&error?.message==="acceptance permit already consumed"){
+          const {data:permit,error:pe}=await admin.from("v4_premium_acceptance_permit").select("invoice_id,buyer_wallet,recipient_username,plan_id,currency,network,authorized_until").eq("singleton",true).maybeSingle();
+          if(!pe&&permit?.invoice_id&&permit.buyer_wallet===wallet.wallet_address.toLowerCase()&&permit.recipient_username===username&&permit.plan_id===planId&&permit.currency===route.currency&&permit.network===route.network&&Date.parse(permit.authorized_until)>Date.now())
+            return reply({success:false,code:"CONTROLLED_INVOICE_EXISTS",error:"A controlled invoice already exists. Check transaction history before any further payment."},409,origin);
+        }
+        return reply({success:false,code:"INVOICE_CREATION_UNCONFIRMED",error:"Unable to confirm invoice creation. Check transaction history before retrying."},409,origin);
+      }
       invoice=Array.isArray(data)?data[0]:data;
     }
     if(!invoice || invoice.receiver!==route.receiver || invoice.currency!==route.currency || invoice.network!==route.network)
