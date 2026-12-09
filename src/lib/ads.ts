@@ -19,6 +19,8 @@ export async function adsCall<T>(body:Record<string,unknown>,admin=false):Promis
    if(reason==="Admin MFA required")throw Error("管理员需要先完成双因素验证。");
    if(reason==="Admin required")throw Error("当前会话没有管理员权限。");
    if(reason==="Image upload not released")throw Error("素材上传尚未开放，请联系管理员。");
+   if(reason==="Official media not enrolled")throw Error("素材未登记或文件与 VPS 筛查输出不一致。");
+   if(reason==="Official link review not cleared")throw Error("推广链接未通过 Web Risk 核查。");
    if(reason==="Media safety review not cleared")throw Error("素材尚未通过安全筛查，未保存。");
    if(reason==="Fresh TON Proof required")throw Error("钱包验证已过期，请重新验证钱包。");
    throw Error("Ads 请求未确认（HTTP "+ctx.status+"）。请先刷新核对状态。");
