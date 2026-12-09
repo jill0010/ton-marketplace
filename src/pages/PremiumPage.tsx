@@ -129,7 +129,7 @@ export function PremiumPage() {
     return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape) }
   }, [networkMenu])
   const [giftPreview, setGiftPreview] = useState(false)
-  const [stableInvoice, setStableInvoice] = useState<{orderId:string; currency:string; network:string; paymentAddress:string; tokenIdentifier:string; controlledAcceptance:boolean; amount:string; expiresAt:string; qrDataUrl:string} | null>(null)
+  const [stableInvoice, setStableInvoice] = useState<{orderId:string; currency:string; network:string; paymentAddress:string; tokenIdentifier:string; controlledAcceptance:boolean; amount:string; expiresAt:string; qrDataUrl:string|null} | null>(null)
   const [stableTxHash, setStableTxHash] = useState("")
   const [stableModalOpen, setStableModalOpen] = useState(false)
   const [walletPrompt, setWalletPrompt] = useState(false)
@@ -974,7 +974,7 @@ export function PremiumPage() {
     try {
       await ensureAnonymousSession()
       const { data, error } = await anonymousSupabase.functions.invoke("create-v4-premium-stablecoin-order", {
-        body: { plan_id: selected.id, recipient_username: normalizedRecipient, currency, network, request_id: stableRequest.current.id, ...(resume?{resume_invoice_id:resume}:{}) }
+        body: { plan_id: selected.id, recipient_username: normalizedRecipient, currency, network, request_id: stableRequest.current.id, ...(network==="TON"?{wallet_payment:"jetton-v1"}:{}), ...(resume?{resume_invoice_id:resume}:{}) }
       })
       if (error) {
         const detail = await checkoutError(error)
@@ -991,7 +991,7 @@ export function PremiumPage() {
       if (data.currency !== currency || data.network !== network || typeof data.orderId !== "string" ||
           typeof data.paymentAddress !== "string" || !/^(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{48}|T[1-9A-HJ-NP-Za-km-z]{33})$/.test(data.paymentAddress) ||
           typeof data.tokenIdentifier !== "string" || !/^(?:0x[0-9a-fA-F]{40}|[A-Za-z0-9_-]{48}|T[1-9A-HJ-NP-Za-km-z]{33})$/.test(data.tokenIdentifier) || typeof data.controlledAcceptance !== "boolean" ||
-          typeof data.qrDataUrl !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.qrDataUrl) || data.qrDataUrl.length > 200000 ||
+          (network==="TON"?data.qrDataUrl!==null:(typeof data.qrDataUrl !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.qrDataUrl) || data.qrDataUrl.length > 200000)) ||
           typeof data.amount !== "string" || !/^\d+\.\d{6}$/.test(data.amount) || Number(data.amount) <= 0 ||
           !Number.isFinite(Date.parse(data.expiresAt)) || Date.parse(data.expiresAt) <= Date.now() ||
           tonConnectUI.wallet?.account.address !== buyer) throw Error("Invalid or expired invoice")
@@ -1178,7 +1178,7 @@ export function PremiumPage() {
         <p className="text-center text-sm text-slate-300">{secondsLeft > 0 ? t("Waiting for payment confirmation", "等待付款确认") : t("Invoice expired. Do not send payment.", "订单已过期，请勿继续付款。")}</p>
         <p className="text-center font-mono text-lg">{Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2,"0")}</p>
         {stableInvoice.network==="TON"&&<p className="text-center text-sm text-sky-300">{tonSubmitted?t("Wallet submitted. Waiting for confirmation.","钱包已提交，等待链上确认。"):t("Check your wallet and order history before any further payment. Do not pay twice.","请检查钱包及订单历史，切勿重复付款。")}</p>}
-        {secondsLeft > 0 && stableInvoice.network!=="TON" && <img src={stableInvoice.qrDataUrl} alt={t("Receiving address QR code", "收款地址二维码")} className="mx-auto h-56 w-56 rounded-lg bg-white p-1" />}
+        {secondsLeft > 0 && stableInvoice.network!=="TON" && stableInvoice.qrDataUrl && <img src={stableInvoice.qrDataUrl} alt={t("Receiving address QR code", "收款地址二维码")} className="mx-auto h-56 w-56 rounded-lg bg-white p-1" />}
         <div className="space-y-2 rounded-xl bg-black/20 p-3">
           <p className="text-sm">{stableInvoice.currency} · {stableInvoice.network}{stableInvoice.currency === "USDT" && stableInvoice.network === "POL" ? " (USDT0)" : stableInvoice.currency === "USDT" && stableInvoice.network === "BSC" ? " (Binance-Peg USDT)" : ""}</p>
           {stableInvoice.controlledAcceptance && <p className="text-xs text-amber-300">{t("Controlled acceptance order — real payment", "受控验收订单 — 真实付款")}</p>}
