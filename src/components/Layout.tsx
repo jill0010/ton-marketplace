@@ -17,6 +17,7 @@ const morphTarget = [
 type LogoPoint = [number, number]
 const logoDuration = 1200
 const logoIntroDuration = 2400
+const logoMorphDuration = 2400
 const logoMotion = "(prefers-reduced-motion: reduce)"
 const logoSequence = [6,4,0,1,2,3,5,7] as const
 let logoIntroPlayed = false
@@ -47,7 +48,7 @@ function interpolateLogoPath(a: LogoPoint[], b: LogoPoint[], t: number) {
 function AnimatedBrand() {
   const id = useId()
   const svg = useRef<SVGSVGElement>(null)
-  const nextHover = useRef(0)
+  const nextAnimation = useRef(0)
   const busy = useRef(false)
   const cleanup = useRef<(() => void) | null>(null)
   const play = useCallback((n: number, duration = logoDuration): boolean => {
@@ -136,12 +137,18 @@ function AnimatedBrand() {
     })
     return ()=>{cancelAnimationFrame(intro);motion.removeEventListener("change",changed);cleanup.current?.()}
   },[play])
-  function playHover() {
-    if(play(logoSequence[nextHover.current])) nextHover.current=(nextHover.current+1)%logoSequence.length
+  function playNext(fromClick = false) {
+    if(window.matchMedia(logoMotion).matches)return
+    // Hover never interrupts an animation. An explicit click advances immediately.
+    if(fromClick && busy.current)cleanup.current?.()
+    const n=logoSequence[nextAnimation.current]
+    if(play(n, n===logoSequence[0]?logoMorphDuration:logoDuration)){
+      nextAnimation.current=(nextAnimation.current+1)%logoSequence.length
+    }
   }
   const partStyle={transformBox:"fill-box",transformOrigin:"center"} as const
   return (
-    <Link to="/" aria-label="FREEGMENT" translate="no" className="inline-flex shrink-0 items-center gap-1.5 text-white no-underline" onPointerEnter={e=>{if(e.pointerType==="mouse")playHover()}}>
+    <Link to="/" aria-label="FREEGMENT" translate="no" className="inline-flex shrink-0 items-center gap-1.5 text-white no-underline" onPointerEnter={e=>{if(e.pointerType==="mouse")playNext()}} onClick={e=>{if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey)playNext(true)}}>
       <svg ref={svg} aria-hidden="true" width="28" height="28" viewBox="0 0 100 100" style={{overflow:"visible",flexShrink:0,transformOrigin:"center"}}>
         <defs>
           <linearGradient id={id+"-shine"} x1="0%" x2="100%" y1="0%" y2="0%"><stop offset="0" stopColor="white" stopOpacity="0"/><stop offset=".5" stopColor="white"/><stop offset="1" stopColor="white" stopOpacity="0"/></linearGradient>
