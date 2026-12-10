@@ -13,6 +13,7 @@ import {verifyNativeAccountProof} from "./v3-testnet-account-proof-roots.mjs";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {inspectChannelPaymentCells} from "./channel-escrow-candidate.mjs";
 import {inspectChannelFundedPostState} from "./channel-payment-proof.mjs";
+import {createFixtureLocatorReader} from "./channel-testnet-fixture-locators.mjs";
 const P=Object.freeze({"runId":"48514785071","jobId":"149041944694","commit":"f03e97326851ed9baf0b9c93c6e5405b2f31f006","networkGlobalId":-3,"vault":"0:1a9a05edf72cff648fc0ff863d5bed7823d6c9bd1a476ebe1c851e35c7044ef2","codeHash":"bf4a8cd49578369835fec2731e8f0c6a36dc34116adcb840f9a9196a6fc3c42e","initialDataHash":"ae15a66878099d695582a4ab6cc938e82188372589d6b5b402e1afc48d6a4de4","order":"48514785071","fundedAt":1796895015,"deadline":1796895303,"buyer":"0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0","seller":"0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu","priceNano":"10000000","reserveNano":"200000000","operatorDepositNano":"200000000","workflowConclusion":"success","independentFinality":false,"settlementCompleted":false});
 const hash=c=>c.hash().toString("hex"),raw=s=>Address.parse(s).toRawString();
 const assert=(x,m)=>{if(!x)throw Error(m)};
@@ -34,16 +35,10 @@ export function reconstructFixture(code){
  const body=beginCell().storeUint(0x43480101,32).storeUint(nonce,128).endCell();
  return {orderId,networkGlobalId:-3,vault:P.vault,buyer:buyer.toRawString(),seller:seller.toRawString(),priceNano:P.priceNano,reserveNano:P.reserveNano,totalNano:"210000000",payUntil:P.deadline,codeHash:P.codeHash,stateInit,bodyHash:hash(body),mayBroadcast:false};
 }
-export async function reviewExistingFixtureState({binary,config}){
+export async function reviewExistingFixtureState({binary,config,historicalLocators}){
  assert(isAbsolute(binary)&&isAbsolute(config),"Absolute pinned Testnet Lite Client/config required");
- let previous=0;
- async function get(path,params){
-  const pause=1200-(Date.now()-previous);if(pause>0)await new Promise(r=>setTimeout(r,pause));previous=Date.now();
-  const url=new URL(path,"https://testnet.toncenter.com");
-  for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
-  const r=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(20000),headers:{accept:"application/json",...(process.env.TONCENTER_TESTNET_API_KEY?{"X-API-Key":process.env.TONCENTER_TESTNET_API_KEY}:{})}});
-  assert(r.ok,"Testnet indexer unavailable: "+r.status);return r.json();
- }
+ const reader=createFixtureLocatorReader({snapshot:historicalLocators});
+ const get=reader.get;
  const receipt=await get("/api/v3/transactions",{account:P.vault,start_utime:P.fundedAt-1,end_utime:P.fundedAt+1,limit:10});
  const rows=receipt.transactions?.filter(t=>t.now===P.fundedAt&&raw(t.account)===P.vault&&t.in_msg?.source&&raw(t.in_msg.source)===raw(P.buyer)&&String(t.in_msg.value)==="210000000");
  assert(rows?.length===1,"Exact fixture receipt missing or ambiguous");
@@ -87,7 +82,7 @@ export async function reviewExistingFixtureState({binary,config}){
  const membership=verifyNativeAccountProof({proof:live.accountProofBytes,accountBoc:live.accountStateBytes,shardBlock:live.shardBlock,account:P.vault,expectedAccountHash:post.postStateHash,expectedCodeHash:P.codeHash,expectedLastTransactionHash:payment.vaultTransactionHash,expectedLastTransactionLt:vault.locator.lt});
  assert(membership.blockToStateRootVerified===true&&membership.shardStateToAccountDictionaryPathVerified===true,"Current account inclusion failed");
  const result={runId:P.runId,networkGlobalId:-3,vault:P.vault,orderId:candidate.orderId,amountNano:payment.amountNano,buyerTransactionHash:payment.buyerTransactionHash,vaultTransactionHash:payment.vaultTransactionHash,messageHash:msg,fundedAt:post.fundedAt,postStateHash:post.postStateHash,masterchainBlock:live.masterchainBlock,buyerMasterchainBlock:buyer.masterchainBlock,vaultMasterchainBlock:vault.masterchainBlock,currentShardBlock:live.shardBlock,authenticatedPayment:true,unchangedFundedStateAtAuthenticatedHead:true,syntheticFixtureOnly:true,maySign:false,mayBroadcast:false,mayMarkPaid:false};
- return {report:{...result,evidenceHash:createHash("sha256").update(JSON.stringify(result)).digest("hex")},candidate};
+ return {report:{...result,evidenceHash:createHash("sha256").update(JSON.stringify(result)).digest("hex")},candidate,historicalLocators:reader.exportSnapshot()};
 }
 export async function reviewExistingFixture(options){
  return (await reviewExistingFixtureState(options)).report;

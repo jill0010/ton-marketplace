@@ -40,8 +40,8 @@ function checkedBundle(bundle,candidate){
  assert(prepared.statementHash===bundle.prepared?.statementHash&&prepared.statementBoc===bundle.prepared?.statementBoc,"Bundle statement mismatch");
  return prepared;
 }
-async function fresh(binary,config){
- const checked=await reviewExistingFixtureState({binary,config});
+async function fresh(binary,config,historicalLocators){
+ const checked=await reviewExistingFixtureState({binary,config,historicalLocators});
  checkFreshFixture(checked.report);
  return checked;
 }
@@ -51,10 +51,10 @@ async function main(){
  assert(approval===APPROVAL,"Explicit single synthetic fixture approval required");
  if(mode==="prepare"){
   assert(args.length===2,"prepare requires binary/config");
-  const {candidate,report}=await fresh(...args);
+  const {candidate,report,historicalLocators}=await fresh(...args);
   const fields={networkGlobalId:-3,vault:candidate.vault,orderId:candidate.orderId,evidenceHash:archived.evidenceHash,outcome:1,costsNano:"0",expiresAt:now()+900};
   validateFixtureFields(fields);
-  emit({fields,prepared:prepareChannelDecision(candidate,fields),codeBoc:candidate.stateInit.code.toBoc().toString("base64"),reviewedHead:report.masterchainBlock,syntheticFixtureOnly:true,mayBroadcast:false});
+  emit({fields,prepared:prepareChannelDecision(candidate,fields),codeBoc:candidate.stateInit.code.toBoc().toString("base64"),reviewedHead:report.masterchainBlock,historicalLocators,syntheticFixtureOnly:true,mayBroadcast:false});
  }else if(mode==="sign"){
   assert(args.length===4&&/^[012]$/.test(args[0]),"sign requires index, binary, config, bundle");
   const [indexText,binary,config,bundlePath]=args,index=Number(indexText);
@@ -62,7 +62,8 @@ async function main(){
   assert(userInfo().username===name,"Run only under the matching Testnet signer service user");
   const bundle=readJson(bundlePath);
   validateFixtureFields(bundle.fields);
-  const {candidate}=await fresh(binary,config);
+  assert(bundle.historicalLocators&&typeof bundle.historicalLocators==="object","Missing historical locators; prepare again");
+  const {candidate}=await fresh(binary,config,bundle.historicalLocators);
   const prepared=checkedBundle(bundle,candidate);
   const cell=Cell.fromBoc(Buffer.from(prepared.statementBoc,"base64"))[0];
   const seedPath="/etc/"+name+"/seed.hex",st=lstatSync(seedPath);
