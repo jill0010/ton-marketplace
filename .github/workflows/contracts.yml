@@ -164,7 +164,7 @@ jobs:
           node --test "$RUNNER_TEMP/v3-attestor/attest.test.mjs"
 
       - name: Test independent channel funding ABI (offline only)
-        run: node --test scripts/channel-escrow-funding.test.mjs scripts/channel-escrow-candidate.test.mjs scripts/channel-delivery-readiness.test.mjs scripts/channel-payment-proof.test.mjs scripts/channel-settlement-assembly.test.mjs scripts/verify-existing-channel-testnet-fixture.test.mjs scripts/channel-testnet-fixture-settlement.test.mjs scripts/channel-testnet-fixture-locators.test.mjs scripts/channel-testnet-fixture-raw-reader.test.mjs scripts/channel-testnet-fixture-receipts.test.mjs scripts/channel-testnet-pilot-payment.test.mjs scripts/channel-testnet-pilot-send.test.mjs
+        run: node --test scripts/channel-escrow-funding.test.mjs scripts/channel-escrow-candidate.test.mjs scripts/channel-delivery-readiness.test.mjs scripts/channel-payment-proof.test.mjs scripts/channel-settlement-assembly.test.mjs scripts/verify-existing-channel-testnet-fixture.test.mjs scripts/channel-testnet-fixture-settlement.test.mjs scripts/channel-testnet-fixture-locators.test.mjs scripts/channel-testnet-fixture-raw-reader.test.mjs scripts/channel-testnet-fixture-receipts.test.mjs scripts/channel-testnet-pilot-payment.test.mjs scripts/channel-testnet-pilot-send.test.mjs scripts/channel-testnet-pilot-delivery-review.test.mjs
 
       - name: Check opcode registry
         run: node scripts/check-opcode-registry.mjs
