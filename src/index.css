@@ -137,3 +137,7 @@ body {
 .telegram-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .telegram-account-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .telegram-account-trigger > svg { opacity: .65; }
+
+/* Compact account controls on a slate navigation bar. */
+.telegram-account-trigger { max-width: 176px; }
+.telegram-account-avatar { background: #40505e; color: #bcc9d3; }

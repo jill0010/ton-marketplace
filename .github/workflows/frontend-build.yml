@@ -240,6 +240,7 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login-profile.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login-profile.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login-avatar.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance-replacement.sql
@@ -265,7 +266,7 @@ jobs:
       - name: Verify Ads validation and Edge Function
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-policy.test.ts
-          deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/pkce.test.ts
+          deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/pkce.test.ts supabase/functions/v4-telegram-login/avatar.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts supabase/functions/v4-ads-finality/index.ts supabase/functions/v4-ads-moderation-worker/index.ts
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-external-policy.test.ts supabase/functions/_shared/v4-ads-image-policy.test.ts supabase/functions/_shared/v4-ads-local-media.test.ts

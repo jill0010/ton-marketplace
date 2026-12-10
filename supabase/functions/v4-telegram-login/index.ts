@@ -1,6 +1,7 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 import {base64url,pkceChallenge} from "./pkce.ts";
+import {fetchOwnAvatar} from "./avatar.ts";
 const origin="https://ton-marketplace-cvj.pages.dev", redirect=origin+"/telegram-login";
 const issuer="https://oauth.telegram.org";
 const jwks=createRemoteJWKSet(new URL(issuer+"/.well-known/jwks.json"),{timeoutDuration:8000});
@@ -31,9 +32,24 @@ Deno.serve(async req=>{
   const body=JSON.parse(raw),scope={p_actor:actor,p_session:session};
   if(body.action==="status"){
    stage="status";
-   const r=await db.from("v4_telegram_identities").select("telegram_id,username,display_name,picture_url,verified_at,expires_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
+   const r=await db.from("v4_telegram_identities").select("telegram_id,username,display_name,picture_url,picture_data,verified_at,expires_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
+  }
+  if(body.action==="refresh-avatar"){
+   stage="avatar";
+   const botToken=Deno.env.get("V4_TELEGRAM_BOT_TOKEN")??"";
+   if(!botToken||botToken.split(":")[0]!==clientId)return fail(503,"AVATAR_BOT_NOT_CONFIGURED");
+   const now=new Date().toISOString(),cutoff=new Date(Date.now()-60000).toISOString();
+   // Atomic per-session cooldown; never accept a Telegram ID from request data.
+   const claim=await db.from("v4_telegram_identities").update({avatar_checked_at:now}).eq("session_id",session).eq("actor",actor).gt("expires_at",now).or("avatar_checked_at.is.null,avatar_checked_at.lt."+cutoff).select("telegram_id,verified_at").maybeSingle();
+   if(claim.error)return fail(503,"AVATAR_CHECK_FAILED");
+   if(!claim.data)return fail(429,"AVATAR_RETRY_LATER");
+   const photo=await fetchOwnAvatar(botToken,clientId,claim.data.telegram_id);
+   if(!photo)return fail(404,"AVATAR_NOT_AVAILABLE");
+   const saved=await db.from("v4_telegram_identities").update({picture_data:photo}).eq("session_id",session).eq("actor",actor).eq("telegram_id",claim.data.telegram_id).eq("verified_at",claim.data.verified_at).gt("expires_at",new Date().toISOString()).select("session_id").maybeSingle();
+   if(saved.error||!saved.data)return fail(409,"AVATAR_SESSION_CHANGED");
+   return reply(200,{success:true,available:true});
   }
   if(body.action==="logout"){
    stage="logout";
@@ -74,6 +90,7 @@ Deno.serve(async req=>{
    if(typeof payload.picture==="string"&&payload.picture.length<=2048){
     try{const u=new URL(payload.picture);if(u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&/^cdn[0-9]*\.telesco\.pe$/.test(u.hostname)&&u.pathname.startsWith("/file/"))picture=u.href}catch{/* optional photo unavailable */}
    }
+   console.info("telegram-login",picture?"PHOTO_CLAIM_ACCEPTED":typeof payload.picture==="string"&&payload.picture?"PHOTO_CLAIM_REJECTED":"PHOTO_CLAIM_MISSING");
    stage="persist";
    const done=await db.rpc("v4_telegram_login_finish_profile",{...scope,p_state:body.state,p_id:id,p_subject:payload.sub,p_username:username,p_name:name,p_picture:picture});
    if(done.error||done.data!==true)throw Error("Login no longer valid");
