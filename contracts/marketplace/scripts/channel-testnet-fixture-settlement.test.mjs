@@ -12,3 +12,14 @@ test("archived payment digest and immutable fixture scope",()=>{
   assert.throws(()=>validateFixtureFields({...fields,...change},1900000000));
  }
 });
+
+// Machine-readable settlement documents must not include native proof progress.
+// This also catches regressions if the shared proof adapter reverts to console.log.
+import {readFileSync} from "node:fs";
+test("native proof progress is on stderr and settlement JSON is on stdout",()=>{
+ const proof=readFileSync(new URL("./v3-testnet-masterchain-proof.mjs",import.meta.url),"utf8");
+ const cli=readFileSync(new URL("./channel-testnet-fixture-settlement.mjs",import.meta.url),"utf8");
+ assert.match(proof,/process\.stderr\.write\("TESTNET authenticated Masterchain segment /);
+ assert.doesNotMatch(proof,/console\.log\(/);
+ assert.match(cli,/function emit\(value\)\{process\.stdout\.write\(JSON\.stringify\(value,null,2\)/);
+});

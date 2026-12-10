@@ -76,7 +76,7 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
    const result=execFileSync(binary,["-C",config,"-i",String(index),"-t",String(deadline),"-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:(deadline+20)*1000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
    assertCompleteProof(result,target);
    const verified=Object.freeze({scope,seqno,networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false});
-   console.log("TESTNET authenticated Masterchain segment "+sourceHeight+" -> "+seqno);
+   process.stderr.write("TESTNET authenticated Masterchain segment "+sourceHeight+" -> "+seqno+"\n");
    if(verifiedAnchors.size>=64)verifiedAnchors.delete(verifiedAnchors.keys().next().value);
    verifiedAnchors.set(cacheKey,verified);
    return {...verified};

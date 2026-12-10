@@ -45,7 +45,7 @@ async function fresh(binary,config,historicalLocators){
  checkFreshFixture(checked.report);
  return checked;
 }
-function emit(value){console.log(JSON.stringify(value,null,2))}
+function emit(value){process.stdout.write(JSON.stringify(value,null,2)+"\n")}
 async function main(){
  const [mode,approval,...args]=process.argv.slice(2);
  assert(approval===APPROVAL,"Explicit single synthetic fixture approval required");
