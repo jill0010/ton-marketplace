@@ -18,7 +18,7 @@ export function reviewDelivery(row,time=now()){
  require(Number.isSafeInteger(observed)&&observed<=time+5&&observed>=time-120,"Bot observation stale");
  return {orderId:ID,networkGlobalId:-3,vault:VAULT,paymentEvidenceHash:PAY,paymentTransactionHash:TX,chatId:row.chat_id,recipientId:row.recipient_id,observation:"recipient_owner",observedAt:row.observed_at,revision:row.revision};
 }
-function readDelivery(){
+export function readDelivery(){
  const cli=process.env.CHANNEL_PILOT_SUPABASE_CLI;
  require(process.env.CHANNEL_PILOT_DB_TRANSPORT==="supabase-cli"&&isAbsolute(cli??""),"Local CLI authorization required");
  const sql="select jsonb_build_object('order_id',d.order_id,'chat_id',d.chat_id,'network_global_id',d.network_global_id,'vault',d.vault,'payment_tx_hash',d.payment_tx_hash,'payment_evidence_hash',d.payment_evidence_hash,'state',d.state,'observation',d.observation,'observed_at',d.observed_at,'revision',d.revision,'username',o.username,'seller_id',o.seller_telegram_id,'recipient_id',o.recipient_telegram_id,'recipient_username',o.recipient_username,'payment_state',i.state) as result from public.v4_offchain_delivery d join public.v4_offchain_orders o on o.id=d.order_id join public.v4_offchain_testnet_payment_intents i on i.order_id=d.order_id and i.vault=d.vault where d.order_id='"+ID+"'::uuid;";

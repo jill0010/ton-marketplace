@@ -71,8 +71,8 @@ export function reconstructPilotCandidate(order,code,key,time=now()){
  }
  return {candidate,quoteCreatedAt,payUntil};
 }
-export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config}){
- const {get}=createFixtureLocatorReader(),reader=createFixtureRawReader();
+export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config,historicalLocators,rawProofSnapshot,acquireLive}){
+ const locators=createFixtureLocatorReader({snapshot:historicalLocators}),{get}=locators,reader=createFixtureRawReader({snapshot:rawProofSnapshot});
  async function lookup(workchain,shard,seqno){
   assert(Number.isSafeInteger(seqno)&&seqno>0,"Invalid block height");
   const j=await get("/api/v2/lookupBlock",{workchain,shard:BigInt.asIntN(64,BigInt("0x"+shard)).toString(),seqno});
@@ -98,7 +98,8 @@ export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config
  const structural=inspectChannelPaymentCells(candidate,b.transactionCell,vault.transactionCell);
  assert(structural.messageHash===messageHash&&b.transaction.now>=quoteCreatedAt&&vault.transaction.now>=quoteCreatedAt,"Wrong funding trace");
  // Fetch fresh only AFTER the historical native verification.
- const live=await fetchCurrentTestnetVaultProof({account:candidate.vault,minMasterchainSeqno:Math.max(b.mcSeqno,vault.mcSeqno),fetcher:reader.fetcher});
+ const options={account:candidate.vault,minMasterchainSeqno:Math.max(b.mcSeqno,vault.mcSeqno)};
+ const live=acquireLive?await acquireLive(options,{historicalLocators:locators.exportSnapshot(),rawProofSnapshot:reader.exportSnapshot()}):await fetchCurrentTestnetVaultProof({...options,fetcher:reader.fetcher});
  const anchor=verifyTestnetMasterchainAnchor({binary,config,...parts(live.masterchainBlock)});
  assert(anchor.masterchainProofVerified===true&&anchor.masterchainBlock===live.masterchainBlock,"Current MC not authenticated");
  assert(verifyRefundShardDescriptor(live.masterchainBytes,live.masterchainBlock,live.shardBlock,candidate.vault).exactDescriptorMatched===true,"Current shard mismatch");
