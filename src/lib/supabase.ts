@@ -17,7 +17,8 @@ export const supabase = createClient(
     auth: {
       autoRefreshToken: true,
       persistSession: true,
-      detectSessionInUrl: true,
+      // Telegram OIDC codes belong to the independent Telegram callback, not Supabase Auth.
+      detectSessionInUrl: typeof window === "undefined" || window.location.pathname !== "/telegram-login",
     },
   }
 )

@@ -13,54 +13,67 @@ Deno.serve(async req=>{
  const reply=(status:number,body:Record<string,unknown>)=>Response.json(body,{status,headers});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(req.method!=="POST")return reply(405,{success:false});
+ let stage="configuration";
+ const fail=(status:number,code:string)=>{console.warn("telegram-login",code);return reply(status,{success:false,code});};
  try{
   const clientId=Deno.env.get("V4_TELEGRAM_CLIENT_ID")??"",clientSecret=Deno.env.get("V4_TELEGRAM_CLIENT_SECRET")??"";
   if(Deno.env.get("V4_TELEGRAM_LOGIN_ENABLED")!=="true"||!/^\d+$/.test(clientId)||!clientSecret)return reply(200,{success:true,available:false});
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret)return reply(503,{success:false});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+  stage="session";
   const token=(req.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
-  if(!token)return reply(401,{success:false});
+  if(!token)return fail(401,"SESSION_REQUIRED");
   const [user,claims]=await Promise.all([db.auth.getUser(token),db.auth.getClaims(token)]);
   const actor=user.data.user?.id,session=claims.data?.claims.session_id;
-  if(user.error||claims.error||!user.data.user?.is_anonymous||!actor||claims.data?.claims.sub!==actor||typeof session!=="string"||!uuid.test(session))return reply(401,{success:false});
+  if(user.error||claims.error||!user.data.user?.is_anonymous||!actor||claims.data?.claims.sub!==actor||typeof session!=="string"||!uuid.test(session))return fail(401,"SESSION_INVALID");
   const raw=await req.text();if(raw.length>8192)return reply(413,{success:false});
   const body=JSON.parse(raw),scope={p_actor:actor,p_session:session};
   if(body.action==="status"){
+   stage="status";
    const r=await db.from("v4_telegram_identities").select("telegram_id,username,display_name,verified_at,expires_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
   if(body.action==="logout"){
+   stage="logout";
    const r=await db.rpc("v4_telegram_login_logout",scope);if(r.error)throw Error("Logout unavailable");
    return reply(200,{success:true,available:true});
   }
   if(body.action==="start"){
+   stage="start";
    const state=random(),verifier=random(),nonce=random();
    const challenge=await pkceChallenge(verifier);
    const r=await db.rpc("v4_telegram_login_start",{...scope,p_state:state,p_verifier:verifier,p_nonce:nonce});
-   if(r.error||r.data!==true)return reply(429,{success:false,error:"Login request unavailable; retry later"});
+   if(r.error)return fail(503,"CHALLENGE_CREATE_FAILED");
+   if(r.data!==true)return fail(429,"CHALLENGE_RATE_LIMIT");
    const target=new URL(issuer+"/auth");target.search=new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",scope:"openid profile",state,nonce,code_challenge:challenge,code_challenge_method:"S256"}).toString();
    return reply(200,{success:true,available:true,url:target.href});
   }
   if(body.action==="finish"){
+   stage="claim";
    if(typeof body.state!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(body.state)||typeof body.code!=="string"||!body.code||body.code.length>4096)return reply(400,{success:false});
    const r=await db.rpc("v4_telegram_login_claim",{...scope,p_state:body.state});
-   if(r.error||!Array.isArray(r.data)||r.data.length!==1)return reply(403,{success:false,error:"Login expired or already used"});
+   if(r.error)return fail(503,"CHALLENGE_READ_FAILED");
+   if(!Array.isArray(r.data)||r.data.length!==1)return fail(403,"CHALLENGE_EXPIRED_OR_USED");
    const challenge=r.data[0];
+   stage="exchange";
    const res=await fetch(issuer+"/token",{method:"POST",redirect:"error",signal:AbortSignal.timeout(12000),headers:{"Content-Type":"application/x-www-form-urlencoded","Authorization":"Basic "+btoa(clientId+":"+clientSecret)},body:new URLSearchParams({grant_type:"authorization_code",code:body.code,redirect_uri:redirect,client_id:clientId,code_verifier:challenge.verifier})});
-   if(!res.ok)throw Error("Token exchange rejected");
+   if(!res.ok)return fail(502,"TELEGRAM_TOKEN_HTTP_"+res.status);
    const data=await res.json();if(typeof data.id_token!=="string"||data.id_token.length>32768)throw Error("Invalid token");
+   stage="signature";
    const {payload}=await jwtVerify(data.id_token,jwks,{issuer,audience:clientId,algorithms:["RS256"],requiredClaims:["sub","iat","exp","nonce"],maxTokenAge:"5m",clockTolerance:10});
-   if(payload.nonce!==challenge.nonce||typeof payload.sub!=="string"||payload.sub.length>128)throw Error("Invalid identity");
+   stage="identity";
+   if(payload.nonce!==challenge.nonce||typeof payload.sub!=="string"||payload.sub.length>128)return fail(403,"IDENTITY_CLAIMS_INVALID");
    const id=typeof payload.id==="number"&&Number.isSafeInteger(payload.id)?String(payload.id):typeof payload.id==="string"?payload.id:"";
-   if(!/^[1-9][0-9]{0,19}$/.test(id))throw Error("Missing Telegram ID");
+   if(!/^[1-9][0-9]{0,19}$/.test(id))return fail(403,"TELEGRAM_ID_MISSING");
    const username=typeof payload.preferred_username==="string"&&/^[A-Za-z0-9_]{1,32}$/.test(payload.preferred_username)?payload.preferred_username:null;
    const name=typeof payload.name==="string"?payload.name.slice(0,200):null;
+   stage="persist";
    const done=await db.rpc("v4_telegram_login_finish",{...scope,p_state:body.state,p_id:id,p_subject:payload.sub,p_username:username,p_name:name});
    if(done.error||done.data!==true)throw Error("Login no longer valid");
    return reply(200,{success:true,available:true});
   }
   return reply(400,{success:false});
- }catch{return reply(400,{success:false,error:"Telegram login could not be confirmed. Start again."})}
+ }catch{return fail(400,"LOGIN_"+stage.toUpperCase()+"_FAILED")}
 });
