@@ -34,8 +34,8 @@ function query(sql){
  return out.trim();
 }
 const jsonArg=x=>"convert_from(decode('"+Buffer.from(JSON.stringify(x)).toString("base64")+"','base64'),'UTF8')::jsonb";
-function context(id){assert(UUID.test(id),"Canonical order UUID required");const s=query("select public.v4_offchain_testnet_payment_context('"+id+"'::uuid);");assert(s,"No private locked order");return JSON.parse(s)}
-function privateFile(path,max){assert(isAbsolute(path),"Absolute local file required");const f=lstatSync(path);assert(f.isFile()&&f.uid===process.getuid()&&(f.mode&0o077)===0&&f.size>0&&f.size<=max,"Private local file required");return readFileSync(path)}
+export function context(id){assert(UUID.test(id),"Canonical order UUID required");const s=query("select public.v4_offchain_testnet_payment_context('"+id+"'::uuid);");assert(s,"No private locked order");return JSON.parse(s)}
+export function privateFile(path,max){assert(isAbsolute(path),"Absolute local file required");const f=lstatSync(path);assert(f.isFile()&&f.uid===process.getuid()&&(f.mode&0o077)===0&&f.size>0&&f.size<=max,"Private local file required");return readFileSync(path)}
 export function reconstructPilotCandidate(order,code,key,time=now()){
  assert(order?.state==="pilot_locked"&&order.networkGlobalId===-3&&order.feeBps===0&&BigInt(order.priceNano)<=1000000000n,"Only locked private Testnet pilot");
  assert(order.id!=="00000000-0000-0000-0000-000b4bb4df2f","Synthetic fixture prohibited");
