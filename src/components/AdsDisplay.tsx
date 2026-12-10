@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useRef,useState,type PropsWithChildren} from "react";
+import {createContext,useContext,useEffect,useRef,useState,type PropsWithChildren,type MouseEvent} from "react";
 import {Link} from "react-router-dom";
 import {AdMedia} from "./AdMedia";
 import {adsCall,type AdContent} from "../lib/ads";
@@ -11,8 +11,8 @@ export function AdsDisplayProvider({children}:PropsWithChildren){
  useEffect(()=>{let active=true;const load=()=>void adsCall<{items:AdContent[]}>({action:"display",language}).then(r=>{if(active)setResult({language,items:r.items})}).catch(()=>{if(active)setResult(null)});load();const timer=window.setInterval(load,60000);return()=>{active=false;clearInterval(timer)}},[language]);
  return <DisplayContext.Provider value={result?.language===language?result.items:[]}>{children}</DisplayContext.Provider>;
 }
-function AdLink({item,label,onClick}:{item:AdContent;label:string;onClick?:()=>void}){
- return item.target_url.startsWith("/")?<Link className="text-sm text-sky-300 hover:underline" to={item.target_url}>{label}</Link>:<a className="text-sm text-sky-300 hover:underline" href={item.target_url} onClick={e=>{if(e.nativeEvent.isTrusted)onClick?.()}} target="_blank" rel="noopener noreferrer sponsored">{label} ↗</a>;
+function AdLink({item,label,onClick}:{item:AdContent;label:string;onClick?:(event:MouseEvent<HTMLAnchorElement>)=>void}){
+ return item.target_url.startsWith("/")?<Link className="text-sm text-sky-300 hover:underline" to={item.target_url}>{label}</Link>:<a className="text-sm text-sky-300 hover:underline" href={item.target_url} onClick={e=>{if(e.nativeEvent.isTrusted)onClick?.(e)}} target="_blank" rel="noopener noreferrer sponsored">{label} ↗</a>;
 }
 function useRotation(items:AdContent[],interval:number,random:boolean,enabled=true){
  const [index,setIndex]=useState(0),[visible,setVisible]=useState(false),[paused,setPaused]=useState(false);
@@ -64,6 +64,7 @@ export function AdSlot({placement}:{placement:string}){
  const receiptRef=useRef<{receipt:string;campaign:string;language:string;wallet:string}|null>(null);
  const [tracking,setTracking]=useState<"idle"|"loading"|"ready"|"unavailable">("idle");
  const [clickNote,setClickNote]=useState("");
+ const clickPending=useRef(false);
  useEffect(()=>{setClickNote("")},[identity,candidate,language,placement]);
  useEffect(()=>{
   receiptRef.current=null;setTracking("idle");
@@ -97,11 +98,26 @@ export function AdSlot({placement}:{placement:string}){
   })();
   return()=>{active=false;if(timer!==undefined)clearTimeout(timer);receiptRef.current=null};
  },[identity,candidate,language,placement,rot.visible,documentVisible,closed]);
- function recordClick(){
+ function recordClick(event:MouseEvent<HTMLAnchorElement>){
+  if(!candidate)return;
+  if(clickPending.current){event.preventDefault();return;}
   const r=receiptRef.current;
-  if(!r||!identity||r.wallet!==identity||r.campaign!==candidate||r.language!==language||!rot.visible||document.hidden){if(candidate)setClickNote(t("No confirmed impression; this click is not billed.","曝光尚未确认，本次点击不计费。"));return;}
-  receiptRef.current=null;setTracking("idle");
-  void adsCall<{accepted:boolean}>({action:"cpc-click",wallet:identity,receipt:r.receipt}).then(x=>setClickNote(x.accepted?t("Click confirmed.","有效点击已确认。"):t("Click not billed.","本次点击未计费。"))).catch(()=>setClickNote(t("Click outcome unconfirmed; check account statistics.","点击结果未确认，请核对广告统计。")));
+  if(!r||!identity||r.wallet!==identity||r.campaign!==candidate||r.language!==language||!rot.visible||document.hidden){setClickNote(t("No confirmed impression; this click is not billed.","曝光尚未确认，本次点击不计费。"));return;}
+  // Capture the verified receipt before navigation. Keep the page active until the
+  // server acknowledges the click or a bounded timeout expires. The destination
+  // is the original link; no automatic second debit request.
+  event.preventDefault();
+  const destination=event.currentTarget.href;
+  clickPending.current=true;receiptRef.current=null;setTracking("idle");
+  setClickNote(t("Confirming click…","正在核验点击…"));
+  void (async()=>{
+   let deadline:number|undefined;
+   try{
+    const x=await Promise.race([adsCall<{accepted:boolean}>({action:"cpc-click",wallet:identity,receipt:r.receipt}),new Promise<never>((_,reject)=>{deadline=window.setTimeout(()=>reject(Error("Click confirmation timeout")),10000)})]);
+    setClickNote(x.accepted?t("Click confirmed.","有效点击已确认。"):t("Click not billed.","本次点击未计费。"));
+   }catch{setClickNote(t("Click outcome unconfirmed; check account statistics.","点击结果未确认，请核对广告统计。"));}
+   finally{if(deadline!==undefined)clearTimeout(deadline);clickPending.current=false;window.location.assign(destination)}
+  })();
  }
  if(!rot.item||closed&&["free","fixed","cpc"].includes(rot.item.kind))return null;
  return <div ref={rot.ref} onMouseEnter={()=>rot.setPaused(true)} onMouseLeave={()=>rot.setPaused(false)} onFocus={()=>rot.setPaused(true)} onBlur={()=>rot.setPaused(false)} className="flex w-full min-w-0 flex-col rounded-xl border border-white/10 bg-[#151923] p-3 min-[1200px]:min-h-36 min-[1600px]:p-4">
