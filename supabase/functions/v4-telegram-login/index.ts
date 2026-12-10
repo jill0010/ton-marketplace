@@ -38,7 +38,7 @@ Deno.serve(async req=>{
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
-  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation"].includes(body.action)){
+  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel"].includes(body.action)){
    stage="offchain";
    // Controlled pilot only. A durable per-account rate limit and persistence
    // must be added before general release. Never accept an actor ID from input.
@@ -49,6 +49,23 @@ Deno.serve(async req=>{
    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
    if(id===null||id<0||!allowed.includes(String(id)))return fail(403,"OFFCHAIN_PILOT_ONLY");
    const binding={p_actor:actor,p_session:session,p_id:String(id),p_verified_at:identity.data.verified_at};
+   if(body.action==="bind-offchain-recipient"){
+    if(typeof body.order_id!=="string"||!uuid.test(body.order_id))return fail(400,"OFFCHAIN_INVALID_ORDER");
+    const rate=await db.rpc("v4_offchain_claim_request",{p_id:String(id)});
+    if(rate.error||rate.data!==true)return fail(429,"OFFCHAIN_RETRY_LATER");
+    const r=await db.rpc("v4_offchain_bind_recipient",{...binding,p_order:body.order_id});
+    if(r.error||r.data!==true)return fail(409,"OFFCHAIN_RECIPIENT_NOT_VERIFIED");
+    return reply(200,{success:true,available:true});
+   }
+   if(body.action==="request-offchain-delivery-cancel"){
+    if(Deno.env.get("V4_OFFCHAIN_DELIVERY_PILOT_ENABLED")!=="true")return fail(503,"OFFCHAIN_NOT_RELEASED");
+    if(typeof body.order_id!=="string"||!uuid.test(body.order_id))return fail(400,"OFFCHAIN_INVALID_ORDER");
+    const r=await db.rpc("v4_offchain_request_delivery_cancel",{...binding,p_order:body.order_id});
+    if(r.error||r.data!==true)return fail(409,"OFFCHAIN_CANCEL_FAILED");
+    const orders=await db.rpc("v4_offchain_order_snapshot",{p_id:String(id)});
+    if(orders.error)return fail(503,"OFFCHAIN_STORAGE_UNAVAILABLE");
+    return reply(200,{success:true,available:true,orders:orders.data,payment_enabled:false});
+   }
    if(body.action==="my-offchain-orders"||body.action==="cancel-offchain-reservation"||body.action==="reserve-offchain-order"){
     if(body.action==="cancel-offchain-reservation"){
      if(typeof body.order_id!=="string"||!uuid.test(body.order_id))return fail(400,"OFFCHAIN_INVALID_ORDER");

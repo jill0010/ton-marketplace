@@ -118,6 +118,21 @@ jobs:
           done
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_wallet_ci -f supabase/tests/v4-scoped-wallet-submission.test.sql
 
+      - name: Test channel recipient, delivery and cancellation ledger (isolated database)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          sudo -u postgres createdb v4_offchain_ci
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_offchain_ci <<'SQL'
+          ALTER ROLE service_role BYPASSRLS;
+          CREATE FUNCTION public.get_current_ton_wallet_identity(uuid) RETURNS TABLE(wallet_address text,network text,proof_expires_at timestamptz) LANGUAGE sql AS $ SELECT NULL::text,NULL::text,NULL::timestamptz WHERE false $;
+          SQL
+          for f in supabase/operations/v4-telegram-login.sql supabase/operations/v4-offchain-channels.sql supabase/operations/v4-offchain-orders.sql supabase/operations/v4-offchain-delivery.sql supabase/operations/v4-offchain-orders.test.sql supabase/operations/v4-offchain-delivery.test.sql; do
+            sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_offchain_ci -f "$f"
+          done
+          deno check --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-telegram-login/index.ts
+          deno test --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/delivery.test.ts
+
       - name: Type-check S09 Supabase signer (no wallet or broadcast)
         working-directory: .
         run: deno check --config supabase/functions/deno.json supabase/functions/v3-mainnet-settlement-sign/index.ts
