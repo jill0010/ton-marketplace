@@ -1,0 +1,25 @@
+name: Channel Escrow Testnet Fixture (Manual One Attempt)
+# Registration only. The real workflow is on feature/v4-unified.
+# No push trigger, checkout, environment, secret, wallet or network transaction.
+on:
+  workflow_dispatch:
+    inputs:
+      approve_testnet_fixture:
+        description: 'Approve one synthetic TESTNET deployment (0.2 TON) and payment (0.21 TON), plus network fees; no real channel or Mainnet.'
+        type: boolean
+        required: true
+        default: false
+      acknowledge_no_retry:
+        description: 'Never rerun after uncertainty; read-only recovery only.'
+        type: boolean
+        required: true
+        default: false
+permissions: {}
+jobs:
+  registration-only:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reject execution from default branch
+        run: |
+          echo 'Select feature/v4-unified in Run workflow. Main is registration-only; no transaction sent.'
+          exit 1
