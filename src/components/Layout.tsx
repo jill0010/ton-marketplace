@@ -19,7 +19,7 @@ const logoDuration = 1200
 const logoIntroDuration = 2400
 const logoMorphDuration = 2400
 const logoMotion = "(prefers-reduced-motion: reduce)"
-const logoSequence = [6,4,0,1,2,3,5,7] as const
+const logoSequence = [6,1,2,3,5,0,7,4] as const
 let logoIntroPlayed = false
 
 function sampleLogoPath(p: SVGPathElement, normalize: boolean): LogoPoint[] {
