@@ -21,6 +21,7 @@ export function Layout() {
           <nav className="flex min-w-0 flex-wrap items-center gap-2">
             <Link to="/premium" className="px-2 py-2 text-sm">Telegram Premium</Link>
             <Link to="/ads" className="px-2 py-2 text-sm">Ads</Link>
+            <Link to="/telegram-login" className="rounded-xl border border-sky-400/25 px-3 py-2.5 text-sm text-sky-300" translate="no">Telegram Login</Link>
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as typeof language)}
@@ -37,7 +38,6 @@ export function Layout() {
               <option value="ar">العربية</option>
             </select>
 
-            <Link to="/telegram-login" className="rounded-xl border border-sky-400/25 px-3 py-2.5 text-sm text-sky-300" translate="no">Telegram Login</Link>
             <div className="flex items-center">
               <ConnectTonButton />
             </div>

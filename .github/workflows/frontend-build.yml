@@ -11,6 +11,8 @@ on:
       - "supabase/functions/_shared/v4-admin-chain-policy*"
       - "supabase/functions/_shared/v4-negotiation-policy*"
       - "supabase/functions/_shared/v4-ads-policy*"
+      - "supabase/functions/v4-telegram-login/**"
+      - "supabase/operations/v4-telegram-login*.sql"
       - "supabase/functions/v4-ads/**"
       - "supabase/functions/v4-ads-finality/**"
       - "contracts/marketplace/scripts/v4-ads-deposit-observer*.mjs"
@@ -234,6 +236,8 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-account-penalties.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-curated-media.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-curated-media.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-telegram-login.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance-replacement.sql
@@ -259,6 +263,7 @@ jobs:
       - name: Verify Ads validation and Edge Function
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-policy.test.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts supabase/functions/v4-ads-finality/index.ts supabase/functions/v4-ads-moderation-worker/index.ts
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-external-policy.test.ts supabase/functions/_shared/v4-ads-image-policy.test.ts supabase/functions/_shared/v4-ads-local-media.test.ts
           node --check contracts/marketplace/scripts/v4-ads-moderation-trigger.mjs
