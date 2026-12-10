@@ -126,6 +126,31 @@ Deno.serve(async req=>{
     if(error)throw Error("Revocation rejected");
     return reply(200,{success:true});
    }
+   if(b.action==="admin-release-readiness"){
+    const [billing,heartbeat,moderation,library,bookings]=await Promise.all([
+     db.rpc("ads_billing_snapshot"),db.rpc("ads_deposit_ready"),
+     db.from("ads_moderation_settings").select("mode,external_enabled,enforce_unsafe_url").eq("id",1).single(),
+     db.from("ads_curated_media").select("id",{count:"exact",head:true}).is("revoked_at",null),
+     db.from("ads_fixed_bookings").select("id",{count:"exact",head:true}).lte("starts_at",new Date().toISOString()).gt("ends_at",new Date().toISOString())
+    ]);
+    if([billing,heartbeat,moderation,library,bookings].some(r=>r.error))throw Error("Release status unavailable");
+    return reply(200,{success:true,release:{
+     publicFixed:fixedPublic&&!fixedAcceptance,
+     publicCpc:!cpcAcceptance&&!fixedAcceptance&&cpcEnabled,
+     publicTransfer:transferPublic&&!transferAcceptance,
+     publicDeposit:!acceptanceMode&&!!depositTreasury&&heartbeat.data===true,
+     fixedAcceptance,cpcAcceptance,transferAcceptance,depositAcceptance:acceptanceMode,
+     fixedDelivery:fixedEnabled,cpcEnvironment:cpcEnabled,depositObserverReady:heartbeat.data===true,
+     depositTreasuryConfigured:!!depositTreasury,viewerKeyReady:viewerSecret.length>=48,
+     billingEnabled:billing.data?.enabled===true,rateAdmin:ratesAdmin,
+     moderationWorkerConfigured:Deno.env.get("V4_ADS_MODERATION_WORKER_ENABLED")==="true",
+     externalReview:moderation.data?.external_enabled===true,unsafeUrlStop:moderation.data?.enforce_unsafe_url===true,
+     moderationMode:moderation.data?.mode??"unknown",curatedMedia:await curatedReady(),
+     activeMedia:library.count??0,unexpiredFixedBookings:bookings.count??0,
+     compensation:Deno.env.get("V4_ADS_FIXED_COMPENSATION_ENABLED")==="true",
+     rawCustomerMedia:false
+    }});
+   }
    if(b.action==="admin-billing-status"){
     if(!ratesAdmin)return reply(200,{success:true,available:false});
     const {data,error}=await db.rpc("ads_billing_snapshot");
