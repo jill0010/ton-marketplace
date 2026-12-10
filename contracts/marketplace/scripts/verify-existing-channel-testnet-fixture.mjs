@@ -34,7 +34,7 @@ export function reconstructFixture(code){
  const body=beginCell().storeUint(0x43480101,32).storeUint(nonce,128).endCell();
  return {orderId,networkGlobalId:-3,vault:P.vault,buyer:buyer.toRawString(),seller:seller.toRawString(),priceNano:P.priceNano,reserveNano:P.reserveNano,totalNano:"210000000",payUntil:P.deadline,codeHash:P.codeHash,stateInit,bodyHash:hash(body),mayBroadcast:false};
 }
-export async function reviewExistingFixture({binary,config}){
+export async function reviewExistingFixtureState({binary,config}){
  assert(isAbsolute(binary)&&isAbsolute(config),"Absolute pinned Testnet Lite Client/config required");
  let previous=0;
  async function get(path,params){
@@ -87,7 +87,10 @@ export async function reviewExistingFixture({binary,config}){
  const membership=verifyNativeAccountProof({proof:live.accountProofBytes,accountBoc:live.accountStateBytes,shardBlock:live.shardBlock,account:P.vault,expectedAccountHash:post.postStateHash,expectedCodeHash:P.codeHash,expectedLastTransactionHash:payment.vaultTransactionHash,expectedLastTransactionLt:vault.locator.lt});
  assert(membership.blockToStateRootVerified===true&&membership.shardStateToAccountDictionaryPathVerified===true,"Current account inclusion failed");
  const result={runId:P.runId,networkGlobalId:-3,vault:P.vault,orderId:candidate.orderId,amountNano:payment.amountNano,buyerTransactionHash:payment.buyerTransactionHash,vaultTransactionHash:payment.vaultTransactionHash,messageHash:msg,fundedAt:post.fundedAt,postStateHash:post.postStateHash,masterchainBlock:live.masterchainBlock,buyerMasterchainBlock:buyer.masterchainBlock,vaultMasterchainBlock:vault.masterchainBlock,currentShardBlock:live.shardBlock,authenticatedPayment:true,unchangedFundedStateAtAuthenticatedHead:true,syntheticFixtureOnly:true,maySign:false,mayBroadcast:false,mayMarkPaid:false};
- return {...result,evidenceHash:createHash("sha256").update(JSON.stringify(result)).digest("hex")};
+ return {report:{...result,evidenceHash:createHash("sha256").update(JSON.stringify(result)).digest("hex")},candidate};
+}
+export async function reviewExistingFixture(options){
+ return (await reviewExistingFixtureState(options)).report;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const [binary,config]=process.argv.slice(2);
