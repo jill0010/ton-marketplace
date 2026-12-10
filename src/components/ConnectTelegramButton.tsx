@@ -44,18 +44,32 @@ export function ConnectTelegramButton(){
   const width=480,height=640,left=Math.max(0,window.screenX+(window.outerWidth-width)/2),top=Math.max(0,window.screenY+(window.outerHeight-height)/2);
   const popup=window.open("about:blank","_blank",`popup,width=${width},height=${height},left=${Math.round(left)},top=${Math.round(top)}`);
   if(!popup){setBusy(false);setError(t("Popup blocked. Open the login page below.","弹窗被浏览器拦截，请使用下方备用登录入口。"));return}
-  let active=true,state="",checking=false,timer:number|undefined,channel:BroadcastChannel|undefined;
+  let active=true,state="",checking=false,timer:number|undefined,channel:BroadcastChannel|undefined,closedSince:number|undefined;
   function cleanup(){
    if(!active)return;active=false;
    if(timer!==undefined)window.clearInterval(timer);
-   window.removeEventListener("message",onMessage);window.removeEventListener("focus",check);
+   window.removeEventListener("message",onMessage);window.removeEventListener("focus",onFocus);
+   document.removeEventListener("pointerdown",onOutside);document.removeEventListener("keydown",onKey);
    channel?.close();popupCleanup.current=null;
    try{if(!popup?.closed)popup?.close()}catch{/* isolated window */}
   }
-  async function check(){
+  function cancel(){
+   if(!active)return;
+   cleanup();setBusy(false);setError("");
+  }
+  function onOutside(e:PointerEvent){
+   if(e.target instanceof Node&&!root.current?.contains(e.target))cancel();
+  }
+  function onKey(e:KeyboardEvent){if(e.key==="Escape")cancel()}
+  function onFocus(){void check()}
+  async function check(cancelIfClosed=false){
    if(!active||!state||checking)return;checking=true;
-   try{const verified=await readExistingTelegramIdentity();if(active&&verified){cleanup();++generation.current;setIdentity(verified);setBusy(false);notifyTelegramIdentityChanged()}}
-   catch{/* retry on next tick or message */}
+   try{
+    const verified=await readExistingTelegramIdentity();
+    if(active&&verified){cleanup();++generation.current;setIdentity(verified);setBusy(false);notifyTelegramIdentityChanged()}
+    else if(active&&cancelIfClosed&&popup?.closed&&document.hasFocus())cancel();
+   }
+   catch{if(active&&cancelIfClosed&&popup?.closed&&document.hasFocus())cancel()}
    finally{checking=false}
   }
   function receive(value:unknown){
@@ -64,13 +78,14 @@ export function ConnectTelegramButton(){
    if(v.type!=="telegram-popup-result"||v.state!==state)return;
    // A message is a notification, never proof of identity.
    if(v.success===true)void check();
-   else{cleanup();setBusy(false);setError(t("Login not completed. Try again.","登录未完成，请重试。"))}
+   else cancel();
   }
   function onMessage(e:MessageEvent){if(e.origin===window.location.origin&&e.source===popup)receive(e.data)}
   popupCleanup.current=cleanup;
   try{popup.document.title="Telegram Authorization";popup.document.body.textContent=t("Opening Telegram authorization…","正在打开 Telegram 官方授权…")}catch{/* browser-controlled window */}
   window.addEventListener("message",onMessage);
-  window.addEventListener("focus",check);
+  window.addEventListener("focus",onFocus);
+  document.addEventListener("pointerdown",onOutside);document.addEventListener("keydown",onKey);
   try{channel=new BroadcastChannel(telegramPopupChannel);channel.onmessage=e=>receive(e.data)}catch{/* status polling remains available */}
   void (async()=>{
    try{
@@ -79,14 +94,14 @@ export function ConnectTelegramButton(){
     markTelegramPopup(popup,state);
     popup.location.replace(target.href);
     const deadline=Date.now()+5*60*1000;
-    let closedChecks=0;
     timer=window.setInterval(()=>{
-     if(Date.now()>=deadline){cleanup();setBusy(false);setError(t("Login expired. Try again.","登录超时，请重试。"));return}
-     // COOP can sever the window reference; do not treat closed as definitive
-     // cancellation before the authorization challenge expires.
-     if(popup.closed)closedChecks++;else closedChecks=0;
-     if(!popup.closed||closedChecks%3===1)void check();
-    },2000);
+     const now=Date.now();
+     if(now>=deadline){cancel();return}
+     // COOP may sever a live popup reference. Wait until the marketplace
+     // regains focus, and allow a short grace period for the server callback.
+     if(popup.closed&&document.hasFocus())closedSince??=now;else closedSince=undefined;
+     void check(closedSince!==undefined&&now-closedSince>=1500);
+    },1000);
    }catch{if(active){cleanup();setBusy(false);setError(t("Unable to open Telegram authorization. Use the login page below.","无法打开 Telegram 授权，请使用下方备用登录入口。"))}}
   })();
  }
@@ -97,10 +112,10 @@ export function ConnectTelegramButton(){
   catch{setError(t("Logout not confirmed. Retry.","退出登录未确认，请重试。"))}
   finally{setBusy(false)}
  }
- if(!identity)return <div className="relative">
+ if(!identity)return <div className="relative" ref={root}>
   <button type="button" disabled={busy} className={telegramConnect} onClick={connect} translate="no"><TelegramConnectIcon/><span>{busy?"Connecting…":"Connect Telegram"}</span></button>
-  {(busy||error)&&<div className="absolute right-0 z-50 mt-2 w-64 space-y-2 rounded-lg border border-white/10 bg-[#2d3948] p-3 text-sm" role="status">
-   {busy?<><p>{t("Complete authorization in the Telegram window.","请在 Telegram 弹窗内完成授权。")}</p><button type="button" className="text-sky-300" onClick={()=>{popupCleanup.current?.();setBusy(false);setError("")}}>{t("Cancel","取消")}</button></>:<><p className="text-amber-200">{error}</p><Link to="/telegram-login" className="text-sky-300">{t("Open login page","打开备用登录页面")}</Link></>}
+  {!busy&&error&&<div className="absolute right-0 z-50 mt-2 w-64 space-y-2 rounded-lg border border-white/10 bg-[#2d3948] p-3 text-sm" role="status">
+   <p className="text-amber-200">{error}</p><Link to="/telegram-login" className="text-sky-300">{t("Open login page","打开备用登录页面")}</Link>
   </div>}
  </div>;
  const label=identity.display_name?.trim()||(identity.username?"@"+identity.username:"Telegram");
