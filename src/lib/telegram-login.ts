@@ -45,7 +45,7 @@ export function finishTelegramPopup(state:string,success:boolean){
  const message={type:"telegram-popup-result",state,success};
  try{if(window.opener&&!window.opener.closed)window.opener.postMessage(message,window.location.origin)}catch{/* opener may be isolated */}
  try{const channel=new BroadcastChannel(telegramPopupChannel);channel.postMessage(message);channel.close()}catch{/* parent can refresh status */}
- if(success){window.close()}
+ try{window.close()}catch{/* browsers can restrict scripted close */}
 }
 export async function beginTelegramAuthorization():Promise<URL>{
  const r=await call({action:"start"});
@@ -53,4 +53,17 @@ export async function beginTelegramAuthorization():Promise<URL>{
  const u=new URL(r.url);
  if(u.origin!=="https://oauth.telegram.org"||u.pathname!=="/auth"||!/^[A-Za-z0-9_-]{43}$/.test(u.searchParams.get("state")??""))throw new LoginFailure("INVALID_AUTHORIZATION_URL");
  return u;
+}
+
+export async function completeTelegramPopupCallback(expectedState:string,params:URLSearchParams):Promise<void>{
+ const code=params.get("code"),state=params.get("state");
+ // Remove the one-time authorization code from the visible URL before exchange.
+ window.history.replaceState(window.history.state,"",window.location.pathname);
+ let success=false;
+ try{
+  if(params.has("error")||!code||state!==expectedState)return;
+  const result=await call({action:"finish",code,state},true);
+  success=result.success===true&&result.available===true;
+ }catch{/* fail closed; the parent independently verifies the session */}
+ finally{finishTelegramPopup(expectedState,success)}
 }
