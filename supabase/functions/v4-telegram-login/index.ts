@@ -2,6 +2,7 @@ import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 import {base64url,pkceChallenge} from "./pkce.ts";
 import {fetchOwnAvatar} from "./avatar.ts";
+import {telegramPhotoUrl} from "./photo-url.ts";
 const origin="https://ton-marketplace-cvj.pages.dev", redirect=origin+"/telegram-login";
 const issuer="https://oauth.telegram.org";
 const jwks=createRemoteJWKSet(new URL(issuer+"/.well-known/jwks.json"),{timeoutDuration:8000});
@@ -45,7 +46,7 @@ Deno.serve(async req=>{
    const claim=await db.from("v4_telegram_identities").update({avatar_checked_at:now}).eq("session_id",session).eq("actor",actor).gt("expires_at",now).or("avatar_checked_at.is.null,avatar_checked_at.lt."+cutoff).select("telegram_id,verified_at").maybeSingle();
    if(claim.error)return fail(503,"AVATAR_CHECK_FAILED");
    if(!claim.data)return fail(429,"AVATAR_RETRY_LATER");
-   const photo=await fetchOwnAvatar(botToken,clientId,claim.data.telegram_id);
+   const photo=await fetchOwnAvatar(botToken,clientId,claim.data.telegram_id,fetch,code=>console.warn("telegram-login",code));
    if(!photo)return fail(404,"AVATAR_NOT_AVAILABLE");
    const saved=await db.from("v4_telegram_identities").update({picture_data:photo}).eq("session_id",session).eq("actor",actor).eq("telegram_id",claim.data.telegram_id).eq("verified_at",claim.data.verified_at).gt("expires_at",new Date().toISOString()).select("session_id").maybeSingle();
    if(saved.error||!saved.data)return fail(409,"AVATAR_SESSION_CHANGED");
@@ -85,12 +86,10 @@ Deno.serve(async req=>{
    if(!/^[1-9][0-9]{0,19}$/.test(id))return fail(403,"TELEGRAM_ID_MISSING");
    const username=typeof payload.preferred_username==="string"&&/^[A-Za-z0-9_]{1,32}$/.test(payload.preferred_username)?payload.preferred_username:null;
    const name=typeof payload.name==="string"?payload.name.slice(0,200):null;
-   let picture:string|null=null;
-   // Only use the optional photo claim in a cryptographically verified ID token.
-   if(typeof payload.picture==="string"&&payload.picture.length<=2048){
-    try{const u=new URL(payload.picture);if(u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&/^cdn[0-9]*\.telesco\.pe$/.test(u.hostname)&&u.pathname.startsWith("/file/"))picture=u.href}catch{/* optional photo unavailable */}
-   }
-   console.info("telegram-login",picture?"PHOTO_CLAIM_ACCEPTED":typeof payload.picture==="string"&&payload.picture?"PHOTO_CLAIM_REJECTED":"PHOTO_CLAIM_MISSING");
+   const picture=telegramPhotoUrl(payload.picture);
+   let photoType="missing";
+   if(typeof payload.picture==="string"&&payload.picture){try{const u=new URL(payload.picture);photoType=u.hostname==="t.me"?"tme":u.hostname.endsWith(".telesco.pe")?"telesco":u.hostname.endsWith(".telegram-cdn.org")?"telegram_cdn":"other_host"}catch{photoType="invalid_url"}}
+   console.info("telegram-login",picture?"PHOTO_CLAIM_ACCEPTED":"PHOTO_CLAIM_"+photoType.toUpperCase());
    stage="persist";
    const done=await db.rpc("v4_telegram_login_finish_profile",{...scope,p_state:body.state,p_id:id,p_subject:payload.sub,p_username:username,p_name:name,p_picture:picture});
    if(done.error||done.data!==true)throw Error("Login no longer valid");

@@ -10,7 +10,7 @@ function TelegramAvatar({identity}:{identity:Identity}){
  const source=identity.picture_data||identity.picture_url||"";
  useEffect(()=>{setFailed(false)},[source]);
  let safe=source.length<=87407&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(source);
- if(!safe)try{const u=new URL(source);safe=u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&/^cdn[0-9]*\.telesco\.pe$/.test(u.hostname)&&u.pathname.startsWith("/file/")}catch{/* no photo */}
+ if(!safe)try{const u=new URL(source);safe=u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&((/^cdn[0-9]*\.(?:telesco\.pe|telegram-cdn\.org)$/.test(u.hostname)&&u.pathname.startsWith("/file/"))||(u.hostname==="t.me"&&/^\/i\/userpic\/[0-9]{1,4}\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)$/i.test(u.pathname)&&!u.search))&&!u.hash&&source.length<=2048}catch{/* no photo */}
  return <span className="telegram-account-avatar" aria-hidden="true">{safe&&!failed?<img src={source} alt="" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="12" cy="8" r="4"/><path d="M4 22v-2a8 8 0 0 1 16 0v2Z"/></svg>}</span>;
 }
 export function ConnectTelegramButton(){
