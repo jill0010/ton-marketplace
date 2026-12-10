@@ -1,0 +1,113 @@
+name: Channel Escrow Testnet Fixture (Manual One Attempt)
+on:
+  workflow_dispatch:
+    inputs:
+      approve_testnet_fixture:
+        description: 'Approve one synthetic TESTNET deployment (0.2 TON) and payment (0.21 TON), plus network fees; no real channel or Mainnet.'
+        type: boolean
+        required: true
+        default: false
+      acknowledge_no_retry:
+        description: 'Never rerun after uncertainty; read-only recovery only.'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: channel-testnet-fixture
+  cancel-in-progress: false
+jobs:
+  fixture:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feature/v4-unified' && github.run_attempt == 1 && inputs.approve_testnet_fixture == true && inputs.acknowledge_no_retry == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: testnet
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    env:
+      CHANNEL_FIXTURE_BUYER: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+      CHANNEL_FIXTURE_SELLER: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+      CHANNEL_FIXTURE_TREASURY: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+      CHANNEL_FIXTURE_NETWORK: '-3'
+      CHANNEL_FIXTURE_APPROVED: 'true'
+      CHANNEL_FIXTURE_RUN_ATTEMPT: ${{ github.run_attempt }}
+      CHANNEL_FIXTURE_NONCE: ${{ github.run_id }}
+      TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked Node dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+      - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Build and test reviewed contract before using wallet
+        run: |
+          set -euo pipefail
+          acton build
+          acton test --backtrace full
+      - name: Pin synthetic order, compiled hashes, and empty Testnet account
+        run: |
+          set -euo pipefail
+          export CHANNEL_FIXTURE_DEADLINE="$(( $(date +%s) + 300 ))"
+          echo "CHANNEL_FIXTURE_DEADLINE=$CHANNEL_FIXTURE_DEADLINE" >> "$GITHUB_ENV"
+          acton script scripts/channel-testnet-fixture.tolk > "$RUNNER_TEMP/channel-fixture.log" 2>&1
+          node scripts/channel-testnet-fixture-preflight.mjs describe "$RUNNER_TEMP/channel-fixture.log" | tee "$RUNNER_TEMP/channel-fixture.json"
+          node scripts/channel-testnet-fixture-preflight.mjs before "$RUNNER_TEMP/channel-fixture.log"
+          echo "CHANNEL_FIXTURE_PINNED_VAULT=$(node -p "JSON.parse(require('fs').readFileSync(process.env.RUNNER_TEMP+'/channel-fixture.json')).vault")" >> "$GITHUB_ENV"
+      - name: Deploy once and pay once on Testnet only
+        env:
+          SELLER_MNEMONIC: ${{ secrets.TESTNET_SELLER_MNEMONIC }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_REF" = 'refs/heads/feature/v4-unified'
+          test -n "$SELLER_MNEMONIC"
+          test ! -e wallets.toml
+          umask 077
+          cat > wallets.toml <<'WALLETS'
+          [wallets.treasury]
+          kind = "v5r1"
+          workchain = 0
+          mnemonic-scheme = "bip39"
+          keys = { mnemonic-env = "SELLER_MNEMONIC" }
+          WALLETS
+          trap 'rm -f wallets.toml' EXIT
+          export CHANNEL_FIXTURE_DESCRIBE_ONLY=false
+          node scripts/channel-testnet-fixture-preflight.mjs before "$RUNNER_TEMP/channel-fixture.log"
+          export CHANNEL_FIXTURE_STEP=1
+          if ! acton script scripts/channel-testnet-fixture.tolk --net testnet > "$RUNNER_TEMP/channel-deploy.log" 2>&1; then
+            echo '::error::Deployment uncertain. STOP. Never rerun; inspect pinned vault read-only.'
+            exit 1
+          fi
+          grep -Fq 'CHANNEL_FIXTURE_DEPLOY_SUBMITTED: true' "$RUNNER_TEMP/channel-deploy.log"
+          verified=false
+          for attempt in 1 2 3 4 5 6; do
+            if node scripts/channel-testnet-fixture-preflight.mjs deployed "$RUNNER_TEMP/channel-fixture.log"; then verified=true; break; fi
+            sleep 3
+          done
+          test "$verified" = true || { echo '::error::Deployment not verified; no payment sent.'; exit 1; }
+          export CHANNEL_FIXTURE_STEP=2
+          if ! acton script scripts/channel-testnet-fixture.tolk --net testnet > "$RUNNER_TEMP/channel-payment.log" 2>&1; then
+            echo '::error::Payment uncertain. STOP. Never resend; read-only recovery only.'
+            exit 1
+          fi
+          grep -Fq 'CHANNEL_FIXTURE_PAYMENT_OBSERVED: true' "$RUNNER_TEMP/channel-payment.log"
+      - name: Observe funded contract without wallet access
+        run: |
+          set -euo pipefail
+          export CHANNEL_FIXTURE_DESCRIBE_ONLY=false CHANNEL_FIXTURE_STEP=3
+          acton script scripts/channel-testnet-fixture.tolk --net testnet
+          node scripts/channel-testnet-fixture-preflight.mjs funded "$RUNNER_TEMP/channel-fixture.log"
+          echo 'Testnet funding observed; independent proof and settlement remain pending.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve public fixture identity, no credentials
+        if: always()
+        run: |
+          rm -f wallets.toml
+          if [ -f "$RUNNER_TEMP/channel-fixture.json" ]; then cat "$RUNNER_TEMP/channel-fixture.json" >> "$GITHUB_STEP_SUMMARY"; fi
+          echo 'No real channel, no Mainnet, no settlement. Never rerun an uncertain payment.' >> "$GITHUB_STEP_SUMMARY"

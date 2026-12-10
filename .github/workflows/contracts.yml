@@ -198,6 +198,19 @@ jobs:
       - name: Build
         run: acton build
 
+      - name: Compile and derive synthetic channel fixture offline
+        env:
+          CHANNEL_FIXTURE_BUYER: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          CHANNEL_FIXTURE_SELLER: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          CHANNEL_FIXTURE_TREASURY: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+          CHANNEL_FIXTURE_NONCE: '123456789'
+          CHANNEL_FIXTURE_DEADLINE: '1893456000'
+        run: |
+          set -euo pipefail
+          acton script scripts/channel-testnet-fixture.tolk > "$RUNNER_TEMP/channel-fixture-offline.log" 2>&1
+          node scripts/channel-testnet-fixture-preflight.mjs describe "$RUNNER_TEMP/channel-fixture-offline.log"
+          grep -Fq 'CHANNEL_FIXTURE_VAULT:' "$RUNNER_TEMP/channel-fixture-offline.log"
+
       - name: Type-check S09 scoped payment finality gateway (no database writes)
         working-directory: .
         run: deno check --config supabase/functions/deno.json supabase/functions/v3-mainnet-payment-finality/index.ts
