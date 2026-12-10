@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import {anonymousSupabase,ensureAnonymousSession} from "../lib/supabase";
 import {useLanguage} from "../lib/useLanguage";
+import {telegramConnect,TelegramConnectIcon} from "../components/FragmentConnectStyle";
 type Identity={telegram_id:string;username:string|null;display_name:string|null;expires_at:string};
 type Result={success:boolean;available:boolean;identity?:Identity|null;url?:string};
 async function call(body:Record<string,unknown>):Promise<Result>{
@@ -27,7 +28,7 @@ export function TelegramLoginPage(){
  <h1 className="text-2xl font-semibold" translate="no">Telegram Login</h1>
  <p className="text-sm text-zinc-400">{t("Telegram identity is separate from TON wallet authorization. No Telegram passwords or verification codes are collected by the marketplace.","Telegram 身份独立于 TON 钱包授权。商城不收集 Telegram 密码或验证码。")}</p>
  {error&&<p role="alert" className="text-amber-300">{error}</p>}
- {busy?<p role="status">{t("Checking…","正在核验…")}</p>:!available?<p>{t("Telegram login is not released yet.","Telegram 登录暂未开放。")}</p>:identity?<><p className="font-medium">{identity.display_name??identity.username??"Telegram"}</p>{identity.username&&<p>@{identity.username}</p>}<p className="text-sm text-zinc-400">Telegram ID: {identity.telegram_id}</p><button className="rounded border px-3 py-2" onClick={()=>void logout()}>{t("Log out of Telegram","退出 Telegram 登录")}</button></>:<button className="rounded bg-sky-800 px-4 py-2" onClick={()=>void start()} translate="no">Telegram Login</button>}
+ {busy?<p role="status">{t("Checking…","正在核验…")}</p>:!available?<p>{t("Telegram login is not released yet.","Telegram 登录暂未开放。")}</p>:identity?<><p className="font-medium">{identity.display_name??identity.username??"Telegram"}</p>{identity.username&&<p>@{identity.username}</p>}<p className="text-sm text-zinc-400">Telegram ID: {identity.telegram_id}</p><button className="rounded border px-3 py-2" onClick={()=>void logout()}>{t("Log out of Telegram","退出 Telegram 登录")}</button></>:<button type="button" className={telegramConnect} onClick={()=>void start()} translate="no"><TelegramConnectIcon/><span>Connect Telegram</span></button>}
  <Link className="block text-sky-300" to="/">{t("Back to marketplace","返回商城")}</Link>
  </main>
 }
