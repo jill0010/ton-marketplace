@@ -62,25 +62,54 @@ export function AdSlot({placement}:{placement:string}){
 
  useEffect(()=>{const sync=()=>setDocumentVisible(!document.hidden);document.addEventListener("visibilitychange",sync);return()=>document.removeEventListener("visibilitychange",sync)},[]);
  const receiptRef=useRef<{receipt:string;campaign:string;language:string;wallet:string}|null>(null);
+ const [tracking,setTracking]=useState<"idle"|"loading"|"ready"|"unavailable">("idle");
+ const [clickNote,setClickNote]=useState("");
+ useEffect(()=>{setClickNote("")},[identity,candidate,language,placement]);
  useEffect(()=>{
-  receiptRef.current=null;
+  receiptRef.current=null;setTracking("idle");
   if(!identity||!candidate||!rot.visible||!documentVisible||closed)return;
+  const wallet=identity,campaign=candidate;
   let active=true,timer:number|undefined;
-  void adsCall<{receipt:string|null}>({action:"cpc-view-start",wallet:identity,id:candidate,language,placement}).then(r=>{
-   if(!active||!r.receipt)return;
-   const receipt=r.receipt;
-   timer=window.setTimeout(()=>{if(!active||document.hidden)return;void adsCall<{accepted:boolean}>({action:"cpc-view-visible",wallet:identity,receipt}).then(x=>{if(active&&x.accepted&&!document.hidden)receiptRef.current={receipt,campaign:candidate,language,wallet:identity}}).catch(()=>{})},1200);
-  }).catch(()=>{});
+  const pause=(ms:number)=>new Promise<void>(resolve=>{timer=window.setTimeout(resolve,ms)});
+  async function bounded<T>(request:Promise<T>):Promise<T>{
+   let deadline:number|undefined;
+   try{return await Promise.race([request,new Promise<never>((_,reject)=>{deadline=window.setTimeout(()=>reject(Error("CPC request timeout")),10000)})]);}
+   finally{if(deadline!==undefined)clearTimeout(deadline)}
+  }
+  const eligible=()=>active&&!document.hidden;
+  setTracking("loading");
+  void (async()=>{
+   for(let attempt=0;attempt<3&&eligible();attempt++){
+    try{
+     const r=await bounded(adsCall<{receipt:string|null}>({action:"cpc-view-start",wallet,id:campaign,language,placement}));
+     if(!eligible())return;
+     if(!r.receipt){setTracking("unavailable");return;}
+     // Confirm only after the card remains visible; retry idempotently on transient rejection.
+     await pause(1800);
+     if(!eligible())return;
+     const x=await bounded(adsCall<{accepted:boolean}>({action:"cpc-view-visible",wallet,receipt:r.receipt}));
+     if(!eligible())return;
+     if(x.accepted){receiptRef.current={receipt:r.receipt,campaign,language,wallet};setTracking("ready");return;}
+    }catch{/* bounded retry while this same card remains visible */}
+    if(eligible()&&attempt<2)await pause(1500);
+   }
+   if(eligible())setTracking("unavailable");
+  })();
   return()=>{active=false;if(timer!==undefined)clearTimeout(timer);receiptRef.current=null};
  },[identity,candidate,language,placement,rot.visible,documentVisible,closed]);
- function recordClick(){const r=receiptRef.current;if(!r||!identity||r.wallet!==identity||r.campaign!==candidate||r.language!==language||!rot.visible||document.hidden)return;receiptRef.current=null;void adsCall({action:"cpc-click",wallet:identity,receipt:r.receipt}).catch(()=>{});}
+ function recordClick(){
+  const r=receiptRef.current;
+  if(!r||!identity||r.wallet!==identity||r.campaign!==candidate||r.language!==language||!rot.visible||document.hidden){if(candidate)setClickNote(t("No confirmed impression; this click is not billed.","曝光尚未确认，本次点击不计费。"));return;}
+  receiptRef.current=null;setTracking("idle");
+  void adsCall<{accepted:boolean}>({action:"cpc-click",wallet:identity,receipt:r.receipt}).then(x=>setClickNote(x.accepted?t("Click confirmed.","有效点击已确认。"):t("Click not billed.","本次点击未计费。"))).catch(()=>setClickNote(t("Click outcome unconfirmed; check account statistics.","点击结果未确认，请核对广告统计。")));
+ }
  if(!rot.item||closed&&["free","fixed","cpc"].includes(rot.item.kind))return null;
  return <div ref={rot.ref} onMouseEnter={()=>rot.setPaused(true)} onMouseLeave={()=>rot.setPaused(false)} onFocus={()=>rot.setPaused(true)} onBlur={()=>rot.setPaused(false)} className="flex w-full min-w-0 flex-col rounded-xl border border-white/10 bg-[#151923] p-3 min-[1200px]:min-h-36 min-[1600px]:p-4">
  <div className="flex items-center justify-between gap-2"><span className="text-[10px] uppercase tracking-wide text-zinc-400">{["free","fixed","cpc"].includes(rot.item.kind)?adsText(language,"sponsored"):adsText(language,"official")}</span>{["free","fixed","cpc"].includes(rot.item.kind)&&<button className="px-2 text-zinc-400" aria-label={adsText(language,"options")} aria-expanded={menuItem===rot.item.id} onClick={()=>{setMenuItem(menuItem===rot.item.id?null:rot.item.id);setAboutItem(null)}}>⋯</button>}</div>
  {menuItem===rot.item.id&&["free","fixed","cpc"].includes(rot.item.kind)&&<div className="space-y-2 rounded border border-white/10 p-2 text-xs"><button className="block underline" onClick={()=>setAboutItem(aboutItem===rot.item.id?null:rot.item.id)}>{adsText(language,"about")}</button>{aboutItem===rot.item.id&&<p className="break-all">{t("Shown based on the selected interface language and placement. Destination: ","按所选界面语言和广告位展示。目标地址：")}{rot.item.target_url}</p>}{["fixed","cpc"].includes(rot.item.kind)&&<button className="block underline" onClick={()=>void reportAd(rot.item.campaign_id??rot.item.id)}>{adsText(language,"report")}</button>}<button className="block underline" onClick={()=>{setClosed(true);setMenuItem(null);try{sessionStorage.setItem("ads-hide-"+placement,"1")}catch{/* session only */}}}>{adsText(language,"hide")}</button></div>}
  {reportMessage&&<p role="status" className="text-xs text-zinc-400">{reportMessage}</p>}
  {rot.item.image_png&&<AdMedia value={rot.item.image_png} className="mt-2 max-h-56"/>}
- <p className="mt-2 break-words text-sm font-semibold [overflow-wrap:anywhere] min-[1600px]:text-base">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400 [overflow-wrap:anywhere] min-[1600px]:text-sm">{rot.item.description}</p><div className="mt-auto pt-3"><AdLink item={rot.item} label={t("Learn more","了解更多")} onClick={recordClick}/></div>
+ <p className="mt-2 break-words text-sm font-semibold [overflow-wrap:anywhere] min-[1600px]:text-base">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400 [overflow-wrap:anywhere] min-[1600px]:text-sm">{rot.item.description}</p><div className="mt-auto pt-3"><AdLink item={rot.item} label={t("Learn more","了解更多")} onClick={recordClick}/>{candidate&&identity&&<p role="status" className="mt-1 text-[10px] text-zinc-400">{clickNote||(tracking==="ready"?t("Impression confirmed","有效曝光已确认"):tracking==="loading"?t("Confirming impression…","正在确认曝光…"):tracking==="unavailable"?t("Not eligible for billing","当前不满足计费条件"):"")}</p>}</div>
  </div>;
 }
 export function AdRail({side}:{side:"L"|"R"}){return <aside className="sticky top-[var(--market-header-offset,76px)] max-h-[calc(100dvh-var(--market-header-offset,76px)-16px)] w-full min-w-0 self-start space-y-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]">{[1,2,3].map(n=><AdSlot key={n} placement={side+n}/>)}</aside>}
