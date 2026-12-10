@@ -1,0 +1,20 @@
+{
+  "runId": "48514785071",
+  "jobId": "149041944694",
+  "commit": "f03e97326851ed9baf0b9c93c6e5405b2f31f006",
+  "networkGlobalId": -3,
+  "vault": "0:1a9a05edf72cff648fc0ff863d5bed7823d6c9bd1a476ebe1c851e35c7044ef2",
+  "codeHash": "bf4a8cd49578369835fec2731e8f0c6a36dc34116adcb840f9a9196a6fc3c42e",
+  "initialDataHash": "ae15a66878099d695582a4ab6cc938e82188372589d6b5b402e1afc48d6a4de4",
+  "order": "48514785071",
+  "fundedAt": 1796895015,
+  "deadline": 1796895303,
+  "buyer": "0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0",
+  "seller": "0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu",
+  "priceNano": "10000000",
+  "reserveNano": "200000000",
+  "operatorDepositNano": "200000000",
+  "workflowConclusion": "success",
+  "independentFinality": false,
+  "settlementCompleted": false
+}
