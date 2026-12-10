@@ -1,0 +1,16 @@
+{
+  "source": "operator-provided VPS output",
+  "commit": "baaebf925d3cdab0adf93f888ed121ca98c5103d",
+  "runId": "48514785071",
+  "networkGlobalId": -3,
+  "vault": "0:1a9a05edf72cff648fc0ff863d5bed7823d6c9bd1a476ebe1c851e35c7044ef2",
+  "orderId": "00000000-0000-0000-0000-000b4bb4df2f",
+  "statementHash": "dbca247eff24218b01939c8b5be2fe351b1e89f790057ba0f9bc882fac659adb",
+  "expiresAt": 1796905624,
+  "quorumVerified": true,
+  "dispatchObserved": true,
+  "recipientReceiptsVerified": false,
+  "submissionLockExists": true,
+  "syntheticFixtureOnly": true,
+  "mayBroadcast": false
+}
