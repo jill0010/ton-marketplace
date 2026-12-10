@@ -1,10 +1,11 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
+import {base64url,pkceChallenge} from "./pkce.ts";
 const origin="https://ton-marketplace-cvj.pages.dev", redirect=origin+"/telegram-login";
 const issuer="https://oauth.telegram.org";
 const jwks=createRemoteJWKSet(new URL(issuer+"/.well-known/jwks.json"),{timeoutDuration:8000});
 const random=()=>base64url(crypto.getRandomValues(new Uint8Array(32)));
-function base64url(bytes:Uint8Array){return btoa(String.fromCharCode(...bytes)).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"")}
+
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 Deno.serve(async req=>{
  if(req.headers.get("origin")!==origin)return new Response("Forbidden",{status:403});
@@ -36,7 +37,7 @@ Deno.serve(async req=>{
   }
   if(body.action==="start"){
    const state=random(),verifier=random(),nonce=random();
-   const challenge=base64url(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier))));
+   const challenge=await pkceChallenge(verifier);
    const r=await db.rpc("v4_telegram_login_start",{...scope,p_state:state,p_verifier:verifier,p_nonce:nonce});
    if(r.error||r.data!==true)return reply(429,{success:false,error:"Login request unavailable; retry later"});
    const target=new URL(issuer+"/auth");target.search=new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",scope:"openid profile",state,nonce,code_challenge:challenge,code_challenge_method:"S256"}).toString();
