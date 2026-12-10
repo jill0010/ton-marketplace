@@ -43,7 +43,7 @@ function query(sql){
  if(process.env.CHANNEL_PILOT_DB_TRANSPORT==="supabase-cli"){
   const cli=process.env.CHANNEL_PILOT_SUPABASE_CLI;
   assert(typeof cli==="string"&&isAbsolute(cli)&&lstatSync(cli).isFile(),"Absolute Supabase CLI path required");
-  assert(/^select public\\.v4_offchain_(?:testnet_payment_context|prepare_testnet_payment|admit_testnet_payment)\\(/.test(sql)&&sql.endsWith(";"),"Unexpected pilot query");
+  assert(["testnet_payment_context","prepare_testnet_payment","admit_testnet_payment"].some(name=>sql.startsWith("select public.v4_offchain_"+name+"("))&&sql.endsWith(";"),"Unexpected pilot query");
   // Management API read-only role cannot execute owner-only RPCs. Use normal
   // owner-authorized query mode only for the existing fixed pilot RPCs.
   let out;
