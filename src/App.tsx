@@ -9,6 +9,10 @@ import { LanguageProvider } from "./lib/language"
 import { VerifiedTonWalletProvider } from "./hooks/useVerifiedTonWallet"
 
 const FragmentCatalogPage = lazy(() => import("./pages/FragmentCatalogPage").then((module) => ({ default: module.FragmentCatalogPage })))
+const OffchainMarketPage=lazy(()=>import("./pages/OffchainMarketPage").then(m=>({default:m.OffchainMarketPage})))
+const OffchainRecipientPage=lazy(()=>import("./pages/OffchainRecipientPage").then(m=>({default:m.OffchainRecipientPage})))
+const OffchainOrdersPage=lazy(()=>import("./pages/OffchainOrdersPage").then(m=>({default:m.OffchainOrdersPage})))
+const OffchainAssetsPage=lazy(()=>import("./pages/OffchainAssetsPage").then(m=>({default:m.OffchainAssetsPage})))
 const TelegramLoginPage=lazy(()=>import("./pages/TelegramLoginPage").then(m=>({default:m.TelegramLoginPage})))
 const AdsPage=lazy(()=>import("./pages/AdsPage").then(m=>({default:m.AdsPage})))
 const AdsAdminPage=lazy(()=>import("./pages/AdsAdminPage").then(m=>({default:m.AdsAdminPage})))
@@ -72,6 +76,11 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/telegram-login" element={<RouteErrorBoundary><TelegramLoginPage/></RouteErrorBoundary>}/>
                 <Route path="/ads" element={<RouteErrorBoundary><AdsPage /></RouteErrorBoundary>} />
+                <Route path="/offchain" element={<RouteErrorBoundary><OffchainAssetsPage/></RouteErrorBoundary>}/>
+                <Route path="/channels" element={<RouteErrorBoundary><OffchainMarketPage/></RouteErrorBoundary>}/>
+                <Route path="/channels/recipient/:orderId" element={<RouteErrorBoundary><OffchainRecipientPage/></RouteErrorBoundary>}/>
+                <Route path="/channels/orders" element={<RouteErrorBoundary><OffchainOrdersPage/></RouteErrorBoundary>}/>
+                <Route path="/channels/:chatId" element={<RouteErrorBoundary><OffchainMarketPage key="detail"/></RouteErrorBoundary>}/>
                 <Route path="/assets" element={<RouteErrorBoundary><AssetsPage /></RouteErrorBoundary>} />
                 <Route path="/profile" element={<RouteErrorBoundary><MyProfilePage /></RouteErrorBoundary>} />
                 <Route path="/my-bids" element={<RouteErrorBoundary><MyBidsPage /></RouteErrorBoundary>} />

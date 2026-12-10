@@ -154,6 +154,8 @@ export function ConnectTelegramButton(){
    <TelegramAvatar key={identity.telegram_id} identity={identity}/><span className="telegram-account-label" title={label} translate="no">{label}</span><svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 fill-none stroke-current transition-transform ${open?"rotate-180":""}`} aria-hidden="true" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 7 6 6 6-6"/></svg>
   </button>
   {open&&<div id="telegram-account-menu" className="absolute right-0 z-50 mt-2 w-56 rounded-lg border border-white/10 bg-[#2d3948] p-1.5 shadow-xl">
+   <Link to="/offchain" onClick={()=>setOpen(false)} className="block rounded px-3 py-3 text-sm text-white hover:bg-white/10">{t("Off-chain Assets","未上链资产")}</Link>
+   <Link to="/channels/orders" onClick={()=>setOpen(false)} className="block rounded px-3 py-3 text-sm text-white hover:bg-white/10">{t("Channel orders","频道订单")}</Link>
    <Link to="/telegram-login" onClick={()=>setOpen(false)} className="block rounded px-3 py-3 text-sm text-white hover:bg-white/10">{t("Telegram profile","Telegram 个人资料")}</Link>
    <button type="button" disabled={busy} onClick={()=>void logout()} className="w-full rounded px-3 py-3 text-left text-sm text-white hover:bg-white/10 disabled:opacity-60">{t("Log out of Telegram","退出 Telegram 登录")}</button>
    {error&&<p role="alert" className="px-3 py-2 text-xs text-red-200">{error}</p>}

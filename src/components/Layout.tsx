@@ -184,11 +184,14 @@ function MarketLayout() {
   return (
     <div className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
       <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#212930]">
-        <div className="mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-2">
+        <div className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-2 min-[1100px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
           <AnimatedBrand />
 
-          <nav className="flex min-w-0 flex-wrap items-center gap-2">
-            {adsAvailable&&<Link to="/ads" className="px-2 py-2 text-sm">Ads</Link>}
+          <nav aria-label="Marketplace services" className="col-span-2 row-start-2 flex items-center justify-center gap-4 min-[1100px]:col-span-1 min-[1100px]:col-start-2 min-[1100px]:row-start-1">
+            <Link to="/premium" className={`whitespace-nowrap px-2 py-1 text-sm font-medium hover:text-sky-300 ${pathname.startsWith("/premium")?"text-sky-300":""}`}>Premium</Link>
+            <Link to="/ads" className={`whitespace-nowrap px-2 py-1 text-sm font-medium hover:text-sky-300 ${pathname==="/ads"?"text-sky-300":""}`}>Ads</Link>
+          </nav>
+          <nav aria-label="Account and language" className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-2 min-[1100px]:col-start-3">
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as typeof language)}
