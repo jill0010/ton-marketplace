@@ -3,7 +3,7 @@ import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 import {base64url,pkceChallenge} from "./pkce.ts";
 import {fetchOwnAvatar} from "./avatar.ts";
 import {telegramPhotoUrl} from "./photo-url.ts";
-import {parseChannels,safeTelegramId,telegramRead,checkChannel} from "./offchain-channel.ts";
+import {parseChannels,safeTelegramId,telegramRead,checkChannel,priceToNano} from "./offchain-channel.ts";
 const origin="https://ton-marketplace-cvj.pages.dev", redirect=origin+"/telegram-login";
 const issuer="https://oauth.telegram.org";
 const jwks=createRemoteJWKSet(new URL(issuer+"/.well-known/jwks.json"),{timeoutDuration:8000});
@@ -38,7 +38,7 @@ Deno.serve(async req=>{
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
-  if(body.action==="verify-offchain-channels"){
+  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel"].includes(body.action)){
    stage="offchain";
    // Controlled pilot only. A durable per-account rate limit and persistence
    // must be added before general release. Never accept an actor ID from input.
@@ -48,8 +48,32 @@ Deno.serve(async req=>{
    const id=safeTelegramId(identity.data.telegram_id);
    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
    if(id===null||id<0||!allowed.includes(String(id)))return fail(403,"OFFCHAIN_PILOT_ONLY");
+   const binding={p_actor:actor,p_session:session,p_id:String(id),p_verified_at:identity.data.verified_at};
+   if(body.action==="my-offchain-channels"){
+    const r=await db.rpc("v4_offchain_snapshot",{p_id:String(id)});
+    if(r.error)return fail(503,"OFFCHAIN_STORAGE_UNAVAILABLE");
+    return reply(200,{success:true,available:true,assets:r.data});
+   }
+   if(body.action==="delist-offchain-channel"){
+    if(typeof body.chat_id!=="string"||!/^-[1-9][0-9]{0,19}$/.test(body.chat_id))return fail(400,"OFFCHAIN_INVALID_CHANNELS");
+    const r=await db.rpc("v4_offchain_delist",{...binding,p_chat:body.chat_id});
+    if(r.error)return fail(409,"OFFCHAIN_DELIST_FAILED");
+    return reply(200,{success:true,available:true,assets:r.data});
+   }
    const names=parseChannels(body.channels);
    if(!names)return fail(400,"OFFCHAIN_INVALID_CHANNELS");
+   const listing=body.action==="list-offchain-channels";
+   const saving=listing||body.action==="save-offchain-channels";
+   const prices=new Map<string,string>();
+   if(listing){
+    if(Deno.env.get("V4_OFFCHAIN_CHANNEL_LISTING_ENABLED")!=="true")return fail(503,"OFFCHAIN_LISTING_NOT_RELEASED");
+    if(typeof body.wallet!=="string"||!/^0:[0-9a-f]{64}$/.test(body.wallet))return fail(403,"OFFCHAIN_WALLET_REQUIRED");
+    if(!body.prices||typeof body.prices!=="object"||Array.isArray(body.prices))return fail(400,"OFFCHAIN_INVALID_PRICE");
+    for(const name of names){const price=priceToNano(body.prices[name]);if(!price)return fail(400,"OFFCHAIN_INVALID_PRICE");prices.set(name,price)}
+   }
+   const rate=await db.rpc("v4_offchain_claim_request",{p_id:String(id)});
+   if(rate.error)return fail(503,"OFFCHAIN_STORAGE_UNAVAILABLE");
+   if(rate.data!==true)return fail(429,"OFFCHAIN_RETRY_LATER");
    const botToken=Deno.env.get("V4_TELEGRAM_BOT_TOKEN")??"";
    if(!/^\d+:[A-Za-z0-9_-]+$/.test(botToken)||botToken.split(":")[0]!==clientId)return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
    const bot=await telegramRead(botToken,"getMe",{});
@@ -61,6 +85,13 @@ Deno.serve(async req=>{
    }
    const current=await db.from("v4_telegram_identities").select("telegram_id").eq("session_id",session).eq("actor",actor).eq("telegram_id",identity.data.telegram_id).eq("verified_at",identity.data.verified_at).gt("expires_at",new Date().toISOString()).maybeSingle();
    if(current.error||!current.data)return fail(409,"TELEGRAM_LOGIN_CHANGED");
+   if(saving){
+    if(results.some(r=>r.status!=="verified"||!r.chat_id))return reply(200,{success:true,available:true,bot_username:bot.username,channels:results,saved:false});
+    const rows=results.map(r=>({chat_id:r.chat_id,username:r.username,title:r.title??"",price_nano:listing?prices.get(r.username):null}));
+    const saved=await db.rpc("v4_offchain_save",{...binding,p_rows:rows,p_wallet:listing?body.wallet:null});
+    if(saved.error)return fail(409,"OFFCHAIN_SAVE_FAILED");
+    return reply(200,{success:true,available:true,bot_username:bot.username,channels:results,assets:saved.data,saved:true});
+   }
    return reply(200,{success:true,available:true,bot_username:bot.username,channels:results});
   }
   if(body.action==="refresh-avatar"){

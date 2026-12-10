@@ -39,3 +39,21 @@ export async function checkChannel(username:string,actorId:number,botId:number,r
  // This is a point-in-time observation, never listing or settlement authority.
  return {username,status:"verified",chat_id:String(id),title:typeof chat.title==="string"?chat.title.slice(0,255):undefined};
 }
+
+export function priceToNano(input:unknown):string|null{
+ if(typeof input!=="string"||!/^\d{1,9}(?:\.\d{1,9})?$/.test(input))return null;
+ const [whole,fraction=""]=input.split(".");
+ const value=BigInt(whole)*1000000000n+BigInt(fraction.padEnd(9,"0"));
+ return value>0n&&value<=999999999999999999n?value.toString():null;
+}
+export async function observeChannel(chatId:number,username:string,sellerId:number,botId:number,read:(method:"getChat"|"getChatMember",body:Record<string,unknown>)=>Promise<TelegramResult|null>){
+ const chat=await read("getChat",{chat_id:chatId});
+ if(!chat||safeTelegramId(chat.id)!==chatId||chat.type!=="channel")return "unavailable";
+ if(typeof chat.username!=="string"||chat.username.toLowerCase()!==username)return "username_changed";
+ const bot=await read("getChatMember",{chat_id:chatId,user_id:botId});
+ if(!bot)return "unavailable";
+ if(bot.status!=="administrator")return "bot_required";
+ const seller=await read("getChatMember",{chat_id:chatId,user_id:sellerId});
+ if(!seller)return "unavailable";
+ return seller.status==="creator"?"verified":"not_owner";
+}

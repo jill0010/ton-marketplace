@@ -485,3 +485,7 @@ verify_jwt = false
 # Dedicated scoped token checked by worker; disabled unless explicit server release.
 [functions.v4-ads-moderation-worker]
 verify_jwt = false
+
+# Independent off-chain read-only ownership observer token is checked inside handler.
+[functions.v4-offchain-observer]
+verify_jwt = false
