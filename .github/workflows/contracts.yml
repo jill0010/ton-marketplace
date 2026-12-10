@@ -468,6 +468,14 @@ jobs:
           cat manifest-1.txt
           { echo '## Unified V4 Mainnet candidate (offline; NO_GO)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120803'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Compile channel fixture settlement sender without wallet access
+        run: |
+          set -euo pipefail
+          if acton script scripts/channel-testnet-fixture-submit.tolk --net testnet > "$RUNNER_TEMP/channel-fixture-submit-compile.log" 2>&1; then
+            echo "Unapproved sender unexpectedly succeeded"; exit 1
+          fi
+          cat "$RUNNER_TEMP/channel-fixture-submit-compile.log"
+          grep -Eq 'throw 851|exit code: 851|exit code 851|exit_code: 851|Exit code: 851' "$RUNNER_TEMP/channel-fixture-submit-compile.log"
       - name: Compile pinned unified V4 Mainnet deployment without wallet access
         if: github.ref == 'refs/heads/feature/v4-unified'
         env:

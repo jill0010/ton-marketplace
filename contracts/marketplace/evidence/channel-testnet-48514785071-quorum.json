@@ -1,0 +1,24 @@
+{
+  "source": "operator-provided VPS output",
+  "commit": "0d81280f10cee5832ba58a4916d1f238585f768a",
+  "runId": "48514785071",
+  "networkGlobalId": -3,
+  "vault": "0:1a9a05edf72cff648fc0ff863d5bed7823d6c9bd1a476ebe1c851e35c7044ef2",
+  "orderId": "00000000-0000-0000-0000-000b4bb4df2f",
+  "masterchainBlock": "(-1,8000000000000000,103396346):1FEABA4C74EF5E28411AF95BDBD70B16947BDAE12E87551DE51113EFCF44C596:8077B6C37A3B06024A9389C112F28CE92C37BEE0C96A8AC7FF00FB0F3407431A",
+  "signers": [
+    0,
+    1,
+    2
+  ],
+  "statementHash": "aef32efd4e98946e0eda1c2e7e8369354238f82633fde65ac64c59f7e0f292df",
+  "quorumVerified": true,
+  "expiresAt": 1796904049,
+  "remainingValiditySecondsAtReview": 898,
+  "sellerPayoutNano": "10000000",
+  "buyerReserveRefundNano": "200000000",
+  "syntheticFixtureOnly": true,
+  "mayBroadcast": false,
+  "settlementSubmitted": false,
+  "recipientReceiptsVerified": false
+}
