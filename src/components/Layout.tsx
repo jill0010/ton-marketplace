@@ -16,8 +16,8 @@ function MarketLayout() {
 
   return (
     <div className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
-      <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#0b0d12]">
-        <div className="mx-auto flex max-w-6xl min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-2">
+      <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#212930]">
+        <div className="mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-2">
           <Link to="/" className="inline-flex items-center" aria-label="NFT MARKET">
             <img src="/fragment-wordmark.svg" alt="FRAGMENT" className="h-8 w-auto max-w-[190px]" />
             <span className="sr-only">NFT MARKET</span>
