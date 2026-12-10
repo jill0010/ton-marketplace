@@ -111,7 +111,7 @@ export function ConnectTonButton() {
         aria-haspopup={walletAddress ? "menu" : undefined}
         aria-expanded={walletAddress ? menuOpen : undefined}
         aria-label={walletAddress ? t("Wallet menu: ", "钱包菜单：") + shortAddress : t("Connect TON wallet", "连接 TON 钱包")}
-        className={walletAddress ? connectedWallet + (menuOpen ? " !bg-[#424f5f]" : "") : tonConnect}
+        className={walletAddress ? connectedWallet : tonConnect}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 fill-none stroke-current" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3.5 5.2h17L12 20.3 3.5 5.2Z" />

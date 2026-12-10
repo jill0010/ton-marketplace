@@ -2,7 +2,7 @@ import { Link, Outlet, useLocation } from "react-router-dom"
 import { useEffect, useRef } from "react"
 import { AdsDisplayProvider, AdRail, OfficialNotice, useAdsDisplayAvailable } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
-import { telegramConnect, TelegramConnectIcon } from "./FragmentConnectStyle"
+import { ConnectTelegramButton } from "./ConnectTelegramButton"
 import { useLanguage } from "../lib/useLanguage"
 
 export function Layout() { return <AdsDisplayProvider><MarketLayout /></AdsDisplayProvider> }
@@ -40,10 +40,7 @@ function MarketLayout() {
               <option value="zh-TW">繁體中文</option>
               <option value="ar">العربية</option>
             </select>
-            <Link to="/telegram-login" className={telegramConnect} translate="no">
-              <TelegramConnectIcon />
-              <span>Connect Telegram</span>
-            </Link>
+            <ConnectTelegramButton />
 
             <div className="flex items-center">
               <ConnectTonButton />

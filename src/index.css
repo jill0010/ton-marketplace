@@ -82,3 +82,35 @@ body {
 .wallet-connect-shape [data-tc-connect-button="true"] {
   border-radius: 10px !important;
 }
+
+/* Explicit, unlayered rules: keep hover independent of Tailwind's hover media variant. */
+.fragment-connect-telegram,
+.fragment-connect-wallet {
+  background-color: #2a343e;
+  cursor: pointer;
+}
+.fragment-connect-ton {
+  background-color: #4689d4;
+  cursor: pointer;
+}
+.fragment-connect-telegram:hover,
+.fragment-connect-wallet:hover,
+.fragment-connect-wallet[aria-expanded="true"],
+.fragment-connect-telegram[aria-expanded="true"] {
+  background-color: #424f5f;
+}
+.fragment-connect-ton:hover:not(:disabled) {
+  background-color: #5598e5;
+}
+.fragment-connect-telegram:active,
+.fragment-connect-wallet:active {
+  background-color: #4b596a;
+}
+.fragment-connect-ton:active:not(:disabled) {
+  background-color: #397bc5;
+}
+.fragment-connect-telegram:disabled,
+.fragment-connect-ton:disabled,
+.fragment-connect-wallet:disabled {
+  cursor: not-allowed;
+}

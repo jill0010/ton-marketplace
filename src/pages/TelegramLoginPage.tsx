@@ -1,29 +1,8 @@
 import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
-import {anonymousSupabase,ensureAnonymousSession} from "../lib/supabase";
+import {call,LoginFailure,failureCode,notifyTelegramIdentityChanged,telegramIdentityChanged,type Identity} from "../lib/telegram-login";
 import {useLanguage} from "../lib/useLanguage";
 import {telegramConnect,TelegramConnectIcon} from "../components/FragmentConnectStyle";
-type Identity={telegram_id:string;username:string|null;display_name:string|null;expires_at:string};
-type Result={success:boolean;available:boolean;identity?:Identity|null;url?:string};
-class LoginFailure extends Error {}
-async function call(body:Record<string,unknown>):Promise<Result>{
- // The callback must use the same existing anonymous browser session; never
- // create a new actor while consuming a one-time Telegram authorization code.
- const session=body.action==="finish"||body.action==="logout"
-  ?(await anonymousSupabase.auth.getSession()).data.session:await ensureAnonymousSession();
- if(!session?.user.is_anonymous)throw new LoginFailure("SESSION_REQUIRED");
- const {data,error}=await anonymousSupabase.functions.invoke("v4-telegram-login",{
-  body,headers:{Authorization:"Bearer "+session.access_token}
- });
- if(error||data?.success!==true){
-  let code=typeof data?.code==="string"?data.code:"";
-  const ctx=(error as {context?:unknown}|null)?.context;
-  if(ctx instanceof Response){try{const payload=await ctx.clone().json();if(typeof payload?.code==="string")code=payload.code}catch{/* response unavailable */}}
-  throw new LoginFailure(/^[A-Z0-9_]{1,80}$/.test(code)?code:ctx instanceof Response?"HTTP_"+ctx.status:"NETWORK_OR_SESSION");
- }
- return data as Result;
-}
-function failureCode(e:unknown){return e instanceof LoginFailure?e.message:"NETWORK_OR_SESSION"}
 export function TelegramLoginPage(){
  const {t}=useLanguage();
  const [identity,setIdentity]=useState<Identity|null>(null),[available,setAvailable]=useState(false),[busy,setBusy]=useState(true),[error,setError]=useState("");
@@ -35,10 +14,11 @@ export function TelegramLoginPage(){
   if(started.current)return;started.current=true;
   const q=new URLSearchParams(window.location.search),code=q.get("code"),state=q.get("state"),denied=q.has("error");
   if(code||state||denied)window.history.replaceState(window.history.state,"",window.location.pathname);
-  void (async()=>{try{if(code&&state&&!denied){const r=await call({action:"finish",code,state});if(!r.available)throw new LoginFailure("LOGIN_DISABLED");}else if(denied||code||state)setError(t("Login cancelled or incomplete.","登录取消或回调不完整。"));await loadStatus()}catch(e){showFailure(t("Telegram login could not be confirmed.","Telegram 登录未确认。"),e);try{await loadStatus()}catch{/* fail closed */}}finally{setBusy(false)}})();
+  void (async()=>{try{if(code&&state&&!denied){const r=await call({action:"finish",code,state});if(!r.available)throw new LoginFailure("LOGIN_DISABLED");}else if(denied||code||state)setError(t("Login cancelled or incomplete.","登录取消或回调不完整。"));await loadStatus()}catch(e){showFailure(t("Telegram login could not be confirmed.","Telegram 登录未确认。"),e);try{await loadStatus()}catch{/* fail closed */}}finally{setBusy(false);notifyTelegramIdentityChanged()}})();
  },[]);
+ useEffect(()=>{const refresh=()=>{void loadStatus().catch(()=>{setIdentity(null);setAvailable(false)})};window.addEventListener(telegramIdentityChanged,refresh);return()=>window.removeEventListener(telegramIdentityChanged,refresh)},[]);
  async function start(){setBusy(true);setError("");try{const r=await call({action:"start"});if(!r.available||!r.url)throw Error("Login unavailable");const u=new URL(r.url);if(u.origin!=="https://oauth.telegram.org"||u.pathname!=="/auth")throw Error("Invalid redirect");window.location.assign(u.href)}catch(e){showFailure(t("Unable to start Telegram login.","无法启动 Telegram 登录。"),e);setBusy(false)}}
- async function logout(){setBusy(true);setError("");try{await call({action:"logout"});await load()}catch(e){showFailure(t("Logout not confirmed.","退出登录未确认。"),e)}finally{setBusy(false)}}
+ async function logout(){setBusy(true);setError("");try{await call({action:"logout"});await load();notifyTelegramIdentityChanged()}catch(e){showFailure(t("Logout not confirmed.","退出登录未确认。"),e)}finally{setBusy(false)}}
  return <main className="mx-auto max-w-xl space-y-4 rounded-xl border border-white/10 p-6">
  <h1 className="text-2xl font-semibold" translate="no">Telegram Login</h1>
  <p className="text-sm text-zinc-400">{t("Telegram identity is separate from TON wallet authorization. No Telegram passwords or verification codes are collected by the marketplace.","Telegram 身份独立于 TON 钱包授权。商城不收集 Telegram 密码或验证码。")}</p>
