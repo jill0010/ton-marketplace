@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Link,useLocation} from "react-router-dom";
 import {anonymousSupabase} from "../lib/supabase";
-import {call,notifyTelegramIdentityChanged,readExistingTelegramIdentity,telegramIdentityChanged,beginTelegramAuthorization,markTelegramPopup,telegramPopupChannel,type Identity} from "../lib/telegram-login";
+import {call,notifyTelegramIdentityChanged,readExistingTelegramIdentity,telegramIdentityChanged,beginTelegramAuthorization,markTelegramPopup,telegramPopupChannel,failureCode,type Identity} from "../lib/telegram-login";
 import {useLanguage} from "../lib/useLanguage";
 import {telegramConnect,TelegramConnectIcon} from "./FragmentConnectStyle";
 
@@ -37,6 +37,7 @@ export function ConnectTelegramButton(){
  useEffect(()=>{if(!identity){setOpen(false);return}const ms=Date.parse(identity.expires_at)-Date.now();const timer=window.setTimeout(()=>{++generation.current;setIdentity(null)},Math.max(0,ms));return()=>window.clearTimeout(timer)},[identity]);
  useEffect(()=>{setOpen(false);setError("")},[pathname]);
  useEffect(()=>{if(!open)return;const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!root.current?.contains(e.target))setOpen(false)};const key=(e:KeyboardEvent)=>{if(e.key==="Escape")setOpen(false)};document.addEventListener("pointerdown",outside);document.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",key)}},[open]);
+ useEffect(()=>{if(identity||busy||!error)return;const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&!root.current?.contains(e.target))setError("")};const key=(e:KeyboardEvent)=>{if(e.key==="Escape")setError("")};document.addEventListener("pointerdown",outside);document.addEventListener("keydown",key);return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",key)}},[identity,busy,error]);
  function connect(){
   if(busy||popupCleanup.current)return;
   setBusy(true);setError("");
@@ -87,9 +88,25 @@ export function ConnectTelegramButton(){
   window.addEventListener("focus",onFocus);
   document.addEventListener("pointerdown",onOutside);document.addEventListener("keydown",onKey);
   try{channel=new BroadcastChannel(telegramPopupChannel);channel.onmessage=e=>receive(e.data)}catch{/* status polling remains available */}
+  // The blank window is still same-origin before navigation, so a closed
+  // reference here is a real cancellation, not cross-origin opener isolation.
+  timer=window.setInterval(()=>{if(popup.closed)cancel()},250);
   void (async()=>{
    try{
-    const target=await beginTelegramAuthorization();if(!active)return;
+    let target:URL;
+    try{target=await beginTelegramAuthorization()}
+    catch(e){
+     if(!active||popup.closed){cancel();return}
+     if(failureCode(e)!=="CHALLENGE_RATE_LIMIT")throw e;
+     // Keep the server's 10-second anti-abuse cooldown. A quick cancel/reopen
+     // is ordinary interaction: retry once inside the already opened window.
+     await new Promise<void>(resolve=>window.setTimeout(resolve,10200));
+     if(!active||popup.closed){cancel();return}
+     try{target=await beginTelegramAuthorization()}
+     catch(retryError){if(failureCode(retryError)==="CHALLENGE_RATE_LIMIT"){cancel();return}throw retryError}
+    }
+    if(!active||popup.closed){cancel();return}
+    if(timer!==undefined){window.clearInterval(timer);timer=undefined}
     state=target.searchParams.get("state")!;
     markTelegramPopup(popup,state);
     popup.location.replace(target.href);
@@ -102,7 +119,7 @@ export function ConnectTelegramButton(){
      if(popup.closed&&document.hasFocus())closedSince??=now;else closedSince=undefined;
      void check(closedSince!==undefined&&now-closedSince>=1500);
     },1000);
-   }catch{if(active){cleanup();setBusy(false);setError(t("Unable to open Telegram authorization. Use the login page below.","无法打开 Telegram 授权，请使用下方备用登录入口。"))}}
+   }catch{if(active){if(popup.closed){cancel();return}cleanup();setBusy(false);setError(t("Unable to open Telegram authorization. Use the login page below.","无法打开 Telegram 授权，请使用下方备用登录入口。"))}}
   })();
  }
  async function logout(){
