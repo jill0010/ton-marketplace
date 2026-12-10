@@ -37,12 +37,30 @@ function normalizeTonHash(value) {
 const url = new URL("https://testnet.toncenter.com/api/v2/getLibraries");
 for (const hash of requiredLibraries) url.searchParams.append("libraries", hash);
 
-const response = await fetch(url, {
-  headers: { "X-API-Key": apiKey },
-  signal: AbortSignal.timeout(15000),
-});
+// The general Contracts workflow labels this Testnet check warning-only.
+ // Retry transient provider outages; never claim the libraries are present
+ // when no response can be verified. Strict live deployment checks still fail.
+const strict = process.env.REQUIRE_TESTNET_LIBRARIES === "true";
+const transientStatus = new Set([429, 500, 502, 503, 504]);
+let response;
+for (let attempt = 0; attempt < 3; attempt++) {
+  response = await fetch(url, {
+    headers: { "X-API-Key": apiKey },
+    signal: AbortSignal.timeout(15000),
+    redirect: "error",
+  });
+  if (response.ok || !transientStatus.has(response.status) || attempt === 2) break;
+  console.warn(`Testnet getLibraries HTTP ${response.status}; retrying read-only query.`);
+  await response.body?.cancel();
+  await new Promise(resolve => setTimeout(resolve, 2000 * (attempt + 1)));
+}
 if (!response.ok) {
-  console.error(`TON Center Testnet getLibraries failed with HTTP ${response.status}.`);
+  const message = `TON Center Testnet getLibraries failed with HTTP ${response.status}.`;
+  if (!strict && transientStatus.has(response.status)) {
+    console.warn("WARNING: " + message + " Testnet library availability UNKNOWN; no live NFT deployment or Mainnet release authorized.");
+    process.exit(0);
+  }
+  console.error(message);
   process.exit(1);
 }
 
@@ -64,7 +82,6 @@ for (const hash of requiredLibraries) {
 }
 
 if (missing.length) {
-  const strict = process.env.REQUIRE_TESTNET_LIBRARIES === "true";
   console.warn(
     `WARNING: ${missing.length} required Fragment Item library/libraries are missing on Testnet. ` +
     "Only Item variants that depend on a missing library are blocked; " +
