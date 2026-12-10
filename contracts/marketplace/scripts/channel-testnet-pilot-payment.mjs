@@ -27,9 +27,31 @@ const now=()=>Math.floor(Date.now()/1000);
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function hex(s){assert(typeof s==="string","Missing locator hash");if(/^[0-9a-f]{64}$/i.test(s))return s.toLowerCase();const b=Buffer.from(s,"base64");assert(b.length===32&&b.toString("base64")===s,"Invalid locator hash");return b.toString("hex")}
 function parts(s){const m=/^\(-1,8000000000000000,(\d+)\):([0-9A-F]{64}):([0-9A-F]{64})$/.exec(s);assert(m,"Invalid MC anchor");return {seqno:Number(m[1]),rootHash:m[2].toLowerCase(),fileHash:m[3].toLowerCase()}}
+// Existing CLI login via Management API. No database password, no new grants.
+// The fixed remote target and exact existing owner-only RPCs are retained.
+export function parsePilotCliResult(output){
+ const value=JSON.parse(output);
+ const rows=Array.isArray(value)?value:value?.rows;
+ assert(Array.isArray(rows)&&rows.length===1&&rows[0]&&typeof rows[0]==="object"&&Object.keys(rows[0]).length===1&&Object.hasOwn(rows[0],"result"),"Unexpected CLI query response");
+ const result=rows[0].result;
+ if(typeof result==="boolean")return result?"t":"f";
+ if(typeof result==="string")return result;
+ if(result!==null&&typeof result==="object"&&!Array.isArray(result))return JSON.stringify(result);
+ throw Error("Missing pilot query result");
+}
 function query(sql){
- assert(process.env.PGSERVICE==="freegment-channel-testnet-pilot","Dedicated local libpq service required");
- // No connection string, password or user input is emitted.
+ if(process.env.CHANNEL_PILOT_DB_TRANSPORT==="supabase-cli"){
+  const cli=process.env.CHANNEL_PILOT_SUPABASE_CLI;
+  assert(typeof cli==="string"&&isAbsolute(cli)&&lstatSync(cli).isFile(),"Absolute Supabase CLI path required");
+  assert(/^select public\\.v4_offchain_(?:testnet_payment_context|prepare_testnet_payment|admit_testnet_payment)\\(/.test(sql)&&sql.endsWith(";"),"Unexpected pilot query");
+  // Management API read-only role cannot execute owner-only RPCs. Use normal
+  // owner-authorized query mode only for the existing fixed pilot RPCs.
+  let out;
+  try{out=execFileSync(cli,["db","query",sql.slice(0,-1)+" as result;","--remote=qmvvlkierfiogituccbo","--agent=no","--output","json","--yes"],{encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:60000,maxBuffer:1024*1024})}
+  catch{throw Error("Supabase CLI pilot query failed; inspect permissions without changing grants or retrying sends")}
+  return parsePilotCliResult(out);
+ }
+ assert(process.env.PGSERVICE==="freegment-channel-testnet-pilot","Dedicated local libpq service or explicit Supabase CLI transport required");
  const out=execFileSync("/usr/bin/psql",["-X","-qAt","-v","ON_ERROR_STOP=1"],{input:sql+"\n",encoding:"utf8",stdio:["pipe","pipe","pipe"],timeout:30000,maxBuffer:1024*1024});
  return out.trim();
 }
@@ -90,8 +112,12 @@ export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config
 }
 async function main(){
  const [mode,approval,id,codePath,keyPath,binary,config]=process.argv.slice(2);
- assert(approval==="--private-testnet-pilot-only"&&["prepare","verify","admit"].includes(mode),"Explicit private Testnet mode required");
+ assert(approval==="--private-testnet-pilot-only"&&["check-db","prepare","verify","admit"].includes(mode),"Explicit private Testnet mode required");
  const order=context(id);
+ if(mode==="check-db"){
+  assert(order.id===id&&order.state==="pilot_locked"&&order.networkGlobalId===-3,"Unexpected pilot order");
+  console.log(JSON.stringify({orderId:id,networkGlobalId:-3,orderLocked:true,intentExists:!!order.intent,intentState:order.intent?.state??null,dbTransport:process.env.CHANNEL_PILOT_DB_TRANSPORT==="supabase-cli"?"supabase-cli":"libpq",mayBroadcast:false}));return;
+ }
  const codeRoots=Cell.fromBoc(privateFile(codePath,1024*1024));
  assert(codeRoots.length===1,"Invalid code roots");
  const keyHex=privateFile(keyPath,128).toString("utf8").trim();assert(/^[0-9a-f]{64}$/.test(keyHex),"Invalid private commitment key");
