@@ -38,7 +38,7 @@ Deno.serve(async req=>{
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
-  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel"].includes(body.action)){
+  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel","offchain-testnet-offers","lock-offchain-testnet-pilot"].includes(body.action)){
    stage="offchain";
    // Controlled pilot only. A durable per-account rate limit and persistence
    // must be added before general release. Never accept an actor ID from input.
@@ -49,6 +49,29 @@ Deno.serve(async req=>{
    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
    if(id===null||id<0||!allowed.includes(String(id)))return fail(403,"OFFCHAIN_PILOT_ONLY");
    const binding={p_actor:actor,p_session:session,p_id:String(id),p_verified_at:identity.data.verified_at};
+   if(body.action==="offchain-testnet-offers"||body.action==="lock-offchain-testnet-pilot"){
+    if(Deno.env.get("V4_OFFCHAIN_TESTNET_BUSINESS_PILOT_ENABLED")!=="true")return fail(503,"OFFCHAIN_TESTNET_NOT_RELEASED");
+    if(body.action==="offchain-testnet-offers"){
+     const r=await db.rpc("v4_offchain_testnet_offer",{p_id:String(id)});
+     if(r.error)return fail(503,"OFFCHAIN_STORAGE_UNAVAILABLE");
+     return reply(200,{success:true,available:true,pilot_offers:r.data,payment_enabled:false});
+    }
+    if(typeof body.chat_id!=="string"||!/^-[1-9][0-9]{0,19}$/.test(body.chat_id)||typeof body.recipient!=="string"||!/^[a-z0-9_]{1,32}$/.test(body.recipient))return fail(400,"OFFCHAIN_INVALID_ORDER");
+    const rate=await db.rpc("v4_offchain_claim_request",{p_id:String(id)});
+    if(rate.error||rate.data!==true)return fail(429,"OFFCHAIN_RETRY_LATER");
+    const p=await db.from("v4_offchain_testnet_pilot").select("chat_id,seller_id,recipient_id,recipient_username").eq("chat_id",body.chat_id).eq("buyer_id",String(id)).maybeSingle();
+    if(p.error||!p.data||p.data.recipient_username!==body.recipient||!allowed.includes(p.data.seller_id)||!allowed.includes(p.data.recipient_id))return fail(403,"OFFCHAIN_PILOT_ONLY");
+    const c=await db.from("v4_offchain_channels").select("chat_id,username,seller_telegram_id,revision,state").eq("chat_id",body.chat_id).maybeSingle();
+    if(c.error||!c.data||!["draft","delisted"].includes(c.data.state)||c.data.seller_telegram_id!==p.data.seller_id)return fail(409,"OFFCHAIN_LISTING_CHANGED");
+    const seller=safeTelegramId(c.data.seller_telegram_id),chat=safeTelegramId(c.data.chat_id),botToken=Deno.env.get("V4_TELEGRAM_BOT_TOKEN")??"";
+    if(seller===null||seller<0||chat===null||chat>=0||!/^\d+:[A-Za-z0-9_-]+$/.test(botToken)||botToken.split(":")[0]!==clientId)return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
+    const bot=await telegramRead(botToken,"getMe",{}),botId=safeTelegramId(bot?.id);
+    if(botId===null||String(botId)!==clientId||bot?.is_bot!==true)return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
+    if(await observeChannel(chat,c.data.username,seller,botId,(method,params)=>telegramRead(botToken,method,params))!=="verified")return fail(409,"OFFCHAIN_LISTING_CHANGED");
+    const r=await db.rpc("v4_offchain_lock_testnet_pilot",{...binding,p_chat:c.data.chat_id,p_revision:c.data.revision,p_recipient:body.recipient});
+    if(r.error||!r.data)return fail(409,"OFFCHAIN_PILOT_ORDER_REJECTED");
+    return reply(200,{success:true,available:true,order_id:r.data,payment_enabled:false});
+   }
    if(body.action==="bind-offchain-recipient"){
     if(typeof body.order_id!=="string"||!uuid.test(body.order_id))return fail(400,"OFFCHAIN_INVALID_ORDER");
     const rate=await db.rpc("v4_offchain_claim_request",{p_id:String(id)});
