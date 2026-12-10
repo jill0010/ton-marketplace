@@ -26,7 +26,8 @@ Deno.serve(async req=>{
   const officialDigests=parseOfficialDigests(Deno.env.get("V4_ADS_OFFICIAL_MEDIA_SHA256")??"");
   const officialLocalReady=localOfficialMode&&officialDigests.size>0&&!!Deno.env.get("V4_ADS_WEB_RISK_API_KEY");
   const mediaReady=!localOfficialMode&&Deno.env.get("V4_ADS_IMAGE_UPLOAD_ENABLED")==="true"&&!!Deno.env.get("V4_ADS_CSAM_API_KEY")&&!!Deno.env.get("V4_ADS_OPENAI_API_KEY");
-  const customerMediaReady=async()=>{if(!mediaReady||!Deno.env.get("V4_ADS_WEB_RISK_API_KEY")||Deno.env.get("V4_ADS_MODERATION_WORKER_ENABLED")!=="true")return false;const r=await db.from("ads_moderation_settings").select("external_enabled,mode").eq("id",1).single();return !r.error&&r.data?.external_enabled===true&&r.data?.mode!=="paused";};
+  const curatedAdminReady=officialLocalReady&&Deno.env.get("V4_ADS_CURATED_MEDIA_ENABLED")==="true";
+  const curatedReady=async()=>{if(!curatedAdminReady||Deno.env.get("V4_ADS_MODERATION_WORKER_ENABLED")!=="true")return false;const r=await db.from("ads_moderation_settings").select("external_enabled,enforce_unsafe_url,mode").eq("id",1).single();return !r.error&&r.data?.external_enabled===true&&r.data?.enforce_unsafe_url===true&&["manual","hybrid","automatic"].includes(r.data.mode);};
   const fixedPublic=Deno.env.get("V4_ADS_FIXED_ENABLED")==="true";
   const fixedAcceptance=Deno.env.get("V4_ADS_FIXED_ACCEPTANCE_ENABLED")==="true";
   let fixedScope:{owner:string;campaign:string}|null=null;
@@ -92,6 +93,26 @@ Deno.serve(async req=>{
    if(actor!==ADMIN_UID||identity.user.is_anonymous)return reply(403,{success:false,error:"Admin required"});
    const {data:claims,error:ce}=await db.auth.getClaims(token);
    if(ce||claims?.claims.sub!==actor||claims?.claims.aal!=="aal2")return reply(403,{success:false,error:"Admin MFA required"});
+   if(b.action==="admin-curated-list"){
+    if(!curatedAdminReady)return reply(200,{success:true,available:false,rows:[]});
+    const {data,error}=await db.from("ads_curated_media").select("id,title,created_at,revoked_at,revoke_reason").order("created_at",{ascending:false}).limit(100);
+    if(error)throw Error("Library unavailable");
+    return reply(200,{success:true,available:true,rows:data??[]});
+   }
+   if(b.action==="admin-curated-register"){
+    if(!curatedAdminReady||b.confirmation!=="REGISTER ORIGINAL GRAPHIC"||typeof b.title!=="string"||typeof b.reason!=="string")return reply(403,{success:false});
+    const media=validateAdMedia(b.media);
+    if(!await officialDigestAllowed(media,officialDigests))return reply(403,{success:false,error:"Original graphic not enrolled"});
+    const {data,error}=await db.rpc("ads_register_curated_media",{p_actor:actor,p_title:b.title,p_media:media,p_reason:b.reason});
+    if(error)throw Error("Registration rejected");
+    return reply(200,{success:true,id:data});
+   }
+   if(b.action==="admin-curated-revoke"){
+    if(!uuid(b.id)||b.confirmation!=="REVOKE CURATED MEDIA"||typeof b.reason!=="string")return reply(400,{success:false});
+    const {error}=await db.rpc("ads_revoke_curated_media",{p_actor:actor,p_id:b.id,p_reason:b.reason});
+    if(error)throw Error("Revocation rejected");
+    return reply(200,{success:true});
+   }
    if(b.action==="admin-billing-status"){
     if(!ratesAdmin)return reply(200,{success:true,available:false});
     const {data,error}=await db.rpc("ads_billing_snapshot");
@@ -115,7 +136,7 @@ Deno.serve(async req=>{
     return reply(200,{success:true,rows:data??[]});
    }
    if(b.action==="admin-list"){
-    const [content,campaigns]=await Promise.all([db.from("ads_official_content").select("*").order("sort_order").limit(100),db.from("ads_campaigns").select("id,wallet_raw,title,description,target_url,languages,mode,placement,status,created_at,moderation_version,external_verdict,external_checked_at,auto_approved_at,image_png").order("created_at",{ascending:false}).limit(100)]);
+    const [content,campaigns]=await Promise.all([db.from("ads_official_content").select("*").order("sort_order").limit(100),db.from("ads_campaigns").select("id,wallet_raw,title,description,target_url,languages,mode,placement,status,created_at,moderation_version,external_verdict,external_checked_at,auto_approved_at,image_png,curated_media_id").order("created_at",{ascending:false}).limit(100)]);
     if(content.error||campaigns.error)throw Error("Admin data unavailable");
     // Show customer creative previews only after the current version passes screening.
     const imageIds=(campaigns.data??[]).filter(c=>c.image_png!=null).map(c=>c.id);
@@ -123,6 +144,8 @@ Deno.serve(async req=>{
     if(imageIds.length){const [attempts,settings]=await Promise.all([db.from("ads_external_review_attempts").select("campaign_id,version,policy_revision,image_result,ai_result,url_result,finished_at").in("campaign_id",imageIds).eq("applied",true).order("finished_at",{ascending:false}).limit(500),db.from("ads_moderation_settings").select("policy_revision,review_hours").eq("id",1).single()]);
      if(!attempts.error&&!settings.error&&settings.data){const seen=new Set<string>();for(const a of attempts.data??[]){const c=campaigns.data?.find(c=>c.id===a.campaign_id);if(!c||c.moderation_version!==a.version||seen.has(a.campaign_id))continue;seen.add(a.campaign_id);if(a.policy_revision===settings.data.policy_revision&&a.image_result==="clear"&&a.ai_result==="clear"&&a.url_result==="clear"&&Date.parse(a.finished_at)>Date.now()-settings.data.review_hours*3600000)clear.add(a.campaign_id);}}
     }
+    const curatedIds=(campaigns.data??[]).filter(c=>c.curated_media_id).map(c=>c.curated_media_id);
+    if(curatedIds.length&&curatedAdminReady){const r=await db.from("ads_curated_media").select("id,media").in("id",curatedIds).is("revoked_at",null);if(!r.error)for(const c of campaigns.data??[]){const m=r.data?.find(m=>m.id===c.curated_media_id);if(m&&m.media===c.image_png&&await officialDigestAllowed(m.media,officialDigests))clear.add(c.id);}}
     return reply(200,{success:true,content:content.data,campaigns:(campaigns.data??[]).map(c=>({...c,has_media:c.image_png!=null,image_png:clear.has(c.id)?c.image_png:null})),imageUploadEnabled:mediaReady||officialLocalReady,officialLocalMode:localOfficialMode});
    }
    if(b.action==="admin-grant"){
@@ -213,6 +236,7 @@ Deno.serve(async req=>{
    }
    if(b.action==="admin-review"){
     if(!uuid(b.id)||!["approved","rejected","paused"].includes(b.status))return reply(400,{success:false});
+    if(b.status==="approved"){const c=await db.from("ads_campaigns").select("curated_media_id,image_png").eq("id",b.id).single();if(c.error)throw Error("Campaign unavailable");if(c.data.curated_media_id&&(!await curatedReady()||!await officialDigestAllowed(c.data.image_png,officialDigests)))return reply(403,{success:false,error:"Curated review unavailable"});}
     const {error}=await db.rpc("ads_review_campaign",{p_actor:actor,p_id:b.id,p_status:b.status});
     if(error)throw Error("Review rejected");
     return reply(200,{success:true,commercialBillingEnabled:false});
@@ -262,6 +286,17 @@ Deno.serve(async req=>{
    const {data,error}=await db.rpc("ads_appeal_account_penalty",{p_wallet:owner,p_penalty:b.id,p_reason:b.reason.trim()});if(error)throw Error("Account appeal rejected");
    return reply(200,{success:true,id:data});
   }
+  if(b.action==="curated-list"){
+   if(!await curatedReady())return reply(200,{success:true,available:false,rows:[]});
+   const {data,error}=await db.from("ads_curated_media").select("id,title").is("revoked_at",null).order("created_at",{ascending:false}).limit(100);
+   if(error)throw Error("Library unavailable");return reply(200,{success:true,available:true,rows:data??[]});
+  }
+  if(b.action==="curated-preview"){
+   if(!uuid(b.id)||!await curatedReady())return reply(403,{success:false});
+   const {data,error}=await db.from("ads_curated_media").select("media").eq("id",b.id).is("revoked_at",null).single();
+   if(error||!data||!await officialDigestAllowed(data.media,officialDigests))return reply(404,{success:false,error:"Media unavailable"});
+   return reply(200,{success:true,media:data.media});
+  }
   if(b.action==="snapshot"){
    const {data,error}=await db.rpc("ads_customer_snapshot",{p_wallet:owner});
    if(error)throw Error("Account unavailable");
@@ -285,14 +320,19 @@ Deno.serve(async req=>{
     const result=await db.rpc("ads_cpc_snapshot",{p_wallet:owner});
     if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=result.data;
    }
-   return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data,penalty:penalty.data},imageUploadEnabled:await customerMediaReady(),fixed,cpc,transferEnabled,depositEnabled:await depositReady(owner,actor),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
+   return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data,penalty:penalty.data},imageUploadEnabled:false,curatedMediaEnabled:await curatedReady(),fixed,cpc,transferEnabled,depositEnabled:await depositReady(owner,actor),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
   }
   if(b.action==="submit"){
    const f=contentFields(b);
    if(!["cpc","fixed"].includes(b.mode)||!["shared",...AD_PLACEMENTS].includes(b.placement)||b.mode==="fixed"&&["shared","mobile"].includes(b.placement))return reply(400,{success:false,error:"Invalid placement"});
-   let image_png:string|null=null;
-   if(b.image_png!==undefined&&b.image_png!==null){if(!await customerMediaReady())return reply(403,{success:false,error:"Image upload not released"});if(b.media_policy_accepted!==true||b.media_policy_version!=="ads-media-2026-12-10-v1")return reply(400,{success:false,error:"Media policy consent required"});image_png=validateAdMedia(b.image_png);}
-   const {data,error}=await db.rpc("ads_submit_campaign_with_policy",{p_wallet:owner,p_data:{...f,mode:b.mode,placement:b.placement,image_png},p_policy:image_png?b.media_policy_version:null,p_accepted:image_png?b.media_policy_accepted:false});
+   if(b.image_png!==undefined&&b.image_png!==null)return reply(403,{success:false,error:"Raw customer media prohibited"});
+   const payload={...f,mode:b.mode,placement:b.placement};
+   if(b.curated_media_id!=null){
+    if(!uuid(b.curated_media_id)||!await curatedReady())return reply(403,{success:false,error:"Curated media unavailable"});
+    const m=await db.from("ads_curated_media").select("media").eq("id",b.curated_media_id).is("revoked_at",null).single();
+    if(m.error||!m.data||!await officialDigestAllowed(m.data.media,officialDigests))return reply(403,{success:false,error:"Curated media unavailable"});
+   }
+   const {data,error}=b.curated_media_id!=null?await db.rpc("ads_submit_curated_campaign",{p_wallet:owner,p_data:payload,p_media:b.curated_media_id,p_policy:b.media_policy_version,p_accepted:b.media_policy_accepted===true}):await db.rpc("ads_submit_campaign_with_policy",{p_wallet:owner,p_data:{...payload,image_png:null},p_policy:null,p_accepted:false});
    if(error)throw Error("Application rejected");
    const row=await db.from("ads_campaigns").select("status").eq("id",data).eq("wallet_raw",owner).single();if(row.error)throw Error("Campaign status unavailable");
    return reply(200,{success:true,id:data,status:row.data.status,commercialBillingEnabled:false});

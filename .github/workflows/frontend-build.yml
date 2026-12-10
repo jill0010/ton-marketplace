@@ -22,6 +22,7 @@ on:
       - "supabase/operations/v4-ads-commerce*.sql"
       - "supabase/operations/v4-ads-campaign-dedup*.sql"
       - "supabase/operations/v4-ads-media-policy*.sql"
+      - "supabase/operations/v4-ads-curated-media*.sql"
       - "supabase/operations/v4-ads-media-rates*.sql"
       - "supabase/operations/v4-ads-account-penalties*.sql"
       - "supabase/operations/v4-ads-fixed-acceptance*.sql"
@@ -231,6 +232,8 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-media-rates.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-account-penalties.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-account-penalties.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-curated-media.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-curated-media.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-deposit-acceptance-replacement.sql
