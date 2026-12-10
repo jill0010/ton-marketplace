@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router-dom"
-import { useEffect, useId, useRef } from "react"
+import { useCallback, useEffect, useId, useRef } from "react"
 import { AdsDisplayProvider, AdRail, OfficialNotice, useAdsDisplayAvailable } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
 import { ConnectTelegramButton } from "./ConnectTelegramButton"
@@ -17,6 +17,8 @@ const morphTarget = [
 type LogoPoint = [number, number]
 const logoDuration = 1200
 const logoMotion = "(prefers-reduced-motion: reduce)"
+const logoSequence = [6,4,0,1,2,3,5,7] as const
+let logoIntroPlayed = false
 
 function sampleLogoPath(p: SVGPathElement, normalize: boolean): LogoPoint[] {
   const length = p.getTotalLength()
@@ -44,25 +46,15 @@ function interpolateLogoPath(a: LogoPoint[], b: LogoPoint[], t: number) {
 function AnimatedBrand() {
   const id = useId()
   const svg = useRef<SVGSVGElement>(null)
-  const lead = useRef(0)
-  const last = useRef(-1)
+  const nextHover = useRef(0)
   const busy = useRef(false)
   const cleanup = useRef<(() => void) | null>(null)
-  useEffect(()=>{
-    const motion=window.matchMedia(logoMotion)
-    const changed=()=>{if(motion.matches)cleanup.current?.()}
-    motion.addEventListener("change",changed)
-    return ()=>{motion.removeEventListener("change",changed);cleanup.current?.()}
-  },[])
-  function play() {
+  const play = useCallback((n: number): boolean => {
     const root=svg.current
-    if(!root||busy.current||window.matchMedia(logoMotion).matches||!root.animate)return
+    if(!root||busy.current||window.matchMedia(logoMotion).matches||!root.animate)return false
     const q=(name:string)=>root.querySelector<SVGElement>('[data-logo="'+name+'"]')
     const base=q("base"),u=q("upper"),l=q("lower"),outline=q("outline"),light=q("light"),beam=q("beam"),morph=q("morph"),exact=q("exact")
-    if(!base||!u||!l||!outline||!light||!beam||!morph||!exact)return
-    const remaining=[0,1,2,3,5,7].filter(n=>n!==last.current)
-    const n=lead.current<2?[6,4][lead.current++]:remaining[Math.floor(Math.random()*remaining.length)]
-    last.current=n
+    if(!base||!u||!l||!outline||!light||!beam||!morph||!exact)return false
     busy.current=true
     const animations: Animation[]=[]
     let raf=0
@@ -131,12 +123,25 @@ function AnimatedBrand() {
         }
       }
       timer=setTimeout(reset,logoDuration)
-    } catch { reset() }
+      return true
+    } catch { reset(); return false }
+  },[])
+  useEffect(()=>{
+    const motion=window.matchMedia(logoMotion)
+    const changed=()=>{if(motion.matches)cleanup.current?.()}
+    motion.addEventListener("change",changed)
+    const intro=requestAnimationFrame(()=>{
+      if(!logoIntroPlayed && play(logoSequence[0])) logoIntroPlayed=true
+    })
+    return ()=>{cancelAnimationFrame(intro);motion.removeEventListener("change",changed);cleanup.current?.()}
+  },[play])
+  function playHover() {
+    if(play(logoSequence[nextHover.current])) nextHover.current=(nextHover.current+1)%logoSequence.length
   }
   const partStyle={transformBox:"fill-box",transformOrigin:"center"} as const
   return (
-    <Link to="/" aria-label="FREEGMENT" translate="no" className="inline-flex shrink-0 items-center gap-2 text-white no-underline" onPointerEnter={e=>{if(e.pointerType==="mouse")play()}}>
-      <svg ref={svg} aria-hidden="true" width="32" height="32" viewBox="0 0 100 100" style={{overflow:"visible",flexShrink:0,transformOrigin:"center"}}>
+    <Link to="/" aria-label="FREEGMENT" translate="no" className="inline-flex shrink-0 items-center gap-1.5 text-white no-underline" onPointerEnter={e=>{if(e.pointerType==="mouse")playHover()}}>
+      <svg ref={svg} aria-hidden="true" width="28" height="28" viewBox="0 0 100 100" style={{overflow:"visible",flexShrink:0,transformOrigin:"center"}}>
         <defs>
           <linearGradient id={id+"-shine"} x1="0%" x2="100%" y1="0%" y2="0%"><stop offset="0" stopColor="white" stopOpacity="0"/><stop offset=".5" stopColor="white"/><stop offset="1" stopColor="white" stopOpacity="0"/></linearGradient>
           <clipPath id={id+"-clip"}><path d={upperLogo}/><path d={lowerLogo}/></clipPath>
@@ -152,7 +157,9 @@ function AnimatedBrand() {
         <g data-logo="light" clipPath={"url(#"+id+"-clip)"} style={{display:"none"}}><rect data-logo="beam" x="-40" y="-80" width="35" height="260" fill={"url(#"+id+"-shine)"} transform="rotate(35 50 50)" style={partStyle}/></g>
         <g visibility="hidden" pointerEvents="none">{[...morphSource,...morphTarget].map((d,i)=><path key={i} data-logo-sample="" d={d}/>)}</g>
       </svg>
-      <span style={{fontFamily:"Arial, Helvetica, sans-serif",fontSize:36,fontWeight:700,lineHeight:1,letterSpacing:".6px",whiteSpace:"nowrap"}}>FREEGMENT</span>
+      <svg aria-hidden="true" width="116" height="28" viewBox="0 0 116 28" style={{flexShrink:0,overflow:"visible"}}>
+        <text x="0" y="24" fill="currentColor" fontFamily="Arial, Helvetica, sans-serif" fontSize="30" fontWeight="700" textLength="116" lengthAdjust="spacingAndGlyphs">FREEGMENT</text>
+      </svg>
     </Link>
   )
 }
