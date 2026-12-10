@@ -5,6 +5,15 @@ import {call,notifyTelegramIdentityChanged,readExistingTelegramIdentity,telegram
 import {useLanguage} from "../lib/useLanguage";
 import {telegramConnect,TelegramConnectIcon} from "./FragmentConnectStyle";
 
+function TelegramAvatar({identity}:{identity:Identity}){
+ const [failed,setFailed]=useState(false);
+ const source=identity.picture_url??"";
+ useEffect(()=>{setFailed(false)},[source]);
+ const name=identity.display_name?.trim()||identity.username||"T";
+ let safe=false;
+ try{const u=new URL(source);safe=u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&/^cdn[0-9]*\.telesco\.pe$/.test(u.hostname)&&u.pathname.startsWith("/file/")}catch{/* no photo */}
+ return <span className="telegram-account-avatar" aria-hidden="true">{safe&&!failed?<img src={source} alt="" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:<span>{Array.from(name)[0]?.toUpperCase()||"T"}</span>}</span>;
+}
 export function ConnectTelegramButton(){
  const {t}=useLanguage();
  const {pathname}=useLocation();
@@ -35,10 +44,10 @@ export function ConnectTelegramButton(){
   finally{setBusy(false)}
  }
  if(!identity)return <Link to="/telegram-login" className={telegramConnect} translate="no"><TelegramConnectIcon/><span>Connect Telegram</span></Link>;
- const label=identity.username?"@"+identity.username:identity.display_name||"Telegram";
+ const label=identity.display_name?.trim()||(identity.username?"@"+identity.username:"Telegram");
  return <div className="relative" ref={root}>
-  <button type="button" className={telegramConnect} aria-expanded={open} aria-controls="telegram-account-menu" onClick={()=>{setError("");setOpen(v=>!v)}}>
-   <TelegramConnectIcon/><span className="max-w-[144px] truncate" title={label}>{label}</span><svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 fill-none stroke-current transition-transform ${open?"rotate-180":""}`} aria-hidden="true" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 7 6 6 6-6"/></svg>
+  <button type="button" className={telegramConnect+" telegram-account-trigger"} aria-expanded={open} aria-controls="telegram-account-menu" onClick={()=>{setError("");setOpen(v=>!v)}}>
+   <TelegramAvatar key={identity.telegram_id} identity={identity}/><span className="telegram-account-label" title={label} translate="no">{label}</span><svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 fill-none stroke-current transition-transform ${open?"rotate-180":""}`} aria-hidden="true" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 7 6 6 6-6"/></svg>
   </button>
   {open&&<div id="telegram-account-menu" className="absolute right-0 z-50 mt-2 w-56 rounded-lg border border-white/10 bg-[#2d3948] p-1.5 shadow-xl">
    <Link to="/telegram-login" onClick={()=>setOpen(false)} className="block rounded px-3 py-3 text-sm text-white hover:bg-white/10">{t("Telegram profile","Telegram 个人资料")}</Link>

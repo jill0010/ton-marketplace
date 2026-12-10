@@ -114,3 +114,26 @@ body {
 .fragment-connect-wallet:disabled {
   cursor: not-allowed;
 }
+
+/* Compact signed-in account: profile picture, display name, dropdown. */
+.telegram-account-trigger {
+  max-width: 190px;
+  padding-inline: 6px 10px;
+  gap: 8px;
+}
+.telegram-account-avatar {
+  display: inline-flex;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #496579;
+  color: white;
+  font-size: 13px;
+}
+.telegram-account-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.telegram-account-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.telegram-account-trigger > svg { opacity: .65; }
