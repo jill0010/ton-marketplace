@@ -16,6 +16,7 @@ const morphTarget = [
 ]
 type LogoPoint = [number, number]
 const logoDuration = 1200
+const logoIntroDuration = 2400
 const logoMotion = "(prefers-reduced-motion: reduce)"
 const logoSequence = [6,4,0,1,2,3,5,7] as const
 let logoIntroPlayed = false
@@ -49,7 +50,7 @@ function AnimatedBrand() {
   const nextHover = useRef(0)
   const busy = useRef(false)
   const cleanup = useRef<(() => void) | null>(null)
-  const play = useCallback((n: number): boolean => {
+  const play = useCallback((n: number, duration = logoDuration): boolean => {
     const root=svg.current
     if(!root||busy.current||window.matchMedia(logoMotion).matches||!root.animate)return false
     const q=(name:string)=>root.querySelector<SVGElement>('[data-logo="'+name+'"]')
@@ -69,7 +70,7 @@ function AnimatedBrand() {
       cleanup.current=null
     }
     cleanup.current=reset
-    const a=(el:Element,frames:Keyframe[])=>{animations.push(el.animate(frames,{duration:logoDuration,easing:"cubic-bezier(.42,0,.25,1)"}))}
+    const a=(el:Element,frames:Keyframe[])=>{animations.push(el.animate(frames,{duration,easing:"cubic-bezier(.42,0,.25,1)"}))}
     try {
       if(n===0){
         a(u,[{transform:"none"},{transform:"translate(16px,-16px) rotate(-22deg)",offset:.45},{transform:"none"}])
@@ -102,7 +103,7 @@ function AnimatedBrand() {
         const paths=Array.from(morph.children)
         const start=performance.now()
         const tick=(now:number)=>{
-          const t=Math.min(1,(now-start)/logoDuration)
+          const t=Math.min(1,(now-start)/duration)
           let p=t<.36?t/.36:t>.64?(1-t)/.36:1
           p=Math.max(0,Math.min(1,p));p=p*p*(3-2*p)
           base.style.display=p<.001?"":"none"
@@ -122,7 +123,7 @@ function AnimatedBrand() {
           }))
         }
       }
-      timer=setTimeout(reset,logoDuration)
+      timer=setTimeout(reset,duration)
       return true
     } catch { reset(); return false }
   },[])
@@ -131,7 +132,7 @@ function AnimatedBrand() {
     const changed=()=>{if(motion.matches)cleanup.current?.()}
     motion.addEventListener("change",changed)
     const intro=requestAnimationFrame(()=>{
-      if(!logoIntroPlayed && play(logoSequence[0])) logoIntroPlayed=true
+      if(!logoIntroPlayed && play(logoSequence[0], logoIntroDuration)) logoIntroPlayed=true
     })
     return ()=>{cancelAnimationFrame(intro);motion.removeEventListener("change",changed);cleanup.current?.()}
   },[play])
