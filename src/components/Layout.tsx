@@ -2,6 +2,7 @@ import { Link, Outlet, useLocation } from "react-router-dom"
 import { useEffect, useRef } from "react"
 import { AdsDisplayProvider, AdRail, OfficialNotice, useAdsDisplayAvailable } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
+import { telegramConnect, TelegramConnectIcon } from "./FragmentConnectStyle"
 import { useLanguage } from "../lib/useLanguage"
 
 export function Layout() { return <AdsDisplayProvider><MarketLayout /></AdsDisplayProvider> }
@@ -24,12 +25,11 @@ function MarketLayout() {
 
           <nav className="flex min-w-0 flex-wrap items-center gap-2">
             {adsAvailable&&<Link to="/ads" className="px-2 py-2 text-sm">Ads</Link>}
-            <Link to="/telegram-login" className="rounded-xl border border-sky-400/25 px-3 py-2.5 text-sm text-sky-300" translate="no">Telegram Login</Link>
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as typeof language)}
               aria-label="Select language"
-              className="max-w-full appearance-none rounded-xl border border-white/20 bg-[#151923] px-4 py-2.5 text-center [text-align-last:center] [&>option]:text-center text-sm font-medium text-zinc-100 shadow-sm outline-none transition hover:border-white/35 hover:bg-[#1b2230] focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20"
+              className="h-9 max-w-full appearance-none rounded-lg border border-white/20 bg-[#151923] px-3 text-center [text-align-last:center] [&>option]:text-center text-sm font-medium text-zinc-100 outline-none transition-colors hover:border-white/35 hover:bg-[#1b2230] focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20"
             >
               <option value="en">English</option>
               <option value="ru">Русский</option>
@@ -40,6 +40,10 @@ function MarketLayout() {
               <option value="zh-TW">繁體中文</option>
               <option value="ar">العربية</option>
             </select>
+            <Link to="/telegram-login" className={telegramConnect} translate="no">
+              <TelegramConnectIcon />
+              <span>Connect Telegram</span>
+            </Link>
 
             <div className="flex items-center">
               <ConnectTonButton />
