@@ -1,5 +1,5 @@
 import {anonymousSupabase,ensureAnonymousSession} from "./supabase";
-export type Identity={telegram_id:string;username:string|null;display_name:string|null;expires_at:string};
+export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;expires_at:string};
 type Result={success:boolean;available:boolean;identity?:Identity|null;url?:string};
 export class LoginFailure extends Error {}
 export async function call(body:Record<string,unknown>,existingOnly=false):Promise<Result>{

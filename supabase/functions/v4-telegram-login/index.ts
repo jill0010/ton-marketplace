@@ -31,7 +31,7 @@ Deno.serve(async req=>{
   const body=JSON.parse(raw),scope={p_actor:actor,p_session:session};
   if(body.action==="status"){
    stage="status";
-   const r=await db.from("v4_telegram_identities").select("telegram_id,username,display_name,verified_at,expires_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
+   const r=await db.from("v4_telegram_identities").select("telegram_id,username,display_name,picture_url,verified_at,expires_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
@@ -69,8 +69,13 @@ Deno.serve(async req=>{
    if(!/^[1-9][0-9]{0,19}$/.test(id))return fail(403,"TELEGRAM_ID_MISSING");
    const username=typeof payload.preferred_username==="string"&&/^[A-Za-z0-9_]{1,32}$/.test(payload.preferred_username)?payload.preferred_username:null;
    const name=typeof payload.name==="string"?payload.name.slice(0,200):null;
+   let picture:string|null=null;
+   // Only use the optional photo claim in a cryptographically verified ID token.
+   if(typeof payload.picture==="string"&&payload.picture.length<=2048){
+    try{const u=new URL(payload.picture);if(u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&/^cdn[0-9]*\.telesco\.pe$/.test(u.hostname)&&u.pathname.startsWith("/file/"))picture=u.href}catch{/* optional photo unavailable */}
+   }
    stage="persist";
-   const done=await db.rpc("v4_telegram_login_finish",{...scope,p_state:body.state,p_id:id,p_subject:payload.sub,p_username:username,p_name:name});
+   const done=await db.rpc("v4_telegram_login_finish_profile",{...scope,p_state:body.state,p_id:id,p_subject:payload.sub,p_username:username,p_name:name,p_picture:picture});
    if(done.error||done.data!==true)throw Error("Login no longer valid");
    return reply(200,{success:true,available:true});
   }

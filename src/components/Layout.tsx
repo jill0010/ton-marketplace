@@ -14,7 +14,7 @@ export function Layout() {
   return (
     <AdsDisplayProvider><div className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
       <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#0b0d12]">
-        <div className="mx-auto flex max-w-6xl min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-4">
+        <div className="mx-auto flex max-w-6xl min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-2">
           <Link to="/" className="inline-flex items-center" aria-label="NFT MARKET">
             <span className="text-lg font-bold tracking-tight">NFT MARKET</span>
           </Link>
