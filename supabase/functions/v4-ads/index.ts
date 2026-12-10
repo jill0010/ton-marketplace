@@ -39,7 +39,20 @@ Deno.serve(async req=>{
   }catch{/* fail closed */}}
   const fixedEnabled=fixedAcceptance?!!fixedScope:fixedPublic;
   const viewerSecret=Deno.env.get("V4_ADS_VIEWER_KEY")??"";
-  const cpcEnabled=!fixedAcceptance&&Deno.env.get("V4_ADS_CPC_ENABLED")==="true"&&viewerSecret.length>=48;
+  const cpcAcceptance=Deno.env.get("V4_ADS_CPC_ACCEPTANCE_ENABLED")==="true";
+  const cpcTestRate="1000000";
+  let cpcScope:{owner:string;viewer:string;campaign:string}|null=null;
+  if(cpcAcceptance&&origin==="https://"+ADS_SIGN_DOMAIN){try{
+   const owner=wallet(Deno.env.get("V4_ADS_CPC_ACCEPTANCE_OWNER")),viewer=wallet(Deno.env.get("V4_ADS_CPC_ACCEPTANCE_VIEWER")),campaign=Deno.env.get("V4_ADS_CPC_ACCEPTANCE_CAMPAIGN")??"";
+   if(owner===viewer||!uuid(campaign))throw Error("Invalid CPC scope");
+   cpcScope={owner,viewer,campaign:campaign.toLowerCase()};
+  }catch{/* fail closed */}}
+  const cpcEnabled=!fixedAcceptance&&viewerSecret.length>=48&&(cpcAcceptance?!!cpcScope:Deno.env.get("V4_ADS_CPC_ENABLED")==="true");
+  const cpcScopeReady=async()=>{
+   if(!cpcScope)return false;
+   const r=await db.from("ads_campaigns").select("wallet_raw,mode,status,image_png,placement,languages").eq("id",cpcScope.campaign).maybeSingle();
+   return !r.error&&r.data?.wallet_raw===cpcScope.owner&&r.data.mode==="cpc"&&r.data.status==="approved"&&r.data.image_png===null&&r.data.placement==="L2"&&Array.isArray(r.data.languages)&&r.data.languages.length===1&&r.data.languages[0]==="zh";
+  };
   const ratesAdmin=Deno.env.get("V4_ADS_RATE_ADMIN_ENABLED")==="true";
   const transferPublic=Deno.env.get("V4_ADS_TRANSFER_ENABLED")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN;
   const transferAcceptance=Deno.env.get("V4_ADS_TRANSFER_ACCEPTANCE_ENABLED")==="true";
@@ -77,9 +90,9 @@ Deno.serve(async req=>{
    const official=await Promise.all((data??[]).filter(x=>{try{safeTarget(x.target_url,true);return true}catch{return false}}).map(async x=>({...x,image_png:localOfficialMode&&x.image_png&&!await officialDigestAllowed(x.image_png,officialDigests)?null:x.image_png})));
    const commercial:{id:string;placement:string;kind:string;target_url:string}[]=[];
    for(const [enabled,rpc] of [[fixedEnabled,"ads_fixed_display"],[cpcEnabled,"ads_cpc_display"]] as const){
-    if(!enabled)continue;
+    if(!enabled||rpc==="ads_cpc_display"&&cpcAcceptance&&!await cpcScopeReady())continue;
     const result=await db.rpc(rpc,{p_language:b.language});
-    if(!result.error&&Array.isArray(result.data))commercial.push(...result.data.filter(x=>{try{safeTarget(x.target_url);return !fixedAcceptance||(rpc==="ads_fixed_display"&&x.campaign_id===fixedScope?.campaign)}catch{return false}}));
+    if(!result.error&&Array.isArray(result.data))commercial.push(...result.data.filter(x=>{try{safeTarget(x.target_url);return (!fixedAcceptance||(rpc==="ads_fixed_display"&&x.campaign_id===fixedScope?.campaign))&&(!cpcAcceptance||rpc!=="ads_cpc_display"||x.id===cpcScope?.campaign&&x.placement==="L2"&&b.language==="zh")}catch{return false}}));
    }
    const reserved=new Set(commercial.filter(x=>x.kind==="fixed").map(x=>x.placement));
    return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...commercial],commercialBillingEnabled:commercial.length>0});
@@ -125,6 +138,7 @@ Deno.serve(async req=>{
     if(fixedAcceptance&&(!fixedScope||desktop!=="0"||mobile!=="0"||(b.enabled&&fixed!=="10000000")))return reply(403,{success:false,error:"Outside fixed acceptance rates"});
     const mediaRates={p_image_desktop_nano:price(b.image_desktop_nano),p_image_mobile_nano:price(b.image_mobile_nano),p_image_fixed_nano:price(b.image_fixed_nano),p_gif_desktop_nano:price(b.gif_desktop_nano),p_gif_mobile_nano:price(b.gif_mobile_nano),p_gif_fixed_nano:price(b.gif_fixed_nano)};
     if(fixedAcceptance&&Object.values(mediaRates).some(v=>v!=="0"))return reply(403,{success:false,error:"Outside fixed acceptance rates"});
+    if(cpcAcceptance&&(!cpcScope||!b.enabled||desktop!==cpcTestRate||mobile!=="0"||fixed!=="10000000"||Object.values(mediaRates).some(v=>v!=="0")))return reply(403,{success:false,error:"Outside CPC acceptance rates"});
     const {error}=await db.rpc("ads_configure_media_billing",{p_actor:actor,p_enabled:b.enabled,p_desktop:desktop,p_mobile:mobile,p_fixed:fixed,...mediaRates});
     if(error)throw Error("Billing settings rejected");
     return reply(200,{success:true});
@@ -316,9 +330,9 @@ Deno.serve(async req=>{
     deposits=result.data;
    }
    let cpc=null;
-   if(cpcEnabled){
+   if(cpcEnabled&&(!cpcAcceptance||owner===cpcScope?.owner&&await cpcScopeReady())){
     const result=await db.rpc("ads_cpc_snapshot",{p_wallet:owner});
-    if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=result.data;
+    if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=cpcAcceptance?{...result.data,campaigns:result.data.campaigns.filter((x:{id:string})=>x.id===cpcScope?.campaign)}:result.data;
    }
    return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data,penalty:penalty.data},imageUploadEnabled:false,curatedMediaEnabled:await curatedReady(),fixed,cpc,transferEnabled,depositEnabled:await depositReady(owner,actor),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
   }
@@ -339,14 +353,18 @@ Deno.serve(async req=>{
   }
   if(b.action==="cpc-budget"){
    if(!cpcEnabled||!uuid(b.id)||typeof b.enabled!=="boolean"||b.confirmation!=="AUTHORIZE CPC")return reply(403,{success:false});
+   if(cpcAcceptance&&(!cpcScope||owner!==cpcScope.owner||b.id!==cpcScope.campaign||b.enabled&&(!await cpcScopeReady()||b.daily_nano!==cpcTestRate||b.total_nano!==cpcTestRate||b.desktop_nano!==cpcTestRate||b.mobile_nano!=="0")))return reply(403,{success:false,error:"Outside CPC acceptance budget"});
    const {error}=await db.rpc("ads_set_cpc_budget",{p_campaign:b.id,p_wallet:owner,p_daily:b.enabled?amountNano(b.daily_nano):"0",p_total:b.enabled?amountNano(b.total_nano):"0",p_desktop:b.enabled?price(b.desktop_nano):"0",p_mobile:b.enabled?price(b.mobile_nano):"0",p_enabled:b.enabled});
    if(error)throw Error("CPC budget rejected");
    return reply(200,{success:true});
   }
   if(["cpc-view-start","cpc-view-visible","cpc-click"].includes(b.action)){
    if(!cpcEnabled||origin!=="https://"+ADS_SIGN_DOMAIN||!identity.user.is_anonymous)return reply(403,{success:false});
+   if(cpcAcceptance&&(!cpcScope||owner!==cpcScope.viewer||!await cpcScopeReady()))return reply(403,{success:false,error:"Outside CPC acceptance viewer"});
    if(b.action==="cpc-view-start"){
     if(!uuid(b.id)||!AD_LANGUAGES.includes(b.language)||!AD_PLACEMENTS.includes(b.placement))return reply(400,{success:false});
+    if(cpcAcceptance&&(b.id!==cpcScope?.campaign||b.language!=="zh"||b.placement!=="L2"))return reply(403,{success:false,error:"Outside CPC acceptance placement"});
+    if(cpcAcceptance){const r=await db.rpc("ads_cpc_price",{p_campaign:b.id,p_language:b.language,p_placement:b.placement});if(r.error||String(r.data)!==cpcTestRate)return reply(200,{success:true,receipt:null});}
     const encoder=new TextEncoder(),key=await crypto.subtle.importKey("raw",encoder.encode(viewerSecret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
     const bytes=new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode("v4-ads:"+owner)));
     const viewerKey=Array.from(bytes,v=>v.toString(16).padStart(2,"0")).join("");
@@ -355,6 +373,7 @@ Deno.serve(async req=>{
     return reply(200,{success:true,receipt:data??null});
    }
    if(!uuid(b.receipt))return reply(400,{success:false});
+   if(cpcAcceptance){const r=await db.from("ads_view_receipts").select("campaign_id,viewer_wallet,viewer_actor,price_nano,language,placement").eq("id",b.receipt).maybeSingle();if(r.error||!r.data||r.data.campaign_id!==cpcScope?.campaign||r.data.viewer_wallet!==owner||r.data.viewer_actor!==actor||String(r.data.price_nano)!==cpcTestRate||r.data.language!=="zh"||r.data.placement!=="L2")return reply(403,{success:false,error:"Outside CPC acceptance receipt"});}
    const {data,error}=await db.rpc(b.action==="cpc-click"?"ads_click_verified":"ads_confirm_view",{p_receipt:b.receipt,p_viewer:owner,p_actor:actor});
    if(error)throw Error("Event rejected");
    return reply(200,{success:true,accepted:data===true});
