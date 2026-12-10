@@ -1,6 +1,7 @@
 import {anonymousSupabase,ensureAnonymousSession} from "./supabase";
 export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;picture_data?:string|null;expires_at:string};
-type Result={success:boolean;available:boolean;identity?:Identity|null;url?:string};
+export type OffchainChannelCheck={username:string;status:"verified"|"bot_required"|"not_owner"|"unavailable";title?:string;chat_id?:string};
+type Result={success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[]};
 export class LoginFailure extends Error {}
 export async function call(body:Record<string,unknown>,existingOnly=false):Promise<Result>{
  // The callback must use the same existing anonymous browser session; never

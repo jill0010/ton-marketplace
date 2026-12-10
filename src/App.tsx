@@ -11,6 +11,7 @@ import { VerifiedTonWalletProvider } from "./hooks/useVerifiedTonWallet"
 const FragmentCatalogPage = lazy(() => import("./pages/FragmentCatalogPage").then((module) => ({ default: module.FragmentCatalogPage })))
 const AdsPage=lazy(()=>import("./pages/AdsPage").then(m=>({default:m.AdsPage})));
 const AdsAdminPage=lazy(()=>import("./pages/AdsAdminPage").then(m=>({default:m.AdsAdminPage})));
+const OffchainAssetsPage=lazy(()=>import("./pages/OffchainAssetsPage").then(m=>({default:m.OffchainAssetsPage})));
 const TelegramLoginPage=lazy(()=>import("./pages/TelegramLoginPage").then(m=>({default:m.TelegramLoginPage})));
 const MarketplaceInfoPage=lazy(()=>import("./pages/MarketplaceInfoPage").then(m=>({default:m.MarketplaceInfoPage})));
 const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })))
@@ -74,7 +75,8 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/telegram-login" element={<RouteErrorBoundary><TelegramLoginPage/></RouteErrorBoundary>}/>
                 <Route path="/ads" element={<RouteErrorBoundary><AdsPage/></RouteErrorBoundary>}/>
-                {["/top-auctions","/about","/terms","/privacy","/support","/offchain"].map(path=><Route key={path} path={path} element={<MarketplaceInfoPage/>}/>)}
+                {["/top-auctions","/about","/terms","/privacy","/support"].map(path=><Route key={path} path={path} element={<MarketplaceInfoPage/>}/>)}
+                <Route path="/offchain" element={<RouteErrorBoundary><OffchainAssetsPage/></RouteErrorBoundary>}/>
                 <Route path="/assets" element={<RouteErrorBoundary><AssetsPage /></RouteErrorBoundary>} />
                 <Route path="/profile" element={<RouteErrorBoundary><MyProfilePage /></RouteErrorBoundary>} />
                 <Route path="/my-bids" element={<RouteErrorBoundary><MyBidsPage /></RouteErrorBoundary>} />

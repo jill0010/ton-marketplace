@@ -3,6 +3,7 @@ import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 import {base64url,pkceChallenge} from "./pkce.ts";
 import {fetchOwnAvatar} from "./avatar.ts";
 import {telegramPhotoUrl} from "./photo-url.ts";
+import {parseChannels,safeTelegramId,telegramRead,checkChannel} from "./offchain-channel.ts";
 const origin="https://ton-marketplace-cvj.pages.dev", redirect=origin+"/telegram-login";
 const issuer="https://oauth.telegram.org";
 const jwks=createRemoteJWKSet(new URL(issuer+"/.well-known/jwks.json"),{timeoutDuration:8000});
@@ -36,6 +37,31 @@ Deno.serve(async req=>{
    const r=await db.from("v4_telegram_identities").select("telegram_id,username,display_name,picture_url,picture_data,verified_at,expires_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
+  }
+  if(body.action==="verify-offchain-channels"){
+   stage="offchain";
+   // Controlled pilot only. A durable per-account rate limit and persistence
+   // must be added before general release. Never accept an actor ID from input.
+   if(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_ENABLED")!=="true")return fail(503,"OFFCHAIN_NOT_RELEASED");
+   const identity=await db.from("v4_telegram_identities").select("telegram_id,verified_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
+   if(identity.error||!identity.data)return fail(403,"TELEGRAM_LOGIN_REQUIRED");
+   const id=safeTelegramId(identity.data.telegram_id);
+   const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
+   if(id===null||id<0||!allowed.includes(String(id)))return fail(403,"OFFCHAIN_PILOT_ONLY");
+   const names=parseChannels(body.channels);
+   if(!names)return fail(400,"OFFCHAIN_INVALID_CHANNELS");
+   const botToken=Deno.env.get("V4_TELEGRAM_BOT_TOKEN")??"";
+   if(!/^\d+:[A-Za-z0-9_-]+$/.test(botToken)||botToken.split(":")[0]!==clientId)return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
+   const bot=await telegramRead(botToken,"getMe",{});
+   const botId=safeTelegramId(bot?.id);
+   if(botId===null||botId<0||String(botId)!==clientId||bot?.is_bot!==true||typeof bot.username!=="string"||!/^[A-Za-z0-9_]{1,32}$/.test(bot.username))return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
+   const results=[];
+   for(let i=0;i<names.length;i+=2){
+    results.push(...await Promise.all(names.slice(i,i+2).map(name=>checkChannel(name,id,botId,(method,params)=>telegramRead(botToken,method,params)))));
+   }
+   const current=await db.from("v4_telegram_identities").select("telegram_id").eq("session_id",session).eq("actor",actor).eq("telegram_id",identity.data.telegram_id).eq("verified_at",identity.data.verified_at).gt("expires_at",new Date().toISOString()).maybeSingle();
+   if(current.error||!current.data)return fail(409,"TELEGRAM_LOGIN_CHANGED");
+   return reply(200,{success:true,available:true,bot_username:bot.username,channels:results});
   }
   if(body.action==="refresh-avatar"){
    stage="avatar";
