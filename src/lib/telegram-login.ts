@@ -2,7 +2,8 @@ import {anonymousSupabase,ensureAnonymousSession} from "./supabase";
 export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;picture_data?:string|null;expires_at:string};
 export type OffchainChannelCheck={username:string;status:"verified"|"bot_required"|"not_owner"|"unavailable";title?:string;chat_id?:string};
 export type OffchainAsset={chat_id:string;username:string;title:string;state:"draft"|"listed"|"delisted"|"suspended";price_nano:string|null;payout_wallet:string|null;checked_at:string;reason:string|null};
-type Result={success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
+export type OffchainOrder={id:string;chat_id:string;username:string;recipient_username:string;recipient_verified:boolean;price_nano:string;reserve_nano:string;fee_bps:number;state:"reserved"|"cancelled"|"expired"|"invalidated";created_at:string;expires_at:string;side:"buyer"|"seller"};
+type Result={orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
 export class LoginFailure extends Error {}
 export async function call(body:Record<string,unknown>,existingOnly=false):Promise<Result>{
  // The callback must use the same existing anonymous browser session; never

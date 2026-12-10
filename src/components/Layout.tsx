@@ -20,6 +20,7 @@ export function Layout() {
           </Link>
 
           <nav className="flex min-w-0 flex-wrap items-center gap-2">
+            <Link to="/channels" className="px-2 py-2 text-sm">{t("Channels","频道")}</Link>
             <Link to="/premium" className="px-2 py-2 text-sm">Telegram Premium</Link>
             <Link to="/ads" className="px-2 py-2 text-sm">Ads</Link>
             <select

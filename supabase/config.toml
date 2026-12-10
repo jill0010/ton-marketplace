@@ -489,3 +489,6 @@ verify_jwt = false
 # Independent off-chain read-only ownership observer token is checked inside handler.
 [functions.v4-offchain-observer]
 verify_jwt = false
+
+[functions.v4-offchain-catalog]
+verify_jwt = false

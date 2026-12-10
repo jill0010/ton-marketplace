@@ -57,6 +57,7 @@ export function OffchainAssetsPage(){
    <h2 className="text-xl font-semibold">{t("My channels","我的频道")}</h2>
    {assets.length===0?<p className="text-zinc-400">{t("No saved channels","暂无已保存频道")}</p>:assets.map(a=><div key={a.chat_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 p-3"><div><strong>@{a.username}</strong><p className="text-sm text-zinc-400">{a.title} · {formatNano(a.price_nano)} TON</p></div><span>{({draft:t("Draft","草稿"),listed:t("Listed (pilot)","已上架（受控）"),delisted:t("Delisted","已下架"),suspended:t("Verification unavailable","核验异常，已暂停")})[a.state]}</span>{(a.state==="listed"||a.state==="suspended")&&<button disabled={busy} className="rounded border border-white/20 px-3 py-2" onClick={()=>void delist(a.chat_id)}>{t("Delist","下架")}</button>}</div>)}
   </>}
+  <Link className="mr-4 inline-block text-sky-300" to="/channels">{t("Channel marketplace","频道市场")}</Link><Link className="mr-4 inline-block text-sky-300" to="/channels/orders">{t("My channel orders","我的频道订单")}</Link>
   <Link className="inline-block text-sky-300" to="/">{t("Back to marketplace","返回商城")}</Link>
  </section>
 }
