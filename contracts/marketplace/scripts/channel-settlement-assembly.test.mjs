@@ -1,0 +1,25 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createPrivateKey,createPublicKey} from "node:crypto";
+import {Cell,beginCell} from "@ton/core";
+import {buildChannelCandidate} from "./channel-escrow-candidate.mjs";
+import {prepareChannelDecision,assembleChannelDecision} from "./channel-settlement-assembly.mjs";
+import {signApprovedStatement} from "./v3-independent-signing.mjs";
+const seeds=["1".repeat(64),"2".repeat(64),"3".repeat(64)];
+const keys=seeds.map(s=>createPublicKey(createPrivateKey({key:Buffer.from("302e020100300506032b657004220420"+s,"hex"),type:"pkcs8",format:"der"})).export({type:"spki",format:"der"}).subarray(-32).toString("hex"));
+const code=beginCell().storeUint(17,8).endCell(),raw=x=>"0:"+x.repeat(64),now=1700000000;
+const c=buildChannelCandidate({id:"12345678-1234-1234-1234-123456789abc",state:"reserved",networkGlobalId:-3,buyerWallet:raw("a"),sellerWallet:raw("b"),chatId:"-100123",recipientTelegramId:"111",buyerTelegramId:"111",sellerTelegramId:"222",priceNano:"10000000",feeBps:0,payUntil:now+300},{code,reviewedCodeHash:code.hash().toString("hex"),treasury:raw("c"),validatorKeys:keys,recipientBindingKey:Buffer.alloc(32,7),now});
+const f={orderId:c.orderId,vault:c.vault,networkGlobalId:-3,evidenceHash:"9".repeat(64),outcome:1,costsNano:"10000000",expiresAt:now+300};
+test("exact channel ABI and all three candidate keys required; no broadcast",()=>{
+ const p=prepareChannelDecision(c,f,now),statement=Cell.fromBoc(Buffer.from(p.statementBoc,"base64"))[0];
+ const packets=seeds.map((s,i)=>signApprovedStatement(statement,p.statementHash,i,s));
+ const r=assembleChannelDecision(c,f,p,packets,now),body=Cell.fromBoc(Buffer.from(r.bodyBoc,"base64"))[0].beginParse();
+ assert.equal(body.loadUint(32),0x43480102);assert.equal(body.loadRef().hash().toString("hex"),p.statementHash);body.loadRef();body.endParse();
+ assert.equal(r.mayBroadcast,false);
+ assert.throws(()=>assembleChannelDecision(c,f,p,packets.slice(0,2),now));
+ assert.throws(()=>assembleChannelDecision(c,{...f,outcome:2},p,packets,now));
+ assert.throws(()=>assembleChannelDecision(c,f,p,[packets[0],packets[0],packets[2]],now));
+ assert.throws(()=>prepareChannelDecision(c,{...f,costsNano:"200000001"},now));
+ assert.throws(()=>prepareChannelDecision(c,{...f,networkGlobalId:-239},now));
+ assert.throws(()=>prepareChannelDecision(c,{...f,expiresAt:now},now));
+});
