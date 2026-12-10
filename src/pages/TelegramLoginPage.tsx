@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
-import {call,LoginFailure,failureCode,notifyTelegramIdentityChanged,telegramIdentityChanged,type Identity} from "../lib/telegram-login";
+import {call,LoginFailure,failureCode,notifyTelegramIdentityChanged,telegramIdentityChanged,telegramPopupState,finishTelegramPopup,type Identity} from "../lib/telegram-login";
 import {useLanguage} from "../lib/useLanguage";
 import {telegramConnect,TelegramConnectIcon} from "../components/FragmentConnectStyle";
 export function TelegramLoginPage(){
@@ -14,7 +14,19 @@ export function TelegramLoginPage(){
   if(started.current)return;started.current=true;
   const q=new URLSearchParams(window.location.search),code=q.get("code"),state=q.get("state"),denied=q.has("error");
   if(code||state||denied)window.history.replaceState(window.history.state,"",window.location.pathname);
-  void (async()=>{try{if(code&&state&&!denied){const r=await call({action:"finish",code,state});if(!r.available)throw new LoginFailure("LOGIN_DISABLED");}else if(denied||code||state)setError(t("Login cancelled or incomplete.","登录取消或回调不完整。"));await loadStatus()}catch(e){showFailure(t("Telegram login could not be confirmed.","Telegram 登录未确认。"),e);try{await loadStatus()}catch{/* fail closed */}}finally{setBusy(false);notifyTelegramIdentityChanged()}})();
+  const popupState=telegramPopupState();
+  void (async()=>{
+   let success=false;
+   try{
+    if(code&&state&&!denied){
+     const r=await call({action:"finish",code,state});
+     if(!r.available)throw new LoginFailure("LOGIN_DISABLED");
+     success=true;
+    }else if(denied||code||state)setError(t("Login cancelled or incomplete.","登录取消或回调不完整。"));
+    await loadStatus();
+   }catch(e){showFailure(t("Telegram login could not be confirmed.","Telegram 登录未确认。"),e);try{await loadStatus()}catch{/* fail closed */}}
+   finally{setBusy(false);notifyTelegramIdentityChanged();if(popupState&&(state===popupState||denied))finishTelegramPopup(popupState,success)}
+  })();
  },[]);
  useEffect(()=>{const refresh=()=>{void loadStatus().catch(()=>{setIdentity(null);setAvailable(false)})};window.addEventListener(telegramIdentityChanged,refresh);return()=>window.removeEventListener(telegramIdentityChanged,refresh)},[]);
  async function start(){setBusy(true);setError("");try{const r=await call({action:"start"});if(!r.available||!r.url)throw Error("Login unavailable");const u=new URL(r.url);if(u.origin!=="https://oauth.telegram.org"||u.pathname!=="/auth")throw Error("Invalid redirect");window.location.assign(u.href)}catch(e){showFailure(t("Unable to start Telegram login.","无法启动 Telegram 登录。"),e);setBusy(false)}}

@@ -32,3 +32,25 @@ export async function readExistingTelegramIdentity():Promise<Identity|null>{
  const identity=r.available?r.identity??null:null;
  return identity&&Date.parse(identity.expires_at)>Date.now()?identity:null;
 }
+
+export const telegramPopupChannel="marketplace-telegram-popup-v1";
+const popupMarker="marketplace-telegram-popup-state";
+export function markTelegramPopup(popup:Window,state:string){popup.sessionStorage.setItem(popupMarker,state)}
+export function telegramPopupState():string|null{
+ try{return sessionStorage.getItem(popupMarker)}catch{return null}
+}
+export function finishTelegramPopup(state:string,success:boolean){
+ if(telegramPopupState()!==state)return;
+ try{sessionStorage.removeItem(popupMarker)}catch{/* storage unavailable */}
+ const message={type:"telegram-popup-result",state,success};
+ try{if(window.opener&&!window.opener.closed)window.opener.postMessage(message,window.location.origin)}catch{/* opener may be isolated */}
+ try{const channel=new BroadcastChannel(telegramPopupChannel);channel.postMessage(message);channel.close()}catch{/* parent can refresh status */}
+ if(success){window.close()}
+}
+export async function beginTelegramAuthorization():Promise<URL>{
+ const r=await call({action:"start"});
+ if(!r.available||!r.url)throw new LoginFailure("LOGIN_DISABLED");
+ const u=new URL(r.url);
+ if(u.origin!=="https://oauth.telegram.org"||u.pathname!=="/auth"||!/^[A-Za-z0-9_-]{43}$/.test(u.searchParams.get("state")??""))throw new LoginFailure("INVALID_AUTHORIZATION_URL");
+ return u;
+}
