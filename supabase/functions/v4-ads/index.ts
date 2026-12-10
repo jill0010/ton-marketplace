@@ -47,7 +47,7 @@ Deno.serve(async req=>{
    if(owner===viewer||!uuid(campaign))throw Error("Invalid CPC scope");
    cpcScope={owner,viewer,campaign:campaign.toLowerCase()};
   }catch{/* fail closed */}}
-  const cpcEnabled=!fixedAcceptance&&viewerSecret.length>=48&&(cpcAcceptance?!!cpcScope:Deno.env.get("V4_ADS_CPC_ENABLED")==="true");
+  const cpcEnabled=viewerSecret.length>=48&&(cpcAcceptance?!!cpcScope&&(!fixedAcceptance||!!fixedScope):!fixedAcceptance&&Deno.env.get("V4_ADS_CPC_ENABLED")==="true");
   const cpcScopeReady=async()=>{
    if(!cpcScope)return false;
    const r=await db.from("ads_campaigns").select("wallet_raw,mode,status,image_png,placement,languages").eq("id",cpcScope.campaign).maybeSingle();
@@ -92,7 +92,7 @@ Deno.serve(async req=>{
    for(const [enabled,rpc] of [[fixedEnabled,"ads_fixed_display"],[cpcEnabled,"ads_cpc_display"]] as const){
     if(!enabled||rpc==="ads_cpc_display"&&cpcAcceptance&&!await cpcScopeReady())continue;
     const result=await db.rpc(rpc,{p_language:b.language});
-    if(!result.error&&Array.isArray(result.data))commercial.push(...result.data.filter(x=>{try{safeTarget(x.target_url);return (!fixedAcceptance||(rpc==="ads_fixed_display"&&x.campaign_id===fixedScope?.campaign))&&(!cpcAcceptance||rpc!=="ads_cpc_display"||x.id===cpcScope?.campaign&&x.placement==="L2"&&b.language==="zh")}catch{return false}}));
+    if(!result.error&&Array.isArray(result.data))commercial.push(...result.data.filter(x=>{try{safeTarget(x.target_url);return (!fixedAcceptance||(rpc==="ads_fixed_display"?x.campaign_id===fixedScope?.campaign:cpcAcceptance))&&(!cpcAcceptance||rpc!=="ads_cpc_display"||x.id===cpcScope?.campaign&&x.placement==="L2"&&b.language==="zh")}catch{return false}}));
    }
    const reserved=new Set(commercial.filter(x=>x.kind==="fixed").map(x=>x.placement));
    return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...commercial],commercialBillingEnabled:commercial.length>0});
@@ -135,7 +135,7 @@ Deno.serve(async req=>{
    if(b.action==="admin-billing-save"){
     if(!ratesAdmin||b.confirmation!=="SET RATES"||typeof b.enabled!=="boolean")return reply(403,{success:false});
     const desktop=price(b.desktop_nano),mobile=price(b.mobile_nano),fixed=price(b.fixed_nano);
-    if(fixedAcceptance&&(!fixedScope||desktop!=="0"||mobile!=="0"||(b.enabled&&fixed!=="10000000")))return reply(403,{success:false,error:"Outside fixed acceptance rates"});
+    if(fixedAcceptance&&(!fixedScope||desktop!==(cpcAcceptance&&cpcScope?cpcTestRate:"0")||mobile!=="0"||(b.enabled&&fixed!=="10000000")))return reply(403,{success:false,error:"Outside fixed acceptance rates"});
     const mediaRates={p_image_desktop_nano:price(b.image_desktop_nano),p_image_mobile_nano:price(b.image_mobile_nano),p_image_fixed_nano:price(b.image_fixed_nano),p_gif_desktop_nano:price(b.gif_desktop_nano),p_gif_mobile_nano:price(b.gif_mobile_nano),p_gif_fixed_nano:price(b.gif_fixed_nano)};
     if(fixedAcceptance&&Object.values(mediaRates).some(v=>v!=="0"))return reply(403,{success:false,error:"Outside fixed acceptance rates"});
     if(cpcAcceptance&&(!cpcScope||!b.enabled||desktop!==cpcTestRate||mobile!=="0"||fixed!=="10000000"||Object.values(mediaRates).some(v=>v!=="0")))return reply(403,{success:false,error:"Outside CPC acceptance rates"});
