@@ -10,7 +10,7 @@ import {buildChannelCandidate,inspectChannelPaymentCells} from "./channel-escrow
 import {inspectChannelFundedPostState} from "./channel-payment-proof.mjs";
 import {createFixtureLocatorReader} from "./channel-testnet-fixture-locators.mjs";
 import {createFixtureRawReader} from "./channel-testnet-fixture-raw-reader.mjs";
-import {fetchHistoricalTestnetBlock,fetchCurrentTestnetVaultProof} from "./v3-testnet-live-proof-acquire.mjs";
+import {fetchHistoricalTestnetBlock,fetchCurrentTestnetVaultProof,normalizeLiteBlock} from "./v3-testnet-live-proof-acquire.mjs";
 import {verifyTestnetShardAccount,parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {verifyTestnetMasterchainAnchor} from "./v3-testnet-masterchain-proof.mjs";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
@@ -71,7 +71,27 @@ export function reconstructPilotCandidate(order,code,key,time=now()){
  }
  return {candidate,quoteCreatedAt,payUntil};
 }
-export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config,historicalLocators,rawProofSnapshot,acquireLive}){
+
+export async function admittedPilotBlockLocators({t,address,candidate,admitted,fetcher}){
+ assert(admitted?.orderId===candidate.orderId&&admitted.vault===candidate.vault&&admitted.networkGlobalId===-3&&admitted.paymentAuthenticated===true&&admitted.syntheticFixtureOnly===false,"Invalid admitted anchor");
+ const buyer=address===candidate.buyer;
+ assert(buyer||address===candidate.vault,"Wrong historical account");
+ assert(hex(t.hash)===(buyer?admitted.buyerTransactionHash:admitted.vaultTransactionHash),"Wrong admitted transaction");
+ const mc=parseLiteBlockId(buyer?admitted.buyerMasterchainBlock:admitted.vaultMasterchainBlock,-1),m=parts(mc);
+ assert(t.mc_block_seqno===m.seqno,"Indexed MC height differs from admitted anchor");
+ const target="(-1,8000000000000000,"+m.seqno+","+m.rootHash.toUpperCase()+","+m.fileHash.toUpperCase()+")";
+ const url="https://testnet.tonapi.io/v2/liteserver/get_account_state/"+encodeURIComponent(address)+"?target_block="+encodeURIComponent(target);
+ const response=await fetcher(url,{method:"GET"});
+ assert(response.ok,"Historical Testnet account locator unavailable");
+ const state=await response.json();
+ assert(normalizeLiteBlock(state.id,-1)===mc,"Historical MC identity mismatch");
+ const shard=normalizeLiteBlock(state.shardblk,0);
+ const match=/^\(0,([0-9A-F]{16}),(\d+)\):/.exec(shard);
+ assert(match&&match[1].toLowerCase()===t.block_ref.shard.toLowerCase()&&Number(match[2])===t.block_ref.seqno,"Historical shard locator mismatch");
+ return {mc,shard};
+}
+
+export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config,historicalLocators,rawProofSnapshot,acquireLive,admitted}){
  const locators=createFixtureLocatorReader({snapshot:historicalLocators}),{get}=locators,reader=createFixtureRawReader({snapshot:rawProofSnapshot});
  async function lookup(workchain,shard,seqno){
   assert(Number.isSafeInteger(seqno)&&seqno>0,"Invalid block height");
@@ -81,7 +101,8 @@ export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config
  }
  async function authenticate(t,address){
   assert(raw(t.account)===address&&t.block_ref?.workchain===0&&/^[0-9a-f]{16}$/i.test(t.block_ref.shard)&&typeof t.lt==="string"&&/^[1-9][0-9]{0,19}$/.test(t.lt),"Invalid indexed transaction locator");
-  const mc=await lookup(-1,"8000000000000000",t.mc_block_seqno),shard=await lookup(0,t.block_ref.shard,t.block_ref.seqno),m=parts(mc);
+  const {mc,shard}=admitted?await admittedPilotBlockLocators({t,address,candidate,admitted,fetcher:reader.fetcher}):{mc:await lookup(-1,"8000000000000000",t.mc_block_seqno),shard:await lookup(0,t.block_ref.shard,t.block_ref.seqno)};
+  const m=parts(mc);
   const a=verifyTestnetShardAccount({binary,config,account:address,shardBlock:shard,masterchainSeqno:m.seqno,masterchainRootHash:m.rootHash,masterchainFileHash:m.fileHash});
   assert(a.networkGlobalId===-3&&a.masterchainProofVerified===true&&a.shardDescriptorChecked===true&&a.masterchainBlock===mc&&a.shardBlock===shard,"Unauthenticated shard");
   const bytes=await fetchHistoricalTestnetBlock({blockId:shard,fetcher:reader.fetcher});

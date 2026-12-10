@@ -19,3 +19,19 @@ test("CLI result parser accepts only one explicit pilot result",()=>{
  assert.equal(parsePilotCliResult('{"rows":[{"result":{"networkGlobalId":-3}}]}'),'{"networkGlobalId":-3}');
  for(const bad of ['[]','[{"other":true}]','[{"result":null}]','[{"result":true},{"result":true}]','[{"result":true,"other":true}]','{"error":"denied"}'])assert.throws(()=>parsePilotCliResult(bad));
 });
+
+test("admitted historical anchor avoids lookupBlock but requires matching account and shard",async()=>{
+ const {admittedPilotBlockLocators}=await import("./channel-testnet-pilot-payment.mjs");
+ const candidate={orderId:"test-order",vault:"0:"+"a".repeat(64),buyer:"0:"+"b".repeat(64)};
+ const mc={workchain:-1,shard:"8000000000000000",seqno:103429183,root_hash:"c".repeat(64),file_hash:"d".repeat(64)};
+ const shard={workchain:0,shard:"8000000000000000",seqno:108000000,root_hash:"e".repeat(64),file_hash:"f".repeat(64)};
+ const admitted={orderId:candidate.orderId,vault:candidate.vault,networkGlobalId:-3,paymentAuthenticated:true,syntheticFixtureOnly:false,buyerTransactionHash:"1".repeat(64),buyerMasterchainBlock:"(-1,8000000000000000,103429183):"+mc.root_hash+":"+mc.file_hash};
+ const t={hash:admitted.buyerTransactionHash,mc_block_seqno:mc.seqno,block_ref:{workchain:0,shard:shard.shard,seqno:shard.seqno}};
+ let calls=0;
+ const fetcher=async(url)=>{calls++;assert.ok(url.includes("testnet.tonapi.io/v2/liteserver/get_account_state/"));return Response.json({id:mc,shardblk:shard})};
+ const result=await admittedPilotBlockLocators({t,address:candidate.buyer,candidate,admitted,fetcher});
+ assert.ok(result.shard.includes("108000000"));assert.equal(calls,1);
+ await assert.rejects(()=>admittedPilotBlockLocators({t:{...t,mc_block_seqno:1},address:candidate.buyer,candidate,admitted,fetcher}));
+ await assert.rejects(()=>admittedPilotBlockLocators({t:{...t,block_ref:{...t.block_ref,seqno:1}},address:candidate.buyer,candidate,admitted,fetcher}));
+ await assert.rejects(()=>admittedPilotBlockLocators({t:{...t,hash:"2".repeat(64)},address:candidate.buyer,candidate,admitted,fetcher}));
+});

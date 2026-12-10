@@ -47,7 +47,7 @@ async function signer(index,binary,config){
  const lines=createInterface({input:process.stdin,crlfDelay:Infinity}),it=lines[Symbol.asyncIterator]();
  const bundle=await readLinePayload(it),candidate=publicCandidate(bundle.codeBoc,bundle.dataBoc);
  let decision;
- const report=await verifyPilotPayment({candidate,quoteCreatedAt:1796916940,binary,config,historicalLocators:bundle.historicalLocators,rawProofSnapshot:bundle.rawProofSnapshot,acquireLive:async options=>{
+ const report=await verifyPilotPayment({candidate,quoteCreatedAt:1796916940,binary,config,admitted:bundle.original,historicalLocators:bundle.historicalLocators,rawProofSnapshot:bundle.rawProofSnapshot,acquireLive:async options=>{
   emit({ready:true,index,account:options.account,minMasterchainSeqno:options.minMasterchainSeqno});
   decision=await readLinePayload(it);
   const reader=createFixtureRawReader({snapshot:decision.rawProofSnapshot});
@@ -92,7 +92,7 @@ async function coordinate(codePath,keyPath,binary,config){
  const codeBoc=code.toBoc().toString("base64"),dataBoc=candidate.stateInit.data.toBoc().toString("base64");
  publicCandidate(codeBoc,dataBoc);
  let historical;
- const initial=await verifyPilotPayment({candidate,quoteCreatedAt:1796916940,binary,config,acquireLive:async(options,snapshot)=>{historical=snapshot;return fetchCurrentTestnetVaultProof(options)}});
+ const initial=await verifyPilotPayment({candidate,quoteCreatedAt:1796916940,binary,config,admitted:o.intent.evidence,acquireLive:async(options,snapshot)=>{historical=snapshot;return fetchCurrentTestnetVaultProof(options)}});
  bindPayment(initial,o.intent.evidence);
  const bundle={...historical,codeBoc,dataBoc,original:o.intent.evidence};
  const workers=[];
