@@ -40,7 +40,7 @@ async function main(){
  const roots=Cell.fromBoc(privateFile(codePath,1048576)),key=privateFile(keyPath,128).toString("utf8").trim();
  require(roots.length===1&&/^[0-9a-f]{64}$/.test(key)&&isAbsolute(binary)&&isAbsolute(config),"Invalid private proof inputs");
  const {candidate,quoteCreatedAt}=reconstructPilotCandidate(o,roots[0],Buffer.from(key,"hex"));
- const report=await verifyPilotPayment({candidate,quoteCreatedAt,binary,config});
+ const report=await verifyPilotPayment({candidate,quoteCreatedAt,binary,config,admitted:o.intent.evidence});
  bindPayment(report,o.intent.evidence);
  const delivery=reviewDelivery(readDelivery());
  const evidence={delivery,chainReviewHash:report.evidenceHash};
