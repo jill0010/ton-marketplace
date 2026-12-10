@@ -212,3 +212,11 @@ The production vault stores identity, accounting and operation state in separate
 | `0x72730204` | `RetryTestReserveAllocationAck` | Owner-funded replay of an already confirmed funding callback; no new reserve transfer |
 
 Requires confirmed funding status and at least 0.01 TON newly attached operational funding. Only the original order, payment commitment and vault are sent. It cannot retry failed principal-return messages or recover deployed V2 funds.
+
+## Independent off-chain channel escrow candidate
+
+| Opcode | Message | Purpose |
+|---|---|---|
+| `0x43480101` | `FundChannelEscrow` | Bound buyer exact order funding |
+| `0x43480102` | `ResolveChannelEscrow` | Three-signature terminal decision |
+| `0x43480103` | `ChannelEscrowPayout` | Bound terminal dispatch |
