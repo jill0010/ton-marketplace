@@ -1,0 +1,14 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {beginCell} from "@ton/core";
+import {reconstructPilotCandidate} from "./channel-testnet-pilot-payment.mjs";
+import {buildChannelCandidate} from "./channel-escrow-candidate.mjs";
+const raw=x=>"0:"+x.repeat(64),code=beginCell().storeUint(17,8).endCell();
+const order={id:"12345678-1234-1234-1234-123456789abc",state:"pilot_locked",networkGlobalId:-3,buyerWallet:raw("a"),sellerWallet:raw("b"),chatId:"-100123",recipientTelegramId:"111",buyerTelegramId:"111",sellerTelegramId:"222",priceNano:"10000000",feeBps:0,payUntil:1700000300};
+const cfg={code,reviewedCodeHash:code.hash().toString("hex"),treasury:raw("c"),validatorKeys:["1".repeat(64),"2".repeat(64),"3".repeat(64)],recipientBindingKey:Buffer.alloc(32,7),now:1700000000};
+test("locked pilot derives same reviewed ABI; wrong network or code fails",()=>{
+ assert.equal(buildChannelCandidate(order,cfg).totalNano,"210000000");
+ assert.throws(()=>buildChannelCandidate({...order,networkGlobalId:-239},cfg));
+ assert.throws(()=>reconstructPilotCandidate(order,code,Buffer.alloc(32,7),1700000000),/Candidate code not pinned/);
+ assert.throws(()=>reconstructPilotCandidate({...order,state:"reserved"},code,Buffer.alloc(32,7),1700000000),/locked private/);
+});

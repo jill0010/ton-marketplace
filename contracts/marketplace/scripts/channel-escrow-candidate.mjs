@@ -16,7 +16,7 @@ function uuid(s){fail(typeof s==="string"&&UUID.test(s),"Invalid order UUID");co
  * operator configuration, never browser inputs. Do not send or deploy from here. */
 export function buildChannelCandidate(order,{code,reviewedCodeHash,treasury,validatorKeys,recipientBindingKey,now}){
  fail(code instanceof Cell&&HASH.test(reviewedCodeHash)&&hash(code)===reviewedCodeHash,"Candidate code not pinned");
- fail(order?.state==="reserved"&&order.networkGlobalId===-3,"Only unpaid testnet candidate");
+ fail(["reserved","pilot_locked"].includes(order?.state)&&order.networkGlobalId===-3,"Only unpaid testnet candidate");
  const orderId=uuid(order.id),buyer=addr(order.buyerWallet),seller=addr(order.sellerWallet),platform=addr(treasury);
  fail(!buyer.equals(seller),"Self purchase");
  fail(ID.test(order.recipientTelegramId??"")&&ID.test(order.sellerTelegramId??"")&&ID.test(order.buyerTelegramId??"")&&order.recipientTelegramId!==order.sellerTelegramId&&order.buyerTelegramId!==order.sellerTelegramId,"Verified distinct Telegram parties required");
