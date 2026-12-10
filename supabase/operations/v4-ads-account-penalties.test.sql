@@ -1,7 +1,7 @@
 begin;
 set local role service_role;
 do $$
-declare w text:='0:'||repeat('a',64);r text:='0:'||repeat('b',64);a uuid:=gen_random_uuid();p uuid;ap uuid;c uuid;
+declare w text:='0:'||repeat('a',64);r text:='0:'||repeat('b',64);a uuid:=gen_random_uuid();p uuid;ap uuid;expired integer;
 begin
  perform public.ads_grant_credit(gen_random_uuid(),w,'gift',100000000,null,a,'Test credit');
  p:=public.ads_set_account_penalty(a,w,true,'Temporary fixture',1);
@@ -12,9 +12,17 @@ begin
  perform public.ads_decide_account_penalty_appeal(a,ap,false,'Penalty upheld');
  if not (select frozen from public.ads_accounts where wallet_raw=w) then raise exception 'Rejected appeal thawed';end if;
  update public.ads_account_penalties set created_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' where id=p;
- if public.ads_expire_account_penalties(50)<>1 or (select frozen from public.ads_accounts where wallet_raw=w) then raise exception 'Expiry failed';end if;
+ -- Execute the mutating function in its own statement: a scalar subquery in
+ -- the same expression can read the pre-expiry snapshot before the call.
+ expired:=public.ads_expire_account_penalties(50);
+ if expired<>1 then raise exception 'Expiry count: expected 1, got %',expired;end if;
+ if (select frozen from public.ads_accounts where wallet_raw=w) is distinct from false then raise exception 'Expired account still frozen';end if;
+ if not exists(select 1 from public.ads_account_penalties where id=p and ended_at is not null and end_reason='Temporary suspension expired') then raise exception 'Expiry evidence missing';end if;
+ expired:=public.ads_expire_account_penalties(50);
+ if expired<>0 then raise exception 'Repeated expiry must be idempotent';end if;
  p:=public.ads_set_account_penalty(a,w,true,'Permanent fixture',null);
- if public.ads_expire_account_penalties(50)<>0 then raise exception 'Permanent penalty expired';end if;
+ expired:=public.ads_expire_account_penalties(50);
+ if expired<>0 or (select frozen from public.ads_accounts where wallet_raw=w) is distinct from true then raise exception 'Permanent penalty expired';end if;
  ap:=public.ads_appeal_account_penalty(w,p,'Request permanent review');
  perform public.ads_decide_account_penalty_appeal(a,ap,true,'Appeal granted');
  if (select frozen from public.ads_accounts where wallet_raw=w) or (select gift_nano from public.ads_accounts where wallet_raw=w)<>100000000 then raise exception 'Appeal or balance';end if;
