@@ -1,4 +1,4 @@
-import {observeDelivery,noticeText} from "./delivery.ts";
+import {observeDelivery,noticeText,authorizeDeliveryPilot} from "./delivery.ts";
 function eq(a:unknown,b:unknown){if(a!==b)throw Error(String(a)+" != "+String(b))}
 const member=(id:number,status:string)=>({user:{id},status});
 Deno.test("delivery is bound to numeric recipient and bot admin; failures never imply refund",async()=>{
@@ -14,4 +14,13 @@ Deno.test("testnet messages never request real asset transfer",()=>{
  const id="12345678-1234-1234-1234-123456789abc";
  eq(noticeText("delivery","channel","recipient",id).includes("do not transfer a real asset"),true);
  eq(noticeText("cancel","channel","recipient",id).includes("Stop transferring"),true);
+});
+
+Deno.test("pilot verifier reuses existing flag, fails closed and authenticates only exact token",async()=>{
+ const token="a".repeat(64);
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,"0")).join("");
+ const config="pilot-v1:"+digest;
+ eq(await authorizeDeliveryPilot(config,token),true);
+ for(const bad of ["","false","true","pilot-v1:"+token,config+"x"])eq(await authorizeDeliveryPilot(bad,token),false);
+ for(const bad of ["","b".repeat(64),token+"a",token.toUpperCase()])eq(await authorizeDeliveryPilot(config,bad),false);
 });

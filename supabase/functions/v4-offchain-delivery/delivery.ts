@@ -20,3 +20,14 @@ export function noticeText(kind:string,username:string,recipient:string,order:st
  if(kind==="delivery")return "Channel order "+order+"\nTestnet rehearsal only: do not transfer a real asset. For the agreed test channel @"+username+" verify the intended recipient @"+recipient+" before the separate test handover.\n频道订单 "+order+"\n仅限测试演练，请勿转移真实资产。约定测试频道接收者 @"+recipient+"，测试频道 @"+username+"；另行确认后再测试交付。";
  throw Error("Invalid notice kind");
 }
+
+ // Reuse the existing disabled pilot flag to store a versioned SHA-256
+ // verifier. A legacy boolean, missing value or malformed token fails closed.
+export async function authorizeDeliveryPilot(config:string,given:string){
+ if(!/^pilot-v1:[a-f0-9]{64}$/.test(config)||!/^[a-f0-9]{64}$/.test(given))return false;
+ const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(given)));
+ const expected=config.slice(9);
+ let diff=0;
+ for(let i=0;i<32;i++)diff|=hash[i]^Number.parseInt(expected.slice(i*2,i*2+2),16);
+ return diff===0;
+}
