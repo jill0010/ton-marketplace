@@ -217,9 +217,24 @@ Deno.serve(async req=>{
     if(error)throw Error("Review rejected");
     return reply(200,{success:true,commercialBillingEnabled:false});
    }
+   if(b.action==="admin-penalty-history"){
+    const {data,error}=await db.rpc("ads_account_penalty_snapshot",{p_wallet:wallet(b.wallet)});if(error)throw Error("Penalty history unavailable");
+    return reply(200,{success:true,penalty:data});
+   }
+   if(b.action==="admin-penalty-appeals"){
+    const {data,error}=await db.rpc("ads_admin_penalty_appeals");if(error)throw Error("Account appeals unavailable");
+    return reply(200,{success:true,rows:data??[]});
+   }
+   if(b.action==="admin-penalty-decision"){
+    if(!uuid(b.id)||typeof b.accept!=="boolean"||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500||b.confirmation!=="DECIDE ACCOUNT APPEAL")return reply(400,{success:false});
+    const {error}=await db.rpc("ads_decide_account_penalty_appeal",{p_actor:actor,p_id:b.id,p_accept:b.accept,p_reason:b.reason.trim()});if(error)throw Error("Account appeal rejected");
+    return reply(200,{success:true});
+   }
    if(b.action==="admin-freeze"){
     if(typeof b.frozen!=="boolean"||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(400,{success:false});
-    const {error}=await db.rpc("ads_freeze_account",{p_actor:actor,p_wallet:wallet(b.wallet),p_frozen:b.frozen,p_reason:b.reason.trim()});
+    const hours=b.hours??null;
+    if(hours!==null&&(!b.frozen||!Number.isInteger(hours)||hours<1||hours>8760))return reply(400,{success:false,error:"Invalid suspension duration"});
+    const {error}=await db.rpc("ads_set_account_penalty",{p_actor:actor,p_wallet:wallet(b.wallet),p_frozen:b.frozen,p_reason:b.reason.trim(),p_hours:hours});
     if(error)throw Error("Freeze rejected");
     return reply(200,{success:true});
    }
@@ -242,10 +257,16 @@ Deno.serve(async req=>{
    if(error)throw Error("Appeal rejected");
    return reply(200,{success:true,id:data});
   }
+  if(b.action==="penalty-appeal"){
+   if(!uuid(b.id)||typeof b.reason!=="string"||b.reason.trim().length<10||b.reason.length>500)return reply(400,{success:false,error:"Invalid appeal"});
+   const {data,error}=await db.rpc("ads_appeal_account_penalty",{p_wallet:owner,p_penalty:b.id,p_reason:b.reason.trim()});if(error)throw Error("Account appeal rejected");
+   return reply(200,{success:true,id:data});
+  }
   if(b.action==="snapshot"){
    const {data,error}=await db.rpc("ads_customer_snapshot",{p_wallet:owner});
    if(error)throw Error("Account unavailable");
    const appeals=await db.rpc("ads_customer_appeals",{p_wallet:owner});if(appeals.error)throw Error("Appeals unavailable");
+   const penalty=await db.rpc("ads_account_penalty_snapshot",{p_wallet:owner});if(penalty.error)throw Error("Penalty status unavailable");
    let fixed={enabled:false,daily_nano:"0",bookings:[]};
    {
     const result=await db.rpc("ads_fixed_snapshot",{p_wallet:owner});
@@ -264,7 +285,7 @@ Deno.serve(async req=>{
     const result=await db.rpc("ads_cpc_snapshot",{p_wallet:owner});
     if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=result.data;
    }
-   return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data},imageUploadEnabled:await customerMediaReady(),fixed,cpc,transferEnabled,depositEnabled:await depositReady(owner,actor),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
+   return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data,penalty:penalty.data},imageUploadEnabled:await customerMediaReady(),fixed,cpc,transferEnabled,depositEnabled:await depositReady(owner,actor),deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
   }
   if(b.action==="submit"){
    const f=contentFields(b);

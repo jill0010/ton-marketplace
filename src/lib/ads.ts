@@ -11,7 +11,10 @@ export type CpcSettings={rates:BillingRates;campaigns:{id:string;cpc_enabled:boo
 export type FixedBooking={stopped_at?:string|null;compensation_state?:string|null;credited_nano?:string|null;decision_reason?:string|null;id:string;campaign_id:string;placement:string;languages:Language[];starts_at:string;ends_at:string;amount_nano:string};
 export type FixedAds={enabled:boolean;daily_nano:string;campaign_rates?:Record<string,string>;bookings:FixedBooking[]};
 export type AdAppeal={id:string;campaign_id:string;version:number;reason:string;state:string;created_at:string;decision_reason:string|null};
-export type Account={appeals?:AdAppeal[];paid_nano:string;gift_nano:string;coupon_nano:string;frozen:boolean;campaigns:Campaign[];stats:AdStat[];ledger:{id:string;kind:string;amount_nano:string;created_at:string}[]};
+export type AccountPenalty={id:string;reason:string;created_at:string;expires_at:string|null;ended_at?:string|null;end_reason?:string|null;appeal_state?:string|null;decision_reason?:string|null};
+export type AccountPenaltySnapshot={active:AccountPenalty|null;history:AccountPenalty[]};
+export type AccountPenaltyAppeal={id:string;penalty_id:string;wallet_raw:string;reason:string;state:string;created_at:string;decision_reason:string|null;penalty_reason:string;expires_at:string|null};
+export type Account={penalty?:AccountPenaltySnapshot;appeals?:AdAppeal[];paid_nano:string;gift_nano:string;coupon_nano:string;frozen:boolean;campaigns:Campaign[];stats:AdStat[];ledger:{id:string;kind:string;amount_nano:string;created_at:string}[]};
 export async function adsCall<T>(body:Record<string,unknown>,admin=false):Promise<T>{
  const {data,error}=await (admin?supabase:anonymousSupabase).functions.invoke("v4-ads",{body});
  if(error||!data||data.success!==true){

@@ -12,6 +12,7 @@ Deno.serve(async req=>{
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret)return reply(503,{success:false});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+  const expired=await db.rpc("ads_expire_account_penalties",{p_limit:50});if(expired.error)throw Error("Penalty expiry failed");
   const local=await db.rpc("ads_recheck_moderation",{p_limit:50});if(local.error)throw Error("Local recheck failed");
   const aiKey=Deno.env.get("V4_ADS_OPENAI_API_KEY")??"",urlKey=Deno.env.get("V4_ADS_WEB_RISK_API_KEY")??"";
   const urlOnly=Deno.env.get("V4_ADS_LOCAL_OFFICIAL_MODE")==="true";
