@@ -1,0 +1,17 @@
+[Unit]
+Description=Freegment private Testnet channel settlement reconciliation (no broadcast)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/channel-testnet-settlement.jsypQr/contracts/marketplace
+Environment=PATH=/opt/ton-node24/bin:/usr/local/bin:/usr/bin:/bin
+Environment=CHANNEL_PILOT_DB_TRANSPORT=supabase-cli
+EnvironmentFile=/etc/freegment-channel-testnet-pilot/reconcile.env
+ExecStart=/opt/ton-node24/bin/node scripts/channel-testnet-pilot-reconcile.mjs
+TimeoutStartSec=90
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
