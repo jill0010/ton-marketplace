@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {verifyArchivedFixture,checkFreshFixture,validateFixtureFields} from "./channel-testnet-fixture-settlement.mjs";
+import {verifyArchivedFixture,checkFreshFixture,validateFixtureFields,makeCoordinatedFields} from "./channel-testnet-fixture-settlement.mjs";
 test("archived payment digest and immutable fixture scope",()=>{
  const p=verifyArchivedFixture();
  checkFreshFixture(p);
@@ -22,4 +22,13 @@ test("native proof progress is on stderr and settlement JSON is on stdout",()=>{
  assert.match(proof,/process\.stderr\.write\("TESTNET authenticated Masterchain segment /);
  assert.doesNotMatch(proof,/console\.log\(/);
  assert.match(cli,/function emit\(value\)\{process\.stdout\.write\(JSON\.stringify\(value,null,2\)/);
+});
+
+test("coordinated decision starts after historical readiness, not before",()=>{
+ const p=verifyArchivedFixture(),c={vault:p.vault,orderId:p.orderId};
+ const fields=makeCoordinatedFields(c,1900000000);
+ assert.equal(fields.expiresAt,1900000900);
+ assert.equal(fields.evidenceHash,p.evidenceHash);
+ assert.equal(fields.outcome,1);
+ assert.throws(()=>makeCoordinatedFields({...c,vault:"0:"+"f".repeat(64)},1900000000));
 });

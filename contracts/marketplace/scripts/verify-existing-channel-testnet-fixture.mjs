@@ -36,7 +36,7 @@ export function reconstructFixture(code){
  const body=beginCell().storeUint(0x43480101,32).storeUint(nonce,128).endCell();
  return {orderId,networkGlobalId:-3,vault:P.vault,buyer:buyer.toRawString(),seller:seller.toRawString(),priceNano:P.priceNano,reserveNano:P.reserveNano,totalNano:"210000000",payUntil:P.deadline,codeHash:P.codeHash,stateInit,bodyHash:hash(body),mayBroadcast:false};
 }
-export async function reviewExistingFixtureState({binary,config,historicalLocators,rawProofSnapshot}){
+export async function reviewExistingFixtureState({binary,config,historicalLocators,rawProofSnapshot,acquireLive}){
  assert(isAbsolute(binary)&&isAbsolute(config),"Absolute pinned Testnet Lite Client/config required");
  const reader=createFixtureLocatorReader({snapshot:historicalLocators});
  const get=reader.get;
@@ -67,7 +67,8 @@ export async function reviewExistingFixtureState({binary,config,historicalLocato
  }
  const buyer=await acquire(src[0],raw(P.buyer)),vault=await acquire(vt,P.vault);
  // The live Account proof must still contain the exact funded transaction.
- const live=await fetchCurrentTestnetVaultProof({account:P.vault,minMasterchainSeqno:Math.max(buyer.mcSeqno,vault.mcSeqno),fetcher:rawReader.fetcher});
+ const liveOptions={account:P.vault,minMasterchainSeqno:Math.max(buyer.mcSeqno,vault.mcSeqno)};
+ const live=acquireLive?await acquireLive(liveOptions):await fetchCurrentTestnetVaultProof({...liveOptions,fetcher:rawReader.fetcher});
  const m=blockParts(live.masterchainBlock);
  const anchor=verifyTestnetMasterchainAnchor({binary,config,...m});
  assert(anchor.masterchainProofVerified===true&&anchor.masterchainBlock===live.masterchainBlock,"Current MC not authenticated");
