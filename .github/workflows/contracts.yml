@@ -125,7 +125,7 @@ jobs:
           sudo -u postgres createdb v4_offchain_ci
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_offchain_ci <<'SQL'
           ALTER ROLE service_role BYPASSRLS;
-          CREATE FUNCTION public.get_current_ton_wallet_identity(uuid) RETURNS TABLE(wallet_address text,network text,proof_expires_at timestamptz) LANGUAGE sql AS $ SELECT NULL::text,NULL::text,NULL::timestamptz WHERE false $;
+          CREATE FUNCTION public.get_current_ton_wallet_identity(uuid) RETURNS TABLE(wallet_address text,network text,proof_expires_at timestamptz) LANGUAGE sql AS 'SELECT NULL::text,NULL::text,NULL::timestamptz WHERE false';
           SQL
           for f in supabase/operations/v4-telegram-login.sql supabase/operations/v4-offchain-channels.sql supabase/operations/v4-offchain-orders.sql supabase/operations/v4-offchain-delivery.sql supabase/operations/v4-offchain-orders.test.sql supabase/operations/v4-offchain-delivery.test.sql; do
             sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_offchain_ci -f "$f"
