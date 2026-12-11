@@ -1,13 +1,14 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { useTonAddress, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
+import { useTonAddress, useTonWallet } from "@tonconnect/ui-react"
+import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useLanguage } from "../lib/useLanguage"
 
 export function ActiveSessionsPage() {
   const { t } = useLanguage()
   const walletAddress = useTonAddress()
   const wallet = useTonWallet()
-  const [tonConnectUI] = useTonConnectUI()
+  const { disconnectWallet: disconnectVerifiedWallet } = useVerifiedTonWallet()
   const [disconnecting, setDisconnecting] = useState(false)
   const [error, setError] = useState("")
 
@@ -16,7 +17,7 @@ export function ActiveSessionsPage() {
     setDisconnecting(true)
     setError("")
     try {
-      await tonConnectUI.disconnect()
+      await disconnectVerifiedWallet()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("Unable to disconnect wallet.", "无法断开钱包连接。"))
     } finally {

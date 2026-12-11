@@ -31,8 +31,13 @@ export const telegramIdentityChanged="marketplace-telegram-identity-changed";
 export function notifyTelegramIdentityChanged(){window.dispatchEvent(new Event(telegramIdentityChanged))}
 export async function readExistingTelegramIdentity():Promise<Identity|null>{
  const {data,error}=await anonymousSupabase.auth.getSession();
- if(error||!data.session?.user.is_anonymous)return null;
+ if(error)throw new LoginFailure("SESSION_STATUS_UNAVAILABLE");
+ if(!data.session?.user.is_anonymous)return null;
+ const actor=data.session.user.id;
  const r=await call({action:"status"},true);
+ const latest=await anonymousSupabase.auth.getSession();
+ if(latest.error)throw new LoginFailure("SESSION_STATUS_UNAVAILABLE");
+ if(latest.data.session?.user.id!==actor)return null;
  const identity=r.available?r.identity??null:null;
  return identity&&Date.parse(identity.expires_at)>Date.now()?identity:null;
 }

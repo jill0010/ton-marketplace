@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { useTonConnectUI } from "@tonconnect/ui-react"
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useLanguage } from "../lib/useLanguage"
 import { tonConnect, connectedWallet } from "./FragmentConnectStyle"
@@ -41,12 +40,12 @@ function MenuIcon({ name }: { name: MenuItem["icon"] }) {
 
 export function ConnectTonButton() {
   const { t } = useLanguage()
-  const { walletAddress, connecting, verifying, connectAndVerifyWallet, proofMessage } = useVerifiedTonWallet()
-  const [tonConnectUI] = useTonConnectUI()
+  const { walletAddress, connecting, verifying, connectAndVerifyWallet, disconnectWallet, proofMessage } = useVerifiedTonWallet()
   const [menuOpen, setMenuOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const [menuError, setMenuError] = useState("")
   const rootRef = useRef<HTMLDivElement>(null)
+  const logoutInProgress = useRef(false)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -71,6 +70,7 @@ export function ConnectTonButton() {
   }, [walletAddress])
 
   function handleButtonClick() {
+    if (logoutInProgress.current) return
     if (!walletAddress) {
       void connectAndVerifyWallet()
       return
@@ -81,14 +81,17 @@ export function ConnectTonButton() {
 
   async function handleMenuItem(item: MenuItem) {
     if (item.action === "logout") {
+      if (logoutInProgress.current) return
+      logoutInProgress.current = true
       setLoggingOut(true)
       setMenuError("")
       try {
-        await tonConnectUI.disconnect()
+        await disconnectWallet()
         setMenuOpen(false)
       } catch (cause) {
         setMenuError(cause instanceof Error ? cause.message : t("Unable to disconnect wallet.", "退出失败，请重试。"))
       } finally {
+        logoutInProgress.current = false
         setLoggingOut(false)
       }
       return
@@ -106,7 +109,7 @@ export function ConnectTonButton() {
       <button
         type="button"
         onClick={handleButtonClick}
-        disabled={!walletAddress && (connecting || verifying)}
+        disabled={loggingOut || (!walletAddress && (connecting || verifying))}
         aria-busy={connecting || verifying}
         aria-haspopup={walletAddress ? "menu" : undefined}
         aria-expanded={walletAddress ? menuOpen : undefined}
@@ -135,12 +138,12 @@ export function ConnectTonButton() {
               key={item.icon}
               type="button"
               role="menuitem"
-              onClick={() => void handleMenuItem(item)}
+              onClick={(event) => { event.stopPropagation(); void handleMenuItem(item) }}
               disabled={loggingOut}
               className={`flex min-h-[54px] w-full items-center gap-5 px-4 text-left text-[15px] font-medium text-white transition-colors hover:bg-white/[0.07] focus-visible:bg-white/[0.08] focus-visible:outline-none disabled:opacity-60 ${item.action === "logout" ? "mt-1 border-t border-white/[0.06]" : ""}`}
             >
               <MenuIcon name={item.icon} />
-              <span>{item.action === "logout" ? t("Log out", "退出登录") : t(item.label, item.icon === "profile" ? "我的个人资料" : item.icon === "assets" ? "我的资产" : item.icon === "bids" ? "我的出价" : item.icon === "numbers" ? "我的号码" : "活跃会话")}</span>
+              <span>{item.action === "logout" ? t("Disconnect TON", "退出 TON 钱包") : t(item.label, item.icon === "profile" ? "我的个人资料" : item.icon === "assets" ? "我的资产" : item.icon === "bids" ? "我的出价" : item.icon === "numbers" ? "我的号码" : "活跃会话")}</span>
               {item.action === "logout" && loggingOut && <span className="ml-auto text-xs text-zinc-300">{t("…", "…")}</span>}
             </button>
           ))}

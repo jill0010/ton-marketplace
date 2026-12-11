@@ -19,6 +19,7 @@ export function ConnectTelegramButton(){
  const [identity,setIdentity]=useState<Identity|null>(null),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const root=useRef<HTMLDivElement>(null);
  const generation=useRef(0);
+ const actor=useRef<string|null>(null);
  const popupCleanup=useRef<(()=>void)|null>(null);
  // Keep an unused, short-lived authorization URL in memory only, so an
  // immediate reopen does not needlessly create another server challenge.
@@ -28,10 +29,22 @@ export function ConnectTelegramButton(){
   let active=true,scheduled:number|undefined;
   const refresh=()=>{
    const request=++generation.current;
-   void readExistingTelegramIdentity().then(value=>{if(active&&request===generation.current)setIdentity(value)}).catch(()=>{if(active&&request===generation.current)setIdentity(null)});
+   void readExistingTelegramIdentity().then(value=>{if(active&&request===generation.current)setIdentity(value)}).catch(()=>{
+    // A temporary transport failure is not a confirmed Telegram logout.
+    // Preserve only the current unexpired display; server actions still verify identity.
+    if(active&&request===generation.current)setIdentity(previous=>previous&&Date.parse(previous.expires_at)>Date.now()?previous:null);
+   });
   };
-  const sessionChanged=()=>{recentAuthorization.current=null;++generation.current;setIdentity(null);if(scheduled!==undefined)window.clearTimeout(scheduled);scheduled=window.setTimeout(refresh,0)};
-  const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"||event==="SIGNED_IN"||event==="TOKEN_REFRESHED")sessionChanged()});
+  const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange((event,session)=>{
+   if(!["INITIAL_SESSION","SIGNED_OUT","SIGNED_IN","TOKEN_REFRESHED"].includes(event))return;
+   const next=session?.user.is_anonymous?session.user.id:null;
+   const changed=actor.current!==next||event==="SIGNED_OUT";
+   actor.current=next;
+   ++generation.current;
+   if(changed){recentAuthorization.current=null;setIdentity(null);setOpen(false)}
+   if(scheduled!==undefined)window.clearTimeout(scheduled);
+   if(next)scheduled=window.setTimeout(refresh,0);
+  });
   refresh();
   window.addEventListener(telegramIdentityChanged,refresh);
   window.addEventListener("focus",refresh);
