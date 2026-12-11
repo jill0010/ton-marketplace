@@ -52,7 +52,7 @@ export function Layout() {
       </div>
 
       <footer className="border-t border-white/10">
-        <nav className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-zinc-400"><span>© {new Date().getFullYear()} NFT MARKET</span><div className="flex flex-wrap gap-4">{[["/top-auctions","Top Auctions","热门拍卖"],["/about","About","关于我们"],["/terms","Terms","服务条款"],["/privacy","Privacy","隐私政策"],["/support","Support","客服"]].map(([to,en,zh])=><Link key={to} to={to} className="hover:text-white">{t(en,zh)}</Link>)}</div></nav>
+        <nav className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-zinc-400"><span>© {new Date().getFullYear()} NFT MARKET</span><div className="flex flex-wrap gap-4">{[["/","Top Auctions","热门拍卖"],["/about","About","关于我们"],["/terms","Terms","服务条款"],["/privacy","Privacy","隐私政策"],["/support","Support","客服"]].map(([to,en,zh])=><Link key={to} to={to} className="hover:text-white">{t(en,zh)}</Link>)}</div></nav>
       </footer>
     </div></AdsDisplayProvider>
   )

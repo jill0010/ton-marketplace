@@ -1,0 +1,8 @@
+[Unit]
+Description=Official auction channel broadcast timer (not installed)
+[Timer]
+OnBootSec=120
+OnUnitInactiveSec=60
+Unit=freegment-nft-auction-broadcast.service
+[Install]
+WantedBy=timers.target

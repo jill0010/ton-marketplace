@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {auctionTerms} from "../_shared/nft-auction-terms.ts";
 const origins=new Set(["https://ton-marketplace-cvj.pages.dev","https://freegment.com","https://www.freegment.com","http://localhost:5173"]);
 const raw=/^0:[0-9a-f]{64}$/;
@@ -20,9 +21,29 @@ Deno.serve(async(req:Request)=>{
   const auth=await fetch(url+"/auth/v1/user",{headers:{apikey:anon,Authorization:token},signal:AbortSignal.timeout(15000)});
   if(!auth.ok)return out({success:false,error:"Session required"},401);
   const actor=await auth.json();
-  if(!uuid.test(actor.id??"")||actor.is_anonymous!==true)return out({success:false,error:"Anonymous session required"},401);
+  if(!uuid.test(actor.id??""))return out({success:false,error:"Session required"},401);
   const bodyText=await req.text();if(bodyText.length>8192)return out({success:false,error:"Request too large"},413);
   const body=JSON.parse(bodyText);
+  if(body?.action==="admin-list"||body?.action==="admin-broadcast-settings"){
+   if(actor.id!=="0744f173-3f36-438f-b265-9cb3be95ad78"||actor.is_anonymous!==false)return out({success:false,error:"Administrator required"},403);
+   const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+   if(body.action==="admin-broadcast-settings"){
+    const authClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:claims,error:claimError}=await authClient.auth.getClaims(token.replace(/^Bearer /i,""));
+    if(claimError||claims?.claims.sub!==actor.id||claims?.claims.aal!=="aal2")return out({success:false,error:"MFA required"},403);
+    if(!Number.isSafeInteger(body.revision)||body.revision<0||typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500)return out({success:false,error:"Invalid settings"},400);
+    const {error}=await admin.rpc("v4_auction_save_broadcast",{p_actor:actor.id,p_revision:body.revision,p_reason:body.reason,p_settings:body.settings});if(error)return out({success:false,error:"Settings changed or invalid"},409);return out({success:true});
+   }
+   if(![-3,-239].includes(body.network)||!["all","waiting_bid","active","ended","delivering","settlement_pending","settled","cancelled","quarantined"].includes(body.state)||!Number.isSafeInteger(body.page)||body.page<0||body.page>10000||typeof body.query!=="string"||body.query.length>100)return out({success:false,error:"Invalid filters"},400);
+   let q=admin.from("v4_nft_auctions").select(fields+",evidence_hash,public_visible",{count:"exact"}).eq("network_global_id",body.network);
+   if(body.state!=="all")q=q.eq("state",body.state);
+   const search=body.query.trim();if(search)q=raw.test(search)?q.eq("auction_address",search):q.ilike("title","%"+search.replace(/[\\%_]/g,"\\  const db=async")+"%");
+   const [rows,settings,notices,audit]=await Promise.all([q.order("observed_at",{ascending:false}).order("id").range(body.page*20,body.page*20+19),admin.from("v4_nft_auction_broadcast_settings").select("*").eq("id",1).single(),admin.from("v4_nft_auction_outbox").select("event_key,kind,title,status,attempts,message_id").order("created_at",{ascending:false}).limit(50),admin.from("v4_nft_auction_broadcast_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30)]);
+   if(rows.error||settings.error||notices.error||audit.error)throw Error("Admin query failed");
+   const ids=(rows.data??[]).map(r=>r.id);const bids=ids.length?await admin.from("v4_nft_auction_bids").select("auction_ref,bid_id,state,payer_wallet,principal_nano,reserve_nano,receipt_hash,evidence_hash").in("auction_ref",ids).order("accepted_at",{ascending:false}).limit(200):{data:[],error:null};if(bids.error)throw Error("Bids unavailable");
+   return out({success:true,rows:rows.data,bids:bids.data,count:rows.count,settings:settings.data,notices:notices.data,audit:audit.data});
+  }
+  if(actor.is_anonymous!==true)return out({success:false,error:"Anonymous session required"},401);
   const db=async(path:string,options:RequestInit={})=>{
    const r=await fetch(url+"/rest/v1/"+path,{...options,headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",...(options.headers??{})},signal:AbortSignal.timeout(15000)});
    if(!r.ok)throw Error("Database request failed");
