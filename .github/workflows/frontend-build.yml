@@ -306,9 +306,10 @@ jobs:
           create role service_role bypassrls;
           create schema auth;
           grant usage on schema auth to authenticated;
-          create function auth.uid() returns uuid language sql stable as $ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $;
+          create function auth.uid() returns uuid language sql stable as $auth_uid$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $auth_uid$;
+          CREATE FUNCTION public.get_current_ton_wallet_identity(uuid) RETURNS TABLE(wallet_address text,network text,proof_expires_at timestamptz) LANGUAGE sql AS 'SELECT NULL::text,NULL::text,NULL::timestamptz WHERE false';
           SQL
-          for f in v4-telegram-login v4-offchain-channels v4-offchain-orders v4-offchain-delivery v4-offchain-testnet-pilot v4-offchain-testnet-payments v4-offchain-testnet-settlements v4-offchain-testnet-cancel v4-offchain-testnet-refunds v4-offchain-testnet-cancel-role v4-offchain-admin v4-offchain-admin.test; do
+          for f in v4-telegram-login v4-offchain-channels v4-offchain-orders v4-offchain-delivery v4-offchain-testnet-pilot v4-offchain-testnet-payments v4-offchain-testnet-settlements v4-offchain-auto-observer v4-offchain-testnet-cancel v4-offchain-testnet-refunds v4-offchain-testnet-cancel-role v4-offchain-admin v4-offchain-admin.test; do
             docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
           done
 
