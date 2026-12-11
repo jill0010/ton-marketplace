@@ -25,7 +25,7 @@ fun main() {
     var amount = grams("0.2");
     if (kind! == 1) {
         val msg = AuctionDispatchRefund.fromCell(body!);
-        assert (msg.bidId == bid! && leading != bid! && net.runGetMethod<uint8>(a!, "auctionBidStatus", bid!) == 1) throw 942;
+        assert (msg.bidId == bid! && leading != bid! && net.runGetMethod<uint8>(a!, "auctionBidStatus", [bid!]) == 1) throw 942;
         amount = grams("0.1");
     } else if (kind! == 2) {
         assert (body!.hash() == AuctionFinalize {}.toCell().hash() && leading == bid! && (state == 2 || state == 3) && !net.runGetMethod<bool>(a!, "auctionPaused")) throw 942;

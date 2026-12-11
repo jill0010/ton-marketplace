@@ -30,7 +30,7 @@ fun main() {
     val paused = net.runGetMethod<bool>(a,"auctionPaused");
     val leading = net.runGetMethod<uint64>(a,"auctionLeading");
     val locked = net.runGetMethod<coins>(a,"auctionLocked");
-    var body = AuctionSetPaused {paused:false}.toCell();
+    var body: cell = AuctionSetPaused {paused:false}.toCell();
     var value = grams("0.05");
     if (kind == 1) {
         assert (actor == manager && state == 1 && paused && leading == 0 && locked == 0) throw 973;
@@ -40,7 +40,7 @@ fun main() {
         value = grams("0.7");
     } else {
         assert (kind == 3 && actor == buyerB && state == 2 && !paused && leading == 1 && locked == grams("0.7") &&
-            net.runGetMethod<uint8>(a,"auctionBidStatus",1) == 0 && net.runGetMethod<coins>(a,"auctionNextMinimum") <= grams("0.6")) throw 973;
+            net.runGetMethod<uint8>(a,"auctionBidStatus",[1]) == 0 && net.runGetMethod<coins>(a,"auctionNextMinimum") <= grams("0.6")) throw 973;
         body = AuctionPlaceBid {bidId:2,principal:grams("0.6"),buyNow:false}.toCell();
         value = grams("0.8");
     }
