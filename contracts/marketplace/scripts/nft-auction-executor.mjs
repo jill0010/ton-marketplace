@@ -85,12 +85,15 @@ async function signer(index,p,proof,decision,prepared,issuedAt){
  });
 }
 function sendTestnet(p,task,checkOnly){
- const acton="/opt/ton-node24/bin/acton"; // override is not accepted; install reviewed binary separately
+ const acton="/usr/local/bin/acton"; // verified staging path; no caller-supplied executable
  const root=dirname(dirname(fileURLToPath(import.meta.url))),st=lstatSync(join(root,"wallets.toml"));
  check(st.isFile()&&st.uid===process.getuid()&&(st.mode&0o077)===0,"Private isolated sponsor profile required");
  const env={PATH:"/opt/ton-node24/bin:/usr/bin:/bin",HOME:process.env.HOME??"/root",LANG:"C.UTF-8",AUCTION_EXEC_APPROVED:"true",AUCTION_EXEC_NETWORK:"-3",AUCTION_EXEC_CHECK_ONLY:String(checkOnly),AUCTION_EXEC_AUCTION:p.auction,AUCTION_EXEC_SPONSOR:p.sponsor,AUCTION_EXEC_ID:p.auctionId,AUCTION_EXEC_BID:task.bidId,AUCTION_EXEC_KIND:task.kind==="refund"?"1":task.kind==="finalize"?"2":"3",AUCTION_EXEC_BODY:task.bodyBoc,AUCTION_EXEC_BODY_HASH:BigInt("0x"+task.bodyHash).toString(),AUCTION_EXEC_EXPIRES:String(p.approvalExpiresAt)};
  if(process.env.TONCENTER_TESTNET_API_KEY)env.TONCENTER_API_KEY=process.env.TONCENTER_TESTNET_API_KEY;
- return execFileSync(acton,["script","scripts/nft-auction-submit.tolk","--net","testnet"],{cwd:root,env,timeout:180000,maxBuffer:1048576,encoding:"utf8",stdio:["ignore","pipe","pipe"]});
+ if(process.env.AUCTION_TESTNET_SPONSOR_MNEMONIC)env.AUCTION_TESTNET_SPONSOR_MNEMONIC=process.env.AUCTION_TESTNET_SPONSOR_MNEMONIC;
+ const output=execFileSync(acton,["script","scripts/nft-auction-submit.tolk","--net","testnet"],{cwd:root,env,timeout:180000,maxBuffer:1048576,encoding:"utf8",stdio:["ignore","pipe","pipe"]});
+ check(output.includes(checkOnly?"AUCTION_TESTNET_PREFLIGHT: true":"AUCTION_TESTNET_SUBMISSION_OBSERVED: true"),"Expected transport marker absent; reconcile only");
+ return output;
 }
 export async function executeAuctionOnce(p,dir,{checkOnly=true}={}){
  validateAuctionExecution(p);
