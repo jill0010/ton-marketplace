@@ -1,5 +1,8 @@
 import "types"
 
+// Integer nanoton bound; avoid the compiler grams() literal conversion overflow.
+const AUCTION_MAX_PRINCIPAL_NANO = 1000000000000000000
+
 // Independent experimental per-NFT auction. Not a deployable production release.
 // The factory/official collection verification and finalized payout attestation
 // must be implemented and reviewed before any real asset is accepted.
@@ -92,8 +95,8 @@ fun onInternalMessage(in: InMessage) {
     val p = s.parties.load();
     val t = s.terms.load();
     assert (p.seller != p.nft && p.manager != p.nft && p.nft != contract.getAddress() && p.seller != contract.getAddress()) throw 901;
-    assert (t.auctionId > 0 && t.auctionId < 9223372036854775807 && t.opening > 0 && t.opening <= grams("1000000000") && t.minStep > 0 && t.minStep <= grams("1000000000")) throw 901;
-    assert (t.buyNow == 0 || (t.buyNow > t.opening && t.buyNow <= grams("1000000000"))) throw 901;
+    assert (t.auctionId > 0 && t.auctionId < 9223372036854775807 && t.opening > 0 && t.opening <= AUCTION_MAX_PRINCIPAL_NANO && t.minStep > 0 && t.minStep <= AUCTION_MAX_PRINCIPAL_NANO) throw 901;
+    assert (t.buyNow == 0 || (t.buyNow > t.opening && t.buyNow <= AUCTION_MAX_PRINCIPAL_NANO)) throw 901;
     assert (t.stepBps > 0 && t.stepBps <= 10000 && t.feeBps <= 500 && t.reserve == grams("0.2") && t.duration > 0 && t.extension > 0 && t.extension <= t.duration) throw 901;
     match (msg) {
         NftOwnershipAssigned => {
@@ -115,7 +118,7 @@ fun onInternalMessage(in: InMessage) {
             // A monotonically increasing on-chain slot prevents replay. Racing
             // stale quotes bounce rather than silently changing the bid.
             assert (msg.bidId == s.leading + 1 && msg.bidId > 0 && !s.bids.get(msg.bidId).isFound) throw 907;
-            assert (msg.principal > 0 && msg.principal <= grams("1000000000") && in.valueCoins == msg.principal + t.reserve) throw 908;
+            assert (msg.principal > 0 && msg.principal <= AUCTION_MAX_PRINCIPAL_NANO && in.valueCoins == msg.principal + t.reserve) throw 908;
             if (msg.buyNow) {
                 assert (t.buyNow > 0 && msg.principal == t.buyNow) throw 909;
             } else {
