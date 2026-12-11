@@ -6,7 +6,7 @@ import "types"
 struct AuctionParties {
     seller: address
     nft: address
-    operator: address
+    manager: address
 }
 struct AuctionTerms {
     auctionId: uint64
@@ -91,7 +91,7 @@ fun onInternalMessage(in: InMessage) {
     var s = AuctionStorage.load();
     val p = s.parties.load();
     val t = s.terms.load();
-    assert (p.seller != p.nft && p.operator != p.nft && p.nft != contract.getAddress() && p.seller != contract.getAddress()) throw 901;
+    assert (p.seller != p.nft && p.manager != p.nft && p.nft != contract.getAddress() && p.seller != contract.getAddress()) throw 901;
     assert (t.auctionId > 0 && t.auctionId < 9223372036854775807 && t.opening > 0 && t.opening <= grams("1000000000") && t.minStep > 0 && t.minStep <= grams("1000000000")) throw 901;
     assert (t.buyNow == 0 || (t.buyNow > t.opening && t.buyNow <= grams("1000000000"))) throw 901;
     assert (t.stepBps > 0 && t.stepBps <= 10000 && t.feeBps <= 500 && t.reserve == grams("0.2") && t.duration > 0 && t.extension > 0 && t.extension <= t.duration) throw 901;
@@ -102,7 +102,7 @@ fun onInternalMessage(in: InMessage) {
             s.save();
         }
         AuctionSetPaused => {
-            assert (in.senderAddress == p.operator) throw 903;
+            assert (in.senderAddress == p.manager) throw 903;
             assert (msg.paused || !s.quarantined) throw 903;
             s.paused = msg.paused;
             s.save();
@@ -122,7 +122,7 @@ fun onInternalMessage(in: InMessage) {
                 assert (msg.principal >= auctionMinimum(s)) throw 909;
                 assert (t.buyNow == 0 || msg.principal < t.buyNow) throw 909;
             }
-            // The operator must prefund execution costs; principal and all
+            // The manager must prefund execution costs; principal and all
             // reserves stay segregated. No reserve deduction in this candidate.
             assert (contract.getOriginalBalance() >= s.locked + in.valueCoins + grams("0.1")) throw 910;
             if (s.leading > 0) {
