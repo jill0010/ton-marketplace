@@ -19,7 +19,7 @@ check(req.policyHash===digest(p)&&Number.isSafeInteger(req.issuedAt)&&req.issued
 const dir=mkdtempSync(join(tmpdir(),"auction-signer-"));
 try{
  const proof=req.proof;
- for(const [obj,key,label] of [[proof,"masterchainBlockFile","mc"],[proof.auction,"accountBocFile","a-account"],[proof.auction,"accountProofFile","a-proof"],[proof.nft.account,"accountBocFile","n-account"],[proof.nft.account,"accountProofFile","n-proof"],[proof.nft.transfer,"blockFile","n-block"]]){
+ for(const [obj,key,label] of [[proof,"masterchainBlockFile","mc"],[proof.auction,"accountBocFile","a-account"],[proof.auction,"accountProofFile","a-proof"],[proof.nft.account,"accountBocFile","n-account"],[proof.nft.account,"accountProofFile","n-proof"],[proof.nft.transfer,"blockFile","n-block"],...(proof.nft.history??[]).map((h,i)=>[h,"blockFile","n-history-"+i])]){
   const bytes=Buffer.from(obj[key],"base64");check(bytes.length>0&&bytes.length<=32*1024*1024&&bytes.toString("base64")===obj[key],"Invalid proof bytes");const path=join(dir,label+".boc");writeFileSync(path,bytes,{mode:0o600,flag:"wx"});obj[key]=path;
  }
  // Recompute native proof locally; never trust coordinator's snapshot.

@@ -69,7 +69,7 @@ export function admitAuctionAttempt(dir,task,p,t=now()){
 export function attemptExists(dir,key){return existsSync(journalPath(dir,key))}
 function serializeProof(proof){
  const x=structuredClone(proof);
- for(const [obj,key] of [[x,"masterchainBlockFile"],[x.auction,"accountBocFile"],[x.auction,"accountProofFile"],[x.nft.account,"accountBocFile"],[x.nft.account,"accountProofFile"],[x.nft.transfer,"blockFile"]]){
+ for(const [obj,key] of [[x,"masterchainBlockFile"],[x.auction,"accountBocFile"],[x.auction,"accountProofFile"],[x.nft.account,"accountBocFile"],[x.nft.account,"accountProofFile"],[x.nft.transfer,"blockFile"],...(x.nft.history??[]).map(h=>[h,"blockFile"])]){
   const st=lstatSync(obj[key]);check(st.isFile()&&st.size>0&&st.size<=32*1024*1024,"Invalid proof bytes");obj[key]=readFileSync(obj[key]).toString("base64");
  }
  return x;

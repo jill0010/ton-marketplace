@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,chmodSync,readdirSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {Address,beginCell,Dictionary} from "@ton/core";
-import {decodeAuctionStorage,inspectNftTransferBody,persistAuctionCandidate,verifyNftTransferExecution} from "./nft-auction-observer.mjs";
+import {decodeAuctionStorage,inspectNftTransferBody,persistAuctionCandidate,verifyNftTransferExecution,failedNftHistoryHop,bindNftHistoryTransaction} from "./nft-auction-observer.mjs";
 const addr=c=>Address.parseRaw("0:"+c.repeat(64));
 test("decode actual auction storage layout and immutable bid ledger",()=>{
  const parties=beginCell().storeAddress(addr("a")).storeAddress(addr("b")).storeAddress(addr("c")).endCell();
@@ -31,4 +31,15 @@ test("NFT execution gate reports individual failures without relaxing validation
  const d={type:"generic",aborted:false,destroyed:false,computePhase:{type:"vm",success:true,exitCode:0},actionPhase:{success:true,resultCode:0,messagesCreated:2}};
  const tx={lt:1n,description:d};assert.equal(verifyNftTransferExecution(tx,"a".repeat(64)).actionResultCode,0);
  for(const [patch,reason] of [[{aborted:true},"aborted"],[{destroyed:true},"destroyed"],[{computePhase:{type:"vm",success:false,exitCode:9}},"compute-failed"],[{actionPhase:undefined},"action-failed"],[{actionPhase:{success:false,resultCode:37}},"action-failed"]])assert.throws(()=>verifyNftTransferExecution({...tx,description:{...d,...patch}},"a".repeat(64)),new RegExp(reason));
+});
+
+test("aborted NFT history must follow exact previous transaction and state hash",()=>{
+ const cell=beginCell().storeUint(42,8).endCell(),pin={lastTransactionHash:cell.hash().toString("hex"),lastTransactionLt:"10",postStateHash:"b".repeat(64)};
+ const tx={lt:10n,prevTransactionHash:123n,prevTransactionLt:9n,stateUpdate:{oldHash:Buffer.from("a".repeat(64),"hex"),newHash:Buffer.from(pin.postStateHash,"hex")},description:{type:"generic",aborted:true,destroyed:false,computePhase:{type:"vm",success:false,exitCode:65535},bouncePhase:{type:"ok"}}};
+ assert.deepEqual(failedNftHistoryHop(bindNftHistoryTransaction({transaction:tx,transactionCell:cell},pin),pin),{lastTransactionHash:"7b".padStart(64,"0"),lastTransactionLt:"9",postStateHash:"a".repeat(64)});
+ assert.throws(()=>bindNftHistoryTransaction({transaction:tx,transactionCell:cell},{...pin,postStateHash:"c".repeat(64)}));
+ assert.throws(()=>bindNftHistoryTransaction({transaction:tx,transactionCell:cell},{...pin,lastTransactionLt:"11"}));
+ assert.throws(()=>failedNftHistoryHop({...tx,prevTransactionLt:10n},pin));
+ assert.throws(()=>failedNftHistoryHop({...tx,description:{...tx.description,aborted:false}},pin));
+ assert.throws(()=>failedNftHistoryHop({...tx,description:{...tx.description,actionPhase:{success:true}}},pin));
 });

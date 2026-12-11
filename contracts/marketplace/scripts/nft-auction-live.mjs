@@ -1,6 +1,6 @@
 // Read-only live Testnet proof acquisition. Indexer output is only a locator;
 // observeAuction independently checks the native proofs and original transaction.
-import {Address,Cell,Dictionary,loadDepthBalanceInfo} from "@ton/core";
+import {Address,Cell,Dictionary,loadDepthBalanceInfo,loadAccount} from "@ton/core";
 import {mkdtempSync,writeFileSync,rmSync,readFileSync,lstatSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,isAbsolute} from "node:path";
@@ -10,7 +10,8 @@ import {splitAccountProofRoots} from "./v3-testnet-account-proof-roots.mjs";
 import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {createFixtureRawReader} from "./channel-testnet-fixture-raw-reader.mjs";
 import {createFixtureLocatorReader} from "./channel-testnet-fixture-locators.mjs";
-import {observeAuction,persistAuctionCandidate} from "./nft-auction-observer.mjs";
+import {observeAuction,persistAuctionCandidate,decodeAuctionStorage,failedNftHistoryHop,bindNftHistoryTransaction,MAX_NFT_HISTORY} from "./nft-auction-observer.mjs";
+import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 const check=(v,m)=>{if(!v)throw Error(m)};
 const RAW=/^0:[a-f0-9]{64}$/;
 const hash=h=>{if(typeof h==="string"&&/^[a-f0-9]{64}$/i.test(h))return h.toLowerCase();const b=Buffer.from(h??"","base64");check(b.length===32&&b.toString("base64")===h,"Invalid locator hash");return b.toString("hex")};
@@ -35,13 +36,13 @@ async function lookup(get,w,shard,seq){
  check(x.ok===true&&x.result?.workchain===w&&x.result.seqno===seq,"Block lookup mismatch");
  return parseLiteBlockId("("+w+","+shard+","+seq+"):"+hash(x.result.root_hash)+":"+hash(x.result.file_hash),w);
 }
-async function acquireTransfer(address,pin,get,fetcher,dir){
+async function acquireTransfer(address,pin,get,fetcher,dir,index){
  const res=await get("/api/v3/transactions",{account:address,start_lt:pin.lastTransactionLt,end_lt:pin.lastTransactionLt,limit:10});
  const row=selectAuctionTransaction(res.transactions,address,pin);
  check(row.block_ref?.workchain===0,"Wrong transaction workchain");
  const mc=await lookup(get,-1,"8000000000000000",row.mc_block_seqno),shardBlock=await lookup(get,0,row.block_ref.shard,row.block_ref.seqno);
  const m=/^\(-1,8000000000000000,(\d+)\):([A-F0-9]{64}):([A-F0-9]{64})$/.exec(mc);check(m,"Bad MC locator");
- return {account:address,lt:pin.lastTransactionLt,hash:pin.lastTransactionHash,shardBlock,masterchainSeqno:Number(m[1]),masterchainRootHash:m[2].toLowerCase(),masterchainFileHash:m[3].toLowerCase(),blockFile:save(dir,"nft-transfer-block.boc",await fetchHistoricalTestnetBlock({blockId:shardBlock,fetcher}))};
+ return {account:address,lt:pin.lastTransactionLt,hash:pin.lastTransactionHash,shardBlock,masterchainSeqno:Number(m[1]),masterchainRootHash:m[2].toLowerCase(),masterchainFileHash:m[3].toLowerCase(),blockFile:save(dir,"nft-transfer-block-"+index+".boc",await fetchHistoricalTestnetBlock({blockId:shardBlock,fetcher}))};
 }
 export async function withLiveAuctionProof(policy,local,consume){
  check(policy?.networkGlobalId===-3&&RAW.test(policy.auction??"")&&RAW.test(policy.nft??"")&&policy.auction!==policy.nft,"Pinned Testnet auction required");
@@ -56,15 +57,34 @@ export async function withLiveAuctionProof(policy,local,consume){
   check(a.masterchainBlock===n.masterchainBlock&&a.masterchainBytes.equals(n.masterchainBytes),"Accounts at differing heads");
   const account=(x,label)=>({...extractAuctionAccountLocator(x.accountProofBytes,x.account),shardBlock:x.shardBlock,accountBocFile:save(dir,label+"-account.boc",x.accountStateBytes),accountProofFile:save(dir,label+"-proof.boc",x.accountProofBytes)});
   const auction=account(a,"auction"),nft=account(n,"nft");
-  const transfer=await acquireTransfer(policy.nft,nft,get,fetcher,dir);
-  const proof={networkGlobalId:-3,masterchainBlock:a.masterchainBlock,masterchainBlockFile:save(dir,"mc.boc",a.masterchainBytes),auction,nft:{account:nft,transfer}};
+  // Untrusted state only selects what evidence to fetch, never authorizes it.
+  const as=Cell.fromBoc(a.accountStateBytes)[0].beginParse();check(as.loadBit(),"Absent auction");
+  const ac=loadAccount(as);check(ac.storage.state.type==="active"&&ac.storage.state.state.data,"Missing auction data");
+  const s=decodeAuctionStorage(ac.storage.state.state.data);
+  const history=[];let transfer;
+  if(!(policy.fixtureOnly===true&&s.state===0)&&!s.quarantined&&![0,4,6,8,10].includes(s.state)){
+   let pin={...nft,postStateHash:Cell.fromBoc(n.accountStateBytes)[0].hash().toString("hex")};
+   // Separate bounded reader: historical blocks cannot exhaust the current
+   // account snapshot cache. Every locator is verified again by observeAuction.
+   const historical=createFixtureRawReader().fetcher;
+   for(let i=0;i<=MAX_NFT_HISTORY;i++){
+    const locator=await acquireTransfer(policy.nft,pin,get,historical,dir,i);
+    const result=getExactTransactionCellFromBlock(readFileSync(locator.blockFile),{account:policy.nft,lt:pin.lastTransactionLt,hash:pin.lastTransactionHash,shardBlock:locator.shardBlock,networkGlobalId:-3});
+    const tx=bindNftHistoryTransaction(result,pin);
+    if(tx.description?.aborted!==true){transfer=locator;break}
+    check(policy.fixtureOnly===true&&i<MAX_NFT_HISTORY,"NFT history traversal bound or policy exceeded");
+    pin=failedNftHistoryHop(tx,pin);history.push(locator);
+   }
+   check(transfer,"No historical NFT transfer candidate");
+  }
+  const proof={networkGlobalId:-3,masterchainBlock:a.masterchainBlock,masterchainBlockFile:save(dir,"mc.boc",a.masterchainBytes),auction,nft:{account:nft,transfer,history}};
   return await consume(proof,observeAuction(policy,proof,local));
  }finally{rmSync(dir,{recursive:true,force:true})}
 }
 export async function liveAuctionObservation(policy,local,journal){
  return withLiveAuctionProof(policy,local,async (_proof,r)=>{
   let created=0;for(const task of r.plan.tasks)if(persistAuctionCandidate(journal,task))created++;
-  return {state:r.plan.state,auction:r.snapshot.auction,chainTime:r.snapshot.chainTime,created,tasks:r.plan.tasks.length,maySign:false,mayBroadcast:false};
+  return {state:r.plan.state,auction:r.snapshot.auction,chainTime:r.snapshot.chainTime,nftHistoryHops:_proof.nft.history?.length??0,created,tasks:r.plan.tasks.length,refundBidIds:r.plan.tasks.filter(t=>t.kind==="refund").map(t=>t.bidId),maySign:false,mayBroadcast:false};
  });
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

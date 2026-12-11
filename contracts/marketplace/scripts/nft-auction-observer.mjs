@@ -61,8 +61,9 @@ function authenticateAccount(head,p,address,codeHash){
 export function inspectNftTransferBody(body,queryId,recipient){
  const b=body.beginParse();check(b.loadUint(32)===0x5fcc3d14&&b.loadUintBig(64)===BigInt(queryId)&&raw(b.loadAddress())===recipient,"Unexpected NFT transfer");
 }
-// The NFT's last transaction MUST still be the authenticated transfer.
-// Unrelated later mutations require fresh owner-state support, not a guessed getter.
+// NFT owner is decoded from the authenticated current synthetic account.
+// Older successful transfers are accepted only across a contiguous, bounded
+// chain of independently authenticated aborted transactions.
 function verifyFixtureOwner(policy,a,expected){
  check(policy.networkGlobalId===-3&&policy.fixtureOnly===true&&policy.kind==="test_fixture"&&policy.mockNftCodeHash===policy.nftCodeHash&&hex(a.code)===policy.mockNftCodeHash,"Only pinned synthetic Testnet fixture");
  const init=beginCell().storeAddress(Address.parseRaw(policy.seller)).endCell();
@@ -84,14 +85,38 @@ export function verifyNftTransferExecution(tx,transactionHash){
  if(reasons.length)throw Error("Failed NFT transfer: "+reasons.join(",")+" "+JSON.stringify(details));
  return details;
 }
+// Only a genuinely aborted compute transaction with no action phase can be
+// traversed. Successful unrelated messages and ambiguous executions stop.
+export const MAX_NFT_HISTORY=3;
+export function failedNftHistoryHop(tx,pin){
+ const d=tx?.description;
+ check(d?.type==="generic"&&d.aborted===true&&d.destroyed===false&&d.computePhase?.type==="vm"&&d.computePhase.success===false&&!d.actionPhase,"NFT history contains unsupported intervening transaction");
+ check(typeof tx.prevTransactionHash==="bigint"&&tx.prevTransactionHash>0n&&typeof tx.prevTransactionLt==="bigint"&&tx.prevTransactionLt>0n&&tx.prevTransactionLt<BigInt(pin.lastTransactionLt),"Invalid NFT predecessor");
+ check(Buffer.isBuffer(tx.stateUpdate?.oldHash)&&tx.stateUpdate.oldHash.length===32,"Missing NFT predecessor state");
+ return {lastTransactionHash:tx.prevTransactionHash.toString(16).padStart(64,"0"),lastTransactionLt:tx.prevTransactionLt.toString(),postStateHash:tx.stateUpdate.oldHash.toString("hex")};
+}
+export function bindNftHistoryTransaction(result,pin){
+ const tx=result.transaction;
+ check(hex(result.transactionCell)===pin.lastTransactionHash&&String(tx.lt)===pin.lastTransactionLt&&Buffer.isBuffer(tx.stateUpdate?.newHash)&&tx.stateUpdate.newHash.toString("hex")===pin.postStateHash,"NFT transaction or state-history link mismatch");
+ return tx;
+}
 function authenticateNftOwner(head,policy,s,proof,local){
  const codeHash=policy.nftCodeHash,a=authenticateAccount(head,proof.account,policy.nft,codeHash);
  if(s.state===0&&policy.fixtureOnly===true)return verifyFixtureOwner(policy,a,s.seller);
  const recipient=[5,9,10].includes(s.state)?s.bids.find(b=>b.id===s.leading)?.payer:[7].includes(s.state)?s.seller:s.auction;
  check(isRaw(recipient),"Missing recipient");
  const source=recipient===s.auction?s.seller:s.auction;
+ const history=proof.history??[];
+ check(Array.isArray(history)&&history.length<=MAX_NFT_HISTORY,"NFT history bound exceeded");
+ // The only implemented current-owner decoder is for the pinned synthetic NFT.
+ check(history.length===0||policy.fixtureOnly===true,"Historical ownership path is fixture-only");
+ let pin={lastTransactionHash:a.lastHash,lastTransactionLt:a.lastLt,postStateHash:hex(a.root)};
+ for(const locator of history){
+  const skipped=authenticateChannelTransaction(locator,policy.nft,local);
+  pin=failedNftHistoryHop(bindNftHistoryTransaction(skipped,pin),pin);
+ }
  const tx=authenticateChannelTransaction(proof.transfer,policy.nft,local);
- check(hex(tx.transactionCell)===a.lastHash&&String(tx.transaction.lt)===a.lastLt&&tx.transaction.stateUpdate.newHash.equals(a.root.hash()),"NFT changed after transfer");
+ bindNftHistoryTransaction(tx,pin);
  verifyNftTransferExecution(tx.transaction,hex(tx.transactionCell));
  const input=messages(tx.transactionCell).inbound;check(input,"Missing NFT transfer");
  const msg=loadMessage(input.beginParse());check(msg.info.type==="internal"&&!msg.info.bounced&&raw(msg.info.src)===source&&raw(msg.info.dest)===policy.nft,"Wrong NFT transfer parties");
