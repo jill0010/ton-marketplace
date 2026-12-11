@@ -66,3 +66,6 @@ User VPS output reports Testnet seller TON Connect custody trace settled with 4 
 
 ## Manual bidding script compilation correction
 CI run 48832687135 failed only at manual-bid Tolk script compilation: inferred Cell<AuctionSetPaused> cannot accept Cell<AuctionPlaceBid>, and Acton 1.2.1 Getter arguments must be array<unknown>. Explicit cell type and array arguments fix the reported errors; also corrected the same Getter argument in the future executor transport. Existing contract source and StateInit hashes remain unchanged, no VPS update or transaction occurred. Await the same isolated CI workflow before continuing manual unpause. The executor remains disabled.
+
+## Manual unpause and two-bid Testnet submission evidence (2026-12-12 UTC+08)
+User reports unpause at 01:13, bid-a at 01:15, bid-b at 01:16, each with a settled trace of two transactions and AUCTION_MANUAL_SUBMISSION_OBSERVED=true. No repeat. Bid B preflight required accepted bid A with 0.5 principal and 0.2 reserve; final bid B state and refund obligation require readback. Expected leading bid 2, 0.6 TON principal, 1.5 TON total locked, bid 1 status 1 and 0.7 TON refund. No automatic execution or Mainnet authorization. Next: read-only native proof observer and private refund candidate; hold shared sponsor automation until older channel refund reconciled.
