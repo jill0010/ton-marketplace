@@ -11,12 +11,17 @@ const ROOT=dirname(dirname(fileURLToPath(import.meta.url)));
 const LOCKROOT="/var/lib/freegment-channel-testnet-pilot";
 const BUYER=Address.parse("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0").toRawString();
 const SELLER=Address.parse("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu").toRawString();
+const SWAPPED="c6748931-ec33-4cfc-b3f3-d7f402fe973b";
+const COMPLETED="3910f03d-511c-48f5-bfb4-ba430ab3c760";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const check=(x,m)=>{if(!x)throw Error(m)};
 const now=()=>Math.floor(Date.now()/1000);
 export function validatePilotSendOrder(order){
  check(UUID.test(order?.id??"")&&order.state==="pilot_locked"&&order.networkGlobalId===-3&&order.feeBps===0&&order.intent?.state==="prepared","Prepared private Testnet intent required");
- check(order.id!=="00000000-0000-0000-0000-000b4bb4df2f"&&order.buyerWallet===BUYER&&order.sellerWallet===SELLER,"Only previously exercised Testnet wallet pair");
+ check(order.id!==COMPLETED&&order.id!=="00000000-0000-0000-0000-000b4bb4df2f","Completed or synthetic order prohibited");
+ const swapped=order.id===SWAPPED;
+ check(order.buyerWallet===(swapped?SELLER:BUYER)&&order.sellerWallet===(swapped?BUYER:SELLER),"Only approved Testnet wallet pair for this order");
+ if(swapped)check(order.chatId==="-1002109025732"&&order.sellerTelegramId==="6372154692"&&order.buyerTelegramId==="6259477590"&&order.recipientTelegramId==="6259477590"&&order.priceNano==="10000000","Second pilot identity or amount mismatch");
  check(/^[1-9][0-9]{0,9}$/.test(order.priceNano)&&BigInt(order.priceNano)<=1000000000n,"Pilot price exceeds limit");
 }
 function bocHash(s){
@@ -79,7 +84,7 @@ async function main(){
  if(mode==="deploy"){
   check(!existsSync(deployLock),"Deployment already attempted; never retry");
   checkPilotAccount("before",await info(c.vault),c);
-  const a=await info(SELLER);check(a.state==="active"&&BigInt(a.balance)>=250000000n,"Seller operating balance insufficient");
+  const a=await info(c.seller);check(a.state==="active"&&BigInt(a.balance)>=250000000n,"Seller operating balance insufficient");
   // Check again after all network reads; no lock is created on failed preflight.
   check(c.payUntil>now()+90,"Insufficient remaining time for deployment and payment");
   acquireLock(deployLock,record);invoke(acton,1,c);
@@ -87,7 +92,7 @@ async function main(){
  }
  check(existsSync(deployLock),"Deployment attempt not recorded");
  checkPilotAccount("deployed",await info(c.vault),c);
- const b=await info(BUYER);check(b.state==="active"&&BigInt(b.balance)>=BigInt(c.totalNano)+50000000n,"Buyer Testnet balance insufficient");
+ const b=await info(c.buyer);check(b.state==="active"&&BigInt(b.balance)>=BigInt(c.totalNano)+50000000n,"Buyer Testnet balance insufficient");
  check(c.payUntil>now()+45,"Payment window too short");
  acquireLock(fundLock,record);invoke(acton,2,c);
  console.log(JSON.stringify({...record,fundingObserved:true,paymentAuthenticated:false,mayMarkPaid:false,mayBroadcast:false},null,2));

@@ -10,10 +10,15 @@ import "@contracts/ChannelEscrow"
 fun main() {
     val step = env<int>("CHANNEL_PILOT_STEP") ?? 0;
     assert ((env<int>("CHANNEL_PILOT_NETWORK") ?? 0) == -3) throw 861;
-    val buyer = address("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0");
-    val seller = address("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu");
-    val sw = scripts.wallet("deployer");
-    val bw = scripts.wallet("treasury");
+    val requestedOrder = env<int>("CHANNEL_PILOT_ORDER") ?? 0;
+    assert (requestedOrder != 0x3910f03d511c48f5bfb4ba430ab3c760 && requestedOrder != 48514785071) throw 862;
+    val swapped = requestedOrder == 0xc6748931ec334cfcb3f3d7f402fe973b;
+    val treasury = address("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0");
+    val originalSeller = address("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu");
+    val buyer = swapped ? originalSeller : treasury;
+    val seller = swapped ? treasury : originalSeller;
+    val sw = scripts.wallet(swapped ? "treasury" : "deployer");
+    val bw = scripts.wallet(swapped ? "deployer" : "treasury");
     assert (sw.address == seller && bw.address == buyer && sw.address != bw.address) throw 862;
     if (step == 0) {
         println("CHANNEL_PILOT_WALLET_PROFILES_MATCHED: true");
@@ -31,8 +36,8 @@ fun main() {
     val terms = s.terms.load();
     assert (s.state == 0 && s.fundedAt == 0 && s.decisionHash == 0 &&
             terms.orderId == order! && terms.payUntil == expiry! && terms.networkGlobalId == -3 &&
-            terms.price > 0 && terms.price <= grams("1") && terms.reserve == grams("0.2") && terms.feeBps == 0 &&
-            parties.buyer == buyer && parties.seller == seller && parties.treasury == buyer) throw 863;
+            terms.price > 0 && terms.price <= grams("1") && (!swapped || terms.price == grams("0.01")) && terms.reserve == grams("0.2") && terms.feeBps == 0 &&
+            parties.buyer == buyer && parties.seller == seller && parties.treasury == treasury) throw 863;
     val code = build("ChannelEscrow");
     assert (code.hash() == 0xbf4a8cd49578369835fec2731e8f0c6a36dc34116adcb840f9a9196a6fc3c42e) throw 863;
     val init: ContractState = {code:code,data:data!};
