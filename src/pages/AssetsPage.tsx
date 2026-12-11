@@ -6,6 +6,7 @@ import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useNftListing, type ListingNftAsset, type CompletedListing } from "../hooks/useNftListing"
 import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
+import { AuctionDraftDialog } from "./AuctionPage"
 import { GramTokenMark } from "../components/GramTokenMark"
 import {getV4MainnetBinding} from "../../supabase/functions/_shared/marketplace-v4-release.ts"
 import {usdtMicros,quoteAnchorNano,nanoToTon,SALE_DURATION_OPTIONS,saleExpiryFromDuration,type UnifiedSaleTerms} from "../../supabase/functions/_shared/marketplace-v4-sale-terms.ts"
@@ -62,6 +63,8 @@ export function AssetsPage() {
   const [authorizationUnavailable, setAuthorizationUnavailable] = useState(false)
   const [mode, setMode] = useState<"sale" | null>(null)
   const [selected, setSelected] = useState<NftAsset | null>(null)
+  const [auctionAsset,setAuctionAsset]=useState<NftAsset|null>(null)
+  useEffect(()=>{setAuctionAsset(null)},[wallet?.account.address,wallet?.account.chain])
   const [salePrice, setSalePrice] = useState("")
   const unifiedEnabled=!!getV4MainnetBinding()
   const [denomination,setDenomination]=useState<"TON"|"USDT">("TON")
@@ -433,6 +436,7 @@ export function AssetsPage() {
                   <button type="button" onClick={() => openListing(asset)} className="w-full rounded-xl border border-[#228bdc] bg-[#228bdc] px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1978c2] hover:border-[#1978c2]">
                     {(asset.collection_authorized === true) ? t("Sell", "出售") : t("View listing availability", "查看上架支持情况")}
                   </button>
+                  {asset.collection_authorized===true&&<button type="button" disabled={publishing||confirming||!!mode} onClick={()=>setAuctionAsset(asset)} className="w-full rounded-xl border border-sky-500/40 px-3 py-2.5 text-sm font-semibold text-sky-300 disabled:opacity-40">{t("List for Auction","拍卖上架")}</button>}
                 </div>
               </article>
             ))}
@@ -442,6 +446,7 @@ export function AssetsPage() {
 
       <p className="text-xs text-zinc-500">{t("Wallet discovery is separate from custody authorization. Discovered gifts may require further verification.", "钱包资产发现与托管授权独立，自动发现的礼物可能仍需真实性核验。")} <Link to="/" className="text-sky-400 hover:underline">{t("Back to marketplace", "返回商城")}</Link></p>
 
+      {auctionAsset&&<AuctionDraftDialog asset={auctionAsset} onClose={()=>setAuctionAsset(null)}/>}
       {selected && mode && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSale() }}>
           {confirming ? (
