@@ -10,12 +10,14 @@ const raw=/^0:[0-9a-f]{64}$/;
 const addr=s=>{check(typeof s==="string"&&raw.test(s),"Canonical wallet required");return Address.parseRaw(s)};
 const num=(x,max)=>{check(typeof x==="string"&&/^(0|[1-9][0-9]{0,19})$/.test(x),"Invalid amount");const n=BigInt(x);check(n<=max,"Amount too large");return n};
 const boc=c=>c.toBoc().toString("base64");
-export function buildAuctionPilot(p,auctionCode,nftCode,t=Math.floor(Date.now()/1000)){
- validateAuctionExecution(p,t);
+export function deriveAuctionPilot(p,auctionCode,nftCode){
+ check(p?.networkGlobalId===-3&&p.feeBps===0&&p.reserveNano==="200000000"&&p.costsNano==="0"&&p.maxPrincipalNano==="1000000000"&&/^[1-9][0-9]{0,18}$/.test(p.auctionId??"")&&BigInt(p.auctionId)<9223372036854775807n,"Private fixture terms required");
+ check(Array.isArray(p.validators)&&p.validators.length===3&&new Set(p.validators).size===3&&p.validators.every(k=>typeof k==="string"&&/^[a-f0-9]{64}$/.test(k)&&!/^0+$/.test(k)),"Distinct reviewed public keys required");
  check(p.fixtureOnly===true&&p.kind==="test_fixture"&&p.duration===604800&&p.extension===3600&&p.stepBps===500&&p.minStepNano==="10000000","Fixed Testnet pilot terms required");
  check(hash(auctionCode)===p.codeHash&&hash(nftCode)===p.nftCodeHash&&p.mockNftCodeHash===p.nftCodeHash,"Reviewed build hash mismatch");
  const seller=addr(p.seller),manager=addr(p.manager),treasury=addr(p.treasury);
- check(new Set([p.seller,p.manager,p.treasury,p.sponsor]).size===4,"Distinct pilot roles required");
+ for(const a of [p.sponsor,p.buyerA,p.buyerB])addr(a);
+ check(new Set([p.seller,p.manager,p.treasury,p.sponsor,p.buyerA,p.buyerB]).size===6,"Distinct pilot roles required");
  const opening=num(p.openingNano,BigInt(p.maxPrincipalNano)),buyNow=num(p.buyNowNano,BigInt(p.maxPrincipalNano));
  check(opening>0n&&buyNow>opening,"Pilot buy-now must exceed opening");
  const nftInit={code:nftCode,data:beginCell().storeAddress(seller).endCell()},nft=contractAddress(0,nftInit);
@@ -27,8 +29,13 @@ export function buildAuctionPilot(p,auctionCode,nftCode,t=Math.floor(Date.now()/
  const settlement=beginCell().storeRef(cfg).storeRef(progress).endCell();
  const data=beginCell().storeRef(parties).storeRef(terms).storeBit(0).storeRef(settlement).storeUint(0,8).storeBit(true).storeBit(false).storeUint(0,64).storeUint(0,64).storeUint(0,64).storeCoins(0).endCell();
  const auctionInit={code:auctionCode,data},auction=contractAddress(0,auctionInit);
- check(nft.toRawString()===p.nft&&auction.toRawString()===p.auction,"StateInit address differs from approval");
  return {nftInit,auctionInit,nft:nft.toRawString(),auction:auction.toRawString(),dataHash:hash(data)};
+}
+export function buildAuctionPilot(p,auctionCode,nftCode,t=Math.floor(Date.now()/1000)){
+ validateAuctionExecution(p,t);
+ const c=deriveAuctionPilot(p,auctionCode,nftCode);
+ check(c.nft===p.nft&&c.auction===p.auction,"StateInit address differs from approval");
+ return c;
 }
 function request(from,to,amount,payload,t,init){
  return {network:"-3",from,validUntil:t+90,messages:[{address:addr(to).toString({testOnly:true,bounceable:!init}),amount:String(amount),...(payload?{payload:boc(payload)}:{}),...(init?{stateInit:boc(beginCell().store(storeStateInit(init)).endCell())}:{})}]};

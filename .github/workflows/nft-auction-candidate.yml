@@ -8,6 +8,7 @@ on:
       - 'contracts/marketplace/Acton.toml'
       - 'contracts/marketplace/scripts/nft-auction-*.mjs'
       - 'contracts/marketplace/scripts/nft-auction-*.tolk'
+      - 'contracts/marketplace/scripts/nft-auction-*.sh'
       - 'contracts/marketplace/ops/systemd/freegment-nft-auction-*'
       - 'src/**'
       - 'supabase/functions/v4-nft-auctions/**'
@@ -30,9 +31,11 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
         working-directory: .
-      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs
+      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs scripts/nft-auction-pilot-draft.test.mjs
       - run: npm run build
         working-directory: .
       - run: node scripts/check-opcode-registry.mjs
+      - run: bash -n scripts/nft-auction-stage.sh
       - run: acton build
+      - run: acton script scripts/nft-auction-code-hashes.tolk
       - run: acton test --backtrace full
