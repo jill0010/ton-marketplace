@@ -1,4 +1,5 @@
 import "types"
+import "@stdlib/tvm-lowlevel"
 
 // Integer nanoton bound; avoid the compiler grams() literal conversion overflow.
 const AUCTION_MAX_PRINCIPAL_NANO = 1000000000000000000
@@ -26,16 +27,48 @@ struct AuctionBidRecord {
     payer: address
     principal: coins
     reserve: coins
-    // 0 leading/winner, 1 refund due, 2 refund dispatched, 3 bounced/quarantined
+    // 0 leading/winner, 1 refund due, 2 refund dispatched, 3 bounced/quarantined, 4 winner settlement dispatched
     status: uint8
+}
+// Immutable settlement authority, isolated from the listing manager.
+struct AuctionSettlementConfig {
+    treasury: address
+    networkGlobalId: int32
+    keys: map<uint8, uint256>
+}
+struct AuctionSettlementProgress {
+    decisionHash: uint256
+    sellerAmount: coins
+    treasuryAmount: coins
+    buyerAmount: coins
+    bouncedMask: uint8
+}
+struct AuctionSettlementDecision {
+    domain: uint32
+    networkGlobalId: int32
+    auction: address
+    auctionId: uint64
+    bidId: uint64
+    evidenceHash: uint256
+    costs: coins
+    expiresAt: uint64
+}
+struct AuctionSettlementSignatures {
+    signatures: map<uint8, cell>
+}
+struct AuctionSettlementState {
+    config: Cell<AuctionSettlementConfig>
+    progress: Cell<AuctionSettlementProgress>
 }
 struct AuctionStorage {
     parties: Cell<AuctionParties>
     terms: Cell<AuctionTerms>
     bids: map<uint64, Cell<AuctionBidRecord>>
+    settlement: Cell<AuctionSettlementState>
     // 0 awaiting custody, 1 awaiting first bid, 2 active, 3 ended,
     // 4 winner NFT dispatched, 5 NFT callback observed (NOT settlement),
     // 6 seller return dispatched, 7 return callback observed, 8 NFT bounce.
+    // 9 settlement dispatched (not finalized), 10 settlement bounce quarantine.
     state: uint8
     paused: bool
     quarantined: bool
@@ -54,7 +87,16 @@ struct (0x41554303) AuctionFinalize {}
 struct (0x41554304) AuctionCancel {}
 struct (0x41554305) AuctionDispatchRefund { bidId: uint64 }
 struct (0x41554306) AuctionRefundPayment { bidId: uint64 }
-type AuctionMessage = AuctionSetPaused | AuctionPlaceBid | AuctionFinalize | AuctionCancel | AuctionDispatchRefund | NftOwnershipAssigned | NftExcesses
+struct (0x41554307) AuctionResolve {
+    statement: cell
+    signatures: Cell<AuctionSettlementSignatures>
+}
+struct (0x41554308) AuctionSettlementPayment {
+    auctionId: uint64
+    decisionHash: uint256
+    kind: uint8
+}
+type AuctionMessage = AuctionResolve | AuctionSetPaused | AuctionPlaceBid | AuctionFinalize | AuctionCancel | AuctionDispatchRefund | NftOwnershipAssigned | NftExcesses
 
 contract NFTAuctionV1 {
     author: "Freegment"
@@ -88,6 +130,39 @@ fun auctionSendNFT(nft: address, recipient: address, queryId: uint64) {
         },
     }).send(SEND_MODE_PAY_FEES_SEPARATELY);
 }
+fun auctionCheckKeys(keys: map<uint8, uint256>) {
+    val a = keys.get(0);
+    val b = keys.get(1);
+    val c = keys.get(2);
+    assert (a.isFound && b.isFound && c.isFound) throw 914;
+    val ka = a.loadValue();
+    val kb = b.loadValue();
+    val kc = c.loadValue();
+    assert (ka != 0 && kb != 0 && kc != 0 && ka != kb && ka != kc && kb != kc) throw 914;
+}
+fun auctionVerifySignatures(hash: uint256, keys: map<uint8, uint256>, signatures: map<uint8, cell>) {
+    auctionCheckKeys(keys);
+    var i: uint8 = 0;
+    while (i < 3) {
+        val key = keys.get(i);
+        val signature = signatures.get(i);
+        assert (key.isFound && signature.isFound) throw 914;
+        val bytes = signature.loadValue().beginParse();
+        assert (bytes.remainingBitsCount() == 512 && bytes.remainingRefsCount() == 0) throw 914;
+        assert (isSignatureValid(hash, bytes, key.loadValue())) throw 914;
+        i += 1;
+    }
+}
+fun auctionSendSettlement(dest: address, amount: coins, auctionId: uint64, hash: uint256, kind: uint8) {
+    if (amount > 0) {
+        createMessage({
+            bounce: BounceMode.RichBounce,
+            value: amount,
+            dest,
+            body: AuctionSettlementPayment {auctionId, decisionHash: hash, kind},
+        }).send(SEND_MODE_PAY_FEES_SEPARATELY);
+    }
+}
 fun onInternalMessage(in: InMessage) {
     if (in.body.isEmpty()) { return; }
     val msg = lazy AuctionMessage.fromSlice(in.body);
@@ -98,6 +173,9 @@ fun onInternalMessage(in: InMessage) {
     assert (t.auctionId > 0 && t.auctionId < 9223372036854775807 && t.opening > 0 && t.opening <= AUCTION_MAX_PRINCIPAL_NANO && t.minStep > 0 && t.minStep <= AUCTION_MAX_PRINCIPAL_NANO) throw 901;
     assert (t.buyNow == 0 || (t.buyNow > t.opening && t.buyNow <= AUCTION_MAX_PRINCIPAL_NANO)) throw 901;
     assert (t.stepBps > 0 && t.stepBps <= 10000 && t.feeBps <= 500 && t.reserve == grams("0.2") && t.duration > 0 && t.extension > 0 && t.extension <= t.duration) throw 901;
+    val settlementConfig = s.settlement.load().config.load();
+    // Testnet-labelled candidate only. This is not a runtime network check.
+    assert (settlementConfig.networkGlobalId == -3 && settlementConfig.treasury != contract.getAddress() && settlementConfig.treasury != p.nft) throw 901;
     match (msg) {
         NftOwnershipAssigned => {
             assert (in.senderAddress == p.nft && msg.prevOwner == p.seller && msg.queryId == t.auctionId && s.state == 0) throw 902;
@@ -107,6 +185,7 @@ fun onInternalMessage(in: InMessage) {
         AuctionSetPaused => {
             assert (in.senderAddress == p.manager) throw 903;
             assert (msg.paused || !s.quarantined) throw 903;
+            if (!msg.paused) { auctionCheckKeys(settlementConfig.keys); }
             s.paused = msg.paused;
             s.save();
         }
@@ -183,6 +262,37 @@ fun onInternalMessage(in: InMessage) {
             s.save();
             auctionSendNFT(p.nft, p.seller, t.auctionId + 1);
         }
+        AuctionResolve => {
+            // A callback is only a prerequisite, never proof of finalized delivery.
+            // Independent validators must verify finalized ownership and transfer
+            // receipts off chain before signing. No manager-only settlement.
+            assert (s.state == 5 && !s.paused && !s.quarantined && s.leading > 0) throw 915;
+            val d = AuctionSettlementDecision.fromCell(msg.statement);
+            val hash = msg.statement.hash();
+            assert (d.domain == 0x41555331 && d.networkGlobalId == settlementConfig.networkGlobalId && d.auction == contract.getAddress() && d.auctionId == t.auctionId && d.bidId == s.leading && d.evidenceHash != 0) throw 916;
+            assert (d.expiresAt >= blockchain.now() && d.expiresAt <= blockchain.now() + 900) throw 916;
+            var winner = s.bids.get(s.leading).loadValue().load();
+            assert (winner.status == 0 && d.costs <= winner.reserve) throw 916;
+            auctionVerifySignatures(hash, settlementConfig.keys, msg.signatures.load().signatures);
+            val total = winner.principal + winner.reserve;
+            assert (in.valueCoins >= grams("0.1") && s.locked >= total && contract.getOriginalBalance() >= s.locked + grams("0.25")) throw 910;
+            val fee = (winner.principal * t.feeBps / 10000) as coins;
+            val sellerAmount = winner.principal - fee;
+            val treasuryAmount = fee + d.costs;
+            val buyerAmount = winner.reserve - d.costs;
+            var st = s.settlement.load();
+            st.progress = AuctionSettlementProgress {decisionHash: hash, sellerAmount, treasuryAmount, buyerAmount, bouncedMask: 0}.toCell();
+            s.settlement = st.toCell();
+            // Preserve each other bid's liability. State 9 is dispatch, not receipt.
+            s.locked -= total;
+            winner.status = 4;
+            s.bids.set(s.leading, winner.toCell());
+            s.state = 9;
+            s.save();
+            auctionSendSettlement(p.seller, sellerAmount, t.auctionId, hash, 1);
+            auctionSendSettlement(settlementConfig.treasury, treasuryAmount, t.auctionId, hash, 2);
+            auctionSendSettlement(winner.payer, buyerAmount, t.auctionId, hash, 3);
+        }
         NftExcesses => {
             assert (in.senderAddress == p.nft && msg.queryId == t.auctionId + 1 && (s.state == 4 || s.state == 6)) throw 902;
             if (s.state == 4) { s.state = 5; } else { s.state = 7; }
@@ -211,6 +321,35 @@ fun onBouncedMessage(in: InMessageBounced) {
             s.quarantined = true;
             s.paused = true;
             s.save();
+        } else if (op == 0x41554308) {
+            if (s.state != 9 && s.state != 10) { return; }
+            val sent = AuctionSettlementPayment.fromCell(rich.originalBody);
+            var st = s.settlement.load();
+            var progress = st.progress.load();
+            if (sent.auctionId != s.terms.load().auctionId || sent.decisionHash != progress.decisionHash) { return; }
+            val p = s.parties.load();
+            val winner = s.bids.get(s.leading).loadValue().load();
+            var amount: coins = 0;
+            var bit: uint8 = 0;
+            if (sent.kind == 1 && in.senderAddress == p.seller) {
+                amount = progress.sellerAmount;
+                bit = 1;
+            } else if (sent.kind == 2 && in.senderAddress == st.config.load().treasury) {
+                amount = progress.treasuryAmount;
+                bit = 2;
+            } else if (sent.kind == 3 && in.senderAddress == winner.payer) {
+                amount = progress.buyerAmount;
+                bit = 4;
+            }
+            if (amount == 0 || (progress.bouncedMask & bit) != 0) { return; }
+            progress.bouncedMask = (progress.bouncedMask | bit) as uint8;
+            st.progress = progress.toCell();
+            s.settlement = st.toCell();
+            s.locked += amount;
+            s.state = 10;
+            s.paused = true;
+            s.quarantined = true;
+            s.save();
         } else if (op == 0x5fcc3d14) {
             val sent = NftTransfer.fromCell(rich.originalBody);
             if (in.senderAddress == s.parties.load().nft && sent.queryId == s.terms.load().auctionId + 1 && (s.state == 4 || s.state == 6)) {
@@ -232,3 +371,5 @@ get fun auctionBidStatus(id: uint64): uint8 {
     if (!r.isFound) { return 255; }
     return r.loadValue().load().status;
 }
+
+get fun auctionSettlementProgress(): AuctionSettlementProgress { return AuctionStorage.load().settlement.load().progress.load(); }
