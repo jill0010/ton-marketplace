@@ -1,6 +1,7 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {safeTelegramId,telegramRead} from "../v4-telegram-login/offchain-channel.ts";
 import {observeDelivery,noticeText,authorizeDeliveryPilot} from "./delivery.ts";
+import {customerNoticeText} from "./customer-notice.ts";
 Deno.serve(async req=>{
  const reply=(status:number,body:Record<string,unknown>)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
  const config=Deno.env.get("V4_OFFCHAIN_DELIVERY_PILOT_ENABLED")??"",given=req.headers.get("x-v4-offchain-delivery-token")??"";
@@ -49,6 +50,29 @@ Deno.serve(async req=>{
     notified=sent&&finished.data===true?1:0;
    }
   }
-  return reply(200,{success:true,scanned:due.data.filter(r=>r.order_id===scope).length,applied,notified,maySign:false,mayBroadcast:false});
+  // Optional and isolated: failures cannot change cancellation notification acknowledgement.
+  let customerNotified=0,customerNoticeError=false;
+  if(Deno.env.get("V4_OFFCHAIN_CUSTOMER_NOTICE_PILOT_ENABLED")==="true"){
+   try{
+    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim()).filter(x=>/^[1-9][0-9]{0,19}$/.test(x));
+    const claim=await db.rpc("v4_channel_claim_customer_notice",{p_order:scope,p_allowed:allowed});
+    if(claim.error)throw Error("Customer notice claim failed");
+    const n=claim.data;
+    if(n){
+     let sent=false;
+     try{
+      const recipient=safeTelegramId(n.recipient_id);
+      if(n.order_id===scope&&recipient!==null&&recipient>0&&allowed.includes(String(recipient))){
+       const r=await fetch("https://api.telegram.org/bot"+botToken+"/sendMessage",{method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:recipient,text:customerNoticeText(n.kind,n.order_id)})});
+       const payload=await r.json();sent=r.ok&&payload?.ok===true&&safeTelegramId(payload.result?.chat?.id)===recipient;
+      }
+     }catch{/* lease and retry */}
+     const done=await db.rpc("v4_channel_finish_customer_notice",{p_event:n.event_id,p_kind:n.kind,p_lease:n.lease_id,p_sent:sent});
+     if(done.error||done.data!==true)throw Error("Customer notice acknowledgement failed");
+     customerNotified=sent?1:0;
+    }
+   }catch{customerNoticeError=true;}
+  }
+  return reply(200,{customerNotified,customerNoticeError,success:true,scanned:due.data.filter(r=>r.order_id===scope).length,applied,notified,maySign:false,mayBroadcast:false});
  }catch{return reply(500,{success:false,maySign:false,mayBroadcast:false})}
 });
