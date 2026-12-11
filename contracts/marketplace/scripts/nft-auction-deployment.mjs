@@ -29,13 +29,41 @@ function invoke(p,c,record,send){
  if(!send&&r.status!==0)process.stderr.write(r.stderr??"");
  check(!r.error&&r.status===0&&(send||r.stdout.includes("AUCTION_DEPLOY_STATEINIT_MATCHED: true")),send?"Submission uncertain; do not repeat":"Offline Acton preflight failed");
 }
-async function account(address){
- const u=new URL("https://testnet.toncenter.com/api/v2/getAddressInformation");u.searchParams.set("address",address);
- const r=await fetch(u,{redirect:"error",signal:AbortSignal.timeout(15000),headers:process.env.TONCENTER_TESTNET_API_KEY?{"X-API-Key":process.env.TONCENTER_TESTNET_API_KEY}:{}});
- check(r.ok,"Testnet account read unavailable: HTTP "+r.status);
- const j=await r.json();check(j.ok===true&&/^\d+$/.test(String(j.result?.balance))&&typeof j.result?.state==="string","Bad account result");
- return {state:j.result.state,balanceNano:String(j.result.balance)};
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// Only read-only account requests may retry. Never retry the TON Connect send.
+export function createAccountReader({fetcher=fetch,pause=sleep,apiKey=process.env.TONCENTER_TESTNET_API_KEY}={}){
+ let queried=false;
+ return async function account(address){
+  const parsed=Address.parseRaw(address);
+  check(parsed.workChain===0,"Only Testnet workchain 0 candidate addresses");
+  const u=new URL("https://testnet.toncenter.com/api/v2/getAddressInformation");u.searchParams.set("address",parsed.toRawString());
+  if(queried)await pause(2500);
+  queried=true;
+  for(let attempt=0;attempt<5;attempt++){
+   const r=await fetcher(u,{redirect:"error",signal:AbortSignal.timeout(15000),headers:apiKey?{"X-API-Key":apiKey}:{}});
+   if(r.status===429&&attempt<4){
+    const retry=r.headers.get("retry-after");
+    const seconds=retry&&/^\d+$/.test(retry)?Number(retry):NaN;
+    const date=retry&&!Number.isFinite(seconds)?Date.parse(retry):NaN;
+    const hint=Number.isFinite(seconds)?seconds*1000:Number.isFinite(date)?Math.max(0,date-Date.now()):0;
+    // Do not ignore a long provider cooldown or silently retry indefinitely.
+    check(hint<=60000,"Testnet account rate limited; provider cooldown exceeds 60s; no transaction sent");
+    const delay=Math.max(3000*2**attempt,hint);
+    await r.body?.cancel();
+    console.error("Testnet account read rate limited; read-only retry "+(attempt+1)+"/4 in "+delay+"ms");
+    await pause(delay);
+    continue;
+   }
+   check(r.ok,"Testnet account read unavailable: HTTP "+r.status+"; no deployment submitted");
+   const j=await r.json();
+   check(j.ok===true&&/^\d+$/.test(String(j.result?.balance))&&typeof j.result?.state==="string","Bad account result");
+   const x=j.result;
+   return {state:x.state,balanceNano:String(x.balance),lastTransactionLt:String(x.last_transaction_id?.lt??""),codeEmpty:x.code==="",dataEmpty:x.data===""};
+  }
+  throw Error("Testnet account read retry limit");
+ };
 }
+const account=createAccountReader();
 function one(file){const cells=Cell.fromBoc(privateFile(file,1048576));check(cells.length===1&&!cells[0].isExotic,"Invalid code BOC");return cells[0]}
 function saveLock(record){
  const s=lstatSync(state);check(s.isDirectory()&&s.uid===0&&(s.mode&0o077)===0,"Private attempt directory required");
@@ -51,16 +79,16 @@ async function main(){
  if(mode==="inspect"){
   check(kind===undefined&&approval===undefined,"Unexpected inspect arguments");
   const result={auctionId:p.auctionId,networkGlobalId:-3,contracts:{},wallets:{},executionApproved:false,mayBroadcast:false};
-  for(const k of ["nft","auction"]){const rec=deploymentRecord(p,c,k);invoke(p,c,rec,false);result.contracts[k]={...rec,recordHash:digest(rec),...(await account(rec.destination))};await new Promise(r=>setTimeout(r,1200))}
-  for(const k of ["seller","manager","buyerA","buyerB"]){result.wallets[k]={address:p[k],...(await account(p[k]))};await new Promise(r=>setTimeout(r,1200))}
+  for(const k of ["nft","auction"]){const rec=deploymentRecord(p,c,k);invoke(p,c,rec,false);result.contracts[k]={...rec,recordHash:digest(rec),...(await account(rec.destination))}}
+  for(const k of ["seller","manager","buyerA","buyerB"]){result.wallets[k]={address:p[k],...(await account(p[k]))}}
   console.log(JSON.stringify(result,null,2));return;
  }
  const rec=deploymentRecord(p,c,kind);
  check(approval==="--approve-testnet-"+kind+"-"+digest(rec),"Exact deployment approval required");
  check(!existsSync(join(state,"deploy-"+rec.auctionId+"-"+kind+".json")),"Previous deployment attempt; reconcile only");
  invoke(p,c,rec,false);
- const target=await account(rec.destination);check(target.state==="uninitialized"||target.state==="nonexist","Destination already active or frozen");
- const wallet=await account(rec.from);check(wallet.state==="active"&&BigInt(wallet.balanceNano)>BigInt(rec.amountNano)+50000000n,"Insufficient Testnet balance");
+ const target=await account(rec.destination);check(["uninitialized","nonexist"].includes(target.state)&&target.balanceNano==="0"&&target.lastTransactionLt==="0"&&target.codeEmpty&&target.dataEmpty,"Destination is not pristine; reconcile only");
+ const wallet=await account(rec.from);check(wallet.state==="active","Testnet wallet not active: "+wallet.state);check(BigInt(wallet.balanceNano)>BigInt(rec.amountNano)+50000000n,"Insufficient Testnet balance");
  saveLock(rec);invoke(p,c,rec,true);
  console.log(JSON.stringify({step:kind,submittedOrUnknown:true,mayRetry:false,mayBroadcast:false}));
 }
