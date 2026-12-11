@@ -1,0 +1,8 @@
+[Unit]
+Description=Process approved private Testnet channel settlement
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=300s
+AccuracySec=5s
+[Install]
+WantedBy=timers.target

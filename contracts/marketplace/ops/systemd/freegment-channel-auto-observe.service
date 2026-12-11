@@ -1,0 +1,14 @@
+[Unit]
+Description=Freegment approved new private Testnet channel ownership observer
+After=network-online.target
+ConditionPathExists=/etc/freegment-channel-testnet-pilot/auto-policy.json
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/freegment-channel-auto/contracts/marketplace
+Environment=PATH=/opt/ton-node24/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/ton-node24/bin/node scripts/channel-testnet-auto-worker.mjs observe
+TimeoutStartSec=60
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077

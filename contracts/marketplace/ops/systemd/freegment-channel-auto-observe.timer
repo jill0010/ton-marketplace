@@ -1,0 +1,8 @@
+[Unit]
+Description=Observe approved private Testnet channel
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+[Install]
+WantedBy=timers.target

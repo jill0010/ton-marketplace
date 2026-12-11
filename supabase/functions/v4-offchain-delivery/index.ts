@@ -13,9 +13,12 @@ Deno.serve(async req=>{
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const bot=await telegramRead(botToken,"getMe",{}),botId=safeTelegramId(bot?.id);
   if(botId===null||String(botId)!==clientId||bot?.is_bot!==true)return reply(503,{success:false});
-  const due=await db.rpc("v4_offchain_delivery_due");
+  const input=await req.json();
+  const legacy="3910f03d-511c-48f5-bfb4-ba430ab3c760";
+  const scope=input?.order_id??legacy;
+  if(typeof scope!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(scope))return reply(400,{success:false});
+  const due=await db.rpc("v4_offchain_delivery_due_for_pilot",{p_order:scope});
   if(due.error||!Array.isArray(due.data))throw Error("Read failed");
-  const scope="3910f03d-511c-48f5-bfb4-ba430ab3c760";
   let applied=0;
   for(const row of due.data.filter(r=>r.order_id===scope)){
    const chat=safeTelegramId(row.chat_id),seller=safeTelegramId(row.seller_telegram_id),recipient=safeTelegramId(row.recipient_telegram_id);
@@ -25,7 +28,7 @@ Deno.serve(async req=>{
    if(r.data===true)applied++;
   }
   let notified=0;
-  if(Deno.env.get("V4_OFFCHAIN_DELIVERY_NOTICE_PILOT_ENABLED")==="true"){
+  if(scope===legacy&&Deno.env.get("V4_OFFCHAIN_DELIVERY_NOTICE_PILOT_ENABLED")==="true"){
    const claim=await db.rpc("v4_offchain_claim_notice");
    if(claim.error)throw Error("Notice claim failed");
    const n=claim.data;

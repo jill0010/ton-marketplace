@@ -1,0 +1,18 @@
+[Unit]
+Description=Freegment approved new private Testnet channel settlement
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/freegment-channel-testnet-pilot/auto-policy.json
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/freegment-channel-auto/contracts/marketplace
+Environment=PATH=/opt/ton-node24/bin:/usr/local/bin:/usr/bin:/bin
+Environment=CHANNEL_PILOT_DB_TRANSPORT=supabase-cli
+EnvironmentFile=/etc/freegment-channel-testnet-pilot/auto.env
+EnvironmentFile=/etc/freegment-channel-testnet-pilot/sponsor.env
+ExecStart=/usr/bin/flock -n /run/freegment-channel-auto-settlement.lock /opt/ton-node24/bin/node scripts/channel-testnet-auto-worker.mjs run
+TimeoutStartSec=3000
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
