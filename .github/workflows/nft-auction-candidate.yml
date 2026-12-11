@@ -25,7 +25,7 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
         working-directory: .
-      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs
+      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs
       - run: node scripts/check-opcode-registry.mjs
       - run: acton build
       - run: acton test --backtrace full
