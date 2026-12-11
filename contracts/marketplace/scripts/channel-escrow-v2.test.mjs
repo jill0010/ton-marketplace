@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createPrivateKey,createPublicKey} from "node:crypto";
 import {beginCell,Cell,Address,internal,storeMessage} from "@ton/core";
-import {channelV2AgreementCommitment,inspectChannelV2SplitPayout,verifyHistoricalChannelV2Split} from "./channel-escrow-v2-receipts.mjs";
+import {channelV2AgreementCommitment,inspectChannelV2SplitPayout,verifyHistoricalChannelV2Split,bindHistoricalV2Payment,v2ExpectedPayouts,prepareV2ReviewedDecision} from "./channel-escrow-v2-receipts.mjs";
 import {inspectChannelPaymentCells} from "./channel-escrow-candidate.mjs";
 import {verifyHistoricalChannelV2Payment} from "./channel-payment-proof.mjs";
 import {channelV2FundingBody,buildChannelV2Candidate,prepareChannelV2Decision,assembleChannelV2Decision,channelV2SplitAmounts} from "./channel-escrow-v2.mjs";
@@ -74,4 +74,16 @@ test("V2 historical verification cannot trust caller flags or invoke legacy paym
  assert.throws(()=>verifyHistoricalChannelV2Payment(args));
  assert.throws(()=>verifyHistoricalChannelV2Split({...args,paymentProof:args.proof}));
  assert.throws(()=>verifyHistoricalChannelV2Payment({...args,order:{...args.order,networkGlobalId:-239}}));
+});
+
+test("V2 historical proof binds original admitted report rather than a different digest",()=>{
+ const a={escrowVersion:2,orderId:c.orderId,networkGlobalId:-3,vault:c.vault,amountNano:c.totalNano,codeHash:c.codeHash,dataHash:c.dataHash,bodyHash:c.bodyHash,buyerTransactionHash:"1".repeat(64),vaultTransactionHash:"2".repeat(64),messageHash:"3".repeat(64),postStateHash:"4".repeat(64),fundedAt:now,buyerMasterchainBlock:"buyer anchor",vaultMasterchainBlock:"vault anchor",paymentAuthenticated:true,unchangedFundedState:true,syntheticFixtureOnly:false,mayBroadcast:false,evidenceHash:"5".repeat(64)};
+ assert.equal(bindHistoricalV2Payment(c,{...a,evidenceHash:"6".repeat(64)},a),a.evidenceHash);
+ assert.throws(()=>bindHistoricalV2Payment(c,{...a,bodyHash:"7".repeat(64)},a));
+ const ctx={outcome:1,payment:a,review:{observation:"recipient_owner",revision:order.id,observedAt:now+1}};
+ const p=prepareV2ReviewedDecision(c,ctx,now+2,now+300);
+ assert.deepEqual(v2ExpectedPayouts(c,p.fields),[{kind:1,destination:c.seller,amountNano:"1000000000"},{kind:3,destination:c.buyer,amountNano:"200000000"}]);
+ assert.deepEqual(v2ExpectedPayouts(c,{...p.fields,outcome:2}),[{kind:4,destination:c.buyer,amountNano:"1200000000"}]);
+ assert.throws(()=>prepareV2ReviewedDecision(c,{...ctx,outcome:2},now+2,now+300));
+ assert.throws(()=>prepareV2ReviewedDecision(c,ctx,now+200,now+300));
 });
