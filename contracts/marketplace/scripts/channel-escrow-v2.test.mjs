@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createPrivateKey,createPublicKey} from "node:crypto";
-import {beginCell,Cell} from "@ton/core";
+import {beginCell,Cell,Address,internal,storeMessage} from "@ton/core";
+import {channelV2AgreementCommitment,inspectChannelV2SplitPayout,verifyHistoricalChannelV2Split} from "./channel-escrow-v2-receipts.mjs";
+import {inspectChannelPaymentCells} from "./channel-escrow-candidate.mjs";
+import {verifyHistoricalChannelV2Payment} from "./channel-payment-proof.mjs";
 import {channelV2FundingBody,buildChannelV2Candidate,prepareChannelV2Decision,assembleChannelV2Decision,channelV2SplitAmounts} from "./channel-escrow-v2.mjs";
 import {buildChannelCandidate} from "./channel-escrow-candidate.mjs";
 import {prepareChannelDecision} from "./channel-settlement-assembly.mjs";
@@ -46,4 +49,29 @@ test("V2 funding uses dedicated opcode and exact order UUID; V1 remains unchange
  assert.notEqual(c.bodyHash,old.bodyHash);
  assert.throws(()=>channelV2FundingBody("00000000-0000-0000-0000-000000000000"));
  assert.throws(()=>channelV2FundingBody("invalid"));
+});
+
+test("V2 commitment binds distinct consents, exact wallet, terms and time; no permission granted",()=>{
+ const id=n=>"10000000-0000-4000-8000-00000000000"+n;
+ const a={orderId:c.orderId,vault:c.vault,codeHash:c.codeHash,buyerWallet:c.buyer,sellerWallet:c.seller,kind:"split",agreementId:id(1),buyerVoteId:id(2),sellerVoteId:id(3),adminDecisionId:id(4),buyerAccepted:true,sellerAccepted:true,adminAccepted:true,buyerPrincipalNano:"400000000",sellerPrincipalNano:"600000000",createdAt:now-100,buyerVotedAt:now-90,sellerVotedAt:now-80,approvedAt:now-70,expiresAt:now+600};
+ const h=channelV2AgreementCommitment(c,a,now);
+ assert.match(h,/^[a-f0-9]{64}$/);
+ assert.notEqual(channelV2AgreementCommitment(c,{...a,buyerPrincipalNano:"400000001",sellerPrincipalNano:"599999999"},now),h);
+ for(const patch of [{buyerAccepted:false},{sellerAccepted:false},{adminAccepted:false},{sellerVoteId:a.buyerVoteId},{buyerWallet:raw("d")},{sellerPrincipalNano:"600000001"},{approvedAt:now+1},{expiresAt:now}])assert.throws(()=>channelV2AgreementCommitment(c,{...a,...patch},now));
+});
+test("V2 payout checks exact new opcode, statement, destination and amount",()=>{
+ const p=prepareChannelV2Decision(c,f,now),make=(kind,dest,value,opcode=0x43480203,statement=p.statementHash)=>{
+  const msg=internal({to:Address.parseRaw(dest),value,body:beginCell().storeUint(opcode,32).storeUint(BigInt("0x"+c.orderId.replaceAll("-","")),128).storeBuffer(Buffer.from(statement,"hex")).storeUint(kind,8).endCell()});
+  msg.info.src=Address.parseRaw(c.vault);return beginCell().store(storeMessage(msg)).endCell();
+ };
+ assert.equal(inspectChannelV2SplitPayout(make(5,c.buyer,600000000n),c,f,p.statementHash).amountNano,"600000000");
+ assert.equal(inspectChannelV2SplitPayout(make(6,c.seller,600000000n),c,f,p.statementHash).destination,c.seller);
+ for(const m of [make(5,c.seller,600000000n),make(5,c.buyer,599999999n),make(5,c.buyer,600000000n,0x43480103),make(5,c.buyer,600000000n,0x43480203,"7".repeat(64)),make(4,c.buyer,600000000n)])assert.throws(()=>inspectChannelV2SplitPayout(m,c,f,p.statementHash));
+});
+test("V2 historical verification cannot trust caller flags or invoke legacy payment inspector",()=>{
+ assert.throws(()=>inspectChannelPaymentCells(c,null,null),/Legacy payment ABI/);
+ const args={order:{...order,quoteCreatedAt:now},config,proof:{networkGlobalId:-3,vault:c.vault,historicalPaymentAuthenticated:true},local:{}};
+ assert.throws(()=>verifyHistoricalChannelV2Payment(args));
+ assert.throws(()=>verifyHistoricalChannelV2Split({...args,paymentProof:args.proof}));
+ assert.throws(()=>verifyHistoricalChannelV2Payment({...args,order:{...args.order,networkGlobalId:-239}}));
 });

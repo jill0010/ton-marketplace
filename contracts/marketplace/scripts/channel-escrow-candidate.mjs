@@ -46,6 +46,12 @@ function executed(tx,contract){
 /** Structural transaction check only. Neither indexer results nor this routine
  * establish inclusion/finality or a safe database payment transition. */
 export function inspectChannelPaymentCells(candidate,buyerTransactionCell,vaultTransactionCell){
+ fail(candidate?.escrowVersion===undefined||candidate.escrowVersion===1,"Legacy payment ABI required");
+ return inspectVersionedChannelPaymentCells(candidate,buyerTransactionCell,vaultTransactionCell,1);
+}
+export function inspectVersionedChannelPaymentCells(candidate,buyerTransactionCell,vaultTransactionCell,version){
+ fail(version===1||version===2,"Unsupported escrow version");
+ fail(version===2?candidate?.escrowVersion===2:candidate?.escrowVersion===undefined||candidate?.escrowVersion===1,"Payment ABI version mismatch");
  fail(candidate?.networkGlobalId===-3&&candidate.mayBroadcast===false,"Wrong candidate");
  fail(buyerTransactionCell instanceof Cell&&vaultTransactionCell instanceof Cell,"Both transaction cells required");
  const buyer=addr(candidate.buyer),vault=addr(candidate.vault);
@@ -61,6 +67,6 @@ export function inspectChannelPaymentCells(candidate,buyerTransactionCell,vaultT
  fail(msg.info.type==="internal"&&!msg.info.bounced&&msg.info.src.equals(buyer)&&msg.info.dest.equals(vault)&&msg.info.value.coins===BigInt(candidate.totalNano),"Payment sender, recipient or amount mismatch");
  fail(hash(msg.body)===candidate.bodyHash,"Wrong order funding payload");
  const b=msg.body.beginParse();
- fail(b.loadUint(32)===0x43480101&&b.loadUintBig(128)===uuid(candidate.orderId)&&b.remainingBits===0&&b.remainingRefs===0,"Wrong funding ABI");
+ fail(b.loadUint(32)===(version===2?0x43480201:0x43480101)&&b.loadUintBig(128)===uuid(candidate.orderId)&&b.remainingBits===0&&b.remainingRefs===0,"Wrong funding ABI");
  return Object.freeze({orderId:candidate.orderId,networkGlobalId:-3,vault:candidate.vault,buyerTransactionHash:hash(buyerTransactionCell),vaultTransactionHash:hash(vaultTransactionCell),messageHash:msgHash,amountNano:candidate.totalNano,structurallyMatched:true,finalized:false,mayMarkPaid:false,mayNotifyDelivery:false});
 }
