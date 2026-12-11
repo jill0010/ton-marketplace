@@ -70,6 +70,20 @@ function verifyFixtureOwner(policy,a,expected){
  const d=a.data.beginParse();check(raw(d.loadAddress())===expected,"Fixture owner differs");d.endParse();
  return expected;
 }
+// Preserve the success gate: report exact decoded fields, never accept a
+// failed or unknown action phase on an NFT transfer with outgoing messages.
+export function verifyNftTransferExecution(tx,transactionHash){
+ const d=tx?.description,c=d?.computePhase,a=d?.actionPhase;
+ const details={transactionHash,lt:String(tx?.lt??""),descriptionType:d?.type??null,aborted:d?.aborted??null,destroyed:d?.destroyed??null,computeType:c?.type??null,computeSuccess:c?.success??null,computeExitCode:c?.exitCode??null,actionPresent:!!a,actionSuccess:a?.success??null,actionValid:a?.valid??null,actionNoFunds:a?.noFunds??null,actionResultCode:a?.resultCode??null,actionResultArg:a?.resultArg??null,messagesCreated:a?.messagesCreated??null,skippedActions:a?.skippedActions??null,bounceType:d?.bouncePhase?.type??null};
+ const reasons=[];
+ if(d?.type!=="generic")reasons.push("description-type");
+ if(d?.aborted!==false)reasons.push("aborted-or-unknown");
+ if(d?.destroyed!==false)reasons.push("destroyed-or-unknown");
+ if(c?.type!=="vm"||c.success!==true)reasons.push("compute-failed-or-unknown");
+ if(a?.success!==true||a.resultCode!==0)reasons.push("action-failed-or-unknown");
+ if(reasons.length)throw Error("Failed NFT transfer: "+reasons.join(",")+" "+JSON.stringify(details));
+ return details;
+}
 function authenticateNftOwner(head,policy,s,proof,local){
  const codeHash=policy.nftCodeHash,a=authenticateAccount(head,proof.account,policy.nft,codeHash);
  if(s.state===0&&policy.fixtureOnly===true)return verifyFixtureOwner(policy,a,s.seller);
@@ -78,7 +92,7 @@ function authenticateNftOwner(head,policy,s,proof,local){
  const source=recipient===s.auction?s.seller:s.auction;
  const tx=authenticateChannelTransaction(proof.transfer,policy.nft,local);
  check(hex(tx.transactionCell)===a.lastHash&&String(tx.transaction.lt)===a.lastLt&&tx.transaction.stateUpdate.newHash.equals(a.root.hash()),"NFT changed after transfer");
- const d=tx.transaction.description;check(d.type==="generic"&&!d.aborted&&!d.destroyed&&d.computePhase?.type==="vm"&&d.computePhase.success===true&&d.actionPhase?.success===true&&d.actionPhase.resultCode===0,"Failed NFT transfer");
+ verifyNftTransferExecution(tx.transaction,hex(tx.transactionCell));
  const input=messages(tx.transactionCell).inbound;check(input,"Missing NFT transfer");
  const msg=loadMessage(input.beginParse());check(msg.info.type==="internal"&&!msg.info.bounced&&raw(msg.info.src)===source&&raw(msg.info.dest)===policy.nft,"Wrong NFT transfer parties");
  inspectNftTransferBody(msg.body,recipient===s.auction?s.auctionId:(BigInt(s.auctionId)+1n).toString(),recipient);

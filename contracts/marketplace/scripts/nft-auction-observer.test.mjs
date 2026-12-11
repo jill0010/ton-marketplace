@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,chmodSync,readdirSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {Address,beginCell,Dictionary} from "@ton/core";
-import {decodeAuctionStorage,inspectNftTransferBody,persistAuctionCandidate} from "./nft-auction-observer.mjs";
+import {decodeAuctionStorage,inspectNftTransferBody,persistAuctionCandidate,verifyNftTransferExecution} from "./nft-auction-observer.mjs";
 const addr=c=>Address.parseRaw("0:"+c.repeat(64));
 test("decode actual auction storage layout and immutable bid ledger",()=>{
  const parties=beginCell().storeAddress(addr("a")).storeAddress(addr("b")).storeAddress(addr("c")).endCell();
@@ -25,4 +25,10 @@ test("NFT transfer query and recipient are bound",()=>{
 test("durable candidate journal is idempotent and never admits sending",()=>{
  const dir=mkdtempSync(join(tmpdir(),"auction-candidate-"));chmodSync(dir,0o700);
  try{const t={key:"-3/auction/123/refund/1",bodyHash:"a".repeat(64),maySign:false,mayBroadcast:false};assert.equal(persistAuctionCandidate(dir,t),true);assert.equal(persistAuctionCandidate(dir,t),false);assert.equal(readdirSync(dir).length,1);assert.throws(()=>persistAuctionCandidate(dir,{...t,bodyHash:"b".repeat(64)}));assert.throws(()=>persistAuctionCandidate(dir,{...t,mayBroadcast:true}));}finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test("NFT execution gate reports individual failures without relaxing validation",()=>{
+ const d={type:"generic",aborted:false,destroyed:false,computePhase:{type:"vm",success:true,exitCode:0},actionPhase:{success:true,resultCode:0,messagesCreated:2}};
+ const tx={lt:1n,description:d};assert.equal(verifyNftTransferExecution(tx,"a".repeat(64)).actionResultCode,0);
+ for(const [patch,reason] of [[{aborted:true},"aborted"],[{destroyed:true},"destroyed"],[{computePhase:{type:"vm",success:false,exitCode:9}},"compute-failed"],[{actionPhase:undefined},"action-failed"],[{actionPhase:{success:false,resultCode:37}},"action-failed"]])assert.throws(()=>verifyNftTransferExecution({...tx,description:{...d,...patch}},"a".repeat(64)),new RegExp(reason));
 });
