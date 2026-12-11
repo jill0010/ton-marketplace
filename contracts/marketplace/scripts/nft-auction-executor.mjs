@@ -132,8 +132,11 @@ export async function executeAuctionOnce(p,dir,{checkOnly=true,refundScope,closi
   if(task.kind==="settlement-review"){
    const issuedAt=now(),decision=settlementDecision(p,s,proof,issuedAt),prepared=prepareAuctionSettlementStatement(s,p,decision,issuedAt);
    if(checkOnly)return {state:"settlement-preflight",statementHash:prepared.statementHash,mayBroadcast:false};
-   const packets=await Promise.all([0,1,2].map(i=>signer(i,p,proof,decision,prepared,issuedAt)));
-   const a=assembleAuctionSettlement(s,p,decision,prepared,packets,issuedAt);
+   const packets=await Promise.allSettled([0,1,2].map(i=>signer(i,p,proof,decision,prepared,issuedAt)));
+   check(packets.every(x=>x.status==="fulfilled"),"One or more independent signers rejected the statement");
+   const signatures=packets.map(x=>x.value);
+   const a=assembleAuctionSettlement(s,p,decision,prepared,signatures,issuedAt);
+   console.log(JSON.stringify({quorumVerified:true,signatures:3,statementHash:a.statementHash,mayBroadcast:false}));
    check(decision.expiresAt>now()+60,"Statement expires too soon");
    task={...task,kind:"settlement",...a,attachmentNano:"200000000"};
   }

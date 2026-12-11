@@ -32,12 +32,18 @@ export function validateReceiptAdmission(p,lock,kind,bidId){
  if(kind==="refund")check(body.equals(beginCell().storeUint(0x41554305,32).storeUint(BigInt(bidId),64).endCell()),"Wrong refund body");
  return t;
 }
-export function readFirstRefundReceipt(p){
- const r=JSON.parse(privateFile(join(state,"receipt-"+p.auctionId+"-refund-1.json"),1048576));
+export function validateRefundReceipt(p,bidId,r){
+ check(["1","2"].includes(bidId),"Invalid refund receipt ID");
  const {evidenceHash,...report}=r;
- check(hex.test(evidenceHash)&&digest(report)===evidenceHash&&r.networkGlobalId===-3&&r.auction===p.auction&&r.auctionId===p.auctionId&&r.bidId==="1"&&r.kind==="refund"&&r.historicalReceiptsAuthenticated===true&&r.receipts?.length===1&&r.receipts[0].destination===p.buyerA&&r.receipts[0].amountNano==="700000000","First refund receipt missing or inconsistent");
+ const recipient=bidId==="1"?p.buyerA:p.buyerB,amountNano=bidId==="1"?"700000000":"800000000";
+ check(hex.test(evidenceHash)&&digest(report)===evidenceHash&&r.networkGlobalId===-3&&r.auction===p.auction&&r.auctionId===p.auctionId&&r.bidId===bidId&&r.kind==="refund"&&r.historicalReceiptsAuthenticated===true&&r.receipts?.length===1&&r.receipts[0].destination===recipient&&r.receipts[0].amountNano===amountNano&&hex.test(r.dispatchHash)&&hex.test(r.receipts[0].transactionHash)&&hex.test(r.receipts[0].messageHash),"Refund receipt missing or inconsistent");
  return r;
 }
+export function readRefundReceipt(p,bidId){
+ check(["1","2"].includes(bidId),"Invalid refund receipt ID");
+ return validateRefundReceipt(p,bidId,JSON.parse(privateFile(join(state,"receipt-"+p.auctionId+"-refund-"+bidId+".json"),1048576)));
+}
+export function readFirstRefundReceipt(p){return readRefundReceipt(p,"1")}
 async function run(p,kind,bidId){
  const key=[-3,p.auction,p.auctionId,kind==="settlement"?"settlement-review":kind,bidId].join("/");
  const lock=JSON.parse(privateFile(join(state,"attempts",digest(key)+".json"),1048576)),task=validateReceiptAdmission(p,lock,kind,bidId);

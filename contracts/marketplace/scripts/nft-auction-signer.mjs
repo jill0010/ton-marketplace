@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {observeAuction} from "./nft-auction-observer.mjs";
 import {prepareAuctionSettlementStatement} from "./nft-auction-integration.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
-import {privateFile,validateAuctionExecution,bindExecutionSnapshot,settlementDecision,local} from "./nft-auction-executor.mjs";
+import {privateFile,validateAuctionExecution,bindExecutionSnapshot,settlementDecision,selectClosingTask,local} from "./nft-auction-executor.mjs";
 const check=(x,m)=>{if(!x)throw Error(m)};
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const index=Number(process.argv[2]),name="freegment-auction-signer-"+index;
@@ -24,7 +24,12 @@ if(process.argv[3]==="--check-disabled"){
  process.exit(0);
 }
 check(process.argv.length===3,"Unexpected signer argument");
-const p=validateAuctionExecution(draft);
+check(draft.executionApproved===false&&draft.approvalExpiresAt===0,"Permanent signer approval forbidden");
+const approved=JSON.parse(privateFile("/etc/"+name+"/approval.json",1048576).toString("utf8"));
+const {executionApproved,approvalExpiresAt,closingStage,receiptEvidenceHashes,...rest}=approved;
+const {executionApproved:_off,approvalExpiresAt:_zero,...expected}=draft;
+check(digest(rest)===digest(expected)&&closingStage==="settle"&&Array.isArray(receiptEvidenceHashes)&&receiptEvidenceHashes.length===2&&receiptEvidenceHashes.every(x=>/^[a-f0-9]{64}$/.test(x)),"Temporary settlement approval differs from pinned draft");
+const p=validateAuctionExecution(approved);
 let size=0;const chunks=[];for await(const c of process.stdin){size+=c.length;check(size<=100*1024*1024,"Proof package too large");chunks.push(c)}
 const req=JSON.parse(Buffer.concat(chunks).toString("utf8"));
 check(req.policyHash===digest(p)&&Number.isSafeInteger(req.issuedAt)&&req.issuedAt<=Math.floor(Date.now()/1000),"Wrong policy or time");
@@ -35,7 +40,8 @@ try{
   const bytes=Buffer.from(obj[key],"base64");check(bytes.length>0&&bytes.length<=32*1024*1024&&bytes.toString("base64")===obj[key],"Invalid proof bytes");const path=join(dir,label+".boc");writeFileSync(path,bytes,{mode:0o600,flag:"wx"});obj[key]=path;
  }
  // Recompute native proof locally; never trust coordinator's snapshot.
- const {snapshot:s}=observeAuction(p,proof,local);bindExecutionSnapshot(p,s);
+ const {snapshot:s,plan}=observeAuction(p,proof,local);bindExecutionSnapshot(p,s);
+ selectClosingTask(p,s,plan.tasks,"settle");
  const decision=settlementDecision(p,s,proof,req.issuedAt);
  check(digest(decision)===digest(req.decision)&&decision.expiresAt>Math.floor(Date.now()/1000)+60,"Decision mismatch or expiry");
  const prepared=prepareAuctionSettlementStatement(s,p,decision,req.issuedAt);
