@@ -35,3 +35,12 @@ test("admitted historical anchor avoids lookupBlock but requires matching accoun
  await assert.rejects(()=>admittedPilotBlockLocators({t:{...t,block_ref:{...t.block_ref,seqno:1}},address:candidate.buyer,candidate,admitted,fetcher}));
  await assert.rejects(()=>admittedPilotBlockLocators({t:{...t,hash:"2".repeat(64)},address:candidate.buyer,candidate,admitted,fetcher}));
 });
+
+test("V2 reconstruction requires explicit reviewed code enrollment and rejects the existing refund pilot",async()=>{
+ const {reconstructV2PilotCandidate}=await import("./channel-testnet-pilot-payment.mjs");
+ const p={...order,escrowVersion:2,reviewedCodeHash:code.hash().toString("hex")};
+ const x=reconstructV2PilotCandidate(p,code,Buffer.alloc(32,7),1700000000);
+ assert.equal(x.candidate.escrowVersion,2);
+ assert.equal(x.candidate.body.beginParse().loadUint(32),0x43480201);
+ for(const patch of [{escrowVersion:1},{reviewedCodeHash:"f".repeat(64)},{id:"06058983-0d06-4c8a-ae44-3544d24748fd"},{state:"reserved"}])assert.throws(()=>reconstructV2PilotCandidate({...p,...patch},code,Buffer.alloc(32,7),1700000000));
+});

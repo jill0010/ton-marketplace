@@ -6,7 +6,8 @@ import {readFileSync,lstatSync} from "node:fs";
 import {isAbsolute} from "node:path";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
-import {buildChannelCandidate,inspectChannelPaymentCells} from "./channel-escrow-candidate.mjs";
+import {buildChannelCandidate,inspectChannelPaymentCells,inspectVersionedChannelPaymentCells} from "./channel-escrow-candidate.mjs";
+import {buildChannelV2Candidate} from "./channel-escrow-v2.mjs";
 import {inspectChannelFundedPostState} from "./channel-payment-proof.mjs";
 import {createFixtureLocatorReader} from "./channel-testnet-fixture-locators.mjs";
 import {createFixtureRawReader} from "./channel-testnet-fixture-raw-reader.mjs";
@@ -72,6 +73,19 @@ export function reconstructPilotCandidate(order,code,key,time=now()){
  return {candidate,quoteCreatedAt,payUntil};
 }
 
+// Explicit V2 context only, supplied by the owner-only enrollment RPC.
+export function reconstructV2PilotCandidate(order,code,key,time=now()){
+ assert(order?.state==="pilot_locked"&&order.networkGlobalId===-3&&order.escrowVersion===2&&order.feeBps===0&&BigInt(order.priceNano)<=1000000000n,"Only enrolled V2 pilot");
+ assert(order.id!=="06058983-0d06-4c8a-ae44-3544d24748fd"&&order.id!=="3910f03d-511c-48f5-bfb4-ba430ab3c760"&&order.id!=="00000000-0000-0000-0000-000b4bb4df2f","Existing pilot prohibited");
+ const quoteCreatedAt=order.intent?Number(order.intent.quote_created_at):time,payUntil=order.intent?Number(order.intent.pay_until):quoteCreatedAt+300;
+ const candidate=buildChannelV2Candidate({...order,state:"reserved",payUntil},{code,reviewedCodeHash:order.reviewedCodeHash,treasury,validatorKeys:KEYS,recipientBindingKey:key,now:quoteCreatedAt});
+ if(order.intent){
+  const i=order.intent;
+  assert(i.network_global_id===-3&&i.vault===candidate.vault&&i.code_hash===candidate.codeHash&&i.data_hash===candidate.dataHash&&i.body_hash===candidate.bodyHash&&i.recipient_commitment===candidate.recipientCommitment&&String(i.amount_nano)===candidate.totalNano,"Persisted V2 intent differs");
+ }
+ return {candidate,quoteCreatedAt,payUntil};
+}
+
 export async function admittedPilotBlockLocators({t,address,candidate,admitted,fetcher}){
  assert(admitted?.orderId===candidate.orderId&&admitted.vault===candidate.vault&&admitted.networkGlobalId===-3&&admitted.paymentAuthenticated===true&&admitted.syntheticFixtureOnly===false,"Invalid admitted anchor");
  const buyer=address===candidate.buyer;
@@ -116,7 +130,7 @@ export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config
  const buyers=sent.transactions?.filter(t=>raw(t.account)===candidate.buyer);
  assert(buyers?.length===1,"Buyer transaction missing or ambiguous");
  const b=await authenticate(buyers[0],candidate.buyer),vault=await authenticate(v,candidate.vault);
- const structural=inspectChannelPaymentCells(candidate,b.transactionCell,vault.transactionCell);
+ const structural=candidate.escrowVersion===2?inspectVersionedChannelPaymentCells(candidate,b.transactionCell,vault.transactionCell,2):inspectChannelPaymentCells(candidate,b.transactionCell,vault.transactionCell);
  assert(structural.messageHash===messageHash&&b.transaction.now>=quoteCreatedAt&&vault.transaction.now>=quoteCreatedAt,"Wrong funding trace");
  // Fetch fresh only AFTER the historical native verification.
  const options={account:candidate.vault,minMasterchainSeqno:Math.max(b.mcSeqno,vault.mcSeqno)};
@@ -130,6 +144,7 @@ export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config
  const membership=verifyNativeAccountProof({proof:live.accountProofBytes,accountBoc:live.accountStateBytes,shardBlock:live.shardBlock,account:candidate.vault,expectedAccountHash:post.postStateHash,expectedCodeHash: candidate.codeHash,expectedLastTransactionHash:structural.vaultTransactionHash,expectedLastTransactionLt:vault.locator.lt});
  assert(membership.blockToStateRootVerified===true&&membership.shardStateToAccountDictionaryPathVerified===true,"Current account inclusion failed");
  const fields={orderId:candidate.orderId,networkGlobalId:-3,vault:candidate.vault,amountNano:candidate.totalNano,buyerTransactionHash:structural.buyerTransactionHash,vaultTransactionHash:structural.vaultTransactionHash,messageHash,postStateHash:post.postStateHash,fundedAt:post.fundedAt,buyerMasterchainBlock:b.masterchainBlock,vaultMasterchainBlock:vault.masterchainBlock,currentMasterchainBlock:live.masterchainBlock,currentShardBlock:live.shardBlock,paymentAuthenticated:true,unchangedFundedState:true,syntheticFixtureOnly:false,mayBroadcast:false};
+ if(candidate.escrowVersion===2)Object.assign(fields,{escrowVersion:2,codeHash:candidate.codeHash,dataHash:candidate.dataHash,bodyHash:candidate.bodyHash});
  return {...fields,evidenceHash:createHash("sha256").update(JSON.stringify(fields)).digest("hex")};
 }
 async function main(){
