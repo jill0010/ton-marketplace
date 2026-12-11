@@ -92,9 +92,9 @@ export function observeAuction(policy,proof,local,now=Math.floor(Date.now()/1000
  for(const k of ["auctionId","seller","nft","manager","treasury","feeBps","openingNano","buyNowNano","minStepNano","reserveNano","stepBps","duration","extension","networkGlobalId"])check(s[k]===policy[k],"Immutable auction mismatch: "+k);
  check(JSON.stringify(s.validators)===JSON.stringify(policy.validators)&&a.balance>=BigInt(s.lockedNano),"Validator or balance mismatch");
  const snapshot={...s,auction:policy.auction,codeHash:policy.codeHash,anchor:head.anchor,chainTime:head.chainTime};
- if(s.state===0&&policy.fixtureOnly===true){snapshot.nftOwner=authenticateNftOwner(head,policy,s,proof.nft,local);return {snapshot,plan:{state:"awaiting-custody",tasks:[],mayBroadcast:false},mayBroadcast:false};}
+ if(s.state===0&&policy.fixtureOnly===true){snapshot.nftOwner=authenticateNftOwner(head,policy,snapshot,proof.nft,local);return {snapshot,plan:{state:"awaiting-custody",tasks:[],mayBroadcast:false},mayBroadcast:false};}
  if(s.quarantined||[0,4,6,8,10].includes(s.state))return {snapshot,plan:{state:s.quarantined?"quarantine":"observe-only",tasks:[],mayBroadcast:false},mayBroadcast:false};
- snapshot.nftOwner=authenticateNftOwner(head,policy,s,proof.nft,local);
+ snapshot.nftOwner=authenticateNftOwner(head,policy,snapshot,proof.nft,local);
  return {snapshot,plan:planAuctionActions(snapshot,policy,{},now),mayBroadcast:false};
 }
 // Immutable candidate records, NOT dispatch admissions. Repeated observations
