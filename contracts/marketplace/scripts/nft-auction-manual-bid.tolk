@@ -38,11 +38,16 @@ fun main() {
         assert (actor == buyerA && state == 1 && !paused && leading == 0 && locked == 0) throw 973;
         body = AuctionPlaceBid {bidId:1,principal:grams("0.5"),buyNow:false}.toCell();
         value = grams("0.7");
-    } else {
+    } else if (kind == 3) {
         assert (kind == 3 && actor == buyerB && state == 2 && !paused && leading == 1 && locked == grams("0.7") &&
             net.runGetMethod<uint8>(a,"auctionBidStatus",[1]) == 0 && net.runGetMethod<coins>(a,"auctionNextMinimum") <= grams("0.6")) throw 973;
         body = AuctionPlaceBid {bidId:2,principal:grams("0.6"),buyNow:false}.toCell();
         value = grams("0.8");
+    } else {
+        assert (kind == 4 && actor == buyerA && state == 2 && !paused && leading == 2 && locked == grams("0.8") &&
+            net.runGetMethod<uint8>(a,"auctionBidStatus",[1]) == 2 && net.runGetMethod<uint8>(a,"auctionBidStatus",[2]) == 0) throw 973;
+        body = AuctionPlaceBid {bidId:3,principal:grams("1"),buyNow:true}.toCell();
+        value = grams("1.2");
     }
     val w = scripts.wallet("deployer");
     assert (w.address == actor) throw 974;

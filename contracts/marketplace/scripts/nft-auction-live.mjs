@@ -39,10 +39,14 @@ async function lookup(get,w,shard,seq){
 async function acquireTransfer(address,pin,get,fetcher,dir,index){
  const res=await get("/api/v3/transactions",{account:address,start_lt:pin.lastTransactionLt,end_lt:pin.lastTransactionLt,limit:10});
  const row=selectAuctionTransaction(res.transactions,address,pin);
- check(row.block_ref?.workchain===0,"Wrong transaction workchain");
+ return acquireAuctionTransactionLocator(address,row,get,fetcher,dir,"nft-transfer-block-"+index);
+}
+export async function acquireAuctionTransactionLocator(address,row,get,fetcher,dir,label){
+ check(RAW.test(address)&&Address.parse(row.account).toRawString()===address&&row.block_ref?.workchain===0&&/^[1-9][0-9]{0,19}$/.test(String(row.lt))&&/^[a-z0-9-]+$/.test(label),"Wrong transaction locator");
+ const pin={lastTransactionLt:String(row.lt),lastTransactionHash:hash(row.hash)};
  const mc=await lookup(get,-1,"8000000000000000",row.mc_block_seqno),shardBlock=await lookup(get,0,row.block_ref.shard,row.block_ref.seqno);
  const m=/^\(-1,8000000000000000,(\d+)\):([A-F0-9]{64}):([A-F0-9]{64})$/.exec(mc);check(m,"Bad MC locator");
- return {account:address,lt:pin.lastTransactionLt,hash:pin.lastTransactionHash,shardBlock,masterchainSeqno:Number(m[1]),masterchainRootHash:m[2].toLowerCase(),masterchainFileHash:m[3].toLowerCase(),blockFile:save(dir,"nft-transfer-block-"+index+".boc",await fetchHistoricalTestnetBlock({blockId:shardBlock,fetcher}))};
+ return {account:address,lt:pin.lastTransactionLt,hash:pin.lastTransactionHash,shardBlock,masterchainSeqno:Number(m[1]),masterchainRootHash:m[2].toLowerCase(),masterchainFileHash:m[3].toLowerCase(),blockFile:save(dir,label+".boc",await fetchHistoricalTestnetBlock({blockId:shardBlock,fetcher}))};
 }
 export async function withLiveAuctionProof(policy,local,consume){
  check(policy?.networkGlobalId===-3&&RAW.test(policy.auction??"")&&RAW.test(policy.nft??"")&&policy.auction!==policy.nft,"Pinned Testnet auction required");

@@ -12,3 +12,8 @@ test("only exact ordered Testnet manual steps",()=>{
  assert.throws(()=>manualBiddingStep({...p,networkGlobalId:-239},s,"unpause"));
  assert.throws(()=>manualBiddingStep(p,{...s,nftOwner:"wrong"},"unpause"));
 });
+
+test("buy-now is limited to buyer A after bid 1 refund dispatch",()=>{
+ const x={...s,state:2,paused:false,leading:"2",lockedNano:"800000000",endsAt:"1000",bids:[{id:"1",payer:"a",status:2,principalNano:"500000000",reserveNano:"200000000"},{id:"2",payer:"b",status:0,principalNano:"600000000",reserveNano:"200000000"}]};
+ assert.equal(manualBiddingStep(p,x,"buy-now",200).amountNano,"1200000000");assert.throws(()=>manualBiddingStep(p,{...x,bids:[{...x.bids[0],status:1},x.bids[1]]},"buy-now",200));assert.throws(()=>manualBiddingStep(p,x,"buy-now",900));
+});

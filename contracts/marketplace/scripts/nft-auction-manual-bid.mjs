@@ -8,6 +8,7 @@ import {privateFile} from "./nft-auction-executor.mjs";
 import {deriveAuctionPilot} from "./nft-auction-pilot.mjs";
 import {decodeAuctionStorage} from "./nft-auction-observer.mjs";
 import {createAccountReader} from "./nft-auction-deployment.mjs";
+import {readFirstRefundReceipt} from "./nft-auction-live-receipts.mjs";
 const check=(v,m)=>{if(!v)throw Error(m)};
 const hash=c=>c.hash().toString("hex");
 const base="/etc/freegment-nft-auction/pilot-draft",journal="/var/lib/freegment-nft-auction/attempts";
@@ -33,6 +34,11 @@ export function manualBiddingStep(p,s,action,t=Math.floor(Date.now()/1000)){
   check(empty&&!s.paused,"Not ready for first bid");
   return {action,kind:2,actor:p.buyerA,amountNano:"700000000",principalNano:"500000000",bidId:"1"};
  }
+ if(action==="buy-now"){
+  const b=s.bids[0],h=s.bids[1];
+  check(s.state===2&&!s.paused&&s.leading==="2"&&s.bids.length===2&&b?.id==="1"&&b.payer===p.buyerA&&b.status===2&&b.principalNano==="500000000"&&b.reserveNano==="200000000"&&h?.id==="2"&&h.payer===p.buyerB&&h.status===0&&h.principalNano==="600000000"&&h.reserveNano==="200000000"&&s.lockedNano==="800000000"&&BigInt(s.endsAt)>BigInt(t+300),"First refund not dispatched or buy-now state differs");
+  return {action,kind:4,actor:p.buyerA,amountNano:"1200000000",principalNano:"1000000000",bidId:"3"};
+ }
  check(action==="bid-b","Unsupported action");
  const b=s.bids[0];
  check(s.state===2&&!s.paused&&s.leading==="1"&&s.bids.length===1&&b.id==="1"&&b.status===0&&b.payer===p.buyerA&&b.principalNano==="500000000"&&b.reserveNano==="200000000"&&s.lockedNano==="700000000"&&BigInt(s.endsAt)>BigInt(t+300),"First bid not confirmed or deadline too close");
@@ -43,11 +49,12 @@ async function main(){
  const p=JSON.parse(privateFile(join(base,"policy.json"),1048576));
  const c=deriveAuctionPilot(p,Cell.fromBoc(privateFile(join(base,"auction-code.boc"),1048576))[0],Cell.fromBoc(privateFile(join(base,"fixture-code.boc"),1048576))[0]);
  const [action,approval,...extra]=process.argv.slice(2);
- check(extra.length===0&&["inspect","unpause","bid-a","bid-b"].includes(action),"Unsupported action");
+ check(extra.length===0&&["inspect","unpause","bid-a","bid-b","buy-now"].includes(action),"Unsupported action");
  check(action==="inspect"?approval===undefined:approval==="--approve-testnet-"+action+"-"+p.auctionId,"Exact manual approval required");
  const account=createAccountReader({includeCells:true}),a=await account(p.auction),n=await account(p.nft),s=reviewBiddingSnapshot(p,c,a,n);
  console.log(JSON.stringify({auction:p.auction,nft:p.nft,state:s.state,paused:s.paused,nftOwner:s.nftOwner,codeMatched:true,leading:s.leading,startedAt:s.startedAt,endsAt:s.endsAt,lockedNano:s.lockedNano,bids:s.bids,mayBroadcast:false},null,2));
  if(action==="inspect")return;
+ if(action==="buy-now")readFirstRefundReceipt(p);
  const step=manualBiddingStep(p,s,action),lock=join(journal,"manual-"+p.auctionId+"-"+action+".json"),st=lstatSync(journal);
  check(st.isDirectory()&&st.uid===0&&(st.mode&0o077)===0&&!existsSync(lock),"Previous attempt; reconcile only");
  const w=await account(step.actor);check(w.state==="active"&&BigInt(w.balanceNano)>BigInt(step.amountNano)+50000000n,"Testnet wallet not ready");

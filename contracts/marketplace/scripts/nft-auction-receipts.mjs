@@ -39,12 +39,13 @@ export function inspectAuctionPayout(cell,s,kind,id){
  check(p&&m.info.type==="internal"&&!m.info.bounced&&m.info.src.toRawString()===s.auction&&m.info.dest.toRawString()===p.destination&&m.info.value.coins===BigInt(p.amountNano),"Wrong payout recipient or amount");
  return {...p,messageHash:hash(cell)};
 }
-export function verifyAuctionReceipts({policy,currentProof,local,kind,bidId,dispatch,receipts,now=Math.floor(Date.now()/1000)}){
+export function verifyAuctionReceipts({policy,currentProof,local,kind,bidId,dispatch,receipts,dispatchBodyHash,now=Math.floor(Date.now()/1000)}){
  const {snapshot:s}=observeAuction(policy,currentProof,local,now);
  const expected=expectedAuctionPayouts(s,kind,bidId),d=authenticateChannelTransaction(dispatch,s.auction,local);executed(d.transaction,true);
  const dm=messages(d.transactionCell);check(dm.inbound,"Missing dispatch input");
  const input=loadMessage(dm.inbound.beginParse()),b=input.body.beginParse();
  check(input.info.type==="internal"&&!input.info.bounced&&input.info.dest.toRawString()===s.auction,"Wrong dispatch input");
+ if(dispatchBodyHash!==undefined)check(HEX.test(dispatchBodyHash)&&hash(input.body)===dispatchBodyHash&&input.info.src.toRawString()===policy.sponsor,"Dispatch differs from admitted sponsor task");
  if(kind==="refund"){check(b.loadUint(32)===0x41554305&&b.loadUintBig(64)===BigInt(bidId),"Wrong refund dispatch");b.endParse()}
  else{check(b.loadUint(32)===0x41554307&&hash(b.loadRef())===s.decisionHash,"Wrong signed settlement dispatch");b.loadRef();b.endParse()}
  check(d.transaction.now<=s.chainTime&&dm.outbound.length===expected.length&&Array.isArray(receipts)&&receipts.length===expected.length,"Incomplete dispatch receipts");
