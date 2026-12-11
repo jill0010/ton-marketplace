@@ -11,17 +11,18 @@ const ROOT=dirname(dirname(fileURLToPath(import.meta.url)));
 const LOCKROOT="/var/lib/freegment-channel-testnet-pilot";
 const BUYER=Address.parse("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0").toRawString();
 const SELLER=Address.parse("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu").toRawString();
-const SWAPPED="c6748931-ec33-4cfc-b3f3-d7f402fe973b";
+const COMPLETED_SECOND="c6748931-ec33-4cfc-b3f3-d7f402fe973b";
+const SWAPPED="06058983-0d06-4c8a-ae44-3544d24748fd";
 const COMPLETED="3910f03d-511c-48f5-bfb4-ba430ab3c760";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const check=(x,m)=>{if(!x)throw Error(m)};
 const now=()=>Math.floor(Date.now()/1000);
 export function validatePilotSendOrder(order){
  check(UUID.test(order?.id??"")&&order.state==="pilot_locked"&&order.networkGlobalId===-3&&order.feeBps===0&&order.intent?.state==="prepared","Prepared private Testnet intent required");
- check(order.id!==COMPLETED&&order.id!=="00000000-0000-0000-0000-000b4bb4df2f","Completed or synthetic order prohibited");
+ check(order.id!==COMPLETED&&order.id!==COMPLETED_SECOND&&order.id!=="00000000-0000-0000-0000-000b4bb4df2f","Completed or synthetic order prohibited");
  const swapped=order.id===SWAPPED;
  check(order.buyerWallet===(swapped?SELLER:BUYER)&&order.sellerWallet===(swapped?BUYER:SELLER),"Only approved Testnet wallet pair for this order");
- if(swapped)check(order.chatId==="-1002109025732"&&order.sellerTelegramId==="6372154692"&&order.buyerTelegramId==="6259477590"&&order.recipientTelegramId==="6259477590"&&order.priceNano==="10000000","Second pilot identity or amount mismatch");
+ if(swapped)check(order.chatId==="-1006021261269"&&order.sellerTelegramId==="6372154692"&&order.buyerTelegramId==="6259477590"&&order.recipientTelegramId==="6259477590"&&order.priceNano==="10000000","Third refund pilot identity or amount mismatch");
  check(/^[1-9][0-9]{0,9}$/.test(order.priceNano)&&BigInt(order.priceNano)<=1000000000n,"Pilot price exceeds limit");
 }
 function bocHash(s){

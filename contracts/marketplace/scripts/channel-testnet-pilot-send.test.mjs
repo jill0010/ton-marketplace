@@ -17,9 +17,11 @@ test("reject nonempty deployment, mismatched data and expired funding",()=>{
  assert.throws(()=>checkPilotAccount("deployed",{state:"active",balance:"200000000",code:boc,data:boc},candidate,1700000290));
 });
 
-test("only the exact second real pilot may use the reversed wallet pair",()=>{
- const swapped={...order,id:"c6748931-ec33-4cfc-b3f3-d7f402fe973b",buyerWallet:order.sellerWallet,sellerWallet:order.buyerWallet,chatId:"-1002109025732",sellerTelegramId:"6372154692",buyerTelegramId:"6259477590",recipientTelegramId:"6259477590"};
+test("only the exact third refund pilot may use the reversed wallet pair",()=>{
+ const swapped={...order,id:"06058983-0d06-4c8a-ae44-3544d24748fd",buyerWallet:order.sellerWallet,sellerWallet:order.buyerWallet,chatId:"-1006021261269",sellerTelegramId:"6372154692",buyerTelegramId:"6259477590",recipientTelegramId:"6259477590"};
  assert.doesNotThrow(()=>validatePilotSendOrder(swapped));
  for(const patch of [{id:order.id},{chatId:"-100123"},{recipientTelegramId:"333"},{priceNano:"20000000"},{buyerWallet:order.buyerWallet},{networkGlobalId:-239}])assert.throws(()=>validatePilotSendOrder({...swapped,...patch}));
  assert.throws(()=>validatePilotSendOrder({...order,id:"3910f03d-511c-48f5-bfb4-ba430ab3c760"}));
+ assert.throws(()=>validatePilotSendOrder({...swapped,id:"c6748931-ec33-4cfc-b3f3-d7f402fe973b",chatId:"-1002109025732"}));
+ assert.throws(()=>validatePilotSendOrder({...order,id:"c6748931-ec33-4cfc-b3f3-d7f402fe973b"}));
 });

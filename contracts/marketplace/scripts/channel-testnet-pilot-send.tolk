@@ -11,8 +11,8 @@ fun main() {
     val step = env<int>("CHANNEL_PILOT_STEP") ?? 0;
     assert ((env<int>("CHANNEL_PILOT_NETWORK") ?? 0) == -3) throw 861;
     val requestedOrder = env<int>("CHANNEL_PILOT_ORDER") ?? 0;
-    assert (requestedOrder != 0x3910f03d511c48f5bfb4ba430ab3c760 && requestedOrder != 48514785071) throw 862;
-    val swapped = requestedOrder == 0xc6748931ec334cfcb3f3d7f402fe973b;
+    assert (requestedOrder != 0x3910f03d511c48f5bfb4ba430ab3c760 && requestedOrder != 0xc6748931ec334cfcb3f3d7f402fe973b && requestedOrder != 48514785071) throw 862;
+    val swapped = requestedOrder == 0x060589830d064c8aae443544d24748fd;
     val treasury = address("0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0");
     val originalSeller = address("0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu");
     val buyer = swapped ? originalSeller : treasury;
