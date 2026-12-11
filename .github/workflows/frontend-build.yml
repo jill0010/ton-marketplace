@@ -13,6 +13,7 @@ on:
       - "supabase/functions/_shared/v4-ads-policy*"
       - "supabase/functions/v4-telegram-login/**"
       - "supabase/operations/v4-telegram-login*.sql"
+      - "supabase/operations/v4-offchain-admin*.sql"
       - "supabase/functions/v4-ads/**"
       - "supabase/functions/v4-ads-finality/**"
       - "contracts/marketplace/scripts/v4-ads-deposit-observer*.mjs"
@@ -285,6 +286,31 @@ jobs:
           deno test --config supabase/functions/deno.json supabase/functions/_shared/v4-auto-rate-policy.test.ts supabase/functions/_shared/v4-signed-anchor.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-auto-rate/index.ts
           node --check contracts/marketplace/scripts/v4-auto-rate-trigger.mjs
+
+      - name: Verify channel administrator access and audit in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB="channel-admin-ci-$GITHUB_RUN_ID"
+          docker run -d --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine >/dev/null
+          trap 'docker rm -f "$DB" >/dev/null' EXIT
+          ready=false
+          for i in $(seq 1 90); do
+            if docker exec "$DB" pg_isready -h 127.0.0.1 -U postgres -d postgres >/dev/null 2>&1; then ready=true; break; fi
+            sleep 1
+          done
+          test "$ready" = true
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon;
+          create role authenticated;
+          create role service_role bypassrls;
+          create schema auth;
+          grant usage on schema auth to authenticated;
+          create function auth.uid() returns uuid language sql stable as $ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $;
+          SQL
+          for f in v4-telegram-login v4-offchain-channels v4-offchain-orders v4-offchain-delivery v4-offchain-testnet-pilot v4-offchain-testnet-payments v4-offchain-testnet-settlements v4-offchain-testnet-cancel v4-offchain-testnet-refunds v4-offchain-testnet-cancel-role v4-offchain-admin v4-offchain-admin.test; do
+            docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
+          done
 
       - name: Install locked dependencies
         run: npm ci

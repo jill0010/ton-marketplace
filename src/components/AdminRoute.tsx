@@ -80,6 +80,7 @@ export function AdminRoute() {
     {title:"总览",links:[["/admin/dashboard","仪表盘"]]},
     {title:"商品中心",links:[["/admin/products","快速上传"],["/admin/manage-products","商品管理"]]},
     {title:"交易中心",links:[["/admin/product-orders","人工交付"],["/admin/marketplace-orders","链上托管"]]},
+    {title:"未上链频道",links:[["/admin/channels","频道与异常订单"]]},
     {title:"Premium",links:[["/admin/premium-orders","订阅订单"],["/admin/premium-pricing","订阅定价"]]},
     {title:"资金与系统",links:[["/admin/wallet-settings","钱包与资金"],["/admin/marketplace-v3-testnet","测试网诊断"]]},
   ]

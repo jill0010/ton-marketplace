@@ -11,6 +11,7 @@ import { VerifiedTonWalletProvider } from "./hooks/useVerifiedTonWallet"
 const FragmentCatalogPage = lazy(() => import("./pages/FragmentCatalogPage").then((module) => ({ default: module.FragmentCatalogPage })))
 const AdsPage=lazy(()=>import("./pages/AdsPage").then(m=>({default:m.AdsPage})));
 const AdsAdminPage=lazy(()=>import("./pages/AdsAdminPage").then(m=>({default:m.AdsAdminPage})));
+const OffchainAdminPage=lazy(()=>import("./pages/OffchainAdminPage").then(m=>({default:m.OffchainAdminPage})));
 const OffchainMarketPage=lazy(()=>import("./pages/OffchainMarketPage").then(m=>({default:m.OffchainMarketPage})));
 const OffchainRecipientPage=lazy(()=>import("./pages/OffchainRecipientPage").then(m=>({default:m.OffchainRecipientPage})));
 const OffchainOrdersPage=lazy(()=>import("./pages/OffchainOrdersPage").then(m=>({default:m.OffchainOrdersPage})));
@@ -99,6 +100,7 @@ export default function App() {
               <Route element={<AdminRoute />}>
                   <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
                   <Route path="/admin/ads" element={<AdsAdminPage/>}/>
+                  <Route path="/admin/channels" element={<RouteErrorBoundary><OffchainAdminPage/></RouteErrorBoundary>}/>
                   <Route path="/admin/products" element={<ProductAdminPage />} />
                   <Route path="/admin/manage-products" element={<ProductManagePage />} />
                   <Route path="/admin/product-orders" element={<ManualProductOrdersAdminPage />} />
