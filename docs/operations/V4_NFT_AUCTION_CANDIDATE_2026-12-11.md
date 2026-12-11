@@ -1,0 +1,9 @@
+# NFT auction candidate — 2026-12-11
+
+Isolated from feature/v4-unified at 90a7435. NO_GO for public bidding or real assets, including testnet assets of value.
+
+Implemented candidate: one NFT per auction, TEP-62 custody notification from fixed NFT address, paused initial state, first bid starts configured duration, ceiling percentage step with absolute floor, final-window extension, exact buy-now, sequence-based stale/replay rejection, seller cancellation before bids, permissionless refund dispatch with original payer and separate liability, deadline finalization and TEP-62 transfer. Callback is not finalized receipt or settlement. RichBounce refund or NFT failures quarantine instead of unsafe retries. Fee terms fixed but not applied until reviewed payout implementation.
+
+The regression source uses the existing synthetic MockNFTItem and Acton emulator. Tests are not claimed to pass until CI reports success. This candidate deliberately has no deployment entrypoint, public wallet transaction path, production DB migration, payout to seller, or mainnet release switch. Execution fees are prefunded separately; full 0.2 TON reserve is returned for dispatched outbid refunds pending actual-cost verification. No changes to channel escrow or fixed-price contracts.
+
+Remaining integration in this same module: canonical collection/StateInit factory and deposit proof; finalized receipt quorum and isolated winner settlement (seller fee, actual reserve costs, bounce-safe recovery); keeper and read-only mirror with authenticated receipts; UI (list for auction, bids, Top Auctions), bot notifications and final testnet acceptance. Never publish based on database or callback alone. Existing design in docs/operations/V4_FRAGMENT_STYLE_AUCTION_DESIGN_2026-12-08.md governs rules. Off-chain assets excluded; no change to existing production release gates.

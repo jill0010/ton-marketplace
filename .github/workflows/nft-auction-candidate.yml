@@ -1,0 +1,22 @@
+name: NFT auction isolated candidate
+on:
+  push:
+    branches: [feature/v4-nft-auction]
+    paths:
+      - 'contracts/marketplace/contracts/NFTAuctionV1.tolk'
+      - 'contracts/marketplace/tests/nft-auction-v1.test.tolk'
+      - 'contracts/marketplace/Acton.toml'
+      - '.github/workflows/nft-auction-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - run: acton build
+      - run: acton test --backtrace full
