@@ -26,6 +26,42 @@ function useVerifiedTonWalletState() {
   const verificationWalletRef = useRef<string | null>(null);
   const restoreRequestRef = useRef(0);
   const walletSessionRef = useRef(0);
+  const connectAttemptRef = useRef(0);
+  const connectingRef = useRef(false);
+  const disconnectingRef = useRef(false);
+  const reconnectingRef = useRef(false);
+
+  // TON logout never signs out the shared Supabase actor or Telegram identity.
+  // Invalidate all in-flight wallet-only requests before awaiting the bridge.
+  function clearWalletState(preserveConnect = false) {
+    walletSessionRef.current += 1;
+    restoreRequestRef.current += 1;
+    if (!preserveConnect) {
+      connectAttemptRef.current += 1;
+      connectingRef.current = false;
+      setConnecting(false);
+    }
+    pendingProofRef.current = false;
+    verificationInProgressRef.current = false;
+    verificationWalletRef.current = null;
+    setWalletVerification(null);
+    setVerifying(false);
+    setRestoring(false);
+    setProofMessage("");
+    tonConnectUI.setConnectRequestParameters(null);
+  }
+
+  async function disconnectWallet() {
+    if (disconnectingRef.current) return;
+    disconnectingRef.current = true;
+    reconnectingRef.current = false;
+    clearWalletState();
+    try {
+      if (tonConnectUI.connected) await tonConnectUI.disconnect();
+    } finally {
+      disconnectingRef.current = false;
+    }
+  }
 
   // Restore the server-verified wallet status.
   useEffect(() => {
@@ -42,7 +78,7 @@ function useVerifiedTonWalletState() {
       }
 
       if (
-        pendingProofRef.current ||
+        disconnectingRef.current || connectingRef.current || pendingProofRef.current ||
         verificationInProgressRef.current
       ) {
         return;
@@ -183,17 +219,11 @@ function useVerifiedTonWalletState() {
         if (!active) return;
 
         if (!wallet) {
-          walletSessionRef.current += 1;
-          restoreRequestRef.current += 1;
-          setWalletVerification(null);
-          setVerifying(false);
-          setRestoring(false);
-          verificationInProgressRef.current = false;
-          verificationWalletRef.current = null;
-          pendingProofRef.current = false;
-          setProofMessage("");
+          clearWalletState(reconnectingRef.current && !disconnectingRef.current);
           return;
         }
+
+        if (disconnectingRef.current) return;
 
         if (verificationInProgressRef.current) {
           const currentVerificationWallet = verificationWalletRef.current;
@@ -381,11 +411,7 @@ function useVerifiedTonWalletState() {
         return;
       }
 
-      pendingProofRef.current = false;
-
-      setProofMessage(
-        "你已取消钱包连接，尚未完成身份验证。需要时可以重新连接钱包。",
-      );
+      clearWalletState();
     });
 
     return () => {
@@ -394,9 +420,11 @@ function useVerifiedTonWalletState() {
   }, [tonConnectUI]);
   // Request a one-time challenge and open the wallet connection modal.
   async function connectAndVerifyWallet(forceFreshProof = false) {
-    if (connecting || verifying || restoring || (isWalletVerified && !forceFreshProof)) return;
+    if (disconnectingRef.current || connectingRef.current || connecting || verifying || restoring || (isWalletVerified && !forceFreshProof)) return;
 
-
+    const attempt = ++connectAttemptRef.current;
+    const current = () => attempt === connectAttemptRef.current && !disconnectingRef.current;
+    connectingRef.current = true;
     setConnecting(true);
     setWalletVerification(null);
     setProofMessage("正在准备钱包身份验证……");
@@ -408,10 +436,14 @@ function useVerifiedTonWalletState() {
     try {
       if (tonConnectUI.connected) {
         setProofMessage("正在断开当前钱包，准备重新进行 TON Proof 验证……");
-        await tonConnectUI.disconnect();
+        reconnectingRef.current = true;
+        try { await tonConnectUI.disconnect(); }
+        finally { reconnectingRef.current = false; }
       }
+      if (!current()) return;
 
       await ensureAnonymousSession();
+      if (!current()) return;
 
       tonConnectUI.setConnectionNetwork("-239");
 
@@ -423,6 +455,7 @@ function useVerifiedTonWalletState() {
         "ton-proof-challenge",
         { body: {} },
       );
+      if (!current()) return;
 
       if (error) {
         throw new Error(error.message || "挑战值申请失败");
@@ -455,7 +488,9 @@ function useVerifiedTonWalletState() {
 
       await tonConnectUI.openModal();
     } catch (error) {
+      if (!current()) return;
       pendingProofRef.current = false;
+      tonConnectUI.setConnectRequestParameters(null);
 
       const message = error instanceof Error ? error.message : "未知错误";
 
@@ -463,7 +498,10 @@ function useVerifiedTonWalletState() {
 
       setProofMessage(`无法发起钱包验证：${message}`);
     } finally {
-      setConnecting(false);
+      if (attempt === connectAttemptRef.current) {
+        connectingRef.current = false;
+        setConnecting(false);
+      }
     }
   }
 
@@ -481,6 +519,7 @@ function useVerifiedTonWalletState() {
     proofMessage,
     isWalletVerified,
     connectAndVerifyWallet,
+    disconnectWallet,
   };
 }
 
