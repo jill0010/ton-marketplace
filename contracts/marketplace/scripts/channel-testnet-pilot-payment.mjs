@@ -105,7 +105,7 @@ export async function admittedPilotBlockLocators({t,address,candidate,admitted,f
  return {mc,shard};
 }
 
-export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config,historicalLocators,rawProofSnapshot,acquireLive,admitted}){
+export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config,historicalLocators,rawProofSnapshot,acquireLive,admitted,captureHistorical}){
  const locators=createFixtureLocatorReader({snapshot:historicalLocators}),{get}=locators,reader=createFixtureRawReader({snapshot:rawProofSnapshot});
  async function lookup(workchain,shard,seqno){
   assert(Number.isSafeInteger(seqno)&&seqno>0,"Invalid block height");
@@ -120,7 +120,7 @@ export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config
   const a=verifyTestnetShardAccount({binary,config,account:address,shardBlock:shard,masterchainSeqno:m.seqno,masterchainRootHash:m.rootHash,masterchainFileHash:m.fileHash});
   assert(a.networkGlobalId===-3&&a.masterchainProofVerified===true&&a.shardDescriptorChecked===true&&a.masterchainBlock===mc&&a.shardBlock===shard,"Unauthenticated shard");
   const bytes=await fetchHistoricalTestnetBlock({blockId:shard,fetcher:reader.fetcher});
-  return {...getExactTransactionCellFromBlock(bytes,{account:address,lt:t.lt,hash:hex(t.hash),shardBlock:shard,networkGlobalId:-3}),masterchainBlock:mc,mcSeqno:m.seqno};
+  return {...getExactTransactionCellFromBlock(bytes,{account:address,lt:t.lt,hash:hex(t.hash),shardBlock:shard,networkGlobalId:-3}),masterchainBlock:mc,mcSeqno:m.seqno,...(captureHistorical?{blockBytes:bytes}:{})};
  }
  const list=await get("/api/v3/transactions",{account:candidate.vault,start_utime:quoteCreatedAt,end_utime:candidate.payUntil,limit:20});
  const rows=list.transactions?.filter(t=>raw(t.account)===candidate.vault&&t.in_msg?.source&&raw(t.in_msg.source)===candidate.buyer&&String(t.in_msg.value)===candidate.totalNano);
@@ -144,6 +144,7 @@ export async function verifyPilotPayment({candidate,quoteCreatedAt,binary,config
  const membership=verifyNativeAccountProof({proof:live.accountProofBytes,accountBoc:live.accountStateBytes,shardBlock:live.shardBlock,account:candidate.vault,expectedAccountHash:post.postStateHash,expectedCodeHash: candidate.codeHash,expectedLastTransactionHash:structural.vaultTransactionHash,expectedLastTransactionLt:vault.locator.lt});
  assert(membership.blockToStateRootVerified===true&&membership.shardStateToAccountDictionaryPathVerified===true,"Current account inclusion failed");
  const fields={orderId:candidate.orderId,networkGlobalId:-3,vault:candidate.vault,amountNano:candidate.totalNano,buyerTransactionHash:structural.buyerTransactionHash,vaultTransactionHash:structural.vaultTransactionHash,messageHash,postStateHash:post.postStateHash,fundedAt:post.fundedAt,buyerMasterchainBlock:b.masterchainBlock,vaultMasterchainBlock:vault.masterchainBlock,currentMasterchainBlock:live.masterchainBlock,currentShardBlock:live.shardBlock,paymentAuthenticated:true,unchangedFundedState:true,syntheticFixtureOnly:false,mayBroadcast:false};
+ if(captureHistorical){assert(candidate.escrowVersion===2,"V2 archive only");captureHistorical({buyer:b,vault,accountBytes:live.accountStateBytes});}
  if(candidate.escrowVersion===2)Object.assign(fields,{escrowVersion:2,codeHash:candidate.codeHash,dataHash:candidate.dataHash,bodyHash:candidate.bodyHash});
  return {...fields,evidenceHash:createHash("sha256").update(JSON.stringify(fields)).digest("hex")};
 }

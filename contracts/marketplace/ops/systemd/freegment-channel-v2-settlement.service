@@ -1,0 +1,19 @@
+[Unit]
+Description=Freegment separately approved private Testnet V2 channel resolution
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/freegment-channel-v2-pilot/auto-policy.json
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/freegment-channel-v2/contracts/marketplace
+Environment=PATH=/opt/ton-node24/bin:/usr/local/bin:/usr/bin:/bin
+Environment=CHANNEL_PILOT_DB_TRANSPORT=supabase-cli
+Environment=CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN=1
+EnvironmentFile=/etc/freegment-channel-v2-pilot/auto.env
+EnvironmentFile=/etc/freegment-channel-v2-pilot/sponsor.env
+ExecStart=/usr/bin/flock -n /run/freegment-channel-v2-settlement.lock /opt/ton-node24/bin/node scripts/channel-testnet-v2-worker.mjs run
+TimeoutStartSec=3000
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
