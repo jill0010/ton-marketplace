@@ -29,6 +29,16 @@ Deno.serve(async req=>{
    if(r.error)throw Error("Observation failed");
    if(r.data===true)applied++;
   }
+  // Explicit scoped opt-in, separate from the existing pilot refund approval.
+  // Run only after the ownership observation; existing orders are unaffected
+  // unless their exact UUID is separately configured for timeout handling.
+  let timeoutStarted=false;
+  const timeoutOrders=(Deno.env.get("V4_OFFCHAIN_TIMEOUT_PILOT_ORDER_IDS")??"").split(",").map(x=>x.trim()).filter(x=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x));
+  if(timeoutOrders.includes(scope)){
+   const timeout=await db.rpc("v4_channel_timeout_cancel",{p_order:scope});
+   if(timeout.error)throw Error("Timeout review failed");
+   timeoutStarted=timeout.data===true;
+  }
   let notified=0;
   if(Deno.env.get("V4_OFFCHAIN_DELIVERY_NOTICE_PILOT_ENABLED")==="true"){
    const claim=await db.rpc("v4_offchain_claim_pilot_cancel_notice",{p_order:scope});
@@ -73,6 +83,6 @@ Deno.serve(async req=>{
     }
    }catch{customerNoticeError=true;}
   }
-  return reply(200,{customerNotified,customerNoticeError,success:true,scanned:due.data.filter(r=>r.order_id===scope).length,applied,notified,maySign:false,mayBroadcast:false});
+  return reply(200,{timeoutStarted,customerNotified,customerNoticeError,success:true,scanned:due.data.filter(r=>r.order_id===scope).length,applied,notified,maySign:false,mayBroadcast:false});
  }catch{return reply(500,{success:false,maySign:false,mayBroadcast:false})}
 });
