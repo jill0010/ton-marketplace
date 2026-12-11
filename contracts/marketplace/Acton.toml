@@ -132,3 +132,8 @@ depends = []
 display-name = "Independent off-chain channel escrow candidate"
 src = "contracts/ChannelEscrow.tolk"
 depends = []
+
+[contracts.ChannelEscrowV2]
+display-name = "Independent channel escrow V2 Testnet split candidate"
+src = "contracts/ChannelEscrowV2.tolk"
+depends = []
