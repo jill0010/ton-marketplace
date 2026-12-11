@@ -32,9 +32,10 @@ function internal(cell,src,dest,value){
  return m;
 }
 export function inspectPayoutMessage(cell,kind,P){
- const dest=kind===1?P.sellerWallet:kind===3?P.buyerWallet:null;
+ const refund=P.resolution==="refund";
+ const dest=refund?(kind===4?P.buyerWallet:null):(kind===1?P.sellerWallet:kind===3?P.buyerWallet:null);
  assert(dest,"Unexpected payout kind");
- const amount=kind===1?BigInt(P.priceNano):200000000n;
+ const amount=refund?BigInt(P.priceNano)+200000000n:kind===1?BigInt(P.priceNano):200000000n;
  const m=internal(cell,P.vault,dest,amount),b=m.body.beginParse();
  assert(b.loadUint(32)===0x43480103&&b.loadUintBig(128)===BigInt("0x"+P.orderId.replaceAll("-",""))&&b.loadBuffer(32).toString("hex")===P.statementHash&&b.loadUint(8)===kind,"Wrong payout order or decision");
  b.endParse();return {kind,destination:dest,amountNano:amount.toString(),messageHash:hash(cell)};
@@ -43,7 +44,7 @@ function inspectDispatch(txCell,signedBody,P){
  const tx=loadTransaction(txCell.beginParse());account(tx,P.vault);executed(tx,true);
  assert(tx.now>=P.expiresAt-900&&tx.now<=P.expiresAt,"Dispatch outside decision window");
  assert(tx.prevTransactionHash===BigInt("0x"+P.paymentTxHash),"Dispatch not directly linked to authenticated funding");
- const m=messages(txCell);assert(m.inbound&&m.outbound.length===2,"Expected exactly two payout actions");
+ const m=messages(txCell);assert(m.inbound&&m.outbound.length===(P.resolution==="refund"?1:2),"Unexpected payout action count");
  const incoming=internal(m.inbound,P.sponsorWallet,P.vault,120000000n);
  assert(hash(incoming.body)===hash(signedBody),"Wrong settlement message body");
  const seen=new Set(),payouts=[];
@@ -53,7 +54,7 @@ function inspectDispatch(txCell,signedBody,P){
   b.skip(128+256);const kind=b.loadUint(8);
   assert(!seen.has(kind),"Duplicate payout kind");seen.add(kind);payouts.push(inspectPayoutMessage(cell,kind,P));
  }
- assert(seen.has(1)&&seen.has(3),"Missing seller or buyer payout");
+ assert(P.resolution==="refund"?seen.has(4):seen.has(1)&&seen.has(3),"Missing approved payout");
  return {tx,payouts};
 }
 function inspectReceipt(cell,payout,dispatchTime,P){
@@ -102,5 +103,6 @@ export async function verifyAutoReceipts(p,signed,lock,binary,config){
   receipts.push({...inspectReceipt(a.transactionCell,payout,verified.tx.now,P),masterchainBlock:a.masterchainBlock,shardBlock:a.shardBlock});
  }
  const result={networkGlobalId:-3,vault:P.vault,orderId:P.orderId,statementHash:P.statementHash,dispatchTransactionHash:hash(dispatch.transactionCell),dispatchMasterchainBlock:dispatch.masterchainBlock,dispatchShardBlock:dispatch.shardBlock,dispatchAuthenticated:true,receipts:receipts.sort((a,b)=>a.kind-b.kind),recipientReceiptsVerified:true,syntheticFixtureOnly:false,mayBroadcast:false,mayMarkPaid:false};
+ if(p.resolution==="refund")Object.assign(result,{outcome:2,decisionEvidenceHash:signed.fields.evidenceHash,cancellationEvidence:signed.delivery,dispatchAt:verified.tx.now});
  return {...result,evidenceHash:createHash("sha256").update(JSON.stringify(result)).digest("hex")};
 }

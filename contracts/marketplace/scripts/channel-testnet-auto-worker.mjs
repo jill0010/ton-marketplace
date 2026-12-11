@@ -6,7 +6,7 @@ import {join,isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {Address} from "@ton/core";
 import {context,privateFile} from "./channel-testnet-pilot-payment.mjs";
-import {STATE,check,now,uuid,digest,query,readDelivery,reviewDelivery,validatePolicy,loadPolicy,draftPolicy,bindOrder} from "./channel-testnet-auto-policy.mjs";
+import {STATE,check,now,uuid,digest,query,readDelivery,reviewDelivery,refundMode,validatePolicy,loadPolicy,draftPolicy,bindOrder} from "./channel-testnet-auto-policy.mjs";
 import {coordinateAuto} from "./channel-testnet-auto-quorum.mjs";
 import {submitAuto,lockPath,readAutoLock,validateAutoLock} from "./channel-testnet-auto-submit.mjs";
 import {verifyAutoReceipts} from "./channel-testnet-auto-receipts.mjs";
@@ -18,10 +18,10 @@ function persist(path,data){
  const parent=openSync(path.slice(0,path.lastIndexOf("/")),"r");try{fsyncSync(parent)}finally{closeSync(parent)}
 }
 function privateDir(p){const dir=join(STATE,p.orderId),st=lstatSync(dir);check(st.isDirectory()&&st.uid===0&&(st.mode&0o077)===0,"Private order evidence directory required");return dir;}
-export function nextAction(row,lock){
- if(row?.state==="settled"&&row.order_state==="settled")return "terminal";
+export function nextAction(row,lock,p){
+ if(["settled","refunded"].includes(row?.state)&&row.order_state===row.state)return "terminal";
  if(lock)return "reconcile";
- if(row?.state==="delivery_review"&&row.observation==="recipient_owner"&&row.order_state==="pilot_locked")return "review";
+ if(row?.state===(refundMode(p)?"refund_review":"delivery_review")&&row.observation===(refundMode(p)?"seller_owner":"recipient_owner")&&row.order_state==="pilot_locked")return "review";
  return "observe";
 }
 async function observe(p){
@@ -44,12 +44,12 @@ async function reconcile(p,dir){
   const old=JSON.parse(privateFile(path,1048576).toString("utf8"));check(old.evidenceHash===evidenceHash&&digest(old)===digest(report),"Conflicting local receipt evidence");
  }else persist(path,report);
  const encoded=Buffer.from(JSON.stringify(report)).toString("base64");
- check(query("select public.v4_offchain_close_testnet_delivery('"+p.orderId+"'::uuid,convert_from(decode('"+encoded+"','base64'),'UTF8')::jsonb) as result;")==="t","Closure rejected; quarantine and reconcile only");
- return {orderId:p.orderId,state:"settled",receiptEvidenceHash:evidenceHash,submissionLockPreserved:true,maySign:false,mayBroadcast:false};
+ check(query("select public."+(refundMode(p)?"v4_offchain_close_testnet_refund":"v4_offchain_close_testnet_delivery")+"('"+p.orderId+"'::uuid,convert_from(decode('"+encoded+"','base64'),'UTF8')::jsonb) as result;")==="t","Closure rejected; quarantine and reconcile only");
+ return {orderId:p.orderId,state:refundMode(p)?"refunded":"settled",receiptEvidenceHash:evidenceHash,submissionLockPreserved:true,maySign:false,mayBroadcast:false};
 }
 async function run(p){
- const dir=privateDir(p),row=readDelivery(p.orderId),action=nextAction(row,existsSync(lockPath(p)));
- if(action==="terminal")return {orderId:p.orderId,state:"settled",maySign:false,mayBroadcast:false};
+ const dir=privateDir(p),row=readDelivery(p.orderId),action=nextAction(row,existsSync(lockPath(p)),p);
+ if(action==="terminal")return {orderId:p.orderId,state:row.state,maySign:false,mayBroadcast:false};
  if(action==="reconcile")return reconcile(p,dir);
  if(action==="observe")return {orderId:p.orderId,state:row.state,maySign:false,mayBroadcast:false};
  validatePolicy(p);reviewDelivery(p,row);bindOrder(p,context(p.orderId),row);
@@ -65,9 +65,9 @@ async function main(){
  check(process.getuid()===0,"Local operator required");
  const [mode,...args]=process.argv.slice(2);
  const emit=console.log.bind(console);console.log=(...x)=>console.error(...x);
- if(mode==="draft"&&args.length===3){
+ if(["draft","draft-refund"].includes(mode)&&args.length===3){
   const [id,wallet,expires]=args;check(uuid(id),"Invalid order ID");
-  const address=Address.parse(wallet).toRawString();const p=draftPolicy(context(id),readDelivery(id),address,Number(expires));emit(JSON.stringify(p,null,2));return;
+  const address=Address.parse(wallet).toRawString();const p=draftPolicy(context(id),readDelivery(id),address,Number(expires));if(mode==="draft-refund"){p.resolution="refund";validatePolicy(p,now(),{draft:true});}emit(JSON.stringify(p,null,2));return;
  }
  check(args.length===0&&["observe","run"].includes(mode),"Invalid private Testnet worker mode");
  const p=loadPolicy(POLICY,{historical:true});

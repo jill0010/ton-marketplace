@@ -7,7 +7,7 @@ import {existsSync,openSync,closeSync,fsyncSync,writeFileSync,lstatSync} from "n
 import {dirname,isAbsolute,join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {privateFile} from "./channel-testnet-pilot-payment.mjs";
-import {reviewDelivery,readDelivery,bindOrder,validatePolicy,KEYS,STATE,digest,now,check} from "./channel-testnet-auto-policy.mjs";
+import {reviewDelivery,refundMode,validateRefundEvidence,readDelivery,bindOrder,validatePolicy,KEYS,STATE,digest,now,check} from "./channel-testnet-auto-policy.mjs";
 import {context} from "./channel-testnet-pilot-payment.mjs";
 import {prepareChannelDecision} from "./channel-settlement-assembly.mjs";
 import {aggregateQuorum} from "./v3-independent-signing.mjs";
@@ -18,10 +18,11 @@ export function inspectSignedAuto(p,s,time=now(),historical=false){
  const f=s.fields,d=s.delivery;
  check(Number.isSafeInteger(s.issuedAt)&&s.issuedAt>=p.fundedAt&&f?.expiresAt===s.issuedAt+900,"Wrong decision interval");
  check(historical||s.issuedAt<=time+5&&f.expiresAt>time+120,"Decision expired or too near expiry");
- check(d?.orderId===p.orderId&&d.vault===p.vault&&d.networkGlobalId===-3&&d.paymentEvidenceHash===p.paymentEvidenceHash&&d.paymentTransactionHash===p.paymentTxHash&&d.chatId===p.chatId&&d.recipientId===p.recipientId&&d.observation==="recipient_owner","Wrong recipient observation");
+ check(d?.orderId===p.orderId&&d.vault===p.vault&&d.networkGlobalId===-3&&d.paymentEvidenceHash===p.paymentEvidenceHash&&d.paymentTransactionHash===p.paymentTxHash&&d.chatId===p.chatId&&d.recipientId===p.recipientId&&d.observation===(refundMode(p)?"seller_owner":"recipient_owner"),"Wrong recipient observation");
  const obs=Math.floor(Date.parse(d.observedAt)/1000);
  check(Number.isSafeInteger(obs)&&obs<=s.issuedAt+5&&obs>=s.issuedAt-120&&obs>=p.fundedAt&&typeof d.revision==="string"&&d.revision.length===36,"Stale delivery evidence");
- check(f.orderId===p.orderId&&f.networkGlobalId===-3&&f.vault===p.vault&&f.outcome===1&&f.costsNano==="0"&&f.evidenceHash===digest(d),"Wrong payout fields");
+ if(refundMode(p))validateRefundEvidence(p,d,s.issuedAt);
+ check(f.orderId===p.orderId&&f.networkGlobalId===-3&&f.vault===p.vault&&f.outcome===(refundMode(p)?2:1)&&f.costsNano==="0"&&f.evidenceHash===digest(d),"Wrong payout fields");
  const expected=prepareChannelDecision({orderId:p.orderId,networkGlobalId:-3,vault:p.vault,reserveNano:"200000000"},f,s.issuedAt);
  check(s.statementHash===expected.statementHash,"Statement mismatch");
  check(typeof s.bodyBoc==="string"&&s.bodyBoc.length<65536,"Missing signed body");
@@ -57,7 +58,7 @@ export function submitAuto(p,signed,signedFile,acton){
  const row=readDelivery(p.orderId);reviewDelivery(p,row);bindOrder(p,context(p.orderId),row);
  const env={};for(const k of ["PATH","HOME","USER","LOGNAME","LANG","LC_ALL","TERM","XDG_CONFIG_HOME","XDG_CACHE_HOME","CHANNEL_TESTNET_SPONSOR_MNEMONIC"])if(process.env[k])env[k]=process.env[k];
  if(process.env.TONCENTER_TESTNET_API_KEY)env.TONCENTER_API_KEY=process.env.TONCENTER_TESTNET_API_KEY;
- Object.assign(env,{CHANNEL_AUTO_SETTLEMENT_APPROVED:"true",CHANNEL_AUTO_NETWORK:"-3",CHANNEL_AUTO_SETTLEMENT_BODY:signed.bodyBoc,CHANNEL_AUTO_SETTLEMENT_HASH:BigInt("0x"+v.statementHash).toString(),CHANNEL_AUTO_SETTLEMENT_EXPIRY:String(v.expiresAt),CHANNEL_AUTO_EVIDENCE_HASH:BigInt("0x"+v.evidenceHash).toString(),CHANNEL_AUTO_VAULT:p.vault,CHANNEL_AUTO_SELLER:p.sellerWallet,CHANNEL_AUTO_BUYER:p.buyerWallet,CHANNEL_AUTO_SPONSOR:p.sponsorWallet,CHANNEL_AUTO_ORDER:BigInt("0x"+p.orderId.replaceAll("-","")).toString(),CHANNEL_AUTO_FUNDED_AT:String(p.fundedAt),CHANNEL_AUTO_PAY_UNTIL:String(p.payUntil),CHANNEL_AUTO_PRICE:p.priceNano,CHANNEL_AUTO_RECIPIENT:BigInt("0x"+p.recipientCommitment).toString()});
+ Object.assign(env,{CHANNEL_AUTO_SETTLEMENT_APPROVED:"true",CHANNEL_AUTO_NETWORK:"-3",CHANNEL_AUTO_OUTCOME:refundMode(p)?"2":"1",CHANNEL_AUTO_SETTLEMENT_BODY:signed.bodyBoc,CHANNEL_AUTO_SETTLEMENT_HASH:BigInt("0x"+v.statementHash).toString(),CHANNEL_AUTO_SETTLEMENT_EXPIRY:String(v.expiresAt),CHANNEL_AUTO_EVIDENCE_HASH:BigInt("0x"+v.evidenceHash).toString(),CHANNEL_AUTO_VAULT:p.vault,CHANNEL_AUTO_SELLER:p.sellerWallet,CHANNEL_AUTO_BUYER:p.buyerWallet,CHANNEL_AUTO_SPONSOR:p.sponsorWallet,CHANNEL_AUTO_ORDER:BigInt("0x"+p.orderId.replaceAll("-","")).toString(),CHANNEL_AUTO_FUNDED_AT:String(p.fundedAt),CHANNEL_AUTO_PAY_UNTIL:String(p.payUntil),CHANNEL_AUTO_PRICE:p.priceNano,CHANNEL_AUTO_RECIPIENT:BigInt("0x"+p.recipientCommitment).toString()});
  const execute=(checkOnly)=>execFileSync(acton,["script","scripts/channel-testnet-auto-submit.tolk","--net","testnet"],{cwd:ROOT,env:{...env,CHANNEL_AUTO_CHECK_ONLY:checkOnly?"true":"false"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:210000,maxBuffer:1048576});
  check(execute(true).includes("CHANNEL_AUTO_PREFLIGHT: true"),"Sponsor or funded contract preflight rejected");
  validatePolicy(p);reviewDelivery(p,readDelivery(p.orderId));check(v.expiresAt>now()+120,"Decision expires too soon");

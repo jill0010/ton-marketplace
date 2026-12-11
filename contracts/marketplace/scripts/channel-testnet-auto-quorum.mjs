@@ -10,7 +10,7 @@ import {createInterface} from "node:readline";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {isAbsolute} from "node:path";
 import {context,privateFile,reconstructPilotCandidate,verifyPilotPayment} from "./channel-testnet-pilot-payment.mjs";
-import {reviewDelivery,readDelivery,bindPayment,publicCandidate,validatePolicy,bindOrder} from "./channel-testnet-auto-policy.mjs";
+import {reviewDelivery,refundMode,readDelivery,bindPayment,publicCandidate,validatePolicy,bindOrder} from "./channel-testnet-auto-policy.mjs";
 import {createFixtureRawReader} from "./channel-testnet-fixture-raw-reader.mjs";
 import {fetchCurrentTestnetVaultProof} from "./v3-testnet-live-proof-acquire.mjs";
 import {prepareChannelDecision,assembleChannelDecision} from "./channel-settlement-assembly.mjs";
@@ -22,7 +22,7 @@ const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const emit=x=>process.stdout.write(JSON.stringify(x)+"\n");
 export function makeAutoFields(p,row,time=now()){
  const delivery=reviewDelivery(p,row,time);
- return {orderId:p.orderId,networkGlobalId:-3,vault:p.vault,evidenceHash:digest(delivery),outcome:1,costsNano:"0",expiresAt:time+900};
+ return {orderId:p.orderId,networkGlobalId:-3,vault:p.vault,evidenceHash:digest(delivery),outcome:refundMode(p)?2:1,costsNano:"0",expiresAt:time+900};
 }
 export function validateAutoFields(p,row,fields,time=now()){
  const expected=makeAutoFields(p,row,time);

@@ -19,8 +19,10 @@ const raw=x=>typeof x==="string"&&/^0:[0-9a-f]{64}$/.test(x);
 const tg=x=>typeof x==="string"&&/^[1-9][0-9]{0,19}$/.test(x);
 const name=x=>typeof x==="string"&&/^[a-z0-9_]{1,32}$/.test(x);
 const hash=c=>c.hash().toString("hex");
+export const refundMode=p=>p?.resolution==="refund";
 export function validatePolicy(p,time=now(),{historical=false,draft=false}={}){
  check(p?.version===1&&p.networkGlobalId===-3&&uuid(p.orderId)&&p.orderId!==OLD&&p.orderId!=="00000000-0000-0000-0000-000b4bb4df2f","Only new private Testnet order");
+ check(p.resolution===undefined||p.resolution==="refund","Unsupported resolution authorization");
  check(raw(p.vault)&&p.vault!=="0:1a9a05edf72cff648fc0ff863d5bed7823d6c9bd1a476ebe1c851e35c7044ef2"&&raw(p.buyerWallet)&&raw(p.sellerWallet)&&raw(p.sponsorWallet)&&p.buyerWallet!==p.sellerWallet&&![p.buyerWallet,p.sellerWallet,p.sponsorWallet,TREASURY].includes(p.vault),"Invalid wallets");
  check(p.codeHash===CODE&&[p.dataHash,p.bodyHash,p.recipientCommitment,p.paymentTxHash,p.paymentEvidenceHash].every(hex)&&p.bodyHash===hash(channelFundingBody(p.orderId)),"Wrong pinned escrow evidence");
  check(tg(p.buyerId)&&tg(p.sellerId)&&tg(p.recipientId)&&p.buyerId!==p.sellerId&&p.recipientId!==p.sellerId&&typeof p.chatId==="string"&&/^-[1-9][0-9]{0,19}$/.test(p.chatId)&&name(p.username)&&name(p.recipientUsername),"Invalid Telegram binding");
@@ -37,17 +39,28 @@ export function query(sql){
 }
 export function readDelivery(id){
  check(uuid(id),"Invalid order ID");
- return JSON.parse(query("select jsonb_build_object('order_id',d.order_id,'chat_id',d.chat_id,'network_global_id',d.network_global_id,'vault',d.vault,'payment_tx_hash',d.payment_tx_hash,'payment_evidence_hash',d.payment_evidence_hash,'state',d.state,'observation',d.observation,'observed_at',d.observed_at,'revision',d.revision,'username',o.username,'seller_id',o.seller_telegram_id,'buyer_id',o.buyer_telegram_id,'recipient_id',o.recipient_telegram_id,'recipient_username',o.recipient_username,'payment_state',i.state,'order_state',o.state) as result from public.v4_offchain_delivery d join public.v4_offchain_orders o on o.id=d.order_id join public.v4_offchain_testnet_payment_intents i on i.order_id=d.order_id and i.vault=d.vault join public.v4_offchain_testnet_pilot p on p.order_id=d.order_id and p.chat_id=d.chat_id where d.order_id='"+id+"'::uuid;"));
+ return JSON.parse(query("select jsonb_build_object('order_id',d.order_id,'chat_id',d.chat_id,'network_global_id',d.network_global_id,'vault',d.vault,'payment_tx_hash',d.payment_tx_hash,'payment_evidence_hash',d.payment_evidence_hash,'state',d.state,'observation',d.observation,'observed_at',d.observed_at,'revision',d.revision,'username',o.username,'seller_id',o.seller_telegram_id,'buyer_id',o.buyer_telegram_id,'recipient_id',o.recipient_telegram_id,'recipient_username',o.recipient_username,'payment_state',i.state,'order_state',o.state,'funded_at',d.funded_at,'cancellation_requested_at',d.cancellation_requested_at,'cancellation_notice_at',d.cancellation_notice_at,'recipient_seen_at',d.recipient_seen_at,'cancel_notice_sent_at',(select n.sent_at from public.v4_offchain_delivery_notices n where n.order_id=d.order_id and n.kind='cancel')) as result from public.v4_offchain_delivery d join public.v4_offchain_orders o on o.id=d.order_id join public.v4_offchain_testnet_payment_intents i on i.order_id=d.order_id and i.vault=d.vault join public.v4_offchain_testnet_pilot p on p.order_id=d.order_id and p.chat_id=d.chat_id where d.order_id='"+id+"'::uuid;"));
 }
 function bindRow(p,row){
  check(row?.order_id===p.orderId&&row.chat_id===p.chatId&&row.network_global_id===-3&&row.vault===p.vault&&row.payment_tx_hash===p.paymentTxHash&&row.payment_evidence_hash===p.paymentEvidenceHash&&row.username===p.username&&row.seller_id===p.sellerId&&row.buyer_id===p.buyerId&&row.recipient_id===p.recipientId&&row.recipient_username===p.recipientUsername&&row.payment_state==="funded","Delivery identity mismatch");
 }
 export function reviewDelivery(p,row,time=now()){
  bindRow(p,row);
+ if(refundMode(p)){
+  check(row.order_state==="pilot_locked"&&row.state==="refund_review"&&row.observation==="seller_owner"&&row.recipient_seen_at===null&&uuid(row.revision),"Refund ownership not confirmed");
+  const evidence={orderId:p.orderId,networkGlobalId:-3,vault:p.vault,paymentEvidenceHash:p.paymentEvidenceHash,paymentTransactionHash:p.paymentTxHash,chatId:p.chatId,recipientId:p.recipientId,observation:"seller_owner",observedAt:row.observed_at,revision:row.revision,fundedAt:row.funded_at,cancellationRequestedAt:row.cancellation_requested_at,cancellationNoticeAt:row.cancellation_notice_at,cancelNoticeSentAt:row.cancel_notice_sent_at,recipientSeenAt:row.recipient_seen_at};
+  validateRefundEvidence(p,evidence,time);return evidence;
+ }
  check(row.order_state==="pilot_locked"&&row.state==="delivery_review"&&row.observation==="recipient_owner"&&uuid(row.revision),"Recipient ownership not confirmed");
  const observed=Math.floor(Date.parse(row.observed_at)/1000);
  check(Number.isSafeInteger(observed)&&observed<=time+5&&observed>=time-120&&observed>=p.fundedAt,"Stale ownership evidence");
  return {orderId:p.orderId,networkGlobalId:-3,vault:p.vault,paymentEvidenceHash:p.paymentEvidenceHash,paymentTransactionHash:p.paymentTxHash,chatId:p.chatId,recipientId:p.recipientId,observation:"recipient_owner",observedAt:row.observed_at,revision:row.revision};
+}
+export function validateRefundEvidence(p,d,time){
+ check(refundMode(p)&&d?.observation==="seller_owner"&&d.recipientSeenAt===null,"Refund-specific approval and ownership required");
+ const [funded,request,notice,sent,observed]=[d.fundedAt,d.cancellationRequestedAt,d.cancellationNoticeAt,d.cancelNoticeSentAt,d.observedAt].map(x=>typeof x==="string"?Date.parse(x)/1000:NaN);
+ check([funded,request,notice,sent,observed,time].every(Number.isFinite)&&funded===p.fundedAt&&request>=funded+86400&&sent>=request&&notice>=sent&&observed>=notice+3600&&observed>=funded+90000&&observed>=time-120&&observed<=time+5&&time>=funded+90000,"Refund timing or seller notice not verified");
+ return d;
 }
 export function draftPolicy(o,row,sponsorWallet,approvalExpiresAt,time=now()){
  const i=o?.intent,e=i?.evidence;

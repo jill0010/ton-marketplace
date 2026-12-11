@@ -28,3 +28,18 @@ test("generic payout amount and destination follow the approved order, not old f
  const make=(amount,oid,dest)=>{const m=internal({to:Address.parseRaw(dest),value:amount,body:beginCell().storeUint(0x43480103,32).storeUint(BigInt("0x"+oid.replaceAll("-","")),128).storeBuffer(Buffer.from(P.statementHash,"hex")).storeUint(1,8).endCell()});m.info.src=Address.parseRaw(P.vault);return beginCell().store(storeMessage(m)).endCell()};
  assert.equal(inspectPayoutMessage(make(12000000n,id,p.sellerWallet),1,P).amountNano,"12000000");assert.throws(()=>inspectPayoutMessage(make(10000000n,id,p.sellerWallet),1,P));assert.throws(()=>inspectPayoutMessage(make(12000000n,OLD,p.sellerWallet),1,P));
 });
+
+test("refund only with explicit distinct approval, 24h + notified 1h and fresh seller observation",()=>{
+ const rp={...p,resolution:"refund",quoteCreatedAt:t-94000,payUntil:t-93700,fundedAt:t-93900};
+ const iso=n=>new Date(n*1000).toISOString();
+ const rr={...row,state:"refund_review",observation:"seller_owner",funded_at:iso(rp.fundedAt),cancellation_requested_at:iso(t-7300),cancel_notice_sent_at:iso(t-7200),cancellation_notice_at:iso(t-7199),recipient_seen_at:null};
+ assert.equal(makeAutoFields(rp,rr,t).outcome,2);
+ assert.equal(nextAction(rr,false,rp),"review");
+ assert.equal(nextAction(rr,false,p),"observe");
+ assert.equal(nextAction({...rr,state:"refunded",order_state:"refunded"},true,rp),"terminal");
+ for(const patch of [{recipient_seen_at:iso(t-4000)},{cancel_notice_sent_at:null},{cancellation_notice_at:iso(t-3500)},{cancellation_requested_at:iso(rp.fundedAt+86399)},{observation:"recipient_owner"},{observed_at:iso(t-121)}])assert.throws(()=>makeAutoFields(rp,{...rr,...patch},t));
+ const P={...rp,statementHash:"7".repeat(64)};
+ const make=(kind,amount,dest)=>{const m=internal({to:Address.parseRaw(dest),value:amount,body:beginCell().storeUint(0x43480103,32).storeUint(BigInt("0x"+id.replaceAll("-","")),128).storeBuffer(Buffer.from(P.statementHash,"hex")).storeUint(kind,8).endCell()});m.info.src=Address.parseRaw(P.vault);return beginCell().store(storeMessage(m)).endCell()};
+ assert.equal(inspectPayoutMessage(make(4,212000000n,p.buyerWallet),4,P).amountNano,"212000000");
+ for(const [k,a,d] of [[4,200000000n,p.buyerWallet],[4,212000000n,p.sellerWallet],[1,12000000n,p.sellerWallet]])assert.throws(()=>inspectPayoutMessage(make(k,a,d),k,P));
+});

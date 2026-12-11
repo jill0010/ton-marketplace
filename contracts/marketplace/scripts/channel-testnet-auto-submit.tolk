@@ -20,6 +20,8 @@ fun main() {
     val recipient = env<int>("CHANNEL_AUTO_RECIPIENT");
     assert (vault != null && seller != null && buyer != null && sponsor != null && order != null && fundedAt != null && payUntil != null && price != null && recipient != null) throw 851;
     assert (order! != 0x3910f03d511c48f5bfb4ba430ab3c760 && order! != 48514785071 && order! > 0 && price! > 0 && price! <= grams("1") && seller! != buyer!) throw 852;
+    val outcome = env<int>("CHANNEL_AUTO_OUTCOME") ?? 1;
+    assert (outcome == 1 || outcome == 2) throw 852;
     val body = env<cell>("CHANNEL_AUTO_SETTLEMENT_BODY");
     val expected = env<int>("CHANNEL_AUTO_SETTLEMENT_HASH");
     val expiry = env<int>("CHANNEL_AUTO_SETTLEMENT_EXPIRY");
@@ -30,7 +32,7 @@ fun main() {
     assert (msg.statement.hash() == expected! && d.domain == 0x43484431 &&
             d.networkGlobalId == -3 && d.vault == vault! && d.orderId == order! &&
             d.evidenceHash == evidence! && d.evidenceHash != 0 &&
-            d.outcome == 1 && d.costs == 0 && d.expiresAt == expiry!) throw 852;
+            d.outcome == outcome && d.costs == 0 && d.expiresAt == expiry!) throw 852;
     assert (net.runGetMethod<uint8>(vault!,"channelEscrowStatus") == 1) throw 853;
     assert (net.runGetMethod<uint64>(vault!,"channelEscrowFundedAt") == fundedAt!) throw 853;
     assert (net.runGetMethod<uint256>(vault!,"channelEscrowDecisionHash") == 0) throw 853;
@@ -50,7 +52,7 @@ fun main() {
         bounce: BounceMode.RichBounce, value: grams("0.12"), dest:vault!, body:body!,
     }));
     response.waitForTrace();
-    assert (net.runGetMethod<uint8>(vault!,"channelEscrowStatus") == 2) throw 855;
+    assert (net.runGetMethod<uint8>(vault!,"channelEscrowStatus") == (outcome == 2 ? 3 : 2)) throw 855;
     assert (net.runGetMethod<uint256>(vault!,"channelEscrowDecisionHash") == expected!) throw 855;
     println("CHANNEL_AUTO_SETTLEMENT_DISPATCH_OBSERVED: true");
 }
