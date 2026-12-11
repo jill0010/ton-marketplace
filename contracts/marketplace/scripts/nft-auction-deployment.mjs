@@ -31,7 +31,7 @@ function invoke(p,c,record,send){
 }
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // Only read-only account requests may retry. Never retry the TON Connect send.
-export function createAccountReader({fetcher=fetch,pause=sleep,apiKey=process.env.TONCENTER_TESTNET_API_KEY}={}){
+export function createAccountReader({fetcher=fetch,pause=sleep,apiKey=process.env.TONCENTER_TESTNET_API_KEY,includeCells=false}={}){
  let queried=false;
  return async function account(address){
   const parsed=Address.parseRaw(address);
@@ -58,7 +58,7 @@ export function createAccountReader({fetcher=fetch,pause=sleep,apiKey=process.en
    const j=await r.json();
    check(j.ok===true&&/^\d+$/.test(String(j.result?.balance))&&typeof j.result?.state==="string","Bad account result");
    const x=j.result;
-   return {state:x.state,balanceNano:String(x.balance),lastTransactionLt:String(x.last_transaction_id?.lt??""),codeEmpty:x.code==="",dataEmpty:x.data===""};
+   return {state:x.state,balanceNano:String(x.balance),lastTransactionLt:String(x.last_transaction_id?.lt??""),codeEmpty:x.code==="",dataEmpty:x.data==="",...(includeCells?{code:x.code,data:x.data}:{})};
   }
   throw Error("Testnet account read retry limit");
  };
