@@ -30,7 +30,7 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
         working-directory: .
-      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs
+      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs
       - run: npm run build
         working-directory: .
       - run: node scripts/check-opcode-registry.mjs

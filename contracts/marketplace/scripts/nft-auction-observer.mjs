@@ -1,6 +1,6 @@
 // Testnet read-only observer. Recompute the current account proof locally.
 // No wallet, signer, dispatch, or production release.
-import {Cell,Dictionary,loadAccount,loadMessage} from "@ton/core";
+import {Address,beginCell,contractAddress,Cell,Dictionary,loadAccount,loadMessage} from "@ton/core";
 import {createHash} from "node:crypto";
 import {readFileSync,openSync,closeSync,writeFileSync,fsyncSync,lstatSync,existsSync} from "node:fs";
 import {join,isAbsolute,dirname} from "node:path";
@@ -63,8 +63,16 @@ export function inspectNftTransferBody(body,queryId,recipient){
 }
 // The NFT's last transaction MUST still be the authenticated transfer.
 // Unrelated later mutations require fresh owner-state support, not a guessed getter.
+function verifyFixtureOwner(policy,a,expected){
+ check(policy.networkGlobalId===-3&&policy.fixtureOnly===true&&policy.kind==="test_fixture"&&policy.mockNftCodeHash===policy.nftCodeHash&&hex(a.code)===policy.mockNftCodeHash,"Only pinned synthetic Testnet fixture");
+ const init=beginCell().storeAddress(Address.parseRaw(policy.seller)).endCell();
+ check(contractAddress(0,{code:a.code,data:init}).toRawString()===policy.nft,"Fixture StateInit mismatch");
+ const d=a.data.beginParse();check(raw(d.loadAddress())===expected,"Fixture owner differs");d.endParse();
+ return expected;
+}
 function authenticateNftOwner(head,policy,s,proof,local){
  const codeHash=policy.nftCodeHash,a=authenticateAccount(head,proof.account,policy.nft,codeHash);
+ if(s.state===0&&policy.fixtureOnly===true)return verifyFixtureOwner(policy,a,s.seller);
  const recipient=[5,9,10].includes(s.state)?s.bids.find(b=>b.id===s.leading)?.payer:[7].includes(s.state)?s.seller:s.auction;
  check(isRaw(recipient),"Missing recipient");
  const source=recipient===s.auction?s.seller:s.auction;
@@ -74,6 +82,7 @@ function authenticateNftOwner(head,policy,s,proof,local){
  const input=messages(tx.transactionCell).inbound;check(input,"Missing NFT transfer");
  const msg=loadMessage(input.beginParse());check(msg.info.type==="internal"&&!msg.info.bounced&&raw(msg.info.src)===source&&raw(msg.info.dest)===policy.nft,"Wrong NFT transfer parties");
  inspectNftTransferBody(msg.body,recipient===s.auction?s.auctionId:(BigInt(s.auctionId)+1n).toString(),recipient);
+ if(policy.fixtureOnly===true)return verifyFixtureOwner(policy,a,recipient);
  verifyAuctionNftIdentity({kind:policy.kind,index:policy.index,collection:policy.collection,address:policy.nft,owner:recipient,initialized:true,itemCode:a.code,observedCodeHash:codeHash},policy,recipient);
  return recipient;
 }
@@ -83,6 +92,7 @@ export function observeAuction(policy,proof,local,now=Math.floor(Date.now()/1000
  for(const k of ["auctionId","seller","nft","manager","treasury","feeBps","openingNano","buyNowNano","minStepNano","reserveNano","stepBps","duration","extension","networkGlobalId"])check(s[k]===policy[k],"Immutable auction mismatch: "+k);
  check(JSON.stringify(s.validators)===JSON.stringify(policy.validators)&&a.balance>=BigInt(s.lockedNano),"Validator or balance mismatch");
  const snapshot={...s,auction:policy.auction,codeHash:policy.codeHash,anchor:head.anchor,chainTime:head.chainTime};
+ if(s.state===0&&policy.fixtureOnly===true){snapshot.nftOwner=authenticateNftOwner(head,policy,s,proof.nft,local);return {snapshot,plan:{state:"awaiting-custody",tasks:[],mayBroadcast:false},mayBroadcast:false};}
  if(s.quarantined||[0,4,6,8,10].includes(s.state))return {snapshot,plan:{state:s.quarantined?"quarantine":"observe-only",tasks:[],mayBroadcast:false},mayBroadcast:false};
  snapshot.nftOwner=authenticateNftOwner(head,policy,s,proof.nft,local);
  return {snapshot,plan:planAuctionActions(snapshot,policy,{},now),mayBroadcast:false};
