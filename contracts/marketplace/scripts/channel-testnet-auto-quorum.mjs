@@ -62,7 +62,7 @@ async function signer(index,binary,config){
 }
 function timeout(p,ms){let t;return Promise.race([p,new Promise((_,reject)=>{t=setTimeout(()=>reject(Error("Coordinator deadline exceeded")),ms)})]).finally(()=>clearTimeout(t))}
 function worker(p,index,binary,config,bundle){
- const child=spawn("/usr/sbin/runuser",["-u","ton-v3-testnet-signer-"+index,"--",process.execPath,fileURLToPath(import.meta.url),"signer",String(index),binary,config],{stdio:["pipe","pipe","inherit"],detached:true,env:{PATH:process.env.PATH??"/usr/bin:/bin",LANG:"C.UTF-8"}});
+ const child=spawn("/usr/sbin/runuser",["-u","ton-v3-testnet-signer-"+index,"--",process.execPath,fileURLToPath(import.meta.url),"signer",String(index),binary,config],{stdio:["pipe","pipe","inherit"],detached:true,env:{PATH:process.env.PATH??"/usr/bin:/bin",LANG:"C.UTF-8",CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN:"1"}});
  let ready,done,failReady,failDone,packet,seen=false;
  const r=new Promise((a,b)=>{ready=a;failReady=b}),d=new Promise((a,b)=>{done=a;failDone=b});
  r.catch(()=>{});d.catch(()=>{});

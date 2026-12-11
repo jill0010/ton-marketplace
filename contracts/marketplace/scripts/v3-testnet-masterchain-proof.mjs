@@ -73,7 +73,10 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
  for(let offset=0;offset<Math.min(c.liteservers.length,maxServerAttempts??c.liteservers.length);offset++){
   const index=(serverIndex+offset)%c.liteservers.length;
   try{
-   const result=execFileSync(binary,["-C",config,"-i",String(index),"-t",String(deadline),"-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:(deadline+20)*1000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
+   // The pinned Lite Client is an AppImage. An explicitly selected non-FUSE
+   // runtime works under NoNewPrivileges for the automatic settlement service.
+   const runtimeArgs=process.env.CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN==="1"?["--appimage-extract-and-run"]:[];
+   const result=execFileSync(binary,[...runtimeArgs,"-C",config,"-i",String(index),"-t",String(deadline),"-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:(deadline+20)*1000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
    assertCompleteProof(result,target);
    const verified=Object.freeze({scope,seqno,networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false});
    process.stderr.write("TESTNET authenticated Masterchain segment "+sourceHeight+" -> "+seqno+"\n");
