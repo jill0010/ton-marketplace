@@ -1,5 +1,6 @@
 import {useEffect,useState} from "react";
 import {supabase} from "../lib/supabase";
+import {OffchainAdminActions} from "../components/OffchainAdminActions";
 import {tonAmount} from "../lib/offchain-market";
 type Row=Record<string,string|number|boolean|null>;
 const labels:Record<string,string>={all:"全部",exceptions:"待核验 / 异常",reserved:"待付款预留",pilot_locked:"测试网锁定",awaiting_delivery:"等待交付",cancel_review:"取消保护期",delivery_review:"交付核验",refund_review:"退款核验",disputed:"争议",settled:"已结算",refunded:"已退款",cancelled:"已取消",expired:"已过期",invalidated:"已失效",draft:"草稿",listed:"出售中",delisted:"已下架",suspended:"暂停"};
@@ -30,5 +31,6 @@ export function OffchainAdminPage(){
  <div className="flex gap-2"><button className={btn} disabled={offset===0||saving} onClick={()=>setOffset(x=>Math.max(0,x-50))}>上一页</button><button className={btn} disabled={rows.length<=50||saving} onClick={()=>setOffset(x=>x+50)}>下一页</button><span className="p-2 text-sm">第 {offset/50+1} 页</span></div></>}
  {selected&&<section className="rounded-xl border border-white/10 bg-white/[0.03] p-4 space-y-4"><div className="flex justify-between"><h2 className="font-semibold">详情 · @{selected.username}</h2><button className={btn} disabled={saving} onClick={()=>setSelected(null)}>关闭</button></div><dl className="grid gap-3 sm:grid-cols-2">{Object.entries(fields).filter(([k])=>k in selected).map(([k,l])=><div key={k} className="min-w-0"><dt className="text-xs text-zinc-400">{l}</dt><dd className="break-all text-sm">{display(k,selected[k])}</dd></div>)}</dl>
  {id&&<div className="space-y-3 border-t border-white/10 pt-4"><h3 className="font-semibold">管理员核查记录（不改变订单及资金状态）</h3><textarea aria-label="核查理由" className="w-full rounded-lg border border-white/15 bg-transparent p-3" maxLength={1000} value={note} onChange={e=>setNote(e.target.value)} disabled={saving} placeholder="填写核查证据、异常情况及下一步建议（5–1000 字）"/><button className={btn} disabled={saving||note.trim().length<5} onClick={()=>void addNote()}>{saving?"保存中…":"保存核查记录"}</button>{noteError&&<p role="alert" className="text-red-300 text-sm">{noteError}</p>}{notes.map(n=><div key={String(n.request_id)} className="rounded-lg border border-white/10 p-3 text-sm"><p className="whitespace-pre-wrap break-words">{n.reason}</p><p className="text-xs text-zinc-400">{display("created_at",n.created_at)} · {n.actor}</p></div>)}</div>}</section>}
+ <OffchainAdminActions orderId={id} chatId={selected?String(selected.chat_id):""} sellerId={selected?String(selected.seller_telegram_id):""} onChanged={()=>setRevision(x=>x+1)}/>
  </div>;
 }
