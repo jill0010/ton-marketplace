@@ -10,7 +10,7 @@ export function draftAuctionPolicy(input,auctionCode,nftCode,reviewed){
  const hash=c=>c.hash().toString("hex");
  check(/^[a-f0-9]{64}$/.test(reviewed?.auction??"")&&/^[a-f0-9]{64}$/.test(reviewed?.nft??"")&&hash(auctionCode)===reviewed.auction&&hash(nftCode)===reviewed.nft,"Build hash mismatch");
  const roles=Object.fromEntries(["seller","manager","treasury","sponsor","buyerA","buyerB"].map(k=>[k,Address.parse(input[k]).toRawString()]));
- const p={...roles,networkGlobalId:-3,fixtureOnly:true,kind:"test_fixture",approvalVersion:1,executionApproved:false,approvalExpiresAt:0,auctionId:input.auctionId,validators:input.validators,codeHash:reviewed.auction,nftCodeHash:reviewed.nft,mockNftCodeHash:reviewed.nft,openingNano:"500000000",buyNowNano:"1000000000",minStepNano:"10000000",reserveNano:"200000000",maxPrincipalNano:"1000000000",costsNano:"0",feeBps:0,stepBps:500,duration:604800,extension:3600};
+ const p={...roles,...(input.walletMode===undefined?{}:{walletMode:input.walletMode}),networkGlobalId:-3,fixtureOnly:true,kind:"test_fixture",approvalVersion:1,executionApproved:false,approvalExpiresAt:0,auctionId:input.auctionId,validators:input.validators,codeHash:reviewed.auction,nftCodeHash:reviewed.nft,mockNftCodeHash:reviewed.nft,openingNano:"500000000",buyNowNano:"1000000000",minStepNano:"10000000",reserveNano:"200000000",maxPrincipalNano:"1000000000",costsNano:"0",feeBps:0,stepBps:500,duration:604800,extension:3600};
  const c=deriveAuctionPilot(p,auctionCode,nftCode);
  return {...p,nft:c.nft,auction:c.auction};
 }

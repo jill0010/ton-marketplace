@@ -17,7 +17,9 @@ export function deriveAuctionPilot(p,auctionCode,nftCode){
  check(hash(auctionCode)===p.codeHash&&hash(nftCode)===p.nftCodeHash&&p.mockNftCodeHash===p.nftCodeHash,"Reviewed build hash mismatch");
  const seller=addr(p.seller),manager=addr(p.manager),treasury=addr(p.treasury);
  for(const a of [p.sponsor,p.buyerA,p.buyerB])addr(a);
- check(new Set([p.seller,p.manager,p.treasury,p.sponsor,p.buyerA,p.buyerB]).size===6,"Distinct pilot roles required");
+ if(p.walletMode==="four-wallet-zero-fee"){
+  check(p.manager===p.treasury&&p.manager===p.sponsor&&new Set([p.seller,p.manager,p.buyerA,p.buyerB]).size===4,"Four-wallet fixture roles mismatch");
+ }else check(p.walletMode===undefined&&new Set([p.seller,p.manager,p.treasury,p.sponsor,p.buyerA,p.buyerB]).size===6,"Distinct pilot roles required");
  const opening=num(p.openingNano,BigInt(p.maxPrincipalNano)),buyNow=num(p.buyNowNano,BigInt(p.maxPrincipalNano));
  check(opening>0n&&buyNow>opening,"Pilot buy-now must exceed opening");
  const nftInit={code:nftCode,data:beginCell().storeAddress(seller).endCell()},nft=contractAddress(0,nftInit);

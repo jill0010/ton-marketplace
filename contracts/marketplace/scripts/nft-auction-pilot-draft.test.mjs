@@ -15,3 +15,15 @@ test("deterministic addresses can be reviewed before approval",()=>{
  assert.throws(()=>draftAuctionPolicy({...input,buyerA:input.seller},ac,nc,reviewed));
  assert.throws(()=>draftAuctionPolicy(input,ac,nc,{...reviewed,nft:hex("a")}));
 });
+
+test("only explicit zero-fee four-wallet mode can share operational roles",()=>{
+ const four={...input,walletMode:"four-wallet-zero-fee",treasury:input.manager,sponsor:input.manager};
+ const p=draftAuctionPolicy(four,ac,nc,reviewed);
+ assert.equal(p.executionApproved,false);assert.equal(p.walletMode,four.walletMode);
+ assert.equal(buildAuctionPilot({...p,executionApproved:true,approvalExpiresAt:now+600},ac,nc,now).auction,p.auction);
+ assert.throws(()=>draftAuctionPolicy({...four,walletMode:undefined},ac,nc,reviewed));
+ assert.throws(()=>draftAuctionPolicy({...four,buyerB:four.manager},ac,nc,reviewed));
+ assert.throws(()=>draftAuctionPolicy({...four,treasury:input.treasury},ac,nc,reviewed));
+ assert.throws(()=>buildAuctionPilot({...p,executionApproved:true,approvalExpiresAt:now+600,networkGlobalId:-239},ac,nc,now));
+ assert.throws(()=>buildAuctionPilot({...p,executionApproved:true,approvalExpiresAt:now+600,feeBps:1},ac,nc,now));
+});

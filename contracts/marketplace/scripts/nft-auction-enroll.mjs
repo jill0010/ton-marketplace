@@ -31,15 +31,28 @@ export function testnetWallet(value){
  check(a.isTestOnly&&a.address.workChain===0,"Use the Testnet-friendly 0Q or kQ address");
  return a.address.toRawString();
 }
+export function fourWalletRoles(values){
+ check(Array.isArray(values)&&values.length===4,"Four Testnet addresses required: seller, manager, buyerA, buyerB");
+ const [seller,manager,buyerA,buyerB]=values.map(testnetWallet);
+ check(new Set([seller,manager,buyerA,buyerB]).size===4,"Four distinct wallets required");
+ return {seller,manager,treasury:manager,sponsor:manager,buyerA,buyerB,walletMode:"four-wallet-zero-fee"};
+}
 async function main(){
  check(process.getuid()===0&&process.cwd()==="/opt/freegment-nft-auction/contracts/marketplace","Isolated root staging only");
  const parent="/etc/freegment-nft-auction",st=lstatSync(parent);check(st.isDirectory()&&st.uid===0&&(st.mode&0o077)===0,"Private configuration directory required");
  const ac=extractReviewedCode(JSON.parse(readFileSync("build/NFTAuctionV1.json","utf8")),hashes.auction);
  const nc=extractReviewedCode(JSON.parse(readFileSync("build/MockNFTItem.json","utf8")),hashes.nft);
- const rl=createInterface({input:process.stdin,output:process.stdout});
- const roles={};
- try{for(const [key,label] of [["seller","Fresh Testnet seller"],["manager","Testnet manager"],["treasury","Testnet treasury"],["sponsor","Testnet sponsor"],["buyerA","Testnet buyer A"],["buyerB","Testnet buyer B"]])roles[key]=testnetWallet(await rl.question(label+" public address: "));}finally{rl.close()}
- check(new Set(Object.values(roles)).size===6,"Six distinct public addresses required");
+ const args=process.argv.slice(2);
+ let roles;
+ if(args[0]==="--four-wallets"){
+  roles=fourWalletRoles(args.slice(1));
+ }else{
+  check(args.length===0,"Unknown enrollment arguments");
+  const rl=createInterface({input:process.stdin,output:process.stdout});
+  roles={};
+  try{for(const [key,label] of [["seller","Fresh Testnet seller"],["manager","Testnet manager"],["treasury","Testnet treasury"],["sponsor","Testnet sponsor"],["buyerA","Testnet buyer A"],["buyerB","Testnet buyer B"]])roles[key]=testnetWallet(await rl.question(label+" public address: "));}finally{rl.close()}
+  check(new Set(Object.values(roles)).size===6,"Six distinct public addresses required");
+ }
  const auctionId=BigInt("0x"+randomBytes(7).toString("hex")).toString();
  check(auctionId!=="0","Generate new auction ID");
  const seeds=[0,1,2].map(()=>randomBytes(32).toString("hex")),cell=beginCell().endCell();

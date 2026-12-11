@@ -26,12 +26,16 @@ export function validateAuctionExecution(p,t=now()){
  check(Number.isSafeInteger(t)&&Number.isSafeInteger(p.approvalExpiresAt)&&p.approvalExpiresAt>t&&p.approvalExpiresAt<=t+86400,"Expired or excessive approval");
  check(p.feeBps===0&&p.reserveNano==="200000000"&&p.costsNano==="0"&&typeof p.maxPrincipalNano==="string"&&/^[1-9][0-9]{0,9}$/.test(p.maxPrincipalNano)&&BigInt(p.maxPrincipalNano)<=1000000000n,"Zero-fee capped pilot only");
  check(Array.isArray(p.validators)&&p.validators.length===3&&p.validators.every(hex)&&new Set(p.validators).size===3,"Distinct auction keys required");
+ if(p.walletMode!==undefined){
+  check(p.walletMode==="four-wallet-zero-fee"&&p.fixtureOnly===true&&p.kind==="test_fixture"&&raw(p.manager)&&raw(p.treasury)&&raw(p.buyerA)&&raw(p.buyerB)&&p.manager===p.sponsor&&p.manager===p.treasury&&new Set([p.seller,p.manager,p.buyerA,p.buyerB]).size===4&&![p.seller,p.manager,p.buyerA,p.buyerB].some(a=>a===p.auction||a===p.nft),"Invalid four-wallet Testnet pilot");
+ }
  return p;
 }
 export function bindExecutionSnapshot(p,s,t=now()){
  validateAuctionExecution(p,t);
  check(s.networkGlobalId===-3&&s.auction===p.auction&&s.auctionId===p.auctionId&&s.nft===p.nft&&s.seller===p.seller&&s.codeHash===p.codeHash&&!s.quarantined&&t>=s.chainTime&&t-s.chainTime<=120,"Stale or mismatched authenticated snapshot");
  check(s.feeBps===0&&s.reserveNano==="200000000"&&s.bids.every(b=>BigInt(b.principalNano)<=BigInt(p.maxPrincipalNano))&&s.bids.length<=20,"Pilot amount or bid count exceeded");
+ if(p.walletMode==="four-wallet-zero-fee")check(s.manager===p.manager&&s.treasury===p.treasury&&s.bids.every(b=>b.payer===p.buyerA||b.payer===p.buyerB),"Four-wallet fixture parties mismatch");
  return s;
 }
 export function executionTask(p,s,task,t=now()){
