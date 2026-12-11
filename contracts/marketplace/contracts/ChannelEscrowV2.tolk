@@ -52,7 +52,7 @@ struct ChannelEscrowV2Signatures {
     signatures: map<uint8, cell>
 }
 
-struct (0x43480101) FundChannelEscrowV2 {
+struct (0x43480201) FundChannelEscrowV2 {
     orderId: uint128
 }
 

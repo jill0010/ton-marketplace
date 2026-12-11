@@ -9,11 +9,17 @@ const check=(v,m)=>{if(!v)throw Error(m)};
 const hash=c=>c.hash().toString("hex");
 const nonzero=x=>typeof x==="string"&&HEX.test(x)&&!/^0+$/.test(x);
 const amount=x=>typeof x==="string"&&/^(0|[1-9][0-9]{0,17})$/.test(x);
+// Funding ABI must remain isolated too; V1's body is not valid on V2.
+export function channelV2FundingBody(orderId){
+ check(typeof orderId==="string"&&UUID.test(orderId)&&!/^0+$/.test(orderId.replaceAll("-","")),"Invalid order UUID");
+ return beginCell().storeUint(0x43480201,32).storeUint(BigInt("0x"+orderId.replaceAll("-","")),128).endCell();
+}
 export function buildChannelV2Candidate(order,config){
  check(order?.state==="reserved"&&order.networkGlobalId===-3,"Only new unpaid Testnet V2 reservations");
  check(config?.reviewedCodeHash!==LEGACY_CODE,"Legacy code cannot be used for V2");
  const c=buildChannelCandidate(order,config);
- return Object.freeze({...c,escrowVersion:2,feeBps:order.feeBps});
+ const body=channelV2FundingBody(order.id);
+ return Object.freeze({...c,body,bodyHash:hash(body),escrowVersion:2,feeBps:order.feeBps});
 }
 function verifiedTerms(c){
  check(c?.escrowVersion===2&&c.networkGlobalId===-3&&c.mayBroadcast===false&&c.stateInit?.code instanceof Cell&&c.stateInit?.data instanceof Cell&&c.codeHash!==LEGACY_CODE&&hash(c.stateInit.code)===c.codeHash&&hash(c.stateInit.data)===c.dataHash&&contractAddress(0,c.stateInit).toRawString()===c.vault,"Pinned V2 candidate required");

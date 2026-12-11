@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createPrivateKey,createPublicKey} from "node:crypto";
 import {beginCell,Cell} from "@ton/core";
-import {buildChannelV2Candidate,prepareChannelV2Decision,assembleChannelV2Decision,channelV2SplitAmounts} from "./channel-escrow-v2.mjs";
+import {channelV2FundingBody,buildChannelV2Candidate,prepareChannelV2Decision,assembleChannelV2Decision,channelV2SplitAmounts} from "./channel-escrow-v2.mjs";
 import {buildChannelCandidate} from "./channel-escrow-candidate.mjs";
 import {prepareChannelDecision} from "./channel-settlement-assembly.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
@@ -34,4 +34,16 @@ test("V2 only new testnet candidates, no over-allocation, fees, costs or unsigne
  const normal={...f,outcome:1,buyerPrincipalNano:"0",agreementHash:"0".repeat(64)};
  const p=prepareChannelV2Decision(c,normal,now),old=prepareChannelDecision(legacy,normal,now);
  assert.notEqual(p.statementHash,old.statementHash);
+});
+
+test("V2 funding uses dedicated opcode and exact order UUID; V1 remains unchanged",()=>{
+ const old=buildChannelCandidate(order,config);
+ const legacy=old.body.beginParse(),current=c.body.beginParse();
+ assert.equal(legacy.loadUint(32),0x43480101);
+ assert.equal(current.loadUint(32),0x43480201);
+ assert.equal(current.loadUintBig(128),BigInt("0x"+order.id.replaceAll("-","")));current.endParse();
+ assert.equal(c.bodyHash,c.body.hash().toString("hex"));
+ assert.notEqual(c.bodyHash,old.bodyHash);
+ assert.throws(()=>channelV2FundingBody("00000000-0000-0000-0000-000000000000"));
+ assert.throws(()=>channelV2FundingBody("invalid"));
 });

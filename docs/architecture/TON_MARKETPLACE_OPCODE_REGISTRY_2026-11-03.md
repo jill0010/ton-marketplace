@@ -220,3 +220,6 @@ Requires confirmed funding status and at least 0.01 TON newly attached operation
 | `0x43480101` | `FundChannelEscrow` | Bound buyer exact order funding |
 | `0x43480102` | `ResolveChannelEscrow` | Three-signature terminal decision |
 | `0x43480103` | `ChannelEscrowPayout` | Bound terminal dispatch |
+| `0x43480201` | `FundChannelEscrowV2` | V2 exact buyer order funding |
+| `0x43480202` | `ResolveChannelEscrowV2` | V2 three-signature terminal decision |
+| `0x43480203` | `ChannelEscrowV2Payout` | V2 bound terminal dispatch |
