@@ -1,9 +1,9 @@
 // Testnet-only local official Lite Client masterchain proof adapter.
 // This verifies a masterchain anchor, NOT transaction inclusion or signing authority.
-import {readFileSync} from "node:fs";
+import {readFileSync,mkdtempSync,rmSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
-import {isAbsolute} from "node:path";
+import {isAbsolute,join} from "node:path";
 const PIN="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
 // Process-local cache of exact, immutable, successfully authenticated historical anchors only.
 // Never persisted or shared between signer processes; no current-state or signing authority.
@@ -46,6 +46,21 @@ export function selectTestnetProofSource(checkpoint,targetSeqno,verified){
  }
  return source;
 }
+// Each invocation receives its own UID-owned directory. The runtime normally
+// derives a shared extraction name from the identical AppImage contents;
+// root and the three signer UIDs must never reuse that directory.
+function runPinnedLiteClient(binary,args,options){
+ if(process.env.CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN!=="1")return execFileSync(binary,args,options);
+ const scratch=mkdtempSync("/tmp/freegment-lite-");
+ try{
+  const env={...process.env,TMPDIR:scratch,TMP:scratch,TEMP:scratch};
+  // Explicit extraction uses the private working directory regardless of
+  // whether this pinned runtime honors TMPDIR in extract-and-run mode.
+  execFileSync(binary,["--appimage-extract"],{cwd:scratch,env,stdio:["ignore","ignore","pipe"],timeout:60000,maxBuffer:1048576});
+  const appdir=join(scratch,"squashfs-root");
+  return execFileSync(join(appdir,"AppRun"),args,{...options,cwd:scratch,env:{...env,APPDIR:appdir,APPIMAGE:binary}});
+ }finally{rmSync(scratch,{recursive:true,force:true});}
+}
 export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fileHash,serverIndex=0,proofTimeoutSeconds,maxServerAttempts}){
  if(proofTimeoutSeconds!==undefined&&(!Number.isSafeInteger(proofTimeoutSeconds)||proofTimeoutSeconds<210||proofTimeoutSeconds>900))throw Error("Invalid bounded proof timeout");
  if(maxServerAttempts!==undefined&&(!Number.isSafeInteger(maxServerAttempts)||maxServerAttempts<1||maxServerAttempts>32))throw Error("Invalid proof server attempt limit");
@@ -75,8 +90,7 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
   try{
    // The pinned Lite Client is an AppImage. An explicitly selected non-FUSE
    // runtime works under NoNewPrivileges for the automatic settlement service.
-   const runtimeArgs=process.env.CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN==="1"?["--appimage-extract-and-run"]:[];
-   const result=execFileSync(binary,[...runtimeArgs,"-C",config,"-i",String(index),"-t",String(deadline),"-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:(deadline+20)*1000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
+   const result=runPinnedLiteClient(binary,["-C",config,"-i",String(index),"-t",String(deadline),"-c","blkproofchain "+source+" "+target],{encoding:"utf8",timeout:(deadline+20)*1000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
    assertCompleteProof(result,target);
    const verified=Object.freeze({scope,seqno,networkGlobalId:-3,masterchainBlock:target,verifiedServerIndex:index,masterchainProofVerified:true,transactionInclusionVerified:false,maySign:false});
    process.stderr.write("TESTNET authenticated Masterchain segment "+sourceHeight+" -> "+seqno+"\n");
