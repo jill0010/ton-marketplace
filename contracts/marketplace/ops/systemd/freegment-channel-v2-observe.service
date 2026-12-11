@@ -1,0 +1,16 @@
+[Unit]
+Description=Freegment separately approved V2 Testnet channel ownership observer
+After=network-online.target
+ConditionPathExists=/etc/freegment-channel-v2-pilot/auto-policy.json
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/freegment-channel-v2/contracts/marketplace
+Environment=PATH=/opt/ton-node24/bin:/usr/local/bin:/usr/bin:/bin
+Environment=CHANNEL_PILOT_DB_TRANSPORT=supabase-cli
+EnvironmentFile=/etc/freegment-channel-v2-pilot/auto.env
+ExecStart=/opt/ton-node24/bin/node scripts/channel-testnet-v2-observe.mjs
+TimeoutStartSec=150
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077

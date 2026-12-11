@@ -11,7 +11,7 @@ const raw=x=>typeof x==="string"&&/^0:[a-f0-9]{64}$/.test(x);
 const hex=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^0+$/.test(x);
 const hash=c=>c.hash().toString("hex");
 export function validateV2Policy(p,time=now(),historical=false){
- check(p?.version===2&&p.approved===true&&p.networkGlobalId===-3&&uuid(p.orderId)&&![OLD,"06058983-0d06-4c8a-ae44-3544d24748fd","00000000-0000-0000-0000-000b4bb4df2f"].includes(p.orderId),"Separate new V2 Testnet approval required");
+ check(p?.version===2&&p.approved===true&&p.networkGlobalId===-3&&uuid(p.orderId)&&![OLD,"c6748931-ec33-4cfc-b3f3-d7f402fe973b","06058983-0d06-4c8a-ae44-3544d24748fd","00000000-0000-0000-0000-000b4bb4df2f"].includes(p.orderId),"Separate new V2 Testnet approval required");
  check([1,2,3].includes(p.outcome)&&[p.vault,p.buyerWallet,p.sellerWallet,p.sponsorWallet].every(raw)&&p.buyerWallet!==p.sellerWallet&&![p.buyerWallet,p.sellerWallet,p.sponsorWallet].includes(p.vault),"Invalid V2 parties");
  check([p.codeHash,p.dataHash,p.bodyHash,p.recipientCommitment,p.paymentTxHash,p.paymentEvidenceHash].every(hex)&&p.codeHash!==CODE&&p.bodyHash===hash(channelV2FundingBody(p.orderId)),"Wrong V2 code or funding ABI");
  check(typeof p.priceNano==="string"&&/^[1-9][0-9]{0,9}$/.test(p.priceNano)&&BigInt(p.priceNano)<=1000000000n&&p.reserveNano==="200000000"&&p.feeBps===0&&p.attachmentNano==="120000000","Invalid bounded V2 amounts");

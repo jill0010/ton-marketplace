@@ -76,7 +76,7 @@ export function reconstructPilotCandidate(order,code,key,time=now()){
 // Explicit V2 context only, supplied by the owner-only enrollment RPC.
 export function reconstructV2PilotCandidate(order,code,key,time=now()){
  assert(order?.state==="pilot_locked"&&order.networkGlobalId===-3&&order.escrowVersion===2&&order.feeBps===0&&BigInt(order.priceNano)<=1000000000n,"Only enrolled V2 pilot");
- assert(order.id!=="06058983-0d06-4c8a-ae44-3544d24748fd"&&order.id!=="3910f03d-511c-48f5-bfb4-ba430ab3c760"&&order.id!=="00000000-0000-0000-0000-000b4bb4df2f","Existing pilot prohibited");
+ assert(order.id!=="c6748931-ec33-4cfc-b3f3-d7f402fe973b"&&order.id!=="06058983-0d06-4c8a-ae44-3544d24748fd"&&order.id!=="3910f03d-511c-48f5-bfb4-ba430ab3c760"&&order.id!=="00000000-0000-0000-0000-000b4bb4df2f","Existing pilot prohibited");
  const quoteCreatedAt=order.intent?Number(order.intent.quote_created_at):time,payUntil=order.intent?Number(order.intent.pay_until):quoteCreatedAt+300;
  const candidate=buildChannelV2Candidate({...order,state:"reserved",payUntil},{code,reviewedCodeHash:order.reviewedCodeHash,treasury,validatorKeys:KEYS,recipientBindingKey:key,now:quoteCreatedAt});
  if(order.intent){
