@@ -79,7 +79,7 @@ async function signer(index,p,proof,decision,prepared,issuedAt){
  check(Buffer.byteLength(payload)<=100*1024*1024,"Proof package too large");
  return new Promise((resolve,reject)=>{
   const user="freegment-auction-signer-"+index;
-  const child=spawn("/usr/sbin/runuser",["-u",user,"--",process.execPath,join(dirname(fileURLToPath(import.meta.url)),"nft-auction-signer.mjs"),String(index)],{stdio:["pipe","pipe","inherit"],env:{PATH:"/opt/ton-node24/bin:/usr/bin:/bin",LANG:"C.UTF-8"}});
+  const child=spawn("/usr/sbin/runuser",["-u",user,"--",process.execPath,join(dirname(fileURLToPath(import.meta.url)),"nft-auction-signer.mjs"),String(index)],{stdio:["pipe","pipe","inherit"],env:{PATH:"/opt/ton-node24/bin:/usr/bin:/bin",LANG:"C.UTF-8",CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN:"1"}});
   let out="",bad=false;
   const timer=setTimeout(()=>{bad=true;child.kill("SIGTERM");reject(Error("Auction signer timeout"))},240000);
   child.on("error",e=>{clearTimeout(timer);reject(e)});child.stdin.on("error",e=>{clearTimeout(timer);reject(e)});
@@ -109,11 +109,23 @@ export function selectScopedRefund(p,s,tasks,scope){
  check(matches.length===1,"No unique scoped refund candidate");
  return matches[0];
 }
-export async function executeAuctionOnce(p,dir,{checkOnly=true,refundScope}={}){
+// Ordered later steps; never select a different task when an admission exists.
+export function selectClosingTask(p,s,tasks,stage){
+ check(p.fixtureOnly===true&&p.walletMode==="four-wallet-zero-fee"&&s.leading==="3"&&!s.paused&&!s.quarantined&&s.bids.length===3,"Unexpected buy-now fixture");
+ const [a,b,w]=["1","2","3"].map(id=>s.bids.find(x=>x.id===id));
+ check(a?.payer===p.buyerA&&a.status===2&&a.principalNano==="500000000"&&b?.payer===p.buyerB&&b.principalNano==="600000000"&&w?.payer===p.buyerA&&w.status===0&&w.principalNano==="1000000000"&&[a,b,w].every(x=>x.reserveNano==="200000000"),"Closing ledger mismatch");
+ let kind,id;
+ if(stage==="refund-2"){check(s.state===3&&s.nftOwner===p.auction&&b.status===1&&s.lockedNano==="2000000000","Second refund not due");kind="refund";id="2";}
+ else if(stage==="finalize"){check(s.state===3&&s.nftOwner===p.auction&&b.status===2&&s.lockedNano==="1200000000","Second refund not dispatched");kind="finalize";id="3";}
+ else{check(stage==="settle"&&s.state===5&&s.nftOwner===p.buyerA&&b.status===2&&s.lockedNano==="1200000000","Final delivery not proven");kind="settlement-review";id="3";}
+ const found=tasks.filter(t=>t.kind===kind&&t.bidId===id);check(found.length===1,"No unique closing task");return found[0];
+}
+export async function executeAuctionOnce(p,dir,{checkOnly=true,refundScope,closingStage}={}){
+ check(!(refundScope&&closingStage),"Conflicting execution scopes");
  validateAuctionExecution(p);
  return withLiveAuctionProof(p,local,async (proof,r)=>{
   const s=bindExecutionSnapshot(p,r.snapshot);
-  const candidate=refundScope?selectScopedRefund(p,s,r.plan.tasks,refundScope):r.plan.tasks.find(t=>!attemptExists(dir,t.key));
+  const candidate=refundScope?selectScopedRefund(p,s,r.plan.tasks,refundScope):closingStage?selectClosingTask(p,s,r.plan.tasks,closingStage):r.plan.tasks.find(t=>!attemptExists(dir,t.key));
   if(candidate&&attemptExists(dir,candidate.key))return {state:"reconcile",mayBroadcast:false};
   if(!candidate)return {state:"no-new-task-or-reconcile",mayBroadcast:false};
   let task=executionTask(p,s,candidate);

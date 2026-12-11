@@ -1,6 +1,6 @@
 // Separate OS identity and private approval for each TESTNET signer.
 import {Cell} from "@ton/core";
-import {createHash} from "node:crypto";
+import {createHash,createPrivateKey,createPublicKey} from "node:crypto";
 import {userInfo,tmpdir} from "node:os";
 import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {join} from "node:path";
@@ -12,7 +12,19 @@ const check=(x,m)=>{if(!x)throw Error(m)};
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const index=Number(process.argv[2]),name="freegment-auction-signer-"+index;
 check([0,1,2].includes(index)&&userInfo().username===name,"Wrong signer identity");
-const p=validateAuctionExecution(JSON.parse(privateFile("/etc/"+name+"/policy.json",1048576).toString("utf8")));
+const draft=JSON.parse(privateFile("/etc/"+name+"/policy.json",1048576).toString("utf8"));
+if(process.argv[3]==="--check-disabled"){
+ check(draft.networkGlobalId===-3&&draft.fixtureOnly===true&&draft.executionApproved===false&&draft.approvalExpiresAt===0,"Signer policy must remain disabled");
+ const seed=privateFile("/etc/"+name+"/seed.hex",128).toString("utf8").trim();
+ check(/^[0-9a-f]{64}$/.test(seed),"Invalid seed encoding");
+ const key=createPrivateKey({key:Buffer.concat([Buffer.from("302e020100300506032b657004220420","hex"),Buffer.from(seed,"hex")]),format:"der",type:"pkcs8"});
+ const publicKey=createPublicKey(key).export({format:"der",type:"spki"}).subarray(-32).toString("hex");
+ check(publicKey===draft.validators[index],"Signer key mismatch");
+ console.log(JSON.stringify({index,publicKey,ready:true,executionApproved:false,maySign:false,mayBroadcast:false}));
+ process.exit(0);
+}
+check(process.argv.length===3,"Unexpected signer argument");
+const p=validateAuctionExecution(draft);
 let size=0;const chunks=[];for await(const c of process.stdin){size+=c.length;check(size<=100*1024*1024,"Proof package too large");chunks.push(c)}
 const req=JSON.parse(Buffer.concat(chunks).toString("utf8"));
 check(req.policyHash===digest(p)&&Number.isSafeInteger(req.issuedAt)&&req.issuedAt<=Math.floor(Date.now()/1000),"Wrong policy or time");
