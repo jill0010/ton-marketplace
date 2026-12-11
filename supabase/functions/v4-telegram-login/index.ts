@@ -81,9 +81,9 @@ Deno.serve(async req=>{
     return reply(200,{success:true,available:true});
    }
    if(body.action==="request-offchain-delivery-cancel"){
-    if(Deno.env.get("V4_OFFCHAIN_DELIVERY_PILOT_ENABLED")!=="true")return fail(503,"OFFCHAIN_NOT_RELEASED");
+    if(!/^pilot-v1:[a-f0-9]{64}$/.test(Deno.env.get("V4_OFFCHAIN_DELIVERY_PILOT_ENABLED")??"")||Deno.env.get("V4_OFFCHAIN_TESTNET_BUSINESS_PILOT_ENABLED")!=="true"||Deno.env.get("V4_OFFCHAIN_DELIVERY_NOTICE_PILOT_ENABLED")!=="true")return fail(503,"OFFCHAIN_NOT_RELEASED");
     if(typeof body.order_id!=="string"||!uuid.test(body.order_id))return fail(400,"OFFCHAIN_INVALID_ORDER");
-    const r=await db.rpc("v4_offchain_request_delivery_cancel",{...binding,p_order:body.order_id});
+    const r=await db.rpc("v4_offchain_request_pilot_cancel",{...binding,p_order:body.order_id});
     if(r.error||r.data!==true)return fail(409,"OFFCHAIN_CANCEL_FAILED");
     const orders=await db.rpc("v4_offchain_order_snapshot",{p_id:String(id)});
     if(orders.error)return fail(503,"OFFCHAIN_STORAGE_UNAVAILABLE");

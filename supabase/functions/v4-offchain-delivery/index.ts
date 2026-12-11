@@ -13,7 +13,8 @@ Deno.serve(async req=>{
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const bot=await telegramRead(botToken,"getMe",{}),botId=safeTelegramId(bot?.id);
   if(botId===null||String(botId)!==clientId||bot?.is_bot!==true)return reply(503,{success:false});
-  const input=await req.json();
+  const rawBody=await req.text();
+  const input=rawBody.trim()?JSON.parse(rawBody):{};
   const legacy="3910f03d-511c-48f5-bfb4-ba430ab3c760";
   const scope=input?.order_id??legacy;
   if(typeof scope!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(scope))return reply(400,{success:false});
@@ -28,8 +29,8 @@ Deno.serve(async req=>{
    if(r.data===true)applied++;
   }
   let notified=0;
-  if(scope===legacy&&Deno.env.get("V4_OFFCHAIN_DELIVERY_NOTICE_PILOT_ENABLED")==="true"){
-   const claim=await db.rpc("v4_offchain_claim_notice");
+  if(Deno.env.get("V4_OFFCHAIN_DELIVERY_NOTICE_PILOT_ENABLED")==="true"){
+   const claim=await db.rpc("v4_offchain_claim_pilot_cancel_notice",{p_order:scope});
    if(claim.error)throw Error("Notice claim failed");
    const n=claim.data;
    if(n){
@@ -37,13 +38,13 @@ Deno.serve(async req=>{
     try{
      const seller=safeTelegramId(n.seller_id);
      const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
-     if(n.order_id===scope&&seller!==null&&seller>0&&allowed.includes(String(seller))){
+     if(n.kind==="cancel"&&n.order_id===scope&&seller!==null&&seller>0&&allowed.includes(String(seller))){
       const r=await fetch("https://api.telegram.org/bot"+botToken+"/sendMessage",{method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:seller,text:noticeText(n.kind,n.username,n.recipient,n.order_id)})});
       const payload=await r.json();
       sent=r.ok&&payload?.ok===true&&safeTelegramId(payload.result?.chat?.id)===seller;
      }
     }catch{/* retry under lease */}
-    const finished=await db.rpc("v4_offchain_finish_notice",{p_order:n.order_id,p_kind:n.kind,p_lease:n.lease_id,p_sent:sent});
+    const finished=await db.rpc("v4_offchain_finish_pilot_cancel_notice",{p_order:n.order_id,p_kind:n.kind,p_lease:n.lease_id,p_sent:sent});
     if(finished.error)throw Error("Notice acknowledgement failed");
     notified=sent&&finished.data===true?1:0;
    }
