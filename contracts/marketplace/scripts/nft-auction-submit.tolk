@@ -7,7 +7,11 @@ import "@acton/emulation/scripts"
 import "@contracts/NFTAuctionV1"
 
 fun main() {
-    assert ((env<bool>("AUCTION_EXEC_APPROVED") ?? false) && (env<int>("AUCTION_EXEC_NETWORK") ?? 0) == -3) throw 940;
+    if (!(env<bool>("AUCTION_EXEC_APPROVED") ?? false)) {
+        println("AUCTION_EXEC_DISABLED: true");
+        return;
+    }
+    assert ((env<int>("AUCTION_EXEC_NETWORK") ?? 0) == -3) throw 940;
     val a = env<address>("AUCTION_EXEC_AUCTION");
     val sponsor = env<address>("AUCTION_EXEC_SPONSOR");
     val id = env<int>("AUCTION_EXEC_ID");

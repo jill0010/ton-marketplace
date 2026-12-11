@@ -99,10 +99,22 @@ function sendTestnet(p,task,checkOnly){
  check(output.includes(checkOnly?"AUCTION_TESTNET_PREFLIGHT: true":"AUCTION_TESTNET_SUBMISSION_OBSERVED: true"),"Expected transport marker absent; reconcile only");
  return output;
 }
-export async function executeAuctionOnce(p,dir,{checkOnly=true}={}){
+// A single refund scope can only narrow the ordinary authenticated planner.
+export function selectScopedRefund(p,s,tasks,scope){
+ check(scope?.bidId==="1"&&scope.recipient===p.buyerA&&scope.amountNano==="700000000"&&p.fixtureOnly===true&&p.walletMode==="four-wallet-zero-fee","Invalid first refund scope");
+ check(s.state===2&&!s.paused&&!s.quarantined&&s.leading==="2"&&s.nftOwner===p.auction&&s.lockedNano==="1500000000"&&s.bids.length===2,"Unexpected scoped refund state; reconcile only");
+ const b=s.bids.find(x=>x.id==="1"),high=s.bids.find(x=>x.id==="2");
+ check(b?.payer===scope.recipient&&b.status===1&&b.principalNano==="500000000"&&b.reserveNano==="200000000"&&high?.payer===p.buyerB&&high.status===0&&high.principalNano==="600000000"&&high.reserveNano==="200000000","Refund amount or party differs");
+ const matches=tasks.filter(t=>t.kind==="refund"&&t.bidId===scope.bidId);
+ check(matches.length===1,"No unique scoped refund candidate");
+ return matches[0];
+}
+export async function executeAuctionOnce(p,dir,{checkOnly=true,refundScope}={}){
  validateAuctionExecution(p);
  return withLiveAuctionProof(p,local,async (proof,r)=>{
-  const s=bindExecutionSnapshot(p,r.snapshot),candidate=r.plan.tasks.find(t=>!attemptExists(dir,t.key));
+  const s=bindExecutionSnapshot(p,r.snapshot);
+  const candidate=refundScope?selectScopedRefund(p,s,r.plan.tasks,refundScope):r.plan.tasks.find(t=>!attemptExists(dir,t.key));
+  if(candidate&&attemptExists(dir,candidate.key))return {state:"reconcile",mayBroadcast:false};
   if(!candidate)return {state:"no-new-task-or-reconcile",mayBroadcast:false};
   let task=executionTask(p,s,candidate);
   if(task.kind==="settlement-review"){
