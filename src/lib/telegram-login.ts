@@ -4,7 +4,8 @@ export type OffchainChannelCheck={username:string;status:"verified"|"bot_require
 export type OffchainAsset={chat_id:string;username:string;title:string;state:"draft"|"listed"|"delisted"|"suspended";price_nano:string|null;payout_wallet:string|null;checked_at:string;reason:string|null};
 export type OffchainOrder={id:string;chat_id:string;username:string;recipient_username:string;recipient_verified:boolean;price_nano:string;reserve_nano:string;fee_bps:number;state:"pilot_locked"|"reserved"|"cancelled"|"expired"|"invalidated"|"awaiting_delivery"|"cancel_review"|"delivery_review"|"refund_review"|"disputed"|"settled"|"refunded";funded_at?:string|null;cancellation_notice_at?:string|null;created_at:string;expires_at:string;side:"buyer"|"seller"};
 export type OffchainPilotOffer={chat_id:string;username:string;title:string;recipient_username:string;price_nano:string};
-type Result={pilot_offers?:OffchainPilotOffer[];orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
+export type ChannelAppeal={id:string;side:string;message:string;created_at:string;image_base64:string|null;outcome:string|null;decision_message:string|null;decided_at:string|null};
+type Result={appeals?:ChannelAppeal[];pilot_offers?:OffchainPilotOffer[];orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
 export class LoginFailure extends Error {}
 export async function call(body:Record<string,unknown>,existingOnly=false):Promise<Result>{
  // The callback must use the same existing anonymous browser session; never

@@ -30,15 +30,16 @@ Deno.serve(async req=>{
   const [user,claims]=await Promise.all([db.auth.getUser(token),db.auth.getClaims(token)]);
   const actor=user.data.user?.id,session=claims.data?.claims.session_id;
   if(user.error||claims.error||!user.data.user?.is_anonymous||!actor||claims.data?.claims.sub!==actor||typeof session!=="string"||!uuid.test(session))return fail(401,"SESSION_INVALID");
-  const raw=await req.text();if(raw.length>8192)return reply(413,{success:false});
+  const raw=await req.text();if(raw.length>250000)return reply(413,{success:false});
   const body=JSON.parse(raw),scope={p_actor:actor,p_session:session};
+  if(raw.length>8192&&body.action!=="submit-offchain-appeal")return reply(413,{success:false});
   if(body.action==="status"){
    stage="status";
    const r=await db.from("v4_telegram_identities").select("telegram_id,username,display_name,picture_url,picture_data,verified_at,expires_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
-  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel","offchain-testnet-offers","lock-offchain-testnet-pilot"].includes(body.action)){
+  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel","offchain-testnet-offers","lock-offchain-testnet-pilot","submit-offchain-appeal","my-offchain-appeals"].includes(body.action)){
    stage="offchain";
    // Controlled pilot only. A durable per-account rate limit and persistence
    // must be added before general release. Never accept an actor ID from input.
@@ -49,6 +50,18 @@ Deno.serve(async req=>{
    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
    if(id===null||id<0||!allowed.includes(String(id)))return fail(403,"OFFCHAIN_PILOT_ONLY");
    const binding={p_actor:actor,p_session:session,p_id:String(id),p_verified_at:identity.data.verified_at};
+   if(body.action==="submit-offchain-appeal"||body.action==="my-offchain-appeals"){
+    if(typeof body.order_id!=="string"||!uuid.test(body.order_id))return fail(400,"OFFCHAIN_INVALID_ORDER");
+    if(body.action==="submit-offchain-appeal"){
+     if(typeof body.request_id!=="string"||!uuid.test(body.request_id)||typeof body.message!=="string"||body.message.trim().length<5||body.message.length>2000||(body.image!==null&&(typeof body.image!=="string"||body.image.length>240000)))return fail(400,"OFFCHAIN_INVALID_APPEAL");
+     const r=await db.rpc("v4_offchain_submit_appeal",{...binding,p_order:body.order_id,p_request:body.request_id,p_message:body.message,p_image:body.image});
+     if(r.error||r.data!==true)return fail(409,"OFFCHAIN_APPEAL_REJECTED");
+     return reply(200,{success:true,available:true});
+    }
+    const r=await db.rpc("v4_offchain_customer_appeals",{...binding,p_order:body.order_id});
+    if(r.error||!Array.isArray(r.data))return fail(403,"OFFCHAIN_APPEAL_UNAVAILABLE");
+    return reply(200,{success:true,available:true,appeals:r.data});
+   }
    if(body.action==="offchain-testnet-offers"||body.action==="lock-offchain-testnet-pilot"){
     if(Deno.env.get("V4_OFFCHAIN_TESTNET_BUSINESS_PILOT_ENABLED")!=="true")return fail(503,"OFFCHAIN_TESTNET_NOT_RELEASED");
     if(body.action==="offchain-testnet-offers"){
