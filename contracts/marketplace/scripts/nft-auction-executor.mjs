@@ -1,0 +1,123 @@
+// Explicitly gated single-auction TESTNET executor candidate. Never install by
+// default. No Mainnet transport. A durable attempt is NOT a payment receipt.
+import {Cell,beginCell} from "@ton/core";
+import {createHash} from "node:crypto";
+import {readFileSync,lstatSync,openSync,closeSync,writeFileSync,fsyncSync,existsSync} from "node:fs";
+import {join,isAbsolute,dirname} from "node:path";
+import {fileURLToPath,pathToFileURL} from "node:url";
+import {execFileSync,spawn} from "node:child_process";
+import {withLiveAuctionProof} from "./nft-auction-live.mjs";
+import {prepareAuctionSettlementStatement} from "./nft-auction-integration.mjs";
+import {assembleAuctionSettlement} from "./nft-auction-receipts.mjs";
+const check=(x,m)=>{if(!x)throw Error(m)};
+const raw=x=>typeof x==="string"&&/^0:[a-f0-9]{64}$/.test(x);
+const hex=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^0+$/.test(x);
+const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
+const now=()=>Math.floor(Date.now()/1000);
+export const local={binary:"/opt/ton-lite-client/lite-client",config:"/opt/ton-lite-client/testnet-global.config.json"};
+export function privateFile(p,max,uid=process.getuid()){
+ check(isAbsolute(p??""),"Absolute private file required");
+ const st=lstatSync(p);check(st.isFile()&&st.uid===uid&&(st.mode&0o077)===0&&st.size>0&&st.size<=max,"Invalid private file");
+ return readFileSync(p);
+}
+export function validateAuctionExecution(p,t=now()){
+ check(p?.networkGlobalId===-3&&p.executionApproved===true&&p.approvalVersion===1&&raw(p.auction)&&raw(p.nft)&&raw(p.seller)&&raw(p.sponsor)&&p.sponsor!==p.auction&&p.sponsor!==p.nft&&p.sponsor!==p.seller&&hex(p.codeHash)&&hex(p.nftCodeHash),"Explicit isolated Testnet approval required");
+ check(typeof p.auctionId==="string"&&/^[1-9][0-9]{0,18}$/.test(p.auctionId)&&BigInt(p.auctionId)<9223372036854775807n,"Invalid auction ID");
+ check(Number.isSafeInteger(t)&&Number.isSafeInteger(p.approvalExpiresAt)&&p.approvalExpiresAt>t&&p.approvalExpiresAt<=t+86400,"Expired or excessive approval");
+ check(p.feeBps===0&&p.reserveNano==="200000000"&&p.costsNano==="0"&&typeof p.maxPrincipalNano==="string"&&/^[1-9][0-9]{0,9}$/.test(p.maxPrincipalNano)&&BigInt(p.maxPrincipalNano)<=1000000000n,"Zero-fee capped pilot only");
+ check(Array.isArray(p.validators)&&p.validators.length===3&&p.validators.every(hex)&&new Set(p.validators).size===3,"Distinct auction keys required");
+ return p;
+}
+export function bindExecutionSnapshot(p,s,t=now()){
+ validateAuctionExecution(p,t);
+ check(s.networkGlobalId===-3&&s.auction===p.auction&&s.auctionId===p.auctionId&&s.nft===p.nft&&s.seller===p.seller&&s.codeHash===p.codeHash&&!s.quarantined&&t>=s.chainTime&&t-s.chainTime<=120,"Stale or mismatched authenticated snapshot");
+ check(s.feeBps===0&&s.reserveNano==="200000000"&&s.bids.every(b=>BigInt(b.principalNano)<=BigInt(p.maxPrincipalNano))&&s.bids.length<=20,"Pilot amount or bid count exceeded");
+ return s;
+}
+export function executionTask(p,s,task,t=now()){
+ bindExecutionSnapshot(p,s,t);
+ const bid=s.bids.find(b=>b.id===task.bidId);
+ check(bid&&task.auction===p.auction&&task.anchor===s.anchor&&task.key===[-3,p.auction,p.auctionId,task.kind,task.bidId].join("/"),"Task binding mismatch");
+ let body,attachmentNano;
+ if(task.kind==="refund"){check(bid.status===1&&bid.id!==s.leading,"Refund not due");body=beginCell().storeUint(0x41554305,32).storeUint(BigInt(bid.id),64).endCell();attachmentNano="100000000"}
+ else if(task.kind==="finalize"){check(!s.paused&&s.leading===bid.id&&(s.state===3||(s.state===2&&BigInt(s.chainTime)>=BigInt(s.endsAt))),"Auction not ended");body=beginCell().storeUint(0x41554303,32).endCell();attachmentNano="200000000"}
+ else {check(task.kind==="settlement-review"&&!s.paused&&s.state===5&&s.leading===bid.id&&s.nftOwner===bid.payer,"Settlement ineligible");return {...task,kind:"settlement-review"}}
+ check(task.bodyBoc===body.toBoc().toString("base64")&&task.bodyHash===body.hash().toString("hex")&&task.attachmentNano===attachmentNano,"Task body differs");
+ return {...task,bodyBoc:body.toBoc().toString("base64"),bodyHash:body.hash().toString("hex"),attachmentNano};
+}
+export function settlementDecision(p,s,proof,t=now()){
+ bindExecutionSnapshot(p,s,t);
+ check(s.state===5&&proof?.nft?.transfer&&hex(proof.nft.transfer.hash),"Authenticated delivery locator required");
+ return {anchor:s.anchor,evidenceHash:digest(["freegment-auction-testnet-delivery-v1",p.auction,p.auctionId,p.nft,s.leading,s.nftOwner,s.anchor,proof.nft.transfer.hash,proof.nft.transfer.lt]),costsNano:"0",expiresAt:Math.min(t+900,p.approvalExpiresAt)};
+}
+function journalPath(dir,key){
+ const st=lstatSync(dir);check(isAbsolute(dir)&&st.isDirectory()&&st.uid===process.getuid()&&(st.mode&0o077)===0,"Private attempt journal required");return join(dir,digest(key)+".json");
+}
+export function admitAuctionAttempt(dir,task,p,t=now()){
+ validateAuctionExecution(p,t);
+ check(task.auction===p.auction&&typeof task.key==="string"&&hex(task.bodyHash)&&typeof task.bodyBoc==="string"&&["100000000","200000000"].includes(task.attachmentNano),"Invalid attempt");
+ const path=journalPath(dir,task.key);let fd;
+ try{fd=openSync(path,"wx",0o600)}catch(e){if(e.code==="EEXIST")return null;throw e}
+ try{writeFileSync(fd,JSON.stringify({version:1,task,policyHash:digest(p),admittedAt:t,state:"submission-unknown",mayRetry:false}));fsyncSync(fd)}finally{closeSync(fd)}
+ const parent=openSync(dirname(path),"r");try{fsyncSync(parent)}finally{closeSync(parent)}
+ return path;
+}
+export function attemptExists(dir,key){return existsSync(journalPath(dir,key))}
+function serializeProof(proof){
+ const x=structuredClone(proof);
+ for(const [obj,key] of [[x,"masterchainBlockFile"],[x.auction,"accountBocFile"],[x.auction,"accountProofFile"],[x.nft.account,"accountBocFile"],[x.nft.account,"accountProofFile"],[x.nft.transfer,"blockFile"]]){
+  const st=lstatSync(obj[key]);check(st.isFile()&&st.size>0&&st.size<=32*1024*1024,"Invalid proof bytes");obj[key]=readFileSync(obj[key]).toString("base64");
+ }
+ return x;
+}
+async function signer(index,p,proof,decision,prepared,issuedAt){
+ const payload=JSON.stringify({policyHash:digest(p),proof:serializeProof(proof),decision,prepared,issuedAt});
+ check(Buffer.byteLength(payload)<=100*1024*1024,"Proof package too large");
+ return new Promise((resolve,reject)=>{
+  const user="freegment-auction-signer-"+index;
+  const child=spawn("/usr/sbin/runuser",["-u",user,"--",process.execPath,join(dirname(fileURLToPath(import.meta.url)),"nft-auction-signer.mjs"),String(index)],{stdio:["pipe","pipe","inherit"],env:{PATH:"/opt/ton-node24/bin:/usr/bin:/bin",LANG:"C.UTF-8"}});
+  let out="",bad=false;
+  const timer=setTimeout(()=>{bad=true;child.kill("SIGTERM");reject(Error("Auction signer timeout"))},240000);
+  child.on("error",e=>{clearTimeout(timer);reject(e)});child.stdin.on("error",e=>{clearTimeout(timer);reject(e)});
+  child.stdout.on("data",b=>{out+=b;if(out.length>16384){bad=true;child.kill("SIGTERM");reject(Error("Signer output exceeds bound"))}});
+  child.on("close",code=>{clearTimeout(timer);if(bad||code!==0)return reject(Error("Auction signer failed"));try{resolve(JSON.parse(out))}catch(e){reject(e)}});
+  child.stdin.end(payload);
+ });
+}
+function sendTestnet(p,task,checkOnly){
+ const acton="/opt/ton-node24/bin/acton"; // override is not accepted; install reviewed binary separately
+ const root=dirname(dirname(fileURLToPath(import.meta.url))),st=lstatSync(join(root,"wallets.toml"));
+ check(st.isFile()&&st.uid===process.getuid()&&(st.mode&0o077)===0,"Private isolated sponsor profile required");
+ const env={PATH:"/opt/ton-node24/bin:/usr/bin:/bin",HOME:process.env.HOME??"/root",LANG:"C.UTF-8",AUCTION_EXEC_APPROVED:"true",AUCTION_EXEC_NETWORK:"-3",AUCTION_EXEC_CHECK_ONLY:String(checkOnly),AUCTION_EXEC_AUCTION:p.auction,AUCTION_EXEC_SPONSOR:p.sponsor,AUCTION_EXEC_ID:p.auctionId,AUCTION_EXEC_BID:task.bidId,AUCTION_EXEC_KIND:task.kind==="refund"?"1":task.kind==="finalize"?"2":"3",AUCTION_EXEC_BODY:task.bodyBoc,AUCTION_EXEC_BODY_HASH:BigInt("0x"+task.bodyHash).toString(),AUCTION_EXEC_EXPIRES:String(p.approvalExpiresAt)};
+ if(process.env.TONCENTER_TESTNET_API_KEY)env.TONCENTER_API_KEY=process.env.TONCENTER_TESTNET_API_KEY;
+ return execFileSync(acton,["script","scripts/nft-auction-submit.tolk","--net","testnet"],{cwd:root,env,timeout:180000,maxBuffer:1048576,encoding:"utf8",stdio:["ignore","pipe","pipe"]});
+}
+export async function executeAuctionOnce(p,dir,{checkOnly=true}={}){
+ validateAuctionExecution(p);
+ return withLiveAuctionProof(p,local,async (proof,r)=>{
+  const s=bindExecutionSnapshot(p,r.snapshot),candidate=r.plan.tasks.find(t=>!attemptExists(dir,t.key));
+  if(!candidate)return {state:"no-new-task-or-reconcile",mayBroadcast:false};
+  let task=executionTask(p,s,candidate);
+  if(task.kind==="settlement-review"){
+   const issuedAt=now(),decision=settlementDecision(p,s,proof,issuedAt),prepared=prepareAuctionSettlementStatement(s,p,decision,issuedAt);
+   if(checkOnly)return {state:"settlement-preflight",statementHash:prepared.statementHash,mayBroadcast:false};
+   const packets=await Promise.all([0,1,2].map(i=>signer(i,p,proof,decision,prepared,issuedAt)));
+   const a=assembleAuctionSettlement(s,p,decision,prepared,packets,issuedAt);
+   check(decision.expiresAt>now()+60,"Statement expires too soon");
+   task={...task,kind:"settlement",...a,attachmentNano:"200000000"};
+  }
+  validateAuctionExecution(p);sendTestnet(p,task,true);
+  if(checkOnly)return {state:"preflight",kind:task.kind,mayBroadcast:false};
+  const admission=admitAuctionAttempt(dir,task,p);
+  if(!admission)return {state:"reconcile",mayBroadcast:false};
+  // Any timeout or exception leaves the irreversible attempt journal intact.
+  sendTestnet(p,task,false);
+  return {state:"submission-observed-awaiting-receipts",kind:task.kind,mayBroadcast:false};
+ });
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const [policy,dir,mode]=process.argv.slice(2);
+ check(process.getuid()===0&&["preflight","execute"].includes(mode),"Explicit execution mode required");
+ const p=JSON.parse(privateFile(policy,1048576).toString("utf8"));
+ console.log(JSON.stringify(await executeAuctionOnce(p,dir,{checkOnly:mode!=="execute"})));
+}

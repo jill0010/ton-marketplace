@@ -1,0 +1,12 @@
+[Unit]
+Description=Freegment isolated explicitly approved NFT auction TESTNET executor (not installed)
+After=network-online.target
+ConditionPathExists=/etc/freegment-nft-auction/execution-policy.json
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/freegment-nft-auction/contracts/marketplace
+ExecStart=/opt/ton-node24/bin/node scripts/nft-auction-executor.mjs /etc/freegment-nft-auction/execution-policy.json /var/lib/freegment-nft-auction/attempts preflight
+TimeoutStartSec=1200
+UMask=0077
+PrivateTmp=true

@@ -43,7 +43,7 @@ async function acquireTransfer(address,pin,get,fetcher,dir){
  const m=/^\(-1,8000000000000000,(\d+)\):([A-F0-9]{64}):([A-F0-9]{64})$/.exec(mc);check(m,"Bad MC locator");
  return {account:address,lt:pin.lastTransactionLt,hash:pin.lastTransactionHash,shardBlock,masterchainSeqno:Number(m[1]),masterchainRootHash:m[2].toLowerCase(),masterchainFileHash:m[3].toLowerCase(),blockFile:save(dir,"nft-transfer-block.boc",await fetchHistoricalTestnetBlock({blockId:shardBlock,fetcher}))};
 }
-export async function liveAuctionObservation(policy,local,journal){
+export async function withLiveAuctionProof(policy,local,consume){
  check(policy?.networkGlobalId===-3&&RAW.test(policy.auction??"")&&RAW.test(policy.nft??"")&&policy.auction!==policy.nft,"Pinned Testnet auction required");
  const dir=mkdtempSync(join(tmpdir(),"freegment-auction-"));
  try{
@@ -58,10 +58,14 @@ export async function liveAuctionObservation(policy,local,journal){
   const auction=account(a,"auction"),nft=account(n,"nft");
   const transfer=await acquireTransfer(policy.nft,nft,get,fetcher,dir);
   const proof={networkGlobalId:-3,masterchainBlock:a.masterchainBlock,masterchainBlockFile:save(dir,"mc.boc",a.masterchainBytes),auction,nft:{account:nft,transfer}};
-  const r=observeAuction(policy,proof,local);let created=0;
-  for(const task of r.plan.tasks)if(persistAuctionCandidate(journal,task))created++;
-  return {state:r.plan.state,auction:r.snapshot.auction,chainTime:r.snapshot.chainTime,created,tasks:r.plan.tasks.length,maySign:false,mayBroadcast:false};
+  return await consume(proof,observeAuction(policy,proof,local));
  }finally{rmSync(dir,{recursive:true,force:true})}
+}
+export async function liveAuctionObservation(policy,local,journal){
+ return withLiveAuctionProof(policy,local,async (_proof,r)=>{
+  let created=0;for(const task of r.plan.tasks)if(persistAuctionCandidate(journal,task))created++;
+  return {state:r.plan.state,auction:r.snapshot.auction,chainTime:r.snapshot.chainTime,created,tasks:r.plan.tasks.length,maySign:false,mayBroadcast:false};
+ });
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const [policyFile,journal]=process.argv.slice(2);check(isAbsolute(policyFile??"")&&isAbsolute(journal??""),"Absolute policy and journal required");

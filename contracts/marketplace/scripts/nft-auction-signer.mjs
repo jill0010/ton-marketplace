@@ -1,0 +1,35 @@
+// Separate OS identity and private approval for each TESTNET signer.
+import {Cell} from "@ton/core";
+import {createHash} from "node:crypto";
+import {userInfo,tmpdir} from "node:os";
+import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {join} from "node:path";
+import {observeAuction} from "./nft-auction-observer.mjs";
+import {prepareAuctionSettlementStatement} from "./nft-auction-integration.mjs";
+import {signApprovedStatement} from "./v3-independent-signing.mjs";
+import {privateFile,validateAuctionExecution,bindExecutionSnapshot,settlementDecision,local} from "./nft-auction-executor.mjs";
+const check=(x,m)=>{if(!x)throw Error(m)};
+const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
+const index=Number(process.argv[2]),name="freegment-auction-signer-"+index;
+check([0,1,2].includes(index)&&userInfo().username===name,"Wrong signer identity");
+const p=validateAuctionExecution(JSON.parse(privateFile("/etc/"+name+"/policy.json",1048576).toString("utf8")));
+let size=0;const chunks=[];for await(const c of process.stdin){size+=c.length;check(size<=100*1024*1024,"Proof package too large");chunks.push(c)}
+const req=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+check(req.policyHash===digest(p)&&Number.isSafeInteger(req.issuedAt)&&req.issuedAt<=Math.floor(Date.now()/1000),"Wrong policy or time");
+const dir=mkdtempSync(join(tmpdir(),"auction-signer-"));
+try{
+ const proof=req.proof;
+ for(const [obj,key,label] of [[proof,"masterchainBlockFile","mc"],[proof.auction,"accountBocFile","a-account"],[proof.auction,"accountProofFile","a-proof"],[proof.nft.account,"accountBocFile","n-account"],[proof.nft.account,"accountProofFile","n-proof"],[proof.nft.transfer,"blockFile","n-block"]]){
+  const bytes=Buffer.from(obj[key],"base64");check(bytes.length>0&&bytes.length<=32*1024*1024&&bytes.toString("base64")===obj[key],"Invalid proof bytes");const path=join(dir,label+".boc");writeFileSync(path,bytes,{mode:0o600,flag:"wx"});obj[key]=path;
+ }
+ // Recompute native proof locally; never trust coordinator's snapshot.
+ const {snapshot:s}=observeAuction(p,proof,local);bindExecutionSnapshot(p,s);
+ const decision=settlementDecision(p,s,proof,req.issuedAt);
+ check(digest(decision)===digest(req.decision)&&decision.expiresAt>Math.floor(Date.now()/1000)+60,"Decision mismatch or expiry");
+ const prepared=prepareAuctionSettlementStatement(s,p,decision,req.issuedAt);
+ check(prepared.statementHash===req.prepared.statementHash&&prepared.statementBoc===req.prepared.statementBoc,"Statement mismatch");
+ const seed=privateFile("/etc/"+name+"/seed.hex",128).toString("utf8").trim();
+ const packet=signApprovedStatement(Cell.fromBase64(prepared.statementBoc),prepared.statementHash,index,seed);
+ check(packet.publicKey===p.validators[index],"Signer key mismatch");
+ process.stdout.write(JSON.stringify(packet));
+}finally{rmSync(dir,{recursive:true,force:true})}

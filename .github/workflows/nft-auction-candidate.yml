@@ -7,6 +7,7 @@ on:
       - 'contracts/marketplace/tests/nft-auction-v1.test.tolk'
       - 'contracts/marketplace/Acton.toml'
       - 'contracts/marketplace/scripts/nft-auction-*.mjs'
+      - 'contracts/marketplace/scripts/nft-auction-*.tolk'
       - 'contracts/marketplace/ops/systemd/freegment-nft-auction-*'
       - '.github/workflows/nft-auction-candidate.yml'
 permissions:
@@ -25,7 +26,7 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
         working-directory: .
-      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs
+      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs
       - run: node scripts/check-opcode-registry.mjs
       - run: acton build
       - run: acton test --backtrace full
