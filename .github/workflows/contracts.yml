@@ -16,6 +16,11 @@ on:
       - "supabase/functions/_shared/marketplace-v4-listing-receipt*"
       - "supabase/functions/_shared/marketplace-v4-release.ts"
       - "supabase/functions/v3-mainnet-settlement-sign/**"
+      - "supabase/operations/v4-offchain-*.sql"
+      - "supabase/functions/v4-offchain-delivery/**"
+      - "supabase/functions/v4-offchain-observer/**"
+      - "supabase/functions/v4-offchain-catalog/**"
+      - "supabase/functions/v4-telegram-login/**"
       - ".github/workflows/contracts.yml"
       - ".github/workflows/deploy-marketplace-v2-mainnet.yml"
   pull_request:
@@ -30,6 +35,11 @@ on:
       - "supabase/functions/_shared/marketplace-v4-listing-receipt*"
       - "supabase/functions/_shared/marketplace-v4-release.ts"
       - "supabase/functions/v3-mainnet-settlement-sign/**"
+      - "supabase/operations/v4-offchain-*.sql"
+      - "supabase/functions/v4-offchain-delivery/**"
+      - "supabase/functions/v4-offchain-observer/**"
+      - "supabase/functions/v4-offchain-catalog/**"
+      - "supabase/functions/v4-telegram-login/**"
       - ".github/workflows/contracts.yml"
   workflow_dispatch:
 
