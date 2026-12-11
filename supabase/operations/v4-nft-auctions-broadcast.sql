@@ -56,11 +56,11 @@ begin
  ('listing','1',s.listing and a.state in ('waiting_bid','active')),
  ('started','1',s.started and a.state='active' and a.started_at is not null),
  ('highest_bid',coalesce(a.highest_nano,'0'),s.highest_bid and a.state='active' and a.highest_nano is not null),
- ('ending_soon','1',s.ending_soon and a.state='active' and a.ends_at>a.observed_at and a.ends_at-a.observed_at<=3600 and a.ends_at>extract(epoch from clock_timestamp())),
+ ('ending_soon',coalesce(a.ends_at::text,'0'),s.ending_soon and a.state='active' and a.ends_at>a.observed_at and a.ends_at-a.observed_at<=3600 and a.ends_at>extract(epoch from clock_timestamp())),
  ('ended','1',s.ended and a.highest_nano is not null and a.state in ('ended','delivering','settlement_pending','settled')),
  ('sold','1',s.sold and a.state='settled' and a.highest_nano is not null and exists(select 1 from public.v4_nft_auction_bids b where b.auction_ref=a.id and b.state='settled' and b.receipt_hash is not null and b.principal_nano=a.highest_nano))
  ) e(kind,suffix,eligible)
- where s.id=1 and s.enabled and a.network_global_id=-239 and a.public_visible and e.eligible
+ where s.id=1 and s.enabled and a.network_global_id=-239 and a.public_visible and not a.operations_hold and e.eligible
  and a.observed_at between extract(epoch from clock_timestamp())-120 and extract(epoch from clock_timestamp())
  on conflict(event_key) do nothing;
  get diagnostics n=row_count;return n;
@@ -76,7 +76,7 @@ begin
  -- Drop superseded highest-bid notices and events no longer public/eligible.
  update public.v4_nft_auction_outbox o set status='suppressed'
  from public.v4_nft_auctions a where a.id=o.auction_ref and o.status='pending' and
- (not a.public_visible or a.network_global_id<>-239 or a.state in ('cancelled','quarantined')
+ (not a.public_visible or a.operations_hold or a.network_global_id<>-239 or a.state in ('cancelled','quarantined')
  or not coalesce((to_jsonb(s)->>o.kind)::boolean,false)
  or (o.kind in ('listing','started','highest_bid','ending_soon') and a.state not in ('waiting_bid','active'))
  or (o.kind='highest_bid' and o.amount_nano is distinct from a.highest_nano)

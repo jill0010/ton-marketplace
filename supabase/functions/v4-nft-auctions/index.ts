@@ -24,24 +24,25 @@ Deno.serve(async(req:Request)=>{
   if(!uuid.test(actor.id??""))return out({success:false,error:"Session required"},401);
   const bodyText=await req.text();if(bodyText.length>8192)return out({success:false,error:"Request too large"},413);
   const body=JSON.parse(bodyText);
-  if(body?.action==="admin-list"||body?.action==="admin-broadcast-settings"){
+  if(["admin-list","admin-broadcast-settings","admin-business-settings","admin-operation"].includes(body?.action)){
    if(actor.id!=="0744f173-3f36-438f-b265-9cb3be95ad78"||actor.is_anonymous!==false)return out({success:false,error:"Administrator required"},403);
    const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
-   if(body.action==="admin-broadcast-settings"){
+   if(body.action!=="admin-list"){
     const authClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:claims,error:claimError}=await authClient.auth.getClaims(token.replace(/^Bearer /i,""));
     if(claimError||claims?.claims.sub!==actor.id||claims?.claims.aal!=="aal2")return out({success:false,error:"MFA required"},403);
     if(!Number.isSafeInteger(body.revision)||body.revision<0||typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500)return out({success:false,error:"Invalid settings"},400);
-    const {error}=await admin.rpc("v4_auction_save_broadcast",{p_actor:actor.id,p_revision:body.revision,p_reason:body.reason,p_settings:body.settings});if(error)return out({success:false,error:"Settings changed or invalid"},409);return out({success:true});
+    if(body.action==="admin-operation"&&(!uuid.test(body.id??"")||!["hold","restore","review"].includes(body.operation)))return out({success:false,error:"Invalid operation"},400);
+    const {error}=body.action==="admin-operation"?await admin.rpc("v4_auction_record_operation",{p_actor:actor.id,p_id:body.id,p_revision:body.revision,p_reason:body.reason,p_action:body.operation}):await admin.rpc(body.action==="admin-business-settings"?"v4_auction_save_business":"v4_auction_save_broadcast",{p_actor:actor.id,p_revision:body.revision,p_reason:body.reason,p_settings:body.settings});if(error)return out({success:false,error:"Settings changed or invalid"},409);return out({success:true});
    }
    if(![-3,-239].includes(body.network)||!["all","waiting_bid","active","ended","delivering","settlement_pending","settled","cancelled","quarantined"].includes(body.state)||!Number.isSafeInteger(body.page)||body.page<0||body.page>10000||typeof body.query!=="string"||body.query.length>100)return out({success:false,error:"Invalid filters"},400);
-   let q=admin.from("v4_nft_auctions").select(fields+",evidence_hash,public_visible",{count:"exact"}).eq("network_global_id",body.network);
+   let q=admin.from("v4_nft_auctions").select(fields+",evidence_hash,public_visible,operations_hold,operations_revision",{count:"exact"}).eq("network_global_id",body.network);
    if(body.state!=="all")q=q.eq("state",body.state);
-   const search=body.query.trim();if(search)q=raw.test(search)?q.eq("auction_address",search):q.ilike("title","%"+search.replace(/[\\%_]/g,"\\  const db=async")+"%");
-   const [rows,settings,notices,audit]=await Promise.all([q.order("observed_at",{ascending:false}).order("id").range(body.page*20,body.page*20+19),admin.from("v4_nft_auction_broadcast_settings").select("*").eq("id",1).single(),admin.from("v4_nft_auction_outbox").select("event_key,kind,title,status,attempts,message_id").order("created_at",{ascending:false}).limit(50),admin.from("v4_nft_auction_broadcast_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30)]);
-   if(rows.error||settings.error||notices.error||audit.error)throw Error("Admin query failed");
+   const search=body.query.trim();if(search)q=raw.test(search)?q.eq("auction_address",search):q.ilike("title","%"+search.replace(/[\\%_]/g,m=>"\\"+m)+"%");
+   const [rows,settings,notices,audit,business,businessAudit,operations]=await Promise.all([q.order("observed_at",{ascending:false}).order("id").range(body.page*20,body.page*20+19),admin.from("v4_nft_auction_broadcast_settings").select("*").eq("id",1).single(),admin.from("v4_nft_auction_outbox").select("event_key,kind,title,status,attempts,message_id").order("created_at",{ascending:false}).limit(50),admin.from("v4_nft_auction_broadcast_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30),admin.from("v4_auction_business_settings").select("*").eq("id",1).single(),admin.from("v4_auction_business_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30),admin.from("v4_auction_operations_audit").select("auction_ref,revision,action,reason,created_at").order("created_at",{ascending:false}).limit(50)]);
+   if(rows.error||settings.error||notices.error||audit.error||business.error||businessAudit.error||operations.error)throw Error("Admin query failed");
    const ids=(rows.data??[]).map(r=>r.id);const bids=ids.length?await admin.from("v4_nft_auction_bids").select("auction_ref,bid_id,state,payer_wallet,principal_nano,reserve_nano,receipt_hash,evidence_hash").in("auction_ref",ids).order("accepted_at",{ascending:false}).limit(200):{data:[],error:null};if(bids.error)throw Error("Bids unavailable");
-   return out({success:true,rows:rows.data,bids:bids.data,count:rows.count,settings:settings.data,notices:notices.data,audit:audit.data});
+   return out({success:true,rows:rows.data,bids:bids.data,count:rows.count,settings:settings.data,notices:notices.data,audit:audit.data,business:business.data,businessAudit:businessAudit.data,operations:operations.data});
   }
   if(actor.is_anonymous!==true)return out({success:false,error:"Anonymous session required"},401);
   const db=async(path:string,options:RequestInit={})=>{
@@ -50,24 +51,30 @@ Deno.serve(async(req:Request)=>{
    return await r.json();
   };
   const list=(table:string,params:Record<string,string>)=>db(table+"?"+new URLSearchParams(params));
+  const business=async()=>{const rows=await list("v4_auction_business_settings",{select:"revision,fee_bps,step_bps,minimum_step_nano,duration_seconds,extension_seconds,drafts_enabled",id:"eq.1"});if(!rows?.[0])throw Error("Auction settings unavailable");return rows[0]};
+  if(body.action==="terms")return out({success:true,transactions_enabled:false,terms:await business()});
   // No payment or publication action exists in this release.
   if(body.action==="catalog"||body.action==="detail"){
    if(body.action==="detail"&&!uuid.test(body.id??""))return out({success:false,error:"Invalid auction"},400);
-   const rows=await list("v4_nft_auctions",{select:fields,network_global_id:"eq.-239",public_visible:"eq.true",...(body.action==="detail"?{id:"eq."+body.id}:{order:"observed_at.desc",limit:"100"})});
-   return out({success:true,transactions_enabled:false,items:rows});
+   const kind=body.kind??"all",filter=body.filter??"all",page=body.page??0;
+   if(!["all","username","phone_number","gift"].includes(kind)||!["all","live","sold"].includes(filter)||!Number.isSafeInteger(page)||page<0||page>1000)return out({success:false,error:"Invalid filters"},400);
+   const rows=await list("v4_nft_auctions",{select:fields,network_global_id:"eq.-239",public_visible:"eq.true",operations_hold:"eq.false",...(body.action==="detail"?{id:"eq."+body.id}:{...(kind==="all"?{}:{asset_type:"eq."+kind}),...(filter==="live"?{state:"in.(waiting_bid,active)"}:filter==="sold"?{state:"eq.settled"}:{}),order:filter==="live"?"rank_nano.desc,id.asc":"observed_at.desc,id.asc",limit:"25",offset:String(page*24)})});
+   const history=body.action==="detail"&&rows.length===1?await list("v4_nft_auction_bids",{select:"bid_id,principal_nano,state,accepted_at",auction_ref:"eq."+body.id,order:"accepted_at.desc,bid_id.desc",limit:"100"}):[];
+   return out({success:true,transactions_enabled:false,items:rows.slice(0,24),has_more:rows.length>24,history});
   }
   if(!["save-draft","my-bids","my-drafts"].includes(body.action))return out({success:false,error:"Unsupported action"},400);
   const identity=await db("rpc/get_current_ton_wallet_identity",{method:"POST",body:JSON.stringify({p_auth_user_id:actor.id})});
   const w=identity?.[0];
   if(!w||w.network!=="-239"||!raw.test(w.wallet_address??"")||!Number.isFinite(Date.parse(w.proof_expires_at))||Date.parse(w.proof_expires_at)<=Date.now()||body.wallet!==w.wallet_address)return out({success:false,error:"Verified wallet required"},403);
   if(body.action==="my-bids"){
-   const items=await list("v4_nft_auction_bids",{select:"auction_ref,bid_id,principal_nano,reserve_nano,state,accepted_at,v4_nft_auctions!inner(id,title,asset_type,network_global_id)",payer_wallet:"eq."+w.wallet_address,"v4_nft_auctions.network_global_id":"eq.-239",order:"accepted_at.desc",limit:"200"});
+   const items=await list("v4_nft_auction_bids",{select:"auction_ref,bid_id,principal_nano,reserve_nano,state,accepted_at,receipt_hash,v4_nft_auctions!inner(id,title,asset_type,network_global_id)",payer_wallet:"eq."+w.wallet_address,"v4_nft_auctions.network_global_id":"eq.-239",order:"accepted_at.desc",limit:"200"});
    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,items});
   }
   if(body.action==="my-drafts"){
    const items=await list("v4_nft_auction_drafts",{select:"id,nft_address,title,asset_type,opening_nano,buy_now_nano,updated_at",seller_wallet:"eq."+w.wallet_address,order:"updated_at.desc",limit:"200"});
    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,items});
   }
+  const config=await business();if(!config.drafts_enabled)return out({success:false,error:"New drafts paused"},409);
   const a=body.asset;
   if(!a||!raw.test(a.nft_address??"")||!raw.test(a.collection_address??"")||!["username","phone_number","gift"].includes(a.asset_type)||typeof a.title!=="string"||!a.title.trim()||a.title.length>255||typeof a.item_index!=="string"||!/^(0|[1-9][0-9]{0,77})$/.test(a.item_index)||BigInt(a.item_index)>=(1n<<256n)||typeof body.opening!=="string"||typeof body.buy_now!=="string")return out({success:false,error:"Invalid draft"},400);
   let terms;try{terms=auctionTerms(body.opening,body.buy_now)}catch{return out({success:false,error:"Invalid auction prices"},400)}

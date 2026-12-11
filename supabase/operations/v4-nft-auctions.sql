@@ -63,4 +63,52 @@ alter table public.v4_nft_auctions enable row level security;
 alter table public.v4_nft_auction_bids enable row level security;
 revoke all on public.v4_nft_auction_drafts, public.v4_nft_auctions, public.v4_nft_auction_bids from public, anon, authenticated;
 grant select,insert,update on public.v4_nft_auction_drafts, public.v4_nft_auctions, public.v4_nft_auction_bids to service_role;
+
+-- Business controls are separate from immutable chain terms and custody.
+alter table public.v4_nft_auctions add column operations_hold boolean not null default false;
+alter table public.v4_nft_auctions add column operations_revision integer not null default 0;
+alter table public.v4_nft_auctions add column rank_nano numeric generated always as (coalesce(highest_nano,opening_nano)::numeric) stored;
+create index v4_auction_rank_idx on public.v4_nft_auctions(network_global_id,rank_nano desc,id) where public_visible and not operations_hold and state in ('active','waiting_bid');
+create table public.v4_auction_business_settings(
+ id integer primary key check(id=1),revision integer not null default 0,
+ fee_bps integer not null default 0 check(fee_bps between 0 and 500),
+ step_bps integer not null default 500 check(step_bps between 1 and 10000),
+ minimum_step_nano text not null default '10000000' check(minimum_step_nano ~ '^[1-9][0-9]{0,18}
+ and minimum_step_nano::numeric<=1000000000000000000),
+ duration_seconds integer not null default 604800 check(duration_seconds between 3600 and 2592000),
+ extension_seconds integer not null default 3600 check(extension_seconds between 60 and 86400),
+ drafts_enabled boolean not null default true,check(extension_seconds<=duration_seconds)
+);
+insert into public.v4_auction_business_settings(id) values(1);
+create table public.v4_auction_business_audit(revision integer primary key,actor uuid not null,reason text not null,settings jsonb not null,created_at timestamptz not null default now());
+create table public.v4_auction_operations_audit(auction_ref uuid not null references public.v4_nft_auctions(id),revision integer not null,actor uuid not null,action text not null check(action in ('hold','restore','review')),reason text not null check(length(trim(reason)) between 5 and 500),created_at timestamptz not null default now(),primary key(auction_ref,revision));
+alter table public.v4_auction_business_settings enable row level security;
+alter table public.v4_auction_business_audit enable row level security;
+alter table public.v4_auction_operations_audit enable row level security;
+revoke all on public.v4_auction_business_settings,public.v4_auction_business_audit,public.v4_auction_operations_audit from public,anon,authenticated;
+grant select,insert,update on public.v4_auction_business_settings to service_role;
+grant select,insert on public.v4_auction_business_audit,public.v4_auction_operations_audit to service_role;
+create function public.v4_auction_save_business(p_actor uuid,p_revision integer,p_reason text,p_settings jsonb)
+returns integer language plpgsql security invoker set search_path='' as $
+declare r public.v4_auction_business_settings;
+begin
+ if p_actor is null or p_reason is null or length(trim(p_reason)) not between 5 and 500 or jsonb_typeof(p_settings) is distinct from 'object' then raise exception 'invalid settings';end if;
+ if jsonb_typeof(p_settings->'drafts_enabled') is distinct from 'boolean' or jsonb_typeof(p_settings->'minimum_step_nano') is distinct from 'string' or exists(select 1 from unnest(array['fee_bps','step_bps','duration_seconds','extension_seconds']) k where jsonb_typeof(p_settings->k) is distinct from 'number' or (p_settings->>k) !~ '^[0-9]+
+) then raise exception 'invalid parameter types';end if;
+ update public.v4_auction_business_settings set fee_bps=(p_settings->>'fee_bps')::integer,step_bps=(p_settings->>'step_bps')::integer,minimum_step_nano=p_settings->>'minimum_step_nano',duration_seconds=(p_settings->>'duration_seconds')::integer,extension_seconds=(p_settings->>'extension_seconds')::integer,drafts_enabled=(p_settings->>'drafts_enabled')::boolean,revision=revision+1 where id=1 and revision=p_revision returning * into r;
+ if not found then raise exception 'revision conflict';end if;
+ insert into public.v4_auction_business_audit(revision,actor,reason,settings) values(r.revision,p_actor,trim(p_reason),to_jsonb(r));return r.revision;
+end $;
+create function public.v4_auction_record_operation(p_actor uuid,p_id uuid,p_revision integer,p_action text,p_reason text)
+returns integer language plpgsql security invoker set search_path='' as $
+declare r public.v4_nft_auctions;
+begin
+ if p_actor is null or p_action is null or p_action not in ('hold','restore','review') or p_reason is null or length(trim(p_reason)) not between 5 and 500 then raise exception 'invalid operation';end if;
+ update public.v4_nft_auctions set operations_hold=case when p_action='hold' then true when p_action='restore' then false else operations_hold end,operations_revision=operations_revision+1
+ where id=p_id and operations_revision=p_revision and (p_action<>'restore' or (operations_hold and state not in ('quarantined','cancelled'))) returning * into r;
+ if not found then raise exception 'revision conflict or unsafe restore';end if;
+ insert into public.v4_auction_operations_audit(auction_ref,revision,actor,action,reason) values(r.id,r.operations_revision,p_actor,p_action,trim(p_reason));return r.operations_revision;
+end $;
+revoke all on function public.v4_auction_save_business(uuid,integer,text,jsonb),public.v4_auction_record_operation(uuid,uuid,integer,text,text) from public,anon,authenticated;
+grant execute on function public.v4_auction_save_business(uuid,integer,text,jsonb),public.v4_auction_record_operation(uuid,uuid,integer,text,text) to service_role;
 commit;
