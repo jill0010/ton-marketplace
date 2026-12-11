@@ -31,11 +31,12 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
         working-directory: .
-      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs scripts/nft-auction-pilot-draft.test.mjs scripts/nft-auction-enroll.test.mjs scripts/nft-auction-deployment.test.mjs
+      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs scripts/nft-auction-pilot-draft.test.mjs scripts/nft-auction-enroll.test.mjs scripts/nft-auction-deployment.test.mjs scripts/nft-auction-manual-bid.test.mjs
       - run: npm run build
         working-directory: .
       - run: node scripts/check-opcode-registry.mjs
       - run: bash -n scripts/nft-auction-stage.sh
       - run: acton build
       - run: acton script scripts/nft-auction-code-hashes.tolk
+      - run: acton script scripts/nft-auction-manual-bid.tolk
       - run: acton test --backtrace full
