@@ -21,7 +21,7 @@ begin
   perform public.v4_channel_admin_record_fault(oid,'seller_fault','Fixture evidence',gen_random_uuid());
   s:=public.v4_channel_admin_reputation('777',oid)->'stats';
   if (s->>'seller_faults')::int<>n or (s->>'enforced')::boolean then raise exception 'Wrong count or default enforcement';end if;
-  if s->>'level' is distinct from case when n<3 then 'warning' when n<6 then 'temporary' else 'indefinite' end then raise exception 'Wrong penalty stage';end if;
+  if (s->>'level') is distinct from (case when n<3 then 'warning' when n<6 then 'temporary' else 'indefinite' end) then raise exception 'Wrong penalty stage';end if;
  end loop;
  perform public.v4_channel_admin_record_fault(oid,'no_seller_fault','Fixture correction',gen_random_uuid());
  if (public.v4_channel_admin_reputation('777',oid)->'stats'->>'seller_faults')::int<>5 then raise exception 'Correction failed';end if;
