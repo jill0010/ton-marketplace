@@ -39,7 +39,7 @@ Deno.serve(async req=>{
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
-  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel","offchain-testnet-offers","lock-offchain-testnet-pilot","submit-offchain-appeal","my-offchain-appeals"].includes(body.action)){
+  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel","offchain-testnet-offers","lock-offchain-testnet-pilot","submit-offchain-appeal","my-offchain-appeals","my-offchain-agreements","propose-offchain-agreement","vote-offchain-agreement"].includes(body.action)){
    stage="offchain";
    // Controlled pilot only. A durable per-account rate limit and persistence
    // must be added before general release. Never accept an actor ID from input.
@@ -50,6 +50,21 @@ Deno.serve(async req=>{
    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
    if(id===null||id<0||!allowed.includes(String(id)))return fail(403,"OFFCHAIN_PILOT_ONLY");
    const binding={p_actor:actor,p_session:session,p_id:String(id),p_verified_at:identity.data.verified_at};
+   if(["my-offchain-agreements","propose-offchain-agreement","vote-offchain-agreement"].includes(body.action)){
+    if(typeof body.order_id!=="string"||!uuid.test(body.order_id))return fail(400,"OFFCHAIN_INVALID_ORDER");
+    const base={...binding,p_order:body.order_id};
+    if(body.action==="my-offchain-agreements"){const r=await db.rpc("v4_offchain_customer_agreements",base);if(r.error||!r.data)return fail(403,"OFFCHAIN_AGREEMENT_UNAVAILABLE");return reply(200,{success:true,available:true,agreements:r.data});}
+    if(typeof body.request_id!=="string"||!uuid.test(body.request_id))return fail(400,"OFFCHAIN_INVALID_AGREEMENT");
+    const args={...base,p_request:body.request_id};
+    if(body.action==="propose-offchain-agreement"){
+     if(typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>1000||!["extend","split"].includes(body.kind)||(body.kind==="extend"?(!Number.isInteger(body.days)||body.days<1||body.days>7||body.buyer_nano!==null):(body.days!==null||typeof body.buyer_nano!=="string"||!/^(0|[1-9][0-9]{0,17})$/.test(body.buyer_nano))))return fail(400,"OFFCHAIN_INVALID_AGREEMENT");
+     const r=await db.rpc("v4_offchain_propose_agreement",{...args,p_kind:body.kind,p_days:body.days,p_buyer:body.buyer_nano,p_reason:body.reason});if(r.error||r.data!==true)return fail(409,"OFFCHAIN_AGREEMENT_REJECTED");
+    }else{
+     if(typeof body.agreement_id!=="string"||!uuid.test(body.agreement_id)||typeof body.accept!=="boolean")return fail(400,"OFFCHAIN_INVALID_AGREEMENT");
+     const r=await db.rpc("v4_offchain_vote_agreement",{...args,p_agreement:body.agreement_id,p_accept:body.accept});if(r.error||r.data!==true)return fail(409,"OFFCHAIN_AGREEMENT_REJECTED");
+    }
+    return reply(200,{success:true,available:true});
+   }
    if(body.action==="submit-offchain-appeal"||body.action==="my-offchain-appeals"){
     if(typeof body.order_id!=="string"||!uuid.test(body.order_id))return fail(400,"OFFCHAIN_INVALID_ORDER");
     if(body.action==="submit-offchain-appeal"){
