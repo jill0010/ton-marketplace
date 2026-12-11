@@ -373,3 +373,14 @@ get fun auctionBidStatus(id: uint64): uint8 {
 }
 
 get fun auctionSettlementProgress(): AuctionSettlementProgress { return AuctionStorage.load().settlement.load().progress.load(); }
+
+ // Read-only getters for a future authenticated snapshot adapter.
+get fun auctionParties(): AuctionParties { return AuctionStorage.load().parties.load(); }
+get fun auctionTerms(): AuctionTerms { return AuctionStorage.load().terms.load(); }
+get fun auctionPaused(): bool { return AuctionStorage.load().paused; }
+get fun auctionQuarantined(): bool { return AuctionStorage.load().quarantined; }
+get fun auctionBid(id: uint64): AuctionBidRecord? {
+    val entry = AuctionStorage.load().bids.get(id);
+    if (!entry.isFound) { return null; }
+    return entry.loadValue().load();
+}

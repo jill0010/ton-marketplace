@@ -223,3 +223,16 @@ Requires confirmed funding status and at least 0.01 TON newly attached operation
 | `0x43480201` | `FundChannelEscrowV2` | V2 exact buyer order funding |
 | `0x43480202` | `ResolveChannelEscrowV2` | V2 three-signature terminal decision |
 | `0x43480203` | `ChannelEscrowV2Payout` | V2 bound terminal dispatch |
+
+## Independent NFT auction candidate (not deployed)
+
+| Opcode | Message | Purpose |
+|---|---|---|
+| `0x41554301` | `AuctionSetPaused` | Manager pause |
+| `0x41554302` | `AuctionPlaceBid` | Exact bid or buy now |
+| `0x41554303` | `AuctionFinalize` | Trigger NFT transfer |
+| `0x41554304` | `AuctionCancel` | Seller return before bids |
+| `0x41554305` | `AuctionDispatchRefund` | Dispatch prior bid refund |
+| `0x41554306` | `AuctionRefundPayment` | Correlated refund |
+| `0x41554307` | `AuctionResolve` | Quorum settlement decision |
+| `0x41554308` | `AuctionSettlementPayment` | Correlated settlement leg |
