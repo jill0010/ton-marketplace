@@ -24,6 +24,8 @@ for dir in /etc/freegment-nft-auction /var/lib/freegment-nft-auction /var/lib/fr
   fi
 done
 npm ci --ignore-scripts --no-audit --no-fund
+source contracts/marketplace/scripts/nft-auction-runtime-permissions.sh
+auction_share_npm_runtime "$ROOT/node_modules"
 cd "$ROOT/contracts/marketplace"
 node --test scripts/nft-auction-*.test.mjs
 "$ACTON" build

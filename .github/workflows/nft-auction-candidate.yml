@@ -35,7 +35,9 @@ jobs:
       - run: npm run build
         working-directory: .
       - run: node scripts/check-opcode-registry.mjs
-      - run: bash -n scripts/nft-auction-stage.sh scripts/nft-auction-stage-signers.sh
+      - run: |
+          for f in scripts/nft-auction-stage.sh scripts/nft-auction-stage-signers.sh scripts/nft-auction-runtime-permissions.sh scripts/nft-auction-runtime-permissions.test.sh; do bash -n "$f"; done
+          sudo env PATH="$PATH" bash scripts/nft-auction-runtime-permissions.test.sh
       - run: acton build
       - run: acton script scripts/nft-auction-code-hashes.tolk
       - run: acton script scripts/nft-auction-manual-bid.tolk

@@ -23,6 +23,14 @@ for(let i=0;i<3;i++){
 }
 console.log("PINNED_SIGNER_KEYS_MATCH=true");
 JS
+# Staging previously used umask 077 for npm ci. Root could import packages,
+# but separate signer UIDs could not traverse/read them. Keep the secret
+# umask and normalize only the installed, root-owned dependency tree.
+ROOT=/opt/freegment-nft-auction
+node --input-type=module -e 'await import("@ton/core")'
+source scripts/nft-auction-runtime-permissions.sh
+auction_share_npm_runtime "$ROOT/node_modules"
+echo "AUCTION_NPM_RUNTIME_READABLE=true"
 for i in 0 1 2; do
   u=freegment-auction-signer-$i
   if ! getent passwd "$u" >/dev/null; then
@@ -43,7 +51,14 @@ for i in 0 1 2; do
   done
   runuser -u "$u" -- test -r /opt/ton-lite-client/testnet-global.config.json
   runuser -u "$u" -- test -x /opt/ton-lite-client/lite-client
+  runuser -u "$u" -- /opt/ton-node24/bin/node --input-type=module -e 'await import("@ton/core")'
   runuser -u "$u" -- /opt/ton-node24/bin/node scripts/nft-auction-signer.mjs "$i" --check-disabled
+  runuser -u "$u" -- test ! -r "$BASE/signer-$i.seed.hex"
+  for j in 0 1 2; do
+    if [[ "$j" != "$i" ]]; then
+      runuser -u "$u" -- test ! -r "/etc/freegment-auction-signer-$j/seed.hex"
+    fi
+  done
 done
 echo "THREE_SIGNERS_STAGED=true"
 echo "executionApproved=false maySign=false mayBroadcast=false"
