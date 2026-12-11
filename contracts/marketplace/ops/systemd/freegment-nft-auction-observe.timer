@@ -1,0 +1,8 @@
+[Unit]
+Description=Read-only NFT auction proof observation timer (not installed)
+[Timer]
+OnBootSec=90
+OnUnitInactiveSec=60
+Unit=freegment-nft-auction-observe.service
+[Install]
+WantedBy=timers.target

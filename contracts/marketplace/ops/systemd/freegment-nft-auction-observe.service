@@ -1,0 +1,17 @@
+[Unit]
+Description=Freegment isolated Testnet NFT auction read-only proof observer
+After=network-online.target
+ConditionPathExists=/etc/freegment-nft-auction/policy.json
+ConditionPathExists=/var/lib/freegment-nft-auction/proof.json
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/freegment-nft-auction/contracts/marketplace
+ExecStart=/opt/ton-node24/bin/node scripts/nft-auction-observer.mjs /etc/freegment-nft-auction/policy.json /var/lib/freegment-nft-auction/proof.json /var/lib/freegment-nft-auction/candidates
+TimeoutStartSec=300
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/freegment-nft-auction/candidates
