@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { isAbsolute } from "node:path";
-import { verifyTestnetMasterchainAnchor, isRetryableLiteServerProofFailure } from "./v3-testnet-masterchain-proof.mjs";
+import { verifyTestnetMasterchainAnchor, isRetryableLiteServerProofFailure, runPinnedLiteClient } from "./v3-testnet-masterchain-proof.mjs";
 
 const PIN="adebf64969273862d88d7bc538fcce3ca045da2b64c1c192da4c41afca0643bb";
 const RAW_ACCOUNT=/^(?:0|-1):[a-fA-F0-9]{64}$/;
@@ -48,7 +48,7 @@ export function assertShardAccountProof(log,{account,masterchainBlock,shardBlock
 
 // Official client emits account identity on stderr and state on stdout.
 export function runLiteAccountTranscript(binary,args,options){
- const result=spawnSync(binary,args,options);
+ const result=runPinnedLiteClient(binary,args,options,spawnSync);
  if(result.error)throw result.error;
  if(result.status!==0||result.signal){
   const error=Error("Lite Client account query failed (status "+result.status+", signal "+result.signal+")");

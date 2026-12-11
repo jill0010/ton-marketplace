@@ -49,8 +49,8 @@ export function selectTestnetProofSource(checkpoint,targetSeqno,verified){
 // Each invocation receives its own UID-owned directory. The runtime normally
 // derives a shared extraction name from the identical AppImage contents;
 // root and the three signer UIDs must never reuse that directory.
-function runPinnedLiteClient(binary,args,options){
- if(process.env.CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN!=="1")return execFileSync(binary,args,options);
+export function runPinnedLiteClient(binary,args,options,runner=execFileSync){
+ if(process.env.CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN!=="1")return runner(binary,args,options);
  const scratch=mkdtempSync("/tmp/freegment-lite-");
  try{
   const env={...process.env,TMPDIR:scratch,TMP:scratch,TEMP:scratch};
@@ -58,7 +58,7 @@ function runPinnedLiteClient(binary,args,options){
   // whether this pinned runtime honors TMPDIR in extract-and-run mode.
   execFileSync(binary,["--appimage-extract"],{cwd:scratch,env,stdio:["ignore","ignore","pipe"],timeout:60000,maxBuffer:1048576});
   const appdir=join(scratch,"squashfs-root");
-  return execFileSync(join(appdir,"AppRun"),args,{...options,cwd:scratch,env:{...env,APPDIR:appdir,APPIMAGE:binary}});
+  return runner(join(appdir,"AppRun"),args,{...options,cwd:scratch,env:{...env,APPDIR:appdir,APPIMAGE:binary}});
  }finally{rmSync(scratch,{recursive:true,force:true});}
 }
 export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fileHash,serverIndex=0,proofTimeoutSeconds,maxServerAttempts}){
