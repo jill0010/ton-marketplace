@@ -7,7 +7,7 @@ import {existsSync,openSync,closeSync,fsyncSync,writeFileSync,lstatSync} from "n
 import {dirname,isAbsolute,join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import {privateFile} from "./channel-testnet-pilot-payment.mjs";
-import {reviewDelivery,refundMode,validateRefundEvidence,readDelivery,bindOrder,validatePolicy,KEYS,STATE,digest,now,check} from "./channel-testnet-auto-policy.mjs";
+import {reviewDelivery,refundMode,validateRefundEvidence,readDelivery,bindOrder,validatePolicy,KEYS,STATE,digest,now,check,executionGate} from "./channel-testnet-auto-policy.mjs";
 import {context} from "./channel-testnet-pilot-payment.mjs";
 import {prepareChannelDecision} from "./channel-settlement-assembly.mjs";
 import {aggregateQuorum} from "./v3-independent-signing.mjs";
@@ -62,6 +62,7 @@ export function submitAuto(p,signed,signedFile,acton){
  const execute=(checkOnly)=>execFileSync(acton,["script","scripts/channel-testnet-auto-submit.tolk","--net","testnet"],{cwd:ROOT,env:{...env,CHANNEL_AUTO_CHECK_ONLY:checkOnly?"true":"false"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:210000,maxBuffer:1048576});
  check(execute(true).includes("CHANNEL_AUTO_PREFLIGHT: true"),"Sponsor or funded contract preflight rejected");
  validatePolicy(p);reviewDelivery(p,readDelivery(p.orderId));check(v.expiresAt>now()+120,"Decision expires too soon");
+ executionGate(p,v.statementHash);
  const record={orderId:p.orderId,vault:p.vault,networkGlobalId:-3,policyHash:digest(p),signedFile,statementHash:v.statementHash,expiresAt:v.expiresAt,bodyHash:v.body.hash().toString("hex"),submittedOrUnknown:true,lockedAt:now()};
  durableLock(p,record);
  try{check(execute(false).includes("CHANNEL_AUTO_SETTLEMENT_DISPATCH_OBSERVED: true"),"Missing dispatch marker")}

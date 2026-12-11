@@ -10,7 +10,7 @@ import {createInterface} from "node:readline";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {isAbsolute} from "node:path";
 import {context,privateFile,reconstructPilotCandidate,verifyPilotPayment} from "./channel-testnet-pilot-payment.mjs";
-import {reviewDelivery,refundMode,readDelivery,bindPayment,publicCandidate,validatePolicy,bindOrder} from "./channel-testnet-auto-policy.mjs";
+import {reviewDelivery,refundMode,readDelivery,bindPayment,publicCandidate,validatePolicy,bindOrder,executionGate} from "./channel-testnet-auto-policy.mjs";
 import {createFixtureRawReader} from "./channel-testnet-fixture-raw-reader.mjs";
 import {fetchCurrentTestnetVaultProof} from "./v3-testnet-live-proof-acquire.mjs";
 import {prepareChannelDecision,assembleChannelDecision} from "./channel-settlement-assembly.mjs";
@@ -93,7 +93,8 @@ export async function coordinateAuto(p,codePath,keyPath,binary,config){
   const reader=createFixtureRawReader();
   await fetchCurrentTestnetVaultProof({account:p.vault,minMasterchainSeqno:Math.max(...ready.map(r=>r.minMasterchainSeqno)),fetcher:reader.fetcher});
   const row=readDelivery(p.orderId),issuedAt=now(),fields=makeAutoFields(p,row,issuedAt),prepared=prepareChannelDecision(candidate,fields);
-  const payload=JSON.stringify({row,issuedAt,fields,rawProofSnapshot:reader.exportSnapshot()});
+  executionGate(p);
+ const payload=JSON.stringify({row,issuedAt,fields,rawProofSnapshot:reader.exportSnapshot()});
   check(Buffer.byteLength(payload)<=MAX,"Live payload too large");
   for(const w of workers)w.child.stdin.end(payload+"\n");
   const packets=await timeout(Promise.all(workers.map(w=>w.done)),600000);

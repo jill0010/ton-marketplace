@@ -4,6 +4,7 @@ import {OffchainAdminActions} from "../components/OffchainAdminActions";
 import {ChannelAdminAppeals} from "../components/ChannelAppeals";
 import {ChannelReputation} from "../components/ChannelReputation";
 import {ChannelTradePolicy} from "../components/ChannelTradePolicy";
+import {ChannelExecutionControls} from "../components/ChannelExecutionControls";
 import {tonAmount} from "../lib/offchain-market";
 type Row=Record<string,string|number|boolean|null>;
 const labels:Record<string,string>={all:"全部",exceptions:"待核验 / 异常",appeals:"待处理申诉",reserved:"待付款预留",pilot_locked:"测试网锁定",awaiting_delivery:"等待交付",cancel_review:"取消保护期",delivery_review:"交付核验",refund_review:"退款核验",disputed:"争议",settled:"已结算",refunded:"已退款",cancelled:"已取消",expired:"已过期",invalidated:"已失效",draft:"草稿",listed:"出售中",delisted:"已下架",suspended:"暂停"};
@@ -36,6 +37,7 @@ export function OffchainAdminPage(){
  {id&&<ChannelAdminAppeals key={id} orderId={id}/>}{id&&<div className="space-y-3 border-t border-white/10 pt-4"><h3 className="font-semibold">管理员核查记录（不改变订单及资金状态）</h3><textarea aria-label="核查理由" className="w-full rounded-lg border border-white/15 bg-transparent p-3" maxLength={1000} value={note} onChange={e=>setNote(e.target.value)} disabled={saving} placeholder="填写核查证据、异常情况及下一步建议（5–1000 字）"/><button className={btn} disabled={saving||note.trim().length<5} onClick={()=>void addNote()}>{saving?"保存中…":"保存核查记录"}</button>{noteError&&<p role="alert" className="text-red-300 text-sm">{noteError}</p>}{notes.map(n=><div key={String(n.request_id)} className="rounded-lg border border-white/10 p-3 text-sm"><p className="whitespace-pre-wrap break-words">{n.reason}</p><p className="text-xs text-zinc-400">{display("created_at",n.created_at)} · {n.actor}</p></div>)}</div>}</section>}
  <ChannelReputation key={id||String(selected?.chat_id??"global")} sellerId={selected?String(selected.seller_telegram_id):""} orderId={id} orderState={String(selected?.state??"")}/>
  <ChannelTradePolicy/>
+ <ChannelExecutionControls key={id||"global"} orderId={id} orderState={String(selected?.state??"")}/>
  <OffchainAdminActions orderId={id} chatId={selected?String(selected.chat_id):""} sellerId={selected?String(selected.seller_telegram_id):""} onChanged={()=>setRevision(x=>x+1)}/>
  </div>;
 }

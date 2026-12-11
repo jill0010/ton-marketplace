@@ -93,3 +93,14 @@ export function bindPayment(p,report,original){
  for(const k of ["orderId","networkGlobalId","vault","amountNano","buyerTransactionHash","vaultTransactionHash","messageHash","postStateHash","fundedAt","buyerMasterchainBlock","vaultMasterchainBlock"])check(report[k]===original[k],"Independent payment differs: "+k);
  check(report.orderId===p.orderId&&report.vault===p.vault&&report.networkGlobalId===-3&&report.amountNano===(BigInt(p.priceNano)+200000000n).toString()&&report.paymentAuthenticated===true&&report.unchangedFundedState===true&&report.syntheticFixtureOnly===false,"Payment proof not authenticated");
 }
+
+// Admission never replaces the existing per-order authorization, fresh
+// evidence checks, three signatures or durable local no-resend lock.
+export function executionGate(p,statementHash=null,runQuery=query){
+ check(uuid(p?.orderId)&&p.networkGlobalId===-3,"Invalid execution gate scope");
+ const outcome=refundMode(p)?"refund":"settlement";
+ check(statementHash===null||typeof statementHash==="string"&&/^[a-f0-9]{64}$/.test(statementHash),"Invalid admission hash");
+ const fn=statementHash===null?"v4_channel_execution_clear":"v4_channel_admit_dispatch";
+ const sql="select public."+fn+"('"+p.orderId+"'::uuid,'"+outcome+"'"+(statementHash===null?"":",'"+statementHash+"'")+") as result;";
+ check(runQuery(sql)==="t",statementHash===null?"Execution held or unavailable":"Dispatch admission denied; never retry uncertain admission");
+}

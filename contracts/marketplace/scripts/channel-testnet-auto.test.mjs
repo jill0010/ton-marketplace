@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {Address,beginCell,internal,storeMessage} from "@ton/core";
-import {OLD,CODE,validatePolicy,reviewDelivery,digest} from "./channel-testnet-auto-policy.mjs";
+import {OLD,CODE,validatePolicy,reviewDelivery,digest,executionGate} from "./channel-testnet-auto-policy.mjs";
 import {channelFundingBody} from "./channel-escrow-funding.mjs";
 import {makeAutoFields,validateAutoFields} from "./channel-testnet-auto-quorum.mjs";
 import {inspectSignedAuto} from "./channel-testnet-auto-submit.mjs";
@@ -42,4 +42,14 @@ test("refund only with explicit distinct approval, 24h + notified 1h and fresh s
  const make=(kind,amount,dest)=>{const m=internal({to:Address.parseRaw(dest),value:amount,body:beginCell().storeUint(0x43480103,32).storeUint(BigInt("0x"+id.replaceAll("-","")),128).storeBuffer(Buffer.from(P.statementHash,"hex")).storeUint(kind,8).endCell()});m.info.src=Address.parseRaw(P.vault);return beginCell().store(storeMessage(m)).endCell()};
  assert.equal(inspectPayoutMessage(make(4,212000000n,p.buyerWallet),4,P).amountNano,"212000000");
  for(const [k,a,d] of [[4,200000000n,p.buyerWallet],[4,212000000n,p.sellerWallet],[1,12000000n,p.sellerWallet]])assert.throws(()=>inspectPayoutMessage(make(k,a,d),k,P));
+});
+
+test("execution gate fails closed, separates outcome and admits exact statement only",()=>{
+ let sql="";const allow=q=>{sql=q;return "t";};
+ executionGate(p,null,allow);assert.match(sql,/v4_channel_execution_clear.*settlement/);
+ executionGate({...p,resolution:"refund"},"a".repeat(64),allow);assert.match(sql,/v4_channel_admit_dispatch.*refund.*a{64}/);
+ for(const x of ["f",null,"true",true])assert.throws(()=>executionGate(p,null,()=>x));
+ assert.throws(()=>executionGate(p,null,()=>{throw Error("Database unavailable")}));
+ assert.throws(()=>executionGate(p,"bad",allow));
+ assert.throws(()=>executionGate({...p,networkGlobalId:-239},null,allow));
 });

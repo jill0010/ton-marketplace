@@ -6,7 +6,7 @@ import {join,isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {Address} from "@ton/core";
 import {context,privateFile} from "./channel-testnet-pilot-payment.mjs";
-import {STATE,check,now,uuid,digest,query,readDelivery,reviewDelivery,refundMode,validatePolicy,loadPolicy,draftPolicy,bindOrder} from "./channel-testnet-auto-policy.mjs";
+import {STATE,check,now,uuid,digest,query,readDelivery,reviewDelivery,refundMode,validatePolicy,loadPolicy,draftPolicy,bindOrder,executionGate} from "./channel-testnet-auto-policy.mjs";
 import {coordinateAuto} from "./channel-testnet-auto-quorum.mjs";
 import {submitAuto,lockPath,readAutoLock,validateAutoLock} from "./channel-testnet-auto-submit.mjs";
 import {verifyAutoReceipts} from "./channel-testnet-auto-receipts.mjs";
@@ -52,7 +52,7 @@ async function run(p){
  if(action==="terminal")return {orderId:p.orderId,state:row.state,maySign:false,mayBroadcast:false};
  if(action==="reconcile")return reconcile(p,dir);
  if(action==="observe")return {orderId:p.orderId,state:row.state,maySign:false,mayBroadcast:false};
- validatePolicy(p);reviewDelivery(p,row);bindOrder(p,context(p.orderId),row);
+ validatePolicy(p);reviewDelivery(p,row);bindOrder(p,context(p.orderId),row);executionGate(p);
  const acton=process.env.CHANNEL_AUTO_ACTON;
  check(isAbsolute(acton??"")&&lstatSync(acton).isFile(),"Pinned Testnet Acton required");
  const signed=await coordinateAuto(p,join(dir,"code.boc"),join(dir,"recipient-key.hex"),LITE,CONFIG);
