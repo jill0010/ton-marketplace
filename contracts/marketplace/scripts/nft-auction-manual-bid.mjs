@@ -1,5 +1,6 @@
 // Manual, isolated, synthetic Testnet only; no automatic executor release.
 import {Cell} from "@ton/core";
+import {FIXTURE,testnetBuyNowRequest} from "../../../src/lib/nftAuctionWallet.ts";
 import {lstatSync,existsSync,openSync,writeFileSync,fsyncSync,closeSync} from "node:fs";
 import {join} from "node:path";
 import {spawnSync} from "node:child_process";
@@ -48,9 +49,9 @@ async function main(){
  check(process.getuid()===0&&process.cwd()==="/opt/freegment-nft-auction/contracts/marketplace","Isolated root operator required");
  const p=JSON.parse(privateFile(join(base,"policy.json"),1048576));
  const c=deriveAuctionPilot(p,Cell.fromBoc(privateFile(join(base,"auction-code.boc"),1048576))[0],Cell.fromBoc(privateFile(join(base,"fixture-code.boc"),1048576))[0]);
- const [action,approval,...extra]=process.argv.slice(2);
+ const [requested,approval,...extra]=process.argv.slice(2),browser=requested==="browser-buy-now",action=browser?"buy-now":requested;
  check(extra.length===0&&["inspect","unpause","bid-a","bid-b","buy-now"].includes(action),"Unsupported action");
- check(action==="inspect"?approval===undefined:approval==="--approve-testnet-"+action+"-"+p.auctionId,"Exact manual approval required");
+ check(action==="inspect"?approval===undefined:approval==="--approve-testnet-"+requested+"-"+p.auctionId,"Exact manual approval required");
  const account=createAccountReader({includeCells:true}),a=await account(p.auction),n=await account(p.nft),s=reviewBiddingSnapshot(p,c,a,n);
  console.log(JSON.stringify({auction:p.auction,nft:p.nft,state:s.state,paused:s.paused,nftOwner:s.nftOwner,codeMatched:true,leading:s.leading,startedAt:s.startedAt,endsAt:s.endsAt,lockedNano:s.lockedNano,bids:s.bids,mayBroadcast:false},null,2));
  if(action==="inspect")return;
@@ -58,9 +59,11 @@ async function main(){
  const step=manualBiddingStep(p,s,action),lock=join(journal,"manual-"+p.auctionId+"-"+action+".json"),st=lstatSync(journal);
  check(st.isDirectory()&&st.uid===0&&(st.mode&0o077)===0&&!existsSync(lock),"Previous attempt; reconcile only");
  const w=await account(step.actor);check(w.state==="active"&&BigInt(w.balanceNano)>BigInt(step.amountNano)+50000000n,"Testnet wallet not ready");
+ let request;if(browser){check(p.auctionId===FIXTURE.auctionId&&p.auction===FIXTURE.auction&&p.buyerA===FIXTURE.buyer,"Browser fixture mismatch");request=testnetBuyNowRequest(Math.floor(Date.now()/1000));}
  const f=openSync(lock,"wx",0o600);
  try{writeFileSync(f,JSON.stringify({networkGlobalId:-3,auctionId:p.auctionId,auction:p.auction,...step,submittedOrUnknown:true,mayRetry:false}));fsyncSync(f)}finally{closeSync(f)}
  const dir=openSync(journal,"r");try{fsyncSync(dir)}finally{closeSync(dir)}
+ if(browser){console.log(JSON.stringify({networkGlobalId:-3,auctionId:p.auctionId,action:"buy-now",request,submittedOrUnknown:true,mayRetry:false,mayBroadcast:false}));return;}
  const env={PATH:"/opt/ton-node24/bin:/usr/local/bin:/usr/bin:/bin",HOME:process.env.HOME??"/root",TERM:process.env.TERM??"xterm",LANG:"C.UTF-8",AUCTION_MANUAL_APPROVED:"true",AUCTION_MANUAL_NETWORK:"-3",AUCTION_MANUAL_KIND:String(step.kind),AUCTION_MANUAL_ACTOR:step.actor,AUCTION_MANUAL_AUCTION:p.auction,AUCTION_MANUAL_NFT:p.nft,AUCTION_MANUAL_SELLER:p.seller,AUCTION_MANUAL_MANAGER:p.manager,AUCTION_MANUAL_BUYER_A:p.buyerA,AUCTION_MANUAL_BUYER_B:p.buyerB,AUCTION_MANUAL_ID:p.auctionId};
  if(process.env.TONCENTER_TESTNET_API_KEY)env.TONCENTER_API_KEY=process.env.TONCENTER_TESTNET_API_KEY;
  const r=spawnSync("/usr/local/bin/acton",["script","scripts/nft-auction-manual-bid.tolk","--net","testnet","--tonconnect"],{env,stdio:"inherit",timeout:600000});

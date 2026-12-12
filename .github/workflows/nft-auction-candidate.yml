@@ -12,7 +12,7 @@ on:
       - 'contracts/marketplace/ops/systemd/freegment-nft-auction-*'
       - 'src/**'
       - 'supabase/functions/v4-nft-auctions/**'
-      - 'supabase/functions/_shared/nft-auction-terms.ts'
+      - 'supabase/functions/_shared/nft-auction-*.ts'
       - 'supabase/operations/v4-nft-auctions*.sql'
       - '.github/workflows/nft-auction-candidate.yml'
 permissions:
@@ -31,7 +31,7 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
         working-directory: .
-      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs scripts/nft-auction-pilot-draft.test.mjs scripts/nft-auction-enroll.test.mjs scripts/nft-auction-deployment.test.mjs scripts/nft-auction-manual-bid.test.mjs scripts/nft-auction-refund-once.test.mjs scripts/nft-auction-live-receipts.test.mjs scripts/nft-auction-closing.test.mjs scripts/nft-auction-closing-once.test.mjs
+      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs scripts/nft-auction-pilot-draft.test.mjs scripts/nft-auction-enroll.test.mjs scripts/nft-auction-deployment.test.mjs scripts/nft-auction-manual-bid.test.mjs scripts/nft-auction-refund-once.test.mjs scripts/nft-auction-live-receipts.test.mjs scripts/nft-auction-closing.test.mjs scripts/nft-auction-closing-once.test.mjs scripts/nft-auction-wallet.test.mjs
       - run: npm run build
         working-directory: .
       - run: node scripts/check-opcode-registry.mjs

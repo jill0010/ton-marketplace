@@ -23,8 +23,8 @@ export function AuctionDraftDialog({asset,onClose}:{asset:ListingNftAsset;onClos
   try{
    const r=await auctionRequest({action:"save-draft",wallet:Address.parse(owner).toRawString(),opening,buy_now:buyNow,asset:{nft_address:Address.parse(asset.address).toRawString(),collection_address:Address.parse(asset.collection_address).toRawString(),item_index:asset.item_index,asset_type:asset.type,title:asset.name}})
    if(r.state!=="draft"||r.wallet!==Address.parse(owner).toRawString())throw Error("Unexpected response")
-   setMessage(t("Draft saved. NFT has not been transferred or listed.","草稿已保存，NFT 未转移、未公开上架。"))
-  }catch{setMessage(t("Unable to save draft. Refresh or verify your wallet.","无法保存草稿，请刷新或验证钱包。"))}finally{setBusy(false)}
+   setMessage(t("Draft saved after checking NFT eligibility. NFT has not been transferred or listed.","NFT 资格核验通过，草稿已保存。NFT 未转移、未公开上架。"))
+  }catch{setMessage(t("Unable to save draft. Check ownership, collection eligibility or wallet verification.","无法保存草稿，请检查 NFT 所有权、集合资格及钱包验证。"))}finally{setBusy(false)}
  }
  useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!busy)onClose()};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[busy,onClose])
  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose()}}>

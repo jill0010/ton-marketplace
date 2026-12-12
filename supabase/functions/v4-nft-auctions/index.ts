@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
+import {checkAuctionAsset} from "../_shared/nft-auction-eligibility.ts";
 import {auctionTerms,auctionNano,nextAuctionBid,AUCTION_RESERVE_NANO} from "../_shared/nft-auction-terms.ts";
 const origins=new Set(["https://ton-marketplace-cvj.pages.dev","https://freegment.com","https://www.freegment.com","http://localhost:5173"]);
 const raw=/^0:[0-9a-f]{64}$/;
@@ -63,7 +64,7 @@ Deno.serve(async(req:Request)=>{
    const ownership=body.action==="detail"&&rows.length===1?await list("v4_auction_ownership_history",{select:"kind,transaction_hash,occurred_at",auction_ref:"eq."+body.id,order:"occurred_at.desc,transaction_hash.asc",limit:"100"}):[];
    return out({success:true,transactions_enabled:false,items:rows.slice(0,24),has_more:rows.length>24,history,ownership});
   }
-  if(!["save-draft","my-bids","my-drafts","subscription","set-subscription","my-subscriptions","bid-preview"].includes(body.action))return out({success:false,error:"Unsupported action"},400);
+  if(!["save-draft","check-draft","my-bids","my-drafts","subscription","set-subscription","my-subscriptions","bid-preview"].includes(body.action))return out({success:false,error:"Unsupported action"},400);
   const identity=await db("rpc/get_current_ton_wallet_identity",{method:"POST",body:JSON.stringify({p_auth_user_id:actor.id})});
   const w=identity?.[0];
   if(!w||w.network!=="-239"||!raw.test(w.wallet_address??"")||!Number.isFinite(Date.parse(w.proof_expires_at))||Date.parse(w.proof_expires_at)<=Date.now()||body.wallet!==w.wallet_address)return out({success:false,error:"Verified wallet required"},403);
@@ -100,6 +101,13 @@ Deno.serve(async(req:Request)=>{
   const a=body.asset;
   if(!a||!raw.test(a.nft_address??"")||!raw.test(a.collection_address??"")||!["username","phone_number","gift"].includes(a.asset_type)||typeof a.title!=="string"||!a.title.trim()||a.title.length>255||typeof a.item_index!=="string"||!/^(0|[1-9][0-9]{0,77})$/.test(a.item_index)||BigInt(a.item_index)>=(1n<<256n)||typeof body.opening!=="string"||typeof body.buy_now!=="string")return out({success:false,error:"Invalid draft"},400);
   let terms;try{terms=auctionTerms(body.opening,body.buy_now)}catch{return out({success:false,error:"Invalid auction prices"},400)}
+  // Verify the actual NFT against the existing official collection policy and
+  // current getter before saving. Do not treat this readback as custody proof.
+  const allow=await list("telegram_nft_collection_allowlist",{select:"asset_type",collection_address:"eq."+a.collection_address,network:"eq.-239",enabled:"eq.true",asset_type:"eq."+a.asset_type,limit:"1"});
+  if(allow.length!==1||!await checkAuctionAsset(a,w.wallet_address))return out({success:false,error:"NFT ownership or collection not eligible"},409);
+  const existing=await list("v4_nft_auctions",{select:"id",network_global_id:"eq.-239",nft_address:"eq."+a.nft_address,state:"not.in.(settled,cancelled)",limit:"1"});
+  if(existing.length)return out({success:false,error:"NFT already in auction"},409);
+  if(body.action==="check-draft")return out({success:true,transactions_enabled:false,wallet:w.wallet_address,eligible:true,checked_at:Math.floor(Date.now()/1000),custody_verified:false});
   // Wallet identity is verified. Client-supplied NFT metadata remains untrusted
   // draft data and cannot be promoted, deployed or transferred here.
   const row={...terms,seller_wallet:w.wallet_address,nft_address:a.nft_address,collection_address:a.collection_address,item_index:a.item_index,asset_type:a.asset_type,title:a.title.trim(),updated_at:new Date().toISOString()};
