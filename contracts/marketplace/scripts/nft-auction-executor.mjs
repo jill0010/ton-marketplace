@@ -15,6 +15,12 @@ const hex=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^0+$/.test(x);
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const now=()=>Math.floor(Date.now()/1000);
 export const local={binary:"/opt/ton-lite-client/lite-client",config:"/opt/ton-lite-client/testnet-global.config.json"};
+// Acquire immutable history first and refresh the coherent current account
+// proofs before any admission. The existing process-local read-only verifier
+// cache is restricted to the pinned synthetic fixture; no send authority.
+export function executionProofOptions(p){
+ return p.fixtureOnly===true?{...local,chronologicalReadOnly:true}:local;
+}
 export function privateFile(p,max,uid=process.getuid()){
  check(isAbsolute(p??""),"Absolute private file required");
  const st=lstatSync(p);check(st.isFile()&&st.uid===uid&&(st.mode&0o077)===0&&st.size>0&&st.size<=max,"Invalid private file");
@@ -33,7 +39,8 @@ export function validateAuctionExecution(p,t=now()){
 }
 export function bindExecutionSnapshot(p,s,t=now()){
  validateAuctionExecution(p,t);
- check(s.networkGlobalId===-3&&s.auction===p.auction&&s.auctionId===p.auctionId&&s.nft===p.nft&&s.seller===p.seller&&s.codeHash===p.codeHash&&!s.quarantined&&t>=s.chainTime&&t-s.chainTime<=120,"Stale or mismatched authenticated snapshot");
+ check(s.networkGlobalId===-3&&s.auction===p.auction&&s.auctionId===p.auctionId&&s.nft===p.nft&&s.seller===p.seller&&s.codeHash===p.codeHash&&!s.quarantined,"Mismatched authenticated snapshot");
+ check(t>=s.chainTime&&t-s.chainTime<=120,"Stale authenticated snapshot");
  check(s.feeBps===0&&s.reserveNano==="200000000"&&s.bids.every(b=>BigInt(b.principalNano)<=BigInt(p.maxPrincipalNano))&&s.bids.length<=20,"Pilot amount or bid count exceeded");
  if(p.walletMode==="four-wallet-zero-fee")check(s.manager===p.manager&&s.treasury===p.treasury&&s.bids.every(b=>b.payer===p.buyerA||b.payer===p.buyerB),"Four-wallet fixture parties mismatch");
  return s;
@@ -123,7 +130,7 @@ export function selectClosingTask(p,s,tasks,stage){
 export async function executeAuctionOnce(p,dir,{checkOnly=true,refundScope,closingStage}={}){
  check(!(refundScope&&closingStage),"Conflicting execution scopes");
  validateAuctionExecution(p);
- return withLiveAuctionProof(p,local,async (proof,r)=>{
+ return withLiveAuctionProof(p,executionProofOptions(p),async (proof,r)=>{
   const s=bindExecutionSnapshot(p,r.snapshot);
   const candidate=refundScope?selectScopedRefund(p,s,r.plan.tasks,refundScope):closingStage?selectClosingTask(p,s,r.plan.tasks,closingStage):r.plan.tasks.find(t=>!attemptExists(dir,t.key));
   if(candidate&&attemptExists(dir,candidate.key))return {state:"reconcile",mayBroadcast:false};

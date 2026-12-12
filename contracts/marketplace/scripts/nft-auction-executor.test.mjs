@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {beginCell} from "@ton/core";
-import {validateAuctionExecution,executionTask,admitAuctionAttempt,attemptExists} from "./nft-auction-executor.mjs";
+import {validateAuctionExecution,executionTask,admitAuctionAttempt,attemptExists,executionProofOptions,local} from "./nft-auction-executor.mjs";
 const raw=c=>"0:"+c.repeat(64),hex=c=>c.repeat(64),now=1700000000;
 const p={networkGlobalId:-3,executionApproved:true,approvalVersion:1,auction:raw("a"),nft:raw("b"),seller:raw("c"),sponsor:raw("d"),auctionId:"123",codeHash:hex("e"),nftCodeHash:hex("f"),approvalExpiresAt:now+3600,feeBps:0,reserveNano:"200000000",costsNano:"0",maxPrincipalNano:"1000000000",validators:[hex("1"),hex("2"),hex("3")]};
 const s={...p,chainTime:now,anchor:hex("a"),state:2,paused:false,quarantined:false,leading:"2",endsAt:String(now),bids:[{id:"1",status:1,principalNano:"900000000"},{id:"2",status:0,principalNano:"1000000000"}]};
@@ -20,4 +20,16 @@ test("pilot approval and exact chain task binding",()=>{
 test("attempt is durable before sending and never auto-retried",()=>{
  const dir=mkdtempSync(join(tmpdir(),"auction-attempt-"));
  try{assert.equal(attemptExists(dir,task.key),false);const path=admitAuctionAttempt(dir,task,p,now);assert.equal(JSON.parse(readFileSync(path,"utf8")).state,"submission-unknown");assert.equal(attemptExists(dir,task.key),true);assert.equal(admitAuctionAttempt(dir,task,p,now),null)}finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test("fixture executor uses chronological history preparation without changing signer defaults",()=>{
+ assert.equal(executionProofOptions({...p,fixtureOnly:true}).chronologicalReadOnly,true);
+ assert.equal(executionProofOptions(p),local);
+ assert.equal(local.chronologicalReadOnly,undefined);
+});
+test("execution freshness still rejects old or future snapshots and wrong bindings",()=>{
+ assert.equal(executionTask(p,{...s,chainTime:now-120},task,now).bodyHash,task.bodyHash);
+ assert.throws(()=>executionTask(p,{...s,chainTime:now-121},task,now),/Stale authenticated snapshot/);
+ assert.throws(()=>executionTask(p,{...s,chainTime:now+1},task,now),/Stale authenticated snapshot/);
+ assert.throws(()=>executionTask(p,{...s,nft:raw("9")},task,now),/Mismatched authenticated snapshot/);
 });
