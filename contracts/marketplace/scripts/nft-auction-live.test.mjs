@@ -49,3 +49,13 @@ test("read-only history is authenticated oldest first without mutating NFT link 
  assert.throws(()=>prepareAuctionHistory(p,locators,{},()=>{}));
  assert.throws(()=>prepareAuctionHistory(p,[{account:raw("e"),masterchainSeqno:1}],local,()=>{}));
 });
+
+test("receipt and NFT history share chronological authentication before current head refresh",()=>{
+ const p={networkGlobalId:-3,fixtureOnly:true,nft:raw("d"),auction:raw("a"),buyerA:raw("b"),buyerB:raw("c"),seller:raw("e"),treasury:raw("f")},local={chronologicalReadOnly:true};
+ const nft=[9,8,7].map(masterchainSeqno=>({account:p.nft,masterchainSeqno}));
+ const dispatch={account:p.auction,masterchainSeqno:11},receipt={account:p.buyerA,masterchainSeqno:12,kind:0};
+ const seen=[];prepareAuctionHistory(p,nft,local,(l,a)=>{assert.equal(a,l.account);seen.push(l.masterchainSeqno);return {}},[dispatch,receipt]);
+ assert.deepEqual(seen,[7,8,9,11,12]);
+ assert.throws(()=>prepareAuctionHistory(p,nft,local,()=>{},[dispatch,{...receipt,account:raw("0")}]),/Unpinned receipt history/);
+ assert.throws(()=>prepareAuctionHistory(p,nft,local,()=>{},[receipt,dispatch]),/Unpinned receipt history/);
+});

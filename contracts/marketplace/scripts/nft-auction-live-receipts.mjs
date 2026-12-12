@@ -3,15 +3,15 @@
 // are required before persisting a receipt report.
 import {Address,Cell,beginCell,loadMessage} from "@ton/core";
 import {createHash} from "node:crypto";
-import {mkdtempSync,rmSync,openSync,writeFileSync,fsyncSync,closeSync,lstatSync,existsSync} from "node:fs";
+import {mkdtempSync,rmSync,openSync,writeFileSync,fsyncSync,closeSync,lstatSync,existsSync,readFileSync} from "node:fs";
 import {join} from "node:path";
 import {tmpdir} from "node:os";
 import {pathToFileURL} from "node:url";
-import {privateFile,local} from "./nft-auction-executor.mjs";
+import {privateFile,executionProofOptions} from "./nft-auction-executor.mjs";
 import {acquireAuctionTransactionLocator,withLiveAuctionProof} from "./nft-auction-live.mjs";
 import {createFixtureLocatorReader} from "./channel-testnet-fixture-locators.mjs";
 import {createFixtureRawReader} from "./channel-testnet-fixture-raw-reader.mjs";
-import {authenticateChannelTransaction} from "./channel-payment-proof.mjs";
+import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {messages} from "./v3-mainnet-buyer-payment-proof.mjs";
 import {verifyAuctionReceipts} from "./nft-auction-receipts.mjs";
 const check=(v,m)=>{if(!v)throw Error(m)};
@@ -53,7 +53,9 @@ async function run(p,kind,bidId){
   const list=await get("/api/v3/transactions",{account:p.auction,start_utime:Math.max(0,lock.admittedAt-30),end_utime:lock.admittedAt+1800,limit:20});
   const row=selectReceiptDispatch(list.transactions,p,lock);
   const dispatch=await acquireAuctionTransactionLocator(p.auction,row,get,fetcher,dir,"dispatch");
-  const d=authenticateChannelTransaction(dispatch,p.auction,local),dm=messages(d.transactionCell);
+  // Untrusted block bytes only locate outgoing messages. The dispatch and
+  // every recipient are independently authenticated below before reporting.
+  const d=getExactTransactionCellFromBlock(readFileSync(dispatch.blockFile),{account:p.auction,lt:dispatch.lt,hash:dispatch.hash,shardBlock:dispatch.shardBlock,networkGlobalId:-3}),dm=messages(d.transactionCell);
   check(dm.inbound&&loadMessage(dm.inbound.beginParse()).body.hash().toString("hex")===task.bodyHash&&dm.outbound.length>=1&&dm.outbound.length<=3,"Wrong dispatch body or output count");
   const receiptLocators=[];
   for(const c of dm.outbound){
@@ -68,7 +70,8 @@ async function run(p,kind,bidId){
    check(rows.length===1,"Recipient transaction absent or ambiguous");
    receiptLocators.push({...await acquireAuctionTransactionLocator(dest,rows[0],get,fetcher,dir,"receipt-"+leg),kind:leg});
   }
-  const report=await withLiveAuctionProof(p,local,(currentProof)=>verifyAuctionReceipts({policy:p,currentProof,local,kind,bidId,dispatch,receipts:receiptLocators,dispatchBodyHash:task.bodyHash}));
+  const local=executionProofOptions(p);
+  const report=await withLiveAuctionProof(p,local,(currentProof)=>verifyAuctionReceipts({policy:p,currentProof,local,kind,bidId,dispatch,receipts:receiptLocators,dispatchBodyHash:task.bodyHash}),{receiptHistory:[dispatch,...receiptLocators]});
   const st=lstatSync(state);check(st.isDirectory()&&st.uid===0&&(st.mode&0o077)===0,"Private receipt directory required");
   const path=join(state,"receipt-"+p.auctionId+"-"+kind+"-"+bidId+".json");
   if(!existsSync(path)){

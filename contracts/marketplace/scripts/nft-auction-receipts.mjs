@@ -3,9 +3,8 @@
 // again from native proof files. Dispatch != recipient receipt.
 import {Cell,beginCell,loadMessage} from "@ton/core";
 import {createHash} from "node:crypto";
-import {authenticateChannelTransaction} from "./channel-payment-proof.mjs";
 import {messages} from "./v3-mainnet-buyer-payment-proof.mjs";
-import {observeAuction} from "./nft-auction-observer.mjs";
+import {observeAuction,authenticatedAuctionHistory} from "./nft-auction-observer.mjs";
 import {prepareAuctionSettlementStatement} from "./nft-auction-integration.mjs";
 import {aggregateQuorum} from "./v3-independent-signing.mjs";
 const check=(v,m)=>{if(!v)throw Error(m)};
@@ -41,7 +40,7 @@ export function inspectAuctionPayout(cell,s,kind,id){
 }
 export function verifyAuctionReceipts({policy,currentProof,local,kind,bidId,dispatch,receipts,dispatchBodyHash,now=Math.floor(Date.now()/1000)}){
  const {snapshot:s}=observeAuction(policy,currentProof,local,now);
- const expected=expectedAuctionPayouts(s,kind,bidId),d=authenticateChannelTransaction(dispatch,s.auction,local);executed(d.transaction,true);
+ const expected=expectedAuctionPayouts(s,kind,bidId),d=authenticatedAuctionHistory(dispatch,s.auction,local);executed(d.transaction,true);
  const dm=messages(d.transactionCell);check(dm.inbound,"Missing dispatch input");
  const input=loadMessage(dm.inbound.beginParse()),b=input.body.beginParse();
  check(input.info.type==="internal"&&!input.info.bounced&&input.info.dest.toRawString()===s.auction,"Wrong dispatch input");
@@ -53,7 +52,7 @@ export function verifyAuctionReceipts({policy,currentProof,local,kind,bidId,disp
  for(const cell of dm.outbound){
   const p=inspectAuctionPayout(cell,s,kind,bidId);check(!seen.has(p.kind),"Duplicate payout leg");seen.add(p.kind);
   const locators=receipts.filter(r=>r.kind===p.kind);check(locators.length===1,"Missing exact recipient proof");
-  const r=authenticateChannelTransaction(locators[0],p.destination,local);executed(r.transaction);
+  const r=authenticatedAuctionHistory(locators[0],p.destination,local);executed(r.transaction);
   const m=messages(r.transactionCell);
   check(r.transaction.now>=d.transaction.now&&r.transaction.now<=s.chainTime&&m.inbound&&hash(m.inbound)===p.messageHash&&r.transaction.description.creditPhase?.credit?.coins===BigInt(p.amountNano),"Recipient credit not proven");
   result.push({...p,transactionHash:hash(r.transactionCell),masterchainBlock:r.masterchainBlock});

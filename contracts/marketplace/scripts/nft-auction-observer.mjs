@@ -103,20 +103,25 @@ export function bindNftHistoryTransaction(result,pin){
 // Process-local, exact immutable historical transaction results. Only the
 // authenticated verifier populates this cache; never read it from disk or RPC.
 const historicalAuctionCache=new WeakMap();
-export function prepareAuctionHistory(policy,locators,local,authenticate=authenticateChannelTransaction){
+export function prepareAuctionHistory(policy,locators,local,authenticate=authenticateChannelTransaction,receiptHistory=[]){
  check(policy?.networkGlobalId===-3&&policy.fixtureOnly===true&&local.chronologicalReadOnly===true&&Array.isArray(locators)&&locators.length>0&&locators.length<=MAX_NFT_HISTORY+1,"Invalid read-only history");
- const ordered=[...locators].sort((a,b)=>a.masterchainSeqno-b.masterchainSeqno);
+ check(Array.isArray(receiptHistory)&&receiptHistory.length<=4,"Invalid receipt history bound");
+ if(receiptHistory.length){
+  check(receiptHistory.length>=2&&receiptHistory[0].account===policy.auction&&receiptHistory.slice(1).every(x=>[policy.buyerA,policy.buyerB,policy.seller,policy.treasury].includes(x.account)&&isRaw(x.account)),"Unpinned receipt history");
+ }
+ check(locators.every(x=>x.account===policy.nft),"Unpinned NFT history");
+ const ordered=[...locators,...receiptHistory].sort((a,b)=>a.masterchainSeqno-b.masterchainSeqno);
  for(const locator of ordered){
-  check(locator.account===policy.nft&&Number.isSafeInteger(locator.masterchainSeqno)&&locator.masterchainSeqno>0,"Invalid historical locator");
+  check(Number.isSafeInteger(locator.masterchainSeqno)&&locator.masterchainSeqno>0,"Invalid historical locator");
   // The optional verifier is used only in tests; never cache injected results.
-  const result=authenticate(locator,policy.nft,local);
+  const result=authenticate(locator,locator.account,local);
   if(authenticate===authenticateChannelTransaction){
    const identity=JSON.stringify(locator),fileHash=createHash("sha256").update(read(locator.blockFile,32*1024*1024)).digest("hex");
    historicalAuctionCache.set(locator,{local,identity,fileHash,result});
   }
  }
 }
-function authenticatedAuctionHistory(locator,account,local){
+export function authenticatedAuctionHistory(locator,account,local){
  const cached=local.chronologicalReadOnly===true?historicalAuctionCache.get(locator):undefined;
  if(cached&&cached.local===local&&locator.account===account&&cached.identity===JSON.stringify(locator)&&cached.fileHash===createHash("sha256").update(read(locator.blockFile,32*1024*1024)).digest("hex"))return cached.result;
  return authenticateChannelTransaction(locator,account,local);

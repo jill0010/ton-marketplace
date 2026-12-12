@@ -49,8 +49,9 @@ export async function acquireAuctionTransactionLocator(address,row,get,fetcher,d
  const m=/^\(-1,8000000000000000,(\d+)\):([A-F0-9]{64}):([A-F0-9]{64})$/.exec(mc);check(m,"Bad MC locator");
  return {account:address,lt:pin.lastTransactionLt,hash:pin.lastTransactionHash,shardBlock,masterchainSeqno:Number(m[1]),masterchainRootHash:m[2].toLowerCase(),masterchainFileHash:m[3].toLowerCase(),blockFile:save(dir,label+".boc",await fetchHistoricalTestnetBlock({blockId:shardBlock,fetcher}))};
 }
-export async function withLiveAuctionProof(policy,local,consume){
+export async function withLiveAuctionProof(policy,local,consume,{receiptHistory=[]}={}){
  check(policy?.networkGlobalId===-3&&RAW.test(policy.auction??"")&&RAW.test(policy.nft??"")&&policy.auction!==policy.nft,"Pinned Testnet auction required");
+ check(Array.isArray(receiptHistory)&&(receiptHistory.length===0||(policy.fixtureOnly===true&&local.chronologicalReadOnly===true)),"Receipt history requires private chronological verification");
  const dir=mkdtempSync(join(tmpdir(),"freegment-auction-"));
  try{
   // The raw reader memoizes get_masterchain_info_ext and exact block bytes,
@@ -85,9 +86,10 @@ export async function withLiveAuctionProof(policy,local,consume){
   // Read-only business cycle: authenticate immutable historical transactions
   // oldest first, before refreshing the moving head. Never accept a changed
   // NFT history or skip any current account proof.
+  check(receiptHistory.length===0||transfer,"Receipt verification requires NFT history");
   if(local.chronologicalReadOnly===true&&transfer){
-   process.stderr.write("AUCTION historical proof preparation: "+(history.length+1)+" transactions\n");
-   prepareAuctionHistory(policy,[...history,transfer],local);
+   process.stderr.write("AUCTION historical proof preparation: "+(history.length+1+receiptHistory.length)+" transactions\n");
+   prepareAuctionHistory(policy,[...history,transfer],local,undefined,receiptHistory);
    process.stderr.write("AUCTION refreshing current account proofs\n");
    const fresh=createFixtureRawReader().fetcher;
    a=await fetchCurrentTestnetVaultProof({account:policy.auction,minMasterchainSeqno,fetcher:fresh});
