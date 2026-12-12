@@ -1,0 +1,76 @@
+name: NFT auction isolated API integration
+on:
+  push:
+    branches: [feature/v4-nft-auction]
+    paths:
+      - '.github/workflows/nft-auction-api-integration.yml'
+      - 'contracts/marketplace/scripts/nft-auction-api-smoke.mjs'
+      - 'supabase/operations/v4-nft-auctions*.sql'
+      - 'supabase/functions/v4-nft-auctions/**'
+      - 'supabase/functions/_shared/nft-auction-*.ts'
+      - 'supabase/functions/nft-wallet-assets/shared/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  local-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AUCTION_CI_DIR: /tmp/freegment-auction-api-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start disposable local Supabase
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$AUCTION_CI_DIR"
+          cd "$AUCTION_CI_DIR"
+          supabase init
+          sed -i 's/^enable_anonymous_sign_ins = false$/enable_anonymous_sign_ins = true/' supabase/config.toml
+          grep -q '^enable_anonymous_sign_ins = true$' supabase/config.toml
+          mkdir -p supabase/functions
+          cp -a "$GITHUB_WORKSPACE/supabase/functions/v4-nft-auctions" supabase/functions/
+          cp -a "$GITHUB_WORKSPACE/supabase/functions/_shared" supabase/functions/
+          mkdir -p supabase/functions/nft-wallet-assets
+          cp -a "$GITHUB_WORKSPACE/supabase/functions/nft-wallet-assets/shared" supabase/functions/nft-wallet-assets/
+          printf '\n[functions.v4-nft-auctions]\nverify_jwt = false\n' >> supabase/config.toml
+          supabase start -x edge-runtime
+          umask 077
+          supabase status -o json > "$AUCTION_CI_DIR/status.json"
+      - name: Apply isolated schema and real wallet identity migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$(node -p 'JSON.parse(require("fs").readFileSync(process.env.AUCTION_CI_DIR+"/status.json")).DB_URL')"
+          [[ "$db" =~ ^postgresql://[^@]+@(127\.0\.0\.1|localhost):54322/postgres$ ]]
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261103152324_add_canonical_ton_wallet_identity.sql
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261103152830_return_wallet_proof_expiry_in_identity_lookup.sql
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20261207030530_persist_verified_ton_wallet_identity.sql
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/operations/v4-telegram-login.sql
+          bash contracts/marketplace/scripts/nft-auction-schema-bundle.sh > "$AUCTION_CI_DIR/auction.sql"
+          psql "$db" -v ON_ERROR_STOP=1 -f "$AUCTION_CI_DIR/auction.sql"
+          psql "$db" -v ON_ERROR_STOP=1 -c "notify pgrst, 'reload schema';"
+      - name: Exercise real Auth, REST, and Edge Function
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$AUCTION_CI_DIR"
+          supabase functions serve v4-nft-auctions --no-verify-jwt > "$AUCTION_CI_DIR/edge.log" 2>&1 &
+          worker=$!
+          trap 'kill "$worker" 2>/dev/null || true' EXIT
+          node "$GITHUB_WORKSPACE/contracts/marketplace/scripts/nft-auction-api-smoke.mjs" "$AUCTION_CI_DIR/status.json"
+      - name: Remove disposable local services
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "$AUCTION_CI_DIR/supabase" ]; then
+            cd "$AUCTION_CI_DIR"
+            supabase stop --no-backup
+          fi
