@@ -1,6 +1,5 @@
 // Manual, isolated, synthetic Testnet only; no automatic executor release.
-import {Cell} from "@ton/core";
-import {FIXTURE,testnetBuyNowRequest} from "../../../src/lib/nftAuctionWallet.ts";
+import {Address,beginCell,Cell} from "@ton/core";
 import {lstatSync,existsSync,openSync,writeFileSync,fsyncSync,closeSync} from "node:fs";
 import {join} from "node:path";
 import {spawnSync} from "node:child_process";
@@ -45,6 +44,13 @@ export function manualBiddingStep(p,s,action,t=Math.floor(Date.now()/1000)){
  check(s.state===2&&!s.paused&&s.leading==="1"&&s.bids.length===1&&b.id==="1"&&b.status===0&&b.payer===p.buyerA&&b.principalNano==="500000000"&&b.reserveNano==="200000000"&&s.lockedNano==="700000000"&&BigInt(s.endsAt)>BigInt(t+300),"First bid not confirmed or deadline too close");
  return {action,kind:3,actor:p.buyerB,amountNano:"800000000",principalNano:"600000000",bidId:"2"};
 }
+// Server-side transport uses the isolated contract workspace's own @ton/core.
+// Browser parity is checked byte-for-byte in CI; no root frontend npm required.
+export function pilotBrowserBuyNowRequest(p,now){
+ check(p?.networkGlobalId===-3&&p.fixtureOnly===true&&p.executionApproved===false&&p.auctionId==="46723074754526273"&&p.auction==="0:3941a8d963018e25bcc29dc5b0ad161033a5bc27eb7c4ae5d0426df78e9c3ac6"&&p.buyerA==="0:d011ec08afaf6619cabab8322502d89bc56dfb826eeb25f296aeeee8e3f8523d"&&Number.isSafeInteger(now)&&now>0,"Browser fixture mismatch");
+ const body=beginCell().storeUint(0x41554302,32).storeUint(3n,64).storeCoins(1000000000n).storeBit(true).endCell();
+ return {network:"-3",from:p.buyerA,validUntil:now+180,messages:[{address:Address.parseRaw(p.auction).toString({testOnly:true,bounceable:true}),amount:"1200000000",payload:body.toBoc().toString("base64")}]};
+}
 async function main(){
  check(process.getuid()===0&&process.cwd()==="/opt/freegment-nft-auction/contracts/marketplace","Isolated root operator required");
  const p=JSON.parse(privateFile(join(base,"policy.json"),1048576));
@@ -59,7 +65,7 @@ async function main(){
  const step=manualBiddingStep(p,s,action),lock=join(journal,"manual-"+p.auctionId+"-"+action+".json"),st=lstatSync(journal);
  check(st.isDirectory()&&st.uid===0&&(st.mode&0o077)===0&&!existsSync(lock),"Previous attempt; reconcile only");
  const w=await account(step.actor);check(w.state==="active"&&BigInt(w.balanceNano)>BigInt(step.amountNano)+50000000n,"Testnet wallet not ready");
- let request;if(browser){check(p.auctionId===FIXTURE.auctionId&&p.auction===FIXTURE.auction&&p.buyerA===FIXTURE.buyer,"Browser fixture mismatch");request=testnetBuyNowRequest(Math.floor(Date.now()/1000));}
+ let request;if(browser)request=pilotBrowserBuyNowRequest(p,Math.floor(Date.now()/1000));
  const f=openSync(lock,"wx",0o600);
  try{writeFileSync(f,JSON.stringify({networkGlobalId:-3,auctionId:p.auctionId,auction:p.auction,...step,submittedOrUnknown:true,mayRetry:false}));fsyncSync(f)}finally{closeSync(f)}
  const dir=openSync(journal,"r");try{fsyncSync(dir)}finally{closeSync(dir)}
