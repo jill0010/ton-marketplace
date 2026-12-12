@@ -111,3 +111,6 @@ CI 48913592993 succeeded. Admin can now inspect private Testnet mirror and queue
 
 ## Integrated isolated deployment candidate
 Run 48914823939 succeeded. See V4_NFT_AUCTION_DEPLOYMENT_2026-12-12.md. Atomic schema bundle, explicit Edge auth config and one read-only VPS cycle with disabled staging units. No live deployment or transfer. New CI pending.
+
+## Read-only business service timeout correction
+CI 48916532862 passed. VPS units staged successfully; first service run timed out after 600s with one authenticated current MC anchor (103727547), no signing, timer disabled. Existing verifier cache can only extend forward; descending historical anchors may each redo long checkpoint proof. Read-only business cycle now authenticates historical transactions in ascending MC order, caches exact verified historical results only in the same process, refreshes both current accounts at a coherent head, requires unchanged NFT transaction hash/LT, and checks freshness before candidate/sync/review updates. Original proof checks and signer paths unchanged. Timeout ceiling 1800s, not a promised runtime. CI and live retry pending; actual LiteServer delay not independently measured. No production or payment changes.

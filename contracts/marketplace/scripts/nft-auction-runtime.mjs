@@ -11,8 +11,9 @@ export async function runPilotCycle(p,env=process.env,{observe=withLiveAuctionPr
  check(p?.networkGlobalId===-3&&p.fixtureOnly===true&&p.executionApproved===false&&p.approvalExpiresAt===0,"Disabled synthetic Testnet policy required");
  check(env.V4_AUCTION_PILOT_REVIEW_ENABLED!=="true"||env.V4_AUCTION_TESTNET_PROJECTION_ENABLED==="true","Review requires private projection");
  if(env.V4_AUCTION_TESTNET_PROJECTION_ENABLED==="true")check(/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(env.SUPABASE_URL??"")&&env.SUPABASE_URL===env.V4_AUCTION_ISOLATED_SUPABASE_URL&&env.SUPABASE_URL!=="https://qmvvlkierfiogituccbo.supabase.co","Explicit non-production Supabase project required");
- return observe(p,local,async(proof,r)=>{
+ return observe(p,{...local,chronologicalReadOnly:true},async(proof,r)=>{
   check(r.mayBroadcast===false&&r.plan?.mayBroadcast===false&&r.snapshot?.networkGlobalId===-3,"Invalid observation");
+  if(!Number.isSafeInteger(r.snapshot.chainTime)||Math.floor(Date.now()/1000)-r.snapshot.chainTime>120||r.snapshot.chainTime>Math.floor(Date.now()/1000))throw Error("Observation expired before business update");
   let created=0;
   for(const task of r.plan.tasks){check(task.mayBroadcast===false,"Unexpected task authority");if(persist("/var/lib/freegment-nft-auction/candidates",task))created++}
   const s=await sync(p,r.snapshot,env);
@@ -22,5 +23,5 @@ export async function runPilotCycle(p,env=process.env,{observe=withLiveAuctionPr
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const [file,...extra]=process.argv.slice(2);check(file==="/etc/freegment-nft-auction/pilot-draft/policy.json"&&extra.length===0,"Only existing disabled pilot accepted");
- try{const p=JSON.parse(privateFile(file,1048576));console.log(JSON.stringify(await runPilotCycle(p)))}catch{console.error("Auction pilot cycle failed; no signing or transaction performed");process.exitCode=1}
+ try{const p=JSON.parse(privateFile(file,1048576));console.log(JSON.stringify(await runPilotCycle(p)))}catch(e){console.error("Auction pilot cycle failed; no signing or transaction performed: "+(e instanceof Error?e.message.slice(0,400):"unknown error"));process.exitCode=1}
 }

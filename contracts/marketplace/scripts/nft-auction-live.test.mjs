@@ -39,3 +39,13 @@ test("offline quorum body matches contract ABI; invalid packet fails",()=>{
 });
 import {Cell} from "@ton/core";
 const CellFrom=s=>Cell.fromBase64(s);
+
+import {prepareAuctionHistory} from "./nft-auction-observer.mjs";
+test("read-only history is authenticated oldest first without mutating NFT link order",()=>{
+ const p={networkGlobalId:-3,fixtureOnly:true,nft:raw("d")},local={chronologicalReadOnly:true};
+ const locators=[9,8,7].map(masterchainSeqno=>({account:p.nft,masterchainSeqno}));
+ const seen=[];prepareAuctionHistory(p,locators,local,(l,a)=>{assert.equal(a,p.nft);seen.push(l.masterchainSeqno);return {}});
+ assert.deepEqual(seen,[7,8,9]);assert.deepEqual(locators.map(l=>l.masterchainSeqno),[9,8,7]);
+ assert.throws(()=>prepareAuctionHistory(p,locators,{},()=>{}));
+ assert.throws(()=>prepareAuctionHistory(p,[{account:raw("e"),masterchainSeqno:1}],local,()=>{}));
+});

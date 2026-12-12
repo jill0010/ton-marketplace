@@ -11,6 +11,7 @@ import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {createFixtureRawReader} from "./channel-testnet-fixture-raw-reader.mjs";
 import {createFixtureLocatorReader} from "./channel-testnet-fixture-locators.mjs";
 import {observeAuction,persistAuctionCandidate,decodeAuctionStorage,failedNftHistoryHop,bindNftHistoryTransaction,MAX_NFT_HISTORY} from "./nft-auction-observer.mjs";
+import {prepareAuctionHistory} from "./nft-auction-observer.mjs";
 import {getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 const check=(v,m)=>{if(!v)throw Error(m)};
 const RAW=/^0:[a-f0-9]{64}$/;
@@ -56,11 +57,11 @@ export async function withLiveAuctionProof(policy,local,consume){
   // so the second account is fetched at the same head, not a new moving head.
   const {fetcher}=createFixtureRawReader(),{get}=createFixtureLocatorReader();
   const minMasterchainSeqno=policy.minMasterchainSeqno??1;
-  const a=await fetchCurrentTestnetVaultProof({account:policy.auction,minMasterchainSeqno,fetcher});
-  const n=await fetchCurrentTestnetVaultProof({account:policy.nft,minMasterchainSeqno,fetcher});
+  let a=await fetchCurrentTestnetVaultProof({account:policy.auction,minMasterchainSeqno,fetcher});
+  let n=await fetchCurrentTestnetVaultProof({account:policy.nft,minMasterchainSeqno,fetcher});
   check(a.masterchainBlock===n.masterchainBlock&&a.masterchainBytes.equals(n.masterchainBytes),"Accounts at differing heads");
   const account=(x,label)=>({...extractAuctionAccountLocator(x.accountProofBytes,x.account),shardBlock:x.shardBlock,accountBocFile:save(dir,label+"-account.boc",x.accountStateBytes),accountProofFile:save(dir,label+"-proof.boc",x.accountProofBytes)});
-  const auction=account(a,"auction"),nft=account(n,"nft");
+  let auction=account(a,"auction"),nft=account(n,"nft");
   // Untrusted state only selects what evidence to fetch, never authorizes it.
   const as=Cell.fromBoc(a.accountStateBytes)[0].beginParse();check(as.loadBit(),"Absent auction");
   const ac=loadAccount(as);check(ac.storage.state.type==="active"&&ac.storage.state.state.data,"Missing auction data");
@@ -80,6 +81,21 @@ export async function withLiveAuctionProof(policy,local,consume){
     pin=failedNftHistoryHop(tx,pin);history.push(locator);
    }
    check(transfer,"No historical NFT transfer candidate");
+  }
+  // Read-only business cycle: authenticate immutable historical transactions
+  // oldest first, before refreshing the moving head. Never accept a changed
+  // NFT history or skip any current account proof.
+  if(local.chronologicalReadOnly===true&&transfer){
+   process.stderr.write("AUCTION historical proof preparation: "+(history.length+1)+" transactions\n");
+   prepareAuctionHistory(policy,[...history,transfer],local);
+   process.stderr.write("AUCTION refreshing current account proofs\n");
+   const fresh=createFixtureRawReader().fetcher;
+   a=await fetchCurrentTestnetVaultProof({account:policy.auction,minMasterchainSeqno,fetcher:fresh});
+   n=await fetchCurrentTestnetVaultProof({account:policy.nft,minMasterchainSeqno,fetcher:fresh});
+   check(a.masterchainBlock===n.masterchainBlock&&a.masterchainBytes.equals(n.masterchainBytes),"Refreshed accounts at differing heads");
+   const next=account(n,"nft-fresh");
+   check(next.lastTransactionHash===nft.lastTransactionHash&&next.lastTransactionLt===nft.lastTransactionLt,"NFT history changed during observation; retry read-only cycle");
+   auction=account(a,"auction-fresh");nft=next;
   }
   const proof={networkGlobalId:-3,masterchainBlock:a.masterchainBlock,masterchainBlockFile:save(dir,"mc.boc",a.masterchainBytes),auction,nft:{account:nft,transfer,history}};
   return await consume(proof,observeAuction(policy,proof,local));

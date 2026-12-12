@@ -10,7 +10,7 @@ Environment=V4_AUCTION_TESTNET_PROJECTION_ENABLED=false
 Environment=V4_AUCTION_PILOT_REVIEW_ENABLED=false
 EnvironmentFile=-/etc/freegment-nft-auction/read-only.env
 ExecStart=/opt/ton-node24/bin/node scripts/nft-auction-runtime.mjs /etc/freegment-nft-auction/pilot-draft/policy.json
-TimeoutStartSec=600
+TimeoutStartSec=1800
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true

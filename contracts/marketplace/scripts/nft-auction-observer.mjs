@@ -100,6 +100,27 @@ export function bindNftHistoryTransaction(result,pin){
  check(hex(result.transactionCell)===pin.lastTransactionHash&&String(tx.lt)===pin.lastTransactionLt&&Buffer.isBuffer(tx.stateUpdate?.newHash)&&tx.stateUpdate.newHash.toString("hex")===pin.postStateHash,"NFT transaction or state-history link mismatch");
  return tx;
 }
+// Process-local, exact immutable historical transaction results. Only the
+// authenticated verifier populates this cache; never read it from disk or RPC.
+const historicalAuctionCache=new WeakMap();
+export function prepareAuctionHistory(policy,locators,local,authenticate=authenticateChannelTransaction){
+ check(policy?.networkGlobalId===-3&&policy.fixtureOnly===true&&local.chronologicalReadOnly===true&&Array.isArray(locators)&&locators.length>0&&locators.length<=MAX_NFT_HISTORY+1,"Invalid read-only history");
+ const ordered=[...locators].sort((a,b)=>a.masterchainSeqno-b.masterchainSeqno);
+ for(const locator of ordered){
+  check(locator.account===policy.nft&&Number.isSafeInteger(locator.masterchainSeqno)&&locator.masterchainSeqno>0,"Invalid historical locator");
+  // The optional verifier is used only in tests; never cache injected results.
+  const result=authenticate(locator,policy.nft,local);
+  if(authenticate===authenticateChannelTransaction){
+   const identity=JSON.stringify(locator),fileHash=createHash("sha256").update(read(locator.blockFile,32*1024*1024)).digest("hex");
+   historicalAuctionCache.set(locator,{local,identity,fileHash,result});
+  }
+ }
+}
+function authenticatedAuctionHistory(locator,account,local){
+ const cached=local.chronologicalReadOnly===true?historicalAuctionCache.get(locator):undefined;
+ if(cached&&cached.local===local&&locator.account===account&&cached.identity===JSON.stringify(locator)&&cached.fileHash===createHash("sha256").update(read(locator.blockFile,32*1024*1024)).digest("hex"))return cached.result;
+ return authenticateChannelTransaction(locator,account,local);
+}
 function authenticateNftOwner(head,policy,s,proof,local){
  const codeHash=policy.nftCodeHash,a=authenticateAccount(head,proof.account,policy.nft,codeHash);
  if(s.state===0&&policy.fixtureOnly===true)return verifyFixtureOwner(policy,a,s.seller);
@@ -112,10 +133,10 @@ function authenticateNftOwner(head,policy,s,proof,local){
  check(history.length===0||policy.fixtureOnly===true,"Historical ownership path is fixture-only");
  let pin={lastTransactionHash:a.lastHash,lastTransactionLt:a.lastLt,postStateHash:hex(a.root)};
  for(const locator of history){
-  const skipped=authenticateChannelTransaction(locator,policy.nft,local);
+  const skipped=authenticatedAuctionHistory(locator,policy.nft,local);
   pin=failedNftHistoryHop(bindNftHistoryTransaction(skipped,pin),pin);
  }
- const tx=authenticateChannelTransaction(proof.transfer,policy.nft,local);
+ const tx=authenticatedAuctionHistory(proof.transfer,policy.nft,local);
  bindNftHistoryTransaction(tx,pin);
  verifyNftTransferExecution(tx.transaction,hex(tx.transactionCell));
  const input=messages(tx.transactionCell).inbound;check(input,"Missing NFT transfer");
