@@ -43,3 +43,32 @@ jobs:
       - run: acton script scripts/nft-auction-manual-bid.tolk
       - run: acton script scripts/nft-auction-submit.tolk
       - run: acton test --backtrace full
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: auction_ci_only
+          POSTGRES_DB: auction_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d auction_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: auction_ci_only
+      PGDATABASE: auction_ci
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          psql -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role bypassrls;"
+          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-broadcast.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-test.sql

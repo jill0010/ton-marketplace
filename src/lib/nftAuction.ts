@@ -13,3 +13,7 @@ export type AuctionSettings={revision:number;fee_bps:number;step_bps:number;mini
 export type PublicBid={bid_id:string;principal_nano:string;state:string;accepted_at:number}
 export const auctionKinds=["all","username","phone_number","gift"] as const
 export function auctionKindLabel(kind:string,t:(en:string,zh:string)=>string){const labels:Record<string,string>={all:t("All","全部"),username:t("Usernames","用户名"),phone_number:t("Numbers","号码"),gift:t("Gifts","礼物")};return labels[kind]??kind}
+
+export type AuctionOwnership={kind:"custody"|"delivery"|"return";transaction_hash:string;occurred_at:number}
+export type AuctionSubscription={auction_ref:string;created_at:string;v4_nft_auctions:Pick<AuctionRow,"id"|"title"|"asset_type"|"state"|"highest_nano"|"opening_nano"|"ends_at"|"observed_at">}
+export type AuctionPreview={auction_ref:string;kind:"bid"|"buy";principal_nano:string;reserve_nano:string;total_nano:string;observed_at:number;expires_at:number;preview_only:true}

@@ -73,7 +73,7 @@ create table public.v4_auction_business_settings(
  id integer primary key check(id=1),revision integer not null default 0,
  fee_bps integer not null default 0 check(fee_bps between 0 and 500),
  step_bps integer not null default 500 check(step_bps between 1 and 10000),
- minimum_step_nano text not null default '10000000' check(minimum_step_nano ~ '^[1-9][0-9]{0,18}
+ minimum_step_nano text not null default '10000000' check(minimum_step_nano ~ '^[1-9][0-9]{0,18}$'
  and minimum_step_nano::numeric<=1000000000000000000),
  duration_seconds integer not null default 604800 check(duration_seconds between 3600 and 2592000),
  extension_seconds integer not null default 3600 check(extension_seconds between 60 and 86400),
@@ -89,18 +89,18 @@ revoke all on public.v4_auction_business_settings,public.v4_auction_business_aud
 grant select,insert,update on public.v4_auction_business_settings to service_role;
 grant select,insert on public.v4_auction_business_audit,public.v4_auction_operations_audit to service_role;
 create function public.v4_auction_save_business(p_actor uuid,p_revision integer,p_reason text,p_settings jsonb)
-returns integer language plpgsql security invoker set search_path='' as $
+returns integer language plpgsql security invoker set search_path='' as $$
 declare r public.v4_auction_business_settings;
 begin
  if p_actor is null or p_reason is null or length(trim(p_reason)) not between 5 and 500 or jsonb_typeof(p_settings) is distinct from 'object' then raise exception 'invalid settings';end if;
- if jsonb_typeof(p_settings->'drafts_enabled') is distinct from 'boolean' or jsonb_typeof(p_settings->'minimum_step_nano') is distinct from 'string' or exists(select 1 from unnest(array['fee_bps','step_bps','duration_seconds','extension_seconds']) k where jsonb_typeof(p_settings->k) is distinct from 'number' or (p_settings->>k) !~ '^[0-9]+
+ if jsonb_typeof(p_settings->'drafts_enabled') is distinct from 'boolean' or jsonb_typeof(p_settings->'minimum_step_nano') is distinct from 'string' or exists(select 1 from unnest(array['fee_bps','step_bps','duration_seconds','extension_seconds']) k where jsonb_typeof(p_settings->k) is distinct from 'number' or (p_settings->>k) !~ '^[0-9]+$'
 ) then raise exception 'invalid parameter types';end if;
  update public.v4_auction_business_settings set fee_bps=(p_settings->>'fee_bps')::integer,step_bps=(p_settings->>'step_bps')::integer,minimum_step_nano=p_settings->>'minimum_step_nano',duration_seconds=(p_settings->>'duration_seconds')::integer,extension_seconds=(p_settings->>'extension_seconds')::integer,drafts_enabled=(p_settings->>'drafts_enabled')::boolean,revision=revision+1 where id=1 and revision=p_revision returning * into r;
  if not found then raise exception 'revision conflict';end if;
  insert into public.v4_auction_business_audit(revision,actor,reason,settings) values(r.revision,p_actor,trim(p_reason),to_jsonb(r));return r.revision;
-end $;
+end $$;
 create function public.v4_auction_record_operation(p_actor uuid,p_id uuid,p_revision integer,p_action text,p_reason text)
-returns integer language plpgsql security invoker set search_path='' as $
+returns integer language plpgsql security invoker set search_path='' as $$
 declare r public.v4_nft_auctions;
 begin
  if p_actor is null or p_action is null or p_action not in ('hold','restore','review') or p_reason is null or length(trim(p_reason)) not between 5 and 500 then raise exception 'invalid operation';end if;
@@ -108,7 +108,41 @@ begin
  where id=p_id and operations_revision=p_revision and (p_action<>'restore' or (operations_hold and state not in ('quarantined','cancelled'))) returning * into r;
  if not found then raise exception 'revision conflict or unsafe restore';end if;
  insert into public.v4_auction_operations_audit(auction_ref,revision,actor,action,reason) values(r.id,r.operations_revision,p_actor,p_action,trim(p_reason));return r.operations_revision;
-end $;
+end $$;
 revoke all on function public.v4_auction_save_business(uuid,integer,text,jsonb),public.v4_auction_record_operation(uuid,uuid,integer,text,text) from public,anon,authenticated;
 grant execute on function public.v4_auction_save_business(uuid,integer,text,jsonb),public.v4_auction_record_operation(uuid,uuid,integer,text,text) to service_role;
+
+create table public.v4_auction_ownership_history(
+ auction_ref uuid not null references public.v4_nft_auctions(id),
+ transaction_hash text not null check(transaction_hash ~ '^[a-f0-9]{64}$' and transaction_hash<>repeat('0',64)),
+ evidence_hash text not null check(evidence_hash ~ '^[a-f0-9]{64}$' and evidence_hash<>repeat('0',64)),
+ kind text not null check(kind in ('custody','delivery','return')),
+ occurred_at bigint not null check(occurred_at between 1 and 4102444800),
+ primary key(auction_ref,transaction_hash)
+);
+create table public.v4_auction_subscriptions(
+ auction_ref uuid not null references public.v4_nft_auctions(id),
+ wallet text not null check(wallet ~ '^0:[a-f0-9]{64}$'),
+ created_at timestamptz not null default now(),
+ primary key(wallet,auction_ref)
+);
+alter table public.v4_auction_ownership_history enable row level security;
+alter table public.v4_auction_subscriptions enable row level security;
+revoke all on public.v4_auction_ownership_history,public.v4_auction_subscriptions from public,anon,authenticated;
+grant select,insert on public.v4_auction_ownership_history to service_role;
+grant select,insert,delete on public.v4_auction_subscriptions to service_role;
+create function public.v4_auction_set_subscription(p_wallet text,p_id uuid,p_enabled boolean)
+returns boolean language plpgsql security invoker set search_path='' as $$
+begin
+ if p_wallet is null or p_wallet !~ '^0:[a-f0-9]{64}$' or p_id is null or p_enabled is null then raise exception 'invalid subscription';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_wallet,0));
+ if not p_enabled then
+ delete from public.v4_auction_subscriptions where wallet=p_wallet and auction_ref=p_id;return false;
+ end if;
+ if not exists(select 1 from public.v4_nft_auctions where id=p_id and network_global_id=-239 and public_visible and not operations_hold and state in ('waiting_bid','active')) then raise exception 'auction unavailable';end if;
+ if not exists(select 1 from public.v4_auction_subscriptions where wallet=p_wallet and auction_ref=p_id) and (select count(*) from public.v4_auction_subscriptions where wallet=p_wallet)>=100 then raise exception 'subscription limit';end if;
+ insert into public.v4_auction_subscriptions(wallet,auction_ref) values(p_wallet,p_id) on conflict do nothing;return true;
+end $$;
+revoke all on function public.v4_auction_set_subscription(text,uuid,boolean) from public,anon,authenticated;
+grant execute on function public.v4_auction_set_subscription(text,uuid,boolean) to service_role;
 commit;
