@@ -1,6 +1,6 @@
 begin;
 insert into public.v4_telegram_identities(session_id,actor,telegram_id,subject,expires_at) values('20000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000002','123','synthetic',now()+interval '1 hour');
-insert into public.v4_nft_auctions(id,network_global_id,auction_address,auction_id,nft_address,seller_wallet,asset_type,title,opening_nano,minimum_step_nano,state,observed_at,evidence_hash,public_visible) values ('10000000-0000-0000-0000-000000000001',-239,'0:'||repeat('1',64),'1','0:'||repeat('2',64),'0:'||repeat('3',64),'username','synthetic','1000000000','10000000','waiting_bid',extract(epoch from now())::bigint,repeat('a',64),true);
+insert into public.v4_nft_auctions(id,network_global_id,auction_address,auction_id,nft_address,seller_wallet,asset_type,title,opening_nano,minimum_step_nano,state,observed_at,evidence_hash,public_visible) values ('10000000-0000-0000-0000-000000000001',-239,'0:'||repeat('1',64),'1','0:'||repeat('2',64),'0:'||repeat('3',64),'username','synthetic','1000000000','10000000','waiting_bid',floor(extract(epoch from now()))::bigint,repeat('a',64),true);
 do $$
 declare a uuid:='10000000-0000-0000-0000-000000000001'; w text:='0:'||repeat('4',64); actor uuid:='20000000-0000-0000-0000-000000000002'; s uuid:='20000000-0000-0000-0000-000000000001';t bigint:=floor(extract(epoch from clock_timestamp()))::bigint;
 begin

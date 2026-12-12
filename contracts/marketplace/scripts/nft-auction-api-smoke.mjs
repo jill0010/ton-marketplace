@@ -15,9 +15,9 @@ async function call(path,body,token=key,expected=200,extra={}){
  assert.equal(r.status,expected,"Unexpected status for "+(body.action??"Auth/RPC")+" "+JSON.stringify(data?.error??data?.message??"").slice(0,200));
  return data;
 }
-let ready=false;
-for(let i=0;i<60;i++){try{const r=await fetch(endpoint,{method:"OPTIONS",headers:{Origin:origin,"Access-Control-Request-Method":"POST"},signal:AbortSignal.timeout(5000)});if(r.status===204){ready=true;break}}catch{}await sleep(2000)}
-assert.ok(ready,"Edge function not ready");
+let ready=false,lastStatus="no response";
+for(let i=0;i<60;i++){try{const r=await fetch(endpoint,{method:"OPTIONS",headers:{Origin:origin,apikey:key,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"authorization,apikey,content-type"},signal:AbortSignal.timeout(5000)});lastStatus=String(r.status);if(r.status===204&&r.headers.get("access-control-allow-origin")===origin){ready=true;break}}catch(e){lastStatus=e?.name??"network error"}await sleep(2000)}
+assert.ok(ready,"Edge function not ready; last preflight status: "+lastStatus);
 const a=await call(url+"/auth/v1/signup",{}),b=await call(url+"/auth/v1/signup",{});
 assert.ok(a.access_token&&b.access_token&&a.user?.id!==b.user?.id);
 assert.match(a.user.id,/^[0-9a-f-]{36}$/);
