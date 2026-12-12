@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
-import {setTimeout as sleep} from "node:timers/promises";
 const cfg=JSON.parse(readFileSync(process.argv[2],"utf8"));
 const {API_URL:url,ANON_KEY:key,DB_URL:db}=cfg;
 assert.match(url,/^http:\/\/(127\.0\.0\.1|localhost):54321$/);
@@ -12,18 +11,28 @@ const origin="http://localhost:5173",endpoint=url+"/functions/v1/v4-nft-auctions
 async function call(path,body,token=key,expected=200,extra={}){
  const r=await fetch(path,{method:"POST",headers:{apikey:key,Authorization:"Bearer "+token,"Content-Type":"application/json",Origin:origin,...extra},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
  const data=await r.json().catch(()=>null);
+ if(path===endpoint&&expected===200){const cors=r.headers.get("access-control-allow-origin");assert.ok(cors===origin||cors==="*","Unexpected CORS origin");}
  assert.equal(r.status,expected,"Unexpected status for "+(body.action??"Auth/RPC")+" "+JSON.stringify(data?.error??data?.message??"").slice(0,200));
  return data;
 }
-let ready=false,lastStatus="no response";
-for(let i=0;i<60;i++){try{const r=await fetch(endpoint,{method:"OPTIONS",headers:{Origin:origin,apikey:key,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"authorization,apikey,content-type"},signal:AbortSignal.timeout(5000)});lastStatus=String(r.status);if(r.status===204&&r.headers.get("access-control-allow-origin")===origin){ready=true;break}}catch(e){lastStatus=e?.name??"network error"}await sleep(2000)}
-assert.ok(ready,"Edge function not ready; last preflight status: "+lastStatus);
+// Kong may terminate OPTIONS itself with HTTP 200; an OPTIONS response
+// does not prove that the actual Edge function has executed.
+const preflight=await fetch(endpoint,{method:"OPTIONS",headers:{Origin:origin,apikey:key,"Access-Control-Request-Method":"POST","Access-Control-Request-Headers":"authorization,apikey,content-type"},signal:AbortSignal.timeout(15000)});
+assert.ok([200,204].includes(preflight.status),"Unexpected gateway preflight status: "+preflight.status);
+console.log("AUCTION_GATEWAY_PREFLIGHT_STATUS="+preflight.status);
 const a=await call(url+"/auth/v1/signup",{}),b=await call(url+"/auth/v1/signup",{});
 assert.ok(a.access_token&&b.access_token&&a.user?.id!==b.user?.id);
 assert.match(a.user.id,/^[0-9a-f-]{36}$/);
 assert.match(b.user.id,/^[0-9a-f-]{36}$/);
 const req=(body,token=a.access_token,status=200)=>call(endpoint,body,token,status);
-assert.equal((await req({action:"terms"})).transactions_enabled,false);
+// Real authenticated read-only request is the readiness criterion.
+const terms=await req({action:"terms"});
+assert.equal(terms.success,true);
+assert.equal(terms.transactions_enabled,false);
+assert.equal(terms.terms.fee_bps,0);
+assert.equal(terms.terms.step_bps,500);
+assert.equal(terms.terms.minimum_step_nano,"10000000");
+console.log("AUCTION_AUTHENTICATED_TERMS_OK=true");
 assert.equal((await req({action:"catalog",filter:"live"})).items.length,0);
 await req({action:"admin-list"},a.access_token,403);
 await req({action:"bid-payment"},a.access_token,400);
