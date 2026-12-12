@@ -495,3 +495,7 @@ verify_jwt = false
 
 [functions.v4-offchain-delivery]
 verify_jwt = false
+
+# Handler validates the actual Auth bearer and wallet/MFA for every action.
+[functions.v4-nft-auctions]
+verify_jwt = false

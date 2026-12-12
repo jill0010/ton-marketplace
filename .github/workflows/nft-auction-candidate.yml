@@ -31,12 +31,12 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
         working-directory: .
-      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs scripts/nft-auction-pilot-draft.test.mjs scripts/nft-auction-enroll.test.mjs scripts/nft-auction-deployment.test.mjs scripts/nft-auction-manual-bid.test.mjs scripts/nft-auction-refund-once.test.mjs scripts/nft-auction-live-receipts.test.mjs scripts/nft-auction-closing.test.mjs scripts/nft-auction-closing-once.test.mjs scripts/nft-auction-wallet.test.mjs scripts/nft-auction-customer-alerts.test.mjs scripts/nft-auction-review.test.mjs
+      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs scripts/nft-auction-pilot-draft.test.mjs scripts/nft-auction-enroll.test.mjs scripts/nft-auction-deployment.test.mjs scripts/nft-auction-manual-bid.test.mjs scripts/nft-auction-refund-once.test.mjs scripts/nft-auction-live-receipts.test.mjs scripts/nft-auction-closing.test.mjs scripts/nft-auction-closing-once.test.mjs scripts/nft-auction-wallet.test.mjs scripts/nft-auction-customer-alerts.test.mjs scripts/nft-auction-review.test.mjs scripts/nft-auction-runtime.test.mjs
       - run: npm run build
         working-directory: .
       - run: node scripts/check-opcode-registry.mjs
       - run: |
-          for f in scripts/nft-auction-stage.sh scripts/nft-auction-stage-signers.sh scripts/nft-auction-runtime-permissions.sh scripts/nft-auction-runtime-permissions.test.sh; do bash -n "$f"; done
+          for f in scripts/nft-auction-stage.sh scripts/nft-auction-stage-signers.sh scripts/nft-auction-runtime-permissions.sh scripts/nft-auction-runtime-permissions.test.sh scripts/nft-auction-stage-business.sh scripts/nft-auction-schema-bundle.sh; do bash -n "$f"; done
           sudo env PATH="$PATH" bash scripts/nft-auction-runtime-permissions.test.sh
       - run: acton build
       - run: acton script scripts/nft-auction-code-hashes.tolk
@@ -69,12 +69,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           psql -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role bypassrls;"
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-broadcast.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-telegram-login.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-testnet-pilot.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-customer-alerts.sql
+          bash contracts/marketplace/scripts/nft-auction-schema-bundle.sh > /tmp/auction-schema.sql
+          psql -v ON_ERROR_STOP=1 -f /tmp/auction-schema.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-test.sql
           psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-customer-alerts.test.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-pilot-review.sql
           psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-pilot-review.test.sql

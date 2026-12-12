@@ -1,0 +1,13 @@
+# NFT auction isolated integration and deployment preparation
+
+Baseline 21ff0ae35320f05f0cf86b27dab4b46d29f7724, Actions 48914823939 successful. Unified V4 head remains 90a7435a27ad1f81b648e306473e01b45a2a9166. Do not merge or publish this candidate yet.
+
+## Installation order
+1. Use a separate Supabase project, not ton-marketplace production. Existing verified-wallet and Telegram login schemas, anonymous Auth and approved collection policy are prerequisites. For a fresh isolated database only, generate the atomic auction bundle with `bash contracts/marketplace/scripts/nft-auction-schema-bundle.sh > auction-schema.sql`. CI applies this identical bundle with existing Telegram base schema and rolls back synthetic regression data. Never reapply existing Telegram login SQL to production.
+2. After schema and prerequisites are installed, deploy only `v4-nft-auctions` to the isolated project using the official Supabase CLI and explicitly selected project ref. Function authenticates every bearer itself. Customer actions still return transactions_enabled=false. Do not use the production project or copy service credentials to a browser.
+3. Build the candidate front end using isolated project's public URL/key configuration. Keep existing production deployment unchanged. Browser testnet buy-now remains local DEV only and requires actual verified first refund.
+4. On isolated VPS checkout, run stage-business.sh. It stages only read-only units, does not enable/start timers, does not alter existing signer keys or wallets. For a local read-only run use the business service only after checking its private environment switches are false. No broadcast, signing or payment. The combined worker uses one authenticated snapshot for candidate journal, optional private sync and review. Projection requires explicit non-production URL and a service credential; both switches default false. No official or customer bot service started. The application does not currently have a Mainnet projection writer.
+5. Only after prior channel refund reconciled and shared sponsor identity configured, validate first 0.7 TON Testnet refund, one 1.2 TON buy-now, 0.8 TON second refund, delivery and 3/3 settlement with recipient credits. Never rerun unknown transaction. Existing testnet auction ID 46723074754526273 and NFT remain unchanged.
+
+## Current boundaries
+This is deployment preparation, not a deployed website or completed auction business. Real customer custody/production auction factory, Mainnet contract release, public verified projection, actual bot sends, automated NFT recovery and final funds acceptance remain incomplete. No production database was changed. Supabase deployment docs reviewed; changelog unavailable. All new CI pending.

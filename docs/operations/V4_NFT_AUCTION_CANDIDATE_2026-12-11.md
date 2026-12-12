@@ -108,3 +108,6 @@ CI 48912296657 succeeded. Customer alert preference binds verified wallet and se
 
 ## Private pilot administrative review
 CI 48913592993 succeeded. Admin can now inspect private Testnet mirror and queue MFA-gated one-at-a-time review requests, with lease-bound result and audit. Disabled worker rereads existing authenticated snapshot and distinguishes candidate tasks from durable admitted attempts; dispatch is not receipt, and quarantined/unknown states require review. No automatic fund transfer or NFT recovery is implemented or enabled. Mainnet review records remain audit-only. No production database migration or systemd startup; actual testnet sync and review queue live acceptance still pending. Supabase RLS docs reviewed; changelog unavailable. No contract or shared sponsor changes.
+
+## Integrated isolated deployment candidate
+Run 48914823939 succeeded. See V4_NFT_AUCTION_DEPLOYMENT_2026-12-12.md. Atomic schema bundle, explicit Edge auth config and one read-only VPS cycle with disabled staging units. No live deployment or transfer. New CI pending.
