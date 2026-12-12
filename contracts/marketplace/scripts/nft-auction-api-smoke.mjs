@@ -48,6 +48,6 @@ await req({action:"my-bids",wallet:buyer},b.access_token,403);
 assert.equal((await req({action:"set-subscription",id,wallet:buyer,enabled:true})).subscribed,true);
 assert.equal((await req({action:"my-subscriptions",wallet:buyer})).items.length,1);
 assert.equal((await req({action:"set-subscription",id,wallet:buyer,enabled:false})).subscribed,false);
-const direct=await fetch(url+"/rest/v1/v4_nft_auction_subscriptions?select=*",{headers:{apikey:key,Authorization:"Bearer "+a.access_token}});
+const direct=await fetch(url+"/rest/v1/v4_auction_subscriptions?select=*",{headers:{apikey:key,Authorization:"Bearer "+a.access_token}});
 assert.ok([401,403,404].includes(direct.status),"Private table unexpectedly accessible");
 console.log("AUCTION_EDGE_INTEGRATION_OK=true; synthetic data only; transactions_enabled=false");

@@ -32,7 +32,15 @@ jobs:
           set -euo pipefail
           mkdir -p "$AUCTION_CI_DIR"
           cd "$AUCTION_CI_DIR"
+          supabase --version
           supabase init
+          # CLI 3.4+ initializes JSONC rather than TOML. Convert explicitly
+          # before editing, while retaining compatibility with older CLI.
+          if [[ -f supabase/config.jsonc && ! -f supabase/config.toml ]]; then
+            supabase config convert --to toml
+          fi
+          test -f supabase/config.toml
+          test ! -f supabase/config.jsonc
           sed -i 's/^enable_anonymous_sign_ins = false$/enable_anonymous_sign_ins = true/' supabase/config.toml
           grep -q '^enable_anonymous_sign_ins = true$' supabase/config.toml
           mkdir -p supabase/functions
@@ -41,7 +49,7 @@ jobs:
           mkdir -p supabase/functions/nft-wallet-assets
           cp -a "$GITHUB_WORKSPACE/supabase/functions/nft-wallet-assets/shared" supabase/functions/nft-wallet-assets/
           printf '\n[functions.v4-nft-auctions]\nverify_jwt = false\n' >> supabase/config.toml
-          supabase start -x edge-runtime
+          supabase start -x edge-runtime,realtime,storage-api,imgproxy,studio,postgres-meta,logflare,vector,supavisor,mailpit
           umask 077
           supabase status -o json > "$AUCTION_CI_DIR/status.json"
       - name: Apply isolated schema and real wallet identity migrations
