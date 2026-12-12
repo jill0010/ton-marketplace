@@ -24,3 +24,14 @@ Deno.test("pilot verifier reuses existing flag, fails closed and authenticates o
  for(const bad of ["","false","true","pilot-v1:"+token,config+"x"])eq(await authorizeDeliveryPilot(bad,token),false);
  for(const bad of ["","b".repeat(64),token+"a",token.toUpperCase()])eq(await authorizeDeliveryPilot(config,bad),false);
 });
+
+import {customerNoticeText} from "./customer-notice.ts";
+Deno.test("verified refund notice is bilingual, informational and not a payment instruction",()=>{
+ const order="06058983-0d06-4c8a-ae44-3544d24748fd";
+ const message=customerNoticeText("refund_completed",order);
+ eq(message.includes(order),true);
+ eq(message.includes("Testnet channel refund is verified"),true);
+ eq(message.includes("退款核验"),true);
+ eq(message.includes("No payment action is authorized"),true);
+ let rejected=false;try{customerNoticeText("refund_completed","invalid")}catch{rejected=true}eq(rejected,true);
+});
