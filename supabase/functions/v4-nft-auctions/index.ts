@@ -25,13 +25,19 @@ Deno.serve(async(req:Request)=>{
   if(!uuid.test(actor.id??""))return out({success:false,error:"Session required"},401);
   const bodyText=await req.text();if(bodyText.length>8192)return out({success:false,error:"Request too large"},413);
   const body=JSON.parse(bodyText);
-  if(["admin-list","admin-broadcast-settings","admin-business-settings","admin-operation"].includes(body?.action)){
+  if(["admin-list","admin-broadcast-settings","admin-business-settings","admin-operation","admin-pilot-review"].includes(body?.action)){
    if(actor.id!=="0744f173-3f36-438f-b265-9cb3be95ad78"||actor.is_anonymous!==false)return out({success:false,error:"Administrator required"},403);
    const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
    if(body.action!=="admin-list"){
     const authClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:claims,error:claimError}=await authClient.auth.getClaims(token.replace(/^Bearer /i,""));
     if(claimError||claims?.claims.sub!==actor.id||claims?.claims.aal!=="aal2")return out({success:false,error:"MFA required"},403);
+    if(body.action==="admin-pilot-review"){
+     if(!raw.test(body.address??"")||typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500)return out({success:false,error:"Invalid pilot review"},400);
+     const {data,error}=await admin.rpc("v4_auction_request_pilot_review",{p_actor:actor.id,p_address:body.address,p_reason:body.reason});
+     if(error)return out({success:false,error:"Review already queued or unavailable"},409);
+     return out({success:true,id:data});
+    }
     if(!Number.isSafeInteger(body.revision)||body.revision<0||typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500)return out({success:false,error:"Invalid settings"},400);
     if(body.action==="admin-operation"&&(!uuid.test(body.id??"")||!["hold","restore","review"].includes(body.operation)))return out({success:false,error:"Invalid operation"},400);
     const {error}=body.action==="admin-operation"?await admin.rpc("v4_auction_record_operation",{p_actor:actor.id,p_id:body.id,p_revision:body.revision,p_reason:body.reason,p_action:body.operation}):await admin.rpc(body.action==="admin-business-settings"?"v4_auction_save_business":"v4_auction_save_broadcast",{p_actor:actor.id,p_revision:body.revision,p_reason:body.reason,p_settings:body.settings});if(error)return out({success:false,error:"Settings changed or invalid"},409);return out({success:true});
@@ -43,7 +49,10 @@ Deno.serve(async(req:Request)=>{
    const [rows,settings,notices,audit,business,businessAudit,operations]=await Promise.all([q.order("observed_at",{ascending:false}).order("id").range(body.page*20,body.page*20+19),admin.from("v4_nft_auction_broadcast_settings").select("*").eq("id",1).single(),admin.from("v4_nft_auction_outbox").select("event_key,kind,title,status,attempts,message_id").order("created_at",{ascending:false}).limit(50),admin.from("v4_nft_auction_broadcast_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30),admin.from("v4_auction_business_settings").select("*").eq("id",1).single(),admin.from("v4_auction_business_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30),admin.from("v4_auction_operations_audit").select("auction_ref,revision,action,reason,created_at").order("created_at",{ascending:false}).limit(50)]);
    if(rows.error||settings.error||notices.error||audit.error||business.error||businessAudit.error||operations.error)throw Error("Admin query failed");
    const ids=(rows.data??[]).map(r=>r.id);const bids=ids.length?await admin.from("v4_nft_auction_bids").select("auction_ref,bid_id,state,payer_wallet,principal_nano,reserve_nano,receipt_hash,evidence_hash").in("auction_ref",ids).order("accepted_at",{ascending:false}).limit(200):{data:[],error:null};if(bids.error)throw Error("Bids unavailable");
-   return out({success:true,rows:rows.data,bids:bids.data,count:rows.count,settings:settings.data,notices:notices.data,audit:audit.data,business:business.data,businessAudit:businessAudit.data,operations:operations.data});
+   const pilots=body.network===-3?await admin.from("v4_nft_auction_testnet_pilots").select("auction_address,auction_id,nft_address,observed_at,snapshot").order("observed_at",{ascending:false}).limit(20):{data:[],error:null};
+   const reviews=body.network===-3?await admin.from("v4_auction_pilot_reviews").select("id,auction_address,status,reason,requested_at,finished_at,report").order("requested_at",{ascending:false}).limit(100):{data:[],error:null};
+   if(pilots.error||reviews.error)throw Error("Pilot reviews unavailable");
+   return out({success:true,rows:rows.data,bids:bids.data,count:rows.count,settings:settings.data,notices:notices.data,audit:audit.data,business:business.data,businessAudit:businessAudit.data,operations:operations.data,pilots:pilots.data,reviews:reviews.data});
   }
   if(actor.is_anonymous!==true)return out({success:false,error:"Anonymous session required"},401);
   const db=async(path:string,options:RequestInit={})=>{
