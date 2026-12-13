@@ -57,8 +57,8 @@ function parseCsv(text: string): string[][] {
 function downloadBatchTemplate() {
   const csv = [
     "enabled,identifier,price,currency,description",
-    "false,@example_username,10,TON,用户名示例（请替换标识和价格）",
-    "false,+88812345678,25,TON,+888号码示例（请替换标识和价格）",
+    "false,@example_username,10,GRAM,用户名示例（请替换标识和价格）",
+    "false,+88812345678,25,GRAM,+888号码示例（请替换标识和价格）",
   ].join("\r\n");
   const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -157,7 +157,7 @@ export function ProductAdminPage() {
           const parsed = parseIdentifier(row.identifier);
           if (!parsed || parsed.type === "gift") throw new Error("批量模板目前只支持 @用户名和 +888 号码。");
           const amount = Number(row.price);
-          if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) throw new Error("售价必须是大于 0 的有效数字。");
+          if (!/^\d{1,10}(\.\d{1,9})?$/.test(row.price) || !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) throw new Error("售价必须大于 0 且最多保留 9 位小数。");
           if (row.currency !== "TON" && row.currency !== "GRAM") throw new Error("币种只支持 TON 或 GRAM。");
           const { data, error } = await supabase.functions.invoke("admin-resolve-nft", { body: { identifier: row.identifier.trim() } });
           if (error) throw new Error(error.message || "NFT 识别失败。");
@@ -172,8 +172,8 @@ export function ProductAdminPage() {
             name: productName,
             type: parsed.type,
             description: row.description || nft.description || "",
-            price: amount,
-            currency: row.currency,
+            price: row.price,
+            currency: "GRAM",
             image_url: nft.image_url,
             status: "listed",
             delivery_mode: "manual",
@@ -369,7 +369,7 @@ export function ProductAdminPage() {
       return;
     }
     const amount = Number(price);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) {
+    if (!/^\d{1,10}(\.\d{1,9})?$/.test(price.trim()) || !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) {
       setMessage("请输入大于 0 的有效售价。");
       return;
     }
@@ -396,8 +396,8 @@ export function ProductAdminPage() {
         name: productName,
         type: parsed.type,
         description: resolved.description || "",
-        price: amount,
-        currency: "TON",
+        price: price.trim(),
+        currency: "GRAM",
         image_url: resolved.image_url,
         status: "listed",
         delivery_mode: "manual",

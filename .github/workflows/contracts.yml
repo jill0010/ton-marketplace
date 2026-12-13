@@ -17,6 +17,7 @@ on:
       - "supabase/functions/_shared/marketplace-v4-release.ts"
       - "supabase/functions/v3-mainnet-settlement-sign/**"
       - "supabase/operations/v4-offchain-*.sql"
+      - "supabase/operations/v4-data-foundation*.sql"
       - "supabase/functions/v4-offchain-delivery/**"
       - "supabase/functions/v4-offchain-observer/**"
       - "supabase/functions/v4-offchain-catalog/**"
@@ -36,6 +37,7 @@ on:
       - "supabase/functions/_shared/marketplace-v4-release.ts"
       - "supabase/functions/v3-mainnet-settlement-sign/**"
       - "supabase/operations/v4-offchain-*.sql"
+      - "supabase/operations/v4-data-foundation*.sql"
       - "supabase/functions/v4-offchain-delivery/**"
       - "supabase/functions/v4-offchain-observer/**"
       - "supabase/functions/v4-offchain-catalog/**"
@@ -127,6 +129,22 @@ jobs:
             sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_wallet_ci -f "$f"
           done
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_wallet_ci -f supabase/tests/v4-scoped-wallet-submission.test.sql
+
+      - name: Verify listing admission, historical versions and proven sales (isolated database)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          sudo -u postgres createdb v4_data_ci
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci <<'SQL'
+          CREATE TABLE public.products(id uuid PRIMARY KEY,price numeric,status text,delivery_mode text,listing_kind text,currency text,nft_item_address text,product_metadata jsonb);
+          GRANT SELECT,INSERT,UPDATE ON public.products TO authenticated;
+          CREATE TABLE public.v4_spot_rate_cache(id integer PRIMARY KEY,rate_micros bigint NOT NULL,observed_at_epoch bigint NOT NULL);
+          ALTER TABLE public.v4_spot_rate_cache ENABLE ROW LEVEL SECURITY;
+          REVOKE ALL ON public.v4_spot_rate_cache FROM PUBLIC,anon,authenticated;
+          SQL
+          for f in supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql supabase/operations/v4-data-foundation.sql supabase/operations/v4-data-foundation.test.sql; do
+            sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci -f "$f"
+          done
 
       - name: Test channel recipient, delivery and cancellation ledger (isolated database)
         working-directory: .
