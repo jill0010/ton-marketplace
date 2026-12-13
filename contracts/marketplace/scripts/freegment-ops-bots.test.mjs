@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {noticePayload,runOpsBots,customerPayload,runCustomerDispatch,runGrowthDiscovery} from "./freegment-ops-bots.mjs";
+import test from "node:test";import assert from "node:assert/strict";import {noticePayload,runOpsBots,customerPayload,runCustomerDispatch,runGrowthDiscovery,runGrowthNoticeEnqueue} from "./freegment-ops-bots.mjs";
 test("disabled does not contact services",async()=>assert.deepEqual(await runOpsBots({},()=>{throw Error("unexpected")}),{enabled:false}));
 test("private notice has no business or customer details",()=>{const p=noticePayload({kind:"urgent",chat_id:"10001",title:"secret",order_id:"secret"});assert.ok(!JSON.stringify(p).includes("secret"));assert.throws(()=>noticePayload({kind:"urgent",chat_id:"-1001"}))});
 test("customer token is health only and wrong internal bot fails closed",async()=>{
@@ -44,4 +44,15 @@ test("growth discovery requires its own env gate and accepts only bounded aggreg
  const r=await runGrowthDiscovery(env,async(u,o)=>{calls.push(u);assert.equal(o.body,"{}");return {ok:true,json:async()=>({enabled:true,campaigns:2,reserved:3,skipped:0,budget_exhausted:0})}});
  assert.equal(r.reserved,3);assert.equal(calls.length,1);assert.ok(calls[0].endsWith("/v4_growth_discovery_tick"));
  await assert.rejects(()=>runGrowthDiscovery(env,async()=>({ok:true,json:async()=>({enabled:true,campaigns:6,reserved:3,skipped:0,budget_exhausted:0})})));
+});
+
+test("growth notification uses private chat, fixed rewards URL and separate opt-in",async()=>{
+ const row={kind:"growth_status",chat_id:"10001",body_en:"Reward credited. Open My Rewards to review.",body_zh:"奖励已入账，请打开我的奖励查看。"};
+ const p=customerPayload(row);
+ assert.equal(p.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/invite#rewards");
+ assert.throws(()=>customerPayload({...row,chat_id:"-1000001"}));
+ assert.deepEqual(await runGrowthNoticeEnqueue({},()=>{throw Error("network")}),{growth_notice:false});
+ const env={V4_OPS_GROWTH_NOTICE_ENABLED:"true",V4_OPS_CUSTOMER_DISPATCH_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture"};
+ const r=await runGrowthNoticeEnqueue(env,async(u,o)=>{assert.ok(u.endsWith("/v4_growth_notice_tick"));assert.equal(o.body,"{}");return {ok:true,json:async()=>({enabled:true,queued:1})}});
+ assert.equal(r.queued,1);
 });

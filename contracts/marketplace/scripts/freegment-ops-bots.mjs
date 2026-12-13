@@ -44,8 +44,8 @@ export async function runOpsBots(env=process.env,fetcher=fetch){
 }
 const customerOrigin="https://ton-marketplace-cvj.pages.dev";
 export function customerPayload(row){
- if(!["menu_preview","official_announcement"].includes(row?.kind)||!(/^([1-9][0-9]{0,19}|-[1-9][0-9]{5,19})$/).test(row.chat_id))throw Error("Invalid customer notice");
- if(row.kind==="menu_preview"&&row.chat_id.startsWith("-")||row.kind==="official_announcement"&&!row.chat_id.startsWith("-"))throw Error("Invalid customer target");
+ if(!["menu_preview","official_announcement","growth_status"].includes(row?.kind)||!(/^([1-9][0-9]{0,19}|-[1-9][0-9]{5,19})$/).test(row.chat_id))throw Error("Invalid customer notice");
+ if(row.kind!=="official_announcement"&&row.chat_id.startsWith("-")||row.kind==="official_announcement"&&!row.chat_id.startsWith("-"))throw Error("Invalid customer target");
  const text=[row.body_en,row.body_zh].map(s=>{if(typeof s!=="string"||s.length<5||s.length>600||/[\x00-\x1f\x7f<>\u202a-\u202e\u2066-\u2069]/.test(s))throw Error("Invalid customer template");return s}).join("\n");
  const button=(text,path)=>({text,url:customerOrigin+path});
  const keyboard=row.kind==="menu_preview"?[
@@ -53,7 +53,7 @@ export function customerPayload(row){
  [button("My Auctions / 我的竞拍","/my-bids"),button("Orders / 频道订单","/channels/orders")],
  [button("Premium","/premium"),button("My Ads / 我的广告","/ads")],
  [button("Account / 个人中心","/profile")]
- ]:[[button("Marketplace / 商城","/")]];
+ ]:row.kind==="growth_status"?[[{text:"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}]]:[[button("Marketplace / 商城","/")]];
  return {chat_id:row.chat_id,text,reply_markup:{inline_keyboard:keyboard},link_preview_options:{is_disabled:true}};
 }
 export async function runCustomerDispatch(env=process.env,fetcher=fetch){
@@ -77,7 +77,7 @@ export async function runCustomerDispatch(env=process.env,fetcher=fetch){
  let result="uncertain",message=null;
  try{
   const payload=customerPayload(row),chat=await telegram("getChat",{chat_id:row.chat_id});
-  let eligible=chat.status===200&&chat.data?.ok===true&&String(chat.data.result?.id)===row.chat_id&&chat.data.result?.type===(row.kind==="menu_preview"?"private":"channel");
+  let eligible=chat.status===200&&chat.data?.ok===true&&String(chat.data.result?.id)===row.chat_id&&chat.data.result?.type===(row.kind==="official_announcement"?"channel":"private");
   if(eligible&&row.kind==="official_announcement"){
    const m=await telegram("getChatMember",{chat_id:row.chat_id,user_id:bot.id}),v=m.data?.result;
    eligible=m.status===200&&m.data?.ok===true&&v?.user?.id===bot.id&&(v.status==="creator"||(v.status==="administrator"&&v.can_post_messages===true));
@@ -103,8 +103,19 @@ export async function runGrowthDiscovery(env=process.env,fetcher=fetch){
  if(typeof v?.enabled!=="boolean"||!["campaigns","reserved","skipped","budget_exhausted"].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0)||v.campaigns>5||v.reserved+v.skipped>100||v.budget_exhausted>5)throw Error("Invalid growth response");
  return {growth_discovery:true,enabled:v.enabled,busy:v.busy===true,campaigns:v.campaigns,reserved:v.reserved,skipped:v.skipped,budget_exhausted:v.budget_exhausted};
 }
+export async function runGrowthNoticeEnqueue(env=process.env,fetcher=fetch){
+ if(env.V4_OPS_GROWTH_NOTICE_ENABLED!=="true"||env.V4_OPS_CUSTOMER_DISPATCH_ENABLED!=="true")return {growth_notice:false};
+ const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
+ if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key)throw Error("Missing growth notice configuration");
+ const r=await fetcher(url+"/rest/v1/rpc/v4_growth_notice_tick",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:"{}",signal:AbortSignal.timeout(20000)});
+ if(!r.ok)throw Error("Growth notice RPC failed");
+ const v=await r.json();
+ if(typeof v?.enabled!=="boolean"||![0,1].includes(v.queued)||(!v.enabled&&v.queued!==0))throw Error("Invalid growth notice response");
+ return {growth_notice:true,enabled:v.enabled,queued:v.queued};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(await runOpsBots()))}catch{console.error("Freegment operations bot worker unavailable");process.exitCode=1}
+ try{console.log(JSON.stringify(await runGrowthNoticeEnqueue()))}catch{console.error("Freegment growth notice enqueue unavailable");process.exitCode=1}
  try{console.log(JSON.stringify(await runCustomerDispatch()))}catch{console.error("Freegment customer Bot dispatch unavailable");process.exitCode=1}
  try{console.log(JSON.stringify(await runGrowthDiscovery()))}catch{console.error("Freegment growth discovery unavailable");process.exitCode=1}
 }

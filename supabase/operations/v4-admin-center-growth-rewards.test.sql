@@ -236,4 +236,40 @@ DO $test$ BEGIN
  IF public.v4_ops_growth_credit_snapshot()->'reconciliation'->>'ton_credited_nano'<>'20000000000' THEN RAISE EXCEPTION 'reconciliation changed';END IF;
 END $test$;
 RESET ROLE;
+-- Notice policy and queue use the existing verified root binding, never an arbitrary recipient.
+DO $test$ BEGIN
+ IF has_function_privilege('authenticated','public.v4_growth_notice_tick()','EXECUTE') THEN RAISE EXCEPTION 'notice tick exposed';END IF;
+END $test$;
+INSERT INTO v4_ops_private.bot_expected_ids(wallet,telegram_id,member_revision)
+ SELECT wallet,'10001',revision FROM v4_ops_private.members WHERE is_root
+ ON CONFLICT(wallet) DO UPDATE SET telegram_id=excluded.telegram_id,member_revision=excluded.member_revision;
+INSERT INTO v4_ops_private.bot_bindings(wallet,actor,member_revision,telegram_id)
+ SELECT wallet,actor,revision,'10001' FROM v4_ops_private.members WHERE is_root;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN IF public.v4_growth_notice_tick()->>'enabled'<>'false' THEN RAISE EXCEPTION 'notice default on';END IF;END $test$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT public.v4_ops_growth_notice_config(0,true,'CI root notice pilot');
+RESET ROLE;
+INSERT INTO v4_ops_private.growth_withdrawals(request_id,wallet,telegram_id,actor,amount_nano)
+ SELECT gen_random_uuid(),wallet,'10001',actor,10000000000 FROM v4_ops_private.members WHERE is_root;
+INSERT INTO v4_ops_private.bot_health(kind,healthy) VALUES('customer',true) ON CONFLICT(kind) DO UPDATE SET healthy=true,checked_at=clock_timestamp();
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE q jsonb; BEGIN
+ IF public.v4_growth_notice_tick()->>'queued'<>'1' OR public.v4_growth_notice_tick()->>'queued'<>'0' THEN RAISE EXCEPTION 'notice duplicate or missing';END IF;
+ q:=public.v4_ops_customer_bot_claim();
+ IF q IS NULL OR q->>'kind'<>'growth_status' OR q->>'chat_id'<>'10001' THEN RAISE EXCEPTION 'wrong notice recipient';END IF;
+ IF NOT public.v4_ops_customer_bot_authorize((q->>'id')::uuid,(q->>'lease')::uuid) THEN RAISE EXCEPTION 'notice not authorized';END IF;
+ PERFORM set_config('ci.notice',q::text,true);
+END $test$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT public.v4_ops_growth_notice_config(1,false,'CI revoke notice policy');
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE q jsonb:=current_setting('ci.notice')::jsonb; BEGIN
+ IF public.v4_ops_customer_bot_authorize((q->>'id')::uuid,(q->>'lease')::uuid) THEN RAISE EXCEPTION 'revoked notice authorized';END IF;
+ IF NOT public.v4_ops_customer_bot_finish((q->>'id')::uuid,(q->>'lease')::uuid,'failed',NULL) THEN RAISE EXCEPTION 'notice finish failed';END IF;
+END $test$;
+RESET ROLE;
 ROLLBACK;
