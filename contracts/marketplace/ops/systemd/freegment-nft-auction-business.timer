@@ -1,0 +1,8 @@
+[Unit]
+Description=Freegment isolated NFT auction read-only business cycle timer
+[Timer]
+OnBootSec=120
+OnUnitInactiveSec=120
+Unit=freegment-nft-auction-business.service
+[Install]
+WantedBy=timers.target

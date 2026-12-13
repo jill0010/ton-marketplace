@@ -1,0 +1,16 @@
+[Unit]
+Description=Freegment official auction channel broadcast (not installed)
+After=network-online.target
+ConditionPathExists=/etc/freegment-nft-auction/broadcast.env
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/freegment-nft-auction/contracts/marketplace
+EnvironmentFile=/etc/freegment-nft-auction/broadcast.env
+ExecStart=/opt/ton-node24/bin/node scripts/nft-auction-broadcast.mjs
+TimeoutStartSec=90
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

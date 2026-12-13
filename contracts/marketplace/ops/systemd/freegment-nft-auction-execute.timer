@@ -1,0 +1,8 @@
+[Unit]
+Description=Isolated NFT auction executor preflight timer (not installed)
+[Timer]
+OnBootSec=120
+OnUnitInactiveSec=120
+Unit=freegment-nft-auction-execute.service
+[Install]
+WantedBy=timers.target

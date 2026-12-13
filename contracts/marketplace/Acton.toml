@@ -137,3 +137,8 @@ depends = []
 display-name = "Independent channel escrow V2 Testnet split candidate"
 src = "contracts/ChannelEscrowV2.tolk"
 depends = []
+
+[contracts.NFTAuctionV1]
+display-name = "Independent NFT Auction V1 candidate"
+src = "contracts/NFTAuctionV1.tolk"
+depends = []

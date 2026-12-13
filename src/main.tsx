@@ -7,7 +7,9 @@ import {telegramPopupState,completeTelegramPopupCallback} from './lib/telegram-l
 
 const popupState=window.location.pathname==="/telegram-login"?telegramPopupState():null;
 const params=new URLSearchParams(window.location.search);
-if(popupState&&(params.has("code")||params.has("state")||params.has("error"))){
+if(import.meta.env.DEV&&["localhost","127.0.0.1"].includes(window.location.hostname)&&window.location.pathname==="/private-auction-testnet"){
+  void import("./pages/AuctionTestnetWallet").then(({AuctionTestnetWallet})=>createRoot(document.getElementById("root")!).render(<AuctionTestnetWallet/>));
+}else if(popupState&&(params.has("code")||params.has("state")||params.has("error"))){
   // Do not mount the marketplace, wallet providers, navigation or profile page
   // in an OAuth callback popup. Verify exactly once and notify the opener.
   document.title="Telegram Authorization";

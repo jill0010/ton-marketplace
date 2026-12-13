@@ -1,0 +1,77 @@
+name: NFT auction isolated candidate
+on:
+  push:
+    branches: [feature/v4-nft-auction, feature/v4-unified]
+    paths:
+      - 'contracts/marketplace/contracts/NFTAuctionV1.tolk'
+      - 'contracts/marketplace/tests/nft-auction-v1.test.tolk'
+      - 'contracts/marketplace/Acton.toml'
+      - 'contracts/marketplace/scripts/nft-auction-*.mjs'
+      - 'contracts/marketplace/scripts/nft-auction-*.tolk'
+      - 'contracts/marketplace/scripts/nft-auction-*.sh'
+      - 'contracts/marketplace/ops/systemd/freegment-nft-auction-*'
+      - 'src/**'
+      - 'supabase/functions/v4-nft-auctions/**'
+      - 'supabase/functions/_shared/nft-auction-*.ts'
+      - 'supabase/operations/v4-nft-auctions*.sql'
+      - '.github/workflows/nft-auction-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+        working-directory: .
+      - run: node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-live.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-pilot.test.mjs scripts/nft-auction-pilot-draft.test.mjs scripts/nft-auction-enroll.test.mjs scripts/nft-auction-deployment.test.mjs scripts/nft-auction-manual-bid.test.mjs scripts/nft-auction-refund-once.test.mjs scripts/nft-auction-live-receipts.test.mjs scripts/nft-auction-closing.test.mjs scripts/nft-auction-closing-once.test.mjs scripts/nft-auction-wallet.test.mjs scripts/nft-auction-customer-alerts.test.mjs scripts/nft-auction-review.test.mjs scripts/nft-auction-runtime.test.mjs
+      - run: npm run build
+        working-directory: .
+      - run: node scripts/check-opcode-registry.mjs
+      - run: |
+          for f in scripts/nft-auction-stage.sh scripts/nft-auction-stage-signers.sh scripts/nft-auction-runtime-permissions.sh scripts/nft-auction-runtime-permissions.test.sh scripts/nft-auction-stage-business.sh scripts/nft-auction-schema-bundle.sh; do bash -n "$f"; done
+          sudo env PATH="$PATH" bash scripts/nft-auction-runtime-permissions.test.sh
+      - run: acton build
+      - run: acton script scripts/nft-auction-code-hashes.tolk
+      - run: acton script scripts/nft-auction-manual-bid.tolk
+      - run: acton script scripts/nft-auction-submit.tolk
+      - run: acton test --backtrace full
+
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: auction_ci_only
+          POSTGRES_DB: auction_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d auction_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: auction_ci_only
+      PGDATABASE: auction_ci
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          psql -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role bypassrls;"
+          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-telegram-login.sql
+          bash contracts/marketplace/scripts/nft-auction-schema-bundle.sh > /tmp/auction-schema.sql
+          psql -v ON_ERROR_STOP=1 -f /tmp/auction-schema.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-customer-alerts.test.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-pilot-review.test.sql

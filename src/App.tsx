@@ -21,6 +21,8 @@ const MarketplaceInfoPage=lazy(()=>import("./pages/MarketplaceInfoPage").then(m=
 const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })))
 const AssetsPage = lazy(() => import("./pages/AssetsPage").then((module) => ({ default: module.AssetsPage })))
 const PublishPage = lazy(() => import("./pages/PublishPage").then((module) => ({ default: module.PublishPage })))
+const AuctionAdminPage = lazy(() => import("./pages/AuctionAdminPage").then(m=>({default:m.AuctionAdminPage})))
+const AuctionPage = lazy(() => import("./pages/AuctionPage").then(m=>({default:m.AuctionPage})))
 const MyBidsPage = lazy(() => import("./pages/MyBidsPage").then((module) => ({ default: module.MyBidsPage })))
 const MyProfilePage = lazy(() => import("./pages/MyProfilePage").then((module) => ({ default: module.MyProfilePage })))
 const ActiveSessionsPage = lazy(() => import("./pages/ActiveSessionsPage").then((module) => ({ default: module.ActiveSessionsPage })))
@@ -79,7 +81,9 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/telegram-login" element={<RouteErrorBoundary><TelegramLoginPage/></RouteErrorBoundary>}/>
                 <Route path="/ads" element={<RouteErrorBoundary><AdsPage/></RouteErrorBoundary>}/>
-                {["/top-auctions","/about","/terms","/privacy","/support"].map(path=><Route key={path} path={path} element={<MarketplaceInfoPage/>}/>)}
+                {["/about","/terms","/privacy","/support"].map(path=><Route key={path} path={path} element={<MarketplaceInfoPage/>}/>)}
+                <Route path="/top-auctions" element={<Navigate to="/" replace/>}/>
+                <Route path="/auction/:id" element={<RouteErrorBoundary><AuctionPage/></RouteErrorBoundary>}/>
                 <Route path="/channels" element={<RouteErrorBoundary><OffchainMarketPage/></RouteErrorBoundary>}/>
                 <Route path="/channels/recipient/:orderId" element={<RouteErrorBoundary><OffchainRecipientPage/></RouteErrorBoundary>}/>
                 <Route path="/channels/orders" element={<RouteErrorBoundary><OffchainOrdersPage/></RouteErrorBoundary>}/>
@@ -98,6 +102,7 @@ export default function App() {
 
               </Route>
               <Route element={<AdminRoute />}>
+                  <Route path="/admin/auctions" element={<RouteErrorBoundary><AuctionAdminPage/></RouteErrorBoundary>}/>
                   <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
                   <Route path="/admin/ads" element={<AdsAdminPage/>}/>
                   <Route path="/admin/channels" element={<RouteErrorBoundary><OffchainAdminPage/></RouteErrorBoundary>}/>
