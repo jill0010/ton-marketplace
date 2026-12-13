@@ -130,6 +130,8 @@ DO $test$ BEGIN
  BEGIN PERFORM public.v4_growth_post_reviewed_credit(current_setting('ci.growth_claim')::uuid);RAISE EXCEPTION 'disabled credit accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'GROWTH_CREDIT_DISABLED_OR_UNREVIEWED' THEN RAISE;END IF;END;
 END $test$;
 INSERT INTO public.ads_accounts(wallet_raw,paid_nano,lifetime_paid_nano) VALUES('0:'||repeat('2',64),200,200);
+SET CONSTRAINTS ALL IMMEDIATE;
+SET CONSTRAINTS ALL DEFERRED;
 UPDATE v4_ops_private.growth_credit_policy SET ads_enabled=true,ton_enabled=true,withdrawal_enabled=true WHERE singleton;
 INSERT INTO v4_ops_private.growth_campaigns(title,event_kind,reward_kind,beneficiary,reward_nano,budget_nano,per_customer_limit,starts_at,ends_at,review_days,attribution_days,state,activated_at)
 VALUES('CI TON','ads_first_deposit','ton','inviter',20000000000,20000000000,10,now()-interval '4 hours',now()+interval '1 hour',0,30,'active',now()-interval '4 hours');
@@ -138,6 +140,8 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('ci.ton_claim',public.v4_ops_growth_reserve(current_setting('ci.ton_campaign')::uuid,'d0000000-0000-0000-0000-000000000002','CI TON source')::text,true);
 SELECT public.v4_ops_growth_review(current_setting('ci.ton_claim')::uuid,1,true,'CI TON review');
 RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+DO $test$ BEGIN IF NOT EXISTS(SELECT 1 FROM v4_ops_private.growth_credits WHERE claim_id=current_setting('ci.ton_claim')::uuid AND kind='ton') THEN RAISE EXCEPTION 'review did not auto-post credit';END IF;END $test$;
 SET LOCAL ROLE service_role;
 SELECT public.v4_growth_post_reviewed_credit(current_setting('ci.growth_claim')::uuid);
 SELECT public.v4_growth_post_reviewed_credit(current_setting('ci.growth_claim')::uuid);
