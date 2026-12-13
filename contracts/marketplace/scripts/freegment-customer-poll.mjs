@@ -90,6 +90,19 @@ export function liveLookupReply(result,now=Date.now()){
  const text=lines.join("\n");
  return text.length<=3900?text:text.slice(0,3700)+"\n… Partial display / 展示已截断\nObserved / 查询时间: "+time(result.observed_at);
 }
+export function portfolioPage(v,kind="username",page=0){
+ const w=v?.wallet;if(!w?.items||!addr(w.address))return null;
+ const keys=["username","phone_number","gift"],labels=["用户名","手机号","礼物"];
+ if(!keys.includes(kind))return null;
+ const groups=keys.map(k=>Array.isArray(w.items.groups?.[k])?w.items.groups[k].map(x=>safeLine(x,64)).filter(Boolean):[]);
+ const n=keys.indexOf(kind),items=groups[n],pages=Math.max(1,Math.ceil(items.length/50));
+ if(!Number.isSafeInteger(page)||page<0||page>=pages)return null;
+ const partial=w.items.complete!==true;
+ const title= safeLine(v.name)??"钱包查询";
+ const lines=["Freegment · NFT 查询","查询："+title,"地址："+(friendly(w.display_address)??w.address),"GRAM (TON) 余额："+(amount(w.gram)??"未取得"),"USDT 余额："+(amount(w.usdt)??"未取得"),...keys.map((k,i)=>labels[i]+"： "+groups[i].length+(partial?"（已查）":"")),"快照时间："+time(v.observed_at),"","仅显示已核验直接持有资产；成交价不等于市场现价。"+(partial?" 查询范围可能不完整。":""),"",labels[n]+" ("+items.length+")",items.slice(page*50,(page+1)*50).join("  ")||"—","",""+(page+1)+" / "+pages];
+ const nav=[];if(page>0)nav.push({text:"上一页",callback_data:"fgp:"+kind+":"+(page-1)});if(page+1<pages)nav.push({text:"下一页",callback_data:"fgp:"+kind+":"+(page+1)});
+ return {text:lines.join("\n"),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[keys.map((k,i)=>({text:labels[i]+"("+groups[i].length+")",callback_data:"fgp:"+k+":0"})),...(nav.length?[nav]:[])]}};
+}
 export function keyboard(mode){return {keyboard:[[{"text":mode?EXIT:LOOKUP},{"text":MENU}]],resize_keyboard:true,is_persistent:true}}
 function diskStore(dir){
  if(!dir||!dir.startsWith("/")||dir.includes(":"))throw Error("State directory missing");
@@ -115,7 +128,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  if(hook.status!==200||hook.data?.ok!==true||hook.data.result?.url!=="")return {customer_poll:true,webhook_blocked:true};
  // Telegram can randomize update IDs after inactivity. Old offsets are not reused after 24h.
  const offset=isId(state.offset)&&Number.isFinite(state.offset_at)&&now()-state.offset_at<86400000?state.offset:undefined;
- const batch=await tg("getUpdates",{...(offset?{offset}:{}),timeout:15,limit:5,allowed_updates:["message"]});
+ const batch=await tg("getUpdates",{...(offset?{offset}:{}),timeout:15,limit:5,allowed_updates:["message","callback_query"]});
  if(batch.status===409){state.blocked=true;await store.save(state);return {customer_poll:true,conflict:true,blocked:true}}
  if(batch.status!==200||batch.data?.ok!==true||!Array.isArray(batch.data.result))throw Error("Polling unavailable");
  let handled=0,sent=0;
@@ -127,6 +140,14 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   // Persist the cursor before sending any reply. Ambiguous sends are never replayed.
   state.offset=u.update_id+1;state.offset_at=now();
   await store.save(state);
+  if(u.callback_query){
+   const c=u.callback_query,p=state.portfolio,match=typeof c.data==="string"?c.data.match(/^fgp:(username|phone_number|gift):([0-9]{1,3})$/):null;
+   const uid=String(c.from?.id);
+   const ok=match&&p&&state.lookup===true&&state.chat_id===uid&&p.id===uid&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&c.message.message_id===p.message_id&&now()-p.saved_at<600000&&now()>=p.saved_at&&await rpc("v4_ops_customer_poll_context",{p_id:uid});
+   if(ok){const payload=portfolioPage(p.result,match[1],Number(match[2]));if(payload){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}}
+   if(typeof c.id==="string")await tg("answerCallbackQuery",{callback_query_id:c.id,...(!ok?{text:"查询已过期，请重新查询。"}:{})});
+   continue;
+  }
   if(!valid)continue;
   const id=String(m.from.id),ctx=await rpc("v4_ops_customer_poll_context",{p_id:id});if(!ctx)continue;
   if(state.chat_id!==id){state.chat_id=id;state.lookup=false;state.last_action=0}
@@ -148,11 +169,18 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    if(await send({text:isLookup?"NFT Lookup enabled. Send @username, +888, TON address or t.me/nft link. / 查询模式已启用。发送 @用户名、+888、TON 地址或礼物链接。":"Lookup disabled. / 已退出查询模式。",reply_markup:keyboard(state.lookup)}))sent++;
   }else{
    const q=normalizeLookup(text);
-   let observed=null,liveStatus="unavailable";
+   let observed=null,liveStatus="unavailable",liveResult=null;
    if(q&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"){
-    try{const r=await fetcher(url+"/functions/v1/v4-ops-nft-lookup",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({id,query:q}),signal:AbortSignal.timeout(45000)});if(r.ok){const v=await r.json();liveStatus=v.status;observed=liveLookupReply(v,now())}}catch{}
+    try{const r=await fetcher(url+"/functions/v1/v4-ops-nft-lookup",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({id,query:q}),signal:AbortSignal.timeout(45000)});if(r.ok){const v=await r.json();liveStatus=v.status;observed=liveLookupReply(v,now());if(observed)liveResult=v}}catch{}
    }
    const result=q?(observed??((env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"?"Live lookup not verified / 实时查询未获核验 ("+(["no_match","ambiguous","unverified"].includes(liveStatus)?liveStatus:"unavailable")+")\n":"")+(q.kind==="gift"?"Gift data not verified / 礼物公开资料未获核验。":lookupReply(await rpc("v4_ops_customer_index_lookup",{p_id:id,p_kind:q.kind,p_value:q.value}))))):"Supported: @username, +888 anonymous number, TON address or t.me/nft gift link. / 支持 @用户名、+888 匿名号码、TON 地址或礼物链接。";
+   const portfolio=liveResult&&portfolioPage(liveResult);
+   if(portfolio&&await rpc("v4_ops_customer_poll_context",{p_id:id})){
+    state.portfolio=null;await store.save(state);
+    const r=await tg("sendMessage",{chat_id:id,...portfolio});
+    if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id)){state.portfolio={id,message_id:r.data.result.message_id,saved_at:now(),result:liveResult};await store.save(state);sent++}
+    continue;
+   }
    if(await send({text:result,link_preview_options:{is_disabled:q?.kind!=="gift"||!observed},reply_markup:keyboard(true)}))sent++;
   }
  }
