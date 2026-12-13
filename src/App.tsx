@@ -18,6 +18,7 @@ const OffchainOrdersPage=lazy(()=>import("./pages/OffchainOrdersPage").then(m=>(
 const OffchainAssetsPage=lazy(()=>import("./pages/OffchainAssetsPage").then(m=>({default:m.OffchainAssetsPage})));
 const TelegramLoginPage=lazy(()=>import("./pages/TelegramLoginPage").then(m=>({default:m.TelegramLoginPage})));
 const MarketplaceInfoPage=lazy(()=>import("./pages/MarketplaceInfoPage").then(m=>({default:m.MarketplaceInfoPage})));
+const InvitePage=lazy(()=>import("./pages/InvitePage").then(m=>({default:m.InvitePage})));
 const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })))
 const AssetsPage = lazy(() => import("./pages/AssetsPage").then((module) => ({ default: module.AssetsPage })))
 const PublishPage = lazy(() => import("./pages/PublishPage").then((module) => ({ default: module.PublishPage })))
@@ -81,6 +82,7 @@ export default function App() {
 
               <Route element={<Layout />}>
                 <Route path="/" element={<HomePage />} />
+                <Route path="/invite" element={<RouteErrorBoundary><InvitePage/></RouteErrorBoundary>}/>
                 <Route path="/telegram-login" element={<RouteErrorBoundary><TelegramLoginPage/></RouteErrorBoundary>}/>
                 <Route path="/ads" element={<RouteErrorBoundary><AdsPage/></RouteErrorBoundary>}/>
                 {["/about","/terms","/privacy","/support"].map(path=><Route key={path} path={path} element={<MarketplaceInfoPage/>}/>)}
