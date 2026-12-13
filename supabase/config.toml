@@ -507,3 +507,6 @@ verify_jwt = false
 # Formal ops OIDC: authenticated caller context validated in handler and DB.
 [functions.v4-ops-telegram-login]
 verify_jwt = false
+
+[functions.v4-ops-nft-lookup]
+verify_jwt = false

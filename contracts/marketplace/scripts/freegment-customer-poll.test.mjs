@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeLookup,lookupReply,runCustomerPoll} from "./freegment-customer-poll.mjs";
+import {normalizeLookup,lookupReply,liveLookupReply,runCustomerPoll} from "./freegment-customer-poll.mjs";
 const env={V4_OPS_CUSTOMER_POLL_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_CUSTOMER_BOT_TOKEN:"1:"+"a".repeat(24)};
 const clock=()=>1800000000000;
 const update=(text,id=10001)=>({update_id:123,message:{date:clock()/1000,text,chat:{type:"private",id},from:{id,is_bot:false}}});
@@ -40,4 +40,11 @@ test("non-root updates are acknowledged without reply; webhook not touched",asyn
 });
 test("409 conflict latches state and never calls polling again",async()=>{
  const f=fixture({conflict:true});assert.equal((await runCustomerPoll(env,f.fetcher,f.store,clock)).blocked,true);const n=f.calls.length;assert.equal((await runCustomerPoll(env,f.fetcher,f.store,clock)).blocked,true);assert.equal(f.calls.length,n);
+});
+
+test("live result must be recent verified provider observation",()=>{
+ const now=clock(),r={status:"observed",source:"TonAPI",asset_type:"username",name:"@example",nft_address:"0:"+"a".repeat(64),owner_address:"0:"+"b".repeat(64),observed_at:new Date(now).toISOString()};
+ assert.ok(liveLookupReply(r,now).includes("TonAPI"));
+ assert.equal(liveLookupReply({...r,status:"unverified"},now),null);
+ assert.equal(liveLookupReply({...r,observed_at:"2020-01-01T00:00:00Z"},now),null);
 });
