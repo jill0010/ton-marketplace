@@ -48,3 +48,15 @@ test("live result must be recent verified provider observation",()=>{
  assert.equal(liveLookupReply({...r,status:"unverified"},now),null);
  assert.equal(liveLookupReply({...r,observed_at:"2020-01-01T00:00:00Z"},now),null);
 });
+
+test("wallet and gift input and formatted partial sections",()=>{
+ assert.deepEqual(normalizeLookup("https://t.me/nft/EvilEye-11014"),{kind:"gift",value:"evileye-11014"});
+ assert.deepEqual(normalizeLookup("https://t.me/Example"),{kind:"username",value:"example"});
+ assert.equal(normalizeLookup("https://evil.example/nft/EvilEye-11014"),null);
+ const ts=new Date(clock()).toISOString(),a="0:"+"a".repeat(64);
+ const wallet={address:a,is_wallet:true,gram:"41.97",usdt:null,items:{scanned:100,truncated:true,groups:{username:["@example"],phone_number:[],gift:[]}}};
+ const msg=liveLookupReply({status:"wallet_observed",source:"TonAPI",observed_at:ts,wallet},clock());
+ assert.ok(msg.includes("41.97")&&msg.includes("Unavailable")&&msg.includes("部分列表"));
+ const gift=liveLookupReply({status:"gift_public",name:"Evil Eye #11014",slug:"evileye-11014",attributes:[{label:"Model",value:"Cirrus",rarity:"3%"}],source:"Telegram public page",observed_at:ts},clock());
+ assert.ok(gift.includes("Cirrus (3%)")&&gift.includes("链上持有人、成交及赠送时间未核验"));
+});

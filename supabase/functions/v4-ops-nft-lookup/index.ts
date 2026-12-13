@@ -1,5 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {checkedItem,raw,validQuery,callerBearer,type Collection} from "./policy.ts";
+import {publicGift,walletOverview,purchaseHistory,giftAttributes,friendly} from "./detail.ts";
 const response=(status:number,data:unknown)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 function fail(stage:string,status=200,providerStatus?:number){
  // Only fixed stage names and numeric HTTP status; never log caller credentials, Telegram ID, query or provider body.
@@ -22,11 +23,19 @@ Deno.serve(async(req)=>{
  const ctx=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});
  if(ctx.error)return fail("caller_role_or_context_rpc_rejected",403);
  if(!ctx.data)return fail("root_binding_not_authorized",403);
+ if(q.kind==="gift"){
+  let gift=null;try{gift=await publicGift(q.value)}catch{}
+  const again=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
+  return response(200,gift??{status:"unverified"});
+ }
  if(!apiKey)return fail("tonapi_key_missing");
  const allow=await db.from("telegram_nft_collection_allowlist").select("asset_type,collection_address,network,enabled").eq("enabled",true).eq("network","-239");
  if(allow.error||!Array.isArray(allow.data))return fail("collection_read_failed");
+ const started=Date.now();let lastRequest=0;
  const get=async(path:string)=>{
-  const r=await fetch("https://tonapi.io"+path,{redirect:"error",headers:{Accept:"application/json",Authorization:"Bearer "+apiKey},signal:AbortSignal.timeout(9000)});
+  const wait=Math.max(0,1050-(Date.now()-lastRequest));if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+  const budget=34000-(Date.now()-started);if(budget<500)throw Error("lookup budget");lastRequest=Date.now();
+  const r=await fetch("https://tonapi.io"+path,{redirect:"error",headers:{Accept:"application/json",Authorization:"Bearer "+apiKey},signal:AbortSignal.timeout(Math.min(7000,budget))});
   if(r.status===404)return null;if(!r.ok){console.warn(JSON.stringify({event:"ops_nft_lookup_rejected",stage:"provider_http",provider_status:r.status}));throw Error("provider");}
   return await r.json();
  };
@@ -45,10 +54,22 @@ Deno.serve(async(req)=>{
  }
  if(!address)return response(200,{status:"no_match"});
  const item=await get("/v2/nfts/"+encodeURIComponent(address));
- if(!item)return response(200,{status:"no_match"});
+ if(!item){
+  if(q.kind!=="nft_address")return response(200,{status:"no_match"});
+  const account=await get("/v2/accounts/"+encodeURIComponent(address));
+  // Do not reinterpret arbitrary NFT contracts as wallets.
+  if(!account||account.is_wallet!==true||raw(account.address)!==address)return response(200,{status:"no_match"});
+  const wallet=await walletOverview(get,address,allow.data as Collection[],account);
+  const again=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
+  return response(200,wallet?{status:"wallet_observed",wallet,source:"TonAPI",observed_at:new Date().toISOString()}:{status:"unavailable"});
+ }
  const result=checkedItem(item,address,q,allow.data as Collection[],new Date().toISOString());
  if(!result)return response(200,{status:"unverified"});
+ // Independent sections degrade without losing the base item observation.
+ let history=null,wallet=null;
+ try{history=purchaseHistory(await get("/v2/accounts/"+encodeURIComponent(address)+"/events?limit=100"),address)}catch{}
+ if(result.owner_address)try{wallet=await walletOverview(get,result.owner_address,allow.data as Collection[])}catch{}
  const again=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
- return response(200,result);
+ return response(200,{...result,nft_display_address:friendly(result.nft_address),owner_display_address:result.owner_address?friendly(result.owner_address):null,wallet,history,gift_attributes:result.asset_type==="gift"?giftAttributes(item.metadata):[]});
  }catch{return fail("request_or_provider_failed")}
 });

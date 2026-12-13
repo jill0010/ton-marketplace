@@ -1,9 +1,9 @@
-export type Query={kind:"username"|"phone_number"|"nft_address";value:string};
+export type Query={kind:"username"|"phone_number"|"nft_address"|"gift";value:string};
 export type Collection={asset_type:string;collection_address:string;network:string;enabled:boolean};
 export function raw(v:unknown):string|null{return typeof v==="string"&&/^0:[0-9a-fA-F]{64}$/.test(v)?v.toLowerCase():null}
 export function validQuery(q:unknown):q is Query{
  if(!q||typeof q!=="object")return false;const x=q as Query;
- return typeof x.value==="string"&&((x.kind==="username"&&/^[a-z0-9_]{4,32}$/.test(x.value))||(x.kind==="phone_number"&&/^888[0-9]{8}$/.test(x.value))||(x.kind==="nft_address"&&raw(x.value)===x.value));
+ return typeof x.value==="string"&&((x.kind==="username"&&/^[a-z0-9_]{4,32}$/.test(x.value))||(x.kind==="phone_number"&&/^888[0-9]{8}$/.test(x.value))||(x.kind==="nft_address"&&raw(x.value)===x.value)||(x.kind==="gift"&&/^[a-z0-9]{1,64}-[1-9][0-9]{0,11}$/.test(x.value)));
 }
 type Item={address?:unknown;verified?:unknown;collection?:{address?:unknown};owner?:{address?:unknown};metadata?:{name?:unknown};dns?:unknown};
 export function checkedItem(item:Item,address:string,q:Query,collections:Collection[],now:string){

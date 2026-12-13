@@ -6,8 +6,12 @@ import {customerPayload} from "./freegment-ops-bots.mjs";
 const LOOKUP="NFT Lookup / NFT 查询",EXIT="Exit Lookup / 退出查询",MENU="Menu / 主菜单";
 const isId=n=>Number.isSafeInteger(n)&&n>0;
 export function normalizeLookup(text){
- if(typeof text!=="string"||text.length>100)return null;
+ if(typeof text!=="string"||text.length>160)return null;
  const t=text.trim();
+ const gift=t.match(/^(?:https:\/\/)?t\.me\/nft\/([a-zA-Z0-9]{1,64}-[1-9][0-9]{0,11})\/?$/i);
+ if(gift)return {kind:"gift",value:gift[1].toLowerCase()};
+ const user=t.match(/^(?:https:\/\/)?t\.me\/([a-zA-Z][a-zA-Z0-9_]{3,31})\/?$/i);
+ if(user)return {kind:"username",value:user[1].toLowerCase()};
  if(/^@[a-zA-Z0-9_]{4,32}$/.test(t))return {kind:"username",value:t.slice(1).toLowerCase()};
  if(/^\+888[0-9]{8}$/.test(t))return {kind:"phone_number",value:t.slice(1)};
  if(/^0:[0-9a-fA-F]{64}$/.test(t))return {kind:"nft_address",value:t.toLowerCase()};
@@ -28,11 +32,63 @@ export function lookupReply(rows){
  if(!/^(0:[0-9a-f]{64})$/.test(addr??"")||!Number.isFinite(ts)||!((r.asset_type==="username"&&/^[a-z0-9_]{4,32}$/.test(id))||(r.asset_type==="phone_number"&&/^888[0-9]{8}$/.test(id))))return "Lookup unavailable / 暂无法查询。";
  return "Indexed Telegram NFT / Telegram NFT 索引记录\n"+(r.asset_type==="username"?"@":"+")+id+"\nNFT: "+addr+"\nIndexed at / 索引时间: "+new Date(ts).toISOString()+"\nHistorical index only; current owner, price and availability are not verified. / 仅历史索引，未核验当前持有人、价格及可售状态。";
 }
+const safeLine=(s,max=120)=>typeof s==="string"&&s.length<=max&&!/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(s)?s:null;
+const amount=s=>typeof s==="string"&&/^\d{1,40}(?:\.\d{1,9})?$/.test(s)?s:null;
+const addr=s=>typeof s==="string"&&/^0:[0-9a-f]{64}$/.test(s)?s:null;
+const friendly=s=>typeof s==="string"&&/^UQ[A-Za-z0-9_-]{46}$/.test(s)?s:null;
+const missing="Unavailable / 未取得";
+const time=s=>Number.isFinite(Date.parse(s))?new Date(s).toISOString().replace("T"," ").replace(/\.\d+Z$/," UTC"):null;
+function sectionWallet(w){
+ if(!w||!addr(w.address))return ["💎 Wallet / 持有账户",missing];
+ const lines=["💎 "+(w.is_wallet?"Wallet assets / 钱包资产":"Holding account / 持有合约账户"),friendly(w.display_address)??w.address,"GRAM (TON): "+(amount(w.gram)??missing),"USDT: "+(amount(w.usdt)??missing)];
+ if(w.items&&Number.isSafeInteger(w.items.scanned)&&w.items.scanned>=0&&w.items.scanned<=100){
+  const g=w.items.groups??{};
+  lines.push("Direct approved NFT sample / 已核验直接持有资产（抽样 "+w.items.scanned+" 项）");
+  for(const [k,label] of [["username","🔗 Usernames / 用户名"],["phone_number","☎ Anonymous numbers / 匿名号码"],["gift","🎁 Gifts / 收藏礼物"]]){
+   const v=Array.isArray(g[k])?g[k].slice(0,100).map(s=>safeLine(s,64)).filter(Boolean):[];
+   const show=v.slice(0,8);
+   lines.push(label+" · "+v.length+(w.items.truncated?" (sample / 抽样)":"")+"："+(show.length?show.join(", "):"—")+(v.length>show.length?" … +"+(v.length-show.length):""));
+  }
+  if(w.items.truncated||w.items.omitted)lines.push("Partial list / 部分列表，非完整持有量。");
+ }else lines.push("NFT list / NFT 列表："+missing);
+ return lines;
+}
+function attrLines(attributes){
+ if(!Array.isArray(attributes))return [];
+ const names={Model:"款式",Backdrop:"背景",Symbol:"图案",Quantity:"发行量"};
+ return attributes.slice(0,8).flatMap(x=>{
+  const v=safeLine(x?.value,120),label=names[x?.label];if(!v||!label)return [];
+  const rarity=typeof x.rarity==="string"&&/^\d{1,3}(?:\.\d+)?%$/.test(x.rarity)?" ("+x.rarity+")":"";
+  return [x.label+" / "+label+": "+v+rarity];
+ });
+}
 export function liveLookupReply(result,now=Date.now()){
- if(result?.status!=="observed")return null;
- const ts=Date.parse(result.observed_at),address=result.nft_address,owner=result.owner_address,name=result.name;
- if(result.source!=="TonAPI"||!Number.isFinite(ts)||Math.abs(now-ts)>120000||!/^0:[0-9a-f]{64}$/.test(address??"")||!["username","phone_number","gift"].includes(result.asset_type)||typeof name!=="string"||name.length>120||/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(name))return null;
- return "TON NFT provider observation / TON NFT 链上服务查询\n"+name+"\nNFT: "+address+"\nOwner address / 持有地址: "+(/^0:[0-9a-f]{64}$/.test(owner??"")?owner:"Not available / 未返回")+"\nSource / 来源: TonAPI\nObserved / 查询时间: "+new Date(ts).toISOString()+"\nProvider observation, not independent finality proof. Sale price and availability not verified. / 服务商查询结果，非独立最终性证明；未核验售价及可售状态。";
+ const ts=Date.parse(result?.observed_at);
+ if(!Number.isFinite(ts)||Math.abs(now-ts)>120000)return null;
+ let lines=[];
+ if(result.status==="gift_public"){
+  const name=safeLine(result.name),slug=result.slug;
+  if(result.source!=="Telegram public page"||!name||typeof slug!=="string"||!/^[a-z0-9]{1,64}-[1-9][0-9]{0,11}$/.test(slug))return null;
+  lines=["🎁 Freegment · Gift details / 收藏礼物",name,"https://t.me/nft/"+slug,"",...attrLines(result.attributes),"","Source / 来源: Telegram 公开礼物页","On-chain ownership, sale and gift date not verified. / 链上持有人、成交及赠送时间未核验。"];
+ }else if(result.status==="wallet_observed"){
+  if(result.source!=="TonAPI"||!addr(result.wallet?.address)||result.wallet?.is_wallet!==true)return null;
+  lines=["🔎 Freegment · Wallet Lookup / 钱包查询","",...sectionWallet(result.wallet),"","Source / 来源: TonAPI","Provider observation / 服务商查询；非独立最终性证明。"];
+ }else if(result.status==="observed"){
+  const address=addr(result.nft_address),owner=addr(result.owner_address),name=safeLine(result.name);
+  if(result.source!=="TonAPI"||!address||!["username","phone_number","gift"].includes(result.asset_type)||!name)return null;
+  lines=["🔎 Freegment · NFT Lookup / NFT 查询",name,"NFT: "+(friendly(result.nft_display_address)??address),"Owner / 持有地址: "+(owner?(friendly(result.owner_display_address)??owner):missing)];
+  if(result.asset_type==="gift")lines.push(...attrLines(result.gift_attributes));
+  lines.push("","🏷 Sale history / 历史成交（服务商识别）");
+  const h=result.history;
+  if(h&&Array.isArray(h.sales)){
+   const sales=h.sales.slice(0,5).flatMap(s=>amount(s?.amount)&&["GRAM","USDT"].includes(s.currency)&&time(s.at)&&/^[a-f0-9]{64}$/.test(s.event_id??"")?[s.amount+" "+s.currency+" · "+time(s.at),"https://tonviewer.com/transaction/"+s.event_id]:[]);
+   lines.push(...(sales.length?sales:["No recognized sales in sample / 样本内未识别到成交"]),h.truncated?"Partial event history / 仅部分事件历史":"Queried event sample / 已查询事件样本");
+  }else lines.push(missing);
+  lines.push("",...sectionWallet(result.wallet),"","Source / 来源: TonAPI","Provider observation, not independent finality proof. / 服务商查询，非独立最终性证明；不代表当前可售。");
+ }else return null;
+ lines.push("Observed / 查询时间: "+time(result.observed_at));
+ const text=lines.join("\n");
+ return text.length<=3900?text:text.slice(0,3700)+"\n… Partial display / 展示已截断\nObserved / 查询时间: "+time(result.observed_at);
 }
 export function keyboard(mode){return {keyboard:[[{"text":mode?EXIT:LOOKUP},{"text":MENU}]],resize_keyboard:true,is_persistent:true}}
 function diskStore(dir){
@@ -89,15 +145,15 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    if(await send(p))sent++;
    if(await send({text:"Use the bottom keyboard to switch modes. / 使用底部键盘切换查询模式。",reply_markup:keyboard(false)}))sent++;
   }else if(isLookup||isExit){
-   if(await send({text:isLookup?"NFT Lookup enabled. Send an @username, +888 anonymous number or TON NFT address. / 查询模式已启用。发送 @用户名、+888 匿名号码或 TON NFT 地址。":"Lookup disabled. / 已退出查询模式。",reply_markup:keyboard(state.lookup)}))sent++;
+   if(await send({text:isLookup?"NFT Lookup enabled. Send @username, +888, TON address or t.me/nft link. / 查询模式已启用。发送 @用户名、+888、TON 地址或礼物链接。":"Lookup disabled. / 已退出查询模式。",reply_markup:keyboard(state.lookup)}))sent++;
   }else{
    const q=normalizeLookup(text);
    let observed=null,liveStatus="unavailable";
    if(q&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"){
     try{const r=await fetcher(url+"/functions/v1/v4-ops-nft-lookup",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({id,query:q}),signal:AbortSignal.timeout(45000)});if(r.ok){const v=await r.json();liveStatus=v.status;observed=liveLookupReply(v,now())}}catch{}
    }
-   const result=q?(observed??((env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"?"Live lookup not verified / 实时查询未获核验 ("+(["no_match","ambiguous","unverified"].includes(liveStatus)?liveStatus:"unavailable")+")\n":"")+lookupReply(await rpc("v4_ops_customer_index_lookup",{p_id:id,p_kind:q.kind,p_value:q.value})))):"Supported: @username, +888 anonymous number or TON NFT address. / 支持 @用户名、+888 匿名号码或 TON NFT 地址；礼物和钱包资产列表尚未接入。";
-   if(await send({text:result,link_preview_options:{is_disabled:true},reply_markup:keyboard(true)}))sent++;
+   const result=q?(observed??((env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"?"Live lookup not verified / 实时查询未获核验 ("+(["no_match","ambiguous","unverified"].includes(liveStatus)?liveStatus:"unavailable")+")\n":"")+(q.kind==="gift"?"Gift data not verified / 礼物公开资料未获核验。":lookupReply(await rpc("v4_ops_customer_index_lookup",{p_id:id,p_kind:q.kind,p_value:q.value}))))):"Supported: @username, +888 anonymous number, TON address or t.me/nft gift link. / 支持 @用户名、+888 匿名号码、TON 地址或礼物链接。";
+   if(await send({text:result,link_preview_options:{is_disabled:q?.kind!=="gift"||!observed},reply_markup:keyboard(true)}))sent++;
   }
  }
  return {customer_poll:true,received:batch.data.result.length,handled,sent};
