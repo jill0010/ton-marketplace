@@ -202,6 +202,8 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-session-ux.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-bot-identity.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-bot-identity.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-dispatch.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-dispatch.test.sql
           node scripts/prepare-v4-admin-center-install.mjs > /tmp/v4-admin-center-install.sql
           test -s /tmp/v4-admin-center-install.sql
 

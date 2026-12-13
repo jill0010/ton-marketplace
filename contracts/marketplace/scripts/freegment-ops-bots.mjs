@@ -42,4 +42,57 @@ export async function runOpsBots(env=process.env,fetcher=fetch){
  if(await rpc("v4_ops_bot_finish",{p_id:row.id,p_lease:row.lease,p_result:result,p_message:message})!==true)throw Error("Notice reconciliation required");
  return {enabled:true,health,sent:result==="sent",result};
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){try{console.log(JSON.stringify(await runOpsBots()))}catch{console.error("Freegment operations bot worker unavailable");process.exitCode=1}}
+const customerOrigin="https://ton-marketplace-cvj.pages.dev";
+export function customerPayload(row){
+ if(!["menu_preview","official_announcement"].includes(row?.kind)||!(/^([1-9][0-9]{0,19}|-[1-9][0-9]{5,19})$/).test(row.chat_id))throw Error("Invalid customer notice");
+ if(row.kind==="menu_preview"&&row.chat_id.startsWith("-")||row.kind==="official_announcement"&&!row.chat_id.startsWith("-"))throw Error("Invalid customer target");
+ const text=[row.body_en,row.body_zh].map(s=>{if(typeof s!=="string"||s.length<5||s.length>600||/[\x00-\x1f\x7f<>\u202a-\u202e\u2066-\u2069]/.test(s))throw Error("Invalid customer template");return s}).join("\n");
+ const button=(text,path)=>({text,url:customerOrigin+path});
+ const keyboard=row.kind==="menu_preview"?[
+ [button("Marketplace / 商城","/"),button("My Assets / 我的资产","/assets")],
+ [button("My Auctions / 我的竞拍","/my-bids"),button("Orders / 频道订单","/channels/orders")],
+ [button("Premium","/premium"),button("My Ads / 我的广告","/ads")],
+ [button("Account / 个人中心","/profile")]
+ ]:[[button("Marketplace / 商城","/")]];
+ return {chat_id:row.chat_id,text,reply_markup:{inline_keyboard:keyboard},link_preview_options:{is_disabled:true}};
+}
+export async function runCustomerDispatch(env=process.env,fetcher=fetch){
+ if(env.V4_OPS_CUSTOMER_DISPATCH_ENABLED!=="true")return {customer_dispatch:false};
+ const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY,token=env.V4_OPS_CUSTOMER_BOT_TOKEN;
+ if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key||!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token??""))throw Error("Missing customer configuration");
+ const rpc=async(name,args={})=>{
+  const r=await fetcher(url+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(20000)});
+  if(!r.ok)throw Error("Customer Bot RPC failed");return r.json();
+ };
+ const telegram=async(method,args={})=>{
+  const r=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
+  return {status:r.status,data:await r.json()};
+ };
+ const me=await telegram("getMe");
+ const bot=me.data?.result;
+ if(me.status!==200||me.data?.ok!==true||bot?.is_bot!==true||bot.username?.toLowerCase()!=="fgmtbot"||!Number.isSafeInteger(bot.id))return {customer_dispatch:true,healthy:false,sent:false};
+ let webhook="unknown";
+ try{const w=await telegram("getWebhookInfo");if(w.status===200&&w.data?.ok===true&&typeof w.data.result?.url==="string")webhook=w.data.result.url?"configured":"none"}catch{}
+ const row=await rpc("v4_ops_customer_bot_claim");if(!row)return {customer_dispatch:true,healthy:true,webhook,sent:false};
+ let result="uncertain",message=null;
+ try{
+  const payload=customerPayload(row),chat=await telegram("getChat",{chat_id:row.chat_id});
+  let eligible=chat.status===200&&chat.data?.ok===true&&String(chat.data.result?.id)===row.chat_id&&chat.data.result?.type===(row.kind==="menu_preview"?"private":"channel");
+  if(eligible&&row.kind==="official_announcement"){
+   const m=await telegram("getChatMember",{chat_id:row.chat_id,user_id:bot.id}),v=m.data?.result;
+   eligible=m.status===200&&m.data?.ok===true&&v?.user?.id===bot.id&&(v.status==="creator"||(v.status==="administrator"&&v.can_post_messages===true));
+  }
+  if(!eligible||await rpc("v4_ops_customer_bot_authorize",{p_id:row.id,p_lease:row.lease})!==true)result="failed";
+  else{
+   const res=await telegram("sendMessage",payload);
+   if(res.status===200&&res.data?.ok===true&&Number.isSafeInteger(res.data.result?.message_id)&&res.data.result.message_id>0){result="sent";message=String(res.data.result.message_id)}
+   else if([400,401,403,404,429].includes(res.status)&&res.data?.ok===false)result="failed";
+  }
+ }catch{}
+ if(await rpc("v4_ops_customer_bot_finish",{p_id:row.id,p_lease:row.lease,p_result:result,p_message:message})!==true)throw Error("Customer notice reconciliation required");
+ return {customer_dispatch:true,healthy:true,webhook,sent:result==="sent",result};
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{console.log(JSON.stringify(await runOpsBots()))}catch{console.error("Freegment operations bot worker unavailable");process.exitCode=1}
+ try{console.log(JSON.stringify(await runCustomerDispatch()))}catch{console.error("Freegment customer Bot dispatch unavailable");process.exitCode=1}
+}
