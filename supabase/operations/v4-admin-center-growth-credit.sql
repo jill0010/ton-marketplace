@@ -79,6 +79,29 @@ BEGIN
  RETURN c.id;
 END $fn$;
 
+-- A reviewed claim posts automatically when its independent credit gate is enabled.
+-- This runs only in the reward review transaction, never the original payment transaction.
+CREATE FUNCTION v4_ops_private.growth_post_on_review() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE p v4_ops_private.growth_credit_policy;
+BEGIN
+ IF OLD.state='pending' AND NEW.state='reviewed' THEN
+  SELECT * INTO STRICT p FROM v4_ops_private.growth_credit_policy WHERE singleton FOR SHARE;
+  IF (NEW.reward_kind='ads_credit' AND p.ads_enabled) OR (NEW.reward_kind='ton' AND p.ton_enabled) THEN
+   PERFORM public.v4_growth_post_reviewed_credit(NEW.id);
+  END IF;
+ END IF;
+ RETURN NEW;
+END $fn$;
+REVOKE ALL ON FUNCTION v4_ops_private.growth_post_on_review() FROM PUBLIC,anon,authenticated,service_role;
+-- Deferred trigger: the review audit row must exist before posting, and all
+-- credit, audit and claim changes must commit or roll back together.
+CREATE CONSTRAINT TRIGGER growth_post_reviewed_credit
+AFTER UPDATE ON v4_ops_private.growth_reward_claims
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+WHEN (OLD.state='pending' AND NEW.state='reviewed')
+EXECUTE FUNCTION v4_ops_private.growth_post_on_review();
+
 CREATE FUNCTION v4_ops_private.growth_ton_available(p_wallet text,p_tg text) RETURNS numeric
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $fn$
  SELECT coalesce((SELECT sum(c.amount_nano) FROM v4_ops_private.growth_credits c WHERE c.wallet=p_wallet AND c.telegram_id=p_tg AND c.kind='ton'),0)
