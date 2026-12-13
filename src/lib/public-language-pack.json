@@ -1,0 +1,442 @@
+{
+  "nav.home": {
+    "en": "Home",
+    "zh": "首页",
+    "zh-TW": "首頁",
+    "ru": "Главная",
+    "ar": "الرئيسية",
+    "ja": "ホーム",
+    "fr": "Accueil",
+    "es": "Inicio"
+  },
+  "nav.catalog": {
+    "en": "All Products",
+    "zh": "所有商品",
+    "zh-TW": "所有商品",
+    "ru": "Все товары",
+    "ar": "جميع المنتجات",
+    "ja": "すべての商品",
+    "fr": "Tous les produits",
+    "es": "Todos los productos"
+  },
+  "nav.view_all": {
+    "en": "View All Products",
+    "zh": "查看全部商品",
+    "zh-TW": "瀏覽所有商品",
+    "ru": "Смотреть все товары",
+    "ar": "عرض جميع المنتجات",
+    "ja": "すべての商品を見る",
+    "fr": "Voir tous les produits",
+    "es": "Ver todos los productos"
+  },
+  "nav.usernames": {
+    "en": "Usernames",
+    "zh": "收藏用户名",
+    "zh-TW": "收藏用戶名",
+    "ru": "Имена пользователей",
+    "ar": "أسماء المستخدمين",
+    "ja": "ユーザー名",
+    "fr": "Noms d’utilisateur",
+    "es": "Nombres de usuario"
+  },
+  "nav.numbers": {
+    "en": "Numbers",
+    "zh": "匿名号码",
+    "zh-TW": "匿名號碼",
+    "ru": "Номера",
+    "ar": "الأرقام",
+    "ja": "番号",
+    "fr": "Numéros",
+    "es": "Números"
+  },
+  "nav.gifts": {
+    "en": "Gifts",
+    "zh": "收藏礼物",
+    "zh-TW": "收藏禮物",
+    "ru": "Подарки",
+    "ar": "الهدايا",
+    "ja": "ギフト",
+    "fr": "Cadeaux",
+    "es": "Regalos"
+  },
+  "nav.channels": {
+    "en": "Channels",
+    "zh": "频道",
+    "zh-TW": "頻道",
+    "ru": "Каналы",
+    "ar": "القنوات",
+    "ja": "チャンネル",
+    "fr": "Canaux",
+    "es": "Canales"
+  },
+  "nav.assets": {
+    "en": "My Assets",
+    "zh": "我的资产",
+    "zh-TW": "我的資產",
+    "ru": "Мои активы",
+    "ar": "أصولي",
+    "ja": "マイアセット",
+    "fr": "Mes actifs",
+    "es": "Mis activos"
+  },
+  "nav.profile": {
+    "en": "My Profile",
+    "zh": "我的资料",
+    "zh-TW": "我的資料",
+    "ru": "Мой профиль",
+    "ar": "ملفي الشخصي",
+    "ja": "マイプロフィール",
+    "fr": "Mon profil",
+    "es": "Mi perfil"
+  },
+  "nav.bids": {
+    "en": "My Bids",
+    "zh": "我的出价",
+    "zh-TW": "我的出價",
+    "ru": "Мои ставки",
+    "ar": "عروضي",
+    "ja": "入札履歴",
+    "fr": "Mes enchères",
+    "es": "Mis pujas"
+  },
+  "nav.numbers_owned": {
+    "en": "My Numbers",
+    "zh": "我的号码",
+    "zh-TW": "我的號碼",
+    "ru": "Мои номера",
+    "ar": "أرقامي",
+    "ja": "マイナンバー",
+    "fr": "Mes numéros",
+    "es": "Mis números"
+  },
+  "nav.back": {
+    "en": "Back to marketplace",
+    "zh": "返回商城",
+    "zh-TW": "返回商城",
+    "ru": "Вернуться на площадку",
+    "ar": "العودة إلى السوق",
+    "ja": "マーケットプレイスに戻る",
+    "fr": "Retour au marché",
+    "es": "Volver al mercado"
+  },
+  "nav.language": {
+    "en": "Select language",
+    "zh": "选择语言",
+    "zh-TW": "選擇語言",
+    "ru": "Выбрать язык",
+    "ar": "اختيار اللغة",
+    "ja": "言語を選択",
+    "fr": "Choisir la langue",
+    "es": "Seleccionar idioma"
+  },
+  "nav.auctions": {
+    "en": "Top Auctions",
+    "zh": "热门拍卖",
+    "zh-TW": "熱門拍賣",
+    "ru": "Популярные аукционы",
+    "ar": "أبرز المزادات",
+    "ja": "人気のオークション",
+    "fr": "Enchères populaires",
+    "es": "Subastas destacadas"
+  },
+  "catalog.popular": {
+    "en": "Popular Listings",
+    "zh": "热门商品",
+    "zh-TW": "熱門商品",
+    "ru": "Популярные предложения",
+    "ar": "العروض الرائجة",
+    "ja": "人気の出品",
+    "fr": "Annonces populaires",
+    "es": "Anuncios populares"
+  },
+  "catalog.search": {
+    "en": "Search products",
+    "zh": "搜索商品",
+    "zh-TW": "搜尋商品",
+    "ru": "Поиск товаров",
+    "ar": "البحث عن المنتجات",
+    "ja": "商品を検索",
+    "fr": "Rechercher des produits",
+    "es": "Buscar productos"
+  },
+  "catalog.search_hint": {
+    "en": "Enter a username, number or gift...",
+    "zh": "请输入用户名、匿名号码、收藏礼物...",
+    "zh-TW": "請輸入用戶名、匿名號碼、收藏禮物...",
+    "ru": "Введите имя пользователя, номер или подарок...",
+    "ar": "أدخل اسم مستخدم أو رقمًا أو هدية...",
+    "ja": "ユーザー名、番号、ギフトを入力...",
+    "fr": "Saisissez un nom d’utilisateur, un numéro ou un cadeau...",
+    "es": "Introduce un nombre de usuario, número o regalo..."
+  },
+  "catalog.collections": {
+    "en": "Gift Collections",
+    "zh": "礼物系列",
+    "zh-TW": "禮物系列",
+    "ru": "Коллекции подарков",
+    "ar": "مجموعات الهدايا",
+    "ja": "ギフトコレクション",
+    "fr": "Collections de cadeaux",
+    "es": "Colecciones de regalos"
+  },
+  "catalog.search_collections": {
+    "en": "Search collections",
+    "zh": "搜索系列",
+    "zh-TW": "搜尋系列",
+    "ru": "Поиск коллекций",
+    "ar": "البحث عن المجموعات",
+    "ja": "コレクションを検索",
+    "fr": "Rechercher des collections",
+    "es": "Buscar colecciones"
+  },
+  "catalog.all_collections": {
+    "en": "All collections",
+    "zh": "全部系列",
+    "zh-TW": "全部系列",
+    "ru": "Все коллекции",
+    "ar": "جميع المجموعات",
+    "ja": "すべてのコレクション",
+    "fr": "Toutes les collections",
+    "es": "Todas las colecciones"
+  },
+  "catalog.no_collections": {
+    "en": "No collections found",
+    "zh": "没有找到系列",
+    "zh-TW": "沒有找到系列",
+    "ru": "Коллекции не найдены",
+    "ar": "لم يتم العثور على مجموعات",
+    "ja": "コレクションが見つかりません",
+    "fr": "Aucune collection trouvée",
+    "es": "No se encontraron colecciones"
+  },
+  "catalog.no_matching": {
+    "en": "No matching products. Try another keyword or collection.",
+    "zh": "没有找到匹配商品，请更换关键词或系列。",
+    "zh-TW": "沒有找到相符商品，請更換關鍵字或系列。",
+    "ru": "Товары не найдены. Попробуйте другой запрос или коллекцию.",
+    "ar": "لم يتم العثور على منتجات مطابقة. جرّب كلمة أخرى أو مجموعة أخرى.",
+    "ja": "該当する商品がありません。別のキーワードやコレクションをお試しください。",
+    "fr": "Aucun produit correspondant. Essayez un autre mot-clé ou une autre collection.",
+    "es": "No hay productos que coincidan. Prueba otra palabra clave o colección."
+  },
+  "catalog.sort_default": {
+    "en": "Default sorting",
+    "zh": "默认排序",
+    "zh-TW": "預設排序",
+    "ru": "Сортировка по умолчанию",
+    "ar": "الفرز الافتراضي",
+    "ja": "デフォルトの並び順",
+    "fr": "Tri par défaut",
+    "es": "Orden predeterminado"
+  },
+  "catalog.sort_low": {
+    "en": "Price: Low to High",
+    "zh": "价格从低到高",
+    "zh-TW": "價格由低至高",
+    "ru": "Цена: по возрастанию",
+    "ar": "السعر: من الأقل إلى الأعلى",
+    "ja": "価格の安い順",
+    "fr": "Prix croissant",
+    "es": "Precio de menor a mayor"
+  },
+  "catalog.sort_high": {
+    "en": "Price: High to Low",
+    "zh": "价格从高到低",
+    "zh-TW": "價格由高至低",
+    "ru": "Цена: по убыванию",
+    "ar": "السعر: من الأعلى إلى الأقل",
+    "ja": "価格の高い順",
+    "fr": "Prix décroissant",
+    "es": "Precio de mayor a menor"
+  },
+  "catalog.sort_new": {
+    "en": "Newest First",
+    "zh": "最新上架",
+    "zh-TW": "最新上架",
+    "ru": "Сначала новые",
+    "ar": "الأحدث أولاً",
+    "ja": "新着順",
+    "fr": "Plus récents en premier",
+    "es": "Más recientes primero"
+  },
+  "catalog.ranking": {
+    "en": "Price Ranking",
+    "zh": "价格排行",
+    "zh-TW": "價格排行",
+    "ru": "Рейтинг по цене",
+    "ar": "الترتيب حسب السعر",
+    "ja": "価格ランキング",
+    "fr": "Classement par prix",
+    "es": "Clasificación por precio"
+  },
+  "catalog.toggle_rank": {
+    "en": "Toggle price ranking order",
+    "zh": "切换价格排行顺序",
+    "zh-TW": "切換價格排行順序",
+    "ru": "Изменить порядок цен",
+    "ar": "تغيير ترتيب الأسعار",
+    "ja": "価格順を切り替える",
+    "fr": "Inverser l’ordre des prix",
+    "es": "Cambiar el orden de precios"
+  },
+  "catalog.details": {
+    "en": "View Details",
+    "zh": "查看详情",
+    "zh-TW": "查看詳情",
+    "ru": "Подробнее",
+    "ar": "عرض التفاصيل",
+    "ja": "詳細を見る",
+    "fr": "Voir les détails",
+    "es": "Ver detalles"
+  },
+  "catalog.details_short": {
+    "en": "Details",
+    "zh": "详情",
+    "zh-TW": "詳情",
+    "ru": "Подробности",
+    "ar": "التفاصيل",
+    "ja": "詳細",
+    "fr": "Détails",
+    "es": "Detalles"
+  },
+  "catalog.product_details": {
+    "en": "View product details",
+    "zh": "查看商品详情",
+    "zh-TW": "查看商品詳情",
+    "ru": "Подробнее о товаре",
+    "ar": "عرض تفاصيل المنتج",
+    "ja": "商品詳細を見る",
+    "fr": "Voir les détails du produit",
+    "es": "Ver detalles del producto"
+  },
+  "catalog.listed": {
+    "en": "Listed Products",
+    "zh": "在售商品",
+    "zh-TW": "在售商品",
+    "ru": "Товары в продаже",
+    "ar": "المنتجات المعروضة",
+    "ja": "出品中の商品",
+    "fr": "Produits en vente",
+    "es": "Productos en venta"
+  },
+  "catalog.empty": {
+    "en": "No products listed yet. Please check back later.",
+    "zh": "暂无在售商品，请稍后再查看。",
+    "zh-TW": "目前沒有在售商品，請稍後再查看。",
+    "ru": "Пока нет товаров. Загляните позже.",
+    "ar": "لا توجد منتجات معروضة حاليًا. يرجى العودة لاحقًا.",
+    "ja": "出品中の商品はありません。また後でご確認ください。",
+    "fr": "Aucun produit en vente pour le moment. Revenez plus tard.",
+    "es": "Todavía no hay productos en venta. Vuelve más tarde."
+  },
+  "common.clear": {
+    "en": "Clear",
+    "zh": "清除",
+    "zh-TW": "清除",
+    "ru": "Очистить",
+    "ar": "مسح",
+    "ja": "クリア",
+    "fr": "Effacer",
+    "es": "Borrar"
+  },
+  "common.retry": {
+    "en": "Retry",
+    "zh": "重试",
+    "zh-TW": "重試",
+    "ru": "Повторить",
+    "ar": "إعادة المحاولة",
+    "ja": "再試行",
+    "fr": "Réessayer",
+    "es": "Reintentar"
+  },
+  "common.loading": {
+    "en": "Loading…",
+    "zh": "加载中…",
+    "zh-TW": "載入中…",
+    "ru": "Загрузка…",
+    "ar": "جارٍ التحميل…",
+    "ja": "読み込み中…",
+    "fr": "Chargement…",
+    "es": "Cargando…"
+  },
+  "catalog.loading": {
+    "en": "Loading products…",
+    "zh": "正在加载商品…",
+    "zh-TW": "正在載入商品…",
+    "ru": "Загрузка товаров…",
+    "ar": "جارٍ تحميل المنتجات…",
+    "ja": "商品を読み込み中…",
+    "fr": "Chargement des produits…",
+    "es": "Cargando productos…"
+  },
+  "catalog.updating": {
+    "en": "Updating listings…",
+    "zh": "正在更新在售商品…",
+    "zh-TW": "正在更新在售商品…",
+    "ru": "Обновление предложений…",
+    "ar": "جارٍ تحديث العروض…",
+    "ja": "出品情報を更新中…",
+    "fr": "Mise à jour des annonces…",
+    "es": "Actualizando anuncios…"
+  },
+  "catalog.error": {
+    "en": "Failed to load products. Please try again.",
+    "zh": "读取商品失败，请稍后重试。",
+    "zh-TW": "讀取商品失敗，請稍後重試。",
+    "ru": "Не удалось загрузить товары. Попробуйте ещё раз.",
+    "ar": "تعذر تحميل المنتجات. يرجى المحاولة مرة أخرى.",
+    "ja": "商品を読み込めませんでした。再試行してください。",
+    "fr": "Impossible de charger les produits. Veuillez réessayer.",
+    "es": "No se pudieron cargar los productos. Inténtalo de nuevo."
+  },
+  "brand.premium": {
+    "en": "Telegram Premium",
+    "zh": "Telegram Premium",
+    "zh-TW": "Telegram Premium",
+    "ru": "Telegram Premium",
+    "ar": "Telegram Premium",
+    "ja": "Telegram Premium",
+    "fr": "Telegram Premium",
+    "es": "Telegram Premium"
+  },
+  "nav.ads": {
+    "en": "Ads",
+    "zh": "广告",
+    "zh-TW": "廣告",
+    "ru": "Реклама",
+    "ar": "الإعلانات",
+    "ja": "広告",
+    "fr": "Publicités",
+    "es": "Anuncios"
+  },
+  "nav.about": {
+    "en": "About",
+    "zh": "关于",
+    "zh-TW": "關於",
+    "ru": "О нас",
+    "ar": "حول",
+    "ja": "概要",
+    "fr": "À propos",
+    "es": "Acerca de"
+  },
+  "nav.terms": {
+    "en": "Terms",
+    "zh": "条款",
+    "zh-TW": "條款",
+    "ru": "Условия",
+    "ar": "الشروط",
+    "ja": "利用規約",
+    "fr": "Conditions",
+    "es": "Términos"
+  },
+  "nav.privacy": {
+    "en": "Privacy",
+    "zh": "隐私",
+    "zh-TW": "隱私",
+    "ru": "Конфиденциальность",
+    "ar": "الخصوصية",
+    "ja": "プライバシー",
+    "fr": "Confidentialité",
+    "es": "Privacidad"
+  }
+}

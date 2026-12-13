@@ -438,4 +438,6 @@ jobs:
           deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
 
       - name: Build production frontend
-        run: npm run build
+        run: |
+          node scripts/check-public-language-pack.mjs
+          npm run build

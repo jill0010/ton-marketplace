@@ -2,6 +2,12 @@ import { useCallback, useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import { LanguageContext } from "./language-context"
 import type { Language } from "./language-context"
+import pack from "./public-language-pack.json"
+import {supabase} from "./supabase"
+const publicPack:Record<string,Record<Language,string>>=pack
+const keyByEnglish=new Map(Object.entries(publicPack).map(([key,values])=>[values.en,key]))
+const protectedWords=["Telegram","Premium","TON Proof","TON","GRAM","USDT","USDC","Freegment","NFT"]
+function validLabel(en:string,v:unknown):v is string{return typeof v==="string"&&v.trim().length>0&&v.length<=400&&!/[\x00-\x1f\x7f<>@0-9{}\u202a-\u202e\u2066-\u2069]/.test(v)&&!/(https?:\/\/|www\.)/i.test(v)&&protectedWords.every(w=>en.split(w).length===v.split(w).length)}
 
 export type { Language } from "./language-context"
 
@@ -170,11 +176,31 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const [published,setPublished]=useState<{language:Language;entries:Record<string,string>}|null>(null)
+  useEffect(()=>{
+    let alive=true,loading=false
+    async function refresh(){
+      if(loading)return;loading=true
+      try{
+        const {data,error}=await supabase.rpc("v4_public_language_pack",{p_lang:language})
+        if(!alive||error||!data||typeof data.entries!=="object"||!data.entries)return
+        const entries:Record<string,string>={}
+        for(const [key,values] of Object.entries(publicPack)){
+          const value=data.entries[key];if(validLabel(values.en,value)&&(language!=="en"||value===values.en))entries[key]=value
+        }
+        if(Object.keys(entries).length===Object.keys(publicPack).length)setPublished({language,entries})
+      }catch{/* Static language pack remains available. */}finally{loading=false}
+    }
+    void refresh();const timer=window.setInterval(()=>{if(!document.hidden)void refresh()},60000)
+    return()=>{alive=false;window.clearInterval(timer)}
+  },[language])
   const t = useCallback((english: string, chinese: string) => {
+    const key=keyByEnglish.get(english)
+    if(key)return (published?.language===language?published.entries[key]:undefined)??publicPack[key][language]
     if (language === "en") return english
     if (language === "zh") return chinese
     return TRANSLATIONS[language]?.[english] ?? english
-  }, [language])
+  }, [language,published])
 
   useEffect(() => {
     document.documentElement.lang =
