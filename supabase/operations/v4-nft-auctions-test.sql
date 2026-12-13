@@ -19,7 +19,7 @@ begin
  if public.v4_auction_queue_notices()<>0 then raise exception 'dedup failed';end if;
  if public.v4_auction_claim_notice() is null then raise exception 'claim failed';end if;
 end $$;
-do $
+do $$
 declare w text:='0:'||repeat('4',64); a jsonb:=jsonb_build_object('nft_address','0:'||repeat('5',64),'collection_address','0:'||repeat('6',64),'item_index','1','asset_type','username','title','CI request'); rid uuid;
 begin
  rid:=public.v4_auction_submit_listing(w,a,'1000000000','2000000000',1);
@@ -31,9 +31,9 @@ begin
  if public.v4_auction_cancel_listing('0:'||repeat('7',64),rid) then raise exception 'wrong wallet cancelled';end if;
  if not public.v4_auction_cancel_listing(w,rid) or not public.v4_auction_cancel_listing(w,rid) then raise exception 'cancel failed';end if;
  if public.v4_auction_submit_listing(w,a,'1100000000','2000000000',1)=rid then raise exception 'cancelled request reused';end if;
-end $;
+end $$;
 reset role;
-do $ begin
+do $$ begin
  if has_table_privilege('authenticated','public.v4_auction_listing_requests','SELECT') or has_function_privilege('anon','public.v4_auction_submit_listing(text,jsonb,text,text,integer)','EXECUTE') or has_function_privilege('authenticated','public.v4_auction_cancel_listing(text,uuid)','EXECUTE') then raise exception 'listing access leaked';end if;
  if has_table_privilege('authenticated','public.v4_auction_subscriptions','SELECT') or has_table_privilege('anon','public.v4_auction_ownership_history','INSERT') or has_function_privilege('authenticated','public.v4_auction_set_subscription(text,uuid,boolean)','EXECUTE') then raise exception 'public access leaked';end if;
 end $$;
