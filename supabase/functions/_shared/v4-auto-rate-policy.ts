@@ -1,4 +1,4 @@
-// Exact integer arithmetic; only fixed TON/USDT spot markets.
+// Exact integer arithmetic; only fixed GRAM/USDT spot markets (native TON coin).
 const SCALE=1000000000000n;
 function price(value:unknown):bigint{
  if(typeof value!=="string"||!/^(?:0|[1-9]\d{0,3})(?:\.\d{1,12})?$/.test(value))throw Error("Invalid spot price");
@@ -17,13 +17,16 @@ function book(b:unknown,a:unknown,time:unknown,now:number){
  if(ask<bid||(ask-bid)*10000n>bid*100n)throw Error("Invalid or wide spot spread");
  return {mid:(bid+ask)/2n,ts:stamp(time,now)};
 }
-export function deriveV4AutoRate(okx:unknown,bybit:unknown,now:number,previousMicros:bigint,previousObserved:number){
+export function deriveV4AutoRate(okx:unknown,gate:unknown,now:number,previousMicros:bigint,previousObserved:number){
  if(!Number.isSafeInteger(now)||now<0||!Number.isSafeInteger(previousObserved)||previousObserved<0||previousMicros<0n||previousMicros>1000000000n)throw Error("Invalid prior quote");
  const o=okx as {code?:unknown;data?:Array<{instId?:unknown;instType?:unknown;bidPx?:unknown;askPx?:unknown;ts?:unknown}>};
- const b=bybit as {retCode?:unknown;result?:{s?:unknown;b?:unknown[][];a?:unknown[][];ts?:unknown}};
- if(o?.code!=="0"||o.data?.length!==1||o.data[0].instId!=="TON-USDT"||o.data[0].instType!=="SPOT"||b?.retCode!==0||b.result?.s!=="TONUSDT"||b.result.b?.length!==1||b.result.a?.length!==1)throw Error("Unexpected market response");
+ const g=gate as {current?:unknown;update?:unknown;bids?:unknown[][];asks?:unknown[][]};
+ if(o?.code!=="0"||o.data?.length!==1||o.data[0].instId!=="GRAM-USDT"||o.data[0].instType!=="SPOT"||!Array.isArray(g?.bids)||!Array.isArray(g?.asks)||g.bids.length!==1||g.asks.length!==1||!Array.isArray(g.bids[0])||!Array.isArray(g.asks[0])||g.bids[0].length!==2||g.asks[0].length!==2)throw Error("Unexpected market response");
  const x=book(o.data[0].bidPx,o.data[0].askPx,o.data[0].ts,now);
- const y=book(b.result.b[0][0],b.result.a[0][0],b.result.ts,now);
+ // Gate returns no symbol: the caller pins the HTTPS GRAM_USDT spot URL and disallows redirects.
+ const current=stamp(g.current,now),updated=stamp(g.update,now);
+ if(updated>current)throw Error("Stale spot quote");
+ const y=book(g.bids[0][0],g.asks[0][0],updated,now);
  const lo=x.mid<y.mid?x.mid:y.mid,hi=x.mid>y.mid?x.mid:y.mid;
  if((hi-lo)*10000n>lo*100n)throw Error("Spot sources disagree");
  const micros=(x.mid+y.mid+1000000n)/2000000n;

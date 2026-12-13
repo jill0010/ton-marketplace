@@ -8,9 +8,9 @@ async function tokenMatches(a:string|null,b:string|undefined){
  const aa=new Uint8Array(x),bb=new Uint8Array(y);let diff=0;for(let i=0;i<aa.length;i++)diff|=aa[i]^bb[i];return diff===0;
 }
 class SourceError extends Error {
- constructor(readonly source:"okx"|"bybit",readonly reason:"http"|"network"|"json",readonly status?:number){super("Spot source unavailable");}
+ constructor(readonly source:"okx"|"gate",readonly reason:"http"|"network"|"json",readonly status?:number){super("Spot source unavailable");}
 }
-async function spot(source:"okx"|"bybit",url:string){
+async function spot(source:"okx"|"gate",url:string){
  let response:Response;
  try{response=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(8000),headers:{accept:"application/json","cache-control":"no-cache"}});}
  catch{throw new SourceError(source,"network");}
@@ -41,12 +41,13 @@ Deno.serve(async req=>{
   const db=rateDb(),{data:prior,error}=await db.from("v4_spot_rate_cache").select("rate_micros,observed_at_epoch").eq("id",1).maybeSingle();
   if(error)return fail(503,"cache_read_failed");
   stage="source";
-  const [okx,bybit]=await Promise.all([spot("okx","https://www.okx.com/api/v5/market/ticker?instId=TON-USDT"),spot("bybit","https://api.bybit.com/v5/market/orderbook?category=spot&symbol=TONUSDT&limit=1")]);
+  const [okx,gate]=await Promise.all([spot("okx","https://www.okx.com/api/v5/market/ticker?instId=GRAM-USDT"),spot("gate","https://api.gateio.ws/api/v4/spot/order_book?currency_pair=GRAM_USDT&limit=1")]);
   stage="policy";
-  const quote=deriveV4AutoRate(okx,bybit,Date.now(),prior?BigInt(prior.rate_micros):0n,prior?Number(prior.observed_at_epoch):0);
+  const quote=deriveV4AutoRate(okx,gate,Date.now(),prior?BigInt(prior.rate_micros):0n,prior?Number(prior.observed_at_epoch):0);
   stage="cache_write";
   const {data:stored,error:storeError}=await db.rpc("v4_store_spot_rate",{p_rate:quote.micros.toString(),p_observed:quote.observedAt});
   if(storeError||stored!==true)return fail(409,storeError?"cache_write_failed":"cache_observation_rejected");
+  console.info(JSON.stringify({event:"v4_rate_refresh_cached",sources:["okx","gate"],market:"GRAM/USDT",observedAt:quote.observedAt,rateMicros:quote.micros.toString()}));
   return reply(200,{success:true,state:"cached",observedAt:quote.observedAt});
  }catch(e){
   if(!authenticated)return reply(403,{success:false});
