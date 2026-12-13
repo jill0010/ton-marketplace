@@ -93,4 +93,77 @@ DO $test$ BEGIN
  IF (SELECT count(*) FROM v4_ops_private.growth_reward_claims)<>1 OR (SELECT sum(amount_nano) FROM v4_ops_private.growth_reward_claims WHERE state='reviewed')<>100 THEN RAISE EXCEPTION 'wrong budget or claim';END IF;
  IF (SELECT count(*) FROM public.ads_ledger)<>2 THEN RAISE EXCEPTION 'reward unexpectedly credited';END IF;
 END $test$;
+
+-- Same Ads grant implementation as v4-ads.sql; disposable tables only.
+ALTER TABLE public.ads_ledger ADD COLUMN id uuid NOT NULL DEFAULT gen_random_uuid(),ADD COLUMN reason text,ADD COLUMN created_at timestamptz DEFAULT now();
+CREATE TABLE public.ads_accounts(wallet_raw text PRIMARY KEY,paid_nano bigint NOT NULL DEFAULT 0,gift_nano bigint NOT NULL DEFAULT 0,lifetime_paid_nano bigint NOT NULL DEFAULT 0,frozen boolean NOT NULL DEFAULT false);
+CREATE TABLE public.ads_coupons(id uuid PRIMARY KEY,wallet_raw text,remaining_nano bigint,expires_at timestamptz);
+create function public.ads_grant_credit(p_request uuid,p_wallet text,p_kind text,p_amount bigint,p_expiry timestamptz,p_actor uuid,p_reason text)
+returns uuid language plpgsql security invoker set search_path='' as $$
+declare existing public.ads_ledger%rowtype; entry_id uuid;
+begin
+ if p_wallet is null or p_wallet !~ '^0:[0-9a-f]{64}$' or p_kind not in ('gift','coupon')
+ or p_amount is null or p_amount<1 or p_amount>1000000000000000
+ or p_request is null or p_actor is null or p_reason is null or length(trim(p_reason)) not between 5 and 500
+ or (p_kind='coupon' and (p_expiry is null or p_expiry<=now() or p_expiry>now()+interval '366 days'))
+ or (p_kind='gift' and p_expiry is not null) then raise exception 'Invalid credit grant'; end if;
+ insert into public.ads_accounts(wallet_raw) values(p_wallet) on conflict do nothing;
+ perform 1 from public.ads_accounts where wallet_raw=p_wallet and not frozen for update;
+ if not found then raise exception 'Account frozen'; end if;
+ select * into existing from public.ads_ledger where request_id=p_request;
+ if found then
+  if existing.wallet_raw<>p_wallet or existing.kind<>p_kind or existing.amount_nano<>p_amount or existing.actor<>p_actor or existing.reason<>trim(p_reason)
+  or (p_kind='coupon' and not exists(select 1 from public.ads_coupons where id=existing.id and expires_at=p_expiry)) then
+   raise exception 'Conflicting request';
+  end if;
+  return existing.id;
+ end if;
+ insert into public.ads_ledger(request_id,wallet_raw,kind,amount_nano,actor,reason)
+ values(p_request,p_wallet,p_kind,p_amount,p_actor,trim(p_reason)) returning id into entry_id;
+ if p_kind='gift' then update public.ads_accounts set gift_nano=gift_nano+p_amount where wallet_raw=p_wallet;
+ else insert into public.ads_coupons(id,wallet_raw,remaining_nano,expires_at) values(entry_id,p_wallet,p_amount,p_expiry); end if;
+ return entry_id;
+end $$;
+REVOKE ALL ON FUNCTION public.ads_grant_credit(uuid,text,text,bigint,timestamptz,uuid,text) FROM PUBLIC,anon,authenticated;
+DO $test$ BEGIN
+ IF has_function_privilege('authenticated','public.v4_growth_post_reviewed_credit(uuid)','EXECUTE') OR has_table_privilege('authenticated','v4_ops_private.growth_credits','INSERT') THEN RAISE EXCEPTION 'unsafe credit grants';END IF;
+ BEGIN PERFORM public.v4_growth_post_reviewed_credit(current_setting('ci.growth_claim')::uuid);RAISE EXCEPTION 'disabled credit accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'GROWTH_CREDIT_DISABLED_OR_UNREVIEWED' THEN RAISE;END IF;END;
+END $test$;
+INSERT INTO public.ads_accounts(wallet_raw,paid_nano,lifetime_paid_nano) VALUES('0:'||repeat('2',64),200,200);
+UPDATE v4_ops_private.growth_credit_policy SET ads_enabled=true,ton_enabled=true,withdrawal_enabled=true WHERE singleton;
+INSERT INTO v4_ops_private.growth_campaigns(title,event_kind,reward_kind,beneficiary,reward_nano,budget_nano,per_customer_limit,starts_at,ends_at,review_days,attribution_days,state,activated_at)
+VALUES('CI TON','ads_first_deposit','ton','inviter',20000000000,20000000000,10,now()-interval '4 hours',now()+interval '1 hour',0,30,'active',now()-interval '4 hours');
+SELECT set_config('ci.ton_campaign',(SELECT id::text FROM v4_ops_private.growth_campaigns WHERE title='CI TON'),true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('ci.ton_claim',public.v4_ops_growth_reserve(current_setting('ci.ton_campaign')::uuid,'d0000000-0000-0000-0000-000000000002','CI TON source')::text,true);
+SELECT public.v4_ops_growth_review(current_setting('ci.ton_claim')::uuid,1,true,'CI TON review');
+RESET ROLE;
+SET LOCAL ROLE service_role;
+SELECT public.v4_growth_post_reviewed_credit(current_setting('ci.growth_claim')::uuid);
+SELECT public.v4_growth_post_reviewed_credit(current_setting('ci.growth_claim')::uuid);
+SELECT public.v4_growth_post_reviewed_credit(current_setting('ci.ton_claim')::uuid);
+RESET ROLE;
+DO $test$ BEGIN
+ IF (SELECT gift_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>100 OR (SELECT paid_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>200 OR (SELECT lifetime_paid_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>200 OR (SELECT count(*) FROM public.ads_ledger)<>3 THEN RAISE EXCEPTION 'duplicate or mixed Ads credit';END IF;
+END $test$;
+INSERT INTO auth.sessions(id,user_id) VALUES('a0000000-0000-0000-0000-000000000022','b0000000-0000-0000-0000-000000000022');
+INSERT INTO public.ci_ops_proofs VALUES('b0000000-0000-0000-0000-000000000022','0:'||repeat('2',64),'-239',now(),now()+interval '1 hour');
+INSERT INTO public.v4_telegram_identities(session_id,actor,telegram_id,verified_at,expires_at) VALUES('a0000000-0000-0000-0000-000000000022','b0000000-0000-0000-0000-000000000022','90102',now(),now()+interval '1 hour');
+SELECT set_config('request.jwt.claims','{"sub":"b0000000-0000-0000-0000-000000000022","session_id":"a0000000-0000-0000-0000-000000000022","aal":"aal1","is_anonymous":true}',true);
+SET LOCAL ROLE authenticated;
+DO $test$ BEGIN
+ IF public.v4_growth_my_rewards()->>'available_nano'<>'20000000000' THEN RAISE EXCEPTION 'wrong TON credit';END IF;
+END $test$;
+SELECT set_config('ci.withdrawal',public.v4_growth_request_withdrawal('d0000000-0000-0000-0000-000000000022',10000000000)::text,true);
+DO $test$ BEGIN
+ IF public.v4_growth_request_withdrawal('d0000000-0000-0000-0000-000000000022',10000000000)::text<>current_setting('ci.withdrawal') THEN RAISE EXCEPTION 'withdraw replay';END IF;
+ IF public.v4_growth_my_rewards()->>'available_nano'<>'10000000000' OR public.v4_growth_my_rewards()->>'locked_nano'<>'10000000000' THEN RAISE EXCEPTION 'withdraw lock mismatch';END IF;
+ BEGIN PERFORM public.v4_growth_request_withdrawal(gen_random_uuid(),10000000000);RAISE EXCEPTION 'double withdrawal accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'GROWTH_WITHDRAWAL_ALREADY_LOCKED' THEN RAISE;END IF;END;
+END $test$;
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":false}',true);
+SELECT public.v4_ops_growth_withdrawal_review(current_setting('ci.withdrawal')::uuid,1,false,'CI reject unlock');
+RESET ROLE;
+DO $test$ BEGIN
+ IF v4_ops_private.growth_ton_available('0:'||repeat('2',64),'90102')<>20000000000 OR v4_ops_private.growth_ton_available('0:'||repeat('2',64),'99999')<>0 THEN RAISE EXCEPTION 'withdrawal unlock or identity isolation failed';END IF;
+END $test$;
 ROLLBACK;
