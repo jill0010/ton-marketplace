@@ -136,13 +136,14 @@ jobs:
           set -euo pipefail
           sudo -u postgres createdb v4_data_ci
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci <<'SQL'
-          CREATE TABLE public.products(id uuid PRIMARY KEY,price numeric,status text,delivery_mode text,listing_kind text,currency text,nft_item_address text,product_metadata jsonb);
+          CREATE TABLE public.products(id uuid PRIMARY KEY,price numeric,status text,delivery_mode text,listing_kind text,currency text,nft_item_address text,product_metadata jsonb,marketplace_contract_address text,marketplace_product_id numeric(20,0));
           GRANT SELECT,INSERT,UPDATE ON public.products TO authenticated;
+          GRANT SELECT ON public.products TO service_role;
           CREATE TABLE public.v4_spot_rate_cache(id integer PRIMARY KEY,rate_micros bigint NOT NULL,observed_at_epoch bigint NOT NULL);
           ALTER TABLE public.v4_spot_rate_cache ENABLE ROW LEVEL SECURITY;
           REVOKE ALL ON public.v4_spot_rate_cache FROM PUBLIC,anon,authenticated;
           SQL
-          for f in supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql supabase/operations/v4-data-foundation.sql supabase/operations/v4-data-foundation.test.sql; do
+          for f in supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql supabase/operations/v4-data-foundation.sql supabase/operations/v4-data-foundation.test.sql supabase/operations/v4-nft-auctions.sql supabase/operations/v4-data-foundation-identity.sql supabase/operations/v4-data-foundation-identity.test.sql; do
             sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci -f "$f"
           done
 

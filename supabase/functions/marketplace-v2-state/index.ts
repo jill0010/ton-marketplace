@@ -1,4 +1,4 @@
-import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
+import {cachedV4Rate,rateDb} from "../_shared/v4-cached-rate.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {v4AdminChange,unregisteredReturnEligible,parseV4AdminRate,v4AdminRateWindow} from "../_shared/v4-admin-chain-policy.ts";
 import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
@@ -680,6 +680,10 @@ Deno.serve(async (request: Request) => {
       const ready=await v4MainnetPreflight(binding,body);
       if(!ready||typeof body.item_address!=="string"||!await v4ControlAllows("listing",body.kind,Address.parse(body.item_address).toRawString().toLowerCase(),terms.anchorMicros!=="0"))
         return jsonResponse({success:false,listing_enabled:false,error:"V4 listing paused or control unavailable"},503);
+      const nft=Address.parse(body.item_address as string).toRawString().toLowerCase();
+      const {data:available,error:availabilityError}=await rateDb().rpc("v4_fixed_listing_available",{p_nft:nft});
+      if(availabilityError)return jsonResponse({success:false,listing_enabled:false,error:"Listing identity service unavailable"},503);
+      if(available!==true)return jsonResponse({success:false,listing_enabled:false,code:"NFT_LISTING_CONFLICT",error:"NFT already listed or has a pending auction request"},409);
       return jsonResponse({success:ready,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,sale_terms:terms,marketplace_address:binding.marketplace,escrow_address:binding.escrow,listing_enabled:ready,mayBroadcast:false});
     }
     if (body.action === "v4-testnet-listing-status"||body.action==="v4-listing-status") {
