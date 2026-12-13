@@ -145,4 +145,68 @@ begin
 end $$;
 revoke all on function public.v4_auction_set_subscription(text,uuid,boolean) from public,anon,authenticated;
 grant execute on function public.v4_auction_set_subscription(text,uuid,boolean) to service_role;
+
+-- Customer submission is a durable non-financial deployment queue, not a
+-- custody authorization. A request freezes the exact displayed terms.
+create table public.v4_auction_listing_requests(
+ id uuid primary key default gen_random_uuid(),
+ draft_id uuid not null references public.v4_nft_auction_drafts(id),
+ seller_wallet text not null check(seller_wallet ~ '^0:[0-9a-f]{64}),
+ nft_address text not null check(nft_address ~ '^0:[0-9a-f]{64}),
+ collection_address text not null check(collection_address ~ '^0:[0-9a-f]{64}),
+ item_index text not null check(item_index ~ '^(0|[1-9][0-9]{0,77})),
+ asset_type text not null check(asset_type in ('username','phone_number','gift')),
+ title text not null check(length(title) between 1 and 255),
+ opening_nano text not null check(opening_nano ~ '^[1-9][0-9]{0,18} and opening_nano::numeric<=1000000000000000000),
+ buy_now_nano text check(buy_now_nano ~ '^[1-9][0-9]{0,18} and buy_now_nano::numeric>opening_nano::numeric and buy_now_nano::numeric<=1000000000000000000),
+ terms_revision integer not null check(terms_revision>=0),
+ fee_bps integer not null check(fee_bps between 0 and 500),
+ step_bps integer not null check(step_bps between 1 and 10000),
+ minimum_step_nano text not null check(minimum_step_nano ~ '^[1-9][0-9]{0,18} and minimum_step_nano::numeric<=1000000000000000000),
+ duration_seconds integer not null check(duration_seconds between 3600 and 2592000),
+ extension_seconds integer not null check(extension_seconds between 60 and 86400 and extension_seconds<=duration_seconds),
+ state text not null default 'awaiting_deployment' check(state in ('awaiting_deployment','cancelled')),
+ requested_at timestamptz not null default now(),
+ cancelled_at timestamptz,
+ check((state='cancelled')=(cancelled_at is not null))
+);
+create unique index v4_auction_pending_listing_nft on public.v4_auction_listing_requests(nft_address) where state='awaiting_deployment';
+create index v4_auction_listing_request_owner on public.v4_auction_listing_requests(seller_wallet,requested_at desc);
+alter table public.v4_auction_listing_requests enable row level security;
+revoke all on public.v4_auction_listing_requests from public,anon,authenticated;
+grant select,insert,update on public.v4_auction_listing_requests to service_role;
+-- Only the verified-wallet Edge handler can call this. No browser RPC.
+-- The caller must freshly verify collection and NFT ownership before submission.
+create function public.v4_auction_submit_listing(p_wallet text,p_asset jsonb,p_opening text,p_buy_now text,p_revision integer)
+returns uuid language plpgsql security invoker set search_path='' as $
+declare cfg public.v4_auction_business_settings; d public.v4_nft_auction_drafts; existing public.v4_auction_listing_requests; result uuid;
+begin
+ if p_wallet is null or p_wallet !~ '^0:[0-9a-f]{64} or jsonb_typeof(p_asset) is distinct from 'object' or p_revision is null or p_revision<0 then raise exception 'invalid listing request'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('v4-auction-listing:'||(p_asset->>'nft_address'),0));
+ select * into cfg from public.v4_auction_business_settings where id=1 for share;
+ if not found or not cfg.drafts_enabled or cfg.revision<>p_revision then raise exception 'auction terms changed'; end if;
+ if exists(select 1 from public.v4_nft_auctions where network_global_id=-239 and nft_address=p_asset->>'nft_address' and state not in ('settled','cancelled')) then raise exception 'NFT already in auction'; end if;
+ select * into existing from public.v4_auction_listing_requests where nft_address=p_asset->>'nft_address' and state='awaiting_deployment' for update;
+ if found then
+  if existing.seller_wallet=p_wallet and existing.collection_address=p_asset->>'collection_address' and existing.item_index=p_asset->>'item_index' and existing.asset_type=p_asset->>'asset_type' and existing.title=trim(p_asset->>'title') and existing.opening_nano=p_opening and existing.buy_now_nano is not distinct from p_buy_now and existing.terms_revision=p_revision then return existing.id; end if;
+  raise exception 'pending listing must be cancelled first';
+ end if;
+ insert into public.v4_nft_auction_drafts(seller_wallet,nft_address,collection_address,item_index,asset_type,title,opening_nano,buy_now_nano)
+ values(p_wallet,p_asset->>'nft_address',p_asset->>'collection_address',p_asset->>'item_index',p_asset->>'asset_type',trim(p_asset->>'title'),p_opening,p_buy_now)
+ on conflict(seller_wallet,nft_address) do update set collection_address=excluded.collection_address,item_index=excluded.item_index,asset_type=excluded.asset_type,title=excluded.title,opening_nano=excluded.opening_nano,buy_now_nano=excluded.buy_now_nano,updated_at=now() returning * into d;
+ insert into public.v4_auction_listing_requests(draft_id,seller_wallet,nft_address,collection_address,item_index,asset_type,title,opening_nano,buy_now_nano,terms_revision,fee_bps,step_bps,minimum_step_nano,duration_seconds,extension_seconds)
+ values(d.id,d.seller_wallet,d.nft_address,d.collection_address,d.item_index,d.asset_type,d.title,d.opening_nano,d.buy_now_nano,cfg.revision,cfg.fee_bps,cfg.step_bps,cfg.minimum_step_nano,cfg.duration_seconds,cfg.extension_seconds) returning id into result;
+ return result;
+end $;
+create function public.v4_auction_cancel_listing(p_wallet text,p_id uuid)
+returns boolean language plpgsql security invoker set search_path='' as $
+begin
+ update public.v4_auction_listing_requests set state='cancelled',cancelled_at=now()
+ where id=p_id and seller_wallet=p_wallet and state='awaiting_deployment';
+ if found then return true;end if;
+ return exists(select 1 from public.v4_auction_listing_requests where id=p_id and seller_wallet=p_wallet and state='cancelled');
+end $;
+revoke all on function public.v4_auction_submit_listing(text,jsonb,text,text,integer),public.v4_auction_cancel_listing(text,uuid) from public,anon,authenticated;
+grant execute on function public.v4_auction_submit_listing(text,jsonb,text,text,integer),public.v4_auction_cancel_listing(text,uuid) to service_role;
+
 commit;

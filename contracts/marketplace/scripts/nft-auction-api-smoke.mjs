@@ -54,6 +54,10 @@ assert.equal(preview.quote.total_nano,"1300000000");assert.equal(preview.quote.p
 await req({action:"bid-preview",id,wallet:buyer,kind:"bid",amount:"0.9"},a.access_token,409);
 await req({action:"bid-preview",id,wallet:buyer,kind:"bid",amount:"2"},a.access_token,409);
 await req({action:"my-bids",wallet:buyer},b.access_token,403);
+assert.deepEqual((await req({action:"my-listing-requests",wallet:buyer})).items,[]);
+await req({action:"my-listing-requests",wallet:buyer},b.access_token,403);
+await req({action:"cancel-listing",wallet:buyer,id},a.access_token,409);
+await req({action:"submit-listing",wallet:buyer,revision:0,asset:{}},a.access_token,400);
 assert.equal((await req({action:"set-subscription",id,wallet:buyer,enabled:true})).subscribed,true);
 assert.equal((await req({action:"my-subscriptions",wallet:buyer})).items.length,1);
 assert.equal((await req({action:"set-subscription",id,wallet:buyer,enabled:false})).subscribed,false);

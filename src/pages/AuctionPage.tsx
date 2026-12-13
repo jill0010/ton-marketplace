@@ -14,18 +14,24 @@ export function AuctionDraftDialog({asset,onClose}:{asset:ListingNftAsset;onClos
  const {t}=useLanguage(),wallet=useTonWallet(),{isWalletVerified}=useVerifiedTonWallet()
  const [opening,setOpening]=useState(""),[buyNow,setBuyNow]=useState(""),[busy,setBusy]=useState(false),[message,setMessage]=useState("")
  const [config,setConfig]=useState<AuctionSettings|null>(null)
+ const [pending,setPending]=useState<{id:string;wallet:string}|null>(null),[requestError,setRequestError]=useState(false)
+ const [requestsReady,setRequestsReady]=useState(false)
  useEffect(()=>{let live=true;void auctionRequest({action:"terms"}).then(r=>{if(live)setConfig(r.terms)}).catch(()=>{if(live)setConfig(null)});return()=>{live=false}},[])
  const owner=wallet?.account.address
+ const verifiedOwner=owner&&isWalletVerified&&wallet?.account.chain==="-239"?Address.parse(owner).toRawString():null
+ useEffect(()=>{let live=true;setPending(null);setRequestsReady(false);setRequestError(false);if(verifiedOwner)void auctionRequest({action:"my-listing-requests",wallet:verifiedOwner}).then(r=>{if(!live)return;if(r.wallet!==verifiedOwner||!Array.isArray(r.items))throw Error("Invalid requests");const item=r.items.find((x:{nft_address:string;state:string})=>x.nft_address===Address.parse(asset.address).toRawString()&&x.state==="awaiting_deployment");if(item)setPending({id:item.id,wallet:verifiedOwner});setRequestsReady(true)}).catch(()=>{if(live)setRequestError(true)});return()=>{live=false}},[verifiedOwner,asset.address])
  let valid=false;try{auctionTerms(opening,buyNow);valid=true}catch{}
- async function save(){
-  if(!owner||!isWalletVerified||wallet?.account.chain!=="-239"||!valid||!config?.drafts_enabled||busy||asset.collection_authorized!==true)return
+ async function save(submit=false){
+  if(!owner||!isWalletVerified||wallet?.account.chain!=="-239"||!valid||!config?.drafts_enabled||busy||asset.collection_authorized!==true||pending||(submit&&!requestsReady))return
   setBusy(true);setMessage("")
   try{
-   const r=await auctionRequest({action:"save-draft",wallet:Address.parse(owner).toRawString(),opening,buy_now:buyNow,asset:{nft_address:Address.parse(asset.address).toRawString(),collection_address:Address.parse(asset.collection_address).toRawString(),item_index:asset.item_index,asset_type:asset.type,title:asset.name}})
-   if(r.state!=="draft"||r.wallet!==Address.parse(owner).toRawString())throw Error("Unexpected response")
-   setMessage(t("Draft saved after checking NFT eligibility. NFT has not been transferred or listed.","NFT 资格核验通过，草稿已保存。NFT 未转移、未公开上架。"))
+   const r=await auctionRequest({action:submit?"submit-listing":"save-draft",revision:config.revision,wallet:Address.parse(owner).toRawString(),opening,buy_now:buyNow,asset:{nft_address:Address.parse(asset.address).toRawString(),collection_address:Address.parse(asset.collection_address).toRawString(),item_index:asset.item_index,asset_type:asset.type,title:asset.name}})
+   if(r.state!==(submit?"awaiting_deployment":"draft")||r.wallet!==Address.parse(owner).toRawString())throw Error("Unexpected response")
+   if(submit){if(typeof r.id!=="string")throw Error("Missing request");setPending({id:r.id,wallet:r.wallet});setMessage(t("Listing request saved with fixed terms. Awaiting deployment; no NFT transferred or listed.","上架请求及固定条款已保存，等待部署；NFT 尚未转移或公开上架。"))}
+   else setMessage(t("Draft saved after checking NFT eligibility. NFT has not been transferred or listed.","NFT 资格核验通过，草稿已保存。NFT 未转移、未公开上架。"))
   }catch{setMessage(t("Unable to save draft. Check ownership, collection eligibility or wallet verification.","无法保存草稿，请检查 NFT 所有权、集合资格及钱包验证。"))}finally{setBusy(false)}
  }
+ async function cancelRequest(){if(!pending||pending.wallet!==verifiedOwner||busy)return;setBusy(true);setMessage("");try{const r=await auctionRequest({action:"cancel-listing",wallet:pending.wallet,id:pending.id});if(r.wallet!==pending.wallet||r.cancelled!==true)throw Error("Mismatch");setPending(null);setMessage(t("Listing request cancelled. No NFT was transferred.","上架请求已取消，NFT 未转移。"))}catch{setMessage(t("Unable to cancel request. Reopen the dialog and refresh.","取消失败，请重新打开窗口刷新。"))}finally{setBusy(false)}}
  useEffect(()=>{const close=(e:KeyboardEvent)=>{if(e.key==="Escape"&&!busy)onClose()};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[busy,onClose])
  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)onClose()}}>
   <section role="dialog" aria-modal="true" aria-label={t("List for Auction","拍卖上架")} className="w-full max-w-md space-y-4 rounded-2xl bg-[#222c35] p-6 text-white">
@@ -33,10 +39,11 @@ export function AuctionDraftDialog({asset,onClose}:{asset:ListingNftAsset;onClos
    <p className="break-all text-zinc-300">{asset.name}</p>
    <label className="block space-y-2 text-sm">{t("Opening bid (TON)","起拍价 (TON)")}<input className={input} inputMode="decimal" value={opening} onChange={e=>setOpening(e.target.value)}/></label>
    <label className="block space-y-2 text-sm">{t("Buy now (optional, TON)","一口价（可选，TON）")}<input className={input} inputMode="decimal" value={buyNow} onChange={e=>setBuyNow(e.target.value)}/></label>
-   <p className="text-sm text-zinc-400">{config?`${t("Current auction defaults","当前拍卖默认规则")}: ${config.duration_seconds/3600}h · ${t("Extension","延时")} ${config.extension_seconds/60}min · ${t("Step","加价")} ${config.step_bps/100}% / ${auctionTon(config.minimum_step_nano)} TON · ${t("Fee","手续费")} ${config.fee_bps/100}%`:t("Auction rules unavailable","拍卖规则暂不可用")}</p><p className="text-xs text-zinc-400">{t("First valid bid starts the clock. No cancellation after that bid. Final terms will be fixed at listing.","首笔有效出价后计时，此后不可取消。最终条款将在正式上架时固定。")}</p>{config&&!config.drafts_enabled&&<p className="text-amber-200">{t("New auction drafts are paused.","新拍卖草稿已暂停。")}</p>}
-   <p className="text-sm text-amber-200">{t("Draft only. Auction custody and payments are not released.","仅保存草稿，拍卖托管与付款尚未开放。")}</p>
+   <p className="text-sm text-zinc-400">{config?`${t("Current auction defaults","当前拍卖默认规则")}: ${config.duration_seconds/3600}h · ${t("Extension","延时")} ${config.extension_seconds/60}min · ${t("Step","加价")} ${config.step_bps/100}% / ${auctionTon(config.minimum_step_nano)} TON · ${t("Fee","手续费")} ${config.fee_bps/100}%`:t("Auction rules unavailable","拍卖规则暂不可用")}</p><p className="text-xs text-zinc-400">{t("First valid bid starts the clock. No cancellation after that bid. Submitting a listing request freezes the displayed terms.","首笔有效出价后计时，此后不可取消。提交上架请求后固定当前展示的条款。")}</p>{config&&!config.drafts_enabled&&<p className="text-amber-200">{t("New auction drafts are paused.","新拍卖草稿已暂停。")}</p>}
+   <p className="text-sm text-amber-200">{t("Listing requests only. Auction custody and payments are not released.","仅支持上架准备，拍卖托管与付款尚未开放。")}</p>
    {!isWalletVerified&&<p className="text-sm text-amber-200">{t("Verify your TON wallet first.","请先验证 TON 钱包。")}</p>}
-   <button className={primary+" w-full"} disabled={!valid||!config?.drafts_enabled||busy||!isWalletVerified||wallet?.account.chain!=="-239"||asset.collection_authorized!==true} onClick={()=>void save()}>{busy?t("Saving…","保存中…"):t("Save auction draft","保存拍卖草稿")}</button>
+   {pending?<div className="space-y-2"><p className="text-sm text-amber-200">{t("Listing request pending. NFT is not listed yet.","已有待部署上架请求，NFT 尚未上架。")}</p><button className={primary+" w-full"} disabled={busy||pending.wallet!==verifiedOwner} onClick={()=>void cancelRequest()}>{t("Cancel listing request","取消上架请求")}</button></div>:<><button className={primary+" w-full"} disabled={!valid||!config?.drafts_enabled||busy||!verifiedOwner||asset.collection_authorized!==true||!requestsReady} onClick={()=>void save(true)}>{busy?t("Saving…","保存中…"):t("Submit listing request","提交上架请求")}</button><button className="w-full rounded-xl border border-white/10 px-4 py-3 text-sm disabled:opacity-40" disabled={!valid||!config?.drafts_enabled||busy||!verifiedOwner||asset.collection_authorized!==true} onClick={()=>void save()}>{t("Save auction draft","保存拍卖草稿")}</button></>}
+   {requestError&&<p className="text-sm text-amber-200">{t("Unable to load pending requests. Reopen this dialog before submitting.","无法读取待部署请求，请重新打开窗口后提交。")}</p>}
    {message&&<p role="status" className="text-sm">{message}</p>}
   </section>
  </div>

@@ -19,8 +19,22 @@ begin
  if public.v4_auction_queue_notices()<>0 then raise exception 'dedup failed';end if;
  if public.v4_auction_claim_notice() is null then raise exception 'claim failed';end if;
 end $$;
+do $
+declare w text:='0:'||repeat('4',64); a jsonb:=jsonb_build_object('nft_address','0:'||repeat('5',64),'collection_address','0:'||repeat('6',64),'item_index','1','asset_type','username','title','CI request'); rid uuid;
+begin
+ rid:=public.v4_auction_submit_listing(w,a,'1000000000','2000000000',1);
+ if rid is null or public.v4_auction_submit_listing(w,a,'1000000000','2000000000',1)<>rid then raise exception 'listing idempotence failed';end if;
+ if not exists(select 1 from public.v4_auction_listing_requests where id=rid and fee_bps=0 and duration_seconds=604800 and terms_revision=1 and state='awaiting_deployment') then raise exception 'listing terms missing';end if;
+ if exists(select 1 from public.v4_nft_auctions where nft_address=a->>'nft_address') then raise exception 'request promoted';end if;
+ begin perform public.v4_auction_submit_listing(w,a,'1100000000','2000000000',1);raise exception 'unexpected accepted edit';exception when others then if sqlerrm<>'pending listing must be cancelled first' then raise;end if;end;
+ begin perform public.v4_auction_submit_listing(w,a,'1000000000','2000000000',0);raise exception 'unexpected stale terms';exception when others then if sqlerrm<>'auction terms changed' then raise;end if;end;
+ if public.v4_auction_cancel_listing('0:'||repeat('7',64),rid) then raise exception 'wrong wallet cancelled';end if;
+ if not public.v4_auction_cancel_listing(w,rid) or not public.v4_auction_cancel_listing(w,rid) then raise exception 'cancel failed';end if;
+ if public.v4_auction_submit_listing(w,a,'1100000000','2000000000',1)=rid then raise exception 'cancelled request reused';end if;
+end $;
 reset role;
-do $$ begin
+do $ begin
+ if has_table_privilege('authenticated','public.v4_auction_listing_requests','SELECT') or has_function_privilege('anon','public.v4_auction_submit_listing(text,jsonb,text,text,integer)','EXECUTE') or has_function_privilege('authenticated','public.v4_auction_cancel_listing(text,uuid)','EXECUTE') then raise exception 'listing access leaked';end if;
  if has_table_privilege('authenticated','public.v4_auction_subscriptions','SELECT') or has_table_privilege('anon','public.v4_auction_ownership_history','INSERT') or has_function_privilege('authenticated','public.v4_auction_set_subscription(text,uuid,boolean)','EXECUTE') then raise exception 'public access leaked';end if;
 end $$;
 rollback;
