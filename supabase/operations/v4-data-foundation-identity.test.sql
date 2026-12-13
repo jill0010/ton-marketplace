@@ -12,11 +12,11 @@ INSERT INTO public.products(id,price,status,delivery_mode,listing_kind,currency,
 VALUES('10000000-0000-0000-0000-000000000001',10,'listed','manual','fixed_price','GRAM','EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAM9c','{}');
 RESET ROLE;
 SET LOCAL ROLE service_role;
-DO $ BEGIN
+DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.v4_auction_business_settings WHERE id=1 AND revision=0 AND drafts_enabled)
  THEN RAISE EXCEPTION 'CI service role cannot read initial auction settings'; END IF;
-END $;
-DO $
+END $$;
+DO $$
 DECLARE a jsonb:=jsonb_build_object('nft_address','0:'||repeat('0',64),'collection_address','0:'||repeat('6',64),'item_index','1','asset_type','username','title','CI');
  w text:='0:'||repeat('4',64); rid uuid;
 BEGIN
