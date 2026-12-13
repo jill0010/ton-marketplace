@@ -503,3 +503,7 @@ verify_jwt = false
 # Admin-only proof: signed user JWT validated by PostgREST context RPC, live AAL2 and one-time session challenge.
 [functions.v4-ops-wallet-verify]
 verify_jwt = false
+
+# Formal ops OIDC: authenticated caller context validated in handler and DB.
+[functions.v4-ops-telegram-login]
+verify_jwt = false

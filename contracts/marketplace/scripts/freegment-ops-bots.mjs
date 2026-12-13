@@ -4,7 +4,7 @@ const labels={urgent:"Urgent Freegment operations task / Freegment 紧急待办"
 export function noticePayload(row){
  if(!Object.hasOwn(labels,row?.kind)||!/^[1-9][0-9]{0,19}$/.test(row.chat_id))throw Error("Invalid notice");
  const prefix=row.template?["en","zh"].map(lang=>{const v=row.template[row.kind+"_"+lang];if(typeof v!=="string"||v.length<10||v.length>160||!v.includes("Freegment")||/[\x00-\x1f\x7f<>@0-9{}\u202a-\u202e\u2066-\u2069]/.test(v)||/(https?:\/\/|www\.|\.[a-z]{2,})/i.test(v))throw Error("Invalid template");return v}).join(" / "):labels[row.kind];
- return {chat_id:row.chat_id,text:prefix+"\nSign in to review / 登录后台核查\nhttps://freegment.com/admin/tasks",link_preview_options:{is_disabled:true}};
+ return {chat_id:row.chat_id,text:prefix+"\nSign in to review / 登录后台核查\nhttps://ton-marketplace-cvj.pages.dev/admin/tasks",link_preview_options:{is_disabled:true}};
 }
 export async function runOpsBots(env=process.env,fetcher=fetch){
  if(env.V4_OPS_BOT_WORKER_ENABLED!=="true")return {enabled:false};
@@ -32,6 +32,7 @@ export async function runOpsBots(env=process.env,fetcher=fetch){
   const payload=noticePayload(row);
   const chat=await telegram(tokens.internal,"getChat",{chat_id:row.chat_id});
   if(chat.status!==200||chat.body?.ok!==true||chat.body.result?.type!=="private"||String(chat.body.result.id)!==row.chat_id)result="failed";
+  else if(await rpc("v4_ops_bot_authorize_send",{p_id:row.id,p_lease:row.lease})!==true)result="failed";
   else{
    const res=await telegram(tokens.internal,"sendMessage",payload);
    if(res.status===200&&res.body?.ok===true&&Number.isSafeInteger(res.body.result?.message_id)&&res.body.result.message_id>0){result="sent";message=String(res.body.result.message_id)}

@@ -2,8 +2,18 @@ import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import {call,LoginFailure,failureCode,notifyTelegramIdentityChanged,telegramIdentityChanged,telegramPopupState,finishTelegramPopup,type Identity} from "../lib/telegram-login";
 import {useLanguage} from "../lib/useLanguage";
+import {hasOpsTelegramMarker,finishOpsTelegram} from "../lib/ops-telegram-login";
 import {telegramConnect,TelegramConnectIcon} from "../components/FragmentConnectStyle";
 export function TelegramLoginPage(){
+ const [admin]=useState(()=>hasOpsTelegramMarker());
+ return admin?<OpsTelegramCallback/>:<CustomerTelegramLoginPage/>;
+}
+function OpsTelegramCallback(){
+ const started=useRef(false),[error,setError]=useState(""),[done,setDone]=useState(false);
+ useEffect(()=>{if(started.current)return;started.current=true;const params=new URLSearchParams(window.location.search);window.history.replaceState(window.history.state,"",window.location.pathname);void finishOpsTelegram(params).then(()=>setDone(true)).catch(e=>setError(e instanceof Error?e.message:"管理员 Telegram 验证未完成"))},[]);
+ return <main className="mx-auto max-w-xl space-y-4 rounded-xl border border-white/10 p-6"><h1 className="text-xl font-semibold">管理员 Telegram 身份绑定</h1>{error?<p role="alert">{error}</p>:done?<p>数字 Telegram ID 已核验绑定。请先启动 @NFTtzbot，消息送达仍需实际验收。</p>:<p>正在验证官方授权…</p>}{(error||done)&&<Link to="/admin/tasks" className="text-sky-300">返回运营后台</Link>}</main>
+}
+function CustomerTelegramLoginPage(){
  const {t}=useLanguage();
  const [identity,setIdentity]=useState<Identity|null>(null),[available,setAvailable]=useState(false),[busy,setBusy]=useState(true),[error,setError]=useState("");
  const started=useRef(false);
