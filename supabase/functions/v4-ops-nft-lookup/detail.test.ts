@@ -1,4 +1,4 @@
-import {units,USDT,usdtBalance,friendly,walletItems,purchaseHistory,parseGiftPage,giftAttributes,accountBalance} from "./detail.ts";
+import {units,USDT,usdtBalance,friendly,walletItems,purchaseHistory,parseGiftPage,giftAttributes,accountBalance,walletOverview,nftSaleHistory} from "./detail.ts";
 const a="0:"+"a".repeat(64),c="0:"+"b".repeat(64),o="0:"+"c".repeat(64),id="d".repeat(64);
 const now=1800000000000;
 Deno.test("exact balance, official USDT only, unsafe JS numbers rejected",()=>{
@@ -25,4 +25,18 @@ Deno.test("gift page matches exact collectible, no holder inference",()=>{
  const gift=parseGiftPage(html,"evileye-11014");
  if(gift?.attributes.length!==2||gift.attributes[0].rarity!=="3%"||parseGiftPage(html,"evileye-2")||parseGiftPage(html,"other-11014"))throw Error("gift mismatch");
  if(giftAttributes({attributes:[{trait_type:"Model",value:"Cirrus",rarity_per_mille:30}]})[0]?.rarity!=="3%")throw Error("rarity");
+});
+
+Deno.test("wallet scan crosses 100-item boundary and keeps exact NFT addresses",async()=>{
+ const allow=[{asset_type:"username",collection_address:c,enabled:true,network:"-239"}];
+ const rows=Array.from({length:115},(_,n)=>({address:"0:"+n.toString(16).padStart(64,"0"),verified:true,collection:{address:c},owner:{address:o},metadata:{name:"@example"+n}}));
+ const wallet=await walletOverview(async path=>path.includes("/jettons/")?null:path.includes("/nfts?")?{nft_items:rows.slice(Number(new URL("https://example.com"+path).searchParams.get("offset")),Number(new URL("https://example.com"+path).searchParams.get("offset"))+100)}:null,o,allow,{address:o,is_wallet:true,balance:"1000000000"});
+ if(wallet?.items?.entries.length!==115||wallet.items.complete!==true||wallet.items.entries[114].address!==rows[114].address)throw Error("incomplete wallet");
+});
+Deno.test("NFT history continues on provider cursor and accepts only exact successful purchases",async()=>{
+ const now=Date.now(),purchase={type:"NftPurchase",status:"ok",NftPurchase:{nft:{address:a},buyer:{address:o},seller:{address:c},amount:{value:"103000000000",token_name:"TON"}}};
+ const ev={event_id:id,timestamp:Math.floor(now/1000)-1,in_progress:false,is_scam:false,actions:[purchase]};
+ let calls=0;
+ const h=await nftSaleHistory(async path=>{calls++;return path.includes("before_lt=123")?{events:[ev],next_from:0}:{events:[],next_from:123}},a);
+ if(calls!==2||h?.sales[0]?.amount!=="103"||h.truncated)throw Error("history pagination");
 });
