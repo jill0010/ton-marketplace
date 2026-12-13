@@ -92,7 +92,19 @@ export async function runCustomerDispatch(env=process.env,fetcher=fetch){
  if(await rpc("v4_ops_customer_bot_finish",{p_id:row.id,p_lease:row.lease,p_result:result,p_message:message})!==true)throw Error("Customer notice reconciliation required");
  return {customer_dispatch:true,healthy:true,webhook,sent:result==="sent",result};
 }
+// Independent, opt-in discovery worker. No Telegram token or signing material required.
+export async function runGrowthDiscovery(env=process.env,fetcher=fetch){
+ if(env.V4_OPS_GROWTH_DISCOVERY_ENABLED!=="true")return {growth_discovery:false};
+ const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
+ if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key)throw Error("Missing growth configuration");
+ const r=await fetcher(url+"/rest/v1/rpc/v4_growth_discovery_tick",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:"{}",signal:AbortSignal.timeout(20000)});
+ if(!r.ok)throw Error("Growth discovery RPC failed");
+ const v=await r.json();
+ if(typeof v?.enabled!=="boolean"||!["campaigns","reserved","skipped","budget_exhausted"].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0)||v.campaigns>5||v.reserved+v.skipped>100||v.budget_exhausted>5)throw Error("Invalid growth response");
+ return {growth_discovery:true,enabled:v.enabled,busy:v.busy===true,campaigns:v.campaigns,reserved:v.reserved,skipped:v.skipped,budget_exhausted:v.budget_exhausted};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(await runOpsBots()))}catch{console.error("Freegment operations bot worker unavailable");process.exitCode=1}
  try{console.log(JSON.stringify(await runCustomerDispatch()))}catch{console.error("Freegment customer Bot dispatch unavailable");process.exitCode=1}
+ try{console.log(JSON.stringify(await runGrowthDiscovery()))}catch{console.error("Freegment growth discovery unavailable");process.exitCode=1}
 }
