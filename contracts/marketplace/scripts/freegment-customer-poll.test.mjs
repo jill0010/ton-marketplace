@@ -88,3 +88,14 @@ test("gift portfolio links use exact visible labels and fixed Telegram URLs",()=
  assert.ok(p.reply_markup.inline_keyboard.flat().some(b=>b.callback_data.startsWith("fgprice:")));
  assert.ok(p.link_preview_options.is_disabled);
 });
+
+test("referral deep link only routes authorized pilot user to identity confirmation",async()=>{
+ const code="a".repeat(32),f=fixture({updates:[update("/start ref_"+code)]});
+ const res=await runCustomerPoll(env,f.fetcher,f.store,clock);
+ assert.equal(res.sent,1);
+ const msg=f.calls.find(x=>x.method==="sendMessage").body;
+ assert.equal(msg.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/invite?ref="+code);
+ assert.ok(msg.text.includes("Rewards are not enabled"));
+ const g=fixture({updates:[update("/start ref_"+code,10002)]});
+ assert.equal((await runCustomerPoll(env,g.fetcher,g.store,clock)).sent,0);
+});
