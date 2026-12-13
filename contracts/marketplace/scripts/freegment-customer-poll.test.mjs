@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {normalizeLookup,lookupReply,runCustomerPoll} from "./freegment-customer-poll.mjs";
+const env={V4_OPS_CUSTOMER_POLL_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_CUSTOMER_BOT_TOKEN:"1:"+"a".repeat(24)};
+const clock=()=>1800000000000;
+const update=(text,id=10001)=>({update_id:123,message:{date:clock()/1000,text,chat:{type:"private",id},from:{id,is_bot:false}}});
+const fixture=(options={})=>{
+ let state={},calls=[];const saved=[];const store={load:async()=>({...state}),save:async s=>{state={...s};saved.push({...s})}};
+ const api=result=>({status:200,json:async()=>({ok:true,result})});
+ const rpc=result=>({ok:true,json:async()=>result});
+ const fetcher=async(u,o)=>{const method=u.split("/").at(-1),body=JSON.parse(o.body);calls.push({method,body});
+  if(method==="getMe")return api({is_bot:true,username:"FgmtBot"});
+  if(method==="getWebhookInfo")return api({url:options.hook??""});
+  if(method==="getUpdates")return options.conflict?{status:409,json:async()=>({ok:false})}:api(options.updates??[update("/start")]);
+  if(method==="v4_ops_customer_poll_context")return rpc(body.p_id==="10001"?{welcome_en:"Welcome to Freegment",welcome_zh:"欢迎使用 Freegment"}:null);
+  if(method==="sendMessage"){assert.ok(saved.some(s=>s.offset===124));return api({message_id:42})}
+  throw Error("Unexpected method");
+ };
+ return {store,fetcher,calls,saved};
+};
+test("disabled means no network",async()=>assert.deepEqual(await runCustomerPoll({},()=>{throw Error("network")}),{customer_poll:false}));
+test("lookup is exact and historical",()=>{
+ assert.deepEqual(normalizeLookup("@Example"),{kind:"username",value:"example"});
+ assert.deepEqual(normalizeLookup("+88812345678"),{kind:"phone_number",value:"88812345678"});
+ assert.equal(normalizeLookup("please check @example"),null);
+ assert.equal(normalizeLookup("EQ"+"a".repeat(46)),null);
+ assert.ok(lookupReply([{asset_type:"username",normalized_identifier:"example",nft_address:"0:"+"a".repeat(64),synced_at:"2026-11-10T00:00:00Z"}]).includes("current owner, price and availability are not verified"));
+});
+test("start replies with existing menu plus separate bottom keyboard",async()=>{
+ const f=fixture();const result=await runCustomerPoll(env,f.fetcher,f.store,clock);
+ assert.equal(result.sent,2);
+ const replies=f.calls.filter(x=>x.method==="sendMessage");
+ assert.ok(replies[0].body.reply_markup.inline_keyboard);
+ assert.ok(replies[1].body.reply_markup.keyboard[0][0].text.includes("NFT Lookup"));
+ assert.equal(replies[0].body.chat_id,"10001");
+});
+test("non-root updates are acknowledged without reply; webhook not touched",async()=>{
+ const f=fixture({updates:[update("/start",10002)]});const result=await runCustomerPoll(env,f.fetcher,f.store,clock);assert.equal(result.sent,0);assert.ok(!f.calls.some(x=>x.method==="sendMessage"));
+ const g=fixture({hook:"https://example.com/hook"});const blocked=await runCustomerPoll(env,g.fetcher,g.store,clock);assert.equal(blocked.webhook_blocked,true);assert.ok(!g.calls.some(x=>x.method==="getUpdates"));
+});
+test("409 conflict latches state and never calls polling again",async()=>{
+ const f=fixture({conflict:true});assert.equal((await runCustomerPoll(env,f.fetcher,f.store,clock)).blocked,true);const n=f.calls.length;assert.equal((await runCustomerPoll(env,f.fetcher,f.store,clock)).blocked,true);assert.equal(f.calls.length,n);
+});
