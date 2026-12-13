@@ -119,6 +119,13 @@ export async function walletOverview(get:Get,address:string,allow:Collection[],k
  const base=knownAccount??await safe("/v2/accounts/"+encodeURIComponent(address));
  const account=accountBalance(base,address);if(!account)return null;
  const jetton=await safe("/v2/accounts/"+encodeURIComponent(address)+"/jettons/"+encodeURIComponent(USDT));
- const page=await safe("/v2/accounts/"+encodeURIComponent(address)+"/nfts?limit=100&offset=0&indirect_ownership=false");
- return {...account,usdt:usdtBalance(jetton),items:walletItems(page?.nft_items,address,allow),observed_at:new Date().toISOString()};
+ const rows:Json[]=[];let complete=false;
+ for(let offset=0;offset<1000;offset+=100){
+  const page=await safe("/v2/accounts/"+encodeURIComponent(address)+"/nfts?limit=100&offset="+offset+"&indirect_ownership=false");
+  if(!Array.isArray(page?.nft_items)||page.nft_items.length>100)break;
+  rows.push(...page.nft_items);
+  if(page.nft_items.length<100){complete=true;break}
+ }
+ const items=rows.length||complete?walletItems(rows,address,allow,1000):null;
+ return {...account,usdt:usdtBalance(jetton),items:items?{...items,truncated:!complete,complete:complete&&!items.omitted}:null,observed_at:new Date().toISOString()};
 }
