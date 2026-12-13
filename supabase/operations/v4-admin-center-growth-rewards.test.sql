@@ -169,10 +169,23 @@ DO $test$ BEGIN
  BEGIN PERFORM public.v4_growth_request_withdrawal(gen_random_uuid(),10000000000);RAISE EXCEPTION 'double withdrawal accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'GROWTH_WITHDRAWAL_ALREADY_LOCKED' THEN RAISE;END IF;END;
 END $test$;
 SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":false}',true);
+RESET ROLE;
+UPDATE v4_ops_private.source_sync SET last_success_at=NULL WHERE singleton;
+SELECT v4_ops_private.sync_sources();
+DO $test$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM v4_ops_private.tasks WHERE module='finance' AND source_ref='auto:growth-withdrawal:'||current_setting('ci.withdrawal') AND source_active=true AND source_state='requested/1') THEN RAISE EXCEPTION 'withdrawal finance task missing';END IF;
+END $test$;
+SET LOCAL ROLE authenticated;
 SELECT public.v4_ops_growth_withdrawal_review(current_setting('ci.withdrawal')::uuid,1,false,'CI reject unlock');
 RESET ROLE;
 DO $test$ BEGIN
  IF v4_ops_private.growth_ton_available('0:'||repeat('2',64),'90102')<>20000000000 OR v4_ops_private.growth_ton_available('0:'||repeat('2',64),'99999')<>0 THEN RAISE EXCEPTION 'withdrawal unlock or identity isolation failed';END IF;
+END $test$;
+
+UPDATE v4_ops_private.source_sync SET last_success_at=NULL WHERE singleton;
+SELECT v4_ops_private.sync_sources();
+DO $test$ BEGIN
+ IF EXISTS(SELECT 1 FROM v4_ops_private.tasks WHERE module='finance' AND source_ref='auto:growth-withdrawal:'||current_setting('ci.withdrawal') AND source_active=true) THEN RAISE EXCEPTION 'rejected withdrawal still active';END IF;
 END $test$;
 
 -- Freeze checks must precede daily limits, never consume or erase TON balance.
