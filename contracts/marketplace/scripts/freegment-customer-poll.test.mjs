@@ -99,3 +99,13 @@ test("referral deep link only routes authorized pilot user to identity confirmat
  const g=fixture({updates:[update("/start ref_"+code,10002)]});
  assert.equal((await runCustomerPoll(env,g.fetcher,g.store,clock)).sent,0);
 });
+
+test("My Rewards routes only the authorized pilot to verified website",async()=>{
+ const f=fixture({updates:[update("/rewards")]});
+ assert.equal((await runCustomerPoll(env,f.fetcher,f.store,clock)).sent,1);
+ const msg=f.calls.find(x=>x.method==="sendMessage").body;
+ assert.equal(msg.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/invite#rewards");
+ assert.ok(msg.text.includes("Verify your wallet"));
+ const g=fixture({updates:[update("/rewards",10002)]});
+ assert.equal((await runCustomerPoll(env,g.fetcher,g.store,clock)).sent,0);
+});
