@@ -147,6 +147,20 @@ jobs:
           SQL
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci <<'SQL'
+          CREATE TABLE public.premium_orders(id uuid PRIMARY KEY,status text);
+          CREATE TABLE public.manual_product_orders(id uuid PRIMARY KEY,status text);
+          CREATE TABLE public.marketplace_v3_mainnet_orders(id uuid PRIMARY KEY,network_global_id integer,payment_state text,nft_delivery_state text,reserve_state text,settlement_state text);
+          CREATE TABLE public.v4_nft_listing_conflicts(asset_raw text PRIMARY KEY,fixed_count bigint,auction_count bigint,pending_request_count bigint);
+          CREATE TABLE public.v4_offchain_delivery(order_id uuid PRIMARY KEY,network_global_id integer,state text,observation text,observed_at timestamptz);
+          CREATE TABLE public.v4_auction_listing_requests(id uuid PRIMARY KEY,state text);
+          CREATE TABLE public.v4_nft_auctions(id uuid PRIMARY KEY,network_global_id integer,state text,operations_hold boolean);
+          CREATE TABLE public.ads_campaigns(id uuid PRIMARY KEY,status text,moderation_due_at timestamptz,moderation_version integer,moderation_local text);
+          CREATE TABLE public.ads_appeals(id uuid PRIMARY KEY,state text);
+          CREATE TABLE public.ads_account_penalty_appeals(id uuid PRIMARY KEY,state text);
+          SQL
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-sources.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-sources.test.sql
 
       - name: Verify listing admission, historical versions and proven sales (isolated database)
         working-directory: .
