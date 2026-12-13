@@ -90,18 +90,40 @@ export function liveLookupReply(result,now=Date.now()){
  const text=lines.join("\n");
  return text.length<=3900?text:text.slice(0,3700)+"\n… Partial display / 展示已截断\nObserved / 查询时间: "+time(result.observed_at);
 }
+const portfolioKeys=["username","phone_number","gift"],portfolioLabels=["用户名","手机号","礼物"];
+function portfolioEntries(v,kind){
+ const items=v?.wallet?.items;
+ if(!items||!portfolioKeys.includes(kind))return [];
+ if(Array.isArray(items.entries))return items.entries.filter(x=>x?.kind===kind&&addr(x.address)&&safeLine(x.name,64)).slice(0,1000);
+ return (Array.isArray(items.groups?.[kind])?items.groups[kind]:[]).map(name=>({name:safeLine(name,64),kind})).filter(x=>x.name).slice(0,1000);
+}
+function portfolioPages(v,kind){
+ const pages=[[]];let size=0;
+ for(const item of portfolioEntries(v,kind)){const cost=item.name.length+52;if(pages.at(-1).length>=50||size+cost>3000){pages.push([]);size=0}pages.at(-1).push(item);size+=cost}
+ return pages;
+}
+function latestSale(h){
+ return Array.isArray(h?.sales)?h.sales.find(s=>amount(s?.amount)&&s.amount!=="0"&&["GRAM","USDT"].includes(s.currency)&&time(s.at)&&/^[a-f0-9]{64}$/.test(s.event_id??"")):null;
+}
+function itemHistory(v,a){return a?(v.portfolio_prices?.[a]??(a===v.nft_address?v.history:null)):null}
+function sumNative(items,v){
+ let total=0n,count=0;
+ for(const item of items){const sale=latestSale(itemHistory(v,item.address));if(sale?.currency!=="GRAM")continue;
+ const [whole,frac=""]=sale.amount.split(".");total+=BigInt(whole)*1000000000n+BigInt(frac.padEnd(9,"0"));count++}
+ const f=(total%1000000000n).toString().padStart(9,"0").replace(/0+$/,"");
+ return {count,total:(total/1000000000n).toString()+(f?"."+f:"")};
+}
 export function portfolioPage(v,kind="username",page=0){
- const w=v?.wallet;if(!w?.items||!addr(w.address))return null;
- const keys=["username","phone_number","gift"],labels=["用户名","手机号","礼物"];
- if(!keys.includes(kind))return null;
- const groups=keys.map(k=>Array.isArray(w.items.groups?.[k])?w.items.groups[k].map(x=>safeLine(x,64)).filter(Boolean):[]);
- const n=keys.indexOf(kind),items=groups[n],pages=Math.max(1,Math.ceil(items.length/50));
- if(!Number.isSafeInteger(page)||page<0||page>=pages)return null;
- const partial=w.items.complete!==true;
- const title= safeLine(v.name)??"钱包查询";
- const lines=["Freegment · NFT 查询","查询："+title,"地址："+(friendly(w.display_address)??w.address),"GRAM (TON) 余额："+(amount(w.gram)??"未取得"),"USDT 余额："+(amount(w.usdt)??"未取得"),...keys.map((k,i)=>labels[i]+"： "+groups[i].length+(partial?"（已查）":"")),"快照时间："+time(v.observed_at),"","仅显示已核验直接持有资产；成交价不等于市场现价。"+(partial?" 查询范围可能不完整。":""),"",labels[n]+" ("+items.length+")",items.slice(page*50,(page+1)*50).join("  ")||"—","",""+(page+1)+" / "+pages];
- const nav=[];if(page>0)nav.push({text:"上一页",callback_data:"fgp:"+kind+":"+(page-1)});if(page+1<pages)nav.push({text:"下一页",callback_data:"fgp:"+kind+":"+(page+1)});
- return {text:lines.join("\n"),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[keys.map((k,i)=>({text:labels[i]+"("+groups[i].length+")",callback_data:"fgp:"+k+":0"})),...(nav.length?[nav]:[])]}};
+ const w=v?.wallet;if(!w?.items||!addr(w.address)||!portfolioKeys.includes(kind))return null;
+ const groups=portfolioKeys.map(k=>portfolioEntries(v,k)),n=portfolioKeys.indexOf(kind),items=groups[n],pages=portfolioPages(v,kind);
+ if(!Number.isSafeInteger(page)||page<0||page>=pages.length)return null;
+ const partial=w.items.complete!==true,tot=sumNative(groups.flat(),v);
+ const title=safeLine(v.name)??"钱包查询";
+ const lines=["Freegment · NFT 查询","查询："+title,"地址："+(friendly(w.display_address)??w.address),"GRAM (TON) 余额（不计入 NFT 总计）："+(amount(w.gram)??"未取得"),"USDT 余额："+(amount(w.usdt)??"未取得"),"已取得成交价合计："+(tot.count?tot.total+" TON":"未取得"),...portfolioKeys.map((k,i)=>{const s=sumNative(groups[i],v);return portfolioLabels[i]+"：数量 / 已知成交价："+groups[i].length+" / "+(s.count?s.total+" TON":"—")+" ("+s.count+"/"+groups[i].length+")"}),"TON 计价覆盖："+tot.count+"/"+groups.flat().length,"快照时间："+time(v.observed_at),"","仅限已核验直接持有资产；成交价为服务商识别的历史参考，不是市场现价或独立最终性证明。合计仅计 TON。"+(partial?" 查询范围可能不完整。":""),"",portfolioLabels[n]+" ("+items.length+")",pages[page].map(x=>{const s=latestSale(itemHistory(v,x.address));return x.name+(s?" — "+s.amount+" "+(s.currency==="GRAM"?"TON":s.currency):"")}).join("  ")||"—","",(page+1)+" / "+pages.length];
+ const nav=[];if(page>0)nav.push({text:"上一页",callback_data:"fgp:"+kind+":"+(page-1)});if(page+1<pages.length)nav.push({text:"下一页",callback_data:"fgp:"+kind+":"+(page+1)});
+ const actions=[];if(pages[page].some(x=>x.address&&!itemHistory(v,x.address)))actions.push({text:"查询本页成交价（每次5项）",callback_data:"fgprice:"+kind+":"+page});
+ if(addr(v.nft_address))actions.push({text:"NFT 历史成交详情",callback_data:"fgdetail:"+kind+":"+page});
+ return {text:lines.join("\n"),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[portfolioKeys.map((k,i)=>({text:portfolioLabels[i]+"("+groups[i].length+")",callback_data:"fgp:"+k+":0"})),...(nav.length?[nav]:[]),...actions.map(x=>[x])]}};
 }
 export function keyboard(mode){return {keyboard:[[{"text":mode?EXIT:LOOKUP},{"text":MENU}]],resize_keyboard:true,is_persistent:true}}
 function diskStore(dir){
@@ -141,10 +163,36 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   state.offset=u.update_id+1;state.offset_at=now();
   await store.save(state);
   if(u.callback_query){
-   const c=u.callback_query,p=state.portfolio,match=typeof c.data==="string"?c.data.match(/^fgp:(username|phone_number|gift):([0-9]{1,3})$/):null;
+   const c=u.callback_query,p=state.portfolio,match=typeof c.data==="string"?c.data.match(/^(fgp|fgprice|fgdetail):(username|phone_number|gift):([0-9]{1,3})$/):null;
    const uid=String(c.from?.id);
    const ok=match&&p&&state.lookup===true&&state.chat_id===uid&&p.id===uid&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&c.message.message_id===p.message_id&&now()-p.saved_at<600000&&now()>=p.saved_at&&await rpc("v4_ops_customer_poll_context",{p_id:uid});
-   if(ok){const payload=portfolioPage(p.result,match[1],Number(match[2]));if(payload){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}}
+   if(ok){
+    const kind=match[2],page=Number(match[3]);let payload=portfolioPage(p.result,kind,page);
+    if(payload&&match[1]==="fgprice"){
+     if(typeof c.id==="string")await tg("answerCallbackQuery",{callback_query_id:c.id,text:"正在查询本页成交价"});
+     const addresses=(portfolioPages(p.result,kind)[page]??[]).filter(x=>x.address&&!itemHistory(p.result,x.address)).slice(0,5).map(x=>x.address);
+     if(addresses.length&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"){
+      try{
+       const owner=p.result.wallet.address;
+       const r=await fetcher(url+"/functions/v1/v4-ops-nft-lookup",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({id:uid,query:{kind:"nft_address",value:owner},mode:"portfolio_prices",addresses}),signal:AbortSignal.timeout(38000)});
+       if(r.ok){const v=await r.json();if(v.status==="portfolio_prices"&&v.source==="TonAPI"&&v.owner===owner&&Array.isArray(v.prices)&&Math.abs(now()-Date.parse(v.observed_at))<=120000){
+        p.result.portfolio_prices??={};
+        for(const x of v.prices)if(addresses.includes(x.address)&&Array.isArray(x.history?.sales))p.result.portfolio_prices[x.address]=x.history;
+        await store.save(state);
+       }}
+      }catch{}
+     }
+     payload=portfolioPage(p.result,kind,page);
+     if(payload&&await rpc("v4_ops_customer_poll_context",{p_id:uid})){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
+     continue;
+    }
+    if(payload&&match[1]==="fgdetail"){
+     const history=p.result.portfolio_prices?.[p.result.nft_address]??p.result.history;
+     const sales=Array.isArray(history?.sales)?history.sales.filter(s=>latestSale({sales:[s]})).slice(0,5):[];
+     payload={text:["Freegment · NFT 历史成交",safeLine(p.result.name)??"NFT",friendly(p.result.nft_display_address)??p.result.nft_address,...sales.map(s=>s.amount+" "+(s.currency==="GRAM"?"TON":s.currency)+" · "+time(s.at)+"\nhttps://tonviewer.com/transaction/"+s.event_id),...(sales.length?[]:["查询范围内未识别成交"]),"TonAPI 历史参考，非独立最终性证明。"].join("\n"),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"返回资产列表",callback_data:"fgp:"+kind+":"+page}]]}};
+    }
+    if(payload){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
+   }
    if(typeof c.id==="string")await tg("answerCallbackQuery",{callback_query_id:c.id,...(!ok?{text:"查询已过期，请重新查询。"}:{})});
    continue;
   }
