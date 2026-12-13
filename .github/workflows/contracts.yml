@@ -194,6 +194,10 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-translation-bots.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-translation-bots.test.sql
           node --test contracts/marketplace/scripts/freegment-translation.test.mjs
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-workspace.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-workspace.test.sql
+          node scripts/prepare-v4-admin-center-install.mjs > /tmp/v4-admin-center-install.sql
+          test -s /tmp/v4-admin-center-install.sql
 
       - name: Verify listing admission, historical versions and proven sales (isolated database)
         working-directory: .
