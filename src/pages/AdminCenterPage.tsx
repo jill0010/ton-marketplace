@@ -5,6 +5,7 @@ import {supabase} from "../lib/supabase";
 import {startOpsTelegram} from "../lib/ops-telegram-login";
 import {useAdminVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 import {AdsAdminMfa} from "../components/AdsAdminMfa";
+import {GrowthCenter} from "../components/GrowthCenter";
 import {DEFAULT_LAYOUT,NAV_ITEMS,SPACING,validLayout} from "../lib/public-layout";
 import type {LayoutConfig} from "../lib/public-layout";
 import languagePack from "../lib/public-language-pack.json";
@@ -184,9 +185,10 @@ function Workspace({onClose}:{onClose:()=>Promise<void>}){
    <OpsTelegramBinding key={validData.wallet}/><p className="text-sm text-zinc-400">统计包含全部授权任务，列表最多展示 200 条；已审核不代表交付或资金结算完成。</p>
    <p className={validData.source_degraded?"text-amber-200":"text-zinc-400"}>{validData.source_degraded?"业务来源同步失败，显示上次结果":"业务来源同步时间"}：{validData.source_synced_at?new Date(validData.source_synced_at).toLocaleString():"未同步"}</p>
    <div className="grid gap-2 sm:grid-cols-4">{[["未领取",validData.counts.open],["紧急",validData.counts.urgent],["我的处理中",validData.counts.claimed],["已审核",validData.counts.reviewed]].map(([k,v])=><div key={k} className="rounded-xl border border-white/10 p-4">{k}<p className="text-2xl">{v}</p></div>)}</div>
-   <nav aria-label="运营工作台" className="flex flex-wrap gap-2 border-b border-white/10 pb-3">{[["tasks","总待办",true],["staff","员工权限",validData.root],["bots","双 Bot",validData.root||validData.scopes.includes("bots:read")],["language","语言与翻译",validData.root||validData.scopes.includes("language:read")],["layout","前端配置",validData.root||validData.scopes.includes("system:read")]].filter(x=>x[2]).map(([id,label])=><button key={String(id)} className={btn+(tab===id?" bg-sky-500/20 border-sky-400/50":"")} aria-pressed={tab===id} onClick={()=>setTab(String(id))}>{label}</button>)}</nav>
+   <nav aria-label="运营工作台" className="flex flex-wrap gap-2 border-b border-white/10 pb-3">{[["tasks","总待办",true],["staff","员工权限",validData.root],["bots","双 Bot",validData.root||validData.scopes.includes("bots:read")],["growth","推广与奖励",validData.root||validData.scopes.includes("bots:read")],["language","语言与翻译",validData.root||validData.scopes.includes("language:read")],["layout","前端配置",validData.root||validData.scopes.includes("system:read")]].filter(x=>x[2]).map(([id,label])=><button key={String(id)} className={btn+(tab===id?" bg-sky-500/20 border-sky-400/50":"")} aria-pressed={tab===id} onClick={()=>setTab(String(id))}>{label}</button>)}</nav>
    {tab==="bots"&&(validData.root||validData.scopes.includes("bots:read"))&&<BotCenter root={validData.root}/>}{tab==="bots"&&validData.root&&<CustomerBotDispatch/>}
    {tab==="bots"&&(validData.root||validData.scopes.includes("bots:read"))&&<BotTemplateCenter root={validData.root} canEdit={validData.root||validData.scopes.includes("bots:review")}/>}
+   {tab==="growth"&&(validData.root||validData.scopes.includes("bots:read"))&&<GrowthCenter root={validData.root} canEdit={validData.root||validData.scopes.includes("bots:review")}/>}
    {tab==="language"&&(validData.root||validData.scopes.includes("language:read"))&&<DynamicTranslations root={validData.root}/> }
    {tab==="layout"&&(validData.root||validData.scopes.includes("system:read"))&&<LayoutCenter root={validData.root} canEdit={validData.root||validData.scopes.includes("system:review")}/>}
    {tab==="language"&&(validData.root||validData.scopes.includes("language:read"))&&<LanguageCenter root={validData.root} canEdit={validData.root||validData.scopes.includes("language:review")}/>}
