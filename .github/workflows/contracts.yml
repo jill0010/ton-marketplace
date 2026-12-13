@@ -222,6 +222,28 @@ jobs:
             sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci -f "$f"
           done
 
+      - name: Verify atomic dormant V4 production database integration
+        if: steps.scope.outputs.mode != 'focused'
+        working-directory: .
+        run: |
+          set -euo pipefail
+          sudo -u postgres createdb v4_integrated_ci
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_integrated_ci -f supabase/operations/v4-production-database.fixture.sql
+          for f in supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql supabase/operations/v4-telegram-login.sql supabase/operations/v4-offchain-channels.sql supabase/operations/v4-offchain-orders.sql supabase/operations/v4-offchain-delivery.sql; do
+            sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_integrated_ci -f "$f"
+          done
+          node scripts/prepare-v4-production-database.mjs > /tmp/v4-production-database.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_integrated_ci -f /tmp/v4-production-database.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_integrated_ci -f supabase/operations/v4-production-database.test.sql
+          if sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_integrated_ci -f supabase/operations/v4-production-enable-listing-guards.sql; then
+            echo "::error::Listing guard unexpectedly enabled without fresh rate"
+            exit 1
+          fi
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_integrated_ci -c "insert into public.v4_spot_rate_cache values (1,1000000,floor(extract(epoch from clock_timestamp()))::bigint)"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_integrated_ci -f supabase/operations/v4-production-enable-listing-guards.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_integrated_ci -c "select count(*)=3 as guards_installed from pg_trigger where tgname in ('v4_admit_manual_listing','v4_guard_nft_listing','v4_capture_channel_rate')" 
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_integrated_ci -c "DO \$\$ BEGIN IF (SELECT count(*) FROM pg_trigger WHERE tgname IN ('v4_admit_manual_listing','v4_guard_nft_listing','v4_capture_channel_rate'))<>3 OR NOT (SELECT paused @> ARRAY['checkout','listing','negotiation']::text[] FROM public.v4_admin_controls WHERE id=1) THEN RAISE EXCEPTION 'guard cutover changed release'; END IF; END \$\$"
+
       - name: Test channel recipient, delivery and cancellation ledger (isolated database)
         if: steps.scope.outputs.mode != 'focused'
         working-directory: .
