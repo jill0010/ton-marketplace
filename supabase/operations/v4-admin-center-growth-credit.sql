@@ -605,4 +605,56 @@ END $fn$;
 REVOKE ALL ON FUNCTION v4_ops_private.growth_ton_available(text,text),public.v4_growth_post_reviewed_credit(uuid),public.v4_growth_my_rewards(),public.v4_growth_request_withdrawal(uuid,bigint),public.v4_ops_growth_withdrawal_review(uuid,bigint,boolean,text),public.v4_ops_growth_credit_snapshot() FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.v4_growth_post_reviewed_credit(uuid) TO service_role;
 GRANT EXECUTE ON FUNCTION public.v4_growth_my_rewards(),public.v4_growth_request_withdrawal(uuid,bigint),public.v4_ops_growth_withdrawal_review(uuid,bigint,boolean,text),public.v4_ops_growth_credit_snapshot() TO authenticated;
+-- Preserve existing source view and extend the shared finance work queue.
+CREATE OR REPLACE VIEW v4_ops_private.attention_sources AS
+SELECT 'premium'::text AS module,'auto:premium:'||id::text AS source_ref,
+ CASE WHEN status IN ('paid','processing') THEN 'Premium delivery review'
+ WHEN status='payment_detected' THEN 'Premium payment confirmation review'
+ ELSE 'Premium exception or refund review' END AS title,
+ CASE WHEN status='exception' THEN 0 ELSE 1 END AS priority,
+ NULL::timestamptz AS due_at,status::text AS source_state
+FROM public.premium_orders WHERE status IN ('paid','processing','payment_detected','exception','refund_requested','refund_processing','refund_approved')
+UNION ALL
+SELECT 'trades','auto:manual:'||id::text,'Manual product order review',
+ CASE WHEN status='manual_review' THEN 0 ELSE 1 END,NULL::timestamptz,status
+FROM public.manual_product_orders WHERE status IN ('payment_confirmed','delivery_pending','manual_review')
+UNION ALL
+SELECT 'trades','auto:fixed:'||id::text,'Mainnet custody or settlement exception',0,NULL::timestamptz,
+ concat_ws('/',payment_state,nft_delivery_state,reserve_state,settlement_state)
+FROM public.marketplace_v3_mainnet_orders WHERE network_global_id=-239
+ AND ('manual_review' IN (payment_state,nft_delivery_state,reserve_state,settlement_state) OR nft_delivery_state='bounced')
+UNION ALL
+SELECT 'products','auto:nft-conflict:'||asset_raw,'NFT listing identity conflict',0,NULL::timestamptz,
+ concat_ws('/',fixed_count,auction_count,pending_request_count)
+FROM public.v4_nft_listing_conflicts
+UNION ALL
+SELECT 'channels','auto:channel:'||order_id::text,'Channel delivery or cancellation review',
+ CASE WHEN state='disputed' THEN 0 ELSE 1 END,NULL::timestamptz,
+ concat_ws('/',CASE WHEN network_global_id=-3 THEN 'testnet' ELSE 'mainnet' END,state,observation)
+FROM public.v4_offchain_delivery
+WHERE state IN ('disputed','delivery_review','refund_review','cancel_review')
+ OR (state='awaiting_delivery' AND (observed_at IS NULL OR observed_at<now()-interval '5 minutes' OR observation IN ('unknown','other_owner')))
+UNION ALL
+SELECT 'auctions','auto:auction-request:'||id::text,'Auction listing deployment review',2,NULL::timestamptz,state
+FROM public.v4_auction_listing_requests WHERE state='awaiting_deployment'
+UNION ALL
+SELECT 'auctions','auto:auction:'||id::text,'Mainnet auction exception',
+ CASE WHEN state='quarantined' THEN 0 ELSE 1 END,NULL::timestamptz,concat_ws('/',state,operations_hold)
+FROM public.v4_nft_auctions WHERE network_global_id=-239 AND (state='quarantined' OR operations_hold AND state NOT IN ('settled','cancelled'))
+UNION ALL
+SELECT 'ads','auto:campaign:'||id::text,'Campaign moderation review',2,moderation_due_at,
+ concat_ws('/',status,moderation_version,moderation_local)
+FROM public.ads_campaigns WHERE status='pending'
+UNION ALL
+SELECT 'ads','auto:appeal:'||id::text,'Campaign appeal review',2,NULL::timestamptz,state
+FROM public.ads_appeals WHERE state='open'
+UNION ALL
+SELECT 'ads','auto:penalty-appeal:'||id::text,'Account penalty appeal review',2,NULL::timestamptz,state
+FROM public.ads_account_penalty_appeals WHERE state='open'
+UNION ALL
+SELECT 'finance','auto:growth-withdrawal:'||id::text,
+ CASE WHEN state='requested' THEN 'TON reward withdrawal review' ELSE 'TON reward withdrawal approved; payment not released' END,
+ CASE WHEN state='requested' THEN 1 ELSE 0 END,NULL::timestamptz,concat_ws('/',state,revision)
+FROM v4_ops_private.growth_withdrawals WHERE state IN ('requested','approved');
+REVOKE ALL ON v4_ops_private.attention_sources FROM PUBLIC,anon,authenticated,service_role;
 COMMIT;
