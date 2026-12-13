@@ -90,7 +90,7 @@ DECLARE m v4_ops_private.members;
 BEGIN
  m:=v4_ops_private.member_for_session();
  IF NOT m.is_root AND NOT ('bots:read'=ANY(m.scopes)) THEN RAISE EXCEPTION 'GROWTH_ACCESS_DENIED' USING ERRCODE='42501';END IF;
- RETURN jsonb_build_object('policy',(SELECT to_jsonb(p) FROM v4_ops_private.growth_policy p),'campaigns',(SELECT coalesce(jsonb_agg(to_jsonb(c) ORDER BY c.created_at DESC),'[]'::jsonb) FROM (SELECT * FROM v4_ops_private.growth_campaigns ORDER BY created_at DESC LIMIT 200)c),'referral_codes',(SELECT count(*) FROM v4_ops_private.growth_referrers),'attributions',(SELECT count(*) FROM v4_ops_private.growth_attributions),'reward_execution_enabled',false);
+ RETURN jsonb_build_object('policy',(SELECT to_jsonb(p) FROM v4_ops_private.growth_policy p),'campaigns',(SELECT coalesce(jsonb_agg(to_jsonb(c)||jsonb_build_object('reward_nano',c.reward_nano::text,'budget_nano',c.budget_nano::text) ORDER BY c.created_at DESC),'[]'::jsonb) FROM (SELECT * FROM v4_ops_private.growth_campaigns ORDER BY created_at DESC LIMIT 200)c),'referral_codes',(SELECT count(*) FROM v4_ops_private.growth_referrers),'attributions',(SELECT count(*) FROM v4_ops_private.growth_attributions),'reward_execution_enabled',false);
 END $fn$;
 
 CREATE FUNCTION public.v4_growth_my_referral() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
