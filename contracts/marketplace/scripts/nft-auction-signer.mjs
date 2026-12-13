@@ -4,10 +4,12 @@ import {createHash,createPrivateKey,createPublicKey} from "node:crypto";
 import {userInfo,tmpdir} from "node:os";
 import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {join} from "node:path";
+import {createInterface} from "node:readline";
+import {verifyTestnetMasterchainAnchor} from "./v3-testnet-masterchain-proof.mjs";
 import {observeAuction} from "./nft-auction-observer.mjs";
 import {prepareAuctionSettlementStatement} from "./nft-auction-integration.mjs";
 import {signApprovedStatement} from "./v3-independent-signing.mjs";
-import {privateFile,validateAuctionExecution,bindExecutionSnapshot,settlementDecision,selectClosingTask,local} from "./nft-auction-executor.mjs";
+import {privateFile,validateAuctionExecution,bindExecutionSnapshot,settlementDecision,selectClosingTask,local,validateSignerWarmAnchors} from "./nft-auction-executor.mjs";
 const check=(x,m)=>{if(!x)throw Error(m)};
 const digest=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const index=Number(process.argv[2]),name="freegment-auction-signer-"+index;
@@ -30,8 +32,25 @@ const {executionApproved,approvalExpiresAt,closingStage,receiptEvidenceHashes,..
 const {executionApproved:_off,approvalExpiresAt:_zero,...expected}=draft;
 check(digest(rest)===digest(expected)&&closingStage==="settle"&&Array.isArray(receiptEvidenceHashes)&&receiptEvidenceHashes.length===2&&receiptEvidenceHashes.every(x=>/^[a-f0-9]{64}$/.test(x)),"Temporary settlement approval differs from pinned draft");
 const p=validateAuctionExecution(approved);
-let size=0;const chunks=[];for await(const c of process.stdin){size+=c.length;check(size<=100*1024*1024,"Proof package too large");chunks.push(c)}
-const req=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+const lines=createInterface({input:process.stdin,crlfDelay:Infinity});
+const input=lines[Symbol.asyncIterator]();
+async function frame(max){
+ const x=await input.next();
+ check(!x.done&&Buffer.byteLength(x.value)<=max,"Invalid signer frame");
+ return JSON.parse(x.value);
+}
+const warm=await frame(16384);
+check(warm.phase==="warm"&&warm.policyHash===digest(p),"Wrong warm policy");
+for(const anchor of validateSignerWarmAnchors(warm.anchors)){
+ validateAuctionExecution(p);
+ const verified=verifyTestnetMasterchainAnchor({...local,...anchor});
+ check(verified.networkGlobalId===-3&&verified.masterchainProofVerified===true,"Warm proof not authenticated");
+}
+validateAuctionExecution(p);
+process.stdout.write(JSON.stringify({index,ready:true})+"\n");
+const req=await frame(100*1024*1024);
+lines.close();
+check(req.phase==="sign","Wrong signer phase");
 check(req.policyHash===digest(p)&&Number.isSafeInteger(req.issuedAt)&&req.issuedAt<=Math.floor(Date.now()/1000),"Wrong policy or time");
 const dir=mkdtempSync(join(tmpdir(),"auction-signer-"));
 try{
@@ -49,5 +68,5 @@ try{
  const seed=privateFile("/etc/"+name+"/seed.hex",128).toString("utf8").trim();
  const packet=signApprovedStatement(Cell.fromBase64(prepared.statementBoc),prepared.statementHash,index,seed);
  check(packet.publicKey===p.validators[index],"Signer key mismatch");
- process.stdout.write(JSON.stringify(packet));
+ process.stdout.write(JSON.stringify(packet)+"\n");
 }finally{rmSync(dir,{recursive:true,force:true})}

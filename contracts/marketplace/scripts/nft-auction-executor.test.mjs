@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,readFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {beginCell} from "@ton/core";
-import {validateAuctionExecution,executionTask,admitAuctionAttempt,attemptExists,executionProofOptions,local} from "./nft-auction-executor.mjs";
+import {validateAuctionExecution,executionTask,admitAuctionAttempt,attemptExists,executionProofOptions,local,signerWarmAnchors,validateSignerWarmAnchors} from "./nft-auction-executor.mjs";
 const raw=c=>"0:"+c.repeat(64),hex=c=>c.repeat(64),now=1700000000;
 const p={networkGlobalId:-3,executionApproved:true,approvalVersion:1,auction:raw("a"),nft:raw("b"),seller:raw("c"),sponsor:raw("d"),auctionId:"123",codeHash:hex("e"),nftCodeHash:hex("f"),approvalExpiresAt:now+3600,feeBps:0,reserveNano:"200000000",costsNano:"0",maxPrincipalNano:"1000000000",validators:[hex("1"),hex("2"),hex("3")]};
 const s={...p,chainTime:now,anchor:hex("a"),state:2,paused:false,quarantined:false,leading:"2",endsAt:String(now),bids:[{id:"1",status:1,principalNano:"900000000"},{id:"2",status:0,principalNano:"1000000000"}]};
@@ -32,4 +32,13 @@ test("execution freshness still rejects old or future snapshots and wrong bindin
  assert.throws(()=>executionTask(p,{...s,chainTime:now-121},task,now),/Stale authenticated snapshot/);
  assert.throws(()=>executionTask(p,{...s,chainTime:now+1},task,now),/Stale authenticated snapshot/);
  assert.throws(()=>executionTask(p,{...s,nft:raw("9")},task,now),/Mismatched authenticated snapshot/);
+});
+
+test("signer warm anchors are ordered, exact and bounded; no signature authority",()=>{
+ const a={masterchainSeqno:10,masterchainRootHash:hex("a"),masterchainFileHash:hex("b")};
+ const proof={networkGlobalId:-3,masterchainBlock:"(-1,8000000000000000,12):"+hex("c")+":"+hex("d"),nft:{transfer:a,history:[]}};
+ assert.deepEqual(signerWarmAnchors(proof).map(x=>x.seqno),[10,12]);
+ assert.throws(()=>signerWarmAnchors({...proof,networkGlobalId:-239}));
+ assert.throws(()=>validateSignerWarmAnchors([{seqno:12,rootHash:hex("a"),fileHash:hex("b")},{seqno:10,rootHash:hex("a"),fileHash:hex("b")}]));
+ assert.throws(()=>validateSignerWarmAnchors([{seqno:10,rootHash:"bad",fileHash:hex("b")}]));
 });

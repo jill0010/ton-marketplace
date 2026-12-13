@@ -81,19 +81,63 @@ function serializeProof(proof){
  }
  return x;
 }
-async function signer(index,p,proof,decision,prepared,issuedAt){
- const payload=JSON.stringify({policyHash:digest(p),proof:serializeProof(proof),decision,prepared,issuedAt});
- check(Buffer.byteLength(payload)<=100*1024*1024,"Proof package too large");
- return new Promise((resolve,reject)=>{
-  const user="freegment-auction-signer-"+index;
-  const child=spawn("/usr/sbin/runuser",["-u",user,"--",process.execPath,join(dirname(fileURLToPath(import.meta.url)),"nft-auction-signer.mjs"),String(index)],{stdio:["pipe","pipe","inherit"],env:{PATH:"/opt/ton-node24/bin:/usr/bin:/bin",LANG:"C.UTF-8",CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN:"1"}});
-  let out="",bad=false;
-  const timer=setTimeout(()=>{bad=true;child.kill("SIGTERM");reject(Error("Auction signer timeout"))},240000);
-  child.on("error",e=>{clearTimeout(timer);reject(e)});child.stdin.on("error",e=>{clearTimeout(timer);reject(e)});
-  child.stdout.on("data",b=>{out+=b;if(out.length>16384){bad=true;child.kill("SIGTERM");reject(Error("Signer output exceeds bound"))}});
-  child.on("close",code=>{clearTimeout(timer);if(bad||code!==0)return reject(Error("Auction signer failed"));try{resolve(JSON.parse(out))}catch(e){reject(e)}});
-  child.stdin.end(payload);
+// Warm only immutable MC anchors. Each signer proves these independently;
+// its later full proof still checks all account, transaction and policy bindings.
+export function signerWarmAnchors(proof){
+ const m=/^\(-1,8000000000000000,(\d+)\):([0-9a-f]{64}):([0-9a-f]{64})$/i.exec(proof.masterchainBlock??"");
+ check(m&&proof.networkGlobalId===-3&&proof.nft?.transfer,"Missing Testnet delivery anchors");
+ const entries=[...(proof.nft.history??[]),proof.nft.transfer].map(x=>({seqno:x.masterchainSeqno,rootHash:x.masterchainRootHash,fileHash:x.masterchainFileHash}));
+ entries.push({seqno:Number(m[1]),rootHash:m[2].toLowerCase(),fileHash:m[3].toLowerCase()});
+ return validateSignerWarmAnchors(entries.sort((a,b)=>a.seqno-b.seqno).filter((a,i,all)=>i===0||JSON.stringify(a)!==JSON.stringify(all[i-1])));
+}
+export function validateSignerWarmAnchors(entries){
+ check(Array.isArray(entries)&&entries.length>=1&&entries.length<=5,"Invalid warm anchor count");
+ let previous=0;
+ for(const a of entries){
+  check(Number.isSafeInteger(a.seqno)&&a.seqno>previous&&a.seqno<=4294967295&&hex(a.rootHash)&&hex(a.fileHash),"Invalid ordered warm anchor");
+  previous=a.seqno;
+ }
+ return entries;
+}
+function startSigner(index,p,anchors){
+ const user="freegment-auction-signer-"+index;
+ const child=spawn("/usr/sbin/runuser",["-u",user,"--",process.execPath,join(dirname(fileURLToPath(import.meta.url)),"nft-auction-signer.mjs"),String(index)],{stdio:["pipe","pipe","inherit"],env:{PATH:"/opt/ton-node24/bin:/usr/bin:/bin",LANG:"C.UTF-8",CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN:"1"}});
+ let readyResolve,readyReject,resultResolve,resultReject;
+ const ready=new Promise((a,b)=>{readyResolve=a;readyReject=b}),result=new Promise((a,b)=>{resultResolve=a;resultReject=b});
+ // A failed peer may reject before the coordinator awaits its second phase.
+ ready.catch(()=>{});result.catch(()=>{});
+ let phase=0,out="",failed=false,packet;
+ const fail=message=>{
+  if(failed)return;failed=true;
+  const error=Error("Signer "+index+": "+message);
+  readyReject(error);resultReject(error);
+  child.stdin.destroy();if(child.exitCode===null&&child.signalCode===null)child.kill("SIGTERM");
+ };
+ const timer=setTimeout(()=>fail("approval deadline or warm verification timeout"),Math.max(1,Math.min(1500000,(p.approvalExpiresAt-now()-60)*1000)));
+ child.on("error",()=>fail("process start failed"));
+ child.stdin.on("error",()=>fail("input closed"));
+ child.stdout.on("data",b=>{
+  if(failed)return;
+  out+=b;
+  if(out.length>16384){fail("output exceeds bound");return;}
+  for(let i;(i=out.indexOf("\n"))>=0;){
+   const line=out.slice(0,i);out=out.slice(i+1);
+   try{
+    const msg=JSON.parse(line);
+    if(phase===0&&msg.ready===true&&msg.index===index){phase=1;readyResolve();}
+    else if(phase===2&&msg.index===index){phase=3;packet=msg;}
+    else throw Error("Unexpected signer phase");
+   }catch{fail("invalid protocol output");return;}
+  }
  });
+ child.on("close",code=>{clearTimeout(timer);if(!failed&&code===0&&phase===3&&!out.trim())resultResolve(packet);else fail("process exited before valid signature");});
+ child.stdin.write(JSON.stringify({phase:"warm",policyHash:digest(p),anchors})+"\n");
+ return {ready,result,stop:()=>{clearTimeout(timer);if(phase!==3||child.exitCode===null)fail("coordinator stopped");},sign(req){
+  check(!failed&&phase===1,"Signer not warm");
+  const payload=JSON.stringify({phase:"sign",policyHash:digest(p),...req});
+  check(Buffer.byteLength(payload)<=100*1024*1024,"Proof package too large");
+  phase=2;child.stdin.end(payload+"\n");
+ }};
 }
 function sendTestnet(p,task,checkOnly){
  const acton="/usr/local/bin/acton"; // verified staging path; no caller-supplied executable
@@ -130,30 +174,51 @@ export function selectClosingTask(p,s,tasks,stage){
 export async function executeAuctionOnce(p,dir,{checkOnly=true,refundScope,closingStage}={}){
  check(!(refundScope&&closingStage),"Conflicting execution scopes");
  validateAuctionExecution(p);
- return withLiveAuctionProof(p,executionProofOptions(p),async (proof,r)=>{
-  const s=bindExecutionSnapshot(p,r.snapshot);
-  const candidate=refundScope?selectScopedRefund(p,s,r.plan.tasks,refundScope):closingStage?selectClosingTask(p,s,r.plan.tasks,closingStage):r.plan.tasks.find(t=>!attemptExists(dir,t.key));
-  if(candidate&&attemptExists(dir,candidate.key))return {state:"reconcile",mayBroadcast:false};
-  if(!candidate)return {state:"no-new-task-or-reconcile",mayBroadcast:false};
-  let task=executionTask(p,s,candidate);
-  if(task.kind==="settlement-review"){
-   const issuedAt=now(),decision=settlementDecision(p,s,proof,issuedAt),prepared=prepareAuctionSettlementStatement(s,p,decision,issuedAt);
-   if(checkOnly)return {state:"settlement-preflight",statementHash:prepared.statementHash,mayBroadcast:false};
-   const packets=await Promise.allSettled([0,1,2].map(i=>signer(i,p,proof,decision,prepared,issuedAt)));
-   check(packets.every(x=>x.status==="fulfilled"),"One or more independent signers rejected the statement");
-   const signatures=packets.map(x=>x.value);
-   const a=assembleAuctionSettlement(s,p,decision,prepared,signatures,issuedAt);
-   console.log(JSON.stringify({quorumVerified:true,signatures:3,statementHash:a.statementHash,mayBroadcast:false}));
-   check(decision.expiresAt>now()+60,"Statement expires too soon");
-   task={...task,kind:"settlement",...a,attachmentNano:"200000000"};
-  }
+ const options=executionProofOptions(p);
+ const choose=(s,r)=>refundScope?selectScopedRefund(p,s,r.plan.tasks,refundScope):closingStage?selectClosingTask(p,s,r.plan.tasks,closingStage):r.plan.tasks.find(t=>!attemptExists(dir,t.key));
+ function dispatch(s,task){
   validateAuctionExecution(p);sendTestnet(p,task,true);
   if(checkOnly)return {state:"preflight",kind:task.kind,mayBroadcast:false};
+  if(task.kind==="settlement")bindExecutionSnapshot(p,s);
   const admission=admitAuctionAttempt(dir,task,p);
   if(!admission)return {state:"reconcile",mayBroadcast:false};
-  // Any timeout or exception leaves the irreversible attempt journal intact.
   sendTestnet(p,task,false);
   return {state:"submission-observed-awaiting-receipts",kind:task.kind,mayBroadcast:false};
+ }
+ return withLiveAuctionProof(p,options,async (proof,r)=>{
+  const s=bindExecutionSnapshot(p,r.snapshot),candidate=choose(s,r);
+  if(candidate&&attemptExists(dir,candidate.key))return {state:"reconcile",mayBroadcast:false};
+  if(!candidate)return {state:"no-new-task-or-reconcile",mayBroadcast:false};
+  const task=executionTask(p,s,candidate);
+  if(task.kind!=="settlement-review")return dispatch(s,task);
+  if(checkOnly){
+   const issuedAt=now(),decision=settlementDecision(p,s,proof,issuedAt),prepared=prepareAuctionSettlementStatement(s,p,decision,issuedAt);
+   return {state:"settlement-preflight",statementHash:prepared.statementHash,mayBroadcast:false};
+  }
+  check(p.fixtureOnly===true&&closingStage==="settle","Explicit fixture settlement required");
+  const sessions=[];
+  try{
+   const anchors=signerWarmAnchors(proof);
+   for(let i=0;i<3;i++)sessions.push(startSigner(i,p,anchors));
+   await Promise.all(sessions.map(x=>x.ready));
+   console.log(JSON.stringify({signersWarmed:3,maySign:false,mayBroadcast:false}));
+   // No statement is issued until all three processes have independently
+   // authenticated historical anchors. Keep the same processes and cache.
+   return await withLiveAuctionProof(p,options,async (freshProof,fresh)=>{
+    const latest=bindExecutionSnapshot(p,fresh.snapshot),c=choose(latest,fresh);
+    check(c?.kind==="settlement-review"&&c.key===candidate.key&&!attemptExists(dir,c.key),"Settlement changed during warm-up; reconcile only");
+    const currentTask=executionTask(p,latest,c),issuedAt=now(),decision=settlementDecision(p,latest,freshProof,issuedAt),prepared=prepareAuctionSettlementStatement(latest,p,decision,issuedAt);
+    check(decision.expiresAt>issuedAt+120,"Approval too short for settlement");
+    const req={proof:serializeProof(freshProof),decision,prepared,issuedAt};
+    for(const session of sessions)session.sign(req);
+    const signatures=await Promise.all(sessions.map(x=>x.result));
+    bindExecutionSnapshot(p,latest);
+    const a=assembleAuctionSettlement(latest,p,decision,prepared,signatures,issuedAt);
+    console.log(JSON.stringify({quorumVerified:true,signatures:3,statementHash:a.statementHash,mayBroadcast:false}));
+    check(decision.expiresAt>now()+60,"Statement expires too soon");
+    return dispatch(latest,{...currentTask,kind:"settlement",...a,attachmentNano:"200000000"});
+   });
+  }finally{for(const session of sessions)session.stop();}
  });
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
