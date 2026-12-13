@@ -20,3 +20,15 @@ export function checkedItem(item:Item,address:string,q:Query,collections:Collect
  const clean=name.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g," ").slice(0,120);
  return {status:"observed",asset_type:kind,name:clean||address,nft_address:address,collection_address:c,owner_address:raw(item.owner?.address),observed_at:now,source:"TonAPI"};
 }
+
+ // Syntactic validation only. Authority is established solely by the caller-authenticated
+ // PostgREST RPC. Never decode unverified claims or use the server service key as fallback.
+export function callerBearer(header:string|null,apiKey:string|null):string|null{
+ const jwt=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+ if(header!==null){
+  const m=header.match(/^Bearer ([A-Za-z0-9_.-]+)$/i);
+  return m&&m[1].length<=10000&&jwt.test(m[1])?"Bearer "+m[1]:null;
+ }
+ // Some gateways omit Authorization while retaining the supplied legacy API JWT.
+ return apiKey&&apiKey.length<=10000&&jwt.test(apiKey)?"Bearer "+apiKey:null;
+}
