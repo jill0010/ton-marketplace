@@ -203,10 +203,10 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   if(!valid)continue;
   const id=String(m.from.id),ctx=await rpc("v4_ops_customer_poll_context",{p_id:id});if(!ctx)continue;
   if(state.chat_id!==id){state.chat_id=id;state.lookup=false;state.last_action=0}
-  const text=m.text.trim(),isStart=/^\/start(?:@FgmtBot)?(?: [A-Za-z0-9_-]{1,64})?$/i.test(text),isMenu=text===MENU||text==="/menu",isLookup=text===LOOKUP||text==="/lookup",isExit=text===EXIT||text==="/exit";
-  if(!isStart&&!isMenu&&!isLookup&&!isExit&&!state.lookup)continue;
+  const text=m.text.trim(),isStart=/^\/start(?:@FgmtBot)?(?: [A-Za-z0-9_-]{1,64})?$/i.test(text),isMenu=text===MENU||text==="/menu",isLookup=text===LOOKUP||text==="/lookup",isExit=text===EXIT||text==="/exit",isRewards=/^\/rewards(?:@FgmtBot)?$/i.test(text);
+  if(!isStart&&!isMenu&&!isLookup&&!isExit&&!isRewards&&!state.lookup)continue;
   if(now()-(state.last_action??0)<2000)continue;
-  state.last_action=now();if(isStart||isMenu||isExit)state.lookup=false;if(isLookup)state.lookup=true;
+  state.last_action=now();if(isStart||isMenu||isExit||isRewards)state.lookup=false;if(isLookup)state.lookup=true;
   await store.save(state);handled++;
   const send=async(payload)=>{
    // Check root's binding again immediately before send.
@@ -214,12 +214,14 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    try{const r=await tg("sendMessage",{chat_id:id,...payload});return r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id)}catch{return false}
   };
   const referral=text.match(/^\/start(?:@FgmtBot)? ref_([a-f0-9]{32})$/);
-  if(referral){
+  if(isRewards){
+   if(await send({text:"Freegment · My Rewards / 我的奖励\nVerify your wallet and Telegram identity on the website. / 请在网站完成钱包与 Telegram 验证后查看。",link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}]]}}))sent++;
+  }else if(referral){
    if(await send({text:"Freegment · Invitation / 邀请推广\nVerify your wallet and Telegram identity on the website before confirming. Rewards are not enabled. / 请在网站核验钱包和 Telegram 身份后确认邀请，奖励暂未开放。",link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"Review invitation / 查看邀请",url:"https://freegment.com/invite?ref="+referral[1]}]]}}))sent++;
   }else if(isStart||isMenu){
    const p=customerPayload({kind:"menu_preview",chat_id:id,body_en:ctx.welcome_en,body_zh:ctx.welcome_zh});
    if(await send(p))sent++;
-   if(await send({text:"Use the bottom keyboard to switch modes. / 使用底部键盘切换查询模式。\nInvite & Earn / 邀请推广: https://freegment.com/invite",reply_markup:keyboard(false)}))sent++;
+   if(await send({text:"Use the bottom keyboard to switch modes. / 使用底部键盘切换查询模式。\nInvite & Earn / 邀请推广: https://freegment.com/invite\nMy Rewards / 我的奖励: /rewards",reply_markup:keyboard(false)}))sent++;
   }else if(isLookup||isExit){
    if(await send({text:isLookup?"NFT Lookup enabled. Send @username, +888, TON address or t.me/nft link. / 查询模式已启用。发送 @用户名、+888、TON 地址或礼物链接。":"Lookup disabled. / 已退出查询模式。",reply_markup:keyboard(state.lookup)}))sent++;
   }else{
