@@ -17,7 +17,8 @@ node scripts/nft-auction-factory.mjs render-tests tests/nft-auction-v1.test.tolk
 (
  cd "$project"
  acton build
- acton script scripts/nft-auction-code-hashes.tolk
+ acton script scripts/nft-auction-code-hashes.tolk | tee "$work/candidate-hashes.txt"
+ grep -Fx "AUCTION_BUILD_CODE_HASH: 105307454468946451060574038036303898219421397121849574948281664674525612026917" "$work/candidate-hashes.txt"
  acton test --backtrace full
 )
 echo "AUCTION_MAINNET_LABEL_EMULATION_COMPLETE=true NO_NETWORK_TRANSACTION=true"
