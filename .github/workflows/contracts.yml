@@ -214,6 +214,7 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci <<'SQL'
           CREATE TABLE public.ads_accounts(wallet_raw text PRIMARY KEY,paid_nano bigint NOT NULL DEFAULT 0,gift_nano bigint NOT NULL DEFAULT 0,lifetime_paid_nano bigint NOT NULL DEFAULT 0,frozen boolean NOT NULL DEFAULT false);
           CREATE TABLE public.ads_charges(id uuid PRIMARY KEY,wallet_raw text NOT NULL,gift_nano bigint NOT NULL);
+          CREATE TABLE public.ads_ledger(request_id uuid PRIMARY KEY,wallet_raw text,kind text CHECK(kind IN ('gift','coupon','verified_deposit','transfer_in','transfer_out','cpc','fixed','reversal')),amount_nano bigint,actor uuid,id uuid NOT NULL DEFAULT gen_random_uuid(),reason text,created_at timestamptz DEFAULT now());
           SQL
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-reversals.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-rewards.test.sql

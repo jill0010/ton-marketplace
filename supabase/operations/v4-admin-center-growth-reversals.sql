@@ -3,6 +3,9 @@ BEGIN;
 -- balance, oldest grant first; coupons/paid credit priority is unchanged.
 -- Fixed-slot compensation is restored as ordinary gift credit, not a reopened
 -- growth grant. Previously consumed rewards cannot be clawed back.
+-- Keep promotional debit distinct from positive fixed-slot compensation.
+ALTER TABLE public.ads_ledger DROP CONSTRAINT ads_ledger_kind_check;
+ALTER TABLE public.ads_ledger ADD CONSTRAINT ads_ledger_kind_check CHECK(kind IN ('gift','coupon','verified_deposit','transfer_in','transfer_out','cpc','fixed','reversal','growth_debit'));
 CREATE TABLE v4_ops_private.growth_ads_spends(
  claim_id uuid NOT NULL REFERENCES v4_ops_private.growth_credits(claim_id),
  charge_id uuid NOT NULL REFERENCES public.ads_charges(id),
@@ -79,18 +82,22 @@ BEGIN
  'withdrawals',(SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.created_at DESC),'[]'::jsonb) FROM (SELECT id,amount_nano::text,state,created_at FROM v4_ops_private.growth_withdrawals WHERE wallet=i.wallet AND telegram_id=i.telegram_id ORDER BY created_at DESC LIMIT 100)x));
 END $fn$;
 
-CREATE FUNCTION public.v4_ops_growth_reverse(p_claim uuid,p_revision bigint,p_reason text) RETURNS jsonb
+CREATE FUNCTION public.v4_ops_growth_reverse(p_claim uuid,p_revision bigint,p_expect_posted boolean,p_reason text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE m v4_ops_private.members;c v4_ops_private.growth_reward_claims;g v4_ops_private.growth_credit_detail;r v4_ops_private.growth_reversals;balance bigint;tracked numeric;entry uuid;amount bigint;
 BEGIN
  m:=v4_ops_private.member_for_session();
  IF NOT m.is_root OR auth.uid() IS NULL THEN RAISE EXCEPTION 'ROOT_REQUIRED' USING ERRCODE='42501';END IF;
- IF p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'REASON_REQUIRED';END IF;
+ IF p_expect_posted IS NULL OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'REASON_REQUIRED';END IF;
  SELECT * INTO STRICT c FROM v4_ops_private.growth_reward_claims WHERE id=p_claim FOR UPDATE;
  SELECT * INTO r FROM v4_ops_private.growth_reversals WHERE claim_id=c.id;
- IF FOUND THEN RETURN jsonb_build_object('reversed_nano',r.amount_nano::text,'already_reversed',true);END IF;
+ IF FOUND THEN
+  IF NOT p_expect_posted THEN RAISE EXCEPTION 'GROWTH_CREDIT_STATE_CHANGED';END IF;
+  RETURN jsonb_build_object('reversed_nano',r.amount_nano::text,'already_reversed',true);
+ END IF;
  IF c.revision IS DISTINCT FROM p_revision OR c.state<>'reviewed' THEN RAISE EXCEPTION 'GROWTH_CLAIM_CHANGED';END IF;
  SELECT * INTO g FROM v4_ops_private.growth_credit_detail WHERE claim_id=c.id;
+ IF FOUND IS DISTINCT FROM p_expect_posted THEN RAISE EXCEPTION 'GROWTH_CREDIT_STATE_CHANGED';END IF;
  IF NOT FOUND THEN
   UPDATE v4_ops_private.growth_reward_claims SET state='rejected',revision=revision+1 WHERE id=c.id;
   INSERT INTO v4_ops_private.growth_reward_audit(claim_id,action,actor,reason) VALUES(c.id,'rejected',auth.uid(),btrim(p_reason));
@@ -109,11 +116,10 @@ BEGIN
   IF g.remaining_nano=0 THEN RAISE EXCEPTION 'GROWTH_ADS_ALREADY_CONSUMED';END IF;
   IF NOT EXISTS(SELECT 1 FROM public.ads_ledger l WHERE l.id=g.ads_entry AND l.request_id=g.claim_id AND l.wallet_raw=g.wallet AND l.kind='gift' AND l.amount_nano=g.amount_nano) THEN RAISE EXCEPTION 'GROWTH_ADS_GRANT_MISMATCH';END IF;
   amount:=g.remaining_nano;
-  -- Ledger kind reversal also covers ordinary compensation; reason and the
-  -- explicit growth_reversals link distinguish this negative adjustment.
+  -- Separate debit kind; positive compensation remains reversal.
   UPDATE public.ads_accounts SET gift_nano=gift_nano-amount WHERE wallet_raw=g.wallet;
   INSERT INTO public.ads_ledger(request_id,wallet_raw,kind,amount_nano,actor,reason)
-  VALUES(gen_random_uuid(),g.wallet,'reversal',amount,auth.uid(),'Growth reward debit '||g.claim_id::text) RETURNING id INTO entry;
+  VALUES(gen_random_uuid(),g.wallet,'growth_debit',amount,auth.uid(),'Growth reward debit '||g.claim_id::text) RETURNING id INTO entry;
  END IF;
  INSERT INTO v4_ops_private.growth_reversals(claim_id,amount_nano,ads_entry,actor,reason) VALUES(c.id,amount,entry,auth.uid(),btrim(p_reason));
  UPDATE v4_ops_private.growth_reward_claims SET revision=revision+1 WHERE id=c.id;
@@ -145,6 +151,6 @@ CREATE OR REPLACE VIEW v4_ops_private.growth_notice_events AS
  CASE state WHEN 'requested' THEN 'Withdrawal request recorded; awaiting review.' WHEN 'approved' THEN 'Withdrawal approved for review; not paid.' ELSE 'Withdrawal rejected; locked reward released.' END,
  CASE state WHEN 'requested' THEN '提现申请已记录，等待审核。' WHEN 'approved' THEN '提现审核已通过，尚未付款。' ELSE '提现已拒绝，锁定奖励已释放。' END
  FROM v4_ops_private.growth_withdrawals;
-REVOKE ALL ON FUNCTION v4_ops_private.growth_allocate_ads_charge(),public.v4_ops_growth_reverse(uuid,bigint,text),public.v4_ops_growth_credit_detail() FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.v4_ops_growth_reverse(uuid,bigint,text),public.v4_ops_growth_credit_detail() TO authenticated;
+REVOKE ALL ON FUNCTION v4_ops_private.growth_allocate_ads_charge(),public.v4_ops_growth_reverse(uuid,bigint,boolean,text),public.v4_ops_growth_credit_detail() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.v4_ops_growth_reverse(uuid,bigint,boolean,text),public.v4_ops_growth_credit_detail() TO authenticated;
 COMMIT;

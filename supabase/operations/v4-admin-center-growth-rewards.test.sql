@@ -6,7 +6,6 @@ CREATE TABLE public.v4_premium_stablecoin_receipts(invoice_id uuid PRIMARY KEY,v
 CREATE TABLE public.v4_premium_fast_receipts(invoice_id uuid PRIMARY KEY,state text);
 -- Refund fixture already exists in the shared Admin Center CI database.
 CREATE TABLE public.ads_deposits(id uuid PRIMARY KEY,wallet_raw text,created_at timestamptz,paid_at timestamptz,tx_hash text,message_hash text,buyer_tx_hash text,masterchain_seqno bigint,amount_nano bigint,actor uuid);
-CREATE TABLE public.ads_ledger(request_id uuid PRIMARY KEY,wallet_raw text,kind text,amount_nano bigint,actor uuid);
 CREATE OR REPLACE FUNCTION public.v4_premium_has_verified_receipt(uuid) RETURNS boolean LANGUAGE sql AS $fixture$ SELECT EXISTS(SELECT 1 FROM public.v4_premium_stablecoin_receipts WHERE invoice_id=$1) $fixture$;
 INSERT INTO public.premium_orders(id,status,completed_at) VALUES('d0000000-0000-0000-0000-000000000001','completed',now()-interval '1 minute');
 INSERT INTO public.v4_premium_stablecoin_invoices VALUES('d0000000-0000-0000-0000-000000000001','0:'||repeat('1',64),now()-interval '1 hour');
@@ -24,7 +23,7 @@ INSERT INTO public.ads_deposits VALUES
  ('d0000000-0000-0000-0000-000000000002','0:'||repeat('1',64),now()-interval '2 hours',now()-interval '90 minutes','a','b','c',1,100000000,'b0000000-0000-0000-0000-000000000001'),
  ('d0000000-0000-0000-0000-000000000003','0:'||repeat('1',64),now()-interval '1 hour',now()-interval '30 minutes','d','e','f',2,100000000,'b0000000-0000-0000-0000-000000000001');
 DO $test$ BEGIN IF EXISTS(SELECT 1 FROM v4_ops_private.growth_source('ads_first_deposit','d0000000-0000-0000-0000-000000000002')) THEN RAISE EXCEPTION 'unledgered deposit accepted';END IF;END $test$;
-INSERT INTO public.ads_ledger SELECT id,wallet_raw,'verified_deposit',amount_nano,actor FROM public.ads_deposits;
+INSERT INTO public.ads_ledger(request_id,wallet_raw,kind,amount_nano,actor) SELECT id,wallet_raw,'verified_deposit',amount_nano,actor FROM public.ads_deposits;
 DO $test$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM v4_ops_private.growth_source('ads_first_deposit','d0000000-0000-0000-0000-000000000002')) THEN RAISE EXCEPTION 'first deposit rejected';END IF;
  IF EXISTS(SELECT 1 FROM v4_ops_private.growth_source('ads_first_deposit','d0000000-0000-0000-0000-000000000003')) THEN RAISE EXCEPTION 'second deposit accepted';END IF;
@@ -95,7 +94,6 @@ DO $test$ BEGIN
 END $test$;
 
 -- Same Ads grant implementation as v4-ads.sql; disposable tables only.
-ALTER TABLE public.ads_ledger ADD COLUMN id uuid NOT NULL DEFAULT gen_random_uuid(),ADD COLUMN reason text,ADD COLUMN created_at timestamptz DEFAULT now();
 CREATE TABLE public.ads_coupons(id uuid PRIMARY KEY,wallet_raw text,remaining_nano bigint,expires_at timestamptz);
 create function public.ads_grant_credit(p_request uuid,p_wallet text,p_kind text,p_amount bigint,p_expiry timestamptz,p_actor uuid,p_reason text)
 returns uuid language plpgsql security invoker set search_path='' as $$
@@ -278,18 +276,20 @@ UPDATE public.ads_accounts SET gift_nano=gift_nano-40 WHERE wallet_raw='0:'||rep
 INSERT INTO public.ads_charges(id,wallet_raw,gift_nano) VALUES(gen_random_uuid(),'0:'||repeat('2',64),40);
 DO $test$ BEGIN
  IF (SELECT spent_nano FROM v4_ops_private.growth_credit_detail WHERE claim_id=current_setting('ci.growth_claim')::uuid)<>40 THEN RAISE EXCEPTION 'gift allocation missing';END IF;
- IF has_function_privilege('service_role','public.v4_ops_growth_reverse(uuid,bigint,text)','EXECUTE') THEN RAISE EXCEPTION 'unsafe reversal grant';END IF;
+ IF has_function_privilege('service_role','public.v4_ops_growth_reverse(uuid,bigint,boolean,text)','EXECUTE') THEN RAISE EXCEPTION 'unsafe reversal grant';END IF;
 END $test$;
 SET LOCAL ROLE authenticated;
 DO $test$ BEGIN
- IF public.v4_ops_growth_reverse(current_setting('ci.growth_claim')::uuid,2,'CI revoke unused grant')->>'reversed_nano'<>'60' THEN RAISE EXCEPTION 'wrong gift reversal';END IF;
- IF public.v4_ops_growth_reverse(current_setting('ci.growth_claim')::uuid,2,'CI replay reversal')->>'already_reversed'<>'true' THEN RAISE EXCEPTION 'reversal replay failed';END IF;
- IF public.v4_ops_growth_reverse(current_setting('ci.ton_claim')::uuid,2,'CI reverse TON credit')->>'reversed_nano'<>'20000000000' THEN RAISE EXCEPTION 'TON reversal failed';END IF;
+ BEGIN PERFORM public.v4_ops_growth_reverse(current_setting('ci.growth_claim')::uuid,2,false,'CI wrong credit state');RAISE EXCEPTION 'posted reversal accepted from cancel action';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'GROWTH_CREDIT_STATE_CHANGED' THEN RAISE;END IF;END;
+ IF public.v4_ops_growth_reverse(current_setting('ci.growth_claim')::uuid,2,true,'CI revoke unused grant')->>'reversed_nano'<>'60' THEN RAISE EXCEPTION 'wrong gift reversal';END IF;
+ IF public.v4_ops_growth_reverse(current_setting('ci.growth_claim')::uuid,2,true,'CI replay reversal')->>'already_reversed'<>'true' THEN RAISE EXCEPTION 'reversal replay failed';END IF;
+ IF public.v4_ops_growth_reverse(current_setting('ci.ton_claim')::uuid,2,true,'CI reverse TON credit')->>'reversed_nano'<>'20000000000' THEN RAISE EXCEPTION 'TON reversal failed';END IF;
 END $test$;
 RESET ROLE;
 DO $test$ BEGIN
  IF (SELECT gift_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>50 OR (SELECT paid_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>200 OR (SELECT lifetime_paid_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>200 THEN RAISE EXCEPTION 'reversal touched unrelated credit';END IF;
  IF v4_ops_private.growth_ton_available('0:'||repeat('2',64),'90102')<>0 THEN RAISE EXCEPTION 'TON reversal balance mismatch';END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.ads_ledger WHERE kind='growth_debit' AND amount_nano=60) THEN RAISE EXCEPTION 'distinct debit missing';END IF;
  IF (SELECT count(*) FROM v4_ops_private.growth_reversals)<>2 THEN RAISE EXCEPTION 'duplicate reversal';END IF;
 END $test$;
 ROLLBACK;
