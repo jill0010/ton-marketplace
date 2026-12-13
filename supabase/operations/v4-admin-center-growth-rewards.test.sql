@@ -188,6 +188,36 @@ DO $test$ BEGIN
  IF EXISTS(SELECT 1 FROM v4_ops_private.tasks WHERE module='finance' AND source_ref='auto:growth-withdrawal:'||current_setting('ci.withdrawal') AND source_active=true) THEN RAISE EXCEPTION 'rejected withdrawal still active';END IF;
 END $test$;
 
+
+-- Automatic discovery is disabled by default; only the service role can run it.
+DO $test$ BEGIN
+ IF has_function_privilege('authenticated','public.v4_growth_discovery_tick()','EXECUTE') OR has_function_privilege('anon','public.v4_growth_discovery_tick()','EXECUTE') OR has_function_privilege('service_role','v4_ops_private.growth_reserve_internal(uuid,uuid,text,uuid)','EXECUTE') THEN RAISE EXCEPTION 'unsafe automatic discovery grant';END IF;
+END $test$;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_growth_discovery_tick()->>'enabled'<>'false' THEN RAISE EXCEPTION 'automatic discovery enabled by default';END IF;
+END $test$;
+RESET ROLE;
+INSERT INTO v4_ops_private.growth_campaigns(title,event_kind,reward_kind,beneficiary,reward_nano,budget_nano,per_customer_limit,starts_at,ends_at,review_days,attribution_days,state,activated_at)
+VALUES('CI automatic','ads_first_deposit','ads_credit','inviter',50,50,10,now()-interval '4 hours',now()+interval '1 hour',0,30,'active',now()-interval '4 hours');
+SELECT set_config('ci.auto_campaign',(SELECT id::text FROM v4_ops_private.growth_campaigns WHERE title='CI automatic'),true);
+SET LOCAL ROLE authenticated;
+SELECT public.v4_ops_growth_discovery_policy(0,true,'CI enable discovery only');
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_growth_discovery_tick()->>'reserved'<>'1' THEN RAISE EXCEPTION 'automatic discovery failed';END IF;
+ IF public.v4_growth_discovery_tick()->>'reserved'<>'0' THEN RAISE EXCEPTION 'automatic discovery duplicated';END IF;
+END $test$;
+RESET ROLE;
+DO $test$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM v4_ops_private.growth_reward_claims c JOIN v4_ops_private.growth_reward_audit a ON a.claim_id=c.id WHERE c.campaign_id=current_setting('ci.auto_campaign')::uuid AND c.state='pending' AND a.origin='automatic' AND a.actor IS NULL AND a.action='reserved') THEN RAISE EXCEPTION 'automatic audit attribution missing';END IF;
+ IF (SELECT count(*) FROM v4_ops_private.growth_credits)<>2 OR (SELECT count(*) FROM public.ads_ledger)<>3 THEN RAISE EXCEPTION 'automatic discovery posted money';END IF;
+END $test$;
+SET LOCAL ROLE authenticated;
+SELECT public.v4_ops_growth_discovery_policy(1,false,'CI disable discovery');
+RESET ROLE;
+
 -- Freeze checks must precede daily limits, never consume or erase TON balance.
 SET LOCAL ROLE authenticated;
 SELECT public.v4_ops_growth_ton_freeze('0:'||repeat('2',64),0,true,'CI freeze rewards');
@@ -199,8 +229,8 @@ DO $test$ BEGIN
 END $test$;
 SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":false}',true);
 SELECT public.v4_ops_growth_ton_freeze('0:'||repeat('2',64),1,false,'CI thaw rewards');
-SELECT public.v4_ops_growth_credit_controls(0,10000000000,50000000000,2,true,'CI pause reward intake');
-SELECT public.v4_ops_growth_credit_controls(1,10000000000,100000000000,1,false,'CI edit limits only');
+SELECT public.v4_ops_growth_credit_controls(2,10000000000,50000000000,2,true,'CI pause reward intake');
+SELECT public.v4_ops_growth_credit_controls(3,10000000000,100000000000,1,false,'CI edit limits only');
 DO $test$ BEGIN
  IF public.v4_ops_growth_credit_snapshot()->'policy'->>'ton_enabled'<>'false' OR public.v4_ops_growth_credit_snapshot()->'policy'->>'ads_enabled'<>'false' OR public.v4_ops_growth_credit_snapshot()->'policy'->>'withdrawal_enabled'<>'false' THEN RAISE EXCEPTION 'policy accidentally enabled';END IF;
  IF public.v4_ops_growth_credit_snapshot()->'reconciliation'->>'ton_credited_nano'<>'20000000000' THEN RAISE EXCEPTION 'reconciliation changed';END IF;
