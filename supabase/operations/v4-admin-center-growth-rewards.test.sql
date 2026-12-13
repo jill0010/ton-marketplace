@@ -96,7 +96,6 @@ END $test$;
 
 -- Same Ads grant implementation as v4-ads.sql; disposable tables only.
 ALTER TABLE public.ads_ledger ADD COLUMN id uuid NOT NULL DEFAULT gen_random_uuid(),ADD COLUMN reason text,ADD COLUMN created_at timestamptz DEFAULT now();
-CREATE TABLE public.ads_accounts(wallet_raw text PRIMARY KEY,paid_nano bigint NOT NULL DEFAULT 0,gift_nano bigint NOT NULL DEFAULT 0,lifetime_paid_nano bigint NOT NULL DEFAULT 0,frozen boolean NOT NULL DEFAULT false);
 CREATE TABLE public.ads_coupons(id uuid PRIMARY KEY,wallet_raw text,remaining_nano bigint,expires_at timestamptz);
 create function public.ads_grant_credit(p_request uuid,p_wallet text,p_kind text,p_amount bigint,p_expiry timestamptz,p_actor uuid,p_reason text)
 returns uuid language plpgsql security invoker set search_path='' as $$
@@ -272,4 +271,25 @@ DO $test$ DECLARE q jsonb:=current_setting('ci.notice')::jsonb; BEGIN
  IF NOT public.v4_ops_customer_bot_finish((q->>'id')::uuid,(q->>'lease')::uuid,'failed',NULL) THEN RAISE EXCEPTION 'notice finish failed';END IF;
 END $test$;
 RESET ROLE;
+-- Existing 100 nano promotional gift plus 50 unrelated gift; spend 40 from the
+-- promotional grant, then reverse only its remaining 60. Real paid stays 200.
+UPDATE public.ads_accounts SET gift_nano=gift_nano+50 WHERE wallet_raw='0:'||repeat('2',64);
+UPDATE public.ads_accounts SET gift_nano=gift_nano-40 WHERE wallet_raw='0:'||repeat('2',64);
+INSERT INTO public.ads_charges(id,wallet_raw,gift_nano) VALUES(gen_random_uuid(),'0:'||repeat('2',64),40);
+DO $test$ BEGIN
+ IF (SELECT spent_nano FROM v4_ops_private.growth_credit_detail WHERE claim_id=current_setting('ci.growth_claim')::uuid)<>40 THEN RAISE EXCEPTION 'gift allocation missing';END IF;
+ IF has_function_privilege('service_role','public.v4_ops_growth_reverse(uuid,bigint,text)','EXECUTE') THEN RAISE EXCEPTION 'unsafe reversal grant';END IF;
+END $test$;
+SET LOCAL ROLE authenticated;
+DO $test$ BEGIN
+ IF public.v4_ops_growth_reverse(current_setting('ci.growth_claim')::uuid,2,'CI revoke unused grant')->>'reversed_nano'<>'60' THEN RAISE EXCEPTION 'wrong gift reversal';END IF;
+ IF public.v4_ops_growth_reverse(current_setting('ci.growth_claim')::uuid,2,'CI replay reversal')->>'already_reversed'<>'true' THEN RAISE EXCEPTION 'reversal replay failed';END IF;
+ IF public.v4_ops_growth_reverse(current_setting('ci.ton_claim')::uuid,2,'CI reverse TON credit')->>'reversed_nano'<>'20000000000' THEN RAISE EXCEPTION 'TON reversal failed';END IF;
+END $test$;
+RESET ROLE;
+DO $test$ BEGIN
+ IF (SELECT gift_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>50 OR (SELECT paid_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>200 OR (SELECT lifetime_paid_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>200 THEN RAISE EXCEPTION 'reversal touched unrelated credit';END IF;
+ IF v4_ops_private.growth_ton_available('0:'||repeat('2',64),'90102')<>0 THEN RAISE EXCEPTION 'TON reversal balance mismatch';END IF;
+ IF (SELECT count(*) FROM v4_ops_private.growth_reversals)<>2 THEN RAISE EXCEPTION 'duplicate reversal';END IF;
+END $test$;
 ROLLBACK;

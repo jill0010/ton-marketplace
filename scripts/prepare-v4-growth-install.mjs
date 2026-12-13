@@ -1,7 +1,7 @@
 // Render an atomic upgrade of the existing Admin Center. No network or deployment.
 import {readFileSync} from "node:fs";
 const root=new URL("../supabase/operations/",import.meta.url);
-const files=["v4-admin-center-growth.sql","v4-admin-center-growth-rewards.sql","v4-admin-center-growth-credit.sql","v4-admin-center-growth-notices.sql"];
+const files=["v4-admin-center-growth.sql","v4-admin-center-growth-rewards.sql","v4-admin-center-growth-credit.sql","v4-admin-center-growth-notices.sql","v4-admin-center-growth-reversals.sql"];
 const parts=files.map(file=>{
  const sql=readFileSync(new URL(file,root),"utf8").trim();
  if(!sql.startsWith("BEGIN;")||!sql.endsWith("COMMIT;"))throw Error("Unexpected transaction wrapper: "+file);
@@ -12,11 +12,11 @@ const parts=files.map(file=>{
 const guard=`DO $install$
 DECLARE t text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['growth_policy','growth_campaigns','growth_referrers','growth_attributions','growth_reward_claims','growth_reward_audit','growth_credit_policy','growth_credits','growth_withdrawals','growth_withdrawal_audit','growth_ton_freezes','growth_notice_policy'] LOOP
+ FOREACH t IN ARRAY ARRAY['growth_policy','growth_campaigns','growth_referrers','growth_attributions','growth_reward_claims','growth_reward_audit','growth_credit_policy','growth_credits','growth_withdrawals','growth_withdrawal_audit','growth_ton_freezes','growth_notice_policy','growth_ads_spends','growth_reversals'] LOOP
   IF to_regclass('v4_ops_private.'||t) IS NOT NULL THEN RAISE EXCEPTION 'GROWTH_ALREADY_OR_PARTIALLY_INSTALLED: %',t;END IF;
  END LOOP;
  IF to_regclass('v4_ops_private.customer_bot_outbox') IS NULL OR to_regclass('v4_ops_private.attention_sources') IS NULL
- OR to_regclass('v4_ops_private.bot_expected_ids') IS NULL OR to_regprocedure('v4_ops_private.member_for_session()') IS NULL
+ OR to_regclass('public.ads_charges') IS NULL OR to_regclass('v4_ops_private.bot_expected_ids') IS NULL OR to_regprocedure('v4_ops_private.member_for_session()') IS NULL
  OR to_regprocedure('public.ads_grant_credit(uuid,text,text,bigint,timestamp with time zone,uuid,text)') IS NULL
  OR to_regprocedure('public.v4_premium_has_verified_receipt(uuid)') IS NULL THEN RAISE EXCEPTION 'GROWTH_PREREQUISITES_MISSING';END IF;
  -- Parse and resolve the actual source columns against the target schema.

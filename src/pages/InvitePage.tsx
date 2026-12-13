@@ -7,7 +7,7 @@ import {readExistingTelegramIdentity,telegramIdentityChanged} from "../lib/teleg
 
 type Referral={code:string;website:string;bot:string;captured_invites:number;reward_execution_enabled:false};
 const btn="rounded-lg border border-white/15 px-4 py-2 text-sm disabled:opacity-40";
-type Rewards={available_nano:string;locked_nano:string;ads_credited_nano:string;withdrawal_enabled:boolean;ton_frozen?:boolean;min_nano:string;max_nano:string;daily_limit:number;credits:{claim_id:string;kind:string;amount_nano:string;credited_at:string}[];withdrawals:{id:string;amount_nano:string;state:string;created_at:string}[]};
+type Rewards={available_nano:string;locked_nano:string;ads_credited_nano:string;withdrawal_enabled:boolean;ton_frozen?:boolean;min_nano:string;max_nano:string;daily_limit:number;credits:{claim_id:string;kind:string;amount_nano:string;credited_at:string;reversed_nano?:string}[];withdrawals:{id:string;amount_nano:string;state:string;created_at:string}[]};
 function formatNano(v:string){if(!/^[0-9]+$/.test(v))return "—";const n=BigInt(v),f=(n%1000000000n).toString().padStart(9,"0").replace(/0+$/,"");return (n/1000000000n).toString()+(f?"."+f:"")}
 function parseNano(v:string){if(!/^[0-9]{1,10}(?:\.[0-9]{1,9})?$/.test(v))throw Error("INVALID_AMOUNT");const [w,f=""]=v.split(".");return (BigInt(w)*1000000000n+BigInt(f.padEnd(9,"0"))).toString()}
 
@@ -77,7 +77,7 @@ export function InvitePage(){
     <p className="text-sm text-zinc-400">{t("Ads rewards are non-transferable credit in your Ads account, not a withdrawable balance.","Ads 奖励为原广告账户不可转移广告金，不计入提现余额。")}</p>
     <p>{t("Withdrawal range","单笔提现范围")}：{formatNano(rewards.min_nano)} – {formatNano(rewards.max_nano)} TON · {t("Daily limit","每日次数上限")} {rewards.daily_limit}</p>
     {rewards.ton_frozen?<p role="status">{t("TON reward withdrawals are frozen. Your recorded reward balance remains unchanged.","TON 奖励提现已冻结，已记录奖励余额不变。")}</p>:!rewards.withdrawal_enabled?<p>{t("Withdrawal requests are disabled.","提现申请尚未开放。")}</p>:<div className="space-y-2"><label className="block">{t("Amount (TON)","申请金额（TON）")}<input className="block rounded-lg bg-[#11151e] border border-white/15 p-2" inputMode="decimal" value={withdrawAmount} onChange={e=>setWithdrawAmount(e.target.value)}/></label><button className={btn} disabled={busy||!withdrawAmount||BigInt(rewards.available_nano)<BigInt(rewards.min_nano)} onClick={()=>void loadRewards(true)}>{t("Request TON withdrawal","申请 TON 提现")}</button></div>}
-    <h3 className="font-semibold">{t("Reward history","奖励入账记录")}</h3>{rewards.credits.map(c=><p key={c.claim_id} className="text-sm">{c.kind==="ton"?"TON":"Ads"} · {formatNano(c.amount_nano)} TON · {new Date(c.credited_at).toLocaleString()}</p>)}
+    <h3 className="font-semibold">{t("Reward history","奖励入账记录")}</h3>{rewards.credits.map(c=><p key={c.claim_id} className="text-sm">{c.kind==="ton"?"TON":"Ads"} · {formatNano(c.amount_nano)} TON · {new Date(c.credited_at).toLocaleString()}{c.reversed_nano&&c.reversed_nano!=="0"&&<> · {t("Reversed","已撤销")} {formatNano(c.reversed_nano)} TON</>}</p>)}
     <h3 className="font-semibold">{t("Withdrawal history","提现记录")}</h3>{rewards.withdrawals.map(c=><p key={c.id} className="text-sm">{formatNano(c.amount_nano)} TON · {c.state==="approved"?t("Approved, not paid","已审核，未付款"):c.state==="requested"?t("Awaiting review","待审核"):t("Rejected, unlocked","已拒绝，已解锁")} · {new Date(c.created_at).toLocaleString()}</p>)}
    </>}
   </section>
