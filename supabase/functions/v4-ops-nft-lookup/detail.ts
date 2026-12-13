@@ -32,6 +32,7 @@ export function usdtBalance(x:Json|null){
 export function walletItems(page:unknown,address:string,allow:Collection[],limit=100){
  if(!Array.isArray(page))return null;
  const seen=new Set<string>(),groups:{username:string[];phone_number:string[];gift:string[]}={username:[],phone_number:[],gift:[]};
+ const entries:{kind:string;name:string;address:string}[]=[];
  let omitted=0;
  for(const row of page.slice(0,limit)){
   const a=raw(row?.address);if(!a||seen.has(a)||raw(row?.owner?.address)!==address){omitted++;continue}
@@ -40,13 +41,13 @@ export function walletItems(page:unknown,address:string,allow:Collection[],limit
   if(!v)continue;
   const name=clean(v.name,64);if(!name)continue;
   if(v.asset_type==="username"){
-   const u=name.replace(/^@/,"").replace(/\.t\.me$/i,"");if(/^[a-zA-Z0-9_]{4,32}$/.test(u))groups.username.push("@"+u);else omitted++;
+   const u=name.replace(/^@/,"").replace(/\.t\.me$/i,"");if(/^[a-zA-Z0-9_]{4,32}$/.test(u)){groups.username.push("@"+u);entries.push({kind:"username",name:"@"+u,address:a})}else omitted++;
   }else if(v.asset_type==="phone_number"){
-   const n=name.replace(/[\s-]/g,"");if(/^\+?888[0-9]{8}$/.test(n))groups.phone_number.push("+"+n.replace(/^\+/,""));else omitted++;
-  }else if(v.asset_type==="gift")groups.gift.push(name);
+   const n=name.replace(/[\s-]/g,"");if(/^\+?888[0-9]{8}$/.test(n)){const label="+"+n.replace(/^\+/,"");groups.phone_number.push(label);entries.push({kind:"phone_number",name:label,address:a})}else omitted++;
+  }else if(v.asset_type==="gift"){groups.gift.push(name);entries.push({kind:"gift",name,address:a})}
  }
  // A bounded sample is not a total portfolio count; unknown collections are excluded.
- return {groups,scanned:Math.min(page.length,limit),truncated:page.length>=limit,omitted};
+ return {groups,entries,scanned:Math.min(page.length,limit),truncated:page.length>=limit,omitted};
 }
 export function purchaseHistory(payload:Json|null,address:string,now=Date.now()){
  if(!payload||!Array.isArray(payload.events))return null;
@@ -128,4 +129,21 @@ export async function walletOverview(get:Get,address:string,allow:Collection[],k
  }
  const items=rows.length||complete?walletItems(rows,address,allow,1000):null;
  return {...account,usdt:usdtBalance(jetton),items:items?{...items,truncated:!complete,complete:complete&&!items.omitted}:null,observed_at:new Date().toISOString()};
+}
+
+export async function nftSaleHistory(get:Get,address:string,maxPages=3){
+ const sales=new Map<string,{amount:string;currency:string;at:string;event_id:string}>();
+ let scanned=0,complete=false,received=false,cursor="";
+ const seen=new Set<string>();
+ for(let page=0;page<maxPages;page++){
+  let data:Json|null;try{data=await get("/v2/nfts/"+encodeURIComponent(address)+"/history?limit=100"+(cursor?"&before_lt="+cursor:""))}catch{break}
+  const h=purchaseHistory(data,address);if(!h)break;
+  received=true;scanned+=h.scanned;for(const s of h.sales)sales.set(s.event_id,s);
+  const next=data?.next_from;
+  if(!next){complete=true;break}
+  if(!(typeof next==="number"&&Number.isSafeInteger(next)&&next>0)&&!(typeof next==="string"&&/^[1-9][0-9]{0,19}$/.test(next)))break;
+  cursor=String(next);if(seen.has(cursor))break;seen.add(cursor);
+  if(sales.size>=5)break;
+ }
+ return received?{sales:[...sales.values()].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,5),scanned,truncated:!complete}:null;
 }
