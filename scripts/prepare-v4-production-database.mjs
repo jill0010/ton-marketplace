@@ -1,7 +1,7 @@
 // Emit an atomic *fresh, dormant* production database installation. No connection.
 import {readFileSync} from "node:fs";
 const root=new URL("../supabase/operations/",import.meta.url);
-const files=["v4-admin-controls.sql","v4-signed-rate.sql","v4-nft-auctions.sql","v4-nft-auctions-broadcast.sql","v4-nft-auctions-testnet-pilot.sql","v4-nft-auctions-customer-alerts.sql","v4-nft-auctions-pilot-review.sql","v4-data-foundation.sql","v4-data-foundation-identity.sql","v4-data-foundation-ledger.sql","v4-data-foundation-rates.sql","v4-admin-center.sql","v4-admin-center-sources.sql","v4-admin-center-business-bots.sql","v4-admin-center-language.sql","v4-admin-center-layout.sql","v4-admin-center-translation-bots.sql","v4-admin-center-workspace.sql","v4-admin-center-formal-mfa.sql"];
+const files=["v4-admin-controls.sql","v4-signed-rate.sql","v4-nft-auctions.sql","v4-nft-auctions-broadcast.sql","v4-nft-auctions-testnet-pilot.sql","v4-nft-auctions-customer-alerts.sql","v4-nft-auctions-pilot-review.sql","v4-data-foundation.sql","v4-data-foundation-identity.sql","v4-data-foundation-ledger.sql","v4-data-foundation-rates.sql","v4-admin-center.sql","v4-admin-center-sources.sql","v4-admin-center-business-bots.sql","v4-admin-center-language.sql","v4-admin-center-layout.sql","v4-admin-center-translation-bots.sql","v4-admin-center-workspace.sql","v4-admin-center-formal-mfa.sql","v4-admin-center-session-ux.sql"];
 const deferred=[
   {
     "file": "v4-data-foundation.sql",

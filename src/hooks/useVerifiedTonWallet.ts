@@ -317,6 +317,16 @@ function useVerifiedTonWalletState(admin = false) {
           );
 
           if (error) {
+            if(admin&&"context" in error&&error.context instanceof Response){
+              let reason="";
+              try{reason=(await error.context.clone().json())?.error??""}catch{/* generic fallback */}
+              const messages:Record<string,string>={
+                ADMIN_PROOF_CHALLENGE_INVALID:"钱包挑战已过期或会话失效，请重新验证。",
+                ADMIN_WALLET_NOT_AUTHORIZED_OR_PROOF_EXPIRED:"当前钱包未获授权、邀请已过期或钱包挑战失效，请核对邀请和钱包地址。",
+                ADMIN_WALLET_PROOF_FAILED:"钱包签名核验失败，请重新连接并签名。"
+              };
+              throw Error(messages[reason]??"管理员钱包验证失败，请重新验证或检查授权。");
+            }
             throw new Error(error.message || "钱包验证请求失败");
           }
 
