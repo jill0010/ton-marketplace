@@ -8,7 +8,8 @@ import {NAV_ITEMS,SPACING,usePublishedLayout} from "../lib/public-layout"
 
 export function Layout() {
   const { language, setLanguage, t } = useLanguage()
-  const {pathname}=useLocation()
+  const {pathname,search}=useLocation()
+  const inviteCode=new URLSearchParams(search).get("ref")??""
   const config=usePublishedLayout()
   const spacing=SPACING[config.density]
   const header=useRef<HTMLElement>(null)
@@ -48,6 +49,7 @@ export function Layout() {
         </div>
       </header>
       <OfficialNotice/>
+      {pathname!=="/invite"&&/^[a-f0-9]{32}$/.test(inviteCode)&&<div className="mx-auto w-full max-w-6xl px-4 py-2 text-sm"><Link className="text-sky-300" to={"/invite?ref="+inviteCode}>{t("Review invitation","查看邀请")}</Link></div>}
       <div className={"mx-auto w-full flex-1 px-4 "+spacing.body}>
         {pathname==="/"?<div className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 min-[1200px]:grid-cols-[minmax(160px,1fr)_minmax(0,1152px)_minmax(160px,1fr)]"><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="L"/></div><main className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
       </div>
@@ -56,7 +58,7 @@ export function Layout() {
         <div className={"mx-auto max-w-6xl space-y-2 px-4 text-xs text-zinc-400 "+spacing.footer}>
           <nav className="flex flex-wrap items-center justify-center gap-3 sm:justify-between">
             <Link to="/" className="font-bold tracking-wide text-zinc-200">FREEGMENT</Link>
-            <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">{config.footer.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}</div>
+            <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">{config.footer.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}<Link to="/invite" className="hover:text-white">{t("Invite & Earn","邀请推广")}</Link></div>
           </nav>
           <div className="flex flex-wrap justify-center gap-2 sm:justify-between"><span>© {new Date().getFullYear()} Freegment.</span>{pathname!=="/ads"&&config.brand_line&&<span>Your Assets. Your Freedom.</span>}</div>
         </div>
