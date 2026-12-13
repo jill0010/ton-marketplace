@@ -161,6 +161,19 @@ jobs:
           SQL
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-sources.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-sources.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci <<'SQL'
+          ALTER TABLE public.premium_orders ADD COLUMN recipient_username text,ADD COLUMN plan_name text,ADD COLUMN payment_method text;
+          ALTER TABLE public.ads_campaigns ADD COLUMN title text,ADD COLUMN description text,ADD COLUMN target_url text;
+          CREATE TABLE public.premium_payments(order_id uuid,chain_status text,admin_confirmed boolean);
+          CREATE TABLE public.v4_premium_refunds(order_id uuid,state text);
+          CREATE TABLE public.v4_premium_stablecoin_invoices(id uuid);
+          CREATE FUNCTION public.v4_premium_has_verified_receipt(uuid) RETURNS boolean LANGUAGE sql AS $fixture$ SELECT false $fixture$;
+          CREATE FUNCTION public.ads_review_campaign(uuid,uuid,text) RETURNS void LANGUAGE sql AS $fixture$ UPDATE public.ads_campaigns SET status=$3 WHERE id=$2 $fixture$;
+          CREATE TABLE public.v4_telegram_identities(session_id uuid PRIMARY KEY,actor uuid,telegram_id text,verified_at timestamptz,expires_at timestamptz);
+          SQL
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-business-bots.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-business-bots.test.sql
+          node --test contracts/marketplace/scripts/freegment-ops-bots.test.mjs
 
       - name: Verify listing admission, historical versions and proven sales (isolated database)
         working-directory: .

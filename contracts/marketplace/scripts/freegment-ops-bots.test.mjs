@@ -1,0 +1,8 @@
+import test from "node:test";import assert from "node:assert/strict";import {noticePayload,runOpsBots} from "./freegment-ops-bots.mjs";
+test("disabled does not contact services",async()=>assert.deepEqual(await runOpsBots({},()=>{throw Error("unexpected")}),{enabled:false}));
+test("private notice has no business or customer details",()=>{const p=noticePayload({kind:"urgent",chat_id:"10001",title:"secret",order_id:"secret"});assert.ok(!JSON.stringify(p).includes("secret"));assert.throws(()=>noticePayload({kind:"urgent",chat_id:"-1001"}))});
+test("customer token is health only and wrong internal bot fails closed",async()=>{
+ const env={V4_OPS_BOT_WORKER_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_INTERNAL_BOT_TOKEN:"1:"+"a".repeat(24),V4_OPS_CUSTOMER_BOT_TOKEN:"2:"+"b".repeat(24)};
+ let calls=[];const r=await runOpsBots(env,async(u,o)=>{calls.push(u);if(u.endsWith("/getMe"))return {status:200,json:async()=>({ok:true,result:{is_bot:true,username:"FgmtBot"}})};return {ok:true,json:async()=>true}});
+ assert.equal(r.health.internal,false);assert.equal(r.health.customer,true);assert.ok(!calls.some(x=>x.endsWith("v4_ops_bot_claim")||x.endsWith("sendMessage")));
+});
