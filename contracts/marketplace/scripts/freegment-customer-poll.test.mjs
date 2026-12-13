@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeLookup,lookupReply,liveLookupReply,runCustomerPoll,portfolioPage} from "./freegment-customer-poll.mjs";
+import {normalizeLookup,lookupReply,liveLookupReply,runCustomerPoll,portfolioPage,giftLink} from "./freegment-customer-poll.mjs";
 const env={V4_OPS_CUSTOMER_POLL_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_CUSTOMER_BOT_TOKEN:"1:"+"a".repeat(24)};
 const clock=()=>1800000000000;
 const update=(text,id=10001)=>({update_id:123,message:{date:clock()/1000,text,chat:{type:"private",id},from:{id,is_bot:false}}});
@@ -73,4 +73,18 @@ test("portfolio uses 50-item pages and exact native historical totals",()=>{
  assert.ok(first.reply_markup.inline_keyboard.flat().some(b=>b.callback_data==="fgprice:username:0"));
  assert.equal(portfolioPage(v,"username",3),null);
  assert.ok(portfolioPage({...v,history:null}).text.includes("已取得成交价合计：未取得"));
+});
+
+test("gift portfolio links use exact visible labels and fixed Telegram URLs",()=>{
+ const owner="0:"+"b".repeat(64),entries=["Evil Eye #11014","Signet Ring #2359","Unknown gift"].map((name,n)=>({kind:"gift",name,address:"0:"+n.toString(16).padStart(64,"0")}));
+ const v={name:"🎁 @example",nft_address:entries[0].address,observed_at:new Date(clock()).toISOString(),wallet:{address:owner,gram:"1",items:{complete:true,entries}}};
+ const p=portfolioPage(v,"gift");
+ assert.equal(p.entities.length,2);
+ assert.deepEqual(p.entities.map(e=>[p.text.slice(e.offset,e.offset+e.length),e.url]),[["Evil Eye #11014","https://t.me/nft/evileye-11014"],["Signet Ring #2359","https://t.me/nft/signetring-2359"]]);
+ assert.equal(giftLink("https://evil.example #1"),null);
+ assert.equal(giftLink("Evil Eye #0"),null);
+ assert.equal(giftLink("Evil Eye #001"),null);
+ assert.ok(!p.reply_markup.inline_keyboard.flat().some(b=>b.callback_data.startsWith("fgdetail:")||b.text.includes("NFT 历史成交详情")));
+ assert.ok(p.reply_markup.inline_keyboard.flat().some(b=>b.callback_data.startsWith("fgprice:")));
+ assert.ok(p.link_preview_options.is_disabled);
 });
