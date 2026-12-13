@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {beginCell,contractAddress} from "@ton/core";
+import {deriveCustomerAuctionPlan,renderMainnetCandidate,renderMainnetCandidateTests} from "./nft-auction-factory.mjs";
+import {decodeAuctionStorage} from "./nft-auction-observer.mjs";
+const raw=x=>"0:"+x.repeat(64),hex=x=>x.repeat(64);
+const code=beginCell().storeUint(12345,32).endCell();
+const row={id:"10000000-0000-0000-0000-000000000001",draft_id:"20000000-0000-0000-0000-000000000001",state:"awaiting_deployment",seller_wallet:raw("1"),nft_address:raw("2"),collection_address:raw("3"),item_index:"1",asset_type:"username",title:"Synthetic test only",opening_nano:"100000000000",buy_now_nano:"500000000000",minimum_step_nano:"10000000",fee_bps:100,step_bps:500,duration_seconds:604800,extension_seconds:3600,terms_revision:4};
+const policy={networkGlobalId:-239,deploymentApproved:false,executionApproved:false,manager:raw("4"),treasury:raw("5"),validators:[hex("a"),hex("b"),hex("c")],allowedCollections:[{collection_address:row.collection_address,asset_type:"username"}],codeHash:code.hash().toString("hex")};
+test("mainnet-labelled candidate generated only from exact V1 sources",()=>{
+ const v1=readFileSync(new URL("../contracts/NFTAuctionV1.tolk",import.meta.url),"utf8");
+ const t1=readFileSync(new URL("../tests/nft-auction-v1.test.tolk",import.meta.url),"utf8");
+ const v2=renderMainnetCandidate(v1),t2=renderMainnetCandidateTests(t1);
+ assert.match(v1,/settlementConfig.networkGlobalId == -3 &&/);
+ assert.match(v2,/settlementConfig.networkGlobalId == -239 &&/);
+ assert.doesNotMatch(v2,/settlementConfig.networkGlobalId == -3 &&/);
+ assert.match(t2,/wrongNetwork = AuctionSettlementDecision/);
+ assert.throws(()=>renderMainnetCandidate(v1+"\n"));
+ assert.throws(()=>renderMainnetCandidateTests(t1+"\n"));
+});
+test("frozen request yields deterministic paused StateInit and non-authoritative custody plan",()=>{
+ const {report,init}=deriveCustomerAuctionPlan(row,policy,code);
+ assert.deepEqual(report,deriveCustomerAuctionPlan(row,policy,code).report);
+ assert.equal(report.auction,contractAddress(0,init).toRawString());
+ assert.equal(report.auction,"0:"+report.stateInitHash);
+ const s=decodeAuctionStorage(init.data);
+ assert.equal(s.networkGlobalId,-239);assert.equal(s.seller,row.seller_wallet);assert.equal(s.nft,row.nft_address);
+ assert.equal(s.manager,policy.manager);assert.equal(s.treasury,policy.treasury);
+ assert.equal(s.auctionId,report.auctionId);assert.equal(s.openingNano,row.opening_nano);assert.equal(s.buyNowNano,row.buy_now_nano);
+ assert.equal(s.minStepNano,row.minimum_step_nano);assert.equal(s.reserveNano,"200000000");assert.equal(s.feeBps,100);assert.equal(s.stepBps,500);
+ assert.equal(s.duration,604800);assert.equal(s.extension,3600);assert.deepEqual(s.validators,policy.validators);
+ assert.equal(s.state,0);assert.equal(s.paused,true);assert.equal(s.quarantined,false);assert.equal(s.lockedNano,"0");assert.equal(s.leading,"0");assert.deepEqual(s.bids,[]);
+ assert.equal(report.custody.expectedOwner,row.seller_wallet);assert.equal(report.custody.expectedRecipient,report.auction);
+ for(const k of ["ownershipAuthenticated","custodyVerified","publicVisible","mayDeploy","maySign","mayBroadcast"])assert.equal(report[k],false);
+ assert.notEqual(deriveCustomerAuctionPlan({...row,id:"10000000-0000-0000-0000-000000000002"},policy,code).report.auction,report.auction);
+ assert.notEqual(deriveCustomerAuctionPlan({...row,fee_bps:0},policy,code).report.auction,report.auction);
+ assert.equal(decodeAuctionStorage(deriveCustomerAuctionPlan({...row,buy_now_nano:null},policy,code).init.data).buyNowNano,"0");
+});
+test("reject cancelled requests, role substitution, unpinned collections and enabled execution",()=>{
+ for(const change of [{state:"cancelled"},{seller_wallet:policy.manager},{nft_address:row.seller_wallet},{collection_address:raw("9")},{asset_type:"channel"},{opening_nano:"0"},{buy_now_nano:row.opening_nano},{fee_bps:501},{extension_seconds:row.duration_seconds+1},{item_index:"01"}])assert.throws(()=>deriveCustomerAuctionPlan({...row,...change},policy,code));
+ for(const change of [{networkGlobalId:-3},{deploymentApproved:true},{executionApproved:true},{codeHash:hex("d")},{validators:[hex("a"),hex("a"),hex("b")]}])assert.throws(()=>deriveCustomerAuctionPlan(row,{...policy,...change},code));
+});

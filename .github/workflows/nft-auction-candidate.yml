@@ -43,6 +43,8 @@ jobs:
       - run: acton script scripts/nft-auction-manual-bid.tolk
       - run: acton script scripts/nft-auction-submit.tolk
       - run: acton test --backtrace full
+      - run: node --test scripts/nft-auction-factory.test.mjs
+      - run: bash scripts/nft-auction-factory-emulation.sh
 
   database:
     runs-on: ubuntu-latest
