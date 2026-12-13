@@ -36,7 +36,7 @@ export function AdminLoginPage() {
         throw new Error("当前账号没有管理员权限。")
       }
 
-      navigate("/admin/dashboard", { replace: true })
+      navigate("/admin/tasks", { replace: true })
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "登录失败，请稍后重试。",
@@ -73,7 +73,7 @@ export function AdminLoginPage() {
     <main className="flex min-h-svh items-center justify-center bg-[#0b0d12] px-4 py-10 text-zinc-100">
       <section className="w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.03] p-6 sm:p-8">
         <p className="text-xs uppercase tracking-widest text-zinc-500">
-          TON MARKETPLACE
+          FREEGMENT
         </p>
 
         <h1 className="mt-3 text-2xl font-semibold">
@@ -81,7 +81,7 @@ export function AdminLoginPage() {
         </h1>
 
         <p className="mt-2 text-sm text-zinc-400">
-          请使用已创建的 Supabase 管理员账号登录。
+          现有可信管理员邮箱登录（恢复入口）。员工使用钱包工作台。
         </p>
 
         <form onSubmit={handleLogin} className="mt-6 space-y-5">
@@ -136,6 +136,7 @@ export function AdminLoginPage() {
             {loading ? "正在登录…" : "登录管理后台"}
           </button>
         </form>
+        <button type="button" className="mt-4 w-full rounded-lg border border-white/15 px-3 py-2 text-sm" onClick={()=>navigate("/admin/tasks")}>钱包管理员 / 员工登录</button>
         <button
           type="button"
           onClick={() => void handlePasswordReset()}

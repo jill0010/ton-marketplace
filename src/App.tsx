@@ -27,6 +27,7 @@ const MyBidsPage = lazy(() => import("./pages/MyBidsPage").then((module) => ({ d
 const MyProfilePage = lazy(() => import("./pages/MyProfilePage").then((module) => ({ default: module.MyProfilePage })))
 const ActiveSessionsPage = lazy(() => import("./pages/ActiveSessionsPage").then((module) => ({ default: module.ActiveSessionsPage })))
 const ProductPage = lazy(() => import("./pages/ProductPage").then((module) => ({ default: module.ProductPage })))
+const AdminCenterPage = lazy(() => import("./pages/AdminCenterPage").then(m=>({default:m.AdminCenterPage})))
 const AdminDashboardPage = lazy(() => import("./pages/AdminDashboardPage").then(module => ({default:module.AdminDashboardPage})))
 const ProductAdminPage = lazy(() => import("./pages/ProductAdminPage").then((module) => ({ default: module.ProductAdminPage })))
 const ProductManagePage = lazy(() => import("./pages/ProductManagePage").then((module) => ({ default: module.ProductManagePage })))
@@ -73,7 +74,8 @@ export default function App() {
             }
           >
             <Routes>
-              <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+              <Route path="/admin" element={<Navigate to="/admin/tasks" replace />} />
+              <Route path="/admin/tasks" element={<RouteErrorBoundary><AdminCenterPage/></RouteErrorBoundary>} />
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/admin/reset-password" element={<AdminResetPasswordPage />} />
 

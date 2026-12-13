@@ -18,6 +18,7 @@ on:
       - "supabase/functions/v3-mainnet-settlement-sign/**"
       - "supabase/operations/v4-offchain-*.sql"
       - "supabase/operations/v4-data-foundation*.sql"
+      - "supabase/operations/v4-admin-center*.sql"
       - "supabase/functions/v4-offchain-delivery/**"
       - "supabase/functions/v4-offchain-observer/**"
       - "supabase/functions/v4-offchain-catalog/**"
@@ -38,6 +39,7 @@ on:
       - "supabase/functions/v3-mainnet-settlement-sign/**"
       - "supabase/operations/v4-offchain-*.sql"
       - "supabase/operations/v4-data-foundation*.sql"
+      - "supabase/operations/v4-admin-center*.sql"
       - "supabase/functions/v4-offchain-delivery/**"
       - "supabase/functions/v4-offchain-observer/**"
       - "supabase/functions/v4-offchain-catalog/**"
@@ -129,6 +131,22 @@ jobs:
             sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_wallet_ci -f "$f"
           done
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_wallet_ci -f supabase/tests/v4-scoped-wallet-submission.test.sql
+
+      - name: Verify wallet administrator authorization and exclusive work queue (isolated database)
+        working-directory: .
+        run: |
+          set -euo pipefail
+          sudo -u postgres createdb v4_ops_ci
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci <<'SQL'
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL);
+          CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT current_setting('request.jwt.claims',true)::jsonb $fixture$;
+          CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $fixture$ SELECT (auth.jwt()->>'sub')::uuid $fixture$;
+          CREATE TABLE public.ci_ops_proofs(actor uuid PRIMARY KEY,wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz);
+          CREATE FUNCTION public.get_current_ton_wallet_identity(uuid) RETURNS TABLE(wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz) LANGUAGE sql STABLE AS $fixture$ SELECT wallet_address,network,verified_at,proof_expires_at FROM public.ci_ops_proofs WHERE actor=$1 $fixture$;
+          SQL
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center.test.sql
 
       - name: Verify listing admission, historical versions and proven sales (isolated database)
         working-directory: .
