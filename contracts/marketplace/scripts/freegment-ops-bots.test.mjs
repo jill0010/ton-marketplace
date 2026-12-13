@@ -1,4 +1,4 @@
-import test from "node:test";import assert from "node:assert/strict";import {noticePayload,runOpsBots,customerPayload,runCustomerDispatch} from "./freegment-ops-bots.mjs";
+import test from "node:test";import assert from "node:assert/strict";import {noticePayload,runOpsBots,customerPayload,runCustomerDispatch,runGrowthDiscovery} from "./freegment-ops-bots.mjs";
 test("disabled does not contact services",async()=>assert.deepEqual(await runOpsBots({},()=>{throw Error("unexpected")}),{enabled:false}));
 test("private notice has no business or customer details",()=>{const p=noticePayload({kind:"urgent",chat_id:"10001",title:"secret",order_id:"secret"});assert.ok(!JSON.stringify(p).includes("secret"));assert.throws(()=>noticePayload({kind:"urgent",chat_id:"-1001"}))});
 test("customer token is health only and wrong internal bot fails closed",async()=>{
@@ -35,4 +35,13 @@ test("customer dispatch does not replace webhook and rejects unauthorized channe
  return {ok:true,json:async()=>true};
  });
  assert.equal(result.webhook,"configured");assert.equal(result.sent,false);assert.ok(!calls.includes("sendMessage")&&!calls.includes("deleteWebhook")&&!calls.includes("getUpdates"));
+});
+
+test("growth discovery requires its own env gate and accepts only bounded aggregate results",async()=>{
+ assert.deepEqual(await runGrowthDiscovery({},()=>{throw Error("network")}),{growth_discovery:false});
+ const env={V4_OPS_GROWTH_DISCOVERY_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture"};
+ const calls=[];
+ const r=await runGrowthDiscovery(env,async(u,o)=>{calls.push(u);assert.equal(o.body,"{}");return {ok:true,json:async()=>({enabled:true,campaigns:2,reserved:3,skipped:0,budget_exhausted:0})}});
+ assert.equal(r.reserved,3);assert.equal(calls.length,1);assert.ok(calls[0].endsWith("/v4_growth_discovery_tick"));
+ await assert.rejects(()=>runGrowthDiscovery(env,async()=>({ok:true,json:async()=>({enabled:true,campaigns:6,reserved:3,skipped:0,budget_exhausted:0})})));
 });
