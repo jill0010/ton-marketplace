@@ -1,6 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {checkedItem,raw,validQuery,callerBearer,type Collection} from "./policy.ts";
-import {publicGift,walletOverview,purchaseHistory,giftAttributes,friendly} from "./detail.ts";
+import {publicGift,walletOverview,nftSaleHistory,giftAttributes,friendly} from "./detail.ts";
 const response=(status:number,data:unknown)=>Response.json(data,{status,headers:{"Cache-Control":"no-store"}});
 function fail(stage:string,status=200,providerStatus?:number){
  // Only fixed stage names and numeric HTTP status; never log caller credentials, Telegram ID, query or provider body.
@@ -39,6 +39,22 @@ Deno.serve(async(req)=>{
   if(r.status===404)return null;if(!r.ok){console.warn(JSON.stringify({event:"ops_nft_lookup_rejected",stage:"provider_http",provider_status:r.status}));throw Error("provider");}
   return await r.json();
  };
+ if(b.mode==="portfolio_prices"){
+  const owner=q.kind==="nft_address"?raw(q.value):null,addresses=b.addresses;
+  if(!owner||!Array.isArray(addresses)||addresses.length<1||addresses.length>5||addresses.some((a:unknown)=>!raw(a))||new Set(addresses).size!==addresses.length)return response(400,{status:"unavailable"});
+  const prices=[];
+  for(const address of addresses as string[]){
+   try{
+    const item=await get("/v2/nfts/"+encodeURIComponent(address));
+    const checked=item&&checkedItem(item,address,{kind:"nft_address",value:address},allow.data as Collection[],new Date().toISOString());
+    if(!checked||checked.owner_address!==owner)continue;
+    const history=await nftSaleHistory(get,address,2);
+    if(history)prices.push({address,history});
+   }catch{}
+  }
+  const again=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
+  return response(200,{status:"portfolio_prices",owner,prices,source:"TonAPI",observed_at:new Date().toISOString()});
+ }
  let address=q.kind==="nft_address"?raw(q.value):null;
  if(q.kind!=="nft_address"){
   const idx=await db.rpc("v4_ops_customer_index_lookup",{p_id:b.id,p_kind:q.kind,p_value:q.value});
@@ -67,7 +83,7 @@ Deno.serve(async(req)=>{
  if(!result)return response(200,{status:"unverified"});
  // Independent sections degrade without losing the base item observation.
  let history=null,wallet=null;
- try{history=purchaseHistory(await get("/v2/accounts/"+encodeURIComponent(address)+"/events?limit=100"),address)}catch{}
+ try{history=await nftSaleHistory(get,address)}catch{}
  if(result.owner_address)try{wallet=await walletOverview(get,result.owner_address,allow.data as Collection[])}catch{}
  const again=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
  return response(200,{...result,nft_display_address:friendly(result.nft_address),owner_display_address:result.owner_address?friendly(result.owner_address):null,wallet,history,gift_attributes:result.asset_type==="gift"?giftAttributes(item.metadata):[]});
