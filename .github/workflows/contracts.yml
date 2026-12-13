@@ -208,6 +208,8 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-poll.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-rewards.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-rewards.test.sql
           node --test contracts/marketplace/scripts/freegment-customer-poll.test.mjs
           node scripts/prepare-v4-admin-center-install.mjs > /tmp/v4-admin-center-install.sql
           test -s /tmp/v4-admin-center-install.sql
