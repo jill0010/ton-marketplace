@@ -2,6 +2,7 @@ BEGIN;
 -- Independent reward liability and withdrawal-request ledger. No wallet key or payment execution.
 CREATE TABLE v4_ops_private.growth_credit_policy(
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+ discovery_enabled boolean NOT NULL DEFAULT false,
  ads_enabled boolean NOT NULL DEFAULT false,
  ton_enabled boolean NOT NULL DEFAULT false,
  withdrawal_enabled boolean NOT NULL DEFAULT false,
@@ -237,7 +238,7 @@ BEGIN
  IF NOT m.is_root THEN RAISE EXCEPTION 'ROOT_REQUIRED' USING ERRCODE='42501';END IF;
  IF p_min IS NULL OR p_max IS NULL OR p_min<=0 OR p_max<p_min OR p_daily IS NULL OR p_daily NOT BETWEEN 1 AND 20 OR p_pause IS NULL OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'GROWTH_INVALID_CONTROLS';END IF;
  UPDATE v4_ops_private.growth_credit_policy SET min_nano=p_min,max_nano=p_max,daily_limit=p_daily,
- ads_enabled=ads_enabled AND NOT p_pause,ton_enabled=ton_enabled AND NOT p_pause,withdrawal_enabled=withdrawal_enabled AND NOT p_pause,revision=revision+1
+ discovery_enabled=discovery_enabled AND NOT p_pause,ads_enabled=ads_enabled AND NOT p_pause,ton_enabled=ton_enabled AND NOT p_pause,withdrawal_enabled=withdrawal_enabled AND NOT p_pause,revision=revision+1
  WHERE singleton AND revision=p_revision;
  IF NOT FOUND THEN RAISE EXCEPTION 'GROWTH_POLICY_CHANGED';END IF;
  PERFORM v4_ops_private.log(m.wallet,'growth_credit_controls','growth',jsonb_build_object('min_nano',p_min::text,'max_nano',p_max::text,'daily_limit',p_daily,'pause',p_pause,'reason',btrim(p_reason)));
@@ -322,4 +323,125 @@ SELECT 'finance','auto:growth-withdrawal:'||id::text,
  CASE WHEN state='requested' THEN 1 ELSE 0 END,NULL::timestamptz,concat_ws('/',state,revision)
 FROM v4_ops_private.growth_withdrawals WHERE state IN ('requested','approved');
 REVOKE ALL ON v4_ops_private.attention_sources FROM PUBLIC,anon,authenticated,service_role;
+
+-- Share a single reservation path between root-initiated discovery and service automation.
+-- Automated reservations are explicitly attributed to the system, not a fictitious administrator.
+ALTER TABLE v4_ops_private.growth_reward_audit ALTER COLUMN actor DROP NOT NULL,
+ ADD COLUMN origin text NOT NULL DEFAULT 'administrator' CHECK(origin IN ('administrator','automatic')),
+ ADD CONSTRAINT growth_audit_origin_actor CHECK((origin='administrator' AND actor IS NOT NULL) OR (origin='automatic' AND actor IS NULL AND action='reserved'));
+ALTER TABLE v4_ops_private.growth_campaigns ADD COLUMN discovery_checked_at timestamptz;
+
+CREATE FUNCTION v4_ops_private.growth_reserve_internal(p_campaign uuid,p_source uuid,p_reason text,p_actor uuid)
+RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+DECLARE c v4_ops_private.growth_campaigns;s record;a v4_ops_private.growth_attributions;beneficiary text;claim uuid;
+BEGIN
+ IF p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'REASON_REQUIRED';END IF;
+ SELECT * INTO STRICT c FROM v4_ops_private.growth_campaigns WHERE id=p_campaign FOR UPDATE;
+ SELECT id INTO claim FROM v4_ops_private.growth_reward_claims WHERE campaign_id=c.id AND source_kind=c.event_kind AND source_id=p_source;
+ IF FOUND THEN RETURN claim;END IF;
+ IF c.state<>'active' OR c.activated_at IS NULL OR c.beneficiary NOT IN ('inviter','invitee') THEN RAISE EXCEPTION 'GROWTH_CAMPAIGN_NOT_ACTIVE';END IF;
+ SELECT * INTO s FROM v4_ops_private.growth_source(c.event_kind,p_source);
+ IF NOT FOUND OR s.initiated_at<greatest(c.starts_at,c.activated_at) OR s.event_at<s.initiated_at OR s.event_at>=c.ends_at THEN RAISE EXCEPTION 'GROWTH_SOURCE_NOT_ELIGIBLE';END IF;
+ SELECT * INTO a FROM v4_ops_private.growth_attributions WHERE invitee_wallet=s.customer_wallet;
+ IF NOT FOUND OR a.recorded_at>s.initiated_at OR a.recorded_at+make_interval(days=>c.attribution_days)<s.initiated_at THEN RAISE EXCEPTION 'GROWTH_ATTRIBUTION_REQUIRED';END IF;
+ beneficiary:=CASE WHEN c.beneficiary='inviter' THEN a.inviter_wallet ELSE a.invitee_wallet END;
+ IF (SELECT coalesce(sum(amount_nano),0) FROM v4_ops_private.growth_reward_claims WHERE campaign_id=c.id AND state<>'rejected')+c.reward_nano>c.budget_nano THEN RAISE EXCEPTION 'GROWTH_BUDGET_EXHAUSTED';END IF;
+ IF (SELECT count(*) FROM v4_ops_private.growth_reward_claims WHERE campaign_id=c.id AND state<>'rejected' AND beneficiary_wallet=beneficiary)>=c.per_customer_limit THEN RAISE EXCEPTION 'GROWTH_CUSTOMER_LIMIT';END IF;
+ INSERT INTO v4_ops_private.growth_reward_claims(campaign_id,campaign_revision,source_kind,source_id,customer_wallet,beneficiary_wallet,reward_kind,amount_nano,event_at,review_after)
+ VALUES(c.id,c.revision,c.event_kind,p_source,s.customer_wallet,beneficiary,c.reward_kind,c.reward_nano,s.event_at,s.event_at+make_interval(days=>c.review_days)) RETURNING id INTO claim;
+ INSERT INTO v4_ops_private.growth_reward_audit(claim_id,action,actor,reason,origin) VALUES(claim,'reserved',p_actor,btrim(p_reason),CASE WHEN p_actor IS NULL THEN 'automatic' ELSE 'administrator' END);
+ RETURN claim;
+END $fn$;
+
+CREATE OR REPLACE FUNCTION public.v4_ops_growth_reserve(p_campaign uuid,p_source uuid,p_reason text)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE m v4_ops_private.members;
+BEGIN
+ m:=v4_ops_private.member_for_session();
+ IF NOT m.is_root OR auth.uid() IS NULL THEN RAISE EXCEPTION 'ROOT_REQUIRED' USING ERRCODE='42501';END IF;
+ RETURN v4_ops_private.growth_reserve_internal(p_campaign,p_source,p_reason,auth.uid());
+END $fn$;
+
+CREATE FUNCTION v4_ops_private.growth_discover_internal(p_campaign uuid,p_revision bigint,p_limit integer,p_reason text,p_actor uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+DECLARE c v4_ops_private.growth_campaigns;candidate record;reserved integer:=0;skipped integer:=0;v_id uuid;
+BEGIN
+ IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 20 OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'GROWTH_INVALID_DISCOVERY';END IF;
+ SELECT * INTO STRICT c FROM v4_ops_private.growth_campaigns WHERE id=p_campaign FOR UPDATE;
+ IF c.revision<>p_revision OR c.state<>'active' OR c.activated_at IS NULL OR c.event_kind NOT IN ('premium_paid','ads_first_deposit') THEN RAISE EXCEPTION 'GROWTH_CAMPAIGN_CHANGED';END IF;
+ FOR candidate IN
+  SELECT q.id FROM (
+   SELECT i.id FROM public.v4_premium_stablecoin_invoices i JOIN public.premium_orders o ON o.id=i.id
+    WHERE c.event_kind='premium_paid' AND i.created_at>=greatest(c.starts_at,c.activated_at) AND i.created_at<c.ends_at AND o.status='completed'
+   UNION ALL
+   SELECT d.id FROM public.ads_deposits d
+    WHERE c.event_kind='ads_first_deposit' AND d.created_at>=greatest(c.starts_at,c.activated_at) AND d.created_at<c.ends_at AND d.paid_at IS NOT NULL
+  ) q
+  CROSS JOIN LATERAL v4_ops_private.growth_source(c.event_kind,q.id) v
+  JOIN v4_ops_private.growth_attributions a ON a.invitee_wallet=v.customer_wallet
+  WHERE v.event_at>=v.initiated_at AND v.event_at<c.ends_at
+    AND a.recorded_at<=v.initiated_at AND a.recorded_at+make_interval(days=>c.attribution_days)>=v.initiated_at
+    AND NOT EXISTS(SELECT 1 FROM v4_ops_private.growth_reward_claims r WHERE r.campaign_id=c.id AND r.source_kind=c.event_kind AND r.source_id=q.id)
+    AND (SELECT count(*) FROM v4_ops_private.growth_reward_claims r WHERE r.campaign_id=c.id AND r.state<>'rejected' AND r.beneficiary_wallet=CASE WHEN c.beneficiary='inviter' THEN a.inviter_wallet ELSE a.invitee_wallet END)<c.per_customer_limit
+  ORDER BY v.event_at,q.id LIMIT p_limit
+ LOOP
+  BEGIN
+   v_id:=v4_ops_private.growth_reserve_internal(c.id,candidate.id,p_reason,p_actor);
+   IF v_id IS NOT NULL THEN reserved:=reserved+1;END IF;
+  EXCEPTION WHEN raise_exception THEN
+   IF SQLERRM IN ('GROWTH_CUSTOMER_LIMIT','GROWTH_SOURCE_NOT_ELIGIBLE','GROWTH_ATTRIBUTION_REQUIRED') THEN skipped:=skipped+1;
+   ELSIF SQLERRM='GROWTH_BUDGET_EXHAUSTED' THEN
+    RETURN jsonb_build_object('reserved',reserved,'skipped',skipped,'budget_exhausted',true);
+   ELSE RAISE;END IF;
+  END;
+ END LOOP;
+ RETURN jsonb_build_object('reserved',reserved,'skipped',skipped,'budget_exhausted',false);
+END $fn$;
+
+CREATE OR REPLACE FUNCTION public.v4_ops_growth_discover(p_campaign uuid,p_revision bigint,p_limit integer,p_reason text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE m v4_ops_private.members;
+BEGIN
+ m:=v4_ops_private.member_for_session();
+ IF NOT m.is_root OR auth.uid() IS NULL THEN RAISE EXCEPTION 'ROOT_REQUIRED' USING ERRCODE='42501';END IF;
+ RETURN v4_ops_private.growth_discover_internal(p_campaign,p_revision,p_limit,p_reason,auth.uid());
+END $fn$;
+
+CREATE FUNCTION public.v4_ops_growth_discovery_policy(p_revision bigint,p_enabled boolean,p_reason text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE m v4_ops_private.members;
+BEGIN
+ m:=v4_ops_private.member_for_session();
+ IF NOT m.is_root THEN RAISE EXCEPTION 'ROOT_REQUIRED' USING ERRCODE='42501';END IF;
+ IF p_enabled IS NULL OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'GROWTH_INVALID_CONTROLS';END IF;
+ UPDATE v4_ops_private.growth_credit_policy SET discovery_enabled=p_enabled,revision=revision+1 WHERE singleton AND revision=p_revision;
+ IF NOT FOUND THEN RAISE EXCEPTION 'GROWTH_POLICY_CHANGED';END IF;
+ PERFORM v4_ops_private.log(m.wallet,'growth_discovery_policy','growth',jsonb_build_object('enabled',p_enabled,'reason',btrim(p_reason)));
+ RETURN true;
+END $fn$;
+
+-- Bounded service-only tick; never posts credits, reviews claims, or sends payments.
+-- A separate deployment env gate is also required. Campaign rotation avoids starvation.
+CREATE FUNCTION public.v4_growth_discovery_tick() RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE p v4_ops_private.growth_credit_policy;c v4_ops_private.growth_campaigns;r jsonb;n integer:=0;total integer:=0;skipped integer:=0;exhausted integer:=0;
+BEGIN
+ SELECT * INTO STRICT p FROM v4_ops_private.growth_credit_policy WHERE singleton FOR SHARE;
+ IF NOT p.discovery_enabled THEN RETURN jsonb_build_object('enabled',false,'campaigns',0,'reserved',0,'skipped',0,'budget_exhausted',0);END IF;
+ IF NOT pg_try_advisory_xact_lock(481030) THEN RETURN jsonb_build_object('enabled',true,'busy',true,'campaigns',0,'reserved',0,'skipped',0,'budget_exhausted',0);END IF;
+ FOR c IN SELECT * FROM v4_ops_private.growth_campaigns
+  WHERE state='active' AND activated_at IS NOT NULL AND starts_at<=clock_timestamp() AND event_kind IN ('premium_paid','ads_first_deposit')
+  AND beneficiary IN ('inviter','invitee')
+  ORDER BY discovery_checked_at NULLS FIRST,id LIMIT 5 FOR UPDATE SKIP LOCKED
+ LOOP
+  r:=v4_ops_private.growth_discover_internal(c.id,c.revision,20,'Automatic verified business discovery',NULL);
+  UPDATE v4_ops_private.growth_campaigns SET discovery_checked_at=clock_timestamp() WHERE id=c.id;
+  n:=n+1;total:=total+(r->>'reserved')::integer;skipped:=skipped+(r->>'skipped')::integer;
+  IF (r->>'budget_exhausted')::boolean THEN exhausted:=exhausted+1;END IF;
+ END LOOP;
+ RETURN jsonb_build_object('enabled',true,'campaigns',n,'reserved',total,'skipped',skipped,'budget_exhausted',exhausted);
+END $fn$;
+REVOKE ALL ON FUNCTION v4_ops_private.growth_reserve_internal(uuid,uuid,text,uuid),v4_ops_private.growth_discover_internal(uuid,bigint,integer,text,uuid),public.v4_ops_growth_discovery_policy(bigint,boolean,text),public.v4_growth_discovery_tick() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.v4_ops_growth_discovery_policy(bigint,boolean,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.v4_growth_discovery_tick() TO service_role;
 COMMIT;
