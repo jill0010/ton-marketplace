@@ -33,3 +33,26 @@ Deno.test("Admin manual cycles roll at the original database time and never reop
  check(manualSaleCycleEnd(product,start+1850000)===start+2400000);
  for(const patch of [{status:"sold"},{status:"delisted"},{status:"draft"},{deliveryMode:"escrow"},{listingMode:"auction"},{productMetadata:{admin_sale_cycle_seconds:0}},{productMetadata:{admin_sale_cycle_seconds:259200}}])check(manualSaleCycleEnd({...product,...patch},start)===null);
 });
+
+import {newListingPricePolicy} from "./marketplace-v4-sale-terms.ts";
+Deno.test("New listing USD-equivalent limits use exact boundaries, anchor and listing mode",()=>{
+ const fixed={mode:"fixed" as const,rateMicros:"1000000",durationSeconds:0};
+ const evaluate=(priceNano:bigint,patch:Partial<Parameters<typeof newListingPricePolicy>[0]>={})=>newListingPricePolicy({...fixed,priceNano,...patch});
+ check(evaluate(6149999999n)==="LISTING_BELOW_MINIMUM");
+ check(evaluate(6150000000n)===null);
+ check(evaluate(8001000000000n)===null);
+ check(evaluate(8001000000001n)==="LISTING_DURATION_TOO_LONG");
+ check(evaluate(8001000000001n,{durationSeconds:2592000})===null);
+ check(evaluate(8001000000001n,{durationSeconds:2592001})==="LISTING_DURATION_TOO_LONG");
+ check(evaluate(8001000000001n,{mode:"auction"})===null);
+ check(evaluate(6149999999n,{mode:"auction"})==="LISTING_BELOW_MINIMUM");
+ check(evaluate(6150000000n,{anchorMicros:"6149999"})==="LISTING_BELOW_MINIMUM");
+ check(evaluate(6150000000n,{anchorMicros:"6150000"})===null);
+ check(evaluate(8001000000001n,{anchorMicros:"8001000000"})===null);
+ check(evaluate(3075000000n,{rateMicros:"2000000"})===null);
+ check(evaluate(3074999999n,{rateMicros:"2000000"})==="LISTING_BELOW_MINIMUM");
+ rejects(()=>evaluate(6150000000n,{rateMicros:"0"}));
+ rejects(()=>evaluate(6150000000n,{rateMicros:"1e6"}));
+ rejects(()=>evaluate(0n));
+ rejects(()=>evaluate(6150000000n,{durationSeconds:-1}));
+});

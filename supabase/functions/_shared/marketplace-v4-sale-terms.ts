@@ -63,3 +63,22 @@ export function manualSaleCycleEnd(product:{status:string;deliveryMode:string;li
  const end=start+(Math.floor((nowMs-start)/cycle)+1)*cycle;
  return Number.isSafeInteger(end)?end:null;
 }
+
+// New listing admission only. TON/GRAM uses the trusted TON-USDT quote
+// as the existing USD-equivalent pricing reference; anchored terms use
+// the exact anchor amount, not the rounded-up native payment amount.
+// Compare cross-products rather than rounded cents or JS floating point.
+export const MIN_LISTING_USD_MICROS=6150000n;
+export const LONG_FIXED_PRICE_USD_MICROS=8001000000n;
+export const MAX_HIGH_PRICE_DURATION_SECONDS=2592000;
+export type ListingPriceRejection="LISTING_BELOW_MINIMUM"|"LISTING_DURATION_TOO_LONG";
+export function newListingPricePolicy(input:{priceNano:bigint;rateMicros:string;anchorMicros?:string;mode:"fixed"|"auction";durationSeconds:number}):ListingPriceRejection|null{
+ const {priceNano,rateMicros,mode,durationSeconds}=input;
+ if(priceNano<=0n||priceNano>1000000000000000000n||! /^[1-9]\d{0,9}$/.test(rateMicros)||BigInt(rateMicros)>1000000000n||
+    !Number.isSafeInteger(durationSeconds)||durationSeconds<0||(mode!=="fixed"&&mode!=="auction"))throw Error("Invalid listing price policy input");
+ const anchor=BigInt(parseUnifiedSaleTerms({expiresAt:0,anchorMicros:input.anchorMicros??"0"}).anchorMicros);
+ const value=anchor>0n?anchor*1000000000n:priceNano*BigInt(rateMicros);
+ if(value<MIN_LISTING_USD_MICROS*1000000000n)return "LISTING_BELOW_MINIMUM";
+ if(mode==="fixed"&&value>LONG_FIXED_PRICE_USD_MICROS*1000000000n&&(durationSeconds===0||durationSeconds>MAX_HIGH_PRICE_DURATION_SECONDS))return "LISTING_DURATION_TOO_LONG";
+ return null;
+}

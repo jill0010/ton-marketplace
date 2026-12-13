@@ -1,3 +1,5 @@
+import {newListingPricePolicy} from "../_shared/marketplace-v4-sale-terms.ts";
+import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {checkAuctionAsset} from "../_shared/nft-auction-eligibility.ts";
@@ -145,6 +147,9 @@ Deno.serve(async(req:Request)=>{
   if(body.action==="check-draft")return out({success:true,transactions_enabled:false,wallet:w.wallet_address,eligible:true,checked_at:Math.floor(Date.now()/1000),custody_verified:false});
   if(body.action==="submit-listing"){
    if(!Number.isSafeInteger(body.revision)||body.revision!==config.revision)return out({success:false,error:"Auction terms changed"},409);
+   let quote;try{quote=await cachedV4Rate()}catch{return out({success:false,error:"Fresh listing rate unavailable"},503)}
+   const policy=newListingPricePolicy({priceNano:BigInt(terms.opening_nano),rateMicros:quote.micros,mode:"auction",durationSeconds:0});
+   if(policy)return out({success:false,code:policy,error:"Minimum opening bid is 6.15 USD equivalent"},400);
    try{
     const id=await db("rpc/v4_auction_submit_listing",{method:"POST",body:JSON.stringify({p_wallet:w.wallet_address,p_asset:a,p_opening:terms.opening_nano,p_buy_now:terms.buy_now_nano,p_revision:body.revision})});
     if(!uuid.test(id??""))throw Error("Invalid listing result");

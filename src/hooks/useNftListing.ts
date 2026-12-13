@@ -374,6 +374,12 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     if(!binding)throw Error("V4 production binding unavailable");
     const body={wallet_address:sellerWallet,item_address:asset.address,collection_address:asset.collection_address,item_index:asset.item_index,kind:asset.type,price,network_global_id:-239,sale_terms:terms};
     const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{...body,action:"v4-listing-prepare"}});
+    if(error){
+      const context=(error as {context?:Response}).context;
+      const detail=await context?.json().catch(()=>null);
+      if(detail?.code==="LISTING_BELOW_MINIMUM")throw Error(t("Minimum listing price is 6.15 USD equivalent.","最低上架售价为 6.15 USD 等值。"));
+      if(detail?.code==="LISTING_DURATION_TOO_LONG")throw Error(t("Fixed prices above 8,001 USD equivalent may last at most 30 days.","高于 8,001 USD 等值的固定价商品出售期限最长 30 天。"));
+    }
     if(error||data?.success!==true||data.chain_version!=="v4-mainnet"||data.listing_enabled!==true||data.unified_protocol!==1||data.sale_terms?.expiresAt!==terms.expiresAt||data.sale_terms?.anchorMicros!==terms.anchorMicros||
        !Address.parse(data.marketplace_address).equals(Address.parse(binding.marketplace))||
        !Address.parse(data.escrow_address).equals(Address.parse(binding.escrow)))throw Error(t("V4 listing is not yet available.","V4 上架暂未开放。"));

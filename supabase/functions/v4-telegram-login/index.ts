@@ -1,3 +1,5 @@
+import {newListingPricePolicy} from "../_shared/marketplace-v4-sale-terms.ts";
+import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 import {base64url,pkceChallenge} from "./pkce.ts";
@@ -189,6 +191,16 @@ Deno.serve(async req=>{
    if(current.error||!current.data)return fail(409,"TELEGRAM_LOGIN_CHANGED");
    if(saving){
     if(results.some(r=>r.status!=="verified"||!r.chat_id))return reply(200,{success:true,available:true,bot_username:bot.username,channels:results,saved:false});
+    // The current channel listing API has no finite duration field. Do not
+    // admit high-value indefinite listings until the duration upgrade lands.
+    // Validate every row against one fresh server quote before the batch RPC.
+    if(listing){
+     let quote;try{quote=await cachedV4Rate()}catch{return fail(503,"OFFCHAIN_RATE_UNAVAILABLE")}
+     for(const price of prices.values()){
+      const policy=newListingPricePolicy({priceNano:BigInt(price),rateMicros:quote.micros,mode:"fixed",durationSeconds:0});
+      if(policy)return fail(400,policy);
+     }
+    }
     const rows=results.map(r=>({chat_id:r.chat_id,username:r.username,title:r.title??"",price_nano:listing?prices.get(r.username):null}));
     const saved=await db.rpc("v4_offchain_save",{...binding,p_rows:rows,p_wallet:listing?body.wallet:null});
     if(saved.error)return fail(409,"OFFCHAIN_SAVE_FAILED");

@@ -1,7 +1,9 @@
 import {validControlScope} from "../_shared/v4-admin-control-policy.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {actionAllowed,isUnboundManual,validPrice} from "../_shared/admin-product-management-policy.ts";
-import {saleDurationSeconds} from "../_shared/marketplace-v4-sale-terms.ts";
+import {saleDurationSeconds,newListingPricePolicy} from "../_shared/marketplace-v4-sale-terms.ts";
+import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
+import {toNano} from "npm:@ton/core";
 import {getV4MainnetBinding,v4MainnetReleaseReady} from "../_shared/marketplace-v4-release.ts";
 const ADMIN_UID="0744f173-3f36-438f-b265-9cb3be95ad78";
 const ORIGINS=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
@@ -138,6 +140,10 @@ Deno.serve(async req=>{
   if(body.action==="edit"){
    if(!validPrice(body.price))return reply({success:false,error:"售价无效"},400);
    let duration:number;try{duration=saleDurationSeconds(body.duration)}catch{return reply({success:false,error:"出售周期无效"},400)}
+   if(!["TON","GRAM"].includes(p.currency))return reply({success:false,error:"不支持的商品币种"},400);
+   const quote=await cachedV4Rate();
+   const policy=newListingPricePolicy({priceNano:toNano(body.price),rateMicros:quote.micros,mode:"fixed",durationSeconds:duration});
+   if(policy)return reply({success:false,code:policy,error:policy==="LISTING_BELOW_MINIMUM"?"最低售价为 6.15 USD 等值":"高于 8,001 USD 等值的固定价商品出售期限最长 30 天"},400);
    update={price:body.price,product_metadata:{...(p.product_metadata??{}),admin_sale_cycle_seconds:duration}};
   }
   const {data,error}=await db.from("products").update(update).match(guard).eq("price",p.price).is("marketplace_contract_address",null).is("marketplace_product_id",null).is("marketplace_query_id",null).is("escrow_id",null).is("seller_wallet_raw",null).select("id");
