@@ -1,10 +1,10 @@
 BEGIN;
 -- Disposable CI fixtures for the source adapter, not production data.
 ALTER TABLE public.premium_orders ADD COLUMN IF NOT EXISTS completed_at timestamptz;
-CREATE TABLE public.v4_premium_stablecoin_invoices(id uuid PRIMARY KEY,buyer_wallet text,created_at timestamptz);
+ALTER TABLE public.v4_premium_stablecoin_invoices ADD COLUMN buyer_wallet text, ADD COLUMN created_at timestamptz;
 CREATE TABLE public.v4_premium_stablecoin_receipts(invoice_id uuid PRIMARY KEY,verified_at timestamptz);
 CREATE TABLE public.v4_premium_fast_receipts(invoice_id uuid PRIMARY KEY,state text);
-CREATE TABLE public.v4_premium_refunds(order_id uuid,state text);
+-- Refund fixture already exists in the shared Admin Center CI database.
 CREATE TABLE public.ads_deposits(id uuid PRIMARY KEY,wallet_raw text,created_at timestamptz,paid_at timestamptz,tx_hash text,message_hash text,buyer_tx_hash text,masterchain_seqno bigint,amount_nano bigint,actor uuid);
 CREATE TABLE public.ads_ledger(request_id uuid PRIMARY KEY,wallet_raw text,kind text,amount_nano bigint,actor uuid);
 CREATE OR REPLACE FUNCTION public.v4_premium_has_verified_receipt(uuid) RETURNS boolean LANGUAGE sql AS $fixture$ SELECT EXISTS(SELECT 1 FROM public.v4_premium_stablecoin_receipts WHERE invoice_id=$1) $fixture$;
