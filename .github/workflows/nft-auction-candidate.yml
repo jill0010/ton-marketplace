@@ -15,10 +15,29 @@ on:
       - 'supabase/functions/_shared/nft-auction-*.ts'
       - 'supabase/operations/v4-nft-auctions*.sql'
       - '.github/workflows/nft-auction-candidate.yml'
+      - 'scripts/ci-change-scope.mjs'
+      - 'supabase/operations/v4-telegram-login.sql'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  scope:
+    name: Determine conservative development test scope
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: scope
+        run: node scripts/ci-change-scope.mjs
   emulator:
+    needs: scope
+    if: needs.scope.outputs.mode != 'focused'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,6 +66,8 @@ jobs:
       - run: bash scripts/nft-auction-factory-emulation.sh
 
   database:
+    needs: scope
+    if: needs.scope.outputs.mode != 'focused'
     runs-on: ubuntu-latest
     services:
       postgres:

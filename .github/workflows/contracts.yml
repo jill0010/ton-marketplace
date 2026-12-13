@@ -24,6 +24,7 @@ on:
       - "supabase/functions/v4-offchain-catalog/**"
       - "supabase/functions/v4-telegram-login/**"
       - ".github/workflows/contracts.yml"
+      - "scripts/ci-change-scope.mjs"
       - ".github/workflows/deploy-marketplace-v2-mainnet.yml"
   pull_request:
     branches:
@@ -45,6 +46,7 @@ on:
       - "supabase/functions/v4-offchain-catalog/**"
       - "supabase/functions/v4-telegram-login/**"
       - ".github/workflows/contracts.yml"
+      - "scripts/ci-change-scope.mjs"
   workflow_dispatch:
 
 # Keep a running contract verification alive when additional commits arrive.
@@ -73,6 +75,12 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+          fetch-depth: 2
+
+      - name: Determine conservative development test scope
+        id: scope
+        working-directory: .
+        run: node scripts/ci-change-scope.mjs
 
       - name: Validate interactive WSL Mainnet launcher syntax (no transactions)
         run: bash -n scripts/prepare-v3-mainnet-tonconnect.sh
@@ -87,6 +95,7 @@ jobs:
         run: node scripts/check-mainnet-workflow-safety.mjs
 
       - name: Test reserve refund design model (no signer or network)
+        if: steps.scope.outputs.mode != 'focused'
         run: node --test experiments/reserve-refund-model.test.mjs experiments/reserve-liability-ledger.test.mjs
 
       - name: Verify V3 production release gate remains closed until production contracts exist
@@ -100,12 +109,15 @@ jobs:
           echo "V3 production deployment remains blocked; this CI run is not a release approval."
 
       - name: Install locked Node dependencies for TON BOC verification
+        if: steps.scope.outputs.mode != 'focused'
         working-directory: .
         run: npm ci --ignore-scripts
       - name: Test S09 Mainnet order producer, signer review and 3/3 assembly (no signing or broadcast)
+        if: steps.scope.outputs.mode != 'focused'
         run: node --test scripts/v3-mainnet-settlement-task-generator.test.mjs scripts/v3-mainnet-signer-worker.test.mjs scripts/v3-mainnet-settlement-worker.test.mjs scripts/v3-mainnet-supabase-settlement-transport.test.mjs scripts/v3-mainnet-supabase-settlement-preflight.test.mjs scripts/v3-testnet-block-inclusion.test.mjs scripts/v3-testnet-mc-shard-descriptor.test.mjs scripts/v3-mainnet-masterchain-proof.test.mjs scripts/v3-mainnet-buyer-payment-proof.test.mjs scripts/v3-mainnet-buyer-payment-finalize.test.mjs scripts/v3-mainnet-payment-finality-runner.test.mjs scripts/v3-mainnet-payment-proof-acquire.test.mjs scripts/v3-testnet-vault-state.test.mjs scripts/v3-testnet-shard-block-vault-binding.test.mjs scripts/v3-testnet-shard-state-account-path.test.mjs
 
       - name: Setup Deno for S09 Edge Function runtime check (no secrets)
+        if: steps.scope.outputs.mode != 'focused'
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -202,6 +214,7 @@ jobs:
           done
 
       - name: Test channel recipient, delivery and cancellation ledger (isolated database)
+        if: steps.scope.outputs.mode != 'focused'
         working-directory: .
         run: |
           set -euo pipefail
@@ -217,22 +230,27 @@ jobs:
           deno test --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/delivery.test.ts
 
       - name: Type-check S09 Supabase signer (no wallet or broadcast)
+        if: steps.scope.outputs.mode != 'focused'
         working-directory: .
         run: deno check --config supabase/functions/deno.json supabase/functions/v3-mainnet-settlement-sign/index.ts
 
       - name: Verify V4 customer single-transfer ABI and contract-assigned receipt reconciliation
+        if: steps.scope.outputs.mode != 'focused'
         working-directory: .
         run: |
           deno check --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts supabase/functions/publish-nft-product/index.ts
           deno test --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts
 
       - name: Test V3 settlement attestation ABI and Ed25519 quorum model (reference only)
+        if: steps.scope.outputs.mode != 'focused'
         run: node --test experiments/v3-settlement-attestation.test.mjs
 
       - name: Test V3 read-only on-chain postflight verifier (mock RPC)
+        if: steps.scope.outputs.mode != 'focused'
         run: node --test scripts/verify-v3-testnet.test.mjs scripts/verify-v3-production-testnet.test.mjs scripts/verify-v3-production-testnet-bindings.test.mjs scripts/postflight-v3-production-testnet.test.mjs scripts/derive-v3-validator-keys.test.mjs scripts/preflight-v3-testnet-funding.test.mjs scripts/collect-v3-testnet-evidence.test.mjs scripts/check-v3-deployment-invariants.test.mjs scripts/preflight-v3-testnet-wallets.test.mjs scripts/postflight-v3-candidate.test.mjs
 
       - name: Test production V3 Testnet receipt attestor (isolated TON SDK)
+        if: steps.scope.outputs.mode != 'focused'
         working-directory: .
         run: |
           set -euo pipefail
@@ -247,23 +265,29 @@ jobs:
           node --test "$RUNNER_TEMP/v3-attestor/attest.test.mjs"
 
       - name: Test independent channel funding ABI (offline only)
+        if: steps.scope.outputs.mode != 'focused'
         run: node --test scripts/channel-escrow-funding.test.mjs scripts/channel-escrow-candidate.test.mjs scripts/channel-delivery-readiness.test.mjs scripts/channel-payment-proof.test.mjs scripts/channel-settlement-assembly.test.mjs scripts/channel-escrow-v2.test.mjs scripts/verify-existing-channel-testnet-fixture.test.mjs scripts/channel-testnet-fixture-settlement.test.mjs scripts/channel-testnet-fixture-locators.test.mjs scripts/channel-testnet-fixture-raw-reader.test.mjs scripts/channel-testnet-fixture-receipts.test.mjs scripts/channel-testnet-pilot-payment.test.mjs scripts/channel-testnet-pilot-send.test.mjs scripts/channel-testnet-pilot-delivery-review.test.mjs scripts/channel-testnet-pilot-settlement-submit.test.mjs scripts/channel-testnet-pilot-reconcile.test.mjs scripts/channel-testnet-auto.test.mjs scripts/channel-testnet-v2-auto.test.mjs scripts/channel-testnet-v2-payment.test.mjs scripts/channel-testnet-v2-send.test.mjs
 
       - name: Check opcode registry
+        if: steps.scope.outputs.mode != 'focused'
         run: node scripts/check-opcode-registry.mjs
 
       - name: Check Fragment NFT Item code policy
+        if: steps.scope.outputs.mode != 'focused'
         run: node scripts/check-fragment-item-code-policy.mjs
 
       - name: Check official Fragment NFT libraries on Testnet (read-only; warning only)
+        if: steps.scope.outputs.mode != 'focused'
         env:
           TONCENTER_API_KEY: ${{ secrets.TONCENTER_TESTNET_API_KEY }}
         run: node scripts/check-testnet-fragment-libraries.mjs
 
       - name: Setup Acton
+        if: steps.scope.outputs.mode != 'focused'
         uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e # v1.2.0
 
       - name: Check installed Acton BIP39 support using public test vector only
+        if: steps.scope.outputs.mode != 'focused'
         env:
           PUBLIC_TEST_MNEMONIC: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
         shell: bash
@@ -279,9 +303,11 @@ jobs:
           acton script scripts/check-testnet-wallet-profile.tolk --net testnet
 
       - name: Build
+        if: steps.scope.outputs.mode != 'focused'
         run: acton build
 
       - name: Compile and derive synthetic channel fixture offline
+        if: steps.scope.outputs.mode != 'focused'
         env:
           CHANNEL_FIXTURE_BUYER: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
           CHANNEL_FIXTURE_SELLER: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
@@ -295,9 +321,11 @@ jobs:
           grep -Fq 'CHANNEL_FIXTURE_VAULT:' "$RUNNER_TEMP/channel-fixture-offline.log"
 
       - name: Type-check S09 scoped payment finality gateway (no database writes)
+        if: steps.scope.outputs.mode != 'focused'
         working-directory: .
         run: deno check --config supabase/functions/deno.json supabase/functions/v3-mainnet-payment-finality/index.ts
       - name: Compile S09 Mainnet gift configuration script (no signer, no transaction)
+        if: steps.scope.outputs.mode != 'focused'
         shell: bash
         env:
           V3_MAINNET_COLLECTION_CONFIG_APPROVED: "false"
@@ -312,9 +340,11 @@ jobs:
           grep -Eq '401|custom THROW' "$RUNNER_TEMP/mainnet-gift-compile.log"
 
       - name: Validate V4 production service staging (no system writes)
+        if: steps.scope.outputs.mode != 'focused'
         run: python3 deploy/stage-v4-mainnet.py --check-only
 
       - name: Check unified Mainnet collectible configuration (no signer, no transaction)
+        if: steps.scope.outputs.mode != 'focused'
         shell: bash
         env:
           V3_COLLECTION_BATCH_CONFIRMED: "false"
@@ -329,18 +359,21 @@ jobs:
           grep -Eq '401|custom THROW' "$RUNNER_TEMP/mainnet-collectible-compile.log"
 
       - name: Rehearse Testnet fixture custody listing
+        if: steps.scope.outputs.mode != 'focused'
         env:
           TESTNET_FIXTURE_ENABLED: "true"
           FIXTURE_EMULATION: "true"
         run: acton script scripts/rehearse-testnet-fixture-listing.tolk
 
       - name: Rehearse experimental V3 reserve-gated purchase and reviewed refund
+        if: steps.scope.outputs.mode != 'focused'
         env:
           TESTNET_FIXTURE_ENABLED: "true"
           FIXTURE_EMULATION: "true"
         run: acton script scripts/rehearse-v3-reserve-purchase.tolk
 
       - name: Rehearse experimental V3 funding-failure custody gate
+        if: steps.scope.outputs.mode != 'focused'
         env:
           TESTNET_FIXTURE_ENABLED: "true"
           FIXTURE_EMULATION: "true"
@@ -348,12 +381,14 @@ jobs:
         run: acton script scripts/rehearse-v3-reserve-purchase.tolk
 
       - name: Rehearse production V3 purchase, reserve refund and NFT Escrow V2 delivery
+        if: steps.scope.outputs.mode != 'focused'
         env:
           TESTNET_FIXTURE_ENABLED: "true"
           FIXTURE_EMULATION: "true"
         run: acton script scripts/rehearse-v3-production-purchase.tolk
 
       - name: Rehearse production V3 reserve allocation failure compensation
+        if: steps.scope.outputs.mode != 'focused'
         env:
           TESTNET_FIXTURE_ENABLED: "true"
           FIXTURE_EMULATION: "true"
@@ -361,9 +396,11 @@ jobs:
         run: acton script scripts/rehearse-v3-production-purchase.tolk
 
       - name: Test
+        if: steps.scope.outputs.mode != 'focused'
         run: acton test --backtrace full
 
       - name: Rehearse V4 abnormal custody recovery without changing deployed Testnet fixture
+        if: steps.scope.outputs.mode != 'focused'
         shell: bash
         run: |
           set -euo pipefail
@@ -376,6 +413,7 @@ jobs:
           acton test --backtrace full
 
       - name: Derive V4 recovery Mainnet candidate offline (public inputs only)
+        if: steps.scope.outputs.mode != 'focused'
         shell: bash
         env:
           V4_MAINNET_DEPLOYER_ADDRESS: 'UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-'
@@ -428,7 +466,7 @@ jobs:
           { echo '## V4 Mainnet recovery candidate (offline, not released)'; echo "Source: $GITHUB_SHA"; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build and test unified V4 and derive final Testnet candidate offline
-        if: github.ref == 'refs/heads/feature/v4-unified'
+        if: steps.scope.outputs.mode != 'focused' && (github.ref == 'refs/heads/feature/v4-unified')
         run: |
           set -euo pipefail
           CANDIDATE="$(mktemp -d)"
@@ -486,7 +524,7 @@ jobs:
           { echo '## Unified V4 Testnet topology (offline only)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120802'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Derive unified V4 Mainnet topology from accepted code (offline only)
-        if: github.ref == 'refs/heads/feature/v4-unified'
+        if: steps.scope.outputs.mode != 'focused' && (github.ref == 'refs/heads/feature/v4-unified')
         shell: bash
         env:
           UNIFIED_V4_MAINNET_DEPLOYER_ADDRESS: 'UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-'
@@ -552,6 +590,7 @@ jobs:
           { echo '## Unified V4 Mainnet candidate (offline; NO_GO)'; echo "Source: $GITHUB_SHA"; echo 'Nonce: 2026120803'; echo '~~~'; cat manifest-1.txt; echo '~~~'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Compile channel fixture settlement sender without wallet access
+        if: steps.scope.outputs.mode != 'focused'
         run: |
           set -euo pipefail
           if acton script scripts/channel-testnet-fixture-submit.tolk --net testnet > "$RUNNER_TEMP/channel-fixture-submit-compile.log" 2>&1; then
@@ -577,7 +616,7 @@ jobs:
           cat /tmp/channel-v2-code-hash.log
           grep -Eq '^CHANNEL_V2_BUILD_CODE_HASH: [0-9]+$' /tmp/channel-v2-code-hash.log
       - name: Compile pinned unified V4 Mainnet deployment without wallet access
-        if: github.ref == 'refs/heads/feature/v4-unified'
+        if: steps.scope.outputs.mode != 'focused' && (github.ref == 'refs/heads/feature/v4-unified')
         env:
           UNIFIED_V4_MAINNET_DEPLOYER_ADDRESS: 'UQC51Xiy-okgW170o0wlY-Ykb1Zh4HkXQIlcItQFISnVAx1-'
           PLATFORM_TREASURY_ADDRESS: 'UQATKVTTzg0hlcAd1gBQlvB6JrTMRigfJwd2hsykaSUD17vC'
@@ -611,14 +650,14 @@ jobs:
           grep -Fq '821' closed.log || { cat closed.log; exit 1; }
 
       - name: Verify isolated historical and unified V4 Testnet settlement identities
-        if: github.ref == 'refs/heads/feature/v4-unified'
+        if: steps.scope.outputs.mode != 'focused' && (github.ref == 'refs/heads/feature/v4-unified')
         run: |
           node --check scripts/s08-f03-current-order-vps-stage.mjs
           node --check scripts/v3-testnet-stage-settlement.mjs
           node --test scripts/s08-f03-current-order-build-bundles.test.mjs scripts/v3-testnet-settlement-task-inbox.test.mjs scripts/v3-testnet-settlement-submission-gate.test.mjs
 
       - name: Compile unified V4 Testnet deployment and binding scripts without wallet
-        if: github.ref == 'refs/heads/feature/v4-unified'
+        if: steps.scope.outputs.mode != 'focused' && (github.ref == 'refs/heads/feature/v4-unified')
         run: |
           set -euo pipefail
           CANDIDATE="$(mktemp -d)"
@@ -640,6 +679,7 @@ jobs:
           UNIFIED_V4_TESTNET_SCRIPT_COMPILE_ONLY=true acton script scripts/unified-v4-purchase-testnet-postflight.tolk
 
       - name: Build and test isolated single-approval listing candidate (emulator only)
+        if: steps.scope.outputs.mode != 'focused'
         shell: bash
         run: |
           set -euo pipefail
@@ -689,14 +729,17 @@ jobs:
           echo 'V4 Testnet topology derived; deployment not performed.'
 
       - name: Exercise V2 deployment script in emulator
+        if: steps.scope.outputs.mode != 'focused'
         run: acton script scripts/deploy-v2.tolk
 
       - name: Exercise public treasury address path in emulator
+        if: steps.scope.outputs.mode != 'focused'
         env:
           PLATFORM_TREASURY_ADDRESS: "0:0000000000000000000000000000000000000000000000000000000000000001"
         run: acton script scripts/deploy-v2.tolk
 
       - name: S05 independent Collection deployment rehearsal (emulator only)
+        if: steps.scope.outputs.mode != 'focused'
         env:
           S05_EMULATION: "true"
           S05_TESTNET_SELLER_ADDRESS: "0:0000000000000000000000000000000000000000000000000000000000000002"
@@ -704,18 +747,21 @@ jobs:
         run: acton script scripts/deploy-s05-peppermint-collection-testnet.tolk
 
       - name: Rehearse Testnet NFT fixture deployment in emulator
+        if: steps.scope.outputs.mode != 'focused'
         env:
           TESTNET_FIXTURE_ENABLED: "true"
           FIXTURE_EMULATION: "true"
         run: acton script scripts/deploy-testnet-nft-fixture.tolk
 
       - name: Exercise V3 testnet deployment candidate in emulator (no transactions broadcast)
+        if: steps.scope.outputs.mode != 'focused'
         env:
           V3_TESTNET_DEPLOY_APPROVED: "true"
           V3_TESTNET_DEPLOYER_ADDRESS: "kQBvDB_H7FFBs0nF4ap_DBdcOrwY_rMIpNVVOR6SWYFHB5iD"
         run: acton script scripts/deploy-v3-testnet.tolk
 
       - name: Exercise production V3 Testnet deployment topology in an isolated emulator (no transactions broadcast)
+        if: steps.scope.outputs.mode != 'focused'
         env:
           V3_PRODUCTION_TESTNET_DEPLOY_APPROVED: "true"
           V3_TESTNET_DEPLOYER_ADDRESS: "kQBvDB_H7FFBs0nF4ap_DBdcOrwY_rMIpNVVOR6SWYFHB5iD"
@@ -725,6 +771,7 @@ jobs:
         run: acton script scripts/deploy-v3-production-testnet.tolk
 
       - name: Linter (report diagnostics; compiler and tests remain blocking)
+        if: steps.scope.outputs.mode != 'focused'
         run: |
           set -o pipefail
           acton check --output-format github || {
@@ -732,6 +779,7 @@ jobs:
           }
 
       - name: Formatter (report repository baseline; compilation and tests remain blocking)
+        if: steps.scope.outputs.mode != 'focused'
         shell: bash
         run: |
           set -o pipefail
@@ -740,6 +788,7 @@ jobs:
           }
 
       - name: Check official Fragment NFT libraries on Mainnet (read-only release gate)
+        if: steps.scope.outputs.mode != 'focused'
         env:
           TONCENTER_API_KEY: ${{ secrets.TONCENTER_API_KEY }}
         run: node scripts/check-mainnet-fragment-libraries.mjs
