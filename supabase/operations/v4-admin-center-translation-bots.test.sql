@@ -28,6 +28,7 @@ SELECT set_config('ci.j',public.v4_ops_translation_enqueue('30000000-0000-0000-0
 SELECT set_config('ci.protected',public.v4_ops_translation_enqueue('30000000-0000-0000-0000-000000000002','zh','CI protected copy')::text,true);
 DO $test$ BEGIN
  IF public.v4_ops_translation_enqueue('30000000-0000-0000-0000-000000000001','zh','CI duplicate')::text<>current_setting('ci.j') THEN RAISE EXCEPTION 'duplicate';END IF;
+ IF jsonb_array_length(public.v4_ops_translation_snapshot()->'jobs')<>2 OR NOT EXISTS(SELECT 1 FROM jsonb_array_elements(public.v4_ops_translation_snapshot()->'jobs') x WHERE x->>'id'=current_setting('ci.protected') AND x->>'state'='manual' AND x->>'current'='true' AND NOT(x ? 'lease')) THEN RAISE EXCEPTION 'snapshot invalid';END IF;
  IF has_function_privilege(current_user,'public.v4_translation_claim()','EXECUTE') THEN RAISE EXCEPTION 'worker exposed';END IF;
 END $test$;
 SELECT public.v4_ops_translation_policy(0,true,'CI fixture enable');

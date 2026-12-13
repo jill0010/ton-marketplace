@@ -62,7 +62,7 @@ BEGIN
  IF NOT m.is_root AND NOT ('language:read'=ANY(m.scopes)) THEN RAISE EXCEPTION 'LANGUAGE_ACCESS_DENIED' USING ERRCODE='42501';END IF;
  RETURN jsonb_build_object('policy',(SELECT to_jsonb(p)-'singleton' FROM v4_ops_private.translation_policy p WHERE singleton),
  'reserved_32d',(SELECT coalesce(sum(charged_units),0) FROM v4_ops_private.translation_usage WHERE reserved_at>clock_timestamp()-interval '32 days'),
- 'limit',1800000,'jobs',coalesce((SELECT jsonb_agg(to_jsonb(j)-'lease' || jsonb_build_object('current',v4_ops_private.current_translation(j)) ORDER BY j.updated_at DESC) FROM (SELECT * FROM v4_ops_private.translation_jobs ORDER BY updated_at DESC LIMIT 50) j),'[]'::jsonb));
+ 'limit',1800000,'jobs',coalesce((SELECT jsonb_agg(to_jsonb(j)-'lease' || jsonb_build_object('current',v4_ops_private.current_translation(j)) ORDER BY j.updated_at DESC) FROM v4_ops_private.translation_jobs j WHERE j.id IN (SELECT x.id FROM v4_ops_private.translation_jobs x ORDER BY x.updated_at DESC,x.id LIMIT 50)),'[]'::jsonb));
 END $fn$;
 -- Atomic quota reservation is intentionally not refunded after uncertain errors.
 -- Dedicated F0 resource required; 32-day rolling window covers subscription months.
@@ -79,7 +79,8 @@ BEGIN
  -- UTF-8 bytes are a conservative upper bound on Unicode character units.
  units:=octet_length(j.source_title)+octet_length(j.source_description);
  SELECT coalesce(sum(charged_units),0) INTO used FROM v4_ops_private.translation_usage WHERE reserved_at>clock_timestamp()-interval '32 days';
- IF units NOT BETWEEN 1 AND 1000 OR used+units>1800000 THEN RETURN NULL;END IF;
+ IF units NOT BETWEEN 1 AND 1000 THEN UPDATE v4_ops_private.translation_jobs SET state='manual',revision=revision+1,updated_at=clock_timestamp() WHERE id=j.id;RETURN NULL;END IF;
+ IF used+units>1800000 THEN RETURN NULL;END IF;
  INSERT INTO v4_ops_private.translation_usage(job_id,charged_units) VALUES(j.id,units);
  UPDATE v4_ops_private.translation_jobs SET state='uncertain',lease=gen_random_uuid(),provider='azure_f0',revision=revision+1,updated_at=clock_timestamp() WHERE id=j.id RETURNING * INTO j;
  RETURN jsonb_build_object('id',j.id,'lease',j.lease,'lang',j.lang,'title',j.source_title,'description',j.source_description);

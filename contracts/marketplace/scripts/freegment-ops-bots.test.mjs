@@ -6,3 +6,5 @@ test("customer token is health only and wrong internal bot fails closed",async()
  let calls=[];const r=await runOpsBots(env,async(u,o)=>{calls.push(u);if(u.endsWith("/getMe"))return {status:200,json:async()=>({ok:true,result:{is_bot:true,username:"FgmtBot"}})};return {ok:true,json:async()=>true}});
  assert.equal(r.health.internal,false);assert.equal(r.health.customer,true);assert.ok(!calls.some(x=>x.endsWith("v4_ops_bot_claim")||x.endsWith("sendMessage")));
 });
+
+test("published bilingual template retains fixed operations URL",()=>{const p=noticePayload({kind:"urgent",chat_id:"10001",template:{urgent_en:"Freegment urgent review",urgent_zh:"Freegment 紧急核查"}});assert.ok(p.text.includes("Freegment urgent review / Freegment 紧急核查"));assert.ok(p.text.endsWith("https://freegment.com/admin/tasks"));assert.throws(()=>noticePayload({kind:"urgent",chat_id:"10001",template:{urgent_en:"Freegment https://example.com",urgent_zh:"Freegment 紧急核查"}}))});
