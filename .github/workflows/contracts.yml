@@ -149,7 +149,7 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci <<'SQL'
           CREATE FUNCTION public.get_current_ton_wallet_identity(uuid) RETURNS TABLE(wallet_address text,network text,proof_expires_at timestamptz) LANGUAGE sql AS 'SELECT NULL::text,NULL::text,NULL::timestamptz WHERE false';
           SQL
-          for f in supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql supabase/operations/v4-data-foundation.sql supabase/operations/v4-data-foundation.test.sql supabase/operations/v4-nft-auctions.sql supabase/operations/v4-data-foundation-identity.sql supabase/operations/v4-data-foundation-identity.test.sql supabase/operations/v4-telegram-login.sql supabase/operations/v4-offchain-channels.sql supabase/operations/v4-offchain-orders.sql supabase/operations/v4-offchain-delivery.sql supabase/operations/v4-data-foundation-ledger.sql supabase/operations/v4-data-foundation-ledger.test.sql; do
+          for f in supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql supabase/operations/v4-data-foundation.sql supabase/operations/v4-data-foundation.test.sql supabase/operations/v4-nft-auctions.sql supabase/operations/v4-data-foundation-identity.sql supabase/operations/v4-data-foundation-identity.test.sql supabase/operations/v4-telegram-login.sql supabase/operations/v4-offchain-channels.sql supabase/operations/v4-offchain-orders.sql supabase/operations/v4-offchain-delivery.sql supabase/operations/v4-data-foundation-ledger.sql supabase/operations/v4-data-foundation-ledger.test.sql supabase/operations/v4-data-foundation-rates.sql supabase/operations/v4-data-foundation-rates.test.sql; do
             sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci -f "$f"
           done
 

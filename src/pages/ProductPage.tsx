@@ -68,7 +68,7 @@ function DelistConfirmation({name,t,onCancel,onConfirm}:{name:string;t:(english:
           <p id="delist-dialog-description" className="text-sm leading-6 text-zinc-400">{t("Remove this listing and return the NFT to your wallet.","下架该商品并将 NFT 退回你的钱包。")}</p>
         </div>
         <div className="space-y-2 rounded-xl bg-black/20 p-4">
-          <div className="flex items-center justify-between gap-3 text-sm"><span className="text-zinc-400">{t("Execution amount","附带执行金额")}</span><span className="flex items-center gap-1 font-semibold"><GramTokenMark className="h-4 w-4"/>0.2 TON</span></div>
+          <div className="flex items-center justify-between gap-3 text-sm"><span className="text-zinc-400">{t("Execution amount","附带执行金额")}</span><span className="flex items-center gap-1 font-semibold"><GramTokenMark className="h-4 w-4"/>0.2 GRAM</span></div>
           <p className="text-xs leading-5 text-zinc-400">{t("Paid by the seller. Network fees may apply. Unused execution funds are not automatically returned to the seller by the current contract.","由卖家承担，可能产生网络费用。当前合约不会自动向卖家退回未使用的执行资金。")}</p>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -85,8 +85,8 @@ function AnchorPurchaseConfirmation({total,t,onCancel,onConfirm}:{total:string;t
  useEffect(()=>{const element=dialog.current;if(!element)return;element.showModal();return()=>{if(element.open)element.close();};},[]);
  return <dialog ref={dialog} aria-labelledby="anchor-purchase-title" onCancel={e=>{e.preventDefault();onCancel();}} onClick={e=>{if(e.target===e.currentTarget)onCancel();}} className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[400px] rounded-2xl border border-white/10 bg-[#202930] p-6 text-white shadow-2xl backdrop:bg-black/75">
  <h2 id="anchor-purchase-title" className="text-xl font-bold">{t("Confirm purchase quote","确认购买报价")}</h2>
- <p className="my-3 text-2xl font-bold">{total} TON</p>
- <p className="mb-4 text-sm text-zinc-300">{t("Includes 0.2 TON processing reserve. Wallet network fees may apply. Expired quotes cannot be paid.","包含 0.2 TON 执行预留金，钱包可能额外收取网络费。报价过期后无法付款。")}</p>
+ <p className="my-3 text-2xl font-bold">{total} GRAM</p>
+ <p className="mb-4 text-sm text-zinc-300">{t("Includes 0.2 GRAM processing reserve. Wallet network fees may apply. Expired quotes cannot be paid.","包含 0.2 GRAM 执行预留金，钱包可能额外收取网络费。报价过期后无法付款。")}</p>
  <div className="grid grid-cols-2 gap-3"><button autoFocus type="button" onClick={onCancel} className="rounded-xl bg-white/10 p-3">{t("Cancel","取消")}</button><button type="button" onClick={onConfirm} className="rounded-xl bg-sky-600 p-3">{t("Confirm in wallet","前往钱包确认")}</button></div>
  </dialog>;
 }
@@ -962,7 +962,7 @@ export function ProductPage() {
          !Address.parse(data.seller_address).equals(Address.parse(product.sellerWalletRaw))||
          data.catalog_price_nano!==price.toString()||String(meta.v4_anchor_micros??"0")!==data.anchor_micros||typeof data.price_nano!=="string"||! /^[1-9][0-9]{0,19}$/.test(data.price_nano)||data.reserve_nano!=="200000000"||data.total_nano!==(BigInt(data.price_nano)+200000000n).toString())
         throw Error("V4 checkout is not available")
-      setV3MainnetQuoteMessage(t("Verified quote (payment disabled): ","已核验报价（付款未开放）：")+formatMainnetTon(data.total_nano)+" TON")
+      setV3MainnetQuoteMessage(t("Verified quote (payment disabled): ","已核验报价（付款未开放）：")+formatMainnetTon(data.total_nano)+" GRAM")
     } catch {
       if(epoch===v3ObservationEpoch.current)setV3MainnetQuoteMessage(t("V4 checkout currently unavailable.","V4 购买暂未开放。"))
     } finally { setV3MainnetQuoteBusy(false) }
@@ -1912,13 +1912,13 @@ export function ProductPage() {
               <button type="button" onClick={()=>void submitV3MainnetPurchase()} disabled={!v3MainnetCheckoutEnabled||v3MainnetQuoteBusy||v3MainnetOrderWatching} className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white hover:bg-sky-500 disabled:opacity-50">
                 {v3MainnetOrderWatching?t("Purchase pending…","购买处理中…"):v3MainnetQuoteBusy?t("Preparing purchase…","正在准备购买…"):t("Buy","购买")}
               </button>
-              {v3MainnetCheckoutEnabled && <p className="text-xs text-zinc-400">{t("Total with 0.2 TON reserve","含 0.2 TON 预留金的总额")}: {formatMainnetTon((toNano(product.priceTonExact)+200000000n).toString())} TON</p>}
+              {v3MainnetCheckoutEnabled && <p className="text-xs text-zinc-400">{t("Total with 0.2 GRAM reserve","含 0.2 GRAM 预留金的总额")}: {formatMainnetTon((toNano(product.priceTonExact)+200000000n).toString())} GRAM</p>}
               {!v3MainnetCheckoutEnabled&&<p role="status" className="text-xs text-zinc-400">{v3MainnetReleaseStatus==="checking"?t("Checking availability…","正在检查购买状态…"):t("Purchase currently unavailable.","暂不可购买。")}</p>}
             </>
           ))}
           {delistConfirmation&&isSeller&&product.status==="listed"&&delistConfirmation.productId===product.id&&delistConfirmation.seller===Address.parse(walletAddress).toRawString()&&!delistPending&&<DelistConfirmation name={product.title} t={t} onCancel={()=>setDelistConfirmation(null)} onConfirm={()=>{setDelistConfirmation(null);void checkSellerDelist(true)}}/>}
           {isSeller&&delistMessage&&<p role="status" className="text-sm text-zinc-300">{delistMessage}</p>}
-          {!isSeller&&v3MainnetPrepared&&v3MainnetOrderWatching&&<p className="text-xs text-zinc-400">{t("Wallet payment total","钱包付款总额")}: {formatMainnetTon(v3MainnetPrepared.totalNano)} TON</p>}
+          {!isSeller&&v3MainnetPrepared&&v3MainnetOrderWatching&&<p className="text-xs text-zinc-400">{t("Wallet payment total","钱包付款总额")}: {formatMainnetTon(v3MainnetPrepared.totalNano)} GRAM</p>}
           {!isSeller&&v3MainnetQuoteMessage&&<p role="status" className="text-xs text-zinc-300">{v3MainnetQuoteMessage}</p>}
           {!isSeller && v3MainnetOrderWatching && (
             <p className="text-xs text-sky-300">{t(

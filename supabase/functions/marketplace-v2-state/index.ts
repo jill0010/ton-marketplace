@@ -684,7 +684,10 @@ Deno.serve(async (request: Request) => {
       const {data:available,error:availabilityError}=await rateDb().rpc("v4_fixed_listing_available",{p_nft:nft});
       if(availabilityError)return jsonResponse({success:false,listing_enabled:false,error:"Listing identity service unavailable"},503);
       if(available!==true)return jsonResponse({success:false,listing_enabled:false,code:"NFT_LISTING_CONFLICT",error:"NFT already listed or has a pending auction request"},409);
-      return jsonResponse({success:ready,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,sale_terms:terms,marketplace_address:binding.marketplace,escrow_address:binding.escrow,listing_enabled:ready,mayBroadcast:false});
+      const {data:snapshot,error:snapshotError}=await rateDb().rpc("v4_record_fixed_preflight",{
+        p_nft:nft,p_seller:Address.parse(String(body.wallet_address)).toRawString().toLowerCase(),p_price:price.toString(),p_anchor:terms.anchorMicros,p_duration:terms.expiresAt===0?0:terms.expiresAt-now,p_rate:rate.micros,p_observed:rate.observedAt});
+      if(snapshotError||typeof snapshot!=="string")return jsonResponse({success:false,listing_enabled:false,error:"Listing quote changed or unavailable; retry before wallet confirmation"},503);
+      return jsonResponse({success:ready,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,sale_terms:terms,marketplace_address:binding.marketplace,escrow_address:binding.escrow,listing_enabled:ready,admission_snapshot_id:snapshot,mayBroadcast:false});
     }
     if (body.action === "v4-testnet-listing-status"||body.action==="v4-listing-status") {
       const testnet=body.action==="v4-testnet-listing-status";

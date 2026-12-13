@@ -215,7 +215,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
         if(result==="locked"){
           // A confirmed chain registration must continue at its original
           // exact price; never silently submit or substitute a different price.
-          if(previous.price!==price.trim())throw Error(t("The original listing cannot be safely replaced. Its original price is "+previous.price+" TON. No new wallet transaction was requested.", "原上架记录暂不可安全替换，原售价为 "+previous.price+" TON。未发起新钱包交易。"));
+          if(previous.price!==price.trim())throw Error(t("The original listing cannot be safely replaced. Its original price is "+previous.price+" GRAM. No new wallet transaction was requested.", "原上架记录暂不可安全替换，原售价为 "+previous.price+" GRAM。未发起新钱包交易。"));
           setPendingListing(previous);
           await advanceListing(previous,requestId);
           return;
@@ -535,8 +535,8 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
           persistPendingListing(pending);
           currentListing(pending, requestId);
           setRegistrationStatus(t(
-            "Confirm NFT custody in your wallet. The NFT will be publicly listed at " + pending.price + " TON.",
-            "请在钱包确认 NFT 托管。商品将以 " + pending.price + " TON 公开出售。"
+            "Confirm NFT custody in your wallet. The NFT will be publicly listed at " + pending.price + " GRAM.",
+            "请在钱包确认 NFT 托管。商品将以 " + pending.price + " GRAM 公开出售。"
           ));
           const payload = buildNftEscrowTransferPayload(BigInt(pending.queryId), pending.escrowAddress, pending.sellerWallet);
           const destination = Address.parse(pending.asset.address).toString({ bounceable: true, testOnly: false });
