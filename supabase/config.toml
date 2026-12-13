@@ -499,3 +499,7 @@ verify_jwt = false
 # Handler validates the actual Auth bearer and wallet/MFA for every action.
 [functions.v4-nft-auctions]
 verify_jwt = false
+
+# Admin-only proof: signed user JWT validated by PostgREST context RPC, live AAL2 and one-time session challenge.
+[functions.v4-ops-wallet-verify]
+verify_jwt = false

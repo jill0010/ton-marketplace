@@ -1,6 +1,6 @@
 import { createContext, createElement, useContext, useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
-import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
+import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase.ts";
 
 export type WalletVerification = {
   verified: boolean;
@@ -9,7 +9,8 @@ export type WalletVerification = {
   walletVersion: string;
 };
 
-function useVerifiedTonWalletState() {
+function useVerifiedTonWalletState(admin = false) {
+  const ensureSession = admin ? async()=>{const s=await supabase.auth.getSession();if(s.error||!s.data.session||s.data.session.user.is_anonymous!==false)throw Error("需要正式管理员账户");return s.data.session;} : ensureAnonymousSession;
   const [tonConnectUI] = useTonConnectUI();
   const walletAddress = useTonAddress();
 
@@ -89,7 +90,7 @@ function useVerifiedTonWalletState() {
       setProofMessage("正在恢复钱包身份验证状态……");
 
       try {
-        await ensureAnonymousSession();
+        await ensureSession();
 
         if (
           !active ||
@@ -111,10 +112,7 @@ function useVerifiedTonWalletState() {
           throw new Error("当前钱包不在 TON 主网，请切换至 TON 主网。");
         }
 
-        const { data, error } = await anonymousSupabase.functions.invoke(
-          "ton-proof-status",
-          { body: {} },
-        );
+        const { data, error } = await (admin ? supabase.rpc("v4_ops_wallet_status") : anonymousSupabase.functions.invoke("ton-proof-status",{body:{}}));
 
         if (error) {
           throw new Error(error.message || "钱包验证状态查询失败");
@@ -299,12 +297,12 @@ function useVerifiedTonWalletState() {
         setProofMessage("正在向服务器验证钱包签名……");
 
         try {
-          await ensureAnonymousSession();
+          await ensureSession();
 
           if (!active || sessionId !== walletSessionRef.current) return;
 
-          const { data, error } = await anonymousSupabase.functions.invoke(
-            "ton-proof-verify",
+          const { data, error } = await (admin ? supabase : anonymousSupabase).functions.invoke(
+            admin ? "v4-ops-wallet-verify" : "ton-proof-verify",
             {
               body: {
                 address: account.address,
@@ -442,7 +440,7 @@ function useVerifiedTonWalletState() {
       }
       if (!current()) return;
 
-      await ensureAnonymousSession();
+      await ensureSession();
       if (!current()) return;
 
       tonConnectUI.setConnectionNetwork("-239");
@@ -451,10 +449,7 @@ function useVerifiedTonWalletState() {
         state: "loading",
       });
 
-      const { data, error } = await anonymousSupabase.functions.invoke(
-        "ton-proof-challenge",
-        { body: {} },
-      );
+      const { data, error } = await (admin ? supabase.rpc("v4_ops_wallet_challenge") : anonymousSupabase.functions.invoke("ton-proof-challenge",{body:{}}));
       if (!current()) return;
 
       if (error) {
@@ -537,3 +532,6 @@ export function useVerifiedTonWallet() {
   if (!value) throw new Error("VerifiedTonWalletProvider is required");
   return value;
 }
+
+// Dedicated administrator proof uses the formal Auth session and isolated RPCs.
+export function useAdminVerifiedTonWallet(){return useVerifiedTonWalletState(true);}

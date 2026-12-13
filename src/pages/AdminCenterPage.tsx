@@ -1,10 +1,9 @@
 import {useState,useEffect} from "react";
 import {Link} from "react-router-dom";
 import {Address} from "@ton/core";
-import {anonymousSupabase,supabase} from "../lib/supabase";
-import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
+import {supabase} from "../lib/supabase";
+import {useAdminVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 import {AdsAdminMfa} from "../components/AdsAdminMfa";
-import {ConnectTelegramButton} from "../components/ConnectTelegramButton";
 import {DEFAULT_LAYOUT,NAV_ITEMS,SPACING,validLayout} from "../lib/public-layout";
 import type {LayoutConfig} from "../lib/public-layout";
 import languagePack from "../lib/public-language-pack.json";
@@ -28,7 +27,7 @@ const templates:Record<string,string[]>={
 const btn="rounded-lg border border-white/15 px-3 py-2 text-sm disabled:opacity-40";
 const inp="w-full rounded-lg border border-white/15 bg-[#11151e] p-2";
 async function rpc(name:string,args:Record<string,unknown>={}){
- const {data,error}=await anonymousSupabase.rpc(name,args);
+ const {data,error}=await supabase.rpc(name,args);
  if(error)throw Error(error.message);return data;
 }
 type BotStatus={bound:boolean;policy:{revision:number;internal_enabled:boolean;staff_ads_reject:boolean};health:{kind:string;healthy:boolean;checked_at:string}[]};
@@ -37,7 +36,7 @@ function BotCenter({root}:{root:boolean}){
  async function refresh(){try{setS(await rpc("v4_ops_bot_status") as BotStatus);setError("")}catch{setS(null);setError("Bot 配置不可用")}}
  useEffect(()=>{void refresh();const id=window.setInterval(()=>void refresh(),15000);return()=>window.clearInterval(id)},[]);
  async function act(name:string,args:Record<string,unknown>={}){if(busy)return;setBusy(true);try{await rpc(name,args);await refresh()}catch(e){setError(e instanceof Error?e.message:"操作失败")}finally{setBusy(false)}}
- return <section className="rounded-xl border border-white/10 p-4 space-y-3"><h2 className="font-semibold">双 Bot 控制中心</h2><p className="text-sm text-zinc-400">内部通知 @NFTtzbot · 客户服务 @FgmtBot。客户现有通知流程保持独立。</p>{error&&<p role="alert">{error}</p>}<ConnectTelegramButton/><a href="https://t.me/NFTtzbot" target="_blank" rel="noreferrer" className="block text-sky-300 text-sm">启动内部 Bot 后再绑定</a><button className={btn} disabled={busy||!s} onClick={()=>void act(s?.bound?"v4_ops_bot_unbind":"v4_ops_bot_bind")}>{s?.bound?"解除内部通知绑定":"绑定已验证 Telegram 身份"}</button>{s&&<><p className="text-sm">内部通知：{s.policy.internal_enabled?"已配置启用（仍需运行服务）":"关闭"}；身份绑定：{s.bound?"已绑定（发送需私聊可用）":"未绑定"}</p>{s.health.map(h=><p key={h.kind} className="text-sm">{h.kind==="internal"?"@NFTtzbot":"@FgmtBot"}：{h.healthy&&Date.now()-Date.parse(h.checked_at)<180000?"身份检查通过":"不可用或检查过期"} · {new Date(h.checked_at).toLocaleString()}</p>)}{!s.health.length&&<p className="text-xs text-zinc-400">暂无运行端身份检查记录。</p>}{root&&<><input className={inp} value={reason} onChange={e=>setReason(e.target.value)} placeholder="设置变更原因"/><button className={btn} disabled={busy||reason.trim().length<5} onClick={()=>void act("v4_ops_bot_config",{p_revision:s.policy.revision,p_enabled:!s.policy.internal_enabled,p_staff_reject:s.policy.staff_ads_reject,p_reason:reason})}>{s.policy.internal_enabled?"暂停内部通知":"启用内部通知"}</button> <button className={btn} disabled={busy||reason.trim().length<5} onClick={()=>void act("v4_ops_bot_config",{p_revision:s.policy.revision,p_enabled:s.policy.internal_enabled,p_staff_reject:!s.policy.staff_ads_reject,p_reason:reason})}>{s.policy.staff_ads_reject?"关闭受限广告拒绝审核":"启用受限广告拒绝审核"}</button></>}</>}</section>
+ return <section className="rounded-xl border border-white/10 p-4 space-y-3"><h2 className="font-semibold">双 Bot 控制中心</h2><p className="text-sm text-zinc-400">内部通知 @NFTtzbot · 客户服务 @FgmtBot。客户现有通知流程保持独立。</p>{error&&<p role="alert">{error}</p>}<p className="text-sm text-amber-200">独立管理员身份的 Telegram 绑定尚未接通；当前通知保持关闭。</p><a href="https://t.me/NFTtzbot" target="_blank" rel="noreferrer" className="block text-sky-300 text-sm">启动内部 Bot 后再绑定</a><button className={btn} disabled={busy||!s?.bound} onClick={()=>void act("v4_ops_bot_unbind")}>{s?.bound?"解除内部通知绑定":"绑定已验证 Telegram 身份"}</button>{s&&<><p className="text-sm">内部通知：{s.policy.internal_enabled?"已配置启用（仍需运行服务）":"关闭"}；身份绑定：{s.bound?"已绑定（发送需私聊可用）":"未绑定"}</p>{s.health.map(h=><p key={h.kind} className="text-sm">{h.kind==="internal"?"@NFTtzbot":"@FgmtBot"}：{h.healthy&&Date.now()-Date.parse(h.checked_at)<180000?"身份检查通过":"不可用或检查过期"} · {new Date(h.checked_at).toLocaleString()}</p>)}{!s.health.length&&<p className="text-xs text-zinc-400">暂无运行端身份检查记录。</p>}{root&&<><input className={inp} value={reason} onChange={e=>setReason(e.target.value)} placeholder="设置变更原因"/><button className={btn} disabled={busy||!s.policy.internal_enabled||reason.trim().length<5} onClick={()=>void act("v4_ops_bot_config",{p_revision:s.policy.revision,p_enabled:false,p_staff_reject:s.policy.staff_ads_reject,p_reason:reason})}>{s.policy.internal_enabled?"暂停内部通知":"启用内部通知"}</button> <button className={btn} disabled={busy||reason.trim().length<5} onClick={()=>void act("v4_ops_bot_config",{p_revision:s.policy.revision,p_enabled:s.policy.internal_enabled,p_staff_reject:!s.policy.staff_ads_reject,p_reason:reason})}>{s.policy.staff_ads_reject?"关闭受限广告拒绝审核":"启用受限广告拒绝审核"}</button></>}</>}</section>
 }
 function BusinessDetail({task,reason,canReview,onChanged}:{task:Task;reason:string;canReview:boolean;onChanged:()=>void}){
  const [d,setD]=useState<Record<string,unknown>|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
@@ -140,12 +139,24 @@ function Workspace(){
  </div>
 }
 function RootInvite(){const [code,setCode]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);return <div className="space-y-2"><p>仅初次激活根钱包；需要既有邮箱管理员 MFA，邀请 10 分钟有效。</p><button className={btn} disabled={busy} onClick={async()=>{setBusy(true);setError("");setCode("");try{const r=await supabase.rpc("v4_ops_root_invite");if(r.error)throw r.error;setCode(String(r.data))}catch{setError("根邀请不可用，可能尚未安装或已激活。")}finally{setBusy(false)}}}>生成根钱包邀请</button>{code&&<p className="break-all text-amber-200">{code}</p>}{error&&<p role="alert">{error}</p>}</div>}
+function AdminWalletGate({legacy}:{legacy:boolean}){
+ const w=useAdminVerifiedTonWallet();const [recovery,setRecovery]=useState(false),[error,setError]=useState("");
+ async function disconnect(){setError("");try{await rpc("v4_ops_wallet_clear");await w.disconnectWallet()}catch{setError("无法确认服务器会话清除，请重试或退出正式账户。")}}
+ return <>
+ {legacy&&<section className="mb-4"><button className={btn} onClick={()=>setRecovery(x=>!x)}>首次根钱包激活</button>{recovery&&<RootInvite/>}</section>}
+ <section className="mb-5 flex flex-wrap gap-2"><button className={btn} disabled={w.connecting||w.verifying} onClick={()=>void w.connectAndVerifyWallet(true)}>验证管理员钱包（TON Proof）</button>{w.walletAddress&&<button className={btn} onClick={()=>void disconnect()}>断开钱包并清除管理会话</button>}<span className="text-sm text-zinc-400">{w.proofMessage}</span></section>
+ {error&&<p role="alert">{error}</p>}
+ {w.isWalletVerified?<Workspace key={w.walletVerification?.address}/>:<p className="text-zinc-400">请完成独立管理员钱包身份验证。普通商城的钱包证明不授予后台权限。</p>}
+ </>
+}
 export function AdminCenterPage(){
- const w=useVerifiedTonWallet();const [recovery,setRecovery]=useState(false),[legacy,setLegacy]=useState(false);
- useEffect(()=>{let alive=true;void supabase.auth.getUser().then(r=>{if(alive)setLegacy(r.data.user?.id==="0744f173-3f36-438f-b265-9cb3be95ad78")});return()=>{alive=false}},[]);
- return <main className="min-h-svh bg-[#0b0d12] text-zinc-100 p-4 sm:p-8"><header className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs tracking-widest text-sky-400">FREEGMENT ADMIN CENTER</p><h1 className="text-2xl font-bold">总待办中心</h1></div><div className="flex flex-wrap gap-3"><Link to="/" className={btn}>商城</Link>{legacy&&<Link to="/admin/dashboard" className={btn}>原运营后台 / 恢复入口</Link>}<Link to="/admin/login" className={btn}>邮箱恢复登录</Link></div></header>
- {legacy&&<section className="mb-4"><button className={btn} onClick={()=>setRecovery(x=>!x)}>首次根钱包激活</button>{recovery&&<AdsAdminMfa title="可信邮箱管理员二次验证"><RootInvite/></AdsAdminMfa>}</section>}
- <section className="mb-5 flex flex-wrap gap-2"><button className={btn} disabled={w.connecting||w.verifying} onClick={()=>void w.connectAndVerifyWallet(true)}>验证管理员钱包（TON Proof）</button>{w.walletAddress&&<button className={btn} onClick={()=>void w.disconnectWallet()}>断开钱包</button>}<span className="text-sm text-zinc-400">{w.proofMessage}</span></section>
- {w.isWalletVerified?<AdsAdminMfa key={w.walletVerification?.address} client={anonymousSupabase} title="钱包管理员二次验证"><Workspace/></AdsAdminMfa>:<p className="text-zinc-400">请先完成钱包身份验证；连接钱包本身不授予任何权限。</p>}
+ const [actor,setActor]=useState<string|null>(null),[checked,setChecked]=useState(false),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ useEffect(()=>{let alive=true;const sub=supabase.auth.onAuthStateChange((_event,s)=>{if(alive){setActor(s?.user.is_anonymous===false?s.user.id:null);setChecked(true)}});void supabase.auth.getSession().then(r=>{if(alive){setActor(r.data.session?.user.is_anonymous===false?r.data.session.user.id:null);setChecked(true)}});return()=>{alive=false;sub.data.subscription.unsubscribe()}},[]);
+ const legacy=actor==="0744f173-3f36-438f-b265-9cb3be95ad78";
+ async function login(){if(busy)return;setBusy(true);setError("");try{const r=await supabase.auth.signInWithPassword({email:email.trim(),password});if(r.error||r.data.user?.is_anonymous!==false)throw Error("登录失败");setPassword("")}catch{setError("正式账户登录失败，请核对管理员提供的邮箱和密码。")}finally{setBusy(false)}}
+ async function logout(){setError("");try{await supabase.rpc("v4_ops_wallet_clear");const r=await supabase.auth.signOut({scope:"local"});if(r.error)throw r.error;setActor(null)}catch{setError("退出失败，请重试。")}}
+ return <main className="min-h-svh bg-[#0b0d12] text-zinc-100 p-4 sm:p-8"><header className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs tracking-widest text-sky-400">FREEGMENT ADMIN CENTER</p><h1 className="text-2xl font-bold">总待办中心</h1></div><div className="flex flex-wrap gap-3"><Link to="/" className={btn}>商城</Link>{legacy&&<Link to="/admin/dashboard" className={btn}>原运营后台 / 恢复入口</Link>}<Link to="/admin/login" className={btn}>邮箱恢复登录</Link>{actor&&<button className={btn} onClick={()=>void logout()}>退出正式账户</button>}</div></header>
+ {error&&<p role="alert" className="text-red-300">{error}</p>}
+ {!checked?<p>正在检查正式登录状态…</p>:actor?<AdsAdminMfa key={actor} client={supabase} title="管理员正式账户二次验证"><AdminWalletGate legacy={legacy}/></AdsAdminMfa>:<form className="max-w-lg space-y-3" onSubmit={e=>{e.preventDefault();void login()}}><p>请使用已建立的正式 Auth 账户。邮箱仅用于认证和验证器，授权仍取决于指定钱包及一次性邀请。员工账户由管理员预先创建，不开放公众注册。</p><input className={inp} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="管理员或员工邮箱"/><input className={inp} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="账户密码"/><button className={btn} disabled={busy}>登录正式账户</button></form>}
  </main>
 }
