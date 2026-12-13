@@ -4,25 +4,26 @@ import { AdsDisplayProvider, AdRail, OfficialNotice } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
 import { ConnectTelegramButton } from "./ConnectTelegramButton"
 import { useLanguage } from "../lib/useLanguage"
+import {NAV_ITEMS,SPACING,usePublishedLayout} from "../lib/public-layout"
 
 export function Layout() {
   const { language, setLanguage, t } = useLanguage()
   const {pathname}=useLocation()
+  const config=usePublishedLayout()
+  const spacing=SPACING[config.density]
   const header=useRef<HTMLElement>(null)
   useEffect(()=>{const el=header.current;if(!el)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty("--market-header-offset",(el.offsetHeight+12)+"px"));observer.observe(el);return()=>{observer.disconnect();document.documentElement.style.removeProperty("--market-header-offset")}},[])
 
   return (
     <AdsDisplayProvider><div className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
       <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#212930]">
-        <div className="mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-2">
-          <Link to="/" className="inline-flex items-center" aria-label="NFT MARKET">
-            <span className="text-lg font-bold tracking-tight">NFT MARKET</span>
+        <div className={"mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 "+spacing.header}>
+          <Link to="/" className="inline-flex items-center" aria-label="FREEGMENT">
+            <span className="text-lg font-bold tracking-tight">FREEGMENT</span>
           </Link>
 
           <nav className="flex min-w-0 flex-wrap items-center gap-2">
-            <Link to="/channels" className="px-2 py-2 text-sm">{t("Channels","频道")}</Link>
-            <Link to="/premium" className="px-2 py-2 text-sm">Telegram Premium</Link>
-            <Link to="/ads" className="px-2 py-2 text-sm">Ads</Link>
+            {config.header.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>})}
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as typeof language)}
@@ -47,12 +48,18 @@ export function Layout() {
         </div>
       </header>
       <OfficialNotice/>
-      <div className="mx-auto w-full flex-1 px-4 py-8">
+      <div className={"mx-auto w-full flex-1 px-4 "+spacing.body}>
         {pathname==="/"?<div className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 min-[1200px]:grid-cols-[minmax(160px,1fr)_minmax(0,1152px)_minmax(160px,1fr)]"><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="L"/></div><main className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
       </div>
 
       <footer className="border-t border-white/10">
-        <nav className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-zinc-400"><span>© {new Date().getFullYear()} NFT MARKET</span><div className="flex flex-wrap gap-4">{[["/","Top Auctions","热门拍卖"],["/about","About","关于我们"],["/terms","Terms","服务条款"],["/privacy","Privacy","隐私政策"],["/support","Support","客服"]].map(([to,en,zh])=><Link key={to} to={to} className="hover:text-white">{t(en,zh)}</Link>)}</div></nav>
+        <div className={"mx-auto max-w-6xl space-y-2 px-4 text-xs text-zinc-400 "+spacing.footer}>
+          <nav className="flex flex-wrap items-center justify-center gap-3 sm:justify-between">
+            <Link to="/" className="font-bold tracking-wide text-zinc-200">FREEGMENT</Link>
+            <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">{config.footer.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}</div>
+          </nav>
+          <div className="flex flex-wrap justify-center gap-2 sm:justify-between"><span>© {new Date().getFullYear()} Freegment.</span>{pathname!=="/ads"&&config.brand_line&&<span>Your Assets. Your Freedom.</span>}</div>
+        </div>
       </footer>
     </div></AdsDisplayProvider>
   )
