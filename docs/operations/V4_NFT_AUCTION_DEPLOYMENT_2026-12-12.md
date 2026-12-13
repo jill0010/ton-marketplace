@@ -11,3 +11,7 @@ Baseline 21ff0ae35320f05f0cf86b27dab4b46d29f7724, Actions 48914823939 successful
 
 ## Current boundaries
 This is deployment preparation, not a deployed website or completed auction business. Real customer custody/production auction factory, Mainnet contract release, public verified projection, actual bot sends, automated NFT recovery and final funds acceptance remain incomplete. No production database was changed. Supabase deployment docs reviewed; changelog unavailable. All new CI pending.
+
+
+## 2026-12-13 private acceptance and unified feature integration
+Private fixture lifecycle accepted on user VPS, including independent 3/3 signing and both final recipient receipts; see candidate evidence at 5501caeed615f66caf750ec58062fb6d87c8ebdd. This supersedes the earlier hold on merging into the non-production feature/v4-unified integration branch only. Preserve all release controls and the separate auction contracts. The two existing isolated auction CI workflows now also run on feature/v4-unified; local database/Edge integration remains disposable and loopback-only. No main branch merge, production schema application, customer release, mainnet deployment, timer activation or funds movement is authorized by this source integration. The boundaries above remain for production (private fixture settlement acceptance is now complete); public order projection/closure, customer custody/factory, unattended execution, actual bot delivery and recovery remain to be integrated/verified. Do not repeat the completed fixture.

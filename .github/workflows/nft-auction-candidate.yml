@@ -1,7 +1,7 @@
 name: NFT auction isolated candidate
 on:
   push:
-    branches: [feature/v4-nft-auction]
+    branches: [feature/v4-nft-auction, feature/v4-unified]
     paths:
       - 'contracts/marketplace/contracts/NFTAuctionV1.tolk'
       - 'contracts/marketplace/tests/nft-auction-v1.test.tolk'
