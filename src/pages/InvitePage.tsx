@@ -7,14 +7,19 @@ import {readExistingTelegramIdentity,telegramIdentityChanged} from "../lib/teleg
 
 type Referral={code:string;website:string;bot:string;captured_invites:number;reward_execution_enabled:false};
 const btn="rounded-lg border border-white/15 px-4 py-2 text-sm disabled:opacity-40";
+type Rewards={available_nano:string;locked_nano:string;ads_credited_nano:string;withdrawal_enabled:boolean;min_nano:string;max_nano:string;daily_limit:number;credits:{claim_id:string;kind:string;amount_nano:string;credited_at:string}[];withdrawals:{id:string;amount_nano:string;state:string;created_at:string}[]};
+function formatNano(v:string){if(!/^[0-9]+$/.test(v))return "—";const n=BigInt(v),f=(n%1000000000n).toString().padStart(9,"0").replace(/0+$/,"");return (n/1000000000n).toString()+(f?"."+f:"")}
+function parseNano(v:string){if(!/^[0-9]{1,10}(?:\.[0-9]{1,9})?$/.test(v))throw Error("INVALID_AMOUNT");const [w,f=""]=v.split(".");return (BigInt(w)*1000000000n+BigInt(f.padEnd(9,"0"))).toString()}
+
 export function InvitePage(){
  const {t}=useLanguage(),{search}=useLocation(),w=useVerifiedTonWallet();
  const code=new URLSearchParams(search).get("ref")??"";
  const valid=/^[a-f0-9]{32}$/.test(code);
  const [telegram,setTelegram]=useState(false),[result,setResult]=useState<Referral|null>(null),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
- const generation=useRef(0),locked=useRef(false);
+ const generation=useRef(0),locked=useRef(false),withdrawRequest=useRef<{amount:string;id:string}|null>(null);
+ const [rewards,setRewards]=useState<Rewards|null>(null),[withdrawAmount,setWithdrawAmount]=useState("");
  useEffect(()=>{
-  let alive=true;const refresh=()=>{const g=++generation.current;setResult(null);setTelegram(false);void readExistingTelegramIdentity().then(v=>{if(alive&&g===generation.current)setTelegram(!!v)}).catch(()=>{})};
+  let alive=true;const refresh=()=>{const g=++generation.current;setResult(null);setRewards(null);setWithdrawAmount("");withdrawRequest.current=null;setTelegram(false);void readExistingTelegramIdentity().then(v=>{if(alive&&g===generation.current)setTelegram(!!v)}).catch(()=>{})};
   refresh();window.addEventListener(telegramIdentityChanged,refresh);
   const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange((e)=>{if(e==="SIGNED_IN"||e==="SIGNED_OUT")window.setTimeout(()=>{if(alive)refresh()},0)});
   return()=>{alive=false;++generation.current;subscription.unsubscribe();window.removeEventListener(telegramIdentityChanged,refresh)};
@@ -32,6 +37,26 @@ export function InvitePage(){
    else throw Error("INVALID_REFERRAL_RESPONSE");
   }catch{if(g===generation.current)setNotice(t("Referral service unavailable or identity verification required.","推广服务暂不可用，或需重新验证身份。"))}finally{locked.current=false;setBusy(false)}
  }
+ async function loadRewards(withdraw=false){
+  if(locked.current||!w.isWalletVerified||!telegram)return;
+  locked.current=true;setBusy(true);setNotice("");const g=generation.current;
+  try{
+   if(withdraw){
+    if(!rewards?.withdrawal_enabled)return;
+    const amount=parseNano(withdrawAmount);
+    if(BigInt(amount)<BigInt(rewards.min_nano)||BigInt(amount)>BigInt(rewards.max_nano)||BigInt(amount)>BigInt(rewards.available_nano))throw Error("INVALID_AMOUNT");
+    if(!window.confirm(t("Lock this reward amount for withdrawal review? This does not send a payment.","确认锁定本次奖励金额并申请提现审核？此操作不会发送链上付款。")))return;
+    if(withdrawRequest.current?.amount!==amount)withdrawRequest.current={amount,id:crypto.randomUUID()};
+    const {error}=await anonymousSupabase.rpc("v4_growth_request_withdrawal",{p_request:withdrawRequest.current.id,p_amount:amount});
+    if(error)throw Error(error.message);
+    if(g!==generation.current)return;
+    withdrawRequest.current=null;setWithdrawAmount("");setNotice(t("Withdrawal request recorded. Awaiting review, not paid.","提现申请已记录，等待审核，尚未付款。"));
+   }
+   const {data,error}=await anonymousSupabase.rpc("v4_growth_my_rewards");
+   if(error||!data||typeof data.available_nano!=="string")throw Error("REWARDS_UNAVAILABLE");
+   if(g===generation.current)setRewards(data as Rewards);
+  }catch{if(g===generation.current){setRewards(null);setNotice(t("Unable to update rewards. Verify your identity and amount, then refresh.","奖励查询或申请未能确认。请核对身份及金额后刷新。"))}}finally{locked.current=false;setBusy(false)}
+ }
  async function copy(value:string){try{await navigator.clipboard.writeText(value);setNotice(t("Copied.","已复制。"))}catch{setNotice(t("Copy manually.","请手动复制。"))}}
  return <section className="mx-auto max-w-3xl space-y-4">
   <h1 className="text-2xl font-semibold">{t("Invite & Earn","邀请推广")}</h1>
@@ -44,5 +69,17 @@ export function InvitePage(){
    {result&&w.isWalletVerified&&telegram&&<div className="space-y-2 border-t border-white/10 pt-3"><p>{t("Recorded referrals","已记录归因")}：{result.captured_invites}</p>{[result.website,result.bot].map(url=><div key={url} className="space-y-1"><p className="break-all text-sky-300">{url}</p><button className={btn} onClick={()=>void copy(url)}>{t("Copy link","复制链接")}</button></div>)}</div>}
    {notice&&<p role="status">{notice}</p>}
   </div>
+  <section id="rewards" className="rounded-xl border border-white/10 p-4 space-y-3">
+   <h2 className="text-xl font-semibold">{t("My Rewards","我的奖励")}</h2>
+   <button className={btn} disabled={busy||!telegram||!w.isWalletVerified} onClick={()=>void loadRewards()}>{t("Refresh rewards","刷新奖励")}</button>
+   {rewards&&w.isWalletVerified&&telegram&&<>
+    <div className="grid gap-2 sm:grid-cols-3">{[[t("Available TON rewards","可申请 TON 奖励"),rewards.available_nano],[t("Locked for review","提现锁定"),rewards.locked_nano],[t("Lifetime Ads rewards credited","累计已入账广告金"),rewards.ads_credited_nano]].map(([label,n])=><div key={label} className="rounded-lg bg-white/5 p-3"><p className="text-sm text-zinc-400">{label}</p><p className="text-xl">{formatNano(n)} TON</p></div>)}</div>
+    <p className="text-sm text-zinc-400">{t("Ads rewards are non-transferable credit in your Ads account, not a withdrawable balance.","Ads 奖励为原广告账户不可转移广告金，不计入提现余额。")}</p>
+    <p>{t("Withdrawal range","单笔提现范围")}：{formatNano(rewards.min_nano)} – {formatNano(rewards.max_nano)} TON · {t("Daily limit","每日次数上限")} {rewards.daily_limit}</p>
+    {!rewards.withdrawal_enabled?<p>{t("Withdrawal requests are disabled.","提现申请尚未开放。")}</p>:<div className="space-y-2"><label className="block">{t("Amount (TON)","申请金额（TON）")}<input className="block rounded-lg bg-[#11151e] border border-white/15 p-2" inputMode="decimal" value={withdrawAmount} onChange={e=>setWithdrawAmount(e.target.value)}/></label><button className={btn} disabled={busy||!withdrawAmount||BigInt(rewards.available_nano)<BigInt(rewards.min_nano)} onClick={()=>void loadRewards(true)}>{t("Request TON withdrawal","申请 TON 提现")}</button></div>}
+    <h3 className="font-semibold">{t("Reward history","奖励入账记录")}</h3>{rewards.credits.map(c=><p key={c.claim_id} className="text-sm">{c.kind==="ton"?"TON":"Ads"} · {formatNano(c.amount_nano)} TON · {new Date(c.credited_at).toLocaleString()}</p>)}
+    <h3 className="font-semibold">{t("Withdrawal history","提现记录")}</h3>{rewards.withdrawals.map(c=><p key={c.id} className="text-sm">{formatNano(c.amount_nano)} TON · {c.state==="approved"?t("Approved, not paid","已审核，未付款"):c.state==="requested"?t("Awaiting review","待审核"):t("Rejected, unlocked","已拒绝，已解锁")} · {new Date(c.created_at).toLocaleString()}</p>)}
+   </>}
+  </section>
  </section>
 }
