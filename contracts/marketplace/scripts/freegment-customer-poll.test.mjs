@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeLookup,lookupReply,liveLookupReply,runCustomerPoll} from "./freegment-customer-poll.mjs";
+import {normalizeLookup,lookupReply,liveLookupReply,runCustomerPoll,portfolioPage} from "./freegment-customer-poll.mjs";
 const env={V4_OPS_CUSTOMER_POLL_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_CUSTOMER_BOT_TOKEN:"1:"+"a".repeat(24)};
 const clock=()=>1800000000000;
 const update=(text,id=10001)=>({update_id:123,message:{date:clock()/1000,text,chat:{type:"private",id},from:{id,is_bot:false}}});
@@ -59,4 +59,18 @@ test("wallet and gift input and formatted partial sections",()=>{
  assert.ok(msg.includes("41.97")&&msg.includes("Unavailable")&&msg.includes("部分列表"));
  const gift=liveLookupReply({status:"gift_public",name:"Evil Eye #11014",slug:"evileye-11014",attributes:[{label:"Model",value:"Cirrus",rarity:"3%"}],source:"Telegram public page",observed_at:ts},clock());
  assert.ok(gift.includes("Cirrus (3%)")&&gift.includes("链上持有人、成交及赠送时间未核验"));
+});
+
+test("portfolio uses 50-item pages and exact native historical totals",()=>{
+ const owner="0:"+"b".repeat(64),entries=Array.from({length:115},(_,n)=>({kind:"username",name:"@example"+n,address:"0:"+n.toString(16).padStart(64,"0")}));
+ const sale={amount:"103",currency:"GRAM",at:new Date(clock()-1000).toISOString(),event_id:"c".repeat(64)};
+ const v={name:"@example0",nft_address:entries[0].address,observed_at:new Date(clock()).toISOString(),history:{sales:[sale]},wallet:{address:owner,gram:"0.729244324",usdt:null,items:{complete:true,entries}}};
+ const first=portfolioPage(v),last=portfolioPage(v,"username",2);
+ assert.ok(first.text.includes("已取得成交价合计：103 TON"));
+ assert.ok(first.text.includes("TON 计价覆盖：1/115"));
+ assert.ok(first.text.includes("@example0 — 103 TON"));
+ assert.ok(first.text.endsWith("1 / 3")&&last.text.endsWith("3 / 3"));
+ assert.ok(first.reply_markup.inline_keyboard.flat().some(b=>b.callback_data==="fgprice:username:0"));
+ assert.equal(portfolioPage(v,"username",3),null);
+ assert.ok(portfolioPage({...v,history:null}).text.includes("已取得成交价合计：未取得"));
 });
