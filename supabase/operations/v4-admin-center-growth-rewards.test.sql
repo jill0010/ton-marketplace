@@ -137,6 +137,10 @@ INSERT INTO v4_ops_private.growth_campaigns(title,event_kind,reward_kind,benefic
 VALUES('CI TON','ads_first_deposit','ton','inviter',20000000000,20000000000,10,now()-interval '4 hours',now()+interval '1 hour',0,30,'active',now()-interval '4 hours');
 SELECT set_config('ci.ton_campaign',(SELECT id::text FROM v4_ops_private.growth_campaigns WHERE title='CI TON'),true);
 SET LOCAL ROLE authenticated;
+DO $test$ BEGIN
+ IF public.v4_ops_growth_discover(current_setting('ci.ton_campaign')::uuid,1,20,'CI discover TON source')->>'reserved'<>'1' THEN RAISE EXCEPTION 'source discovery did not reserve';END IF;
+ IF public.v4_ops_growth_discover(current_setting('ci.ton_campaign')::uuid,1,20,'CI replay discovery')->>'reserved'<>'0' THEN RAISE EXCEPTION 'discovery duplicated source';END IF;
+END $test$;
 SELECT set_config('ci.ton_claim',public.v4_ops_growth_reserve(current_setting('ci.ton_campaign')::uuid,'d0000000-0000-0000-0000-000000000002','CI TON source')::text,true);
 SELECT public.v4_ops_growth_review(current_setting('ci.ton_claim')::uuid,1,true,'CI TON review');
 RESET ROLE;
@@ -170,4 +174,23 @@ RESET ROLE;
 DO $test$ BEGIN
  IF v4_ops_private.growth_ton_available('0:'||repeat('2',64),'90102')<>20000000000 OR v4_ops_private.growth_ton_available('0:'||repeat('2',64),'99999')<>0 THEN RAISE EXCEPTION 'withdrawal unlock or identity isolation failed';END IF;
 END $test$;
+
+-- Freeze checks must precede daily limits, never consume or erase TON balance.
+SET LOCAL ROLE authenticated;
+SELECT public.v4_ops_growth_ton_freeze('0:'||repeat('2',64),0,true,'CI freeze rewards');
+SELECT set_config('request.jwt.claims','{"sub":"b0000000-0000-0000-0000-000000000022","session_id":"a0000000-0000-0000-0000-000000000022","aal":"aal1","is_anonymous":true}',true);
+DO $test$ BEGIN
+ IF public.v4_growth_my_rewards()->>'ton_frozen'<>'true' OR public.v4_growth_my_rewards()->>'available_nano'<>'20000000000' THEN RAISE EXCEPTION 'freeze balance changed';END IF;
+ BEGIN PERFORM public.v4_growth_request_withdrawal(gen_random_uuid(),10000000000);RAISE EXCEPTION 'frozen request accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'GROWTH_TON_FROZEN' THEN RAISE;END IF;END;
+ BEGIN PERFORM public.v4_ops_growth_credit_controls(0,100,200,2,true,'customer policy change');RAISE EXCEPTION 'customer policy allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $test$;
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":false}',true);
+SELECT public.v4_ops_growth_ton_freeze('0:'||repeat('2',64),1,false,'CI thaw rewards');
+SELECT public.v4_ops_growth_credit_controls(0,10000000000,50000000000,2,true,'CI pause reward intake');
+SELECT public.v4_ops_growth_credit_controls(1,10000000000,100000000000,1,false,'CI edit limits only');
+DO $test$ BEGIN
+ IF public.v4_ops_growth_credit_snapshot()->'policy'->>'ton_enabled'<>'false' OR public.v4_ops_growth_credit_snapshot()->'policy'->>'ads_enabled'<>'false' OR public.v4_ops_growth_credit_snapshot()->'policy'->>'withdrawal_enabled'<>'false' THEN RAISE EXCEPTION 'policy accidentally enabled';END IF;
+ IF public.v4_ops_growth_credit_snapshot()->'reconciliation'->>'ton_credited_nano'<>'20000000000' THEN RAISE EXCEPTION 'reconciliation changed';END IF;
+END $test$;
+RESET ROLE;
 ROLLBACK;
