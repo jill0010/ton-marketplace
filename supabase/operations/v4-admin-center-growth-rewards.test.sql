@@ -29,4 +29,68 @@ DO $test$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM v4_ops_private.growth_source('ads_first_deposit','d0000000-0000-0000-0000-000000000002')) THEN RAISE EXCEPTION 'first deposit rejected';END IF;
  IF EXISTS(SELECT 1 FROM v4_ops_private.growth_source('ads_first_deposit','d0000000-0000-0000-0000-000000000003')) THEN RAISE EXCEPTION 'second deposit accepted';END IF;
 END $test$;
+
+-- Root authorization uses the same existing formal account, MFA and proof fixture.
+INSERT INTO auth.sessions(id,user_id) VALUES
+ ('10000000-0000-0000-0000-000000000001','0744f173-3f36-438f-b265-9cb3be95ad78'),
+ ('10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002'),
+ ('10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000002'),
+ ('10000000-0000-0000-0000-000000000004','20000000-0000-0000-0000-000000000004');
+SELECT set_config('ci.root_wallet',(SELECT wallet FROM v4_ops_private.root_config),true);
+SELECT set_config('request.jwt.claims','{"sub":"0744f173-3f36-438f-b265-9cb3be95ad78","session_id":"10000000-0000-0000-0000-000000000001","aal":"aal2","is_anonymous":false}',true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('ci.root_invite',public.v4_ops_root_invite()::text,true);
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":true}',true);
+DO $test$ BEGIN
+ BEGIN PERFORM public.v4_ops_wallet_challenge();RAISE EXCEPTION 'anonymous accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $test$;
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal1","is_anonymous":false}',true);
+DO $test$ BEGIN
+ BEGIN PERFORM public.v4_ops_wallet_challenge();RAISE EXCEPTION 'aal1 accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $test$;
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":false}',true);
+SELECT set_config('ci.payload',public.v4_ops_wallet_challenge()->>'payload',true);
+DO $test$ BEGIN
+ BEGIN PERFORM public.v4_ops_redeem(current_setting('ci.root_invite')::uuid);RAISE EXCEPTION 'proof bypass';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+ IF has_function_privilege('authenticated','public.v4_ops_wallet_bind(uuid,uuid,text,text,text)','EXECUTE') THEN RAISE EXCEPTION 'browser can bind';END IF;
+END $test$;
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000003","aal":"aal2","is_anonymous":false}',true);
+DO $test$ BEGIN
+ BEGIN PERFORM public.v4_ops_wallet_context(current_setting('ci.payload'));RAISE EXCEPTION 'other session accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $test$;
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_wallet_bind('20000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000003',current_setting('ci.payload'),current_setting('ci.root_wallet'),'V4R2') THEN RAISE EXCEPTION 'cross-session bind';END IF;
+ IF public.v4_ops_wallet_bind('20000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',current_setting('ci.payload'),'0:'||repeat('b',64),'V4R2') THEN RAISE EXCEPTION 'uninvited wallet';END IF;
+ IF NOT public.v4_ops_wallet_bind('20000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',current_setting('ci.payload'),current_setting('ci.root_wallet'),'V4R2') THEN RAISE EXCEPTION 'proof binding failed';END IF;
+ IF public.v4_ops_wallet_bind('20000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000002',current_setting('ci.payload'),current_setting('ci.root_wallet'),'V4R2') THEN RAISE EXCEPTION 'replay accepted';END IF;
+END $test$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000003","aal":"aal2","is_anonymous":false}',true);
+DO $test$ BEGIN
+ IF public.v4_ops_wallet_status()->>'verified'<>'false' THEN RAISE EXCEPTION 'proof leaked';END IF;
+END $test$;
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":false}',true);
+SELECT public.v4_ops_redeem(current_setting('ci.root_invite')::uuid);
+
+RESET ROLE;
+INSERT INTO v4_ops_private.growth_referrers(wallet,telegram_id) VALUES('0:'||repeat('2',64),'90102');
+INSERT INTO v4_ops_private.growth_attributions(invitee_wallet,invitee_telegram_id,inviter_wallet,source,recorded_at) VALUES('0:'||repeat('1',64),'90101','0:'||repeat('2',64),'website',now()-interval '3 hours');
+INSERT INTO v4_ops_private.growth_campaigns(title,event_kind,reward_kind,beneficiary,reward_nano,budget_nano,per_customer_limit,starts_at,ends_at,review_days,attribution_days,state,activated_at)
+VALUES('CI deposit','ads_first_deposit','ads_credit','inviter',100,100,10,now()-interval '4 hours',now()+interval '1 hour',0,30,'active',now()-interval '4 hours');
+SELECT set_config('ci.growth_campaign',(SELECT id::text FROM v4_ops_private.growth_campaigns WHERE title='CI deposit'),true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('ci.growth_claim',public.v4_ops_growth_reserve(current_setting('ci.growth_campaign')::uuid,'d0000000-0000-0000-0000-000000000002','CI verified source')::text,true);
+DO $test$ BEGIN
+ IF public.v4_ops_growth_reserve(current_setting('ci.growth_campaign')::uuid,'d0000000-0000-0000-0000-000000000002','CI same source')::text IS DISTINCT FROM current_setting('ci.growth_claim') THEN RAISE EXCEPTION 'source replay not idempotent';END IF;
+ IF NOT public.v4_ops_growth_review(current_setting('ci.growth_claim')::uuid,1,true,'CI source checked') THEN RAISE EXCEPTION 'review failed';END IF;
+ IF public.v4_ops_growth_rewards_snapshot()->>'execution_enabled'<>'false' THEN RAISE EXCEPTION 'reward execution enabled';END IF;
+END $test$;
+RESET ROLE;
+DO $test$ BEGIN
+ IF (SELECT count(*) FROM v4_ops_private.growth_reward_claims)<>1 OR (SELECT sum(amount_nano) FROM v4_ops_private.growth_reward_claims WHERE state='reviewed')<>100 THEN RAISE EXCEPTION 'wrong budget or claim';END IF;
+ IF (SELECT count(*) FROM public.ads_ledger)<>2 THEN RAISE EXCEPTION 'reward unexpectedly credited';END IF;
+END $test$;
 ROLLBACK;
