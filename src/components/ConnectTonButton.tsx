@@ -40,10 +40,11 @@ function MenuIcon({ name }: { name: MenuItem["icon"] }) {
 
 export function ConnectTonButton() {
   const { t } = useLanguage()
-  const { walletAddress, connecting, verifying, connectAndVerifyWallet, disconnectWallet, proofMessage } = useVerifiedTonWallet()
+  const { walletAddress: connectedAddress, isWalletVerified, connecting, verifying, connectAndVerifyWallet, disconnectWallet } = useVerifiedTonWallet()
+  // The top bar represents a verified login, not a bridge connection.
+  const walletAddress = isWalletVerified ? connectedAddress : ""
   const [menuOpen, setMenuOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
-  const [menuError, setMenuError] = useState("")
   const rootRef = useRef<HTMLDivElement>(null)
   const logoutInProgress = useRef(false)
   const navigate = useNavigate()
@@ -75,7 +76,6 @@ export function ConnectTonButton() {
       void connectAndVerifyWallet()
       return
     }
-    setMenuError("")
     setMenuOpen((open) => !open)
   }
 
@@ -84,12 +84,12 @@ export function ConnectTonButton() {
       if (logoutInProgress.current) return
       logoutInProgress.current = true
       setLoggingOut(true)
-      setMenuError("")
-      try {
+        try {
         await disconnectWallet()
         setMenuOpen(false)
-      } catch (cause) {
-        setMenuError(cause instanceof Error ? cause.message : t("Unable to disconnect wallet.", "退出失败，请重试。"))
+      } catch {
+        // Local proof is invalidated before the bridge disconnect. No layout message.
+        setMenuOpen(false)
       } finally {
         logoutInProgress.current = false
         setLoggingOut(false)
@@ -123,14 +123,13 @@ export function ConnectTonButton() {
         {walletAddress ? (
           <span className="whitespace-nowrap text-[15px] font-semibold tracking-[-0.02em]">{shortAddress}</span>
         ) : (
-          <span translate="no">{connecting || verifying ? t("Connecting…", "正在连接…") : "Connect TON"}</span>
+          <span translate="no">Connect TON</span>
         )}
         {walletAddress && <svg viewBox="0 0 20 20" aria-hidden="true" className={`h-4 w-4 shrink-0 fill-none stroke-current opacity-75 transition-transform duration-150 ${menuOpen ? "rotate-180" : ""}`} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="m4 7 6 6 6-6" />
         </svg>}
       </button>
 
-      {!connecting && !verifying && /失败|无法|超时|不支持|不一致|不在 TON|未提供|没有返回|发生变化|检测到钱包/.test(proofMessage) && <p role="alert" className="mt-1 max-w-[256px] text-xs text-red-300">{proofMessage}</p>}
       {walletAddress && menuOpen && (
         <div role="menu" aria-label={t("Wallet navigation", "钱包导航")} className="absolute right-0 z-50 mt-2 w-[256px] overflow-hidden rounded-xl border border-white/10 bg-[#2d3948] py-1.5 shadow-2xl">
           {MENU_ITEMS.map((item) => (
@@ -147,7 +146,6 @@ export function ConnectTonButton() {
               {item.action === "logout" && loggingOut && <span className="ml-auto text-xs text-zinc-300">{t("…", "…")}</span>}
             </button>
           ))}
-          {menuError && <p role="alert" className="px-4 py-2 text-xs text-red-200">{menuError}</p>}
         </div>
       )}
     </div>

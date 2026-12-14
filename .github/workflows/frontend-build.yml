@@ -442,7 +442,7 @@ jobs:
           deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
 
       - name: Verify administrator wallet session admission routing
-        run: deno test scripts/admin-wallet-admission.test.ts scripts/ads-deposit-feedback.test.ts
+        run: deno test scripts/admin-wallet-admission.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts
 
       - name: Build production frontend
         run: |

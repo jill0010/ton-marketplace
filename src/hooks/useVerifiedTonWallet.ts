@@ -1,6 +1,8 @@
 import { createContext, createElement, useContext, useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase.ts";
+import { useLanguage } from "../lib/useLanguage";
+import { walletFeedback, type WalletFeedbackCode } from "../lib/wallet-feedback";
 
 export type WalletVerification = {
   verified: boolean;
@@ -12,6 +14,7 @@ export type WalletVerification = {
 function useVerifiedTonWalletState(admin = false) {
   const ensureSession = admin ? async()=>{const s=await supabase.auth.getSession();if(s.error||!s.data.session||s.data.session.user.is_anonymous!==false)throw Error("需要正式管理员账户");return s.data.session;} : ensureAnonymousSession;
   const [tonConnectUI] = useTonConnectUI();
+  const {language}=useLanguage();
   const walletAddress = useTonAddress();
   // Warm the SDK wallet list without initiating a connection or signature.
   useEffect(()=>{void tonConnectUI.getWallets().catch(()=>{})},[tonConnectUI]);
@@ -22,7 +25,9 @@ function useVerifiedTonWalletState(admin = false) {
   const [walletVerification, setWalletVerification] = useState<
     WalletVerification | null
   >(null);
-  const [proofMessage, setProofMessage] = useState("");
+  const [notice,setNotice]=useState<{code:WalletFeedbackCode;adminText:string;version?:string}>({code:"none",adminText:""});
+  const setProofMessage=(adminText:string,code:WalletFeedbackCode="none",version?:string)=>setNotice({code,adminText,version});
+  const proofMessage=admin?notice.adminText:walletFeedback(notice.code,language,notice.version);
 
   const pendingProofRef = useRef(false);
   const pendingNonceRef = useRef<string | null>(null);
@@ -77,6 +82,15 @@ function useVerifiedTonWalletState(admin = false) {
     let active = true;
     const requestId = ++restoreRequestRef.current;
     const sessionId = walletSessionRef.current;
+    const restoredAddress=tonConnectUI.wallet?.account.address;
+    const restoredNetwork=tonConnectUI.wallet?.account.chain;
+    async function resetFailedRestore(){
+      if(!active||requestId!==restoreRequestRef.current||sessionId!==walletSessionRef.current)return;
+      // Never disconnect a newer wallet or interrupt an explicit scan.
+      const current=tonConnectUI.wallet;
+      if(current?.account.address!==restoredAddress||current?.account.chain!==restoredNetwork||connectingRef.current||pendingProofRef.current||verificationInProgressRef.current)return;
+      try{await disconnectWallet()}catch{/* local identity already invalidated; a new Connect TON click may retry */}
+    }
 
     async function restoreWalletVerification() {
       if (!walletAddress) {
@@ -95,7 +109,7 @@ function useVerifiedTonWalletState(admin = false) {
 
       setRestoring(true);
       setWalletVerification(null);
-      setProofMessage("正在恢复钱包身份验证状态……");
+      setProofMessage("正在恢复钱包身份验证状态……","restoring");
 
       try {
         await ensureSession();
@@ -144,9 +158,8 @@ function useVerifiedTonWalletState(admin = false) {
 
         if (data.verified !== true) {
           setWalletVerification(null);
-          setProofMessage(
-            "当前会话没有已验证的钱包记录，请重新完成 TON Proof 验证。",
-          );
+          if(!admin){await resetFailedRestore();return;}
+          setProofMessage("当前会话没有已验证的钱包记录，请重新完成 TON Proof 验证。","required");
           return;
         }
 
@@ -179,7 +192,7 @@ function useVerifiedTonWalletState(admin = false) {
         });
 
         setProofMessage(
-          `钱包身份验证已恢复 · ${data.walletVersion}`,
+          `钱包身份验证已恢复 · ${data.walletVersion}`,"verified",data.walletVersion,
         );
       } catch (error) {
         if (
@@ -201,7 +214,8 @@ function useVerifiedTonWalletState(admin = false) {
           message,
         );
 
-        setProofMessage(`无法恢复钱包验证状态：${message}`);
+        if(!admin){await resetFailedRestore();return;}
+        setProofMessage(`无法恢复钱包验证状态：${message}`,"required");
       } finally {
         if (active && requestId === restoreRequestRef.current && sessionId === walletSessionRef.current) {
           setRestoring(false);
@@ -251,7 +265,7 @@ function useVerifiedTonWalletState(admin = false) {
           setVerifying(false);
           setWalletVerification(null);
           setProofMessage(
-            "验证期间检测到钱包或网络切换，请断开钱包后重新连接并验证。",
+            "验证期间检测到钱包或网络切换，请断开钱包后重新连接并验证。","changed",
           );
           return;
         }
@@ -267,7 +281,7 @@ function useVerifiedTonWalletState(admin = false) {
           pendingProofRef.current = false;
           setWalletVerification(null);
           setProofMessage(
-            "当前钱包不支持所需的 TON Proof 验证，请尝试其他标准 TON 钱包。",
+            "当前钱包不支持所需的 TON Proof 验证，请尝试其他标准 TON 钱包。","unsupported",
           );
           return;
         }
@@ -280,7 +294,7 @@ function useVerifiedTonWalletState(admin = false) {
           pendingProofRef.current = false;
           setWalletVerification(null);
           setProofMessage(
-            "钱包未提供 StateInit，无法完成钱包身份验证。",
+            "钱包未提供 StateInit，无法完成钱包身份验证。","failed",
           );
           return;
         }
@@ -289,7 +303,7 @@ function useVerifiedTonWalletState(admin = false) {
           pendingProofRef.current = false;
           setWalletVerification(null);
           setProofMessage(
-            "当前钱包不在 TON 主网，请切换至 TON 主网后重新验证。",
+            "当前钱包不在 TON 主网，请切换至 TON 主网后重新验证。","network",
           );
           return;
         }
@@ -375,7 +389,7 @@ function useVerifiedTonWalletState(admin = false) {
           });
 
           setProofMessage(
-            `钱包身份验证成功 · ${data.walletVersion}`,
+            `钱包身份验证成功 · ${data.walletVersion}`,"verified",data.walletVersion,
           );
         } catch (error) {
           if (!active || sessionId !== walletSessionRef.current) return;
@@ -388,7 +402,7 @@ function useVerifiedTonWalletState(admin = false) {
 
           console.error("TON Proof verification failed:", message);
 
-          setProofMessage(`钱包身份验证失败：${message}`);
+          setProofMessage(`钱包身份验证失败：${message}`,"failed");
         } finally {
           if (sessionId === walletSessionRef.current) {
             pendingProofRef.current = false;
@@ -412,7 +426,7 @@ function useVerifiedTonWalletState(admin = false) {
       if (Date.now() >= pendingUntilRef.current) {
         const silent = modalCancelledRef.current && !tonConnectUI.connected;
         clearWalletState();
-        if (!silent) setProofMessage("钱包签名等待超时，请重新扫码。");
+        if (!silent) setProofMessage("钱包签名等待超时，请重新扫码。","timeout");
         return;
       }
       void observe(tonConnectUI.wallet);
@@ -464,7 +478,7 @@ function useVerifiedTonWalletState(admin = false) {
     connectingRef.current = true;
     setConnecting(true);
     setWalletVerification(null);
-    setProofMessage("正在准备钱包身份验证……");
+    setProofMessage("正在准备钱包身份验证……","preparing");
 
     pendingProofRef.current = false;
     pendingNonceRef.current = null;
@@ -479,7 +493,7 @@ function useVerifiedTonWalletState(admin = false) {
       await tonConnectUI.connectionRestored;
       if (!current()) return;
       if (tonConnectUI.connected) {
-        setProofMessage("正在断开当前钱包，准备重新进行 TON Proof 验证……");
+        setProofMessage("正在断开当前钱包，准备重新进行 TON Proof 验证……","preparing");
         reconnectingRef.current = true;
         try { await tonConnectUI.disconnect(); }
         finally { reconnectingRef.current = false; }
@@ -538,7 +552,7 @@ function useVerifiedTonWalletState(admin = false) {
 
       console.error("TON wallet connection failed:", message);
 
-      setProofMessage(`无法发起钱包验证：${message}`);
+      setProofMessage(`无法发起钱包验证：${message}`,"failed");
     } finally {
       if (attempt === connectAttemptRef.current) {
         connectingRef.current = false;
