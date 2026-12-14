@@ -89,13 +89,13 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    if(a&&(current?.account.address!==a.address||current?.account.chain!=="-239")){
     // Actual wallet change/exit invalidates shared admission, not a missing
     // unrelated customer proof. Do not disconnect the newly selected wallet.
-    clear();const invalidated=seq.current;void supabase.rpc("v4_ops_wallet_clear").then(()=>{if(mounted.current&&seq.current===invalidated)return supabase.auth.signOut({scope:"local"})}).catch(()=>{});
+    clear();const invalidated=seq.current;void Promise.resolve(supabase.rpc("v4_ops_wallet_clear")).then(()=>{if(mounted.current&&seq.current===invalidated)return supabase.auth.signOut({scope:"local"})}).catch(()=>{});
    }
   });
   let last=0;
   const touch=(e:Event)=>{
    if(!e.isTrusted||document.visibilityState!=="visible"||!ref.current.admission?.fast||Date.now()-last<30000)return;
-   last=Date.now();void supabase.rpc("v4_ops_fast_session_touch").then(()=>check(true)).catch(()=>{});
+   last=Date.now();void Promise.resolve(supabase.rpc("v4_ops_fast_session_touch")).then(()=>check(true)).catch(()=>{});
   };
   window.addEventListener("pointerdown",touch);window.addEventListener("keydown",touch);
   const poll=window.setInterval(()=>{if(document.visibilityState==="visible"&&ref.current.actor)void check(true)},60000);
