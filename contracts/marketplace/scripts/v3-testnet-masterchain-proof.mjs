@@ -49,8 +49,8 @@ export function selectTestnetProofSource(checkpoint,targetSeqno,verified){
 // Each invocation receives its own UID-owned directory. The runtime normally
 // derives a shared extraction name from the identical AppImage contents;
 // root and the three signer UIDs must never reuse that directory.
-export function runPinnedLiteClient(binary,args,options,runner=execFileSync){
- if(process.env.CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN!=="1")return runner(binary,args,options);
+export function runPinnedLiteClient(binary,args,options,runner=execFileSync,privateExtraction=process.env.CHANNEL_TESTNET_LITE_EXTRACT_AND_RUN==="1"){
+ if(!privateExtraction)return runner(binary,args,options);
  const scratch=mkdtempSync("/tmp/freegment-lite-");
  try{
   const env={...process.env,TMPDIR:scratch,TMP:scratch,TEMP:scratch};

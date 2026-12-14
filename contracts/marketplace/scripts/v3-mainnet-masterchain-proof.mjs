@@ -9,7 +9,7 @@ import {readFileSync,lstatSync} from "node:fs";
 import {isAbsolute,join} from "node:path";
 import {Cell,loadAccount} from "@ton/core";
 import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
-import {assertCompleteProof} from "./v3-testnet-masterchain-proof.mjs";
+import {assertCompleteProof,isRetryableLiteServerProofFailure,runPinnedLiteClient} from "./v3-testnet-masterchain-proof.mjs";
 import {verifyNetworkShardDescriptor} from "./v3-testnet-mc-shard-descriptor.mjs";
 import {verifyExactTransactionInBlock,getExactTransactionCellFromBlock} from "./v3-testnet-block-inclusion.mjs";
 import {verifyNativeAccountProof} from "./v3-testnet-account-proof-roots.mjs";
@@ -94,8 +94,24 @@ export function selectMainnetProofSource(checkpoint,targetSeqno,verified){
  }
  return source;
 }
+// Each attempt must independently prove the same exact block. Only known
+// transport/history availability failures can move to another configured server.
+export function runBoundedMainnetProof({serverIndex,serverCount,maxServerAttempts=1,target,prove}){
+ if(!Number.isSafeInteger(serverCount)||serverCount<1||serverCount>64||
+    !Number.isSafeInteger(serverIndex)||serverIndex<0||serverIndex>=serverCount||
+    !Number.isSafeInteger(maxServerAttempts)||maxServerAttempts<1||maxServerAttempts>4)
+  throw Error("Invalid bounded Mainnet proof server policy");
+ let last;
+ for(let offset=0;offset<Math.min(serverCount,maxServerAttempts);offset++){
+  const index=(serverIndex+offset)%serverCount;
+  try{assertCompleteProof(prove(index),target);return index;}
+  catch(e){last=e;if(!isRetryableLiteServerProofFailure(e))throw e;}
+ }
+ throw last;
+}
 export function verifyMainnetMasterchainAnchor({
- binary,config,masterchainBlock,masterchainBytes,serverIndex=0
+ binary,config,masterchainBlock,masterchainBytes,serverIndex=0,
+ maxServerAttempts=1,privateExtraction=false
 }={}){
  if(process.platform!=="linux"||process.arch!=="x64"||
     typeof binary!=="string"||!isAbsolute(binary)||
@@ -105,6 +121,8 @@ export function verifyMainnetMasterchainAnchor({
   throw Error("Untrusted Mainnet Lite Client executable");
  const configBytes=readFileSync(config);
  const policy=inspectPinnedMainnetLiteConfig(configBytes,serverIndex);
+ const serverCount=JSON.parse(configBytes.toString("utf8")).liteservers.length;
+ if(!Number.isSafeInteger(maxServerAttempts)||maxServerAttempts<1||maxServerAttempts>4||typeof privateExtraction!=="boolean")throw Error("Invalid bounded Mainnet proof server policy");
  const target=inspectBlockIdentity(masterchainBytes,masterchainBlock);
  if(target.seqno<policy.checkpointSeqno)
   throw Error("Target Mainnet MC block predates pinned checkpoint");
@@ -114,12 +132,13 @@ export function verifyMainnetMasterchainAnchor({
  if(!verifiedMainnetAnchors.has(key)){
   const source=selectMainnetProofSource(policy.checkpointBlock,target.seqno,
    [...verifiedMainnetAnchors.values()].filter(x=>x.scope===scope));
-  const stdout=execFileSync(binary,[
-   "-C",config,"-i",String(serverIndex),"-t","210",
-   "-c","blkproofchain "+source+" "+target.masterchainBlock
-  ],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,
-   stdio:["ignore","pipe","pipe"]});
-  assertCompleteProof(stdout,target.masterchainBlock);
+  runBoundedMainnetProof({serverIndex,serverCount,maxServerAttempts,target:target.masterchainBlock,
+   prove:index=>runPinnedLiteClient(binary,[
+    "-C",config,"-i",String(index),"-t","210",
+    "-c","blkproofchain "+source+" "+target.masterchainBlock
+   ],{encoding:"utf8",timeout:230000,maxBuffer:8*1024*1024,
+    stdio:["ignore","pipe","pipe"]},execFileSync,privateExtraction)
+  });
   if(verifiedMainnetAnchors.size>=64)
    verifiedMainnetAnchors.delete(verifiedMainnetAnchors.keys().next().value);
   verifiedMainnetAnchors.set(key,Object.freeze({scope,seqno:target.seqno,
@@ -141,7 +160,8 @@ export function verifyMainnetMasterchainAnchor({
 // required before either signer or settlement submitter can approve funds.
 export function verifyMainnetAnchoredTransaction({
  binary,config,masterchainBlock,masterchainBytes,
- shardBlock,shardBytes,account,transactionLt,transactionHash,serverIndex=0
+ shardBlock,shardBytes,account,transactionLt,transactionHash,serverIndex=0,
+ maxServerAttempts=1,privateExtraction=false
 }={}){
  if(typeof account!=="string"||!/^0:[a-f0-9]{64}$/.test(account)||
     typeof transactionLt!=="string"||
@@ -149,7 +169,7 @@ export function verifyMainnetAnchoredTransaction({
     !Buffer.isBuffer(shardBytes))
   throw Error("Exact pinned Mainnet transaction BOC identity required");
  const masterchain=verifyMainnetMasterchainAnchor({
-  binary,config,masterchainBlock,masterchainBytes,serverIndex
+  binary,config,masterchainBlock,masterchainBytes,serverIndex,maxServerAttempts,privateExtraction
  });
  const descriptor=verifyNetworkShardDescriptor(
   masterchainBytes,masterchain.masterchainBlock,shardBlock,account,-239

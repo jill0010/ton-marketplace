@@ -40,7 +40,12 @@ function safeObserverError(e){
  if(e?.name==="TimeoutError"||e?.name==="AbortError")return e.name;
  // Only fixed local error strings, never child-process stderr, URLs or tokens.
  if(["Lite Client rejected proof","Exact complete proof required","Invalid masterchain block identity","Invalid S09 transaction locator LT","Invalid S09 Masterchain or shard block seqno","Missing S09 hash locator","Invalid Mainnet transaction or message hash","Missing S09 account locator","S09 payment must use workchain zero","S09 block shard missing","Invalid 64-bit S09 shard ID","Invalid S09 shard ID","LookupBlock returned another S09 block identity","LookupBlock shard identity mismatch","Missing block hash","Bad block hash encoding","Noncanonical S09 block hash","Mainnet finality block locator unavailable","Mainnet finality shard locator mismatch","Mainnet finality historical block identity conflict","Unexpected Mainnet finality transaction page","Pinned Mainnet order finality reader required","Invalid Mainnet finality API key","Pinned Linux x64 Mainnet Lite Client paths required","Bounded pinned Mainnet Lite Client config required","Mainnet genesis/checkpoint differs from pinned official TON config","Mainnet Lite Server index unavailable","Target Mainnet MC block predates pinned checkpoint","Invalid Mainnet Masterchain block","Mainnet Masterchain file hash mismatch","Mainnet Masterchain root hash mismatch","Mainnet Masterchain block network mismatch","Mainnet Masterchain seqno mismatch","Invalid Mainnet historical block reference","Invalid Mainnet LiteServer response","Invalid Mainnet LiteServer block reference","Invalid Mainnet LiteServer hash","Invalid Mainnet LiteServer shard","Invalid or oversized Mainnet historical block transport BOC","Invalid Mainnet historical block BOC magic","Malformed Mainnet historical block transport BOC","Invalid Mainnet historical block BOC","Noncanonical or unbounded Mainnet historical block BOC","Invalid block bytes","Block file hash mismatch","Block root hash mismatch","Block network mismatch","Empty account blocks","Account block mismatch","Block transaction identity mismatch","Dictionary key absent"].includes(message))return message;
- if(Number.isInteger(e?.status)&&e.status>=0&&e.status<=255&&typeof e?.cmd==="string")return "Native proof subprocess exit "+e.status;
+ const nativeDetail=[e?.message,e?.stdout,e?.stderr].filter(x=>typeof x==="string"||Buffer.isBuffer(x)).map(String).join("\n");
+ if(/invalid proof|proof chain is invalid|error checking|cannot deserialize|invalid signature|hash mismatch/i.test(nativeDetail))return "Native Lite Client rejected proof";
+ if(/\b(?:Error\s*:\s*602|error(?:\s*code)?\s*[:=]\s*602|state already gc'd|cannot load state)\b/i.test(nativeDetail))return "Native LiteServer historical state unavailable";
+ if(/fuse|appimage-extract|squashfs|AppRun/i.test(nativeDetail)&&(/failed|error|permission denied|not permitted|cannot|could not/i.test(nativeDetail)||Number.isInteger(e?.status)))return "Native AppImage runtime or extraction failure";
+ if(/timed out|connection (?:closed|reset|refused)|network is unreachable/i.test(nativeDetail))return "Native LiteServer transport unavailable";
+ if(Number.isInteger(e?.status)&&e.status>=0&&e.status<=255&&(typeof e?.cmd==="string"||Array.isArray(e?.output)||Number.isInteger(e?.pid)))return "Native proof subprocess exit "+e.status;
  if(["SIGTERM","SIGKILL","SIGABRT","SIGSEGV"].includes(e?.signal))return "Native proof subprocess "+e.signal;
  // Emit just a fixed module basename and line number if the error was not
  // classified above. Never expose arbitrary stack strings or paths.
@@ -77,7 +82,7 @@ async function readAnchor(stage,fn){
 }
 export async function verifyAdsDeposit({order:o,transactionHash,binary,config,fetcher=fetch,readerFactory=createMainnetFinalityTraceReader}){
  const d=orderData(o);if(!HASH.test(transactionHash))throw Error("Invalid locator");
- const reader=readerFactory({binary,config,fetcher});
+ const reader=readerFactory({binary,config,fetcher,maxServerAttempts:3,privateExtraction:true});
  const received=await readAnchor("recipient",()=>reader.byHash(o.treasury_raw,transactionHash)),inbound=messages(received.transactionCell).inbound;
  if(!successful(received,false)||!inbound||!adsDepositMessageMatches(inbound,o))throw Error("Wrong authenticated deposit receipt");
  const buyer=await readAnchor("payer",()=>reader.byMessage(o.wallet_raw,cellHash(inbound),"out"));

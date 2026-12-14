@@ -12,7 +12,7 @@ import {
  mainnetMasterchainBlockTime,verifyMainnetCurrentVaultContinuity,
  verifyMainnetSettlementChainEvidence,createMainnetFilesystemEvidenceVerifier,
  fetchCurrentMainnetEvidenceSnapshot,fetchMainnetHistoricalTransactionSnapshot,readMainnetTransportBoc,
- selectMainnetProofSource,fetchMainnetLiteJson
+ selectMainnetProofSource,fetchMainnetLiteJson,runBoundedMainnetProof
 } from "./v3-mainnet-masterchain-proof.mjs";
 
 function config(){
@@ -366,4 +366,23 @@ test("S09 LiteServer temporary HTTP failures retry without treating failures as 
  assert.deepEqual(result,{value:1});
  assert.equal(calls,2);assert.equal(waits,1);
  await assert.rejects(fetchMainnetLiteJson("/v2/liteserver/test",async()=>({ok:false,status:403}),async()=>{throw Error("must not retry");}),/HTTP 403/);
+});
+
+test("Ads opt-in bounded native proof fallback keeps exact target and rejects invalid proof",()=>{
+ const target="(-1,8000000000000000,46894136):"+"a".repeat(64)+":"+"b".repeat(64);
+ const good="valid complete proof chain: last block is "+target;
+ const seen=[];
+ const policy={serverIndex:0,serverCount:4,maxServerAttempts:3,target};
+ assert.equal(runBoundedMainnetProof({...policy,prove:index=>{seen.push(index);if(index===0)throw Object.assign(Error("command failed"),{stderr:"Error : 602 : state already gc'd"});return good}}),1);
+ assert.deepEqual(seen,[0,1]);
+ seen.length=0;
+ assert.throws(()=>runBoundedMainnetProof({...policy,prove:index=>{seen.push(index);throw Object.assign(Error("command failed"),{stderr:"Error : 602 : state already gc'd; invalid proof"})}}),/command failed/);
+ assert.deepEqual(seen,[0]);
+ seen.length=0;
+ assert.throws(()=>runBoundedMainnetProof({...policy,prove:index=>{seen.push(index);return good.replace("46894136","46894137")}}),/Exact complete proof required/);
+ assert.deepEqual(seen,[0]);
+ seen.length=0;
+ assert.throws(()=>runBoundedMainnetProof({...policy,prove:index=>{seen.push(index);throw Object.assign(Error("timeout"),{code:"ETIMEDOUT"})}}),/timeout/);
+ assert.deepEqual(seen,[0,1,2]);
+ assert.throws(()=>runBoundedMainnetProof({...policy,maxServerAttempts:5,prove:()=>good}),/Invalid bounded/);
 });

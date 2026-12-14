@@ -80,3 +80,9 @@ test("recipient anchor failures are classified without credit, heartbeat or sens
   assert.ok(!JSON.stringify(diagnostics).includes(secret));
  }
 });
+
+test("Ads requests isolated native execution and bounded fallback without weakening proof",async()=>{
+ let observed;
+ await assert.rejects(verifyAdsDeposit({order,transactionHash:hash,binary:"/lite",config:"/config",readerFactory:options=>{observed=options;return {byHash:async()=>{throw Error("unavailable")}}}}),/recipient anchor/);
+ assert.equal(observed.privateExtraction,true);assert.equal(observed.maxServerAttempts,3);
+});

@@ -363,7 +363,8 @@ export async function acquireMainnetIndexedRefundEvidence({
 // transaction/account/shard path independently before exposing its Cell.
 export function createMainnetFinalityTraceReader({
  binary,config,fetcher=fetch,historicalFetcher=fetchMainnetHistoricalTransactionSnapshot,
- apiKey=process.env.TONCENTER_MAINNET_API_KEY??process.env.TONCENTER_API_KEY
+ apiKey=process.env.TONCENTER_MAINNET_API_KEY??process.env.TONCENTER_API_KEY,
+ maxServerAttempts=1,privateExtraction=false
 }={}){
  if(typeof binary!=="string"||typeof config!=="string"||
     typeof fetcher!=="function"||typeof historicalFetcher!=="function")
@@ -422,7 +423,7 @@ export function createMainnetFinalityTraceReader({
   }
   const bytes=snapshots.get(snapshotKey);
   const checked=verifyMainnetAnchoredTransaction({binary,config,masterchainBlock,shardBlock,
-   account,transactionHash,transactionLt,...bytes});
+   account,transactionHash,transactionLt,...bytes,maxServerAttempts,privateExtraction});
   if(checked.exactTransactionIncluded!==true||checked.masterchainProofVerified!==true||
      checked.exactShardDescriptorVerified!==true||checked.networkGlobalId!==-239)
    throw Error("Unverified Mainnet order transaction");
