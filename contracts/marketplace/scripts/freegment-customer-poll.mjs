@@ -143,6 +143,39 @@ function diskStore(dir){
  async save(s){const temp=path+".tmp";await writeFile(temp,JSON.stringify(s),{mode:0o600});await rename(temp,path)}
  };
 }
+
+export function rewardSnapshotPayload(v){
+ const nano=n=>{if(typeof n!=="string"||!/^\d{1,40}$/.test(n))throw Error("Invalid reward amount");const x=BigInt(n),f=(x%1000000000n).toString().padStart(9,"0").replace(/0+$/,"");return (x/1000000000n).toString()+(f?"."+f:"")+" TON"};
+ if(!v||!v.progress||typeof v.withdrawal_enabled!=="boolean"||typeof v.ton_frozen!=="boolean"||!Number.isSafeInteger(v.daily_limit)||v.daily_limit<1||!Array.isArray(v.credits)||!Array.isArray(v.withdrawals))throw Error("Invalid reward snapshot");
+ const p=v.progress;
+ const lines=["Freegment · My Rewards / 我的奖励",
+ "Available TON / 可申请 TON："+nano(v.available_nano),
+ "Locked / 提现锁定："+nano(v.locked_nano),
+ "Lifetime Ads credit / 累计已入账广告金："+nano(v.ads_credited_nano),
+ "Pending TON / 待审核 TON："+nano(p.pending_ton_nano),
+ "Pending Ads / 待审核广告金："+nano(p.pending_ads_nano),
+ "Approved TON awaiting credit / 已审核待入账 TON："+nano(p.unposted_ton_nano),
+ "Approved Ads awaiting credit / 已审核待入账广告金："+nano(p.unposted_ads_nano),
+ "Withdrawal range / 提现范围："+nano(v.min_nano)+" – "+nano(v.max_nano),
+ "Daily limit / 每日次数："+v.daily_limit,
+ "Ads credits cannot be withdrawn. / 广告金不可提现。"];
+ const states={requested:"Awaiting review / 待审核",approved:"Approved, not paid / 已审核，尚未付款",paid:"Payment verified / 到账已核验",rejected:"Rejected, unlocked / 已拒绝，已解锁"};
+ const date=s=>{const t=Date.parse(s);if(!Number.isFinite(t))throw Error("Invalid reward date");return new Date(t).toISOString().slice(0,10)};
+ lines.push("Recent credits / 最近入账");
+ if(!v.credits.length)lines.push("None / 暂无");
+ for(const c of v.credits.slice(0,5)){if(!["ton","ads_credit"].includes(c.kind))throw Error("Invalid credit");lines.push((c.kind==="ton"?"TON":"Ads")+" · "+nano(c.amount_nano)+" · "+date(c.credited_at)+(c.reversed_nano&&c.reversed_nano!=="0"?" · Reversed / 已撤销 "+nano(c.reversed_nano):""))}
+ lines.push("Recent withdrawals / 最近提现");
+ if(!v.withdrawals.length)lines.push("None / 暂无");
+ for(const w of v.withdrawals.slice(0,5)){if(!Object.hasOwn(states,w.state))throw Error("Invalid withdrawal state");lines.push(nano(w.amount_nano)+" · "+states[w.state]+" · "+date(w.created_at))}
+ const eligible=v.withdrawal_enabled&&!v.ton_frozen&&BigInt(v.available_nano)>=BigInt(v.min_nano)&&BigInt(v.locked_nano)===0n;
+ if(v.ton_frozen)lines.push("Withdrawals frozen / 提现已冻结");
+ else if(!v.withdrawal_enabled)lines.push("Withdrawals disabled / 提现尚未开放");
+ else if(BigInt(v.available_nano)<BigInt(v.min_nano))lines.push("Continue promoting to reach the minimum. / 继续推广，达到最低提现金额后即可申请。");
+ else if(BigInt(v.locked_nano)>0n)lines.push("Existing withdrawal under review / 已有提现待处理");
+ lines.push("For full records and current eligibility, use the website. / 完整记录与实际申请资格以网站核验为准。");
+ return {text:lines.join("\n"),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:eligible?"Withdraw TON / 申请提现":"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}],[{text:"Invite & Earn / 邀请推广",url:"https://freegment.com/invite"}]]}};
+}
+
 export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Date.now){
  if(env.V4_OPS_CUSTOMER_POLL_ENABLED!=="true")return {customer_poll:false};
  const token=env.V4_OPS_CUSTOMER_BOT_TOKEN,url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
@@ -212,7 +245,15 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
      if(await rpc("v4_growth_bot_consent",{p_id:id,p_enabled:enabled})!==enabled)throw Error("Consent not confirmed");
      response=enabled?"Reward notification preference saved. Future eligible events may be sent when enabled. / 已保存奖励通知授权，通知服务启用后可接收符合条件的新事件。":"Reward notifications disabled. / 奖励通知已关闭。";
     }
-    const result=await tg("sendMessage",{chat_id:id,text:response,link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}]]}});
+    let payload={text:response,link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}]]}};
+    if(command==="rewards"&&env.V4_OPS_CUSTOMER_REWARD_READ_ENABLED==="true"){
+     try{
+      const snapshot=await rpc("v4_growth_bot_my_rewards",{p_id:id});
+      if(snapshot)payload=rewardSnapshotPayload(snapshot);
+      else payload.text+="\nTo view amounts here, authorize 15-minute Bot read access on My Rewards. / 如需在 Bot 查看金额，请在我的奖励页面授权15分钟只读查询。";
+     }catch{payload.text+="\nReward details unavailable; use the verified website. / 奖励详情暂不可用，请在已验证身份的网站查看。";}
+    }
+    const result=await tg("sendMessage",{chat_id:id,...payload});
     handled++;if(result.status===200&&result.data?.ok===true&&isId(result.data.result?.message_id))sent++;
    }catch{}
    continue;

@@ -159,6 +159,43 @@ SET LOCAL ROLE authenticated;
 DO $test$ BEGIN
  IF public.v4_growth_my_rewards()->>'available_nano'<>'20000000000' THEN RAISE EXCEPTION 'wrong TON credit';END IF;
 END $test$;
+RESET ROLE;
+-- Explicit Bot read grant: same website read model, separate from push consent.
+SAVEPOINT ci_bot_read;
+DO $test$ BEGIN
+ IF has_function_privilege('authenticated','public.v4_growth_bot_my_rewards(text)','EXECUTE') OR has_function_privilege('anon','public.v4_growth_bot_read_access(boolean)','EXECUTE') OR has_function_privilege('service_role','v4_ops_private.growth_rewards_for(text,text)','EXECUTE') THEN RAISE EXCEPTION 'unsafe reward read grants';END IF;
+END $test$;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN IF public.v4_growth_bot_my_rewards('90102') IS NOT NULL THEN RAISE EXCEPTION 'ungranted read';END IF;END $test$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('ci.bot_site_rewards',public.v4_growth_my_rewards()::text,true);
+SELECT public.v4_growth_bot_read_access(true);
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_growth_bot_my_rewards('90102') IS DISTINCT FROM current_setting('ci.bot_site_rewards')::jsonb OR public.v4_growth_bot_my_rewards('90103') IS NOT NULL THEN RAISE EXCEPTION 'wrong read identity or data mismatch';END IF;
+END $test$;
+RESET ROLE;
+UPDATE public.v4_telegram_identities SET telegram_id='90199' WHERE actor='b0000000-0000-0000-0000-000000000022';
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN IF public.v4_growth_bot_my_rewards('90102') IS NOT NULL THEN RAISE EXCEPTION 'stale Telegram binding';END IF;END $test$;
+RESET ROLE;
+UPDATE public.v4_telegram_identities SET telegram_id='90102' WHERE actor='b0000000-0000-0000-0000-000000000022';
+UPDATE v4_ops_private.growth_bot_read_grants SET expires_at=clock_timestamp()-interval '1 second' WHERE telegram_id='90102';
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN IF public.v4_growth_bot_my_rewards('90102') IS NOT NULL THEN RAISE EXCEPTION 'expired read grant';END IF;END $test$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT public.v4_growth_bot_read_access(true);
+SELECT public.v4_growth_bot_read_access(false);
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN IF public.v4_growth_bot_my_rewards('90102') IS NOT NULL THEN RAISE EXCEPTION 'revoked read grant';END IF;END $test$;
+RESET ROLE;
+ROLLBACK TO SAVEPOINT ci_bot_read;
+RELEASE SAVEPOINT ci_bot_read;
+SET LOCAL ROLE authenticated;
 SELECT set_config('ci.withdrawal',public.v4_growth_request_withdrawal('d0000000-0000-0000-0000-000000000022',10000000000)::text,true);
 DO $test$ BEGIN
  IF public.v4_growth_request_withdrawal('d0000000-0000-0000-0000-000000000022',10000000000)::text<>current_setting('ci.withdrawal') THEN RAISE EXCEPTION 'withdraw replay';END IF;

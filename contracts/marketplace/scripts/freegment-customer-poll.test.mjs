@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeLookup,lookupReply,liveLookupReply,runCustomerPoll,portfolioPage,giftLink} from "./freegment-customer-poll.mjs";
+import {normalizeLookup,lookupReply,liveLookupReply,runCustomerPoll,portfolioPage,giftLink,rewardSnapshotPayload} from "./freegment-customer-poll.mjs";
 const env={V4_OPS_CUSTOMER_POLL_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_CUSTOMER_BOT_TOKEN:"1:"+"a".repeat(24)};
 const clock=()=>1800000000000;
 const update=(text,id=10001)=>({update_id:123,message:{date:clock()/1000,text,chat:{type:"private",id},from:{id,is_bot:false}}});
@@ -14,6 +14,7 @@ const fixture=(options={})=>{
   if(method==="getUpdates")return options.conflict?{status:409,json:async()=>({ok:false})}:api(options.updates??[update("/start")]);
   if(method==="v4_ops_customer_poll_context")return rpc(body.p_id==="10001"?{welcome_en:"Welcome to Freegment",welcome_zh:"欢迎使用 Freegment"}:null);
   if(method==="v4_growth_bot_consent")return rpc(body.p_enabled);
+  if(method==="v4_growth_bot_my_rewards")return rpc(options.rewardSnapshot??null);
   if(method==="sendMessage"){assert.ok(saved.some(s=>s.offset===124));return api({message_id:42})}
   throw Error("Unexpected method");
  };
@@ -123,4 +124,14 @@ test("opt-in reward commands work in customer private chat without root privileg
  }
  const u=update("/rewardson",10002);u.message.chat.type="group";const f=fixture({updates:[u]});assert.equal((await runCustomerPoll(active,f.fetcher,f.store,clock)).sent,0);assert.ok(!f.calls.some(x=>x.method==="v4_growth_bot_consent"));
  const g=fixture({updates:[update("/rewardson",10002)]});assert.equal((await runCustomerPoll(env,g.fetcher,g.store,clock)).sent,0);assert.ok(!g.calls.some(x=>x.method==="v4_growth_bot_consent"));
+});
+
+test("reward snapshot uses integer amounts and never exposes private identifiers",async()=>{
+ const v={available_nano:"10000000000",locked_nano:"0",ads_credited_nano:"10000000",min_nano:"10000000000",max_nano:"100000000000",daily_limit:1,withdrawal_enabled:true,ton_frozen:false,progress:{pending_ton_nano:"1",pending_ads_nano:"0",unposted_ton_nano:"0",unposted_ads_nano:"0"},credits:[{kind:"ads_credit",amount_nano:"10000000",credited_at:"2026-12-14T08:35:02Z",claim_id:"private-id",reversed_nano:"0"}],withdrawals:[{amount_nano:"10000000000",state:"approved",created_at:"2026-12-14T08:35:02Z"}]};
+ const r=rewardSnapshotPayload(v);assert.ok(r.text.includes("0.01 TON")&&r.text.includes("0.000000001 TON")&&r.text.includes("尚未付款"));assert.ok(!r.text.includes("private-id"));assert.ok(r.reply_markup.inline_keyboard[0][0].text.includes("Withdraw TON"));
+ assert.ok(!rewardSnapshotPayload({...v,withdrawal_enabled:false}).reply_markup.inline_keyboard[0][0].text.includes("Withdraw TON"));assert.ok(!rewardSnapshotPayload({...v,ton_frozen:true}).reply_markup.inline_keyboard[0][0].text.includes("Withdraw TON"));assert.ok(!rewardSnapshotPayload({...v,locked_nano:"1"}).reply_markup.inline_keyboard[0][0].text.includes("Withdraw TON"));
+ assert.throws(()=>rewardSnapshotPayload({...v,available_nano:0.1}));
+ const active={...env,V4_OPS_CUSTOMER_REWARD_COMMANDS_ENABLED:"true",V4_OPS_CUSTOMER_REWARD_READ_ENABLED:"true"};
+ const f=fixture({updates:[update("/rewards",10002)],rewardSnapshot:v});assert.equal((await runCustomerPoll(active,f.fetcher,f.store,clock)).sent,1);assert.deepEqual(f.calls.find(x=>x.method==="v4_growth_bot_my_rewards").body,{p_id:"10002"});assert.ok(f.calls.find(x=>x.method==="sendMessage").body.text.includes("0.01 TON"));
+ const g=fixture({updates:[update("/rewards",10002)]});await runCustomerPoll(active,g.fetcher,g.store,clock);assert.ok(g.calls.find(x=>x.method==="sendMessage").body.text.includes("15-minute Bot read access"));assert.ok(!g.calls.find(x=>x.method==="sendMessage").body.text.includes("0.01 TON"));
 });

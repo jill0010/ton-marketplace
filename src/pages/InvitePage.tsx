@@ -19,8 +19,9 @@ export function InvitePage(){
  const [telegram,setTelegram]=useState(false),[result,setResult]=useState<Referral|null>(null),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
  const generation=useRef(0),rewardRead=useRef(0),locked=useRef(false),withdrawRequest=useRef<{amount:string;id:string}|null>(null);
  const [rewards,setRewards]=useState<Rewards|null>(null),[withdrawAmount,setWithdrawAmount]=useState("");
+ const [botAccessNotice,setBotAccessNotice]=useState("");
  useEffect(()=>{
-  let alive=true;const refresh=()=>{const g=++generation.current;setResult(null);setRewards(null);setWithdrawAmount("");withdrawRequest.current=null;setTelegram(false);void readExistingTelegramIdentity().then(async v=>{
+  let alive=true;const refresh=()=>{const g=++generation.current;setResult(null);setRewards(null);setBotAccessNotice("");setWithdrawAmount("");withdrawRequest.current=null;setTelegram(false);void readExistingTelegramIdentity().then(async v=>{
    if(!alive||g!==generation.current)return;
    setTelegram(!!v);
    if(!v||!w.isWalletVerified||!w.walletAddress)return;
@@ -66,6 +67,17 @@ export function InvitePage(){
    if(g===generation.current&&read===rewardRead.current)setRewards(data as Rewards);
   }catch{if(g===generation.current){setRewards(null);setNotice(t("Unable to update rewards. Verify your identity and amount, then refresh.","奖励查询或申请未能确认。请核对身份及金额后刷新。"))}}finally{locked.current=false;setBusy(false)}
  }
+ async function botReadAccess(enabled:boolean){
+  if(locked.current||!w.isWalletVerified||!telegram)return;
+  if(enabled&&!window.confirm(t("Allow your verified Telegram account to display reward amounts and recent records in the Bot for up to 15 minutes? Messages already sent cannot be recalled.","允许已验证的 Telegram 账号在 Bot 私聊中查看奖励金额和近期记录，最长15分钟？已发送的消息无法通过取消授权撤回。")))return;
+  locked.current=true;setBusy(true);setBotAccessNotice("");const g=generation.current;
+  try{
+   const {data,error}=await anonymousSupabase.rpc("v4_growth_bot_read_access",{p_enabled:enabled});
+   if(error||data?.enabled!==enabled)throw Error("BOT_ACCESS_UNCONFIRMED");
+   if(g!==generation.current)return;
+   setBotAccessNotice(enabled?t("Read access granted until ","只读授权有效至 ")+new Date(data.expires_at).toLocaleString()+t(". Open @FgmtBot and send /rewards.","。打开 @FgmtBot 发送 /rewards。"):t("Bot read access revoked. Previously sent messages remain.","Bot 只读授权已取消，已发送消息仍保留。"));
+  }catch{if(g===generation.current)setBotAccessNotice(t("Unable to confirm access change. Please retry.","未能确认授权变更，请重试。"))}finally{locked.current=false;setBusy(false)}
+ }
  async function copy(value:string){try{await navigator.clipboard.writeText(value);setNotice(t("Copied.","已复制。"))}catch{setNotice(t("Copy manually.","请手动复制。"))}}
  return <section className="mx-auto max-w-3xl space-y-4">
   <h1 className="text-2xl font-semibold">{t("Invite & Earn","邀请推广")}</h1>
@@ -81,6 +93,7 @@ export function InvitePage(){
   <section id="rewards" className="rounded-xl border border-white/10 p-4 space-y-3">
    <h2 className="text-xl font-semibold">{t("My Rewards","我的奖励")}</h2>
    <p className="text-sm text-zinc-400"><a className="text-sky-300" href="https://t.me/FgmtBot" target="_blank" rel="noopener noreferrer">@FgmtBot</a> · {t("Reward notification preferences: /rewardson or /rewardsoff in private chat when available.","奖励通知设置（服务开放后）：在 Bot 私聊发送 /rewardson 或 /rewardsoff。")}</p>
+   {w.isWalletVerified&&telegram&&<div className="space-y-2"><p className="text-sm text-zinc-400">{t("Bot reward details require separate temporary read access. No withdrawal or payment permission is granted.","Bot 查询奖励详情需单独临时授权，不授予提现或付款权限。")}</p><div className="flex flex-wrap gap-2"><button className={btn} disabled={busy} onClick={()=>void botReadAccess(true)}>{t("Allow Bot read access (15 min)","授权 Bot 只读查询（15分钟）")}</button><button className={btn} disabled={busy} onClick={()=>void botReadAccess(false)}>{t("Revoke Bot read access","取消 Bot 查询授权")}</button></div>{botAccessNotice&&<p role="status" className="text-sm">{botAccessNotice}</p>}</div>}
    <button className={btn} disabled={busy||!telegram||!w.isWalletVerified} onClick={()=>void loadRewards()}>{t("Refresh rewards","刷新奖励")}</button>
    {rewards&&w.isWalletVerified&&telegram&&<>
     <div className="grid gap-2 sm:grid-cols-3">{[[t("Available TON rewards","可申请 TON 奖励"),rewards.available_nano],[t("Locked for review","提现锁定"),rewards.locked_nano],[t("Lifetime Ads rewards credited","累计已入账广告金"),rewards.ads_credited_nano]].map(([label,n])=><div key={label} className="rounded-lg bg-white/5 p-3"><p className="text-sm text-zinc-400">{label}</p><p className="text-xl">{formatNano(n)} TON</p></div>)}</div>
