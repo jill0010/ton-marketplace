@@ -72,3 +72,6 @@ Prior automatic discovery CI accepted: Contracts 49155417938, Frontend Build 491
 
 ## Reward source tracking candidate
 Allocate existing gift consumption to new Growth grants FIFO within the existing gift category. Preserve paid/coupon priority. Reverse only unspent promotional gift; fixed compensation remains ordinary gift, not restored Growth entitlement. TON reversal blocked while any withdrawal is locked. No payout execution. Already credited budget not recycled. Production release remains disabled pending CI and live controlled acceptance.
+
+## Growth payout candidate
+Manual signing from a separately funded dedicated TON wallet; immutable per-withdrawal payment intent and memo. Root MFA prepares only; service-role plus separate proof token is restricted to the independent verifier. The verifier reuses the anchored Mainnet Lite Client reader, requires both original matching message cells, sender/recipient/amount/memo/time, then records unique receipt and paid state. Pending/ambiguous evidence stays locked; do not resend. No signing or broadcast code. Treasury ownership, source independence, actual funding, verifier deployment and real payout acceptance remain unverified. New policy defaults off; global emergency pause also closes preparation, but verified previously sent payments may be reconciled. CI uses fixtures, not live proof or live payments.

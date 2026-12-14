@@ -217,7 +217,9 @@ jobs:
           CREATE TABLE public.ads_ledger(request_id uuid PRIMARY KEY,wallet_raw text,kind text CHECK(kind IN ('gift','coupon','verified_deposit','transfer_in','transfer_out','cpc','fixed','reversal')),amount_nano bigint,actor uuid,id uuid NOT NULL DEFAULT gen_random_uuid(),reason text,created_at timestamptz DEFAULT now());
           SQL
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-reversals.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-payout.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-rewards.test.sql
+          node --test contracts/marketplace/scripts/v4-growth-payout-observer.test.mjs
           node scripts/prepare-v4-growth-install.mjs > /tmp/v4-growth-install.sql
           test -s /tmp/v4-growth-install.sql
           node --test contracts/marketplace/scripts/freegment-customer-poll.test.mjs

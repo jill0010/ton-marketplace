@@ -1,7 +1,7 @@
 // Render an atomic upgrade of the existing Admin Center. No network or deployment.
 import {readFileSync} from "node:fs";
 const root=new URL("../supabase/operations/",import.meta.url);
-const files=["v4-admin-center-growth.sql","v4-admin-center-growth-rewards.sql","v4-admin-center-growth-credit.sql","v4-admin-center-growth-notices.sql","v4-admin-center-growth-reversals.sql"];
+const files=["v4-admin-center-growth.sql","v4-admin-center-growth-rewards.sql","v4-admin-center-growth-credit.sql","v4-admin-center-growth-notices.sql","v4-admin-center-growth-reversals.sql","v4-admin-center-growth-payout.sql"];
 const parts=files.map(file=>{
  const sql=readFileSync(new URL(file,root),"utf8").trim();
  if(!sql.startsWith("BEGIN;")||!sql.endsWith("COMMIT;"))throw Error("Unexpected transaction wrapper: "+file);
@@ -12,7 +12,7 @@ const parts=files.map(file=>{
 const guard=`DO $install$
 DECLARE t text;
 BEGIN
- FOREACH t IN ARRAY ARRAY['growth_policy','growth_campaigns','growth_referrers','growth_attributions','growth_reward_claims','growth_reward_audit','growth_credit_policy','growth_credits','growth_withdrawals','growth_withdrawal_audit','growth_ton_freezes','growth_notice_policy','growth_ads_spends','growth_reversals'] LOOP
+ FOREACH t IN ARRAY ARRAY['growth_policy','growth_campaigns','growth_referrers','growth_attributions','growth_reward_claims','growth_reward_audit','growth_credit_policy','growth_credits','growth_withdrawals','growth_withdrawal_audit','growth_ton_freezes','growth_notice_policy','growth_ads_spends','growth_reversals','growth_payout_policy','growth_payouts'] LOOP
   IF to_regclass('v4_ops_private.'||t) IS NOT NULL THEN RAISE EXCEPTION 'GROWTH_ALREADY_OR_PARTIALLY_INSTALLED: %',t;END IF;
  END LOOP;
  IF to_regclass('v4_ops_private.customer_bot_outbox') IS NULL OR to_regclass('v4_ops_private.attention_sources') IS NULL
@@ -30,6 +30,8 @@ const verify=`DO $verify$ BEGIN
  IF (SELECT capture_enabled FROM v4_ops_private.growth_policy WHERE singleton)
  OR EXISTS(SELECT 1 FROM v4_ops_private.growth_credit_policy WHERE ads_enabled OR ton_enabled OR withdrawal_enabled OR discovery_enabled)
  OR EXISTS(SELECT 1 FROM v4_ops_private.growth_notice_policy WHERE enabled)
+ OR EXISTS(SELECT 1 FROM v4_ops_private.growth_payout_policy WHERE enabled OR source_wallet IS NOT NULL OR verifier_hash IS NOT NULL)
+ OR EXISTS(SELECT 1 FROM v4_ops_private.growth_payouts)
  OR EXISTS(SELECT 1 FROM v4_ops_private.growth_credits)
  OR EXISTS(SELECT 1 FROM v4_ops_private.growth_withdrawals)
  OR has_function_privilege('authenticated','public.v4_growth_discovery_tick()','EXECUTE')

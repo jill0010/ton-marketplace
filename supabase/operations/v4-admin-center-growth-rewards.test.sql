@@ -292,4 +292,47 @@ DO $test$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.ads_ledger WHERE kind='growth_debit' AND amount_nano=60) THEN RAISE EXCEPTION 'distinct debit missing';END IF;
  IF (SELECT count(*) FROM v4_ops_private.growth_reversals)<>2 THEN RAISE EXCEPTION 'duplicate reversal';END IF;
 END $test$;
+-- Test-only new earned credit; the chain proof worker itself is tested separately.
+-- Neither fixture nor prepared payout is a real transfer.
+INSERT INTO v4_ops_private.growth_campaigns(title,event_kind,reward_kind,beneficiary,reward_nano,budget_nano,per_customer_limit,starts_at,ends_at,review_days,attribution_days,state,activated_at)
+VALUES('CI payout','ads_first_deposit','ton','inviter',20000000000,20000000000,10,now()-interval '4 hours',now()+interval '1 hour',0,30,'active',now()-interval '4 hours');
+SELECT set_config('ci.payout_campaign',(SELECT id::text FROM v4_ops_private.growth_campaigns WHERE title='CI payout'),true);
+UPDATE v4_ops_private.growth_credit_policy SET ton_enabled=true,withdrawal_enabled=true,daily_limit=2 WHERE singleton;
+SET LOCAL ROLE authenticated;
+SELECT set_config('ci.payout_claim',public.v4_ops_growth_reserve(current_setting('ci.payout_campaign')::uuid,'d0000000-0000-0000-0000-000000000002','CI payout eligible')::text,true);
+SELECT public.v4_ops_growth_review(current_setting('ci.payout_claim')::uuid,1,true,'CI payout review');
+RESET ROLE;
+SET CONSTRAINTS ALL IMMEDIATE;
+SELECT set_config('request.jwt.claims','{"sub":"b0000000-0000-0000-0000-000000000022","session_id":"a0000000-0000-0000-0000-000000000022","aal":"aal1","is_anonymous":true}',true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('ci.payout_withdrawal',public.v4_growth_request_withdrawal(gen_random_uuid(),10000000000)::text,true);
+RESET ROLE;
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":false}',true);
+SET LOCAL ROLE authenticated;
+SELECT public.v4_ops_growth_withdrawal_review(current_setting('ci.payout_withdrawal')::uuid,1,true,'CI approve payout');
+DO $test$ BEGIN
+ IF public.v4_ops_growth_payout_snapshot()->'policy'->>'enabled'<>'false' THEN RAISE EXCEPTION 'payout enabled by default';END IF;
+ BEGIN PERFORM public.v4_ops_growth_payout_prepare(current_setting('ci.payout_withdrawal')::uuid,2,'CI disabled payout');RAISE EXCEPTION 'disabled payout allowed';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'GROWTH_PAYOUT_NOT_READY' THEN RAISE;END IF;END;
+ IF has_function_privilege('authenticated','public.v4_growth_payout_finalize(uuid,text,text,text,bigint,text,text,text,bigint,bigint,bigint)','EXECUTE') THEN RAISE EXCEPTION 'browser finalization allowed';END IF;
+END $test$;
+SELECT public.v4_ops_growth_payout_config(0,'0:'||repeat('9',64),encode(sha256(convert_to(repeat('x',64),'UTF8')),'hex'),true,'CI dedicated treasury');
+SELECT public.v4_ops_growth_payout_prepare(current_setting('ci.payout_withdrawal')::uuid,2,'CI prepare one payout');
+DO $test$ BEGIN
+ BEGIN PERFORM public.v4_ops_growth_payout_prepare(current_setting('ci.payout_withdrawal')::uuid,3,'CI duplicate payout');RAISE EXCEPTION 'duplicate payout allowed';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'GROWTH_PAYOUT_ALREADY_PREPARED' THEN RAISE;END IF;END;
+END $test$;
+SELECT public.v4_ops_growth_payout_config(1,NULL,NULL,false,'CI pause issuance');
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE id uuid:=current_setting('ci.payout_withdrawal')::uuid; ts bigint:=floor(extract(epoch FROM clock_timestamp())); BEGIN
+ BEGIN PERFORM public.v4_growth_payout_intent(id,repeat('z',64));RAISE EXCEPTION 'invalid verifier accepted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+ IF public.v4_growth_payout_intent(id,repeat('x',64))->>'memo'<>'v4-growth-payout:'||id::text THEN RAISE EXCEPTION 'payout memo mismatch';END IF;
+ BEGIN PERFORM public.v4_growth_payout_finalize(id,repeat('x',64),'0:'||repeat('9',64),'0:'||repeat('2',64),1,repeat('a',64),repeat('b',64),repeat('c',64),1,2,ts);RAISE EXCEPTION 'wrong amount accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'GROWTH_PAYOUT_PROOF_MISMATCH' THEN RAISE;END IF;END;
+ IF NOT public.v4_growth_payout_finalize(id,repeat('x',64),'0:'||repeat('9',64),'0:'||repeat('2',64),10000000000,repeat('a',64),repeat('b',64),repeat('c',64),1,2,ts) THEN RAISE EXCEPTION 'finalization failed';END IF;
+ IF NOT public.v4_growth_payout_finalize(id,repeat('x',64),'0:'||repeat('9',64),'0:'||repeat('2',64),10000000000,repeat('a',64),repeat('b',64),repeat('c',64),1,2,ts) THEN RAISE EXCEPTION 'finalization replay failed';END IF;
+END $test$;
+RESET ROLE;
+DO $test$ BEGIN
+ IF (SELECT state FROM v4_ops_private.growth_withdrawals WHERE id=current_setting('ci.payout_withdrawal')::uuid)<>'paid' OR v4_ops_private.growth_ton_available('0:'||repeat('2',64),'90102')<>10000000000 THEN RAISE EXCEPTION 'paid liability incorrectly unlocked';END IF;
+ IF (SELECT count(*) FROM v4_ops_private.growth_payouts)<>1 OR NOT EXISTS(SELECT 1 FROM v4_ops_private.growth_notice_events WHERE event_key='withdrawal:'||current_setting('ci.payout_withdrawal')||':4' AND body_en LIKE 'Withdrawal payment verified%') THEN RAISE EXCEPTION 'payout receipt or notice missing';END IF;
+END $test$;
 ROLLBACK;
