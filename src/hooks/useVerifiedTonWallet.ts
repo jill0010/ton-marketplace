@@ -34,7 +34,7 @@ function useVerifiedTonWalletState(admin = false) {
 
   // TON logout never signs out the shared Supabase actor or Telegram identity.
   // Invalidate all in-flight wallet-only requests before awaiting the bridge.
-  function clearWalletState(preserveConnect = false) {
+  function clearWalletState(preserveConnect = false, clearConnectParameters = true) {
     walletSessionRef.current += 1;
     restoreRequestRef.current += 1;
     if (!preserveConnect) {
@@ -49,7 +49,7 @@ function useVerifiedTonWalletState(admin = false) {
     setVerifying(false);
     setRestoring(false);
     setProofMessage("");
-    tonConnectUI.setConnectRequestParameters(null);
+    if (clearConnectParameters) tonConnectUI.setConnectRequestParameters(null);
   }
 
   async function disconnectWallet() {
@@ -217,7 +217,10 @@ function useVerifiedTonWalletState(admin = false) {
         if (!active) return;
 
         if (!wallet) {
-          clearWalletState(reconnectingRef.current && !disconnectingRef.current);
+          // This listener also exists on administrator login pages. An idle
+          // marketplace listener must not erase another flow's TON Proof nonce.
+          const ownsRequest = pendingProofRef.current || connectingRef.current || reconnectingRef.current || disconnectingRef.current;
+          clearWalletState(reconnectingRef.current && !disconnectingRef.current, ownsRequest);
           return;
         }
 
