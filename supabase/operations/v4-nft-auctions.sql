@@ -72,7 +72,7 @@ create index v4_auction_rank_idx on public.v4_nft_auctions(network_global_id,ran
 create table public.v4_auction_business_settings(
  id integer primary key check(id=1),revision integer not null default 0,
  fee_bps integer not null default 0 check(fee_bps between 0 and 500),
- step_bps integer not null default 500 check(step_bps between 1 and 10000),
+ step_bps integer not null default 500 check(step_bps between 100 and 500),
  minimum_step_nano text not null default '10000000' check(minimum_step_nano ~ '^[1-9][0-9]{0,18}$'
  and minimum_step_nano::numeric<=1000000000000000000),
  duration_seconds integer not null default 604800 check(duration_seconds between 3600 and 2592000),

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import {VerifiedTonWalletProvider} from "../hooks/useVerifiedTonWallet"
 import { Outlet, useNavigate, useLocation, Link } from "react-router-dom"
 import { AdminShell, adminNavigation, navActive } from "./AdminShell"
+import {AdminWalletToolbar} from "./AdminWalletToolbar"
 import { supabase } from "../lib/supabase"
 import {adminSessionRejected,retryAdminRead} from "../lib/admin-session-recovery"
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78"
@@ -42,5 +43,5 @@ export function AdminRoute() {
  const groups=adminNavigation(true,[],true)
  const title=groups.flatMap(g=>g.items).find(i=>navActive(i.to,location.pathname,location.search))?.label??"业务管理"
  if(status!=="allowed")return <div className="grid place-items-center p-6"><section className="max-w-md rounded-lg border border-[#29323D] p-6 space-y-3"><p>{status==="loading"?"正在验证管理员会话…":"暂时无法核验会话，未主动退出登录。"}</p>{status==="unavailable"&&<button className="rounded border border-[#29323D] px-4 py-2" onClick={()=>{setStatus("loading");setAttempt(v=>v+1)}}>重试验证</button>}<Link className="block text-sky-300" to="/admin/tasks">返回运营中心</Link></section></div>
- return <AdminShell groups={groups} title={title} status="现有业务后台 · 各业务保留原身份校验及敏感操作门禁" actions={<button type="button" onClick={()=>void handleLogout()} className="rounded-lg border border-[#29323D] px-3 py-2 text-sm">退出登录</button>}>{logoutError&&<p role="alert" className="p-4 text-sm text-red-300">{logoutError}</p>}<VerifiedTonWalletProvider legacy><Outlet/></VerifiedTonWalletProvider></AdminShell>
+ return <AdminShell groups={groups} title={title} status="现有业务后台 · 各业务保留原身份校验及敏感操作门禁" actions={<><AdminWalletToolbar/><button type="button" onClick={()=>void handleLogout()} className="rounded-lg border border-[#29323D] px-3 py-2 text-sm">退出登录</button></>}>{logoutError&&<p role="alert" className="p-4 text-sm text-red-300">{logoutError}</p>}<VerifiedTonWalletProvider legacy><Outlet/></VerifiedTonWalletProvider></AdminShell>
 }

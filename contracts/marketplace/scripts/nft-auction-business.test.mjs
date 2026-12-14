@@ -9,3 +9,9 @@ test("exact bid math and optional buy now",()=>{
  assert.equal(nextAuctionBid("100","101","1",500),107n);
  assert.equal(nextAuctionBid("100",null,"1",500),100n);
 });
+
+test("percentage bid increments use the current highest price, rounded up, with an absolute floor",()=>{
+ for(const bps of [100,200,300,400,500])assert.equal(nextAuctionBid("1000000000","100000000000","10000000",bps),100000000000n+10000000n*BigInt(bps));
+ assert.equal(nextAuctionBid("1","1001","1",100),1012n);
+ assert.equal(nextAuctionBid("1","1001","100",100),1101n);
+});

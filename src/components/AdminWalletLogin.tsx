@@ -1,4 +1,5 @@
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useRef,useState,type Ref} from "react";
+import {tonConnect} from "./FragmentConnectStyle";
 import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
 import {anonymousSupabase,ensureAnonymousSession,supabase} from "../lib/supabase";
 import {adminWalletLoginError,matchesAdminWalletProof,type AdminWalletAdmission} from "../lib/admin-wallet-admission";
@@ -9,7 +10,7 @@ function readPending():{payload:string;at:number}|null{
 }
 function savePending(p:{payload:string;at:number}|null){try{if(p)sessionStorage.setItem(PENDING_KEY,JSON.stringify(p));else sessionStorage.removeItem(PENDING_KEY)}catch{/* in-memory flow still works */}}
 
-export function AdminWalletLogin({onSuccess}:{onSuccess?:(admission:AdminWalletAdmission)=>void}){
+export function AdminWalletLogin({onSuccess,buttonRef}:{onSuccess?:(admission:AdminWalletAdmission)=>void;buttonRef?:Ref<HTMLButtonElement>}){
  const [ton]=useTonConnectUI(),[stage,setStage]=useState<"idle"|"scan"|"code"|"verify">("idle"),[code,setCode]=useState(""),[error,setError]=useState("");
  const wallet=useTonWallet();
  const [verifySeconds,setVerifySeconds]=useState(0),[verifyStep,setVerifyStep]=useState("");
@@ -111,7 +112,7 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:(admission:AdminWalletA
  return <section className="space-y-3">
   {installed.length>0&&<div className="space-y-2"><p className="text-sm font-medium">浏览器钱包快速登录</p>{installed.map(w=><button key={w.appName} type="button" disabled={stage!=="idle"} className="w-full rounded-lg border border-sky-400/50 px-4 py-3 text-sm" onClick={()=>void scan(w.appName)}>{w.name} · 本地连接</button>)}</div>}
   <label className="block text-sm text-zinc-300">手机钱包连接方式<select className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-2" disabled={stage==="scan"||stage==="verify"||stage==="code"} value={walletChoice} onChange={e=>setWalletChoice(e.target.value)}><option value="">通用钱包选择 / QR</option><option value="tonkeeper">Tonkeeper 专用连接</option><option value="mytonwallet">MyTonWallet 专用连接</option></select></label>
-  <button type="button" disabled={stage==="scan"||stage==="verify"} onClick={()=>void scan()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2589d9] px-4 py-3 text-sm font-semibold text-white hover:bg-[#2079bf] disabled:opacity-50"><svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 5.2h17L12 20.3 3.5 5.2ZM12 5.2v15.1"/></svg>{stage==="scan"?"请在钱包中确认…":stage==="verify"?"正在安全登录…":"Connect TON"}</button>
+  <button ref={buttonRef} type="button" disabled={stage==="scan"||stage==="verify"||stage==="code"} onClick={()=>void scan()} className={tonConnect+" w-full"}><svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 5.2h17L12 20.3 3.5 5.2ZM12 5.2v15.1"/></svg>{stage==="scan"?"请在钱包中确认…":stage==="verify"?"正在安全登录…":"Connect TON"}</button>
   <p className="text-sm text-zinc-400">使用已授权管理员钱包扫码或手机连接，签名仅验证身份，不转账。</p>
   {stage==="code"&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}><label className="block text-sm">现有验证器六位验证码<p className="my-1 text-xs text-zinc-400">请使用 Freegment 对应的验证器条目，在新验证码刚生成时输入，避免临近过期。</p><input className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-3" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></label><button className="w-full rounded-lg bg-white px-4 py-2 text-black disabled:opacity-50" disabled={code.length!==6}>安全登录管理后台</button></form>}
   {stage==="scan"&&<div role="status" className="space-y-2 rounded-lg border border-white/10 p-3 text-sm text-zinc-300"><p>正在等待钱包签名回执。请在手机钱包点击连接并确认身份签名，扫码本身不会完成登录。</p><p className="font-medium">{diagnostic} · {elapsed} 秒</p><p>浏览器钱包状态：{wallet?"已连接":"未连接"}</p>{elapsed>=15&&<p>钱包通信较慢。可取消后选择对应钱包专用连接，或使用上方已安装的浏览器钱包。超过90秒本次挑战不再接受。</p>}<button type="button" className="underline" onClick={()=>{ton.closeModal();ton.closeSingleWalletModal();reset()}}>取消并重新扫码</button></div>}
