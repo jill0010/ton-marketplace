@@ -22,3 +22,6 @@ Deno.test("only fixed post-proof MFA rejection receives specific help",()=>{
   assert(!msg.includes("钱包身份验证已通过")&&!msg.includes("private provider error"),"unexpected disclosure");
  }
 });
+
+import {adminSessionRejected,adminReadTransient,retryAdminRead} from "../src/lib/admin-session-recovery.ts";
+Deno.test("read network failures do not imply logout; auth denials are not retried",async()=>{assert(adminSessionRejected({message:"ADMIN_FAST_SESSION_EXPIRED"}),"expiry ignored");assert(adminSessionRejected({status:403}),"forbidden ignored");assert(!adminSessionRejected({name:"FunctionsFetchError",message:"Failed to send a request to the Edge Function"}),"transport treated as logout");assert(adminReadTransient({name:"FunctionsFetchError"}),"transport not retryable");let calls=0;const r=await retryAdminRead(async()=>({error:++calls===1?{name:"FunctionsFetchError"}:null}),async()=>{});assert(calls===2&&!r.error,"bounded recovery failed");calls=0;await retryAdminRead(async()=>{calls++;return {error:{status:403}}},async()=>{});assert(calls===1,"permission denial retried");calls=0;await retryAdminRead(async()=>{calls++;return {error:{status:503}}},async()=>{});assert(calls===2,"retry was unbounded")});

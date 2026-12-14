@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import {Link,useSearchParams} from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { GramTokenMark } from "../components/GramTokenMark";
 import {SALE_DURATION_OPTIONS,saleDurationSeconds} from "../../supabase/functions/_shared/marketplace-v4-sale-terms.ts";
@@ -87,6 +88,7 @@ function parseIdentifier(value: string) {
 }
 
 export function ProductAdminPage() {
+  const [params]=useSearchParams();const batchView=params.get("upload")==="batch";
   const [identifier, setIdentifier] = useState("");
   const [price, setPrice] = useState("");
   const [saleDuration,setSaleDuration]=useState(0);
@@ -427,7 +429,7 @@ export function ProductAdminPage() {
   const telegramLink = resolved?.telegram_url || (resolved?.type === "gift" && identifier.trim().startsWith("http") ? identifier.trim() : null);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="max-w-5xl space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-widest text-zinc-500">TON MARKETPLACE</p>
@@ -436,9 +438,9 @@ export function ProductAdminPage() {
             输入 Telegram 用户名、888 号码、礼物链接或 TON NFT 地址，先读取并核验资料，再登记人工交付商品。
           </p>
         </div>
-        <a href="/admin/manage-products" className="rounded-full border border-green-400/40 px-4 py-2 text-sm font-medium text-green-300 hover:bg-green-400/10">
+        <Link to="/admin/manage-products" className="rounded-full border border-green-400/40 px-4 py-2 text-sm font-medium text-green-300 hover:bg-green-400/10">
           商品管理
-        </a>
+        </Link>
       </header>
 
       <div className="rounded-xl border border-emerald-400/25 bg-emerald-400/[0.06] p-4 text-sm leading-6 text-emerald-100">
@@ -447,7 +449,7 @@ export function ProductAdminPage() {
       </div>
 
 
-      <section className="space-y-4 rounded-2xl border border-sky-400/20 bg-sky-400/[0.04] p-5">
+      <section hidden={!batchView} className="space-y-4 rounded-2xl border border-sky-400/20 bg-sky-400/[0.04] p-5">
         <div>
           <h2 className="text-xl font-semibold text-white">文件批量发布</h2>
           <p className="mt-1 text-sm leading-6 text-zinc-400">下载 CSV 模板（Excel 可打开），填写用户名、+888 号码、售价和币种，再上传文件。系统逐行调用 NFT 链上核验并写入商品数据库。</p>
@@ -474,7 +476,7 @@ export function ProductAdminPage() {
         {batchResults.length > 0 && <div className="max-h-72 space-y-2 overflow-auto rounded-lg border border-white/10 p-3">{batchResults.map((r) => <div key={r.rowNumber} className="text-xs"><p className="font-medium text-white">第 {r.rowNumber} 行 · {r.identifier} · {r.status === "published" ? "已上架" : r.status === "skipped" ? "已跳过" : "失败"}</p><p className="mt-1 text-zinc-400">{r.message}</p></div>)}</div>}
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <section hidden={batchView} className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <div className="space-y-2">
           <label htmlFor="admin-product-identifier" className="block text-sm text-zinc-300">Telegram 标识 / NFT 地址</label>
           <input

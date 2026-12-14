@@ -1,0 +1,17 @@
+// Read retry is opt-in. Never use for writes, external delivery or payments.
+function details(value:unknown){
+ const e=value&&typeof value==="object"?value as {name?:unknown;message?:unknown;status?:unknown;code?:unknown;context?:{status?:unknown}}:{};
+ return {name:String(e.name??""),message:String(e.message??""),status:Number(e.status??e.context?.status??0),code:String(e.code??"")};
+}
+export function adminSessionRejected(value:unknown){
+ const e=details(value);
+ return e.name==="AuthSessionMissingError"||[401,403].includes(e.status)||e.code==="42501"||e.code==="PGRST301"||/^(ADMIN_ACCESS_DENIED|ADMIN_FAST_SESSION_EXPIRED|ADMIN_FRESH_PROOF_REQUIRED|ADMIN_MFA_REQUIRED|ADMIN_SESSION_INVALID|ADMIN_FORMAL_ACCOUNT_REQUIRED)$/.test(e.message);
+}
+export function adminReadTransient(value:unknown){
+ const e=details(value);
+ return !adminSessionRejected(value)&&(e.name==="FunctionsFetchError"||e.name==="AuthRetryableFetchError"||/failed to fetch|failed to send a request to the edge function|networkerror|network request failed/i.test(e.message)||[502,503,504].includes(e.status));
+}
+export async function retryAdminRead<T extends {error:unknown}>(load:()=>Promise<T>,wait:()=>Promise<void>=()=>new Promise(resolve=>setTimeout(resolve,300))):Promise<T>{
+ try{const first=await load();if(!first.error||!adminReadTransient(first.error))return first;}catch(e){if(!adminReadTransient(e))throw e;}
+ await wait();return load();
+}

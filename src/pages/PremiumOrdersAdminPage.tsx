@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import {retryAdminRead} from "../lib/admin-session-recovery"
 import { FunctionsHttpError } from "@supabase/supabase-js"
 import { Link } from "react-router-dom"
 import { supabase } from "../lib/supabase"
@@ -105,7 +106,7 @@ export function PremiumOrdersAdminPage() {
     try {
       // The Edge Function authenticates the administrator on every request.
       // Do not add a redundant serial auth.getUser network round trip.
-      const snapshot=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"order_page",order_id:"00000000-0000-0000-0000-000000000000"}})
+      const snapshot=await retryAdminRead(()=>supabase.functions.invoke("admin-premium-order-action",{body:{action:"order_page",order_id:"00000000-0000-0000-0000-000000000000"}}))
       if(!current())return
       if(snapshot.error||snapshot.data?.success!==true) {
         setFulfillmentError(true);setSnapshotReady(false)
@@ -114,7 +115,7 @@ export function PremiumOrdersAdminPage() {
       }
       setFulfillmentError(false);setOrders(snapshot.data.orders??[]);setPayments(snapshot.data.payments??[]);setPending(snapshot.data.pending??[]);setLogs(snapshot.data.logs??[]);setDeliveries(snapshot.data.deliveries??[])
       setSnapshotReady(true)
-      void supabase.functions.invoke("admin-premium-order-action",{body:{action:"fast_policy",order_id:"00000000-0000-0000-0000-000000000000"}}).then(({data,error})=>{
+      void retryAdminRead(()=>supabase.functions.invoke("admin-premium-order-action",{body:{action:"fast_policy",order_id:"00000000-0000-0000-0000-000000000000"}})).then(({data,error})=>{
         if(!current())return
         if(error||data?.success!==true||!data.policy){setFast(null);return}
         setFast(data);setFastDraft({enabled:data.policy.enabled,maxOrder:Number(data.policy.max_order_micros)/1e6,maxExposure:Number(data.policy.max_exposure_micros)/1e6,confirmations:data.policy.confirmations})
@@ -125,8 +126,8 @@ export function PremiumOrdersAdminPage() {
       void (async()=>{
         try {
           const [reports,queue]=await Promise.allSettled([
-            supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_unmatched",order_id:"00000000-0000-0000-0000-000000000000"}}),
-            supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_review_queue",order_id:"00000000-0000-0000-0000-000000000000"}})
+            retryAdminRead(()=>supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_unmatched",order_id:"00000000-0000-0000-0000-000000000000"}})),
+            retryAdminRead(()=>supabase.functions.invoke("admin-premium-order-action",{body:{action:"list_review_queue",order_id:"00000000-0000-0000-0000-000000000000"}}))
           ])
           if(!current())return
           const reportOk=reports.status==="fulfilled"&&!reports.value.error&&reports.value.data?.success===true
