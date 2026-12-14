@@ -35,6 +35,7 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:()=>void}){
    // Preserve only the short-lived nonce in this tab until login is submitted;
    // never persist the signature, TOTP or tokens.
    pending.current=null;setStage("code");setError("");
+   ton.closeModal();
   }
   const off=ton.onStatusChange(observe,()=>{if(active.current&&pending.current){reset();setError("钱包连接失败或已拒绝，请重新扫码。")}});
   // Modal closure alone is not evidence that a remote wallet cancelled.
