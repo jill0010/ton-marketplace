@@ -5,6 +5,8 @@ on:
     branches: [main, feature/v4-unified]
     paths:
       - "src/**"
+      - "functions/api/catalog.ts"
+      - "scripts/public-catalog.test.ts"
       - "supabase/functions/_shared/marketplace-v4-sale-terms*"
       - "supabase/functions/_shared/admin-product-management-policy*"
       - "supabase/functions/_shared/v4-admin-control*"
@@ -442,7 +444,7 @@ jobs:
           deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
 
       - name: Verify administrator wallet session admission routing
-        run: deno test scripts/admin-wallet-admission.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts scripts/marketplace-wallet-login.test.ts
+        run: deno test scripts/admin-wallet-admission.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts scripts/marketplace-wallet-login.test.ts scripts/public-catalog.test.ts
 
       - name: Build production frontend
         run: |

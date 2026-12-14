@@ -1,6 +1,6 @@
 import {OfficialHero,AdSlot} from "../components/AdsDisplay";
 import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ProductCard } from "../components/ProductCard"
 import { GramTokenMark } from "../components/GramTokenMark"
@@ -53,6 +53,7 @@ export function HomePage() {
   const [refreshing, setRefreshing] = useState(true)
   const [hasCatalog, setHasCatalog] = useState(initialCatalog !== null)
   const [error, setError] = useState("")
+  const [revision, setRevision] = useState(0)
   const [searchQuery, setSearchQuery] = useState(previousView?.searchQuery ?? "")
   const [selectedType, setSelectedType] = useState<ProductType | null>(() => {
     if (previousView) return previousView.selectedType
@@ -88,25 +89,44 @@ export function HomePage() {
     }
   }, [entryKey, loading])
 
-  const loadProducts = useCallback(async (isActive: () => boolean = () => true) => {
-    if (isActive()) { setRefreshing(true); setError("") }
-    try {
-      const result = await getListedProducts()
-      if (isActive()) { setProducts(result); setHasCatalog(true) }
-    } catch {
-      if (isActive()) setError("catalog")
-    } finally {
-      if (isActive()) { setLoading(false); setRefreshing(false) }
-    }
-  }, [])
-
   useEffect(() => {
-    let cancelled = false
-    queueMicrotask(() => {
-      if (!cancelled) void loadProducts(() => !cancelled)
-    })
-    return () => { cancelled = true }
-  }, [loadProducts])
+    let active = true, running = false, retryTimer: number | undefined
+    let lastAttempt = 0
+    async function load(allowRecovery: boolean) {
+      if (!active || running) return
+      running = true
+      lastAttempt = Date.now()
+      setRefreshing(true)
+      setError("")
+      try {
+        const result = await getListedProducts()
+        if (active) { setProducts(result); setHasCatalog(true) }
+      } catch {
+        if (active) {
+          setError("catalog")
+          // One automatic recovery after both paths fail, never a tight loop.
+          if (allowRecovery) retryTimer = window.setTimeout(() => { if (!document.hidden && navigator.onLine) void load(false) }, 15000)
+        }
+      } finally {
+        running = false
+        if (active) { setLoading(false); setRefreshing(false) }
+      }
+    }
+    const recover = () => {
+      if (document.hidden || !navigator.onLine || Date.now()-lastAttempt<15000) return
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+      void load(false)
+    }
+    queueMicrotask(() => { if (active) void load(true) })
+    window.addEventListener("online",recover)
+    document.addEventListener("visibilitychange",recover)
+    return () => {
+      active = false
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer)
+      window.removeEventListener("online",recover)
+      document.removeEventListener("visibilitychange",recover)
+    }
+  }, [revision])
 
   const giftSeries = useMemo(() => {
     const names = products
@@ -232,9 +252,9 @@ export function HomePage() {
         {!loading && refreshing && <p role="status" className="mb-3 text-xs text-zinc-500">{t("Updating listings…", "正在更新在售商品…")}</p>}
 
         {!loading && error && (
-          <div className="rounded-2xl border border-red-500/30 p-5">
-            <p className="text-sm text-red-300">{hasCatalog ? t("Unable to refresh listings. Showing the last loaded catalog.", "暂时无法更新，当前显示上次读取的商品。") : t("Failed to load products. Please try again.", "读取商品失败，请稍后重试。")}</p>
-            <button type="button" disabled={refreshing} onClick={() => { if (!hasCatalog) setLoading(true); void loadProducts() }} className="mt-4 rounded-full border border-white/20 px-4 py-2 text-sm text-white">
+          <div role="status" className={hasCatalog?"flex flex-wrap items-center gap-3 text-xs text-zinc-400":"rounded-2xl border border-white/10 p-5"}>
+            <p>{hasCatalog ? t("Showing the last available catalog. Listing availability may change.", "当前显示上次读取的商品，实际在售状态可能变化。") : t("Failed to load products. Please try again.", "读取商品失败，请稍后重试。")}</p>
+            <button type="button" disabled={refreshing} onClick={() => { if (!hasCatalog) setLoading(true); setRevision(x=>x+1) }} className="mt-4 rounded-full border border-white/20 px-4 py-2 text-sm text-white">
               {t("Retry", "重试")}
             </button>
           </div>
@@ -274,7 +294,7 @@ export function HomePage() {
             <div className="w-full min-w-0 max-w-full overflow-hidden">
               {visibleProducts.length === 0 ? (
                 <p className="rounded-2xl border border-white/10 p-5 text-sm text-zinc-400">
-                  {t("No matching products. Try another keyword or collection.", "没有找到匹配商品，请更换关键词或系列。")}
+                  {error ? t("No matching products in the last available catalog.", "上次读取的目录中没有匹配商品。") : t("No matching products. Try another keyword or collection.", "没有找到匹配商品，请更换关键词或系列。")}
                 </p>
               ) : (
                 selectedType === "username" || selectedType === "number" ? (

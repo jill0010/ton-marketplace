@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase"
+import { loadPublicCatalog } from "../lib/public-catalog-transport"
 import type { DeliveryMode, Product, ProductCurrency, ProductType } from "../types/product"
 
 type DatabaseProduct = {
@@ -65,7 +66,6 @@ const PRODUCT_SELECT = "id, name, type, description, price, currency, image_url,
 // The public catalog does not depend on a wallet, an administrator session,
 // or the GoTrue auth lock. RLS still limits the request to public listed rows.
 // Detail/checkout queries keep the existing client and full product fields.
-const PUBLIC_CATALOG_SELECT = "id,name,type,description,price,currency,image_url,status,delivery_mode,listing_kind,auction_ends_at,created_at"
 const CATALOG_CACHE_KEY = "ton-marketplace:public-catalog:v1"
 const CATALOG_CACHE_TTL = 60_000
 type CatalogSnapshot = { savedAt: number; items: Product[] }
@@ -96,24 +96,8 @@ export function getCachedListedProducts(): Product[] | null {
 }
 
 async function fetchPublicCatalog(epoch: number): Promise<Product[]> {
-  const url = new URL("/rest/v1/products", import.meta.env.VITE_SUPABASE_URL)
-  url.searchParams.set("select", PUBLIC_CATALOG_SELECT)
-  url.searchParams.set("status", "eq.listed")
-  url.searchParams.set("order", "created_at.desc")
-  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string
-  const headers: Record<string, string> = { apikey: key, Accept: "application/json" }
-  // Legacy anon JWTs may be used as bearer tokens; newer publishable keys
-  // are API keys only. Never use a logged-in user's token here.
-  if (key.startsWith("eyJ") && key.split(".").length === 3) headers.Authorization = "Bearer " + key
-  const response = await fetch(url, {
-    headers,
-    cache: "no-store",
-    credentials: "omit",
-    signal: AbortSignal.timeout(8000),
-  })
-  if (!response.ok) throw new Error("Catalog request failed (" + response.status + ")")
-  const data: unknown = await response.json()
-  if (!Array.isArray(data)) throw new Error("Invalid catalog response")
+  const edge = typeof window !== "undefined" && ["https://freegment.com","https://ton-marketplace-cvj.pages.dev"].includes(window.location.origin)
+  const data = await loadPublicCatalog(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, edge)
   const items = (data as DatabaseProduct[]).flatMap((item) => {
     const product = toProduct(item)
     return product && product.status === "listed" && product.listingMode !== "auction" ? [product] : []
@@ -122,7 +106,7 @@ async function fetchPublicCatalog(epoch: number): Promise<Product[]> {
     catalogSnapshot = { savedAt: Date.now(), items }
     try { sessionStorage.setItem(CATALOG_CACHE_KEY, JSON.stringify(catalogSnapshot)) } catch { /* optional */ }
   }
-  return items
+  return epoch === catalogEpoch ? items : getListedProducts()
 }
 
 export function getListedProducts(): Promise<Product[]> {
