@@ -166,7 +166,7 @@ function OpsTelegramBinding(){
  async function unbind(){if(busy)return;setBusy(true);setError("");try{await rpc("v4_ops_bot_unbind");await load()}catch(e){setError(adminMessage(e))}finally{setBusy(false)}}
  return <section className="rounded-lg border border-white/10 p-3 text-sm space-y-2"><strong>内部 Bot 通知身份</strong><p>{!status?"正在核验…":status.bound?"数字 Telegram ID 已绑定；实际私聊送达待验收":status.can_bind?"尚未绑定：请先启动内部 Bot，再完成官方授权":"请根管理员先指定本员工数字 Telegram ID"}</p><a className="text-sky-300" href="https://t.me/NFTtzbot" target="_blank" rel="noreferrer">启动 @NFTtzbot</a>{" "}{status?.bound?<button className={btn} disabled={busy} onClick={()=>void unbind()}>解除通知绑定</button>:<button className={btn} disabled={busy||!status?.can_bind} onClick={()=>void connect()}>绑定 Telegram</button>}{error&&<p role="alert">{error}</p>}</section>
 }
-function Workspace({onClose}:{onClose:()=>Promise<void>}){
+function Workspace({onClose,fast=false}:{onClose:()=>Promise<void>;fast?:boolean}){
  const [data,setData]=useState<Snapshot|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[code,setCode]=useState(""),[invite,setInvite]=useState<Invite|null>(null),[wallet,setWallet]=useState(""),[name,setName]=useState(""),[module,setModule]=useState("premium"),[scopes,setScopes]=useState<string[]>(["premium:read"]),[source,setSource]=useState(""),[title,setTitle]=useState(""),[reason,setReason]=useState(""),[priority,setPriority]=useState(1),[target,setTarget]=useState("");
  const [tab,setTab]=useState("tasks"),[filterPriority,setFilterPriority]=useState("all");
  const [filterModule,setFilterModule]=useState("all"),[filterState,setFilterState]=useState("all"),[query,setQuery]=useState(""),[days,setDays]=useState(30);
@@ -174,8 +174,9 @@ function Workspace({onClose}:{onClose:()=>Promise<void>}){
  const [accessError,setAccessError]=useState(""),[opening,setOpening]=useState(true);
  const [showArchive,setShowArchive]=useState(false),[tgId,setTgId]=useState("");
  async function refresh(){try{setData(await rpc("v4_ops_snapshot") as Snapshot);setAccessError("")}catch(e){setData(null);setInvite(null);setAccessError(adminMessage(e))}}
- useEffect(()=>{if(started.current)return;started.current=true;void (async()=>{try{await rpc("v4_ops_resume_session")}catch(e){setAccessError(adminMessage(e))}finally{await refresh();setOpening(false)}})()},[]);
+ useEffect(()=>{if(started.current)return;started.current=true;void (async()=>{try{if(!fast)await rpc("v4_ops_resume_session")}catch(e){setAccessError(adminMessage(e))}finally{await refresh();setOpening(false)}})()},[]);
  useEffect(()=>{const id=window.setInterval(()=>void refresh(),15000);return()=>window.clearInterval(id)},[]);
+ useEffect(()=>{if(!fast)return;let last=0;const touch=(e:Event)=>{if(!e.isTrusted||document.visibilityState!=="visible"||Date.now()-last<30000)return;last=Date.now();void rpc("v4_ops_fast_session_touch").then(()=>refresh()).catch(()=>refresh())};window.addEventListener("pointerdown",touch);window.addEventListener("keydown",touch);return()=>{window.removeEventListener("pointerdown",touch);window.removeEventListener("keydown",touch)}},[fast]);
  const remaining=data?Math.max(0,Math.floor((Date.parse(data.session_expires_at)-now)/1000)):0;
  const validData=data&&remaining>0?data:null;
  async function act(fn:()=>Promise<unknown>){if(busy)return;setBusy(true);setError("");try{await fn();await refresh()}catch(e){setError(adminMessage(e))}finally{setBusy(false)}}
@@ -183,8 +184,9 @@ function Workspace({onClose}:{onClose:()=>Promise<void>}){
  return <div className="space-y-5">
   {error&&<p role="alert" className="text-amber-200 break-all">{error}</p>}
   {accessError&&<p role="alert" className="text-amber-200">{accessError}</p>}
-  {opening?<p>正在恢复已授权的管理会话…</p>:!validData?<section className="space-y-3"><p>{data?"管理会话已到期，请在上方重新验证管理员钱包。":"已授权账户将自动尝试恢复会话；首次激活需输入有效邀请。被撤权的员工不能自行恢复。"}</p><button className={btn} disabled={busy} onClick={()=>void act(()=>rpc("v4_ops_open_session"))}>开启会话</button><input className={inp} value={code} onChange={e=>setCode(e.target.value)} placeholder="一次性邀请编号" autoComplete="off"/><button className={btn} disabled={busy||!code.trim()} onClick={()=>void act(async()=>{await rpc("v4_ops_redeem",{p_token:code.trim()});setCode("")})}>激活授权</button></section>:<>
+  {opening?<p>正在恢复已授权的管理会话…</p>:!validData?<section className="space-y-3"><p>{fast?"安全会话已到期或失效，请结束会话并重新登录。":data?"管理会话已到期，请在上方重新验证管理员钱包。":"已授权账户将自动尝试恢复会话；首次激活需输入有效邀请。被撤权的员工不能自行恢复。"}</p>{fast?<button className={btn} onClick={()=>void act(onClose)}>重新登录</button>:<><button className={btn} disabled={busy} onClick={()=>void act(()=>rpc("v4_ops_open_session"))}>开启会话</button><input className={inp} value={code} onChange={e=>setCode(e.target.value)} placeholder="一次性邀请编号" autoComplete="off"/><button className={btn} disabled={busy||!code.trim()} onClick={()=>void act(async()=>{await rpc("v4_ops_redeem",{p_token:code.trim()});setCode("")})}>激活授权</button></>}</section>:<>
    <div className="flex flex-wrap gap-3 items-center"><strong>{validData.root?"Super Admin":"员工工作台"}</strong><span className="text-xs break-all text-zinc-400">{validData.wallet}</span><button className={btn} disabled={busy} onClick={()=>void act(onClose)}>结束管理会话</button><button className={btn} disabled={busy} onClick={()=>void refresh()}>刷新</button><span className="text-xs text-zinc-400">会话剩余 {Math.floor(remaining/60)} 分 {remaining%60} 秒</span></div>
+   {fast&&<FastSessionMfa onVerified={refresh}/>}
    <OpsTelegramBinding key={validData.wallet}/><p className="text-sm text-zinc-400">统计包含全部授权任务，列表最多展示 200 条；已审核不代表交付或资金结算完成。</p>
    <p className={validData.source_degraded?"text-amber-200":"text-zinc-400"}>{validData.source_degraded?"业务来源同步失败，显示上次结果":"业务来源同步时间"}：{validData.source_synced_at?new Date(validData.source_synced_at).toLocaleString():"未同步"}</p>
    <div className="grid gap-2 sm:grid-cols-4">{[["未领取",validData.counts.open],["紧急",validData.counts.urgent],["我的处理中",validData.counts.claimed],["已审核",validData.counts.reviewed]].map(([k,v])=><div key={k} className="rounded-xl border border-white/10 p-4">{k}<p className="text-2xl">{v}</p></div>)}</div>
@@ -222,11 +224,20 @@ function AdminWalletGate({legacy}:{legacy:boolean}){
 // After passwordless login, do not mount the legacy challenge listener.
 // The backend has already required real AAL2, a fresh signed proof and a
 // live authorized workspace. Workspace RPCs continue to enforce all gates.
+function FastSessionMfa({onVerified}:{onVerified:()=>Promise<void>}){
+ const [open,setOpen]=useState(false),[code,setCode]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[factors,setFactors]=useState<{id:string;label:string}[]>([]),[factor,setFactor]=useState("");
+ const [until,setUntil]=useState(0),now=useClock();
+ async function inspect(){const r=await supabase.rpc("v4_ops_fast_session_status");if(!r.error&&r.data?.recent_mfa===true)setUntil(Date.now()+300000);else setUntil(0)}
+ useEffect(()=>{void inspect()},[]);
+ async function prepare(){setOpen(true);setError("");try{const r=await supabase.auth.mfa.listFactors();if(r.error)throw r.error;const list=r.data.totp.filter(f=>f.status==="verified").map(f=>({id:f.id,label:f.friendly_name||"验证器"}));if(!list.length)throw Error("没有已验证的 TOTP 因子");setFactors(list);setFactor(list[0].id)}catch{setError("无法读取现有验证器，请重新登录。")}}
+ async function verify(){if(busy||!factor||!/^[0-9]{6}$/.test(code))return;setBusy(true);setError("");try{const r=await supabase.auth.mfa.challengeAndVerify({factorId:factor,code});if(r.error)throw r.error;const status=await supabase.rpc("v4_ops_fast_session_status");if(status.error||status.data?.recent_mfa!==true||status.data?.verified!==true)throw Error("近期验证未确认");setUntil(Date.now()+300000);setCode("");setOpen(false);await onVerified()}catch{setError("验证未完成，请核对验证码。")}finally{setBusy(false)}}
+ return <section className="rounded-lg border border-white/10 p-3 space-y-2"><p>日常会话最多12小时，无操作30分钟锁定。敏感操作需要最近5分钟原生 MFA，实际权限以服务器为准。</p><button className={btn} onClick={()=>void prepare()}>{until>now?"重新验证敏感操作":"验证敏感操作（六位验证码）"}</button>{open&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}>{factors.length>1&&<select className={inp} value={factor} onChange={e=>setFactor(e.target.value)}>{factors.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>}<input className={inp} inputMode="numeric" autoComplete="one-time-code" placeholder="六位验证码" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,""))}/><button className={btn} disabled={busy||!factor||code.length!==6}>完成敏感操作验证</button></form>}{error&&<p role="alert" className="text-red-300">{error}</p>}</section>
+}
 function PasswordlessWorkspace({admission,onExit}:{admission:AdminWalletAdmission;onExit:()=>Promise<void>}){
  const wallet=useTonWallet();
  const matches=wallet?.account.address===admission.address&&wallet?.account.chain==="-239";
  if(!matches)return <section className="space-y-3"><p>当前钱包已断开或发生变化，请结束管理会话后重新登录。</p><button className={btn} onClick={()=>void onExit()}>结束会话并重新登录</button></section>;
- return <><p className="mb-3 text-sm text-emerald-300">已通过钱包签名及 MFA 安全登录，无需再次扫码。</p><Workspace key={admission.address} onClose={onExit}/></>;
+ return <><p className="mb-3 text-sm text-emerald-300">已通过钱包签名及 MFA 安全登录，无需再次扫码。</p><Workspace key={admission.address} onClose={onExit} fast={admission.fast===true}/></>;
 }
 export function AdminCenterPage(){
  const [ton]=useTonConnectUI();const [params]=useSearchParams();
@@ -258,8 +269,13 @@ export function AdminCenterPage(){
     if(recoveryRequested){finish(actorId,null);return}
     await ton.connectionRestored;
     if(!alive||finished)return;
-    const status=await supabase.rpc("v4_ops_wallet_status");
+    const extended=await supabase.rpc("v4_ops_fast_session_status");
     const current=ton.wallet?.account;
+    if(!extended.error&&extended.data?.scoped===true){
+     if(current&&matchesAdminWalletProof(extended.data,current)){finish(actorId,{actor:actorId,address:current.address,fast:true});return}
+     finish(actorId,null);return;
+    }
+    const status=await supabase.rpc("v4_ops_wallet_status");
     if(status.error||!current||!matchesAdminWalletProof(status.data,current)){finish(actorId,null);return}
     const opened=await supabase.rpc("v4_ops_resume_session");
     if(opened.error||opened.data!==true||ton.wallet?.account.address!==current.address||ton.wallet?.account.chain!=="-239"){finish(actorId,null);return}

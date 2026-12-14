@@ -13,6 +13,8 @@ function useVerifiedTonWalletState(admin = false) {
   const ensureSession = admin ? async()=>{const s=await supabase.auth.getSession();if(s.error||!s.data.session||s.data.session.user.is_anonymous!==false)throw Error("需要正式管理员账户");return s.data.session;} : ensureAnonymousSession;
   const [tonConnectUI] = useTonConnectUI();
   const walletAddress = useTonAddress();
+  // Warm the SDK wallet list without initiating a connection or signature.
+  useEffect(()=>{void tonConnectUI.getWallets().catch(()=>{})},[tonConnectUI]);
 
   const [connecting, setConnecting] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -520,7 +522,7 @@ function useVerifiedTonWalletState(admin = false) {
       });
 
       pendingNonceRef.current = data.payload;
-      pendingUntilRef.current = Date.now() + 240000;
+      pendingUntilRef.current = Date.now() + 90000;
       pendingProofRef.current = true;
       setProofMessage("");
 
