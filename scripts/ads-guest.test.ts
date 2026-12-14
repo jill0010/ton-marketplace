@@ -48,3 +48,25 @@ Deno.test("Pages guest handshake signs only server-issued actor; no Supabase Aut
  const failed=await handleGuestRequest(request({action:"guest-session"}),env,async()=>Response.json({success:false,error:"guest_signature_rejected"},{status:403}),()=>now);
  if(failed.status!==403||failed.headers.has("Set-Cookie"))throw Error("failed handshake retained session");
 });
+
+Deno.test("guest proxy diagnoses missing bindings without echoing credentials",async()=>{
+ const secret="x".repeat(64),api="sb_publishable_fixture",url="https://freegment.com/api/ads-guest";
+ const request=(ip:string)=>new Request(url,{method:"POST",headers:{Origin:"https://freegment.com","CF-Connecting-IP":ip,"Content-Type":"application/json"},body:'{"action":"guest-session"}'});
+ const cases=[
+  [{VITE_SUPABASE_PUBLISHABLE_KEY:api},"192.0.2.1","guest_proxy_secret_unavailable"],
+  [{ADS_GUEST_EDGE_SECRET:secret},"192.0.2.1","guest_proxy_key_missing"],
+  [{ADS_GUEST_EDGE_SECRET:secret,VITE_SUPABASE_PUBLISHABLE_KEY:api},"","guest_proxy_network_missing"],
+  [{ADS_GUEST_EDGE_SECRET:secret,VITE_SUPABASE_PUBLISHABLE_KEY:"sb_secret_fixture"},"192.0.2.1","guest_proxy_key_invalid"]
+ ] as const;
+ for(const [env,ip,code] of cases){
+  let called=false;
+  const r=await handleGuestRequest(request(ip),env,async()=>{called=true;return Response.json({success:true})});
+  const data=await r.json();
+  if(called||r.status!==503||data.error!==code||r.headers.has("Set-Cookie"))throw Error("configuration diagnosis");
+ }
+ const env={ADS_GUEST_EDGE_SECRET:secret,VITE_SUPABASE_PUBLISHABLE_KEY:api};
+ const r=await handleGuestRequest(request("192.0.2.1"),env,async()=>{throw new Error("private diagnostic detail")});
+ if((await r.json()).error!=="guest_proxy_upstream_transport")throw Error("transport diagnosis");
+ const invalid=await handleGuestRequest(request("192.0.2.1"),env,async()=>Response.json({message:"private diagnostic detail"},{status:401}));
+ if((await invalid.json()).error!=="guest_proxy_upstream_auth_rejected"||invalid.headers.has("Set-Cookie"))throw Error("upstream diagnosis");
+});

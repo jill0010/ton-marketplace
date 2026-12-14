@@ -28,3 +28,10 @@ Deno.test("Pages endpoint denies writes, query forwarding and missing config",as
   const r=await onRequest({request:new Request(url,{method}),env:{}});assert(r.status===status,"unexpected route status");
  }
 });
+
+Deno.test("catalog missing runtime bindings have distinct errors",async()=>{
+ const request=new Request("https://freegment.com/api/catalog");
+ const a=await onRequest({request,env:{}});
+ const b=await onRequest({request,env:{VITE_SUPABASE_URL:"https://qmvvlkierfiogituccbo.supabase.co"}});
+ if(a.status!==503||(await a.json()).error!=="catalog_url_missing"||b.status!==503||(await b.json()).error!=="catalog_key_missing")throw Error("catalog binding diagnosis");
+});
