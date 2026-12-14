@@ -38,11 +38,42 @@ function MenuIcon({ name }: { name: MenuItem["icon"] }) {
   }
 }
 
+// TON DNS is presentation only. Reverse results must resolve back to the
+// server-verified wallet. Never pass an auth token to this public indexer.
+async function resolveWalletDomain(raw:string,signal:AbortSignal):Promise<string>{
+  if(!/^0:[a-f0-9]{64}$/i.test(raw))return "";
+  const read=async(path:string)=>{
+    const response=await fetch("https://tonapi.io/v2/"+path,{signal,credentials:"omit",redirect:"error",headers:{Accept:"application/json"},referrerPolicy:"no-referrer"});
+    if(!response.ok)throw Error("TON DNS unavailable");
+    return await response.json();
+  };
+  const reverse=await read("accounts/"+encodeURIComponent(raw)+"/dns/backresolve");
+  if(!Array.isArray(reverse?.domains))return "";
+  const names=[...new Set<string>(reverse.domains.filter((name:unknown):name is string=>typeof name==="string"&&/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ton$/i.test(name)).map((name:string)=>name.toLowerCase()))].slice(0,4);
+  const results=await Promise.all(names.map(async name=>{
+    try{
+      const data=await read("dns/"+encodeURIComponent(name)+"/resolve");
+      return typeof data?.wallet?.address==="string"&&data.wallet.address.toLowerCase()===raw.toLowerCase()?name:"";
+    }catch{return ""}
+  }));
+  return results.find(Boolean)??"";
+}
 export function ConnectTonButton() {
   const { t } = useLanguage()
-  const { walletAddress: connectedAddress, isWalletVerified, connecting, verifying, connectAndVerifyWallet, disconnectWallet } = useVerifiedTonWallet()
+  const { walletAddress: connectedAddress, isWalletVerified, walletVerification, connecting, verifying, connectAndVerifyWallet, disconnectWallet } = useVerifiedTonWallet()
   // The top bar represents a verified login, not a bridge connection.
   const walletAddress = isWalletVerified ? connectedAddress : ""
+  const rawWallet=isWalletVerified?walletVerification?.address??"":"";
+  const [domain,setDomain]=useState<{address:string;name:string}|null>(null)
+  useEffect(()=>{
+    if(!rawWallet){setDomain(null);return}
+    const controller=new AbortController();
+    const timer=window.setTimeout(()=>controller.abort(),6000);
+    void resolveWalletDomain(rawWallet,controller.signal).then(name=>{
+      if(!controller.signal.aborted)setDomain({address:rawWallet,name})
+    }).catch(()=>{}).finally(()=>window.clearTimeout(timer));
+    return()=>{window.clearTimeout(timer);controller.abort()}
+  },[rawWallet])
   const [menuOpen, setMenuOpen] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -104,6 +135,7 @@ export function ConnectTonButton() {
 
   const shortAddress = walletAddress ? `${walletAddress.slice(0, 4)} ... ${walletAddress.slice(-5)}` : ""
 
+  const walletLabel=domain?.address===rawWallet&&domain.name?domain.name:shortAddress
   return (
     <div ref={rootRef} className="relative">
       <button
@@ -113,7 +145,8 @@ export function ConnectTonButton() {
         aria-busy={connecting || verifying}
         aria-haspopup={walletAddress ? "menu" : undefined}
         aria-expanded={walletAddress ? menuOpen : undefined}
-        aria-label={walletAddress ? t("Wallet menu: ", "钱包菜单：") + shortAddress : t("Connect TON wallet", "连接 TON 钱包")}
+        aria-label={walletAddress ? t("Wallet menu: ", "钱包菜单：") + walletLabel : t("Connect TON wallet", "连接 TON 钱包")}
+        title={walletAddress || undefined}
         className={walletAddress ? connectedWallet : tonConnect}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 fill-none stroke-current" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -121,7 +154,7 @@ export function ConnectTonButton() {
           <path d="M12 5.2v15.1" />
         </svg>
         {walletAddress ? (
-          <span className="whitespace-nowrap text-[15px] font-semibold tracking-[-0.02em]">{shortAddress}</span>
+          <span className="max-w-[180px] truncate whitespace-nowrap text-[15px] font-semibold tracking-[-0.02em]">{walletLabel}</span>
         ) : (
           <span translate="no">Connect TON</span>
         )}
