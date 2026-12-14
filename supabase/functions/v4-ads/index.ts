@@ -382,7 +382,7 @@ Deno.serve(async req=>{
   }
   if(b.action==="submit"){
    const f=contentFields(b);
-   if(!["cpc","fixed"].includes(b.mode)||!["shared",...AD_PLACEMENTS].includes(b.placement)||b.mode==="fixed"&&["shared","mobile"].includes(b.placement))return reply(400,{success:false,error:"Invalid placement"});
+   if(b.mode!=="cpc"||b.placement!=="shared")return reply(400,{success:false,error:"Invalid placement"});
    if(b.image_png!==undefined&&b.image_png!==null)return reply(403,{success:false,error:"Raw customer media prohibited"});
    const payload={...f,mode:b.mode,placement:b.placement};
    if(b.curated_media_id!=null){
@@ -479,6 +479,7 @@ Deno.serve(async req=>{
    return reply(200,{success:true,id:intent.id});
   }
   if(b.action==="book-fixed"){
+   if(!fixedAcceptance)return reply(410,{success:false,error:"New fixed bookings are retired"});
    if(!fixedEnabled)return reply(503,{success:false,error:"Fixed ads not released"});
    if(!uuid(b.id)||!uuid(b.request_id)||!Number.isInteger(b.days)||b.days<1||b.days>90||b.confirmation!=="BOOK")return reply(400,{success:false});
    const expected=amountNano(b.expected_nano);

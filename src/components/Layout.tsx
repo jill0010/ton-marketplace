@@ -1,7 +1,7 @@
 import { Link, Outlet, useLocation } from "react-router-dom"
 import { useEffect, useRef } from "react"
 import { AnimatedBrand } from "./AnimatedBrand"
-import { AdsDisplayProvider, AdRail, OfficialNotice } from "./AdsDisplay"
+import { AdsDisplayProvider, AdRail, AdSlot, OfficialNotice } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
 import { ConnectTelegramButton } from "./ConnectTelegramButton"
 import { useLanguage } from "../lib/useLanguage"
@@ -13,6 +13,7 @@ export function Layout() {
   const inviteCode=new URLSearchParams(search).get("ref")??""
   const config=usePublishedLayout()
   const spacing=SPACING[config.density]
+  const showAds=pathname==="/"||pathname==="/channels"||pathname==="/premium"||pathname==="/fragment-market"||/^\/(product|auction)\/[^/]+$/.test(pathname)
   const header=useRef<HTMLElement>(null)
   useEffect(()=>{const el=header.current;if(!el)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty("--market-header-offset",(el.offsetHeight+12)+"px"));observer.observe(el);return()=>{observer.disconnect();document.documentElement.style.removeProperty("--market-header-offset")}},[])
 
@@ -50,9 +51,10 @@ export function Layout() {
       <OfficialNotice/>
       {pathname!=="/invite"&&/^[a-f0-9]{32}$/.test(inviteCode)&&<div className="mx-auto w-full max-w-6xl px-4 py-2 text-sm"><Link className="text-sky-300" to={"/invite?ref="+inviteCode}>{t("Review invitation","查看邀请")}</Link></div>}
       <div className={"mx-auto w-full flex-1 px-4 "+spacing.body}>
-        {pathname==="/"?<div className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 min-[1200px]:grid-cols-[minmax(160px,1fr)_minmax(0,1152px)_minmax(160px,1fr)]"><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="L"/></div><main className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
+        {showAds?<div className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 min-[1200px]:grid-cols-[minmax(160px,1fr)_minmax(0,1152px)_minmax(160px,1fr)]"><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="L"/></div><main className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
       </div>
 
+      {showAds&&<div className="sticky bottom-0 z-30 mx-auto w-full max-w-2xl px-4 min-[1200px]:hidden"><AdSlot placement="mobile"/></div>}
       <footer className="border-t border-white/10">
         <div className={"mx-auto max-w-6xl space-y-2 px-4 text-xs text-zinc-400 "+spacing.footer}>
           <nav className="flex flex-wrap items-center justify-center gap-3 sm:justify-between">
