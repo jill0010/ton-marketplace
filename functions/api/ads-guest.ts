@@ -9,7 +9,7 @@ export async function onRequest({request,env}:{request:Request;env:Env}){
  const token=(request.headers.get("authorization")??"").match(/^Bearer ([A-Za-z0-9._-]{20,8192})$/)?.[1];
  // CF-Connecting-IP is supplied by Cloudflare Pages, not forwarded from the browser body.
  const ip=request.headers.get("CF-Connecting-IP")??"";
- if(secret.length<48||!api||!token||!ip)return json({success:false},503);
+ if(secret.length<48||!api||!token||!ip)return json({success:false,error:"Guest proxy prerequisites unavailable"},503);
  try{
   const raw=await request.text();if(raw.length>2048)return json({success:false},413);
   const b=JSON.parse(raw);

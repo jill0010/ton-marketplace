@@ -7,6 +7,7 @@ on:
       - "src/**"
       - "functions/api/catalog.ts"
       - "functions/api/ads-guest.ts"
+      - "public/_routes.json"
       - "supabase/functions/_shared/v4-ads-guest.ts"
       - "supabase/operations/v4-ads-guest.sql"
       - "supabase/operations/v4-ads-localization.sql"
