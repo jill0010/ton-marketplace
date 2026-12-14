@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from "react-router-dom"
 import { useEffect, useRef } from "react"
+import { AnimatedBrand } from "./AnimatedBrand"
 import { AdsDisplayProvider, AdRail, OfficialNotice } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
 import { ConnectTelegramButton } from "./ConnectTelegramButton"
@@ -19,9 +20,7 @@ export function Layout() {
     <AdsDisplayProvider><div className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
       <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#212930]">
         <div className={"mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 "+spacing.header}>
-          <Link to="/" className="inline-flex items-center" aria-label="FREEGMENT">
-            <span className="text-lg font-bold tracking-tight">FREEGMENT</span>
-          </Link>
+          <AnimatedBrand />
 
           <nav className="flex min-w-0 flex-wrap items-center gap-2">
             {config.header.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>})}

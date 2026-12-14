@@ -1,4 +1,3 @@
-import {TopAuctions} from "../components/TopAuctions"
 import {OfficialHero,AdSlot} from "../components/AdsDisplay";
 import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -363,7 +362,7 @@ export function HomePage() {
           </div>
         )}
       </section>
-      <TopAuctions/>
+      {/* Top auctions will return after the existing auction production release gate is verified. */}
     </div>
   )
 }
