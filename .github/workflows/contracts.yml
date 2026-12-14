@@ -23,6 +23,7 @@ on:
       - "supabase/functions/v4-offchain-observer/**"
       - "supabase/functions/v4-offchain-catalog/**"
       - "supabase/functions/v4-telegram-login/**"
+      - "supabase/functions/v4-ops-wallet-login/**"
       - ".github/workflows/contracts.yml"
       - "scripts/ci-change-scope.mjs"
       - ".github/workflows/deploy-marketplace-v2-mainnet.yml"
@@ -45,6 +46,7 @@ on:
       - "supabase/functions/v4-offchain-observer/**"
       - "supabase/functions/v4-offchain-catalog/**"
       - "supabase/functions/v4-telegram-login/**"
+      - "supabase/functions/v4-ops-wallet-login/**"
       - ".github/workflows/contracts.yml"
       - "scripts/ci-change-scope.mjs"
   workflow_dispatch:
