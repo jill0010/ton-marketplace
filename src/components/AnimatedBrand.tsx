@@ -13,6 +13,9 @@ type LogoPoint = [number, number]
 const logoDuration = 1200
 const logoIntroDuration = 2400
 const logoMorphDuration = 2400
+// Match the optical height and vertical center of the adjacent uppercase wordmark.
+const morphTargetScale = .357
+const morphTargetCenterY = 47
 const logoMotion = "(prefers-reduced-motion: reduce)"
 const logoSequence = [6,1,2,3,5,0,7,4] as const
 let logoIntroPlayed = false
@@ -21,7 +24,7 @@ function sampleLogoPath(p: SVGPathElement, normalize: boolean): LogoPoint[] {
   const length = p.getTotalLength()
   return Array.from({length:128}, (_, i): LogoPoint => {
     const q = p.getPointAtLength(i * length / 128)
-    return normalize ? [(q.x - 256) * .29 + 50, (q.y - 256) * .29 + 50] : [q.x,q.y]
+    return normalize ? [(q.x - 256) * morphTargetScale + 50, (q.y - 256) * morphTargetScale + morphTargetCenterY] : [q.x,q.y]
   })
 }
 function alignLogoPoints(a: LogoPoint[], b: LogoPoint[]) {
@@ -156,7 +159,7 @@ export function AnimatedBrand() {
           <path pathLength="1" d={upperLogo}/><path pathLength="1" d={lowerLogo}/>
         </g>
         <g data-logo="morph" fill="white" style={{display:"none"}}><path/><path/><path/></g>
-        <g data-logo="exact" fill="white" transform="translate(50 50) scale(.29) translate(-256 -256)" style={{display:"none"}}>{morphTarget.map(d=><path key={d} d={d}/>)}</g>
+        <g data-logo="exact" fill="white" transform={`translate(50 ${morphTargetCenterY}) scale(${morphTargetScale}) translate(-256 -256)`} style={{display:"none"}}>{morphTarget.map(d=><path key={d} d={d}/>)}</g>
         <g data-logo="light" clipPath={"url(#"+id+"-clip)"} style={{display:"none"}}><rect data-logo="beam" x="-40" y="-80" width="35" height="260" fill={"url(#"+id+"-shine)"} transform="rotate(35 50 50)" style={partStyle}/></g>
         <g visibility="hidden" pointerEvents="none">{[...morphSource,...morphTarget].map((d,i)=><path key={i} data-logo-sample="" d={d}/>)}</g>
       </svg>
