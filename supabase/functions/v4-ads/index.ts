@@ -1,3 +1,5 @@
+import {legacyWalletAdmission} from "../_shared/admin-wallet-business.ts";
+import {adsAdminRead} from "../_shared/admin-wallet-business-policy.ts";
 import {parseOfficialDigests,officialDigestAllowed} from "../_shared/v4-ads-local-media.ts";
 import {checkUrl} from "../_shared/v4-ads-external-policy.ts";
 import {validateAdMedia,reviewAdMedia} from "../_shared/v4-ads-image-policy.ts";
@@ -111,7 +113,8 @@ Deno.serve(async req=>{
   if(typeof b.action==="string"&&b.action.startsWith("admin-")){
    if(actor!==ADMIN_UID||identity.user.is_anonymous)return reply(403,{success:false,error:"Admin required"});
    const {data:claims,error:ce}=await db.auth.getClaims(token);
-   if(ce||claims?.claims.sub!==actor||claims?.claims.aal!=="aal2")return reply(403,{success:false,error:"Admin MFA required"});
+   if(ce||claims?.claims.sub!==actor)return reply(403,{success:false,error:"Admin required"});
+   if(claims.claims.aal!=="aal2"&&!await legacyWalletAdmission(url,token,!adsAdminRead(b.action)))return reply(403,{success:false,error:"Admin MFA required"});
    if(b.action==="admin-curated-list"){
     if(!curatedAdminReady)return reply(200,{success:true,available:false,rows:[]});
     const {data,error}=await db.from("ads_curated_media").select("id,title,created_at,revoked_at,revoke_reason").order("created_at",{ascending:false}).limit(100);

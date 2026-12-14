@@ -1,3 +1,4 @@
+import {legacyWalletAdmission} from "../_shared/admin-wallet-business.ts";
 import {newListingPricePolicy} from "../_shared/marketplace-v4-sale-terms.ts";
 import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -33,7 +34,7 @@ Deno.serve(async(req:Request)=>{
    if(body.action!=="admin-list"){
     const authClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
     const {data:claims,error:claimError}=await authClient.auth.getClaims(token.replace(/^Bearer /i,""));
-    if(claimError||claims?.claims.sub!==actor.id||claims?.claims.aal!=="aal2")return out({success:false,error:"MFA required"},403);
+    if(claimError||claims?.claims.sub!==actor.id||(claims.claims.aal!=="aal2"&&!await legacyWalletAdmission(url,token,true)))return out({success:false,error:"MFA required"},403);
     if(body.action==="admin-pilot-review"){
      if(!raw.test(body.address??"")||typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500)return out({success:false,error:"Invalid pilot review"},400);
      const {data,error}=await admin.rpc("v4_auction_request_pilot_review",{p_actor:actor.id,p_address:body.address,p_reason:body.reason});

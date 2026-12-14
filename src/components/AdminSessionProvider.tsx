@@ -70,7 +70,7 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    const stillSame=()=>ton.wallet?.account.address===account.address&&ton.wallet?.account.chain==="-239";
    if(extended.data?.scoped===true){
     const expires=Date.parse(String(extended.data?.expires_at??""));
-    if(stillSame()&&matchesAdminWalletProof(extended.data,account)&&Number.isFinite(expires)&&expires>Date.now())write({...ref.current,phase:"ready",admission:{actor,address:account.address,fast:true},expiresAt:expires});
+    if(stillSame()&&matchesAdminWalletProof(extended.data,account)&&Number.isFinite(expires)&&expires>Date.now())write({...ref.current,phase:"ready",admission:{actor,address:account.address,fast:true,walletOnly:extended.data.wallet_only===true},expiresAt:expires});
     else write({...ref.current,phase:"ready",admission:null,expiresAt:0});
     return;
    }

@@ -1,20 +1,22 @@
+import {useAdminWalletConfirmation} from "./useAdminWalletConfirmation";
 import {useState} from "react";
 import {adminProducts} from "../lib/adminProducts";
 type Row={unlock_id:string;product_id:string;product_name:string;category:string;buyer_raw:string;seller_raw:string;treasury_raw:string;service_state:string;paid_at:string|null;service_tx_hash:string|null;income_nano:string;sale_order_id:string|null;sale_price_nano:string|null;sale_tx_hash:string|null;eligibility:string;reward_id:string|null;decision:string|null;reward_nano:string|null;reason:string|null;reported_tx_hash:string|null};
 const labels:Record<string,string>={eligible:"符合条件",payment_pending:"咨询款未确认",missing_listing_snapshot:"缺少历史上架绑定",missing_receipt:"缺少到账凭证",identity_conflict:"身份冲突",no_matching_sale:"没有同买家成交记录",purchase_prepared_before_consultation:"购买准备早于咨询付款",sale_pending:"成交尚未最终结算"};
 const ton=(v:string|null)=>{if(v===null)return "—";const n=BigInt(v);return (n/1000000000n).toString()+((n%1000000000n)?"."+(n%1000000000n).toString().padStart(9,"0").replace(/0+$/,""):"")+" TON";};
 export function V4NegotiationIncentives(){
+ const {walletOnly,confirmWallet}=useAdminWalletConfirmation();
  const [rows,setRows]=useState<Row[]>([]),[count,setCount]=useState(0),[page,setPage]=useState(0),[filter,setFilter]=useState("eligible"),[category,setCategory]=useState("all"),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[selected,setSelected]=useState<Row|null>(null),[percent,setPercent]=useState("50"),[reason,setReason]=useState(""),[hash,setHash]=useState("");
  async function read(n:number){const d=await adminProducts({action:"v4-incentive-list",page:n,filter,category});setRows(d.rows);setCount(d.count);setPage(n);}
  async function load(n=0){if(busy)return;setBusy(true);setMessage("");setSelected(null);try{await read(n);}catch(e){setRows([]);setCount(0);setMessage(e instanceof Error?e.message:"查询失败");}finally{setBusy(false);}}
  async function decide(){
   if(busy||!selected||reason.trim().length<5||!/^(?:100|[1-9]?[0-9])$/.test(percent))return;
   const nano=BigInt(percent)*10000000n;if(nano>0n&&selected.eligibility!=="eligible")return;
-  setBusy(true);try{await adminProducts({action:"v4-incentive-decide",unlock_id:selected.unlock_id,reward_nano:nano.toString(),reason,confirmation:nano===0n?"DECLINE":"APPROVE"});setSelected(null);setMessage("审核已记录，未转账。请刷新确认记录后再进行人工付款。");await read(page);}catch(e){setMessage(e instanceof Error?e.message:"审核结果未确认，请刷新");}finally{setBusy(false);}
+  setBusy(true);try{if(walletOnly)await confirmWallet();await adminProducts({action:"v4-incentive-decide",unlock_id:selected.unlock_id,reward_nano:nano.toString(),reason,confirmation:nano===0n?"DECLINE":"APPROVE"});setSelected(null);setMessage("审核已记录，未转账。请刷新确认记录后再进行人工付款。");await read(page);}catch(e){setMessage(e instanceof Error?e.message:"审核结果未确认，请刷新");}finally{setBusy(false);}
  }
  async function report(){
   if(busy||!selected?.reward_id||!/^[0-9a-f]{64}$/.test(hash))return;
-  setBusy(true);try{await adminProducts({action:"v4-incentive-report",reward_id:selected.reward_id,tx_hash:hash,confirmation:"REPORT"});setSelected(null);setMessage("已登记人工转账哈希，尚未独立核验到账。不得重复付款。");await read(page);}catch(e){setMessage(e instanceof Error?e.message:"登记结果未确认，请刷新");}finally{setBusy(false);}
+  setBusy(true);try{if(walletOnly)await confirmWallet();await adminProducts({action:"v4-incentive-report",reward_id:selected.reward_id,tx_hash:hash,confirmation:"REPORT"});setSelected(null);setMessage("已登记人工转账哈希，尚未独立核验到账。不得重复付款。");await read(page);}catch(e){setMessage(e instanceof Error?e.message:"登记结果未确认，请刷新");}finally{setBusy(false);}
  }
  return <section className="space-y-4 rounded-2xl border border-white/10 p-5"><h2 className="text-lg font-semibold">成交激励 · 议价收益分配</h2>
  <p className="text-sm text-zinc-400">1 TON 咨询费先归平台。仅同一买家付款后准备购买、同一上架记录且完整结算的订单可审批 1%–100% 奖励。0% 为不分配。审核不触发转账。</p>

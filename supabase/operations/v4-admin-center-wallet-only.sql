@@ -104,4 +104,47 @@ BEGIN
 END $fn$;
 REVOKE ALL ON FUNCTION public.v4_ops_wallet_only_bind(uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.v4_ops_wallet_only_bind(uuid) TO authenticated;
+-- Explicit root-only bridge for legacy business endpoints. An AAL1 email
+-- session, unbound wallet, employee, expired or revoked member never qualifies.
+CREATE FUNCTION public.v4_ops_legacy_wallet_admission(p_sensitive boolean) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE sid uuid;m v4_ops_private.members;
+BEGIN
+ IF p_sensitive IS NULL THEN RETURN false;END IF;
+ sid:=v4_ops_private.formal_session();
+ IF NOT EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions f WHERE f.session_id=sid AND f.actor=auth.uid() AND f.wallet_only) THEN RETURN false;END IF;
+ IF p_sensitive THEN m:=v4_ops_private.member_for_session();ELSE m:=v4_ops_private.member_for_basic_session();END IF;
+ RETURN m.is_root AND m.actor=auth.uid();
+EXCEPTION WHEN insufficient_privilege THEN RETURN false;
+END $fn$;
+REVOKE ALL ON FUNCTION public.v4_ops_legacy_wallet_admission(boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.v4_ops_legacy_wallet_admission(boolean) TO authenticated;
+
+-- Preserve existing fast expiry fields and return the actual bound mode.
+CREATE OR REPLACE FUNCTION public.v4_ops_fast_session_status() RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
+DECLARE sid uuid; m v4_ops_private.members; f v4_ops_private.fast_sessions;
+BEGIN
+ sid:=v4_ops_private.formal_session();
+ SELECT * INTO f FROM v4_ops_private.fast_sessions WHERE session_id=sid;
+ IF NOT FOUND THEN RETURN jsonb_build_object('scoped',false,'verified',false);END IF;
+ BEGIN m:=v4_ops_private.member_for_basic_session();EXCEPTION WHEN insufficient_privilege THEN RETURN jsonb_build_object('scoped',true,'verified',false);END;
+ RETURN jsonb_build_object('scoped',true,'success',true,'verified',true,'network','-239','address',m.wallet,'expires_at',least(f.hard_expires_at,f.last_active_at+interval '30 minutes',coalesce(m.expires_at,'infinity'::timestamptz)),'recent_mfa',v4_ops_private.recent_native_totp(),'wallet_only',f.wallet_only);
+END $fn$;
+
+-- Optional channel schema may not exist on a fresh isolated Admin Center DB.
+-- The original root check remains authoritative in both modes.
+DO $bridge$
+BEGIN
+ IF to_regprocedure('v4_channel_admin_private.require_aal2()') IS NOT NULL THEN
+  EXECUTE $sql$CREATE OR REPLACE FUNCTION v4_channel_admin_private.require_aal2()
+  RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $gate$
+  DECLARE a uuid:=v4_channel_admin_private.require_admin();
+  BEGIN
+   IF coalesce(auth.jwt()->>'aal','')<>'aal2' AND NOT public.v4_ops_legacy_wallet_admission(true)
+   THEN RAISE EXCEPTION 'Administrator wallet confirmation required' USING ERRCODE='42501';END IF;
+   RETURN a;
+  END $gate$$sql$;
+ END IF;
+END $bridge$;
 COMMIT;

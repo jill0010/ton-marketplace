@@ -38,7 +38,8 @@ SET LOCAL ROLE authenticated;
 DO $t$ BEGIN
  BEGIN PERFORM public.v4_ops_fast_session_status();RAISE EXCEPTION 'unbound native session allowed';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
  IF NOT public.v4_ops_wallet_only_bind((current_setting('ci.wallet_ticket')::jsonb->>'ticket')::uuid) THEN RAISE EXCEPTION 'valid bind rejected';END IF;
- IF public.v4_ops_fast_session_status()->>'verified'<>'true' THEN RAISE EXCEPTION 'bound read failed';END IF;
+ IF public.v4_ops_fast_session_status()->>'verified'<>'true' OR public.v4_ops_fast_session_status()->>'wallet_only'<>'true' THEN RAISE EXCEPTION 'bound read failed';END IF;
+ IF public.v4_ops_legacy_wallet_admission(false) OR public.v4_ops_legacy_wallet_admission(true) THEN RAISE EXCEPTION 'employee reached legacy root gate';END IF;
  IF public.v4_ops_wallet_only_bind((current_setting('ci.wallet_ticket')::jsonb->>'ticket')::uuid) THEN RAISE EXCEPTION 'ticket replay';END IF;
 END $t$;
 RESET ROLE;
@@ -65,6 +66,33 @@ UPDATE v4_ops_private.wallet_login_policy SET wallet_only=false;
 SET LOCAL ROLE authenticated;
 DO $t$ BEGIN
  BEGIN PERFORM public.v4_ops_fast_session_status();RAISE EXCEPTION 'disabled mode admitted';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $t$;
+RESET ROLE;
+-- Isolated root fixture; no real user, permission or production changes.
+UPDATE v4_ops_private.wallet_login_policy SET wallet_only=true;
+UPDATE v4_ops_private.members SET is_root=false WHERE is_root;
+UPDATE v4_ops_private.members SET is_root=true WHERE wallet='0:'||repeat('e',64);
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN
+ IF NOT public.v4_ops_legacy_wallet_admission(false) THEN RAISE EXCEPTION 'valid root read rejected';END IF;
+ IF public.v4_ops_legacy_wallet_admission(true) THEN RAISE EXCEPTION 'missing sensitive signature admitted';END IF;
+END $t$;
+SELECT set_config('ci.root_step',public.v4_ops_wallet_step_challenge()->>'nonce',true);
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $t$ BEGIN
+ IF NOT public.v4_ops_wallet_step_consume('25000000-0000-0000-0000-000000000002','15000000-0000-0000-0000-000000000002',current_setting('ci.root_step'),'0:'||repeat('e',64)) THEN RAISE EXCEPTION 'root signature fixture rejected';END IF;
+END $t$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN
+ IF NOT public.v4_ops_legacy_wallet_admission(true) THEN RAISE EXCEPTION 'valid root signature rejected';END IF;
+END $t$;
+RESET ROLE;
+UPDATE v4_ops_private.wallet_step_receipts SET verified_at=clock_timestamp()-interval '6 minutes' WHERE session_id='15000000-0000-0000-0000-000000000002';
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN
+ IF public.v4_ops_legacy_wallet_admission(true) THEN RAISE EXCEPTION 'expired root signature admitted';END IF;
 END $t$;
 RESET ROLE;
 ROLLBACK;

@@ -1,3 +1,4 @@
+import {legacyWalletAdmission} from "../_shared/admin-wallet-business.ts";
 import {validControlScope} from "../_shared/v4-admin-control-policy.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {actionAllowed,isUnboundManual,validPrice} from "../_shared/admin-product-management-policy.ts";
@@ -43,7 +44,7 @@ Deno.serve(async req=>{
     typeof body.requestId!=="string"||!UUID.test(body.requestId)||
     body.confirmation!==(body.paused?"PAUSE":"RESUME"))return reply({success:false,error:"控制操作参数无效"},400);
    const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
-   if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")
+   if(claimsError||claims?.claims.sub!==identity.user.id||(claims.claims.aal!=="aal2"&&!await legacyWalletAdmission(url,token,true)))
     return reply({success:false,error:"请先完成管理员双因素验证"},403);
    const {data,error}=await db.rpc("v4_set_admin_control",{
     p_actor:identity.user.id,p_scope:body.scope,p_paused:body.paused,p_reason:body.reason.trim(),
@@ -72,7 +73,7 @@ Deno.serve(async req=>{
     return reply({success:true,rows:data??[],count,treasury});
    }
    const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
-   if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")return reply({success:false,error:"请先完成管理员双因素验证"},403);
+   if(claimsError||claims?.claims.sub!==identity.user.id||(claims.claims.aal!=="aal2"&&!await legacyWalletAdmission(url,token,true)))return reply({success:false,error:"请先完成管理员双因素验证"},403);
    if(!v4MainnetReleaseReady(k=>Deno.env.get(k))||Deno.env.get("V4_NEGOTIATION_INCENTIVES_APPROVED")!=="true")return reply({success:false,error:"奖励审批功能尚未正式放行"},503);
    if(body.action==="v4-incentive-decide"){
     if(typeof body.unlock_id!=="string"||!UUID.test(body.unlock_id)||typeof body.reward_nano!=="string"||!/^(0|[1-9][0-9]{0,9})$/.test(body.reward_nano)||BigInt(body.reward_nano)>1000000000n||typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500||body.confirmation!==(body.reward_nano==="0"?"DECLINE":"APPROVE"))return reply({success:false,error:"奖励参数无效"},400);
