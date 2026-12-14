@@ -187,7 +187,8 @@ function Workspace({onClose,fast=false,legacy=false}:{onClose:()=>Promise<void>;
  const validData=data&&remaining>0?data:null;
  const allowedTabs=validData?["tasks","overview","account",...(validData.root?["staff","history"]:[]),...(validData.root||validData.scopes.includes("bots:read")?["bots","growth"]:[]),...(validData.root||validData.scopes.includes("language:read")?["language"]:[]),...(validData.root||validData.scopes.includes("system:read")?["layout"]:[])]:["tasks"];
  const tab=allowedTabs.includes(requestedTab)?requestedTab:"tasks";
- const botView=params.get("view")??"internal";
+ const requestedBotView=params.get("view")??"internal";
+ const botView=requestedBotView==="templates"||requestedBotView==="customer"&&validData?.root?"templates"===requestedBotView?"templates":"customer":"internal";
  const groups=validData?adminNavigation(validData.root,validData.scopes,legacy&&validData.root):[];
  const heading=groups.flatMap(g=>g.items).find(i=>i.to==="/admin/tasks"+(tab==="tasks"?"":"?section="+tab))?.label??(tab==="overview"?"运营总览":"总待办中心");
  async function act(fn:()=>Promise<unknown>){if(busy)return;setBusy(true);setError("");try{await fn();await refresh()}catch(e){setError(adminMessage(e))}finally{setBusy(false)}}

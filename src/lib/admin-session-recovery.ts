@@ -11,7 +11,7 @@ export function adminReadTransient(value:unknown){
  const e=details(value);
  return !adminSessionRejected(value)&&(e.name==="FunctionsFetchError"||e.name==="AuthRetryableFetchError"||/failed to fetch|failed to send a request to the edge function|networkerror|network request failed/i.test(e.message)||[502,503,504].includes(e.status));
 }
-export async function retryAdminRead<T extends {error:unknown}>(load:()=>Promise<T>,wait:()=>Promise<void>=()=>new Promise(resolve=>setTimeout(resolve,300))):Promise<T>{
+export async function retryAdminRead<T extends {error:unknown}>(load:()=>PromiseLike<T>,wait:()=>Promise<void>=()=>new Promise(resolve=>setTimeout(resolve,300))):Promise<T>{
  try{const first=await load();if(!first.error||!adminReadTransient(first.error))return first;}catch(e){if(!adminReadTransient(e))throw e;}
  await wait();return load();
 }
