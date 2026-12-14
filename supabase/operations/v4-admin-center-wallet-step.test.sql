@@ -29,6 +29,15 @@ DO $t$ BEGIN
  BEGIN PERFORM v4_ops_private.member_for_session();RAISE EXCEPTION 'observe mode granted rights';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ADMIN_RECENT_MFA_REQUIRED' THEN RAISE;END IF;END;
 END $t$;
 UPDATE v4_ops_private.wallet_step_policy SET mode='wallet';
+DO $t$ BEGIN
+ BEGIN PERFORM v4_ops_private.member_for_session();RAISE EXCEPTION 'observe receipt promoted';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ADMIN_RECENT_WALLET_SIGNATURE_REQUIRED' THEN RAISE;END IF;END;
+END $t$;
+SET LOCAL ROLE authenticated;
+SELECT set_config('ci.step_nonce',public.v4_ops_wallet_step_challenge()->>'nonce',true);
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $t$ BEGIN IF NOT public.v4_ops_wallet_step_consume('24000000-0000-0000-0000-000000000001','14000000-0000-0000-0000-000000000001',current_setting('ci.step_nonce'),'0:'||repeat('d',64)) THEN RAISE EXCEPTION 'wallet-mode consume failed';END IF;END $t$;
+RESET ROLE;
 DO $t$ BEGIN PERFORM v4_ops_private.member_for_session();END $t$;
 UPDATE v4_ops_private.wallet_step_receipts SET verified_at=clock_timestamp()-interval '6 minutes';
 DO $t$ BEGIN
