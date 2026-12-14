@@ -2,7 +2,7 @@ import {Buffer} from "node:buffer";
 import {keyPairFromSeed,sha256,sign} from "npm:@ton/crypto";
 import {WalletContractV4} from "npm:@ton/ton";
 import {beginCell,storeStateInit} from "npm:@ton/core";
-import {verifyAdminSignData} from "./index.ts";
+import {verifyAdminSignData} from "./verify.ts";
 Deno.test("real Ed25519 text signData binds state-init, wallet, domain, text and time",async()=>{
  const keys=keyPairFromSeed(Buffer.alloc(32,7));
  const wallet=WalletContractV4.create({workchain:0,publicKey:keys.publicKey});

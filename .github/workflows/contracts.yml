@@ -302,7 +302,8 @@ jobs:
             sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_offchain_ci -f "$f"
           done
           deno check --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-ops-wallet-login/index.ts supabase/functions/v4-ops-wallet-step/index.ts supabase/functions/v4-ads/index.ts
-          deno test --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/v4-ops-wallet-step/sign-data.test.ts
+          deno test --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/delivery.test.ts
+          env -i PATH="$PATH" HOME="$HOME" deno test --allow-env --config supabase/functions/deno.json supabase/functions/v4-ops-wallet-step/sign-data.test.ts
 
       - name: Type-check S09 Supabase signer (no wallet or broadcast)
         if: steps.scope.outputs.mode != 'focused'
