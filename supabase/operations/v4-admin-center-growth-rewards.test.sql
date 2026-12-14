@@ -286,6 +286,39 @@ DO $test$ DECLARE q jsonb:=current_setting('ci.notice')::jsonb; BEGIN
  IF NOT public.v4_ops_customer_bot_finish((q->>'id')::uuid,(q->>'lease')::uuid,'failed',NULL) THEN RAISE EXCEPTION 'notice finish failed';END IF;
 END $test$;
 RESET ROLE;
+-- General notification consent and release are independent of reward funding.
+DO $test$ BEGIN
+ IF has_function_privilege('authenticated','public.v4_growth_bot_consent(text,boolean)','EXECUTE') OR has_function_privilege('anon','public.v4_growth_bot_consent(text,boolean)','EXECUTE') THEN RAISE EXCEPTION 'untrusted consent writer';END IF;
+ IF (SELECT customer_enabled FROM v4_ops_private.growth_notice_policy WHERE singleton) THEN RAISE EXCEPTION 'customer notices default on';END IF;
+END $test$;
+SET LOCAL ROLE authenticated;
+SELECT public.v4_ops_growth_customer_notice_config(2,true,'CI customer notice enable');
+RESET ROLE;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_growth_bot_consent('90102',true) IS DISTINCT FROM true THEN RAISE EXCEPTION 'consent failed';END IF;
+ IF public.v4_growth_notice_tick()->>'queued'<>'0' THEN RAISE EXCEPTION 'historical credit replayed';END IF;
+END $test$;
+RESET ROLE;
+-- New fixture status events after explicit opt-in; no live data or payment.
+INSERT INTO v4_ops_private.growth_withdrawals(request_id,wallet,telegram_id,actor,amount_nano,state,created_at)
+ VALUES(gen_random_uuid(),'0:'||repeat('2',64),'90102','b0000000-0000-0000-0000-000000000022',10000000000,'rejected',clock_timestamp());
+UPDATE v4_ops_private.customer_bot_outbox SET attempted_at=clock_timestamp()-interval '61 seconds' WHERE attempted_at IS NOT NULL;
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE q jsonb;BEGIN
+ IF public.v4_growth_notice_tick()->>'queued'<>'1' THEN RAISE EXCEPTION 'opted in customer not queued';END IF;
+ q:=public.v4_ops_customer_bot_claim();
+ IF q IS NULL OR q->>'kind'<>'growth_status' OR q->>'chat_id'<>'90102' THEN RAISE EXCEPTION 'wrong customer recipient';END IF;
+ IF NOT public.v4_ops_customer_bot_authorize((q->>'id')::uuid,(q->>'lease')::uuid) THEN RAISE EXCEPTION 'customer authorization failed';END IF;
+ PERFORM public.v4_growth_bot_consent('90102',false);
+ IF public.v4_ops_customer_bot_authorize((q->>'id')::uuid,(q->>'lease')::uuid) THEN RAISE EXCEPTION 'revoked consent still authorized';END IF;
+ IF NOT public.v4_ops_customer_bot_finish((q->>'id')::uuid,(q->>'lease')::uuid,'failed',NULL) THEN RAISE EXCEPTION 'finish failed';END IF;
+ IF public.v4_growth_notice_tick()->>'queued'<>'0' THEN RAISE EXCEPTION 'duplicate customer notice';END IF;
+END $test$;
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT public.v4_ops_growth_customer_notice_config(3,false,'CI pause customer notices');
+RESET ROLE;
 -- Existing 100 nano promotional gift plus 50 unrelated gift; spend 40 from the
 -- promotional grant, then reverse only its remaining 60. Real paid stays 200.
 UPDATE public.ads_accounts SET gift_nano=gift_nano+50 WHERE wallet_raw='0:'||repeat('2',64);

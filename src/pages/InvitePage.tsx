@@ -80,6 +80,7 @@ export function InvitePage(){
   </div>
   <section id="rewards" className="rounded-xl border border-white/10 p-4 space-y-3">
    <h2 className="text-xl font-semibold">{t("My Rewards","我的奖励")}</h2>
+   <p className="text-sm text-zinc-400"><a className="text-sky-300" href="https://t.me/FgmtBot" target="_blank" rel="noopener noreferrer">@FgmtBot</a> · {t("Reward notification preferences: /rewardson or /rewardsoff in private chat when available.","奖励通知设置（服务开放后）：在 Bot 私聊发送 /rewardson 或 /rewardsoff。")}</p>
    <button className={btn} disabled={busy||!telegram||!w.isWalletVerified} onClick={()=>void loadRewards()}>{t("Refresh rewards","刷新奖励")}</button>
    {rewards&&w.isWalletVerified&&telegram&&<>
     <div className="grid gap-2 sm:grid-cols-3">{[[t("Available TON rewards","可申请 TON 奖励"),rewards.available_nano],[t("Locked for review","提现锁定"),rewards.locked_nano],[t("Lifetime Ads rewards credited","累计已入账广告金"),rewards.ads_credited_nano]].map(([label,n])=><div key={label} className="rounded-lg bg-white/5 p-3"><p className="text-sm text-zinc-400">{label}</p><p className="text-xl">{formatNano(n)} TON</p></div>)}</div>

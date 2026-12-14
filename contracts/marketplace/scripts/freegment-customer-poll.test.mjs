@@ -13,6 +13,7 @@ const fixture=(options={})=>{
   if(method==="getWebhookInfo")return api({url:options.hook??""});
   if(method==="getUpdates")return options.conflict?{status:409,json:async()=>({ok:false})}:api(options.updates??[update("/start")]);
   if(method==="v4_ops_customer_poll_context")return rpc(body.p_id==="10001"?{welcome_en:"Welcome to Freegment",welcome_zh:"欢迎使用 Freegment"}:null);
+  if(method==="v4_growth_bot_consent")return rpc(body.p_enabled);
   if(method==="sendMessage"){assert.ok(saved.some(s=>s.offset===124));return api({message_id:42})}
   throw Error("Unexpected method");
  };
@@ -108,4 +109,15 @@ test("My Rewards routes only the authorized pilot to verified website",async()=>
  assert.ok(msg.text.includes("Verify your wallet"));
  const g=fixture({updates:[update("/rewards",10002)]});
  assert.equal((await runCustomerPoll(env,g.fetcher,g.store,clock)).sent,0);
+});
+
+test("opt-in reward commands work in customer private chat without root privileges",async()=>{
+ const active={...env,V4_OPS_CUSTOMER_REWARD_COMMANDS_ENABLED:"true"};
+ for(const [command,enabled] of [["/rewardson",true],["/rewardsoff",false],["/rewards",null]]){
+  const f=fixture({updates:[update(command,10002)]});assert.equal((await runCustomerPoll(active,f.fetcher,f.store,clock)).sent,1);
+  const c=f.calls.filter(x=>x.method==="v4_growth_bot_consent");if(enabled===null)assert.equal(c.length,0);else assert.deepEqual(c.map(x=>x.body),[{p_id:"10002",p_enabled:enabled}]);
+  assert.ok(!f.calls.some(x=>x.method==="v4_ops_customer_poll_context"));assert.ok(f.calls.find(x=>x.method==="sendMessage").body.reply_markup.inline_keyboard[0][0].url==="https://freegment.com/invite#rewards");
+ }
+ const u=update("/rewardson",10002);u.message.chat.type="group";const f=fixture({updates:[u]});assert.equal((await runCustomerPoll(active,f.fetcher,f.store,clock)).sent,0);assert.ok(!f.calls.some(x=>x.method==="v4_growth_bot_consent"));
+ const g=fixture({updates:[update("/rewardson",10002)]});assert.equal((await runCustomerPoll(env,g.fetcher,g.store,clock)).sent,0);assert.ok(!g.calls.some(x=>x.method==="v4_growth_bot_consent"));
 });

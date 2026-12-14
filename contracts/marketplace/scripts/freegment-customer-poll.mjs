@@ -201,7 +201,23 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    continue;
   }
   if(!valid)continue;
-  const id=String(m.from.id),ctx=await rpc("v4_ops_customer_poll_context",{p_id:id});if(!ctx)continue;
+  const id=String(m.from.id),rewardCommand=m.text.trim().match(/^\/(rewards|rewardson|rewardsoff)(?:@FgmtBot)?$/i);
+  if(env.V4_OPS_CUSTOMER_REWARD_COMMANDS_ENABLED==="true"&&rewardCommand){
+   // No wallet or recipient supplied by chat. Only the authenticated update's private sender.
+   const command=rewardCommand[1].toLowerCase();
+   try{
+    let response="Freegment · My Rewards / 我的奖励\nView your current reward balance, history and withdrawal eligibility on the verified website. / 请在已验证身份的网站查看奖励余额、历史及提现资格。\n/rewardson — Enable reward notices / 开启奖励通知\n/rewardsoff — Disable reward notices / 关闭奖励通知";
+    if(command!=="rewards"){
+     const enabled=command==="rewardson";
+     if(await rpc("v4_growth_bot_consent",{p_id:id,p_enabled:enabled})!==enabled)throw Error("Consent not confirmed");
+     response=enabled?"Reward notification preference saved. Future eligible events may be sent when enabled. / 已保存奖励通知授权，通知服务启用后可接收符合条件的新事件。":"Reward notifications disabled. / 奖励通知已关闭。";
+    }
+    const result=await tg("sendMessage",{chat_id:id,text:response,link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}]]}});
+    handled++;if(result.status===200&&result.data?.ok===true&&isId(result.data.result?.message_id))sent++;
+   }catch{}
+   continue;
+  }
+  const ctx=await rpc("v4_ops_customer_poll_context",{p_id:id});if(!ctx)continue;
   if(state.chat_id!==id){state.chat_id=id;state.lookup=false;state.last_action=0}
   const text=m.text.trim(),isStart=/^\/start(?:@FgmtBot)?(?: [A-Za-z0-9_-]{1,64})?$/i.test(text),isMenu=text===MENU||text==="/menu",isLookup=text===LOOKUP||text==="/lookup",isExit=text===EXIT||text==="/exit",isRewards=/^\/rewards(?:@FgmtBot)?$/i.test(text);
   if(!isStart&&!isMenu&&!isLookup&&!isExit&&!isRewards&&!state.lookup)continue;
@@ -217,7 +233,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   if(isRewards){
    if(await send({text:"Freegment · My Rewards / 我的奖励\nVerify your wallet and Telegram identity on the website. / 请在网站完成钱包与 Telegram 验证后查看。",link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}]]}}))sent++;
   }else if(referral){
-   if(await send({text:"Freegment · Invitation / 邀请推广\nVerify your wallet and Telegram identity on the website before confirming. Rewards are not enabled. / 请在网站核验钱包和 Telegram 身份后确认邀请，奖励暂未开放。",link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"Review invitation / 查看邀请",url:"https://freegment.com/invite?ref="+referral[1]}]]}}))sent++;
+   if(await send({text:"Freegment · Invitation / 邀请推广\nVerify your wallet and Telegram identity on the website before confirming. Eligibility depends on active campaigns and review. / 请在网站核验钱包和 Telegram 身份后确认邀请，奖励资格以有效活动和审核结果为准。",link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"Review invitation / 查看邀请",url:"https://freegment.com/invite?ref="+referral[1]}]]}}))sent++;
   }else if(isStart||isMenu){
    const p=customerPayload({kind:"menu_preview",chat_id:id,body_en:ctx.welcome_en,body_zh:ctx.welcome_zh});
    if(await send(p))sent++;
