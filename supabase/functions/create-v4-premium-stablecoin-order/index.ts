@@ -5,7 +5,7 @@ import { findPremiumStablecoinRoute } from "../_shared/v4-premium-stablecoin-rou
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const ALLOWED_ORIGINS = new Set([
-  "https://ton-marketplace-cvj.pages.dev",
+  "https://ton-marketplace-cvj.pages.dev", "https://freegment.com",
   "http://localhost:5173",
 ]);
 const cors = (origin: string) => ({

@@ -6,14 +6,16 @@ import {base64url,pkceChallenge} from "./pkce.ts";
 import {fetchOwnAvatar} from "./avatar.ts";
 import {telegramPhotoUrl} from "./photo-url.ts";
 import {parseChannels,safeTelegramId,telegramRead,checkChannel,priceToNano,observeChannel} from "./offchain-channel.ts";
-const origin="https://ton-marketplace-cvj.pages.dev", redirect=origin+"/telegram-login";
+const origins=new Set(["https://ton-marketplace-cvj.pages.dev","https://freegment.com"]);
 const issuer="https://oauth.telegram.org";
 const jwks=createRemoteJWKSet(new URL(issuer+"/.well-known/jwks.json"),{timeoutDuration:8000});
 const random=()=>base64url(crypto.getRandomValues(new Uint8Array(32)));
 
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 Deno.serve(async req=>{
- if(req.headers.get("origin")!==origin)return new Response("Forbidden",{status:403});
+ const origin=req.headers.get("origin")??"";
+ if(!origins.has(origin))return new Response("Forbidden",{status:403});
+ const redirect=origin+"/telegram-login";
  const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,apikey,x-client-info,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
  const reply=(status:number,body:Record<string,unknown>)=>Response.json(body,{status,headers});
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers});

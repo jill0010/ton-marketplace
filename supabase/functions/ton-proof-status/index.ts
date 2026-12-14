@@ -7,6 +7,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const ALLOWED_ORIGINS = new Set([
   "https://ton-marketplace-cvj.pages.dev",
+  "https://freegment.com",
   "http://localhost:5173",
 ]);
 

@@ -3,7 +3,7 @@ import { Address } from "npm:@ton/core@0.63.1";
 
 const RECEIVER_FRIENDLY = "UQBLw8lmwDXPdZXudHrTPpLAfHQW5N55aQgBuH2Lqosjpiha";
 const ALLOWED_ORIGINS = new Set([
-  "https://ton-marketplace-cvj.pages.dev",
+  "https://ton-marketplace-cvj.pages.dev", "https://freegment.com",
   "http://localhost:5173",
 ]);
 const cors = (origin: string) => ({

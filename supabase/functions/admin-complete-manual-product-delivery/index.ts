@@ -2,7 +2,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78";
 const ALLOWED_ORIGINS = new Set([
-  "https://ton-marketplace-cvj.pages.dev",
+  "https://ton-marketplace-cvj.pages.dev", "https://freegment.com",
   "http://localhost:5173",
 ]);
 

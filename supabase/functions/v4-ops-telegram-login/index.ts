@@ -1,11 +1,13 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 import {base64url,pkceChallenge} from "../v4-telegram-login/pkce.ts";
-const origin="https://ton-marketplace-cvj.pages.dev",redirect=origin+"/telegram-login",issuer="https://oauth.telegram.org";
+const origins=new Set(["https://ton-marketplace-cvj.pages.dev","https://freegment.com"]),issuer="https://oauth.telegram.org";
 const jwks=createRemoteJWKSet(new URL(issuer+"/.well-known/jwks.json"),{timeoutDuration:8000});
 const random=()=>base64url(crypto.getRandomValues(new Uint8Array(32)));
 Deno.serve(async req=>{
- if(req.headers.get("origin")!==origin)return new Response("Forbidden",{status:403});
+ const origin=req.headers.get("origin")??"";
+ if(!origins.has(origin))return new Response("Forbidden",{status:403});
+ const redirect=origin+"/telegram-login";
  const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,apikey,x-client-info,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Cache-Control":"no-store","Vary":"Origin"};
  const reply=(status:number,body:Record<string,unknown>)=>Response.json(body,{status,headers});
  const fail=(status:number,code:string)=>reply(status,{success:false,code});

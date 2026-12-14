@@ -5,7 +5,7 @@ import { notifyPremiumPayment } from "../_shared/v4-premium-payment-notification
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { verifyEvmInvoice } from "../_shared/v4-premium-evm-proof.ts";
 const ALLOWED_ORIGINS = new Set([
-  "https://ton-marketplace-cvj.pages.dev",
+  "https://ton-marketplace-cvj.pages.dev", "https://freegment.com",
   "http://localhost:5173",
 ]);
 const cors = (origin: string) => ({

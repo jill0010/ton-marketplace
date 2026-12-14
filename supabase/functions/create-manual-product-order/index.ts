@@ -3,7 +3,7 @@ import { Address } from "npm:@ton/core";
 import { authenticateVerifiedWallet } from "./shared/auth.ts";
 
 const ALLOWED_ORIGINS = new Set([
-  "https://ton-marketplace-cvj.pages.dev",
+  "https://ton-marketplace-cvj.pages.dev", "https://freegment.com",
   "http://localhost:5173",
 ]);
 function allowedOrigin(origin: string) {

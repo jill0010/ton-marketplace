@@ -1,7 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78";
-const ALLOWED_ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "http://localhost:5173"]);
+const ALLOWED_ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "https://freegment.com", "http://localhost:5173"]);
 const cors = (origin: string) => ({
   "Access-Control-Allow-Origin": origin,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",

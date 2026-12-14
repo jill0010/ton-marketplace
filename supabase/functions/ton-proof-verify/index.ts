@@ -29,10 +29,14 @@ import {
 
 const ALLOWED_ORIGINS = new Set([
   "https://ton-marketplace-cvj.pages.dev",
+  "https://freegment.com",
   "http://localhost:5173",
 ]);
 
-const EXPECTED_DOMAIN = "ton-marketplace-cvj.pages.dev";
+// The origin is already checked against the exact allowlist. Local development retains the legacy proof domain.
+function expectedProofDomain(origin: string): string {
+  return origin === "https://freegment.com" ? "freegment.com" : "ton-marketplace-cvj.pages.dev";
+}
 const EXPECTED_NETWORK = "-239";
 
 const MAX_PROOF_AGE_SECONDS = 600;
@@ -258,7 +262,7 @@ interface VerifiedInput {
   stateInitBase64: string;
 }
 
-function validateRequest(body: unknown): VerifiedInput {
+function validateRequest(body: unknown, expectedDomain: string): VerifiedInput {
   if (!body || typeof body !== "object") {
     throw new Error("Invalid request body");
   }
@@ -329,7 +333,7 @@ function validateRequest(body: unknown): VerifiedInput {
   );
 
   if (
-    domain.value !== EXPECTED_DOMAIN ||
+    domain.value !== expectedDomain ||
     domainBytes.length !== domain.lengthBytes ||
     domainBytes.length > 128
   ) {
@@ -654,7 +658,7 @@ Deno.serve(async (req: Request) => {
 
     // 3. 解析请求
     const body = JSON.parse(rawBody);
-    const input = validateRequest(body);
+    const input = validateRequest(body, expectedProofDomain(origin));
 
     // 4. 验证 TON 钱包签名
     const verified = await verifyTonProof(input);

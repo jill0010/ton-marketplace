@@ -5,7 +5,7 @@ import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {Address,beginCell} from "npm:@ton/core@0.63.1";
 import {AD_LANGUAGES,AD_PLACEMENTS,UUID,contentFields,amountNano,safeTarget,adsTransferText,verifyAdsTransfer,ADS_SIGN_DOMAIN} from "../_shared/v4-ads-policy.ts";
 const ADMIN_UID="0744f173-3f36-438f-b265-9cb3be95ad78";
-const origins=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
+const origins=new Set(["https://ton-marketplace-cvj.pages.dev","https://freegment.com","http://localhost:5173"]);
 function wallet(v:unknown){if(typeof v!=="string")throw Error("Invalid wallet");const a=Address.parse(v);if(a.workChain!==0)throw Error("Workchain zero required");return a.toRawString().toLowerCase();}
 const uuid=(v:unknown)=>typeof v==="string"&&UUID.test(v);
 const price=(v:unknown)=>v==="0"?"0":amountNano(v);

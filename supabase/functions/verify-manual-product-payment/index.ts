@@ -6,7 +6,7 @@ import { isOrderOwnedByVerifiedWallet } from "./shared/order-identity.ts";
 import { validPaymentWindow, paymentIsWithinWindow } from "./shared/payment-window.ts";
 import { validHistoryPage } from "./shared/history-integrity.ts";
 
-const ALLOWED_ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "http://localhost:5173"]);
+const ALLOWED_ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "https://freegment.com", "http://localhost:5173"]);
 const TONCENTER_URL = "https://toncenter.com/api/v2/getTransactions";
 
 function allowedOrigin(origin: string) {

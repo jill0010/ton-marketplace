@@ -6,7 +6,7 @@ import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import {toNano} from "npm:@ton/core";
 import {getV4MainnetBinding,v4MainnetReleaseReady} from "../_shared/marketplace-v4-release.ts";
 const ADMIN_UID="0744f173-3f36-438f-b265-9cb3be95ad78";
-const ORIGINS=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
+const ORIGINS=new Set(["https://ton-marketplace-cvj.pages.dev", "https://freegment.com","http://localhost:5173"]);
 const FIELDS="id,name,type,price,currency,image_url,status,created_at,delivery_mode,listing_kind,nft_item_address,marketplace_contract_address,marketplace_product_id,marketplace_query_id,escrow_id,seller_wallet_raw,product_metadata";
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 Deno.serve(async req=>{

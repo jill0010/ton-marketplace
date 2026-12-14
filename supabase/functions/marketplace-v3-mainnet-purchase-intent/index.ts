@@ -32,7 +32,7 @@ const MAINNET=Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
 const S09_RELIST_PRODUCT_UUID="68174374-e52e-46d3-9a71-e1c4180498d9";
 const S09_RELIST_NFT=Address.parse("EQCaAbklhCSAAAMakcXY6mBjKLClnb_kw98waK8YgGYnvp76");
 const MAX_UINT64=18446744073709551615n;
-const ORIGINS=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
+const ORIGINS=new Set(["https://ton-marketplace-cvj.pages.dev", "https://freegment.com","http://localhost:5173"]);
 function allowedOrigin(input:string){
  if(ORIGINS.has(input))return true;
  try {

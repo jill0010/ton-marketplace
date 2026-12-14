@@ -4,7 +4,7 @@ import {Address,beginCell,toNano} from "npm:@ton/core@0.63.1";
 import {getV4MainnetBinding,v4MainnetReleaseReady} from "../_shared/marketplace-v4-release.ts";
 import {normalizeTelegramContact,negotiationListingEligible} from "../_shared/v4-negotiation-policy.ts";
 
-const origins=new Set(["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"]);
+const origins=new Set(["https://ton-marketplace-cvj.pages.dev","https://freegment.com","http://localhost:5173"]);
 Deno.serve(async(req)=>{
  const origin=req.headers.get("origin")??"";
  const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization,apikey,x-client-info,content-type","Access-Control-Allow-Methods":"POST,OPTIONS","Vary":"Origin","Cache-Control":"no-store"};

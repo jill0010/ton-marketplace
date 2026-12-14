@@ -5,7 +5,7 @@ import { Buffer } from "node:buffer";
 import { getV4MainnetBinding, v4MainnetReleaseReady } from "../_shared/marketplace-v4-release.ts";
 
 const ALLOWED_ORIGINS = new Set([
-  "https://ton-marketplace-cvj.pages.dev",
+  "https://ton-marketplace-cvj.pages.dev", "https://freegment.com",
   "http://localhost:5173",
 ]);
 const TONCENTER_BASE = "https://toncenter.com/api/v2";

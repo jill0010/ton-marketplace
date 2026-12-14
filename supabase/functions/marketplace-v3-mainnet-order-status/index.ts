@@ -5,7 +5,7 @@ import { getV4MainnetBinding } from "../_shared/marketplace-v4-release.ts";
 
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
-const ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "http://localhost:5173"]);
+const ORIGINS = new Set(["https://ton-marketplace-cvj.pages.dev", "https://freegment.com", "http://localhost:5173"]);
 function allowedOrigin(value: string): boolean {
   if (ORIGINS.has(value)) return true;
   try {

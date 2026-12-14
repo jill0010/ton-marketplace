@@ -29,9 +29,13 @@ import {
 
 const ALLOWED_ORIGINS = new Set([
   "https://ton-marketplace-cvj.pages.dev",
+  "https://freegment.com",
 ]);
 
-const EXPECTED_DOMAIN = "ton-marketplace-cvj.pages.dev";
+// The origin is already checked against the exact allowlist. Local development retains the legacy proof domain.
+function expectedProofDomain(origin: string): string {
+  return origin === "https://freegment.com" ? "freegment.com" : "ton-marketplace-cvj.pages.dev";
+}
 const EXPECTED_NETWORK = "-239";
 
 const MAX_PROOF_AGE_SECONDS = 600;
@@ -203,7 +207,7 @@ interface VerifiedInput {
   stateInitBase64: string;
 }
 
-function validateRequest(body: unknown): VerifiedInput {
+function validateRequest(body: unknown, expectedDomain: string): VerifiedInput {
   if (!body || typeof body !== "object") {
     throw new Error("Invalid request body");
   }
@@ -274,7 +278,7 @@ function validateRequest(body: unknown): VerifiedInput {
   );
 
   if (
-    domain.value !== EXPECTED_DOMAIN ||
+    domain.value !== expectedDomain ||
     domainBytes.length !== domain.lengthBytes ||
     domainBytes.length > 128
   ) {
@@ -492,7 +496,7 @@ Deno.serve(async (req:Request)=>{
   if(!/^Bearer [A-Za-z0-9._-]+$/.test(bearer)||bearer.length>10000)return jsonResponse({success:false},403,origin);
   const raw=await req.text();
   if(new TextEncoder().encode(raw).length>MAX_BODY_BYTES)return jsonResponse({success:false},413,origin);
-  const input=validateRequest(JSON.parse(raw));
+  const input=validateRequest(JSON.parse(raw), expectedProofDomain(origin));
   // PostgREST verifies the signed caller JWT and the RPC requires live AAL2, formal actor and exact one-time challenge.
   const ctx=await fetch(url+"/rest/v1/rpc/v4_ops_wallet_context",{method:"POST",headers:{apikey:anon,authorization:bearer,"content-type":"application/json"},body:JSON.stringify({p_payload:input.payload})});
   if(!ctx.ok)return jsonResponse({success:false,error:"ADMIN_PROOF_CHALLENGE_INVALID"},403,origin);
