@@ -537,8 +537,12 @@ Deno.serve(async(req:Request)=>{
   if(assurance.error||assurance.data.currentLevel!=="aal2"||current.error||!session||session.user.id!==c.actor)return deny();
   // Bind with the actual new AAL2 bearer; the database rechecks live session,
   // active member revision and the short-lived consumed proof ticket.
-  const bound=await authClient.rpc("v4_ops_wallet_login_bind",{p_ticket:c.ticket});
-  if(bound.error||bound.data!==true)return deny();
+  const bound=await fetch(url+"/rest/v1/rpc/v4_ops_wallet_login_bind",{
+   method:"POST",redirect:"error",
+   headers:{apikey:anon,authorization:"Bearer "+session.access_token,"content-type":"application/json"},
+   body:JSON.stringify({p_ticket:c.ticket}),signal:AbortSignal.timeout(15000),
+  });
+  if(!bound.ok||await bound.json()!==true)return deny();
   deliver=true;
   return jsonResponse({success:true,address:verified.address,access_token:session.access_token,refresh_token:session.refresh_token},200,origin);
  }catch{return deny();}
