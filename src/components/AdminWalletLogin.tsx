@@ -5,10 +5,10 @@ import {anonymousSupabase,ensureAnonymousSession,supabase} from "../lib/supabase
 import {adminWalletLoginError,type AdminWalletAdmission} from "../lib/admin-wallet-admission";
 type ProofInput={address:string;network:string;public_key?:string;proof:Record<string,unknown>};
 const PENDING_KEY="freegment-admin-wallet-login-v1",WAIT_MS=90000;
-function readPending():{payload:string;at:number}|null{
+function readPending():{payload:string;at:number;walletOnly?:boolean}|null{
  try{const p=JSON.parse(sessionStorage.getItem(PENDING_KEY)??"null");return p&&/^[a-f0-9]{64}$/.test(p.payload??"")&&Number.isSafeInteger(p.at)&&Date.now()>=p.at&&Date.now()-p.at<WAIT_MS?p:null}catch{return null}
 }
-function savePending(p:{payload:string;at:number}|null){try{if(p)sessionStorage.setItem(PENDING_KEY,JSON.stringify(p));else sessionStorage.removeItem(PENDING_KEY)}catch{/* in-memory flow still works */}}
+function savePending(p:{payload:string;at:number;walletOnly?:boolean}|null){try{if(p)sessionStorage.setItem(PENDING_KEY,JSON.stringify(p));else sessionStorage.removeItem(PENDING_KEY)}catch{/* in-memory flow still works */}}
 
 export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFinish}:{onSuccess?:(admission:AdminWalletAdmission)=>void;buttonRef?:Ref<HTMLButtonElement>;compact?:boolean;onBegin?:()=>void;onFinish?:()=>void}){
  const [ton]=useTonConnectUI(),[stage,setStage]=useState<"idle"|"scan"|"code"|"verify">("idle"),[code,setCode]=useState(""),[error,setError]=useState("");
@@ -17,15 +17,15 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
  useEffect(()=>{if(stage!=="verify")return;const started=Date.now();setVerifySeconds(0);const timer=window.setInterval(()=>setVerifySeconds(Math.floor((Date.now()-started)/1000)),1000);return()=>window.clearInterval(timer)},[stage]);
  const [installed,setInstalled]=useState<{appName:string;name:string}[]>([]);
  const [diagnostic,setDiagnostic]=useState("尚未申请登录挑战"),[elapsed,setElapsed]=useState(0),[walletChoice,setWalletChoice]=useState("");
- const pending=useRef<string|null>(null),pendingAt=useRef(0),proof=useRef<ProofInput|null>(null),active=useRef(true),busy=useRef(false),generation=useRef(0),owned=useRef(false);
+ const pending=useRef<string|null>(null),pendingAt=useRef(0),proof=useRef<ProofInput|null>(null),active=useRef(true),busy=useRef(false),generation=useRef(0),owned=useRef(false),walletOnly=useRef(false),verifying=useRef(false);
  const finishRef=useRef(onFinish);finishRef.current=onFinish;
  function release(){if(owned.current){owned.current=false;finishRef.current?.()}}
- function reset(){++generation.current;pending.current=null;pendingAt.current=0;savePending(null);proof.current=null;busy.current=false;setStage("idle");setCode("");ton.setConnectRequestParameters(null);release()}
+ function reset(){++generation.current;pending.current=null;pendingAt.current=0;savePending(null);proof.current=null;busy.current=false;verifying.current=false;setStage("idle");setCode("");ton.setConnectRequestParameters(null);release()}
  useEffect(()=>{
   active.current=true;
   void ton.getWallets().then(list=>{if(active.current)setInstalled(list.filter(w=>"injected" in w&&w.injected===true).map(w=>({appName:w.appName,name:w.name})))}).catch(()=>{});
   const previous=readPending();
-  if(previous){owned.current=true;onBegin?.();pending.current=previous.payload;pendingAt.current=previous.at;setStage("scan");setDiagnostic("已恢复本次挑战，等待钱包回执")}
+  if(previous){owned.current=true;onBegin?.();pending.current=previous.payload;pendingAt.current=previous.at;walletOnly.current=previous.walletOnly===true;setStage("scan");setDiagnostic("已恢复本次挑战，等待钱包回执")}
   function observe(wallet:typeof ton.wallet){
    if(!active.current)return;
    if(!wallet){if(pending.current)setDiagnostic("挑战已生成，尚未收到钱包连接回执");if(proof.current){reset();setError("钱包已断开，请重新扫码。")}return}
@@ -44,8 +44,9 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
    proof.current={address:a.address,network:a.chain,public_key:a.publicKey,proof:{...p.proof,state_init:a.walletStateInit}};
    // Preserve only the short-lived nonce in this tab until login is submitted;
    // never persist the signature, TOTP or tokens.
-   pending.current=null;setStage("code");setDiagnostic("已收到匹配的身份签名，等待 MFA");setError("");
+   pending.current=null;setError("");
    ton.closeModal();ton.closeSingleWalletModal();
+   if(walletOnly.current)void verify(proof.current,undefined,true);else{setStage("code");setDiagnostic("已收到匹配的身份签名，等待 MFA")}
   }
   const off=ton.onStatusChange(observe,()=>{if(active.current&&pending.current){reset();setError("钱包连接失败或已拒绝，请重新扫码。")}});
   // Modal closure alone is not evidence that a remote wallet cancelled.
@@ -73,7 +74,7 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
    const r=await anonymousSupabase.rpc("v4_ops_wallet_login_challenge");
    if(r.error||r.data?.success!==true||! /^[a-f0-9]{64}$/.test(r.data?.payload??""))throw Error("钱包免密码入口暂不可用，请使用邮箱恢复入口。");
    if(!active.current||g!==generation.current)return;
-   pending.current=r.data.payload;pendingAt.current=Date.now();savePending({payload:r.data.payload,at:pendingAt.current});
+   pending.current=r.data.payload;pendingAt.current=Date.now();walletOnly.current=r.data.wallet_only===true;savePending({payload:r.data.payload,at:pendingAt.current,walletOnly:walletOnly.current});
    ton.setConnectionNetwork("-239");
    ton.setConnectRequestParameters({state:"ready",value:{tonProof:r.data.payload}});
    setDiagnostic("挑战已生成，尚未收到钱包连接回执");
@@ -81,34 +82,40 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
   }catch(e){if(active.current&&g===generation.current){reset();setError(e instanceof Error?e.message:"无法发起钱包登录")}}
   finally{if(g===generation.current)busy.current=false}
  }
- async function verify(){
-  if(busy.current||stage!=="code"||!proof.current||!/^\d{6}$/.test(code))return;
-  busy.current=true;const g=generation.current,p=proof.current;
-  setError("");setVerifyStep("正在验证钱包身份及六位验证码");setStage("verify");
+ async function verify(p:ProofInput|null=proof.current,otp:string|undefined=code,onlyWallet=false){
+  if(verifying.current||!p||(!onlyWallet&&(!otp||!/^\d{6}$/.test(otp))))return;
+  verifying.current=true;const g=generation.current;
+  setError("");setVerifyStep(onlyWallet?"正在验证钱包身份":"正在验证钱包身份及六位验证码");setStage("verify");
   try{
    savePending(null);
-   const r=await anonymousSupabase.functions.invoke("v4-ops-wallet-login",{body:{...p,code}});
+   const r=await anonymousSupabase.functions.invoke("v4-ops-wallet-login",{body:onlyWallet?p:{...p,code:otp}});
    if(!active.current||g!==generation.current)return;
    if(r.error){
     let body:unknown=null;
     const context=(r.error as {context?:unknown}).context;
     if(context instanceof Response&&context.status===422){try{body=await context.clone().json()}catch{/* fixed generic fallback */}}
-    throw Error(adminWalletLoginError(body));
+    throw Error(onlyWallet?"钱包身份验证未完成，请重新连接。":adminWalletLoginError(body));
    }
-   if(r.data?.success!==true||r.data.address!==p.address||typeof r.data.access_token!=="string"||typeof r.data.refresh_token!=="string"||ton.wallet?.account.address!==p.address||ton.wallet?.account.chain!=="-239")throw Error(adminWalletLoginError(null));
+   if(r.data?.success!==true||(r.data.wallet_only===true)!==onlyWallet||r.data.address!==p.address||typeof r.data.access_token!=="string"||typeof r.data.refresh_token!=="string"||ton.wallet?.account.address!==p.address||ton.wallet?.account.chain!=="-239")throw Error(adminWalletLoginError(null));
    setVerifyStep("身份认证已通过，正在恢复管理会话");
    const session=await supabase.auth.setSession({access_token:r.data.access_token,refresh_token:r.data.refresh_token});
    if(session.error||session.data.user?.is_anonymous!==false)throw Error("正式会话未能建立，请重试。");
    // The login endpoint already bound the cryptographically verified proof to
    // this native session. resume_session rechecks the live proof and member;
    // do not repeat a separate wallet_status request on the critical path.
-   const opened=await supabase.rpc("v4_ops_resume_session");
-   if(opened.error||opened.data!==true||ton.wallet?.account.address!==p.address||ton.wallet.account.chain!=="-239")throw Error("管理授权会话未能开启，请核对管理员授权。");
-   // Optional, independently verified long session. Old production schema and
-   // dormant policy retain the existing short-session login.
-   setVerifyStep("正在确认长会话权限");
-   const extended=await supabase.rpc("v4_ops_fast_session_start");
-   const fast=extended.error===null&&extended.data===true;
+   let fast=false;
+   if(onlyWallet){
+    // Atomic server bind already opened the scoped session. Check it without a second admission.
+    const status=await supabase.rpc("v4_ops_fast_session_status");
+    if(status.error||status.data?.scoped!==true||status.data?.verified!==true||status.data?.address!==p.address||status.data?.network!=="-239")throw Error("管理授权会话未能确认，请重新连接钱包。");
+    fast=true;
+   }else{
+    const opened=await supabase.rpc("v4_ops_resume_session");
+    if(opened.error||opened.data!==true||ton.wallet?.account.address!==p.address||ton.wallet.account.chain!=="-239")throw Error("管理授权会话未能开启，请核对管理员授权。");
+    setVerifyStep("正在确认长会话权限");
+    const extended=await supabase.rpc("v4_ops_fast_session_start");
+    fast=extended.error===null&&extended.data===true;
+   }
    if(active.current&&g===generation.current&&ton.wallet?.account.address===p.address&&ton.wallet.account.chain==="-239"){const admission={actor:session.data.user.id,address:p.address,fast};reset();onSuccess?.(admission)}
   }catch(e){if(active.current&&g===generation.current){reset();setError(e instanceof Error?e.message:"登录失败")}}
  }

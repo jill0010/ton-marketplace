@@ -485,7 +485,7 @@ async function verifyTonProof(
 }
 
 
-// Native session is issued only after both independent factors are verified.
+// Native session is delivered only after the configured proof mode and database binding succeed.
 // No password reset, metadata elevation, enrollment or new account creation path.
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("origin")??"";
@@ -502,26 +502,27 @@ Deno.serve(async(req:Request)=>{
   const raw=await req.text();
   if(new TextEncoder().encode(raw).length>MAX_BODY_BYTES)return jsonResponse({success:false},413,origin);
   const body=JSON.parse(raw);
-  if(typeof body?.code!=="string"||!/^\d{6}$/.test(body.code))return deny();
   const input=validateRequest(body,expectedProofDomain(origin));
   const options={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
   const caller=createClient(url,anon,{...options,global:{headers:{Authorization:bearer}}});
   const admin=createClient(url,service,options);
   const ctx=await caller.rpc("v4_ops_wallet_login_context",{p_payload:input.payload});
   if(ctx.error||typeof ctx.data?.actor!=="string"||typeof ctx.data?.session!=="string")return deny();
+  const walletOnly=ctx.data.wallet_only===true;
+  if(!walletOnly&&(typeof body?.code!=="string"||!/^\d{6}$/.test(body.code)))return deny();
   const verified=await verifyTonProof(input);
   const consumed=await admin.rpc("v4_ops_wallet_login_consume",{p_actor:ctx.data.actor,p_session:ctx.data.session,p_payload:input.payload,p_wallet:verified.address,p_version:verified.walletVersion});
   const c=consumed.data;
-  if(consumed.error||typeof c?.actor!=="string"||typeof c?.ticket!=="string")return deny();
+  if(consumed.error||typeof c?.actor!=="string"||typeof c?.ticket!=="string"||(c.wallet_only===true)!==walletOnly)return deny();
   // Both independent read checks follow the consumed, authorized wallet proof.
   const [account,enrolled]=await Promise.all([
    admin.auth.admin.getUserById(c.actor),
-   admin.auth.admin.mfa.listFactors({userId:c.actor}),
+   walletOnly?Promise.resolve(null):admin.auth.admin.mfa.listFactors({userId:c.actor}),
   ]);
   const user=account.data.user;
-  if(account.error||!user||user.id!==c.actor||user.is_anonymous!==false||!user.email||!user.email_confirmed_at||enrolled.error)return deny();
-  const enrolledTotp=enrolled.data.factors.filter(f=>f.factor_type==="totp"&&f.status==="verified");
-  if(!enrolledTotp.length)return deny();
+  if(account.error||!user||user.id!==c.actor||user.is_anonymous!==false||!user.email||!user.email_confirmed_at||(!walletOnly&&(!enrolled||enrolled.error)))return deny();
+  const enrolledTotp=enrolled?.data?.factors.filter(f=>f.factor_type==="totp"&&f.status==="verified")??[];
+  if(!walletOnly&&!enrolledTotp.length)return deny();
   const link=await admin.auth.admin.generateLink({type:"magiclink",email:user.email});
   if(link.error||link.data.user?.id!==c.actor||!link.data.properties?.hashed_token)return deny();
   authClient=createClient(url,anon,options);
@@ -531,6 +532,7 @@ Deno.serve(async(req:Request)=>{
   // Native challenge/verify checks factor ownership in the newly issued session.
   // Reuse a single already verified factor; retain the existing selection path
   // for accounts with multiple verified factors.
+  if(!walletOnly){
   let factorId=enrolledTotp.length===1?enrolledTotp[0].id:undefined;
   if(!factorId){
    const factors=await authClient.auth.mfa.listFactors();
@@ -545,20 +547,21 @@ Deno.serve(async(req:Request)=>{
    if(mfa.error.code==="mfa_verification_failed")return jsonResponse({success:false,error:"MFA_CODE_REJECTED"},422,origin);
    return deny();
   }
+  }
   const assurance=await authClient.auth.mfa.getAuthenticatorAssuranceLevel();
   const current=await authClient.auth.getSession();
   const session=current.data.session;
-  if(assurance.error||assurance.data.currentLevel!=="aal2"||current.error||!session||session.user.id!==c.actor)return deny();
+  if(assurance.error||assurance.data.currentLevel!==(walletOnly?"aal1":"aal2")||current.error||!session||session.user.id!==c.actor)return deny();
   // Bind with the actual new AAL2 bearer; the database rechecks live session,
   // active member revision and the short-lived consumed proof ticket.
-  const bound=await fetch(url+"/rest/v1/rpc/v4_ops_wallet_login_bind",{
+  const bound=await fetch(url+"/rest/v1/rpc/"+(walletOnly?"v4_ops_wallet_only_bind":"v4_ops_wallet_login_bind"),{
    method:"POST",redirect:"error",
    headers:{apikey:anon,authorization:"Bearer "+session.access_token,"content-type":"application/json"},
    body:JSON.stringify({p_ticket:c.ticket}),signal:AbortSignal.timeout(15000),
   });
   if(!bound.ok||await bound.json()!==true)return deny();
   deliver=true;
-  return jsonResponse({success:true,address:verified.address,access_token:session.access_token,refresh_token:session.refresh_token},200,origin);
+  return jsonResponse({success:true,address:verified.address,wallet_only:walletOnly,access_token:session.access_token,refresh_token:session.refresh_token},200,origin);
  }catch{return deny();}
  finally{if(authClient&&authenticated&&!deliver){try{await authClient.auth.signOut({scope:"local"})}catch{/* no session delivered */}}}
 });
