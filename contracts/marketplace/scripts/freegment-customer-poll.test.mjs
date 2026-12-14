@@ -96,7 +96,10 @@ test("referral deep link only routes authorized pilot user to identity confirmat
  assert.equal(res.sent,1);
  const msg=f.calls.find(x=>x.method==="sendMessage").body;
  assert.equal(msg.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/invite?ref="+code);
- assert.ok(msg.text.includes("Rewards are not enabled"));
+ assert.ok(msg.text.includes("Verify your wallet and Telegram identity"));
+ assert.ok(msg.text.includes("Eligibility depends on active campaigns and review."));
+ assert.ok(msg.text.includes("奖励资格以有效活动和审核结果为准"));
+ assert.ok(!f.calls.some(x=>x.method==="v4_growth_bot_consent"));
  const g=fixture({updates:[update("/start ref_"+code,10002)]});
  assert.equal((await runCustomerPoll(env,g.fetcher,g.store,clock)).sent,0);
 });
