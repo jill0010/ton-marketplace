@@ -645,3 +645,37 @@
 - 真实 TON 推广资金上线前核对实际运营地区法律、活动条款、Telegram 平台与适用支付规则、资金预算、独立签名和提现合规要求；不预设已合规或已授权生产付款。Telegram Bot API/Inline/Deep Linking、Privacy Mode、TON NFT 标准及索引能力开发时按官方文档和真实环境核验：https://core.telegram.org/bots/api 、https://core.telegram.org/bots/features 、https://core.telegram.org/bots/faq 、https://core.telegram.org/api/fragment 、https://docs.ton.org/ 、https://docs.toncenter.com/ 。不将设计示例、历史对话引用或 CI 当成真实接口/资金验收。
 - 2026-12-15 北京时间 14:00 检查 48 小时 Bot 自然过期实验，结果补入 BOT-OFFCHAIN-PENDING-20261213 后按其合并路径归入第三阶段；不预写结果、不以到期直接认定退款。其未解决条件不阻塞可独立开发的双 Bot 公共能力、查询和推广功能。
 - 保持已确认 V4 目标：集中实际业务开发、整体验收、复用现有 Premium/Ads/频道/固定价/拍卖/Telegram 登录成果，不重复拆分技术专项；保留原生产开关、资金门禁、既有合约和已结案交易。以上为已确认功能需求，具体金额、阈值、缓存及限流数值等均为建议可调初值，实施前以既有规则及实际权限为准。本次仅追加文档归档，不修改业务代码、数据库、合约、生产配置，不执行资金操作或创建真实活动。
+
+
+## 已确认补充规格：Freegment Dynamic Product Link Preview（动态商品链接预览系统）
+
+记录标识：DYNAMIC-PRODUCT-PREVIEW-20261214。用户于北京时间 2026-12-14 14:06 确认纳入原 V4 开发计划。依据用户提供的 Fragment 用户名、匿名号码、收藏礼物 Telegram 链接预览截图及本轮方案讨论。状态：已确认、待集中开发和验收；非已上线。归入第三阶段 Telegram 资产及未上链交易升级，作为 DUAL-BOT-GROWTH-20261213 第 6 节商品短链接、My Store、Share & Earn 及第 8 节自动推广的补充规格。原 [1c5c793 七阶段基线](https://github.com/jill0010/ton-marketplace/commit/1c5c793c67990b52da63333e6d972f404b9df05d) 与十四项编号、第五阶段拍卖续开发断点不变，不新增独立阶段或专项工作流。
+
+### 1. 视觉及内容
+
+- 具体商品分享采用参考截图的紧凑型网页链接预览：品牌来源行、独立商品标题、简短状态描述、右侧正方形商品缩略图。首页 https://freegment.com/ 继续使用已验收的大尺寸 Freegment 品牌宣传封面、标题及简介，不以商品卡片替换首页。
+- 固定价及议价商品品牌来源为 Freegment Marketplace；真实已开放拍卖为 Freegment Auctions。默认英文预览，保留真实 NFT 名称、用户名及号码，不受访问者浏览语言或推广者身份改变。客户群组/频道自动推广正文仍须英中双语，不与英文预览规则冲突。
+- 收藏用户名：/username/svip1，标题 Buy @svip1，描述 The collectible Telegram username @svip1 is available for purchase.，使用对应用户名 NFT 卡片。
+- 匿名号码：/number/88804862757，标题 Buy +888 0486 2757，描述 The collectible Telegram number +888 0486 2757 is available for purchase.，使用对应号码 NFT 卡片。
+- 收藏礼物：/gift/blingbinky-3386，标题 Buy Bling Binky #3386，描述 The Telegram collectible Bling Binky #3386 is available for purchase.，使用真实礼物图片（不得用通用礼物图冒充实际 NFT）。
+- 未上链频道、群组、Bot 分别使用 /channel/、/group/、/bot/ 短链接及对应已核验公开头像；文案准确区分出售聊天/Bot 所有权与出售链上用户名 NFT，不混淆。My Store /store/ 使用公开店铺名称、简介及店铺头像。拍卖链接使用实际商品或拍卖路由及对应 NFT 图片。上述路径、商品、名称及描述仅为规格示例，不代表当前真实挂牌、资产所有权或已经存在的路由；实际兼容既有路由及历史链接。
+
+### 2. 状态与缓存
+
+- 固定价在售：Buy [asset]；真实已放行拍卖：Bid on [asset]；有效议价：Make an Offer for [asset]；已售： [asset] — Sold；已下架、到期或不可购买：[asset] — Unavailable。状态来自已核验公开挂牌及拍卖记录；尚未正式开放的拍卖不宣传为可竞拍，查询失败不能伪造在售、已售或 0 价格。
+- 默认不在网页预览中写实时价格，避免 Telegram 等客户端缓存产生错误报价。商品详情页提供实时价格、状态及实际交易条件；Bot 自动公告正文可继续显示真实价格并按原规则更新，不与预览无价格原则冲突。
+- 服务端缓存按不可变资产标识、挂牌版本/状态及公共图片版本更新；防止改名、重新上架、不同资产类型同名导致错误预览。Telegram 自身缓存更新时间不可保证；可在验收时刷新链接预览，并明确历史消息可能仍显示旧状态。网页预览不能作为订单或成交凭证。
+
+### 3. 分享和归因联动
+
+- 正式域名统一为 freegment.com。普通商品 URL 与带 ?ref=推广码 的 URL 返回相同的公开商品标题、描述、图片和品牌；canonical/og:url 可指向无推广参数的公共商品地址，但不得删除实际用户访问 URL 中的有效推广码或破坏现有归因与跳转规则。
+- 同一能力复用于 Share & Earn（保留原约 12px 低强调样式）、My Store、批量复制商品链接、@FgmtBot 官方播报及客户群组/频道自动推广、手动分享和 Inline 分享。不新增独立奖励账本或重复归因逻辑。爬虫抓取预览不视为有效推广注册、真实成交或奖励资格。
+- 既有双语推广、默认发布、不自动置顶、删除消息后不补发及资金安全规则继续有效。商品状态不适用时不得承诺奖励或购买成功。
+
+### 4. 实现及集中验收
+
+- 优先复用现有 Cloudflare Pages Functions 及公共只读商品数据：在实际商品短链接/兼容路由的初始 HTML 中动态输出独立 og:site_name、og:title、og:description、og:image、og:url 以及适用的 Twitter Card summary 元数据，保证不执行 JavaScript 的链接抓取器也可读取。保留 SPA 商品页面和正常购买流程；不向不同客户端伪造不同资产或状态。
+- 优先使用真实、可公开 HTTPS 访问的正方形 PNG/JPG 商品缩略图；按资产类型生成或选取对应图片，缺图时采用明确类别占位而非错误 NFT 图。限制外部图片来源、转义所有动态文本及属性、仅公开安全字段、处理超时和不存在的商品，不披露私有卖家联系方式、订单、钱包关联、推广者身份或密钥。
+- Bot 自动发送商品链接时，按实际 Telegram Bot API 支持情况使用 link_preview_options.prefer_small_media 优先小图；手动分享时最终小图/大图排版仍由 Telegram 客户端及其缓存决定，不能保证与参考截图逐像素一致。开发时复核 https://core.telegram.org/bots/api#linkpreviewoptions 与 https://developers.cloudflare.com/pages/functions/ 。
+- 第三阶段与商品短链接、分享和自动推广合并验收：真实用户名、号码、礼物、频道、群组、Bot、店铺及已获放行的拍卖；普通/带推广码链接一致；初始 HTML 无 JS 可读；正确图片 MIME、公开访问及缓存；在售/已售/下架及重新上架状态；旧链接兼容；Telegram 私聊、群组、频道真实预览；首页品牌大图不变；实际归因不因预览请求触发奖励；不影响钱包、登录、交易及后台。未放行的 Bot 或拍卖交易仅按各自既有门禁在测试环境验收，待相应阶段放行后联动生产验证。
+- 本次仅追加需求文档，不修改业务代码、数据库、合约、生产配置或资金门禁，不将本次归档视为已经实现。
