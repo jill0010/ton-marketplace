@@ -249,7 +249,6 @@ export function HomePage() {
         </div>
 
         {loading && <div role="status" aria-label={t("Loading products…", "正在加载商品…")} className="space-y-2 rounded-2xl border border-white/10 p-4">{Array.from({length: 4}, (_, i) => <div key={i} aria-hidden="true" className="h-12 animate-pulse rounded-lg bg-white/[0.05] motion-reduce:animate-none" />)}</div>}
-        {!loading && refreshing && <p role="status" className="mb-3 text-xs text-zinc-500">{t("Updating listings…", "正在更新在售商品…")}</p>}
 
         {!loading && error && (
           <div role="status" className={hasCatalog?"flex flex-wrap items-center gap-3 text-xs text-zinc-400":"rounded-2xl border border-white/10 p-5"}>
