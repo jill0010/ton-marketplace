@@ -30,20 +30,21 @@ Deno.test("Pages guest handshake signs only server-issued actor; no Supabase Aut
  const secret="x".repeat(64),env={ADS_GUEST_EDGE_SECRET:secret,VITE_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_fixture"},now=Date.now(),url="https://freegment.com/api/ads-guest";
  const fake=crypto.randomUUID();let actor="",calls=0,lastBody="";
  const fetcher:typeof fetch=async (input,init)=>{
-  calls++;const h=new Headers(init?.headers);const received=h.get("X-Ads-Guest-Actor")??"";
+  calls++;const h=new Headers(init&&"headers" in init?init.headers as HeadersInit:undefined);const received=h.get("X-Ads-Guest-Actor")??"";
   if(!received||received===fake||h.get("Authorization")||h.get("Cookie")||h.has("CF-Connecting-IP")||String(input)!=="https://qmvvlkierfiogituccbo.supabase.co/functions/v1/v4-ads")throw Error("untrusted actor or credential");
-  const proof=guestActorProof(received);lastBody=String(init?.body);
+  const proof=guestActorProof(received);lastBody=String(init&&"body" in init?init.body:undefined);
   if(!proof||!await verifyGuest(secret,h.get("X-Ads-Guest-Network")??"",h.get("X-Ads-Guest-Time")??"",h.get("X-Ads-Guest-Signature")??"",proof,lastBody,now))throw Error("upstream signature");
   if(actor&&actor!==received)throw Error("actor changed");
   actor=received;return Response.json({success:true,receipt:"fixture"});
  };
  const request=(body:unknown,cookie="")=>new Request(url,{method:"POST",headers:{Origin:"https://freegment.com","CF-Connecting-IP":"192.0.2.1",Cookie:cookie,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const requestCount=()=>calls, capturedBody=()=>lastBody;
  const denied=await handleGuestRequest(request({action:"guest-click",receipt:fake}),env,fetcher,()=>now);
- if(denied.status!==401||calls!==0)throw Error("click without guest session");
+ if(denied.status!==401||requestCount()!==0)throw Error("click without guest session");
  const ready=await handleGuestRequest(request({action:"guest-session",actor:fake}),env,fetcher,()=>now),cookie=ready.headers.get("Set-Cookie")??"";
- if(ready.status!==200||!cookie.includes("HttpOnly")||!cookie.includes("SameSite=Strict")||calls!==1||lastBody!=='{"action":"guest-session"}')throw Error("session handshake");
+ if(ready.status!==200||!cookie.includes("HttpOnly")||!cookie.includes("SameSite=Strict")||requestCount()!==1||capturedBody()!=='{"action":"guest-session"}')throw Error("session handshake");
  const view=await handleGuestRequest(request({action:"guest-view-start",id:fake,language:"zh",placement:"L1",actor:fake,network:"forged"},cookie.split(";")[0]),env,fetcher,()=>now);
- if(view.status!==200||calls!==2||lastBody!==JSON.stringify({action:"guest-view-start",id:fake,language:"zh",placement:"L1"}))throw Error("guest receipt request");
+ if(view.status!==200||requestCount()!==2||capturedBody()!==JSON.stringify({action:"guest-view-start",id:fake,language:"zh",placement:"L1"}))throw Error("guest receipt request");
  const failed=await handleGuestRequest(request({action:"guest-session"}),env,async()=>Response.json({success:false,error:"guest_signature_rejected"},{status:403}),()=>now);
  if(failed.status!==403||failed.headers.has("Set-Cookie"))throw Error("failed handshake retained session");
 });
