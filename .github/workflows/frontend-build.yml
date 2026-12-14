@@ -10,6 +10,7 @@ on:
       - "supabase/functions/_shared/v4-ads-guest.ts"
       - "supabase/operations/v4-ads-guest.sql"
       - "supabase/operations/v4-ads-localization.sql"
+      - "supabase/operations/v4-ads-guest-release.sql"
       - "supabase/functions/_shared/v4-ads-localization.ts"
       - "scripts/ads-guest.test.ts"
       - "scripts/public-catalog.test.ts"
@@ -293,6 +294,7 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-delivery-policy.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-guest.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-localization.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-guest-release.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-media-rates.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-account-penalties.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-account-penalties.test.sql

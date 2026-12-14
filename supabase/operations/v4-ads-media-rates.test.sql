@@ -35,6 +35,9 @@ begin
  if not public.ads_confirm_view(v,viewer,a) or not public.ads_click_verified(v,viewer,a) or public.ads_click_verified(v,viewer,a) then raise exception 'CPC receipt';end if;
  if (select amount_nano from public.ads_charges where id=v)<>300 then raise exception 'CPC tier ledger';end if;
  -- Guest traffic requires explicit opt-in and service-only verified receipts.
+ if (select guest_cpc_enabled from public.ads_billing_settings where id=1) then raise exception 'Guest switch default on';end if;
+ begin perform public.ads_authorize_cpc_guest(c,w,10000,20000,300,600,true,true);raise exception 'Guest gate bypass';exception when others then if sqlerrm<>'Guest CPC disabled' then raise;end if;end;
+ perform public.ads_set_guest_release(a,true,'CI controlled guest test');
  if public.ads_guest_issue(c,gen_random_uuid(),repeat('1',64),repeat('2',64),'ru','R6') is not null then raise exception 'Guest without consent';end if;
  perform public.ads_authorize_cpc_guest(c,w,10000,20000,300,600,true,true);
  v:=public.ads_guest_issue(c,a,repeat('1',64),repeat('2',64),'ru','R6');
@@ -44,11 +47,16 @@ begin
  if v is null then raise exception 'Guest receipt missing';end if;
  if public.ads_guest_event(v,a,repeat('2',64),true) or public.ads_guest_event(v,a,repeat('3',64),false) then raise exception 'Unverified guest accepted';end if;
  update public.ads_view_receipts set issued_at=now()-interval '3 seconds' where id=v;
- if not public.ads_guest_event(v,a,repeat('2',64),false) or not public.ads_guest_event(v,a,repeat('2',64),true) or public.ads_guest_event(v,a,repeat('2',64),true) then raise exception 'Guest click verification';end if;
+ if not public.ads_guest_event(v,a,repeat('2',64),false) then raise exception 'Guest exposure';end if;
+ perform public.ads_set_guest_release(a,false,'CI pause gate');
+ if public.ads_guest_event(v,a,repeat('2',64),true) or exists(select 1 from public.ads_charges where id=v) then raise exception 'Guest paused click billed';end if;
+ perform public.ads_set_guest_release(a,true,'CI resume gate');
+ if not public.ads_guest_event(v,a,repeat('2',64),true) or public.ads_guest_event(v,a,repeat('2',64),true) then raise exception 'Guest click verification';end if;
  if (select amount_nano from public.ads_charges where id=v)<>300 then raise exception 'Guest ledger';end if;
  if public.ads_guest_issue(c,gen_random_uuid(),repeat('4',64),repeat('2',64),'ru','L1') is not null then raise exception 'Network repeat';end if;
  perform public.ads_set_cpc_budget(c,w,10000,20000,300,600,true);
  if (select anonymous_cpc_enabled from public.ads_campaigns where id=c) then raise exception 'Guest consent not reset';end if;
+ if has_function_privilege('authenticated','public.ads_set_guest_release(uuid,boolean,text)','EXECUTE') then raise exception 'Public release control';end if;
  if has_function_privilege('authenticated','public.ads_guest_event(uuid,uuid,text,boolean)','EXECUTE') then raise exception 'Public guest charge';end if;
  perform public.ads_configure_media_billing(a,true,100,200,1000,200,400,2000,350,650,3500);
  if public.ads_cpc_price(c,'ru','L1')<>0 or (select amount_nano from public.ads_charges where id=book)<>3000 then raise exception 'Price increase or historical ledger';end if;

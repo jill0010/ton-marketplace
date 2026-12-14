@@ -56,7 +56,9 @@ Deno.serve(async req=>{
   }catch{/* fail closed */}}
   const cpcEnabled=viewerSecret.length>=48&&(cpcAcceptance?!!cpcScope&&(!fixedAcceptance||!!fixedScope):!fixedAcceptance&&Deno.env.get("V4_ADS_CPC_ENABLED")==="true");
   const guestSecret=Deno.env.get("V4_ADS_GUEST_EDGE_SECRET")??"";
-  const guestEnabled=cpcEnabled&&!cpcAcceptance&&!fixedAcceptance&&origin==="https://freegment.com"&&guestSecret.length>=48&&Deno.env.get("V4_ADS_GUEST_CPC_ENABLED")==="true";
+  const guestGate=await db.from("ads_billing_settings").select("enabled,guest_cpc_enabled").eq("id",1).maybeSingle();
+  const guestPolicyReady=!guestGate.error&&guestGate.data?.guest_cpc_enabled===true;
+  const guestEnabled=cpcEnabled&&!cpcAcceptance&&!fixedAcceptance&&origin==="https://freegment.com"&&guestSecret.length>=48&&guestPolicyReady&&guestGate.data?.enabled===true;
   const cpcScopeReady=async()=>{
    if(!cpcScope)return false;
    const r=await db.from("ads_campaigns").select("wallet_raw,mode,status,image_png,placement,languages").eq("id",cpcScope.campaign).maybeSingle();
@@ -147,6 +149,13 @@ Deno.serve(async req=>{
     if(error)throw Error("Revocation rejected");
     return reply(200,{success:true});
    }
+   if(b.action==="admin-guest-release"){
+    if(typeof b.enabled!=="boolean"||b.confirmation!=="SET GUEST CPC RELEASE"||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(400,{success:false});
+    if(b.enabled&&(!cpcEnabled||cpcAcceptance||fixedAcceptance||guestSecret.length<48))return reply(403,{success:false,error:"Guest signing key or public CPC not ready"});
+    const result=await db.rpc("ads_set_guest_release",{p_actor:actor,p_enabled:b.enabled,p_reason:b.reason.trim()});
+    if(result.error||result.data!==true)throw Error("Guest release rejected");
+    return reply(200,{success:true});
+   }
    if(b.action==="admin-release-readiness"){
     const [billing,heartbeat,moderation,library,bookings]=await Promise.all([
      db.rpc("ads_billing_snapshot"),db.rpc("ads_deposit_ready"),
@@ -162,7 +171,7 @@ Deno.serve(async req=>{
      publicDeposit:!acceptanceMode&&!!depositTreasury&&heartbeat.data===true,
      fixedAcceptance,cpcAcceptance,transferAcceptance,depositAcceptance:acceptanceMode,
      fixedDelivery:fixedEnabled,cpcEnvironment:cpcEnabled,depositObserverReady:heartbeat.data===true,
-     depositTreasuryConfigured:!!depositTreasury,viewerKeyReady:viewerSecret.length>=48,
+     depositTreasuryConfigured:!!depositTreasury,viewerKeyReady:viewerSecret.length>=48,guestKeyReady:guestSecret.length>=48,guestPolicyReady,guestReleased:guestEnabled,
      billingEnabled:billing.data?.enabled===true,rateAdmin:ratesAdmin,
      moderationWorkerConfigured:Deno.env.get("V4_ADS_MODERATION_WORKER_ENABLED")==="true",
      externalReview:moderation.data?.external_enabled===true,unsafeUrlStop:moderation.data?.enforce_unsafe_url===true,
