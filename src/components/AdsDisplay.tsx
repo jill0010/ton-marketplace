@@ -82,7 +82,7 @@ export function AdSlot({placement}:{placement:string}){
   const pause=(ms:number)=>new Promise<void>(resolve=>{timer=window.setTimeout(resolve,ms)});
   async function bounded<T>(request:Promise<T>):Promise<T>{
    let deadline:number|undefined;
-   try{return await Promise.race([request,new Promise<never>((_,reject)=>{deadline=window.setTimeout(()=>reject(Error("CPC request timeout")),10000)})]);}
+   try{return await Promise.race([request,new Promise<never>((_,reject)=>{deadline=window.setTimeout(()=>reject(Error("CPC request timeout")),(wallet?10000:20000))})]);}
    finally{if(deadline!==undefined)clearTimeout(deadline)}
   }
   const eligible=()=>active&&!document.hidden;
@@ -99,7 +99,7 @@ export function AdSlot({placement}:{placement:string}){
      const x=await bounded(wallet?adsCall<{accepted:boolean}>({action:"cpc-view-visible",wallet,receipt:r.receipt}):guestAdsCall<{accepted:boolean}>({action:"guest-view-visible",receipt:r.receipt}));
      if(!eligible())return;
      if(x.accepted){receiptRef.current={receipt:r.receipt,campaign,language,wallet};setTracking("ready");return;}
-    }catch{/* bounded retry while this same card remains visible */}
+    }catch(error){if(!wallet&&eligible()){const code=error instanceof Error&&/^guest_[a-z_]{1,60}$/.test(error.message)?error.message:"guest_transport_unavailable";console.warn("Ads guest exposure:",code)}/* bounded retry while this same card remains visible */}
     if(eligible()&&attempt<2)await pause(1500);
    }
    if(eligible())setTracking("unavailable");

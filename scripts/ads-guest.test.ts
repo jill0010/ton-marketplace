@@ -1,6 +1,6 @@
 import routes from "../public/_routes.json" with {type:"json"};
-import {onRequest} from "../functions/api/ads-guest.ts";
-import {guestNetwork,signGuest,verifyGuest} from "../supabase/functions/_shared/v4-ads-guest.ts";
+import {onRequest,handleGuestRequest} from "../functions/api/ads-guest.ts";
+import {guestNetwork,signGuest,verifyGuest,guestActorProof,makeGuestSession,readGuestSession,GUEST_COOKIE,GUEST_SESSION_TTL} from "../supabase/functions/_shared/v4-ads-guest.ts";
 Deno.test("guest signature binds request, network, token and time",async()=>{
  const secret="x".repeat(64),now=Date.now(),time=String(now),network=await guestNetwork(secret,"192.0.2.1"),token="fixture-token",body='{"action":"guest-click"}';
  const sig=await signGuest(secret,network,time,token,body);
@@ -19,4 +19,31 @@ Deno.test("guest route cannot accept direct GET, foreign origin or unconfigured 
   const res=await onRequest({request:new Request(url,{method,headers:{Origin:origin}}),env:{}});
   if(res.status!==expected||res.headers.get("Cache-Control")!=="no-store"|| (await res.json()).success!==false)throw Error("proxy fails closed");
  }
+});
+
+Deno.test("guest cookie is signed, expires, and cannot be substituted",async()=>{
+ const secret="x".repeat(64),actor=crypto.randomUUID(),now=Date.now(),value=await makeGuestSession(secret,actor,now),cookie=GUEST_COOKIE+"="+value;
+ if(await readGuestSession(secret,cookie,now)!==actor)throw Error("signed cookie rejected");
+ for(const [s,c,t] of [[secret,cookie.replace(actor,crypto.randomUUID()),now],["y".repeat(64),cookie,now],[secret,cookie,now+GUEST_SESSION_TTL],[secret,cookie+"; "+cookie,now]] as const)if(await readGuestSession(s,c,t)!==null)throw Error("invalid cookie accepted");
+});
+Deno.test("Pages guest handshake signs only server-issued actor; no Supabase Auth required",async()=>{
+ const secret="x".repeat(64),env={ADS_GUEST_EDGE_SECRET:secret,VITE_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_fixture"},now=Date.now(),url="https://freegment.com/api/ads-guest";
+ const fake=crypto.randomUUID();let actor="",calls=0,lastBody="";
+ const fetcher:typeof fetch=async (input,init)=>{
+  calls++;const h=new Headers(init?.headers);const received=h.get("X-Ads-Guest-Actor")??"";
+  if(!received||received===fake||h.get("Authorization")||h.get("Cookie")||h.has("CF-Connecting-IP")||String(input)!=="https://qmvvlkierfiogituccbo.supabase.co/functions/v1/v4-ads")throw Error("untrusted actor or credential");
+  const proof=guestActorProof(received);lastBody=String(init?.body);
+  if(!proof||!await verifyGuest(secret,h.get("X-Ads-Guest-Network")??"",h.get("X-Ads-Guest-Time")??"",h.get("X-Ads-Guest-Signature")??"",proof,lastBody,now))throw Error("upstream signature");
+  if(actor&&actor!==received)throw Error("actor changed");
+  actor=received;return Response.json({success:true,receipt:"fixture"});
+ };
+ const request=(body:unknown,cookie="")=>new Request(url,{method:"POST",headers:{Origin:"https://freegment.com","CF-Connecting-IP":"192.0.2.1",Cookie:cookie,"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const denied=await handleGuestRequest(request({action:"guest-click",receipt:fake}),env,fetcher,()=>now);
+ if(denied.status!==401||calls!==0)throw Error("click without guest session");
+ const ready=await handleGuestRequest(request({action:"guest-session",actor:fake}),env,fetcher,()=>now),cookie=ready.headers.get("Set-Cookie")??"";
+ if(ready.status!==200||!cookie.includes("HttpOnly")||!cookie.includes("SameSite=Strict")||calls!==1||lastBody!=='{"action":"guest-session"}')throw Error("session handshake");
+ const view=await handleGuestRequest(request({action:"guest-view-start",id:fake,language:"zh",placement:"L1",actor:fake,network:"forged"},cookie.split(";")[0]),env,fetcher,()=>now);
+ if(view.status!==200||calls!==2||lastBody!==JSON.stringify({action:"guest-view-start",id:fake,language:"zh",placement:"L1"}))throw Error("guest receipt request");
+ const failed=await handleGuestRequest(request({action:"guest-session"}),env,async()=>Response.json({success:false,error:"guest_signature_rejected"},{status:403}),()=>now);
+ if(failed.status!==403||failed.headers.has("Set-Cookie"))throw Error("failed handshake retained session");
 });

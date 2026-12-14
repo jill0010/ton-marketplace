@@ -1,4 +1,4 @@
-import {anonymousSupabase,supabase,ensureAnonymousSession} from "./supabase";
+import {anonymousSupabase,supabase} from "./supabase";
 import {retryAdminRead} from "./admin-session-recovery";
 import type {Language} from "./language-context";
 export const adLanguages:readonly [Language,string][]=[["en","English"],["ru","Русский"],["ja","日本語"],["fr","Français"],["es","Español"],["zh","简体中文"],["zh-TW","繁體中文"],["ar","العربية"]];
@@ -42,8 +42,24 @@ export function ton(n:string){const v=BigInt(n);return (v/1000000000n).toString(
 export function nano(v:string){if(!/^(?:0|[1-9]\d{0,6})(?:\.\d{1,9})?$/.test(v))throw Error("Invalid TON amount");const [a,b=""]=v.split(".");const n=BigInt(a)*1000000000n+BigInt(b.padEnd(9,"0"));if(n<1n||n>1000000000000000n)throw Error("Invalid TON amount");return String(n);}
 export function saveCsv(name:string,rows:string[][]){const csv=rows.map(row=>row.map(value=>{const v=/^[=+\-@\t\r]/.test(value)?"'"+value:value;return '"'+v.replaceAll('"','""')+'"'}).join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF",csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 
+// Ads guest sessions are cookie-only, independent of wallet/Telegram/Supabase Auth.
+let guestSessionFlight:Promise<void>|null=null,guestSessionUntil=0;
+async function guestRequest<T>(body:Record<string,unknown>):Promise<T>{
+ const response=await fetch("/api/ads-guest",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});
+ let data;try{data=await response.json()}catch{throw Error("guest_proxy_invalid_response")}
+ if(!response.ok||data?.success!==true){
+  const code=typeof data?.error==="string"&&/^guest_[a-z_]{1,60}$/.test(data.error)?data.error:"guest_request_unconfirmed";
+  if(code==="guest_session_required"||code==="guest_signature_rejected")guestSessionUntil=0;
+  throw Error(code);
+ }
+ return data as T;
+}
+function ensureAdsGuestSession(){
+ if(guestSessionUntil>Date.now())return Promise.resolve();
+ if(!guestSessionFlight)guestSessionFlight=guestRequest<{success:true}>({action:"guest-session"}).then(()=>{guestSessionUntil=Date.now()+60000}).finally(()=>{guestSessionFlight=null});
+ return guestSessionFlight;
+}
 export async function guestAdsCall<T>(body:Record<string,unknown>):Promise<T>{
- const session=await ensureAnonymousSession();
- const response=await fetch("/api/ads-guest",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Authorization":"Bearer "+session.access_token},body:JSON.stringify(body),signal:AbortSignal.timeout(9000)});
- const data=await response.json();if(!response.ok||data?.success!==true)throw Error("Guest CPC unavailable");return data as T;
+ if(body.action==="guest-view-start")await ensureAdsGuestSession();
+ return guestRequest<T>(body);
 }

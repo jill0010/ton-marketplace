@@ -1,5 +1,5 @@
 import {offlineCopy,reviewedCopy} from "../_shared/v4-ads-localization.ts";
-import {verifyGuest,guestNetwork} from "../_shared/v4-ads-guest.ts";
+import {verifyGuest,guestNetwork,guestActorProof} from "../_shared/v4-ads-guest.ts";
 import {legacyWalletAdmission} from "../_shared/admin-wallet-business.ts";
 import {adsAdminRead} from "../_shared/admin-wallet-business-policy.ts";
 import {parseOfficialDigests,officialDigestAllowed} from "../_shared/v4-ads-local-media.ts";
@@ -118,6 +118,39 @@ Deno.serve(async req=>{
    for(const x of official){const localized=offlineCopy(x.title,x.description,b.language);if(localized)Object.assign(x,localized);}
    const reserved=new Set(commercial.filter(x=>x.kind==="fixed").map(x=>x.placement));
    return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...commercial.filter(x=>x.kind!=="cpc"||!capped.has(x.id))],commercialBillingEnabled:commercial.some(x=>x.kind!=="cpc"||!capped.has(x.id))});
+  }
+  // Signed ads-only guests never create an auth.users row and can never access wallet/admin actions.
+  if(["guest-session","guest-view-start","guest-view-visible","guest-click"].includes(b.action)){
+   const denied=(code:string,status=403)=>reply(status,{success:false,error:code});
+   if(!guestEnabled)return denied("guest_release_unavailable");
+   const network=req.headers.get("x-ads-guest-network")??"";
+   const signedActor=req.headers.get("x-ads-guest-actor");
+   const attested=signedActor===null?null:guestActorProof(signedActor);
+   const legacyToken=(req.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
+   if(signedActor!==null&&!attested||!attested&&(!legacyToken||b.action==="guest-session"))return denied("guest_session_required",401);
+   if(!await verifyGuest(guestSecret,network,req.headers.get("x-ads-guest-time")??"",req.headers.get("x-ads-guest-signature")??"",attested??legacyToken!,raw))return denied("guest_signature_rejected");
+   let guestActor:string;
+   if(attested&&signedActor)guestActor=signedActor;
+   else{
+    // Preserve the prior wallet-linked identity exclusion for cached JWT clients.
+    const {data:guestIdentity,error:guestError}=await db.auth.getUser(legacyToken!);
+    if(guestError||!guestIdentity.user?.id||!guestIdentity.user.is_anonymous)return denied("guest_identity_rejected");
+    guestActor=guestIdentity.user.id;
+    const linked=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:guestActor});
+    if(linked.error||!Array.isArray(linked.data)||linked.data.length!==0)return denied("guest_identity_rejected");
+   }
+   if(b.action==="guest-session")return reply(200,{success:true});
+   if(b.action==="guest-view-start"){
+    if(!uuid(b.id)||!AD_LANGUAGES.includes(b.language)||!AD_PLACEMENTS.includes(b.placement))return denied("guest_request_rejected",400);
+    const key=await guestNetwork(viewerSecret,guestActor.replaceAll("-",""));
+    const r=await db.rpc("ads_guest_issue",{p_campaign:b.id,p_actor:guestActor,p_key:key,p_network:network,p_language:b.language,p_placement:b.placement});
+    if(r.error){console.warn("Ads guest receipt unavailable",r.error.code);return denied("guest_receipt_unavailable",503);}
+    return reply(200,{success:true,receipt:r.data??null});
+   }
+   if(!uuid(b.receipt))return denied("guest_request_rejected",400);
+   const r=await db.rpc("ads_guest_event",{p_receipt:b.receipt,p_actor:guestActor,p_network:network,p_click:b.action==="guest-click"});
+   if(r.error){console.warn("Ads guest event unavailable",r.error.code);return denied("guest_event_unavailable",503);}
+   return reply(200,{success:true,accepted:r.data===true});
   }
   const token=(req.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
   if(!token)return reply(401,{success:false,error:"Login required"});
@@ -341,22 +374,6 @@ Deno.serve(async req=>{
     return reply(200,{success:true});
    }
    return reply(400,{success:false});
-  }
-  if(["guest-view-start","guest-view-visible","guest-click"].includes(b.action)){
-   if(!guestEnabled||!identity.user.is_anonymous)return reply(403,{success:false});
-   const network=req.headers.get("x-ads-guest-network")??"";
-   if(!await verifyGuest(guestSecret,network,req.headers.get("x-ads-guest-time")??"",req.headers.get("x-ads-guest-signature")??"",token,raw))return reply(403,{success:false});
-   const linked=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:actor});
-   if(linked.error||!Array.isArray(linked.data)||linked.data.length!==0)return reply(403,{success:false});
-   if(b.action==="guest-view-start"){
-    if(!uuid(b.id)||!AD_LANGUAGES.includes(b.language)||!AD_PLACEMENTS.includes(b.placement))return reply(400,{success:false});
-    const key=await guestNetwork(viewerSecret,actor.replaceAll("-",""));
-    const r=await db.rpc("ads_guest_issue",{p_campaign:b.id,p_actor:actor,p_key:key,p_network:network,p_language:b.language,p_placement:b.placement});
-    if(r.error)throw Error("Guest receipt unavailable");return reply(200,{success:true,receipt:r.data??null});
-   }
-   if(!uuid(b.receipt))return reply(400,{success:false});
-   const r=await db.rpc("ads_guest_event",{p_receipt:b.receipt,p_actor:actor,p_network:network,p_click:b.action==="guest-click"});
-   if(r.error)throw Error("Guest event unavailable");return reply(200,{success:true,accepted:r.data===true});
   }
   const {data:proof,error:pe}=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:actor});
   if(pe||!Array.isArray(proof)||proof.length!==1||proof[0].network!=="-239"||!(Date.parse(proof[0].proof_expires_at)>Date.now()))return reply(403,{success:false,error:"Fresh TON Proof required"});
