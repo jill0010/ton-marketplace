@@ -252,6 +252,49 @@ SET LOCAL ROLE authenticated;
 SELECT public.v4_ops_growth_discovery_policy(1,false,'CI disable discovery');
 RESET ROLE;
 
+-- New automatic Ads rules must be authorized before the real source event;
+-- isolate this test so it cannot change other reward/budget/payout fixtures.
+SAVEPOINT ci_auto_ads;
+UPDATE v4_ops_private.growth_campaigns SET state='paused' WHERE state='active';
+INSERT INTO v4_ops_private.growth_campaigns(title,event_kind,reward_kind,beneficiary,reward_nano,budget_nano,per_customer_limit,starts_at,ends_at,review_days,attribution_days,state,activated_at)
+ VALUES('CI auto ads approved','ads_first_deposit','ads_credit','inviter',70,70,1,now()-interval '1 hour',now()+interval '1 hour',0,30,'active',now()-interval '1 hour');
+SELECT set_config('ci.auto_ads',(SELECT id::text FROM v4_ops_private.growth_campaigns WHERE title='CI auto ads approved'),true);
+DO $test$ BEGIN
+ IF has_function_privilege('service_role','v4_ops_private.growth_auto_ads_review(uuid)','EXECUTE') OR has_function_privilege('anon','public.v4_ops_growth_auto_ads_config(uuid,bigint,bigint,boolean,text)','EXECUTE') THEN RAISE EXCEPTION 'unsafe auto ads grant';END IF;
+END $test$;
+SET LOCAL ROLE authenticated;
+SELECT public.v4_ops_growth_auto_ads_config(current_setting('ci.auto_ads')::uuid,1,0,true,'CI future first deposit auto authorization');
+RESET ROLE;
+INSERT INTO v4_ops_private.growth_attributions(invitee_wallet,invitee_telegram_id,inviter_wallet,source,recorded_at)
+ VALUES('0:'||repeat('4',64),'90104','0:'||repeat('2',64),'website',now()-interval '30 minutes');
+INSERT INTO public.ads_deposits VALUES('d0000000-0000-0000-0000-000000000004','0:'||repeat('4',64),clock_timestamp(),clock_timestamp(),'g','h','i',3,100000000,'b0000000-0000-0000-0000-000000000004');
+INSERT INTO public.ads_ledger(request_id,wallet_raw,kind,amount_nano,actor) SELECT id,wallet_raw,'verified_deposit',amount_nano,actor FROM public.ads_deposits WHERE id='d0000000-0000-0000-0000-000000000004';
+UPDATE v4_ops_private.growth_credit_policy SET discovery_enabled=true,ads_enabled=false WHERE singleton;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_growth_discovery_tick()->>'reserved'<>'1' THEN RAISE EXCEPTION 'future verified source not discovered';END IF;
+END $test$;
+RESET ROLE;
+DO $test$ BEGIN IF EXISTS(SELECT 1 FROM v4_ops_private.growth_credits g JOIN v4_ops_private.growth_reward_claims c ON c.id=g.claim_id WHERE c.campaign_id=current_setting('ci.auto_ads')::uuid) THEN RAISE EXCEPTION 'closed credit gate bypassed';END IF;END $test$;
+UPDATE v4_ops_private.growth_credit_policy SET ads_enabled=true WHERE singleton;
+UPDATE public.ads_accounts SET frozen=true WHERE wallet_raw='0:'||repeat('2',64);
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN IF public.v4_growth_discovery_tick()->>'auto_ads_blocked'<>'1' THEN RAISE EXCEPTION 'frozen account not deferred';END IF;END $test$;
+RESET ROLE;
+UPDATE public.ads_accounts SET frozen=false WHERE wallet_raw='0:'||repeat('2',64);
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_growth_discovery_tick()->>'auto_ads_posted'<>'1' THEN RAISE EXCEPTION 'eligible Ads reward not posted';END IF;
+ IF public.v4_growth_discovery_tick()->>'auto_ads_posted'<>'0' THEN RAISE EXCEPTION 'duplicate auto posting';END IF;
+END $test$;
+RESET ROLE;
+DO $test$ BEGIN
+ IF (SELECT gift_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>170 OR (SELECT paid_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>200 OR (SELECT lifetime_paid_nano FROM public.ads_accounts WHERE wallet_raw='0:'||repeat('2',64))<>200 THEN RAISE EXCEPTION 'automatic Ads grant changed paid balance';END IF;
+ IF (SELECT count(*) FROM v4_ops_private.growth_reward_claims c JOIN v4_ops_private.growth_reward_audit a ON a.claim_id=c.id JOIN v4_ops_private.growth_credits g ON g.claim_id=c.id WHERE c.campaign_id=current_setting('ci.auto_ads')::uuid AND c.state='reviewed' AND a.action='reviewed' AND a.origin='automatic' AND a.actor IS NOT NULL AND a.auto_policy_revision=1 AND g.kind='ads_credit' AND g.amount_nano=70)<>1 THEN RAISE EXCEPTION 'automatic audit or unique credit missing';END IF;
+END $test$;
+ROLLBACK TO SAVEPOINT ci_auto_ads;
+RELEASE SAVEPOINT ci_auto_ads;
+
 -- Customer progress includes only the recorded beneficiary wallet/TG pair.
 SELECT set_config('request.jwt.claims','{"sub":"b0000000-0000-0000-0000-000000000022","session_id":"a0000000-0000-0000-0000-000000000022","aal":"aal1","is_anonymous":true}',true);
 SET LOCAL ROLE authenticated;

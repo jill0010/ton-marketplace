@@ -101,7 +101,8 @@ export async function runGrowthDiscovery(env=process.env,fetcher=fetch){
  if(!r.ok)throw Error("Growth discovery RPC failed");
  const v=await r.json();
  if(typeof v?.enabled!=="boolean"||!["campaigns","reserved","skipped","budget_exhausted"].every(k=>Number.isSafeInteger(v[k])&&v[k]>=0)||v.campaigns>5||v.reserved+v.skipped>100||v.budget_exhausted>5)throw Error("Invalid growth response");
- return {growth_discovery:true,enabled:v.enabled,busy:v.busy===true,campaigns:v.campaigns,reserved:v.reserved,skipped:v.skipped,budget_exhausted:v.budget_exhausted};
+ for(const k of ["auto_ads_posted","auto_ads_blocked"])if(v[k]!==undefined&&(!Number.isSafeInteger(v[k])||v[k]<0||v[k]>100))throw Error("Invalid automatic Ads result");
+ return {growth_discovery:true,enabled:v.enabled,busy:v.busy===true,campaigns:v.campaigns,reserved:v.reserved,skipped:v.skipped,budget_exhausted:v.budget_exhausted,auto_ads_posted:v.auto_ads_posted??0,auto_ads_blocked:v.auto_ads_blocked??0};
 }
 export async function runGrowthNoticeEnqueue(env=process.env,fetcher=fetch){
  if(env.V4_OPS_GROWTH_NOTICE_ENABLED!=="true"||env.V4_OPS_CUSTOMER_DISPATCH_ENABLED!=="true")return {growth_notice:false};
