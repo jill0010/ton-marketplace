@@ -37,6 +37,8 @@ async function rpc(name:string,args:Record<string,unknown>={}){
 }
 const adminErrors:Record<string,string>={
  ADMIN_FRESH_PROOF_REQUIRED:"钱包证明已过期，请重新验证管理员钱包。",
+ ADMIN_FAST_SESSION_EXPIRED:"安全会话已过期，请重新登录。",
+ ADMIN_RECENT_MFA_REQUIRED:"请先在本页完成敏感操作的六位验证码验证，然后重新提交。",
  ADMIN_ACCESS_DENIED:"管理会话未开启、已过期或授权已撤销；请确认钱包授权状态。",
  ADMIN_MFA_REQUIRED:"二次认证已失效，请重新完成 MFA。",
  ADMIN_SESSION_INVALID:"正式账户会话失效，请重新登录。",
@@ -226,16 +228,17 @@ function AdminWalletGate({legacy}:{legacy:boolean}){
 // live authorized workspace. Workspace RPCs continue to enforce all gates.
 function FastSessionMfa({onVerified}:{onVerified:()=>Promise<void>}){
  const [open,setOpen]=useState(false),[code,setCode]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[factors,setFactors]=useState<{id:string;label:string}[]>([]),[factor,setFactor]=useState("");
- const [until,setUntil]=useState(0),now=useClock();
- async function inspect(){const r=await supabase.rpc("v4_ops_fast_session_status");if(!r.error&&r.data?.recent_mfa===true)setUntil(Date.now()+300000);else setUntil(0)}
- useEffect(()=>{void inspect()},[]);
- async function prepare(){setOpen(true);setError("");try{const r=await supabase.auth.mfa.listFactors();if(r.error)throw r.error;const list=r.data.totp.filter(f=>f.status==="verified").map(f=>({id:f.id,label:f.friendly_name||"验证器"}));if(!list.length)throw Error("没有已验证的 TOTP 因子");setFactors(list);setFactor(list[0].id)}catch{setError("无法读取现有验证器，请重新登录。")}}
- async function verify(){if(busy||!factor||!/^[0-9]{6}$/.test(code))return;setBusy(true);setError("");try{const r=await supabase.auth.mfa.challengeAndVerify({factorId:factor,code});if(r.error)throw r.error;const status=await supabase.rpc("v4_ops_fast_session_status");if(status.error||status.data?.recent_mfa!==true||status.data?.verified!==true)throw Error("近期验证未确认");setUntil(Date.now()+300000);setCode("");setOpen(false);await onVerified()}catch{setError("验证未完成，请核对验证码。")}finally{setBusy(false)}}
- return <section className="rounded-lg border border-white/10 p-3 space-y-2"><p>日常会话最多12小时，无操作30分钟锁定。敏感操作需要最近5分钟原生 MFA，实际权限以服务器为准。</p><button className={btn} onClick={()=>void prepare()}>{until>now?"重新验证敏感操作":"验证敏感操作（六位验证码）"}</button>{open&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}>{factors.length>1&&<select className={inp} value={factor} onChange={e=>setFactor(e.target.value)}>{factors.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>}<input className={inp} inputMode="numeric" autoComplete="one-time-code" placeholder="六位验证码" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,""))}/><button className={btn} disabled={busy||!factor||code.length!==6}>完成敏感操作验证</button></form>}{error&&<p role="alert" className="text-red-300">{error}</p>}</section>
+ const [notice,setNotice]=useState("");
+ async function prepare(){setOpen(true);setError("");setNotice("");try{const r=await supabase.auth.mfa.listFactors();if(r.error)throw r.error;const list=r.data.totp.filter(f=>f.status==="verified").map(f=>({id:f.id,label:f.friendly_name||"验证器"}));if(!list.length)throw Error("没有已验证的 TOTP 因子");setFactors(list);setFactor(list[0].id)}catch{setError("无法读取现有验证器，请重新登录。")}}
+ async function verify(){if(busy||!factor||!/^[0-9]{6}$/.test(code))return;setBusy(true);setError("");try{const r=await supabase.auth.mfa.challengeAndVerify({factorId:factor,code});if(r.error)throw r.error;const status=await supabase.rpc("v4_ops_fast_session_status");if(status.error||status.data?.recent_mfa!==true||status.data?.verified!==true)throw Error("近期验证未确认");setNotice("已完成近期 MFA 验证，请重新提交敏感操作。服务器按真实验证时间判定有效期。");setCode("");setOpen(false);await onVerified()}catch{setError("验证未完成，请核对验证码。")}finally{setBusy(false)}}
+ return <section className="rounded-lg border border-white/10 p-3 space-y-2"><p>日常会话最多12小时，无操作30分钟锁定。敏感操作需要最近5分钟原生 MFA，实际权限以服务器为准。</p><button className={btn} onClick={()=>void prepare()}>验证敏感操作（六位验证码）</button>{open&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}>{factors.length>1&&<select className={inp} value={factor} onChange={e=>setFactor(e.target.value)}>{factors.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>}<input className={inp} inputMode="numeric" autoComplete="one-time-code" placeholder="六位验证码" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,""))}/><button className={btn} disabled={busy||!factor||code.length!==6}>完成敏感操作验证</button></form>}{notice&&<p role="status" className="text-emerald-300">{notice}</p>}{error&&<p role="alert" className="text-red-300">{error}</p>}</section>
 }
 function PasswordlessWorkspace({admission,onExit}:{admission:AdminWalletAdmission;onExit:()=>Promise<void>}){
- const wallet=useTonWallet();
- const matches=wallet?.account.address===admission.address&&wallet?.account.chain==="-239";
+ const wallet=useTonWallet();const [ton]=useTonConnectUI();
+ const exitRef=useRef(onExit);exitRef.current=onExit;
+ const invalidated=useRef(false);
+ useEffect(()=>{const off=ton.onStatusChange(current=>{if(admission.fast&&!invalidated.current&&(current?.account.address!==admission.address||current?.account.chain!=="-239")){invalidated.current=true;void exitRef.current()}});return off},[ton,admission.address,admission.fast]);
+ const matches=!invalidated.current&&wallet?.account.address===admission.address&&wallet?.account.chain==="-239";
  if(!matches)return <section className="space-y-3"><p>当前钱包已断开或发生变化，请结束管理会话后重新登录。</p><button className={btn} onClick={()=>void onExit()}>结束会话并重新登录</button></section>;
  return <><p className="mb-3 text-sm text-emerald-300">已通过钱包签名及 MFA 安全登录，无需再次扫码。</p><Workspace key={admission.address} onClose={onExit} fast={admission.fast===true}/></>;
 }

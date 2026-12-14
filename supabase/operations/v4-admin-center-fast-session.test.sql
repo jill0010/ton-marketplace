@@ -26,6 +26,28 @@ DO $t$ BEGIN
  PERFORM public.v4_ops_snapshot();
 END $t$;
 RESET ROLE;
+-- Refreshing native MFA authorizes sensitive operations without extending
+-- either absolute lifetime or activity from background snapshot polling.
+SELECT set_config('request.jwt.claims',jsonb_build_object('sub','23000000-0000-0000-0000-000000000001','session_id','13000000-0000-0000-0000-000000000001','aal','aal2','is_anonymous',false,'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',floor(extract(epoch FROM clock_timestamp())))))::text,true);
+DO $t$ BEGIN PERFORM v4_ops_private.member_for_session();END $t$;
+UPDATE v4_ops_private.fast_sessions SET last_active_at=clock_timestamp()-interval '2 minutes';
+SELECT set_config('ci.fast_activity',(SELECT last_active_at::text FROM v4_ops_private.fast_sessions WHERE session_id='13000000-0000-0000-0000-000000000001'),true);
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN PERFORM public.v4_ops_snapshot();PERFORM public.v4_ops_fast_session_status();END $t$;
+RESET ROLE;
+DO $t$ BEGIN
+ IF (SELECT last_active_at::text FROM v4_ops_private.fast_sessions WHERE session_id='13000000-0000-0000-0000-000000000001')<>current_setting('ci.fast_activity') THEN RAISE EXCEPTION 'background polling renewed idle';END IF;
+END $t$;
+UPDATE v4_ops_private.members SET revision=revision+1 WHERE wallet='0:'||repeat('c',64);
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN IF public.v4_ops_fast_session_status()->>'verified'<>'false' THEN RAISE EXCEPTION 'member revision bypass';END IF;END $t$;
+RESET ROLE;
+UPDATE v4_ops_private.members SET revision=revision-1 WHERE wallet='0:'||repeat('c',64);
+UPDATE v4_ops_private.fast_sessions SET hard_expires_at=clock_timestamp()-interval '1 second';
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN IF public.v4_ops_fast_session_status()->>'verified'<>'false' THEN RAISE EXCEPTION 'absolute deadline bypass';END IF;END $t$;
+RESET ROLE;
+UPDATE v4_ops_private.fast_sessions SET hard_expires_at=proof_at+interval '12 hours';
 UPDATE v4_ops_private.fast_sessions SET last_active_at=clock_timestamp()-interval '31 minutes';
 SET LOCAL ROLE authenticated;
 DO $t$ BEGIN
