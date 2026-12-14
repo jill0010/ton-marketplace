@@ -15,3 +15,9 @@ export async function retryAdminRead<T extends {error:unknown}>(load:()=>Promise
  try{const first=await load();if(!first.error||!adminReadTransient(first.error))return first;}catch(e){if(!adminReadTransient(e))throw e;}
  await wait();return load();
 }
+
+// Bound read-only waits; this never retries or cancels mutations. Late read results are ignored.
+export async function withAdminReadDeadline<T>(load:()=>PromiseLike<T>,ms:number):Promise<T>{
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{return await Promise.race([Promise.resolve().then(load),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error("Admin read timed out"),{name:"FunctionsFetchError"})),ms)})])}finally{if(timer!==undefined)clearTimeout(timer)}
+}

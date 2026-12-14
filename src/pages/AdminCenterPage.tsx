@@ -1,7 +1,7 @@
 import {useState,useEffect,useRef} from "react";
 import {Link,useSearchParams} from "react-router-dom";
-import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
-import {adminEntryMode,matchesAdminWalletProof,type AdminWalletAdmission} from "../lib/admin-wallet-admission";
+import {type AdminWalletAdmission} from "../lib/admin-wallet-admission";
+import {useAdminSession} from "../components/AdminSessionProvider";
 import {Address} from "@ton/core";
 import {supabase} from "../lib/supabase";
 import {startOpsTelegram} from "../lib/ops-telegram-login";
@@ -159,7 +159,7 @@ function Workspace({onClose,fast=false,legacy=false}:{onClose:()=>Promise<void>;
  async function refresh(){const version=++snapshotVersion.current;try{const r=await retryAdminRead(()=>supabase.rpc("v4_ops_snapshot"));if(r.error)throw r.error;if(version!==snapshotVersion.current)return;setData(r.data as Snapshot);setReadUnavailable(false);setAccessError("")}catch(e){if(version!==snapshotVersion.current)return;if(adminSessionRejected(e)){setData(null);setInvite(null);setReadUnavailable(false);setAccessError(adminMessage(e))}else{setReadUnavailable(true);setAccessError("业务数据暂时无法核验，已暂停本页操作；不会因此退出登录。")}}}
  useEffect(()=>{if(started.current)return;started.current=true;void (async()=>{try{if(!fast)await rpc("v4_ops_resume_session")}catch(e){setAccessError(adminMessage(e))}finally{await refresh();setOpening(false)}})()},[]);
  useEffect(()=>{const id=window.setInterval(()=>void refresh(),15000);return()=>window.clearInterval(id)},[]);
- useEffect(()=>{if(!fast)return;let last=0;const touch=(e:Event)=>{if(!e.isTrusted||document.visibilityState!=="visible"||Date.now()-last<30000)return;last=Date.now();void rpc("v4_ops_fast_session_touch").then(()=>refresh()).catch(()=>refresh())};window.addEventListener("pointerdown",touch);window.addEventListener("keydown",touch);return()=>{window.removeEventListener("pointerdown",touch);window.removeEventListener("keydown",touch)}},[fast]);
+
  const remaining=data?Math.max(0,Math.floor((Date.parse(data.session_expires_at)-now)/1000)):0;
  const validData=data&&remaining>0?data:null;
  const allowedTabs=validData?["tasks","overview","account",...(validData.root?["staff","history"]:[]),...(validData.root||validData.scopes.includes("bots:read")?["bots","growth"]:[]),...(validData.root||validData.scopes.includes("language:read")?["language"]:[])]:["tasks"];
@@ -221,75 +221,26 @@ function FastSessionMfa({onVerified}:{onVerified:()=>Promise<void>}){
  return <section className="rounded-lg border border-white/10 p-3 space-y-2"><p>日常会话最多12小时，无操作30分钟锁定。敏感操作需要最近5分钟原生 MFA，实际权限以服务器为准。</p><button className={btn} onClick={()=>void prepare()}>验证敏感操作（六位验证码）</button>{open&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}>{factors.length>1&&<select className={inp} value={factor} onChange={e=>setFactor(e.target.value)}>{factors.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>}<input className={inp} inputMode="numeric" autoComplete="one-time-code" placeholder="六位验证码" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,""))}/><button className={btn} disabled={busy||!factor||code.length!==6}>完成敏感操作验证</button></form>}{notice&&<p role="status" className="text-emerald-300">{notice}</p>}{error&&<p role="alert" className="text-red-300">{error}</p>}</section>
 }
 function PasswordlessWorkspace({admission,onExit}:{admission:AdminWalletAdmission;onExit:()=>Promise<void>}){
- const wallet=useTonWallet();const [ton]=useTonConnectUI();
- const exitRef=useRef(onExit);exitRef.current=onExit;
- const invalidated=useRef(false);
- useEffect(()=>{const off=ton.onStatusChange(current=>{if(admission.fast&&!invalidated.current&&(current?.account.address!==admission.address||current?.account.chain!=="-239")){invalidated.current=true;void exitRef.current()}});return off},[ton,admission.address,admission.fast]);
- const matches=!invalidated.current&&wallet?.account.address===admission.address&&wallet?.account.chain==="-239";
- if(!matches)return <section className="space-y-3"><p>当前钱包已断开或发生变化，请结束管理会话后重新登录。</p><button className={btn} onClick={()=>void onExit()}>结束会话并重新登录</button></section>;
  return <Workspace key={admission.address} onClose={onExit} fast={admission.fast===true} legacy={admission.actor==="0744f173-3f36-438f-b265-9cb3be95ad78"}/>;
 }
 export function AdminCenterPage(){
- const [ton]=useTonConnectUI();const [params]=useSearchParams();
+ const session=useAdminSession(),[params]=useSearchParams();
  const recoveryRequested=params.get("recovery")==="1";
- const [restoreAttempt,setRestoreAttempt]=useState(0);
- const [actor,setActor]=useState<string|null>(null),[mode,setMode]=useState<"checking"|"retry"|"wallet"|"recovery"|"workspace">("checking"),[admission,setAdmission]=useState<AdminWalletAdmission|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
- const admittedActor=useRef<string|null>(null);
+ const [override,setOverride]=useState<"wallet"|"recovery"|null>(null),[recoveryActor,setRecoveryActor]=useState<string|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const actor=session.view.actor??recoveryActor,admission=session.admission;
+ const mode=override??(recoveryRequested&&actor?"recovery":admission?"workspace":session.view.phase==="checking"?"checking":session.view.phase==="retry"?"retry":"wallet");
  const loginButton=useRef<HTMLButtonElement>(null);
- function accept(value:AdminWalletAdmission){admittedActor.current=value.actor;setActor(value.actor);setAdmission(value);setMode("workspace");setError("")}
- function walletEntry(){admittedActor.current=null;setAdmission(null);setMode("wallet")}
- useEffect(()=>{
-  let alive=true,finished=false;
-  const finish=(actorId:string|null,value:AdminWalletAdmission|null)=>{
-   if(!alive||finished)return;finished=true;window.clearTimeout(timer);setActor(actorId);
-   const next=adminEntryMode({formalActor:actorId,recoveryRequested,verifiedWallet:value!==null});
-   if(next==="workspace"&&value)accept(value);else setMode(next);
-  };
-  // The SDK's storage/refresh lock can take time. Never leave a blank
-  // "checking" screen indefinitely or auto-enter recovery on a late response.
-  const retry=()=>{if(!alive||finished)return;finished=true;window.clearTimeout(timer);setMode("retry")};
-  const timer=window.setTimeout(retry,12000);
-  const sub=supabase.auth.onAuthStateChange((event,session)=>{
-   if(!alive)return;
-   if(event==="SIGNED_OUT"){finished=true;window.clearTimeout(timer);setActor(null);walletEntry()}
-   else if(admittedActor.current&&session&&session.user.id!==admittedActor.current){setActor(null);walletEntry()}
-  });
-  void (async()=>{
-   try{
-    const r=await retryAdminRead(()=>supabase.auth.getSession());
-    if(r.error){if(adminSessionRejected(r.error))finish(null,null);else retry();return}
-    if(r.data.session?.user.is_anonymous!==false){finish(null,null);return}
-    const actorId=r.data.session.user.id;
-    if(recoveryRequested){finish(actorId,null);return}
-    await ton.connectionRestored;
-    if(!alive||finished)return;
-    const extended=await retryAdminRead(()=>supabase.rpc("v4_ops_fast_session_status"));
-    if(extended.error){if(adminSessionRejected(extended.error))finish(actorId,null);else retry();return}
-    const current=ton.wallet?.account;
-    if(!extended.error&&extended.data?.scoped===true){
-     if(current&&matchesAdminWalletProof(extended.data,current)){finish(actorId,{actor:actorId,address:current.address,fast:true});return}
-     finish(actorId,null);return;
-    }
-    const status=await retryAdminRead(()=>supabase.rpc("v4_ops_wallet_status"));
-    if(status.error){if(adminSessionRejected(status.error))finish(actorId,null);else retry();return}
-    if(!current||!matchesAdminWalletProof(status.data,current)){finish(actorId,null);return}
-    const opened=await supabase.rpc("v4_ops_resume_session");
-    if(opened.error){if(adminSessionRejected(opened.error))finish(actorId,null);else retry();return}
-    if(opened.data!==true||ton.wallet?.account.address!==current.address||ton.wallet?.account.chain!=="-239"){finish(actorId,null);return}
-    finish(actorId,{actor:actorId,address:current.address});
-   }catch(e){if(adminSessionRejected(e))finish(null,null);else retry()}
-  })();
-  return()=>{alive=false;window.clearTimeout(timer);sub.data.subscription.unsubscribe()};
- },[ton,recoveryRequested,restoreAttempt]);
+ function accept(value:AdminWalletAdmission){session.accept(value);setOverride(null);setRecoveryActor(null);setError("")}
+ function walletEntry(){session.forgetWallet();setOverride("wallet");setRecoveryActor(null)}
  const legacy=actor==="0744f173-3f36-438f-b265-9cb3be95ad78";
- async function login(){if(busy)return;setBusy(true);setError("");try{const r=await supabase.auth.signInWithPassword({email:email.trim(),password});if(r.error||r.data.user?.is_anonymous!==false)throw Error("登录失败");setActor(r.data.user.id);setPassword("");setAdmission(null);admittedActor.current=null;setMode("recovery")}catch{setError("正式账户登录失败，请核对管理员提供的邮箱和密码。")}finally{setBusy(false)}}
- async function logout(){setError("");try{await supabase.rpc("v4_ops_wallet_clear");const r=await supabase.auth.signOut({scope:"local"});if(r.error)throw r.error;setActor(null);walletEntry();if(ton.connected)await ton.disconnect()}catch{setError("退出失败，请重试。")}}
+ async function login(){if(busy)return;setBusy(true);setError("");try{const r=await supabase.auth.signInWithPassword({email:email.trim(),password});if(r.error||r.data.user?.is_anonymous!==false)throw Error("登录失败");setRecoveryActor(r.data.user.id);setPassword("");session.forgetWallet();setOverride("recovery");void session.restore()}catch{setError("正式账户登录失败，请核对管理员提供的邮箱和密码。")}finally{setBusy(false)}}
+ async function logout(){setError("");try{await session.logout();setOverride("wallet");setRecoveryActor(null)}catch{setError("退出失败，请重试。")}}
  const page=<main className={"text-zinc-100 "+(mode==="workspace"?"":"p-4 sm:p-8")}>{mode!=="workspace"&&<header className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs tracking-widest text-sky-400">FREEGMENT ADMIN CENTER</p><h1 className="text-2xl font-bold">总待办中心</h1></div><div className="flex flex-wrap gap-3"><Link to="/" className={btn}>商城</Link>{legacy&&mode!=="wallet"&&<Link to="/admin/dashboard" className={btn}>原运营后台 / 恢复入口</Link>}{actor&&<button className={btn} onClick={()=>void logout()}>退出正式账户</button>}</div></header>}
  {error&&<p role="alert" className="text-red-300">{error}</p>}
- {mode==="checking"?<section className="space-y-2"><p>正在检查已授权会话…</p><button className={btn} onClick={()=>window.location.assign("/admin/login")}>直接进入钱包登录</button></section>:mode==="retry"?<section className="mx-auto mt-16 max-w-md rounded-xl border border-[#29323D] bg-[#141A23] p-6 space-y-3"><h2 className="font-semibold">安全会话暂未核验</h2><p className="text-sm text-[#929EAD]">网络或会话恢复响应暂不可用。没有主动退出账户，请重试核验。</p><button className={btn} onClick={()=>{setMode("checking");setRestoreAttempt(x=>x+1)}}>重试恢复会话</button><button className={btn} onClick={walletEntry}>使用钱包重新验证</button></section>:mode==="workspace"&&admission?<PasswordlessWorkspace key={admission.actor+admission.address} admission={admission} onExit={logout}/>:mode==="recovery"&&actor?<><button className={btn+" mb-4"} onClick={walletEntry}>返回钱包免密码登录</button><AdsAdminMfa key={actor} client={supabase} title="邮箱恢复账户二次验证"><AdminWalletGate legacy={legacy}/></AdsAdminMfa></>:<section className="mx-auto mt-12 max-w-lg space-y-4 rounded-xl border border-[#29323D] bg-[#141A23] p-6"><h2 className="text-xl font-semibold">管理员安全登录</h2>
+ {mode==="checking"?<section className="space-y-2"><p>正在检查已授权会话…</p><button className={btn} onClick={walletEntry}>直接进入钱包登录</button></section>:mode==="retry"?<section className="mx-auto mt-16 max-w-md rounded-xl border border-[#29323D] bg-[#141A23] p-6 space-y-3"><h2 className="font-semibold">安全会话暂未核验</h2><p className="text-sm text-[#929EAD]">网络或会话恢复响应暂不可用。没有主动退出账户，请重试核验。</p><button className={btn} onClick={()=>{setOverride(null);void session.restore()}}>重试恢复会话</button><button className={btn} onClick={walletEntry}>使用钱包重新验证</button></section>:mode==="workspace"&&admission?<PasswordlessWorkspace key={admission.actor+admission.address} admission={admission} onExit={logout}/>:mode==="recovery"&&actor?<><button className={btn+" mb-4"} onClick={walletEntry}>返回钱包免密码登录</button><AdsAdminMfa key={actor} client={supabase} title="邮箱恢复账户二次验证"><AdminWalletGate legacy={legacy}/></AdsAdminMfa></>:<section className="mx-auto mt-12 max-w-lg space-y-4 rounded-xl border border-[#29323D] bg-[#141A23] p-6"><h2 className="text-xl font-semibold">管理员安全登录</h2>
  {actor&&<p className="text-sm text-zinc-400">检测到历史正式账户，但没有可恢复的有效管理钱包证明。请完成本次钱包扫码及六位验证码，不会进入旧扫码流程。</p>}
  <div id="admin-wallet-login"><AdminWalletLogin onSuccess={accept} buttonRef={loginButton}/></div>
- <details className="rounded-lg border border-white/10 p-3"><summary className="cursor-pointer text-sm">邮箱登录 / 紧急恢复 / 首次员工激活</summary><form className="mt-3 space-y-3" onSubmit={e=>{e.preventDefault();void login()}}><p>请使用已建立的正式 Auth 账户。邮箱仅用于认证和验证器，授权仍取决于指定钱包及一次性邀请。员工账户由管理员预先创建，不开放公众注册。</p><input className={inp} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="管理员或员工邮箱"/><input className={inp} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="账户密码"/><button className={btn} disabled={busy}>登录正式账户（恢复）</button></form>{actor&&<button className={btn+" mt-3"} onClick={()=>setMode("recovery")}>使用现有正式账户进入旧版恢复验证</button>}</details></section>}
+ <details className="rounded-lg border border-white/10 p-3"><summary className="cursor-pointer text-sm">邮箱登录 / 紧急恢复 / 首次员工激活</summary><form className="mt-3 space-y-3" onSubmit={e=>{e.preventDefault();void login()}}><p>请使用已建立的正式 Auth 账户。邮箱仅用于认证和验证器，授权仍取决于指定钱包及一次性邀请。员工账户由管理员预先创建，不开放公众注册。</p><input className={inp} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="管理员或员工邮箱"/><input className={inp} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="账户密码"/><button className={btn} disabled={busy}>登录正式账户（恢复）</button></form>{actor&&<button className={btn+" mt-3"} onClick={()=>setOverride("recovery")}>使用现有正式账户进入旧版恢复验证</button>}</details></section>}
  </main>
  return mode==="workspace"?page:<AdminShell groups={[]} pending={mode==="checking"||mode==="retry"} title="管理员安全登录" actions={<AdminWalletToolbar disabled={mode==="checking"} onConnect={()=>{if(mode==="wallet")loginButton.current?.click();else walletEntry()}}/>}>{page}</AdminShell>;
 }
