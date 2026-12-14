@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-route
 import { THEME, TonConnectUIProvider } from "@tonconnect/ui-react"
 import { Layout } from "./components/Layout"
 import { AdminRoute } from "./components/AdminRoute"
+import { AdminShellHost } from "./components/AdminShell"
 import { TonConnectLanguageSync } from "./components/TonConnectLanguageSync"
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary"
 import { LanguageProvider } from "./lib/language"
@@ -54,8 +55,8 @@ function WalletRouteScope({children}:{children:ReactNode}){
   const canonicalUrl="https://freegment.com"+pathname;
   useEffect(()=>{if(canonicalAdmin)window.location.replace(canonicalUrl)},[canonicalAdmin,canonicalUrl]);
   if(canonicalAdmin)return <main className="flex min-h-svh items-center justify-center bg-[#0b0d12] p-4 text-zinc-100"><a className="text-sky-400 underline" href={canonicalUrl}>前往 Freegment 正式管理员后台</a></main>;
-  const adminEntry=/^\/admin(?:\/(?:tasks|login))?\/?$/.test(pathname);
-  return adminEntry?<>{children}</>:<VerifiedTonWalletProvider legacy={/^\/admin(?:\/|$)/.test(pathname)}>{children}</VerifiedTonWalletProvider>;
+  const adminEntry=/^\/admin(?:\/|$)/.test(pathname);
+  return adminEntry?<>{children}</>:<VerifiedTonWalletProvider>{children}</VerifiedTonWalletProvider>;
 }
 
 export default function App() {
@@ -78,7 +79,7 @@ export default function App() {
           >
             <Routes>
               <Route path="/admin" element={<Navigate to="/admin/tasks" replace />} />
-              <Route path="/admin/tasks" element={<RouteErrorBoundary><AdminCenterPage/></RouteErrorBoundary>} />
+
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/admin/reset-password" element={<AdminResetPasswordPage />} />
 
@@ -107,6 +108,8 @@ export default function App() {
                 <Route path="/publish" element={<RouteErrorBoundary><PublishPage /></RouteErrorBoundary>} />
 
               </Route>
+              <Route element={<AdminShellHost/>}>
+              <Route path="/admin/tasks" element={<RouteErrorBoundary><AdminCenterPage/></RouteErrorBoundary>} />
               <Route element={<AdminRoute />}>
                   <Route path="/admin/auctions" element={<RouteErrorBoundary><AuctionAdminPage/></RouteErrorBoundary>}/>
                   <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
@@ -120,6 +123,7 @@ export default function App() {
                   <Route path="/admin/premium-pricing" element={<PremiumPricingAdminPage />} />
                   <Route path="/admin/premium-orders" element={<PremiumOrdersAdminPage />} />
                   <Route path="/admin/wallet-settings" element={<AdminWalletSettingsPage />} />
+              </Route>
               </Route>
             </Routes>
           </Suspense>

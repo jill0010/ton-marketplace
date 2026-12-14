@@ -1,6 +1,7 @@
 import {V4OrderAdminPanel} from "../components/V4OrderAdminPanel";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link,useSearchParams } from "react-router-dom";
+import {retryAdminRead} from "../lib/admin-session-recovery";
 import { supabase } from "../lib/supabase";
 
 type EscrowOrder = {
@@ -89,6 +90,7 @@ function shortAddress(value: string) {
 }
 
 export function MarketplaceEscrowAdminPage() {
+  const [params]=useSearchParams();const v4View=params.get("view")==="v4";
   const [orders, setOrders] = useState<EscrowOrder[]>([]);
   const [payouts, setPayouts] = useState<Payout[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
@@ -102,9 +104,9 @@ export function MarketplaceEscrowAdminPage() {
     setLoading(true);
     setError("");
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("admin-marketplace-orders", {
+      const { data, error: invokeError } = await retryAdminRead(()=>supabase.functions.invoke("admin-marketplace-orders", {
         body: { status: filter, limit: 100 },
-      });
+      }));
       if (invokeError) throw new Error(invokeError.message || "读取托管订单失败。");
       if (data?.success !== true) throw new Error(typeof data?.error === "string" ? data.error : "读取托管订单失败。");
       setOrders((data.orders ?? []) as EscrowOrder[]);
@@ -118,7 +120,7 @@ export function MarketplaceEscrowAdminPage() {
     }
   }, [filter]);
 
-  useEffect(() => { void loadOrders(); }, [loadOrders]);
+  useEffect(() => { if(!v4View)void loadOrders(); }, [loadOrders,v4View]);
 
   const visibleOrders = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -134,8 +136,9 @@ export function MarketplaceEscrowAdminPage() {
     ].some((value) => value.toLowerCase().includes(term)));
   }, [orders, search]);
 
+  if(v4View)return <section className="space-y-4"><h1 className="text-2xl font-semibold">V4 主网观察</h1><V4OrderAdminPanel/></section>;
   return (
-    <main className="mx-auto max-w-7xl space-y-6 px-4 py-8">
+    <main className="w-full min-w-0 space-y-4">
       <div className="flex justify-end"><Link to="/admin/marketplace-v3-testnet" className="rounded border border-sky-500/50 px-4 py-2 text-sm text-sky-300 hover:bg-sky-500/10">V3 测试网链上诊断（只读）</Link></div>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -146,22 +149,21 @@ export function MarketplaceEscrowAdminPage() {
         <button type="button" onClick={() => void loadOrders()} disabled={loading} className="rounded-full border border-white/15 px-4 py-2 text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">{loading ? "读取中…" : "刷新订单"}</button>
       </header>
 
-      <V4OrderAdminPanel/>
       {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-300">{error}</p>}
 
       <section className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
         <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索链上订单号、商品编号、钱包地址或交易哈希…" className="w-full rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-sky-400/50" />
         <div className="flex flex-wrap gap-2">
           {FILTERS.map(([value, label]) => <button key={value} type="button" onClick={() => setFilter(value)} className={filter === value ? "rounded-full bg-sky-500 px-3 py-1.5 text-xs font-semibold text-white" : "rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/5"}>{label}</button>)}
-          <span className="ml-auto self-center text-xs text-zinc-500">{visibleOrders.length} 笔</span>
+          <span className="ml-auto self-center text-xs text-zinc-500">{loading?"读取中":error?"数量未取得":visibleOrders.length+" 笔"}</span>
         </div>
       </section>
 
       {loading && <p className="py-8 text-center text-sm text-zinc-400">正在读取链上托管订单…</p>}
-      {!loading && visibleOrders.length === 0 && <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-10 text-center text-sm text-zinc-400">当前没有符合条件的托管订单。</div>}
+      {!loading && !error && visibleOrders.length === 0 && <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-10 text-center text-sm text-zinc-400">当前没有符合条件的托管订单。</div>}
 
       <section className="space-y-4">
-        {visibleOrders.map((order) => {
+        {!error&&!loading&&visibleOrders.map((order) => {
           const orderPayouts = payouts.filter((item) => item.order_id === order.id);
           const orderEvents = events.filter((item) => item.order_id === order.id);
           const orderObservations = observations.filter((item) => item.order_id === order.id);

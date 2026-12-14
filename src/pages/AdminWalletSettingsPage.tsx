@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Address, toNano } from "@ton/core"
 import { useTonAddress, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
 import { supabase } from "../lib/supabase"
+import {useSearchParams} from "react-router-dom"
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78"
 
@@ -31,6 +32,7 @@ function normalizeMainnetAddress(value: string): string {
 }
 
 export function AdminWalletSettingsPage() {
+  const [params]=useSearchParams();const depositView=params.get("view")==="deposit"
   const [tonConnectUI] = useTonConnectUI()
   const connectedAddress = useTonAddress()
   const wallet = useTonWallet()
@@ -178,10 +180,10 @@ export function AdminWalletSettingsPage() {
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-6 px-4 py-8">
+    <main className="w-full min-w-0 space-y-4">
       <header>
         <p className="text-xs uppercase tracking-widest text-zinc-500">TON MARKETPLACE · ADMIN</p>
-        <h1 className="mt-2 text-2xl font-semibold text-white sm:text-3xl">商城托管钱包</h1>
+        <h1 className="mt-2 text-2xl font-semibold text-white">{depositView?"托管钱包充值":"钱包配置"}</h1>
         <p className="mt-2 text-sm text-zinc-400">管理商城公开钱包地址、平台手续费金库，并为托管钱包充值主网 GRAM。</p>
       </header>
 
@@ -195,7 +197,7 @@ export function AdminWalletSettingsPage() {
       {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-300">{error}</p>}
       {message && <p role="status" className="rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3 text-sm text-emerald-200">{message}</p>}
 
-      <section className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      <div className="grid items-start gap-4 xl:grid-cols-2"><section className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-white">托管钱包地址</h2>
@@ -221,16 +223,16 @@ export function AdminWalletSettingsPage() {
         </label>
       </section>
 
-      <section className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      {!depositView&&<section className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <h2 className="text-lg font-semibold text-white">平台手续费金库</h2>
         <p className="text-xs leading-5 text-zinc-500">Marketplace V2 的 3% 平台手续费接收地址。它与 Premium 收款地址、NFT Escrow 智能合约地址是不同配置。</p>
         <label className="block space-y-2 text-sm text-zinc-300">
           手续费接收钱包公开地址
           <input value={treasuryAddress} onChange={(event) => setTreasuryAddress(event.target.value)} placeholder="EQ… / UQ…" className="w-full rounded-xl border border-white/15 bg-black/20 px-4 py-3 text-sm text-white outline-none focus:border-white/40" />
         </label>
-      </section>
+      </section>}
 
-      <section className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+      {depositView&&<section className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <div>
           <h2 className="text-lg font-semibold text-white">为托管钱包充值主网 GRAM</h2>
           <p className="mt-1 text-xs leading-5 text-zinc-500">通过当前连接的钱包发起原生 GRAM 转账。连接的钱包必须是另一个主网钱包；请在钱包中核对收款地址和金额，并自行批准网络手续费。</p>
@@ -242,16 +244,16 @@ export function AdminWalletSettingsPage() {
         <button type="button" onClick={() => void depositGas()} disabled={depositing || !wallet || !isMainnetWallet || !custodyAddress.trim()} className="rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
           {depositing ? "等待钱包确认…" : "连接钱包并充值"}
         </button>
-      </section>
+      </section>}</div>
 
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 p-4">
+      {!depositView&&<section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 p-4">
         <div className="text-xs text-zinc-500">
           {loading ? "正在读取配置…" : saved?.updated_at ? "最后更新：" + new Date(saved.updated_at).toLocaleString() : "尚未保存托管钱包配置"}
         </div>
         <button type="button" onClick={() => void saveSettings()} disabled={loading || saving || !custodyAddress.trim()} className="rounded-full bg-white px-6 py-3 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-40">
           {saving ? "正在保存…" : "保存钱包配置"}
         </button>
-      </section>
+      </section>}
 
       <p className="text-xs leading-5 text-zinc-500">
         重要：更换数据库中的钱包地址不会自动改变已部署智能合约中的不可变手续费金库，也不会迁移旧钱包余额。合约金库如需更换，必须使用合约支持的管理员链上操作；若合约不支持，则需要经过审计的新版本迁移。

@@ -30,7 +30,7 @@ export async function adsCall<T>(body:Record<string,unknown>,admin=false):Promis
    if(reason==="Fresh TON Proof required")throw Error("钱包验证已过期，请重新验证钱包。");
    throw Error("Ads 请求未确认（HTTP "+ctx.status+"）。请先刷新核对状态。");
   }
-  throw Error("Ads unavailable or request rejected. Verify session and retry read-only.");
+  throw Error(admin?"广告接口暂不可达，数据或操作结果尚未确认。请先刷新读取状态。":"Ads unavailable or request rejected. Verify session and retry read-only.");
  }
  return data as T;
 }
