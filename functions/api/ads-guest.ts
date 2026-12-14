@@ -39,7 +39,9 @@ export async function handleGuestRequest(request:Request,env:Env,fetcher:typeof 
   if(proof&&actor)headers["X-Ads-Guest-Actor"]=actor;
   else headers.Authorization="Bearer "+legacyToken;
   stage="guest_proxy_upstream_transport";
-  const r=await fetcher(endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(8000),headers,body});
+  // Pages compatibility dates may not support redirect:"error". Manual mode never forwards signed headers to a redirect destination.
+  const r=await fetcher(endpoint,{method:"POST",redirect:"manual",signal:AbortSignal.timeout(8000),headers,body});
+  if(r.redirected||r.type==="opaqueredirect"||(r.status>=300&&r.status<400))return reject("guest_proxy_upstream_redirect_rejected",503);
   stage="guest_proxy_upstream_response_invalid";
   const data=await r.json();
   if(!data||typeof data!=="object"||typeof data.success!=="boolean")return reject(r.status===401||r.status===403?"guest_proxy_upstream_auth_rejected":"guest_proxy_upstream_response_invalid",503);

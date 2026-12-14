@@ -70,3 +70,22 @@ Deno.test("guest proxy diagnoses missing bindings without echoing credentials",a
  const invalid=await handleGuestRequest(request("192.0.2.1"),env,async()=>Response.json({message:"private diagnostic detail"},{status:401}));
  if((await invalid.json()).error!=="guest_proxy_upstream_auth_rejected"||invalid.headers.has("Set-Cookie"))throw Error("upstream diagnosis");
 });
+
+Deno.test("Pages legacy redirect mode sends exactly one signed request and rejects redirects",async()=>{
+ const env={ADS_GUEST_EDGE_SECRET:"x".repeat(64),VITE_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_fixture"};
+ const request=()=>new Request("https://freegment.com/api/ads-guest",{method:"POST",headers:{Origin:"https://freegment.com","CF-Connecting-IP":"192.0.2.1","Content-Type":"application/json"},body:'{"action":"guest-session"}'});
+ const calls:string[]=[];
+ const response=await handleGuestRequest(request(),env,async(input,init)=>{
+  calls.push(String(input));
+  if(!init||!("redirect" in init)||init.redirect!=="manual")throw Error("unsupported Pages redirect option");
+  return Response.json({success:true});
+ });
+ if(response.status!==200||!response.headers.has("Set-Cookie")||calls.length!==1)throw Error("legacy Pages handshake");
+ const redirectCalls:string[]=[];
+ const denied=await handleGuestRequest(request(),env,async(input,init)=>{
+  redirectCalls.push(String(input));
+  if(!init||!("redirect" in init)||init.redirect!=="manual")throw Error("redirect mode");
+  return new Response(null,{status:307,headers:{Location:"https://example.com/forbidden"}});
+ });
+ if(denied.status!==503||(await denied.json()).error!=="guest_proxy_upstream_redirect_rejected"||denied.headers.has("Set-Cookie")||redirectCalls.length!==1)throw Error("redirect was not blocked");
+});

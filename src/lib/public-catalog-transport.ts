@@ -24,8 +24,13 @@ export function validateCatalogRows(value:unknown):unknown[]{
  if(!Array.isArray(value)||value.some(row=>!row||typeof row!=="object"||typeof row.id!=="string"||typeof row.name!=="string"||typeof row.type!=="string"||row.status!=="listed"||typeof row.created_at!=="string"))throw Error("Invalid catalog response");
  return value;
 }
-export async function requestCatalog(url:string|URL,headers:HeadersInit,timeoutMs:number,fetcher:typeof fetch=fetch){
- const response=await fetcher(url,{method:"GET",headers,credentials:"omit",cache:"no-store",redirect:"error",signal:AbortSignal.timeout(timeoutMs)});
+export async function requestCatalog(url:string|URL,headers:HeadersInit,timeoutMs:number,fetcher:typeof fetch=fetch,pagesRuntime=false){
+ // The browser supports standard cache/redirect options. Older Pages compatibility dates can reject them before issuing a request.
+ const edgeHeaders=new Headers(headers);
+ if(pagesRuntime)edgeHeaders.set("Cache-Control","no-store");
+ const options=pagesRuntime?{method:"GET",headers:edgeHeaders,redirect:"manual" as const,signal:AbortSignal.timeout(timeoutMs),cf:{cacheTtl:-1,cacheEverything:false}}:{method:"GET",headers,credentials:"omit" as const,cache:"no-store" as const,redirect:"error" as const,signal:AbortSignal.timeout(timeoutMs)};
+ const response=await fetcher(url,options);
+ if(response.redirected||response.type==="opaqueredirect"||(response.status>=300&&response.status<400))throw Error("Catalog redirect rejected");
  if(!response.ok)throw Error("Catalog HTTP "+response.status);
  return validateCatalogRows(await response.json());
 }

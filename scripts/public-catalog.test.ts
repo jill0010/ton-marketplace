@@ -1,5 +1,5 @@
 import {loadPublicCatalog,publicCatalogHeaders,validateCatalogRows} from "../src/lib/public-catalog-transport.ts";
-import {onRequest} from "../functions/api/catalog.ts";
+import {onRequest,handleCatalogRequest} from "../functions/api/catalog.ts";
 const key="sb_publishable_test";
 const row={id:"1",name:"Example",type:"username",status:"listed",created_at:"2026-12-14"};
 const ok=()=>new Response(JSON.stringify([row]),{status:200});
@@ -34,4 +34,21 @@ Deno.test("catalog missing runtime bindings have distinct errors",async()=>{
  const a=await onRequest({request,env:{}});
  const b=await onRequest({request,env:{VITE_SUPABASE_URL:"https://qmvvlkierfiogituccbo.supabase.co"}});
  if(a.status!==503||(await a.json()).error!=="catalog_url_missing"||b.status!==503||(await b.json()).error!=="catalog_key_missing")throw Error("catalog binding diagnosis");
+});
+
+Deno.test("Pages catalog uses legacy-compatible uncached manual fetch and refuses redirects",async()=>{
+ const env={VITE_SUPABASE_URL:"https://qmvvlkierfiogituccbo.supabase.co",VITE_SUPABASE_PUBLISHABLE_KEY:key};
+ const request=new Request("https://freegment.com/api/catalog");
+ const calls:string[]=[];
+ const compatible:typeof fetch=async(input,init)=>{
+  calls.push(String(input));
+  assert(!!init&&"redirect" in init&&init.redirect==="manual"&&!("cache" in init),"unsupported Pages fetch options");
+  assert(new Headers(init&&"headers" in init?init.headers as HeadersInit:undefined).get("Cache-Control")==="no-store","edge cache policy");
+  return ok();
+ };
+ const r=await handleCatalogRequest(request,env,compatible);
+ assert(r.status===200&&calls.length===1&&calls[0].startsWith(env.VITE_SUPABASE_URL+"/rest/v1/products?"),"catalog Pages request");
+ const redirectCalls:string[]=[];
+ const denied=await handleCatalogRequest(request,env,async(input)=>{redirectCalls.push(String(input));return new Response(null,{status:302,headers:{Location:"https://example.com/forbidden"}})});
+ assert(denied.status===503&&redirectCalls.length===1,"catalog redirect denied");
 });
