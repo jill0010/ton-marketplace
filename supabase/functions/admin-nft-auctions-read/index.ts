@@ -1,0 +1,42 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import {createClient} from "npm:@supabase/supabase-js@2.118.0";
+const origins=new Set(["https://ton-marketplace-cvj.pages.dev","https://freegment.com","https://www.freegment.com","http://localhost:5173"]);
+const raw=/^0:[0-9a-f]{64}$/;
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const fields="id,network_global_id,auction_address,auction_id,nft_address,seller_wallet,asset_type,title,opening_nano,buy_now_nano,highest_nano,minimum_step_nano,step_bps,fee_bps,state,started_at,ends_at,observed_at";
+Deno.serve(async(req:Request)=>{
+ const origin=req.headers.get("origin")??"";
+ if(!origins.has(origin))return new Response("Forbidden",{status:403});
+ const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Vary":"Origin","Cache-Control":"no-store","Content-Type":"application/json"};
+ const out=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
+ if(req.method!=="POST")return out({success:false,error:"Method not allowed"},405);
+ try{
+  const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),secrets=Deno.env.get("SUPABASE_SECRET_KEYS");
+  const key=secrets?JSON.parse(secrets).default:Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if(!url||!anon||!key)throw Error("Server configuration");
+  const token=req.headers.get("authorization")??"";
+  if(!/^Bearer \S{1,10000}$/i.test(token))return out({success:false,error:"Session required"},401);
+  const auth=await fetch(url+"/auth/v1/user",{headers:{apikey:anon,Authorization:token},signal:AbortSignal.timeout(15000)});
+  if(!auth.ok)return out({success:false,error:"Session required"},401);
+  const actor=await auth.json();
+  if(!uuid.test(actor.id??""))return out({success:false,error:"Session required"},401);
+  const bodyText=await req.text();if(bodyText.length>8192)return out({success:false,error:"Request too large"},413);
+  const body=JSON.parse(bodyText);
+  if(actor.id!=="0744f173-3f36-438f-b265-9cb3be95ad78"||actor.is_anonymous!==false)return out({success:false,error:"Administrator required"},403);
+  if(body?.action!=="admin-list")return out({success:false,error:"Read-only admin endpoint"},403);
+  const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+   if(![-3,-239].includes(body.network)||!["all","waiting_bid","active","ended","delivering","settlement_pending","settled","cancelled","quarantined"].includes(body.state)||!Number.isSafeInteger(body.page)||body.page<0||body.page>10000||typeof body.query!=="string"||body.query.length>100)return out({success:false,error:"Invalid filters"},400);
+   let q=admin.from("v4_nft_auctions").select(fields+",evidence_hash,public_visible,operations_hold,operations_revision",{count:"exact"}).eq("network_global_id",body.network);
+   if(body.state!=="all")q=q.eq("state",body.state);
+   const search=body.query.trim();if(search)q=raw.test(search)?q.eq("auction_address",search):q.ilike("title","%"+search.replace(/[\\%_]/g,m=>"\\"+m)+"%");
+   const [rows,settings,notices,audit,business,businessAudit,operations]=await Promise.all([q.order("observed_at",{ascending:false}).order("id").range(body.page*20,body.page*20+19),admin.from("v4_nft_auction_broadcast_settings").select("*").eq("id",1).single(),admin.from("v4_nft_auction_outbox").select("event_key,kind,title,status,attempts,message_id").order("created_at",{ascending:false}).limit(50),admin.from("v4_nft_auction_broadcast_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30),admin.from("v4_auction_business_settings").select("*").eq("id",1).single(),admin.from("v4_auction_business_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30),admin.from("v4_auction_operations_audit").select("auction_ref,revision,action,reason,created_at").order("created_at",{ascending:false}).limit(50)]);
+   if(rows.error||settings.error||notices.error||audit.error||business.error||businessAudit.error||operations.error)throw Error("Admin query failed");
+   const ids=(rows.data??[]).map(r=>r.id);const bids=ids.length?await admin.from("v4_nft_auction_bids").select("auction_ref,bid_id,state,payer_wallet,principal_nano,reserve_nano,receipt_hash,evidence_hash").in("auction_ref",ids).order("accepted_at",{ascending:false}).limit(200):{data:[],error:null};if(bids.error)throw Error("Bids unavailable");
+   const pilots=body.network===-3?await admin.from("v4_nft_auction_testnet_pilots").select("auction_address,auction_id,nft_address,observed_at,snapshot").order("observed_at",{ascending:false}).limit(20):{data:[],error:null};
+   const reviews=body.network===-3?await admin.from("v4_auction_pilot_reviews").select("id,auction_address,status,reason,requested_at,finished_at,report").order("requested_at",{ascending:false}).limit(100):{data:[],error:null};
+   const listingRequests=body.network===-239?await admin.from("v4_auction_listing_requests").select("id,seller_wallet,nft_address,title,asset_type,opening_nano,buy_now_nano,terms_revision,fee_bps,step_bps,minimum_step_nano,duration_seconds,extension_seconds,state,requested_at").order("requested_at",{ascending:false}).limit(100):{data:[],error:null};
+   if(pilots.error||reviews.error||listingRequests.error)throw Error("Pilot or listing requests unavailable");
+   return out({success:true,admin_writes_enabled:false,rows:rows.data,bids:bids.data,count:rows.count,settings:settings.data,notices:notices.data,audit:audit.data,business:business.data,businessAudit:businessAudit.data,operations:operations.data,pilots:pilots.data,reviews:reviews.data,listing_requests:listingRequests.data});
+ }catch{return out({success:false,error:"Auction admin read unavailable"},503)}
+});

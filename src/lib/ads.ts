@@ -1,4 +1,5 @@
 import {anonymousSupabase,supabase} from "./supabase";
+import {retryAdminRead} from "./admin-session-recovery";
 import type {Language} from "./language-context";
 export const adLanguages:readonly [Language,string][]=[["en","English"],["ru","Русский"],["ja","日本語"],["fr","Français"],["es","Español"],["zh","简体中文"],["zh-TW","繁體中文"],["ar","العربية"]];
 export type AdContent={campaign_id?:string;image_png?:string|null;id:string;placement:string;kind:string;title:string;description:string;target_url:string;sort_order:number;ends_at:string|null};
@@ -16,7 +17,10 @@ export type AccountPenaltySnapshot={active:AccountPenalty|null;history:AccountPe
 export type AccountPenaltyAppeal={id:string;penalty_id:string;wallet_raw:string;reason:string;state:string;created_at:string;decision_reason:string|null;penalty_reason:string;expires_at:string|null};
 export type Account={penalty?:AccountPenaltySnapshot;appeals?:AdAppeal[];paid_nano:string;gift_nano:string;coupon_nano:string;frozen:boolean;campaigns:Campaign[];stats:AdStat[];ledger:{id:string;kind:string;amount_nano:string;created_at:string}[]};
 export async function adsCall<T>(body:Record<string,unknown>,admin=false):Promise<T>{
- const {data,error}=await (admin?supabase:anonymousSupabase).functions.invoke("v4-ads",{body});
+ const call=()=> (admin?supabase:anonymousSupabase).functions.invoke("v4-ads",{body});
+ // Only SELECT-backed admin reads may retry after transport failure. No write retries.
+ const read=admin&&["admin-list","admin-curated-list","admin-moderation-list","admin-appeals"].includes(String(body.action));
+ const {data,error}=await (read?retryAdminRead(call):call());
  if(error||!data||data.success!==true){
   const ctx=(error as {context?:unknown}|null)?.context;
   if(ctx instanceof Response){
