@@ -1,4 +1,4 @@
-import {adminEntryMode,matchesAdminWalletProof} from "./admin-wallet-admission.ts";
+import {adminEntryMode,matchesAdminWalletProof} from "../src/lib/admin-wallet-admission.ts";
 const address="0:"+"a".repeat(64),wallet={address,chain:"-239"};
 const proof={success:true,verified:true,address,network:"-239"};
 function assert(v:boolean,message:string){if(!v)throw Error(message)}
