@@ -15,14 +15,14 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
  const forgetWallet=useCallback(()=>{++seq.current;running.current=false;publish({...ref.current,admission:null,expiresAt:0,phase:"ready"})},[publish]);
  const accept=useCallback((a:AdminWalletAdmission)=>{
   if(ton.wallet?.account.address!==a.address||ton.wallet.account.chain!=="-239")return;
-  ++seq.current;running.current=false;
+  ++seq.current;running.current=false;restored.current=true;
   // Admission is emitted only after the existing native session + server proof
   // + resume RPC have all succeeded. No browser storage flag grants access.
   publish({actor:a.actor,formal:"allowed",phase:"ready",admission:a,expiresAt:Date.now()+30*60_000});
  },[ton,publish]);
  const logout=useCallback(async()=>{
   clear();
-  try{await withAdminReadDeadline(()=>supabase.rpc("v4_ops_wallet_clear"),5000)}catch{/* native logout still required */}
+  try{await supabase.rpc("v4_ops_wallet_clear")}catch{/* native logout still required */}
   const r=await supabase.auth.signOut({scope:"local"});if(r.error)throw r.error;
   if(ton.connected)await ton.disconnect();
  },[clear,ton]);
@@ -61,8 +61,8 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    if(!stillSame()||!matchesAdminWalletProof(proof.data,account)){write({...ref.current,phase:"ready",admission:null,expiresAt:0});return}
    // Do not reopen a non-fast session in background. The original short
    // proof and operation gates stay authoritative.
-   if(background&&ref.current.admission?.fast!==true){write({...ref.current,phase:"ready"});return}
-   const opened=await withAdminReadDeadline(()=>supabase.rpc("v4_ops_resume_session"),10000);
+   if(background){write({...ref.current,phase:"ready",...(ref.current.admission?.fast?{admission:null,expiresAt:0}:{})});return}
+   const opened=await supabase.rpc("v4_ops_resume_session");
    if(!live())return;
    if(opened.error){if(adminSessionRejected(opened.error))write({...ref.current,phase:"ready",admission:null,expiresAt:0});else retry();return}
    if(opened.data===true&&stillSame())write({...ref.current,phase:"ready",admission:{actor,address:account.address},expiresAt:Date.now()+30*60_000});
@@ -73,10 +73,14 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
  const restore=useCallback(()=>check(false),[check]);
  useEffect(()=>{
   mounted.current=true;void check();
+  let nativeSessionId:string|null=null;
   const sub=supabase.auth.onAuthStateChange((event,session)=>{
    if(!mounted.current)return;
-   if(event==="SIGNED_OUT"){clear();return}
-   if(ref.current.actor&&session?.user.id&&session.user.id!==ref.current.actor){clear();window.setTimeout(()=>void check(),0)}
+   if(event==="SIGNED_OUT"){nativeSessionId=null;clear();return}
+   let sid:string|null=null;
+   try{const part=session?.access_token.split(".")[1];if(part){const jwt=JSON.parse(atob(part.replace(/-/g,"+").replace(/_/g,"/")));if(typeof jwt.session_id==="string")sid=jwt.session_id}}catch{/* JWT parsing is only invalidation, never authentication */}
+   const changed=!!(sid&&nativeSessionId&&sid!==nativeSessionId);if(sid)nativeSessionId=sid;
+   if(changed||ref.current.actor&&session?.user.id&&session.user.id!==ref.current.actor){clear();window.setTimeout(()=>void check(),0)}
    // Same-actor token refresh and route navigation never reopen admission.
   });
   const unsubscribe=ton.onStatusChange(current=>{
@@ -85,7 +89,7 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    if(a&&(current?.account.address!==a.address||current?.account.chain!=="-239")){
     // Actual wallet change/exit invalidates shared admission, not a missing
     // unrelated customer proof. Do not disconnect the newly selected wallet.
-    clear();void supabase.rpc("v4_ops_wallet_clear").then(()=>supabase.auth.signOut({scope:"local"})).catch(()=>{});
+    clear();const invalidated=seq.current;void supabase.rpc("v4_ops_wallet_clear").then(()=>{if(mounted.current&&seq.current===invalidated)return supabase.auth.signOut({scope:"local"})}).catch(()=>{});
    }
   });
   let last=0;
