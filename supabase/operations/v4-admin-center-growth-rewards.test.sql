@@ -298,6 +298,7 @@ INSERT INTO v4_ops_private.growth_campaigns(title,event_kind,reward_kind,benefic
 VALUES('CI payout','ads_first_deposit','ton','inviter',20000000000,20000000000,10,now()-interval '4 hours',now()+interval '1 hour',0,30,'active',now()-interval '4 hours');
 SELECT set_config('ci.payout_campaign',(SELECT id::text FROM v4_ops_private.growth_campaigns WHERE title='CI payout'),true);
 UPDATE v4_ops_private.growth_credit_policy SET ton_enabled=true,withdrawal_enabled=true,daily_limit=2 WHERE singleton;
+SET CONSTRAINTS ALL DEFERRED;
 SET LOCAL ROLE authenticated;
 SELECT set_config('ci.payout_claim',public.v4_ops_growth_reserve(current_setting('ci.payout_campaign')::uuid,'d0000000-0000-0000-0000-000000000002','CI payout eligible')::text,true);
 SELECT public.v4_ops_growth_review(current_setting('ci.payout_claim')::uuid,1,true,'CI payout review');

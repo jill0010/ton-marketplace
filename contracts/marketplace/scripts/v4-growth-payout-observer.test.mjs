@@ -25,3 +25,11 @@ test("verifier fail-closed and no finalization from locator alone",async()=>{
  const res=await runGrowthPayoutVerify({env,id:o.id,transactionHash,fetcher,verify:async()=>proof});
  assert.equal(res.verified,true);assert.equal(res.mayBroadcast,false);assert.equal(calls.length,4);
 });
+
+test("already verified receipt cannot be replaced by another locator",async()=>{
+ const env={V4_GROWTH_PAYOUT_VERIFY_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_GROWTH_PAYOUT_PROOF_TOKEN:"x".repeat(64),V4_GROWTH_PAYOUT_SOURCE:o.source_wallet,V4_GROWTH_LITE_BINARY:"/lite",V4_GROWTH_LITE_CONFIG:"/mainnet.json"};
+ const transactionHash="a".repeat(64),fetcher=async()=>({ok:true,json:async()=>({...o,verified:true,recipient_tx_hash:transactionHash})});
+ const verify=async()=>{throw Error("should not rerun proof")};
+ await assert.rejects(runGrowthPayoutVerify({env,id:o.id,transactionHash:"b".repeat(64),fetcher,verify}),/another receipt/);
+ assert.equal((await runGrowthPayoutVerify({env,id:o.id,transactionHash,fetcher,verify})).alreadyVerified,true);
+});

@@ -98,10 +98,10 @@ CREATE FUNCTION public.v4_growth_payout_intent(p_id uuid,p_token text) RETURNS j
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE g v4_ops_private.growth_payouts;
 BEGIN
- IF NOT v4_ops_private.growth_payout_verifier(p_token) THEN RAISE EXCEPTION 'GROWTH_VERIFIER_DENIED' USING ERRCODE='42501';END IF;
+ IF v4_ops_private.growth_payout_verifier(p_token) IS DISTINCT FROM true THEN RAISE EXCEPTION 'GROWTH_VERIFIER_DENIED' USING ERRCODE='42501';END IF;
  SELECT * INTO STRICT g FROM v4_ops_private.growth_payouts WHERE withdrawal_id=p_id;
  RETURN jsonb_build_object('id',g.withdrawal_id,'source_wallet',g.source_wallet,'recipient_wallet',g.recipient_wallet,'amount_nano',g.amount_nano::text,
- 'prepared_at',g.prepared_at,'verified',g.verified_at IS NOT NULL,'network_global_id',-239,'memo','v4-growth-payout:'||g.withdrawal_id::text);
+ 'prepared_at',g.prepared_at,'verified',g.verified_at IS NOT NULL,'recipient_tx_hash',g.recipient_tx_hash,'network_global_id',-239,'memo','v4-growth-payout:'||g.withdrawal_id::text);
 END $fn$;
 
 -- The credential belongs solely to the independent proof worker. Browser
@@ -112,7 +112,7 @@ RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE g v4_ops_private.growth_payouts;w v4_ops_private.growth_withdrawals;
 BEGIN
  PERFORM 1 FROM v4_ops_private.growth_payout_policy WHERE singleton FOR SHARE;
- IF NOT v4_ops_private.growth_payout_verifier(p_token) THEN RAISE EXCEPTION 'GROWTH_VERIFIER_DENIED' USING ERRCODE='42501';END IF;
+ IF v4_ops_private.growth_payout_verifier(p_token) IS DISTINCT FROM true THEN RAISE EXCEPTION 'GROWTH_VERIFIER_DENIED' USING ERRCODE='42501';END IF;
  SELECT * INTO STRICT g FROM v4_ops_private.growth_payouts WHERE withdrawal_id=p_id;
  PERFORM pg_advisory_xact_lock(hashtextextended('growth-withdraw:'||g.recipient_wallet,0));
  SELECT * INTO STRICT w FROM v4_ops_private.growth_withdrawals WHERE id=p_id FOR UPDATE;

@@ -41,7 +41,7 @@ export async function runGrowthPayoutVerify({env=process.env,id,transactionHash,
  }
  const o=await rpc("v4_growth_payout_intent",{p_id:id});intent(o);
  if(o.id!==id||o.source_wallet!==source||typeof o.verified!=="boolean")throw Error("Payout intent binding mismatch");
- if(o.verified)return {verified:true,alreadyVerified:true,maySign:false,mayBroadcast:false};
+ if(o.verified){if(o.recipient_tx_hash!==transactionHash)throw Error("Payout already verified with another receipt");return {verified:true,alreadyVerified:true,maySign:false,mayBroadcast:false};}
  const proof=await verify({order:o,transactionHash,binary,config,fetcher});
  if(proof.p_id!==id||proof.p_source!==source||proof.p_recipient!==o.recipient_wallet||proof.p_amount!==o.amount_nano||proof.p_recipient_tx!==transactionHash)throw Error("Payout proof binding mismatch");
  if(await rpc("v4_growth_payout_finalize",proof)!==true)throw Error("Payout finalization not confirmed");
