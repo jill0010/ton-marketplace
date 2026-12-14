@@ -1,5 +1,4 @@
-import {walletFeedback,adsErrorFeedback} from "../src/lib/wallet-feedback.ts";
-import type {Language} from "../src/lib/language-context.ts";
+import {walletFeedback,adsErrorFeedback,mayResetRestoredWallet,type WalletFeedbackLanguage as Language} from "../src/lib/wallet-feedback.ts";
 const langs:Language[]=["en","zh","zh-TW","ru","ja","fr","es","ar"];
 function assert(v:boolean,m:string){if(!v)throw Error(m)}
 Deno.test("wallet feedback is translated on render and unknown provider details are not exposed",()=>{
@@ -18,4 +17,10 @@ Deno.test("Ads errors and payment uncertainty follow the selected language",()=>
  }
  assert(adsErrorFeedback("钱包验证已过期，请重新验证钱包。","en")===walletFeedback("required","en"),"known wallet error");
  assert(adsErrorFeedback("payment:unconfirmed","en","payment").includes("Do not pay again"),"payment caution missing");
+});
+
+Deno.test("automatic logout applies only to the stale marketplace connection",()=>{
+ const base={admin:false,requestCurrent:true,scanPending:false,restoredAddress:"old",restoredNetwork:"-239",currentAddress:"old",currentNetwork:"-239"};
+ assert(mayResetRestoredWallet(base),"stale connection should reset");
+ for(const change of [{admin:true},{requestCurrent:false},{scanPending:true},{currentAddress:"new"},{currentNetwork:"-3"},{restoredAddress:undefined},{currentAddress:undefined}])assert(!mayResetRestoredWallet({...base,...change}),"new scan or admin connection was affected");
 });

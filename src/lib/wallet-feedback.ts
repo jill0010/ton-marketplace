@@ -1,4 +1,5 @@
-import type {Language} from "./language-context";
+export type WalletFeedbackLanguage="en"|"zh"|"zh-TW"|"ru"|"ja"|"fr"|"es"|"ar";
+type Language=WalletFeedbackLanguage;
 type Labels=readonly [string,string,string,string,string,string,string,string];
 const locales:readonly Language[]=["en","zh","zh-TW","ru","ja","fr","es","ar"];
 const labels=(values:Labels,language:Language)=>values[locales.indexOf(language)]??values[0];
@@ -28,13 +29,15 @@ const ads={
  preview:["Media preview unavailable. Retry or select another asset.","素材预览暂不可用，请重试或选择其他素材。","素材預覽暫不可用，請重試或選擇其他素材。","Предпросмотр недоступен. Повторите попытку или выберите другой файл.","メディアのプレビューを表示できません。再試行するか別の素材を選択してください。","Aperçu indisponible. Réessayez ou choisissez un autre média.","Vista previa no disponible. Reintenta o elige otro recurso.","معاينة الوسائط غير متاحة. أعد المحاولة أو اختر ملفًا آخر."],
  media:["Media is not approved or available. Select an approved asset.","素材尚未获批或不可用，请选择已审核素材。","素材尚未獲批或不可用，請選擇已審核素材。","Материал не одобрен или недоступен. Выберите одобренный файл.","素材が未承認または利用できません。承認済みの素材を選択してください。","Média non approuvé ou indisponible. Choisissez un média approuvé.","Recurso no aprobado o no disponible. Elige uno aprobado.","الوسائط غير معتمدة أو غير متاحة. اختر وسائط معتمدة."],
  link:["The promotion link did not pass the safety check.","推广链接未通过安全核查。","推廣連結未通過安全核查。","Рекламная ссылка не прошла проверку безопасности.","宣伝リンクは安全性チェックに合格しませんでした。","Le lien promotionnel n’a pas passé le contrôle de sécurité.","El enlace promocional no superó la revisión de seguridad.","لم يجتز رابط الترويج فحص الأمان."],
+ prepare:["Unable to prepare the deposit order. Check the amount and refresh before continuing.","无法准备充值订单，请核对金额并刷新后再继续。","無法準備充值訂單，請核對金額並重新整理後再繼續。","Не удалось подготовить пополнение. Проверьте сумму и обновите страницу.","入金注文を準備できません。金額を確認して更新してください。","Impossible de préparer le dépôt. Vérifiez le montant et actualisez.","No se pudo preparar el depósito. Comprueba el importe y actualiza.","تعذر إعداد طلب الإيداع. تحقق من المبلغ وحدّث الصفحة."],
  payment:["Payment status is unconfirmed. Check the original order and wallet history. Do not pay again.","付款状态尚未确认，请核对原订单和钱包记录，勿重复付款。","付款狀態尚未確認，請核對原訂單及錢包紀錄，勿重複付款。","Статус оплаты не подтверждён. Проверьте исходный заказ и историю кошелька. Не платите повторно.","支払い状態は未確認です。元の注文とウォレット履歴を確認し、再度支払わないでください。","Paiement non confirmé. Vérifiez la commande initiale et l’historique du portefeuille. Ne payez pas à nouveau.","Pago sin confirmar. Comprueba el pedido original y el historial de la cartera. No vuelvas a pagar.","حالة الدفع غير مؤكدة. تحقق من الطلب الأصلي وسجل المحفظة. لا تدفع مجددًا."],
  transfer:["Transfer status is unconfirmed. Check the same request before retrying.","余额转移状态尚未确认，请先核对同一请求再操作。","餘額轉移狀態尚未確認，請先核對同一請求再操作。","Перевод не подтверждён. Проверьте тот же запрос перед повтором.","振替状態は未確認です。再試行前に同じリクエストを確認してください。","Transfert non confirmé. Vérifiez la même demande avant de réessayer.","Transferencia sin confirmar. Comprueba la misma solicitud antes de reintentar.","التحويل غير مؤكد. تحقق من الطلب نفسه قبل إعادة المحاولة."],
 } satisfies Record<string,Labels>;
-export function adsErrorFeedback(message:string,language:Language,context:"request"|"preview"|"payment"|"transfer"="request"){
+export function adsErrorFeedback(message:string,language:Language,context:"request"|"preview"|"prepare"|"payment"|"transfer"="request"){
  if(!message)return "";
  if(context==="payment"||context==="transfer")return labels(ads[context],language);
  if(context==="preview")return labels(ads.preview,language);
+ if(context==="prepare")return labels(ads.prepare,language);
  if(/Fresh TON Proof required|钱包验证已过期|錢包驗證已過期/i.test(message))return walletFeedback("required",language);
  if(/Invalid TON amount/i.test(message))return labels(ads.amount,language);
  if(/Invalid total budget|总预算不能低于|總預算不能低於/i.test(message))return labels(ads.budget,language);
@@ -42,4 +45,8 @@ export function adsErrorFeedback(message:string,language:Language,context:"reque
  if(/Web Risk|Official link review not cleared/i.test(message))return labels(ads.link,language);
  if(/素材上传尚未开放|素材未登记|素材尚未通过|Image upload not released|Official media not enrolled|Media safety review not cleared/i.test(message))return labels(ads.media,language);
  return labels(ads.request,language);
+}
+
+export function mayResetRestoredWallet(input:{admin:boolean;requestCurrent:boolean;scanPending:boolean;restoredAddress?:string;restoredNetwork?:string;currentAddress?:string;currentNetwork?:string}){
+ return !input.admin&&input.requestCurrent&&!input.scanPending&&!!input.restoredAddress&&input.currentAddress===input.restoredAddress&&input.currentNetwork===input.restoredNetwork;
 }

@@ -2,7 +2,7 @@ import { createContext, createElement, useContext, useEffect, useRef, useState, 
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage";
-import { walletFeedback, type WalletFeedbackCode } from "../lib/wallet-feedback";
+import { mayResetRestoredWallet, walletFeedback, type WalletFeedbackCode } from "../lib/wallet-feedback";
 
 export type WalletVerification = {
   verified: boolean;
@@ -88,7 +88,7 @@ function useVerifiedTonWalletState(admin = false) {
       if(!active||requestId!==restoreRequestRef.current||sessionId!==walletSessionRef.current)return;
       // Never disconnect a newer wallet or interrupt an explicit scan.
       const current=tonConnectUI.wallet;
-      if(current?.account.address!==restoredAddress||current?.account.chain!==restoredNetwork||connectingRef.current||pendingProofRef.current||verificationInProgressRef.current)return;
+      if(!mayResetRestoredWallet({admin,requestCurrent:active&&requestId===restoreRequestRef.current&&sessionId===walletSessionRef.current,scanPending:connectingRef.current||pendingProofRef.current||verificationInProgressRef.current,restoredAddress,restoredNetwork,currentAddress:current?.account.address,currentNetwork:current?.account.chain}))return;
       try{await disconnectWallet()}catch{/* local identity already invalidated; a new Connect TON click may retry */}
     }
 
