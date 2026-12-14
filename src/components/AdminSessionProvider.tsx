@@ -4,15 +4,24 @@ import {supabase} from "../lib/supabase";
 import {matchesAdminWalletProof,type AdminWalletAdmission} from "../lib/admin-wallet-admission";
 import {adminSessionRejected,retryAdminRead,withAdminReadDeadline} from "../lib/admin-session-recovery";
 import {initialAdminSession,visibleAdminAdmission,type AdminSessionView} from "../lib/admin-session-view";
-type Shared={view:AdminSessionView;admission:AdminWalletAdmission|null;restore:()=>Promise<void>;accept:(a:AdminWalletAdmission)=>void;forgetWallet:()=>void;logout:()=>Promise<void>};
+// Read-only RPCs reuse the same native bearer already checked by getUser.
+// Never send a service key or retry an authorization rejection.
+async function readAdminProof(name:"v4_ops_fast_session_status"|"v4_ops_wallet_status",token:string){
+ const res=await fetch(import.meta.env.VITE_SUPABASE_URL+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",headers:{apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token,"content-type":"application/json"},body:"{}",signal:AbortSignal.timeout(10000)}).catch(()=>{throw Object.assign(new Error("Admin proof read unavailable"),{name:"FunctionsFetchError"})});
+ const body=await res.json().catch(()=>null);
+ return res.ok?{data:body,error:null}:{data:null,error:{status:res.status,code:body?.code,message:body?.message}};
+}
+type Shared={view:AdminSessionView;admission:AdminWalletAdmission|null;restore:()=>Promise<void>;accept:(a:AdminWalletAdmission)=>void;forgetWallet:()=>void;beginLogin:()=>void;finishLogin:()=>void;logout:()=>Promise<void>};
 const Context=createContext<Shared|null>(null);
 export function useAdminSession(){const ctx=useContext(Context);if(!ctx)throw Error("AdminSessionProvider is required");return ctx}
 export function AdminSessionProvider({children}:{children:ReactNode}){
  const [ton]=useTonConnectUI(),wallet=useTonWallet();
- const [view,setView]=useState(initialAdminSession),ref=useRef(initialAdminSession),seq=useRef(0),mounted=useRef(false),restored=useRef(false),running=useRef(false),[now,setNow]=useState(Date.now());
+ const [view,setView]=useState(initialAdminSession),ref=useRef(initialAdminSession),seq=useRef(0),mounted=useRef(false),restored=useRef(false),running=useRef(false),loginPending=useRef(false),[now,setNow]=useState(Date.now());
  const publish=useCallback((v:AdminSessionView)=>{ref.current=v;if(mounted.current)setView(v)},[]);
  const clear=useCallback(()=>{++seq.current;running.current=false;publish({...initialAdminSession,formal:"denied",phase:"ready"})},[publish]);
  const forgetWallet=useCallback(()=>{++seq.current;running.current=false;publish({...ref.current,admission:null,expiresAt:0,phase:"ready"})},[publish]);
+ const beginLogin=useCallback(()=>{loginPending.current=true;forgetWallet()},[forgetWallet]);
+ const finishLogin=useCallback(()=>{loginPending.current=false},[]);
  const accept=useCallback((a:AdminWalletAdmission)=>{
   if(ton.wallet?.account.address!==a.address||ton.wallet.account.chain!=="-239")return;
   ++seq.current;running.current=false;restored.current=true;
@@ -27,25 +36,35 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
   if(ton.connected)await ton.disconnect();
  },[clear,ton]);
  const check=useCallback(async(background=false)=>{
-  if(!mounted.current||running.current)return;
+  if(!mounted.current||running.current||loginPending.current)return;
   running.current=true;const id=++seq.current,old=ref.current;
   const live=()=>mounted.current&&id===seq.current;
   const write=(v:AdminSessionView)=>{if(live())publish(v)};
   const retry=()=>{if(live())write({...ref.current,formal:ref.current.formal==="allowed"?"allowed":"unavailable",phase:ref.current.admission?"ready":"retry"})};
   if(!background&&!old.admission)write({...old,phase:"checking",formal:old.formal==="allowed"?"allowed":"checking"});
   try{
-   const user=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.auth.getUser()),10000);
+   // Restore TON bridge and native Auth concurrently. A fresh browser with no
+   // local native session must not wait on a remote getUser request.
+   const bridge=withAdminReadDeadline(()=>ton.connectionRestored,15000).then(()=>true,()=>false);
+   const native=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.auth.getSession()),15000);
+   if(!live())return;
+   if(native.error){if(adminSessionRejected(native.error))write({...initialAdminSession,formal:"denied",phase:"ready"});else retry();return}
+   const token=native.data.session?.access_token;
+   if(!token){write({...initialAdminSession,formal:"denied",phase:"ready"});return}
+   // An explicit JWT avoids taking the SDK storage/refresh lock a second time.
+   // The actual server getUser result, not the cached user object, authorizes legacy reads.
+   const user=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.auth.getUser(token)),15000);
    if(!live())return;
    if(user.error){if(adminSessionRejected(user.error))write({...initialAdminSession,formal:"denied",phase:"ready"});else retry();return}
    if(!user.data.user||user.data.user.is_anonymous!==false){write({...initialAdminSession,formal:"denied",phase:"ready"});return}
    const actor=user.data.user.id;
    const same=ref.current.actor===actor;
    write({...ref.current,actor,formal:"allowed",admission:same?ref.current.admission:null,expiresAt:same?ref.current.expiresAt:0});
-   await withAdminReadDeadline(()=>ton.connectionRestored,8000);restored.current=true;
+   if(!await bridge){retry();return}restored.current=true;
    if(!live())return;
    const account=ton.wallet?.account;
    if(!account||account.chain!=="-239"){write({...ref.current,admission:null,expiresAt:0,phase:"ready"});return}
-   const extended=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.rpc("v4_ops_fast_session_status")),10000);
+   const extended=await retryAdminRead(()=>readAdminProof("v4_ops_fast_session_status",token));
    if(!live())return;
    if(extended.error){if(adminSessionRejected(extended.error))write({...ref.current,admission:null,expiresAt:0,phase:"ready"});else retry();return}
    const stillSame=()=>ton.wallet?.account.address===account.address&&ton.wallet?.account.chain==="-239";
@@ -55,7 +74,7 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
     else write({...ref.current,phase:"ready",admission:null,expiresAt:0});
     return;
    }
-   const proof=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.rpc("v4_ops_wallet_status")),10000);
+   const proof=await retryAdminRead(()=>readAdminProof("v4_ops_wallet_status",token));
    if(!live())return;
    if(proof.error){if(adminSessionRejected(proof.error))write({...ref.current,phase:"ready",admission:null,expiresAt:0});else retry();return}
    if(!stillSame()||!matchesAdminWalletProof(proof.data,account)){write({...ref.current,phase:"ready",admission:null,expiresAt:0});return}
@@ -80,12 +99,13 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    let sid:string|null=null;
    try{const part=session?.access_token.split(".")[1];if(part){const jwt=JSON.parse(atob(part.replace(/-/g,"+").replace(/_/g,"/")));if(typeof jwt.session_id==="string")sid=jwt.session_id}}catch{/* JWT parsing is only invalidation, never authentication */}
    const changed=!!(sid&&nativeSessionId&&sid!==nativeSessionId);if(sid)nativeSessionId=sid;
-   if(changed||ref.current.actor&&session?.user.id&&session.user.id!==ref.current.actor){clear();window.setTimeout(()=>void check(),0)}
+   if(changed||ref.current.actor&&session?.user.id&&session.user.id!==ref.current.actor){clear();if(!loginPending.current)window.setTimeout(()=>void check(),0)}
    // Same-actor token refresh and route navigation never reopen admission.
   });
   const unsubscribe=ton.onStatusChange(current=>{
-   if(!mounted.current||!restored.current)return;
+   if(!mounted.current||!restored.current||loginPending.current)return;
    const a=ref.current.admission;
+   if(!a&&current?.account.chain==="-239"&&ref.current.formal==="allowed"){void check();return}
    if(a&&(current?.account.address!==a.address||current?.account.chain!=="-239")){
     // Actual wallet change/exit invalidates shared admission, not a missing
     // unrelated customer proof. Do not disconnect the newly selected wallet.
@@ -98,10 +118,10 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    last=Date.now();void Promise.resolve(supabase.rpc("v4_ops_fast_session_touch")).then(()=>check(true)).catch(()=>{});
   };
   window.addEventListener("pointerdown",touch);window.addEventListener("keydown",touch);
-  const poll=window.setInterval(()=>{if(document.visibilityState==="visible"&&ref.current.actor)void check(true)},60000);
+  const poll=window.setInterval(()=>{if(document.visibilityState==="visible"&&(ref.current.actor||ref.current.phase==="retry"))void check(!!ref.current.admission)},30000);
   const clock=window.setInterval(()=>setNow(Date.now()),1000);
   return()=>{mounted.current=false;++seq.current;running.current=false;sub.data.subscription.unsubscribe();unsubscribe();window.clearInterval(poll);window.clearInterval(clock);window.removeEventListener("pointerdown",touch);window.removeEventListener("keydown",touch)};
  },[ton,check,clear]);
  const admission=visibleAdminAdmission(view,wallet?.account,now);
- return <Context.Provider value={{view,admission,restore,accept,forgetWallet,logout}}>{children}</Context.Provider>;
+ return <Context.Provider value={{view,admission,restore,accept,forgetWallet,beginLogin,finishLogin,logout}}>{children}</Context.Provider>;
 }

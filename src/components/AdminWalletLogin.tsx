@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type Ref} from "react";
 import {tonConnect} from "./FragmentConnectStyle";
 import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
 import {anonymousSupabase,ensureAnonymousSession,supabase} from "../lib/supabase";
-import {adminWalletLoginError,matchesAdminWalletProof,type AdminWalletAdmission} from "../lib/admin-wallet-admission";
+import {adminWalletLoginError,type AdminWalletAdmission} from "../lib/admin-wallet-admission";
 type ProofInput={address:string;network:string;public_key?:string;proof:Record<string,unknown>};
 const PENDING_KEY="freegment-admin-wallet-login-v1",WAIT_MS=90000;
 function readPending():{payload:string;at:number}|null{
@@ -10,20 +10,22 @@ function readPending():{payload:string;at:number}|null{
 }
 function savePending(p:{payload:string;at:number}|null){try{if(p)sessionStorage.setItem(PENDING_KEY,JSON.stringify(p));else sessionStorage.removeItem(PENDING_KEY)}catch{/* in-memory flow still works */}}
 
-export function AdminWalletLogin({onSuccess,buttonRef}:{onSuccess?:(admission:AdminWalletAdmission)=>void;buttonRef?:Ref<HTMLButtonElement>}){
+export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFinish}:{onSuccess?:(admission:AdminWalletAdmission)=>void;buttonRef?:Ref<HTMLButtonElement>;compact?:boolean;onBegin?:()=>void;onFinish?:()=>void}){
  const [ton]=useTonConnectUI(),[stage,setStage]=useState<"idle"|"scan"|"code"|"verify">("idle"),[code,setCode]=useState(""),[error,setError]=useState("");
  const wallet=useTonWallet();
  const [verifySeconds,setVerifySeconds]=useState(0),[verifyStep,setVerifyStep]=useState("");
  useEffect(()=>{if(stage!=="verify")return;const started=Date.now();setVerifySeconds(0);const timer=window.setInterval(()=>setVerifySeconds(Math.floor((Date.now()-started)/1000)),1000);return()=>window.clearInterval(timer)},[stage]);
  const [installed,setInstalled]=useState<{appName:string;name:string}[]>([]);
  const [diagnostic,setDiagnostic]=useState("尚未申请登录挑战"),[elapsed,setElapsed]=useState(0),[walletChoice,setWalletChoice]=useState("");
- const pending=useRef<string|null>(null),pendingAt=useRef(0),proof=useRef<ProofInput|null>(null),active=useRef(true),busy=useRef(false),generation=useRef(0);
- function reset(){++generation.current;pending.current=null;pendingAt.current=0;savePending(null);proof.current=null;busy.current=false;setStage("idle");setCode("");ton.setConnectRequestParameters(null)}
+ const pending=useRef<string|null>(null),pendingAt=useRef(0),proof=useRef<ProofInput|null>(null),active=useRef(true),busy=useRef(false),generation=useRef(0),owned=useRef(false);
+ const finishRef=useRef(onFinish);finishRef.current=onFinish;
+ function release(){if(owned.current){owned.current=false;finishRef.current?.()}}
+ function reset(){++generation.current;pending.current=null;pendingAt.current=0;savePending(null);proof.current=null;busy.current=false;setStage("idle");setCode("");ton.setConnectRequestParameters(null);release()}
  useEffect(()=>{
   active.current=true;
   void ton.getWallets().then(list=>{if(active.current)setInstalled(list.filter(w=>"injected" in w&&w.injected===true).map(w=>({appName:w.appName,name:w.name})))}).catch(()=>{});
   const previous=readPending();
-  if(previous){pending.current=previous.payload;pendingAt.current=previous.at;setStage("scan");setDiagnostic("已恢复本次挑战，等待钱包回执")}
+  if(previous){owned.current=true;onBegin?.();pending.current=previous.payload;pendingAt.current=previous.at;setStage("scan");setDiagnostic("已恢复本次挑战，等待钱包回执")}
   function observe(wallet:typeof ton.wallet){
    if(!active.current)return;
    if(!wallet){if(pending.current)setDiagnostic("挑战已生成，尚未收到钱包连接回执");if(proof.current){reset();setError("钱包已断开，请重新扫码。")}return}
@@ -53,11 +55,11 @@ export function AdminWalletLogin({onSuccess,buttonRef}:{onSuccess?:(admission:Ad
   window.addEventListener("focus",check);
   void ton.connectionRestored.then(check).catch(()=>{});
   check();
-  return()=>{active.current=false;++generation.current;off();window.clearInterval(timer);window.removeEventListener("focus",check)};
+  return()=>{active.current=false;++generation.current;off();window.clearInterval(timer);window.removeEventListener("focus",check);release()};
  },[ton]);
  async function scan(preferred=walletChoice){
   if(busy.current)return;
-  busy.current=true;const g=++generation.current;
+  busy.current=true;owned.current=true;onBegin?.();const g=++generation.current;
   setError("");setCode("");proof.current=null;pending.current=null;pendingAt.current=0;savePending(null);setElapsed(0);setDiagnostic("正在申请新的登录挑战");setStage("scan");
   try{
    // A stale formal session does not prove the wallet for this login.
@@ -97,18 +99,20 @@ export function AdminWalletLogin({onSuccess,buttonRef}:{onSuccess?:(admission:Ad
    setVerifyStep("身份认证已通过，正在恢复管理会话");
    const session=await supabase.auth.setSession({access_token:r.data.access_token,refresh_token:r.data.refresh_token});
    if(session.error||session.data.user?.is_anonymous!==false)throw Error("正式会话未能建立，请重试。");
-   const status=await supabase.rpc("v4_ops_wallet_status");
-   if(status.error||!matchesAdminWalletProof(status.data,ton.wallet?.account))throw Error("正式会话的钱包证明未能确认，请重新登录。");
+   // The login endpoint already bound the cryptographically verified proof to
+   // this native session. resume_session rechecks the live proof and member;
+   // do not repeat a separate wallet_status request on the critical path.
    const opened=await supabase.rpc("v4_ops_resume_session");
-   if(opened.error||opened.data!==true)throw Error("管理授权会话未能开启，请核对管理员授权。");
+   if(opened.error||opened.data!==true||ton.wallet?.account.address!==p.address||ton.wallet.account.chain!=="-239")throw Error("管理授权会话未能开启，请核对管理员授权。");
    // Optional, independently verified long session. Old production schema and
    // dormant policy retain the existing short-session login.
    setVerifyStep("正在确认长会话权限");
    const extended=await supabase.rpc("v4_ops_fast_session_start");
    const fast=extended.error===null&&extended.data===true;
-   if(active.current&&g===generation.current){const admission={actor:session.data.user.id,address:p.address,fast};reset();onSuccess?.(admission)}
+   if(active.current&&g===generation.current&&ton.wallet?.account.address===p.address&&ton.wallet.account.chain==="-239"){const admission={actor:session.data.user.id,address:p.address,fast};reset();onSuccess?.(admission)}
   }catch(e){if(active.current&&g===generation.current){reset();setError(e instanceof Error?e.message:"登录失败")}}
  }
+ if(compact)return <div className="relative shrink-0"><button ref={buttonRef} type="button" disabled={stage!=="idle"} onClick={()=>void scan("")} className={tonConnect}><svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 5.2h17L12 20.3 3.5 5.2ZM12 5.2v15.1"/></svg><span translate="no">Connect TON</span></button>{(stage!=="idle"||error)&&<section className="absolute right-0 top-full z-50 mt-2 w-[min(340px,85vw)] space-y-3 rounded-xl border border-[#29323D] bg-[#141A23] p-4 text-sm shadow-xl" aria-label="钱包登录进度">{stage==="scan"&&<><p role="status">请在钱包确认本次身份签名。</p><button type="button" className="underline" onClick={()=>{ton.closeModal();ton.closeSingleWalletModal();reset()}}>取消连接</button></>}{stage==="code"&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}><label className="block">现有登录验证（服务端仍要求六位验证码）<input autoFocus className="mt-2 block w-full rounded border border-white/15 bg-[#11151e] p-2" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></label><div className="flex gap-2"><button className="rounded bg-sky-700 px-3 py-2 disabled:opacity-50" disabled={code.length!==6}>确认登录</button><button type="button" className="rounded border border-white/15 px-3 py-2" onClick={reset}>取消</button></div></form>}{stage==="verify"&&<p role="status">正在核验登录 · {verifySeconds} 秒</p>}{error&&<><p role="alert" className="text-red-300">{error}</p><button type="button" className="underline" onClick={()=>setError("")}>关闭</button></>}</section>}</div>;
  return <section className="space-y-3">
   {installed.length>0&&<div className="space-y-2"><p className="text-sm font-medium">浏览器钱包快速登录</p>{installed.map(w=><button key={w.appName} type="button" disabled={stage!=="idle"} className="w-full rounded-lg border border-sky-400/50 px-4 py-3 text-sm" onClick={()=>void scan(w.appName)}>{w.name} · 本地连接</button>)}</div>}
   <label className="block text-sm text-zinc-300">手机钱包连接方式<select className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-2" disabled={stage==="scan"||stage==="verify"||stage==="code"} value={walletChoice} onChange={e=>setWalletChoice(e.target.value)}><option value="">通用钱包选择 / QR</option><option value="tonkeeper">Tonkeeper 专用连接</option><option value="mytonwallet">MyTonWallet 专用连接</option></select></label>
