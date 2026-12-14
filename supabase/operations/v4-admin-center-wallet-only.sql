@@ -14,7 +14,7 @@ BEGIN
  IF EXISTS(SELECT 1 FROM v4_ops_private.wallet_login_challenges WHERE session_id=sid AND issued_at>clock_timestamp()-interval '5 seconds') THEN RAISE EXCEPTION 'WALLET_LOGIN_RATE_LIMIT';END IF;
  DELETE FROM v4_ops_private.wallet_login_challenges WHERE expires_at<=clock_timestamp();
  DELETE FROM v4_ops_private.wallet_login_tickets WHERE expires_at<=clock_timestamp();
- only_wallet:=coalesce((SELECT wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false);
+ only_wallet:=coalesce((SELECT enabled AND wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false);
  p:=replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-','');
  INSERT INTO v4_ops_private.wallet_login_challenges(session_id,actor,payload,expires_at,wallet_only) VALUES(sid,auth.uid(),p,clock_timestamp()+interval '5 minutes',only_wallet)
  ON CONFLICT(session_id) DO UPDATE SET actor=excluded.actor,payload=excluded.payload,issued_at=clock_timestamp(),expires_at=excluded.expires_at,wallet_only=excluded.wallet_only;
@@ -26,7 +26,7 @@ BEGIN
  sid:=v4_ops_private.wallet_login_requester();
  IF NOT (SELECT enabled FROM v4_ops_private.wallet_login_policy WHERE singleton) OR NOT EXISTS(SELECT 1 FROM v4_ops_private.wallet_login_challenges WHERE session_id=sid AND actor=auth.uid() AND payload=p_payload AND expires_at>clock_timestamp()) THEN RAISE EXCEPTION 'WALLET_LOGIN_CHALLENGE_INVALID' USING ERRCODE='42501';END IF;
  SELECT wallet_only INTO only_wallet FROM v4_ops_private.wallet_login_challenges WHERE session_id=sid AND actor=auth.uid() AND payload=p_payload AND expires_at>clock_timestamp();
- IF NOT FOUND OR only_wallet IS DISTINCT FROM coalesce((SELECT wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false) THEN RAISE EXCEPTION 'WALLET_LOGIN_MODE_CHANGED' USING ERRCODE='42501';END IF;
+ IF NOT FOUND OR only_wallet IS DISTINCT FROM coalesce((SELECT enabled AND wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false) THEN RAISE EXCEPTION 'WALLET_LOGIN_MODE_CHANGED' USING ERRCODE='42501';END IF;
  RETURN jsonb_build_object('actor',auth.uid(),'session',sid,'wallet_only',only_wallet);
 END $fn$;
 CREATE OR REPLACE FUNCTION public.v4_ops_wallet_login_consume(p_actor uuid,p_session uuid,p_payload text,p_wallet text,p_version text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
@@ -36,7 +36,7 @@ BEGIN
  IF NOT (SELECT enabled FROM v4_ops_private.wallet_login_policy WHERE singleton) OR NOT EXISTS(SELECT 1 FROM auth.sessions WHERE id=p_session AND user_id=p_actor) THEN RETURN NULL;END IF;
  DELETE FROM v4_ops_private.wallet_login_challenges WHERE session_id=p_session AND actor=p_actor AND payload=p_payload AND expires_at>clock_timestamp() RETURNING wallet_only INTO only_wallet;
  IF NOT FOUND THEN RETURN NULL;END IF;
- IF only_wallet IS DISTINCT FROM coalesce((SELECT wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false) THEN RETURN NULL;END IF;
+ IF only_wallet IS DISTINCT FROM coalesce((SELECT enabled AND wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false) THEN RETURN NULL;END IF;
  IF p_wallet IS NULL OR p_version IS NULL OR length(p_version) NOT BETWEEN 1 AND 16 THEN RETURN NULL;END IF;
  SELECT * INTO m FROM v4_ops_private.members WHERE wallet=p_wallet AND active AND actor IS NOT NULL AND (expires_at IS NULL OR expires_at>clock_timestamp());
  IF NOT FOUND THEN RETURN NULL;END IF;
@@ -65,14 +65,14 @@ END $fn$;
 
 CREATE OR REPLACE FUNCTION v4_ops_private.auth_session() RETURNS uuid
 LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
-DECLARE sid uuid; actor uuid:=auth.uid();
+DECLARE sid uuid; uid_now uuid:=auth.uid();
 BEGIN
- IF actor IS NULL OR coalesce(auth.jwt()->>'session_id','') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
+ IF uid_now IS NULL OR coalesce(auth.jwt()->>'session_id','') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
  sid:=(auth.jwt()->>'session_id')::uuid;
- IF NOT EXISTS(SELECT 1 FROM auth.sessions s WHERE s.id=sid AND s.user_id=actor) THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
+ IF NOT EXISTS(SELECT 1 FROM auth.sessions s WHERE s.id=sid AND s.user_id=uid_now) THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
  IF EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions f WHERE f.session_id=sid AND f.wallet_only) THEN
-  IF auth.jwt()->>'is_anonymous' IS DISTINCT FROM 'false' OR NOT coalesce((SELECT wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false)
-  OR NOT EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions f JOIN v4_ops_private.sessions s ON s.session_id=f.session_id AND s.actor=f.actor AND s.wallet=f.wallet AND s.revision=f.revision JOIN v4_ops_private.members m ON m.wallet=f.wallet AND m.actor=f.actor AND m.revision=f.revision WHERE f.session_id=sid AND f.actor=actor AND f.wallet_only AND f.hard_expires_at>clock_timestamp() AND f.last_active_at+interval '30 minutes'>clock_timestamp() AND m.active AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()))
+  IF auth.jwt()->>'is_anonymous' IS DISTINCT FROM 'false' OR NOT coalesce((SELECT enabled AND wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false)
+  OR NOT EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions f JOIN v4_ops_private.sessions s ON s.session_id=f.session_id AND s.actor=f.actor AND s.wallet=f.wallet AND s.revision=f.revision JOIN v4_ops_private.members m ON m.wallet=f.wallet AND m.actor=f.actor AND m.revision=f.revision WHERE f.session_id=sid AND f.actor=uid_now AND f.wallet_only AND f.hard_expires_at>clock_timestamp() AND f.last_active_at+interval '30 minutes'>clock_timestamp() AND m.active AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()))
   THEN RAISE EXCEPTION 'ADMIN_WALLET_SESSION_INVALID' USING ERRCODE='42501';END IF;
   RETURN sid;
  END IF;
@@ -89,7 +89,7 @@ BEGIN
  PERFORM pg_advisory_xact_lock(481027);
  IF auth.uid() IS NULL OR auth.jwt()->>'is_anonymous' IS DISTINCT FROM 'false' OR auth.jwt()->>'aal' IS DISTINCT FROM 'aal1'
  OR coalesce(auth.jwt()->>'session_id','') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
- OR NOT coalesce((SELECT wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false) OR NOT (SELECT enabled FROM v4_ops_private.wallet_login_policy WHERE singleton) THEN RETURN false;END IF;
+ OR NOT coalesce((SELECT enabled AND wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false) OR NOT (SELECT enabled FROM v4_ops_private.wallet_login_policy WHERE singleton) THEN RETURN false;END IF;
  sid:=(auth.jwt()->>'session_id')::uuid;
  IF NOT EXISTS(SELECT 1 FROM auth.sessions WHERE id=sid AND user_id=auth.uid()) OR EXISTS(SELECT 1 FROM v4_ops_private.sessions WHERE session_id=sid) OR EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions WHERE session_id=sid) OR EXISTS(SELECT 1 FROM v4_ops_private.wallet_proofs WHERE session_id=sid) THEN RETURN false;END IF;
  DELETE FROM v4_ops_private.wallet_login_tickets WHERE id=p_ticket AND actor=auth.uid() AND wallet_only AND expires_at>clock_timestamp() RETURNING * INTO t;
