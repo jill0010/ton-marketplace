@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {useTonConnectUI} from "@tonconnect/ui-react";
+import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
 import {anonymousSupabase,ensureAnonymousSession,supabase} from "../lib/supabase";
 type ProofInput={address:string;network:string;public_key?:string;proof:Record<string,unknown>};
 const PENDING_KEY="freegment-admin-wallet-login-v1",WAIT_MS=240000;
@@ -10,37 +10,39 @@ function savePending(p:{payload:string;at:number}|null){try{if(p)sessionStorage.
 
 export function AdminWalletLogin({onSuccess}:{onSuccess?:()=>void}){
  const [ton]=useTonConnectUI(),[stage,setStage]=useState<"idle"|"scan"|"code"|"verify">("idle"),[code,setCode]=useState(""),[error,setError]=useState("");
+ const wallet=useTonWallet();
+ const [diagnostic,setDiagnostic]=useState("尚未申请登录挑战"),[elapsed,setElapsed]=useState(0),[walletChoice,setWalletChoice]=useState("");
  const pending=useRef<string|null>(null),pendingAt=useRef(0),proof=useRef<ProofInput|null>(null),active=useRef(true),busy=useRef(false),generation=useRef(0);
  function reset(){++generation.current;pending.current=null;pendingAt.current=0;savePending(null);proof.current=null;busy.current=false;setStage("idle");setCode("");ton.setConnectRequestParameters(null)}
  useEffect(()=>{
   active.current=true;
   const previous=readPending();
-  if(previous){pending.current=previous.payload;pendingAt.current=previous.at;setStage("scan")}
+  if(previous){pending.current=previous.payload;pendingAt.current=previous.at;setStage("scan");setDiagnostic("已恢复本次挑战，等待钱包回执")}
   function observe(wallet:typeof ton.wallet){
    if(!active.current)return;
-   if(!wallet){if(proof.current){reset();setError("钱包已断开，请重新扫码。")}return}
+   if(!wallet){if(pending.current)setDiagnostic("挑战已生成，尚未收到钱包连接回执");if(proof.current){reset();setError("钱包已断开，请重新扫码。")}return}
    if(proof.current&&(wallet.account.address!==proof.current.address||wallet.account.chain!==proof.current.network)){reset();setError("钱包或网络已切换，请重新扫码。");return}
    if(!pending.current)return;
    if(Date.now()-pendingAt.current>=WAIT_MS){reset();setError("扫码等待已超时，请重新发起钱包连接。");return}
    const p=wallet.connectItems?.tonProof,a=wallet.account;
    // Restored wallets may initially lack a proof or carry a previous attempt.
    // Keep waiting for the exact newly issued nonce; never accept the old proof.
-   if(!p)return;
+   if(!p){setDiagnostic("钱包已连接，但尚未返回 TON Proof 签名");return;}
    if(!("proof" in p)){reset();setError("钱包拒绝身份签名或不支持 TON Proof，请重新连接。");return}
-   if(p.proof.payload!==pending.current)return;
+   if(p.proof.payload!==pending.current){setDiagnostic("钱包返回的是旧挑战签名，正在等待本次签名");return;}
    if(a.chain!=="-239"||!a.walletStateInit){reset();setError("钱包主网或 StateInit 信息无效，请重新扫码。");return}
    const expected=window.location.origin==="https://freegment.com"?"freegment.com":"ton-marketplace-cvj.pages.dev";
    if(p.proof.domain.value!==expected){reset();setError("钱包签名域名与当前网站不一致。请使用下方旧域名验收入口，暂不提交验证码。");return}
    proof.current={address:a.address,network:a.chain,public_key:a.publicKey,proof:{...p.proof,state_init:a.walletStateInit}};
    // Preserve only the short-lived nonce in this tab until login is submitted;
    // never persist the signature, TOTP or tokens.
-   pending.current=null;setStage("code");setError("");
-   ton.closeModal();
+   pending.current=null;setStage("code");setDiagnostic("已收到匹配的身份签名，等待 MFA");setError("");
+   ton.closeModal();ton.closeSingleWalletModal();
   }
   const off=ton.onStatusChange(observe,()=>{if(active.current&&pending.current){reset();setError("钱包连接失败或已拒绝，请重新扫码。")}});
   // Modal closure alone is not evidence that a remote wallet cancelled.
   // The signed callback may arrive later; explicit Cancel or timeout ends it.
-  const check=()=>{if(!active.current)return;if(pending.current&&Date.now()-pendingAt.current>=WAIT_MS){reset();setError("未收到钱包签名回执。请确认手机钱包已点击连接并签名，再重新扫码。");return}if(pending.current)observe(ton.wallet)};
+  const check=()=>{if(!active.current)return;if(pending.current)setElapsed(Math.max(0,Math.floor((Date.now()-pendingAt.current)/1000)));if(pending.current&&Date.now()-pendingAt.current>=WAIT_MS){reset();setError("未收到钱包签名回执。请确认手机钱包已点击连接并签名，再重新扫码。");return}if(pending.current)observe(ton.wallet)};
   const timer=window.setInterval(check,500);
   window.addEventListener("focus",check);
   void ton.connectionRestored.then(check).catch(()=>{});
@@ -50,7 +52,7 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:()=>void}){
  async function scan(){
   if(busy.current)return;
   busy.current=true;const g=++generation.current;
-  setError("");setCode("");proof.current=null;pending.current=null;pendingAt.current=0;savePending(null);setStage("scan");
+  setError("");setCode("");proof.current=null;pending.current=null;pendingAt.current=0;savePending(null);setElapsed(0);setDiagnostic("正在申请新的登录挑战");setStage("scan");
   try{
    const existing=await supabase.auth.getSession();
    if(existing.error)throw Error("无法检查管理员会话");
@@ -67,7 +69,8 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:()=>void}){
    pending.current=r.data.payload;pendingAt.current=Date.now();savePending({payload:r.data.payload,at:pendingAt.current});
    ton.setConnectionNetwork("-239");
    ton.setConnectRequestParameters({state:"ready",value:{tonProof:r.data.payload}});
-   await ton.openModal();
+   setDiagnostic("挑战已生成，尚未收到钱包连接回执");
+   if(walletChoice)await ton.openSingleWalletModal(walletChoice);else await ton.openModal();
   }catch(e){if(active.current&&g===generation.current){reset();setError(e instanceof Error?e.message:"无法发起钱包登录")}}
   finally{if(g===generation.current)busy.current=false}
  }
@@ -86,10 +89,12 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:()=>void}){
   }catch(e){if(active.current&&g===generation.current){reset();setError(e instanceof Error?e.message:"登录失败")}}
  }
  return <section className="space-y-3">
+  <label className="block text-sm text-zinc-300">连接方式<select className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-2" disabled={stage==="scan"||stage==="verify"||stage==="code"} value={walletChoice} onChange={e=>setWalletChoice(e.target.value)}><option value="">通用钱包选择 / QR</option><option value="tonkeeper">Tonkeeper 专用连接</option><option value="mytonwallet">MyTonWallet 专用连接</option></select></label>
   <button type="button" disabled={stage==="scan"||stage==="verify"} onClick={()=>void scan()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2589d9] px-4 py-3 text-sm font-semibold text-white hover:bg-[#2079bf] disabled:opacity-50"><svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 5.2h17L12 20.3 3.5 5.2ZM12 5.2v15.1"/></svg>{stage==="scan"?"请在钱包中确认…":stage==="verify"?"正在安全登录…":"Connect TON"}</button>
   <p className="text-sm text-zinc-400">使用已授权管理员钱包扫码或手机连接，签名仅验证身份，不转账。</p>
   {stage==="code"&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}><label className="block text-sm">现有验证器六位验证码<input className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-3" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></label><button className="w-full rounded-lg bg-white px-4 py-2 text-black disabled:opacity-50" disabled={code.length!==6}>安全登录管理后台</button></form>}
-  {stage==="scan"&&<div role="status" className="space-y-2 rounded-lg border border-white/10 p-3 text-sm text-zinc-300"><p>正在等待钱包签名回执。请在手机钱包点击连接并确认身份签名，扫码本身不会完成登录。</p><button type="button" className="underline" onClick={()=>{ton.closeModal();reset()}}>取消并重新扫码</button></div>}
+  {stage==="scan"&&<div role="status" className="space-y-2 rounded-lg border border-white/10 p-3 text-sm text-zinc-300"><p>正在等待钱包签名回执。请在手机钱包点击连接并确认身份签名，扫码本身不会完成登录。</p><p className="font-medium">{diagnostic} · {elapsed} 秒</p><p>浏览器钱包状态：{wallet?"已连接":"未连接"}</p>{elapsed>=20&&<p>若手机已经确认但仍未连接，请关闭二维码，在下方选择对应钱包专用连接，或检查浏览器和手机网络。</p>}<button type="button" className="underline" onClick={()=>{ton.closeModal();ton.closeSingleWalletModal();reset()}}>取消并重新扫码</button></div>}
+  <p className="text-xs text-zinc-500">登录诊断版本：wallet-callback-v3</p>
   {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
   {window.location.origin==="https://freegment.com"&&<a className="block text-sm text-sky-400 underline" href="https://ton-marketplace-cvj.pages.dev/admin/tasks">旧域名钱包登录验收入口</a>}
  </section>

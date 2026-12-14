@@ -1,5 +1,5 @@
-﻿import { lazy, Suspense } from "react"
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
+﻿import { lazy, Suspense, type ReactNode } from "react"
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { THEME, TonConnectUIProvider } from "@tonconnect/ui-react"
 import { Layout } from "./components/Layout"
 import { AdminRoute } from "./components/AdminRoute"
@@ -43,6 +43,13 @@ const PremiumOrdersAdminPage = lazy(() => import("./pages/PremiumOrdersAdminPage
 const PremiumPage = lazy(() => import("./pages/PremiumPage").then((module) => ({ default: module.PremiumPage })))
 const AdminWalletSettingsPage = lazy(() => import("./pages/AdminWalletSettingsPage").then((module) => ({ default: module.AdminWalletSettingsPage })))
 
+// The public wallet proof listener must not run during passwordless admin login.
+function WalletRouteScope({children}:{children:ReactNode}){
+  const {pathname}=useLocation();
+  const adminEntry=/^\/admin(?:\/(?:tasks|login))?\/?$/.test(pathname);
+  return adminEntry?<>{children}</>:<VerifiedTonWalletProvider>{children}</VerifiedTonWalletProvider>;
+}
+
 export default function App() {
   return (
     <LanguageProvider>
@@ -65,8 +72,8 @@ export default function App() {
         }}
       >
         <TonConnectLanguageSync />
-        <VerifiedTonWalletProvider>
         <BrowserRouter>
+          <WalletRouteScope>
           <Suspense
             fallback={
               <div className="flex min-h-svh items-center justify-center bg-[#0b0d12] px-4 text-sm text-zinc-400">
@@ -121,8 +128,8 @@ export default function App() {
               </Route>
             </Routes>
           </Suspense>
+          </WalletRouteScope>
         </BrowserRouter>
-        </VerifiedTonWalletProvider>
       </TonConnectUIProvider>
     </LanguageProvider>
   )
