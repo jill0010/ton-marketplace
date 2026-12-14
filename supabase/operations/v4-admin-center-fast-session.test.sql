@@ -6,9 +6,12 @@ SELECT set_config('request.jwt.claims',jsonb_build_object('sub','23000000-0000-0
 SET LOCAL ROLE authenticated;
 DO $t$ BEGIN
  IF NOT public.v4_ops_open_session() OR public.v4_ops_fast_session_start() THEN RAISE EXCEPTION 'dormant policy failed';END IF;
- IF has_function_privilege('anon','public.v4_ops_fast_session_start()','EXECUTE') OR has_table_privilege('authenticated','v4_ops_private.fast_sessions','UPDATE') THEN RAISE EXCEPTION 'unsafe grants';END IF;
+ IF has_function_privilege('anon','public.v4_ops_fast_session_start()','EXECUTE') THEN RAISE EXCEPTION 'unsafe grants';END IF;
 END $t$;
 RESET ROLE;
+DO $t$ BEGIN
+ IF has_schema_privilege('authenticated','v4_ops_private','USAGE') OR has_table_privilege('authenticated','v4_ops_private.fast_sessions','UPDATE') THEN RAISE EXCEPTION 'unsafe private grants';END IF;
+END $t$;
 UPDATE v4_ops_private.fast_session_policy SET enabled=true;
 SET LOCAL ROLE authenticated;
 DO $t$ BEGIN IF NOT public.v4_ops_fast_session_start() OR public.v4_ops_fast_session_status()->>'verified'<>'true' THEN RAISE EXCEPTION 'start failed';END IF;END $t$;
