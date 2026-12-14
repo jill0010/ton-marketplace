@@ -23,6 +23,9 @@ function useVerifiedTonWalletState(admin = false) {
   const [proofMessage, setProofMessage] = useState("");
 
   const pendingProofRef = useRef(false);
+  const pendingNonceRef = useRef<string | null>(null);
+  const pendingUntilRef = useRef(0);
+  const modalCancelledRef = useRef(false);
   const verificationInProgressRef = useRef(false);
   const verificationWalletRef = useRef<string | null>(null);
   const restoreRequestRef = useRef(0);
@@ -43,6 +46,9 @@ function useVerifiedTonWalletState(admin = false) {
       setConnecting(false);
     }
     pendingProofRef.current = false;
+    pendingNonceRef.current = null;
+    pendingUntilRef.current = 0;
+    modalCancelledRef.current = false;
     verificationInProgressRef.current = false;
     verificationWalletRef.current = null;
     setWalletVerification(null);
@@ -212,11 +218,12 @@ function useVerifiedTonWalletState(admin = false) {
   useEffect(() => {
     let active = true;
 
-    const unsubscribe = tonConnectUI.onStatusChange(
-      async (wallet) => {
+    const observe = async (wallet: typeof tonConnectUI.wallet) => {
         if (!active) return;
 
         if (!wallet) {
+          // An initial/restoring null callback is not a disconnect of a pending request.
+          if (!disconnectingRef.current && (connectingRef.current || pendingProofRef.current) && !verificationInProgressRef.current) return;
           // This listener also exists on administrator login pages. An idle
           // marketplace listener must not erase another flow's TON Proof nonce.
           const ownsRequest = pendingProofRef.current || connectingRef.current || reconnectingRef.current || disconnectingRef.current;
@@ -251,14 +258,8 @@ function useVerifiedTonWalletState(admin = false) {
 
         const tonProof = wallet.connectItems?.tonProof;
 
-        if (!tonProof) {
-          pendingProofRef.current = false;
-          setWalletVerification(null);
-          setProofMessage(
-            "当前钱包没有返回 TON Proof，请断开钱包后重新连接。",
-          );
-          return;
-        }
+        // Wallet restoration may report an account before its signed proof.
+        if (!tonProof) return;
 
         if (!("proof" in tonProof)) {
           pendingProofRef.current = false;
@@ -270,6 +271,7 @@ function useVerifiedTonWalletState(admin = false) {
         }
 
         const proof = tonProof.proof;
+        if (proof.payload !== pendingNonceRef.current || Date.now() >= pendingUntilRef.current) return;
         const account = wallet.account;
 
         if (!account.walletStateInit) {
@@ -297,7 +299,8 @@ function useVerifiedTonWalletState(admin = false) {
         verificationInProgressRef.current = true;
         setRestoring(false);
         setVerifying(true);
-        setProofMessage("正在向服务器验证钱包签名……");
+        setProofMessage("");
+        tonConnectUI.closeModal();
 
         try {
           await ensureSession();
@@ -387,6 +390,9 @@ function useVerifiedTonWalletState(admin = false) {
         } finally {
           if (sessionId === walletSessionRef.current) {
             pendingProofRef.current = false;
+            pendingNonceRef.current = null;
+            pendingUntilRef.current = 0;
+            tonConnectUI.setConnectRequestParameters(null);
             verificationInProgressRef.current = false;
             verificationWalletRef.current = null;
 
@@ -395,16 +401,33 @@ function useVerifiedTonWalletState(admin = false) {
             }
           }
         }
-      },
-    );
-
+      };
+    const unsubscribe = tonConnectUI.onStatusChange(wallet => void observe(wallet));
+    // A delayed bridge callback or restored SDK snapshot must use the same nonce.
+    // No extra server request is sent while verification is already running.
+    const check = () => {
+      if (!active || !pendingProofRef.current || verificationInProgressRef.current) return;
+      if (Date.now() >= pendingUntilRef.current) {
+        const silent = modalCancelledRef.current && !tonConnectUI.connected;
+        clearWalletState();
+        if (!silent) setProofMessage("钱包签名等待超时，请重新扫码。");
+        return;
+      }
+      void observe(tonConnectUI.wallet);
+    };
+    const timer = window.setInterval(check, 500);
+    window.addEventListener("focus", check);
+    void tonConnectUI.connectionRestored.then(check).catch(() => {});
     return () => {
       active = false;
       unsubscribe();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
     };
   }, [tonConnectUI]);
 
-  // Clear pending proof state when the user cancels the wallet modal.
+  // Closing the QR is not proof that the remote wallet rejected the request.
+  // Allow late matching responses until timeout, or invalidate on a new scan.
   useEffect(() => {
     const unsubscribe = tonConnectUI.onModalStateChange((state) => {
       if (
@@ -422,7 +445,8 @@ function useVerifiedTonWalletState(admin = false) {
         return;
       }
 
-      clearWalletState();
+      modalCancelledRef.current = true;
+      setProofMessage("");
     });
 
     return () => {
@@ -431,7 +455,7 @@ function useVerifiedTonWalletState(admin = false) {
   }, [tonConnectUI]);
   // Request a one-time challenge and open the wallet connection modal.
   async function connectAndVerifyWallet(forceFreshProof = false) {
-    if (disconnectingRef.current || connectingRef.current || connecting || verifying || restoring || (isWalletVerified && !forceFreshProof)) return;
+    if (disconnectingRef.current || connectingRef.current || verificationInProgressRef.current || connecting || verifying || restoring || (isWalletVerified && !forceFreshProof)) return;
 
     const attempt = ++connectAttemptRef.current;
     const current = () => attempt === connectAttemptRef.current && !disconnectingRef.current;
@@ -441,10 +465,17 @@ function useVerifiedTonWalletState(admin = false) {
     setProofMessage("正在准备钱包身份验证……");
 
     pendingProofRef.current = false;
+    pendingNonceRef.current = null;
+    pendingUntilRef.current = 0;
+    modalCancelledRef.current = false;
+    walletSessionRef.current += 1;
+    restoreRequestRef.current += 1;
     verificationInProgressRef.current = false;
     verificationWalletRef.current = null;
 
     try {
+      await tonConnectUI.connectionRestored;
+      if (!current()) return;
       if (tonConnectUI.connected) {
         setProofMessage("正在断开当前钱包，准备重新进行 TON Proof 验证……");
         reconnectingRef.current = true;
@@ -488,16 +519,17 @@ function useVerifiedTonWalletState(admin = false) {
         },
       });
 
+      pendingNonceRef.current = data.payload;
+      pendingUntilRef.current = Date.now() + 240000;
       pendingProofRef.current = true;
-
-      setProofMessage(
-        "挑战值已准备完成，请在钱包中确认连接和签名。",
-      );
+      setProofMessage("");
 
       await tonConnectUI.openModal();
     } catch (error) {
       if (!current()) return;
       pendingProofRef.current = false;
+      pendingNonceRef.current = null;
+      pendingUntilRef.current = 0;
       tonConnectUI.setConnectRequestParameters(null);
 
       const message = error instanceof Error ? error.message : "未知错误";

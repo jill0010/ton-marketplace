@@ -130,7 +130,7 @@ export function ConnectTonButton() {
         </svg>}
       </button>
 
-      {!walletAddress && proofMessage && !connecting && !verifying && <p role="status" className="mt-1 max-w-[256px] text-xs text-zinc-400">{proofMessage}</p>}
+      {!connecting && !verifying && /失败|无法|超时|不支持|不一致|不在 TON|未提供|没有返回|发生变化|检测到钱包/.test(proofMessage) && <p role="alert" className="mt-1 max-w-[256px] text-xs text-red-300">{proofMessage}</p>}
       {walletAddress && menuOpen && (
         <div role="menu" aria-label={t("Wallet navigation", "钱包导航")} className="absolute right-0 z-50 mt-2 w-[256px] overflow-hidden rounded-xl border border-white/10 bg-[#2d3948] py-1.5 shadow-2xl">
           {MENU_ITEMS.map((item) => (
