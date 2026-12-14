@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, type ReactNode } from "react"
+﻿import { lazy, Suspense, useEffect, type ReactNode } from "react"
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { THEME, TonConnectUIProvider } from "@tonconnect/ui-react"
 import { Layout } from "./components/Layout"
@@ -45,7 +45,15 @@ const AdminWalletSettingsPage = lazy(() => import("./pages/AdminWalletSettingsPa
 
 // The public wallet proof listener must not run during passwordless admin login.
 function WalletRouteScope({children}:{children:ReactNode}){
-  const {pathname}=useLocation();
+  const {pathname,search,hash}=useLocation();
+  // Canonicalize human-facing admin navigation, without carrying credentials
+  // across origins or interrupting an existing legacy recovery callback.
+  const params=new URLSearchParams(search);
+  const authCallback=pathname==="/admin/reset-password"||params.get("recovery")==="1"||["code","token","token_hash","access_token","refresh_token","error","error_description"].some(k=>params.has(k))||hash.length>1;
+  const canonicalAdmin=window.location.origin==="https://ton-marketplace-cvj.pages.dev"&&/^\/admin(?:\/|$)/.test(pathname)&&!authCallback;
+  const canonicalUrl="https://freegment.com"+pathname;
+  useEffect(()=>{if(canonicalAdmin)window.location.replace(canonicalUrl)},[canonicalAdmin,canonicalUrl]);
+  if(canonicalAdmin)return <main className="flex min-h-svh items-center justify-center bg-[#0b0d12] p-4 text-zinc-100"><a className="text-sky-400 underline" href={canonicalUrl}>前往 Freegment 正式管理员后台</a></main>;
   const adminEntry=/^\/admin(?:\/(?:tasks|login))?\/?$/.test(pathname);
   return adminEntry?<>{children}</>:<VerifiedTonWalletProvider>{children}</VerifiedTonWalletProvider>;
 }

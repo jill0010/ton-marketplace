@@ -33,7 +33,7 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:(admission:AdminWalletA
    if(p.proof.payload!==pending.current){setDiagnostic("钱包返回的是旧挑战签名，正在等待本次签名");return;}
    if(a.chain!=="-239"||!a.walletStateInit){reset();setError("钱包主网或 StateInit 信息无效，请重新扫码。");return}
    const expected=window.location.origin==="https://freegment.com"?"freegment.com":"ton-marketplace-cvj.pages.dev";
-   if(p.proof.domain.value!==expected){reset();setError("钱包签名域名与当前网站不一致。请使用下方旧域名验收入口，暂不提交验证码。");return}
+   if(p.proof.domain.value!==expected){reset();setError("钱包签名域名与当前网站不一致。请断开旧网站连接，刷新正式网站后重新扫码，暂不提交验证码。");return}
    proof.current={address:a.address,network:a.chain,public_key:a.publicKey,proof:{...p.proof,state_init:a.walletStateInit}};
    // Preserve only the short-lived nonce in this tab until login is submitted;
    // never persist the signature, TOTP or tokens.
@@ -98,8 +98,8 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:(admission:AdminWalletA
   <p className="text-sm text-zinc-400">使用已授权管理员钱包扫码或手机连接，签名仅验证身份，不转账。</p>
   {stage==="code"&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}><label className="block text-sm">现有验证器六位验证码<input className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-3" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></label><button className="w-full rounded-lg bg-white px-4 py-2 text-black disabled:opacity-50" disabled={code.length!==6}>安全登录管理后台</button></form>}
   {stage==="scan"&&<div role="status" className="space-y-2 rounded-lg border border-white/10 p-3 text-sm text-zinc-300"><p>正在等待钱包签名回执。请在手机钱包点击连接并确认身份签名，扫码本身不会完成登录。</p><p className="font-medium">{diagnostic} · {elapsed} 秒</p><p>浏览器钱包状态：{wallet?"已连接":"未连接"}</p>{elapsed>=20&&<p>若手机已经确认但仍未连接，请关闭二维码，在下方选择对应钱包专用连接，或检查浏览器和手机网络。</p>}<button type="button" className="underline" onClick={()=>{ton.closeModal();ton.closeSingleWalletModal();reset()}}>取消并重新扫码</button></div>}
-  <p className="text-xs text-zinc-500">登录诊断版本：wallet-session-v4</p>
+  <p className="text-xs text-zinc-500">登录诊断版本：wallet-session-v5</p>
   {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
-  {window.location.origin==="https://freegment.com"&&<a className="block text-sm text-sky-400 underline" href="https://ton-marketplace-cvj.pages.dev/admin/tasks">旧域名钱包登录验收入口</a>}
+
  </section>
 }
