@@ -55,7 +55,7 @@ function WalletRouteScope({children}:{children:ReactNode}){
   useEffect(()=>{if(canonicalAdmin)window.location.replace(canonicalUrl)},[canonicalAdmin,canonicalUrl]);
   if(canonicalAdmin)return <main className="flex min-h-svh items-center justify-center bg-[#0b0d12] p-4 text-zinc-100"><a className="text-sky-400 underline" href={canonicalUrl}>前往 Freegment 正式管理员后台</a></main>;
   const adminEntry=/^\/admin(?:\/(?:tasks|login))?\/?$/.test(pathname);
-  return adminEntry?<>{children}</>:<VerifiedTonWalletProvider>{children}</VerifiedTonWalletProvider>;
+  return adminEntry?<>{children}</>:<VerifiedTonWalletProvider legacy={/^\/admin(?:\/|$)/.test(pathname)}>{children}</VerifiedTonWalletProvider>;
 }
 
 export default function App() {
@@ -64,20 +64,7 @@ export default function App() {
       <TonConnectUIProvider
         manifestUrl={window.location.origin === "https://freegment.com" ? "https://freegment.com/freegment-tonconnect-manifest.json" : "https://ton-marketplace-cvj.pages.dev/tonconnect-manifest.json"}
         language="en"
-        uiPreferences={{
-          theme: THEME.DARK,
-          colorsSet: {
-            [THEME.DARK]: {
-              background: {
-                primary: "#1a2026",
-                secondary: "#242e38",
-                segment: "#1a2026",
-                tint: "#242e38",
-                qr: "#ffffff",
-              },
-            },
-          },
-        }}
+        uiPreferences={{theme: THEME.DARK}}
       >
         <TonConnectLanguageSync />
         <BrowserRouter>

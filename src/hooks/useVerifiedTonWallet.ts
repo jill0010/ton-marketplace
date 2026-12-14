@@ -2,6 +2,7 @@ import { createContext, createElement, useContext, useEffect, useRef, useState, 
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react";
 import { anonymousSupabase, ensureAnonymousSession, supabase } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage";
+import {useMarketplaceWallet} from "./useMarketplaceWallet";
 import { mayResetRestoredWallet, walletFeedback, type WalletFeedbackCode } from "../lib/wallet-feedback";
 
 export type WalletVerification = {
@@ -583,9 +584,16 @@ function useVerifiedTonWalletState(admin = false) {
 // session remains authoritative; never trust a browser-only verified flag.
 const VerifiedTonWalletContext = createContext<ReturnType<typeof useVerifiedTonWalletState> | null>(null);
 
-export function VerifiedTonWalletProvider({ children }: PropsWithChildren) {
-  const value = useVerifiedTonWalletState();
-  return createElement(VerifiedTonWalletContext.Provider, { value }, children);
+function LegacyWalletProvider({children}:PropsWithChildren){
+  const value=useVerifiedTonWalletState();
+  return createElement(VerifiedTonWalletContext.Provider,{value},children);
+}
+function MarketplaceWalletProvider({children}:PropsWithChildren){
+  const value=useMarketplaceWallet();
+  return createElement(VerifiedTonWalletContext.Provider,{value},children);
+}
+export function VerifiedTonWalletProvider({children,legacy=false}:PropsWithChildren<{legacy?:boolean}>){
+  return createElement(legacy?LegacyWalletProvider:MarketplaceWalletProvider,null,children);
 }
 
 export function useVerifiedTonWallet() {
