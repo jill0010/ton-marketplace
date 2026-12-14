@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {beginCell} from "@ton/core";
-import {locateAdsDeposit,runAdsDepositObserverOnce} from "./v4-ads-deposit-observer.mjs";
+import {locateAdsDeposit,runAdsDepositObserverOnce,verifyAdsDeposit} from "./v4-ads-deposit-observer.mjs";
 const order={id:"00000000-0000-4000-8000-000000000001",wallet_raw:"0:"+"1".repeat(64),treasury_raw:"0:"+"2".repeat(64),amount_nano:"100000001",created_at:"2026-12-08T00:00:00Z",expires_at:"2026-12-08T00:10:00Z"};
 const hash="a".repeat(64),body=beginCell().storeUint(0,32).storeStringTail("v4-ads-deposit:"+order.id).endCell().toBoc().toString("base64");
 const tx={hash,account:order.treasury_raw,in_msg:{source:order.wallet_raw,destination:order.treasury_raw,value:order.amount_nano,bounced:false,message_content:{body}}};
@@ -61,4 +61,22 @@ test("finalization rejection is distinguished from proof failure without renewin
  const fetcher=async(_url,opts)=>{const a=JSON.parse(opts.body).action;requests.push(a);return a==="finalize"?{ok:false,status:409}:{ok:true,json:async()=>({success:true,orders:[order],mayBroadcast:false})}};
  const result=await runAdsDepositObserverOnce({token:"x".repeat(48),anonKey:"y".repeat(20),binary:"/lite-client",config:"/mainnet.json",fetcher,locate:async()=>hash,verify:async()=>({action:"finalize",id:order.id,wallet_raw:order.wallet_raw,treasury_raw:order.treasury_raw,amount_nano:order.amount_nano,tx_hash:hash}),onError:e=>diagnostics.push(e)});
  assert.deepEqual(requests,["pending","finalize"]);assert.equal(result.finalized,0);assert.equal(result.errors,1);assert.deepEqual(diagnostics,[{orderId:order.id,phase:"finalize",reason:"Ads finality gateway HTTP 409"}]);
+});
+
+test("recipient anchor failures are classified without credit, heartbeat or sensitive error text",async()=>{
+ const secret="UNSAFE_PRIVATE_SUBPROCESS_ARGUMENT";
+ const failures=[
+  [Error("Exact complete proof required"),"recipient anchor: Exact complete proof required"],
+  [Object.assign(Error(secret),{status:1,cmd:secret,stderr:secret}),"recipient anchor: Native proof subprocess exit 1"],
+  [Object.assign(Error(secret),{stack:"Error: "+secret+"\n at fn (/private/v3-mainnet-payment-proof-acquire.mjs:123:5)"}),"recipient anchor: Unclassified verification error at v3-mainnet-payment-proof-acquire.mjs:123"]
+ ];
+ for(const [failure,reason] of failures){
+  const requests=[],diagnostics=[];
+  const fetcher=async(_url,opts)=>{requests.push(JSON.parse(opts.body).action);return {ok:true,json:async()=>({success:true,orders:[order],mayBroadcast:false})}};
+  const verify=opts=>verifyAdsDeposit({...opts,readerFactory:()=>({byHash:async()=>{throw failure}})});
+  const result=await runAdsDepositObserverOnce({token:"x".repeat(48),anonKey:"y".repeat(20),binary:"/lite-client",config:"/mainnet.json",fetcher,locate:async()=>hash,verify,onError:e=>diagnostics.push(e)});
+  assert.deepEqual(requests,["pending"]);assert.equal(result.finalized,0);assert.equal(result.errors,1);
+  assert.deepEqual(diagnostics,[{orderId:order.id,phase:"verify",reason}]);
+  assert.ok(!JSON.stringify(diagnostics).includes(secret));
+ }
 });

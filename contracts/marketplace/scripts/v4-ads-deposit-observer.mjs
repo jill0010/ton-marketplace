@@ -38,7 +38,14 @@ function safeObserverError(e){
  if(["Invalid locator response","Deposit scan bound exceeded","Ambiguous deposit receipts","Invalid Ads gateway response","Deposit proof identity mismatch","Wrong authenticated deposit receipt","Wrong authenticated payer receipt","Deposit outside intent window","Exact Mainnet finality transaction locator missing","Exact Mainnet finality message locator missing or ambiguous","Mainnet historical LiteServer block identity mismatch","Mainnet historical block BOC hashes mismatch","Mainnet shard block not bound to authenticated Masterchain","Mainnet transaction not present in anchored shard block","Untrusted Mainnet Lite Client executable","Unverified Mainnet order transaction"].includes(message))return message;
  if(["ETIMEDOUT","EACCES","ENOENT","ECONNRESET","ENETUNREACH","EHOSTUNREACH","ERR_CHILD_PROCESS_STDIO_MAXBUFFER"].includes(e?.code))return e.code;
  if(e?.name==="TimeoutError"||e?.name==="AbortError")return e.name;
- return "Unclassified verification error";
+ // Only fixed local error strings, never child-process stderr, URLs or tokens.
+ if(["Lite Client rejected proof","Exact complete proof required","Invalid masterchain block identity","Invalid S09 transaction locator LT","Invalid S09 Masterchain or shard block seqno","Missing S09 hash locator","Invalid Mainnet transaction or message hash","Missing S09 account locator","S09 payment must use workchain zero","S09 block shard missing","Invalid 64-bit S09 shard ID","Invalid S09 shard ID","LookupBlock returned another S09 block identity","LookupBlock shard identity mismatch","Missing block hash","Bad block hash encoding","Noncanonical S09 block hash","Mainnet finality block locator unavailable","Mainnet finality shard locator mismatch","Mainnet finality historical block identity conflict","Unexpected Mainnet finality transaction page","Pinned Mainnet order finality reader required","Invalid Mainnet finality API key","Pinned Linux x64 Mainnet Lite Client paths required","Bounded pinned Mainnet Lite Client config required","Mainnet genesis/checkpoint differs from pinned official TON config","Mainnet Lite Server index unavailable","Target Mainnet MC block predates pinned checkpoint","Invalid Mainnet Masterchain block","Mainnet Masterchain file hash mismatch","Mainnet Masterchain root hash mismatch","Mainnet Masterchain block network mismatch","Mainnet Masterchain seqno mismatch","Invalid Mainnet historical block reference","Invalid Mainnet LiteServer response","Invalid Mainnet LiteServer block reference","Invalid Mainnet LiteServer hash","Invalid Mainnet LiteServer shard","Invalid or oversized Mainnet historical block transport BOC","Invalid Mainnet historical block BOC magic","Malformed Mainnet historical block transport BOC","Invalid Mainnet historical block BOC","Noncanonical or unbounded Mainnet historical block BOC","Invalid block bytes","Block file hash mismatch","Block root hash mismatch","Block network mismatch","Empty account blocks","Account block mismatch","Block transaction identity mismatch","Dictionary key absent"].includes(message))return message;
+ if(Number.isInteger(e?.status)&&e.status>=0&&e.status<=255&&typeof e?.cmd==="string")return "Native proof subprocess exit "+e.status;
+ if(["SIGTERM","SIGKILL","SIGABRT","SIGSEGV"].includes(e?.signal))return "Native proof subprocess "+e.signal;
+ // Emit just a fixed module basename and line number if the error was not
+ // classified above. Never expose arbitrary stack strings or paths.
+ const frame=typeof e?.stack==="string"?e.stack.match(/(?:^|[/\\])((?:v3-mainnet-payment-proof-acquire|v3-mainnet-masterchain-proof|v3-testnet-block-inclusion|v3-testnet-mc-shard-descriptor|v3-testnet-masterchain-proof|v4-ads-deposit-observer)\.mjs):(\d{1,6}):\d{1,6}/m):null;
+ return frame?"Unclassified verification error at "+frame[1]+":"+frame[2]:"Unclassified verification error";
 }
 export async function locateAdsDeposit(o,{fetcher=fetch,apiKey=process.env.TONCENTER_MAINNET_API_KEY??process.env.TONCENTER_API_KEY,wait=sleep}={}){
  const d=orderData(o),found=new Set();
@@ -62,12 +69,18 @@ export async function locateAdsDeposit(o,{fetcher=fetch,apiKey=process.env.TONCE
  return [...found][0]??null;
 }
 function successful(t,requireAction){const p=t.transaction.description;return p?.type==="generic"&&p.aborted===false&&p.computePhase?.type==="vm"&&p.computePhase.success===true&&(p.actionPhase?p.actionPhase.success===true&&p.actionPhase.resultCode===0:!requireAction)}
-export async function verifyAdsDeposit({order:o,transactionHash,binary,config,fetcher=fetch}){
+class DepositAnchorError extends Error{
+ constructor(stage,cause){super("Deposit "+stage+" anchor verification failed");this.stage=stage;this.cause=cause;}
+}
+async function readAnchor(stage,fn){
+ try{return await fn();}catch(e){throw new DepositAnchorError(stage,e);}
+}
+export async function verifyAdsDeposit({order:o,transactionHash,binary,config,fetcher=fetch,readerFactory=createMainnetFinalityTraceReader}){
  const d=orderData(o);if(!HASH.test(transactionHash))throw Error("Invalid locator");
- const reader=createMainnetFinalityTraceReader({binary,config,fetcher});
- const received=await reader.byHash(o.treasury_raw,transactionHash),inbound=messages(received.transactionCell).inbound;
+ const reader=readerFactory({binary,config,fetcher});
+ const received=await readAnchor("recipient",()=>reader.byHash(o.treasury_raw,transactionHash)),inbound=messages(received.transactionCell).inbound;
  if(!successful(received,false)||!inbound||!adsDepositMessageMatches(inbound,o))throw Error("Wrong authenticated deposit receipt");
- const buyer=await reader.byMessage(o.wallet_raw,cellHash(inbound),"out");
+ const buyer=await readAnchor("payer",()=>reader.byMessage(o.wallet_raw,cellHash(inbound),"out"));
  if(!successful(buyer,true)||buyer.transactionHash===received.transactionHash||messages(buyer.transactionCell).outbound.filter(c=>cellHash(c)===cellHash(inbound)&&adsDepositMessageMatches(c,o)).length!==1)throw Error("Wrong authenticated payer receipt");
  const paid=received.transaction.now;if(!Number.isSafeInteger(paid)||paid<d.start||paid>d.end)throw Error("Deposit outside intent window");
  return {action:"finalize",id:o.id,wallet_raw:o.wallet_raw,treasury_raw:o.treasury_raw,amount_nano:o.amount_nano,tx_hash:received.transactionHash,message_hash:cellHash(inbound),buyer_tx_hash:buyer.transactionHash,masterchain_seqno:received.masterchainSeqno,paid_at:paid};
@@ -85,7 +98,7 @@ export async function runAdsDepositObserverOnce({token,anonKey,binary,config,aft
    const claim=await verify({order:o,transactionHash:hash,binary,config,fetcher:indexFetcher});
    if(claim?.action!=="finalize"||claim.id!==o.id||claim.tx_hash!==hash||claim.wallet_raw!==o.wallet_raw||claim.treasury_raw!==o.treasury_raw||claim.amount_nano!==o.amount_nano)throw Error("Deposit proof identity mismatch");
    phase="finalize";await request(claim);finalized++;
-  }catch(e){deferred++;errors++;onError({orderId:o.id,phase,reason:safeObserverError(e)});}
+  }catch(e){deferred++;errors++;onError({orderId:o.id,phase,reason:e instanceof DepositAnchorError?e.stage+" anchor: "+safeObserverError(e.cause):safeObserverError(e)});}
  }
  if(errors===0)await request({action:"heartbeat"});
  return {scanned:orders.length,finalized,deferred,errors,nextAfter:orders.length===5?previous:null,maySign:false,mayBroadcast:false};
