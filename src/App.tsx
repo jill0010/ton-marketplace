@@ -54,7 +54,7 @@ export default function App() {
   return (
     <LanguageProvider>
       <TonConnectUIProvider
-        manifestUrl="https://ton-marketplace-cvj.pages.dev/tonconnect-manifest.json"
+        manifestUrl={window.location.origin === "https://freegment.com" ? "https://freegment.com/freegment-tonconnect-manifest.json" : "https://ton-marketplace-cvj.pages.dev/tonconnect-manifest.json"}
         language="en"
         uiPreferences={{
           theme: THEME.DARK,
