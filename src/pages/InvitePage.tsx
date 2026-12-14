@@ -16,10 +16,18 @@ export function InvitePage(){
  const code=new URLSearchParams(search).get("ref")??"";
  const valid=/^[a-f0-9]{32}$/.test(code);
  const [telegram,setTelegram]=useState(false),[result,setResult]=useState<Referral|null>(null),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
- const generation=useRef(0),locked=useRef(false),withdrawRequest=useRef<{amount:string;id:string}|null>(null);
+ const generation=useRef(0),rewardRead=useRef(0),locked=useRef(false),withdrawRequest=useRef<{amount:string;id:string}|null>(null);
  const [rewards,setRewards]=useState<Rewards|null>(null),[withdrawAmount,setWithdrawAmount]=useState("");
  useEffect(()=>{
-  let alive=true;const refresh=()=>{const g=++generation.current;setResult(null);setRewards(null);setWithdrawAmount("");withdrawRequest.current=null;setTelegram(false);void readExistingTelegramIdentity().then(v=>{if(alive&&g===generation.current)setTelegram(!!v)}).catch(()=>{})};
+  let alive=true;const refresh=()=>{const g=++generation.current;setResult(null);setRewards(null);setWithdrawAmount("");withdrawRequest.current=null;setTelegram(false);void readExistingTelegramIdentity().then(async v=>{
+   if(!alive||g!==generation.current)return;
+   setTelegram(!!v);
+   if(!v||!w.isWalletVerified||!w.walletAddress)return;
+   const read=++rewardRead.current;
+   // Read only: no qualification, posting, or withdrawal is triggered on entry.
+   const {data,error}=await anonymousSupabase.rpc("v4_growth_my_rewards");
+   if(alive&&g===generation.current&&read===rewardRead.current&&!error&&data&&typeof data.available_nano==="string")setRewards(data as Rewards);
+  }).catch(()=>{})};
   refresh();window.addEventListener(telegramIdentityChanged,refresh);
   const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange((e)=>{if(e==="SIGNED_IN"||e==="SIGNED_OUT")window.setTimeout(()=>{if(alive)refresh()},0)});
   return()=>{alive=false;++generation.current;subscription.unsubscribe();window.removeEventListener(telegramIdentityChanged,refresh)};
@@ -39,7 +47,7 @@ export function InvitePage(){
  }
  async function loadRewards(withdraw=false){
   if(locked.current||!w.isWalletVerified||!telegram)return;
-  locked.current=true;setBusy(true);setNotice("");const g=generation.current;
+  locked.current=true;setBusy(true);setNotice("");const g=generation.current,read=++rewardRead.current;
   try{
    if(withdraw){
     if(!rewards?.withdrawal_enabled||rewards.ton_frozen)return;
@@ -54,13 +62,13 @@ export function InvitePage(){
    }
    const {data,error}=await anonymousSupabase.rpc("v4_growth_my_rewards");
    if(error||!data||typeof data.available_nano!=="string")throw Error("REWARDS_UNAVAILABLE");
-   if(g===generation.current)setRewards(data as Rewards);
+   if(g===generation.current&&read===rewardRead.current)setRewards(data as Rewards);
   }catch{if(g===generation.current){setRewards(null);setNotice(t("Unable to update rewards. Verify your identity and amount, then refresh.","奖励查询或申请未能确认。请核对身份及金额后刷新。"))}}finally{locked.current=false;setBusy(false)}
  }
  async function copy(value:string){try{await navigator.clipboard.writeText(value);setNotice(t("Copied.","已复制。"))}catch{setNotice(t("Copy manually.","请手动复制。"))}}
  return <section className="mx-auto max-w-3xl space-y-4">
   <h1 className="text-2xl font-semibold">{t("Invite & Earn","邀请推广")}</h1>
-  <p className="text-zinc-400 text-sm">{t("Referral registration only. Rewards are not yet enabled.","当前仅支持邀请归因登记，尚未开放奖励发放。")}</p>
+  <p className="text-zinc-400 text-sm">{t("Referral attribution and recorded rewards. Eligibility depends on active campaigns and review.","邀请归因及已记录奖励。奖励资格以有效活动和审核结果为准。")}</p>
   <div className="rounded-xl border border-white/10 p-4 space-y-3">
    <p>{t("Verify your TON wallet and Telegram account using the header controls.","请使用页顶按钮完成 TON 钱包与 Telegram 身份验证。")}</p>
    <p>{t("Wallet verification","钱包验证")}：{w.isWalletVerified?t("Verified","已验证"):t("Required","待验证")} · Telegram：{telegram?t("Verified","已验证"):t("Required","待验证")}</p>
