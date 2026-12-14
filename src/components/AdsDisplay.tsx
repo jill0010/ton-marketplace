@@ -1,7 +1,7 @@
 import {createContext,useContext,useEffect,useRef,useState,type PropsWithChildren,type MouseEvent} from "react";
 import {Link} from "react-router-dom";
 import {AdMedia} from "./AdMedia";
-import {adsCall,type AdContent} from "../lib/ads";
+import {adsCall,guestAdsCall,type AdContent} from "../lib/ads";
 import {useLanguage} from "../lib/useLanguage";
 import {adsText} from "../lib/ads-copy";
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
@@ -60,7 +60,8 @@ export function AdSlot({placement}:{placement:string}){
  const rot=useRotation(selected?[selected]:[],20000,false,false);
  const holdRef=useRef(schedule.hold);holdRef.current=schedule.hold;
  useEffect(()=>()=>holdRef.current(placement,false),[placement]);
- const identity=w.isWalletVerified?w.walletVerification?.address:null;
+ const identity=(w.isWalletVerified?w.walletVerification?.address:null)??null;
+ const guestAllowed=!identity&&rot.item?.anonymous_cpc_enabled===true;
  const candidate=rot.item?.kind==="cpc"?rot.item.id:null;
  const [documentVisible,setDocumentVisible]=useState(!document.hidden);
  const [reportMessage,setReportMessage]=useState("");
@@ -68,14 +69,14 @@ export function AdSlot({placement}:{placement:string}){
  async function reportAd(id:string){if(!identity){setReportMessage(adsText(language,"verifyReport"));return;}const category=window.prompt(t("Reason: scam, adult, misleading, impersonation, malicious, other","举报类别：scam 诈骗、adult 违规、misleading 虚假宣传、impersonation 仿冒、malicious 恶意链接、other 其他"),"scam");if(!category||!["scam","adult","misleading","impersonation","malicious","other"].includes(category))return;const detail=window.prompt(adsText(language,"details"),"");if(detail===null)return;try{await adsCall({action:"report",wallet:identity,id,category,detail:detail.slice(0,500)});setReportMessage(adsText(language,"reportReceived"))}catch{setReportMessage(adsText(language,"reportUnavailable"))}}
 
  useEffect(()=>{const sync=()=>setDocumentVisible(!document.hidden);document.addEventListener("visibilitychange",sync);return()=>document.removeEventListener("visibilitychange",sync)},[]);
- const receiptRef=useRef<{receipt:string;campaign:string;language:string;wallet:string}|null>(null);
+ const receiptRef=useRef<{receipt:string;campaign:string;language:string;wallet:string|null}|null>(null);
  const [tracking,setTracking]=useState<"idle"|"loading"|"ready"|"unavailable">("idle");
  const [clickNote,setClickNote]=useState("");
  const clickPending=useRef(false);
  useEffect(()=>{setClickNote("")},[identity,candidate,language,placement]);
  useEffect(()=>{
   receiptRef.current=null;setTracking("idle");
-  if(!identity||!candidate||!rot.visible||!documentVisible||closed)return;
+  if((!identity&&!guestAllowed)||!candidate||!rot.visible||!documentVisible||closed)return;
   const wallet=identity,campaign=candidate;
   let active=true,timer:number|undefined;
   const pause=(ms:number)=>new Promise<void>(resolve=>{timer=window.setTimeout(resolve,ms)});
@@ -89,13 +90,13 @@ export function AdSlot({placement}:{placement:string}){
   void (async()=>{
    for(let attempt=0;attempt<3&&eligible();attempt++){
     try{
-     const r=await bounded(adsCall<{receipt:string|null}>({action:"cpc-view-start",wallet,id:campaign,language,placement}));
+     const r=await bounded(wallet?adsCall<{receipt:string|null}>({action:"cpc-view-start",wallet,id:campaign,language,placement}):guestAdsCall<{receipt:string|null}>({action:"guest-view-start",id:campaign,language,placement}));
      if(!eligible())return;
      if(!r.receipt){setTracking("unavailable");return;}
      // Confirm only after the card remains visible; retry idempotently on transient rejection.
      await pause(1800);
      if(!eligible())return;
-     const x=await bounded(adsCall<{accepted:boolean}>({action:"cpc-view-visible",wallet,receipt:r.receipt}));
+     const x=await bounded(wallet?adsCall<{accepted:boolean}>({action:"cpc-view-visible",wallet,receipt:r.receipt}):guestAdsCall<{accepted:boolean}>({action:"guest-view-visible",receipt:r.receipt}));
      if(!eligible())return;
      if(x.accepted){receiptRef.current={receipt:r.receipt,campaign,language,wallet};setTracking("ready");return;}
     }catch{/* bounded retry while this same card remains visible */}
@@ -104,12 +105,12 @@ export function AdSlot({placement}:{placement:string}){
    if(eligible())setTracking("unavailable");
   })();
   return()=>{active=false;if(timer!==undefined)clearTimeout(timer);receiptRef.current=null};
- },[identity,candidate,language,placement,rot.visible,documentVisible,closed]);
+ },[identity,guestAllowed,candidate,language,placement,rot.visible,documentVisible,closed]);
  function recordClick(event:MouseEvent<HTMLAnchorElement>){
   if(!candidate)return;
   if(clickPending.current){event.preventDefault();return;}
   const r=receiptRef.current;
-  if(!r||!identity||r.wallet!==identity||r.campaign!==candidate||r.language!==language||!rot.visible||document.hidden){setClickNote(t("No confirmed impression; this click is not billed.","曝光尚未确认，本次点击不计费。"));return;}
+  if(!r||(!identity&&!guestAllowed)||r.wallet!==identity||r.campaign!==candidate||r.language!==language||!rot.visible||document.hidden){setClickNote(t("No confirmed impression; this click is not billed.","曝光尚未确认，本次点击不计费。"));return;}
   // Capture the verified receipt before navigation. Keep the page active until the
   // server acknowledges the click or a bounded timeout expires. The destination
   // is the original link; no automatic second debit request.
@@ -120,7 +121,7 @@ export function AdSlot({placement}:{placement:string}){
   void (async()=>{
    let deadline:number|undefined;
    try{
-    const x=await Promise.race([adsCall<{accepted:boolean}>({action:"cpc-click",wallet:identity,receipt:r.receipt}),new Promise<never>((_,reject)=>{deadline=window.setTimeout(()=>reject(Error("Click confirmation timeout")),10000)})]);
+    const x=await Promise.race([identity?adsCall<{accepted:boolean}>({action:"cpc-click",wallet:identity,receipt:r.receipt}):guestAdsCall<{accepted:boolean}>({action:"guest-click",receipt:r.receipt}),new Promise<never>((_,reject)=>{deadline=window.setTimeout(()=>reject(Error("Click confirmation timeout")),10000)})]);
     if(x.accepted)schedule.click();setClickNote(x.accepted?t("Click confirmed.","有效点击已确认。"):t("Click not billed.","本次点击未计费。"));
    }catch{setClickNote(t("Click outcome unconfirmed; check account statistics.","点击结果未确认，请核对广告统计。"));}
    finally{if(deadline!==undefined)clearTimeout(deadline);clickPending.current=false;schedule.hold(placement,false);window.location.assign(destination)}
@@ -133,7 +134,7 @@ export function AdSlot({placement}:{placement:string}){
  {reportMessage&&<p role="status" className="text-xs text-zinc-400">{reportMessage}</p>}
  <a className="mt-2 flex flex-1 flex-col rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 hover:bg-white/[0.03]" href={rot.item.target_url} target={rot.item.target_url.startsWith("/")?undefined:"_blank"} rel="noopener noreferrer sponsored" onClick={e=>{if(e.nativeEvent.isTrusted)recordClick(e)}}>
  {rot.item.image_png&&<AdMedia value={rot.item.image_png} className="max-h-56"/>}
- <p className="mt-2 break-words text-sm font-semibold [overflow-wrap:anywhere] min-[1600px]:text-base">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400 [overflow-wrap:anywhere] min-[1600px]:text-sm">{rot.item.description}</p></a><div className="mt-auto pt-3">{candidate&&identity&&<p role="status" className="mt-1 text-[10px] text-zinc-400">{clickNote||(tracking==="ready"?t("Impression confirmed","有效曝光已确认"):tracking==="loading"?t("Confirming impression…","正在确认曝光…"):tracking==="unavailable"?t("Not eligible for billing","当前不满足计费条件"):"")}</p>}</div>
+ <p className="mt-2 break-words text-sm font-semibold [overflow-wrap:anywhere] min-[1600px]:text-base">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400 [overflow-wrap:anywhere] min-[1600px]:text-sm">{rot.item.description}</p></a><div className="mt-auto pt-3">{candidate&&(identity||guestAllowed)&&<p role="status" className="mt-1 text-[10px] text-zinc-400">{clickNote||(tracking==="ready"?t("Impression confirmed","有效曝光已确认"):tracking==="loading"?t("Confirming impression…","正在确认曝光…"):tracking==="unavailable"?t("Not eligible for billing","当前不满足计费条件"):"")}</p>}</div>
  </div>;
 }
 export function AdRail({side}:{side:"L"|"R"}){return <aside className="sticky top-[var(--market-header-offset,76px)] max-h-[calc(100dvh-var(--market-header-offset,76px)-16px)] w-full min-w-0 self-start space-y-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]">{[1,2,3,4,5,6].map(n=><AdSlot key={n} placement={side+n}/>)}</aside>}

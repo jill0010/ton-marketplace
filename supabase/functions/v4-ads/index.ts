@@ -1,3 +1,4 @@
+import {verifyGuest,guestNetwork} from "../_shared/v4-ads-guest.ts";
 import {legacyWalletAdmission} from "../_shared/admin-wallet-business.ts";
 import {adsAdminRead} from "../_shared/admin-wallet-business-policy.ts";
 import {parseOfficialDigests,officialDigestAllowed} from "../_shared/v4-ads-local-media.ts";
@@ -53,6 +54,8 @@ Deno.serve(async req=>{
    cpcScope={owner,viewer,campaign:campaign.toLowerCase()};
   }catch{/* fail closed */}}
   const cpcEnabled=viewerSecret.length>=48&&(cpcAcceptance?!!cpcScope&&(!fixedAcceptance||!!fixedScope):!fixedAcceptance&&Deno.env.get("V4_ADS_CPC_ENABLED")==="true");
+  const guestSecret=Deno.env.get("V4_ADS_GUEST_EDGE_SECRET")??"";
+  const guestEnabled=cpcEnabled&&!cpcAcceptance&&!fixedAcceptance&&origin==="https://freegment.com"&&guestSecret.length>=48&&Deno.env.get("V4_ADS_GUEST_CPC_ENABLED")==="true";
   const cpcScopeReady=async()=>{
    if(!cpcScope)return false;
    const r=await db.from("ads_campaigns").select("wallet_raw,mode,status,image_png,placement,languages").eq("id",cpcScope.campaign).maybeSingle();
@@ -103,7 +106,7 @@ Deno.serve(async req=>{
     if(!result.error&&Array.isArray(result.data))commercial.push(...result.data.filter(x=>{try{safeTarget(x.target_url);return (!fixedAcceptance||(rpc==="ads_fixed_display"?x.campaign_id===fixedScope?.campaign:cpcAcceptance))&&(!cpcAcceptance||rpc!=="ads_cpc_display"||x.id===cpcScope?.campaign&&x.placement==="L2"&&b.language==="zh")}catch{return false}}));
    }
    const ids=[...new Set(commercial.filter(x=>x.kind==="cpc").map(x=>x.id))];
-   if(ids.length&&!cpcAcceptance){const meta=await db.rpc("ads_delivery_metadata",{p_ids:ids,p_language:b.language});if(!meta.error&&Array.isArray(meta.data)){const map=new Map(meta.data.map(x=>[x.id,x]));for(const x of commercial){if(x.kind!=="cpc")continue;const m=map.get(x.id);if(m)Object.assign(x,{delivery_pin:m.delivery_pin,delivery_interval:m.delivery_interval,ctr:m.ctr});}}}
+   if(ids.length&&!cpcAcceptance){const meta=await db.rpc("ads_delivery_metadata",{p_ids:ids,p_language:b.language});if(!meta.error&&Array.isArray(meta.data)){const map=new Map(meta.data.map(x=>[x.id,x]));for(const x of commercial){if(x.kind!=="cpc")continue;const m=map.get(x.id);if(m)Object.assign(x,{delivery_pin:m.delivery_pin,delivery_interval:m.delivery_interval,ctr:m.ctr,anonymous_cpc_enabled:guestEnabled&&m.anonymous_cpc_enabled===true});}}}
    const reserved=new Set(commercial.filter(x=>x.kind==="fixed").map(x=>x.placement));
    return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...commercial],commercialBillingEnabled:commercial.length>0});
   }
@@ -320,6 +323,22 @@ Deno.serve(async req=>{
    }
    return reply(400,{success:false});
   }
+  if(["guest-view-start","guest-view-visible","guest-click"].includes(b.action)){
+   if(!guestEnabled||!identity.user.is_anonymous)return reply(403,{success:false});
+   const network=req.headers.get("x-ads-guest-network")??"";
+   if(!await verifyGuest(guestSecret,network,req.headers.get("x-ads-guest-time")??"",req.headers.get("x-ads-guest-signature")??"",token,raw))return reply(403,{success:false});
+   const linked=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:actor});
+   if(linked.error||!Array.isArray(linked.data)||linked.data.length!==0)return reply(403,{success:false});
+   if(b.action==="guest-view-start"){
+    if(!uuid(b.id)||!AD_LANGUAGES.includes(b.language)||!AD_PLACEMENTS.includes(b.placement))return reply(400,{success:false});
+    const key=await guestNetwork(viewerSecret,actor.replaceAll("-",""));
+    const r=await db.rpc("ads_guest_issue",{p_campaign:b.id,p_actor:actor,p_key:key,p_network:network,p_language:b.language,p_placement:b.placement});
+    if(r.error)throw Error("Guest receipt unavailable");return reply(200,{success:true,receipt:r.data??null});
+   }
+   if(!uuid(b.receipt))return reply(400,{success:false});
+   const r=await db.rpc("ads_guest_event",{p_receipt:b.receipt,p_actor:actor,p_network:network,p_click:b.action==="guest-click"});
+   if(r.error)throw Error("Guest event unavailable");return reply(200,{success:true,accepted:r.data===true});
+  }
   const {data:proof,error:pe}=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:actor});
   if(pe||!Array.isArray(proof)||proof.length!==1||proof[0].network!=="-239"||!(Date.parse(proof[0].proof_expires_at)>Date.now()))return reply(403,{success:false,error:"Fresh TON Proof required"});
   const owner=wallet(proof[0].wallet_address);
@@ -384,7 +403,7 @@ Deno.serve(async req=>{
    let cpc=null;
    if(cpcEnabled&&(!cpcAcceptance||owner===cpcScope?.owner&&await cpcScopeReady())){
     const result=await db.rpc("ads_cpc_snapshot",{p_wallet:owner});
-    if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=cpcAcceptance?{...result.data,campaigns:result.data.campaigns.filter((x:{id:string})=>x.id===cpcScope?.campaign)}:result.data;
+    if(result.error||!result.data)throw Error("CPC settings unavailable");cpc=cpcAcceptance?{...result.data,campaigns:result.data.campaigns.filter((x:{id:string})=>x.id===cpcScope?.campaign),guestEnabled:false}:{...result.data,guestEnabled};
    }
    return reply(200,{success:true,wallet:owner,account:{...data,appeals:appeals.data,penalty:penalty.data},imageUploadEnabled:false,curatedMediaEnabled:await curatedReady(),fixed,cpc,transferEnabled,depositEnabled:pilotScoped?pilotReady:await depositReady(owner,actor),depositPilot:pilotScoped,deposits,commercialBillingEnabled:fixed.enabled||cpc?.rates?.enabled===true});
   }
@@ -406,7 +425,8 @@ Deno.serve(async req=>{
   if(b.action==="cpc-budget"){
    if(!cpcEnabled||!uuid(b.id)||typeof b.enabled!=="boolean"||b.confirmation!=="AUTHORIZE CPC")return reply(403,{success:false});
    if(cpcAcceptance&&(!cpcScope||owner!==cpcScope.owner||b.id!==cpcScope.campaign||b.enabled&&(!await cpcScopeReady()||b.daily_nano!==cpcTestRate||b.total_nano!==cpcTestRate||b.desktop_nano!==cpcTestRate||b.mobile_nano!=="0")))return reply(403,{success:false,error:"Outside CPC acceptance budget"});
-   const {error}=await db.rpc("ads_set_cpc_budget",{p_campaign:b.id,p_wallet:owner,p_daily:b.enabled?amountNano(b.daily_nano):"0",p_total:b.enabled?amountNano(b.total_nano):"0",p_desktop:b.enabled?price(b.desktop_nano):"0",p_mobile:b.enabled?price(b.mobile_nano):"0",p_enabled:b.enabled});
+   if(b.anonymous_cpc===true&&!guestEnabled)return reply(403,{success:false,error:"Guest CPC not released"});
+   const {error}=await db.rpc("ads_authorize_cpc_guest",{p_campaign:b.id,p_wallet:owner,p_daily:b.enabled?amountNano(b.daily_nano):"0",p_total:b.enabled?amountNano(b.total_nano):"0",p_desktop:b.enabled?price(b.desktop_nano):"0",p_mobile:b.enabled?price(b.mobile_nano):"0",p_enabled:b.enabled,p_guest:b.enabled&&b.anonymous_cpc===true});
    if(error)throw Error("CPC budget rejected");
    return reply(200,{success:true});
   }

@@ -37,7 +37,12 @@ export const anonymousSupabase = createClient(
   }
 )
 
-export async function ensureAnonymousSession() {
+let anonymousSessionFlight:ReturnType<typeof readAnonymousSession>|null=null;
+export function ensureAnonymousSession(){
+ if(!anonymousSessionFlight)anonymousSessionFlight=readAnonymousSession().finally(()=>{anonymousSessionFlight=null});
+ return anonymousSessionFlight;
+}
+async function readAnonymousSession() {
   const {
     data: { session },
     error: sessionError,
