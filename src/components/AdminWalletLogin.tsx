@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
 import {anonymousSupabase,ensureAnonymousSession,supabase} from "../lib/supabase";
+import {matchesAdminWalletProof,type AdminWalletAdmission} from "../lib/admin-wallet-admission";
 type ProofInput={address:string;network:string;public_key?:string;proof:Record<string,unknown>};
 const PENDING_KEY="freegment-admin-wallet-login-v1",WAIT_MS=240000;
 function readPending():{payload:string;at:number}|null{
@@ -8,7 +9,7 @@ function readPending():{payload:string;at:number}|null{
 }
 function savePending(p:{payload:string;at:number}|null){try{if(p)sessionStorage.setItem(PENDING_KEY,JSON.stringify(p));else sessionStorage.removeItem(PENDING_KEY)}catch{/* in-memory flow still works */}}
 
-export function AdminWalletLogin({onSuccess}:{onSuccess?:()=>void}){
+export function AdminWalletLogin({onSuccess}:{onSuccess?:(admission:AdminWalletAdmission)=>void}){
  const [ton]=useTonConnectUI(),[stage,setStage]=useState<"idle"|"scan"|"code"|"verify">("idle"),[code,setCode]=useState(""),[error,setError]=useState("");
  const wallet=useTonWallet();
  const [diagnostic,setDiagnostic]=useState("尚未申请登录挑战"),[elapsed,setElapsed]=useState(0),[walletChoice,setWalletChoice]=useState("");
@@ -54,9 +55,8 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:()=>void}){
   busy.current=true;const g=++generation.current;
   setError("");setCode("");proof.current=null;pending.current=null;pendingAt.current=0;savePending(null);setElapsed(0);setDiagnostic("正在申请新的登录挑战");setStage("scan");
   try{
-   const existing=await supabase.auth.getSession();
-   if(existing.error)throw Error("无法检查管理员会话");
-   if(existing.data.session?.user.is_anonymous===false){onSuccess?.();reset();return}
+   // A stale formal session does not prove the wallet for this login.
+   // Keep the passwordless flow independent from the old recovery path.
    await ton.connectionRestored;
    if(!active.current||g!==generation.current)return;
    if(ton.connected)await ton.disconnect();
@@ -85,7 +85,11 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:()=>void}){
    if(r.error||r.data?.success!==true||r.data.address!==p.address||typeof r.data.access_token!=="string"||typeof r.data.refresh_token!=="string"||ton.wallet?.account.address!==p.address||ton.wallet?.account.chain!=="-239")throw Error("钱包登录未通过。请核对授权钱包和六位验证器验证码，30秒后重新扫码。");
    const session=await supabase.auth.setSession({access_token:r.data.access_token,refresh_token:r.data.refresh_token});
    if(session.error||session.data.user?.is_anonymous!==false)throw Error("正式会话未能建立，请重试。");
-   if(active.current&&g===generation.current){reset();onSuccess?.()}
+   const status=await supabase.rpc("v4_ops_wallet_status");
+   if(status.error||!matchesAdminWalletProof(status.data,ton.wallet?.account))throw Error("正式会话的钱包证明未能确认，请重新登录。");
+   const opened=await supabase.rpc("v4_ops_resume_session");
+   if(opened.error||opened.data!==true)throw Error("管理授权会话未能开启，请核对管理员授权。");
+   if(active.current&&g===generation.current){const admission={actor:session.data.user.id,address:p.address};reset();onSuccess?.(admission)}
   }catch(e){if(active.current&&g===generation.current){reset();setError(e instanceof Error?e.message:"登录失败")}}
  }
  return <section className="space-y-3">
@@ -94,7 +98,7 @@ export function AdminWalletLogin({onSuccess}:{onSuccess?:()=>void}){
   <p className="text-sm text-zinc-400">使用已授权管理员钱包扫码或手机连接，签名仅验证身份，不转账。</p>
   {stage==="code"&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}><label className="block text-sm">现有验证器六位验证码<input className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-3" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></label><button className="w-full rounded-lg bg-white px-4 py-2 text-black disabled:opacity-50" disabled={code.length!==6}>安全登录管理后台</button></form>}
   {stage==="scan"&&<div role="status" className="space-y-2 rounded-lg border border-white/10 p-3 text-sm text-zinc-300"><p>正在等待钱包签名回执。请在手机钱包点击连接并确认身份签名，扫码本身不会完成登录。</p><p className="font-medium">{diagnostic} · {elapsed} 秒</p><p>浏览器钱包状态：{wallet?"已连接":"未连接"}</p>{elapsed>=20&&<p>若手机已经确认但仍未连接，请关闭二维码，在下方选择对应钱包专用连接，或检查浏览器和手机网络。</p>}<button type="button" className="underline" onClick={()=>{ton.closeModal();ton.closeSingleWalletModal();reset()}}>取消并重新扫码</button></div>}
-  <p className="text-xs text-zinc-500">登录诊断版本：wallet-callback-v3</p>
+  <p className="text-xs text-zinc-500">登录诊断版本：wallet-session-v4</p>
   {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
   {window.location.origin==="https://freegment.com"&&<a className="block text-sm text-sky-400 underline" href="https://ton-marketplace-cvj.pages.dev/admin/tasks">旧域名钱包登录验收入口</a>}
  </section>

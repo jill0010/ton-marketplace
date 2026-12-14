@@ -1,5 +1,7 @@
 import {useState,useEffect,useRef} from "react";
-import {Link} from "react-router-dom";
+import {Link,useSearchParams} from "react-router-dom";
+import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
+import {adminEntryMode,matchesAdminWalletProof,type AdminWalletAdmission} from "../lib/admin-wallet-admission";
 import {Address} from "@ton/core";
 import {supabase} from "../lib/supabase";
 import {startOpsTelegram} from "../lib/ops-telegram-login";
@@ -217,14 +219,63 @@ function AdminWalletGate({legacy}:{legacy:boolean}){
  {w.isWalletVerified?<Workspace key={w.walletVerification?.address} onClose={disconnect}/>:<p className="text-zinc-400">请完成独立管理员钱包身份验证。普通商城的钱包证明不授予后台权限。</p>}
  </>
 }
+// After passwordless login, do not mount the legacy challenge listener.
+// The backend has already required real AAL2, a fresh signed proof and a
+// live authorized workspace. Workspace RPCs continue to enforce all gates.
+function PasswordlessWorkspace({admission,onExit}:{admission:AdminWalletAdmission;onExit:()=>Promise<void>}){
+ const wallet=useTonWallet();
+ const matches=wallet?.account.address===admission.address&&wallet?.account.chain==="-239";
+ if(!matches)return <section className="space-y-3"><p>当前钱包已断开或发生变化，请结束管理会话后重新登录。</p><button className={btn} onClick={()=>void onExit()}>结束会话并重新登录</button></section>;
+ return <><p className="mb-3 text-sm text-emerald-300">已通过钱包签名及 MFA 安全登录，无需再次扫码。</p><Workspace key={admission.address} onClose={onExit}/></>;
+}
 export function AdminCenterPage(){
- const [actor,setActor]=useState<string|null>(null),[checked,setChecked]=useState(false),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
- useEffect(()=>{let alive=true;const sub=supabase.auth.onAuthStateChange((_event,s)=>{if(alive){setActor(s?.user.is_anonymous===false?s.user.id:null);setChecked(true)}});void supabase.auth.getSession().then(r=>{if(alive){setActor(r.data.session?.user.is_anonymous===false?r.data.session.user.id:null);setChecked(true)}});return()=>{alive=false;sub.data.subscription.unsubscribe()}},[]);
+ const [ton]=useTonConnectUI();const [params]=useSearchParams();
+ const recoveryRequested=params.get("recovery")==="1";
+ const [actor,setActor]=useState<string|null>(null),[mode,setMode]=useState<"checking"|"wallet"|"recovery"|"workspace">("checking"),[admission,setAdmission]=useState<AdminWalletAdmission|null>(null),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const admittedActor=useRef<string|null>(null);
+ function accept(value:AdminWalletAdmission){admittedActor.current=value.actor;setActor(value.actor);setAdmission(value);setMode("workspace");setError("")}
+ function walletEntry(){admittedActor.current=null;setAdmission(null);setMode("wallet")}
+ useEffect(()=>{
+  let alive=true,finished=false;
+  const finish=(actorId:string|null,value:AdminWalletAdmission|null)=>{
+   if(!alive||finished)return;finished=true;window.clearTimeout(timer);setActor(actorId);
+   const next=adminEntryMode({formalActor:actorId,recoveryRequested,verifiedWallet:value!==null});
+   if(next==="workspace"&&value)accept(value);else setMode(next);
+  };
+  // The SDK's storage/refresh lock can take time. Never leave a blank
+  // "checking" screen indefinitely or auto-enter recovery on a late response.
+  const timer=window.setTimeout(()=>finish(null,null),8000);
+  const sub=supabase.auth.onAuthStateChange((event,session)=>{
+   if(!alive)return;
+   if(event==="SIGNED_OUT"){finished=true;window.clearTimeout(timer);setActor(null);walletEntry()}
+   else if(admittedActor.current&&session?.user.id!==admittedActor.current){setActor(null);walletEntry()}
+  });
+  void (async()=>{
+   try{
+    const r=await supabase.auth.getSession();
+    if(r.error||r.data.session?.user.is_anonymous!==false){finish(null,null);return}
+    const actorId=r.data.session.user.id;
+    if(recoveryRequested){finish(actorId,null);return}
+    await ton.connectionRestored;
+    if(!alive||finished)return;
+    const status=await supabase.rpc("v4_ops_wallet_status");
+    const current=ton.wallet?.account;
+    if(status.error||!current||!matchesAdminWalletProof(status.data,current)){finish(actorId,null);return}
+    const opened=await supabase.rpc("v4_ops_resume_session");
+    if(opened.error||opened.data!==true||ton.wallet?.account.address!==current.address||ton.wallet?.account.chain!=="-239"){finish(actorId,null);return}
+    finish(actorId,{actor:actorId,address:current.address});
+   }catch{finish(null,null)}
+  })();
+  return()=>{alive=false;window.clearTimeout(timer);sub.data.subscription.unsubscribe()};
+ },[ton,recoveryRequested]);
  const legacy=actor==="0744f173-3f36-438f-b265-9cb3be95ad78";
- async function login(){if(busy)return;setBusy(true);setError("");try{const r=await supabase.auth.signInWithPassword({email:email.trim(),password});if(r.error||r.data.user?.is_anonymous!==false)throw Error("登录失败");setPassword("")}catch{setError("正式账户登录失败，请核对管理员提供的邮箱和密码。")}finally{setBusy(false)}}
- async function logout(){setError("");try{await supabase.rpc("v4_ops_wallet_clear");const r=await supabase.auth.signOut({scope:"local"});if(r.error)throw r.error;setActor(null)}catch{setError("退出失败，请重试。")}}
- return <main className="min-h-svh bg-[#0b0d12] text-zinc-100 p-4 sm:p-8"><header className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs tracking-widest text-sky-400">FREEGMENT ADMIN CENTER</p><h1 className="text-2xl font-bold">总待办中心</h1></div><div className="flex flex-wrap gap-3"><Link to="/" className={btn}>商城</Link>{legacy&&<Link to="/admin/dashboard" className={btn}>原运营后台 / 恢复入口</Link>}<Link to="/admin/login" className={btn}>邮箱恢复登录</Link>{actor&&<button className={btn} onClick={()=>void logout()}>退出正式账户</button>}</div></header>
+ async function login(){if(busy)return;setBusy(true);setError("");try{const r=await supabase.auth.signInWithPassword({email:email.trim(),password});if(r.error||r.data.user?.is_anonymous!==false)throw Error("登录失败");setActor(r.data.user.id);setPassword("");setAdmission(null);admittedActor.current=null;setMode("recovery")}catch{setError("正式账户登录失败，请核对管理员提供的邮箱和密码。")}finally{setBusy(false)}}
+ async function logout(){setError("");try{await supabase.rpc("v4_ops_wallet_clear");const r=await supabase.auth.signOut({scope:"local"});if(r.error)throw r.error;setActor(null);walletEntry();if(ton.connected)await ton.disconnect()}catch{setError("退出失败，请重试。")}}
+ return <main className="min-h-svh bg-[#0b0d12] text-zinc-100 p-4 sm:p-8"><header className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs tracking-widest text-sky-400">FREEGMENT ADMIN CENTER</p><h1 className="text-2xl font-bold">总待办中心</h1></div><div className="flex flex-wrap gap-3"><Link to="/" className={btn}>商城</Link>{legacy&&mode!=="wallet"&&<Link to="/admin/dashboard" className={btn}>原运营后台 / 恢复入口</Link>}<Link to="/admin/login" className={btn}>邮箱恢复登录</Link>{actor&&<button className={btn} onClick={()=>void logout()}>退出正式账户</button>}</div></header>
  {error&&<p role="alert" className="text-red-300">{error}</p>}
- {!checked?<p>正在检查正式登录状态…</p>:actor?<AdsAdminMfa key={actor} client={supabase} title="管理员正式账户二次验证"><AdminWalletGate legacy={legacy}/></AdsAdminMfa> :<section className="max-w-lg space-y-4"><AdminWalletLogin/><details className="rounded-lg border border-white/10 p-3"><summary className="cursor-pointer text-sm">邮箱登录 / 紧急恢复</summary><form className="mt-3 space-y-3" onSubmit={e=>{e.preventDefault();void login()}}><p>请使用已建立的正式 Auth 账户。邮箱仅用于认证和验证器，授权仍取决于指定钱包及一次性邀请。员工账户由管理员预先创建，不开放公众注册。</p><input className={inp} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="管理员或员工邮箱"/><input className={inp} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="账户密码"/><button className={btn} disabled={busy}>登录正式账户</button></form></details></section>}
+ {mode==="checking"?<section className="space-y-2"><p>正在检查已授权会话…</p><button className={btn} onClick={()=>window.location.assign("/admin/login")}>直接进入钱包登录</button></section>:mode==="workspace"&&admission?<PasswordlessWorkspace key={admission.actor+admission.address} admission={admission} onExit={logout}/>:mode==="recovery"&&actor?<><button className={btn+" mb-4"} onClick={walletEntry}>返回钱包免密码登录</button><AdsAdminMfa key={actor} client={supabase} title="邮箱恢复账户二次验证"><AdminWalletGate legacy={legacy}/></AdsAdminMfa></>:<section className="max-w-lg space-y-4">
+ {actor&&<p className="text-sm text-zinc-400">检测到历史正式账户，但没有可恢复的有效管理钱包证明。请完成本次钱包扫码及六位验证码，不会进入旧扫码流程。</p>}
+ <AdminWalletLogin onSuccess={accept}/>
+ <details className="rounded-lg border border-white/10 p-3"><summary className="cursor-pointer text-sm">邮箱登录 / 紧急恢复 / 首次员工激活</summary><form className="mt-3 space-y-3" onSubmit={e=>{e.preventDefault();void login()}}><p>请使用已建立的正式 Auth 账户。邮箱仅用于认证和验证器，授权仍取决于指定钱包及一次性邀请。员工账户由管理员预先创建，不开放公众注册。</p><input className={inp} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="管理员或员工邮箱"/><input className={inp} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="账户密码"/><button className={btn} disabled={busy}>登录正式账户（恢复）</button></form>{actor&&<button className={btn+" mt-3"} onClick={()=>setMode("recovery")}>使用现有正式账户进入旧版恢复验证</button>}</details></section>}
  </main>
 }

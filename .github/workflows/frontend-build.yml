@@ -441,6 +441,9 @@ jobs:
           deno check --config supabase/functions/deno.json supabase/functions/v4-premium-stablecoin-observer/index.ts supabase/functions/admin-premium-order-action/index.ts supabase/functions/v4-premium-stablecoin-status/index.ts supabase/functions/verify-v4-premium-stablecoin-payment/index.ts
           deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
 
+      - name: Verify administrator wallet session admission routing
+        run: deno test src/lib/admin-wallet-admission.test.ts
+
       - name: Build production frontend
         run: |
           node scripts/check-public-language-pack.mjs
