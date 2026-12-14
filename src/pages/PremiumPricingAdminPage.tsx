@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react"
-import { useLanguage } from "../lib/useLanguage"
 import { supabase } from "../lib/supabase"
 
 type PlanId = "quarter" | "half-year" | "year"
@@ -12,7 +11,7 @@ const PLAN_FIELDS: { id: PlanId; title: string; period: string }[] = [
 ]
 
 export function PremiumPricingAdminPage() {
-  const { t } = useLanguage()
+  const t = (_en:string,zh:string)=>zh
   const [prices, setPrices] = useState<PriceMap>({
     quarter: "10.99",
     "half-year": "14.99",
@@ -136,7 +135,7 @@ export function PremiumPricingAdminPage() {
                 className="w-full bg-transparent px-3 py-3 text-lg font-semibold text-white outline-none disabled:opacity-50"
                 placeholder="4.29"
               />
-              <span className="text-sm text-zinc-500">USD</span>
+              <span className="text-sm text-zinc-500">美元</span>
             </div>
           </label>
         ))}
