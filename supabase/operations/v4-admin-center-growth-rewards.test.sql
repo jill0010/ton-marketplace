@@ -215,6 +215,23 @@ SET LOCAL ROLE authenticated;
 SELECT public.v4_ops_growth_discovery_policy(1,false,'CI disable discovery');
 RESET ROLE;
 
+-- Customer progress includes only the recorded beneficiary wallet/TG pair.
+SELECT set_config('request.jwt.claims','{"sub":"b0000000-0000-0000-0000-000000000022","session_id":"a0000000-0000-0000-0000-000000000022","aal":"aal1","is_anonymous":true}',true);
+SET LOCAL ROLE authenticated;
+DO $test$ DECLARE p jsonb:=public.v4_growth_my_rewards()->'progress';BEGIN
+ IF p->>'pending_ads_nano' IS DISTINCT FROM '50' OR p->>'pending_ton_nano' IS DISTINCT FROM '0' OR p->>'unposted_ads_nano' IS DISTINCT FROM '0' OR jsonb_array_length(p->'items')<>1 THEN RAISE EXCEPTION 'reward progress totals or posted exclusion failed';END IF;
+ IF (p->'items'->0) ?| ARRAY['customer_wallet','source_id','telegram_id','beneficiary_wallet'] THEN RAISE EXCEPTION 'private source leaked';END IF;
+END $test$;
+RESET ROLE;
+UPDATE public.v4_telegram_identities SET telegram_id='90199' WHERE actor='b0000000-0000-0000-0000-000000000022';
+SET LOCAL ROLE authenticated;
+DO $test$ DECLARE p jsonb:=public.v4_growth_my_rewards()->'progress';BEGIN
+ IF p->>'pending_ads_nano' IS DISTINCT FROM '0' OR jsonb_array_length(p->'items')<>0 THEN RAISE EXCEPTION 'same wallet wrong Telegram ID leaked progress';END IF;
+END $test$;
+RESET ROLE;
+UPDATE public.v4_telegram_identities SET telegram_id='90102' WHERE actor='b0000000-0000-0000-0000-000000000022';
+SELECT set_config('request.jwt.claims','{"sub":"20000000-0000-0000-0000-000000000002","session_id":"10000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":false}',true);
+
 -- Freeze checks must precede daily limits, never consume or erase TON balance.
 SET LOCAL ROLE authenticated;
 SELECT public.v4_ops_growth_ton_freeze('0:'||repeat('2',64),0,true,'CI freeze rewards');
