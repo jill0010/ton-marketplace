@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { supabase } from "../lib/supabase"
+import { AdminWalletLogin } from "../components/AdminWalletLogin"
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78"
 
@@ -81,9 +82,11 @@ export function AdminLoginPage() {
         </h1>
 
         <p className="mt-2 text-sm text-zinc-400">
-          现有可信管理员邮箱登录（恢复入口）。员工使用钱包工作台。
+          连接已授权钱包并完成现有验证器二次认证。
         </p>
 
+        <div className="mt-6"><AdminWalletLogin onSuccess={()=>navigate("/admin/tasks",{replace:true})}/></div>
+        <details className="mt-6 border-t border-white/10 pt-4"><summary className="cursor-pointer text-sm text-zinc-400">邮箱登录 / 紧急恢复</summary>
         <form onSubmit={handleLogin} className="mt-6 space-y-5">
           <div>
             <label htmlFor="admin-email" className="mb-2 block text-sm text-zinc-300">
@@ -145,6 +148,7 @@ export function AdminLoginPage() {
         >
           {resetLoading ? "正在发送…" : "忘记密码？发送重置邮件"}
         </button>
+        </details>
       </section>
     </main>
   )

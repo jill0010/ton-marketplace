@@ -6,6 +6,7 @@ import {startOpsTelegram} from "../lib/ops-telegram-login";
 import {useAdminVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 import {AdsAdminMfa} from "../components/AdsAdminMfa";
 import {GrowthCenter} from "../components/GrowthCenter";
+import {AdminWalletLogin} from "../components/AdminWalletLogin";
 import {DEFAULT_LAYOUT,NAV_ITEMS,SPACING,validLayout} from "../lib/public-layout";
 import type {LayoutConfig} from "../lib/public-layout";
 import languagePack from "../lib/public-language-pack.json";
@@ -224,6 +225,6 @@ export function AdminCenterPage(){
  async function logout(){setError("");try{await supabase.rpc("v4_ops_wallet_clear");const r=await supabase.auth.signOut({scope:"local"});if(r.error)throw r.error;setActor(null)}catch{setError("退出失败，请重试。")}}
  return <main className="min-h-svh bg-[#0b0d12] text-zinc-100 p-4 sm:p-8"><header className="mb-6 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs tracking-widest text-sky-400">FREEGMENT ADMIN CENTER</p><h1 className="text-2xl font-bold">总待办中心</h1></div><div className="flex flex-wrap gap-3"><Link to="/" className={btn}>商城</Link>{legacy&&<Link to="/admin/dashboard" className={btn}>原运营后台 / 恢复入口</Link>}<Link to="/admin/login" className={btn}>邮箱恢复登录</Link>{actor&&<button className={btn} onClick={()=>void logout()}>退出正式账户</button>}</div></header>
  {error&&<p role="alert" className="text-red-300">{error}</p>}
- {!checked?<p>正在检查正式登录状态…</p>:actor?<AdsAdminMfa key={actor} client={supabase} title="管理员正式账户二次验证"><AdminWalletGate legacy={legacy}/></AdsAdminMfa>:<form className="max-w-lg space-y-3" onSubmit={e=>{e.preventDefault();void login()}}><p>请使用已建立的正式 Auth 账户。邮箱仅用于认证和验证器，授权仍取决于指定钱包及一次性邀请。员工账户由管理员预先创建，不开放公众注册。</p><input className={inp} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="管理员或员工邮箱"/><input className={inp} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="账户密码"/><button className={btn} disabled={busy}>登录正式账户</button></form>}
+ {!checked?<p>正在检查正式登录状态…</p>:actor?<AdsAdminMfa key={actor} client={supabase} title="管理员正式账户二次验证"><AdminWalletGate legacy={legacy}/></AdsAdminMfa> :<section className="max-w-lg space-y-4"><AdminWalletLogin/><details className="rounded-lg border border-white/10 p-3"><summary className="cursor-pointer text-sm">邮箱登录 / 紧急恢复</summary><form className="mt-3 space-y-3" onSubmit={e=>{e.preventDefault();void login()}}><p>请使用已建立的正式 Auth 账户。邮箱仅用于认证和验证器，授权仍取决于指定钱包及一次性邀请。员工账户由管理员预先创建，不开放公众注册。</p><input className={inp} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)} placeholder="管理员或员工邮箱"/><input className={inp} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)} placeholder="账户密码"/><button className={btn} disabled={busy}>登录正式账户</button></form></details></section>}
  </main>
 }
