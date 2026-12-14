@@ -6,13 +6,13 @@ const ok=()=>new Response(JSON.stringify([row]),{status:200});
 function assert(v:unknown,m:string){if(!v)throw Error(m)}
 Deno.test("same origin path is first and no browser auth is forwarded",async()=>{
  const calls:string[]=[];
- const f:typeof fetch=async(url,init)=>{calls.push(String(url));assert(init?.credentials==="omit","credentials");assert(!new Headers(init?.headers).has("apikey"),"browser key sent to edge");return ok()};
+ const f:typeof fetch=async(url,init)=>{calls.push(String(url));assert((init && "credentials" in init ? init.credentials : undefined)==="omit","credentials");assert(!new Headers((init && "headers" in init ? init.headers as HeadersInit : undefined)).has("apikey"),"browser key sent to edge");return ok()};
  const data=await loadPublicCatalog("https://example.supabase.co",key,true,f);
  assert(calls.join(",")==="/api/catalog"&&data.length===1,"primary failed");
 });
 Deno.test("missing route, network failure, and successful direct retry",async()=>{
  const calls:string[]=[];
- const f:typeof fetch=async(url,init)=>{calls.push(String(url));if(calls.length===1)return new Response("<html>SPA</html>");if(calls.length===2)throw Error("offline");assert(new Headers(init?.headers).get("apikey")===key,"missing public key");return ok()};
+ const f:typeof fetch=async(url,init)=>{calls.push(String(url));if(calls.length===1)return new Response("<html>SPA</html>");if(calls.length===2)throw Error("offline");assert(new Headers((init && "headers" in init ? init.headers as HeadersInit : undefined)).get("apikey")===key,"missing public key");return ok()};
  const rows=await loadPublicCatalog("https://example.supabase.co",key,true,f,async()=>{});
  assert(calls.length===3&&rows.length===1&&calls[2].includes("status=eq.listed"),"fallback failed");
 });
