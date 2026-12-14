@@ -71,7 +71,10 @@ Deno.serve(async req=>{
    if(BigInt(acceptanceAmount)<100000000n||(replacementPrior&&!uuid(replacementPrior)))throw Error("Invalid acceptance scope");
   }catch{acceptanceWallet=null;acceptanceAmount=null;}}
   let depositTreasury:string|null=null;
-  if((acceptanceMode?!!acceptanceWallet&&!!acceptanceAmount:Deno.env.get("V4_ADS_DEPOSIT_ACCEPT_NEW")==="true")&&origin==="https://"+ADS_SIGN_DOMAIN){
+  // Deposit intents use the verified wallet and on-chain receipt, not Ads signData.
+  // Both exact production origins are allowed; localhost cannot initiate deposits.
+  const depositOrigin=origin==="https://freegment.com"||origin==="https://"+ADS_SIGN_DOMAIN;
+  if((acceptanceMode?!!acceptanceWallet&&!!acceptanceAmount:Deno.env.get("V4_ADS_DEPOSIT_ACCEPT_NEW")==="true")&&depositOrigin){
    try{depositTreasury=wallet(Deno.env.get("V4_ADS_TREASURY_RAW"));}catch{/* fail closed */}
   }
   const depositReady=async(owner:string,actor:string)=>{
@@ -405,7 +408,7 @@ Deno.serve(async req=>{
   }
   // Re-open only the original unexpired unpaid intent; never create a second acceptance order.
   if(b.action==="deposit-resume"){
-   if(!depositTreasury||!uuid(b.id)||b.confirmation!=="NOT_SENT"||owner===depositTreasury||origin!=="https://"+ADS_SIGN_DOMAIN)return reply(403,{success:false});
+   if(!depositTreasury||!uuid(b.id)||b.confirmation!=="NOT_SENT"||owner===depositTreasury||!depositOrigin)return reply(403,{success:false});
    if(acceptanceMode&&owner!==acceptanceWallet)return reply(403,{success:false});
    const ready=await db.rpc("ads_deposit_ready");
    if(ready.error||ready.data!==true)return reply(503,{success:false,error:"Deposit observer unavailable"});
