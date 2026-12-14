@@ -287,6 +287,9 @@ DO $test$ DECLARE q jsonb:=current_setting('ci.notice')::jsonb; BEGIN
 END $test$;
 RESET ROLE;
 -- General notification consent and release are independent of reward funding.
+-- Isolate all notification fixtures (including withdrawal count and queue state)
+-- from later reversal/payout tests; preserve the real daily withdrawal limit.
+SAVEPOINT ci_customer_notice_fixture;
 DO $test$ BEGIN
  IF has_function_privilege('authenticated','public.v4_growth_bot_consent(text,boolean)','EXECUTE') OR has_function_privilege('anon','public.v4_growth_bot_consent(text,boolean)','EXECUTE') THEN RAISE EXCEPTION 'untrusted consent writer';END IF;
  IF (SELECT customer_enabled FROM v4_ops_private.growth_notice_policy WHERE singleton) THEN RAISE EXCEPTION 'customer notices default on';END IF;
@@ -319,6 +322,11 @@ RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT public.v4_ops_growth_customer_notice_config(3,false,'CI pause customer notices');
 RESET ROLE;
+ROLLBACK TO SAVEPOINT ci_customer_notice_fixture;
+RELEASE SAVEPOINT ci_customer_notice_fixture;
+DO $test$ BEGIN
+ IF EXISTS(SELECT 1 FROM v4_ops_private.growth_bot_consent WHERE telegram_id='90102') OR (SELECT customer_enabled FROM v4_ops_private.growth_notice_policy WHERE singleton) THEN RAISE EXCEPTION 'customer notification fixture leaked';END IF;
+END $test$;
 -- Existing 100 nano promotional gift plus 50 unrelated gift; spend 40 from the
 -- promotional grant, then reverse only its remaining 60. Real paid stays 200.
 UPDATE public.ads_accounts SET gift_nano=gift_nano+50 WHERE wallet_raw='0:'||repeat('2',64);
