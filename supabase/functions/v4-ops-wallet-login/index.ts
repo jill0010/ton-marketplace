@@ -513,24 +513,38 @@ Deno.serve(async(req:Request)=>{
   const consumed=await admin.rpc("v4_ops_wallet_login_consume",{p_actor:ctx.data.actor,p_session:ctx.data.session,p_payload:input.payload,p_wallet:verified.address,p_version:verified.walletVersion});
   const c=consumed.data;
   if(consumed.error||typeof c?.actor!=="string"||typeof c?.ticket!=="string")return deny();
-  const account=await admin.auth.admin.getUserById(c.actor);
+  // Both independent read checks follow the consumed, authorized wallet proof.
+  const [account,enrolled]=await Promise.all([
+   admin.auth.admin.getUserById(c.actor),
+   admin.auth.admin.mfa.listFactors({userId:c.actor}),
+  ]);
   const user=account.data.user;
-  if(account.error||!user||user.id!==c.actor||user.is_anonymous!==false||!user.email||!user.email_confirmed_at)return deny();
-  // Existing, enrolled TOTP only; never enroll or reset a factor here.
-  const enrolled=await admin.auth.admin.mfa.listFactors({userId:c.actor});
-  if(enrolled.error||!enrolled.data.factors.some(f=>f.factor_type==="totp"&&f.status==="verified"))return deny();
+  if(account.error||!user||user.id!==c.actor||user.is_anonymous!==false||!user.email||!user.email_confirmed_at||enrolled.error)return deny();
+  const enrolledTotp=enrolled.data.factors.filter(f=>f.factor_type==="totp"&&f.status==="verified");
+  if(!enrolledTotp.length)return deny();
   const link=await admin.auth.admin.generateLink({type:"magiclink",email:user.email});
   if(link.error||link.data.user?.id!==c.actor||!link.data.properties?.hashed_token)return deny();
   authClient=createClient(url,anon,options);
   const login=await authClient.auth.verifyOtp({token_hash:link.data.properties.hashed_token,type:"email"});
   authenticated=!!login.data.session;
   if(login.error||login.data.user?.id!==c.actor||!authenticated)return deny();
-  const factors=await authClient.auth.mfa.listFactors();
-  if(factors.error)return deny();
-  const factor=factors.data.totp.find(f=>f.status==="verified");
-  if(!factor)return deny();
-  const mfa=await authClient.auth.mfa.challengeAndVerify({factorId:factor.id,code:body.code});
-  if(mfa.error)return deny();
+  // Native challenge/verify checks factor ownership in the newly issued session.
+  // Reuse a single already verified factor; retain the existing selection path
+  // for accounts with multiple verified factors.
+  let factorId=enrolledTotp.length===1?enrolledTotp[0].id:undefined;
+  if(!factorId){
+   const factors=await authClient.auth.mfa.listFactors();
+   if(factors.error)return deny();
+   factorId=factors.data.totp.find(f=>f.status==="verified")?.id;
+  }
+  if(!factorId)return deny();
+  const mfa=await authClient.auth.mfa.challengeAndVerify({factorId,code:body.code});
+  if(mfa.error){
+   // This fixed error is returned only after proof and active member validation.
+   // Never expose account, factor, raw provider error, signature or TOTP data.
+   if(mfa.error.code==="mfa_verification_failed")return jsonResponse({success:false,error:"MFA_CODE_REJECTED"},422,origin);
+   return deny();
+  }
   const assurance=await authClient.auth.mfa.getAuthenticatorAssuranceLevel();
   const current=await authClient.auth.getSession();
   const session=current.data.session;

@@ -1,4 +1,4 @@
-import {adminEntryMode,matchesAdminWalletProof} from "../src/lib/admin-wallet-admission.ts";
+import {adminEntryMode,adminWalletLoginError,matchesAdminWalletProof} from "../src/lib/admin-wallet-admission.ts";
 const address="0:"+"a".repeat(64),wallet={address,chain:"-239"};
 const proof={success:true,verified:true,address,network:"-239"};
 function assert(v:boolean,message:string){if(!v)throw Error(message)}
@@ -13,4 +13,12 @@ Deno.test("server proof must match current mainnet wallet",()=>{
  for(const s of [null,{...proof,verified:false},{...proof,success:false},{...proof,network:"-3"},{...proof,address:"0:"+"b".repeat(64)}])assert(!matchesAdminWalletProof(s,wallet),"invalid proof accepted");
  assert(!matchesAdminWalletProof(proof,null),"disconnected wallet accepted");
  assert(!matchesAdminWalletProof(proof,{address,chain:"-3"}),"wrong network accepted");
+});
+
+Deno.test("only fixed post-proof MFA rejection receives specific help",()=>{
+ assert(adminWalletLoginError({success:false,error:"MFA_CODE_REJECTED"}).includes("钱包身份验证已通过"),"specific message missing");
+ for(const value of [null,{success:true,error:"MFA_CODE_REJECTED"},{success:false,error:"private provider error"}]){
+  const msg=adminWalletLoginError(value);
+  assert(!msg.includes("钱包身份验证已通过")&&!msg.includes("private provider error"),"unexpected disclosure");
+ }
 });

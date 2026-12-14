@@ -10,3 +10,9 @@ export function adminEntryMode(input:{formalActor:string|null;recoveryRequested:
  if(input.verifiedWallet)return "workspace";
  return input.recoveryRequested?"recovery":"wallet";
 }
+
+export function adminWalletLoginError(body:unknown):string{
+ if(body&&typeof body==="object"&&(body as Record<string,unknown>).success===false&&(body as Record<string,unknown>).error==="MFA_CODE_REJECTED")
+  return "钱包身份验证已通过，但六位验证码未通过。请确认验证器条目和手机自动时间，等待新验证码后重新连接。";
+ return "安全登录未完成。请确认钱包连接及验证码，30秒后重新连接。";
+}
