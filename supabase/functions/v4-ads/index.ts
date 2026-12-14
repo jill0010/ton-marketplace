@@ -40,9 +40,12 @@ Deno.serve(async req=>{
   const fixedEnabled=fixedAcceptance?!!fixedScope:fixedPublic;
   const viewerSecret=Deno.env.get("V4_ADS_VIEWER_KEY")??"";
   const cpcAcceptance=Deno.env.get("V4_ADS_CPC_ACCEPTANCE_ENABLED")==="true";
+  // CPC receipts do not sign an Ads transfer domain. Allow both exact production origins;
+  // keep transfer and fixed booking authorization unchanged.
+  const cpcOrigin=origin==="https://freegment.com"||origin==="https://"+ADS_SIGN_DOMAIN;
   const cpcTestRate="1000000";
   let cpcScope:{owner:string;viewer:string;campaign:string}|null=null;
-  if(cpcAcceptance&&origin==="https://"+ADS_SIGN_DOMAIN){try{
+  if(cpcAcceptance&&cpcOrigin){try{
    const owner=wallet(Deno.env.get("V4_ADS_CPC_ACCEPTANCE_OWNER")),viewer=wallet(Deno.env.get("V4_ADS_CPC_ACCEPTANCE_VIEWER")),campaign=Deno.env.get("V4_ADS_CPC_ACCEPTANCE_CAMPAIGN")??"";
    if(owner===viewer||!uuid(campaign))throw Error("Invalid CPC scope");
    cpcScope={owner,viewer,campaign:campaign.toLowerCase()};
@@ -51,7 +54,7 @@ Deno.serve(async req=>{
   const cpcScopeReady=async()=>{
    if(!cpcScope)return false;
    const r=await db.from("ads_campaigns").select("wallet_raw,mode,status,image_png,placement,languages").eq("id",cpcScope.campaign).maybeSingle();
-   return !r.error&&r.data?.wallet_raw===cpcScope.owner&&r.data.mode==="cpc"&&r.data.status==="approved"&&r.data.image_png===null&&r.data.placement==="L2"&&Array.isArray(r.data.languages)&&r.data.languages.length===1&&r.data.languages[0]==="zh";
+   return !r.error&&r.data?.wallet_raw===cpcScope.owner&&r.data.mode==="cpc"&&r.data.status==="approved"&&r.data.image_png===null&&(r.data.placement==="L2"||r.data.placement==="shared")&&Array.isArray(r.data.languages)&&r.data.languages.length===1&&r.data.languages[0]==="zh";
   };
   const ratesAdmin=Deno.env.get("V4_ADS_RATE_ADMIN_ENABLED")==="true";
   const transferPublic=Deno.env.get("V4_ADS_TRANSFER_ENABLED")==="true"&&origin==="https://"+ADS_SIGN_DOMAIN;
@@ -397,7 +400,7 @@ Deno.serve(async req=>{
    return reply(200,{success:true});
   }
   if(["cpc-view-start","cpc-view-visible","cpc-click"].includes(b.action)){
-   if(!cpcEnabled||origin!=="https://"+ADS_SIGN_DOMAIN||!identity.user.is_anonymous)return reply(403,{success:false});
+   if(!cpcEnabled||!cpcOrigin||!identity.user.is_anonymous)return reply(403,{success:false});
    if(cpcAcceptance&&(!cpcScope||owner!==cpcScope.viewer||!await cpcScopeReady()))return reply(403,{success:false,error:"Outside CPC acceptance viewer"});
    if(b.action==="cpc-view-start"){
     if(!uuid(b.id)||!AD_LANGUAGES.includes(b.language)||!AD_PLACEMENTS.includes(b.placement))return reply(400,{success:false});
