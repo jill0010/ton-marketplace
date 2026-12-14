@@ -13,6 +13,7 @@ export async function runTranslation(env=process.env,fetcher=fetch){
   const r=await fetcher(url+"/rest/v1/rpc/"+fn,{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
   if(!r.ok)throw Error("Translation RPC failed");return r.json();
  };
+ await rpc("ads_queue_reviewed_copy");
  const job=await rpc("v4_translation_claim");if(!job)return {enabled:true,verified:true,claimed:false};
  let title=null,description=null,failed=true;
  try{
