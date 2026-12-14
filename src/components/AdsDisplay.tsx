@@ -12,7 +12,7 @@ export function AdsDisplayProvider({children}:PropsWithChildren){
  const {language}=useLanguage();const [result,setResult]=useState<{language:string;items:AdContent[]}|null>(null);
  const [round,setRound]=useState(0),[clicks,setClicks]=useState(0),[held,setHeld]=useState<string[]>([]),[hidden,setHidden]=useState<string[]>(()=>{try{return ["L1","R1","L2","R2","L3","R3","L4","R4","L5","R5","L6","R6","mobile"].filter(s=>sessionStorage.getItem("ads-hide-"+s)==="1")}catch{return []}});
  useEffect(()=>{setRound(0);setClicks(0)},[language]);
- useEffect(()=>{if(held.length||matchMedia("(prefers-reduced-motion: reduce)").matches)return;const id=window.setInterval(()=>{if(!document.hidden)setRound(n=>n+1)},rotationDelay(round,clicks));return()=>clearInterval(id)},[round,clicks,held.length]);
+ useEffect(()=>{if(held.length||matchMedia("(prefers-reduced-motion: reduce)").matches)return;const id=window.setInterval(()=>{if(!document.hidden)setRound(n=>n+1)},rotationDelay(round,clicks,result?.language===language?result.items:[]));return()=>clearInterval(id)},[round,clicks,held.length,result,language]);
  useEffect(()=>{let active=true;const load=()=>void adsCall<{items:AdContent[]}>({action:"display",language}).then(r=>{if(active)setResult({language,items:r.items})}).catch(()=>{if(active)setResult(null)});load();const timer=window.setInterval(load,60000);return()=>{active=false;clearInterval(timer)}},[language]);
  const items=result?.language===language?result.items:[];
  const scheduled=scheduleAds(items,round,Date.now(),new Set(hidden));

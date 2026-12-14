@@ -102,6 +102,8 @@ Deno.serve(async req=>{
     const result=await db.rpc(rpc,{p_language:b.language});
     if(!result.error&&Array.isArray(result.data))commercial.push(...result.data.filter(x=>{try{safeTarget(x.target_url);return (!fixedAcceptance||(rpc==="ads_fixed_display"?x.campaign_id===fixedScope?.campaign:cpcAcceptance))&&(!cpcAcceptance||rpc!=="ads_cpc_display"||x.id===cpcScope?.campaign&&x.placement==="L2"&&b.language==="zh")}catch{return false}}));
    }
+   const ids=[...new Set(commercial.filter(x=>x.kind==="cpc").map(x=>x.id))];
+   if(ids.length&&!cpcAcceptance){const meta=await db.rpc("ads_delivery_metadata",{p_ids:ids,p_language:b.language});if(!meta.error&&Array.isArray(meta.data)){const map=new Map(meta.data.map(x=>[x.id,x]));for(const x of commercial){if(x.kind!=="cpc")continue;const m=map.get(x.id);if(m)Object.assign(x,{delivery_pin:m.delivery_pin,delivery_interval:m.delivery_interval,ctr:m.ctr});}}}
    const reserved=new Set(commercial.filter(x=>x.kind==="fixed").map(x=>x.placement));
    return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...commercial],commercialBillingEnabled:commercial.length>0});
   }
@@ -194,7 +196,9 @@ Deno.serve(async req=>{
     }
     const curatedIds=(campaigns.data??[]).filter(c=>c.curated_media_id).map(c=>c.curated_media_id);
     if(curatedIds.length&&curatedAdminReady){const r=await db.from("ads_curated_media").select("id,media").in("id",curatedIds).is("revoked_at",null);if(!r.error)for(const c of campaigns.data??[]){const m=r.data?.find(m=>m.id===c.curated_media_id);if(m&&m.media===c.image_png&&await officialDigestAllowed(m.media,officialDigests))clear.add(c.id);}}
-    return reply(200,{success:true,content:content.data,campaigns:(campaigns.data??[]).map(c=>({...c,has_media:c.image_png!=null,image_png:clear.has(c.id)?c.image_png:null})),imageUploadEnabled:mediaReady||officialLocalReady,officialLocalMode:localOfficialMode});
+    const delivery=campaigns.data?.length?await db.from("ads_campaigns").select("id,delivery_pin,delivery_interval").in("id",campaigns.data.map(c=>c.id)):null;
+    const deliveryMap=new Map((delivery?.data??[]).map(x=>[x.id,x]));
+    return reply(200,{success:true,content:content.data,campaigns:(campaigns.data??[]).map(c=>({...c,...deliveryMap.get(c.id),has_media:c.image_png!=null,image_png:clear.has(c.id)?c.image_png:null})),imageUploadEnabled:mediaReady||officialLocalReady,officialLocalMode:localOfficialMode});
    }
    if(b.action==="admin-grant"){
     if(b.confirmation!=="GRANT"||!uuid(b.request_id)||!["gift","coupon"].includes(b.kind)||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(400,{success:false,error:"Invalid grant"});
@@ -281,6 +285,10 @@ Deno.serve(async req=>{
     const {data,error}=await db.rpc("ads_recheck_moderation",{p_limit:50});
     if(error)throw Error("Recheck failed");
     return reply(200,{success:true,count:data});
+   }
+   if(b.action==="admin-delivery"){
+    if(!uuid(b.id)||!(b.pin===null||AD_PLACEMENTS.some(x=>x===b.pin))||!(b.interval===null||Number.isInteger(b.interval)&&b.interval>=20&&b.interval<=120)||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(400,{success:false});
+    const {error}=await db.rpc("ads_set_delivery",{p_actor:actor,p_id:b.id,p_pin:b.pin,p_interval:b.interval,p_reason:b.reason.trim()});if(error)throw Error("Delivery policy rejected");return reply(200,{success:true});
    }
    if(b.action==="admin-review"){
     if(!uuid(b.id)||!["approved","rejected","paused"].includes(b.status))return reply(400,{success:false});

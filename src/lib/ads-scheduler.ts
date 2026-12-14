@@ -1,5 +1,5 @@
 export const desktopSlots=["L1","R1","L2","R2","L3","R3","L4","R4","L5","R5","L6","R6"] as const;
-type Candidate={id:string;campaign_id?:string;placement:string;kind:string;ends_at:string|null;sort_order:number};
+type Candidate={id:string;campaign_id?:string;placement:string;kind:string;ends_at:string|null;sort_order:number;delivery_pin?:string|null;delivery_interval?:number|null;ctr?:number|null};
 export function scheduleAds<T extends Candidate>(items:readonly T[],round:number,now:number,hidden:ReadonlySet<string>=new Set()):Record<string,T>{
  const result:Record<string,T>={};
  const live=items.filter(x=>!x.ends_at||Date.parse(x.ends_at)>now);
@@ -18,7 +18,12 @@ export function scheduleAds<T extends Candidate>(items:readonly T[],round:number
   }
   for(const placement of slots){
    if(result[placement]||hidden.has(placement))continue;
-   const eligible=pool.filter(x=>x.placement===placement);
+   const pinned=pool.find(x=>x.placement===placement&&x.delivery_pin===placement&&!used.has(key(x)));
+   if(pinned){result[placement]=pinned;used.add(key(pinned));}
+  }
+  for(const placement of slots){
+   if(result[placement]||hidden.has(placement))continue;
+   const eligible=pool.filter(x=>x.placement===placement&&(!x.delivery_pin||!slots.some(s=>s===x.delivery_pin)||x.delivery_pin===placement));
    const id=order.find(id=>!used.has(id)&&eligible.some(x=>key(x)===id));
    const item=id===undefined?live.filter(x=>x.kind==="free"&&x.placement===placement&&!used.has(key(x))).sort((a,b)=>a.sort_order-b.sort_order||a.id.localeCompare(b.id))[0]:eligible.find(x=>key(x)===id);
    if(item){result[placement]=item;used.add(key(item));}
@@ -27,6 +32,10 @@ export function scheduleAds<T extends Candidate>(items:readonly T[],round:number
  return result;
 }
 // Only display timing is adaptive; neither local interactions nor dwell grant a billable receipt.
-export function rotationDelay(round:number,clicks:number):number{
- return round===0?20000:Math.max(15000,Math.min(40000,20000+Math.min(round,6)*2000+Math.min(clicks,3)*2000));
+export function rotationDelay(round:number,clicks:number,items:readonly Candidate[]=[]):number{
+ const configured=items.map(x=>x.delivery_interval??0).filter(x=>Number.isFinite(x)&&x>=20&&x<=120);
+ if(round===0)return 20000;
+ const rates=items.filter(x=>typeof x.ctr==="number"&&Number.isFinite(x.ctr)).map(x=>Math.max(0,Math.min(1,x.ctr!)));
+ const ctr=rates.length?rates.reduce((a,b)=>a+b,0)/rates.length:0;
+ return Math.max(...configured.map(x=>x*1000),Math.max(15000,Math.min(40000,20000+Math.min(round,6)*2000+Math.min(clicks,3)*2000+Math.round(ctr*8000))));
 }

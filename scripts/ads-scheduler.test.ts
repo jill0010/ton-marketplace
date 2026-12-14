@@ -13,3 +13,5 @@ Deno.test("reserved and hidden positions are respected; legacy position remains 
  if(r.L1.id!=="fixed"||r.R1.id!=="a"||r.L2.id!=="b"||r.R2.id!=="official")throw Error("reservation mismatch");
  if(rotationDelay(0,0)!==20000||rotationDelay(100,100)>40000)throw Error("timing");
 });
+
+Deno.test("pin reserves eligible slot without duplicate and CTR changes cadence",()=>{const items=desktopSlots.flatMap(s=>[{...row("a",s),delivery_pin:"R2"},{...row("b",s),ctr:0.2}]);const r=scheduleAds(items,0,0);if(r.R2.id!=="a"||r.L1.id!=="b"||Object.keys(r).length!==2)throw Error("pin");if(rotationDelay(1,0,items)<=rotationDelay(1,0))throw Error("CTR");});
