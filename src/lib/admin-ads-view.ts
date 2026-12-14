@@ -1,7 +1,7 @@
 import {Address} from "@ton/core";
 export function adsFriendlyWallet(value:string|null|undefined,bounceable=false):string{
  if(!value)return "—";
- try{const a=Address.parse(value);return a.toString({bounceable,testOnly:false,urlSafe:true})}catch{return "地址格式异常"}
+ try{const a=/^-?\d+:/.test(value)?Address.parseRaw(value):Address.parseFriendly(value).address;if(a.workChain!==0||(!/^-?\d+:/.test(value)&&Address.parseFriendly(value).isTestOnly))return "地址格式异常";return a.toString({bounceable,testOnly:false,urlSafe:true})}catch{return "地址格式异常"}
 }
 export function adsWalletMatches(raw:string,query:string):boolean{
  const q=query.trim();if(!q)return true;

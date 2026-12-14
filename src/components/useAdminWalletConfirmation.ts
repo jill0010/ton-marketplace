@@ -20,7 +20,7 @@ export function useAdminWalletConfirmation(){
   const r=await supabase.functions.invoke("v4-ops-wallet-step",{body:{nonce:c.data.nonce,result,state_init:account.walletStateInit}});
   if(r.error||r.data?.success!==true)throw Error("钱包签名未获服务器确认。");
   const checked=await supabase.rpc("v4_ops_wallet_step_status");
-  if(checked.error||checked.data?.mode!=="wallet"||checked.data?.verified!==true||Date.parse(checked.data.expires_at??"")<=Date.now())throw Error("签名回执未确认。");
+  if(checked.error||checked.data?.mode!=="wallet"||checked.data?.verified!==true||!(Date.parse(checked.data.expires_at??"")>Date.now()))throw Error("签名回执未确认。");
  }
  return {walletOnly,confirmWallet}
 }
