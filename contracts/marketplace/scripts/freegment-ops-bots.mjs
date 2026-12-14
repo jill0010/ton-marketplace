@@ -1,10 +1,10 @@
 // Separate read/notification worker; never handles wallet keys or customer payments.
 import {pathToFileURL} from "node:url";
-const labels={urgent:"Urgent Freegment operations task / Freegment 紧急待办",assignment:"Freegment assigned task / Freegment 已分配待办"};
+const labels={urgent:"Urgent Freegment operations task / Freegment 紧急待办",assignment:"Freegment assigned task / Freegment 已分配待办",ordinary:"Freegment has new operations tasks / Freegment 有新待处理事项"};
 export function noticePayload(row){
  if(!Object.hasOwn(labels,row?.kind)||!/^[1-9][0-9]{0,19}$/.test(row.chat_id))throw Error("Invalid notice");
- const prefix=row.template?["en","zh"].map(lang=>{const v=row.template[row.kind+"_"+lang];if(typeof v!=="string"||v.length<10||v.length>160||!v.includes("Freegment")||/[\x00-\x1f\x7f<>@0-9{}\u202a-\u202e\u2066-\u2069]/.test(v)||/(https?:\/\/|www\.|\.[a-z]{2,})/i.test(v))throw Error("Invalid template");return v}).join(" / "):labels[row.kind];
- return {chat_id:row.chat_id,text:prefix+"\nSign in to review / 登录后台核查\nhttps://ton-marketplace-cvj.pages.dev/admin/tasks",link_preview_options:{is_disabled:true}};
+ const prefix=row.kind!=="ordinary"&&row.template?["en","zh"].map(lang=>{const v=row.template[row.kind+"_"+lang];if(typeof v!=="string"||v.length<10||v.length>160||!v.includes("Freegment")||/[\x00-\x1f\x7f<>@0-9{}\u202a-\u202e\u2066-\u2069]/.test(v)||/(https?:\/\/|www\.|\.[a-z]{2,})/i.test(v))throw Error("Invalid template");return v}).join(" / "):labels[row.kind];
+ return {chat_id:row.chat_id,text:prefix+"\nSign in to review / 登录后台核查\nhttps://freegment.com/admin/tasks",link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:"View tasks / 查看待办",url:"https://freegment.com/admin/tasks"}]]}};
 }
 export async function runOpsBots(env=process.env,fetcher=fetch){
  if(env.V4_OPS_BOT_WORKER_ENABLED!=="true")return {enabled:false};

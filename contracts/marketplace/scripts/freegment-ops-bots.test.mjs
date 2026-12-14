@@ -7,7 +7,7 @@ test("customer token is health only and wrong internal bot fails closed",async()
  assert.equal(r.health.internal,false);assert.equal(r.health.customer,true);assert.ok(!calls.some(x=>x.endsWith("v4_ops_bot_claim")||x.endsWith("sendMessage")));
 });
 
-test("published bilingual template retains fixed operations URL",()=>{const p=noticePayload({kind:"urgent",chat_id:"10001",template:{urgent_en:"Freegment urgent review",urgent_zh:"Freegment 紧急核查"}});assert.ok(p.text.includes("Freegment urgent review / Freegment 紧急核查"));assert.ok(p.text.endsWith("https://ton-marketplace-cvj.pages.dev/admin/tasks"));assert.throws(()=>noticePayload({kind:"urgent",chat_id:"10001",template:{urgent_en:"Freegment https://example.com",urgent_zh:"Freegment 紧急核查"}}))});
+test("published bilingual template retains fixed operations URL",()=>{const p=noticePayload({kind:"urgent",chat_id:"10001",template:{urgent_en:"Freegment urgent review",urgent_zh:"Freegment 紧急核查"}});assert.ok(p.text.includes("Freegment urgent review / Freegment 紧急核查"));assert.ok(p.text.endsWith("https://freegment.com/admin/tasks"));assert.throws(()=>noticePayload({kind:"urgent",chat_id:"10001",template:{urgent_en:"Freegment https://example.com",urgent_zh:"Freegment 紧急核查"}}))});
 
 test("revoked notice is rejected immediately before send",async()=>{
  const env={V4_OPS_BOT_WORKER_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_INTERNAL_BOT_TOKEN:"1:"+"a".repeat(24)};
@@ -56,3 +56,5 @@ test("growth notification uses private chat, fixed rewards URL and separate opt-
  const r=await runGrowthNoticeEnqueue(env,async(u,o)=>{assert.ok(u.endsWith("/v4_growth_notice_tick"));assert.equal(o.body,"{}");return {ok:true,json:async()=>({enabled:true,queued:1})}});
  assert.equal(r.queued,1);
 });
+
+test("ordinary digest is a generic private operations message with official task link",()=>{const p=noticePayload({kind:"ordinary",chat_id:"10001",title:"private source",template:{ordinary_en:"untrusted secret"}});assert.ok(p.text.includes("有新待处理事项"));assert.ok(!JSON.stringify(p).includes("private source")&&!JSON.stringify(p).includes("untrusted secret"));assert.equal(p.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/admin/tasks");assert.throws(()=>noticePayload({kind:"ordinary",chat_id:"-10001"}));});
