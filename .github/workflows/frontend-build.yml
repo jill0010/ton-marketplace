@@ -31,6 +31,7 @@ on:
       - "supabase/operations/v4-ads-media-policy*.sql"
       - "supabase/operations/v4-ads-curated-media*.sql"
       - "supabase/operations/v4-ads-media-rates*.sql"
+      - "supabase/operations/v4-ads-global-pool.sql"
       - "supabase/operations/v4-ads-account-penalties*.sql"
       - "supabase/operations/v4-ads-fixed-acceptance*.sql"
       - "supabase/operations/v4-ads-deposit-acceptance*.sql"
@@ -280,6 +281,7 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-fixed-acceptance.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-fixed-acceptance.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-media-rates.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-global-pool.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-media-rates.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-account-penalties.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-ads-account-penalties.test.sql

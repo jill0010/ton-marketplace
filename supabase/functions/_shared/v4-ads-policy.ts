@@ -1,7 +1,7 @@
 import {Address,Cell,contractAddress,loadStateInit} from "npm:@ton/core@0.63.1";
 import {Buffer} from "node:buffer";
 export const AD_LANGUAGES=["en","ru","ja","fr","es","zh","zh-TW","ar"] as const;
-export const AD_PLACEMENTS=["L1","L2","L3","R1","R2","R3","mobile"] as const;
+export const AD_PLACEMENTS=["L1","L2","L3","L4","L5","L6","R1","R2","R3","R4","R5","R6","mobile"] as const;
 export const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function languages(v:unknown):string[]{
  if(!Array.isArray(v)||v.length<1||v.length>8||new Set(v).size!==v.length||v.some(x=>typeof x!=="string"||!AD_LANGUAGES.some(l=>l===x)))throw Error("Invalid target languages");

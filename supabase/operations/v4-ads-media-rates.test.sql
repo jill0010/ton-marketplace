@@ -27,8 +27,9 @@ begin
  perform public.ads_review_campaign(a,c,'approved');
  begin perform public.ads_set_cpc_budget(c,w,10000,20000,100,200,true);raise exception 'Text rate authorized for GIF';exception when others then if sqlerrm<>'Budget or price unavailable' then raise;end if;end;
  perform public.ads_set_cpc_budget(c,w,10000,20000,300,600,true);
- if public.ads_cpc_price(c,'ru','L1')<>300 or public.ads_cpc_price(c,'ru','mobile')<>600 then raise exception 'CPC tier quote';end if;
- v:=public.ads_issue_view(c,viewer,repeat('6',64),a,'ru','L1');
+ if public.ads_cpc_price(c,'ru','L1')<>300 or public.ads_cpc_price(c,'ru','R6')<>300 or public.ads_cpc_price(c,'ru','mobile')<>600 then raise exception 'CPC tier quote';end if;
+ if not exists(select 1 from jsonb_array_elements(public.ads_cpc_display('ru')) x where x->>'id'=c::text and x->>'placement'='R6') then raise exception 'Expanded display missing';end if;
+ v:=public.ads_issue_view(c,viewer,repeat('6',64),a,'ru','R6');
  if v is null then raise exception 'Receipt unavailable';end if;
  update public.ads_view_receipts set issued_at=now()-interval '3 seconds' where id=v;
  if not public.ads_confirm_view(v,viewer,a) or not public.ads_click_verified(v,viewer,a) or public.ads_click_verified(v,viewer,a) then raise exception 'CPC receipt';end if;

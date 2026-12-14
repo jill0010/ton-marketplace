@@ -51,8 +51,10 @@ export function AdSlot({placement}:{placement:string}){
  const [closed,setClosed]=useState(()=>{try{return sessionStorage.getItem("ads-hide-"+placement)==="1"}catch{return false}});
  const fixed=items.filter(x=>x.kind==="fixed");
  const curated=items.filter(x=>!["fixed","free","cpc"].includes(x.kind));
- const rotation=closed?curated:fixed.length?[...curated,...fixed]:items;
- const rot=useRotation(rotation,20000,true,true);
+ const paid=items.filter(x=>x.kind==="cpc").sort((a,b)=>a.id.localeCompare(b.id));
+ const offset=placement==="mobile"?0:(Number(placement.slice(1))-1)*2+(placement.startsWith("R")?1:0);
+ const rotation=closed?curated:fixed.length?[...curated,...fixed]:[...items.filter(x=>x.kind!=="cpc"),...(offset<paid.length?[...paid.slice(offset),...paid.slice(0,offset)]:[])];
+ const rot=useRotation(rotation,20000,false,true);
  const identity=w.isWalletVerified?w.walletVerification?.address:null;
  const candidate=rot.item?.kind==="cpc"?rot.item.id:null;
  const [documentVisible,setDocumentVisible]=useState(!document.hidden);
@@ -129,4 +131,4 @@ export function AdSlot({placement}:{placement:string}){
  <p className="mt-2 break-words text-sm font-semibold [overflow-wrap:anywhere] min-[1600px]:text-base">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400 [overflow-wrap:anywhere] min-[1600px]:text-sm">{rot.item.description}</p></a><div className="mt-auto pt-3">{candidate&&identity&&<p role="status" className="mt-1 text-[10px] text-zinc-400">{clickNote||(tracking==="ready"?t("Impression confirmed","有效曝光已确认"):tracking==="loading"?t("Confirming impression…","正在确认曝光…"):tracking==="unavailable"?t("Not eligible for billing","当前不满足计费条件"):"")}</p>}</div>
  </div>;
 }
-export function AdRail({side}:{side:"L"|"R"}){return <aside className="sticky top-[var(--market-header-offset,76px)] max-h-[calc(100dvh-var(--market-header-offset,76px)-16px)] w-full min-w-0 self-start space-y-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]">{[1,2,3].map(n=><AdSlot key={n} placement={side+n}/>)}</aside>}
+export function AdRail({side}:{side:"L"|"R"}){return <aside className="sticky top-[var(--market-header-offset,76px)] max-h-[calc(100dvh-var(--market-header-offset,76px)-16px)] w-full min-w-0 self-start space-y-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]">{[1,2,3,4,5,6].map(n=><AdSlot key={n} placement={side+n}/>)}</aside>}
