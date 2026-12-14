@@ -223,6 +223,8 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-reversals.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-payout.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-rewards.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-ads-pilot.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-ads-pilot.test.sql
           node --test contracts/marketplace/scripts/v4-growth-payout-observer.test.mjs
           node scripts/prepare-v4-growth-install.mjs > /tmp/v4-growth-install.sql
           test -s /tmp/v4-growth-install.sql
@@ -288,7 +290,7 @@ jobs:
           for f in supabase/operations/v4-telegram-login.sql supabase/operations/v4-offchain-channels.sql supabase/operations/v4-offchain-orders.sql supabase/operations/v4-offchain-delivery.sql supabase/operations/v4-offchain-orders.test.sql supabase/operations/v4-offchain-delivery.test.sql supabase/operations/v4-offchain-testnet-pilot.sql supabase/operations/v4-offchain-testnet-pilot.test.sql supabase/operations/v4-offchain-testnet-payments.sql supabase/operations/v4-offchain-testnet-payments.test.sql supabase/operations/v4-offchain-testnet-settlements.sql supabase/operations/v4-offchain-testnet-settlements.test.sql supabase/operations/v4-offchain-auto-observer.sql supabase/operations/v4-offchain-testnet-cancel.sql supabase/operations/v4-offchain-testnet-cancel.test.sql supabase/operations/v4-offchain-testnet-refunds.sql supabase/operations/v4-offchain-testnet-refunds.test.sql supabase/operations/v4-offchain-testnet-cancel-role.sql supabase/operations/v4-offchain-testnet-cancel-role.test.sql; do
             sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_offchain_ci -f "$f"
           done
-          deno check --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-ops-wallet-login/index.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-ops-wallet-login/index.ts supabase/functions/v4-ads/index.ts
           deno test --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/delivery.test.ts
 
       - name: Type-check S09 Supabase signer (no wallet or broadcast)
