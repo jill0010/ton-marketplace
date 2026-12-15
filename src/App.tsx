@@ -6,6 +6,7 @@ import { AdminRoute } from "./components/AdminRoute"
 import { AdminShellHost } from "./components/AdminShell"
 import { TonConnectLanguageSync } from "./components/TonConnectLanguageSync"
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary"
+import { loadAssetsRoute } from "./lib/route-chunk-recovery"
 import { LanguageProvider } from "./lib/language"
 import { VerifiedTonWalletProvider } from "./hooks/useVerifiedTonWallet"
 
@@ -21,7 +22,7 @@ const TelegramLoginPage=lazy(()=>import("./pages/TelegramLoginPage").then(m=>({d
 const MarketplaceInfoPage=lazy(()=>import("./pages/MarketplaceInfoPage").then(m=>({default:m.MarketplaceInfoPage})));
 const InvitePage=lazy(()=>import("./pages/InvitePage").then(m=>({default:m.InvitePage})));
 const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })))
-const AssetsPage = lazy(() => import("./pages/AssetsPage").then((module) => ({ default: module.AssetsPage })))
+const AssetsPage = lazy(() => loadAssetsRoute(() => import("./pages/AssetsPage")).then((module) => ({ default: module.AssetsPage })))
 const PublishPage = lazy(() => import("./pages/PublishPage").then((module) => ({ default: module.PublishPage })))
 const AuctionAdminPage = lazy(() => import("./pages/AuctionAdminPage").then(m=>({default:m.AuctionAdminPage})))
 const AuctionPage = lazy(() => import("./pages/AuctionPage").then(m=>({default:m.AuctionPage})))

@@ -437,7 +437,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     let pending = initial;
     const custodyReply: { state: "none" | "waiting" | "acknowledged" | "rejected" | "uncertain" } = { state: "none" };
     setListingMessage("");
-    setRegistrationStatus(t("Preparing your listing…", "正在准备上架，请保持页面打开……"));
+    setRegistrationStatus(pending.step==="sync"?t("Checking the existing listing and product synchronization. No new transaction is requested.","正在核验原上架及商品同步状态，不会发起新交易。"):t("Checking listing confirmation…","正在核验上架确认……"));
     for (let attempt = 0; attempt < 20; attempt++) {
       currentListing(pending, requestId);
       await ensureAnonymousSession();
@@ -484,6 +484,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
             if (result.error && "context" in result.error && result.error.context instanceof Response) {
               try { detail = await result.error.context.clone().json(); } catch { /* retain generic error */ }
             }
+            if(result.error?.name==="FunctionsFetchError"||result.error?.name==="FunctionsRelayError")throw new Error(t("Custody confirmed; the product synchronization service is temporarily unreachable. Your original listing is preserved. Check status again; do not pay or transfer the NFT again.","NFT 托管已确认，商品同步服务暂时无法连接。原上架记录已保留，请查询同步状态，不要再次付款或转移 NFT。"));
             throw new Error([detail?.code, detail?.error].filter(Boolean).join(": ") || result.error?.message || t("Unable to publish NFT.", "商品同步失败。"));
           }
           currentListing(pending, requestId);
