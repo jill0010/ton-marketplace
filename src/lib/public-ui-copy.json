@@ -1978,5 +1978,1425 @@
     "ja": "このサービスはまだ利用できません。ここで支払いや本人確認情報を求めることはありません。",
     "fr": "Ce service n’est pas encore disponible. Aucun paiement ni justificatif d’identité n’est demandé ici.",
     "es": "Este servicio aún no está disponible. Aquí no se solicitan pagos ni credenciales de identidad."
+  },
+  "Wallet menu: ": {
+    "en": "Wallet menu: ",
+    "zh": "钱包菜单：",
+    "zh-TW": "錢包選單：",
+    "ru": "Меню кошелька: ",
+    "ar": "قائمة المحفظة: ",
+    "ja": "ウォレットメニュー：",
+    "fr": "Menu du portefeuille : ",
+    "es": "Menú de cartera: "
+  },
+  "…": {
+    "en": "…",
+    "zh": "…",
+    "zh-TW": "…",
+    "ru": "…",
+    "ar": "…",
+    "ja": "…",
+    "fr": "…",
+    "es": "…"
+  },
+  "Popup blocked. Open the login page below.": {
+    "en": "Popup blocked. Open the login page below.",
+    "zh": "弹窗被浏览器拦截，请使用下方备用登录入口。",
+    "zh-TW": "彈出視窗遭瀏覽器封鎖，請使用下方備用登入入口。",
+    "ru": "Всплывающее окно заблокировано. Откройте страницу входа ниже.",
+    "ar": "حظر المتصفح النافذة المنبثقة. افتح صفحة تسجيل الدخول أدناه.",
+    "ja": "ポップアップがブロックされました。下のログインページを開いてください。",
+    "fr": "Fenêtre bloquée. Ouvrez la page de connexion ci-dessous.",
+    "es": "Ventana emergente bloqueada. Abra la página de inicio de sesión de abajo."
+  },
+  "Unable to open Telegram authorization. Use the login page below.": {
+    "en": "Unable to open Telegram authorization. Use the login page below.",
+    "zh": "无法打开 Telegram 授权，请使用下方备用登录入口。",
+    "zh-TW": "無法開啟 Telegram 授權，請使用下方備用登入入口。",
+    "ru": "Не удалось открыть авторизацию Telegram. Используйте страницу входа ниже.",
+    "ar": "تعذر فتح تفويض Telegram. استخدم صفحة تسجيل الدخول أدناه.",
+    "ja": "Telegram の認証を開けません。下のログインページをご利用ください。",
+    "fr": "Impossible d’ouvrir l’autorisation Telegram. Utilisez la page de connexion ci-dessous.",
+    "es": "No se pudo abrir la autorización de Telegram. Use la página de inicio de sesión de abajo."
+  },
+  "Logout not confirmed. Retry.": {
+    "en": "Logout not confirmed. Retry.",
+    "zh": "退出登录未确认，请重试。",
+    "zh-TW": "登出尚未確認，請重試。",
+    "ru": "Выход не подтверждён. Повторите попытку.",
+    "ar": "لم يتم تأكيد تسجيل الخروج. أعد المحاولة.",
+    "ja": "ログアウトを確認できません。再試行してください。",
+    "fr": "Déconnexion non confirmée. Réessayez.",
+    "es": "Cierre de sesión sin confirmar. Reintente."
+  },
+  "Reason: scam, adult, misleading, impersonation, malicious, other": {
+    "en": "Reason: scam, adult, misleading, impersonation, malicious, other",
+    "zh": "举报类别：scam 诈骗、adult 违规、misleading 虚假宣传、impersonation 仿冒、malicious 恶意链接、other 其他",
+    "zh-TW": "檢舉類別：scam 詐騙、adult 成人內容、misleading 誤導、impersonation 冒充、malicious 惡意連結、other 其他",
+    "ru": "Причина: scam — мошенничество, adult — контент для взрослых, misleading — обман, impersonation — подмена личности, malicious — вредоносная ссылка, other — другое",
+    "ar": "السبب: scam احتيال، adult محتوى للبالغين، misleading تضليل، impersonation انتحال، malicious رابط ضار، other أخرى",
+    "ja": "理由：scam 詐欺、adult 成人向け、misleading 誤認表示、impersonation なりすまし、malicious 悪意あるリンク、other その他",
+    "fr": "Motif : scam fraude, adult contenu adulte, misleading trompeur, impersonation usurpation, malicious lien malveillant, other autre",
+    "es": "Motivo: scam fraude, adult contenido adulto, misleading engaño, impersonation suplantación, malicious enlace malicioso, other otro"
+  },
+  "Shown based on the selected interface language and placement. Destination: ": {
+    "en": "Shown based on the selected interface language and placement. Destination: ",
+    "zh": "按所选界面语言和广告位展示。目标地址：",
+    "zh-TW": "依所選介面語言及廣告版位顯示。目的網址：",
+    "ru": "Показ зависит от выбранного языка и места размещения. Ссылка: ",
+    "ar": "يُعرض وفق لغة الواجهة والموضع المختارين. الوجهة: ",
+    "ja": "選択した表示言語と掲載位置に基づいて表示。リンク先：",
+    "fr": "Affiché selon la langue et l’emplacement choisis. Destination : ",
+    "es": "Se muestra según el idioma y la ubicación elegidos. Destino: "
+  },
+  "Open the official customer Bot and send /support to select a support category, or /ticket to check your latest ticket. If the service is not enabled yet, the Bot may not respond. Never share wallet recovery phrases.": {
+    "en": "Open the official customer Bot and send /support to select a support category, or /ticket to check your latest ticket. If the service is not enabled yet, the Bot may not respond. Never share wallet recovery phrases.",
+    "zh": "打开官方客户 Bot，发送 /support 选择工单类别，或 /ticket 查询最新工单。若服务尚未启用，Bot 可能不回复。切勿提供钱包助记词。",
+    "zh-TW": "開啟官方客戶 Bot，傳送 /support 選擇工單類別，或 /ticket 查詢最新工單。若服務尚未啟用，Bot 可能不回覆。切勿提供錢包助記詞。",
+    "ru": "Откройте официальный Bot поддержки: /support — выбор категории, /ticket — последнее обращение. Если сервис ещё не включён, Bot может не ответить. Никому не сообщайте фразу восстановления кошелька.",
+    "ar": "افتح Bot الدعم الرسمي وأرسل /support لاختيار فئة الدعم أو /ticket لمراجعة آخر تذكرة. قد لا يرد Bot إن لم تُفعّل الخدمة بعد. لا تشارك عبارة استرداد المحفظة أبداً.",
+    "ja": "公式サポート Bot を開き、/support でカテゴリを選択するか、/ticket で最新のチケットを確認してください。サービスが未開放の場合、Bot が応答しないことがあります。ウォレットのリカバリーフレーズは絶対に共有しないでください。",
+    "fr": "Ouvrez le Bot officiel et envoyez /support pour choisir une catégorie, ou /ticket pour consulter votre dernier ticket. Si le service est désactivé, le Bot peut ne pas répondre. Ne partagez jamais la phrase de récupération du portefeuille.",
+    "es": "Abra el Bot oficial y envíe /support para elegir una categoría o /ticket para consultar su último ticket. Si el servicio no está habilitado, el Bot podría no responder. Nunca comparta la frase de recuperación de su cartera."
+  },
+  "Loading page…": {
+    "en": "Loading page…",
+    "zh": "正在加载页面……",
+    "zh-TW": "正在載入頁面……",
+    "ru": "Загрузка страницы…",
+    "ar": "جارٍ تحميل الصفحة…",
+    "ja": "ページを読み込み中…",
+    "fr": "Chargement de la page…",
+    "es": "Cargando página…"
+  },
+  "This page is temporarily unavailable": {
+    "en": "This page is temporarily unavailable",
+    "zh": "当前页面暂时无法加载",
+    "zh-TW": "目前頁面暫時無法載入",
+    "ru": "Страница временно недоступна",
+    "ar": "هذه الصفحة غير متاحة مؤقتاً",
+    "ja": "このページは一時的に利用できません",
+    "fr": "Cette page est temporairement indisponible",
+    "es": "Esta página no está disponible temporalmente"
+  },
+  "Page resources may have changed or the network may be unavailable. Reload this page. Saved listings will not be deleted.": {
+    "en": "Page resources may have changed or the network may be unavailable. Reload this page. Saved listings will not be deleted.",
+    "zh": "页面资源更新或网络暂时异常，请重新加载当前页面。已保存的上架记录不会被删除。",
+    "zh-TW": "頁面資源可能已更新或網路暫時異常，請重新載入。已儲存的刊登記錄不會被刪除。",
+    "ru": "Ресурсы страницы могли обновиться или сеть недоступна. Перезагрузите страницу. Сохранённые объявления не будут удалены.",
+    "ar": "ربما تغيرت موارد الصفحة أو تعذر الاتصال. أعد تحميل الصفحة. لن تُحذف عروضك المحفوظة.",
+    "ja": "ページの更新や通信障害の可能性があります。再読み込みしてください。保存済みの出品は削除されません。",
+    "fr": "Les ressources ont pu changer ou le réseau être indisponible. Rechargez la page. Les annonces enregistrées ne seront pas supprimées.",
+    "es": "Los recursos pueden haber cambiado o la red no estar disponible. Recargue la página. Los anuncios guardados no se eliminarán."
+  },
+  "The page could not initialize. Reload and contact support if the problem persists.": {
+    "en": "The page could not initialize. Reload and contact support if the problem persists.",
+    "zh": "页面初始化异常，请刷新重试；如果问题持续，请联系管理员。",
+    "zh-TW": "頁面初始化異常，請重新整理；若問題持續，請聯絡客服。",
+    "ru": "Не удалось открыть страницу. Перезагрузите её и обратитесь в поддержку, если проблема останется.",
+    "ar": "تعذر تهيئة الصفحة. أعد تحميلها واتصل بالدعم إذا استمرت المشكلة.",
+    "ja": "ページを初期化できません。再読み込みし、問題が続く場合はサポートにお問い合わせください。",
+    "fr": "Impossible d’initialiser la page. Rechargez-la et contactez le support si le problème persiste.",
+    "es": "No se pudo iniciar la página. Recárguela y contacte con soporte si el problema persiste."
+  },
+  "Confirm your first referral attribution? This does not grant rewards.": {
+    "en": "Confirm your first referral attribution? This does not grant rewards.",
+    "zh": "确认首次邀请归因？此操作不会发放奖励。",
+    "zh-TW": "確認首次邀請歸因？此操作不會發放獎勵。",
+    "ru": "Подтвердить первое закрепление приглашения? Награда не начисляется.",
+    "ar": "هل تؤكد إسناد الإحالة لأول مرة؟ لا يمنح هذا الإجراء مكافآت.",
+    "ja": "初回の紹介紐付けを確定しますか？報酬は付与されません。",
+    "fr": "Confirmer la première attribution de parrainage ? Cela n’accorde aucune récompense.",
+    "es": "¿Confirmar la primera atribución de referido? Esto no otorga recompensas."
+  },
+  "Referral recorded. Reward eligibility is not confirmed.": {
+    "en": "Referral recorded. Reward eligibility is not confirmed.",
+    "zh": "邀请归因已记录，尚未确认奖励资格。",
+    "zh-TW": "邀請歸因已記錄，尚未確認獎勵資格。",
+    "ru": "Приглашение учтено. Право на награду не подтверждено.",
+    "ar": "تم تسجيل الإحالة. لم تُؤكد أهلية المكافأة.",
+    "ja": "紹介が記録されました。報酬の対象資格は未確定です。",
+    "fr": "Parrainage enregistré. L’éligibilité à une récompense n’est pas confirmée.",
+    "es": "Referido registrado. La elegibilidad para recompensas no está confirmada."
+  },
+  "Referral not recorded: invalid, self-referral or already attributed.": {
+    "en": "Referral not recorded: invalid, self-referral or already attributed.",
+    "zh": "未记录：无效、自邀或已有归因。",
+    "zh-TW": "未記錄：無效、自我邀請或已有歸因。",
+    "ru": "Приглашение не учтено: неверное, собственное или уже закреплено.",
+    "ar": "لم تُسجل الإحالة: غير صالحة أو ذاتية أو سبق إسنادها.",
+    "ja": "無効、自己紹介、または既に紐付け済みのため記録されませんでした。",
+    "fr": "Parrainage non enregistré : invalide, auto-parrainage ou déjà attribué.",
+    "es": "Referido no registrado: inválido, autorreferido o ya atribuido."
+  },
+  "Referral service unavailable or identity verification required.": {
+    "en": "Referral service unavailable or identity verification required.",
+    "zh": "推广服务暂不可用，或需重新验证身份。",
+    "zh-TW": "推廣服務暫不可用，或須重新驗證身分。",
+    "ru": "Сервис приглашений недоступен или требуется проверка личности.",
+    "ar": "خدمة الإحالة غير متاحة أو يلزم التحقق من الهوية.",
+    "ja": "紹介サービスを利用できないか、本人確認が必要です。",
+    "fr": "Service de parrainage indisponible ou vérification d’identité requise.",
+    "es": "Servicio de referidos no disponible o se requiere verificar la identidad."
+  },
+  "Lock this reward amount for withdrawal review? This does not send a payment.": {
+    "en": "Lock this reward amount for withdrawal review? This does not send a payment.",
+    "zh": "确认锁定本次奖励金额并申请提现审核？此操作不会发送链上付款。",
+    "zh-TW": "確認鎖定本次獎勵金額並申請提領審核？此操作不會付款。",
+    "ru": "Заблокировать эту сумму награды для проверки вывода? Платёж не отправляется.",
+    "ar": "هل تريد حجز مبلغ المكافأة لمراجعة السحب؟ لن يُرسل أي دفع.",
+    "ja": "出金審査のため報酬額をロックしますか？送金は行われません。",
+    "fr": "Bloquer ce montant pour examen du retrait ? Aucun paiement ne sera envoyé.",
+    "es": "¿Bloquear este importe para revisar el retiro? No se enviará ningún pago."
+  },
+  "Withdrawal request recorded. Awaiting review, not paid.": {
+    "en": "Withdrawal request recorded. Awaiting review, not paid.",
+    "zh": "提现申请已记录，等待审核，尚未付款。",
+    "zh-TW": "提領申請已記錄，等待審核，尚未付款。",
+    "ru": "Запрос на вывод записан. Ожидает проверки, не оплачен.",
+    "ar": "تم تسجيل طلب السحب. بانتظار المراجعة، ولم يُدفع.",
+    "ja": "出金申請を記録しました。審査待ちで、未払いです。",
+    "fr": "Demande de retrait enregistrée. En attente d’examen, non payée.",
+    "es": "Solicitud de retiro registrada. Pendiente de revisión, sin pagar."
+  },
+  "Unable to update rewards. Verify your identity and amount, then refresh.": {
+    "en": "Unable to update rewards. Verify your identity and amount, then refresh.",
+    "zh": "奖励查询或申请未能确认。请核对身份及金额后刷新。",
+    "zh-TW": "無法確認獎勵查詢或申請。請核對身分及金額後重新整理。",
+    "ru": "Не удалось обновить награды. Проверьте личность и сумму, затем обновите страницу.",
+    "ar": "تعذر تحديث المكافآت. تحقق من هويتك والمبلغ ثم حدّث الصفحة.",
+    "ja": "報酬を更新できません。本人確認と金額を確認して更新してください。",
+    "fr": "Impossible d’actualiser les récompenses. Vérifiez votre identité et le montant, puis actualisez.",
+    "es": "No se pudieron actualizar las recompensas. Verifique su identidad y el importe y recargue."
+  },
+  "Allow your verified Telegram account to display reward amounts and recent records in the Bot for up to 15 minutes? Messages already sent cannot be recalled.": {
+    "en": "Allow your verified Telegram account to display reward amounts and recent records in the Bot for up to 15 minutes? Messages already sent cannot be recalled.",
+    "zh": "允许已验证的 Telegram 账号在 Bot 私聊中查看奖励金额和近期记录，最长15分钟？已发送的消息无法通过取消授权撤回。",
+    "zh-TW": "允許已驗證的 Telegram 帳號在 Bot 私聊查看獎勵金額及近期記錄，最長15分鐘？已傳送訊息無法透過取消授權收回。",
+    "ru": "Разрешить подтверждённому аккаунту Telegram показывать суммы наград и недавние записи в Bot до 15 минут? Уже отправленные сообщения нельзя отозвать.",
+    "ar": "هل تسمح لحساب Telegram الموثّق بعرض مبالغ المكافآت والسجلات الحديثة في Bot لمدة تصل إلى 15 دقيقة؟ لا يمكن سحب الرسائل المرسلة سابقاً.",
+    "ja": "確認済み Telegram アカウントで Bot の報酬額と最近の記録を最大15分間表示しますか？送信済みのメッセージは取り消せません。",
+    "fr": "Autoriser votre compte Telegram vérifié à afficher les montants et l’historique récent dans le Bot pendant 15 minutes au maximum ? Les messages déjà envoyés ne peuvent pas être rappelés.",
+    "es": "¿Permitir que su cuenta verificada de Telegram muestre importes e historial reciente en el Bot durante un máximo de 15 minutos? Los mensajes enviados no se pueden retirar."
+  },
+  "Read access granted until ": {
+    "en": "Read access granted until ",
+    "zh": "只读授权有效至 ",
+    "zh-TW": "唯讀授權有效至 ",
+    "ru": "Доступ на чтение до ",
+    "ar": "تم منح وصول القراءة حتى ",
+    "ja": "閲覧許可の有効期限：",
+    "fr": "Accès en lecture jusqu’au ",
+    "es": "Acceso de lectura concedido hasta "
+  },
+  ". Open @FgmtBot and send /rewards.": {
+    "en": ". Open @FgmtBot and send /rewards.",
+    "zh": "。打开 @FgmtBot 发送 /rewards。",
+    "zh-TW": "。開啟 @FgmtBot 並傳送 /rewards。",
+    "ru": ". Откройте @FgmtBot и отправьте /rewards.",
+    "ar": ". افتح @FgmtBot وأرسل /rewards.",
+    "ja": "。@FgmtBot を開いて /rewards を送信してください。",
+    "fr": ". Ouvrez @FgmtBot et envoyez /rewards.",
+    "es": ". Abra @FgmtBot y envíe /rewards."
+  },
+  "Bot read access revoked. Previously sent messages remain.": {
+    "en": "Bot read access revoked. Previously sent messages remain.",
+    "zh": "Bot 只读授权已取消，已发送消息仍保留。",
+    "zh-TW": "Bot 唯讀授權已取消，已傳送訊息仍保留。",
+    "ru": "Доступ Bot на чтение отозван. Ранее отправленные сообщения сохраняются.",
+    "ar": "تم إلغاء وصول Bot للقراءة. تبقى الرسائل المرسلة سابقاً.",
+    "ja": "Bot の閲覧許可を取り消しました。送信済みメッセージは残ります。",
+    "fr": "Accès en lecture du Bot révoqué. Les messages précédemment envoyés restent.",
+    "es": "Acceso de lectura del Bot revocado. Los mensajes enviados anteriormente permanecen."
+  },
+  "Unable to confirm access change. Please retry.": {
+    "en": "Unable to confirm access change. Please retry.",
+    "zh": "未能确认授权变更，请重试。",
+    "zh-TW": "未能確認授權變更，請重試。",
+    "ru": "Не удалось подтвердить изменение доступа. Повторите попытку.",
+    "ar": "تعذر تأكيد تغيير الوصول. أعد المحاولة.",
+    "ja": "アクセス変更を確認できません。再試行してください。",
+    "fr": "Impossible de confirmer le changement d’accès. Réessayez.",
+    "es": "No se pudo confirmar el cambio de acceso. Reintente."
+  },
+  "Copy manually.": {
+    "en": "Copy manually.",
+    "zh": "请手动复制。",
+    "zh-TW": "請手動複製。",
+    "ru": "Скопируйте вручную.",
+    "ar": "انسخ يدوياً.",
+    "ja": "手動でコピーしてください。",
+    "fr": "Copiez manuellement.",
+    "es": "Copie manualmente."
+  },
+  "Referral attribution and recorded rewards. Eligibility depends on active campaigns and review.": {
+    "en": "Referral attribution and recorded rewards. Eligibility depends on active campaigns and review.",
+    "zh": "邀请归因及已记录奖励。奖励资格以有效活动和审核结果为准。",
+    "zh-TW": "邀請歸因及已記錄獎勵。獎勵資格以有效活動及審核為準。",
+    "ru": "Учтённые приглашения и награды. Право на награду зависит от действующих кампаний и проверки.",
+    "ar": "إسناد الإحالات والمكافآت المسجلة. تعتمد الأهلية على الحملات النشطة والمراجعة.",
+    "ja": "紹介の紐付けと記録済み報酬。対象資格は有効なキャンペーンと審査結果によります。",
+    "fr": "Attributions et récompenses enregistrées. L’éligibilité dépend des campagnes actives et de l’examen.",
+    "es": "Atribuciones y recompensas registradas. La elegibilidad depende de las campañas activas y la revisión."
+  },
+  "Verify your TON wallet and Telegram account using the header controls.": {
+    "en": "Verify your TON wallet and Telegram account using the header controls.",
+    "zh": "请使用页顶按钮完成 TON 钱包与 Telegram 身份验证。",
+    "zh-TW": "請使用頁首按鈕完成 TON 錢包與 Telegram 身分驗證。",
+    "ru": "Подтвердите кошелёк TON и аккаунт Telegram с помощью кнопок вверху.",
+    "ar": "تحقق من محفظة TON وحساب Telegram باستخدام الأزرار أعلى الصفحة.",
+    "ja": "ページ上部のボタンで TON ウォレットと Telegram アカウントを確認してください。",
+    "fr": "Vérifiez votre portefeuille TON et votre compte Telegram avec les boutons en haut.",
+    "es": "Verifique su cartera TON y su cuenta de Telegram con los controles superiores."
+  },
+  "Invitation detected. Confirm after identity verification.": {
+    "en": "Invitation detected. Confirm after identity verification.",
+    "zh": "已检测到邀请，请验证身份后确认。",
+    "zh-TW": "已偵測到邀請，請驗證身分後確認。",
+    "ru": "Обнаружено приглашение. Подтвердите после проверки личности.",
+    "ar": "تم اكتشاف دعوة. أكدها بعد التحقق من الهوية.",
+    "ja": "招待が見つかりました。本人確認後に確定してください。",
+    "fr": "Invitation détectée. Confirmez après vérification d’identité.",
+    "es": "Invitación detectada. Confirme después de verificar su identidad."
+  },
+  "Invalid referral code.": {
+    "en": "Invalid referral code.",
+    "zh": "无效推广码。",
+    "zh-TW": "無效推廣碼。",
+    "ru": "Недействительный код приглашения.",
+    "ar": "رمز إحالة غير صالح.",
+    "ja": "無効な紹介コードです。",
+    "fr": "Code de parrainage invalide.",
+    "es": "Código de referido no válido."
+  },
+  "Confirm invitation": {
+    "en": "Confirm invitation",
+    "zh": "确认邀请",
+    "zh-TW": "確認邀請",
+    "ru": "Подтвердить приглашение",
+    "ar": "تأكيد الدعوة",
+    "ja": "招待を確定",
+    "fr": "Confirmer l’invitation",
+    "es": "Confirmar invitación"
+  },
+  "Recorded referrals": {
+    "en": "Recorded referrals",
+    "zh": "已记录归因",
+    "zh-TW": "已記錄歸因",
+    "ru": "Учтённые приглашения",
+    "ar": "الإحالات المسجلة",
+    "ja": "記録済みの紹介",
+    "fr": "Parrainages enregistrés",
+    "es": "Referidos registrados"
+  },
+  "Reward notification preferences: /rewardson or /rewardsoff in private chat when available.": {
+    "en": "Reward notification preferences: /rewardson or /rewardsoff in private chat when available.",
+    "zh": "奖励通知设置（服务开放后）：在 Bot 私聊发送 /rewardson 或 /rewardsoff。",
+    "zh-TW": "獎勵通知設定（服務開放後）：在私聊傳送 /rewardson 或 /rewardsoff。",
+    "ru": "Настройки уведомлений о наградах: /rewardson или /rewardsoff в личном чате, когда доступны.",
+    "ar": "إعدادات إشعارات المكافآت: /rewardson أو /rewardsoff في المحادثة الخاصة عند توفرها.",
+    "ja": "報酬通知設定：利用可能になったら個人チャットで /rewardson または /rewardsoff を送信してください。",
+    "fr": "Préférences de notification : /rewardson ou /rewardsoff en conversation privée lorsque disponible.",
+    "es": "Preferencias de notificación: /rewardson o /rewardsoff en chat privado cuando esté disponible."
+  },
+  "Bot reward details require separate temporary read access. No withdrawal or payment permission is granted.": {
+    "en": "Bot reward details require separate temporary read access. No withdrawal or payment permission is granted.",
+    "zh": "Bot 查询奖励详情需单独临时授权，不授予提现或付款权限。",
+    "zh-TW": "Bot 查詢獎勵詳情需獨立臨時授權，不授予提領或付款權限。",
+    "ru": "Для просмотра наград в Bot нужен отдельный временный доступ на чтение. Право на вывод или оплату не предоставляется.",
+    "ar": "تتطلب تفاصيل المكافآت في Bot وصولاً مؤقتاً منفصلاً للقراءة. لا تُمنح صلاحية السحب أو الدفع.",
+    "ja": "Bot の報酬詳細には別途一時閲覧許可が必要です。出金や支払いの権限は付与されません。",
+    "fr": "Les détails des récompenses dans le Bot exigent un accès temporaire distinct en lecture. Aucun droit de retrait ou paiement n’est accordé.",
+    "es": "Los detalles de recompensas en el Bot requieren acceso temporal de lectura independiente. No se concede permiso de retiro ni pago."
+  },
+  "Allow Bot read access (15 min)": {
+    "en": "Allow Bot read access (15 min)",
+    "zh": "授权 Bot 只读查询（15分钟）",
+    "zh-TW": "授權 Bot 唯讀查詢（15分鐘）",
+    "ru": "Разрешить чтение в Bot (15 мин)",
+    "ar": "السماح لـ Bot بالقراءة (15 دقيقة)",
+    "ja": "Bot の閲覧を許可（15分）",
+    "fr": "Autoriser la lecture du Bot (15 min)",
+    "es": "Permitir lectura del Bot (15 min)"
+  },
+  "Revoke Bot read access": {
+    "en": "Revoke Bot read access",
+    "zh": "取消 Bot 查询授权",
+    "zh-TW": "取消 Bot 查詢授權",
+    "ru": "Отозвать доступ Bot",
+    "ar": "إلغاء وصول Bot للقراءة",
+    "ja": "Bot の閲覧許可を取り消す",
+    "fr": "Révoquer l’accès du Bot",
+    "es": "Revocar acceso del Bot"
+  },
+  "Refresh rewards": {
+    "en": "Refresh rewards",
+    "zh": "刷新奖励",
+    "zh-TW": "重新整理獎勵",
+    "ru": "Обновить награды",
+    "ar": "تحديث المكافآت",
+    "ja": "報酬を更新",
+    "fr": "Actualiser les récompenses",
+    "es": "Actualizar recompensas"
+  },
+  "Available TON rewards": {
+    "en": "Available TON rewards",
+    "zh": "可申请 TON 奖励",
+    "zh-TW": "可申請 TON 獎勵",
+    "ru": "Доступные награды TON",
+    "ar": "مكافآت TON المتاحة",
+    "ja": "申請可能な TON 報酬",
+    "fr": "Récompenses TON disponibles",
+    "es": "Recompensas TON disponibles"
+  },
+  "Locked for review": {
+    "en": "Locked for review",
+    "zh": "提现锁定",
+    "zh-TW": "提領鎖定",
+    "ru": "Заблокировано для проверки",
+    "ar": "محجوز للمراجعة",
+    "ja": "審査のためロック中",
+    "fr": "Bloqué pour examen",
+    "es": "Bloqueado para revisión"
+  },
+  "Lifetime Ads rewards credited": {
+    "en": "Lifetime Ads rewards credited",
+    "zh": "累计已入账广告金",
+    "zh-TW": "累計已入帳廣告金",
+    "ru": "Всего зачислено рекламных наград",
+    "ar": "إجمالي مكافآت الإعلانات المضافة",
+    "ja": "広告報酬の累計付与額",
+    "fr": "Total des crédits publicitaires versés",
+    "es": "Total de recompensas publicitarias acreditadas"
+  },
+  "Ads rewards are non-transferable credit in your Ads account, not a withdrawable balance.": {
+    "en": "Ads rewards are non-transferable credit in your Ads account, not a withdrawable balance.",
+    "zh": "Ads 奖励为原广告账户不可转移广告金，不计入提现余额。",
+    "zh-TW": "Ads 獎勵為原廣告帳戶不可轉移廣告金，不計入提領餘額。",
+    "ru": "Рекламные награды — непередаваемые средства на рекламном счёте, не доступные для вывода.",
+    "ar": "مكافآت الإعلانات رصيد غير قابل للتحويل في حساب الإعلانات، وليست رصيداً قابلاً للسحب.",
+    "ja": "広告報酬は広告アカウント内の譲渡不可クレジットで、出金可能残高ではありません。",
+    "fr": "Les récompenses publicitaires sont des crédits non transférables sur votre compte publicitaire, non retirables.",
+    "es": "Las recompensas publicitarias son crédito no transferible en su cuenta de anuncios, no saldo retirable."
+  },
+  "Reward progress": {
+    "en": "Reward progress",
+    "zh": "奖励进度",
+    "zh-TW": "獎勵進度",
+    "ru": "Статус наград",
+    "ar": "تقدم المكافآت",
+    "ja": "報酬の進捗",
+    "fr": "Suivi des récompenses",
+    "es": "Progreso de recompensas"
+  },
+  "Reward progress is not available yet.": {
+    "en": "Reward progress is not available yet.",
+    "zh": "奖励进度暂不可用。",
+    "zh-TW": "獎勵進度暫不可用。",
+    "ru": "Статус наград пока недоступен.",
+    "ar": "تقدم المكافآت غير متاح بعد.",
+    "ja": "報酬の進捗はまだ利用できません。",
+    "fr": "Le suivi des récompenses n’est pas encore disponible.",
+    "es": "El progreso de recompensas aún no está disponible."
+  },
+  "Ads awaiting review": {
+    "en": "Ads awaiting review",
+    "zh": "待审核广告金",
+    "zh-TW": "待審核廣告金",
+    "ru": "Рекламные награды на проверке",
+    "ar": "رصيد الإعلانات قيد المراجعة",
+    "ja": "審査待ち広告報酬",
+    "fr": "Crédits publicitaires en examen",
+    "es": "Crédito publicitario en revisión"
+  },
+  "TON awaiting review": {
+    "en": "TON awaiting review",
+    "zh": "待审核 TON 奖励",
+    "zh-TW": "待審核 TON 獎勵",
+    "ru": "TON на проверке",
+    "ar": "TON قيد المراجعة",
+    "ja": "審査待ち TON 報酬",
+    "fr": "TON en cours d’examen",
+    "es": "TON en revisión"
+  },
+  "Approved Ads awaiting credit": {
+    "en": "Approved Ads awaiting credit",
+    "zh": "已审核待入账广告金",
+    "zh-TW": "已審核待入帳廣告金",
+    "ru": "Одобренные рекламные награды к зачислению",
+    "ar": "رصيد إعلانات معتمد بانتظار الإضافة",
+    "ja": "承認済み・未付与広告報酬",
+    "fr": "Crédits publicitaires approuvés à verser",
+    "es": "Crédito publicitario aprobado pendiente de abono"
+  },
+  "Approved TON awaiting credit": {
+    "en": "Approved TON awaiting credit",
+    "zh": "已审核待入账 TON 奖励",
+    "zh-TW": "已審核待入帳 TON 獎勵",
+    "ru": "Одобренные TON к зачислению",
+    "ar": "TON معتمد بانتظار الإضافة",
+    "ja": "承認済み・未付与 TON 報酬",
+    "fr": "TON approuvés à créditer",
+    "es": "TON aprobado pendiente de abono"
+  },
+  "Pending or approved-but-uncredited amounts are not spendable or withdrawable. No claim button is required after crediting.": {
+    "en": "Pending or approved-but-uncredited amounts are not spendable or withdrawable. No claim button is required after crediting.",
+    "zh": "待审核及待入账金额不可消费或提现，实际入账后无需手动领取。",
+    "zh-TW": "待審核及待入帳金額不可消費或提領，實際入帳後無須手動領取。",
+    "ru": "Ожидающие и одобренные, но не зачисленные суммы нельзя расходовать или выводить. После зачисления не нужно получать награду вручную.",
+    "ar": "لا يمكن إنفاق أو سحب المبالغ المعلقة أو المعتمدة غير المضافة. لا يلزم طلب يدوي بعد الإضافة.",
+    "ja": "審査中または承認済み未付与の金額は利用・出金できません。付与後に手動で受け取る必要はありません。",
+    "fr": "Les montants en attente ou approuvés mais non crédités ne sont ni utilisables ni retirables. Après crédit, aucune demande manuelle n’est nécessaire.",
+    "es": "Los importes pendientes o aprobados sin acreditar no se pueden gastar ni retirar. Tras el abono no es necesario reclamarlos manualmente."
+  },
+  "No uncredited reward records.": {
+    "en": "No uncredited reward records.",
+    "zh": "暂无未入账奖励记录。",
+    "zh-TW": "暫無未入帳獎勵記錄。",
+    "ru": "Нет незачисленных наград.",
+    "ar": "لا توجد مكافآت غير مضافة.",
+    "ja": "未付与の報酬記録はありません。",
+    "fr": "Aucune récompense non créditée.",
+    "es": "No hay recompensas sin acreditar."
+  },
+  "Approved, awaiting credit": {
+    "en": "Approved, awaiting credit",
+    "zh": "已审核，等待入账",
+    "zh-TW": "已審核，等待入帳",
+    "ru": "Одобрено, ожидает зачисления",
+    "ar": "معتمد، بانتظار الإضافة",
+    "ja": "承認済み・付与待ち",
+    "fr": "Approuvé, en attente de crédit",
+    "es": "Aprobado, pendiente de abono"
+  },
+  "Business event": {
+    "en": "Business event",
+    "zh": "业务发生时间",
+    "zh-TW": "業務發生時間",
+    "ru": "Время события",
+    "ar": "وقت الحدث",
+    "ja": "取引発生日時",
+    "fr": "Date de l’événement",
+    "es": "Fecha del evento"
+  },
+  "Earliest review": {
+    "en": "Earliest review",
+    "zh": "最早审核时间",
+    "zh-TW": "最早審核時間",
+    "ru": "Самая ранняя проверка",
+    "ar": "أقرب وقت للمراجعة",
+    "ja": "最短審査日時",
+    "fr": "Date d’examen au plus tôt",
+    "es": "Primera fecha de revisión"
+  },
+  "Withdrawal range": {
+    "en": "Withdrawal range",
+    "zh": "单笔提现范围",
+    "zh-TW": "單筆提領範圍",
+    "ru": "Диапазон суммы вывода",
+    "ar": "نطاق مبلغ السحب",
+    "ja": "出金額の範囲",
+    "fr": "Montant de retrait autorisé",
+    "es": "Rango de retiro"
+  },
+  "TON reward withdrawals are frozen. Your recorded reward balance remains unchanged.": {
+    "en": "TON reward withdrawals are frozen. Your recorded reward balance remains unchanged.",
+    "zh": "TON 奖励提现已冻结，已记录奖励余额不变。",
+    "zh-TW": "TON 獎勵提領已凍結，已記錄獎勵餘額不變。",
+    "ru": "Вывод наград TON заморожен. Учтённый баланс наград не изменился.",
+    "ar": "تم تجميد سحب مكافآت TON. رصيدك المسجل لم يتغير.",
+    "ja": "TON 報酬の出金は凍結中です。記録済み残高は変わりません。",
+    "fr": "Les retraits de récompenses TON sont gelés. Votre solde enregistré reste inchangé.",
+    "es": "Los retiros de recompensas TON están congelados. Su saldo registrado no cambia."
+  },
+  "Withdrawal requests are disabled.": {
+    "en": "Withdrawal requests are disabled.",
+    "zh": "提现申请尚未开放。",
+    "zh-TW": "提領申請尚未開放。",
+    "ru": "Запросы на вывод отключены.",
+    "ar": "طلبات السحب معطلة.",
+    "ja": "出金申請は無効です。",
+    "fr": "Les demandes de retrait sont désactivées.",
+    "es": "Las solicitudes de retiro están deshabilitadas."
+  },
+  "Continue promoting to reach the minimum withdrawal amount.": {
+    "en": "Continue promoting to reach the minimum withdrawal amount.",
+    "zh": "继续推广，达到最低提现金额后即可申请。",
+    "zh-TW": "繼續推廣，達到最低提領金額後即可申請。",
+    "ru": "Продолжайте приглашать, чтобы достичь минимальной суммы вывода.",
+    "ar": "واصل الترويج للوصول إلى الحد الأدنى للسحب.",
+    "ja": "紹介を続けて最低出金額に達してください。",
+    "fr": "Continuez le parrainage pour atteindre le montant minimum de retrait.",
+    "es": "Siga promocionando para alcanzar el importe mínimo de retiro."
+  },
+  "Reversed": {
+    "en": "Reversed",
+    "zh": "已撤销",
+    "zh-TW": "已撤銷",
+    "ru": "Аннулировано",
+    "ar": "تم الإلغاء",
+    "ja": "取り消し済み",
+    "fr": "Annulé",
+    "es": "Revertido"
+  },
+  "Payment verified": {
+    "en": "Payment verified",
+    "zh": "到账已核验",
+    "zh-TW": "到帳已核驗",
+    "ru": "Платёж подтверждён",
+    "ar": "تم التحقق من الدفع",
+    "ja": "入金確認済み",
+    "fr": "Paiement vérifié",
+    "es": "Pago verificado"
+  },
+  "Approved, payment not confirmed": {
+    "en": "Approved, payment not confirmed",
+    "zh": "已审核，付款待核验",
+    "zh-TW": "已審核，付款待核驗",
+    "ru": "Одобрено, платёж не подтверждён",
+    "ar": "معتمد، الدفع غير مؤكد",
+    "ja": "承認済み・支払い未確認",
+    "fr": "Approuvé, paiement non confirmé",
+    "es": "Aprobado, pago sin confirmar"
+  },
+  "Rejected, unlocked": {
+    "en": "Rejected, unlocked",
+    "zh": "已拒绝，已解锁",
+    "zh-TW": "已拒絕，已解鎖",
+    "ru": "Отклонено, разблокировано",
+    "ar": "مرفوض، تم فك الحجز",
+    "ja": "却下・ロック解除済み",
+    "fr": "Refusé, débloqué",
+    "es": "Rechazado, desbloqueado"
+  },
+  "Login cancelled or incomplete.": {
+    "en": "Login cancelled or incomplete.",
+    "zh": "登录取消或回调不完整。",
+    "zh-TW": "登入取消或回呼不完整。",
+    "ru": "Вход отменён или не завершён.",
+    "ar": "تم إلغاء تسجيل الدخول أو لم يكتمل.",
+    "ja": "ログインがキャンセルされたか未完了です。",
+    "fr": "Connexion annulée ou incomplète.",
+    "es": "Inicio de sesión cancelado o incompleto."
+  },
+  "Telegram login could not be confirmed.": {
+    "en": "Telegram login could not be confirmed.",
+    "zh": "Telegram 登录未确认。",
+    "zh-TW": "Telegram 登入未確認。",
+    "ru": "Не удалось подтвердить вход в Telegram.",
+    "ar": "تعذر تأكيد تسجيل الدخول إلى Telegram.",
+    "ja": "Telegram ログインを確認できません。",
+    "fr": "Connexion Telegram non confirmée.",
+    "es": "No se pudo confirmar el inicio de sesión en Telegram."
+  },
+  "Unable to start Telegram login.": {
+    "en": "Unable to start Telegram login.",
+    "zh": "无法启动 Telegram 登录。",
+    "zh-TW": "無法啟動 Telegram 登入。",
+    "ru": "Не удалось начать вход в Telegram.",
+    "ar": "تعذر بدء تسجيل الدخول إلى Telegram.",
+    "ja": "Telegram ログインを開始できません。",
+    "fr": "Impossible de démarrer la connexion Telegram.",
+    "es": "No se pudo iniciar la sesión en Telegram."
+  },
+  "Profile photo unavailable.": {
+    "en": "Profile photo unavailable.",
+    "zh": "暂无法读取头像。",
+    "zh-TW": "暫無法讀取頭像。",
+    "ru": "Фото профиля недоступно.",
+    "ar": "صورة الملف الشخصي غير متاحة.",
+    "ja": "プロフィール画像を取得できません。",
+    "fr": "Photo de profil indisponible.",
+    "es": "Foto de perfil no disponible."
+  },
+  "Logout not confirmed.": {
+    "en": "Logout not confirmed.",
+    "zh": "退出登录未确认。",
+    "zh-TW": "登出尚未確認。",
+    "ru": "Выход не подтверждён.",
+    "ar": "لم يتم تأكيد تسجيل الخروج.",
+    "ja": "ログアウト未確認。",
+    "fr": "Déconnexion non confirmée.",
+    "es": "Cierre de sesión sin confirmar."
+  },
+  "Telegram identity is separate from TON wallet authorization. No Telegram passwords or verification codes are collected by the marketplace.": {
+    "en": "Telegram identity is separate from TON wallet authorization. No Telegram passwords or verification codes are collected by the marketplace.",
+    "zh": "Telegram 身份独立于 TON 钱包授权。商城不收集 Telegram 密码或验证码。",
+    "zh-TW": "Telegram 身分獨立於 TON 錢包授權。商城不收集 Telegram 密碼或驗證碼。",
+    "ru": "Личность Telegram не связана с разрешением кошелька TON. Площадка не собирает пароли или коды проверки Telegram.",
+    "ar": "هوية Telegram منفصلة عن تفويض محفظة TON. لا تجمع المنصة كلمات مرور Telegram أو رموز التحقق.",
+    "ja": "Telegram の本人確認は TON ウォレットの認証とは別です。当サイトは Telegram のパスワードや確認コードを収集しません。",
+    "fr": "L’identité Telegram est distincte de l’autorisation du portefeuille TON. La plateforme ne collecte ni mot de passe ni code de vérification Telegram.",
+    "es": "La identidad de Telegram es independiente de la autorización de la cartera TON. La plataforma no recopila contraseñas ni códigos de verificación de Telegram."
+  },
+  "Unable to read login status.": {
+    "en": "Unable to read login status.",
+    "zh": "无法读取登录状态。",
+    "zh-TW": "無法讀取登入狀態。",
+    "ru": "Не удалось получить статус входа.",
+    "ar": "تعذر قراءة حالة تسجيل الدخول.",
+    "ja": "ログイン状態を取得できません。",
+    "fr": "Impossible de lire l’état de connexion.",
+    "es": "No se pudo leer el estado de inicio de sesión."
+  },
+  "Retry status": {
+    "en": "Retry status",
+    "zh": "重试登录状态",
+    "zh-TW": "重試登入狀態",
+    "ru": "Повторить проверку",
+    "ar": "إعادة التحقق من الحالة",
+    "ja": "状態を再確認",
+    "fr": "Revérifier l’état",
+    "es": "Volver a comprobar el estado"
+  },
+  "Checking…": {
+    "en": "Checking…",
+    "zh": "正在核验…",
+    "zh-TW": "正在核驗…",
+    "ru": "Проверка…",
+    "ar": "جارٍ التحقق…",
+    "ja": "確認中…",
+    "fr": "Vérification…",
+    "es": "Comprobando…"
+  },
+  "Telegram login is not released yet.": {
+    "en": "Telegram login is not released yet.",
+    "zh": "Telegram 登录暂未开放。",
+    "zh-TW": "Telegram 登入尚未開放。",
+    "ru": "Вход через Telegram пока недоступен.",
+    "ar": "تسجيل الدخول عبر Telegram غير متاح بعد.",
+    "ja": "Telegram ログインはまだ開放されていません。",
+    "fr": "La connexion Telegram n’est pas encore ouverte.",
+    "es": "El inicio de sesión de Telegram aún no está habilitado."
+  },
+  "Refresh profile photo": {
+    "en": "Refresh profile photo",
+    "zh": "更新头像",
+    "zh-TW": "更新頭像",
+    "ru": "Обновить фото профиля",
+    "ar": "تحديث صورة الملف الشخصي",
+    "ja": "プロフィール画像を更新",
+    "fr": "Actualiser la photo de profil",
+    "es": "Actualizar foto de perfil"
+  },
+  "TON Mainnet": {
+    "en": "TON Mainnet",
+    "zh": "TON 主网",
+    "zh-TW": "TON 主網",
+    "ru": "Основная сеть TON",
+    "ar": "شبكة TON الرئيسية",
+    "ja": "TON メインネット",
+    "fr": "Réseau principal TON",
+    "es": "Red principal TON"
+  },
+  "TON Testnet": {
+    "en": "TON Testnet",
+    "zh": "TON 测试网",
+    "zh-TW": "TON 測試網",
+    "ru": "Тестовая сеть TON",
+    "ar": "شبكة TON التجريبية",
+    "ja": "TON テストネット",
+    "fr": "Réseau de test TON",
+    "es": "Red de prueba TON"
+  },
+  "Unknown network": {
+    "en": "Unknown network",
+    "zh": "未知网络",
+    "zh-TW": "未知網路",
+    "ru": "Неизвестная сеть",
+    "ar": "شبكة غير معروفة",
+    "ja": "不明なネットワーク",
+    "fr": "Réseau inconnu",
+    "es": "Red desconocida"
+  },
+  "Connect a TON wallet to view your profile.": {
+    "en": "Connect a TON wallet to view your profile.",
+    "zh": "连接 TON 钱包后即可查看个人资料。",
+    "zh-TW": "連接 TON 錢包後即可查看個人資料。",
+    "ru": "Подключите кошелёк TON для просмотра профиля.",
+    "ar": "اربط محفظة TON لعرض ملفك الشخصي.",
+    "ja": "TON ウォレットを接続してプロフィールを表示します。",
+    "fr": "Connectez un portefeuille TON pour voir votre profil.",
+    "es": "Conecte una cartera TON para ver su perfil."
+  },
+  "TON wallet profile": {
+    "en": "TON wallet profile",
+    "zh": "TON 钱包资料",
+    "zh-TW": "TON 錢包資料",
+    "ru": "Профиль кошелька TON",
+    "ar": "ملف محفظة TON",
+    "ja": "TON ウォレットプロフィール",
+    "fr": "Profil du portefeuille TON",
+    "es": "Perfil de cartera TON"
+  },
+  "Wallet-connected account": {
+    "en": "Wallet-connected account",
+    "zh": "钱包连接账户",
+    "zh-TW": "錢包連接帳戶",
+    "ru": "Аккаунт с подключённым кошельком",
+    "ar": "حساب مرتبط بمحفظة",
+    "ja": "ウォレット接続アカウント",
+    "fr": "Compte associé au portefeuille",
+    "es": "Cuenta vinculada a cartera"
+  },
+  "This marketplace account is identified by your connected wallet. No separate username, email address, or profile details have been collected.": {
+    "en": "This marketplace account is identified by your connected wallet. No separate username, email address, or profile details have been collected.",
+    "zh": "商城目前以连接的钱包作为账户身份标识，尚未收集独立用户名、电子邮箱或其他个人资料。",
+    "zh-TW": "商城以連接的錢包識別帳戶，未收集獨立使用者名稱、電子郵件或其他個人資料。",
+    "ru": "Аккаунт определяется подключённым кошельком. Отдельное имя пользователя, электронная почта и данные профиля не собирались.",
+    "ar": "يُعرّف حساب المنصة بمحفظتك المتصلة. لم يُجمع اسم مستخدم منفصل أو بريد إلكتروني أو بيانات ملف شخصي.",
+    "ja": "このアカウントは接続済みウォレットで識別されます。別のユーザー名、メールアドレス、プロフィール情報は収集していません。",
+    "fr": "Ce compte est identifié par le portefeuille connecté. Aucun identifiant, e-mail ou autre détail de profil distinct n’a été collecté.",
+    "es": "Esta cuenta se identifica mediante su cartera conectada. No se han recopilado un nombre de usuario, correo ni datos de perfil independientes."
+  },
+  "Unable to disconnect wallet.": {
+    "en": "Unable to disconnect wallet.",
+    "zh": "无法断开钱包连接。",
+    "zh-TW": "無法中斷錢包連線。",
+    "ru": "Не удалось отключить кошелёк.",
+    "ar": "تعذر فصل المحفظة.",
+    "ja": "ウォレットを切断できません。",
+    "fr": "Impossible de déconnecter le portefeuille.",
+    "es": "No se pudo desconectar la cartera."
+  },
+  "Manage the TON wallet connection currently used by this browser.": {
+    "en": "Manage the TON wallet connection currently used by this browser.",
+    "zh": "管理当前浏览器使用的 TON 钱包连接。",
+    "zh-TW": "管理目前瀏覽器使用的 TON 錢包連線。",
+    "ru": "Управляйте подключением кошелька TON в этом браузере.",
+    "ar": "أدر اتصال محفظة TON المستخدم حالياً في هذا المتصفح.",
+    "ja": "このブラウザーの TON ウォレット接続を管理します。",
+    "fr": "Gérez la connexion au portefeuille TON utilisée par ce navigateur.",
+    "es": "Gestione la conexión de cartera TON que utiliza este navegador."
+  },
+  "TON wallet": {
+    "en": "TON wallet",
+    "zh": "TON 钱包",
+    "zh-TW": "TON 錢包",
+    "ru": "Кошелёк TON",
+    "ar": "محفظة TON",
+    "ja": "TON ウォレット",
+    "fr": "Portefeuille TON",
+    "es": "Cartera TON"
+  },
+  "Disconnecting…": {
+    "en": "Disconnecting…",
+    "zh": "正在断开…",
+    "zh-TW": "正在中斷…",
+    "ru": "Отключение…",
+    "ar": "جارٍ الفصل…",
+    "ja": "切断中…",
+    "fr": "Déconnexion…",
+    "es": "Desconectando…"
+  },
+  "Disconnect this session": {
+    "en": "Disconnect this session",
+    "zh": "断开此会话",
+    "zh-TW": "中斷此工作階段",
+    "ru": "Отключить этот сеанс",
+    "ar": "فصل هذه الجلسة",
+    "ja": "このセッションを切断",
+    "fr": "Déconnecter cette session",
+    "es": "Desconectar esta sesión"
+  },
+  "There are no active TON wallet sessions in this browser.": {
+    "en": "There are no active TON wallet sessions in this browser.",
+    "zh": "当前浏览器没有活跃的 TON 钱包会话。",
+    "zh-TW": "目前瀏覽器沒有使用中的 TON 錢包工作階段。",
+    "ru": "В этом браузере нет активных сеансов кошелька TON.",
+    "ar": "لا توجد جلسات نشطة لمحفظة TON في هذا المتصفح.",
+    "ja": "このブラウザーに有効な TON ウォレットセッションはありません。",
+    "fr": "Aucune session active du portefeuille TON dans ce navigateur.",
+    "es": "No hay sesiones activas de cartera TON en este navegador."
+  },
+  "Only the TON Connect session for this browser is shown here. Other devices or sessions managed inside your wallet app are not visible to this marketplace.": {
+    "en": "Only the TON Connect session for this browser is shown here. Other devices or sessions managed inside your wallet app are not visible to this marketplace.",
+    "zh": "这里只显示当前浏览器的 TON Connect 会话。商城无法查看钱包应用内其他设备或会话。",
+    "zh-TW": "這裡僅顯示目前瀏覽器的 TON Connect 工作階段。商城無法查看錢包應用程式內其他裝置或工作階段。",
+    "ru": "Здесь показан только сеанс TON Connect этого браузера. Другие устройства и сеансы в приложении кошелька площадке не видны.",
+    "ar": "تظهر هنا فقط جلسة TON Connect لهذا المتصفح. لا يمكن للمنصة رؤية الأجهزة أو الجلسات الأخرى في تطبيق المحفظة.",
+    "ja": "このブラウザーの TON Connect セッションのみ表示します。ウォレットアプリ内の他の端末やセッションは当サイトから確認できません。",
+    "fr": "Seule la session TON Connect de ce navigateur est affichée. La plateforme ne voit pas les autres appareils ou sessions de votre application portefeuille.",
+    "es": "Solo se muestra la sesión TON Connect de este navegador. La plataforma no puede ver otros dispositivos o sesiones de su aplicación de cartera."
+  },
+  "Payment has not been confirmed on-chain yet. Do not pay again if your wallet was debited.": {
+    "en": "Payment has not been confirmed on-chain yet. Do not pay again if your wallet was debited.",
+    "zh": "链上暂未确认付款；如果钱包已扣款，请勿重复付款。",
+    "zh-TW": "鏈上尚未確認付款；若錢包已扣款，請勿重複付款。",
+    "ru": "Платёж ещё не подтверждён в блокчейне. Не платите повторно, если средства списаны.",
+    "ar": "لم يُؤكد الدفع على السلسلة بعد. لا تدفع مرة أخرى إذا خُصم المبلغ من محفظتك.",
+    "ja": "オンチェーンで支払いを確認できていません。ウォレットから引き落とされている場合は再送金しないでください。",
+    "fr": "Le paiement n’est pas encore confirmé sur la blockchain. Ne payez pas à nouveau si votre portefeuille a été débité.",
+    "es": "El pago aún no se ha confirmado en cadena. No vuelva a pagar si se ha debitado su cartera."
+  },
+  "Payment is not confirmed. Check your wallet or contact support.": {
+    "en": "Payment is not confirmed. Check your wallet or contact support.",
+    "zh": "付款尚未确认，请检查钱包记录或联系客服。",
+    "zh-TW": "付款尚未確認，請檢查錢包記錄或聯絡客服。",
+    "ru": "Платёж не подтверждён. Проверьте кошелёк или обратитесь в поддержку.",
+    "ar": "الدفع غير مؤكد. تحقق من محفظتك أو اتصل بالدعم.",
+    "ja": "支払いは未確認です。ウォレットを確認するかサポートにお問い合わせください。",
+    "fr": "Paiement non confirmé. Vérifiez votre portefeuille ou contactez le support.",
+    "es": "Pago sin confirmar. Revise su cartera o contacte con soporte."
+  },
+  "Connect and verify a TON Mainnet wallet first.": {
+    "en": "Connect and verify a TON Mainnet wallet first.",
+    "zh": "请先连接并验证 TON 主网钱包。",
+    "zh-TW": "請先連接並驗證 TON 主網錢包。",
+    "ru": "Сначала подключите и подтвердите кошелёк основной сети TON.",
+    "ar": "اربط محفظة شبكة TON الرئيسية وتحقق منها أولاً.",
+    "ja": "先に TON メインネットウォレットを接続して確認してください。",
+    "fr": "Connectez et vérifiez d’abord un portefeuille du réseau principal TON.",
+    "es": "Conecte y verifique primero una cartera de la red principal TON."
+  },
+  "Wallet verification expired. Reconnect and verify again.": {
+    "en": "Wallet verification expired. Reconnect and verify again.",
+    "zh": "钱包验证已过期，请重新连接并验证。",
+    "zh-TW": "錢包驗證已過期，請重新連接並驗證。",
+    "ru": "Срок проверки кошелька истёк. Подключите и подтвердите его снова.",
+    "ar": "انتهت صلاحية التحقق من المحفظة. أعد الاتصال والتحقق.",
+    "ja": "ウォレット確認の有効期限が切れました。再接続して確認してください。",
+    "fr": "La vérification du portefeuille a expiré. Reconnectez-le et vérifiez-le à nouveau.",
+    "es": "La verificación de cartera ha caducado. Reconecte y verifique de nuevo."
+  },
+  "Price changed. Review the new price and confirm again.": {
+    "en": "Price changed. Review the new price and confirm again.",
+    "zh": "报价已更新，请核对新价格并重新确认。",
+    "zh-TW": "報價已更新，請核對新價格並重新確認。",
+    "ru": "Цена изменилась. Проверьте новую цену и подтвердите снова.",
+    "ar": "تغير السعر. راجع السعر الجديد وأكد مجدداً.",
+    "ja": "価格が変更されました。新しい価格を確認して再度確定してください。",
+    "fr": "Le prix a changé. Vérifiez le nouveau prix et confirmez à nouveau.",
+    "es": "El precio ha cambiado. Revise el nuevo precio y confirme de nuevo."
+  },
+  "Wallet submitted payment. Waiting for chain confirmation. Do not pay again.": {
+    "en": "Wallet submitted payment. Waiting for chain confirmation. Do not pay again.",
+    "zh": "钱包已提交付款，等待链上确认，请勿重复付款。",
+    "zh-TW": "錢包已提交付款，等待鏈上確認，請勿重複付款。",
+    "ru": "Кошелёк отправил платёж. Ожидается подтверждение в блокчейне. Не платите повторно.",
+    "ar": "أرسلت المحفظة الدفع. بانتظار تأكيد السلسلة. لا تدفع مرة أخرى.",
+    "ja": "ウォレットから支払いが送信されました。チェーン確認待ちです。再送金しないでください。",
+    "fr": "Le portefeuille a soumis le paiement. Confirmation sur la blockchain en attente. Ne payez pas à nouveau.",
+    "es": "La cartera ha enviado el pago. Esperando confirmación en cadena. No vuelva a pagar."
+  },
+  "Payment already requested; check history. Do not pay again.": {
+    "en": "Payment already requested; check history. Do not pay again.",
+    "zh": "已请求过钱包付款，请查看交易记录，勿重复付款。",
+    "zh-TW": "已請求過錢包付款，請查看交易記錄，勿重複付款。",
+    "ru": "Платёж уже запрошен. Проверьте историю. Не платите повторно.",
+    "ar": "تم طلب الدفع بالفعل. راجع السجل. لا تدفع مرة أخرى.",
+    "ja": "支払いは既に要求済みです。履歴を確認し、再送金しないでください。",
+    "fr": "Paiement déjà demandé. Consultez l’historique. Ne payez pas à nouveau.",
+    "es": "Ya se solicitó el pago. Consulte el historial. No vuelva a pagar."
+  },
+  "Order created · payment not confirmed": {
+    "en": "Order created · payment not confirmed",
+    "zh": "订单已创建 · 尚未确认付款",
+    "zh-TW": "訂單已建立 · 尚未確認付款",
+    "ru": "Заказ создан · платёж не подтверждён",
+    "ar": "تم إنشاء الطلب · الدفع غير مؤكد",
+    "ja": "注文作成済み・支払い未確認",
+    "fr": "Commande créée · paiement non confirmé",
+    "es": "Pedido creado · pago sin confirmar"
+  },
+  "Waiting for payment confirmation": {
+    "en": "Waiting for payment confirmation",
+    "zh": "等待付款确认",
+    "zh-TW": "等待付款確認",
+    "ru": "Ожидание подтверждения платежа",
+    "ar": "بانتظار تأكيد الدفع",
+    "ja": "支払い確認待ち",
+    "fr": "En attente de confirmation du paiement",
+    "es": "Esperando confirmación del pago"
+  },
+  "Ready for wallet payment": {
+    "en": "Ready for wallet payment",
+    "zh": "已准备好钱包付款",
+    "zh-TW": "已準備好錢包付款",
+    "ru": "Готово к оплате кошельком",
+    "ar": "جاهز للدفع بالمحفظة",
+    "ja": "ウォレット支払いの準備完了",
+    "fr": "Prêt pour le paiement via le portefeuille",
+    "es": "Listo para pagar con cartera"
+  },
+  "Wallet submitted. Waiting for confirmation.": {
+    "en": "Wallet submitted. Waiting for confirmation.",
+    "zh": "钱包已提交，等待链上确认。",
+    "zh-TW": "錢包已提交，等待鏈上確認。",
+    "ru": "Кошелёк отправил запрос. Ожидается подтверждение.",
+    "ar": "أرسلت المحفظة الطلب. بانتظار التأكيد.",
+    "ja": "ウォレットから送信済み。確認待ちです。",
+    "fr": "Envoi par le portefeuille effectué. Confirmation en attente.",
+    "es": "La cartera ha enviado la operación. Esperando confirmación."
+  },
+  "Check your wallet and order history before any further payment. Do not pay twice.": {
+    "en": "Check your wallet and order history before any further payment. Do not pay twice.",
+    "zh": "请检查钱包及订单历史，切勿重复付款。",
+    "zh-TW": "請檢查錢包及訂單歷史，切勿重複付款。",
+    "ru": "Проверьте кошелёк и историю заказов перед следующей оплатой. Не платите дважды.",
+    "ar": "تحقق من محفظتك وسجل الطلبات قبل أي دفع آخر. لا تدفع مرتين.",
+    "ja": "追加の支払い前にウォレットと注文履歴を確認してください。二重払いしないでください。",
+    "fr": "Vérifiez votre portefeuille et l’historique des commandes avant tout autre paiement. Ne payez pas deux fois.",
+    "es": "Revise su cartera y el historial de pedidos antes de cualquier otro pago. No pague dos veces."
+  },
+  "Receiving address QR code": {
+    "en": "Receiving address QR code",
+    "zh": "收款地址二维码",
+    "zh-TW": "收款地址 QR 碼",
+    "ru": "QR-код адреса получения",
+    "ar": "رمز QR لعنوان الاستلام",
+    "ja": "受取アドレスのQRコード",
+    "fr": "Code QR de l’adresse de réception",
+    "es": "Código QR de la dirección de recepción"
+  },
+  "Send the exact amount using only the displayed token and network. Do not pay after expiration. Keep your transaction reference.": {
+    "en": "Send the exact amount using only the displayed token and network. Do not pay after expiration. Keep your transaction reference.",
+    "zh": "请仅使用所示币种和网络支付准确金额，过期后不要付款，请保留交易凭证。",
+    "zh-TW": "請僅使用所示幣種及網路支付準確金額，過期後不要付款，請保留交易憑證。",
+    "ru": "Отправьте точную сумму только в указанном токене и сети. Не платите после истечения срока. Сохраните идентификатор транзакции.",
+    "ar": "أرسل المبلغ الدقيق بالرمز والشبكة المعروضين فقط. لا تدفع بعد انتهاء الصلاحية. احتفظ بمرجع المعاملة.",
+    "ja": "表示されたトークンとネットワークのみを使用して正確な金額を送金してください。有効期限後は送金せず、取引参照情報を保存してください。",
+    "fr": "Envoyez le montant exact uniquement avec le jeton et le réseau affichés. Ne payez pas après expiration. Conservez la référence de transaction.",
+    "es": "Envíe el importe exact solo con el token y la red mostrados. No pague tras el vencimiento. Conserve la referencia de transacción."
+  },
+  "Confirm your wallet has not been debited and no payment is pending. Never pay twice.": {
+    "en": "Confirm your wallet has not been debited and no payment is pending. Never pay twice.",
+    "zh": "请确认钱包未扣款，也没有正在处理的付款。切勿重复付款。",
+    "zh-TW": "請確認錢包未扣款且無處理中的付款。切勿重複付款。",
+    "ru": "Убедитесь, что средства не списаны и нет ожидающего платежа. Никогда не платите дважды.",
+    "ar": "تأكد من عدم الخصم من محفظتك وعدم وجود دفع معلق. لا تدفع مرتين أبداً.",
+    "ja": "ウォレットから引き落とされておらず、処理中の支払いがないことを確認してください。二重払いは絶対にしないでください。",
+    "fr": "Vérifiez que votre portefeuille n’a pas été débité et qu’aucun paiement n’est en attente. Ne payez jamais deux fois.",
+    "es": "Confirme que no se ha debitado su cartera y que no hay pagos pendientes. Nunca pague dos veces."
+  },
+  "Unable to restore wallet session. No transaction was sent.": {
+    "en": "Unable to restore wallet session. No transaction was sent.",
+    "zh": "无法恢复钱包会话，未发送交易。",
+    "zh-TW": "無法恢復錢包工作階段，未傳送交易。",
+    "ru": "Не удалось восстановить сеанс кошелька. Транзакция не отправлена.",
+    "ar": "تعذر استعادة جلسة المحفظة. لم تُرسل معاملة.",
+    "ja": "ウォレットセッションを復元できません。取引は送信されていません。",
+    "fr": "Impossible de restaurer la session du portefeuille. Aucune transaction envoyée.",
+    "es": "No se pudo restaurar la sesión de cartera. No se envió ninguna transacción."
+  },
+  "Wallet changed. No transaction was sent.": {
+    "en": "Wallet changed. No transaction was sent.",
+    "zh": "钱包已变化，未发送交易。",
+    "zh-TW": "錢包已變更，未傳送交易。",
+    "ru": "Кошелёк изменился. Транзакция не отправлена.",
+    "ar": "تغيرت المحفظة. لم تُرسل معاملة.",
+    "ja": "ウォレットが変更されました。取引は送信されていません。",
+    "fr": "Le portefeuille a changé. Aucune transaction envoyée.",
+    "es": "La cartera ha cambiado. No se envió ninguna transacción."
+  },
+  "Checking the original order. Do not pay again.": {
+    "en": "Checking the original order. Do not pay again.",
+    "zh": "正在查询原充值订单，请勿重复付款。",
+    "zh-TW": "正在查詢原充值訂單，請勿重複付款。",
+    "ru": "Проверяется исходный заказ. Не платите повторно.",
+    "ar": "جارٍ التحقق من الطلب الأصلي. لا تدفع مرة أخرى.",
+    "ja": "元の注文を確認中です。再送金しないでください。",
+    "fr": "Vérification de la commande initiale. Ne payez pas à nouveau.",
+    "es": "Comprobando el pedido original. No vuelva a pagar."
+  },
+  "Payment quote expired or wallet changed": {
+    "en": "Payment quote expired or wallet changed",
+    "zh": "付款订单已过期或钱包已变更",
+    "zh-TW": "付款報價已過期或錢包已變更",
+    "ru": "Срок котировки истёк или кошелёк изменился",
+    "ar": "انتهت صلاحية عرض الدفع أو تغيرت المحفظة",
+    "ja": "支払い見積もりの期限切れ、またはウォレットが変更されました",
+    "fr": "Devis expiré ou portefeuille modifié",
+    "es": "Cotización vencida o cartera modificada"
+  },
+  "Payment and delivery are disabled. Do not transfer funds or channel ownership.": {
+    "en": "Payment and delivery are disabled. Do not transfer funds or channel ownership.",
+    "zh": "付款和交付暂未开放，请勿转账或转移频道所有权。",
+    "zh-TW": "付款和交付尚未開放，請勿轉帳或移轉頻道所有權。",
+    "ru": "Оплата и передача отключены. Не переводите средства или права на канал.",
+    "ar": "الدفع والتسليم معطلان. لا تحول أموالاً أو ملكية القناة.",
+    "ja": "支払いと引き渡しは無効です。送金やチャンネル所有権の移転を行わないでください。",
+    "fr": "Paiement et livraison désactivés. Ne transférez ni fonds ni propriété du canal.",
+    "es": "Pago y entrega deshabilitados. No transfiera fondos ni la propiedad del canal."
+  },
+  "Confirm in wallet": {
+    "en": "Confirm in wallet",
+    "zh": "前往钱包确认",
+    "zh-TW": "前往錢包確認",
+    "ru": "Подтвердить в кошельке",
+    "ar": "التأكيد في المحفظة",
+    "ja": "ウォレットで確認",
+    "fr": "Confirmer dans le portefeuille",
+    "es": "Confirmar en la cartera"
+  },
+  "Unable to load product": {
+    "en": "Unable to load product",
+    "zh": "读取商品失败",
+    "zh-TW": "讀取商品失敗",
+    "ru": "Не удалось загрузить товар",
+    "ar": "تعذر تحميل المنتج",
+    "ja": "商品を読み込めません",
+    "fr": "Impossible de charger le produit",
+    "es": "No se pudo cargar el producto"
+  },
+  "No unique active listing": {
+    "en": "No unique active listing",
+    "zh": "暂无唯一在售商品",
+    "zh-TW": "暫無唯一在售商品",
+    "ru": "Нет однозначного активного объявления",
+    "ar": "لا يوجد عرض نشط فريد",
+    "ja": "一意の有効な出品がありません",
+    "fr": "Aucune annonce active unique",
+    "es": "No hay un anuncio activo único"
+  },
+  "Connect and verify wallet": {
+    "en": "Connect and verify wallet",
+    "zh": "连接并验证钱包",
+    "zh-TW": "連接並驗證錢包",
+    "ru": "Подключить и подтвердить кошелёк",
+    "ar": "ربط المحفظة والتحقق منها",
+    "ja": "ウォレットを接続して確認",
+    "fr": "Connecter et vérifier le portefeuille",
+    "es": "Conectar y verificar cartera"
+  },
+  "Leading": {
+    "en": "Leading",
+    "zh": "领先",
+    "zh-TW": "領先",
+    "ru": "Лидирует",
+    "ar": "متصدر",
+    "ja": "最高入札中",
+    "fr": "En tête",
+    "es": "Liderando"
+  },
+  "Outbid": {
+    "en": "Outbid",
+    "zh": "已被超价",
+    "zh-TW": "已被超價",
+    "ru": "Ставка перебита",
+    "ar": "تم تجاوز عرضك",
+    "ja": "上回られた",
+    "fr": "Surenchéri",
+    "es": "Superado"
+  },
+  "Won": {
+    "en": "Won",
+    "zh": "竞拍成功",
+    "zh-TW": "競拍成功",
+    "ru": "Победа",
+    "ar": "فاز بالمزاد",
+    "ja": "落札",
+    "fr": "Remporté",
+    "es": "Ganado"
+  },
+  "Settlement pending": {
+    "en": "Settlement pending",
+    "zh": "等待结算",
+    "zh-TW": "等待結算",
+    "ru": "Ожидает расчёта",
+    "ar": "التسوية معلقة",
+    "ja": "決済待ち",
+    "fr": "Règlement en attente",
+    "es": "Liquidación pendiente"
+  },
+  "Settlement verified": {
+    "en": "Settlement verified",
+    "zh": "结算已核验",
+    "zh-TW": "結算已核驗",
+    "ru": "Расчёт подтверждён",
+    "ar": "تم التحقق من التسوية",
+    "ja": "決済確認済み",
+    "fr": "Règlement vérifié",
+    "es": "Liquidación verificada"
+  },
+  "Needs review": {
+    "en": "Needs review",
+    "zh": "需要复核",
+    "zh-TW": "需要複核",
+    "ru": "Требуется проверка",
+    "ar": "تتطلب مراجعة",
+    "ja": "要確認",
+    "fr": "Examen requis",
+    "es": "Requiere revisión"
+  },
+  "Refund sent — verifying": {
+    "en": "Refund sent — verifying",
+    "zh": "退款已发送，等待核验",
+    "zh-TW": "退款已傳送，等待核驗",
+    "ru": "Возврат отправлен — проверяется",
+    "ar": "أُرسل الاسترداد — جارٍ التحقق",
+    "ja": "返金送信済み・確認中",
+    "fr": "Remboursement envoyé — vérification",
+    "es": "Reembolso enviado — verificando"
+  },
+  "Bidding history": {
+    "en": "Bidding history",
+    "zh": "出价记录",
+    "zh-TW": "出價記錄",
+    "ru": "История ставок",
+    "ar": "سجل المزايدات",
+    "ja": "入札履歴",
+    "fr": "Historique des enchères",
+    "es": "Historial de pujas"
+  },
+  "Newest first": {
+    "en": "Newest first",
+    "zh": "最新优先",
+    "zh-TW": "最新優先",
+    "ru": "Сначала новые",
+    "ar": "الأحدث أولاً",
+    "ja": "新しい順",
+    "fr": "Plus récents d’abord",
+    "es": "Más recientes primero"
+  },
+  "Oldest first": {
+    "en": "Oldest first",
+    "zh": "最早优先",
+    "zh-TW": "最早優先",
+    "ru": "Сначала старые",
+    "ar": "الأقدم أولاً",
+    "ja": "古い順",
+    "fr": "Plus anciens d’abord",
+    "es": "Más antiguos primero"
+  },
+  "No bids yet.": {
+    "en": "No bids yet.",
+    "zh": "暂无出价。",
+    "zh-TW": "暫無出價。",
+    "ru": "Ставок пока нет.",
+    "ar": "لا توجد مزايدات بعد.",
+    "ja": "入札はまだありません。",
+    "fr": "Aucune enchère pour le moment.",
+    "es": "Aún no hay pujas."
+  },
+  "Reserve": {
+    "en": "Reserve",
+    "zh": "预留金",
+    "zh-TW": "預留金",
+    "ru": "Резерв",
+    "ar": "المبلغ الاحتياطي",
+    "ja": "予約金",
+    "fr": "Réserve",
+    "es": "Reserva"
+  },
+  "Verified receipt": {
+    "en": "Verified receipt",
+    "zh": "到账凭证",
+    "zh-TW": "到帳憑證",
+    "ru": "Подтверждённая квитанция",
+    "ar": "إيصال موثّق",
+    "ja": "確認済み受領証",
+    "fr": "Reçu vérifié",
+    "es": "Recibo verificado"
+  },
+  "My auction drafts": {
+    "en": "My auction drafts",
+    "zh": "我的拍卖草稿",
+    "zh-TW": "我的拍賣草稿",
+    "ru": "Мои черновики аукционов",
+    "ar": "مسودات مزاداتي",
+    "ja": "マイオークション下書き",
+    "fr": "Mes brouillons d’enchères",
+    "es": "Mis borradores de subastas"
+  },
+  "No drafts yet.": {
+    "en": "No drafts yet.",
+    "zh": "暂无草稿。",
+    "zh-TW": "暫無草稿。",
+    "ru": "Черновиков пока нет.",
+    "ar": "لا توجد مسودات بعد.",
+    "ja": "下書きはまだありません。",
+    "fr": "Aucun brouillon pour le moment.",
+    "es": "Aún no hay borradores."
+  },
+  "Draft only": {
+    "en": "Draft only",
+    "zh": "仅草稿",
+    "zh-TW": "僅草稿",
+    "ru": "Только черновик",
+    "ar": "مسودة فقط",
+    "ja": "下書きのみ",
+    "fr": "Brouillon uniquement",
+    "es": "Solo borrador"
+  },
+  "Auction watchlist": {
+    "en": "Auction watchlist",
+    "zh": "关注的拍卖",
+    "zh-TW": "關注的拍賣",
+    "ru": "Отслеживаемые аукционы",
+    "ar": "قائمة المزادات المتابعة",
+    "ja": "ウォッチリスト",
+    "fr": "Enchères suivies",
+    "es": "Subastas seguidas"
+  },
+  "Enable Telegram alerts": {
+    "en": "Enable Telegram alerts",
+    "zh": "订阅 Telegram 提醒",
+    "zh-TW": "訂閱 Telegram 提醒",
+    "ru": "Включить уведомления Telegram",
+    "ar": "تفعيل تنبيهات Telegram",
+    "ja": "Telegram 通知を有効にする",
+    "fr": "Activer les alertes Telegram",
+    "es": "Activar alertas de Telegram"
+  },
+  "Disable Telegram alerts": {
+    "en": "Disable Telegram alerts",
+    "zh": "取消 Telegram 提醒",
+    "zh-TW": "取消 Telegram 提醒",
+    "ru": "Отключить уведомления Telegram",
+    "ar": "إيقاف تنبيهات Telegram",
+    "ja": "Telegram 通知を無効にする",
+    "fr": "Désactiver les alertes Telegram",
+    "es": "Desactivar alertas de Telegram"
+  },
+  "Sign in with Telegram in the header first.": {
+    "en": "Sign in with Telegram in the header first.",
+    "zh": "请先使用页顶 Telegram 登录。",
+    "zh-TW": "請先使用頁首 Telegram 登入。",
+    "ru": "Сначала войдите через Telegram вверху страницы.",
+    "ar": "سجل الدخول عبر Telegram من أعلى الصفحة أولاً.",
+    "ja": "先にページ上部から Telegram でログインしてください。",
+    "fr": "Connectez-vous d’abord avec Telegram en haut de la page.",
+    "es": "Inicie sesión primero con Telegram en la parte superior."
+  },
+  "Subscribed — delivery pending release": {
+    "en": "Subscribed — delivery pending release",
+    "zh": "已订阅，待开放发送",
+    "zh-TW": "已訂閱，待開放傳送",
+    "ru": "Подписка оформлена — отправка ещё не открыта",
+    "ar": "تم الاشتراك — الإرسال لم يُفتح بعد",
+    "ja": "購読済み・配信開始待ち",
+    "fr": "Abonné — envoi pas encore ouvert",
+    "es": "Suscrito — envío pendiente de habilitación"
+  },
+  "No watched auctions.": {
+    "en": "No watched auctions.",
+    "zh": "暂无关注拍卖。",
+    "zh-TW": "暫無關注拍賣。",
+    "ru": "Нет отслеживаемых аукционов.",
+    "ar": "لا توجد مزادات متابعة.",
+    "ja": "ウォッチ中のオークションはありません。",
+    "fr": "Aucune enchère suivie.",
+    "es": "No hay subastas seguidas."
+  },
+  "Go to My Assets": {
+    "en": "Go to My Assets",
+    "zh": "前往我的资产",
+    "zh-TW": "前往我的資產",
+    "ru": "Перейти к моим активам",
+    "ar": "الانتقال إلى أصولي",
+    "ja": "マイアセットへ",
+    "fr": "Accéder à mes actifs",
+    "es": "Ir a Mis activos"
+  },
+  "Unable to load Telegram preferences.": {
+    "en": "Unable to load Telegram preferences.",
+    "zh": "无法读取 Telegram 通知设置。",
+    "zh-TW": "無法讀取 Telegram 通知設定。",
+    "ru": "Не удалось загрузить настройки Telegram.",
+    "ar": "تعذر تحميل تفضيلات Telegram.",
+    "ja": "Telegram 通知設定を読み込めません。",
+    "fr": "Impossible de charger les préférences Telegram.",
+    "es": "No se pudieron cargar las preferencias de Telegram."
+  },
+  "Verify Telegram login and retry.": {
+    "en": "Verify Telegram login and retry.",
+    "zh": "请确认 Telegram 登录状态后重试。",
+    "zh-TW": "請確認 Telegram 登入狀態後重試。",
+    "ru": "Подтвердите вход в Telegram и повторите попытку.",
+    "ar": "تحقق من تسجيل الدخول إلى Telegram وأعد المحاولة.",
+    "ja": "Telegram ログインを確認して再試行してください。",
+    "fr": "Vérifiez la connexion Telegram et réessayez.",
+    "es": "Verifique el inicio de sesión en Telegram y reintente."
+  },
+  "Only records linked to your verified TON wallet.": {
+    "en": "Only records linked to your verified TON wallet.",
+    "zh": "仅展示已验证 TON 钱包关联的记录。",
+    "zh-TW": "僅顯示已驗證 TON 錢包關聯的記錄。",
+    "ru": "Только записи, связанные с вашим подтверждённым кошельком TON.",
+    "ar": "فقط السجلات المرتبطة بمحفظة TON الموثّقة.",
+    "ja": "確認済み TON ウォレットに関連する記録のみ表示します。",
+    "fr": "Uniquement les enregistrements liés à votre portefeuille TON vérifié.",
+    "es": "Solo registros vinculados a su cartera TON verificada."
+  },
+  "Opt in to bilingual alerts for watched auctions. Consent is tied to the current verified Telegram session. Delivery is not released yet.": {
+    "en": "Opt in to bilingual alerts for watched auctions. Consent is tied to the current verified Telegram session. Delivery is not released yet.",
+    "zh": "可订阅关注拍卖的英中双语提醒。授权仅绑定当前已验证的 Telegram 会话；通知发送尚未开放。",
+    "zh-TW": "可訂閱關注拍賣的英中雙語提醒。授權僅綁定目前已驗證的 Telegram 工作階段；通知傳送尚未開放。",
+    "ru": "Подпишитесь на двуязычные уведомления об отслеживаемых аукционах. Согласие связано с текущим подтверждённым сеансом Telegram. Отправка пока не открыта.",
+    "ar": "اشترك في تنبيهات ثنائية اللغة للمزادات المتابعة. ترتبط الموافقة بجلسة Telegram الموثّقة الحالية. لم يُفتح الإرسال بعد.",
+    "ja": "ウォッチ中のオークションの英中二言語通知を購読できます。同意は現在の確認済み Telegram セッションに紐付きます。配信はまだ開始されていません。",
+    "fr": "Abonnez-vous aux alertes bilingues des enchères suivies. Le consentement est lié à la session Telegram vérifiée actuelle. L’envoi n’est pas encore ouvert.",
+    "es": "Suscríbase a alertas bilingües de las subastas seguidas. El consentimiento se vincula a la sesión verificada actual de Telegram. El envío aún no está habilitado."
+  },
+  "Connect the intended Telegram account using the top button first.": {
+    "en": "Connect the intended Telegram account using the top button first.",
+    "zh": "请先通过顶部按钮登录指定的 Telegram 账号。",
+    "zh-TW": "請先透過頁首按鈕登入指定的 Telegram 帳號。",
+    "ru": "Сначала войдите в нужный аккаунт Telegram с помощью верхней кнопки.",
+    "ar": "اتصل بحساب Telegram المقصود أولاً باستخدام الزر العلوي.",
+    "ja": "先に上部ボタンから指定された Telegram アカウントでログインしてください。",
+    "fr": "Connectez d’abord le compte Telegram prévu via le bouton supérieur.",
+    "es": "Conecte primero la cuenta de Telegram prevista mediante el botón superior."
+  },
+  "Recipient identity verified. Tell the buyer to refresh their order.": {
+    "en": "Recipient identity verified. Tell the buyer to refresh their order.",
+    "zh": "接收者身份核验成功，请通知买家刷新订单。",
+    "zh-TW": "接收者身分核驗成功，請通知買家重新整理訂單。",
+    "ru": "Личность получателя подтверждена. Попросите покупателя обновить заказ.",
+    "ar": "تم التحقق من هوية المستلم. اطلب من المشتري تحديث الطلب.",
+    "ja": "受取人の本人確認が完了しました。購入者に注文の更新を依頼してください。",
+    "fr": "Identité du destinataire vérifiée. Demandez à l’acheteur d’actualiser sa commande.",
+    "es": "Identidad del destinatario verificada. Pida al comprador que actualice su pedido."
+  },
+  "Unable to verify. Check the account, private link and reservation expiry.": {
+    "en": "Unable to verify. Check the account, private link and reservation expiry.",
+    "zh": "无法核验，请检查登录账号、私密链接和预订有效期。",
+    "zh-TW": "無法核驗，請檢查登入帳號、私密連結及預訂有效期。",
+    "ru": "Не удалось подтвердить. Проверьте аккаунт, приватную ссылку и срок брони.",
+    "ar": "تعذر التحقق. تحقق من الحساب والرابط الخاص وانتهاء الحجز.",
+    "ja": "確認できません。アカウント、非公開リンク、予約期限を確認してください。",
+    "fr": "Vérification impossible. Vérifiez le compte, le lien privé et l’expiration de la réservation.",
+    "es": "No se pudo verificar. Revise la cuenta, el enlace privado y el vencimiento de la reserva."
+  },
+  "Verify channel recipient": {
+    "en": "Verify channel recipient",
+    "zh": "核验频道接收者",
+    "zh-TW": "核驗頻道接收者",
+    "ru": "Подтвердить получателя канала",
+    "ar": "التحقق من مستلم القناة",
+    "ja": "チャンネル受取人を確認",
+    "fr": "Vérifier le destinataire du canal",
+    "es": "Verificar destinatario del canal"
+  },
+  "Only confirm a reservation you recognize. No payment or channel transfer is required.": {
+    "en": "Only confirm a reservation you recognize. No payment or channel transfer is required.",
+    "zh": "仅确认你认识的预订，无需付款或转移频道。",
+    "zh-TW": "僅確認你認識的預訂，無須付款或移轉頻道。",
+    "ru": "Подтверждайте только знакомую бронь. Оплата или передача канала не требуются.",
+    "ar": "أكد فقط حجزاً تعرفه. لا يلزم الدفع أو نقل القناة.",
+    "ja": "心当たりのある予約のみ確定してください。支払いやチャンネルの移転は不要です。",
+    "fr": "Confirmez uniquement une réservation reconnue. Aucun paiement ni transfert du canal n’est requis.",
+    "es": "Confirme solo una reserva que reconozca. No se requiere pago ni transferencia del canal."
+  },
+  "Verify my Telegram identity": {
+    "en": "Verify my Telegram identity",
+    "zh": "核验我的 Telegram 身份",
+    "zh-TW": "核驗我的 Telegram 身分",
+    "ru": "Подтвердить мою личность Telegram",
+    "ar": "التحقق من هويتي في Telegram",
+    "ja": "Telegram の本人確認",
+    "fr": "Vérifier mon identité Telegram",
+    "es": "Verificar mi identidad de Telegram"
+  },
+  "Back to channel market": {
+    "en": "Back to channel market",
+    "zh": "返回频道市场",
+    "zh-TW": "返回頻道市場",
+    "ru": "Вернуться на рынок каналов",
+    "ar": "العودة إلى سوق القنوات",
+    "ja": "チャンネル市場に戻る",
+    "fr": "Retour au marché des canaux",
+    "es": "Volver al mercado de canales"
   }
 }

@@ -21,3 +21,36 @@ assert.ok(intervalPattern,"missing interval input validation");
 const intervalRegex=new RegExp(intervalPattern);
 for(const v of ["20","30","120"])assert.ok(intervalRegex.test(v),"normal interval rejected: "+v);
 for(const v of ["30.5","3e1","-30","abc"])assert.ok(!intervalRegex.test(v),"invalid interval syntax: "+v);
+
+// Explicit public-surface regression guard: count distinct literal t(en, zh)
+// keys not covered by either bundled pack. Legacy debt is bounded per file,
+// not silently translated by a runtime service. Dynamic keys and hard-coded
+// JSX text are outside this check and require separate visual/manual review.
+const debt={
+ "src/components/Layout.tsx":0,"src/components/ConnectTonButton.tsx":0,
+ "src/components/ConnectTelegramButton.tsx":0,"src/components/AdsDisplay.tsx":0,
+ "src/components/RouteErrorBoundary.tsx":0,"src/App.tsx":0,
+ "src/pages/HomePage.tsx":0,"src/pages/MarketplaceInfoPage.tsx":0,
+ "src/pages/InvitePage.tsx":0,"src/pages/TelegramLoginPage.tsx":0,
+ "src/pages/MyProfilePage.tsx":0,"src/pages/ActiveSessionsPage.tsx":0,
+ "src/pages/MyBidsPage.tsx":0,"src/pages/OffchainRecipientPage.tsx":0,
+ "src/pages/PremiumPage.tsx":65,"src/pages/PremiumHistoryPage.tsx":24,
+ "src/pages/AssetsPage.tsx":46,"src/pages/ProductPage.tsx":87,
+ "src/pages/PublishPage.tsx":23,"src/pages/AdsPage.tsx":52,
+ "src/pages/OffchainMarketPage.tsx":16,"src/pages/OffchainAssetsPage.tsx":30,
+ "src/pages/OffchainOrdersPage.tsx":31,"src/pages/AuctionPage.tsx":48,
+ "src/pages/FragmentCatalogPage.tsx":15
+};
+let total=0;for(const [path,max] of Object.entries(debt)){
+ const missing=new Set([...read(path).matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)/g)].map(m=>JSON.parse('"'+m[1]+'"')).filter(k=>!keys.has(k)));
+ assert.ok(missing.size<=max,path+" translation debt increased: "+[...missing].join("; "));
+ if(missing.size)console.log(path+": "+missing.size+" remaining literal keys");
+ total+=missing.size;
+}
+for(const [en,v] of Object.entries(extra)){
+ // Commands and explicit placeholders in supplemental entries must not change.
+ const protectedTokens=en.match(/(?:@[A-Za-z0-9_]+|\/[a-z][a-z0-9_]+|\{[a-z][a-z0-9_]*\})/g)||[];
+ for(const token of new Set(protectedTokens))for(const lang of langs)
+  assert.equal(v[lang].split(token).length,en.split(token).length,en+" "+lang+" "+token);
+}
+console.log("Audited "+Object.keys(debt).length+" public surfaces; "+total+" legacy literal-key gaps remain (not unique across files).");

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import type { ReactNode } from "react"
 import { LanguageContext } from "./language-context"
 import type { Language } from "./language-context"
@@ -170,14 +170,14 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
   })
 
-  function setLanguage(next: Language) {
+  const setLanguage = useCallback((next: Language) => {
     setLanguageState(next)
     try {
       localStorage.setItem("ton-marketplace-language", next)
     } catch {
       // Language selection still works for the current session.
     }
-  }
+  }, [])
 
   const [published,setPublished]=useState<{language:Language;entries:Record<string,string>}|null>(null)
   useEffect(()=>{
@@ -206,15 +206,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     return TRANSLATIONS[language]?.[english] ?? english
   }, [language,published])
 
-  useEffect(() => {
-    document.documentElement.lang =
-      language === "zh" ? "zh-CN" :
-      language === "zh-TW" ? "zh-TW" : language === "ja" ? "ja" : language === "fr" ? "fr" : language === "es" ? "es" : language
-    document.documentElement.dir = language === "ar" ? "rtl" : "ltr"
-  }, [language])
+  const value=useMemo(()=>({language,setLanguage,t}),[language,setLanguage,t])
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t }}>
+    <LanguageContext.Provider value={value}>
       {children}
     </LanguageContext.Provider>
   )

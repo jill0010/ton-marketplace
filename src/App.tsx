@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useEffect, type ReactNode } from "react"
+﻿import { lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from "react"
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
 import { THEME, TonConnectUIProvider } from "@tonconnect/ui-react"
 import { Layout } from "./components/Layout"
@@ -8,6 +8,8 @@ import { TonConnectLanguageSync } from "./components/TonConnectLanguageSync"
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary"
 import { loadRouteWithRecovery } from "./lib/route-chunk-recovery"
 import { LanguageProvider } from "./lib/language"
+import { LanguageContext, type LanguageContextValue } from "./lib/language-context"
+import { useLanguage } from "./lib/useLanguage"
 import { VerifiedTonWalletProvider } from "./hooks/useVerifiedTonWallet"
 
 // Browser-specific runtime is kept outside the pure recovery helper so Deno
@@ -67,6 +69,21 @@ function WalletRouteScope({children}:{children:ReactNode}){
   return adminEntry?<>{children}</>:<VerifiedTonWalletProvider>{children}</VerifiedTonWalletProvider>;
 }
 
+// The public preference is never overwritten by entering Admin Center.
+const ADMIN_LANGUAGE:LanguageContextValue={language:"zh",setLanguage:()=>{},t:(_english,chinese)=>chinese};
+function RouteLanguageScope({children}:{children:ReactNode}){
+ const {pathname}=useLocation(),{language}=useLanguage();
+ const admin=/^\/admin(?:\/|$)/.test(pathname),active=admin?"zh":language;
+ useLayoutEffect(()=>{
+  document.documentElement.lang=active==="zh"?"zh-CN":active;
+  document.documentElement.dir=active==="ar"?"rtl":"ltr";
+ },[active]);
+ return admin?<LanguageContext.Provider value={ADMIN_LANGUAGE}>{children}</LanguageContext.Provider>:<>{children}</>;
+}
+function RouteLoading(){
+ const {t}=useLanguage();
+ return <div role="status" className="flex min-h-svh items-center justify-center bg-[#0b0d12] px-4 text-sm text-zinc-400">{t("Loading page…","正在加载页面……")}</div>;
+}
 export default function App() {
   return (
     <LanguageProvider>
@@ -75,15 +92,12 @@ export default function App() {
         language="en"
         uiPreferences={{theme: THEME.DARK, isCompact: true}}
       >
-        <TonConnectLanguageSync />
         <BrowserRouter>
+          <RouteLanguageScope>
+          <TonConnectLanguageSync />
           <WalletRouteScope>
           <Suspense
-            fallback={
-              <div className="flex min-h-svh items-center justify-center bg-[#0b0d12] px-4 text-sm text-zinc-400">
-                Loading page…
-              </div>
-            }
+            fallback={<RouteLoading/>}
           >
             <Routes>
               <Route path="/admin" element={<Navigate to="/admin/tasks" replace />} />
@@ -137,6 +151,7 @@ export default function App() {
             </Routes>
           </Suspense>
           </WalletRouteScope>
+          </RouteLanguageScope>
         </BrowserRouter>
       </TonConnectUIProvider>
     </LanguageProvider>

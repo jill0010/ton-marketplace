@@ -1,5 +1,6 @@
 import {useEffect,useState} from "react"
 import {supabase} from "./supabase"
+import {retainUnchangedPublicLayout} from "./language-pack-stability"
 export const HEADER_IDS=["channels","premium","ads"] as const
 export const FOOTER_IDS=["auctions","about","terms","privacy","support"] as const
 export type LayoutConfig={density:"compact"|"standard"|"relaxed";header:typeof HEADER_IDS[number][];footer:typeof FOOTER_IDS[number][];brand_line:boolean}
@@ -27,7 +28,7 @@ export function usePublishedLayout(){
   let active=true,pending=false
   async function refresh(){
    if(pending)return;pending=true
-   try{const {data,error}=await supabase.rpc("v4_public_layout");if(active&&!error&&validLayout(data?.config))setConfig(data.config)}catch{/* bundled fallback */}finally{pending=false}
+   try{const {data,error}=await supabase.rpc("v4_public_layout");if(active&&!error&&validLayout(data?.config)){const next=data.config as LayoutConfig;setConfig(previous=>retainUnchangedPublicLayout(previous,next))}}catch{/* bundled fallback */}finally{pending=false}
   }
   void refresh();const id=window.setInterval(()=>{if(!document.hidden)void refresh()},60000)
   return()=>{active=false;window.clearInterval(id)}

@@ -157,16 +157,16 @@ export function ConnectTelegramButton(){
  }
  if(!identity)return <div className="relative" ref={root}>
   <button type="button" aria-busy={busy} aria-disabled={busy} className={telegramConnect} onClick={connect} translate="no"><TelegramConnectIcon/><span>Connect Telegram</span></button>
-  {!busy&&error&&<div className="absolute right-0 z-50 mt-2 w-64 space-y-2 rounded-lg border border-white/10 bg-[#2d3948] p-3 text-sm" role="status">
+  {!busy&&error&&<div className="absolute end-0 z-50 mt-2 w-64 max-w-[calc(100vw-2rem)] space-y-2 rounded-lg border border-white/10 bg-[#2d3948] p-3 text-sm" role="status">
    <p className="text-amber-200">{error}</p><Link to="/telegram-login" className="text-sky-300">{t("Open login page","打开备用登录页面")}</Link>
   </div>}
  </div>;
  const label=identity.display_name?.trim()||(identity.username?"@"+identity.username:"Telegram");
  return <div className="relative" ref={root}>
   <button type="button" className={telegramConnect+" telegram-account-trigger"} aria-expanded={open} aria-controls="telegram-account-menu" onClick={()=>{setError("");setOpen(v=>!v)}}>
-   <TelegramAvatar key={identity.telegram_id} identity={identity}/><span className="telegram-account-label" title={label} translate="no">{label}</span><svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 fill-none stroke-current transition-transform ${open?"rotate-180":""}`} aria-hidden="true" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 7 6 6 6-6"/></svg>
+   <TelegramAvatar key={identity.telegram_id} identity={identity}/><bdi className="telegram-account-label" title={label} translate="no">{label}</bdi><svg viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 fill-none stroke-current transition-transform ${open?"rotate-180":""}`} aria-hidden="true" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 7 6 6 6-6"/></svg>
   </button>
-  {open&&<div id="telegram-account-menu" className="absolute right-0 z-50 mt-2 w-56 rounded-lg border border-white/10 bg-[#2d3948] p-1.5 shadow-xl">
+  {open&&<div id="telegram-account-menu" className="absolute end-0 z-50 mt-2 w-56 max-w-[calc(100vw-2rem)] rounded-lg border border-white/10 bg-[#2d3948] p-1.5 shadow-xl">
    <Link to="/offchain" onClick={()=>setOpen(false)} className="block rounded px-3 py-3 text-sm text-white hover:bg-white/10">{t("Off-chain Assets","未上链资产")}</Link>
    <Link to="/telegram-login" onClick={()=>setOpen(false)} className="block rounded px-3 py-3 text-sm text-white hover:bg-white/10">{t("Telegram profile","Telegram 个人资料")}</Link>
    <button type="button" disabled={busy} onClick={()=>void logout()} className="w-full rounded px-3 py-3 text-left text-sm text-white hover:bg-white/10 disabled:opacity-60">{t("Log out of Telegram","退出 Telegram 登录")}</button>

@@ -154,7 +154,7 @@ export function ConnectTonButton() {
           <path d="M12 5.2v15.1" />
         </svg>
         {walletAddress ? (
-          <span className="max-w-[180px] truncate whitespace-nowrap text-[15px] font-semibold tracking-[-0.02em]">{walletLabel}</span>
+          <bdi dir="ltr" className="max-w-[180px] truncate whitespace-nowrap text-[15px] font-semibold tracking-[-0.02em]">{walletLabel}</bdi>
         ) : (
           <span translate="no">Connect TON</span>
         )}
@@ -164,7 +164,7 @@ export function ConnectTonButton() {
       </button>
 
       {walletAddress && menuOpen && (
-        <div role="menu" aria-label={t("Wallet navigation", "钱包导航")} className="absolute right-0 z-50 mt-2 w-[256px] overflow-hidden rounded-xl border border-white/10 bg-[#2d3948] py-1.5 shadow-2xl">
+        <div role="menu" aria-label={t("Wallet navigation", "钱包导航")} className="absolute end-0 z-50 mt-2 w-[256px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-white/10 bg-[#2d3948] py-1.5 shadow-2xl">
           {MENU_ITEMS.map((item) => (
             <button
               key={item.icon}
@@ -172,11 +172,11 @@ export function ConnectTonButton() {
               role="menuitem"
               onClick={(event) => { event.stopPropagation(); void handleMenuItem(item) }}
               disabled={loggingOut}
-              className={`flex min-h-[54px] w-full items-center gap-5 px-4 text-left text-[15px] font-medium text-white transition-colors hover:bg-white/[0.07] focus-visible:bg-white/[0.08] focus-visible:outline-none disabled:opacity-60 ${item.action === "logout" ? "mt-1 border-t border-white/[0.06]" : ""}`}
+              className={`flex min-h-[54px] w-full items-center gap-5 px-4 text-start text-[15px] font-medium text-white transition-colors hover:bg-white/[0.07] focus-visible:bg-white/[0.08] focus-visible:outline-none disabled:opacity-60 ${item.action === "logout" ? "mt-1 border-t border-white/[0.06]" : ""}`}
             >
               <MenuIcon name={item.icon} />
               <span>{item.action === "logout" ? t("Disconnect TON", "退出 TON 钱包") : t(item.label, item.icon === "profile" ? "我的个人资料" : item.icon === "assets" ? "我的资产" : item.icon === "bids" ? "我的出价" : item.icon === "numbers" ? "我的号码" : "活跃会话")}</span>
-              {item.action === "logout" && loggingOut && <span className="ml-auto text-xs text-zinc-300">{t("…", "…")}</span>}
+              {item.action === "logout" && loggingOut && <span className="ms-auto text-xs text-zinc-300">{t("…", "…")}</span>}
             </button>
           ))}
         </div>
