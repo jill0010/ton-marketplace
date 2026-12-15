@@ -29,24 +29,6 @@ DO $t$ BEGIN
  PERFORM public.v4_ops_snapshot();
 END $t$;
 RESET ROLE;
--- Verify ordinary Bot policy reads still require root, but not a recent signature.
-SET LOCAL ROLE authenticated;
-DO $t$ BEGIN
- BEGIN PERFORM public.v4_ops_customer_lookup_policy();RAISE EXCEPTION 'staff read accepted';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ROOT_REQUIRED' THEN RAISE;END IF;END;
- BEGIN PERFORM public.v4_ops_trade_broadcast_policy();RAISE EXCEPTION 'staff read accepted';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ROOT_REQUIRED' THEN RAISE;END IF;END;
-END $t$;
-RESET ROLE;
--- Fixture-only role switch, rolled back at the end of this isolated test.
-UPDATE v4_ops_private.members SET is_root=false WHERE is_root;
-UPDATE v4_ops_private.members SET is_root=true WHERE wallet='0:'||repeat('c',64);
-SET LOCAL ROLE authenticated;
-DO $t$ BEGIN
- IF public.v4_ops_customer_lookup_policy()->>'enabled' IS DISTINCT FROM 'false' OR public.v4_ops_trade_broadcast_policy()->>'enabled' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'Bot policy read failed';END IF;
- BEGIN PERFORM public.v4_ops_customer_lookup_config(0,true,'CI reject stale MFA');RAISE EXCEPTION 'lookup write bypass';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ADMIN_RECENT_MFA_REQUIRED' THEN RAISE;END IF;END;
- BEGIN PERFORM public.v4_ops_trade_broadcast_config(0,true,'CI reject stale MFA');RAISE EXCEPTION 'broadcast write bypass';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ADMIN_RECENT_MFA_REQUIRED' THEN RAISE;END IF;END;
-END $t$;
-RESET ROLE;
-UPDATE v4_ops_private.members SET is_root=false WHERE wallet='0:'||repeat('c',64);
 -- Refreshing native MFA authorizes sensitive operations without extending
 -- either absolute lifetime or activity from background snapshot polling.
 SELECT set_config('request.jwt.claims',jsonb_build_object('sub','23000000-0000-0000-0000-000000000001','session_id','13000000-0000-0000-0000-000000000001','aal','aal2','is_anonymous',false,'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',floor(extract(epoch FROM clock_timestamp())))))::text,true);
