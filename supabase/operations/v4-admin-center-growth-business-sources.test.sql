@@ -1,13 +1,15 @@
 BEGIN;
 -- Disposable isolated fixtures: never insert these into production.
 CREATE TABLE public.products(id uuid PRIMARY KEY,price numeric,status text,chain_status text,delivery_mode text,listing_kind text,currency text,nft_item_address text,seller_wallet_raw text,product_metadata jsonb,marketplace_contract_address text,marketplace_product_id numeric,marketplace_query_id numeric,escrow_id numeric,created_at timestamptz,chain_verified_at timestamptz);
-CREATE TABLE public.marketplace_v3_mainnet_orders(id uuid PRIMARY KEY,network_global_id integer,buyer_wallet_raw text,seller_wallet_raw text,nft_item_raw text,price_nano numeric);
+-- Reuse the order fixture installed by the earlier Admin Center source tests.
+-- These extra columns exist in production; ALTER is rolled back with this test.
+ALTER TABLE public.marketplace_v3_mainnet_orders ADD COLUMN buyer_wallet_raw text,ADD COLUMN seller_wallet_raw text,ADD COLUMN nft_item_raw text,ADD COLUMN price_nano numeric;
 CREATE TABLE public.v4_trade_order_ledger(source_order_id text,listing_ref text,source text,network_global_id integer,accounting_state text,currency text,verified_sale_nano numeric,evidence_observed_at timestamptz);
 ALTER TABLE public.ads_charges ADD COLUMN campaign_id uuid,ADD COLUMN kind text,ADD COLUMN amount_nano bigint,ADD COLUMN paid_nano bigint,ADD COLUMN coupon_nano bigint,ADD COLUMN created_at timestamptz;
 ALTER TABLE public.ads_campaigns ADD COLUMN IF NOT EXISTS wallet_raw text;
 CREATE TABLE public.ads_view_receipts(id uuid PRIMARY KEY,campaign_id uuid,issued_at timestamptz,visible_at timestamptz,clicked_at timestamptz,rejected_at timestamptz,viewer_wallet text);
 INSERT INTO public.products VALUES('91000000-0000-0000-0000-000000000001',2,'listed','escrowed','escrow','fixed_price','TON','0:'||repeat('a',64),'0:'||repeat('b',64),'{"v3_mainnet_product_id":"5","v3_mainnet_marketplace_address":"EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg"}','0:6de97f05e5fe954504066d512295ccc35db0edb91c6ab2d3f0bdd898791b14a5',5,6,7,now()-interval '2 hours',now()-interval '2 hours');
-INSERT INTO public.marketplace_v3_mainnet_orders VALUES('91000000-0000-0000-0000-000000000002',-239,'0:'||repeat('c',64),'0:'||repeat('b',64),'0:'||repeat('a',64),2000000000);
+INSERT INTO public.marketplace_v3_mainnet_orders(id,network_global_id,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,price_nano) VALUES('91000000-0000-0000-0000-000000000002',-239,'0:'||repeat('c',64),'0:'||repeat('b',64),'0:'||repeat('a',64),2000000000);
 INSERT INTO public.v4_trade_order_ledger VALUES('91000000-0000-0000-0000-000000000002','91000000-0000-0000-0000-000000000001','fixed',-239,'verified_mainnet_sale','GRAM',2000000000,now()-interval '1 hour');
 DO $test$ DECLARE l uuid:='91000000-0000-0000-0000-000000000001';s uuid:='91000000-0000-0000-0000-000000000002'; BEGIN
  IF NOT EXISTS(SELECT 1 FROM v4_ops_private.growth_source('first_listing',l)) THEN RAISE EXCEPTION 'valid listing rejected';END IF;
@@ -20,7 +22,7 @@ DO $test$ DECLARE l uuid:='91000000-0000-0000-0000-000000000001';s uuid:='910000
  UPDATE public.v4_trade_order_ledger SET accounting_state='unverified_or_incomplete';
  IF EXISTS(SELECT 1 FROM v4_ops_private.growth_source('first_settled_sale',s)) THEN RAISE EXCEPTION 'unsettled sale accepted';END IF;
  UPDATE public.v4_trade_order_ledger SET accounting_state='verified_mainnet_sale';
- UPDATE public.marketplace_v3_mainnet_orders SET buyer_wallet_raw=seller_wallet_raw;
+ UPDATE public.marketplace_v3_mainnet_orders SET buyer_wallet_raw=seller_wallet_raw WHERE id=s;
  IF EXISTS(SELECT 1 FROM v4_ops_private.growth_source('first_settled_sale',s)) THEN RAISE EXCEPTION 'self-sale accepted';END IF;
  IF has_function_privilege('authenticated','v4_ops_private.growth_discover_legacy(uuid,bigint,integer,text,uuid)','EXECUTE') THEN RAISE EXCEPTION 'legacy discovery exposed';END IF;
 END $test$;
