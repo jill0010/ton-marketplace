@@ -255,3 +255,9 @@ Starting source contained 44 published/editable navigation keys and 198 bundled 
 
 ### Phase-2 static business language continuation (2026-12-16)
 38a288b Frontend Build and NFT auction isolated candidate both succeeded (operator and Actions confirmed). This candidate adds 97 static eight-language entries for all remaining direct literal t(en,zh) calls in Premium purchase, Premium history and NFT publication. Payment amounts, timing bounds, actual network and duplicate-payment warnings retained; no change to order state, wallet signing, RPCs, custody gates, or fees. Gift recipient displayed with directional isolation. Strict literal-coverage budget zero for these three pages. Static check is not browser or native-speaker review; other transaction routes and dynamic copy remain pending. No database, runtime service or contract changes.
+
+### 2026-12-16 — Ads / off-chain channels / auctions public copy
+
+- Added 171 distinct bundled eight-language literal business messages across Ads, off-chain market/assets/orders and auctions. Existing checkout, escrow, settlement and wallet authorization logic is unchanged.
+- Static literal-key regression budgets for these five pages are now zero; remaining asset/detail/third-party catalogue debt is tracked separately by the existing guard. Dynamic statuses and visual browser checks are not certified by this literal-key scan.
+- Admin Chinese isolation and existing RTL/mobile regression guards are retained; no production database change is required for the bundled additions.
