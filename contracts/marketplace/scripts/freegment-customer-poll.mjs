@@ -285,6 +285,16 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    }catch{}
    continue;
   }
+  const support=m.text.trim().match(/^\/support(?:@FgmtBot)?(?: (trade|premium|ads|account|other))?$/i),ticket=/^\/ticket(?:@FgmtBot)?$/i.test(m.text.trim());
+  if(env.V4_OPS_CUSTOMER_SUPPORT_ENABLED==="true"&&(support||ticket)){
+   let msg="Support / 客服\nChoose a category / 请选择类别：\n/support trade — 交易\n/support premium — 会员\n/support ads — 广告\n/support account — 账户\n/support other — 其他\n/ticket — 查看最新工单\nNever send seed phrases or payment credentials. / 请勿发送助记词或支付凭证。";
+   try{if(ticket||support?.[1]){const v=await rpc("v4_ops_support_bot",{p_id:id,p_category:support?.[1]?.toLowerCase()??null});
+    if(v?.state==="rate_limited")msg="Support limit reached. Try later. / 工单额度已用完，请稍后再试。";
+    else if(v&&typeof v.id==="string"&&["open","claimed","reviewed"].includes(v.state)){const labels={open:"Awaiting staff / 等待处理",claimed:"In progress / 处理中",reviewed:"Reviewed / 已审核"};msg="Ticket / 工单: "+v.id+"\n"+labels[v.state]+(typeof v.response==="string"?"\n"+v.response:"")+"\n/ticket — Check status / 查看进度";}
+    else if(ticket)msg="No ticket found. / 暂无工单。 /support";
+   }}catch{msg="Support temporarily unavailable. / 客服暂不可用，请稍后再试。";}
+   handled++;try{const r=await tg("sendMessage",{chat_id:id,text:msg,link_preview_options:{is_disabled:true}});if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id))sent++}catch{}continue;
+  }
   const ctx=await lookupContext(id);
   if(!ctx){
    if(env.V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED!=="true")continue;

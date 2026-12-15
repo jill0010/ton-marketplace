@@ -14,6 +14,7 @@ const fixture=(options={})=>{
   if(method==="getUpdates")return options.conflict?{status:409,json:async()=>({ok:false})}:api(options.updates??[update("/start")]);
   if(method==="v4_ops_customer_lookup_context")return rpc(options.customerId===body.p_id?{welcome_en:"Welcome to Freegment",welcome_zh:"欢迎使用 Freegment",lookup_access:"customer"}:null);
   if(method==="v4_ops_customer_poll_context")return rpc((body.p_id==="10001"||options.pilotIds?.includes(body.p_id))?{welcome_en:"Welcome to Freegment",welcome_zh:"欢迎使用 Freegment"}:null);
+  if(method==="v4_ops_support_bot")return rpc(options.supportTicket??null);
   if(method==="v4_growth_bot_consent")return rpc(body.p_enabled);
   if(method==="v4_growth_bot_my_rewards")return rpc(options.rewardSnapshot??null);
   if(method==="sendMessage"){assert.ok(saved.some(s=>s.offset>=124));return api({message_id:42})}
@@ -173,4 +174,13 @@ test("verified customer lookup is opt-in and cannot use historical fallback when
  assert.equal((await f.store.load()).sessions["10002"].lookup,true);
  const g=fixture({updates:[a],customerId:"10002"});
  assert.equal((await runCustomerPoll(env,g.fetcher,g.store,clock)).sent,0);
+});
+
+test("support command creates only a private sender scoped ticket and does not grant lookup",async()=>{
+ const active={...env,V4_OPS_CUSTOMER_SUPPORT_ENABLED:"true"};
+ const f=fixture({updates:[update("/support trade",10002)],supportTicket:{id:"ticket-fixture",state:"open"}});
+ assert.equal((await runCustomerPoll(active,f.fetcher,f.store,clock)).sent,1);
+ assert.deepEqual(f.calls.find(x=>x.method==="v4_ops_support_bot").body,{p_id:"10002",p_category:"trade"});
+ assert.ok(!f.calls.some(x=>x.method==="v4_ops_customer_poll_context"));
+ const u=update("/support trade",10002);u.message.chat.type="group";const g=fixture({updates:[u]});assert.equal((await runCustomerPoll(active,g.fetcher,g.store,clock)).sent,0);
 });

@@ -73,6 +73,7 @@ export async function runCustomerDispatch(env=process.env,fetcher=fetch){
  if(me.status!==200||me.data?.ok!==true||bot?.is_bot!==true||bot.username?.toLowerCase()!=="fgmtbot"||!Number.isSafeInteger(bot.id))return {customer_dispatch:true,healthy:false,sent:false};
  let webhook="unknown";
  try{const w=await telegram("getWebhookInfo");if(w.status===200&&w.data?.ok===true&&typeof w.data.result?.url==="string")webhook=w.data.result.url?"configured":"none"}catch{}
+ if(env.V4_OPS_TRADE_BROADCAST_ENABLED==="true")await rpc("v4_ops_trade_broadcast_tick");
  const row=await rpc("v4_ops_customer_bot_claim");if(!row)return {customer_dispatch:true,healthy:true,webhook,sent:false};
  let result="uncertain",message=null;
  try{
@@ -82,7 +83,7 @@ export async function runCustomerDispatch(env=process.env,fetcher=fetch){
    const m=await telegram("getChatMember",{chat_id:row.chat_id,user_id:bot.id}),v=m.data?.result;
    eligible=m.status===200&&m.data?.ok===true&&v?.user?.id===bot.id&&(v.status==="creator"||(v.status==="administrator"&&v.can_post_messages===true));
   }
-  if(!eligible||await rpc("v4_ops_customer_bot_authorize",{p_id:row.id,p_lease:row.lease})!==true)result="failed";
+  if(!eligible||(row.kind==="official_announcement"&&await rpc("v4_ops_trade_broadcast_authorize",{p_id:row.id,p_runtime:env.V4_OPS_TRADE_BROADCAST_ENABLED==="true"})!==true)||await rpc("v4_ops_customer_bot_authorize",{p_id:row.id,p_lease:row.lease})!==true)result="failed";
   else{
    const res=await telegram("sendMessage",payload);
    if(res.status===200&&res.data?.ok===true&&Number.isSafeInteger(res.data.result?.message_id)&&res.data.result.message_id>0){result="sent";message=String(res.data.result.message_id)}
