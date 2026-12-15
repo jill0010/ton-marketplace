@@ -528,7 +528,9 @@ jobs:
         run: deno check --config supabase/functions/deno.json supabase/functions/admin-confirm-usdt-payment/index.ts supabase/functions/admin-complete-manual-product-delivery/index.ts supabase/functions/admin-nft-auctions-read/index.ts supabase/functions/admin-resolve-nft/index.ts supabase/functions/telegram-nft-index-sync/index.ts supabase/functions/getgems-catalog-sync/index.ts
 
       - name: Verify administrator wallet session admission routing
-        run: deno test scripts/ads-cpc-feedback.test.ts scripts/ads-localization.test.ts scripts/ads-guest.test.ts scripts/ads-scheduler.test.ts scripts/admin-wallet-admission.test.ts scripts/admin-support-tasks.test.ts scripts/route-chunk-recovery.test.ts scripts/language-pack-stability.test.ts scripts/username-listing-link.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts scripts/marketplace-wallet-login.test.ts scripts/public-catalog.test.ts
+        run: |
+          deno test scripts/growth-workbook.test.ts
+          deno test scripts/ads-cpc-feedback.test.ts scripts/ads-localization.test.ts scripts/ads-guest.test.ts scripts/ads-scheduler.test.ts scripts/admin-wallet-admission.test.ts scripts/admin-support-tasks.test.ts scripts/route-chunk-recovery.test.ts scripts/language-pack-stability.test.ts scripts/username-listing-link.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts scripts/marketplace-wallet-login.test.ts scripts/public-catalog.test.ts
 
       - name: Verify supplemental public UI translations and mobile mount
         run: node scripts/check-public-ui-copy.mjs
