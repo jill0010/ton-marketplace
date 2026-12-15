@@ -13,3 +13,11 @@ const home=read("src/pages/HomePage.tsx"),layout=read("src/components/Layout.tsx
 assert.ok(!home.includes('<AdSlot placement="mobile"'));assert.equal((display.match(/<AdSlot placement="mobile"\/>/g)||[]).length,1);assert.equal((layout.match(/<MobileAdBanner\/>/g)||[]).length,1);assert.ok(brand.includes('dir="ltr"')&&brand.includes('textAnchor="start"'));assert.ok(!/Impression confirmed|Confirming impression|Not eligible for billing|Confirming click/.test(display));
 assert.ok(display.includes('cpc-view-visible')&&display.includes('guest-view-visible')&&display.includes('cpc-click')&&display.includes('guest-click'));
 console.log("Verified "+Object.keys(extra).length+" supplemental UI entries, screenshot coverage, single mobile mount, RTL brand and hidden technical labels. This is not exhaustive translation coverage.");
+
+// Assert the actual admin input validation accepts ordinary decimal integer seconds.
+const admin=read("src/pages/AdsAdminPage.tsx");
+const intervalPattern=admin.match(/interval&&\(!\/([^/]+)\/\.test\(interval\)/)?.[1];
+assert.ok(intervalPattern,"missing interval input validation");
+const intervalRegex=new RegExp(intervalPattern);
+for(const v of ["20","30","120"])assert.ok(intervalRegex.test(v),"normal interval rejected: "+v);
+for(const v of ["30.5","3e1","-30","abc"])assert.ok(!intervalRegex.test(v),"invalid interval syntax: "+v);
