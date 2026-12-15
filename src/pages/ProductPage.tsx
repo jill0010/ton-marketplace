@@ -92,6 +92,9 @@ function AnchorPurchaseConfirmation({total,t,onCancel,onConfirm}:{total:string;t
 }
 export function ProductPage() {
   const { language, t } = useLanguage()
+  // Translation refreshes must not restart the product data request.
+  const productTranslation = useRef(t)
+  productTranslation.current = t
   const [tonConnectUI] = useTonConnectUI()
   const walletAddress = useTonAddress()
   const { isWalletVerified, connectAndVerifyWallet } = useVerifiedTonWallet()
@@ -177,6 +180,7 @@ export function ProductPage() {
     async function loadProduct() {
       setLoading(true)
       setError("")
+      setProduct(null)
 
       try {
         if (!id) {
@@ -194,7 +198,7 @@ export function ProductPage() {
           setError(
             err instanceof Error
               ? err.message
-              : t("Failed to load product details.", "读取商品详情失败，请稍后重试。")
+              : productTranslation.current("Failed to load product details.", "读取商品详情失败，请稍后重试。")
           )
         }
       } finally {
@@ -209,7 +213,7 @@ export function ProductPage() {
     return () => {
       cancelled = true
     }
-  }, [id, t])
+  }, [id])
 
   // S06: never carry a read-only Testnet preflight or order observation
   // across products or connected-wallet changes. A prior observation is
@@ -1687,7 +1691,7 @@ export function ProductPage() {
     }
   }
 
-  if (loading) {
+  if (loading || (product !== null && product.id !== id)) {
     return (
       <div className="rounded-3xl border border-white/10 p-6 text-sm text-zinc-400">
         {t("Loading product details…", "正在加载商品详情…")}

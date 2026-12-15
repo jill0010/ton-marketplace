@@ -5,6 +5,7 @@ import type { Language } from "./language-context"
 import pack from "./public-language-pack.json"
 import extra from "./public-ui-copy.json"
 import {supabase} from "./supabase"
+import { retainUnchangedLanguagePack } from "./language-pack-stability"
 const publicPack:Record<string,Record<Language,string>>=pack
 const uiCopy:Record<string,Record<Language,string>>=extra
 const keyByEnglish=new Map(Object.entries(publicPack).map(([key,values])=>[values.en,key]))
@@ -190,7 +191,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         for(const [key,values] of Object.entries(publicPack)){
           const value=data.entries[key];if(validLabel(values.en,value)&&(language!=="en"||value===values.en))entries[key]=value
         }
-        if(Object.keys(entries).length===Object.keys(publicPack).length)setPublished({language,entries})
+        if(Object.keys(entries).length===Object.keys(publicPack).length)setPublished(previous=>retainUnchangedLanguagePack(previous,{language,entries}))
       }catch{/* Static language pack remains available. */}finally{loading=false}
     }
     void refresh();const timer=window.setInterval(()=>{if(!document.hidden)void refresh()},60000)
