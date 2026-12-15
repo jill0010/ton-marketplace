@@ -14,6 +14,7 @@ function savePending(p:{payload:string;at:number;walletOnly?:boolean}|null){try{
 export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFinish}:{onSuccess?:(admission:AdminWalletAdmission)=>void;buttonRef?:Ref<HTMLButtonElement>;compact?:boolean;onBegin?:()=>void;onFinish?:()=>void}){
  const [ton]=useTonConnectUI(),[stage,setStage]=useState<"idle"|"scan"|"code"|"verify">("idle"),[code,setCode]=useState(""),[error,setError]=useState("");
  const wallet=useTonWallet();
+ const [invitation,setInvitation]=useState("");const activation=useRef("");
  const [verifySeconds,setVerifySeconds]=useState(0),[verifyStep,setVerifyStep]=useState("");
  useEffect(()=>{if(stage!=="verify")return;const started=Date.now();setVerifySeconds(0);const timer=window.setInterval(()=>setVerifySeconds(Math.floor((Date.now()-started)/1000)),1000);return()=>window.clearInterval(timer)},[stage]);
  const [installed,setInstalled]=useState<{appName:string;name:string}[]>([]);
@@ -21,7 +22,7 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
  const pending=useRef<string|null>(null),pendingAt=useRef(0),proof=useRef<ProofInput|null>(null),active=useRef(true),busy=useRef(false),generation=useRef(0),owned=useRef(false),walletOnly=useRef(false),verifying=useRef(false);
  const finishRef=useRef(onFinish);finishRef.current=onFinish;
  function release(){if(owned.current){owned.current=false;finishRef.current?.()}}
- function reset(){++generation.current;pending.current=null;pendingAt.current=0;savePending(null);proof.current=null;busy.current=false;verifying.current=false;setStage("idle");setCode("");ton.setConnectRequestParameters(null);release()}
+ function reset(){++generation.current;activation.current="";pending.current=null;pendingAt.current=0;savePending(null);proof.current=null;busy.current=false;verifying.current=false;setStage("idle");setCode("");ton.setConnectRequestParameters(null);release()}
  useEffect(()=>{
   active.current=true;
   void ton.getWallets().then(list=>{if(active.current)setInstalled(list.filter(w=>"injected" in w&&w.injected===true).map(w=>({appName:w.appName,name:w.name})))}).catch(()=>{});
@@ -61,6 +62,9 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
  },[ton]);
  async function scan(preferred=walletChoice){
   if(busy.current)return;
+  const invite=compact?"":invitation.trim();
+  if(invite&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(invite)){setError("请输入根管理员生成的有效一次性邀请编号。");return;}
+  activation.current=invite;
   busy.current=true;owned.current=true;onBegin?.();const g=++generation.current;
   setError("");setCode("");proof.current=null;pending.current=null;pendingAt.current=0;savePending(null);setElapsed(0);setDiagnostic("正在申请新的登录挑战");setStage("scan");
   try{
@@ -76,7 +80,10 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
    const [r]=await Promise.all([challenge,ton.connected?ton.disconnect():Promise.resolve()]);
    if(r.error||r.data?.success!==true||! /^[a-f0-9]{64}$/.test(r.data?.payload??""))throw Error("钱包免密码入口暂不可用，请使用邮箱恢复入口。");
    if(!active.current||g!==generation.current)return;
-   pending.current=r.data.payload;pendingAt.current=Date.now();walletOnly.current=r.data.wallet_only===true;savePending({payload:r.data.payload,at:pendingAt.current,walletOnly:walletOnly.current});
+   pending.current=r.data.payload;pendingAt.current=Date.now();walletOnly.current=r.data.wallet_only===true;
+   if(activation.current&&!walletOnly.current)throw Error("当前尚未开放员工纯钱包激活。");
+   // Do not persist invitation or activation challenge in browser storage.
+   if(!activation.current)savePending({payload:r.data.payload,at:pendingAt.current,walletOnly:walletOnly.current});
    ton.setConnectionNetwork("-239");
    ton.setConnectRequestParameters({state:"ready",value:{tonProof:r.data.payload}});
    setDiagnostic("挑战已生成，尚未收到钱包连接回执");
@@ -91,13 +98,14 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
   try{
    savePending(null);
    const started=performance.now();
-   const r=await anonymousSupabase.functions.invoke("v4-ops-wallet-login",{body:onlyWallet?p:{...p,code:otp}});
+   const invite=activation.current;
+   const r=await anonymousSupabase.functions.invoke("v4-ops-wallet-login",{body:onlyWallet?(invite?{...p,invitation:invite}:p):{...p,code:otp}});
    if(!active.current||g!==generation.current)return;
    if(r.error){
     let body:unknown=null;
     const context=(r.error as {context?:unknown}).context;
     if(context instanceof Response&&context.status===422){try{body=await context.clone().json()}catch{/* fixed generic fallback */}}
-    throw Error(onlyWallet?"钱包身份验证未完成，请重新连接。":adminWalletLoginError(body));
+    throw Error(invite?"员工首次激活未完成。请确认邀请仍有效、对应当前钱包，30秒后重新扫码。":onlyWallet?"钱包登录未完成。如为首次员工登录，请前往员工激活入口，输入管理员邀请后重新扫码。":adminWalletLoginError(body));
    }
    if(r.data?.success!==true||(r.data.wallet_only===true)!==onlyWallet||r.data.address!==p.address||typeof r.data.access_token!=="string"||typeof r.data.refresh_token!=="string"||ton.wallet?.account.address!==p.address||ton.wallet?.account.chain!=="-239")throw Error(adminWalletLoginError(null));
    const proofMs=Math.round(performance.now()-started);
@@ -127,13 +135,14 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
  if(compact)return <div className="relative shrink-0"><button ref={buttonRef} type="button" disabled={stage!=="idle"} onClick={()=>void scan("")} className={tonConnect}><svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 5.2h17L12 20.3 3.5 5.2ZM12 5.2v15.1"/></svg><span translate="no">Connect TON</span></button>{(stage!=="idle"||error)&&<section className="absolute right-0 top-full z-50 mt-2 w-[min(340px,85vw)] space-y-3 rounded-xl border border-[#29323D] bg-[#141A23] p-4 text-sm shadow-xl" aria-label="钱包登录进度">{stage==="scan"&&<><p role="status">{diagnostic}{pendingAt.current>0?" · "+elapsed+" 秒":""}</p><p className="text-xs text-zinc-400">请在钱包确认本次身份签名。</p><button type="button" className="underline" onClick={()=>{ton.closeModal();ton.closeSingleWalletModal();reset()}}>取消连接</button></>}{stage==="code"&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}><label className="block">现有登录验证（服务端仍要求六位验证码）<input autoFocus className="mt-2 block w-full rounded border border-white/15 bg-[#11151e] p-2" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></label><div className="flex gap-2"><button className="rounded bg-sky-700 px-3 py-2 disabled:opacity-50" disabled={code.length!==6}>确认登录</button><button type="button" className="rounded border border-white/15 px-3 py-2" onClick={reset}>取消</button></div></form>}{stage==="verify"&&<p role="status">{verifyStep} · {verifySeconds} 秒</p>}{error&&<><p role="alert" className="text-red-300">{error}</p><button type="button" className="underline" onClick={()=>setError("")}>关闭</button></>}</section>}</div>;
  return <section className="space-y-3">
   {installed.length>0&&<div className="space-y-2"><p className="text-sm font-medium">浏览器钱包快速登录</p>{installed.map(w=><button key={w.appName} type="button" disabled={stage!=="idle"} className="w-full rounded-lg border border-sky-400/50 px-4 py-3 text-sm" onClick={()=>void scan(w.appName)}>{w.name} · 本地连接</button>)}</div>}
+  <label className="block text-sm text-zinc-300">员工首次激活（已有授权的员工或管理员无需填写）<input className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-2" type="password" autoComplete="off" spellCheck={false} maxLength={36} value={invitation} disabled={stage!=="idle"} onChange={e=>setInvitation(e.target.value)} placeholder="一次性员工邀请编号"/></label>
   <label className="block text-sm text-zinc-300">手机钱包连接方式<select className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-2" disabled={stage==="scan"||stage==="verify"||stage==="code"} value={walletChoice} onChange={e=>setWalletChoice(e.target.value)}><option value="">通用钱包选择 / QR</option><option value="tonkeeper">Tonkeeper 专用连接</option><option value="mytonwallet">MyTonWallet 专用连接</option></select></label>
   <button ref={buttonRef} type="button" disabled={stage==="scan"||stage==="verify"||stage==="code"} onClick={()=>void scan()} className={tonConnect+" w-full"}><svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 5.2h17L12 20.3 3.5 5.2ZM12 5.2v15.1"/></svg>{stage==="scan"?"请在钱包中确认…":stage==="verify"?"正在安全登录…":"Connect TON"}</button>
   <p className="text-sm text-zinc-400">使用已授权管理员钱包扫码或手机连接，签名仅验证身份，不转账。</p>
   {stage==="code"&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}><label className="block text-sm">现有验证器六位验证码<p className="my-1 text-xs text-zinc-400">请使用 Freegment 对应的验证器条目，在新验证码刚生成时输入，避免临近过期。</p><input className="mt-1 block w-full rounded-lg border border-white/15 bg-[#11151e] p-3" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></label><button className="w-full rounded-lg bg-white px-4 py-2 text-black disabled:opacity-50" disabled={code.length!==6}>安全登录管理后台</button></form>}
   {stage==="scan"&&<div role="status" className="space-y-2 rounded-lg border border-white/10 p-3 text-sm text-zinc-300"><p>正在等待钱包签名回执。请在手机钱包点击连接并确认身份签名，扫码本身不会完成登录。</p><p className="font-medium">{diagnostic} · {elapsed} 秒</p><p>浏览器钱包状态：{wallet?"已连接":"未连接"}</p>{elapsed>=15&&<p>钱包通信较慢。可取消后选择对应钱包专用连接，或使用上方已安装的浏览器钱包。超过90秒本次挑战不再接受。</p>}<button type="button" className="underline" onClick={()=>{ton.closeModal();ton.closeSingleWalletModal();reset()}}>取消并重新扫码</button></div>}
   {stage==="verify"&&<p role="status" className="text-sm text-zinc-300">{verifyStep} · {verifySeconds} 秒</p>}
-  <p className="text-xs text-zinc-500">登录诊断版本：wallet-fast-v2.1</p>
+  <p className="text-xs text-zinc-500">登录诊断版本：wallet-fast-v2.2</p>
   {error&&<p role="alert" className="text-sm text-red-300">{error}</p>}
 
  </section>

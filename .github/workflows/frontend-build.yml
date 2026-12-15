@@ -249,7 +249,7 @@ jobs:
           Path("/tmp/admin-fast-core.sql").write_text(s[:a] + s[b:])
           PY
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < /tmp/admin-fast-core.sql
-          for f in v4-admin-center-wallet-login.test v4-admin-center-wallet-step v4-admin-center-wallet-step-audit-fix v4-admin-center-wallet-step.test v4-admin-center-wallet-only v4-admin-center-wallet-only.test v4-admin-center-legacy-root-access v4-admin-center-legacy-root.fixture v4-admin-center-legacy-root-rls v4-admin-center-legacy-root.test; do
+          for f in v4-admin-center-wallet-login.test v4-admin-center-wallet-step v4-admin-center-wallet-step-audit-fix v4-admin-center-wallet-step.test v4-admin-center-wallet-only v4-admin-center-wallet-only.test v4-admin-center-employee-activation v4-admin-center-employee-activation.test v4-admin-center-legacy-root-access v4-admin-center-legacy-root.fixture v4-admin-center-legacy-root-rls v4-admin-center-legacy-root.test; do
             docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
           done
 

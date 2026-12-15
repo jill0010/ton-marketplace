@@ -78,11 +78,11 @@ export function AdminLoginPage() {
         </p>
 
         <h1 className="mt-3 text-2xl font-semibold">
-          管理员登录
+          管理员 / 员工登录
         </h1>
 
         <p className="mt-2 text-sm text-zinc-400">
-          连接已授权钱包并完成现有验证器二次认证。
+          已激活账户直接连接钱包。新员工先填写根管理员提供的一次性邀请，再扫码签名。
         </p>
 
         <div className="mt-6"><AdminWalletLogin onSuccess={()=>navigate("/admin/tasks",{replace:true})}/></div>

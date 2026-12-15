@@ -241,6 +241,8 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-wallet-step.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-wallet-only.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-wallet-only.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-employee-activation.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-employee-activation.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-task-notices.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-task-notices.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-task-review.test.sql

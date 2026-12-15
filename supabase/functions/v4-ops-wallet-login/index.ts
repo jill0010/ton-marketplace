@@ -486,7 +486,7 @@ async function verifyTonProof(
 
 
 // Native session is delivered only after the configured proof mode and database binding succeed.
-// No password reset, metadata elevation, enrollment or new account creation path.
+// Existing members keep their normal login. First employee enrollment requires a separate wallet-bound invitation reservation and atomic bind.
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("origin")??"";
  if(!ALLOWED_ORIGINS.has(origin))return new Response("Forbidden",{status:403});
@@ -511,6 +511,33 @@ Deno.serve(async(req:Request)=>{
   const walletOnly=ctx.data.wallet_only===true;
   if(!walletOnly&&(typeof body?.code!=="string"||!/^\d{6}$/.test(body.code)))return deny();
   const verified=await verifyTonProof(input);
+  // Only this cryptographic verifier can reserve an employee activation.
+  // Never expose the internal account alias, reservation or Auth magic link.
+  if(body.invitation!==undefined){
+   if(!walletOnly||typeof body.invitation!=="string"||!/^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.test(body.invitation))return deny();
+   const reserved=await admin.rpc("v4_ops_employee_activation_reserve",{p_actor:ctx.data.actor,p_session:ctx.data.session,p_payload:input.payload,p_wallet:verified.address,p_version:verified.walletVersion,p_invite:body.invitation});
+   const a=reserved.data;
+   if(reserved.error||typeof a?.ticket!=="string"||typeof a?.account_email!=="string"||!/^employee-[0-9a-f-]{36}@wallet\.freegment\.invalid$/.test(a.account_email))return deny();
+   const created=await admin.auth.admin.createUser({email:a.account_email,email_confirm:true});
+   const employee=created.data.user;
+   if(created.error||!employee||employee.email!==a.account_email||employee.is_anonymous!==false)return deny();
+   const link=await admin.auth.admin.generateLink({type:"magiclink",email:a.account_email});
+   if(link.error||link.data.user?.id!==employee.id||!link.data.properties?.hashed_token)return deny();
+   authClient=createClient(url,anon,options);
+   const login=await authClient.auth.verifyOtp({token_hash:link.data.properties.hashed_token,type:"email"});
+   const session=login.data.session;
+   authenticated=!!session;
+   if(login.error||!session||login.data.user?.id!==employee.id||session.user.id!==employee.id)return deny();
+   const assurance=await authClient.auth.mfa.getAuthenticatorAssuranceLevel();
+   if(assurance.error||assurance.data.currentLevel!=="aal1")return deny();
+   const bound=await fetch(url+"/rest/v1/rpc/v4_ops_employee_activation_bind",{
+    method:"POST",redirect:"error",headers:{apikey:anon,authorization:"Bearer "+session.access_token,"content-type":"application/json"},
+    body:JSON.stringify({p_ticket:a.ticket}),signal:AbortSignal.timeout(15000)
+   });
+   if(!bound.ok||await bound.json()!==true)return deny();
+   deliver=true;
+   return jsonResponse({success:true,address:verified.address,wallet_only:true,access_token:session.access_token,refresh_token:session.refresh_token},200,origin);
+  }
   const consumed=await admin.rpc("v4_ops_wallet_login_consume",{p_actor:ctx.data.actor,p_session:ctx.data.session,p_payload:input.payload,p_wallet:verified.address,p_version:verified.walletVersion});
   const c=consumed.data;
   if(consumed.error||typeof c?.actor!=="string"||typeof c?.ticket!=="string"||(c.wallet_only===true)!==walletOnly)return deny();
