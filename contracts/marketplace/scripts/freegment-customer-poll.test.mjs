@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeLookup,lookupReply,liveLookupReply,runCustomerPoll,portfolioPage,giftLink,rewardSnapshotPayload} from "./freegment-customer-poll.mjs";
+import {normalizeLookup,lookupReply,liveLookupReply,runCustomerPoll,runCustomerContinuous,portfolioPage,giftLink,rewardSnapshotPayload} from "./freegment-customer-poll.mjs";
 const env={V4_OPS_CUSTOMER_POLL_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_CUSTOMER_BOT_TOKEN:"1:"+"a".repeat(24)};
 const clock=()=>1800000000000;
 const update=(text,id=10001)=>({update_id:123,message:{date:clock()/1000,text,chat:{type:"private",id},from:{id,is_bot:false}}});
 const fixture=(options={})=>{
- let state={},calls=[];const saved=[];const store={load:async()=>({...state}),save:async s=>{state={...s};saved.push({...s})}};
+ let state=options.state??{},calls=[];const saved=[];const store={load:async()=>({...state}),save:async s=>{state={...s};saved.push({...s})}};
  const api=result=>({status:200,json:async()=>({ok:true,result})});
  const rpc=result=>({ok:true,json:async()=>result});
  const fetcher=async(u,o)=>{const method=u.split("/").at(-1),body=JSON.parse(o.body);calls.push({method,body});
@@ -17,6 +17,7 @@ const fixture=(options={})=>{
   if(method==="v4_ops_support_bot")return rpc(options.supportTicket??null);
   if(method==="v4_growth_bot_consent")return rpc(body.p_enabled);
   if(method==="v4_growth_bot_my_rewards")return rpc(options.rewardSnapshot??null);
+  if(["answerCallbackQuery","editMessageText","sendChatAction"].includes(method))return api(true);
   if(method==="sendMessage"){assert.ok(saved.some(s=>s.offset>=124));return api({message_id:42})}
   throw Error("Unexpected method");
  };
@@ -74,7 +75,7 @@ test("portfolio uses 50-item pages and exact native historical totals",()=>{
  assert.ok(first.text.includes("TON 计价覆盖：1/115"));
  assert.ok(first.text.includes("@example0 — 103 TON"));
  assert.ok(first.text.endsWith("1 / 3")&&last.text.endsWith("3 / 3"));
- assert.ok(first.reply_markup.inline_keyboard.flat().some(b=>b.callback_data==="fgprice:username:0"));
+ assert.ok(!first.reply_markup.inline_keyboard.flat().some(b=>b.callback_data.startsWith("fgprice:")));
  assert.equal(portfolioPage(v,"username",3),null);
  assert.ok(portfolioPage({...v,history:null}).text.includes("已取得成交价合计：未取得"));
 });
@@ -89,7 +90,7 @@ test("gift portfolio links use exact visible labels and fixed Telegram URLs",()=
  assert.equal(giftLink("Evil Eye #0"),null);
  assert.equal(giftLink("Evil Eye #001"),null);
  assert.ok(!p.reply_markup.inline_keyboard.flat().some(b=>b.callback_data.startsWith("fgdetail:")||b.text.includes("NFT 历史成交详情")));
- assert.ok(p.reply_markup.inline_keyboard.flat().some(b=>b.callback_data.startsWith("fgprice:")));
+ assert.ok(!p.reply_markup.inline_keyboard.flat().some(b=>b.callback_data.startsWith("fgprice:")));
  assert.ok(p.link_preview_options.is_disabled);
 });
 
@@ -183,4 +184,28 @@ test("support command creates only a private sender scoped ticket and does not g
  assert.deepEqual(f.calls.find(x=>x.method==="v4_ops_support_bot").body,{p_id:"10002",p_category:"trade"});
  assert.ok(!f.calls.some(x=>x.method==="v4_ops_customer_poll_context"));
  const u=update("/support trade",10002);u.message.chat.type="group";const g=fixture({updates:[u]});assert.equal((await runCustomerPoll(active,g.fetcher,g.store,clock)).sent,0);
+});
+
+test("old price callback is acknowledged without any provider or privileged RPC request",async()=>{
+ const u={update_id:123,callback_query:{id:"legacy",data:"fgprice:username:0",from:{id:10001,is_bot:false},message:{chat:{type:"private",id:10001},message_id:42}}};
+ const f=fixture({updates:[u]});await runCustomerPoll(env,f.fetcher,f.store,clock);
+ assert.equal(f.calls.find(x=>x.method==="answerCallbackQuery").body.text,"此功能已移除，请重新查询。");
+ assert.ok(!f.calls.some(x=>x.method==="v4-ops-nft-lookup"||x.method==="v4_ops_customer_poll_context"));
+});
+test("immediate exit is not discarded by query throttle",async()=>{
+ const f=fixture({state:{sessions:{"10001":{lookup:true,last_action:clock()-100,last_query:clock()-100}}},updates:[update("/exit")]});
+ assert.equal((await runCustomerPoll(env,f.fetcher,f.store,clock)).sent,1);
+ assert.equal((await f.store.load()).sessions["10001"].lookup,false);
+});
+test("continuous mode reuses recent health check and keeps one polling consumer",async()=>{
+ const f=fixture({updates:[]});let batches=0;
+ await runCustomerContinuous(env,f.fetcher,f.store,clock,async()=>{batches++},()=>batches>=3);
+ assert.equal(f.calls.filter(x=>x.method==="getUpdates").length,3);
+ assert.equal(f.calls.filter(x=>x.method==="getMe").length,1);
+ assert.equal(f.calls.filter(x=>x.method==="getWebhookInfo").length,1);
+});
+test("continuous mode stops on conflict without another poll",async()=>{
+ const f=fixture({conflict:true});
+ const r=await runCustomerContinuous(env,f.fetcher,f.store,clock,async()=>{},()=>false);
+ assert.equal(r.blocked,true);assert.equal(f.calls.filter(x=>x.method==="getUpdates").length,1);
 });

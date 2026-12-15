@@ -105,7 +105,7 @@ export function giftLink(name){
 function latestSale(h){
  return Array.isArray(h?.sales)?h.sales.find(s=>amount(s?.amount)&&s.amount!=="0"&&["GRAM","USDT"].includes(s.currency)&&time(s.at)&&/^[a-f0-9]{64}$/.test(s.event_id??"")):null;
 }
-function itemHistory(v,a){return a?(v.portfolio_prices?.[a]??(a===v.nft_address?v.history:null)):null}
+function itemHistory(v,a){return a&&a===v.nft_address?v.history:null}
 function sumNative(items,v){
  let total=0n,count=0;
  for(const item of items){const sale=latestSale(itemHistory(v,item.address));if(sale?.currency!=="GRAM")continue;
@@ -122,7 +122,6 @@ export function portfolioPage(v,kind="username",page=0){
  const listed=pages[page].map(x=>{const sale=latestSale(itemHistory(v,x.address));return {name:x.name,text:x.name+(sale?" — "+sale.amount+" "+(sale.currency==="GRAM"?"TON":sale.currency):"")}});
  const lines=["Freegment · NFT 查询","查询："+title,"地址："+(friendly(w.display_address)??w.address),"GRAM (TON) 余额（不计入 NFT 总计）："+(amount(w.gram)??"未取得"),"USDT 余额："+(amount(w.usdt)??"未取得"),"已取得成交价合计："+(tot.count?tot.total+" TON":"未取得"),...portfolioKeys.map((k,i)=>{const s=sumNative(groups[i],v);return portfolioLabels[i]+"：数量 / 已知成交价："+groups[i].length+" / "+(s.count?s.total+" TON":"—")+" ("+s.count+"/"+groups[i].length+")"}),"TON 计价覆盖："+tot.count+"/"+groups.flat().length,"快照时间："+time(v.observed_at),"","仅限已核验直接持有资产；成交价为服务商识别的历史参考，不是市场现价或独立最终性证明。合计仅计 TON。"+(partial?" 查询范围可能不完整。":""),"",portfolioLabels[n]+" ("+items.length+")",listed.map(x=>x.text).join("  ")||"—","",(page+1)+" / "+pages.length];
  const nav=[];if(page>0)nav.push({text:"上一页",callback_data:"fgp:"+kind+":"+(page-1)});if(page+1<pages.length)nav.push({text:"下一页",callback_data:"fgp:"+kind+":"+(page+1)});
- const actions=[];if(pages[page].some(x=>x.address&&!itemHistory(v,x.address)))actions.push({text:"查询本页成交价（每次5项）",callback_data:"fgprice:"+kind+":"+page});
  const entities=[];
  if(kind==="gift"){
   let offset=lines.slice(0,-3).join("\n").length+1;
@@ -132,7 +131,7 @@ export function portfolioPage(v,kind="username",page=0){
    offset+=item.text.length+2;
   }
  }
- return {text:lines.join("\n"),...(entities.length?{entities}:{}),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[portfolioKeys.map((k,i)=>({text:portfolioLabels[i]+"("+groups[i].length+")",callback_data:"fgp:"+k+":0"})),...(nav.length?[nav]:[]),...actions.map(x=>[x])]}};
+ return {text:lines.join("\n"),...(entities.length?{entities}:{}),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[portfolioKeys.map((k,i)=>({text:portfolioLabels[i]+"("+groups[i].length+")",callback_data:"fgp:"+k+":0"})),...(nav.length?[nav]:[])]}};
 }
 export function keyboard(mode){return {keyboard:[[{"text":mode?EXIT:LOOKUP},{"text":MENU}]],resize_keyboard:true,is_persistent:true}}
 function diskStore(dir){
@@ -189,7 +188,7 @@ export function publicMenuPayload(id,text){
  p.reply_markup.inline_keyboard.push([button("Invite & Earn / 邀请推广","/invite"),button("Support / 客服","/support")]);
  return p;
 }
-export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Date.now){
+export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Date.now,health={}){
  if(env.V4_OPS_CUSTOMER_POLL_ENABLED!=="true")return {customer_poll:false};
  const token=env.V4_OPS_CUSTOMER_BOT_TOKEN,url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  if(!/^\d+:[A-Za-z0-9_-]{20,}$/.test(token??"")||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key)throw Error("Missing polling configuration");
@@ -213,10 +212,13 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  };
  const rpc=async(name,body)=>{const r=await fetcher(url+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("Polling RPC failed");return r.json()};
  const tg=async(method,body={})=>{const r=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(method==="getUpdates"?25000:10000)});return {status:r.status,data:await r.json()}};
- const me=await tg("getMe");
- if(me.status!==200||me.data?.ok!==true||me.data.result?.is_bot!==true||me.data.result?.username?.toLowerCase()!=="fgmtbot")return {customer_poll:true,healthy:false};
- const hook=await tg("getWebhookInfo");
- if(hook.status!==200||hook.data?.ok!==true||hook.data.result?.url!=="")return {customer_poll:true,webhook_blocked:true};
+ const checked=health.checkedAt;
+ if(!Number.isFinite(checked)||now()<checked||now()-checked>=30000){
+  const [me,hook]=await Promise.all([tg("getMe"),tg("getWebhookInfo")]);
+  if(me.status!==200||me.data?.ok!==true||me.data.result?.is_bot!==true||me.data.result?.username?.toLowerCase()!=="fgmtbot")return {customer_poll:true,healthy:false};
+  if(hook.status!==200||hook.data?.ok!==true||hook.data.result?.url!=="")return {customer_poll:true,webhook_blocked:true};
+  health.checkedAt=now();
+ }
  // Telegram can randomize update IDs after inactivity. Old offsets are not reused after 24h.
  const offset=isId(state.offset)&&Number.isFinite(state.offset_at)&&now()-state.offset_at<86400000?state.offset:undefined;
  const batch=await tg("getUpdates",{...(offset?{offset}:{}),timeout:15,limit:5,allowed_updates:["message","callback_query"]});
@@ -232,32 +234,17 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   state.offset=u.update_id+1;state.offset_at=now();
   await store.save(state);
   if(u.callback_query){
-   const c=u.callback_query,session=sessions[String(c.from?.id)],p=session?.portfolio,match=typeof c.data==="string"?c.data.match(/^(fgp|fgprice):(username|phone_number|gift):([0-9]{1,3})$/):null;
+   const c=u.callback_query,session=sessions[String(c.from?.id)],p=session?.portfolio,match=typeof c.data==="string"?c.data.match(/^fgp:(username|phone_number|gift):([0-9]{1,3})$/):null;
    const uid=String(c.from?.id);
-   const ok=match&&p&&isId(c.from?.id)&&c.from.is_bot!==true&&session?.lookup===true&&p.id===uid&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&c.message.message_id===p.message_id&&now()-p.saved_at<600000&&now()>=p.saved_at&&await lookupContext(uid);
-   if(ok){
-    const kind=match[2],page=Number(match[3]);let payload=portfolioPage(p.result,kind,page);
-    if(payload&&match[1]==="fgprice"){
-     if(typeof c.id==="string")await tg("answerCallbackQuery",{callback_query_id:c.id,text:"正在查询本页成交价"});
-     const addresses=(portfolioPages(p.result,kind)[page]??[]).filter(x=>x.address&&!itemHistory(p.result,x.address)).slice(0,5).map(x=>x.address);
-     if(addresses.length&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"){
-      try{
-       const owner=p.result.wallet.address;
-       const r=await fetcher(url+"/functions/v1/v4-ops-nft-lookup",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({id:uid,query:{kind:"nft_address",value:owner},mode:"portfolio_prices",addresses}),signal:AbortSignal.timeout(38000)});
-       if(r.ok){const v=await r.json();if(v.status==="portfolio_prices"&&v.source==="TonAPI"&&v.owner===owner&&Array.isArray(v.prices)&&Math.abs(now()-Date.parse(v.observed_at))<=120000){
-        p.result.portfolio_prices??={};
-        for(const x of v.prices)if(addresses.includes(x.address)&&Array.isArray(x.history?.sales))p.result.portfolio_prices[x.address]=x.history;
-        await store.save(state);
-       }}
-      }catch{}
-     }
-     payload=portfolioPage(p.result,kind,page);
-     if(payload&&await lookupContext(uid)){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
-     continue;
-    }
+   const own=p&&isId(c.from?.id)&&c.from.is_bot!==true&&session?.lookup===true&&p.id===uid&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&c.message.message_id===p.message_id&&now()-p.saved_at<600000&&now()>=p.saved_at;
+   if(typeof c.id==="string"){
+    // Stop Telegram's spinner before database or edit-message I/O. No sensitive data in the acknowledgement.
+    try{await tg("answerCallbackQuery",{callback_query_id:c.id,...(typeof c.data==="string"&&c.data.startsWith("fgprice:")?{text:"此功能已移除，请重新查询。"}:!match||!own?{text:"查询已过期，请重新查询。"}:{})})}catch{}
+   }
+   if(match&&own&&await lookupContext(uid)){
+    const payload=portfolioPage(p.result,match[1],Number(match[2]));
     if(payload){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
    }
-   if(typeof c.id==="string")await tg("answerCallbackQuery",{callback_query_id:c.id,...(!ok?{text:"查询已过期，请重新查询。"}:{})});
    continue;
   }
   if(!valid)continue;
@@ -306,7 +293,10 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   const session=sessionFor(id);
   const text=m.text.trim(),isStart=/^\/start(?:@FgmtBot)?(?: [A-Za-z0-9_-]{1,64})?$/i.test(text),isMenu=text===MENU||text==="/menu",isLookup=text===LOOKUP||text==="/lookup",isExit=text===EXIT||text==="/exit",isRewards=/^\/rewards(?:@FgmtBot)?$/i.test(text);
   if(!isStart&&!isMenu&&!isLookup&&!isExit&&!isRewards&&!session.lookup)continue;
-  if(now()-(session.last_action??0)<2000)continue;
+  // Mode changes are immediate; throttle only provider-bound queries, not /exit or /lookup.
+  const command=isStart||isMenu||isLookup||isExit||isRewards;
+  if(!command&&now()-(session.last_query??0)<2000)continue;
+  if(!command)session.last_query=now();
   session.last_action=now();if(isStart||isMenu||isExit||isRewards){session.lookup=false;session.portfolio=null;}if(isLookup)session.lookup=true;
   await store.save(state);handled++;
   const send=async(payload)=>{
@@ -330,6 +320,8 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    let observed=null,liveStatus="unavailable",liveResult=null;
    if(ctx.lookup_access==="customer"&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED!=="true"){if(await send({text:"Live lookup temporarily unavailable / 实时查询暂未开放。",reply_markup:keyboard(true)}))sent++;continue;}
    if(q&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"){
+    // Immediate typing feedback while the rate-limited live provider is working.
+    void tg("sendChatAction",{chat_id:id,action:"typing"}).catch(()=>{});
     try{const r=await fetcher(url+"/functions/v1/v4-ops-nft-lookup",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({id,query:q}),signal:AbortSignal.timeout(45000)});if(r.ok){const v=await r.json();liveStatus=v.status;observed=liveLookupReply(v,now());if(observed)liveResult=v}}catch{}
    }
    if(ctx.lookup_access==="customer"&&q&&!observed){if(await send({text:liveStatus==="rate_limited"?"Hourly lookup limit reached. Try later. / 查询额度已用完，请稍后再试。":"Live lookup unavailable or not verified. / 实时查询暂不可用或未获核验。",reply_markup:keyboard(true)}))sent++;continue;}
@@ -346,6 +338,25 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  }
  return {customer_poll:true,received:batch.data.result.length,handled,sent};
 }
+// One long-lived consumer, not a second poller. The original one-shot mode remains available.
+export async function runCustomerContinuous(env=process.env,fetcher=fetch,store,now=Date.now,wait=ms=>new Promise(r=>setTimeout(r,ms)),shouldStop=()=>false,onBatch=()=>{}){
+ const health={};
+ while(!shouldStop()){
+  try{
+   const result=await runCustomerPoll(env,fetcher,store,now,health);
+   if(!result.customer_poll||result.blocked||result.webhook_blocked||result.healthy===false){onBatch(result);return result;}
+   if(result.received)onBatch(result);
+   // Avoid a hot loop if an upstream proxy returns empty long polls immediately.
+   if(!result.received)await wait(150);
+  }catch{delete health.checkedAt;onBatch({customer_poll:true,transient_failure:true});await wait(2000);}
+ }
+ return {customer_poll:true,stopped:true};
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- try{console.log(JSON.stringify(await runCustomerPoll()))}catch{console.error("Freegment customer polling unavailable");process.exitCode=1}
+ try{
+  if(process.env.V4_OPS_CUSTOMER_CONTINUOUS_ENABLED==="true"){
+   let stopping=false;process.once("SIGTERM",()=>{stopping=true});process.once("SIGINT",()=>{stopping=true});
+   console.log(JSON.stringify(await runCustomerContinuous(process.env,fetch,undefined,Date.now,undefined,()=>stopping,r=>console.log(JSON.stringify(r)))));
+  }else console.log(JSON.stringify(await runCustomerPoll()));
+ }catch{console.error("Freegment customer polling unavailable");process.exitCode=1}
 }
