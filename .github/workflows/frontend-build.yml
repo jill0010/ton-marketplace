@@ -4,6 +4,16 @@ on:
   push:
     branches: [main, feature/v4-unified]
     paths:
+      - "supabase/operations/v4-admin-center-legacy-root*.sql"
+      - "supabase/functions/_shared/admin-wallet-business*.ts"
+      - "supabase/functions/v4-ops-wallet-step/**"
+      - "supabase/functions/admin-premium-order-action/**"
+      - "supabase/functions/admin-confirm-usdt-payment/**"
+      - "supabase/functions/admin-complete-manual-product-delivery/**"
+      - "supabase/functions/admin-nft-auctions-read/**"
+      - "supabase/functions/admin-resolve-nft/**"
+      - "supabase/functions/telegram-nft-index-sync/**"
+      - "supabase/functions/getgems-catalog-sync/**"
       - "src/**"
       - "functions/api/catalog.ts"
       - "functions/api/ads-guest.ts"
@@ -116,6 +126,16 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "supabase/operations/v4-admin-center-legacy-root*.sql"
+      - "supabase/functions/_shared/admin-wallet-business*.ts"
+      - "supabase/functions/v4-ops-wallet-step/**"
+      - "supabase/functions/admin-premium-order-action/**"
+      - "supabase/functions/admin-confirm-usdt-payment/**"
+      - "supabase/functions/admin-complete-manual-product-delivery/**"
+      - "supabase/functions/admin-nft-auctions-read/**"
+      - "supabase/functions/admin-resolve-nft/**"
+      - "supabase/functions/telegram-nft-index-sync/**"
+      - "supabase/functions/getgems-catalog-sync/**"
       - "src/**"
       - "scripts/check-marketplace-v2-customer-purchase-policy.mjs"
       - "scripts/check-marketplace-v2-order-mirror-truthfulness.mjs"
