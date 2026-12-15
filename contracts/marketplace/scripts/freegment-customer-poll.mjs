@@ -202,6 +202,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  const sessions=Object.create(null);
  for(const [id,s] of Object.entries(state.sessions??{}))if(/^[1-9][0-9]{0,19}$/.test(id)&&s&&Number.isFinite(s.last_action)&&now()-s.last_action>=0&&now()-s.last_action<600000)sessions[id]=s;
  state.sessions=sessions;
+ const lookupContext=id=>rpc(env.V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED==="true"?"v4_ops_customer_lookup_context":"v4_ops_customer_poll_context",{p_id:id});
  const sessionFor=id=>{
   if(!sessions[id]){
    const ids=Object.keys(sessions).sort((a,b)=>sessions[a].last_action-sessions[b].last_action);
@@ -233,7 +234,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   if(u.callback_query){
    const c=u.callback_query,session=sessions[String(c.from?.id)],p=session?.portfolio,match=typeof c.data==="string"?c.data.match(/^(fgp|fgprice):(username|phone_number|gift):([0-9]{1,3})$/):null;
    const uid=String(c.from?.id);
-   const ok=match&&p&&isId(c.from?.id)&&c.from.is_bot!==true&&session?.lookup===true&&p.id===uid&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&c.message.message_id===p.message_id&&now()-p.saved_at<600000&&now()>=p.saved_at&&await rpc("v4_ops_customer_poll_context",{p_id:uid});
+   const ok=match&&p&&isId(c.from?.id)&&c.from.is_bot!==true&&session?.lookup===true&&p.id===uid&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&c.message.message_id===p.message_id&&now()-p.saved_at<600000&&now()>=p.saved_at&&await lookupContext(uid);
    if(ok){
     const kind=match[2],page=Number(match[3]);let payload=portfolioPage(p.result,kind,page);
     if(payload&&match[1]==="fgprice"){
@@ -251,7 +252,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
       }catch{}
      }
      payload=portfolioPage(p.result,kind,page);
-     if(payload&&await rpc("v4_ops_customer_poll_context",{p_id:uid})){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
+     if(payload&&await lookupContext(uid)){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
      continue;
     }
     if(payload){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
@@ -284,10 +285,10 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    }catch{}
    continue;
   }
-  const ctx=await rpc("v4_ops_customer_poll_context",{p_id:id});
+  const ctx=await lookupContext(id);
   if(!ctx){
    if(env.V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED!=="true")continue;
-   const payload=publicMenuPayload(id,m.text.trim());if(!payload)continue;
+   const payload=publicMenuPayload(id,m.text.trim())??(m.text.trim()==="/lookup"&&env.V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED==="true"?{text:"Connect Telegram on Freegment, then return to /lookup. / 请先在 Freegment 完成 Telegram 登录，再返回 /lookup。",reply_markup:{inline_keyboard:[[{text:"Connect Telegram / 登录 Telegram",url:"https://freegment.com/"}]]}}:null);if(!payload)continue;
    // Only public navigation; no lookup, account records or reward authorization.
    handled++;try{const r=await tg("sendMessage",{chat_id:id,...payload});if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id))sent++}catch{}
    continue;
@@ -300,7 +301,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   await store.save(state);handled++;
   const send=async(payload)=>{
    // Check root's binding again immediately before send.
-   if(!await rpc("v4_ops_customer_poll_context",{p_id:id}))return false;
+   if(!await lookupContext(id))return false;
    try{const r=await tg("sendMessage",{chat_id:id,...payload});return r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id)}catch{return false}
   };
   const referral=text.match(/^\/start(?:@FgmtBot)? ref_([a-f0-9]{32})$/);
@@ -317,12 +318,14 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   }else{
    const q=normalizeLookup(text);
    let observed=null,liveStatus="unavailable",liveResult=null;
+   if(ctx.lookup_access==="customer"&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED!=="true"){if(await send({text:"Live lookup temporarily unavailable / 实时查询暂未开放。",reply_markup:keyboard(true)}))sent++;continue;}
    if(q&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"){
     try{const r=await fetcher(url+"/functions/v1/v4-ops-nft-lookup",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({id,query:q}),signal:AbortSignal.timeout(45000)});if(r.ok){const v=await r.json();liveStatus=v.status;observed=liveLookupReply(v,now());if(observed)liveResult=v}}catch{}
    }
+   if(ctx.lookup_access==="customer"&&q&&!observed){if(await send({text:liveStatus==="rate_limited"?"Hourly lookup limit reached. Try later. / 查询额度已用完，请稍后再试。":"Live lookup unavailable or not verified. / 实时查询暂不可用或未获核验。",reply_markup:keyboard(true)}))sent++;continue;}
    const result=q?(observed??((env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"?"Live lookup not verified / 实时查询未获核验 ("+(["no_match","ambiguous","unverified"].includes(liveStatus)?liveStatus:"unavailable")+")\n":"")+(q.kind==="gift"?"Gift data not verified / 礼物公开资料未获核验。":lookupReply(await rpc("v4_ops_customer_index_lookup",{p_id:id,p_kind:q.kind,p_value:q.value}))))):"Supported: @username, +888 anonymous number, TON address or t.me/nft gift link. / 支持 @用户名、+888 匿名号码、TON 地址或礼物链接。";
    const portfolio=liveResult&&portfolioPage(liveResult);
-   if(portfolio&&await rpc("v4_ops_customer_poll_context",{p_id:id})){
+   if(portfolio&&await lookupContext(id)){
     session.portfolio=null;await store.save(state);
     const r=await tg("sendMessage",{chat_id:id,...portfolio});
     if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id)){session.portfolio={id,message_id:r.data.result.message_id,saved_at:now(),result:liveResult};await store.save(state);sent++}

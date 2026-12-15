@@ -12,6 +12,7 @@ const fixture=(options={})=>{
   if(method==="getMe")return api({is_bot:true,username:"FgmtBot"});
   if(method==="getWebhookInfo")return api({url:options.hook??""});
   if(method==="getUpdates")return options.conflict?{status:409,json:async()=>({ok:false})}:api(options.updates??[update("/start")]);
+  if(method==="v4_ops_customer_lookup_context")return rpc(options.customerId===body.p_id?{welcome_en:"Welcome to Freegment",welcome_zh:"欢迎使用 Freegment",lookup_access:"customer"}:null);
   if(method==="v4_ops_customer_poll_context")return rpc((body.p_id==="10001"||options.pilotIds?.includes(body.p_id))?{welcome_en:"Welcome to Freegment",welcome_zh:"欢迎使用 Freegment"}:null);
   if(method==="v4_growth_bot_consent")return rpc(body.p_enabled);
   if(method==="v4_growth_bot_my_rewards")return rpc(options.rewardSnapshot??null);
@@ -162,4 +163,14 @@ test("pilot lookup mode is isolated by chat and legacy global state discarded",a
  assert.equal(s.sessions["10002"].lookup,false);
  assert.equal(s.lookup,undefined);
  assert.equal(s.portfolio,undefined);
+});
+
+test("verified customer lookup is opt-in and cannot use historical fallback when live service disabled",async()=>{
+ const active={...env,V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED:"true"};
+ const a=update("/lookup",10002),b={...update("@example",10002),update_id:124};
+ const f=fixture({updates:[a],customerId:"10002"});
+ assert.equal((await runCustomerPoll(active,f.fetcher,f.store,clock)).sent,1);
+ assert.equal((await f.store.load()).sessions["10002"].lookup,true);
+ const g=fixture({updates:[a],customerId:"10002"});
+ assert.equal((await runCustomerPoll(env,g.fetcher,g.store,clock)).sent,0);
 });

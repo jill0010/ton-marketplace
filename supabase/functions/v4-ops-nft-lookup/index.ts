@@ -20,12 +20,15 @@ Deno.serve(async(req)=>{
  // Preserve the caller's credential. Never substitute the Edge service key.
  // PostgREST verifies the JWT signature and role; this RPC is executable only by service_role.
  const db=createClient(url,anon,{global:{headers:{Authorization:authorization}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
- const ctx=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});
+ const ctx=await db.rpc("v4_ops_customer_lookup_context",{p_id:b.id});
  if(ctx.error)return fail("caller_role_or_context_rpc_rejected",403);
- if(!ctx.data)return fail("root_binding_not_authorized",403);
+ if(!ctx.data)return fail("lookup_not_authorized",403);
+ const reserved=await db.rpc("v4_ops_customer_lookup_reserve",{p_id:b.id});
+ if(reserved.error)return fail("lookup_quota_unavailable",503);
+ if(reserved.data!==true)return response(200,{status:"rate_limited"});
  if(q.kind==="gift"){
   let gift=null;try{gift=await publicGift(q.value)}catch{}
-  const again=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
+  const again=await db.rpc("v4_ops_customer_lookup_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
   return response(200,gift??{status:"unverified"});
  }
  if(!apiKey)return fail("tonapi_key_missing");
@@ -52,7 +55,7 @@ Deno.serve(async(req)=>{
     if(history)prices.push({address,history});
    }catch{}
   }
-  const again=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
+  const again=await db.rpc("v4_ops_customer_lookup_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
   return response(200,{status:"portfolio_prices",owner,prices,source:"TonAPI",observed_at:new Date().toISOString()});
  }
  let address=q.kind==="nft_address"?raw(q.value):null;
@@ -76,7 +79,7 @@ Deno.serve(async(req)=>{
   // Do not reinterpret arbitrary NFT contracts as wallets.
   if(!account||account.is_wallet!==true||raw(account.address)!==address)return response(200,{status:"no_match"});
   const wallet=await walletOverview(get,address,allow.data as Collection[],account);
-  const again=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
+  const again=await db.rpc("v4_ops_customer_lookup_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
   return response(200,wallet?{status:"wallet_observed",wallet,source:"TonAPI",observed_at:new Date().toISOString()}:{status:"unavailable"});
  }
  const result=checkedItem(item,address,q,allow.data as Collection[],new Date().toISOString());
@@ -85,7 +88,7 @@ Deno.serve(async(req)=>{
  let history=null,wallet=null;
  try{history=await nftSaleHistory(get,address)}catch{}
  if(result.owner_address)try{wallet=await walletOverview(get,result.owner_address,allow.data as Collection[])}catch{}
- const again=await db.rpc("v4_ops_customer_poll_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
+ const again=await db.rpc("v4_ops_customer_lookup_context",{p_id:b.id});if(again.error||!again.data)return fail("binding_recheck_failed",403);
  return response(200,{...result,nft_display_address:friendly(result.nft_address),owner_display_address:result.owner_address?friendly(result.owner_address):null,wallet,history,gift_attributes:result.asset_type==="gift"?giftAttributes(item.metadata):[]});
  }catch{return fail("request_or_provider_failed")}
 });
