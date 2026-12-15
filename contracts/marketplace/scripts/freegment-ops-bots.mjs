@@ -1,4 +1,4 @@
-import {compactBroadcast,customEmojiRejected} from "./freegment-broadcast-template.mjs";
+import {compactBroadcast,customEmojiRejected,repairStrippedEmoji} from "./freegment-broadcast-template.mjs";
 // Separate read/notification worker; never handles wallet keys or customer payments.
 import {pathToFileURL} from "node:url";
 const labels={urgent:"Urgent Freegment operations task / Freegment 紧急待办",assignment:"Freegment assigned task / Freegment 已分配待办",ordinary:"Freegment has new operations tasks / Freegment 有新待处理事项"};
@@ -76,7 +76,7 @@ export async function runCustomerDispatch(env=process.env,fetcher=fetch){
  try{const w=await telegram("getWebhookInfo");if(w.status===200&&w.data?.ok===true&&typeof w.data.result?.url==="string")webhook=w.data.result.url?"configured":"none"}catch{}
  if(env.V4_OPS_TRADE_BROADCAST_ENABLED==="true")await rpc("v4_ops_trade_broadcast_tick");
  const row=await rpc("v4_ops_customer_bot_claim");if(!row)return {customer_dispatch:true,healthy:true,webhook,sent:false};
- let result="uncertain",message=null;
+ let result="uncertain",message=null,emojiRendering;
  try{
   let payload=customerPayload(row);
   const chat=await telegram("getChat",{chat_id:row.chat_id});
@@ -95,14 +95,17 @@ export async function runCustomerDispatch(env=process.env,fetcher=fetch){
    // Only retry an explicit rejection, never an uncertain network result.
    if(compact&&custom&&customEmojiRejected(res.status,res.data)&&await authorized()){
     const current=await rpc("v4_ops_trade_broadcast_content",{p_id:row.id,p_lease:row.lease});
-    if(current)res=await telegram("sendMessage",{chat_id:row.chat_id,...compactBroadcast(current)});
+    if(current){res=await telegram("sendMessage",{chat_id:row.chat_id,...compactBroadcast(current)});emojiRendering="fallback_sent";}
    }
-   if(res.status===200&&res.data?.ok===true&&Number.isSafeInteger(res.data.result?.message_id)&&res.data.result.message_id>0){result="sent";message=String(res.data.result.message_id)}
+   if(res.status===200&&res.data?.ok===true&&Number.isSafeInteger(res.data.result?.message_id)&&res.data.result.message_id>0){
+    result="sent";message=String(res.data.result.message_id);
+    if(compact&&custom&&emojiRendering!=="fallback_sent")emojiRendering=await repairStrippedEmoji({payload,response:res,chatId:row.chat_id,edit:args=>telegram("editMessageText",args)});
+   }
    else if([400,401,403,404,429].includes(res.status)&&res.data?.ok===false)result="failed";
   }
  }catch{}
  if(await rpc("v4_ops_customer_bot_finish",{p_id:row.id,p_lease:row.lease,p_result:result,p_message:message})!==true)throw Error("Customer notice reconciliation required");
- return {customer_dispatch:true,healthy:true,webhook,sent:result==="sent",result};
+ return {customer_dispatch:true,healthy:true,webhook,sent:result==="sent",result,...(result==="sent"&&emojiRendering?{emoji_rendering:emojiRendering}:{})};
 }
 // Independent, opt-in discovery worker. No Telegram token or signing material required.
 export async function runGrowthDiscovery(env=process.env,fetcher=fetch){

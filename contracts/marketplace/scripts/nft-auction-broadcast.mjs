@@ -1,4 +1,4 @@
-import {compactBroadcast,customEmojiRejected} from "./freegment-broadcast-template.mjs";
+import {compactBroadcast,customEmojiRejected,repairStrippedEmoji} from "./freegment-broadcast-template.mjs";
 // Official public channel only. Separate token and explicit runtime switch.
 // No payment, wallet, or customer channel access. A lost response is uncertain.
 import {pathToFileURL} from "node:url";
@@ -30,17 +30,20 @@ export async function runAuctionBroadcast(env=process.env,fetcher=fetch){
  };
  await rpc("v4_auction_queue_notices");
  const row=await rpc("v4_auction_claim_notice");if(!row)return {enabled:true,sent:false};
- let outcome={result:"uncertain",message:null,delay:60};
+ let outcome={result:"uncertain",message:null,delay:60},emojiRendering;
  try{
   const compact=env.V4_OPS_COMPACT_BROADCAST_ENABLED==="true",custom=env.V4_OPS_BROADCAST_CUSTOM_EMOJI_ENABLED==="true";
-  const send=async payload=>{const res=await fetcher("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,...payload}),signal:AbortSignal.timeout(10000)});return {status:res.status,data:await res.json()};};
-  let res=await send(auctionNotice(row,{compact,custom}));
-  if(compact&&custom&&["listing","sold"].includes(row.kind)&&customEmojiRejected(res.status,res.data))res=await send(auctionNotice(row,{compact,custom:false}));
+  const tg=async(method,payload)=>{const res=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,...payload}),signal:AbortSignal.timeout(10000)});return {status:res.status,data:await res.json()};};
+  const payload=auctionNotice(row,{compact,custom});
+  let res=await tg("sendMessage",payload);
+  const customNotice=compact&&custom&&["listing","sold"].includes(row.kind);
+  if(customNotice&&customEmojiRejected(res.status,res.data)){res=await tg("sendMessage",auctionNotice(row,{compact,custom:false}));emojiRendering="fallback_sent";}
   outcome=telegramOutcome(res.status,res.data);
+  if(customNotice&&outcome.result==="sent"&&emojiRendering!=="fallback_sent")emojiRendering=await repairStrippedEmoji({payload,response:res,chatId:chat,edit:args=>tg("editMessageText",args)});
  }catch{/* Never print token, URL or uncertain request error. */}
  const done=await rpc("v4_auction_finish_notice",{p_key:row.event_key,p_lease:row.lease,p_result:outcome.result,p_message:outcome.message,p_delay:outcome.delay});
  if(done!==true)throw Error("Auction notice reconciliation required");
- return {enabled:true,sent:outcome.result==="sent",result:outcome.result};
+ return {enabled:true,sent:outcome.result==="sent",result:outcome.result,...(outcome.result==="sent"&&emojiRendering?{emoji_rendering:emojiRendering}:{})};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{console.log(JSON.stringify(await runAuctionBroadcast()))}catch{console.error("Auction broadcast unavailable; inspect private configuration and outbox");process.exitCode=1}

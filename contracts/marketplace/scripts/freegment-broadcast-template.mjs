@@ -28,3 +28,25 @@ export function compactBroadcast(row,{custom=false,now=Date.now()}={}){
 export function customEmojiRejected(status,data){
  return status===400&&data?.ok===false&&typeof data.description==="string"&&/custom[ _-]?emoji|emoji[_ -]?id|tg-emoji/i.test(data.description);
 }
+
+// Telegram can accept a message but silently strip custom emoji entities.
+// Only repair the confirmed original message, never send another announcement.
+export function customEmojiMissing(payload,message){
+ const expected=Array.from(payload.text.matchAll(/<tg-emoji emoji-id="([0-9]+)">/g),m=>m[1]).sort();
+ if(!expected.length)return false;
+ const actual=(Array.isArray(message?.entities)?message.entities:[]).filter(e=>e.type==="custom_emoji").map(e=>e.custom_emoji_id).sort();
+ return expected.length!==actual.length||expected.some((id,i)=>id!==actual[i]);
+}
+export async function repairStrippedEmoji({payload,response,chatId,edit}){
+ const message=response.data?.result;
+ if(response.status!==200||response.data?.ok!==true||!Number.isSafeInteger(message?.message_id)||message.message_id<=0)return "unconfirmed";
+ if(!customEmojiMissing(payload,message))return "retained";
+ if(String(message.chat?.id)!==String(chatId))return "repair_unconfirmed";
+ // Keep exact original price, URL and countdown snapshot, removing only the
+ // brand emoji and unwrapping the other known custom-emoji tags.
+ const text=payload.text.replace(/^<tg-emoji emoji-id="6118310857387549541">®️<\/tg-emoji> /,"").replace(/<tg-emoji emoji-id="[0-9]+">([^<]*)<\/tg-emoji>/g,"$1");
+ try{
+  const r=await edit({...payload,text,chat_id:chatId,message_id:message.message_id});
+  return r.status===200&&r.data?.ok===true&&r.data.result?.message_id===message.message_id&&String(r.data.result?.chat?.id)===String(chatId)&&r.data.result?.text?.startsWith("Freegment.com\n\n")?"fallback_edited":"repair_unconfirmed";
+ }catch{return "repair_unconfirmed";}
+}
