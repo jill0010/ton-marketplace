@@ -1,4 +1,4 @@
-import {exportWorkbook} from "../lib/growth-workbook";
+import {exportWorkbook} from "../lib/growth-workbook-download";
 import {useEffect,useRef,useState} from "react";
 import {useSearchParams} from "react-router-dom";
 import {supabase} from "../lib/supabase";

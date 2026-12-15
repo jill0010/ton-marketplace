@@ -52,7 +52,3 @@ export function makeWorkbook(rows:Cell[][]){
  "xl/styles.xml":styles,"xl/worksheets/sheet1.xml":sheet
  });
 }
-export function exportWorkbook(name:string,rows:Cell[][]){
- const url=URL.createObjectURL(new Blob([makeWorkbook(rows)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
- const link=document.createElement("a");link.href=url;link.download=name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-}
