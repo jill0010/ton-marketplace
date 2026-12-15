@@ -44,3 +44,14 @@ Deno.test("parallel restore rejects failure rather than inventing authorization"
  let denied=false;try{await parallelAdminIdentityReads(async()=>({verified:true}),async()=>{throw {status:403}})}catch(e){denied=adminSessionRejected(e)}
  assert(denied,"failed server read admitted");
 });
+
+import {adminWorkspaceReadMode} from "../src/lib/admin-session-recovery.ts";
+Deno.test("workspace retains only a bounded inert snapshot during refresh failure",()=>{
+ const base={hasSnapshot:true,remaining:120,unavailable:false,lastSuccessAt:1000,now:1100};
+ assert(adminWorkspaceReadMode(base)==="live","healthy workspace hidden");
+ assert(adminWorkspaceReadMode({...base,unavailable:true})==="paused","transient refresh unmounted workspace");
+ assert(adminWorkspaceReadMode({...base,unavailable:true,now:62000})==="hidden","stale snapshot exceeded bound");
+ assert(adminWorkspaceReadMode({...base,unavailable:true,remaining:0})==="hidden","expired session retained");
+ assert(adminWorkspaceReadMode({...base,hasSnapshot:false})==="hidden","rejected session retained");
+ assert(adminWorkspaceReadMode({...base,unavailable:true,lastSuccessAt:0})==="hidden","unverified snapshot retained");
+});

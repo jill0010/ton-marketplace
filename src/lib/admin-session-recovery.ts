@@ -28,3 +28,11 @@ export async function parallelAdminIdentityReads<U,S>(user:()=>Promise<U>,status
  const [u,s]=await Promise.all([Promise.resolve().then(user),Promise.resolve().then(status)]);
  return {user:u,extended:s};
 }
+
+// A bounded, read-only visual snapshot is not a renewed permission grant.
+// A confirmed denial or expired session must never retain the workspace.
+export function adminWorkspaceReadMode({hasSnapshot,remaining,unavailable,lastSuccessAt,now}:{hasSnapshot:boolean;remaining:number;unavailable:boolean;lastSuccessAt:number;now:number}):"live"|"paused"|"hidden"{
+ if(!hasSnapshot||remaining<=0)return "hidden";
+ if(!unavailable)return "live";
+ return lastSuccessAt>0&&now>=lastSuccessAt&&now-lastSuccessAt<=60000?"paused":"hidden";
+}
