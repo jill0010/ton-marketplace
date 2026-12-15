@@ -176,6 +176,19 @@ export function rewardSnapshotPayload(v){
  return {text:lines.join("\n"),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[[{text:eligible?"Withdraw TON / 申请提现":"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}],[{text:"Invite & Earn / 邀请推广",url:"https://freegment.com/invite"}]]}};
 }
 
+// Public navigation is deliberately separate from privileged lookup and reward data.
+export function publicMenuPayload(id,text){
+ if(!/^[1-9][0-9]{0,19}$/.test(id))return null;
+ const ref=text.match(/^\/start(?:@FgmtBot)? ref_([a-f0-9]{32})$/i);
+ const button=(text,path)=>({text,url:"https://freegment.com"+path});
+ if(ref)return {text:"Review your invitation on Freegment. Verify your wallet and Telegram identity before confirming. / 请在网站核验钱包及 Telegram 身份后确认邀请。",reply_markup:{inline_keyboard:[[button("Review invitation / 查看邀请","/invite?ref="+ref[1].toLowerCase())]]},link_preview_options:{is_disabled:true}};
+ if(text==="/support")return {text:"Open Freegment support. / 打开 Freegment 客服页面。",reply_markup:{inline_keyboard:[[button("Support / 客服","/support")]]},link_preview_options:{is_disabled:true}};
+ if(!(/^\/start(?:@FgmtBot)?(?: [A-Za-z0-9_-]{1,64})?$/i.test(text)||text===MENU||text==="/menu"))return null;
+ const p=customerPayload({kind:"menu_preview",chat_id:id,body_en:"Welcome to Freegment",body_zh:"欢迎使用 Freegment"});
+ delete p.chat_id;
+ p.reply_markup.inline_keyboard.push([button("Invite & Earn / 邀请推广","/invite"),button("Support / 客服","/support")]);
+ return p;
+}
 export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Date.now){
  if(env.V4_OPS_CUSTOMER_POLL_ENABLED!=="true")return {customer_poll:false};
  const token=env.V4_OPS_CUSTOMER_BOT_TOKEN,url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
@@ -184,6 +197,19 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  const state=await store.load();
  if(!state||typeof state!=="object"||Array.isArray(state))throw Error("Invalid polling state");
  if(state.blocked===true)return {customer_poll:true,blocked:true};
+ // Drop the legacy single-chat snapshot; never migrate it into another chat.
+ delete state.chat_id;delete state.lookup;delete state.last_action;delete state.portfolio;
+ const sessions=Object.create(null);
+ for(const [id,s] of Object.entries(state.sessions??{}))if(/^[1-9][0-9]{0,19}$/.test(id)&&s&&Number.isFinite(s.last_action)&&now()-s.last_action>=0&&now()-s.last_action<600000)sessions[id]=s;
+ state.sessions=sessions;
+ const sessionFor=id=>{
+  if(!sessions[id]){
+   const ids=Object.keys(sessions).sort((a,b)=>sessions[a].last_action-sessions[b].last_action);
+   while(ids.length>=8)delete sessions[ids.shift()];
+   sessions[id]={lookup:false,last_action:0,portfolio:null};
+  }
+  return sessions[id];
+ };
  const rpc=async(name,body)=>{const r=await fetcher(url+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("Polling RPC failed");return r.json()};
  const tg=async(method,body={})=>{const r=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(method==="getUpdates"?25000:10000)});return {status:r.status,data:await r.json()}};
  const me=await tg("getMe");
@@ -205,9 +231,9 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   state.offset=u.update_id+1;state.offset_at=now();
   await store.save(state);
   if(u.callback_query){
-   const c=u.callback_query,p=state.portfolio,match=typeof c.data==="string"?c.data.match(/^(fgp|fgprice):(username|phone_number|gift):([0-9]{1,3})$/):null;
+   const c=u.callback_query,session=sessions[String(c.from?.id)],p=session?.portfolio,match=typeof c.data==="string"?c.data.match(/^(fgp|fgprice):(username|phone_number|gift):([0-9]{1,3})$/):null;
    const uid=String(c.from?.id);
-   const ok=match&&p&&state.lookup===true&&state.chat_id===uid&&p.id===uid&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&c.message.message_id===p.message_id&&now()-p.saved_at<600000&&now()>=p.saved_at&&await rpc("v4_ops_customer_poll_context",{p_id:uid});
+   const ok=match&&p&&isId(c.from?.id)&&c.from.is_bot!==true&&session?.lookup===true&&p.id===uid&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&c.message.message_id===p.message_id&&now()-p.saved_at<600000&&now()>=p.saved_at&&await rpc("v4_ops_customer_poll_context",{p_id:uid});
    if(ok){
     const kind=match[2],page=Number(match[3]);let payload=portfolioPage(p.result,kind,page);
     if(payload&&match[1]==="fgprice"){
@@ -258,12 +284,19 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    }catch{}
    continue;
   }
-  const ctx=await rpc("v4_ops_customer_poll_context",{p_id:id});if(!ctx)continue;
-  if(state.chat_id!==id){state.chat_id=id;state.lookup=false;state.last_action=0}
+  const ctx=await rpc("v4_ops_customer_poll_context",{p_id:id});
+  if(!ctx){
+   if(env.V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED!=="true")continue;
+   const payload=publicMenuPayload(id,m.text.trim());if(!payload)continue;
+   // Only public navigation; no lookup, account records or reward authorization.
+   handled++;try{const r=await tg("sendMessage",{chat_id:id,...payload});if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id))sent++}catch{}
+   continue;
+  }
+  const session=sessionFor(id);
   const text=m.text.trim(),isStart=/^\/start(?:@FgmtBot)?(?: [A-Za-z0-9_-]{1,64})?$/i.test(text),isMenu=text===MENU||text==="/menu",isLookup=text===LOOKUP||text==="/lookup",isExit=text===EXIT||text==="/exit",isRewards=/^\/rewards(?:@FgmtBot)?$/i.test(text);
-  if(!isStart&&!isMenu&&!isLookup&&!isExit&&!isRewards&&!state.lookup)continue;
-  if(now()-(state.last_action??0)<2000)continue;
-  state.last_action=now();if(isStart||isMenu||isExit||isRewards)state.lookup=false;if(isLookup)state.lookup=true;
+  if(!isStart&&!isMenu&&!isLookup&&!isExit&&!isRewards&&!session.lookup)continue;
+  if(now()-(session.last_action??0)<2000)continue;
+  session.last_action=now();if(isStart||isMenu||isExit||isRewards){session.lookup=false;session.portfolio=null;}if(isLookup)session.lookup=true;
   await store.save(state);handled++;
   const send=async(payload)=>{
    // Check root's binding again immediately before send.
@@ -280,7 +313,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    if(await send(p))sent++;
    if(await send({text:"Use the bottom keyboard to switch modes. / 使用底部键盘切换查询模式。\nInvite & Earn / 邀请推广: https://freegment.com/invite\nMy Rewards / 我的奖励: /rewards",reply_markup:keyboard(false)}))sent++;
   }else if(isLookup||isExit){
-   if(await send({text:isLookup?"NFT Lookup enabled. Send @username, +888, TON address or t.me/nft link. / 查询模式已启用。发送 @用户名、+888、TON 地址或礼物链接。":"Lookup disabled. / 已退出查询模式。",reply_markup:keyboard(state.lookup)}))sent++;
+   if(await send({text:isLookup?"NFT Lookup enabled. Send @username, +888, TON address or t.me/nft link. / 查询模式已启用。发送 @用户名、+888、TON 地址或礼物链接。":"Lookup disabled. / 已退出查询模式。",reply_markup:keyboard(session.lookup)}))sent++;
   }else{
    const q=normalizeLookup(text);
    let observed=null,liveStatus="unavailable",liveResult=null;
@@ -290,9 +323,9 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    const result=q?(observed??((env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"?"Live lookup not verified / 实时查询未获核验 ("+(["no_match","ambiguous","unverified"].includes(liveStatus)?liveStatus:"unavailable")+")\n":"")+(q.kind==="gift"?"Gift data not verified / 礼物公开资料未获核验。":lookupReply(await rpc("v4_ops_customer_index_lookup",{p_id:id,p_kind:q.kind,p_value:q.value}))))):"Supported: @username, +888 anonymous number, TON address or t.me/nft gift link. / 支持 @用户名、+888 匿名号码、TON 地址或礼物链接。";
    const portfolio=liveResult&&portfolioPage(liveResult);
    if(portfolio&&await rpc("v4_ops_customer_poll_context",{p_id:id})){
-    state.portfolio=null;await store.save(state);
+    session.portfolio=null;await store.save(state);
     const r=await tg("sendMessage",{chat_id:id,...portfolio});
-    if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id)){state.portfolio={id,message_id:r.data.result.message_id,saved_at:now(),result:liveResult};await store.save(state);sent++}
+    if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id)){session.portfolio={id,message_id:r.data.result.message_id,saved_at:now(),result:liveResult};await store.save(state);sent++}
     continue;
    }
    if(await send({text:result,link_preview_options:{is_disabled:q?.kind!=="gift"||!observed},reply_markup:keyboard(true)}))sent++;

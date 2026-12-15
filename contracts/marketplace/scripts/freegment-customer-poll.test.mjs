@@ -12,10 +12,10 @@ const fixture=(options={})=>{
   if(method==="getMe")return api({is_bot:true,username:"FgmtBot"});
   if(method==="getWebhookInfo")return api({url:options.hook??""});
   if(method==="getUpdates")return options.conflict?{status:409,json:async()=>({ok:false})}:api(options.updates??[update("/start")]);
-  if(method==="v4_ops_customer_poll_context")return rpc(body.p_id==="10001"?{welcome_en:"Welcome to Freegment",welcome_zh:"欢迎使用 Freegment"}:null);
+  if(method==="v4_ops_customer_poll_context")return rpc((body.p_id==="10001"||options.pilotIds?.includes(body.p_id))?{welcome_en:"Welcome to Freegment",welcome_zh:"欢迎使用 Freegment"}:null);
   if(method==="v4_growth_bot_consent")return rpc(body.p_enabled);
   if(method==="v4_growth_bot_my_rewards")return rpc(options.rewardSnapshot??null);
-  if(method==="sendMessage"){assert.ok(saved.some(s=>s.offset===124));return api({message_id:42})}
+  if(method==="sendMessage"){assert.ok(saved.some(s=>s.offset>=124));return api({message_id:42})}
   throw Error("Unexpected method");
  };
  return {store,fetcher,calls,saved};
@@ -134,4 +134,32 @@ test("reward snapshot uses integer amounts and never exposes private identifiers
  const active={...env,V4_OPS_CUSTOMER_REWARD_COMMANDS_ENABLED:"true",V4_OPS_CUSTOMER_REWARD_READ_ENABLED:"true"};
  const f=fixture({updates:[update("/rewards",10002)],rewardSnapshot:v});assert.equal((await runCustomerPoll(active,f.fetcher,f.store,clock)).sent,1);assert.deepEqual(f.calls.find(x=>x.method==="v4_growth_bot_my_rewards").body,{p_id:"10002"});assert.ok(f.calls.find(x=>x.method==="sendMessage").body.text.includes("0.01 TON"));
  const g=fixture({updates:[update("/rewards",10002)]});await runCustomerPoll(active,g.fetcher,g.store,clock);assert.ok(g.calls.find(x=>x.method==="sendMessage").body.text.includes("15-minute Bot read access"));assert.ok(!g.calls.find(x=>x.method==="sendMessage").body.text.includes("0.01 TON"));
+});
+
+test("public navigation opt-in uses only official links and never enables privileged lookup",async()=>{
+ const active={...env,V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED:"true"};
+ const f=fixture({updates:[update("/start",10002)]});
+ assert.equal((await runCustomerPoll(active,f.fetcher,f.store,clock)).sent,1);
+ const reply=f.calls.find(x=>x.method==="sendMessage").body;
+ assert.equal(reply.chat_id,"10002");
+ assert.ok(reply.reply_markup.inline_keyboard.flat().every(b=>b.url.startsWith("https://freegment.com/")));
+ assert.ok(!JSON.stringify(reply).includes("/admin"));
+ for(const command of ["/lookup","@example","/rewardson"]){
+  const g=fixture({updates:[update(command,10002)]});
+  assert.equal((await runCustomerPoll(active,g.fetcher,g.store,clock)).sent,0);
+ }
+ const h=fixture({updates:[update("/start ref_"+"a".repeat(32),10002)]});
+ assert.equal((await runCustomerPoll(active,h.fetcher,h.store,clock)).sent,1);
+ assert.equal(h.calls.find(x=>x.method==="sendMessage").body.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/invite?ref="+"a".repeat(32));
+});
+test("pilot lookup mode is isolated by chat and legacy global state discarded",async()=>{
+ const a=update("/lookup",10001),b={...update("/menu",10002),update_id:124};
+ const f=fixture({updates:[a,b],pilotIds:["10002"]});
+ const result=await runCustomerPoll(env,f.fetcher,f.store,clock);
+ assert.equal(result.sent,3);
+ const s=await f.store.load();
+ assert.equal(s.sessions["10001"].lookup,true);
+ assert.equal(s.sessions["10002"].lookup,false);
+ assert.equal(s.lookup,undefined);
+ assert.equal(s.portfolio,undefined);
 });

@@ -42,7 +42,7 @@ export async function runOpsBots(env=process.env,fetcher=fetch){
  if(await rpc("v4_ops_bot_finish",{p_id:row.id,p_lease:row.lease,p_result:result,p_message:message})!==true)throw Error("Notice reconciliation required");
  return {enabled:true,health,sent:result==="sent",result};
 }
-const customerOrigin="https://ton-marketplace-cvj.pages.dev";
+const customerOrigin="https://freegment.com";
 export function customerPayload(row){
  if(!["menu_preview","official_announcement","growth_status"].includes(row?.kind)||!(/^([1-9][0-9]{0,19}|-[1-9][0-9]{5,19})$/).test(row.chat_id))throw Error("Invalid customer notice");
  if(row.kind!=="official_announcement"&&row.chat_id.startsWith("-")||row.kind==="official_announcement"&&!row.chat_id.startsWith("-"))throw Error("Invalid customer target");
