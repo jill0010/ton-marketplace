@@ -141,3 +141,9 @@ body {
 /* Compact account controls on a slate navigation bar. */
 .telegram-account-trigger { max-width: 176px; }
 .telegram-account-avatar { background: #40505e; color: #bcc9d3; }
+
+/* Public translated prose may wrap; keep native form values and admin layout unchanged. */
+.public-business-content { min-width: 0; overflow-wrap: anywhere; }
+.public-business-content :where(button, select, input, textarea) { max-inline-size: 100%; }
+.public-business-content :where(button) { white-space: normal; }
+.public-business-content :where([role="dialog"]) { max-block-size: calc(100dvh - 2rem); overflow-y: auto; }

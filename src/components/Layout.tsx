@@ -51,7 +51,7 @@ export function Layout() {
       <OfficialNotice/>
       {pathname!=="/invite"&&/^[a-f0-9]{32}$/.test(inviteCode)&&<div className="mx-auto w-full max-w-6xl px-4 py-2 text-sm"><Link className="text-sky-300" to={"/invite?ref="+inviteCode}>{t("Review invitation","查看邀请")}</Link></div>}
       <div className={"mx-auto w-full flex-1 px-4 "+spacing.body}>
-        {showAds?<div dir="ltr" className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 min-[1200px]:grid-cols-[minmax(160px,1fr)_minmax(0,1152px)_minmax(160px,1fr)]"><div dir={language==="ar"?"rtl":"ltr"} className="hidden min-w-0 min-[1200px]:block"><AdRail side="L"/></div><main dir={language==="ar"?"rtl":"ltr"} className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div dir={language==="ar"?"rtl":"ltr"} className="hidden min-w-0 min-[1200px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
+        {showAds?<div dir="ltr" className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 min-[1200px]:grid-cols-[minmax(160px,1fr)_minmax(0,1152px)_minmax(160px,1fr)]"><div dir={language==="ar"?"rtl":"ltr"} className="hidden min-w-0 min-[1200px]:block"><AdRail side="L"/></div><main dir={language==="ar"?"rtl":"ltr"} className="public-business-content mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div dir={language==="ar"?"rtl":"ltr"} className="hidden min-w-0 min-[1200px]:block"><AdRail side="R"/></div></div>:<main className="public-business-content mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main>}
       </div>
 
       <footer className="border-t border-white/10">

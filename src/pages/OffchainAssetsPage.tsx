@@ -1,3 +1,4 @@
+import {rememberCopy,renderStoredCopy} from "../lib/public-business-copy";
 import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import {call,failureCode,readExistingTelegramIdentity,telegramIdentityChanged,type Identity,type OffchainChannelCheck,type OffchainAsset} from "../lib/telegram-login";
@@ -29,7 +30,7 @@ export function OffchainAssetsPage(){
    const r=await call({action,channels:input,prices,wallet:wallet.walletVerification?.address},true);
    if(request!==generation.current)return;
    if(!r.available||!Array.isArray(r.channels))throw Error("Unavailable");
-   setResults(r.channels);setBot(r.bot_username??"");if(r.assets)setAssets(r.assets);if(r.saved)setNotice(action==="list-offchain-channels"?t("Pilot listings saved. Checkout is disabled.","受控上架已保存，购买功能仍关闭。"):t("Channel assets saved.","频道资产已保存。"));else if(r.saved===false)setNotice(t("No changes saved: verify every channel first.","未保存：请先完成全部频道确权。"));
+   setResults(r.channels);setBot(r.bot_username??"");if(r.assets)setAssets(r.assets);if(r.saved)setNotice(action==="list-offchain-channels"?rememberCopy("Pilot listings saved. Checkout is disabled.","受控上架已保存，购买功能仍关闭。"):rememberCopy("Channel assets saved.","频道资产已保存。"));else if(r.saved===false)setNotice(rememberCopy("No changes saved: verify every channel first.","未保存：请先完成全部频道确权。"));
   }catch(e){if(request===generation.current)setError(failureCode(e))}
   finally{if(request===generation.current)setBusy(false)}
  }
@@ -51,7 +52,7 @@ export function OffchainAssetsPage(){
    <button type="button" disabled={busy||!input.trim()} onClick={()=>void verify()} className="rounded-lg bg-sky-600 px-4 py-2 text-white disabled:opacity-50">{busy?t("Verifying…","正在确权…"):t("Verify ownership","核验所有权")}</button>
    {bot&&<p className="text-sm">{t("Business bot","业务 Bot")}: <a className="text-sky-300" href={"https://t.me/"+bot} target="_blank" rel="noreferrer">@{bot}</a></p>}
    {error&&<p role="alert" className="text-amber-200">{errors[error]??t("Verification unavailable. Retry later.","暂无法核验，请稍后重试。")}</p>}
-   {notice&&<p role="status" className="text-green-300">{notice}</p>}
+   {notice&&<p role="status" className="text-green-300">{renderStoredCopy(notice,t)}</p>}
    {results.length>0&&<div className="space-y-2">{results.map(r=><div key={r.username} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 p-3"><div><strong>@{r.username}</strong>{r.title&&<p className="text-sm text-zinc-400">{r.title}</p>}</div><span className={r.status==="verified"?"text-green-300":"text-amber-200"}>{labels[r.status]}</span>{r.status==="verified"&&<label className="text-sm">{t("Price (TON)","价格（TON）")}<input className="ml-2 w-28 rounded border border-white/10 bg-black/20 p-2" inputMode="decimal" value={prices[r.username]??""} onChange={e=>setPrices(p=>({...p,[r.username]:e.target.value}))} disabled={busy}/></label>}</div>)}</div>}
    {results.length>0&&results.every(r=>r.status==="verified")&&<div className="flex flex-wrap gap-2"><button disabled={busy} className="rounded border border-white/20 px-4 py-2 disabled:opacity-50" onClick={()=>void verify("save-offchain-channels")}>{t("Save drafts","保存草稿")}</button>{!wallet.isWalletVerified?<button disabled={wallet.connecting||wallet.verifying} className="rounded bg-sky-600 px-4 py-2" onClick={()=>void wallet.connectAndVerifyWallet()}>{t("Verify TON wallet","验证 TON 钱包")}</button>:<button disabled={busy||results.some(r=>!prices[r.username]?.trim())} className="rounded bg-sky-600 px-4 py-2 disabled:opacity-50" onClick={()=>void verify("list-offchain-channels")}>{t("List channels (pilot)","批量上架（受控）")}</button>}</div>}
    <h2 className="text-xl font-semibold">{t("My channels","我的频道")}</h2>

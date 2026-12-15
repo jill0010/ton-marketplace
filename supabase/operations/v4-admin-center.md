@@ -267,3 +267,9 @@ Starting source contained 44 published/editable navigation keys and 198 bundled 
 - Added all 142 distinct remaining literal messages for NFT assets, product detail and third-party catalogue. Together with the preceding 171 entries, this resolves the 313 identified distinct literal gaps.
 - All 25 audited public surfaces now enforce zero missing literal t(en, zh) keys. Bundled eight-language entries keep protected currency, brand and placeholder text. This does not certify dynamic API status strings, raw JSX or visual browser behavior.
 - No payment, custody, signing, settlement or production database changes. Existing admin Chinese isolation and mobile/RTL checks retained.
+
+### 2026-12-16 — public dynamic display localization
+
+- Localized known Ads campaign, appeal, ledger, pricing, placement and statistics enums and auction state labels at render time, including unknown-state fallback. Kept raw enum values for business logic and CSV exports. Added 30 bundled entries.
+- Stored selected Ads, auction and off-chain channel asynchronous notices as canonical keys so changing language does not clear in-flight operations or hide payment warnings; kept request identifiers and original safety text. Added scoped public text wrapping and scrollable auction dialogs; retained admin Chinese scope.
+- Static guards check enum labels and stored notice keys. Actual authenticated browser flows, free-form review reasons and any remaining raw API messages still require manual verification; no release flags, contracts, payment, or settlement changes.

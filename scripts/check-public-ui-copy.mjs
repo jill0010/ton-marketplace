@@ -54,3 +54,12 @@ for(const [en,v] of Object.entries(extra)){
   assert.equal(v[lang].split(token).length,en.split(token).length,en+" "+lang+" "+token);
 }
 console.log("Audited "+Object.keys(debt).length+" public surfaces; "+total+" legacy literal-key gaps remain (not unique across files).");
+
+// Canonical stored notices and explicit enum labels must exist in the same bundled dictionary.
+const business=read("src/lib/public-business-copy.ts");
+for(const m of business.matchAll(/\["((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\]/g))assert.ok(keys.has(JSON.parse('"'+m[1]+'"')),"missing business label: "+m[1]);
+for(const path of Object.keys(debt))for(const m of read(path).matchAll(/\brememberCopy\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)/g))assert.ok(keys.has(JSON.parse('"'+m[1]+'"')),"missing stored copy: "+path+" "+m[1]);
+assert.ok(!read("src/pages/AuctionPage.tsx").includes('row.state.replaceAll("_"," ")'));
+assert.ok(!/\{c\.status\}|\{a\.state\}|\{c\.placement\}/.test(read("src/pages/AdsPage.tsx")));
+const app=read("src/App.tsx");assert.ok(app.includes('language:"zh",setLanguage:()=>{}' )&&app.includes('active=admin?"zh":language')&&app.includes('active==="ar"?"rtl":"ltr"'));
+assert.ok(read("src/index.css").includes(".public-business-content")&&layout.includes("public-business-content"));

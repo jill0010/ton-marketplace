@@ -1,3 +1,4 @@
+import {rememberCopy,renderStoredCopy} from "../lib/public-business-copy";
 import {useEffect,useState} from "react";
 import {Link,useParams} from "react-router-dom";
 import {useLanguage} from "../lib/useLanguage";
@@ -9,24 +10,24 @@ export function OffchainMarketPage(){
  const wallet=useVerifiedTonWallet();
  const [items,setItems]=useState<ChannelListing[]>([]),[available,setAvailable]=useState(false),[enabled,setEnabled]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState("");
  const [offset,setOffset]=useState(0),[recipient,setRecipient]=useState(""),[busy,setBusy]=useState(false),[order,setOrder]=useState<OffchainOrder|null>(null);
- useEffect(()=>{let active=true;setLoading(true);setError("");setItems([]);setOrder(null);setRecipient("");void channelCatalog(chatId,offset).then(r=>{if(active){setItems(r.items);setAvailable(r.available);setEnabled(r.reservationsEnabled)}}).catch(()=>{if(active)setError(t("Channel market unavailable.","频道市场暂不可用。"))}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[chatId,offset]);
+ useEffect(()=>{let active=true;setLoading(true);setError("");setItems([]);setOrder(null);setRecipient("");void channelCatalog(chatId,offset).then(r=>{if(active){setItems(r.items);setAvailable(r.available);setEnabled(r.reservationsEnabled)}}).catch(()=>{if(active)setError(rememberCopy("Channel market unavailable.","频道市场暂不可用。"))}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[chatId,offset]);
  async function reserve(c:ChannelListing){
   if(busy||!enabled||c.reserved||!wallet.isWalletVerified)return;
   setBusy(true);setError("");
   try{
    const identity=await readExistingTelegramIdentity();
-   if(!identity){setError(t("Connect Telegram at the top first.","请先使用顶部按钮登录 Telegram。"));return}
+   if(!identity){setError(rememberCopy("Connect Telegram at the top first.","请先使用顶部按钮登录 Telegram。"));return}
    const result=await call({action:"reserve-offchain-order",chat_id:c.chat_id,price_nano:c.price_nano,wallet:wallet.walletVerification?.address,recipient,request_id:crypto.randomUUID()},true);
    const saved=result.orders?.find(o=>o.id===result.order_id);
    if(!saved)throw Error("ORDER_UNAVAILABLE");
    setOrder(saved);setItems(v=>v.map(x=>x.chat_id===c.chat_id?{...x,reserved:true}:x));
-  }catch(e){setError(t("Reservation rejected. Refresh and retry.","预订未成功，请刷新后重试。")+" ["+failureCode(e)+"]")}finally{setBusy(false)}
+  }catch(e){setError(rememberCopy("Reservation rejected. Refresh and retry.","预订未成功，请刷新后重试。")+" ["+failureCode(e)+"]")}finally{setBusy(false)}
  }
  const c=chatId?items[0]:undefined;
  return <section className="space-y-5">
   <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-semibold">{chatId?t("Channel details","频道详情"):t("Telegram Channels","Telegram 频道")}</h1><div className="flex gap-4 text-sm text-sky-300"><Link to="/offchain">{t("My channels","我的频道")}</Link><Link to="/channels/orders">{t("My orders","我的频道订单")}</Link></div></div>
   {chatId&&<Link className="text-sky-300" to="/channels">{t("Back to channels","返回频道市场")}</Link>}
-  {error&&<p role="alert" className="text-amber-200">{error}</p>}
+  {error&&<p role="alert" className="text-amber-200">{renderStoredCopy(error,t)}</p>}
   {loading?<p role="status">{t("Loading…","正在加载…")}</p>:!available?<p className="text-zinc-400">{t("Channel marketplace is not released yet.","频道市场暂未开放。")}</p>:chatId?!c?<p>{t("This listing is no longer available.","该频道已下架或暂不可核验。")}</p>:<div className="space-y-4 rounded-xl border border-white/10 p-5">
    <h2 className="text-xl font-semibold">{c.title||"@"+c.username}</h2><a href={"https://t.me/"+c.username} target="_blank" rel="noreferrer" className="text-sky-300">@{c.username}</a>
    <p className="text-2xl font-semibold">{tonAmount(c.price_nano)} GRAM</p>

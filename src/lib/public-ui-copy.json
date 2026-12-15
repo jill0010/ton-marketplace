@@ -7498,5 +7498,305 @@
     "ja": "マーケットの出品一覧に戻る",
     "fr": "Retour aux annonces du marché",
     "es": "Volver a los anuncios del mercado"
+  },
+  "Approved": {
+    "en": "Approved",
+    "zh": "已审核通过",
+    "zh-TW": "已審核通過",
+    "ru": "Одобрено",
+    "ar": "تمت الموافقة",
+    "ja": "承認済み",
+    "fr": "Approuvé",
+    "es": "Aprobado"
+  },
+  "Paused": {
+    "en": "Paused",
+    "zh": "已暂停",
+    "zh-TW": "已暫停",
+    "ru": "Приостановлено",
+    "ar": "متوقف مؤقتًا",
+    "ja": "停止中",
+    "fr": "Suspendu",
+    "es": "Pausado"
+  },
+  "Shared ad pool": {
+    "en": "Shared ad pool",
+    "zh": "共享广告池",
+    "zh-TW": "共享廣告池",
+    "ru": "Общий рекламный пул",
+    "ar": "مجموعة إعلانات مشتركة",
+    "ja": "共通広告枠",
+    "fr": "Pool publicitaire partagé",
+    "es": "Grupo publicitario compartido"
+  },
+  "Fixed placement": {
+    "en": "Fixed placement",
+    "zh": "固定广告位",
+    "zh-TW": "固定廣告位",
+    "ru": "Фиксированное место",
+    "ar": "موضع ثابت",
+    "ja": "固定掲載枠",
+    "fr": "Emplacement fixe",
+    "es": "Ubicación fija"
+  },
+  "CPC": {
+    "en": "CPC",
+    "zh": "CPC",
+    "zh-TW": "CPC",
+    "ru": "CPC",
+    "ar": "CPC",
+    "ja": "CPC",
+    "fr": "CPC",
+    "es": "CPC"
+  },
+  "Gift credit": {
+    "en": "Gift credit",
+    "zh": "赠送余额",
+    "zh-TW": "贈送餘額",
+    "ru": "Подарочный баланс",
+    "ar": "رصيد هدية",
+    "ja": "付与残高",
+    "fr": "Crédit offert",
+    "es": "Saldo regalado"
+  },
+  "Coupon credit": {
+    "en": "Coupon credit",
+    "zh": "优惠券余额",
+    "zh-TW": "優惠券餘額",
+    "ru": "Купонный баланс",
+    "ar": "رصيد قسيمة",
+    "ja": "クーポン残高",
+    "fr": "Crédit coupon",
+    "es": "Saldo de cupón"
+  },
+  "Verified deposit": {
+    "en": "Verified deposit",
+    "zh": "已核验充值",
+    "zh-TW": "已核驗儲值",
+    "ru": "Подтверждённое пополнение",
+    "ar": "إيداع متحقق منه",
+    "ja": "確認済みチャージ",
+    "fr": "Dépôt vérifié",
+    "es": "Depósito verificado"
+  },
+  "Incoming credit transfer": {
+    "en": "Incoming credit transfer",
+    "zh": "余额转入",
+    "zh-TW": "餘額轉入",
+    "ru": "Входящий перевод баланса",
+    "ar": "تحويل رصيد وارد",
+    "ja": "残高受取",
+    "fr": "Transfert de crédit entrant",
+    "es": "Transferencia de saldo entrante"
+  },
+  "Outgoing credit transfer": {
+    "en": "Outgoing credit transfer",
+    "zh": "余额转出",
+    "zh-TW": "餘額轉出",
+    "ru": "Исходящий перевод баланса",
+    "ar": "تحويل رصيد صادر",
+    "ja": "残高送付",
+    "fr": "Transfert de crédit sortant",
+    "es": "Transferencia de saldo saliente"
+  },
+  "CPC charge": {
+    "en": "CPC charge",
+    "zh": "CPC 扣费",
+    "zh-TW": "CPC 扣費",
+    "ru": "Списание CPC",
+    "ar": "رسوم CPC",
+    "ja": "CPC 課金",
+    "fr": "Facturation CPC",
+    "es": "Cargo CPC"
+  },
+  "Fixed placement charge": {
+    "en": "Fixed placement charge",
+    "zh": "固定广告位扣费",
+    "zh-TW": "固定廣告位扣費",
+    "ru": "Списание за фиксированное место",
+    "ar": "رسوم الموضع الثابت",
+    "ja": "固定枠の課金",
+    "fr": "Facturation d’emplacement fixe",
+    "es": "Cargo por ubicación fija"
+  },
+  "Ledger reversal": {
+    "en": "Ledger reversal",
+    "zh": "账本冲正",
+    "zh-TW": "帳本沖正",
+    "ru": "Сторнирование записи",
+    "ar": "عكس قيد السجل",
+    "ja": "台帳の取消仕訳",
+    "fr": "Contrepassation comptable",
+    "es": "Reversión contable"
+  },
+  "Open appeal": {
+    "en": "Open appeal",
+    "zh": "申诉处理中",
+    "zh-TW": "申訴處理中",
+    "ru": "Апелляция открыта",
+    "ar": "الاستئناف مفتوح",
+    "ja": "異議申し立て受付中",
+    "fr": "Recours ouvert",
+    "es": "Reclamación abierta"
+  },
+  "Appeal accepted": {
+    "en": "Appeal accepted",
+    "zh": "申诉通过",
+    "zh-TW": "申訴通過",
+    "ru": "Апелляция принята",
+    "ar": "تم قبول الاستئناف",
+    "ja": "異議申し立て承認済み",
+    "fr": "Recours accepté",
+    "es": "Reclamación aceptada"
+  },
+  "Appeal denied": {
+    "en": "Appeal denied",
+    "zh": "申诉驳回",
+    "zh-TW": "申訴駁回",
+    "ru": "Апелляция отклонена",
+    "ar": "رُفض الاستئناف",
+    "ja": "異議申し立て却下",
+    "fr": "Recours refusé",
+    "es": "Reclamación denegada"
+  },
+  "Appeal closed": {
+    "en": "Appeal closed",
+    "zh": "申诉已关闭",
+    "zh-TW": "申訴已關閉",
+    "ru": "Апелляция закрыта",
+    "ar": "أُغلق الاستئناف",
+    "ja": "異議申し立て終了",
+    "fr": "Recours clôturé",
+    "es": "Reclamación cerrada"
+  },
+  "Original decision upheld": {
+    "en": "Original decision upheld",
+    "zh": "维持原裁决",
+    "zh-TW": "維持原裁決",
+    "ru": "Исходное решение оставлено в силе",
+    "ar": "تم تأييد القرار الأصلي",
+    "ja": "元の判断を維持",
+    "fr": "Décision initiale maintenue",
+    "es": "Decisión original ratificada"
+  },
+  "Review reopened": {
+    "en": "Review reopened",
+    "zh": "已重新审核",
+    "zh-TW": "已重新審核",
+    "ru": "Проверка возобновлена",
+    "ar": "أُعيد فتح المراجعة",
+    "ja": "審査を再開",
+    "fr": "Examen rouvert",
+    "es": "Revisión reabierta"
+  },
+  "Decision superseded": {
+    "en": "Decision superseded",
+    "zh": "裁决已被替代",
+    "zh-TW": "裁決已被取代",
+    "ru": "Решение заменено",
+    "ar": "تم استبدال القرار",
+    "ja": "判断が更新されました",
+    "fr": "Décision remplacée",
+    "es": "Decisión sustituida"
+  },
+  "Impressions": {
+    "en": "Impressions",
+    "zh": "曝光次数",
+    "zh-TW": "曝光次數",
+    "ru": "Показы",
+    "ar": "مرات الظهور",
+    "ja": "表示回数",
+    "fr": "Impressions",
+    "es": "Impresiones"
+  },
+  "Valid clicks": {
+    "en": "Valid clicks",
+    "zh": "有效点击",
+    "zh-TW": "有效點擊",
+    "ru": "Действительные клики",
+    "ar": "النقرات الصالحة",
+    "ja": "有効クリック",
+    "fr": "Clics valides",
+    "es": "Clics válidos"
+  },
+  "Invalid clicks": {
+    "en": "Invalid clicks",
+    "zh": "无效点击",
+    "zh-TW": "無效點擊",
+    "ru": "Недействительные клики",
+    "ar": "النقرات غير الصالحة",
+    "ja": "無効クリック",
+    "fr": "Clics invalides",
+    "es": "Clics no válidos"
+  },
+  "Advertising spend": {
+    "en": "Advertising spend",
+    "zh": "广告消耗",
+    "zh-TW": "廣告消耗",
+    "ru": "Расходы на рекламу",
+    "ar": "الإنفاق الإعلاني",
+    "ja": "広告費",
+    "fr": "Dépenses publicitaires",
+    "es": "Gasto publicitario"
+  },
+  "Device": {
+    "en": "Device",
+    "zh": "设备",
+    "zh-TW": "裝置",
+    "ru": "Устройство",
+    "ar": "الجهاز",
+    "ja": "デバイス",
+    "fr": "Appareil",
+    "es": "Dispositivo"
+  },
+  "Delivering NFT": {
+    "en": "Delivering NFT",
+    "zh": "正在交付 NFT",
+    "zh-TW": "正在交付 NFT",
+    "ru": "Передача NFT",
+    "ar": "جارٍ تسليم NFT",
+    "ja": "NFT 引き渡し中",
+    "fr": "Livraison du NFT en cours",
+    "es": "Entregando NFT"
+  },
+  "Unknown status": {
+    "en": "Unknown status",
+    "zh": "未知状态",
+    "zh-TW": "未知狀態",
+    "ru": "Неизвестный статус",
+    "ar": "حالة غير معروفة",
+    "ja": "不明な状態",
+    "fr": "Statut inconnu",
+    "es": "Estado desconocido"
+  },
+  "Unknown ledger entry": {
+    "en": "Unknown ledger entry",
+    "zh": "未知账本类型",
+    "zh-TW": "未知帳本類型",
+    "ru": "Неизвестная запись журнала",
+    "ar": "قيد سجل غير معروف",
+    "ja": "不明な台帳項目",
+    "fr": "Écriture comptable inconnue",
+    "es": "Registro contable desconocido"
+  },
+  "Unknown placement": {
+    "en": "Unknown placement",
+    "zh": "未知广告位",
+    "zh-TW": "未知廣告位",
+    "ru": "Неизвестное место",
+    "ar": "موضع غير معروف",
+    "ja": "不明な掲載枠",
+    "fr": "Emplacement inconnu",
+    "es": "Ubicación desconocida"
+  },
+  "Unknown pricing mode": {
+    "en": "Unknown pricing mode",
+    "zh": "未知收费模式",
+    "zh-TW": "未知收費模式",
+    "ru": "Неизвестный режим оплаты",
+    "ar": "وضع تسعير غير معروف",
+    "ja": "不明な課金方式",
+    "fr": "Mode de tarification inconnu",
+    "es": "Modo de tarifa desconocido"
   }
 }
