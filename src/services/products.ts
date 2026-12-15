@@ -1,5 +1,6 @@
 import { supabase } from "../lib/supabase"
 import { loadPublicCatalog } from "../lib/public-catalog-transport"
+import { usernameNamePatterns, uniqueUsernameListing } from "../lib/username-listing-link"
 import type { DeliveryMode, Product, ProductCurrency, ProductType } from "../types/product"
 
 type DatabaseProduct = {
@@ -127,4 +128,16 @@ export async function getListedProductById(id: string): Promise<Product | null> 
 
   if (error) throw new Error(`读取商品详情失败：${error.message}`)
   return data ? toProduct(data as DatabaseProduct) : null
+}
+
+// Resolve against live public rows, never the cached catalog. Underscores in
+// Telegram usernames are escaped as literal characters in the ILIKE pattern.
+export async function getCurrentUsernameListingId(slug:string):Promise<string|null>{
+ const patterns=usernameNamePatterns(slug);
+ if(patterns.length!==2)return null;
+ const results=await Promise.all(patterns.map(pattern=>supabase.from("products").select("id,name").eq("type","username").eq("status","listed").eq("listing_kind","fixed_price").ilike("name",pattern).limit(2)));
+ if(results.some(result=>result.error))throw Error("Unable to resolve username listing.");
+ // A truncated response could hide a conflicting listing. Fail closed.
+ if(results.some(result=>(result.data?.length??0)>=2))return null;
+ return uniqueUsernameListing(results.flatMap(result=>result.data??[]),slug);
 }

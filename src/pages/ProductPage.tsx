@@ -12,7 +12,8 @@ import { readMarketplaceV3MainnetGetter, readV3MainnetMarketplaceEscrow, readV3M
 import { buildMarketplaceV3MainnetWalletRequest, prepareMarketplaceV3MainnetQuote, buildMarketplaceV4MainnetWalletRequest } from "../lib/marketplaceV3MainnetPurchaseSubmit"
 import { useTonAddress, useTonConnectUI } from "@tonconnect/ui-react"
 import { useNavigate, useParams } from "react-router-dom"
-import { getListedProductById, invalidateListedProductsCache } from "../services/products"
+import { getListedProductById, invalidateListedProductsCache, getCurrentUsernameListingId } from "../services/products"
+import { normalizeListingUsername } from "../lib/username-listing-link"
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
@@ -90,7 +91,28 @@ function AnchorPurchaseConfirmation({total,t,onCancel,onConfirm}:{total:string;t
  <div className="grid grid-cols-2 gap-3"><button autoFocus type="button" onClick={onCancel} className="rounded-xl bg-white/10 p-3">{t("Cancel","取消")}</button><button type="button" onClick={onConfirm} className="rounded-xl bg-sky-600 p-3">{t("Confirm in wallet","前往钱包确认")}</button></div>
  </dialog>;
 }
-export function ProductPage() {
+export function UsernameProductPage(){
+ const {username}=useParams();
+ const {t}=useLanguage();
+ const navigate=useNavigate();
+ const slug=normalizeListingUsername(username??"");
+ const [result,setResult]=useState<{slug:string;id:string|null;error:boolean}|null>(null);
+ const [retry,setRetry]=useState(0);
+ useEffect(()=>{
+  let alive=true;
+  if(slug)void getCurrentUsernameListingId(slug).then(id=>{if(alive)setResult({slug,id,error:false})}).catch(()=>{if(alive)setResult({slug,id:null,error:true})});
+  return()=>{alive=false};
+ },[slug,retry]);
+ if(slug&&result?.slug===slug&&result.id)return <ProductPage key={result.id} resolvedId={result.id}/>;
+ if(slug&&result?.slug!==slug)return <div role="status" className="rounded-3xl border border-white/10 p-6 text-zinc-400">{t("Loading product details…","正在加载商品详情…")}</div>;
+ return <section className="space-y-4 rounded-3xl border border-white/10 p-6">
+  <h1 className="text-xl text-white">{result?.error?t("Unable to load product","读取商品失败"):t("No unique active listing","暂无唯一在售商品")}</h1>
+  <p className="text-zinc-400">{t("This username may no longer be listed. Browse the marketplace for available products.","该用户名可能已下架或暂未出售，请返回商城查看在售商品。")}</p>
+  {result?.error&&<button type="button" className="text-sky-300" onClick={()=>{setResult(null);setRetry(n=>n+1)}}>{t("Retry","重试")}</button>}
+  <button type="button" className="block text-sky-300" onClick={()=>navigate("/")}>{t("Back to marketplace","返回商城")}</button>
+ </section>;
+}
+export function ProductPage({resolvedId}:{resolvedId?:string}) {
   const { language, t } = useLanguage()
   // Translation refreshes must not restart the product data request.
   const productTranslation = useRef(t)
@@ -107,7 +129,8 @@ export function ProductPage() {
   const [delistConfirmation,setDelistConfirmation] = useState<{productId:string; seller:string}|null>(null)
   const delistInFlight = useRef(false)
   const delistWatchRef = useRef<() => Promise<void>>(async()=>{})
-  const { id } = useParams()
+  const { id:routeId } = useParams()
+  const id=resolvedId??routeId
   const navigate = useNavigate()
   const [product, setProduct] = useState<Product | null>(null)
   const anchor=productAnchor(product),displayRate=useV4DisplayRate(anchor!==null),displayPrice=product?displayProductPrice(product,displayRate):null

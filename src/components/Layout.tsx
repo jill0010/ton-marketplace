@@ -13,7 +13,7 @@ export function Layout() {
   const inviteCode=new URLSearchParams(search).get("ref")??""
   const config=usePublishedLayout()
   const spacing=SPACING[config.density]
-  const showAds=pathname==="/"||pathname==="/channels"||pathname==="/premium"||pathname==="/fragment-market"||/^\/(product|auction)\/[^/]+$/.test(pathname)
+  const showAds=pathname==="/"||pathname==="/channels"||pathname==="/premium"||pathname==="/fragment-market"||/^\/(product|auction|username)\/[^/]+$/.test(pathname)
   const header=useRef<HTMLElement>(null)
   useEffect(()=>{const el=header.current;if(!el)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty("--market-header-offset",(el.offsetHeight+12)+"px"));observer.observe(el);return()=>{observer.disconnect();document.documentElement.style.removeProperty("--market-header-offset")}},[])
 

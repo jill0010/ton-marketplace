@@ -36,6 +36,7 @@ const MyBidsPage = lazy(() => loadRoute(() => import("./pages/MyBidsPage")).then
 const MyProfilePage = lazy(() => loadRoute(() => import("./pages/MyProfilePage")).then((module) => ({ default: module.MyProfilePage })))
 const ActiveSessionsPage = lazy(() => loadRoute(() => import("./pages/ActiveSessionsPage")).then((module) => ({ default: module.ActiveSessionsPage })))
 const ProductPage = lazy(() => loadRoute(() => import("./pages/ProductPage")).then((module) => ({ default: module.ProductPage })))
+const UsernameProductPage = lazy(() => loadRoute(() => import("./pages/ProductPage")).then(module=>({default:module.UsernameProductPage})))
 const AdminCenterPage = lazy(() => loadRoute(() => import("./pages/AdminCenterPage")).then(m=>({default:m.AdminCenterPage})))
 const AdminDashboardPage = lazy(() => loadRoute(() => import("./pages/AdminDashboardPage")).then(module => ({default:module.AdminDashboardPage})))
 const ProductAdminPage = lazy(() => loadRoute(() => import("./pages/ProductAdminPage")).then((module) => ({ default: module.ProductAdminPage })))
@@ -112,6 +113,7 @@ export default function App() {
                 <Route path="/premium" element={<RouteErrorBoundary><PremiumPage /></RouteErrorBoundary>} />
                 <Route path="/premium/history" element={<PremiumHistoryPage />} />
                 <Route path="/product/:id" element={<ProductPage />} />
+                <Route path="/username/:username" element={<RouteErrorBoundary><UsernameProductPage/></RouteErrorBoundary>} />
                 <Route path="/publish" element={<RouteErrorBoundary><PublishPage /></RouteErrorBoundary>} />
 
               </Route>

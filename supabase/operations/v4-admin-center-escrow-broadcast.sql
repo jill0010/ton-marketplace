@@ -35,8 +35,26 @@ BEGIN
  AND p.chain_verified_at BETWEEN p.created_at-interval '5 minutes' AND p.created_at+interval '5 minutes'
  $q$ USING p_since;
 END $fn$;
+-- Only use a mutable username alias for a unique currently listed product.
+-- Historical sale events retain the immutable product UUID.
+CREATE OR REPLACE FUNCTION v4_ops_private.trade_broadcast_product_url(p_id uuid,p_kind text) RETURNS text
+LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $fn$
+DECLARE slug text; matches bigint;
+BEGIN
+ IF p_kind='listing' THEN
+  SELECT lower(regexp_replace(p.name,'^@','')) INTO slug FROM public.products p
+   WHERE p.id=p_id AND p.type='username' AND p.status='listed' AND p.listing_kind='fixed_price';
+  IF slug ~ '^[a-z0-9_]{1,32}$' THEN
+   SELECT count(*) INTO matches FROM public.products p WHERE p.type='username' AND p.status='listed'
+    AND p.listing_kind='fixed_price' AND lower(regexp_replace(p.name,'^@',''))=slug;
+   IF matches=1 THEN RETURN 'https://freegment.com/username/'||slug;END IF;
+  END IF;
+ END IF;
+ RETURN 'https://freegment.com/product/'||p_id::text;
+END $fn$;
+REVOKE ALL ON FUNCTION v4_ops_private.trade_broadcast_product_url(uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 CREATE OR REPLACE FUNCTION public.v4_ops_trade_broadcast_tick() RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
-DECLARE p v4_ops_private.trade_broadcast_policy;c v4_ops_private.customer_bot_policy;m v4_ops_private.members;b v4_ops_private.bot_bindings;e record;q uuid;amount text;en text;zh text;
+DECLARE p v4_ops_private.trade_broadcast_policy;c v4_ops_private.customer_bot_policy;m v4_ops_private.members;b v4_ops_private.bot_bindings;e record;q uuid;amount text;en text;zh text;url text;
 BEGIN
  PERFORM pg_advisory_xact_lock(481027);
  SELECT * INTO STRICT p FROM v4_ops_private.trade_broadcast_policy WHERE singleton;
@@ -50,8 +68,9 @@ BEGIN
  SELECT x.* INTO e FROM v4_ops_private.trade_broadcast_candidates(greatest(p.enabled_at,clock_timestamp()-interval '2 hours')) x WHERE NOT EXISTS(SELECT 1 FROM v4_ops_private.trade_broadcast_events y WHERE y.event_key=x.event_key) ORDER BY x.event_at,x.event_key LIMIT 1;
  IF NOT FOUND THEN RETURN false;END IF;
  amount:=trim_scale(e.amount_nano/1000000000)::text;
- en:=CASE e.kind WHEN 'sale' THEN 'Verified mainnet sale: ' ELSE 'New marketplace listing: ' END||amount||' GRAM · https://freegment.com/product/'||e.product_id::text;
- zh:=CASE e.kind WHEN 'sale' THEN '主网真实成交已核验：' ELSE '商城新商品上架：' END||amount||' GRAM · https://freegment.com/product/'||e.product_id::text;
+ url:=v4_ops_private.trade_broadcast_product_url(e.product_id,e.kind);
+ en:=CASE e.kind WHEN 'sale' THEN 'Verified mainnet sale: ' ELSE 'New marketplace listing: ' END||amount||' GRAM · '||url;
+ zh:=CASE e.kind WHEN 'sale' THEN '主网真实成交已核验：' ELSE '商城新商品上架：' END||amount||' GRAM · '||url;
  INSERT INTO v4_ops_private.customer_bot_outbox(request_id,kind,actor,wallet,member_revision,binding_id,policy_revision,chat_id,body_en,body_zh)
  VALUES(gen_random_uuid(),'official_announcement',m.actor,m.wallet,m.revision,b.binding_id,c.revision,c.channel_id,en,zh) RETURNING id INTO q;
  INSERT INTO v4_ops_private.trade_broadcast_events VALUES(e.event_key,q,p.revision);
