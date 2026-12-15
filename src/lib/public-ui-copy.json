@@ -7798,5 +7798,135 @@
     "ja": "不明な課金方式",
     "fr": "Mode de tarification inconnu",
     "es": "Modo de tarifa desconocido"
+  },
+  "Search saved channels": {
+    "en": "Search saved channels",
+    "zh": "搜索已保存频道",
+    "zh-TW": "搜尋已儲存頻道",
+    "ru": "Поиск сохранённых каналов",
+    "ar": "البحث في القنوات المحفوظة",
+    "ja": "保存済みチャンネルを検索",
+    "fr": "Rechercher les chaînes enregistrées",
+    "es": "Buscar canales guardados"
+  },
+  "No matching channels": {
+    "en": "No matching channels",
+    "zh": "没有匹配的频道",
+    "zh-TW": "沒有符合的頻道",
+    "ru": "Нет подходящих каналов",
+    "ar": "لا توجد قنوات مطابقة",
+    "ja": "一致するチャンネルがありません",
+    "fr": "Aucune chaîne correspondante",
+    "es": "No hay canales coincidentes"
+  },
+  "Select up to 10 saved drafts or delisted channels for fresh verification.": {
+    "en": "Select up to 10 saved drafts or delisted channels for fresh verification.",
+    "zh": "选择最多10个已保存草稿或已下架频道，重新核验。",
+    "zh-TW": "選擇最多10個已儲存草稿或已下架頻道，重新核驗。",
+    "ru": "Выберите до 10 сохранённых черновиков или снятых с продажи каналов для новой проверки.",
+    "ar": "حدد حتى 10 مسودات محفوظة أو قنوات أُلغي إدراجها لإعادة التحقق.",
+    "ja": "保存済みの下書きまたは出品取り消し済みのチャンネルを最大10件選んで再確認します。",
+    "fr": "Sélectionnez jusqu’à 10 brouillons ou chaînes retirées pour une nouvelle vérification.",
+    "es": "Selecciona hasta 10 borradores o canales retirados para volver a verificarlos."
+  },
+  "Select visible drafts": {
+    "en": "Select visible drafts",
+    "zh": "选择当前可见草稿和已下架频道",
+    "zh-TW": "選擇目前可見草稿和已下架頻道",
+    "ru": "Выбрать видимые черновики и снятые каналы",
+    "ar": "تحديد المسودات والقنوات المسحوبة الظاهرة",
+    "ja": "表示中の下書きと取り消し済みを選択",
+    "fr": "Sélectionner les brouillons et chaînes retirées visibles",
+    "es": "Seleccionar borradores y canales retirados visibles"
+  },
+  "Clear selection": {
+    "en": "Clear selection",
+    "zh": "清空选择",
+    "zh-TW": "清除選取",
+    "ru": "Снять выделение",
+    "ar": "مسح التحديد",
+    "ja": "選択を解除",
+    "fr": "Effacer la sélection",
+    "es": "Borrar selección"
+  },
+  "Prepare selected channels": {
+    "en": "Prepare selected channels",
+    "zh": "准备已选频道",
+    "zh-TW": "準備已選頻道",
+    "ru": "Подготовить выбранные каналы",
+    "ar": "تجهيز القنوات المحددة",
+    "ja": "選択したチャンネルを準備",
+    "fr": "Préparer les chaînes sélectionnées",
+    "es": "Preparar canales seleccionados"
+  },
+  "Batch price (GRAM)": {
+    "en": "Batch price (GRAM)",
+    "zh": "批量价格（GRAM）",
+    "zh-TW": "批次價格（GRAM）",
+    "ru": "Цена для всех (GRAM)",
+    "ar": "السعر الجماعي (GRAM)",
+    "ja": "一括価格 (GRAM)",
+    "fr": "Prix groupé (GRAM)",
+    "es": "Precio por lote (GRAM)"
+  },
+  "Apply to verified channels": {
+    "en": "Apply to verified channels",
+    "zh": "应用到已核验频道",
+    "zh-TW": "套用至已核驗頻道",
+    "ru": "Применить к проверенным каналам",
+    "ar": "تطبيق على القنوات المتحقق منها",
+    "ja": "確認済みチャンネルに適用",
+    "fr": "Appliquer aux chaînes vérifiées",
+    "es": "Aplicar a canales verificados"
+  },
+  "Price (GRAM)": {
+    "en": "Price (GRAM)",
+    "zh": "价格（GRAM）",
+    "zh-TW": "價格（GRAM）",
+    "ru": "Цена (GRAM)",
+    "ar": "السعر (GRAM)",
+    "ja": "価格 (GRAM)",
+    "fr": "Prix (GRAM)",
+    "es": "Precio (GRAM)"
+  },
+  "Unable to load saved channels. Refresh to retry.": {
+    "en": "Unable to load saved channels. Refresh to retry.",
+    "zh": "无法读取已保存频道，请刷新重试。",
+    "zh-TW": "無法讀取已儲存頻道，請重新整理重試。",
+    "ru": "Не удалось загрузить сохранённые каналы. Обновите страницу.",
+    "ar": "تعذر تحميل القنوات المحفوظة. حدّث لإعادة المحاولة.",
+    "ja": "保存済みチャンネルを取得できません。更新して再試行してください。",
+    "fr": "Impossible de charger les chaînes enregistrées. Actualisez pour réessayer.",
+    "es": "No se pudieron cargar los canales guardados. Actualiza para reintentar."
+  },
+  "Only assets from the current Telegram account are shown.": {
+    "en": "Only assets from the current Telegram account are shown.",
+    "zh": "仅显示当前 Telegram 账号下的资产。",
+    "zh-TW": "僅顯示目前 Telegram 帳號下的資產。",
+    "ru": "Показаны только активы текущего аккаунта Telegram.",
+    "ar": "تُعرض أصول حساب Telegram الحالي فقط.",
+    "ja": "現在の Telegram アカウントの資産のみ表示します。",
+    "fr": "Seuls les actifs du compte Telegram actuel sont affichés.",
+    "es": "Solo se muestran los activos de la cuenta actual de Telegram."
+  },
+  "Listing status": {
+    "en": "Listing status",
+    "zh": "上架状态",
+    "zh-TW": "上架狀態",
+    "ru": "Статус размещения",
+    "ar": "حالة الإدراج",
+    "ja": "出品状況",
+    "fr": "Statut de mise en vente",
+    "es": "Estado de publicación"
+  },
+  "Suspended": {
+    "en": "Suspended",
+    "zh": "已暂停",
+    "zh-TW": "已暫停",
+    "ru": "Приостановлено",
+    "ar": "معلق",
+    "ja": "停止中",
+    "fr": "Suspendu",
+    "es": "Suspendido"
   }
 }
