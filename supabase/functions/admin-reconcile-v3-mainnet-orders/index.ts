@@ -1,3 +1,4 @@
+import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import { Address, Cell } from "npm:@ton/core@0.63.1";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 import { reconcileV3MainnetPurchaseObservation } from "../_shared/marketplace-v3-mainnet-payment-reconciliation.ts";
@@ -155,6 +156,7 @@ Deno.serve(async req => {
       if (authError || who.user?.id !== ADMIN_UID || who.user.is_anonymous) {
         return response(origin, 403, { success: false, error: "Administrator required" });
       }
+      if(!await legacyRootAccess(url,token,true))return response(origin,403,{success:false,error:"Administrator session or wallet confirmation required"});
       if(v4Single){
        const {data:claims,error:claimError}=await auth.auth.getClaims(token);
        if(claimError||claims?.claims.sub!==who.user.id||claims?.claims.aal!=="aal2")return response(origin,403,{success:false,error:"Administrator MFA required"});

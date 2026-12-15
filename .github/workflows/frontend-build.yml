@@ -229,7 +229,7 @@ jobs:
           Path("/tmp/admin-fast-core.sql").write_text(s[:a] + s[b:])
           PY
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < /tmp/admin-fast-core.sql
-          for f in v4-admin-center-wallet-login.test v4-admin-center-wallet-step v4-admin-center-wallet-step-audit-fix v4-admin-center-wallet-step.test v4-admin-center-wallet-only v4-admin-center-wallet-only.test; do
+          for f in v4-admin-center-wallet-login.test v4-admin-center-wallet-step v4-admin-center-wallet-step-audit-fix v4-admin-center-wallet-step.test v4-admin-center-wallet-only v4-admin-center-wallet-only.test v4-admin-center-legacy-root-access v4-admin-center-legacy-root.fixture v4-admin-center-legacy-root-rls v4-admin-center-legacy-root.test; do
             docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
           done
 
@@ -503,6 +503,9 @@ jobs:
           deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-fast-payment.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-premium-stablecoin-observer/index.ts supabase/functions/admin-premium-order-action/index.ts supabase/functions/v4-premium-stablecoin-status/index.ts supabase/functions/verify-v4-premium-stablecoin-payment/index.ts
           deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
+
+      - name: Verify legacy admin Edge session gates
+        run: deno check --config supabase/functions/deno.json supabase/functions/admin-confirm-usdt-payment/index.ts supabase/functions/admin-complete-manual-product-delivery/index.ts supabase/functions/admin-nft-auctions-read/index.ts supabase/functions/admin-resolve-nft/index.ts supabase/functions/telegram-nft-index-sync/index.ts supabase/functions/getgems-catalog-sync/index.ts
 
       - name: Verify administrator wallet session admission routing
         run: deno test scripts/ads-cpc-feedback.test.ts scripts/ads-localization.test.ts scripts/ads-guest.test.ts scripts/ads-scheduler.test.ts scripts/admin-wallet-admission.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts scripts/marketplace-wallet-login.test.ts scripts/public-catalog.test.ts

@@ -1,3 +1,4 @@
+import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import { useEffect, useState } from "react"
 import { supabase } from "../lib/supabase"
 
@@ -11,6 +12,7 @@ const PLAN_FIELDS: { id: PlanId; title: string; period: string }[] = [
 ]
 
 export function PremiumPricingAdminPage() {
+  const {walletOnly,confirmWallet}=useAdminWalletConfirmation();
   const t = (_en:string,zh:string)=>zh
   const [prices, setPrices] = useState<PriceMap>({
     quarter: "10.99",
@@ -78,6 +80,7 @@ export function PremiumPricingAdminPage() {
 
     setSaving(true)
     try {
+      if(walletOnly)await confirmWallet();
       const results = await Promise.all(PLAN_FIELDS.map((plan) =>
         supabase.from("premium_pricing").update({
           period: plan.period,

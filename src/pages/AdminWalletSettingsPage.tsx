@@ -1,3 +1,4 @@
+import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import { useCallback, useEffect, useState } from "react"
 import { Address, toNano } from "@ton/core"
 import { useTonAddress, useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
@@ -32,6 +33,7 @@ function normalizeMainnetAddress(value: string): string {
 }
 
 export function AdminWalletSettingsPage() {
+  const {walletOnly,confirmWallet}=useAdminWalletConfirmation();
   const [params]=useSearchParams();const depositView=params.get("view")==="deposit"
   const [tonConnectUI] = useTonConnectUI()
   const connectedAddress = useTonAddress()
@@ -91,6 +93,7 @@ export function AdminWalletSettingsPage() {
     setError("")
     setMessage("")
     try {
+      if(walletOnly)await confirmWallet();
       const { data: userData, error: userError } = await supabase.auth.getUser()
       if (userError || userData.user?.id !== ADMIN_UID) {
         throw new Error("管理员身份验证失败，请重新登录。")

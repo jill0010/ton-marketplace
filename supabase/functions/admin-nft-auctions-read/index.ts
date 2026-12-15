@@ -1,3 +1,4 @@
+import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 const origins=new Set(["https://ton-marketplace-cvj.pages.dev","https://freegment.com","https://www.freegment.com","http://localhost:5173"]);
@@ -24,6 +25,7 @@ Deno.serve(async(req:Request)=>{
   const bodyText=await req.text();if(bodyText.length>8192)return out({success:false,error:"Request too large"},413);
   const body=JSON.parse(bodyText);
   if(actor.id!=="0744f173-3f36-438f-b265-9cb3be95ad78"||actor.is_anonymous!==false)return out({success:false,error:"Administrator required"},403);
+  if(!await legacyRootAccess(url,token,false))return out({success:false,error:"Administrator session required"},403);
   if(body?.action!=="admin-list")return out({success:false,error:"Read-only admin endpoint"},403);
   const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
    if(![-3,-239].includes(body.network)||!["all","waiting_bid","active","ended","delivering","settlement_pending","settled","cancelled","quarantined"].includes(body.state)||!Number.isSafeInteger(body.page)||body.page<0||body.page>10000||typeof body.query!=="string"||body.query.length>100)return out({success:false,error:"Invalid filters"},400);

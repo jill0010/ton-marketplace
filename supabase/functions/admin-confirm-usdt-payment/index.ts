@@ -1,3 +1,4 @@
+import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
 const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78";
@@ -40,6 +41,7 @@ Deno.serve(async (req: Request) => {
     const { data: authData, error: authError } = await auth.auth.getUser(token);
     if (authError || authData.user?.id !== ADMIN_UID) return reply({ success: false, error: "Administrator access required" }, 403, origin);
 
+    if(!await legacyRootAccess(url,token,true)) return reply({ success: false, error: "Administrator session or wallet confirmation required" }, 403, origin);
     const body = await req.json();
     const orderId = typeof body?.order_id === "string" ? body.order_id : "";
     const txHash = typeof body?.tx_hash === "string" ? body.tx_hash.trim() : "";

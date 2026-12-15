@@ -1,3 +1,4 @@
+import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import {Address} from "npm:@ton/core";
 import {getV4MainnetBinding} from "../_shared/marketplace-v4-release.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
@@ -48,6 +49,7 @@ Deno.serve(async (req: Request) => {
       return reply({ success: false, error: "Administrator access required" }, 403, origin);
     }
 
+    if(!await legacyRootAccess(url,token,false)) return reply({ success: false, error: "Administrator session or wallet confirmation required" }, 403, origin);
     const body = await req.json().catch(() => ({}));
     const status = typeof body?.status === "string" ? body.status : "all";
     const allowedStatuses = new Set([

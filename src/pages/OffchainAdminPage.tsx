@@ -1,3 +1,4 @@
+import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import {useEffect,useState} from "react";
 import {supabase} from "../lib/supabase";
 import {OffchainAdminActions} from "../components/OffchainAdminActions";
@@ -16,6 +17,7 @@ const fields:Record<string,string>={id:"订单 ID",chat_id:"频道 ID",username:
 const btn="rounded-lg border border-white/15 px-3 py-2 text-sm disabled:opacity-40";
 function display(k:string,v:Row[string]){if(v==null)return "—";if(k.endsWith("_nano"))return tonAmount(String(v))+" TON";if(k.endsWith("_at"))return new Date(String(v)).toLocaleString();if(k==="state")return labels[String(v)]??String(v);return String(v);}
 export function OffchainAdminPage(){
+  const {walletOnly,confirmWallet}=useAdminWalletConfirmation();
  const [kind,setKind]=useState("orders"),[filter,setFilter]=useState("exceptions"),[query,setQuery]=useState(""),[submitted,setSubmitted]=useState(""),[offset,setOffset]=useState(0),[revision,setRevision]=useState(0);
  const [rows,setRows]=useState<Row[]>([]),[time,setTime]=useState(""),[loading,setLoading]=useState(true),[error,setError]=useState(""),[selected,setSelected]=useState<Row|null>(null);
  const [notes,setNotes]=useState<Row[]>([]),[note,setNote]=useState(""),[noteError,setNoteError]=useState(""),[saving,setSaving]=useState(false),[noteRevision,setNoteRevision]=useState(0);
@@ -23,7 +25,8 @@ export function OffchainAdminPage(){
  useEffect(()=>{let active=true;setRows([]);setTime("");setSelected(null);setLoading(true);setError("");
  void (async()=>{try{const {data,error}=await supabase.rpc("v4_channel_admin_snapshot",{p_kind:kind,p_filter:filter,p_query:submitted,p_offset:offset});if(error||!Array.isArray(data?.items))throw Error(error?.message??"响应无效");if(active){setRows(data.items);setTime(data.observed_at);}}catch(e){if(active)setError(e instanceof Error?e.message:"读取失败");}finally{if(active)setLoading(false);}})();return()=>{active=false;};},[kind,filter,submitted,offset,revision]);
  useEffect(()=>{let active=true;setNotes([]);setNote("");setNoteError("");if(id)void (async()=>{try{const {data,error}=await supabase.rpc("v4_channel_admin_notes",{p_order:id});if(error||!Array.isArray(data))throw Error(error?.message??"响应无效");if(active)setNotes(data);}catch(e){if(active)setNoteError(e instanceof Error?e.message:"读取失败");}})();return()=>{active=false;};},[id,noteRevision]);
- async function addNote(){if(!id||saving||note.trim().length<5)return;setSaving(true);setNoteError("");try{const {data,error}=await supabase.rpc("v4_channel_admin_add_note",{p_order:id,p_request:crypto.randomUUID(),p_reason:note.trim()});if(error||data!==true)throw Error(error?.message??"保存失败");setNoteRevision(x=>x+1);}catch(e){setNoteError(e instanceof Error?e.message:"保存结果未知，请刷新核验后再试");}finally{setSaving(false);}}
+ async function addNote(){if(!id||saving||note.trim().length<5)return;setSaving(true);setNoteError("");try {
+      if(walletOnly)await confirmWallet();const {data,error}=await supabase.rpc("v4_channel_admin_add_note",{p_order:id,p_request:crypto.randomUUID(),p_reason:note.trim()});if(error||data!==true)throw Error(error?.message??"保存失败");setNoteRevision(x=>x+1);}catch(e){setNoteError(e instanceof Error?e.message:"保存结果未知，请刷新核验后再试");}finally{setSaving(false);}}
  function exportPage(){const blob=new Blob([JSON.stringify({snapshot_at:time,kind,filter,offset,items:rows.slice(0,50)},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="freegment-channel-admin.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  return <div className="space-y-5"><header><h1 className="text-2xl font-semibold">未上链频道管理与异常订单中心</h1><p className="mt-2 text-sm text-zinc-400">独立频道交易台账。当前为测试网证据及管理员核查记录，不提供签名、退款、结算或资金状态修改。</p></header>
  <div className="flex flex-wrap gap-2">{[["orders","频道订单"],["channels","频道商品"]].map(([k,l])=><button key={k} className={btn+(kind===k?" bg-sky-700":"")} disabled={saving} onClick={()=>{setKind(k);setFilter(k==="orders"?"exceptions":"all");setOffset(0);}}>{l}</button>)}</div>

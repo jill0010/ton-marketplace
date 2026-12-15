@@ -1,3 +1,4 @@
+import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import { useCallback, useEffect, useRef, useState } from "react"
 import {retryAdminRead} from "../lib/admin-session-recovery"
 import { FunctionsHttpError } from "@supabase/supabase-js"
@@ -67,6 +68,7 @@ function dateLabel(value: string | null) {
 }
 
 export function PremiumOrdersAdminPage() {
+  const {walletOnly,confirmWallet}=useAdminWalletConfirmation();
   const t = (_en:string,zh:string)=>zh
   const [orders, setOrders] = useState<PremiumOrder[]>([])
   const [payments, setPayments] = useState<PremiumPayment[]>([])
@@ -94,7 +96,8 @@ export function PremiumOrdersAdminPage() {
     if(fastBusy||!fast)return
     if(!window.confirm(t("Enable or change Premium-only early delivery risk settings?","确认修改仅限 Premium 的快速到账风险设置？")))return
     setFastBusy(true)
-    try{
+    try {
+      if(walletOnly)await confirmWallet();
       const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"fast_settings",order_id:"00000000-0000-0000-0000-000000000000",enabled:fastDraft.enabled,maxOrderMicros:Math.round(fastDraft.maxOrder*1e6),maxExposureMicros:Math.round(fastDraft.maxExposure*1e6),confirmations:fastDraft.confirmations}})
       if(error||data?.success!==true)throw Error(t("Settings rejected; check risk limits.","设置未保存，请检查风险额度及异常订单。"))
       setFast(data);setMessage(t("Fast payment settings saved.","快速到账设置已保存。"))
@@ -160,7 +163,8 @@ export function PremiumOrdersAdminPage() {
     if(busyOrder||loading||fulfillmentError)return
     if(!window.confirm(t("Delete this expired unpaid record from the active list? Its history is retained for late payment recovery.","删除这笔已过期的未付款订单？将从日常列表移除，保留迟到款项核查记录。")))return
     setBusyOrder(id);setError("");setMessage("")
-    try{
+    try {
+      if(walletOnly)await confirmWallet();
       const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"delete_abandoned_order",order_id:id,kind}})
       if(error||data?.success!==true||data.status!=="archived")throw Error(t("Cannot delete this order. Payment or evidence may exist.","不能删除该订单，可能已有付款或相关凭证。"))
       setMessage(t("Abandoned order deleted from active list","废弃订单已从列表删除"))
@@ -178,6 +182,7 @@ export function PremiumOrdersAdminPage() {
     setError("")
     setMessage("")
     try {
+      if(walletOnly)await confirmWallet();
       const { data, error } = await supabase.functions.invoke("admin-premium-order-action", {
         body: { action: "confirm_gram_payment", order_id: order.id, payment_id: payment.id },
       })
@@ -205,6 +210,7 @@ export function PremiumOrdersAdminPage() {
     setError("")
     setMessage("")
     try {
+      if(walletOnly)await confirmWallet();
       const { data, error } = await supabase.functions.invoke("admin-confirm-usdt-payment", {
         body: { order_id: order.id, tx_hash: txHash },
       })
@@ -225,7 +231,8 @@ export function PremiumOrdersAdminPage() {
     if(action==="record_manual_refund"&&!tx?.trim())return
     if(!window.confirm(action==="approve_refund"?t("Confirm no Premium gift has already been sent, including an in-progress delivery. Approve refund?","请确认尚未赠送会员（包括交付中的订单），再同意退款。确认？"):t("Confirm this refund action?","确认执行此退款操作？")))return
     setBusyOrder(order.id)
-    try{
+    try {
+      if(walletOnly)await confirmWallet();
       const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action,order_id:order.id,refund_tx:tx?.trim()}})
       if(error||data?.success!==true)throw Error("退款操作未确认")
       await loadOrders()
@@ -245,6 +252,7 @@ export function PremiumOrdersAdminPage() {
     setMessage("")
     const input = inputs[order.id] ?? { reference: "", note: "" }
     try {
+      if(walletOnly)await confirmWallet();
       const { data, error } = await supabase.functions.invoke("admin-premium-order-action", {
         body: {
           action: "complete_delivery",
@@ -270,7 +278,8 @@ export function PremiumOrdersAdminPage() {
     const note=window.prompt(t("Record investigation note (does not confirm payment)","记录核查备注（不会确认到账）"))
     if(!note?.trim()||busyOrder)return
     setBusyOrder(id)
-    try{
+    try {
+      if(walletOnly)await confirmWallet();
       const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"review_exception",order_id:id,note:note.trim()}})
       if(error||data?.success!==true)throw Error("核查记录保存失败")
       await loadOrders()
@@ -280,7 +289,8 @@ export function PremiumOrdersAdminPage() {
   async function verifyUnmatched(id:string){
     if(busyOrder)return
     setBusyOrder(id)
-    try{
+    try {
+      if(walletOnly)await confirmWallet();
       const {data,error}=await supabase.functions.invoke("admin-premium-order-action",{body:{action:"verify_unmatched",order_id:id}})
       if(error||data?.success!==true)throw Error(t("Unable to verify unmatched transfer","异常转账核验失败"))
       setMessage(t("Transfer verified; ownership and disposition still require review.","已核验链上转账，资金归属及处理仍需人工审核。"))

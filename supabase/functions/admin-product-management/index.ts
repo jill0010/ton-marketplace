@@ -1,3 +1,5 @@
+import {productAdminRead} from "../_shared/admin-wallet-business-policy.ts";
+import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import {legacyWalletAdmission} from "../_shared/admin-wallet-business.ts";
 import {validControlScope} from "../_shared/v4-admin-control-policy.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
@@ -29,6 +31,7 @@ Deno.serve(async req=>{
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const body=await req.json();
   if(!body||typeof body!=="object")return reply({success:false,error:"无效请求"},400);
+  if(!await legacyRootAccess(url,token,!productAdminRead(body.action)))return reply({success:false,error:"管理会话失效或需要钱包签名复核"},403);
   if(body.action==="v4-controls"){
    const [state,audit]=await Promise.all([
     db.from("v4_admin_controls").select("revision,paused,updated_at").eq("id",1).single(),

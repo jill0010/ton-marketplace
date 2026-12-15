@@ -1,3 +1,4 @@
+import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const corsHeaders = {
@@ -136,6 +137,7 @@ Deno.serve(async (req: Request) => {
   });
   const { data: authData, error: authError } = await authClient.auth.getUser(token);
   if (authError || authData.user?.id !== ADMIN_USER_ID) return json({ error: "ADMIN_ONLY" }, 403);
+  if(!await legacyRootAccess(PROJECT_URL,token,true))return json({error:"ADMIN_CONFIRMATION_REQUIRED"},403);
 
   if (!GETGEMS_API_KEY) {
     return json({

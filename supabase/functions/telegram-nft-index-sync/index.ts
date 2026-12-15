@@ -1,3 +1,4 @@
+import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const ADMIN_USER_ID = "0744f173-3f36-438f-b265-9cb3be95ad78";
@@ -52,6 +53,7 @@ Deno.serve(async (req: Request) => {
       const authClient = createClient(url, anon, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false, autoRefreshToken: false } });
       const { data: auth, error: authError } = await authClient.auth.getUser(token);
       if (authError || auth.user?.id !== ADMIN_USER_ID) return json({ error: "ADMIN_ONLY" }, 403);
+      if(!await legacyRootAccess(url,token,true))return json({error:"ADMIN_CONFIRMATION_REQUIRED"},403);
     }
     const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: collections, error: collectionError } = await service.from("telegram_nft_collection_allowlist")

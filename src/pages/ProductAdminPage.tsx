@@ -1,3 +1,4 @@
+import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import { useEffect, useState } from "react";
 import {Link,useSearchParams} from "react-router-dom";
 import { supabase } from "../lib/supabase";
@@ -88,6 +89,7 @@ function parseIdentifier(value: string) {
 }
 
 export function ProductAdminPage() {
+  const {walletOnly,confirmWallet}=useAdminWalletConfirmation();
   const [params]=useSearchParams();const batchView=params.get("upload")==="batch";
   const [identifier, setIdentifier] = useState("");
   const [price, setPrice] = useState("");
@@ -148,6 +150,7 @@ export function ProductAdminPage() {
     setMessage("");
     const results: BatchResult[] = [];
     try {
+      if(walletOnly)await confirmWallet();
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || authData.user?.id !== ADMIN_UID) throw new Error("当前账号不是授权管理员，请重新登录。");
       for (const row of batchRows) {
@@ -161,6 +164,7 @@ export function ProductAdminPage() {
           const amount = Number(row.price);
           if (!/^\d{1,10}(\.\d{1,9})?$/.test(row.price) || !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) throw new Error("售价必须大于 0 且最多保留 9 位小数。");
           if (row.currency !== "TON" && row.currency !== "GRAM") throw new Error("币种只支持 TON 或 GRAM。");
+          if(walletOnly)await confirmWallet();
           const { data, error } = await supabase.functions.invoke("admin-resolve-nft", { body: { identifier: row.identifier.trim() } });
           if (error) throw new Error(error.message || "NFT 识别失败。");
           if (!data?.success) throw new Error(data?.message || data?.error || "NFT 未通过识别。");
@@ -226,6 +230,7 @@ export function ProductAdminPage() {
     setResolved(null);
     setResolving(true);
     try {
+      if(walletOnly)await confirmWallet();
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || authData.user?.id !== ADMIN_UID) throw new Error("当前账号不是授权管理员，请重新登录。");
       const request = supabase.functions.invoke("admin-resolve-nft", {
@@ -289,6 +294,7 @@ export function ProductAdminPage() {
     setSyncingIndex(true);
     setMessage("");
     try {
+      if(walletOnly)await confirmWallet();
       const { data, error } = await supabase.functions.invoke("telegram-nft-index-sync", { body: {} });
       if (error) {
         let detail = error.message || "索引同步失败。";
@@ -378,6 +384,7 @@ export function ProductAdminPage() {
 
     setPublishing(true);
     try {
+      if(walletOnly)await confirmWallet();
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || authData.user?.id !== ADMIN_UID) throw new Error("当前账号不是授权管理员，请重新登录管理员账号。");
       const productName = parsed.type === "gift"

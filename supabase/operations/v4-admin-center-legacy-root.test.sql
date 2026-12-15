@@ -1,0 +1,48 @@
+BEGIN;
+UPDATE v4_ops_private.members SET is_root=false WHERE is_root;
+INSERT INTO v4_ops_private.members(wallet,actor,is_root,active,display_name) VALUES('0:'||repeat('f',64),'0744f173-3f36-438f-b265-9cb3be95ad78',true,true,'CI legacy root') ON CONFLICT(actor) DO UPDATE SET is_root=true,active=true;
+SELECT set_config('ci.root_wallet',wallet,true) FROM v4_ops_private.members WHERE actor='0744f173-3f36-438f-b265-9cb3be95ad78';
+INSERT INTO auth.sessions(id,user_id) VALUES('16000000-0000-0000-0000-000000000001','0744f173-3f36-438f-b265-9cb3be95ad78'),('16000000-0000-0000-0000-000000000002','0744f173-3f36-438f-b265-9cb3be95ad78'),('16000000-0000-0000-0000-000000000003','0744f173-3f36-438f-b265-9cb3be95ad78');
+UPDATE v4_ops_private.wallet_login_policy SET enabled=true,wallet_only=true;
+UPDATE v4_ops_private.fast_session_policy SET enabled=true;
+UPDATE v4_ops_private.wallet_step_policy SET mode='wallet';
+SELECT set_config('request.jwt.claims','{"sub":"0744f173-3f36-438f-b265-9cb3be95ad78","session_id":"16000000-0000-0000-0000-000000000001","aal":"aal1","is_anonymous":false}',true);
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN
+ IF public.v4_ops_legacy_root_access(false) OR public.v4_ops_legacy_root_access(true) THEN RAISE EXCEPTION 'unbound native AAL1 admitted';END IF;
+ IF EXISTS(SELECT 1 FROM public.premium_orders) THEN RAISE EXCEPTION 'unbound admin read';END IF;
+ BEGIN INSERT INTO public.products VALUES(2);RAISE EXCEPTION 'unbound admin write';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $t$;
+RESET ROLE;
+SELECT set_config('request.jwt.claims','{"sub":"0744f173-3f36-438f-b265-9cb3be95ad78","session_id":"16000000-0000-0000-0000-000000000002","aal":"aal2","is_anonymous":false}',true);
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN IF NOT public.v4_ops_legacy_root_access(false) OR NOT public.v4_ops_legacy_root_access(true) THEN RAISE EXCEPTION 'native AAL2 recovery blocked';END IF;END $t$;
+RESET ROLE;
+INSERT INTO v4_ops_private.sessions(session_id,actor,wallet,revision,expires_at) SELECT '16000000-0000-0000-0000-000000000003',actor,wallet,revision,now()+interval '30 minutes' FROM v4_ops_private.members WHERE actor='0744f173-3f36-438f-b265-9cb3be95ad78';
+INSERT INTO v4_ops_private.fast_sessions(session_id,actor,wallet,revision,proof_at,last_active_at,hard_expires_at,wallet_only) SELECT '16000000-0000-0000-0000-000000000003',actor,wallet,revision,now(),now(),now()+interval '12 hours',true FROM v4_ops_private.members WHERE actor='0744f173-3f36-438f-b265-9cb3be95ad78';
+SELECT set_config('request.jwt.claims','{"sub":"0744f173-3f36-438f-b265-9cb3be95ad78","session_id":"16000000-0000-0000-0000-000000000003","aal":"aal1","is_anonymous":false}',true);
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN
+ IF NOT public.v4_ops_legacy_root_access(false) OR public.v4_ops_legacy_root_access(true) THEN RAISE EXCEPTION 'wallet-only read/write distinction failed';END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.premium_orders) THEN RAISE EXCEPTION 'root read blocked';END IF;
+ BEGIN INSERT INTO public.products VALUES(2);RAISE EXCEPTION 'unsigned admin write';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $t$;
+RESET ROLE;
+INSERT INTO v4_ops_private.wallet_step_receipts(session_id,actor,wallet,revision,verified_at,mode) SELECT '16000000-0000-0000-0000-000000000003',actor,wallet,revision,now(),'wallet' FROM v4_ops_private.members WHERE actor='0744f173-3f36-438f-b265-9cb3be95ad78';
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN
+ IF NOT public.v4_ops_legacy_root_access(true) THEN RAISE EXCEPTION 'signed root blocked';END IF;
+ INSERT INTO public.products VALUES(2);
+ INSERT INTO storage.objects VALUES(1,'product-images');
+ BEGIN INSERT INTO storage.objects VALUES(2,'other');RAISE EXCEPTION 'storage scope widened';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
+END $t$;
+RESET ROLE;
+UPDATE v4_ops_private.wallet_step_receipts SET verified_at=now()-interval '6 minutes' WHERE session_id='16000000-0000-0000-0000-000000000003';
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN IF public.v4_ops_legacy_root_access(true) OR NOT public.v4_ops_legacy_root_access(false) THEN RAISE EXCEPTION 'signature expiry mismatch';END IF;END $t$;
+RESET ROLE;
+UPDATE v4_ops_private.members SET revision=revision+1 WHERE actor='0744f173-3f36-438f-b265-9cb3be95ad78';
+SET LOCAL ROLE authenticated;
+DO $t$ BEGIN IF public.v4_ops_legacy_root_access(false) OR public.v4_ops_legacy_root_access(true) THEN RAISE EXCEPTION 'revoked wallet admitted';END IF;END $t$;
+RESET ROLE;
+ROLLBACK;

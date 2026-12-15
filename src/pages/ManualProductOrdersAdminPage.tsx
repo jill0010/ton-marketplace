@@ -1,3 +1,4 @@
+import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 
@@ -62,6 +63,7 @@ function shortWallet(value: string) {
 }
 
 export function ManualProductOrdersAdminPage() {
+  const {walletOnly,confirmWallet}=useAdminWalletConfirmation();
   const [orders, setOrders] = useState<ManualOrder[]>([]);
   const [logs, setLogs] = useState<OrderLog[]>([]);
   const [references, setReferences] = useState<Record<string, string>>({});
@@ -143,6 +145,7 @@ export function ManualProductOrdersAdminPage() {
     setError("");
     setMessage("");
     try {
+      if(walletOnly)await confirmWallet();
       const { data, error: invokeError } = await supabase.functions.invoke(
         "admin-complete-manual-product-delivery",
         { body: { order_id: order.id, delivery_reference: deliveryReference, note } },

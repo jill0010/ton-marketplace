@@ -1,3 +1,5 @@
+import {premiumAdminRead} from "../_shared/admin-wallet-business-policy.ts";
+import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import {verifyEvmInvoice} from "../_shared/v4-premium-evm-proof.ts";
 import {verifyTronInvoice} from "../_shared/v4-premium-tron-proof.ts";
 import {verifyTonInvoice} from "../_shared/v4-premium-ton-proof.ts";
@@ -55,6 +57,7 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const action = typeof body?.action === "string" ? body.action : "";
+    if(!await legacyRootAccess(url,token,!premiumAdminRead(action))) return reply({ success: false, error: "Administrator session or wallet confirmation required" }, 403, origin);
     const orderId = typeof body?.order_id === "string" ? body.order_id : "";
     if (!/^[0-9a-f-]{36}$/i.test(orderId)) return reply({ success: false, error: "Invalid order ID" }, 400, origin);
 
