@@ -6,6 +6,7 @@ import {useLanguage} from "../lib/useLanguage";
 import {adsText} from "../lib/ads-copy";
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 import {scheduleAds,rotationDelay} from "../lib/ads-scheduler";
+const originalCopyLabels:Record<string,string>={en:"Original text",zh:"原文", "zh-TW":"原文",ru:"Оригинальный текст",ar:"النص الأصلي",ja:"原文",fr:"Texte original",es:"Texto original"};
 const DisplayContext=createContext<AdContent[]>([]);
 const ScheduleContext=createContext<{items:Record<string,AdContent>;hide:(slot:string)=>void;hold:(slot:string,on:boolean)=>void;click:()=>void}>({items:{},hide:()=>{},hold:()=>{},click:()=>{}});
 export function AdsDisplayProvider({children}:PropsWithChildren){
@@ -134,7 +135,7 @@ export function AdSlot({placement}:{placement:string}){
  {reportMessage&&<p role="status" className="text-xs text-zinc-400">{reportMessage}</p>}
  <a className="mt-2 flex flex-1 flex-col rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 hover:bg-white/[0.03]" href={rot.item.target_url} target={rot.item.target_url.startsWith("/")?undefined:"_blank"} rel="noopener noreferrer sponsored" onClick={e=>{if(e.nativeEvent.isTrusted)recordClick(e)}}>
  {rot.item.image_png&&<AdMedia value={rot.item.image_png} className="max-h-56"/>}
- <p className="mt-2 break-words text-sm font-semibold [overflow-wrap:anywhere] min-[1600px]:text-base">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400 [overflow-wrap:anywhere] min-[1600px]:text-sm">{rot.item.description}</p></a><div className="mt-auto pt-3">{candidate&&(identity||guestAllowed)&&<p role="status" className="mt-1 text-[10px] text-zinc-400">{clickNote||(tracking==="ready"?t("Impression confirmed","有效曝光已确认"):tracking==="loading"?t("Confirming impression…","正在确认曝光…"):tracking==="unavailable"?t("Not eligible for billing","当前不满足计费条件"):"")}</p>}</div>
+ <p className="mt-2 break-words text-sm font-semibold [overflow-wrap:anywhere] min-[1600px]:text-base">{rot.item.title}</p><p className="mt-1 break-words text-xs text-zinc-400 [overflow-wrap:anywhere] min-[1600px]:text-sm">{rot.item.description}</p>{rot.item.copy_status==="original"&&<span className="mt-1 block text-[10px] text-zinc-500">{originalCopyLabels[language]??originalCopyLabels.en}</span>}</a><div className="mt-auto pt-3">{candidate&&(identity||guestAllowed)&&<p role="status" className="mt-1 text-[10px] text-zinc-400">{clickNote||(tracking==="ready"?t("Impression confirmed","有效曝光已确认"):tracking==="loading"?t("Confirming impression…","正在确认曝光…"):tracking==="unavailable"?t("Not eligible for billing","当前不满足计费条件"):"")}</p>}</div>
  </div>;
 }
 export function AdRail({side}:{side:"L"|"R"}){return <aside className="sticky top-[var(--market-header-offset,76px)] max-h-[calc(100dvh-var(--market-header-offset,76px)-16px)] w-full min-w-0 self-start space-y-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]">{[1,2,3,4,5,6].map(n=><AdSlot key={n} placement={side+n}/>)}</aside>}

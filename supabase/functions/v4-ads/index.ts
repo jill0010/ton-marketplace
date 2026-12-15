@@ -1,4 +1,4 @@
-import {offlineCopy,reviewedCopy} from "../_shared/v4-ads-localization.ts";
+import {offlineCopy,reviewedCopy,blockedCopy,displayCopy} from "../_shared/v4-ads-localization.ts";
 import {verifyGuest,guestNetwork,guestActorProof} from "../_shared/v4-ads-guest.ts";
 import {legacyWalletAdmission} from "../_shared/admin-wallet-business.ts";
 import {adsAdminRead} from "../_shared/admin-wallet-business-policy.ts";
@@ -102,7 +102,7 @@ Deno.serve(async req=>{
    const {data,error}=await db.from("ads_official_content").select("id,placement,kind,title,description,target_url,sort_order,ends_at,image_png").eq("enabled",true).contains("languages",[b.language]).lte("starts_at",now).or("ends_at.is.null,ends_at.gt."+now).order("sort_order").order("id").limit(100);
    if(error)throw Error("Display unavailable");
    const official=await Promise.all((data??[]).filter(x=>{try{safeTarget(x.target_url,true);return true}catch{return false}}).map(async x=>({...x,image_png:localOfficialMode&&x.image_png&&!await officialDigestAllowed(x.image_png,officialDigests)?null:x.image_png})));
-   const commercial:{id:string;placement:string;kind:string;target_url:string;campaign_id?:string;title:string;description:string}[]=[];
+   const commercial:{id:string;placement:string;kind:string;target_url:string;campaign_id?:string;title:string;description:string;copy_status?:"translated"|"original"|"blocked"}[]=[];
    for(const [enabled,rpc] of [[fixedEnabled,"ads_fixed_display"],[cpcEnabled,"ads_cpc_display"]] as const){
     if(!enabled||rpc==="ads_cpc_display"&&cpcAcceptance&&!await cpcScopeReady())continue;
     const result=await db.rpc(rpc,{p_language:b.language});
@@ -114,10 +114,11 @@ Deno.serve(async req=>{
    const copyIds=[...new Set(commercial.map(x=>x.campaign_id??x.id))];
    const copyResult=copyIds.length?await db.rpc("ads_reviewed_copy",{p_ids:copyIds,p_lang:b.language}):null;
    const copies=new Map((Array.isArray(copyResult?.data)?copyResult.data:[]).map(x=>[x.id,x]));
-   for(const x of commercial){const localized=reviewedCopy(x.title,x.description,copies.get(x.campaign_id??x.id))??offlineCopy(x.title,x.description,b.language);if(localized)Object.assign(x,localized);}
+   for(const x of commercial){Object.assign(x,copyResult?.error?{copy_status:"blocked"}:displayCopy(x.title,x.description,copies.get(x.campaign_id??x.id),b.language));}
+    const deliverable=commercial.filter(x=>x.copy_status!=="blocked"&&(x.kind!=="cpc"||!capped.has(x.id)));
    for(const x of official){const localized=offlineCopy(x.title,x.description,b.language);if(localized)Object.assign(x,localized);}
-   const reserved=new Set(commercial.filter(x=>x.kind==="fixed").map(x=>x.placement));
-   return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...commercial.filter(x=>x.kind!=="cpc"||!capped.has(x.id))],commercialBillingEnabled:commercial.some(x=>x.kind!=="cpc"||!capped.has(x.id))});
+   const reserved=new Set(deliverable.filter(x=>x.kind==="fixed").map(x=>x.placement));
+   return reply(200,{success:true,items:[...official.filter(x=>!reserved.has(x.placement)||x.kind!=="free"),...deliverable],commercialBillingEnabled:deliverable.length>0});
   }
   // Signed ads-only guests never create an auth.users row and can never access wallet/admin actions.
   if(["guest-session","guest-view-start","guest-view-visible","guest-click"].includes(b.action)){
@@ -252,7 +253,7 @@ Deno.serve(async req=>{
     const deliveryMap=new Map((delivery?.data??[]).map(x=>[x.id,x]));
     const translations=campaigns.data?.length?await db.rpc("ads_reviewed_copy",{p_ids:campaigns.data.map(c=>c.id),p_lang:"zh"}):null;
     const translationMap=new Map((Array.isArray(translations?.data)?translations.data:[]).map(x=>[x.id,x]));
-    return reply(200,{success:true,content:content.data,campaigns:(campaigns.data??[]).map(c=>({...c,...deliveryMap.get(c.id),chinese_copy:reviewedCopy(c.title,c.description,translationMap.get(c.id))??offlineCopy(c.title,c.description,"zh"),has_media:c.image_png!=null,image_png:clear.has(c.id)?c.image_png:null})),imageUploadEnabled:mediaReady||officialLocalReady,officialLocalMode:localOfficialMode});
+    return reply(200,{success:true,content:content.data,campaigns:(campaigns.data??[]).map(c=>({...c,...deliveryMap.get(c.id),chinese_copy:blockedCopy(c.title,c.description,translationMap.get(c.id))?null:reviewedCopy(c.title,c.description,translationMap.get(c.id))??offlineCopy(c.title,c.description,"zh"),chinese_copy_blocked:blockedCopy(c.title,c.description,translationMap.get(c.id)),has_media:c.image_png!=null,image_png:clear.has(c.id)?c.image_png:null})),imageUploadEnabled:mediaReady||officialLocalReady,officialLocalMode:localOfficialMode});
    }
    if(b.action==="admin-grant"){
     if(b.confirmation!=="GRANT"||!uuid(b.request_id)||!["gift","coupon"].includes(b.kind)||typeof b.reason!=="string"||b.reason.trim().length<5||b.reason.length>500)return reply(400,{success:false,error:"Invalid grant"});

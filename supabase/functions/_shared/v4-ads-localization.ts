@@ -20,3 +20,14 @@ export function reviewedCopy(title:string,description:string,row:unknown){
  if(r.source_title!==title||r.source_description!==description||typeof r.copy?.title!=="string"||typeof r.copy?.description!=="string")return null;
  return {title:r.copy.title,description:r.copy.description};
 }
+
+export function blockedCopy(title:string,description:string,row:unknown){
+ if(!row||typeof row!=="object")return false;
+ const r=row as {source_title?:unknown;source_description?:unknown;copy?:{blocked?:unknown}};
+ return r.source_title===title&&r.source_description===description&&r.copy?.blocked===true;
+}
+export function displayCopy(title:string,description:string,row:unknown,lang:string){
+ if(blockedCopy(title,description,row))return {title,description,copy_status:"blocked" as const};
+ const localized=reviewedCopy(title,description,row)??offlineCopy(title,description,lang);
+ return localized?{...localized,copy_status:"translated" as const}:{title,description,copy_status:"original" as const};
+}
