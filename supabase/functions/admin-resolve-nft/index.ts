@@ -159,7 +159,7 @@ function allowedImageHost(hostname: string): boolean {
   return host === "t.me" || host === "cloudflare-ipfs.com" || domains.some((domain) => host === domain || host.endsWith("." + domain));
 }
 
-async function storeNftImage(service: ReturnType<typeof createClient>, source: string | null, storageKey: string): Promise<string> {
+async function storeNftImage(service: Pick<ReturnType<typeof createClient>, "storage">, source: string | null, storageKey: string): Promise<string> {
   if (!source) throw new Error("NFT_IMAGE_MISSING");
   let normalized = source.trim();
   if (normalized.startsWith("ipfs://")) normalized = "https://ipfs.io/ipfs/" + normalized.slice(7).replace("ipfs/", "");

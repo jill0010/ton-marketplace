@@ -4,7 +4,7 @@ import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 const origins=new Set(["https://ton-marketplace-cvj.pages.dev","https://freegment.com","https://www.freegment.com","http://localhost:5173"]);
 const raw=/^0:[0-9a-f]{64}$/;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const fields="id,network_global_id,auction_address,auction_id,nft_address,seller_wallet,asset_type,title,opening_nano,buy_now_nano,highest_nano,minimum_step_nano,step_bps,fee_bps,state,started_at,ends_at,observed_at";
+const fields="id,network_global_id,auction_address,auction_id,nft_address,seller_wallet,asset_type,title,opening_nano,buy_now_nano,highest_nano,minimum_step_nano,step_bps,fee_bps,state,started_at,ends_at,observed_at,evidence_hash,public_visible,operations_hold,operations_revision" as const;
 Deno.serve(async(req:Request)=>{
  const origin=req.headers.get("origin")??"";
  if(!origins.has(origin))return new Response("Forbidden",{status:403});
@@ -29,9 +29,9 @@ Deno.serve(async(req:Request)=>{
   if(body?.action!=="admin-list")return out({success:false,error:"Read-only admin endpoint"},403);
   const admin=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
    if(![-3,-239].includes(body.network)||!["all","waiting_bid","active","ended","delivering","settlement_pending","settled","cancelled","quarantined"].includes(body.state)||!Number.isSafeInteger(body.page)||body.page<0||body.page>10000||typeof body.query!=="string"||body.query.length>100)return out({success:false,error:"Invalid filters"},400);
-   let q=admin.from("v4_nft_auctions").select(fields+",evidence_hash,public_visible,operations_hold,operations_revision",{count:"exact"}).eq("network_global_id",body.network);
+   let q=admin.from("v4_nft_auctions").select(fields,{count:"exact"}).eq("network_global_id",body.network);
    if(body.state!=="all")q=q.eq("state",body.state);
-   const search=body.query.trim();if(search)q=raw.test(search)?q.eq("auction_address",search):q.ilike("title","%"+search.replace(/[\\%_]/g,m=>"\\"+m)+"%");
+   const search:string=body.query.trim();if(search)q=raw.test(search)?q.eq("auction_address",search):q.ilike("title","%"+search.replace(/[\\%_]/g,m=>"\\"+m)+"%");
    const [rows,settings,notices,audit,business,businessAudit,operations]=await Promise.all([q.order("observed_at",{ascending:false}).order("id").range(body.page*20,body.page*20+19),admin.from("v4_nft_auction_broadcast_settings").select("*").eq("id",1).single(),admin.from("v4_nft_auction_outbox").select("event_key,kind,title,status,attempts,message_id").order("created_at",{ascending:false}).limit(50),admin.from("v4_nft_auction_broadcast_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30),admin.from("v4_auction_business_settings").select("*").eq("id",1).single(),admin.from("v4_auction_business_audit").select("revision,reason,created_at").order("revision",{ascending:false}).limit(30),admin.from("v4_auction_operations_audit").select("auction_ref,revision,action,reason,created_at").order("created_at",{ascending:false}).limit(50)]);
    if(rows.error||settings.error||notices.error||audit.error||business.error||businessAudit.error||operations.error)throw Error("Admin query failed");
    const ids=(rows.data??[]).map(r=>r.id);const bids=ids.length?await admin.from("v4_nft_auction_bids").select("auction_ref,bid_id,state,payer_wallet,principal_nano,reserve_nano,receipt_hash,evidence_hash").in("auction_ref",ids).order("accepted_at",{ascending:false}).limit(200):{data:[],error:null};if(bids.error)throw Error("Bids unavailable");

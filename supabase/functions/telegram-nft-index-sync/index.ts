@@ -31,7 +31,7 @@ Deno.serve(async (req: Request) => {
       !anon ? "SUPABASE_ANON_KEY" : null,
       !serviceKey ? "SUPABASE_SERVICE_ROLE_KEY" : null,
     ].filter((name): name is string => Boolean(name));
-    if (missingEnvironment.length) {
+    if (!url || !anon || !serviceKey) {
       console.error("telegram-nft-index-sync missing environment:", missingEnvironment.join(","));
       return json({
         error: "SERVER_CONFIG_MISSING",
