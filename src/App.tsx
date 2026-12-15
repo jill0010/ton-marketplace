@@ -6,44 +6,50 @@ import { AdminRoute } from "./components/AdminRoute"
 import { AdminShellHost } from "./components/AdminShell"
 import { TonConnectLanguageSync } from "./components/TonConnectLanguageSync"
 import { RouteErrorBoundary } from "./components/RouteErrorBoundary"
-import { loadAssetsRoute } from "./lib/route-chunk-recovery"
+import { loadRouteWithRecovery } from "./lib/route-chunk-recovery"
 import { LanguageProvider } from "./lib/language"
 import { VerifiedTonWalletProvider } from "./hooks/useVerifiedTonWallet"
 
-const FragmentCatalogPage = lazy(() => import("./pages/FragmentCatalogPage").then((module) => ({ default: module.FragmentCatalogPage })))
-const AdsPage=lazy(()=>import("./pages/AdsPage").then(m=>({default:m.AdsPage})));
-const AdsAdminPage=lazy(()=>import("./pages/AdsAdminPage").then(m=>({default:m.AdsAdminPage})));
-const OffchainAdminPage=lazy(()=>import("./pages/OffchainAdminPage").then(m=>({default:m.OffchainAdminPage})));
-const OffchainMarketPage=lazy(()=>import("./pages/OffchainMarketPage").then(m=>({default:m.OffchainMarketPage})));
-const OffchainRecipientPage=lazy(()=>import("./pages/OffchainRecipientPage").then(m=>({default:m.OffchainRecipientPage})));
-const OffchainOrdersPage=lazy(()=>import("./pages/OffchainOrdersPage").then(m=>({default:m.OffchainOrdersPage})));
-const OffchainAssetsPage=lazy(()=>import("./pages/OffchainAssetsPage").then(m=>({default:m.OffchainAssetsPage})));
-const TelegramLoginPage=lazy(()=>import("./pages/TelegramLoginPage").then(m=>({default:m.TelegramLoginPage})));
-const MarketplaceInfoPage=lazy(()=>import("./pages/MarketplaceInfoPage").then(m=>({default:m.MarketplaceInfoPage})));
-const InvitePage=lazy(()=>import("./pages/InvitePage").then(m=>({default:m.InvitePage})));
-const HomePage = lazy(() => import("./pages/HomePage").then((module) => ({ default: module.HomePage })))
-const AssetsPage = lazy(() => loadAssetsRoute(() => import("./pages/AssetsPage")).then((module) => ({ default: module.AssetsPage })))
-const PublishPage = lazy(() => import("./pages/PublishPage").then((module) => ({ default: module.PublishPage })))
-const AuctionAdminPage = lazy(() => import("./pages/AuctionAdminPage").then(m=>({default:m.AuctionAdminPage})))
-const AuctionPage = lazy(() => import("./pages/AuctionPage").then(m=>({default:m.AuctionPage})))
-const MyBidsPage = lazy(() => import("./pages/MyBidsPage").then((module) => ({ default: module.MyBidsPage })))
-const MyProfilePage = lazy(() => import("./pages/MyProfilePage").then((module) => ({ default: module.MyProfilePage })))
-const ActiveSessionsPage = lazy(() => import("./pages/ActiveSessionsPage").then((module) => ({ default: module.ActiveSessionsPage })))
-const ProductPage = lazy(() => import("./pages/ProductPage").then((module) => ({ default: module.ProductPage })))
-const AdminCenterPage = lazy(() => import("./pages/AdminCenterPage").then(m=>({default:m.AdminCenterPage})))
-const AdminDashboardPage = lazy(() => import("./pages/AdminDashboardPage").then(module => ({default:module.AdminDashboardPage})))
-const ProductAdminPage = lazy(() => import("./pages/ProductAdminPage").then((module) => ({ default: module.ProductAdminPage })))
-const ProductManagePage = lazy(() => import("./pages/ProductManagePage").then((module) => ({ default: module.ProductManagePage })))
-const ManualProductOrdersAdminPage = lazy(() => import("./pages/ManualProductOrdersAdminPage").then((module) => ({ default: module.ManualProductOrdersAdminPage })))
-const MarketplaceV3DiagnosticsPage = lazy(() => import("./pages/MarketplaceV3DiagnosticsPage").then((module) => ({ default: module.MarketplaceV3DiagnosticsPage })))
-const MarketplaceEscrowAdminPage = lazy(() => import("./pages/MarketplaceEscrowAdminPage").then((module) => ({ default: module.MarketplaceEscrowAdminPage })))
-const AdminLoginPage = lazy(() => import("./pages/AdminLoginPage").then((module) => ({ default: module.AdminLoginPage })))
-const AdminResetPasswordPage = lazy(() => import("./pages/AdminResetPasswordPage").then((module) => ({ default: module.AdminResetPasswordPage })))
-const PremiumHistoryPage = lazy(() => import("./pages/PremiumHistoryPage").then((module) => ({ default: module.PremiumHistoryPage })))
-const PremiumPricingAdminPage = lazy(() => import("./pages/PremiumPricingAdminPage").then((module) => ({ default: module.PremiumPricingAdminPage})))
-const PremiumOrdersAdminPage = lazy(() => import("./pages/PremiumOrdersAdminPage").then((module) => ({ default: module.PremiumOrdersAdminPage })))
-const PremiumPage = lazy(() => import("./pages/PremiumPage").then((module) => ({ default: module.PremiumPage })))
-const AdminWalletSettingsPage = lazy(() => import("./pages/AdminWalletSettingsPage").then((module) => ({ default: module.AdminWalletSettingsPage })))
+// Browser-specific runtime is kept outside the pure recovery helper so Deno
+// regression tests do not depend on DOM-only Navigator types.
+const loadRoute = <T,>(load:()=>Promise<T>) => loadRouteWithRecovery(load,{
+  href:()=>window.location.href,storage:()=>window.sessionStorage,
+  online:()=>window.navigator.onLine!==false,reload:()=>window.location.reload(),
+});
+const FragmentCatalogPage = lazy(() => loadRoute(() => import("./pages/FragmentCatalogPage")).then((module) => ({ default: module.FragmentCatalogPage })))
+const AdsPage=lazy(()=>loadRoute(() => import("./pages/AdsPage")).then(m=>({default:m.AdsPage})));
+const AdsAdminPage=lazy(()=>loadRoute(() => import("./pages/AdsAdminPage")).then(m=>({default:m.AdsAdminPage})));
+const OffchainAdminPage=lazy(()=>loadRoute(() => import("./pages/OffchainAdminPage")).then(m=>({default:m.OffchainAdminPage})));
+const OffchainMarketPage=lazy(()=>loadRoute(() => import("./pages/OffchainMarketPage")).then(m=>({default:m.OffchainMarketPage})));
+const OffchainRecipientPage=lazy(()=>loadRoute(() => import("./pages/OffchainRecipientPage")).then(m=>({default:m.OffchainRecipientPage})));
+const OffchainOrdersPage=lazy(()=>loadRoute(() => import("./pages/OffchainOrdersPage")).then(m=>({default:m.OffchainOrdersPage})));
+const OffchainAssetsPage=lazy(()=>loadRoute(() => import("./pages/OffchainAssetsPage")).then(m=>({default:m.OffchainAssetsPage})));
+const TelegramLoginPage=lazy(()=>loadRoute(() => import("./pages/TelegramLoginPage")).then(m=>({default:m.TelegramLoginPage})));
+const MarketplaceInfoPage=lazy(()=>loadRoute(() => import("./pages/MarketplaceInfoPage")).then(m=>({default:m.MarketplaceInfoPage})));
+const InvitePage=lazy(()=>loadRoute(() => import("./pages/InvitePage")).then(m=>({default:m.InvitePage})));
+const HomePage = lazy(() => loadRoute(() => import("./pages/HomePage")).then((module) => ({ default: module.HomePage })))
+const AssetsPage = lazy(() => loadRoute(() => import("./pages/AssetsPage")).then((module) => ({ default: module.AssetsPage })))
+const PublishPage = lazy(() => loadRoute(() => import("./pages/PublishPage")).then((module) => ({ default: module.PublishPage })))
+const AuctionAdminPage = lazy(() => loadRoute(() => import("./pages/AuctionAdminPage")).then(m=>({default:m.AuctionAdminPage})))
+const AuctionPage = lazy(() => loadRoute(() => import("./pages/AuctionPage")).then(m=>({default:m.AuctionPage})))
+const MyBidsPage = lazy(() => loadRoute(() => import("./pages/MyBidsPage")).then((module) => ({ default: module.MyBidsPage })))
+const MyProfilePage = lazy(() => loadRoute(() => import("./pages/MyProfilePage")).then((module) => ({ default: module.MyProfilePage })))
+const ActiveSessionsPage = lazy(() => loadRoute(() => import("./pages/ActiveSessionsPage")).then((module) => ({ default: module.ActiveSessionsPage })))
+const ProductPage = lazy(() => loadRoute(() => import("./pages/ProductPage")).then((module) => ({ default: module.ProductPage })))
+const AdminCenterPage = lazy(() => loadRoute(() => import("./pages/AdminCenterPage")).then(m=>({default:m.AdminCenterPage})))
+const AdminDashboardPage = lazy(() => loadRoute(() => import("./pages/AdminDashboardPage")).then(module => ({default:module.AdminDashboardPage})))
+const ProductAdminPage = lazy(() => loadRoute(() => import("./pages/ProductAdminPage")).then((module) => ({ default: module.ProductAdminPage })))
+const ProductManagePage = lazy(() => loadRoute(() => import("./pages/ProductManagePage")).then((module) => ({ default: module.ProductManagePage })))
+const ManualProductOrdersAdminPage = lazy(() => loadRoute(() => import("./pages/ManualProductOrdersAdminPage")).then((module) => ({ default: module.ManualProductOrdersAdminPage })))
+const MarketplaceV3DiagnosticsPage = lazy(() => loadRoute(() => import("./pages/MarketplaceV3DiagnosticsPage")).then((module) => ({ default: module.MarketplaceV3DiagnosticsPage })))
+const MarketplaceEscrowAdminPage = lazy(() => loadRoute(() => import("./pages/MarketplaceEscrowAdminPage")).then((module) => ({ default: module.MarketplaceEscrowAdminPage })))
+const AdminLoginPage = lazy(() => loadRoute(() => import("./pages/AdminLoginPage")).then((module) => ({ default: module.AdminLoginPage })))
+const AdminResetPasswordPage = lazy(() => loadRoute(() => import("./pages/AdminResetPasswordPage")).then((module) => ({ default: module.AdminResetPasswordPage })))
+const PremiumHistoryPage = lazy(() => loadRoute(() => import("./pages/PremiumHistoryPage")).then((module) => ({ default: module.PremiumHistoryPage })))
+const PremiumPricingAdminPage = lazy(() => loadRoute(() => import("./pages/PremiumPricingAdminPage")).then((module) => ({ default: module.PremiumPricingAdminPage})))
+const PremiumOrdersAdminPage = lazy(() => loadRoute(() => import("./pages/PremiumOrdersAdminPage")).then((module) => ({ default: module.PremiumOrdersAdminPage })))
+const PremiumPage = lazy(() => loadRoute(() => import("./pages/PremiumPage")).then((module) => ({ default: module.PremiumPage })))
+const AdminWalletSettingsPage = lazy(() => loadRoute(() => import("./pages/AdminWalletSettingsPage")).then((module) => ({ default: module.AdminWalletSettingsPage })))
 
 // The public wallet proof listener must not run during passwordless admin login.
 function WalletRouteScope({children}:{children:ReactNode}){
