@@ -1,0 +1,42 @@
+-- Disposable fixture: no production funds or real visitor events.
+begin;
+set local role service_role;
+do $test$
+declare w text:='0:'||repeat('a',64);v text:='0:'||repeat('b',64);actor uuid:=gen_random_uuid();visitor uuid:=gen_random_uuid();guest uuid:=gen_random_uuid();c uuid;c2 uuid;r uuid;r2 uuid;meta jsonb;
+begin
+ perform public.ads_grant_credit(gen_random_uuid(),w,'gift',100000,null,actor,'CI mobile gift');
+ perform public.ads_configure_media_billing(actor,true,100,200,1000,0,0,0,0,0,0);
+ perform public.ads_set_guest_release(actor,true,'CI mobile guest');
+ perform public.ads_configure_external_review(actor,true,true,20);
+ c:=public.ads_submit_campaign(w,'{"title":"Mobile fixture","description":"Example","target_url":"https://example.com","languages":["en","zh"],"mode":"cpc","placement":"shared"}');
+ perform public.ads_review_campaign(actor,c,'approved');
+ perform public.ads_authorize_cpc_guest(c,w,1000,1000,100,200,true,true);
+ if not public.ads_set_delivery(actor,c,'mobile',90,'CI mobile pin and cap',1) then raise exception 'delivery update failed';end if;
+ meta:=public.ads_delivery_metadata(array[c],'en')->0;
+ if meta->>'delivery_pin' is distinct from 'mobile' or meta->>'delivery_interval' is distinct from '90' or meta->>'delivery_daily_impressions' is distinct from '1' or meta->>'delivery_available' is distinct from 'true' then raise exception 'delivery metadata mismatch';end if;
+ if not exists(select 1 from jsonb_array_elements(public.ads_cpc_display('en')) x where x->>'id'=c::text and x->>'placement'='mobile') then raise exception 'mobile missing';end if;
+ c2:=public.ads_submit_campaign(w,'{"title":"Second mobile fixture","description":"Example","target_url":"https://example.org","languages":["en"],"mode":"cpc","placement":"shared"}');
+ begin perform public.ads_set_delivery(actor,c2,'mobile',20,'CI pin collision',1);raise exception 'duplicate pin accepted';exception when others then if sqlerrm<>'Position already assigned' then raise;end if;end;
+ begin perform public.ads_set_delivery(actor,c,'mobile',19,'CI bad interval',1);raise exception 'interval accepted';exception when others then if sqlerrm<>'Invalid delivery policy' then raise;end if;end;
+ begin perform public.ads_set_delivery(actor,c,'mobile',20,'CI bad cap',0);raise exception 'zero cap accepted';exception when others then if sqlerrm<>'Invalid delivery policy' then raise;end if;end;
+ if has_function_privilege('authenticated','public.ads_set_delivery(uuid,uuid,text,integer,text,integer)','EXECUTE') then raise exception 'public delivery mutation';end if;
+ r:=public.ads_issue_view(c,v,repeat('7',64),visitor,'en','mobile');
+ r2:=public.ads_guest_issue(c,guest,repeat('8',64),repeat('9',64),'zh','R1');
+ if r is null or r2 is null then raise exception 'receipt missing';end if;
+ update public.ads_view_receipts set issued_at=now()-interval '3 seconds' where id in (r,r2);
+ if not public.ads_confirm_view(r,v,visitor) or not public.ads_confirm_view(r,v,visitor) then raise exception 'mobile exposure or idempotence';end if;
+ if public.ads_guest_event(r2,guest,repeat('9',64),false) then raise exception 'cross-device cap bypass';end if;
+ if public.ads_delivery_metadata(array[c],'zh')->0->>'delivery_available' is distinct from 'false' then raise exception 'cap missing from metadata';end if;
+ if not public.ads_click_verified(r,v,visitor) or public.ads_click_verified(r,v,visitor) or public.ads_guest_event(r2,guest,repeat('9',64),true) then raise exception 'mobile click or duplicate';end if;
+ if (select count(*) from public.ads_charges where campaign_id=c)<>1 or (select amount_nano from public.ads_charges where id=r)<>200 then raise exception 'wrong mobile charge';end if;
+ if (select coalesce(sum(impressions),0) from public.ads_daily_stats where campaign_id=c)<>1 then raise exception 'duplicate exposure';end if;
+ if not public.ads_set_delivery(actor,c,null,null,'CI restore automatic delivery',null) then raise exception 'clear delivery';end if;
+ r:=public.ads_guest_issue(c,guest,repeat('8',64),repeat('9',64),'zh','mobile');
+ if r is null then raise exception 'guest mobile receipt missing';end if;
+ update public.ads_view_receipts set issued_at=now()-interval '3 seconds' where id=r;
+ if not public.ads_guest_event(r,guest,repeat('9',64),false) or not public.ads_guest_event(r,guest,repeat('9',64),true) or public.ads_guest_event(r,guest,repeat('9',64),true) then raise exception 'mobile guest event';end if;
+ if (select count(*) from public.ads_charges where campaign_id=c)<>2 or (select amount_nano from public.ads_charges where id=r)<>200 then raise exception 'wrong mobile guest charge';end if;
+ if public.ads_guest_issue(c,gen_random_uuid(),repeat('6',64),repeat('9',64),'en','mobile') is not null then raise exception 'guest network repeat accepted';end if;
+ if not exists(select 1 from public.ads_admin_audit where target=c::text and action='campaign-delivery' and detail->>'daily_impressions'='1') then raise exception 'delivery audit missing';end if;
+end $test$;
+rollback;

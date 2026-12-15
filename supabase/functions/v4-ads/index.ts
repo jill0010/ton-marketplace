@@ -110,7 +110,7 @@ Deno.serve(async req=>{
    }
    const ids=[...new Set(commercial.filter(x=>x.kind==="cpc").map(x=>x.id))];
    const capped=new Set<string>();
-   if(ids.length&&!cpcAcceptance){const meta=await db.rpc("ads_delivery_metadata",{p_ids:ids,p_language:b.language});if(!meta.error&&Array.isArray(meta.data)){const map=new Map(meta.data.map(x=>[x.id,x]));for(const x of commercial){if(x.kind!=="cpc")continue;const m=map.get(x.id);if(m?.delivery_available===false)capped.add(x.id);if(m)Object.assign(x,{delivery_pin:m.delivery_pin,delivery_interval:m.delivery_interval,ctr:m.ctr,anonymous_cpc_enabled:guestEnabled&&m.anonymous_cpc_enabled===true});}}}
+   if(ids.length&&!cpcAcceptance){const meta=await db.rpc("ads_delivery_metadata",{p_ids:ids,p_language:b.language});if(!meta.error&&Array.isArray(meta.data)){const map=new Map(meta.data.map(x=>[x.id,x]));for(const x of commercial){if(x.kind!=="cpc")continue;const m=map.get(x.id);if(!m||m.delivery_available!==true)capped.add(x.id);if(m)Object.assign(x,{delivery_pin:m.delivery_pin,delivery_interval:m.delivery_interval,ctr:m.ctr,anonymous_cpc_enabled:guestEnabled&&m.anonymous_cpc_enabled===true});}}else for(const id of ids)capped.add(id);}
    const copyIds=[...new Set(commercial.map(x=>x.campaign_id??x.id))];
    const copyResult=copyIds.length?await db.rpc("ads_reviewed_copy",{p_ids:copyIds,p_lang:b.language}):null;
    const copies=new Map((Array.isArray(copyResult?.data)?copyResult.data:[]).map(x=>[x.id,x]));

@@ -146,7 +146,7 @@ export function AnimatedBrand() {
   }
   const partStyle={transformBox:"fill-box",transformOrigin:"center"} as const
   return (
-    <Link to="/" aria-label="FREEGMENT" translate="no" className="inline-flex shrink-0 items-center gap-1.5 text-white no-underline" onPointerEnter={e=>{if(e.pointerType==="mouse")playNext()}} onClick={e=>{if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey)playNext(true)}}>
+    <Link to="/" aria-label="FREEGMENT" translate="no" dir="ltr" style={{direction:"ltr",unicodeBidi:"isolate"}} className="inline-flex w-fit flex-nowrap shrink-0 items-center gap-1.5 text-white no-underline" onPointerEnter={e=>{if(e.pointerType==="mouse")playNext()}} onClick={e=>{if(e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey)playNext(true)}}>
       <svg ref={svg} aria-hidden="true" width="28" height="28" viewBox="0 0 100 100" style={{overflow:"visible",flexShrink:0,transformOrigin:"center"}}>
         <defs>
           <linearGradient id={id+"-shine"} x1="0%" x2="100%" y1="0%" y2="0%"><stop offset="0" stopColor="white" stopOpacity="0"/><stop offset=".5" stopColor="white"/><stop offset="1" stopColor="white" stopOpacity="0"/></linearGradient>
@@ -164,7 +164,7 @@ export function AnimatedBrand() {
         <g visibility="hidden" pointerEvents="none">{[...morphSource,...morphTarget].map((d,i)=><path key={i} data-logo-sample="" d={d}/>)}</g>
       </svg>
       <svg aria-hidden="true" width="116" height="28" viewBox="0 0 116 28" style={{flexShrink:0,overflow:"visible"}}>
-        <text x="0" y="24" fill="currentColor" fontFamily="Arial, Helvetica, sans-serif" fontSize="30" fontWeight="700" textLength="116" lengthAdjust="spacingAndGlyphs">FREEGMENT</text>
+        <text x="0" y="24" direction="ltr" textAnchor="start" fill="currentColor" fontFamily="Arial, Helvetica, sans-serif" fontSize="30" fontWeight="700" textLength="116" lengthAdjust="spacingAndGlyphs">FREEGMENT</text>
       </svg>
     </Link>
   )

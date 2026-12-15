@@ -15,3 +15,12 @@ Deno.test("reserved and hidden positions are respected; legacy position remains 
 });
 
 Deno.test("pin reserves eligible slot without duplicate and CTR changes cadence",()=>{const items=desktopSlots.flatMap(s=>[{...row("a",s),delivery_pin:"R2"},{...row("b",s),ctr:0.2}]);const r=scheduleAds(items,0,0);if(r.R2.id!=="a"||r.L1.id!=="b"||Object.keys(r).length!==2)throw Error("pin");if(rotationDelay(1,0,items)<=rotationDelay(1,0))throw Error("CTR");});
+
+Deno.test("mobile has one slot; pinned desktop and mobile scope, hold cadence from first round",()=>{
+ const items=[...desktopSlots,"mobile"].flatMap(s=>[{...row("a",s),delivery_pin:"R2",delivery_interval:90},{...row("b",s),delivery_pin:"mobile"}]);
+ for(let round=0;round<6;round++){const r=scheduleAds(items,round,0);if(r.R2?.id!=="a"||r.mobile?.id!=="b"||Object.keys(r).filter(x=>x==="mobile").length!==1)throw Error("mobile or desktop pin");}
+ if(rotationDelay(0,0,items)!==90000||rotationDelay(1,0,items)!==90000)throw Error("configured cadence");
+ const onlyMobile=[row("a","mobile"),row("b","mobile")];
+ if(scheduleAds(onlyMobile,0,0).mobile.id===scheduleAds(onlyMobile,1,0).mobile.id)throw Error("mobile rotation");
+ if(scheduleAds(onlyMobile,0,0,new Set(["mobile"])).mobile)throw Error("hidden mobile slot");
+});

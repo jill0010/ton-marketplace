@@ -34,7 +34,7 @@ export function scheduleAds<T extends Candidate>(items:readonly T[],round:number
 // Only display timing is adaptive; neither local interactions nor dwell grant a billable receipt.
 export function rotationDelay(round:number,clicks:number,items:readonly Candidate[]=[]):number{
  const configured=items.map(x=>x.delivery_interval??0).filter(x=>Number.isFinite(x)&&x>=20&&x<=120);
- if(round===0)return 20000;
+ if(round===0)return Math.max(20000,...configured.map(x=>x*1000));
  const rates=items.filter(x=>typeof x.ctr==="number"&&Number.isFinite(x.ctr)).map(x=>Math.max(0,Math.min(1,x.ctr!)));
  const ctr=rates.length?rates.reduce((a,b)=>a+b,0)/rates.length:0;
  return Math.max(...configured.map(x=>x*1000),Math.max(15000,Math.min(40000,20000+Math.min(round,6)*2000+Math.min(clicks,3)*2000+Math.round(ctr*8000))));

@@ -1,4 +1,4 @@
-import {OfficialHero,AdSlot} from "../components/AdsDisplay";
+import {OfficialHero} from "../components/AdsDisplay";
 import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
@@ -40,7 +40,7 @@ const homeViews = new Map<string, HomeView>()
 const homeScroll = new Map<string, number>()
 
 export function HomePage() {
-  const { t } = useLanguage()
+  const { t,language } = useLanguage()
   const navigate = useNavigate()
   const location = useLocation()
   const entryKey = location.key
@@ -221,7 +221,7 @@ export function HomePage() {
               >
                 <span className="font-medium">{t(category.en, category.zh)}</span>
                 <span className="mt-2 block text-xs text-zinc-500">
-                  {loading ? t("Loading…", "加载中…") : !hasCatalog ? "—" : t(`${count} listed`, `${count} 件在售`)}
+                  {loading ? t("Loading…", "加载中…") : !hasCatalog ? "—" : t("{count} listed","{count} 件在售").replace("{count}",new Intl.NumberFormat(language).format(count))}
                 </span>
               </button>
             )
@@ -229,7 +229,6 @@ export function HomePage() {
         </div>
       </section>
 
-      <div className="md:hidden"><AdSlot placement="mobile"/></div>
       <section>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <h2 className="text-xl font-semibold tracking-tight text-white">{selectedTitle}</h2>

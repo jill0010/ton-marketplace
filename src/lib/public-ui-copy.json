@@ -1,0 +1,1982 @@
+{
+  "NFT MARKET": {
+    "en": "NFT MARKET",
+    "zh": "NFT 市场",
+    "zh-TW": "NFT 市場",
+    "ru": "РЫНОК NFT",
+    "ar": "سوق NFT",
+    "ja": "NFT マーケット",
+    "fr": "MARCHÉ NFT",
+    "es": "MERCADO NFT"
+  },
+  "Explore Usernames, Numbers, Gifts and Telegram Premium": {
+    "en": "Explore Usernames, Numbers, Gifts and Telegram Premium",
+    "zh": "探索收藏用户名、匿名号码、收藏礼物及 Telegram Premium",
+    "zh-TW": "探索收藏用戶名、匿名號碼、收藏禮物及 Telegram Premium",
+    "ru": "Ищите имена пользователей, номера, подарки и Telegram Premium",
+    "ar": "استكشف أسماء المستخدمين والأرقام والهدايا وTelegram Premium",
+    "ja": "ユーザー名、番号、ギフト、Telegram Premium を探す",
+    "fr": "Explorez les noms d’utilisateur, numéros, cadeaux et Telegram Premium",
+    "es": "Explora nombres de usuario, números, regalos y Telegram Premium"
+  },
+  "Browse digital assets and marketplace services.": {
+    "en": "Browse digital assets and marketplace services.",
+    "zh": "浏览数字资产及商城服务。",
+    "zh-TW": "瀏覽數位資產及商城服務。",
+    "ru": "Просматривайте цифровые активы и услуги площадки.",
+    "ar": "تصفح الأصول الرقمية وخدمات السوق.",
+    "ja": "デジタル資産とマーケットプレイスのサービスを見る。",
+    "fr": "Découvrez les actifs numériques et les services du marché.",
+    "es": "Explora activos digitales y servicios del mercado."
+  },
+  "Off-chain Assets": {
+    "en": "Off-chain Assets",
+    "zh": "未上链资产",
+    "zh-TW": "未上鏈資產",
+    "ru": "Внеблокчейн-активы",
+    "ar": "الأصول خارج البلوكشين",
+    "ja": "オフチェーン資産",
+    "fr": "Actifs hors chaîne",
+    "es": "Activos fuera de cadena"
+  },
+  "Popular Numbers": {
+    "en": "Popular Numbers",
+    "zh": "热门号码",
+    "zh-TW": "熱門號碼",
+    "ru": "Популярные номера",
+    "ar": "الأرقام الرائجة",
+    "ja": "人気の番号",
+    "fr": "Numéros populaires",
+    "es": "Números populares"
+  },
+  "Popular Usernames": {
+    "en": "Popular Usernames",
+    "zh": "热门用户名",
+    "zh-TW": "熱門用戶名",
+    "ru": "Популярные имена пользователей",
+    "ar": "أسماء المستخدمين الرائجة",
+    "ja": "人気のユーザー名",
+    "fr": "Noms d’utilisateur populaires",
+    "es": "Nombres de usuario populares"
+  },
+  "Popular Gifts": {
+    "en": "Popular Gifts",
+    "zh": "热门礼物",
+    "zh-TW": "熱門禮物",
+    "ru": "Популярные подарки",
+    "ar": "الهدايا الرائجة",
+    "ja": "人気のギフト",
+    "fr": "Cadeaux populaires",
+    "es": "Regalos populares"
+  },
+  "{count} listed": {
+    "en": "{count} listed",
+    "zh": "{count} 件在售",
+    "zh-TW": "{count} 件在售",
+    "ru": "В продаже: {count}",
+    "ar": "{count} معروض",
+    "ja": "{count} 件出品中",
+    "fr": "{count} en vente",
+    "es": "{count} en venta"
+  },
+  "Support": {
+    "en": "Support",
+    "zh": "客服",
+    "zh-TW": "客服",
+    "ru": "Поддержка",
+    "ar": "الدعم",
+    "ja": "サポート",
+    "fr": "Assistance",
+    "es": "Soporte"
+  },
+  "Invite & Earn": {
+    "en": "Invite & Earn",
+    "zh": "邀请推广",
+    "zh-TW": "邀請推廣",
+    "ru": "Приглашайте и зарабатывайте",
+    "ar": "ادعُ واكسب",
+    "ja": "招待して報酬を獲得",
+    "fr": "Inviter et gagner",
+    "es": "Invita y gana"
+  },
+  "Your Assets. Your Freedom.": {
+    "en": "Your Assets. Your Freedom.",
+    "zh": "你的资产，你的自由。",
+    "zh-TW": "你的資產，你的自由。",
+    "ru": "Ваши активы. Ваша свобода.",
+    "ar": "أصولك. حريتك.",
+    "ja": "あなたの資産、あなたの自由。",
+    "fr": "Vos actifs. Votre liberté.",
+    "es": "Tus activos. Tu libertad."
+  },
+  "Marketplace announcement": {
+    "en": "Marketplace announcement",
+    "zh": "商城官方消息",
+    "zh-TW": "商城官方消息",
+    "ru": "Объявление площадки",
+    "ar": "إعلان السوق",
+    "ja": "マーケットプレイスのお知らせ",
+    "fr": "Annonce du marché",
+    "es": "Aviso del mercado"
+  },
+  "Urgent notice": {
+    "en": "Urgent notice",
+    "zh": "紧急通知",
+    "zh-TW": "緊急通知",
+    "ru": "Срочное уведомление",
+    "ar": "إشعار عاجل",
+    "ja": "緊急のお知らせ",
+    "fr": "Avis urgent",
+    "es": "Aviso urgente"
+  },
+  "Learn more": {
+    "en": "Learn more",
+    "zh": "了解更多",
+    "zh-TW": "了解更多",
+    "ru": "Подробнее",
+    "ar": "اعرف المزيد",
+    "ja": "詳しく見る",
+    "fr": "En savoir plus",
+    "es": "Más información"
+  },
+  "Pause": {
+    "en": "Pause",
+    "zh": "暂停",
+    "zh-TW": "暫停",
+    "ru": "Пауза",
+    "ar": "إيقاف مؤقت",
+    "ja": "一時停止",
+    "fr": "Pause",
+    "es": "Pausar"
+  },
+  "Resume": {
+    "en": "Resume",
+    "zh": "继续",
+    "zh-TW": "繼續",
+    "ru": "Продолжить",
+    "ar": "استئناف",
+    "ja": "再開",
+    "fr": "Reprendre",
+    "es": "Reanudar"
+  },
+  "Previous": {
+    "en": "Previous",
+    "zh": "上一项",
+    "zh-TW": "上一項",
+    "ru": "Предыдущий",
+    "ar": "السابق",
+    "ja": "前へ",
+    "fr": "Précédent",
+    "es": "Anterior"
+  },
+  "Next": {
+    "en": "Next",
+    "zh": "下一项",
+    "zh-TW": "下一項",
+    "ru": "Следующий",
+    "ar": "التالي",
+    "ja": "次へ",
+    "fr": "Suivant",
+    "es": "Siguiente"
+  },
+  "Hide animation": {
+    "en": "Hide animation",
+    "zh": "隐藏动画",
+    "zh-TW": "隱藏動畫",
+    "ru": "Скрыть анимацию",
+    "ar": "إخفاء الحركة",
+    "ja": "アニメーションを非表示",
+    "fr": "Masquer l’animation",
+    "es": "Ocultar animación"
+  },
+  "Play animation": {
+    "en": "Play animation",
+    "zh": "播放动画",
+    "zh-TW": "播放動畫",
+    "ru": "Воспроизвести анимацию",
+    "ar": "تشغيل الحركة",
+    "ja": "アニメーションを再生",
+    "fr": "Lire l’animation",
+    "es": "Reproducir animación"
+  },
+  "Showing the last available catalog. Listing availability may change.": {
+    "en": "Showing the last available catalog. Listing availability may change.",
+    "zh": "当前显示上次读取的商品，实际在售状态可能变化。",
+    "zh-TW": "目前顯示上次讀取的商品，實際在售狀態可能變化。",
+    "ru": "Показан последний доступный каталог. Наличие может измениться.",
+    "ar": "يُعرض آخر كتالوج متاح. قد يتغير توفر المنتجات.",
+    "ja": "前回取得したカタログを表示しています。販売状況は変わる場合があります。",
+    "fr": "Dernier catalogue disponible affiché. La disponibilité peut changer.",
+    "es": "Se muestra el último catálogo disponible. La disponibilidad puede cambiar."
+  },
+  "No matching products in the last available catalog.": {
+    "en": "No matching products in the last available catalog.",
+    "zh": "上次读取的目录中没有匹配商品。",
+    "zh-TW": "上次讀取的目錄中沒有符合的商品。",
+    "ru": "В последнем доступном каталоге нет подходящих товаров.",
+    "ar": "لا توجد منتجات مطابقة في آخر كتالوج متاح.",
+    "ja": "前回取得したカタログに該当する商品がありません。",
+    "fr": "Aucun produit correspondant dans le dernier catalogue disponible.",
+    "es": "No hay productos coincidentes en el último catálogo disponible."
+  },
+  "Username": {
+    "en": "Username",
+    "zh": "用户名",
+    "zh-TW": "用戶名",
+    "ru": "Имя пользователя",
+    "ar": "اسم المستخدم",
+    "ja": "ユーザー名",
+    "fr": "Nom d’utilisateur",
+    "es": "Nombre de usuario"
+  },
+  "Number": {
+    "en": "Number",
+    "zh": "号码",
+    "zh-TW": "號碼",
+    "ru": "Номер",
+    "ar": "الرقم",
+    "ja": "番号",
+    "fr": "Numéro",
+    "es": "Número"
+  },
+  "Value": {
+    "en": "Value",
+    "zh": "价格",
+    "zh-TW": "價格",
+    "ru": "Цена",
+    "ar": "السعر",
+    "ja": "価格",
+    "fr": "Prix",
+    "es": "Precio"
+  },
+  "Status": {
+    "en": "Status",
+    "zh": "状态",
+    "zh-TW": "狀態",
+    "ru": "Статус",
+    "ar": "الحالة",
+    "ja": "状態",
+    "fr": "Statut",
+    "es": "Estado"
+  },
+  "Rate unavailable": {
+    "en": "Rate unavailable",
+    "zh": "汇率暂不可用",
+    "zh-TW": "匯率暫不可用",
+    "ru": "Курс недоступен",
+    "ar": "سعر الصرف غير متاح",
+    "ja": "レートを取得できません",
+    "fr": "Taux indisponible",
+    "es": "Tipo de cambio no disponible"
+  },
+  "Sale price": {
+    "en": "Sale price",
+    "zh": "出售价格",
+    "zh-TW": "出售價格",
+    "ru": "Цена продажи",
+    "ar": "سعر البيع",
+    "ja": "販売価格",
+    "fr": "Prix de vente",
+    "es": "Precio de venta"
+  },
+  "Sale Price": {
+    "en": "Sale Price",
+    "zh": "出售价格",
+    "zh-TW": "出售價格",
+    "ru": "Цена продажи",
+    "ar": "سعر البيع",
+    "ja": "販売価格",
+    "fr": "Prix de vente",
+    "es": "Precio de venta"
+  },
+  "For sale": {
+    "en": "For sale",
+    "zh": "出售中",
+    "zh-TW": "出售中",
+    "ru": "В продаже",
+    "ar": "للبيع",
+    "ja": "販売中",
+    "fr": "En vente",
+    "es": "En venta"
+  },
+  "Sell": {
+    "en": "Sell",
+    "zh": "出售",
+    "zh-TW": "出售",
+    "ru": "Продать",
+    "ar": "بيع",
+    "ja": "販売",
+    "fr": "Vendre",
+    "es": "Vender"
+  },
+  "Buy": {
+    "en": "Buy",
+    "zh": "购买",
+    "zh-TW": "購買",
+    "ru": "Купить",
+    "ar": "شراء",
+    "ja": "購入",
+    "fr": "Acheter",
+    "es": "Comprar"
+  },
+  "All": {
+    "en": "All",
+    "zh": "全部",
+    "zh-TW": "全部",
+    "ru": "Все",
+    "ar": "الكل",
+    "ja": "すべて",
+    "fr": "Tout",
+    "es": "Todo"
+  },
+  "All categories": {
+    "en": "All categories",
+    "zh": "全部分类",
+    "zh-TW": "全部分類",
+    "ru": "Все категории",
+    "ar": "جميع الفئات",
+    "ja": "すべてのカテゴリ",
+    "fr": "Toutes les catégories",
+    "es": "Todas las categorías"
+  },
+  "Refresh": {
+    "en": "Refresh",
+    "zh": "刷新",
+    "zh-TW": "重新整理",
+    "ru": "Обновить",
+    "ar": "تحديث",
+    "ja": "更新",
+    "fr": "Actualiser",
+    "es": "Actualizar"
+  },
+  "Refreshing…": {
+    "en": "Refreshing…",
+    "zh": "刷新中…",
+    "zh-TW": "重新整理中…",
+    "ru": "Обновление…",
+    "ar": "جارٍ التحديث…",
+    "ja": "更新中…",
+    "fr": "Actualisation…",
+    "es": "Actualizando…"
+  },
+  "Close": {
+    "en": "Close",
+    "zh": "关闭",
+    "zh-TW": "關閉",
+    "ru": "Закрыть",
+    "ar": "إغلاق",
+    "ja": "閉じる",
+    "fr": "Fermer",
+    "es": "Cerrar"
+  },
+  "Cancel": {
+    "en": "Cancel",
+    "zh": "取消",
+    "zh-TW": "取消",
+    "ru": "Отмена",
+    "ar": "إلغاء",
+    "ja": "キャンセル",
+    "fr": "Annuler",
+    "es": "Cancelar"
+  },
+  "Back": {
+    "en": "Back",
+    "zh": "返回",
+    "zh-TW": "返回",
+    "ru": "Назад",
+    "ar": "رجوع",
+    "ja": "戻る",
+    "fr": "Retour",
+    "es": "Volver"
+  },
+  "Reload": {
+    "en": "Reload",
+    "zh": "重新加载",
+    "zh-TW": "重新載入",
+    "ru": "Перезагрузить",
+    "ar": "إعادة التحميل",
+    "ja": "再読み込み",
+    "fr": "Recharger",
+    "es": "Recargar"
+  },
+  "Show more": {
+    "en": "Show more",
+    "zh": "显示更多",
+    "zh-TW": "顯示更多",
+    "ru": "Показать ещё",
+    "ar": "عرض المزيد",
+    "ja": "もっと見る",
+    "fr": "Afficher plus",
+    "es": "Ver más"
+  },
+  "Review invitation": {
+    "en": "Review invitation",
+    "zh": "查看邀请",
+    "zh-TW": "查看邀請",
+    "ru": "Посмотреть приглашение",
+    "ar": "مراجعة الدعوة",
+    "ja": "招待を確認",
+    "fr": "Consulter l’invitation",
+    "es": "Revisar invitación"
+  },
+  "Connect wallet": {
+    "en": "Connect wallet",
+    "zh": "连接钱包",
+    "zh-TW": "連接錢包",
+    "ru": "Подключить кошелёк",
+    "ar": "ربط المحفظة",
+    "ja": "ウォレットを接続",
+    "fr": "Connecter le portefeuille",
+    "es": "Conectar cartera"
+  },
+  "Connect Wallet": {
+    "en": "Connect Wallet",
+    "zh": "连接钱包",
+    "zh-TW": "連接錢包",
+    "ru": "Подключить кошелёк",
+    "ar": "ربط المحفظة",
+    "ja": "ウォレットを接続",
+    "fr": "Connecter le portefeuille",
+    "es": "Conectar cartera"
+  },
+  "Connect TON wallet": {
+    "en": "Connect TON wallet",
+    "zh": "连接 TON 钱包",
+    "zh-TW": "連接 TON 錢包",
+    "ru": "Подключить TON-кошелёк",
+    "ar": "ربط محفظة TON",
+    "ja": "TON ウォレットを接続",
+    "fr": "Connecter le portefeuille TON",
+    "es": "Conectar cartera TON"
+  },
+  "Wallet address": {
+    "en": "Wallet address",
+    "zh": "钱包地址",
+    "zh-TW": "錢包地址",
+    "ru": "Адрес кошелька",
+    "ar": "عنوان المحفظة",
+    "ja": "ウォレットアドレス",
+    "fr": "Adresse du portefeuille",
+    "es": "Dirección de la cartera"
+  },
+  "Wallet account": {
+    "en": "Wallet account",
+    "zh": "钱包账户",
+    "zh-TW": "錢包帳戶",
+    "ru": "Аккаунт кошелька",
+    "ar": "حساب المحفظة",
+    "ja": "ウォレットアカウント",
+    "fr": "Compte du portefeuille",
+    "es": "Cuenta de la cartera"
+  },
+  "Wallet navigation": {
+    "en": "Wallet navigation",
+    "zh": "钱包导航",
+    "zh-TW": "錢包導覽",
+    "ru": "Навигация кошелька",
+    "ar": "تنقل المحفظة",
+    "ja": "ウォレットナビゲーション",
+    "fr": "Navigation du portefeuille",
+    "es": "Navegación de la cartera"
+  },
+  "Disconnect TON": {
+    "en": "Disconnect TON",
+    "zh": "断开 TON 钱包",
+    "zh-TW": "中斷 TON 錢包",
+    "ru": "Отключить TON",
+    "ar": "فصل TON",
+    "ja": "TON を切断",
+    "fr": "Déconnecter TON",
+    "es": "Desconectar TON"
+  },
+  "Active Sessions": {
+    "en": "Active Sessions",
+    "zh": "活跃会话",
+    "zh-TW": "作用中工作階段",
+    "ru": "Активные сеансы",
+    "ar": "الجلسات النشطة",
+    "ja": "アクティブセッション",
+    "fr": "Sessions actives",
+    "es": "Sesiones activas"
+  },
+  "Connected devices": {
+    "en": "Connected devices",
+    "zh": "已连接设备",
+    "zh-TW": "已連接裝置",
+    "ru": "Подключённые устройства",
+    "ar": "الأجهزة المتصلة",
+    "ja": "接続済み端末",
+    "fr": "Appareils connectés",
+    "es": "Dispositivos conectados"
+  },
+  "Connected": {
+    "en": "Connected",
+    "zh": "已连接",
+    "zh-TW": "已連接",
+    "ru": "Подключено",
+    "ar": "متصل",
+    "ja": "接続済み",
+    "fr": "Connecté",
+    "es": "Conectado"
+  },
+  "Active": {
+    "en": "Active",
+    "zh": "活跃",
+    "zh-TW": "作用中",
+    "ru": "Активно",
+    "ar": "نشط",
+    "ja": "アクティブ",
+    "fr": "Actif",
+    "es": "Activo"
+  },
+  "Network": {
+    "en": "Network",
+    "zh": "网络",
+    "zh-TW": "網路",
+    "ru": "Сеть",
+    "ar": "الشبكة",
+    "ja": "ネットワーク",
+    "fr": "Réseau",
+    "es": "Red"
+  },
+  "Wallet application": {
+    "en": "Wallet application",
+    "zh": "钱包应用",
+    "zh-TW": "錢包應用程式",
+    "ru": "Приложение кошелька",
+    "ar": "تطبيق المحفظة",
+    "ja": "ウォレットアプリ",
+    "fr": "Application de portefeuille",
+    "es": "Aplicación de cartera"
+  },
+  "Wallet verification": {
+    "en": "Wallet verification",
+    "zh": "钱包验证",
+    "zh-TW": "錢包驗證",
+    "ru": "Проверка кошелька",
+    "ar": "التحقق من المحفظة",
+    "ja": "ウォレット認証",
+    "fr": "Vérification du portefeuille",
+    "es": "Verificación de cartera"
+  },
+  "Verify wallet identity": {
+    "en": "Verify wallet identity",
+    "zh": "验证钱包身份",
+    "zh-TW": "驗證錢包身分",
+    "ru": "Подтвердить кошелёк",
+    "ar": "تحقق من هوية المحفظة",
+    "ja": "ウォレットの本人確認",
+    "fr": "Vérifier l’identité du portefeuille",
+    "es": "Verificar identidad de la cartera"
+  },
+  "Verified": {
+    "en": "Verified",
+    "zh": "已验证",
+    "zh-TW": "已驗證",
+    "ru": "Подтверждено",
+    "ar": "تم التحقق",
+    "ja": "確認済み",
+    "fr": "Vérifié",
+    "es": "Verificado"
+  },
+  "Required": {
+    "en": "Required",
+    "zh": "必需",
+    "zh-TW": "必須",
+    "ru": "Требуется",
+    "ar": "مطلوب",
+    "ja": "必須",
+    "fr": "Requis",
+    "es": "Obligatorio"
+  },
+  "Open login page": {
+    "en": "Open login page",
+    "zh": "打开登录页面",
+    "zh-TW": "開啟登入頁面",
+    "ru": "Открыть страницу входа",
+    "ar": "فتح صفحة تسجيل الدخول",
+    "ja": "ログインページを開く",
+    "fr": "Ouvrir la page de connexion",
+    "es": "Abrir página de inicio de sesión"
+  },
+  "Telegram profile": {
+    "en": "Telegram profile",
+    "zh": "Telegram 个人资料",
+    "zh-TW": "Telegram 個人資料",
+    "ru": "Профиль Telegram",
+    "ar": "ملف Telegram",
+    "ja": "Telegram プロフィール",
+    "fr": "Profil Telegram",
+    "es": "Perfil de Telegram"
+  },
+  "Log out of Telegram": {
+    "en": "Log out of Telegram",
+    "zh": "退出 Telegram",
+    "zh-TW": "登出 Telegram",
+    "ru": "Выйти из Telegram",
+    "ar": "تسجيل الخروج من Telegram",
+    "ja": "Telegram からログアウト",
+    "fr": "Se déconnecter de Telegram",
+    "es": "Cerrar sesión en Telegram"
+  },
+  "Telegram Channels": {
+    "en": "Telegram Channels",
+    "zh": "Telegram 频道",
+    "zh-TW": "Telegram 頻道",
+    "ru": "Каналы Telegram",
+    "ar": "قنوات Telegram",
+    "ja": "Telegram チャンネル",
+    "fr": "Canaux Telegram",
+    "es": "Canales de Telegram"
+  },
+  "My channels": {
+    "en": "My channels",
+    "zh": "我的频道",
+    "zh-TW": "我的頻道",
+    "ru": "Мои каналы",
+    "ar": "قنواتي",
+    "ja": "マイチャンネル",
+    "fr": "Mes canaux",
+    "es": "Mis canales"
+  },
+  "My orders": {
+    "en": "My orders",
+    "zh": "我的订单",
+    "zh-TW": "我的訂單",
+    "ru": "Мои заказы",
+    "ar": "طلباتي",
+    "ja": "マイ注文",
+    "fr": "Mes commandes",
+    "es": "Mis pedidos"
+  },
+  "My channel orders": {
+    "en": "My channel orders",
+    "zh": "我的频道订单",
+    "zh-TW": "我的頻道訂單",
+    "ru": "Мои заказы каналов",
+    "ar": "طلبات قنواتي",
+    "ja": "チャンネル注文履歴",
+    "fr": "Mes commandes de canaux",
+    "es": "Mis pedidos de canales"
+  },
+  "Back to channels": {
+    "en": "Back to channels",
+    "zh": "返回频道",
+    "zh-TW": "返回頻道",
+    "ru": "Назад к каналам",
+    "ar": "العودة إلى القنوات",
+    "ja": "チャンネルに戻る",
+    "fr": "Retour aux canaux",
+    "es": "Volver a los canales"
+  },
+  "Channel details": {
+    "en": "Channel details",
+    "zh": "频道详情",
+    "zh-TW": "頻道詳情",
+    "ru": "Данные канала",
+    "ar": "تفاصيل القناة",
+    "ja": "チャンネル詳細",
+    "fr": "Détails du canal",
+    "es": "Detalles del canal"
+  },
+  "Channel marketplace": {
+    "en": "Channel marketplace",
+    "zh": "频道市场",
+    "zh-TW": "頻道市場",
+    "ru": "Рынок каналов",
+    "ar": "سوق القنوات",
+    "ja": "チャンネル市場",
+    "fr": "Marché des canaux",
+    "es": "Mercado de canales"
+  },
+  "Ownership verified": {
+    "en": "Ownership verified",
+    "zh": "所有权已验证",
+    "zh-TW": "所有權已驗證",
+    "ru": "Владение подтверждено",
+    "ar": "تم التحقق من الملكية",
+    "ja": "所有権確認済み",
+    "fr": "Propriété vérifiée",
+    "es": "Propiedad verificada"
+  },
+  "Verify ownership": {
+    "en": "Verify ownership",
+    "zh": "验证所有权",
+    "zh-TW": "驗證所有權",
+    "ru": "Подтвердить владение",
+    "ar": "تحقق من الملكية",
+    "ja": "所有権を確認",
+    "fr": "Vérifier la propriété",
+    "es": "Verificar propiedad"
+  },
+  "Reserved": {
+    "en": "Reserved",
+    "zh": "已预订",
+    "zh-TW": "已預訂",
+    "ru": "Зарезервировано",
+    "ar": "محجوز",
+    "ja": "予約済み",
+    "fr": "Réservé",
+    "es": "Reservado"
+  },
+  "Draft": {
+    "en": "Draft",
+    "zh": "草稿",
+    "zh-TW": "草稿",
+    "ru": "Черновик",
+    "ar": "مسودة",
+    "ja": "下書き",
+    "fr": "Brouillon",
+    "es": "Borrador"
+  },
+  "Delisted": {
+    "en": "Delisted",
+    "zh": "已下架",
+    "zh-TW": "已下架",
+    "ru": "Снято с продажи",
+    "ar": "تمت إزالة العرض",
+    "ja": "出品取り消し済み",
+    "fr": "Retiré de la vente",
+    "es": "Retirado de la venta"
+  },
+  "Delist": {
+    "en": "Delist",
+    "zh": "下架",
+    "zh-TW": "下架",
+    "ru": "Снять с продажи",
+    "ar": "إزالة العرض",
+    "ja": "出品を取り消す",
+    "fr": "Retirer de la vente",
+    "es": "Retirar de la venta"
+  },
+  "Save drafts": {
+    "en": "Save drafts",
+    "zh": "保存草稿",
+    "zh-TW": "儲存草稿",
+    "ru": "Сохранить черновики",
+    "ar": "حفظ المسودات",
+    "ja": "下書きを保存",
+    "fr": "Enregistrer les brouillons",
+    "es": "Guardar borradores"
+  },
+  "No saved channels": {
+    "en": "No saved channels",
+    "zh": "没有已保存频道",
+    "zh-TW": "沒有已儲存頻道",
+    "ru": "Нет сохранённых каналов",
+    "ar": "لا توجد قنوات محفوظة",
+    "ja": "保存したチャンネルがありません",
+    "fr": "Aucun canal enregistré",
+    "es": "No hay canales guardados"
+  },
+  "Verification unavailable": {
+    "en": "Verification unavailable",
+    "zh": "验证暂不可用",
+    "zh-TW": "驗證暫不可用",
+    "ru": "Проверка недоступна",
+    "ar": "التحقق غير متاح",
+    "ja": "認証できません",
+    "fr": "Vérification indisponible",
+    "es": "Verificación no disponible"
+  },
+  "Verify TON wallet": {
+    "en": "Verify TON wallet",
+    "zh": "验证 TON 钱包",
+    "zh-TW": "驗證 TON 錢包",
+    "ru": "Подтвердить TON-кошелёк",
+    "ar": "تحقق من محفظة TON",
+    "ja": "TON ウォレットを認証",
+    "fr": "Vérifier le portefeuille TON",
+    "es": "Verificar cartera TON"
+  },
+  "Wallet portfolio": {
+    "en": "Wallet portfolio",
+    "zh": "钱包资产总览",
+    "zh-TW": "錢包資產總覽",
+    "ru": "Портфель кошелька",
+    "ar": "محفظة الأصول",
+    "ja": "ウォレットの資産一覧",
+    "fr": "Portefeuille d’actifs",
+    "es": "Cartera de activos"
+  },
+  "Collectible Numbers": {
+    "en": "Collectible Numbers",
+    "zh": "收藏号码",
+    "zh-TW": "收藏號碼",
+    "ru": "Коллекционные номера",
+    "ar": "الأرقام القابلة للاقتناء",
+    "ja": "コレクティブル番号",
+    "fr": "Numéros de collection",
+    "es": "Números coleccionables"
+  },
+  "Refresh assets": {
+    "en": "Refresh assets",
+    "zh": "刷新资产",
+    "zh-TW": "重新整理資產",
+    "ru": "Обновить активы",
+    "ar": "تحديث الأصول",
+    "ja": "資産を更新",
+    "fr": "Actualiser les actifs",
+    "es": "Actualizar activos"
+  },
+  "Loading wallet assets…": {
+    "en": "Loading wallet assets…",
+    "zh": "正在加载钱包资产…",
+    "zh-TW": "正在載入錢包資產…",
+    "ru": "Загрузка активов кошелька…",
+    "ar": "جارٍ تحميل أصول المحفظة…",
+    "ja": "ウォレット資産を読み込み中…",
+    "fr": "Chargement des actifs du portefeuille…",
+    "es": "Cargando activos de la cartera…"
+  },
+  "No eligible assets found in this category.": {
+    "en": "No eligible assets found in this category.",
+    "zh": "此分类暂无符合条件的资产。",
+    "zh-TW": "此分類暫無符合條件的資產。",
+    "ru": "В этой категории нет подходящих активов.",
+    "ar": "لا توجد أصول مؤهلة في هذه الفئة.",
+    "ja": "このカテゴリに対象資産がありません。",
+    "fr": "Aucun actif éligible dans cette catégorie.",
+    "es": "No hay activos elegibles en esta categoría."
+  },
+  "List for Auction": {
+    "en": "List for Auction",
+    "zh": "上架拍卖",
+    "zh-TW": "刊登拍賣",
+    "ru": "Выставить на аукцион",
+    "ar": "عرض في المزاد",
+    "ja": "オークションに出品",
+    "fr": "Mettre aux enchères",
+    "es": "Poner en subasta"
+  },
+  "Auction service unavailable.": {
+    "en": "Auction service unavailable.",
+    "zh": "拍卖服务暂不可用。",
+    "zh-TW": "拍賣服務暫不可用。",
+    "ru": "Аукционный сервис недоступен.",
+    "ar": "خدمة المزاد غير متاحة.",
+    "ja": "オークションサービスを利用できません。",
+    "fr": "Service d’enchères indisponible.",
+    "es": "Servicio de subastas no disponible."
+  },
+  "No published auctions yet.": {
+    "en": "No published auctions yet.",
+    "zh": "暂无已发布拍卖。",
+    "zh-TW": "暫無已發布拍賣。",
+    "ru": "Пока нет опубликованных аукционов.",
+    "ar": "لا توجد مزادات منشورة بعد.",
+    "ja": "公開中のオークションはありません。",
+    "fr": "Aucune enchère publiée pour le moment.",
+    "es": "Aún no hay subastas publicadas."
+  },
+  "On Auction": {
+    "en": "On Auction",
+    "zh": "拍卖中",
+    "zh-TW": "拍賣中",
+    "ru": "На аукционе",
+    "ar": "في المزاد",
+    "ja": "オークション中",
+    "fr": "Aux enchères",
+    "es": "En subasta"
+  },
+  "Sold": {
+    "en": "Sold",
+    "zh": "已售出",
+    "zh-TW": "已售出",
+    "ru": "Продано",
+    "ar": "تم البيع",
+    "ja": "売却済み",
+    "fr": "Vendu",
+    "es": "Vendido"
+  },
+  "Bid History": {
+    "en": "Bid History",
+    "zh": "出价记录",
+    "zh-TW": "出價紀錄",
+    "ru": "История ставок",
+    "ar": "سجل المزايدات",
+    "ja": "入札履歴",
+    "fr": "Historique des offres",
+    "es": "Historial de pujas"
+  },
+  "Ownership History": {
+    "en": "Ownership History",
+    "zh": "所有权历史",
+    "zh-TW": "所有權歷史",
+    "ru": "История владения",
+    "ar": "سجل الملكية",
+    "ja": "所有権履歴",
+    "fr": "Historique de propriété",
+    "es": "Historial de propiedad"
+  },
+  "Date": {
+    "en": "Date",
+    "zh": "日期",
+    "zh-TW": "日期",
+    "ru": "Дата",
+    "ar": "التاريخ",
+    "ja": "日付",
+    "fr": "Date",
+    "es": "Fecha"
+  },
+  "Buyer": {
+    "en": "Buyer",
+    "zh": "买家",
+    "zh-TW": "買家",
+    "ru": "Покупатель",
+    "ar": "المشتري",
+    "ja": "購入者",
+    "fr": "Acheteur",
+    "es": "Comprador"
+  },
+  "Seller": {
+    "en": "Seller",
+    "zh": "卖家",
+    "zh-TW": "賣家",
+    "ru": "Продавец",
+    "ar": "البائع",
+    "ja": "販売者",
+    "fr": "Vendeur",
+    "es": "Vendedor"
+  },
+  "Owner": {
+    "en": "Owner",
+    "zh": "持有者",
+    "zh-TW": "持有者",
+    "ru": "Владелец",
+    "ar": "المالك",
+    "ja": "所有者",
+    "fr": "Propriétaire",
+    "es": "Propietario"
+  },
+  "Model": {
+    "en": "Model",
+    "zh": "模型",
+    "zh-TW": "模型",
+    "ru": "Модель",
+    "ar": "النموذج",
+    "ja": "モデル",
+    "fr": "Modèle",
+    "es": "Modelo"
+  },
+  "Backdrop": {
+    "en": "Backdrop",
+    "zh": "背景",
+    "zh-TW": "背景",
+    "ru": "Фон",
+    "ar": "الخلفية",
+    "ja": "背景",
+    "fr": "Arrière-plan",
+    "es": "Fondo"
+  },
+  "Symbol": {
+    "en": "Symbol",
+    "zh": "图案",
+    "zh-TW": "圖案",
+    "ru": "Символ",
+    "ar": "الرمز",
+    "ja": "シンボル",
+    "fr": "Symbole",
+    "es": "Símbolo"
+  },
+  "Issued": {
+    "en": "Issued",
+    "zh": "发行",
+    "zh-TW": "發行",
+    "ru": "Выпущено",
+    "ar": "الإصدار",
+    "ja": "発行",
+    "fr": "Émis",
+    "es": "Emitido"
+  },
+  "Collectible attributes": {
+    "en": "Collectible attributes",
+    "zh": "收藏属性",
+    "zh-TW": "收藏屬性",
+    "ru": "Свойства коллекционного актива",
+    "ar": "سمات المقتنيات",
+    "ja": "コレクティブルの属性",
+    "fr": "Attributs de collection",
+    "es": "Atributos del coleccionable"
+  },
+  "Loading product details…": {
+    "en": "Loading product details…",
+    "zh": "加载商品详情…",
+    "zh-TW": "載入商品詳情…",
+    "ru": "Загрузка сведений о товаре…",
+    "ar": "جارٍ تحميل تفاصيل المنتج…",
+    "ja": "商品詳細を読み込み中…",
+    "fr": "Chargement des détails du produit…",
+    "es": "Cargando detalles del producto…"
+  },
+  "Failed to load product": {
+    "en": "Failed to load product",
+    "zh": "商品加载失败",
+    "zh-TW": "商品載入失敗",
+    "ru": "Не удалось загрузить товар",
+    "ar": "تعذر تحميل المنتج",
+    "ja": "商品の読み込みに失敗しました",
+    "fr": "Échec du chargement du produit",
+    "es": "No se pudo cargar el producto"
+  },
+  "Product Not Found": {
+    "en": "Product Not Found",
+    "zh": "商品不存在",
+    "zh-TW": "商品不存在",
+    "ru": "Товар не найден",
+    "ar": "المنتج غير موجود",
+    "ja": "商品が見つかりません",
+    "fr": "Produit introuvable",
+    "es": "Producto no encontrado"
+  },
+  "Manual delivery by seller": {
+    "en": "Manual delivery by seller",
+    "zh": "卖家人工交付",
+    "zh-TW": "賣家人工交付",
+    "ru": "Ручная доставка продавцом",
+    "ar": "تسليم يدوي من البائع",
+    "ja": "販売者による手動引き渡し",
+    "fr": "Livraison manuelle par le vendeur",
+    "es": "Entrega manual del vendedor"
+  },
+  "Payment Method": {
+    "en": "Payment Method",
+    "zh": "支付方式",
+    "zh-TW": "付款方式",
+    "ru": "Способ оплаты",
+    "ar": "طريقة الدفع",
+    "ja": "支払い方法",
+    "fr": "Mode de paiement",
+    "es": "Método de pago"
+  },
+  "Payment method": {
+    "en": "Payment method",
+    "zh": "支付方式",
+    "zh-TW": "付款方式",
+    "ru": "Способ оплаты",
+    "ar": "طريقة الدفع",
+    "ja": "支払い方法",
+    "fr": "Mode de paiement",
+    "es": "Método de pago"
+  },
+  "Order": {
+    "en": "Order",
+    "zh": "订单",
+    "zh-TW": "訂單",
+    "ru": "Заказ",
+    "ar": "الطلب",
+    "ja": "注文",
+    "fr": "Commande",
+    "es": "Pedido"
+  },
+  "Recipient": {
+    "en": "Recipient",
+    "zh": "接收人",
+    "zh-TW": "接收人",
+    "ru": "Получатель",
+    "ar": "المستلم",
+    "ja": "受取人",
+    "fr": "Destinataire",
+    "es": "Destinatario"
+  },
+  "Amount": {
+    "en": "Amount",
+    "zh": "金额",
+    "zh-TW": "金額",
+    "ru": "Сумма",
+    "ar": "المبلغ",
+    "ja": "金額",
+    "fr": "Montant",
+    "es": "Importe"
+  },
+  "Created": {
+    "en": "Created",
+    "zh": "创建时间",
+    "zh-TW": "建立時間",
+    "ru": "Создано",
+    "ar": "تاريخ الإنشاء",
+    "ja": "作成日時",
+    "fr": "Créé le",
+    "es": "Creado"
+  },
+  "Transaction ID": {
+    "en": "Transaction ID",
+    "zh": "交易编号",
+    "zh-TW": "交易編號",
+    "ru": "ID транзакции",
+    "ar": "معرف المعاملة",
+    "ja": "取引 ID",
+    "fr": "ID de transaction",
+    "es": "ID de transacción"
+  },
+  "Transaction hash": {
+    "en": "Transaction hash",
+    "zh": "交易哈希",
+    "zh-TW": "交易雜湊",
+    "ru": "Хеш транзакции",
+    "ar": "تجزئة المعاملة",
+    "ja": "取引ハッシュ",
+    "fr": "Hash de transaction",
+    "es": "Hash de transacción"
+  },
+  "Transaction history": {
+    "en": "Transaction history",
+    "zh": "交易历史",
+    "zh-TW": "交易紀錄",
+    "ru": "История транзакций",
+    "ar": "سجل المعاملات",
+    "ja": "取引履歴",
+    "fr": "Historique des transactions",
+    "es": "Historial de transacciones"
+  },
+  "View Order History": {
+    "en": "View Order History",
+    "zh": "查看订单历史",
+    "zh-TW": "查看訂單紀錄",
+    "ru": "История заказов",
+    "ar": "عرض سجل الطلبات",
+    "ja": "注文履歴を見る",
+    "fr": "Voir les commandes",
+    "es": "Ver historial de pedidos"
+  },
+  "View Transactions History": {
+    "en": "View Transactions History",
+    "zh": "查看交易历史",
+    "zh-TW": "查看交易紀錄",
+    "ru": "История транзакций",
+    "ar": "عرض سجل المعاملات",
+    "ja": "取引履歴を見る",
+    "fr": "Voir les transactions",
+    "es": "Ver historial de transacciones"
+  },
+  "Buy Telegram Premium": {
+    "en": "Buy Telegram Premium",
+    "zh": "购买 Telegram Premium",
+    "zh-TW": "購買 Telegram Premium",
+    "ru": "Купить Telegram Premium",
+    "ar": "شراء Telegram Premium",
+    "ja": "Telegram Premium を購入",
+    "fr": "Acheter Telegram Premium",
+    "es": "Comprar Telegram Premium"
+  },
+  "Gift Telegram Premium": {
+    "en": "Gift Telegram Premium",
+    "zh": "赠送 Telegram Premium",
+    "zh-TW": "贈送 Telegram Premium",
+    "ru": "Подарить Telegram Premium",
+    "ar": "إهداء Telegram Premium",
+    "ja": "Telegram Premium を贈る",
+    "fr": "Offrir Telegram Premium",
+    "es": "Regalar Telegram Premium"
+  },
+  "Choose recipient": {
+    "en": "Choose recipient",
+    "zh": "选择接收人",
+    "zh-TW": "選擇接收人",
+    "ru": "Выберите получателя",
+    "ar": "اختر المستلم",
+    "ja": "受取人を選択",
+    "fr": "Choisir le destinataire",
+    "es": "Elegir destinatario"
+  },
+  "Choose duration": {
+    "en": "Choose duration",
+    "zh": "选择时长",
+    "zh-TW": "選擇時長",
+    "ru": "Выберите срок",
+    "ar": "اختر المدة",
+    "ja": "期間を選択",
+    "fr": "Choisir la durée",
+    "es": "Elegir duración"
+  },
+  "Please enter Telegram username...": {
+    "en": "Please enter Telegram username...",
+    "zh": "请输入 Telegram 用户名…",
+    "zh-TW": "請輸入 Telegram 用戶名…",
+    "ru": "Введите имя пользователя Telegram…",
+    "ar": "أدخل اسم مستخدم Telegram…",
+    "ja": "Telegram ユーザー名を入力…",
+    "fr": "Saisissez le nom d’utilisateur Telegram…",
+    "es": "Introduce el nombre de usuario de Telegram…"
+  },
+  "Processing…": {
+    "en": "Processing…",
+    "zh": "处理中…",
+    "zh-TW": "處理中…",
+    "ru": "Обработка…",
+    "ar": "جارٍ المعالجة…",
+    "ja": "処理中…",
+    "fr": "Traitement…",
+    "es": "Procesando…"
+  },
+  "Checking payment…": {
+    "en": "Checking payment…",
+    "zh": "正在核验付款…",
+    "zh-TW": "正在核驗付款…",
+    "ru": "Проверка платежа…",
+    "ar": "جارٍ التحقق من الدفع…",
+    "ja": "支払いを確認中…",
+    "fr": "Vérification du paiement…",
+    "es": "Verificando pago…"
+  },
+  "Waiting for on-chain confirmation": {
+    "en": "Waiting for on-chain confirmation",
+    "zh": "等待链上确认",
+    "zh-TW": "等待鏈上確認",
+    "ru": "Ожидание подтверждения в блокчейне",
+    "ar": "في انتظار التأكيد على السلسلة",
+    "ja": "オンチェーン確認待ち",
+    "fr": "En attente de confirmation sur la chaîne",
+    "es": "Esperando confirmación en cadena"
+  },
+  "Payment status is checked automatically.": {
+    "en": "Payment status is checked automatically.",
+    "zh": "付款状态将自动核验。",
+    "zh-TW": "付款狀態將自動核驗。",
+    "ru": "Статус платежа проверяется автоматически.",
+    "ar": "يتم التحقق من حالة الدفع تلقائيًا.",
+    "ja": "支払い状況は自動で確認されます。",
+    "fr": "Le statut du paiement est vérifié automatiquement.",
+    "es": "El estado del pago se verifica automáticamente."
+  },
+  "Complete Payment": {
+    "en": "Complete Payment",
+    "zh": "完成支付",
+    "zh-TW": "完成付款",
+    "ru": "Завершить оплату",
+    "ar": "إتمام الدفع",
+    "ja": "支払いを完了",
+    "fr": "Terminer le paiement",
+    "es": "Completar pago"
+  },
+  "Payment Successful": {
+    "en": "Payment Successful",
+    "zh": "付款成功",
+    "zh-TW": "付款成功",
+    "ru": "Оплата прошла успешно",
+    "ar": "تم الدفع بنجاح",
+    "ja": "支払い完了",
+    "fr": "Paiement réussi",
+    "es": "Pago realizado"
+  },
+  "Check payment": {
+    "en": "Check payment",
+    "zh": "核验付款",
+    "zh-TW": "核驗付款",
+    "ru": "Проверить оплату",
+    "ar": "تحقق من الدفع",
+    "ja": "支払いを確認",
+    "fr": "Vérifier le paiement",
+    "es": "Verificar pago"
+  },
+  "Pay in wallet": {
+    "en": "Pay in wallet",
+    "zh": "在钱包中支付",
+    "zh-TW": "在錢包中付款",
+    "ru": "Оплатить в кошельке",
+    "ar": "ادفع في المحفظة",
+    "ja": "ウォレットで支払う",
+    "fr": "Payer dans le portefeuille",
+    "es": "Pagar en cartera"
+  },
+  "Copy amount": {
+    "en": "Copy amount",
+    "zh": "复制金额",
+    "zh-TW": "複製金額",
+    "ru": "Скопировать сумму",
+    "ar": "نسخ المبلغ",
+    "ja": "金額をコピー",
+    "fr": "Copier le montant",
+    "es": "Copiar importe"
+  },
+  "Copy address": {
+    "en": "Copy address",
+    "zh": "复制地址",
+    "zh-TW": "複製地址",
+    "ru": "Скопировать адрес",
+    "ar": "نسخ العنوان",
+    "ja": "アドレスをコピー",
+    "fr": "Copier l’adresse",
+    "es": "Copiar dirección"
+  },
+  "Copied.": {
+    "en": "Copied.",
+    "zh": "已复制。",
+    "zh-TW": "已複製。",
+    "ru": "Скопировано.",
+    "ar": "تم النسخ.",
+    "ja": "コピーしました。",
+    "fr": "Copié.",
+    "es": "Copiado."
+  },
+  "Copy failed": {
+    "en": "Copy failed",
+    "zh": "复制失败",
+    "zh-TW": "複製失敗",
+    "ru": "Не удалось скопировать",
+    "ar": "تعذر النسخ",
+    "ja": "コピーできませんでした",
+    "fr": "Échec de la copie",
+    "es": "No se pudo copiar"
+  },
+  "Invoice expired. Do not send payment.": {
+    "en": "Invoice expired. Do not send payment.",
+    "zh": "账单已过期，请勿付款。",
+    "zh-TW": "帳單已過期，請勿付款。",
+    "ru": "Счёт истёк. Не отправляйте платёж.",
+    "ar": "انتهت صلاحية الفاتورة. لا ترسل دفعة.",
+    "ja": "請求書の期限が切れました。支払わないでください。",
+    "fr": "Facture expirée. N’envoyez aucun paiement.",
+    "es": "Factura vencida. No envíes el pago."
+  },
+  "Payment requires investigation. Do not pay again.": {
+    "en": "Payment requires investigation. Do not pay again.",
+    "zh": "付款需要核查，请勿重复付款。",
+    "zh-TW": "付款需要核查，請勿重複付款。",
+    "ru": "Платёж требует проверки. Не платите повторно.",
+    "ar": "يتطلب الدفع تحقيقًا. لا تدفع مرة أخرى.",
+    "ja": "支払いの調査が必要です。再度支払わないでください。",
+    "fr": "Le paiement doit être examiné. Ne payez pas à nouveau.",
+    "es": "El pago requiere revisión. No vuelvas a pagar."
+  },
+  "Payment cancelled. No purchase was completed.": {
+    "en": "Payment cancelled. No purchase was completed.",
+    "zh": "付款已取消，购买未完成。",
+    "zh-TW": "付款已取消，購買未完成。",
+    "ru": "Оплата отменена. Покупка не завершена.",
+    "ar": "تم إلغاء الدفع ولم تكتمل عملية الشراء.",
+    "ja": "支払いをキャンセルしました。購入は完了していません。",
+    "fr": "Paiement annulé. Aucun achat n’a été finalisé.",
+    "es": "Pago cancelado. No se completó la compra."
+  },
+  "Confirm the transaction in your wallet": {
+    "en": "Confirm the transaction in your wallet",
+    "zh": "请在钱包中确认交易",
+    "zh-TW": "請在錢包中確認交易",
+    "ru": "Подтвердите транзакцию в кошельке",
+    "ar": "أكد المعاملة في محفظتك",
+    "ja": "ウォレットで取引を確認",
+    "fr": "Confirmez la transaction dans votre portefeuille",
+    "es": "Confirma la transacción en tu cartera"
+  },
+  "It will only take a moment.": {
+    "en": "It will only take a moment.",
+    "zh": "请稍候片刻。",
+    "zh-TW": "請稍候片刻。",
+    "ru": "Это займёт немного времени.",
+    "ar": "لن يستغرق ذلك سوى لحظات.",
+    "ja": "しばらくお待ちください。",
+    "fr": "Cela ne prendra qu’un instant.",
+    "es": "Solo tardará un momento."
+  },
+  "Completed": {
+    "en": "Completed",
+    "zh": "已完成",
+    "zh-TW": "已完成",
+    "ru": "Завершено",
+    "ar": "مكتمل",
+    "ja": "完了",
+    "fr": "Terminé",
+    "es": "Completado"
+  },
+  "Cancelled": {
+    "en": "Cancelled",
+    "zh": "已取消",
+    "zh-TW": "已取消",
+    "ru": "Отменено",
+    "ar": "ملغى",
+    "ja": "キャンセル済み",
+    "fr": "Annulé",
+    "es": "Cancelado"
+  },
+  "Expired": {
+    "en": "Expired",
+    "zh": "已过期",
+    "zh-TW": "已過期",
+    "ru": "Истёк срок",
+    "ar": "منتهي الصلاحية",
+    "ja": "期限切れ",
+    "fr": "Expiré",
+    "es": "Vencido"
+  },
+  "Rejected": {
+    "en": "Rejected",
+    "zh": "已拒绝",
+    "zh-TW": "已拒絕",
+    "ru": "Отклонено",
+    "ar": "مرفوض",
+    "ja": "却下",
+    "fr": "Rejeté",
+    "es": "Rechazado"
+  },
+  "Awaiting review": {
+    "en": "Awaiting review",
+    "zh": "等待审核",
+    "zh-TW": "等待審核",
+    "ru": "Ожидает проверки",
+    "ar": "في انتظار المراجعة",
+    "ja": "審査待ち",
+    "fr": "En attente de validation",
+    "es": "Pendiente de revisión"
+  },
+  "Refund pending": {
+    "en": "Refund pending",
+    "zh": "等待退款",
+    "zh-TW": "等待退款",
+    "ru": "Ожидание возврата",
+    "ar": "استرداد قيد الانتظار",
+    "ja": "返金待ち",
+    "fr": "Remboursement en attente",
+    "es": "Reembolso pendiente"
+  },
+  "Refund verified": {
+    "en": "Refund verified",
+    "zh": "退款已核实",
+    "zh-TW": "退款已核實",
+    "ru": "Возврат подтверждён",
+    "ar": "تم التحقق من الاسترداد",
+    "ja": "返金確認済み",
+    "fr": "Remboursement vérifié",
+    "es": "Reembolso verificado"
+  },
+  "Request refund": {
+    "en": "Request refund",
+    "zh": "申请退款",
+    "zh-TW": "申請退款",
+    "ru": "Запросить возврат",
+    "ar": "طلب استرداد",
+    "ja": "返金を申請",
+    "fr": "Demander un remboursement",
+    "es": "Solicitar reembolso"
+  },
+  "Cancel unpaid order": {
+    "en": "Cancel unpaid order",
+    "zh": "取消未付款订单",
+    "zh-TW": "取消未付款訂單",
+    "ru": "Отменить неоплаченный заказ",
+    "ar": "إلغاء الطلب غير المدفوع",
+    "ja": "未払い注文をキャンセル",
+    "fr": "Annuler la commande non payée",
+    "es": "Cancelar pedido impagado"
+  },
+  "My Rewards": {
+    "en": "My Rewards",
+    "zh": "我的奖励",
+    "zh-TW": "我的獎勵",
+    "ru": "Мои награды",
+    "ar": "مكافآتي",
+    "ja": "マイ報酬",
+    "fr": "Mes récompenses",
+    "es": "Mis recompensas"
+  },
+  "Copy link": {
+    "en": "Copy link",
+    "zh": "复制链接",
+    "zh-TW": "複製連結",
+    "ru": "Скопировать ссылку",
+    "ar": "نسخ الرابط",
+    "ja": "リンクをコピー",
+    "fr": "Copier le lien",
+    "es": "Copiar enlace"
+  },
+  "Get my referral links": {
+    "en": "Get my referral links",
+    "zh": "获取我的邀请链接",
+    "zh-TW": "取得我的邀請連結",
+    "ru": "Получить реферальные ссылки",
+    "ar": "احصل على روابط الإحالة",
+    "ja": "招待リンクを取得",
+    "fr": "Obtenir mes liens de parrainage",
+    "es": "Obtener mis enlaces de invitación"
+  },
+  "Reward history": {
+    "en": "Reward history",
+    "zh": "奖励历史",
+    "zh-TW": "獎勵紀錄",
+    "ru": "История наград",
+    "ar": "سجل المكافآت",
+    "ja": "報酬履歴",
+    "fr": "Historique des récompenses",
+    "es": "Historial de recompensas"
+  },
+  "Withdrawal history": {
+    "en": "Withdrawal history",
+    "zh": "提现历史",
+    "zh-TW": "提領紀錄",
+    "ru": "История вывода",
+    "ar": "سجل السحب",
+    "ja": "出金履歴",
+    "fr": "Historique des retraits",
+    "es": "Historial de retiros"
+  },
+  "Withdraw TON": {
+    "en": "Withdraw TON",
+    "zh": "提取 TON",
+    "zh-TW": "提領 TON",
+    "ru": "Вывести TON",
+    "ar": "سحب TON",
+    "ja": "TON を出金",
+    "fr": "Retirer des TON",
+    "es": "Retirar TON"
+  },
+  "Daily limit": {
+    "en": "Daily limit",
+    "zh": "每日上限",
+    "zh-TW": "每日上限",
+    "ru": "Дневной лимит",
+    "ar": "الحد اليومي",
+    "ja": "1日の上限",
+    "fr": "Limite quotidienne",
+    "es": "Límite diario"
+  },
+  "Desktop": {
+    "en": "Desktop",
+    "zh": "桌面端",
+    "zh-TW": "桌面端",
+    "ru": "Компьютер",
+    "ar": "سطح المكتب",
+    "ja": "デスクトップ",
+    "fr": "Ordinateur",
+    "es": "Escritorio"
+  },
+  "Mobile": {
+    "en": "Mobile",
+    "zh": "手机端",
+    "zh-TW": "行動裝置",
+    "ru": "Мобильное устройство",
+    "ar": "الهاتف المحمول",
+    "ja": "モバイル",
+    "fr": "Mobile",
+    "es": "Móvil"
+  },
+  "validated click": {
+    "en": "validated click",
+    "zh": "有效点击",
+    "zh-TW": "有效點擊",
+    "ru": "подтверждённый клик",
+    "ar": "نقرة معتمدة",
+    "ja": "有効クリック",
+    "fr": "clic validé",
+    "es": "clic validado"
+  },
+  "CPC budget and delivery": {
+    "en": "CPC budget and delivery",
+    "zh": "CPC 预算及投放",
+    "zh-TW": "CPC 預算及投放",
+    "ru": "Бюджет и показ CPC",
+    "ar": "ميزانية وعرض CPC",
+    "ja": "CPC 予算と配信",
+    "fr": "Budget et diffusion CPC",
+    "es": "Presupuesto y difusión CPC"
+  },
+  "Select approved CPC campaign": {
+    "en": "Select approved CPC campaign",
+    "zh": "选择已审核 CPC 广告",
+    "zh-TW": "選擇已審核 CPC 廣告",
+    "ru": "Выберите одобренную кампанию CPC",
+    "ar": "اختر حملة CPC معتمدة",
+    "ja": "承認済み CPC 広告を選択",
+    "fr": "Sélectionner une campagne CPC approuvée",
+    "es": "Seleccionar campaña CPC aprobada"
+  },
+  "Authorized": {
+    "en": "Authorized",
+    "zh": "已授权",
+    "zh-TW": "已授權",
+    "ru": "Авторизовано",
+    "ar": "مصرح به",
+    "ja": "承認済み",
+    "fr": "Autorisé",
+    "es": "Autorizado"
+  },
+  "Not authorized": {
+    "en": "Not authorized",
+    "zh": "未授权",
+    "zh-TW": "未授權",
+    "ru": "Не авторизовано",
+    "ar": "غير مصرح به",
+    "ja": "未承認",
+    "fr": "Non autorisé",
+    "es": "No autorizado"
+  },
+  "Lifetime spend": {
+    "en": "Lifetime spend",
+    "zh": "累计消费",
+    "zh-TW": "累計消費",
+    "ru": "Общие расходы",
+    "ar": "إجمالي الإنفاق",
+    "ja": "累計支出",
+    "fr": "Dépenses cumulées",
+    "es": "Gasto acumulado"
+  },
+  "Daily limit (UTC)": {
+    "en": "Daily limit (UTC)",
+    "zh": "每日预算（UTC）",
+    "zh-TW": "每日預算（UTC）",
+    "ru": "Дневной лимит (UTC)",
+    "ar": "الحد اليومي (UTC)",
+    "ja": "1日の予算（UTC）",
+    "fr": "Limite quotidienne (UTC)",
+    "es": "Límite diario (UTC)"
+  },
+  "Lifetime total budget": {
+    "en": "Lifetime total budget",
+    "zh": "累计总预算",
+    "zh-TW": "累計總預算",
+    "ru": "Общий бюджет",
+    "ar": "الميزانية الإجمالية",
+    "ja": "総予算",
+    "fr": "Budget total",
+    "es": "Presupuesto total"
+  },
+  "Saving…": {
+    "en": "Saving…",
+    "zh": "保存中…",
+    "zh-TW": "儲存中…",
+    "ru": "Сохранение…",
+    "ar": "جارٍ الحفظ…",
+    "ja": "保存中…",
+    "fr": "Enregistrement…",
+    "es": "Guardando…"
+  },
+  "Authorize rates and start delivery": {
+    "en": "Authorize rates and start delivery",
+    "zh": "授权当前单价并开始投放",
+    "zh-TW": "授權目前單價並開始投放",
+    "ru": "Подтвердить тарифы и начать показ",
+    "ar": "اعتماد الأسعار وبدء العرض",
+    "ja": "単価を承認して配信開始",
+    "fr": "Autoriser les tarifs et lancer la diffusion",
+    "es": "Autorizar tarifas e iniciar difusión"
+  },
+  "Stop CPC": {
+    "en": "Stop CPC",
+    "zh": "停止 CPC 投放",
+    "zh-TW": "停止 CPC 投放",
+    "ru": "Остановить CPC",
+    "ar": "إيقاف CPC",
+    "ja": "CPC 配信停止",
+    "fr": "Arrêter la diffusion CPC",
+    "es": "Detener CPC"
+  },
+  "Stop CPC delivery?": {
+    "en": "Stop CPC delivery?",
+    "zh": "停止 CPC 投放？",
+    "zh-TW": "停止 CPC 投放？",
+    "ru": "Остановить показ CPC?",
+    "ar": "إيقاف عرض CPC؟",
+    "ja": "CPC 配信を停止しますか？",
+    "fr": "Arrêter la diffusion CPC ?",
+    "es": "¿Detener la difusión CPC?"
+  },
+  "Saving CPC authorization…": {
+    "en": "Saving CPC authorization…",
+    "zh": "正在保存 CPC 投放授权…",
+    "zh-TW": "正在儲存 CPC 投放授權…",
+    "ru": "Сохранение разрешения CPC…",
+    "ar": "جارٍ حفظ تفويض CPC…",
+    "ja": "CPC 配信承認を保存中…",
+    "fr": "Enregistrement de l’autorisation CPC…",
+    "es": "Guardando autorización CPC…"
+  },
+  "CPC delivery stopped and verified.": {
+    "en": "CPC delivery stopped and verified.",
+    "zh": "已停止 CPC 投放并核实保存。",
+    "zh-TW": "已停止 CPC 投放並核實儲存。",
+    "ru": "Показ CPC остановлен и подтверждён.",
+    "ar": "تم إيقاف عرض CPC والتحقق منه.",
+    "ja": "CPC 配信の停止を確認しました。",
+    "fr": "Arrêt de la diffusion CPC confirmé.",
+    "es": "Se confirmó la detención de la difusión CPC."
+  },
+  "CPC authorization saved and verified. Delivery requires available budget and eligible traffic.": {
+    "en": "CPC authorization saved and verified. Delivery requires available budget and eligible traffic.",
+    "zh": "CPC 授权成功，已核实保存。预算充足且符合投放条件时展示广告。",
+    "zh-TW": "CPC 授權成功，已核實儲存。預算充足且符合投放條件時展示廣告。",
+    "ru": "Разрешение CPC сохранено и подтверждено. Показ зависит от бюджета и подходящего трафика.",
+    "ar": "تم حفظ تفويض CPC والتحقق منه. يتطلب العرض ميزانية متاحة وحركة مؤهلة.",
+    "ja": "CPC 承認を保存・確認しました。配信には利用可能な予算と適格なトラフィックが必要です。",
+    "fr": "Autorisation CPC enregistrée et vérifiée. La diffusion nécessite un budget disponible et un trafic éligible.",
+    "es": "Autorización CPC guardada y verificada. La difusión requiere presupuesto disponible y tráfico elegible."
+  },
+  "Authorization result not confirmed. Refresh before submitting again.": {
+    "en": "Authorization result not confirmed. Refresh before submitting again.",
+    "zh": "授权结果尚未确认，请先刷新核对，不要重复提交。",
+    "zh-TW": "授權結果尚未確認，請先重新整理核對，不要重複提交。",
+    "ru": "Результат авторизации не подтверждён. Обновите страницу перед повторной отправкой.",
+    "ar": "لم يتم تأكيد نتيجة التفويض. حدّث الصفحة قبل إعادة الإرسال.",
+    "ja": "承認結果は未確認です。再送信の前に更新してください。",
+    "fr": "Autorisation non confirmée. Actualisez avant de renvoyer.",
+    "es": "Autorización no confirmada. Actualiza antes de volver a enviar."
+  },
+  "Authorize CPC spend up to total budget ": {
+    "en": "Authorize CPC spend up to total budget ",
+    "zh": "授权 CPC 扣费，总预算上限 ",
+    "zh-TW": "授權 CPC 扣費，總預算上限 ",
+    "ru": "Разрешить расходы CPC в пределах бюджета ",
+    "ar": "تفويض إنفاق CPC حتى الميزانية الإجمالية ",
+    "ja": "CPC 支出の上限を承認：",
+    "fr": "Autoriser les dépenses CPC jusqu’au budget total de ",
+    "es": "Autorizar gasto CPC hasta un presupuesto total de "
+  },
+  " · Includes verified guest clicks": {
+    "en": " · Includes verified guest clicks",
+    "zh": " · 包含经核验的匿名点击",
+    "zh-TW": " · 包含經核驗的匿名點擊",
+    "ru": " · Включая подтверждённые гостевые клики",
+    "ar": " · يشمل نقرات الزوار المعتمدة",
+    "ja": " · 確認済みゲストクリックを含む",
+    "fr": " · Inclut les clics invités validés",
+    "es": " · Incluye clics de invitados verificados"
+  },
+  "Cancelled. No changes were submitted.": {
+    "en": "Cancelled. No changes were submitted.",
+    "zh": "已取消，未提交任何修改。",
+    "zh-TW": "已取消，未提交任何修改。",
+    "ru": "Отменено. Изменения не отправлены.",
+    "ar": "تم الإلغاء. لم يتم إرسال أي تغييرات.",
+    "ja": "キャンセルされました。変更は送信されていません。",
+    "fr": "Annulé. Aucune modification envoyée.",
+    "es": "Cancelado. No se enviaron cambios."
+  },
+  "Deposit advertising credit": {
+    "en": "Deposit advertising credit",
+    "zh": "充值广告余额",
+    "zh-TW": "儲值廣告餘額",
+    "ru": "Пополнить рекламный баланс",
+    "ar": "شحن رصيد الإعلانات",
+    "ja": "広告残高をチャージ",
+    "fr": "Recharger le crédit publicitaire",
+    "es": "Recargar saldo publicitario"
+  },
+  "Deposit amount (TON)": {
+    "en": "Deposit amount (TON)",
+    "zh": "充值金额（TON）",
+    "zh-TW": "儲值金額（TON）",
+    "ru": "Сумма пополнения (TON)",
+    "ar": "مبلغ الشحن (TON)",
+    "ja": "チャージ額（TON）",
+    "fr": "Montant du dépôt (TON)",
+    "es": "Importe de recarga (TON)"
+  },
+  "Prepare deposit order": {
+    "en": "Prepare deposit order",
+    "zh": "准备充值订单",
+    "zh-TW": "準備儲值訂單",
+    "ru": "Подготовить пополнение",
+    "ar": "إعداد طلب الشحن",
+    "ja": "チャージ注文を準備",
+    "fr": "Préparer le dépôt",
+    "es": "Preparar recarga"
+  },
+  "Open wallet to pay": {
+    "en": "Open wallet to pay",
+    "zh": "打开钱包付款",
+    "zh-TW": "開啟錢包付款",
+    "ru": "Открыть кошелёк для оплаты",
+    "ar": "افتح المحفظة للدفع",
+    "ja": "ウォレットを開いて支払う",
+    "fr": "Ouvrir le portefeuille pour payer",
+    "es": "Abrir cartera para pagar"
+  },
+  "Deposit credited": {
+    "en": "Deposit credited",
+    "zh": "充值到账成功",
+    "zh-TW": "儲值到帳成功",
+    "ru": "Пополнение зачислено",
+    "ar": "تم قيد الشحن",
+    "ja": "チャージ反映済み",
+    "fr": "Dépôt crédité",
+    "es": "Recarga acreditada"
+  },
+  "Credited": {
+    "en": "Credited",
+    "zh": "已入账",
+    "zh-TW": "已入帳",
+    "ru": "Зачислено",
+    "ar": "تم القيد",
+    "ja": "入金済み",
+    "fr": "Crédité",
+    "es": "Acreditado"
+  },
+  "Awaiting verification": {
+    "en": "Awaiting verification",
+    "zh": "等待链上核验",
+    "zh-TW": "等待鏈上核驗",
+    "ru": "Ожидание проверки",
+    "ar": "في انتظار التحقق",
+    "ja": "確認待ち",
+    "fr": "En attente de vérification",
+    "es": "Pendiente de verificación"
+  },
+  "Check payment status": {
+    "en": "Check payment status",
+    "zh": "已付款，查询到账",
+    "zh-TW": "已付款，查詢到帳",
+    "ru": "Проверить статус оплаты",
+    "ar": "تحقق من حالة الدفع",
+    "ja": "支払い状況を確認",
+    "fr": "Vérifier le statut du paiement",
+    "es": "Verificar estado del pago"
+  },
+  "Transfer prepaid credit": {
+    "en": "Transfer prepaid credit",
+    "zh": "转移充值余额",
+    "zh-TW": "轉移儲值餘額",
+    "ru": "Перевести предоплаченный баланс",
+    "ar": "تحويل الرصيد المدفوع مسبقًا",
+    "ja": "前払い残高を移行",
+    "fr": "Transférer le crédit prépayé",
+    "es": "Transferir saldo prepagado"
+  },
+  "Recipient wallet": {
+    "en": "Recipient wallet",
+    "zh": "接收钱包",
+    "zh-TW": "接收錢包",
+    "ru": "Кошелёк получателя",
+    "ar": "محفظة المستلم",
+    "ja": "受取ウォレット",
+    "fr": "Portefeuille destinataire",
+    "es": "Cartera destinataria"
+  },
+  "Amount (TON)": {
+    "en": "Amount (TON)",
+    "zh": "金额（TON）",
+    "zh-TW": "金額（TON）",
+    "ru": "Сумма (TON)",
+    "ar": "المبلغ (TON)",
+    "ja": "金額（TON）",
+    "fr": "Montant (TON)",
+    "es": "Importe (TON)"
+  },
+  "Prepare transfer": {
+    "en": "Prepare transfer",
+    "zh": "准备转移",
+    "zh-TW": "準備轉移",
+    "ru": "Подготовить перевод",
+    "ar": "إعداد التحويل",
+    "ja": "移行を準備",
+    "fr": "Préparer le transfert",
+    "es": "Preparar transferencia"
+  },
+  "Sign in wallet": {
+    "en": "Sign in wallet",
+    "zh": "在钱包中签名",
+    "zh-TW": "在錢包中簽名",
+    "ru": "Подписать в кошельке",
+    "ar": "وقّع في المحفظة",
+    "ja": "ウォレットで署名",
+    "fr": "Signer dans le portefeuille",
+    "es": "Firmar en cartera"
+  },
+  "Check status": {
+    "en": "Check status",
+    "zh": "查询状态",
+    "zh-TW": "查詢狀態",
+    "ru": "Проверить статус",
+    "ar": "تحقق من الحالة",
+    "ja": "状態を確認",
+    "fr": "Vérifier le statut",
+    "es": "Verificar estado"
+  },
+  "Text only": {
+    "en": "Text only",
+    "zh": "纯文字",
+    "zh-TW": "純文字",
+    "ru": "Только текст",
+    "ar": "نص فقط",
+    "ja": "テキストのみ",
+    "fr": "Texte uniquement",
+    "es": "Solo texto"
+  },
+  "CPC · Shared ad pool": {
+    "en": "CPC · Shared ad pool",
+    "zh": "CPC · 全局广告池",
+    "zh-TW": "CPC · 全域廣告池",
+    "ru": "CPC · Общий пул рекламы",
+    "ar": "CPC · مجموعة الإعلانات المشتركة",
+    "ja": "CPC · 共通広告プール",
+    "fr": "CPC · Pool publicitaire partagé",
+    "es": "CPC · Grupo compartido de anuncios"
+  },
+  "Media unavailable": {
+    "en": "Media unavailable",
+    "zh": "素材不可用",
+    "zh-TW": "素材不可用",
+    "ru": "Медиа недоступно",
+    "ar": "الوسائط غير متاحة",
+    "ja": "メディアを利用できません",
+    "fr": "Média indisponible",
+    "es": "Contenido multimedia no disponible"
+  },
+  "Loading media preview…": {
+    "en": "Loading media preview…",
+    "zh": "加载素材预览…",
+    "zh-TW": "載入素材預覽…",
+    "ru": "Загрузка предпросмотра…",
+    "ar": "جارٍ تحميل المعاينة…",
+    "ja": "メディアのプレビューを読み込み中…",
+    "fr": "Chargement de l’aperçu…",
+    "es": "Cargando vista previa…"
+  },
+  "Retry preview": {
+    "en": "Retry preview",
+    "zh": "重试预览",
+    "zh-TW": "重試預覽",
+    "ru": "Повторить предпросмотр",
+    "ar": "إعادة محاولة المعاينة",
+    "ja": "プレビューを再試行",
+    "fr": "Réessayer l’aperçu",
+    "es": "Reintentar vista previa"
+  },
+  "Advertising account suspended": {
+    "en": "Advertising account suspended",
+    "zh": "广告账户已暂停",
+    "zh-TW": "廣告帳戶已暫停",
+    "ru": "Рекламный аккаунт приостановлен",
+    "ar": "حساب الإعلانات معلّق",
+    "ja": "広告アカウント停止中",
+    "fr": "Compte publicitaire suspendu",
+    "es": "Cuenta publicitaria suspendida"
+  },
+  "Appeal suspension": {
+    "en": "Appeal suspension",
+    "zh": "申诉暂停",
+    "zh-TW": "申訴暫停",
+    "ru": "Обжаловать приостановку",
+    "ar": "الطعن في التعليق",
+    "ja": "停止に異議申し立て",
+    "fr": "Contester la suspension",
+    "es": "Apelar suspensión"
+  },
+  "Suspension history": {
+    "en": "Suspension history",
+    "zh": "暂停历史",
+    "zh-TW": "暫停紀錄",
+    "ru": "История приостановок",
+    "ar": "سجل التعليق",
+    "ja": "停止履歴",
+    "fr": "Historique des suspensions",
+    "es": "Historial de suspensiones"
+  },
+  "Indefinite": {
+    "en": "Indefinite",
+    "zh": "无限期",
+    "zh-TW": "無限期",
+    "ru": "Бессрочно",
+    "ar": "غير محدد المدة",
+    "ja": "無期限",
+    "fr": "Indéfini",
+    "es": "Indefinido"
+  },
+  "This service is not yet available. No payment or identity credentials are requested here.": {
+    "en": "This service is not yet available. No payment or identity credentials are requested here.",
+    "zh": "此服务尚未开放，不会在此收取款项或身份凭证。",
+    "zh-TW": "此服務尚未開放，不會在此收取款項或身分憑證。",
+    "ru": "Услуга пока недоступна. Здесь не запрашиваются платежи или данные удостоверения личности.",
+    "ar": "هذه الخدمة غير متاحة بعد. لا يُطلب هنا دفع أو بيانات اعتماد الهوية.",
+    "ja": "このサービスはまだ利用できません。ここで支払いや本人確認情報を求めることはありません。",
+    "fr": "Ce service n’est pas encore disponible. Aucun paiement ni justificatif d’identité n’est demandé ici.",
+    "es": "Este servicio aún no está disponible. Aquí no se solicitan pagos ni credenciales de identidad."
+  }
+}

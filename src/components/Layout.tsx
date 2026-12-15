@@ -1,7 +1,7 @@
 import { Link, Outlet, useLocation } from "react-router-dom"
 import { useEffect, useRef } from "react"
 import { AnimatedBrand } from "./AnimatedBrand"
-import { AdsDisplayProvider, AdRail, AdSlot, OfficialNotice } from "./AdsDisplay"
+import { AdsDisplayProvider, AdRail, MobileAdBanner, OfficialNotice } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
 import { ConnectTelegramButton } from "./ConnectTelegramButton"
 import { useLanguage } from "../lib/useLanguage"
@@ -28,7 +28,7 @@ export function Layout() {
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as typeof language)}
-              aria-label="Select language"
+              aria-label={t("Select language","选择语言")}
               className="h-9 max-w-full appearance-none rounded-lg border border-white/20 bg-[#151923] px-3 text-center [text-align-last:center] [&>option]:text-center text-sm font-medium text-zinc-100 outline-none transition-colors hover:border-white/35 hover:bg-[#1b2230] focus:border-sky-400 focus:ring-2 focus:ring-sky-400/20"
             >
               <option value="en">English</option>
@@ -51,19 +51,19 @@ export function Layout() {
       <OfficialNotice/>
       {pathname!=="/invite"&&/^[a-f0-9]{32}$/.test(inviteCode)&&<div className="mx-auto w-full max-w-6xl px-4 py-2 text-sm"><Link className="text-sky-300" to={"/invite?ref="+inviteCode}>{t("Review invitation","查看邀请")}</Link></div>}
       <div className={"mx-auto w-full flex-1 px-4 "+spacing.body}>
-        {showAds?<div className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 min-[1200px]:grid-cols-[minmax(160px,1fr)_minmax(0,1152px)_minmax(160px,1fr)]"><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="L"/></div><main className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div className="hidden min-w-0 min-[1200px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
+        {showAds?<div dir="ltr" className="mx-auto grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-4 min-[1200px]:grid-cols-[minmax(160px,1fr)_minmax(0,1152px)_minmax(160px,1fr)]"><div dir={language==="ar"?"rtl":"ltr"} className="hidden min-w-0 min-[1200px]:block"><AdRail side="L"/></div><main dir={language==="ar"?"rtl":"ltr"} className="mx-auto w-full min-w-0 max-w-6xl"><Outlet/></main><div dir={language==="ar"?"rtl":"ltr"} className="hidden min-w-0 min-[1200px]:block"><AdRail side="R"/></div></div>:<main className="mx-auto w-full max-w-6xl"><Outlet/></main>}
       </div>
 
-      {showAds&&<div className="sticky bottom-0 z-30 mx-auto w-full max-w-2xl px-4 min-[1200px]:hidden"><AdSlot placement="mobile"/></div>}
       <footer className="border-t border-white/10">
         <div className={"mx-auto max-w-6xl space-y-2 px-4 text-xs text-zinc-400 "+spacing.footer}>
           <nav className="flex flex-wrap items-center justify-center gap-3 sm:justify-between">
             <Link to="/" className="font-bold tracking-wide text-zinc-200">FREEGMENT</Link>
             <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">{config.footer.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}<Link to="/invite" className="hover:text-white">{t("Invite & Earn","邀请推广")}</Link></div>
           </nav>
-          <div className="flex flex-wrap justify-center gap-2 sm:justify-between"><span>© {new Date().getFullYear()} Freegment.</span>{pathname!=="/ads"&&config.brand_line&&<span>Your Assets. Your Freedom.</span>}</div>
+          <div className="flex flex-wrap justify-center gap-2 sm:justify-between"><span>© {new Date().getFullYear()} Freegment.</span>{pathname!=="/ads"&&config.brand_line&&<span>{t("Your Assets. Your Freedom.","你的资产，你的自由。")}</span>}</div>
         </div>
       </footer>
+      {showAds&&<MobileAdBanner/>}
     </div></AdsDisplayProvider>
   )
 }
