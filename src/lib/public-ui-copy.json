@@ -6078,5 +6078,1425 @@
     "ja": "出品者に返却済み",
     "fr": "Renvoyé au vendeur",
     "es": "Devuelto al vendedor"
+  },
+  "Enter a valid sale price.": {
+    "en": "Enter a valid sale price.",
+    "zh": "请输入有效的出售价格。",
+    "zh-TW": "請輸入有效的出售價格。",
+    "ru": "Введите действительную цену продажи.",
+    "ar": "أدخل سعر بيع صالحًا.",
+    "ja": "有効な販売価格を入力してください。",
+    "fr": "Saisissez un prix de vente valide.",
+    "es": "Introduce un precio de venta válido."
+  },
+  "Connect a TON Mainnet wallet before publishing.": {
+    "en": "Connect a TON Mainnet wallet before publishing.",
+    "zh": "请先连接 TON 主网钱包后再上架。",
+    "zh-TW": "請先連接 TON 主網錢包再上架。",
+    "ru": "Подключите кошелёк основной сети TON перед публикацией.",
+    "ar": "اربط محفظة شبكة TON الرئيسية قبل النشر.",
+    "ja": "出品前に TON メインネットのウォレットを接続してください。",
+    "fr": "Connectez un portefeuille du réseau principal TON avant de publier.",
+    "es": "Conecta una cartera de la red principal TON antes de publicar."
+  },
+  "Enter a valid Telegram username.": {
+    "en": "Enter a valid Telegram username.",
+    "zh": "请输入有效的 Telegram 用户名。",
+    "zh-TW": "請輸入有效的 Telegram 用戶名。",
+    "ru": "Введите действительное имя пользователя Telegram.",
+    "ar": "أدخل اسم مستخدم Telegram صالحًا.",
+    "ja": "有効な Telegram ユーザー名を入力してください。",
+    "fr": "Saisissez un nom d’utilisateur Telegram valide.",
+    "es": "Introduce un nombre de usuario de Telegram válido."
+  },
+  "Unable to prepare listing.": {
+    "en": "Unable to prepare listing.",
+    "zh": "无法准备上架。",
+    "zh-TW": "無法準備上架。",
+    "ru": "Не удалось подготовить размещение.",
+    "ar": "تعذر تجهيز الإدراج.",
+    "ja": "出品を準備できません。",
+    "fr": "Impossible de préparer la mise en vente.",
+    "es": "No se pudo preparar la publicación."
+  },
+  "Wallet or listing authorization changed. Start again.": {
+    "en": "Wallet or listing authorization changed. Start again.",
+    "zh": "钱包或上架授权已变化，请重新操作。",
+    "zh-TW": "錢包或上架授權已變更，請重新操作。",
+    "ru": "Кошелёк или разрешение на размещение изменилось. Начните заново.",
+    "ar": "تغيرت المحفظة أو صلاحية الإدراج. ابدأ من جديد.",
+    "ja": "ウォレットまたは出品承認が変更されました。最初からやり直してください。",
+    "fr": "Portefeuille ou autorisation modifiés. Recommencez.",
+    "es": "Cambió la cartera o autorización de publicación. Empieza de nuevo."
+  },
+  "Official Telegram collectibles held by your connected TON wallet.": {
+    "en": "Official Telegram collectibles held by your connected TON wallet.",
+    "zh": "自动读取当前连接 TON 钱包持有的 Telegram 官方收藏品。",
+    "zh-TW": "目前連接的 TON 錢包持有的 Telegram 官方收藏品。",
+    "ru": "Официальные коллекционные активы Telegram в подключённом кошельке TON.",
+    "ar": "مقتنيات Telegram الرسمية في محفظة TON المتصلة.",
+    "ja": "接続中の TON ウォレットが保有する Telegram 公式コレクティブル。",
+    "fr": "Objets de collection officiels Telegram détenus dans votre portefeuille TON connecté.",
+    "es": "Coleccionables oficiales de Telegram en tu cartera TON conectada."
+  },
+  "Connect your TON wallet": {
+    "en": "Connect your TON wallet",
+    "zh": "连接 TON 钱包",
+    "zh-TW": "連接 TON 錢包",
+    "ru": "Подключите кошелёк TON",
+    "ar": "اربط محفظة TON",
+    "ja": "TON ウォレットを接続",
+    "fr": "Connectez votre portefeuille TON",
+    "es": "Conecta tu cartera TON"
+  },
+  "Connect your TON wallet to automatically load its public NFT assets.": {
+    "en": "Connect your TON wallet to automatically load its public NFT assets.",
+    "zh": "连接 TON 钱包后，系统将自动读取该地址的公开 NFT 资产。",
+    "zh-TW": "連接 TON 錢包以自動載入其公開 NFT 資產。",
+    "ru": "Подключите кошелёк TON для автоматической загрузки его публичных NFT.",
+    "ar": "اربط محفظة TON لتحميل أصول NFT العامة تلقائيًا.",
+    "ja": "TON ウォレットを接続すると公開 NFT 資産を自動取得します。",
+    "fr": "Connectez votre portefeuille TON pour charger automatiquement ses NFT publics.",
+    "es": "Conecta tu cartera TON para cargar automáticamente sus NFT públicos."
+  },
+  "The wallet asset list reached the retrieval limit and may be incomplete.": {
+    "en": "The wallet asset list reached the retrieval limit and may be incomplete.",
+    "zh": "钱包资产数量达到读取上限，当前列表可能不完整。",
+    "zh-TW": "錢包資產已達讀取上限，清單可能不完整。",
+    "ru": "Достигнут предел загрузки активов кошелька; список может быть неполным.",
+    "ar": "بلغت قائمة أصول المحفظة حد الاسترجاع وقد تكون غير مكتملة.",
+    "ja": "ウォレット資産の取得上限に達したため、一覧が不完全な場合があります。",
+    "fr": "La limite de récupération des actifs est atteinte ; la liste peut être incomplète.",
+    "es": "Se alcanzó el límite de consulta de activos; la lista puede estar incompleta."
+  },
+  "Some assets could not be verified temporarily. Refresh assets to retry.": {
+    "en": "Some assets could not be verified temporarily. Refresh assets to retry.",
+    "zh": "部分资产暂时无法核验，请刷新资产重试。",
+    "zh-TW": "部分資產暫時無法核驗，請重新整理資產再試。",
+    "ru": "Некоторые активы временно не удалось проверить. Обновите список активов.",
+    "ar": "تعذر التحقق مؤقتًا من بعض الأصول. حدّث الأصول وأعد المحاولة.",
+    "ja": "一部の資産を一時的に確認できません。資産一覧を更新してください。",
+    "fr": "Certains actifs n’ont pas pu être vérifiés. Actualisez les actifs pour réessayer.",
+    "es": "No se pudieron verificar algunos activos. Actualiza los activos para reintentar."
+  },
+  "Mainnet authorization is temporarily unavailable. Refresh before selling.": {
+    "en": "Mainnet authorization is temporarily unavailable. Refresh before selling.",
+    "zh": "主网授权状态暂时无法读取，请刷新后再出售。",
+    "zh-TW": "主網授權暫不可用，出售前請重新整理。",
+    "ru": "Разрешение основной сети временно недоступно. Обновите страницу перед продажей.",
+    "ar": "تفويض الشبكة الرئيسية غير متاح مؤقتًا. حدّث قبل البيع.",
+    "ja": "メインネットの承認を一時的に取得できません。販売前に更新してください。",
+    "fr": "Autorisation du réseau principal temporairement indisponible. Actualisez avant de vendre.",
+    "es": "Autorización de red principal temporalmente no disponible. Actualiza antes de vender."
+  },
+  "Authorization temporarily unavailable.": {
+    "en": "Authorization temporarily unavailable.",
+    "zh": "授权状态暂时无法读取。",
+    "zh-TW": "授權暫不可用。",
+    "ru": "Разрешение временно недоступно.",
+    "ar": "التفويض غير متاح مؤقتًا.",
+    "ja": "承認を一時的に取得できません。",
+    "fr": "Autorisation temporairement indisponible.",
+    "es": "Autorización temporalmente no disponible."
+  },
+  "Mainnet collection authorization is pending.": {
+    "en": "Mainnet collection authorization is pending.",
+    "zh": "主网集合托管授权待完成。",
+    "zh-TW": "主網收藏系列授權待完成。",
+    "ru": "Разрешение коллекции в основной сети ожидается.",
+    "ar": "تفويض المجموعة على الشبكة الرئيسية قيد الانتظار.",
+    "ja": "メインネットのコレクション承認待ちです。",
+    "fr": "Autorisation de la collection sur le réseau principal en attente.",
+    "es": "Autorización de la colección en red principal pendiente."
+  },
+  "Discovered gift — collection verification pending; not eligible for custody.": {
+    "en": "Discovered gift — collection verification pending; not eligible for custody.",
+    "zh": "已发现礼物 — 集合真实性待核验，暂不可托管。",
+    "zh-TW": "已發現禮物 — 收藏系列待核驗，暫不可託管。",
+    "ru": "Обнаружен подарок — коллекция ожидает проверки; хранение недоступно.",
+    "ar": "تم اكتشاف هدية — المجموعة قيد التحقق؛ غير مؤهلة للحفظ.",
+    "ja": "ギフトを検出しました。コレクション確認待ちのためエスクロー対象外です。",
+    "fr": "Cadeau détecté — collection à vérifier ; non admissible au séquestre.",
+    "es": "Regalo detectado: colección pendiente de verificación; no apto para custodia."
+  },
+  "View listing availability": {
+    "en": "View listing availability",
+    "zh": "查看上架支持情况",
+    "zh-TW": "查看上架支援情況",
+    "ru": "Проверить доступность размещения",
+    "ar": "عرض إمكانية الإدراج",
+    "ja": "出品可否を確認",
+    "fr": "Voir la disponibilité de mise en vente",
+    "es": "Ver disponibilidad de publicación"
+  },
+  "Wallet discovery is separate from custody authorization. Discovered gifts may require further verification.": {
+    "en": "Wallet discovery is separate from custody authorization. Discovered gifts may require further verification.",
+    "zh": "钱包资产发现与托管授权独立，自动发现的礼物可能仍需真实性核验。",
+    "zh-TW": "錢包資產探索與託管授權獨立，已發現的禮物可能仍須核驗。",
+    "ru": "Обнаружение активов кошелька отдельно от разрешения на хранение. Подарки могут требовать дополнительной проверки.",
+    "ar": "اكتشاف أصول المحفظة منفصل عن تفويض الحفظ. قد تتطلب الهدايا المكتشفة تحققًا إضافيًا.",
+    "ja": "ウォレット資産の検出とエスクロー承認は別です。検出したギフトには追加確認が必要な場合があります。",
+    "fr": "La découverte des actifs est distincte de l’autorisation de séquestre. Les cadeaux détectés peuvent nécessiter une vérification supplémentaire.",
+    "es": "La detección de activos es independiente de la autorización de custodia. Los regalos detectados pueden requerir verificación adicional."
+  },
+  "Preparing listing": {
+    "en": "Preparing listing",
+    "zh": "正在准备上架",
+    "zh-TW": "正在準備上架",
+    "ru": "Подготовка размещения",
+    "ar": "جارٍ تجهيز الإدراج",
+    "ja": "出品準備中",
+    "fr": "Préparation de la mise en vente",
+    "es": "Preparando publicación"
+  },
+  "Confirm wallet connection": {
+    "en": "Confirm wallet connection",
+    "zh": "请在钱包中确认连接",
+    "zh-TW": "確認錢包連接",
+    "ru": "Подтвердите подключение кошелька",
+    "ar": "أكّد اتصال المحفظة",
+    "ja": "ウォレット接続を確認",
+    "fr": "Confirmer la connexion du portefeuille",
+    "es": "Confirma la conexión de la cartera"
+  },
+  "Synchronizing your listing": {
+    "en": "Synchronizing your listing",
+    "zh": "正在同步商品",
+    "zh-TW": "正在同步商品",
+    "ru": "Синхронизация объявления",
+    "ar": "جارٍ مزامنة عرضك",
+    "ja": "出品を同期中",
+    "fr": "Synchronisation de votre annonce",
+    "es": "Sincronizando tu anuncio"
+  },
+  "Confirming your listing": {
+    "en": "Confirming your listing",
+    "zh": "正在确认上架",
+    "zh-TW": "正在確認上架",
+    "ru": "Подтверждение размещения",
+    "ar": "جارٍ تأكيد إدراجك",
+    "ja": "出品を確認中",
+    "fr": "Confirmation de votre mise en vente",
+    "es": "Confirmando tu publicación"
+  },
+  "Product synchronization pending": {
+    "en": "Product synchronization pending",
+    "zh": "商品同步待完成",
+    "zh-TW": "商品同步待完成",
+    "ru": "Ожидание синхронизации товара",
+    "ar": "مزامنة المنتج قيد الانتظار",
+    "ja": "商品同期待ち",
+    "fr": "Synchronisation du produit en attente",
+    "es": "Sincronización de producto pendiente"
+  },
+  "Listing needs attention": {
+    "en": "Listing needs attention",
+    "zh": "上架需要处理",
+    "zh-TW": "上架需要處理",
+    "ru": "Размещение требует внимания",
+    "ar": "الإدراج يحتاج إلى إجراء",
+    "ja": "出品に対応が必要",
+    "fr": "Mise en vente à vérifier",
+    "es": "Publicación requiere atención"
+  },
+  "Listing pending": {
+    "en": "Listing pending",
+    "zh": "等待上架",
+    "zh-TW": "等待上架",
+    "ru": "Ожидание размещения",
+    "ar": "الإدراج قيد الانتظار",
+    "ja": "出品待ち",
+    "fr": "Mise en vente en attente",
+    "es": "Publicación pendiente"
+  },
+  "NFT listed": {
+    "en": "NFT listed",
+    "zh": "NFT 已上架",
+    "zh-TW": "NFT 已上架",
+    "ru": "NFT выставлен",
+    "ar": "تم إدراج NFT",
+    "ja": "NFT 出品済み",
+    "fr": "NFT mis en vente",
+    "es": "NFT publicado"
+  },
+  "Restoring wallet session…": {
+    "en": "Restoring wallet session…",
+    "zh": "正在恢复钱包会话……",
+    "zh-TW": "正在恢復錢包工作階段…",
+    "ru": "Восстановление сеанса кошелька…",
+    "ar": "جارٍ استعادة جلسة المحفظة…",
+    "ja": "ウォレットセッションを復元中…",
+    "fr": "Restauration de la session du portefeuille…",
+    "es": "Restaurando sesión de cartera…"
+  },
+  "A new custody request may incur network fees. The listing registration will not be repeated.": {
+    "en": "A new custody request may incur network fees. The listing registration will not be repeated.",
+    "zh": "重新发起托管可能产生网络费用，不会重复支付上架登记款。",
+    "zh-TW": "新的託管請求可能產生網路費用，不會重複登記上架。",
+    "ru": "Новый запрос на хранение может потребовать сетевой комиссии. Регистрация объявления не повторяется.",
+    "ar": "قد يترتب على طلب الحفظ الجديد رسوم شبكة. لن يتكرر تسجيل العرض.",
+    "ja": "新しいエスクロー要求にはネットワーク手数料がかかる場合があります。出品登録は繰り返されません。",
+    "fr": "Une nouvelle demande de séquestre peut entraîner des frais de réseau. L’enregistrement de l’annonce ne sera pas répété.",
+    "es": "Una nueva solicitud de custodia puede generar comisiones de red. No se repetirá el registro de publicación."
+  },
+  "Confirm NFT custody again": {
+    "en": "Confirm NFT custody again",
+    "zh": "重新确认 NFT 托管",
+    "zh-TW": "重新確認 NFT 託管",
+    "ru": "Повторно подтвердить хранение NFT",
+    "ar": "إعادة تأكيد حفظ NFT",
+    "ja": "NFT エスクローを再確認",
+    "fr": "Confirmer à nouveau le séquestre du NFT",
+    "es": "Confirmar de nuevo la custodia del NFT"
+  },
+  "Check product synchronization": {
+    "en": "Check product synchronization",
+    "zh": "查询商品同步状态",
+    "zh-TW": "查詢商品同步狀態",
+    "ru": "Проверить синхронизацию товара",
+    "ar": "تحقق من مزامنة المنتج",
+    "ja": "商品同期を確認",
+    "fr": "Vérifier la synchronisation du produit",
+    "es": "Comprobar sincronización del producto"
+  },
+  "Check listing status": {
+    "en": "Check listing status",
+    "zh": "查询上架状态",
+    "zh-TW": "查詢上架狀態",
+    "ru": "Проверить статус размещения",
+    "ar": "تحقق من حالة الإدراج",
+    "ja": "出品状況を確認",
+    "fr": "Vérifier le statut de mise en vente",
+    "es": "Comprobar estado de publicación"
+  },
+  "Sell username on Fragment": {
+    "en": "Sell username on Fragment",
+    "zh": "在 Fragment 出售用户名",
+    "zh-TW": "在 Fragment 出售用戶名",
+    "ru": "Продать имя пользователя на Fragment",
+    "ar": "بيع اسم المستخدم على Fragment",
+    "ja": "Fragment でユーザー名を販売",
+    "fr": "Vendre le nom d’utilisateur sur Fragment",
+    "es": "Vender nombre de usuario en Fragment"
+  },
+  "Sell collectible number": {
+    "en": "Sell collectible number",
+    "zh": "出售收藏号码",
+    "zh-TW": "出售收藏號碼",
+    "ru": "Продать коллекционный номер",
+    "ar": "بيع رقم قابل للاقتناء",
+    "ja": "コレクティブル番号を販売",
+    "fr": "Vendre un numéro de collection",
+    "es": "Vender número coleccionable"
+  },
+  "Sell collectible gift": {
+    "en": "Sell collectible gift",
+    "zh": "出售收藏礼物",
+    "zh-TW": "出售收藏禮物",
+    "ru": "Продать коллекционный подарок",
+    "ar": "بيع هدية قابلة للاقتناء",
+    "ja": "コレクティブルギフトを販売",
+    "fr": "Vendre un cadeau de collection",
+    "es": "Vender regalo coleccionable"
+  },
+  "Listing not supported yet": {
+    "en": "Listing not supported yet",
+    "zh": "当前尚不支持上架",
+    "zh-TW": "目前尚不支援上架",
+    "ru": "Размещение пока не поддерживается",
+    "ar": "الإدراج غير مدعوم بعد",
+    "ja": "出品はまだ非対応です",
+    "fr": "Mise en vente pas encore prise en charge",
+    "es": "Publicación aún no admitida"
+  },
+  "Pricing currency": {
+    "en": "Pricing currency",
+    "zh": "定价方式",
+    "zh-TW": "定價幣別",
+    "ru": "Валюта цены",
+    "ar": "عملة التسعير",
+    "ja": "価格設定通貨",
+    "fr": "Devise de tarification",
+    "es": "Moneda de precio"
+  },
+  "USDT anchor": {
+    "en": "USDT anchor",
+    "zh": "锚定 USDT",
+    "zh-TW": "錨定 USDT",
+    "ru": "Привязка к USDT",
+    "ar": "ربط السعر بعملة USDT",
+    "ja": "USDT 連動",
+    "fr": "Indexation sur USDT",
+    "es": "Anclaje a USDT"
+  },
+  "Sale duration": {
+    "en": "Sale duration",
+    "zh": "出售期限",
+    "zh-TW": "出售期限",
+    "ru": "Срок продажи",
+    "ar": "مدة البيع",
+    "ja": "販売期間",
+    "fr": "Durée de vente",
+    "es": "Duración de venta"
+  },
+  "Waiting for live on-chain rate": {
+    "en": "Waiting for live on-chain rate",
+    "zh": "等待有效链上汇率",
+    "zh-TW": "等待有效鏈上匯率",
+    "ru": "Ожидание актуального курса в блокчейне",
+    "ar": "بانتظار سعر الصرف المباشر على السلسلة",
+    "ja": "オンチェーンの最新レートを待機中",
+    "fr": "En attente du taux actuel sur la chaîne",
+    "es": "Esperando cotización actual en cadena"
+  },
+  "Sell price": {
+    "en": "Sell price",
+    "zh": "出售价格",
+    "zh-TW": "出售價格",
+    "ru": "Цена продажи",
+    "ar": "سعر البيع",
+    "ja": "販売価格",
+    "fr": "Prix de vente",
+    "es": "Precio de venta"
+  },
+  "Allow price negotiation": {
+    "en": "Allow price negotiation",
+    "zh": "允许买家商议价格",
+    "zh-TW": "允許議價",
+    "ru": "Разрешить торг",
+    "ar": "السماح بالتفاوض على السعر",
+    "ja": "価格交渉を許可",
+    "fr": "Autoriser la négociation du prix",
+    "es": "Permitir negociación del precio"
+  },
+  "Telegram contact": {
+    "en": "Telegram contact",
+    "zh": "Telegram 联系方式",
+    "zh-TW": "Telegram 聯絡方式",
+    "ru": "Контакт в Telegram",
+    "ar": "جهة اتصال Telegram",
+    "ja": "Telegram 連絡先",
+    "fr": "Contact Telegram",
+    "es": "Contacto de Telegram"
+  },
+  "Saved privately after listing. The 1 TON unlock fee belongs to the platform. If the page closes before saving, set it on the listing detail page.": {
+    "en": "Saved privately after listing. The 1 TON unlock fee belongs to the platform. If the page closes before saving, set it on the listing detail page.",
+    "zh": "上架完成后私有保存，1 TON 解锁费用归平台。若保存前关闭页面，可在商品详情中重新设置。",
+    "zh-TW": "上架後私密儲存，1 TON 解鎖費歸平台。若儲存前關閉頁面，請在商品詳情頁設定。",
+    "ru": "Сохраняется приватно после размещения. Плата за открытие контакта 1 TON принадлежит платформе. Если страница закрылась до сохранения, настройте контакт в карточке товара.",
+    "ar": "يُحفظ بشكل خاص بعد الإدراج. رسم فتح جهة الاتصال البالغ 1 TON للمنصة. إذا أُغلقت الصفحة قبل الحفظ فاضبطه في صفحة تفاصيل العرض.",
+    "ja": "出品後に非公開で保存されます。連絡先の開示料 1 TON はプラットフォームに帰属します。保存前にページを閉じた場合は商品詳細で設定してください。",
+    "fr": "Enregistré en privé après la mise en vente. Les frais de déblocage de 1 TON reviennent à la plateforme. Si la page se ferme avant l’enregistrement, configurez le contact dans la fiche du produit.",
+    "es": "Se guarda de forma privada tras publicar. La tarifa de desbloqueo de 1 TON corresponde a la plataforma. Si cierras la página antes de guardar, configúralo en los detalles del anuncio."
+  },
+  "An earlier request exists. Selling checks it automatically; if it can be safely replaced, a new listing fee may apply. A confirmed listing retains its original price.": {
+    "en": "An earlier request exists. Selling checks it automatically; if it can be safely replaced, a new listing fee may apply. A confirmed listing retains its original price.",
+    "zh": "存在旧上架请求，出售时将自动核验。若可安全替换，重新上架可能产生新费用；已确认登记保留原售价。",
+    "zh-TW": "已有先前請求，出售時會自動核對。若可安全替換，可能產生新的上架費；已確認上架保留原價。",
+    "ru": "Существует предыдущий запрос. При продаже он проверяется автоматически; если его можно безопасно заменить, возможна новая комиссия за размещение. Подтверждённое объявление сохраняет исходную цену.",
+    "ar": "يوجد طلب سابق. يتحقق البيع منه تلقائيًا؛ إذا أمكن استبداله بأمان فقد تُفرض رسوم إدراج جديدة. يحتفظ العرض المؤكد بسعره الأصلي.",
+    "ja": "以前の要求があります。販売時に自動確認され、安全に置換できる場合は新たな出品手数料が発生することがあります。確認済みの出品は元の価格を維持します。",
+    "fr": "Une demande antérieure existe. Elle est vérifiée automatiquement lors de la vente ; si son remplacement est sûr, de nouveaux frais peuvent s’appliquer. Une annonce confirmée conserve son prix initial.",
+    "es": "Existe una solicitud anterior. Se comprueba automáticamente al vender; si se puede reemplazar de forma segura, puede aplicarse otra tarifa de publicación. Un anuncio confirmado conserva su precio original."
+  },
+  "Sell for": {
+    "en": "Sell for",
+    "zh": "出售",
+    "zh-TW": "出售價格",
+    "ru": "Продать за",
+    "ar": "بيع مقابل",
+    "ja": "販売価格",
+    "fr": "Vendre pour",
+    "es": "Vender por"
+  },
+  "This asset type or collection is not currently authorized for custody. Do not manually transfer this NFT to the marketplace escrow.": {
+    "en": "This asset type or collection is not currently authorized for custody. Do not manually transfer this NFT to the marketplace escrow.",
+    "zh": "该资产类型或集合暂未获得托管授权，请勿手动将 NFT 转入商城托管地址。",
+    "zh-TW": "此資產類型或收藏系列尚未獲得託管授權，請勿手動將 NFT 轉入商城託管地址。",
+    "ru": "Этот тип активов или коллекция пока не разрешены для хранения. Не переводите NFT вручную на адрес хранения площадки.",
+    "ar": "نوع الأصل أو المجموعة غير مصرح بحفظه حاليًا. لا تنقل هذا NFT يدويًا إلى حساب ضمان السوق.",
+    "ja": "この資産種別またはコレクションはエスクロー未承認です。この NFT をマーケットのエスクローへ手動送信しないでください。",
+    "fr": "Ce type d’actif ou cette collection n’est pas autorisé au séquestre. Ne transférez pas manuellement ce NFT vers le séquestre du marché.",
+    "es": "Este tipo de activo o colección no está autorizado para custodia. No transfieras manualmente este NFT a la custodia del mercado."
+  },
+  "Delist NFT": {
+    "en": "Delist NFT",
+    "zh": "下架 NFT",
+    "zh-TW": "下架 NFT",
+    "ru": "Снять NFT с продажи",
+    "ar": "إلغاء إدراج NFT",
+    "ja": "NFT の出品を取り消す",
+    "fr": "Retirer le NFT de la vente",
+    "es": "Retirar NFT de la venta"
+  },
+  "Remove this listing and return the NFT to your wallet.": {
+    "en": "Remove this listing and return the NFT to your wallet.",
+    "zh": "下架该商品并将 NFT 退回你的钱包。",
+    "zh-TW": "下架此商品並將 NFT 退回你的錢包。",
+    "ru": "Снимите объявление с продажи и верните NFT в кошелёк.",
+    "ar": "أزل هذا العرض وأعد NFT إلى محفظتك.",
+    "ja": "出品を取り消し、NFT をウォレットに戻します。",
+    "fr": "Retirez cette annonce et récupérez le NFT dans votre portefeuille.",
+    "es": "Retira el anuncio y devuelve el NFT a tu cartera."
+  },
+  "Execution amount": {
+    "en": "Execution amount",
+    "zh": "附带执行金额",
+    "zh-TW": "執行金額",
+    "ru": "Сумма исполнения",
+    "ar": "مبلغ التنفيذ",
+    "ja": "実行金額",
+    "fr": "Montant d’exécution",
+    "es": "Importe de ejecución"
+  },
+  "Paid by the seller. Network fees may apply. Unused execution funds are not automatically returned to the seller by the current contract.": {
+    "en": "Paid by the seller. Network fees may apply. Unused execution funds are not automatically returned to the seller by the current contract.",
+    "zh": "由卖家承担，可能产生网络费用。当前合约不会自动向卖家退回未使用的执行资金。",
+    "zh-TW": "由賣家支付，可能產生網路費。現有合約不會自動退回未使用的執行資金。",
+    "ru": "Оплачивается продавцом. Возможны сетевые комиссии. Текущий контракт не возвращает продавцу неиспользованные средства исполнения автоматически.",
+    "ar": "يدفع البائع. قد تُطبق رسوم الشبكة. لا يعيد العقد الحالي أموال التنفيذ غير المستخدمة تلقائيًا إلى البائع.",
+    "ja": "出品者負担です。ネットワーク手数料がかかる場合があります。現行コントラクトは未使用の実行資金を出品者へ自動返却しません。",
+    "fr": "Payé par le vendeur. Des frais de réseau peuvent s’appliquer. Le contrat actuel ne restitue pas automatiquement les fonds d’exécution inutilisés au vendeur.",
+    "es": "Lo paga el vendedor. Pueden aplicarse comisiones de red. El contrato actual no devuelve automáticamente al vendedor los fondos de ejecución no utilizados."
+  },
+  "Confirm delist": {
+    "en": "Confirm delist",
+    "zh": "确认下架",
+    "zh-TW": "確認下架",
+    "ru": "Подтвердить снятие с продажи",
+    "ar": "تأكيد إلغاء الإدراج",
+    "ja": "出品取り消しを確認",
+    "fr": "Confirmer le retrait de la vente",
+    "es": "Confirmar retirada de la venta"
+  },
+  "Confirm purchase quote": {
+    "en": "Confirm purchase quote",
+    "zh": "确认购买报价",
+    "zh-TW": "確認購買報價",
+    "ru": "Подтвердить предложение покупки",
+    "ar": "تأكيد عرض سعر الشراء",
+    "ja": "購入見積もりを確認",
+    "fr": "Confirmer le devis d’achat",
+    "es": "Confirmar cotización de compra"
+  },
+  "Includes 0.2 GRAM processing reserve. Wallet network fees may apply. Expired quotes cannot be paid.": {
+    "en": "Includes 0.2 GRAM processing reserve. Wallet network fees may apply. Expired quotes cannot be paid.",
+    "zh": "包含 0.2 GRAM 执行预留金，钱包可能额外收取网络费。报价过期后无法付款。",
+    "zh-TW": "包含 0.2 GRAM 執行預留金，錢包可能另收網路費。報價過期後無法付款。",
+    "ru": "Включает резерв обработки 0.2 GRAM. Возможны сетевые комиссии кошелька. Просроченное предложение оплатить нельзя.",
+    "ar": "يتضمن احتياطي معالجة قدره 0.2 GRAM. قد تُطبق رسوم شبكة المحفظة. لا يمكن دفع العروض المنتهية.",
+    "ja": "処理用預り金 0.2 GRAM を含みます。ウォレットのネットワーク手数料がかかる場合があります。期限切れの見積もりは支払えません。",
+    "fr": "Inclut une réserve de traitement de 0.2 GRAM. Des frais de réseau du portefeuille peuvent s’appliquer. Les devis expirés ne sont pas payables.",
+    "es": "Incluye una reserva de procesamiento de 0.2 GRAM. Pueden aplicarse comisiones de red de la cartera. Las cotizaciones vencidas no se pueden pagar."
+  },
+  "This username may no longer be listed. Browse the marketplace for available products.": {
+    "en": "This username may no longer be listed. Browse the marketplace for available products.",
+    "zh": "该用户名可能已下架或暂未出售，请返回商城查看在售商品。",
+    "zh-TW": "此用戶名可能已下架，請瀏覽商城的在售商品。",
+    "ru": "Это имя пользователя может быть снято с продажи. Просмотрите доступные товары площадки.",
+    "ar": "قد لا يكون اسم المستخدم معروضًا بعد الآن. تصفح السوق للمنتجات المتاحة.",
+    "ja": "このユーザー名は出品されていない可能性があります。販売中の商品をマーケットでご確認ください。",
+    "fr": "Ce nom d’utilisateur n’est peut-être plus en vente. Parcourez le marché pour voir les produits disponibles.",
+    "es": "Es posible que este nombre de usuario ya no esté publicado. Explora el mercado para ver productos disponibles."
+  },
+  "Checking Mainnet purchase quote without payment…": {
+    "en": "Checking Mainnet purchase quote without payment…",
+    "zh": "正在只读验证主网购买报价，不会付款……",
+    "zh-TW": "正在核驗主網購買報價，不會付款…",
+    "ru": "Проверка предложения покупки в основной сети без оплаты…",
+    "ar": "جارٍ التحقق من عرض الشراء على الشبكة الرئيسية دون دفع…",
+    "ja": "支払いなしでメインネット購入見積もりを確認中…",
+    "fr": "Vérification du devis d’achat sur le réseau principal sans paiement…",
+    "es": "Comprobando cotización de compra en red principal sin pago…"
+  },
+  "Connect your TON wallet, then preview the purchase again.": {
+    "en": "Connect your TON wallet, then preview the purchase again.",
+    "zh": "请连接 TON 钱包，然后重新预览购买。",
+    "zh-TW": "請連接 TON 錢包，再重新預覽購買。",
+    "ru": "Подключите кошелёк TON и повторите предпросмотр покупки.",
+    "ar": "اربط محفظة TON ثم أعد معاينة الشراء.",
+    "ja": "TON ウォレットを接続し、購入を再プレビューしてください。",
+    "fr": "Connectez votre portefeuille TON, puis prévisualisez de nouveau l’achat.",
+    "es": "Conecta tu cartera TON y vuelve a previsualizar la compra."
+  },
+  "Switch your wallet to TON Mainnet to preview the transaction.": {
+    "en": "Switch your wallet to TON Mainnet to preview the transaction.",
+    "zh": "请将钱包切换到 TON 主网后预览交易。",
+    "zh-TW": "請將錢包切換至 TON 主網以預覽交易。",
+    "ru": "Переключите кошелёк на основную сеть TON для предпросмотра транзакции.",
+    "ar": "حوّل محفظتك إلى شبكة TON الرئيسية لمعاينة المعاملة.",
+    "ja": "取引をプレビューするには TON メインネットへ切り替えてください。",
+    "fr": "Basculez le portefeuille sur le réseau principal TON pour prévisualiser la transaction.",
+    "es": "Cambia tu cartera a la red principal TON para previsualizar la transacción."
+  },
+  "This wallet already attempted this purchase. Do not pay again; review the existing Mainnet order status below.": {
+    "en": "This wallet already attempted this purchase. Do not pay again; review the existing Mainnet order status below.",
+    "zh": "当前钱包已有此商品的购买尝试。请勿重复付款，请在下方查看原主网订单状态。",
+    "zh-TW": "此錢包已嘗試購買。請勿重複付款，請查看下方原主網訂單狀態。",
+    "ru": "Этот кошелёк уже пытался совершить покупку. Не платите повторно; проверьте статус существующего заказа основной сети ниже.",
+    "ar": "سبق أن حاولت هذه المحفظة الشراء. لا تدفع مجددًا؛ راجع حالة الطلب الحالي على الشبكة الرئيسية أدناه.",
+    "ja": "このウォレットは既に購入を試行しています。再度支払わず、下の既存メインネット注文状況を確認してください。",
+    "fr": "Ce portefeuille a déjà tenté cet achat. Ne payez pas à nouveau ; vérifiez ci-dessous le statut de la commande existante sur le réseau principal.",
+    "es": "Esta cartera ya intentó esta compra. No vuelvas a pagar; revisa abajo el estado del pedido existente en red principal."
+  },
+  "This listing is not bound to a Mainnet V3 contract.": {
+    "en": "This listing is not bound to a Mainnet V3 contract.",
+    "zh": "商品尚未绑定 V3 主网合约。",
+    "zh-TW": "此商品尚未綁定主網 V3 合約。",
+    "ru": "Объявление не привязано к контракту V3 основной сети.",
+    "ar": "هذا العرض غير مرتبط بعقد V3 على الشبكة الرئيسية.",
+    "ja": "この出品はメインネット V3 コントラクトに紐付いていません。",
+    "fr": "Cette annonce n’est pas liée à un contrat V3 du réseau principal.",
+    "es": "Este anuncio no está vinculado a un contrato V3 de red principal."
+  },
+  "The Mainnet product is not available for purchase.": {
+    "en": "The Mainnet product is not available for purchase.",
+    "zh": "主网商品不是可购买状态，或已经存在订单。",
+    "zh-TW": "主網商品不可購買。",
+    "ru": "Товар основной сети недоступен для покупки.",
+    "ar": "منتج الشبكة الرئيسية غير متاح للشراء.",
+    "ja": "メインネットの商品は購入できません。",
+    "fr": "Le produit du réseau principal n’est pas disponible à l’achat.",
+    "es": "El producto de red principal no está disponible para compra."
+  },
+  "Verified quote (payment disabled): ": {
+    "en": "Verified quote (payment disabled): ",
+    "zh": "已核验报价（付款未开放）：",
+    "zh-TW": "已核驗報價（付款未開放）：",
+    "ru": "Проверенное предложение (оплата отключена): ",
+    "ar": "عرض سعر متحقق منه (الدفع معطل): ",
+    "ja": "確認済み見積もり（支払い無効）：",
+    "fr": "Devis vérifié (paiement désactivé) : ",
+    "es": "Cotización verificada (pago deshabilitado): "
+  },
+  "V4 checkout currently unavailable.": {
+    "en": "V4 checkout currently unavailable.",
+    "zh": "V4 购买暂未开放。",
+    "zh-TW": "V4 購買暫不可用。",
+    "ru": "Покупка V4 сейчас недоступна.",
+    "ar": "الشراء عبر V4 غير متاح حاليًا.",
+    "ja": "V4 の購入は現在利用できません。",
+    "fr": "Achat V4 actuellement indisponible.",
+    "es": "Compra V4 no disponible actualmente."
+  },
+  "No indexed order for this wallet yet. If you paid, do not pay again.": {
+    "en": "No indexed order for this wallet yet. If you paid, do not pay again.",
+    "zh": "当前钱包尚无已索引订单。若已付款，请勿重复付款。",
+    "zh-TW": "此錢包尚無已索引訂單，若已付款請勿再次付款。",
+    "ru": "Для этого кошелька пока нет индексированного заказа. Если вы оплатили, не платите повторно.",
+    "ar": "لا يوجد طلب مفهرس لهذه المحفظة بعد. إذا دفعت فلا تدفع مجددًا.",
+    "ja": "このウォレットの注文は未インデックスです。支払い済みなら再度支払わないでください。",
+    "fr": "Aucune commande indexée pour ce portefeuille. Si vous avez payé, ne payez pas à nouveau.",
+    "es": "Aún no hay un pedido indexado para esta cartera. Si pagaste, no vuelvas a pagar."
+  },
+  "Order completed": {
+    "en": "Order completed",
+    "zh": "订单已完成",
+    "zh-TW": "訂單已完成",
+    "ru": "Заказ завершён",
+    "ar": "اكتمل الطلب",
+    "ja": "注文完了",
+    "fr": "Commande terminée",
+    "es": "Pedido completado"
+  },
+  "Order observed; delivery and settlement confirmation pending.": {
+    "en": "Order observed; delivery and settlement confirmation pending.",
+    "zh": "订单已记录，等待交付及结算确认。",
+    "zh-TW": "已觀察到訂單，等待交付與結算確認。",
+    "ru": "Заказ обнаружен; ожидается подтверждение передачи и расчёта.",
+    "ar": "تم رصد الطلب؛ تأكيد التسليم والتسوية قيد الانتظار.",
+    "ja": "注文を検出しました。引き渡しと決済の確認待ちです。",
+    "fr": "Commande détectée ; confirmation de livraison et de règlement en attente.",
+    "es": "Pedido detectado; pendiente de confirmación de entrega y liquidación."
+  },
+  "V4 order status unavailable. Do not repeat a payment.": {
+    "en": "V4 order status unavailable. Do not repeat a payment.",
+    "zh": "V4 订单状态暂不可查询，请勿重复付款。",
+    "zh-TW": "V4 訂單狀態暫不可用，勿重複付款。",
+    "ru": "Статус заказа V4 недоступен. Не платите повторно.",
+    "ar": "حالة طلب V4 غير متاحة. لا تكرر الدفع.",
+    "ja": "V4 注文状況を取得できません。二重払いしないでください。",
+    "fr": "Statut de commande V4 indisponible. Ne répétez pas le paiement.",
+    "es": "Estado del pedido V4 no disponible. No repitas el pago."
+  },
+  "Confirm in your wallet. Do not pay twice.": {
+    "en": "Confirm in your wallet. Do not pay twice.",
+    "zh": "请在钱包确认，请勿重复付款。",
+    "zh-TW": "請在錢包確認，勿重複付款。",
+    "ru": "Подтвердите в кошельке. Не платите дважды.",
+    "ar": "أكّد في المحفظة. لا تدفع مرتين.",
+    "ja": "ウォレットで確認してください。二重払いしないでください。",
+    "fr": "Confirmez dans le portefeuille. Ne payez pas deux fois.",
+    "es": "Confirma en la cartera. No pagues dos veces."
+  },
+  "Wallet response unavailable; do not pay again.": {
+    "en": "Wallet response unavailable; do not pay again.",
+    "zh": "钱包回执未返回，请勿重复付款。",
+    "zh-TW": "錢包回應未取得，請勿再次付款。",
+    "ru": "Ответ кошелька недоступен; не платите повторно.",
+    "ar": "رد المحفظة غير متاح؛ لا تدفع مجددًا.",
+    "ja": "ウォレットの応答を取得できません。再度支払わないでください。",
+    "fr": "Réponse du portefeuille indisponible ; ne payez pas à nouveau.",
+    "es": "Respuesta de cartera no disponible; no vuelvas a pagar."
+  },
+  "V4 payment is not available. No new payment was requested.": {
+    "en": "V4 payment is not available. No new payment was requested.",
+    "zh": "V4 付款尚不可用，未请求新付款。",
+    "zh-TW": "V4 付款尚不可用，未發起新付款請求。",
+    "ru": "Оплата V4 недоступна. Новый платёж не запрашивался.",
+    "ar": "دفع V4 غير متاح. لم يُطلب دفع جديد.",
+    "ja": "V4 の支払いは利用できません。新規支払いは要求されていません。",
+    "fr": "Paiement V4 indisponible. Aucun nouveau paiement demandé.",
+    "es": "Pago V4 no disponible. No se solicitó un nuevo pago."
+  },
+  "Mainnet customer payments remain disabled pending S09 release approval.": {
+    "en": "Mainnet customer payments remain disabled pending S09 release approval.",
+    "zh": "主网客户付款尚未获得 S09 发布批准，不能提交钱包。",
+    "zh-TW": "主網客戶付款仍停用，等待 S09 放行核准。",
+    "ru": "Платежи клиентов в основной сети отключены до одобрения выпуска S09.",
+    "ar": "مدفوعات العملاء على الشبكة الرئيسية معطلة بانتظار موافقة إطلاق S09.",
+    "ja": "メインネットでの顧客支払いは S09 リリース承認待ちのため無効です。",
+    "fr": "Les paiements clients sur le réseau principal restent désactivés en attendant l’approbation S09.",
+    "es": "Los pagos de clientes en red principal siguen deshabilitados hasta la aprobación de S09."
+  },
+  "Purchase already attempted for this wallet. No new payment was requested; check the existing order below.": {
+    "en": "Purchase already attempted for this wallet. No new payment was requested; check the existing order below.",
+    "zh": "当前钱包已发起购买，不会再次请求付款。请在下方查询原订单。",
+    "zh-TW": "此錢包已嘗試購買，未發起新付款。請查看下方原訂單。",
+    "ru": "Этот кошелёк уже пытался совершить покупку. Новый платёж не запрашивался; проверьте существующий заказ ниже.",
+    "ar": "سبق أن حاولت هذه المحفظة الشراء. لم يُطلب دفع جديد؛ تحقق من الطلب الحالي أدناه.",
+    "ja": "このウォレットは既に購入を試行しています。新規支払いは要求されていません。下の既存注文を確認してください。",
+    "fr": "Achat déjà tenté avec ce portefeuille. Aucun nouveau paiement demandé ; vérifiez la commande existante ci-dessous.",
+    "es": "Ya se intentó la compra con esta cartera. No se solicitó otro pago; revisa el pedido existente abajo."
+  },
+  "Confirm this payment in your wallet. Monitoring on-chain order status; do not pay twice.": {
+    "en": "Confirm this payment in your wallet. Monitoring on-chain order status; do not pay twice.",
+    "zh": "请在钱包内确认付款。网页将自动查询链上订单，请勿重复付款。",
+    "zh-TW": "請在錢包確認付款，正在監測鏈上訂單狀態，勿重複付款。",
+    "ru": "Подтвердите платёж в кошельке. Отслеживаем статус заказа в блокчейне; не платите дважды.",
+    "ar": "أكّد الدفع في محفظتك. تتم مراقبة حالة الطلب على السلسلة؛ لا تدفع مرتين.",
+    "ja": "ウォレットで支払いを確認してください。オンチェーン注文状況を監視中です。二重払いしないでください。",
+    "fr": "Confirmez ce paiement dans le portefeuille. Suivi du statut sur la chaîne ; ne payez pas deux fois.",
+    "es": "Confirma este pago en tu cartera. Supervisando estado del pedido en cadena; no pagues dos veces."
+  },
+  "Wallet acknowledgement unavailable. Do not pay again; monitoring will continue.": {
+    "en": "Wallet acknowledgement unavailable. Do not pay again; monitoring will continue.",
+    "zh": "钱包回执未返回。请勿再次付款，网页将继续查询链上订单。",
+    "zh-TW": "錢包回執未取得，請勿再次付款，監測將持續。",
+    "ru": "Подтверждение кошелька недоступно. Не платите повторно; отслеживание продолжится.",
+    "ar": "إقرار المحفظة غير متاح. لا تدفع مجددًا؛ ستستمر المراقبة.",
+    "ja": "ウォレットの応答を取得できません。再度支払わないでください。監視を継続します。",
+    "fr": "Accusé de réception du portefeuille indisponible. Ne payez pas à nouveau ; le suivi se poursuit.",
+    "es": "Confirmación de cartera no disponible. No vuelvas a pagar; continuará la supervisión."
+  },
+  "Reading Mainnet V3 order…": {
+    "en": "Reading Mainnet V3 order…",
+    "zh": "正在查询 V3 主网订单……",
+    "zh-TW": "正在查詢主網 V3 訂單…",
+    "ru": "Чтение заказа V3 основной сети…",
+    "ar": "جارٍ قراءة طلب V3 على الشبكة الرئيسية…",
+    "ja": "メインネット V3 注文を取得中…",
+    "fr": "Lecture de la commande V3 sur le réseau principal…",
+    "es": "Consultando pedido V3 en red principal…"
+  },
+  "This listing has not been bound to a deployed Mainnet V3 product. No payment is available.": {
+    "en": "This listing has not been bound to a deployed Mainnet V3 product. No payment is available.",
+    "zh": "该商品尚未绑定已部署的 V3 主网合约及商品编号，无法购买。",
+    "zh-TW": "此商品尚未綁定已部署的主網 V3 商品，無法付款。",
+    "ru": "Объявление не связано с развёрнутым товаром V3 основной сети. Оплата недоступна.",
+    "ar": "هذا العرض غير مرتبط بمنتج V3 منشور على الشبكة الرئيسية. الدفع غير متاح.",
+    "ja": "この出品はデプロイ済みのメインネット V3 商品に紐付いていません。支払いはできません。",
+    "fr": "Cette annonce n’est pas liée à un produit V3 déployé sur le réseau principal. Paiement indisponible.",
+    "es": "Este anuncio no está vinculado a un producto V3 desplegado en red principal. Pago no disponible."
+  },
+  "The previous Mainnet purchase attempt is awaiting chain indexing. Do not pay again; this page will keep checking.": {
+    "en": "The previous Mainnet purchase attempt is awaiting chain indexing. Do not pay again; this page will keep checking.",
+    "zh": "此前的主网购买请求仍待链上索引。请勿重复付款，此页面将继续查询。",
+    "zh-TW": "先前主網購買請求仍待鏈上索引，請勿重複付款，本頁將繼續查詢。",
+    "ru": "Предыдущая попытка покупки в основной сети ожидает индексации. Не платите повторно; страница продолжит проверку.",
+    "ar": "محاولة الشراء السابقة على الشبكة الرئيسية تنتظر الفهرسة. لا تدفع مجددًا؛ ستواصل الصفحة التحقق.",
+    "ja": "以前のメインネット購入はインデックス待ちです。再度支払わないでください。このページで確認を続けます。",
+    "fr": "La tentative d’achat précédente attend l’indexation sur la chaîne. Ne payez pas à nouveau ; cette page poursuivra les vérifications.",
+    "es": "El intento de compra anterior en red principal espera indexación. No vuelvas a pagar; esta página seguirá comprobando."
+  },
+  "No on-chain order is recorded for this Mainnet listing. This read-only result does not authorize payment.": {
+    "en": "No on-chain order is recorded for this Mainnet listing. This read-only result does not authorize payment.",
+    "zh": "主网链上尚无关联订单。本次只读查询不构成付款授权。",
+    "zh-TW": "此主網商品尚無鏈上訂單記錄，本次唯讀結果不構成付款授權。",
+    "ru": "Для этого объявления основной сети нет заказа в блокчейне. Этот результат только для чтения не разрешает оплату.",
+    "ar": "لا يوجد طلب مسجل على السلسلة لهذا العرض على الشبكة الرئيسية. نتيجة القراءة فقط لا تسمح بالدفع.",
+    "ja": "このメインネット出品にはオンチェーン注文記録がありません。この読み取り専用結果は支払いを承認するものではありません。",
+    "fr": "Aucune commande sur la chaîne pour cette annonce du réseau principal. Ce résultat en lecture seule n’autorise pas le paiement.",
+    "es": "No hay pedido en cadena para este anuncio en red principal. Este resultado de solo lectura no autoriza el pago."
+  },
+  "Connect your Mainnet wallet to view the buyer-specific order progress.": {
+    "en": "Connect your Mainnet wallet to view the buyer-specific order progress.",
+    "zh": "请连接主网钱包以查看与该买家对应的订单进度。",
+    "zh-TW": "請連接主網錢包以查看該買家的訂單進度。",
+    "ru": "Подключите кошелёк основной сети, чтобы увидеть ход заказа конкретного покупателя.",
+    "ar": "اربط محفظة الشبكة الرئيسية لعرض تقدم الطلب الخاص بالمشتري.",
+    "ja": "購入者固有の注文進捗を表示するにはメインネットウォレットを接続してください。",
+    "fr": "Connectez votre portefeuille du réseau principal pour voir la progression de la commande de cet acheteur.",
+    "es": "Conecta tu cartera de red principal para ver el progreso del pedido del comprador."
+  },
+  "No indexed purchase for this connected wallet, or the Mainnet order index is unavailable.": {
+    "en": "No indexed purchase for this connected wallet, or the Mainnet order index is unavailable.",
+    "zh": "当前钱包没有已索引的购买订单，或主网订单索引暂不可用。",
+    "zh-TW": "目前錢包沒有已索引的購買訂單，或主網訂單索引暫不可用。",
+    "ru": "Для подключённого кошелька нет индексированной покупки или индекс заказов основной сети недоступен.",
+    "ar": "لا توجد عملية شراء مفهرسة للمحفظة المتصلة أو أن فهرس طلبات الشبكة الرئيسية غير متاح.",
+    "ja": "接続中のウォレットにインデックス済みの購入がないか、メインネット注文インデックスを取得できません。",
+    "fr": "Aucun achat indexé pour ce portefeuille connecté, ou index des commandes du réseau principal indisponible.",
+    "es": "No hay compras indexadas para la cartera conectada o el índice de pedidos de red principal no está disponible."
+  },
+  "Mainnet order completion disagrees with its verified phases.": {
+    "en": "Mainnet order completion disagrees with its verified phases.",
+    "zh": "主网订单完成状态与各项确认阶段不一致。",
+    "zh-TW": "主網訂單完成狀態與已核驗階段不一致。",
+    "ru": "Завершение заказа основной сети не соответствует подтверждённым этапам.",
+    "ar": "اكتمال طلب الشبكة الرئيسية لا يتطابق مع مراحله المتحقق منها.",
+    "ja": "メインネット注文の完了状態が確認済みの段階と一致しません。",
+    "fr": "L’état d’achèvement de la commande du réseau principal ne correspond pas aux étapes vérifiées.",
+    "es": "La finalización del pedido de red principal no coincide con sus fases verificadas."
+  },
+  "Payment observed (not finalized)": {
+    "en": "Payment observed (not finalized)",
+    "zh": "已观察到付款（尚未最终确认）",
+    "zh-TW": "已觀察到付款（尚未最終確認）",
+    "ru": "Платёж обнаружен (не финализирован)",
+    "ar": "تم رصد الدفع (لم يصبح نهائيًا)",
+    "ja": "支払い検出済み（未確定）",
+    "fr": "Paiement détecté (non finalisé)",
+    "es": "Pago detectado (sin finalizar)"
+  },
+  "Payment finalized by index": {
+    "en": "Payment finalized by index",
+    "zh": "索引记录付款已最终确认",
+    "zh-TW": "索引已確認付款最終性",
+    "ru": "Платёж финализирован по индексу",
+    "ar": "تم تأكيد نهائية الدفع وفق الفهرس",
+    "ja": "インデックスで支払い確定済み",
+    "fr": "Paiement finalisé selon l’index",
+    "es": "Pago finalizado según el índice"
+  },
+  "3/3 signatures assembled": {
+    "en": "3/3 signatures assembled",
+    "zh": "已组装 3/3 签名",
+    "zh-TW": "已組裝 3/3 簽名",
+    "ru": "Собраны подписи 3/3",
+    "ar": "تم تجميع التوقيعات 3/3",
+    "ja": "署名 3/3 を組み立て済み",
+    "fr": "Signatures 3/3 assemblées",
+    "es": "Firmas 3/3 reunidas"
+  },
+  "Settlement prepared; not submitted": {
+    "en": "Settlement prepared; not submitted",
+    "zh": "结算已准备，尚未提交",
+    "zh-TW": "結算已準備，尚未提交",
+    "ru": "Расчёт подготовлен, не отправлен",
+    "ar": "تم تجهيز التسوية؛ لم تُرسل",
+    "ja": "決済準備済み・未送信",
+    "fr": "Règlement préparé, non soumis",
+    "es": "Liquidación preparada, sin enviar"
+  },
+  "Settlement submission uncertain; checking chain": {
+    "en": "Settlement submission uncertain; checking chain",
+    "zh": "结算提交状态未知，正在核对链上结果",
+    "zh-TW": "結算提交狀態不明，正在核對鏈上結果",
+    "ru": "Отправка расчёта не подтверждена; проверяем блокчейн",
+    "ar": "إرسال التسوية غير مؤكد؛ جارٍ التحقق من السلسلة",
+    "ja": "決済送信状況が不明です。チェーンを確認中",
+    "fr": "Soumission du règlement incertaine ; vérification sur la chaîne",
+    "es": "Envío de liquidación incierto; comprobando la cadena"
+  },
+  "Vault change observed; finality not established": {
+    "en": "Vault change observed; finality not established",
+    "zh": "已观察到 Vault 变更，尚未确认最终性",
+    "zh-TW": "已觀察到 Vault 變更，最終性尚未確認",
+    "ru": "Изменение Vault обнаружено; финальность не установлена",
+    "ar": "تم رصد تغيير Vault؛ لم تتأكد النهائية",
+    "ja": "Vault の変更を検出しましたが、確定していません",
+    "fr": "Modification de Vault détectée ; finalité non établie",
+    "es": "Cambio de Vault detectado; finalidad sin confirmar"
+  },
+  "Mainnet order index conflicts with on-chain order ID.": {
+    "en": "Mainnet order index conflicts with on-chain order ID.",
+    "zh": "主网索引订单编号与链上订单不一致。",
+    "zh-TW": "主網訂單索引與鏈上訂單編號不一致。",
+    "ru": "Индекс заказов основной сети конфликтует с идентификатором заказа в блокчейне.",
+    "ar": "فهرس طلب الشبكة الرئيسية يتعارض مع معرف الطلب على السلسلة.",
+    "ja": "メインネット注文インデックスとオンチェーン注文 ID が一致しません。",
+    "fr": "L’index des commandes du réseau principal contredit l’identifiant de commande sur la chaîne.",
+    "es": "El índice de pedidos de red principal no coincide con el ID del pedido en cadena."
+  },
+  "This listing has an on-chain order, but your buyer-specific record is not indexed yet. It may belong to another buyer or indexing may be delayed. Do not pay again; monitoring will continue.": {
+    "en": "This listing has an on-chain order, but your buyer-specific record is not indexed yet. It may belong to another buyer or indexing may be delayed. Do not pay again; monitoring will continue.",
+    "zh": "该商品已有链上订单，但暂未索引到当前买家。可能是其他买家下单，也可能是索引延迟。请勿重复付款，系统将继续查询。",
+    "zh-TW": "此商品已有鏈上訂單，但尚未索引到你的買家記錄。可能屬於其他買家或索引延遲。請勿重複付款，系統將繼續查詢。",
+    "ru": "У объявления есть заказ в блокчейне, но ваша запись покупателя ещё не индексирована. Заказ может принадлежать другому покупателю или индексация задерживается. Не платите повторно; проверка продолжится.",
+    "ar": "لهذا العرض طلب على السلسلة، لكن سجلك كمشترٍ لم يُفهرس بعد. قد يكون الطلب لمشترٍ آخر أو تأخرت الفهرسة. لا تدفع مجددًا؛ ستستمر المراقبة.",
+    "ja": "この出品にはオンチェーン注文がありますが、あなたの購入者記録は未登録です。他の購入者の注文か、インデックスが遅延している可能性があります。再度支払わないでください。監視を続けます。",
+    "fr": "Cette annonce a une commande sur la chaîne, mais votre enregistrement d’acheteur n’est pas encore indexé. Il peut s’agir d’un autre acheteur ou d’un retard d’indexation. Ne payez pas à nouveau ; le suivi continuera.",
+    "es": "Este anuncio tiene un pedido en cadena, pero tu registro de comprador aún no está indexado. Puede pertenecer a otro comprador o haber un retraso de indexación. No vuelvas a pagar; continuará la supervisión."
+  },
+  "Your purchase attempt is not yet matched to the buyer order index. This chain order may belong to someone else; do not pay again. Continue checking your wallet history.": {
+    "en": "Your purchase attempt is not yet matched to the buyer order index. This chain order may belong to someone else; do not pay again. Continue checking your wallet history.",
+    "zh": "此前的购买尝试尚未匹配到买家订单索引。链上订单可能属于其他买家，请勿重复付款，并核对钱包交易记录。",
+    "zh-TW": "先前購買嘗試尚未匹配到買家訂單索引。此鏈上訂單可能屬於他人，請勿重複付款，並持續查看錢包交易記錄。",
+    "ru": "Ваша попытка покупки пока не сопоставлена с индексом заказа покупателя. Этот заказ в блокчейне может принадлежать другому человеку; не платите повторно. Продолжайте проверять историю кошелька.",
+    "ar": "لم تُطابق محاولة شرائك مع فهرس طلب المشتري بعد. قد يخص هذا الطلب على السلسلة شخصًا آخر؛ لا تدفع مجددًا. واصل مراجعة سجل محفظتك.",
+    "ja": "購入試行はまだ購入者注文インデックスと照合されていません。このオンチェーン注文は他の人のものかもしれません。再度支払わず、ウォレット履歴の確認を続けてください。",
+    "fr": "Votre tentative d’achat n’est pas encore associée à l’index des commandes acheteur. Cette commande sur la chaîne peut appartenir à une autre personne ; ne payez pas à nouveau. Continuez à vérifier l’historique du portefeuille.",
+    "es": "Tu intento de compra aún no coincide con el índice de pedidos del comprador. Este pedido en cadena puede pertenecer a otra persona; no vuelvas a pagar. Sigue revisando el historial de tu cartera."
+  },
+  "The listing has an on-chain order, but no order is verified for your connected wallet.": {
+    "en": "The listing has an on-chain order, but no order is verified for your connected wallet.",
+    "zh": "该商品已有链上订单，但当前钱包尚无已确认关联的订单。",
+    "zh-TW": "此商品已有鏈上訂單，但目前連接的錢包尚無已核驗的訂單。",
+    "ru": "У объявления есть заказ в блокчейне, но для подключённого кошелька нет проверенного заказа.",
+    "ar": "يوجد طلب على السلسلة لهذا العرض، لكن لا يوجد طلب متحقق منه لمحفظتك المتصلة.",
+    "ja": "出品にはオンチェーン注文がありますが、接続中のウォレットの確認済み注文はありません。",
+    "fr": "L’annonce a une commande sur la chaîne, mais aucune commande n’est vérifiée pour votre portefeuille connecté.",
+    "es": "El anuncio tiene un pedido en cadena, pero no hay ningún pedido verificado para tu cartera conectada."
+  },
+  "Verify your seller wallet, then select Delist again.": {
+    "en": "Verify your seller wallet, then select Delist again.",
+    "zh": "请验证卖家钱包后再次点击下架。",
+    "zh-TW": "請核驗賣家錢包，再次選擇下架。",
+    "ru": "Подтвердите кошелёк продавца, затем снова выберите снятие с продажи.",
+    "ar": "تحقق من محفظة البائع ثم اختر إلغاء الإدراج مجددًا.",
+    "ja": "出品者ウォレットを認証し、再度出品取り消しを選択してください。",
+    "fr": "Vérifiez le portefeuille vendeur, puis sélectionnez à nouveau le retrait de la vente.",
+    "es": "Verifica la cartera del vendedor y vuelve a seleccionar retirar de la venta."
+  },
+  "Unable to verify the seller and NFT return status. No new transaction was sent.": {
+    "en": "Unable to verify the seller and NFT return status. No new transaction was sent.",
+    "zh": "暂时无法核验卖家及 NFT 退回状态，未发起新交易。",
+    "zh-TW": "無法核驗賣家及 NFT 退回狀態，未發送新交易。",
+    "ru": "Не удалось проверить продавца и статус возврата NFT. Новая транзакция не отправлялась.",
+    "ar": "تعذر التحقق من البائع وحالة إعادة NFT. لم تُرسل معاملة جديدة.",
+    "ja": "出品者と NFT 返却状況を確認できません。新しい取引は送信されていません。",
+    "fr": "Impossible de vérifier le vendeur et le statut du retour du NFT. Aucune nouvelle transaction envoyée.",
+    "es": "No se pudo verificar al vendedor ni el estado de devolución del NFT. No se envió ninguna transacción nueva."
+  },
+  "Waiting for NFT return. Do not submit another transaction.": {
+    "en": "Waiting for NFT return. Do not submit another transaction.",
+    "zh": "正在等待 NFT 退回，请勿重复提交。",
+    "zh-TW": "等待 NFT 退回，請勿提交其他交易。",
+    "ru": "Ожидание возврата NFT. Не отправляйте другую транзакцию.",
+    "ar": "بانتظار إعادة NFT. لا ترسل معاملة أخرى.",
+    "ja": "NFT の返却待ちです。別の取引を送信しないでください。",
+    "fr": "En attente du retour du NFT. Ne soumettez pas d’autre transaction.",
+    "es": "Esperando devolución del NFT. No envíes otra transacción."
+  },
+  "This listing is not eligible for delisting.": {
+    "en": "This listing is not eligible for delisting.",
+    "zh": "当前商品不符合下架条件。",
+    "zh-TW": "此商品不符合下架條件。",
+    "ru": "Объявление не соответствует условиям снятия с продажи.",
+    "ar": "هذا العرض غير مؤهل لإلغاء الإدراج.",
+    "ja": "この出品は取り消し条件を満たしていません。",
+    "fr": "Cette annonce ne peut pas être retirée de la vente.",
+    "es": "Este anuncio no cumple las condiciones para retirarse."
+  },
+  "Confirm the delisting transaction in your wallet.": {
+    "en": "Confirm the delisting transaction in your wallet.",
+    "zh": "请在钱包确认下架交易。",
+    "zh-TW": "請在錢包確認下架交易。",
+    "ru": "Подтвердите транзакцию снятия с продажи в кошельке.",
+    "ar": "أكّد معاملة إلغاء الإدراج في محفظتك.",
+    "ja": "ウォレットで出品取り消し取引を確認してください。",
+    "fr": "Confirmez la transaction de retrait dans votre portefeuille.",
+    "es": "Confirma la transacción de retirada en tu cartera."
+  },
+  "Delisting cancelled.": {
+    "en": "Delisting cancelled.",
+    "zh": "已取消下架。",
+    "zh-TW": "已取消下架。",
+    "ru": "Снятие с продажи отменено.",
+    "ar": "تم إلغاء عملية إزالة العرض.",
+    "ja": "出品取り消しを中止しました。",
+    "fr": "Retrait de la vente annulé.",
+    "es": "Retirada de la venta cancelada."
+  },
+  "This product may not exist, may have been delisted, or may no longer be available.": {
+    "en": "This product may not exist, may have been delisted, or may no longer be available.",
+    "zh": "商品可能不存在、已下架，或不再出售。",
+    "zh-TW": "商品可能不存在、已下架或不再可用。",
+    "ru": "Товар может не существовать, быть снят с продажи или недоступен.",
+    "ar": "قد لا يكون المنتج موجودًا أو أُزيل من العرض أو لم يعد متاحًا.",
+    "ja": "商品が存在しないか、出品が取り消されたか、利用できなくなった可能性があります。",
+    "fr": "Ce produit peut ne pas exister, avoir été retiré ou ne plus être disponible.",
+    "es": "El producto puede no existir, haberse retirado o ya no estar disponible."
+  },
+  "Replay gift animation": {
+    "en": "Replay gift animation",
+    "zh": "重新播放礼物动画",
+    "zh-TW": "重新播放禮物動畫",
+    "ru": "Повторить анимацию подарка",
+    "ar": "إعادة تشغيل حركة الهدية",
+    "ja": "ギフトアニメーションを再生",
+    "fr": "Relancer l’animation du cadeau",
+    "es": "Reproducir animación del regalo"
+  },
+  "View original Telegram gift page": {
+    "en": "View original Telegram gift page",
+    "zh": "查看 Telegram 原始礼物页面",
+    "zh-TW": "查看 Telegram 原始禮物頁面",
+    "ru": "Открыть исходную страницу подарка Telegram",
+    "ar": "عرض صفحة هدية Telegram الأصلية",
+    "ja": "Telegram の元のギフトページを表示",
+    "fr": "Voir la page originale du cadeau Telegram",
+    "es": "Ver página original del regalo de Telegram"
+  },
+  "Sold — new purchases are closed. Existing buyer order details remain available below.": {
+    "en": "Sold — new purchases are closed. Existing buyer order details remain available below.",
+    "zh": "商品已售出，不能再次购买。原买家仍可在下方查询订单进度。",
+    "zh-TW": "已售出 — 不接受新購買，原買家仍可在下方查看訂單詳情。",
+    "ru": "Продано — новые покупки закрыты. Сведения о заказе прежнего покупателя доступны ниже.",
+    "ar": "تم البيع — الشراء الجديد مغلق. تبقى تفاصيل طلب المشتري الحالي متاحة أدناه.",
+    "ja": "売却済みです。新規購入はできません。既存の購入者は下で注文詳細を確認できます。",
+    "fr": "Vendu — les nouveaux achats sont fermés. Les détails de la commande existante restent disponibles ci-dessous.",
+    "es": "Vendido: no se admiten nuevas compras. Los detalles del pedido existente siguen disponibles abajo."
+  },
+  "Listing completed, but contact was not saved. Set it below; no extra listing transaction is required.": {
+    "en": "Listing completed, but contact was not saved. Set it below; no extra listing transaction is required.",
+    "zh": "商品已上架，但联系方式未保存。请在下方重新设置，无需再次上架交易。",
+    "zh-TW": "商品已上架，但聯絡方式未儲存，請在下方設定，無需再次上架交易。",
+    "ru": "Размещение завершено, но контакт не сохранён. Укажите его ниже; новая транзакция размещения не нужна.",
+    "ar": "اكتمل الإدراج لكن لم تُحفظ جهة الاتصال. اضبطها أدناه؛ لا يلزم إجراء معاملة إدراج أخرى.",
+    "ja": "出品が完了しましたが、連絡先が保存されていません。下で設定してください。追加の出品取引は不要です。",
+    "fr": "Mise en vente terminée, mais contact non enregistré. Configurez-le ci-dessous ; aucune autre transaction de mise en vente n’est nécessaire.",
+    "es": "Publicación completada, pero no se guardó el contacto. Configúralo abajo; no hace falta otra transacción de publicación."
+  },
+  "Check V4 purchase quote": {
+    "en": "Check V4 purchase quote",
+    "zh": "查询 V4 购买报价",
+    "zh-TW": "查詢 V4 購買報價",
+    "ru": "Проверить предложение покупки V4",
+    "ar": "تحقق من عرض شراء V4",
+    "ja": "V4 購入見積もりを確認",
+    "fr": "Vérifier le devis d’achat V4",
+    "es": "Comprobar cotización de compra V4"
+  },
+  "V4 seller delisting is not yet enabled.": {
+    "en": "V4 seller delisting is not yet enabled.",
+    "zh": "V4 卖家下架尚未开放。",
+    "zh-TW": "V4 賣家下架尚未開放。",
+    "ru": "Снятие объявления продавцом в V4 ещё не включено.",
+    "ar": "إلغاء الإدراج للبائع في V4 غير مفعل بعد.",
+    "ja": "V4 の出品者による取り消しはまだ有効ではありません。",
+    "fr": "Le retrait par le vendeur en V4 n’est pas encore activé.",
+    "es": "La retirada por el vendedor en V4 aún no está habilitada."
+  },
+  "V4 payment and settlement are not yet enabled.": {
+    "en": "V4 payment and settlement are not yet enabled.",
+    "zh": "V4 付款及结算尚未开放。",
+    "zh-TW": "V4 付款與結算尚未開放。",
+    "ru": "Оплата и расчёты V4 ещё не включены.",
+    "ar": "الدفع والتسوية في V4 غير مفعلين بعد.",
+    "ja": "V4 の支払いと決済はまだ有効ではありません。",
+    "fr": "Le paiement et le règlement V4 ne sont pas encore activés.",
+    "es": "El pago y la liquidación V4 aún no están habilitados."
+  },
+  "Delisting…": {
+    "en": "Delisting…",
+    "zh": "下架中…",
+    "zh-TW": "下架中…",
+    "ru": "Снятие с продажи…",
+    "ar": "جارٍ إلغاء الإدراج…",
+    "ja": "出品取り消し中…",
+    "fr": "Retrait en cours…",
+    "es": "Retirando de la venta…"
+  },
+  "Purchase pending…": {
+    "en": "Purchase pending…",
+    "zh": "购买处理中…",
+    "zh-TW": "購買處理中…",
+    "ru": "Покупка в ожидании…",
+    "ar": "الشراء قيد الانتظار…",
+    "ja": "購入処理待ち…",
+    "fr": "Achat en attente…",
+    "es": "Compra pendiente…"
+  },
+  "Preparing purchase…": {
+    "en": "Preparing purchase…",
+    "zh": "正在准备购买…",
+    "zh-TW": "正在準備購買…",
+    "ru": "Подготовка покупки…",
+    "ar": "جارٍ تجهيز الشراء…",
+    "ja": "購入準備中…",
+    "fr": "Préparation de l’achat…",
+    "es": "Preparando compra…"
+  },
+  "Total with 0.2 GRAM reserve": {
+    "en": "Total with 0.2 GRAM reserve",
+    "zh": "含 0.2 GRAM 预留金的总额",
+    "zh-TW": "含 0.2 GRAM 預留金的總額",
+    "ru": "Итого с резервом 0.2 GRAM",
+    "ar": "الإجمالي مع احتياطي 0.2 GRAM",
+    "ja": "預り金 0.2 GRAM を含む合計",
+    "fr": "Total avec réserve de 0.2 GRAM",
+    "es": "Total con reserva de 0.2 GRAM"
+  },
+  "Checking availability…": {
+    "en": "Checking availability…",
+    "zh": "正在检查购买状态…",
+    "zh-TW": "正在檢查可用性…",
+    "ru": "Проверка доступности…",
+    "ar": "جارٍ التحقق من التوفر…",
+    "ja": "利用可否を確認中…",
+    "fr": "Vérification de la disponibilité…",
+    "es": "Comprobando disponibilidad…"
+  },
+  "Purchase currently unavailable.": {
+    "en": "Purchase currently unavailable.",
+    "zh": "暂不可购买。",
+    "zh-TW": "目前不可購買。",
+    "ru": "Покупка сейчас недоступна.",
+    "ar": "الشراء غير متاح حاليًا.",
+    "ja": "現在購入できません。",
+    "fr": "Achat actuellement indisponible.",
+    "es": "Compra no disponible actualmente."
+  },
+  "Wallet payment total": {
+    "en": "Wallet payment total",
+    "zh": "钱包付款总额",
+    "zh-TW": "錢包付款總額",
+    "ru": "Общая сумма платежа в кошельке",
+    "ar": "إجمالي دفع المحفظة",
+    "ja": "ウォレット支払い合計",
+    "fr": "Total à payer via le portefeuille",
+    "es": "Total del pago en cartera"
+  },
+  "Order status refreshes every 15 seconds while this page is open.": {
+    "en": "Order status refreshes every 15 seconds while this page is open.",
+    "zh": "页面打开期间，订单状态每 15 秒自动刷新。",
+    "zh-TW": "此頁開啟期間，訂單狀態每 15 秒更新。",
+    "ru": "Статус заказа обновляется каждые 15 секунд, пока эта страница открыта.",
+    "ar": "تتحدث حالة الطلب كل 15 ثانية ما دامت الصفحة مفتوحة.",
+    "ja": "このページを開いている間、注文状況は15秒ごとに更新されます。",
+    "fr": "Le statut de la commande s’actualise toutes les 15 secondes tant que cette page reste ouverte.",
+    "es": "El estado del pedido se actualiza cada 15 segundos mientras esta página esté abierta."
+  },
+  "Purchase progress (read only)": {
+    "en": "Purchase progress (read only)",
+    "zh": "购买进度（只读）",
+    "zh-TW": "購買進度（唯讀）",
+    "ru": "Ход покупки (только чтение)",
+    "ar": "تقدم الشراء (للقراءة فقط)",
+    "ja": "購入進捗（読み取り専用）",
+    "fr": "Progression de l’achat (lecture seule)",
+    "es": "Progreso de compra (solo lectura)"
+  },
+  "Waiting for chain indexing": {
+    "en": "Waiting for chain indexing",
+    "zh": "等待链上确认订单",
+    "zh-TW": "等待鏈上索引",
+    "ru": "Ожидание индексации в блокчейне",
+    "ar": "بانتظار فهرسة السلسلة",
+    "ja": "チェーンのインデックス待ち",
+    "fr": "En attente d’indexation sur la chaîne",
+    "es": "Esperando indexación en cadena"
+  },
+  "Payment confirmation": {
+    "en": "Payment confirmation",
+    "zh": "付款确认",
+    "zh-TW": "付款確認",
+    "ru": "Подтверждение платежа",
+    "ar": "تأكيد الدفع",
+    "ja": "支払い確認",
+    "fr": "Confirmation du paiement",
+    "es": "Confirmación del pago"
+  },
+  "NFT delivery confirmation": {
+    "en": "NFT delivery confirmation",
+    "zh": "NFT 交付确认",
+    "zh-TW": "NFT 交付確認",
+    "ru": "Подтверждение передачи NFT",
+    "ar": "تأكيد تسليم NFT",
+    "ja": "NFT 引き渡し確認",
+    "fr": "Confirmation de livraison du NFT",
+    "es": "Confirmación de entrega del NFT"
+  },
+  "Reserve and settlement confirmation": {
+    "en": "Reserve and settlement confirmation",
+    "zh": "预留金与结算确认",
+    "zh-TW": "預留金與結算確認",
+    "ru": "Подтверждение резерва и расчёта",
+    "ar": "تأكيد الاحتياطي والتسوية",
+    "ja": "預り金と決済の確認",
+    "fr": "Confirmation de la réserve et du règlement",
+    "es": "Confirmación de reserva y liquidación"
+  },
+  "This order needs manual review. Do not make another payment.": {
+    "en": "This order needs manual review. Do not make another payment.",
+    "zh": "订单需人工核对，请勿再次付款。",
+    "zh-TW": "此訂單需要人工複核，請勿再次付款。",
+    "ru": "Заказ требует ручной проверки. Не совершайте ещё один платёж.",
+    "ar": "يتطلب هذا الطلب مراجعة يدوية. لا تدفع مرة أخرى.",
+    "ja": "この注文には手動確認が必要です。再度支払わないでください。",
+    "fr": "Cette commande nécessite une vérification manuelle. Ne faites pas un autre paiement.",
+    "es": "Este pedido requiere revisión manual. No realices otro pago."
+  },
+  "The order index reports all delivery and settlement phases finalized.": {
+    "en": "The order index reports all delivery and settlement phases finalized.",
+    "zh": "订单索引显示交付与结算阶段均已最终确认。",
+    "zh-TW": "訂單索引顯示所有交付及結算階段均已最終確認。",
+    "ru": "Индекс заказов сообщает, что все этапы передачи и расчёта финализированы.",
+    "ar": "يشير فهرس الطلبات إلى تأكيد نهائية جميع مراحل التسليم والتسوية.",
+    "ja": "注文インデックスでは全ての引き渡し・決済段階が確定済みです。",
+    "fr": "L’index des commandes indique que toutes les étapes de livraison et de règlement sont finalisées.",
+    "es": "El índice de pedidos informa de que todas las fases de entrega y liquidación están finalizadas."
+  },
+  "Testnet preview only: test TON has no monetary value. The buttons below read or submit Testnet transactions and never enable Mainnet V3 checkout.": {
+    "en": "Testnet preview only: test TON has no monetary value. The buttons below read or submit Testnet transactions and never enable Mainnet V3 checkout.",
+    "zh": "以下功能仅供测试网预览：测试 TON 无实际货币价值。下方按钮只读取或提交测试网交易，不会启用主网 V3 购买。",
+    "zh-TW": "僅供測試網預覽：測試 TON 無實際貨幣價值。下方按鈕只讀取或提交測試網交易，絕不啟用主網 V3 購買。",
+    "ru": "Только предпросмотр тестовой сети: тестовые TON не имеют денежной ценности. Кнопки ниже читают или отправляют тестовые транзакции и никогда не включают покупку V3 основной сети.",
+    "ar": "معاينة شبكة الاختبار فقط: عملة TON التجريبية بلا قيمة نقدية. الأزرار أدناه تقرأ أو ترسل معاملات شبكة الاختبار ولا تفعّل شراء V3 على الشبكة الرئيسية مطلقًا.",
+    "ja": "テストネットのプレビュー専用です。テスト用 TON に金銭的価値はありません。下のボタンはテストネット取引の読み取り・送信のみを行い、メインネット V3 の購入を有効にすることはありません。",
+    "fr": "Aperçu du réseau de test uniquement : les TON de test n’ont aucune valeur monétaire. Les boutons ci-dessous lisent ou soumettent des transactions de test et n’activent jamais l’achat V3 sur le réseau principal.",
+    "es": "Solo vista previa de red de prueba: los TON de prueba no tienen valor monetario. Los botones leen o envían transacciones de prueba y nunca habilitan compras V3 en red principal."
+  },
+  "Transferred": {
+    "en": "Transferred",
+    "zh": "已转移",
+    "zh-TW": "已轉移",
+    "ru": "Передано",
+    "ar": "تم النقل",
+    "ja": "移転済み",
+    "fr": "Transféré",
+    "es": "Transferido"
+  },
+  "Loading history…": {
+    "en": "Loading history…",
+    "zh": "正在加载持有历史…",
+    "zh-TW": "正在載入歷史記錄…",
+    "ru": "Загрузка истории…",
+    "ar": "جارٍ تحميل السجل…",
+    "ja": "履歴を読み込み中…",
+    "fr": "Chargement de l’historique…",
+    "es": "Cargando historial…"
+  },
+  "No indexed transfers found.": {
+    "en": "No indexed transfers found.",
+    "zh": "未找到已索引的转移记录。",
+    "zh-TW": "未找到已索引的轉移記錄。",
+    "ru": "Индексированные переводы не найдены.",
+    "ar": "لم يُعثر على تحويلات مفهرسة.",
+    "ja": "インデックス済みの移転記録が見つかりません。",
+    "fr": "Aucun transfert indexé trouvé.",
+    "es": "No se encontraron transferencias indexadas."
+  },
+  "No public on-chain NFT address found for this Telegram gift. On-chain history is unavailable.": {
+    "en": "No public on-chain NFT address found for this Telegram gift. On-chain history is unavailable.",
+    "zh": "该 Telegram 礼物尚未找到公开链上 NFT 地址，无法展示链上持有历史。",
+    "zh-TW": "未找到此 Telegram 禮物的公開鏈上 NFT 地址，鏈上歷史不可用。",
+    "ru": "Для подарка Telegram не найден публичный адрес NFT в блокчейне. История в блокчейне недоступна.",
+    "ar": "لم يُعثر على عنوان NFT عام على السلسلة لهدية Telegram هذه. سجل السلسلة غير متاح.",
+    "ja": "この Telegram ギフトの公開オンチェーン NFT アドレスが見つかりません。オンチェーン履歴は利用できません。",
+    "fr": "Aucune adresse NFT publique sur la chaîne trouvée pour ce cadeau Telegram. Historique sur la chaîne indisponible.",
+    "es": "No se encontró una dirección NFT pública en cadena para este regalo de Telegram. Historial en cadena no disponible."
+  },
+  "Ownership history is currently unavailable.": {
+    "en": "Ownership history is currently unavailable.",
+    "zh": "暂时无法获取持有历史。",
+    "zh-TW": "暫時無法取得持有歷史。",
+    "ru": "История владения сейчас недоступна.",
+    "ar": "سجل الملكية غير متاح حاليًا.",
+    "ja": "所有履歴は現在取得できません。",
+    "fr": "Historique de propriété actuellement indisponible.",
+    "es": "Historial de propiedad no disponible actualmente."
+  },
+  "Unable to refresh public gift data.": {
+    "en": "Unable to refresh public gift data.",
+    "zh": "公开礼物数据刷新失败。",
+    "zh-TW": "無法重新整理公開禮物資料。",
+    "ru": "Не удалось обновить публичные данные подарка.",
+    "ar": "تعذر تحديث بيانات الهدية العامة.",
+    "ja": "公開ギフト情報を更新できません。",
+    "fr": "Impossible d’actualiser les données publiques du cadeau.",
+    "es": "No se pudieron actualizar los datos públicos del regalo."
+  },
+  "Source: TON chain index; prices only when identified by TonAPI.": {
+    "en": "Source: TON chain index; prices only when identified by TonAPI.",
+    "zh": "来源：TON 链上索引；仅展示 TonAPI 已识别的成交金额。",
+    "zh-TW": "來源：TON 鏈上索引；僅顯示 TonAPI 已識別的價格。",
+    "ru": "Источник: индекс блокчейна TON; цены только при идентификации TonAPI.",
+    "ar": "المصدر: فهرس سلسلة TON؛ الأسعار التي حددها TonAPI فقط.",
+    "ja": "出典：TON チェーンインデックス。TonAPI が識別した価格のみ表示します。",
+    "fr": "Source : index de la chaîne TON ; prix uniquement identifiés par TonAPI.",
+    "es": "Fuente: índice de la cadena TON; solo precios identificados por TonAPI."
+  },
+  "Source: public Fragment history; only currently published rows.": {
+    "en": "Source: public Fragment history; only currently published rows.",
+    "zh": "来源：Fragment 公开历史，仅展示当前公开记录。",
+    "zh-TW": "來源：Fragment 公開歷史；僅顯示目前已公開的記錄。",
+    "ru": "Источник: публичная история Fragment; только опубликованные сейчас записи.",
+    "ar": "المصدر: سجل Fragment العام؛ السجلات المنشورة حاليًا فقط.",
+    "ja": "出典：Fragment の公開履歴。現在公開されている記録のみ。",
+    "fr": "Source : historique public de Fragment ; uniquement les lignes actuellement publiées.",
+    "es": "Fuente: historial público de Fragment; solo registros publicados actualmente."
+  },
+  "View ownership history on Fragment": {
+    "en": "View ownership history on Fragment",
+    "zh": "在 Fragment 查看持有历史",
+    "zh-TW": "在 Fragment 查看持有歷史",
+    "ru": "Посмотреть историю владения на Fragment",
+    "ar": "عرض سجل الملكية على Fragment",
+    "ja": "Fragment で所有履歴を表示",
+    "fr": "Voir l’historique de propriété sur Fragment",
+    "es": "Ver historial de propiedad en Fragment"
+  },
+  "Unable to load marketplace listings.": {
+    "en": "Unable to load marketplace listings.",
+    "zh": "暂时无法读取市场商品。",
+    "zh-TW": "無法讀取市場商品。",
+    "ru": "Не удалось загрузить объявления площадки.",
+    "ar": "تعذر تحميل عروض السوق.",
+    "ja": "マーケットの出品を取得できません。",
+    "fr": "Impossible de charger les annonces du marché.",
+    "es": "No se pudieron cargar los anuncios del mercado."
+  },
+  "Sync failed. Check the Getgems API key and function logs.": {
+    "en": "Sync failed. Check the Getgems API key and function logs.",
+    "zh": "同步失败，请检查 Getgems API Key 和函数日志。",
+    "zh-TW": "同步失敗，請檢查 Getgems API 金鑰及函數日誌。",
+    "ru": "Синхронизация не удалась. Проверьте ключ API Getgems и журналы функции.",
+    "ar": "فشلت المزامنة. تحقق من مفتاح API الخاص بـ Getgems وسجلات الوظيفة.",
+    "ja": "同期に失敗しました。Getgems API キーと関数ログを確認してください。",
+    "fr": "Échec de la synchronisation. Vérifiez la clé API Getgems et les journaux de fonction.",
+    "es": "Falló la sincronización. Revisa la clave API de Getgems y los registros de la función."
+  },
+  "Add GETGEMS_API_KEY to Supabase Edge Function secrets first.": {
+    "en": "Add GETGEMS_API_KEY to Supabase Edge Function secrets first.",
+    "zh": "请先在 Supabase Edge Function Secrets 中设置 GETGEMS_API_KEY。",
+    "zh-TW": "請先在 Supabase Edge Function 機密中設定 GETGEMS_API_KEY。",
+    "ru": "Сначала добавьте GETGEMS_API_KEY в секреты Supabase Edge Function.",
+    "ar": "أضف GETGEMS_API_KEY إلى أسرار Supabase Edge Function أولًا.",
+    "ja": "先に Supabase Edge Function のシークレットに GETGEMS_API_KEY を追加してください。",
+    "fr": "Ajoutez d’abord GETGEMS_API_KEY aux secrets de Supabase Edge Function.",
+    "es": "Añade primero GETGEMS_API_KEY a los secretos de Supabase Edge Function."
+  },
+  "TON Collectibles Market": {
+    "en": "TON Collectibles Market",
+    "zh": "TON 数字藏品市场",
+    "zh-TW": "TON 數位收藏品市場",
+    "ru": "Рынок коллекционных активов TON",
+    "ar": "سوق مقتنيات TON",
+    "ja": "TON コレクティブル市場",
+    "fr": "Marché des objets de collection TON",
+    "es": "Mercado de coleccionables TON"
+  },
+  "A multi-source preview of public listings from Getgems and supported marketplaces. Up to 100 newest listings are cached per category.": {
+    "en": "A multi-source preview of public listings from Getgems and supported marketplaces. Up to 100 newest listings are cached per category.",
+    "zh": "聚合 Getgems 及其他获准接入市场的公开商品预览。每个分类最多缓存最新 100 条。",
+    "zh-TW": "聚合 Getgems 與其他支援市場的公開商品預覽，每類最多快取最新 100 筆。",
+    "ru": "Предпросмотр публичных объявлений Getgems и поддерживаемых площадок. Кэшируется до 100 новейших объявлений в каждой категории.",
+    "ar": "معاينة متعددة المصادر لعروض Getgems والأسواق المدعومة. تُخزن مؤقتًا أحدث 100 عرض كحد أقصى لكل فئة.",
+    "ja": "Getgems と対応マーケットの公開出品をまとめてプレビューします。各カテゴリ最大100件の最新出品をキャッシュします。",
+    "fr": "Aperçu multisource des annonces publiques de Getgems et des marchés pris en charge. Jusqu’à 100 annonces récentes en cache par catégorie.",
+    "es": "Vista previa de anuncios públicos de Getgems y mercados compatibles. Se almacenan hasta los 100 anuncios más recientes por categoría."
+  },
+  "Syncing…": {
+    "en": "Syncing…",
+    "zh": "同步中…",
+    "zh-TW": "同步中…",
+    "ru": "Синхронизация…",
+    "ar": "جارٍ المزامنة…",
+    "ja": "同期中…",
+    "fr": "Synchronisation…",
+    "es": "Sincronizando…"
+  },
+  "Sync Getgems": {
+    "en": "Sync Getgems",
+    "zh": "同步 Getgems",
+    "zh-TW": "同步 Getgems",
+    "ru": "Синхронизировать Getgems",
+    "ar": "مزامنة Getgems",
+    "ja": "Getgems を同期",
+    "fr": "Synchroniser Getgems",
+    "es": "Sincronizar Getgems"
+  },
+  "Preview only: listings are cached from third-party sources. Orders, bids, payments and automatic delivery are not enabled. Always verify live price and availability on the original marketplace.": {
+    "en": "Preview only: listings are cached from third-party sources. Orders, bids, payments and automatic delivery are not enabled. Always verify live price and availability on the original marketplace.",
+    "zh": "当前仅提供第三方市场商品预览。下单、付款和自动交付尚未启用，请以原市场实时价格和库存为准。",
+    "zh-TW": "僅供預覽：商品由第三方來源快取。訂單、出價、付款及自動交付尚未開放。務必在原市場核對即時價格與可用性。",
+    "ru": "Только предпросмотр: объявления кэшируются из сторонних источников. Заказы, ставки, платежи и автоматическая передача отключены. Всегда проверяйте актуальные цену и доступность на исходной площадке.",
+    "ar": "للمعاينة فقط: العروض مخزنة مؤقتًا من مصادر خارجية. الطلبات والمزايدات والمدفوعات والتسليم التلقائي غير مفعلة. تحقق دائمًا من السعر والتوفر في السوق الأصلي.",
+    "ja": "プレビュー専用です。出品は第三者の情報をキャッシュしています。注文、入札、支払い、自動引き渡しは無効です。必ず元のマーケットで最新価格と在庫を確認してください。",
+    "fr": "Aperçu uniquement : annonces mises en cache depuis des sources tierces. Commandes, enchères, paiements et livraison automatique désactivés. Vérifiez toujours le prix et la disponibilité sur le marché d’origine.",
+    "es": "Solo vista previa: anuncios almacenados de fuentes externas. Pedidos, pujas, pagos y entrega automática deshabilitados. Comprueba siempre el precio y disponibilidad en el mercado original."
+  },
+  "No successful catalogue sync yet": {
+    "en": "No successful catalogue sync yet",
+    "zh": "尚无成功的商品同步记录",
+    "zh-TW": "尚無成功的商品目錄同步記錄",
+    "ru": "Успешной синхронизации каталога ещё не было",
+    "ar": "لم تنجح مزامنة الكتالوج بعد",
+    "ja": "カタログの同期成功記録はまだありません",
+    "fr": "Aucune synchronisation réussie du catalogue",
+    "es": "Aún no hay sincronización de catálogo correcta"
+  },
+  "Loading marketplace listings…": {
+    "en": "Loading marketplace listings…",
+    "zh": "正在读取市场商品…",
+    "zh-TW": "正在載入市場商品…",
+    "ru": "Загрузка объявлений площадки…",
+    "ar": "جارٍ تحميل عروض السوق…",
+    "ja": "マーケットの出品を読み込み中…",
+    "fr": "Chargement des annonces du marché…",
+    "es": "Cargando anuncios del mercado…"
+  },
+  "No fresh marketplace listings": {
+    "en": "No fresh marketplace listings",
+    "zh": "暂无最新市场商品",
+    "zh-TW": "暫無最新市場商品",
+    "ru": "Нет свежих объявлений площадки",
+    "ar": "لا توجد عروض سوق حديثة",
+    "ja": "新しいマーケット出品はありません",
+    "fr": "Aucune annonce récente du marché",
+    "es": "No hay anuncios recientes del mercado"
+  },
+  "No provider has completed a successful sync yet. The admin can connect Getgems after adding its API key to Supabase.": {
+    "en": "No provider has completed a successful sync yet. The admin can connect Getgems after adding its API key to Supabase.",
+    "zh": "目前尚无数据源成功同步。管理员在 Supabase 设置 Getgems API Key 后即可启动同步。",
+    "zh-TW": "尚無資料來源成功同步，管理員可在 Supabase 新增 Getgems API 金鑰後連接。",
+    "ru": "Ни один поставщик пока не завершил синхронизацию. Администратор может подключить Getgems после добавления ключа API в Supabase.",
+    "ar": "لم يكمل أي مزود مزامنة ناجحة بعد. يمكن للمسؤول ربط Getgems بعد إضافة مفتاح API إلى Supabase.",
+    "ja": "同期に成功した提供元はまだありません。管理者は Supabase に API キーを追加して Getgems を接続できます。",
+    "fr": "Aucun fournisseur n’a terminé de synchronisation. L’administrateur peut connecter Getgems après avoir ajouté sa clé API dans Supabase.",
+    "es": "Ningún proveedor ha completado una sincronización. El administrador puede conectar Getgems tras añadir su clave API en Supabase."
+  },
+  "Open Getgems": {
+    "en": "Open Getgems",
+    "zh": "打开 Getgems",
+    "zh-TW": "開啟 Getgems",
+    "ru": "Открыть Getgems",
+    "ar": "فتح Getgems",
+    "ja": "Getgems を開く",
+    "fr": "Ouvrir Getgems",
+    "es": "Abrir Getgems"
+  },
+  "View source listing": {
+    "en": "View source listing",
+    "zh": "查看原市场商品",
+    "zh-TW": "查看原市場商品",
+    "ru": "Посмотреть исходное объявление",
+    "ar": "عرض الإعلان الأصلي",
+    "ja": "元の出品を表示",
+    "fr": "Voir l’annonce d’origine",
+    "es": "Ver anuncio original"
+  },
+  "Back to marketplace listings": {
+    "en": "Back to marketplace listings",
+    "zh": "返回商城自营商品",
+    "zh-TW": "返回商城商品",
+    "ru": "Вернуться к объявлениям площадки",
+    "ar": "العودة إلى عروض السوق",
+    "ja": "マーケットの出品一覧に戻る",
+    "fr": "Retour aux annonces du marché",
+    "es": "Volver a los anuncios del mercado"
   }
 }

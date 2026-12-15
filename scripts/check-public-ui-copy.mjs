@@ -23,7 +23,7 @@ for(const v of ["20","30","120"])assert.ok(intervalRegex.test(v),"normal interva
 for(const v of ["30.5","3e1","-30","abc"])assert.ok(!intervalRegex.test(v),"invalid interval syntax: "+v);
 
 // Explicit public-surface regression guard: count distinct literal t(en, zh)
-// keys not covered by either bundled pack. Legacy debt is bounded per file,
+// keys not covered by either bundled pack. The allowed gap is zero on every audited surface,
 // not silently translated by a runtime service. Dynamic keys and hard-coded
 // JSX text are outside this check and require separate visual/manual review.
 const debt={
@@ -35,15 +35,15 @@ const debt={
  "src/pages/MyProfilePage.tsx":0,"src/pages/ActiveSessionsPage.tsx":0,
  "src/pages/MyBidsPage.tsx":0,"src/pages/OffchainRecipientPage.tsx":0,
  "src/pages/PremiumPage.tsx":0,"src/pages/PremiumHistoryPage.tsx":0,
- "src/pages/AssetsPage.tsx":44,"src/pages/ProductPage.tsx":83,
+ "src/pages/AssetsPage.tsx":0,"src/pages/ProductPage.tsx":0,
  "src/pages/PublishPage.tsx":0,"src/pages/AdsPage.tsx":0,
  "src/pages/OffchainMarketPage.tsx":0,"src/pages/OffchainAssetsPage.tsx":0,
  "src/pages/OffchainOrdersPage.tsx":0,"src/pages/AuctionPage.tsx":0,
- "src/pages/FragmentCatalogPage.tsx":15
+ "src/pages/FragmentCatalogPage.tsx":0
 };
 let total=0;for(const [path,max] of Object.entries(debt)){
  const missing=new Set([...read(path).matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)/g)].map(m=>JSON.parse('"'+m[1]+'"')).filter(k=>!keys.has(k)));
- assert.ok(missing.size<=max,path+" translation debt increased: "+[...missing].join("; "));
+ assert.ok(missing.size<=max,path+" missing static translation: "+[...missing].join("; "));
  if(missing.size)console.log(path+": "+missing.size+" remaining literal keys");
  total+=missing.size;
 }

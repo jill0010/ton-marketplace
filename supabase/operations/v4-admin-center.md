@@ -261,3 +261,9 @@ Starting source contained 44 published/editable navigation keys and 198 bundled 
 - Added 171 distinct bundled eight-language literal business messages across Ads, off-chain market/assets/orders and auctions. Existing checkout, escrow, settlement and wallet authorization logic is unchanged.
 - Static literal-key regression budgets for these five pages are now zero; remaining asset/detail/third-party catalogue debt is tracked separately by the existing guard. Dynamic statuses and visual browser checks are not certified by this literal-key scan.
 - Admin Chinese isolation and existing RTL/mobile regression guards are retained; no production database change is required for the bundled additions.
+
+### 2026-12-16 — remaining NFT / listing detail / catalogue static localization
+
+- Added all 142 distinct remaining literal messages for NFT assets, product detail and third-party catalogue. Together with the preceding 171 entries, this resolves the 313 identified distinct literal gaps.
+- All 25 audited public surfaces now enforce zero missing literal t(en, zh) keys. Bundled eight-language entries keep protected currency, brand and placeholder text. This does not certify dynamic API status strings, raw JSX or visual browser behavior.
+- No payment, custody, signing, settlement or production database changes. Existing admin Chinese isolation and mobile/RTL checks retained.
