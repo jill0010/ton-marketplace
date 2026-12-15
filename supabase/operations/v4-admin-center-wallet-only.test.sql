@@ -79,11 +79,14 @@ DO $t$ BEGIN
 END $t$;
 SELECT set_config('ci.root_step',public.v4_ops_wallet_step_challenge()->>'nonce',true);
 RESET ROLE;
+SELECT set_config('ci.step_user_claims',current_setting('request.jwt.claims'),true);
+SELECT set_config('request.jwt.claims','{"role":"service_role"}',true);
 SET LOCAL ROLE service_role;
 DO $t$ BEGIN
  IF NOT public.v4_ops_wallet_step_consume('25000000-0000-0000-0000-000000000002','15000000-0000-0000-0000-000000000002',current_setting('ci.root_step'),'0:'||repeat('e',64)) THEN RAISE EXCEPTION 'root signature fixture rejected';END IF;
 END $t$;
 RESET ROLE;
+SELECT set_config('request.jwt.claims',current_setting('ci.step_user_claims'),true);
 SET LOCAL ROLE authenticated;
 DO $t$ BEGIN
  IF NOT public.v4_ops_legacy_wallet_admission(true) THEN RAISE EXCEPTION 'valid root signature rejected';END IF;

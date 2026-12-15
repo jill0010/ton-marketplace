@@ -17,6 +17,8 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('ci.step_nonce',public.v4_ops_wallet_step_challenge()->>'nonce',true);
 DO $t$ BEGIN IF public.v4_ops_wallet_step_context(current_setting('ci.step_nonce'))->>'wallet'<>'0:'||repeat('d',64) THEN RAISE EXCEPTION 'context mismatch';END IF;END $t$;
 RESET ROLE;
+SELECT set_config('ci.step_user_claims',current_setting('request.jwt.claims'),true);
+SELECT set_config('request.jwt.claims','{"role":"service_role"}',true);
 SET LOCAL ROLE service_role;
 DO $t$ BEGIN
  IF public.v4_ops_wallet_step_consume('24000000-0000-0000-0000-000000000001','14000000-0000-0000-0000-000000000002',current_setting('ci.step_nonce'),'0:'||repeat('d',64)) THEN RAISE EXCEPTION 'wrong session consumed';END IF;
@@ -24,6 +26,8 @@ DO $t$ BEGIN
  IF public.v4_ops_wallet_step_consume('24000000-0000-0000-0000-000000000001','14000000-0000-0000-0000-000000000001',current_setting('ci.step_nonce'),'0:'||repeat('d',64)) THEN RAISE EXCEPTION 'replay accepted';END IF;
 END $t$;
 RESET ROLE;
+SELECT set_config('request.jwt.claims',current_setting('ci.step_user_claims'),true);
+DO $audit$ BEGIN IF NOT EXISTS(SELECT 1 FROM v4_ops_private.audit WHERE actor='24000000-0000-0000-0000-000000000001' AND wallet='0:'||repeat('d',64) AND action='wallet_sensitive_confirmation' AND detail->>'mode'='observe') THEN RAISE EXCEPTION 'missing verified actor audit'; END IF; END $audit$;
 SELECT set_config('request.jwt.claims','{"sub":"24000000-0000-0000-0000-000000000001","session_id":"14000000-0000-0000-0000-000000000001","aal":"aal2","is_anonymous":false}',true);
 DO $t$ BEGIN
  BEGIN PERFORM v4_ops_private.member_for_session();RAISE EXCEPTION 'observe mode granted rights';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ADMIN_RECENT_MFA_REQUIRED' THEN RAISE;END IF;END;
@@ -35,9 +39,12 @@ END $t$;
 SET LOCAL ROLE authenticated;
 SELECT set_config('ci.step_nonce',public.v4_ops_wallet_step_challenge()->>'nonce',true);
 RESET ROLE;
+SELECT set_config('ci.step_user_claims',current_setting('request.jwt.claims'),true);
+SELECT set_config('request.jwt.claims','{"role":"service_role"}',true);
 SET LOCAL ROLE service_role;
 DO $t$ BEGIN IF NOT public.v4_ops_wallet_step_consume('24000000-0000-0000-0000-000000000001','14000000-0000-0000-0000-000000000001',current_setting('ci.step_nonce'),'0:'||repeat('d',64)) THEN RAISE EXCEPTION 'wallet-mode consume failed';END IF;END $t$;
 RESET ROLE;
+SELECT set_config('request.jwt.claims',current_setting('ci.step_user_claims'),true);
 DO $t$ BEGIN PERFORM v4_ops_private.member_for_session();END $t$;
 UPDATE v4_ops_private.wallet_step_receipts SET verified_at=clock_timestamp()-interval '6 minutes';
 DO $t$ BEGIN
