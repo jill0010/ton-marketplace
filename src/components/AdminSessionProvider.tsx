@@ -1,8 +1,8 @@
-import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from "react";
+import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
 import {supabase} from "../lib/supabase";
 import {matchesAdminWalletProof,type AdminWalletAdmission} from "../lib/admin-wallet-admission";
-import {adminSessionRejected,retryAdminRead,withAdminReadDeadline} from "../lib/admin-session-recovery";
+import {adminSessionRejected,retryAdminRead,withAdminReadDeadline,parallelAdminIdentityReads} from "../lib/admin-session-recovery";
 import {initialAdminSession,visibleAdminAdmission,type AdminSessionView} from "../lib/admin-session-view";
 // Read-only RPCs reuse the same native bearer already checked by getUser.
 // Never send a service key or retry an authorization rejection.
@@ -45,15 +45,20 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
   try{
    // Restore TON bridge and native Auth concurrently. A fresh browser with no
    // local native session must not wait on a remote getUser request.
-   const bridge=withAdminReadDeadline(()=>ton.connectionRestored,15000).then(()=>true,()=>false);
-   const native=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.auth.getSession()),15000);
+   const bridge=withAdminReadDeadline(()=>ton.connectionRestored,8000).then(()=>true,()=>false);
+   const native=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.auth.getSession()),8000);
    if(!live())return;
    if(native.error){if(adminSessionRejected(native.error))write({...initialAdminSession,formal:"denied",phase:"ready"});else retry();return}
    const token=native.data.session?.access_token;
    if(!token){write({...initialAdminSession,formal:"denied",phase:"ready"});return}
    // An explicit JWT avoids taking the SDK storage/refresh lock a second time.
    // The actual server getUser result, not the cached user object, authorizes legacy reads.
-   const user=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.auth.getUser(token)),15000);
+   // Native user and scoped server status are independent authenticated reads.
+   // Start both immediately, alongside the TON bridge, rather than serially.
+   const {user,extended}=await parallelAdminIdentityReads(
+    ()=>withAdminReadDeadline(()=>retryAdminRead(()=>supabase.auth.getUser(token)),8000),
+    ()=>withAdminReadDeadline(()=>retryAdminRead(()=>readAdminProof("v4_ops_fast_session_status",token)),8000)
+   );
    if(!live())return;
    if(user.error){if(adminSessionRejected(user.error))write({...initialAdminSession,formal:"denied",phase:"ready"});else retry();return}
    if(!user.data.user||user.data.user.is_anonymous!==false){write({...initialAdminSession,formal:"denied",phase:"ready"});return}
@@ -64,7 +69,6 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    if(!live())return;
    const account=ton.wallet?.account;
    if(!account||account.chain!=="-239"){write({...ref.current,admission:null,expiresAt:0,phase:"ready"});return}
-   const extended=await retryAdminRead(()=>readAdminProof("v4_ops_fast_session_status",token));
    if(!live())return;
    if(extended.error){if(adminSessionRejected(extended.error))write({...ref.current,admission:null,expiresAt:0,phase:"ready"});else retry();return}
    const stillSame=()=>ton.wallet?.account.address===account.address&&ton.wallet?.account.chain==="-239";
@@ -74,7 +78,7 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
     else write({...ref.current,phase:"ready",admission:null,expiresAt:0});
     return;
    }
-   const proof=await retryAdminRead(()=>readAdminProof("v4_ops_wallet_status",token));
+   const proof=await withAdminReadDeadline(()=>retryAdminRead(()=>readAdminProof("v4_ops_wallet_status",token)),8000);
    if(!live())return;
    if(proof.error){if(adminSessionRejected(proof.error))write({...ref.current,phase:"ready",admission:null,expiresAt:0});else retry();return}
    if(!stillSame()||!matchesAdminWalletProof(proof.data,account)){write({...ref.current,phase:"ready",admission:null,expiresAt:0});return}
@@ -91,7 +95,9 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
  },[ton,publish]);
  const restore=useCallback(()=>check(false),[check]);
  useEffect(()=>{
-  mounted.current=true;void check();
+  mounted.current=true;
+  // StrictMode cleanup cancels this initial scheduling before a second mount.
+  const initial=window.setTimeout(()=>void check(),0);
   let nativeSessionId:string|null=null;
   const sub=supabase.auth.onAuthStateChange((event,session)=>{
    if(!mounted.current)return;
@@ -120,8 +126,9 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
   window.addEventListener("pointerdown",touch);window.addEventListener("keydown",touch);
   const poll=window.setInterval(()=>{if(document.visibilityState==="visible"&&(ref.current.actor||ref.current.phase==="retry"))void check(!!ref.current.admission)},30000);
   const clock=window.setInterval(()=>setNow(Date.now()),1000);
-  return()=>{mounted.current=false;++seq.current;running.current=false;sub.data.subscription.unsubscribe();unsubscribe();window.clearInterval(poll);window.clearInterval(clock);window.removeEventListener("pointerdown",touch);window.removeEventListener("keydown",touch)};
+  return()=>{mounted.current=false;++seq.current;running.current=false;window.clearTimeout(initial);sub.data.subscription.unsubscribe();unsubscribe();window.clearInterval(poll);window.clearInterval(clock);window.removeEventListener("pointerdown",touch);window.removeEventListener("keydown",touch)};
  },[ton,check,clear]);
  const admission=visibleAdminAdmission(view,wallet?.account,now);
- return <Context.Provider value={{view,admission,restore,accept,forgetWallet,beginLogin,finishLogin,logout}}>{children}</Context.Provider>;
+ const value=useMemo(()=>({view,admission,restore,accept,forgetWallet,beginLogin,finishLogin,logout}),[view,admission,restore,accept,forgetWallet,beginLogin,finishLogin,logout]);
+ return <Context.Provider value={value}>{children}</Context.Provider>;
 }

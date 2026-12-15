@@ -30,3 +30,17 @@ import {initialAdminSession,legacyAdminAllowed,visibleAdminAdmission,LEGACY_ADMI
 import {withAdminReadDeadline} from "../src/lib/admin-session-recovery.ts";
 Deno.test("shared admission remains independent of route, requires exact actor wallet network and unexpired proof",()=>{const a={actor:LEGACY_ADMIN_UID,address,fast:true};const v={...initialAdminSession,actor:a.actor,formal:"allowed" as const,phase:"ready" as const,admission:a,expiresAt:1000};assert(legacyAdminAllowed(v),"root gate lost");assert(visibleAdminAdmission(v,wallet,999)===a,"shared proof lost");assert(!visibleAdminAdmission(v,wallet,1000),"expired proof shown");assert(!visibleAdminAdmission(v,{address,chain:"-3"},999),"wrong network");assert(!visibleAdminAdmission(v,null,999),"disconnected proof shown");assert(!visibleAdminAdmission({...v,actor:"other"},wallet,999),"other actor reused");assert(!legacyAdminAllowed({...v,actor:"employee"}),"employee elevated");assert(!visibleAdminAdmission({...v,formal:"denied"},wallet,999),"denied proof shown");});
 Deno.test("read deadline terminates a stuck request and leaves successful reads unchanged",async()=>{let timed=false;try{await withAdminReadDeadline(()=>new Promise(()=>{}),5)}catch(e){timed=adminReadTransient(e)}assert(timed,"stuck read did not end");assert(await withAdminReadDeadline(async()=>42,100)===42,"successful read lost")});
+
+import {parallelAdminIdentityReads} from "../src/lib/admin-session-recovery.ts";
+Deno.test("admin restore starts both authenticated reads concurrently",async()=>{
+ let startUser=false,startStatus=false,release!:()=>void;
+ const wait=new Promise<void>(resolve=>{release=resolve});
+ const result=parallelAdminIdentityReads(async()=>{startUser=true;await wait;return "user"},async()=>{startStatus=true;await wait;return "status"});
+ await Promise.resolve();await Promise.resolve();
+ assert(startUser&&startStatus,"identity reads serialized");release();
+ const r=await result;assert(r.user==="user"&&r.extended==="status","read result lost");
+});
+Deno.test("parallel restore rejects failure rather than inventing authorization",async()=>{
+ let denied=false;try{await parallelAdminIdentityReads(async()=>({verified:true}),async()=>{throw {status:403}})}catch(e){denied=adminSessionRejected(e)}
+ assert(denied,"failed server read admitted");
+});

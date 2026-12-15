@@ -21,3 +21,10 @@ export async function withAdminReadDeadline<T>(load:()=>PromiseLike<T>,ms:number
  let timer:ReturnType<typeof setTimeout>|undefined;
  try{return await Promise.race([Promise.resolve().then(load),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error("Admin read timed out"),{name:"FunctionsFetchError"})),ms)})])}finally{if(timer!==undefined)clearTimeout(timer)}
 }
+
+// Only read-only operations: both server identity checks start without waiting
+// for the other. A rejection cannot be interpreted as verified admission.
+export async function parallelAdminIdentityReads<U,S>(user:()=>Promise<U>,status:()=>Promise<S>):Promise<{user:U;extended:S}>{
+ const [u,s]=await Promise.all([Promise.resolve().then(user),Promise.resolve().then(status)]);
+ return {user:u,extended:s};
+}

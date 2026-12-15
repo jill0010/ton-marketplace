@@ -11,7 +11,7 @@ import {GrowthCenter} from "../components/GrowthCenter";
 import {AdminShell,adminNavigation} from "../components/AdminShell";
 import {AdminWalletToolbar} from "../components/AdminWalletToolbar";
 import {AdminWalletStep} from "../components/AdminWalletStep";
-import {adminSessionRejected,retryAdminRead} from "../lib/admin-session-recovery";
+import {withAdminReadDeadline,adminSessionRejected,retryAdminRead} from "../lib/admin-session-recovery";
 type Task={id:string;module:string;source_ref:string;title:string;priority:number;state:string;assignee:string|null;revision:number;due_at:string|null;source_active:boolean|null;source_state:string|null;archived_at?:string|null;archive_reason?:string|null};
 type Member={wallet:string;name:string;active:boolean;revision:number;scopes:string[];expires_at:string};
 type Snapshot={wallet:string;root:boolean;scopes:string[];tasks:Task[];members:Member[];source_synced_at:string|null;source_degraded:boolean;session_expires_at:string;archived_tests:Task[];counts:{open:number;claimed:number;reviewed:number;urgent:number;total:number}};
@@ -155,7 +155,7 @@ function Workspace({onClose,fast=false,legacy=false}:{onClose:()=>Promise<void>;
  const [accessError,setAccessError]=useState(""),[opening,setOpening]=useState(true),[readUnavailable,setReadUnavailable]=useState(false);
  const snapshotVersion=useRef(0);
  const [showArchive,setShowArchive]=useState(false),[tgId,setTgId]=useState("");
- async function refresh(){const version=++snapshotVersion.current;try{const r=await retryAdminRead(()=>supabase.rpc("v4_ops_snapshot"));if(r.error)throw r.error;if(version!==snapshotVersion.current)return;setData(r.data as Snapshot);setReadUnavailable(false);setAccessError("")}catch(e){if(version!==snapshotVersion.current)return;if(adminSessionRejected(e)){setData(null);setInvite(null);setReadUnavailable(false);setAccessError(adminMessage(e))}else{setReadUnavailable(true);setAccessError("业务数据暂时无法核验，已暂停本页操作；不会因此退出登录。")}}}
+ async function refresh(){const version=++snapshotVersion.current;try{const r=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.rpc("v4_ops_snapshot")),10000);if(r.error)throw r.error;if(version!==snapshotVersion.current)return;setData(r.data as Snapshot);setReadUnavailable(false);setAccessError("")}catch(e){if(version!==snapshotVersion.current)return;if(adminSessionRejected(e)){setData(null);setInvite(null);setReadUnavailable(false);setAccessError(adminMessage(e))}else{setReadUnavailable(true);setAccessError("业务数据暂时无法核验，已暂停本页操作；不会因此退出登录。")}}}
  useEffect(()=>{if(started.current)return;started.current=true;void (async()=>{try{if(!fast)await rpc("v4_ops_resume_session")}catch(e){setAccessError(adminMessage(e))}finally{await refresh();setOpening(false)}})()},[]);
  useEffect(()=>{const id=window.setInterval(()=>void refresh(),15000);return()=>window.clearInterval(id)},[]);
 

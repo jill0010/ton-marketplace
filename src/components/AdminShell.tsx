@@ -4,6 +4,7 @@ import {AdminWalletLogin} from "./AdminWalletLogin";
 import {supabase} from "../lib/supabase";
 import {AdminWalletToolbar} from "./AdminWalletToolbar";
 import {AdminSessionProvider,useAdminSession} from "./AdminSessionProvider";
+import {RouteErrorBoundary} from "./RouteErrorBoundary";
 export type AdminNavItem={label:string;to:string;icon:string;badge?:number};
 export type AdminNavGroup={label:string;items:AdminNavItem[]};
 const item=(label:string,to:string,icon:string):AdminNavItem=>({label,to,icon});
@@ -51,7 +52,7 @@ export function AdminShell({children,...props}:FrameProps&{children:ReactNode}){
  useLayoutEffect(()=>{register?.({...props,locationKey:loc.key})},[register,loc.key,props.groups,props.title,props.actions,props.status,props.pending]);
  return register?<>{children}</>:<AdminFrame {...props}>{children}</AdminFrame>;
 }
-export function AdminShellHost(){return <AdminSessionProvider><AdminShellHostInner/></AdminSessionProvider>}
+export function AdminShellHost(){return <RouteErrorBoundary admin><AdminSessionProvider><AdminShellHostInner/></AdminSessionProvider></RouteErrorBoundary>}
 function AdminShellHostInner(){
  const loc=useLocation(),outlet=useOutlet(),navigate=useNavigate();
  const session=useAdminSession();
@@ -74,7 +75,7 @@ function AdminShellHostInner(){
  // balances, task contents or permissions as authorization for the destination.
  const groups=frame?.groups??[];
  const title=current?.title??groups.flatMap(g=>g.items).find(i=>navActive(i.to,loc.pathname,loc.search))?.label??"管理员工作台";
- return <FrameContext.Provider value={register}><AdminFrame groups={groups} title={title} actions={session.admission?<AdminWalletToolbar address={session.admission.address} onDisconnect={signOut}/>:<AdminWalletLogin compact onBegin={session.beginLogin} onFinish={session.finishLogin} onSuccess={a=>{session.accept(a);if(new URLSearchParams(loc.search).get("recovery")==="1")navigate("/admin/tasks",{replace:true})}}/>} status={current?.status}>{logoutError&&<p role="alert" className="mb-3 text-sm text-red-300">{logoutError}</p>}<Suspense fallback={<div role="status" className="rounded-lg border border-[#29323D] bg-[#141A23] p-5 text-sm text-[#929EAD]">正在加载工作区…</div>}>{stableOutlet}</Suspense></AdminFrame></FrameContext.Provider>;
+ return <FrameContext.Provider value={register}><AdminFrame groups={groups} title={title} actions={session.view.phase==="checking"&&!session.admission?<span role="status" className="rounded-md border border-[#29323D] px-3 py-2 text-sm text-[#929EAD]">正在恢复会话…</span>:session.admission?<AdminWalletToolbar address={session.admission.address} onDisconnect={signOut}/>:<AdminWalletLogin compact onBegin={session.beginLogin} onFinish={session.finishLogin} onSuccess={a=>{session.accept(a);if(new URLSearchParams(loc.search).get("recovery")==="1")navigate("/admin/tasks",{replace:true})}}/>} status={current?.status}>{logoutError&&<p role="alert" className="mb-3 text-sm text-red-300">{logoutError}</p>}<Suspense fallback={<div role="status" className="rounded-lg border border-[#29323D] bg-[#141A23] p-5 text-sm text-[#929EAD]">正在加载工作区…</div>}>{stableOutlet}</Suspense></AdminFrame></FrameContext.Provider>;
 }
 function AdminFrame({groups,title,actions,status,children}:FrameProps&{children:ReactNode}){
  const loc=useLocation(),[collapsed,setCollapsed]=useState(()=>{try{return sessionStorage.getItem("freegment-admin-nav-collapsed")==="1"}catch{return false}}),[mobile,setMobile]=useState(false),[query,setQuery]=useState(""),[hidden,setHidden]=useState<string[]>([]);

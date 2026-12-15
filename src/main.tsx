@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
+import {RouteErrorBoundary} from './components/RouteErrorBoundary'
 import {telegramPopupState,completeTelegramPopupCallback} from './lib/telegram-login'
 
 const popupState=window.location.pathname==="/telegram-login"?telegramPopupState():null;
@@ -17,7 +18,7 @@ if(import.meta.env.DEV&&["localhost","127.0.0.1"].includes(window.location.hostn
 }else{
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      <RouteErrorBoundary admin={/^\/admin(?:\/|$)/.test(window.location.pathname)}><App /></RouteErrorBoundary>
     </StrictMode>,
   )
 }
