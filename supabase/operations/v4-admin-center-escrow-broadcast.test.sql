@@ -42,4 +42,9 @@ BEGIN
  UPDATE public.products SET name='@invalid/name' WHERE id=target;
  IF v4_ops_private.trade_broadcast_product_url(target,'listing')<>'https://freegment.com/product/'||target::text THEN RAISE EXCEPTION 'invalid alias accepted';END IF;
 END $links$;
+DO $compact$
+BEGIN
+ IF has_function_privilege('anon','public.v4_ops_trade_broadcast_content(uuid,uuid)','EXECUTE') OR has_function_privilege('authenticated','public.v4_ops_trade_broadcast_content(uuid,uuid)','EXECUTE') THEN RAISE EXCEPTION 'unsafe compact content grant';END IF;
+ BEGIN PERFORM public.v4_ops_trade_broadcast_content(gen_random_uuid(),gen_random_uuid());RAISE EXCEPTION 'unclaimed content allowed';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'NOTICE_NOT_AUTHORIZED' THEN RAISE;END IF;END;
+END $compact$;
 ROLLBACK;

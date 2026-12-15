@@ -1,11 +1,16 @@
+import {compactBroadcast,customEmojiRejected} from "./freegment-broadcast-template.mjs";
 // Official public channel only. Separate token and explicit runtime switch.
 // No payment, wallet, or customer channel access. A lost response is uncertain.
 import {pathToFileURL} from "node:url";
 const labels={listing:["New auction listing","新拍卖上架"],started:["Auction started","拍卖开始"],highest_bid:["New highest bid","新的最高出价"],ending_soon:["Auction ending soon","拍卖即将结束"],ended:["Auction ended — delivery/settlement status pending verification","拍卖已结束，交付与结算状态待核验"],sold:["Sale completed — settlement verified","商品成交，结算已核验"]};
-export function auctionNotice(row){
+export function auctionNotice(row,options={}){
  if(!Object.hasOwn(labels,row.kind)||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(row.auction_ref)||typeof row.title!=="string"||!/^[1-9][0-9]{0,18}$/.test(row.amount_nano))throw Error("Invalid notice");
  const title=row.title.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g," ").slice(0,255);
  const n=BigInt(row.amount_nano),f=(n%1000000000n).toString().padStart(9,"0").replace(/0+$/,""),amount=String(n/1000000000n)+(f?"."+f:"");
+ if(options.compact&&["listing","sold"].includes(row.kind)){
+  const type=/^@[a-z0-9_]{1,32}$/i.test(title)?"username":/^\+888[0-9 ]+$/.test(title)?"number":"asset";
+  return compactBroadcast({kind:row.kind==="sold"?"auction_sold":"auction",name:title,type,amount,url:"https://freegment.com/auction/"+row.auction_ref,deadline:row.deadline??null},{custom:options.custom,now:options.now});
+ }
  const [en,zh]=labels[row.kind],text=[en,zh,title,"Amount / 金额: "+amount+" TON",...(row.kind==="ending_soon"&&Number.isSafeInteger(row.deadline)?["Ends / 结束: "+new Date(row.deadline*1000).toISOString()]:[])].join("\n");
  return {text,reply_markup:{inline_keyboard:[[{text:"View auction / 查看拍卖",url:"https://freegment.com/auction/"+row.auction_ref}]]},link_preview_options:{is_disabled:true}};
 }
@@ -27,9 +32,11 @@ export async function runAuctionBroadcast(env=process.env,fetcher=fetch){
  const row=await rpc("v4_auction_claim_notice");if(!row)return {enabled:true,sent:false};
  let outcome={result:"uncertain",message:null,delay:60};
  try{
-  const payload=auctionNotice(row);
-  const res=await fetcher("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,...payload}),signal:AbortSignal.timeout(10000)});
-  outcome=telegramOutcome(res.status,await res.json());
+  const compact=env.V4_OPS_COMPACT_BROADCAST_ENABLED==="true",custom=env.V4_OPS_BROADCAST_CUSTOM_EMOJI_ENABLED==="true";
+  const send=async payload=>{const res=await fetcher("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,...payload}),signal:AbortSignal.timeout(10000)});return {status:res.status,data:await res.json()};};
+  let res=await send(auctionNotice(row,{compact,custom}));
+  if(compact&&custom&&["listing","sold"].includes(row.kind)&&customEmojiRejected(res.status,res.data))res=await send(auctionNotice(row,{compact,custom:false}));
+  outcome=telegramOutcome(res.status,res.data);
  }catch{/* Never print token, URL or uncertain request error. */}
  const done=await rpc("v4_auction_finish_notice",{p_key:row.event_key,p_lease:row.lease,p_result:outcome.result,p_message:outcome.message,p_delay:outcome.delay});
  if(done!==true)throw Error("Auction notice reconciliation required");

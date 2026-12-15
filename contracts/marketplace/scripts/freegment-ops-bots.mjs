@@ -1,3 +1,4 @@
+import {compactBroadcast,customEmojiRejected} from "./freegment-broadcast-template.mjs";
 // Separate read/notification worker; never handles wallet keys or customer payments.
 import {pathToFileURL} from "node:url";
 const labels={urgent:"Urgent Freegment operations task / Freegment 紧急待办",assignment:"Freegment assigned task / Freegment 已分配待办",ordinary:"Freegment has new operations tasks / Freegment 有新待处理事项"};
@@ -77,15 +78,25 @@ export async function runCustomerDispatch(env=process.env,fetcher=fetch){
  const row=await rpc("v4_ops_customer_bot_claim");if(!row)return {customer_dispatch:true,healthy:true,webhook,sent:false};
  let result="uncertain",message=null;
  try{
-  const payload=customerPayload(row),chat=await telegram("getChat",{chat_id:row.chat_id});
+  let payload=customerPayload(row);
+  const chat=await telegram("getChat",{chat_id:row.chat_id});
   let eligible=chat.status===200&&chat.data?.ok===true&&String(chat.data.result?.id)===row.chat_id&&chat.data.result?.type===(row.kind==="official_announcement"?"channel":"private");
   if(eligible&&row.kind==="official_announcement"){
    const m=await telegram("getChatMember",{chat_id:row.chat_id,user_id:bot.id}),v=m.data?.result;
    eligible=m.status===200&&m.data?.ok===true&&v?.user?.id===bot.id&&(v.status==="creator"||(v.status==="administrator"&&v.can_post_messages===true));
   }
-  if(!eligible||(row.kind==="official_announcement"&&await rpc("v4_ops_trade_broadcast_authorize",{p_id:row.id,p_runtime:env.V4_OPS_TRADE_BROADCAST_ENABLED==="true"})!==true)||await rpc("v4_ops_customer_bot_authorize",{p_id:row.id,p_lease:row.lease})!==true)result="failed";
+  const authorized=async()=>eligible&&(row.kind!=="official_announcement"||await rpc("v4_ops_trade_broadcast_authorize",{p_id:row.id,p_runtime:env.V4_OPS_TRADE_BROADCAST_ENABLED==="true"})===true)&&await rpc("v4_ops_customer_bot_authorize",{p_id:row.id,p_lease:row.lease})===true;
+  if(!await authorized())result="failed";
   else{
-   const res=await telegram("sendMessage",payload);
+   const compact=row.kind==="official_announcement"&&env.V4_OPS_COMPACT_BROADCAST_ENABLED==="true"?await rpc("v4_ops_trade_broadcast_content",{p_id:row.id,p_lease:row.lease}):null;
+   const custom=env.V4_OPS_BROADCAST_CUSTOM_EMOJI_ENABLED==="true";
+   if(compact)payload={chat_id:row.chat_id,...compactBroadcast(compact,{custom})};
+   let res=await telegram("sendMessage",payload);
+   // Only retry an explicit rejection, never an uncertain network result.
+   if(compact&&custom&&customEmojiRejected(res.status,res.data)&&await authorized()){
+    const current=await rpc("v4_ops_trade_broadcast_content",{p_id:row.id,p_lease:row.lease});
+    if(current)res=await telegram("sendMessage",{chat_id:row.chat_id,...compactBroadcast(current)});
+   }
    if(res.status===200&&res.data?.ok===true&&Number.isSafeInteger(res.data.result?.message_id)&&res.data.result.message_id>0){result="sent";message=String(res.data.result.message_id)}
    else if([400,401,403,404,429].includes(res.status)&&res.data?.ok===false)result="failed";
   }

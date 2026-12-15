@@ -60,3 +60,32 @@ test("growth notification uses private chat, fixed rewards URL and separate opt-
 test("ordinary digest is a generic private operations message with official task link",()=>{const p=noticePayload({kind:"ordinary",chat_id:"10001",title:"private source",template:{ordinary_en:"untrusted secret"}});assert.ok(p.text.includes("有新待处理事项"));assert.ok(!JSON.stringify(p).includes("private source")&&!JSON.stringify(p).includes("untrusted secret"));assert.equal(p.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/admin/tasks");assert.throws(()=>noticePayload({kind:"ordinary",chat_id:"-10001"}));});
 
 test("growth discovery exposes bounded automatic Ads counts without financial operations",async()=>{const env={V4_OPS_GROWTH_DISCOVERY_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture"};const v={enabled:true,campaigns:1,reserved:1,skipped:0,budget_exhausted:0,auto_ads_posted:1,auto_ads_blocked:0};const r=await runGrowthDiscovery(env,async()=>({ok:true,json:async()=>v}));assert.equal(r.auto_ads_posted,1);await assert.rejects(()=>runGrowthDiscovery(env,async()=>({ok:true,json:async()=>({...v,auto_ads_posted:101})})));});
+
+import {broadcastEmoji,compactBroadcast,remainingTime,customEmojiRejected} from "./freegment-broadcast-template.mjs";
+test("official compact format uses exact custom emoji ids, HTML escaping and short link",()=>{
+ const p=compactBroadcast({kind:"listing",type:"username",name:"@svip221",amount:"200",url:"https://freegment.com/username/svip221",deadline:1800000000+86400},{custom:true,now:1800000000000});
+ assert.match(p.text,/Freegment\.com<\/a><\/b>\n\n/);assert.ok(p.text.includes(broadcastEmoji.brand[0])&&p.text.includes(broadcastEmoji.sale[0])&&p.text.includes(broadcastEmoji.clock[0]));
+ assert.match(p.text,/1d 0h/);assert.match(p.text,/<code>200<\/code> GRAM/);assert.equal(p.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/username/svip221");
+ const q=compactBroadcast({kind:"sale",type:"gift",name:"A < B & C",amount:"1.25",url:"https://freegment.com/product/12345678-1234-1234-1234-123456789abc"});
+ assert.match(q.text,/A &lt; B &amp; C/);assert.ok(!q.text.includes("tg-emoji")&&!q.text.includes("⌛"));
+ assert.throws(()=>compactBroadcast({kind:"listing",type:"username",name:"@test",amount:"2",url:"https://evil.example"}));
+ assert.equal(remainingTime(null),"");assert.throws(()=>remainingTime(1800000000,1800000000000));
+ assert.equal(customEmojiRejected(400,{ok:false,description:"custom emoji not allowed"}),true);assert.equal(customEmojiRejected(500,{ok:false,description:"custom emoji"}),false);
+});
+test("compact dispatch falls back only after explicit custom emoji rejection and fresh authorization",async()=>{
+ const env={V4_OPS_CUSTOMER_DISPATCH_ENABLED:"true",V4_OPS_COMPACT_BROADCAST_ENABLED:"true",V4_OPS_BROADCAST_CUSTOM_EMOJI_ENABLED:"true",V4_OPS_TRADE_BROADCAST_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_CUSTOMER_BOT_TOKEN:"2:"+"b".repeat(24)};
+ let sends=[],authorizations=0;
+ const r=await runCustomerDispatch(env,async(u,o)=>{
+ const method=u.split("/").at(-1),api=data=>({status:200,json:async()=>({ok:true,result:data})}),rpc=data=>({ok:true,json:async()=>data});
+ if(method==="getMe")return api({id:20001,is_bot:true,username:"FgmtBot"});
+ if(method==="getWebhookInfo")return api({url:""});
+ if(method==="getChat")return api({id:-1000001,type:"channel"});
+ if(method==="getChatMember")return api({user:{id:20001},status:"administrator",can_post_messages:true});
+ if(method==="v4_ops_customer_bot_claim")return rpc({id:"fixture",lease:"lease",kind:"official_announcement",chat_id:"-1000001",body_en:"New listing",body_zh:"新商品上架"});
+ if(method==="v4_ops_trade_broadcast_content")return rpc({kind:"listing",type:"username",name:"@test",amount:"2",url:"https://freegment.com/username/test",deadline:null});
+ if(method==="v4_ops_customer_bot_authorize"){authorizations++;return rpc(true);}
+ if(method==="sendMessage"){sends.push(JSON.parse(o.body));return sends.length===1?{status:400,json:async()=>({ok:false,description:"custom emoji not allowed"})}:api({message_id:1});}
+ return rpc(true);
+ });
+ assert.equal(r.sent,true);assert.equal(sends.length,2);assert.equal(authorizations,2);assert.match(sends[0].text,/tg-emoji/);assert.ok(!sends[1].text.includes("tg-emoji"));
+});

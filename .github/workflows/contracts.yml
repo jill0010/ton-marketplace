@@ -248,6 +248,7 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-bot-policy-read.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-bot-policy-read.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-escrow-broadcast.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-compact-broadcast.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-escrow-broadcast.test.sql
           node --test contracts/marketplace/scripts/v4-growth-payout-observer.test.mjs contracts/marketplace/scripts/v4-ads-deposit-observer.test.mjs
           node scripts/prepare-v4-growth-install.mjs > /tmp/v4-growth-install.sql
