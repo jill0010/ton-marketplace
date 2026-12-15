@@ -230,6 +230,7 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-customer-notices.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-bot-read.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-auto-ads.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-report.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-rewards.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-ads-pilot.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-ads-pilot.test.sql

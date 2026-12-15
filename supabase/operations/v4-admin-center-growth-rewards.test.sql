@@ -474,4 +474,19 @@ DO $test$ BEGIN
  IF (SELECT state FROM v4_ops_private.growth_withdrawals WHERE id=current_setting('ci.payout_withdrawal')::uuid)<>'paid' OR v4_ops_private.growth_ton_available('0:'||repeat('2',64),'90102')<>10000000000 THEN RAISE EXCEPTION 'paid liability incorrectly unlocked';END IF;
  IF (SELECT count(*) FROM v4_ops_private.growth_payouts)<>1 OR NOT EXISTS(SELECT 1 FROM v4_ops_private.growth_notice_events WHERE event_key='withdrawal:'||current_setting('ci.payout_withdrawal')||':4' AND body_en LIKE 'Withdrawal payment verified%') THEN RAISE EXCEPTION 'payout receipt or notice missing';END IF;
 END $test$;
+-- Report uses full persisted ledger, not the review queue's newest 200.
+DO $test$ DECLARE r jsonb; BEGIN
+ r:=v4_ops_private.growth_report();
+ IF (r->>'claim_count')::bigint<>(SELECT count(*) FROM v4_ops_private.growth_reward_claims)
+ OR (r->>'credited_count')::bigint<>(SELECT count(*) FROM v4_ops_private.growth_credits)
+ OR (r->>'verified_payouts')::bigint<>1
+ OR (r->>'attributions')::bigint<>(SELECT count(*) FROM v4_ops_private.growth_attributions)
+ THEN RAISE EXCEPTION 'report count mismatch';END IF;
+ IF (SELECT (x->>'credited')::numeric FROM jsonb_array_elements(r->'credit')x WHERE x->>'kind'='ads_credit') IS DISTINCT FROM (SELECT coalesce(sum(amount_nano),0) FROM v4_ops_private.growth_credits WHERE kind='ads_credit') THEN RAISE EXCEPTION 'report credit mismatch';END IF;
+ IF (SELECT (x->>'amount_nano')::numeric FROM jsonb_array_elements(r->'withdrawals')x WHERE x->>'state'='paid')<>10000000000 THEN RAISE EXCEPTION 'report paid mismatch';END IF;
+ IF has_function_privilege('anon','public.v4_ops_growth_report()','EXECUTE') OR has_function_privilege('service_role','public.v4_ops_growth_report()','EXECUTE') OR has_function_privilege('authenticated','v4_ops_private.growth_report()','EXECUTE') THEN RAISE EXCEPTION 'unsafe report grants';END IF;
+END $test$;
+SET LOCAL ROLE authenticated;
+DO $test$ BEGIN IF (public.v4_ops_growth_report()->>'verified_payouts')::integer<>1 THEN RAISE EXCEPTION 'root report unavailable';END IF;END $test$;
+RESET ROLE;
 ROLLBACK;

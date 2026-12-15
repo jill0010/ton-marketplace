@@ -94,7 +94,7 @@ DECLARE sig text; body text; old_anchor text:='v4_ops_private.member_for_session
 BEGIN
  FOREACH sig IN ARRAY ARRAY[
  'public.v4_ops_snapshot()','public.v4_ops_task_history(uuid)','public.v4_ops_task_note(uuid,bigint,text)','public.v4_ops_create_task(text,text,text,integer,timestamp with time zone)',
- 'public.v4_ops_growth_snapshot()','public.v4_ops_growth_rewards_snapshot()','public.v4_ops_growth_credit_snapshot()','public.v4_ops_growth_credit_detail()','public.v4_ops_growth_payout_snapshot()','public.v4_ops_growth_notice_status()',
+ 'public.v4_ops_growth_report()','public.v4_ops_growth_snapshot()','public.v4_ops_growth_rewards_snapshot()','public.v4_ops_growth_credit_snapshot()','public.v4_ops_growth_credit_detail()','public.v4_ops_growth_payout_snapshot()','public.v4_ops_growth_notice_status()',
  'public.v4_ops_bot_status()','public.v4_ops_customer_bot_snapshot()','public.v4_ops_translation_snapshot()','public.v4_ops_bot_template_snapshot()','public.v4_ops_language_snapshot()','public.v4_ops_layout_snapshot()'
  ] LOOP
   body:=pg_get_functiondef(sig::regprocedure);
