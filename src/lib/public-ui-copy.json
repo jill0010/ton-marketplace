@@ -8068,5 +8068,25 @@
     "ja": "連携済みアカウントを表示するにはウォレットを接続して認証してください。",
     "fr": "Connectez et vérifiez votre portefeuille pour voir les comptes liés.",
     "es": "Conecta y verifica tu cartera para ver las cuentas vinculadas."
+  },
+  "This asset has a different recorded payout wallet. Contact support before changing it.": {
+    "en": "This asset has a different recorded payout wallet. Contact support before changing it.",
+    "zh": "此资产已记录其他收款钱包，变更前请联系支持。",
+    "zh-TW": "此資產已記錄其他收款錢包，變更前請聯絡支援。",
+    "ru": "У этого актива указан другой кошелёк для выплат. Перед изменением обратитесь в поддержку.",
+    "ar": "لهذا الأصل محفظة أخرى مسجلة لاستلام المدفوعات. اتصل بالدعم قبل تغييرها.",
+    "ja": "この資産には別の受取ウォレットが登録されています。変更前にサポートへお問い合わせください。",
+    "fr": "Un autre portefeuille de versement est enregistré pour cet actif. Contactez l’assistance avant de le modifier.",
+    "es": "Este activo tiene otra cartera de cobro registrada. Contacta con soporte antes de cambiarla."
+  },
+  "Existing listings cannot be overwritten as drafts. Keep the recorded price and payout wallet.": {
+    "en": "Existing listings cannot be overwritten as drafts. Keep the recorded price and payout wallet.",
+    "zh": "既有挂牌不可覆盖为草稿，请保留已记录价格及收款钱包。",
+    "zh-TW": "既有掛牌不可覆蓋為草稿，請保留已記錄價格及收款錢包。",
+    "ru": "Существующие объявления нельзя перезаписывать как черновики. Сохраните указанную цену и кошелёк выплат.",
+    "ar": "لا يمكن استبدال الإدراجات الحالية بمسودات. احتفظ بالسعر ومحفظة الدفع المسجلين.",
+    "ja": "既存の出品を下書きで上書きすることはできません。登録済みの価格と受取ウォレットを維持してください。",
+    "fr": "Les annonces existantes ne peuvent pas être écrasées par des brouillons. Conservez le prix et le portefeuille de versement enregistrés.",
+    "es": "Los anuncios existentes no pueden sobrescribirse como borradores. Conserva el precio y la cartera de cobro registrados."
   }
 }

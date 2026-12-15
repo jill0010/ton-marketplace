@@ -11,6 +11,19 @@ begin
  if not public.v4_offchain_link_account(a,s,'987650000001',t,wa) then raise exception 'link failed'; end if;
  j:=public.v4_offchain_save_linked(a,s,'987650000001',t,'[{"chat_id":"-987650000001","username":"fixturechan","title":"Fixture"}]',wa);
  if jsonb_array_length(j)<>1 then raise exception 'save failed'; end if;
+ -- A prior listing may carry a recorded payout address even after delisting.
+ update public.v4_offchain_channels set state='delisted',price_nano=123,payout_wallet=wa where chat_id='-987650000001';
+ begin
+  perform public.v4_offchain_save_linked(a,s,'987650000001',t,'[{"chat_id":"-987650000001","username":"fixturechan","title":"Changed"}]',wa);
+  raise exception 'existing payout draft bypass';
+ exception when others then if sqlerrm<>'OFFCHAIN_EXISTING_LISTING_DRAFT' then raise;end if;end;
+ update public.v4_offchain_channels set payout_wallet=wb where chat_id='-987650000001';
+ begin
+  perform public.v4_offchain_save_linked(a,s,'987650000001',t,'[{"chat_id":"-987650000001","username":"fixturechan","title":"Changed","price_nano":"200"}]',wa);
+  raise exception 'payout replacement bypass';
+ exception when others then if sqlerrm<>'OFFCHAIN_EXISTING_PAYOUT_MISMATCH' then raise;end if;end;
+ if not exists(select 1 from public.v4_offchain_channels where chat_id='-987650000001' and payout_wallet=wb and price_nano=123 and title='Fixture' and state='delisted') then raise exception 'rejected mutation changed row';end if;
+ update public.v4_offchain_channels set payout_wallet=wa where chat_id='-987650000001';
  update public.v4_telegram_identities set telegram_id='987650000003',username='fixturec',verified_at=t+interval '1 second' where session_id=s;
  if not public.v4_offchain_link_account(a,s,'987650000003',t+interval '1 second',wa) then raise exception 'second link failed';end if;
  j:=public.v4_offchain_wallet_assets(a,s,'987650000003',t+interval '1 second',wa);

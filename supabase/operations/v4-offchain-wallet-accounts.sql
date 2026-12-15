@@ -50,15 +50,32 @@ begin
 end
 $fn$;
 
--- New saves associate the actual verified identity atomically. Legacy save rules,
--- pricing, order guards and the exact payout wallet remain in the original RPC.
+-- New saves associate the actual verified identity atomically. Do not let the
+-- legacy draft/upsert path clear or replace an existing recorded payout wallet.
 create or replace function public.v4_offchain_save_linked(p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_rows jsonb,p_wallet text)
 returns jsonb language plpgsql security invoker set search_path='' as $fn$
+declare existing record;
 begin
  perform pg_advisory_xact_lock(hashtextextended(p_id,41962));
  if not public.v4_offchain_link_account(p_actor,p_session,p_id,p_verified_at,p_wallet) then
   raise exception 'Telegram account already linked';
  end if;
+ if p_rows is null or jsonb_typeof(p_rows)<>'array' then raise exception 'Invalid rows';end if;
+ if jsonb_array_length(p_rows) not between 1 and 10 then raise exception 'Invalid batch';end if;
+ -- Lock the same existing rows that the legacy RPC can update. A rejected
+ -- batch also rolls back the newly created association in this transaction.
+ for existing in select c.payout_wallet,c.state,q.price_nano
+  from public.v4_offchain_channels c
+  join jsonb_to_recordset(p_rows) as q(chat_id text,price_nano text) on q.chat_id=c.chat_id
+  where c.seller_telegram_id=p_id order by c.chat_id for update of c
+ loop
+  if existing.payout_wallet is not null and existing.payout_wallet is distinct from p_wallet then
+   raise exception 'OFFCHAIN_EXISTING_PAYOUT_MISMATCH';
+  end if;
+  if existing.price_nano is null and (existing.payout_wallet is not null or existing.state in ('listed','suspended')) then
+   raise exception 'OFFCHAIN_EXISTING_LISTING_DRAFT';
+  end if;
+ end loop;
  return public.v4_offchain_save(p_actor,p_session,p_id,p_verified_at,p_rows,p_wallet);
 end
 $fn$;

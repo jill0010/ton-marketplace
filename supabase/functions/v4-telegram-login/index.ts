@@ -221,7 +221,11 @@ Deno.serve(async req=>{
     }
     const rows=results.map(r=>({chat_id:r.chat_id,username:r.username,title:r.title??"",price_nano:listing?prices.get(r.username):null}));
     const saved=await db.rpc(walletAccountsEnabled?"v4_offchain_save_linked":"v4_offchain_save",{...binding,p_rows:rows,p_wallet:listing||walletAccountsEnabled?body.wallet:null});
-    if(saved.error)return fail(409,"OFFCHAIN_SAVE_FAILED");
+    if(saved.error){
+     const code=saved.error.message;
+     if(walletAccountsEnabled&&(code==="OFFCHAIN_EXISTING_PAYOUT_MISMATCH"||code==="OFFCHAIN_EXISTING_LISTING_DRAFT"))return fail(409,code);
+     return fail(409,"OFFCHAIN_SAVE_FAILED");
+    }
     return reply(200,{success:true,available:true,bot_username:bot.username,channels:results,assets:saved.data,saved:true});
    }
    return reply(200,{success:true,available:true,bot_username:bot.username,channels:results});
