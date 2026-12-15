@@ -80,14 +80,14 @@ function BotCenter({root}:{root:boolean}){
 type CustomerDispatch={policy:{channel_id:string|null;official_enabled:boolean;revision:number};recent:{id:string;kind:string;state:string;created_at:string;finished_at:string|null;message_id:string|null}[]};
 function CustomerLookupControl(){
  const [p,setP]=useState<{enabled:boolean;revision:number}|null>(null),[reason,setReason]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- async function refresh(){try{setP(await rpc("v4_ops_customer_lookup_policy") as {enabled:boolean;revision:number});setError("")}catch{setP(null);setError("客户查询配置尚不可用")}}
+ async function refresh(){try{setP(await rpc("v4_ops_customer_lookup_policy") as {enabled:boolean;revision:number});setError("")}catch(e){setP(null);setError("客户查询配置读取失败："+adminMessage(e))}}
  useEffect(()=>{void refresh()},[]);
  async function toggle(){if(!p||busy)return;setBusy(true);try{await rpc("v4_ops_customer_lookup_config",{p_revision:p.revision,p_enabled:!p.enabled,p_reason:reason});await refresh()}catch(e){setError(adminMessage(e))}finally{setBusy(false)}}
  return <div className="space-y-2 border-t border-white/10 pt-3"><h3 className="font-medium">普通客户 NFT 查询</h3><p className="text-xs text-zinc-400">仅有效 Telegram 官网登录身份；每人每小时 10 次、全局 30 次。还需 VPS 查询开关及实际服务验收，不授予后台权限。</p>{error&&<p role="alert">{error}</p>}{p&&<><p>数据库放行：{p.enabled?"已配置允许":"关闭"}</p><input className={inp} value={reason} onChange={e=>setReason(e.target.value)} placeholder="变更原因"/><button className={btn} disabled={busy||reason.trim().length<5} onClick={()=>void toggle()}>{p.enabled?"暂停普通客户查询":"允许已验证客户查询"}</button></>}</div>;
 }
 function TradeBroadcastControl(){
  const [p,setP]=useState<{enabled:boolean;revision:number}|null>(null),[reason,setReason]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
- async function refresh(){try{setP(await rpc("v4_ops_trade_broadcast_policy") as {enabled:boolean;revision:number});setError("")}catch{setError("自动播报配置尚不可用")}}
+ async function refresh(){try{setP(await rpc("v4_ops_trade_broadcast_policy") as {enabled:boolean;revision:number});setError("")}catch(e){setP(null);setError("自动播报配置读取失败："+adminMessage(e))}}
  useEffect(()=>{void refresh()},[]);
  async function toggle(){if(!p||busy)return;setBusy(true);try{await rpc("v4_ops_trade_broadcast_config",{p_revision:p.revision,p_enabled:!p.enabled,p_reason:reason});await refresh()}catch(e){setError(adminMessage(e))}finally{setBusy(false)}}
  return <div className="space-y-2 border-t border-white/10 pt-3"><h3 className="font-medium">自动上架与真实成交播报</h3><p className="text-xs text-zinc-400">使用已授权官方频道；只播报开启后的首次手动挂牌及已核验固定价主网成交。另需 VPS 开关；拍卖沿用独立队列。</p>{error&&<p role="alert">{error}</p>}{p&&<><p>数据库配置：{p.enabled?"允许":"关闭"}</p><input className={inp} value={reason} onChange={e=>setReason(e.target.value)} placeholder="变更原因"/><button className={btn} disabled={busy||reason.trim().length<5} onClick={()=>void toggle()}>{p.enabled?"暂停自动播报":"允许自动播报"}</button></>}</div>;
