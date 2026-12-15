@@ -34,9 +34,9 @@ const debt={
  "src/pages/InvitePage.tsx":0,"src/pages/TelegramLoginPage.tsx":0,
  "src/pages/MyProfilePage.tsx":0,"src/pages/ActiveSessionsPage.tsx":0,
  "src/pages/MyBidsPage.tsx":0,"src/pages/OffchainRecipientPage.tsx":0,
- "src/pages/PremiumPage.tsx":65,"src/pages/PremiumHistoryPage.tsx":24,
+ "src/pages/PremiumPage.tsx":0,"src/pages/PremiumHistoryPage.tsx":0,
  "src/pages/AssetsPage.tsx":46,"src/pages/ProductPage.tsx":87,
- "src/pages/PublishPage.tsx":23,"src/pages/AdsPage.tsx":52,
+ "src/pages/PublishPage.tsx":0,"src/pages/AdsPage.tsx":52,
  "src/pages/OffchainMarketPage.tsx":16,"src/pages/OffchainAssetsPage.tsx":30,
  "src/pages/OffchainOrdersPage.tsx":31,"src/pages/AuctionPage.tsx":48,
  "src/pages/FragmentCatalogPage.tsx":15

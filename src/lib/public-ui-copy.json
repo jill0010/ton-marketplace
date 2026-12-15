@@ -3398,5 +3398,975 @@
     "ja": "チャンネル市場に戻る",
     "fr": "Retour au marché des canaux",
     "es": "Volver al mercado de canales"
+  },
+  "Select a Premium plan with a live quote.": {
+    "en": "Select a Premium plan with a live quote.",
+    "zh": "请选择有实时报价的 Premium 套餐。",
+    "zh-TW": "請選擇有即時報價的 Premium 方案。",
+    "ru": "Выберите тариф Premium с актуальной котировкой.",
+    "ar": "اختر خطة Premium بسعر مباشر.",
+    "ja": "有効な見積もりのある Premium プランを選択してください。",
+    "fr": "Choisissez une formule Premium avec un prix actualisé.",
+    "es": "Seleccione un plan Premium con cotización actual."
+  },
+  "Enter a valid Telegram username (4–32 characters).": {
+    "en": "Enter a valid Telegram username (4–32 characters).",
+    "zh": "请输入有效的 Telegram 用户名（4–32 个字符）。",
+    "zh-TW": "請輸入有效的 Telegram 使用者名稱（4–32 個字元）。",
+    "ru": "Введите действительное имя пользователя Telegram (4–32 символа).",
+    "ar": "أدخل اسم مستخدم Telegram صالحاً (4–32 حرفاً).",
+    "ja": "有効な Telegram ユーザー名（4～32文字）を入力してください。",
+    "fr": "Saisissez un nom d’utilisateur Telegram valide (4 à 32 caractères).",
+    "es": "Introduzca un nombre de usuario de Telegram válido (4–32 caracteres)."
+  },
+  "Creating your GRAM order…": {
+    "en": "Creating your GRAM order…",
+    "zh": "正在创建 GRAM 订单……",
+    "zh-TW": "正在建立 GRAM 訂單……",
+    "ru": "Создание заказа GRAM…",
+    "ar": "جارٍ إنشاء طلب GRAM…",
+    "ja": "GRAM 注文を作成中…",
+    "fr": "Création de votre commande GRAM…",
+    "es": "Creando su pedido GRAM…"
+  },
+  "Confirm the native GRAM transfer in your wallet…": {
+    "en": "Confirm the native GRAM transfer in your wallet…",
+    "zh": "请在钱包中确认原生 GRAM 转账……",
+    "zh-TW": "請在錢包中確認原生 GRAM 轉帳……",
+    "ru": "Подтвердите перевод нативных GRAM в кошельке…",
+    "ar": "أكد تحويل GRAM الأصلية في محفظتك…",
+    "ja": "ウォレットでネイティブ GRAM の送金を確認してください…",
+    "fr": "Confirmez le transfert natif de GRAM dans votre portefeuille…",
+    "es": "Confirme la transferencia nativa de GRAM en su cartera…"
+  },
+  "Wallet submitted the transfer. Waiting for TON Mainnet confirmation…": {
+    "en": "Wallet submitted the transfer. Waiting for TON Mainnet confirmation…",
+    "zh": "钱包已提交转账，正在等待 TON 主网确认……",
+    "zh-TW": "錢包已提交轉帳，正在等待 TON 主網確認……",
+    "ru": "Кошелёк отправил перевод. Ожидается подтверждение основной сети TON…",
+    "ar": "أرسلت المحفظة التحويل. بانتظار تأكيد شبكة TON الرئيسية…",
+    "ja": "ウォレットから送金済みです。TON メインネットの確認待ち…",
+    "fr": "Transfert soumis par le portefeuille. En attente de confirmation du réseau principal TON…",
+    "es": "Transferencia enviada por la cartera. Esperando confirmación de la red principal TON…"
+  },
+  "Wallet declined the request. The order was retained for verification; do not pay again if funds were sent.": {
+    "en": "Wallet declined the request. The order was retained for verification; do not pay again if funds were sent.",
+    "zh": "钱包已拒绝付款请求，订单暂保留以供核验。如已转账请勿重复付款。",
+    "zh-TW": "錢包已拒絕付款請求，訂單保留供核驗。若已轉帳請勿重複付款。",
+    "ru": "Кошелёк отклонил запрос. Заказ сохранён для проверки; не платите повторно, если средства отправлены.",
+    "ar": "رفضت المحفظة الطلب. احتُفظ بالطلب للتحقق؛ لا تدفع مجدداً إذا أرسلت الأموال.",
+    "ja": "ウォレットが要求を拒否しました。確認のため注文は保持されます。送金済みの場合は再送金しないでください。",
+    "fr": "Le portefeuille a refusé la demande. La commande est conservée pour vérification ; ne payez pas à nouveau si des fonds ont été envoyés.",
+    "es": "La cartera rechazó la solicitud. El pedido se conserva para verificarlo; no vuelva a pagar si envió fondos."
+  },
+  "Existing order found. Continue only if your wallet has not been debited.": {
+    "en": "Existing order found. Continue only if your wallet has not been debited.",
+    "zh": "已找到原付款单。仅在钱包尚未扣款时继续。",
+    "zh-TW": "已找到原付款單。僅在錢包尚未扣款時繼續。",
+    "ru": "Найден существующий заказ. Продолжайте только если средства не списаны.",
+    "ar": "عُثر على طلب قائم. تابع فقط إن لم تُخصم الأموال من محفظتك.",
+    "ja": "既存の注文が見つかりました。ウォレットから引き落とされていない場合のみ続行してください。",
+    "fr": "Commande existante trouvée. Continuez uniquement si votre portefeuille n’a pas été débité.",
+    "es": "Se encontró un pedido existente. Continúe solo si no se ha debitado su cartera."
+  },
+  "An invoice may already exist. Check transaction history. Do not create or pay another order until its status is clear.": {
+    "en": "An invoice may already exist. Check transaction history. Do not create or pay another order until its status is clear.",
+    "zh": "可能已有付款订单，请先查看交易记录。确认状态前不要重复下单或付款。",
+    "zh-TW": "可能已有付款單，請先查看交易記錄。確認狀態前請勿重複下單或付款。",
+    "ru": "Счёт может уже существовать. Проверьте историю транзакций. Не создавайте и не оплачивайте другой заказ, пока статус не выяснен.",
+    "ar": "قد توجد فاتورة بالفعل. راجع سجل المعاملات. لا تنشئ أو تدفع طلباً آخر حتى تتضح حالته.",
+    "ja": "既存の請求書がある可能性があります。取引履歴を確認し、状態が明確になるまで別の注文や支払いを行わないでください。",
+    "fr": "Une facture peut déjà exister. Consultez l’historique des transactions. Ne créez ni ne payez une autre commande avant de connaître son état.",
+    "es": "Puede que ya exista una factura. Consulte el historial. No cree ni pague otro pedido hasta aclarar su estado."
+  },
+  "This invoice cannot be resumed under the current permit. Check history.": {
+    "en": "This invoice cannot be resumed under the current permit. Check history.",
+    "zh": "当前许可不允许恢复此付款单，请查看交易记录。",
+    "zh-TW": "目前許可不允許恢復此付款單，請查看交易記錄。",
+    "ru": "Текущее разрешение не позволяет возобновить этот счёт. Проверьте историю.",
+    "ar": "لا يسمح التصريح الحالي باستئناف هذه الفاتورة. راجع السجل.",
+    "ja": "現在の許可ではこの請求書を再開できません。履歴を確認してください。",
+    "fr": "Cette facture ne peut pas être reprise avec l’autorisation actuelle. Consultez l’historique.",
+    "es": "No se puede reanudar esta factura con el permiso actual. Consulte el historial."
+  },
+  "This payment network is not open yet. Please choose another available method.": {
+    "en": "This payment network is not open yet. Please choose another available method.",
+    "zh": "该付款网络暂未开放，请选择其他已开放的付款方式。",
+    "zh-TW": "此付款網路尚未開放，請選擇其他可用付款方式。",
+    "ru": "Эта платёжная сеть ещё недоступна. Выберите другой доступный способ.",
+    "ar": "شبكة الدفع هذه غير متاحة بعد. اختر طريقة أخرى متاحة.",
+    "ja": "この決済ネットワークはまだ利用できません。別の利用可能な方法を選択してください。",
+    "fr": "Ce réseau de paiement n’est pas encore ouvert. Choisissez un autre moyen disponible.",
+    "es": "Esta red de pago aún no está habilitada. Elija otro método disponible."
+  },
+  "This payment network is currently unavailable.": {
+    "en": "This payment network is currently unavailable.",
+    "zh": "该付款网络暂不可用。",
+    "zh-TW": "此付款網路暫不可用。",
+    "ru": "Эта платёжная сеть сейчас недоступна.",
+    "ar": "شبكة الدفع هذه غير متاحة حالياً.",
+    "ja": "この決済ネットワークは現在利用できません。",
+    "fr": "Ce réseau de paiement est actuellement indisponible.",
+    "es": "Esta red de pago no está disponible actualmente."
+  },
+  "Wallet payment preparation unavailable. Keep this invoice; do not pay twice.": {
+    "en": "Wallet payment preparation unavailable. Keep this invoice; do not pay twice.",
+    "zh": "钱包付款准备暂不可用，请保留此订单，勿重复付款。",
+    "zh-TW": "錢包付款準備暫不可用，請保留此付款單，勿重複付款。",
+    "ru": "Подготовка оплаты кошельком недоступна. Сохраните счёт; не платите дважды.",
+    "ar": "إعداد الدفع بالمحفظة غير متاح. احتفظ بالفاتورة ولا تدفع مرتين.",
+    "ja": "ウォレット支払いの準備ができません。この請求書を保持し、二重払いしないでください。",
+    "fr": "Préparation du paiement indisponible. Conservez cette facture ; ne payez pas deux fois.",
+    "es": "No se puede preparar el pago. Conserve la factura; no pague dos veces."
+  },
+  "Invoice ready. Click Pay in wallet to open your connected wallet.": {
+    "en": "Invoice ready. Click Pay in wallet to open your connected wallet.",
+    "zh": "付款单已准备好，请点击在钱包中付款，打开已连接的钱包。",
+    "zh-TW": "付款單已準備好，請點擊在錢包中付款，開啟已連接的錢包。",
+    "ru": "Счёт готов. Нажмите «Оплатить в кошельке», чтобы открыть подключённый кошелёк.",
+    "ar": "الفاتورة جاهزة. اضغط الدفع في المحفظة لفتح محفظتك المتصلة.",
+    "ja": "請求書の準備が完了しました。「ウォレットで支払う」で接続済みウォレットを開いてください。",
+    "fr": "Facture prête. Cliquez sur Payer dans le portefeuille pour ouvrir votre portefeuille connecté.",
+    "es": "Factura lista. Pulse Pagar en cartera para abrir su cartera conectada."
+  },
+  "Unable to create invoice": {
+    "en": "Unable to create invoice",
+    "zh": "无法创建付款订单",
+    "zh-TW": "無法建立付款單",
+    "ru": "Не удалось создать счёт",
+    "ar": "تعذر إنشاء الفاتورة",
+    "ja": "請求書を作成できません",
+    "fr": "Impossible de créer la facture",
+    "es": "No se pudo crear la factura"
+  },
+  "Invoice created. Wallet payment was not confirmed: ": {
+    "en": "Invoice created. Wallet payment was not confirmed: ",
+    "zh": "订单已创建，钱包付款尚未确认：",
+    "zh-TW": "訂單已建立，錢包付款尚未確認：",
+    "ru": "Счёт создан. Оплата кошельком не подтверждена: ",
+    "ar": "تم إنشاء الفاتورة. لم يُؤكد الدفع بالمحفظة: ",
+    "ja": "請求書作成済み。ウォレット支払い未確認：",
+    "fr": "Facture créée. Paiement par portefeuille non confirmé : ",
+    "es": "Factura creada. Pago con cartera sin confirmar: "
+  },
+  "Previous wallet request may have been submitted. Check your wallet and history; do not pay again.": {
+    "en": "Previous wallet request may have been submitted. Check your wallet and history; do not pay again.",
+    "zh": "之前的钱包请求可能已经提交，请检查钱包及历史记录，不要重复付款。",
+    "zh-TW": "先前的錢包請求可能已提交，請檢查錢包及歷史記錄，勿重複付款。",
+    "ru": "Предыдущий запрос мог быть отправлен. Проверьте кошелёк и историю; не платите повторно.",
+    "ar": "ربما أُرسل طلب المحفظة السابق. تحقق من المحفظة والسجل ولا تدفع مجدداً.",
+    "ja": "以前のウォレット要求が送信された可能性があります。ウォレットと履歴を確認し、再送金しないでください。",
+    "fr": "La demande précédente a pu être envoyée. Vérifiez le portefeuille et l’historique ; ne payez pas à nouveau.",
+    "es": "La solicitud anterior pudo haberse enviado. Revise la cartera y el historial; no vuelva a pagar."
+  },
+  "Wallet rejected payment. Continue the same order to check it again.": {
+    "en": "Wallet rejected payment. Continue the same order to check it again.",
+    "zh": "钱包已拒绝付款。请继续原订单，重新核对后再付款。",
+    "zh-TW": "錢包已拒絕付款。請繼續原訂單，重新核對後再付款。",
+    "ru": "Кошелёк отклонил оплату. Возобновите тот же заказ, чтобы проверить его снова.",
+    "ar": "رفضت المحفظة الدفع. تابع الطلب نفسه لإعادة التحقق منه.",
+    "ja": "ウォレットが支払いを拒否しました。同じ注文を再開して確認してください。",
+    "fr": "Le portefeuille a refusé le paiement. Reprenez la même commande pour la vérifier à nouveau.",
+    "es": "La cartera rechazó el pago. Continúe el mismo pedido para comprobarlo otra vez."
+  },
+  "Wallet payment not confirmed: ": {
+    "en": "Wallet payment not confirmed: ",
+    "zh": "钱包付款尚未确认：",
+    "zh-TW": "錢包付款尚未確認：",
+    "ru": "Оплата кошельком не подтверждена: ",
+    "ar": "الدفع بالمحفظة غير مؤكد: ",
+    "ja": "ウォレット支払い未確認：",
+    "fr": "Paiement par portefeuille non confirmé : ",
+    "es": "Pago con cartera sin confirmar: "
+  },
+  ". Check your wallet before any further payment.": {
+    "en": ". Check your wallet before any further payment.",
+    "zh": "。请先检查钱包，勿重复付款。",
+    "zh-TW": "。請先檢查錢包，勿重複付款。",
+    "ru": ". Проверьте кошелёк перед любой дальнейшей оплатой.",
+    "ar": ". تحقق من محفظتك قبل أي دفع آخر.",
+    "ja": "。追加の支払い前にウォレットを確認してください。",
+    "fr": ". Vérifiez votre portefeuille avant tout autre paiement.",
+    "es": ". Revise su cartera antes de realizar otro pago."
+  },
+  "Payment not confirmed. Check your transaction reference or contact support.": {
+    "en": "Payment not confirmed. Check your transaction reference or contact support.",
+    "zh": "付款尚未确认，请检查交易凭证或联系客服。",
+    "zh-TW": "付款尚未確認，請檢查交易憑證或聯絡客服。",
+    "ru": "Платёж не подтверждён. Проверьте идентификатор транзакции или обратитесь в поддержку.",
+    "ar": "الدفع غير مؤكد. تحقق من مرجع المعاملة أو اتصل بالدعم.",
+    "ja": "支払い未確認です。取引参照情報を確認するかサポートにお問い合わせください。",
+    "fr": "Paiement non confirmé. Vérifiez la référence de transaction ou contactez le support.",
+    "es": "Pago sin confirmar. Revise la referencia de transacción o contacte con soporte."
+  },
+  "Use your crypto wallet to buy a Telegram Premium subscription for yourself or your friends and colleagues.": {
+    "en": "Use your crypto wallet to buy a Telegram Premium subscription for yourself or your friends and colleagues.",
+    "zh": "使用加密货币钱包为自己或亲友同事购买 Telegram Premium 会员。",
+    "zh-TW": "使用加密貨幣錢包為自己或親友同事購買 Telegram Premium 會員。",
+    "ru": "Купите подписку Telegram Premium для себя, друзей или коллег с помощью криптокошелька.",
+    "ar": "استخدم محفظتك الرقمية لشراء اشتراك Telegram Premium لك أو لأصدقائك وزملائك.",
+    "ja": "暗号資産ウォレットで、自分や友人、同僚のために Telegram Premium を購入できます。",
+    "fr": "Achetez un abonnement Telegram Premium pour vous, vos amis ou collègues avec votre portefeuille crypto.",
+    "es": "Compre una suscripción de Telegram Premium para usted, sus amigos o compañeros con su cartera de criptomonedas."
+  },
+  "Preparing profile lookup…": {
+    "en": "Preparing profile lookup…",
+    "zh": "准备查询资料……",
+    "zh-TW": "準備查詢資料……",
+    "ru": "Подготовка поиска профиля…",
+    "ar": "جارٍ إعداد البحث عن الملف الشخصي…",
+    "ja": "プロフィール検索の準備中…",
+    "fr": "Préparation de la recherche de profil…",
+    "es": "Preparando búsqueda de perfil…"
+  },
+  "Looking up Telegram profile…": {
+    "en": "Looking up Telegram profile…",
+    "zh": "正在查询 Telegram 资料……",
+    "zh-TW": "正在查詢 Telegram 資料……",
+    "ru": "Поиск профиля Telegram…",
+    "ar": "جارٍ البحث عن ملف Telegram…",
+    "ja": "Telegram プロフィールを検索中…",
+    "fr": "Recherche du profil Telegram…",
+    "es": "Buscando perfil de Telegram…"
+  },
+  "View Telegram profile": {
+    "en": "View Telegram profile",
+    "zh": "查看 Telegram 资料",
+    "zh-TW": "查看 Telegram 資料",
+    "ru": "Посмотреть профиль Telegram",
+    "ar": "عرض ملف Telegram",
+    "ja": "Telegram プロフィールを表示",
+    "fr": "Voir le profil Telegram",
+    "es": "Ver perfil de Telegram"
+  },
+  "Live GRAM quote unavailable; stablecoin prices are unchanged.": {
+    "en": "Live GRAM quote unavailable; stablecoin prices are unchanged.",
+    "zh": "实时 GRAM 报价暂不可用，稳定币价格不受影响。",
+    "zh-TW": "即時 GRAM 報價暫不可用，穩定幣價格不受影響。",
+    "ru": "Актуальная котировка GRAM недоступна; цены в стейблкоинах не изменились.",
+    "ar": "سعر GRAM المباشر غير متاح؛ أسعار العملات المستقرة لم تتغير.",
+    "ja": "GRAM のリアルタイム見積もりは利用できません。ステーブルコインの価格は変わりません。",
+    "fr": "Cours GRAM indisponible ; les prix en stablecoins restent inchangés.",
+    "es": "Cotización actual de GRAM no disponible; los precios en monedas estables no cambian."
+  },
+  "Loading plans…": {
+    "en": "Loading plans…",
+    "zh": "正在加载套餐……",
+    "zh-TW": "正在載入方案……",
+    "ru": "Загрузка тарифов…",
+    "ar": "جارٍ تحميل الخطط…",
+    "ja": "プランを読み込み中…",
+    "fr": "Chargement des formules…",
+    "es": "Cargando planes…"
+  },
+  "Choose a payment currency and network before continuing.": {
+    "en": "Choose a payment currency and network before continuing.",
+    "zh": "请先选择付款币种及网络。",
+    "zh-TW": "請先選擇付款幣種及網路。",
+    "ru": "Выберите валюту и сеть оплаты перед продолжением.",
+    "ar": "اختر عملة الدفع والشبكة قبل المتابعة.",
+    "ja": "続行する前に支払い通貨とネットワークを選択してください。",
+    "fr": "Choisissez une devise et un réseau de paiement avant de continuer.",
+    "es": "Elija la moneda y la red de pago antes de continuar."
+  },
+  "Availability and exact amount are confirmed by the server before payment.": {
+    "en": "Availability and exact amount are confirmed by the server before payment.",
+    "zh": "付款前由服务器确认网络可用性及准确付款金额。",
+    "zh-TW": "付款前由伺服器確認網路可用性及準確金額。",
+    "ru": "Доступность и точную сумму сервер подтверждает до оплаты.",
+    "ar": "يتحقق الخادم من التوفر والمبلغ الدقيق قبل الدفع.",
+    "ja": "支払い前にサーバーが利用可否と正確な金額を確認します。",
+    "fr": "Le serveur confirme la disponibilité et le montant exact avant le paiement.",
+    "es": "El servidor confirma la disponibilidad y el importe exacto antes del pago."
+  },
+  "Reconnect failed; please try again.": {
+    "en": "Reconnect failed; please try again.",
+    "zh": "重新连接失败，请重试。",
+    "zh-TW": "重新連接失敗，請重試。",
+    "ru": "Не удалось переподключиться; повторите попытку.",
+    "ar": "فشلت إعادة الاتصال؛ حاول مجدداً.",
+    "ja": "再接続に失敗しました。再試行してください。",
+    "fr": "Échec de reconnexion ; réessayez.",
+    "es": "Error al reconectar; inténtelo de nuevo."
+  },
+  "If your wallet was debited, do not pay again. A new order notification is not a payment confirmation.": {
+    "en": "If your wallet was debited, do not pay again. A new order notification is not a payment confirmation.",
+    "zh": "如果钱包已扣款，请勿重复付款。新订单通知不代表已到账。",
+    "zh-TW": "若錢包已扣款，請勿重複付款。新訂單通知不代表已到帳。",
+    "ru": "Если средства списаны, не платите повторно. Уведомление о новом заказе не подтверждает оплату.",
+    "ar": "إذا خُصم المبلغ من محفظتك فلا تدفع مجدداً. إشعار الطلب الجديد ليس تأكيداً للدفع.",
+    "ja": "引き落とし済みの場合は再送金しないでください。新規注文の通知は支払い確認ではありません。",
+    "fr": "Si votre portefeuille a été débité, ne payez pas à nouveau. Une notification de commande ne confirme pas le paiement.",
+    "es": "Si se debitó su cartera, no vuelva a pagar. Un aviso de pedido nuevo no confirma el pago."
+  },
+  "Leave this payment screen? The existing order remains in history. Do not pay again if funds were sent.": {
+    "en": "Leave this payment screen? The existing order remains in history. Do not pay again if funds were sent.",
+    "zh": "离开此付款页面？原订单仍保留在历史记录。如果已经转账，请勿重复付款。",
+    "zh-TW": "離開此付款頁面？原訂單仍保留在歷史記錄。若已轉帳，請勿重複付款。",
+    "ru": "Покинуть экран оплаты? Заказ останется в истории. Не платите повторно, если средства отправлены.",
+    "ar": "هل تغادر شاشة الدفع؟ يبقى الطلب في السجل. لا تدفع مجدداً إذا أرسلت الأموال.",
+    "ja": "この支払い画面を離れますか？注文は履歴に残ります。送金済みの場合は再送金しないでください。",
+    "fr": "Quitter cet écran de paiement ? La commande reste dans l’historique. Ne payez pas à nouveau si des fonds ont été envoyés.",
+    "es": "¿Salir de esta pantalla de pago? El pedido queda en el historial. No vuelva a pagar si envió fondos."
+  },
+  "Return to payment selection": {
+    "en": "Return to payment selection",
+    "zh": "返回选择付款方式",
+    "zh-TW": "返回選擇付款方式",
+    "ru": "Вернуться к выбору способа оплаты",
+    "ar": "العودة لاختيار طريقة الدفع",
+    "ja": "支払い方法の選択に戻る",
+    "fr": "Revenir au choix du paiement",
+    "es": "Volver a seleccionar el método de pago"
+  },
+  "Do you want to buy a Telegram Premium subscription for": {
+    "en": "Do you want to buy a Telegram Premium subscription for",
+    "zh": "是否购买 Telegram Premium 会员赠送给",
+    "zh-TW": "是否購買 Telegram Premium 會員贈送給",
+    "ru": "Хотите купить подписку Telegram Premium для",
+    "ar": "هل تريد شراء اشتراك Telegram Premium لـ",
+    "ja": "Telegram Premium の贈り先：",
+    "fr": "Voulez-vous acheter un abonnement Telegram Premium pour",
+    "es": "¿Desea comprar una suscripción de Telegram Premium para"
+  },
+  "?": {
+    "en": "?",
+    "zh": "？",
+    "zh-TW": "？",
+    "ru": "?",
+    "ar": "؟",
+    "ja": "？",
+    "fr": " ?",
+    "es": "?"
+  },
+  "The recipient will receive a gift like this:": {
+    "en": "The recipient will receive a gift like this:",
+    "zh": "接收人将收到如下会员礼物：",
+    "zh-TW": "接收者將收到如下會員禮物：",
+    "ru": "Получатель получит подарок такого вида:",
+    "ar": "سيتلقى المستلم هدية بهذا الشكل:",
+    "ja": "受取人には次のようなギフトが届きます：",
+    "fr": "Le destinataire recevra un cadeau comme celui-ci :",
+    "es": "El destinatario recibirá un regalo como este:"
+  },
+  "Telegram Premium Gift": {
+    "en": "Telegram Premium Gift",
+    "zh": "Telegram Premium 礼物",
+    "zh-TW": "Telegram Premium 禮物",
+    "ru": "Подарок Telegram Premium",
+    "ar": "هدية Telegram Premium",
+    "ja": "Telegram Premium ギフト",
+    "fr": "Cadeau Telegram Premium",
+    "es": "Regalo de Telegram Premium"
+  },
+  "Subscription gift": {
+    "en": "Subscription gift",
+    "zh": "会员订阅礼物",
+    "zh-TW": "會員訂閱禮物",
+    "ru": "Подарочная подписка",
+    "ar": "هدية اشتراك",
+    "ja": "サブスクリプションギフト",
+    "fr": "Abonnement cadeau",
+    "es": "Suscripción de regalo"
+  },
+  "Exact invoice amount in wallet; 0.1 TON attached for gas (unused gas may return).": {
+    "en": "Exact invoice amount in wallet; 0.1 TON attached for gas (unused gas may return).",
+    "zh": "钱包显示准确账单金额；附带 0.1 TON 用于链上费用（剩余费用可能退回）。",
+    "zh-TW": "錢包顯示準確帳單金額；附帶 0.1 TON 用於鏈上費用（剩餘費用可能退回）。",
+    "ru": "Точная сумма счёта в кошельке; 0.1 TON добавляется на газ (неиспользованный остаток может вернуться).",
+    "ar": "مبلغ الفاتورة الدقيق في المحفظة؛ تُرفق 0.1 TON للرسوم (قد يُعاد الجزء غير المستخدم).",
+    "ja": "ウォレットに正確な請求額を表示します。ガス代として 0.1 TON を付加（未使用分は返却される場合があります）。",
+    "fr": "Montant exact dans le portefeuille ; 0.1 TON ajouté pour le gas (le reste non utilisé peut être restitué).",
+    "es": "Importe exacto en cartera; se adjuntan 0.1 TON para gas (el sobrante puede devolverse)."
+  },
+  "Resume existing invoice only if you have not paid.": {
+    "en": "Resume existing invoice only if you have not paid.",
+    "zh": "仅在尚未付款时继续原订单。",
+    "zh-TW": "僅在尚未付款時繼續原付款單。",
+    "ru": "Возобновляйте счёт только если он не оплачен.",
+    "ar": "استأنف الفاتورة القائمة فقط إذا لم تدفع.",
+    "ja": "未払いの場合のみ既存の請求書を再開してください。",
+    "fr": "Reprenez la facture uniquement si vous n’avez pas payé.",
+    "es": "Reanude la factura solo si no ha pagado."
+  },
+  "Confirm this invoice has not been paid. Never send a second payment.": {
+    "en": "Confirm this invoice has not been paid. Never send a second payment.",
+    "zh": "请确认原订单尚未付款，切勿重复转账。",
+    "zh-TW": "請確認原付款單尚未付款，切勿重複轉帳。",
+    "ru": "Подтвердите, что счёт не оплачен. Никогда не отправляйте второй платёж.",
+    "ar": "أكد أن الفاتورة لم تُدفع. لا ترسل دفعة ثانية أبداً.",
+    "ja": "この請求書が未払いであることを確認してください。二重送金は絶対にしないでください。",
+    "fr": "Confirmez que cette facture n’a pas été payée. N’envoyez jamais un deuxième paiement.",
+    "es": "Confirme que esta factura no se ha pagado. Nunca envíe un segundo pago."
+  },
+  "Buy Gift for": {
+    "en": "Buy Gift for",
+    "zh": "购买礼物给",
+    "zh-TW": "購買禮物給",
+    "ru": "Купить подарок для",
+    "ar": "شراء هدية لـ",
+    "ja": "ギフトの贈り先：",
+    "fr": "Acheter un cadeau pour",
+    "es": "Comprar regalo para"
+  },
+  "View pending payment": {
+    "en": "View pending payment",
+    "zh": "查看待付款订单",
+    "zh-TW": "查看待付款訂單",
+    "ru": "Посмотреть ожидающий платёж",
+    "ar": "عرض الدفع المعلق",
+    "ja": "支払い待ち注文を表示",
+    "fr": "Voir le paiement en attente",
+    "es": "Ver pago pendiente"
+  },
+  "Controlled acceptance order — real payment": {
+    "en": "Controlled acceptance order — real payment",
+    "zh": "受控验收订单 — 真实付款",
+    "zh-TW": "受控驗收訂單 — 真實付款",
+    "ru": "Контролируемый тестовый заказ — реальный платёж",
+    "ar": "طلب اختبار خاضع للرقابة — دفع حقيقي",
+    "ja": "管理された検証注文 — 実際の支払い",
+    "fr": "Commande de validation contrôlée — paiement réel",
+    "es": "Pedido de validación controlada — pago real"
+  },
+  "Token contract (not the payment address)": {
+    "en": "Token contract (not the payment address)",
+    "zh": "代币合约（不是收款地址）",
+    "zh-TW": "代幣合約（不是收款地址）",
+    "ru": "Контракт токена (не адрес оплаты)",
+    "ar": "عقد الرمز (ليس عنوان الدفع)",
+    "ja": "トークンコントラクト（支払い先アドレスではありません）",
+    "fr": "Contrat du jeton (pas l’adresse de paiement)",
+    "es": "Contrato del token (no es la dirección de pago)"
+  },
+  "Payment not detected? Submit transaction reference": {
+    "en": "Payment not detected? Submit transaction reference",
+    "zh": "付款未识别？提交交易凭证",
+    "zh-TW": "付款未識別？提交交易憑證",
+    "ru": "Платёж не обнаружен? Отправьте идентификатор транзакции",
+    "ar": "لم يُكتشف الدفع؟ أرسل مرجع المعاملة",
+    "ja": "支払いが検出されませんか？取引参照情報を送信",
+    "fr": "Paiement non détecté ? Envoyez la référence de transaction",
+    "es": "¿Pago no detectado? Envíe la referencia de transacción"
+  },
+  "Receiving jetton-wallet transaction hash (hex)": {
+    "en": "Receiving jetton-wallet transaction hash (hex)",
+    "zh": "收款 Jetton 钱包交易哈希（十六进制）",
+    "zh-TW": "收款 Jetton 錢包交易雜湊（十六進位）",
+    "ru": "Хеш транзакции принимающего jetton-кошелька (hex)",
+    "ar": "تجزئة معاملة محفظة jetton المستلمة (سداسي عشري)",
+    "ja": "受取側 jetton ウォレットの取引ハッシュ（16進数）",
+    "fr": "Hash de transaction du portefeuille jetton destinataire (hex)",
+    "es": "Hash de transacción de la cartera jetton receptora (hexadecimal)"
+  },
+  "Invoice ID": {
+    "en": "Invoice ID",
+    "zh": "付款单号",
+    "zh-TW": "付款單號",
+    "ru": "ID счёта",
+    "ar": "معرّف الفاتورة",
+    "ja": "請求書 ID",
+    "fr": "ID de facture",
+    "es": "ID de factura"
+  },
+  "Safe confirmation accepted. Final chain confirmation is still being monitored.": {
+    "en": "Safe confirmation accepted. Final chain confirmation is still being monitored.",
+    "zh": "已通过快速安全确认，后台仍在追踪链上最终确认。",
+    "zh-TW": "已通過安全確認，仍在追蹤鏈上最終確認。",
+    "ru": "Безопасное подтверждение принято. Окончательное подтверждение в блокчейне ещё отслеживается.",
+    "ar": "تم قبول التأكيد الآمن. لا تزال مراقبة التأكيد النهائي على السلسلة جارية.",
+    "ja": "安全確認が受理されました。チェーンの最終確認は引き続き監視中です。",
+    "fr": "Confirmation sécurisée acceptée. La confirmation finale sur la blockchain reste surveillée.",
+    "es": "Confirmación segura aceptada. Se sigue supervisando la confirmación final en cadena."
+  },
+  "Your payment has been confirmed. Your discounted Telegram Premium order is being processed and is expected to be fulfilled within 1–100 minutes. Processing may take longer during peak periods or service delays.": {
+    "en": "Your payment has been confirmed. Your discounted Telegram Premium order is being processed and is expected to be fulfilled within 1–100 minutes. Processing may take longer during peak periods or service delays.",
+    "zh": "您的付款已确认，特惠 Telegram Premium 订单正在处理中。预计将在1–100分钟内完成开通。如遇订单高峰或服务延迟，处理时间可能有所延长。",
+    "zh-TW": "您的付款已確認，優惠 Telegram Premium 訂單正在處理中。預計在1–100分鐘內完成開通。尖峰或服務延遲時可能需要更久。",
+    "ru": "Ваш платёж подтверждён. Заказ Telegram Premium со скидкой обрабатывается; ожидаемый срок — 1–100 минут. В часы пик или при задержках сервиса обработка может занять больше времени.",
+    "ar": "تم تأكيد الدفع. جارٍ معالجة طلب Telegram Premium المخفّض، ويُتوقع تنفيذه خلال 1–100 دقيقة. قد تطول المدة في أوقات الذروة أو عند تأخر الخدمة.",
+    "ja": "支払いが確認されました。割引 Telegram Premium 注文を処理中です。1～100分以内に完了する見込みです。混雑やサービス遅延時はさらに時間がかかる場合があります。",
+    "fr": "Votre paiement est confirmé. Votre commande Telegram Premium à tarif réduit est en cours et devrait être exécutée sous 1 à 100 minutes. Le délai peut s’allonger en période d’affluence ou de retard du service.",
+    "es": "Su pago está confirmado. Su pedido de Telegram Premium con descuento se está procesando y se prevé completarlo en 1–100 minutos. Puede tardar más en horas punta o si hay retrasos del servicio."
+  },
+  "Continue existing USDT-TON order": {
+    "en": "Continue existing USDT-TON order",
+    "zh": "继续已有 USDT-TON 订单",
+    "zh-TW": "繼續已有 USDT-TON 訂單",
+    "ru": "Продолжить существующий заказ USDT-TON",
+    "ar": "متابعة طلب USDT-TON القائم",
+    "ja": "既存の USDT-TON 注文を再開",
+    "fr": "Reprendre la commande USDT-TON existante",
+    "es": "Continuar pedido USDT-TON existente"
+  },
+  "Reason for refund (before delivery)": {
+    "en": "Reason for refund (before delivery)",
+    "zh": "请输入退款原因（仅限交付前）",
+    "zh-TW": "請輸入退款原因（僅限交付前）",
+    "ru": "Причина возврата (до доставки)",
+    "ar": "سبب الاسترداد (قبل التسليم)",
+    "ja": "返金理由（提供前のみ）",
+    "fr": "Motif du remboursement (avant livraison)",
+    "es": "Motivo del reembolso (antes de la entrega)"
+  },
+  "Refund request unavailable": {
+    "en": "Refund request unavailable",
+    "zh": "退款申请未成功",
+    "zh-TW": "退款申請未成功",
+    "ru": "Запрос на возврат недоступен",
+    "ar": "طلب الاسترداد غير متاح",
+    "ja": "返金申請を利用できません",
+    "fr": "Demande de remboursement indisponible",
+    "es": "Solicitud de reembolso no disponible"
+  },
+  "Refund requested. Please wait for administrator review.": {
+    "en": "Refund requested. Please wait for administrator review.",
+    "zh": "已申请退款，请等待管理员审核。",
+    "zh-TW": "已申請退款，請等待管理員審核。",
+    "ru": "Возврат запрошен. Дождитесь проверки администратором.",
+    "ar": "تم طلب الاسترداد. انتظر مراجعة المسؤول.",
+    "ja": "返金を申請しました。管理者の審査をお待ちください。",
+    "fr": "Remboursement demandé. Attendez l’examen par l’administrateur.",
+    "es": "Reembolso solicitado. Espere la revisión del administrador."
+  },
+  "Actual transaction hash": {
+    "en": "Actual transaction hash",
+    "zh": "实际付款交易哈希",
+    "zh-TW": "實際付款交易雜湊",
+    "ru": "Хеш фактической транзакции",
+    "ar": "تجزئة المعاملة الفعلية",
+    "ja": "実際の取引ハッシュ",
+    "fr": "Hash de la transaction réelle",
+    "es": "Hash de la transacción real"
+  },
+  "Actual amount transferred (up to 6 decimals)": {
+    "en": "Actual amount transferred (up to 6 decimals)",
+    "zh": "实际转账金额（最多6位小数）",
+    "zh-TW": "實際轉帳金額（最多6位小數）",
+    "ru": "Фактическая сумма перевода (до 6 знаков после запятой)",
+    "ar": "المبلغ المحول فعلياً (حتى 6 منازل عشرية)",
+    "ja": "実際の送金額（小数点以下6桁まで）",
+    "fr": "Montant réellement transféré (jusqu’à 6 décimales)",
+    "es": "Importe realmente transferido (hasta 6 decimales)"
+  },
+  "Report unavailable": {
+    "en": "Report unavailable",
+    "zh": "提交核查失败",
+    "zh-TW": "提交核查失敗",
+    "ru": "Отправка отчёта недоступна",
+    "ar": "الإبلاغ غير متاح",
+    "ja": "報告を送信できません",
+    "fr": "Signalement indisponible",
+    "es": "Informe no disponible"
+  },
+  "Report submitted for review; this is not a payment confirmation.": {
+    "en": "Report submitted for review; this is not a payment confirmation.",
+    "zh": "已提交人工核查，尚不代表付款确认。",
+    "zh-TW": "已提交人工核查，尚不代表付款確認。",
+    "ru": "Отчёт отправлен на проверку; это не подтверждение оплаты.",
+    "ar": "تم إرسال البلاغ للمراجعة؛ ليس هذا تأكيداً للدفع.",
+    "ja": "審査に提出しました。支払いが確認されたわけではありません。",
+    "fr": "Signalement envoyé pour examen ; ce n’est pas une confirmation de paiement.",
+    "es": "Informe enviado para revisión; no confirma el pago."
+  },
+  "Cancel this unpaid checkout? Only cancel if you did not send funds.": {
+    "en": "Cancel this unpaid checkout? Only cancel if you did not send funds.",
+    "zh": "取消这笔未付款订单？请仅在没有实际转账时取消。",
+    "zh-TW": "取消這筆未付款訂單？僅在未實際轉帳時取消。",
+    "ru": "Отменить неоплаченный заказ? Отменяйте только если средства не отправлены.",
+    "ar": "هل تلغي الطلب غير المدفوع؟ ألغِ فقط إذا لم ترسل أموالاً.",
+    "ja": "未払い注文をキャンセルしますか？送金していない場合のみキャンセルしてください。",
+    "fr": "Annuler cette commande impayée ? Annulez seulement si vous n’avez pas envoyé de fonds.",
+    "es": "¿Cancelar este pedido impagado? Cancele solo si no envió fondos."
+  },
+  "Cancellation unavailable. Please refresh.": {
+    "en": "Cancellation unavailable. Please refresh.",
+    "zh": "取消失败，请刷新记录。",
+    "zh-TW": "取消失敗，請重新整理記錄。",
+    "ru": "Отмена недоступна. Обновите страницу.",
+    "ar": "الإلغاء غير متاح. حدّث الصفحة.",
+    "ja": "キャンセルできません。更新してください。",
+    "fr": "Annulation indisponible. Actualisez.",
+    "es": "Cancelación no disponible. Actualice."
+  },
+  "Unpaid checkout archived.": {
+    "en": "Unpaid checkout archived.",
+    "zh": "未付款订单已归档。",
+    "zh-TW": "未付款訂單已封存。",
+    "ru": "Неоплаченный заказ архивирован.",
+    "ar": "تمت أرشفة الطلب غير المدفوع.",
+    "ja": "未払い注文をアーカイブしました。",
+    "fr": "Commande impayée archivée.",
+    "es": "Pedido impagado archivado."
+  },
+  "Connect your wallet to view transaction history": {
+    "en": "Connect your wallet to view transaction history",
+    "zh": "连接钱包后查看交易记录",
+    "zh-TW": "連接錢包後查看交易記錄",
+    "ru": "Подключите кошелёк для просмотра истории",
+    "ar": "اربط محفظتك لعرض سجل المعاملات",
+    "ja": "ウォレットを接続して取引履歴を表示",
+    "fr": "Connectez votre portefeuille pour voir l’historique",
+    "es": "Conecte su cartera para ver el historial"
+  },
+  "Connect the TON wallet you use on this marketplace to continue.": {
+    "en": "Connect the TON wallet you use on this marketplace to continue.",
+    "zh": "请连接你在本商城使用的 TON 钱包后继续查看。",
+    "zh-TW": "請連接你在本商城使用的 TON 錢包後繼續查看。",
+    "ru": "Подключите кошелёк TON, который используете на этой площадке.",
+    "ar": "اربط محفظة TON التي تستخدمها في هذه المنصة للمتابعة.",
+    "ja": "このマーケットで使用する TON ウォレットを接続して続行してください。",
+    "fr": "Connectez le portefeuille TON que vous utilisez sur cette plateforme.",
+    "es": "Conecte la cartera TON que utiliza en esta plataforma para continuar."
+  },
+  "Back to Premium": {
+    "en": "Back to Premium",
+    "zh": "返回 Premium 会员购买",
+    "zh-TW": "返回 Premium 會員購買",
+    "ru": "Вернуться к Premium",
+    "ar": "العودة إلى Premium",
+    "ja": "Premium に戻る",
+    "fr": "Retour à Premium",
+    "es": "Volver a Premium"
+  },
+  "Your Telegram Premium orders and payment status.": {
+    "en": "Your Telegram Premium orders and payment status.",
+    "zh": "查看你的 Telegram Premium 订单及付款状态。",
+    "zh-TW": "查看你的 Telegram Premium 訂單及付款狀態。",
+    "ru": "Ваши заказы Telegram Premium и статус оплаты.",
+    "ar": "طلبات Telegram Premium الخاصة بك وحالة الدفع.",
+    "ja": "Telegram Premium の注文と支払い状況を確認できます。",
+    "fr": "Vos commandes Telegram Premium et leur état de paiement.",
+    "es": "Sus pedidos de Telegram Premium y estado de pago."
+  },
+  "Loading transaction history…": {
+    "en": "Loading transaction history…",
+    "zh": "正在读取交易记录…",
+    "zh-TW": "正在讀取交易記錄…",
+    "ru": "Загрузка истории транзакций…",
+    "ar": "جارٍ تحميل سجل المعاملات…",
+    "ja": "取引履歴を読み込み中…",
+    "fr": "Chargement de l’historique des transactions…",
+    "es": "Cargando historial de transacciones…"
+  },
+  "No transactions yet": {
+    "en": "No transactions yet",
+    "zh": "暂无交易记录",
+    "zh-TW": "暫無交易記錄",
+    "ru": "Транзакций пока нет",
+    "ar": "لا توجد معاملات بعد",
+    "ja": "取引はまだありません",
+    "fr": "Aucune transaction pour le moment",
+    "es": "Aún no hay transacciones"
+  },
+  "Your Premium orders will appear here after you create an order.": {
+    "en": "Your Premium orders will appear here after you create an order.",
+    "zh": "创建 Premium 订单后，记录会显示在这里。",
+    "zh-TW": "建立 Premium 訂單後，記錄會顯示於此。",
+    "ru": "Заказы Premium появятся здесь после создания.",
+    "ar": "ستظهر طلبات Premium هنا بعد إنشائها.",
+    "ja": "Premium 注文を作成すると、ここに表示されます。",
+    "fr": "Vos commandes Premium apparaîtront ici après leur création.",
+    "es": "Sus pedidos Premium aparecerán aquí al crearlos."
+  },
+  "Payment confirmed by administrator": {
+    "en": "Payment confirmed by administrator",
+    "zh": "管理员已确认收款",
+    "zh-TW": "管理員已確認收款",
+    "ru": "Оплата подтверждена администратором",
+    "ar": "أكد المسؤول الدفع",
+    "ja": "管理者が支払いを確認済み",
+    "fr": "Paiement confirmé par l’administrateur",
+    "es": "Pago confirmado por el administrador"
+  },
+  "On-chain payment detected; awaiting administrator confirmation": {
+    "en": "On-chain payment detected; awaiting administrator confirmation",
+    "zh": "已检测到链上付款，等待管理员确认",
+    "zh-TW": "已偵測到鏈上付款，等待管理員確認",
+    "ru": "Платёж обнаружен в блокчейне; ожидается подтверждение администратора",
+    "ar": "تم اكتشاف الدفع على السلسلة؛ بانتظار تأكيد المسؤول",
+    "ja": "オンチェーン支払い検出済み・管理者確認待ち",
+    "fr": "Paiement détecté sur la blockchain ; confirmation de l’administrateur en attente",
+    "es": "Pago detectado en cadena; pendiente de confirmación del administrador"
+  },
+  "Automatically checking payment…": {
+    "en": "Automatically checking payment…",
+    "zh": "正在自动核实链上付款……",
+    "zh-TW": "正在自動核實鏈上付款……",
+    "ru": "Автоматическая проверка оплаты…",
+    "ar": "جارٍ التحقق التلقائي من الدفع…",
+    "ja": "支払いを自動確認中…",
+    "fr": "Vérification automatique du paiement…",
+    "es": "Verificando el pago automáticamente…"
+  },
+  "Waiting for automatic payment confirmation": {
+    "en": "Waiting for automatic payment confirmation",
+    "zh": "等待自动核实付款",
+    "zh-TW": "等待自動核實付款",
+    "ru": "Ожидается автоматическое подтверждение оплаты",
+    "ar": "بانتظار التأكيد التلقائي للدفع",
+    "ja": "支払いの自動確認待ち",
+    "fr": "En attente de confirmation automatique du paiement",
+    "es": "Esperando confirmación automática del pago"
+  },
+  "Report unmatched payment": {
+    "en": "Report unmatched payment",
+    "zh": "申报异常付款",
+    "zh-TW": "申報異常付款",
+    "ru": "Сообщить о несопоставленном платеже",
+    "ar": "الإبلاغ عن دفع غير مطابق",
+    "ja": "未照合の支払いを報告",
+    "fr": "Signaler un paiement non rapproché",
+    "es": "Informar de un pago no conciliado"
+  },
+  "Hide cancelled checkouts": {
+    "en": "Hide cancelled checkouts",
+    "zh": "隐藏废弃付款单",
+    "zh-TW": "隱藏已取消付款單",
+    "ru": "Скрыть отменённые заказы",
+    "ar": "إخفاء الطلبات الملغاة",
+    "ja": "キャンセル済み注文を非表示",
+    "fr": "Masquer les commandes annulées",
+    "es": "Ocultar pedidos cancelados"
+  },
+  "View cancelled or expired checkouts": {
+    "en": "View cancelled or expired checkouts",
+    "zh": "查看已取消或过期付款单",
+    "zh-TW": "查看已取消或過期付款單",
+    "ru": "Показать отменённые или просроченные заказы",
+    "ar": "عرض الطلبات الملغاة أو المنتهية",
+    "ja": "キャンセル済み・期限切れ注文を表示",
+    "fr": "Voir les commandes annulées ou expirées",
+    "es": "Ver pedidos cancelados o vencidos"
+  },
+  "Collectible Username": {
+    "en": "Collectible Username",
+    "zh": "收藏用户名",
+    "zh-TW": "收藏使用者名稱",
+    "ru": "Коллекционное имя пользователя",
+    "ar": "اسم مستخدم قابل للاقتناء",
+    "ja": "コレクティブルユーザー名",
+    "fr": "Nom d’utilisateur de collection",
+    "es": "Nombre de usuario coleccionable"
+  },
+  "Collectible Number": {
+    "en": "Collectible Number",
+    "zh": "收藏号码",
+    "zh-TW": "收藏號碼",
+    "ru": "Коллекционный номер",
+    "ar": "رقم قابل للاقتناء",
+    "ja": "コレクティブル番号",
+    "fr": "Numéro de collection",
+    "es": "Número coleccionable"
+  },
+  "Collectible Gift": {
+    "en": "Collectible Gift",
+    "zh": "收藏礼物",
+    "zh-TW": "收藏禮物",
+    "ru": "Коллекционный подарок",
+    "ar": "هدية قابلة للاقتناء",
+    "ja": "コレクティブルギフト",
+    "fr": "Cadeau de collection",
+    "es": "Regalo coleccionable"
+  },
+  "Back to Home": {
+    "en": "Back to Home",
+    "zh": "返回首页",
+    "zh-TW": "返回首頁",
+    "ru": "На главную",
+    "ar": "العودة للرئيسية",
+    "ja": "ホームに戻る",
+    "fr": "Retour à l’accueil",
+    "es": "Volver al inicio"
+  },
+  "Publish NFT": {
+    "en": "Publish NFT",
+    "zh": "发布 NFT 商品",
+    "zh-TW": "刊登 NFT 商品",
+    "ru": "Разместить NFT",
+    "ar": "نشر NFT",
+    "ja": "NFT を出品",
+    "fr": "Publier un NFT",
+    "es": "Publicar NFT"
+  },
+  "Wallet Verification": {
+    "en": "Wallet Verification",
+    "zh": "钱包身份验证",
+    "zh-TW": "錢包身分驗證",
+    "ru": "Проверка кошелька",
+    "ar": "التحقق من المحفظة",
+    "ja": "ウォレット認証",
+    "fr": "Vérification du portefeuille",
+    "es": "Verificación de cartera"
+  },
+  "Not Verified": {
+    "en": "Not Verified",
+    "zh": "尚未验证",
+    "zh-TW": "尚未驗證",
+    "ru": "Не подтверждён",
+    "ar": "غير موثّق",
+    "ja": "未確認",
+    "fr": "Non vérifié",
+    "es": "Sin verificar"
+  },
+  "Connecting...": {
+    "en": "Connecting...",
+    "zh": "正在连接...",
+    "zh-TW": "正在連接...",
+    "ru": "Подключение...",
+    "ar": "جارٍ الاتصال...",
+    "ja": "接続中...",
+    "fr": "Connexion...",
+    "es": "Conectando..."
+  },
+  "Connect TON Wallet": {
+    "en": "Connect TON Wallet",
+    "zh": "连接 TON 钱包",
+    "zh-TW": "連接 TON 錢包",
+    "ru": "Подключить кошелёк TON",
+    "ar": "ربط محفظة TON",
+    "ja": "TON ウォレットを接続",
+    "fr": "Connecter le portefeuille TON",
+    "es": "Conectar cartera TON"
+  },
+  "Verifying...": {
+    "en": "Verifying...",
+    "zh": "正在验证...",
+    "zh-TW": "正在驗證...",
+    "ru": "Проверка...",
+    "ar": "جارٍ التحقق...",
+    "ja": "確認中...",
+    "fr": "Vérification...",
+    "es": "Verificando..."
+  },
+  "TON mainnet wallet verified.": {
+    "en": "TON mainnet wallet verified.",
+    "zh": "TON 主网钱包验证通过。",
+    "zh-TW": "TON 主網錢包驗證通過。",
+    "ru": "Кошелёк основной сети TON подтверждён.",
+    "ar": "تم التحقق من محفظة شبكة TON الرئيسية.",
+    "ja": "TON メインネットウォレット確認済み。",
+    "fr": "Portefeuille du réseau principal TON vérifié.",
+    "es": "Cartera de red principal TON verificada."
+  },
+  "Your Telegram Collectibles": {
+    "en": "Your Telegram Collectibles",
+    "zh": "我的 Telegram 收藏品",
+    "zh-TW": "我的 Telegram 收藏品",
+    "ru": "Ваши коллекционные активы Telegram",
+    "ar": "مقتنيات Telegram الخاصة بك",
+    "ja": "あなたの Telegram コレクティブル",
+    "fr": "Vos objets de collection Telegram",
+    "es": "Sus coleccionables de Telegram"
+  },
+  "Loading wallet assets...": {
+    "en": "Loading wallet assets...",
+    "zh": "正在读取钱包资产...",
+    "zh-TW": "正在讀取錢包資產...",
+    "ru": "Загрузка активов кошелька...",
+    "ar": "جارٍ تحميل أصول المحفظة...",
+    "ja": "ウォレット資産を読み込み中...",
+    "fr": "Chargement des actifs du portefeuille...",
+    "es": "Cargando activos de la cartera..."
+  },
+  "Some assets or authorization states could not be verified temporarily. Refresh to retry.": {
+    "en": "Some assets or authorization states could not be verified temporarily. Refresh to retry.",
+    "zh": "部分资产或授权状态暂时无法核验，请刷新后重试。",
+    "zh-TW": "部分資產或授權狀態暫時無法核驗，請重新整理後重試。",
+    "ru": "Не удалось временно проверить часть активов или разрешений. Обновите страницу.",
+    "ar": "تعذر التحقق مؤقتاً من بعض الأصول أو حالات التفويض. حدّث الصفحة وأعد المحاولة.",
+    "ja": "一部の資産または許可状態を確認できません。更新して再試行してください。",
+    "fr": "Certains actifs ou états d’autorisation n’ont pas pu être vérifiés. Actualisez pour réessayer.",
+    "es": "No se pudieron verificar temporalmente algunos activos o autorizaciones. Actualice para reintentar."
+  },
+  "No image": {
+    "en": "No image",
+    "zh": "暂无图片",
+    "zh-TW": "暫無圖片",
+    "ru": "Нет изображения",
+    "ar": "لا توجد صورة",
+    "ja": "画像なし",
+    "fr": "Pas d’image",
+    "es": "Sin imagen"
+  },
+  "Wallet asset only — custody collection not approved": {
+    "en": "Wallet asset only — custody collection not approved",
+    "zh": "仅展示钱包资产——集合尚未获得托管授权",
+    "zh-TW": "僅展示錢包資產——集合尚未獲得託管授權",
+    "ru": "Только актив кошелька — коллекция не одобрена для хранения",
+    "ar": "أصل في المحفظة فقط — المجموعة غير معتمدة للحفظ",
+    "ja": "ウォレット資産のみ — コレクションのエスクロー未承認",
+    "fr": "Actif du portefeuille uniquement — collection non approuvée pour la garde",
+    "es": "Solo activo de cartera — colección no aprobada para custodia"
+  },
+  "Selected": {
+    "en": "Selected",
+    "zh": "已选择",
+    "zh-TW": "已選擇",
+    "ru": "Выбрано",
+    "ar": "محدد",
+    "ja": "選択済み",
+    "fr": "Sélectionné",
+    "es": "Seleccionado"
+  },
+  "Listing Details": {
+    "en": "Listing Details",
+    "zh": "商品发布信息",
+    "zh-TW": "商品刊登資訊",
+    "ru": "Данные объявления",
+    "ar": "تفاصيل العرض",
+    "ja": "出品詳細",
+    "fr": "Détails de l’annonce",
+    "es": "Detalles del anuncio"
+  },
+  "Selected NFT": {
+    "en": "Selected NFT",
+    "zh": "已选择的 NFT",
+    "zh-TW": "已選擇的 NFT",
+    "ru": "Выбранный NFT",
+    "ar": "NFT المحدد",
+    "ja": "選択した NFT",
+    "fr": "NFT sélectionné",
+    "es": "NFT seleccionado"
+  },
+  "Price (TON)": {
+    "en": "Price (TON)",
+    "zh": "售价（TON）",
+    "zh-TW": "售價（TON）",
+    "ru": "Цена (TON)",
+    "ar": "السعر (TON)",
+    "ja": "価格（TON）",
+    "fr": "Prix (TON)",
+    "es": "Precio (TON)"
+  },
+  "Enter price in TON": {
+    "en": "Enter price in TON",
+    "zh": "请输入 TON 售价",
+    "zh-TW": "請輸入 TON 售價",
+    "ru": "Введите цену в TON",
+    "ar": "أدخل السعر بـ TON",
+    "ja": "TON の価格を入力",
+    "fr": "Saisissez le prix en TON",
+    "es": "Introduzca el precio en TON"
+  },
+  "Description (Optional)": {
+    "en": "Description (Optional)",
+    "zh": "商品描述（选填）",
+    "zh-TW": "商品描述（選填）",
+    "ru": "Описание (необязательно)",
+    "ar": "الوصف (اختياري)",
+    "ja": "説明（任意）",
+    "fr": "Description (facultative)",
+    "es": "Descripción (opcional)"
+  },
+  "List NFT": {
+    "en": "List NFT",
+    "zh": "立即上架 NFT",
+    "zh-TW": "立即刊登 NFT",
+    "ru": "Выставить NFT",
+    "ar": "عرض NFT للبيع",
+    "ja": "NFT を出品する",
+    "fr": "Mettre le NFT en vente",
+    "es": "Poner NFT a la venta"
   }
 }

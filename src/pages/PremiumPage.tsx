@@ -1233,7 +1233,7 @@ export function PremiumPage() {
         <section role="dialog" aria-modal="true" aria-labelledby="premium-gift-title" className="relative w-full max-w-[360px] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-[8px] bg-[#1a2026] p-5 text-center shadow-xl" onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="Escape")setGiftPreview(false)}}>
           <button autoFocus type="button" aria-label={t("Close","关闭")} onClick={()=>setGiftPreview(false)} className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-xl text-slate-400">×</button>
           <h2 id="premium-gift-title" className="mb-[15px] text-[18px] leading-[22px] font-bold">{t("Gift Telegram Premium","赠送 Telegram Premium")}</h2>
-          <p className="mx-2 mb-[15px] text-[14px] leading-[19px] text-[#9baebf]">{t("Do you want to buy a Telegram Premium subscription for","是否为")} <strong>{telegramProfile?.displayName||"@"+normalizedRecipient}</strong>{t("?"," 购买 Telegram Premium？")}</p>
+          <p className="mx-2 mb-[15px] text-[14px] leading-[19px] text-[#9baebf]">{t("Do you want to buy a Telegram Premium subscription for","是否为")} <strong><bdi>{telegramProfile?.displayName||"@"+normalizedRecipient}</bdi></strong>{t("?","？")}</p>
           <p className="mb-5 text-[14px] leading-[19px] text-[#9baebf]">{t("The recipient will receive a gift like this:","接收人将收到如下会员礼物：")}</p>
           <div className="mx-auto flex h-[260px] w-[224px] max-w-full flex-col items-center rounded-[16px] bg-[#242e38] pt-4 text-white">
             <p className="text-[14px] leading-[19px] font-bold">{t("Telegram Premium Gift","Telegram Premium 礼物")}</p>
