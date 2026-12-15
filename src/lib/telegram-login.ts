@@ -6,7 +6,10 @@ export type OffchainOrder={id:string;chat_id:string;username:string;recipient_us
 export type OffchainPilotOffer={chat_id:string;username:string;title:string;recipient_username:string;price_nano:string};
 export type ChannelAppeal={id:string;side:string;message:string;created_at:string;image_base64:string|null;outcome:string|null;decision_message:string|null;decided_at:string|null};
 export type ChannelAgreements={v2_review_eligible?:boolean;deadline:string|null;proposals:{id:string;kind:string;proposer:string;extension_days:number|null;buyer_principal:string|null;seller_principal:string|null;reason:string;created_at:string;expires_at:string;buyer_accept:boolean|null;seller_accept:boolean|null;approved:boolean|null;decision_reason:string|null;new_deadline:string|null}[]};
-type Result={agreements?:ChannelAgreements;appeals?:ChannelAppeal[];pilot_offers?:OffchainPilotOffer[];orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
+export type LinkedTelegramAccount={telegram_id:string;username:string|null;display_name:string|null};
+export type LinkedChannelAsset=Pick<OffchainAsset,"chat_id"|"username"|"title"|"state"|"price_nano">&{telegram_id:string};
+export type LinkedWalletAssets={wallet:string;current_telegram_id:string;accounts:LinkedTelegramAccount[];assets:LinkedChannelAsset[]};
+type Result={wallet_assets?:LinkedWalletAssets;agreements?:ChannelAgreements;appeals?:ChannelAppeal[];pilot_offers?:OffchainPilotOffer[];orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
 export class LoginFailure extends Error {}
 export async function call(body:Record<string,unknown>,existingOnly=false):Promise<Result>{
  // The callback must use the same existing anonymous browser session; never

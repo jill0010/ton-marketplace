@@ -118,6 +118,7 @@ export default function App() {
                 <Route path="/channels/orders" element={<RouteErrorBoundary><OffchainOrdersPage/></RouteErrorBoundary>}/>
                 <Route path="/channels/:chatId" element={<RouteErrorBoundary><OffchainMarketPage key="detail"/></RouteErrorBoundary>}/>
                 <Route path="/offchain" element={<RouteErrorBoundary><OffchainAssetsPage/></RouteErrorBoundary>}/>
+                <Route path="/my-usernames" element={<Navigate to="/offchain" replace/>}/>
                 <Route path="/assets" element={<RouteErrorBoundary><AssetsPage /></RouteErrorBoundary>} />
                 <Route path="/profile" element={<RouteErrorBoundary><MyProfilePage /></RouteErrorBoundary>} />
                 <Route path="/my-bids" element={<RouteErrorBoundary><MyBidsPage /></RouteErrorBoundary>} />

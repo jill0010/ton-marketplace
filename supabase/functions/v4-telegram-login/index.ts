@@ -43,7 +43,7 @@ Deno.serve(async req=>{
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
-  if(["verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel","offchain-testnet-offers","lock-offchain-testnet-pilot","submit-offchain-appeal","my-offchain-appeals","my-offchain-agreements","propose-offchain-agreement","vote-offchain-agreement"].includes(body.action)){
+  if(["my-offchain-wallet-assets","link-offchain-account","verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel","offchain-testnet-offers","lock-offchain-testnet-pilot","submit-offchain-appeal","my-offchain-appeals","my-offchain-agreements","propose-offchain-agreement","vote-offchain-agreement"].includes(body.action)){
    stage="offchain";
    // Controlled pilot only. A durable per-account rate limit and persistence
    // must be added before general release. Never accept an actor ID from input.
@@ -54,6 +54,21 @@ Deno.serve(async req=>{
    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
    if(id===null||id<0||!allowed.includes(String(id)))return fail(403,"OFFCHAIN_PILOT_ONLY");
    const binding={p_actor:actor,p_session:session,p_id:String(id),p_verified_at:identity.data.verified_at};
+   const walletAccountsEnabled=Deno.env.get("V4_OFFCHAIN_ACCOUNT_LINKS_ENABLED")==="true";
+   if(body.action==="my-offchain-wallet-assets"||body.action==="link-offchain-account"){
+    if(!walletAccountsEnabled)return reply(200,{success:true,available:false});
+    if(body.telegram_id!==String(id))return fail(409,"TELEGRAM_LOGIN_CHANGED");
+    if(typeof body.wallet!=="string"||!/^0:[0-9a-f]{64}$/.test(body.wallet))return fail(403,"OFFCHAIN_WALLET_REQUIRED");
+    const args={...binding,p_wallet:body.wallet};
+    if(body.action==="link-offchain-account"){
+     const linked=await db.rpc("v4_offchain_link_account",args);
+     if(linked.error)return fail(409,"OFFCHAIN_ACCOUNT_LINK_FAILED");
+     if(linked.data!==true)return fail(409,"OFFCHAIN_ACCOUNT_ALREADY_LINKED");
+    }
+    const result=await db.rpc("v4_offchain_wallet_assets",args);
+    if(result.error||!result.data)return fail(403,"OFFCHAIN_ACCOUNT_READ_FAILED");
+    return reply(200,{success:true,available:true,wallet_assets:result.data});
+   }
    if(["my-offchain-agreements","propose-offchain-agreement","vote-offchain-agreement"].includes(body.action)){
     if(typeof body.order_id!=="string"||!uuid.test(body.order_id))return fail(400,"OFFCHAIN_INVALID_ORDER");
     const base={...binding,p_order:body.order_id};
@@ -170,6 +185,7 @@ Deno.serve(async req=>{
    if(!names)return fail(400,"OFFCHAIN_INVALID_CHANNELS");
    const listing=body.action==="list-offchain-channels";
    const saving=listing||body.action==="save-offchain-channels";
+   if(saving&&walletAccountsEnabled&&(body.telegram_id!==String(id)||typeof body.wallet!=="string"||!/^0:[0-9a-f]{64}$/.test(body.wallet)))return fail(403,"OFFCHAIN_WALLET_REQUIRED");
    const prices=new Map<string,string>();
    if(listing){
     if(Deno.env.get("V4_OFFCHAIN_CHANNEL_LISTING_ENABLED")!=="true")return fail(503,"OFFCHAIN_LISTING_NOT_RELEASED");
@@ -204,7 +220,7 @@ Deno.serve(async req=>{
      }
     }
     const rows=results.map(r=>({chat_id:r.chat_id,username:r.username,title:r.title??"",price_nano:listing?prices.get(r.username):null}));
-    const saved=await db.rpc("v4_offchain_save",{...binding,p_rows:rows,p_wallet:listing?body.wallet:null});
+    const saved=await db.rpc(walletAccountsEnabled?"v4_offchain_save_linked":"v4_offchain_save",{...binding,p_rows:rows,p_wallet:listing||walletAccountsEnabled?body.wallet:null});
     if(saved.error)return fail(409,"OFFCHAIN_SAVE_FAILED");
     return reply(200,{success:true,available:true,bot_username:bot.username,channels:results,assets:saved.data,saved:true});
    }

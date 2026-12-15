@@ -7928,5 +7928,145 @@
     "ja": "停止中",
     "fr": "Suspendu",
     "es": "Suspendido"
+  },
+  "My Usernames": {
+    "en": "My Usernames",
+    "zh": "我的用户名",
+    "zh-TW": "我的用戶名",
+    "ru": "Мои имена пользователей",
+    "ar": "أسماء المستخدم الخاصة بي",
+    "ja": "マイユーザー名",
+    "fr": "Mes noms d’utilisateur",
+    "es": "Mis nombres de usuario"
+  },
+  "Linked Telegram accounts": {
+    "en": "Linked Telegram accounts",
+    "zh": "已关联 Telegram 账号",
+    "zh-TW": "已關聯 Telegram 帳號",
+    "ru": "Связанные аккаунты Telegram",
+    "ar": "حسابات Telegram المرتبطة",
+    "ja": "連携済み Telegram アカウント",
+    "fr": "Comptes Telegram liés",
+    "es": "Cuentas de Telegram vinculadas"
+  },
+  "Link current Telegram account": {
+    "en": "Link current Telegram account",
+    "zh": "关联当前 Telegram 账号",
+    "zh-TW": "關聯目前 Telegram 帳號",
+    "ru": "Привязать текущий аккаунт Telegram",
+    "ar": "ربط حساب Telegram الحالي",
+    "ja": "現在の Telegram アカウントを連携",
+    "fr": "Lier le compte Telegram actuel",
+    "es": "Vincular la cuenta de Telegram actual"
+  },
+  "Current account linked": {
+    "en": "Current account linked",
+    "zh": "当前账号已关联",
+    "zh-TW": "目前帳號已關聯",
+    "ru": "Текущий аккаунт привязан",
+    "ar": "الحساب الحالي مرتبط",
+    "ja": "現在のアカウントは連携済み",
+    "fr": "Compte actuel lié",
+    "es": "Cuenta actual vinculada"
+  },
+  "Wallet-linked channel assets": {
+    "en": "Wallet-linked channel assets",
+    "zh": "钱包关联的频道资产",
+    "zh-TW": "錢包關聯的頻道資產",
+    "ru": "Активы каналов, привязанные к кошельку",
+    "ar": "أصول القنوات المرتبطة بالمحفظة",
+    "ja": "ウォレットに連携されたチャンネル資産",
+    "fr": "Actifs de chaînes liés au portefeuille",
+    "es": "Activos de canales vinculados a la cartera"
+  },
+  "Link another account by logging out of Telegram and connecting it again. Keep your wallet connected.": {
+    "en": "Link another account by logging out of Telegram and connecting it again. Keep your wallet connected.",
+    "zh": "退出 Telegram 登录后连接另一个账号即可继续关联，保持钱包连接。",
+    "zh-TW": "退出 Telegram 登入後連接另一個帳號即可繼續關聯，保持錢包連接。",
+    "ru": "Чтобы привязать другой аккаунт, выйдите из Telegram и подключите его снова. Не отключайте кошелёк.",
+    "ar": "لربط حساب آخر سجّل الخروج من Telegram ثم اتصل به مجددًا. أبقِ محفظتك متصلة.",
+    "ja": "別のアカウントを連携するには Telegram からログアウトして再接続してください。ウォレットは接続したままにします。",
+    "fr": "Pour lier un autre compte, déconnectez-vous de Telegram puis reconnectez-le. Gardez votre portefeuille connecté.",
+    "es": "Para vincular otra cuenta, cierra sesión de Telegram y vuelve a conectarla. Mantén tu cartera conectada."
+  },
+  "All linked accounts": {
+    "en": "All linked accounts",
+    "zh": "全部已关联账号",
+    "zh-TW": "全部已關聯帳號",
+    "ru": "Все связанные аккаунты",
+    "ar": "جميع الحسابات المرتبطة",
+    "ja": "すべての連携済みアカウント",
+    "fr": "Tous les comptes liés",
+    "es": "Todas las cuentas vinculadas"
+  },
+  "Read-only overview. To manage assets, log in with the associated Telegram account.": {
+    "en": "Read-only overview. To manage assets, log in with the associated Telegram account.",
+    "zh": "此处仅供总览。管理资产时请登录其关联的 Telegram 账号。",
+    "zh-TW": "此處僅供總覽。管理資產時請登入其關聯的 Telegram 帳號。",
+    "ru": "Обзор только для чтения. Для управления активами войдите в соответствующий аккаунт Telegram.",
+    "ar": "عرض للقراءة فقط. لإدارة الأصول سجّل الدخول بحساب Telegram المرتبط.",
+    "ja": "閲覧専用です。資産を管理するには関連する Telegram アカウントにログインしてください。",
+    "fr": "Vue en lecture seule. Pour gérer les actifs, connectez-vous au compte Telegram associé.",
+    "es": "Vista de solo lectura. Para gestionar activos, inicia sesión con la cuenta de Telegram asociada."
+  },
+  "Assets with another recorded payout wallet are not included.": {
+    "en": "Assets with another recorded payout wallet are not included.",
+    "zh": "不包含已记录其他收款钱包的资产。",
+    "zh-TW": "不包含已記錄其他收款錢包的資產。",
+    "ru": "Активы с другим зарегистрированным кошельком выплат не включены.",
+    "ar": "لا تُدرج الأصول التي سُجلت لها محفظة دفع أخرى.",
+    "ja": "別の受取ウォレットが登録されている資産は含まれません。",
+    "fr": "Les actifs associés à un autre portefeuille de versement ne sont pas inclus.",
+    "es": "No se incluyen activos con otra cartera de cobro registrada."
+  },
+  "No linked accounts yet.": {
+    "en": "No linked accounts yet.",
+    "zh": "暂无已关联账号。",
+    "zh-TW": "暫無已關聯帳號。",
+    "ru": "Связанных аккаунтов пока нет.",
+    "ar": "لا توجد حسابات مرتبطة بعد.",
+    "ja": "連携済みアカウントはまだありません。",
+    "fr": "Aucun compte lié pour le moment.",
+    "es": "Aún no hay cuentas vinculadas."
+  },
+  "No linked channel assets.": {
+    "en": "No linked channel assets.",
+    "zh": "暂无已关联频道资产。",
+    "zh-TW": "暫無已關聯頻道資產。",
+    "ru": "Нет связанных активов каналов.",
+    "ar": "لا توجد أصول قنوات مرتبطة.",
+    "ja": "連携済みチャンネル資産はありません。",
+    "fr": "Aucun actif de chaîne lié.",
+    "es": "No hay activos de canales vinculados."
+  },
+  "This Telegram account is already linked to another wallet.": {
+    "en": "This Telegram account is already linked to another wallet.",
+    "zh": "此 Telegram 账号已关联其他钱包。",
+    "zh-TW": "此 Telegram 帳號已關聯其他錢包。",
+    "ru": "Этот аккаунт Telegram уже привязан к другому кошельку.",
+    "ar": "حساب Telegram هذا مرتبط بالفعل بمحفظة أخرى.",
+    "ja": "この Telegram アカウントは別のウォレットに連携済みです。",
+    "fr": "Ce compte Telegram est déjà lié à un autre portefeuille.",
+    "es": "Esta cuenta de Telegram ya está vinculada a otra cartera."
+  },
+  "Unable to confirm account linking or load linked assets. Refresh to retry.": {
+    "en": "Unable to confirm account linking or load linked assets. Refresh to retry.",
+    "zh": "暂无法确认账号关联或读取关联资产，请刷新重试。",
+    "zh-TW": "暫無法確認帳號關聯或讀取關聯資產，請重新整理重試。",
+    "ru": "Не удалось подтвердить привязку аккаунта или загрузить активы. Обновите страницу.",
+    "ar": "تعذر تأكيد ربط الحساب أو تحميل الأصول المرتبطة. حدّث لإعادة المحاولة.",
+    "ja": "アカウント連携の確認または連携資産の取得ができません。更新してください。",
+    "fr": "Impossible de confirmer le lien du compte ou de charger les actifs liés. Actualisez pour réessayer.",
+    "es": "No se pudo confirmar la vinculación ni cargar los activos vinculados. Actualiza para reintentar."
+  },
+  "Connect and verify your wallet to view linked accounts.": {
+    "en": "Connect and verify your wallet to view linked accounts.",
+    "zh": "连接并验证钱包以查看已关联账号。",
+    "zh-TW": "連接並驗證錢包以查看已關聯帳號。",
+    "ru": "Подключите и подтвердите кошелёк для просмотра связанных аккаунтов.",
+    "ar": "اربط محفظتك وتحقق منها لعرض الحسابات المرتبطة.",
+    "ja": "連携済みアカウントを表示するにはウォレットを接続して認証してください。",
+    "fr": "Connectez et vérifiez votre portefeuille pour voir les comptes liés.",
+    "es": "Conecta y verifica tu cartera para ver las cuentas vinculadas."
   }
 }

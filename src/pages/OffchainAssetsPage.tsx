@@ -1,3 +1,4 @@
+import {LinkedTelegramAssets} from "../components/LinkedTelegramAssets";
 import {channelBatchLimit,filterSavedChannels,selectChannelBatch,selectableChannel,prepareChannelBatch,validBatchPrice} from "../lib/offchain-asset-selection";
 import {rememberCopy,renderStoredCopy} from "../lib/public-business-copy";
 import {useEffect,useRef,useState} from "react";
@@ -13,6 +14,7 @@ export function OffchainAssetsPage(){
  const [identity,setIdentity]=useState<Identity|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [input,setInput]=useState(""),[results,setResults]=useState<OffchainChannelCheck[]>([]),[bot,setBot]=useState(""),[error,setError]=useState("");
  const [query,setQuery]=useState(""),[stateFilter,setStateFilter]=useState("all"),[selected,setSelected]=useState<string[]>([]),[batchPrice,setBatchPrice]=useState(""),[snapshotFailed,setSnapshotFailed]=useState(false),[refreshVersion,setRefreshVersion]=useState(0);
+ const [linkedVersion,setLinkedVersion]=useState(0);
  const generation=useRef(0);
  useEffect(()=>{
   let active=true;
@@ -29,17 +31,17 @@ export function OffchainAssetsPage(){
   const request=++generation.current;
   setBusy(true);setError("");setNotice("");
   try{
-   const r=await call({action,channels:input,prices,wallet:wallet.walletVerification?.address},true);
+   const r=await call({action,channels:input,prices,wallet:wallet.isWalletVerified?wallet.walletVerification?.address:undefined,telegram_id:identity.telegram_id},true);
    if(request!==generation.current)return;
    if(!r.available||!Array.isArray(r.channels))throw Error("Unavailable");
-   setResults(r.channels);setBot(r.bot_username??"");if(r.assets)setAssets(r.assets);if(r.saved)setNotice(action==="list-offchain-channels"?rememberCopy("Pilot listings saved. Checkout is disabled.","受控上架已保存，购买功能仍关闭。"):rememberCopy("Channel assets saved.","频道资产已保存。"));else if(r.saved===false)setNotice(rememberCopy("No changes saved: verify every channel first.","未保存：请先完成全部频道确权。"));
+   setResults(r.channels);setBot(r.bot_username??"");if(r.assets){setAssets(r.assets);setLinkedVersion(v=>v+1)}if(r.saved)setNotice(action==="list-offchain-channels"?rememberCopy("Pilot listings saved. Checkout is disabled.","受控上架已保存，购买功能仍关闭。"):rememberCopy("Channel assets saved.","频道资产已保存。"));else if(r.saved===false)setNotice(rememberCopy("No changes saved: verify every channel first.","未保存：请先完成全部频道确权。"));
   }catch(e){if(request===generation.current)setError(failureCode(e))}
   finally{if(request===generation.current)setBusy(false)}
  }
  async function delist(chat_id:string){
   if(busy||!identity)return;
   const request=++generation.current;setBusy(true);setError("");setNotice("");
-  try{const r=await call({action:"delist-offchain-channel",chat_id},true);if(request===generation.current&&r.assets)setAssets(r.assets)}catch(e){if(request===generation.current)setError(failureCode(e))}finally{if(request===generation.current)setBusy(false)}
+  try{const r=await call({action:"delist-offchain-channel",chat_id},true);if(request===generation.current&&r.assets){setAssets(r.assets);setLinkedVersion(v=>v+1)}}catch(e){if(request===generation.current)setError(failureCode(e))}finally{if(request===generation.current)setBusy(false)}
  }
  const filteredAssets=filterSavedChannels(assets,query,stateFilter);
  const effectiveSelection=selectChannelBatch(assets,[],selected);
@@ -50,10 +52,11 @@ export function OffchainAssetsPage(){
  const labels:Record<OffchainChannelCheck["status"],string>={verified:t("Ownership verified","所有权已核验"),bot_required:t("Add business bot as administrator","请添加业务 Bot 为管理员"),not_owner:t("Logged-in account is not the owner","当前登录账号不是频道所有者"),unavailable:t("Could not verify channel","暂无法核验频道")};
  const errors:Record<string,string>={OFFCHAIN_RETRY_LATER:t("Please retry after 15 seconds.","请在 15 秒后重试。"),OFFCHAIN_STORAGE_UNAVAILABLE:t("Asset storage is not installed yet.","频道资产数据库尚未安装。"),OFFCHAIN_LISTING_NOT_RELEASED:t("Pilot listings are not enabled.","受控上架暂未开放。"),OFFCHAIN_INVALID_PRICE:t("Enter a positive GRAM price for each channel (up to 9 decimals).","请为每个频道输入有效 GRAM 价格，最多九位小数。"),OFFCHAIN_WALLET_REQUIRED:t("Verify your TON wallet first.","请先验证 TON 钱包。"),OFFCHAIN_SAVE_FAILED:t("Save rejected. Check your wallet, asset limit or channel ownership.","保存被拒绝，请核对钱包、资产数量或频道归属。"),OFFCHAIN_NOT_RELEASED:t("Channel verification is not open yet.","频道确权暂未开放。"),OFFCHAIN_PILOT_ONLY:t("Channel verification is limited to the pilot.","频道确权目前仅限受控测试。"),OFFCHAIN_INVALID_CHANNELS:t("Enter up to 10 public channel usernames or t.me links.","请输入最多 10 个公开频道用户名或 t.me 链接。"),TELEGRAM_LOGIN_REQUIRED:t("Please connect Telegram again.","请重新连接 Telegram。"),TELEGRAM_LOGIN_CHANGED:t("Telegram login changed. Retry.","Telegram 登录身份已变化，请重试。"),OFFCHAIN_BOT_NOT_CONFIGURED:t("Business bot is not available yet.","业务 Bot 暂不可用。")};
  return <section className="mx-auto max-w-4xl space-y-5 rounded-2xl border border-white/10 p-6">
-  <h1 className="text-2xl font-semibold">{t("Off-chain Assets","未上链资产")}</h1>
+  <h1 className="text-2xl font-semibold">{t("My Usernames","我的用户名")}</h1>
   <p className="text-sm text-zinc-400">{t("Public Telegram channels only. Pilot listings do not accept payments or transfer ownership.","仅支持 Telegram 公开频道。受控上架不收款、不转移所有权。")}</p>
   {loading?<p role="status">{t("Checking Telegram login…","正在核验 Telegram 登录…")}</p>:!identity?<p>{t("Connect Telegram using the button at the top of the page.","请使用网页顶部按钮连接 Telegram。")}</p>:<>
    <p className="text-sm">{t("Telegram account","Telegram 账号")}: {identity.display_name??(identity.username?"@"+identity.username:identity.telegram_id)}</p>
+   {wallet.isWalletVerified&&wallet.walletVerification?.address?<LinkedTelegramAssets key={wallet.walletVerification.address+":"+identity.telegram_id} wallet={wallet.walletVerification.address} telegramId={identity.telegram_id} version={linkedVersion}/>:<div className="space-y-2 rounded border border-white/10 p-3"><p className="text-sm text-zinc-400">{t("Connect and verify your wallet to view linked accounts.","连接并验证钱包以查看已关联账号。")}</p><button disabled={wallet.connecting||wallet.verifying} className="rounded bg-sky-600 px-3 py-2" onClick={()=>void wallet.connectAndVerifyWallet()}>{t("Verify TON wallet","验证 TON 钱包")}</button></div>}
    <label className="block space-y-2"><span>{t("Public channel usernames","公开频道用户名")}</span><textarea value={input} onChange={e=>{setInput(e.target.value);setResults([]);setPrices({});setError("");setNotice("")}} disabled={busy} maxLength={2048} rows={5} placeholder={"@example_channel\nhttps://t.me/example_channel2"} className="w-full rounded-lg border border-white/10 bg-black/20 p-3"/></label>
    <p className="text-sm text-zinc-400">{t("One channel per line, up to 10. Add the marketplace business bot as an administrator with the minimum permissions needed.","每行一个频道，最多 10 个。请将商城业务 Bot 设置为管理员，仅授予必要权限。")}</p>
    <button type="button" disabled={busy||!input.trim()} onClick={()=>void verify()} className="rounded-lg bg-sky-600 px-4 py-2 text-white disabled:opacity-50">{busy?t("Verifying…","正在确权…"):t("Verify ownership","核验所有权")}</button>
