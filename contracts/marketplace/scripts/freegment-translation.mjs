@@ -1,7 +1,10 @@
 import {pathToFileURL} from "node:url";
+import {runCloudflareTranslation} from "./freegment-translation-cloudflare.mjs";
 const langs={en:"en",zh:"zh-Hans","zh-TW":"zh-Hant",ru:"ru",ar:"ar",ja:"ja",fr:"fr",es:"es"};
 export async function runTranslation(env=process.env,fetcher=fetch){
  if(env.V4_TRANSLATION_WORKER_ENABLED!=="true")return {enabled:false};
+ if(env.V4_TRANSLATION_PROVIDER==="cloudflare_free")return runCloudflareTranslation(env,fetcher);
+ if(env.V4_TRANSLATION_PROVIDER&&env.V4_TRANSLATION_PROVIDER!=="azure_f0")return {enabled:true,verified:false};
  const {SUPABASE_URL:url,SUPABASE_SERVICE_ROLE_KEY:key,V4_AZURE_RESOURCE_ID:rid,V4_AZURE_ARM_TOKEN:arm,V4_AZURE_TRANSLATOR_KEY:azure,V4_AZURE_RESOURCE_REGION:region}=env;
  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key||!arm||!azure||!region||!/^\/subscriptions\/[0-9a-f-]{36}\/resourceGroups\/[A-Za-z0-9_.()-]+\/providers\/Microsoft\.CognitiveServices\/accounts\/[a-z0-9-]{2,64}$/i.test(rid??""))return {enabled:true,verified:false};
  const name=rid.split("/").at(-1).toLowerCase();
