@@ -8,6 +8,13 @@ const uuid=(x:unknown):x is string=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{
 const addr=(x:unknown)=>{need(typeof x==="string"&&/^0:[0-9a-f]{64}$/.test(x)&&x!=="0:"+"0".repeat(64));return Address.parseRaw(x as string)};
 const h=(x:unknown)=>{need(hex(x));return BigInt("0x"+x)};
 const hash=(c:Cell)=>c.hash().toString("hex");
+function canonical(x:unknown):string{
+ if(x===null||typeof x==="string"||typeof x==="boolean"||Number.isSafeInteger(x))return JSON.stringify(x);
+ if(Array.isArray(x))return "["+x.map(canonical).join(",")+"]";
+ const v=obj(x);return "{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canonical(v[k])).join(",")+"}";
+}
+const bytes=(x:string)=>Uint8Array.from(x.match(/../g)!.map(n=>parseInt(n,16)));
+const digest=async(x:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(canonical(x)))),n=>n.toString(16).padStart(2,"0")).join("");
 const cell=(x:unknown,max:number)=>{need(typeof x==="string"&&x.length<=max&&/^[A-Za-z0-9+/]+={0,2}$/.test(x));const c=Cell.fromBase64(x as string);need(!c.isExotic);return c};
 const obj=(x:unknown):Record<string,unknown>=>{need(x&&typeof x==="object"&&!Array.isArray(x));return x as Record<string,unknown>};
 const pos=(x:unknown,max:bigint)=>{need(typeof x==="string"&&/^[1-9][0-9]{0,19}$/.test(x));const n=BigInt(x as string);need(n<=max);return n};
@@ -23,7 +30,15 @@ export async function verifyPaymentFixture(value:unknown,review:string,now:numbe
  need(typeof s.recipient_verified_at==="string"&&Date.parse(s.recipient_verified_at)<=now*1000+999&&Date.parse(s.recipient_verified_at)+300000>=pay*1000);
  const code=cell(a.codeBoc,49152),body=cell(a.bodyBoc,8192),keys=a.validators;
  need(Array.isArray(keys)&&keys.length===3&&keys.every(hex)&&new Set(keys).size===3);
- const validators=keys as string[];
+ const validators=keys as string[],evidence=a.evidenceHashes,packets=a.auditPackets;
+ need(Array.isArray(evidence)&&evidence.length===3&&evidence.every(hex)&&new Set(evidence).size===3&&Array.isArray(packets)&&packets.length===3);
+ const requestDigest=await digest(q);
+ for(let i=0;i<3;i++){
+  const p=obj((packets as unknown[])[i]),statement=beginCell().storeUint(0x43415331,32).storeUint(i,8).storeUint(h(requestDigest),256).storeUint(h((evidence as unknown[])[i]),256).endCell();
+  need(p.index===i&&p.publicKey===validators[i]&&p.statementHash===hash(statement)&&typeof p.signature==="string"&&/^[0-9a-f]{128}$/.test(p.signature));
+  const key=await crypto.subtle.importKey("raw",bytes(validators[i]),"Ed25519",false,["verify"]);
+  need(await crypto.subtle.verify("Ed25519",key,bytes(p.signature as string),Uint8Array.from(statement.hash())));
+ }
  const dict=Dictionary.empty(Dictionary.Keys.Uint(8),Dictionary.Values.BigUint(256));
  validators.forEach((k,i)=>dict.set(i,h(k)));
  const refunds=beginCell().storeBit(false).storeBit(false).storeBit(false).storeCoins(0).storeCoins(0).storeCoins(0).storeCoins(0).endCell(),empty=beginCell().endCell();

@@ -145,7 +145,7 @@ export async function provisionBoundFixtureArtifact({config,job,request,submissi
  const q=assembled.body.beginParse();q.loadUint(32);const quote=q.loadRef().beginParse();
  quote.loadUint(32);quote.loadInt(32);quote.loadAddress();quote.loadUintBig(256);quote.loadUintBig(128);quote.loadUintBig(64);
  const parties=quote.loadRef().beginParse();parties.loadAddress();const recipientCommitment=parties.loadUintBig(256).toString(16).padStart(64,"0");
- const artifact={fixtureOnly:true,codeBoc:config.code.toBoc().toString("base64"),bodyBoc:assembled.body.toBoc().toString("base64"),bodyHash:cellHash(assembled.body),validators:[...config.policy.validators],recipientCommitment,chainEpoch:verified[0].input.chain.epoch,evidenceHashes:verified.map(v=>v.evidenceHash)};
+ const artifact={fixtureOnly:true,codeBoc:config.code.toBoc().toString("base64"),bodyBoc:assembled.body.toBoc().toString("base64"),bodyHash:cellHash(assembled.body),validators:[...config.policy.validators],recipientCommitment,chainEpoch:verified[0].input.chain.epoch,evidenceHashes:verified.map(v=>v.evidenceHash),auditPackets:sorted.map(s=>s.auditPacket)};
  const r=await rpc("v4_offchain_provision_payment_fixture",{p_review:request.reviewId,p_request:request,p_artifact:artifact});
  require(!r?.error&&r?.data===true,"Fixture provisioning unavailable or already consumed");
  return Object.freeze({reviewId:request.reviewId,bodyHash:artifact.bodyHash,fixtureOnly:true,paymentEnabled:false,mayBroadcast:false});

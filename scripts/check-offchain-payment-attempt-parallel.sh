@@ -24,7 +24,7 @@ begin
  end loop;
  if has_function_privilege('authenticated','public.v4_offchain_read_payment_fixture(uuid,uuid,text,timestamptz,uuid)','EXECUTE') or has_table_privilege('authenticated','public.v4_offchain_payment_fixture_artifacts','INSERT') or has_table_privilege('service_role','public.v4_offchain_payment_fixture_artifacts','UPDATE') then raise exception 'Fixture artifact permissions leaked';end if;
  if public.v4_offchain_read_payment_fixture(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,rid) is not null then raise exception 'Missing artifact accepted';end if;
- if not public.v4_offchain_provision_payment_fixture(rid,q,jsonb_build_object('fixtureOnly',true,'evidenceHashes',jsonb_build_array(repeat('e',64),repeat('e',64),repeat('e',64)))) then raise exception 'Fixture provision failed';end if;
+ if not public.v4_offchain_provision_payment_fixture(rid,q,jsonb_build_object('fixtureOnly',true,'bodyHash',repeat('a',64),'evidenceHashes',jsonb_build_array(repeat('e',64),repeat('e',64),repeat('e',64)))) then raise exception 'Fixture provision failed';end if;
  if public.v4_offchain_read_payment_fixture(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,rid)->'artifact'->'fixtureOnly' is distinct from 'true'::jsonb then raise exception 'Fixture read failed';end if;
  if public.v4_offchain_read_payment_fixture(r.buyer_actor,gen_random_uuid(),r.buyer_id,r.buyer_verified_at,rid) is not null then raise exception 'Foreign fixture read';end if;
  if public.v4_offchain_claim_verified_payment_fixture(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,rid,q,repeat('a',64)) is not null then raise exception 'Missing proof accepted';end if;
@@ -32,6 +32,7 @@ begin
  if public.v4_offchain_consume_test_wallet_challenge(r.buyer_actor,gen_random_uuid(),r.buyer_id,r.buyer_verified_at,'offchain-test-v1:'||repeat('f',64),r.snapshot->>'buyer_wallet',floor(extract(epoch from clock_timestamp()))::bigint) then raise exception 'Foreign proof accepted';end if;
  if not public.v4_offchain_consume_test_wallet_challenge(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,'offchain-test-v1:'||repeat('f',64),r.snapshot->>'buyer_wallet',floor(extract(epoch from clock_timestamp()))::bigint) then raise exception 'Proof consume failed';end if;
  if public.v4_offchain_consume_test_wallet_challenge(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,'offchain-test-v1:'||repeat('f',64),r.snapshot->>'buyer_wallet',floor(extract(epoch from clock_timestamp()))::bigint) then raise exception 'Proof replay accepted';end if;
+ if public.v4_offchain_claim_verified_payment_fixture(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,rid,q,repeat('b',64)) is not null then raise exception 'Wrong stored body hash accepted';end if;
  if public.v4_offchain_claim_payment_attempt(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,rid,q||'{"networkGlobalId":-239}'::jsonb,repeat('a',64)) is not null then raise exception 'Tampered job accepted';end if;
 end $fn$;
 commit;

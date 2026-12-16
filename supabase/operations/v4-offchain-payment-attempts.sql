@@ -165,6 +165,7 @@ declare r public.v4_offchain_eligibility_reviews%rowtype;
 begin
  select * into r from public.v4_offchain_eligibility_reviews where id=p_review and buyer_actor=p_actor and buyer_session=p_session and buyer_id=p_id and buyer_verified_at=p_verified_at;
  if not found then return null;end if;
+ if not exists(select 1 from public.v4_offchain_payment_fixture_artifacts a where a.review_id=p_review and a.artifact->>'bodyHash'=p_body_hash and a.artifact->'evidenceHashes'=(select jsonb_agg(evidence_hash order by signer_index) from public.v4_offchain_signer_claims where review_id=p_review)) then return null;end if;
  if not exists(select 1 from public.v4_offchain_test_wallet_proofs p join public.v4_offchain_test_wallet_challenges c using(payload)
  where c.buyer_actor=p_actor and c.buyer_session=p_session and c.buyer_id=p_id and c.buyer_verified_at=p_verified_at and p.wallet=r.snapshot->>'buyer_wallet' and p.expires_at>=r.expires_at and p.expires_at>clock_timestamp()) then return null;end if;
  return public.v4_offchain_claim_payment_attempt(p_actor,p_session,p_id,p_verified_at,p_review,p_request,p_body_hash);
