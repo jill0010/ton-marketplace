@@ -512,7 +512,7 @@ jobs:
           trap 'rm -f tests/channel-admission-node-generated.test.tolk' EXIT
           test -f tests/channel-admission-node-generated.test.tolk
           acton test --backtrace full | tee "$RUNNER_TEMP/admission-full-test.log"
-          grep -Fq 'test Node assembled admission payment payload executes on compiled contract' "$RUNNER_TEMP/admission-full-test.log"
+          grep -Fq '✓ Node assembled admission payment payload executes on compiled contract' "$RUNNER_TEMP/admission-full-test.log"
 
       - name: Compile channel fixture settlement sender without wallet access
         if: steps.scope.outputs.mode != 'focused'
