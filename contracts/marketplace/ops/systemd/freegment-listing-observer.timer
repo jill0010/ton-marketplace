@@ -1,0 +1,9 @@
+[Unit]
+Description=Observe public Freegment listings without touching funds
+[Timer]
+OnBootSec=10s
+OnUnitInactiveSec=20s
+AccuracySec=1s
+Unit=freegment-listing-observer.service
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,17 @@
+[Unit]
+Description=Freegment public channel and group listing ownership observer
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/freegment-listing-observer/token
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+LoadCredential=observer-token:/etc/freegment-listing-observer/token
+ExecStart=/opt/ton-node24/bin/node /opt/freegment-listing-observer/freegment-listing-observer.mjs
+TimeoutStartSec=50
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
