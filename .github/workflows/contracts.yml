@@ -214,6 +214,8 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-dispatch.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-poll.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-poll.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-language.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-language.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-public-lookup.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-public-lookup.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth.sql
@@ -260,7 +262,7 @@ jobs:
           node --test contracts/marketplace/scripts/v4-growth-payout-observer.test.mjs contracts/marketplace/scripts/v4-ads-deposit-observer.test.mjs
           node scripts/prepare-v4-growth-install.mjs > /tmp/v4-growth-install.sql
           test -s /tmp/v4-growth-install.sql
-          node --test contracts/marketplace/scripts/freegment-customer-poll.test.mjs contracts/marketplace/scripts/freegment-native-chat.test.mjs
+          node --test contracts/marketplace/scripts/freegment-customer-poll.test.mjs contracts/marketplace/scripts/freegment-native-chat.test.mjs contracts/marketplace/scripts/freegment-smart-menu.test.mjs
           node scripts/prepare-v4-admin-center-install.mjs > /tmp/v4-admin-center-install.sql
           test -s /tmp/v4-admin-center-install.sql
 

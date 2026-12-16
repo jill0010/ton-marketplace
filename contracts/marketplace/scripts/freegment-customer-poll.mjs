@@ -4,6 +4,7 @@ import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {customerPayload} from "./freegment-ops-bots.mjs";
 import {nativeSelector,verifyNativeChat,nativeImportReply} from "./freegment-native-chat.mjs";
+import {validLanguage,languagePrompt,welcome,menuWords,smartKeyboard,smartAction,miniAppMenu,miniAppChatMenu,welcomeMessages,publicActionPayload} from "./freegment-smart-menu.mjs";
 const LOOKUP="NFT Lookup / NFT 查询",EXIT="Exit Lookup / 退出查询",MENU="Menu / 主菜单";
 const isId=n=>Number.isSafeInteger(n)&&n>0;
 export function normalizeLookup(text){
@@ -134,7 +135,7 @@ export function portfolioPage(v,kind="username",page=0){
  }
  return {text:lines.join("\n"),...(entities.length?{entities}:{}),link_preview_options:{is_disabled:true},reply_markup:{inline_keyboard:[portfolioKeys.map((k,i)=>({text:portfolioLabels[i]+"("+groups[i].length+")",callback_data:"fgp:"+k+":0"})),...(nav.length?[nav]:[])]}};
 }
-export function keyboard(mode){return {keyboard:[[{"text":mode?EXIT:LOOKUP},{"text":MENU}]],resize_keyboard:true,is_persistent:true}}
+export function keyboard(mode,lang){if(validLanguage(lang))return smartKeyboard(lang,mode);return {keyboard:[[{"text":mode?EXIT:LOOKUP},{"text":MENU}]],resize_keyboard:true,is_persistent:true}}
 function diskStore(dir){
  if(!dir||!dir.startsWith("/")||dir.includes(":"))throw Error("State directory missing");
  const path=join(dir,"customer-poll.json");
@@ -213,6 +214,13 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  };
  const rpc=async(name,body)=>{const r=await fetcher(url+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("Polling RPC failed");return r.json()};
  const tg=async(method,body={})=>{const r=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(method==="getUpdates"?25000:10000)});return {status:r.status,data:await r.json()}};
+ const smartEnabled=env.V4_OPS_CUSTOMER_SMART_MENU_ENABLED==="true";
+ const publicMenu=env.V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED==="true";
+ const sendSmart=async(id,payload)=>{try{const r=await tg("sendMessage",{chat_id:id,link_preview_options:{is_disabled:true},...payload});return r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id)?r.data.result.message_id:null}catch{return null}};
+ const smartReferral=(code,lang)=>({text:menuWords(lang)[20],reply_markup:{inline_keyboard:[[{text:menuWords(lang)[3],url:"https://freegment.com/invite?ref="+code}]]}});
+ const publishedSlogans=async()=>{try{return await rpc("v4_ops_customer_bot_slogans")}catch{return {}}};
+ const configureSmartMenu=async(id,lang)=>{const menu_button=miniAppChatMenu(lang,env);if(menu_button)try{await tg("setChatMenuButton",{chat_id:Number(id),menu_button})}catch{}};
+ const showSmartWelcome=async(id,lang)=>{let count=0;for(const p of welcomeMessages(lang,env,await publishedSlogans()))if(await sendSmart(id,p))count++;await configureSmartMenu(id,lang);return count};
  const checked=health.checkedAt;
  if(!Number.isFinite(checked)||now()<checked||now()-checked>=30000){
   const [me,hook]=await Promise.all([tg("getMe"),tg("getWebhookInfo")]);
@@ -235,7 +243,28 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   state.offset=u.update_id+1;state.offset_at=now();
   await store.save(state);
   if(u.callback_query){
-   const c=u.callback_query,session=sessions[String(c.from?.id)],p=session?.portfolio,match=typeof c.data==="string"?c.data.match(/^fgp:(username|phone_number|gift):([0-9]{1,3})$/):null;
+   const c=u.callback_query;
+   if(smartEnabled&&typeof c.data==="string"&&c.data.startsWith("fgml:")){
+    const uid=String(c.from?.id),lang=c.data.slice(5),session=sessions[uid],pending=session?.languagePrompt;
+    const own=validLanguage(lang)&&isId(c.from?.id)&&c.from.is_bot!==true&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&pending&&c.message.message_id===pending.messageId&&now()>=pending.at&&now()-pending.at<600000;
+    if(typeof c.id==="string")try{await tg("answerCallbackQuery",{callback_query_id:c.id})}catch{}
+    if(!own||(!publicMenu&&!await lookupContext(uid)))continue;
+    // Consume before side effects. No invitation acceptance or transaction is triggered.
+    delete session.languagePrompt;session.lookup=false;session.portfolio=null;session.last_action=now();await store.save(state);
+    let saved=false;try{saved=await rpc("v4_ops_customer_bot_language_set",{p_id:uid,p_language:lang})===lang}catch{}
+    if(!saved){if(await sendSmart(uid,{text:menuWords(lang)[23]}))sent++;continue}
+    const rows=miniAppMenu(lang,env);
+    try{await tg("editMessageText",{chat_id:uid,message_id:pending.messageId,...welcome(lang,await publishedSlogans()),reply_markup:{inline_keyboard:rows}})}catch{}
+    if(await sendSmart(uid,{text:menuWords(lang)[15],reply_markup:smartKeyboard(lang)}))sent++;await configureSmartMenu(uid,lang);
+    if(pending.ref&&/^[a-f0-9]{32}$/.test(pending.ref)&&await sendSmart(uid,smartReferral(pending.ref,lang)))sent++;
+    if(pending.import&&env.V4_OFFCHAIN_NATIVE_IMPORT_ENABLED==="true"){
+     try{if(await rpc("v4_offchain_native_import_allowed",{p_id:uid})===true){if(await sendSmart(uid,nativeSelector()))sent++}
+      else if(await sendSmart(uid,publicActionPayload("assets",lang,{})))sent++;
+     }catch{}
+    }
+    handled++;continue;
+   }
+   const session=sessions[String(c.from?.id)],p=session?.portfolio,match=typeof c.data==="string"?c.data.match(/^fgp:(username|phone_number|gift):([0-9]{1,3})$/):null;
    const uid=String(c.from?.id);
    const own=p&&isId(c.from?.id)&&c.from.is_bot!==true&&session?.lookup===true&&p.id===uid&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&c.message.message_id===p.message_id&&now()-p.saved_at<600000&&now()>=p.saved_at;
    if(typeof c.id==="string"){
@@ -247,6 +276,39 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
     if(payload){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
    }
    continue;
+  }
+  let smartLang=null,smartContext;
+  if(smartEnabled&&valid){
+   const uid=String(m.from.id),text=m.text.trim(),start=/^\/start(?:@FgmtBot)?(?: ([A-Za-z0-9_-]{1,64}))?$/i.exec(text);
+   // Keep the root/public menu boundary. Public navigation never authorizes private lookup.
+   smartContext=await lookupContext(uid);
+   if(smartContext||publicMenu){
+    try{const current=await rpc("v4_ops_customer_bot_language",{p_id:uid});if(validLanguage(current))smartLang=current}catch{}
+    const action=smartAction(text,smartLang),session=sessionFor(uid);
+    const ref=start?.[1]?.match(/^ref_([a-f0-9]{32})$/i)?.[1]?.toLowerCase();
+    const needsLanguage=(start&&!smartLang)||action==="language";
+    if(needsLanguage){
+     session.lookup=false;session.portfolio=null;session.last_action=now();delete session.languagePrompt;await store.save(state);
+     const messageId=await sendSmart(uid,languagePrompt(smartLang,await publishedSlogans()));
+     if(messageId){session.languagePrompt={messageId,at:now(),...(ref?{ref}:{}),...(start?.[1]==="import_assets"?{import:true}:{})};await store.save(state);sent++}
+     handled++;continue;
+    }
+    if(smartLang&&(action==="menu"||start&&start[1]!=="import_assets")){
+     session.lookup=false;session.portfolio=null;session.last_action=now();delete session.languagePrompt;await store.save(state);
+     sent+=await showSmartWelcome(uid,smartLang);
+     if(ref&&await sendSmart(uid,smartReferral(ref,smartLang)))sent++;
+     handled++;continue;
+    }
+    if(smartLang&&action==="lookup"){
+     if(!smartContext){if(await sendSmart(uid,{text:menuWords(smartLang)[22],reply_markup:{inline_keyboard:[[{text:menuWords(smartLang)[9],url:"https://freegment.com/"}]]}}))sent++;handled++;continue;}
+     m.text="/lookup";
+    }else if(smartLang&&action==="exit"){m.text="/exit";}
+    else if(smartLang&&action==="support"&&env.V4_OPS_CUSTOMER_SUPPORT_ENABLED==="true"){m.text="/support";}
+    else if(smartLang&&action){
+     const payload=publicActionPayload(action,smartLang,env);
+     if(payload){session.lookup=false;session.portfolio=null;session.last_action=now();await store.save(state);if(await sendSmart(uid,payload))sent++;handled++;continue}
+    }
+   }
   }
   const nativeEnabled=env.V4_OFFCHAIN_NATIVE_IMPORT_ENABLED==="true";
   const privateFresh=m?.chat?.type==="private"&&isId(m.from?.id)&&m.from.is_bot!==true&&m.chat.id===m.from.id&&Number.isFinite(m.date)&&m.date*1000>=now()-600000&&m.date*1000<=now()+30000;
@@ -300,7 +362,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    }}catch{msg="Support temporarily unavailable. / 客服暂不可用，请稍后再试。";}
    handled++;try{const r=await tg("sendMessage",{chat_id:id,text:msg,link_preview_options:{is_disabled:true}});if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id))sent++}catch{}continue;
   }
-  const ctx=await lookupContext(id);
+  const ctx=smartContext===undefined?await lookupContext(id):smartContext;
   if(!ctx){
    if(env.V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED!=="true")continue;
    const payload=publicMenuPayload(id,m.text.trim())??(m.text.trim()==="/lookup"&&env.V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED==="true"?{text:"Connect Telegram on Freegment, then return to /lookup. / 请先在 Freegment 完成 Telegram 登录，再返回 /lookup。",reply_markup:{inline_keyboard:[[{text:"Connect Telegram / 登录 Telegram",url:"https://freegment.com/"}]]}}:null);if(!payload)continue;
@@ -332,17 +394,17 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    if(await send(p))sent++;
    if(await send({text:"Use the bottom keyboard to switch modes. / 使用底部键盘切换查询模式。\nInvite & Earn / 邀请推广: https://freegment.com/invite\nMy Rewards / 我的奖励: /rewards",reply_markup:keyboard(false)}))sent++;
   }else if(isLookup||isExit){
-   if(await send({text:isLookup?"NFT Lookup enabled. Send @username, +888, TON address or t.me/nft link. / 查询模式已启用。发送 @用户名、+888、TON 地址或礼物链接。":"Lookup disabled. / 已退出查询模式。",reply_markup:keyboard(session.lookup)}))sent++;
+   if(await send({text:smartLang?menuWords(smartLang)[isLookup?16:17]:isLookup?"NFT Lookup enabled. Send @username, +888, TON address or t.me/nft link. / 查询模式已启用。发送 @用户名、+888、TON 地址或礼物链接。":"Lookup disabled. / 已退出查询模式。",reply_markup:keyboard(session.lookup,smartLang)}))sent++;
   }else{
    const q=normalizeLookup(text);
    let observed=null,liveStatus="unavailable",liveResult=null;
-   if(ctx.lookup_access==="customer"&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED!=="true"){if(await send({text:"Live lookup temporarily unavailable / 实时查询暂未开放。",reply_markup:keyboard(true)}))sent++;continue;}
+   if(ctx.lookup_access==="customer"&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED!=="true"){if(await send({text:"Live lookup temporarily unavailable / 实时查询暂未开放。",reply_markup:keyboard(true,smartLang)}))sent++;continue;}
    if(q&&env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"){
     // Immediate typing feedback while the rate-limited live provider is working.
     void tg("sendChatAction",{chat_id:id,action:"typing"}).catch(()=>{});
     try{const r=await fetcher(url+"/functions/v1/v4-ops-nft-lookup",{method:"POST",redirect:"error",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({id,query:q}),signal:AbortSignal.timeout(45000)});if(r.ok){const v=await r.json();liveStatus=v.status;observed=liveLookupReply(v,now());if(observed)liveResult=v}}catch{}
    }
-   if(ctx.lookup_access==="customer"&&q&&!observed){if(await send({text:liveStatus==="rate_limited"?"Hourly lookup limit reached. Try later. / 查询额度已用完，请稍后再试。":"Live lookup unavailable or not verified. / 实时查询暂不可用或未获核验。",reply_markup:keyboard(true)}))sent++;continue;}
+   if(ctx.lookup_access==="customer"&&q&&!observed){if(await send({text:liveStatus==="rate_limited"?"Hourly lookup limit reached. Try later. / 查询额度已用完，请稍后再试。":"Live lookup unavailable or not verified. / 实时查询暂不可用或未获核验。",reply_markup:keyboard(true,smartLang)}))sent++;continue;}
    const result=q?(observed??((env.V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED==="true"?"Live lookup not verified / 实时查询未获核验 ("+(["no_match","ambiguous","unverified"].includes(liveStatus)?liveStatus:"unavailable")+")\n":"")+(q.kind==="gift"?"Gift data not verified / 礼物公开资料未获核验。":lookupReply(await rpc("v4_ops_customer_index_lookup",{p_id:id,p_kind:q.kind,p_value:q.value}))))):"Supported: @username, +888 anonymous number, TON address or t.me/nft gift link. / 支持 @用户名、+888 匿名号码、TON 地址或礼物链接。";
    const portfolio=liveResult&&portfolioPage(liveResult);
    if(portfolio&&await lookupContext(id)){
@@ -351,7 +413,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
     if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id)){session.portfolio={id,message_id:r.data.result.message_id,saved_at:now(),result:liveResult};await store.save(state);sent++}
     continue;
    }
-   if(await send({text:result,link_preview_options:{is_disabled:q?.kind!=="gift"||!observed},reply_markup:keyboard(true)}))sent++;
+   if(await send({text:result,link_preview_options:{is_disabled:q?.kind!=="gift"||!observed},reply_markup:keyboard(true,smartLang)}))sent++;
   }
  }
  return {customer_poll:true,received:batch.data.result.length,handled,sent};

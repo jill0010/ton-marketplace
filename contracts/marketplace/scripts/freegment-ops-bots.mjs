@@ -52,7 +52,7 @@ export function customerPayload(row){
  const keyboard=row.kind==="menu_preview"?[
  [button("Marketplace / 商城","/"),button("My Assets / 我的资产","/assets")],
  [button("My Auctions / 我的竞拍","/my-bids"),button("Orders / 频道订单","/channels/orders")],
- [button("Premium","/premium"),button("My Ads / 我的广告","/ads")],
+ [button("My Ads / 我的广告","/ads")],
  [button("Account / 个人中心","/profile")]
  ]:row.kind==="growth_status"?[[{text:"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}]]:[[button("Marketplace / 商城","/")]];
  return {chat_id:row.chat_id,text,reply_markup:{inline_keyboard:keyboard},link_preview_options:{is_disabled:true}};
