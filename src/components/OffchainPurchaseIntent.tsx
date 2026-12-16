@@ -1,11 +1,47 @@
 import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
-import {useTonConnectUI} from "@tonconnect/ui-react";
+import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 import {useLanguage} from "../lib/useLanguage";
 import {call,readExistingTelegramIdentity,telegramIdentityChanged,type PurchaseIntent} from "../lib/telegram-login";
 import {tonAmount,type ChannelListing} from "../lib/offchain-market";
+import {parseAttemptRecovery,inspectIsolatedWallet,type RecoveryRow} from "../lib/offchain-attempt-recovery";
+import {anonymousSupabase} from "../lib/supabase";
 
+// DEV-only; a recovered response is never authorization to send.
+function RecoveryPanel({chat}:{chat:string}){
+ const {t}=useLanguage(),connected=useTonWallet(),walletState=inspectIsolatedWallet(connected?.account);
+ const [rows,setRows]=useState<RecoveryRow[]|null>(null),[more,setMore]=useState(false),[failed,setFailed]=useState(false),[revision,setRevision]=useState(0);
+ useEffect(()=>{
+  let seq=0,alive=true;
+  const load=async()=>{
+   const n=++seq;setRows(null);setMore(false);setFailed(false);
+   try{
+    const before=(await anonymousSupabase.auth.getSession()).data.session;
+    const identity=await readExistingTelegramIdentity();
+    if(!before||!identity)throw Error("Login required");
+    const r=await call({action:"recover-offchain-payment-attempts",chat_id:chat},true);
+    const current=await readExistingTelegramIdentity();
+    const after=(await anonymousSupabase.auth.getSession()).data.session;
+    if(!current||current.telegram_id!==identity.telegram_id||before.user.id!==after?.user.id)throw Error("Identity changed");
+    const parsed=parseAttemptRecovery(r,chat);
+    if(alive&&n===seq){setRows(parsed.rows);setMore(parsed.more)}
+   }catch{if(alive&&n===seq)setFailed(true)}
+  };
+  void load();window.addEventListener(telegramIdentityChanged,load);
+  const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT"||event==="SIGNED_IN"){++seq;setRows(null);setMore(false);setFailed(true)}});
+  return()=>{alive=false;++seq;window.removeEventListener(telegramIdentityChanged,load);subscription.unsubscribe()};
+ },[chat,revision]);
+ return <section className="space-y-2 rounded-lg border border-white/10 p-3 text-xs">
+  <p>{t("Payment recovery (development only)","付款恢复（仅开发环境）")}</p>
+  <p>{walletState==="testnet_connected"?t("Test network wallet connected. Payment disabled.","测试网钱包已连接，付款已关闭。"):t("No test network wallet. Payment disabled.","未连接测试网钱包，付款已关闭。")}</p>
+  <button className="min-h-10 rounded-lg border border-white/20 px-3" onClick={()=>setRevision(x=>x+1)}>{t("Refresh","刷新")}</button>
+  {failed?<p role="alert">{t("Purchase preview unavailable. Verify your account and retry.","购买准备暂不可用，请核验账号后重试。")}</p>:rows===null?<p role="status">{t("Loading...","加载中...")}</p>:<div role="status">
+   {rows.length===0?<p>{t("No payment attempts found.","未找到付款尝试。")}</p>:rows.map(x=><p key={x.attempt_id}>{x.state==="wallet_response"?t("Wallet response recorded. Payment unconfirmed.","钱包响应已记录，付款未确认。"):x.state==="wallet_rejected"?t("Wallet rejected. Do not retry automatically.","钱包已拒绝，请勿自动重试。"):t("Payment outcome unknown. Do not pay again.","付款结果未知，请勿再次付款。")}</p>)}
+   {more&&<p>{t("More payment attempts exist. Do not pay again.","还有更多付款尝试，请勿再次付款。")}</p>}
+  </div>}
+ </section>
+}
 const button="min-h-11 rounded-lg bg-sky-600 px-3 py-2 text-sm font-semibold disabled:opacity-50";
 const small="min-h-10 rounded-lg border border-white/20 px-3 py-2 text-sm disabled:opacity-50";
 const input="w-full min-h-11 rounded-lg border border-white/20 bg-black/20 px-3 py-2 text-sm";
@@ -76,6 +112,7 @@ export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
   </div>}
   {!address&&<p className="text-xs text-amber-200">{t("Verify your TON wallet and Telegram account using the header controls.","请通过顶部按钮核验 TON 钱包与 Telegram 账户。")}</p>}
   {message&&<p role="alert" className="text-xs text-amber-200">{message==="review"?t("Eligibility review passed. Payment remains disabled.","资格审查通过，付款仍未开放。"):message==="login"?t("Sign in with Telegram in the header first.","请先通过顶部按钮登录 Telegram。"):message==="copy"?t("Copy manually.","请手动复制。"):t("Purchase preview unavailable. Verify your account and retry.","购买准备暂不可用，请核验账号后重试。")}</p>}
+  {import.meta.env.DEV&&<RecoveryPanel key={listing.chat_id+":"+address} chat={listing.chat_id}/>}
   <Link className="block text-xs text-sky-300" to="/channels/intent-recipient">{t("Confirm recipient code","确认接收码")}</Link>
  </div>
 }

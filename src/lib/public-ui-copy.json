@@ -8868,5 +8868,95 @@
     "ja": "資格審査に合格しました。支払いは引き続き無効です。",
     "fr": "Vérification de l’éligibilité réussie. Le paiement reste désactivé.",
     "es": "La revisión de elegibilidad ha sido aprobada. El pago sigue deshabilitado."
+  },
+  "Payment recovery (development only)": {
+    "en": "Payment recovery (development only)",
+    "zh": "付款恢复（仅开发环境）",
+    "zh-TW": "付款恢復（僅開發環境）",
+    "ru": "Восстановление платежа (только разработка)",
+    "ar": "استعادة الدفع (للتطوير فقط)",
+    "ja": "支払いの復元（開発環境のみ）",
+    "fr": "Récupération du paiement (développement uniquement)",
+    "es": "Recuperación del pago (solo desarrollo)"
+  },
+  "Test network wallet connected. Payment disabled.": {
+    "en": "Test network wallet connected. Payment disabled.",
+    "zh": "测试网钱包已连接，付款已关闭。",
+    "zh-TW": "測試網錢包已連線，付款已關閉。",
+    "ru": "Кошелёк тестовой сети подключён. Оплата отключена.",
+    "ar": "محفظة شبكة الاختبار متصلة. الدفع معطل.",
+    "ja": "テストネットのウォレット接続済み。支払いは無効です。",
+    "fr": "Portefeuille de test connecté. Paiement désactivé.",
+    "es": "Cartera de red de prueba conectada. Pago deshabilitado."
+  },
+  "No test network wallet. Payment disabled.": {
+    "en": "No test network wallet. Payment disabled.",
+    "zh": "未连接测试网钱包，付款已关闭。",
+    "zh-TW": "未連線測試網錢包，付款已關閉。",
+    "ru": "Нет кошелька тестовой сети. Оплата отключена.",
+    "ar": "لا توجد محفظة لشبكة الاختبار. الدفع معطل.",
+    "ja": "テストネットのウォレット未接続。支払いは無効です。",
+    "fr": "Aucun portefeuille de test. Paiement désactivé.",
+    "es": "Sin cartera de prueba. Pago deshabilitado."
+  },
+  "Loading...": {
+    "en": "Loading...",
+    "zh": "加载中...",
+    "zh-TW": "載入中...",
+    "ru": "Загрузка...",
+    "ar": "جار التحميل...",
+    "ja": "読み込み中...",
+    "fr": "Chargement...",
+    "es": "Cargando..."
+  },
+  "No payment attempts found.": {
+    "en": "No payment attempts found.",
+    "zh": "未找到付款尝试。",
+    "zh-TW": "未找到付款嘗試。",
+    "ru": "Попытки оплаты не найдены.",
+    "ar": "لم يتم العثور على محاولات دفع.",
+    "ja": "支払い試行が見つかりません。",
+    "fr": "Aucune tentative de paiement trouvée.",
+    "es": "No se encontraron intentos de pago."
+  },
+  "Wallet response recorded. Payment unconfirmed.": {
+    "en": "Wallet response recorded. Payment unconfirmed.",
+    "zh": "钱包响应已记录，付款未确认。",
+    "zh-TW": "錢包回應已記錄，付款未確認。",
+    "ru": "Ответ кошелька записан. Оплата не подтверждена.",
+    "ar": "تم تسجيل رد المحفظة. الدفع غير مؤكد.",
+    "ja": "ウォレット応答を記録済み。支払いは未確認です。",
+    "fr": "Réponse du portefeuille enregistrée. Paiement non confirmé.",
+    "es": "Respuesta de la cartera registrada. Pago sin confirmar."
+  },
+  "Wallet rejected. Do not retry automatically.": {
+    "en": "Wallet rejected. Do not retry automatically.",
+    "zh": "钱包已拒绝，请勿自动重试。",
+    "zh-TW": "錢包已拒絕，請勿自動重試。",
+    "ru": "Кошелёк отклонил запрос. Не повторяйте автоматически.",
+    "ar": "رفضت المحفظة الطلب. لا تعد المحاولة تلقائيًا.",
+    "ja": "ウォレットが拒否しました。自動で再試行しないでください。",
+    "fr": "Portefeuille refusé. Ne réessayez pas automatiquement.",
+    "es": "Cartera rechazada. No reintentes automáticamente."
+  },
+  "Payment outcome unknown. Do not pay again.": {
+    "en": "Payment outcome unknown. Do not pay again.",
+    "zh": "付款结果未知，请勿再次付款。",
+    "zh-TW": "付款結果未知，請勿再次付款。",
+    "ru": "Результат оплаты неизвестен. Не платите повторно.",
+    "ar": "نتيجة الدفع غير معروفة. لا تدفع مرة أخرى.",
+    "ja": "支払い結果は不明です。再度支払わないでください。",
+    "fr": "Résultat du paiement inconnu. Ne payez pas à nouveau.",
+    "es": "Resultado del pago desconocido. No vuelvas a pagar."
+  },
+  "More payment attempts exist. Do not pay again.": {
+    "en": "More payment attempts exist. Do not pay again.",
+    "zh": "还有更多付款尝试，请勿再次付款。",
+    "zh-TW": "還有更多付款嘗試，請勿再次付款。",
+    "ru": "Есть другие попытки оплаты. Не платите повторно.",
+    "ar": "توجد محاولات دفع أخرى. لا تدفع مرة أخرى.",
+    "ja": "他の支払い試行があります。再度支払わないでください。",
+    "fr": "D’autres tentatives existent. Ne payez pas à nouveau.",
+    "es": "Hay más intentos de pago. No vuelvas a pagar."
   }
 }

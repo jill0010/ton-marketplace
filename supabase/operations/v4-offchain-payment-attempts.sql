@@ -75,4 +75,22 @@ begin
 end $fn$;
 revoke all on function public.v4_offchain_claim_payment_attempt(uuid,uuid,text,timestamptz,uuid,jsonb,text),public.v4_offchain_record_payment_attempt(uuid,uuid,text,timestamptz,uuid,text,text),public.v4_offchain_read_payment_attempt(uuid,uuid,text,timestamptz,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.v4_offchain_claim_payment_attempt(uuid,uuid,text,timestamptz,uuid,jsonb,text),public.v4_offchain_record_payment_attempt(uuid,uuid,text,timestamptz,uuid,text,text),public.v4_offchain_read_payment_attempt(uuid,uuid,text,timestamptz,uuid) to service_role;
+-- Listing-scoped recovery, without relying on browser storage or an untrusted actor.
+create function public.v4_offchain_list_payment_attempts(
+ p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_chat text
+) returns jsonb language plpgsql volatile security invoker set search_path='' as $fn$
+declare result jsonb;
+begin
+ if p_chat is null or p_chat !~ '^-[1-9][0-9]{0,18} or not v4_channel_admin_private.eligibility_session_exists(p_actor,p_session,p_id,p_verified_at) then return null;end if;
+ select coalesce(jsonb_agg(q.item order by q.claimed_at desc,q.attempt_id),'[]'::jsonb) into result from (
+  select a.claimed_at,a.attempt_id,jsonb_build_object('attempt_id',a.attempt_id,'intent_id',a.intent_id,'state',coalesce(e.outcome,'outcome_unknown'),'result_recorded',e.attempt_id is not null,'payment_confirmed',false,'payment_enabled',false,'may_retry',false,'may_broadcast',false) item
+  from public.v4_offchain_payment_attempts a join public.v4_offchain_purchase_intents i on i.id=a.intent_id
+  left join public.v4_offchain_payment_attempt_results e using(attempt_id)
+  where a.buyer_actor=p_actor and a.buyer_id=p_id and i.buyer_actor=p_actor and i.buyer_telegram_id=p_id and i.chat_id=p_chat
+  order by a.claimed_at desc,a.attempt_id limit 21
+ ) q;
+ return result;
+end $fn$;
+revoke all on function public.v4_offchain_list_payment_attempts(uuid,uuid,text,timestamptz,text) from public,anon,authenticated,service_role;
+grant execute on function public.v4_offchain_list_payment_attempts(uuid,uuid,text,timestamptz,text) to service_role;
 commit;

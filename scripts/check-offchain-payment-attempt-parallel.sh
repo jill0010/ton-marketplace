@@ -58,6 +58,11 @@ begin
  if public.v4_offchain_record_payment_attempt(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,a.attempt_id,'wallet_rejected',null) then raise exception 'Result overwritten';end if;
  j:=public.v4_offchain_read_payment_attempt(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,a.intent_id);
  if j->>'state' is distinct from 'wallet_response' or j->>'payment_confirmed' is distinct from 'false' or j->>'may_broadcast' is distinct from 'false' or j ? 'wallet_boc' then raise exception 'Unsafe result';end if;
+ if has_function_privilege('authenticated','public.v4_offchain_list_payment_attempts(uuid,uuid,text,timestamptz,text)','EXECUTE') then raise exception 'Recovery role leak';end if;
+ j:=public.v4_offchain_list_payment_attempts(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,r.snapshot->>'chat_id');
+ if jsonb_array_length(j) is distinct from 1 or j->0->>'attempt_id' is distinct from a.attempt_id::text or j->0 ? 'wallet_boc' then raise exception 'Listing recovery mismatch';end if;
+ if public.v4_offchain_list_payment_attempts(r.buyer_actor,gen_random_uuid(),r.buyer_id,r.buyer_verified_at,r.snapshot->>'chat_id') is not null then raise exception 'Recovery session leak';end if;
+ if public.v4_offchain_list_payment_attempts(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,'-99999') is distinct from '[]'::jsonb then raise exception 'Foreign listing leak';end if;
  if exists(select 1 from public.v4_offchain_orders where chat_id=r.snapshot->>'chat_id') or exists(select 1 from public.v4_offchain_delivery where chat_id=r.snapshot->>'chat_id') then raise exception 'Attempt created trade';end if;
 end $fn$;
 commit;
