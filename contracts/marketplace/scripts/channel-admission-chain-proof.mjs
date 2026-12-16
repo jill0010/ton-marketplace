@@ -73,6 +73,6 @@ export function verifyHistoricalAdmissionPayment({config,job,request,submissions
  need(proof.admission===c.admission,"Wrong proof destination");
  const buyer=authenticateChannelTransaction(proof.buyer,c.buyer,local),admission=authenticateChannelTransaction(proof.admissionTransaction,c.admission,local);
  const m=inspectAdmissionPaymentCells(c,buyer.transactionCell,admission.transactionCell),state=inspectAdmissionAcceptedTransition(c,admission.transaction,read(proof.oldAccountFile),read(proof.newAccountFile));
- const evidence={networkGlobalId:-3,reviewId:c.reviewId,admission:c.admission,bodyHash:c.bodyHash,quoteHash:c.quoteHash,amountNano:c.amountNano,...m,postStateHash:state.postStateHash,fundedAt:state.fundedAt,buyerMasterchainBlock:buyer.masterchainBlock,admissionMasterchainBlock:admission.masterchainBlock};
+ const evidence={networkGlobalId:-3,reviewId:c.reviewId,admission:c.admission,bodyHash:c.bodyHash,quoteHash:c.quoteHash,amountNano:c.amountNano,codeHash:c.codeHash,buyerLt:String(buyer.transaction.lt),admissionLt:String(admission.transaction.lt),...m,postStateHash:state.postStateHash,fundedAt:state.fundedAt,buyerMasterchainBlock:buyer.masterchainBlock,admissionMasterchainBlock:admission.masterchainBlock};
  return Object.freeze({...evidence,evidenceHash:createHash("sha256").update(JSON.stringify(evidence)).digest("hex"),historicalPaymentAuthenticated:true,latestAdmissionStateVerified:false,independentLiveSignerEvidenceVerified:false,paymentConfirmed:false,mayMarkPaid:false,mayNotifyDelivery:false,mayBroadcast:false});
 }

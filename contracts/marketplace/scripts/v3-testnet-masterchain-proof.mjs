@@ -108,3 +108,29 @@ export function verifyTestnetMasterchainAnchor({binary,config,seqno,rootHash,fil
  }
  throw Error("No configured TESTNET Lite Server supplied a complete proof; attempted "+failures.join(","));
 }
+
+// Authenticate the EXACT earlier -> later segment, not a cache-selected
+// intermediate checkpoint. Both endpoints must be valid independently.
+export function verifyTestnetMasterchainContinuity({binary,config,earlier,later,serverIndex=0}={}){
+ const parse=id=>{
+  const m=/^\(-1,8000000000000000,(\d{1,10})\):([0-9a-f]{64}):([0-9a-f]{64})$/i.exec(id??"");
+  if(!m)throw Error("Invalid continuity anchor");
+  return {seqno:Number(m[1]),rootHash:m[2],fileHash:m[3]};
+ };
+ const a=parse(earlier),b=parse(later);
+ if(a.seqno>=b.seqno)throw Error("Continuity requires strictly increasing height");
+ const first=verifyTestnetMasterchainAnchor({binary,config,serverIndex,...a});
+ const last=verifyTestnetMasterchainAnchor({binary,config,serverIndex,...b});
+ if(first.masterchainBlock!==block(a.seqno,a.rootHash,a.fileHash)||last.masterchainBlock!==block(b.seqno,b.rootHash,b.fileHash))throw Error("Continuity anchor mismatch");
+ const servers=JSON.parse(readFileSync(config,"utf8")).liteservers;
+ const timeout=b.seqno-a.seqno>1000000?900:210;
+ for(let offset=0;offset<servers.length;offset++){
+  const index=(last.verifiedServerIndex+offset)%servers.length;
+  try{
+   const output=runPinnedLiteClient(binary,["-C",config,"-i",String(index),"-t",String(timeout),"-c","blkproofchain "+first.masterchainBlock+" "+last.masterchainBlock],{encoding:"utf8",timeout:(timeout+20)*1000,maxBuffer:32*1024*1024,stdio:["ignore","pipe","pipe"]});
+   assertCompleteProof(output,last.masterchainBlock);
+   return Object.freeze({networkGlobalId:-3,earlier:first.masterchainBlock,later:last.masterchainBlock,segmentAuthenticated:true,maySign:false,mayBroadcast:false});
+  }catch(e){if(!isRetryableLiteServerProofFailure(e))throw e}
+ }
+ throw Error("Exact historical-to-current Masterchain segment unavailable");
+}
