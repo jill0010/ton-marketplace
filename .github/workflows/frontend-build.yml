@@ -16,6 +16,8 @@ on:
       - "supabase/functions/getgems-catalog-sync/**"
       - "src/**"
       - "scripts/offchain-tonconnect-fixture.test.ts"
+      - "supabase/operations/v4-offchain-payment-attempts.sql"
+      - "scripts/check-offchain-payment-attempt-parallel.sh"
       - "functions/api/catalog.ts"
       - "functions/api/ads-guest.ts"
       - "public/_routes.json"
@@ -156,6 +158,8 @@ on:
       - "supabase/functions/getgems-catalog-sync/**"
       - "src/**"
       - "scripts/offchain-tonconnect-fixture.test.ts"
+      - "supabase/operations/v4-offchain-payment-attempts.sql"
+      - "scripts/check-offchain-payment-attempt-parallel.sh"
       - "mini-app.html"
       - "supabase/functions/v4-customer-mini-app/**"
       - "supabase/operations/v4-admin-center-customer-mini-app*.sql"
@@ -438,6 +442,8 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-signing-jobs.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-signing-jobs.test.sql
           bash scripts/check-offchain-signing-job-parallel.sh "$DB"
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-payment-attempts.sql
+          bash scripts/check-offchain-payment-attempt-parallel.sh "$DB"
           bash scripts/check-offchain-intent-parallel.sh "$DB"
 
           # Second disposable DB models the deployed legacy schema, then runs the exact installer.

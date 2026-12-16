@@ -51,3 +51,26 @@ Deno.test("double click, wallet change or expiration during claim and unavailabl
  await rejects(()=>createFixturePaymentSimulator({...deps,now:()=>clock,journal:{claim:async()=>{clock=now+20;return true}}})(f.review,f.boc));
  await rejects(()=>createFixturePaymentSimulator({...deps,journal:{claim:async()=>false}})(f.review,f.boc));equal(sends,1);
 });
+
+import {createDurableFixturePayment,type Observation} from "../src/lib/offchain-payment-attempt-fixture.ts";
+Deno.test("durable fixture attempts: separate clients, recovery and BOC evidence",async()=>{
+ const f=await fixture();let claimed=false,stored:Observation|null=null,sends=0;
+ const journal={claim:async()=>{if(claimed)return null;claimed=true;return "attempt"},record:async(_id:string,o:Observation)=>{stored=o;return true},recover:async()=>claimed?{state:stored?.state??"outcome_unknown" as const,resultRecorded:stored!==null}:null};
+ const deps={wallet:()=>f.wallet,now:()=>now,journal,simulate:async()=>{sends++;return {state:"wallet_response",boc:f.boc}}};
+ const a=createDurableFixturePayment(deps),b=createDurableFixturePayment(deps);
+ const results=await Promise.allSettled([a.submit(f.review,f.boc),b.submit(f.review,f.boc)]);
+ equal(results.filter(r=>r.status==="fulfilled").length,1);equal(sends,1);
+ equal(await b.recover("intent"),{state:"wallet_response",resultRecorded:true,paymentConfirmed:false,mayRetry:false,mayBroadcast:false});
+ equal((stored as Observation|null)?.boc,f.boc);
+ await rejects(()=>b.submit(f.review,f.boc));equal(sends,1);
+});
+Deno.test("durable fixture attempts: ambiguous claim, wallet change, bad BOC, lost write",async()=>{
+ const f=await fixture();let sends=0,w:FixtureWallet|null=f.wallet;
+ const deps={wallet:()=>w,now:()=>now,journal:{claim:async()=>"attempt",record:async()=>true,recover:async()=>null},simulate:async()=>{sends++;return {state:"wallet_response",boc:"AAAA"}}};
+ await rejects(()=>createDurableFixturePayment({...deps,journal:{...deps.journal,claim:async()=>{throw Error("lost claim")}}}).submit(f.review,f.boc));equal(sends,0);
+ const changed=await createDurableFixturePayment({...deps,journal:{...deps.journal,claim:async()=>{w=null;return "attempt"}}}).submit(f.review,f.boc);equal(changed.state,"outcome_unknown");equal(sends,0);w=f.wallet;
+ const bad=await createDurableFixturePayment(deps).submit(f.review,f.boc);equal(bad.state,"outcome_unknown");equal(bad.resultRecorded,true);
+ const lost=await createDurableFixturePayment({...deps,journal:{...deps.journal,record:async()=>{throw Error("lost write")}},simulate:async()=>({state:"wallet_response",boc:f.boc})}).submit(f.review,f.boc);
+ equal(lost,{state:"outcome_unknown",resultRecorded:false,paymentConfirmed:false,mayRetry:false,mayBroadcast:false});
+ const rejected=await createDurableFixturePayment({...deps,simulate:async()=>({state:"wallet_rejected"})}).submit(f.review,f.boc);equal(rejected.state,"wallet_rejected");equal(rejected.mayRetry,false);
+});

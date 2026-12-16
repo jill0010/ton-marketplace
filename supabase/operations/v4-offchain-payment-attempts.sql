@@ -1,0 +1,78 @@
+begin;
+-- Dormant P3.4 fixture journal. No payment permission, client RPC or production install.
+create table public.v4_offchain_payment_attempts(
+ attempt_id uuid primary key default gen_random_uuid(),
+ review_id uuid not null unique references public.v4_offchain_signing_jobs(review_id) on delete restrict,
+ intent_id uuid not null unique references public.v4_offchain_purchase_intents(id) on delete restrict,
+ buyer_actor uuid not null, buyer_id text not null,
+ body_hash text not null check(body_hash ~ '^[0-9a-f]{64}$' and body_hash<>repeat('0',64)),
+ claimed_at timestamptz not null
+);
+create table public.v4_offchain_payment_attempt_results(
+ attempt_id uuid primary key references public.v4_offchain_payment_attempts(attempt_id) on delete restrict,
+ outcome text not null check(outcome in ('wallet_response','wallet_rejected','outcome_unknown')),
+ wallet_boc text,
+ recorded_at timestamptz not null default clock_timestamp(),
+ check((outcome='wallet_response' and wallet_boc is not null and length(wallet_boc) between 1 and 16384 and wallet_boc ~ '^[A-Za-z0-9+/]+={0,2}$') or (outcome<>'wallet_response' and wallet_boc is null))
+);
+alter table public.v4_offchain_payment_attempts enable row level security;
+alter table public.v4_offchain_payment_attempt_results enable row level security;
+revoke all on public.v4_offchain_payment_attempts,public.v4_offchain_payment_attempt_results from public,anon,authenticated,service_role;
+grant select,insert on public.v4_offchain_payment_attempts,public.v4_offchain_payment_attempt_results to service_role;
+
+-- Only the trusted fixture service may call this after independently checking the full
+-- P3.3 signed body. The hash and claims alone are NOT cryptographic verification.
+create function public.v4_offchain_claim_payment_attempt(
+ p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_review uuid,p_request jsonb,p_body_hash text
+) returns uuid language plpgsql volatile security invoker set search_path='' as $fn$
+declare r public.v4_offchain_eligibility_reviews%rowtype; j public.v4_offchain_signing_jobs%rowtype; s jsonb; aid uuid; ts timestamptz;
+begin
+ if p_body_hash is null or p_body_hash !~ '^[0-9a-f]{64}$' or p_body_hash=repeat('0',64) then return null;end if;
+ select * into r from public.v4_offchain_eligibility_reviews where id=p_review and buyer_actor=p_actor and buyer_session=p_session and buyer_id=p_id and buyer_verified_at=p_verified_at;
+ if not found or r.consumed_at is null then return null;end if;
+ select * into j from public.v4_offchain_signing_jobs where review_id=p_review;
+ if not found or j.request is distinct from p_request or j.request->'networkGlobalId' is distinct from '-3'::jsonb or j.consumed_at is distinct from r.consumed_at or j.snapshot is distinct from r.snapshot or j.expires_at<=clock_timestamp() then return null;end if;
+ if (select count(*) from public.v4_offchain_signer_claims where review_id=p_review)<>3 then return null;end if;
+ s:=public.v4_offchain_eligibility_snapshot(p_actor,p_session,p_id,p_verified_at,r.intent_id,r.purchase_epoch,r.price_nano);
+ if s is null or s is distinct from j.snapshot then return null;end if;
+ ts:=clock_timestamp();if ts>=j.expires_at then return null;end if;
+ insert into public.v4_offchain_payment_attempts(review_id,intent_id,buyer_actor,buyer_id,body_hash,claimed_at)
+ values(p_review,r.intent_id,p_actor,p_id,p_body_hash,ts) on conflict do nothing returning attempt_id into aid;
+ return aid;
+end $fn$;
+
+-- Terminal observations are append-only. No result can authorize a retry or establish payment.
+create function public.v4_offchain_record_payment_attempt(
+ p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_attempt uuid,p_outcome text,p_boc text
+) returns boolean language plpgsql volatile security invoker set search_path='' as $fn$
+begin
+ if not v4_channel_admin_private.eligibility_session_exists(p_actor,p_session,p_id,p_verified_at) then return false;end if;
+ if p_outcome is null or p_outcome not in ('wallet_response','wallet_rejected','outcome_unknown') then return false;end if;
+ if p_outcome='wallet_response' then
+  if p_boc is null or length(p_boc) not between 1 and 16384 or p_boc !~ '^[A-Za-z0-9+/]+={0,2}$' then return false;end if;
+ elsif p_boc is not null then return false;end if;
+ insert into public.v4_offchain_payment_attempt_results(attempt_id,outcome,wallet_boc)
+ select attempt_id,p_outcome,p_boc from public.v4_offchain_payment_attempts where attempt_id=p_attempt and buyer_actor=p_actor and buyer_id=p_id
+ on conflict do nothing;
+ if found then return true;end if;
+ -- Idempotent exact evidence only; conflicting results are rejected.
+ return exists(select 1 from public.v4_offchain_payment_attempt_results e join public.v4_offchain_payment_attempts a using(attempt_id)
+ where a.attempt_id=p_attempt and a.buyer_actor=p_actor and a.buyer_id=p_id and e.outcome=p_outcome and e.wallet_boc is not distinct from p_boc);
+end $fn$;
+
+-- Recovery is read-only, supports a fresh authenticated session of the same actor.
+-- A missing outcome is uncertain, even when the original quote has expired.
+create function public.v4_offchain_read_payment_attempt(
+ p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_intent uuid
+) returns jsonb language plpgsql volatile security invoker set search_path='' as $fn$
+declare result jsonb;
+begin
+ if not v4_channel_admin_private.eligibility_session_exists(p_actor,p_session,p_id,p_verified_at) then return null;end if;
+ select jsonb_build_object('attempt_id',a.attempt_id,'review_id',a.review_id,'intent_id',a.intent_id,'state',coalesce(e.outcome,'outcome_unknown'),'result_recorded',e.attempt_id is not null,'payment_confirmed',false,'payment_enabled',false,'may_retry',false,'may_broadcast',false)
+ into result from public.v4_offchain_payment_attempts a left join public.v4_offchain_payment_attempt_results e using(attempt_id)
+ where a.intent_id=p_intent and a.buyer_actor=p_actor and a.buyer_id=p_id;
+ return result;
+end $fn$;
+revoke all on function public.v4_offchain_claim_payment_attempt(uuid,uuid,text,timestamptz,uuid,jsonb,text),public.v4_offchain_record_payment_attempt(uuid,uuid,text,timestamptz,uuid,text,text),public.v4_offchain_read_payment_attempt(uuid,uuid,text,timestamptz,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.v4_offchain_claim_payment_attempt(uuid,uuid,text,timestamptz,uuid,jsonb,text),public.v4_offchain_record_payment_attempt(uuid,uuid,text,timestamptz,uuid,text,text),public.v4_offchain_read_payment_attempt(uuid,uuid,text,timestamptz,uuid) to service_role;
+commit;
