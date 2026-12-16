@@ -2,6 +2,7 @@
 import {readFile,writeFile,rename} from "node:fs/promises";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
+import {marketOptions,marketPanel,watchTarget,inlineArticles} from "./freegment-smart-market.mjs";
 import {customerPayload} from "./freegment-ops-bots.mjs";
 import {nativeSelector,verifyNativeChat,nativeImportReply} from "./freegment-native-chat.mjs";
 import {validLanguage,languagePrompt,welcome,menuWords,smartKeyboard,smartAction,miniAppMenu,miniAppChatMenu,welcomeMessages,publicActionPayload} from "./freegment-smart-menu.mjs";
@@ -221,6 +222,19 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  const publishedSlogans=async()=>{try{return await rpc("v4_ops_customer_bot_slogans")}catch{return {}}};
  const configureSmartMenu=async(id,lang)=>{const menu_button=miniAppChatMenu(lang,env);if(menu_button)try{await tg("setChatMenuButton",{chat_id:Number(id),menu_button})}catch{}};
  const showSmartWelcome=async(id,lang)=>{let count=0;for(const p of welcomeMessages(lang,env,await publishedSlogans()))if(await sendSmart(id,p))count++;await configureSmartMenu(id,lang);return count};
+ const features=marketOptions(env);
+ const showMarket=async(uid,lang,action,product=null,notice=null)=>{
+  const session=sessionFor(uid);
+  session.lookup=false;session.portfolio=null;session.last_action=now();
+  delete session.market;delete session.languagePrompt;
+  await store.save(state);
+  const {payload,offers}=await marketPanel(action,uid,lang,features,rpc,product,notice);
+  const messageId=await sendSmart(uid,payload);
+  if(messageId&&offers.length){
+   session.market={messageId,at:now(),lang,offers};await store.save(state);
+  }
+  return messageId?1:0;
+ };
  const checked=health.checkedAt;
  if(!Number.isFinite(checked)||now()<checked||now()-checked>=30000){
   const [me,hook]=await Promise.all([tg("getMe"),tg("getWebhookInfo")]);
@@ -230,7 +244,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  }
  // Telegram can randomize update IDs after inactivity. Old offsets are not reused after 24h.
  const offset=isId(state.offset)&&Number.isFinite(state.offset_at)&&now()-state.offset_at<86400000?state.offset:undefined;
- const batch=await tg("getUpdates",{...(offset?{offset}:{}),timeout:15,limit:5,allowed_updates:["message","callback_query"]});
+ const batch=await tg("getUpdates",{...(offset?{offset}:{}),timeout:15,limit:5,allowed_updates:["message","callback_query",...(features.inline?["inline_query"]:[])]});
  if(batch.status===409){state.blocked=true;await store.save(state);return {customer_poll:true,conflict:true,blocked:true}}
  if(batch.status!==200||batch.data?.ok!==true||!Array.isArray(batch.data.result))throw Error("Polling unavailable");
  let handled=0,sent=0;
@@ -242,8 +256,37 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   // Persist the cursor before sending any reply. Ambiguous sends are never replayed.
   state.offset=u.update_id+1;state.offset_at=now();
   await store.save(state);
+  if(u.inline_query){
+   const q=u.inline_query;
+   if(!features.inline||typeof q.id!=="string"||!isId(q.from?.id)||q.from.is_bot===true)continue;
+   const uid=String(q.from.id);
+   let results=[];
+   try{
+    if(!q.offset&&(publicMenu||await lookupContext(uid))){
+     const lang=await rpc("v4_ops_customer_bot_language",{p_id:uid});
+     results=await inlineArticles(q.query,uid,lang,features,rpc);
+    }
+   }catch{}
+   try{await tg("answerInlineQuery",{inline_query_id:q.id,results,is_personal:true,cache_time:0,next_offset:""})}catch{}
+   handled++;continue;
+  }
   if(u.callback_query){
    const c=u.callback_query;
+   if(features.watch&&typeof c.data==="string"&&c.data.startsWith("fgw:")){
+    const uid=String(c.from?.id),session=sessions[uid],panel=session?.market;
+    const offer=/^fgw:[0-9]$/.test(c.data)?panel?.offers?.[Number(c.data.slice(4))]:null;
+    const own=offer&&isId(c.from?.id)&&c.from.is_bot!==true&&c.message?.chat?.type==="private"&&
+     c.message.chat.id===c.from.id&&c.message.message_id===panel.messageId&&now()>=panel.at&&now()-panel.at<600000;
+    if(typeof c.id!=="string")continue;
+    try{await tg("answerCallbackQuery",{callback_query_id:c.id,...(!own?{text:"/market · /subscriptions"}:{})})}catch{}
+    if(!own||(!publicMenu&&!await lookupContext(uid)))continue;
+    delete session.market;
+    await store.save(state);
+    let saved=false;
+    try{saved=await rpc("v4_ops_customer_watch",{p_id:uid,...offer})===true}catch{}
+    sent+=await showMarket(uid,panel.lang,"subscriptions",null,saved?(offer.p_add?9:10):11);
+    handled++;continue;
+   }
    if(smartEnabled&&typeof c.data==="string"&&c.data.startsWith("fgml:")){
     const uid=String(c.from?.id),lang=c.data.slice(5),session=sessions[uid],pending=session?.languagePrompt;
     const own=validLanguage(lang)&&isId(c.from?.id)&&c.from.is_bot!==true&&c.message?.chat?.type==="private"&&String(c.message.chat.id)===uid&&pending&&c.message.message_id===pending.messageId&&now()>=pending.at&&now()-pending.at<600000;
@@ -257,6 +300,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
     try{await tg("editMessageText",{chat_id:uid,message_id:pending.messageId,...welcome(lang,await publishedSlogans()),reply_markup:{inline_keyboard:rows}})}catch{}
     if(await sendSmart(uid,{text:menuWords(lang)[15],reply_markup:smartKeyboard(lang)}))sent++;await configureSmartMenu(uid,lang);
     if(pending.ref&&/^[a-f0-9]{32}$/.test(pending.ref)&&await sendSmart(uid,smartReferral(pending.ref,lang)))sent++;
+    if(features.watch&&watchTarget(pending.watch))sent+=await showMarket(uid,lang,"market",watchTarget(pending.watch));
     if(pending.import&&env.V4_OFFCHAIN_NATIVE_IMPORT_ENABLED==="true"){
      try{if(await rpc("v4_offchain_native_import_allowed",{p_id:uid})===true){if(await sendSmart(uid,nativeSelector()))sent++}
       else if(await sendSmart(uid,publicActionPayload("assets",lang,{})))sent++;
@@ -286,18 +330,24 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
     try{const current=await rpc("v4_ops_customer_bot_language",{p_id:uid});if(validLanguage(current))smartLang=current}catch{}
     const action=smartAction(text,smartLang),session=sessionFor(uid);
     const ref=start?.[1]?.match(/^ref_([a-f0-9]{32})$/i)?.[1]?.toLowerCase();
+    const product=features.watch&&watchTarget(start?.[1]);
+    if(action||start)delete session.market;
     const needsLanguage=(start&&!smartLang)||action==="language";
     if(needsLanguage){
      session.lookup=false;session.portfolio=null;session.last_action=now();delete session.languagePrompt;await store.save(state);
      const messageId=await sendSmart(uid,languagePrompt(smartLang,await publishedSlogans()));
-     if(messageId){session.languagePrompt={messageId,at:now(),...(ref?{ref}:{}),...(start?.[1]==="import_assets"?{import:true}:{})};await store.save(state);sent++}
+     if(messageId){session.languagePrompt={messageId,at:now(),...(ref?{ref}:{}),...(product?{watch:start[1]}:{}),...(start?.[1]==="import_assets"?{import:true}:{})};await store.save(state);sent++}
      handled++;continue;
     }
     if(smartLang&&(action==="menu"||start&&start[1]!=="import_assets")){
      session.lookup=false;session.portfolio=null;session.last_action=now();delete session.languagePrompt;await store.save(state);
      sent+=await showSmartWelcome(uid,smartLang);
      if(ref&&await sendSmart(uid,smartReferral(ref,smartLang)))sent++;
+     if(product)sent+=await showMarket(uid,smartLang,"market",product);
      handled++;continue;
+    }
+    if(smartLang&&features.market&&(action==="market"||action==="subscriptions"&&features.watch||action==="invite"&&features.inline)){
+     sent+=await showMarket(uid,smartLang,action);handled++;continue;
     }
     if(smartLang&&action==="lookup"){
      if(!smartContext){if(await sendSmart(uid,{text:menuWords(smartLang)[22],reply_markup:{inline_keyboard:[[{text:menuWords(smartLang)[9],url:"https://freegment.com/"}]]}}))sent++;handled++;continue;}

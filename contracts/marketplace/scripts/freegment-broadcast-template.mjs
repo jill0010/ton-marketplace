@@ -1,4 +1,5 @@
 // Official channel templates. Telegram emoji IDs are strings (not JS numbers).
+export const channelButton=()=>({text:"Subscribe to Market Updates / 订阅市场动态",url:"https://t.me/FgmtAlerts"});
 export const broadcastEmoji=Object.freeze({
  brand:["6118310857387549541","®️"],sale:["6116324950409225872","🏷"],auction:["6118612428516239910","🔨"],clock:["6118557276841189408","⌛️"],sold:["6115963571860939622","✅"]
 });
@@ -23,7 +24,7 @@ export function compactBroadcast(row,{custom=false,now=Date.now()}={}){
  const text=(brand?brand+" ":"")+'<b><a href="https://freegment.com">Freegment.com</a></b>\n\n'+
  '<b><i>'+status+'</i></b> '+emoji(icon)+(countdown?" "+emoji("clock")+" "+countdown:"")+"\n"+
  category+": <b>"+esc(row.name)+"</b>\n"+price+": <code>"+row.amount+"</code> GRAM";
- return {text,parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"View Details / 查看详情",url:row.url}]]},link_preview_options:{is_disabled:true}};
+ return {text,parse_mode:"HTML",reply_markup:{inline_keyboard:[[{text:"View Details / 查看详情",url:row.url}],[channelButton()]]},link_preview_options:{is_disabled:true}};
 }
 export function customEmojiRejected(status,data){
  return status===400&&data?.ok===false&&typeof data.description==="string"&&/custom[ _-]?emoji|emoji[_ -]?id|tg-emoji/i.test(data.description);

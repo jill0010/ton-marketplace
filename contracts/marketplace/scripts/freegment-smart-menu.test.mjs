@@ -38,11 +38,13 @@ const now=()=>1800000000000;
 const base={V4_OPS_CUSTOMER_POLL_ENABLED:"true",V4_OPS_CUSTOMER_SMART_MENU_ENABLED:"true",V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fixture",V4_OPS_CUSTOMER_BOT_TOKEN:"1:"+"a".repeat(24)};
 const msg=(update_id,id,text)=>({update_id,message:{chat:{type:"private",id},from:{id,is_bot:false},date:now()/1000,text}});
 const cb=(update_id,id,chat,message_id,lang)=>({update_id,callback_query:{id:"callback-"+update_id,from:{id},message:{chat:{type:"private",id:chat},message_id},data:"fgml:"+lang}});
-function mock(){
+function mock(handlers={}){
  let state={},updates=[],n=100,locale={};const calls=[];
  const store={load:async()=>structuredClone(state),save:async s=>{state=structuredClone(s)}};
  const api=result=>({status:200,json:async()=>({ok:true,result})}),rpc=result=>({ok:true,json:async()=>result});
  const fetcher=async(u,o)=>{const name=u.split("/").at(-1),body=JSON.parse(o.body);calls.push({name,body});
+  if(Object.hasOwn(handlers,name))return rpc(handlers[name](body));
+  if(name==="answerInlineQuery")return api(true);
   if(name==="getMe")return api({is_bot:true,username:"FgmtBot",id:99});
   if(name==="getWebhookInfo")return api({url:""});
   if(name==="getUpdates")return api(updates);
@@ -80,4 +82,83 @@ test("smart menu does not widen pilot permissions; public lookup stays gated",as
  const g=mock();g.locale["10002"]="fr";await g.run([msg(1,10002,"Recherche NFT")]);
  assert.ok(g.calls.find(c=>c.name==="sendMessage").body.text.includes("Vérifiez"));
  assert.ok(!g.calls.some(c=>c.name==="v4-ops-nft-lookup"));
+});
+
+import {marketOptions,marketPanel,inlineArticles,marketQuery} from "./freegment-smart-market.mjs";
+import {channelButton,compactBroadcast} from "./freegment-broadcast-template.mjs";
+const live={...base,V4_OPS_CUSTOMER_MARKET_ENABLED:"true",V4_OPS_CUSTOMER_WATCH_ENABLED:"true",V4_OPS_CUSTOMER_INLINE_ENABLED:"true"};
+const item={id:"a0000000-0000-0000-0000-000000000001",name:"@Sample",amount:"1.000000001",kind:"listing",at:"2026-12-16T11:00:00Z",fingerprint:"d".repeat(64),wallet:"private-field"};
+const watch="b0000000-0000-0000-0000-000000000001";
+const click=(n,id,chat,message_id,index=0)=>{
+ const u=cb(n,id,chat,message_id,"");u.callback_query.data="fgw:"+index;return u;
+};
+const inline=(n,query)=>({update_id:n,inline_query:{id:"q"+n,from:{id:10001},query,offset:""}});
+test("private market and inline results use only public fields and trusted routes across eight languages",async()=>{
+ for(const lang of langKeys){
+  const options=marketOptions(live),rpc=async()=>[item,{...item,name:"https://evil.invalid"},{...item,amount:"0"}];
+  const {payload,offers}=await marketPanel("market","10001",lang,options,rpc);
+  assert.equal(offers.length,1);
+  assert.equal(payload.reply_markup.inline_keyboard[0][1].callback_data,"fgw:0");
+  const results=await inlineArticles("new","10001",lang,options,rpc);
+  assert.equal(results.length,1);
+  assert.equal(results[0].reply_markup.inline_keyboard[0][1].url,"https://t.me/FgmtBot?start=watch_"+item.id);
+  assert.match(payload.text,/1\.000000001 GRAM/);
+  for(const value of [payload,results])assert.doesNotMatch(JSON.stringify(value),/private-field|dddddddd|evil\.invalid|Premium|undefined/);
+ }
+});
+test("watch link restores first language choice, requires one fresh private click, denies replay and another sender",async()=>{
+ let saved=false;
+ const f=mock({
+  v4_ops_customer_market:b=>b.p_owner?(saved?[{...item,watch}]:[]):[item],
+  v4_ops_customer_watch:b=>{saved=b.p_add;return true}
+ });
+ await f.run([msg(1,10001,"/start watch_"+item.id),cb(2,10001,10001,101,"zh")],live);
+ assert.equal(f.calls.find(c=>c.name==="v4_ops_customer_market").body.p_product,item.id);
+ assert.equal(saved,false);
+ await f.run([click(3,10002,10001,103),click(4,10001,10002,103),click(5,10001,10001,102),click(6,10001,10001,103,8)],live);
+ assert.equal(saved,false);
+ await f.run([click(7,10001,10001,103),click(8,10001,10001,103)],live);
+ assert.equal(saved,true);
+ await f.run([click(9,10001,10001,104)],live);
+ assert.equal(saved,false);
+ assert.deepEqual(f.calls.filter(c=>c.name==="v4_ops_customer_watch").map(c=>c.body),[
+  {p_id:"10001",p_add:true,p_item:item.id,p_fingerprint:item.fingerprint},
+  {p_id:"10001",p_add:false,p_item:watch,p_fingerprint:null}
+ ]);
+});
+test("expired panels cannot mutate and rejected saves do not claim success",async()=>{
+ const f=mock({v4_ops_customer_market:()=>[item],v4_ops_customer_watch:()=>false});
+ f.locale[10001]="en";await f.run([msg(1,10001,"/market")],live);
+ f.state.sessions[10001].market.at-=600000;
+ await f.run([click(2,10001,10001,101),msg(3,10001,"/market"),click(4,10001,10001,102)],live);
+ assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_watch").length,1);
+ assert.match(f.calls.filter(c=>c.name==="sendMessage").at(-1).body.text,/Unavailable/);
+});
+test("inline mode is opt-in, personal and uncached; invite uses only an existing valid code",async()=>{
+ const f=mock({v4_ops_customer_market:()=>[item],v4_ops_customer_invite:()=>null});
+ await f.run([inline(1,"")]);
+ assert.deepEqual(f.calls.find(c=>c.name==="getUpdates").body.allowed_updates,["message","callback_query"]);
+ assert.ok(!f.calls.some(c=>c.name==="answerInlineQuery"));
+ await f.run([inline(2,"new"),inline(3,"invite"),inline(4,"untrusted")],live);
+ const answers=f.calls.filter(c=>c.name==="answerInlineQuery").map(c=>c.body);
+ assert.deepEqual(answers.map(a=>a.results.length),[1,0,0]);
+ assert.ok(answers.every(a=>a.is_personal&&a.cache_time===0));
+ assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_market").length,1);
+ const code="a".repeat(32);
+ const result=await inlineArticles("invite","10001","en",marketOptions(live),async()=>code);
+ assert.ok(result[0].reply_markup.inline_keyboard[0][0].url.endsWith("ref_"+code));
+ assert.ok(!result[0].input_message_content.message_text.includes(code));
+ assert.ok(!f.calls.some(c=>c.name==="sendMessage"));
+});
+test("inline pilot stays private; query normalization and fixed channel CTA",async()=>{
+ const f=mock();
+ await f.run([inline(1,"sale")],{...live,V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED:"false"});
+ assert.deepEqual(f.calls.find(c=>c.name==="answerInlineQuery").body.results,[]);
+ assert.ok(!f.calls.some(c=>c.name==="v4_ops_customer_market"));
+ assert.equal(marketQuery("https://t.me/Sample").p_filter,"@sample");
+ assert.equal(marketQuery("https://freegment.com/product/"+item.id).p_product,item.id);
+ for(const bad of ["https://evil.invalid/product/"+item.id,"@x/../","invite","premium","%","_"])assert.equal(marketQuery(bad),null);
+ const payload=compactBroadcast({...item,type:"username",url:"https://freegment.com/product/"+item.id});
+ assert.deepEqual(payload.reply_markup.inline_keyboard.at(-1),[channelButton()]);
+ assert.equal(channelButton().url,"https://t.me/FgmtAlerts");
 });
