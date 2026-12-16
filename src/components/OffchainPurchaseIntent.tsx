@@ -1,16 +1,31 @@
 import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
-import {useTonConnectUI,useTonWallet} from "@tonconnect/ui-react";
+import {useTonConnectUI} from "@tonconnect/ui-react";
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 import {useLanguage} from "../lib/useLanguage";
 import {call,readExistingTelegramIdentity,telegramIdentityChanged,type PurchaseIntent} from "../lib/telegram-login";
 import {tonAmount,type ChannelListing} from "../lib/offchain-market";
-import {parseAttemptRecovery,inspectIsolatedWallet,type RecoveryRow} from "../lib/offchain-attempt-recovery";
+import {parseAttemptRecovery,type RecoveryRow} from "../lib/offchain-attempt-recovery";
 import {anonymousSupabase} from "../lib/supabase";
 
 // DEV-only; a recovered response is never authorization to send.
 function RecoveryPanel({chat}:{chat:string}){
- const {t}=useLanguage(),connected=useTonWallet(),walletState=inspectIsolatedWallet(connected?.account);
+ const {t}=useLanguage();
+ const [walletState,setWalletState]=useState<"disconnected"|"testnet_connected"|"failed">("disconnected"),[walletLink,setWalletLink]=useState("");
+ const isolated=useRef<{connect:()=>string;close:()=>void}|null>(null),walletGeneration=useRef(0);
+ function closeWallet(){++walletGeneration.current;isolated.current?.close();isolated.current=null;setWalletLink("");setWalletState("disconnected")}
+ useEffect(()=>{const clear=()=>closeWallet();window.addEventListener(telegramIdentityChanged,clear);return()=>{++walletGeneration.current;isolated.current?.close();isolated.current=null;window.removeEventListener(telegramIdentityChanged,clear)}},[]);
+ async function connectWallet(){
+  closeWallet();const seq=walletGeneration.current;
+  try{
+   const mod=await import("../lib/offchain-isolated-wallet");
+   if(seq!==walletGeneration.current)return;
+   isolated.current=mod.createIsolatedWalletConnection(state=>{if(seq===walletGeneration.current){setWalletState(state);if(state!=="disconnected")setWalletLink("")}});
+   const link=isolated.current.connect();
+   if(new URL(link).origin!=="https://app.tonkeeper.com")throw Error("Unexpected wallet link");
+   setWalletLink(link);
+  }catch{if(seq===walletGeneration.current){closeWallet();setWalletState("failed")}}
+ }
  const [rows,setRows]=useState<RecoveryRow[]|null>(null),[more,setMore]=useState(false),[failed,setFailed]=useState(false),[revision,setRevision]=useState(0);
  useEffect(()=>{
   let seq=0,alive=true;
@@ -35,6 +50,11 @@ function RecoveryPanel({chat}:{chat:string}){
  return <section className="space-y-2 rounded-lg border border-white/10 p-3 text-xs">
   <p>{t("Payment recovery (development only)","付款恢复（仅开发环境）")}</p>
   <p>{walletState==="testnet_connected"?t("Test network wallet connected. Payment disabled.","测试网钱包已连接，付款已关闭。"):t("No test network wallet. Payment disabled.","未连接测试网钱包，付款已关闭。")}</p>
+  <div className="flex flex-wrap gap-2">
+   <button className="min-h-10 rounded-lg border border-white/20 px-3" onClick={()=>void connectWallet()} disabled={walletState==="testnet_connected"||!!walletLink}>{t("Connect test network wallet","连接测试网钱包")}</button>
+   <button className="min-h-10 rounded-lg border border-white/20 px-3" onClick={closeWallet}>{t("Close","关闭")}</button>
+   {walletLink&&<a className="min-h-10 rounded-lg border border-white/20 px-3 py-2" href={walletLink} target="_blank" rel="noopener noreferrer">{t("Open test network wallet","打开测试网钱包")}</a>}
+  </div>
   <button className="min-h-10 rounded-lg border border-white/20 px-3" onClick={()=>setRevision(x=>x+1)}>{t("Refresh","刷新")}</button>
   {failed?<p role="alert">{t("Purchase preview unavailable. Verify your account and retry.","购买准备暂不可用，请核验账号后重试。")}</p>:rows===null?<p role="status">{t("Loading...","加载中...")}</p>:<div role="status">
    {rows.length===0?<p>{t("No payment attempts found.","未找到付款尝试。")}</p>:rows.map(x=><p key={x.attempt_id}>{x.state==="wallet_response"?t("Wallet response recorded. Payment unconfirmed.","钱包响应已记录，付款未确认。"):x.state==="wallet_rejected"?t("Wallet rejected. Do not retry automatically.","钱包已拒绝，请勿自动重试。"):t("Payment outcome unknown. Do not pay again.","付款结果未知，请勿再次付款。")}</p>)}

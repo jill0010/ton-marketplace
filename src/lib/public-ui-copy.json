@@ -8958,5 +8958,25 @@
     "ja": "他の支払い試行があります。再度支払わないでください。",
     "fr": "D’autres tentatives existent. Ne payez pas à nouveau.",
     "es": "Hay más intentos de pago. No vuelvas a pagar."
+  },
+  "Connect test network wallet": {
+    "en": "Connect test network wallet",
+    "zh": "连接测试网钱包",
+    "zh-TW": "連接測試網錢包",
+    "ru": "Подключить кошелёк тестовой сети",
+    "ar": "ربط محفظة شبكة الاختبار",
+    "ja": "テストネットウォレットを接続",
+    "fr": "Connecter le portefeuille de test",
+    "es": "Conectar cartera de prueba"
+  },
+  "Open test network wallet": {
+    "en": "Open test network wallet",
+    "zh": "打开测试网钱包",
+    "zh-TW": "開啟測試網錢包",
+    "ru": "Открыть кошелёк тестовой сети",
+    "ar": "فتح محفظة شبكة الاختبار",
+    "ja": "テストネットウォレットを開く",
+    "fr": "Ouvrir le portefeuille de test",
+    "es": "Abrir cartera de prueba"
   }
 }

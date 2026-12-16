@@ -22,6 +22,11 @@ begin
  for k in 0..2 loop
   if not public.v4_offchain_claim_signing_job(rid,q,k,repeat('e',64)) then raise exception 'Fixture signer claim failed';end if;
  end loop;
+ if has_function_privilege('authenticated','public.v4_offchain_read_payment_fixture(uuid,uuid,text,timestamptz,uuid)','EXECUTE') or has_table_privilege('authenticated','public.v4_offchain_payment_fixture_artifacts','INSERT') or has_table_privilege('service_role','public.v4_offchain_payment_fixture_artifacts','UPDATE') then raise exception 'Fixture artifact permissions leaked';end if;
+ if public.v4_offchain_read_payment_fixture(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,rid) is not null then raise exception 'Missing artifact accepted';end if;
+ insert into public.v4_offchain_payment_fixture_artifacts(review_id,artifact) values(rid,'{"fixtureOnly":true}'::jsonb);
+ if public.v4_offchain_read_payment_fixture(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,rid)->'artifact' is distinct from '{"fixtureOnly":true}'::jsonb then raise exception 'Fixture read failed';end if;
+ if public.v4_offchain_read_payment_fixture(r.buyer_actor,gen_random_uuid(),r.buyer_id,r.buyer_verified_at,rid) is not null then raise exception 'Foreign fixture read';end if;
  if public.v4_offchain_claim_payment_attempt(r.buyer_actor,r.buyer_session,r.buyer_id,r.buyer_verified_at,rid,q||'{"networkGlobalId":-239}'::jsonb,repeat('a',64)) is not null then raise exception 'Tampered job accepted';end if;
 end $fn$;
 commit;

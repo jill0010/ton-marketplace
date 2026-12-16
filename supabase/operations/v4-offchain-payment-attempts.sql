@@ -93,4 +93,32 @@ begin
 end $fn$;
 revoke all on function public.v4_offchain_list_payment_attempts(uuid,uuid,text,timestamptz,text) from public,anon,authenticated,service_role;
 grant execute on function public.v4_offchain_list_payment_attempts(uuid,uuid,text,timestamptz,text) to service_role;
+-- Fixture artifact inbox: trusted service only; no browser writes, no signer keys.
+create table public.v4_offchain_payment_fixture_artifacts(
+ review_id uuid primary key references public.v4_offchain_signing_jobs(review_id) on delete restrict,
+ artifact jsonb not null check(jsonb_typeof(artifact)='object' and octet_length(artifact::text)<=65536),
+ created_at timestamptz not null default clock_timestamp()
+);
+alter table public.v4_offchain_payment_fixture_artifacts enable row level security;
+revoke all on public.v4_offchain_payment_fixture_artifacts from public,anon,authenticated,service_role;
+grant select,insert on public.v4_offchain_payment_fixture_artifacts to service_role;
+-- Private material is returned only to the trusted service and never to the client.
+create function public.v4_offchain_read_payment_fixture(
+ p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_review uuid
+) returns jsonb language plpgsql volatile security invoker set search_path='' as $fn$
+declare r public.v4_offchain_eligibility_reviews%rowtype; j public.v4_offchain_signing_jobs%rowtype; a jsonb; s jsonb;
+begin
+ select * into r from public.v4_offchain_eligibility_reviews where id=p_review and buyer_actor=p_actor and buyer_session=p_session and buyer_id=p_id and buyer_verified_at=p_verified_at;
+ if not found or r.consumed_at is null then return null;end if;
+ select * into j from public.v4_offchain_signing_jobs where review_id=p_review;
+ if not found or j.request->'networkGlobalId' is distinct from '-3'::jsonb or j.expires_at<=clock_timestamp() or j.consumed_at is distinct from r.consumed_at or j.snapshot is distinct from r.snapshot then return null;end if;
+ if (select count(*) from public.v4_offchain_signer_claims where review_id=p_review)<>3 then return null;end if;
+ s:=public.v4_offchain_eligibility_snapshot(p_actor,p_session,p_id,p_verified_at,r.intent_id,r.purchase_epoch,r.price_nano);
+ if s is null or s is distinct from j.snapshot then return null;end if;
+ select artifact into a from public.v4_offchain_payment_fixture_artifacts where review_id=p_review;
+ if not found or j.expires_at<=clock_timestamp() then return null;end if;
+ return jsonb_build_object('request',j.request,'snapshot',j.snapshot,'artifact',a);
+end $fn$;
+revoke all on function public.v4_offchain_read_payment_fixture(uuid,uuid,text,timestamptz,uuid) from public,anon,authenticated,service_role;
+grant execute on function public.v4_offchain_read_payment_fixture(uuid,uuid,text,timestamptz,uuid) to service_role;
 commit;

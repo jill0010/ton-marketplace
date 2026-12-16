@@ -12,6 +12,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
     "@ton/core": "^0.63.1",
+    "@tonconnect/sdk": "5.1.2",
     "@tonconnect/ui-react": "6.1.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
