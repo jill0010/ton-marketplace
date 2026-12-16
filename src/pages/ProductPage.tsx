@@ -1,3 +1,4 @@
+import {AssetWatchLink} from "../components/AssetWatchLink"
 import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
 import {V4NegotiationBuyer} from "../components/V4NegotiationBuyer"
 import {V4NegotiationSeller} from "../components/V4NegotiationSeller"
@@ -1811,6 +1812,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
           <h1 className="min-w-0 break-words text-2xl font-bold text-white sm:text-3xl">{product.title}</h1>
           <span className={product.status === "sold" ? "rounded-md bg-red-500/10 px-2 py-1 text-xs font-semibold text-red-300" : "rounded-md bg-emerald-500/10 px-2 py-1 text-xs font-semibold text-emerald-300"}>{product.status === "sold" ? t("Sold", "已售出") : t("For sale", "出售中")}</span>
         </> : <p className="text-xs uppercase tracking-wider text-zinc-500">{typeLabel}</p>}
+        {product.nftItemAddress&&<AssetWatchLink id={product.id} source="product"/>}
       </header>
       <div className={isGift ? "grid min-w-0 items-start gap-6 md:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" : "space-y-6"}>
         <div className={isGift ? "order-1 min-w-0 space-y-3 md:order-2" : "space-y-6"}>

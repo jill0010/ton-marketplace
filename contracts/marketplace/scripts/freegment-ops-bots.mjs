@@ -1,3 +1,5 @@
+import {copy} from "./freegment-customer-copy.mjs";
+import {validLanguage} from "./freegment-smart-menu.mjs";
 import {compactBroadcast,customEmojiRejected,repairStrippedEmoji} from "./freegment-broadcast-template.mjs";
 // Separate read/notification worker; never handles wallet keys or customer payments.
 import {pathToFileURL} from "node:url";
@@ -44,17 +46,23 @@ export async function runOpsBots(env=process.env,fetcher=fetch){
  return {enabled:true,health,sent:result==="sent",result};
 }
 const customerOrigin="https://freegment.com";
-export function customerPayload(row){
+export function customerPayload(row,lang){
  if(!["menu_preview","official_announcement","growth_status"].includes(row?.kind)||!(/^([1-9][0-9]{0,19}|-[1-9][0-9]{5,19})$/).test(row.chat_id))throw Error("Invalid customer notice");
  if(row.kind!=="official_announcement"&&row.chat_id.startsWith("-")||row.kind==="official_announcement"&&!row.chat_id.startsWith("-"))throw Error("Invalid customer target");
- const text=[row.body_en,row.body_zh].map(s=>{if(typeof s!=="string"||s.length<5||s.length>600||/[\x00-\x1f\x7f<>\u202a-\u202e\u2066-\u2069]/.test(s))throw Error("Invalid customer template");return s}).join("\n");
+ let text=[row.body_en,row.body_zh].map(s=>{if(typeof s!=="string"||s.length<5||s.length>600||/[\x00-\x1f\x7f<>\u202a-\u202e\u2066-\u2069]/.test(s))throw Error("Invalid customer template");return s}).join("\n");
+ // Localize only the two exact authorized reward event templates. Public and administrator-authored notices remain as published.
+ let localized=false;
+ if(row.kind==="growth_status"&&validLanguage(lang)){
+  if(row.body_en==="Ads reward credited to your Ads account. Open My Rewards."&&row.body_zh==="广告金已自动入账原广告账户，请查看我的奖励。"){text=copy(lang,"creditedAds");localized=true}
+  if(row.body_en==="TON reward credited. Open My Rewards."&&row.body_zh==="TON 奖励已入账，请查看我的奖励。"){text=copy(lang,"creditedTon");localized=true}
+ }
  const button=(text,path)=>({text,url:customerOrigin+path});
  const keyboard=row.kind==="menu_preview"?[
  [button("Marketplace / 商城","/"),button("My Assets / 我的资产","/assets")],
  [button("My Auctions / 我的竞拍","/my-bids"),button("Orders / 频道订单","/channels/orders")],
- [button("Premium","/premium"),button("My Ads / 我的广告","/ads")],
+ [button("My Ads / 我的广告","/ads")],
  [button("Account / 个人中心","/profile")]
- ]:row.kind==="growth_status"?[[{text:"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}]]:[[button("Marketplace / 商城","/")]];
+ ]:row.kind==="growth_status"?[[{text:localized?copy(lang,"rewards"):"My Rewards / 我的奖励",url:"https://freegment.com/invite#rewards"}]]:[[button("Marketplace / 商城","/")]];
  return {chat_id:row.chat_id,text,reply_markup:{inline_keyboard:keyboard},link_preview_options:{is_disabled:true}};
 }
 export async function runCustomerDispatch(env=process.env,fetcher=fetch){
@@ -78,7 +86,11 @@ export async function runCustomerDispatch(env=process.env,fetcher=fetch){
  const row=await rpc("v4_ops_customer_bot_claim");if(!row)return {customer_dispatch:true,healthy:true,webhook,sent:false};
  let result="uncertain",message=null,emojiRendering;
  try{
-  let payload=customerPayload(row);
+  let lang=null;
+  if(row.kind==="growth_status"&&env.V4_OPS_CUSTOMER_SMART_MENU_ENABLED==="true"){
+   try{lang=await rpc("v4_ops_customer_bot_language",{p_id:row.chat_id})}catch{}
+  }
+  let payload=customerPayload(row,lang);
   const chat=await telegram("getChat",{chat_id:row.chat_id});
   let eligible=chat.status===200&&chat.data?.ok===true&&String(chat.data.result?.id)===row.chat_id&&chat.data.result?.type===(row.kind==="official_announcement"?"channel":"private");
   if(eligible&&row.kind==="official_announcement"){

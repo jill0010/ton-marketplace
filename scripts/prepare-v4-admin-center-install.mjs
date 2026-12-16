@@ -1,7 +1,7 @@
 // Generates reviewable SQL only. No database connection, credential or deployment.
 import {readFileSync} from "node:fs";
 const root=new URL("../supabase/operations/",import.meta.url);
-const files=["v4-admin-center.sql","v4-admin-center-sources.sql","v4-admin-center-business-bots.sql","v4-admin-center-language.sql","v4-admin-center-layout.sql","v4-admin-center-translation-bots.sql","v4-admin-center-workspace.sql","v4-admin-center-formal-mfa.sql","v4-admin-center-session-ux.sql","v4-admin-center-bot-identity.sql","v4-admin-center-customer-dispatch.sql","v4-admin-center-customer-poll.sql","v4-admin-center-public-lookup.sql"];
+const files=["v4-admin-center.sql","v4-admin-center-sources.sql","v4-admin-center-business-bots.sql","v4-admin-center-language.sql","v4-admin-center-layout.sql","v4-admin-center-translation-bots.sql","v4-admin-center-workspace.sql","v4-admin-center-formal-mfa.sql","v4-admin-center-session-ux.sql","v4-admin-center-bot-identity.sql","v4-admin-center-customer-dispatch.sql","v4-admin-center-customer-poll.sql","v4-admin-center-customer-language.sql","v4-admin-center-public-lookup.sql"];
 const preflight=readFileSync(new URL("v4-admin-center-preflight.sql",root),"utf8").trim().replace(/;\s*$/,"");
 const body=files.map(file=>{
  const sql=readFileSync(new URL(file,root),"utf8").trim();

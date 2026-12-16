@@ -1,4 +1,4 @@
-import {compactBroadcast,customEmojiRejected,repairStrippedEmoji} from "./freegment-broadcast-template.mjs";
+import {channelButton,compactBroadcast,customEmojiRejected,repairStrippedEmoji} from "./freegment-broadcast-template.mjs";
 // Official public channel only. Separate token and explicit runtime switch.
 // No payment, wallet, or customer channel access. A lost response is uncertain.
 import {pathToFileURL} from "node:url";
@@ -12,7 +12,7 @@ export function auctionNotice(row,options={}){
   return compactBroadcast({kind:row.kind==="sold"?"auction_sold":"auction",name:title,type,amount,url:"https://freegment.com/auction/"+row.auction_ref,deadline:row.deadline??null},{custom:options.custom,now:options.now});
  }
  const [en,zh]=labels[row.kind],text=[en,zh,title,"Amount / 金额: "+amount+" TON",...(row.kind==="ending_soon"&&Number.isSafeInteger(row.deadline)?["Ends / 结束: "+new Date(row.deadline*1000).toISOString()]:[])].join("\n");
- return {text,reply_markup:{inline_keyboard:[[{text:"View auction / 查看拍卖",url:"https://freegment.com/auction/"+row.auction_ref}]]},link_preview_options:{is_disabled:true}};
+ return {text,reply_markup:{inline_keyboard:[[{text:"View auction / 查看拍卖",url:"https://freegment.com/auction/"+row.auction_ref}],[channelButton()]]},link_preview_options:{is_disabled:true}};
 }
 export function telegramOutcome(status,result){
  if(status===200&&result?.ok===true&&Number.isSafeInteger(result.result?.message_id)&&result.result.message_id>0)return {result:"sent",message:String(result.result.message_id),delay:60};

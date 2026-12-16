@@ -1,0 +1,58 @@
+# V4 第三阶段 — Smart Bot Experience 5+6+1（用户确认 2026-12-17）
+唯一七阶段基准 1c5c793 不变。承接 SMART-BOT-EXPERIENCE-20261216 / SMART-ACCESS-20261216，用户明确确认 5+6+1 及并行开发。另一账号负责 P3.2 和未上链交易、资金准入、退款/交割结算。当前账号在独立 feature/v4-smart-bot 分支开发，最后集成到 feature/v4-unified；不抢占另一账号改动，不新增阶段。基线 dfa485c6fcecdbb0a6d3ba56d101d0d0123c84ea。
+ 
+## 确认规格（本节覆盖冲突旧欢迎菜单）
+- 首次 /start 优先选择 English、简体中文、繁體中文、Русский、Español、日本語、Français、العربية，按真实 Telegram 数字用户 ID 持久化；已选客户不重复选择，/language 可切换。网站语言不强行修改，正式 Mini App 仅可靠验证身份后继承。
+- 欢迎主体两行：英语首行 Welcome to Freegment! 加粗且整行真实链接 https://freegment.com，禁链接预览；第二行默认 Your Assets. Your Freedom.，八语言、后台可草稿、预览、发布及回滚；不附大型品牌图、裸推广链接、钱包或私有身份/余额。
+- 欢迎消息内五个场景 Mini App 快捷按钮：满行 Marketplace；My Assets / My Orders；Top Auctions / My Store。由 Telegram 原生 web_app 按钮呈现，不模拟客户端方块图标。打开同一 Mini App 的实际对应业务页；只显示已审核且独立放行的页面。禁止链接未经审查的网站交易页面、个人订单凭证或假入口。打开按钮不等于身份核验。
+- 聊天输入框底部六个原生 ReplyKeyboard 按钮保持三行两列 NFT Lookup / Market Updates、My Subscriptions / Invite & Earn、Support / Language，在 Bot 内响应，不直接自动打开网页或小程序；连续查询及退回主菜单。市场摘要/本人订阅/推广资格必须基于实际授权及数据，不虚构；菜单和分页可用内联回调减少重复消息。
+- 唯一常驻主页 Menu Button 为 Open Freegment（客户所选语言），仅正式 Mini App 经审核放行后配置；首次欢迎快捷入口及业务场景不属于常驻菜单。五个入口、六键和唯一常驻按钮保持不同职责。
+- 查询结果、真实订单、收益等消息按状态显示实际详情/查看订单等定向小程序入口，及原生关注价格、主动分享、联系客服；没有真实资产映射、本人授权或功能放行时隐藏相应操作。公有卡片与私人数据不混淆。
+- 复用现有 Admin Center Bot Center，允许八语言第二行欢迎文本、菜单名称/合理顺序、实际动作映射、模板版本及审计、安全启停；禁止配置任意外链、假状态或扩大权限。Premium 只保留网站，不出现在营销菜单、Inline、Mini App；原有必要订单通知及客服不变。
+- Mini App 平台合规及独立授权依 SMART-ACCESS-20261216，不提前配置 BotFather、不接受未核验 initData、不改变现有钱包、资金开关或真实支付。P3.2 及主网放行不受本开发影响。
+- 集中提交、先本地聚焦测试、复用现有 CI，不新增无目的工作流、重复构建或碎片提交；不因本分支单独测试更改统一分支放行策略。合并前复核基线差异及必要 CI；CI 成功不等于生产启用。
+
+## 当前第一批（候选，不代表上线）
+- 现有单消费者 freegment-customer-poll.mjs 增加默认关闭 V4_OPS_CUSTOMER_SMART_MENU_ENABLED。保持旧入口及身份/lookup 专用权限。新语言选择回调绑定本人私聊、准确消息 ID、短时服务端状态，消费后只写本人偏好，已选语言保存在私有数据库表。首次合法 ref_ 链接恢复为主动核验入口，绝不自动归因；原生 import_assets 延续既有授权和选择器。SQL 作为独立增量脚本安装，未实际运行。
+- 两行欢迎、八语言六键及退出查询的原生响应、已放行页面的 5 个 Web App 按钮构建；默认不开放。5 个入口按页面 allowlist 独立显示，只有固定 https://freegment.com/mini-app 专用候选路径且 V4_OPS_CUSTOMER_MINI_APP_APPROVED=true 才允许构建。该路径尚未实现/部署，禁止开启。V4_OPS_CUSTOMER_MINI_APP_MENU_MANAGED 单独启用后才修改本人菜单；未批准时恢复 Telegram 默认菜单。正式启用/撤回及全量旧菜单清理须单独实测。
+- 后台复用已发布 Bot 模板：新八语言 slogan 字段只初始化草稿、不自动发布，保留旧发布模板和原 RBAC/版本/审计。机器人只读取已发布第二行并使用安全纯文本；缺少翻译时用已发布英文或内置默认值。旧欢迎字段兼容，移除旧客户主菜单 Premium 跳转，不删现有真实 Premium 订单/客服。
+- 现有 NFT 查询、客服、奖励接口保留原授权；市场动态提供真实官方频道入口，订阅未开放时如实提示，邀请提供经核验网页入口。当前尚未实现市场真实摘要、统一订阅 CRUD、原生 Inline 分享及完整场景快捷按钮、全部旧查询/客服/奖励/私聊通知八语言迁移、管理员可视化动作/顺序配置、Mini App 界面及身份同步。这些仍是本轮第三阶段集中交付剩余范围，不应标记为完成或生产放行。网站旧订单路由只覆盖未上链订单，统一订单页面需后续集成。无需另建资金/交易体系。
+- 本地以真实现有轮询和 dispatch 单测及新增 smart-menu 测试验收，新增数据库测试纳入已有 Contracts workflow，未修改任何现有 CI 覆盖范围或新增工作流。生产 SQL、CI、真实客户端、正式 Mini App 均未运行。不实际发送 Telegram 消息，不读写生产数据库，不执行资金操作。
+
+## 第二批 · 市场、个人订阅与原生分享（开发候选）
+沿用首批 23c99e8 和现有单消费者。以下进度更新覆盖首批相应待办，候选代码不代表已部署。
+
+- 八语言「市场动态」按需呈现近七天最多五条固定价上架、已核验主网成交。须有官方已发送回执、当前频道及策略版本一致、相符的公开交易记录和有效资产映射。过期手动挂牌不展示。官方商品和拍卖播报保留详情按钮，下一行增加 Subscribe to Market Updates / 订阅市场动态，指向 @FgmtAlerts。不重发历史消息。
+- 「我的订阅」首版按 Telegram 私聊本人及 NFT 原始地址保存，每人上限十件。展示最新公开动态，失去有效记录仍可退订。分享链接仅恢复候选卡，需在本人私聊中明确点击订阅。回调绑定服务端最近卡片和十分钟有效期，写入前重查产品与 NFT 指纹，重复订阅不新增。此版仅按需查看。七天、五条和十件为初始实现参数，待实测调整。
+- 原生 Inline 支持空查询、new、sale、gift、用户名、匿名号码、受支持的商品链接和 invite。仅返回公开字段或本人有权分享的现存邀请码卡片，用户主动选择发送。邀请码须存在有效活动、开放归因、本人网页读取授权、登录及钱包证明。无授权时保留网站入口。禁止自动归因、自动发送及奖励写入。
+- 增量 SQL v4-admin-center-customer-market.sql 依赖现有 Admin Center、Growth Bot 读取授权、频道交易播报及紧凑模板，排在 escrow-broadcast 和 compact-broadcast 之后。按需启用 V4_OPS_CUSTOMER_SMART_MENU_ENABLED 和 V4_OPS_CUSTOMER_MARKET_ENABLED。个人订阅、Inline 另需 V4_OPS_CUSTOMER_WATCH_ENABLED、V4_OPS_CUSTOMER_INLINE_ENABLED，全部默认关闭。Inline 还须另行确认 BotFather 配置。播报第二行随模板部署生效，沿用原播报开关。未改变任何现有资金、交易开关或 P3.2 代码。
+- 集成前在既有 Contracts 任务验证 SQL 与回归，并核对实机链接、语言选择续接、退订、分享和旧客户端。未执行生产 SQL 或启用 Telegram。剩余工作包括商品页低强调订阅、价格条件和拍卖筛选、事件触发私聊通知与频控去重、完整 NFT 查询分享和客服语言迁移、后台菜单编辑、正式 Mini App 审核和联调。
+
+## 第三批 · 精准订阅与提醒（开发候选）
+- 商品页右侧低强调订阅文字入口，适用拍卖详情也可打开同一个 @FgmtBot。使用固定 product UUID / auction UUID 深链接。浏览器构建开关 VITE_V4_CUSTOMER_WATCH_ALERTS_ENABLED 默认关闭；Bot 必须先可用再开启网页入口。打开或分享链接不等于同意订阅，需本人私聊确认；首次语言选择后恢复候选。八语言入口、确认、提醒、静音与解除订阅。
+- 复用同一 NFT 原始地址订阅表（每人最多十件），对旧订阅不追溯开启推送。支持显式开启、静音、退订，静音仍保留订阅。启用时记录当前基线；价格变动使用最新已准入的手动挂牌不可变价格版本，支持涨跌与上次价格比较；有效期、币种、产品与地址始终匹配。重新上架使用新商品 UUID 或确有下架/过期且重新准入的版本；单纯续时不视为重新上架。已核验主网 V3 托管商品及已核验历史固定价成交也可发起订阅，未核验/未上链资产与其他来源暂不声称可用。历史成交价不作当前报价。
+- 拍卖观察使用独立可信主网公开投影，仅监控公开、非冻结、两分钟内更新的候选；新增拍卖、已独立确认的最高出价、距离截止一小时提醒，延长截止时间按新截止去重。保留旧钱包关注和成交通知能力，未增加未经验证的最高出价或成交播报。
+- 同一客户轮询程序最多每 30 秒尝试扫描（每批最多 100 个订阅）和领取一条；不新增后台进程/工作流。持久化事件键基于 Telegram 数字 ID、事件类型、目标 UUID 与版本/出价/截止时间。私聊通知每人每分钟最多一次、新提醒每人滚动 24 小时最多十次，全球两秒间隔；六小时以上未发送事件抑制，派发前再次检查同意、身份边界、最新价格、挂牌、竞拍和截止时间。已领取即不确定，任何超时/未知回执不重放，明确拒绝（含 429）标记失败。采用保守的最多一次尝试策略，允许漏掉过期、被替代或失败通知。轮询延迟及高流量下扫描耗时仍需生产前验收。
+- v4-admin-center-customer-watch-alerts.sql 独立增量，继承 customer-market.sql 及真实挂牌/拍卖数据结构。若部署过 v4-nft-auctions-customer-alerts.sql，必须先安装旧版再安装本增量；本增量自动更新旧版 claim，沿用其授权条件，并与新版共享锁、最高出价/截止去重以及分钟级频控。未安装旧版则不创建旧版 sender。若未来首次安装旧版，须同步集成这一兼容更新。旧版已发或不确定的同类提醒优先去重，两套领取锁防止同时发送。滚动十次限制仅适用于新增提醒；旧版其他既有消息不改变原日策略。
+- 在已存在的 SMART_MENU、MARKET、WATCH 开关基础上增加 V4_OPS_CUSTOMER_WATCH_ALERTS_ENABLED（默认关闭），公开菜单或原试点授权仍保留；新提醒不更改官方频道发送策略、钱包签名、付款、上架、P3.2 或结算。现有 Contracts 任务内追加 SQL 权限、静音/过期、挂牌版本、主网拍卖、重复发送、跨旧版去重及频控回归。当前仅本地 Node 验证，PostgreSQL、完整前端构建和实机 Telegram 验收待合并时集中执行。
+
+## 第四批 · 八语言查询、客服、快捷操作与后台菜单（开发候选）
+- 在原六键与首次语言选择基础上，补齐客户私聊 NFT、钱包总览、资产分类与属性、历史查询、查询异常、原生导入提示、推广收益及已确认的客户提醒的八语言。未选择语言时保留原双语兼容；官方频道、内部运营及独立支付/结算通知不改变原规则；员工自写客服回复不自动翻译。
+- 查询成功后仅对经现有公开准入及资产原始身份精确匹配的有效记录显示商品/拍卖详情、订阅及可分享按钮。仅已公开且符合 Inline 分享条件的固定价商品支持主动分享；礼物可打开公开详情。不将私人钱包、资产列表或历史记录放入公开卡片。新开关 V4_OPS_CUSTOMER_NFT_SHORTCUTS_ENABLED 默认关闭；继续受现有 SMART_MENU、查询权限及对应订阅/分享开关约束。正式 Mini App 入口待审，不提前将普通网页伪装为小程序。
+- 客服五类（交易、会员、广告、账号、其他）与受控问题类型、确认提交、已存工单刷新、本人隔离和重复提交保护；沿用原有工单限额、员工认领、回复、结案权限。不新增自由输入、资金决策或生产放行。先选语言再续接 /support 深链接，原客户客服开关继续生效。
+- Admin Center Bot Center 增加六键顺序及八语言每键名称配置、对应语言预览，复用版本草稿、发布、回滚及审计。动作固定六种、稳定图标辅助兼容旧键盘；不接受任意链接或动作。已发布模板最多缓存 30 秒，草稿不生效。欢迎口号和内部权限不变。共享 JSON 默认文案与数据库校验保持一致。
+- 增量 SQL v4-admin-center-customer-menu-support.sql 排在 customer-watch-alerts 与原 support-broadcast 之后，增加服务角色受限的查询/客服 RPC 和菜单模板校验。已纳入现有 Contracts SQL 测试，不新增工作流。聚焦 Node 回归 64/64 通过（含官方播报回归）；本地不具备完整仓库依赖与 PostgreSQL，完整前端构建、SQL 实际运行及 Telegram 实机仍待统一集成验证。没有部署生产、发送真实消息或改变 P3.2 与资金策略。
+
+## 第五批 · 正式 Mini App 专用业务入口（开发候选）
+本节更新首批“路径尚未实现”的断点。已实现独立 Vite HTML 入口 mini-app.html（Cloudflare Pages 正式路由 /mini-app），未部署、未放行。普通商城、管理员入口、现有 Telegram OIDC 和 TON 钱包证明逻辑不修改、不在 Mini App 中加载。设计参考 Telegram 官方 Mini Apps 身份验证、Bot Developer 条款及 TON 区块链指引；本批只读取数据，不提供数字商品支付、资金发送、竞价、签名、上架变更、Premium、钱包连接或外跳付款路径。
+- 五个页面及八语言、RTL、紧凑列表、刷新、分页、行详情和 Telegram 返回/关闭操作：Marketplace 使用已准入且价格/版本相符的固定价 NFT；Top Auctions 使用可信、两分钟内更新、未冻结的主网公开投影，优先截止时间，等待首拍在后；公开视图限制最近/有效 200 个候选，按 20 条分页，非全量目录。My Assets 只显示当前 Telegram 数字 ID 的已登记频道/群组，不声称实时资产所有权；My Orders 只展示该账号作为买/卖方的未上链订单记录，预订不等于付费；My Store 只展示该账号已有定价登记。非本账号、其他绑定 TG 账号、钱包 NFT、链上钱包订单、收款钱包、联系人和接收人都不会因 Mini App 登录被读出。钱包相关完整业务仍需独立 TON Connect 所有权授权、钱包数据授权及合规评审，未纳入本轮放行。
+- Edge Function v4-customer-mini-app 从 Telegram SDK 读取原始 initData，服务端使用 Telegram 生产 Ed25519 公钥及固定客户 Bot 数字 ID 核验签名。只有缺少 signature 的旧客户端且已配置匹配 Bot token 时，使用 Telegram WebAppData HMAC 校验；错误签名不会降级。拒绝重复字段、无效编码、篡改用户、非数字 ID、未来时间和超过 15 分钟的凭证。每次请求重新核验；不接受客户端用户 ID、钱包、session JWT 或任意过滤条件，不签发网站/后台登录。前端不自行持久化 initData，响应 no-store，过期清屏；必须重新从 Bot 打开。该短期凭证仍可在有效期内重复用于本人只读访问，非一次性支付授权。
+- 服务端仅接受正式 Origin、POST JSON、固定页和分页，受控 RPC v4_ops_customer_mini_app 仅 service_role 可执行；保留公开菜单/可信查询/根试点权限。每账号每分钟最多 30 次，精确按数字 ID 过滤；私有结果只返回白名单字段。缺表/读取异常显示不可用，不伪造空余额。SQL 增量 v4-admin-center-customer-mini-app.sql 紧随 customer-menu-support，依赖已归档的 watch-alerts、语言及权限 RPC；不要重跑全量非幂等 Admin Center 安装。实际数据库联调待统一验收。
+- 五键欢迎与唯一常驻 Open Freegment 继续使用原生 web_app、同一个固定 URL 与 page allowlist。轮询 getMe 实际 ID 必须等于 V4_OPS_CUSTOMER_MINI_APP_BOT_ID，才显示入口；错配且菜单管理启用时将当前聊天菜单恢复 default。启停和失败不更改六个原生聊天按钮。未启用管理开关不调用 setChatMenuButton；API 返回失败仅报告 menu_sync_failed，不伪称成功。
+- **集中验收顺序（不自动上线）**：先合并独立分支并运行既有 Contracts/Frontend Build；安装增量 SQL；部署独立 Edge Function（verify_jwt=false，由函数自身严格核验 initData），部署 Mini App HTML；确认构建产物 mini-app.html、正式地址/CSP/客户 Bot 数字 ID、Telegram iOS/Android/Desktop/Web 签名及八语言、权限隔离、过期、频控、空/异常数据和实际投影。通过独立审核后，在 Edge 和 VPS 使用相同 V4_OPS_CUSTOMER_MINI_APP_URL=https://freegment.com/mini-app、V4_OPS_CUSTOMER_MINI_APP_BOT_ID 和 V4_OPS_CUSTOMER_MINI_APP_PAGES，统一保留各自 V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED / V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED 权限策略。V4_OPS_CUSTOMER_MINI_APP_APPROVED 默认不设或 false；先在试点放行服务器，再放行 Bot，常驻按钮另设 V4_OPS_CUSTOMER_MINI_APP_MENU_MANAGED=true。现代签名不需要将 Bot token 新增到 Edge Secrets。撤回先关闭 Edge/审批开关、保留菜单管理以在下次 /start 或语言变更恢复默认；已有旧欢迎按钮仍可能存在但 Edge 拒绝访问，全量清理及 BotFather 设置需单独验收。
+- 本地 Node 聚焦测试 72/72 通过（新增签名、HMAC、篡改、时效、请求边界、本人 RPC 绑定、菜单 ID/撤回和语言一致性等 8 项）；SQL 测试与 Deno 检查并入既有工作流。完整 PostgreSQL、Vite/TypeScript 构建、真实 Telegram 客户端及生产部署未执行。未触发新工作流、无真实支付或 P3.2 改动。
+
+## 第六批 · 统一集成与放行门（2026-12-17）
+- 将独立 Bot 五批提交截至 43b67bce37bf676b3b0d25f9d0c92d0aad2bb9a5 合入最新 feature/v4-unified。以统一分支现有 P3 开发为第一父提交、Bot 分支为第二父提交，不使用强制覆盖，不覆盖未上链其他账号的文件。两份 CI 文件按共同祖先进行三方合并，保留双方触发条件、测试及 P3.3/P3.4 工作。Node 聚焦回归 72/72 并验证 YAML；完整 CI 以合并提交真实 GitHub Actions 为准。
+- 生产 Supabase 元数据预检：项目 ACTIVE_HEALTHY，旧版 auction alert、公开/试点查询及客服 RPC 已存在；五个新增 Bot 表/接口组尚未部署。按 customer-language → customer-market → customer-watch-alerts → customer-menu-support → customer-mini-app 顺序安装独立增量；不重装已有 auction alert，不运行新建数据库脚本或其他账号的资金、订单 SQL。上线前须确认所需 CI 成功，逐步核查 schema/RPC 权限、版本兼容及已发布模板未被替换。所有新 Bot/Mini App 开关仍默认关闭；旧生产行为保持不变。
+- 集中部署仅涉及上述五份 SQL 及独立 v4-customer-mini-app Edge/页面/客户 Bot 代码。SQL 测试文件仅可在隔离 CI 数据库执行；严禁复制测试账号、测试交易、服务凭证或 Telegram initData 到生产。实际实机验收由真实客户 Bot 的授权试点账号从 Telegram 打开，不使用伪造签名或部署后自动发送通知。

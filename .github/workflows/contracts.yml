@@ -20,6 +20,7 @@ on:
       - "supabase/operations/v4-offchain-*.sql"
       - "supabase/operations/v4-data-foundation*.sql"
       - "supabase/operations/v4-admin-center*.sql"
+      - "supabase/functions/v4-customer-mini-app/**"
       - "supabase/functions/v4-offchain-delivery/**"
       - "supabase/functions/v4-offchain-observer/**"
       - "supabase/functions/v4-offchain-catalog/**"
@@ -44,6 +45,7 @@ on:
       - "supabase/operations/v4-offchain-*.sql"
       - "supabase/operations/v4-data-foundation*.sql"
       - "supabase/operations/v4-admin-center*.sql"
+      - "supabase/functions/v4-customer-mini-app/**"
       - "supabase/functions/v4-offchain-delivery/**"
       - "supabase/functions/v4-offchain-observer/**"
       - "supabase/functions/v4-offchain-catalog/**"
@@ -214,6 +216,8 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-dispatch.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-poll.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-poll.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-language.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-language.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-public-lookup.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-public-lookup.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth.sql
@@ -255,12 +259,21 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-escrow-broadcast.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-compact-broadcast.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-escrow-broadcast.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-market.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-market.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-nft-auctions-customer-alerts.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-watch-alerts.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-watch-alerts.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-menu-support.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-menu-support.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-business-sources.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-business-sources.test.sql
           node --test contracts/marketplace/scripts/v4-growth-payout-observer.test.mjs contracts/marketplace/scripts/v4-ads-deposit-observer.test.mjs
           node scripts/prepare-v4-growth-install.mjs > /tmp/v4-growth-install.sql
           test -s /tmp/v4-growth-install.sql
-          node --test contracts/marketplace/scripts/freegment-customer-poll.test.mjs contracts/marketplace/scripts/freegment-native-chat.test.mjs
+          node --test contracts/marketplace/scripts/freegment-customer-poll.test.mjs contracts/marketplace/scripts/freegment-native-chat.test.mjs contracts/marketplace/scripts/freegment-smart-menu.test.mjs supabase/functions/v4-customer-mini-app/mini-app.test.mjs
           node scripts/prepare-v4-admin-center-install.mjs > /tmp/v4-admin-center-install.sql
           test -s /tmp/v4-admin-center-install.sql
 
@@ -994,3 +1007,4 @@ jobs:
           test "$CORE_RESULT" = success
           test "$HISTORICAL_RESULT" = success
           test "$UNIFIED_RESULT" = success
+

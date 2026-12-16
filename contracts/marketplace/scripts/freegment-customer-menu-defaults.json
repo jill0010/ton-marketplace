@@ -1,0 +1,82 @@
+{
+  "en": {
+    "lookup": "NFT Lookup",
+    "market": "Market Updates",
+    "subscriptions": "My Subscriptions",
+    "invite": "Invite & Earn",
+    "support": "Support",
+    "language": "Language",
+    "exit": "Exit Lookup",
+    "menu": "Main Menu"
+  },
+  "zh": {
+    "lookup": "NFT 查询",
+    "market": "市场动态",
+    "subscriptions": "我的订阅",
+    "invite": "邀请推广",
+    "support": "客户服务",
+    "language": "语言设置",
+    "exit": "退出查询",
+    "menu": "主菜单"
+  },
+  "zh-TW": {
+    "lookup": "NFT 查詢",
+    "market": "市場動態",
+    "subscriptions": "我的訂閱",
+    "invite": "邀請推廣",
+    "support": "客戶服務",
+    "language": "語言設定",
+    "exit": "退出查詢",
+    "menu": "主選單"
+  },
+  "ru": {
+    "lookup": "Поиск NFT",
+    "market": "Новости рынка",
+    "subscriptions": "Мои подписки",
+    "invite": "Пригласить и заработать",
+    "support": "Поддержка",
+    "language": "Язык",
+    "exit": "Выйти из поиска",
+    "menu": "Главное меню"
+  },
+  "es": {
+    "lookup": "Buscar NFT",
+    "market": "Novedades del mercado",
+    "subscriptions": "Mis suscripciones",
+    "invite": "Invitar y ganar",
+    "support": "Soporte",
+    "language": "Idioma",
+    "exit": "Salir de la búsqueda",
+    "menu": "Menú principal"
+  },
+  "ja": {
+    "lookup": "NFT 検索",
+    "market": "市場情報",
+    "subscriptions": "購読一覧",
+    "invite": "招待して稼ぐ",
+    "support": "サポート",
+    "language": "言語設定",
+    "exit": "検索を終了",
+    "menu": "メインメニュー"
+  },
+  "fr": {
+    "lookup": "Recherche NFT",
+    "market": "Actualités du marché",
+    "subscriptions": "Mes abonnements",
+    "invite": "Inviter et gagner",
+    "support": "Assistance",
+    "language": "Langue",
+    "exit": "Quitter la recherche",
+    "menu": "Menu principal"
+  },
+  "ar": {
+    "lookup": "بحث NFT",
+    "market": "أخبار السوق",
+    "subscriptions": "اشتراكاتي",
+    "invite": "ادعُ واربح",
+    "support": "الدعم",
+    "language": "اللغة",
+    "exit": "إنهاء البحث",
+    "menu": "القائمة الرئيسية"
+  }
+}

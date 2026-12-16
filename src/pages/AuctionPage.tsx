@@ -1,3 +1,4 @@
+import {AssetWatchLink} from "../components/AssetWatchLink"
 import {businessLabel,rememberCopy,renderStoredCopy} from "../lib/public-business-copy"
 import {useEffect,useState} from "react"
 import {Link,useParams} from "react-router-dom"
@@ -82,7 +83,7 @@ export function AuctionPage(){
  async function reviewBid(kind:"bid"|"buy"){if(!id||!verifiedWallet||actionBusy)return;setActionBusy(true);setActionError("");setQuote(null);setPreview(null);try{const r=await auctionRequest({action:"bid-preview",id,wallet:verifiedWallet,kind,amount});if(r.wallet!==verifiedWallet||r.quote?.preview_only!==true||r.quote.auction_ref!==id||r.quote.kind!==kind)throw Error("Mismatch");setQuote({wallet:verifiedWallet,data:r.quote,requestedAmount:amount});setPreview(kind)}catch{setActionError(rememberCopy("Bid unavailable or changed. Refresh and try again.","出价已变化或暂不可用，请刷新后重试。"))}finally{setActionBusy(false)}}
  return <div className="mx-auto max-w-5xl space-y-5 text-white">
   <Link to="/" className="text-sm text-sky-400">{t("Back","返回")}</Link>
-  <h1 className="text-3xl font-semibold">{row?.title??t("Top Auctions","热门拍卖")}</h1>
+  <div className="flex flex-wrap items-center gap-3"><h1 className="text-3xl font-semibold">{row?.title??t("Top Auctions","热门拍卖")}</h1>{row?.network_global_id===-239&&["waiting_bid","active"].includes(row.state)&&<AssetWatchLink id={row.id} source="auction"/>}</div>
   <p className="text-sm text-amber-200">{t("Auction preview. Payments are not available yet.","拍卖预览，付款尚未开放。")}</p>
   {busy?<p>{t("Loading…","加载中…")}</p>:error?<p role="alert">{t("Auction service unavailable.","拍卖服务暂不可用。")}</p>:id&&!row?<p>{t("Auction not found.","未找到拍卖。")}</p>:!id&&!rows.length?<p>{t("No published auctions yet.","暂无已公开拍卖。")}</p>:null}
   {!id&&<div className="flex flex-wrap gap-2"><select value={kind} onChange={e=>{setKind(e.target.value);setPage(0)}} className={input+" !w-auto"}>{auctionKinds.map(k=><option key={k} value={k}>{auctionKindLabel(k,t)}</option>)}</select><select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}} className={input+" !w-auto"}><option value="all">{t("All","全部")}</option><option value="live">{t("On Auction","拍卖中")}</option><option value="sold">{t("Sold","已成交")}</option></select><button disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>{t("Previous","上一页")}</button><button disabled={!more||busy} onClick={()=>setPage(p=>p+1)}>{t("Next","下一页")}</button></div>}
