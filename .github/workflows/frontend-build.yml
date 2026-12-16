@@ -40,6 +40,7 @@ on:
       - "supabase/operations/v4-offchain-native-import*.sql"
       - "supabase/operations/v4-offchain-group-trade*.sql"
       - "supabase/operations/v4-offchain-listing-observer-policy*.sql"
+      - "supabase/operations/v4-offchain-purchase-intents*.sql"
       - "scripts/prepare-v4-offchain-admin-install.mjs"
       - "contracts/marketplace/scripts/freegment-listing-observer*.mjs"
       - "contracts/marketplace/ops/systemd/freegment-listing-observer.*"
@@ -415,6 +416,8 @@ jobs:
           done
 
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-reservation-p2.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-purchase-intents.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-purchase-intents.test.sql
 
           # Second disposable DB models the deployed legacy schema, then runs the exact installer.
           docker exec "$DB" createdb -h 127.0.0.1 -U postgres group_install
