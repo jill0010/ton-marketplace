@@ -113,7 +113,7 @@ export default function App() {
                 {["/about","/terms","/privacy","/support"].map(path=><Route key={path} path={path} element={<MarketplaceInfoPage/>}/>)}
                 <Route path="/top-auctions" element={<Navigate to="/" replace/>}/>
                 <Route path="/auction/:id" element={<RouteErrorBoundary><AuctionPage/></RouteErrorBoundary>}/>
-                <Route path="/channels" element={<RouteErrorBoundary><OffchainMarketPage/></RouteErrorBoundary>}/>
+                <Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>
                 <Route path="/channels/recipient/:orderId" element={<RouteErrorBoundary><OffchainRecipientPage/></RouteErrorBoundary>}/>
                 <Route path="/channels/orders" element={<RouteErrorBoundary><OffchainOrdersPage/></RouteErrorBoundary>}/>
                 <Route path="/channels/:chatId" element={<RouteErrorBoundary><OffchainMarketPage key="detail"/></RouteErrorBoundary>}/>

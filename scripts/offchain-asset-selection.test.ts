@@ -1,4 +1,4 @@
-import {channelBatchLimit,selectChannelBatch,filterSavedChannels,filterMarketListings,prepareChannelBatch,nanoPriceInput,validBatchPrice} from "../src/lib/offchain-asset-selection.ts"
+import {marketPageCount,marketPageSize,channelBatchLimit,selectChannelBatch,filterSavedChannels,filterMarketListings,prepareChannelBatch,nanoPriceInput,validBatchPrice} from "../src/lib/offchain-asset-selection.ts"
 function equal(a:unknown,b:unknown){if(JSON.stringify(a)!==JSON.stringify(b))throw Error(JSON.stringify({a,b}))}
 const rows=Array.from({length:13},(_,i)=>({chat_id:String(-i-1),username:"channel"+i,title:"Title "+i,state:i===0?"listed":i===1?"suspended":i===2?"delisted":"draft",price_nano:"1234567890"}))
 const listings=[
@@ -37,3 +37,11 @@ Deno.test("filter and exact decimal conversion",()=>{
 })
 
 Deno.test("groups participate in the same bounded selection only when enabled",()=>{const group={chat_id:"-2000",username:"groupfixture",title:"Group",state:"draft",price_nano:null,chat_type:"supergroup"};equal(selectChannelBatch([group],[],[group.chat_id]),[]);equal(selectChannelBatch([group],[],[group.chat_id],true),[group.chat_id]);equal(prepareChannelBatch([group],[group.chat_id],true),{input:"@groupfixture",prices:{groupfixture:""}});equal(selectChannelBatch([{...group,state:"suspended"}],[],[group.chat_id],true),[]);});
+
+Deno.test("homepage badge uses a lower bound for full public pages and the exact final-page count",()=>{
+ equal(marketPageSize,50)
+ equal(marketPageCount(0,0),{count:0,more:false})
+ equal(marketPageCount(0,1),{count:1,more:false})
+ equal(marketPageCount(0,50),{count:50,more:true})
+ equal(marketPageCount(50,7),{count:57,more:false})
+})

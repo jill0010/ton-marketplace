@@ -4,6 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ProductCard } from "../components/ProductCard"
 import { GramTokenMark } from "../components/GramTokenMark"
+import { OffchainHomeListings, type OffchainCatalogStatus } from "../components/OffchainHomeListings"
+import { channelCatalog, type ChannelListing } from "../lib/offchain-market"
+import { marketPageCount } from "../lib/offchain-asset-selection"
 import { getCachedListedProducts, getListedProducts } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
@@ -16,10 +19,13 @@ const HOME_CATEGORIES = [
   { type: "offchain", en: "Off-chain Assets", zh: "未上链资产" },
 ] as const
 
-const POPULAR_TITLES: Record<"number" | "username" | "gift", [string, string]> = {
+type HomeCategory = ProductType | "offchain"
+
+const POPULAR_TITLES: Record<HomeCategory, [string, string]> = {
   number: ["Popular Numbers", "热门号码"],
   username: ["Popular Usernames", "热门用户名"],
   gift: ["Popular Gifts", "热门礼物"],
+  offchain: ["Off-chain marketplace", "未上链资产市场"],
 }
 
 function getGiftSeries(title: string): string {
@@ -30,11 +36,13 @@ function getGiftSeries(title: string): string {
 // restore the originating category rather than resetting to Numbers.
 type HomeView = {
   searchQuery: string
-  selectedType: ProductType | null
+  selectedType: HomeCategory | null
   priceDescending: boolean
   priceSortActive: boolean
   selectedGiftSeries: string | null
   giftSeriesQuery: string
+  offchainKind: string
+  offchainOffset: number
 }
 const homeViews = new Map<string, HomeView>()
 const homeScroll = new Map<string, number>()
@@ -46,6 +54,7 @@ export function HomePage() {
   const entryKey = location.key
   const previousView = homeViews.get(entryKey)
   const initialScroll = useRef(homeScroll.get(entryKey) ?? 0)
+  const initialScrollRestored = useRef(false)
   const [initialCatalog] = useState(getCachedListedProducts)
   const [products, setProducts] = useState<Product[]>(initialCatalog ?? [])
   const rate=useV4DisplayRate(products.some(p=>productAnchor(p)!==null));
@@ -55,31 +64,43 @@ export function HomePage() {
   const [error, setError] = useState("")
   const [revision, setRevision] = useState(0)
   const [searchQuery, setSearchQuery] = useState(previousView?.searchQuery ?? "")
-  const [selectedType, setSelectedType] = useState<ProductType | null>(() => {
+  const [selectedType, setSelectedType] = useState<HomeCategory | null>(() => {
     if (previousView) return previousView.selectedType
     const category = new URLSearchParams(location.search).get("category")
-    return category === "gift" || category === "username" || category === "number" ? category : "number"
+    return category === "gift" || category === "username" || category === "number" || category === "offchain" ? category : "number"
   })
   const [priceDescending, setPriceDescending] = useState(previousView?.priceDescending ?? true)
   const [priceSortActive, setPriceSortActive] = useState(previousView?.priceSortActive ?? false)
   const [selectedGiftSeries, setSelectedGiftSeries] = useState<string | null>(previousView?.selectedGiftSeries ?? null)
   const [giftSeriesQuery, setGiftSeriesQuery] = useState(previousView?.giftSeriesQuery ?? "")
 
+  const [offchainKind, setOffchainKind] = useState(previousView?.offchainKind ?? "all")
+  const [offchainOffset, setOffchainOffset] = useState(previousView?.offchainOffset ?? 0)
+  const [offchainRevision, setOffchainRevision] = useState(0)
+  const [offchainCatalog, setOffchainCatalog] = useState<{status: OffchainCatalogStatus; items: ChannelListing[]; offset: number}>({status:"loading",items:[],offset:0})
+  const offchainSelected = selectedType === "offchain"
+  const marketOffset = offchainSelected ? offchainOffset : 0
+  const offchainStatus = offchainCatalog.offset === marketOffset ? offchainCatalog.status : "loading"
+  const offchainCount = offchainStatus === "ready" ? marketPageCount(marketOffset,offchainCatalog.items.length) : null
+
   useEffect(() => {
-    homeViews.set(entryKey, { searchQuery, selectedType, priceDescending, priceSortActive, selectedGiftSeries, giftSeriesQuery })
+    homeViews.set(entryKey, { searchQuery, selectedType, priceDescending, priceSortActive, selectedGiftSeries, giftSeriesQuery, offchainKind, offchainOffset })
     // Bound the in-memory history cache; no wallet or personal data is stored.
     if (homeViews.size > 100) {
       const oldest = homeViews.keys().next().value
       if (oldest !== undefined) { homeViews.delete(oldest); homeScroll.delete(oldest) }
     }
-  }, [entryKey, searchQuery, selectedType, priceDescending, priceSortActive, selectedGiftSeries, giftSeriesQuery])
+  }, [entryKey, searchQuery, selectedType, priceDescending, priceSortActive, selectedGiftSeries, giftSeriesQuery, offchainKind, offchainOffset])
 
   useEffect(() => {
-    if (loading) return
+    if (loading || (!initialScrollRestored.current && offchainSelected && offchainStatus === "loading")) return
     let listening = false
     const save = () => homeScroll.set(entryKey, window.scrollY)
     const frame = window.requestAnimationFrame(() => {
-      window.scrollTo(0, initialScroll.current)
+      if (!initialScrollRestored.current) {
+        window.scrollTo(0, initialScroll.current)
+        initialScrollRestored.current = true
+      }
       window.addEventListener("scroll", save, { passive: true })
       listening = true
     })
@@ -87,7 +108,7 @@ export function HomePage() {
       window.cancelAnimationFrame(frame)
       if (listening) window.removeEventListener("scroll", save)
     }
-  }, [entryKey, loading])
+  }, [entryKey, loading, offchainSelected, offchainStatus])
 
   useEffect(() => {
     let active = true, running = false, retryTimer: number | undefined
@@ -128,6 +149,41 @@ export function HomePage() {
     }
   }, [revision])
 
+  // The off-chain catalog is a separate public endpoint. Its state never
+  // replaces the NFT catalog, and no private seller drafts enter this view.
+  useEffect(() => {
+    let active = true
+    setOffchainCatalog({status:"loading",items:[],offset:marketOffset})
+    void channelCatalog(undefined,marketOffset).then(result => {
+      if (!active) return
+      if (!result.available) {
+        setOffchainCatalog({status:"closed",items:[],offset:marketOffset})
+        return
+      }
+      if (marketOffset > 0 && result.items.length === 0) {
+        // A removal may have emptied the final page.
+        setOffchainOffset(0)
+        return
+      }
+      setOffchainCatalog({status:"ready",items:result.items,offset:marketOffset})
+    }).catch(() => {
+      if (active) setOffchainCatalog({status:"failed",items:[],offset:marketOffset})
+    })
+    return () => { active = false }
+  }, [marketOffset, offchainSelected, offchainRevision])
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") setOffchainRevision(v => v + 1)
+    }
+    document.addEventListener("visibilitychange",refresh)
+    window.addEventListener("online",refresh)
+    return () => {
+      document.removeEventListener("visibilitychange",refresh)
+      window.removeEventListener("online",refresh)
+    }
+  }, [])
+
   const giftSeries = useMemo(() => {
     const names = products
       .filter((product) => product.type === "gift")
@@ -161,9 +217,14 @@ export function HomePage() {
     })
   }, [products, searchQuery, selectedType, selectedGiftSeries, priceDescending, priceSortActive,rate])
 
-  function selectCategory(type: ProductType) {
+  function selectCategory(type: HomeCategory) {
     setSelectedType(type)
     setSelectedGiftSeries(null)
+  }
+
+  function togglePriceRanking() {
+    setPriceSortActive(true)
+    setPriceDescending(current => !current)
   }
 
   const selectedTitle = selectedType
@@ -182,7 +243,7 @@ export function HomePage() {
             type="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder={t("Enter a username, number or gift...", "请输入用户名、匿名号码、收藏礼物...")}
+            placeholder={offchainSelected ? t("Search name or @username","搜索名称或 @username") : t("Enter a username, number or gift...", "请输入用户名、匿名号码、收藏礼物...")}
             className="w-full rounded-full border border-white/15 bg-white/[0.03] py-3 pr-20 pl-5 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/40"
           />
           {searchQuery.length > 0 && (
@@ -194,21 +255,12 @@ export function HomePage() {
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {HOME_CATEGORIES.map((category) => {
-            const isPremium = category.type === "offchain"
-            const count = products.filter((item) => item.type === category.type).length
+            const isOffchain = category.type === "offchain"
+            const count = isOffchain ? offchainCount?.count ?? 0 : products.filter(item => item.type === category.type).length
             const isSelected = selectedType === category.type
-
-            if (isPremium) {
-              return (
-                <Link
-                  key={category.type}
-                  to="/channels"
-                  className="block w-full min-w-0 rounded-2xl border border-white/20 bg-white/[0.06] p-5 text-left text-white transition hover:border-white/40 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-                >
-                  <span className="font-medium">{t(category.en, category.zh)}</span>
-                </Link>
-              )
-            }
+            const countLoading = isOffchain ? offchainStatus === "loading" : loading
+            const countAvailable = isOffchain ? offchainCount !== null : hasCatalog
+            const formattedCount = new Intl.NumberFormat(language).format(count) + (isOffchain && offchainCount?.more ? "+" : "")
 
             return (
               <button
@@ -220,7 +272,7 @@ export function HomePage() {
               >
                 <span className="font-medium">{t(category.en, category.zh)}</span>
                 <span className="mt-2 block text-xs text-zinc-500">
-                  {loading ? t("Loading…", "加载中…") : !hasCatalog ? "—" : t("{count} listed","{count} 件在售").replace("{count}",new Intl.NumberFormat(language).format(count))}
+                  {countLoading ? t("Loading…", "加载中…") : !countAvailable ? "—" : t("{count} listed","{count} 件在售").replace("{count}",formattedCount)}
                 </span>
               </button>
             )
@@ -228,6 +280,20 @@ export function HomePage() {
         </div>
       </section>
 
+      {offchainSelected ? (
+        <OffchainHomeListings
+          status={offchainStatus}
+          items={offchainCatalog.items}
+          query={searchQuery}
+          kind={offchainKind}
+          onKindChange={setOffchainKind}
+          sort={priceSortActive ? priceDescending ? "price_desc" : "price_asc" : "recent"}
+          onTogglePrice={togglePriceRanking}
+          onRefresh={() => setOffchainRevision(v => v + 1)}
+          offset={offchainOffset}
+          onPageChange={setOffchainOffset}
+        />
+      ) : (
       <section>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <h2 className="text-xl font-semibold tracking-tight text-white">{selectedTitle}</h2>
@@ -235,7 +301,7 @@ export function HomePage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => { setPriceSortActive(true); setPriceDescending((current) => !current) }}
+                onClick={togglePriceRanking}
                 className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-white/10"
                 aria-label={t("Toggle price ranking order", "切换价格排行顺序")}
               >
@@ -379,6 +445,7 @@ export function HomePage() {
           </div>
         )}
       </section>
+      )}
       {/* Top auctions will return after the existing auction production release gate is verified. */}
     </div>
   )

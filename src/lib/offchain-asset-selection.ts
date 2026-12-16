@@ -1,5 +1,11 @@
 // Client-only preparation; server re-verifies ownership, prices and wallet before listing.
 export const channelBatchLimit=10
+export const marketPageSize=50
+// The endpoint returns a page, not a count. A full page only establishes a
+// lower bound; a shorter nonempty final page establishes the current total.
+export function marketPageCount(offset:number,length:number){
+ return {count:offset+length,more:length>=marketPageSize}
+}
 export type SavedChannel={chat_type?:string;chat_id:string;username:string;title:string;state:string;price_nano:string|null}
 export function selectableChannel(row:SavedChannel,allowGroups=false){return (allowGroups||row.chat_type!=="supergroup")&&(row.state==="draft"||row.state==="delisted")}
 type PublicAsset = Pick<SavedChannel,"username"|"title"|"chat_type">

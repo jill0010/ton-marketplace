@@ -30,7 +30,7 @@ const debt={
  "src/components/Layout.tsx":0,"src/components/ConnectTonButton.tsx":0,
  "src/components/ConnectTelegramButton.tsx":0,"src/components/AdsDisplay.tsx":0,
  "src/components/RouteErrorBoundary.tsx":0,"src/App.tsx":0,
- "src/pages/HomePage.tsx":0,"src/pages/MarketplaceInfoPage.tsx":0,
+ "src/pages/HomePage.tsx":0,"src/components/OffchainHomeListings.tsx":0,"src/pages/MarketplaceInfoPage.tsx":0,
  "src/pages/InvitePage.tsx":0,"src/pages/TelegramLoginPage.tsx":0,
  "src/pages/MyProfilePage.tsx":0,"src/pages/ActiveSessionsPage.tsx":0,
  "src/pages/MyBidsPage.tsx":0,"src/pages/OffchainRecipientPage.tsx":0,
@@ -63,3 +63,11 @@ assert.ok(!read("src/pages/AuctionPage.tsx").includes('row.state.replaceAll("_",
 assert.ok(!/\{c\.status\}|\{a\.state\}|\{c\.placement\}/.test(read("src/pages/AdsPage.tsx")));
 const app=read("src/App.tsx");assert.ok(app.includes('language:"zh",setLanguage:()=>{}' )&&app.includes('active=admin?"zh":language')&&app.includes('active==="ar"?"rtl":"ltr"'));
 assert.ok(read("src/index.css").includes(".public-business-content")&&layout.includes("public-business-content"));
+
+// The fourth home category shares the existing search and category buttons.
+const offchainHome=read("src/components/OffchainHomeListings.tsx");
+assert.ok(home.includes('category === "offchain"')&&home.includes('onClick={() => selectCategory(category.type)}')&&home.includes("offchainSelected ? (")&&home.includes("<OffchainHomeListings"));
+assert.ok(home.includes("query={searchQuery}")&&home.includes("marketPageCount(")&&!home.includes('to="/channels"'));
+assert.ok(offchainHome.includes("filterMarketListings(items,query,kind,sort)")&&offchainHome.includes("<table")&&offchainHome.includes('"/channels/"+encodeURIComponent(item.chat_id)'));
+assert.ok(app.includes('<Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>')&&app.includes('path="/channels/:chatId"'));
+assert.ok(read("src/pages/OffchainMarketPage.tsx").includes('to="/?category=offchain"'));
