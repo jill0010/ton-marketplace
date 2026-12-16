@@ -20,6 +20,7 @@ on:
       - "scripts/offchain-p34-release-block.test.mjs"
       - "supabase/operations/v4-offchain-payment-attempts.sql"
       - "supabase/operations/v4-offchain-chain-evidence*.sql"
+      - "supabase/operations/v4-offchain-order-candidate*.sql"
       - "scripts/check-offchain-chain-evidence-parallel.sh"
       - "scripts/check-offchain-payment-attempt-parallel.sh"
       - "functions/api/catalog.ts"
@@ -166,6 +167,7 @@ on:
       - "scripts/offchain-p34-release-block.test.mjs"
       - "supabase/operations/v4-offchain-payment-attempts.sql"
       - "supabase/operations/v4-offchain-chain-evidence*.sql"
+      - "supabase/operations/v4-offchain-order-candidate*.sql"
       - "scripts/check-offchain-chain-evidence-parallel.sh"
       - "scripts/check-offchain-payment-attempt-parallel.sh"
       - "mini-app.html"
@@ -488,6 +490,8 @@ jobs:
           bash scripts/check-offchain-payment-attempt-parallel.sh "$DB"
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-chain-evidence.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-chain-evidence.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate.test.sql
           bash scripts/check-offchain-chain-evidence-parallel.sh "$DB"
           bash scripts/check-offchain-intent-parallel.sh "$DB"
 
