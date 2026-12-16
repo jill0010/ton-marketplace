@@ -6,11 +6,9 @@ const bytes=s=>Uint8Array.from(s.match(/../g)??[],x=>parseInt(x,16));
 export const miniAppPages=Object.freeze(["marketplace","assets","orders","auctions","store"]);
 export const miniAppOrigin="https://freegment.com";
 export const miniAppLifetime=900;
-export function approvedPages(env){
- if(env.V4_OPS_CUSTOMER_MINI_APP_APPROVED!=="true"||env.V4_OPS_CUSTOMER_MINI_APP_URL!==miniAppOrigin+"/mini-app")return [];
- const allow=new Set((env.V4_OPS_CUSTOMER_MINI_APP_PAGES??"").split(",").map(x=>x.trim()));
- return miniAppPages.filter(x=>allow.has(x));
-}
+// Public Bot ID independently verified by production getMe (2026-12-17).
+// Never trust an incoming ID or require a project secret for this non-secret value.
+export const customerBotId="9247468922";
 export const validBotId=x=>typeof x==="string"&&/^[1-9][0-9]{0,15}$/.test(x)&&Number.isSafeInteger(Number(x));
 function parse(raw){
  if(typeof raw!=="string"||raw.length<20||raw.length>12000||/%(?![0-9a-f]{2})/i.test(raw))return null;

@@ -68,3 +68,9 @@
 - VPS 已实际取得统一归档 28802534d8c2bee3e356fc7665d35ec7377ff3f7 并完成独立运行目录模块加载；现行 freegment-customer-poll.service 仍 active，使用 /opt/freegment-ops-bots/freegment-customer-poll.mjs，已有 systemd 独立功能配置。客户 Bot getMe 确认 @FgmtBot 数字 ID 9247468922；Edge 生产无身份请求实际返回 HTTP 503 / disabled，符合默认关闭策略。
 - 由于生产已有公开菜单/查询及独立 systemd 开关，试点绝不能通过关闭原公开功能限制用户。加入可选 V4_OPS_CUSTOMER_SMART_PILOT_ONLY=true：轮询按现有 v4_ops_customer_poll_context 当前根绑定校验每个交互，非根或校验异常保持旧菜单/查询/客服；无全局新提醒领取。Mini App Edge 使用同一独立试点开关将 p_public 和 p_lookup 同时保持 false，避免原公开配置误放行。正式放行仍须独立审核；不修改原资金、授权、订单、P3.4 逻辑、数据库结构或网页布局。
 - 聚焦 Node 本地回归 75/75（新增根/普通客户隔离、权限失效、RPC 失败以及 Edge 公共配置覆盖）；使用既有 CI 路径，不新增工作流。试点上线前须核验 CI 与 Edge 新版本、真实签名和单一 VPS 轮询消费者；提醒生产实际发送与全量 Inline 另待试点验收后按同批开关检查，不在根专属试点领取全局队列。
+
+## Secrets 容量限制与独立 Mini App 发布策略（2026-12-17）
+- 生产 Secrets 写入被 Supabase 100 条上限拒绝；VPS 已完成 e15d54cf247e3584d752170034e292b0080f0bcb 的独立脚本准备和模块加载，脚本于配置阶段终止，未进入 systemd 切换。不得删减既有项目 Secrets、迁移 Bot token 或重装数据库来解决此项限制。
+- 新增单行私有 release policy 与 service_role-only 投影包装 RPC，默认 disabled。数据库维护者可按审批切换 root/verified/public，五页名单由该策略控制。所有浏览器身份先由 Telegram 官方 Ed25519（仅固定已核验 @FgmtBot 数字 ID 9247468922）或已存在的可选旧客户端 HMAC 凭证验证，再调用单个私有放行 RPC；不需要新增 Edge Secrets。旧 public/lookup 环境开关、请求参数均不可改变数据库发布策略。无有效签名将直接返回 401，不访问数据库；已验证身份在 disabled 时返回 503。缺失策略、非法页、未知结果均拒绝。
+- SQL 只新增 v4_ops_private.customer_mini_app_release 与 v4_ops_customer_mini_app_release 包装函数，原投影、频控、身份授权、订单/支付和客户 Bot 轮询源码不更改。无默认启用，无直接普通用户/服务角色表写权限，单独由数据库维护者设置试点模式；验证通过后才允许 root，正式切换 public 或 verified 不属于本次试点。VPS 沿用已准备的 e15d54c 客户 Bot 运行目录，只需一次服务配置，保持旧公开功能。
+- 本地聚焦 76/76；新增独立 PostgreSQL 策略、权限、默认关闭、真实非根拒绝与服务端模式/allowlist 传参回归并纳入原 Contracts CI，不另建工作流。Edge 发布和实际 Telegram initData 验收以真实运行证明为准，旧客户端无 signature 且无既存 Bot token 时仍会拒绝，不降低校验条件。

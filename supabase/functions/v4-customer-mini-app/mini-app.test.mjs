@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHmac,generateKeyPairSync,sign} from "node:crypto";
-import {verifyMiniApp,approvedPages,miniAppPages,miniAppOrigin} from "./verify.mjs";
+import {verifyMiniApp,customerBotId,miniAppPages,miniAppOrigin} from "./verify.mjs";
 import {handleMiniApp} from "./handler.mjs";
 import copyData from "../../../src/mini-app/copy-data.json" with {type:"json"};
 const {dictionary,keys}=copyData,pages=Object.keys(copyData.pages);
 import {miniAppMenu,menuWords} from "../../../contracts/marketplace/scripts/freegment-smart-menu.mjs";
-const now=1800000000,bot="123456",token=bot+":"+"f".repeat(30),uid=4321098765432;
+const now=1800000000,bot=customerBotId,token=bot+":"+"f".repeat(30),uid=4321098765432;
 const approved={V4_OPS_CUSTOMER_MINI_APP_APPROVED:"true",V4_OPS_CUSTOMER_MINI_APP_URL:miniAppOrigin+"/mini-app",V4_OPS_CUSTOMER_MINI_APP_PAGES:"marketplace, assets,orders,auctions,store",V4_OPS_CUSTOMER_MINI_APP_BOT_ID:bot,V4_OPS_CUSTOMER_BOT_TOKEN:token,V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fake-fixture"};
 const payload=(over={})=>({auth_date:String(now),query_id:"fixture",user:JSON.stringify({id:uid,first_name:"A&B + 中",is_bot:false}),...over});
 const sorted=(x,exclude=[])=>Object.entries(x).filter(([k])=>!exclude.includes(k)).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+"="+v).join("\n");
@@ -44,39 +44,49 @@ test("reject stale/future auth, duplicate keys, malformed encoding, bot and unsa
 const req=(body,origin=miniAppOrigin,method="POST",url="https://example.supabase.co/functions/v1/v4-customer-mini-app")=>new Request(url,{method,headers:{origin,"content-type":"application/json"},...(method==="POST"?{body:JSON.stringify(body)}:{})});
 const body=(page="assets",offset=0)=>({page,offset,initData:signedHmac()});
 const noNetwork=()=>{throw Error("unexpected upstream")};
-test("approval, page allowlist, origin, method, input shape and auth fail before any RPC",async()=>{
- const cases=[[req(body()),{},503],[req(body(),"https://other.example"),approved,403],[req(body(),miniAppOrigin,"GET"),approved,405],
+test("origin, method, input shape and invalid identity fail before any RPC",async()=>{
+ const cases=[[req(body()),{},401],[req(body(),"https://other.example"),approved,403],[req(body(),miniAppOrigin,"GET"),approved,405],
  [req({...body(),telegram_id:"99"}),approved,400],[req(body("private")),approved,400],[req(body("assets",1)),approved,400],
- [req({...body(),initData:"forged"}),approved,401],[req(body("assets")), {...approved,V4_OPS_CUSTOMER_MINI_APP_PAGES:"marketplace"},403]];
+ [req({...body(),initData:"forged"}),approved,401],[req(body("assets")),{V4_OPS_CUSTOMER_BOT_TOKEN:token},503]];
  for(const [request,env,status] of cases){let n=0;const r=await handleMiniApp(request,env,()=>{n++;return noNetwork()},()=>now);assert.equal(r.status,status);assert.equal(n,0)}
  const opt=await handleMiniApp(req(null,miniAppOrigin,"OPTIONS"),approved,noNetwork,()=>now);assert.equal(opt.status,204);assert.equal(opt.headers.get("access-control-allow-origin"),miniAppOrigin);
 });
 test("every view RPC is bound to verified identity and only documented rows are returned; no caching",async()=>{
  for(const page of miniAppPages){
   const r=await handleMiniApp(req(body(page,20)),approved,async(url,options)=>{
-   assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app"));assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:page,p_offset:20,p_public:true,p_lookup:false});
-   return Response.json({ready:true,language:"zh-TW",more:true,rows:[{id:"synthetic",name:"@mine",status:"listed",amount:"2.5",category:"username",wallet:"hidden",private_owner:"hidden"}]});
+   assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_release"));assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:page,p_offset:20});
+   return Response.json({ready:true,pages,language:"zh-TW",more:true,rows:[{id:"synthetic",name:"@mine",status:"listed",amount:"2.5",category:"username",wallet:"hidden",private_owner:"hidden"}]});
   },()=>now);
   assert.equal(r.status,200);assert.match(r.headers.get("cache-control"),/no-store/);
   const result=await r.json();assert.equal(result.language,"zh-TW");assert.equal(result.page,page);assert.deepEqual(result.rows,[{id:"synthetic",name:"@mine",status:"listed",amount:"2.5",category:"username"}]);assert.equal(result.expiresAt,now+900);
  }
 });
 test("invalid projection, throttling, and expiry during fetch fail closed",async()=>{
- for(const [value,status] of [[{denied:true},403],[{limited:true},429],[{ready:false},503],[{ready:true,rows:[{name:"x"}],more:false},503]])assert.equal((await handleMiniApp(req(body()),approved,async()=>Response.json(value),()=>now)).status,status);
- let clock=now;const expired=await handleMiniApp(req(body()),approved,async()=>{clock=now+900;return Response.json({ready:true,more:false,rows:[]})},()=>clock);
+ for(const [value,status] of [[{disabled:true},503],[{denied:true},403],[{limited:true},429],[{ready:false},503],[{ready:true,pages,rows:[{name:"x"}],more:false},503]])assert.equal((await handleMiniApp(req(body()),approved,async()=>Response.json(value),()=>now)).status,status);
+ let clock=now;const expired=await handleMiniApp(req(body()),approved,async()=>{clock=now+900;return Response.json({ready:true,pages,more:false,rows:[]})},()=>clock);
  assert.equal(expired.status,401);
 });
-test("root-only Mini App trial cannot inherit public menu or verified customer lookup access",async()=>{
- const env={...approved,V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED:"true",V4_OPS_CUSTOMER_SMART_PILOT_ONLY:"true"};
+test("database release policy cannot inherit or be overridden by obsolete environment flags",async()=>{
+ const env={...approved,V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED:"true",V4_OPS_CUSTOMER_SMART_PILOT_ONLY:"false",V4_OPS_CUSTOMER_MINI_APP_BOT_ID:"123456"};
  const r=await handleMiniApp(req(body()),env,async(_url,options)=>{
-  assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:"assets",p_offset:0,p_public:false,p_lookup:false});
+  assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:"assets",p_offset:0});
   return Response.json({denied:true});
  },()=>now);
  assert.equal(r.status,403);assert.equal((await r.json()).error,"page_disabled");
 });
+test("signed requests honor database disable and page allowlist; invalid policy fails closed",async()=>{
+ const env={SUPABASE_URL:approved.SUPABASE_URL,SUPABASE_SERVICE_ROLE_KEY:approved.SUPABASE_SERVICE_ROLE_KEY,V4_OPS_CUSTOMER_BOT_TOKEN:token};
+ const disabled=await handleMiniApp(req(body()),env,async()=>Response.json({disabled:true}),()=>now);
+ assert.equal(disabled.status,503);assert.deepEqual(await disabled.json(),{error:"disabled"});
+ const ok=await handleMiniApp(req(body()),env,async()=>Response.json({ready:true,pages:["assets"],rows:[],more:false}),()=>now);
+ assert.equal(ok.status,200);assert.deepEqual((await ok.json()).pages,["assets"]);
+ for(const invalid of [undefined,[],["marketplace"],["assets","assets"],["assets","unknown"]]){
+  const r=await handleMiniApp(req(body()),env,async()=>Response.json({ready:true,pages:invalid,rows:[],more:false}),()=>now);
+  assert.equal(r.status,503);
+ }
+});
 test("page allowlists and five navigation destinations agree across Edge, frontend and Bot; eight complete language packs",()=>{
- assert.deepEqual(pages,miniAppPages);assert.deepEqual(approvedPages(approved),pages);
- assert.equal(approvedPages({}).length,0);
+ assert.deepEqual(pages,miniAppPages);assert.equal(customerBotId,"9247468922");
  for(const locale of Object.keys(dictionary)){
   assert.equal(dictionary[locale].length,Object.keys(keys).length);
   assert.ok(dictionary[locale].every(s=>typeof s==="string"&&s.trim()));
