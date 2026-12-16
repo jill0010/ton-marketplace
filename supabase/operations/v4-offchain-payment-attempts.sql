@@ -81,7 +81,7 @@ create function public.v4_offchain_list_payment_attempts(
 ) returns jsonb language plpgsql volatile security invoker set search_path='' as $fn$
 declare result jsonb;
 begin
- if p_chat is null or p_chat !~ '^-[1-9][0-9]{0,18} or not v4_channel_admin_private.eligibility_session_exists(p_actor,p_session,p_id,p_verified_at) then return null;end if;
+ if p_chat is null or p_chat !~ '^-[1-9][0-9]{0,18}$' or not v4_channel_admin_private.eligibility_session_exists(p_actor,p_session,p_id,p_verified_at) then return null;end if;
  select coalesce(jsonb_agg(q.item order by q.claimed_at desc,q.attempt_id),'[]'::jsonb) into result from (
   select a.claimed_at,a.attempt_id,jsonb_build_object('attempt_id',a.attempt_id,'intent_id',a.intent_id,'state',coalesce(e.outcome,'outcome_unknown'),'result_recorded',e.attempt_id is not null,'payment_confirmed',false,'payment_enabled',false,'may_retry',false,'may_broadcast',false) item
   from public.v4_offchain_payment_attempts a join public.v4_offchain_purchase_intents i on i.id=a.intent_id
