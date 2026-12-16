@@ -23,6 +23,10 @@ test("registry conflicts never authorize alternate address",()=>{
  assert.equal(review(x,[x,x]).status,"conflict");
  const changed=derive("-1001234567890",{...policy,validators:[...policy.validators].reverse()},code,key);
  assert.equal(review(changed,[x]).status,"conflict");
+ const rotated=derive("-1001234567890",policy,code,Buffer.alloc(32,8));
+ assert.notEqual(rotated.assetCommitment,x.assetCommitment);
+ assert.equal(review(rotated,[x]).status,"conflict");
+ assert.equal(review(x,[{...x,chatId:"-1001234567891"}]).status,"conflict");
  assert.equal(review(x,[{...x,assetCommitment:"4".repeat(64)}]).status,"conflict");
  assert.equal(review(x,[]).mayDeploy,false);
 });

@@ -286,6 +286,9 @@ jobs:
           for f in supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql supabase/operations/v4-data-foundation.sql supabase/operations/v4-data-foundation.test.sql supabase/operations/v4-nft-auctions.sql supabase/operations/v4-data-foundation-identity.sql supabase/operations/v4-data-foundation-identity.test.sql supabase/operations/v4-telegram-login.sql supabase/operations/v4-offchain-channels.sql supabase/operations/v4-offchain-orders.sql supabase/operations/v4-offchain-delivery.sql supabase/operations/v4-data-foundation-ledger.sql supabase/operations/v4-data-foundation-ledger.test.sql supabase/operations/v4-data-foundation-rates.sql supabase/operations/v4-data-foundation-rates.test.sql; do
             sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci -f "$f"
           done
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci -f supabase/operations/v4-offchain-admission-registry.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_data_ci -f supabase/operations/v4-offchain-admission-registry.test.sql
+          bash scripts/check-offchain-admission-registry-parallel.sh v4_data_ci
 
       - name: Verify atomic dormant V4 production database integration
         if: steps.scope.outputs.mode != 'focused'
@@ -402,6 +405,13 @@ jobs:
       - name: Build
         if: steps.scope.outputs.mode != 'focused'
         run: acton build
+
+      - name: Cross-check canonical admission StateInit using compiled code (offline only)
+        if: steps.scope.outputs.mode != 'focused'
+        run: |
+          set -euo pipefail
+          acton script scripts/channel-admission-registry-fixture.tolk > "$RUNNER_TEMP/admission-registry-fixture.log"
+          node scripts/channel-admission-registry-crosscheck.mjs "$RUNNER_TEMP/admission-registry-fixture.log"
 
       - name: Compile and derive synthetic channel fixture offline
         if: steps.scope.outputs.mode != 'focused'

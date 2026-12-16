@@ -17,14 +17,14 @@ export function deriveAdmissionIdentity(chatId,policy,code,namespaceKey){
  const refunds=beginCell().storeBit(false).storeBit(false).storeBit(false).storeCoins(0).storeCoins(0).storeCoins(0).storeCoins(0).endCell();
  const empty=beginCell().endCell();
  const data=beginCell().storeUint(BigInt("0x"+commitment),256).storeInt(-3,32).storeDict(keys).storeUint(0,64).storeBit(false).storeRef(empty).storeRef(empty).storeUint(0,64).storeCoins(0).storeCoins(0).storeUint(0,64).storeRef(refunds).endCell();
- return Object.freeze({networkGlobalId:-3,assetCommitment:commitment,address:contractAddress(0,{code,data}).toRawString(),codeHash:policy.codeHash,dataHash:data.hash().toString("hex"),mayDeploy:false,maySign:false,mayBroadcast:false});
+ return Object.freeze({chatId,networkGlobalId:-3,assetCommitment:commitment,address:contractAddress(0,{code,data}).toRawString(),codeHash:policy.codeHash,dataHash:data.hash().toString("hex"),mayDeploy:false,maySign:false,mayBroadcast:false});
 }
 // Pure reconciliation only: caller must provide an authoritative, complete registry.
 // Never interpret an absent record as authorization to create or deploy.
 export function reviewAdmissionRegistry(candidate,records){
- check(candidate?.networkGlobalId===-3&&candidate.mayDeploy===false&&candidate.mayBroadcast===false&&hash(candidate.assetCommitment)&&hash(candidate.codeHash)&&hash(candidate.dataHash)&&/^0:[a-f0-9]{64}$/.test(candidate.address),"Invalid candidate");
+ check(candidate?.networkGlobalId===-3&&chat(candidate.chatId)&&candidate.mayDeploy===false&&candidate.mayBroadcast===false&&hash(candidate.assetCommitment)&&hash(candidate.codeHash)&&hash(candidate.dataHash)&&/^0:[a-f0-9]{64}$/.test(candidate.address),"Invalid candidate");
  check(Array.isArray(records),"Registry snapshot required");
- const matches=records.filter(r=>r?.networkGlobalId===-3&&(r.assetCommitment===candidate.assetCommitment||r.address===candidate.address));
- const status=matches.length===0?"unregistered":matches.length===1&&["assetCommitment","address","codeHash","dataHash"].every(k=>matches[0][k]===candidate[k])?"matched":"conflict";
+ const matches=records.filter(r=>r?.networkGlobalId===-3&&(r.chatId===candidate.chatId||r.assetCommitment===candidate.assetCommitment||r.address===candidate.address));
+ const status=matches.length===0?"unregistered":matches.length===1&&["chatId","assetCommitment","address","codeHash","dataHash"].every(k=>matches[0][k]===candidate[k])?"matched":"conflict";
  return Object.freeze({status,mayDeploy:false,maySign:false,mayBroadcast:false});
 }
