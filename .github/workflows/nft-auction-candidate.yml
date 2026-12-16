@@ -69,33 +69,28 @@ jobs:
   database:
     needs: scope
     if: needs.scope.outputs.mode != 'focused'
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_PASSWORD: auction_ci_only
-          POSTGRES_DB: auction_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d auction_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-    env:
-      PGHOST: localhost
-      PGPORT: 5432
-      PGUSER: postgres
-      PGPASSWORD: auction_ci_only
-      PGDATABASE: auction_ci
+    # Use the GitHub-hosted Ubuntu 24.04 runner's preinstalled PostgreSQL 16.
+    # Avoid Docker Hub authentication / rate limits before tests can start.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          psql -v ON_ERROR_STOP=1 -c "create role anon; create role authenticated; create role service_role bypassrls;"
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-telegram-login.sql
+      - name: Run isolated PostgreSQL 16 auction regression
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo systemctl start postgresql.service
+          server_version="$(sudo -u postgres psql -X -v ON_ERROR_STOP=1 -Atqc 'show server_version_num')"
+          if [[ ! "$server_version" =~ ^16[0-9]{4}$ ]]; then
+            echo "::error::Expected PostgreSQL 16, got $server_version"
+            exit 1
+          fi
+          sudo -u postgres createdb --template=template0 auction_ci
+          trap 'sudo -u postgres dropdb --if-exists auction_ci' EXIT
+          sql() { sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d auction_ci "$@"; }
+          sql -c "create role anon; create role authenticated; create role service_role bypassrls;"
+          sql -f supabase/operations/v4-telegram-login.sql
           bash contracts/marketplace/scripts/nft-auction-schema-bundle.sh > /tmp/auction-schema.sql
-          psql -v ON_ERROR_STOP=1 -f /tmp/auction-schema.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-test.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-customer-alerts.test.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/operations/v4-nft-auctions-pilot-review.test.sql
+          sql -f /tmp/auction-schema.sql
+          sql -f supabase/operations/v4-nft-auctions-test.sql
+          sql -f supabase/operations/v4-nft-auctions-customer-alerts.test.sql
+          sql -f supabase/operations/v4-nft-auctions-pilot-review.test.sql
