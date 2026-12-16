@@ -236,3 +236,12 @@ Requires confirmed funding status and at least 0.01 TON newly attached operation
 | `0x41554306` | `AuctionRefundPayment` | Correlated refund |
 | `0x41554307` | `AuctionResolve` | Quorum settlement decision |
 | `0x41554308` | `AuctionSettlementPayment` | Correlated settlement leg |
+
+## Independent off-chain asset first-payment admission (emulator-only candidate)
+
+| Opcode | Message | Purpose |
+|---|---|---|
+| `0x43410101` | `PublishChannelAdmissionV1` | Three-validator signed asset listing terms and monotonically increasing epoch; no deployment authorization |
+| `0x43410102` | `FundChannelAdmissionV1` | Bound buyer exact-value signed quote; first valid payment wins, subsequent valid-format nonwinner payments separately accounted; no refund or payout release |
+
+These messages belong only to the isolated ChannelAdmissionV1 candidate, not either existing ChannelEscrow ABI. No Testnet or Mainnet deployment or fund acceptance is authorized. A canonical asset registry, refund safety, settlement and finality review remain release prerequisites.
