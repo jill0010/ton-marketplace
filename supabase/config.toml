@@ -510,3 +510,7 @@ verify_jwt = false
 
 [functions.v4-ops-nft-lookup]
 verify_jwt = false
+
+# The dedicated read-only Mini App checks Telegram-signed initData itself.
+[functions.v4-customer-mini-app]
+verify_jwt = false

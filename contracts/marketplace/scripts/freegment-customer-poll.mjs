@@ -9,7 +9,7 @@ import {alertTarget,directWatchPanel,alertSubscriptions,deliverWatchAlert} from 
 import {marketOptions,marketPanel,watchTarget,inlineArticles} from "./freegment-smart-market.mjs";
 import {customerPayload} from "./freegment-ops-bots.mjs";
 import {nativeSelector,verifyNativeChat,nativeImportReply} from "./freegment-native-chat.mjs";
-import {validLanguage,languagePrompt,welcome,menuWords,smartKeyboard,smartAction,miniAppMenu,miniAppChatMenu,welcomeMessages,publicActionPayload} from "./freegment-smart-menu.mjs";
+import {validLanguage,languagePrompt,welcome,menuWords,smartKeyboard,smartAction,miniAppMenu,miniAppChatMenu,miniAppRuntimeEnv,welcomeMessages,publicActionPayload} from "./freegment-smart-menu.mjs";
 const LOOKUP="NFT Lookup / NFT 查询",EXIT="Exit Lookup / 退出查询",MENU="Menu / 主菜单";
 const isId=n=>Number.isSafeInteger(n)&&n>0;
 export function normalizeLookup(text){
@@ -243,8 +243,13 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   if(messageId&&offers.length){session.support={messageId,lang,at:now(),offers};await store.save(state)}
   return messageId?1:0;
  };
- const configureSmartMenu=async(id,lang)=>{const menu_button=miniAppChatMenu(lang,env);if(menu_button)try{await tg("setChatMenuButton",{chat_id:Number(id),menu_button})}catch{}};
- const showSmartWelcome=async(id,lang)=>{let count=0;for(const p of welcomeMessages(lang,env,await publishedSlogans()))if(await sendSmart(id,p))count++;await configureSmartMenu(id,lang);return count};
+ const miniEnv=()=>miniAppRuntimeEnv(env,health.botId);
+ let menuSyncFailed=false;
+ const configureSmartMenu=async(id,lang)=>{
+  const menu_button=miniAppChatMenu(lang,miniEnv());if(!menu_button)return;
+  try{const r=await tg("setChatMenuButton",{chat_id:Number(id),menu_button});if(r.status!==200||r.data?.ok!==true||r.data.result!==true)menuSyncFailed=true}catch{menuSyncFailed=true}
+ };
+ const showSmartWelcome=async(id,lang)=>{let count=0;for(const p of welcomeMessages(lang,miniEnv(),await publishedSlogans()))if(await sendSmart(id,p))count++;await configureSmartMenu(id,lang);return count};
  const features=marketOptions(env);
  const showMarket=async(uid,lang,action,product=null,notice=null)=>{
   const session=sessionFor(uid);
@@ -334,7 +339,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
     delete session.languagePrompt;session.lookup=false;session.portfolio=null;session.last_action=now();await store.save(state);
     let saved=false;try{saved=await rpc("v4_ops_customer_bot_language_set",{p_id:uid,p_language:lang})===lang}catch{}
     if(!saved){if(await sendSmart(uid,{text:menuWords(lang)[23]}))sent++;continue}
-    const rows=miniAppMenu(lang,env);
+    const rows=miniAppMenu(lang,miniEnv());
     try{await tg("editMessageText",{chat_id:uid,message_id:pending.messageId,...welcome(lang,await publishedSlogans()),reply_markup:{inline_keyboard:rows}})}catch{}
     if(await sendSmart(uid,{text:menuWords(lang)[15],reply_markup:smartKeyboard(lang,false,await publishedSlogans())}))sent++;await configureSmartMenu(uid,lang);
     if(pending.ref&&/^[a-f0-9]{32}$/.test(pending.ref)&&await sendSmart(uid,smartReferral(pending.ref,lang)))sent++;
@@ -407,7 +412,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
     }else if(smartLang&&action==="exit"){m.text="/exit";}
     else if(smartLang&&action==="support"&&supportEnabled){sent+=await showSupport(uid,smartLang,{kind:"home"});handled++;continue;}
     else if(smartLang&&action){
-     const payload=publicActionPayload(action,smartLang,env,menuConfig);
+     const payload=publicActionPayload(action,smartLang,miniEnv(),menuConfig);
      if(payload){session.lookup=false;session.portfolio=null;session.last_action=now();await store.save(state);if(await sendSmart(uid,payload))sent++;handled++;continue}
     }
    }
@@ -533,7 +538,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   try{if(await deliverWatchAlert({rpc,tg,allowed:async id=>publicMenu||Boolean(await lookupContext(id)),langFor:id=>rpc("v4_ops_customer_bot_language",{p_id:id})}))sent++}
   catch{/* Retry the next scan; a leased send is never replayed. */}
  }
- return {customer_poll:true,received:batch.data.result.length,handled,sent};
+ return {customer_poll:true,received:batch.data.result.length,handled,sent,...(menuSyncFailed?{menu_sync_failed:true}:{})};
 }
 // One long-lived consumer, not a second poller. The original one-shot mode remains available.
 export async function runCustomerContinuous(env=process.env,fetcher=fetch,store,now=Date.now,wait=ms=>new Promise(r=>setTimeout(r,ms)),shouldStop=()=>false,onBatch=()=>{}){

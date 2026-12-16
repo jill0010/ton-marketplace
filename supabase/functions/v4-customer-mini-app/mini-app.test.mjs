@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHmac,generateKeyPairSync,sign} from "node:crypto";
+import {verifyMiniApp,approvedPages,miniAppPages,miniAppOrigin} from "./verify.mjs";
+import {handleMiniApp} from "./handler.mjs";
+import copyData from "../../../src/mini-app/copy-data.json" with {type:"json"};
+const {dictionary,keys}=copyData,pages=Object.keys(copyData.pages);
+import {miniAppMenu,menuWords} from "../../../contracts/marketplace/scripts/freegment-smart-menu.mjs";
+const now=1800000000,bot="123456",token=bot+":"+"f".repeat(30),uid=4321098765432;
+const approved={V4_OPS_CUSTOMER_MINI_APP_APPROVED:"true",V4_OPS_CUSTOMER_MINI_APP_URL:miniAppOrigin+"/mini-app",V4_OPS_CUSTOMER_MINI_APP_PAGES:"marketplace, assets,orders,auctions,store",V4_OPS_CUSTOMER_MINI_APP_BOT_ID:bot,V4_OPS_CUSTOMER_BOT_TOKEN:token,V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED:"true",SUPABASE_URL:"https://example.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fake-fixture"};
+const payload=(over={})=>({auth_date:String(now),query_id:"fixture",user:JSON.stringify({id:uid,first_name:"A&B + 中",is_bot:false}),...over});
+const sorted=(x,exclude=[])=>Object.entries(x).filter(([k])=>!exclude.includes(k)).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>k+"="+v).join("\n");
+function signedHmac(over={},t=token){
+ const fields=payload(over),secret=createHmac("sha256","WebAppData").update(t).digest();
+ return new URLSearchParams({...fields,hash:createHmac("sha256",secret).update(sorted(fields)).digest("hex")}).toString();
+}
+function signedEd(over={},id=bot){
+ const {publicKey,privateKey}=generateKeyPairSync("ed25519");
+ const fields=payload(over),value=sign(null,Buffer.from(id+":WebAppData\n"+sorted(fields)),privateKey).toString("base64url");
+ return {data:new URLSearchParams({...fields,signature:value,hash:"a".repeat(64)}).toString(),key:publicKey.export({type:"spki",format:"der"}).subarray(-32).toString("hex")};
+}
+test("production algorithm Ed25519 verifies canonical fields with injected offline key, rejects tamper and wrong Bot",async()=>{
+ const x=signedEd();
+ assert.deepEqual(await verifyMiniApp(x.data,bot,undefined,now,x.key),{id:String(uid),expiresAt:now+900});
+ assert.equal(await verifyMiniApp(x.data,"987654",undefined,now,x.key),null);
+ const mutated=new URLSearchParams(x.data);mutated.set("user",JSON.stringify({id:42}));
+ assert.equal(await verifyMiniApp(mutated.toString(),bot,undefined,now,x.key),null);
+ assert.equal(await verifyMiniApp(x.data,bot,undefined,now),null);
+});
+test("legacy Telegram WebAppData HMAC accepts exact signed user and rejects alternate Bot, unsigned or modified fields",async()=>{
+ const raw=signedHmac();
+ assert.deepEqual(await verifyMiniApp(raw,bot,token,now),{id:String(uid),expiresAt:now+900});
+ assert.equal(await verifyMiniApp(raw,"987654",token,now),null);
+ assert.equal(await verifyMiniApp(raw,bot,undefined,now),null);
+ assert.equal(await verifyMiniApp(raw,bot,bot+":"+"x".repeat(30),now),null);
+ assert.equal(await verifyMiniApp(raw.replace("fixture","edited"),bot,token,now),null);
+ assert.equal(await verifyMiniApp(signedHmac({signature:"a".repeat(86)}),bot,token,now),null);
+});
+test("reject stale/future auth, duplicate keys, malformed encoding, bot and unsafe user IDs",async()=>{
+ for(const raw of [signedHmac({auth_date:String(now-900)}),signedHmac({auth_date:String(now+31)}),signedHmac()+"&user=x",signedHmac()+"&query_id=x",signedHmac()+"&%ZZ=x",signedHmac({user:JSON.stringify({id:uid,is_bot:true})}),signedHmac({user:JSON.stringify({id:Number.MAX_SAFE_INTEGER+1})}),signedHmac({user:JSON.stringify({id:"123"})}),signedHmac({query_id:"x\nuser=42"})]){
+  assert.equal(await verifyMiniApp(raw,bot,token,now),null);
+ }
+});
+const req=(body,origin=miniAppOrigin,method="POST",url="https://example.supabase.co/functions/v1/v4-customer-mini-app")=>new Request(url,{method,headers:{origin,"content-type":"application/json"},...(method==="POST"?{body:JSON.stringify(body)}:{})});
+const body=(page="assets",offset=0)=>({page,offset,initData:signedHmac()});
+const noNetwork=()=>{throw Error("unexpected upstream")};
+test("approval, page allowlist, origin, method, input shape and auth fail before any RPC",async()=>{
+ const cases=[[req(body()),{},503],[req(body(),"https://other.example"),approved,403],[req(body(),miniAppOrigin,"GET"),approved,405],
+ [req({...body(),telegram_id:"99"}),approved,400],[req(body("private")),approved,400],[req(body("assets",1)),approved,400],
+ [req({...body(),initData:"forged"}),approved,401],[req(body("assets")), {...approved,V4_OPS_CUSTOMER_MINI_APP_PAGES:"marketplace"},403]];
+ for(const [request,env,status] of cases){let n=0;const r=await handleMiniApp(request,env,()=>{n++;return noNetwork()},()=>now);assert.equal(r.status,status);assert.equal(n,0)}
+ const opt=await handleMiniApp(req(null,miniAppOrigin,"OPTIONS"),approved,noNetwork,()=>now);assert.equal(opt.status,204);assert.equal(opt.headers.get("access-control-allow-origin"),miniAppOrigin);
+});
+test("every view RPC is bound to verified identity and only documented rows are returned; no caching",async()=>{
+ for(const page of miniAppPages){
+  const r=await handleMiniApp(req(body(page,20)),approved,async(url,options)=>{
+   assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app"));assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:page,p_offset:20,p_public:true,p_lookup:false});
+   return Response.json({ready:true,language:"zh-TW",more:true,rows:[{id:"synthetic",name:"@mine",status:"listed",amount:"2.5",category:"username",wallet:"hidden",private_owner:"hidden"}]});
+  },()=>now);
+  assert.equal(r.status,200);assert.match(r.headers.get("cache-control"),/no-store/);
+  const result=await r.json();assert.equal(result.language,"zh-TW");assert.equal(result.page,page);assert.deepEqual(result.rows,[{id:"synthetic",name:"@mine",status:"listed",amount:"2.5",category:"username"}]);assert.equal(result.expiresAt,now+900);
+ }
+});
+test("invalid projection, throttling, and expiry during fetch fail closed",async()=>{
+ for(const [value,status] of [[{denied:true},403],[{limited:true},429],[{ready:false},503],[{ready:true,rows:[{name:"x"}],more:false},503]])assert.equal((await handleMiniApp(req(body()),approved,async()=>Response.json(value),()=>now)).status,status);
+ let clock=now;const expired=await handleMiniApp(req(body()),approved,async()=>{clock=now+900;return Response.json({ready:true,more:false,rows:[]})},()=>clock);
+ assert.equal(expired.status,401);
+});
+test("page allowlists and five navigation destinations agree across Edge, frontend and Bot; eight complete language packs",()=>{
+ assert.deepEqual(pages,miniAppPages);assert.deepEqual(approvedPages(approved),pages);
+ assert.equal(approvedPages({}).length,0);
+ for(const locale of Object.keys(dictionary)){
+  assert.equal(dictionary[locale].length,Object.keys(keys).length);
+  assert.ok(dictionary[locale].every(s=>typeof s==="string"&&s.trim()));
+  const buttons=miniAppMenu(locale,approved).flat();
+  assert.deepEqual(buttons.map(b=>new URL(b.web_app.url).searchParams.get("page")),pages);
+  assert.deepEqual(buttons.map(b=>b.text),menuWords(locale).slice(9,14));
+  for(const page of pages)assert.ok(dictionary[locale][keys[page]]);
+ }
+});

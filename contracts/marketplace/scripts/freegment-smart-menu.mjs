@@ -59,9 +59,16 @@ export function smartAction(text,lang,config={}){
 // A per-page allowlist is required because routes are not interchangeable with website checkout.
 export function miniAppMenu(lang,env={}){
  if(env.V4_OPS_CUSTOMER_MINI_APP_APPROVED!=="true"||env.V4_OPS_CUSTOMER_MINI_APP_URL!==origin+"/mini-app")return [];
- const enabled=new Set((env.V4_OPS_CUSTOMER_MINI_APP_PAGES??"").split(","));
+ const enabled=new Set((env.V4_OPS_CUSTOMER_MINI_APP_PAGES??"").split(",").map(x=>x.trim()));
  const t=menuWords(lang),button=(page,i)=>enabled.has(page)?{text:t[i],web_app:{url:origin+"/mini-app?page="+page}}:null;
  return [[button("marketplace",9)],[button("assets",10),button("orders",11)],[button("auctions",12),button("store",13)]].map(r=>r.filter(Boolean)).filter(r=>r.length);
+}
+// The Edge verifier is pinned to a specific production Bot ID. The poller must
+// independently confirm that ID using getMe before advertising any Web App.
+export function miniAppRuntimeEnv(env,verifiedBotId){
+ const configured=env.V4_OPS_CUSTOMER_MINI_APP_BOT_ID;
+ return typeof configured==="string"&&/^[1-9][0-9]{0,15}$/.test(configured)&&Number.isSafeInteger(Number(configured))&&String(verifiedBotId)===configured?
+  env:{...env,V4_OPS_CUSTOMER_MINI_APP_APPROVED:"false"};
 }
 export function miniAppChatMenu(lang,env={}){
  if(env.V4_OPS_CUSTOMER_MINI_APP_MENU_MANAGED!=="true")return null;

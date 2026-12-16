@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {languages,languagePrompt,welcome,smartKeyboard,smartAction,miniAppMenu,miniAppChatMenu,welcomeMessages,publicActionPayload} from "./freegment-smart-menu.mjs";
+import {languages,languagePrompt,welcome,smartKeyboard,smartAction,miniAppMenu,miniAppChatMenu,miniAppRuntimeEnv,welcomeMessages,publicActionPayload} from "./freegment-smart-menu.mjs";
 import {runCustomerPoll} from "./freegment-customer-poll.mjs";
 const langKeys=["en","zh","zh-TW","ru","es","ja","fr","ar"];
 const app={V4_OPS_CUSTOMER_MINI_APP_APPROVED:"true",V4_OPS_CUSTOMER_MINI_APP_URL:"https://freegment.com/mini-app",V4_OPS_CUSTOMER_MINI_APP_PAGES:"marketplace,assets,orders,auctions,store"};
@@ -44,7 +44,7 @@ function mock(handlers={}){
  const api=result=>({status:200,json:async()=>({ok:true,result})}),rpc=result=>({ok:true,json:async()=>result});
  const fetcher=async(u,o)=>{const name=u.split("/").at(-1),body=JSON.parse(o.body);calls.push({name,body});
   if(Object.hasOwn(handlers,name))return rpc(handlers[name](body));
-  if(name==="answerInlineQuery")return api(true);
+  if(name==="answerInlineQuery"||name==="setChatMenuButton")return api(true);
   if(name==="getMe")return api({is_bot:true,username:"FgmtBot",id:99});
   if(name==="getWebhookInfo")return api({url:""});
   if(name==="getUpdates")return api(updates);
@@ -354,4 +354,17 @@ test("live NFT poll sends localized verified shortcuts and keeps continuous look
  assert.ok(replies[1].reply_markup.inline_keyboard.flat().some(b=>b.switch_inline_query===item.id));
  assert.equal(f.state.sessions[10001].lookup,true);
  assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_bot_slogans").length,1);
+});
+
+test("live verified bot ID gates five Web App buttons and the per-chat resident menu; withdrawal restores default",async()=>{
+ const env={...base,...app,V4_OPS_CUSTOMER_MINI_APP_BOT_ID:"99",V4_OPS_CUSTOMER_MINI_APP_MENU_MANAGED:"true"};
+ const f=mock();f.locale["10001"]="zh";
+ await f.run([msg(1,10001,"/start")],env);
+ const welcome=f.calls.find(c=>c.name==="sendMessage");
+ assert.deepEqual(welcome.body.reply_markup.inline_keyboard.map(r=>r.length),[1,2,2]);
+ assert.deepEqual(f.calls.find(c=>c.name==="setChatMenuButton").body,{chat_id:10001,menu_button:{type:"web_app",text:"打开 Freegment",web_app:{url:"https://freegment.com/mini-app?page=marketplace"}}});
+ await f.run([msg(2,10001,"/start")],{...env,V4_OPS_CUSTOMER_MINI_APP_BOT_ID:"100"});
+ assert.equal(f.calls.filter(c=>c.name==="setChatMenuButton").at(-1).body.menu_button.type,"default");
+ assert.equal(f.calls.filter(c=>c.name==="sendMessage").at(-1).body.reply_markup.keyboard.length,3);
+ assert.deepEqual(miniAppMenu("en",miniAppRuntimeEnv(env,undefined)),[]);
 });
