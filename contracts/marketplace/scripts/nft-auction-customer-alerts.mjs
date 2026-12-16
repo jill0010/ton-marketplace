@@ -1,6 +1,19 @@
 // Customer opt-in alerts, not official channel broadcasts. No default send.
+import {copy} from "./freegment-customer-copy.mjs";
+import {menuWords,validLanguage} from "./freegment-smart-menu.mjs";
 import {pathToFileURL} from "node:url";
 import {auctionNotice,telegramOutcome} from "./nft-auction-broadcast.mjs";
+export function customerAuctionNotice(row,lang){
+ const legacy=auctionNotice(row);
+ if(!validLanguage(lang))return legacy;
+ const key={highest_bid:"auctionBid",ending_soon:"auctionEnding",sold:"auctionSold"}[row.kind];
+ if(!key)return legacy;
+ const n=BigInt(row.amount_nano),f=(n%1000000000n).toString().padStart(9,"0").replace(/0+$/,"");
+ const title=row.title.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu," ").slice(0,255);
+ const text=[copy(lang,key),title,String(n/1000000000n)+(f?"."+f:"")+" GRAM"];
+ if(row.kind==="ending_soon"&&Number.isSafeInteger(row.deadline)&&row.deadline>0&&row.deadline<=4102444800)text.push(new Date(row.deadline*1000).toISOString());
+ return {...legacy,text:text.join("\n"),reply_markup:{inline_keyboard:[[{text:copy(lang,"detail"),url:"https://freegment.com/auction/"+row.auction_ref}],[{text:menuWords(lang)[1],url:"https://t.me/FgmtAlerts"}]]}};
+}
 export async function runCustomerAuctionAlerts(env=process.env,fetcher=fetch){
  if(env.V4_AUCTION_CUSTOMER_ALERTS_ENABLED!=="true")return {enabled:false,sent:false};
  const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY,token=env.V4_TELEGRAM_BOT_TOKEN,bot=env.V4_AUCTION_CUSTOMER_BOT_ID;
@@ -14,7 +27,9 @@ export async function runCustomerAuctionAlerts(env=process.env,fetcher=fetch){
  let outcome={result:"uncertain",message:null,delay:60};
  try{
   if(!/^[1-9][0-9]{0,19}$/.test(row.telegram_id)||!["highest_bid","ending_soon","sold"].includes(row.kind))throw Error("Unexpected recipient");
-  const payload=auctionNotice(row);
+  let lang=null;
+  if(env.V4_OPS_CUSTOMER_SMART_MENU_ENABLED==="true")try{lang=await rpc("v4_ops_customer_bot_language",{p_id:row.telegram_id})}catch{}
+  const payload=customerAuctionNotice(row,lang);
   const r=await fetcher("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:row.telegram_id,...payload}),signal:AbortSignal.timeout(10000)});
   outcome=telegramOutcome(r.status,await r.json());
  }catch{/* unknown send outcome: no automatic retry */}

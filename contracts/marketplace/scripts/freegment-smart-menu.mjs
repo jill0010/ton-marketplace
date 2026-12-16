@@ -1,3 +1,4 @@
+import defaults from "./freegment-customer-menu-defaults.json" with {type:"json"};
 // Private-chat presentation only. Existing identity, lookup and transaction gates are not replaced.
 export const languages=Object.freeze({en:"English",zh:"简体中文","zh-TW":"繁體中文",ru:"Русский",es:"Español",ja:"日本語",fr:"Français",ar:"العربية"});
 const words={
@@ -25,16 +26,34 @@ export function welcome(lang,slogans={}){
  const slogan=safe(custom)?custom:safe(fallback)?fallback:menuWords(lang)[8];
  return {text:title+"\n"+slogan,entities:[{type:"bold",offset:0,length:title.length},{type:"text_link",offset:0,length:title.length,url:origin}],link_preview_options:{is_disabled:true}};
 }
-export function smartKeyboard(lang,lookup=false){
- const t=menuWords(lang),rows=lookup?[[t[6],t[7]]]:[[t[0],t[1]],[t[2],t[3]],[t[4],t[5]]];
+export const customerActions=["lookup","market","subscriptions","invite","support","language"];
+const actionMarks={lookup:"🔎",market:"📈",subscriptions:"🔔",invite:"🎁",support:"💬",language:"🌐"};
+const safeLabel=value=>typeof value==="string"&&value.trim()===value&&value.length>=1&&[...value].length<=32&&!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>@{}\/]|www\.|\.[a-z]{2,}/iu.test(value);
+export function customerMenuConfig(lang,config={}){
+ const base=defaults[validLanguage(lang)?lang:"en"],order=typeof config?.menu_order==="string"?config.menu_order.split(","):[];
+ const sorted=order.length===6&&new Set(order).size===6&&order.every(a=>customerActions.includes(a))?order:customerActions;
+ const labels={...base};
+ for(const action of customerActions){
+  const value=config?.["menu_"+action+"_"+lang];
+  // Old default labels remain recognized, so a customized label cannot equal another action's default.
+  if(safeLabel(value)&&!Object.entries(base).some(([a,t])=>a!==action&&t.toLowerCase()===value.toLowerCase()))labels[action]=value;
+ }
+ if(new Set(Object.values(labels).map(s=>s.toLowerCase())).size!==Object.keys(labels).length)return {order:sorted,labels:base};
+ return {order:sorted,labels:Object.fromEntries(Object.entries(labels).map(([a,v])=>[a,v!==base[a]&&Object.hasOwn(actionMarks,a)?actionMarks[a]+" "+v:v]))};
+}
+export function smartKeyboard(lang,lookup=false,config={}){
+ const {order,labels}=customerMenuConfig(lang,config),rows=lookup?[[labels.exit,labels.menu]]:[order.slice(0,2),order.slice(2,4),order.slice(4,6)].map(r=>r.map(a=>labels[a]));
  return {keyboard:rows.map(r=>r.map(text=>({text}))),resize_keyboard:true,is_persistent:true};
 }
-export function smartAction(text,lang){
- const t=menuWords(lang),commands=["lookup","market","subscriptions","invite","support","language","exit","menu"];
+export function smartAction(text,lang,config={}){
  if(typeof text!=="string")return null;
  const cmd=text.match(/^\/(nft|lookup|market|alerts|subscriptions|invite|support|language|exit|menu|app|assets|orders)(?:@FgmtBot)?$/i)?.[1]?.toLowerCase();
  if(cmd)return {nft:"lookup",alerts:"subscriptions"}[cmd]??cmd;
- const n=t.slice(0,8).indexOf(text);return n<0?null:commands[n];
+ const {labels}=customerMenuConfig(lang,config),base=defaults[validLanguage(lang)?lang:"en"];
+ const exact=Object.keys(labels).find(a=>labels[a]===text||base[a]===text);
+ // Reply-keyboard text has no callback identity. A stable mark prevents an old customized label
+ // being reinterpreted as another feature after a publication.
+ return exact??customerActions.find(a=>text.startsWith(actionMarks[a]+" ")&&safeLabel(text.slice(actionMarks[a].length+1)))??null;
 }
 // Only the fixed dedicated Mini App origin/path can launch, and ONLY after independent review.
 // A per-page allowlist is required because routes are not interchangeable with website checkout.
@@ -52,12 +71,12 @@ export function miniAppChatMenu(lang,env={}){
 export function welcomeMessages(lang,env,slogans){
  const p=welcome(lang,slogans),rows=miniAppMenu(lang,env);
  // Telegram supports one reply_markup per message. Avoid a second welcome unless real inline navigation exists.
- return rows.length?[{...p,reply_markup:{inline_keyboard:rows}},{text:menuWords(lang)[15],reply_markup:smartKeyboard(lang)}]:[{...p,reply_markup:smartKeyboard(lang)}];
+ return rows.length?[{...p,reply_markup:{inline_keyboard:rows}},{text:menuWords(lang)[15],reply_markup:smartKeyboard(lang,false,slogans)}]:[{...p,reply_markup:smartKeyboard(lang,false,slogans)}];
 }
-export function publicActionPayload(action,lang,env={}){
+export function publicActionPayload(action,lang,env={},config={}){
  const t=menuWords(lang),inline=(text,url)=>({text,url});
  if(action==="market")return {text:t[18],reply_markup:{inline_keyboard:[[inline(t[1],"https://t.me/FgmtAlerts")]]}};
- if(action==="subscriptions")return {text:t[19],reply_markup:smartKeyboard(lang)};
+ if(action==="subscriptions")return {text:t[19],reply_markup:smartKeyboard(lang,false,config)};
  if(action==="invite")return {text:t[20],reply_markup:{inline_keyboard:[[inline(t[3],origin+"/invite")]]}};
  if(action==="support")return {text:t[21],reply_markup:{inline_keyboard:[[inline(t[4],origin+"/support")]]}};
  if(action==="app"||action==="assets"||action==="orders"){

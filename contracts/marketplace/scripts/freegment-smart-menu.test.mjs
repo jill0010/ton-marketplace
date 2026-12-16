@@ -237,3 +237,121 @@ test("alert scan off by default, one send in existing poll loop, and subscriptio
  assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_watch_finish").length,1);
  assert.ok(!f.calls.some(c=>c.name==="v4_ops_customer_watch_alert_set"));
 });
+
+import {customerMenuConfig,customerActions} from "./freegment-smart-menu.mjs";
+import {copy,localizedKeys,localizedLanguages} from "./freegment-customer-copy.mjs";
+import {supportPanel} from "./freegment-smart-support.mjs";
+import {nftShortcutRows} from "./freegment-nft-shortcuts.mjs";
+import {lookupReply,liveLookupReply,portfolioPage,rewardSnapshotPayload} from "./freegment-customer-poll.mjs";
+import {customerPayload} from "./freegment-ops-bots.mjs";
+import {nativeSelector,nativeImportReply} from "./freegment-native-chat.mjs";
+test("every fixed customer copy has eight nonempty translations; exact public and financial values preserved",()=>{
+ assert.deepEqual(localizedLanguages,langKeys);
+ for(const key of localizedKeys())for(const lang of langKeys)assert.ok(copy(lang,key).trim().length>0,key+"/"+lang);
+ const raw="0:"+"a".repeat(64),record={asset_type:"username",normalized_identifier:"example",nft_address:raw,synced_at:new Date(now()).toISOString()};
+ const wallet={status:"wallet_observed",source:"TonAPI",observed_at:new Date(now()).toISOString(),wallet:{address:raw,is_wallet:true,gram:"1.123456789",usdt:"3",items:{entries:[],complete:false}}};
+ const gift={status:"gift_public",source:"Telegram public page",observed_at:wallet.observed_at,name:"Evil Eye #1",slug:"evileye-1",attributes:[{label:"Model",value:"Cirrus",rarity:"3%"}]};
+ const rewards={withdrawal_enabled:true,ton_frozen:false,daily_limit:1,available_nano:"1000000000",locked_nano:"0",ads_credited_nano:"0",min_nano:"1",max_nano:"1000000000",progress:{pending_ton_nano:"0",pending_ads_nano:"0",unposted_ton_nano:"0",unposted_ads_nano:"0"},credits:[{kind:"ton",amount_nano:"1000000000",credited_at:wallet.observed_at,reversed_nano:"1"}],withdrawals:[]};
+ for(const lang of langKeys){
+  assert.ok(lookupReply([record],lang).includes(raw));
+  assert.ok(liveLookupReply(wallet,now(),lang).includes("1.123456789"));
+  assert.ok(liveLookupReply(gift,now(),lang).includes("Cirrus (3%)"));
+  assert.ok(portfolioPage(wallet,"username",0,lang).text.includes("1.123456789"));
+  assert.ok(rewardSnapshotPayload(rewards,lang).text.includes("0.000000001 TON"));
+  assert.ok(nativeSelector(lang).reply_markup.keyboard[0][0].request_chat.chat_is_channel===true);
+  assert.ok(nativeImportReply({p_type:"channel",p_username:"sample"},"imported",lang).text.includes("@sample"));
+  const notice=customerPayload({kind:"growth_status",chat_id:"10001",body_en:"TON reward credited. Open My Rewards.",body_zh:"TON 奖励已入账，请查看我的奖励。"},lang);
+  assert.equal(notice.text,copy(lang,"creditedTon"));
+ }
+});
+test("published menu controls order and labels with stable actions even after renaming, rejects collisions or arbitrary URLs",async()=>{
+ const config={menu_order:"support,lookup,market,subscriptions,invite,language",menu_support_en:"Help desk",menu_lookup_en:"Find NFT"};
+ const keys=smartKeyboard("en",false,config).keyboard.flat().map(b=>b.text);
+ assert.deepEqual(keys.slice(0,2),["💬 Help desk","🔎 Find NFT"]);
+ assert.deepEqual(keys.map(k=>smartAction(k,"en",config)),config.menu_order.split(","));
+ assert.equal(smartAction("💬 Help desk","en",{menu_lookup_en:"Help desk"}),"support");
+ assert.equal(smartAction("Support","en",config),"support");
+ assert.equal(smartAction("/language","en",config),"language");
+ assert.deepEqual(customerMenuConfig("en",{menu_order:"lookup,lookup,lookup"}).order,customerActions);
+ assert.equal(customerMenuConfig("en",{menu_support_en:"NFT Lookup"}).labels.support,"Support");
+ assert.equal(customerMenuConfig("en",{menu_support_en:"https://evil.invalid"}).labels.support,"Support");
+ const f=mock({v4_ops_customer_bot_slogans:()=>config});
+ f.locale[10001]="en";await f.run([msg(1,10001,"/start"),msg(2,10001,"💬 Help desk")]);
+ assert.deepEqual(f.calls.filter(c=>c.name==="sendMessage")[0].body.reply_markup.keyboard.flat().map(b=>b.text),keys);
+ assert.equal(f.calls.filter(c=>c.name==="sendMessage").at(-1).body.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/support");
+});
+test("support category and issue selection create no ticket until one fresh private confirmation",async()=>{
+ const submitted=[],ticket={id:"a0000000-0000-0000-0000-000000000009",category:"trade",issue:"order",state:"open"};
+ const f=mock({v4_ops_support_bot_v2:b=>{submitted.push(b);return ticket}});
+ const flags={...base,V4_OPS_CUSTOMER_SUPPORT_ENABLED:"true"};
+ f.locale[10001]="zh";
+ const supportClick=(n,id,chat,message_id,index=0)=>{const u=cb(n,id,chat,message_id,"");u.callback_query.data="fgs:"+index;return u};
+ await f.run([msg(1,10001,"/support"),supportClick(2,10001,10001,101),supportClick(3,10001,10001,102)],flags);
+ assert.equal(submitted.length,0);
+ assert.match(f.calls.filter(c=>c.name==="sendMessage").at(-1).body.text,/确认提交/);
+ await f.run([supportClick(4,10002,10001,103),supportClick(5,10001,10002,103),supportClick(6,10001,10001,103),supportClick(7,10001,10001,103)],flags);
+ assert.deepEqual(submitted,[{p_id:"10001",p_category:"trade",p_issue:"order"}]);
+ assert.match(f.calls.filter(c=>c.name==="sendMessage").at(-1).body.text,/等待处理/);
+ await f.run([supportClick(8,10001,10001,104)],flags);
+ assert.deepEqual(submitted.at(-1),{p_id:"10001",p_category:null,p_issue:null});
+ const empty=await supportPanel("fr","10001",{kind:"status"},async()=>null);
+ assert.equal(empty.payload.text.includes(copy("fr","noTicket")),true);
+});
+test("NFT shortcuts require an exact observed asset and verified listing; no wallet or private details are shareable",async()=>{
+ const raw="0:"+"c".repeat(64),o={status:"observed",asset_type:"username",nft_address:raw,name:"@Sample",owner_address:"0:"+"f".repeat(64),wallet:{gram:"987654321"}};
+ const calls=[];const rpc=async(name,params)=>{calls.push([name,params]);return name.endsWith("shortcuts")?{source:"product",id:item.id}:[{id:item.id,kind:"listing"}]};
+ const features={alerts:true,inline:true,support:true};
+ const rows=await nftShortcutRows(o,{kind:"username",value:"sample"},"ar",features,rpc);
+ assert.equal(rows[0].length,3);
+ assert.equal(rows[0][1].url,"https://t.me/FgmtBot?start=watch_"+item.id);
+ assert.equal(rows[0][2].switch_inline_query,item.id);
+ assert.doesNotMatch(JSON.stringify(rows),/987654321|ffffffffff|cccccccccc/);
+ assert.deepEqual(await nftShortcutRows(o,{kind:"username",value:"other"},"en",features,rpc),[]);
+ assert.deepEqual(await nftShortcutRows({...o,status:"wallet_observed"},{kind:"nft_address",value:raw},"en",features,rpc),[]);
+ assert.equal(calls.length,2);
+ assert.deepEqual(await nftShortcutRows(o,{kind:"username",value:"sample"},"en",features,async()=>({source:"product",id:"evil"})),[]);
+});
+import {customerAuctionNotice,runCustomerAuctionAlerts} from "./nft-auction-customer-alerts.mjs";
+test("legacy customer auction sender localizes only its private payload and retains exact amount and receipt handling",async()=>{
+ const row={kind:"highest_bid",auction_ref:item.id,title:"@Sample",amount_nano:"1000000001",telegram_id:"10001",event_key:"key",lease:"lease"};
+ for(const lang of langKeys){
+  const notice=customerAuctionNotice(row,lang);
+  assert.match(notice.text,/1\.000000001 GRAM/);
+  assert.ok(notice.text.includes(copy(lang,"auctionBid")));
+  assert.equal(notice.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/auction/"+item.id);
+ }
+ const calls=[],env={V4_AUCTION_CUSTOMER_ALERTS_ENABLED:"true",V4_OPS_CUSTOMER_SMART_MENU_ENABLED:"true",SUPABASE_URL:"https://test.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fake",V4_TELEGRAM_BOT_TOKEN:"123:"+"x".repeat(24),V4_AUCTION_CUSTOMER_BOT_ID:"123"};
+ const f=async(u,opt)=>{
+  const name=u.split("/").at(-1),body=JSON.parse(opt.body);calls.push({name,body});
+  const result=name==="v4_auction_claim_customer_alert"?row:name==="v4_ops_customer_bot_language"?"ja":name==="sendMessage"?{ok:true,result:{message_id:21}}:true;
+  return new Response(JSON.stringify(result),{status:200});
+ };
+ assert.equal((await runCustomerAuctionAlerts(env,f)).sent,true);
+ assert.ok(calls.find(c=>c.name==="sendMessage").body.text.includes(copy("ja","auctionBid")));
+ assert.equal(calls.at(-1).body.p_result,"sent");
+});
+test("first support deep link resumes after language choice without submitting a ticket",async()=>{
+ const flags={...base,V4_OPS_CUSTOMER_SUPPORT_ENABLED:"true"};
+ for(const [start,expected] of [["/start support",/Elige una categoría/],["/support trade",/Elige el problema/]]){
+  const f=mock({v4_ops_support_bot_v2:()=>{throw Error("unexpected create")}});
+  await f.run([msg(1,10001,start),cb(2,10001,10001,101,"es")],flags);
+  assert.equal(f.locale[10001],"es");
+  assert.match(f.calls.filter(c=>c.name==="sendMessage").at(-1).body.text,expected);
+  assert.ok(!f.calls.some(c=>c.name==="v4_ops_support_bot_v2"));
+ }
+});
+test("live NFT poll sends localized verified shortcuts and keeps continuous lookup mode",async()=>{
+ const raw="0:"+"c".repeat(64);
+ const v={status:"observed",source:"TonAPI",observed_at:new Date(now()).toISOString(),asset_type:"username",nft_address:raw,name:"@Sample"};
+ const f=mock({"v4_ops_customer_poll_context":()=>({lookup_access:"root"}),"v4-ops-nft-lookup":()=>v,
+  v4_ops_customer_nft_shortcuts:()=>({source:"product",id:item.id}),v4_ops_customer_market:()=>[{id:item.id,kind:"listing"}]});
+ f.locale[10001]="fr";
+ await f.run([msg(1,10001,"/lookup"),msg(2,10001,"@Sample")],{
+  ...alerts,V4_OPS_CUSTOMER_LIVE_LOOKUP_ENABLED:"true",V4_OPS_CUSTOMER_NFT_SHORTCUTS_ENABLED:"true"});
+ const replies=f.calls.filter(c=>c.name==="sendMessage").map(c=>c.body);
+ assert.equal(replies.length,2);
+ assert.ok(replies[0].reply_markup.keyboard);
+ assert.ok(replies[1].reply_markup.inline_keyboard.flat().some(b=>b.switch_inline_query===item.id));
+ assert.equal(f.state.sessions[10001].lookup,true);
+ assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_bot_slogans").length,1);
+});
