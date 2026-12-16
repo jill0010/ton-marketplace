@@ -368,3 +368,35 @@ test("live verified bot ID gates five Web App buttons and the per-chat resident 
  assert.equal(f.calls.filter(c=>c.name==="sendMessage").at(-1).body.reply_markup.keyboard.length,3);
  assert.deepEqual(miniAppMenu("en",miniAppRuntimeEnv(env,undefined)),[]);
 });
+
+test("root-only smart trial preserves the existing public menu and never leases global watch notifications",async()=>{
+ let active=true;
+ const f=mock({v4_ops_customer_poll_context:b=>active&&b.p_id==="10001"?{}:null,
+  v4_ops_customer_lookup_context:b=>b.p_id==="10001"?{lookup_access:"pilot"}:null});
+ const env={...alerts,...app,V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED:"true",V4_OPS_CUSTOMER_SMART_PILOT_ONLY:"true",
+  V4_OPS_CUSTOMER_MINI_APP_BOT_ID:"99",V4_OPS_CUSTOMER_MINI_APP_MENU_MANAGED:"true"};
+ f.locale[10001]="zh";
+ await f.run([msg(1,10002,"/start"),msg(2,10001,"/start")],env);
+ const sent=f.calls.filter(c=>c.name==="sendMessage");
+ assert.ok(sent.some(c=>c.body.chat_id==="10002"));
+ assert.ok(!sent.filter(c=>c.body.chat_id==="10002").some(c=>JSON.stringify(c.body).includes("web_app")));
+ assert.equal(sent.filter(c=>c.body.chat_id==="10001")[0].body.reply_markup.inline_keyboard.flat().length,5);
+ assert.deepEqual(f.calls.filter(c=>c.name==="setChatMenuButton").map(c=>c.body.chat_id),[10001]);
+ assert.ok(!f.calls.some(c=>c.name.includes("watch_alert")||c.name==="v4_ops_customer_bot_language_set"));
+ await f.run([msg(3,10002,"/language"),msg(4,10001,"/language")],env);
+ const prompt=f.state.sessions[10001].languagePrompt;
+ assert.ok(prompt);assert.ok(!f.state.sessions[10002]?.languagePrompt);
+ active=false;
+ await f.run([cb(5,10001,10001,prompt.messageId,"fr")],env);
+ assert.equal(f.locale[10001],"zh");
+ assert.ok(!f.calls.some(c=>c.name==="v4_ops_customer_bot_language_set"));
+});
+
+test("root trial authorization outage fails closed without disabling legacy public menu",async()=>{
+ const f=mock({v4_ops_customer_poll_context:()=>{throw Error("unavailable")},v4_ops_customer_lookup_context:()=>null});
+ await f.run([msg(1,10002,"/start")],{...base,...app,V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED:"true",
+  V4_OPS_CUSTOMER_SMART_PILOT_ONLY:"true",V4_OPS_CUSTOMER_MINI_APP_BOT_ID:"99",V4_OPS_CUSTOMER_MINI_APP_MENU_MANAGED:"true"});
+ assert.equal(f.calls.filter(c=>c.name==="sendMessage").length,1);
+ assert.ok(!f.calls.some(c=>c.name==="setChatMenuButton"));
+ assert.ok(!f.calls.some(c=>c.name==="v4_ops_customer_bot_language"));
+});

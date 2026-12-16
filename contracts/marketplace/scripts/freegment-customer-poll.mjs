@@ -223,7 +223,16 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  };
  const rpc=async(name,body={})=>{const r=await fetcher(url+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("Polling RPC failed");return r.json()};
  const tg=async(method,body={})=>{const r=await fetcher("https://api.telegram.org/bot"+token+"/"+method,{method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(method==="getUpdates"?25000:10000)});return {status:r.status,data:await r.json()}};
- const smartEnabled=env.V4_OPS_CUSTOMER_SMART_MENU_ENABLED==="true";
+ const smartConfigured=env.V4_OPS_CUSTOMER_SMART_MENU_ENABLED==="true";
+ const smartPilotOnly=env.V4_OPS_CUSTOMER_SMART_PILOT_ONLY==="true";
+ // The already-live public menu/lookup switches must not be narrowed to trial new UX.
+ // During the trial only the existing current-root, stable-ID authorization can enter it.
+ const smartAllowed=async actor=>{
+  if(!smartConfigured)return false;
+  if(!smartPilotOnly)return true;
+  if(!isId(actor?.id)||actor.is_bot===true)return false;
+  try{return Boolean(await rpc("v4_ops_customer_poll_context",{p_id:String(actor.id)}))}catch{return false}
+ };
  const publicMenu=env.V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED==="true";
  const sendSmart=async(id,payload)=>{try{const r=await tg("sendMessage",{chat_id:id,link_preview_options:{is_disabled:true},...payload});return r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id)?r.data.result.message_id:null}catch{return null}};
  const smartReferral=(code,lang)=>({text:menuWords(lang)[20],reply_markup:{inline_keyboard:[[{text:menuWords(lang)[3],url:"https://freegment.com/invite?ref="+code}]]}});
@@ -233,7 +242,6 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   health.menuCheckedAt=now();return health.menuConfig;
  };
  const localeFor=async id=>{try{const l=await rpc("v4_ops_customer_bot_language",{p_id:id});return validLanguage(l)?l:null}catch{return null}};
- const supportEnabled=smartEnabled&&env.V4_OPS_CUSTOMER_SUPPORT_ENABLED==="true";
  const showSupport=async(id,lang,action)=>{
   const session=sessionFor(id);
   session.lookup=false;session.portfolio=null;session.last_action=now();delete session.support;delete session.market;delete session.languagePrompt;delete session.support;
@@ -285,6 +293,9 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   // Persist the cursor before sending any reply. Ambiguous sends are never replayed.
   state.offset=u.update_id+1;state.offset_at=now();
   await store.save(state);
+  const smartEnabled=await smartAllowed(u.inline_query?.from??u.callback_query?.from??m?.from);
+  const features=smartEnabled?marketOptions(env):marketOptions({});
+  const supportEnabled=smartEnabled&&env.V4_OPS_CUSTOMER_SUPPORT_ENABLED==="true";
   if(u.inline_query){
    const q=u.inline_query;
    if(!features.inline||typeof q.id!=="string"||!isId(q.from?.id)||q.from.is_bot===true)continue;
@@ -363,7 +374,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    }
    if(match&&own&&await lookupContext(uid)){
     const payload=portfolioPage(p.result,match[1],Number(match[2]),p.lang);
-    if(payload&&env.V4_OPS_CUSTOMER_NFT_SHORTCUTS_ENABLED==="true"&&Array.isArray(p.shortcuts))payload.reply_markup.inline_keyboard.push(...p.shortcuts.map(r=>r.filter(b=>!b.switch_inline_query||features.inline).filter(b=>!b.url?.includes("start=watch_")&&!b.url?.includes("start=auction_watch_")||features.alerts).filter(b=>!b.url?.endsWith("start=support")||supportEnabled)).filter(r=>r.length));
+    if(payload&&smartEnabled&&env.V4_OPS_CUSTOMER_NFT_SHORTCUTS_ENABLED==="true"&&Array.isArray(p.shortcuts))payload.reply_markup.inline_keyboard.push(...p.shortcuts.map(r=>r.filter(b=>!b.switch_inline_query||features.inline).filter(b=>!b.url?.includes("start=watch_")&&!b.url?.includes("start=auction_watch_")||features.alerts).filter(b=>!b.url?.endsWith("start=support")||supportEnabled)).filter(r=>r.length));
     if(payload){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
    }
    continue;
@@ -533,7 +544,8 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   }
  }
  // Do not create a second polling worker or delay every update with an alert scan.
- if(features.alerts&&(!Number.isFinite(health.alertCheckedAt)||now()-health.alertCheckedAt>=30000||now()<health.alertCheckedAt)){
+ // Never lease global production notification events in a root-only UI trial.
+ if(!smartPilotOnly&&features.alerts&&(!Number.isFinite(health.alertCheckedAt)||now()-health.alertCheckedAt>=30000||now()<health.alertCheckedAt)){
   health.alertCheckedAt=now();
   try{if(await deliverWatchAlert({rpc,tg,allowed:async id=>publicMenu||Boolean(await lookupContext(id)),langFor:id=>rpc("v4_ops_customer_bot_language",{p_id:id})}))sent++}
   catch{/* Retry the next scan; a leased send is never replayed. */}

@@ -24,7 +24,9 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key)return json({error:"unavailable"},503);
  try{
-  const r=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_offset:body.offset,p_public:env.V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED==="true",p_lookup:env.V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED==="true"}),signal:AbortSignal.timeout(10000)});
+  // Root-only trial is independent of the existing public Bot/lookup policies.
+  const pilot=env.V4_OPS_CUSTOMER_SMART_PILOT_ONLY==="true";
+  const r=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_offset:body.offset,p_public:!pilot&&env.V4_OPS_CUSTOMER_PUBLIC_MENU_ENABLED==="true",p_lookup:!pilot&&env.V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED==="true"}),signal:AbortSignal.timeout(10000)});
   if(!r.ok)return json({error:"unavailable"},503);
   const data=await r.json();if(data?.denied===true)return json({error:"page_disabled"},403);if(data?.limited===true)return json({error:"rate"},429);
   if(data?.ready!==true||!Array.isArray(data.rows)||data.rows.length>20||typeof data.more!=="boolean")return json({error:"unavailable"},503);

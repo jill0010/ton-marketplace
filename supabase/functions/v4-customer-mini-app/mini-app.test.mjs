@@ -66,6 +66,14 @@ test("invalid projection, throttling, and expiry during fetch fail closed",async
  let clock=now;const expired=await handleMiniApp(req(body()),approved,async()=>{clock=now+900;return Response.json({ready:true,more:false,rows:[]})},()=>clock);
  assert.equal(expired.status,401);
 });
+test("root-only Mini App trial cannot inherit public menu or verified customer lookup access",async()=>{
+ const env={...approved,V4_OPS_CUSTOMER_PUBLIC_LOOKUP_ENABLED:"true",V4_OPS_CUSTOMER_SMART_PILOT_ONLY:"true"};
+ const r=await handleMiniApp(req(body()),env,async(_url,options)=>{
+  assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:"assets",p_offset:0,p_public:false,p_lookup:false});
+  return Response.json({denied:true});
+ },()=>now);
+ assert.equal(r.status,403);assert.equal((await r.json()).error,"page_disabled");
+});
 test("page allowlists and five navigation destinations agree across Edge, frontend and Bot; eight complete language packs",()=>{
  assert.deepEqual(pages,miniAppPages);assert.deepEqual(approvedPages(approved),pages);
  assert.equal(approvedPages({}).length,0);

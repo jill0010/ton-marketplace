@@ -63,3 +63,8 @@
 - 生产 Supabase qmvvlkierfiogituccbo 已一次事务式安装五份经 GitHub 原文核验的增量，迁移版本 20261216183805 / v4_customer_smart_bot_five_batch_increment；生产复核五张新私有表 RLS、匿名/认证/服务角色均无直接 SELECT 权限，16 个新 RPC 仅 service_role 可执行，客服字段/菜单校验/市场摘要及已发布配置读取正常，旧发布模板 customer v2、internal v1 未被替换。
 - 独立 Edge Function v4-customer-mini-app 已实际部署 version 1，ACTIVE，按归档 verify_jwt=false（由函数自行验证 Telegram initData）；未设置新 Secrets、未开启新功能开关。正式 https://freegment.com/mini-app 已通过浏览器实际加载 Marketplace，等待结束后显示 “Open @FgmtBot in Telegram to use Freegment.”，普通浏览器无身份保护符合预期。执行环境直连 HTTP 超时，尚未取得 Edge 无效凭证 HTTP 实际响应，也未核验 Cloudflare 具体部署 SHA。
 - **尚未完成**：将统一代码接入 VPS 现有客户 Bot 轮询实例；确认运行时配置与真实 Bot getMe 数字 ID；按已归档试点规则核验真实 Telegram initData、五个业务页面、八语言和六键行为、Open Freegment 常驻按钮、订阅/客服以及撤回。未重启 VPS、未实际发送 Telegram 消息、未启用全量功能或支付/资金放行。实机完成前不得标记客户 Bot 全部上线。只做证据归档，不增建工作流。
+
+## 实机试点隔离增量（2026-12-17）
+- VPS 已实际取得统一归档 28802534d8c2bee3e356fc7665d35ec7377ff3f7 并完成独立运行目录模块加载；现行 freegment-customer-poll.service 仍 active，使用 /opt/freegment-ops-bots/freegment-customer-poll.mjs，已有 systemd 独立功能配置。客户 Bot getMe 确认 @FgmtBot 数字 ID 9247468922；Edge 生产无身份请求实际返回 HTTP 503 / disabled，符合默认关闭策略。
+- 由于生产已有公开菜单/查询及独立 systemd 开关，试点绝不能通过关闭原公开功能限制用户。加入可选 V4_OPS_CUSTOMER_SMART_PILOT_ONLY=true：轮询按现有 v4_ops_customer_poll_context 当前根绑定校验每个交互，非根或校验异常保持旧菜单/查询/客服；无全局新提醒领取。Mini App Edge 使用同一独立试点开关将 p_public 和 p_lookup 同时保持 false，避免原公开配置误放行。正式放行仍须独立审核；不修改原资金、授权、订单、P3.4 逻辑、数据库结构或网页布局。
+- 聚焦 Node 本地回归 75/75（新增根/普通客户隔离、权限失效、RPC 失败以及 Edge 公共配置覆盖）；使用既有 CI 路径，不新增工作流。试点上线前须核验 CI 与 Edge 新版本、真实签名和单一 VPS 轮询消费者；提醒生产实际发送与全量 Inline 另待试点验收后按同批开关检查，不在根专属试点领取全局队列。
