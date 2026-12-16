@@ -39,10 +39,18 @@ do $fn$ begin
  if public.v4_offchain_register_admission_candidate('-100999003101',-3,repeat('a',64),'0:'||repeat('b',64),repeat('c',64),repeat('d',64))->>'status'<>'matched' then raise exception 'Listing change broke identity';end if;
 end $fn$;
 reset role;
-do $fn$ begin
+-- PostgreSQL can report ON DELETE RESTRICT as SQLSTATE 23001 rather
+-- than 23503. Only the exact registry constraint is an expected rejection.
+do $fn$ declare violated_constraint text; begin
  begin
   delete from public.v4_offchain_channels where chat_id='-100999003101';
   raise exception 'Chat deletion bypass' using errcode='ZX001';
- exception when foreign_key_violation then null; end;
+ exception when restrict_violation or foreign_key_violation then
+  get stacked diagnostics violated_constraint = CONSTRAINT_NAME;
+  if violated_constraint is distinct from 'v4_offchain_admission_registry_chat_id_fkey' then raise;end if;
+ end;
+ if not exists(select 1 from public.v4_offchain_channels where chat_id='-100999003101')
+ or not exists(select 1 from public.v4_offchain_admission_registry where chat_id='-100999003101' and asset_commitment=repeat('a',64) and admission_address='0:'||repeat('b',64))
+ then raise exception 'Registry deletion protection lost';end if;
 end $fn$;
 rollback;

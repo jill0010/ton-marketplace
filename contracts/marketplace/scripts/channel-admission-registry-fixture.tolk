@@ -1,6 +1,7 @@
 // Offline deterministic fixture only; no wallet, no network or broadcast.
 import "@acton/build"
 import "@acton/io"
+import "@acton/emulation/network"
 import "@contracts/ChannelAdmissionV1"
 
 fun main() {
