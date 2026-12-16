@@ -19,6 +19,15 @@ Deno.serve(async req=>{
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const r=await db.rpc("v4_offchain_catalog",{p_chat:chat,p_offset:offset});
   if(r.error)return reply(503,{success:false});
-  return reply(200,{success:true,available:true,items:r.data,reservationsEnabled:Deno.env.get("V4_OFFCHAIN_RESERVATION_PILOT_ENABLED")==="true",paymentEnabled:false});
+  // Only enrich a currently admitted single listing; list pages never return image data.
+  let items=r.data;
+  if(chat!==null&&Array.isArray(items)&&items.length===1){
+   try{
+    const item=items[0];
+    const meta=await db.from("v4_offchain_public_chat_info").select("avatar_data,member_count,description,fetched_at").eq("chat_id",chat).eq("username",item.username).eq("chat_type",item.chat_type).gte("fetched_at",new Date(Date.now()-1800000).toISOString()).maybeSingle();
+    if(!meta.error&&meta.data)items=[{...item,public_info:meta.data}];
+   }catch{/* Keep the verified listing usable if optional metadata is unavailable. */}
+  }
+  return reply(200,{success:true,available:true,items,reservationsEnabled:Deno.env.get("V4_OFFCHAIN_RESERVATION_PILOT_ENABLED")==="true",paymentEnabled:false});
  }catch{return reply(400,{success:false})}
 });

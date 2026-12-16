@@ -8668,5 +8668,55 @@
     "ja": "このオフチェーン資産の確認済み取引履歴は現在ありません。NFT のオンチェーン所有履歴を意味しません。",
     "fr": "Aucun historique de transaction vérifiée n’est disponible pour cet actif hors chaîne. Cela n’implique aucun historique de propriété NFT sur chaîne.",
     "es": "No hay historial de transacciones verificadas para este activo fuera de cadena. Esto no implica un historial de propiedad de NFT en cadena."
+  },
+  "Fixed price": {
+    "en": "Fixed price",
+    "zh": "固定价格",
+    "zh-TW": "固定價格",
+    "ru": "Фиксированная цена",
+    "ar": "سعر ثابت",
+    "ja": "固定価格",
+    "fr": "Prix fixe",
+    "es": "Precio fijo"
+  },
+  "Subscribers": {
+    "en": "Subscribers",
+    "zh": "订阅人数",
+    "zh-TW": "訂閱人數",
+    "ru": "Подписчики",
+    "ar": "المشتركون",
+    "ja": "登録者数",
+    "fr": "Abonnés",
+    "es": "Suscriptores"
+  },
+  "Members": {
+    "en": "Members",
+    "zh": "成员数",
+    "zh-TW": "成員數",
+    "ru": "Участники",
+    "ar": "الأعضاء",
+    "ja": "メンバー数",
+    "fr": "Membres",
+    "es": "Miembros"
+  },
+  "Description": {
+    "en": "Description",
+    "zh": "简介",
+    "zh-TW": "簡介",
+    "ru": "Описание",
+    "ar": "الوصف",
+    "ja": "説明",
+    "fr": "Description",
+    "es": "Descripción"
+  },
+  "Public information updated": {
+    "en": "Public information updated",
+    "zh": "公开资料更新时间",
+    "zh-TW": "公開資料更新時間",
+    "ru": "Публичные данные обновлены",
+    "ar": "آخر تحديث للمعلومات العامة",
+    "ja": "公開情報の更新日時",
+    "fr": "Informations publiques mises à jour",
+    "es": "Información pública actualizada"
   }
 }

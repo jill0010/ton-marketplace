@@ -1,5 +1,6 @@
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {safeTelegramId,telegramRead,observeChannel} from "../v4-telegram-login/offchain-channel.ts";
+import {publicChatInfo} from "./public-chat-info.ts";
 import {observerCredentialDigest} from "./credential.ts";
 Deno.serve(async req=>{
  const reply=(status:number,body:Record<string,unknown>)=>Response.json(body,{status,headers:{"Cache-Control":"no-store"}});
@@ -21,9 +22,20 @@ Deno.serve(async req=>{
   if(due.error)throw Error("Read failed");
   const observations=await Promise.all((due.data??[]).map(async c=>{
    const id=safeTelegramId(c.chat_id),seller=safeTelegramId(c.seller_telegram_id);
-   const result=id===null||id>=0||seller===null||seller<0?"unavailable":await observeChannel(id,c.username,seller,botId,(method,body)=>telegramRead(botToken,method,body),c.chat_type);
+   let publicChat:Record<string,unknown>|null=null;
+   const result=id===null||id>=0||seller===null||seller<0?"unavailable":await observeChannel(id,c.username,seller,botId,async(method,body)=>{const value=await telegramRead(botToken,method,body);if(method==="getChat"&&body.chat_id===id)publicChat=value;return value},c.chat_type);
    const finish=await db.rpc("v4_offchain_observe",{p_chat:c.chat_id,p_revision:c.revision,p_result:result});
    if(finish.error)throw Error("Observation failed");
+   // Metadata failures never change ownership observations or listing state.
+   if(finish.data===true&&result==="verified"&&publicChat){
+    try{
+     const cache=await db.from("v4_offchain_public_chat_info").select("fetched_at,username,chat_type").eq("chat_id",c.chat_id).maybeSingle();
+     if(!cache.error&&(!cache.data||cache.data.username!==c.username||cache.data.chat_type!==c.chat_type||Date.now()-Date.parse(cache.data.fetched_at)>900000)){
+      const info=await publicChatInfo(botToken,publicChat);
+      await db.from("v4_offchain_public_chat_info").upsert({chat_id:c.chat_id,username:c.username,chat_type:c.chat_type,...info,fetched_at:new Date().toISOString()});
+     }
+    }catch{/* Optional display only. */}
+   }
    return {result,applied:finish.data===true};
   }));
   return reply(200,{success:true,scanned:observations.length,updated:observations.filter(o=>o.applied).length,removed:observations.filter(o=>o.applied&&o.result!=="verified").length,mayBroadcast:false});
