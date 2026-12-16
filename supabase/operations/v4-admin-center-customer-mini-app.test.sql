@@ -4,7 +4,7 @@ CREATE TABLE public.v4_offchain_channels(chat_id text PRIMARY KEY,seller_telegra
 CREATE TABLE public.v4_offchain_orders(id uuid PRIMARY KEY,username text,buyer_telegram_id text,seller_telegram_id text,state text,price_nano bigint,expires_at timestamptz,created_at timestamptz,recipient_username text,buyer_wallet text);
 CREATE TABLE public.products(id uuid PRIMARY KEY,price numeric,status text,chain_status text,delivery_mode text,listing_kind text,currency text,nft_item_address text,seller_wallet_raw text,product_metadata jsonb,marketplace_contract_address text,marketplace_product_id numeric(20,0),marketplace_query_id numeric(20,0),escrow_id numeric(20,0),created_at timestamptz,chain_verified_at timestamptz,name text,type text);
 CREATE TABLE public.v4_manual_listing_versions(product_id uuid,version integer,currency text,price_nano numeric,nft_address text,admitted_at timestamptz,duration_seconds integer);
-ALTER TABLE public.v4_nft_auctions ADD COLUMN nft_address text, ADD COLUMN asset_type text, ADD COLUMN title text, ADD COLUMN opening_nano text, ADD COLUMN highest_nano text, ADD COLUMN ends_at bigint, ADD COLUMN observed_at bigint, ADD COLUMN public_visible boolean;
+ALTER TABLE public.v4_nft_auctions ADD COLUMN nft_address text, ADD COLUMN asset_type text, ADD COLUMN title text, ADD COLUMN opening_nano text, ADD COLUMN highest_nano text, ADD COLUMN ends_at bigint, ADD COLUMN observed_at bigint, ADD COLUMN public_visible boolean, ADD COLUMN started_at bigint;
 CREATE TABLE public.v4_nft_auction_bids(auction_ref uuid,bid_id text,state text,principal_nano text,accepted_at bigint);
 INSERT INTO public.v4_offchain_channels VALUES
  ('-1001','444444','mine','Private name','channel','listed',2000000000,'SECRET',now(),now()),
@@ -114,6 +114,70 @@ UPDATE v4_ops_private.customer_mini_app_limits SET requests=30,window_at=date_tr
 SET LOCAL ROLE service_role;
 DO $test$ BEGIN
  IF public.v4_ops_customer_mini_app_discover('888888','marketplace',0,'Verified','all')<>jsonb_build_object('limited',true) THEN RAISE EXCEPTION 'discovery bypassed shared quota';END IF;
+END $test$;
+RESET ROLE;
+-- New category-first catalog: test only against rollback-isolated public catalog fixtures.
+CREATE OR REPLACE FUNCTION public.v4_offchain_catalog(p_chat text,p_offset integer)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path='' AS $fixture$
+ SELECT coalesce(jsonb_agg(jsonb_build_object('chat_id',x.chat_id,'username',x.username,'title',x.title,'chat_type',x.chat_type,'price_nano',x.price_nano::text,'checked_at',x.checked_at,'reserved',false,'private_field',x.payout_wallet)),'[]'::jsonb)
+ FROM (SELECT * FROM public.v4_offchain_channels c WHERE c.state='listed' AND (p_chat IS NULL OR c.chat_id=p_chat) ORDER BY c.chat_id LIMIT 50 OFFSET p_offset)x
+$fixture$;
+INSERT INTO public.v4_offchain_channels VALUES ('-1004','555555','GroupFixture','Group','supergroup','listed',1000000000,'GROUP_SECRET',now(),now());
+INSERT INTO public.products(id,price,status,delivery_mode,listing_kind,currency,nft_item_address,created_at,name,type) VALUES
+ ('20000000-0000-0000-0000-000000000004',2,'listed','manual','fixed_price','GRAM','0:'||repeat('f',64),now(),'GiftFixture','gift');
+INSERT INTO public.v4_manual_listing_versions VALUES ('20000000-0000-0000-0000-000000000004',1,'GRAM',2000000000,'0:'||repeat('f',64),now(),600);
+DO $test$ BEGIN
+ IF has_function_privilege('anon','public.v4_ops_customer_mini_app_browse(text,text,text,text,text,integer,boolean)','EXECUTE')
+ OR has_function_privilege('authenticated','public.v4_ops_customer_mini_app_browse(text,text,text,text,text,integer,boolean)','EXECUTE')
+ OR NOT has_function_privilege('service_role','public.v4_ops_customer_mini_app_browse(text,text,text,text,text,integer,boolean)','EXECUTE') THEN RAISE EXCEPTION 'catalog permissions';END IF;
+END $test$;
+UPDATE v4_ops_private.customer_mini_app_release SET mode='root';
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_browse('999998','username','','all','popular',0,false)<>jsonb_build_object('denied',true) THEN RAISE EXCEPTION 'catalog root policy';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_release SET mode='public',pages=ARRAY['marketplace','auctions','assets','orders','store'];
+SET LOCAL ROLE service_role;
+DO $test$
+DECLARE r jsonb;
+BEGIN
+ r:=public.v4_ops_customer_mini_app_release('999998','assets',0);
+ IF r->>'catalogNavigation' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'capability announcement';END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','username','Verified','all','popular',0,false);
+ IF jsonb_array_length(r->'rows')<>1 OR r->'rows'->0->>'name'<>'@Verified' THEN RAISE EXCEPTION 'username catalog: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','number','SearchPick','all','popular',0,false);
+ IF jsonb_array_length(r->'rows')<>20 OR r->>'more'<>'true' THEN RAISE EXCEPTION 'catalog first page';END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','number','SearchPick','all','popular',20,false);
+ IF jsonb_array_length(r->'rows')<>3 OR r->>'more'<>'false' THEN RAISE EXCEPTION 'catalog second page';END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','gift','Gift','all','popular',0,false);
+ IF jsonb_array_length(r->'rows')<>2 OR r->'rows'->0->>'name'<>'GiftFixture' OR r->'rows'->1->>'name'<>'Gift' THEN RAISE EXCEPTION 'mixed recommendations: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','gift','Gift','all','price_desc',0,false);
+ IF jsonb_array_length(r->'rows')<>2 OR r->'rows'->0->>'name'<>'Gift' THEN RAISE EXCEPTION 'mixed numeric price sorting';END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','gift','Gift','auction','popular',0,false);
+ IF jsonb_array_length(r->'rows')<>1 OR r->'rows'->0->>'name'<>'Gift' THEN RAISE EXCEPTION 'auction-only filter';END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','gift','Testnet','all','popular',0,false);
+ IF jsonb_array_length(r->'rows')<>0 THEN RAISE EXCEPTION 'testnet leak';END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','offchain','','all','popular',0,false);
+ IF r->>'catalogClosed' IS DISTINCT FROM 'true' OR jsonb_array_length(r->'rows')<>0 THEN RAISE EXCEPTION 'offchain closure';END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','offchain','','all','price_asc',0,true);
+ IF jsonb_array_length(r->'rows')<>3 OR r->'rows'->0->>'name'<>'@GroupFixture' OR r::text LIKE '%SECRET%' THEN RAISE EXCEPTION 'offchain projection and sorting: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','offchain','group','supergroup','newest',0,true);
+ IF jsonb_array_length(r->'rows')<>1 OR r->'rows'->0->>'name'<>'@GroupFixture' THEN RAISE EXCEPTION 'offchain filter';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_release SET pages=ARRAY['marketplace'];
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE r jsonb; BEGIN
+ IF public.v4_ops_customer_mini_app_browse('999998','gift','','auction','popular',0,false)<>jsonb_build_object('denied',true) THEN RAISE EXCEPTION 'auction allowlist';END IF;
+ r:=public.v4_ops_customer_mini_app_browse('999998','gift','Gift','all','popular',0,false);
+ IF jsonb_array_length(r->'rows')<>1 OR r->'rows'->0->>'name'<>'GiftFixture' THEN RAISE EXCEPTION 'mixed allowlist';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_limits SET requests=30,window_at=date_trunc('minute',clock_timestamp()) WHERE telegram_id='999998';
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_browse('999998','username','','all','popular',0,false)<>jsonb_build_object('limited',true) THEN RAISE EXCEPTION 'catalog shared quota';END IF;
 END $test$;
 RESET ROLE;
 ROLLBACK;

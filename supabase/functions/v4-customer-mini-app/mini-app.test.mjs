@@ -137,3 +137,45 @@ test("discovery fails closed on unavailable capability, denial, quota and expire
  }
  let clock=now;const expired=await handleMiniApp(req(b),approved,async()=>{clock=now+900;return Response.json({ready:true,pages,rows:[],more:false,discovery:true})},()=>clock);assert.equal(expired.status,401);
 });
+test("category catalog checks four exact public categories, query, listing and sort before RPC",async()=>{
+ const catalog={category:"username",query:"",listing:"all",sort:"popular"};
+ for(const b of [
+  {...body("assets"),catalog},
+  {...body("marketplace"),catalog:{...catalog,category:"all"}},
+  {...body("marketplace"),catalog:{...catalog,query:"a".repeat(101)}},
+  {...body("marketplace"),catalog:{...catalog,query:" trim "}},
+  {...body("marketplace"),catalog:{...catalog,listing:"channel"}},
+  {...body("marketplace"),catalog:{...catalog,sort:"fake"}},
+  {...body("marketplace"),catalog:{...catalog,category:"offchain",listing:"auction"}},
+  {...body("marketplace"),catalog:{...catalog,category:"offchain",sort:"ending"}},
+  {...body("marketplace"),catalog:{...catalog,p_offchain_enabled:true}},
+  {...body("marketplace"),catalog,filters:{query:"",category:"all"}},
+  {...body("marketplace"),catalog,initData:"forged"}
+ ]){
+  let calls=0;const r=await handleMiniApp(req(b),approved,()=>{calls++;return noNetwork()},()=>now);
+  assert.equal(r.status,b.initData==="forged"?401:400);assert.equal(calls,0);
+ }
+});
+test("category catalog passes exact signed identity and server-owned offchain gates",async()=>{
+ for(const category of ["username","number","gift","offchain"]){
+  const catalog={category,query:"%_名",listing:"all",sort:"popular"};
+  for(const gates of [{},{V4_OFFCHAIN_CATALOG_ENABLED:"true"},{V4_OFFCHAIN_CATALOG_ENABLED:"true",V4_OFFCHAIN_OBSERVER_ENABLED:"true"}]){
+   const enabled=gates.V4_OFFCHAIN_OBSERVER_ENABLED==="true";
+   const closed=category==="offchain"&&!enabled;
+   const r=await handleMiniApp(req({...body("marketplace",20),catalog}),{...approved,...gates},async(url,options)=>{
+    assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_browse"));
+    assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_category:category,p_query:"%_名",p_listing:"all",p_sort:"popular",p_offset:20,p_offchain_enabled:enabled});
+    return Response.json({ready:true,pages,rows:closed?[]:[{id:"row",name:"Fixture",status:"listed",amount:"2",private_wallet:"SECRET"}],more:false,catalogNavigation:true,catalogClosed:closed});
+   },()=>now);
+   assert.equal(r.status,200);const result=await r.json();assert.deepEqual(result.catalog,catalog);assert.equal(result.catalogClosed,closed);assert.equal(result.catalogNavigation,true);assert.ok(!JSON.stringify(result).includes("SECRET"));
+  }
+ }
+});
+test("category capability is backward compatible and rejected on missing release, closure or quota",async()=>{
+ const old=await handleMiniApp(req(body("assets")),approved,async()=>Response.json({ready:true,pages,rows:[],more:false,catalogNavigation:true}),()=>now);
+ assert.equal((await old.json()).catalogNavigation,true);
+ const catalog={category:"username",query:"",listing:"all",sort:"popular"};
+ for(const [data,status] of [[{disabled:true},503],[{denied:true},403],[{limited:true},429],[{ready:true,pages,rows:[],more:false},503],[{ready:true,pages,rows:[],more:false,catalogNavigation:true,catalogClosed:true},503]]){
+  const r=await handleMiniApp(req({...body("marketplace"),catalog}),approved,async()=>Response.json(data),()=>now);assert.equal(r.status,status);
+ }
+});
