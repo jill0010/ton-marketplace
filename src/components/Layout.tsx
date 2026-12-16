@@ -24,7 +24,7 @@ export function Layout() {
           <AnimatedBrand />
 
           <nav className="flex min-w-0 flex-wrap items-center gap-2">
-            {config.header.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>})}
+            {config.header.filter(id=>id!=="channels").map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>})}
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as typeof language)}
