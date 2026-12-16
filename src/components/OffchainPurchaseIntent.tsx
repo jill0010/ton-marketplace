@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
+import {useTonConnectUI} from "@tonconnect/ui-react";
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 import {useLanguage} from "../lib/useLanguage";
 import {call,readExistingTelegramIdentity,telegramIdentityChanged,type PurchaseIntent} from "../lib/telegram-login";
@@ -9,7 +10,7 @@ const button="min-h-11 rounded-lg bg-sky-600 px-3 py-2 text-sm font-semibold dis
 const small="min-h-10 rounded-lg border border-white/20 px-3 py-2 text-sm disabled:opacity-50";
 const input="w-full min-h-11 rounded-lg border border-white/20 bg-black/20 px-3 py-2 text-sm";
 export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
- const {t}=useLanguage(),wallet=useVerifiedTonWallet();
+ const {t}=useLanguage(),wallet=useVerifiedTonWallet(),[ton]=useTonConnectUI();
  const address=wallet.isWalletVerified?wallet.walletVerification?.address??"":"";
  const [recipient,setRecipient]=useState(""),[intent,setIntent]=useState<PurchaseIntent|null>(null),[code,setCode]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[now,setNow]=useState(Date.now());
  const generation=useRef(0),flight=useRef(false),request=useRef<{key:string;id:string}|null>(null);
@@ -23,9 +24,10 @@ export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
  const active=!!intent&&!expired&&["prepared","recipient_pending"].includes(intent.status);
  useEffect(()=>{if(!active)setCode("")},[active]);
  const name=recipient.trim().replace(/^@/,"").toLowerCase();
- async function run(action:"prepare"|"read"|"issue"){
+ async function run(action:"prepare"|"read"|"issue"|"inspect"){
   if(flight.current||!address)return;
   if(action!=="prepare"&&(!intent||!active))return;
+  if(action==="inspect"&&(!import.meta.env.DEV||!intent?.purchase_epoch||intent.status!=="prepared"||!intent.recipient_verified||ton.wallet?.account.chain!=="-239"||ton.wallet?.account.address!==address))return;
   if(action==="prepare"&&!/^[a-z0-9_]{1,32}$/.test(name))return;
   const seq=++generation.current;flight.current=true;setBusy(true);setMessage("");
   if(action==="issue")setCode("");
@@ -38,10 +40,15 @@ export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
     const key=JSON.stringify([identity.telegram_id,listing.chat_id,listing.price_nano,address,name]);
     if(request.current?.key!==key)request.current={key,id:crypto.randomUUID()};
     body={action:"prepare-offchain-intent",chat_id:listing.chat_id,price_nano:listing.price_nano,wallet:address,recipient:name,request_id:request.current.id};
-   }else body={action:action==="read"?"read-offchain-intent":"issue-offchain-intent-code",intent_id:intent!.id};
+   }else if(action==="inspect")body={action:"inspect-offchain-payment-eligibility",intent_id:intent!.id,purchase_epoch:intent!.purchase_epoch,price_nano:intent!.price_nano};
+   else body={action:action==="read"?"read-offchain-intent":"issue-offchain-intent-code",intent_id:intent!.id};
    const r=await call(body,true);
    if(seq!==generation.current)return;
    if(r.payment_enabled!==false||r.may_broadcast!==false)throw Error("Unexpected payable response");
+   if(action==="inspect"){
+    if(ton.wallet?.account.chain!=="-239"||ton.wallet?.account.address!==address||r.status!=="review_passed_nonpayable"||r.intent_id!==intent!.id||r.may_sign!==false||typeof r.review_id!=="string"||!/^[0-9a-f-]{36}$/.test(r.review_id)||typeof r.expires_at!=="string"||!(Date.parse(r.expires_at)>Date.now()))throw Error("Invalid nonpayable review");
+    setMessage("review");return;
+   }
    if(action==="issue"){
     if(typeof r.recipient_code!=="string"||!/^[0-9a-f]{64}$/.test(r.recipient_code))throw Error("Invalid code");
     setCode(r.recipient_code);return;
@@ -64,10 +71,11 @@ export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
    <p>{t("Expires","到期")}: {new Date(intent.expires_at).toLocaleString()}</p>
    <p role="status">{expired||!active?t("Preview expired or changed. Request a new preview.","预览已过期或变更，请重新申请。"):intent.recipient_verified?t("Recipient confirmed","接收者已确认"):t("Recipient verification required before payment.","付款前需要核验接收者身份。")}</p>
    {active&&intent.status==="recipient_pending"&&<><button className={small} disabled={busy} onClick={()=>void run("issue")}>{t("Generate recipient code","生成接收确认码")}</button>{code&&<><input aria-label={t("Recipient confirmation code","接收确认码")} type="text" readOnly className={input} dir="ltr" value={code} autoComplete="off" onFocus={e=>e.currentTarget.select()}/><button className={small} onClick={()=>void navigator.clipboard.writeText(code).catch(()=>setMessage("copy"))}>{t("Copy code","复制确认码")}</button><p className="text-xs text-zinc-400">{t("Share the code privately with the intended recipient.","请私下将确认码分享给指定接收者。")}</p></>}</>}
+   {import.meta.env.DEV&&active&&intent.status==="prepared"&&intent.recipient_verified&&intent.purchase_epoch&&<button className={small} disabled={busy||!address} onClick={()=>void run("inspect")}>{t("Inspect payment eligibility (development only)","核验付款资格（仅开发环境）")}</button>}
    <div className="flex flex-wrap gap-2"><button className={small} disabled={busy||!active} onClick={()=>void run("read")}>{t("Refresh","刷新")}</button><button className={small} disabled={busy} onClick={reset}>{t("Close","关闭")}</button></div>
   </div>}
   {!address&&<p className="text-xs text-amber-200">{t("Verify your TON wallet and Telegram account using the header controls.","请通过顶部按钮核验 TON 钱包与 Telegram 账户。")}</p>}
-  {message&&<p role="alert" className="text-xs text-amber-200">{message==="login"?t("Sign in with Telegram in the header first.","请先通过顶部按钮登录 Telegram。"):message==="copy"?t("Copy manually.","请手动复制。"):t("Purchase preview unavailable. Verify your account and retry.","购买准备暂不可用，请核验账号后重试。")}</p>}
+  {message&&<p role="alert" className="text-xs text-amber-200">{message==="review"?t("Eligibility review passed. Payment remains disabled.","资格审查通过，付款仍未开放。"):message==="login"?t("Sign in with Telegram in the header first.","请先通过顶部按钮登录 Telegram。"):message==="copy"?t("Copy manually.","请手动复制。"):t("Purchase preview unavailable. Verify your account and retry.","购买准备暂不可用，请核验账号后重试。")}</p>}
   <Link className="block text-xs text-sky-300" to="/channels/intent-recipient">{t("Confirm recipient code","确认接收码")}</Link>
  </div>
 }

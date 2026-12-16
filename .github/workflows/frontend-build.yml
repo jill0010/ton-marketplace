@@ -15,6 +15,7 @@ on:
       - "supabase/functions/telegram-nft-index-sync/**"
       - "supabase/functions/getgems-catalog-sync/**"
       - "src/**"
+      - "scripts/offchain-tonconnect-fixture.test.ts"
       - "functions/api/catalog.ts"
       - "functions/api/ads-guest.ts"
       - "public/_routes.json"
@@ -151,6 +152,7 @@ on:
       - "supabase/functions/telegram-nft-index-sync/**"
       - "supabase/functions/getgems-catalog-sync/**"
       - "src/**"
+      - "scripts/offchain-tonconnect-fixture.test.ts"
       - "scripts/check-marketplace-v2-customer-purchase-policy.mjs"
       - "scripts/check-marketplace-v2-order-mirror-truthfulness.mjs"
       - "scripts/check-marketplace-v2-processing-reserve-ledger.mjs"
@@ -584,7 +586,7 @@ jobs:
       - name: Verify administrator wallet session admission routing
         run: |
           deno test scripts/growth-workbook.test.ts
-          deno test scripts/ads-cpc-feedback.test.ts scripts/ads-localization.test.ts scripts/ads-guest.test.ts scripts/ads-scheduler.test.ts scripts/admin-wallet-admission.test.ts scripts/admin-support-tasks.test.ts scripts/route-chunk-recovery.test.ts scripts/language-pack-stability.test.ts scripts/username-listing-link.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts scripts/marketplace-wallet-login.test.ts scripts/public-catalog.test.ts scripts/offchain-asset-selection.test.ts
+          deno test scripts/ads-cpc-feedback.test.ts scripts/ads-localization.test.ts scripts/ads-guest.test.ts scripts/ads-scheduler.test.ts scripts/admin-wallet-admission.test.ts scripts/admin-support-tasks.test.ts scripts/route-chunk-recovery.test.ts scripts/language-pack-stability.test.ts scripts/username-listing-link.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts scripts/marketplace-wallet-login.test.ts scripts/public-catalog.test.ts scripts/offchain-asset-selection.test.ts scripts/offchain-tonconnect-fixture.test.ts
 
       - name: Verify supplemental public UI translations and mobile mount
         run: node scripts/check-public-ui-copy.mjs
