@@ -5,9 +5,20 @@ alter table private.v4_offchain_group_trade_policy enable row level security;
 revoke all on private.v4_offchain_group_trade_policy from public,anon,authenticated,service_role;
 grant select on private.v4_offchain_group_trade_policy to service_role;
 insert into private.v4_offchain_group_trade_policy(singleton,enabled) values(true,false);
+create function private.v4_offchain_group_admin_ready()
+returns boolean language sql stable security invoker set search_path='' as $fn$
+ select to_regprocedure('v4_channel_admin_private.minimum_price()') is not null
+  and to_regprocedure('v4_channel_admin_private.blocked(text,text,text)') is not null
+  and to_regclass('v4_channel_admin_private.trade_policy') is not null
+  and to_regprocedure('public.v4_channel_timeout_cancel(uuid)') is not null
+  and to_regprocedure('public.v4_channel_v2_enroll(uuid,text)') is not null
+  and exists(select 1 from pg_proc p where p.oid=to_regprocedure('public.v4_offchain_catalog(text,integer)') and strpos(p.prosrc,'v4_offchain_group_trade_enabled')>0 and strpos(p.prosrc,'minimum_price')>0)
+$fn$;
+revoke all on function private.v4_offchain_group_admin_ready() from public,anon,authenticated;
+grant execute on function private.v4_offchain_group_admin_ready() to service_role;
 create function public.v4_offchain_group_trade_enabled()
 returns boolean language sql stable security invoker set search_path='' as $fn$
- select coalesce((select enabled from private.v4_offchain_group_trade_policy where singleton),false)
+ select coalesce((select enabled from private.v4_offchain_group_trade_policy where singleton),false) and private.v4_offchain_group_admin_ready()
 $fn$;
 revoke all on function public.v4_offchain_group_trade_enabled() from public,anon,authenticated;
 grant execute on function public.v4_offchain_group_trade_enabled() to service_role;
@@ -35,6 +46,7 @@ create trigger v4_offchain_guard_group_pilot before insert on public.v4_offchain
 create function private.v4_offchain_group_policy_close()
 returns trigger language plpgsql security invoker set search_path='' as $fn$
 begin
+ if new.enabled and not private.v4_offchain_group_admin_ready() then raise exception 'Group administrator controls not installed';end if;
  if old.enabled and not new.enabled then
   update public.v4_offchain_channels set state='suspended',reason='group_policy_disabled',revision=gen_random_uuid(),updated_at=clock_timestamp()
    where chat_type='supergroup' and state='listed';
@@ -73,7 +85,24 @@ begin
  end loop;
  return public.v4_offchain_snapshot(p_id);
 end $$;
-create or replace function public.v4_offchain_catalog(p_chat text,p_offset integer)
+-- Production may still use the legacy channel-only directory. Never introduce
+-- calls to absent admin functions or silently remove installed admin checks.
+do $install$
+begin
+ if to_regnamespace('v4_channel_admin_private') is null then
+  execute $catalog$create or replace function public.v4_offchain_catalog(p_chat text,p_offset integer)
+returns jsonb language sql stable security invoker set search_path='' as $fn$
+ select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb)
+ from (select c.chat_id,c.username,c.title,c.chat_type,c.price_nano::text as price_nano,c.checked_at,
+ exists(select 1 from public.v4_offchain_orders o where o.chat_id=c.chat_id and o.state='reserved' and o.expires_at>now()) as reserved
+ from public.v4_offchain_channels c
+ where c.chat_type='channel' and c.state='listed' and c.checked_at>now()-interval '3 minutes'
+ and (p_chat is null or c.chat_id=p_chat)
+ order by c.chat_id limit 50 offset greatest(0,least(coalesce(p_offset,0),10000)))x
+$fn$;$catalog$;
+ elsif to_regprocedure('v4_channel_admin_private.minimum_price()') is not null
+   and to_regprocedure('v4_channel_admin_private.blocked(text,text,text)') is not null then
+  execute $catalog$create or replace function public.v4_offchain_catalog(p_chat text,p_offset integer)
 returns jsonb language sql stable security invoker set search_path='' as $fn$
  select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb)
  from (select c.chat_id,c.username,c.title,c.chat_type,c.price_nano::text as price_nano,c.checked_at,
@@ -84,7 +113,11 @@ returns jsonb language sql stable security invoker set search_path='' as $fn$
  and not v4_channel_admin_private.blocked(null,c.chat_id,c.seller_telegram_id)
  and (p_chat is null or c.chat_id=p_chat)
  order by c.chat_id limit 50 offset greatest(0,least(coalesce(p_offset,0),10000)))x
-$fn$;
+$fn$;$catalog$;
+ else
+  raise exception 'Partial channel admin schema; install reviewed controls first';
+ end if;
+end $install$;
 create or replace function public.v4_offchain_delivery_due_for_pilot(p_order uuid)
 returns jsonb language sql stable security invoker set search_path='' as $$
  select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) from (

@@ -57,4 +57,10 @@ begin
  if not public.v4_offchain_delivery_observe(oid,rev,'seller_owner') then raise exception 'subsequent observation failed';end if;
  if not exists(select 1 from public.v4_offchain_delivery where order_id=oid and state='disputed') then raise exception 'recipient history lost';end if;
 end $fn$;
+reset role;
+alter schema v4_channel_admin_private rename to v4_channel_admin_private_fixture_hidden;
+do $fn$ begin
+ if private.v4_offchain_group_admin_ready() or public.v4_offchain_group_trade_enabled() then raise exception 'missing administrator controls admitted';end if;
+ begin update private.v4_offchain_group_trade_policy set enabled=true where singleton;raise exception 'missing administrator controls bypass';exception when others then if sqlerrm<>'Group administrator controls not installed' then raise;end if;end;
+end $fn$;
 rollback;
