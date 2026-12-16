@@ -1,7 +1,7 @@
 // Client-only preparation; server re-verifies ownership, prices and wallet before listing.
 export const channelBatchLimit=10
-export type SavedChannel={chat_id:string;username:string;title:string;state:string;price_nano:string|null}
-export function selectableChannel(row:SavedChannel){return row.state==="draft"||row.state==="delisted"}
+export type SavedChannel={chat_type?:string;chat_id:string;username:string;title:string;state:string;price_nano:string|null}
+export function selectableChannel(row:SavedChannel){return row.chat_type!=="supergroup"&&(row.state==="draft"||row.state==="delisted")}
 export function filterSavedChannels<T extends SavedChannel>(rows:T[],search:string,state:string){
  const query=search.trim().toLowerCase().replace(/^@/,"")
  return rows.filter(r=>(state==="all"||r.state===state)&&(!query||r.username.toLowerCase().includes(query)||r.title.toLowerCase().includes(query)))

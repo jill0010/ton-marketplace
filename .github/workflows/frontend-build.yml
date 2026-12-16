@@ -37,6 +37,7 @@ on:
       - "supabase/operations/v4-telegram-login*.sql"
       - "supabase/operations/v4-offchain-admin*.sql"
       - "supabase/operations/v4-offchain-wallet-accounts*.sql"
+      - "supabase/operations/v4-offchain-native-import*.sql"
       - "supabase/functions/v4-ads/**"
       - "supabase/functions/v4-ads-finality/**"
       - "contracts/marketplace/scripts/freegment-translation*.mjs"
@@ -402,7 +403,7 @@ jobs:
             docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
           done
 
-          for f in v4-offchain-wallet-accounts.fixture v4-offchain-wallet-accounts v4-offchain-wallet-accounts.test; do
+          for f in v4-offchain-wallet-accounts.fixture v4-offchain-wallet-accounts v4-offchain-wallet-accounts.test v4-offchain-native-import v4-offchain-native-import.test; do
             docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
           done
 

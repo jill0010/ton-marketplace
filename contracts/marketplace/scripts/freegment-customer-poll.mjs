@@ -3,6 +3,7 @@ import {readFile,writeFile,rename} from "node:fs/promises";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {customerPayload} from "./freegment-ops-bots.mjs";
+import {nativeSelector,verifyNativeChat} from "./freegment-native-chat.mjs";
 const LOOKUP="NFT Lookup / NFT 查询",EXIT="Exit Lookup / 退出查询",MENU="Menu / 主菜单";
 const isId=n=>Number.isSafeInteger(n)&&n>0;
 export function normalizeLookup(text){
@@ -217,7 +218,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   const [me,hook]=await Promise.all([tg("getMe"),tg("getWebhookInfo")]);
   if(me.status!==200||me.data?.ok!==true||me.data.result?.is_bot!==true||me.data.result?.username?.toLowerCase()!=="fgmtbot")return {customer_poll:true,healthy:false};
   if(hook.status!==200||hook.data?.ok!==true||hook.data.result?.url!=="")return {customer_poll:true,webhook_blocked:true};
-  health.checkedAt=now();
+  health.checkedAt=now();health.botId=me.data.result.id;
  }
  // Telegram can randomize update IDs after inactivity. Old offsets are not reused after 24h.
  const offset=isId(state.offset)&&Number.isFinite(state.offset_at)&&now()-state.offset_at<86400000?state.offset:undefined;
@@ -246,6 +247,24 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
     if(payload){await tg("editMessageText",{chat_id:uid,message_id:p.message_id,...payload});handled++}
    }
    continue;
+  }
+  const nativeEnabled=env.V4_OFFCHAIN_NATIVE_IMPORT_ENABLED==="true";
+  const privateFresh=m?.chat?.type==="private"&&isId(m.from?.id)&&m.from.is_bot!==true&&m.chat.id===m.from.id&&Number.isFinite(m.date)&&m.date*1000>=now()-600000&&m.date*1000<=now()+30000;
+  if(nativeEnabled&&privateFresh&&(m.chat_shared||/^\/start(?:@FgmtBot)? import_assets$|^\/import(?:@FgmtBot)?$/i.test(m.text??""))){
+   const id=String(m.from.id);let payload;
+   try{
+    const allowed=await rpc("v4_offchain_native_import_allowed",{p_id:id});
+    if(allowed!==true)payload={text:"Connect and link your Telegram account on Freegment first. / 请先在网站连接钱包并关联当前 Telegram 账号。",reply_markup:{inline_keyboard:[[{text:"My Usernames / 我的用户名",url:"https://freegment.com/my-usernames"}]]}};
+    else if(!m.chat_shared)payload=nativeSelector();
+    else{
+     const read=async(method,params)=>{const r=await tg(method,params);return r.status===200&&r.data?.ok===true?r.data.result:null};
+     const verified=await verifyNativeChat(m,health.botId,read);
+     const result=verified?await rpc("v4_offchain_native_import",verified):null;
+     const ok=result==="imported"||result==="already_saved";
+     payload={text:ok?"Asset saved. Refresh My Usernames. Existing listings are unchanged. / 资产已保存，请刷新我的用户名。既有挂牌保持不变。":"Import not confirmed. Check ownership and Bot administrator access, then use /import again. / 导入未确认，请核对所有权及 Bot 管理员权限，再使用 /import。",reply_markup:{keyboard:[[{text:MENU}]],resize_keyboard:true,one_time_keyboard:true}};
+    }
+   }catch{payload={text:"Import temporarily unavailable. / 导入暂不可用。"}}
+   handled++;try{const r=await tg("sendMessage",{chat_id:id,...payload});if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id))sent++}catch{}continue;
   }
   if(!valid)continue;
   const id=String(m.from.id),rewardCommand=m.text.trim().match(/^\/(rewards|rewardson|rewardsoff)(?:@FgmtBot)?$/i);

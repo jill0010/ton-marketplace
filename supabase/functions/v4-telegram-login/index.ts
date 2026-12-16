@@ -173,7 +173,7 @@ Deno.serve(async req=>{
    if(body.action==="my-offchain-channels"){
     const r=await db.rpc("v4_offchain_snapshot",{p_id:String(id)});
     if(r.error)return fail(503,"OFFCHAIN_STORAGE_UNAVAILABLE");
-    return reply(200,{success:true,available:true,assets:r.data});
+    return reply(200,{success:true,available:true,assets:r.data,native_import_enabled:walletAccountsEnabled&&Deno.env.get("V4_OFFCHAIN_NATIVE_IMPORT_ENABLED")==="true"});
    }
    if(body.action==="delist-offchain-channel"){
     if(typeof body.chat_id!=="string"||!/^-[1-9][0-9]{0,19}$/.test(body.chat_id))return fail(400,"OFFCHAIN_INVALID_CHANNELS");

@@ -8088,5 +8088,45 @@
     "ja": "既存の出品を下書きで上書きすることはできません。登録済みの価格と受取ウォレットを維持してください。",
     "fr": "Les annonces existantes ne peuvent pas être écrasées par des brouillons. Conservez le prix et le portefeuille de versement enregistrés.",
     "es": "Los anuncios existentes no pueden sobrescribirse como borradores. Conserva el precio y la cartera de cobro registrados."
+  },
+  "Import via Telegram": {
+    "en": "Import via Telegram",
+    "zh": "通过 Telegram 导入",
+    "zh-TW": "透過 Telegram 匯入",
+    "ru": "Импорт через Telegram",
+    "ar": "استيراد عبر Telegram",
+    "ja": "Telegram からインポート",
+    "fr": "Importer via Telegram",
+    "es": "Importar mediante Telegram"
+  },
+  "Select a public channel or group in the Bot, then refresh this page.": {
+    "en": "Select a public channel or group in the Bot, then refresh this page.",
+    "zh": "在 Bot 中选择公开频道或群组，然后刷新此页面。",
+    "zh-TW": "在 Bot 中選擇公開頻道或群組，再重新整理此頁面。",
+    "ru": "Выберите публичный канал или группу в боте, затем обновите страницу.",
+    "ar": "اختر قناة أو مجموعة عامة في البوت ثم حدّث هذه الصفحة.",
+    "ja": "Bot で公開チャンネルまたはグループを選択し、このページを更新してください。",
+    "fr": "Sélectionnez une chaîne ou un groupe public dans le bot, puis actualisez cette page.",
+    "es": "Selecciona un canal o grupo público en el bot y actualiza esta página."
+  },
+  "Public group (draft only)": {
+    "en": "Public group (draft only)",
+    "zh": "公开群组（仅草稿）",
+    "zh-TW": "公開群組（僅草稿）",
+    "ru": "Публичная группа (только черновик)",
+    "ar": "مجموعة عامة (مسودة فقط)",
+    "ja": "公開グループ（下書きのみ）",
+    "fr": "Groupe public (brouillon uniquement)",
+    "es": "Grupo público (solo borrador)"
+  },
+  "Saved public assets": {
+    "en": "Saved public assets",
+    "zh": "已保存公开资产",
+    "zh-TW": "已儲存公開資產",
+    "ru": "Сохранённые публичные активы",
+    "ar": "الأصول العامة المحفوظة",
+    "ja": "保存済み公開資産",
+    "fr": "Actifs publics enregistrés",
+    "es": "Activos públicos guardados"
   }
 }

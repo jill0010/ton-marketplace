@@ -1,15 +1,15 @@
 import {anonymousSupabase,ensureAnonymousSession} from "./supabase";
 export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;picture_data?:string|null;expires_at:string};
 export type OffchainChannelCheck={username:string;status:"verified"|"bot_required"|"not_owner"|"unavailable";title?:string;chat_id?:string};
-export type OffchainAsset={chat_id:string;username:string;title:string;state:"draft"|"listed"|"delisted"|"suspended";price_nano:string|null;payout_wallet:string|null;checked_at:string;reason:string|null};
+export type OffchainAsset={chat_type?:"channel"|"supergroup";chat_id:string;username:string;title:string;state:"draft"|"listed"|"delisted"|"suspended";price_nano:string|null;payout_wallet:string|null;checked_at:string;reason:string|null};
 export type OffchainOrder={id:string;chat_id:string;username:string;recipient_username:string;recipient_verified:boolean;price_nano:string;reserve_nano:string;fee_bps:number;state:"pilot_locked"|"reserved"|"cancelled"|"expired"|"invalidated"|"awaiting_delivery"|"cancel_review"|"delivery_review"|"refund_review"|"disputed"|"settled"|"refunded"|"split_settled";funded_at?:string|null;cancellation_notice_at?:string|null;created_at:string;expires_at:string;side:"buyer"|"seller"};
 export type OffchainPilotOffer={chat_id:string;username:string;title:string;recipient_username:string;price_nano:string};
 export type ChannelAppeal={id:string;side:string;message:string;created_at:string;image_base64:string|null;outcome:string|null;decision_message:string|null;decided_at:string|null};
 export type ChannelAgreements={v2_review_eligible?:boolean;deadline:string|null;proposals:{id:string;kind:string;proposer:string;extension_days:number|null;buyer_principal:string|null;seller_principal:string|null;reason:string;created_at:string;expires_at:string;buyer_accept:boolean|null;seller_accept:boolean|null;approved:boolean|null;decision_reason:string|null;new_deadline:string|null}[]};
 export type LinkedTelegramAccount={telegram_id:string;username:string|null;display_name:string|null};
-export type LinkedChannelAsset=Pick<OffchainAsset,"chat_id"|"username"|"title"|"state"|"price_nano">&{telegram_id:string};
+export type LinkedChannelAsset=Pick<OffchainAsset,"chat_type"|"chat_id"|"username"|"title"|"state"|"price_nano">&{telegram_id:string};
 export type LinkedWalletAssets={wallet:string;current_telegram_id:string;accounts:LinkedTelegramAccount[];assets:LinkedChannelAsset[]};
-type Result={wallet_assets?:LinkedWalletAssets;agreements?:ChannelAgreements;appeals?:ChannelAppeal[];pilot_offers?:OffchainPilotOffer[];orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
+type Result={native_import_enabled?:boolean;wallet_assets?:LinkedWalletAssets;agreements?:ChannelAgreements;appeals?:ChannelAppeal[];pilot_offers?:OffchainPilotOffer[];orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
 export class LoginFailure extends Error {}
 export async function call(body:Record<string,unknown>,existingOnly=false):Promise<Result>{
  // The callback must use the same existing anonymous browser session; never
