@@ -250,12 +250,20 @@ jobs:
           # Source: docker-library/repo-info, repos/postgres/remote/17-alpine.md.
           # All mirrors must provide the same content, never a floating substitute.
           digest=sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
-          image_id=sha256:14ade0acda6af2a51c3d6710bc2b8a16f12e58eb147907ec754ae7c332cb8178
           local_tag=postgres-ci-pinned:17-alpine
           ready=false
           for registry in public.ecr.aws/docker/library/postgres mirror.gcr.io/library/postgres docker.io/library/postgres; do
             image="$registry@$digest"
-            if timeout 120s docker pull --platform linux/amd64 "$image" && [ "$(docker image inspect --format '{{.Id}}' "$image")" = "$image_id" ]; then
+            if timeout 120s docker pull --platform linux/amd64 "$image"; then
+              # The pinned manifest digest is invariant across Docker image stores.
+              # Classic and containerd stores may report config vs manifest as Id.
+              actual_id="$(docker image inspect --format '{{.Id}}' "$image")"
+              platform="$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
+              echo "PostgreSQL image: $actual_id ($platform)"
+              if [ "$platform" != linux/amd64 ] || ! docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | grep -Fqx "$registry@$digest"; then
+                echo "::warning::Pinned manifest or platform mismatch from $registry"
+                continue
+              fi
               docker tag "$image" "$local_tag"
               ready=true
               break
