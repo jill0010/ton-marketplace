@@ -13,7 +13,7 @@ export function Layout() {
   const inviteCode=new URLSearchParams(search).get("ref")??""
   const config=usePublishedLayout()
   const spacing=SPACING[config.density]
-  const showAds=pathname==="/"||pathname==="/channels"||pathname==="/premium"||pathname==="/fragment-market"||/^\/(product|auction|username)\/[^/]+$/.test(pathname)
+  const showAds=pathname==="/"||pathname==="/channels"||pathname==="/premium"||pathname==="/fragment-market"||/^\/(product|auction|username|channels)\/[^/]+$/.test(pathname)
   const header=useRef<HTMLElement>(null)
   useEffect(()=>{const el=header.current;if(!el)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty("--market-header-offset",(el.offsetHeight+12)+"px"));observer.observe(el);return()=>{observer.disconnect();document.documentElement.style.removeProperty("--market-header-offset")}},[])
 
@@ -55,12 +55,16 @@ export function Layout() {
       </div>
 
       <footer className="border-t border-white/10">
-        <div className={"mx-auto max-w-6xl space-y-2 px-4 text-xs text-zinc-400 "+spacing.footer}>
-          <nav className="flex flex-wrap items-center justify-center gap-3 sm:justify-between">
+        <div className={"mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 text-xs text-zinc-400 "+spacing.footer}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link to="/" className="font-bold tracking-wide text-zinc-200">FREEGMENT</Link>
-            <div className="flex flex-wrap justify-center gap-x-4 gap-y-2">{config.footer.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}<Link to="/invite" className="hover:text-white">{t("Invite & Earn","邀请推广")}</Link></div>
+            <span>© {new Date().getFullYear()} Freegment.</span>
+          </div>
+          <nav className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            {config.footer.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}
+            <Link to="/invite" className="hover:text-white">{t("Invite & Earn","邀请推广")}</Link>
+            {pathname!=="/ads"&&config.brand_line&&<span>{t("Your Assets. Your Freedom.","你的资产，你的自由。")}</span>}
           </nav>
-          <div className="flex flex-wrap justify-center gap-2 sm:justify-between"><span>© {new Date().getFullYear()} Freegment.</span>{pathname!=="/ads"&&config.brand_line&&<span>{t("Your Assets. Your Freedom.","你的资产，你的自由。")}</span>}</div>
         </div>
       </footer>
       {showAds&&<MobileAdBanner/>}
