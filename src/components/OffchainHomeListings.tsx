@@ -67,10 +67,10 @@ export function OffchainHomeListings({status,items,query,kind,onKindChange,sort,
             {visible.map(item=>{
               const href="/channels/"+encodeURIComponent(item.chat_id)
               return <tr key={item.chat_id} className="cursor-pointer bg-white/[0.06] hover:bg-white/[0.11]" onClick={event=>{
-                if (!(event.target as HTMLElement).closest("a, button, input, select, textarea")) navigate(href)
+                if (!(event.target as HTMLElement).closest("a, button, input, select, textarea")) navigate(href, {state:{fromOffchainMarket:true}})
               }}>
                 <td className="px-5 py-3">
-                  <Link to={href} className="group inline-flex max-w-full flex-col items-start">
+                  <Link to={href} state={{fromOffchainMarket:true}} className="group inline-flex max-w-full flex-col items-start">
                     <span dir="ltr" className="break-all text-[15px] font-bold text-white transition group-hover:text-sky-300">@{item.username}</span>
                     {item.title && <span dir="auto" className="mt-0.5 break-all text-xs font-medium text-[#38a9ff]">{item.title}</span>}
                     <span className="mt-0.5 text-xs text-[#9aabba]">{item.chat_type==="supergroup"?t("Public group","公开群组"):t("Public channel","公开频道")}</span>
@@ -86,7 +86,7 @@ export function OffchainHomeListings({status,items,query,kind,onKindChange,sort,
                   {item.reserved?t("Reserved","已预订"):t("Ownership verified","所有权已核验")}
                 </span></td>
                 <td className="px-4 py-3 text-end">
-                  <Link to={href} aria-label={t("View product details","查看商品详情")+" @"+item.username} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none text-[#718293] transition hover:bg-white/10 hover:text-white rtl:rotate-180">›</Link>
+                  <Link to={href} state={{fromOffchainMarket:true}} aria-label={t("View product details","查看商品详情")+" @"+item.username} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none text-[#718293] transition hover:bg-white/10 hover:text-white rtl:rotate-180">›</Link>
                 </td>
               </tr>
             })}
