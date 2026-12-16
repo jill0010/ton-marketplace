@@ -8848,5 +8848,25 @@
     "ja": "受取人を確認しました。購入者にプレビューの更新を依頼してください。",
     "fr": "Destinataire confirmé. Demandez à l’acheteur d’actualiser son aperçu.",
     "es": "Destinatario confirmado. Pide al comprador que actualice su vista previa."
+  },
+  "Inspect payment eligibility (development only)": {
+    "en": "Inspect payment eligibility (development only)",
+    "zh": "核验付款资格（仅开发环境）",
+    "zh-TW": "核驗付款資格（僅開發環境）",
+    "ru": "Проверить право на оплату (только в среде разработки)",
+    "ar": "التحقق من أهلية الدفع (لبيئة التطوير فقط)",
+    "ja": "支払い資格を確認（開発環境のみ）",
+    "fr": "Vérifier l’éligibilité au paiement (développement uniquement)",
+    "es": "Verificar la elegibilidad para el pago (solo en desarrollo)"
+  },
+  "Eligibility review passed. Payment remains disabled.": {
+    "en": "Eligibility review passed. Payment remains disabled.",
+    "zh": "资格审查通过，付款仍未开放。",
+    "zh-TW": "資格審查通過，付款仍未開放。",
+    "ru": "Проверка права на оплату пройдена. Оплата по-прежнему отключена.",
+    "ar": "تم اجتياز مراجعة الأهلية. لا يزال الدفع معطلاً.",
+    "ja": "資格審査に合格しました。支払いは引き続き無効です。",
+    "fr": "Vérification de l’éligibilité réussie. Le paiement reste désactivé.",
+    "es": "La revisión de elegibilidad ha sido aprobada. El pago sigue deshabilitado."
   }
 }
