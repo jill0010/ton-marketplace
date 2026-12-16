@@ -3,7 +3,7 @@ import {readFile,writeFile,rename} from "node:fs/promises";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 import {customerPayload} from "./freegment-ops-bots.mjs";
-import {nativeSelector,verifyNativeChat} from "./freegment-native-chat.mjs";
+import {nativeSelector,verifyNativeChat,nativeImportReply} from "./freegment-native-chat.mjs";
 const LOOKUP="NFT Lookup / NFT 查询",EXIT="Exit Lookup / 退出查询",MENU="Menu / 主菜单";
 const isId=n=>Number.isSafeInteger(n)&&n>0;
 export function normalizeLookup(text){
@@ -260,8 +260,7 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
      const read=async(method,params)=>{const r=await tg(method,params);return r.status===200&&r.data?.ok===true?r.data.result:null};
      const verified=await verifyNativeChat(m,health.botId,read);
      const result=verified?await rpc("v4_offchain_native_import",verified):null;
-     const ok=result==="imported"||result==="already_saved";
-     payload={text:ok?"Asset saved. Refresh My Usernames. Existing listings are unchanged. / 资产已保存，请刷新我的用户名。既有挂牌保持不变。":"Import not confirmed. Check ownership and Bot administrator access, then use /import again. / 导入未确认，请核对所有权及 Bot 管理员权限，再使用 /import。",reply_markup:{keyboard:[[{text:MENU}]],resize_keyboard:true,one_time_keyboard:true}};
+     payload=nativeImportReply(verified,result);
     }
    }catch{payload={text:"Import temporarily unavailable. / 导入暂不可用。"}}
    handled++;try{const r=await tg("sendMessage",{chat_id:id,...payload});if(r.status===200&&r.data?.ok===true&&isId(r.data.result?.message_id))sent++}catch{}continue;
