@@ -48,4 +48,72 @@ BEGIN
  IF public.v4_ops_customer_mini_app('444444','assets',0,true,false)->>'limited' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'rate gate';END IF;
  IF public.v4_ops_customer_mini_app('777777','assets',20,true,false)->>'ready' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'independent rate gate';END IF;
 END $test$;
+-- Discovery regression uses the same rolled-back fixture and shared quota.
+DO $test$
+BEGIN
+ IF has_function_privilege('anon','public.v4_ops_customer_mini_app_discover(text,text,integer,text,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.v4_ops_customer_mini_app_discover(text,text,integer,text,text)','EXECUTE')
+ OR NOT has_function_privilege('service_role','public.v4_ops_customer_mini_app_discover(text,text,integer,text,text)','EXECUTE')
+ OR has_function_privilege('service_role','v4_ops_private.customer_mini_app_projection(text,text,integer,boolean,boolean,text,text)','EXECUTE')
+ OR has_function_privilege('service_role','v4_ops_private.customer_mini_app_release_view(text,text,integer,text,text)','EXECUTE') THEN RAISE EXCEPTION 'discovery permission boundary';END IF;
+ IF public.v4_ops_customer_mini_app_discover('888888','marketplace',0,'Verified','all')<>jsonb_build_object('disabled',true) THEN RAISE EXCEPTION 'discovery disabled gate';END IF;
+END $test$;
+UPDATE v4_ops_private.customer_mini_app_release SET mode='root';
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_discover('888888','marketplace',0,'Verified','all')<>jsonb_build_object('denied',true) THEN RAISE EXCEPTION 'discovery root gate';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_release SET mode='public',pages=ARRAY['marketplace','auctions'];
+-- Hundreds of newer unrelated candidates must not hide a matching older row.
+INSERT INTO public.products(id,price,status,delivery_mode,listing_kind,currency,nft_item_address,created_at,name,type)
+ SELECT md5('unrelated'||n)::uuid,1,'listed','manual','fixed_price','GRAM','0:'||lpad(to_hex(n),64,'0'),clock_timestamp(),'Unrelated','gift' FROM generate_series(1,205) n;
+INSERT INTO public.products(id,price,status,delivery_mode,listing_kind,currency,nft_item_address,created_at,name,type)
+ SELECT md5('match'||n)::uuid,1,'listed','manual','fixed_price','GRAM','0:'||lpad(to_hex(n+500),64,'0'),clock_timestamp(),'SearchPick'||n,'phone_number' FROM generate_series(1,23) n;
+INSERT INTO public.v4_manual_listing_versions
+ SELECT md5('match'||n)::uuid,1,'GRAM',1000000000,'0:'||lpad(to_hex(n+500),64,'0'),clock_timestamp(),600 FROM generate_series(1,23) n;
+SET LOCAL ROLE service_role;
+DO $test$
+DECLARE r jsonb;
+BEGIN
+ r:=public.v4_ops_customer_mini_app_release('888888','marketplace',0);
+ IF r->>'discovery' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'legacy capability';END IF;
+ r:=public.v4_ops_customer_mini_app_discover('888888','marketplace',0,'vErIfIeD','username');
+ IF jsonb_array_length(r->'rows')<>1 OR r->'rows'->0->>'name'<>'@Verified' OR r->>'discovery'<>'true' THEN RAISE EXCEPTION 'search before pagination/verification: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_discover('888888','marketplace',0,'Changed','all');
+ IF jsonb_array_length(r->'rows')<>0 THEN RAISE EXCEPTION 'unverified price became searchable';END IF;
+ r:=public.v4_ops_customer_mini_app_discover('888888','marketplace',0,'Verified','gift');
+ IF jsonb_array_length(r->'rows')<>0 THEN RAISE EXCEPTION 'wrong category';END IF;
+ r:=public.v4_ops_customer_mini_app_discover('888888','marketplace',0,'SearchPick','number');
+ IF jsonb_array_length(r->'rows')<>20 OR r->>'more'<>'true' THEN RAISE EXCEPTION 'search first page';END IF;
+ r:=public.v4_ops_customer_mini_app_discover('888888','marketplace',20,'SearchPick','number');
+ IF jsonb_array_length(r->'rows')<>3 OR r->>'more'<>'false' THEN RAISE EXCEPTION 'search second page';END IF;
+ r:=public.v4_ops_customer_mini_app_discover('888888','marketplace',0,'%_','all');
+ IF jsonb_array_length(r->'rows')<>0 THEN RAISE EXCEPTION 'wildcards were not literal';END IF;
+ r:=public.v4_ops_customer_mini_app_discover('888888','auctions',0,'Gift','gift');
+ IF jsonb_array_length(r->'rows')<>1 OR r->'rows'->0->>'name'<>'Gift' THEN RAISE EXCEPTION 'public auction discovery';END IF;
+ r:=public.v4_ops_customer_mini_app_discover('888888','auctions',0,'Held','all');
+ IF jsonb_array_length(r->'rows')<>0 THEN RAISE EXCEPTION 'held auction exposed';END IF;
+ r:=public.v4_ops_customer_mini_app_discover('888888','auctions',0,'Testnet','all');
+ IF jsonb_array_length(r->'rows')<>0 THEN RAISE EXCEPTION 'testnet auction exposed';END IF;
+ BEGIN
+  PERFORM public.v4_ops_customer_mini_app_discover('888888','assets',0,'mine','all');
+  RAISE EXCEPTION 'private filter accepted';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'INVALID_MINI_APP_REQUEST' THEN RAISE;END IF;
+ END;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_release SET pages=ARRAY['marketplace'];
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_discover('888888','auctions',0,'Gift','all')<>jsonb_build_object('denied',true) THEN RAISE EXCEPTION 'discovery page gate';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_limits SET requests=30,window_at=date_trunc('minute',clock_timestamp()) WHERE telegram_id='888888';
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_discover('888888','marketplace',0,'Verified','all')<>jsonb_build_object('limited',true) THEN RAISE EXCEPTION 'discovery bypassed shared quota';END IF;
+END $test$;
+RESET ROLE;
 ROLLBACK;

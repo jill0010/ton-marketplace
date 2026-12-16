@@ -267,8 +267,9 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-menu-support.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-menu-support.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app.sql
-          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app-release.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app-discovery.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app-release.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-business-sources.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-business-sources.test.sql

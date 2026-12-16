@@ -4,7 +4,12 @@ import {pages,isPage,isLocale,tr,label,hints,errorKeys,type Page,type Locale} fr
 import "./style.css"
 
 type Row={id:string;name:string;status:string;category?:string;amount?:string;side?:string;updated?:string;ends?:string}
-type Data={page:Page;pages:Page[];language:Locale;expiresAt:number;rows:Row[];more:boolean}
+type Data={page:Page;pages:Page[];language:Locale;expiresAt:number;rows:Row[];more:boolean;discovery?:true}
+const filterCategories=["all","username","number","gift"] as const
+type FilterCategory=typeof filterCategories[number]
+type Filters={query:string;category:FilterCategory}
+const emptyFilters=():Filters=>({query:"",category:"all"})
+const canDiscover=(page:Page)=>page==="marketplace"||page==="auctions"
 type TelegramApp={initData:string;ready:()=>void;expand?:()=>void;close:()=>void;BackButton?:{show:()=>void;hide:()=>void;onClick:(f:()=>void)=>void;offClick:(f:()=>void)=>void}}
 const telegram=()=> (window as Window & {Telegram?:{WebApp?:TelegramApp}}).Telegram?.WebApp
 const initialPage=()=>{const value=new URLSearchParams(window.location.search).get("page");return isPage(value)?value:"marketplace"}
@@ -40,6 +45,9 @@ function MiniApp(){
  const {app,boot,init}=useMiniApp()
  const [page,setPage]=useState<Page>(initialPage)
  const [offset,setOffset]=useState(0)
+ const [filters,setFilters]=useState<Filters>(emptyFilters)
+ const [draft,setDraft]=useState<Filters>(emptyFilters)
+ const [discovery,setDiscovery]=useState(false)
  const [lang,setLang]=useState<Locale>("en")
  const [allowed,setAllowed]=useState<Page[]>([])
  const [data,setData]=useState<Data|null>(null)
@@ -53,7 +61,7 @@ function MiniApp(){
  const expiry=useRef(0)
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
  useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr"},[lang])
- const selectPage=(next:Page)=>{drawer.current?.close();if(page===next&&offset===0&&!detail)return;if(page===next&&offset===0){setDetail(null);return}setDetail(null);setData(null);setError("");setPage(next);setOffset(0);history.replaceState(null,"",location.pathname+"?page="+next);window.scrollTo({top:0,behavior:"auto"})}
+ const selectPage=(next:Page)=>{drawer.current?.close();if(page===next&&offset===0&&!detail)return;if(page===next&&offset===0){setDetail(null);return}setDetail(null);setData(null);setError("");if(next!==page){setFilters(emptyFilters());setDraft(emptyFilters());setDiscovery(false)}setPage(next);setOffset(0);history.replaceState(null,"",location.pathname+"?page="+next);window.scrollTo({top:0,behavior:"auto"})}
  useEffect(()=>{
   if(boot||!app)return
   if(!key||location.origin!=="https://freegment.com"){setError("unavailable");return}
@@ -63,16 +71,17 @@ function MiniApp(){
   const timeout=window.setTimeout(()=>controller.abort(),12000)
   void (async()=>{
    try{
-    const res=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json",apikey:key},body:JSON.stringify({initData:init.current,page,offset}),signal:controller.signal,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"})
+    const res=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json",apikey:key},body:JSON.stringify({initData:init.current,page,offset,...(canDiscover(page)&&(filters.query||filters.category!=="all")?{filters}:{})}),signal:controller.signal,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"})
     const payload=await res.json()
     if(!live)return
     if(!res.ok){if(Array.isArray(payload.pages))setAllowed(payload.pages.filter(isPage));setError(typeof payload.error==="string"&&Object.hasOwn(errorKeys,payload.error)?payload.error:"unavailable");return}
     if(payload.page!==page||!Array.isArray(payload.pages)||!Array.isArray(payload.rows)||!isLocale(payload.language)||!Number.isSafeInteger(payload.expiresAt)||payload.expiresAt*1000<=Date.now()||typeof payload.more!=="boolean"){setError("identity");return}
-    expiry.current=payload.expiresAt;setLang(payload.language);setAllowed(payload.pages.filter(isPage));setData(payload as Data)
+    if(canDiscover(page)&&(filters.query||filters.category!=="all")&&payload.discovery!==true){setError("unavailable");return}
+    setDiscovery(canDiscover(page)&&payload.discovery===true);expiry.current=payload.expiresAt;setLang(payload.language);setAllowed(payload.pages.filter(isPage));setData(payload as Data)
    }catch{if(live)setError("unavailable")}finally{clearTimeout(timeout);if(live)setBusy(false)}
   })()
   return()=>{live=false;controller.abort();clearTimeout(timeout)}
- },[app,boot,init,page,offset,retry])
+ },[app,boot,init,page,offset,retry,filters])
  // Hide every private row at expiry even when there is no further network request.
  useEffect(()=>{
   if(!data)return
@@ -92,6 +101,8 @@ function MiniApp(){
  const loading=boot||busy||!!app&&!data&&!actualError
  const move=(to:number)=>{setData(null);setDetail(null);setOffset(to);window.scrollTo({top:0,behavior:"auto"})}
  const refresh=()=>{setDetail(null);setData(null);setError("");setRetry(x=>x+1)}
+ const applyFilters=(next:Filters)=>{if(busy||!discovery||!canDiscover(page))return;const normalized={query:next.query.trim(),category:next.category};if(normalized.query===filters.query&&normalized.category===filters.category&&offset===0)return;setData(null);setDetail(null);setError("");setFilters(normalized);setOffset(0)}
+ const clearFilters=()=>{const empty=emptyFilters();setDraft(empty);applyFilters(empty)}
  const openMenu=()=>{if(drawer.current&&!drawer.current.open){drawer.current.showModal();setMenuOpen(true)}}
  useEffect(()=>{activeTab.current?.scrollIntoView({block:"nearest",inline:"nearest",behavior:"auto"})},[page,lang,allowed])
  const amountKey=page==="orders"?"orderAmount":"amount"
@@ -114,10 +125,15 @@ function MiniApp(){
    {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button></div>:<>
     <div className="mini-heading"><h1>{t(page)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
     <p className="mini-hint">{t(hints[page])}</p>
+    {discovery&&canDiscover(page)&&actualError!=="identity"&&actualError!=="disabled"&&actualError!=="page_disabled"&&<form className="mini-discovery" onSubmit={e=>{e.preventDefault();applyFilters(draft)}}>
+     <div className="mini-search-line"><input type="search" value={draft.query} maxLength={100} aria-label={t("searchName")} placeholder={t("searchName")} onChange={e=>setDraft(x=>({...x,query:e.target.value}))} autoComplete="off"/><button className="mini-primary" type="submit" disabled={busy}>{t("search")}</button></div>
+     <div className="mini-filter-line"><select aria-label={t("assetType")} value={draft.category} onChange={e=>{const category=filterCategories.find(c=>c===e.target.value);if(category)setDraft(x=>({...x,category}))}}>{filterCategories.map(c=><option key={c} value={c}>{t(c==="all"?"allTypes":c)}</option>)}</select>{(draft.query||draft.category!=="all"||filters.query||filters.category!=="all")&&<button type="button" className="mini-plain" disabled={busy} onClick={clearFilters}>{t("clearFilters")}</button>}</div>
+     {(filters.query||filters.category!=="all")&&<p className="mini-search-scope">{t("searchScope")}</p>}
+    </form>}
    </>}
    {loading&&!actualError&&<p role="status" className="mini-state">{t("loading")}</p>}
    {actualError&&<div role="alert" className="mini-state"><p>{t(errorKeys[actualError]??"unavailable")}</p>{["rate","unavailable","page_disabled"].includes(actualError)&&app&&<button className="mini-primary" onClick={refresh}>{t("refresh")}</button>}</div>}
-   {data&&!detail&&!data.rows.length&&<p className="mini-state">{t("empty")}</p>}
+   {data&&!detail&&!data.rows.length&&<p className="mini-state">{t(filters.query||filters.category!=="all"?"noMatches":"empty")}</p>}
    {data&&!detail&&data.rows.length>0&&<div className="mini-list">
     <div className="mini-list-head"><span>{t("assetColumn")}</span><span>{t(amountKey)}</span><span aria-hidden="true"/></div>
     {data.rows.map(row=><button type="button" key={row.id} className="mini-row" onClick={()=>{setDetail(row);window.scrollTo({top:0,behavior:"auto"})}}>

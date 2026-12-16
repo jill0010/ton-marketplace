@@ -60,7 +60,14 @@
     "orderAmount": 50,
     "closeApp": 51,
     "marketGroup": 52,
-    "accountGroup": 53
+    "accountGroup": 53,
+    "searchName": 54,
+    "search": 55,
+    "assetType": 56,
+    "allTypes": 57,
+    "clearFilters": 58,
+    "searchScope": 59,
+    "noMatches": 60
   },
   "dictionary": {
     "en": [
@@ -117,7 +124,14 @@
       "Amount",
       "Close Mini App",
       "Market",
-      "Account"
+      "Account",
+      "Search asset name",
+      "Search",
+      "Asset type",
+      "All types",
+      "Clear",
+      "Checks up to 200 matching candidates per search; not the full catalog.",
+      "No verified matches."
     ],
     "zh": [
       "商城",
@@ -173,7 +187,14 @@
       "金额",
       "关闭小程序",
       "市场",
-      "账户"
+      "账户",
+      "搜索资产名称",
+      "搜索",
+      "资产类型",
+      "全部类型",
+      "清除筛选",
+      "每次搜索最多核验 200 个匹配候选，不代表全站完整目录。",
+      "没有符合条件的已核验记录。"
     ],
     "zh-TW": [
       "商城",
@@ -229,7 +250,14 @@
       "金額",
       "關閉小程式",
       "市場",
-      "帳戶"
+      "帳戶",
+      "搜尋資產名稱",
+      "搜尋",
+      "資產類型",
+      "所有類型",
+      "清除篩選",
+      "每次搜尋最多驗證 200 個相符候選，不代表全站完整目錄。",
+      "沒有符合條件的已驗證紀錄。"
     ],
     "ru": [
       "Маркетплейс",
@@ -285,7 +313,14 @@
       "Сумма",
       "Закрыть мини-приложение",
       "Рынок",
-      "Аккаунт"
+      "Аккаунт",
+      "Поиск по названию актива",
+      "Найти",
+      "Тип актива",
+      "Все типы",
+      "Сбросить",
+      "До 200 подходящих кандидатов на запрос; не полный каталог.",
+      "Нет проверенных совпадений."
     ],
     "es": [
       "Mercado",
@@ -341,7 +376,14 @@
       "Importe",
       "Cerrar miniaplicación",
       "Mercado",
-      "Cuenta"
+      "Cuenta",
+      "Buscar nombre del activo",
+      "Buscar",
+      "Tipo de activo",
+      "Todos los tipos",
+      "Limpiar",
+      "Se verifican hasta 200 candidatos por búsqueda; no es el catálogo completo.",
+      "No hay coincidencias verificadas."
     ],
     "ja": [
       "マーケット",
@@ -397,7 +439,14 @@
       "金額",
       "ミニアプリを閉じる",
       "マーケット",
-      "アカウント"
+      "アカウント",
+      "資産名を検索",
+      "検索",
+      "資産の種類",
+      "すべての種類",
+      "クリア",
+      "検索ごとに一致する候補を最大200件確認します。全カタログではありません。",
+      "確認済みの一致項目がありません。"
     ],
     "fr": [
       "Marché",
@@ -453,7 +502,14 @@
       "Montant",
       "Fermer la mini-app",
       "Marché",
-      "Compte"
+      "Compte",
+      "Rechercher un nom d’actif",
+      "Rechercher",
+      "Type d’actif",
+      "Tous les types",
+      "Effacer",
+      "Jusqu’à 200 candidats correspondants vérifiés par recherche ; catalogue non exhaustif.",
+      "Aucun résultat vérifié."
     ],
     "ar": [
       "السوق",
@@ -509,7 +565,14 @@
       "المبلغ",
       "إغلاق التطبيق المصغر",
       "السوق",
-      "الحساب"
+      "الحساب",
+      "ابحث باسم الأصل",
+      "بحث",
+      "نوع الأصل",
+      "كل الأنواع",
+      "مسح التصفية",
+      "يتم التحقق من 200 نتيجة مطابقة كحد أقصى لكل بحث؛ وليس من كامل الكتالوج.",
+      "لا توجد نتائج مطابقة تم التحقق منها."
     ]
   }
 }

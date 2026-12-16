@@ -1,6 +1,8 @@
 import {customerBotId,miniAppOrigin,miniAppPages,verifyMiniApp} from "./verify.mjs";
 const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Vary":"Origin","Access-Control-Allow-Origin":miniAppOrigin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"content-type, apikey","Access-Control-Max-Age":"300"};
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers});
+const discoveryPages=new Set(["marketplace","auctions"]);
+const categories=new Set(["all","username","number","gift"]);
 const languages=new Set(["en","zh","zh-TW","ru","es","ja","fr","ar"]);
 async function boundedJson(request){
  const size=Number(request.headers.get("content-length")??"0");if(!Number.isFinite(size)||size>16384||!request.body)throw Error("size");
@@ -15,7 +17,10 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(request.method!=="POST")return json({error:"method"},405);
  if(new URL(request.url).search||!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")??""))return json({error:"request"},400);
  let body;try{body=await boundedJson(request)}catch{return json({error:"request"},400)}
- if(!body||Array.isArray(body)||typeof body!=="object"||Object.keys(body).length!==3||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
+ if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&Object.hasOwn(body,"filters")))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
+ const filters=body.filters;
+ const filtered=Object.hasOwn(body,"filters");
+ if(filtered&&(!discoveryPages.has(body.page)||!filters||Array.isArray(filters)||typeof filters!=="object"||Object.keys(filters).length!==2||!Object.hasOwn(filters,"query")||!Object.hasOwn(filters,"category")||typeof filters.query!=="string"||Array.from(filters.query).length>100||filters.query!==filters.query.trim()||/[\u0000-\u001f\u007f-\u009f]/u.test(filters.query)||!categories.has(filters.category)))return json({error:"request"},400);
  const identity=await verifyMiniApp(body.initData,customerBotId,env.V4_OPS_CUSTOMER_BOT_TOKEN,now());
  if(!identity)return json({error:"identity"},401);
  const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
@@ -23,12 +28,14 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  try{
   // Verify identity before any DB work. Release mode/allowlist is enforced within
   // this same RPC; obsolete Edge env flags cannot accidentally open the trial.
-  const r=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_release",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_offset:body.offset}),signal:AbortSignal.timeout(10000)});
+  const rpc=filtered?"v4_ops_customer_mini_app_discover":"v4_ops_customer_mini_app_release";
+  const r=await fetcher(url+"/rest/v1/rpc/"+rpc,{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_offset:body.offset,...(filtered?{p_query:filters.query,p_category:filters.category}:{})}),signal:AbortSignal.timeout(10000)});
   if(!r.ok)return json({error:"unavailable"},503);
   const data=await r.json();if(data?.disabled===true)return json({error:"disabled"},503);if(data?.denied===true)return json({error:"page_disabled"},403);if(data?.limited===true)return json({error:"rate"},429);
   if(data?.ready!==true||!Array.isArray(data.rows)||data.rows.length>20||typeof data.more!=="boolean")return json({error:"unavailable"},503);
   const pages=data.pages;
   if(!Array.isArray(pages)||pages.length<1||pages.length>miniAppPages.length||new Set(pages).size!==pages.length||!pages.every(p=>miniAppPages.includes(p))||!pages.includes(body.page))return json({error:"unavailable"},503);
+  if(filtered&&data.discovery!==true)return json({error:"unavailable"},503);
   if(identity.expiresAt<=now())return json({error:"identity"},401);
   // Project only documented fields again: a later DB change cannot leak an entire row.
   const rows=data.rows.map(row=>{
@@ -37,6 +44,6 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
    for(const field of ["category","amount","side","updated","ends"])if(typeof row[field]==="string")v[field]=row[field];
    return v;
   });
-  return json({page:body.page,pages,language:languages.has(data.language)?data.language:"en",expiresAt:identity.expiresAt,rows,more:data.more&&body.offset<180});
+  return json({page:body.page,pages,language:languages.has(data.language)?data.language:"en",expiresAt:identity.expiresAt,rows,more:data.more&&body.offset<180,...(discoveryPages.has(body.page)&&data.discovery===true?{discovery:true}:{})});
  }catch{return json({error:"unavailable"},503)}
 }

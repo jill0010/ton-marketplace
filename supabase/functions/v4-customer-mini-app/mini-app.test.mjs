@@ -96,3 +96,44 @@ test("page allowlists and five navigation destinations agree across Edge, fronte
   for(const page of pages)assert.ok(dictionary[locale][keys[page]]);
  }
 });
+test("discovery only accepts an explicit public page, bounded literal query and enumerated category",async()=>{
+ const malformed=[
+  {...body("assets"),filters:{query:"private",category:"all"}},
+  {...body("orders"),filters:{query:"",category:"all"}},
+  {...body("marketplace"),filters:{query:"visible",category:"all",owner:"42"}},
+  {...body("marketplace"),filters:{query:"visible",category:"channel"}},
+  {...body("marketplace"),filters:{query:"a".repeat(101),category:"all"}},
+  {...body("marketplace"),filters:{query:" x ",category:"all"}},
+  {...body("marketplace"),filters:{query:"foo\nbar",category:"all"}},
+  {...body("marketplace"),filters:{query:"x",category:"all"},telegram_id:"42"},
+  {...body("auctions"),filters:null},
+  {...body("auctions"),filters:{query:"x",category:"gift"},initData:"forged"}
+ ];
+ for(const b of malformed){let calls=0;const r=await handleMiniApp(req(b),approved,()=>{calls++;return noNetwork()},()=>now);assert.equal(r.status,b.initData==="forged"?401:400);assert.equal(calls,0)}
+});
+test("verified discovery delegates shared policy and exact filters; keeps old clients compatible",async()=>{
+ for(const page of ["marketplace","auctions"]){
+  const r=await handleMiniApp(req({...body(page,20),filters:{query:"%_@名",category:"number"}}),approved,async(url,options)=>{
+   assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_discover"));
+   assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:page,p_offset:20,p_query:"%_@名",p_category:"number"});
+   return Response.json({ready:true,pages,language:"zh",more:false,discovery:true,rows:[{id:"fixture",name:"%_@名",status:"listed",category:"phone_number",private_wallet:"hidden"}]});
+  },()=>now);
+  assert.equal(r.status,200);const result=await r.json();assert.equal(result.discovery,true);assert.equal(result.rows[0].category,"phone_number");assert.equal(Object.hasOwn(result.rows[0],"private_wallet"),false);
+ }
+ const old=await handleMiniApp(req(body("marketplace")),approved,async(url,options)=>{
+  assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_release"));assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:"marketplace",p_offset:0});
+  return Response.json({ready:true,pages,language:"en",more:false,rows:[]});
+ },()=>now);
+ assert.equal(old.status,200);assert.equal(Object.hasOwn(await old.json(),"discovery"),false);
+ const newDb=await handleMiniApp(req(body("marketplace")),approved,async()=>Response.json({ready:true,pages,rows:[],more:false,discovery:true}),()=>now);
+ assert.equal((await newDb.json()).discovery,true);
+ const privatePage=await handleMiniApp(req(body("assets")),approved,async()=>Response.json({ready:true,pages,rows:[],more:false,discovery:true}),()=>now);
+ assert.equal(Object.hasOwn(await privatePage.json(),"discovery"),false);
+});
+test("discovery fails closed on unavailable capability, denial, quota and expired identity",async()=>{
+ const b={...body("marketplace"),filters:{query:"x",category:"all"}};
+ for(const [data,status] of [[{disabled:true},503],[{denied:true},403],[{limited:true},429],[{ready:true,pages,rows:[],more:false},503]]){
+  const r=await handleMiniApp(req(b),approved,async()=>Response.json(data),()=>now);assert.equal(r.status,status);
+ }
+ let clock=now;const expired=await handleMiniApp(req(b),approved,async()=>{clock=now+900;return Response.json({ready:true,pages,rows:[],more:false,discovery:true})},()=>clock);assert.equal(expired.status,401);
+});
