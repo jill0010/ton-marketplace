@@ -35,3 +35,9 @@ Deno.test("verified refund notice is bilingual, informational and not a payment 
  eq(message.includes("No payment action is authorized"),true);
  let rejected=false;try{customerNoticeText("refund_completed","invalid")}catch{rejected=true}eq(rejected,true);
 });
+
+Deno.test("group delivery requires matching public chat and exact owners; ambiguous observations never prove payout",async()=>{
+ const run=(s:string,r:string,bot="administrator",name:unknown="group",aliasId=-100123,wrong=false)=>observeDelivery(-100123,"group",11,22,33,async(m,b)=>m==="getChat"?{id:b.chat_id==="@group"?aliasId:-100123,type:"supergroup",username:name}:b.user_id===33?member(33,bot):b.user_id===11?member(11,s):member(wrong?99:22,r),"supergroup");
+ eq(await run("member","creator"),"recipient_owner");eq(await run("creator","member"),"seller_owner");eq(await run("member","member"),"other_owner");eq(await run("creator","creator"),"unknown");eq(await run("creator","member","left"),"unknown");eq(await run("member","creator","administrator",null),"unknown");eq(await run("member","creator","administrator","group",-100124),"unknown");eq(await run("member","creator","administrator","group",-100123,true),"unknown");
+ eq(await observeDelivery(-100123,"group",11,22,33,async()=>({id:-100123,type:"channel",username:"group"}),"supergroup"),"unknown");
+});

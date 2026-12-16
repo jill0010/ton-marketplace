@@ -8128,5 +8128,35 @@
     "ja": "保存済み公開資産",
     "fr": "Actifs publics enregistrés",
     "es": "Activos públicos guardados"
+  },
+  "Public group": {
+    "en": "Public group",
+    "zh": "公开群组",
+    "zh-TW": "公開群組",
+    "ru": "Публичная группа",
+    "ar": "مجموعة عامة",
+    "ja": "公開グループ",
+    "fr": "Groupe public",
+    "es": "Grupo público"
+  },
+  "Public asset usernames": {
+    "en": "Public asset usernames",
+    "zh": "公开资产用户名",
+    "zh-TW": "公開資產用戶名",
+    "ru": "Имена пользователей публичных активов",
+    "ar": "أسماء المستخدم للأصول العامة",
+    "ja": "公開資産のユーザー名",
+    "fr": "Noms d’utilisateur des actifs publics",
+    "es": "Nombres de usuario de activos públicos"
+  },
+  "Public Telegram channels and groups. Pilot listings do not accept payments or transfer ownership.": {
+    "en": "Public Telegram channels and groups. Pilot listings do not accept payments or transfer ownership.",
+    "zh": "支持 Telegram 公开频道及群组。受控上架不收款、不转移所有权。",
+    "zh-TW": "支援 Telegram 公開頻道及群組。受控上架不收款、不轉移所有權。",
+    "ru": "Публичные каналы и группы Telegram. Тестовые объявления не принимают платежи и не передают право собственности.",
+    "ar": "قنوات ومجموعات Telegram العامة. لا تقبل الإدراجات التجريبية المدفوعات ولا تنقل الملكية.",
+    "ja": "Telegram の公開チャンネルとグループ。試験出品では支払いや所有権移転を行いません。",
+    "fr": "Chaînes et groupes publics Telegram. Les annonces pilotes n’acceptent aucun paiement ni transfert de propriété.",
+    "es": "Canales y grupos públicos de Telegram. Los anuncios piloto no aceptan pagos ni transfieren la propiedad."
   }
 }

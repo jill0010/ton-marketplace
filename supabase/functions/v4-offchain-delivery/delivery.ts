@@ -1,14 +1,16 @@
-import {safeTelegramId} from "../v4-telegram-login/offchain-channel.ts";
+import {safeTelegramId,isPublicChatType,memberMatches} from "../v4-telegram-login/offchain-channel.ts";
 type Result=Record<string,unknown>;
 type Read=(method:"getChat"|"getChatMember",body:Record<string,unknown>)=>Promise<Result|null>;
-export async function observeDelivery(chatId:number,username:string,seller:number,recipient:number,bot:number,read:Read){
- if(!Number.isSafeInteger(chatId)||chatId>=0||seller<=0||recipient<=0||seller===recipient)return "unknown";
+export async function observeDelivery(chatId:number,username:string,seller:number,recipient:number,bot:number,read:Read,expectedType:unknown="channel"){
+ if(!isPublicChatType(expectedType)||!Number.isSafeInteger(chatId)||chatId>=0||![seller,recipient,bot].every(x=>Number.isSafeInteger(x)&&x>0)||seller===recipient||bot===seller||bot===recipient)return "unknown";
  const chat=await read("getChat",{chat_id:chatId});
- if(!chat||safeTelegramId(chat.id)!==chatId||chat.type!=="channel"||typeof chat.username!=="string"||chat.username.toLowerCase()!==username)return "unknown";
+ if(!chat||safeTelegramId(chat.id)!==chatId||chat.type!==expectedType||typeof chat.username!=="string"||chat.username.toLowerCase()!==username)return "unknown";
+ const named=await read("getChat",{chat_id:"@"+username});
+ if(!named||safeTelegramId(named.id)!==chatId||named.type!==expectedType||typeof named.username!=="string"||named.username.toLowerCase()!==username)return "unknown";
  const admin=await read("getChatMember",{chat_id:chatId,user_id:bot});
- if(admin?.status!=="administrator"||safeTelegramId((admin.user as Result|undefined)?.id)!==bot)return "unknown";
+ if(admin?.status!=="administrator"||!memberMatches(admin,bot))return "unknown";
  const [a,b]=await Promise.all([read("getChatMember",{chat_id:chatId,user_id:seller}),read("getChatMember",{chat_id:chatId,user_id:recipient})]);
- if(!a||!b||safeTelegramId((a.user as Result|undefined)?.id)!==seller||safeTelegramId((b.user as Result|undefined)?.id)!==recipient)return "unknown";
+ if(!a||!b||!memberMatches(a,seller)||!memberMatches(b,recipient))return "unknown";
  if(a.status==="creator"&&b.status==="creator")return "unknown";
  if(b.status==="creator")return "recipient_owner";
  if(a.status==="creator")return "seller_owner";

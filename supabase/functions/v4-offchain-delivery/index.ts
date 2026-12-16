@@ -24,7 +24,7 @@ Deno.serve(async req=>{
   let applied=0;
   for(const row of due.data.filter(r=>r.order_id===scope)){
    const chat=safeTelegramId(row.chat_id),seller=safeTelegramId(row.seller_telegram_id),recipient=safeTelegramId(row.recipient_telegram_id);
-   const result=chat===null||seller===null||recipient===null?"unknown":await observeDelivery(chat,row.username,seller,recipient,botId,(m,b)=>telegramRead(botToken,m,b));
+   const result=chat===null||seller===null||recipient===null?"unknown":await observeDelivery(chat,row.username,seller,recipient,botId,(m,b)=>telegramRead(botToken,m,b),row.chat_type);
    const r=await db.rpc("v4_offchain_delivery_observe",{p_order:row.order_id,p_revision:row.revision,p_result:result});
    if(r.error)throw Error("Observation failed");
    if(r.data===true)applied++;

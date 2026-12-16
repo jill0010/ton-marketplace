@@ -8,11 +8,17 @@ Deno.test("batch normalization and rejection",()=>{
  equal(safeTelegramId("9007199254740993"),null);
 });
 Deno.test("verify only a public channel and actual creator with bot admin",async()=>{
- const run=(type:string,bot:string,owner:string,username="alpha")=>checkChannel("alpha",11,22,async(method,args)=>method==="getChat"?{id:-100123,type,username,title:"Alpha"}:{status:args.user_id===22?bot:owner});
+ const run=(type:string,bot:string,owner:string,username="alpha")=>checkChannel("alpha",11,22,async(method,args)=>method==="getChat"?{id:-100123,type,username,title:"Alpha"}:{user:{id:args.user_id},status:args.user_id===22?bot:owner});
  equal((await run("channel","administrator","creator")).status,"verified");
  equal((await run("channel","administrator","administrator")).status,"not_owner");
  equal((await run("channel","member","creator")).status,"bot_required");
  equal((await run("supergroup","administrator","creator")).status,"unavailable");
  equal((await run("channel","administrator","creator","renamed")).status,"unavailable");
  equal((await checkChannel("alpha",11,22,async()=>null)).status,"unavailable");
+});
+
+Deno.test("group verification is opt-in and uses authoritative numeric owner",async()=>{
+ const read=async(method:string,args:Record<string,unknown>)=>method==="getChat"?{id:-100123,type:"supergroup",username:"alpha",title:"Forum",is_forum:true}:{user:{id:args.user_id},status:args.user_id===22?"administrator":"creator"};
+ equal((await checkChannel("alpha",11,22,read)).status,"unavailable");equal((await checkChannel("alpha",11,22,read,true)).chat_type,"supergroup");
+ equal((await checkChannel("alpha",11,22,async(m,b)=>m==="getChat"?await read(m,b):{user:{id:999},status:"creator"},true)).status,"unavailable");
 });

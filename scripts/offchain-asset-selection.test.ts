@@ -12,3 +12,5 @@ Deno.test("filter and exact decimal conversion",()=>{
  equal(nanoPriceInput("1"),"0.000000001");equal(nanoPriceInput("999999999999999999"),"999999999.999999999");equal(nanoPriceInput(null),"")
  equal(["0","0.000","1e3","-1","1.0000000001","1","0.000000001"].map(validBatchPrice),[false,false,false,false,false,true,true])
 })
+
+Deno.test("groups participate in the same bounded selection only when enabled",()=>{const group={chat_id:"-2000",username:"groupfixture",title:"Group",state:"draft",price_nano:null,chat_type:"supergroup"};equal(selectChannelBatch([group],[],[group.chat_id]),[]);equal(selectChannelBatch([group],[],[group.chat_id],true),[group.chat_id]);equal(prepareChannelBatch([group],[group.chat_id],true),{input:"@groupfixture",prices:{groupfixture:""}});equal(selectChannelBatch([{...group,state:"suspended"}],[],[group.chat_id],true),[]);});

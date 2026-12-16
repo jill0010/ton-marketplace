@@ -108,13 +108,13 @@ Deno.serve(async req=>{
     if(rate.error||rate.data!==true)return fail(429,"OFFCHAIN_RETRY_LATER");
     const p=await db.from("v4_offchain_testnet_pilot").select("chat_id,seller_id,recipient_id,recipient_username").eq("chat_id",body.chat_id).eq("buyer_id",String(id)).maybeSingle();
     if(p.error||!p.data||p.data.recipient_username!==body.recipient||!allowed.includes(p.data.seller_id)||!allowed.includes(p.data.recipient_id))return fail(403,"OFFCHAIN_PILOT_ONLY");
-    const c=await db.from("v4_offchain_channels").select("chat_id,username,seller_telegram_id,revision,state").eq("chat_id",body.chat_id).maybeSingle();
+    const c=await db.from("v4_offchain_channels").select("chat_id,username,seller_telegram_id,revision,state,chat_type").eq("chat_id",body.chat_id).maybeSingle();
     if(c.error||!c.data||!["draft","delisted"].includes(c.data.state)||c.data.seller_telegram_id!==p.data.seller_id)return fail(409,"OFFCHAIN_LISTING_CHANGED");
     const seller=safeTelegramId(c.data.seller_telegram_id),chat=safeTelegramId(c.data.chat_id),botToken=Deno.env.get("V4_TELEGRAM_BOT_TOKEN")??"";
     if(seller===null||seller<0||chat===null||chat>=0||!/^\d+:[A-Za-z0-9_-]+$/.test(botToken)||botToken.split(":")[0]!==clientId)return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
     const bot=await telegramRead(botToken,"getMe",{}),botId=safeTelegramId(bot?.id);
     if(botId===null||String(botId)!==clientId||bot?.is_bot!==true)return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
-    if(await observeChannel(chat,c.data.username,seller,botId,(method,params)=>telegramRead(botToken,method,params))!=="verified")return fail(409,"OFFCHAIN_LISTING_CHANGED");
+    if(await observeChannel(chat,c.data.username,seller,botId,(method,params)=>telegramRead(botToken,method,params),c.data.chat_type)!=="verified")return fail(409,"OFFCHAIN_LISTING_CHANGED");
     const r=await db.rpc("v4_offchain_lock_testnet_pilot",{...binding,p_chat:c.data.chat_id,p_revision:c.data.revision,p_recipient:body.recipient});
     if(r.error||!r.data)return fail(409,"OFFCHAIN_PILOT_ORDER_REJECTED");
     return reply(200,{success:true,available:true,order_id:r.data,payment_enabled:false});
@@ -149,14 +149,14 @@ Deno.serve(async req=>{
      if(!/^[a-z0-9_]{1,32}$/.test(recipient)||typeof body.chat_id!=="string"||!/^-[1-9][0-9]{0,19}$/.test(body.chat_id)||typeof body.request_id!=="string"||!uuid.test(body.request_id)||typeof body.price_nano!=="string"||! /^[1-9][0-9]{0,17}$/.test(body.price_nano)||typeof body.wallet!=="string"||!/^0:[0-9a-f]{64}$/.test(body.wallet))return fail(400,"OFFCHAIN_INVALID_ORDER");
      const rate=await db.rpc("v4_offchain_claim_request",{p_id:String(id)});
      if(rate.error||rate.data!==true)return fail(429,"OFFCHAIN_RETRY_LATER");
-     const c=await db.from("v4_offchain_channels").select("chat_id,username,seller_telegram_id,revision,state").eq("chat_id",body.chat_id).eq("state","listed").maybeSingle();
+     const c=await db.from("v4_offchain_channels").select("chat_id,username,seller_telegram_id,revision,state,chat_type").eq("chat_id",body.chat_id).eq("state","listed").maybeSingle();
      if(c.error||!c.data)return fail(409,"OFFCHAIN_LISTING_CHANGED");
      const seller=safeTelegramId(c.data.seller_telegram_id),chat=safeTelegramId(c.data.chat_id);
      const botToken=Deno.env.get("V4_TELEGRAM_BOT_TOKEN")??"";
      if(seller===null||seller<0||chat===null||chat>=0||!/^\d+:[A-Za-z0-9_-]+$/.test(botToken)||botToken.split(":")[0]!==clientId)return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
      const bot=await telegramRead(botToken,"getMe",{}),botId=safeTelegramId(bot?.id);
      if(botId===null||String(botId)!==clientId||bot?.is_bot!==true)return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
-     const observed=await observeChannel(chat,c.data.username,seller,botId,(method,params)=>telegramRead(botToken,method,params));
+     const observed=await observeChannel(chat,c.data.username,seller,botId,(method,params)=>telegramRead(botToken,method,params),c.data.chat_type);
      if(observed!=="verified"){
       const changed=await db.rpc("v4_offchain_observe",{p_chat:c.data.chat_id,p_revision:c.data.revision,p_result:observed});
       if(changed.error)return fail(503,"OFFCHAIN_STORAGE_UNAVAILABLE");
@@ -175,7 +175,8 @@ Deno.serve(async req=>{
     if(r.error)return fail(503,"OFFCHAIN_STORAGE_UNAVAILABLE");
     const nativePolicy=walletAccountsEnabled?await db.rpc("v4_offchain_native_import_enabled"):null;
     if(nativePolicy?.error)console.warn("telegram-login OFFCHAIN_NATIVE_IMPORT_POLICY_UNAVAILABLE");
-    return reply(200,{success:true,available:true,assets:r.data,native_import_enabled:nativePolicy?.error==null&&nativePolicy?.data===true});
+    const groupPolicy=walletAccountsEnabled?await db.rpc("v4_offchain_group_trade_enabled"):null;
+    return reply(200,{success:true,available:true,assets:r.data,native_import_enabled:nativePolicy?.error==null&&nativePolicy?.data===true,group_trade_enabled:groupPolicy?.error==null&&groupPolicy?.data===true});
    }
    if(body.action==="delist-offchain-channel"){
     if(typeof body.chat_id!=="string"||!/^-[1-9][0-9]{0,19}$/.test(body.chat_id))return fail(400,"OFFCHAIN_INVALID_CHANNELS");
@@ -203,9 +204,11 @@ Deno.serve(async req=>{
    const bot=await telegramRead(botToken,"getMe",{});
    const botId=safeTelegramId(bot?.id);
    if(botId===null||botId<0||String(botId)!==clientId||bot?.is_bot!==true||typeof bot.username!=="string"||!/^[A-Za-z0-9_]{1,32}$/.test(bot.username))return fail(503,"OFFCHAIN_BOT_NOT_CONFIGURED");
+   const groupPolicy=walletAccountsEnabled?await db.rpc("v4_offchain_group_trade_enabled"):null;
+   const allowGroups=groupPolicy?.error==null&&groupPolicy?.data===true;
    const results=[];
    for(let i=0;i<names.length;i+=2){
-    results.push(...await Promise.all(names.slice(i,i+2).map(name=>checkChannel(name,id,botId,(method,params)=>telegramRead(botToken,method,params)))));
+    results.push(...await Promise.all(names.slice(i,i+2).map(name=>checkChannel(name,id,botId,(method,params)=>telegramRead(botToken,method,params),allowGroups))));
    }
    const current=await db.from("v4_telegram_identities").select("telegram_id").eq("session_id",session).eq("actor",actor).eq("telegram_id",identity.data.telegram_id).eq("verified_at",identity.data.verified_at).gt("expires_at",new Date().toISOString()).maybeSingle();
    if(current.error||!current.data)return fail(409,"TELEGRAM_LOGIN_CHANGED");
@@ -221,7 +224,7 @@ Deno.serve(async req=>{
       if(policy)return fail(400,policy);
      }
     }
-    const rows=results.map(r=>({chat_id:r.chat_id,username:r.username,title:r.title??"",price_nano:listing?prices.get(r.username):null}));
+    const rows=results.map(r=>({chat_id:r.chat_id,chat_type:r.chat_type,username:r.username,title:r.title??"",price_nano:listing?prices.get(r.username):null}));
     const saved=await db.rpc(walletAccountsEnabled?"v4_offchain_save_linked":"v4_offchain_save",{...binding,p_rows:rows,p_wallet:listing||walletAccountsEnabled?body.wallet:null});
     if(saved.error){
      const code=saved.error.message;

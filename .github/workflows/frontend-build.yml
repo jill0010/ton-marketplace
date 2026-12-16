@@ -38,6 +38,9 @@ on:
       - "supabase/operations/v4-offchain-admin*.sql"
       - "supabase/operations/v4-offchain-wallet-accounts*.sql"
       - "supabase/operations/v4-offchain-native-import*.sql"
+      - "supabase/operations/v4-offchain-group-trade*.sql"
+      - "supabase/functions/v4-offchain-observer/**"
+      - "supabase/functions/v4-offchain-delivery/**"
       - "supabase/functions/v4-ads/**"
       - "supabase/functions/v4-ads-finality/**"
       - "contracts/marketplace/scripts/freegment-translation*.mjs"
@@ -403,9 +406,14 @@ jobs:
             docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
           done
 
-          for f in v4-offchain-wallet-accounts.fixture v4-offchain-wallet-accounts v4-offchain-wallet-accounts.test v4-offchain-native-import v4-offchain-native-import.test v4-offchain-native-import-policy v4-offchain-native-import-policy.test; do
+          for f in v4-offchain-wallet-accounts.fixture v4-offchain-wallet-accounts v4-offchain-wallet-accounts.test v4-offchain-native-import v4-offchain-native-import.test v4-offchain-native-import-policy v4-offchain-native-import-policy.test v4-offchain-group-trade v4-offchain-group-trade.test; do
             docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
           done
+
+      - name: Verify public chat ownership and safe delivery
+        run: |
+          deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/offchain-channel_test.ts supabase/functions/v4-telegram-login/offchain-listing_test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-offchain-observer/index.ts supabase/functions/v4-offchain-delivery/index.ts
 
       - name: Install locked dependencies
         run: npm ci

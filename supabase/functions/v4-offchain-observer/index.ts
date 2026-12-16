@@ -14,11 +14,11 @@ Deno.serve(async req=>{
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
   const bot=await telegramRead(botToken,"getMe",{}),botId=safeTelegramId(bot?.id);
   if(botId===null||String(botId)!==clientId||bot?.is_bot!==true)return reply(503,{success:false});
-  const due=await db.from("v4_offchain_channels").select("chat_id,seller_telegram_id,username,revision").eq("state","listed").lt("checked_at",new Date(Date.now()-60000).toISOString()).order("checked_at").limit(4);
+  const due=await db.from("v4_offchain_channels").select("chat_id,seller_telegram_id,username,revision,chat_type").eq("state","listed").lt("checked_at",new Date(Date.now()-60000).toISOString()).order("checked_at").limit(4);
   if(due.error)throw Error("Read failed");
   const observations=await Promise.all((due.data??[]).map(async c=>{
    const id=safeTelegramId(c.chat_id),seller=safeTelegramId(c.seller_telegram_id);
-   const result=id===null||id>=0||seller===null||seller<0?"unavailable":await observeChannel(id,c.username,seller,botId,(method,body)=>telegramRead(botToken,method,body));
+   const result=id===null||id>=0||seller===null||seller<0?"unavailable":await observeChannel(id,c.username,seller,botId,(method,body)=>telegramRead(botToken,method,body),c.chat_type);
    const finish=await db.rpc("v4_offchain_observe",{p_chat:c.chat_id,p_revision:c.revision,p_result:result});
    if(finish.error)throw Error("Observation failed");
    return {result,applied:finish.data===true};
