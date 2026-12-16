@@ -8158,5 +8158,255 @@
     "ja": "Telegram の公開チャンネルとグループ。試験出品では支払いや所有権移転を行いません。",
     "fr": "Chaînes et groupes publics Telegram. Les annonces pilotes n’acceptent aucun paiement ni transfert de propriété.",
     "es": "Canales y grupos públicos de Telegram. Los anuncios piloto no aceptan pagos ni transfieren la propiedad."
+  },
+  "Channel market unavailable. Please retry.": {
+    "en": "Channel market unavailable. Please retry.",
+    "zh": "频道市场暂不可用，请重试。",
+    "zh-TW": "頻道市場暫不可用，請重試。",
+    "ru": "Рынок каналов недоступен. Повторите попытку.",
+    "ar": "سوق القنوات غير متاح. حاول مجددًا.",
+    "ja": "チャンネル市場を利用できません。再試行してください。",
+    "fr": "Marché des canaux indisponible. Réessayez.",
+    "es": "Mercado de canales no disponible. Reintenta."
+  },
+  "Connect Telegram first.": {
+    "en": "Connect Telegram first.",
+    "zh": "请先登录 Telegram。",
+    "zh-TW": "請先登入 Telegram。",
+    "ru": "Сначала подключите Telegram.",
+    "ar": "اربط Telegram أولاً.",
+    "ja": "先に Telegram に接続してください。",
+    "fr": "Connectez d’abord Telegram.",
+    "es": "Conecta Telegram primero."
+  },
+  "Asset details": {
+    "en": "Asset details",
+    "zh": "资产详情",
+    "zh-TW": "資產詳情",
+    "ru": "Сведения об активе",
+    "ar": "تفاصيل الأصل",
+    "ja": "資産の詳細",
+    "fr": "Détails de l’actif",
+    "es": "Detalles del activo"
+  },
+  "Off-chain marketplace": {
+    "en": "Off-chain marketplace",
+    "zh": "未上链资产市场",
+    "zh-TW": "未上鏈資產市場",
+    "ru": "Внеблокчейн-рынок",
+    "ar": "سوق الأصول خارج السلسلة",
+    "ja": "オフチェーン市場",
+    "fr": "Marché hors chaîne",
+    "es": "Mercado fuera de cadena"
+  },
+  "Loading listings…": {
+    "en": "Loading listings…",
+    "zh": "正在加载商品……",
+    "zh-TW": "正在載入商品……",
+    "ru": "Загрузка объявлений…",
+    "ar": "جارٍ تحميل العروض…",
+    "ja": "出品を読み込み中…",
+    "fr": "Chargement des annonces…",
+    "es": "Cargando anuncios…"
+  },
+  "Off-chain marketplace is not released yet.": {
+    "en": "Off-chain marketplace is not released yet.",
+    "zh": "未上链资产市场暂未开放。",
+    "zh-TW": "未上鏈資產市場尚未開放。",
+    "ru": "Внеблокчейн-рынок пока закрыт.",
+    "ar": "سوق الأصول خارج السلسلة لم يُفتح بعد.",
+    "ja": "オフチェーン市場はまだ公開されていません。",
+    "fr": "Le marché hors chaîne n’est pas encore ouvert.",
+    "es": "El mercado fuera de cadena aún no está disponible."
+  },
+  "This listing is unavailable or no longer verified.": {
+    "en": "This listing is unavailable or no longer verified.",
+    "zh": "该商品已下架或所有权核验已失效。",
+    "zh-TW": "該商品已下架或所有權驗證已失效。",
+    "ru": "Объявление недоступно или проверка устарела.",
+    "ar": "العرض غير متاح أو انتهى التحقق منه.",
+    "ja": "この出品は利用できないか、検証が失効しています。",
+    "fr": "Annonce indisponible ou vérification expirée.",
+    "es": "Anuncio no disponible o verificación caducada."
+  },
+  "Public channel": {
+    "en": "Public channel",
+    "zh": "公开频道",
+    "zh-TW": "公開頻道",
+    "ru": "Публичный канал",
+    "ar": "قناة عامة",
+    "ja": "公開チャンネル",
+    "fr": "Canal public",
+    "es": "Canal público"
+  },
+  "Last ownership verification": {
+    "en": "Last ownership verification",
+    "zh": "最近所有权核验",
+    "zh-TW": "最近所有權驗證",
+    "ru": "Последняя проверка владельца",
+    "ar": "آخر تحقق من الملكية",
+    "ja": "最終所有権確認",
+    "fr": "Dernière vérification de propriété",
+    "es": "Última verificación de propiedad"
+  },
+  "Payment and delivery are disabled. Do not transfer funds or ownership.": {
+    "en": "Payment and delivery are disabled. Do not transfer funds or ownership.",
+    "zh": "付款和交付暂未开放，请勿转账或转移所有权。",
+    "zh-TW": "付款及交付尚未開放，請勿轉帳或轉移所有權。",
+    "ru": "Оплата и передача отключены. Не переводите средства или права.",
+    "ar": "الدفع والتسليم معطلان. لا تحول الأموال أو الملكية.",
+    "ja": "決済と引き渡しは無効です。送金や所有権移転をしないでください。",
+    "fr": "Paiement et livraison désactivés. Ne transférez ni fonds ni propriété.",
+    "es": "Pago y entrega desactivados. No transfieras fondos ni propiedad."
+  },
+  "Unpaid reservation created.": {
+    "en": "Unpaid reservation created.",
+    "zh": "已创建未付款预订。",
+    "zh-TW": "已建立未付款預訂。",
+    "ru": "Создана неоплаченная бронь.",
+    "ar": "تم إنشاء حجز غير مدفوع.",
+    "ja": "未払いの予約を作成しました。",
+    "fr": "Réservation non payée créée.",
+    "es": "Reserva sin pagar creada."
+  },
+  "View order": {
+    "en": "View order",
+    "zh": "查看订单",
+    "zh-TW": "查看訂單",
+    "ru": "Просмотреть заказ",
+    "ar": "عرض الطلب",
+    "ja": "注文を見る",
+    "fr": "Voir la commande",
+    "es": "Ver pedido"
+  },
+  "Search listings": {
+    "en": "Search listings",
+    "zh": "搜索商品",
+    "zh-TW": "搜尋商品",
+    "ru": "Поиск объявлений",
+    "ar": "بحث في العروض",
+    "ja": "出品を検索",
+    "fr": "Rechercher des annonces",
+    "es": "Buscar anuncios"
+  },
+  "Search name or @username": {
+    "en": "Search name or @username",
+    "zh": "搜索名称或 @用户名",
+    "zh-TW": "搜尋名稱或 @用戶名",
+    "ru": "Поиск по имени или @username",
+    "ar": "ابحث بالاسم أو @username",
+    "ja": "名前または @username で検索",
+    "fr": "Rechercher un nom ou @username",
+    "es": "Buscar nombre o @username"
+  },
+  "Asset type": {
+    "en": "Asset type",
+    "zh": "资产类型",
+    "zh-TW": "資產類型",
+    "ru": "Тип актива",
+    "ar": "نوع الأصل",
+    "ja": "資産タイプ",
+    "fr": "Type d’actif",
+    "es": "Tipo de activo"
+  },
+  "All types": {
+    "en": "All types",
+    "zh": "全部类型",
+    "zh-TW": "全部類型",
+    "ru": "Все типы",
+    "ar": "كل الأنواع",
+    "ja": "すべての種類",
+    "fr": "Tous les types",
+    "es": "Todos los tipos"
+  },
+  "Groups": {
+    "en": "Groups",
+    "zh": "群组",
+    "zh-TW": "群組",
+    "ru": "Группы",
+    "ar": "مجموعات",
+    "ja": "グループ",
+    "fr": "Groupes",
+    "es": "Grupos"
+  },
+  "Sort listings": {
+    "en": "Sort listings",
+    "zh": "商品排序",
+    "zh-TW": "商品排序",
+    "ru": "Сортировка объявлений",
+    "ar": "ترتيب العروض",
+    "ja": "出品の並び替え",
+    "fr": "Trier les annonces",
+    "es": "Ordenar anuncios"
+  },
+  "Recently verified": {
+    "en": "Recently verified",
+    "zh": "最近核验",
+    "zh-TW": "最近驗證",
+    "ru": "Недавно проверенные",
+    "ar": "تم التحقق مؤخرًا",
+    "ja": "最近検証済み",
+    "fr": "Vérifiés récemment",
+    "es": "Verificados recientemente"
+  },
+  "Price: low to high": {
+    "en": "Price: low to high",
+    "zh": "价格从低到高",
+    "zh-TW": "價格由低到高",
+    "ru": "Цена: по возрастанию",
+    "ar": "السعر: من الأقل للأعلى",
+    "ja": "価格の安い順",
+    "fr": "Prix croissant",
+    "es": "Precio: de menor a mayor"
+  },
+  "Price: high to low": {
+    "en": "Price: high to low",
+    "zh": "价格从高到低",
+    "zh-TW": "價格由高到低",
+    "ru": "Цена: по убыванию",
+    "ar": "السعر: من الأعلى للأقل",
+    "ja": "価格の高い順",
+    "fr": "Prix décroissant",
+    "es": "Precio: de mayor a menor"
+  },
+  "Only currently verified public listings are shown. Filters and sorting apply to the current page.": {
+    "en": "Only currently verified public listings are shown. Filters and sorting apply to the current page.",
+    "zh": "仅展示当前有效确权的公开挂牌。筛选和排序作用于当前页。",
+    "zh-TW": "僅顯示目前有效驗證的公開掛牌。篩選及排序僅適用於當前頁。",
+    "ru": "Показаны только проверенные публичные объявления. Фильтры и сортировка действуют на текущей странице.",
+    "ar": "تظهر العروض العامة المتحقق منها فقط. تنطبق الفلاتر والترتيب على الصفحة الحالية.",
+    "ja": "現在検証済みの公開出品のみ表示。絞り込みと並び替えは現在のページに適用されます。",
+    "fr": "Seules les annonces publiques vérifiées sont affichées. Filtres et tri limités à cette page.",
+    "es": "Solo se muestran anuncios públicos verificados. Filtros y ordenación aplican a esta página."
+  },
+  "No verified listings yet.": {
+    "en": "No verified listings yet.",
+    "zh": "暂无有效确权的在售商品。",
+    "zh-TW": "暫無有效驗證的在售商品。",
+    "ru": "Проверенных объявлений пока нет.",
+    "ar": "لا توجد عروض متحقق منها بعد.",
+    "ja": "検証済みの出品はまだありません。",
+    "fr": "Aucune annonce vérifiée pour le moment.",
+    "es": "Aún no hay anuncios verificados."
+  },
+  "No listings match your filters.": {
+    "en": "No listings match your filters.",
+    "zh": "没有符合筛选条件的商品。",
+    "zh-TW": "沒有符合篩選條件的商品。",
+    "ru": "Нет объявлений по заданным фильтрам.",
+    "ar": "لا توجد عروض تطابق الفلاتر.",
+    "ja": "条件に一致する出品はありません。",
+    "fr": "Aucune annonce ne correspond aux filtres.",
+    "es": "Ningún anuncio coincide con los filtros."
+  },
+  "Page": {
+    "en": "Page",
+    "zh": "第",
+    "zh-TW": "第",
+    "ru": "Страница",
+    "ar": "صفحة",
+    "ja": "ページ",
+    "fr": "Page",
+    "es": "Página"
   }
 }
