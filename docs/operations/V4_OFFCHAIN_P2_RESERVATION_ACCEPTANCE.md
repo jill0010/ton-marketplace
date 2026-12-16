@@ -1,3 +1,5 @@
+> **Superseded as a production design.** Historical P2 unpaid-reservation acceptance is retained below as evidence only. The accepted 2026-12-08 no-unpaid-lock design is restored; see [P2 direct purchase restoration](V4_OFFCHAIN_P2_DIRECT_PURCHASE_2026-12-16.md). Do not enable the old reservation flag or remove historical orders.
+
 # V4 stage 3 — P2 unpaid reservation acceptance
 Keep the seven-stage roadmap and stage 5 auction checkpoint unchanged. P1.3 remains in stage 6.
 Existing reservation RPC, five-minute expiry, per-chat and per-buyer unique indexes, seller-change invalidation and participant-only order snapshot are reused. No new order ledger or escrow.

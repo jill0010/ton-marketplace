@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from "react"
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
+import { useEffect, useState } from "react"
+import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { GramTokenMark } from "../components/GramTokenMark"
-import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { channelCatalog, tonAmount, type ChannelListing } from "../lib/offchain-market"
-import { call, failureCode, readExistingTelegramIdentity, type OffchainOrder } from "../lib/telegram-login"
 import { useLanguage } from "../lib/useLanguage"
 
 const marketPath = "/?category=offchain"
@@ -13,27 +11,16 @@ export function OffchainMarketPage() {
   const { chatId } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const wallet = useVerifiedTonWallet()
   const [items, setItems] = useState<ChannelListing[]>([])
-  const [enabled, setEnabled] = useState(false)
-  const [error, setError] = useState("")
   const [catalog, setCatalog] = useState<"loading" | "ready" | "closed" | "failed">("loading")
   const [revision, setRevision] = useState(0)
-  const [recipient, setRecipient] = useState("")
-  const [busy, setBusy] = useState(false)
-  const inFlight = useRef(false)
-  const pendingRequest = useRef<{key:string;id:string}|null>(null)
-  const [order, setOrder] = useState<OffchainOrder | null>(null)
   const [copied, setCopied] = useState(false)
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
     setCatalog("loading")
-    setEnabled(false)
-    setError("")
     setItems([])
-    setOrder(null)
     void channelCatalog(chatId).then(result => {
       if (!active) return
       if (!result.available) {
@@ -41,7 +28,6 @@ export function OffchainMarketPage() {
         return
       }
       setItems(result.items)
-      setEnabled(result.reservationsEnabled)
       setCatalog("ready")
     }).catch(() => {
       if (active) setCatalog("failed")
@@ -50,8 +36,6 @@ export function OffchainMarketPage() {
   }, [chatId, revision])
 
   useEffect(() => {
-    setRecipient("")
-    pendingRequest.current = null
     setCopied(false)
   }, [chatId])
 
@@ -65,63 +49,27 @@ export function OffchainMarketPage() {
     }
   }
 
-  async function reserve(c: ChannelListing) {
-    if (inFlight.current || busy || !enabled || c.reserved || !wallet.isWalletVerified) return
-    inFlight.current = true
-    setBusy(true)
-    setError("")
-    try {
-      const identity = await readExistingTelegramIdentity()
-      if (!identity) {
-        setError(t("Connect Telegram first.", "请先登录 Telegram。"))
-        return
-      }
-      const key = JSON.stringify([identity.telegram_id,c.chat_id,c.price_nano,wallet.walletVerification?.address,recipient.trim().replace(/^@/,"").toLowerCase()])
-      if(pendingRequest.current?.key!==key)pendingRequest.current={key,id:crypto.randomUUID()}
-      const result = await call({
-        action: "reserve-offchain-order",
-        chat_id: c.chat_id,
-        price_nano: c.price_nano,
-        wallet: wallet.walletVerification?.address,
-        recipient,
-        request_id: pendingRequest.current.id,
-      }, true)
-      const saved = result.orders?.find(o => o.id === result.order_id)
-      if (!saved || saved.side !== "buyer" || saved.chat_id !== c.chat_id) throw Error("ORDER_UNAVAILABLE")
-      pendingRequest.current = null
-      if(saved.state !== "reserved" || Date.parse(saved.expires_at)<=Date.now()) {setRevision(v=>v+1);return}
-      setOrder(saved)
-      setItems(current => current.map(item => item.chat_id === c.chat_id ? { ...item, reserved: true } : item))
-    } catch (cause) {
-      setError(t("Reservation rejected. Refresh and retry.", "预订未成功，请刷新后重试。") + " [" + failureCode(cause) + "]")
-    } finally {
-      inFlight.current = false
-      setBusy(false)
-    }
-  }
-
   const c = chatId ? items.find(item => item.chat_id === chatId) : undefined
   // Read only: recheck locks and listing eligibility while this detail is open.
   useEffect(()=>{
-    if(!chatId||catalog!=="ready"||busy)return
+    if(!chatId||catalog!=="ready")return
     let active=true,running=false
     const refresh=async()=>{
-      if(!active||running||document.hidden||inFlight.current)return
+      if(!active||running||document.hidden)return
       running=true
       try{
         const r=await channelCatalog(chatId)
-        if(!active||inFlight.current)return
-        setItems(r.items);setEnabled(r.available&&r.reservationsEnabled)
+        if(!active)return
+        setItems(r.items)
         if(!r.available)setCatalog("closed")
-        if(!r.items.some(item=>item.chat_id===chatId&&item.reserved))setOrder(null)
-      }catch{if(active&&!inFlight.current){setEnabled(false);setCatalog("failed")}}
+      }catch{if(active)setCatalog("failed")}
       finally{running=false}
     }
     const timer=window.setInterval(()=>void refresh(),15000)
     const visible=()=>{if(!document.hidden)void refresh()}
     document.addEventListener("visibilitychange",visible)
     return()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",visible)}
-  },[chatId,catalog,busy,revision])
+  },[chatId,catalog,revision])
   const info = c?.public_info
   const avatar = typeof info?.avatar_data === "string" && info.avatar_data.length <= 87410 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(info.avatar_data) && failedAvatar !== info.avatar_data ? info.avatar_data : null
   const memberCount = typeof info?.member_count === "number" && Number.isSafeInteger(info.member_count) && info.member_count >= 0 ? info.member_count : null
@@ -161,10 +109,6 @@ export function OffchainMarketPage() {
       </span>}
     </header>
 
-    {error && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 text-sm text-amber-200">
-      <span>{error}</span><button type="button" onClick={() => setRevision(v => v + 1)} className={outlineButton}>{t("Retry", "重试")}</button>
-    </div>}
-
     {catalog === "loading" ? <div role="status" className={panel}>{t("Loading listings…", "正在加载商品……")}</div>
     : catalog === "failed" ? <div role="alert" className={panel + " space-y-3"}>
       <p className="text-amber-200">{t("Channel market unavailable. Please retry.", "频道市场暂不可用，请重试。")}</p>
@@ -199,22 +143,9 @@ export function OffchainMarketPage() {
         </section>
 
         <section aria-label={t("Trade actions", "交易操作")} className="order-2 flex min-w-0 flex-col gap-2 md:col-start-1 md:row-start-2">
-          {order ? <div role="status" className="space-y-2 text-sm text-zinc-300">
-            <p>{t("Unpaid reservation created.", "已创建未付款预订。")}</p>
-            <Link to="/channels/orders" className="text-sky-300 hover:underline">{t("View order", "查看订单")}</Link>
-          </div> : enabled && !c.reserved ? <>
-            <label className="block space-y-2 text-sm">
-              <span className="text-zinc-300">{t("Recipient Telegram username", "接收者 Telegram 用户名")}</span>
-              <input value={recipient} disabled={busy} maxLength={33} onChange={event => setRecipient(event.target.value)}
-                placeholder="@username" className="w-full rounded-xl border border-white/15 bg-black/20 px-3 py-2.5 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"/>
-            </label>
-            {wallet.isWalletVerified ? <button type="button" disabled={busy || !/^@?[A-Za-z0-9_]{1,32}$/.test(recipient.trim())} onClick={() => void reserve(c)}
-              className="min-h-11 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{t("Reserve (no payment)", "预订（不付款）")}</button>
-            : <button type="button" disabled={wallet.connecting || wallet.verifying} onClick={() => void wallet.connectAndVerifyWallet()}
-              className="min-h-11 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{t("Verify TON wallet", "验证 TON 钱包")}</button>}
-          </> : <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50">
+          <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50">
             {c.reserved ? t("Reserved", "已预订") : t("Buy now — unavailable", "立即购买 · 暂未开放")}
-          </button>}
+          </button>
           <p role="status" className="text-xs leading-5 text-amber-200">{t("Payment and delivery are disabled. Do not transfer funds or ownership.", "付款和交付暂未开放，请勿转账或转移所有权。")}</p>
           <button type="button" onClick={() => void copyLink()} className="self-center text-xs text-zinc-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">{copied ? t("Link copied", "链接已复制") : t("Share", "分享")}</button>
         </section>

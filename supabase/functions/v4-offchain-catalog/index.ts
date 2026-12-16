@@ -28,6 +28,6 @@ Deno.serve(async req=>{
     if(!meta.error&&meta.data)items=[{...item,public_info:meta.data}];
    }catch{/* Keep the verified listing usable if optional metadata is unavailable. */}
   }
-  return reply(200,{success:true,available:true,items,reservationsEnabled:Deno.env.get("V4_OFFCHAIN_RESERVATION_PILOT_ENABLED")==="true",paymentEnabled:false});
+  return reply(200,{success:true,available:true,items,reservationsEnabled:false,paymentEnabled:false});
  }catch{return reply(400,{success:false})}
 });
