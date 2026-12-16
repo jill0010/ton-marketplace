@@ -3,6 +3,7 @@ import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 import {base64url,pkceChallenge} from "./pkce.ts";
+import {isPurchaseIntentAction,purchaseIntentAction} from "./purchase-intent.ts";
 import {fetchOwnAvatar} from "./avatar.ts";
 import {telegramPhotoUrl} from "./photo-url.ts";
 import {parseChannels,safeTelegramId,telegramRead,checkChannel,priceToNano,observeChannel} from "./offchain-channel.ts";
@@ -43,7 +44,7 @@ Deno.serve(async req=>{
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
-  if(["my-offchain-wallet-assets","link-offchain-account","verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel","offchain-testnet-offers","lock-offchain-testnet-pilot","submit-offchain-appeal","my-offchain-appeals","my-offchain-agreements","propose-offchain-agreement","vote-offchain-agreement"].includes(body.action)){
+  if(isPurchaseIntentAction(body.action)||["my-offchain-wallet-assets","link-offchain-account","verify-offchain-channels","save-offchain-channels","list-offchain-channels","my-offchain-channels","delist-offchain-channel","my-offchain-orders","reserve-offchain-order","cancel-offchain-reservation","bind-offchain-recipient","request-offchain-delivery-cancel","offchain-testnet-offers","lock-offchain-testnet-pilot","submit-offchain-appeal","my-offchain-appeals","my-offchain-agreements","propose-offchain-agreement","vote-offchain-agreement"].includes(body.action)){
    stage="offchain";
    // Controlled pilot only. A durable per-account rate limit and persistence
    // must be added before general release. Never accept an actor ID from input.
@@ -54,6 +55,10 @@ Deno.serve(async req=>{
    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
    if(id===null||id<0||!allowed.includes(String(id)))return fail(403,"OFFCHAIN_PILOT_ONLY");
    const binding={p_actor:actor,p_session:session,p_id:String(id),p_verified_at:identity.data.verified_at};
+   if(isPurchaseIntentAction(body.action)){
+    const result=await purchaseIntentAction(body,binding,Deno.env.get("V4_OFFCHAIN_PURCHASE_INTENT_PILOT_ENABLED")==="true",async(name,args)=>{const r=await db.rpc(name,args);return {data:r.data,error:r.error};});
+    return reply(result.status,result.body);
+   }
    const walletAccountsEnabled=Deno.env.get("V4_OFFCHAIN_ACCOUNT_LINKS_ENABLED")==="true";
    if(body.action==="my-offchain-wallet-assets"||body.action==="link-offchain-account"){
     if(!walletAccountsEnabled)return reply(200,{success:true,available:false});

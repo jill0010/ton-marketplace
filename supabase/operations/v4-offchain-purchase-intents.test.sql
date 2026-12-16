@@ -10,7 +10,7 @@ language sql as $fn$
 $fn$;
 -- Ensure both table and RPC are inaccessible to untrusted client roles.
 do $fn$ begin
- if has_table_privilege('anon','public.v4_offchain_purchase_intents','SELECT') or has_table_privilege('authenticated','public.v4_offchain_purchase_intents','INSERT') or has_function_privilege('authenticated','public.v4_offchain_prepare_intent(uuid,uuid,text,timestamptz,text,text,text,text,uuid)','EXECUTE') or has_function_privilege('anon','public.v4_offchain_confirm_intent_recipient(uuid,uuid,text,timestamptz,uuid)','EXECUTE') then raise exception 'Intent permissions leaked';end if;
+ if has_table_privilege('anon','public.v4_offchain_purchase_intents','SELECT') or has_table_privilege('authenticated','public.v4_offchain_purchase_intents','INSERT') or has_function_privilege('authenticated','public.v4_offchain_prepare_intent(uuid,uuid,text,timestamptz,text,text,text,text,uuid)','EXECUTE') or has_function_privilege('anon','public.v4_offchain_confirm_intent_recipient(uuid,uuid,text,timestamptz,text)','EXECUTE') then raise exception 'Intent permissions leaked';end if;
 end $fn$;
 set local role service_role;
 do $fn$
@@ -39,9 +39,17 @@ begin
  if i2 is null or i2=i or i3 is null or public.v4_offchain_intent_status(i3)<>'recipient_pending' then raise exception 'Nonexclusive preparation failed';end if;
  if (public.v4_offchain_catalog(ch,0)->0->>'reserved')::boolean is distinct from false or (public.v4_offchain_catalog(ch2,0)->0->>'reserved')::boolean is distinct from false then raise exception 'Unexpected listing lock';end if;
  if public.v4_offchain_read_intent(b,sb,other,v,i) is not null then raise exception 'Private quote leaked';end if;
- if public.v4_offchain_confirm_intent_recipient(a,sa,buyer,v,i3) then raise exception 'Wrong recipient accepted';end if;
- if not public.v4_offchain_confirm_intent_recipient(b,sb,other,v,i3) or public.v4_offchain_intent_status(i3)<>'prepared' then raise exception 'Recipient confirmation failed';end if;
- if not public.v4_offchain_confirm_intent_recipient(b,sb,other,v,i3) then raise exception 'Recipient retry failed';end if;
+ if public.v4_offchain_issue_intent_code(b,sb,other,v,i3,repeat('a',64)) then raise exception 'Nonbuyer issued code';end if;
+ if not public.v4_offchain_issue_intent_code(a,sa,buyer,v,i3,repeat('a',64)) then raise exception 'Code issue failed';end if;
+ if public.v4_offchain_preview_intent_recipient(a,sa,buyer,v,repeat('a',64)) is not null then raise exception 'Wrong recipient previewed';end if;
+ if public.v4_offchain_confirm_intent_recipient(a,sa,buyer,v,repeat('a',64)) then raise exception 'Wrong recipient accepted';end if;
+ if not public.v4_offchain_issue_intent_code(a,sa,buyer,v,i3,repeat('b',64)) then raise exception 'Code rotation failed';end if;
+ if public.v4_offchain_confirm_intent_recipient(b,sb,other,v,repeat('a',64)) then raise exception 'Old code accepted';end if;
+ j:=public.v4_offchain_preview_intent_recipient(b,sb,other,v,repeat('b',64));
+ if j is null or j->>'username'<>'p22fixturetwo' or j ? 'buyer_wallet' or j ? 'id' then raise exception 'Recipient preview invalid';end if;
+ if not public.v4_offchain_confirm_intent_recipient(b,sb,other,v,repeat('b',64)) or public.v4_offchain_intent_status(i3)<>'prepared' then raise exception 'Recipient confirmation failed';end if;
+ if public.v4_offchain_confirm_intent_recipient(b,sb,other,v,repeat('b',64)) then raise exception 'Consumed code accepted';end if;
+ if public.v4_offchain_issue_intent_code(a,sa,buyer,v,i3,repeat('c',64)) then raise exception 'Confirmed recipient reopened';end if;
  begin perform public.v4_offchain_prepare_intent(s,ss,seller,v,ch,'20000000000',ws,'p22seller',gen_random_uuid());raise exception 'Self purchase accepted';exception when raise_exception then if sqlerrm<>'Self purchase' then raise;end if;end;
  begin perform public.v4_offchain_prepare_intent(a,sa,buyer,v,ch,'20000000000',wc,'p22buyer',gen_random_uuid());raise exception 'Wrong wallet accepted';exception when raise_exception then if sqlerrm<>'Verified wallet required' then raise;end if;end;
  if not public.v4_offchain_observe(ch,obs,'verified') then raise exception 'Observation failed';end if;
