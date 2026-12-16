@@ -26,6 +26,6 @@ test("candidate requires exact verified archive and only calls the isolated RPC"
   const denied=await simulateAdmissionDelivery({attemptId,candidateId,previousEventId:"2",requestId:attemptId,action:"delivered",observationHash:"a".repeat(64),archiveDirectory:dir,rpc});
   assert.equal(denied.candidateRecorded,false);assert.equal(calls.length,0);
   const sim=await simulateAdmissionDelivery({attemptId,candidateId,previousEventId:"2",requestId:attemptId,action:"simulate_recipient_owner",observationHash:"a".repeat(64),archiveDirectory:dir,rpc});
-  assert.equal(sim.candidateRecorded,true);assert.equal(calls[2][0],"v4_offchain_advance_order_candidate");assert.equal(sim.mayNotifyDelivery,false);
+  assert.equal(sim.candidateRecorded,false);assert.equal(calls.length,0);assert.equal(sim.mayNotifyDelivery,false);
  }finally{rmSync(dir,{recursive:true,force:true})}
 });

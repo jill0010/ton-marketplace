@@ -101,7 +101,7 @@ export async function reviewAdmissionFinalityOnce({target,config,job,request,sub
   }});
   phase="freshness";
   inspectAdmissionHeadPolicy({buyerAnchor:h.buyerMasterchainBlock,admissionAnchor:h.admissionMasterchainBlock,head:head.canonical,headTime:time,now:Math.floor(Date.now()/1000),fundedAt:h.fundedAt});
-  const evidence={archiveHash:archived.archiveHash,historicalEvidenceHash:h.evidenceHash,networkGlobalId:-3,reviewId:h.reviewId,admission:h.admission,bodyHash:h.bodyHash,quoteHash:h.quoteHash,amountNano:h.amountNano,buyerTransactionHash:h.buyerTransactionHash,admissionTransactionHash:h.admissionTransactionHash,messageHash:h.messageHash,postStateHash:h.postStateHash,head:head.canonical,headSeqno:head.seqno,headTime:time,depth:depth.depth,shardBlock:current.shardBlock,previousHead:prior?.canonical??null};
+  const evidence={fundedAt:h.fundedAt,archiveHash:archived.archiveHash,historicalEvidenceHash:h.evidenceHash,networkGlobalId:-3,reviewId:h.reviewId,admission:h.admission,bodyHash:h.bodyHash,quoteHash:h.quoteHash,amountNano:h.amountNano,buyerTransactionHash:h.buyerTransactionHash,admissionTransactionHash:h.admissionTransactionHash,messageHash:h.messageHash,postStateHash:h.postStateHash,head:head.canonical,headSeqno:head.seqno,headTime:time,depth:depth.depth,shardBlock:current.shardBlock,previousHead:prior?.canonical??null};
   return Object.freeze({...evidence,evidenceHash:hash(JSON.stringify(evidence)),classification:"authenticated_historical_review_only",historicalPaymentAuthenticated:true,latestAdmissionStateVerified:true,reviewDepthSatisfied:true,independentLiveSignerEvidenceVerified:false,...flags});
  }catch{return quarantine(phase)}
  finally{if(dir)rmSync(dir,{recursive:true,force:true})}

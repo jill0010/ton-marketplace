@@ -65,7 +65,7 @@ begin
   if (p_evidence->>'headTime')::bigint not between extract(epoch from clock_timestamp())-125 and extract(epoch from clock_timestamp())+5 then return null;end if;
   if p_evidence->>'previousHead' is distinct from prev.evidence->>'head' then return null;end if;
   if prev.event_id is not null then
-   if exists(select 1 from unnest(array['buyerTransactionHash','admissionTransactionHash','messageHash','postStateHash','historicalEvidenceHash','amountNano']) x where p_evidence->>x is distinct from prev.evidence->>x) then why:='identity_conflict';
+   if exists(select 1 from unnest(array['buyerTransactionHash','admissionTransactionHash','messageHash','postStateHash','historicalEvidenceHash','amountNano','fundedAt']) x where p_evidence->>x is distinct from prev.evidence->>x) then why:='identity_conflict';
    elsif seq<(prev.evidence->>'headSeqno')::bigint or (seq=(prev.evidence->>'headSeqno')::bigint and p_evidence->>'head' is distinct from prev.evidence->>'head') then why:='continuity';
    elsif seq=(prev.evidence->>'headSeqno')::bigint then return public.v4_offchain_read_chain_review(p_attempt);
    end if;
