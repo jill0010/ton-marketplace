@@ -8408,5 +8408,265 @@
     "ja": "ページ",
     "fr": "Page",
     "es": "Página"
+  },
+  "Public supergroup": {
+    "en": "Public supergroup",
+    "zh": "公开超级群组",
+    "zh-TW": "公開超級群組",
+    "ru": "Общедоступная супергруппа",
+    "ar": "مجموعة فائقة عامة",
+    "ja": "公開スーパーグループ",
+    "fr": "Supergroupe public",
+    "es": "Supergrupo público"
+  },
+  "Off-chain assets": {
+    "en": "Off-chain assets",
+    "zh": "未上链资产",
+    "zh-TW": "未上鏈資產",
+    "ru": "Внеблокчейновые активы",
+    "ar": "الأصول خارج السلسلة",
+    "ja": "オフチェーン資産",
+    "fr": "Actifs hors chaîne",
+    "es": "Activos fuera de cadena"
+  },
+  "Generic channel icon (no verified photo)": {
+    "en": "Generic channel icon (no verified photo)",
+    "zh": "频道通用图标（暂无已核验头像）",
+    "zh-TW": "頻道預設圖示（無已驗證照片）",
+    "ru": "Стандартный значок канала (фото не подтверждено)",
+    "ar": "رمز قناة افتراضي (لا توجد صورة موثّقة)",
+    "ja": "標準のチャンネルアイコン（確認済み画像なし）",
+    "fr": "Icône de chaîne générique (photo non vérifiée)",
+    "es": "Icono genérico del canal (sin foto verificada)"
+  },
+  "Verified chat ownership, not an NFT": {
+    "en": "Verified chat ownership, not an NFT",
+    "zh": "核验聊天所有权，非 NFT 所有权",
+    "zh-TW": "已驗證聊天所有權，非 NFT 所有權",
+    "ru": "Подтверждено владение чатом, не NFT",
+    "ar": "تم التحقق من ملكية الدردشة، وليس NFT",
+    "ja": "チャット所有権を確認済み。NFT ではありません",
+    "fr": "Propriété du chat vérifiée, pas du NFT",
+    "es": "Propiedad del chat verificada, no del NFT"
+  },
+  "Price": {
+    "en": "Price",
+    "zh": "价格",
+    "zh-TW": "價格",
+    "ru": "Цена",
+    "ar": "السعر",
+    "ja": "価格",
+    "fr": "Prix",
+    "es": "Precio"
+  },
+  "Fixed-price public chat listing. The price is a listing value, not evidence of a completed sale.": {
+    "en": "Fixed-price public chat listing. The price is a listing value, not evidence of a completed sale.",
+    "zh": "公开聊天资产固定价挂牌；该金额是出售价格，不代表已完成成交。",
+    "zh-TW": "公開聊天資產採固定價掛牌，標價不代表已成交。",
+    "ru": "Публичный чат выставлен по фиксированной цене. Эта сумма не подтверждает продажу.",
+    "ar": "إدراج دردشة عامة بسعر ثابت. السعر المعلن ليس دليلاً على إتمام بيع.",
+    "ja": "公開チャットの固定価格出品です。表示価格は売買成立の証拠ではありません。",
+    "fr": "Annonce de chat public à prix fixe. Le prix affiché ne prouve pas une vente conclue.",
+    "es": "Anuncio de chat público a precio fijo. El precio no prueba una venta completada."
+  },
+  "Payment and ownership transfer are not open.": {
+    "en": "Payment and ownership transfer are not open.",
+    "zh": "付款及所有权转移尚未开放。",
+    "zh-TW": "付款與所有權轉移尚未開放。",
+    "ru": "Оплата и передача права собственности недоступны.",
+    "ar": "الدفع ونقل الملكية غير متاحين بعد.",
+    "ja": "支払いと所有権移転はまだ利用できません。",
+    "fr": "Le paiement et le transfert de propriété ne sont pas disponibles.",
+    "es": "El pago y la transferencia de propiedad no están disponibles."
+  },
+  "Asset information": {
+    "en": "Asset information",
+    "zh": "资产资料",
+    "zh-TW": "資產資料",
+    "ru": "Сведения об активе",
+    "ar": "معلومات الأصل",
+    "ja": "資産情報",
+    "fr": "Informations sur l’actif",
+    "es": "Información del activo"
+  },
+  "Telegram username": {
+    "en": "Telegram username",
+    "zh": "Telegram 用户名",
+    "zh-TW": "Telegram 使用者名稱",
+    "ru": "Имя пользователя Telegram",
+    "ar": "اسم مستخدم Telegram",
+    "ja": "Telegram ユーザー名",
+    "fr": "Nom d’utilisateur Telegram",
+    "es": "Nombre de usuario de Telegram"
+  },
+  "Public page": {
+    "en": "Public page",
+    "zh": "公开网页",
+    "zh-TW": "公開網頁",
+    "ru": "Публичная страница",
+    "ar": "الصفحة العامة",
+    "ja": "公開ページ",
+    "fr": "Page publique",
+    "es": "Página pública"
+  },
+  "Ownership evidence": {
+    "en": "Ownership evidence",
+    "zh": "所有权依据",
+    "zh-TW": "所有權依據",
+    "ru": "Подтверждение прав владения",
+    "ar": "دليل الملكية",
+    "ja": "所有権の証拠",
+    "fr": "Preuve de propriété",
+    "es": "Prueba de propiedad"
+  },
+  "Chat ownership checked": {
+    "en": "Chat ownership checked",
+    "zh": "聊天所有权已核验",
+    "zh-TW": "聊天所有權已驗證",
+    "ru": "Владение чатом подтверждено",
+    "ar": "تم التحقق من ملكية الدردشة",
+    "ja": "チャット所有権確認済み",
+    "fr": "Propriété du chat vérifiée",
+    "es": "Propiedad del chat verificada"
+  },
+  "Trade actions": {
+    "en": "Trade actions",
+    "zh": "交易操作",
+    "zh-TW": "交易操作",
+    "ru": "Торговые действия",
+    "ar": "إجراءات التداول",
+    "ja": "取引操作",
+    "fr": "Actions de transaction",
+    "es": "Acciones de comercio"
+  },
+  "Trading": {
+    "en": "Trading",
+    "zh": "交易",
+    "zh-TW": "交易",
+    "ru": "Торговля",
+    "ar": "التداول",
+    "ja": "取引",
+    "fr": "Transaction",
+    "es": "Comercio"
+  },
+  "Buy now — unavailable": {
+    "en": "Buy now — unavailable",
+    "zh": "立即购买 · 暂未开放",
+    "zh-TW": "立即購買 · 尚未開放",
+    "ru": "Купить сейчас — недоступно",
+    "ar": "الشراء الآن — غير متاح",
+    "ja": "今すぐ購入 — 利用不可",
+    "fr": "Acheter — indisponible",
+    "es": "Comprar ahora — no disponible"
+  },
+  "Link copied": {
+    "en": "Link copied",
+    "zh": "链接已复制",
+    "zh-TW": "連結已複製",
+    "ru": "Ссылка скопирована",
+    "ar": "تم نسخ الرابط",
+    "ja": "リンクをコピーしました",
+    "fr": "Lien copié",
+    "es": "Enlace copiado"
+  },
+  "Share": {
+    "en": "Share",
+    "zh": "分享",
+    "zh-TW": "分享",
+    "ru": "Поделиться",
+    "ar": "مشاركة",
+    "ja": "共有",
+    "fr": "Partager",
+    "es": "Compartir"
+  },
+  "Verification": {
+    "en": "Verification",
+    "zh": "核验信息",
+    "zh-TW": "驗證資訊",
+    "ru": "Проверка",
+    "ar": "التحقق",
+    "ja": "検証",
+    "fr": "Vérification",
+    "es": "Verificación"
+  },
+  "Verification status": {
+    "en": "Verification status",
+    "zh": "核验状态",
+    "zh-TW": "驗證狀態",
+    "ru": "Статус проверки",
+    "ar": "حالة التحقق",
+    "ja": "検証状況",
+    "fr": "État de vérification",
+    "es": "Estado de verificación"
+  },
+  "Last verified": {
+    "en": "Last verified",
+    "zh": "最近核验",
+    "zh-TW": "最近驗證",
+    "ru": "Последняя проверка",
+    "ar": "آخر تحقق",
+    "ja": "最終確認",
+    "fr": "Dernière vérification",
+    "es": "Última verificación"
+  },
+  "Unknown": {
+    "en": "Unknown",
+    "zh": "未知",
+    "zh-TW": "未知",
+    "ru": "Неизвестно",
+    "ar": "غير معروف",
+    "ja": "不明",
+    "fr": "Inconnu",
+    "es": "Desconocido"
+  },
+  "Listed": {
+    "en": "Listed",
+    "zh": "出售中",
+    "zh-TW": "出售中",
+    "ru": "Размещено",
+    "ar": "مدرج للبيع",
+    "ja": "出品中",
+    "fr": "En vente",
+    "es": "En venta"
+  },
+  "The observer may suspend this listing if chat ownership or required Bot permissions are lost. Verification is not a payment guarantee.": {
+    "en": "The observer may suspend this listing if chat ownership or required Bot permissions are lost. Verification is not a payment guarantee.",
+    "zh": "失去频道所有权或必要的 Bot 权限时，观察器可能暂停挂牌。确权核验不等于付款担保。",
+    "zh-TW": "若失去聊天所有權或必要的 Bot 權限，觀察器可能暫停掛牌；驗證不代表付款擔保。",
+    "ru": "Наблюдатель может приостановить размещение при потере права владения чатом или необходимых разрешений бота. Проверка не гарантирует оплату.",
+    "ar": "قد يوقف المراقب الإدراج عند فقدان ملكية الدردشة أو أذونات البوت اللازمة. التحقق لا يضمن الدفع.",
+    "ja": "チャット所有権または必要な Bot 権限を失うと、監視機能が出品を停止する場合があります。確認は支払いの保証ではありません。",
+    "fr": "L’observateur peut suspendre l’annonce si la propriété du chat ou les autorisations du Bot sont perdues. La vérification ne garantit pas le paiement.",
+    "es": "El observador puede suspender el anuncio si se pierde la propiedad del chat o los permisos necesarios del Bot. La verificación no garantiza el pago."
+  },
+  "Ownership history": {
+    "en": "Ownership history",
+    "zh": "所有权历史",
+    "zh-TW": "所有權歷史",
+    "ru": "История владения",
+    "ar": "سجل الملكية",
+    "ja": "所有履歴",
+    "fr": "Historique de propriété",
+    "es": "Historial de propiedad"
+  },
+  "Verified marketplace history": {
+    "en": "Verified marketplace history",
+    "zh": "本站可信交易历史",
+    "zh-TW": "本站可信交易歷史",
+    "ru": "Подтверждённая история сделок площадки",
+    "ar": "سجل معاملات السوق المؤكدة",
+    "ja": "確認済みの取引履歴",
+    "fr": "Historique des transactions vérifiées",
+    "es": "Historial de operaciones verificadas"
+  },
+  "Verified transaction history is not currently available for this off-chain asset. No on-chain NFT ownership history is implied.": {
+    "en": "Verified transaction history is not currently available for this off-chain asset. No on-chain NFT ownership history is implied.",
+    "zh": "此未上链资产目前没有可供展示的本站可信成交历史，不代表存在 NFT 链上持有历史。",
+    "zh-TW": "此未上鏈資產目前沒有可展示的本站可信成交歷史，不代表存在 NFT 鏈上持有歷史。",
+    "ru": "Проверенная история сделок по этому внеблокчейновому активу пока недоступна. История владения NFT в блокчейне не подразумевается.",
+    "ar": "سجل المعاملات الموثقة لهذا الأصل خارج السلسلة غير متاح حالياً. هذا لا يعني وجود سجل ملكية NFT على السلسلة.",
+    "ja": "このオフチェーン資産の確認済み取引履歴は現在ありません。NFT のオンチェーン所有履歴を意味しません。",
+    "fr": "Aucun historique de transaction vérifiée n’est disponible pour cet actif hors chaîne. Cela n’implique aucun historique de propriété NFT sur chaîne.",
+    "es": "No hay historial de transacciones verificadas para este activo fuera de cadena. Esto no implica un historial de propiedad de NFT en cadena."
   }
 }
