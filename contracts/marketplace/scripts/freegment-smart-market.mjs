@@ -16,7 +16,7 @@ const validId=id=>typeof id==="string"&&uuid.test(id);
 export const watchTarget=value=>typeof value==="string"&&value.startsWith("watch_")&&validId(value.slice(6))?value.slice(6):null;
 export const marketOptions=env=>{
  const market=env.V4_OPS_CUSTOMER_SMART_MENU_ENABLED==="true"&&env.V4_OPS_CUSTOMER_MARKET_ENABLED==="true";
- return {market,watch:market&&env.V4_OPS_CUSTOMER_WATCH_ENABLED==="true",inline:market&&env.V4_OPS_CUSTOMER_INLINE_ENABLED==="true"};
+ return {market,alerts:market&&env.V4_OPS_CUSTOMER_WATCH_ENABLED==="true"&&env.V4_OPS_CUSTOMER_WATCH_ALERTS_ENABLED==="true",watch:market&&env.V4_OPS_CUSTOMER_WATCH_ENABLED==="true",inline:market&&env.V4_OPS_CUSTOMER_INLINE_ENABLED==="true"};
 };
 const channel=t=>[{text:t[6],url:"https://t.me/FgmtAlerts"}];
 const details=(t,id)=>({text:t[2],url:"https://freegment.com/product/"+id});

@@ -162,3 +162,78 @@ test("inline pilot stays private; query normalization and fixed channel CTA",asy
  assert.deepEqual(payload.reply_markup.inline_keyboard.at(-1),[channelButton()]);
  assert.equal(channelButton().url,"https://t.me/FgmtAlerts");
 });
+
+import {alertTarget,directWatchPanel,alertSubscriptions,deliverWatchAlert,watchAlertPayload} from "./freegment-watch-alerts.mjs";
+const alerts={...live,V4_OPS_CUSTOMER_WATCH_ALERTS_ENABLED:"true"};
+const alertRow={key:"test-key",lease:"c0000000-0000-0000-0000-000000000001",chat_id:"10001",kind:"price",
+ id:item.id,name:"@Sample",amount:"8",previous:"10"};
+test("website deep links require an actual authorized current candidate and an explicit opt-in",async()=>{
+ let enabled=false;
+ const f=mock({
+  v4_ops_customer_watch_target:b=>({...item,source:b.p_source}),
+  v4_ops_customer_watch_alert_set:b=>{assert.equal(b.p_id,"10001");enabled=b.p_enable;return true},
+  v4_ops_customer_watch_alert_list:()=>[{watch,name:item.name,enabled}],
+  v4_ops_customer_market:()=>[{...item,watch}],
+  v4_ops_customer_watch_scan:()=>0,v4_ops_customer_watch_claim:()=>null
+ });
+ const start="/start watch_"+item.id;
+ await f.run([msg(1,10001,start),cb(2,10001,10001,101,"zh")],alerts);
+ assert.equal(enabled,false);
+ assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_watch_target").length,1);
+ assert.match(f.calls.filter(c=>c.name==="sendMessage").at(-1).body.text,/私聊接收/);
+ await f.run([click(3,10002,10001,103),click(4,10001,10002,103),click(5,10001,10001,103)],alerts);
+ assert.equal(enabled,true);
+ assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_watch_alert_set").length,1);
+ await f.run([click(6,10001,10001,103),click(7,10001,10001,104)],alerts);
+ assert.equal(enabled,false);
+ assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_watch_alert_set").length,2);
+ assert.match(f.calls.filter(c=>c.name==="sendMessage").at(-1).body.text,/提醒已关闭/);
+});
+test("direct auction route, eight languages and removable watches; malformed targets suppressed",async()=>{
+ assert.equal(alertTarget("auction_watch_"+item.id).source,"auction");
+ assert.equal(alertTarget("watch_../../"),null);
+ for(const lang of langKeys){
+  const candidate=await directWatchPanel({source:"auction",id:item.id},lang,async()=>({...item,source:"auction"}));
+  assert.equal(candidate.offers.length,1);
+  assert.equal(candidate.payload.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/auction/"+item.id);
+  const list=await alertSubscriptions("10001",lang,async(name)=>name.includes("alert_list")?
+    [{watch,name:item.name,enabled:false}]:[{...item,watch}]);
+  assert.equal(list.offers.length,2);
+  assert.equal(list.offers[0].p_enable,true);
+  assert.equal(list.offers[1].p_add,false);
+  const price=watchAlertPayload(alertRow,lang);
+  assert.match(price.text,/10 → 8 GRAM/);
+  const auction=watchAlertPayload({...alertRow,kind:"ending_soon",ends:1800000000},lang);
+  assert.equal(auction.reply_markup.inline_keyboard[0][0].url,"https://freegment.com/auction/"+item.id);
+ }
+ const bad=await directWatchPanel({source:"product",id:item.id},"en",async()=>({...item,name:"https://evil.invalid",source:"product"}));
+ assert.deepEqual(bad.offers,[]);
+});
+test("alert lease is rechecked after language lookup, consent or pilot denial suppresses, timeouts are uncertain",async()=>{
+ for(const mode of ["sent","revoked","pilot","timeout","429"]){
+  const calls=[];let attempts=0;
+  const rpc=async(name,b)=>{calls.push([name,b]);if(name.endsWith("_scan"))return 1;
+   if(name.endsWith("_claim"))return alertRow;if(name.endsWith("_authorize"))return mode!=="revoked";
+   if(name.endsWith("_finish"))return true;throw Error(name)};
+  const tg=async(method,body)=>{attempts++;assert.equal(method,"sendMessage");assert.equal(body.chat_id,"10001");assert.ok(!JSON.stringify(body).includes("test-key"));
+   if(mode==="timeout")throw Error("timeout");if(mode==="429")return {status:429,data:{ok:false}};
+   return {status:200,data:{ok:true,result:{message_id:99}}};};
+  const delivered=await deliverWatchAlert({rpc,tg,allowed:async()=>mode!=="pilot",langFor:async()=>"fr"});
+  const finish=calls.at(-1)[1];
+  assert.equal(delivered,mode==="sent");assert.equal(attempts,["revoked","pilot"].includes(mode)?0:1);
+  assert.equal(finish.p_result,{sent:"sent",revoked:"suppressed",pilot:"suppressed",timeout:"uncertain",429:"failed"}[mode]);
+  assert.equal(finish.p_message,mode==="sent"?"99":null);
+ }
+});
+test("alert scan off by default, one send in existing poll loop, and subscriptions link is read-only",async()=>{
+ const f=mock({v4_ops_customer_watch_scan:()=>1,v4_ops_customer_watch_claim:()=>alertRow,
+  v4_ops_customer_watch_authorize:()=>true,v4_ops_customer_watch_finish:()=>true,
+  v4_ops_customer_watch_alert_list:()=>[],v4_ops_customer_market:()=>[]});
+ f.locale[10001]="en";
+ await f.run([],live);
+ assert.ok(!f.calls.some(c=>c.name==="v4_ops_customer_watch_scan"));
+ await f.run([msg(1,10001,"/start subscriptions")],alerts);
+ assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_watch_scan").length,1);
+ assert.equal(f.calls.filter(c=>c.name==="v4_ops_customer_watch_finish").length,1);
+ assert.ok(!f.calls.some(c=>c.name==="v4_ops_customer_watch_alert_set"));
+});

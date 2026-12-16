@@ -2,6 +2,7 @@
 import {readFile,writeFile,rename} from "node:fs/promises";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
+import {alertTarget,directWatchPanel,alertSubscriptions,deliverWatchAlert} from "./freegment-watch-alerts.mjs";
 import {marketOptions,marketPanel,watchTarget,inlineArticles} from "./freegment-smart-market.mjs";
 import {customerPayload} from "./freegment-ops-bots.mjs";
 import {nativeSelector,verifyNativeChat,nativeImportReply} from "./freegment-native-chat.mjs";
@@ -228,7 +229,8 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
   session.lookup=false;session.portfolio=null;session.last_action=now();
   delete session.market;delete session.languagePrompt;
   await store.save(state);
-  const {payload,offers}=await marketPanel(action,uid,lang,features,rpc,product,notice);
+  const {payload,offers}=action==="alert_target"?await directWatchPanel(product,lang,rpc):
+   action==="subscriptions"&&features.alerts?await alertSubscriptions(uid,lang,rpc,notice):await marketPanel(action,uid,lang,features,rpc,product,notice);
   const messageId=await sendSmart(uid,payload);
   if(messageId&&offers.length){
    session.market={messageId,at:now(),lang,offers};await store.save(state);
@@ -274,17 +276,21 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    const c=u.callback_query;
    if(features.watch&&typeof c.data==="string"&&c.data.startsWith("fgw:")){
     const uid=String(c.from?.id),session=sessions[uid],panel=session?.market;
-    const offer=/^fgw:[0-9]$/.test(c.data)?panel?.offers?.[Number(c.data.slice(4))]:null;
+    const offer=/^fgw:(?:[0-9]|1[0-9])$/.test(c.data)?panel?.offers?.[Number(c.data.slice(4))]:null;
     const own=offer&&isId(c.from?.id)&&c.from.is_bot!==true&&c.message?.chat?.type==="private"&&
      c.message.chat.id===c.from.id&&c.message.message_id===panel.messageId&&now()>=panel.at&&now()-panel.at<600000;
     if(typeof c.id!=="string")continue;
     try{await tg("answerCallbackQuery",{callback_query_id:c.id,...(!own?{text:"/market · /subscriptions"}:{})})}catch{}
-    if(!own||(!publicMenu&&!await lookupContext(uid)))continue;
+    if(!own||offer.alert&&!features.alerts||(!publicMenu&&!await lookupContext(uid)))continue;
     delete session.market;
     await store.save(state);
     let saved=false;
-    try{saved=await rpc("v4_ops_customer_watch",{p_id:uid,...offer})===true}catch{}
-    sent+=await showMarket(uid,panel.lang,"subscriptions",null,saved?(offer.p_add?9:10):11);
+    try{
+     const {alert,...params}=offer;
+     saved=await rpc(alert?"v4_ops_customer_watch_alert_set":"v4_ops_customer_watch",{p_id:uid,...params})===true;
+    }catch{}
+    const notice=features.alerts?(saved?(offer.alert?(offer.p_enable?true:"muted"):(offer.p_add?"saved":"removed")):false):(saved?(offer.p_add?9:10):11);
+    sent+=await showMarket(uid,panel.lang,"subscriptions",null,notice);
     handled++;continue;
    }
    if(smartEnabled&&typeof c.data==="string"&&c.data.startsWith("fgml:")){
@@ -300,7 +306,9 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
     try{await tg("editMessageText",{chat_id:uid,message_id:pending.messageId,...welcome(lang,await publishedSlogans()),reply_markup:{inline_keyboard:rows}})}catch{}
     if(await sendSmart(uid,{text:menuWords(lang)[15],reply_markup:smartKeyboard(lang)}))sent++;await configureSmartMenu(uid,lang);
     if(pending.ref&&/^[a-f0-9]{32}$/.test(pending.ref)&&await sendSmart(uid,smartReferral(pending.ref,lang)))sent++;
-    if(features.watch&&watchTarget(pending.watch))sent+=await showMarket(uid,lang,"market",watchTarget(pending.watch));
+    if(features.alerts&&alertTarget(pending.watch))sent+=await showMarket(uid,lang,"alert_target",alertTarget(pending.watch));
+    else if(features.watch&&watchTarget(pending.watch))sent+=await showMarket(uid,lang,"market",watchTarget(pending.watch));
+    if(features.alerts&&pending.subscriptions)sent+=await showMarket(uid,lang,"subscriptions");
     if(pending.import&&env.V4_OFFCHAIN_NATIVE_IMPORT_ENABLED==="true"){
      try{if(await rpc("v4_offchain_native_import_allowed",{p_id:uid})===true){if(await sendSmart(uid,nativeSelector()))sent++}
       else if(await sendSmart(uid,publicActionPayload("assets",lang,{})))sent++;
@@ -330,20 +338,24 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
     try{const current=await rpc("v4_ops_customer_bot_language",{p_id:uid});if(validLanguage(current))smartLang=current}catch{}
     const action=smartAction(text,smartLang),session=sessionFor(uid);
     const ref=start?.[1]?.match(/^ref_([a-f0-9]{32})$/i)?.[1]?.toLowerCase();
+    const target=features.alerts&&alertTarget(start?.[1]);
     const product=features.watch&&watchTarget(start?.[1]);
+    const subscriptions=features.alerts&&start?.[1]==="subscriptions";
     if(action||start)delete session.market;
     const needsLanguage=(start&&!smartLang)||action==="language";
     if(needsLanguage){
      session.lookup=false;session.portfolio=null;session.last_action=now();delete session.languagePrompt;await store.save(state);
      const messageId=await sendSmart(uid,languagePrompt(smartLang,await publishedSlogans()));
-     if(messageId){session.languagePrompt={messageId,at:now(),...(ref?{ref}:{}),...(product?{watch:start[1]}:{}),...(start?.[1]==="import_assets"?{import:true}:{})};await store.save(state);sent++}
+     if(messageId){session.languagePrompt={messageId,at:now(),...(ref?{ref}:{}),...(product||target?{watch:start[1]}:{}),...(subscriptions?{subscriptions:true}:{}),...(start?.[1]==="import_assets"?{import:true}:{})};await store.save(state);sent++}
      handled++;continue;
     }
     if(smartLang&&(action==="menu"||start&&start[1]!=="import_assets")){
      session.lookup=false;session.portfolio=null;session.last_action=now();delete session.languagePrompt;await store.save(state);
      sent+=await showSmartWelcome(uid,smartLang);
      if(ref&&await sendSmart(uid,smartReferral(ref,smartLang)))sent++;
-     if(product)sent+=await showMarket(uid,smartLang,"market",product);
+     if(target)sent+=await showMarket(uid,smartLang,"alert_target",target);
+     else if(product)sent+=await showMarket(uid,smartLang,"market",product);
+     if(subscriptions)sent+=await showMarket(uid,smartLang,"subscriptions");
      handled++;continue;
     }
     if(smartLang&&features.market&&(action==="market"||action==="subscriptions"&&features.watch||action==="invite"&&features.inline)){
@@ -465,6 +477,12 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
    }
    if(await send({text:result,link_preview_options:{is_disabled:q?.kind!=="gift"||!observed},reply_markup:keyboard(true,smartLang)}))sent++;
   }
+ }
+ // Do not create a second polling worker or delay every update with an alert scan.
+ if(features.alerts&&(!Number.isFinite(health.alertCheckedAt)||now()-health.alertCheckedAt>=30000||now()<health.alertCheckedAt)){
+  health.alertCheckedAt=now();
+  try{if(await deliverWatchAlert({rpc,tg,allowed:async id=>publicMenu||Boolean(await lookupContext(id)),langFor:id=>rpc("v4_ops_customer_bot_language",{p_id:id})}))sent++}
+  catch{/* Retry the next scan; a leased send is never replayed. */}
  }
  return {customer_poll:true,received:batch.data.result.length,handled,sent};
 }
