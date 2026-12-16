@@ -6,6 +6,7 @@ on:
       - 'contracts/marketplace/contracts/NFTAuctionV1.tolk'
       - 'contracts/marketplace/tests/nft-auction-v1.test.tolk'
       - 'contracts/marketplace/Acton.toml'
+      - "docs/architecture/TON_MARKETPLACE_OPCODE_REGISTRY_2026-11-03.md"
       - 'contracts/marketplace/scripts/nft-auction-*.mjs'
       - 'contracts/marketplace/scripts/nft-auction-*.tolk'
       - 'contracts/marketplace/scripts/nft-auction-*.sh'

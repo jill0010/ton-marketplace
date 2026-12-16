@@ -10,6 +10,7 @@ on:
       - feature/v4-unified
     paths:
       - "contracts/**"
+      - "docs/architecture/TON_MARKETPLACE_OPCODE_REGISTRY_2026-11-03.md"
       - "supabase/functions/publish-nft-product/**"
       - "src/lib/marketplaceV2.ts"
       - "supabase/functions/marketplace-v2-state/**"
@@ -33,6 +34,7 @@ on:
       - master
     paths:
       - "contracts/**"
+      - "docs/architecture/TON_MARKETPLACE_OPCODE_REGISTRY_2026-11-03.md"
       - "supabase/functions/publish-nft-product/**"
       - "src/lib/marketplaceV2.ts"
       - "supabase/functions/marketplace-v2-state/**"
