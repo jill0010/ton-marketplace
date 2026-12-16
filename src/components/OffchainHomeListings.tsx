@@ -54,13 +54,13 @@ export function OffchainHomeListings({status,items,query,kind,onKindChange,sort,
       {visible.length===0 ? <p className="rounded-2xl border border-white/10 p-5 text-sm text-zinc-400">
         {items.length===0?t("No verified listings yet.","暂无有效确权的在售商品。"):t("No listings match your filters.","没有符合筛选条件的商品。")}
       </p> : <div className="overflow-x-auto rounded-2xl border border-white/20 bg-white/[0.06]">
-        <table className="w-full min-w-[440px] border-collapse text-start text-sm sm:min-w-[560px]">
+        <table className="w-full min-w-[560px] border-collapse text-start text-sm">
           <thead className="bg-[#283440] text-xs font-semibold tracking-wide text-[#91a8c0]">
             <tr>
-              <th className="px-5 py-3">{t("Off-chain Assets","未上链资产")}</th>
-              <th className="px-5 py-4">{t("Value","价格")}</th>
-              <th className="px-5 py-4">{t("Status","状态")}</th>
-              <th className="w-12 px-4 py-4" aria-label={t("Details","详情")}/>
+              <th scope="col" className="w-[60%] px-5 py-3 text-start">{t("Off-chain Assets","未上链资产")}</th>
+              <th scope="col" className="w-[17%] px-5 py-4 text-start">{t("Value","价格")}</th>
+              <th scope="col" className="px-5 py-4 text-start">{t("Status","状态")}</th>
+              <th scope="col" className="w-12 px-4 py-4 text-end" aria-label={t("Details","详情")}/>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/10">
@@ -77,8 +77,8 @@ export function OffchainHomeListings({status,items,query,kind,onKindChange,sort,
                   </Link>
                 </td>
                 <td className="px-5 py-3">
-                  <div className="flex items-center gap-1.5 font-bold tabular-nums text-white" dir="ltr">
-                    <GramTokenMark className="h-4 w-4"/><span>{tonAmount(item.price_nano)} GRAM</span>
+                  <div className="flex items-center gap-1.5 font-bold tabular-nums text-white">
+                    <GramTokenMark className="h-4 w-4"/><span dir="ltr">{tonAmount(item.price_nano)} GRAM</span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#9aabba]">{t("Sale price","出售价格")}</p>
                 </td>
