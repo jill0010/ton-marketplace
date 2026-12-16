@@ -70,4 +70,4 @@ assert.ok(home.includes('category === "offchain"')&&home.includes('onClick={() =
 assert.ok(home.includes("query={searchQuery}")&&home.includes("marketPageCount(")&&!home.includes('to="/channels"'));
 assert.ok(offchainHome.includes("filterMarketListings(items,query,kind,sort)")&&offchainHome.includes("<table")&&offchainHome.includes('"/channels/"+encodeURIComponent(item.chat_id)'));
 assert.ok(app.includes('<Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>')&&app.includes('path="/channels/:chatId"'));
-assert.ok(read("src/pages/OffchainMarketPage.tsx").includes('to="/?category=offchain"'));
+assert.ok(read("src/pages/OffchainMarketPage.tsx").includes('const marketPath = "/?category=offchain"') && read("src/pages/OffchainMarketPage.tsx").includes("navigate(marketPath)"));
