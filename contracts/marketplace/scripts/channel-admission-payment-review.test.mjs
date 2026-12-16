@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createPrivateKey,createPublicKey} from "node:crypto";
+import {mkdtempSync,rmSync,readdirSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {independentReviewRequest,runIndependentFixtureSigner,assembleIndependentFixtureQuorum} from "./channel-admission-independent-review.mjs";
 import {beginCell,Dictionary} from "@ton/core";
 import {deriveAdmissionIdentity} from "./channel-admission-registry.mjs";
 import {admissionTermsCell,prepareAdmissionPaymentReview as prepare,assembleAdmissionPaymentReview as assemble} from "./channel-admission-payment-review.mjs";
@@ -37,3 +41,64 @@ test("recipient, buyer, review ID and deadline changes invalidate old signatures
  for(const patch of [{recipient_id:"333"},{buyer_wallet:raw("c")}]){const g={...f,review:{...f.review,snapshot:{...f.review.snapshot,...patch}}};assert.notEqual(prepare(g).report.quoteHash,p.report.quoteHash);assert.throws(()=>assemble(g,p,q));}
  for(const patch of [{id:uid(6)},{expiresAt:iso(now+19)}]){const g={...f,review:{...f.review,...patch}};assert.notEqual(prepare(g).report.quoteHash,p.report.quoteHash);assert.throws(()=>assemble(g,p,q));}
 });
+
+function independentFixture(){
+ const f=fixture();
+ f.review.snapshot.chat_type="channel";f.review.snapshot.username="fixturechannel";
+ const anchorHash="a".repeat(64),accountBlockHash="b".repeat(64);
+ const config={fixtureOnly:true,sourceIds:["reviewer-a","reviewer-b","reviewer-c"],botId:"444",policy:f.policy,code:f.code,namespaceKey:f.namespaceKey,recipientKey:f.recipientKey};
+ const request=independentReviewRequest(f,anchorHash);
+ const evidence=i=>({sourceId:config.sourceIds[i],observationId:uid(20+i),checkedAt:now,review:structuredClone(f.review),currentSnapshot:structuredClone(f.review.snapshot),registryRecords:structuredClone(f.registryRecords),chain:{...f.chain,anchorHash,accountBlockHash,checkedAt:now},telegram:{checkedAt:now,chatId:f.review.snapshot.chat_id,chatType:"channel",username:"fixturechannel",namedChatId:f.review.snapshot.chat_id,sellerId:"222",sellerStatus:"creator",botId:"444",botStatus:"administrator",recipientId:"111",recipientUsername:"buyer"}});
+ return {config,request,evidence};
+}
+async function independentRun(f,i,dir,patch=x=>x){
+ return runIndependentFixtureSigner({config:f.config,index:i,request:f.request,journalDirectory:dir,nowSeconds:()=>now,readEvidence:async lookup=>{
+  assert.deepEqual(lookup,{reviewId:f.request.reviewId,anchorHash:f.request.anchorHash});
+  return patch(f.evidence(i));
+ }});
+}
+async function withJournal(fn){
+ const dir=mkdtempSync(join(tmpdir(),"admission-review-"));
+ try{return await fn(dir)}finally{rmSync(dir,{recursive:true,force:true})}
+}
+test("three fixture readers independently reconstruct and attest exact quote; persistent claims prevent replay",async()=>withJournal(async dir=>{
+ const f=independentFixture(),submissions=await Promise.all([0,1,2].map(i=>independentRun(f,i,dir)));
+ const r=assembleIndependentFixtureQuorum({config:f.config,request:f.request,submissions,now});
+ assert.equal(r.report.fixtureAuditQuorumVerified,true);assert.equal(r.report.independentEvidenceVerified,false);assert.equal(r.report.mayBroadcast,false);assert.equal(r.report.productionReady,false);
+ assert.equal(readdirSync(dir).length,3);
+ // New function invocation with the same persisted journal simulates restart.
+ await assert.rejects(independentRun(f,0,dir),/EEXIST/);
+}));
+test("stale, revoked, altered or mismatched evidence fails before claim",async()=>withJournal(async dir=>{
+ const f=independentFixture();
+ for(const patch of [
+  e=>({...e,checkedAt:now-11}),
+  e=>({...e,currentSnapshot:{...e.currentSnapshot,buyer_wallet:raw("c")}}),
+  e=>({...e,review:{...e.review,consumedAt:iso(now)}}),
+  e=>({...e,telegram:{...e.telegram,sellerStatus:"member"}}),
+  e=>({...e,telegram:{...e.telegram,botStatus:"member"}}),
+  e=>({...e,telegram:{...e.telegram,recipientUsername:"changed"}}),
+  e=>({...e,chain:{...e.chain,anchorHash:"c".repeat(64)}}),
+  e=>({...e,sourceId:"reviewer-b"})
+ ])await assert.rejects(independentRun(f,0,dir,patch));
+ assert.equal(readdirSync(dir).length,0);
+}));
+test("local concurrent signing attempts release only one packet pair",async()=>withJournal(async dir=>{
+ const f=independentFixture();
+ const r=await Promise.allSettled([independentRun(f,0,dir),independentRun(f,0,dir)]);
+ assert.equal(r.filter(x=>x.status==="fulfilled").length,1);assert.equal(r.filter(x=>x.status==="rejected").length,1);
+}));
+test("quorum rejects missing, duplicate, tampered, expired and conflicting evidence",async()=>withJournal(async dir=>{
+ const f=independentFixture(),a=await Promise.all([0,1].map(i=>independentRun(f,i,dir)));
+ const third=await independentRun(f,2,dir,e=>({...e,chain:{...e.chain,accountBlockHash:"d".repeat(64)}}));
+ const collect=(submissions,t=now)=>assembleIndependentFixtureQuorum({config:f.config,request:f.request,submissions,now:t});
+ assert.throws(()=>collect(a));assert.throws(()=>collect([a[0],a[0],third]));assert.throws(()=>collect([...a,third]),/Conflicting account block/);
+ assert.throws(()=>collect([...a,{...third,auditPacket:{...third.auditPacket,signature:"0".repeat(128)}}]));
+ assert.throws(()=>collect([...a,{...third,evidence:{...third.evidence,observationId:a[0].evidence.observationId}}]));
+ assert.throws(()=>collect([...a,third],now+20));
+}));
+test("fixture node refuses shared source configuration and non-fixture mode",async()=>withJournal(async dir=>{
+ const f=independentFixture();
+ for(const config of [{...f.config,fixtureOnly:false},{...f.config,sourceIds:["same","same","same"]}])await assert.rejects(independentRun({...f,config},0,dir));
+ assert.equal(readdirSync(dir).length,0);
+}));
