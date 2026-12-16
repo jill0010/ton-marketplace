@@ -117,8 +117,73 @@ begin
  if s is null or s is distinct from j.snapshot then return null;end if;
  select artifact into a from public.v4_offchain_payment_fixture_artifacts where review_id=p_review;
  if not found or j.expires_at<=clock_timestamp() then return null;end if;
+ if a->'evidenceHashes' is distinct from (select jsonb_agg(evidence_hash order by signer_index) from public.v4_offchain_signer_claims where review_id=p_review) then return null;end if;
  return jsonb_build_object('request',j.request,'snapshot',j.snapshot,'artifact',a);
 end $fn$;
 revoke all on function public.v4_offchain_read_payment_fixture(uuid,uuid,text,timestamptz,uuid) from public,anon,authenticated,service_role;
 grant execute on function public.v4_offchain_read_payment_fixture(uuid,uuid,text,timestamptz,uuid) to service_role;
+-- Isolated proof namespace: never update the existing mainnet wallet identity.
+create table public.v4_offchain_test_wallet_challenges(
+ payload text primary key check(payload ~ '^offchain-test-v1:[0-9a-f]{64}$'),
+ buyer_actor uuid not null,buyer_session uuid not null,buyer_id text not null,buyer_verified_at timestamptz not null,
+ issued_at timestamptz not null,expires_at timestamptz not null,check(expires_at=issued_at+interval '2 minutes')
+);
+create table public.v4_offchain_test_wallet_proofs(
+ payload text primary key references public.v4_offchain_test_wallet_challenges(payload) on delete restrict,
+ wallet text not null check(wallet ~ '^0:[0-9a-f]{64}$'),
+ verified_at timestamptz not null,expires_at timestamptz not null,check(expires_at=verified_at+interval '5 minutes')
+);
+alter table public.v4_offchain_test_wallet_challenges enable row level security;
+alter table public.v4_offchain_test_wallet_proofs enable row level security;
+revoke all on public.v4_offchain_test_wallet_challenges,public.v4_offchain_test_wallet_proofs from public,anon,authenticated,service_role;
+grant select,insert on public.v4_offchain_test_wallet_challenges,public.v4_offchain_test_wallet_proofs to service_role;
+create function public.v4_offchain_issue_test_wallet_challenge(p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_payload text)
+returns boolean language plpgsql volatile security invoker set search_path='' as $fn$
+declare ts timestamptz:=clock_timestamp();
+begin
+ if p_payload is null or p_payload !~ '^offchain-test-v1:[0-9a-f]{64}$' or not v4_channel_admin_private.eligibility_session_exists(p_actor,p_session,p_id,p_verified_at) then return false;end if;
+ insert into public.v4_offchain_test_wallet_challenges values(p_payload,p_actor,p_session,p_id,p_verified_at,ts,ts+interval '2 minutes') on conflict do nothing;
+ return found;
+end $fn$;
+-- Called only after cryptographic verification by the service. Unique payload consumes once.
+create function public.v4_offchain_consume_test_wallet_challenge(p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_payload text,p_wallet text,p_timestamp bigint)
+returns boolean language plpgsql volatile security invoker set search_path='' as $fn$
+declare ts timestamptz:=clock_timestamp();
+begin
+ if p_wallet is null or p_wallet !~ '^0:[0-9a-f]{64}$' or p_wallet='0:'||repeat('0',64) or p_timestamp is null or not v4_channel_admin_private.eligibility_session_exists(p_actor,p_session,p_id,p_verified_at) then return false;end if;
+ insert into public.v4_offchain_test_wallet_proofs(payload,wallet,verified_at,expires_at)
+ select c.payload,p_wallet,ts,ts+interval '5 minutes' from public.v4_offchain_test_wallet_challenges c
+ where c.payload=p_payload and c.buyer_actor=p_actor and c.buyer_session=p_session and c.buyer_id=p_id and c.buyer_verified_at=p_verified_at and c.expires_at>ts
+ and p_timestamp between floor(extract(epoch from c.issued_at))-5 and floor(extract(epoch from ts))+5
+ on conflict do nothing;
+ return found;
+end $fn$;
+-- Fixture claim requires proof for the exact reviewed payer, not a global wallet status.
+create function public.v4_offchain_claim_verified_payment_fixture(p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_review uuid,p_request jsonb,p_body_hash text)
+returns uuid language plpgsql volatile security invoker set search_path='' as $fn$
+declare r public.v4_offchain_eligibility_reviews%rowtype;
+begin
+ select * into r from public.v4_offchain_eligibility_reviews where id=p_review and buyer_actor=p_actor and buyer_session=p_session and buyer_id=p_id and buyer_verified_at=p_verified_at;
+ if not found then return null;end if;
+ if not exists(select 1 from public.v4_offchain_test_wallet_proofs p join public.v4_offchain_test_wallet_challenges c using(payload)
+ where c.buyer_actor=p_actor and c.buyer_session=p_session and c.buyer_id=p_id and c.buyer_verified_at=p_verified_at and p.wallet=r.snapshot->>'buyer_wallet' and p.expires_at>=r.expires_at and p.expires_at>clock_timestamp()) then return null;end if;
+ return public.v4_offchain_claim_payment_attempt(p_actor,p_session,p_id,p_verified_at,p_review,p_request,p_body_hash);
+end $fn$;
+revoke all on function public.v4_offchain_issue_test_wallet_challenge(uuid,uuid,text,timestamptz,text),public.v4_offchain_consume_test_wallet_challenge(uuid,uuid,text,timestamptz,text,text,bigint),public.v4_offchain_claim_verified_payment_fixture(uuid,uuid,text,timestamptz,uuid,jsonb,text) from public,anon,authenticated,service_role;
+grant execute on function public.v4_offchain_issue_test_wallet_challenge(uuid,uuid,text,timestamptz,text),public.v4_offchain_consume_test_wallet_challenge(uuid,uuid,text,timestamptz,text,text,bigint),public.v4_offchain_claim_verified_payment_fixture(uuid,uuid,text,timestamptz,uuid,jsonb,text) to service_role;
+-- Provision only a complete fixture artifact with the exact persisted signer audit digests.
+create function public.v4_offchain_provision_payment_fixture(p_review uuid,p_request jsonb,p_artifact jsonb)
+returns boolean language plpgsql volatile security invoker set search_path='' as $fn$
+declare j public.v4_offchain_signing_jobs%rowtype; digests jsonb;
+begin
+ if p_artifact is null or jsonb_typeof(p_artifact)<>'object' or octet_length(p_artifact::text)>65536 or p_artifact->'fixtureOnly' is distinct from 'true'::jsonb then return false;end if;
+ select * into j from public.v4_offchain_signing_jobs where review_id=p_review;
+ if not found or j.request is distinct from p_request or j.expires_at<=clock_timestamp() then return false;end if;
+ select jsonb_agg(evidence_hash order by signer_index) into digests from public.v4_offchain_signer_claims where review_id=p_review;
+ if jsonb_array_length(digests) is distinct from 3 or p_artifact->'evidenceHashes' is distinct from digests then return false;end if;
+ insert into public.v4_offchain_payment_fixture_artifacts(review_id,artifact) values(p_review,p_artifact) on conflict do nothing;
+ return found;
+end $fn$;
+revoke all on function public.v4_offchain_provision_payment_fixture(uuid,jsonb,jsonb) from public,anon,authenticated,service_role;
+grant execute on function public.v4_offchain_provision_payment_fixture(uuid,jsonb,jsonb) to service_role;
 commit;

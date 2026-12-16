@@ -63,7 +63,7 @@ export async function claimPaymentFixture(body:Record<string,unknown>,binding:Bi
   const verified=await verifyPaymentFixture(r.data,body.review_id,clock());
   if(clock()>=verified.payUntil)return deny(409,"OFFCHAIN_FIXTURE_EXPIRED");
   // SQL rechecks original session, job, snapshot, quorum and expiry atomically.
-  const claim=await rpc("v4_offchain_claim_payment_attempt",{...args,p_request:verified.request,p_body_hash:verified.bodyHash});
+  const claim=await rpc("v4_offchain_claim_verified_payment_fixture",{...args,p_request:verified.request,p_body_hash:verified.bodyHash});
   if(claim.error||!uuid(claim.data))return deny(409,"OFFCHAIN_FIXTURE_CLAIM_UNAVAILABLE");
   return {status:200,body:{success:true,available:true,attempt_id:claim.data,state:"outcome_unknown",...flags}};
  }catch{return deny(409,"OFFCHAIN_FIXTURE_UNAVAILABLE")}

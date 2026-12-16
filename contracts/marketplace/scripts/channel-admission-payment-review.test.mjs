@@ -4,7 +4,7 @@ import {createPrivateKey,createPublicKey} from "node:crypto";
 import {mkdtempSync,rmSync,readdirSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {independentReviewRequest,runIndependentFixtureSigner,assembleIndependentFixtureQuorum,runBoundFixtureSigner,assembleBoundFixtureQuorum} from "./channel-admission-independent-review.mjs";
+import {independentReviewRequest,runIndependentFixtureSigner,assembleIndependentFixtureQuorum,runBoundFixtureSigner,assembleBoundFixtureQuorum,provisionBoundFixtureArtifact} from "./channel-admission-independent-review.mjs";
 import {beginCell,Dictionary} from "@ton/core";
 import {deriveAdmissionIdentity} from "./channel-admission-registry.mjs";
 import {admissionTermsCell,prepareAdmissionPaymentReview as prepare,assembleAdmissionPaymentReview as assemble} from "./channel-admission-payment-review.mjs";
@@ -105,13 +105,17 @@ test("fixture node refuses shared source configuration and non-fixture mode",asy
 
 test("bound signer requires consumed job snapshot and one durable claim before release",async()=>withJournal(async dir=>{
  const f=independentFixture(),job={review_id:f.request.reviewId,request:f.request,snapshot:f.evidence(0).review.snapshot,consumed_at:iso(now),expires_at:iso(f.request.payUntil),payment_enabled:false,may_sign:false,may_broadcast:false};
- const claims=new Set();
- const run=(index,override={})=>runBoundFixtureSigner({config:f.config,index,request:f.request,journalDirectory:dir,nowSeconds:()=>now,readJob:async()=>job,readEvidence:async()=>f.evidence(index),claimJob:async c=>{if(claims.has(c.index))return false;claims.add(c.index);return true;},...override});
+ const claims=new Set(),digests=new Map();
+ const run=(index,override={})=>runBoundFixtureSigner({config:f.config,index,request:f.request,journalDirectory:dir,nowSeconds:()=>now,readJob:async()=>job,readEvidence:async()=>f.evidence(index),claimJob:async c=>{if(claims.has(c.index))return false;claims.add(c.index);digests.set(c.index,c.evidenceHash);return true;},...override});
  await assert.rejects(run(0,{readJob:async()=>({...job,request:{...job.request,quoteHash:"9".repeat(64)}})}));
  await assert.rejects(run(0,{claimJob:async()=>false}));
  assert.equal(readdirSync(dir).length,0);
  const submissions=await Promise.all([0,1,2].map(i=>run(i)));
  assert.equal(assembleBoundFixtureQuorum({config:f.config,job,request:f.request,submissions,now}).report.mayBroadcast,false);
+ let writes=0;
+ const args={config:f.config,job,request:f.request,submissions,now,rpc:async(name,p)=>{writes++;assert.equal(name,"v4_offchain_provision_payment_fixture");assert.equal(p.p_review,f.request.reviewId);assert.deepEqual(p.p_artifact.evidenceHashes,[0,1,2].map(i=>digests.get(i)));assert.equal(p.p_artifact.fixtureOnly,true);return {data:writes===1,error:null}}};
+ const provisioned=await provisionBoundFixtureArtifact(args);assert.equal(provisioned.mayBroadcast,false);assert.equal("bodyBoc" in provisioned,false);
+ await assert.rejects(provisionBoundFixtureArtifact(args));
  await assert.rejects(run(0),/Durable signer claim rejected/);
  assert.throws(()=>assembleBoundFixtureQuorum({config:f.config,job,request:f.request,submissions:[{...submissions[0],jobReviewId:"wrong"},...submissions.slice(1)],now}));
 }));

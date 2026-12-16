@@ -134,3 +134,19 @@ export function assembleBoundFixtureQuorum({config,job,request,submissions,now})
  }
  return assembleIndependentFixtureQuorum({config,request,submissions,now});
 }
+
+// Trusted offline fixture producer. No browser input, no transport, no live signer keys.
+// The injected RPC must be service-only; it atomically matches persisted signer claims.
+export async function provisionBoundFixtureArtifact({config,job,request,submissions,now,rpc}){
+ require(typeof rpc==="function","Trusted service RPC required");
+ const assembled=assembleBoundFixtureQuorum({config,job,request,submissions,now});
+ const sorted=[...submissions].sort((a,b)=>a.index-b.index);
+ const verified=sorted.map(s=>inspect(config,s.index,request,s.evidence,now));
+ const q=assembled.body.beginParse();q.loadUint(32);const quote=q.loadRef().beginParse();
+ quote.loadUint(32);quote.loadInt(32);quote.loadAddress();quote.loadUintBig(256);quote.loadUintBig(128);quote.loadUintBig(64);
+ const parties=quote.loadRef().beginParse();parties.loadAddress();const recipientCommitment=parties.loadUintBig(256).toString(16).padStart(64,"0");
+ const artifact={fixtureOnly:true,codeBoc:config.code.toBoc().toString("base64"),bodyBoc:assembled.body.toBoc().toString("base64"),bodyHash:cellHash(assembled.body),validators:[...config.policy.validators],recipientCommitment,chainEpoch:verified[0].input.chain.epoch,evidenceHashes:verified.map(v=>v.evidenceHash)};
+ const r=await rpc("v4_offchain_provision_payment_fixture",{p_review:request.reviewId,p_request:request,p_artifact:artifact});
+ require(!r?.error&&r?.data===true,"Fixture provisioning unavailable or already consumed");
+ return Object.freeze({reviewId:request.reviewId,bodyHash:artifact.bodyHash,fixtureOnly:true,paymentEnabled:false,mayBroadcast:false});
+}

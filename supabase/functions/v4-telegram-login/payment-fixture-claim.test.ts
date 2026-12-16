@@ -29,7 +29,7 @@ Deno.test("server reconstructs canonical StateInit, terms and exact three signat
 });
 Deno.test("default-off and browser payload denied, verified claim only, never returns BOC",async()=>{
  const f=await fixture();let count=0;
- const rpc=async(name:string,args:Record<string,unknown>)=>{count++;if(name==="v4_offchain_claim_request")return {data:true,error:null};if(name==="v4_offchain_read_payment_fixture"){eq(args,{...binding,p_review:review});return {data:f,error:null}}eq(name,"v4_offchain_claim_payment_attempt");eq(args,{...binding,p_review:review,p_request:f.request,p_body_hash:f.artifact.bodyHash});return {data:attempt,error:null}};
+ const rpc=async(name:string,args:Record<string,unknown>)=>{count++;if(name==="v4_offchain_claim_request")return {data:true,error:null};if(name==="v4_offchain_read_payment_fixture"){eq(args,{...binding,p_review:review});return {data:f,error:null}}eq(name,"v4_offchain_claim_verified_payment_fixture");eq(args,{...binding,p_review:review,p_request:f.request,p_body_hash:f.artifact.bodyHash});return {data:attempt,error:null}};
  eq((await claimPaymentFixture(input,binding,false,rpc,()=>now)).status,503);
  eq((await claimPaymentFixture({...input,bodyBoc:"AAAA"},binding,true,rpc,()=>now)).status,400);eq(count,0);
  const r=await claimPaymentFixture(input,binding,true,rpc,()=>now);eq(r.status,200);eq(count,3);eq(r.body,{success:true,available:true,attempt_id:attempt,state:"outcome_unknown",payment_enabled:false,payment_confirmed:false,may_retry:false,may_broadcast:false,fixture_only:true});

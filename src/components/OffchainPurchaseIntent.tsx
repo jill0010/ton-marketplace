@@ -18,9 +18,15 @@ function RecoveryPanel({chat}:{chat:string}){
  async function connectWallet(){
   closeWallet();const seq=walletGeneration.current;
   try{
+   const challenge=await call({action:"issue-offchain-test-wallet-proof"},true) as unknown as Record<string,unknown>;
+   if(challenge.success!==true||challenge.available!==true||challenge.payment_enabled!==false||challenge.may_broadcast!==false||challenge.fixture_only!==true||typeof challenge.payload!=="string")throw Error("Proof unavailable");
    const mod=await import("../lib/offchain-isolated-wallet");
    if(seq!==walletGeneration.current)return;
-   isolated.current=mod.createIsolatedWalletConnection(state=>{if(seq===walletGeneration.current){setWalletState(state);if(state!=="disconnected")setWalletLink("")}});
+   isolated.current=mod.createIsolatedWalletConnection(challenge.payload,async body=>{
+    if(seq!==walletGeneration.current)return false;
+    const r=await call(body,true) as unknown as Record<string,unknown>;
+    return seq===walletGeneration.current&&r.success===true&&r.verified===true&&r.address===body.address&&r.network==="-3"&&r.payment_enabled===false&&r.may_broadcast===false&&r.fixture_only===true;
+   },state=>{if(seq===walletGeneration.current){setWalletState(state);if(state!=="disconnected")setWalletLink("")}});
    const link=isolated.current.connect();
    if(new URL(link).origin!=="https://app.tonkeeper.com")throw Error("Unexpected wallet link");
    setWalletLink(link);
