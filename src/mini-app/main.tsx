@@ -47,10 +47,13 @@ function MiniApp(){
  const [error,setError]=useState("")
  const [busy,setBusy]=useState(false)
  const [retry,setRetry]=useState(0)
+ const drawer=useRef<HTMLDialogElement>(null)
+ const [menuOpen,setMenuOpen]=useState(false)
+ const activeTab=useRef<HTMLButtonElement>(null)
  const expiry=useRef(0)
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
  useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr"},[lang])
- const selectPage=(next:Page)=>{if(page===next&&offset===0&&!detail)return;setDetail(null);setData(null);setError("");setPage(next);setOffset(0);history.replaceState(null,"",location.pathname+"?page="+next)}
+ const selectPage=(next:Page)=>{drawer.current?.close();if(page===next&&offset===0&&!detail)return;if(page===next&&offset===0){setDetail(null);return}setDetail(null);setData(null);setError("");setPage(next);setOffset(0);history.replaceState(null,"",location.pathname+"?page="+next);window.scrollTo({top:0,behavior:"auto"})}
  useEffect(()=>{
   if(boot||!app)return
   if(!key||location.origin!=="https://freegment.com"){setError("unavailable");return}
@@ -80,34 +83,54 @@ function MiniApp(){
  },[data])
  useEffect(()=>{
   const button=app?.BackButton;if(!button)return
-  const back=()=>setDetail(null)
-  if(detail){button.show();button.onClick(back)}else button.hide()
+  const back=()=>{if(drawer.current?.open)drawer.current.close();else setDetail(null)}
+  if(detail||menuOpen){button.show();button.onClick(back)}else button.hide()
   return()=>{button.offClick(back);button.hide()}
- },[app,detail])
+ },[app,detail,menuOpen])
  const actualError=boot?"":!app?"openTelegram":error
  const visible=allowed.length?pages.filter(p=>allowed.includes(p)):[]
  const loading=boot||busy||!!app&&!data&&!actualError
  const move=(to:number)=>{setData(null);setDetail(null);setOffset(to);window.scrollTo({top:0,behavior:"auto"})}
  const refresh=()=>{setDetail(null);setData(null);setError("");setRetry(x=>x+1)}
+ const openMenu=()=>{if(drawer.current&&!drawer.current.open){drawer.current.showModal();setMenuOpen(true)}}
+ useEffect(()=>{activeTab.current?.scrollIntoView({block:"nearest",inline:"nearest",behavior:"auto"})},[page,lang,allowed])
+ const amountKey=page==="orders"?"orderAmount":"amount"
+ const statusTone=(status:string)=>["listed","active"].includes(status)?"available":["reserved","waiting_bid"].includes(status)?"pending":"neutral"
+ const renderMenuPages=(group:Page[])=>group.filter(p=>visible.includes(p)).map(p=><button type="button" key={p} className="mini-menu-link" aria-current={page===p?"page":undefined} onClick={()=>selectPage(p)}>{t(p)}<span className="mini-chevron" aria-hidden="true">›</span></button>)
  return <main className="mini-shell">
-  <header className="mini-header"><div className="mini-brand"><span className="mini-logo" aria-hidden="true">F</span><strong>Freegment</strong></div>{app&&<button className="mini-plain" onClick={()=>app.close()}>{t("close")}</button>}</header>
-  {visible.length>0&&<nav className="mini-nav" aria-label="Freegment">{visible.map(p=><button key={p} aria-current={page===p?"page":undefined} onClick={()=>selectPage(p)}>{t(p)}</button>)}</nav>}
+  <div className="mini-top">
+   <header className="mini-header"><div className="mini-brand"><span className="mini-logo" aria-hidden="true">F</span><strong>Freegment</strong></div>{app&&<button type="button" className="mini-menu-toggle" aria-label={t("menu")} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={openMenu}><span className="mini-menu-icon" aria-hidden="true"><i/><i/><i/></span></button>}</header>
+   {visible.length>0&&<nav className="mini-nav" aria-label="Freegment">{visible.map(p=><button key={p} ref={page===p?activeTab:undefined} aria-current={page===p?"page":undefined} onClick={()=>selectPage(p)}>{t(p)}</button>)}</nav>}
+  </div>
+  {app&&<dialog ref={drawer} className="mini-drawer" aria-label={t("menu")} onClose={()=>setMenuOpen(false)} onClick={e=>{if(e.target===e.currentTarget)drawer.current?.close()}}>
+   <div className="mini-menu-panel">
+    <div className="mini-menu-header"><strong>Freegment</strong><button type="button" className="mini-plain mini-menu-close" onClick={()=>drawer.current?.close()}>{t("close")}</button></div>
+    {visible.some(p=>p==="marketplace"||p==="auctions")&&<section className="mini-menu-group"><h2>{t("marketGroup")}</h2>{renderMenuPages(["marketplace","auctions"])}</section>}
+    {visible.some(p=>p==="assets"||p==="orders"||p==="store")&&<section className="mini-menu-group"><h2>{t("accountGroup")}</h2>{renderMenuPages(["assets","orders","store"])}</section>}
+    <button type="button" className="mini-plain mini-exit" onClick={()=>{drawer.current?.close();app.close()}}>{t("closeApp")}</button>
+   </div>
+  </dialog>}
   <section aria-label={t(page)} className="mini-body">
-   <div className="mini-heading"><div>{detail&&<button className="mini-plain mini-back" onClick={()=>setDetail(null)}>‹ {t("back")}</button>}<h1>{detail?t("details"):t(page)}</h1></div>{data&&!detail&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
-   {!detail&&<p className="mini-hint">{t(hints[page])}</p>}
+   {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button></div>:<>
+    <div className="mini-heading"><h1>{t(page)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
+    <p className="mini-hint">{t(hints[page])}</p>
+   </>}
    {loading&&!actualError&&<p role="status" className="mini-state">{t("loading")}</p>}
    {actualError&&<div role="alert" className="mini-state"><p>{t(errorKeys[actualError]??"unavailable")}</p>{["rate","unavailable","page_disabled"].includes(actualError)&&app&&<button className="mini-primary" onClick={refresh}>{t("refresh")}</button>}</div>}
    {data&&!detail&&!data.rows.length&&<p className="mini-state">{t("empty")}</p>}
-   {data&&!detail&&<div className="mini-list">{data.rows.map(row=><button type="button" key={row.id} className="mini-row" onClick={()=>setDetail(row)}>
-    <div className="mini-asset"><span className="mini-category">{label(lang,row.category)}</span><strong dir="auto">{row.name}</strong><span className="mini-status">{label(lang,row.status)}{row.side?" · "+label(lang,row.side):""}</span></div>
-    <div className="mini-value">{row.amount?<strong dir="ltr">{row.amount} GRAM</strong>:<span>{t("priceNotSet")}</span>}{row.ends&&<small>{fmtTime(row.ends,lang)}</small>}<span className="mini-chevron" aria-hidden="true">›</span></div>
-   </button>)}</div>}
-   {detail&&data&&<article className="mini-detail"><span className="mini-category">{label(lang,detail.category)}</span><h2 dir="auto">{detail.name}</h2><dl>
-    <div><dt>{t("amount")}</dt><dd>{detail.amount?<span dir="ltr">{detail.amount} GRAM</span>:t("priceNotSet")}</dd></div>
-    <div><dt>{t("status")}</dt><dd>{label(lang,detail.status)}{detail.side?" · "+label(lang,detail.side):""}</dd></div>
+   {data&&!detail&&data.rows.length>0&&<div className="mini-list">
+    <div className="mini-list-head"><span>{t("assetColumn")}</span><span>{t(amountKey)}</span><span aria-hidden="true"/></div>
+    {data.rows.map(row=><button type="button" key={row.id} className="mini-row" onClick={()=>{setDetail(row);window.scrollTo({top:0,behavior:"auto"})}}>
+     <span className="mini-asset"><strong dir="auto">{row.name}</strong><span className="mini-meta"><span className="mini-category">{label(lang,row.category)}</span><span className="mini-status" data-tone={statusTone(row.status)}>{label(lang,row.status)}{row.side?" · "+label(lang,row.side):""}</span></span></span>
+     <span className="mini-value">{row.amount?<strong dir="ltr">{row.amount} GRAM</strong>:<span>{t("priceNotSet")}</span>}{row.ends&&<small>{fmtTime(row.ends,lang)}</small>}</span><span className="mini-chevron" aria-hidden="true">›</span>
+    </button>)}
+   </div>}
+   {detail&&data&&<article className="mini-detail">
+    <div className="mini-detail-title"><span className="mini-category">{label(lang,detail.category)}</span><h1 dir="auto">{detail.name}</h1><span className="mini-status" data-tone={statusTone(detail.status)}>{label(lang,detail.status)}{detail.side?" · "+label(lang,detail.side):""}</span></div>
+    <dl><div><dt>{t(amountKey)}</dt><dd>{detail.amount?<span dir="ltr">{detail.amount} GRAM</span>:t("priceNotSet")}</dd></div>
     {detail.updated&&<div><dt>{t("updated")}</dt><dd>{fmtTime(detail.updated,lang)}</dd></div>}
-    {detail.ends&&<div><dt>{t("ends")}</dt><dd>{fmtTime(detail.ends,lang)}</dd></div>}
-   </dl></article>}
+    {detail.ends&&<div><dt>{t("ends")}</dt><dd>{fmtTime(detail.ends,lang)}</dd></div>}</dl>
+   </article>}
    {data&&!detail&&(offset>0||data.more)&&<div className="mini-pagination"><button className="mini-plain" disabled={offset===0} onClick={()=>move(offset-20)}>{t("previous")}</button><span>{offset/20+1}</span><button className="mini-plain" disabled={!data.more} onClick={()=>move(offset+20)}>{t("next")}</button></div>}
   </section>
  </main>

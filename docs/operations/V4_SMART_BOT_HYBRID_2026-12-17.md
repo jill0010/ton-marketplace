@@ -79,3 +79,8 @@
 - 7af235fb4a2c18aac2e8bbe79599f1df3f7a953f：Contracts 49881825962、Frontend Build 49881825880 均 completed/success。五批原 SQL 已保留，新增发布策略 PostgreSQL 测试通过原隔离数据库任务。
 - Supabase 生产迁移 20261216191505 / v4_customer_mini_app_release_policy 已实际安装；私有表 RLS=true，anon/authenticated/service_role 均无直接表读写，包装 RPC 仅 service_role 可执行。初始 disabled 探针返回 disabled=true。Edge v4-customer-mini-app version 3 ACTIVE，未新增或删除任何 Secrets。安全 Advisor 对本表仅报告有 RLS 无策略的预期 INFO，私有表拒绝客户端访问。
 - CI 成功后，以已验证根绑定数量恰为 1 的约束将数据库模式从 disabled 更新为 root；生产读取确认五页允许，非根测试返回 denied=true，无通知/资金操作。VPS 已准备 e15d54c 独立轮询脚本，比较至 7af235f 无客户 Bot 运行脚本变化；等待实际 systemd 切换及真实 Telegram 签名访问。用户真实实机和全量发布未验收。
+
+## 根试点实机体验与 Mini App 集中紧凑版调整（2026-12-17）
+- 用户实际 VPS 输出 ROOT_ONLY_PILOT_READY：客户轮询使用 e15d54cf247e3584d752170034e292b0080f0bcb 独立目录，active/running；Edge 无身份 HTTP 401 / identity。随后 Telegram 实机截图确认八语言首选、简体中文记忆、五个原生入口、六键及常驻 Open Freegment；商城显示实际挂牌、我的资产显示本人登记频道、我的订单显示三条订单，热门拍卖和我的店铺显示空状态，商城商品详情显示实际价格与记录时间。非空拍卖/店铺及八语言实机回归仍待验收；旧订单“未知”状态不根据截图猜测或更改业务状态。
+- 用户同意紧凑版，并提供移动网站的连续两列列表、横向导航、侧边菜单作为信息结构参考。Freegment 保留独立品牌、原有深色基调和自己的青蓝活跃指标；五页统一减少字号、头部/行高及留白，连续列表取代每行独立大卡片，资产与金额双列、状态短标签、详情内容为主，保留必要只读和身份提示。订单表头按金额而非已付金额，未知状态保持未知。新增原生 modal 侧边菜单，按已授权页面分组，仅已有五页和关闭小程序；支持 RTL、键盘关闭、Telegram 原生返回，不新增钱包、搜索、虚假数据或功能入口。
+- 本次仅 Mini App 前端 TSX/CSS/八语言文案及本记录；不修改 Edge、SQL、Bot、P3.2/P3.4、CI 或生产发布模式。八语言 54 键完整，已有 Bot 及 Edge 32/32 本地 Node 测试通过；本地浏览器缺少可执行文件，未完成真实布局渲染或整仓构建，依赖一次既有 Frontend Build 和随后 Telegram 实机确认。正式授权仍保持 root 试点，布局优化不是全量放行。

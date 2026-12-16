@@ -54,7 +54,13 @@
     "waiting_bid": 44,
     "page_disabled": 45,
     "close": 46,
-    "priceNotSet": 47
+    "priceNotSet": 47,
+    "menu": 48,
+    "assetColumn": 49,
+    "orderAmount": 50,
+    "closeApp": 51,
+    "marketGroup": 52,
+    "accountGroup": 53
   },
   "dictionary": {
     "en": [
@@ -105,7 +111,13 @@
       "Waiting for first bid",
       "This page is not enabled.",
       "Close",
-      "Not set"
+      "Not set",
+      "Menu",
+      "Asset",
+      "Amount",
+      "Close Mini App",
+      "Market",
+      "Account"
     ],
     "zh": [
       "商城",
@@ -155,7 +167,13 @@
       "等待首次出价",
       "此页面尚未开放。",
       "关闭",
-      "未设置"
+      "未设置",
+      "菜单",
+      "资产",
+      "金额",
+      "关闭小程序",
+      "市场",
+      "账户"
     ],
     "zh-TW": [
       "商城",
@@ -205,7 +223,13 @@
       "等待首次出價",
       "此頁面尚未開放。",
       "關閉",
-      "未設定"
+      "未設定",
+      "選單",
+      "資產",
+      "金額",
+      "關閉小程式",
+      "市場",
+      "帳戶"
     ],
     "ru": [
       "Маркетплейс",
@@ -255,7 +279,13 @@
       "Ожидает первой ставки",
       "Страница недоступна.",
       "Закрыть",
-      "Не задана"
+      "Не задана",
+      "Меню",
+      "Актив",
+      "Сумма",
+      "Закрыть мини-приложение",
+      "Рынок",
+      "Аккаунт"
     ],
     "es": [
       "Mercado",
@@ -305,7 +335,13 @@
       "Pendiente de primera puja",
       "Esta página no está habilitada.",
       "Cerrar",
-      "Sin establecer"
+      "Sin establecer",
+      "Menú",
+      "Activo",
+      "Importe",
+      "Cerrar miniaplicación",
+      "Mercado",
+      "Cuenta"
     ],
     "ja": [
       "マーケット",
@@ -355,7 +391,13 @@
       "初回入札待ち",
       "このページは有効ではありません。",
       "閉じる",
-      "未設定"
+      "未設定",
+      "メニュー",
+      "資産",
+      "金額",
+      "ミニアプリを閉じる",
+      "マーケット",
+      "アカウント"
     ],
     "fr": [
       "Marché",
@@ -405,7 +447,13 @@
       "En attente d’une première enchère",
       "Cette page n’est pas activée.",
       "Fermer",
-      "Non défini"
+      "Non défini",
+      "Menu",
+      "Actif",
+      "Montant",
+      "Fermer la mini-app",
+      "Marché",
+      "Compte"
     ],
     "ar": [
       "السوق",
@@ -455,7 +503,13 @@
       "بانتظار أول مزايدة",
       "هذه الصفحة غير مفعلة.",
       "إغلاق",
-      "غير محدد"
+      "غير محدد",
+      "القائمة",
+      "الأصل",
+      "المبلغ",
+      "إغلاق التطبيق المصغر",
+      "السوق",
+      "الحساب"
     ]
   }
 }
