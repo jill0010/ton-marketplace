@@ -19,10 +19,11 @@ INSERT INTO public.products(id,price,status,delivery_mode,listing_kind,currency,
 INSERT INTO public.v4_manual_listing_versions VALUES
  ('20000000-0000-0000-0000-000000000001',1,'GRAM',2000000000,'0:'||repeat('a',64),now(),600),
  ('20000000-0000-0000-0000-000000000002',1,'GRAM',1000000000,'0:'||repeat('b',64),now(),600);
+-- Epoch seconds must be floored, not rounded into the future by bigint casts.
 INSERT INTO public.v4_nft_auctions(id,network_global_id,state,operations_hold,nft_address,asset_type,title,opening_nano,ends_at,observed_at,public_visible) VALUES
- ('30000000-0000-0000-0000-000000000001',-239,'waiting_bid',false,'0:'||repeat('c',64),'gift','Gift','4000000000',NULL,extract(epoch from now())::bigint,true),
- ('30000000-0000-0000-0000-000000000002',-3,'waiting_bid',false,'0:'||repeat('d',64),'gift','Testnet','5000000000',NULL,extract(epoch from now())::bigint,true),
- ('30000000-0000-0000-0000-000000000003',-239,'waiting_bid',true,'0:'||repeat('e',64),'gift','Held','5000000000',NULL,extract(epoch from now())::bigint,true);
+ ('30000000-0000-0000-0000-000000000001',-239,'waiting_bid',false,'0:'||repeat('c',64),'gift','Gift','4000000000',NULL,floor(extract(epoch from now()))::bigint,true),
+ ('30000000-0000-0000-0000-000000000002',-3,'waiting_bid',false,'0:'||repeat('d',64),'gift','Testnet','5000000000',NULL,floor(extract(epoch from now()))::bigint,true),
+ ('30000000-0000-0000-0000-000000000003',-239,'waiting_bid',true,'0:'||repeat('e',64),'gift','Held','5000000000',NULL,floor(extract(epoch from now()))::bigint,true);
 SELECT public.v4_ops_customer_bot_language_set('444444','zh-TW');
 DO $test$
 DECLARE r jsonb;
