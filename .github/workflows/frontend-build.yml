@@ -20,6 +20,7 @@ on:
       - "scripts/offchain-p34-release-block.test.mjs"
       - "supabase/operations/v4-offchain-payment-attempts.sql"
       - "supabase/operations/v4-offchain-chain-evidence*.sql"
+      - "scripts/check-offchain-chain-evidence-parallel.sh"
       - "scripts/check-offchain-payment-attempt-parallel.sh"
       - "functions/api/catalog.ts"
       - "functions/api/ads-guest.ts"
@@ -165,6 +166,7 @@ on:
       - "scripts/offchain-p34-release-block.test.mjs"
       - "supabase/operations/v4-offchain-payment-attempts.sql"
       - "supabase/operations/v4-offchain-chain-evidence*.sql"
+      - "scripts/check-offchain-chain-evidence-parallel.sh"
       - "scripts/check-offchain-payment-attempt-parallel.sh"
       - "mini-app.html"
       - "supabase/functions/v4-customer-mini-app/**"
@@ -486,6 +488,7 @@ jobs:
           bash scripts/check-offchain-payment-attempt-parallel.sh "$DB"
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-chain-evidence.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-chain-evidence.test.sql
+          bash scripts/check-offchain-chain-evidence-parallel.sh "$DB"
           bash scripts/check-offchain-intent-parallel.sh "$DB"
 
           # Second disposable DB models the deployed legacy schema, then runs the exact installer.

@@ -13,7 +13,7 @@ create table public.v4_offchain_chain_review_events(
  reason text not null check(reason ~ '^[a-z_]{1,40}$'),
  evidence jsonb,
  observed_at timestamptz not null default clock_timestamp(),
- check((status='review_only' and jsonb_typeof(evidence)='object' and octet_length(evidence::text)<=8192) or (status='quarantined' and evidence is null))
+ check((status='review_only' and jsonb_typeof(evidence)='object' and octet_length(evidence::text)<=8192) or (status='quarantined' and (evidence is null or (jsonb_typeof(evidence)='object' and octet_length(evidence::text)<=8192))))
 );
 create index v4_offchain_chain_review_latest on public.v4_offchain_chain_review_events(attempt_id,event_id desc);
 alter table public.v4_offchain_chain_hash_claims enable row level security;
@@ -42,7 +42,7 @@ begin
  if prev.status='quarantined' then return public.v4_offchain_read_chain_review(p_attempt);end if;
  if prev.event_id is distinct from p_previous then return null;end if;
  if p_evidence is null then
-  if p_reason is null or p_reason not in ('input','discovery','historical_accounts','historical_proof','head_acquisition','head_authentication','continuity','current_account','freshness','journal_conflict','identity_conflict') then return null;end if;
+  if p_reason is null or p_reason not in ('input','discovery','historical_accounts','historical_proof','head_acquisition','head_authentication','continuity','current_account','freshness','archive','journal_conflict','identity_conflict') then return null;end if;
   why:=p_reason;
  else
   if p_reason is not null or jsonb_typeof(p_evidence)<>'object' or octet_length(p_evidence::text)>8192 then return null;end if;
@@ -55,7 +55,7 @@ begin
     or p_evidence->'mayBroadcast' is distinct from 'false'::jsonb or p_evidence->'maySign' is distinct from 'false'::jsonb
     or p_evidence->'mayNotifyDelivery' is distinct from 'false'::jsonb or p_evidence->'refundAuthorized' is distinct from 'false'::jsonb
     or p_evidence->'independentLiveSignerEvidenceVerified' is distinct from 'false'::jsonb then return null;end if;
-  foreach k in array array['buyerTransactionHash','admissionTransactionHash','messageHash','postStateHash','historicalEvidenceHash','evidenceHash'] loop
+  foreach k in array array['buyerTransactionHash','admissionTransactionHash','messageHash','postStateHash','historicalEvidenceHash','evidenceHash','archiveHash'] loop
    if coalesce(p_evidence->>k,'') !~ '^[0-9a-f]{64}$' or p_evidence->>k=repeat('0',64) then return null;end if;
   end loop;
   if (select count(distinct h) from unnest(array[p_evidence->>'buyerTransactionHash',p_evidence->>'admissionTransactionHash',p_evidence->>'messageHash']) h)<>3 then return null;end if;
@@ -86,7 +86,7 @@ begin
   end if;
  end if;
  if why is not null then
-  insert into public.v4_offchain_chain_review_events(attempt_id,status,reason) values(p_attempt,'quarantined',why);
+  insert into public.v4_offchain_chain_review_events(attempt_id,status,reason,evidence) values(p_attempt,'quarantined',why,p_evidence);
  else
   insert into public.v4_offchain_chain_review_events(attempt_id,status,reason,evidence) values(p_attempt,'review_only','authenticated_review',p_evidence);
  end if;

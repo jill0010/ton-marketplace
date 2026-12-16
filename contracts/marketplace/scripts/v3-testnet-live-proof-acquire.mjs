@@ -124,13 +124,14 @@ export async function fetchCurrentTestnetVaultProof({
   independentlyAuthenticated:false,maySign:false,mayBroadcast:false});
 }
 
-export async function fetchHistoricalTestnetBlock({blockId,fetcher=fetch}={}){
- const expected=parseLiteBlockId(blockId,0);
+export async function fetchHistoricalTestnetBlock({blockId,workchain=0,fetcher=fetch}={}){
+ if(![-1,0].includes(workchain))throw Error("Invalid historical block workchain");
+ const expected=parseLiteBlockId(blockId,workchain);
  const m=/^.+:([0-9A-F]{64}):([0-9A-F]{64})$/.exec(expected);
- const simple=/^\(0,([0-9A-F]{16}),(\d+)\):/.exec(expected);
- const target="(0,"+simple[1]+","+simple[2]+","+m[1]+","+m[2]+")";
+ const simple=/^\((-1|0),([0-9A-F]{16}),(\d+)\):/.exec(expected);
+ const target="("+simple[1]+","+simple[2]+","+simple[3]+","+m[1]+","+m[2]+")";
  const response=await json("/v2/liteserver/get_block/"+encodeURIComponent(target),{fetcher});
- if(normalizeLiteBlock(response.id,0)!==expected)
+ if(normalizeLiteBlock(response.id,workchain)!==expected)
   throw Error("Historical TESTNET shard block locator mismatch");
  const bytes=decodeRawLiteBytes(response.data);
  const cells=Cell.fromBoc(bytes);

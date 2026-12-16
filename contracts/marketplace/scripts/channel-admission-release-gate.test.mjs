@@ -1,0 +1,12 @@
+// P3.5/P3.6 source release guard. Not an audit of deployed flags.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+test("no candidate path authorizes funds, orders, delivery, signing or refunds",()=>{
+ for(const name of ["channel-admission-chain-proof.mjs","channel-admission-finality.mjs","channel-admission-chain-journal.mjs","channel-admission-evidence-archive.mjs"]){
+  const s=readFileSync(new URL("./"+name,import.meta.url),"utf8");
+  assert.doesNotMatch(s,/(mayMarkPaid|paymentConfirmed|mayBroadcast|mayNotifyDelivery|refundAuthorized|maySign)\s*:\s*true/);
+  assert.doesNotMatch(s,/\.(sendTransaction|sendBoc|signData)\s*\(/);
+  assert.doesNotMatch(s,/v4_offchain_(create_order|mark_paid|confirm_payment|deliver)/);
+ }
+});
