@@ -74,3 +74,8 @@
 - 新增单行私有 release policy 与 service_role-only 投影包装 RPC，默认 disabled。数据库维护者可按审批切换 root/verified/public，五页名单由该策略控制。所有浏览器身份先由 Telegram 官方 Ed25519（仅固定已核验 @FgmtBot 数字 ID 9247468922）或已存在的可选旧客户端 HMAC 凭证验证，再调用单个私有放行 RPC；不需要新增 Edge Secrets。旧 public/lookup 环境开关、请求参数均不可改变数据库发布策略。无有效签名将直接返回 401，不访问数据库；已验证身份在 disabled 时返回 503。缺失策略、非法页、未知结果均拒绝。
 - SQL 只新增 v4_ops_private.customer_mini_app_release 与 v4_ops_customer_mini_app_release 包装函数，原投影、频控、身份授权、订单/支付和客户 Bot 轮询源码不更改。无默认启用，无直接普通用户/服务角色表写权限，单独由数据库维护者设置试点模式；验证通过后才允许 root，正式切换 public 或 verified 不属于本次试点。VPS 沿用已准备的 e15d54c 客户 Bot 运行目录，只需一次服务配置，保持旧公开功能。
 - 本地聚焦 76/76；新增独立 PostgreSQL 策略、权限、默认关闭、真实非根拒绝与服务端模式/allowlist 传参回归并纳入原 Contracts CI，不另建工作流。Edge 发布和实际 Telegram initData 验收以真实运行证明为准，旧客户端无 signature 且无既存 Bot token 时仍会拒绝，不降低校验条件。
+
+### 无新增 Secrets 方案真实部署记录
+- 7af235fb4a2c18aac2e8bbe79599f1df3f7a953f：Contracts 49881825962、Frontend Build 49881825880 均 completed/success。五批原 SQL 已保留，新增发布策略 PostgreSQL 测试通过原隔离数据库任务。
+- Supabase 生产迁移 20261216191505 / v4_customer_mini_app_release_policy 已实际安装；私有表 RLS=true，anon/authenticated/service_role 均无直接表读写，包装 RPC 仅 service_role 可执行。初始 disabled 探针返回 disabled=true。Edge v4-customer-mini-app version 3 ACTIVE，未新增或删除任何 Secrets。安全 Advisor 对本表仅报告有 RLS 无策略的预期 INFO，私有表拒绝客户端访问。
+- CI 成功后，以已验证根绑定数量恰为 1 的约束将数据库模式从 disabled 更新为 root；生产读取确认五页允许，非根测试返回 denied=true，无通知/资金操作。VPS 已准备 e15d54c 独立轮询脚本，比较至 7af235f 无客户 Bot 运行脚本变化；等待实际 systemd 切换及真实 Telegram 签名访问。用户真实实机和全量发布未验收。
