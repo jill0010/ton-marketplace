@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 import {Address,Cell} from "@ton/core";
 import {deriveAdmissionIdentity} from "./channel-admission-registry.mjs";
+import {admissionTermsCell,admissionQuoteCell} from "./channel-admission-payment-review.mjs";
 const log=readFileSync(process.argv[2],"utf8");
 function value(key){
  const rows=[...log.matchAll(new RegExp("^ADMISSION_FIXTURE_"+key+":\\s*(\\S+)","gm"))];
@@ -28,3 +29,9 @@ assert.equal(result.dataHash,hex(value("DATA_HASH")));
 assert.equal(result.address,Address.parse(value("ADDRESS")).toRawString());
 assert.equal(result.mayBroadcast,false);
 console.log("P3.1 Acton/Node compiled code, StateInit data hash and address match; offline only");
+const seller=Address.parse(process.env.ADMISSION_FIXTURE_SELLER).toRawString(),buyer=Address.parse(process.env.ADMISSION_FIXTURE_BUYER).toRawString();
+const terms=admissionTermsCell({networkGlobalId:-3,listed:true,admission:result.address,assetCommitment:result.assetCommitment,epoch:"7",seller,priceNano:"20000000000",reserveNano:"200000000",feeBps:0});
+assert.equal(terms.hash().toString("hex"),hex(value("TERMS_HASH")));
+const quote=admissionQuoteCell({networkGlobalId:-3,admission:result.address,termsHash:terms.hash().toString("hex"),orderId:"12345678-1234-1234-1234-000000000005",payUntil:1700000020,buyer,recipientCommitment:"4".repeat(64),amountNano:"20200000000"});
+assert.equal(quote.hash().toString("hex"),hex(value("QUOTE_HASH")));
+console.log("P3.3 Acton/Node canonical terms and quote hashes match; no signing or broadcast");
