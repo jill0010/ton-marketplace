@@ -414,6 +414,8 @@ jobs:
             docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
           done
 
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-reservation-p2.test.sql
+
           # Second disposable DB models the deployed legacy schema, then runs the exact installer.
           docker exec "$DB" createdb -h 127.0.0.1 -U postgres group_install
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 <<'SQL'

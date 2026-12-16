@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
@@ -21,6 +21,8 @@ export function OffchainMarketPage() {
   const [revision, setRevision] = useState(0)
   const [recipient, setRecipient] = useState("")
   const [busy, setBusy] = useState(false)
+  const inFlight = useRef(false)
+  const pendingRequest = useRef<{key:string;id:string}|null>(null)
   const [order, setOrder] = useState<OffchainOrder | null>(null)
   const [copied, setCopied] = useState(false)
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null)
@@ -49,6 +51,7 @@ export function OffchainMarketPage() {
 
   useEffect(() => {
     setRecipient("")
+    pendingRequest.current = null
     setCopied(false)
   }, [chatId])
 
@@ -63,7 +66,8 @@ export function OffchainMarketPage() {
   }
 
   async function reserve(c: ChannelListing) {
-    if (busy || !enabled || c.reserved || !wallet.isWalletVerified) return
+    if (inFlight.current || busy || !enabled || c.reserved || !wallet.isWalletVerified) return
+    inFlight.current = true
     setBusy(true)
     setError("")
     try {
@@ -72,26 +76,52 @@ export function OffchainMarketPage() {
         setError(t("Connect Telegram first.", "请先登录 Telegram。"))
         return
       }
+      const key = JSON.stringify([identity.telegram_id,c.chat_id,c.price_nano,wallet.walletVerification?.address,recipient.trim().replace(/^@/,"").toLowerCase()])
+      if(pendingRequest.current?.key!==key)pendingRequest.current={key,id:crypto.randomUUID()}
       const result = await call({
         action: "reserve-offchain-order",
         chat_id: c.chat_id,
         price_nano: c.price_nano,
         wallet: wallet.walletVerification?.address,
         recipient,
-        request_id: crypto.randomUUID(),
+        request_id: pendingRequest.current.id,
       }, true)
       const saved = result.orders?.find(o => o.id === result.order_id)
-      if (!saved) throw Error("ORDER_UNAVAILABLE")
+      if (!saved || saved.side !== "buyer" || saved.chat_id !== c.chat_id) throw Error("ORDER_UNAVAILABLE")
+      pendingRequest.current = null
+      if(saved.state !== "reserved" || Date.parse(saved.expires_at)<=Date.now()) {setRevision(v=>v+1);return}
       setOrder(saved)
       setItems(current => current.map(item => item.chat_id === c.chat_id ? { ...item, reserved: true } : item))
     } catch (cause) {
       setError(t("Reservation rejected. Refresh and retry.", "预订未成功，请刷新后重试。") + " [" + failureCode(cause) + "]")
     } finally {
+      inFlight.current = false
       setBusy(false)
     }
   }
 
   const c = chatId ? items.find(item => item.chat_id === chatId) : undefined
+  // Read only: recheck locks and listing eligibility while this detail is open.
+  useEffect(()=>{
+    if(!chatId||catalog!=="ready"||busy)return
+    let active=true,running=false
+    const refresh=async()=>{
+      if(!active||running||document.hidden||inFlight.current)return
+      running=true
+      try{
+        const r=await channelCatalog(chatId)
+        if(!active||inFlight.current)return
+        setItems(r.items);setEnabled(r.available&&r.reservationsEnabled)
+        if(!r.available)setCatalog("closed")
+        if(!r.items.some(item=>item.chat_id===chatId&&item.reserved))setOrder(null)
+      }catch{if(active&&!inFlight.current){setEnabled(false);setCatalog("failed")}}
+      finally{running=false}
+    }
+    const timer=window.setInterval(()=>void refresh(),15000)
+    const visible=()=>{if(!document.hidden)void refresh()}
+    document.addEventListener("visibilitychange",visible)
+    return()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",visible)}
+  },[chatId,catalog,busy,revision])
   const info = c?.public_info
   const avatar = typeof info?.avatar_data === "string" && info.avatar_data.length <= 87410 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(info.avatar_data) && failedAvatar !== info.avatar_data ? info.avatar_data : null
   const memberCount = typeof info?.member_count === "number" && Number.isSafeInteger(info.member_count) && info.member_count >= 0 ? info.member_count : null

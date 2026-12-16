@@ -1,0 +1,6 @@
+# V4 stage 3 — P2 unpaid reservation acceptance
+Keep the seven-stage roadmap and stage 5 auction checkpoint unchanged. P1.3 remains in stage 6.
+Existing reservation RPC, five-minute expiry, per-chat and per-buyer unique indexes, seller-change invalidation and participant-only order snapshot are reused. No new order ledger or escrow.
+P2 UI rechecks catalog locks every 15 seconds while visible; the private order view refreshes active reservations; same-input retries reuse a request UUID during the page session; no payment or transfer is triggered.
+CI fixture tests the actual reservation and cancel RPCs inside a disposable database transaction with synthetic Telegram and wallet identities. Tests do not create production orders. Sequential conflict tests plus unique indexes do not replace a real parallel two-buyer acceptance test.
+Production admission remains closed until controlled buyer identities and the reservation pilot flag are explicitly reviewed; no public rollout, no payment, no transfer. Next: confirm CI, verify allowlisted distinct buyer account and wallet, enable only the existing unpaid pilot via authorized configuration, test lock/cancel/expiry/ownership loss and two-buyer concurrency; then close or retain the controlled pilot by explicit decision.
