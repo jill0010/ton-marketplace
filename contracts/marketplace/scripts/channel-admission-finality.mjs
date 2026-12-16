@@ -6,6 +6,8 @@ import {join,isAbsolute} from "node:path";
 import {createHash} from "node:crypto";
 import {Cell} from "@ton/core";
 import {acquireAdmissionPaymentEvidence} from "./channel-admission-evidence-acquire.mjs";
+import {authenticateChannelTransaction} from "./channel-payment-proof.mjs";
+import {acquireHistoricalAdmissionAccounts} from "./channel-admission-historical-account.mjs";
 import {verifyHistoricalAdmissionPayment} from "./channel-admission-chain-proof.mjs";
 import {fetchCurrentTestnetVaultProof} from "./v3-testnet-live-proof-acquire.mjs";
 import {verifyTestnetMasterchainAnchor,verifyTestnetMasterchainContinuity} from "./v3-testnet-masterchain-proof.mjs";
@@ -44,17 +46,25 @@ function quarantine(stage){
 }
 // Explicit stage boundaries; all errors fail closed. No retry of a transaction
 // and no blanket classification of an unknown transfer as a refund.
-export async function reviewAdmissionFinalityOnce({target,config,job,request,submissions,reviewTime,oldAccountFile,newAccountFile,local}={}){
+export async function reviewAdmissionFinalityOnce({target,config,job,request,submissions,reviewTime,oldAccountFile,newAccountFile,local,previousHead}={}){
  let dir,phase="input";
  try{
   need(target?.networkGlobalId===-3&&request?.networkGlobalId===-3&&target.admission===job?.snapshot?.admission_address&&target.buyer===job?.snapshot?.buyer_wallet,"Unbound target");
   need(isAbsolute(local?.binary??"")&&isAbsolute(local?.config??""),"Native verifier required");
-  const old=privateBoc(oldAccountFile),next=privateBoc(newAccountFile);
+  need((oldAccountFile===undefined)===(newAccountFile===undefined),"Both staged account files required together");
   phase="discovery";
   const discovery=await acquireAdmissionPaymentEvidence({target});
   dir=mkdtempSync(join(tmpdir(),"admission-proof-"));
   const locator=(x,name)=>{const {blockBytes,...rest}=x;return {...rest,blockFile:stage(dir,name,blockBytes,32*1024*1024)}};
-  const proof={networkGlobalId:-3,admission:target.admission,buyer:locator(discovery.buyer,"buyer.boc"),admissionTransaction:locator(discovery.admissionTransaction,"admission.boc"),oldAccountFile:stage(dir,"old.boc",old,8*1024*1024),newAccountFile:stage(dir,"new.boc",next,8*1024*1024)};
+  const proof={networkGlobalId:-3,admission:target.admission,buyer:locator(discovery.buyer,"buyer.boc"),admissionTransaction:locator(discovery.admissionTransaction,"admission.boc")};
+  phase="historical_accounts";
+  let old,next;
+  if(oldAccountFile!==undefined){old=privateBoc(oldAccountFile);next=privateBoc(newAccountFile)}
+  else{
+   const a=authenticateChannelTransaction(proof.admissionTransaction,target.admission,local);
+   ({old,next}=await acquireHistoricalAdmissionAccounts({account:target.admission,anchor:a.masterchainBlock,transaction:a.transaction}));
+  }
+  proof.oldAccountFile=stage(dir,"old.boc",old,8*1024*1024);proof.newAccountFile=stage(dir,"new.boc",next,8*1024*1024);
   phase="historical_proof";
   const h=verifyHistoricalAdmissionPayment({config,job,request,submissions,reviewTime,proof,local});
   need(h.admissionTransactionHash===target.transactionHash&&h.messageHash===target.messageHash,"Observed message or transaction changed");
@@ -69,7 +79,9 @@ export async function reviewAdmissionFinalityOnce({target,config,job,request,sub
   const time=authenticatedBlockGenUtime(current.masterchainBytes,head.canonical);
   inspectAdmissionHeadPolicy({buyerAnchor:h.buyerMasterchainBlock,admissionAnchor:h.admissionMasterchainBlock,head:head.canonical,headTime:time,now:Math.floor(Date.now()/1000),fundedAt:h.fundedAt});
   phase="continuity";
-  for(const earlier of new Set([h.buyerMasterchainBlock,h.admissionMasterchainBlock])){
+  const prior=previousHead===undefined?null:block(previousHead);
+  if(prior)need(prior.seqno<=head.seqno&&(prior.seqno!==head.seqno||prior.canonical===head.canonical),"Previously observed head conflicts");
+  for(const earlier of new Set([h.buyerMasterchainBlock,h.admissionMasterchainBlock,...(prior&&prior.seqno<head.seqno?[prior.canonical]:[])])){
    const segment=verifyTestnetMasterchainContinuity({...opts,earlier,later:head.canonical});
    need(segment.segmentAuthenticated===true&&segment.later===head.canonical&&segment.earlier===earlier,"Historical anchor conflict");
   }
@@ -80,7 +92,7 @@ export async function reviewAdmissionFinalityOnce({target,config,job,request,sub
   need(state.blockToStateRootVerified===true&&state.shardStateToAccountDictionaryPathVerified===true,"Current account membership mismatch");
   phase="freshness";
   const depth=inspectAdmissionHeadPolicy({buyerAnchor:h.buyerMasterchainBlock,admissionAnchor:h.admissionMasterchainBlock,head:head.canonical,headTime:time,now:Math.floor(Date.now()/1000),fundedAt:h.fundedAt});
-  const evidence={historicalEvidenceHash:h.evidenceHash,networkGlobalId:-3,reviewId:h.reviewId,admission:h.admission,buyerTransactionHash:h.buyerTransactionHash,admissionTransactionHash:h.admissionTransactionHash,messageHash:h.messageHash,postStateHash:h.postStateHash,head:head.canonical,headTime:time,depth:depth.depth,shardBlock:current.shardBlock};
+  const evidence={historicalEvidenceHash:h.evidenceHash,networkGlobalId:-3,reviewId:h.reviewId,admission:h.admission,bodyHash:h.bodyHash,quoteHash:h.quoteHash,amountNano:h.amountNano,buyerTransactionHash:h.buyerTransactionHash,admissionTransactionHash:h.admissionTransactionHash,messageHash:h.messageHash,postStateHash:h.postStateHash,head:head.canonical,headSeqno:head.seqno,headTime:time,depth:depth.depth,shardBlock:current.shardBlock,previousHead:prior?.canonical??null};
   return Object.freeze({...evidence,evidenceHash:hash(JSON.stringify(evidence)),classification:"authenticated_historical_review_only",historicalPaymentAuthenticated:true,latestAdmissionStateVerified:true,reviewDepthSatisfied:true,independentLiveSignerEvidenceVerified:false,...flags});
  }catch{return quarantine(phase)}
  finally{if(dir)rmSync(dir,{recursive:true,force:true})}
