@@ -42,6 +42,8 @@ on:
       - "supabase/operations/v4-offchain-listing-observer-policy*.sql"
       - "supabase/operations/v4-offchain-purchase-intents*.sql"
       - "supabase/operations/v4-offchain-payment-eligibility*.sql"
+      - "supabase/operations/v4-offchain-signing-jobs*.sql"
+      - "scripts/check-offchain-signing-job-parallel.sh"
       - "supabase/operations/v4-offchain-admission-registry*.sql"
       - "scripts/prepare-v4-offchain-admin-install.mjs"
       - "contracts/marketplace/scripts/freegment-listing-observer*.mjs"
@@ -425,6 +427,9 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 -c 'create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz)'
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-payment-eligibility.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-payment-eligibility.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-signing-jobs.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-signing-jobs.test.sql
+          bash scripts/check-offchain-signing-job-parallel.sh "$DB"
           bash scripts/check-offchain-intent-parallel.sh "$DB"
 
           # Second disposable DB models the deployed legacy schema, then runs the exact installer.

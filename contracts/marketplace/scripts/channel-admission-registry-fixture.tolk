@@ -3,6 +3,7 @@ import "@acton/build"
 import "@acton/io"
 import "@acton/env"
 import "@acton/emulation/network"
+import "@acton/emulation/testing"
 import "@contracts/ChannelAdmissionV1"
 
 fun main() {
@@ -31,4 +32,7 @@ fun main() {
         parties:ChannelAdmissionQuoteParties {buyer:buyer!,recipientCommitment:0x4444444444444444444444444444444444444444444444444444444444444444,amount:grams("20.2")}.toCell()}.toCell();
     println("ADMISSION_FIXTURE_TERMS_HASH: {}",terms.hash());
     println("ADMISSION_FIXTURE_QUOTE_HASH: {}",quote.hash());
+    println("ADMISSION_FIXTURE_EMU_SELLER: {}",testing.treasury("p33AssemblySeller").address);
+    println("ADMISSION_FIXTURE_EMU_BUYER: {}",testing.treasury("p33AssemblyBuyer").address);
+    println("ADMISSION_FIXTURE_EMU_OTHER: {}",testing.treasury("p33AssemblyOther").address);
 }

@@ -102,3 +102,35 @@ export function assembleIndependentFixtureQuorum({config,request,submissions,now
  const assembled=assembleAdmissionPaymentReview(first.input,first.prepared,packets);
  return {body:assembled.body,report:Object.freeze({...assembled.report,fixtureAuditQuorumVerified:true,independentEvidenceVerified:false,productionReady:false})};
 }
+
+// Bound fixture path: DB job reader must return the exact immutable request and
+// snapshot from its atomically consumed review. No client-provided job authority.
+function requireBoundJob(job,request,evidence,now){
+ require(job?.review_id===request.reviewId&&canonical(job.request)===canonical(request)&&job.payment_enabled===false&&job.may_sign===false&&job.may_broadcast===false,"Signing job mismatch");
+ require(canonical(job.snapshot)===canonical(evidence.review.snapshot),"Job snapshot mismatch");
+ const consumed=Date.parse(job.consumed_at),expires=Date.parse(job.expires_at);
+ require(Number.isFinite(consumed)&&consumed>=Date.parse(evidence.review.createdAt)&&consumed<=now*1000&&expires===request.payUntil*1000&&now*1000<expires,"Job expired or invalid consumption");
+}
+export async function runBoundFixtureSigner(args){
+ const {request,index,readJob,claimJob,readEvidence,nowSeconds}=args;
+ require(typeof readJob==="function"&&typeof claimJob==="function","Durable job interfaces required");
+ const job=await readJob(request.reviewId);
+ const evidence=await readEvidence(Object.freeze({reviewId:request.reviewId,anchorHash:request.anchorHash}));
+ const now=nowSeconds();
+ requireBoundJob(job,request,evidence,now);
+ const result=inspect(args.config,index,request,evidence,now);
+ // Distributed claim is requested before packet release. An uncertain claim
+ // is not retried; a failed local claim also leaves the DB claim quarantined.
+ require(await claimJob({reviewId:request.reviewId,request,index,evidenceHash:result.evidenceHash})===true,"Durable signer claim rejected");
+ requireBoundJob(job,request,evidence,nowSeconds());
+ const packet=await runIndependentFixtureSigner({...args,readEvidence:async()=>evidence});
+ return {...packet,jobReviewId:request.reviewId};
+}
+export function assembleBoundFixtureQuorum({config,job,request,submissions,now}){
+ require(Array.isArray(submissions)&&submissions.length===3,"Three bound submissions required");
+ for(const s of submissions){
+  require(s.jobReviewId===request.reviewId,"Unbound signer submission");
+  requireBoundJob(job,request,s.evidence,now);
+ }
+ return assembleIndependentFixtureQuorum({config,request,submissions,now});
+}
