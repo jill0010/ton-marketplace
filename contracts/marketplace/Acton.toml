@@ -147,3 +147,8 @@ depends = []
 display-name = "Emulator-only off-chain asset admission candidate"
 src = "contracts/ChannelAdmissionV1.tolk"
 depends = []
+
+[contracts.AdmissionRejectRecipient]
+display-name = "Emulator-only rejected payment recipient fixture"
+src = "contracts/AdmissionRejectRecipient.tolk"
+depends = ["ChannelAdmissionV1"]

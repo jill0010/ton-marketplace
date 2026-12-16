@@ -252,3 +252,12 @@ These messages belong only to the isolated ChannelAdmissionV1 candidate, not eit
 |---|---|---|
 | `0x43410103` | `ResolveChannelRejectedPaymentV1` | Three-validator exact receipt/attempt dispatch or independently attested credit; never releases winner principal |
 | `0x43410104` | `ChannelRejectedRefundV1` | Exact original-payer rejected payment refund with correlated receipt and attempt |
+
+## Emulator-only admission rejection recipient
+
+| Opcode | Message | Purpose |
+|---|---|---|
+| `0x4341f101` | `AdmissionFixtureFund` | Test controller sends synthetic payer funding through fixture |
+| `0x4341f102` | `AdmissionFixtureEnable` | Test controller enables acceptance of simulated refunds |
+
+Never deploy the fixture to a real network.
