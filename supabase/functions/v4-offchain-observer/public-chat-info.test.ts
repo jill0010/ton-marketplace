@@ -5,7 +5,7 @@ Deno.test("public metadata returns bounded JPEG data, member count and public de
  const calls:string[]=[];
  const fake:typeof fetch=async(input,init)=>{
   const url=String(input);calls.push(url);
-  assertEquals(init?.redirect,"error");
+  assertEquals(init && "redirect" in init ? init.redirect : undefined,"error");
   if(url.endsWith("/getChatMemberCount"))return Response.json({ok:true,result:42});
   if(url.endsWith("/getFile"))return Response.json({ok:true,result:{file_path:"photos/file_1.jpg",file_size:4}});
   if(url.endsWith("/photos/file_1.jpg"))return new Response(new Uint8Array([255,216,255,217]));
