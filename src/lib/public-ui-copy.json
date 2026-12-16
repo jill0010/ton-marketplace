@@ -8291,8 +8291,8 @@
   },
   "Search name or @username": {
     "en": "Search name or @username",
-    "zh": "搜索名称或 @用户名",
-    "zh-TW": "搜尋名稱或 @用戶名",
+    "zh": "搜索名称或 @username",
+    "zh-TW": "搜尋名稱或 @username",
     "ru": "Поиск по имени или @username",
     "ar": "ابحث بالاسم أو @username",
     "ja": "名前または @username で検索",
