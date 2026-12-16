@@ -1,10 +1,11 @@
 import "@stdlib/tvm-lowlevel"
 
-// P2.3 emulator-only admission/custody candidate. No dispatch or release path.
+// P2.4 emulator-only candidate. Rejected payment refund only; no winner release.
 // Same immutable StateInit per asset and authority configuration, across epochs.
 // Canonical registry and deployment authorization are mandatory before any release.
 const CHANNEL_ADMISSION_DOMAIN = 0x43414131
 const CHANNEL_QUOTE_DOMAIN = 0x43415131
+const CHANNEL_REFUND_DOMAIN = 0x43415231
 
 struct ChannelAdmissionCommercial {
     seller: address
@@ -53,6 +54,39 @@ struct ChannelAdmissionReceipt {
     reason: uint8
 }
 
+// Absent progress = held, 1 = in flight / unknown, 2 = attested paid,
+ // 3 = returned with possible deficit. At most one retry, after actual return.
+struct ChannelAdmissionRefundProgress {
+    status: uint8
+    attempt: uint8
+    returned: coins
+    dispatchHash: uint256
+}
+struct ChannelAdmissionRefundLedger {
+    receipts: map<uint64, Cell<ChannelAdmissionReceipt>>
+    progress: map<uint64, Cell<ChannelAdmissionRefundProgress>>
+    held: coins
+    inFlight: coins
+    paid: coins
+    deficit: coins
+}
+struct ChannelAdmissionRefundEvidence {
+    dispatchHash: uint256
+    evidenceHash: uint256
+}
+struct ChannelAdmissionRefundStatement {
+    domain: uint32
+    networkGlobalId: int32
+    admission: address
+    receiptIndex: uint64
+    receiptHash: uint256
+    attempt: uint8
+    // 1 dispatch (including bounded retry), 2 independently attested credit.
+    action: uint8
+    expiresAt: uint64
+    evidence: Cell<ChannelAdmissionRefundEvidence>
+}
+
 struct ChannelAdmissionV1Storage {
     assetCommitment: uint256
     networkGlobalId: int32
@@ -65,7 +99,7 @@ struct ChannelAdmissionV1Storage {
     acceptedPrincipal: coins
     rejectedPrincipal: coins
     rejectedCount: uint64
-    rejected: map<uint64, Cell<ChannelAdmissionReceipt>>
+    refunds: Cell<ChannelAdmissionRefundLedger>
 }
 
 struct (0x43410101) PublishChannelAdmissionV1 {
@@ -78,12 +112,23 @@ struct (0x43410102) FundChannelAdmissionV1 {
     signatures: Cell<ChannelAdmissionSignatures>
 }
 
-type ChannelAdmissionV1Message = PublishChannelAdmissionV1 | FundChannelAdmissionV1
+struct (0x43410103) ResolveChannelRejectedPaymentV1 {
+    statement: cell
+    signatures: Cell<ChannelAdmissionSignatures>
+}
+struct (0x43410104) ChannelRejectedRefundV1 {
+    receiptIndex: uint64
+    receiptHash: uint256
+    attempt: uint8
+    amount: coins
+}
+
+type ChannelAdmissionV1Message = PublishChannelAdmissionV1 | FundChannelAdmissionV1 | ResolveChannelRejectedPaymentV1
 
 contract ChannelAdmissionV1 {
     author: "TON Market"
-    version: "0.1.0"
-    description: "Emulator-only canonical asset admission; no payout or deployment release"
+    version: "0.2.0"
+    description: "Emulator-only asset admission and rejected payment refund; no winner payout or deployment release"
     storage: ChannelAdmissionV1Storage
     incomingMessages: ChannelAdmissionV1Message
 }
@@ -126,6 +171,7 @@ fun onInternalMessage(in: InMessage) {
     var s = ChannelAdmissionV1Storage.load();
     // Domain label only; no real-network deployment or send script is provided.
     assert (s.networkGlobalId == -3 && s.assetCommitment != 0) throw 850;
+    var ledger = s.refunds.load();
     match (msg) {
         PublishChannelAdmissionV1 => {
             val t = ChannelAdmissionTerms.fromCell(msg.statement);
@@ -148,7 +194,7 @@ fun onInternalMessage(in: InMessage) {
             checkAdmissionSignatures(s.validatorKeys, msg.quote, msg.signatures);
             // Never use a previous buyer's principal for fees. Candidate headroom
             // is provisional; P2.4 must prove operational/storage bounds.
-            assert (contract.getOriginalBalance() >= s.acceptedPrincipal + s.rejectedPrincipal + p.amount + grams("0.05")) throw 856;
+            assert (contract.getOriginalBalance() >= s.acceptedPrincipal + ledger.held + p.amount + grams("0.05")) throw 856;
             var reason: uint8 = 0;
             if (s.acceptedPrincipal > 0) {
                 reason = 1;
@@ -179,14 +225,96 @@ fun onInternalMessage(in: InMessage) {
                 s.listed = false;
             } else {
                 // Each actual incoming payment gets its own receipt, including
-                // duplicate quote sends. Not refunded yet; no payout is possible.
+                // duplicate quote sends. Each rejected payment is a separate liability.
                 s.rejectedCount += 1;
-                s.rejected.set(s.rejectedCount, receipt.toCell());
+                ledger.receipts.set(s.rejectedCount, receipt.toCell());
+                ledger.held += p.amount;
                 s.rejectedPrincipal += p.amount;
+                s.refunds = ledger.toCell();
             }
             s.save();
         }
+        ResolveChannelRejectedPaymentV1 => {
+            val d = ChannelAdmissionRefundStatement.fromCell(msg.statement);
+            val e = d.evidence.load();
+            assert (d.domain == CHANNEL_REFUND_DOMAIN && d.networkGlobalId == s.networkGlobalId && d.admission == contract.getAddress()) throw 857;
+            assert (d.expiresAt >= blockchain.now() && d.expiresAt <= blockchain.now() + 900) throw 857;
+            val found = ledger.receipts.get(d.receiptIndex);
+            assert (found.isFound) throw 858;
+            val receiptCell = found.loadValue();
+            val r = receiptCell.load();
+            assert (r.reason != 0 && d.receiptHash == receiptCell.hash()) throw 858;
+            checkAdmissionSignatures(s.validatorKeys, msg.statement, msg.signatures);
+            val current = ledger.progress.get(d.receiptIndex);
+            var p = ChannelAdmissionRefundProgress {status:0,attempt:0,returned:0,dispatchHash:0};
+            if (current.isFound) { p = current.loadValue().load(); }
+            if (d.action == 1) {
+                assert (e.dispatchHash == 0 && e.evidenceHash == 0) throw 857;
+                assert ((p.status == 0 && p.attempt == 0) || (p.status == 3 && p.attempt == 1)) throw 859;
+                assert (d.attempt == p.attempt + 1) throw 859;
+                var shortfall: coins = 0;
+                if (p.status == 3) { shortfall = r.amount - p.returned; }
+                // Require newly attached operational funding and exact principal
+                // deficit on retry. Never borrow from another receipt or winner.
+                assert (in.valueCoins == shortfall + grams("0.1")) throw 856;
+                assert (ledger.deficit >= shortfall) throw 856;
+                assert (contract.getOriginalBalance() >= s.acceptedPrincipal + ledger.held + shortfall + grams("0.05")) throw 856;
+                ledger.deficit -= shortfall;
+                ledger.held += shortfall;
+                assert (ledger.held >= r.amount) throw 856;
+                ledger.held -= r.amount;
+                ledger.inFlight += r.amount;
+                val body = ChannelRejectedRefundV1 {receiptIndex:d.receiptIndex,receiptHash:d.receiptHash,attempt:d.attempt,amount:r.amount}.toCell();
+                p.status = 1;
+                p.attempt = d.attempt;
+                p.returned = 0;
+                p.dispatchHash = body.hash();
+                ledger.progress.set(d.receiptIndex,p.toCell());
+                s.refunds = ledger.toCell();
+                s.save();
+                // No ignore-errors flag: action failure must not commit dispatch state.
+                createMessage({bounce:BounceMode.RichBounce,value:r.amount,dest:r.payer,body}).send(SEND_MODE_PAY_FEES_SEPARATELY);
+            } else {
+                assert (d.action == 2 && p.status == 1 && d.attempt == p.attempt) throw 859;
+                assert (e.dispatchHash == p.dispatchHash && e.dispatchHash != 0 && e.evidenceHash != 0) throw 857;
+                assert (in.valueCoins == grams("0.1") && ledger.inFlight >= r.amount) throw 856;
+                // Signers attest independently finalized recipient credit for this
+                // exact receipt/attempt. Silence or timeout never authorizes retry.
+                ledger.inFlight -= r.amount;
+                ledger.paid += r.amount;
+                p.status = 2;
+                ledger.progress.set(d.receiptIndex,p.toCell());
+                s.refunds = ledger.toCell();
+                s.save();
+            }
+        }
     }
+}
+
+fun onBouncedMessage(in: InMessageBounced) {
+    if (in.bouncedBody.remainingBitsCount() < 32 || in.bouncedBody.preloadUint(32) != 0xfffffffe) { return; }
+    try {
+        val rich = lazy RichBounceBody.fromSlice(in.bouncedBody);
+        val info = RichBounceOriginalMsgInfo.fromCell(rich.originalInfo);
+        val sent = ChannelRejectedRefundV1.fromCell(rich.originalBody);
+        var s = ChannelAdmissionV1Storage.load();
+        var ledger = s.refunds.load();
+        val found = ledger.receipts.get(sent.receiptIndex);
+        val current = ledger.progress.get(sent.receiptIndex);
+        if (!found.isFound || !current.isFound) { return; }
+        val rc = found.loadValue();
+        val r = rc.load();
+        var p = current.loadValue().load();
+        if (in.senderAddress != r.payer || p.status != 1 || sent.attempt != p.attempt || sent.receiptHash != rc.hash() || sent.amount != r.amount || rich.originalBody.hash() != p.dispatchHash || info.valueCoins != r.amount || in.valueCoins <= 0 || in.valueCoins > r.amount || ledger.inFlight < r.amount) { return; }
+        ledger.inFlight -= r.amount;
+        ledger.held += in.valueCoins;
+        ledger.deficit += r.amount - in.valueCoins;
+        p.status = 3;
+        p.returned = in.valueCoins;
+        ledger.progress.set(sent.receiptIndex,p.toCell());
+        s.refunds = ledger.toCell();
+        s.save();
+    } catch {}
 }
 
 get fun channelAdmissionEpoch(): uint64 { return ChannelAdmissionV1Storage.load().epoch; }
@@ -201,7 +329,22 @@ get fun channelAdmissionWinner(): ChannelAdmissionReceipt? {
     return ChannelAdmissionReceipt.fromCell(s.winner);
 }
 get fun channelAdmissionRejectedReceipt(index: uint64): ChannelAdmissionReceipt? {
-    val result = ChannelAdmissionV1Storage.load().rejected.get(index);
+    val result = ChannelAdmissionV1Storage.load().refunds.load().receipts.get(index);
     if (!result.isFound) { return null; }
     return ChannelAdmissionReceipt.fromCell(result.loadValue());
+}
+
+get fun channelAdmissionRefundAccounting(): (coins,coins,coins,coins) {
+    val l = ChannelAdmissionV1Storage.load().refunds.load();
+    return (l.held,l.inFlight,l.paid,l.deficit);
+}
+get fun channelAdmissionRefundProgress(index: uint64): ChannelAdmissionRefundProgress? {
+    val result = ChannelAdmissionV1Storage.load().refunds.load().progress.get(index);
+    if (!result.isFound) { return null; }
+    return result.loadValue().load();
+}
+get fun channelAdmissionReceiptHash(index: uint64): uint256 {
+    val r = ChannelAdmissionV1Storage.load().refunds.load().receipts.get(index);
+    if (!r.isFound) { return 0; }
+    return r.loadValue().hash();
 }

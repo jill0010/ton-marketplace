@@ -245,3 +245,10 @@ Requires confirmed funding status and at least 0.01 TON newly attached operation
 | `0x43410102` | `FundChannelAdmissionV1` | Bound buyer exact-value signed quote; first valid payment wins, subsequent valid-format nonwinner payments separately accounted; no refund or payout release |
 
 These messages belong only to the isolated ChannelAdmissionV1 candidate, not either existing ChannelEscrow ABI. No Testnet or Mainnet deployment or fund acceptance is authorized. A canonical asset registry, refund safety, settlement and finality review remain release prerequisites.
+
+## Off-chain rejected payment refund candidate (emulator only)
+
+| Opcode | Message | Purpose |
+|---|---|---|
+| `0x43410103` | `ResolveChannelRejectedPaymentV1` | Three-validator exact receipt/attempt dispatch or independently attested credit; never releases winner principal |
+| `0x43410104` | `ChannelRejectedRefundV1` | Exact original-payer rejected payment refund with correlated receipt and attempt |
