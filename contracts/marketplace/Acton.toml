@@ -142,3 +142,8 @@ depends = []
 display-name = "Independent NFT Auction V1 candidate"
 src = "contracts/NFTAuctionV1.tolk"
 depends = []
+
+[contracts.ChannelAdmissionV1]
+display-name = "Emulator-only off-chain asset admission candidate"
+src = "contracts/ChannelAdmissionV1.tolk"
+depends = []
