@@ -28,6 +28,6 @@ Deno.serve(async req=>{
     if(!meta.error&&meta.data)items=[{...item,public_info:meta.data}];
    }catch{/* Keep the verified listing usable if optional metadata is unavailable. */}
   }
-  return reply(200,{success:true,available:true,items,reservationsEnabled:false,paymentEnabled:false});
+  return reply(200,{success:true,available:true,items,reservationsEnabled:false,purchaseIntentsEnabled:Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_ENABLED")==="true"&&Deno.env.get("V4_OFFCHAIN_PURCHASE_INTENT_PILOT_ENABLED")==="true",paymentEnabled:false});
  }catch{return reply(400,{success:false})}
 });

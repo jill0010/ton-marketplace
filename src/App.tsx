@@ -24,6 +24,7 @@ const AdsAdminPage=lazy(()=>loadRoute(() => import("./pages/AdsAdminPage")).then
 const OffchainAdminPage=lazy(()=>loadRoute(() => import("./pages/OffchainAdminPage")).then(m=>({default:m.OffchainAdminPage})));
 const OffchainMarketPage=lazy(()=>loadRoute(() => import("./pages/OffchainMarketPage")).then(m=>({default:m.OffchainMarketPage})));
 const OffchainRecipientPage=lazy(()=>loadRoute(() => import("./pages/OffchainRecipientPage")).then(m=>({default:m.OffchainRecipientPage})));
+const OffchainIntentRecipientPage=lazy(()=>loadRoute(() => import("./pages/OffchainIntentRecipientPage")).then(m=>({default:m.OffchainIntentRecipientPage})));
 const OffchainOrdersPage=lazy(()=>loadRoute(() => import("./pages/OffchainOrdersPage")).then(m=>({default:m.OffchainOrdersPage})));
 const OffchainAssetsPage=lazy(()=>loadRoute(() => import("./pages/OffchainAssetsPage")).then(m=>({default:m.OffchainAssetsPage})));
 const TelegramLoginPage=lazy(()=>loadRoute(() => import("./pages/TelegramLoginPage")).then(m=>({default:m.TelegramLoginPage})));
@@ -115,6 +116,7 @@ export default function App() {
                 <Route path="/auction/:id" element={<RouteErrorBoundary><AuctionPage/></RouteErrorBoundary>}/>
                 <Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>
                 <Route path="/channels/recipient/:orderId" element={<RouteErrorBoundary><OffchainRecipientPage/></RouteErrorBoundary>}/>
+                <Route path="/channels/intent-recipient" element={<RouteErrorBoundary><OffchainIntentRecipientPage/></RouteErrorBoundary>}/>
                 <Route path="/channels/orders" element={<RouteErrorBoundary><OffchainOrdersPage/></RouteErrorBoundary>}/>
                 <Route path="/channels/:chatId" element={<RouteErrorBoundary><OffchainMarketPage key="detail"/></RouteErrorBoundary>}/>
                 <Route path="/offchain" element={<RouteErrorBoundary><OffchainAssetsPage/></RouteErrorBoundary>}/>

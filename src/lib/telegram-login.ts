@@ -9,7 +9,9 @@ export type ChannelAgreements={v2_review_eligible?:boolean;deadline:string|null;
 export type LinkedTelegramAccount={telegram_id:string;username:string|null;display_name:string|null};
 export type LinkedChannelAsset=Pick<OffchainAsset,"chat_type"|"chat_id"|"username"|"title"|"state"|"price_nano">&{telegram_id:string};
 export type LinkedWalletAssets={wallet:string;current_telegram_id:string;accounts:LinkedTelegramAccount[];assets:LinkedChannelAsset[]};
-type Result={group_trade_enabled?:boolean;native_import_enabled?:boolean;wallet_assets?:LinkedWalletAssets;agreements?:ChannelAgreements;appeals?:ChannelAppeal[];pilot_offers?:OffchainPilotOffer[];orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
+export type PurchaseIntent={id:string;chat_id:string;username:string;recipient_username:string;recipient_verified:boolean;price_nano:string;reserve_nano:string;fee_bps:number;expires_at:string;status:"recipient_pending"|"prepared"|"expired"|"invalidated"|"unavailable";payment_enabled:false;may_broadcast:false};
+export type RecipientIntentPreview=Pick<PurchaseIntent,"chat_id"|"username"|"recipient_username"|"expires_at"|"payment_enabled"|"may_broadcast">;
+type Result={intent?:PurchaseIntent;recipient_code?:string;recipient_preview?:RecipientIntentPreview;confirmed?:boolean;may_broadcast?:boolean;group_trade_enabled?:boolean;native_import_enabled?:boolean;wallet_assets?:LinkedWalletAssets;agreements?:ChannelAgreements;appeals?:ChannelAppeal[];pilot_offers?:OffchainPilotOffer[];orders?:OffchainOrder[];order_id?:string;payment_enabled?:boolean;success:boolean;available:boolean;identity?:Identity|null;url?:string;bot_username?:string;channels?:OffchainChannelCheck[];assets?:OffchainAsset[];saved?:boolean};
 export class LoginFailure extends Error {}
 export async function call(body:Record<string,unknown>,existingOnly=false):Promise<Result>{
  // The callback must use the same existing anonymous browser session; never

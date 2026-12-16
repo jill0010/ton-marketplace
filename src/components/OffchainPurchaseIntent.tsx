@@ -1,0 +1,73 @@
+import {useEffect,useRef,useState} from "react";
+import {Link} from "react-router-dom";
+import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
+import {useLanguage} from "../lib/useLanguage";
+import {call,readExistingTelegramIdentity,telegramIdentityChanged,type PurchaseIntent} from "../lib/telegram-login";
+import {tonAmount,type ChannelListing} from "../lib/offchain-market";
+
+const button="min-h-11 rounded-lg bg-sky-600 px-3 py-2 text-sm font-semibold disabled:opacity-50";
+const small="min-h-10 rounded-lg border border-white/20 px-3 py-2 text-sm disabled:opacity-50";
+const input="w-full min-h-11 rounded-lg border border-white/20 bg-black/20 px-3 py-2 text-sm";
+export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
+ const {t}=useLanguage(),wallet=useVerifiedTonWallet();
+ const address=wallet.isWalletVerified?wallet.walletVerification?.address??"":"";
+ const [recipient,setRecipient]=useState(""),[intent,setIntent]=useState<PurchaseIntent|null>(null),[code,setCode]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[now,setNow]=useState(Date.now());
+ const generation=useRef(0),flight=useRef(false),request=useRef<{key:string;id:string}|null>(null);
+ useEffect(()=>{
+  const clear=()=>{++generation.current;flight.current=false;request.current=null;setBusy(false);setIntent(null);setRecipient("");setCode("");setMessage("")};
+  clear();window.addEventListener(telegramIdentityChanged,clear);
+  return()=>{++generation.current;window.removeEventListener(telegramIdentityChanged,clear)};
+ },[address]);
+ useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer)},[]);
+ const expired=!!intent&&Date.parse(intent.expires_at)<=now;
+ const active=!!intent&&!expired&&["prepared","recipient_pending"].includes(intent.status);
+ useEffect(()=>{if(!active)setCode("")},[active]);
+ const name=recipient.trim().replace(/^@/,"").toLowerCase();
+ async function run(action:"prepare"|"read"|"issue"){
+  if(flight.current||!address)return;
+  if(action!=="prepare"&&(!intent||!active))return;
+  if(action==="prepare"&&!/^[a-z0-9_]{1,32}$/.test(name))return;
+  const seq=++generation.current;flight.current=true;setBusy(true);setMessage("");
+  if(action==="issue")setCode("");
+  try{
+   const identity=await readExistingTelegramIdentity();
+   if(seq!==generation.current)return;
+   if(!identity){setMessage("login");return}
+   let body:Record<string,unknown>;
+   if(action==="prepare"){
+    const key=JSON.stringify([identity.telegram_id,listing.chat_id,listing.price_nano,address,name]);
+    if(request.current?.key!==key)request.current={key,id:crypto.randomUUID()};
+    body={action:"prepare-offchain-intent",chat_id:listing.chat_id,price_nano:listing.price_nano,wallet:address,recipient:name,request_id:request.current.id};
+   }else body={action:action==="read"?"read-offchain-intent":"issue-offchain-intent-code",intent_id:intent!.id};
+   const r=await call(body,true);
+   if(seq!==generation.current)return;
+   if(r.payment_enabled!==false||r.may_broadcast!==false)throw Error("Unexpected payable response");
+   if(action==="issue"){
+    if(typeof r.recipient_code!=="string"||!/^[0-9a-f]{64}$/.test(r.recipient_code))throw Error("Invalid code");
+    setCode(r.recipient_code);return;
+   }
+   const i=r.intent;
+   if(!i||i.payment_enabled!==false||i.may_broadcast!==false||i.chat_id!==listing.chat_id||i.price_nano!==listing.price_nano||i.recipient_username!==name||!Number.isFinite(Date.parse(i.expires_at)))throw Error("Invalid preview");
+   setIntent(i);setNow(Date.now());if(i.status!=="recipient_pending")setCode("");
+  }catch{if(seq===generation.current){setCode("");setMessage("failed")}}
+  finally{if(seq===generation.current){flight.current=false;setBusy(false)}}
+ }
+ function reset(){++generation.current;flight.current=false;request.current=null;setBusy(false);setIntent(null);setCode("");setMessage("")}
+ return <div className="space-y-2">
+  <p className="text-xs text-zinc-400">{t("Purchase preview pilot","购买准备内测")}</p>
+  <p className="text-xs text-zinc-400">{t("Preparing a purchase does not reserve the asset.","准备购买不会占用商品。")}</p>
+  {!intent?<><label className="block text-sm" htmlFor="purchase-recipient">{t("Recipient Telegram username","接收者 Telegram 用户名")}</label><input id="purchase-recipient" className={input} dir="ltr" autoComplete="off" maxLength={33} value={recipient} disabled={busy} onChange={e=>{setRecipient(e.target.value);request.current=null}} placeholder="@username"/>
+  <button className={button+" w-full"} disabled={busy||!address||!/^[a-z0-9_]{1,32}$/.test(name)} onClick={()=>void run("prepare")}>{t("Prepare purchase","准备购买")}</button></>:<div className="space-y-2 rounded-lg border border-white/10 p-3 text-sm">
+   <p>{t("Sale price","出售价格")}: <span dir="ltr">{tonAmount(intent.price_nano)} GRAM</span></p>
+   <p>{t("Processing reserve","交易预留金")}: <span dir="ltr">{tonAmount(intent.reserve_nano)} GRAM</span></p>
+   <p>{t("Recipient","接收者")}: <span dir="ltr">@{intent.recipient_username}</span></p>
+   <p>{t("Expires","到期")}: {new Date(intent.expires_at).toLocaleString()}</p>
+   <p role="status">{expired||!active?t("Preview expired or changed. Request a new preview.","预览已过期或变更，请重新申请。"):intent.recipient_verified?t("Recipient confirmed","接收者已确认"):t("Recipient verification required before payment.","付款前需要核验接收者身份。")}</p>
+   {active&&intent.status==="recipient_pending"&&<><button className={small} disabled={busy} onClick={()=>void run("issue")}>{t("Generate recipient code","生成接收确认码")}</button>{code&&<><input aria-label={t("Recipient confirmation code","接收确认码")} type="text" readOnly className={input} dir="ltr" value={code} autoComplete="off" onFocus={e=>e.currentTarget.select()}/><button className={small} onClick={()=>void navigator.clipboard.writeText(code).catch(()=>setMessage("copy"))}>{t("Copy code","复制确认码")}</button><p className="text-xs text-zinc-400">{t("Share the code privately with the intended recipient.","请私下将确认码分享给指定接收者。")}</p></>}</>}
+   <div className="flex flex-wrap gap-2"><button className={small} disabled={busy||!active} onClick={()=>void run("read")}>{t("Refresh","刷新")}</button><button className={small} disabled={busy} onClick={reset}>{t("Close","关闭")}</button></div>
+  </div>}
+  {!address&&<p className="text-xs text-amber-200">{t("Verify your TON wallet and Telegram account using the header controls.","请通过顶部按钮核验 TON 钱包与 Telegram 账户。")}</p>}
+  {message&&<p role="alert" className="text-xs text-amber-200">{message==="login"?t("Sign in with Telegram in the header first.","请先通过顶部按钮登录 Telegram。"):message==="copy"?t("Copy manually.","请手动复制。"):t("Purchase preview unavailable. Verify your account and retry.","购买准备暂不可用，请核验账号后重试。")}</p>}
+  <Link className="block text-xs text-sky-300" to="/channels/intent-recipient">{t("Confirm recipient code","确认接收码")}</Link>
+ </div>
+}

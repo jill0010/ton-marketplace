@@ -8718,5 +8718,135 @@
     "ja": "公開情報の更新日時",
     "fr": "Informations publiques mises à jour",
     "es": "Información pública actualizada"
+  },
+  "Purchase preview pilot": {
+    "en": "Purchase preview pilot",
+    "zh": "购买准备内测",
+    "zh-TW": "購買準備內測",
+    "ru": "Тест подготовки покупки",
+    "ar": "اختبار التحضير للشراء",
+    "ja": "購入準備テスト",
+    "fr": "Test de préparation d’achat",
+    "es": "Prueba de preparación de compra"
+  },
+  "Preparing a purchase does not reserve the asset.": {
+    "en": "Preparing a purchase does not reserve the asset.",
+    "zh": "准备购买不会占用商品。",
+    "zh-TW": "準備購買不會佔用商品。",
+    "ru": "Подготовка покупки не резервирует актив.",
+    "ar": "التحضير للشراء لا يحجز الأصل.",
+    "ja": "購入準備では資産は予約されません。",
+    "fr": "Préparer un achat ne réserve pas l’actif.",
+    "es": "Preparar una compra no reserva el activo."
+  },
+  "Prepare purchase": {
+    "en": "Prepare purchase",
+    "zh": "准备购买",
+    "zh-TW": "準備購買",
+    "ru": "Подготовить покупку",
+    "ar": "تحضير الشراء",
+    "ja": "購入を準備",
+    "fr": "Préparer l’achat",
+    "es": "Preparar compra"
+  },
+  "Recipient confirmed": {
+    "en": "Recipient confirmed",
+    "zh": "接收者已确认",
+    "zh-TW": "接收者已確認",
+    "ru": "Получатель подтверждён",
+    "ar": "تم تأكيد المستلم",
+    "ja": "受取人確認済み",
+    "fr": "Destinataire confirmé",
+    "es": "Destinatario confirmado"
+  },
+  "Generate recipient code": {
+    "en": "Generate recipient code",
+    "zh": "生成接收确认码",
+    "zh-TW": "產生接收確認碼",
+    "ru": "Создать код получателя",
+    "ar": "إنشاء رمز المستلم",
+    "ja": "受取人コードを生成",
+    "fr": "Générer un code destinataire",
+    "es": "Generar código de destinatario"
+  },
+  "Recipient confirmation code": {
+    "en": "Recipient confirmation code",
+    "zh": "接收确认码",
+    "zh-TW": "接收確認碼",
+    "ru": "Код подтверждения получателя",
+    "ar": "رمز تأكيد المستلم",
+    "ja": "受取人確認コード",
+    "fr": "Code de confirmation du destinataire",
+    "es": "Código de confirmación del destinatario"
+  },
+  "Copy code": {
+    "en": "Copy code",
+    "zh": "复制确认码",
+    "zh-TW": "複製確認碼",
+    "ru": "Копировать код",
+    "ar": "نسخ الرمز",
+    "ja": "コードをコピー",
+    "fr": "Copier le code",
+    "es": "Copiar código"
+  },
+  "Share the code privately with the intended recipient.": {
+    "en": "Share the code privately with the intended recipient.",
+    "zh": "请私下将确认码分享给指定接收者。",
+    "zh-TW": "請私下將確認碼分享給指定接收者。",
+    "ru": "Передайте код получателю лично.",
+    "ar": "شارك الرمز بشكل خاص مع المستلم المقصود.",
+    "ja": "指定の受取人にコードを個別に共有してください。",
+    "fr": "Partagez le code en privé avec le destinataire prévu.",
+    "es": "Comparte el código en privado con el destinatario previsto."
+  },
+  "Purchase preview unavailable. Verify your account and retry.": {
+    "en": "Purchase preview unavailable. Verify your account and retry.",
+    "zh": "购买准备暂不可用，请核验账号后重试。",
+    "zh-TW": "購買準備暫不可用，請核驗帳號後重試。",
+    "ru": "Подготовка покупки недоступна. Проверьте аккаунт и повторите.",
+    "ar": "معاينة الشراء غير متاحة. تحقق من حسابك وأعد المحاولة.",
+    "ja": "購入準備を利用できません。アカウントを確認して再試行してください。",
+    "fr": "Préparation indisponible. Vérifiez votre compte et réessayez.",
+    "es": "Preparación no disponible. Verifica tu cuenta e inténtalo de nuevo."
+  },
+  "Confirm recipient code": {
+    "en": "Confirm recipient code",
+    "zh": "确认接收码",
+    "zh-TW": "確認接收碼",
+    "ru": "Подтвердить код получателя",
+    "ar": "تأكيد رمز المستلم",
+    "ja": "受取人コードを確認",
+    "fr": "Confirmer le code destinataire",
+    "es": "Confirmar código de destinatario"
+  },
+  "Review recipient details": {
+    "en": "Review recipient details",
+    "zh": "查看接收资料",
+    "zh-TW": "查看接收資料",
+    "ru": "Проверить данные получателя",
+    "ar": "مراجعة بيانات المستلم",
+    "ja": "受取情報を確認",
+    "fr": "Vérifier les informations du destinataire",
+    "es": "Revisar datos del destinatario"
+  },
+  "Confirm recipient identity": {
+    "en": "Confirm recipient identity",
+    "zh": "确认接收身份",
+    "zh-TW": "確認接收身分",
+    "ru": "Подтвердить личность получателя",
+    "ar": "تأكيد هوية المستلم",
+    "ja": "受取人の本人確認",
+    "fr": "Confirmer l’identité du destinataire",
+    "es": "Confirmar identidad del destinatario"
+  },
+  "Recipient confirmed. Ask the buyer to refresh their preview.": {
+    "en": "Recipient confirmed. Ask the buyer to refresh their preview.",
+    "zh": "接收者已确认，请通知买家刷新购买预览。",
+    "zh-TW": "接收者已確認，請通知買家重新整理購買預覽。",
+    "ru": "Получатель подтверждён. Попросите покупателя обновить предварительные данные.",
+    "ar": "تم تأكيد المستلم. اطلب من المشتري تحديث المعاينة.",
+    "ja": "受取人を確認しました。購入者にプレビューの更新を依頼してください。",
+    "fr": "Destinataire confirmé. Demandez à l’acheteur d’actualiser son aperçu.",
+    "es": "Destinatario confirmado. Pide al comprador que actualice su vista previa."
   }
 }

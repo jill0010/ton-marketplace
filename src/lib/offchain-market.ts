@@ -3,7 +3,7 @@ export type ChannelListing={chat_type?:"channel"|"supergroup";chat_id:string;use
 export async function channelCatalog(chatId?:string,offset=0){
  const {data,error}=await supabase.functions.invoke("v4-offchain-catalog",{body:{chat_id:chatId??null,offset}});
  if(error||data?.success!==true||!Array.isArray(data.items))throw Error("CATALOG_UNAVAILABLE");
- return {available:data.available===true,items:data.items as ChannelListing[],reservationsEnabled:data.reservationsEnabled===true};
+ return {available:data.available===true,items:data.items as ChannelListing[],reservationsEnabled:data.reservationsEnabled===true,purchaseIntentsEnabled:data.purchaseIntentsEnabled===true};
 }
 export function tonAmount(nano:string){
  if(!/^\d+$/.test(nano))return "—";

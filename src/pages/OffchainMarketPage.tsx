@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { GramTokenMark } from "../components/GramTokenMark"
+import { OffchainPurchaseIntent } from "../components/OffchainPurchaseIntent"
 import { channelCatalog, tonAmount, type ChannelListing } from "../lib/offchain-market"
 import { useLanguage } from "../lib/useLanguage"
 
@@ -15,11 +16,13 @@ export function OffchainMarketPage() {
   const [catalog, setCatalog] = useState<"loading" | "ready" | "closed" | "failed">("loading")
   const [revision, setRevision] = useState(0)
   const [copied, setCopied] = useState(false)
+  const [intentEnabled, setIntentEnabled] = useState(false)
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
     setCatalog("loading")
+    setIntentEnabled(false)
     setItems([])
     void channelCatalog(chatId).then(result => {
       if (!active) return
@@ -28,6 +31,7 @@ export function OffchainMarketPage() {
         return
       }
       setItems(result.items)
+      setIntentEnabled(result.purchaseIntentsEnabled)
       setCatalog("ready")
     }).catch(() => {
       if (active) setCatalog("failed")
@@ -61,6 +65,7 @@ export function OffchainMarketPage() {
         const r=await channelCatalog(chatId)
         if(!active)return
         setItems(r.items)
+        setIntentEnabled(r.purchaseIntentsEnabled)
         if(!r.available)setCatalog("closed")
       }catch{if(active)setCatalog("failed")}
       finally{running=false}
@@ -143,9 +148,9 @@ export function OffchainMarketPage() {
         </section>
 
         <section aria-label={t("Trade actions", "交易操作")} className="order-2 flex min-w-0 flex-col gap-2 md:col-start-1 md:row-start-2">
-          <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50">
+          {intentEnabled && !c.reserved ? <OffchainPurchaseIntent key={c.chat_id+":"+c.price_nano} listing={c}/> : <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50">
             {c.reserved ? t("Reserved", "已预订") : t("Buy now — unavailable", "立即购买 · 暂未开放")}
-          </button>
+          </button>}
           <p role="status" className="text-xs leading-5 text-amber-200">{t("Payment and delivery are disabled. Do not transfer funds or ownership.", "付款和交付暂未开放，请勿转账或转移所有权。")}</p>
           <button type="button" onClick={() => void copyLink()} className="self-center text-xs text-zinc-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">{copied ? t("Link copied", "链接已复制") : t("Share", "分享")}</button>
         </section>
