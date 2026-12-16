@@ -21,7 +21,7 @@ fun admissionSetup(): (address,address,address,address,KeyPair,KeyPair,KeyPair) 
     val storage = ChannelAdmissionV1Storage {
         assetCommitment: 123456,networkGlobalId:-3,validatorKeys:keys,
         epoch:0,listed:false,terms:beginCell().endCell(),winner:beginCell().endCell(),
-        fundedAt:0,acceptedPrincipal:0,rejectedPrincipal:0,rejectedCount:0,refunds:ChannelAdmissionRefundLedger {receipts:[],progress:[],held:0,inFlight:0,paid:0,deficit:0}.toCell(),
+        fundedAt:0,acceptedPrincipal:0,rejectedPrincipal:0,rejectedCount:0,refunds:ChannelAdmissionRefundLedger {receipts:[],progress:[],consumedEvidence:[],held:0,inFlight:0,paid:0,deficit:0}.toCell(),
     };
     val state: ContractState = {code:build("ChannelAdmissionV1"),data:storage.toCell()};
     val dest = AutoDeployAddress {workchain:0,stateInit:state};
@@ -272,4 +272,80 @@ get fun `test admission ignores wrong sender wrong attempt and stale bounce whil
     expect(admissionSend(seller,gate,admissionRefundBody(done,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx({to:gate});
     expect(net.send(b,fake)).toHaveBouncedTx({from:b,to:gate});
     admissionAssertAccounting(gate,0,0,grams("1.2"),0);
+}
+
+get fun `test admission exceptional recovery after second actual bounce needs fresh review and exact topup`() {
+    val (gate,_,recipient,seller,k0,k1,k2)=admissionBounceFixture();
+    val h=net.runGetMethod<uint256>(gate,"channelAdmissionReceiptHash",[2]);
+    val first=admissionRefundStatement(gate,2,h,1,1,0,0);
+    expect(admissionSend(seller,gate,admissionRefundBody(first,k0,k1,k2),grams("0.1"))).toHaveBouncedTx({from:recipient,to:gate});
+    val p=admissionProgress(gate,2);
+    val retry=admissionRefundStatement(gate,2,h,2,1,0,0);
+    expect(admissionSend(seller,gate,admissionRefundBody(retry,k0,k1,k2),grams("1.2")-p.returned+grams("0.1"))).toHaveBouncedTx({from:recipient,to:gate});
+    val p2=admissionProgress(gate,2);
+    expect(p2.status).toEqual(3);
+    expect(p2.attempt).toEqual(2);
+    val missing=admissionRefundStatement(gate,2,h,3,3,p2.dispatchHash,0);
+    val amount=grams("1.2")-p2.returned+grams("0.1");
+    expect(admissionSend(seller,gate,admissionRefundBody(missing,k0,k1,k2),amount)).toHaveFailedTx({to:gate,exitCode:857});
+    val wrong=admissionRefundStatement(gate,2,h,3,3,1,777);
+    expect(admissionSend(seller,gate,admissionRefundBody(wrong,k0,k1,k2),amount)).toHaveFailedTx({to:gate,exitCode:857});
+    val recovery=admissionRefundStatement(gate,2,h,3,3,p2.dispatchHash,777);
+    expect(admissionSend(seller,gate,admissionRefundBody(recovery,k0,k1,null),amount)).toHaveFailedTx({to:gate,exitCode:851});
+    expect(admissionSend(seller,gate,admissionRefundBody(recovery,k0,k1,k2),amount-1)).toHaveFailedTx({to:gate,exitCode:856});
+    admissionAssertAccounting(gate,grams("1.2")+p2.returned,0,0,grams("1.2")-p2.returned);
+    expect(admissionSend(seller,recipient,AdmissionFixtureEnable {}.toCell(),grams("0.02"))).toHaveSuccessfulTx({to:recipient});
+    expect(admissionSend(seller,gate,admissionRefundBody(recovery,k0,k1,k2),amount)).toHaveSuccessfulTx<ChannelRejectedRefundV1>({from:gate,to:recipient,value:grams("1.2")});
+    val p3=admissionProgress(gate,2);
+    expect(p3.status).toEqual(1);
+    expect(p3.attempt).toEqual(3);
+    expect(net.runGetMethod<uint32>(recipient,"admissionFixtureCount")).toEqual(1);
+    expect(admissionSend(seller,gate,admissionRefundBody(recovery,k0,k1,k2),amount)).toHaveFailedTx({to:gate,exitCode:859});
+    val reused=admissionRefundStatement(gate,2,h,3,2,p3.dispatchHash,777);
+    expect(admissionSend(seller,gate,admissionRefundBody(reused,k0,k1,k2),grams("0.1"))).toHaveFailedTx({to:gate,exitCode:860});
+    val done=admissionRefundStatement(gate,2,h,3,2,p3.dispatchHash,778);
+    expect(admissionSend(seller,gate,admissionRefundBody(done,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx({to:gate});
+    admissionAssertAccounting(gate,grams("1.2"),0,grams("1.2"),0);
+}
+
+get fun `test admission final credit evidence cannot be reused across separate rejected receipts`() {
+    val (gate,_,b,seller,k0,k1,k2)=admissionRefundFixture();
+    val terms=admissionTerms(gate,seller,1,true,grams("1"));
+    val q=admissionQuote(gate,terms,b,32,grams("1.2"),1700000300);
+    expect(admissionSend(b,gate,admissionFund(q,k0,k1,k2),grams("1.2"))).toHaveSuccessfulTx({to:gate});
+    val h1=net.runGetMethod<uint256>(gate,"channelAdmissionReceiptHash",[1]);
+    val h2=net.runGetMethod<uint256>(gate,"channelAdmissionReceiptHash",[2]);
+    val d1=admissionRefundStatement(gate,1,h1,1,1,0,0);
+    val d2=admissionRefundStatement(gate,2,h2,1,1,0,0);
+    expect(admissionSend(seller,gate,admissionRefundBody(d1,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx<ChannelRejectedRefundV1>({from:gate,to:b});
+    expect(admissionSend(seller,gate,admissionRefundBody(d2,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx<ChannelRejectedRefundV1>({from:gate,to:b});
+    val p1=admissionProgress(gate,1);
+    val p2=admissionProgress(gate,2);
+    val ok=admissionRefundStatement(gate,1,h1,1,2,p1.dispatchHash,999);
+    expect(admissionSend(seller,gate,admissionRefundBody(ok,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx({to:gate});
+    val replay=admissionRefundStatement(gate,2,h2,1,2,p2.dispatchHash,999);
+    expect(admissionSend(seller,gate,admissionRefundBody(replay,k0,k1,k2),grams("0.1"))).toHaveFailedTx({to:gate,exitCode:860});
+    admissionAssertAccounting(gate,0,grams("1.2"),grams("1.2"),0);
+    val done=admissionRefundStatement(gate,2,h2,1,2,p2.dispatchHash,1000);
+    expect(admissionSend(seller,gate,admissionRefundBody(done,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx({to:gate});
+    admissionAssertAccounting(gate,0,0,grams("2.4"),0);
+}
+
+get fun `test admission third actual bounce leaves quarantined liability and no fourth send`() {
+    val (gate,_,recipient,seller,k0,k1,k2)=admissionBounceFixture();
+    val h=net.runGetMethod<uint256>(gate,"channelAdmissionReceiptHash",[2]);
+    val d=admissionRefundStatement(gate,2,h,1,1,0,0);
+    expect(admissionSend(seller,gate,admissionRefundBody(d,k0,k1,k2),grams("0.1"))).toHaveBouncedTx({from:recipient,to:gate});
+    val p=admissionProgress(gate,2);
+    val retry=admissionRefundStatement(gate,2,h,2,1,0,0);
+    expect(admissionSend(seller,gate,admissionRefundBody(retry,k0,k1,k2),grams("1.2")-p.returned+grams("0.1"))).toHaveBouncedTx({from:recipient,to:gate});
+    val p2=admissionProgress(gate,2);
+    val recovery=admissionRefundStatement(gate,2,h,3,3,p2.dispatchHash,778);
+    expect(admissionSend(seller,gate,admissionRefundBody(recovery,k0,k1,k2),grams("1.2")-p2.returned+grams("0.1"))).toHaveBouncedTx({from:recipient,to:gate});
+    val p3=admissionProgress(gate,2);
+    expect(p3.status).toEqual(3);
+    expect(p3.attempt).toEqual(3);
+    val fourth=admissionRefundStatement(gate,2,h,4,3,p3.dispatchHash,779);
+    expect(admissionSend(seller,gate,admissionRefundBody(fourth,k0,k1,k2),grams("1.2")-p3.returned+grams("0.1"))).toHaveFailedTx({to:gate,exitCode:859});
+    admissionAssertAccounting(gate,grams("1.2")+p3.returned,0,0,grams("1.2")-p3.returned);
 }

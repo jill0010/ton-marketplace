@@ -55,7 +55,7 @@ struct ChannelAdmissionReceipt {
 }
 
 // Absent progress = held, 1 = in flight / unknown, 2 = attested paid,
- // 3 = returned with possible deficit. At most one retry, after actual return.
+// 3 = returned with possible deficit. One normal retry; one separately reviewed recovery after a second actual return.
 struct ChannelAdmissionRefundProgress {
     status: uint8
     attempt: uint8
@@ -65,6 +65,7 @@ struct ChannelAdmissionRefundProgress {
 struct ChannelAdmissionRefundLedger {
     receipts: map<uint64, Cell<ChannelAdmissionReceipt>>
     progress: map<uint64, Cell<ChannelAdmissionRefundProgress>>
+    consumedEvidence: map<uint256, bool>
     held: coins
     inFlight: coins
     paid: coins
@@ -81,7 +82,8 @@ struct ChannelAdmissionRefundStatement {
     receiptIndex: uint64
     receiptHash: uint256
     attempt: uint8
-    // 1 dispatch (including bounded retry), 2 independently attested credit.
+    // 1 normal dispatch/retry; 2 independently attested credit;
+    // 3 exceptional recovery after two actual returns, with new review evidence.
     action: uint8
     expiresAt: uint64
     evidence: Cell<ChannelAdmissionRefundEvidence>
@@ -127,7 +129,7 @@ type ChannelAdmissionV1Message = PublishChannelAdmissionV1 | FundChannelAdmissio
 
 contract ChannelAdmissionV1 {
     author: "TON Market"
-    version: "0.2.0"
+    version: "0.3.0"
     description: "Emulator-only asset admission and rejected payment refund; no winner payout or deployment release"
     storage: ChannelAdmissionV1Storage
     incomingMessages: ChannelAdmissionV1Message
@@ -248,9 +250,17 @@ fun onInternalMessage(in: InMessage) {
             val current = ledger.progress.get(d.receiptIndex);
             var p = ChannelAdmissionRefundProgress {status:0,attempt:0,returned:0,dispatchHash:0};
             if (current.isFound) { p = current.loadValue().load(); }
-            if (d.action == 1) {
-                assert (e.dispatchHash == 0 && e.evidenceHash == 0) throw 857;
-                assert ((p.status == 0 && p.attempt == 0) || (p.status == 3 && p.attempt == 1)) throw 859;
+            if (d.action == 1 || d.action == 3) {
+                if (d.action == 1) {
+                    assert (e.dispatchHash == 0 && e.evidenceHash == 0) throw 857;
+                    assert ((p.status == 0 && p.attempt == 0) || (p.status == 3 && p.attempt == 1)) throw 859;
+                } else {
+                    // Explicit 3/3 exceptional recovery only after the second
+                    // actual return. Never a timeout-based third send.
+                    assert (p.status == 3 && p.attempt == 2) throw 859;
+                    assert (e.dispatchHash == p.dispatchHash && e.dispatchHash != 0 && e.evidenceHash != 0) throw 857;
+                    assert (!ledger.consumedEvidence.get(e.evidenceHash).isFound) throw 860;
+                }
                 assert (d.attempt == p.attempt + 1) throw 859;
                 var shortfall: coins = 0;
                 if (p.status == 3) { shortfall = r.amount - p.returned; }
@@ -269,6 +279,7 @@ fun onInternalMessage(in: InMessage) {
                 p.attempt = d.attempt;
                 p.returned = 0;
                 p.dispatchHash = body.hash();
+                if (d.action == 3) { ledger.consumedEvidence.set(e.evidenceHash,true); }
                 ledger.progress.set(d.receiptIndex,p.toCell());
                 s.refunds = ledger.toCell();
                 s.save();
@@ -277,7 +288,9 @@ fun onInternalMessage(in: InMessage) {
             } else {
                 assert (d.action == 2 && p.status == 1 && d.attempt == p.attempt) throw 859;
                 assert (e.dispatchHash == p.dispatchHash && e.dispatchHash != 0 && e.evidenceHash != 0) throw 857;
+                assert (!ledger.consumedEvidence.get(e.evidenceHash).isFound) throw 860;
                 assert (in.valueCoins == grams("0.1") && ledger.inFlight >= r.amount) throw 856;
+                ledger.consumedEvidence.set(e.evidenceHash,true);
                 // Signers attest independently finalized recipient credit for this
                 // exact receipt/attempt. Silence or timeout never authorizes retry.
                 ledger.inFlight -= r.amount;
