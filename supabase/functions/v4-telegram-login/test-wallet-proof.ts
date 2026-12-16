@@ -1,10 +1,11 @@
 // Isolated nonpayable TON Proof; deliberately supports only canonical V4R2 wallets.
 import {Buffer} from "node:buffer";
-import {Address,Cell,contractAddress,loadStateInit,WalletContractV4} from "npm:@ton/ton";
+import {Address,Cell,contractAddress,loadStateInit} from "@ton/core";
 type Binding={p_actor:string;p_session:string;p_id:string;p_verified_at:string};
 type Rpc=(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>;
 const payloadPattern=/^offchain-test-v1:[0-9a-f]{64}$/;
-const walletCode=WalletContractV4.create({workchain:0,publicKey:Buffer.alloc(32)}).init.code;
+// Canonical Wallet V4R2 code hash: https://docs.ton.org/contracts/standard/wallets/v4
+const walletCodeHash="feb5ff6820e2ff0d9483e7e0d62c817d846789fb4ae580c878866d959dabd5c0";
 const flags={payment_enabled:false,may_broadcast:false,fixture_only:true};
 const deny=(status:number,code:string)=>({status,body:{success:false,code,...flags}});
 const sha=async(x:Uint8Array)=>new Uint8Array(await crypto.subtle.digest("SHA-256",Uint8Array.from(x)));
@@ -13,7 +14,7 @@ export async function verifyIsolatedTonProof(input:Record<string,unknown>,now:nu
  const p=input.proof as Record<string,unknown>,domain=p.domain as Record<string,unknown>|null;
  if(!domain||domain.value!=="freegment.com"||domain.lengthBytes!==13||typeof p.payload!=="string"||!payloadPattern.test(p.payload)||typeof p.timestamp!=="number"||!Number.isSafeInteger(p.timestamp)||p.timestamp>now+5||p.timestamp<now-120||typeof p.signature!=="string"||p.signature.length!==88)throw Error("Invalid proof");
  const address=Address.parseRaw(input.address),root=Cell.fromBase64(input.state_init),slice=root.beginParse(),init=loadStateInit(slice);slice.endParse();
- if(root.isExotic||!init.code||!init.data||!walletCode.equals(init.code)||!contractAddress(0,init).equals(address))throw Error("Unsupported wallet");
+ if(root.isExotic||!init.code||!init.data||init.code.hash().toString("hex")!==walletCodeHash||!contractAddress(0,init).equals(address))throw Error("Unsupported wallet");
  const data=init.data.beginParse();data.loadUint(32);data.loadUint(32);const pub=data.loadBuffer(32);
  if(input.public_key!==undefined&&input.public_key!==pub.toString("hex"))throw Error("Public key mismatch");
  const signature=Buffer.from(p.signature,"base64");if(signature.length!==64||signature.toString("base64")!==p.signature)throw Error("Invalid signature");

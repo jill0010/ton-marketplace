@@ -1,11 +1,16 @@
 import {Buffer} from "node:buffer";
-import {WalletContractV4,beginCell,storeStateInit} from "npm:@ton/ton";
+import {Cell,beginCell,storeStateInit,contractAddress} from "@ton/core";
+// Canonical V4R2 contract BOC from ton-org/ton src/wallets/v4/WalletContractV4.ts.
+// Copyright (c) Whales Corp. MIT license: https://github.com/ton-org/ton/blob/main/LICENSE
+const walletCode=Cell.fromBase64("te6ccgECFAEAAtQAART/APSkE/S88sgLAQIBIAIDAgFIBAUE+PKDCNcYINMf0x/THwL4I7vyZO1E0NMf0x/T//QE0VFDuvKhUVG68qIF+QFUEGT5EPKj+AAkpMjLH1JAyx9SMMv/UhD0AMntVPgPAdMHIcAAn2xRkyDXSpbTB9QC+wDoMOAhwAHjACHAAuMAAcADkTDjDQOkyMsfEssfy/8QERITAubQAdDTAyFxsJJfBOAi10nBIJJfBOAC0x8hghBwbHVnvSKCEGRzdHK9sJJfBeAD+kAwIPpEAcjKB8v/ydDtRNCBAUDXIfQEMFyBAQj0Cm+hMbOSXwfgBdM/yCWCEHBsdWe6kjgw4w0DghBkc3RyupJfBuMNBgcCASAICQB4AfoA9AQw+CdvIjBQCqEhvvLgUIIQcGx1Z4MesXCAGFAEywUmzxZY+gIZ9ADLaRfLH1Jgyz8gyYBA+wAGAIpQBIEBCPRZMO1E0IEBQNcgyAHPFvQAye1UAXKwjiOCEGRzdHKDHrFwgBhQBcsFUAPPFiP6AhPLassfyz/JgED7AJJfA+ICASAKCwBZvSQrb2omhAgKBrkPoCGEcNQICEekk30pkQzmkD6f+YN4EoAbeBAUiYcVnzGEAgFYDA0AEbjJftRNDXCx+AA9sp37UTQgQFA1yH0BDACyMoHy//J0AGBAQj0Cm+hMYAIBIA4PABmtznaiaEAga5Drhf/AABmvHfaiaEAQa5DrhY/AAG7SB/oA1NQi+QAFyMoHFcv/ydB3dIAYyMsFywIizxZQBfoCFMtrEszMyXP7AMhAFIEBCPRR8qcCAHCBAQjXGPoA0z/IVCBHgQEI9FHyp4IQbm90ZXB0gBjIywXLAlAGzxZQBPoCFMtqEssfyz/Jc/sAAgBsgQEI1xj6ANM/MFIkgQEI9Fnyp4IQZHN0cnB0gBjIywXLAlAFzxZQA/oCE8tqyx8Syz/Jc/sAAAr0AMntVA==");
 import {verifyIsolatedTonProof,testWalletProofAction} from "./test-wallet-proof.ts";
 const now=1700000000,payload="offchain-test-v1:"+"a".repeat(64),binding={p_actor:"actor",p_session:"session",p_id:"123",p_verified_at:"verified"};
 const sha=async(x:Uint8Array)=>new Uint8Array(await crypto.subtle.digest("SHA-256",Uint8Array.from(x)));
 async function fixture(){
  const key=await crypto.subtle.generateKey("Ed25519",true,["sign","verify"]) as CryptoKeyPair;
- const publicKey=Buffer.from(await crypto.subtle.exportKey("raw",key.publicKey)),w=WalletContractV4.create({workchain:0,publicKey});
+ const publicKey=Buffer.from(await crypto.subtle.exportKey("raw",key.publicKey));
+ const init={code:walletCode,data:beginCell().storeUint(0,32).storeUint(698983191,32).storeBuffer(publicKey).storeBit(false).endCell()};
+ const w={init,address:contractAddress(0,init)};
  const wc=Buffer.alloc(4),dl=Buffer.alloc(4),ts=Buffer.alloc(8);dl.writeUInt32LE(13);ts.writeBigUInt64LE(BigInt(now));
  const digest=await sha(Buffer.concat([Buffer.from([255,255]),Buffer.from("ton-connect"),await sha(Buffer.concat([Buffer.from("ton-proof-item-v2/"),wc,w.address.hash,dl,Buffer.from("freegment.com"),ts,Buffer.from(payload)]))]));
  const signature=Buffer.from(await crypto.subtle.sign("Ed25519",key.privateKey,digest)).toString("base64");
