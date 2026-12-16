@@ -82,7 +82,7 @@ begin
  select wallet_address into w from public.get_current_ton_wallet_identity(p_actor) where network='-239' and proof_expires_at>clock_timestamp();
  if w is distinct from i.buyer_wallet then raise exception 'Verified wallet required';end if;
  st:=public.v4_offchain_intent_status(i.id);
- return jsonb_build_object('id',i.id,'chat_id',i.chat_id,'username',i.username,'recipient_username',i.recipient_username,'recipient_verified',i.recipient_telegram_id is not null,'price_nano',i.price_nano::text,'reserve_nano',i.reserve_nano::text,'fee_bps',i.fee_bps,'expires_at',i.expires_at,'status',st,'payment_enabled',false,'may_broadcast',false);
+ return jsonb_build_object('id',i.id,'chat_id',i.chat_id,'purchase_epoch',i.purchase_epoch,'username',i.username,'recipient_username',i.recipient_username,'recipient_verified',i.recipient_telegram_id is not null,'price_nano',i.price_nano::text,'reserve_nano',i.reserve_nano::text,'fee_bps',i.fee_bps,'expires_at',i.expires_at,'status',st,'payment_enabled',false,'may_broadcast',false);
 end $fn$;
 
 create function public.v4_offchain_prepare_intent(p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_chat text,p_price text,p_wallet text,p_recipient text,p_request uuid)

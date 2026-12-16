@@ -41,6 +41,8 @@ on:
       - "supabase/operations/v4-offchain-group-trade*.sql"
       - "supabase/operations/v4-offchain-listing-observer-policy*.sql"
       - "supabase/operations/v4-offchain-purchase-intents*.sql"
+      - "supabase/operations/v4-offchain-payment-eligibility*.sql"
+      - "supabase/operations/v4-offchain-admission-registry*.sql"
       - "scripts/prepare-v4-offchain-admin-install.mjs"
       - "contracts/marketplace/scripts/freegment-listing-observer*.mjs"
       - "contracts/marketplace/ops/systemd/freegment-listing-observer.*"
@@ -418,6 +420,9 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-reservation-p2.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-purchase-intents.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-purchase-intents.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admission-registry.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-payment-eligibility.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-payment-eligibility.test.sql
           bash scripts/check-offchain-intent-parallel.sh "$DB"
 
           # Second disposable DB models the deployed legacy schema, then runs the exact installer.
@@ -440,7 +445,7 @@ jobs:
 
       - name: Verify public chat ownership and safe delivery
         run: |
-          deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/offchain-channel_test.ts supabase/functions/v4-telegram-login/offchain-listing_test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/v4-offchain-observer/credential.test.ts supabase/functions/v4-offchain-observer/public-chat-info.test.ts supabase/functions/v4-telegram-login/purchase-intent.test.ts
+          deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/offchain-channel_test.ts supabase/functions/v4-telegram-login/offchain-listing_test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/v4-offchain-observer/credential.test.ts supabase/functions/v4-offchain-observer/public-chat-info.test.ts supabase/functions/v4-telegram-login/purchase-intent.test.ts supabase/functions/v4-telegram-login/payment-eligibility.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-offchain-observer/index.ts supabase/functions/v4-offchain-delivery/index.ts
 
       - name: Install locked dependencies
