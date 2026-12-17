@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><title>Synthetic admin coordination</title><script type="module">
+import {exclusiveAdminAuth,subscribeAdminInvalidation} from "/coord.mjs";
+const report=async result=>fetch("/result",{method:"POST",body:JSON.stringify(result)});
+if(location.pathname==="/frame"){
+ let notices=0,release;
+ subscribeAdminInvalidation(()=>{notices++;parent.postMessage({kind:"notice",notices},location.origin)});
+ addEventListener("message",async e=>{
+  if(e.source!==parent||e.origin!==location.origin)return;
+  const {kind,id}=e.data;
+  if(kind==="release"){release?.();return}
+  if(kind==="hold"||kind==="try"||kind==="fail"){
+   try{await exclusiveAdminAuth(()=>true,async()=>{
+    if(kind==="hold"){parent.postMessage({kind:"held",id},location.origin);await new Promise(r=>release=r)}
+    if(kind==="fail")throw Error("synthetic failure");
+   });parent.postMessage({kind:"done",id},location.origin)}
+   catch{parent.postMessage({kind:"rejected",id},location.origin)}
+  }
+ });
+ parent.postMessage({kind:"ready"},location.origin);
+}else{
+ const results=[],queue=[],frames=[];
+ const wait=(source,kind,id)=>new Promise((resolve,reject)=>{
+  const t=setTimeout(()=>reject(Error("timeout "+kind)),7000);
+  const match=e=>e.source===source&&e.origin===location.origin&&e.data?.kind===kind&&(id===undefined||e.data.id===id);
+  const i=queue.findIndex(match);
+  if(i>=0){clearTimeout(t);resolve(queue.splice(i,1)[0]);return}
+  const listener=e=>{if(match(e)){clearTimeout(t);removeEventListener("message",listener);const j=queue.indexOf(e);if(j>=0)queue.splice(j,1);resolve(e)}};
+  addEventListener("message",listener);
+ });
+ addEventListener("message",e=>{if(e.origin===location.origin)queue.push(e)});
+ const frame=()=>{const el=document.createElement("iframe");el.src="/frame";document.body.append(el);frames.push(el);return el.contentWindow};
+ const send=(w,kind,id)=>w.postMessage({kind,id},location.origin);
+ try{
+  const a=frame(),b=frame();await Promise.all([wait(a,"ready"),wait(b,"ready")]);
+  send(a,"hold",1);await wait(a,"held",1);await wait(b,"notice");results.push("remote invalidation delivered");
+  send(b,"try",2);await wait(b,"rejected",2);results.push("overlapping mutation rejected");
+  send(a,"release");await wait(a,"done",1);await wait(b,"notice");
+  send(b,"try",3);await wait(b,"done",3);results.push("lock released after completion");
+  send(a,"fail",4);await wait(a,"rejected",4);send(b,"try",5);await wait(b,"done",5);results.push("lock released after failure");
+  await report({ok:true,results});
+ }catch(e){await report({ok:false,error:String(e),results})}
+}
+</script><body></body>

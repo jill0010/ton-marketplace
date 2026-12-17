@@ -6,6 +6,7 @@ import {adminWalletLoginError,type AdminWalletAdmission} from "../lib/admin-wall
 import {withAdminReadDeadline} from "../lib/admin-session-recovery";
 import {adminNativeScope} from "../lib/admin-native-scope";
 import {sameAdminLoginOrigin,requireAdminContinuity,adminWalletCurrent} from "../lib/admin-operation-scope";
+import {exclusiveAdminAuth,subscribeAdminInvalidation} from "../lib/admin-auth-coordination.mjs";
 async function readNativeSession(){
  const r=await withAdminReadDeadline(()=>supabase.auth.getSession(),8000);
  if(r.error)throw r.error;return r.data.session;
@@ -36,6 +37,8 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
  function reset(){++generation.current;activation.current="";pending.current=null;pendingAt.current=0;savePending(null);proof.current=null;busy.current=false;verifying.current=false;setStage("idle");setCode("");ton.setConnectRequestParameters(null);release()}
  useEffect(()=>{
   active.current=true;
+  let offCoordination=()=>{};
+  try{offCoordination=subscribeAdminInvalidation(()=>{if(active.current&&owned.current){reset();setError("其他标签页的登录状态已变化，请重新连接。")}})}catch{/* Session mutations fail closed. */}
   void ton.getWallets().then(list=>{if(active.current)setInstalled(list.filter(w=>"injected" in w&&w.injected===true).map(w=>({appName:w.appName,name:w.name})))}).catch(()=>{});
   const previous=readPending();
   if(previous){owned.current=true;onBegin?.();pending.current=previous.payload;pendingAt.current=previous.at;walletOnly.current=previous.walletOnly===true;setStage("scan");setDiagnostic("已恢复本次挑战，等待钱包回执")}
@@ -69,7 +72,7 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
   window.addEventListener("focus",check);
   void ton.connectionRestored.then(check).catch(()=>{});
   check();
-  return()=>{active.current=false;++generation.current;off();window.clearInterval(timer);window.removeEventListener("focus",check);release()};
+  return()=>{active.current=false;++generation.current;offCoordination();off();window.clearInterval(timer);window.removeEventListener("focus",check);release()};
  },[ton]);
  async function scan(preferred=walletChoice){
   if(busy.current)return;
@@ -123,6 +126,7 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
    if(r.data?.success!==true||(r.data.wallet_only===true)!==onlyWallet||r.data.address!==p.address||typeof r.data.access_token!=="string"||typeof r.data.refresh_token!=="string"||ton.wallet?.account.address!==p.address||ton.wallet?.account.chain!=="-239")throw Error(adminWalletLoginError(null));
    const proofMs=Math.round(performance.now()-started);
    setVerifyStep("身份认证已通过，正在恢复管理会话");
+   await exclusiveAdminAuth(live,async()=>{
    const before=await readNativeSession();
    if(!live()||!sameAdminLoginOrigin(origin,before,Date.now()))throw Error("登录会话已变化，请重新连接。");
    const session=await supabase.auth.setSession({access_token:r.data.access_token,refresh_token:r.data.refresh_token});
@@ -150,7 +154,8 @@ export function AdminWalletLogin({onSuccess,buttonRef,compact=false,onBegin,onFi
     fast=extended.error===null&&extended.data===true;
    }
    console.info("Admin login timing (ms)",{proof:proofMs,session:Math.round(performance.now()-started)-proofMs});
-   if(active.current&&g===generation.current&&ton.wallet?.account.address===p.address&&ton.wallet.account.chain==="-239"){const admission={actor:scope.actor,address:p.address,fast,walletOnly:onlyWallet,sessionKey:scope.key};reset();onSuccess?.(admission)}
+   if(active.current&&g===generation.current&&ton.wallet?.account.address===p.address&&ton.wallet.account.chain==="-239"){const admission={actor:scope.actor,address:p.address,fast,walletOnly:onlyWallet,sessionKey:scope.key,sessionAal:scope.aal};reset();onSuccess?.(admission)}
+   });
   }catch(e){if(active.current&&g===generation.current){reset();setError(e instanceof Error?e.message:"登录失败")}}
  }
  if(compact)return <div className="relative shrink-0"><button ref={buttonRef} type="button" disabled={stage!=="idle"} onClick={()=>void scan("")} className={tonConnect}><svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="1.8" aria-hidden="true"><path d="M3.5 5.2h17L12 20.3 3.5 5.2ZM12 5.2v15.1"/></svg><span translate="no">Connect TON</span></button>{(stage!=="idle"||error)&&<section className="absolute right-0 top-full z-50 mt-2 w-[min(340px,85vw)] space-y-3 rounded-xl border border-[#29323D] bg-[#141A23] p-4 text-sm shadow-xl" aria-label="钱包登录进度">{stage==="scan"&&<><p role="status">{diagnostic}{pendingAt.current>0?" · "+elapsed+" 秒":""}</p><p className="text-xs text-zinc-400">请在钱包确认本次身份签名。</p><button type="button" className="underline" onClick={()=>{ton.closeModal();ton.closeSingleWalletModal();reset()}}>取消连接</button></>}{stage==="code"&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}><label className="block">现有登录验证（服务端仍要求六位验证码）<input autoFocus className="mt-2 block w-full rounded border border-white/15 bg-[#11151e] p-2" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))}/></label><div className="flex gap-2"><button className="rounded bg-sky-700 px-3 py-2 disabled:opacity-50" disabled={code.length!==6}>确认登录</button><button type="button" className="rounded border border-white/15 px-3 py-2" onClick={reset}>取消</button></div></form>}{stage==="verify"&&<p role="status">{verifyStep} · {verifySeconds} 秒</p>}{error&&<><p role="alert" className="text-red-300">{error}</p><button type="button" className="underline" onClick={()=>setError("")}>关闭</button></>}</section>}</div>;

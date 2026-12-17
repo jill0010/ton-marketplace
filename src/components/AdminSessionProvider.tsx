@@ -6,6 +6,7 @@ import {adminSessionRejected,retryAdminRead,withAdminReadDeadline,parallelAdminI
 import {initialAdminSession,visibleAdminAdmission,type AdminSessionView} from "../lib/admin-session-view";
 import {adminNativeScope,type AdminNativeScope} from "../lib/admin-native-scope";
 import {sameAdminAuthority,requireAdminContinuity,adminWalletCurrent} from "../lib/admin-operation-scope";
+import {exclusiveAdminAuth,subscribeAdminInvalidation} from "../lib/admin-auth-coordination.mjs";
 // All scoped RPCs reuse an explicitly captured native bearer; no mutation retries.
 // Never send a service key or retry an authorization rejection.
 async function scopedAdminRpc(name:"v4_ops_fast_session_status"|"v4_ops_wallet_status"|"v4_ops_resume_session"|"v4_ops_wallet_clear"|"v4_ops_fast_session_touch",token:string){
@@ -23,19 +24,19 @@ const Context=createContext<Shared|null>(null);
 export function useAdminSession(){const ctx=useContext(Context);if(!ctx)throw Error("AdminSessionProvider is required");return ctx}
 export function AdminSessionProvider({children}:{children:ReactNode}){
  const [ton]=useTonConnectUI(),wallet=useTonWallet();
- const [view,setView]=useState(initialAdminSession),ref=useRef(initialAdminSession),seq=useRef(0),mounted=useRef(false),restored=useRef(false),running=useRef(false),loginPending=useRef(false),nativeScope=useRef<AdminNativeScope|null>(null),closing=useRef(false),[now,setNow]=useState(()=>Date.now());
+ const [view,setView]=useState(initialAdminSession),ref=useRef(initialAdminSession),seq=useRef(0),mounted=useRef(false),restored=useRef(false),running=useRef(false),loginPending=useRef(false),nativeScope=useRef<AdminNativeScope|null>(null),closing=useRef(false),externallySealed=useRef(false),[now,setNow]=useState(()=>Date.now());
  const publish=useCallback((v:AdminSessionView)=>{ref.current=v;if(mounted.current)setView(v)},[]);
  const clear=useCallback(()=>{++seq.current;running.current=false;publish({...initialAdminSession,formal:"denied",phase:"ready"})},[publish]);
  const forgetWallet=useCallback(()=>{++seq.current;running.current=false;publish({...ref.current,admission:null,expiresAt:0,phase:"ready"})},[publish]);
- const beginLogin=useCallback(()=>{loginPending.current=true;forgetWallet()},[forgetWallet]);
+ const beginLogin=useCallback(()=>{loginPending.current=true;externallySealed.current=false;forgetWallet()},[forgetWallet]);
  const finishLogin=useCallback(()=>{loginPending.current=false},[]);
  const accept=useCallback((a:AdminWalletAdmission)=>{
-  if(!mounted.current||closing.current||!a.sessionKey||!adminWalletCurrent(ton.wallet?.account,a.address))return;
+  if(!mounted.current||closing.current||externallySealed.current||!a.sessionKey||!adminWalletCurrent(ton.wallet?.account,a.address))return;
   const id=++seq.current;running.current=false;
   void (async()=>{
    try{
     const next=adminNativeScope(await readNativeSession(),Date.now());
-    if(!mounted.current||id!==seq.current||closing.current||!next||next.key!==a.sessionKey||next.actor!==a.actor||!adminWalletCurrent(ton.wallet?.account,a.address))return;
+    if(!mounted.current||id!==seq.current||closing.current||externallySealed.current||!next||next.key!==a.sessionKey||next.actor!==a.actor||next.aal!==a.sessionAal||!adminWalletCurrent(ton.wallet?.account,a.address))return;
     nativeScope.current=next;restored.current=true;
     publish({actor:a.actor,formal:"allowed",phase:"ready",admission:a,expiresAt:Math.min(next.expiresAt,Date.now()+30*60_000)});
    }catch{if(mounted.current&&id===seq.current)clear()}
@@ -46,7 +47,7 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
   const expected=nativeScope.current,address=ton.wallet?.account.address;
   closing.current=true;clear();const id=seq.current;
   const live=()=>mounted.current&&id===seq.current&&!loginPending.current;
-  try{
+  try{await exclusiveAdminAuth(live,async()=>{
    if(!expected)throw Error("No confirmed session to close");
    const session=await readNativeSession();
    if(!live()||!sameAdminAuthority(expected,adminNativeScope(session,Date.now()))||!session)throw Error("Session changed");
@@ -56,11 +57,11 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    // SIGNED_OUT invalidates the generation. Never disconnect a new wallet or
    // an active replacement native session after the old logout returns.
    if(disconnect&&address&&mounted.current&&!loginPending.current&&await readNativeSession()===null&&adminWalletCurrent(ton.wallet?.account,address)&&!nativeScope.current)await ton.disconnect();
-  }finally{closing.current=false}
+  })}finally{closing.current=false}
  },[clear,ton]);
  const logout=useCallback(()=>closeScoped(true),[closeScoped]);
  const check=useCallback(async(background=false)=>{
-  if(!mounted.current||running.current||loginPending.current||closing.current)return;
+  if(!mounted.current||running.current||loginPending.current||closing.current||externallySealed.current)return;
   running.current=true;const id=++seq.current,old=ref.current;
   const live=()=>mounted.current&&id===seq.current;
   const write=(v:AdminSessionView)=>{if(live())publish(v)};
@@ -95,7 +96,7 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    const actor=user.data.user.id;
    if(actor!==origin.actor){clear();return}
    if(!await confirm())return;
-   const same=ref.current.actor===actor;
+   const same=ref.current.actor===actor&&ref.current.admission?.sessionKey===origin.key&&ref.current.admission?.sessionAal===origin.aal;
    write({...ref.current,actor,formal:"allowed",admission:same?ref.current.admission:null,expiresAt:same?ref.current.expiresAt:0});
    if(!await bridge){if(await confirm())retry();return}
    if(!await confirm())return;restored.current=true;
@@ -106,7 +107,7 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    const stillSame=()=>ton.wallet?.account.address===account.address&&ton.wallet?.account.chain==="-239";
    if(extended.data?.scoped===true){
     const expires=Date.parse(String(extended.data?.expires_at??""));
-    if(stillSame()&&matchesAdminWalletProof(extended.data,account)&&Number.isFinite(expires)&&expires>Date.now())write({...ref.current,phase:"ready",admission:{actor,address:account.address,fast:true,walletOnly:extended.data.wallet_only===true},expiresAt:Math.min(expires,nativeScope.current?.expiresAt??0)});
+    if(stillSame()&&matchesAdminWalletProof(extended.data,account)&&Number.isFinite(expires)&&expires>Date.now())write({...ref.current,phase:"ready",admission:{actor,address:account.address,fast:true,walletOnly:extended.data.wallet_only===true,sessionKey:origin.key,sessionAal:origin.aal},expiresAt:Math.min(expires,nativeScope.current?.expiresAt??0)});
     else write({...ref.current,phase:"ready",admission:null,expiresAt:0});
     return;
    }
@@ -121,17 +122,19 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
    const opened=await scopedAdminRpc("v4_ops_resume_session",token);
    if(!await confirm())return;
    if(opened.error){if(adminSessionRejected(opened.error))write({...ref.current,phase:"ready",admission:null,expiresAt:0});else retry();return}
-   if(opened.data===true&&stillSame())write({...ref.current,phase:"ready",admission:{actor,address:account.address},expiresAt:Math.min(nativeScope.current?.expiresAt??0,Date.now()+30*60_000)});
+   if(opened.data===true&&stillSame())write({...ref.current,phase:"ready",admission:{actor,address:account.address,sessionKey:origin.key,sessionAal:origin.aal},expiresAt:Math.min(nativeScope.current?.expiresAt??0,Date.now()+30*60_000)});
    else write({...ref.current,phase:"ready",admission:null,expiresAt:0});
   }catch(e){if(live()){if(adminSessionRejected(e))write({...initialAdminSession,formal:"denied",phase:"ready"});else retry()}}
   finally{if(live())running.current=false}
  },[ton,publish,clear]);
- const restore=useCallback(()=>check(false),[check]);
+ const restore=useCallback(()=>{externallySealed.current=false;return check(false)},[check]);
  useEffect(()=>{
   mounted.current=true;
   // StrictMode cleanup cancels this initial scheduling before a second mount.
   const initial=window.setTimeout(()=>void check(),0);
   let recheck:number|undefined;
+  let offCoordination=()=>{};
+  try{offCoordination=subscribeAdminInvalidation(()=>{externallySealed.current=true;nativeScope.current=null;clear()})}catch{/* Mutations fail closed if coordination is unavailable. */}
   const sub=supabase.auth.onAuthStateChange((event,session)=>{
    if(!mounted.current)return;
    const next=adminNativeScope(session,Date.now()),previous=nativeScope.current;
@@ -167,8 +170,8 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
   };
   window.addEventListener("pointerdown",touch);window.addEventListener("keydown",touch);
   const poll=window.setInterval(()=>{if(document.visibilityState==="visible"&&(ref.current.actor||ref.current.phase==="retry"))void check(!!ref.current.admission)},30000);
-  const clock=window.setInterval(()=>setNow(Date.now()),1000);
-  return()=>{mounted.current=false;++seq.current;running.current=false;window.clearTimeout(initial);if(recheck!==undefined)window.clearTimeout(recheck);sub.data.subscription.unsubscribe();unsubscribe();window.clearInterval(poll);window.clearInterval(clock);window.removeEventListener("pointerdown",touch);window.removeEventListener("keydown",touch)};
+  const clock=window.setInterval(()=>{const time=Date.now();setNow(time);if(nativeScope.current&&time>=nativeScope.current.expiresAt){nativeScope.current=null;clear()}},1000);
+  return()=>{mounted.current=false;++seq.current;running.current=false;window.clearTimeout(initial);offCoordination();if(recheck!==undefined)window.clearTimeout(recheck);sub.data.subscription.unsubscribe();unsubscribe();window.clearInterval(poll);window.clearInterval(clock);window.removeEventListener("pointerdown",touch);window.removeEventListener("keydown",touch)};
  },[ton,check,clear,closeScoped]);
  const admission=visibleAdminAdmission(view,wallet?.account,now);
  const value=useMemo(()=>({view,admission,restore,accept,forgetWallet,beginLogin,finishLogin,logout}),[view,admission,restore,accept,forgetWallet,beginLogin,finishLogin,logout]);
