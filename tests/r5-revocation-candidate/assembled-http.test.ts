@@ -4,6 +4,7 @@ import {trustedSdkVerifier} from "./sdk-auth.ts";
 import {w5Fixture} from "../../supabase/functions/v4-telegram-login/w5-synthetic-fixture.ts";
 import {r5StagingProofDomain} from "../../supabase/functions/v4-telegram-login/test-wallet-proof.ts";
 import type {RouterPorts} from "./router.ts";
+import {bindRecoverySignal,recoverFromExplicitAction} from "./recovery-signal.ts";
 const origin="https://"+r5StagingProofDomain,issuer="https://fixture.invalid/auth/v1";
 const a="00000000-0000-4000-8000-000000000071",s="00000000-0000-4000-8000-000000000072";
 const ok=(x:unknown,m:string)=>{if(!x)throw Error(m)};
@@ -39,18 +40,21 @@ const rpc:RouterPorts["rpc"]=async(name,args)=>{
 Deno.test("assembled candidate HTTP, synthetic OAuth, signed fixture proof and real disposable SQL",async()=>{
  guard();await sql("insert into auth.sessions(id,user_id) values("+lit(s)+"::uuid,"+lit(a)+"::uuid)",false);
  const now=()=>Math.ceil(Date.now()/1000);
+ let live=true,expired=false;
  const auth={issuer,now,allowedIds:new Set(["123"]),lookupLiveIdentity:async()=>null,verifyJwt:trustedSdkVerifier({
-  getClaims:async t=>({data:t==="fixture.owner.fixture"?{claims:{sub:a,session_id:s,iss:issuer,role:"authenticated",aud:"authenticated",exp:now()+60}}:null,error:null}),
+  getClaims:async t=>({data:t==="fixture.owner.fixture"?{claims:{sub:a,session_id:s,iss:issuer,role:"authenticated",aud:"authenticated",exp:now()+(expired?-1:60)}}:null,error:null}),
   getUser:async()=>({data:{user:{id:a}},error:null})
  })};
- const entry=createStagingEntry({environment:"staging",approvedOrigin:origin,identityEnabled:true,oauthEnabled:true,proofEnabled:true,allowW5:true,revokeEnabled:true,closeEnabled:true,auth,rate:async()=>true,oauthRate:async()=>true,scopeLive:async scope=>scope.p_actor===a&&scope.p_session===s,exchangeAndVerify:async(_code,_verifier,nonce)=>({id:"123",sub:"synthetic",nonce}),rpc,checkAccount:async()=>true});
+ const entry=createStagingEntry({environment:"staging",approvedOrigin:origin,identityEnabled:true,oauthEnabled:true,proofEnabled:true,allowW5:true,revokeEnabled:true,closeEnabled:true,auth,rate:async()=>true,oauthRate:async()=>true,scopeLive:async scope=>live&&scope.p_actor===a&&scope.p_session===s,exchangeAndVerify:async(_code,_verifier,nonce)=>({id:"123",sub:"synthetic",nonce}),rpc,checkAccount:async()=>true});
  async function run(body:Record<string,unknown>,status:number){
   const r=await entry(new Request(origin+"/fixture",{method:"POST",headers:{origin,"content-type":"application/json",authorization:"Bearer fixture.owner.fixture"},body:JSON.stringify(body)}));
   const b=await r.json();ok(r.status===status&&b.payment_enabled===false&&b.may_broadcast===false&&b.ownership_transfer_enabled===false,"unexpected HTTP result: "+String(r.status));return b;
  }
+ expired=true;await run({action:"start"},403);expired=false;
  const started=await run({action:"start"},200);
  const callback={action:"finish",state:started.state,code:"fixture"};
  await run(callback,200);await run(callback,409);
+ live=false;await run({action:"issue-offchain-test-wallet-proof"},403);live=true;
  const first=await run({action:"issue-offchain-test-wallet-proof"},200);
  await run({action:"issue-offchain-test-wallet-proof"},409);
  const f=await w5Fixture({domain:r5StagingProofDomain,fixturePayload:first.payload,fixtureNow:now()});
@@ -61,7 +65,11 @@ Deno.test("assembled candidate HTTP, synthetic OAuth, signed fixture proof and r
  await run(proof,409);
  ok(await sql("select count(*) from public.v4_offchain_test_wallet_proofs where payload="+lit(first.payload),false)==="1","proof evidence lost");
  await run({action:"issue-offchain-test-wallet-proof"},200);
- await run({action:"close-r5-wallet-session"},200);
+ let receiverSealed=0,listener:((e:{data:unknown})=>void)|undefined;
+ const signal=bindRecoverySignal({postMessage:m=>listener?.({data:m}),addEventListener:(_,cb)=>{listener=cb},removeEventListener:()=>{listener=undefined},close:()=>{}},()=>{receiverSealed++});
+ const recovered=await recoverFromExplicitAction({scope:()=>"synthetic-scope",readState:async()=> (await run({action:"read-r5-wallet-session-state"},200)).state,closeSession:async()=>await run({action:"close-r5-wallet-session"},200),sealLocal:()=>{},exclusive:async<T>(f:()=>Promise<T>)=>f()},signal.notify);
+ ok(recovered==="closed"&&receiverSealed===1,"confirmed closure notification");
+ signal.dispose();
  ok((await run({action:"read-r5-wallet-session-state"},200)).state==="closed","not closed");
  await run({action:"issue-offchain-test-wallet-proof"},409);
  await run({action:"logout"},200);
