@@ -65,6 +65,12 @@ test("R5 listing admission is review-only and root Telegram identity requires in
  assert.ok(sql.includes("CREATE TABLE v4_ops_private.bot_root_identity_pin"));
  assert.ok(sql.includes("REVOKE ALL ON v4_ops_private.bot_root_identity_pin FROM PUBLIC,anon,authenticated,service_role"));
  assert.ok(!sql.includes("lower(p_username)"));
+ const definitions=[...sql.matchAll(/^CREATE (?:OR REPLACE )?FUNCTION ([\w.]+)\(/gm)].map(m=>m[1]);
+ assert.ok(definitions.length>0);
+ assert.equal(new Set(definitions).size,definitions.length,"duplicate SQL function definitions");
+ assert.equal((sql.match(/^BEGIN;$/gm)??[]).length,1);
+ assert.equal((sql.match(/^COMMIT;$/gm)??[]).length,1);
+ assert.ok(sql.includes("CHECK(telegram_id ~ '^[1-9][0-9]{0,19}$')"));
  assert.ok(sql.includes("p.telegram_id=e.telegram_id AND p.member_revision=e.member_revision"));
  const candidate=read("tests/r5-revocation-candidate/listing-admission.review.sql");
  assert.ok(candidate.includes("unique(network,item)")&&candidate.includes("for share")&&candidate.includes("for update"));

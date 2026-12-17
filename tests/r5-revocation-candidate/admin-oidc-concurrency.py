@@ -85,13 +85,13 @@ parts = [(ROOT / "tests/r5-revocation-candidate/admin-oidc.fixture.sql").read_te
 for table in ("bot_expected_ids", "bot_root_identity_pin", "bot_oidc_challenges"):
     parts.append(extract(r"(CREATE TABLE v4_ops_private\." + table + r"\(.*?\n\);)"))
     parts.append("ALTER TABLE v4_ops_private." + table + " ENABLE ROW LEVEL SECURITY;")
-for name in ("v4_ops_private.bot_oidc_live", "public.v4_ops_bot_oidc_start", "public.v4_ops_bot_oidc_claim", "public.v4_ops_bot_oidc_finish"):
+for name in ("v4_ops_private.bot_oidc_live", "public.v4_ops_bot_oidc_start", "public.v4_ops_bot_oidc_claim", "public.v4_ops_bot_oidc_finish", "public.v4_ops_bot_authorize_send"):
     parts.append(extract(r"(CREATE FUNCTION " + re.escape(name) + r"\(.*?\$fn\$;)"))
 # Use the actual ACL statements from the operational source, limited to these
 # exact four signatures (other functions are not part of this fixture).
 acl = extract(r"(REVOKE ALL ON FUNCTION public\.v4_ops_bot_expect_id\(.*?FROM PUBLIC,anon,authenticated,service_role;)")
 grant = extract(r"(GRANT EXECUTE ON FUNCTION public\.v4_ops_bot_oidc_start\(.*?TO service_role;)")
-for signature in ("v4_ops_private.bot_oidc_live(uuid,uuid,text,bigint)", "public.v4_ops_bot_oidc_start(uuid,uuid,text,bigint,text,text,text)", "public.v4_ops_bot_oidc_claim(uuid,uuid,text,bigint,text)", "public.v4_ops_bot_oidc_finish(uuid,uuid,text,bigint,text,text,text)"):
+for signature in ("v4_ops_private.bot_oidc_live(uuid,uuid,text,bigint)", "public.v4_ops_bot_oidc_start(uuid,uuid,text,bigint,text,text,text)", "public.v4_ops_bot_oidc_claim(uuid,uuid,text,bigint,text)", "public.v4_ops_bot_oidc_finish(uuid,uuid,text,bigint,text,text,text)", "public.v4_ops_bot_authorize_send(uuid,uuid)"):
     if signature not in acl or (signature.startswith("public.") and signature not in grant):
         raise AssertionError("source ACL missing " + signature)
     parts.append("REVOKE ALL ON FUNCTION " + signature + " FROM PUBLIC,anon,authenticated,service_role;")
@@ -106,7 +106,7 @@ def setup():
     wallet = "0:" + uuid.uuid4().hex + uuid.uuid4().hex
     state = uuid.uuid4().hex + "A"*11
     tid = str(int(uuid.uuid4().hex[:14],16)+1)
-    sql(f"insert into auth.sessions(id,user_id) values('{sid}','{actor}'); insert into v4_ops_private.members values('{wallet}','{actor}',1,false,true,clock_timestamp()+interval '1 day'); insert into v4_ops_private.sessions values('{sid}','{actor}','{wallet}',1,clock_timestamp()+interval '30 minutes'); insert into v4_ops_private.wallet_proofs values('{sid}','{actor}','{wallet}',clock_timestamp()); insert into v4_ops_private.bot_expected_ids(wallet,telegram_id,member_revision) values('{wallet}','{tid}',1)")
+    sql(f"insert into auth.sessions(id,user_id) values('{sid}','{actor}'); insert into v4_ops_private.members(wallet,actor,revision,is_root,active,expires_at) values('{wallet}','{actor}',1,false,true,clock_timestamp()+interval '1 day'); insert into v4_ops_private.sessions values('{sid}','{actor}','{wallet}',1,clock_timestamp()+interval '30 minutes'); insert into v4_ops_private.wallet_proofs values('{sid}','{actor}','{wallet}',clock_timestamp()); insert into v4_ops_private.bot_expected_ids(wallet,telegram_id,member_revision) values('{wallet}','{tid}',1)")
     args=f"'{actor}','{sid}','{wallet}',1,'{state}'"
     begin=f"select public.v4_ops_bot_oidc_start({args},repeat('B',43),repeat('C',43))"
     claim=f"select count(*) from public.v4_ops_bot_oidc_claim({args})"
@@ -149,16 +149,43 @@ require(check(),"1","binding committed before native revoke; not a session grant
 require(sql(finish),"f","post-revocation replay denied")
 print("PASS admin OIDC exact-source SQL: 7 scenarios including 5 observed concurrent lock waits",flush=True)
 
-# The original seven scenarios remain unchanged. Add a synthetic root pin case.
+# Eighth scenario: real root challenge lifecycle, independent numeric pin.
 actor,sid,wallet,finish,check=setup()
 sql(f"update v4_ops_private.members set is_root=true where wallet='{wallet}'")
 require(sql(finish),"f","legacy expected ID is not independent root pin")
 require(check(),"0","unpinned root no binding")
 tid=sql(f"select telegram_id from v4_ops_private.bot_expected_ids where wallet='{wallet}'")
-sql(f"insert into v4_ops_private.bot_root_identity_pin values('{wallet}','{tid}',1)")
+sql(f"delete from v4_ops_private.bot_oidc_challenges where session_id='{sid}'")
+state=uuid.uuid4().hex+"R"*11
+args=f"'{actor}','{sid}','{wallet}',1,'{state}'"
+start=f"select public.v4_ops_bot_oidc_start({args},repeat('B',43),repeat('C',43))"
+claim=f"select count(*) from public.v4_ops_bot_oidc_claim({args})"
+finish=f"select public.v4_ops_bot_oidc_finish({args},'{tid}',null)"
+require(sql(start),"f","root start without pin")
+sql(f"insert into v4_ops_private.bot_root_identity_pin values('{wallet}','{tid}',2)")
+require(sql(start),"f","pin revision mismatch")
+sql(f"update v4_ops_private.bot_root_identity_pin set member_revision=1 where wallet='{wallet}'")
+require(sql(start),"t","pinned root start")
+require(sql(finish),"f","unclaimed root challenge")
+require(sql(claim),"1","pinned root claim")
+require(sql(f"select public.v4_ops_bot_oidc_finish({args},'99999999999999999999','svipi')"),"f","username cannot replace pinned ID")
 require(sql(finish),"t","independently pinned root numeric ID; null username")
 require(check(),"1","single pinned root binding")
 require(sql(finish),"f","root replay denied")
 for role in ("anon","authenticated","service_role"):
-    require(sql(f"select has_table_privilege('{role}','v4_ops_private.bot_root_identity_pin','INSERT')"),"f","root pin cannot be self provisioned")
+    require(sql(f"select has_table_privilege('{role}','v4_ops_private.bot_root_identity_pin','INSERT') or has_table_privilege('{role}','v4_ops_private.bot_root_identity_pin','UPDATE') or has_table_privilege('{role}','v4_ops_private.bot_root_identity_pin','DELETE')"),"f","root pin cannot be self provisioned")
 print("PASS independent root pin; legacy expected ID alone denied, exact numeric identity accepted",flush=True)
+
+# Actual final send authorization SQL, with synthetic queue and task only.
+task,notice,lease=[str(uuid.uuid4()) for _ in range(3)]
+sql(f"insert into v4_ops_private.tasks values('{task}',1,null,'open',true,0,null,'support'); insert into v4_ops_private.bot_notices select '{notice}','{lease}','uncertain',clock_timestamp(),binding_id,'{task}',1,'urgent' from v4_ops_private.bot_bindings where wallet='{wallet}'; insert into v4_ops_private.bot_policy values(true,true); insert into v4_ops_private.bot_health values('internal',true,clock_timestamp())")
+send=f"select public.v4_ops_bot_authorize_send('{notice}','{lease}')"
+require(sql("set role service_role; "+send),"t","pinned root notice")
+sql(f"delete from v4_ops_private.bot_root_identity_pin where wallet='{wallet}'")
+require(sql("set role service_role; "+send),"f","stale root notice without independent pin")
+sql(f"insert into v4_ops_private.bot_root_identity_pin values('{wallet}','{tid}',2)")
+require(sql(send),"f","notice pin revision mismatch")
+sql(f"update v4_ops_private.bot_root_identity_pin set member_revision=1 where wallet='{wallet}'")
+require(sql(send),"t","exact restored fixture pin")
+require(sql(f"select public.v4_ops_bot_authorize_send('{notice}','{uuid.uuid4()}')"),"f","wrong send lease")
+print("PASS exact-source final Bot notice authorization; pin removal/revision and lease denial; no send",flush=True)
