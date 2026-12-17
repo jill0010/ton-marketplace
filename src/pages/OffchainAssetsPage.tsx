@@ -1,7 +1,7 @@
 import {LinkedTelegramAssets} from "../components/LinkedTelegramAssets";
 import {channelBatchLimit,filterSavedChannels,selectChannelBatch,selectableChannel,prepareChannelBatch,validBatchPrice} from "../lib/offchain-asset-selection";
 import {rememberCopy,renderStoredCopy} from "../lib/public-business-copy";
-import {useEffect,useRef,useState} from "react";
+import {useCallback,useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import {callTelegramPage,failureCode,telegramIdentityChanged,type Identity,type OffchainChannelCheck,type OffchainAsset} from "../lib/telegram-login";
 import {useLanguage} from "../lib/useLanguage";
@@ -16,17 +16,19 @@ export function OffchainAssetsPage(){
  const [input,setInput]=useState(""),[results,setResults]=useState<OffchainChannelCheck[]>([]),[bot,setBot]=useState(""),[error,setError]=useState("");
  const [query,setQuery]=useState(""),[stateFilter,setStateFilter]=useState("all"),[selected,setSelected]=useState<string[]>([]),[batchPrice,setBatchPrice]=useState(""),[snapshotFailed,setSnapshotFailed]=useState(false),[refreshVersion,setRefreshVersion]=useState(0);
  const [linkedVersion,setLinkedVersion]=useState(0),[nativeImport,setNativeImport]=useState(false),[groupTrade,setGroupTrade]=useState(false);
+ const [scopeKey,setScopeKey]=useState<string|null>(null);
  const generation=useRef(0),snapshot=useRef<string|null>(null),flight=useRef(false);
+ const isScopeCurrent=useCallback((key:string)=>snapshot.current===key,[]);
  useEffect(()=>{
-  let active=true;
+  let active=true,timer:number|undefined;
   const refresh=()=>{
-   const request=++generation.current; snapshot.current=null;flight.current=false;
+   const request=++generation.current; snapshot.current=null;setScopeKey(null);flight.current=false;
    setIdentity(null);setLoading(true);setBusy(false);setResults([]);setAssets([]);setPrices({});setNotice("");setBot("");setError("");setInput("");setSelected([]);setQuery("");setStateFilter("all");setBatchPrice("");setSnapshotFailed(false);setNativeImport(false);setGroupTrade(false);
-   void callTelegramPage({action:"my-offchain-channels"},null,()=>active&&request===generation.current).then(({value:r,scope})=>{if(!active||request!==generation.current)return;if(!r.available||!Array.isArray(r.assets))throw Error("Unavailable");snapshot.current=scope.key;setIdentity(scope.identity);setAssets(r.assets);setNativeImport(r.native_import_enabled===true);setGroupTrade(r.group_trade_enabled===true)}).catch(()=>{if(active&&request===generation.current){snapshot.current=null;setIdentity(null);setSnapshotFailed(true)}}).finally(()=>{if(active&&request===generation.current)setLoading(false)});
+   window.clearTimeout(timer);timer=window.setTimeout(()=>{if(!active||request!==generation.current)return;void callTelegramPage({action:"my-offchain-channels"},null,()=>active&&request===generation.current).then(({value:r,scope})=>{if(!active||request!==generation.current)return;if(!r.available||!Array.isArray(r.assets))throw Error("Unavailable");snapshot.current=scope.key;setScopeKey(scope.key);setIdentity(scope.identity);setAssets(r.assets);setNativeImport(r.native_import_enabled===true);setGroupTrade(r.group_trade_enabled===true)}).catch(()=>{if(active&&request===generation.current){snapshot.current=null;setScopeKey(null);setIdentity(null);setSnapshotFailed(true)}}).finally(()=>{if(active&&request===generation.current)setLoading(false)});},0);
   };
   const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT"||event==="SIGNED_IN"||event==="USER_UPDATED")refresh()});
   refresh();window.addEventListener(telegramIdentityChanged,refresh);
-  return()=>{active=false;++generation.current;snapshot.current=null;subscription.unsubscribe();window.removeEventListener(telegramIdentityChanged,refresh)};
+  return()=>{active=false;window.clearTimeout(timer);++generation.current;snapshot.current=null;subscription.unsubscribe();window.removeEventListener(telegramIdentityChanged,refresh)};
  },[refreshVersion]);
  async function verify(action="verify-offchain-channels"){
   const expected=snapshot.current;if(!expected||loading||!identity||busy||flight.current||!input.trim())return;
@@ -37,13 +39,13 @@ export function OffchainAssetsPage(){
    if(request!==generation.current)return;
    if(!r.available||!Array.isArray(r.channels))throw Error("Unavailable");
    setResults(r.channels);setBot(r.bot_username??"");if(r.assets){setAssets(r.assets);setLinkedVersion(v=>v+1)}if(r.saved)setNotice(action==="list-offchain-channels"?rememberCopy("Pilot listings saved. Checkout is disabled.","受控上架已保存，购买功能仍关闭。"):rememberCopy("Channel assets saved.","频道资产已保存。"));else if(r.saved===false)setNotice(rememberCopy("No changes saved: verify every channel first.","未保存：请先完成全部频道确权。"));
-  }catch(e){if(request===generation.current){snapshot.current=null;setAssets([]);setResults([]);setPrices({});setSelected([]);setBot("");setError(failureCode(e));setSnapshotFailed(true)}}
+  }catch(e){if(request===generation.current){snapshot.current=null;setScopeKey(null);setAssets([]);setResults([]);setPrices({});setSelected([]);setBot("");setError(failureCode(e));setSnapshotFailed(true)}}
   finally{if(request===generation.current){flight.current=false;setBusy(false)}}
  }
  async function delist(chat_id:string){
   const expected=snapshot.current;if(!expected||loading||busy||flight.current||!identity||!assets.some(a=>a.chat_id===chat_id))return;
   const request=++generation.current;flight.current=true;setBusy(true);setError("");setNotice("");
-  try{const {value:r}=await callTelegramPage({action:"delist-offchain-channel",chat_id},expected,()=>request===generation.current);if(request===generation.current&&r.assets){setAssets(r.assets);setLinkedVersion(v=>v+1)}}catch(e){if(request===generation.current){snapshot.current=null;setAssets([]);setResults([]);setPrices({});setSelected([]);setBot("");setSnapshotFailed(true);setError(failureCode(e))}}finally{if(request===generation.current){flight.current=false;setBusy(false)}}
+  try{const {value:r}=await callTelegramPage({action:"delist-offchain-channel",chat_id},expected,()=>request===generation.current);if(request===generation.current&&r.assets){setAssets(r.assets);setLinkedVersion(v=>v+1)}}catch(e){if(request===generation.current){snapshot.current=null;setScopeKey(null);setAssets([]);setResults([]);setPrices({});setSelected([]);setBot("");setSnapshotFailed(true);setError(failureCode(e))}}finally{if(request===generation.current){flight.current=false;setBusy(false)}}
  }
  const filteredAssets=filterSavedChannels(assets,query,stateFilter);
  const effectiveSelection=selectChannelBatch(assets,[],selected,groupTrade);
@@ -58,7 +60,7 @@ export function OffchainAssetsPage(){
   <p className="text-sm text-zinc-400">{groupTrade?t("Public Telegram channels and groups. Pilot listings do not accept payments or transfer ownership.","支持 Telegram 公开频道及群组。受控上架不收款、不转移所有权。"):t("Public Telegram channels only. Pilot listings do not accept payments or transfer ownership.","仅支持 Telegram 公开频道。受控上架不收款、不转移所有权。")}</p>
   {loading?<p role="status">{t("Checking Telegram login…","正在核验 Telegram 登录…")}</p>:!identity?<p>{t("Connect Telegram using the button at the top of the page.","请使用网页顶部按钮连接 Telegram。")}</p>:<>
    <p className="text-sm">{t("Telegram account","Telegram 账号")}: {identity.display_name??(identity.username?"@"+identity.username:identity.telegram_id)}</p>
-   {wallet.isWalletVerified&&wallet.walletVerification?.address?<LinkedTelegramAssets key={wallet.walletVerification.address+":"+identity.telegram_id} wallet={wallet.walletVerification.address} telegramId={identity.telegram_id} version={linkedVersion}/>:<div className="space-y-2 rounded border border-white/10 p-3"><p className="text-sm text-zinc-400">{t("Connect and verify your wallet to view linked accounts.","连接并验证钱包以查看已关联账号。")}</p><button disabled={wallet.connecting||wallet.verifying} className="rounded bg-sky-600 px-3 py-2" onClick={()=>void wallet.connectAndVerifyWallet()}>{t("Verify TON wallet","验证 TON 钱包")}</button></div>}
+   {scopeKey&&wallet.isWalletVerified&&wallet.walletVerification?.address?<LinkedTelegramAssets key={scopeKey+":"+wallet.walletVerification.address} wallet={wallet.walletVerification.address} telegramId={identity.telegram_id} version={linkedVersion} scopeKey={scopeKey} isScopeCurrent={isScopeCurrent}/>:<div className="space-y-2 rounded border border-white/10 p-3"><p className="text-sm text-zinc-400">{t("Connect and verify your wallet to view linked accounts.","连接并验证钱包以查看已关联账号。")}</p><button disabled={wallet.connecting||wallet.verifying} className="rounded bg-sky-600 px-3 py-2" onClick={()=>void wallet.connectAndVerifyWallet()}>{t("Verify TON wallet","验证 TON 钱包")}</button></div>}
    {nativeImport&&<div className="space-y-2 rounded border border-white/10 p-3"><a href="https://t.me/FgmtBot?start=import_assets" target="_blank" rel="noreferrer" className="inline-block rounded bg-sky-600 px-3 py-2">{t("Import via Telegram","通过 Telegram 导入")}</a><p className="text-sm text-zinc-400">{t("Select a public channel or group in the Bot, then refresh this page.","在 Bot 中选择公开频道或群组，然后刷新此页面。")}</p></div>}
    <label className="block space-y-2"><span>{groupTrade?t("Public asset usernames","公开资产用户名"):t("Public channel usernames","公开频道用户名")}</span><textarea value={input} onChange={e=>{setInput(e.target.value);setResults([]);setPrices({});setError("");setNotice("")}} disabled={busy} maxLength={2048} rows={5} placeholder={"@example_channel\nhttps://t.me/example_channel2"} className="w-full rounded-lg border border-white/10 bg-black/20 p-3"/></label>
    <p className="text-sm text-zinc-400">{t("One channel per line, up to 10. Add the marketplace business bot as an administrator with the minimum permissions needed.","每行一个频道，最多 10 个。请将商城业务 Bot 设置为管理员，仅授予必要权限。")}</p>

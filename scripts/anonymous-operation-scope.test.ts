@@ -1,4 +1,4 @@
-import {runBoundAnonymous,runBoundTelegramPage,telegramPageKey} from "../src/lib/anonymous-operation-scope.ts";
+import {runBoundAnonymous,runBoundTelegramPage,telegramPageKey,createTelegramChildFence} from "../src/lib/anonymous-operation-scope.ts";
 const at=1700000000000,actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
 const session=(id=sid,expires=at/1000+60,anon=true,aal="aal1")=>({user:{id:actor,is_anonymous:anon},access_token:"x."+btoa(JSON.stringify({sub:actor,session_id:id,exp:expires,aal})).replaceAll("=","")+".x"});
 const check=(v:unknown,m:string)=>{if(!v)throw Error(m)};
@@ -55,4 +55,24 @@ Deno.test("Telegram page rejects failed operation after session change instead o
  let current=page();const old=new Error("synthetic business failure");let seen:unknown;
  try{await runBoundTelegramPage(current.key,async()=>current,()=>true,async()=>{current=page(session(other));throw old})}catch(e){seen=e}
  check(seen instanceof Error&&seen!==old,"old error escaped changed authority");
+});
+
+Deno.test("Telegram child fence rejects overlapping operations and releases only its own generation",()=>{
+ const key=page().key,fence=createTelegramChildFence(key,k=>k===key);fence.mount();
+ const a=fence.begin();check(a?.live()&&!fence.begin(),"overlap not denied");
+ fence.unmount();fence.mount();const b=fence.begin();check(b?.live()&&!a?.live(),"old lifetime retained");
+ a?.finish();check(!fence.begin(),"old finish released replacement");b?.finish();check(fence.begin(),"new finish did not release");
+});
+Deno.test("Telegram child fence stops dispatch after synchronous parent revocation during read",async()=>{
+ const key=page().key;let current:string|null=key;const fence=createTelegramChildFence(key,k=>k===current);fence.mount();
+ const op=fence.begin();if(!op)throw Error("missing lease");let sent=0;
+ await denied(()=>runBoundTelegramPage(key,async()=>{current=null;return page()},op.live,async()=>{sent++}));check(sent===0&&!fence.begin(),"revoked child dispatched");
+});
+Deno.test("Telegram child fence rejects delayed response after parent invalidation or unmount",async()=>{
+ for(const mode of ["parent","unmount"]){
+  const key=page().key;let current:string|null=key;const fence=createTelegramChildFence(key,k=>k===current);fence.mount();
+  const op=fence.begin();if(!op)throw Error("missing lease");let release!:(v:string)=>void,started!:()=>void;const ready=new Promise<void>(r=>started=r);
+  const work=runBoundTelegramPage(key,async()=>page(),op.live,()=>{started();return new Promise<string>(r=>release=r)});
+  await ready;if(mode==="parent")current=null;else fence.unmount();release("synthetic");await denied(()=>work);check(!op.live(),"late child live");
+ }
 });

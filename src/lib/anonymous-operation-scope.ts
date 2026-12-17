@@ -32,3 +32,17 @@ export async function runBoundTelegramPage<S extends {key:string;native:unknown}
  await verify();
  return {value,scope:before};
 }
+
+export function createTelegramChildFence(scopeKey:string,isScopeCurrent:(key:string)=>boolean){
+ let generation=0,active=false,busy=false;
+ return {
+  mount(){++generation;active=true;busy=false},
+  unmount(){++generation;active=false;busy=false},
+  begin(){
+   if(!active||busy||!scopeKey||!isScopeCurrent(scopeKey))return null;
+   const seq=++generation;busy=true;
+   const live=()=>active&&seq===generation&&isScopeCurrent(scopeKey);
+   return {live,finish(){if(active&&seq===generation)busy=false}};
+  }
+ };
+}
