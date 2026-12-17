@@ -1,0 +1,6 @@
+# R5 revocation laboratory (candidate, NO_GO)
+
+Isolated schema in disposable CI PostgreSQL 17, not a migration. Synthetic inputs only.
+The candidate retains the attempted challenge row and independent verification and revocation timestamps. Both writes lock the same attempt row, so a cancellation committed before verification prevents late completion, while cancellation after verification invalidates the committed result. Scope is bound to actor, session and identity revision; no caller-supplied binding may be trusted in the eventual HTTP integration.
+
+The lab assumes a trusted cryptographic verifier and authenticated caller, neither of which is implemented here. It does not change any Supabase function, frontend, migration, deployment or production flag. Sequential assertions are not proof of concurrent behavior. Next: test real two-connection lock ordering and permissions using synthetic identities, design adaptation to actual staging schema and session checks, review HTTP disconnect/late callback handling and revocation consumers, then independently approve any staging deployment. No real payment, arbitrary signing, broadcast, or ownership transfer. All original R5 blockers remain.

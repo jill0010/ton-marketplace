@@ -17,3 +17,34 @@ jobs:
           deno-version: v2.x
       - name: Verify proof logic with synthetic keys and mocked GET endpoints
         run: deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/test-wallet-proof.test.ts
+
+  revocation-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: r5_lab
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: r5_lab
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U r5_lab -d r5_lab"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Run isolated PostgreSQL revocation lab
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: r5_lab
+          PGPASSWORD: synthetic-ci-only
+          PGDATABASE: r5_lab
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-lab/schema.sql -f tests/r5-revocation-lab/sequential.sql
