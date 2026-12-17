@@ -27,7 +27,9 @@ export function AdsAdminMfa({children,client=supabase,title="Ads 管理员安全
   try{off=subscribeAdminInvalidation(()=>{if(timer!==undefined)window.clearTimeout(timer);timer=undefined;gate.invalidate()})}catch{gate.invalidate()}
   schedule();
   const clock=window.setInterval(gate.tick,1000);
-  return()=>{if(timer!==undefined)window.clearTimeout(timer);window.clearInterval(clock);subscription.unsubscribe();off();gate.stop()};
+  const visible=()=>{if(document.visibilityState==="visible")gate.tick()};
+  document.addEventListener("visibilitychange",visible);
+  return()=>{if(timer!==undefined)window.clearTimeout(timer);window.clearInterval(clock);document.removeEventListener("visibilitychange",visible);subscription.unsubscribe();off();gate.stop()};
  },[client,gate]);
  if(ready)return <>{children}</>;
  return <section className="space-y-4 rounded-xl border border-white/10 p-5"><h1 className="text-xl font-semibold">{title}</h1><p>此工作台要求验证器二次验证，不影响其他业务页面。</p>{!checked&&<p>正在读取安全验证状态…</p>}{error&&<p role="alert" className="text-red-300">{error}</p>}{checked&&!factor&&!error&&<><p>首次使用，请在手机验证器中扫描二维码并输入六位验证码。不要将二维码或验证码发送给任何人。</p><button disabled={busy} className="rounded border px-3 py-2" onClick={()=>void gate.enroll()}>绑定验证器</button></>}{qr&&<img className="w-52 max-w-full rounded bg-white p-2" src={qr} alt="验证器绑定二维码"/>}{factors.length>1&&<select value={factor} disabled={busy} className="rounded bg-[#151923] p-2" onChange={e=>gate.setFactor(e.target.value)}>{factors.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>}{factor&&<form className="space-y-3" onSubmit={e=>{e.preventDefault();void gate.verify()}}><label className="block">六位验证码<input className="block rounded border border-white/15 bg-[#151923] p-2" value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={6} onChange={e=>gate.setCode(e.target.value)}/></label><button disabled={busy||code.length!==6} className="rounded bg-sky-800 px-4 py-2">完成安全验证</button></form>}{!qr&&<button disabled={busy} className="rounded border px-3 py-2" onClick={()=>void gate.inspect(true)}>重新检查验证状态</button>}</section>

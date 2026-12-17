@@ -29,6 +29,8 @@ jobs:
         run: bash tests/r5-revocation-candidate/run-offline.sh npm run build
       - name: Synthetic cleanup and integer precision regressions
         run: bash tests/r5-revocation-candidate/run-offline.sh node --test tests/r5-revocation-candidate/worker-cleanup.test.mjs tests/r5-revocation-candidate/integer-precision.test.mjs
+      - name: Locked real Auth SDK with synthetic fetch and memory storage
+        run: bash tests/r5-revocation-candidate/run-offline.sh node --experimental-strip-types --test --test-timeout=30000 tests/r5-revocation-candidate/auth-sdk-integration.test.mjs
       - name: Lint and frontend safety regressions
         run: |
           bash tests/r5-revocation-candidate/run-offline.sh npm run lint

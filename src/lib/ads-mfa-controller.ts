@@ -11,7 +11,7 @@ export function createAdsMfaController(p:Ports){
  const clear=()=>{++epoch;scope=null;write(blank())};
  const live=(n:number)=>active&&n===epoch;
  const read=async()=>adminNativeScope(await p.session(),p.now());
- const exact=async(n:number,before:AdminNativeScope)=>{const after=await read();if(!live(n)||!sameAdminNativeSession(before,after))throw Error("Session changed");return after!};
+ const exact=async(n:number,before:AdminNativeScope)=>{const after=await read();if(!live(n)||!after||!sameAdminNativeSession(before,after))throw Error("Session changed");return after};
  const start=()=>{active=true;sealed=false;clear()};
  const invalidate=()=>{sealed=true;clear();write({...blank(),checked:true,error:"登录状态已变化，请重新检查验证状态。"})};
  const stop=()=>{active=false;clear()};
@@ -66,6 +66,6 @@ export function createAdsMfaController(p:Ports){
   }catch{if(live(n)){scope=null;write({...blank(),checked:true,error:"二次验证未确认，请重新检查验证状态。"})}}
   finally{if(live(n))patch({busy:false})}
  }
- function tick(){if(scope&&p.now()>=scope.expiresAt)clear()}
+ function tick(){if(scope&&p.now()>=scope.expiresAt)invalidate()}
  return {start,stop,invalidate,authEvent,inspect,enroll,verify,tick,getSnapshot:()=>view,subscribe:(fn:()=>void)=>{listeners.add(fn);return()=>{listeners.delete(fn)}},setCode:(code:string)=>{if(active&&!view.busy)patch({code:code.replace(/\D/g,"").slice(0,6)})},setFactor:(factor:string)=>{if(active&&!view.busy&&view.factors.some(f=>f.id===factor))patch({factor,code:"",qr:""})}};
 }

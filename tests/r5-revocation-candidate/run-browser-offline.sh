@@ -19,6 +19,13 @@ chrome="$(realpath "$chrome")"
 test -x "$chrome"
 echo "Browser executable: $chrome"
 sha256sum "$chrome"
+# Record the actual installed package and executable bytes, not a claimed upstream attestation.
+if test -x "$(dirname "$chrome")/chrome"; then
+  sha256sum "$(dirname "$chrome")/chrome"
+fi
+if command -v dpkg-query >/dev/null; then
+  dpkg-query -W -f='${Package} ${Version} ${Architecture}\n' google-chrome-stable chromium 2>/dev/null || true
+fi
 # /sys/class/net can reflect the original mounted sysfs, not the new netns.
 # ip obtains its link/route data from the current namespace via netlink.
 echo "Creating fresh isolated browser network namespace"

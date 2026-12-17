@@ -54,3 +54,13 @@ Deno.test("MFA mutation lock denial does not invoke SDK write",async()=>{
  const f=fixture();let writes=0;await f.gate.inspect();f.gate.setCode("123456");f.verifyPort(async()=>{writes++});f.block();await f.gate.verify();
  ok(writes===0&&!f.gate.getSnapshot().ready&&!f.gate.getSnapshot().code,"lock denial bypassed");
 });
+
+Deno.test("expired MFA session stays sealed after same-session token refresh",async()=>{
+ const f=fixture();f.set(session(sid,"aal2"),"aal2");await f.gate.inspect();
+ ok(f.gate.getSnapshot().ready,"initial ready missing");
+ f.clock(at+60000);f.gate.tick();
+ f.set(session(sid,"aal2",at/1000+180),"aal2");
+ ok(!f.gate.authEvent("TOKEN_REFRESHED",session(sid,"aal2",at/1000+180)),"expiry caused automatic recheck");
+ await f.gate.inspect();ok(!f.gate.getSnapshot().ready,"expired grant restored");
+ await f.gate.inspect(true);ok(f.gate.getSnapshot().ready,"fresh explicit inspection failed");
+});

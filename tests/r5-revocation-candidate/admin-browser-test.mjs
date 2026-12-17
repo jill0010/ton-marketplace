@@ -48,7 +48,7 @@ if(mode==="tabs"){
   let end;
   while((end=cdpBuffer.indexOf("\0"))>=0){
    const raw=cdpBuffer.slice(0,end);cdpBuffer=cdpBuffer.slice(end+1);
-   try{const msg=JSON.parse(raw);const pending=cdpPending.get(msg.id);if(pending){cdpPending.delete(msg.id);msg.error?pending.reject(Error("CDP target creation failed")):pending.resolve(msg.result)}}catch(e){rejectResult(e)}
+   try{const msg=JSON.parse(raw);const pending=cdpPending.get(msg.id);if(pending){cdpPending.delete(msg.id);if(msg.error)pending.reject(Error("CDP target creation failed"));else pending.resolve(msg.result)}}catch(e){rejectResult(e)}
   }
  });
 }
