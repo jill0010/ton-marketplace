@@ -35,7 +35,7 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
   void (async()=>{
    try{
     const next=adminNativeScope(await readNativeSession(),Date.now());
-    if(!mounted.current||id!==seq.current||closing.current||next?.key!==a.sessionKey||next.actor!==a.actor||!adminWalletCurrent(ton.wallet?.account,a.address))return;
+    if(!mounted.current||id!==seq.current||closing.current||!next||next.key!==a.sessionKey||next.actor!==a.actor||!adminWalletCurrent(ton.wallet?.account,a.address))return;
     nativeScope.current=next;restored.current=true;
     publish({actor:a.actor,formal:"allowed",phase:"ready",admission:a,expiresAt:Math.min(next.expiresAt,Date.now()+30*60_000)});
    }catch{if(mounted.current&&id===seq.current)clear()}
