@@ -19,3 +19,10 @@ test("candidate server actions remain default-off and never return transaction p
  assert.match(account,/method:"GET",redirect:"error"/);
  for(const text of [claim,proof,account])assert.doesNotMatch(text,/sendTransaction\s*\(|sendBoc\s*\(|mark_paid\s*\(/);
 });
+
+test("R5 device session remains proof-only and invalidates stale connection",()=>{
+ const session=read("src/lib/offchain-device-session.ts"),wallet=read("src/lib/offchain-isolated-wallet.ts"),panel=read("src/components/OffchainPurchaseIntent.tsx");
+ assert.doesNotMatch(session,/\.(sendTransaction|signData|signMessage|restoreConnection)\s*\(/);
+ assert.match(session,/r5ManifestUrl/);assert.match(session,/session_id/);assert.match(wallet,/storage.clear\(\)/);
+ assert.match(panel,/r5SessionBinding/);assert.match(panel,/SIGNED_OUT/);assert.match(panel,/walletGeneration/);
+});

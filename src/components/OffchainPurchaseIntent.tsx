@@ -7,30 +7,46 @@ import {call,readExistingTelegramIdentity,telegramIdentityChanged,type PurchaseI
 import {tonAmount,type ChannelListing} from "../lib/offchain-market";
 import {parseAttemptRecovery,type RecoveryRow} from "../lib/offchain-attempt-recovery";
 import {anonymousSupabase} from "../lib/supabase";
+import {r5SessionBinding,type R5WalletState} from "../lib/offchain-device-session";
 
 // DEV-only; a recovered response is never authorization to send.
 function RecoveryPanel({chat}:{chat:string}){
  const {t}=useLanguage();
- const [walletState,setWalletState]=useState<"disconnected"|"testnet_connected"|"failed">("disconnected"),[walletLink,setWalletLink]=useState("");
- const isolated=useRef<{connect:()=>string;close:()=>void}|null>(null),walletGeneration=useRef(0);
- function closeWallet(){++walletGeneration.current;isolated.current?.close();isolated.current=null;setWalletLink("");setWalletState("disconnected")}
- useEffect(()=>{const clear=()=>closeWallet();window.addEventListener(telegramIdentityChanged,clear);return()=>{++walletGeneration.current;isolated.current?.close();isolated.current=null;window.removeEventListener(telegramIdentityChanged,clear)}},[]);
+ const [walletState,setWalletState]=useState<R5WalletState>("disconnected"),[walletLink,setWalletLink]=useState("");
+ const [connecting,setConnecting]=useState(false);
+ const isolated=useRef<{connect:()=>string;state:()=>R5WalletState;close:()=>void}|null>(null),walletGeneration=useRef(0),busyWallet=useRef(false);
+ function closeWallet(){++walletGeneration.current;isolated.current?.close();isolated.current=null;busyWallet.current=false;setConnecting(false);setWalletLink("");setWalletState("disconnected")}
+ useEffect(()=>{
+  const clear=()=>closeWallet();window.addEventListener(telegramIdentityChanged,clear);
+  const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT"||event==="SIGNED_IN"||event==="USER_UPDATED")clear()});
+  return()=>{++walletGeneration.current;isolated.current?.close();isolated.current=null;busyWallet.current=false;subscription.unsubscribe();window.removeEventListener(telegramIdentityChanged,clear)};
+ },[]);
+ async function binding(){
+  const before=(await anonymousSupabase.auth.getSession()).data.session,identity=await readExistingTelegramIdentity();
+  const after=(await anonymousSupabase.auth.getSession()).data.session;
+  const a=r5SessionBinding(before,identity),b=r5SessionBinding(after,identity);
+  if(!a||a!==b)throw Error("Identity changed");return a;
+ }
  async function connectWallet(){
-  closeWallet();const seq=walletGeneration.current;
+  if(busyWallet.current)return;
+  closeWallet();const seq=walletGeneration.current;busyWallet.current=true;setConnecting(true);setWalletState("connecting");
+  const deadline=Math.floor(Date.now()/1000)+110;
   try{
+   const session=await binding();if(seq!==walletGeneration.current)return;
    const challenge=await call({action:"issue-offchain-test-wallet-proof"},true) as unknown as Record<string,unknown>;
    if(challenge.success!==true||challenge.available!==true||challenge.payment_enabled!==false||challenge.may_broadcast!==false||challenge.fixture_only!==true||typeof challenge.payload!=="string")throw Error("Proof unavailable");
    const mod=await import("../lib/offchain-isolated-wallet");
    if(seq!==walletGeneration.current)return;
+   if(await binding()!==session||seq!==walletGeneration.current)throw Error("Identity changed");
    isolated.current=mod.createIsolatedWalletConnection(challenge.payload,async body=>{
-    if(seq!==walletGeneration.current)return false;
+    if(seq!==walletGeneration.current||await binding()!==session||seq!==walletGeneration.current)return false;
     const r=await call(body,true) as unknown as Record<string,unknown>;
-    return seq===walletGeneration.current&&r.success===true&&r.verified===true&&r.address===body.address&&r.network==="-3"&&r.payment_enabled===false&&r.may_broadcast===false&&r.fixture_only===true;
-   },state=>{if(seq===walletGeneration.current){setWalletState(state);if(state!=="disconnected")setWalletLink("")}});
+    return seq===walletGeneration.current&&await binding()===session&&seq===walletGeneration.current&&r.success===true&&r.verified===true&&r.address===body.address&&r.network==="-3"&&r.payment_enabled===false&&r.may_broadcast===false&&r.fixture_only===true;
+   },state=>{if(seq===walletGeneration.current){setWalletState(state);if(state!=="connecting")setWalletLink("")}},deadline);
    const link=isolated.current.connect();
-   if(new URL(link).origin!=="https://app.tonkeeper.com")throw Error("Unexpected wallet link");
-   setWalletLink(link);
+   if(seq===walletGeneration.current&&isolated.current.state()==="connecting")setWalletLink(link);
   }catch{if(seq===walletGeneration.current){closeWallet();setWalletState("failed")}}
+  finally{if(seq===walletGeneration.current){busyWallet.current=false;setConnecting(false)}}
  }
  const [rows,setRows]=useState<RecoveryRow[]|null>(null),[more,setMore]=useState(false),[failed,setFailed]=useState(false),[revision,setRevision]=useState(0);
  useEffect(()=>{
@@ -55,11 +71,11 @@ function RecoveryPanel({chat}:{chat:string}){
  },[chat,revision]);
  return <section className="space-y-2 rounded-lg border border-white/10 p-3 text-xs">
   <p>{t("Payment recovery (development only)","付款恢复（仅开发环境）")}</p>
-  <p>{walletState==="testnet_connected"?t("Test network wallet connected. Payment disabled.","测试网钱包已连接，付款已关闭。"):t("No test network wallet. Payment disabled.","未连接测试网钱包，付款已关闭。")}</p>
+  <p role="status">{walletState==="testnet_connected"?t("Test network wallet verified. Payment disabled.","测试网钱包身份已核验，付款已关闭。"):walletState==="connecting"?t("Waiting for test wallet connection.","等待测试网钱包连接。"):walletState==="verifying"?t("Verifying test wallet identity.","正在核验测试网钱包身份。"):walletState==="expired"?t("Connection expired. Start a new connection.","连接已过期，请重新连接。"):walletState==="failed"?t("Test wallet verification failed. Start a new connection.","测试网钱包核验失败，请重新连接。"):t("No test network wallet. Payment disabled.","未连接测试网钱包，付款已关闭。")}</p>
   <div className="flex flex-wrap gap-2">
-   <button className="min-h-10 rounded-lg border border-white/20 px-3" onClick={()=>void connectWallet()} disabled={walletState==="testnet_connected"||!!walletLink}>{t("Connect test network wallet","连接测试网钱包")}</button>
+   <button className="min-h-10 rounded-lg border border-white/20 px-3" onClick={()=>void connectWallet()} disabled={connecting||walletState==="connecting"||walletState==="verifying"||walletState==="testnet_connected"}>{t("Connect test network wallet","连接测试网钱包")}</button>
    <button className="min-h-10 rounded-lg border border-white/20 px-3" onClick={closeWallet}>{t("Close","关闭")}</button>
-   {walletLink&&<a className="min-h-10 rounded-lg border border-white/20 px-3 py-2" href={walletLink} target="_blank" rel="noopener noreferrer">{t("Open test network wallet","打开测试网钱包")}</a>}
+   {walletLink&&<><a className="min-h-10 rounded-lg border border-white/20 px-3 py-2" href={walletLink} target="_blank" rel="noopener noreferrer">{t("Open test network wallet","打开测试网钱包")}</a><p>{t("Desktop: copy the link locally for the offline QR helper. Do not share the link.","桌面端：复制链接到本地离线二维码工具，请勿分享链接。")}</p></>}
   </div>
   <button className="min-h-10 rounded-lg border border-white/20 px-3" onClick={()=>setRevision(x=>x+1)}>{t("Refresh","刷新")}</button>
   {failed?<p role="alert">{t("Purchase preview unavailable. Verify your account and retry.","购买准备暂不可用，请核验账号后重试。")}</p>:rows===null?<p role="status">{t("Loading...","加载中...")}</p>:<div role="status">

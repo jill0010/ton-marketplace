@@ -1,40 +1,39 @@
 // Development connection-only adapter. Separate ephemeral storage, no transaction or sign methods exposed.
 import {TonConnect,CHAIN} from "@tonconnect/sdk";
+import {createR5WalletSession,validateR5WalletLink,r5ManifestUrl,type R5WalletState} from "./offchain-device-session";
 export function createIsolatedWalletStorage(){
- const data=new Map<string,string>();
- return {async getItem(k:string){return data.get(k)??null},async setItem(k:string,v:string){data.set(k,v)},async removeItem(k:string){data.delete(k)},clear(){data.clear()}};
+ const data=new Map<string,string>();let closed=false;
+ return {async getItem(k:string){return closed?null:data.get(k)??null},async setItem(k:string,v:string){if(!closed)data.set(k,v)},async removeItem(k:string){data.delete(k)},clear(){closed=true;data.clear()}};
 }
-export function createIsolatedWalletConnection(payload:string,verify:(body:Record<string,unknown>)=>Promise<boolean>,onState:(state:"disconnected"|"testnet_connected"|"failed")=>void){
+export function createIsolatedWalletConnection(payload:string,verify:(body:Record<string,unknown>)=>Promise<boolean>,onState:(state:R5WalletState)=>void,deadline=Math.floor(Date.now()/1000)+110){
  if(!/^offchain-test-v1:[0-9a-f]{64}$/.test(payload))throw Error("Invalid proof challenge");
  const storage=createIsolatedWalletStorage();
- const connector=new TonConnect({manifestUrl:"https://freegment.com/freegment-tonconnect-manifest.json",storage});
+ const connector=new TonConnect({manifestUrl:r5ManifestUrl,storage});
  connector.setConnectionNetwork(CHAIN.TESTNET);
- let closed=false,started=false,seq=0;
- const stop=connector.onStatusChange(async w=>{
-  const n=++seq;
-  if(closed)return;
-  if(!w){onState("disconnected");return}
-  if(w.account.chain!==CHAIN.TESTNET||!/^0:[0-9a-f]{64}$/.test(w.account.address)){onState("failed");void connector.disconnect().catch(()=>{});return}
-  const item=w.connectItems?.tonProof;
-  if(!item||!("proof" in item)||item.proof.payload!==payload||!w.account.walletStateInit){onState("failed");void connector.disconnect().catch(()=>{});return}
-  try{
-   const ok=await verify({action:"verify-offchain-test-wallet-proof",network:w.account.chain,address:w.account.address,state_init:w.account.walletStateInit,public_key:w.account.publicKey,proof:item.proof});
-   if(closed||n!==seq)return;
-   if(ok&&connector.wallet?.account.address===w.account.address&&connector.wallet?.account.chain===CHAIN.TESTNET)onState("testnet_connected");
-   else{onState("failed");void connector.disconnect().catch(()=>{})}
-  }catch{if(!closed&&n===seq){onState("failed");void connector.disconnect().catch(()=>{})}}
- },()=>{if(!closed)onState("failed")});
+ const now=()=>Math.floor(Date.now()/1000);
+ let started=false,closed=false,timer:ReturnType<typeof setInterval>|undefined,stop:(()=>void)|undefined;
+ function terminate(){
+  if(closed)return;closed=true;stop?.();if(timer!==undefined)clearInterval(timer);
+  // Prevent late bridge writes restoring closed in-memory storage.
+  storage.clear();
+  const pause=()=>{try{connector.pauseConnection()}catch{/* closed */}};
+  if(connector.connected)void connector.disconnect().catch(()=>{}).finally(pause);
+  else pause();
+ }
+ const session=createR5WalletSession({payload,deadline,now,current:()=>connector.wallet,verify,onState,terminate});
+ stop=connector.onStatusChange(w=>{void session.observe(w)},()=>session.fail());
+ if(closed)stop();
+ else timer=setInterval(()=>session.tick(),1000);
  return {
-  // Explicit external bridge only; never use the existing injected/mainnet connector.
   connect(){
    if(closed||started)throw Error("Connection already started");
-   started=true;
-   return connector.connect({universalLink:"https://app.tonkeeper.com/ton-connect",bridgeUrl:"https://bridge.tonapi.io/bridge"},{request:{tonProof:payload}});
+   started=true;session.tick();if(closed)throw Error("Connection expired");
+   try{
+    const link=connector.connect({universalLink:"https://app.tonkeeper.com/ton-connect",bridgeUrl:"https://bridge.tonapi.io/bridge"},{request:{tonProof:payload}});
+    return validateR5WalletLink(link,payload);
+   }catch(e){session.fail();throw e}
   },
-  close(){
-   if(closed)return;closed=true;stop();
-   if(connector.connected)void connector.disconnect().catch(()=>{}).finally(()=>{connector.pauseConnection();storage.clear()});
-   else{connector.pauseConnection();storage.clear()}
-  }
+  state:session.state,
+  close(){session.close();terminate()}
  };
 }
