@@ -76,3 +76,12 @@ test("R5 listing admission is review-only and root Telegram identity requires in
  assert.ok(candidate.includes("unique(network,item)")&&candidate.includes("for share")&&candidate.includes("for update"));
  assert.ok(candidate.includes("No production route, migration, signer, or transaction payload"));
 });
+
+test("R5 synthetic listing crypto adapter remains isolated from production routes",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const proof=read("tests/r5-revocation-candidate/listing-proof.review.ts"),adapter=read("tests/r5-revocation-candidate/listing-evidence.review.ts");
+ assert.ok(proof.includes('listingFixtureDomain="r5-listing.invalid"')&&proof.includes('crypto.subtle.verify("Ed25519"'));
+ assert.ok(adapter.includes('r5-listing-observation-fixture-v1')&&adapter.includes('Observer key reuse'));
+ assert.ok(!/fetch\(|Deno\.serve\(|sendTransaction|signData\(/.test(proof+adapter));
+ for(const path of ["supabase/functions/marketplace-v2-state/index.ts","supabase/functions/ton-proof-verify/index.ts","supabase/functions/v4-customer-mini-app/index.ts"])assert.ok(!/listing-(proof|evidence)\.review/.test(read(path)));
+});
