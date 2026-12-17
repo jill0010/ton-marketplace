@@ -60,14 +60,15 @@ const w5Id=2147483645;
 function w5Data(pub:Buffer,id=w5Id,seq=0,allowed=true,extension=false){
  return beginCell().storeBit(allowed).storeUint(seq,32).storeUint(id,32).storeBuffer(pub).storeBit(extension).endCell();
 }
-async function w5Fixture(opts:{id?:number,allowed?:boolean,seq?:number,extension?:boolean,code?:Cell}={}){
+async function w5Fixture(opts:{id?:number,allowed?:boolean,seq?:number,extension?:boolean,code?:Cell,domain?:string}={}){
  const key=await crypto.subtle.generateKey("Ed25519",true,["sign","verify"]) as CryptoKeyPair;
  const pub=Buffer.from(await crypto.subtle.exportKey("raw",key.publicKey));
  const init={code:opts.code??w5Code,data:w5Data(pub,opts.id??w5Id,opts.seq??0,opts.allowed??true,opts.extension??false)};
  const address=contractAddress(0,init);
- const wc=Buffer.alloc(4),dl=Buffer.alloc(4),ts=Buffer.alloc(8);dl.writeUInt32LE(13);ts.writeBigUInt64LE(BigInt(now));
- const digest=await sha(Buffer.concat([Buffer.from([255,255]),Buffer.from("ton-connect"),await sha(Buffer.concat([Buffer.from("ton-proof-item-v2/"),wc,address.hash,dl,Buffer.from("freegment.com"),ts,Buffer.from(payload)]))]));
- return {network:"-3",address:address.toRawString(),public_key:pub.toString("hex"),state_init:beginCell().store(storeStateInit(init)).endCell().toBoc().toString("base64"),proof:{domain:{value:"freegment.com",lengthBytes:13},payload,timestamp:now,signature:Buffer.from(await crypto.subtle.sign("Ed25519",key.privateKey,digest)).toString("base64")}};
+ const domain=opts.domain??"freegment.com",domainBytes=Buffer.from(domain,"utf8");
+ const wc=Buffer.alloc(4),dl=Buffer.alloc(4),ts=Buffer.alloc(8);dl.writeUInt32LE(domainBytes.length);ts.writeBigUInt64LE(BigInt(now));
+ const digest=await sha(Buffer.concat([Buffer.from([255,255]),Buffer.from("ton-connect"),await sha(Buffer.concat([Buffer.from("ton-proof-item-v2/"),wc,address.hash,dl,domainBytes,ts,Buffer.from(payload)]))]));
+ return {network:"-3",address:address.toRawString(),public_key:pub.toString("hex"),state_init:beginCell().store(storeStateInit(init)).endCell().toBoc().toString("base64"),proof:{domain:{value:domain,lengthBytes:domainBytes.length},payload,timestamp:now,signature:Buffer.from(await crypto.subtle.sign("Ed25519",key.privateKey,digest)).toString("base64")}};
 }
 async function rejectsW5(f:Record<string,unknown>,allow=true){
  let rejected=false;try{await verifyIsolatedTonProof(f,now,allow)}catch{rejected=true}if(!rejected)throw Error("Unexpected proof acceptance");
@@ -116,4 +117,15 @@ Deno.test("R5 W5 endpoint keeps default-off, binds version, and consumes a chall
  const ok=await testWalletProofAction(body,binding,true,rpc,check,()=>now,true);
  if(ok.status!==200||Number(consumed)!==1||ok.body.payment_enabled!==false||ok.body.may_broadcast!==false||ok.body.fixture_only!==true)throw Error("Unsafe proof");
  if((await testWalletProofAction(body,binding,true,rpc,check,()=>now,true)).status!==409)throw Error("Replay accepted");
+});
+
+Deno.test("R5 staging domain is exact, cryptographically bound, and not interchangeable with production",async()=>{
+ const domain="sen-gains-figures-complications.trycloudflare.com",f=await w5Fixture({domain});
+ if((await verifyIsolatedTonProof(f,now,true,domain)).wallet!==f.address)throw Error("Staging proof rejected");
+ const main=await w5Fixture();
+ for(const [input,expected,time] of [[f,"freegment.com",now],[main,domain,now],[f,"attacker.example",now],[{...f,proof:{...f.proof,domain:{value:domain,lengthBytes:13}}},domain,now],[{...f,proof:{...f.proof,domain:{value:domain+".evil",lengthBytes:domain.length+5}}},domain,now],[f,domain,now+121]] as const){
+  let denied=false;try{await verifyIsolatedTonProof(input,time,true,expected)}catch{denied=true}if(!denied)throw Error("Unsafe domain or time accepted");
+ }
+ const rpc=async(name:string,args:Record<string,unknown>)=>({data:name==="v4_offchain_claim_request"||args.p_session===binding.p_session,error:null});
+ if((await testWalletProofAction({...main,action:"verify-offchain-test-wallet-proof"},binding,true,rpc,async()=>true,()=>now,true,domain)).status!==409)throw Error("Production proof accepted by staging");
 });
