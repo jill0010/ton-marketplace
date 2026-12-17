@@ -23,6 +23,7 @@ on:
       - "supabase/operations/v4-offchain-order-candidate*.sql"
       - "scripts/check-offchain-chain-evidence-parallel.sh"
       - "scripts/check-offchain-order-candidate-parallel.sh"
+      - "scripts/check-offchain-candidate-cancel-parallel.sh"
       - "scripts/check-offchain-payment-attempt-parallel.sh"
       - "functions/api/catalog.ts"
       - "functions/api/ads-guest.ts"
@@ -171,6 +172,7 @@ on:
       - "supabase/operations/v4-offchain-order-candidate*.sql"
       - "scripts/check-offchain-chain-evidence-parallel.sh"
       - "scripts/check-offchain-order-candidate-parallel.sh"
+      - "scripts/check-offchain-candidate-cancel-parallel.sh"
       - "scripts/check-offchain-payment-attempt-parallel.sh"
       - "mini-app.html"
       - "supabase/functions/v4-customer-mini-app/**"
@@ -496,8 +498,11 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-delivery.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-delivery.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-recovery.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-recovery.test.sql
           bash scripts/check-offchain-chain-evidence-parallel.sh "$DB"
           bash scripts/check-offchain-order-candidate-parallel.sh "$DB"
+          bash scripts/check-offchain-candidate-cancel-parallel.sh "$DB"
           bash scripts/check-offchain-intent-parallel.sh "$DB"
 
           # Second disposable DB models the deployed legacy schema, then runs the exact installer.
