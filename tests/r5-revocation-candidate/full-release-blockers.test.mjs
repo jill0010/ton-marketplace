@@ -116,3 +116,13 @@ test("R5 exact parent registry separates native and NFT fixture adapters",()=>{
  assert.ok(s.includes("return r5_listing_review.admit("));
  for(const path of ["supabase/functions/marketplace-v2-state/index.ts","supabase/functions/v4-telegram-login/index.ts","supabase/functions/v4-offchain-delivery/index.ts"])assert.ok(!read(path).includes("r5_asset_order_review"));
 });
+
+test("R5 assembled order admission uses real OAuth identity revision and closes standalone NFT grant",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r5-revocation-candidate/asset-order-admission.review.sql");
+ assert.ok(s.includes("public.v4_telegram_identities%rowtype")&&s.includes("extract(epoch from a.verified_at)*1000000")&&s.includes("g.closed_at is null"));
+ assert.ok(!s.includes("create table r5_asset_order_review.identities"));
+ assert.ok(s.includes("revoke all on function r5_listing_review.admit(uuid,uuid,uuid,uuid,uuid,integer,text,text,text,text,numeric,text) from public,anon,authenticated,service_role"));
+ assert.ok(read("tests/r5-revocation-candidate/telegram-order-assembled.test.ts").includes("public.r5_oauth_finish_profile"));
+ assert.ok(read("tests/r5-revocation-candidate/listing-assembled.test.ts").includes("r5_asset_order_review.admit_nft_order("));
+});

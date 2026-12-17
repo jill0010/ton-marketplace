@@ -1,4 +1,4 @@
-import {reviewTelegramFixture,type Kind,type Observation} from "./telegram-asset-authority.review.ts";
+import {reviewTelegramFixture,type Kind} from "./telegram-asset-authority.review.ts";
 import {fixture,assert,now,id} from "./telegram-asset-authority.fixture.ts";
 Deno.test("Telegram fixture separates native gift, channel, group and bot evidence and never transfers",async()=>{
  for(const kind of ["native_gift","channel","group","bot"] as const){const f=await fixture(kind),r=await f.run();assert(r.accepted&&r.fixtureOnly&&!r.mayTransfer&&!r.maySign&&!r.mayBroadcast);assert(!(await f.run()).accepted&&f.calls()===2)}

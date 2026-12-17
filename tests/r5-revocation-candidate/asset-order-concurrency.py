@@ -75,15 +75,23 @@ def setup(kind="channel",asset=None):
     a,s,o=[str(uuid.uuid4()) for _ in range(3)]
     nonce=uuid.uuid4().hex+uuid.uuid4().hex
     asset=asset or "-"+str(1000000000000+int(uuid.uuid4().hex[:9],16))
-    sql(f"insert into auth.sessions(id,user_id) values('{s}','{a}');insert into {P}identities values('{s}','{a}','12345',1,true,clock_timestamp()+interval '10 minutes');insert into {P}orders(id,adapter,kind,asset_id,actor,session_id,revision,action,open,telegram_id,identity_revision) values('{o}','telegram','{kind}','{asset}','{a}','{s}',1,'review_listing',true,'12345',1);insert into {P}telegram_evidence(nonce,order_id,actor,session_id,telegram_id,identity_revision,order_revision,action,kind,asset_id,evidence_hash,issued_at,expires_at,observed_at) values('{nonce}','{o}','{a}','{s}','12345',1,1,'review_listing','{kind}','{asset}',repeat('b',64),clock_timestamp()-interval '1 second',clock_timestamp()+interval '90 seconds',clock_timestamp())")
-    call=f"select {P}admit_telegram('{o}','{a}','{s}','12345',1,1,'review_listing','{kind}','{asset}','{nonce}',repeat('b',64))"
+    sql(f"insert into auth.sessions(id,user_id) values('{s}','{a}')")
+    state=uuid.uuid4().hex+"A"*11
+    pair=f"'{a}','{s}'"
+    require(sql(f"set role service_role; select public.r5_oauth_start({pair},'{state}',repeat('B',43),repeat('C',43))"),"t","native asset OAuth start")
+    require(sql(f"set role service_role; select count(*) from public.v4_telegram_login_claim({pair},'{state}')"),"1","native asset OAuth claim")
+    require(sql(f"set role service_role; select public.r5_oauth_finish_profile({pair},'{state}','12345','fixture',null,null,null)"),"t","native asset OAuth finish")
+    rev=sql(f"select (extract(epoch from verified_at)*1000000)::bigint::text from public.v4_telegram_identities where session_id='{s}'")
+    if not rev.isdecimal():raise AssertionError("missing actual OAuth revision")
+    sql(f"insert into {P}orders(id,adapter,kind,asset_id,actor,session_id,revision,action,open,telegram_id,identity_revision) values('{o}','telegram','{kind}','{asset}','{a}','{s}',1,'review_listing',true,'12345',{rev});insert into {P}telegram_evidence(nonce,order_id,actor,session_id,telegram_id,identity_revision,order_revision,action,kind,asset_id,evidence_hash,issued_at,expires_at,observed_at) values('{nonce}','{o}','{a}','{s}','12345',{rev},1,'review_listing','{kind}','{asset}',repeat('b',64),clock_timestamp()-interval '0.1 seconds',clock_timestamp()+interval '90 seconds',clock_timestamp())")
+    call=f"select {P}admit_telegram('{o}','{a}','{s}','12345',{rev},1,'review_listing','{kind}','{asset}','{nonce}',repeat('b',64))"
     count=lambda:sql(f"select count(*) from {P}telegram_receipts where order_id='{o}'")
     return s,o,asset,call,count
 s,o,asset,call,count=setup()
 race("native asset same evidence concurrent",call,call,"t","f")
 require(count(),"1","one receipt")
 s,o,asset,call,count=setup()
-race("native asset identity revocation first",f"update {P}identities set active=false,revision=2 where session_id='{s}' returning true",call,"t","f")
+race("native asset identity revocation first",f"select public.r5_oauth_logout(actor,session_id,telegram_id,verified_at) from public.v4_telegram_identities where session_id='{s}'",call,"t","f")
 require(count(),"0","revoked identity")
 s,o,asset,call,count=setup()
 race("native asset parent revision first",f"update {P}orders set revision=2 where id='{o}' returning true",call,"t","f")
@@ -94,3 +102,11 @@ race("native asset cross-category physical collision",call,other,"t","f")
 require(count(),"1","one chat receipt")
 require(other_count(),"0","no second category")
 print("PASS native asset candidate: four observed PostgreSQL lock waits",flush=True)
+
+s,o,asset,call,count=setup()
+race("native asset actual OAuth revision change first",f"update public.v4_telegram_identities set verified_at=verified_at+interval '1 microsecond' where session_id='{s}' returning true",call,"t","f")
+require(count(),"0","revision mismatch")
+s,o,asset,call,count=setup()
+race("native asset closed lifecycle guard first",f"update v4_channel_admin_private.r5_session_guard set closed_at=clock_timestamp() where session_id='{s}' returning true",call,"t","f")
+require(count(),"0","closed guard")
+print("PASS two additional actual OAuth identity/guard lock waits",flush=True)

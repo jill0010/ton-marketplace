@@ -31,10 +31,29 @@ async function reserve(i:Intent,digest:string,observedAt:number,target=i){
  const r=await child.output();if(!r.success)throw Error("Fixture SQL failed: "+new TextDecoder().decode(r.stderr));
  const out=new TextDecoder().decode(r.stdout).trim();if(out!=="t"&&out!=="f")throw Error("Unexpected response");return out==="t";
 }
+// Actual repository start/claim/finish SQL plus the reviewed lifecycle wrapper.
+async function oauth(actor:string,session:string){
+ const pair=args([actor,session],["uuid","uuid"]),state=id().replaceAll("-","")+"A".repeat(11);
+ const binding=pair+","+lit(state);
+ assert(await sql("select public.r5_oauth_start("+binding+",repeat('B',43),repeat('C',43))")==="t");
+ assert(await sql("select count(*) from public.v4_telegram_login_claim("+binding+")")==="1");
+ assert(await sql("select public.r5_oauth_finish_profile("+binding+",'12345','synthetic-subject',null,null,null)")==="t");
+ const revision=await sql("select (extract(epoch from verified_at)*1000000)::bigint::text from public.r5_lookup_live_identity("+pair+")");
+ assert(/^[1-9][0-9]{0,18}$/.test(revision));return revision;
+}
 async function provision(kind:Kind="channel",assetId?:string,action:Intent["action"]="review_listing"){
- const f=await fixture(kind,{time:Math.floor(Date.now()/1000),assetId:assetId??(kind==="channel"||kind==="group"?"-"+String(1000000000000+crypto.getRandomValues(new Uint32Array(1))[0]):kind==="bot"?String(1000000000000+crypto.getRandomValues(new Uint32Array(1))[0]):"fixture-"+id()),action});
+ const actor=id(),session=id();
+ await sql("insert into auth.sessions(id,user_id) values("+args([session,actor],["uuid","uuid"])+")",false);
+ const identityRevision=await oauth(actor,session);
+ const f=await fixture(kind,{actor,session,identityRevision,time:Math.floor(Date.now()/1000),assetId:assetId??(kind==="channel"||kind==="group"?"-"+String(1000000000000+crypto.getRandomValues(new Uint32Array(1))[0]):kind==="bot"?String(1000000000000+crypto.getRandomValues(new Uint32Array(1))[0]):"fixture-"+id()),action});
  const i=f.i;
- await sql("insert into auth.sessions(id,user_id) values("+args([i.session,i.actor],["uuid","uuid"])+");insert into "+P+"identities values("+args([i.session,i.actor,i.telegramId,i.identityRevision],["uuid","uuid","text","bigint"])+",true,clock_timestamp()+interval '10 minutes');insert into "+P+"orders(id,adapter,kind,asset_id,actor,session_id,revision,action,open,telegram_id,identity_revision) values("+args([i.order,"telegram",i.kind,i.assetId,i.actor,i.session,i.revision,i.action],["uuid","text","text","text","uuid","uuid","bigint","text"])+",true,"+args([i.telegramId,i.identityRevision],["text","bigint"])+")",false);
+ await sql("insert into "+P+"orders(id,adapter,kind,asset_id,actor,session_id,revision,action,open,telegram_id,identity_revision) values("+args([i.order,"telegram",i.kind,i.assetId,i.actor,i.session,i.revision,i.action],["uuid","text","text","text","uuid","uuid","bigint","text"])+",true,"+args([i.telegramId,i.identityRevision],["text","bigint"])+")",false);
+ f.ports.authority=async()=>{
+  const row=await sql("select json_build_object('actor',actor,'session',session_id,'telegramId',telegram_id,'identityRevision',(extract(epoch from verified_at)*1000000)::bigint::text)::text from public.r5_lookup_live_identity("+args([i.actor,i.session],["uuid","uuid"])+")");
+  // Fixture type originally infers non-null; fail closed on missing identity.
+  if(!row)throw Error("OAuth identity missing");
+  return JSON.parse(row) as {actor:string;session:string;telegramId:string;identityRevision:string};
+ };
  let calls=0;f.ports.reserve=async(i,d,t)=>{calls++;return reserve(i,d,t)};
  const count=async()=>JSON.parse(await sql("select json_build_array((select count(*) from "+P+"telegram_evidence where order_id="+cast(i.order,"uuid")+"),(select count(*) from "+P+"telegram_receipts where order_id="+cast(i.order,"uuid")+"))::text",false)) as number[];
  return {...f,count,dispatches:()=>calls};
@@ -54,7 +73,7 @@ Deno.test("assembled Telegram SQL rejects substituted parent, order revision, ac
 });
 Deno.test("assembled Telegram SQL rejects identity revocation and closed parent after crypto verification",async()=>{
  const f=await provision(),original=f.ports.reserve;
- f.ports.reserve=async(i,d,t)=>{await sql("update "+P+"identities set active=false,revision=2 where session_id="+cast(i.session,"uuid"),false);return original(i,d,t)};
+ f.ports.reserve=async(i,d,t)=>{assert(await sql("select public.r5_oauth_logout("+args([i.actor,i.session,i.telegramId],["uuid","uuid","text"])+",(select verified_at from public.r5_lookup_live_identity("+args([i.actor,i.session],["uuid","uuid"])+")))")==="t");return original(i,d,t)};
  assert(!(await f.run()).accepted);same(await f.count(),"0,0");
  const g=await provision(),next=g.ports.reserve;
  g.ports.reserve=async(i,d,t)=>{await sql("update "+P+"orders set open=false where id="+cast(i.order,"uuid"),false);return next(i,d,t)};
@@ -70,7 +89,21 @@ Deno.test("assembled Telegram chat category collision rolls back entire evidence
 Deno.test("assembled Telegram rejects forged observation before SQL and preserves private ACL",async()=>{
  const f=await provision("bot");f.replace([f.original[0],{...f.original[1],signature:new Uint8Array(64)}]);assert(!(await f.run()).accepted&&f.dispatches()===0);same(await f.count(),"0,0");
  for(const role of ["anon","authenticated","service_role"]){
-  for(const table of ["identities","orders","telegram_evidence","telegram_receipts"])assert(await sql("select has_table_privilege("+lit(role)+","+lit(P+table)+",'INSERT') or has_table_privilege("+lit(role)+","+lit(P+table)+",'UPDATE') or has_table_privilege("+lit(role)+","+lit(P+table)+",'DELETE')",false)==="f");
+  for(const table of ["orders","telegram_evidence","telegram_receipts"])assert(await sql("select has_table_privilege("+lit(role)+","+lit(P+table)+",'INSERT') or has_table_privilege("+lit(role)+","+lit(P+table)+",'UPDATE') or has_table_privilege("+lit(role)+","+lit(P+table)+",'DELETE')",false)==="f");
   for(const signature of ["admit_telegram(uuid,uuid,uuid,text,bigint,bigint,text,text,text,text,text)","admit_nft_order(uuid,uuid,uuid,uuid,uuid,integer,text,text,text,text,numeric,text)"])assert(await sql("select has_function_privilege("+lit(role)+","+lit(P+signature)+",'EXECUTE')",false)===(role==="service_role"?"t":"f"));
+ }
+});
+
+Deno.test("assembled actual OAuth identity expires or changes revision before SQL; closed guard cannot authorize",async()=>{
+ for(const mode of ["expiry","revision","guard"]){
+  const f=await provision(),original=f.ports.reserve;
+  f.ports.reserve=async(i,d,t)=>{
+   const sid=cast(i.session,"uuid");
+   if(mode==="expiry")await sql("update public.v4_telegram_identities set expires_at=clock_timestamp()-interval '1 second' where session_id="+sid,false);
+   else if(mode==="revision")await sql("update public.v4_telegram_identities set verified_at=verified_at+interval '1 microsecond' where session_id="+sid,false);
+   else await sql("update v4_channel_admin_private.r5_session_guard set closed_at=clock_timestamp() where session_id="+sid,false);
+   return original(i,d,t);
+  };
+  assert(!(await f.run()).accepted);same(await f.count(),"0,0");
  }
 });
