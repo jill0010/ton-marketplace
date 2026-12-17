@@ -101,3 +101,68 @@ test("R4 malicious backup substitution, stale checkpoint, incomplete copy and lo
   console.log("R4 backup fixture: missing/tampered version, invalid checkpoint signature, stale parent and partial copy rejected");
  }finally{source.service.close();source.vault.close()}
 });
+
+import {reviewR4FinalRecovery} from "./channel-admission-r4-final-review.mjs";
+function finalArgs(source,b,p,nonce="e".repeat(64)){
+ const original={publicPin:structuredClone(source.publicPin),encryptedPin:structuredClone(source.encryptedPin),capsuleHash:source.capsuleHash};
+ const approval={fixtureOnly:true,trustHash:r4RecoveryTrustHash(trust,recoveryTrust.guardians),capsuleHash:original.capsuleHash,checkpointHash:p.anchor.head,nonce,issuedAt:now,expiresAt:now+30};
+ const msg=r4RecoveryApprovalBytes({trust,guardians:recoveryTrust.guardians,approval,now}),signatures=guardianKeys.map((k,index)=>({index,signature:sig(k,msg)}));
+ return {trust:recoveryTrust,backupExchange:b.provider.exchange,clock,pin:p.pin,expected:p.anchor,original,vault:source.vault,approval,signatures};
+}
+test("R4 final end-to-end: authenticated backup, independent pins, dual approval, decrypt-only recovery and no primary",{timeout:30000},()=>{
+ const source=sourceArchives(),b=backupStore();
+ try{
+  const s=stage(source,b),p=publish(source,b,s.checkpoint);assert.equal(p.classification,"r4_backup_checkpoint_published");
+  const args=finalArgs(source,b,p);
+  // Both the primary and original service are unavailable for final review.
+  source.service.close();source.storage=null;source.store=null;
+  for(const patch of [
+   {expected:{sequence:2,head:"f".repeat(64)}},
+   {original:{...args.original,capsuleHash:"f".repeat(64)}},
+   {original:{...args.original,publicPin:{...args.original.publicPin,versionId:"f".repeat(64)}}},
+   {original:{...args.original,encryptedPin:{...args.original.encryptedPin,envelopeHash:"f".repeat(64)}}},
+   {signatures:args.signatures.slice(1)},
+   {signatures:[args.signatures[0],args.signatures[0]]},
+   {approval:{...args.approval,checkpointHash:"f".repeat(64)}},
+   {clock:()=>now+30},
+   {vault:{recover(){throw Error("untrusted vault must not run")}}}
+  ]){
+   const r=reviewR4FinalRecovery({...args,...patch});assert.equal(r.classification,"quarantined_r4_final_recovery",JSON.stringify(r));deny(r);
+  }
+  const row=s.checkpoint.mappings[0].backup;
+  b.store.admin.createLaterVersion({key:row.key,body:Buffer.from("malicious latest version"),createdAt:now,retainUntil,mode:"COMPLIANCE"});
+  assert.throws(()=>b.store.admin.deleteVersion({key:row.key,versionId:row.versionId}));
+  const r=reviewR4FinalRecovery(args);
+  assert.equal(r.classification,"r4_final_fixture_recovery_review_only",JSON.stringify(r));
+  assert.equal(r.record.publicObjects,13);assert.equal(r.record.encryptedObjects,2);assert.equal(r.record.mappedVersions,17);assert.equal(r.record.stageCount,28);assert.equal(r.record.workflowCount,37);
+  assert.equal(r.record.checkpointHash,p.anchor.head);deny(r);
+  assert.ok(!JSON.stringify(r).includes("SYNTHETIC_"));
+  assert.equal(reviewR4FinalRecovery(args).classification,"quarantined_r4_final_recovery");
+  console.log("R4 final: 13 public + 2 encrypted, 17 exact versions, 28 stages / 37 workflows, dual approval, no primary or transaction");
+ }finally{source.service.close();source.vault.close()}
+});
+test("R4 final rejects forged backup receipts, validly signed wrong recovery capsule, and partial restore after approval",{timeout:30000},()=>{
+ const source=sourceArchives(),b=backupStore();
+ try{
+  const s=stage(source,b),p=publish(source,b,s.checkpoint);assert.equal(p.classification,"r4_backup_checkpoint_published");
+  const args=finalArgs(source,b,p),row=s.checkpoint.mappings[0].backup;
+  const badReceipt=(q,body)=>{const x=b.provider.exchange(q,body);return q.operation==="policy"?{...x,signature:"0".repeat(128)}:x};
+  assert.equal(reviewR4FinalRecovery({...args,backupExchange:badReceipt}).stage,"authenticated_storage");
+  // Even both checkpoint signers cannot replace a separately retained
+  // original capsule pin. Publication of the bad fixture is intentionally
+  // possible in C; the final adapter must quarantine it.
+  const other=backupStore(),badCapsule={...source.capsule,shares:source.capsule.shares.map((x,i)=>i===0?{...x,tag:(x.tag[0]==="0"?"1":"0")+x.tag.slice(1)}:x)};
+  const badStage=stage({...source,capsule:badCapsule},other);assert.equal(badStage.classification,"r4_backup_fixture_staged");
+  const bad=publish(source,other,badStage.checkpoint);assert.equal(bad.classification,"r4_backup_checkpoint_published");
+  const badArgs=finalArgs(source,other,bad);assert.equal(reviewR4FinalRecovery(badArgs).stage,"checkpoint");
+  assert.equal(reviewR4FinalRecovery({...badArgs,expected:p.anchor}).stage,"checkpoint");
+  // Malicious read after a valid approval: authenticated receipt still
+  // binds original ciphertext/hash, so changed bytes are rejected.
+  const corrupt=(q,body)=>{const x=b.provider.exchange(q,body);return q.operation==="read"&&q.key===row.key?{...x,data:Buffer.alloc(x.data.length)}:x};
+  const r=reviewR4FinalRecovery({...args,backupExchange:corrupt});assert.equal(r.stage,"restore");deny(r);
+  // Uncertain attempt consumed its approval; no silent recovery retry.
+  assert.equal(reviewR4FinalRecovery(args).stage,"guardian_approval");
+  const fresh=finalArgs(source,b,p,"d".repeat(64));assert.equal(reviewR4FinalRecovery(fresh).classification,"r4_final_fixture_recovery_review_only");
+  console.log("R4 final: wrong signed capsule, stale head, forged receipt, partial restore and consumed approval rejected");
+ }finally{source.service.close();source.vault.close()}
+});

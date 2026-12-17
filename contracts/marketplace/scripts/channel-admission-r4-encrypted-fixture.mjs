@@ -155,6 +155,7 @@ export function r4RecoveryApprovalBytes({trust,guardians,approval:a,now}){
  return bytes("key-recovery-approval",t,a.capsuleHash,a.checkpointHash,a.nonce,a.issuedAt,a.expiresAt);
 }
 export function r4RecoveryTrustHash(trust,guardians){return recoveryTrust(trust,guardians)}
+const fixtureRecoveryVaults=new WeakSet();
 export function createR4FixtureRecoveryVault({trust,guardians,clock}){
  const trustHash=recoveryTrust(trust,guardians),wrapKeys=[randomBytes(32),randomBytes(32)],used=new Set();let closed=false,created=false;
  const xor=(a,b)=>Buffer.from(a.map((v,i)=>v^b[i]));
@@ -164,7 +165,7 @@ export function createR4FixtureRecoveryVault({trust,guardians,clock}){
   for(let i=0;i<2;i++){const s=c.shares[i];exact(s,["index","iv","ciphertext","tag"]);need(s.index===i&&/^[a-f0-9]{24}$/.test(s.iv)&&/^[a-f0-9]{64}$/.test(s.ciphertext)&&/^[a-f0-9]{32}$/.test(s.tag),"wrapped share")}
   return Buffer.from(JSON.stringify(c));
  }
- return Object.freeze({
+ const vault=Object.freeze({
   create(){
    need(!closed&&!created,"one escrow key version");created=true;
    const kek=randomBytes(32),a=randomBytes(32),b=xor(kek,a),parts=[a,b];
@@ -190,4 +191,10 @@ export function createR4FixtureRecoveryVault({trust,guardians,clock}){
   },
   close(){closed=true;wrapKeys.forEach(k=>k.fill(0));used.clear()}
  });
+ fixtureRecoveryVaults.add(vault);return vault;
+}
+// Only the local fixture vault implementation is accepted by the final
+// adapter. This is not independent process or HSM attestation.
+export function recoverR4FixtureViaVault(vault,args){
+ need(fixtureRecoveryVaults.has(vault),"unrecognized fixture recovery vault");return vault.recover(args);
 }

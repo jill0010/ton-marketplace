@@ -139,7 +139,7 @@ function loadCheckpoint({trust,backupReader,pin:p,expected,now}){
 // Obtain only encrypted recovery capsule and its exact signed checkpoint
 // binding for guardian approval. No raw key or plaintext returned.
 export function inspectR4BackupRecovery({trust,backupReader,pin,expected,now}={}){
- try{const {c,capsule,head}=loadCheckpoint({trust,backupReader,pin,expected,now});return result("r4_recovery_capsule_review_only",{capsule,capsuleHash:c.capsule.sha256,checkpointHash:head,sequence:c.sequence})}catch{return blocked("checkpoint")}
+ try{const {c,capsule,head}=loadCheckpoint({trust,backupReader,pin,expected,now});return result("r4_recovery_capsule_review_only",{capsule,capsuleHash:c.capsule.sha256,checkpointHash:head,sequence:c.sequence,publicPin:structuredClone(c.publicPin),encryptedPin:structuredClone(c.encryptedPin)})}catch{return blocked("checkpoint")}
 }
 export function restoreR4Backup({trust,backupReader,pin,expected,opener,now}={}){
  try{
