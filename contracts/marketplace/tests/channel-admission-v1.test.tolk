@@ -348,4 +348,26 @@ get fun `test admission third actual bounce leaves quarantined liability and no 
     val fourth=admissionRefundStatement(gate,2,h,4,3,p3.dispatchHash,779);
     expect(admissionSend(seller,gate,admissionRefundBody(fourth,k0,k1,k2),grams("1.2")-p3.returned+grams("0.1"))).toHaveFailedTx({to:gate,exitCode:859});
     admissionAssertAccounting(gate,grams("1.2")+p3.returned,0,0,grams("1.2")-p3.returned);
+    // Unclassified non-bounce top-up must not erase the exhausted liability.
+    expect(net.send(seller,createMessage({bounce:false,value:grams("0.3"),dest:gate,body:beginCell().endCell()}))).toHaveSuccessfulTx({to:gate});
+    admissionAssertAccounting(gate,grams("1.2")+p3.returned,0,0,grams("1.2")-p3.returned);
+    val staleCredit=admissionRefundStatement(gate,2,h,3,2,p3.dispatchHash,780);
+    expect(admissionSend(seller,gate,admissionRefundBody(staleCredit,k0,k1,k2),grams("0.1"))).toHaveFailedTx({to:gate,exitCode:859});
+    // An unrelated receipt still belongs to its own payer; it must not
+    // absorb the exhausted receipt's deficit or release the winning funds.
+    val other=net.runGetMethod<uint256>(gate,"channelAdmissionReceiptHash",[1]);
+    val otherReceipt=net.runGetMethod<ChannelAdmissionReceipt?>(gate,"channelAdmissionRejectedReceipt",[1]);
+    assert(otherReceipt!=null) throw 900;
+    val dispatchOther=admissionRefundStatement(gate,1,other,1,1,0,0);
+    expect(admissionSend(seller,gate,admissionRefundBody(dispatchOther,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx<ChannelRejectedRefundV1>({from:gate,to:otherReceipt.payer,value:grams("1.2")});
+    val po=admissionProgress(gate,1);
+    val creditOther=admissionRefundStatement(gate,1,other,1,2,po.dispatchHash,781);
+    expect(admissionSend(seller,gate,admissionRefundBody(creditOther,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx({to:gate});
+    admissionAssertAccounting(gate,p3.returned,0,grams("1.2"),grams("1.2")-p3.returned);
+    val finalProgress=admissionProgress(gate,2);
+    expect(finalProgress.status).toEqual(3);
+    expect(finalProgress.attempt).toEqual(3);
+    expect(finalProgress.returned).toEqual(p3.returned);
+    expect(finalProgress.dispatchHash).toEqual(p3.dispatchHash);
+    expect(net.runGetMethod<coins>(recipient,"admissionFixtureReceived")).toEqual(0);
 }
