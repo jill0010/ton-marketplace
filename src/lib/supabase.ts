@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js"
-import { strictBrowserAuthLock } from "./browser-auth-lock"
+import { strictBrowserAuthOptions } from "./browser-auth-lock"
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabasePublishableKey =
@@ -20,7 +20,7 @@ export const supabase = createClient(
       persistSession: true,
       // Do not race SDK refresh commits against another tab signing out.
       // Preserve the original formal storage key; anonymous client unchanged.
-      lock: strictBrowserAuthLock,
+      ...strictBrowserAuthOptions,
       // Telegram OIDC codes belong to the independent Telegram callback, not Supabase Auth.
       detectSessionInUrl: typeof window === "undefined" || window.location.pathname !== "/telegram-login",
     },

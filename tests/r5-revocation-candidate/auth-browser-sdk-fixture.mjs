@@ -1,6 +1,6 @@
 // Browser-only synthetic integration, bundled from the locked local npm graph.
 import {createClient} from "@supabase/supabase-js";
-import {strictBrowserAuthLock} from "../../src/lib/browser-auth-lock.ts";
+import {strictBrowserAuthOptions} from "../../src/lib/browser-auth-lock.ts";
 import {createAdsMfaController} from "../../src/lib/ads-mfa-controller.ts";
 import {adminNativeScope} from "../../src/lib/admin-native-scope.ts";
 import {requireAdminContinuity} from "../../src/lib/admin-operation-scope.ts";
@@ -17,7 +17,7 @@ const enc=x=>btoa(JSON.stringify(x)).replaceAll("+","-").replaceAll("/","_").rep
 const response=(id,ttl=3600,phase="login")=>({access_token:enc({alg:"HS256",typ:"JWT"})+"."+enc({sub:actor,session_id:id,jti:"fixture-"+phase,aal:"aal2",role:"authenticated",aud:"authenticated",iss:fakeOrigin+"/auth/v1",exp:Math.floor(Date.now()/1000)+ttl,iat:Math.floor(Date.now()/1000),amr:[{method:"password",timestamp:1700000000}]})+".c3ludGhldGlj",refresh_token:"synthetic-refresh-"+id+"-"+phase,token_type:"bearer",expires_in:3600,user});
 let next=sid,refreshRelease,refreshPending=false,refreshId=4,refreshPhase="manual";
 const unexpected=[],events=[],signInScopes=new Set(),refreshEvents=new Set(),storageRemovals=new Set();
-let nullLogoutEvents=0;
+let nullLogoutEvents=0,initialObserved=false,logoutCalls=0;
 const syntheticRefreshKey=phase=>"synthetic-refresh-"+other+"-"+phase;
 const sdkLockName="lock:"+storageKey;
 // Storage events and SDK events are independent browser channels. Record the
@@ -41,15 +41,23 @@ const mockFetch=async(input,init)=>{
   }
  }
  if(method==="GET"&&url.pathname==="/auth/v1/user")return Response.json(user);
- if(method==="POST"&&url.pathname==="/auth/v1/logout")return new Response(null,{status:204});
+ if(method==="POST"&&url.pathname==="/auth/v1/logout"){
+  logoutCalls++;
+  const headers=new Headers(init?.headers??(typeof input==="string"?undefined:input.headers));
+  const bearer=headers.get("authorization")??"";
+  let payload;try{payload=JSON.parse(atob(bearer.slice(7).split(".")[1].replaceAll("-","+").replaceAll("_","/")))}catch{throw Error("Invalid synthetic logout bearer")}
+  check(!worker&&logoutCalls===1&&payload?.session_id===other&&payload?.jti==="fixture-logout-race","Logout did not use exact rotated synthetic session");
+  return new Response(null,{status:204});
+ }
  unexpected.push(method+" "+url.pathname);throw Error("Unexpected fixture route");
 };
-const client=createClient(fakeOrigin,"synthetic-browser-public-key",{auth:{autoRefreshToken:false,detectSessionInUrl:false,persistSession:true,storageKey,lock:strictBrowserAuthLock},global:{fetch:mockFetch}});
+const client=createClient(fakeOrigin,"synthetic-browser-public-key",{auth:{autoRefreshToken:false,detectSessionInUrl:false,persistSession:true,storageKey,...strictBrowserAuthOptions},global:{fetch:mockFetch}});
 const read=async()=>{const r=await client.auth.getSession();check(!r.error,"SDK session read failed");return r.data.session};
 const gate=createAdsMfaController({exclusive:exclusiveAdminAuth,now:Date.now,session:read,assurance:async()=>{const r=await client.auth.mfa.getAuthenticatorAssuranceLevel();check(!r.error,"SDK AAL read failed");return r.data.currentLevel},factors:async()=>[],enroll:async()=>{throw Error("MFA enrollment forbidden")},verify:async()=>{throw Error("MFA write forbidden")}});
 gate.start();
 const {data:{subscription}}=client.auth.onAuthStateChange((event,session)=>{
  events.push(event);
+ if(event==="INITIAL_SESSION")initialObserved=true;
  const scope=adminNativeScope(session,Date.now());
  if(event==="SIGNED_IN"&&scope)signInScopes.add(scope.key);
  if(event==="TOKEN_REFRESHED"&&scope?.key===expectedKey(other)&&session?.refresh_token)refreshEvents.add(session.refresh_token);
@@ -65,7 +73,7 @@ if(worker){
  bus.onmessage=async e=>{
   const m=e.data;if(m?.from!=="controller")return;
   try{
-   if(m.kind==="ping"){await read();send("ready",m.id,{top:window.top===window});return}
+   if(m.kind==="ping"){await until(()=>initialObserved,"Worker SDK initial session event missing");await read();send("ready",m.id,{top:window.top===window});return}
    if(m.kind==="prime"){
     await until(()=>signInScopes.has(expectedKey(sid))&&invalidations>=2,"No exact initial SDK sign-in and complete invalidation pair");
     before=adminNativeScope(await read(),Date.now());check(before?.key===expectedKey(sid),"Initial scope missing or wrong");
@@ -148,6 +156,7 @@ if(worker){
  const report=async v=>{const r=await fetch("/result",{method:"POST",body:JSON.stringify(v)});check(r.ok,"Result rejected")};
  const login=()=>exclusiveAdminAuth(()=>true,async()=>{const r=await client.auth.signInWithPassword({email:"fixture@example.invalid",password:"synthetic-only"});check(!r.error&&adminNativeScope(r.data.session,Date.now())?.key===expectedKey(next),"SDK synthetic login failed or wrong scope")});
  try{
+  await until(()=>initialObserved,"Controller SDK initial session event missing");
   const ping=setInterval(()=>send("ping",1),100);let ready;
   try{send("ping",1);ready=await wait("ready",1)}finally{clearInterval(ping)}
   check(window.top===window&&ready.top,"Expected two top-level pages");results.push("real browser SDK in two top-level pages");
@@ -177,7 +186,7 @@ if(worker){
   send("release",8);await wait("race-drained",8);await logout;
   await requireReleasedLock();send("logout",5);await wait("logged-out",5);check(await read()===null&&localStorage.getItem(storageKey)===null&&localStorage.getItem(storageKey+"-user")===null,"Controller session not cleared");
   check(!(await navigator.locks.query()).held.some(x=>x.name===sdkLockName)&&!(await navigator.locks.query()).pending.some(x=>x.name===sdkLockName),"SDK storage lock leaked after logout");
-  check(unexpected.length===0,"Unexpected SDK HTTP request");results.push("SDK cross-page logout and storage cleanup");
+  check(unexpected.length===0&&logoutCalls===1,"Unexpected SDK HTTP request or missing exact logout");results.push("SDK cross-page logout and storage cleanup");
   await report({ok:true,results});
  }catch(error){await report({ok:false,error:String(error),results})}finally{cleanup()}
 }

@@ -1,5 +1,5 @@
 import {adminNativeScope} from "../src/lib/admin-native-scope.ts";
-import {createStrictAuthLock,type AuthLockRequest} from "../src/lib/strict-auth-lock.ts";
+import {createStrictAuthLock,sdkAuthLockOptions,SDK_AUTH_LOCK_ACQUIRE_TIMEOUT_MS,type AuthLockRequest} from "../src/lib/strict-auth-lock.ts";
 import {sameAdminAuthority,sameAdminLoginOrigin,requireAdminContinuity,adminWalletCurrent,runBoundAdmin,runAdminWalletStep,runAdminVerifiedWrite,validAdminMfaCode,adminControlIntent,readAdminControlSnapshot} from "../src/lib/admin-operation-scope.ts";
 const actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333",at=1700000000000;
 const session=(id=sid,aal="aal1",exp=at/1000+60,user=actor)=>({user:{id:user,is_anonymous:false},access_token:"x."+btoa(JSON.stringify({sub:user,session_id:id,aal,exp})).replaceAll("=","")+".x"});
@@ -166,4 +166,14 @@ Deno.test("strict SDK Auth lock preserves callback results and failures without 
  const failure=Error("synthetic operation failed");
  let caught:unknown;try{await lock("lock:synthetic",100,async()=>{calls++;throw failure})}catch(e){caught=e}
  assert(caught===failure&&calls===2&&requests===2,"failure retried or masked");
+});
+
+Deno.test("strict SDK options explicitly supply pinned default and preserve invalid timeout denial",async()=>{
+ let requests=0;
+ const request:AuthLockRequest=async(name,options,run)=>{requests++;assert(name==="lock:synthetic"&&!!options.signal,"wrong lock request");return run({name})};
+ const lock=createStrictAuthLock(request,()=>Error("busy")),config=sdkAuthLockOptions(lock);
+ assert(config.lock===lock&&config.lockAcquireTimeout===SDK_AUTH_LOCK_ACQUIRE_TIMEOUT_MS&&config.lockAcquireTimeout===5000,"SDK default not explicit");
+ assert(await config.lock("lock:synthetic",config.lockAcquireTimeout,async()=>true),"valid options failed");
+ for(const invalid of [undefined,NaN,Infinity,-Infinity])await rejected(()=>lock("lock:synthetic",invalid as number,async()=>{throw Error("must not run")}));
+ assert(requests===1,"invalid timeout reached lock manager");
 });

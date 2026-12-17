@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createClient} from "@supabase/supabase-js";
+import {createStrictAuthLock,sdkAuthLockOptions,SDK_AUTH_LOCK_ACQUIRE_TIMEOUT_MS} from "../../src/lib/strict-auth-lock.ts";
 import {createAdsMfaController} from "../../src/lib/ads-mfa-controller.ts";
 import {adminNativeScope} from "../../src/lib/admin-native-scope.ts";
 import {requireAdminContinuity} from "../../src/lib/admin-operation-scope.ts";
@@ -13,7 +14,7 @@ const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url");
 const token=(sessionId,aal="aal2",ttl=3600)=>enc({alg:"HS256",typ:"JWT"})+"."+enc({sub:actor,session_id:sessionId,aal,role:"authenticated",aud:"authenticated",iss:origin+"/auth/v1",exp:Math.floor(Date.now()/1000)+ttl,iat:Math.floor(Date.now()/1000),amr:[{method:"password",timestamp:1700000000}]})+".c3ludGhldGlj";
 const response=(sessionId,aal="aal2")=>({access_token:token(sessionId,aal),refresh_token:"synthetic-refresh-"+sessionId,token_type:"bearer",expires_in:3600,user});
 function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}}
-function fixture(){
+function fixture(authOptions={}){
  let next=sid,refresh=null;
  const storage=new Map(),calls=[],events=[],unexpected=[];
  const mockFetch=async(input,init)=>{
@@ -29,7 +30,7 @@ function fixture(){
   if(method==="POST"&&url.pathname==="/auth/v1/logout")return new Response(null,{status:204});
   unexpected.push(method+" "+url.pathname);throw Error("Unexpected mock route");
  };
- const client=createClient(origin,"synthetic-public-fixture-key",{auth:{autoRefreshToken:false,detectSessionInUrl:false,persistSession:true,storageKey:"r5-auth-fixture",storage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>{storage.set(k,v)},removeItem:k=>{storage.delete(k)}}},global:{fetch:mockFetch}});
+ const client=createClient(origin,"synthetic-public-fixture-key",{auth:{autoRefreshToken:false,detectSessionInUrl:false,persistSession:true,storageKey:"r5-auth-fixture",...authOptions,storage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>{storage.set(k,v)},removeItem:k=>{storage.delete(k)}}},global:{fetch:mockFetch}});
  const read=async()=>{const r=await client.auth.getSession();assert.equal(r.error,null);return r.data.session};
  const gate=createAdsMfaController({exclusive:async(live,run)=>{assert.ok(live());return run()},now:Date.now,session:read,assurance:async()=>{const r=await client.auth.mfa.getAuthenticatorAssuranceLevel();assert.equal(r.error,null);return r.data.currentLevel},factors:async()=>[],enroll:async()=>{throw Error("Enrollment forbidden in fixture")},verify:async()=>{throw Error("MFA writes forbidden in fixture")}});
  gate.start();
@@ -79,4 +80,34 @@ test("real SDK automatic refresh scheduler cannot reopen sealed authorization", 
   assert.ok(f.calls.some(([,p,q])=>p==="/auth/v1/token"&&q.includes("refresh_token")));
   await f.gate.inspect(true);assert.equal(f.gate.getSnapshot().ready,true);
  }finally{hold?.release.resolve();await f.client.auth.stopAutoRefresh();sub?.unsubscribe();f.close()}
+});
+
+test("locked real SDK forwards explicit strict Auth lock configuration during initialization read and logout",async()=>{
+ const attempts=[],storageNames=new Set();
+ let held=false;
+ const strict=createStrictAuthLock(async(name,options,run)=>{
+  assert.equal(options.mode,"exclusive");assert.equal("steal" in options,false);
+  assert.equal(held,false,"unexpected overlapping native lock acquisition");
+  storageNames.add(name);held=true;
+  try{return await run({name})}finally{held=false}
+ },()=>Error("Synthetic lock unavailable"));
+ const options=sdkAuthLockOptions(async(name,timeout,run)=>{
+  attempts.push(timeout);return strict(name,timeout,run);
+ });
+ const f=fixture(options);
+ try{
+  // No mocked SDK API. The actual client has to initialize and invoke its
+  // configured lock; the only mock is the underlying lock/HTTP/storage port.
+  const init=await f.client.auth.initialize();assert.equal(init.error,null);
+  assert.equal(await f.read(),null);
+  const initialized=attempts.length;assert.ok(initialized>0);
+  await f.login();assert.ok(await f.read());
+  await f.gate.inspect(true);assert.equal(f.gate.getSnapshot().ready,true);
+  const r=await f.client.auth.signOut({scope:"local"});assert.equal(r.error,null);
+  assert.equal(await f.read(),null);assert.equal(f.gate.getSnapshot().ready,false);
+  assert.equal(f.storage.has("r5-auth-fixture"),false);assert.equal(held,false);
+  assert.ok(attempts.length>initialized);
+  assert.ok(attempts.every(n=>n===SDK_AUTH_LOCK_ACQUIRE_TIMEOUT_MS));
+  assert.deepEqual([...storageNames],["lock:r5-auth-fixture"]);
+ }finally{f.close()}
 });
