@@ -12,9 +12,9 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
-          deno-version: v2.x
+          deno-version: v2.9.9
       - name: Verify proof logic with synthetic keys and mocked GET endpoints
         run: deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts tests/r5-revocation-candidate/batch4.test.ts tests/r5-revocation-candidate/batch5.test.ts tests/r5-revocation-candidate/batch6.test.ts tests/r5-revocation-candidate/batch7.test.ts tests/r5-revocation-candidate/server-recovery.test.ts tests/r5-revocation-candidate/staging-boundary.test.ts tests/r5-revocation-candidate/staging-entry-smoke.test.ts tests/r5-revocation-candidate/staging-sdk-lifecycle.test.ts
 
@@ -39,9 +39,9 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
-          deno-version: v2.x
+          deno-version: v2.9.9
       - name: Run isolated PostgreSQL revocation lab
         env:
           PGHOST: 127.0.0.1

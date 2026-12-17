@@ -1,5 +1,6 @@
 // One synthetic Testnet fixture, one fixed settlement outcome. Never a real
 // Telegram delivery authorization. Separate local processes; no network send.
+import {withWorkerCleanup} from "./worker-cleanup.mjs";
 import {Cell,Dictionary} from "@ton/core";
 import {createHash} from "node:crypto";
 import {readFileSync,lstatSync} from "node:fs";
@@ -140,7 +141,7 @@ async function coordinate(binary,config,bundlePath){
  assert(roots.length===1,"Unexpected code roots");
  const candidate=reconstructFixture(roots[0]);
  const workers=[];
- try{
+ return await withWorkerCleanup(workers,async()=>{
   for(let i=0;i<3;i++)workers.push(startCoordinatedSigner(i,binary,config,bundlePath));
   const ready=await deadline(Promise.all(workers.map(w=>w.ready)),1200*1000,"Historical verification deadline exceeded");
   const minMasterchainSeqno=Math.max(...ready.map(r=>r.minMasterchainSeqno));
@@ -154,11 +155,7 @@ async function coordinate(binary,config,bundlePath){
   const packets=await deadline(Promise.all(workers.map(w=>w.done)),600*1000,"Live proof/signature deadline exceeded");
   const result=assembleChannelDecision(candidate,fields,prepared,packets);
   return {...result,networkGlobalId:-3,vault:candidate.vault,orderId:candidate.orderId,expiresAt:fields.expiresAt,sellerPayoutNano:"10000000",buyerReserveRefundNano:"200000000",syntheticFixtureOnly:true,mayBroadcast:false};
- }finally{
-  for(const w of workers)if(w.child.exitCode===null&&w.child.signalCode===null&&w.child.pid){
-   try{process.kill(-w.child.pid,"SIGTERM")}catch(error){if(error.code!=="ESRCH")throw error}
-  }
- }
+ },pid=>process.kill(-pid,"SIGTERM"));
 }
 async function main(){
  const [mode,approval,...args]=process.argv.slice(2);

@@ -15,24 +15,26 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.23.4
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
-          deno-version: v2.x
+          deno-version: v2.9.9
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Cache reviewed offline test dependencies
-        run: deno cache --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts
+        run: deno cache --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts scripts/ads-cpc-feedback.test.ts scripts/ads-deposit-feedback.test.ts scripts/ads-guest.test.ts scripts/ads-localization.test.ts scripts/ads-scheduler.test.ts scripts/language-pack-stability.test.ts scripts/public-catalog.test.ts scripts/username-listing-link.test.ts
       - name: Full TypeScript and Vite production build without network
         run: bash tests/r5-revocation-candidate/run-offline.sh npm run build
+      - name: Synthetic cleanup and integer precision regressions
+        run: bash tests/r5-revocation-candidate/run-offline.sh node --test tests/r5-revocation-candidate/worker-cleanup.test.mjs tests/r5-revocation-candidate/integer-precision.test.mjs
       - name: Lint and frontend safety regressions
         run: |
           bash tests/r5-revocation-candidate/run-offline.sh npm run lint
           bash tests/r5-revocation-candidate/run-offline.sh npm run --silent lint -- --format json > "$RUNNER_TEMP/r5-lint.json"
           bash tests/r5-revocation-candidate/run-offline.sh node tests/r5-revocation-candidate/lint-inventory.mjs "$RUNNER_TEMP/r5-lint.json"
-          bash tests/r5-revocation-candidate/run-offline.sh deno test --cached-only --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts
+          bash tests/r5-revocation-candidate/run-offline.sh deno test --cached-only --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts scripts/ads-cpc-feedback.test.ts scripts/ads-deposit-feedback.test.ts scripts/ads-guest.test.ts scripts/ads-localization.test.ts scripts/ads-scheduler.test.ts scripts/language-pack-stability.test.ts scripts/public-catalog.test.ts scripts/username-listing-link.test.ts
   contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -43,7 +45,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.23.4
       - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
@@ -70,9 +72,9 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - uses: denoland/setup-deno@v2
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
-          deno-version: v2.x
+          deno-version: v2.9.9
       - name: Cache reviewed Edge modules (do not run entrypoints)
         run: |
           deno cache --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-customer-mini-app/index.ts supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-ops-wallet-login/index.ts supabase/functions/v4-ops-wallet-step/index.ts supabase/functions/create-gram-premium-order/index.ts supabase/functions/verify-gram-premium-payment/index.ts supabase/functions/create-manual-product-order/index.ts supabase/functions/verify-manual-product-payment/index.ts supabase/functions/ton-proof-challenge/index.ts supabase/functions/ton-proof-verify/index.ts supabase/functions/ton-proof-status/index.ts supabase/functions/_shared/ton-amount_test.ts supabase/functions/_shared/wallet-identity-migration_test.ts supabase/functions/v4-customer-mini-app/ton-proof.test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts
@@ -113,7 +115,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22.23.4
       - name: Static payment and exact eight release blockers
@@ -122,5 +124,7 @@ jobs:
           bash tests/r5-revocation-candidate/run-offline.sh node scripts/check-manual-product-payment-safety.mjs
       - name: Verify root lock registry metadata and migration blob inventory
         run: bash tests/r5-revocation-candidate/run-offline.sh node tests/r5-revocation-candidate/supply-migration-inventory.mjs
+      - name: Inventory committed Deno lock integrity metadata
+        run: bash tests/r5-revocation-candidate/run-offline.sh node tests/r5-revocation-candidate/deno-lock-inventory.mjs
       - name: Query npm registry advisories for the root locked dependencies (no fixes)
         run: npm audit --package-lock-only --audit-level=moderate
