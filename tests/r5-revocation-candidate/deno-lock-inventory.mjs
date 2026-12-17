@@ -10,4 +10,4 @@ for(const path of paths){
  for(const [name,p] of Object.entries(lock.npm??{}))assert.match(p.integrity,/^sha512-[A-Za-z0-9+/]{86}==$/,name);
  summaries.push({path,blob:createHash("sha1").update("blob "+raw.length+"\0").update(raw).digest("hex"),jsr:Object.keys(lock.jsr??{}).length,npm:Object.keys(lock.npm??{}).length,specifiers:Object.keys(lock.specifiers??{}).length});
 }
-console.log(JSON.stringify({locks:summaries,coverage:"metadata only; root workspace stale and Edge graph incomplete; frozen resolution not yet proven"},null,2));
+console.log(JSON.stringify({locks:summaries,coverage:"committed lock metadata; frozen checks cover the reviewed module graphs, not all historical entrypoints"},null,2));
