@@ -82,7 +82,7 @@ def extract(pattern):
         raise AssertionError("source extraction mismatch: " + pattern)
     return hits[0]
 parts = [(ROOT / "tests/r5-revocation-candidate/admin-oidc.fixture.sql").read_text()]
-for table in ("bot_expected_ids", "bot_oidc_challenges"):
+for table in ("bot_expected_ids", "bot_root_identity_pin", "bot_oidc_challenges"):
     parts.append(extract(r"(CREATE TABLE v4_ops_private\." + table + r"\(.*?\n\);)"))
     parts.append("ALTER TABLE v4_ops_private." + table + " ENABLE ROW LEVEL SECURITY;")
 for name in ("v4_ops_private.bot_oidc_live", "public.v4_ops_bot_oidc_start", "public.v4_ops_bot_oidc_claim", "public.v4_ops_bot_oidc_finish"):
@@ -148,3 +148,17 @@ race("admin OIDC finish first retains native lock",finish,f"delete from auth.ses
 require(check(),"1","binding committed before native revoke; not a session grant")
 require(sql(finish),"f","post-revocation replay denied")
 print("PASS admin OIDC exact-source SQL: 7 scenarios including 5 observed concurrent lock waits",flush=True)
+
+# The original seven scenarios remain unchanged. Add a synthetic root pin case.
+actor,sid,wallet,finish,check=setup()
+sql(f"update v4_ops_private.members set is_root=true where wallet='{wallet}'")
+require(sql(finish),"f","legacy expected ID is not independent root pin")
+require(check(),"0","unpinned root no binding")
+tid=sql(f"select telegram_id from v4_ops_private.bot_expected_ids where wallet='{wallet}'")
+sql(f"insert into v4_ops_private.bot_root_identity_pin values('{wallet}','{tid}',1)")
+require(sql(finish),"t","independently pinned root numeric ID; null username")
+require(check(),"1","single pinned root binding")
+require(sql(finish),"f","root replay denied")
+for role in ("anon","authenticated","service_role"):
+    require(sql(f"select has_table_privilege('{role}','v4_ops_private.bot_root_identity_pin','INSERT')"),"f","root pin cannot be self provisioned")
+print("PASS independent root pin; legacy expected ID alone denied, exact numeric identity accepted",flush=True)

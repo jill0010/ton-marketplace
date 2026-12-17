@@ -55,3 +55,18 @@ test("R5 parent order decisions cannot use legacy RPCs and listing preparation s
  assert.ok(section.includes("listing_enabled:false,maySign:false,mayBroadcast:false"));
  assert.ok(!/\.rpc\(|runGetMethod|v4MainnetPreflight|cachedV4Rate|admission_snapshot_id/.test(section));
 });
+
+test("R5 listing admission is review-only and root Telegram identity requires independent numeric pin",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const edge=read("supabase/functions/marketplace-v2-state/index.ts");
+ assert.ok(!edge.includes("r5_listing_review"));
+ assert.ok(edge.includes("listing_enabled:false,maySign:false,mayBroadcast:false"));
+ const sql=read("supabase/operations/v4-admin-center-bot-identity.sql");
+ assert.ok(sql.includes("CREATE TABLE v4_ops_private.bot_root_identity_pin"));
+ assert.ok(sql.includes("REVOKE ALL ON v4_ops_private.bot_root_identity_pin FROM PUBLIC,anon,authenticated,service_role"));
+ assert.ok(!sql.includes("lower(p_username)"));
+ assert.ok(sql.includes("p.telegram_id=e.telegram_id AND p.member_revision=e.member_revision"));
+ const candidate=read("tests/r5-revocation-candidate/listing-admission.review.sql");
+ assert.ok(candidate.includes("unique(network,item)")&&candidate.includes("for share")&&candidate.includes("for update"));
+ assert.ok(candidate.includes("No production route, migration, signer, or transaction payload"));
+});
