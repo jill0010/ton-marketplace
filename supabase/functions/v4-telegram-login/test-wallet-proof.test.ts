@@ -129,3 +129,25 @@ Deno.test("R5 staging domain is exact, cryptographically bound, and not intercha
  const rpc=async(name:string,args:Record<string,unknown>)=>({data:name==="v4_offchain_claim_request"||args.p_session===binding.p_session,error:null});
  if((await testWalletProofAction({...main,action:"verify-offchain-test-wallet-proof"},binding,true,rpc,async()=>true,()=>now,true,domain)).status!==409)throw Error("Production proof accepted by staging");
 });
+
+Deno.test("R5 synthetic W5 endpoint propagates distinct session binding and fails closed on rejected consumption",async()=>{
+ const f=await w5Fixture(), other={...binding,p_actor:"synthetic-actor-b",p_session:"synthetic-session-b",p_verified_at:"synthetic-verified-b"};
+ const body={...f,action:"verify-offchain-test-wallet-proof"};
+ let consumed=false,attempts=0;
+ // This is a mocked persistence contract, not a live SQL or physical-device replay test.
+ const rpc=async(name:string,args:Record<string,unknown>)=>{
+  if(name==="v4_offchain_claim_request")return {data:true,error:null};
+  if(name!=="v4_offchain_consume_test_wallet_challenge")throw Error("Unexpected RPC");
+  attempts++;
+  const match=args.p_actor===binding.p_actor&&args.p_session===binding.p_session&&args.p_id===binding.p_id&&args.p_verified_at===binding.p_verified_at&&args.p_payload===f.proof.payload&&args.p_wallet===f.address&&args.p_timestamp===now;
+  if(!match||consumed)return {data:false,error:null};
+  consumed=true;return {data:true,error:null};
+ };
+ const run=(b:typeof binding)=>testWalletProofAction(body,b,true,rpc,async()=>true,()=>now,true);
+ const denied=await run(other);
+ if(denied.status!==409||denied.body.success!==false||consumed)throw Error("Rejected cross-session RPC must fail closed");
+ const valid=await run(binding);
+ if(valid.status!==200||valid.body.success!==true||!consumed||valid.body.payment_enabled!==false||valid.body.may_broadcast!==false)throw Error("Valid synthetic owner proof failed");
+ const replay=await run(binding);
+ if(replay.status!==409||replay.body.success!==false||attempts!==3)throw Error("Rejected repeated RPC must fail closed");
+});
