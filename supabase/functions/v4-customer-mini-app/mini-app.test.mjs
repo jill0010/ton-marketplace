@@ -278,3 +278,46 @@ test("native wallet uses an isolated non-restoring connection and no payment or 
  assert.match(source,/analytics:\{mode:"off"\}/);
  assert.doesNotMatch(source,/\b(?:sendTransaction|signData|setConnectRequestParameters|localStorage|sessionStorage)\s*[.(]/);
 });
+
+test("Mini App CSP permits the pinned official wallet registry, wallet icons and both SSE transport routes without broadening script or frame policy",()=>{
+ const html=readFileSync(new URL("../../../mini-app.html",import.meta.url),"utf8");
+ const walletSource=readFileSync(new URL("../../../src/mini-app/wallet-view.tsx",import.meta.url),"utf8");
+ const registry=JSON.parse(readFileSync(new URL("../../../public/mini-app-wallets-v2.json",import.meta.url),"utf8"));
+ const policy=html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)?.[1];
+ assert.ok(policy);
+ const directives=Object.fromEntries(policy.split(";").map(s=>s.trim().split(/\s+/)).filter(([key])=>key).map(([key,...sources])=>[key,sources]));
+ assert.deepEqual(directives["default-src"],["'none'"]);
+ assert.deepEqual(directives["script-src"],["'self'","https://telegram.org"]);
+ assert.deepEqual(directives["object-src"],["'none'"]);
+ assert.deepEqual(directives["base-uri"],["'none'"]);
+ assert.deepEqual(directives["form-action"],["'none'"]);
+ assert.deepEqual(directives["font-src"],["'self'"]);
+ assert.equal(directives["frame-src"],undefined);
+ assert.match(walletSource,/walletsListSource:"https:\/\/freegment\.com\/mini-app-wallets-v2\.json"/);
+ const connection=new Set(["https://qmvvlkierfiogituccbo.supabase.co","https://freegment.com/mini-app-wallets-v2.json","https://config.ton.org/wallets-v2.json"]);
+ const pictures=new Set(["'self'","data:","https://config.ton.org"]);
+ for(const wallet of registry){
+  const icon=new URL(wallet.image);assert.equal(icon.protocol,"https:");assert.equal(icon.username+icon.password,"");
+  pictures.add(icon.origin);
+  for(const bridge of wallet.bridge??[]){
+   if(bridge.type!=="sse")continue;
+   const location=new URL(bridge.url);assert.equal(location.protocol,"https:");assert.equal(location.username+location.password+location.search+location.hash,"");
+   const base=location.href.replace(/\/+$/,"");
+   connection.add(base+"/events");connection.add(base+"/message");
+  }
+ }
+ assert.deepEqual([...new Set(directives["connect-src"])].sort(),[...connection].sort());
+ assert.deepEqual([...new Set(directives["img-src"])].sort(),[...pictures].sort());
+ for(const name of ["telegram","gramwallet","telegram-wallet","tonkeeper"])assert.ok(registry.some(w=>w.app_name===name),"missing supported wallet "+name);
+ assert.ok(!directives["connect-src"].includes("https:"));
+ assert.ok(!directives["img-src"].includes("https:"));
+});
+test("wallet page reports asynchronous transport or policy failures and retains native return strategy",()=>{
+ const source=readFileSync(new URL("../../../src/mini-app/wallet-view.tsx",import.meta.url),"utf8");
+ assert.match(source,/ui\.onStatusChange\(/);
+ assert.match(source,/securitypolicyviolation/);
+ assert.match(source,/returnStrategy:"back"/);
+ assert.match(source,/walletUnverified/);
+ assert.match(source,/analytics:\{mode:"off"\}/);
+ assert.match(source,/restoreConnection=\{false\}/);
+});

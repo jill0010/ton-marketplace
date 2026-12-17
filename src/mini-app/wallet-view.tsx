@@ -7,7 +7,9 @@ import {tr,type Locale} from "./copy"
 // persisted connection, reuse its session, request ton_proof or send a transaction.
 const memory=new Map<string,string>()
 const connector=new TonConnect({
- manifestUrl:"https://freegment.com/freegment-tonconnect-manifest.json",analytics:{mode:"off"},
+ manifestUrl:"https://freegment.com/freegment-tonconnect-manifest.json",
+ // Pin the reviewed wallet registry to the CSP shipped with this Mini App.
+ walletsListSource:"https://freegment.com/mini-app-wallets-v2.json",analytics:{mode:"off"},
  storage:{getItem:async key=>memory.get(key)??null,setItem:async(key,value)=>{memory.set(key,value)},removeItem:async key=>{memory.delete(key)}}
 })
 function WalletControls({lang,onWebsite}:{lang:Locale;onWebsite:()=>void}){
@@ -16,7 +18,11 @@ function WalletControls({lang,onWebsite}:{lang:Locale;onWebsite:()=>void}){
  const [failed,setFailed]=useState(false)
  const address=wallet?.account.address
  const short=address&&/^-?\d+:[a-fA-F0-9]{64}$/.test(address)?address.slice(0,10)+"…"+address.slice(-8):null
- useEffect(()=>{ui.uiOptions={language:lang==="ru"?"ru":"en"}},[lang,ui])
+ useEffect(()=>{ui.uiOptions={language:lang==="ru"?"ru":"en",actionsConfiguration:{returnStrategy:"back"}}},[lang,ui])
+ // Receive transport errors after the modal opens; a resolved openModal is not a connection.
+ // Only expose a generic localized error, never bridge URLs, keys or wallet payloads.
+ useEffect(()=>ui.onStatusChange(connected=>{if(connected)setFailed(false)},()=>setFailed(true)),[ui])
+ useEffect(()=>{const blocked=(event:SecurityPolicyViolationEvent)=>{if(event.effectiveDirective==="connect-src")setFailed(true)};document.addEventListener("securitypolicyviolation",blocked);return()=>document.removeEventListener("securitypolicyviolation",blocked)},[])
  useEffect(()=>()=>{try{ui.closeModal()}catch{};if(ui.connected)void ui.disconnect().catch(()=>{}).finally(()=>memory.clear());else memory.clear()},[ui])
  const active=!!wallet&&!!short
  return <article className="mini-detail mini-account-card">

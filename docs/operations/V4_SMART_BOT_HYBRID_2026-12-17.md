@@ -140,3 +140,9 @@
 - 使用当前有效根绑定的脱敏生产数据库实际读探针：capability ready/accountActions true；summary 登记资产 2、定价资产 0；本人精确资产 1 条、他人资产 0 条；收益 authorized=false（未授予新同意，也未读取真实金额）；非根账号 denied=true。共用额度仍生效，未修改用户资产、订单或资金授权。
 - v4-customer-mini-app Edge 从 v6 增量到 v7 ACTIVE；下载 index.ts、handler.mjs、verify.mjs、deno.json 与 25ee76d GitHub 原文逐一一致。保持独立 Telegram initData 验签及原 verify_jwt=false；无 VPS/Bot、Secrets 或其它 Edge 修改。当前只确认生产数据库和 Edge 版本，未确认 Cloudflare 前端实际部署 SHA 或 Telegram 客户端当前版本。
 - 待根管理员实机：重新打开 @FgmtBot 的 Mini App，核验签名 Telegram 账户、资产精确详情/官网管理入口、空店铺与官网管理、收益未授权提示、广告官网入口、原生钱包本地连接/显示未核验/断开。无需进行付款、签名或发起交易。用户实机确认后才继续第二批（原生 TON Proof 钱包身份验证候选、Telegram 与已验证钱包身份关联、广告余额和投放数据独立授权读取、资产上架与店铺管理业务衔接）。真实付款、成交、交付及自动退款保持关闭，保留并行 P3.7 成果。
+
+### 第一批实机反馈及钱包通信修复候选（2026-12-17）
+- 根管理员实机截图确认：我的账户显示已核验 Telegram 身份，登记资产 2、已定价店铺 0，与生产探针一致；官网 Telegram 账户页面可打开；我的资产显示两条本人频道、我的店铺正确空状态、我的收益正确提示临时授权。钱包选择弹窗可打开，但用户确认桌面扫码与移动原生钱包拉起均未成功连接，移动端钱包图标缺失。未将第一批标记为全部实机通过，订单/精确资产详情/广告入口等没有本轮新截图的项目不据此新增通过结论。
+- 代码定位：mini-app.html 原 CSP connect-src 仅允许 Supabase，img-src 仅 self/data，既拦截官方钱包目录和 TON Connect HTTP SSE /events、/message，又拦截图标。以官方 ton-connect/wallets-list 的 wallets-v2.json blob c2c9cedbaf12f61aaf3b50347fb7710642009fad 为可审核快照固定在本域，保持官方钱包名称、连接链接及 bridge 原样；CSP 仅加本域目录、官方目录 URL、快照中 HTTPS bridge 两个协议端点及图片来源，保留默认拒绝、原脚本/字体/表单/对象规则，不允许任意 HTTPS、iframe 或外部脚本。以后钱包目录更新应与 CSP 同批更新；若钱包服务商改变桥或图标域名，需要重新审核。
+- 保留独立内存 TON Connect SDK，不恢复官网授权、不请求证明/签名/支付；明确 SDK 原生 back 返回策略，异步 bridge 状态错误和连接 CSP 违规只显示八语言通用提示，不记录私密会话/地址/URL。当前未登记独立 Telegram Mini App 短名，不假定 startapp 链接已配置；不变更 BotFather/VPS/Supabase/资金开关。待整批 CI 后重测桌面扫码、手机原生钱包和图标，再决定第二批钱包身份验证候选。
+- 本地使用当前 GitHub 精确源文件执行 Mini App Node 回归 24/24 成功（含原 22 个回归及 2 个新增传输/CSP 回归）。完整前端构建与共享 CI 待集中验收，Telegram 实机未复测。
