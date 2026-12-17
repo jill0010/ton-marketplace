@@ -25,3 +25,15 @@ test("all twelve physical wallet checks remain explicitly not run",()=>{
  assert.equal(rows.length,12);
  for(let i=0;i<12;i++){assert.ok(rows[i].startsWith("| R5-"+String(i+1).padStart(2,"0")+" |"));assert.match(rows[i],/\| not_run \|$/)}
 });
+
+test("V4 administrator chain surfaces remain read-only under NO_GO",()=>{
+ const ui=readFileSync(new URL("../../src/components/V4ChainAdminControls.tsx",import.meta.url),"utf8");
+ const edge=readFileSync(new URL("../../supabase/functions/marketplace-v2-state/index.ts",import.meta.url),"utf8");
+ const start=edge.indexOf("async function v4AdminAction("),end=edge.indexOf("\nDeno.serve(",start),handler=edge.slice(start,end);
+ assert.ok(start>=0&&end>start);
+ assert.ok(ui.includes("v4AdminReadOnlyAction(body.action)")&&ui.includes("runBoundAdmin("));
+ assert.ok(!/sendTransaction|signData|v4-admin-.*-prepare|challengeAndVerify/.test(ui));
+ assert.ok(handler.indexOf("if(!v4AdminReadOnlyAction(body.action))")>=0);
+ assert.ok(handler.indexOf("if(!v4AdminReadOnlyAction(body.action))")<handler.indexOf("auth.auth.getUser("));
+ assert.ok(!/SERVICE_ROLE|\.insert\(|payload,validUntil|mayBroadcast:true/.test(handler));
+});

@@ -1,3 +1,4 @@
+import {v4AdminReadOnlyAction} from "../supabase/functions/_shared/v4-admin-chain-policy.ts";
 import {adminNativeScope} from "../src/lib/admin-native-scope.ts";
 import {createStrictAuthLock,sdkAuthLockOptions,SDK_AUTH_LOCK_ACQUIRE_TIMEOUT_MS,type AuthLockRequest} from "../src/lib/strict-auth-lock.ts";
 import {sameAdminAuthority,sameAdminLoginOrigin,requireAdminContinuity,adminWalletCurrent,runBoundAdmin,runAdminWalletStep,runAdminVerifiedWrite,validAdminMfaCode,adminControlIntent,readAdminControlSnapshot} from "../src/lib/admin-operation-scope.ts";
@@ -176,4 +177,9 @@ Deno.test("strict SDK options explicitly supply pinned default and preserve inva
  assert(await config.lock("lock:synthetic",config.lockAcquireTimeout,async()=>true),"valid options failed");
  for(const invalid of [undefined,NaN,Infinity,-Infinity])await rejected(()=>lock("lock:synthetic",invalid as number,async()=>{throw Error("must not run")}));
  assert(requests===1,"invalid timeout reached lock manager");
+});
+
+Deno.test("V4 chain administration accepts only exact read actions during NO_GO",()=>{
+ for(const action of ["v4-admin-chain-state","v4-admin-custody"])assert(v4AdminReadOnlyAction(action),"read denied");
+ for(const action of ["v4-admin-chain-prepare","v4-admin-custody-prepare","v4-admin-rate-prepare","v4-admin-chain-state ","V4-admin-custody","",null,{},["v4-admin-custody"]])assert(!v4AdminReadOnlyAction(action),"non-read action accepted");
 });

@@ -25,3 +25,8 @@ export function v4AdminRateWindow(observedAt:unknown,lastObservedAt:number,now:n
  observedAt<=lastObservedAt||observedAt>now||observedAt<now-60||observedAt<1||observedAt>0xffffffff-300)throw Error("Rate observation stale or invalid");
  return {observedAt,expiresAt:observedAt+300,validUntil:Math.min(now+60,observedAt+110)};
 }
+
+// NO_GO is a branch-level boundary, not a user-controlled flag.
+export function v4AdminReadOnlyAction(action:unknown):action is "v4-admin-chain-state"|"v4-admin-custody"{
+ return action==="v4-admin-chain-state"||action==="v4-admin-custody";
+}
