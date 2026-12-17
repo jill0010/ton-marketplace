@@ -22,7 +22,7 @@ function headers(origin?:string):Record<string,string>{
 function out(status:number,code:string,origin?:string){
  return Response.json({success:false,code,...safe},{status,headers:headers(origin)});
 }
-export async function handleCandidateRequest(req:Request,p:RouterPorts,bodyTimeoutMs=5000):Promise<Response>{
+export async function handleCandidateRequest(req:Request,p:RouterPorts,bodyTimeoutMs=5000,dispatch=routeCandidate):Promise<Response>{
  const origin=req.headers.get("origin")??"";
  if(p.environment!=="staging")return out(503,"R5_NOT_RELEASED");
  if(origin!==p.approvedOrigin||origin!=="https://"+r5StagingProofDomain)return out(403,"R5_ORIGIN_DENIED");
@@ -52,7 +52,7 @@ export async function handleCandidateRequest(req:Request,p:RouterPorts,bodyTimeo
   clearTimeout(timer);
   const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length}
   const body=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes));
-  const r=await routeCandidate(req.method,origin,req.headers.get("authorization"),body,p);
+  const r=await dispatch(req.method,origin,req.headers.get("authorization"),body,p);
   return Response.json(r.body,{status:r.status,headers:headers(origin)});
  }catch{
   if(timedOut){void reader.cancel().catch(()=>{});return out(408,"R5_BODY_TIMEOUT",origin)}
