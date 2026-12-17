@@ -371,3 +371,30 @@ get fun `test admission third actual bounce leaves quarantined liability and no 
     expect(finalProgress.dispatchHash).toEqual(p3.dispatchHash);
     expect(net.runGetMethod<coins>(recipient,"admissionFixtureReceived")).toEqual(0);
 }
+
+get fun `test admission small unsolicited transfers and bad payment values do not change liabilities`() {
+    val (gate,a,b,seller,k0,k1,k2)=admissionRefundFixture();
+    val h=net.runGetMethod<uint256>(gate,"channelAdmissionReceiptHash",[1]);
+    val terms=admissionTerms(gate,seller,1,true,grams("1"));
+    val q=admissionQuote(gate,terms,b,77,grams("1.2"),1700000300);
+    var i=0;
+    while (i<16) {
+        // Actual emulator transactions. Empty and malformed non-bounce
+        // messages may affect balance/fees but cannot create a purchase receipt.
+        net.send(b,createMessage({bounce:false,value:grams("0.001"),dest:gate,body:beginCell().endCell()}));
+        net.send(a,createMessage({bounce:false,value:grams("0.001"),dest:gate,body:beginCell().storeUint(0x12345678,32).endCell()}));
+        i+=1;
+    }
+    expect(admissionSend(b,gate,admissionFund(q,k0,k1,k2),grams("0.05"))).toHaveFailedTx({to:gate,exitCode:854});
+    expect(net.runGetMethod<uint64>(gate,"channelAdmissionRejectedCount")).toEqual(1);
+    expect(net.runGetMethod<uint256>(gate,"channelAdmissionReceiptHash",[1])).toEqual(h);
+    admissionAssertAccounting(gate,grams("1.2"),0,0,0);
+    val dispatch=admissionRefundStatement(gate,1,h,1,1,0,0);
+    expect(admissionSend(seller,gate,admissionRefundBody(dispatch,k0,k1,k2),grams("0.1")-1)).toHaveFailedTx({to:gate,exitCode:856});
+    admissionAssertAccounting(gate,grams("1.2"),0,0,0);
+    expect(admissionSend(seller,gate,admissionRefundBody(dispatch,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx<ChannelRejectedRefundV1>({from:gate,to:b,value:grams("1.2")});
+    val p=admissionProgress(gate,1);
+    val credit=admissionRefundStatement(gate,1,h,1,2,p.dispatchHash,910);
+    expect(admissionSend(seller,gate,admissionRefundBody(credit,k0,k1,k2),grams("0.1"))).toHaveSuccessfulTx({to:gate});
+    admissionAssertAccounting(gate,0,0,grams("1.2"),0);
+}

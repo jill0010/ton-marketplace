@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 test("no candidate path authorizes funds, orders, delivery, signing or refunds",()=>{
- for(const name of ["channel-admission-chain-proof.mjs","channel-admission-finality.mjs","channel-admission-chain-journal.mjs","channel-admission-evidence-archive.mjs","channel-admission-order-candidate.mjs","channel-admission-delivery-evidence.mjs","channel-admission-candidate-recovery.mjs","channel-admission-archive-replay.mjs","channel-admission-funds-recovery.mjs","channel-admission-funds-evidence.mjs","channel-admission-funds-journal.mjs"]){
+ for(const name of ["channel-admission-chain-proof.mjs","channel-admission-finality.mjs","channel-admission-chain-journal.mjs","channel-admission-evidence-archive.mjs","channel-admission-order-candidate.mjs","channel-admission-delivery-evidence.mjs","channel-admission-candidate-recovery.mjs","channel-admission-archive-replay.mjs","channel-admission-funds-recovery.mjs","channel-admission-funds-evidence.mjs","channel-admission-funds-journal.mjs","channel-admission-fee-budget.mjs"]){
   const s=readFileSync(new URL("./"+name,import.meta.url),"utf8");
   assert.doesNotMatch(s,/(mayMarkPaid|paymentConfirmed|mayBroadcast|mayNotifyDelivery|refundAuthorized|maySign|realOrderCreated|maySend|mayMigrate)\s*:\s*true/);
   assert.doesNotMatch(s,/\.(sendTransaction|sendBoc|signData)\s*\(/);
