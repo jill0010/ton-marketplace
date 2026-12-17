@@ -1,8 +1,9 @@
-import {useEffect,useRef,useState} from "react"
+import {useEffect,useLayoutEffect,useRef,useState} from "react"
 import TonConnect from "@tonconnect/sdk"
 import {TonConnectUIProvider,useTonConnectUI,useTonWallet,THEME} from "@tonconnect/ui-react"
 import {tr,type Locale} from "./copy"
 import {walletRequest,walletIsVerified,shortWallet,type WalletContext,type WalletStatus} from "./wallet-api"
+import {createMiniWalletLifetime} from "./wallet-lifetime"
 
 // Transport remains separate from the website and in memory. Native TON Proof
 // is an explicit identity-only request; never requests transaction or arbitrary message signatures.
@@ -18,33 +19,59 @@ function WalletControls({lang,onWebsite,ctx}:Props){
  const [ui]=useTonConnectUI(),wallet=useTonWallet()
  const [failed,setFailed]=useState(false),[modalOpen,setModalOpen]=useState(false)
  const [status,setStatus]=useState<WalletStatus|null>(null),[busy,setBusy]=useState(false),[proofError,setProofError]=useState(false)
- const live=useRef(false),pending=useRef<string|null>(null),transport=useRef(false),context=useRef(ctx)
- context.current=ctx
+ type Scope={ctx:WalletContext;life:ReturnType<typeof createMiniWalletLifetime>;pending:{payload:string;ticket:number}|null;transport:string|null}
+ const scopeRef=useRef<Scope|null>(null)
+ const {endpoint,apiKey,initData,expiresAt,page}=ctx
  const address=wallet?.account.address
  const short=address&&/^-?\d+:[a-fA-F0-9]{64}$/.test(address)?shortWallet(address):null
  useEffect(()=>{ui.uiOptions={language:lang==="ru"?"ru":"en",actionsConfiguration:{returnStrategy:"back"}}},[lang,ui])
- useEffect(()=>{
-  live.current=true;void walletRequest(context.current,"status").then(p=>{if(live.current)setStatus(p)}).catch(()=>{})
-  return()=>{live.current=false;pending.current=null;try{ui.closeModal();ui.setConnectRequestParameters(null)}catch{};if(ui.connected)void ui.disconnect().catch(()=>{}).finally(()=>memory.clear());else memory.clear()}
- },[ui])
- useEffect(()=>ui.onModalStateChange(state=>{setModalOpen(state.status==="opened");if(state.status==="closed"&&state.closeReason==="action-cancelled"){pending.current=null;ui.setConnectRequestParameters(null);setFailed(false);setBusy(false)}}),[ui])
- useEffect(()=>ui.onStatusChange(connected=>{
-  if(!connected){
-   const wasConnected=transport.current;transport.current=false
-   if(wasConnected&&live.current&&!pending.current)void walletRequest(context.current,"unlink").then(p=>{if(live.current)setStatus(p)}).catch(()=>{if(live.current){setStatus(null);setProofError(true)}})
-   return
-  }
-  transport.current=true;setFailed(false)
-  const expected=pending.current
-  if(!expected)return
-  pending.current=null;ui.setConnectRequestParameters(null)
-  const item=connected.connectItems?.tonProof
-  if(!item||!("proof" in item)||item.proof.payload!==expected){setProofError(true);setBusy(false);return}
-  const a=connected.account
-  void walletRequest(context.current,"verify",{network:a.chain,address:a.address.toLowerCase(),state_init:a.walletStateInit,public_key:a.publicKey?.toLowerCase()??null,proof:item.proof}).then(p=>{
-   if(live.current){setStatus(p);setProofError(!p.verified)}
-  }).catch(()=>{if(live.current)setProofError(true)}).finally(()=>{if(live.current)setBusy(false)})
- },()=>{if(ui.modalState.status==="closed"&&ui.modalState.closeReason!=="action-cancelled"){pending.current=null;ui.setConnectRequestParameters(null);setFailed(true);setBusy(false)}}),[ui])
+ // Install the committed context and invalidate its predecessor before paint.
+ // Context replacement is local cleanup, never an unlink using the new identity.
+ useLayoutEffect(()=>{
+  const scope:Scope={ctx:{endpoint,apiKey,initData,expiresAt,page},life:createMiniWalletLifetime(expiresAt,Date.now),pending:null,transport:null}
+  scopeRef.current=scope
+  setStatus(null);setBusy(false);setFailed(false);setProofError(false);setModalOpen(false)
+  const current=(ticket:number)=>scopeRef.current===scope&&scope.life.current(ticket)
+  const clear=()=>{scope.life.invalidate();scope.pending=null;setStatus(null);setBusy(false);ui.setConnectRequestParameters(null)}
+  const ticket=scope.life.begin()
+  if(current(ticket))void walletRequest(scope.ctx,"status").then(p=>{if(current(ticket))setStatus(p)}).catch(()=>{if(current(ticket))setProofError(true)})
+  const offModal=ui.onModalStateChange(state=>{
+   if(!scope.life.valid())return
+   setModalOpen(state.status==="opened")
+   if(state.status==="closed"&&state.closeReason==="action-cancelled"){clear();setFailed(false)}
+  })
+  const offWallet=ui.onStatusChange(connected=>{
+   if(!scope.life.valid())return
+   if(!connected){
+    const wasConnected=scope.transport!==null;scope.transport=null
+    if(wasConnected&&!scope.pending){
+     clear()
+     const id=scope.life.begin()
+     void walletRequest(scope.ctx,"unlink").then(p=>{if(current(id))setStatus(p)}).catch(()=>{if(current(id))setProofError(true)})
+    }
+    return
+   }
+   const a=connected.account,key=a.chain+":"+a.address.toLowerCase()
+   if(scope.transport&&scope.transport!==key){scope.transport=key;clear();setProofError(true);return}
+   scope.transport=key;setFailed(false)
+   const expected=scope.pending
+   if(!expected||!current(expected.ticket))return
+   scope.pending=null;ui.setConnectRequestParameters(null)
+   const item=connected.connectItems?.tonProof
+   if(a.chain!=="-239"||!a.walletStateInit||!item||!("proof" in item)||item.proof.payload!==expected.payload){clear();setProofError(true);return}
+   void walletRequest(scope.ctx,"verify",{network:a.chain,address:a.address.toLowerCase(),state_init:a.walletStateInit,public_key:a.publicKey?.toLowerCase()??null,proof:item.proof}).then(p=>{
+    if(!current(expected.ticket)||scope.transport!==key)return
+    if(!p.verified||p.wallet!==a.address.toLowerCase()){setStatus(null);setProofError(true);return}
+    setStatus(p);setProofError(false)
+   }).catch(()=>{if(current(expected.ticket)){setStatus(null);setProofError(true)}}).finally(()=>{if(current(expected.ticket))setBusy(false)})
+  },()=>{if(scope.life.valid()&&ui.modalState.status==="closed"&&ui.modalState.closeReason!=="action-cancelled"){clear();setFailed(true)}})
+  const expire=()=>{if(!scope.life.valid()){scope.life.close();scope.pending=null;scope.transport=null;setStatus(null);setBusy(false);try{ui.closeModal();ui.setConnectRequestParameters(null)}catch{/* local scope already closed */}}}
+  const timer=window.setTimeout(expire,Math.max(0,expiresAt*1000-Date.now()))
+  document.addEventListener("visibilitychange",expire)
+  return()=>{scope.life.close();scope.pending=null;scope.transport=null;if(scopeRef.current===scope)scopeRef.current=null;offModal();offWallet();clearTimeout(timer);document.removeEventListener("visibilitychange",expire);try{ui.closeModal();ui.setConnectRequestParameters(null)}catch{/* old scope closed */}}
+ },[ui,endpoint,apiKey,initData,expiresAt,page])
+ // Physical bridge cleanup is separate from identity-context replacement.
+ useEffect(()=>()=>{if(ui.connected)void ui.disconnect().catch(()=>{}).finally(()=>memory.clear());else memory.clear()},[ui])
  useEffect(()=>{
   if(!status?.proofExpiresAt)return
   const expire=()=>{if(!walletIsVerified(status))setStatus(s=>s?{...s,verified:false,adsAuthorized:false,wallet:undefined}:null)}
@@ -53,27 +80,37 @@ function WalletControls({lang,onWebsite,ctx}:Props){
  },[status])
  const active=!!wallet&&!!short,verified=walletIsVerified(status)
  const connect=async()=>{
-  setFailed(false);setProofError(false)
+  const scope=scopeRef.current
+  if(!scope?.life.valid()||busy||modalOpen)return
+  const id=scope.life.begin(),current=()=>scopeRef.current===scope&&scope.life.current(id)
+  scope.pending=null;setFailed(false);setProofError(false)
   if(ui.connected||verified){
-   setBusy(true);try{
-    if(status){const p=await walletRequest(context.current,"unlink");setStatus(p)}
-    if(ui.connected){transport.current=false;await ui.disconnect()}
-   }catch{setProofError(true)}finally{setBusy(false)}
+   setBusy(true);setStatus(null)
+   try{
+    if(status){const p=await walletRequest(scope.ctx,"unlink");if(!current())return;setStatus(p)}
+    if(current()&&ui.connected){scope.transport=null;await ui.disconnect()}
+   }catch{if(current())setProofError(true)}finally{if(current())setBusy(false)}
    return
   }
   ui.setConnectRequestParameters(null)
-  void ui.openModal().catch(()=>setFailed(true))
+  try{await ui.openModal()}catch{if(current())setFailed(true)}
  }
  const verify=async()=>{
-  setBusy(true);setProofError(false);setFailed(false)
+  const scope=scopeRef.current
+  if(!scope?.life.valid()||busy||modalOpen)return
+  const id=scope.life.begin(),current=()=>scopeRef.current===scope&&scope.life.current(id)
+  scope.pending=null;setBusy(true);setStatus(null);setProofError(false);setFailed(false)
   try{
-   if(ui.connected){transport.current=false;await ui.disconnect()}
-   const p=await walletRequest(context.current,"issue");setStatus(p)
+   if(ui.connected){scope.transport=null;await ui.disconnect()}
+   if(!current())return
+   const p=await walletRequest(scope.ctx,"issue")
+   if(!current())return
    if(typeof p.payload!=="string"||!/^mini-app-v1:[0-9a-f]{64}$/.test(p.payload))throw Error("Invalid identity challenge")
-   pending.current=p.payload
+   setStatus(p)
+   scope.pending={payload:p.payload,ticket:id}
    ui.setConnectRequestParameters({state:"ready",value:{tonProof:p.payload}})
    await ui.openModal()
-  }catch{pending.current=null;ui.setConnectRequestParameters(null);setProofError(true);setBusy(false)}
+  }catch{if(current()){scope.pending=null;ui.setConnectRequestParameters(null);setProofError(true);setBusy(false)}}
  }
  return <article className="mini-detail mini-account-card">
   <p className="mini-hint">{t("walletLocalHint")}</p>

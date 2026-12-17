@@ -130,9 +130,9 @@ let failed=false,original;
 try{
  if(mode!=="iframe")await Promise.race([createWorkerTab(),result.then(()=>{throw Error("Fixture returned before independent target creation")})]);
  const v=await result;console.log(JSON.stringify(v));assert.equal(v.ok,true);
- assert.deepEqual(v.results,mode==="iframe"?["remote invalidation delivered","overlapping mutation rejected","lock released after completion","lock released after failure"]:mode==="tabs"?["independent top-level contexts","remote invalidation sealed old authorization","overlapping mutation rejected","late synthetic Auth result rejected","lock released after completion","lock released after failure"]:["real browser SDK in two top-level pages","remote SDK sign-in and verified local scope","SDK session replacement rejects old authority","delayed actual SDK refresh remains sealed","SDK cross-page logout and storage cleanup"]);
+ assert.deepEqual(v.results,mode==="iframe"?["remote invalidation delivered","overlapping mutation rejected","lock released after completion","lock released after failure"]:mode==="tabs"?["independent top-level contexts","remote invalidation sealed old authorization","overlapping mutation rejected","late synthetic Auth result rejected","lock released after completion","lock released after failure"]:["real browser SDK in two top-level pages","remote SDK sign-in and verified local scope","SDK session replacement rejects old authority","delayed actual SDK refresh remains sealed","actual browser SDK automatic refresh remains sealed","SDK cross-page logout and storage cleanup"]);
 }catch(e){failed=true;original=e}
 clearTimeout(timer);
 try{await cleanup()}catch(e){if(failed)throw new AggregateError([original,e],"Browser assertions and cleanup failed",{cause:original});throw e}
 if(failed)throw original;
-console.log(mode==="iframe"?"PASS all four browser assertions and mandatory cleanup":mode==="tabs"?"PASS all six independent-page assertions and mandatory cleanup":"PASS all five browser SDK assertions and mandatory cleanup");
+console.log(mode==="iframe"?"PASS all four browser assertions and mandatory cleanup":mode==="tabs"?"PASS all six independent-page assertions and mandatory cleanup":"PASS all six browser SDK assertions and mandatory cleanup");

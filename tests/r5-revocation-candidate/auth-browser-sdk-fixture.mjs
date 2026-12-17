@@ -13,8 +13,8 @@ const send=(kind,id,extra={})=>bus.postMessage({from:worker?"worker":"controller
 const check=(v,m)=>{if(!v)throw Error(m)};
 const user={id:actor,aud:"authenticated",role:"authenticated",email:"fixture@example.invalid",app_metadata:{provider:"email",providers:["email"]},user_metadata:{},created_at:"2025-01-01T00:00:00Z",is_anonymous:false,factors:[]};
 const enc=x=>btoa(JSON.stringify(x)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
-const response=id=>({access_token:enc({alg:"HS256",typ:"JWT"})+"."+enc({sub:actor,session_id:id,aal:"aal2",role:"authenticated",aud:"authenticated",iss:fakeOrigin+"/auth/v1",exp:Math.floor(Date.now()/1000)+3600,iat:Math.floor(Date.now()/1000),amr:[{method:"password",timestamp:1700000000}]})+".c3ludGhldGlj",refresh_token:"synthetic-refresh-"+id,token_type:"bearer",expires_in:3600,user});
-let next=sid,refreshRelease,refreshPending=false;
+const response=(id,ttl=3600)=>({access_token:enc({alg:"HS256",typ:"JWT"})+"."+enc({sub:actor,session_id:id,aal:"aal2",role:"authenticated",aud:"authenticated",iss:fakeOrigin+"/auth/v1",exp:Math.floor(Date.now()/1000)+ttl,iat:Math.floor(Date.now()/1000),amr:[{method:"password",timestamp:1700000000}]})+".c3ludGhldGlj",refresh_token:"synthetic-refresh-"+id,token_type:"bearer",expires_in:3600,user});
+let next=sid,refreshRelease,refreshPending=false,refreshId=4;
 const unexpected=[],events=[];
 const mockFetch=async(input,init)=>{
  const url=new URL(typeof input==="string"?input:input.url),method=init?.method??(typeof input==="string"?"GET":input.method);
@@ -22,7 +22,7 @@ const mockFetch=async(input,init)=>{
  if(method==="POST"&&url.pathname==="/auth/v1/token"){
   if(url.searchParams.get("grant_type")==="password")return Response.json(response(next));
   if(url.searchParams.get("grant_type")==="refresh_token"&&worker&&refreshPending){
-   await new Promise(resolve=>{refreshRelease=resolve;send("refresh-started",4)});
+   await new Promise(resolve=>{refreshRelease=resolve;send("refresh-started",refreshId)});
    return Response.json(response(other));
   }
  }
@@ -64,6 +64,22 @@ if(worker){
     check(events.includes("TOKEN_REFRESHED"),"Missing SDK refresh event");
     await gate.inspect();check(!gate.getSnapshot().ready,"Late refresh reopened gate");send("refreshed",m.id);return
    }
+   if(m.kind==="auto-refresh"){
+    await gate.inspect(true);check(gate.getSnapshot().ready,"Fresh gate not ready before automatic refresh");
+    const baseline=events.filter(x=>x==="TOKEN_REFRESHED").length;
+    const saved=JSON.parse(localStorage.getItem(storageKey)),near=response(other,30);
+    saved.access_token=near.access_token;saved.expires_at=Math.floor(Date.now()/1000)+30;saved.expires_in=30;
+    localStorage.setItem(storageKey,JSON.stringify(saved));
+    refreshId=7;refreshPending=true;refreshRelease=undefined;
+    send("auto-prepared",7,{count:invalidations});
+    try{
+     await client.auth.startAutoRefresh();
+     await until(()=>events.filter(x=>x==="TOKEN_REFRESHED").length>baseline,"No automatic SDK refresh event");
+     await client.auth.stopAutoRefresh();
+     await gate.inspect();check(!gate.getSnapshot().ready,"Automatic refresh reopened sealed authorization");send("auto-refreshed",7);
+    }finally{refreshPending=false;refreshRelease?.();await client.auth.stopAutoRefresh()}
+    return
+   }
    if(m.kind==="release"){check(refreshPending&&refreshRelease,"No pending refresh");refreshRelease();return}
    if(m.kind==="logout"){
     await until(()=>events.includes("SIGNED_OUT"),"No remote SDK logout event");
@@ -96,6 +112,11 @@ if(worker){
   send("refresh",4);await wait("refresh-started",4);
   await exclusiveAdminAuth(()=>true,async()=>{const notice=await wait("invalidated",0);check(notice.ready===false,"Remote gate not sealed")});
   await requireReleasedLock();send("release",4);await wait("refreshed",4);results.push("delayed actual SDK refresh remains sealed");
+  send("auto-refresh",7);const prepared=await wait("auto-prepared",7);await wait("refresh-started",7);
+  // The worker reports the current invalidation counter; accept only a new signal.
+  for(let i=inbox.length-1;i>=0;i--)if(inbox[i].kind==="invalidated"&&inbox[i].count<=prepared.count)inbox.splice(i,1);
+  await exclusiveAdminAuth(()=>true,async()=>{const notice=await wait("invalidated",0);check(notice.count>prepared.count&&notice.ready===false,"Automatic refresh did not receive fresh invalidation")});
+  await requireReleasedLock();send("release",7);await wait("auto-refreshed",7);results.push("actual browser SDK automatic refresh remains sealed");
   await exclusiveAdminAuth(()=>true,async()=>{const r=await client.auth.signOut({scope:"local"});check(!r.error,"SDK signout failed")});
   await requireReleasedLock();send("logout",5);await wait("logged-out",5);check(await read()===null&&localStorage.getItem(storageKey)===null,"Controller session not cleared");
   check(unexpected.length===0,"Unexpected SDK HTTP request");results.push("SDK cross-page logout and storage cleanup");
