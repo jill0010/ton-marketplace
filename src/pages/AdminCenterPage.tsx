@@ -1,4 +1,5 @@
 import {CustomerBotMenuEditor} from "../components/CustomerBotMenuEditor"
+import {MiniAppAdminControl} from "../components/MiniAppAdminControl";
 import bundledPublicCopy from "../lib/public-ui-copy.json";
 import bundledPublicPack from "../lib/public-language-pack.json";
 import {useState,useEffect,useRef} from "react";
@@ -238,7 +239,7 @@ function Workspace({onClose,fast=false,legacy=false}:{onClose:()=>Promise<void>;
    {tab==="account"&&<section className="space-y-4"><h2 className="text-xl font-semibold">账户与通知设置</h2><p className="break-all text-sm text-[#929EAD]">已验证管理钱包：{validData.wallet}</p><OpsTelegramBinding key={validData.wallet}/><Link className={btn} to="/admin/login">邮箱恢复登录</Link></section>}
    {(tab==="tasks"||tab==="overview")&&<><h1 className="text-2xl font-semibold">{tab==="tasks"?"总待办中心":"运营总览"}</h1><p className="text-sm text-[#929EAD]">授权任务统计 · 列表最多200条 · 已审核不代表交付或资金结算完成。</p><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{[["未领取",validData.counts.open],["紧急",validData.counts.urgent],["我的处理中",validData.counts.claimed],["已审核",validData.counts.reviewed]].map(([k,v])=><button type="button" key={k} className="rounded-lg bg-[#141A23] border border-[#29323D] p-4 text-left disabled:cursor-default" disabled={tab==="overview"} onClick={()=>{setFilterState(k==="未领取"?"open":k==="我的处理中"?"claimed":k==="已审核"?"reviewed":"active");setFilterPriority(k==="紧急"?"0":"all")}}><span className="text-sm text-[#929EAD]">{k}</span><p className="mt-2 text-3xl tabular-nums">{v}</p></button>)}</div></>}
    {tab==="overview"&&<section className="rounded-lg border border-[#29323D] bg-[#141A23] p-4 space-y-3"><h2 className="font-semibold">可核验运营数据</h2><p className="text-sm text-[#929EAD]">当前工作台已连接授权待办统计。真实成交金额、平台收入及业务趋势尚未接入统一授权总览，不显示推测数字。</p>{legacy&&validData.root&&<Link className={btn} to="/admin/dashboard">查看现有商品与订单统计</Link>}<Link className={btn} to="/admin/tasks">返回总待办</Link></section>}
-   {tab==="bots"&&botView==="internal"&&(validData.root||validData.scopes.includes("bots:read"))&&<BotCenter root={validData.root}/>}{tab==="bots"&&botView==="customer"&&validData.root&&<CustomerBotDispatch/>}
+   {tab==="bots"&&botView==="internal"&&(validData.root||validData.scopes.includes("bots:read"))&&<BotCenter root={validData.root}/>}{tab==="bots"&&botView==="customer"&&validData.root&&<><MiniAppAdminControl rpc={rpc} message={adminMessage}/><CustomerBotDispatch/></>}
    {tab==="bots"&&botView==="templates"&&(validData.root||validData.scopes.includes("bots:read"))&&<BotTemplateCenter root={validData.root} canEdit={validData.root||validData.scopes.includes("bots:review")}/>}
    {tab==="growth"&&(validData.root||validData.scopes.includes("bots:read"))&&<GrowthCenter root={validData.root} canEdit={validData.root||validData.scopes.includes("bots:review")}/>}
    {tab==="language"&&(validData.root||validData.scopes.includes("language:read"))&&<DynamicTranslations root={validData.root}/> }
