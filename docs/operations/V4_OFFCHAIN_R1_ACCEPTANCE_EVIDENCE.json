@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-17",
+  "repository": "jill0010/ton-marketplace",
+  "branch": "feature/v4-unified",
+  "acceptedCandidateCommit": "9e01108cdb4b0262d2ee6918ea52108eab68f8df",
+  "candidateCi": "passed",
+  "decision": "NO_GO",
+  "realPaymentEnabled": false,
+  "realTradeEnabled": false,
+  "productionVerified": false,
+  "stages": [
+    {
+      "phase": "R1 A",
+      "commit": "b3264e6148ee15f1ea2205d3dbbf91ee568fa9a4",
+      "runId": 50003469877,
+      "workflow": "Contracts",
+      "conclusion": "success",
+      "scope": "Exhausted liability, unknown funds, conservation",
+      "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50003469877"
+    },
+    {
+      "phase": "R1 B",
+      "commit": "3f39dcc558c41fb7a86309d730c79f130432b52b",
+      "runId": 50005162901,
+      "workflow": "Contracts",
+      "conclusion": "success",
+      "scope": "Dual fixture signatures, local journal and cross-asset claims",
+      "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50005162901"
+    },
+    {
+      "phase": "R1 C",
+      "commit": "f63ae29f6b6d784c08d968586c8c5825f745d29d",
+      "runId": 50006537196,
+      "workflow": "Contracts",
+      "conclusion": "success",
+      "scope": "Normalized fee accounting and reserve pressure",
+      "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50006537196"
+    },
+    {
+      "phase": "R1 D",
+      "commit": "71ef044f7cb08c8e2c6a5003c05bddd9da25b1a8",
+      "runId": 50008279299,
+      "workflow": "Contracts",
+      "conclusion": "success",
+      "scope": "Winner allocation and reopening denial",
+      "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50008279299"
+    },
+    {
+      "phase": "R1 final",
+      "commit": "9e01108cdb4b0262d2ee6918ea52108eab68f8df",
+      "runId": 50010441828,
+      "workflow": "Contracts",
+      "conclusion": "success",
+      "scope": "Cross-module regression and explicit false fee-bound flag",
+      "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50010441828"
+    }
+  ],
+  "supersededFailure": {
+    "commit": "27716c8e45f13c21eaa142215612d48786761e0d",
+    "runId": 50009447886,
+    "reason": "liveFeeBoundsVerified missing",
+    "fix": "9e01108cdb4b0262d2ee6918ea52108eab68f8df"
+  },
+  "finalJobId": 154158479716,
+  "logExcerpts": [
+    "2026-12-17T08:30:36.8270187Z ✔ eight isolated processes contend for one cross-asset hash claim; no second review (276.66271ms)",
+    "2026-12-17T08:30:37.3981735Z ✔ signed inventory, persistent review, fee and winner review bind same account; reopening denied (71.892456ms)",
+    "2026-12-17T08:30:37.3983322Z ✔ exhausted receipt and unknown gross remain protected through whole review (24.727714ms)",
+    "2026-12-17T08:30:37.3984648Z ✔ 128-order boundary and deterministic fee rounding conservation (281.033459ms)",
+    "2026-12-17T08:30:38.5331780Z ℹ tests 103",
+    "2026-12-17T08:30:38.5332433Z ℹ pass 103",
+    "2026-12-17T08:30:38.5332632Z ℹ fail 0"
+  ],
+  "blockers": {
+    "native_positive_chain_proof": "not_verified",
+    "independent_live_signer_custody": "not_verified",
+    "independent_telegram_observer_services": "not_verified",
+    "physical_wallet_device_acceptance": "not_verified",
+    "immutable_external_archive_and_restore": "not_verified",
+    "production_permissions_and_runtime_flags": "not_verified",
+    "p2_4_contract_release_prerequisites": "not_verified",
+    "independent_final_security_review": "not_verified"
+  }
+}
