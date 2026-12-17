@@ -184,3 +184,10 @@
 - 本地按 GitHub 精确源+ 37 个原钱包资源执行 10 项回传生命周期、28 项现有 Mini App、4 项 P3.7 安全边界共 42/42 通过，使用锁定 TypeScript 7.0.2、SDK 5.1.2、UI 6.2.1、UI React 6.1.2 对修改的 TypeScript 文件进行编译检查通过。新增回传回归接入原 Frontend Build Node 22 工作流；Contracts 保留原 Mini App 安全校验且核对原始 SDK/恢复监听器清理。完整 GitHub Actions、正式前端资源及手机/电脑实机仍待验收；只修改前端、测试、文档及既有工作流，不修改生产 Supabase、资金、R4/R5/P3.7 并行成果，全部真实付款/成交/交付/自动退款保持关闭。
 
 - 回传修复 20909465ffdcb9f931b9d71e14bc7dbf1d16350a 实际 GitHub Actions：Frontend Build 50051789953（154299813132）、Contracts 50051790113（154299813055、154299813541、154299813851、154302908847）、NFT auction isolated candidate 50051790024（154299812516、154299912245、154299912387），三个工作流均 completed/success，8/8 Jobs 全部通过。正式域名 /mini-app 及实际加载入口 miniApp-Bn61np26.js（SHA256 f8748473805462b5004d5f66bff37844dcee090e6fdd3a4c0e25b27cb9055763）、wallet-view-C7JK8qpW.js（SHA256 eb962ff072d360e1a91ad6ff9643163a8b6c8fce12f8f7d08c6bceba7a42d0eb）均 HTTP 200，确认钱包脚本含 unPauseConnection/activated/walletProofWaiting/walletProofCancel 及 25s/115s 等回传边界；不冒称 Cloudflare 具体部署 SHA 已独立验证。无需再修改 Supabase/VPS；根管理员本人须彻底关闭旧 Mini App 后重开执行不涉及资金的真实 TON Proof 实机复测。实机尚未通过，不开放真实资金或进入下一批。
+
+
+### 第二批根管理员六项最终实机通过（2026-12-17）
+- 根管理员明确反馈“Mini App TON Proof 回传修复后，钱包身份验证及第二批6项实机验收全部通过”。按本批实机清单：普通连接未核验及广告隔离；原生 TON Proof 验证与有效期限；当前 Telegram 会话关联；广告独立授权、本人数据读取及撤销（刷新不自动授权）；我的账户、资产、店铺及原管理入口衔接；明确断开后的关联与授权清理。以上为用户本人实机验收报告，并非代理代操作；不保存完整地址、proof、initData 或密钥。
+- 复核 20909465ffdcb9f931b9d71e14bc7dbf1d16350a：三个 GitHub Actions 工作流、8/8 Jobs 全部成功；96dba2ed6f79eaf25a9e8f60df673ae83fa28275 为上述正式域名资源及 CI 证据文档归档，不包含执行代码变化。
+- 本次生产 Supabase 只读脱敏复核：模式 root、wallet_identity_enabled=true，关联表一行、已过期 challenge 一行，当前有效 challenge、有效/持久钱包证明、有效/持久广告读取授权均为 0。该快照符合当前无有效钱包或广告授权的状态，不能独立还原此前已经撤销的验证历史；六项实机通过依据为上述根管理员本人报告。未修改生产数据库或执行任何资金操作。
+- 结束第二批，随后沿 SMART-ACCESS-20261216 §§5–6 既有原生资产导入及多账户归属衔接待办继续。保持根管理员试点、网站独立权限及既有 Bot 确权；P3.7、R4、R5 并行成果不覆盖，真实付款、成交、交付与自动退款继续关闭，本次验收不得当作 R5 真实设备/交易证明。
