@@ -48,3 +48,11 @@ Deno.test("R5 recovery snapshot refuses changed session even for same actor and 
  eq(sameR5SessionBinding(session(sid),identity,session(sid),{telegram_id:"101"}),false);
  eq(sameR5SessionBinding(null,identity,null,identity),false);
 });
+
+Deno.test("R5 display callback exceptions cannot block terminal cleanup",async()=>{
+ let terminated=0,verified=0;
+ const p="offchain-test-v1:"+"a".repeat(64),clock=1700000000;
+ const controller=createR5WalletSession({payload:p,deadline:clock+110,now:()=>clock,current:()=>null,verify:async()=>{verified++;return true},onState:()=>{throw Error("synthetic display failure")},terminate:()=>{terminated++}});
+ controller.close();controller.close();await controller.observe(null);
+ eq(controller.state(),"disconnected");eq(terminated,1);eq(verified,0);
+});

@@ -6,7 +6,7 @@ import {manualSaleCycleEnd} from "../../supabase/functions/_shared/marketplace-v
 export function AdminSaleCountdown({product}:{product:Product}){
  const {t}=useLanguage();
  const [now,setNow]=useState(Date.now);
- const enabled=manualSaleCycleEnd(product,Date.now())!==null;
+ const enabled=manualSaleCycleEnd(product,now)!==null;
  useEffect(()=>{
   if(!enabled)return;
   setNow(Date.now());

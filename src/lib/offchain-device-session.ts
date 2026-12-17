@@ -44,7 +44,7 @@ export function sameR5SessionBinding(before:unknown,identity:unknown,after:unkno
 export function createR5WalletSession(d:{payload:string;deadline:number;now:()=>number;current:()=>unknown;verify:(body:Record<string,unknown>)=>Promise<boolean>;onState:(s:R5WalletState)=>void;terminate:()=>void}){
  need(pattern.test(d.payload)&&Number.isSafeInteger(d.deadline)&&d.deadline>d.now()&&d.deadline<=d.now()+120,"Invalid proof window");
  let state:R5WalletState="connecting",closed=false,acceptedKey:string|null=null,verifiedUntil=0;
- const emit=(s:R5WalletState)=>{state=s;d.onState(s)};
+ const emit=(s:R5WalletState)=>{state=s;try{d.onState(s)}catch{/* A display callback cannot interfere with security state or cleanup. */}};
  const end=(s:R5WalletState)=>{if(closed)return;closed=true;emit(s);d.terminate()};
  function tick(){
   if(closed)return;
