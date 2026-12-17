@@ -74,9 +74,14 @@ SET LOCAL ROLE authenticated;
 DO $t$ BEGIN
  IF public.v4_ops_fast_session_status()->>'verified' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'employee fixture not admitted';END IF;
  BEGIN PERFORM public.v4_ops_customer_mini_app_admin_state();RAISE EXCEPTION 'employee read';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ROOT_REQUIRED' THEN RAISE;END IF;END;
- IF has_function_privilege('anon','public.v4_ops_customer_mini_app_admin_state()','execute') OR has_function_privilege('service_role','public.v4_ops_customer_mini_app_admin_pause(text,text,text)','execute') OR has_function_privilege('authenticated','v4_ops_private.customer_mini_app_admin_projection(v4_ops_private.customer_mini_app_release)','execute') THEN RAISE EXCEPTION 'unsafe admin grant';END IF;
+ -- Direct private lookup must be denied as the actual authenticated role.
+ BEGIN PERFORM v4_ops_private.customer_mini_app_admin_projection(NULL);RAISE EXCEPTION 'private projection callable';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
 END $t$;
 RESET ROLE;
+-- Resolve private names as the test owner; inspect effective privileges of each API role.
+DO $t$ BEGIN
+ IF has_function_privilege('anon','public.v4_ops_customer_mini_app_admin_state()','execute') OR has_function_privilege('service_role','public.v4_ops_customer_mini_app_admin_pause(text,text,text)','execute') OR has_function_privilege('authenticated','v4_ops_private.customer_mini_app_admin_projection(v4_ops_private.customer_mini_app_release)','execute') THEN RAISE EXCEPTION 'unsafe admin grant';END IF;
+END $t$;
 -- Isolated root fixture; no real user, permission or production changes.
 UPDATE v4_ops_private.wallet_login_policy SET wallet_only=true;
 UPDATE v4_ops_private.members SET is_root=false WHERE is_root;
