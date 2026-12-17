@@ -180,4 +180,85 @@ DO $test$ BEGIN
  IF public.v4_ops_customer_mini_app_browse('999998','username','','all','popular',0,false)<>jsonb_build_object('limited',true) THEN RAISE EXCEPTION 'catalog shared quota';END IF;
 END $test$;
 RESET ROLE;
+-- Detail and precise consent use real existing watch RPCs. The official order
+-- snapshot test double includes private fields to prove that none leave the wrapper.
+CREATE OR REPLACE FUNCTION public.v4_offchain_order_snapshot(p_id text) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path='' AS $fixture$
+ SELECT coalesce(jsonb_agg(jsonb_build_object('id',o.id,'username',o.username,'price_nano',o.price_nano::text,
+ 'state',CASE WHEN o.username='mine' THEN 'delivery_review' ELSE o.state END,'created_at',o.created_at,'expires_at',o.expires_at,
+ 'side',CASE WHEN o.buyer_telegram_id=p_id THEN 'buyer' ELSE 'seller' END,
+ 'recipient_username',o.recipient_username,'buyer_wallet',o.buyer_wallet)),'[]'::jsonb)
+ FROM public.v4_offchain_orders o WHERE o.buyer_telegram_id=p_id OR o.seller_telegram_id=p_id
+$fixture$;
+DO $test$ BEGIN
+ IF has_function_privilege('anon','public.v4_ops_customer_mini_app_detail(text,text,text,text,text,boolean)','EXECUTE')
+ OR has_function_privilege('authenticated','public.v4_ops_customer_mini_app_detail(text,text,text,text,text,boolean)','EXECUTE')
+ OR NOT has_function_privilege('service_role','public.v4_ops_customer_mini_app_detail(text,text,text,text,text,boolean)','EXECUTE') THEN RAISE EXCEPTION 'detail permissions';END IF;
+END $test$;
+UPDATE v4_ops_private.customer_mini_app_release SET mode='root',pages=ARRAY['marketplace','auctions','assets','orders','store'];
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_detail('999997','marketplace','product','20000000-0000-0000-0000-000000000001','watch_on',false)<>jsonb_build_object('denied',true) THEN RAISE EXCEPTION 'detail root isolation';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_release SET mode='public';
+DELETE FROM v4_ops_private.customer_mini_app_limits WHERE telegram_id='444444';
+SET LOCAL ROLE service_role;
+DO $test$
+DECLARE r jsonb; product constant text:='20000000-0000-0000-0000-000000000001';
+BEGIN
+ r:=public.v4_ops_customer_mini_app_release('999997','marketplace',0);
+ IF r->>'detailActions' IS DISTINCT FROM 'true' OR r->>'catalogNavigation' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'detail capability';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','product',product,'precheck',false);
+ IF r->>'detailState' IS DISTINCT FROM 'available' OR r->'rows'->0->>'amount' IS DISTINCT FROM '2' OR r->>'watchEnabled' IS DISTINCT FROM 'false' OR r->>'watchResult' IS NOT NULL THEN RAISE EXCEPTION 'fresh fixed detail: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','product','20000000-0000-0000-0000-000000000002','watch_on',false);
+ IF r->>'detailState' IS DISTINCT FROM 'missing' OR r->>'watchEnabled' IS NOT NULL THEN RAISE EXCEPTION 'unverified price enabled watch';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','product',product,'watch_on',false);
+ IF r->>'watchResult' IS DISTINCT FROM 'true' OR r->>'watchEnabled' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'explicit watch consent: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','product',product,'watch_on',false);
+ IF r->>'watchEnabled' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'watch idempotency';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999996','marketplace','product',product,'watch_off',false);
+ IF r->>'watchEnabled' IS DISTINCT FROM 'false' OR r->>'watchResult' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'watch isolation';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','product',product,'read',false);
+ IF r->>'watchEnabled' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'another user removed watch';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','auction','30000000-0000-0000-0000-000000000001','precheck',false);
+ IF r->>'detailState' IS DISTINCT FROM 'available' OR r->'rows'->0->>'status' IS DISTINCT FROM 'waiting_bid' THEN RAISE EXCEPTION 'auction detail';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','auction','30000000-0000-0000-0000-000000000002','read',false);
+ IF r->>'detailState' IS DISTINCT FROM 'missing' THEN RAISE EXCEPTION 'testnet detail exposed';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','auction','30000000-0000-0000-0000-000000000003','read',false);
+ IF r->>'detailState' IS DISTINCT FROM 'missing' THEN RAISE EXCEPTION 'held detail exposed';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','offchain','-1003','precheck',false);
+ IF r->>'detailState' IS DISTINCT FROM 'closed' THEN RAISE EXCEPTION 'offchain gate';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','offchain','-1003','precheck',true);
+ IF r->>'detailState' IS DISTINCT FROM 'available' OR r::text LIKE '%SECRET%' OR r->'rows'->0->>'amount' IS DISTINCT FROM '3' THEN RAISE EXCEPTION 'offchain projection';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('555555','marketplace','offchain','-1003','precheck',true);
+ IF r->>'detailState' IS DISTINCT FROM 'self' THEN RAISE EXCEPTION 'own listing precheck';END IF;
+ r:=public.v4_ops_customer_mini_app_detail('444444','orders','order','10000000-0000-0000-0000-000000000001','read',false);
+ IF r->>'detailState' IS DISTINCT FROM 'order' OR r->'rows'->0->>'status' IS DISTINCT FROM 'delivery_review' OR r::text LIKE '%PRIVATE%' THEN RAISE EXCEPTION 'owner order projection: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_release('444444','orders',0);
+ IF r->'rows'->0->>'status' IS DISTINCT FROM 'delivery_review' OR r::text LIKE '%PRIVATE%' THEN RAISE EXCEPTION 'order list state synchronization';END IF;
+ IF public.v4_ops_customer_mini_app_detail('999997','orders','order','10000000-0000-0000-0000-000000000001','read',false)<>jsonb_build_object('denied',true) THEN RAISE EXCEPTION 'private order detail bypass';END IF;
+END $test$;
+RESET ROLE;
+DO $test$ BEGIN
+ IF (SELECT count(*) FROM v4_ops_private.customer_watches w JOIN v4_ops_private.customer_watch_alert_state s ON s.watch_id=w.id WHERE w.telegram_id='999997')<>1 THEN RAISE EXCEPTION 'duplicate consent';END IF;
+END $test$;
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE r jsonb; BEGIN
+ r:=public.v4_ops_customer_mini_app_detail('999997','marketplace','product','20000000-0000-0000-0000-000000000001','watch_off',false);
+ IF r->>'watchResult' IS DISTINCT FROM 'true' OR r->>'watchEnabled' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'watch revoke';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_release SET pages=ARRAY['marketplace'];
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_detail('999997','marketplace','auction','30000000-0000-0000-0000-000000000001','read',false)<>jsonb_build_object('denied',true) THEN RAISE EXCEPTION 'detail auction allowlist';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_limits SET requests=30,window_at=date_trunc('minute',clock_timestamp()) WHERE telegram_id='999997';
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_detail('999997','marketplace','product','20000000-0000-0000-0000-000000000001','watch_on',false)<>jsonb_build_object('limited',true) THEN RAISE EXCEPTION 'detail quota bypass';END IF;
+END $test$;
+RESET ROLE;
 ROLLBACK;

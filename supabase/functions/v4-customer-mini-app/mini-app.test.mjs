@@ -179,3 +179,59 @@ test("category capability is backward compatible and rejected on missing release
   const r=await handleMiniApp(req({...body("marketplace"),catalog}),approved,async()=>Response.json(data),()=>now);assert.equal(r.status,status);
  }
 });
+const detailId="20000000-0000-0000-0000-000000000001";
+const detailAction=(kind="read",source="product",item=detailId)=>({kind,source,item});
+test("detail request accepts only explicit safe actions, exact IDs and page/source combinations",async()=>{
+ for(const b of [
+  {...body("assets"),action:detailAction()},
+  {...body("marketplace",20),action:detailAction()},
+  {...body("orders"),action:detailAction()},
+  {...body("marketplace"),action:detailAction("read","order")},
+  {...body("orders"),action:detailAction("watch_on","order")},
+  {...body("auctions"),action:detailAction("read","product")},
+  {...body("marketplace"),action:detailAction("watch_on","offchain","-1001")},
+  {...body("marketplace"),action:detailAction("pay")},
+  {...body("marketplace"),action:detailAction("read","product","not-a-uuid")},
+  {...body("marketplace"),action:{...detailAction(),fingerprint:"fake"}},
+  {...body("marketplace"),action:{...detailAction(),owner:"1"}},
+  {...body("marketplace"),action:detailAction(),catalog:{category:"username",query:"",listing:"all",sort:"popular"}},
+  {...body("marketplace"),action:detailAction(),initData:"forged"}
+ ]){
+  let calls=0;const r=await handleMiniApp(req(b),approved,()=>{calls++;return noNetwork()},()=>now);
+  assert.equal(r.status,b.initData==="forged"?401:400);assert.equal(calls,0);
+ }
+});
+test("detail RPC uses verified identity, server gates and explicit watch consent; no private projection",async()=>{
+ for(const [page,action,state,watchEnabled,watchResult] of [
+  ["marketplace",detailAction(),"available",false,null],
+  ["marketplace",detailAction("precheck"),"available",false,null],
+  ["marketplace",detailAction("watch_on"),"available",true,true],
+  ["marketplace",detailAction("watch_off"),"available",false,true],
+  ["auctions",detailAction("read","auction"),"available",false,null],
+  ["marketplace",detailAction("precheck","offchain","-1001"),"self",null,null],
+  ["orders",detailAction("read","order"),"order",null,null]
+ ]){
+  const r=await handleMiniApp(req({...body(page),action}),{...approved,V4_OFFCHAIN_CATALOG_ENABLED:"true",V4_OFFCHAIN_OBSERVER_ENABLED:"true"},async(url,options)=>{
+   assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_detail"));
+   assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:page,p_source:action.source,p_item:action.item,p_action:action.kind,p_offchain_enabled:true});
+   return Response.json({ready:true,pages,rows:[{id:action.item,name:"Fixture",status:action.source==="auction"?"waiting_bid":action.source==="order"?"delivery_review":"listed",category:action.source==="offchain"?"channel":action.source==="order"?"offchain_order":"username",side:action.source==="order"?"buyer":undefined,amount:"2",recipient:"PRIVATE",seller_wallet:"SECRET"}],more:false,detailActions:true,detailState:state,watchEnabled,watchResult,rawProof:"PROOF"});
+  },()=>now);
+  assert.equal(r.status,200);const result=await r.json();assert.deepEqual(result.action,action);assert.equal(result.detailState,state);assert.equal(result.watchEnabled,watchEnabled);assert.equal(result.watchResult,watchResult);assert.ok(!/SECRET|PRIVATE|PROOF/.test(JSON.stringify(result)));
+ }
+});
+test("detail fails closed on identity, permissions, wrong item and forged capabilities",async()=>{
+ const action=detailAction();const b={...body("marketplace"),action};
+ const base={ready:true,pages,rows:[{id:detailId,name:"Fixture",status:"listed",category:"username",amount:"2"}],more:false,detailActions:true,detailState:"available",watchEnabled:false,watchResult:null};
+ for(const [data,status] of [[{disabled:true},503],[{denied:true},403],[{limited:true},429],[{...base,detailActions:false},503],[{...base,rows:[{id:"other",name:"Fixture",status:"listed"}]},503],[{...base,detailState:"order"},503],[{...base,watchEnabled:null},503],[{...base,watchResult:true},503],[{...base,detailState:"missing"},503]]){
+  const r=await handleMiniApp(req(b),approved,async()=>Response.json(data),()=>now);assert.equal(r.status,status);
+ }
+ const offchain=detailAction("read","offchain","-1001");
+ const r=await handleMiniApp(req({...body("marketplace"),action:offchain}),approved,async(_url,opts)=>{
+  assert.equal(JSON.parse(opts.body).p_offchain_enabled,false);
+  return Response.json({...base,rows:[],detailState:"closed",watchEnabled:null,watchResult:null});
+ },()=>now);
+ assert.equal(r.status,200);assert.equal((await r.json()).detailState,"closed");
+ const legacy=await handleMiniApp(req(body("marketplace")),approved,async()=>Response.json({ready:true,pages,rows:[],more:false,detailActions:true}),()=>now);
+ assert.equal((await legacy.json()).detailActions,true);
+ let clock=now;const expired=await handleMiniApp(req(b),approved,async()=>{clock=now+900;return Response.json(base)},()=>clock);assert.equal(expired.status,401);
+});

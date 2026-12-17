@@ -5,6 +5,11 @@ const discoveryPages=new Set(["marketplace","auctions"]);
 const categories=new Set(["all","username","number","gift"]);
 const browseCategories=new Set(["username","number","gift","offchain"]);
 const browseSorts=new Set(["popular","price_asc","price_desc","newest","ending"]);
+const itemSources=new Set(["product","auction","offchain","order"]);
+const detailOps=new Set(["read","precheck","watch_on","watch_off"]);
+const detailStates=new Set(["available","reserved","self","missing","order","closed"]);
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const chatId=/^-[1-9][0-9]{0,19}$/;
 const languages=new Set(["en","zh","zh-TW","ru","es","ja","fr","ar"]);
 async function boundedJson(request){
  const size=Number(request.headers.get("content-length")??"0");if(!Number.isFinite(size)||size>16384||!request.body)throw Error("size");
@@ -19,12 +24,14 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(request.method!=="POST")return json({error:"method"},405);
  if(new URL(request.url).search||!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")??""))return json({error:"request"},400);
  let body;try{body=await boundedJson(request)}catch{return json({error:"request"},400)}
- if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
+ if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog")||Object.hasOwn(body,"action"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
  const filters=body.filters;
  const filtered=Object.hasOwn(body,"filters");
  if(filtered&&(!discoveryPages.has(body.page)||!filters||Array.isArray(filters)||typeof filters!=="object"||Object.keys(filters).length!==2||!Object.hasOwn(filters,"query")||!Object.hasOwn(filters,"category")||typeof filters.query!=="string"||Array.from(filters.query).length>100||filters.query!==filters.query.trim()||/[\u0000-\u001f\u007f-\u009f]/u.test(filters.query)||!categories.has(filters.category)))return json({error:"request"},400);
  const browsing=Object.hasOwn(body,"catalog"),catalog=body.catalog;
  if(browsing&&(body.page!=="marketplace"||!catalog||Array.isArray(catalog)||typeof catalog!=="object"||Object.keys(catalog).length!==4||!["category","query","listing","sort"].every(k=>Object.hasOwn(catalog,k))||!browseCategories.has(catalog.category)||typeof catalog.query!=="string"||Array.from(catalog.query).length>100||catalog.query!==catalog.query.trim()||/[\u0000-\u001f\u007f-\u009f]/u.test(catalog.query)||!browseSorts.has(catalog.sort)||(catalog.category==="offchain"?(!["all","channel","supergroup"].includes(catalog.listing)||catalog.sort==="ending"):!["all","fixed","auction"].includes(catalog.listing))))return json({error:"request"},400);
+ const detailing=Object.hasOwn(body,"action"),action=body.action;
+ if(detailing&&(!action||Array.isArray(action)||typeof action!=="object"||Object.keys(action).length!==3||!["kind","source","item"].every(k=>Object.hasOwn(action,k))||!detailOps.has(action.kind)||!itemSources.has(action.source)||typeof action.item!=="string"||!(action.source==="offchain"?chatId:uuid).test(action.item)||body.offset!==0||!["marketplace","auctions","orders"].includes(body.page)||(body.page==="orders")!==(action.source==="order")||(body.page==="auctions"&&action.source!=="auction")||(action.source==="order"&&action.kind!=="read")||(["watch_on","watch_off"].includes(action.kind)&&!["product","auction"].includes(action.source))))return json({error:"request"},400);
  const identity=await verifyMiniApp(body.initData,customerBotId,env.V4_OPS_CUSTOMER_BOT_TOKEN,now());
  if(!identity)return json({error:"identity"},401);
  const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
@@ -32,14 +39,33 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  try{
   // Verify identity before any DB work. Release mode/allowlist is enforced within
   // this same RPC; obsolete Edge env flags cannot accidentally open the trial.
-  const rpc=browsing?"v4_ops_customer_mini_app_browse":filtered?"v4_ops_customer_mini_app_discover":"v4_ops_customer_mini_app_release";
-  const r=await fetcher(url+"/rest/v1/rpc/"+rpc,{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(browsing?{p_id:identity.id,p_category:catalog.category,p_query:catalog.query,p_listing:catalog.listing,p_sort:catalog.sort,p_offset:body.offset,p_offchain_enabled:env.V4_OFFCHAIN_CATALOG_ENABLED==="true"&&env.V4_OFFCHAIN_OBSERVER_ENABLED==="true"}:{p_id:identity.id,p_page:body.page,p_offset:body.offset,...(filtered?{p_query:filters.query,p_category:filters.category}:{})}),signal:AbortSignal.timeout(10000)});
+  const offchainEnabled=env.V4_OFFCHAIN_CATALOG_ENABLED==="true"&&env.V4_OFFCHAIN_OBSERVER_ENABLED==="true";
+  const rpc=detailing?"v4_ops_customer_mini_app_detail":browsing?"v4_ops_customer_mini_app_browse":filtered?"v4_ops_customer_mini_app_discover":"v4_ops_customer_mini_app_release";
+  const r=await fetcher(url+"/rest/v1/rpc/"+rpc,{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(detailing?{p_id:identity.id,p_page:body.page,p_source:action.source,p_item:action.item,p_action:action.kind,p_offchain_enabled:offchainEnabled}:browsing?{p_id:identity.id,p_category:catalog.category,p_query:catalog.query,p_listing:catalog.listing,p_sort:catalog.sort,p_offset:body.offset,p_offchain_enabled:offchainEnabled}:{p_id:identity.id,p_page:body.page,p_offset:body.offset,...(filtered?{p_query:filters.query,p_category:filters.category}:{})}),signal:AbortSignal.timeout(10000)});
   if(!r.ok)return json({error:"unavailable"},503);
   const data=await r.json();if(data?.disabled===true)return json({error:"disabled"},503);if(data?.denied===true)return json({error:"page_disabled"},403);if(data?.limited===true)return json({error:"rate"},429);
   if(data?.ready!==true||!Array.isArray(data.rows)||data.rows.length>20||typeof data.more!=="boolean")return json({error:"unavailable"},503);
   const pages=data.pages;
   if(!Array.isArray(pages)||pages.length<1||pages.length>miniAppPages.length||new Set(pages).size!==pages.length||!pages.every(p=>miniAppPages.includes(p))||!pages.includes(body.page))return json({error:"unavailable"},503);
   if(browsing&&(data.catalogNavigation!==true||typeof data.catalogClosed!=="boolean"||data.catalogClosed&&(catalog.category!=="offchain"||data.rows.length!==0||data.more)))return json({error:"unavailable"},503);
+  if(detailing){
+   const empty=["missing","closed"].includes(data.detailState),nft=["product","auction"].includes(action.source),mutation=["watch_on","watch_off"].includes(action.kind);
+   if(data.detailActions!==true||!detailStates.has(data.detailState)||data.more||data.rows.length!==(empty?0:1)||(!empty&&data.rows[0]?.id!==action.item)||
+    (data.detailState==="closed"&&action.source!=="offchain")||(data.detailState==="order"&&action.source!=="order")||(!empty&&action.source==="order"&&data.detailState!=="order")||
+    (["reserved","self"].includes(data.detailState)&&action.source!=="offchain")||
+    (nft&&!empty?typeof data.watchEnabled!=="boolean":data.watchEnabled!==null)||
+    (mutation&&!empty?typeof data.watchResult!=="boolean":data.watchResult!==null))return json({error:"unavailable"},503);
+   if(!empty){
+    const row=data.rows[0],cats=["username","number","phone_number","gift"];
+    if(typeof row.amount!=="string"||!/^\d{1,20}(?:\.\d{1,9})?$/.test(row.amount)||!/[1-9]/.test(row.amount)||
+     (nft&&!cats.includes(row.category))||
+     (action.source==="product"&&row.status!=="listed")||
+     (action.source==="auction"&&!["active","waiting_bid"].includes(row.status))||
+     (action.source==="offchain"&&(!["channel","supergroup"].includes(row.category)||row.status!==(data.detailState==="reserved"?"reserved":"listed")))||
+     (action.source==="order"&&(row.category!=="offchain_order"||!["buyer","seller"].includes(row.side)||!["reserved","cancelled","expired","invalidated","pilot_locked","awaiting_delivery","cancel_review","delivery_review","refund_review","disputed","settled","refunded","split_settled","unknown"].includes(row.status)))||
+     (data.watchResult===true&&data.watchEnabled!==(action.kind==="watch_on")))return json({error:"unavailable"},503);
+   }
+  }
   if(filtered&&data.discovery!==true)return json({error:"unavailable"},503);
   if(identity.expiresAt<=now())return json({error:"identity"},401);
   // Project only documented fields again: a later DB change cannot leak an entire row.
@@ -49,6 +75,6 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
    for(const field of ["category","amount","side","updated","ends"])if(typeof row[field]==="string")v[field]=row[field];
    return v;
   });
-  return json({page:body.page,pages,language:languages.has(data.language)?data.language:"en",expiresAt:identity.expiresAt,rows,more:data.more&&body.offset<180,...(discoveryPages.has(body.page)&&data.discovery===true?{discovery:true}:{}),...(pages.includes("marketplace")&&data.catalogNavigation===true?{catalogNavigation:true}:{}),...(browsing?{catalogClosed:data.catalogClosed,catalog}: {})});
+  return json({page:body.page,pages,language:languages.has(data.language)?data.language:"en",expiresAt:identity.expiresAt,rows,more:data.more&&body.offset<180,...(discoveryPages.has(body.page)&&data.discovery===true?{discovery:true}:{}),...(pages.includes("marketplace")&&data.catalogNavigation===true?{catalogNavigation:true}:{}),...(data.detailActions===true?{detailActions:true}:{}),...(detailing?{action,detailState:data.detailState,watchEnabled:data.watchEnabled,watchResult:data.watchResult}:{}),...(browsing?{catalogClosed:data.catalogClosed,catalog}: {})});
  }catch{return json({error:"unavailable"},503)}
 }

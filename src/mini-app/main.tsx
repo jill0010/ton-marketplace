@@ -4,8 +4,14 @@ import {pages,isPage,isLocale,tr,label,hints,errorKeys,type Page,type Locale} fr
 import "./style.css"
 
 type Row={id:string;name:string;status:string;category?:string;amount?:string;side?:string;updated?:string;ends?:string}
-type Data={page:Page;pages:Page[];language:Locale;expiresAt:number;rows:Row[];more:boolean;discovery?:true;catalogNavigation?:true;catalogClosed?:boolean;catalog?:Catalog}
+type Data={page:Page;pages:Page[];language:Locale;expiresAt:number;rows:Row[];more:boolean;discovery?:true;catalogNavigation?:true;catalogClosed?:boolean;catalog?:Catalog;detailActions?:true}
 const filterCategories=["all","username","number","gift"] as const
+type DetailSource="product"|"auction"|"offchain"|"order"
+type DetailKind="read"|"precheck"|"watch_on"|"watch_off"
+type DetailState="available"|"reserved"|"self"|"missing"|"order"|"closed"
+type DetailResult={selection:string;kind:DetailKind;state:DetailState;row:Row|null;watchEnabled:boolean|null;watchResult:boolean|null;checkedAt:number}
+const detailSourceFor=(page:Page,row:Row):DetailSource|null=>page==="orders"?"order":page==="auctions"?"auction":page==="marketplace"?["channel","supergroup"].includes(row.category??"")?"offchain":["active","waiting_bid"].includes(row.status)?"auction":row.status==="listed"?"product":null:null
+const detailStates:DetailState[]=["available","reserved","self","missing","order","closed"]
 type FilterCategory=typeof filterCategories[number]
 type Filters={query:string;category:FilterCategory}
 const emptyFilters=():Filters=>({query:"",category:"all"})
@@ -67,6 +73,11 @@ function MiniApp(){
  const [allowed,setAllowed]=useState<Page[]>([])
  const [data,setData]=useState<Data|null>(null)
  const [detail,setDetail]=useState<Row|null>(null)
+ const [detailReady,setDetailReady]=useState(false)
+ const [detailResult,setDetailResult]=useState<DetailResult|null>(null)
+ const [detailBusy,setDetailBusy]=useState(false)
+ const [detailError,setDetailError]=useState("")
+ const detailRequest=useRef<AbortController|null>(null)
  const [error,setError]=useState("")
  const [busy,setBusy]=useState(false)
  const [retry,setRetry]=useState(0)
@@ -94,7 +105,7 @@ function MiniApp(){
     if(payload.page!==page||!Array.isArray(payload.pages)||!Array.isArray(payload.rows)||!isLocale(payload.language)||!Number.isSafeInteger(payload.expiresAt)||payload.expiresAt*1000<=Date.now()||typeof payload.more!=="boolean"){setError("identity");return}
     if(browsing&&(payload.catalogNavigation!==true||!payload.catalog||payload.catalog.category!==catalog.category||payload.catalog.query!==catalog.query||payload.catalog.listing!==catalog.listing||payload.catalog.sort!==catalog.sort||typeof payload.catalogClosed!=="boolean")){setError("unavailable");return}
     if(!browsing&&canDiscover(page)&&(filters.query||filters.category!=="all")&&payload.discovery!==true){setError("unavailable");return}
-    setDiscovery(canDiscover(page)&&payload.discovery===true);expiry.current=payload.expiresAt;setLang(payload.language);setAllowed(payload.pages.filter(isPage));
+    if(payload.detailActions===true)setDetailReady(true);setDiscovery(canDiscover(page)&&payload.discovery===true);expiry.current=payload.expiresAt;setLang(payload.language);setAllowed(payload.pages.filter(isPage));
     if(!catalogReady&&payload.catalogNavigation===true&&payload.pages.includes("marketplace")){
      setCatalogReady(true)
      if(page==="marketplace"||page==="auctions"){
@@ -120,6 +131,52 @@ function MiniApp(){
   if(detail||menuOpen){button.show();button.onClick(back)}else button.hide()
   return()=>{button.offClick(back);button.hide()}
  },[app,detail,menuOpen])
+ const detailSource=detail&&detailReady?detailSourceFor(page,detail):null
+ const selection=detailSource&&detail?page+":"+detailSource+":"+detail.id:""
+ const currentDetail=detailResult?.selection===selection&&selection?detailResult:null
+ const displayedDetail=detailSource?currentDetail?.row??null:detail
+ const runDetail=(kind:DetailKind)=>{
+  if(!detail||!detailSource||!app||!key||!init.current||location.origin!=="https://freegment.com"||expiry.current*1000<=Date.now())return
+  detailRequest.current?.abort()
+  const controller=new AbortController();detailRequest.current=controller
+  const action={kind,source:detailSource,item:detail.id}
+  const timeout=window.setTimeout(()=>controller.abort(),12000)
+  const current=()=>detailRequest.current===controller
+  setDetailBusy(true);setDetailError("");setDetailResult(null)
+  void (async()=>{
+   try{
+    const res=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json",apikey:key},body:JSON.stringify({initData:init.current,page,offset:0,action}),signal:controller.signal,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"})
+    const payload=await res.json()
+    if(!current()||controller.signal.aborted)return
+    if(!res.ok){
+     const err=typeof payload.error==="string"&&Object.hasOwn(errorKeys,payload.error)?payload.error:"unavailable"
+     if(["identity","disabled","page_disabled"].includes(err)){setData(null);setDetail(null);setError(err)}else setDetailError(err)
+     return
+    }
+    if(payload.detailActions!==true||payload.page!==page||payload.action?.kind!==kind||payload.action?.source!==detailSource||payload.action?.item!==detail.id||
+     !detailStates.includes(payload.detailState)||!Array.isArray(payload.rows)||payload.rows.length>(1)||!Number.isSafeInteger(payload.expiresAt)||payload.expiresAt*1000<=Date.now()||!isLocale(payload.language)){
+      setDetailError("unavailable");return
+    }
+    const row=payload.rows[0]??null
+    if((row&&row.id!==detail.id)||(["closed","missing"].includes(payload.detailState)?row!==null:row===null)){setDetailError("unavailable");return}
+    setLang(payload.language);expiry.current=payload.expiresAt
+    setDetailResult({selection,kind,state:payload.detailState,row,watchEnabled:payload.watchEnabled,watchResult:payload.watchResult,checkedAt:Date.now()})
+   }catch{if(current())setDetailError("unavailable")}finally{clearTimeout(timeout);if(current()){detailRequest.current=null;setDetailBusy(false)}}
+  })()
+ }
+ useEffect(()=>{
+  setDetailResult(null);setDetailError("");setDetailBusy(false)
+  if(selection)runDetail("read")
+  return()=>{const pending=detailRequest.current;detailRequest.current=null;pending?.abort()}
+ },[selection])
+ const continueDetail=()=>{
+  if(!detail||!detailSource||!currentDetail||!currentDetail.row||expiry.current*1000<=Date.now())return
+  if(detailSource!=="order"&&(currentDetail.kind!=="precheck"||currentDetail.state!=="available"||Date.now()-currentDetail.checkedAt>60000)){runDetail("precheck");return}
+  const id=encodeURIComponent(detail.id)
+  const path=detailSource==="product"?"/product/"+id:detailSource==="auction"?"/auction/"+id:detailSource==="offchain"?"/channels/"+id:"/channels/orders"
+  const url="https://freegment.com"+path
+  if(app?.openLink)app.openLink(url);else window.open(url,"_blank","noopener,noreferrer")
+ }
  const actualError=boot?"":!app?"openTelegram":error
  const visible=allowed.length?pages.filter(p=>allowed.includes(p)):[]
  const loading=boot||busy||!!app&&!data&&!actualError
@@ -161,7 +218,7 @@ function MiniApp(){
    </div>
   </dialog>}
   <section aria-label={t(titleKey)} className="mini-body">
-   {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button></div>:<>
+   {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button>{detailSource&&<button className="mini-plain" disabled={detailBusy} onClick={()=>runDetail("read")}>{t("refresh")}</button>}</div>:<>
     <div className="mini-heading"><h1>{t(titleKey)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
     <p className="mini-hint">{t(browsing?"catalogHint":hints[page])}</p>
     {browsing&&actualError!=="identity"&&actualError!=="disabled"&&actualError!=="page_disabled"&&<form className="mini-discovery" onSubmit={e=>{e.preventDefault();applyCatalog(catalogDraft)}}>
@@ -169,7 +226,7 @@ function MiniApp(){
      <div className="mini-filter-line"><select aria-label={t("listingFilter")} value={catalogDraft.listing} disabled={busy} onChange={e=>{const listing=listings.find(v=>v===e.target.value);if(listing){const next={...catalogDraft,listing};setCatalogDraft(next);applyCatalog(next)}}}>{listings.map(v=><option key={v} value={v}>{t(listingKeys[v])}</option>)}</select>
      <select aria-label={t("sortBy")} value={catalogDraft.sort} disabled={busy} onChange={e=>{const sort=sorts.find(v=>v===e.target.value);if(sort){const next={...catalogDraft,sort};setCatalogDraft(next);applyCatalog(next)}}}>{sorts.map(v=><option key={v} value={v}>{t(v==="newest"&&catalog.category==="offchain"?"recentVerified":sortKeys[v])}</option>)}</select></div>
      {(activeCatalogFilter||catalogDraft.query)&&<button type="button" className="mini-plain mini-clear" disabled={busy} onClick={resetCatalog}>{t("clearFilters")}</button>}
-     <p className="mini-search-scope">{t(catalog.sort==="popular"?"popularBasis":"catalogScope")}</p>
+     <p className="mini-search-scope">{t(catalog.sort==="popular"?catalog.category==="offchain"?"offchainPopularBasis":"popularBasis":"catalogScope")}</p>
     </form>}
     {!browsing&&discovery&&canDiscover(page)&&actualError!=="identity"&&actualError!=="disabled"&&actualError!=="page_disabled"&&<form className="mini-discovery" onSubmit={e=>{e.preventDefault();applyFilters(draft)}}>
      <div className="mini-search-line"><input type="search" value={draft.query} maxLength={100} aria-label={t("searchName")} placeholder={t("searchName")} onChange={e=>setDraft(x=>({...x,query:e.target.value}))} autoComplete="off"/><button className="mini-primary" type="submit" disabled={busy}>{t("search")}</button></div>
@@ -187,11 +244,23 @@ function MiniApp(){
      <span className="mini-value">{row.amount?<strong dir="ltr">{row.amount} GRAM</strong>:<span>{t("priceNotSet")}</span>}{row.ends&&<small>{fmtTime(row.ends,lang)}</small>}</span><span className="mini-chevron" aria-hidden="true">›</span>
     </button>)}
    </div>}
-   {detail&&data&&<article className="mini-detail">
-    <div className="mini-detail-title"><span className="mini-category">{label(lang,detail.category)}</span><h1 dir="auto">{detail.name}</h1><span className="mini-status" data-tone={statusTone(detail.status)}>{label(lang,detail.status)}{detail.side?" · "+label(lang,detail.side):""}</span></div>
-    <dl><div><dt>{t(amountKey)}</dt><dd>{detail.amount?<span dir="ltr">{detail.amount} GRAM</span>:t("priceNotSet")}</dd></div>
-    {detail.updated&&<div><dt>{t("updated")}</dt><dd>{fmtTime(detail.updated,lang)}</dd></div>}
-    {detail.ends&&<div><dt>{t("ends")}</dt><dd>{fmtTime(detail.ends,lang)}</dd></div>}</dl>
+   {detail&&data&&detailSource&&detailBusy&&<p role="status" className="mini-state">{t("loading")}</p>}
+   {detail&&data&&detailSource&&detailError&&<p role="alert" className="mini-state">{t(errorKeys[detailError]??"unavailable")}</p>}
+   {detail&&data&&detailSource&&currentDetail&&!currentDetail.row&&<p role="status" className="mini-state">{t(currentDetail.state==="closed"?"offchainClosed":"detailMissing")}</p>}
+   {detail&&data&&displayedDetail&&<article className="mini-detail">
+    <div className="mini-detail-title"><span className="mini-category">{label(lang,displayedDetail.category)}</span><h1 dir="auto">{displayedDetail.name}</h1><span className="mini-status" data-tone={statusTone(displayedDetail.status)}>{label(lang,displayedDetail.status)}{displayedDetail.side?" · "+label(lang,displayedDetail.side):""}</span></div>
+    <dl><div><dt>{t(amountKey)}</dt><dd>{displayedDetail.amount?<span dir="ltr">{displayedDetail.amount} GRAM</span>:t("priceNotSet")}</dd></div>
+    {displayedDetail.updated&&<div><dt>{t("updated")}</dt><dd>{fmtTime(displayedDetail.updated,lang)}</dd></div>}
+    {displayedDetail.ends&&<div><dt>{t("ends")}</dt><dd>{fmtTime(displayedDetail.ends,lang)}</dd></div>}</dl>
+    {currentDetail&&detailSource&&!detailBusy&&<div className="mini-detail-actions">
+     {currentDetail.state==="order"?<><p className="mini-hint">{t("orderProgress")}</p><button className="mini-primary" onClick={continueDetail}>{t("openOrderWebsite")}</button></>:<>
+      {currentDetail.state==="available"&&<>{currentDetail.kind==="precheck"?<><p role="status" className="mini-hint">{t("listingVerified")} {t("websiteCheck")}</p><button className="mini-primary" onClick={continueDetail}>{t("continueWebsite")}</button></>:<button className="mini-primary" onClick={()=>runDetail("precheck")}>{t(detailSource==="auction"?"bidCheck":"listingCheck")}</button>}</>}
+      {currentDetail.state==="self"&&<p className="mini-hint">{t("selfListing")}</p>}
+      {currentDetail.state==="reserved"&&<p className="mini-hint">{t("reservedListing")}</p>}
+      {typeof currentDetail.watchEnabled==="boolean"&&<><p className="mini-hint">{t("watchConsent")}</p><button className="mini-plain" aria-pressed={currentDetail.watchEnabled} onClick={()=>runDetail(currentDetail.watchEnabled?"watch_off":"watch_on")}>{t(currentDetail.watchEnabled?"watchOff":"watchOn")}</button>
+       {currentDetail.watchResult!==null&&<p role="status" className="mini-hint">{t(currentDetail.watchResult?currentDetail.watchEnabled?"watchSaved":"watchStopped":"watchRejected")}</p>}</>}
+     </>}
+    </div>}
    </article>}
    {data&&!detail&&(offset>0||data.more)&&<div className="mini-pagination"><button className="mini-plain" disabled={offset===0} onClick={()=>move(offset-20)}>{t("previous")}</button><span>{offset/20+1}</span><button className="mini-plain" disabled={!data.more} onClick={()=>move(offset+20)}>{t("next")}</button></div>}
   </section>
