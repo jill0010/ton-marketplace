@@ -16,7 +16,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Verify proof logic with synthetic keys and mocked GET endpoints
-        run: deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts
+        run: deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts tests/r5-revocation-candidate/batch4.test.ts
 
   revocation-lab:
     runs-on: ubuntu-latest
@@ -49,4 +49,5 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-lab/schema.sql -f tests/r5-revocation-lab/sequential.sql -f tests/r5-revocation-lab/permissions.sql
           python3 tests/r5-revocation-lab/concurrency.py
-          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/fixture.sql -f tests/r5-revocation-candidate/review-only.sql -f tests/r5-revocation-candidate/persistence.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/fixture.sql -f tests/r5-revocation-candidate/review-only.sql -f tests/r5-revocation-candidate/persistence.test.sql -f tests/r5-revocation-candidate/acl.test.sql
+          python3 tests/r5-revocation-candidate/concurrency.py

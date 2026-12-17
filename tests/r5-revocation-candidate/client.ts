@@ -4,12 +4,19 @@ export type State="idle"|"issuing"|"connecting"|"verifying"|"verified"|"revoking
 type Adapter={close:()=>void};
 type Ports={
  currentBinding:()=>string|null;
- issue:()=>Promise<string>;
+ issue:(signal?:AbortSignal)=>Promise<string>;
  connect:(payload:string,onResult:(ok:boolean)=>void)=>Adapter;
- revoke:(body:{action:typeof revokeAction;payload:string})=>Promise<{success:boolean;code:string}>;
+ revoke:(body:{action:typeof revokeAction;payload:string},signal?:AbortSignal)=>Promise<{success:boolean;code:string}>;
  onState:(s:State)=>void;
+ timeoutMs?:number;
 };
+function bounded<T>(run:(signal:AbortSignal)=>Promise<T>,ms:number):Promise<T>{
+ const ctl=new AbortController();let timer:ReturnType<typeof setTimeout>;
+ const timeout=new Promise<never>((_,reject)=>{timer=setTimeout(()=>{reject(Error('R5 timeout'));ctl.abort()},ms)});
+ return Promise.race([Promise.resolve().then(()=>run(ctl.signal)),timeout]).finally(()=>clearTimeout(timer));
+}
 export function createRevocationController(p:Ports){
+ const ms=p.timeoutMs??10000;if(!Number.isSafeInteger(ms)||ms<1||ms>30000)throw Error('Invalid timeout');
  let state:State="idle",generation=0;
  let active:{binding:string;payload?:string;adapter?:Adapter;cancelled:boolean;issueDone:Promise<void>;cleanup?:Promise<boolean>}|null=null;
  const emit=(s:State)=>{state=s;p.onState(s)};
@@ -17,17 +24,20 @@ export function createRevocationController(p:Ports){
   const a=active;
   if(!a)return state!=="revocation_unconfirmed";
   if(a.cleanup)return a.cleanup;
-  a.cancelled=true;generation++;emit("revoking");
-  try{a.adapter?.close()}catch{/* local authority stays cleared */}
-  a.cleanup=(async()=>{
+  a.cancelled=true;generation++;
+  a.cleanup=Promise.resolve().then(async()=>{
    await a.issueDone;
    if(!a.payload||p.currentBinding()!==a.binding){emit("revocation_unconfirmed");return false}
    try{
-    const r=await p.revoke({action:revokeAction,payload:a.payload});
+    const payload=a.payload;
+    const r=await bounded(signal=>p.revoke({action:revokeAction,payload},signal),ms);
+    if(p.currentBinding()!==a.binding)throw Error('Identity changed');
     if(r.success!==true||r.code!=="R5_REVOKED")throw Error("Unconfirmed");
     active=null;emit("revoked");return true;
    }catch{emit("revocation_unconfirmed");return false}
-  })();
+  });
+  emit('revoking');
+  try{a.adapter?.close()}catch{/* local authority stays cleared */}
   const ok=await a.cleanup;
   if(!ok)a.cleanup=undefined;
   return ok;
@@ -37,8 +47,9 @@ export function createRevocationController(p:Ports){
   const binding=p.currentBinding();if(!binding)throw Error("Identity required");
   const id=++generation;
   const a:{binding:string;payload?:string;adapter?:Adapter;cancelled:boolean;issueDone:Promise<void>;cleanup?:Promise<boolean>}={binding,cancelled:false,issueDone:Promise.resolve()};
-  active=a;emit("issuing");
-  a.issueDone=(async()=>{const payload=await p.issue();if(!payloadPattern.test(payload))throw Error("Invalid challenge");a.payload=payload})().catch(()=>{});
+  active=a;
+  a.issueDone=(async()=>{const payload=await bounded(signal=>p.issue(signal),ms);if(!payloadPattern.test(payload))throw Error("Invalid challenge");a.payload=payload})().catch(()=>{});
+  emit('issuing');
   await a.issueDone;
   if(a.cancelled)return;
   if(!a.payload||p.currentBinding()!==binding){await disconnect();return}
