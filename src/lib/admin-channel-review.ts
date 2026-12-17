@@ -14,3 +14,17 @@ export function readChannelReview(c:AdminReviewContext,name:ReviewRead,orderId:s
  return runBoundAdmin(c.expected,async()=>{const r=await withAdminReadDeadline(()=>supabase.auth.getSession(),8000);if(r.error)throw r.error;return r.data.session},c.live,Date.now,token=>rpc(name,{p_order:orderId},token));
 }
 export function writeChannelReview(name:ReviewWrite,args:Record<string,unknown>,token:string){return rpc(name,args,token)}
+
+async function controlRequest(body:Record<string,unknown>,token:string):Promise<unknown>{
+ const r=await fetch(import.meta.env.VITE_SUPABASE_URL+"/functions/v1/admin-product-management",{method:"POST",redirect:"error",headers:{apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
+ const data=await r.json();
+ if(!r.ok||data?.success!==true)throw Error("控制状态或操作未确认，请刷新核对。");
+ return data;
+}
+export function readBoundAdminControls(c:AdminReviewContext){
+ return runBoundAdmin(c.expected,async()=>{const r=await withAdminReadDeadline(()=>supabase.auth.getSession(),8000);if(r.error)throw r.error;return r.data.session},c.live,Date.now,token=>controlRequest({action:"v4-controls"},token));
+}
+export function writeBoundAdminControl(body:Readonly<{action:string}>,token:string){
+ if(body.action!=="v4-set-control")throw Error("Invalid control action");
+ return controlRequest(body,token);
+}

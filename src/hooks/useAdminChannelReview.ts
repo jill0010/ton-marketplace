@@ -3,17 +3,17 @@ import {useAdminWalletConfirmation,type AdminReviewContext} from "../components/
 // The snapshot lease is retained from the exact authorized read, never rebuilt
 // from whatever native session happens to be current at decision time.
 export function useAdminChannelReview(orderId:string){
- const auth=useAdminWalletConfirmation(),lifetime=useRef(0),active=useRef(false),locked=useRef(false),snapshot=useRef<AdminReviewContext|null>(null);
+ const auth=useAdminWalletConfirmation(),{captureReview}=auth,lifetime=useRef(0),active=useRef(false),locked=useRef(false),snapshot=useRef<AdminReviewContext|null>(null);
  useLayoutEffect(()=>{
   const reset=()=>{++lifetime.current;active.current=false;snapshot.current=null;locked.current=false};
   reset();active.current=true;return reset;
  },[orderId]);
  const capture=useCallback(async()=>{
-  const id=lifetime.current,base=await auth.captureReview();
+  const id=lifetime.current,base=await captureReview();
   const live=()=>active.current&&id===lifetime.current&&base.live();
   if(!live())throw Error("审核对象已变化。");
   return {...base,live};
- },[auth.captureReview]);
+ },[captureReview]);
  const current=()=>{
   const c=snapshot.current;if(!c||!c.live())throw Error("审核快照已失效，请刷新。");return c;
  };

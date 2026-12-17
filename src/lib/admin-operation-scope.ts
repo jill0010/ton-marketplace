@@ -78,3 +78,22 @@ export async function runAdminVerifiedWrite<T>(d:{
  const live=()=>d.live()&&(d.mode!=="wallet"||expires!==null&&expires>d.now());
  return runBoundAdmin(d.expected,d.read,live,d.now,d.dispatch);
 }
+
+export function validAdminMfaCode(code:unknown):code is string{
+ return typeof code==="string"&&/^[0-9]{6}$/.test(code);
+}
+export type AdminControlSnapshot={revision:number;paused:string[];updated_at:string};
+export function readAdminControlSnapshot(value:unknown):AdminControlSnapshot{
+ const s=value as Partial<AdminControlSnapshot>|null;
+ if(!s||typeof s.revision!=="number"||!Number.isSafeInteger(s.revision)||s.revision<0||!Array.isArray(s.paused)||s.paused.some(x=>typeof x!=="string")||typeof s.updated_at!=="string")throw Error("Invalid control snapshot");
+ return {revision:s.revision,paused:[...s.paused],updated_at:s.updated_at};
+}
+// The immutable intent is captured before verification; the server remains
+// responsible for current revision, target authorization and atomic mutation.
+export function adminControlIntent(snapshot:AdminControlSnapshot,key:string,reason:string,confirmation:string,requestId:string){
+ const s=readAdminControlSnapshot(snapshot);
+ if(!["all","checkout","listing","username","phone_number","gift","rate","negotiation"].includes(key)&&!/^item:0:[0-9a-f]{64}$/.test(key))throw Error("Invalid control target");
+ const paused=!s.paused.includes(key),word=paused?"PAUSE":"RESUME";
+ if(confirmation!==word||reason.trim().length<5||reason.length>500||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestId))throw Error("Invalid control confirmation");
+ return Object.freeze({action:"v4-set-control",scope:key,paused,reason:reason.trim(),revision:s.revision,requestId,confirmation:word});
+}

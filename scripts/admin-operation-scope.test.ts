@@ -1,5 +1,5 @@
 import {adminNativeScope} from "../src/lib/admin-native-scope.ts";
-import {sameAdminAuthority,sameAdminLoginOrigin,requireAdminContinuity,adminWalletCurrent,runBoundAdmin,runAdminWalletStep,runAdminVerifiedWrite} from "../src/lib/admin-operation-scope.ts";
+import {sameAdminAuthority,sameAdminLoginOrigin,requireAdminContinuity,adminWalletCurrent,runBoundAdmin,runAdminWalletStep,runAdminVerifiedWrite,validAdminMfaCode,adminControlIntent,readAdminControlSnapshot} from "../src/lib/admin-operation-scope.ts";
 const actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333",at=1700000000000;
 const session=(id=sid,aal="aal1",exp=at/1000+60,user=actor)=>({user:{id:user,is_anonymous:false},access_token:"x."+btoa(JSON.stringify({sub:user,session_id:id,aal,exp})).replaceAll("=","")+".x"});
 const scope=(s:unknown)=>adminNativeScope(s,at);
@@ -109,4 +109,30 @@ Deno.test("wallet verified business write rejects absent or expired receipt befo
 Deno.test("wallet verified write rejects receipt expiry during final native read",async()=>{
  let now=at,reads=0,writes=0;
  await rejected(()=>runAdminVerifiedWrite({expected:scope(session())!,read:async()=>{if(++reads===2)now=at+1000;return session()},live:()=>true,now:()=>now,mode:"wallet",verify:async()=>at+1000,dispatch:async()=>{writes++}}));assert(writes===0,"expired receipt dispatched");
+});
+
+Deno.test("admin MFA input accepts exactly six ASCII digits including leading zero",()=>{
+ for(const code of ["012345","000000","987654"])assert(validAdminMfaCode(code),"valid MFA code rejected");
+ for(const code of ["12345","1234567","\\dddddd","12345a","１２３４５６"," 123456",null,123456])assert(!validAdminMfaCode(code),"invalid MFA code accepted");
+});
+const controlFixture=()=>({revision:7,paused:["checkout"],updated_at:"2026-01-01T00:00:00Z"});
+Deno.test("admin control intent freezes exact revision target direction and reason before verification",()=>{
+ const source=controlFixture(),intent=adminControlIntent(source,"checkout"," synthetic reason ","RESUME",sid);
+ source.revision=8;source.paused.length=0;
+ assert(Object.isFrozen(intent)&&intent.revision===7&&intent.scope==="checkout"&&!intent.paused&&intent.reason==="synthetic reason"&&intent.confirmation==="RESUME","control intent changed");
+});
+Deno.test("admin control intent rejects mismatched confirmation malformed target and revision",()=>{
+ for(const [state,key,word] of [[controlFixture(),"checkout","PAUSE"],[controlFixture(),"item:invalid","PAUSE"],[{...controlFixture(),revision:-1},"all","PAUSE"]] as const){
+  let failed=false;try{adminControlIntent(state as ReturnType<typeof controlFixture>,key,"synthetic reason",word,sid)}catch{failed=true}assert(failed,"invalid control intent");
+ }
+});
+Deno.test("admin control snapshot rejects malformed metadata",()=>{
+ for(const bad of [null,{revision:1,paused:[1],updated_at:"now"},{revision:1.5,paused:[],updated_at:"now"}]){
+  let failed=false;try{readAdminControlSnapshot(bad)}catch{failed=true}assert(failed,"bad snapshot accepted");
+ }
+});
+Deno.test("admin control frozen intent cannot dispatch after verification invalidation",async()=>{
+ const intent=adminControlIntent(controlFixture(),"checkout","synthetic reason","RESUME",sid);let live=true,writes=0;
+ await rejected(()=>runAdminVerifiedWrite({expected:scope(session(sid,"aal2"))!,read:async()=>session(sid,"aal2"),live:()=>live,now:()=>at,mode:"mfa",verify:async()=>{live=false;return null},dispatch:async()=>{writes++;return intent}}));
+ assert(writes===0,"revoked control dispatched");
 });

@@ -3,7 +3,7 @@ import {useAdminSession} from "./AdminSessionProvider";
 import {useTonConnectUI} from "@tonconnect/ui-react";
 import {supabase} from "../lib/supabase";
 import {adminNativeScope,type AdminNativeScope} from "../lib/admin-native-scope";
-import {checkedAdminBearer,runBoundAdmin,runAdminWalletStep,walletStepStatus,runAdminVerifiedWrite} from "../lib/admin-operation-scope";
+import {checkedAdminBearer,runBoundAdmin,runAdminWalletStep,walletStepStatus,runAdminVerifiedWrite,validAdminMfaCode} from "../lib/admin-operation-scope";
 import {withAdminReadDeadline} from "../lib/admin-session-recovery";
 import {exclusiveAdminAuth} from "../lib/admin-auth-coordination.mjs";
 export type AdminReviewContext={expected:AdminNativeScope;live:()=>boolean;address:string;stateInit:string};
@@ -17,15 +17,18 @@ async function rpc(name:"v4_ops_wallet_step_status"|"v4_ops_wallet_step_challeng
 // never retries a write, never requests a transaction.
 export function useAdminWalletConfirmation(){
  const {admission,captureAdmission}=useAdminSession(),[ton]=useTonConnectUI();
- const lifetime=useRef(0),mounted=useRef(false),flight=useRef(false);
- useLayoutEffect(()=>{++lifetime.current;mounted.current=true;return()=>{mounted.current=false;++lifetime.current}},[]);
+ const lifetime=useRef({epoch:0,active:false}),flight=useRef(false);
+ useLayoutEffect(()=>{
+  const lease=lifetime.current;++lease.epoch;lease.active=true;
+  return()=>{lease.active=false;++lease.epoch};
+ },[]);
  const walletOnly=admission?.walletOnly===true;
  const context=useCallback(async():Promise<AdminReviewContext>=>{
-  if(!admission||!mounted.current)throw Error("管理会话尚未建立。");
-  const generation=lifetime.current,admitted=captureAdmission(admission),account=ton.wallet?.account;
+  if(!admission||!lifetime.current.active)throw Error("管理会话尚未建立。");
+  const generation=lifetime.current.epoch,admitted=captureAdmission(admission),account=ton.wallet?.account;
   if(!account||account.chain!=="-239"||account.address!==admission.address||!account.walletStateInit)throw Error("请连接原已授权管理钱包。");
   const address=account.address,stateInit=account.walletStateInit;
-  const live=()=>mounted.current&&generation===lifetime.current&&admitted()&&ton.wallet?.account.chain==="-239"&&ton.wallet.account.address===address&&ton.wallet.account.walletStateInit===stateInit;
+  const live=()=>lifetime.current.active&&generation===lifetime.current.epoch&&admitted()&&ton.wallet?.account.chain==="-239"&&ton.wallet.account.address===address&&ton.wallet.account.walletStateInit===stateInit;
   const expected=adminNativeScope(await read(),Date.now());
   if(!live()||!expected||expected.key!==admission.sessionKey||expected.actor!==admission.actor||expected.aal!==admission.sessionAal)throw Error("管理会话已变化。");
   return {expected,live,address,stateInit};
@@ -55,7 +58,7 @@ export function useAdminWalletConfirmation(){
    return await exclusiveAdminAuth(c.live,()=>runAdminVerifiedWrite({expected:c.expected,read,live:c.live,now:Date.now,mode:walletOnly?"wallet":"mfa",dispatch,
     verify:async()=>{
      if(walletOnly){const receipt=await walletStep(c,"wallet",true);return Date.parse(receipt.expires_at??"")}
-     if(!factor||!/^\\d{6}$/.test(code))throw Error("需要验证器二次验证。");
+     if(!factor||!validAdminMfaCode(code))throw Error("需要验证器二次验证。");
      await checkedAdminBearer(c.expected,read,c.live,Date.now);if(!c.live())throw Error("管理会话已变化。");
      // The SDK owns its Auth state update. Cooperative lock is not a CAS.
      const result=await supabase.auth.mfa.challengeAndVerify({factorId:factor,code});
