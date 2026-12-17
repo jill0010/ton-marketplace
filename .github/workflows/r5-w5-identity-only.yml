@@ -47,4 +47,5 @@ jobs:
           PGPASSWORD: synthetic-ci-only
           PGDATABASE: r5_lab
         run: |
-          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-lab/schema.sql -f tests/r5-revocation-lab/sequential.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-lab/schema.sql -f tests/r5-revocation-lab/sequential.sql -f tests/r5-revocation-lab/permissions.sql
+          python3 tests/r5-revocation-lab/concurrency.py
