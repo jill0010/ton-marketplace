@@ -1,0 +1,17 @@
+{
+  "acceptedCommit": "20bd2d3dbd35b0237581c629967fde7362bef553",
+  "workflowRuns": [
+    50144741877,
+    50144741959
+  ],
+  "gitBlob": {
+    "package-lock.json": "0d37e33ad2a926fa9bd908fcc31e541d902d7857",
+    "deno.lock": "574912ce4e9741fc5f6b2345d0e813ea3b640521",
+    "supabase/functions/deno.lock": "9ded8bf812dd94934a6b81d6fec759a1a54b1b54",
+    "docs/operations/FREEGMENT_SHARED_SECURITY_ARCHITECTURE.md": "e8f03a54a6d471085ddb6ba658d0094309f4a268",
+    "docs/operations/V4_OFFCHAIN_P3_7_RELEASE_BLOCKERS.json": "9b55d0f157f48fbaec65848aadc5f4e87318a11b",
+    "docs/operations/V4_OFFCHAIN_R5_PHYSICAL_WALLET_ACCEPTANCE.md": "4044f1f33f6dbf25ff0325195c71f7bba140a019"
+  },
+  "coverage": "accepted Git snapshot; not external immutable archive or live permission attestation",
+  "jsrAdvisories": "not verified"
+}

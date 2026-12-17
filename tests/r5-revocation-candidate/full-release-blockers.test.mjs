@@ -1,10 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
 const expected=["native_positive_chain_proof","independent_live_signer_custody","independent_telegram_observer_services","physical_wallet_device_acceptance","immutable_external_archive_and_restore","production_permissions_and_runtime_flags","p2_4_contract_release_prerequisites","independent_final_security_review"];
 test("R5 keeps the exact eight original blockers and denies production",()=>{
  const p=JSON.parse(readFileSync(new URL("../../docs/operations/V4_OFFCHAIN_P3_7_RELEASE_BLOCKERS.json",import.meta.url),"utf8"));
  assert.deepEqual(Object.keys(p.blockers).sort(),expected.sort());
  for(const key of expected)assert.equal(p.blockers[key],"not_verified",key);
  assert.equal(p.decision,"NO_GO");assert.equal(p.realPaymentEnabled,false);assert.equal(p.realTradeEnabled,false);assert.equal(p.productionVerified,false);
+});
+
+test("R5 accepted locks, architecture, blocker and device checklist bytes stay unchanged",()=>{
+ const evidence=JSON.parse(readFileSync(new URL("./accepted-security-inputs-20bd2d3.json",import.meta.url),"utf8"));
+ const expected={"package-lock.json":"0d37e33ad2a926fa9bd908fcc31e541d902d7857","deno.lock":"574912ce4e9741fc5f6b2345d0e813ea3b640521","supabase/functions/deno.lock":"9ded8bf812dd94934a6b81d6fec759a1a54b1b54","docs/operations/FREEGMENT_SHARED_SECURITY_ARCHITECTURE.md":"e8f03a54a6d471085ddb6ba658d0094309f4a268","docs/operations/V4_OFFCHAIN_P3_7_RELEASE_BLOCKERS.json":"9b55d0f157f48fbaec65848aadc5f4e87318a11b","docs/operations/V4_OFFCHAIN_R5_PHYSICAL_WALLET_ACCEPTANCE.md":"4044f1f33f6dbf25ff0325195c71f7bba140a019"};
+ assert.deepEqual(evidence.gitBlob,expected);
+ for(const [path,hash] of Object.entries(expected)){
+  const bytes=readFileSync(new URL("../../"+path,import.meta.url));
+  assert.equal(createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex"),hash,path);
+ }
+});
+test("all twelve physical wallet checks remain explicitly not run",()=>{
+ const doc=readFileSync(new URL("../../docs/operations/V4_OFFCHAIN_R5_PHYSICAL_WALLET_ACCEPTANCE.md",import.meta.url),"utf8");
+ const rows=doc.split("\n").filter(line=>/^\| R5-\d{2} \|/.test(line));
+ assert.equal(rows.length,12);
+ for(let i=0;i<12;i++){assert.ok(rows[i].startsWith("| R5-"+String(i+1).padStart(2,"0")+" |"));assert.match(rows[i],/\| not_run \|$/)}
 });

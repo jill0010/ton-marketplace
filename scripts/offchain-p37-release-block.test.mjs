@@ -16,6 +16,9 @@ test("release checklist has no authorizing or override path",()=>{
 test("Mini App connection remains separate and cannot submit a payment",()=>{
  const wallet=read("src/mini-app/wallet-view.tsx");
  assert.match(wallet,/new Map<string,string>/);
+ assert.match(wallet,/function createMiniTransport\(\)\{\s*const memory=new Map<string,string>\(\)\s*const connector=new TonConnect/);
+ assert.match(wallet,/useState\(createMiniTransport\)/);
+ assert.match(wallet,/<WalletControls \{\.\.\.props\} memory=\{memory\}\/>/);
  assert.match(wallet,/restoreConnection=\{false\}/);
  assert.doesNotMatch(wallet,/\.(sendTransaction|signData|signMessage|restoreConnection)\s*\(/);
  // Permit only clearing the connection parameters or the exact identity-only

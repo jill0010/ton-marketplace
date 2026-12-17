@@ -7,14 +7,18 @@ import {createMiniWalletLifetime} from "./wallet-lifetime"
 
 // Transport remains separate from the website and in memory. Native TON Proof
 // is an explicit identity-only request; never requests transaction or arbitrary message signatures.
-const memory=new Map<string,string>()
-const connector=new TonConnect({
- manifestUrl:"https://freegment.com/freegment-tonconnect-manifest.json",
- walletsListSource:"https://freegment.com/mini-app-wallets-v2.json?icons=local2",analytics:{mode:"off"},
- storage:{getItem:async key=>memory.get(key)??null,setItem:async(key,value)=>{memory.set(key,value)},removeItem:async key=>{memory.delete(key)}}
-})
+// Allocate separate transport and storage for each mounted wallet view.
+function createMiniTransport(){
+ const memory=new Map<string,string>()
+ const connector=new TonConnect({
+  manifestUrl:"https://freegment.com/freegment-tonconnect-manifest.json",
+  walletsListSource:"https://freegment.com/mini-app-wallets-v2.json?icons=local2",analytics:{mode:"off"},
+  storage:{getItem:async key=>memory.get(key)??null,setItem:async(key,value)=>{memory.set(key,value)},removeItem:async key=>{memory.delete(key)}}
+ })
+ return {connector,memory}
+}
 type Props={lang:Locale;onWebsite:()=>void;ctx:WalletContext}
-function WalletControls({lang,onWebsite,ctx}:Props){
+function WalletControls({lang,onWebsite,ctx,memory}:Props&{memory:Map<string,string>}){
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
  const [ui]=useTonConnectUI(),wallet=useTonWallet()
  const [failed,setFailed]=useState(false),[modalOpen,setModalOpen]=useState(false)
@@ -70,7 +74,7 @@ function WalletControls({lang,onWebsite,ctx}:Props){
   return()=>{scope.life.close();scope.pending=null;scope.transport=null;if(scopeRef.current===scope)scopeRef.current=null;offModal();offWallet();clearTimeout(timer);document.removeEventListener("visibilitychange",expire);try{ui.closeModal();ui.setConnectRequestParameters(null)}catch{/* old scope closed */}}
  },[ui,endpoint,apiKey,initData,expiresAt,page])
  // Physical bridge cleanup is separate from identity-context replacement.
- useEffect(()=>()=>{if(ui.connected)void ui.disconnect().catch(()=>{}).finally(()=>memory.clear());else memory.clear()},[ui])
+ useEffect(()=>()=>{if(ui.connected)void ui.disconnect().catch(()=>{}).finally(()=>memory.clear());else memory.clear()},[ui,memory])
  useEffect(()=>{
   if(!status?.proofExpiresAt)return
   const expire=()=>{if(!walletIsVerified(status))setStatus(s=>s?{...s,verified:false,adsAuthorized:false,wallet:undefined}:null)}
@@ -128,5 +132,6 @@ function WalletControls({lang,onWebsite,ctx}:Props){
  </article>
 }
 export default function WalletView(props:Props){
- return <TonConnectUIProvider connector={connector} analytics={{mode:"off"}} restoreConnection={false} language="en" uiPreferences={{theme:THEME.DARK,isCompact:true}}><WalletControls {...props}/></TonConnectUIProvider>
+ const [{connector,memory}]=useState(createMiniTransport)
+ return <TonConnectUIProvider connector={connector} analytics={{mode:"off"}} restoreConnection={false} language="en" uiPreferences={{theme:THEME.DARK,isCompact:true}}><WalletControls {...props} memory={memory}/></TonConnectUIProvider>
 }
