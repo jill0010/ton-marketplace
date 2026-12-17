@@ -74,7 +74,7 @@ begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('r5-telegram-review:'||physical,0));
  t:=clock_timestamp();
  if not exists(select 1 from auth.sessions where id=p_session and user_id=p_actor and (not_after is null or not_after>t))
- or a.verified_at>t or a.expires_at<=t or e.issued_at<a.verified_at - interval '1 second' or e.issued_at>t or e.expires_at<=t or e.observed_at<e.issued_at or e.observed_at>t or e.observed_at<=t-interval '30 seconds' then return false;end if;
+ or a.verified_at>t or a.expires_at<=t or e.issued_at<a.verified_at or e.issued_at>t or e.expires_at<=t or e.observed_at<e.issued_at or e.observed_at>t or e.observed_at<=t-interval '30 seconds' then return false;end if;
  insert into r5_asset_order_review.telegram_receipts values(p_order,p_nonce,physical,p_actor,p_session,p_revision,p_action,p_hash,t) on conflict do nothing;
  if not found then return false;end if;
  update r5_asset_order_review.telegram_evidence set consumed_at=t where nonce=p_nonce;

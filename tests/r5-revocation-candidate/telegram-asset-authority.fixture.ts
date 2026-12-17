@@ -1,9 +1,9 @@
 import {reviewTelegramFixture,telegramFixtureIntentHash,observationBytes,type Intent,type Kind,type Observation,type Signed} from "./telegram-asset-authority.review.ts";
 export const assert=(v:unknown)=>{if(!v)throw Error("Assertion failed")};
 export const now=1800000000,id=()=>crypto.randomUUID();
-export async function fixture(kind:Kind="channel",options:{time?:number;assetId?:string;action?:Intent["action"];revision?:string;actor?:string;session?:string;identityRevision?:string}={}){
+export async function fixture(kind:Kind="channel",options:{time?:number;assetId?:string;action?:Intent["action"];revision?:string;actor?:string;session?:string;identityRevision?:string;issuedAt?:number}={}){
  const now=options.time??1800000000;
- const i:Intent={kind,assetId:options.assetId??(kind==="channel"||kind==="group"?"-100123456789":kind==="bot"?"123456789":"fixture-gift-1"),actor:options.actor??id(),session:options.session??id(),telegramId:"12345",identityRevision:options.identityRevision??"1",order:id(),revision:options.revision??"1",action:options.action??"review_listing",nonce:id().replaceAll("-","")+id().replaceAll("-",""),issuedAt:now-1,expiresAt:now+100};
+ const i:Intent={kind,assetId:options.assetId??(kind==="channel"||kind==="group"?"-100123456789":kind==="bot"?"123456789":"fixture-gift-1"),actor:options.actor??id(),session:options.session??id(),telegramId:"12345",identityRevision:options.identityRevision??"1",order:id(),revision:options.revision??"1",action:options.action??"review_listing",nonce:id().replaceAll("-","")+id().replaceAll("-",""),issuedAt:options.issuedAt??now-1,expiresAt:now+100};
  const keys=await Promise.all([0,1].map(()=>crypto.subtle.generateKey("Ed25519",true,["sign","verify"]) as Promise<CryptoKeyPair>)),pins=keys.map((x,n)=>({source:"observer-"+n,key:x.publicKey}));
  const expected=await telegramFixtureIntentHash(i);
  const evidence:Observation["ownerEvidence"]=kind==="bot"?"botfather_owner":kind==="native_gift"?"native_gift_owner":"creator";

@@ -41,11 +41,20 @@ async function oauth(actor:string,session:string){
  const revision=await sql("select (extract(epoch from verified_at)*1000000)::bigint::text from public.r5_lookup_live_identity("+pair+")");
  assert(/^[1-9][0-9]{0,18}$/.test(revision));return revision;
 }
-async function provision(kind:Kind="channel",assetId?:string,action:Intent["action"]="review_listing"){
+async function provision(kind:Kind="channel",assetId?:string,action:Intent["action"]="review_listing",predate=false){
  const actor=id(),session=id();
  await sql("insert into auth.sessions(id,user_id) values("+args([session,actor],["uuid","uuid"])+")",false);
  const identityRevision=await oauth(actor,session);
- const f=await fixture(kind,{actor,session,identityRevision,time:Math.floor(Date.now()/1000),assetId:assetId??(kind==="channel"||kind==="group"?"-"+String(1000000000000+crypto.getRandomValues(new Uint32Array(1))[0]):kind==="bot"?String(1000000000000+crypto.getRandomValues(new Uint32Array(1))[0]):"fixture-"+id()),action});
+ // The proof format carries integer seconds; never floor the identity's
+ // microsecond timestamp into a pre-identity proof issuance. Wait for the
+ // next representable database second (bounded to one second, no write retry).
+ const revisionMicros=BigInt(identityRevision);
+ const earliest=(revisionMicros+999999n)/1000000n;
+ await sql("select pg_sleep(least(1,greatest(0,"+earliest.toString()+"-extract(epoch from clock_timestamp()))))",false);
+ const time=Number(await sql("select floor(extract(epoch from clock_timestamp()))::bigint::text",false));
+ if(!Number.isSafeInteger(time)||BigInt(time)<earliest)throw Error("Fixture database clock did not reach identity issuance boundary");
+ const issuedAt=predate?Number(revisionMicros/1000000n)-1:time;
+ const f=await fixture(kind,{actor,session,identityRevision,time,issuedAt,assetId:assetId??(kind==="channel"||kind==="group"?"-"+String(1000000000000+crypto.getRandomValues(new Uint32Array(1))[0]):kind==="bot"?String(1000000000000+crypto.getRandomValues(new Uint32Array(1))[0]):"fixture-"+id()),action});
  const i=f.i;
  await sql("insert into "+P+"orders(id,adapter,kind,asset_id,actor,session_id,revision,action,open,telegram_id,identity_revision) values("+args([i.order,"telegram",i.kind,i.assetId,i.actor,i.session,i.revision,i.action],["uuid","text","text","text","uuid","uuid","bigint","text"])+",true,"+args([i.telegramId,i.identityRevision],["text","bigint"])+")",false);
  f.ports.authority=async()=>{
@@ -54,9 +63,9 @@ async function provision(kind:Kind="channel",assetId?:string,action:Intent["acti
   if(!row)throw Error("OAuth identity missing");
   return JSON.parse(row) as {actor:string;session:string;telegramId:string;identityRevision:string};
  };
- let calls=0;f.ports.reserve=async(i,d,t)=>{calls++;return reserve(i,d,t)};
+ let calls=0,completed=0;f.ports.reserve=async(i,d,t)=>{calls++;const accepted=await reserve(i,d,t);completed++;return accepted};
  const count=async()=>JSON.parse(await sql("select json_build_array((select count(*) from "+P+"telegram_evidence where order_id="+cast(i.order,"uuid")+"),(select count(*) from "+P+"telegram_receipts where order_id="+cast(i.order,"uuid")+"))::text",false)) as number[];
- return {...f,count,dispatches:()=>calls};
+ return {...f,count,dispatches:()=>calls,completed:()=>completed};
 }
 const same=(x:number[],v:string)=>assert(x.join(",")===v);
 Deno.test("assembled Telegram evidence verifies all four native representations in real SQL once",async()=>{
@@ -74,13 +83,13 @@ Deno.test("assembled Telegram SQL rejects substituted parent, order revision, ac
 Deno.test("assembled Telegram SQL rejects identity revocation and closed parent after crypto verification",async()=>{
  const f=await provision(),original=f.ports.reserve;
  f.ports.reserve=async(i,d,t)=>{assert(await sql("select public.r5_oauth_logout("+args([i.actor,i.session,i.telegramId],["uuid","uuid","text"])+",(select verified_at from public.r5_lookup_live_identity("+args([i.actor,i.session],["uuid","uuid"])+")))")==="t");return original(i,d,t)};
- assert(!(await f.run()).accepted);same(await f.count(),"0,0");
+ assert(!(await f.run()).accepted&&f.completed()===1);same(await f.count(),"0,0");
  const g=await provision(),next=g.ports.reserve;
  g.ports.reserve=async(i,d,t)=>{await sql("update "+P+"orders set open=false where id="+cast(i.order,"uuid"),false);return next(i,d,t)};
- assert(!(await g.run()).accepted);same(await g.count(),"0,0");
+ assert(!(await g.run()).accepted&&g.completed()===1);same(await g.count(),"0,0");
  const h=await provision(),last=h.ports.reserve;
  h.ports.reserve=async(i,d,t)=>{await sql("delete from auth.sessions where id="+cast(i.session,"uuid"),false);return last(i,d,t)};
- assert(!(await h.run()).accepted);same(await h.count(),"0,0");
+ assert(!(await h.run()).accepted&&h.completed()===1);same(await h.count(),"0,0");
 });
 Deno.test("assembled Telegram chat category collision rolls back entire evidence transaction",async()=>{
  const f=await provision("channel"),g=await provision("group",f.i.assetId);
@@ -104,6 +113,14 @@ Deno.test("assembled actual OAuth identity expires or changes revision before SQ
    else await sql("update v4_channel_admin_private.r5_session_guard set closed_at=clock_timestamp() where session_id="+sid,false);
    return original(i,d,t);
   };
-  assert(!(await f.run()).accepted);same(await f.count(),"0,0");
+  assert(!(await f.run()).accepted&&f.completed()===1);same(await f.count(),"0,0");
  }
+});
+
+Deno.test("assembled signed pre-identity evidence is rejected by actual SQL without tolerance",async()=>{
+ const f=await provision("channel",undefined,"review_listing",true);
+ assert(BigInt(f.i.issuedAt)*1000000n<BigInt(f.i.identityRevision));
+ const r=await f.run();
+ assert(!r.accepted&&f.dispatches()===1&&f.completed()===1);
+ same(await f.count(),"0,0");
 });

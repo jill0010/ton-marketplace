@@ -126,3 +126,13 @@ test("R5 assembled order admission uses real OAuth identity revision and closes 
  assert.ok(read("tests/r5-revocation-candidate/telegram-order-assembled.test.ts").includes("public.r5_oauth_finish_profile"));
  assert.ok(read("tests/r5-revocation-candidate/listing-assembled.test.ts").includes("r5_asset_order_review.admit_nft_order("));
 });
+
+test("R5 OAuth identity chronology uses exact SQL comparison and non-backdated assembly clock",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r5-revocation-candidate/asset-order-admission.review.sql"),a=read("tests/r5-revocation-candidate/telegram-order-assembled.test.ts");
+ assert.ok(s.includes("e.issued_at<a.verified_at or e.issued_at>t"));
+ assert.ok(!s.includes("e.issued_at<a.verified_at - interval"));
+ assert.ok(a.includes("(revisionMicros+999999n)/1000000n"));
+ assert.ok(a.includes("f.dispatches()===1&&f.completed()===1"));
+ assert.ok(a.includes("assembled signed pre-identity evidence"));
+});
