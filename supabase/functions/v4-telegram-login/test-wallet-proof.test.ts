@@ -52,3 +52,68 @@ Deno.test("proof endpoint never consumes challenge until independent account obs
  if(ok.status!==200||Number(consumed)!==1||ok.body.payment_enabled!==false||ok.body.may_broadcast!==false)throw Error("Unsafe proof result");
  if((await testWalletProofAction(body,binding,true,rpc,async()=>true,()=>now)).status!==409)throw Error("Replay accepted");
 });
+
+ // Official W5R1 compiled code fixture: ton-blockchain/wallet-contract-v5,
+ // commit 4fab977f4fae3a37c1aac216ed2b7e611a9bc2af, build/wallet_v5.compiled.json.
+const w5Code=Cell.fromBoc(Buffer.from("b5ee9c7241021401000281000114ff00f4a413f4bcf2c80b01020120020d020148030402dcd020d749c120915b8f6320d70b1f2082106578746ebd21821073696e74bdb0925f03e082106578746eba8eb48020d72101d074d721fa4030fa44f828fa443058bd915be0ed44d0810141d721f4058307f40e6fa1319130e18040d721707fdb3ce03120d749810280b99130e070e2100f020120050c020120060902016e07080019adce76a2684020eb90eb85ffc00019af1df6a2684010eb90eb858fc00201480a0b0017b325fb51341c75c875c2c7e00011b262fb513435c280200019be5f0f6a2684080a0eb90fa02c0102f20e011e20d70b1f82107369676ebaf2e08a7f0f01e68ef0eda2edfb218308d722028308d723208020d721d31fd31fd31fed44d0d200d31f20d31fd3ffd70a000af90140ccf9109a28945f0adb31e1f2c087df02b35007b0f2d0845125baf2e0855036baf2e086f823bbf2d0882292f800de01a47fc8ca00cb1f01cf16c9ed542092f80fde70db3cd81003f6eda2edfb02f404216e926c218e4c0221d73930709421c700b38e2d01d72820761e436c20d749c008f2e09320d74ac002f2e09320d71d06c712c2005230b0f2d089d74cd7393001a4e86c128407bbf2e093d74ac000f2e093ed55e2d20001c000915be0ebd72c08142091709601d72c081c12e25210b1e30f20d74a111213009601fa4001fa44f828fa443058baf2e091ed44d0810141d718f405049d7fc8ca0040048307f453f2e08b8e14038307f45bf2e08c22d70a00216e01b3b0f2d090e2c85003cf1612f400c9ed54007230d72c08248e2d21f2e092d200ed44d0d2005113baf2d08f54503091319c01810140d721d70a00f2e08ee2c8ca0058cf16c9ed5493f2c08de20010935bdb31e1d74cd0b4d6c35e","hex"))[0];
+const w5Id=2147483645;
+function w5Data(pub:Buffer,id=w5Id,seq=0,allowed=true,extension=false){
+ return beginCell().storeBit(allowed).storeUint(seq,32).storeUint(id,32).storeBuffer(pub).storeBit(extension).endCell();
+}
+async function w5Fixture(opts:{id?:number,allowed?:boolean,seq?:number,extension?:boolean,code?:Cell}={}){
+ const key=await crypto.subtle.generateKey("Ed25519",true,["sign","verify"]) as CryptoKeyPair;
+ const pub=Buffer.from(await crypto.subtle.exportKey("raw",key.publicKey));
+ const init={code:opts.code??w5Code,data:w5Data(pub,opts.id??w5Id,opts.seq??0,opts.allowed??true,opts.extension??false)};
+ const address=contractAddress(0,init);
+ const wc=Buffer.alloc(4),dl=Buffer.alloc(4),ts=Buffer.alloc(8);dl.writeUInt32LE(13);ts.writeBigUInt64LE(BigInt(now));
+ const digest=await sha(Buffer.concat([Buffer.from([255,255]),Buffer.from("ton-connect"),await sha(Buffer.concat([Buffer.from("ton-proof-item-v2/"),wc,address.hash,dl,Buffer.from("freegment.com"),ts,Buffer.from(payload)]))]));
+ return {network:"-3",address:address.toRawString(),public_key:pub.toString("hex"),state_init:beginCell().store(storeStateInit(init)).endCell().toBoc().toString("base64"),proof:{domain:{value:"freegment.com",lengthBytes:13},payload,timestamp:now,signature:Buffer.from(await crypto.subtle.sign("Ed25519",key.privateKey,digest)).toString("base64")}};
+}
+async function rejectsW5(f:Record<string,unknown>,allow=true){
+ let rejected=false;try{await verifyIsolatedTonProof(f,now,allow)}catch{rejected=true}if(!rejected)throw Error("Unexpected proof acceptance");
+}
+Deno.test("R5 W5R1 requires explicit opt-in, official code, default testnet ID and canonical state",async()=>{
+ if(w5Code.hash().toString("hex")!=="20834b7b72b112147e1b2fb457b84e74d1a30f04f737d4f62a668e9552d2b72f")throw Error("Wrong fixture");
+ const f=await w5Fixture();
+ const p=await verifyIsolatedTonProof(f,now,true);
+ if(p.walletVersion!=="v5r1"||p.walletId!==w5Id||p.wallet!==f.address)throw Error("W5 proof mismatch");
+ await rejectsW5(f,false);
+ for(const opt of [{id:2147483409},{id:w5Id-1},{allowed:false},{seq:1},{extension:true},{code:beginCell().storeUint(123,32).endCell()}])await rejectsW5(await w5Fixture(opt));
+ for(const bad of [{...f,network:"-239"},{...f,address:"0:"+"b".repeat(64)},{...f,public_key:"a".repeat(64)},{...f,proof:{...f.proof,signature:"A".repeat(88)}},{...f,proof:{...f.proof,domain:{value:"other.example",lengthBytes:13}}}])await rejectsW5(bad);
+ const lib=new Cell({exotic:true,bits:beginCell().storeUint(2,8).storeBuffer(w5Code.hash()).endCell().bits,refs:[]});
+ if((await verifyIsolatedTonProof(await w5Fixture({code:lib}),now,true)).walletVersion!=="v5r1")throw Error("Canonical W5 library rejected");
+ const wrongLib=new Cell({exotic:true,bits:beginCell().storeUint(2,8).storeBuffer(Buffer.alloc(32,1)).endCell().bits,refs:[]});
+ await rejectsW5(await w5Fixture({code:wrongLib}));
+});
+Deno.test("R5 W5R1 requires two matching active testnet observations, key, ID and empty extensions",async()=>{
+ const f=await w5Fixture(),pub=Buffer.from(f.public_key,"hex"),d=w5Data(pub,w5Id,3);
+ const center={ok:true,result:{state:"active",sync_utime:Math.floor(Date.now()/1000),code:w5Code.toBoc().toString("base64"),data:d.toBoc().toString("base64")}};
+ const api={address:f.address,status:"active",code:w5Code.toBoc().toString("hex"),data:d.toBoc().toString("hex")};
+ const check=(a:unknown,b:unknown,version:"v4r2"|"v5r1"="v5r1")=>checkTestnetWalletAccount(f.address,f.public_key,w5Id,async(input,init)=>{
+  if(init?.method!=="GET"||init.redirect!=="error")throw Error("Not read only");
+  const u=new URL(String(input));if(u.hostname==="testnet.toncenter.com")return Response.json(a);if(u.hostname==="testnet.tonapi.io")return Response.json(b);throw Error("Unexpected endpoint");
+ },version);
+ if(!await check(center,api))throw Error("W5 active account rejected");
+ if(await check(center,api,"v4r2"))throw Error("Cross-version acceptance");
+ for(const bad of [{...api,status:"uninit"},{...api,address:"0:"+"1".repeat(64)},{...api,code:walletCode.toBoc().toString("hex")},...[
+  w5Data(pub,w5Id,4),w5Data(pub,w5Id,3,false),w5Data(pub,2147483409,3),w5Data(Buffer.alloc(32,1),w5Id,3),w5Data(pub,w5Id,3,true,true)
+ ].map(x=>({...api,data:x.toBoc().toString("hex")}))]){
+  if(await check(center,bad))throw Error("Unsafe W5 account accepted");
+ }
+});
+Deno.test("R5 W5 endpoint keeps default-off, binds version, and consumes a challenge once",async()=>{
+ const f=await w5Fixture();let consumed=0,observed=0;
+ const body={...f,action:"verify-offchain-test-wallet-proof"};
+ const rpc=async(name:string,args:Record<string,unknown>)=>{
+  if(name==="v4_offchain_claim_request")return {data:true,error:null};
+  if(name!=="v4_offchain_consume_test_wallet_challenge"||args.p_wallet!==f.address||args.p_actor!==binding.p_actor||args.p_session!==binding.p_session||args.p_id!==binding.p_id)throw Error("Unexpected binding");
+  consumed++;return {data:consumed===1,error:null};
+ };
+ const check:typeof checkTestnetWalletAccount=async(w,p,id,_read,v)=>{observed++;return w===f.address&&p===f.public_key&&id===w5Id&&v==="v5r1"};
+ if((await testWalletProofAction(body,binding,false,rpc,check,()=>now,true)).status!==503)throw Error("Default off");
+ if((await testWalletProofAction(body,binding,true,rpc,check,()=>now)).status!==409||observed!==0)throw Error("W5 opt-in bypass");
+ if((await testWalletProofAction(body,binding,true,rpc,async()=>false,()=>now,true)).status!==409||consumed!==0)throw Error("Unobserved proof consumed");
+ const ok=await testWalletProofAction(body,binding,true,rpc,check,()=>now,true);
+ if(ok.status!==200||Number(consumed)!==1||ok.body.payment_enabled!==false||ok.body.may_broadcast!==false||ok.body.fixture_only!==true)throw Error("Unsafe proof");
+ if((await testWalletProofAction(body,binding,true,rpc,check,()=>now,true)).status!==409)throw Error("Replay accepted");
+});
