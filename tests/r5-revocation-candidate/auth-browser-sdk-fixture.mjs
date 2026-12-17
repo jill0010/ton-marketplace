@@ -15,7 +15,8 @@ const user={id:actor,aud:"authenticated",role:"authenticated",email:"fixture@exa
 const enc=x=>btoa(JSON.stringify(x)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
 const response=(id,ttl=3600)=>({access_token:enc({alg:"HS256",typ:"JWT"})+"."+enc({sub:actor,session_id:id,aal:"aal2",role:"authenticated",aud:"authenticated",iss:fakeOrigin+"/auth/v1",exp:Math.floor(Date.now()/1000)+ttl,iat:Math.floor(Date.now()/1000),amr:[{method:"password",timestamp:1700000000}]})+".c3ludGhldGlj",refresh_token:"synthetic-refresh-"+id,token_type:"bearer",expires_in:3600,user});
 let next=sid,refreshRelease,refreshPending=false,refreshId=4;
-const unexpected=[],events=[];
+const unexpected=[],events=[],signInScopes=new Set();
+const expectedKey=id=>JSON.stringify([actor,id]);
 const mockFetch=async(input,init)=>{
  const url=new URL(typeof input==="string"?input:input.url),method=init?.method??(typeof input==="string"?"GET":input.method);
  if(url.origin!==fakeOrigin){unexpected.push("origin");throw Error("Unexpected fixture origin")}
@@ -34,37 +35,47 @@ const client=createClient(fakeOrigin,"synthetic-browser-public-key",{auth:{autoR
 const read=async()=>{const r=await client.auth.getSession();check(!r.error,"SDK session read failed");return r.data.session};
 const gate=createAdsMfaController({exclusive:exclusiveAdminAuth,now:Date.now,session:read,assurance:async()=>{const r=await client.auth.mfa.getAuthenticatorAssuranceLevel();check(!r.error,"SDK AAL read failed");return r.data.currentLevel},factors:async()=>[],enroll:async()=>{throw Error("MFA enrollment forbidden")},verify:async()=>{throw Error("MFA write forbidden")}});
 gate.start();
-const {data:{subscription}}=client.auth.onAuthStateChange((event,session)=>{events.push(event);gate.authEvent(event,session)});
+const {data:{subscription}}=client.auth.onAuthStateChange((event,session)=>{
+ events.push(event);
+ const scope=adminNativeScope(session,Date.now());
+ if(event==="SIGNED_IN"&&scope)signInScopes.add(scope.key);
+ gate.authEvent(event,session);
+});
 let invalidations=0;
 const unsubscribe=subscribeAdminInvalidation(()=>{invalidations++;gate.invalidate();if(worker)send("invalidated",0,{count:invalidations,ready:gate.getSnapshot().ready})});
 function cleanup(){subscription.unsubscribe();unsubscribe();gate.stop();bus.close()}
 async function until(fn,reason){const deadline=performance.now()+5000;while(!await fn()){if(performance.now()>=deadline)throw Error(reason);await new Promise(r=>setTimeout(r,30))}}
 if(worker){
- let before=null,baseline=0;
+ let before=null;
  bus.onmessage=async e=>{
   const m=e.data;if(m?.from!=="controller")return;
   try{
-   if(m.kind==="ping"){send("ready",m.id,{top:window.top===window});return}
+   if(m.kind==="ping"){await read();send("ready",m.id,{top:window.top===window});return}
    if(m.kind==="prime"){
-    await until(()=>events.includes("SIGNED_IN"),"No remote SDK sign-in event");
-    before=adminNativeScope(await read(),Date.now());check(before,"Initial scope missing");
-    await gate.inspect(true);check(gate.getSnapshot().ready,"Initial MFA gate not ready");baseline=events.filter(x=>x==="SIGNED_IN").length;
+    await until(()=>signInScopes.has(expectedKey(sid))&&invalidations>=2,"No exact initial SDK sign-in and complete invalidation pair");
+    before=adminNativeScope(await read(),Date.now());check(before?.key===expectedKey(sid),"Initial scope missing or wrong");
+    await gate.inspect(true);check(gate.getSnapshot().ready,"Initial MFA gate not ready");
     send("primed",m.id);return
    }
    if(m.kind==="replacement"){
-    await until(()=>events.filter(x=>x==="SIGNED_IN").length>baseline,"No replacement SDK sign-in event");
+    // Count alone is insufficient: delayed duplicate initial SIGNED_IN events
+    // must not satisfy the replacement barrier. Observe the exact synthetic key.
+    await until(()=>signInScopes.has(expectedKey(other))&&invalidations>=4,"No exact replacement SDK sign-in and complete invalidation pair");
     await gate.inspect();check(!gate.getSnapshot().ready,"Remote authorization reopened");
-    const actual=adminNativeScope(await read(),Date.now());check(actual&&before&&actual.key!==before.key,"Replacement scope missing");
+    const actual=adminNativeScope(await read(),Date.now());check(actual?.key===expectedKey(other)&&before?.key===expectedKey(sid)&&actual.key!==before.key,"Replacement scope missing or wrong");
     let rejected=false;try{await requireAdminContinuity(before,read,()=>true,Date.now)}catch{rejected=true}
     check(rejected,"Old scope accepted");await gate.inspect(true);check(gate.getSnapshot().ready,"Fresh scope not ready");send("replaced",m.id);return
    }
    if(m.kind==="refresh"){
+    const baseline=events.filter(x=>x==="TOKEN_REFRESHED").length;
     refreshPending=true;
     const r=await client.auth.refreshSession();refreshPending=false;check(!r.error,"SDK refresh failed");
-    check(events.includes("TOKEN_REFRESHED"),"Missing SDK refresh event");
+    check(events.filter(x=>x==="TOKEN_REFRESHED").length>baseline,"Missing new SDK refresh event");
+    await until(()=>invalidations>=6,"Missing complete manual refresh invalidation pair");
     await gate.inspect();check(!gate.getSnapshot().ready,"Late refresh reopened gate");send("refreshed",m.id);return
    }
    if(m.kind==="auto-refresh"){
+    await until(()=>invalidations>=6,"Prior manual refresh invalidation incomplete");
     await gate.inspect(true);check(gate.getSnapshot().ready,"Fresh gate not ready before automatic refresh");
     const baseline=events.filter(x=>x==="TOKEN_REFRESHED").length;
     const saved=JSON.parse(localStorage.getItem(storageKey)),near=response(other,30);
@@ -76,13 +87,14 @@ if(worker){
      await client.auth.startAutoRefresh();
      await until(()=>events.filter(x=>x==="TOKEN_REFRESHED").length>baseline,"No automatic SDK refresh event");
      await client.auth.stopAutoRefresh();
+     await until(()=>invalidations>=8,"Missing complete automatic refresh invalidation pair");
      await gate.inspect();check(!gate.getSnapshot().ready,"Automatic refresh reopened sealed authorization");send("auto-refreshed",7);
     }finally{refreshPending=false;refreshRelease?.();await client.auth.stopAutoRefresh()}
     return
    }
    if(m.kind==="release"){check(refreshPending&&refreshRelease,"No pending refresh");refreshRelease();return}
    if(m.kind==="logout"){
-    await until(()=>events.includes("SIGNED_OUT"),"No remote SDK logout event");
+    await until(()=>events.includes("SIGNED_OUT")&&invalidations>=10,"No remote SDK logout event and complete invalidation pair");
     check(await read()===null&&!gate.getSnapshot().ready,"Logout left old session");
     check(localStorage.getItem(storageKey)===null,"Session storage not cleared");
     check(unexpected.length===0,"Unexpected SDK HTTP request");send("logged-out",m.id);cleanup();
@@ -100,7 +112,7 @@ if(worker){
   });
  }
  const report=async v=>{const r=await fetch("/result",{method:"POST",body:JSON.stringify(v)});check(r.ok,"Result rejected")};
- const login=()=>exclusiveAdminAuth(()=>true,async()=>{const r=await client.auth.signInWithPassword({email:"fixture@example.invalid",password:"synthetic-only"});check(!r.error&&r.data.session,"SDK synthetic login failed")});
+ const login=()=>exclusiveAdminAuth(()=>true,async()=>{const r=await client.auth.signInWithPassword({email:"fixture@example.invalid",password:"synthetic-only"});check(!r.error&&adminNativeScope(r.data.session,Date.now())?.key===expectedKey(next),"SDK synthetic login failed or wrong scope")});
  try{
   const ping=setInterval(()=>send("ping",1),100);let ready;
   try{send("ping",1);ready=await wait("ready",1)}finally{clearInterval(ping)}
@@ -110,12 +122,12 @@ if(worker){
   // Drain earlier invalidations; wait for this operation's new notification.
   for(let i=inbox.length-1;i>=0;i--)if(inbox[i].kind==="invalidated")inbox.splice(i,1);
   send("refresh",4);await wait("refresh-started",4);
-  await exclusiveAdminAuth(()=>true,async()=>{const notice=await wait("invalidated",0);check(notice.ready===false,"Remote gate not sealed")});
+  await exclusiveAdminAuth(()=>true,async()=>{const notice=await wait("invalidated",0);check(notice.count===5&&notice.ready===false,"Remote gate not sealed by current manual refresh")});
   await requireReleasedLock();send("release",4);await wait("refreshed",4);results.push("delayed actual SDK refresh remains sealed");
   send("auto-refresh",7);const prepared=await wait("auto-prepared",7);await wait("refresh-started",7);
   // The worker reports the current invalidation counter; accept only a new signal.
   for(let i=inbox.length-1;i>=0;i--)if(inbox[i].kind==="invalidated"&&inbox[i].count<=prepared.count)inbox.splice(i,1);
-  await exclusiveAdminAuth(()=>true,async()=>{const notice=await wait("invalidated",0);check(notice.count>prepared.count&&notice.ready===false,"Automatic refresh did not receive fresh invalidation")});
+  await exclusiveAdminAuth(()=>true,async()=>{const notice=await wait("invalidated",0);check(notice.count===prepared.count+1&&notice.ready===false,"Automatic refresh did not receive fresh invalidation")});
   await requireReleasedLock();send("release",7);await wait("auto-refreshed",7);results.push("actual browser SDK automatic refresh remains sealed");
   await exclusiveAdminAuth(()=>true,async()=>{const r=await client.auth.signOut({scope:"local"});check(!r.error,"SDK signout failed")});
   await requireReleasedLock();send("logout",5);await wait("logged-out",5);check(await read()===null&&localStorage.getItem(storageKey)===null,"Controller session not cleared");
