@@ -19,7 +19,7 @@ function WalletControls({lang,onWebsite,ctx}:Props){
  const [ui]=useTonConnectUI(),wallet=useTonWallet()
  const [failed,setFailed]=useState(false),[modalOpen,setModalOpen]=useState(false)
  const [status,setStatus]=useState<WalletStatus|null>(null),[busy,setBusy]=useState(false),[proofError,setProofError]=useState(false)
- type Scope={ctx:WalletContext;life:ReturnType<typeof createMiniWalletLifetime>;pending:{payload:string;ticket:number}|null;transport:string|null}
+ type Scope={ctx:WalletContext;life:ReturnType<typeof createMiniWalletLifetime>;pending:{payload:string;ticket:number}|null;transport:string|null;verifiedTransport:string|null}
  const scopeRef=useRef<Scope|null>(null)
  const {endpoint,apiKey,initData,expiresAt,page}=ctx
  const address=wallet?.account.address
@@ -28,11 +28,11 @@ function WalletControls({lang,onWebsite,ctx}:Props){
  // Install the committed context and invalidate its predecessor before paint.
  // Context replacement is local cleanup, never an unlink using the new identity.
  useLayoutEffect(()=>{
-  const scope:Scope={ctx:{endpoint,apiKey,initData,expiresAt,page},life:createMiniWalletLifetime(expiresAt,Date.now),pending:null,transport:null}
+  const scope:Scope={ctx:{endpoint,apiKey,initData,expiresAt,page},life:createMiniWalletLifetime(expiresAt,Date.now),pending:null,transport:null,verifiedTransport:null}
   scopeRef.current=scope
   setStatus(null);setBusy(false);setFailed(false);setProofError(false);setModalOpen(false)
   const current=(ticket:number)=>scopeRef.current===scope&&scope.life.current(ticket)
-  const clear=()=>{scope.life.invalidate();scope.pending=null;setStatus(null);setBusy(false);ui.setConnectRequestParameters(null)}
+  const clear=()=>{scope.life.invalidate();scope.pending=null;scope.verifiedTransport=null;setStatus(null);setBusy(false);ui.setConnectRequestParameters(null)}
   const ticket=scope.life.begin()
   if(current(ticket))void walletRequest(scope.ctx,"status").then(p=>{if(current(ticket))setStatus(p)}).catch(()=>{if(current(ticket))setProofError(true)})
   const offModal=ui.onModalStateChange(state=>{
@@ -43,11 +43,10 @@ function WalletControls({lang,onWebsite,ctx}:Props){
   const offWallet=ui.onStatusChange(connected=>{
    if(!scope.life.valid())return
    if(!connected){
-    const wasConnected=scope.transport!==null;scope.transport=null
+    const wasConnected=scope.transport!==null,owned=scope.transport!==null&&scope.transport===scope.verifiedTransport;scope.transport=null
     if(wasConnected&&!scope.pending){
      clear()
-     const id=scope.life.begin()
-     void walletRequest(scope.ctx,"unlink").then(p=>{if(current(id))setStatus(p)}).catch(()=>{if(current(id))setProofError(true)})
+     if(owned){const id=scope.life.begin();void walletRequest(scope.ctx,"unlink").then(p=>{if(current(id))setStatus(p)}).catch(()=>{if(current(id))setProofError(true)})}
     }
     return
    }
@@ -62,7 +61,7 @@ function WalletControls({lang,onWebsite,ctx}:Props){
    void walletRequest(scope.ctx,"verify",{network:a.chain,address:a.address.toLowerCase(),state_init:a.walletStateInit,public_key:a.publicKey?.toLowerCase()??null,proof:item.proof}).then(p=>{
     if(!current(expected.ticket)||scope.transport!==key)return
     if(!p.verified||p.wallet!==a.address.toLowerCase()){setStatus(null);setProofError(true);return}
-    setStatus(p);setProofError(false)
+    scope.verifiedTransport=key;setStatus(p);setProofError(false)
    }).catch(()=>{if(current(expected.ticket)){setStatus(null);setProofError(true)}}).finally(()=>{if(current(expected.ticket))setBusy(false)})
   },()=>{if(scope.life.valid()&&ui.modalState.status==="closed"&&ui.modalState.closeReason!=="action-cancelled"){clear();setFailed(true)}})
   const expire=()=>{if(!scope.life.valid()){scope.life.close();scope.pending=null;scope.transport=null;setStatus(null);setBusy(false);try{ui.closeModal();ui.setConnectRequestParameters(null)}catch{/* local scope already closed */}}}
@@ -78,12 +77,12 @@ function WalletControls({lang,onWebsite,ctx}:Props){
   const timeout=window.setTimeout(expire,Math.max(0,status.proofExpiresAt*1000-Date.now()));document.addEventListener("visibilitychange",expire)
   return()=>{clearTimeout(timeout);document.removeEventListener("visibilitychange",expire)}
  },[status])
- const active=!!wallet&&!!short,verified=walletIsVerified(status)
+ const active=!!wallet&&!!short,verified=walletIsVerified(status)&&(!wallet||wallet.account.chain==="-239"&&status?.wallet===address?.toLowerCase())
  const connect=async()=>{
   const scope=scopeRef.current
   if(!scope?.life.valid()||busy||modalOpen)return
   const id=scope.life.begin(),current=()=>scopeRef.current===scope&&scope.life.current(id)
-  scope.pending=null;setFailed(false);setProofError(false)
+  scope.pending=null;scope.verifiedTransport=null;setFailed(false);setProofError(false)
   if(ui.connected||verified){
    setBusy(true);setStatus(null)
    try{
@@ -99,14 +98,15 @@ function WalletControls({lang,onWebsite,ctx}:Props){
   const scope=scopeRef.current
   if(!scope?.life.valid()||busy||modalOpen)return
   const id=scope.life.begin(),current=()=>scopeRef.current===scope&&scope.life.current(id)
-  scope.pending=null;setBusy(true);setStatus(null);setProofError(false);setFailed(false)
+  scope.pending=null;scope.verifiedTransport=null;setBusy(true);setStatus(null);setProofError(false);setFailed(false)
   try{
    if(ui.connected){scope.transport=null;await ui.disconnect()}
    if(!current())return
    const p=await walletRequest(scope.ctx,"issue")
    if(!current())return
    if(typeof p.payload!=="string"||!/^mini-app-v1:[0-9a-f]{64}$/.test(p.payload))throw Error("Invalid identity challenge")
-   setStatus(p)
+   setStatus({...p,verified:false,adsAuthorized:false,wallet:undefined})
+   ui.setConnectionNetwork("-239")
    scope.pending={payload:p.payload,ticket:id}
    ui.setConnectRequestParameters({state:"ready",value:{tonProof:p.payload}})
    await ui.openModal()

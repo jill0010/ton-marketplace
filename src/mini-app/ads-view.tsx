@@ -1,20 +1,33 @@
-import {useEffect,useRef,useState} from "react"
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from "react"
 import {tr,label,type Locale} from "./copy"
 import {walletRequest,walletIsVerified,shortWallet,type WalletContext,type WalletStatus} from "./wallet-api"
+import {createMiniWalletLifetime} from "./wallet-lifetime"
 const amount=(x:string)=>{const d=x.padStart(10,"0");return (d.slice(0,-9)+"."+d.slice(-9).replace(/0+$/,"")).replace(/\.$/,"")+" TON"}
 export default function AdsView({lang,ctx,onWallet,onSite}:{lang:Locale;ctx:WalletContext;onWallet:()=>void;onSite:()=>void}){
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
  const [status,setStatus]=useState<WalletStatus|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(false)
- const live=useRef(false),context=useRef(ctx);context.current=ctx
- const load=async(action:"status"|"ads_grant"|"ads_read"|"ads_revoke")=>{
-  setBusy(true);setError(false);setStatus(s=>s?{...s,ads:undefined}:null)
+ const {endpoint,apiKey,initData,expiresAt,page}=ctx
+ type Scope={ctx:WalletContext;life:ReturnType<typeof createMiniWalletLifetime>}
+ const scopeRef=useRef<Scope|null>(null)
+ const load=useCallback(async(action:"status"|"ads_grant"|"ads_read"|"ads_revoke")=>{
+  const scope=scopeRef.current
+  if(!scope?.life.valid()){setStatus(null);setBusy(false);setError(true);return}
+  const ticket=scope.life.begin(),current=()=>scopeRef.current===scope&&scope.life.current(ticket)
+  setBusy(true);setError(false);setStatus(null)
   try{
-   let p=await walletRequest(context.current,action)
-   if((action==="status"||action==="ads_grant")&&p.adsAuthorized)p=await walletRequest(context.current,"ads_read")
-   if(live.current)setStatus(p)
-  }catch{if(live.current){setStatus(null);setError(true)}}finally{if(live.current)setBusy(false)}
- }
- useEffect(()=>{live.current=true;void load("status");return()=>{live.current=false}},[])
+   let p=await walletRequest(scope.ctx,action)
+   if(!current())return
+   if((action==="status"||action==="ads_grant")&&p.adsAuthorized){p=await walletRequest(scope.ctx,"ads_read");if(!current())return}
+   setStatus(p)
+  }catch{if(current()){setStatus(null);setError(true)}}finally{if(current())setBusy(false)}
+ },[])
+ useLayoutEffect(()=>{
+  const scope:Scope={ctx:{endpoint,apiKey,initData,expiresAt,page},life:createMiniWalletLifetime(expiresAt,Date.now)}
+  scopeRef.current=scope;void load("status")
+  const expire=()=>{if(!scope.life.valid()){scope.life.close();setStatus(null);setBusy(false);setError(true)}}
+  const timeout=window.setTimeout(expire,Math.max(0,expiresAt*1000-Date.now()));document.addEventListener("visibilitychange",expire)
+  return()=>{scope.life.close();if(scopeRef.current===scope)scopeRef.current=null;clearTimeout(timeout);document.removeEventListener("visibilitychange",expire)}
+ },[endpoint,apiKey,initData,expiresAt,page,load])
  useEffect(()=>{
   if(!status||!status.ads&& !status.verified)return
   const deadline=Math.min(status.ads?Date.now()+30000:Infinity,status.expiresAt*1000,(status.proofExpiresAt??status.expiresAt)*1000)

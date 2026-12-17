@@ -26,8 +26,12 @@ test("Mini App connection remains separate and cannot submit a payment",()=>{
  assert.equal(calls.filter(x=>x!=="null").length,1);
  assert.ok(calls.every(x=>x==="null"||x==='{"state":"ready","value":{"tonProof":p.payload}}'||x==='{state:"ready",value:{tonProof:p.payload}}'));
  assert.match(wallet,/\^mini-app-v1:\[0-9a-f\]\{64\}\$/);
- assert.match(wallet,/pending\.current=p\.payload\s*\n\s*ui\.setConnectRequestParameters\(\{state:"ready",value:\{tonProof:p\.payload\}\}\)/);
- assert.match(wallet,/item\.proof\.payload!==expected/);
+ assert.match(wallet,/const p=await walletRequest\(scope\.ctx,"issue"\)\s*\n\s*if\(!current\(\)\)return\s*\n\s*if\(typeof p\.payload!=="string"\|\|!\/\^mini-app-v1:\[0-9a-f\]\{64\}\$\/\.test\(p\.payload\)\)throw Error/);
+ assert.match(wallet,/scope\.pending=\{payload:p\.payload,ticket:id\}\s*\n\s*ui\.setConnectRequestParameters\(\{state:"ready",value:\{tonProof:p\.payload\}\}\)/);
+ assert.match(wallet,/const expected=scope\.pending\s*\n\s*if\(!expected\|\|!current\(expected\.ticket\)\)return/);
+ assert.match(wallet,/item\.proof\.payload!==expected\.payload/);
+ assert.match(wallet,/a\.chain!=="-239"/);
+ assert.match(wallet,/if\(!current\(expected\.ticket\)\|\|scope\.transport!==key\)return/);
  assert.doesNotMatch(wallet,/localStorage|sessionStorage/);
 });
 test("final NO_GO report remains non-authorizing even when candidate tests pass",()=>{
