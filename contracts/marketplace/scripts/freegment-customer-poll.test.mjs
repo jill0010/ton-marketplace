@@ -209,3 +209,51 @@ test("continuous mode stops on conflict without another poll",async()=>{
  const r=await runCustomerContinuous(env,f.fetcher,f.store,clock,async()=>{},()=>false);
  assert.equal(r.blocked,true);assert.equal(f.calls.filter(x=>x.method==="getUpdates").length,1);
 });
+
+test("transient Telegram identity and webhook responses recover without polling unverified or resetting the cursor",async()=>{
+ const f=fixture({state:{offset:123,offset_at:clock()},updates:[update("/start")]});
+ const retries=[],batches=[],trace=[];let checks=0,hooks=0,stopped=false;
+ const fetcher=async(u,o)=>{
+  const m=u.split("/").at(-1);trace.push(m);
+  if(m==="getMe"&&++checks===1)return {status:502,json:async()=>({ok:false})};
+  if(m==="getWebhookInfo"&&++hooks===2)return {status:429,json:async()=>({ok:false,parameters:{retry_after:42}})};
+  return f.fetcher(u,o);
+ };
+ await runCustomerContinuous(env,fetcher,f.store,clock,async ms=>{retries.push(ms)},()=>stopped,r=>{batches.push(r);if(r.sent===2)stopped=true});
+ assert.deepEqual(retries,[2000,42000]);
+ assert.deepEqual(batches.map(r=>r.health_check??"success"),["getMe","getWebhookInfo","success"]);
+ assert.equal(trace.filter(m=>m==="getUpdates").length,1);
+ assert.equal(f.calls.find(x=>x.method==="getUpdates").body.offset,123);
+ assert.ok(trace.indexOf("getUpdates")>trace.lastIndexOf("getWebhookInfo"));
+ assert.equal((await f.store.load()).offset,124);
+});
+test("malformed health response and Telegram network failure retry with backoff and no polling",async()=>{
+ const f=fixture({updates:[]}),waits=[],events=[];let attempts=0,stopped=false;
+ const fetcher=async(u,o)=>{
+  if(u.endsWith("/getMe")){
+   attempts++;
+   if(attempts===1)return {status:200,json:async()=>({ok:true,result:{}})};
+   if(attempts===2)throw Error("network");
+   if(attempts===3)return {status:403,json:async()=>({})};
+  }
+  return f.fetcher(u,o);
+ };
+ await runCustomerContinuous(env,fetcher,f.store,clock,async ms=>{waits.push(ms);if(ms===150)stopped=true},()=>stopped,r=>events.push(r));
+ assert.deepEqual(waits,[2000,4000,8000,150]);
+ assert.ok(events.every(r=>r.transient_failure===true));
+ assert.equal(f.calls.filter(x=>x.method==="getUpdates").length,1);
+});
+test("definitive invalid credentials, wrong bot, or actual webhook still stop without polling",async()=>{
+ for(const [check,status,data,expected] of [
+  ["getMe",401,{ok:false,error_code:401},"healthy"],
+  ["getMe",200,{ok:true,result:{is_bot:true,username:"DifferentBot"}},"healthy"],
+  ["getWebhookInfo",403,{ok:false,error_code:403},"healthy"],
+  ["getWebhookInfo",200,{ok:true,result:{url:"https://example.com/hook"}},"webhook_blocked"]
+ ]){
+  const f=fixture(),waits=[];
+  const r=await runCustomerContinuous(env,async(u,o)=>u.endsWith("/"+check)?{status,json:async()=>data}:f.fetcher(u,o),f.store,clock,async ms=>{waits.push(ms)});
+  assert.equal(r[expected],expected==="healthy"?false:true);
+  assert.deepEqual(waits,[]);
+  assert.ok(!f.calls.some(x=>x.method==="getUpdates"));
+ }
+});

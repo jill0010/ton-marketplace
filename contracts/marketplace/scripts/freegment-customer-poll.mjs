@@ -275,8 +275,19 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
  const checked=health.checkedAt;
  if(!Number.isFinite(checked)||now()<checked||now()-checked>=30000){
   const [me,hook]=await Promise.all([tg("getMe"),tg("getWebhookInfo")]);
-  if(me.status!==200||me.data?.ok!==true||me.data.result?.is_bot!==true||me.data.result?.username?.toLowerCase()!=="fgmtbot")return {customer_poll:true,healthy:false};
-  if(hook.status!==200||hook.data?.ok!==true||hook.data.result?.url!=="")return {customer_poll:true,webhook_blocked:true};
+  // An unavailable Telegram health endpoint is not evidence of a different bot
+  // or an installed webhook. Do not poll until BOTH checks succeed, but retry
+  // transient HTTP/API failures rather than exiting the continuous service.
+  const healthFailure=(reply,check)=>{
+   const code=Number.isInteger(reply.status)?reply.status:0;
+   if([401,403,404].includes(code)&&reply.data?.ok===false&&reply.data.error_code===code)return {customer_poll:true,healthy:false,health_check:check,http_status:code};
+   const retry=reply.data?.parameters?.retry_after;
+   return {customer_poll:true,transient_failure:true,health_check:check,http_status:code,...(code===429&&Number.isSafeInteger(retry)&&retry>0?{retry_after_s:Math.min(retry,300)}:{})};
+  };
+  if(me.status!==200||me.data?.ok!==true||typeof me.data.result?.is_bot!=="boolean"||typeof me.data.result?.username!=="string")return healthFailure(me,"getMe");
+  if(me.data.result.is_bot!==true||me.data.result.username.toLowerCase()!=="fgmtbot")return {customer_poll:true,healthy:false,health_check:"getMe",identity_mismatch:true};
+  if(hook.status!==200||hook.data?.ok!==true||typeof hook.data.result?.url!=="string")return healthFailure(hook,"getWebhookInfo");
+  if(hook.data.result.url!=="")return {customer_poll:true,webhook_blocked:true};
   health.checkedAt=now();health.botId=me.data.result.id;
  }
  // Telegram can randomize update IDs after inactivity. Old offsets are not reused after 24h.
@@ -554,15 +565,22 @@ export async function runCustomerPoll(env=process.env,fetcher=fetch,store,now=Da
 }
 // One long-lived consumer, not a second poller. The original one-shot mode remains available.
 export async function runCustomerContinuous(env=process.env,fetcher=fetch,store,now=Date.now,wait=ms=>new Promise(r=>setTimeout(r,ms)),shouldStop=()=>false,onBatch=()=>{}){
- const health={};
+ const health={};let failures=0;
+ const retry=async result=>{
+  delete health.checkedAt;delete health.botId;onBatch(result);
+  const delay=Math.min(30000,2000*2**Math.min(failures++,4));
+  if(!shouldStop())await wait(Math.max(delay,(result.retry_after_s??0)*1000,result.http_status===429?30000:0));
+ };
  while(!shouldStop()){
   try{
    const result=await runCustomerPoll(env,fetcher,store,now,health);
    if(!result.customer_poll||result.blocked||result.webhook_blocked||result.healthy===false){onBatch(result);return result;}
+   if(result.transient_failure){await retry(result);continue;}
+   failures=0;
    if(result.received)onBatch(result);
    // Avoid a hot loop if an upstream proxy returns empty long polls immediately.
    if(!result.received)await wait(150);
-  }catch{delete health.checkedAt;onBatch({customer_poll:true,transient_failure:true});await wait(2000);}
+  }catch{await retry({customer_poll:true,transient_failure:true});}
  }
  return {customer_poll:true,stopped:true};
 }
