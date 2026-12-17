@@ -5,6 +5,9 @@ import {supabase} from "../lib/supabase";
 import {AdminWalletToolbar} from "./AdminWalletToolbar";
 import {AdminSessionProvider,useAdminSession} from "./AdminSessionProvider";
 import {RouteErrorBoundary} from "./RouteErrorBoundary";
+import {adminNativeScope,type AdminNativeScope} from "../lib/admin-native-scope";
+import {sameAdminAuthority} from "../lib/admin-operation-scope";
+import {subscribeAdminInvalidation} from "../lib/admin-auth-coordination.mjs";
 export type AdminNavItem={label:string;to:string;icon:string;badge?:number};
 export type AdminNavGroup={label:string;items:AdminNavItem[]};
 const item=(label:string,to:string,icon:string):AdminNavItem=>({label,to,icon});
@@ -58,17 +61,19 @@ function AdminShellHostInner(){
  const session=useAdminSession();
  const [logoutError,setLogoutError]=useState("");
  const signOut=()=>{setLogoutError("");void session.logout().catch(()=>setLogoutError("退出未确认，请重试。"))};
- const stableOutlet=useMemo(()=>outlet,[loc.key]);
+ const stableOutlet=outlet;
  const [frame,setFrame]=useState<RegisteredFrame|null>(null);
  const register=useMemo(()=>(next:RegisteredFrame)=>setFrame(old=>({...next,groups:next.pending&&next.groups.length===0?old?.groups??[]:next.groups})),[]);
  useEffect(()=>{
-  let actor:string|undefined;
+  let previous:AdminNativeScope|null=null;
+  let off=()=>{};
+  try{off=subscribeAdminInvalidation(()=>{previous=null;setFrame(null)})}catch{/* Mutation coordinator still fails closed. */}
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
-   const next=session?.user.id;
-   if(event==="SIGNED_OUT"||actor&&next&&actor!==next)setFrame(null);
-   if(next)actor=next;
+   const next=adminNativeScope(session,Date.now());
+   if(event==="SIGNED_OUT"||!next||!sameAdminAuthority(previous,next))setFrame(null);
+   previous=next;
   });
-  return()=>subscription.unsubscribe();
+  return()=>{off();subscription.unsubscribe()};
  },[]);
  const current=frame?.locationKey===loc.key?frame:null;
  // Keep only the navigation labels during a transition, never old session actions,

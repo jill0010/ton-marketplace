@@ -1,4 +1,5 @@
 import {anonymousSupabase,ensureAnonymousSession} from "./supabase";
+import {runBoundAnonymous} from "./anonymous-operation-scope";
 export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;picture_data?:string|null;expires_at:string};
 export type OffchainChannelCheck={chat_type?:"channel"|"supergroup";username:string;status:"verified"|"bot_required"|"not_owner"|"unavailable";title?:string;chat_id?:string};
 export type OffchainAsset={chat_type?:"channel"|"supergroup";chat_id:string;username:string;title:string;state:"draft"|"listed"|"delisted"|"suspended";price_nano:string|null;payout_wallet:string|null;checked_at:string;reason:string|null};
@@ -19,8 +20,11 @@ export async function call(body:Record<string,unknown>,existingOnly=false):Promi
  const session=existingOnly||body.action==="finish"||body.action==="logout"
   ?(await anonymousSupabase.auth.getSession()).data.session:await ensureAnonymousSession();
  if(!session?.user.is_anonymous)throw new LoginFailure("SESSION_REQUIRED");
+ return invokeWithToken(body,session.access_token);
+}
+async function invokeWithToken(body:Record<string,unknown>,token:string):Promise<Result>{
  const {data,error}=await anonymousSupabase.functions.invoke("v4-telegram-login",{
-  body,headers:{Authorization:"Bearer "+session.access_token}
+  body,headers:{Authorization:"Bearer "+token}
  });
  if(error||data?.success!==true){
   let code=typeof data?.code==="string"?data.code:"";
@@ -29,6 +33,15 @@ export async function call(body:Record<string,unknown>,existingOnly=false):Promi
   throw new LoginFailure(/^[A-Z0-9_]{1,80}$/.test(code)?code:ctx instanceof Response?"HTTP_"+ctx.status:"NETWORK_OR_SESSION");
  }
  return data as Result;
+}
+async function readAnonymousScopeSession(){
+ const r=await anonymousSupabase.auth.getSession();
+ if(r.error)throw new LoginFailure("SESSION_STATUS_UNAVAILABLE");
+ return r.data.session;
+}
+// Never retry a scoped write, switch to a replacement bearer, or create a session.
+export function callBound(body:Record<string,unknown>,before:unknown,live:()=>boolean=()=>true):Promise<Result>{
+ return runBoundAnonymous(before,readAnonymousScopeSession,live,Date.now,token=>invokeWithToken(body,token));
 }
 export function failureCode(e:unknown){return e instanceof LoginFailure?e.message:"NETWORK_OR_SESSION"}
 
@@ -40,11 +53,7 @@ export async function readExistingTelegramIdentity():Promise<Identity|null>{
  const {data,error}=await anonymousSupabase.auth.getSession();
  if(error)throw new LoginFailure("SESSION_STATUS_UNAVAILABLE");
  if(!data.session?.user.is_anonymous)return null;
- const actor=data.session.user.id;
- const r=await call({action:"status"},true);
- const latest=await anonymousSupabase.auth.getSession();
- if(latest.error)throw new LoginFailure("SESSION_STATUS_UNAVAILABLE");
- if(latest.data.session?.user.id!==actor)return null;
+ const r=await callBound({action:"status"},data.session);
  const identity=r.available?r.identity??null:null;
  return identity&&Date.parse(identity.expires_at)>Date.now()?identity:null;
 }

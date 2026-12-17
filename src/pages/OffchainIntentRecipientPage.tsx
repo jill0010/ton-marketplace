@@ -3,7 +3,7 @@ import {Link} from "react-router-dom";
 import {useLanguage} from "../lib/useLanguage";
 import {anonymousSupabase} from "../lib/supabase";
 import {r5SessionBinding,sameR5SessionBinding} from "../lib/offchain-device-session";
-import {call,readExistingTelegramIdentity,telegramIdentityChanged,type RecipientIntentPreview} from "../lib/telegram-login";
+import {callBound,readExistingTelegramIdentity,telegramIdentityChanged,type RecipientIntentPreview} from "../lib/telegram-login";
 export function OffchainIntentRecipientPage(){
  const {t}=useLanguage();
  const [code,setCode]=useState(""),[preview,setPreview]=useState<RecipientIntentPreview|null>(null),[busy,setBusy]=useState(false),[done,setDone]=useState(false),[error,setError]=useState(false);
@@ -15,7 +15,7 @@ export function OffchainIntentRecipientPage(){
   return()=>{++seq.current;previewScope.current=null;subscription.unsubscribe();window.removeEventListener(telegramIdentityChanged,clear)};
  },[]);
  async function run(confirm:boolean){
-  if(flight.current||done||!/^[0-9a-f]{64}$/.test(code)||(confirm&&!preview))return;
+  if(flight.current||done||!/^[0-9a-f]{64}$/.test(code)||(confirm&&(!preview||!(Date.parse(preview.expires_at)>Date.now()))))return;
   const n=++seq.current;flight.current=true;setBusy(true);setError(false);
   try{
    const before=(await anonymousSupabase.auth.getSession()).data.session;
@@ -24,14 +24,14 @@ export function OffchainIntentRecipientPage(){
    const scope=r5SessionBinding(before,identity);
    if(n!==seq.current)return;
    if(!scope||!sameR5SessionBinding(before,identity,checked,identity)||(confirm&&previewScope.current!==scope))throw Error("Identity changed");
-   const r=await call({action:confirm?"confirm-offchain-intent-recipient":"preview-offchain-intent-recipient",recipient_code:code,...(confirm?{accept:true}:{})},true);
+   const r=await callBound({action:confirm?"confirm-offchain-intent-recipient":"preview-offchain-intent-recipient",recipient_code:code,...(confirm?{accept:true}:{})},before,()=>n===seq.current&&(!confirm||!!preview&&Date.parse(preview.expires_at)>Date.now()));
    const current=await readExistingTelegramIdentity();
    const after=(await anonymousSupabase.auth.getSession()).data.session;
    if(n!==seq.current)return;
    if(!sameR5SessionBinding(before,identity,after,current))throw Error("Identity changed");
    if(r.payment_enabled!==false||r.may_broadcast!==false)throw Error("Unexpected payable response");
    if(confirm){if(r.confirmed!==true)throw Error("Confirmation unavailable");previewScope.current=null;setCode("");setPreview(null);setDone(true)}
-   else {const p=r.recipient_preview;if(!p||p.payment_enabled!==false||p.may_broadcast!==false||Date.parse(p.expires_at)<=Date.now())throw Error("Preview unavailable");previewScope.current=scope;setPreview(p)}
+   else {const p=r.recipient_preview;if(!p||p.payment_enabled!==false||p.may_broadcast!==false||!(Date.parse(p.expires_at)>Date.now()))throw Error("Preview unavailable");previewScope.current=scope;setPreview(p)}
   }catch{if(n===seq.current){previewScope.current=null;setError(true);setPreview(null)}}
   finally{if(n===seq.current){flight.current=false;setBusy(false)}}
  }

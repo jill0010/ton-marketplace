@@ -3,7 +3,7 @@ import {Link} from "react-router-dom";
 import {useTonConnectUI} from "@tonconnect/ui-react";
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 import {useLanguage} from "../lib/useLanguage";
-import {call,readExistingTelegramIdentity,telegramIdentityChanged,type PurchaseIntent} from "../lib/telegram-login";
+import {callBound,readExistingTelegramIdentity,telegramIdentityChanged,type PurchaseIntent} from "../lib/telegram-login";
 import {tonAmount,type ChannelListing} from "../lib/offchain-market";
 import {parseAttemptRecovery,type RecoveryRow} from "../lib/offchain-attempt-recovery";
 import {anonymousSupabase} from "../lib/supabase";
@@ -25,7 +25,7 @@ function RecoveryPanel({chat}:{chat:string}){
   const before=(await anonymousSupabase.auth.getSession()).data.session,identity=await readExistingTelegramIdentity();
   const after=(await anonymousSupabase.auth.getSession()).data.session;
   const a=r5SessionBinding(before,identity),b=r5SessionBinding(after,identity);
-  if(!a||a!==b)throw Error("Identity changed");return a;
+  if(!a||a!==b)throw Error("Identity changed");return {key:a,native:before};
  }
  async function connectWallet(){
   if(busyWallet.current)return;
@@ -33,15 +33,15 @@ function RecoveryPanel({chat}:{chat:string}){
   const deadline=Math.floor(Date.now()/1000)+110;
   try{
    const session=await binding();if(seq!==walletGeneration.current)return;
-   const challenge=await call({action:"issue-offchain-test-wallet-proof"},true) as unknown as Record<string,unknown>;
+   const challenge=await callBound({action:"issue-offchain-test-wallet-proof"},session.native,()=>seq===walletGeneration.current) as unknown as Record<string,unknown>;
    if(challenge.success!==true||challenge.available!==true||challenge.payment_enabled!==false||challenge.may_broadcast!==false||challenge.fixture_only!==true||typeof challenge.payload!=="string")throw Error("Proof unavailable");
    const mod=await import("../lib/offchain-isolated-wallet");
    if(seq!==walletGeneration.current)return;
-   if(await binding()!==session||seq!==walletGeneration.current)throw Error("Identity changed");
+   if((await binding()).key!==session.key||seq!==walletGeneration.current)throw Error("Identity changed");
    isolated.current=mod.createIsolatedWalletConnection(challenge.payload,async body=>{
-    if(seq!==walletGeneration.current||await binding()!==session||seq!==walletGeneration.current)return false;
-    const r=await call(body,true) as unknown as Record<string,unknown>;
-    return seq===walletGeneration.current&&await binding()===session&&seq===walletGeneration.current&&r.success===true&&r.verified===true&&r.address===body.address&&r.network==="-3"&&r.payment_enabled===false&&r.may_broadcast===false&&r.fixture_only===true;
+    if(seq!==walletGeneration.current||(await binding()).key!==session.key||seq!==walletGeneration.current)return false;
+    const r=await callBound(body,session.native,()=>seq===walletGeneration.current) as unknown as Record<string,unknown>;
+    return seq===walletGeneration.current&&(await binding()).key===session.key&&seq===walletGeneration.current&&r.success===true&&r.verified===true&&r.address===body.address&&r.network==="-3"&&r.payment_enabled===false&&r.may_broadcast===false&&r.fixture_only===true;
    },state=>{if(seq===walletGeneration.current){setWalletState(state);if(state!=="connecting")setWalletLink("")}},deadline);
    const link=isolated.current.connect();
    if(seq===walletGeneration.current&&isolated.current.state()==="connecting")setWalletLink(link);
@@ -57,7 +57,7 @@ function RecoveryPanel({chat}:{chat:string}){
     const before=(await anonymousSupabase.auth.getSession()).data.session;
     const identity=await readExistingTelegramIdentity();
     if(!before||!identity)throw Error("Login required");
-    const r=await call({action:"recover-offchain-payment-attempts",chat_id:chat},true);
+    const r=await callBound({action:"recover-offchain-payment-attempts",chat_id:chat},before,()=>alive&&n===seq);
     const current=await readExistingTelegramIdentity();
     const after=(await anonymousSupabase.auth.getSession()).data.session;
     if(!sameR5SessionBinding(before,identity,after,current))throw Error("Identity changed");
@@ -91,12 +91,13 @@ export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
  const {t}=useLanguage(),wallet=useVerifiedTonWallet(),[ton]=useTonConnectUI();
  const address=wallet.isWalletVerified?wallet.walletVerification?.address??"":"";
  const [recipient,setRecipient]=useState(""),[intent,setIntent]=useState<PurchaseIntent|null>(null),[code,setCode]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[now,setNow]=useState(()=>Date.now());
- const generation=useRef(0),flight=useRef(false),request=useRef<{key:string;id:string}|null>(null);
+ const generation=useRef(0),flight=useRef(false),request=useRef<{key:string;id:string}|null>(null),intentScope=useRef<string|null>(null);
  useEffect(()=>{
-  const clear=()=>{++generation.current;flight.current=false;request.current=null;setBusy(false);setIntent(null);setRecipient("");setCode("");setMessage("")};
+  const clear=()=>{++generation.current;flight.current=false;request.current=null;intentScope.current=null;setBusy(false);setIntent(null);setRecipient("");setCode("");setMessage("")};
   clear();window.addEventListener(telegramIdentityChanged,clear);
-  return()=>{++generation.current;window.removeEventListener(telegramIdentityChanged,clear)};
- },[address]);
+  const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT"||event==="SIGNED_IN"||event==="USER_UPDATED")clear()});
+  return()=>{++generation.current;intentScope.current=null;subscription.unsubscribe();window.removeEventListener(telegramIdentityChanged,clear)};
+ },[address,listing.chat_id,listing.price_nano]);
  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer)},[]);
  const expired=!!intent&&Date.parse(intent.expires_at)<=now;
  const active=!!intent&&!expired&&["prepared","recipient_pending"].includes(intent.status);
@@ -110,18 +111,23 @@ export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
   const seq=++generation.current;flight.current=true;setBusy(true);setMessage("");
   if(action==="issue")setCode("");
   try{
+   const before=(await anonymousSupabase.auth.getSession()).data.session;
    const identity=await readExistingTelegramIdentity();
    if(seq!==generation.current)return;
    if(!identity){setMessage("login");return}
+   const scope=r5SessionBinding(before,identity);
+   if(!scope||action!=="prepare"&&intentScope.current!==scope)throw Error("Identity changed");
    let body:Record<string,unknown>;
    if(action==="prepare"){
-    const key=JSON.stringify([identity.telegram_id,listing.chat_id,listing.price_nano,address,name]);
+    const key=JSON.stringify([scope,listing.chat_id,listing.price_nano,address,name]);
     if(request.current?.key!==key)request.current={key,id:crypto.randomUUID()};
     body={action:"prepare-offchain-intent",chat_id:listing.chat_id,price_nano:listing.price_nano,wallet:address,recipient:name,request_id:request.current.id};
    }else if(action==="inspect")body={action:"inspect-offchain-payment-eligibility",intent_id:intent!.id,purchase_epoch:intent!.purchase_epoch,price_nano:intent!.price_nano};
    else body={action:action==="read"?"read-offchain-intent":"issue-offchain-intent-code",intent_id:intent!.id};
-   const r=await call(body,true);
+   const r=await callBound(body,before,()=>seq===generation.current);
+   const current=await readExistingTelegramIdentity(),after=(await anonymousSupabase.auth.getSession()).data.session;
    if(seq!==generation.current)return;
+   if(!sameR5SessionBinding(before,identity,after,current))throw Error("Identity changed");
    if(r.payment_enabled!==false||r.may_broadcast!==false)throw Error("Unexpected payable response");
    if(action==="inspect"){
     if(ton.wallet?.account.chain!=="-239"||ton.wallet?.account.address!==address||r.status!=="review_passed_nonpayable"||r.intent_id!==intent!.id||r.may_sign!==false||typeof r.review_id!=="string"||!/^[0-9a-f-]{36}$/.test(r.review_id)||typeof r.expires_at!=="string"||!(Date.parse(r.expires_at)>Date.now()))throw Error("Invalid nonpayable review");
@@ -133,11 +139,11 @@ export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
    }
    const i=r.intent;
    if(!i||i.payment_enabled!==false||i.may_broadcast!==false||i.chat_id!==listing.chat_id||i.price_nano!==listing.price_nano||i.recipient_username!==name||!Number.isFinite(Date.parse(i.expires_at)))throw Error("Invalid preview");
-   setIntent(i);setNow(Date.now());if(i.status!=="recipient_pending")setCode("");
+   intentScope.current=scope;setIntent(i);setNow(Date.now());if(i.status!=="recipient_pending")setCode("");
   }catch{if(seq===generation.current){setCode("");setMessage("failed")}}
   finally{if(seq===generation.current){flight.current=false;setBusy(false)}}
  }
- function reset(){++generation.current;flight.current=false;request.current=null;setBusy(false);setIntent(null);setCode("");setMessage("")}
+ function reset(){++generation.current;flight.current=false;request.current=null;intentScope.current=null;setBusy(false);setIntent(null);setCode("");setMessage("")}
  return <div className="space-y-2">
   <p className="text-xs text-zinc-400">{t("Purchase preview pilot","购买准备内测")}</p>
   <p className="text-xs text-zinc-400">{t("Preparing a purchase does not reserve the asset.","准备购买不会占用商品。")}</p>
