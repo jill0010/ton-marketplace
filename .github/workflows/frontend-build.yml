@@ -508,6 +508,8 @@ jobs:
           bash scripts/check-offchain-chain-evidence-parallel.sh "$DB"
           bash scripts/check-offchain-order-candidate-parallel.sh "$DB"
           bash scripts/check-offchain-candidate-cancel-parallel.sh "$DB"
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-role-boundary.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-order-candidate-role-boundary.test.sql
           bash scripts/check-offchain-intent-parallel.sh "$DB"
 
           # Second disposable DB models the deployed legacy schema, then runs the exact installer.

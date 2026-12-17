@@ -10,7 +10,7 @@ const limits=Object.freeze({"buyer-shard.boc":MAX_BLOCK,"admission-shard.boc":MA
 const names=Object.keys(limits).sort();
 function directory(path){need(typeof path==="string"&&isAbsolute(path),"Absolute archive directory required");const s=lstatSync(path);need(s.isDirectory()&&!s.isSymbolicLink()&&(s.mode&0o077)===0&&s.uid===process.getuid(),"Private owned archive directory required")}
 function sync(path){const fd=openSync(path,"r");try{fsyncSync(fd)}finally{closeSync(fd)}}
-function file(path,max){const s=lstatSync(path);need(s.isFile()&&!s.isSymbolicLink()&&(s.mode&0o077)===0&&s.uid===process.getuid()&&s.size>0&&s.size<=max,"Unsafe archive file");const b=readFileSync(path);need(b.length===s.size,"Archive size changed");return b}
+function file(path,max){const s=lstatSync(path);need(s.isFile()&&!s.isSymbolicLink()&&s.nlink===1&&(s.mode&0o077)===0&&s.uid===process.getuid()&&s.size>0&&s.size<=max,"Unsafe archive file");const b=readFileSync(path);need(b.length===s.size,"Archive size changed");return b}
 function metadata(m){
  need(m?.networkGlobalId===-3&&typeof m.reviewId==="string"&&/^[0-9a-f-]{36}$/.test(m.reviewId)&&hex(m.historicalEvidenceHash)&&typeof m.head==="string"&&m.head.length<=260,"Invalid archive identity");
  return {networkGlobalId:-3,reviewId:m.reviewId,historicalEvidenceHash:m.historicalEvidenceHash,head:m.head};
@@ -35,4 +35,18 @@ export function archiveAdmissionEvidence({directory:root,identity,files}={}){
   try{renameSync(temp,dest);sync(root)}catch(e){if(!["EEXIST","ENOTEMPTY"].includes(e?.code))throw e}
   return verifyAdmissionArchive({directory:root,archiveHash,expected:id});
  }finally{rmSync(temp,{recursive:true,force:true})}
+}
+
+// Restore only exact content-addressed bytes into a separately owned private
+// directory. No overwrite of existing evidence, no external WORM claim.
+export function restoreAdmissionArchive({sourceDirectory,destinationDirectory,archiveHash,expected}={}){
+ directory(sourceDirectory);directory(destinationDirectory);
+ const src=lstatSync(sourceDirectory),dst=lstatSync(destinationDirectory);
+ need(src.dev!==dst.dev||src.ino!==dst.ino,"Distinct backup directory required");
+ verifyAdmissionArchive({directory:sourceDirectory,archiveHash,expected});
+ const path=join(sourceDirectory,archiveHash);
+ const raw=Object.fromEntries(names.map(n=>[n,file(join(path,n),limits[n])]));
+ const restored=archiveAdmissionEvidence({directory:destinationDirectory,identity:expected,files:raw});
+ need(restored.archiveHash===archiveHash,"Restored archive digest mismatch");
+ return Object.freeze({archiveHash,integrityMatched:true,restored:true,externalImmutableBackupVerified:false,mayMarkPaid:false,mayBroadcast:false});
 }
