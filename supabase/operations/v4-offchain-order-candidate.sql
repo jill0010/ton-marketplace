@@ -89,7 +89,14 @@ returns jsonb language sql stable security invoker set search_path='' as $fn$
  select jsonb_build_object('candidateId',o.candidate_id,'attemptId',o.attempt_id,'eventId',s.event_id::text,'chainEventId',c.event_id::text,
  'state',case when s.state='quarantined' or c.status='quarantined' then 'quarantined'
  when not public.v4_offchain_candidate_chain_matches(o.attempt_id,c.event_id,c.evidence->>'archiveHash')
- or c.evidence->>'historicalEvidenceHash' is distinct from o.historical_evidence_hash then 'evidence_refresh_required' else s.state end,
+ or c.evidence->>'historicalEvidenceHash' is distinct from o.historical_evidence_hash
+ or c.evidence->>'buyerTransactionHash' is distinct from o.buyer_tx_hash
+ or c.evidence->>'admissionTransactionHash' is distinct from o.admission_tx_hash
+ or c.evidence->>'messageHash' is distinct from o.message_hash
+ or c.evidence->>'fundedAt' is distinct from o.funded_at_epoch::text
+ or c.evidence->>'admission' is distinct from o.admission
+ or c.evidence->>'bodyHash' is distinct from o.body_hash
+ or c.evidence->>'quoteHash' is distinct from o.quote_hash then 'evidence_refresh_required' else s.state end,
  'fixtureOnly',true,'networkGlobalId',-3,'paymentConfirmed',false,'realOrderCreated',false,'mayMarkPaid',false,'mayBroadcast',false,'mayNotifyDelivery',false,'refundAuthorized',false)
  from public.v4_offchain_order_candidates o
  join lateral (select * from public.v4_offchain_order_candidate_events where candidate_id=o.candidate_id order by event_id desc limit 1) s on true

@@ -1,0 +1,16 @@
+{
+  "decision": "NO_GO",
+  "realPaymentEnabled": false,
+  "realTradeEnabled": false,
+  "productionVerified": false,
+  "blockers": {
+    "native_positive_chain_proof": "not_verified",
+    "independent_live_signer_custody": "not_verified",
+    "independent_telegram_observer_services": "not_verified",
+    "physical_wallet_device_acceptance": "not_verified",
+    "immutable_external_archive_and_restore": "not_verified",
+    "production_permissions_and_runtime_flags": "not_verified",
+    "p2_4_contract_release_prerequisites": "not_verified",
+    "independent_final_security_review": "not_verified"
+  }
+}
