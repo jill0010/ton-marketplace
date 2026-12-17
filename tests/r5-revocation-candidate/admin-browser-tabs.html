@@ -1,0 +1,50 @@
+<!doctype html><meta charset="utf-8"><title>Synthetic top-level admin contexts</title><script type="module">
+import {exclusiveAdminAuth,subscribeAdminInvalidation} from "/coord.mjs";
+const worker=location.pathname==="/tab-worker",bus=new BroadcastChannel("r5-fixture-command-v1");
+const send=(kind,id,extra={})=>bus.postMessage({from:worker?"worker":"controller",kind,id,...extra});
+let epoch=0,authorized=true,operation;
+subscribeAdminInvalidation(()=>{epoch++;authorized=false;if(worker)send("invalidated",0,{authorized})});
+if(worker){
+ bus.onmessage=async e=>{
+  const m=e.data;if(m?.from!=="controller")return;
+  if(m.kind==="ping"){send("ready",m.id,{top:window.top===window});return}
+  if(m.kind==="begin-read"){operation=epoch;send("read-started",m.id);return}
+  if(m.kind==="finish-read"){send("read-finished",m.id,{accepted:operation===epoch&&authorized});return}
+  if(m.kind==="try"){
+   try{await exclusiveAdminAuth(()=>true,async()=>{});send("done",m.id)}
+   catch{send("rejected",m.id)}
+  }
+ };
+}else{
+ const inbox=[],waiters=new Set(),results=[];
+ bus.onmessage=e=>{const m=e.data;if(m?.from!=="worker")return;inbox.push(m);for(const fn of waiters)fn()};
+ function wait(kind,id){
+  return new Promise((resolve,reject)=>{
+   const find=()=>{const i=inbox.findIndex(m=>m.kind===kind&&m.id===id);if(i>=0){clearTimeout(timer);waiters.delete(find);resolve(inbox.splice(i,1)[0])}};
+   const timer=setTimeout(()=>{waiters.delete(find);reject(Error("timeout "+kind))},7000);
+   waiters.add(find);find();
+  });
+ }
+ const check=(v,m)=>{if(!v)throw Error(m)};
+ const report=async value=>{const r=await fetch("/result",{method:"POST",body:JSON.stringify(value)});if(!r.ok)throw Error("result rejected")};
+ try{
+  const ping=setInterval(()=>send("ping",1),150);
+  let ready;
+  try{send("ping",1);ready=await wait("ready",1)}finally{clearInterval(ping)}
+  check(window.top===window&&ready.top===true,"not independent top-level contexts");
+  results.push("independent top-level contexts");
+  send("begin-read",2);await wait("read-started",2);
+  await exclusiveAdminAuth(()=>true,async()=>{
+   const notice=await wait("invalidated",0);check(notice.authorized===false,"old authorization retained");
+   results.push("remote invalidation sealed old authorization");
+   send("try",3);await wait("rejected",3);results.push("overlapping mutation rejected");
+   send("finish-read",4);const done=await wait("read-finished",4);check(done.accepted===false,"stale synthetic result accepted");
+   results.push("late synthetic Auth result rejected");
+  });
+  send("try",5);await wait("done",5);results.push("lock released after completion");
+  let failed=false;try{await exclusiveAdminAuth(()=>true,async()=>{throw Error("fixture")})}catch{failed=true}
+  check(failed,"failure swallowed");send("try",6);await wait("done",6);results.push("lock released after failure");
+  await report({ok:true,results});
+ }catch(e){await report({ok:false,error:String(e),results})}
+}
+</script>

@@ -6,7 +6,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {spawn,spawnSync} from "node:child_process";
 import assert from "node:assert/strict";
-const chrome=process.argv[2];
+const chrome=process.argv[2],mode=process.argv[3]??"iframe";
+assert.ok(["iframe","tabs"].includes(mode),"Invalid browser fixture mode");
 assert.ok(chrome&&chrome.startsWith("/"));
 assert.ok(typeof process.getuid==="function"&&process.getuid()!==0,"Browser must run unprivileged");
 assert.equal(process.env.CI,"true");
@@ -16,11 +17,13 @@ if(version.error)throw version.error;
 assert.equal(version.status,0,version.stderr||"Browser version command failed");console.log(version.stdout.trim());
 const profile=mkdtempSync(join(tmpdir(),"r5-browser-"));
 const html=readFileSync(new URL("./admin-browser-fixture.html",import.meta.url));
+const tabs=readFileSync(new URL("./admin-browser-tabs.html",import.meta.url));
 const mod=readFileSync(new URL("../../src/lib/admin-auth-coordination.mjs",import.meta.url));
 let resolveResult,rejectResult;
 const result=new Promise((resolve,reject)=>{resolveResult=resolve;rejectResult=reject});
 const server=createServer((req,res)=>{
  if(req.method==="GET"&&(req.url==="/"||req.url==="/frame")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(html);return}
+ if(req.method==="GET"&&(req.url==="/tabs"||req.url==="/tab-worker")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(tabs);return}
  if(req.method==="GET"&&req.url==="/coord.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(mod);return}
  if(req.method==="POST"&&req.url==="/result"){
   let body="";req.on("data",c=>{body+=c;if(body.length>8192)req.destroy()});
@@ -29,9 +32,39 @@ const server=createServer((req,res)=>{
  res.writeHead(404);res.end();
 });
 await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve)});
-const child=spawn(chrome,["--headless","--disable-background-networking","--disable-component-update","--no-first-run","--no-default-browser-check","--user-data-dir="+profile,"http://127.0.0.1:"+server.address().port+"/"],{detached:true,stdio:["ignore","ignore","inherit"]});
+const origin="http://127.0.0.1:"+server.address().port;
+const child=spawn(chrome,["--headless","--disable-background-networking","--disable-component-update","--no-first-run","--no-default-browser-check","--user-data-dir="+profile,...(mode==="tabs"?["--remote-debugging-pipe"]:[]),origin+(mode==="tabs"?"/tabs":"/")],{detached:true,stdio:mode==="tabs"?["ignore","ignore","inherit","pipe","pipe"]:["ignore","ignore","inherit"]});
 child.once("error",rejectResult);child.once("exit",code=>rejectResult(Error("Browser exited "+code)));
 const timer=setTimeout(()=>rejectResult(Error("Browser fixture timeout")),45000);
+// Chrome DevTools pipe is inherited locally, no listening debug TCP port.
+const cdpPending=new Map();let cdpId=0,cdpBuffer="";
+if(mode==="tabs"){
+ child.stdio[3].on("error",rejectResult);
+ child.stdio[4].on("error",rejectResult);
+ child.stdio[4].setEncoding("utf8");
+ child.stdio[4].on("data",chunk=>{
+  cdpBuffer+=chunk;
+  if(cdpBuffer.length>2_000_000){rejectResult(Error("CDP response too large"));return}
+  let end;
+  while((end=cdpBuffer.indexOf("\0"))>=0){
+   const raw=cdpBuffer.slice(0,end);cdpBuffer=cdpBuffer.slice(end+1);
+   try{const msg=JSON.parse(raw);const pending=cdpPending.get(msg.id);if(pending){cdpPending.delete(msg.id);msg.error?pending.reject(Error("CDP target creation failed")):pending.resolve(msg.result)}}catch(e){rejectResult(e)}
+  }
+ });
+}
+function cdp(method,params={}){
+ return new Promise((resolve,reject)=>{
+  const id=++cdpId;cdpPending.set(id,{resolve,reject});
+  child.stdio[3].write(JSON.stringify({id,method,params})+"\0");
+ });
+}
+async function createWorkerTab(){
+ const target=await cdp("Target.createTarget",{url:origin+"/tab-worker"});
+ assert.ok(typeof target.targetId==="string"&&target.targetId);
+ const {targetInfos}=await cdp("Target.getTargets");
+ assert.ok(targetInfos.some(t=>t.type==="page"&&t.targetId===target.targetId),"Worker is not a top-level page");
+ console.log("PASS independent Chrome page target created via pipe");
+}
 // Only the independently spawned browser's process group is signalled.
 // Zombie members cannot write to the disposable profile.
 const group=child.pid;
@@ -81,9 +114,11 @@ async function cleanup(){
 }
 let failed=false,original;
 try{
- const v=await result;console.log(JSON.stringify(v));assert.equal(v.ok,true);assert.deepEqual(v.results,["remote invalidation delivered","overlapping mutation rejected","lock released after completion","lock released after failure"]);
+ if(mode==="tabs")await Promise.race([createWorkerTab(),result.then(()=>{throw Error("Fixture returned before independent target creation")})]);
+ const v=await result;console.log(JSON.stringify(v));assert.equal(v.ok,true);
+ assert.deepEqual(v.results,mode==="iframe"?["remote invalidation delivered","overlapping mutation rejected","lock released after completion","lock released after failure"]:["independent top-level contexts","remote invalidation sealed old authorization","overlapping mutation rejected","late synthetic Auth result rejected","lock released after completion","lock released after failure"]);
 }catch(e){failed=true;original=e}
 clearTimeout(timer);
 try{await cleanup()}catch(e){if(failed)throw new AggregateError([original,e],"Browser assertions and cleanup failed",{cause:original});throw e}
 if(failed)throw original;
-console.log("PASS all four browser assertions and mandatory cleanup");
+console.log(mode==="iframe"?"PASS all four browser assertions and mandatory cleanup":"PASS all six independent-page assertions and mandatory cleanup");

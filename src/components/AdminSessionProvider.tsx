@@ -65,7 +65,7 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
   running.current=true;const id=++seq.current,old=ref.current;
   const live=()=>mounted.current&&id===seq.current;
   const write=(v:AdminSessionView)=>{if(live())publish(v)};
-  const retry=()=>{if(live())write({...ref.current,formal:ref.current.formal==="allowed"?"allowed":"unavailable",phase:ref.current.admission?"ready":"retry"})};
+  const retry=()=>{if(live())write({...initialAdminSession,formal:"unavailable",phase:"retry"})};
   if(!background&&!old.admission)write({...old,phase:"checking",formal:old.formal==="allowed"?"allowed":"checking"});
   try{
    // Restore TON bridge and native Auth concurrently. A fresh browser with no

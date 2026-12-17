@@ -5,6 +5,8 @@ trap 'echo "Browser runner preflight failed at line $LINENO" >&2' ERR
 test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_OS:-}" = Linux
 test "${GITHUB_REF:-}" = refs/heads/r5-w5-identity-only
+mode="${1:-iframe}"
+case "$mode" in iframe|tabs) ;; *) echo "Invalid fixture mode" >&2; exit 1;; esac
 chrome=""
 for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
   if resolved="$(command -v "$candidate")" && test -x "$resolved"; then
@@ -31,5 +33,5 @@ exec sudo unshare --net -- bash -euo pipefail -c '
   test -z "$routes4"
   test -z "$routes6"
   echo "PASS isolated loopback only; no IPv4 or IPv6 default route"
-  exec runuser -u "$1" -- env -i PATH="$2" HOME="$3" CI=true node tests/r5-revocation-candidate/admin-browser-test.mjs "$4"
-' _ "$(id -un)" "$PATH" "$HOME" "$chrome"
+  exec runuser -u "$1" -- env -i PATH="$2" HOME="$3" CI=true node tests/r5-revocation-candidate/admin-browser-test.mjs "$4" "$5"
+' _ "$(id -un)" "$PATH" "$HOME" "$chrome" "$mode"

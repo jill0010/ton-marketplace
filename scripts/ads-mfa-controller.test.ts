@@ -7,9 +7,10 @@ const ok=(v:unknown,m:string)=>{if(!v)throw Error(m)};
 function deferred<T>(){let resolve!:(v:T)=>void;const promise=new Promise<T>(r=>resolve=r);return {promise,resolve}}
 function fixture(){
  let current:unknown=session(),now=at,level:unknown="aal1",factors=()=>Promise.resolve([{id:"factor",label:"fixture"}]),verify=async()=>{},enroll=async()=>({id:"new",image:"data:image/svg+xml;base64,fixture"});
- const gate=createAdsMfaController({now:()=>now,session:async()=>current,assurance:async()=>level,factors:()=>factors(),verify:()=>verify(),enroll:()=>enroll()});
+ let blocked=false;
+ const gate=createAdsMfaController({exclusive:async(live,run)=>{if(blocked||!live())throw Error("synthetic lock denied");return run()},now:()=>now,session:async()=>current,assurance:async()=>level,factors:()=>factors(),verify:()=>verify(),enroll:()=>enroll()});
  gate.start();
- return {gate,set:(s:unknown,l:unknown)=>{current=s;level=l},clock:(n:number)=>{now=n},factorPort:(f:typeof factors)=>{factors=f},verifyPort:(v:typeof verify)=>{verify=v},enrollPort:(v:typeof enroll)=>{enroll=v}};
+ return {gate,block:()=>{blocked=true},set:(s:unknown,l:unknown)=>{current=s;level=l},clock:(n:number)=>{now=n},factorPort:(f:typeof factors)=>{factors=f},verifyPort:(v:typeof verify)=>{verify=v},enrollPort:(v:typeof enroll)=>{enroll=v}};
 }
 Deno.test("native scope rejects malformed, expired and anonymous claims",()=>{
  ok(adminNativeScope(session(),at),"valid fixture");
@@ -39,4 +40,17 @@ Deno.test("enrollment QR and pending verify are sealed on unmount",async()=>{
 Deno.test("successful verification is bound to the original session",async()=>{
  const f=fixture();await f.gate.inspect();f.gate.setCode("123456");f.verifyPort(async()=>{f.set(session(sid,"aal2"),"aal2")});await f.gate.verify();ok(f.gate.getSnapshot().ready&&!f.gate.getSnapshot().code,"valid verification lost");
  f.gate.authEvent("TOKEN_REFRESHED",session(sid,"aal1"));ok(!f.gate.getSnapshot().ready,"downgrade retained");
+});
+
+Deno.test("remote MFA invalidation seals automatic reads and stale verification",async()=>{
+ const f=fixture(),d=deferred<void>(),started=deferred<void>();
+ await f.gate.inspect();f.gate.setCode("123456");f.verifyPort(()=>{started.resolve();return d.promise});
+ const work=f.gate.verify();await started.promise;f.gate.invalidate();f.set(session(sid,"aal2"),"aal2");d.resolve();await work;
+ ok(!f.gate.authEvent("TOKEN_REFRESHED",session(sid,"aal2")),"automatic recheck scheduled");
+ await f.gate.inspect();ok(!f.gate.getSnapshot().ready,"old MFA gate reopened");
+ await f.gate.inspect(true);ok(f.gate.getSnapshot().ready,"explicit fresh inspection rejected");
+});
+Deno.test("MFA mutation lock denial does not invoke SDK write",async()=>{
+ const f=fixture();let writes=0;await f.gate.inspect();f.gate.setCode("123456");f.verifyPort(async()=>{writes++});f.block();await f.gate.verify();
+ ok(writes===0&&!f.gate.getSnapshot().ready&&!f.gate.getSnapshot().code,"lock denial bypassed");
 });
