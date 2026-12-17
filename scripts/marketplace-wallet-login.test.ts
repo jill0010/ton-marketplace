@@ -25,3 +25,18 @@ Deno.test("missing proof and wrong network cannot become verified",async()=>{
   assert(!f.verified&&f.checks===0&&f.calls.includes("disconnect"),"unverified login");
  }
 });
+
+Deno.test("Auth invalidation seals old marketplace restore and prevents automatic reopen",async()=>{
+ let current:ConnectionWallet|null=wallet,resolve!:(v:unknown)=>void,verified=false,restores=0;
+ const login=createMarketplaceWalletLogin({wallet:()=>current,challenge:async()=>"a".repeat(64),parameters:()=>{},open:async()=>{},disconnect:async()=>{current=null},verify:async()=>result,restore:()=>{restores++;return new Promise(r=>resolve=r)},publish:s=>{verified=!!s.walletVerification}});
+ const work=login.start();login.invalidate();resolve(result);await work;await login.onWallet(wallet);
+ assert(!verified&&restores===1,"stale restore reopened");
+ await login.connect();current=wallet;await login.onWallet(wallet);assert(verified,"explicit new connection unavailable");
+});
+Deno.test("wallet switch during verification clears old attempt without disconnecting replacement",async()=>{
+ let current:ConnectionWallet|null=null,resolve!:(v:unknown)=>void,verified=false,verifying=false,cleared=0,disconnects=0;
+ const login=createMarketplaceWalletLogin({wallet:()=>current,challenge:async()=>"a".repeat(64),parameters:p=>{if(!p)cleared++},open:async()=>{},disconnect:async()=>{disconnects++;current=null},verify:()=>new Promise(r=>resolve=r),restore:async()=>result,publish:s=>{verified=!!s.walletVerification;verifying=s.verifying}});
+ await login.start();await login.connect();current=wallet;const work=login.onWallet(wallet);
+ current={...wallet,account:{...wallet.account,address:"0:"+"b".repeat(64)}};await login.onWallet(current);resolve(result);await work;
+ assert(!verified&&!verifying&&cleared===1&&disconnects===0,"old wallet result or cleanup crossed scope");
+});

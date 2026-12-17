@@ -10,7 +10,7 @@ const actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-
 const origin="https://auth-fixture.invalid";
 const user={id:actor,aud:"authenticated",role:"authenticated",email:"fixture@example.invalid",app_metadata:{provider:"email",providers:["email"]},user_metadata:{},created_at:"2025-01-01T00:00:00Z",is_anonymous:false,factors:[]};
 const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url");
-const token=(sessionId,aal="aal2")=>enc({alg:"HS256",typ:"JWT"})+"."+enc({sub:actor,session_id:sessionId,aal,role:"authenticated",aud:"authenticated",iss:origin+"/auth/v1",exp:Math.floor(Date.now()/1000)+3600,iat:Math.floor(Date.now()/1000),amr:[{method:"password",timestamp:1700000000}]})+".c3ludGhldGlj";
+const token=(sessionId,aal="aal2",ttl=3600)=>enc({alg:"HS256",typ:"JWT"})+"."+enc({sub:actor,session_id:sessionId,aal,role:"authenticated",aud:"authenticated",iss:origin+"/auth/v1",exp:Math.floor(Date.now()/1000)+ttl,iat:Math.floor(Date.now()/1000),amr:[{method:"password",timestamp:1700000000}]})+".c3ludGhldGlj";
 const response=(sessionId,aal="aal2")=>({access_token:token(sessionId,aal),refresh_token:"synthetic-refresh-"+sessionId,token_type:"bearer",expires_in:3600,user});
 function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve}}
 function fixture(){
@@ -34,7 +34,7 @@ function fixture(){
  const gate=createAdsMfaController({exclusive:async(live,run)=>{assert.ok(live());return run()},now:Date.now,session:read,assurance:async()=>{const r=await client.auth.mfa.getAuthenticatorAssuranceLevel();assert.equal(r.error,null);return r.data.currentLevel},factors:async()=>[],enroll:async()=>{throw Error("Enrollment forbidden in fixture")},verify:async()=>{throw Error("MFA writes forbidden in fixture")}});
  gate.start();
  const {data:{subscription}}=client.auth.onAuthStateChange((event,session)=>{events.push(event);gate.authEvent(event,session)});
- return {client,gate,read,calls,events,storage,unexpected,change:id=>{next=id},pauseRefresh:()=>{refresh={started:deferred(),release:deferred()};return refresh},login:async()=>{const r=await client.auth.signInWithPassword({email:"fixture@example.invalid",password:"synthetic-only"});assert.equal(r.error,null);assert.ok(r.data.session);return r.data.session},close:()=>{subscription.unsubscribe();gate.stop();assert.deepEqual(unexpected,[])}};
+ return {client,gate,read,calls,events,storage,unexpected,nearExpiry:()=>{const saved=JSON.parse(storage.get("r5-auth-fixture"));saved.access_token=token(next,"aal2",30);saved.expires_at=Math.floor(Date.now()/1000)+30;saved.expires_in=30;storage.set("r5-auth-fixture",JSON.stringify(saved))},change:id=>{next=id},pauseRefresh:()=>{refresh={started:deferred(),release:deferred()};return refresh},login:async()=>{const r=await client.auth.signInWithPassword({email:"fixture@example.invalid",password:"synthetic-only"});assert.equal(r.error,null);assert.ok(r.data.session);return r.data.session},close:()=>{subscription.unsubscribe();gate.stop();assert.deepEqual(unexpected,[])}};
 }
 test("locked Auth SDK login replacement and local signout invalidate old admission",async()=>{
  const f=fixture();
@@ -61,4 +61,22 @@ test("real SDK delayed refresh cannot reopen a remotely sealed MFA view",async()
   await f.gate.inspect(true);assert.equal(f.gate.getSnapshot().ready,true);
   assert.ok(f.calls.some(([,p,q])=>p==="/auth/v1/token"&&q.includes("refresh_token")));
  }finally{f.close()}
+});
+
+test("real SDK automatic refresh scheduler cannot reopen sealed authorization", {timeout:20000}, async()=>{
+ const f=fixture();let hold,sub;
+ try{
+  await f.login();await f.gate.inspect(true);assert.equal(f.gate.getSnapshot().ready,true);
+  const done=deferred();
+  sub=f.client.auth.onAuthStateChange(event=>{if(event==="TOKEN_REFRESHED")done.resolve()}).data.subscription;
+  hold=f.pauseRefresh();f.nearExpiry();
+  await f.client.auth.startAutoRefresh();
+  await hold.started.promise;
+  f.gate.invalidate();hold.release.resolve();
+  await done.promise;
+  await f.client.auth.stopAutoRefresh();
+  await f.gate.inspect();assert.equal(f.gate.getSnapshot().ready,false);
+  assert.ok(f.calls.some(([,p,q])=>p==="/auth/v1/token"&&q.includes("refresh_token")));
+  await f.gate.inspect(true);assert.equal(f.gate.getSnapshot().ready,true);
+ }finally{hold?.release.resolve();await f.client.auth.stopAutoRefresh();sub?.unsubscribe();f.close()}
 });
