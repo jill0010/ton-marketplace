@@ -24,13 +24,15 @@ jobs:
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Cache reviewed offline test dependencies
-        run: deno cache --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
+        run: deno cache --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts
       - name: Full TypeScript and Vite production build without network
         run: bash tests/r5-revocation-candidate/run-offline.sh npm run build
       - name: Lint and frontend safety regressions
         run: |
           bash tests/r5-revocation-candidate/run-offline.sh npm run lint
-          bash tests/r5-revocation-candidate/run-offline.sh deno test --cached-only --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
+          bash tests/r5-revocation-candidate/run-offline.sh npm run --silent lint -- --format json > "$RUNNER_TEMP/r5-lint.json"
+          bash tests/r5-revocation-candidate/run-offline.sh node tests/r5-revocation-candidate/lint-inventory.mjs "$RUNNER_TEMP/r5-lint.json"
+          bash tests/r5-revocation-candidate/run-offline.sh deno test --cached-only --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts
   contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -118,5 +120,7 @@ jobs:
         run: |
           bash tests/r5-revocation-candidate/run-offline.sh node --test scripts/offchain-p34-release-block.test.mjs scripts/offchain-p37-release-block.test.mjs tests/r5-revocation-candidate/full-release-blockers.test.mjs
           bash tests/r5-revocation-candidate/run-offline.sh node scripts/check-manual-product-payment-safety.mjs
+      - name: Verify root lock registry metadata and migration blob inventory
+        run: bash tests/r5-revocation-candidate/run-offline.sh node tests/r5-revocation-candidate/supply-migration-inventory.mjs
       - name: Query npm registry advisories for the root locked dependencies (no fixes)
         run: npm audit --package-lock-only --audit-level=moderate

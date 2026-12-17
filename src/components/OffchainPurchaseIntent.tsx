@@ -7,7 +7,7 @@ import {call,readExistingTelegramIdentity,telegramIdentityChanged,type PurchaseI
 import {tonAmount,type ChannelListing} from "../lib/offchain-market";
 import {parseAttemptRecovery,type RecoveryRow} from "../lib/offchain-attempt-recovery";
 import {anonymousSupabase} from "../lib/supabase";
-import {r5SessionBinding,type R5WalletState} from "../lib/offchain-device-session";
+import {r5SessionBinding,sameR5SessionBinding,type R5WalletState} from "../lib/offchain-device-session";
 
 // DEV-only; a recovered response is never authorization to send.
 function RecoveryPanel({chat}:{chat:string}){
@@ -60,7 +60,7 @@ function RecoveryPanel({chat}:{chat:string}){
     const r=await call({action:"recover-offchain-payment-attempts",chat_id:chat},true);
     const current=await readExistingTelegramIdentity();
     const after=(await anonymousSupabase.auth.getSession()).data.session;
-    if(!current||current.telegram_id!==identity.telegram_id||before.user.id!==after?.user.id)throw Error("Identity changed");
+    if(!sameR5SessionBinding(before,identity,after,current))throw Error("Identity changed");
     const parsed=parseAttemptRecovery(r,chat);
     if(alive&&n===seq){setRows(parsed.rows);setMore(parsed.more)}
    }catch{if(alive&&n===seq)setFailed(true)}
@@ -90,7 +90,7 @@ const input="w-full min-h-11 rounded-lg border border-white/20 bg-black/20 px-3 
 export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
  const {t}=useLanguage(),wallet=useVerifiedTonWallet(),[ton]=useTonConnectUI();
  const address=wallet.isWalletVerified?wallet.walletVerification?.address??"":"";
- const [recipient,setRecipient]=useState(""),[intent,setIntent]=useState<PurchaseIntent|null>(null),[code,setCode]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[now,setNow]=useState(Date.now());
+ const [recipient,setRecipient]=useState(""),[intent,setIntent]=useState<PurchaseIntent|null>(null),[code,setCode]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false),[now,setNow]=useState(()=>Date.now());
  const generation=useRef(0),flight=useRef(false),request=useRef<{key:string;id:string}|null>(null);
  useEffect(()=>{
   const clear=()=>{++generation.current;flight.current=false;request.current=null;setBusy(false);setIntent(null);setRecipient("");setCode("");setMessage("")};

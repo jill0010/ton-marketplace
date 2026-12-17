@@ -20,14 +20,14 @@ export function OffchainAssetsPage(){
   let active=true;
   const refresh=()=>{
    const request=++generation.current;
-   setLoading(true);setBusy(false);setResults([]);setAssets([]);setPrices({});setNotice("");setBot("");setError("");setInput("");setSelected([]);setQuery("");setStateFilter("all");setBatchPrice("");setSnapshotFailed(false);setNativeImport(false);setGroupTrade(false);
+   setIdentity(null);setLoading(true);setBusy(false);setResults([]);setAssets([]);setPrices({});setNotice("");setBot("");setError("");setInput("");setSelected([]);setQuery("");setStateFilter("all");setBatchPrice("");setSnapshotFailed(false);setNativeImport(false);setGroupTrade(false);
    void readExistingTelegramIdentity().then(async value=>{if(!active||request!==generation.current)return;setIdentity(value);if(value){try{const r=await call({action:"my-offchain-channels"},true);if(active&&request===generation.current){setAssets(r.assets??[]);setNativeImport(r.native_import_enabled===true);setGroupTrade(r.group_trade_enabled===true)}}catch{if(active&&request===generation.current)setSnapshotFailed(true)}}}).catch(()=>{if(active&&request===generation.current)setIdentity(null)}).finally(()=>{if(active&&request===generation.current)setLoading(false)});
   };
   refresh();window.addEventListener(telegramIdentityChanged,refresh);
   return()=>{active=false;++generation.current;window.removeEventListener(telegramIdentityChanged,refresh)};
  },[refreshVersion]);
  async function verify(action="verify-offchain-channels"){
-  if(!identity||busy||!input.trim())return;
+  if(loading||!identity||busy||!input.trim())return;
   const request=++generation.current;
   setBusy(true);setError("");setNotice("");
   try{
@@ -39,14 +39,14 @@ export function OffchainAssetsPage(){
   finally{if(request===generation.current)setBusy(false)}
  }
  async function delist(chat_id:string){
-  if(busy||!identity)return;
+  if(loading||busy||!identity)return;
   const request=++generation.current;setBusy(true);setError("");setNotice("");
   try{const r=await call({action:"delist-offchain-channel",chat_id},true);if(request===generation.current&&r.assets){setAssets(r.assets);setLinkedVersion(v=>v+1)}}catch(e){if(request===generation.current)setError(failureCode(e))}finally{if(request===generation.current)setBusy(false)}
  }
  const filteredAssets=filterSavedChannels(assets,query,stateFilter);
  const effectiveSelection=selectChannelBatch(assets,[],selected,groupTrade);
  const stateLabels={draft:t("Draft","草稿"),listed:t("Listed (pilot)","已上架（受控）"),delisted:t("Delisted","已下架"),suspended:t("Suspended","已暂停")};
- function prepareSelected(){if(busy||!identity)return;const next=prepareChannelBatch(assets,effectiveSelection,groupTrade);if(!next.input)return;setInput(next.input);setPrices(next.prices);setResults([]);setError("");setNotice("");setBatchPrice("");}
+ function prepareSelected(){if(loading||busy||!identity)return;const next=prepareChannelBatch(assets,effectiveSelection,groupTrade);if(!next.input)return;setInput(next.input);setPrices(next.prices);setResults([]);setError("");setNotice("");setBatchPrice("");}
  function applyBatchPrice(){if(!validBatchPrice(batchPrice)||busy)return;setPrices(previous=>({...previous,...Object.fromEntries(results.filter(r=>r.status==="verified").map(r=>[r.username,batchPrice]))}));}
  function formatNano(s:string|null){if(!s||!/^\d+$/.test(s))return "—";const n=s.padStart(10,"0");return n.slice(0,-9)+"."+n.slice(-9).replace(/0+$/,"").padEnd(1,"0")}
  const labels:Record<OffchainChannelCheck["status"],string>={verified:t("Ownership verified","所有权已核验"),bot_required:t("Add business bot as administrator","请添加业务 Bot 为管理员"),not_owner:t("Logged-in account is not the owner","当前登录账号不是频道所有者"),unavailable:t("Could not verify channel","暂无法核验频道")};

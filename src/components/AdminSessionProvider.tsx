@@ -16,7 +16,7 @@ const Context=createContext<Shared|null>(null);
 export function useAdminSession(){const ctx=useContext(Context);if(!ctx)throw Error("AdminSessionProvider is required");return ctx}
 export function AdminSessionProvider({children}:{children:ReactNode}){
  const [ton]=useTonConnectUI(),wallet=useTonWallet();
- const [view,setView]=useState(initialAdminSession),ref=useRef(initialAdminSession),seq=useRef(0),mounted=useRef(false),restored=useRef(false),running=useRef(false),loginPending=useRef(false),[now,setNow]=useState(Date.now());
+ const [view,setView]=useState(initialAdminSession),ref=useRef(initialAdminSession),seq=useRef(0),mounted=useRef(false),restored=useRef(false),running=useRef(false),loginPending=useRef(false),[now,setNow]=useState(()=>Date.now());
  const publish=useCallback((v:AdminSessionView)=>{ref.current=v;if(mounted.current)setView(v)},[]);
  const clear=useCallback(()=>{++seq.current;running.current=false;publish({...initialAdminSession,formal:"denied",phase:"ready"})},[publish]);
  const forgetWallet=useCallback(()=>{++seq.current;running.current=false;publish({...ref.current,admission:null,expiresAt:0,phase:"ready"})},[publish]);

@@ -37,3 +37,14 @@ Deno.test("R5 local continuity binds actor, Supabase session and Telegram identi
  const i={telegram_id:"100"},a=r5SessionBinding(session(sid),i);eq(a!==null,true);eq(a,r5SessionBinding(session(sid),i));
  eq(a===r5SessionBinding(session(id),i),false);eq(a===r5SessionBinding(session(sid),{telegram_id:"101"}),false);eq(r5SessionBinding(session(sid,"other"),i),null);eq(r5SessionBinding(null,i),null);
 });
+
+import {sameR5SessionBinding} from "../src/lib/offchain-device-session.ts";
+Deno.test("R5 recovery snapshot refuses changed session even for same actor and Telegram identity",()=>{
+ const id="12345678-1234-1234-1234-000000000001",sid="12345678-1234-1234-1234-000000000002";
+ const session=(session_id:string)=>({user:{id},access_token:"x."+btoa(JSON.stringify({sub:id,session_id})).replaceAll("=","")+".x"});
+ const identity={telegram_id:"100"};
+ eq(sameR5SessionBinding(session(sid),identity,session(sid),identity),true);
+ eq(sameR5SessionBinding(session(sid),identity,session(id),identity),false);
+ eq(sameR5SessionBinding(session(sid),identity,session(sid),{telegram_id:"101"}),false);
+ eq(sameR5SessionBinding(null,identity,null,identity),false);
+});
