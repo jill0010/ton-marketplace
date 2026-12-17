@@ -1,5 +1,5 @@
 import {handleCandidateRequest,liveIdentityLookup} from "./integration-http.ts";
-import {createCrossTabPage} from "./cross-tab.ts";
+import {createCrossTabPage,browserExclusive} from "./cross-tab.ts";
 import {fingerprintBinding} from "./recovery-page.ts";
 import type {RouterPorts} from "./router.ts";
 import {r5StagingProofDomain} from "../../supabase/functions/v4-telegram-login/test-wallet-proof.ts";
@@ -32,4 +32,16 @@ Deno.test("cross-tab server pending blocks issue even if local marker absent",as
  ok(denied&&issued===0,"server pending bypass");
  server="ready";const second=createCrossTabPage(p);await second.start();ok(issued===1,"issue");
  second.externalChange();ok(second.state()==="recovery_required","external state not sealed");
+});
+
+Deno.test("browser lock adapter requires Web Locks and preserves exclusive request",async()=>{
+ let called=0,denied=false;
+ try{await browserExclusive(async()=>{called++;return true},{})}catch{denied=true}
+ ok(denied&&called===0,"unlocked fallback");
+ const manager={request:async<T>(name:string,options:{mode:string},cb:()=>Promise<T>)=>{
+  ok(name==="r5-wallet-identity-only"&&options.mode==="exclusive","lock configuration");
+  return cb();
+ }};
+ const result=await browserExclusive(async()=>{called++;return "locked"},{locks:manager});
+ ok(result==="locked"&&called===1,"locked callback");
 });

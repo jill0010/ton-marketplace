@@ -3,7 +3,7 @@ begin;
 insert into auth.sessions(id,user_id) values('00000000-0000-4000-8000-000000000062','00000000-0000-4000-8000-000000000061');
 set local role service_role;
 do $r5test$
-declare a uuid:='00000000-0000-4000-8000-000000000061';s uuid:='00000000-0000-4000-8000-000000000062';r timestamptz;p text:='offchain-test-v1:'||repeat('1',64);q text:='offchain-test-v1:'||repeat('2',64);st text:='fixture-state';v text:='fixture-verifier';n text:='fixture-nonce';
+declare a uuid:='00000000-0000-4000-8000-000000000061';s uuid:='00000000-0000-4000-8000-000000000062';r timestamptz;p text:='offchain-test-v1:'||repeat('1',64);q text:='offchain-test-v1:'||repeat('2',64);st text:=repeat('A',43);v text:=repeat('B',42)||'A';n text:=repeat('C',42)||'A';
 begin
  if not public.r5_oauth_start(a,s,st,v,n) then raise exception 'start';end if;
  if not exists(select 1 from public.v4_telegram_login_claim(a,s,st)) then raise exception 'claim';end if;

@@ -25,7 +25,10 @@ export function createCrossTabPage(p:Ports){
  return {start,disconnect:()=>p.exclusive(()=>page.disconnect()),recover:()=>p.exclusive(()=>page.recover()),externalChange,state:()=>sealed?"recovery_required":state};
 }
 // No fallback to an unlocked start if browser lock support is absent.
-export function browserExclusive<T>(run:()=>Promise<T>):Promise<T>{
- if(!globalThis.navigator?.locks)return Promise.reject(Error("Browser coordination unavailable"));
- return globalThis.navigator.locks.request("r5-wallet-identity-only",{mode:"exclusive"},run);
+// Structural interface avoids requiring the DOM Web Locks declarations in Deno CI.
+type BrowserLockManager={request<T>(name:string,options:{mode:"exclusive"},callback:()=>Promise<T>):Promise<T>};
+export function browserExclusive<T>(run:()=>Promise<T>,navigatorLike:unknown=globalThis.navigator):Promise<T>{
+ const manager=(navigatorLike as {locks?:BrowserLockManager}|null|undefined)?.locks;
+ if(!manager||typeof manager.request!=="function")return Promise.reject(Error("Browser coordination unavailable"));
+ return manager.request("r5-wallet-identity-only",{mode:"exclusive"},run);
 }
