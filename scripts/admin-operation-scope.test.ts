@@ -1,4 +1,5 @@
 import {adminNativeScope} from "../src/lib/admin-native-scope.ts";
+import {createStrictAuthLock,type AuthLockRequest} from "../src/lib/strict-auth-lock.ts";
 import {sameAdminAuthority,sameAdminLoginOrigin,requireAdminContinuity,adminWalletCurrent,runBoundAdmin,runAdminWalletStep,runAdminVerifiedWrite,validAdminMfaCode,adminControlIntent,readAdminControlSnapshot} from "../src/lib/admin-operation-scope.ts";
 const actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333",at=1700000000000;
 const session=(id=sid,aal="aal1",exp=at/1000+60,user=actor)=>({user:{id:user,is_anonymous:false},access_token:"x."+btoa(JSON.stringify({sub:user,session_id:id,aal,exp})).replaceAll("=","")+".x"});
@@ -135,4 +136,34 @@ Deno.test("admin control frozen intent cannot dispatch after verification invali
  const intent=adminControlIntent(controlFixture(),"checkout","synthetic reason","RESUME",sid);let live=true,writes=0;
  await rejected(()=>runAdminVerifiedWrite({expected:scope(session(sid,"aal2"))!,read:async()=>session(sid,"aal2"),live:()=>live,now:()=>at,mode:"mfa",verify:async()=>{live=false;return null},dispatch:async()=>{writes++;return intent}}));
  assert(writes===0,"revoked control dispatched");
+});
+
+Deno.test("strict SDK Auth lock refuses unavailable and null grants without unlocked fallback",async()=>{
+ let calls=0;
+ const optionsSeen:unknown[]=[];
+ const request:AuthLockRequest=async(_name,options,run)=>{optionsSeen.push(options);return run(null)};
+ const lock=createStrictAuthLock(request,()=>Error("busy"));
+ for(const timeout of [0,-1,100])await rejected(()=>lock("lock:synthetic",timeout,async()=>{calls++}));
+ assert(calls===0,"callback ran without lock");
+ assert(JSON.stringify(optionsSeen).includes("ifAvailable")&&!JSON.stringify(optionsSeen).includes("steal"),"wrong lock policy");
+});
+Deno.test("strict SDK Auth lock never invokes callback after acquisition timeout",async()=>{
+ let calls=0,grants=0;
+ const request:AuthLockRequest=async(_name,options,run)=>{
+  const signal=options.signal;if(!signal)throw Error("missing signal");
+  await new Promise<void>(resolve=>{if(signal.aborted)resolve();else signal.addEventListener("abort",()=>resolve(),{once:true})});
+  grants++;return run({name:"late"});
+ };
+ const lock=createStrictAuthLock(request,()=>Error("busy"));
+ await rejected(()=>lock("lock:synthetic",1,async()=>{calls++}));
+ assert(calls===0&&grants===1,"late grant bypassed cancellation");
+});
+Deno.test("strict SDK Auth lock preserves callback results and failures without retry",async()=>{
+ let calls=0,requests=0;
+ const request:AuthLockRequest=async(_name,options,run)=>{requests++;assert(options.mode==="exclusive"&&!("steal" in options),"unsafe lock options");return run({name:"held"})};
+ const lock=createStrictAuthLock(request,()=>Error("busy"));
+ assert(await lock("lock:synthetic",0,async()=>{calls++;return 42})===42,"wrong result");
+ const failure=Error("synthetic operation failed");
+ let caught:unknown;try{await lock("lock:synthetic",100,async()=>{calls++;throw failure})}catch(e){caught=e}
+ assert(caught===failure&&calls===2&&requests===2,"failure retried or masked");
 });
