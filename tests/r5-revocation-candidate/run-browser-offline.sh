@@ -1,14 +1,35 @@
 #!/usr/bin/env bash
-# Dedicated synthetic browser harness; only isolated loopback, no external interfaces.
+# Disposable CI only. Fail closed; local loopback inside a fresh network namespace.
 set -euo pipefail
+trap 'echo "Browser runner preflight failed at line $LINENO" >&2' ERR
 test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_OS:-}" = Linux
 test "${GITHUB_REF:-}" = refs/heads/r5-w5-identity-only
-chrome="$(command -v google-chrome || command -v chromium)"
+chrome=""
+for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
+  if resolved="$(command -v "$candidate")" && test -x "$resolved"; then
+    chrome="$resolved"
+    break
+  fi
+done
+if test -z "$chrome"; then echo "Required installed Chrome/Chromium not found" >&2; exit 1; fi
+chrome="$(realpath "$chrome")"
 test -x "$chrome"
+echo "Browser executable: $chrome"
+sha256sum "$chrome"
+# /sys/class/net can reflect the original mounted sysfs, not the new netns.
+# ip obtains its link/route data from the current namespace via netlink.
+echo "Creating fresh isolated browser network namespace"
 exec sudo unshare --net -- bash -euo pipefail -c '
+  trap '"'"'echo "Browser namespace preflight failed at line $LINENO" >&2'"'"' ERR
   ip link set lo up
-  test "$(ls /sys/class/net | sort | paste -sd ,)" = lo
-  test -z "$(ip route show default)"
+  links="$(ip -o link show)"
+  echo "Isolated interface inventory: $links"
+  test "$(printf "%s\n" "$links" | cut -d: -f2 | xargs)" = lo
+  routes4="$(ip -4 route show default)"
+  routes6="$(ip -6 route show default)"
+  test -z "$routes4"
+  test -z "$routes6"
+  echo "PASS isolated loopback only; no IPv4 or IPv6 default route"
   exec runuser -u "$1" -- env -i PATH="$2" HOME="$3" CI=true node tests/r5-revocation-candidate/admin-browser-test.mjs "$4"
 ' _ "$(id -un)" "$PATH" "$HOME" "$chrome"
