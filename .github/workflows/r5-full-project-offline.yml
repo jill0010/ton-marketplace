@@ -1,0 +1,122 @@
+name: R5 full-project offline acceptance
+on:
+  push:
+    branches: [r5-w5-identity-only]
+permissions:
+  contents: read
+concurrency:
+  group: r5-full-offline-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Cache reviewed offline test dependencies
+        run: deno cache --config supabase/functions/deno.json scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
+      - name: Full TypeScript and Vite production build without network
+        run: bash tests/r5-revocation-candidate/run-offline.sh npm run build
+      - name: Lint and frontend safety regressions
+        run: |
+          bash tests/r5-revocation-candidate/run-offline.sh npm run lint
+          bash tests/r5-revocation-candidate/run-offline.sh deno test --cached-only --config supabase/functions/deno.json scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+      - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Compile repository contracts and run full emulator suite
+        run: |
+          bash ../../tests/r5-revocation-candidate/run-offline.sh acton build
+          bash ../../tests/r5-revocation-candidate/run-offline.sh acton test --backtrace full
+      - name: Generate and test unified V4 offline-only candidate
+        run: |
+          set -euo pipefail
+          CANDIDATE="$(mktemp -d)"
+          trap 'rm -rf "$CANDIDATE"' EXIT
+          RUN_OFFLINE="$(realpath ../../tests/r5-revocation-candidate/run-offline.sh)"
+          bash "$RUN_OFFLINE" node scripts/prepare-single-approval-candidate.mjs "$CANDIDATE" --unified-testnet-offline
+          cd "$CANDIDATE"
+          test "$(find scripts -type f | wc -l)" -eq 1
+          test -f scripts/unified-v4-testnet-stateinit-offline.tolk
+          bash "$RUN_OFFLINE" acton build
+          bash "$RUN_OFFLINE" acton test --backtrace full
+  edge-safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Cache reviewed Edge modules (do not run entrypoints)
+        run: |
+          deno cache --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-customer-mini-app/index.ts supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-ops-wallet-login/index.ts supabase/functions/v4-ops-wallet-step/index.ts supabase/functions/create-gram-premium-order/index.ts supabase/functions/verify-gram-premium-payment/index.ts supabase/functions/create-manual-product-order/index.ts supabase/functions/verify-manual-product-payment/index.ts supabase/functions/ton-proof-challenge/index.ts supabase/functions/ton-proof-verify/index.ts supabase/functions/ton-proof-status/index.ts supabase/functions/_shared/ton-amount_test.ts supabase/functions/_shared/wallet-identity-migration_test.ts supabase/functions/v4-customer-mini-app/ton-proof.test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts
+      - name: Type-check reviewed Edge entrypoints without running them
+        run: bash tests/r5-revocation-candidate/run-offline.sh deno check --cached-only --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-customer-mini-app/index.ts supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-ops-wallet-login/index.ts supabase/functions/v4-ops-wallet-step/index.ts supabase/functions/create-gram-premium-order/index.ts supabase/functions/verify-gram-premium-payment/index.ts supabase/functions/create-manual-product-order/index.ts supabase/functions/verify-manual-product-payment/index.ts supabase/functions/ton-proof-challenge/index.ts supabase/functions/ton-proof-verify/index.ts supabase/functions/ton-proof-status/index.ts
+      - name: Run synthetic identity and safety tests with no network permission
+        run: bash tests/r5-revocation-candidate/run-offline.sh deno test --cached-only --config supabase/functions/deno.json supabase/functions/_shared/ton-amount_test.ts supabase/functions/_shared/wallet-identity-migration_test.ts supabase/functions/v4-customer-mini-app/ton-proof.test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts
+  database-rls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-wallet-ci-only
+          POSTGRES_DB: wallet_identity_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d wallet_identity_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Wallet identity and marketplace ledger isolated migration regression
+        env:
+          PGPASSWORD: synthetic-wallet-ci-only
+        run: |
+          set -euo pipefail
+          unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS
+          psql -X --host 127.0.0.1 --port 5432 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/tests/canonical-wallet-identity-bootstrap.sql --file supabase/migrations/20261103152324_add_canonical_ton_wallet_identity.sql --file supabase/migrations/20261103152830_return_wallet_proof_expiry_in_identity_lookup.sql --file supabase/migrations/20261103154323_add_ton_marketplace_purchase_settlement_ledger.sql --file supabase/tests/marketplace-purchase-ledger.test.sql --file supabase/tests/canonical-wallet-identity.test.sql
+  dependency-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+      - name: Static payment and exact eight release blockers
+        run: |
+          bash tests/r5-revocation-candidate/run-offline.sh node --test scripts/offchain-p34-release-block.test.mjs scripts/offchain-p37-release-block.test.mjs tests/r5-revocation-candidate/full-release-blockers.test.mjs
+          bash tests/r5-revocation-candidate/run-offline.sh node scripts/check-manual-product-payment-safety.mjs
+      - name: Query npm registry advisories for the root locked dependencies (no fixes)
+        run: npm audit --package-lock-only --audit-level=high
