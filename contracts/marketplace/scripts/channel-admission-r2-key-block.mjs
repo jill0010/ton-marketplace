@@ -17,7 +17,7 @@ function block(id){
  return {canonical,seqno:Number(m[1]),rootHash:m[2].toLowerCase()};
 }
 function ordinary(c){need(c instanceof Cell&&!c.isExotic,"required proof path pruned");return c.beginParse()}
-function readHeader(bytes,id){
+export function readR2BlockHeader(bytes,id){
  const b=block(id);need(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<=8*1024*1024,"proof bound");
  const roots=Cell.fromBoc(bytes);need(roots.length===1&&roots[0].type===3&&roots[0].isExotic&&roots[0].refs.length===1,"MerkleProof");
  const root=roots[0].refs[0];need(root.hash(0).toString("hex")===b.rootHash,"root mismatch");
@@ -30,8 +30,8 @@ function readHeader(bytes,id){
  const time=i.loadUint(32),start=i.loadUintBig(64),end=i.loadUintBig(64),validatorSetHash=i.loadUint(32),catchainSeqno=i.loadUint(32),minRef=i.loadUint(32),prevKeyBlock=i.loadUint(32);
  need(time>0&&start<end&&minRef<=seqno&&prevKeyBlock<seqno,"header range");
  if(f===1){need(i.loadUint(8)===0xc4,"software version");i.skip(32+64)}
- i.loadRef();i.endParse();s.loadRef();s.loadRef();const extra=s.loadRef();s.endParse();
- return {id:b.canonical,seqno,time,keyBlock,validatorSetHash,catchainSeqno,prevKeyBlock,extra};
+ const prevRef=i.loadRef();i.endParse();s.loadRef();const stateUpdate=s.loadRef();const extra=s.loadRef();s.endParse();
+ return {id:b.canonical,seqno,time,keyBlock,validatorSetHash,catchainSeqno,prevKeyBlock,extra,stateUpdate,prevRef,startLt:start,endLt:end};
 }
 // Exact dictionary-path reader. A label mismatch proves absence; an exotic
 // node on the requested path is unknown and must never trigger fallback.
@@ -110,22 +110,25 @@ export function computeMasterchainValidatorHash(cc,rows){
   const w=Buffer.alloc(8);w.writeBigUInt64LE(BigInt(v.weight));return Buffer.concat([Buffer.from(v.publicKey,"hex"),w,Buffer.from(v.adnlAddress,"hex")]);
  })]));
 }
+export function deriveR2ForwardValidators(link){
+ need(link?.kind==="forward"&&["ordinary","simplex"].includes(link.set?.kind),"forward signature set");
+ const source=readR2BlockHeader(link.sourceProof,link.from),dest=readR2BlockHeader(link.destProof,link.to);
+ need(source.keyBlock&&dest.keyBlock===link.toKeyBlock&&source.seqno<dest.seqno&&dest.prevKeyBlock===source.seqno&&dest.time>=source.time,"key-block continuity");
+ const c=configOf(source),cc=parseCatchain(c.catchain),vs=parseValidators(c.validators);
+ need(dest.time>=vs.since&&dest.time<vs.until&&dest.catchainSeqno>=source.catchainSeqno&&dest.catchainSeqno===link.set.catchainSeqno,"catchain/validator period");
+ const validators=selectMasterchainValidators(vs.rows,vs.main,dest.catchainSeqno,cc.shuffle);
+ const validatorSetHash=computeMasterchainValidatorHash(dest.catchainSeqno,validators);
+ need(validatorSetHash===dest.validatorSetHash&&validatorSetHash===link.set.validatorSetHash,"derived validator hash mismatch");
+ return {source,dest,c,cc,validators,validatorSetHash};
+}
 export function reviewKeyBlockForwardLink({link}={}){
- let stage="header";
  try{
-  need(link?.kind==="forward"&&link.set?.kind==="ordinary","ordinary forward only");
-  const source=readHeader(link.sourceProof,link.from),dest=readHeader(link.destProof,link.to);
-  need(source.keyBlock&&dest.keyBlock===link.toKeyBlock&&source.seqno<dest.seqno&&dest.prevKeyBlock===source.seqno&&dest.time>=source.time,"key-block continuity");
-  stage="config";const c=configOf(source),cc=parseCatchain(c.catchain),vs=parseValidators(c.validators);
-  // Conservative review window; native proof can support additional cases.
-  need(dest.time>=vs.since&&dest.time<vs.until&&dest.catchainSeqno>=source.catchainSeqno&&dest.catchainSeqno===link.set.catchainSeqno,"catchain/validator period");
-  stage="validator_hash";const validators=selectMasterchainValidators(vs.rows,vs.main,dest.catchainSeqno,cc.shuffle);
-  const validatorSetHash=computeMasterchainValidatorHash(dest.catchainSeqno,validators);
-  need(validatorSetHash===dest.validatorSetHash&&validatorSetHash===link.set.validatorSetHash,"derived validator hash mismatch");
-  stage="signatures";const r=inspectOrdinaryForwardLink({link,trustedSet:{fixtureOnly:true,from:link.from,to:link.to,validatorSetHash,catchainSeqno:dest.catchainSeqno,validators}});
+  need(link?.set?.kind==="ordinary","ordinary forward only");
+  const {source,dest,c,cc,validators,validatorSetHash}=deriveR2ForwardValidators(link);
+  const r=inspectOrdinaryForwardLink({link,trustedSet:{fixtureOnly:true,from:link.from,to:link.to,validatorSetHash,catchainSeqno:dest.catchainSeqno,validators}});
   need(r.fixtureSignatureWeightVerified===true,"signatures");
   return Object.freeze({classification:"key_block_config_component_review_only",source:source.id,target:dest.id,configRootHash:c.configRootHash,validatorParam:c.validatorParam,validatorCount:validators.length,validatorSetHash,catchainSeqno:dest.catchainSeqno,catchainLifetime:cc.mcLifetime,shuffle:cc.shuffle,signedWeight:r.signedWeight,totalWeight:r.totalWeight,sourceConfigPathMatched:true,validatorSelectionMatched:true,catchainHeaderMatched:true,...flags});
- }catch{return deny(stage)}
+ }catch{return deny("forward_component")}
 }
 // All links must independently derive the source config; no external validator
 // set input. A partial-proof route starts at the hardcoded checkpoint.

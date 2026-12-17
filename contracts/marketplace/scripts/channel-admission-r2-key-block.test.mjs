@@ -51,3 +51,21 @@ test("validator hash is sensitive to order, ADNL, weight and Catchain; shuffle d
  assert.deepEqual(selectMasterchainValidators(rows,3,cc,true),selectMasterchainValidators(rows,3,cc,true));
  assert.equal(new Set(selectMasterchainValidators(rows,4,cc,true).map(x=>x.publicKey)).size,4);
 });
+
+test("Simplex final-vote signatures bind exact candidate, slot and session; notarize cannot finalize",async()=>{
+ const {simplexFinalVoteBytes,reviewSimplexForwardLink}=await import("./channel-admission-r2-state-simplex.mjs");
+ const crc=s=>{let c=0xffffffff;for(const x of Buffer.from(s)){c^=x;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0};
+ const tag=s=>u(crc(s));
+ const link=fixture(),m=/^\(-1,8000000000000000,(\d+)\):([0-9A-F]{64}):([0-9A-F]{64})$/.exec(link.to),sh=Buffer.alloc(8);sh.writeBigUInt64LE(1n<<63n);
+ const blockId=Buffer.concat([tag("tonNode.blockIdExt workchain:int shard:long seqno:int root_hash:int256 file_hash:int256 = tonNode.BlockIdExt"),u(-1),sh,u(Number(m[1])),Buffer.from(m[2],"hex"),Buffer.from(m[3],"hex")]);
+ const candidate=Buffer.concat([tag("consensus.candidateHashDataOrdinary block:tonNode.blockIdExt collated_file_hash:int256 parent:consensus.CandidateParent = consensus.CandidateHashData"),blockId,Buffer.alloc(32,7),tag("consensus.candidateWithoutParents = consensus.CandidateParent")]);
+ const sessionId="a".repeat(64),slot=10,bytes=simplexFinalVoteBytes({candidate,sessionId,slot,target:link.to});
+ const signers=keys.slice(0,3),signatures=signers.map((k,i)=>({nodeId:hash(Buffer.concat([u(0x4813b4c6),Buffer.from(rows[i].publicKey,"hex")])),signature:sign(null,bytes,k.privateKey).toString("hex")}));
+ const simplex={...link,set:{...link.set,kind:"simplex",sessionId,slot,candidate,signatures}};
+ const r=reviewSimplexForwardLink({link:simplex,expectedSessionId:sessionId});assert.equal(r.classification,"simplex_final_vote_component_review_only",JSON.stringify(r));assert.equal(r.signedWeight,"6");assert.equal(r.simplexConsensusVerified,false);assert.equal(r.simplexSessionDerivedFromChain,false);
+ const notarize=Buffer.from(bytes);tag("consensus.simplex.notarizeVote id:consensus.CandidateId = consensus.simplex.UnsignedVote").copy(notarize,37);
+ for(const set of [{...simplex.set,slot:11},{...simplex.set,candidate:Buffer.concat([candidate,Buffer.from([0])])},{...simplex.set,signatures:signatures.slice(0,2)},{...simplex.set,signatures:signers.map((k,i)=>({...signatures[i],signature:sign(null,notarize,k.privateKey).toString("hex")}))}]){
+  assert.equal(reviewSimplexForwardLink({link:{...simplex,set},expectedSessionId:sessionId}).classification,"quarantined");
+ }
+ assert.equal(reviewSimplexForwardLink({link:simplex,expectedSessionId:"b".repeat(64)}).classification,"quarantined");
+});
