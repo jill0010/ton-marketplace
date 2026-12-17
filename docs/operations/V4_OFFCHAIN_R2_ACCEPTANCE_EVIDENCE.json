@@ -1,0 +1,145 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-17",
+  "repository": "jill0010/ton-marketplace",
+  "branch": "feature/v4-unified",
+  "acceptedCandidateCommit": "a424511d664c5e7b322ba62f1a73aa19a3e13349",
+  "candidateCi": "passed",
+  "decision": "NO_GO",
+  "realPaymentEnabled": false,
+  "realTradeEnabled": false,
+  "productionVerified": false,
+  "stages": [
+    {
+      "phase": "A",
+      "commit": "0e1b75d3939f7f2af73cd56457a4d946ac709d44",
+      "runId": 50012467757,
+      "scope": "historical bundle",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50012467757,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50012467757"
+        }
+      ]
+    },
+    {
+      "phase": "B",
+      "commit": "cf772f0985abffae27c968e35d2b42b3a22104c6",
+      "runId": 50014829551,
+      "scope": "raw TL routes",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50014829551,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50014829551"
+        }
+      ]
+    },
+    {
+      "phase": "C",
+      "commit": "487767907a01c61230e9e932be77575ee223c13c",
+      "runId": 50018006462,
+      "scope": "key-block config",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50018006462,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50018006462"
+        }
+      ]
+    },
+    {
+      "phase": "D",
+      "commit": "001693e909bc5df9157ec73852e3f094a9e30647",
+      "runId": 50019766377,
+      "scope": "backward / Simplex",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50019766377,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50019766377"
+        }
+      ]
+    },
+    {
+      "phase": "E",
+      "commit": "d55619313f2cbe785488435519bf6763e9180811",
+      "runId": 50021662577,
+      "scope": "stable rotation / historical refund",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50021662577,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50021662577"
+        }
+      ]
+    },
+    {
+      "phase": "final",
+      "commit": "a424511d664c5e7b322ba62f1a73aa19a3e13349",
+      "runId": 50023149228,
+      "scope": "cross-anchor conflict / evidence domain separation",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50023149228,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50023149228"
+        }
+      ]
+    }
+  ],
+  "finalJobs": [
+    {
+      "id": 154201493044,
+      "name": "Unified V4 candidate verification",
+      "conclusion": "success"
+    },
+    {
+      "id": 154201493145,
+      "name": "Core verification",
+      "conclusion": "success"
+    },
+    {
+      "id": 154201493228,
+      "name": "Historical candidate verification",
+      "conclusion": "success"
+    },
+    {
+      "id": 154204726573,
+      "name": "Build and Test",
+      "conclusion": "success"
+    }
+  ],
+  "coreLogExcerpts": [
+    "2026-12-17T09:43:20.4067676Z R2 final existing TESTNET refund components match exact copied bytes; admission and consensus remain blocked",
+    "2026-12-17T09:43:20.4224954Z ✔ content-addressed but fabricated admission bundle cannot become historical proof (10.209499ms)",
+    "2026-12-17T09:43:20.4427834Z ✔ Simplex final-vote signatures bind exact candidate, slot and session; notarize cannot finalize (22.250313ms)",
+    "2026-12-17T09:43:20.4440090Z ✔ final cross-anchor exact archived routes reject fork, substitution and corrupted restore (49.130011ms)",
+    "2026-12-17T09:43:21.7125337Z ℹ tests 122",
+    "2026-12-17T09:43:21.7126377Z ℹ pass 122",
+    "2026-12-17T09:43:21.7126713Z ℹ fail 0"
+  ],
+  "blockers": {
+    "native_positive_chain_proof": "not_verified",
+    "independent_live_signer_custody": "not_verified",
+    "independent_telegram_observer_services": "not_verified",
+    "physical_wallet_device_acceptance": "not_verified",
+    "immutable_external_archive_and_restore": "not_verified",
+    "production_permissions_and_runtime_flags": "not_verified",
+    "p2_4_contract_release_prerequisites": "not_verified",
+    "independent_final_security_review": "not_verified"
+  }
+}
