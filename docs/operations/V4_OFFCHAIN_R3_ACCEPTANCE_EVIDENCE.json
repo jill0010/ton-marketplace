@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-17",
+  "repository": "jill0010/ton-marketplace",
+  "branch": "feature/v4-unified",
+  "acceptedCandidateCommit": "7b4758024bde19615b814f2c28eea885a9f8ff79",
+  "candidateCi": "passed",
+  "decision": "NO_GO",
+  "realPaymentEnabled": false,
+  "realTradeEnabled": false,
+  "productionVerified": false,
+  "stages": [
+    {
+      "phase": "A",
+      "commit": "949e8c48c74a5d1a30336056d2262e3d4ac26ff1",
+      "runId": 50025194171,
+      "scope": "isolated signer processes",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50025194171,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50025194171"
+        }
+      ]
+    },
+    {
+      "phase": "B",
+      "commit": "f8323b31d02413e95c58922dff2b55b20997fc61",
+      "runId": 50026634462,
+      "scope": "mutual authentication",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50026634462,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50026634462"
+        }
+      ]
+    },
+    {
+      "phase": "C",
+      "commit": "822b16392d7805fa4bcd0e3ff95f964d110155c3",
+      "runId": 50028194599,
+      "scope": "shared ledger and crash recovery",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50028194599,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50028194599"
+        }
+      ]
+    },
+    {
+      "phase": "D",
+      "commit": "57e832e3b55bc8a4df4084c587b3eae887ce4e2a",
+      "runId": 50029869789,
+      "scope": "key lifecycle",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50029869789,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50029869789"
+        }
+      ]
+    },
+    {
+      "phase": "E",
+      "commit": "49f51c1b01c9c4b3228aa965481aa7fda77f74de",
+      "runId": 50031562783,
+      "scope": "Telegram observer pair",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50031562783,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50031562783"
+        }
+      ]
+    },
+    {
+      "phase": "final",
+      "commit": "7b4758024bde19615b814f2c28eea885a9f8ff79",
+      "runId": 50033010955,
+      "scope": "joint review",
+      "workflows": [
+        {
+          "name": "Contracts",
+          "id": 50033010955,
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50033010955"
+        }
+      ]
+    }
+  ],
+  "finalJobs": [
+    {
+      "id": 154235341769,
+      "name": "Core verification",
+      "conclusion": "success"
+    },
+    {
+      "id": 154235342112,
+      "name": "Unified V4 candidate verification",
+      "conclusion": "success"
+    },
+    {
+      "id": 154235342217,
+      "name": "Historical candidate verification",
+      "conclusion": "success"
+    },
+    {
+      "id": 154238404665,
+      "name": "Build and Test",
+      "conclusion": "success"
+    }
+  ],
+  "coreLogExcerpts": [
+    "2026-12-17T10:37:38.6177217Z R3 final: durable 3/3 signer and 2/2 observer exact commitment, revocation and conflict denied",
+    "2026-12-17T10:37:38.8546532Z ✔ R3 final persisted 3/3 and dual Telegram signatures bind same review, exact evidence and current epoch; revocation and conflict stop review (902.053349ms)",
+    "2026-12-17T10:37:38.8564705Z ✔ final rejects valid signatures under overlapping observer role and incomplete or damaged journals (230.490463ms)",
+    "2026-12-17T10:37:38.8733301Z R3 eight-process contention: one reservation; killed process claim retained",
+    "2026-12-17T10:37:39.2095359Z R3 lifecycle: rotation/revocation/recovery, stale key denial, historical evidence retained",
+    "2026-12-17T10:37:39.2528343Z R3 Telegram journal: duplicate retry, cross-candidate replay and ownership conflict sticky quarantine",
+    "2026-12-17T10:37:40.4790771Z ℹ tests 134",
+    "2026-12-17T10:37:40.4791457Z ℹ pass 134"
+  ],
+  "blockers": {
+    "native_positive_chain_proof": "not_verified",
+    "independent_live_signer_custody": "not_verified",
+    "independent_telegram_observer_services": "not_verified",
+    "physical_wallet_device_acceptance": "not_verified",
+    "immutable_external_archive_and_restore": "not_verified",
+    "production_permissions_and_runtime_flags": "not_verified",
+    "p2_4_contract_release_prerequisites": "not_verified",
+    "independent_final_security_review": "not_verified"
+  }
+}
