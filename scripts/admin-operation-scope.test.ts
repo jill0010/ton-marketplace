@@ -1,3 +1,4 @@
+import {adminTelegramMarker,readAdminTelegramCallback} from "../src/lib/admin-telegram-marker.ts";
 import {runWorkspaceRpc,workspaceRpcKind} from "../src/lib/admin-workspace-rpc.ts";
 import {runAdminEmailLogin,localRecoveryToken,createAdminRecoveryGrant,runAdminRecoveryWrite} from "../src/lib/admin-email-recovery.ts";
 import {v4AdminReadOnlyAction} from "../supabase/functions/_shared/v4-admin-chain-policy.ts";
@@ -259,4 +260,24 @@ Deno.test("workspace RPC rejects delayed results and never retries a write",asyn
  const exclusive=async<T,>(_live:()=>boolean,run:()=>Promise<T>)=>run();
  await rejected(()=>runWorkspaceRpc({expected,read:async()=>session(),live:()=>live,now:()=>at},"v4_ops_task_note",{},async()=>{writes++;live=false;return true},exclusive));
  assert(writes===1,"write retried");
+});
+
+Deno.test("growth workspace RPC exact reads and high risk writes use scoped allowlist",()=>{
+ for(const n of ["v4_ops_growth_credit_detail","v4_ops_growth_credit_snapshot","v4_ops_growth_notice_status","v4_ops_growth_payout_snapshot","v4_ops_growth_report","v4_ops_growth_rewards_snapshot","v4_ops_growth_snapshot"])assert(workspaceRpcKind(n)==="read","growth read classification");
+ for(const n of ["v4_ops_growth_auto_ads_config","v4_ops_growth_campaign_state","v4_ops_growth_capture_policy","v4_ops_growth_create_campaign","v4_ops_growth_credit_controls","v4_ops_growth_customer_notice_config","v4_ops_growth_discover","v4_ops_growth_discovery_policy","v4_ops_growth_notice_config","v4_ops_growth_payout_config","v4_ops_growth_payout_prepare","v4_ops_growth_reserve","v4_ops_growth_reverse","v4_ops_growth_review","v4_ops_growth_ton_freeze","v4_ops_growth_withdrawal_review"])assert(workspaceRpcKind(n)==="write","growth write classification");
+});
+Deno.test("growth payout preparation rejects changed native session before any dispatch",async()=>{
+ let writes=0;const expected=scope(session())!,exclusive=async<T,>(_live:()=>boolean,run:()=>Promise<T>)=>run();
+ await rejected(()=>runWorkspaceRpc({expected,read:async()=>session(other),live:()=>true,now:()=>at},"v4_ops_growth_payout_prepare",{p_revision:1},async()=>{writes++},exclusive));
+ assert(writes===0,"stale growth dispatch");
+});
+Deno.test("administrator Telegram marker contains no bearer and binds exact callback session and AAL",()=>{
+ const s=session(),expected=scope(s)!,state="a".repeat(43),m=adminTelegramMarker(state,expected,at),value=JSON.stringify(m),params=new URLSearchParams({state,code:"synthetic-code"});
+ assert(!value.includes(s.access_token)&&!value.includes("refresh_token"),"secret in marker");
+ assert(readAdminTelegramCallback(value,params,s,at).expected.key===expected.key,"valid marker rejected");
+ for(const current of [session(other),session(sid,"aal2"),null]){let denied=false;try{readAdminTelegramCallback(value,params,current,at)}catch{denied=true}assert(denied,"wrong authority accepted")}
+});
+Deno.test("administrator Telegram marker rejects missing legacy duplicate expired and rollback callback",()=>{
+ const s=session(),expected=scope(s)!,state="a".repeat(43),value=JSON.stringify(adminTelegramMarker(state,expected,at)),params=new URLSearchParams({state,code:"synthetic"});
+ for(const [v,p,t] of [[null,params,at],[JSON.stringify({state,expires:at+5000}),params,at],[value,new URLSearchParams("state="+state+"&state="+state+"&code=x"),at],[value,params,at+60000],[value,params,at-1]] as const){let denied=false;try{readAdminTelegramCallback(v,p,s,t)}catch{denied=true}assert(denied,"stale or malformed marker accepted")}
 });

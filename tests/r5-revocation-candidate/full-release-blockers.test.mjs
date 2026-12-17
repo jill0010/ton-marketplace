@@ -33,7 +33,9 @@ test("V4 administrator chain surfaces remain read-only under NO_GO",()=>{
  assert.ok(start>=0&&end>start);
  assert.ok(ui.includes("v4AdminReadOnlyAction(body.action)")&&ui.includes("runBoundAdmin("));
  assert.ok(!/sendTransaction|signData|v4-admin-.*-prepare|challengeAndVerify/.test(ui));
- assert.ok(handler.indexOf("if(!v4AdminReadOnlyAction(body.action))")>=0);
- assert.ok(handler.indexOf("if(!v4AdminReadOnlyAction(body.action))")<handler.indexOf("auth.auth.getUser("));
- assert.ok(!/SERVICE_ROLE|\.insert\(|payload,validUntil|mayBroadcast:true/.test(handler));
+ const boundary=readFileSync(new URL("../../supabase/functions/marketplace-v2-state/admin-read-only.ts",import.meta.url),"utf8");
+ assert.ok(handler.includes("return readOnlyAdminHttp(request,body,")&&handler.includes("auth.auth.getUser(token)")&&edge.includes("return await v4AdminAction(request,body)"));
+ assert.ok(boundary.indexOf("if(!v4AdminReadOnlyAction(body.action))")>=0);
+ assert.ok(boundary.indexOf("if(!v4AdminReadOnlyAction(body.action))")<boundary.indexOf("await ports.authorize("));
+ assert.ok(!/SERVICE_ROLE|\.insert\(|payload,validUntil|mayBroadcast:true/.test(handler+boundary));
 });

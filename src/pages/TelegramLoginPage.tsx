@@ -10,7 +10,14 @@ export function TelegramLoginPage(){
 }
 function OpsTelegramCallback(){
  const started=useRef(false),[error,setError]=useState(""),[done,setDone]=useState(false);
- useEffect(()=>{if(started.current)return;started.current=true;const params=new URLSearchParams(window.location.search);window.history.replaceState(window.history.state,"",window.location.pathname);void finishOpsTelegram(params).then(()=>setDone(true)).catch(e=>setError(e instanceof Error?e.message:"管理员 Telegram 验证未完成"))},[]);
+ useEffect(()=>{
+  if(started.current)return;started.current=true;
+  let active=true;const leave=()=>{active=false};
+  window.addEventListener("pagehide",leave);
+  const params=new URLSearchParams(window.location.search);window.history.replaceState(window.history.state,"",window.location.pathname);
+  void finishOpsTelegram(params,()=>active).then(()=>{if(active)setDone(true)}).catch(e=>{if(active)setError(e instanceof Error?e.message:"管理员 Telegram 验证未完成")});
+  return()=>{active=false;window.removeEventListener("pagehide",leave)};
+ },[]);
  return <main className="mx-auto max-w-xl space-y-4 rounded-xl border border-white/10 p-6"><h1 className="text-xl font-semibold">管理员 Telegram 身份绑定</h1>{error?<p role="alert">{error}</p>:done?<p>数字 Telegram ID 已核验绑定。请先启动 @NFTtzbot，消息送达仍需实际验收。</p>:<p>正在验证官方授权…</p>}{(error||done)&&<Link to="/admin/tasks" className="text-sky-300">返回运营后台</Link>}</main>
 }
 function CustomerTelegramLoginPage(){

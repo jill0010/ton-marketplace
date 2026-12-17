@@ -3,7 +3,8 @@ import bundledPublicCopy from "../lib/public-ui-copy.json";
 import bundledPublicPack from "../lib/public-language-pack.json";
 import {useState,useEffect,useRef} from "react";
 import {Link,useLocation,useSearchParams} from "react-router-dom";
-import {AdminWorkspaceAuthority,useWorkspaceAuthority} from "../components/AdminWorkspaceAuthority";
+import {AdminWorkspaceAuthority} from "../components/AdminWorkspaceAuthority";
+import {useWorkspaceAuthority} from "../hooks/useWorkspaceAuthority";
 import {type AdminWalletAdmission} from "../lib/admin-wallet-admission";
 import {useAdminSession} from "../components/AdminSessionProvider";
 import {Address} from "@ton/core";
@@ -62,7 +63,7 @@ const adminErrors:Record<string,string>={
  ROOT_ALREADY_ACTIVATED:"根钱包已激活，无需再次生成邀请。"
 };
 function adminMessage(e:unknown){const msg=e instanceof Error?e.message:"操作失败";return adminErrors[msg]??msg;}
-function useClock(){const [now,setNow]=useState(Date.now());useEffect(()=>{const id=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(id)},[]);return now;}
+function useClock(){const [now,setNow]=useState(()=>Date.now());useEffect(()=>{const id=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(id)},[]);return now;}
 type Invite={code:string;expires:number};
 function InviteDisplay({invite}:{invite:Invite}){
  const now=useClock(),seconds=Math.max(0,Math.floor((invite.expires-now)/1000));const [notice,setNotice]=useState("");
@@ -206,11 +207,11 @@ function TaskHistory({task,canNote,onChanged}:{task:Task;canNote:boolean;onChang
 }
 
 function OpsTelegramBinding(){
- const {rpc}=useWorkspaceAuthority();
+ const {rpc,capture}=useWorkspaceAuthority();
  const [status,setStatus]=useState<BotStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  async function load(){try{setStatus(await rpc("v4_ops_bot_status") as BotStatus)}catch{setStatus(null)}}
  useEffect(()=>{void load();const id=window.setInterval(()=>void load(),15000);return()=>window.clearInterval(id)},[]);
- async function connect(){if(busy)return;setBusy(true);setError("");try{await startOpsTelegram()}catch(e){setError(adminMessage(e));setBusy(false)}}
+ async function connect(){if(busy)return;setBusy(true);setError("");try{await startOpsTelegram(capture())}catch(e){setError(adminMessage(e));setBusy(false)}}
  async function unbind(){if(busy)return;setBusy(true);setError("");try{await rpc("v4_ops_bot_unbind");await load()}catch(e){setError(adminMessage(e))}finally{setBusy(false)}}
  return <section className="rounded-lg border border-white/10 p-3 text-sm space-y-2"><strong>内部 Bot 通知身份</strong><p>{!status?"正在核验…":status.bound?"数字 Telegram ID 已绑定；实际私聊送达待验收":status.can_bind?"尚未绑定：请先启动内部 Bot，再完成官方授权":"请根管理员先指定本员工数字 Telegram ID"}</p><a className="text-sky-300" href="https://t.me/NFTtzbot" target="_blank" rel="noreferrer">启动 @NFTtzbot</a>{" "}{status?.bound?<button className={btn} disabled={busy} onClick={()=>void unbind()}>解除通知绑定</button>:<button className={btn} disabled={busy||!status?.can_bind} onClick={()=>void connect()}>绑定 Telegram</button>}{error&&<p role="alert">{error}</p>}</section>
 }
