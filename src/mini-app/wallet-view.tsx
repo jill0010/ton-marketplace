@@ -69,7 +69,7 @@ function WalletControls({lang,onWebsite,ctx}:Props){
   try{
    if(ui.connected){transport.current=false;await ui.disconnect()}
    const p=await walletRequest(context.current,"issue");setStatus(p)
-   if(!p.payload)throw Error("Missing challenge")
+   if(typeof p.payload!=="string"||!/^mini-app-v1:[0-9a-f]{64}$/.test(p.payload))throw Error("Invalid identity challenge")
    pending.current=p.payload
    ui.setConnectRequestParameters({state:"ready",value:{tonProof:p.payload}})
    await ui.openModal()

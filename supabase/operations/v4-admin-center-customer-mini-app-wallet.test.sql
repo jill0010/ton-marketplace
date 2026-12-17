@@ -18,7 +18,7 @@ CREATE OR REPLACE FUNCTION public.v4_ops_customer_poll_context(p_id text) RETURN
 $fixture$;
 -- CI's Ads tables are intentionally skeletal. Extend inside this rolled-back
 -- transaction using the actual production schema's read-only columns.
-ALTER TABLE public.ads_campaigns ADD COLUMN wallet_raw text,ADD COLUMN title text,ADD COLUMN created_at timestamptz;
+ALTER TABLE public.ads_campaigns ADD COLUMN IF NOT EXISTS wallet_raw text,ADD COLUMN IF NOT EXISTS title text,ADD COLUMN IF NOT EXISTS created_at timestamptz;
 CREATE TABLE public.ads_coupons(wallet_raw text,remaining_nano bigint,expires_at timestamptz);
 CREATE TABLE public.ads_daily_stats(campaign_id uuid,day date,impressions bigint,valid_clicks bigint,spend_nano bigint);
 INSERT INTO public.ads_accounts(wallet_raw,paid_nano,gift_nano) VALUES('0:'||repeat('c',64),1000000001,2),('0:'||repeat('d',64),999999,88888);

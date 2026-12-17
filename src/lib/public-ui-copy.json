@@ -8978,5 +8978,65 @@
     "ja": "テストネットウォレットを開く",
     "fr": "Ouvrir le portefeuille de test",
     "es": "Abrir cartera de prueba"
+  },
+  "Test network wallet verified. Payment disabled.": {
+    "en": "Test network wallet verified. Payment disabled.",
+    "zh": "测试网钱包身份已核验，付款已关闭。",
+    "zh-TW": "測試網錢包身分已核驗，付款已關閉。",
+    "ru": "Кошелёк тестовой сети проверен. Платежи отключены.",
+    "ar": "تم التحقق من هوية محفظة شبكة الاختبار. الدفع معطل.",
+    "ja": "テストネットウォレットの本人確認が完了しました。支払いは無効です。",
+    "fr": "Portefeuille de test vérifié. Paiement désactivé.",
+    "es": "Cartera de la red de prueba verificada. Pago desactivado."
+  },
+  "Waiting for test wallet connection.": {
+    "en": "Waiting for test wallet connection.",
+    "zh": "等待测试网钱包连接。",
+    "zh-TW": "等待測試網錢包連線。",
+    "ru": "Ожидание подключения тестового кошелька.",
+    "ar": "في انتظار اتصال محفظة الاختبار.",
+    "ja": "テストウォレットの接続を待っています。",
+    "fr": "En attente de connexion du portefeuille de test.",
+    "es": "Esperando la conexión de la cartera de prueba."
+  },
+  "Verifying test wallet identity.": {
+    "en": "Verifying test wallet identity.",
+    "zh": "正在核验测试网钱包身份。",
+    "zh-TW": "正在核驗測試網錢包身分。",
+    "ru": "Проверка личности тестового кошелька.",
+    "ar": "جارٍ التحقق من هوية محفظة الاختبار.",
+    "ja": "テストウォレットの本人確認中です。",
+    "fr": "Vérification de l’identité du portefeuille de test.",
+    "es": "Verificando la identidad de la cartera de prueba."
+  },
+  "Connection expired. Start a new connection.": {
+    "en": "Connection expired. Start a new connection.",
+    "zh": "连接已过期，请重新连接。",
+    "zh-TW": "連線已過期，請重新連線。",
+    "ru": "Срок подключения истёк. Подключитесь заново.",
+    "ar": "انتهت صلاحية الاتصال. ابدأ اتصالاً جديداً.",
+    "ja": "接続の有効期限が切れました。再接続してください。",
+    "fr": "Connexion expirée. Reconnectez-vous.",
+    "es": "La conexión ha caducado. Inicia una nueva conexión."
+  },
+  "Test wallet verification failed. Start a new connection.": {
+    "en": "Test wallet verification failed. Start a new connection.",
+    "zh": "测试网钱包核验失败，请重新连接。",
+    "zh-TW": "測試網錢包核驗失敗，請重新連線。",
+    "ru": "Не удалось проверить тестовый кошелёк. Подключитесь заново.",
+    "ar": "فشل التحقق من محفظة الاختبار. ابدأ اتصالاً جديداً.",
+    "ja": "テストウォレットの確認に失敗しました。再接続してください。",
+    "fr": "Échec de la vérification du portefeuille de test. Reconnectez-vous.",
+    "es": "No se pudo verificar la cartera de prueba. Inicia una nueva conexión."
+  },
+  "Desktop: copy the link locally for the offline QR helper. Do not share the link.": {
+    "en": "Desktop: copy the link locally for the offline QR helper. Do not share the link.",
+    "zh": "桌面端：复制链接到本地离线二维码工具，请勿分享链接。",
+    "zh-TW": "桌面端：複製連結到本機離線 QR Code 工具，請勿分享連結。",
+    "ru": "На компьютере скопируйте ссылку в локальную офлайн-утилиту QR. Не делитесь ссылкой.",
+    "ar": "على الكمبيوتر، انسخ الرابط إلى أداة رموز QR المحلية غير المتصلة بالإنترنت. لا تشارك الرابط.",
+    "ja": "デスクトップではリンクをローカルのオフライン QR ツールにコピーしてください。リンクを共有しないでください。",
+    "fr": "Sur ordinateur, copiez le lien dans l’outil QR local hors ligne. Ne partagez pas le lien.",
+    "es": "En el ordenador, copia el enlace en la herramienta QR local sin conexión. No compartas el enlace."
   }
 }
