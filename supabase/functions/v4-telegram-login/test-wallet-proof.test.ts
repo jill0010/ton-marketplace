@@ -151,3 +151,25 @@ Deno.test("R5 synthetic W5 endpoint propagates distinct session binding and fail
  const replay=await run(binding);
  if(replay.status!==409||replay.body.success!==false||attempts!==3)throw Error("Rejected repeated RPC must fail closed");
 });
+
+import {handleCandidateRequest} from "../../../tests/r5-revocation-candidate/integration-http.ts";
+import type {RouterPorts} from "../../../tests/r5-revocation-candidate/router.ts";
+Deno.test("R5 HTTP boundary rejects synthetic repeated or mismatched session proof via mocked persistence",async()=>{
+ const domain="sen-gains-figures-complications.trycloudflare.com",origin="https://"+domain,f=await w5Fixture({domain});
+ const a="00000000-0000-4000-8000-000000000001",s="00000000-0000-4000-8000-000000000002",other="00000000-0000-4000-8000-000000000003";
+ const verified=new Date((now-10)*1000).toISOString(),issuer="https://fixture.invalid/auth/v1";
+ let consumed=false,calls=0;
+ const p:RouterPorts={environment:"staging",approvedOrigin:origin,revokeEnabled:false,closeEnabled:false,proofEnabled:true,allowW5:true,
+ auth:{issuer,now:()=>now,allowedIds:new Set(["123"]),verifyJwt:async token=>({sub:a,session_id:token==="fixture.owner.fixture"?s:other,iss:issuer,aud:"authenticated",role:"authenticated",exp:now+60}),lookupLiveIdentity:async(actor,session)=>({actor,session_id:session,telegram_id:"123",verified_at:verified,expires_at:new Date((now+60)*1000).toISOString(),live:true})},
+ checkAccount:async()=>true,rate:async()=>true,rpc:async(name,args)=>{
+  if(name!=="v4_offchain_consume_test_wallet_challenge")throw Error("unexpected RPC");
+  calls++;
+  if(args.p_actor!==a||args.p_session!==s||args.p_verified_at!==verified||args.p_payload!==f.proof.payload||consumed)return {data:false,error:null};
+  consumed=true;return {data:true,error:null};
+ }};
+ const run=(token:string)=>handleCandidateRequest(new Request(origin+"/fixture",{method:"POST",headers:{origin,"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify({...f,action:"verify-offchain-test-wallet-proof"})}),p);
+ if((await run("fixture.other.fixture")).status!==409||consumed)throw Error("mismatched session accepted");
+ const accepted=await run("fixture.owner.fixture");const result=await accepted.json();
+ if(accepted.status!==200||!consumed||result.payment_enabled!==false||result.may_broadcast!==false||result.ownership_transfer_enabled!==false)throw Error("unsafe fixture result");
+ if((await run("fixture.owner.fixture")).status!==409||calls!==3)throw Error("replay accepted");
+});

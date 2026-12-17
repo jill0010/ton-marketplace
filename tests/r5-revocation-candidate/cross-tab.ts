@@ -8,13 +8,14 @@ type Ports=Base&{
 export function createCrossTabPage(p:Ports){
  let sealed=false;
  let state:PageState="idle";
- const emit=(s:PageState)=>{state=s;p.onState(s)};
+ const emit=(s:PageState)=>{state=sealed?"recovery_required":s;p.onState(state)};
  const page=createRecoveryPage({...p,currentScope:()=>sealed?null:p.currentScope(),onState:emit});
  async function start(){
   return p.exclusive(async()=>{
    if(sealed)throw Error("Page sealed; reopen after verified recovery");
    let status: string;
    try{status=await p.serverState()}catch{status="unavailable"}
+   if(sealed)throw Error("Page sealed during status lookup");
    if(status!=="ready"){emit(status==="closed"?"recovery_closed":"recovery_required");throw Error("Server recovery required")}
    await page.start();
   });

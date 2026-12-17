@@ -7,3 +7,5 @@ Router accepts only POST and pinned staging origin, four explicit actions, verif
 Batch 5 review packet: [BATCH5_REVIEW.md](BATCH5_REVIEW.md). All candidates remain un-deployed and NO_GO.
 
 Batch 6: [BATCH6_REVIEW.md](BATCH6_REVIEW.md). No deployment authorized.
+
+Batch 7: [BATCH7_REVIEW.md](BATCH7_REVIEW.md). Actual staging source archive and deployment remain blocked.
