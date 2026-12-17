@@ -25,7 +25,7 @@ export async function telegramFixtureIntentHash(i:Intent){
 }
 export function observationBytes(r:Observation){return bytes(JSON.stringify(["r5-telegram-asset-observation-fixture-v1",r.source,r.intentHash,r.kind,r.assetId,r.ownerId,r.ownerEvidence,r.platformType,r.capability,r.observedAt,r.anchor]));}
 const required={channel:["channel","creator"],group:["supergroup","creator"],native_gift:["native_gift","native_gift_owner"],bot:["bot","botfather_owner"]} as const;
-type Ports={now:()=>number;authority:()=>Promise<Authority|null>;read:(i:Intent)=>Promise<readonly Signed[]>;reserve:(i:Intent,evidenceHash:string)=>Promise<boolean>};
+type Ports={now:()=>number;authority:()=>Promise<Authority|null>;read:(i:Intent)=>Promise<readonly Signed[]>;reserve:(i:Intent,evidenceHash:string,observedAt:number)=>Promise<boolean>};
 export async function reviewTelegramFixture(input:Intent,pins:readonly Pin[],ports:Ports){
  const i=Object.freeze({...input}),p=pins.map(x=>Object.freeze({...x}));
  const result=(accepted:boolean)=>({accepted,fixtureOnly:true,mayTransfer:false,maySign:false,mayBroadcast:false} as const);
@@ -54,7 +54,7 @@ export async function reviewTelegramFixture(input:Intent,pins:readonly Pin[],por
   const oldest=Math.min(...observations.map(x=>x.report.observedAt));
   const digest=await hash(JSON.stringify(observations.sort((a,b)=>a.report.source.localeCompare(b.report.source)).map(x=>[Array.from(observationBytes(x.report)),Array.from(x.signature)])));
   if(await live()-oldest>=30)return result(false);
-  if(!await ports.reserve(i,digest))return result(false);
+  if(!await ports.reserve(i,digest,oldest))return result(false);
   await live();return result(true);
  }catch{return result(false)}
 }

@@ -1,17 +1,5 @@
-import {reviewTelegramFixture,telegramFixtureIntentHash,observationBytes,type Intent,type Kind,type Observation,type Signed} from "./telegram-asset-authority.review.ts";
-const assert=(v:unknown)=>{if(!v)throw Error("Assertion failed")};
-const now=1800000000,id=()=>crypto.randomUUID();
-async function fixture(kind:Kind="channel"){
- const i:Intent={kind,assetId:kind==="channel"||kind==="group"?"-100123456789":kind==="bot"?"123456789":"fixture-gift-1",actor:id(),session:id(),telegramId:"12345",identityRevision:"1",order:id(),revision:"1",action:"review_listing",nonce:"a".repeat(64),issuedAt:now-1,expiresAt:now+100};
- const keys=await Promise.all([0,1].map(()=>crypto.subtle.generateKey("Ed25519",true,["sign","verify"]) as Promise<CryptoKeyPair>)),pins=keys.map((x,n)=>({source:"observer-"+n,key:x.publicKey}));
- const expected=await telegramFixtureIntentHash(i);
- const evidence:Observation["ownerEvidence"]=kind==="bot"?"botfather_owner":kind==="native_gift"?"native_gift_owner":"creator";
- const platformType:Observation["platformType"]=kind==="group"?"supergroup":kind;
- async function signed(n:number,delta:Partial<Observation>={}):Promise<Signed>{const report:Observation={source:pins[n].source,intentHash:expected,kind,assetId:i.assetId,ownerId:i.telegramId,ownerEvidence:evidence,platformType,capability:"fixture_eligible",observedAt:now,anchor:"b".repeat(64),...delta};return {report,signature:new Uint8Array(await crypto.subtle.sign("Ed25519",keys[n].privateKey,observationBytes(report)))}}
- const original=[await signed(0),await signed(1)];let reports=original,auth={actor:i.actor,session:i.session,telegramId:i.telegramId,identityRevision:i.identityRevision},t=now,calls=0,used=false;
- const ports={now:()=>t,authority:async()=>auth,read:async()=>reports,reserve:async(input:Intent,digest:string)=>{calls++;assert(input.order===i.order&&input.kind===i.kind&&digest.length===64);if(used)return false;used=true;return true}};
- return {i,pins,ports,signed,original,run:(input=i)=>reviewTelegramFixture(input,pins,ports),replace:(r:Signed[])=>{reports=r},revoke:()=>{auth={...auth,identityRevision:"2"}},time:(n:number)=>{t=n},calls:()=>calls};
-}
+import {reviewTelegramFixture,type Kind,type Observation} from "./telegram-asset-authority.review.ts";
+import {fixture,assert,now,id} from "./telegram-asset-authority.fixture.ts";
 Deno.test("Telegram fixture separates native gift, channel, group and bot evidence and never transfers",async()=>{
  for(const kind of ["native_gift","channel","group","bot"] as const){const f=await fixture(kind),r=await f.run();assert(r.accepted&&r.fixtureOnly&&!r.mayTransfer&&!r.maySign&&!r.mayBroadcast);assert(!(await f.run()).accepted&&f.calls()===2)}
 });

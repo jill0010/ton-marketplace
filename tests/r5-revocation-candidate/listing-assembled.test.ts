@@ -24,17 +24,17 @@ function insert(table:string,columns:string[],types:string[],row:Readonly<Record
  if(Object.keys(row).length!==columns.length||columns.some(k=>!Object.hasOwn(row,k)))throw Error("Unexpected evidence shape");
  return "with i as (insert into "+P+table+"("+columns.join(",")+") values("+columns.map((k,n)=>lit(row[k])+"::"+types[n]).join(",")+") on conflict do nothing returning 1) select exists(select 1 from i) as inserted";
 }
-function admitCall(i:ListingIntent){
- return P+"admit("+[i.request,i.actor,i.session,i.proofId,i.observationId,i.network,i.wallet,i.kind,i.item,i.collection,i.index,i.termsHash].map((v,n)=>lit(v)+"::"+["uuid","uuid","uuid","uuid","uuid","integer","text","text","text","text","numeric","text"][n]).join(",")+")";
+function admitCall(i:ListingIntent,orderBound=false){
+ return (orderBound?"r5_asset_order_review.admit_nft_order(":P+"admit(")+[i.request,i.actor,i.session,i.proofId,i.observationId,i.network,i.wallet,i.kind,i.item,i.collection,i.index,i.termsHash].map((v,n)=>lit(v)+"::"+["uuid","uuid","uuid","uuid","uuid","integer","text","text","text","text","numeric","text"][n]).join(",")+")";
 }
-async function assemble(rows:Rows,i:ListingIntent){
+async function assemble(rows:Rows,i:ListingIntent,orderBound=false){
  guard();
  // Owner is a fixture-only verified-row writer, NOT the runtime application role.
  // Keep both inserts and actual service-role admission in one transaction.
  // Any denial rolls back the entire transaction; no automatic retry.
  const script=["begin;",insert("proofs",proofColumns,proofTypes,rows.proof)+" \\gset",
  "\\if :inserted",insert("observations",obsColumns,obsTypes,rows.observation)+" \\gset",
- "\\if :inserted","set local role service_role;","select "+admitCall(i)+" as accepted \\gset",
+ "\\if :inserted","set local role service_role;","select "+admitCall(i,orderBound)+" as accepted \\gset",
  "\\if :accepted","commit;","\\echo t","\\else","rollback;","\\echo f","\\endif",
  "\\else","rollback;","\\echo f","\\endif","\\else","rollback;","\\echo f","\\endif"].join("\n")+"\n";
  const child=new Deno.Command("psql",{args:["-X","-qAt","-v","ON_ERROR_STOP=1"],stdin:"piped",stdout:"piped",stderr:"piped"}).spawn();
@@ -43,12 +43,13 @@ async function assemble(rows:Rows,i:ListingIntent){
  const out=new TextDecoder().decode(r.stdout).trim();if(out!=="t"&&out!=="f")throw Error("Unexpected SQL response");
  return out==="t";
 }
-async function fixture(kind:ListingIntent["kind"]="username",index="7",item=raw("b").slice(0,2)+id().replaceAll("-","")+id().replaceAll("-","")){
+async function fixture(kind:ListingIntent["kind"]="username",index="7",item=raw("b").slice(0,2)+id().replaceAll("-","")+id().replaceAll("-",""),orderBound=false){
  const f=await setup(kind,kind==="phone_number"?"V5":"V4",{time:Math.floor(Date.now()/1000),index,item});
  const i=f.intent;
  await sql("insert into auth.sessions(id,user_id) values("+lit(i.session)+"::uuid,"+lit(i.actor)+"::uuid)",false);
+ if(orderBound)await sql("insert into r5_asset_order_review.orders(id,adapter,kind,asset_id,actor,session_id,revision,action,open,wallet,collection,item_index,terms_hash) values("+[i.request,"nft",i.kind,i.item,i.actor,i.session].map((v,n)=>lit(v)+"::"+["uuid","text","text","text","uuid","uuid"][n]).join(",")+",1,'review_listing',true,"+[i.wallet,i.collection,i.index,i.termsHash].map((v,n)=>lit(v)+"::"+["text","text","numeric","text"][n]).join(",")+")",false);
  let calls=0;
- f.ports.admit=async rows=>{calls++;return assemble(rows,i)};
+ f.ports.admit=async rows=>{calls++;return assemble(rows,i,orderBound)};
  const count=async()=>JSON.parse(await sql("select json_build_array((select count(*) from "+P+"proofs where request_id="+lit(i.request)+"::uuid),(select count(*) from "+P+"observations where proof_id="+lit(i.proofId)+"::uuid),(select count(*) from "+P+"admissions where request_id="+lit(i.request)+"::uuid))::text",false)) as number[];
  const exact=()=>sql("select item_index::text from "+P+"admissions where request_id="+lit(i.request)+"::uuid",false);
  return {...f,count,exact,dispatches:()=>calls};
@@ -81,4 +82,15 @@ Deno.test("assembled rejects forged signature before SQL and fractional or overf
   await sql(check,false);
  }
  same(await f.count(),"0,0,0");
+});
+
+Deno.test("assembled NFT order wrapper permits only signed first-listing parent and denies Telegram adapter",async()=>{
+ for(const kind of ["username","phone_number","gift"] as const){
+  const f=await fixture(kind,"7",undefined,true);assert((await f.run()).accepted);same(await f.count(),"1,1,1");
+  const g=await fixture(kind,"7",undefined,true);await sql("update r5_asset_order_review.orders set action='review_delivery',revision=2 where id="+lit(g.intent.request)+"::uuid",false);
+  assert(!(await g.run()).accepted);same(await g.count(),"0,0,0");
+  const i=f.intent,other=id(),digest="a".repeat(64);
+  const call="r5_asset_order_review.admit_telegram("+[i.request,i.actor,i.session,"12345","1","1","review_listing","channel","-100123456789",other.replaceAll("-","")+other.replaceAll("-",""),digest].map((v,n)=>lit(v)+"::"+["uuid","uuid","uuid","text","bigint","bigint","text","text","text","text","text"][n]).join(",")+")";
+  assert(await sql("select "+call)==="f");
+ }
 });

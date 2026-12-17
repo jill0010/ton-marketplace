@@ -47,7 +47,7 @@ jobs:
         with:
           deno-version: v2.9.9
       - name: Cache frozen assembled HTTP graph
-        run: deno cache --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json tests/r5-revocation-candidate/assembled-http.test.ts tests/r5-revocation-candidate/listing-assembled.test.ts
+        run: deno cache --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json tests/r5-revocation-candidate/assembled-http.test.ts tests/r5-revocation-candidate/listing-assembled.test.ts tests/r5-revocation-candidate/telegram-order-assembled.test.ts
       - name: Run isolated PostgreSQL revocation lab
         env:
           PGHOST: 127.0.0.1
@@ -67,7 +67,9 @@ jobs:
           python3 tests/r5-revocation-candidate/admin-oidc-concurrency.py
           python3 tests/r5-revocation-candidate/admin-parent-order.test.py
           python3 tests/r5-revocation-candidate/listing-admission-concurrency.py
-          deno test --frozen --cached-only --lock=supabase/functions/deno.lock --config supabase/functions/deno.json --allow-run=psql --allow-env=PGHOST,PGDATABASE,PGUSER,PGPORT,PGSERVICE,PGSERVICEFILE,PGHOSTADDR tests/r5-revocation-candidate/assembled-http.test.ts tests/r5-revocation-candidate/listing-assembled.test.ts
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/asset-order-admission.review.sql
+          python3 tests/r5-revocation-candidate/asset-order-concurrency.py
+          deno test --frozen --cached-only --lock=supabase/functions/deno.lock --config supabase/functions/deno.json --allow-run=psql --allow-env=PGHOST,PGDATABASE,PGUSER,PGPORT,PGSERVICE,PGSERVICEFILE,PGHOSTADDR tests/r5-revocation-candidate/assembled-http.test.ts tests/r5-revocation-candidate/listing-assembled.test.ts tests/r5-revocation-candidate/telegram-order-assembled.test.ts
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/quarantine.snapshot.sql -f tests/r5-revocation-candidate/quarantine.review.sql -f tests/r5-revocation-candidate/quarantine.test.sql -f tests/r5-revocation-candidate/quarantine.full.test.sql -f tests/r5-revocation-candidate/legacy-full-stop.test.sql
       - name: Verify assembled HTTP lock unchanged
         run: git diff --exit-code -- supabase/functions/deno.lock

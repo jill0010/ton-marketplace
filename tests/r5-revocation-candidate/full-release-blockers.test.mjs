@@ -106,3 +106,13 @@ test("R5 Telegram asset evidence is fixture-only and V4 index recovery uses cano
  const contracts=read("contracts/marketplace/contracts/types.tolk");
  assert.ok((contracts.match(/itemIndex: uint256/g)??[]).length>=8);
 });
+
+test("R5 exact parent registry separates native and NFT fixture adapters",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r5-revocation-candidate/asset-order-admission.review.sql");
+ assert.ok(s.includes("o.adapter<>'telegram'")&&s.includes("o.adapter<>'nft'")&&s.includes("o.revision<>1")&&s.includes("o.action<>'review_listing'"));
+ assert.ok(s.includes("physical:='chat:'||p_asset")&&s.includes("physical_key text not null unique"));
+ assert.ok(s.includes("revoke all on all tables in schema r5_asset_order_review from public,anon,authenticated,service_role"));
+ assert.ok(s.includes("return r5_listing_review.admit("));
+ for(const path of ["supabase/functions/marketplace-v2-state/index.ts","supabase/functions/v4-telegram-login/index.ts","supabase/functions/v4-offchain-delivery/index.ts"])assert.ok(!read(path).includes("r5_asset_order_review"));
+});
