@@ -106,3 +106,8 @@ h1 { min-width: 0; font-size: 21px; line-height: 1.3; margin: 0; font-weight: 65
 
 /* Account business panels retain the compact list design. */
 .mini-account-card{padding:12px;margin:8px 0}.mini-account-card>.mini-hint{margin:0 0 10px}.mini-management{display:flex;justify-content:flex-end;margin:0 0 10px}
+
+.mini-wallet-menu { display: grid; gap: 8px; }
+.mini-wallet-menu-status { display: grid; gap: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; text-align: center; }
+.mini-wallet-menu-status strong { color: var(--text); font-size: 13px; }
+.mini-wallet-menu .mini-website-note { margin-top: 0; }

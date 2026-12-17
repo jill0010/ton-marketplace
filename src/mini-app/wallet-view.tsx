@@ -14,8 +14,8 @@ const connector=new TonConnect({
  walletsListSource:"https://freegment.com/mini-app-wallets-v2.json?icons=local2",analytics:{mode:"off"},
  storage:{getItem:async key=>memory.get(key)??null,setItem:async(key,value)=>{memory.set(key,value)},removeItem:async key=>{memory.delete(key)}}
 })
-type Props={lang:Locale;onWebsite:()=>void;ctx:WalletContext}
-function WalletControls({lang,onWebsite,ctx}:Props){
+type Props={lang:Locale;onWebsite:()=>void;ctx:WalletContext;onTransportChange:(address:string|null)=>void}
+function WalletControls({lang,onWebsite,ctx,onTransportChange}:Props){
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
  const [ui]=useTonConnectUI(),[wallet,setWallet]=useState<Wallet|null>(connector.wallet)
  const [failed,setFailed]=useState(false),[modalOpen,setModalOpen]=useState(false)
@@ -52,6 +52,7 @@ function WalletControls({lang,onWebsite,ctx}:Props){
   const updateWallet=(connected:Wallet|null)=>{
    if(!live.current)return
    setWallet(connected)
+   const raw=connected?.account.address;onTransportChange(raw&&/^-?\d+:[a-fA-F0-9]{64}$/.test(raw)?raw.toLowerCase():null)
    if(connected){transport.current=true;ordinary.current=false;setFailed(false);proof.observe(connected);return}
    const wasConnected=transport.current;transport.current=false
    const inProof=proof.phase!=="idle"
@@ -108,7 +109,7 @@ function WalletControls({lang,onWebsite,ctx}:Props){
   updateWallet(connector.wallet)
   void walletRequest(context.current,"status").then(p=>{if(live.current&&proof.phase==="idle"&&!operation.current)setStatus(p)}).catch(()=>{})
   return()=>{
-   live.current=false;flow.current=null
+   live.current=false;flow.current=null;onTransportChange(null)
    unsubscribe();modalUnsubscribe();clearInterval(timer);clearTimeout(resumeTimer)
    try{telegram?.offEvent?.("activated",activated)}catch{}
    document.removeEventListener("visibilitychange",visible);window.removeEventListener("focus",returned);window.removeEventListener("pageshow",returned)

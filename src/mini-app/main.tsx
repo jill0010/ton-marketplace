@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react"
 import {createRoot} from "react-dom/client"
 import {pages,isPage,isLocale,tr,label,hints,errorKeys,type Page,type Locale} from "./copy"
 import "./style.css"
+import {walletRequest,walletIsVerified,shortWallet,type WalletStatus} from "./wallet-api"
 import AccountPanel,{type AccountSelection,type AccountView} from "./account-view"
 
 type Row={id:string;name:string;status:string;category?:string;amount?:string;side?:string;updated?:string;ends?:string}
@@ -86,6 +87,8 @@ function MiniApp(){
  const [retry,setRetry]=useState(0)
  const drawer=useRef<HTMLDialogElement>(null)
  const [menuOpen,setMenuOpen]=useState(false)
+ const [walletMenuStatus,setWalletMenuStatus]=useState<WalletStatus|null>(null),[walletMenuChecking,setWalletMenuChecking]=useState(false),[walletMenuError,setWalletMenuError]=useState(false),[walletUnlinkBusy,setWalletUnlinkBusy]=useState(false),[walletUnlinkFailed,setWalletUnlinkFailed]=useState(false)
+ const [walletTransport,setWalletTransport]=useState<string|null>(null),walletUnlinkLock=useRef(false)
  const activeTab=useRef<HTMLButtonElement>(null)
  const expiry=useRef(0)
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
@@ -191,8 +194,40 @@ function MiniApp(){
  const resetCatalog=()=>{const next=defaultCatalog(catalog.category);setCatalogDraft(next);applyCatalog(next)}
  const openSite=(kind:keyof typeof siteRoutes)=>{drawer.current?.close();const url=siteRoutes[kind];if(app?.openLink)app.openLink(url);else window.open(url,"_blank","noopener,noreferrer")}
  const verified=!!app&&expiry.current*1000>Date.now()&&!actualError
- const openAccount=(view:AccountView,item:string|null=null)=>{if(!verified||!data)return;drawer.current?.close();setDetail(null);setAccountPanel({view,item});window.scrollTo({top:0,behavior:"auto"})}
+ const openAccount=(view:AccountView,item:string|null=null)=>{if(!verified||!data||walletUnlinkLock.current)return;drawer.current?.close();setDetail(null);setAccountPanel({view,item});window.scrollTo({top:0,behavior:"auto"})}
  const invalidAccount=()=>{setAccountPanel(null);setData(null);setDetail(null);setError("identity")}
+ // The drawer reflects the server's current Telegram-scoped proof, not a
+ // restored TonConnect transport or a website wallet login.
+ const launchExpiry=data?.expiresAt??0
+ useEffect(()=>{
+  setWalletMenuStatus(null);setWalletMenuError(false)
+  if(!menuOpen||!accountReady||!verified||!launchExpiry||walletUnlinkBusy){setWalletMenuChecking(false);if(!menuOpen)setWalletUnlinkFailed(false);return}
+  let live=true;setWalletMenuChecking(true)
+  void walletRequest({endpoint,apiKey:key,initData:init.current,expiresAt:launchExpiry,page},"status").then(p=>{if(live&&!walletUnlinkLock.current)setWalletMenuStatus(p)}).catch(()=>{if(live)setWalletMenuError(true)}).finally(()=>{if(live)setWalletMenuChecking(false)})
+  return()=>{live=false}
+ },[menuOpen,accountReady,verified,launchExpiry,page,walletUnlinkBusy,walletTransport])
+ useEffect(()=>{
+  if(!walletMenuStatus?.proofExpiresAt)return
+  const expire=()=>{if(!walletIsVerified(walletMenuStatus))setWalletMenuStatus(null)}
+  const timer=window.setTimeout(expire,Math.max(0,walletMenuStatus.proofExpiresAt*1000-Date.now()))
+  document.addEventListener("visibilitychange",expire)
+  return()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",expire)}
+ },[walletMenuStatus])
+ const drawerVerified=walletIsVerified(walletMenuStatus)&&(!walletTransport||walletTransport===walletMenuStatus?.wallet)
+ const drawerAddress=drawerVerified?walletMenuStatus?.wallet:walletTransport
+ const disconnectFromMenu=async()=>{
+  // While the wallet panel owns an active SDK transport/proof flow, its
+  // existing controls perform disconnect instead; never race its challenge.
+  if(walletUnlinkLock.current||!drawerVerified||!launchExpiry||accountPanel?.view==="wallet")return
+  walletUnlinkLock.current=true;setWalletUnlinkBusy(true);setWalletUnlinkFailed(false);setWalletMenuStatus(null)
+  // Unmount the current private view before revoking, including asset/Ads leases.
+  setAccountPanel(null);setDetail(null)
+  try{
+   const p=await walletRequest({endpoint,apiKey:key,initData:init.current,expiresAt:launchExpiry,page},"unlink")
+   if(p.verified||p.adsAuthorized)throw Error("Unlink not confirmed")
+   setWalletMenuStatus(p)
+  }catch{setWalletUnlinkFailed(true)}finally{walletUnlinkLock.current=false;setWalletUnlinkBusy(false)}
+ }
  const showAccount=!!accountPanel&&accountReady&&verified&&!!data
  const titleKey=browsing?categoryKeys[catalog.category]:page
  const listings:Listing[]=catalog.category==="offchain"?["all","channel","supergroup"]:allowed.includes("auctions")?["all","fixed","auction"]:["all","fixed"]
@@ -215,7 +250,16 @@ function MiniApp(){
      <section className="mini-menu-group">{renderMenuPages(["assets","orders","store"])}
       {verified&&<><button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("ads"):openSite("ads")}>{t("adsManager")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button><button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("earnings"):openSite("earnings")}>{t("myEarnings")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button></>}
      </section>
-     {verified&&<div className="mini-exit"><button type="button" className="mini-primary mini-wallet-link" onClick={()=>accountReady?openAccount("wallet"):openSite("wallet")}>{t("connectWallet")}</button><small className="mini-website-note">{t(accountReady?"walletConnectNote":"websiteWallet")}</small></div>}
+     {verified&&<div className="mini-exit mini-wallet-menu">
+      {accountReady&&(drawerAddress||walletMenuChecking||walletMenuError)&&<div className="mini-wallet-menu-status" role="status">
+       <strong>{t(drawerVerified?"walletIdentityVerified":walletTransport?"walletUnverified":walletMenuChecking?"loading":"walletUnavailable")}</strong>{drawerAddress&&<span dir="ltr">{shortWallet(drawerAddress)}</span>}
+      </div>}
+      {walletUnlinkFailed&&<p className="mini-hint" role="alert">{t("walletDisconnectFailed")}</p>}
+      <button type="button" className="mini-primary mini-wallet-link" disabled={walletUnlinkBusy} onClick={()=>accountReady?openAccount("wallet"):openSite("wallet")}>{t(accountReady&&(drawerAddress||walletMenuChecking||walletMenuError||!walletMenuStatus)?"manageWallet":"connectWallet")}</button>
+      {accountReady&&drawerVerified&&accountPanel?.view!=="wallet"&&<button type="button" className="mini-plain mini-wallet-link" disabled={walletUnlinkBusy} onClick={()=>void disconnectFromMenu()}>{t("disconnectWallet")}</button>}
+      {walletUnlinkBusy&&<small role="status" className="mini-website-note">{t("loading")}</small>}
+      <small className="mini-website-note">{drawerVerified&&walletMenuStatus?.proofExpiresAt?t("walletIdentityExpiry")+" "+new Date(walletMenuStatus.proofExpiresAt*1000).toLocaleTimeString(lang):t(accountReady?"walletConnectNote":"websiteWallet")}</small>
+     </div>}
     </>:<>
      {visible.some(p=>p==="marketplace"||p==="auctions")&&<section className="mini-menu-group"><h2>{t("marketGroup")}</h2>{renderMenuPages(["marketplace","auctions"])}</section>}
      {visible.some(p=>p==="assets"||p==="orders"||p==="store")&&<section className="mini-menu-group"><h2>{t("accountGroup")}</h2>{renderMenuPages(["assets","orders","store"])}</section>}
@@ -224,7 +268,7 @@ function MiniApp(){
    </div>
   </dialog>}
   <section aria-label={t(titleKey)} className="mini-body">
-   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount}/>:<>
+   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount} onTransportChange={setWalletTransport}/>:<>
    {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button>{detailSource&&<button className="mini-plain" disabled={detailBusy} onClick={()=>runDetail("read")}>{t("refresh")}</button>}</div>:<>
     <div className="mini-heading"><h1>{t(titleKey)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
     <p className="mini-hint">{t(browsing?"catalogHint":hints[page])}</p>

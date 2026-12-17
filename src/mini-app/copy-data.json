@@ -169,7 +169,10 @@
     "importInBot": 159,
     "importBotHint": 160,
     "linkedLimited": 161,
-    "currentAccount": 162
+    "currentAccount": 162,
+    "allAccounts": 163,
+    "manageWallet": 164,
+    "walletDisconnectFailed": 165
   },
   "dictionary": {
     "en": [
@@ -335,7 +338,10 @@
       "Import channels or groups in Bot",
       "The Bot checks the current Telegram account and saves drafts only. Website verification is required.",
       "Showing a limited snapshot (up to 50 accounts and 200 assets).",
-      "Current account"
+      "Current account",
+      "All accounts",
+      "Manage wallet",
+      "Disconnect could not be confirmed. Check wallet status and try again."
     ],
     "zh": [
       "商城",
@@ -500,7 +506,10 @@
       "在 Bot 中导入频道或群组",
       "Bot 仅核验当前 Telegram 账号并保存草稿，仍需官网验证。",
       "仅展示有限快照（最多 50 个账号、200 项资产）。",
-      "当前账号"
+      "当前账号",
+      "全部账号",
+      "管理钱包",
+      "未能确认钱包已断开，请检查状态并重试。"
     ],
     "zh-TW": [
       "商城",
@@ -665,7 +674,10 @@
       "在 Bot 中匯入頻道或群組",
       "Bot 僅驗證目前 Telegram 帳號並儲存草稿，仍需官網驗證。",
       "僅顯示有限快照（最多 50 個帳號、200 項資產）。",
-      "目前帳號"
+      "目前帳號",
+      "全部帳號",
+      "管理錢包",
+      "無法確認錢包已斷開，請檢查狀態並重試。"
     ],
     "ru": [
       "Маркетплейс",
@@ -830,7 +842,10 @@
       "Импорт каналов или групп в боте",
       "Бот проверяет текущий аккаунт Telegram и сохраняет только черновики. Требуется проверка на сайте.",
       "Ограниченный снимок: до 50 аккаунтов и 200 активов.",
-      "Текущий аккаунт"
+      "Текущий аккаунт",
+      "Все аккаунты",
+      "Управление кошельком",
+      "Не удалось подтвердить отключение. Проверьте статус кошелька и повторите попытку."
     ],
     "es": [
       "Mercado",
@@ -995,7 +1010,10 @@
       "Importar canales o grupos en el bot",
       "El bot comprueba la cuenta de Telegram actual y solo guarda borradores. Se requiere verificación en el sitio web.",
       "Vista limitada: hasta 50 cuentas y 200 activos.",
-      "Cuenta actual"
+      "Cuenta actual",
+      "Todas las cuentas",
+      "Gestionar cartera",
+      "No se pudo confirmar la desconexión. Comprueba el estado e inténtalo de nuevo."
     ],
     "ja": [
       "マーケット",
@@ -1160,7 +1178,10 @@
       "Bot でチャンネル・グループを取り込む",
       "Bot は現在の Telegram アカウントのみを確認し、下書きを保存します。公式サイトでの認証も必要です。",
       "最大50アカウント・200資産の限定表示です。",
-      "現在のアカウント"
+      "現在のアカウント",
+      "すべてのアカウント",
+      "ウォレット管理",
+      "切断を確認できませんでした。ウォレットの状態を確認して再試行してください。"
     ],
     "fr": [
       "Marché",
@@ -1325,7 +1346,10 @@
       "Importer des canaux ou groupes dans le bot",
       "Le bot vérifie le compte Telegram actuel et enregistre uniquement des brouillons. La vérification sur le site est requise.",
       "Aperçu limité à 50 comptes et 200 actifs.",
-      "Compte actuel"
+      "Compte actuel",
+      "Tous les comptes",
+      "Gérer le portefeuille",
+      "La déconnexion n’a pas pu être confirmée. Vérifiez l’état du portefeuille et réessayez."
     ],
     "ar": [
       "السوق",
@@ -1490,7 +1514,10 @@
       "استيراد القنوات أو المجموعات عبر البوت",
       "يتحقق البوت من حساب Telegram الحالي ويحفظ مسودات فقط. يلزم التحقق على الموقع.",
       "عرض محدود حتى 50 حساباً و200 أصل.",
-      "الحساب الحالي"
+      "الحساب الحالي",
+      "كل الحسابات",
+      "إدارة المحفظة",
+      "تعذر تأكيد فصل المحفظة. تحقق من الحالة وحاول مجددًا."
     ]
   }
 }
