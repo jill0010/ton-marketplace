@@ -52,6 +52,8 @@ export async function verifyMiniApp(raw,botId,token,now=Math.floor(Date.now()/10
   const safeName=x=>typeof x==="string"&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(x)?Array.from(x.trim()).slice(0,80).join(""):"";
   const displayName=Array.from([safeName(user.first_name),safeName(user.last_name)].filter(Boolean).join(" ")).slice(0,80).join("");
   const username=typeof user.username==="string"&&/^[A-Za-z0-9_]{1,32}$/.test(user.username)?user.username:null;
-  return {id:String(user.id),expiresAt:auth+miniAppLifetime,profile:{displayName:displayName||null,username}};
+  // start_param is covered by the same verified signature; never trust the GET parameter.
+  const start=fields.get("start_param");
+  return {id:String(user.id),expiresAt:auth+miniAppLifetime,profile:{displayName:displayName||null,username},...(start!==undefined?{startParam:start}:{})};
  }catch{return null}
 }

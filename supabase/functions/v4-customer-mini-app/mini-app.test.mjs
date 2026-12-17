@@ -543,3 +543,30 @@ test("operational observer receives only fixed labels after verified successful 
  const isolated=await handleMiniApp(req(body("assets")),approved,reply,()=>now,null,()=>{throw Error("metric failure")});
  assert.equal(isolated.status,200);assert.deepEqual(await isolated.json(),await ok.json());
 });
+
+test("signed Mini App start_param binds exact public product and admitted version, never request/GET",async()=>{
+ const item="a0000000-0000-0000-0000-000000000031",param="p_"+item+"_v2";
+ const raw=signedHmac({start_param:param}),ed=signedEd({start_param:param});
+ assert.equal((await verifyMiniApp(ed.data,bot,undefined,now,ed.key)).startParam,param);
+ const tampered=new URLSearchParams(raw);tampered.set("start_param",param.replace("_v2","_v3"));
+ assert.equal(await verifyMiniApp(tampered.toString(),bot,token,now),null);
+ const args={page:"marketplace",offset:0,launch:"read",initData:raw};
+ let calls=0;
+ const row={id:item,version:"2",name:"@fixture",category:"username",status:"listed",amount:"5",updated:"2026-12-17T00:00:00Z"};
+ const response=await handleMiniApp(req(args),approved,async(url,options)=>{
+  calls++;assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_launch"));
+  assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_item:item,p_version:"2",p_expires:now+900});
+  return Response.json({ready:true,launch:{...row,private:"NEVER",owner:"NEVER"}});
+ },()=>now,null,()=>assert.fail("must not fabricate a normal detail/share count"));
+ assert.equal(response.status,200);assert.deepEqual(await response.json(),{launch:row,expiresAt:now+900});assert.equal(calls,1);
+ for(const invalid of [signedHmac(),signedHmac({start_param:"p_https://bad.example"}),signedHmac({start_param:"p_"+item+"_v0"}),signedHmac({start_param:"p_"+item+"_v02"})]){
+  const fallback=await handleMiniApp(req({...args,initData:invalid}),approved,noNetwork,()=>now);
+  assert.equal(fallback.status,200);assert.deepEqual(await fallback.json(),{launch:null,expiresAt:now+900});
+ }
+ for(const [request,status] of [[req({...args,initData:tampered.toString()}),401],[req({...args,start_param:param}),400],[req({...args,page:"orders"}),400],[req({...args,launch:"purchase"}),400],[req({...args,offset:20}),400],[req(args,miniAppOrigin,"POST","https://example.supabase.co/functions/v1/v4-customer-mini-app?start_param="+param),400]])assert.equal((await handleMiniApp(request,approved,noNetwork,()=>now)).status,status);
+ for(const [result,status] of [[{ready:true,launch:null},200],[{disabled:true},403],[{denied:true},403],[{limited:true},429],[{ready:true,launch:{...row,version:"3"}},503],[{ready:true,launch:{...row,id:"a0000000-0000-0000-0000-000000000032"}},503],[{ready:true,launch:{...row,category:"offchain_order"}},503]]){
+  const r=await handleMiniApp(req(args),approved,async()=>Response.json(result),()=>now);assert.equal(r.status,status);
+ }
+ let clock=now;const expired=await handleMiniApp(req(args),approved,async()=>{clock=now+900;return Response.json({ready:true,launch:row})},()=>clock);assert.equal(expired.status,401);
+ for(const locale of Object.keys(dictionary))for(const key of ["deepLinkPreview","deepLinkUnavailable"])assert.ok(dictionary[locale][keys[key]]);
+});

@@ -228,7 +228,9 @@
     "inviteShare": 218,
     "inviteCopy": 219,
     "inviteUnavailable": 220,
-    "inviteExpired": 221
+    "inviteExpired": 221,
+    "deepLinkPreview": 222,
+    "deepLinkUnavailable": 223
   },
   "dictionary": {
     "en": [
@@ -453,7 +455,9 @@
       "Share invitation",
       "Copy invitation link",
       "No shareable invitation is currently available. Check your verified identity, temporary Bot read access and active campaigns on the website.",
-      "Invitation eligibility expired. Refresh to check again."
+      "Invitation eligibility expired. Refresh to check again.",
+      "Read-only preview of the linked listing. No payment or purchase has been initiated.",
+      "This listing link is no longer valid or is not enabled. Return to the marketplace."
     ],
     "zh": [
       "商城",
@@ -677,7 +681,9 @@
       "分享邀请",
       "复制邀请链接",
       "当前没有可分享的邀请。请在官网核对已验证身份、临时 Bot 读取授权及有效活动。",
-      "邀请资格已过期，请刷新重新核验。"
+      "邀请资格已过期，请刷新重新核验。",
+      "此链接对应挂牌的只读预览，未发起付款或购买。",
+      "此挂牌链接已失效或暂未开放，请返回商城浏览。"
     ],
     "zh-TW": [
       "商城",
@@ -901,7 +907,9 @@
       "分享邀請",
       "複製邀請連結",
       "目前沒有可分享的邀請。請在官網核對已驗證身分、臨時 Bot 讀取授權及有效活動。",
-      "邀請資格已過期，請重新整理再核驗。"
+      "邀請資格已過期，請重新整理再核驗。",
+      "此連結對應掛牌的唯讀預覽，未發起付款或購買。",
+      "此掛牌連結已失效或暫未開放，請返回商城瀏覽。"
     ],
     "ru": [
       "Маркетплейс",
@@ -1125,7 +1133,9 @@
       "Поделиться приглашением",
       "Копировать ссылку приглашения",
       "Сейчас нет доступного приглашения. Проверьте подтверждение личности, временный доступ бота и активные кампании на сайте.",
-      "Срок проверки приглашения истёк. Обновите данные."
+      "Срок проверки приглашения истёк. Обновите данные.",
+      "Предпросмотр объявления только для чтения. Оплата или покупка не инициированы.",
+      "Ссылка на объявление недействительна или пока отключена. Вернитесь в каталог."
     ],
     "es": [
       "Mercado",
@@ -1349,7 +1359,9 @@
       "Compartir invitación",
       "Copiar enlace de invitación",
       "No hay una invitación disponible para compartir. Comprueba en el sitio tu identidad verificada, el acceso temporal del bot y las campañas activas.",
-      "La verificación de la invitación ha caducado. Actualiza para comprobarla."
+      "La verificación de la invitación ha caducado. Actualiza para comprobarla.",
+      "Vista de solo lectura del anuncio enlazado. No se ha iniciado ningún pago ni compra.",
+      "El enlace del anuncio ya no es válido o no está habilitado. Vuelve al mercado."
     ],
     "ja": [
       "マーケット",
@@ -1573,7 +1585,9 @@
       "招待を共有",
       "招待リンクをコピー",
       "共有可能な招待は現在ありません。公式サイトで確認済みの本人情報、Bot の一時的な読み取り許可、有効なキャンペーンを確認してください。",
-      "招待資格の確認期限が切れました。更新して再確認してください。"
+      "招待資格の確認期限が切れました。更新して再確認してください。",
+      "リンク先の出品情報の閲覧専用プレビューです。支払いや購入は開始されていません。",
+      "出品リンクが無効か、まだ利用できません。マーケットに戻ってください。"
     ],
     "fr": [
       "Marché",
@@ -1797,7 +1811,9 @@
       "Partager l’invitation",
       "Copier le lien d’invitation",
       "Aucune invitation partageable actuellement. Vérifiez votre identité, l’accès temporaire du bot et les campagnes actives sur le site.",
-      "La vérification de l’invitation a expiré. Actualisez pour la renouveler."
+      "La vérification de l’invitation a expiré. Actualisez pour la renouveler.",
+      "Aperçu en lecture seule de l’annonce liée. Aucun paiement ni achat n’a été lancé.",
+      "Ce lien d’annonce est expiré ou indisponible. Retournez sur la place de marché."
     ],
     "ar": [
       "السوق",
@@ -2021,7 +2037,9 @@
       "مشاركة الدعوة",
       "نسخ رابط الدعوة",
       "لا توجد دعوة متاحة للمشاركة حاليًا. تحقّق على الموقع من الهوية الموثّقة وإذن القراءة المؤقت للبوت والحملات النشطة.",
-      "انتهت صلاحية التحقق من الدعوة. حدّث الصفحة لإعادة التحقق."
+      "انتهت صلاحية التحقق من الدعوة. حدّث الصفحة لإعادة التحقق.",
+      "معاينة للعرض المرتبط للقراءة فقط. لم تبدأ أي عملية دفع أو شراء.",
+      "رابط العرض غير صالح أو غير مفعّل حاليًا. ارجع إلى السوق."
     ]
   }
 }

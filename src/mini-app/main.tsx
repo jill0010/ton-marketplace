@@ -6,6 +6,7 @@ import {walletRequest,walletIsVerified,shortWallet,type WalletStatus} from "./wa
 import {subscriptionRequest} from "./subscriptions"
 import {supportRequest} from "./support"
 import {experienceRequest,PublicShare} from "./experience"
+import LaunchPreview from "./launch-preview"
 import AccountPanel,{type AccountSelection,type AccountView} from "./account-view"
 
 type Row={id:string;name:string;status:string;category?:string;amount?:string;side?:string;updated?:string;ends?:string}
@@ -77,6 +78,8 @@ function MiniApp(){
  const [lang,setLang]=useState<Locale>("en")
  const [allowed,setAllowed]=useState<Page[]>([])
  const [data,setData]=useState<Data|null>(null)
+ const [launchDismissed,setLaunchDismissed]=useState(false)
+ const launchOpen=!launchDismissed&&page==="marketplace"&&!!app&&new URLSearchParams(init.current).get("start_param")?.startsWith("p_")===true
  const [detail,setDetail]=useState<Row|null>(null)
  const [detailReady,setDetailReady]=useState(false)
  const [accountReady,setAccountReady]=useState(false)
@@ -99,8 +102,8 @@ function MiniApp(){
  const expiry=useRef(0)
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
  useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr"},[lang])
- const selectCategory=(category:Category)=>{setAccountPanel(null);drawer.current?.close();const next=defaultCatalog(category);setCatalog(next);setCatalogDraft(next);setPage("marketplace");setOffset(0);setData(null);setDetail(null);setError("");history.replaceState(null,"",location.pathname+"?page=marketplace&category="+category);window.scrollTo({top:0,behavior:"auto"})}
- const selectPage=(next:Page)=>{setAccountPanel(null);drawer.current?.close();if(page===next&&offset===0&&!detail)return;if(page===next&&offset===0){setDetail(null);return}setDetail(null);setData(null);setError("");if(next!==page){setFilters(emptyFilters());setDraft(emptyFilters());setDiscovery(false)}setPage(next);setOffset(0);history.replaceState(null,"",location.pathname+"?page="+next);window.scrollTo({top:0,behavior:"auto"})}
+ const selectCategory=(category:Category)=>{setLaunchDismissed(true);setAccountPanel(null);drawer.current?.close();const next=defaultCatalog(category);setCatalog(next);setCatalogDraft(next);setPage("marketplace");setOffset(0);setData(null);setDetail(null);setError("");history.replaceState(null,"",location.pathname+"?page=marketplace&category="+category);window.scrollTo({top:0,behavior:"auto"})}
+ const selectPage=(next:Page)=>{setLaunchDismissed(true);setAccountPanel(null);drawer.current?.close();if(page===next&&offset===0&&!detail)return;if(page===next&&offset===0){setDetail(null);return}setDetail(null);setData(null);setError("");if(next!==page){setFilters(emptyFilters());setDraft(emptyFilters());setDiscovery(false)}setPage(next);setOffset(0);history.replaceState(null,"",location.pathname+"?page="+next);window.scrollTo({top:0,behavior:"auto"})}
  useEffect(()=>{
   if(boot||!app)return
   if(!key||location.origin!=="https://freegment.com"){setError("unavailable");return}
@@ -139,10 +142,10 @@ function MiniApp(){
  },[data])
  useEffect(()=>{
   const button=app?.BackButton;if(!button)return
-  const back=()=>{if(drawer.current?.open)drawer.current.close();else if(accountPanel)setAccountPanel(null);else setDetail(null)}
-  if(detail||menuOpen||accountPanel){button.show();button.onClick(back)}else button.hide()
+  const back=()=>{if(drawer.current?.open)drawer.current.close();else if(accountPanel)setAccountPanel(null);else if(launchOpen)setLaunchDismissed(true);else setDetail(null)}
+  if(detail||menuOpen||accountPanel||launchOpen){button.show();button.onClick(back)}else button.hide()
   return()=>{button.offClick(back);button.hide()}
- },[app,detail,menuOpen,accountPanel])
+ },[app,detail,menuOpen,accountPanel,launchOpen])
  const detailSource=detail&&detailReady?detailSourceFor(page,detail):null
  const selection=detailSource&&detail?page+":"+detailSource+":"+detail.id:""
  const currentDetail=detailResult?.selection===selection&&selection?detailResult:null
@@ -292,7 +295,7 @@ function MiniApp(){
    </div>
   </dialog>}
   <section aria-label={t(titleKey)} className="mini-body">
-   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount} onTransportChange={setWalletTransport} onLanguage={setLang} openTelegramLink={app?.openTelegramLink?(url=>app.openTelegramLink?.(url)):undefined}/>:<>
+   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount} onTransportChange={setWalletTransport} onLanguage={setLang} openTelegramLink={app?.openTelegramLink?(url=>app.openTelegramLink?.(url)):undefined}/>:launchOpen&&data&&verified?<LaunchPreview endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} lang={lang} onBack={()=>setLaunchDismissed(true)}/>:<>
    {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button>{detailSource&&<button className="mini-plain" disabled={detailBusy} onClick={()=>runDetail("read")}>{t("refresh")}</button>}</div>:<>
     <div className="mini-heading"><h1>{t(titleKey)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
     <p className="mini-hint">{t(browsing?"catalogHint":hints[page])}</p>

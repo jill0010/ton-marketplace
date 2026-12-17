@@ -31,7 +31,7 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(request.method!=="POST")return json({error:"method"},405);
  if(new URL(request.url).search||!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")??""))return json({error:"request"},400);
  let body;try{body=await boundedJson(request)}catch{return json({error:"request"},400)}
- if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog")||Object.hasOwn(body,"action")||Object.hasOwn(body,"account")||Object.hasOwn(body,"wallet")||Object.hasOwn(body,"assetManagement")||Object.hasOwn(body,"subscriptions")||Object.hasOwn(body,"support")||Object.hasOwn(body,"experience")||Object.hasOwn(body,"invite"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
+ if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog")||Object.hasOwn(body,"action")||Object.hasOwn(body,"account")||Object.hasOwn(body,"wallet")||Object.hasOwn(body,"assetManagement")||Object.hasOwn(body,"subscriptions")||Object.hasOwn(body,"support")||Object.hasOwn(body,"experience")||Object.hasOwn(body,"invite")||Object.hasOwn(body,"launch"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
  const filters=body.filters;
  const filtered=Object.hasOwn(body,"filters");
  if(filtered&&(!discoveryPages.has(body.page)||!filters||Array.isArray(filters)||typeof filters!=="object"||Object.keys(filters).length!==2||!Object.hasOwn(filters,"query")||!Object.hasOwn(filters,"category")||typeof filters.query!=="string"||Array.from(filters.query).length>100||filters.query!==filters.query.trim()||/[\u0000-\u001f\u007f-\u009f]/u.test(filters.query)||!categories.has(filters.category)))return json({error:"request"},400);
@@ -53,6 +53,8 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(experiencing&&(!experience||Array.isArray(experience)||typeof experience!=="object"||Object.keys(experience).length!==2||!["action","value"].every(k=>Object.hasOwn(experience,k))||!["language_read","language_set","share_check"].includes(experience.action)||(experience.action==="language_read"?experience.value!==null:experience.action==="language_set"?!languages.has(experience.value):body.page!=="marketplace"||typeof experience.value!=="string"||!uuid.test(experience.value))||body.offset!==0))return json({error:"request"},400);
  const inviting=Object.hasOwn(body,"invite");
  if(inviting&&(body.invite!=="read"||body.offset!==0))return json({error:"request"},400);
+ const launching=Object.hasOwn(body,"launch");
+ if(launching&&(body.launch!=="read"||body.page!=="marketplace"||body.offset!==0))return json({error:"request"},400);
  const identity=await verifyMiniApp(body.initData,customerBotId,env.V4_OPS_CUSTOMER_BOT_TOKEN,now());
  if(!identity)return json({error:"identity"},401);
  const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
@@ -72,6 +74,26 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
   return response;
  };
  try{
+  if(launching){
+   // Only the signed initData value can choose a launch target. The URL, request
+   // and unverified SDK fields cannot select a product, version or permission.
+   const parameter=identity.startParam;
+   const match=typeof parameter==="string"?/^p_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_v([1-9][0-9]{0,9})$/.exec(parameter):null;
+   if(!match)return json({launch:null,expiresAt:identity.expiresAt});
+   const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_launch",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_item:match[1],p_version:match[2],p_expires:identity.expiresAt}),signal:AbortSignal.timeout(10000)});
+   if(!response.ok)return json({error:"unavailable"},503);
+   const result=await response.json();
+   if(identity.expiresAt<=now()||result?.rejected===true)return json({error:"identity"},401);
+   if(result?.disabled===true||result?.denied===true)return json({error:"page_disabled"},403);
+   if(result?.limited===true)return json({error:"rate"},429);
+   if(result?.ready!==true||!Object.hasOwn(result,"launch"))return json({error:"unavailable"},503);
+   const x=result.launch;
+   if(x===null)return json({launch:null,expiresAt:identity.expiresAt});
+   if(!x||x.id!==match[1]||x.version!==match[2]||x.status!=="listed"||!["username","number","phone_number","gift"].includes(x.category)||typeof x.name!=="string"||x.name.length<1||x.name.length>256||typeof x.amount!=="string"||!/^\d{1,20}(?:\.\d{1,9})?$/.test(x.amount)||!/[1-9]/.test(x.amount)||typeof x.updated!=="string"||!Number.isFinite(Date.parse(x.updated)))return json({error:"unavailable"},503);
+   // Launch preview is a distinct read-only surface. Do not count it as a
+   // normal detail/share or infer that a customer has shared or purchased.
+   return json({launch:{id:x.id,version:x.version,name:x.name,category:x.category,status:x.status,amount:x.amount,updated:x.updated},expiresAt:identity.expiresAt});
+  }
   if(inviting){
    const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_invite",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_expires:identity.expiresAt}),signal:AbortSignal.timeout(10000)});
    if(!response.ok)return observedJson({error:"unavailable"},503);
