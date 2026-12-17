@@ -17,7 +17,7 @@ export async function finishCandidateOAuth(body:unknown,p:Ports):Promise<boolean
   const b=body as Record<string,unknown>;
   if(Object.keys(b).length!==2||typeof b.state!=="string"||!format.test(b.state)||typeof b.code!=="string"||!b.code||b.code.length>4096)return false;
   const scope=await p.scope();if(!scope)return false;
-  const claim=await p.rpc("v4_telegram_login_claim",{...scope,p_state:b.state});
+  const claim=await p.rpc("r5_oauth_claim",{...scope,p_state:b.state});
   if(claim.error||!Array.isArray(claim.data)||claim.data.length!==1)return false;
   const c=claim.data[0];
   if(!c||typeof c.verifier!=="string"||!format.test(c.verifier)||typeof c.nonce!=="string"||!format.test(c.nonce))return false;

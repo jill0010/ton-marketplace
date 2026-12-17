@@ -22,7 +22,7 @@ async function sql(q:string,service=true){
 const specs:Record<string,[string,string][]> = {
  r5_lookup_live_identity:[["p_actor","uuid"],["p_session","uuid"]],
  r5_oauth_start:[["p_actor","uuid"],["p_session","uuid"],["p_state","text"],["p_verifier","text"],["p_nonce","text"]],
- v4_telegram_login_claim:[["p_actor","uuid"],["p_session","uuid"],["p_state","text"]],
+ r5_oauth_claim:[["p_actor","uuid"],["p_session","uuid"],["p_state","text"]],
  r5_oauth_finish_profile:[["p_actor","uuid"],["p_session","uuid"],["p_state","text"],["p_id","text"],["p_subject","text"],["p_username","text"],["p_name","text"],["p_picture","text"]],
 };
 const bind:[string,string][]=[["p_actor","uuid"],["p_session","uuid"],["p_id","text"],["p_verified_at","timestamptz"]];
@@ -33,7 +33,7 @@ specs.v4_offchain_consume_test_wallet_challenge=[...attempt,["p_wallet","text"],
 const rpc:RouterPorts["rpc"]=async(name,args)=>{
  const spec=specs[name];if(!spec||Object.keys(args).length!==spec.length||spec.some(([k])=>!(k in args)))throw Error("Unexpected synthetic RPC");
  const fn="public."+name+"("+spec.map(([k,t])=>lit(args[k])+"::"+t).join(",")+")";
- const rows=["r5_lookup_live_identity","v4_telegram_login_claim"].includes(name);
+ const rows=["r5_lookup_live_identity","r5_oauth_claim"].includes(name);
  const query=rows?"select coalesce(json_agg(x),'[]'::json)::text from "+fn+" x":"select to_jsonb("+fn+")::text";
  return {data:JSON.parse(await sql(query)),error:null};
 };

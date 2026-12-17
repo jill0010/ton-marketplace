@@ -78,7 +78,7 @@ def scope():
     def new_oauth():
         st=uuid.uuid4().hex+"A"*11
         require(sql(f"select public.r5_oauth_start({pair},'{st}',repeat('B',43),repeat('C',43))"),"t","oauth start")
-        require(sql(f"select count(*) from public.v4_telegram_login_claim({pair},'{st}')"),"1","oauth claim")
+        require(sql(f"select count(*) from public.r5_oauth_claim({pair},'{st}')"),"1","oauth claim")
         return f"select public.r5_oauth_finish_profile({pair},'{st}','123','fixture',null,null,null)"
     require(sql(new_oauth()),"t","oauth initial finish")
     r=sql(f"select verified_at::text from public.r5_lookup_live_identity({pair})")
@@ -131,3 +131,11 @@ finish=new_oauth()
 race("assembled duplicate OAuth finish",finish,finish,"t","f")
 require(sql(f"select count(*) from public.r5_lookup_live_identity({pair})"),"1","single identity")
 print("PASS all seven full-assembly concurrency cases",flush=True)
+
+a,s=str(uuid.uuid4()),str(uuid.uuid4())
+pair=f"'{a}','{s}'"
+st=uuid.uuid4().hex+"D"*11
+sql(f"insert into auth.sessions(id,user_id) values('{s}','{a}')")
+require(sql(f"set role service_role; select public.r5_oauth_start({pair},'{st}',repeat('B',43),repeat('C',43))"),"t","claim expiry fixture")
+race("assembled native expiry before OAuth claim",f"update auth.sessions set not_after=clock_timestamp()-interval '1 second' where id='{s}' returning true",f"select count(*) from public.r5_oauth_claim({pair},'{st}')","t","0")
+require(sql(f"select count(*) from public.v4_telegram_login_challenges where session_id='{s}' and claimed_at is null"),"1","expired claim untouched")

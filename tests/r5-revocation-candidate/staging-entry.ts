@@ -15,7 +15,7 @@ type Ports=RouterPorts&{
 };
 const flags={payment_enabled:false,may_broadcast:false,ownership_transfer_enabled:false,fixture_only:true};
 const reply=(status:number,code:string,extra:Record<string,unknown>={})=>({status,body:{success:status===200,code,...extra,...flags}});
-const allowed=new Set(["r5_lookup_live_identity","r5_oauth_start","v4_telegram_login_claim","r5_oauth_finish_profile","r5_oauth_logout","r5_issue_test_wallet_attempt","v4_offchain_consume_test_wallet_challenge","r5_revoke_test_wallet_attempt","r5_close_wallet_session","r5_wallet_session_state"]);
+const allowed=new Set(["r5_lookup_live_identity","r5_oauth_start","r5_oauth_claim","r5_oauth_finish_profile","r5_oauth_logout","r5_issue_test_wallet_attempt","v4_offchain_consume_test_wallet_challenge","r5_revoke_test_wallet_attempt","r5_close_wallet_session","r5_wallet_session_state"]);
 export function createStagingEntry(p:Ports){
  const rpc:RouterPorts["rpc"]=async(name,args)=>allowed.has(name)?p.rpc(name,args):{data:false,error:true};
  const lookup=liveIdentityLookup(rpc);

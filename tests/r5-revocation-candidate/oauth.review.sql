@@ -2,9 +2,13 @@
 -- Existing state/PKCE/nonce and OIDC signature validation must run in server callback.
 -- This file does not implement token exchange, nonce validation or actual OAuth.
 create function v4_channel_admin_private.r5_auth_session_live(a uuid,s uuid)
-returns boolean language sql volatile security definer set search_path='' as $r5auth$
- select exists(select 1 from auth.sessions x where x.id=s and x.user_id=a and (x.not_after is null or x.not_after>clock_timestamp()))
-$r5auth$;
+returns boolean language plpgsql volatile security definer set search_path='' as $r5auth$
+begin
+ if a is null or s is null then return false;end if;
+ perform 1 from auth.sessions x where x.id=s and x.user_id=a for share;
+ if not found then return false;end if;
+ return exists(select 1 from auth.sessions x where x.id=s and x.user_id=a and (x.not_after is null or x.not_after>clock_timestamp()));
+end $r5auth$;
 revoke all on function v4_channel_admin_private.r5_auth_session_live(uuid,uuid) from public,anon,authenticated;
 grant execute on function v4_channel_admin_private.r5_auth_session_live(uuid,uuid) to service_role;
 
@@ -19,10 +23,13 @@ $r5lookup$;
 
 create function public.r5_oauth_start(p_actor uuid,p_session uuid,p_state text,p_verifier text,p_nonce text)
 returns boolean language plpgsql set search_path='' as $r5start$
+declare ok boolean;
 begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_actor::text||':'||p_session::text,0));
  if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session) then return false;end if;
- return public.v4_telegram_login_start(p_actor,p_session,p_state,p_verifier,p_nonce);
+ ok:=public.v4_telegram_login_start(p_actor,p_session,p_state,p_verifier,p_nonce);
+ if ok and not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session) then raise exception 'Session expired' using errcode='42501';end if;
+ return ok;
 end $r5start$;
 create function public.r5_oauth_finish_profile(p_actor uuid,p_session uuid,p_state text,p_id text,p_subject text,p_username text,p_name text,p_picture text)
 returns boolean language plpgsql set search_path='' as $r5finish$
@@ -34,6 +41,7 @@ begin
  select * into i from public.v4_telegram_identities t where t.actor=p_actor and t.session_id=p_session and t.telegram_id=p_id;
  if not found or not public.r5_register_verified_wallet_session(i.actor,i.session_id,i.telegram_id,i.verified_at) then
  raise exception 'R5 identity guard registration failed';end if;
+ if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session) then raise exception 'Session expired' using errcode='42501';end if;
  return true;
 end $r5finish$;
 -- Logout is compare-and-delete by exact identity revision, including OAuth challenge cleanup.

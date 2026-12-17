@@ -136,3 +136,16 @@ test("R5 OAuth identity chronology uses exact SQL comparison and non-backdated a
  assert.ok(a.includes("f.dispatches()===1&&f.completed()===1"));
  assert.ok(a.includes("assembled signed pre-identity evidence"));
 });
+
+test("R5 assembled OAuth requires narrow claim and denies legacy direct writes; notes lock exact parent",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const lock=read("tests/r5-revocation-candidate/oauth-locked.review.sql"),stop=read("tests/r5-revocation-candidate/quarantine.review.sql");
+ assert.ok(lock.includes("public.r5_oauth_claim")&&lock.includes("revoke all on public.v4_telegram_login_challenges,public.v4_telegram_identities"));
+ assert.ok(lock.includes("revoke insert,update,delete,truncate on v4_channel_admin_private.r5_session_guard"));
+ assert.ok(!read("tests/r5-revocation-candidate/oauth-callback.ts").includes("v4_telegram_login_claim")&&!read("tests/r5-revocation-candidate/staging-entry.ts").includes("v4_telegram_login_claim"));
+ assert.ok(stop.includes("public.r5_oauth_claim(uuid,uuid,text)")&&stop.includes("r5_asset_order_review.admit_nft_order"));
+ for(const p of ["supabase/operations/v4-offchain-admin.sql","supabase/operations/v4-offchain-admin-unified-root.sql"]){
+  const s=read(p).split("function v4_channel_admin_private.add_note(")[1].split("end $$;")[0];
+  assert.ok(s.includes("where id=p_order for update;")&&s.includes("Administrator changed"));
+ }
+});

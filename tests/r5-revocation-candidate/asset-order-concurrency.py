@@ -79,7 +79,7 @@ def setup(kind="channel",asset=None):
     state=uuid.uuid4().hex+"A"*11
     pair=f"'{a}','{s}'"
     require(sql(f"set role service_role; select public.r5_oauth_start({pair},'{state}',repeat('B',43),repeat('C',43))"),"t","native asset OAuth start")
-    require(sql(f"set role service_role; select count(*) from public.v4_telegram_login_claim({pair},'{state}')"),"1","native asset OAuth claim")
+    require(sql(f"set role service_role; select count(*) from public.r5_oauth_claim({pair},'{state}')"),"1","native asset OAuth claim")
     require(sql(f"set role service_role; select public.r5_oauth_finish_profile({pair},'{state}','12345','fixture',null,null,null)"),"t","native asset OAuth finish")
     rev=sql(f"select (extract(epoch from verified_at)*1000000)::bigint::text from public.v4_telegram_identities where session_id='{s}'")
     if not rev.isdecimal():raise AssertionError("missing actual OAuth revision")

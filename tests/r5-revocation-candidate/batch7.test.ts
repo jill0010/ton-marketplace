@@ -31,7 +31,7 @@ Deno.test("OAuth callback wrapper consumes once and rechecks verified scope",asy
  const p={scope:async()=>({p_actor:a,p_session:s}),allowedIds:new Set(["123"]),exchangeAndVerify:async()=>({id:"123",sub:"fixture",nonce}),
  rpc:async(n:string,args:Record<string,unknown>)=>{
   ok(args.p_actor===a&&args.p_session===s,"scope");
-  if(n==="v4_telegram_login_claim"){if(claimed)return {data:[],error:null};claimed=true;return {data:[{verifier,nonce}],error:null}}
+  if(n==="r5_oauth_claim"){if(claimed)return {data:[],error:null};claimed=true;return {data:[{verifier,nonce}],error:null}}
   ok(n==="r5_oauth_finish_profile"&&args.p_id==="123","finish");finished++;return {data:true,error:null};
  }};
  ok(await finishCandidateOAuth({state,code:"fixture"},p),"valid callback");

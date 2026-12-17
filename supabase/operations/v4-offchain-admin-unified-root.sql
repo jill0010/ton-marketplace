@@ -31,6 +31,9 @@ returns boolean language plpgsql security definer set search_path='' as $$
 declare a uuid:=v4_channel_admin_private.require_operator_step(); existing v4_channel_admin_private.notes%rowtype;
 begin
  if p_order is null or p_request is null or p_reason is null or length(btrim(p_reason)) not between 5 and 1000 then raise exception 'Invalid audit note'; end if;
+ perform 1 from public.v4_offchain_orders where id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
+ if v4_channel_admin_private.require_operator_step() is distinct from a then raise exception 'Administrator changed' using errcode='42501';end if;
  insert into v4_channel_admin_private.notes(request_id,order_id,actor,reason) values(p_request,p_order,a,btrim(p_reason)) on conflict(request_id) do nothing;
  select * into strict existing from v4_channel_admin_private.notes where request_id=p_request;
  if existing.order_id is distinct from p_order or existing.actor is distinct from a or existing.reason is distinct from btrim(p_reason) then raise exception 'Request conflict';end if;

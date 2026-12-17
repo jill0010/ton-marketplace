@@ -15,6 +15,7 @@ begin
  'r5_test_wallet_attempt_valid(uuid,uuid,text,timestamptz,text)',
  'r5_wallet_session_state(uuid,uuid,text,timestamptz)',
  'r5_oauth_start(uuid,uuid,text,text,text)',
+ 'r5_oauth_claim(uuid,uuid,text)',
  'r5_oauth_finish_profile(uuid,uuid,text,text,text,text,text,text)',
  'r5_oauth_logout(uuid,uuid,text,timestamptz)',
  'r5_lookup_live_identity(uuid,uuid)'
@@ -24,5 +25,10 @@ begin
   end loop;
  end loop;
  if has_table_privilege('service_role','v4_channel_admin_private.r5_session_guard','INSERT,UPDATE') then raise exception 'guard write grant remains';end if;
- raise notice 'PASS exact proof, challenge and guard evidence preserved; eleven quarantined RPCs denied for all three roles';
+ foreach sig in array array['admit_telegram(uuid,uuid,uuid,text,bigint,bigint,text,text,text,text,text)','admit_nft_order(uuid,uuid,uuid,uuid,uuid,integer,text,text,text,text,numeric,text)'] loop
+  foreach role_name in array array['anon','authenticated','service_role'] loop
+   if has_function_privilege(role_name,'r5_asset_order_review.'||sig,'EXECUTE') then raise exception 'order admission after quarantine';end if;
+  end loop;
+ end loop;
+ raise notice 'PASS exact proof, challenge and guard evidence preserved; twelve quarantined public RPCs and two order admission RPCs denied for all three roles';
 end $r5audit$;

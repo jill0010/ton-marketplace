@@ -36,7 +36,7 @@ async function oauth(actor:string,session:string){
  const pair=args([actor,session],["uuid","uuid"]),state=id().replaceAll("-","")+"A".repeat(11);
  const binding=pair+","+lit(state);
  assert(await sql("select public.r5_oauth_start("+binding+",repeat('B',43),repeat('C',43))")==="t");
- assert(await sql("select count(*) from public.v4_telegram_login_claim("+binding+")")==="1");
+ assert(await sql("select count(*) from public.r5_oauth_claim("+binding+")")==="1");
  assert(await sql("select public.r5_oauth_finish_profile("+binding+",'12345','synthetic-subject',null,null,null)")==="t");
  const revision=await sql("select (extract(epoch from verified_at)*1000000)::bigint::text from public.r5_lookup_live_identity("+pair+")");
  assert(/^[1-9][0-9]{0,18}$/.test(revision));return revision;

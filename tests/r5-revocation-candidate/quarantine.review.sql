@@ -19,6 +19,12 @@ do $r5stop$
 begin
  if to_regprocedure('public.r5_oauth_start(uuid,uuid,text,text,text)') is not null then
   revoke execute on function public.r5_oauth_start(uuid,uuid,text,text,text),public.r5_oauth_finish_profile(uuid,uuid,text,text,text,text,text,text),public.r5_oauth_logout(uuid,uuid,text,timestamptz),public.r5_lookup_live_identity(uuid,uuid) from service_role;
+  if to_regprocedure('public.r5_oauth_claim(uuid,uuid,text)') is not null then
+   revoke execute on function public.r5_oauth_claim(uuid,uuid,text) from service_role;
+  end if;
+ end if;
+ if to_regprocedure('r5_asset_order_review.admit_telegram(uuid,uuid,uuid,text,bigint,bigint,text,text,text,text,text)') is not null then
+  revoke execute on function r5_asset_order_review.admit_telegram(uuid,uuid,uuid,text,bigint,bigint,text,text,text,text,text),r5_asset_order_review.admit_nft_order(uuid,uuid,uuid,uuid,uuid,integer,text,text,text,text,numeric,text) from service_role;
  end if;
 end $r5stop$;
 commit;
