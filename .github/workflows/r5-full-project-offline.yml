@@ -24,13 +24,13 @@ jobs:
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Cache reviewed offline test dependencies
-        run: deno cache --config supabase/functions/deno.json scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
+        run: deno cache --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
       - name: Full TypeScript and Vite production build without network
         run: bash tests/r5-revocation-candidate/run-offline.sh npm run build
       - name: Lint and frontend safety regressions
         run: |
           bash tests/r5-revocation-candidate/run-offline.sh npm run lint
-          bash tests/r5-revocation-candidate/run-offline.sh deno test --cached-only --config supabase/functions/deno.json scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
+          bash tests/r5-revocation-candidate/run-offline.sh deno test --cached-only --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
   contracts:
     runs-on: ubuntu-latest
     timeout-minutes: 30
