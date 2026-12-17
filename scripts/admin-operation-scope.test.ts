@@ -1,3 +1,4 @@
+import {runWorkspaceRpc,workspaceRpcKind} from "../src/lib/admin-workspace-rpc.ts";
 import {runAdminEmailLogin,localRecoveryToken,createAdminRecoveryGrant,runAdminRecoveryWrite} from "../src/lib/admin-email-recovery.ts";
 import {v4AdminReadOnlyAction} from "../supabase/functions/_shared/v4-admin-chain-policy.ts";
 import {adminNativeScope} from "../src/lib/admin-native-scope.ts";
@@ -227,4 +228,35 @@ Deno.test("recovery write uses exact bound bearer and rejects replacement or exp
  await runAdminRecoveryWrite({actor,expected,read:async()=>current,live:()=>true,now:()=>at,update:async token=>{assert(token===fresh.access_token,"wrong bearer");writes++}});
  for(const [next,now] of [[session(other),at],[fresh,at+60000]] as const){current=next;await rejected(()=>runAdminRecoveryWrite({actor,expected,read:async()=>current,live:()=>true,now:()=>now,update:async()=>{writes++}}))}
  assert(writes===1,"stale recovery write dispatched");
+});
+
+Deno.test("recovery callback deadline cannot reopen an expired or explicitly sealed grant",()=>{
+ const candidate=emailCandidate();let now=at;
+ const g=createAdminRecoveryGrant(actor,candidate.access_token,()=>now);
+ now=at+15000;g.observe("PASSWORD_RECOVERY",candidate);assert(!g.current(),"late recovery event accepted");
+ now=at;g.observe("PASSWORD_RECOVERY",candidate);assert(!g.current(),"clock rollback reopened sealed recovery");
+ const h=createAdminRecoveryGrant(actor,candidate.access_token,()=>at);h.invalidate();h.observe("PASSWORD_RECOVERY",candidate);assert(!h.current(),"route exit reopened recovery");
+});
+Deno.test("workspace RPC denies unknown names and keeps snapshot reads separate from writes",()=>{
+ assert(workspaceRpcKind("v4_ops_snapshot")==="read"&&workspaceRpcKind("v4_ops_set_member")==="write","classification wrong");
+ for(const name of ["v4_ops_snapshot ","v4_ops_unknown","v4_ops_set_member/../x",""]){let denied=false;try{workspaceRpcKind(name)}catch{denied=true}assert(denied,"unknown RPC accepted")}
+});
+Deno.test("workspace RPC binds exact bearer and freezes object arguments before await",async()=>{
+ const expected=scope(session())!,fresh=session(sid,"aal1",at/1000+120),args={p_id:"synthetic-order",p_revision:1};let dispatches=0,locks=0;
+ const exclusive=async<T,>(live:()=>boolean,run:()=>Promise<T>)=>{assert(live(),"invalid operation");locks++;args.p_revision=2;return run()};
+ await runWorkspaceRpc({expected,read:async()=>fresh,live:()=>true,now:()=>at},"v4_ops_task_action",args,async(name,body,token)=>{dispatches++;assert(name==="v4_ops_task_action"&&JSON.parse(body).p_revision===1&&token===fresh.access_token,"wrong intent or bearer")},exclusive);
+ assert(dispatches===1&&locks===1,"mutation not serialized exactly once");
+});
+Deno.test("workspace RPC rejects replacement, AAL change and revoked component before dispatch",async()=>{
+ const expected=scope(session())!;let writes=0;
+ const exclusive=async<T,>(live:()=>boolean,run:()=>Promise<T>)=>{assert(live(),"invalid operation");return run()};
+ for(const current of [session(other),session(sid,"aal2"),null])await rejected(()=>runWorkspaceRpc({expected,read:async()=>current,live:()=>true,now:()=>at},"v4_ops_set_member",{},async()=>{writes++},exclusive));
+ await rejected(()=>runWorkspaceRpc({expected,read:async()=>session(),live:()=>false,now:()=>at},"v4_ops_task_note",{},async()=>{writes++},exclusive));
+ assert(writes===0,"stale write dispatched");
+});
+Deno.test("workspace RPC rejects delayed results and never retries a write",async()=>{
+ const expected=scope(session())!;let live=true,writes=0;
+ const exclusive=async<T,>(_live:()=>boolean,run:()=>Promise<T>)=>run();
+ await rejected(()=>runWorkspaceRpc({expected,read:async()=>session(),live:()=>live,now:()=>at},"v4_ops_task_note",{},async()=>{writes++;live=false;return true},exclusive));
+ assert(writes===1,"write retried");
 });

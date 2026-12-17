@@ -21,9 +21,10 @@ export function AdminResetPasswordPage() {
   const lifetime=useRef({active:false,epoch:0,busy:false,expected:null as AdminNativeScope|null});
   useEffect(()=>{
     const s=lifetime.current;s.active=true;++s.epoch;
-    const invalidate=()=>{++s.epoch;s.expected=null;setHasSession(false);setChecking(false);setPassword("");setConfirmPassword("");setError("恢复授权已失效，请使用新的恢复链接。")};
+    const invalidate=()=>{adminRecoveryGrant.invalidate();++s.epoch;s.expected=null;setHasSession(false);setChecking(false);setPassword("");setConfirmPassword("");setError("恢复授权已失效，请使用新的恢复链接。")};
+    let closed=false;
     const sync=(session:unknown)=>{
-      if(!s.active)return;
+      if(closed||!s.active)return;
       const grant=adminRecoveryGrant.current(),actual=adminNativeScope(session,Date.now());
       if(grant&&sameAdminAuthority(grant,actual)){
        if(!s.expected){s.expected=grant;setHasSession(true);setChecking(false)}
@@ -32,9 +33,12 @@ export function AdminResetPasswordPage() {
     let off=()=>{};
     try{off=subscribeAdminInvalidation(()=>{adminRecoveryGrant.invalidate();invalidate()})}catch{adminRecoveryGrant.invalidate();invalidate()}
     const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>sync(session));
-    const timer=window.setTimeout(()=>{if(s.active&&!s.expected)invalidate()},15000);
-    void read().then(sync).catch(()=>{if(s.active)invalidate()});
-    return()=>{s.active=false;++s.epoch;s.expected=null;off();window.clearTimeout(timer);subscription.unsubscribe()};
+    const timer=window.setTimeout(()=>{if(!closed&&s.active&&!s.expected)invalidate()},15000);
+    const leave=()=>{if(!closed&&s.active)invalidate()};
+    window.addEventListener("pagehide",leave);
+    const clock=window.setInterval(()=>{if(!closed&&s.active&&s.expected&&!adminRecoveryGrant.current())invalidate()},1000);
+    void read().then(sync).catch(()=>{if(!closed&&s.active)invalidate()});
+    return()=>{closed=true;adminRecoveryGrant.invalidate();s.active=false;++s.epoch;s.expected=null;off();window.clearTimeout(timer);window.clearInterval(clock);window.removeEventListener("pagehide",leave);subscription.unsubscribe()};
   },[])
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {

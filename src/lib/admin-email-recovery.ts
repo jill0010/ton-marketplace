@@ -33,10 +33,14 @@ export function localRecoveryToken(path:string,hash:string):string|null{
 // method. Only the matching local callback plus SDK PASSWORD_RECOVERY event
 // opens it; an existing root login or remote event alone cannot open it.
 export function createAdminRecoveryGrant(actor:string,callbackToken:string|null,now:()=>number){
- let pending=callbackToken,grant:AdminNativeScope|null=null;
- const invalidate=()=>{pending=null;grant=null};
+ const started=now(),deadline=started+15000;
+ let pending=callbackToken,grant:AdminNativeScope|null=null,sealed=false;
+ const invalidate=()=>{sealed=true;pending=null;grant=null};
+ const timely=()=>{const t=now();return Number.isSafeInteger(t)&&t>=started&&t<deadline};
  return {
   observe(event:string,session:unknown){
+   if(sealed)return;
+   if(!grant&&!timely()){invalidate();return}
    const scope=adminNativeScope(session,now());
    if(event==="SIGNED_OUT"){invalidate();return}
    if(grant){
@@ -46,9 +50,9 @@ export function createAdminRecoveryGrant(actor:string,callbackToken:string|null,
    if(event!=="PASSWORD_RECOVERY"||!pending)return;
    const match=(session as {access_token?:unknown}|null)?.access_token===pending;
    pending=null;
-   if(match&&scope?.actor===actor)grant=scope;
+   if(match&&scope?.actor===actor)grant=scope;else invalidate();
   },
-  current(){if(grant&&grant.expiresAt<=now())invalidate();return grant},
+  current(){if(!sealed&&(!grant&&!timely()||grant&&grant.expiresAt<=now()))invalidate();return grant},
   invalidate
  };
 }

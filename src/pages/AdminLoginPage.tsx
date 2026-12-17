@@ -21,10 +21,10 @@ export function AdminLoginPage() {
   const lifetime=useRef({active:false,epoch:0,busy:false,wallet:false})
   useLayoutEffect(()=>{
     const s=lifetime.current;s.active=true;++s.epoch;
-    let off=()=>{};
+    let off=()=>{},noticeTimer:number|undefined;
     try{off=subscribeAdminInvalidation(()=>{++s.epoch;setPassword("");setError("其他页面授权已变化，请重新登录。")})}
-    catch{s.active=false;setError("安全会话协调不可用。")}
-    return()=>{s.active=false;++s.epoch;off()}
+    catch{s.active=false;noticeTimer=window.setTimeout(()=>setError("安全会话协调不可用。"),0)}
+    return()=>{s.active=false;++s.epoch;off();if(noticeTimer!==undefined)window.clearTimeout(noticeTimer)}
   },[])
   function begin(){
     const s=lifetime.current;if(!s.active||s.busy||s.wallet)return null;
