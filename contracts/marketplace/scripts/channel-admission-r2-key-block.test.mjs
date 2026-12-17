@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {beginCell,Dictionary} from "@ton/core";
+import {computeMasterchainValidatorHash,selectMasterchainValidators,reviewKeyBlockForwardLink,reviewKeyBlockCheckpointRoute} from "./channel-admission-r2-key-block.mjs";
+const hash=b=>createHash("sha256").update(b).digest("hex"),u=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n>>>0);return b};
+const keys=Array.from({length:4},()=>generateKeyPairSync("ed25519")),rows=keys.map((k,i)=>({publicKey:k.publicKey.export({format:"der",type:"spki"}).subarray(-32).toString("hex"),weight:String(i+1),adnlAddress:i%2?"a".repeat(64):"0".repeat(64)}));
+const z=beginCell().endCell(),now=1700000000,cc=77,seq=58834989;
+const valCodec={serialize(v,b){b.storeUint(v.adnlAddress==="0".repeat(64)?0x53:0x73,8).storeUint(0x8e81278a,32).storeBuffer(Buffer.from(v.publicKey,"hex")).storeUint(BigInt(v.weight),64);if(v.adnlAddress!=="0".repeat(64))b.storeBuffer(Buffer.from(v.adnlAddress,"hex"))},parse(){throw Error("fixture write only")}};
+function vset(list,{legacy=false,totalWeight=10n,main=3,until=now+100}={}){
+ const d=Dictionary.empty(Dictionary.Keys.Uint(16),valCodec);list.forEach((v,i)=>d.set(i,v));
+ const b=beginCell().storeUint(legacy?0x11:0x12,8).storeUint(now-100,32).storeUint(until,32).storeUint(list.length,16).storeUint(main,16);
+ return (legacy?b.storeDictDirect(d):b.storeUint(totalWeight,64).storeDict(d)).endCell();
+}
+function config({list=rows,temporary=false,shuffle=false,legacy=false,badWeight=false,until=now+100}={}){
+ const d=Dictionary.empty(Dictionary.Keys.Uint(32),Dictionary.Values.Cell());
+ d.set(28,beginCell().storeUint(0xc2,8).storeUint(0,7).storeBit(shuffle).storeUint(200,32).storeUint(100,32).storeUint(100,32).storeUint(4,32).endCell());
+ d.set(34,vset(temporary?[...list].reverse():list,{legacy,totalWeight:badWeight?11n:10n,until}));
+ if(temporary)d.set(35,vset(list,{legacy,totalWeight:10n,until}));
+ return beginCell().storeDictDirect(d).endCell();
+}
+function block(n,key,configRoot,{ccSeq=cc,vhash=0,time=now,prev=seq,network=-3}={}){
+ const info=beginCell().storeUint(0x9bc7a987,32).storeUint(0,32).storeUint(0,6).storeBit(key).storeBit(false).storeUint(0,8).storeUint(n,32).storeUint(0,32).storeUint(0,2).storeUint(0,6).storeInt(-1,32).storeUint(0,64).storeUint(time,32).storeUint(1,64).storeUint(2,64).storeUint(vhash,32).storeUint(ccSeq,32).storeUint(n-1,32).storeUint(key?seq-1:prev,32).storeRef(z).endCell();
+ const extra=beginCell().storeUint(0x4a33f6fd,32).storeRef(z).storeRef(z).storeRef(z).storeBuffer(Buffer.alloc(64)).storeBit(Boolean(configRoot));
+ if(configRoot){const m=beginCell().storeUint(0xcca5,16).storeBit(true).storeBit(false).storeBit(false).storeCoins(0).storeBit(false).storeCoins(0).storeBit(false).storeRef(z).storeBuffer(Buffer.alloc(32,7)).storeRef(configRoot).endCell();extra.storeRef(m)}
+ const root=beginCell().storeUint(0x11ef55aa,32).storeInt(network,32).storeRef(info).storeRef(z).storeRef(z).storeRef(extra.endCell()).endCell();
+ const proof=beginCell().storeUint(3,8).storeBuffer(root.hash(0)).storeUint(root.depth(0),16).storeRef(root).endCell({exotic:true}).toBoc();
+ return {id:"(-1,8000000000000000,"+n+"):"+root.hash().toString("hex").toUpperCase()+":"+hash(root.toBoc()).toUpperCase(),root,proof};
+}
+function fixture(opts={}){
+ const from=block(seq,true,config(opts),{time:now-10}),selected=selectMasterchainValidators(rows,3,cc,opts.shuffle??false),vhash=computeMasterchainValidatorHash(cc,selected),to=block(seq+1,false,null,{vhash,...opts.dest});
+ const msg=Buffer.concat([u(0xc50b6e70),to.root.hash(),Buffer.from(hash(to.root.toBoc()),"hex")]);
+ const signatures=selected.map(v=>{const i=rows.findIndex(x=>x.publicKey===v.publicKey);return {nodeId:hash(Buffer.concat([u(0x4813b4c6),Buffer.from(v.publicKey,"hex")])),signature:sign(null,msg,keys[i].privateKey).toString("hex")}});
+ return {kind:"forward",from:from.id,to:to.id,sourceProof:from.proof,destProof:to.proof,toKeyBlock:false,set:{kind:"ordinary",validatorSetHash:vhash,catchainSeqno:cc,signatures}};
+}
+const deny=r=>{for(const k of ["checkpointToMasterchainVerified","validatorSetDerivedFromChain","fullCatchainTransitionVerified","offlineReplayVerified","nativeReplayVerified","paymentConfirmed","maySign","mayBroadcast"])assert.equal(r[k],false,k)};
+test("key-block config path derives ordinary validator list, temporary parameter priority and weighted signatures",()=>{
+ for(const opts of [{},{legacy:true},{temporary:true},{shuffle:true}]){
+  const r=reviewKeyBlockForwardLink({link:fixture(opts)});assert.equal(r.classification,"key_block_config_component_review_only",JSON.stringify(r));assert.equal(r.validatorCount,3);assert.equal(r.validatorParam,opts.temporary?35:34);assert.equal(r.signedWeight,"6");assert.equal(r.validatorSelectionMatched,true);deny(r);
+ }
+});
+test("malicious validator replacement, wrong set hash and catchain or expired set fail closed",()=>{
+ const good=fixture(),bad=fixture({list:[...rows].reverse()}),tampered={...good,sourceProof:bad.sourceProof};
+ const cases=[tampered,bad,fixture({badWeight:true}),fixture({until:now}),fixture({dest:{ccSeq:cc+1}}),fixture({dest:{prev:seq-1}}),fixture({dest:{network:-239}}),{...good,set:{...good.set,validatorSetHash:(good.set.validatorSetHash+1)>>>0}},{...good,set:{...good.set,signatures:good.set.signatures.slice(0,1)}},{...good,set:{...good.set,kind:"simplex"}}];
+ for(const link of cases){const r=reviewKeyBlockForwardLink({link});assert.equal(r.classification,"quarantined",JSON.stringify(r));deny(r)}
+ deny(reviewKeyBlockCheckpointRoute({target:good.to,responses:[]}));
+});
+test("validator hash is sensitive to order, ADNL, weight and Catchain; shuffle deterministic",()=>{
+ const a=computeMasterchainValidatorHash(cc,rows);
+ for(const b of [computeMasterchainValidatorHash(cc+1,rows),computeMasterchainValidatorHash(cc,[...rows].reverse()),computeMasterchainValidatorHash(cc,[{...rows[0],weight:"2"},...rows.slice(1)]),computeMasterchainValidatorHash(cc,[{...rows[0],adnlAddress:"1".repeat(64)},...rows.slice(1)])])assert.notEqual(a,b);
+ assert.deepEqual(selectMasterchainValidators(rows,3,cc,true),selectMasterchainValidators(rows,3,cc,true));
+ assert.equal(new Set(selectMasterchainValidators(rows,4,cc,true).map(x=>x.publicKey)).size,4);
+});
