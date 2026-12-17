@@ -1,5 +1,7 @@
 import { createClient } from "@supabase/supabase-js"
 import { strictBrowserAuthOptions } from "./browser-auth-lock"
+import {createAdminRecoveryGrant,localRecoveryToken} from "./admin-email-recovery"
+import {subscribeAdminInvalidation} from "./admin-auth-coordination.mjs"
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabasePublishableKey =
@@ -8,6 +10,11 @@ const supabasePublishableKey =
 if (!supabaseUrl || !supabasePublishableKey) {
   throw new Error("Supabase configuration is missing")
 }
+
+export const ROOT_ADMIN_UID="0744f173-3f36-438f-b265-9cb3be95ad78"
+// Capture the local callback before the SDK consumes the URL fragment.
+const recoveryPage=typeof window!=="undefined"&&window.location.pathname==="/admin/reset-password";
+export const adminRecoveryGrant=createAdminRecoveryGrant(ROOT_ADMIN_UID,recoveryPage?localRecoveryToken(window.location.pathname,window.location.hash):null,Date.now);
 
 // 管理员及商城原有业务客户端
 // 不指定 storageKey，恢复 Supabase 原来的默认存储位置
@@ -26,6 +33,26 @@ export const supabase = createClient(
     },
   }
 )
+
+if(recoveryPage){
+ try{
+  subscribeAdminInvalidation(()=>adminRecoveryGrant.invalidate());
+  supabase.auth.onAuthStateChange((event,session)=>{adminRecoveryGrant.observe(event,session)});
+ }catch{adminRecoveryGrant.invalidate()}
+}
+
+// A rejected email candidate must never overwrite or sign out the formal
+// session. No shared storage, no refresh scheduler, no URL callback.
+export async function authenticateAdminEmail(email:string,password:string){
+ const isolated=createClient(supabaseUrl,supabasePublishableKey,{auth:{
+  storageKey:"freegment-admin-email-candidate-"+crypto.randomUUID(),persistSession:false,autoRefreshToken:false,detectSessionInUrl:false
+ }});
+ try{
+  const r=await isolated.auth.signInWithPassword({email,password});
+  if(r.error||!r.data.session)throw Error("登录失败，请检查邮箱和密码。");
+  return r.data.session;
+ }finally{await isolated.auth.dispose()}
+}
 
 // 买家专用匿名认证客户端
 export const anonymousSupabase = createClient(

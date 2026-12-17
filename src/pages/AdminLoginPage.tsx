@@ -1,9 +1,12 @@
-import { useState } from "react"
+import { useLayoutEffect,useRef,useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { supabase } from "../lib/supabase"
+import { supabase,authenticateAdminEmail,ROOT_ADMIN_UID } from "../lib/supabase"
+import {exclusiveAdminAuth,subscribeAdminInvalidation} from "../lib/admin-auth-coordination.mjs"
+import {runAdminEmailLogin} from "../lib/admin-email-recovery"
+import {withAdminReadDeadline} from "../lib/admin-session-recovery"
 import { AdminWalletLogin } from "../components/AdminWalletLogin"
 
-const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78"
+async function read(){const r=await withAdminReadDeadline(()=>supabase.auth.getSession(),8000);if(r.error)throw r.error;return r.data.session}
 
 export function AdminLoginPage() {
   const navigate = useNavigate()
@@ -15,59 +18,49 @@ export function AdminLoginPage() {
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
 
+  const lifetime=useRef({active:false,epoch:0,busy:false,wallet:false})
+  useLayoutEffect(()=>{
+    const s=lifetime.current;s.active=true;++s.epoch;
+    let off=()=>{};
+    try{off=subscribeAdminInvalidation(()=>{++s.epoch;setPassword("");setError("其他页面授权已变化，请重新登录。")})}
+    catch{s.active=false;setError("安全会话协调不可用。")}
+    return()=>{s.active=false;++s.epoch;off()}
+  },[])
+  function begin(){
+    const s=lifetime.current;if(!s.active||s.busy||s.wallet)return null;
+    s.busy=true;const epoch=++s.epoch;
+    return {live:()=>s.active&&epoch===s.epoch&&!s.wallet,finish:()=>{s.busy=false;return s.active}};
+  }
+
   async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError("")
-    setNotice("")
-    setLoading(true)
-
-    try {
-      const { data, error: loginError } =
-        await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        })
-
-      if (loginError) {
-        throw new Error("登录失败，请检查邮箱和密码。")
-      }
-
-      if (data.user?.id !== ADMIN_UID) {
-        await supabase.auth.signOut()
-        throw new Error("当前账号没有管理员权限。")
-      }
-
-      navigate("/admin/tasks?recovery=1", { replace: true })
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "登录失败，请稍后重试。",
-      )
-    } finally {
-      setLoading(false)
-    }
+    const op=begin();if(!op)return;
+    const credentials={email:email.trim(),password};
+    setError("");setNotice("");setLoading(true);setPassword("");
+    try{
+      await exclusiveAdminAuth(op.live,()=>runAdminEmailLogin({
+       actor:ROOT_ADMIN_UID,read,live:op.live,now:Date.now,
+       authenticate:()=>authenticateAdminEmail(credentials.email,credentials.password),
+       establish:async tokens=>{const r=await supabase.auth.setSession(tokens);if(r.error)throw r.error;return r.data.session}
+      }));
+      if(op.live())navigate("/admin/tasks?recovery=1",{replace:true});
+    }catch{if(op.live())setError("登录未确认。请核对管理员身份及当前会话后重新登录。")}
+    finally{if(op.finish())setLoading(false)}
   }
 
   async function handlePasswordReset() {
-    setError("")
-    setNotice("")
-    if (!email.trim()) {
-      setError("请先输入管理员邮箱，再点击忘记密码。")
-      return
-    }
-
-    setResetLoading(true)
-    try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        email.trim(),
-        { redirectTo: `${window.location.origin}/admin/reset-password` },
-      )
-      if (resetError) throw resetError
-      setNotice("密码重置邮件已发送。请打开最新邮件中的链接，在本页面设置新密码。")
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "发送失败，请稍后重试。")
-    } finally {
-      setResetLoading(false)
-    }
+    const address=email.trim();if(!address){setError("请先输入管理员邮箱。");return}
+    const op=begin();if(!op)return;
+    setError("");setNotice("");setResetLoading(true);
+    try{
+      await exclusiveAdminAuth(op.live,async()=>{
+        if(!op.live())throw Error("Recovery request invalidated");
+        const r=await supabase.auth.resetPasswordForEmail(address,{redirectTo:window.location.origin+"/admin/reset-password"});
+        if(r.error)throw r.error;
+      });
+      if(op.live())setNotice("如邮箱符合恢复条件，请使用最新邮件中的链接。");
+    }catch{if(op.live())setError("密码恢复请求未确认。")}
+    finally{if(op.finish())setResetLoading(false)}
   }
 
   return (
@@ -85,7 +78,7 @@ export function AdminLoginPage() {
           已激活账户直接连接钱包。新员工先填写根管理员提供的一次性邀请，再扫码签名。
         </p>
 
-        <div className="mt-6"><AdminWalletLogin onSuccess={()=>navigate("/admin/tasks",{replace:true})}/></div>
+        <div className="mt-6">{!loading&&!resetLoading&&<AdminWalletLogin onBegin={()=>{lifetime.current.wallet=true;++lifetime.current.epoch}} onFinish={()=>{lifetime.current.wallet=false}} onSuccess={()=>{if(lifetime.current.active&&!lifetime.current.busy)navigate("/admin/tasks",{replace:true})}}/>}</div>
         <details className="mt-6 border-t border-white/10 pt-4"><summary className="cursor-pointer text-sm text-zinc-400">邮箱登录 / 紧急恢复</summary>
         <form onSubmit={handleLogin} className="mt-6 space-y-5">
           <div>
@@ -133,7 +126,7 @@ export function AdminLoginPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading||resetLoading}
             className="w-full rounded-full bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? "正在登录…" : "登录管理后台"}
@@ -143,7 +136,7 @@ export function AdminLoginPage() {
         <button
           type="button"
           onClick={() => void handlePasswordReset()}
-          disabled={resetLoading}
+          disabled={loading||resetLoading}
           className="mt-4 w-full text-center text-sm text-zinc-400 underline decoration-zinc-600 underline-offset-4 hover:text-white disabled:opacity-50"
         >
           {resetLoading ? "正在发送…" : "忘记密码？发送重置邮件"}

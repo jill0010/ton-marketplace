@@ -1,3 +1,4 @@
+import {runAdminEmailLogin,localRecoveryToken,createAdminRecoveryGrant,runAdminRecoveryWrite} from "../src/lib/admin-email-recovery.ts";
 import {v4AdminReadOnlyAction} from "../supabase/functions/_shared/v4-admin-chain-policy.ts";
 import {adminNativeScope} from "../src/lib/admin-native-scope.ts";
 import {createStrictAuthLock,sdkAuthLockOptions,SDK_AUTH_LOCK_ACQUIRE_TIMEOUT_MS,type AuthLockRequest} from "../src/lib/strict-auth-lock.ts";
@@ -182,4 +183,48 @@ Deno.test("strict SDK options explicitly supply pinned default and preserve inva
 Deno.test("V4 chain administration accepts only exact read actions during NO_GO",()=>{
  for(const action of ["v4-admin-chain-state","v4-admin-custody"])assert(v4AdminReadOnlyAction(action),"read denied");
  for(const action of ["v4-admin-chain-prepare","v4-admin-custody-prepare","v4-admin-rate-prepare","v4-admin-chain-state ","V4-admin-custody","",null,{},["v4-admin-custody"]])assert(!v4AdminReadOnlyAction(action),"non-read action accepted");
+});
+
+const emailCandidate=(id=sid,who=actor)=>({...session(id,"aal1",at/1000+60,who),refresh_token:"synthetic-refresh"});
+Deno.test("isolated email authentication denies wrong actor without replacing or signing out formal session",async()=>{
+ let installs=0;
+ await rejected(()=>runAdminEmailLogin({actor,read:async()=>session(),live:()=>true,now:()=>at,authenticate:async()=>emailCandidate(other,other),establish:async()=>{installs++;return session(other)}}));
+ assert(installs===0,"wrong actor reached formal storage");
+});
+Deno.test("email candidate cannot replace a changed origin or revoked component",async()=>{
+ for(const mode of ["replacement","revoked"]){
+  let current:unknown=session(),live=true,installs=0;
+  await rejected(()=>runAdminEmailLogin({actor,read:async()=>current,live:()=>live,now:()=>at,authenticate:async()=>{if(mode==="replacement")current=session(other);else live=false;return emailCandidate(other)},establish:async()=>{installs++;return session(other)}}));
+  assert(installs===0,"stale login established");
+ }
+});
+Deno.test("email login requires same exact established session and accepts a fresh valid candidate",async()=>{
+ let current:unknown=null,installs=0;
+ const candidate=emailCandidate();
+ const result=await runAdminEmailLogin({actor,read:async()=>current,live:()=>true,now:()=>at,authenticate:async()=>candidate,establish:async t=>{assert(t.access_token===candidate.access_token,"wrong candidate token");installs++;current=candidate;return current}});
+ assert(result.key===scope(candidate)?.key&&installs===1,"valid candidate failed");
+ await rejected(()=>runAdminEmailLogin({actor,read:async()=>current,live:()=>true,now:()=>at,authenticate:async()=>emailCandidate(other),establish:async()=>current}));
+});
+Deno.test("recovery grant requires exact local callback and PASSWORD_RECOVERY event",()=>{
+ const candidate=emailCandidate(),hash="#type=recovery&access_token="+candidate.access_token+"&refresh_token=synthetic";
+ assert(localRecoveryToken("/admin/reset-password",hash)===candidate.access_token,"local callback denied");
+ for(const h of ["#type=signup&access_token=x&refresh_token=y","#type=recovery&access_token=x&access_token=z&refresh_token=y","#type=recovery&access_token=x"])assert(localRecoveryToken("/admin/reset-password",h)===null,"invalid callback accepted");
+ assert(localRecoveryToken("/admin/login",hash)===null,"wrong route accepted");
+ const grant=createAdminRecoveryGrant(actor,candidate.access_token,()=>at);
+ grant.observe("SIGNED_IN",candidate);grant.observe("INITIAL_SESSION",candidate);assert(!grant.current(),"ordinary session opened recovery");
+ grant.observe("PASSWORD_RECOVERY",candidate);assert(grant.current()?.key===scope(candidate)?.key,"recovery not bound");
+ grant.observe("TOKEN_REFRESHED",emailCandidate(other));assert(!grant.current(),"replacement retained recovery");
+ grant.observe("PASSWORD_RECOVERY",candidate);assert(!grant.current(),"consumed callback reopened");
+});
+Deno.test("recovery rejects remote or wrong callback, signout and expiration",()=>{
+ const candidate=emailCandidate();
+ for(const token of [null,"wrong-token"]){const g=createAdminRecoveryGrant(actor,token,()=>at);g.observe("PASSWORD_RECOVERY",candidate);assert(!g.current(),"unbound recovery")}
+ let now=at;const g=createAdminRecoveryGrant(actor,candidate.access_token,()=>now);g.observe("PASSWORD_RECOVERY",candidate);now=at+60000;assert(!g.current(),"expired recovery retained");
+ const h=createAdminRecoveryGrant(actor,candidate.access_token,()=>at);h.observe("PASSWORD_RECOVERY",candidate);h.observe("SIGNED_OUT",null);assert(!h.current(),"signout retained grant");
+});
+Deno.test("recovery write uses exact bound bearer and rejects replacement or expired grant before write",async()=>{
+ const expected=scope(session())!,fresh=session(sid,"aal1",at/1000+120);let current:unknown=fresh,writes=0;
+ await runAdminRecoveryWrite({actor,expected,read:async()=>current,live:()=>true,now:()=>at,update:async token=>{assert(token===fresh.access_token,"wrong bearer");writes++}});
+ for(const [next,now] of [[session(other),at],[fresh,at+60000]] as const){current=next;await rejected(()=>runAdminRecoveryWrite({actor,expected,read:async()=>current,live:()=>true,now:()=>now,update:async()=>{writes++}}))}
+ assert(writes===1,"stale recovery write dispatched");
 });

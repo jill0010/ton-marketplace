@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react"
+import { useEffect,useRef,useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { supabase } from "../lib/supabase"
+import { supabase,adminRecoveryGrant,ROOT_ADMIN_UID } from "../lib/supabase"
+import {adminNativeScope,type AdminNativeScope} from "../lib/admin-native-scope"
+import {sameAdminAuthority} from "../lib/admin-operation-scope"
+import {runAdminRecoveryWrite} from "../lib/admin-email-recovery"
+import {exclusiveAdminAuth,subscribeAdminInvalidation} from "../lib/admin-auth-coordination.mjs"
+import {withAdminReadDeadline} from "../lib/admin-session-recovery"
 
-const ADMIN_UID = "0744f173-3f36-438f-b265-9cb3be95ad78"
+async function read(){const r=await withAdminReadDeadline(()=>supabase.auth.getSession(),8000);if(r.error)throw r.error;return r.data.session}
 
 export function AdminResetPasswordPage() {
   const navigate = useNavigate()
@@ -11,78 +16,54 @@ export function AdminResetPasswordPage() {
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState("")
   const [error, setError] = useState("")
 
-  useEffect(() => {
-    let active = true
-    let settled = false
-
-    const finishCheck = (session: Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"] | null, failure?: string) => {
-      if (!active || settled) return
-      settled = true
-      if (failure) setError(failure)
-      setHasSession(session?.user.id === ADMIN_UID)
-      setChecking(false)
-      window.clearTimeout(timeoutId)
-    }
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      finishCheck(session)
-    })
-
-    const timeoutId = window.setTimeout(() => {
-      finishCheck(
-        null,
-        "验证重置链接超时。链接可能已失效，或浏览器未能完成验证。请返回登录页重新发送一封密码重置邮件，再使用最新邮件中的链接。",
-      )
-    }, 15000)
-
-    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
-      finishCheck(
-        data.session,
-        sessionError ? "无法验证重置链接，请返回登录页重新发送密码重置邮件。" : undefined,
-      )
-    }).catch(() => {
-      finishCheck(null, "验证重置链接时发生错误。请返回登录页重新发送密码重置邮件。")
-    })
-
-    return () => {
-      active = false
-      window.clearTimeout(timeoutId)
-      listener.subscription.unsubscribe()
-    }
-  }, [])
+  const lifetime=useRef({active:false,epoch:0,busy:false,expected:null as AdminNativeScope|null});
+  useEffect(()=>{
+    const s=lifetime.current;s.active=true;++s.epoch;
+    const invalidate=()=>{++s.epoch;s.expected=null;setHasSession(false);setChecking(false);setPassword("");setConfirmPassword("");setError("恢复授权已失效，请使用新的恢复链接。")};
+    const sync=(session:unknown)=>{
+      if(!s.active)return;
+      const grant=adminRecoveryGrant.current(),actual=adminNativeScope(session,Date.now());
+      if(grant&&sameAdminAuthority(grant,actual)){
+       if(!s.expected){s.expected=grant;setHasSession(true);setChecking(false)}
+      }else if(s.expected)invalidate();
+    };
+    let off=()=>{};
+    try{off=subscribeAdminInvalidation(()=>{adminRecoveryGrant.invalidate();invalidate()})}catch{adminRecoveryGrant.invalidate();invalidate()}
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>sync(session));
+    const timer=window.setTimeout(()=>{if(s.active&&!s.expected)invalidate()},15000);
+    void read().then(sync).catch(()=>{if(s.active)invalidate()});
+    return()=>{s.active=false;++s.epoch;s.expected=null;off();window.clearTimeout(timer);subscription.unsubscribe()};
+  },[])
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError("")
-    setMessage("")
-
-    if (password.length < 8) {
-      setError("密码至少需要 8 个字符。")
-      return
-    }
-    if (password !== confirmPassword) {
-      setError("两次输入的密码不一致。")
-      return
-    }
-
-    setSaving(true)
-    try {
-      const { data, error: updateError } = await supabase.auth.updateUser({ password })
-      if (updateError) throw updateError
-      if (data.user?.id !== ADMIN_UID) {
-        await supabase.auth.signOut()
-        throw new Error("当前重置链接不属于管理员账号。")
+    event.preventDefault();
+    const s=lifetime.current,expected=s.expected;
+    if(!s.active||s.busy||!expected||adminRecoveryGrant.current()!==expected)return;
+    setError("");
+    if(password.length<8||password!==confirmPassword){setError("密码至少8个字符，且两次输入必须一致。");return}
+    const value=password,epoch=++s.epoch;
+    const live=()=>s.active&&epoch===s.epoch&&s.expected===expected&&adminRecoveryGrant.current()===expected;
+    s.busy=true;setSaving(true);setPassword("");setConfirmPassword("");
+    try{
+      await exclusiveAdminAuth(live,()=>runAdminRecoveryWrite({
+       actor:ROOT_ADMIN_UID,expected,read,live,now:Date.now,
+       update:async token=>{
+        // Exact authenticated Auth user endpoint, not SDK selection of a
+        // later shared session. Server validates the bearer and password.
+        const r=await fetch(import.meta.env.VITE_SUPABASE_URL+"/auth/v1/user",{method:"PUT",redirect:"error",headers:{apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify({password:value}),signal:AbortSignal.timeout(10000)});
+        const user=await r.json();
+        if(!r.ok||user?.id!==ROOT_ADMIN_UID)throw Error("密码更新未确认。");
+        return true;
+       }
+      }));
+      if(live()){
+       adminRecoveryGrant.invalidate();s.expected=null;setHasSession(false);
+       navigate("/admin/login",{replace:true});
       }
-      setMessage("管理员密码已更新，正在进入后台…")
-      window.setTimeout(() => navigate("/admin/products", { replace: true }), 700)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "密码更新失败，请重新发送重置邮件。")
-    } finally {
-      setSaving(false)
-    }
+    }catch{if(s.active){adminRecoveryGrant.invalidate();s.expected=null;setHasSession(false);setError("密码更新未确认。请勿重复提交，返回登录页核对或重新申请恢复。")}}
+    finally{s.busy=false;if(s.active)setSaving(false)}
   }
 
   return (
@@ -110,7 +91,6 @@ export function AdminResetPasswordPage() {
               <input id="confirm-admin-password" type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="w-full rounded-xl border border-white/15 bg-black/20 px-4 py-3 text-white outline-none focus:border-white/40" placeholder="再次输入新密码" />
             </div>
             {error && <p role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-300">{error}</p>}
-            {message && <p role="status" className="rounded-xl border border-emerald-400/20 bg-emerald-400/5 p-3 text-sm text-emerald-300">{message}</p>}
             <button type="submit" disabled={saving} className="w-full rounded-full bg-white px-5 py-3 text-sm font-semibold text-black transition hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-50">{saving ? "正在保存…" : "保存新密码"}</button>
           </form>
         )}
