@@ -393,3 +393,21 @@ test("Ads requires independent consent and projects only the bounded authorized 
  assert.equal((await read({disabled:true})).status,503);
  assert.equal((await read({limited:true})).status,429);
 });
+
+test("linked asset RPC uses signed subject/session only and projects bounded owned data",async()=>{
+ const raw=body(),request={...raw,assetManagement:"read"};
+ const fixture={ready:true,state:"ready",proofExpiresAt:now+60,importAllowed:true,moreAssets:false,moreAccounts:false,accounts:[{key:1,current:true,username:"own",name:"Own",telegram_id:"hidden"},{key:2,current:false,username:"second",name:null}],assets:[{key:2,name:"@own_channel",category:"channel",status:"draft",priceNano:null,payout_wallet:"hidden"}],secret:"hidden"};
+ const r=await handleMiniApp(req(request),approved,async(url,options)=>{
+  assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_assets"));
+  assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_session:createHash("sha256").update(raw.initData).digest("hex"),p_expires:now+900});
+  return Response.json(fixture);
+ },()=>now);
+ assert.equal(r.status,200);const data=await r.json();assert.equal(data.state,"ready");assert.equal(data.importAllowed,true);assert.equal(data.assets[0].key,2);assert.ok(!JSON.stringify(data).includes("hidden"));
+ for(const bad of [{...request,page:"store"},{...request,offset:20},{...request,assetManagement:{wallet:"0:forged"}},{...request,telegram_id:"forged"},{...request,initData:"forged"}]){
+  const res=await handleMiniApp(req(bad),approved,noNetwork,()=>now);assert.ok([400,401].includes(res.status));
+ }
+ for(const [v,expected] of [[{ready:true,state:"verify",assets:fixture.assets},200],[{ready:true,state:"link"},200],[{disabled:true},503],[{denied:true},403],[{...fixture,proofExpiresAt:now},503],[{...fixture,assets:[{...fixture.assets[0],key:49}]},503],[{...fixture,accounts:[fixture.accounts[1]]},503]]){
+  const res=await handleMiniApp(req(request),approved,()=>Response.json(v),()=>now);assert.equal(res.status,expected);
+  if(expected===200)assert.equal((await res.json()).assets,undefined);
+ }
+});

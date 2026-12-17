@@ -161,7 +161,15 @@
     "manageProofHint": 151,
     "walletProofWaiting": 152,
     "walletProofChecking": 153,
-    "walletProofCancel": 154
+    "walletProofCancel": 154,
+    "linkedAccounts": 155,
+    "readLinkedAssets": 156,
+    "linkedVerify": 157,
+    "linkedWebsite": 158,
+    "importInBot": 159,
+    "importBotHint": 160,
+    "linkedLimited": 161,
+    "currentAccount": 162
   },
   "dictionary": {
     "en": [
@@ -319,7 +327,15 @@
       "Wallet verification is optional for this handoff. The website independently checks identity and listing eligibility.",
       "Waiting for wallet confirmation. Return here after confirming; you can cancel and retry.",
       "Checking wallet identity…",
-      "Cancel verification"
+      "Cancel verification",
+      "Linked Telegram accounts",
+      "Read linked assets",
+      "Verify this wallet first.",
+      "Link this Telegram account to the same verified wallet on the website first.",
+      "Import channels or groups in Bot",
+      "The Bot checks the current Telegram account and saves drafts only. Website verification is required.",
+      "Showing a limited snapshot (up to 50 accounts and 200 assets).",
+      "Current account"
     ],
     "zh": [
       "商城",
@@ -476,7 +492,15 @@
       "此处可选钱包验证；前往官网后仍需独立核验身份及上架资格。",
       "正在等待钱包确认。确认后返回这里，也可取消重试。",
       "正在处理钱包身份验证…",
-      "取消验证"
+      "取消验证",
+      "已关联 Telegram 账号",
+      "读取已关联资产",
+      "请先验证当前钱包身份。",
+      "请先在官网将此 Telegram 账号关联到同一已验证钱包。",
+      "在 Bot 中导入频道或群组",
+      "Bot 仅核验当前 Telegram 账号并保存草稿，仍需官网验证。",
+      "仅展示有限快照（最多 50 个账号、200 项资产）。",
+      "当前账号"
     ],
     "zh-TW": [
       "商城",
@@ -633,7 +657,15 @@
       "此處可選擇錢包驗證；官網仍會獨立驗證身分及上架資格。",
       "正在等待錢包確認。確認後返回這裡，也可取消重試。",
       "正在處理錢包身分驗證…",
-      "取消驗證"
+      "取消驗證",
+      "已關聯 Telegram 帳號",
+      "讀取已關聯資產",
+      "請先驗證目前錢包身分。",
+      "請先在官網將此 Telegram 帳號關聯至同一已驗證錢包。",
+      "在 Bot 中匯入頻道或群組",
+      "Bot 僅驗證目前 Telegram 帳號並儲存草稿，仍需官網驗證。",
+      "僅顯示有限快照（最多 50 個帳號、200 項資產）。",
+      "目前帳號"
     ],
     "ru": [
       "Маркетплейс",
@@ -790,7 +822,15 @@
       "Подтверждение кошелька необязательно для перехода. Сайт отдельно проверит личность и право размещения.",
       "Ожидание подтверждения в кошельке. Вернитесь после подтверждения; можно отменить и повторить.",
       "Проверяем личность владельца кошелька…",
-      "Отменить проверку"
+      "Отменить проверку",
+      "Связанные аккаунты Telegram",
+      "Показать связанные активы",
+      "Сначала подтвердите кошелёк.",
+      "Сначала свяжите этот аккаунт Telegram с тем же проверенным кошельком на сайте.",
+      "Импорт каналов или групп в боте",
+      "Бот проверяет текущий аккаунт Telegram и сохраняет только черновики. Требуется проверка на сайте.",
+      "Ограниченный снимок: до 50 аккаунтов и 200 активов.",
+      "Текущий аккаунт"
     ],
     "es": [
       "Mercado",
@@ -947,7 +987,15 @@
       "La verificación de cartera es opcional para continuar. El sitio comprueba la identidad y los requisitos de publicación por separado.",
       "Esperando confirmación en la cartera. Vuelve tras confirmar; puedes cancelar y reintentar.",
       "Verificando la identidad de la cartera…",
-      "Cancelar verificación"
+      "Cancelar verificación",
+      "Cuentas de Telegram vinculadas",
+      "Ver activos vinculados",
+      "Verifica primero la cartera actual.",
+      "Vincula primero esta cuenta de Telegram con la misma cartera verificada en el sitio web.",
+      "Importar canales o grupos en el bot",
+      "El bot comprueba la cuenta de Telegram actual y solo guarda borradores. Se requiere verificación en el sitio web.",
+      "Vista limitada: hasta 50 cuentas y 200 activos.",
+      "Cuenta actual"
     ],
     "ja": [
       "マーケット",
@@ -1104,7 +1152,15 @@
       "移動のためのウォレット確認は任意です。公式サイトで本人確認と出品資格を個別に確認します。",
       "ウォレットでの確認を待っています。確認後に戻るか、キャンセルして再試行できます。",
       "ウォレットの本人確認を処理しています…",
-      "確認をキャンセル"
+      "確認をキャンセル",
+      "連携済み Telegram アカウント",
+      "連携済み資産を表示",
+      "先に現在のウォレットを認証してください。",
+      "公式サイトでこの Telegram アカウントを同じ認証済みウォレットに連携してください。",
+      "Bot でチャンネル・グループを取り込む",
+      "Bot は現在の Telegram アカウントのみを確認し、下書きを保存します。公式サイトでの認証も必要です。",
+      "最大50アカウント・200資産の限定表示です。",
+      "現在のアカウント"
     ],
     "fr": [
       "Marché",
@@ -1261,7 +1317,15 @@
       "La vérification du portefeuille est facultative pour continuer. Le site vérifie séparément l’identité et les conditions de mise en vente.",
       "En attente de confirmation dans le portefeuille. Revenez après confirmation ; vous pouvez annuler et réessayer.",
       "Vérification de l’identité du portefeuille…",
-      "Annuler la vérification"
+      "Annuler la vérification",
+      "Comptes Telegram liés",
+      "Afficher les actifs liés",
+      "Vérifiez d’abord le portefeuille actuel.",
+      "Associez d’abord ce compte Telegram au même portefeuille vérifié sur le site.",
+      "Importer des canaux ou groupes dans le bot",
+      "Le bot vérifie le compte Telegram actuel et enregistre uniquement des brouillons. La vérification sur le site est requise.",
+      "Aperçu limité à 50 comptes et 200 actifs.",
+      "Compte actuel"
     ],
     "ar": [
       "السوق",
@@ -1418,7 +1482,15 @@
       "التحقق من المحفظة اختياري للانتقال. يتحقق الموقع بشكل مستقل من الهوية وأهلية الإدراج.",
       "بانتظار التأكيد في المحفظة. عد بعد التأكيد؛ يمكنك الإلغاء وإعادة المحاولة.",
       "جارٍ التحقق من هوية المحفظة…",
-      "إلغاء التحقق"
+      "إلغاء التحقق",
+      "حسابات Telegram المرتبطة",
+      "عرض الأصول المرتبطة",
+      "تحقق أولاً من المحفظة الحالية.",
+      "اربط حساب Telegram هذا أولاً بالمحفظة الموثقة نفسها على الموقع.",
+      "استيراد القنوات أو المجموعات عبر البوت",
+      "يتحقق البوت من حساب Telegram الحالي ويحفظ مسودات فقط. يلزم التحقق على الموقع.",
+      "عرض محدود حتى 50 حساباً و200 أصل.",
+      "الحساب الحالي"
     ]
   }
 }

@@ -191,3 +191,11 @@
 - 复核 20909465ffdcb9f931b9d71e14bc7dbf1d16350a：三个 GitHub Actions 工作流、8/8 Jobs 全部成功；96dba2ed6f79eaf25a9e8f60df673ae83fa28275 为上述正式域名资源及 CI 证据文档归档，不包含执行代码变化。
 - 本次生产 Supabase 只读脱敏复核：模式 root、wallet_identity_enabled=true，关联表一行、已过期 challenge 一行，当前有效 challenge、有效/持久钱包证明、有效/持久广告读取授权均为 0。该快照符合当前无有效钱包或广告授权的状态，不能独立还原此前已经撤销的验证历史；六项实机通过依据为上述根管理员本人报告。未修改生产数据库或执行任何资金操作。
 - 结束第二批，随后沿 SMART-ACCESS-20261216 §§5–6 既有原生资产导入及多账户归属衔接待办继续。保持根管理员试点、网站独立权限及既有 Bot 确权；P3.7、R4、R5 并行成果不覆盖，真实付款、成交、交付与自动退款继续关闭，本次验收不得当作 R5 真实设备/交易证明。
+
+
+### 第三批：Mini App 已关联账户资产与 Bot 原生导入衔接候选（2026-12-17）
+- 按既有 SMART-ACCESS-20261216 §§5–6 原生资产导入、多 Telegram 账户归属管理待办推进，不新增 V4 阶段，不重复第二批钱包修复。我的资产→管理资产→读取已关联资产：仅根试点、有效签名 Telegram launch、同一 launch 的未过期主网 TON Proof、已有官网 durable account binding 指向同一钱包时读取。只投影账号昵称/用户名、短期账号序号、归属、资产名称、类别、状态和价格；排除其他钱包或不匹配的 payout wallet，不返回 Telegram ID、chat ID、完整地址或凭证。不创建、更换、删除永久关联；不涉及上架、定价、交付、付款。
+- 最多50个关联账号、200个资产，超限明确标记；当前账号优先，前端可按账号筛选，30秒以内内存快照（proof 或 launch 先到期则提前失效），离开页面/Telegram 前后台切换时清除，不自动重读或持久化。八语言新增文案。现有资产登记和官网管理入口保持原状。
+- 导入优先复用现有 Bot /start import_assets 与官方 requestChat（现有客户端支持时）；Mini App 仅在独立原生导入数据库政策及原官网已验证会话 gate 均允许时显示固定 Bot 入口，Bot 仍须验证本人、当前会话、Bot 环境开关及实际 Telegram 所有权后仅保存草稿。此批没有新增 Mini App 内嵌 chooser、没有自动跨账号写入或绕过官网验证；原生 chooser 的客户端能力与生产 Bot gate 仍须实机检查。
+- 新增独立默认 false 的 asset_management_enabled，要求原 root 模式、wallet_identity_enabled 和 assets 页 allowlist；通过服务角色专用 RPC，复用共享配额，无资产/资金业务写入。Supabase 增量 SQL 为 supabase/operations/v4-admin-center-customer-mini-app-assets.sql，需待 CI 完成后单独安装、确认 native policy/底层表及现有 Bot 配置，仍默认关闭，随后仅根试点启用及实机验收。关闭此开关即停止新增能力，既有第二批不受影响。
+- 本地 PGlite 隔离 PostgreSQL 执行原 release/wallet SQL、新 assets SQL 与回滚 fixture，通过默认关闭、根权限、会话/钱包绑定隔离、跨账户/不同 payout 排除、数据上限、原 Bot 双 gate、页面门禁和过期。新视图 TypeScript 7.0.2 strict 检查通过；25项 Edge/八语言回归通过。四项未改动钱包图标/资源静态检查仅因本地临时源目录未同步全部资源而未重跑，上一版 CI 已通过；原 Contracts CI 仍会运行全量测试。未部署、未开启新生产策略；P3.7/R4/R5 与资金交易关闭策略不变。

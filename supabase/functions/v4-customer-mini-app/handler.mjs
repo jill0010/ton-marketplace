@@ -1,3 +1,4 @@
+import {assetManagement} from "./assets.mjs";
 import {validWalletRequest,walletAction} from "./wallet.mjs";
 import {customerBotId,miniAppOrigin,miniAppPages,verifyMiniApp} from "./verify.mjs";
 const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Vary":"Origin","Access-Control-Allow-Origin":miniAppOrigin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"content-type, apikey","Access-Control-Max-Age":"300"};
@@ -26,7 +27,7 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(request.method!=="POST")return json({error:"method"},405);
  if(new URL(request.url).search||!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")??""))return json({error:"request"},400);
  let body;try{body=await boundedJson(request)}catch{return json({error:"request"},400)}
- if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog")||Object.hasOwn(body,"action")||Object.hasOwn(body,"account")||Object.hasOwn(body,"wallet"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
+ if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog")||Object.hasOwn(body,"action")||Object.hasOwn(body,"account")||Object.hasOwn(body,"wallet")||Object.hasOwn(body,"assetManagement"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
  const filters=body.filters;
  const filtered=Object.hasOwn(body,"filters");
  if(filtered&&(!discoveryPages.has(body.page)||!filters||Array.isArray(filters)||typeof filters!=="object"||Object.keys(filters).length!==2||!Object.hasOwn(filters,"query")||!Object.hasOwn(filters,"category")||typeof filters.query!=="string"||Array.from(filters.query).length>100||filters.query!==filters.query.trim()||/[\u0000-\u001f\u007f-\u009f]/u.test(filters.query)||!categories.has(filters.category)))return json({error:"request"},400);
@@ -38,11 +39,20 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(accounting&&(!account||Array.isArray(account)||typeof account!=="object"||Object.keys(account).length!==2||!Object.hasOwn(account,"view")||!Object.hasOwn(account,"item")||!["summary","earnings","asset"].includes(account.view)||body.offset!==0||(account.view==="asset"?(!["assets","store"].includes(body.page)||typeof account.item!=="string"||!chatId.test(account.item)):account.item!==null)))return json({error:"request"},400);
  const walleting=Object.hasOwn(body,"wallet");
  if(walleting&&(body.offset!==0||!validWalletRequest(body.wallet)))return json({error:"request"},400);
+ const managing=Object.hasOwn(body,"assetManagement");
+ if(managing&&(body.page!=="assets"||body.offset!==0||body.assetManagement!=="read"))return json({error:"request"},400);
  const identity=await verifyMiniApp(body.initData,customerBotId,env.V4_OPS_CUSTOMER_BOT_TOKEN,now());
  if(!identity)return json({error:"identity"},401);
  const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key)return json({error:"unavailable"},503);
  try{
+  if(managing){
+   const rpc=async args=>{
+    const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_assets",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw Error("Unavailable");return response.json();
+   };
+   const result=await assetManagement(body,identity,{rpc,now});return json(result.body,result.status);
+  }
   if(walleting){
    const rpc=async args=>{
     const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_wallet",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
