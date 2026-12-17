@@ -7,7 +7,7 @@ import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt } 
 import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
-import { matchV4ListingReceipt } from "../_shared/marketplace-v4-listing-receipt.ts";
+import { matchV4ListingReceipt,parseV4ItemIndex } from "../_shared/marketplace-v4-listing-receipt.ts";
 import { getV4MainnetBinding, v4MainnetReleaseReady, type V4MainnetBinding } from "../_shared/marketplace-v4-release.ts";
 
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
@@ -435,8 +435,9 @@ async function selectedNftReady(body:Record<string,unknown>,network:"mainnet"|"t
   if(typeof body.item_address!=="string"||typeof body.wallet_address!=="string"||typeof body.collection_address!=="string")return false;
   const nft=Address.parse(body.item_address),wallet=Address.parse(body.wallet_address),collection=Address.parse(body.collection_address);
   if(nft.workChain!==0||wallet.workChain!==0||collection.workChain!==0)return false;
-  if(body.item_index!==undefined&&(typeof body.item_index!=="string"||!/^\d{1,78}$/.test(body.item_index)||BigInt(body.item_index)>=(1n<<256n)))return false;
-  const matches=(index:bigint,owner:Address,col:Address)=>index>=0n&&index<(1n<<256n)&&owner.equals(wallet)&&col.equals(collection)&&(body.item_index===undefined||index===BigInt(body.item_index as string));
+  const requestedIndex=body.item_index===undefined?undefined:parseV4ItemIndex(body.item_index);
+  if(requestedIndex===null)return false;
+  const matches=(index:bigint,owner:Address,col:Address)=>index>=0n&&index<(1n<<256n)&&owner.equals(wallet)&&col.equals(collection)&&(requestedIndex===undefined||index===requestedIndex);
   const {url,apiKey:key}=getterRpc(network);
   try {
    if(!key)throw Error("Missing RPC configuration");
@@ -644,12 +645,12 @@ Deno.serve(async (request: Request) => {
           typeof body.wallet_address !== "string" ||
           typeof body.item_address !== "string" ||
           typeof body.collection_address !== "string" ||
-          typeof body.item_index !== "string" || !/^\d{1,78}$/.test(body.item_index) ||
+          parseV4ItemIndex(body.item_index)===null ||
           typeof body.price !== "string" || !/^\d+(\.\d{1,9})?$/.test(body.price)) {
         return jsonResponse({success:false,error:"Invalid V4 Testnet listing identity"},400);
       }
       const seller=Address.parse(body.wallet_address),nft=Address.parse(body.item_address),collection=Address.parse(body.collection_address);
-      const index=BigInt(body.item_index),price=toNano(body.price);
+      const index=parseV4ItemIndex(body.item_index)!,price=toNano(body.price);
       const kinds:Record<string,number>={username:1,phone_number:2,gift:3};
       const kind=typeof body.kind==="string"&&Object.hasOwn(kinds,body.kind)?kinds[body.kind]:0;
       if([seller,nft,collection].some(a=>a.workChain!==0)||!kind||index>=(1n<<256n)||price<=0n||price>toNano("1000000000")||
@@ -729,7 +730,7 @@ Deno.serve(async (request: Request) => {
       const config=listingConfiguration(body);
       if(typeof body.product_id!=="string"||!/^\d{1,20}$/.test(body.product_id)||
          typeof body.query_id!=="string"||!/^\d{1,20}$/.test(body.query_id)||
-         typeof body.item_address!=="string"||typeof body.item_index!=="string"||
+         typeof body.item_address!=="string"||parseV4ItemIndex(body.item_index)===null||
          typeof body.wallet_address!=="string"||typeof body.collection_address!=="string") {
         return jsonResponse({success:false,error:"Invalid recovery identity"},400);
       }
@@ -794,7 +795,7 @@ Deno.serve(async (request: Request) => {
         typeof body.wallet_address === "string" &&
         typeof body.item_address === "string" &&
         typeof body.collection_address === "string" &&
-        typeof body.item_index === "string" &&
+        parseV4ItemIndex(body.item_index)!==null &&
         typeof body.kind === "string";
 
       let matches = hasExpectedFields && record.escrowId === escrowId && record.queryId === queryId;
@@ -805,7 +806,7 @@ Deno.serve(async (request: Request) => {
           record.seller === Address.parse(body.wallet_address).toRawString() &&
           record.nftItem === Address.parse(body.item_address).toRawString() &&
           record.collection === Address.parse(body.collection_address).toRawString() &&
-          record.itemIndex === BigInt(body.item_index) &&
+          record.itemIndex === parseV4ItemIndex(body.item_index) &&
           record.kind === kindMap[body.kind];
       }
 

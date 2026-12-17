@@ -1,6 +1,6 @@
 import { Address, Cell, toNano } from "@ton/core";
 import { buildSingleApprovalV4TransferPayload, MARKETPLACE_V4_NFT_TRANSFER_MESSAGE_VALUE } from "../../../src/lib/marketplaceV2.ts";
-import { matchV4ListingReceipt } from "./marketplace-v4-listing-receipt.ts";
+import { matchV4ListingReceipt,parseV4ItemIndex } from "./marketplace-v4-listing-receipt.ts";
 function check(value:unknown,message="Assertion failed"){if(!value)throw Error(message);}
 const seller="0:"+"11".repeat(32),escrow="0:"+"22".repeat(32),collection="0:"+"33".repeat(32),nftItem="0:"+"44".repeat(32);
 const itemIndex=(1n<<256n)-1n;
@@ -42,3 +42,13 @@ Deno.test("V4 payload refuses invalid price, overflow and zero/high-bit query",(
 
 import { getV4MainnetBinding, v4MainnetReleaseReady } from "./marketplace-v4-release.ts";
 Deno.test("V4 mainnet remains closed even with all flags enabled until reviewed binding is committed",()=>{check(getV4MainnetBinding()===null);check(!v4MainnetReleaseReady(()=>"true"));});
+
+Deno.test("V4 receipt and recovery parser require exact canonical uint256, not numeric aliases",()=>{
+ for(const x of ["0","9007199254740993","18446744073709551616",itemIndex.toString()])check(parseV4ItemIndex(x)===BigInt(x));
+ for(const x of ["", "00","01","+1","-1","0x1","1e3","1.5"," 1","1 ",(1n<<256n).toString(),"9".repeat(79),1,1n,null,undefined])check(parseV4ItemIndex(x)===null);
+ for(const index of [-1n,1n<<256n]){
+  const identity={seller,nftItem,collection,itemIndex:index,kind:1};
+  const expected={...identity,productId:7n,escrowId:9n,price:1n};
+  check(!matchV4ListingReceipt(expected,{...identity,id:7n,escrowId:9n,queryId:11n,price:1n,status:2},{...identity,escrowId:9n,productId:7n,queryId:11n,status:1}));
+ }
+});

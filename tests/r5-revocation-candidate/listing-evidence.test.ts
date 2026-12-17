@@ -1,5 +1,5 @@
 import {Buffer} from "node:buffer";
-import {listingFixturePayload,reviewListingEvidence,type ListingIntent} from "./listing-evidence.review.ts";
+import {listingFixturePayload,reviewListingEvidence} from "./listing-evidence.review.ts";
 import {setup,assert,raw,id,now} from "./listing-evidence.fixture.ts";
 Deno.test("listing fixture real Ed25519 V4/V5 and both signed observers accept only synthetic NFT intents",async()=>{
  for(const [kind,version] of [["username","V4"],["phone_number","V5"],["gift","V4"]] as const){

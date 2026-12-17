@@ -95,3 +95,14 @@ test("R5 uint256 evidence and SQL storage preserve exact integer precision",()=>
  const assembly=read("tests/r5-revocation-candidate/listing-assembled.test.ts");
  assert.ok(assembly.includes("set local role service_role")&&assembly.includes("rollback;")&&assembly.includes('Deno.Command("psql"'));
 });
+
+test("R5 Telegram asset evidence is fixture-only and V4 index recovery uses canonical parser",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const candidate=read("tests/r5-revocation-candidate/telegram-asset-authority.review.ts"),edge=read("supabase/functions/marketplace-v2-state/index.ts");
+ assert.ok(candidate.includes('botfather_owner')&&candidate.includes('native_gift_owner')&&candidate.includes('mayTransfer:false'));
+ assert.ok(!/fetch\(|Deno\.serve\(|sendTransaction|signData\(/.test(candidate));
+ assert.ok(!edge.includes("telegram-asset-authority.review"));
+ assert.ok(edge.includes("parseV4ItemIndex(body.item_index)")&&edge.includes("listing_enabled:false,maySign:false,mayBroadcast:false"));
+ const contracts=read("contracts/marketplace/contracts/types.tolk");
+ assert.ok((contracts.match(/itemIndex: uint256/g)??[]).length>=8);
+});
