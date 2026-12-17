@@ -222,3 +222,10 @@
 - fe7cee0d1e0413c77ab9f1d07cc0893e7df81802：Frontend Build 50075162973（154380775747）与 NFT auction isolated candidate 50075162869（154380775286、154380874977、154380875313）均 completed/success，2/2 工作流、4/4 Jobs 全部成功。Contracts 按路径过滤未触发，原第三批 cf6e13c 的三工作流与8/8 jobs仍成功；无失败、无重跑及合约修改。
 - 正式 /mini-app HTTP200，实际加载 /assets/miniApp-9lQ7RC2m.js HTTP200（SHA256 1eb892687ab5b7e0735c43d9effcfb2ed84974e3c8836fd893ffd7c10b2e0329），核对生产编译代码含 read-lease 的20秒续读/30秒快照/identityDeadline 边界、allAccounts、钱包状态/断开入口及原 assetManagement/import_assets；实际 wallet-view-RZL-jEjT.js HTTP200（SHA256 6b2bb3610f7be32546187ba1009642a7e150e9e562c87b3eab515ab0167e8680）含 onTransportChange 与 restoreConnection 配置。确认正式资源具备候选修复；不冒称独立核验 Cloudflare 部署 SHA。无需修改生产数据库、Edge、VPS 或资金策略。
 - 待根管理员本人：彻底关闭旧 Mini App 后重开、验证同钱包，持续前台查看至少60秒并切换账号，保持有效 proof 时正常续读、不折叠；真正 proof/launch 到期或读取被拒绝时隐藏，后台返回仅经重新授权读取恢复。打开右侧菜单核对短地址、真实有效期，点击断开后再次读取必须拒绝跨账号资产。重新验证并确保官网同 Telegram+钱包的独立登录有效，从 Bot 原生入口导入自有测试频道、超级群组，核验草稿、重复导入不重复写、官网归属且未自动定价或上架。不得执行交易或提交资金签名。只有用户实机确认后才结项并沿原归档继续下一正式批次；P3.7/R4/R5 并行成果和真实资金交易关闭策略不变。
+
+### 第三批最终六项根管理员实机结项（2026-12-17）
+- 本次重新查询 fe7cee0d1e0413c77ab9f1d07cc0893e7df81802 push Actions：Frontend Build 50075162973（154380775747），NFT auction isolated candidate 50075162869（154380775286、154380874977、154380875313），2/2 workflows、4/4 jobs completed/success，无失败。Contracts 未因本次前端路径触发；原第三批 cf6e13c 三工作流 8/8 jobs 的通过证据见前文。
+- 比较 fe7cee0 → cb45197ea19a5456f623c8747992b9fc7fc9a713：仅上文生产前端验证归档增加6行，无代码/SQL/资金配置变更；保留正式 /mini-app 实际 HTTP200、miniApp-9lQ7RC2m.js 与 wallet-view-RZL-jEjT.js 的原 SHA256 证据，不将该历史检查冒称为本次新 HTTP 探针。
+- 根管理员明确报告「Mini App 第三批最终六项实机验收全部通过」。据本人确认及此前截图，归档关联资产持续读取、账号筛选、钱包状态及断开、Bot 原生频道/超级群组导入、草稿保存、官网管理衔接六项接受结果；这是根管理员客户端实际验收报告，不是代理代操作或逐项独立重放。未扩大为非根全量放行、资产实时所有权或交易证明。
+- 本次生产只读聚合核对：mode=root；wallet_identity_enabled=true、asset_management_enabled=true；有效根绑定1、根持久关联1、同钱包关联账号2、匹配钱包的登记资产6（较试点部署前5增加1）；草稿3且未定价3，含频道2及超级群组1，其中当前根账号草稿1。后台瞬时记录与用户确认相容；不据此单独证明每次导入、重复导入或客户端持续读取历史，不记录账号/钱包/频道标识。未修改生产数据库、Edge、VPS、Secrets、业务配置或关闭策略。
+- 第三批正式结束（CI/实际生产资源归档/根管理员实机同意/脱敏后台互证）。下一批沿 1c5c793 与 SMART-ACCESS-20261216 既有待办继续，保留 P3.7、R4、R5，不新增阶段；真实付款、成交、交付及自动退款保持关闭。后续候选单独 CI 与生产根试点验收，未承诺正式全面上线。
