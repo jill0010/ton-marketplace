@@ -1,8 +1,16 @@
 // Offline compatibility only: no signer, wallet connection, RPC or transaction.
 // Mirrors the supported wallet code catalogue in ton-proof-verify.
 import {Buffer} from "node:buffer";
-import {contractAddress,WalletContractV1R1,WalletContractV1R2,WalletContractV1R3,WalletContractV2R1,WalletContractV2R2,WalletContractV3R1,WalletContractV3R2,WalletContractV4,WalletContractV5R1} from "npm:@ton/ton@16.3.0";
-Deno.test("TON wallet catalogue still constructs deterministic offline state init with patched dependency graph",()=>{
+Deno.test("TON wallet catalogue still constructs deterministic offline state init with patched dependency graph",async()=>{
+ // debug's Node entrypoint enumerates process.env on import. The dedicated
+ // run-offline.sh invocation uses env -i and supplies only these nonsecret keys.
+ // Never load the full SDK if run outside that constrained test environment.
+ const env=Deno.env.toObject();
+ if(Object.keys(env).some(k=>!["PATH","HOME","CI"].includes(k))||env.CI!=="true")throw Error("SDK fixture environment not scrubbed");
+ for(const descriptor of [{name:"net"},{name:"run"},{name:"read"},{name:"write"},{name:"ffi"},{name:"sys"}] as const){
+  if((await Deno.permissions.query(descriptor)).state==="granted")throw Error("Unexpected SDK test capability");
+ }
+ const {contractAddress,WalletContractV1R1,WalletContractV1R2,WalletContractV1R3,WalletContractV2R1,WalletContractV2R2,WalletContractV3R1,WalletContractV3R2,WalletContractV4,WalletContractV5R1}=await import("npm:@ton/ton@16.3.0");
  const classes=[WalletContractV1R1,WalletContractV1R2,WalletContractV1R3,WalletContractV2R1,WalletContractV2R2,WalletContractV3R1,WalletContractV3R2,WalletContractV4,WalletContractV5R1];
  const hashes=new Set<string>();
  for(const Wallet of classes){
