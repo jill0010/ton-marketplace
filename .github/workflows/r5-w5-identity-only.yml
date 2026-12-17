@@ -16,7 +16,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Verify proof logic with synthetic keys and mocked GET endpoints
-        run: deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts tests/r5-revocation-candidate/batch4.test.ts tests/r5-revocation-candidate/batch5.test.ts tests/r5-revocation-candidate/batch6.test.ts tests/r5-revocation-candidate/batch7.test.ts tests/r5-revocation-candidate/server-recovery.test.ts
+        run: deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts tests/r5-revocation-candidate/batch4.test.ts tests/r5-revocation-candidate/batch5.test.ts tests/r5-revocation-candidate/batch6.test.ts tests/r5-revocation-candidate/batch7.test.ts tests/r5-revocation-candidate/server-recovery.test.ts tests/r5-revocation-candidate/staging-boundary.test.ts
 
   revocation-lab:
     runs-on: ubuntu-latest
@@ -53,5 +53,6 @@ jobs:
           python3 tests/r5-revocation-candidate/concurrency.py
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/lifecycle.review.sql -f tests/r5-revocation-candidate/lifecycle.test.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/server-admission.review.sql -f supabase/operations/v4-telegram-login.sql -f supabase/operations/v4-telegram-login-profile.sql -f tests/r5-revocation-candidate/oauth-shape.fixture.sql -f tests/r5-revocation-candidate/oauth.review.sql -f tests/r5-revocation-candidate/oauth.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/legacy-acl.test.sql
           python3 tests/r5-revocation-candidate/full-assembly-concurrency.py
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/quarantine.snapshot.sql -f tests/r5-revocation-candidate/quarantine.review.sql -f tests/r5-revocation-candidate/quarantine.test.sql -f tests/r5-revocation-candidate/quarantine.full.test.sql
