@@ -4,6 +4,7 @@ import {pages,isPage,isLocale,tr,label,hints,errorKeys,type Page,type Locale} fr
 import "./style.css"
 import {walletRequest,walletIsVerified,shortWallet,type WalletStatus} from "./wallet-api"
 import {subscriptionRequest} from "./subscriptions"
+import {supportRequest} from "./support"
 import AccountPanel,{type AccountSelection,type AccountView} from "./account-view"
 
 type Row={id:string;name:string;status:string;category?:string;amount?:string;side?:string;updated?:string;ends?:string}
@@ -89,6 +90,7 @@ function MiniApp(){
  const drawer=useRef<HTMLDialogElement>(null)
  const [menuOpen,setMenuOpen]=useState(false)
  const [subscriptionsReady,setSubscriptionsReady]=useState(false)
+ const [supportReady,setSupportReady]=useState(false)
  const [walletMenuStatus,setWalletMenuStatus]=useState<WalletStatus|null>(null),[walletMenuChecking,setWalletMenuChecking]=useState(false),[walletMenuError,setWalletMenuError]=useState(false),[walletUnlinkBusy,setWalletUnlinkBusy]=useState(false),[walletUnlinkFailed,setWalletUnlinkFailed]=useState(false)
  const [walletTransport,setWalletTransport]=useState<string|null>(null),walletUnlinkLock=useRef(false)
  const activeTab=useRef<HTMLButtonElement>(null)
@@ -208,6 +210,12 @@ function MiniApp(){
   return()=>{live=false;c.abort();clearTimeout(timeout)}
  },[menuOpen,accountReady,verified,launchExpiry,page])
  useEffect(()=>{
+  setSupportReady(false);if(!menuOpen||!accountReady||!verified||!launchExpiry)return
+  const c=new AbortController();const timeout=window.setTimeout(()=>c.abort(),10000);let live=true
+  void supportRequest({endpoint,apiKey:key,initData:init.current,expiresAt:launchExpiry,page},"status",null,null,c.signal).then(()=>{if(live)setSupportReady(true)}).catch(()=>{}).finally(()=>clearTimeout(timeout))
+  return()=>{live=false;c.abort();clearTimeout(timeout)}
+ },[menuOpen,accountReady,verified,launchExpiry,page])
+ useEffect(()=>{
   setWalletMenuStatus(null);setWalletMenuError(false)
   if(!menuOpen||!accountReady||!verified||!launchExpiry||walletUnlinkBusy){setWalletMenuChecking(false);if(!menuOpen)setWalletUnlinkFailed(false);return}
   let live=true;setWalletMenuChecking(true)
@@ -256,7 +264,7 @@ function MiniApp(){
     <div className="mini-menu-header"><strong>Freegment</strong><button type="button" className="mini-plain mini-menu-close" onClick={()=>drawer.current?.close()}>{t("close")}</button></div>
     {catalogReady?<><button type="button" className="mini-menu-link mini-telegram-account" onClick={()=>accountReady&&verified?openAccount("summary"):openSite("telegram")}><span><strong>{t("telegramLogin")}</strong>{verified&&<small>{t("telegramVerified")}</small>}</span><span aria-hidden="true">{accountReady&&verified?"›":"↗"}</span></button>
      <section className="mini-menu-group">{renderMenuPages(["assets","orders","store"])}
-      {verified&&<>{subscriptionsReady&&<button type="button" className="mini-menu-link" onClick={()=>openAccount("subscriptions")}>{t("mySubscriptions")}<span aria-hidden="true">›</span></button>}<button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("ads"):openSite("ads")}>{t("adsManager")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button><button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("earnings"):openSite("earnings")}>{t("myEarnings")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button></>}
+      {verified&&<>{supportReady&&<button type="button" className="mini-menu-link" onClick={()=>openAccount("support")}>{t("customerSupport")}<span aria-hidden="true">›</span></button>}{subscriptionsReady&&<button type="button" className="mini-menu-link" onClick={()=>openAccount("subscriptions")}>{t("mySubscriptions")}<span aria-hidden="true">›</span></button>}<button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("ads"):openSite("ads")}>{t("adsManager")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button><button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("earnings"):openSite("earnings")}>{t("myEarnings")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button></>}
      </section>
      {verified&&<div className="mini-exit mini-wallet-menu">
       {accountReady&&(drawerAddress||walletMenuChecking||walletMenuError)&&<div className="mini-wallet-menu-status" role="status">

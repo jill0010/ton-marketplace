@@ -13,6 +13,10 @@ const detailStates=new Set(["available","reserved","self","missing","order","clo
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const chatId=/^-[1-9][0-9]{0,19}$/;
 const languages=new Set(["en","zh","zh-TW","ru","es","ja","fr","ar"]);
+const supportChoices={trade:["order","delivery","refund","other"],premium:["payment","delivery","other"],ads:["deposit","review","display","other"],account:["login","identity","assets","other"],other:["general"]};
+const supportCategory=k=>typeof k==="string"&&Object.hasOwn(supportChoices,k);
+const supportIssue=(k,i)=>supportCategory(k)&&supportChoices[k].includes(i);
+const safeSupportReply=s=>typeof s==="string"&&s.length<=300&&!/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}<>]|https?:\/\/|www\.|t\.me\//iu.test(s);
 async function boundedJson(request){
  const size=Number(request.headers.get("content-length")??"0");if(!Number.isFinite(size)||size>16384||!request.body)throw Error("size");
  const reader=request.body.getReader();let total=0;const decoder=new TextDecoder("utf-8",{fatal:true});let s="";
@@ -27,7 +31,7 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(request.method!=="POST")return json({error:"method"},405);
  if(new URL(request.url).search||!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")??""))return json({error:"request"},400);
  let body;try{body=await boundedJson(request)}catch{return json({error:"request"},400)}
- if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog")||Object.hasOwn(body,"action")||Object.hasOwn(body,"account")||Object.hasOwn(body,"wallet")||Object.hasOwn(body,"assetManagement")||Object.hasOwn(body,"subscriptions"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
+ if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog")||Object.hasOwn(body,"action")||Object.hasOwn(body,"account")||Object.hasOwn(body,"wallet")||Object.hasOwn(body,"assetManagement")||Object.hasOwn(body,"subscriptions")||Object.hasOwn(body,"support"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
  const filters=body.filters;
  const filtered=Object.hasOwn(body,"filters");
  if(filtered&&(!discoveryPages.has(body.page)||!filters||Array.isArray(filters)||typeof filters!=="object"||Object.keys(filters).length!==2||!Object.hasOwn(filters,"query")||!Object.hasOwn(filters,"category")||typeof filters.query!=="string"||Array.from(filters.query).length>100||filters.query!==filters.query.trim()||/[\u0000-\u001f\u007f-\u009f]/u.test(filters.query)||!categories.has(filters.category)))return json({error:"request"},400);
@@ -43,11 +47,26 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(managing&&(body.page!=="assets"||body.offset!==0||body.assetManagement!=="read"))return json({error:"request"},400);
  const subscribing=Object.hasOwn(body,"subscriptions"),subscription=body.subscriptions;
  if(subscribing&&(!subscription||Array.isArray(subscription)||typeof subscription!=="object"||Object.keys(subscription).length!==2||!["action","item"].every(k=>Object.hasOwn(subscription,k))||!["status","read","enable","disable","remove"].includes(subscription.action)||(["status","read"].includes(subscription.action)?subscription.item!==null:typeof subscription.item!=="string"||!uuid.test(subscription.item))||body.offset!==0))return json({error:"request"},400);
+ const supporting=Object.hasOwn(body,"support"),support=body.support;
+ if(supporting&&(!support||Array.isArray(support)||typeof support!=="object"||Object.keys(support).length!==3||!["action","category","issue"].every(k=>Object.hasOwn(support,k))||!["status","read","submit"].includes(support.action)||(support.action==="submit"?!supportIssue(support.category,support.issue):(support.category!==null||support.issue!==null))||body.offset!==0))return json({error:"request"},400);
  const identity=await verifyMiniApp(body.initData,customerBotId,env.V4_OPS_CUSTOMER_BOT_TOKEN,now());
  if(!identity)return json({error:"identity"},401);
  const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key)return json({error:"unavailable"},503);
  try{
+  if(supporting){
+   const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_support",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_action:support.action,p_category:support.category,p_issue:support.issue,p_expires:identity.expiresAt}),signal:AbortSignal.timeout(10000)});
+   if(!response.ok)return json({error:"unavailable"},503);
+   const result=await response.json();
+   if(identity.expiresAt<=now()||result?.rejected===true)return json({error:"identity"},401);
+   if(result?.disabled===true)return json({error:"disabled"},503);
+   if(result?.denied===true)return json({error:"page_disabled"},403);
+   if(result?.limited===true)return json({error:"rate"},429);
+   if(result?.ready!==true||!Object.hasOwn(result,"ticket")||(support.action==="status"&&result.ticket!==null)||(support.action==="submit"&&result.ticket===null))return json({error:"unavailable"},503);
+   const x=result.ticket;
+   if(x!==null&&(!x||typeof x.id!=="string"||!uuid.test(x.id)||!supportCategory(x.category)||(x.issue!==null&&!supportIssue(x.category,x.issue))||!["open","claimed","reviewed"].includes(x.state)))return json({error:"unavailable"},503);
+   return json({support,ticket:x===null?null:{id:x.id,category:x.category,issue:x.issue,state:x.state,response:safeSupportReply(x.response)?x.response:null},expiresAt:identity.expiresAt});
+  }
   if(subscribing){
    const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_subscriptions",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_action:subscription.action,p_item:subscription.item,p_expires:identity.expiresAt}),signal:AbortSignal.timeout(10000)});
    if(!response.ok)return json({error:"unavailable"},503);

@@ -433,3 +433,27 @@ test("Mini App subscription management uses the signed sender only, rejects fore
  let clock=now;
  assert.equal((await handleMiniApp(req({...body(),subscriptions:{action:"read",item:null}}),approved,async()=>{clock=now+900;return Response.json({ready:true,items,changed:null})},()=>clock)).status,401);
 });
+
+test("Mini App support uses signed sender and shared ticket; restricts scope, choice and projection",async()=>{
+ const id="a0000000-0000-0000-0000-000000000011",ticket={id,category:"trade",issue:"delivery",state:"claimed",response:"Staff reply",telegram_id:"SECRET",wallet:"SECRET"};
+ for(const action of ["status","read","submit"]){
+  const support={action,category:action==="submit"?"trade":null,issue:action==="submit"?"delivery":null};
+  const r=await handleMiniApp(req({...body(),support}),approved,async(url,o)=>{
+   assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_support"));
+   assert.deepEqual(JSON.parse(o.body),{p_id:String(uid),p_page:"assets",p_action:action,p_category:support.category,p_issue:support.issue,p_expires:now+900});
+   return Response.json({ready:true,ticket:action==="status"?null:ticket});
+  },()=>now);
+  assert.equal(r.status,200);assert.deepEqual(await r.json(),{support,ticket:action==="status"?null:{id,category:"trade",issue:"delivery",state:"claimed",response:"Staff reply"},expiresAt:now+900});
+ }
+ const read={action:"read",category:null,issue:null};
+ for(const support of [{action:"submit",category:"ads",issue:"refund"},{action:"read",category:"account",issue:null},{...read,telegram_id:"123"},{action:"submit",category:"account",issue:"private key"},{action:"pay",category:null,issue:null}]){
+  assert.equal((await handleMiniApp(req({...body(),support}),approved,noNetwork,()=>now)).status,400);
+ }
+ assert.equal((await handleMiniApp(req({...body(),initData:"forged",support:read}),approved,noNetwork,()=>now)).status,401);
+ for(const [value,status] of [[{disabled:true},503],[{denied:true},403],[{limited:true},429],[{rejected:true},401],[{ready:true,ticket:{...ticket,issue:"malicious"}},503],[{ready:true,ticket:null},200]]){
+  assert.equal((await handleMiniApp(req({...body(),support:read}),approved,async()=>Response.json(value),()=>now)).status,status);
+ }
+ const unsafe=await handleMiniApp(req({...body(),support:read}),approved,async()=>Response.json({ready:true,ticket:{...ticket,response:"https://example.org"}}),()=>now);
+ assert.equal((await unsafe.json()).ticket.response,null);
+ let clock=now;assert.equal((await handleMiniApp(req({...body(),support:read}),approved,async()=>{clock=now+900;return Response.json({ready:true,ticket})},()=>clock)).status,401);
+});
