@@ -293,7 +293,7 @@ test("Mini App CSP permits the pinned official wallet registry, wallet icons and
  assert.deepEqual(directives["form-action"],["'none'"]);
  assert.deepEqual(directives["font-src"],["'self'"]);
  assert.equal(directives["frame-src"],undefined);
- assert.match(walletSource,/walletsListSource:"https:\/\/freegment\.com\/mini-app-wallets-v2\.json\?icons=local1"/);
+ assert.match(walletSource,/walletsListSource:"https:\/\/freegment\.com\/mini-app-wallets-v2\.json\?icons=local2"/);
  const connection=new Set(["https://qmvvlkierfiogituccbo.supabase.co","https://freegment.com/mini-app-wallets-v2.json","https://config.ton.org/wallets-v2.json"]);
  const pictures=new Set(["'self'","data:","https://config.ton.org"]);
  const provenance=JSON.parse(readFileSync(new URL("../../../docs/operations/V4_MINI_APP_WALLET_ICON_SOURCES.json",import.meta.url),"utf8"));
@@ -343,9 +343,9 @@ test("all 37 wallet tiles use local verified raster assets and only image metada
   assert.ok(!names.has(w.app_name));names.add(w.app_name);
   const item=provenance.icons[w.app_name];
   assert.equal(item.path,"mini-app-wallet-icons/"+w.app_name+".webp");
-  assert.equal(w.image,"https://freegment.com/"+item.path);
+  assert.equal(w.image,"https://freegment.com/"+item.path+(w.app_name==="miraiapp-tg"?"?v="+item.version:""));
   assert.equal(new URL(item.original_image).protocol,"https:");
-  if(w.app_name==="miraiapp-tg"){assert.equal(item.kind,"neutral-fallback");assert.equal(item.source,null)}
+  if(w.app_name==="miraiapp-tg"){assert.equal(item.kind,"user-provided");assert.equal(item.source,null);assert.match(item.source_sha256,/^[a-f0-9]{64}$/);assert.equal(item.version,item.sha256.slice(0,12))}
   else{assert.equal(item.kind,"official");assert.equal(new URL(item.source).protocol,"https:")}
   const bytes=readFileSync(new URL("../../../public/"+item.path,import.meta.url));
   assert.equal(bytes.subarray(0,4).toString(),"RIFF");

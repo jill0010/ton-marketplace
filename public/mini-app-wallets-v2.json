@@ -607,7 +607,7 @@
   {
     "app_name": "miraiapp-tg",
     "name": "Mirai Mini App",
-    "image": "https://freegment.com/mini-app-wallet-icons/miraiapp-tg.webp",
+    "image": "https://freegment.com/mini-app-wallet-icons/miraiapp-tg.webp?v=0d38106264c2",
     "about_url": "https://mirai.app",
     "universal_url": "https://t.me/MiraiAppBot?attach=wallet",
     "bridge": [

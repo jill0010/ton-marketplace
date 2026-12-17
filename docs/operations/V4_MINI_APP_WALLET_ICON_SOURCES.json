@@ -139,9 +139,12 @@
     "miraiapp-tg": {
       "original_image": "https://cdn.mirailabs.co/miraihub/miraiapp-tg-icon-288.png",
       "source": null,
-      "kind": "neutral-fallback",
+      "kind": "user-provided",
       "path": "mini-app-wallet-icons/miraiapp-tg.webp",
-      "sha256": "14b53acbbda12525d74a20b815c4f55a11b35b83a974310bda30664387d28fbd"
+      "sha256": "0d38106264c22f739c653d66976de275b9fe0093a63cc3fc5e568b6901ec5575",
+      "source_sha256": "f5bf8296e891711622291811403db228440230ae5a58f772916e2f95ba19c1ea",
+      "source_description": "Mirai Mini App icon supplied by project owner on 2026-12-17; 640×640 WebP resized to 288×288 WebP",
+      "version": "0d38106264c2"
     },
     "Architec.ton": {
       "original_image": "https://raw.githubusercontent.com/Architec-Ton/wallet-tma/refs/heads/dev/public/images/arcwallet_logo.png",

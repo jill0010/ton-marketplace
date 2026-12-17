@@ -9,7 +9,7 @@ const memory=new Map<string,string>()
 const connector=new TonConnect({
  manifestUrl:"https://freegment.com/freegment-tonconnect-manifest.json",
  // Pin the reviewed wallet registry to the CSP shipped with this Mini App.
- walletsListSource:"https://freegment.com/mini-app-wallets-v2.json?icons=local1",analytics:{mode:"off"},
+ walletsListSource:"https://freegment.com/mini-app-wallets-v2.json?icons=local2",analytics:{mode:"off"},
  storage:{getItem:async key=>memory.get(key)??null,setItem:async(key,value)=>{memory.set(key,value)},removeItem:async key=>{memory.delete(key)}}
 })
 function WalletControls({lang,onWebsite}:{lang:Locale;onWebsite:()=>void}){
