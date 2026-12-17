@@ -49,6 +49,9 @@ export async function verifyMiniApp(raw,botId,token,now=Math.floor(Date.now()/10
   if(!verified)return null;
   const user=JSON.parse(fields.get("user")??"null");
   if(!user||typeof user!=="object"||Array.isArray(user)||!Number.isSafeInteger(user.id)||user.id<=0||user.id>4503599627370495||user.is_bot===true)return null;
-  return {id:String(user.id),expiresAt:auth+miniAppLifetime};
+  const safeName=x=>typeof x==="string"&&!/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(x)?Array.from(x.trim()).slice(0,80).join(""):"";
+  const displayName=Array.from([safeName(user.first_name),safeName(user.last_name)].filter(Boolean).join(" ")).slice(0,80).join("");
+  const username=typeof user.username==="string"&&/^[A-Za-z0-9_]{1,32}$/.test(user.username)?user.username:null;
+  return {id:String(user.id),expiresAt:auth+miniAppLifetime,profile:{displayName:displayName||null,username}};
  }catch{return null}
 }

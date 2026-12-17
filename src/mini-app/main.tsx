@@ -2,9 +2,10 @@ import {useEffect,useRef,useState} from "react"
 import {createRoot} from "react-dom/client"
 import {pages,isPage,isLocale,tr,label,hints,errorKeys,type Page,type Locale} from "./copy"
 import "./style.css"
+import AccountPanel,{type AccountSelection,type AccountView} from "./account-view"
 
 type Row={id:string;name:string;status:string;category?:string;amount?:string;side?:string;updated?:string;ends?:string}
-type Data={page:Page;pages:Page[];language:Locale;expiresAt:number;rows:Row[];more:boolean;discovery?:true;catalogNavigation?:true;catalogClosed?:boolean;catalog?:Catalog;detailActions?:true}
+type Data={page:Page;pages:Page[];language:Locale;expiresAt:number;rows:Row[];more:boolean;discovery?:true;catalogNavigation?:true;catalogClosed?:boolean;catalog?:Catalog;detailActions?:true;accountActions?:true}
 const filterCategories=["all","username","number","gift"] as const
 type DetailSource="product"|"auction"|"offchain"|"order"
 type DetailKind="read"|"precheck"|"watch_on"|"watch_off"
@@ -26,7 +27,7 @@ const defaultCatalog=(category:Category=initialCategory(),listing:Listing="all")
 const categoryKeys={username:"collectUsername",number:"collectNumber",gift:"gift",offchain:"offchainCategory"} as const
 const listingKeys={all:"allListings",fixed:"forSale",auction:"onAuction",channel:"channel",supergroup:"supergroup"} as const
 const sortKeys={popular:"popular",price_asc:"priceAsc",price_desc:"priceDesc",newest:"newestListing",ending:"endingSoon"} as const
-const siteRoutes={telegram:"https://freegment.com/telegram-login",ads:"https://freegment.com/ads",earnings:"https://freegment.com/invite",wallet:"https://freegment.com/profile"} as const
+const siteRoutes={telegram:"https://freegment.com/telegram-login",ads:"https://freegment.com/ads",earnings:"https://freegment.com/invite",wallet:"https://freegment.com/profile",assets:"https://freegment.com/offchain",store:"https://freegment.com/offchain"} as const
 type TelegramApp={initData:string;ready:()=>void;expand?:()=>void;close:()=>void;openLink?:(url:string)=>void;BackButton?:{show:()=>void;hide:()=>void;onClick:(f:()=>void)=>void;offClick:(f:()=>void)=>void}}
 const telegram=()=> (window as Window & {Telegram?:{WebApp?:TelegramApp}}).Telegram?.WebApp
 const initialPage=()=>{const value=new URLSearchParams(window.location.search).get("page");return isPage(value)?value:"marketplace"}
@@ -74,6 +75,8 @@ function MiniApp(){
  const [data,setData]=useState<Data|null>(null)
  const [detail,setDetail]=useState<Row|null>(null)
  const [detailReady,setDetailReady]=useState(false)
+ const [accountReady,setAccountReady]=useState(false)
+ const [accountPanel,setAccountPanel]=useState<AccountSelection|null>(null)
  const [detailResult,setDetailResult]=useState<DetailResult|null>(null)
  const [detailBusy,setDetailBusy]=useState(false)
  const [detailError,setDetailError]=useState("")
@@ -87,8 +90,8 @@ function MiniApp(){
  const expiry=useRef(0)
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
  useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr"},[lang])
- const selectCategory=(category:Category)=>{drawer.current?.close();const next=defaultCatalog(category);setCatalog(next);setCatalogDraft(next);setPage("marketplace");setOffset(0);setData(null);setDetail(null);setError("");history.replaceState(null,"",location.pathname+"?page=marketplace&category="+category);window.scrollTo({top:0,behavior:"auto"})}
- const selectPage=(next:Page)=>{drawer.current?.close();if(page===next&&offset===0&&!detail)return;if(page===next&&offset===0){setDetail(null);return}setDetail(null);setData(null);setError("");if(next!==page){setFilters(emptyFilters());setDraft(emptyFilters());setDiscovery(false)}setPage(next);setOffset(0);history.replaceState(null,"",location.pathname+"?page="+next);window.scrollTo({top:0,behavior:"auto"})}
+ const selectCategory=(category:Category)=>{setAccountPanel(null);drawer.current?.close();const next=defaultCatalog(category);setCatalog(next);setCatalogDraft(next);setPage("marketplace");setOffset(0);setData(null);setDetail(null);setError("");history.replaceState(null,"",location.pathname+"?page=marketplace&category="+category);window.scrollTo({top:0,behavior:"auto"})}
+ const selectPage=(next:Page)=>{setAccountPanel(null);drawer.current?.close();if(page===next&&offset===0&&!detail)return;if(page===next&&offset===0){setDetail(null);return}setDetail(null);setData(null);setError("");if(next!==page){setFilters(emptyFilters());setDraft(emptyFilters());setDiscovery(false)}setPage(next);setOffset(0);history.replaceState(null,"",location.pathname+"?page="+next);window.scrollTo({top:0,behavior:"auto"})}
  useEffect(()=>{
   if(boot||!app)return
   if(!key||location.origin!=="https://freegment.com"){setError("unavailable");return}
@@ -105,7 +108,7 @@ function MiniApp(){
     if(payload.page!==page||!Array.isArray(payload.pages)||!Array.isArray(payload.rows)||!isLocale(payload.language)||!Number.isSafeInteger(payload.expiresAt)||payload.expiresAt*1000<=Date.now()||typeof payload.more!=="boolean"){setError("identity");return}
     if(browsing&&(payload.catalogNavigation!==true||!payload.catalog||payload.catalog.category!==catalog.category||payload.catalog.query!==catalog.query||payload.catalog.listing!==catalog.listing||payload.catalog.sort!==catalog.sort||typeof payload.catalogClosed!=="boolean")){setError("unavailable");return}
     if(!browsing&&canDiscover(page)&&(filters.query||filters.category!=="all")&&payload.discovery!==true){setError("unavailable");return}
-    if(payload.detailActions===true)setDetailReady(true);setDiscovery(canDiscover(page)&&payload.discovery===true);expiry.current=payload.expiresAt;setLang(payload.language);setAllowed(payload.pages.filter(isPage));
+    if(payload.detailActions===true)setDetailReady(true);if(payload.accountActions===true)setAccountReady(true);setDiscovery(canDiscover(page)&&payload.discovery===true);expiry.current=payload.expiresAt;setLang(payload.language);setAllowed(payload.pages.filter(isPage));
     if(!catalogReady&&payload.catalogNavigation===true&&payload.pages.includes("marketplace")){
      setCatalogReady(true)
      if(page==="marketplace"||page==="auctions"){
@@ -120,17 +123,17 @@ function MiniApp(){
  // Hide every private row at expiry even when there is no further network request.
  useEffect(()=>{
   if(!data)return
-  const expire=()=>{if(Date.now()>=data.expiresAt*1000){setData(null);setDetail(null);setError("identity")}}
+  const expire=()=>{if(Date.now()>=data.expiresAt*1000){setData(null);setDetail(null);setAccountPanel(null);setError("identity")}}
   const timeout=window.setTimeout(expire,Math.max(0,data.expiresAt*1000-Date.now()))
   document.addEventListener("visibilitychange",expire)
   return()=>{clearTimeout(timeout);document.removeEventListener("visibilitychange",expire)}
  },[data])
  useEffect(()=>{
   const button=app?.BackButton;if(!button)return
-  const back=()=>{if(drawer.current?.open)drawer.current.close();else setDetail(null)}
-  if(detail||menuOpen){button.show();button.onClick(back)}else button.hide()
+  const back=()=>{if(drawer.current?.open)drawer.current.close();else if(accountPanel)setAccountPanel(null);else setDetail(null)}
+  if(detail||menuOpen||accountPanel){button.show();button.onClick(back)}else button.hide()
   return()=>{button.offClick(back);button.hide()}
- },[app,detail,menuOpen])
+ },[app,detail,menuOpen,accountPanel])
  const detailSource=detail&&detailReady?detailSourceFor(page,detail):null
  const selection=detailSource&&detail?page+":"+detailSource+":"+detail.id:""
  const currentDetail=detailResult?.selection===selection&&selection?detailResult:null
@@ -188,6 +191,9 @@ function MiniApp(){
  const resetCatalog=()=>{const next=defaultCatalog(catalog.category);setCatalogDraft(next);applyCatalog(next)}
  const openSite=(kind:keyof typeof siteRoutes)=>{drawer.current?.close();const url=siteRoutes[kind];if(app?.openLink)app.openLink(url);else window.open(url,"_blank","noopener,noreferrer")}
  const verified=!!app&&expiry.current*1000>Date.now()&&!actualError
+ const openAccount=(view:AccountView,item:string|null=null)=>{if(!verified||!data)return;drawer.current?.close();setDetail(null);setAccountPanel({view,item});window.scrollTo({top:0,behavior:"auto"})}
+ const invalidAccount=()=>{setAccountPanel(null);setData(null);setDetail(null);setError("identity")}
+ const showAccount=!!accountPanel&&accountReady&&verified&&!!data
  const titleKey=browsing?categoryKeys[catalog.category]:page
  const listings:Listing[]=catalog.category==="offchain"?["all","channel","supergroup"]:allowed.includes("auctions")?["all","fixed","auction"]:["all","fixed"]
  const sorts:Sort[]=catalog.category==="offchain"?["popular","price_desc","price_asc","newest"]:["popular","price_desc","price_asc","newest","ending"]
@@ -205,11 +211,11 @@ function MiniApp(){
   {app&&<dialog ref={drawer} className="mini-drawer" aria-label={t("menu")} onClose={()=>setMenuOpen(false)} onClick={e=>{if(e.target===e.currentTarget)drawer.current?.close()}}>
    <div className="mini-menu-panel">
     <div className="mini-menu-header"><strong>Freegment</strong><button type="button" className="mini-plain mini-menu-close" onClick={()=>drawer.current?.close()}>{t("close")}</button></div>
-    {catalogReady?<><button type="button" className="mini-menu-link mini-telegram-account" onClick={()=>openSite("telegram")}><span><strong>{t("telegramLogin")}</strong>{verified&&<small>{t("telegramVerified")}</small>}</span><span aria-hidden="true">↗</span></button>
+    {catalogReady?<><button type="button" className="mini-menu-link mini-telegram-account" onClick={()=>accountReady&&verified?openAccount("summary"):openSite("telegram")}><span><strong>{t("telegramLogin")}</strong>{verified&&<small>{t("telegramVerified")}</small>}</span><span aria-hidden="true">{accountReady&&verified?"›":"↗"}</span></button>
      <section className="mini-menu-group">{renderMenuPages(["assets","orders","store"])}
-      {verified&&<><button type="button" className="mini-menu-link" onClick={()=>openSite("ads")}>{t("adsManager")}<span aria-hidden="true">↗</span></button><button type="button" className="mini-menu-link" onClick={()=>openSite("earnings")}>{t("myEarnings")}<span aria-hidden="true">↗</span></button></>}
+      {verified&&<><button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("ads"):openSite("ads")}>{t("adsManager")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button><button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("earnings"):openSite("earnings")}<span aria-hidden="true">↗</span></button></>}
      </section>
-     {verified&&<div className="mini-exit"><button type="button" className="mini-primary mini-wallet-link" onClick={()=>openSite("wallet")}>{t("connectWallet")}</button><small className="mini-website-note">{t("websiteWallet")}</small></div>}
+     {verified&&<div className="mini-exit"><button type="button" className="mini-primary mini-wallet-link" onClick={()=>accountReady?openAccount("wallet"):openSite("wallet")}</button><small className="mini-website-note">{t(accountReady?"walletConnectNote":"websiteWallet")}</small></div>}
     </>:<>
      {visible.some(p=>p==="marketplace"||p==="auctions")&&<section className="mini-menu-group"><h2>{t("marketGroup")}</h2>{renderMenuPages(["marketplace","auctions"])}</section>}
      {visible.some(p=>p==="assets"||p==="orders"||p==="store")&&<section className="mini-menu-group"><h2>{t("accountGroup")}</h2>{renderMenuPages(["assets","orders","store"])}</section>}
@@ -218,9 +224,11 @@ function MiniApp(){
    </div>
   </dialog>}
   <section aria-label={t(titleKey)} className="mini-body">
+   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onSite={openSite} onInvalid={invalidAccount}/>:<>
    {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button>{detailSource&&<button className="mini-plain" disabled={detailBusy} onClick={()=>runDetail("read")}>{t("refresh")}</button>}</div>:<>
     <div className="mini-heading"><h1>{t(titleKey)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
     <p className="mini-hint">{t(browsing?"catalogHint":hints[page])}</p>
+    {accountReady&&verified&&data&&(page==="assets"||page==="store")&&<div className="mini-management"><button className="mini-plain" onClick={()=>openSite(page)}>{t(page==="assets"?"manageAssets":"manageStore")}</button></div>}
     {browsing&&actualError!=="identity"&&actualError!=="disabled"&&actualError!=="page_disabled"&&<form className="mini-discovery" onSubmit={e=>{e.preventDefault();applyCatalog(catalogDraft)}}>
      <div className="mini-search-line"><input type="search" maxLength={100} value={catalogDraft.query} aria-label={t("searchName")} placeholder={t("searchName")} autoComplete="off" onChange={e=>setCatalogDraft(x=>({...x,query:e.target.value}))}/><button type="submit" className="mini-primary" disabled={busy}>{t("search")}</button></div>
      <div className="mini-filter-line"><select aria-label={t("listingFilter")} value={catalogDraft.listing} disabled={busy} onChange={e=>{const listing=listings.find(v=>v===e.target.value);if(listing){const next={...catalogDraft,listing};setCatalogDraft(next);applyCatalog(next)}}}>{listings.map(v=><option key={v} value={v}>{t(listingKeys[v])}</option>)}</select>
@@ -239,7 +247,7 @@ function MiniApp(){
    {data&&!detail&&!data.rows.length&&<p className="mini-state">{t(data.catalogClosed?"offchainClosed":browsing?activeCatalogFilter?"noMatches":"empty":filters.query||filters.category!=="all"?"noMatches":"empty")}</p>}
    {data&&!detail&&data.rows.length>0&&<div className="mini-list">
     <div className="mini-list-head"><span>{t("assetColumn")}</span><span>{t(amountKey)}</span><span aria-hidden="true"/></div>
-    {data.rows.map(row=><button type="button" key={row.id} className="mini-row" onClick={()=>{setDetail(row);window.scrollTo({top:0,behavior:"auto"})}}>
+    {data.rows.map(row=><button type="button" key={row.id} className="mini-row" onClick={()=>{if(accountReady&&(page==="assets"||page==="store")){openAccount("asset",row.id);return}setDetail(row);window.scrollTo({top:0,behavior:"auto"})}}>
      <span className="mini-asset"><strong dir="auto">{row.name}</strong><span className="mini-meta"><span className="mini-category">{label(lang,row.category)}</span><span className="mini-status" data-tone={statusTone(row.status)}>{label(lang,row.status)}{row.side?" · "+label(lang,row.side):""}</span></span></span>
      <span className="mini-value">{row.amount?<strong dir="ltr">{row.amount} GRAM</strong>:<span>{t("priceNotSet")}</span>}{row.ends&&<small>{fmtTime(row.ends,lang)}</small>}</span><span className="mini-chevron" aria-hidden="true">›</span>
     </button>)}
@@ -263,6 +271,7 @@ function MiniApp(){
     </div>}
    </article>}
    {data&&!detail&&(offset>0||data.more)&&<div className="mini-pagination"><button className="mini-plain" disabled={offset===0} onClick={()=>move(offset-20)}>{t("previous")}</button><span>{offset/20+1}</span><button className="mini-plain" disabled={!data.more} onClick={()=>move(offset+20)}>{t("next")}</button></div>}
+   </>}
   </section>
  </main>
 }

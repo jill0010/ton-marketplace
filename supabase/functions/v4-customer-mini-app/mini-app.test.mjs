@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {createHmac,generateKeyPairSync,sign} from "node:crypto";
 import {verifyMiniApp,customerBotId,miniAppPages,miniAppOrigin} from "./verify.mjs";
 import {handleMiniApp} from "./handler.mjs";
@@ -21,7 +22,7 @@ function signedEd(over={},id=bot){
 }
 test("production algorithm Ed25519 verifies canonical fields with injected offline key, rejects tamper and wrong Bot",async()=>{
  const x=signedEd();
- assert.deepEqual(await verifyMiniApp(x.data,bot,undefined,now,x.key),{id:String(uid),expiresAt:now+900});
+ assert.deepEqual(await verifyMiniApp(x.data,bot,undefined,now,x.key),{id:String(uid),expiresAt:now+900,profile:{displayName:"A&B + 中",username:null}});
  assert.equal(await verifyMiniApp(x.data,"987654",undefined,now,x.key),null);
  const mutated=new URLSearchParams(x.data);mutated.set("user",JSON.stringify({id:42}));
  assert.equal(await verifyMiniApp(mutated.toString(),bot,undefined,now,x.key),null);
@@ -29,7 +30,7 @@ test("production algorithm Ed25519 verifies canonical fields with injected offli
 });
 test("legacy Telegram WebAppData HMAC accepts exact signed user and rejects alternate Bot, unsigned or modified fields",async()=>{
  const raw=signedHmac();
- assert.deepEqual(await verifyMiniApp(raw,bot,token,now),{id:String(uid),expiresAt:now+900});
+ assert.deepEqual(await verifyMiniApp(raw,bot,token,now),{id:String(uid),expiresAt:now+900,profile:{displayName:"A&B + 中",username:null}});
  assert.equal(await verifyMiniApp(raw,"987654",token,now),null);
  assert.equal(await verifyMiniApp(raw,bot,undefined,now),null);
  assert.equal(await verifyMiniApp(raw,bot,bot+":"+"x".repeat(30),now),null);
@@ -234,4 +235,46 @@ test("detail fails closed on identity, permissions, wrong item and forged capabi
  const legacy=await handleMiniApp(req(body("marketplace")),approved,async()=>Response.json({ready:true,pages,rows:[],more:false,detailActions:true}),()=>now);
  assert.equal((await legacy.json()).detailActions,true);
  let clock=now;const expired=await handleMiniApp(req(b),approved,async()=>{clock=now+900;return Response.json(base)},()=>clock);assert.equal(expired.status,401);
+});
+
+test("account requests bind signed sender, reject injected identities and project only safe data",async()=>{
+ const input={...body("assets"),account:{view:"summary",item:null}};
+ for(const bad of [{...input,account:{...input.account,telegram_id:"99"}},{...input,offset:20},{...input,account:{view:"summary",item:"-1001"}},{...body("marketplace"),account:{view:"asset",item:"-1001"}},{...input,account:{view:"asset",item:"999"}}]){
+  assert.equal((await handleMiniApp(req(bad),approved,noNetwork,()=>now)).status,400);
+ }
+ const r=await handleMiniApp(req(input),approved,async(url,o)=>{
+  assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_account"));
+  assert.deepEqual(JSON.parse(o.body),{p_id:String(uid),p_page:"assets",p_view:"summary",p_item:null});
+  return Response.json({ready:true,pages,language:"en",more:false,rows:[],accountActions:true,account:{registered:2,priced:1,wallet:"SECRET",profile:{displayName:"spoof"}}});
+ },()=>now);
+ assert.equal(r.status,200);
+ assert.deepEqual((await r.json()).account,{registered:2,priced:1,profile:{displayName:"A&B + 中",username:null}});
+});
+test("account earnings remain closed without explicit permission and only project string aggregates",async()=>{
+ const input={...body("assets"),account:{view:"earnings",item:null}};
+ const result=async account=>handleMiniApp(req(input),approved,async()=>Response.json({ready:true,pages,more:false,rows:[],accountActions:true,account}),()=>now);
+ const closed=await result({authorized:false,availableNano:"123",wallet:"SECRET"});assert.deepEqual((await closed.json()).account,{authorized:false});
+ const open=await result({authorized:true,availableNano:"1000000001",lockedNano:"0",adsCreditedNano:"200",wallet:"SECRET",withdrawals:[{id:"SECRET"}]});
+ assert.deepEqual((await open.json()).account,{authorized:true,availableNano:"1000000001",lockedNano:"0",adsCreditedNano:"200"});
+ assert.equal((await result({authorized:true,availableNano:1,lockedNano:"0",adsCreditedNano:"0"})).status,503);
+});
+test("owned asset is exact, missing is private, and account gating stays fail closed",async()=>{
+ const input={...body("assets"),account:{view:"asset",item:"-1001"}};
+ const invoke=async result=>handleMiniApp(req(input),approved,async()=>Response.json(result),()=>now);
+ const envelope={ready:true,pages,more:false,accountActions:true,account:null};
+ const row={id:"-1001",name:"@mine",category:"channel",status:"listed",amount:"2",payout_wallet:"SECRET"};
+ const correct=await invoke({...envelope,rows:[row]});assert.equal(correct.status,200);assert.deepEqual((await correct.json()).rows,[{id:"-1001",name:"@mine",category:"channel",status:"listed",amount:"2"}]);
+ assert.equal((await invoke({...envelope,rows:[{...row,id:"-1002"}]})).status,503);
+ assert.equal((await invoke({...envelope,rows:[]})).status,200);
+ assert.equal((await invoke({denied:true})).status,403);
+ assert.equal((await invoke({limited:true})).status,429);
+ assert.equal((await invoke({...envelope,rows:[],accountActions:false})).status,503);
+});
+
+test("native wallet uses an isolated non-restoring connection and no payment or proof authority",()=>{
+ const source=readFileSync(new URL("../../../src/mini-app/wallet-view.tsx",import.meta.url),"utf8");
+ assert.match(source,/new Map<string,string>/);
+ assert.match(source,/restoreConnection=\{false\}/);
+ assert.match(source,/analytics:\{mode:"off"\}/);
+ assert.doesNotMatch(source,/\b(?:sendTransaction|signData|setConnectRequestParameters|localStorage|sessionStorage)\s*[.(]/);
 });

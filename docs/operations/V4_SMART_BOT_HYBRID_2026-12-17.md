@@ -122,3 +122,14 @@
 - 根管理员实机截图：@svip221 200 GRAM 精确详情、购买前挂牌复核成功（尚未发起付款）、开启资产提醒显示已保存；未上链 @pinbaobao 20 GRAM 仍显示正常，订单列表同步三条测试网退款/完成状态。未完成实际未上链详情、单订单详情及 Bot 订阅一致性/投递验收。返回 Bot 后 `/start`、主菜单及退出查询连续不响应。
 - 用户 VPS 诊断：freegment-customer-poll.service inactive/dead、MainPID=0、Result=success、ExecMainStatus=0、NRestarts=0；持久状态 blocked=false、游标存在、1 个会话。最后日志在多次 transient_failure 后两次 healthy=false，随后正常停止；没有证据表明发生 409 或状态锁定，Telegram 上游具体 HTTP 状态未被原版记录。代码确认原健康检查把所有非成功 getMe/getWebhookInfo 响应当作确定性身份/钩子阻断，从而使连续进程以成功状态退出。
 - 修复只区分确定性身份错误/Telegram 认证错误/真实 webhook 和可重试的 HTTP、格式、网络异常；未完成两项验证绝不调用 getUpdates。临时异常保留游标和会话，清除健康缓存，2/4/8/16/30 秒退避，429 至少等待 30 秒并按有效 retry_after（上限 300 秒）延迟；日志仅记录健康阶段、状态码和非敏感分类。真实错 Bot、明确认证失败、非空 webhook、既有 409 持久锁保持停止；无 webhook 改动、第二轮询、Secrets、交易、SQL 或 Mini App 前端改动。本地以最新 GitHub 依赖运行客户轮询 24/24 通过；现有集中 CI 待验收，随后只替换客户 Bot release 并重启其单一服务，保留原配置与状态。
+
+### Bot 永久修复实机验收记录（2026-12-17）
+- fd803c7b9ad011157287714f0daebc83782dd544 的 Contracts 49994587155 completed/success。用户临时重启后服务 active，截图确认 /start 回复、Mini App 开启和关闭提醒均在 Bot 我的订阅显示同一资产 @svip221 的状态；关闭保留旧关注，未证实实际提醒投递。用户随后确认 CUSTOMER_BOT_HEALTH_FIX_READY 后 /start 正常回复，并要求开始下一步。不据此宣称真实交易、全量发布或上游故障真实注入验收。
+- 用户要求此后每次集中提交报告附一键可点击续开发指令：复核实际提交短 SHA 的全部 GitHub Actions 验收结果，如有失败直接修复，全部通过后继续实际归档阶段/批次及具体批次内容。不得虚构阶段或跨越真实资金门禁；阶段编号以 1c5c793 七阶段及后续 GitHub 细化归档为准。
+
+## V4 第二阶段 · Mini App 账户业务第一批（2026-12-17，集中候选）
+- 保持四类市场标签和既有侧栏顺序。顶栏登录 Telegram 打开真实签名身份账户（只投影签名用户的安全用户名/名称）；按当前 Telegram 数字 ID 统计实际登记资产与定价记录、按原页面名单展示。我的资产/店铺点行按真实 ID 和当前卖家重新读取单条记录：他人/不存在/未定价店铺记录为空，绝不传输 payout wallet 或扩展到同一钱包的其它 Telegram 账号。保留登记不等于所有权的提示，管理/上架前往现有 /offchain 真实功能入口，不新建挂牌/资金动作。
+- 我的收益通过仅 service_role 的原 v4_growth_bot_my_rewards 读取已显式授权、尚有效的同一 Bot 账号短期读权限；只投影可申请、锁定、累计广告金奖励三个纳币字符串，不授予新的读取权限或包含钱包、他人订单、奖励明细。前端 30 秒短快照、刷新重新校验；未授权在官网 /invite 开启现有授权。广告管理仍经官网 /ads 核验钱包，未把 Bot 的奖励授权扩展到广告账本或投放操作。真实广告余额/原生修改需后续单独授权。
+- 原生钱包连接候选以项目已固定 TON Connect SDK/UI 和官方 manifest 为基础，独立内存存储、禁恢复、禁分析事件、连接页离开时断开；仅本地显示缩略地址、网络和未核验状态，不发送钱包地址给 Edge、不请求 ton_proof、签名、支付，不共享网站会话。网站继续执行钱包身份核验。SDK 的连接界面仅支持其已确认的英/俄语种，Freegment 自身 132 键八语言；真实移动钱包连接尚需 CI 和实机确认。
+- 新 v4-admin-center-customer-mini-app-account.sql 复用现行策略、五页名单、30次/分钟共享额度；account RPC 仅 service_role 可执行；Edge 验证严格 account request 形状与身份，到期拒绝，白名单回传。legacy release 宣告 accountActions 后启用，与先部署前端兼容。完整隔离 PostgreSQL 测试包含真实归属/其它账号/店铺过滤、根试点、页限制、共享额度、收益授权及聚合隐私。既有增长回归继续验证实际授权函数；新测试双重投影。原生连接静态约束测试不等同钱包实机。
+- 基于并行最新 P3.7 第二批 1a1c31a53902c3500f98e8a45144d1a4de32553b；仅对最新 Contracts workflow 安装步骤追加 account SQL，保留对方所有审计工作。本地 Node 72/72、八语言完整检查通过；本环境无 PostgreSQL、Deno 或前端依赖，完整数据库与 TypeScript/Vite 构建由既有 CI 执行。未部署增量、未修改 VPS/Supabase 数据或 Secrets、未开放真实支付、真实成交、交付或自动退款。下一批在本批 CI/生产根试点实机确认后继续原生 TON Proof 会话候选及钱包绑定的广告只读授权（不绕过 P3.7 独立审计和真实交易门禁）。

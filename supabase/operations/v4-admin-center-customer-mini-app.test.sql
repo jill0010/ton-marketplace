@@ -261,4 +261,62 @@ DO $test$ BEGIN
  IF public.v4_ops_customer_mini_app_detail('999997','marketplace','product','20000000-0000-0000-0000-000000000001','watch_on',false)<>jsonb_build_object('limited',true) THEN RAISE EXCEPTION 'detail quota bypass';END IF;
 END $test$;
 RESET ROLE;
+-- Account overview and owned detail reuse the same release/identity/quota gate.
+DO $test$ BEGIN
+ IF has_function_privilege('anon','public.v4_ops_customer_mini_app_account(text,text,text,text)','EXECUTE')
+ OR has_function_privilege('authenticated','public.v4_ops_customer_mini_app_account(text,text,text,text)','EXECUTE')
+ OR NOT has_function_privilege('service_role','public.v4_ops_customer_mini_app_account(text,text,text,text)','EXECUTE') THEN RAISE EXCEPTION 'account permissions';END IF;
+END $test$;
+UPDATE v4_ops_private.customer_mini_app_release SET mode='root',pages=ARRAY['marketplace','assets','orders','store','auctions'];
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_account('444444','assets','summary',NULL)<>jsonb_build_object('denied',true) THEN RAISE EXCEPTION 'account pilot gate';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_release SET mode='public';
+DELETE FROM v4_ops_private.customer_mini_app_limits WHERE telegram_id IN ('444444','555555');
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE r jsonb; BEGIN
+ r:=public.v4_ops_customer_mini_app_account('444444','assets','summary',NULL);
+ IF r->'account'<>jsonb_build_object('registered',2,'priced',1) THEN RAISE EXCEPTION 'own account counts: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_account('444444','assets','asset','-1001');
+ IF r->'rows'->0->>'name'<>'@mine' OR r::text LIKE '%SECRET%' THEN RAISE EXCEPTION 'own asset detail: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_account('555555','assets','asset','-1001');
+ IF jsonb_array_length(r->'rows')<>0 THEN RAISE EXCEPTION 'foreign asset detail';END IF;
+ r:=public.v4_ops_customer_mini_app_account('444444','store','asset','-1002');
+ IF jsonb_array_length(r->'rows')<>0 THEN RAISE EXCEPTION 'unpriced store detail';END IF;
+ r:=public.v4_ops_customer_mini_app_account('444444','assets','earnings',NULL);
+ IF r->'account'<>'{"authorized":false}'::jsonb THEN RAISE EXCEPTION 'earnings without grant';END IF;
+ r:=public.v4_ops_customer_mini_app_release('444444','assets',0);
+ IF r->>'accountActions' IS DISTINCT FROM 'true' OR r->>'detailActions' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'account capability';END IF;
+END $test$;
+RESET ROLE;
+-- The actual grant RPC is tested by the existing Growth suite. A transaction-
+-- local double tests that this wrapper never leaks its private fields or history.
+CREATE OR REPLACE FUNCTION public.v4_growth_bot_my_rewards(p_id text) RETURNS jsonb
+LANGUAGE sql SECURITY DEFINER SET search_path='' AS $fixture$
+ SELECT CASE WHEN p_id='444444' THEN '{"available_nano":"1000000001","locked_nano":"0","ads_credited_nano":"5","wallet":"SECRET","credits":[{"claim_id":"SECRET"}]}'::jsonb END
+$fixture$;
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE r jsonb; BEGIN
+ r:=public.v4_ops_customer_mini_app_account('444444','assets','earnings',NULL);
+ IF r->'account'<>jsonb_build_object('authorized',true,'availableNano','1000000001','lockedNano','0','adsCreditedNano','5') OR r::text LIKE '%SECRET%' THEN RAISE EXCEPTION 'reward aggregate projection: %',r;END IF;
+ r:=public.v4_ops_customer_mini_app_account('555555','assets','earnings',NULL);
+ IF r->'account'<>'{"authorized":false}'::jsonb THEN RAISE EXCEPTION 'reward identity isolation';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_release SET pages=ARRAY['marketplace'];
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE r jsonb; BEGIN
+ r:=public.v4_ops_customer_mini_app_account('444444','marketplace','summary',NULL);
+ IF r->'account'<>jsonb_build_object('registered',NULL,'priced',NULL) THEN RAISE EXCEPTION 'disabled page counts';END IF;
+ IF public.v4_ops_customer_mini_app_account('444444','assets','asset','-1001')<>jsonb_build_object('denied',true) THEN RAISE EXCEPTION 'asset page denied';END IF;
+END $test$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_limits SET requests=30,window_at=date_trunc('minute',clock_timestamp()) WHERE telegram_id='444444';
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN
+ IF public.v4_ops_customer_mini_app_account('444444','marketplace','summary',NULL)<>jsonb_build_object('limited',true) THEN RAISE EXCEPTION 'account quota bypass';END IF;
+END $test$;
+RESET ROLE;
 ROLLBACK;
