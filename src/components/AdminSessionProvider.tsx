@@ -19,15 +19,29 @@ async function readNativeSession(){
  if(r.error)throw r.error;
  return r.data.session;
 }
-type Shared={view:AdminSessionView;admission:AdminWalletAdmission|null;restore:()=>Promise<void>;accept:(a:AdminWalletAdmission)=>void;forgetWallet:()=>void;beginLogin:()=>void;finishLogin:()=>void;logout:()=>Promise<void>};
+type Shared={view:AdminSessionView;admission:AdminWalletAdmission|null;captureAdmission:(a:AdminWalletAdmission)=>()=>boolean;restore:()=>Promise<void>;accept:(a:AdminWalletAdmission)=>void;forgetWallet:()=>void;beginLogin:()=>void;finishLogin:()=>void;logout:()=>Promise<void>};
 const Context=createContext<Shared|null>(null);
 export function useAdminSession(){const ctx=useContext(Context);if(!ctx)throw Error("AdminSessionProvider is required");return ctx}
 export function AdminSessionProvider({children}:{children:ReactNode}){
  const [ton]=useTonConnectUI(),wallet=useTonWallet();
- const [view,setView]=useState(initialAdminSession),ref=useRef(initialAdminSession),seq=useRef(0),mounted=useRef(false),restored=useRef(false),running=useRef(false),loginPending=useRef(false),nativeScope=useRef<AdminNativeScope|null>(null),closing=useRef(false),externallySealed=useRef(false),[now,setNow]=useState(()=>Date.now());
- const publish=useCallback((v:AdminSessionView)=>{ref.current=v;if(mounted.current)setView(v)},[]);
- const clear=useCallback(()=>{++seq.current;running.current=false;publish({...initialAdminSession,formal:"denied",phase:"ready"})},[publish]);
- const forgetWallet=useCallback(()=>{++seq.current;running.current=false;publish({...ref.current,admission:null,expiresAt:0,phase:"ready"})},[publish]);
+ const [view,setView]=useState(initialAdminSession),ref=useRef(initialAdminSession),seq=useRef(0),mounted=useRef(false),restored=useRef(false),running=useRef(false),loginPending=useRef(false),nativeScope=useRef<AdminNativeScope|null>(null),closing=useRef(false),externallySealed=useRef(false),authorityEpoch=useRef(0),[now,setNow]=useState(()=>Date.now());
+ const publish=useCallback((v:AdminSessionView)=>{
+  const old=ref.current,a=old.admission,b=v.admission;
+  if(old.formal!==v.formal||old.actor!==v.actor||a?.sessionKey!==b?.sessionKey||a?.sessionAal!==b?.sessionAal||a?.address!==b?.address||a?.walletOnly!==b?.walletOnly||a?.fast!==b?.fast||!!a!==!!b||(!!a&&old.expiresAt<=Date.now()))++authorityEpoch.current;
+  ref.current=v;if(mounted.current)setView(v);
+ },[]);
+ const captureAdmission=useCallback((a:AdminWalletAdmission)=>{
+  const epoch=authorityEpoch.current;
+  if(ref.current.admission!==a)throw Error("Admin admission changed");
+  const live=()=>{
+   const current=visibleAdminAdmission(ref.current,ton.wallet?.account,Date.now()),native=nativeScope.current;
+   return mounted.current&&!closing.current&&!loginPending.current&&!externallySealed.current&&epoch===authorityEpoch.current&&!!current&&current.actor===a.actor&&current.address===a.address&&current.sessionKey===a.sessionKey&&current.sessionAal===a.sessionAal&&current.walletOnly===a.walletOnly&&!!native&&native.actor===a.actor&&native.key===a.sessionKey&&native.aal===a.sessionAal&&native.expiresAt>Date.now();
+  };
+  if(!live())throw Error("Admin admission unavailable");
+  return live;
+ },[ton]);
+ const clear=useCallback(()=>{++authorityEpoch.current;++seq.current;running.current=false;publish({...initialAdminSession,formal:"denied",phase:"ready"})},[publish]);
+ const forgetWallet=useCallback(()=>{++authorityEpoch.current;++seq.current;running.current=false;publish({...ref.current,admission:null,expiresAt:0,phase:"ready"})},[publish]);
  const beginLogin=useCallback(()=>{loginPending.current=true;externallySealed.current=false;forgetWallet()},[forgetWallet]);
  const finishLogin=useCallback(()=>{loginPending.current=false},[]);
  const accept=useCallback((a:AdminWalletAdmission)=>{
@@ -171,9 +185,9 @@ export function AdminSessionProvider({children}:{children:ReactNode}){
   window.addEventListener("pointerdown",touch);window.addEventListener("keydown",touch);
   const poll=window.setInterval(()=>{if(document.visibilityState==="visible"&&(ref.current.actor||ref.current.phase==="retry"))void check(!!ref.current.admission)},30000);
   const clock=window.setInterval(()=>{const time=Date.now();setNow(time);if(nativeScope.current&&time>=nativeScope.current.expiresAt){nativeScope.current=null;clear()}},1000);
-  return()=>{mounted.current=false;++seq.current;running.current=false;window.clearTimeout(initial);offCoordination();if(recheck!==undefined)window.clearTimeout(recheck);sub.data.subscription.unsubscribe();unsubscribe();window.clearInterval(poll);window.clearInterval(clock);window.removeEventListener("pointerdown",touch);window.removeEventListener("keydown",touch)};
+  return()=>{mounted.current=false;++authorityEpoch.current;++seq.current;running.current=false;window.clearTimeout(initial);offCoordination();if(recheck!==undefined)window.clearTimeout(recheck);sub.data.subscription.unsubscribe();unsubscribe();window.clearInterval(poll);window.clearInterval(clock);window.removeEventListener("pointerdown",touch);window.removeEventListener("keydown",touch)};
  },[ton,check,clear,closeScoped]);
  const admission=visibleAdminAdmission(view,wallet?.account,now);
- const value=useMemo(()=>({view,admission,restore,accept,forgetWallet,beginLogin,finishLogin,logout}),[view,admission,restore,accept,forgetWallet,beginLogin,finishLogin,logout]);
+ const value=useMemo(()=>({view,admission,captureAdmission,restore,accept,forgetWallet,beginLogin,finishLogin,logout}),[view,admission,captureAdmission,restore,accept,forgetWallet,beginLogin,finishLogin,logout]);
  return <Context.Provider value={value}>{children}</Context.Provider>;
 }

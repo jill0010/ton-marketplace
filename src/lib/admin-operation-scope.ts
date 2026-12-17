@@ -16,3 +16,50 @@ export async function requireAdminContinuity(expected:AdminNativeScope,read:()=>
 export function adminWalletCurrent(account:{address:string;chain:string}|null|undefined,address:string):boolean{
  return account?.address===address&&account.chain==="-239";
 }
+
+export async function checkedAdminBearer(expected:AdminNativeScope,read:()=>Promise<unknown>,live:()=>boolean,now:()=>number):Promise<string>{
+ if(!live())throw Error("Admin operation invalidated");
+ const session=await read(),current=adminNativeScope(session,now());
+ if(!live()||!sameAdminAuthority(expected,current)||!session||typeof (session as {access_token?:unknown}).access_token!=="string")throw Error("Admin session changed");
+ return (session as {access_token:string}).access_token;
+}
+export async function runBoundAdmin<T>(expected:AdminNativeScope,read:()=>Promise<unknown>,live:()=>boolean,now:()=>number,dispatch:(token:string)=>Promise<T>):Promise<T>{
+ const token=await checkedAdminBearer(expected,read,live,now);
+ if(!live())throw Error("Admin operation invalidated");
+ let result:T;
+ try{result=await dispatch(token)}catch(error){await checkedAdminBearer(expected,read,live,now);throw error}
+ await checkedAdminBearer(expected,read,live,now);
+ if(!live())throw Error("Admin operation invalidated");
+ return result;
+}
+export type AdminWalletStepStatus={mode:"disabled"|"observe"|"wallet";verified:boolean;expires_at?:string|null};
+export function walletStepStatus(value:unknown):AdminWalletStepStatus{
+ const s=value as Partial<AdminWalletStepStatus>|null;
+ if(!s||!(s.mode==="disabled"||s.mode==="observe"||s.mode==="wallet")||typeof s.verified!=="boolean")throw Error("Wallet confirmation status unavailable");
+ return s as AdminWalletStepStatus;
+}
+// All dependencies are injected, including the signature callback. No payment
+// payload is accepted here. Server challenge/consume checks remain mandatory.
+export async function runAdminWalletStep(d:{
+ expected:AdminNativeScope;read:()=>Promise<unknown>;live:()=>boolean;now:()=>number;
+ mode:"wallet"|"observe";address:string;allowExisting:boolean;
+ status:(token:string)=>Promise<unknown>;
+ challenge:(token:string)=>Promise<unknown>;
+ sign:(text:string)=>Promise<unknown>;
+ submit:(token:string,nonce:string,result:unknown)=>Promise<unknown>;
+}):Promise<AdminWalletStepStatus>{
+ const scoped=<T>(call:(token:string)=>Promise<T>)=>runBoundAdmin(d.expected,d.read,d.live,d.now,call);
+ const status=walletStepStatus(await scoped(d.status));
+ if(status.mode!==d.mode)throw Error("Wallet confirmation mode changed");
+ if(d.allowExisting&&status.verified&&Date.parse(status.expires_at??"")>d.now())return status;
+ const challenge=await scoped(d.challenge) as {nonce?:unknown;text?:unknown;wallet?:unknown}|null;
+ if(!challenge||typeof challenge.nonce!=="string"||!/^[0-9a-f]{64}$/.test(challenge.nonce)||typeof challenge.text!=="string"||!challenge.text||challenge.wallet!==d.address)throw Error("Wallet challenge rejected");
+ await checkedAdminBearer(d.expected,d.read,d.live,d.now);
+ if(!d.live())throw Error("Admin operation invalidated");
+ const result=await d.sign(challenge.text);
+ const receipt=await scoped(token=>d.submit(token,challenge.nonce as string,result)) as {success?:unknown}|null;
+ if(receipt?.success!==true)throw Error("Wallet receipt rejected");
+ const checked=walletStepStatus(await scoped(d.status));
+ if(checked.mode!==d.mode||!checked.verified||!(Date.parse(checked.expires_at??"")>d.now()))throw Error("Wallet receipt not confirmed");
+ return checked;
+}
