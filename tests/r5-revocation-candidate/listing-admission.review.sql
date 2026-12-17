@@ -8,7 +8,7 @@ create table r5_listing_review.proofs(
  network integer not null check(network=-239), wallet text not null check(wallet ~ '^0:[0-9a-f]{64}$'),
  kind text not null check(kind in ('username','phone_number','gift')),
  item text not null check(item ~ '^0:[0-9a-f]{64}$'), collection text not null check(collection ~ '^0:[0-9a-f]{64}$'),
- item_index numeric(20,0) not null check(item_index between 0 and 18446744073709551615),
+ item_index numeric not null check(item_index=trunc(item_index) and item_index between 0 and 115792089237316195423570985008687907853269984665640564039457584007913129639935),
  terms_hash text not null check(terms_hash ~ '^[0-9a-f]{64}$'),
  verified_at timestamptz not null, expires_at timestamptz not null, consumed_at timestamptz,
  check(expires_at>verified_at and expires_at<=verified_at+interval '2 minutes')
@@ -18,7 +18,7 @@ create table r5_listing_review.observations(
  network integer not null check(network=-239), owner_wallet text not null check(owner_wallet ~ '^0:[0-9a-f]{64}$'),
  kind text not null check(kind in ('username','phone_number','gift')),
  item text not null check(item ~ '^0:[0-9a-f]{64}$'), collection text not null check(collection ~ '^0:[0-9a-f]{64}$'),
- item_index numeric(20,0) not null check(item_index between 0 and 18446744073709551615),
+ item_index numeric not null check(item_index=trunc(item_index) and item_index between 0 and 115792089237316195423570985008687907853269984665640564039457584007913129639935),
  observed_at timestamptz not null, evidence_hash text not null check(evidence_hash ~ '^[0-9a-f]{64}$'),
  collection_verified boolean not null, ownership_verified boolean not null, consumed_at timestamptz
 );
@@ -26,7 +26,7 @@ create table r5_listing_review.admissions(
  request_id uuid primary key, proof_id uuid not null unique references r5_listing_review.proofs(id),
  observation_id uuid not null unique references r5_listing_review.observations(id),
  actor uuid not null, session_id uuid not null, network integer not null, wallet text not null,
- kind text not null,item text not null,collection text not null,item_index numeric(20,0) not null,
+ kind text not null,item text not null,collection text not null,item_index numeric not null check(item_index=trunc(item_index) and item_index between 0 and 115792089237316195423570985008687907853269984665640564039457584007913129639935),
  terms_hash text not null,evidence_hash text not null, admitted_at timestamptz not null,
  -- Reserve the physical asset across category labels, not just within a kind.
  unique(network,item)
@@ -46,7 +46,7 @@ begin
  if p_request is null or p_actor is null or p_session is null or p_proof is null or p_observation is null then return false;end if;
  if p_network is distinct from -239 or p_kind is null or p_kind not in ('username','phone_number','gift')
  or p_wallet is null or p_wallet !~ '^0:[0-9a-f]{64}$' or p_item is null or p_item !~ '^0:[0-9a-f]{64}$'
- or p_collection is null or p_collection !~ '^0:[0-9a-f]{64}$' or p_index is null or p_index<>trunc(p_index) or p_index not between 0 and 18446744073709551615
+ or p_collection is null or p_collection !~ '^0:[0-9a-f]{64}$' or p_index is null or p_index<>trunc(p_index) or p_index not between 0 and 115792089237316195423570985008687907853269984665640564039457584007913129639935
  or p_terms is null or p_terms !~ '^[0-9a-f]{64}$' then return false;end if;
  -- Stable lock order: native session -> proof -> observation -> asset.
  perform 1 from auth.sessions where id=p_session and user_id=p_actor for share;

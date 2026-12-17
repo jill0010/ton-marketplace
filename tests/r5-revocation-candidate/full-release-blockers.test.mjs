@@ -85,3 +85,13 @@ test("R5 synthetic listing crypto adapter remains isolated from production route
  assert.ok(!/fetch\(|Deno\.serve\(|sendTransaction|signData\(/.test(proof+adapter));
  for(const path of ["supabase/functions/marketplace-v2-state/index.ts","supabase/functions/ton-proof-verify/index.ts","supabase/functions/v4-customer-mini-app/index.ts"])assert.ok(!/listing-(proof|evidence)\.review/.test(read(path)));
 });
+
+test("R5 uint256 evidence and SQL storage preserve exact integer precision",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const sql=read("tests/r5-revocation-candidate/listing-admission.review.sql"),adapter=read("tests/r5-revocation-candidate/listing-evidence.review.ts");
+ assert.ok(!sql.includes("numeric(20,0)")&&!sql.includes("numeric(78,0)"));
+ assert.equal((sql.match(/item_index=trunc\(item_index\)/g)??[]).length,3);
+ assert.ok(sql.includes("115792089237316195423570985008687907853269984665640564039457584007913129639935")&&adapter.includes("BigInt(i.index)<(1n<<256n)"));
+ const assembly=read("tests/r5-revocation-candidate/listing-assembled.test.ts");
+ assert.ok(assembly.includes("set local role service_role")&&assembly.includes("rollback;")&&assembly.includes('Deno.Command("psql"'));
+});

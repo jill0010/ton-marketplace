@@ -14,7 +14,7 @@ const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.dige
 function validIntent(i:ListingIntent){
  return [i.actor,i.session,i.request,i.proofId,i.observationId].every(x=>typeof x==="string"&&uuid.test(x))&&
  i.network===-239&&kinds.includes(i.kind)&&[i.wallet,i.item,i.collection].every(x=>typeof x==="string"&&addr.test(x))&&
- typeof i.index==="string"&&/^(0|[1-9][0-9]{0,19})$/.test(i.index)&&BigInt(i.index)<=18446744073709551615n&&
+ typeof i.index==="string"&&/^(0|[1-9][0-9]{0,77})$/.test(i.index)&&BigInt(i.index)<(1n<<256n)&&
  [i.termsHash,i.nonce].every(x=>typeof x==="string"&&hex.test(x))&&Number.isSafeInteger(i.issuedAt)&&Number.isSafeInteger(i.expiresAt)&&i.issuedAt>=0&&i.expiresAt>i.issuedAt&&i.expiresAt-i.issuedAt<=120;
 }
 export async function listingFixturePayload(i:ListingIntent){
@@ -33,14 +33,16 @@ export async function reviewListingEvidence(intent:ListingIntent,body:Record<str
  const i=Object.freeze({...intent});
  const trustedPins=pins.map(p=>Object.freeze({...p}));
  const policies=policy.map(p=>Object.freeze({...p}));
- const clock=()=>{const t=ports.now();if(!Number.isSafeInteger(t)||t<i.issuedAt||t>=i.expiresAt)throw Error("Expired intent");return t};
+ let last=i.issuedAt;
+ const clock=()=>{const t=ports.now();if(!Number.isSafeInteger(t)||t<last||t>=i.expiresAt)throw Error("Expired intent or clock rollback");last=t;return t};
  const current=async()=>{const a=await ports.readAuthority();if(!a||a.actor!==i.actor||a.session!==i.session)throw Error("Authority changed");return clock()};
  try{
+  const immutableBody=structuredClone(body);
   if(!validIntent(i)||trustedPins.length!==2||trustedPins[0].source===trustedPins[1].source||trustedPins.some(p=>!p.source||p.key.type!=="public"||p.key.algorithm.name!=="Ed25519"))throw Error("Invalid trust configuration");
   const keyBytes=await Promise.all(trustedPins.map(p=>crypto.subtle.exportKey("raw",p.key)));
   if(new Uint8Array(keyBytes[0]).every((b,n)=>b===new Uint8Array(keyBytes[1])[n]))throw Error("Observer key reuse");
   const expected=await listingFixturePayload(i),initial=await current();
-  const p=await verifyListingFixtureProof(body,initial,expected);
+  const p=await verifyListingFixtureProof(immutableBody,initial,expected);
   if(p.wallet!==i.wallet||p.timestamp<i.issuedAt)throw Error("Proof scope mismatch");
   const verifiedAt=await current();
   const reports=(await ports.readReports(i)).map(v=>({report:Object.freeze({...v.report}),signature:Uint8Array.from(v.signature)}));
