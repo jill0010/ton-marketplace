@@ -457,3 +457,40 @@ test("Mini App support uses signed sender and shared ticket; restricts scope, ch
  assert.equal((await unsafe.json()).ticket.response,null);
  let clock=now;assert.equal((await handleMiniApp(req({...body(),support:read}),approved,async()=>{clock=now+900;return Response.json({ready:true,ticket})},()=>clock)).status,401);
 });
+
+test("Mini App language preference is signed, bounded and shared without projecting private fields",async()=>{
+ for(const [action,value,language] of [["language_read",null,"zh"],["language_set","ar","ar"]]){
+  const experience={action,value};
+  const r=await handleMiniApp(req({...body(),experience}),approved,async(url,o)=>{
+   assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_experience"));
+   assert.deepEqual(JSON.parse(o.body),{p_id:String(uid),p_page:"assets",p_action:action,p_value:value,p_expires:now+900});
+   return Response.json({ready:true,language,telegram_id:"SECRET",wallet:"SECRET"});
+  },()=>now);
+  assert.equal(r.status,200);assert.deepEqual(await r.json(),{experience,language,expiresAt:now+900});
+ }
+ for(const experience of [{action:"language_read",value:"en"},{action:"language_set",value:"de"},{action:"language_set",value:"zh",telegram_id:"123"},{action:"language_set",value:null},{action:"submit",value:"ar"}]){
+  assert.equal((await handleMiniApp(req({...body(),experience}),approved,noNetwork,()=>now)).status,400);
+ }
+ const experience={action:"language_set",value:"ar"};
+ assert.equal((await handleMiniApp(req({...body(),initData:"forged",experience}),approved,noNetwork,()=>now)).status,401);
+ for(const [result,status] of [[{disabled:true},503],[{denied:true},403],[{limited:true},429],[{rejected:true},401],[{ready:true,language:"en"},503]]){
+  assert.equal((await handleMiniApp(req({...body(),experience}),approved,async()=>Response.json(result),()=>now)).status,status);
+ }
+ let clock=now;assert.equal((await handleMiniApp(req({...body(),experience}),approved,async()=>{clock=now+900;return Response.json({ready:true,language:"ar"})},()=>clock)).status,401);
+});
+test("Mini App sharing checks an exact marketplace product only and returns no URL or private metadata",async()=>{
+ const item="a0000000-0000-0000-0000-000000000031",experience={action:"share_check",value:item};
+ for(const shareable of [true,false]){
+  const r=await handleMiniApp(req({...body(),page:"marketplace",experience}),approved,async(url,o)=>{
+   assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_experience"));
+   assert.deepEqual(JSON.parse(o.body),{p_id:String(uid),p_page:"marketplace",p_action:"share_check",p_value:item,p_expires:now+900});
+   return Response.json({ready:true,shareable,url:"https://evil.example",owner:"SECRET",amount:123});
+  },()=>now);
+  assert.equal(r.status,200);assert.deepEqual(await r.json(),{experience,shareable,expiresAt:now+900});
+ }
+ for(const bad of [{...body(),page:"orders",experience},{...body(),page:"marketplace",experience:{...experience,value:"https://evil.example"}},{...body(),page:"marketplace",experience:{...experience,value:"-123456"}},{...body(),page:"marketplace",experience:{...experience,source:"order"}},{...body(),page:"marketplace",offset:20,experience}]){
+  assert.equal((await handleMiniApp(req(bad),approved,noNetwork,()=>now)).status,400);
+ }
+ const r=await handleMiniApp(req({...body(),page:"marketplace",experience}),approved,async()=>Response.json({ready:true,shareable:"true"}),()=>now);
+ assert.equal(r.status,503);
+});

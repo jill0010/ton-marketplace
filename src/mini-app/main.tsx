@@ -5,6 +5,7 @@ import "./style.css"
 import {walletRequest,walletIsVerified,shortWallet,type WalletStatus} from "./wallet-api"
 import {subscriptionRequest} from "./subscriptions"
 import {supportRequest} from "./support"
+import {experienceRequest,PublicShare} from "./experience"
 import AccountPanel,{type AccountSelection,type AccountView} from "./account-view"
 
 type Row={id:string;name:string;status:string;category?:string;amount?:string;side?:string;updated?:string;ends?:string}
@@ -31,7 +32,7 @@ const categoryKeys={username:"collectUsername",number:"collectNumber",gift:"gift
 const listingKeys={all:"allListings",fixed:"forSale",auction:"onAuction",channel:"channel",supergroup:"supergroup"} as const
 const sortKeys={popular:"popular",price_asc:"priceAsc",price_desc:"priceDesc",newest:"newestListing",ending:"endingSoon"} as const
 const siteRoutes={telegram:"https://freegment.com/telegram-login",ads:"https://freegment.com/ads",earnings:"https://freegment.com/invite",wallet:"https://freegment.com/profile",assets:"https://freegment.com/offchain",store:"https://freegment.com/offchain"} as const
-type TelegramApp={initData:string;ready:()=>void;expand?:()=>void;close:()=>void;openLink?:(url:string)=>void;BackButton?:{show:()=>void;hide:()=>void;onClick:(f:()=>void)=>void;offClick:(f:()=>void)=>void}}
+type TelegramApp={initData:string;ready:()=>void;expand?:()=>void;close:()=>void;openLink?:(url:string)=>void;openTelegramLink?:(url:string)=>void;BackButton?:{show:()=>void;hide:()=>void;onClick:(f:()=>void)=>void;offClick:(f:()=>void)=>void}}
 const telegram=()=> (window as Window & {Telegram?:{WebApp?:TelegramApp}}).Telegram?.WebApp
 const initialPage=()=>{const value=new URLSearchParams(window.location.search).get("page");return isPage(value)?value:"marketplace"}
 const endpoint="https://qmvvlkierfiogituccbo.supabase.co/functions/v1/v4-customer-mini-app"
@@ -91,6 +92,7 @@ function MiniApp(){
  const [menuOpen,setMenuOpen]=useState(false)
  const [subscriptionsReady,setSubscriptionsReady]=useState(false)
  const [supportReady,setSupportReady]=useState(false)
+ const [languageReady,setLanguageReady]=useState(false)
  const [walletMenuStatus,setWalletMenuStatus]=useState<WalletStatus|null>(null),[walletMenuChecking,setWalletMenuChecking]=useState(false),[walletMenuError,setWalletMenuError]=useState(false),[walletUnlinkBusy,setWalletUnlinkBusy]=useState(false),[walletUnlinkFailed,setWalletUnlinkFailed]=useState(false)
  const [walletTransport,setWalletTransport]=useState<string|null>(null),walletUnlinkLock=useRef(false)
  const activeTab=useRef<HTMLButtonElement>(null)
@@ -216,6 +218,12 @@ function MiniApp(){
   return()=>{live=false;c.abort();clearTimeout(timeout)}
  },[menuOpen,accountReady,verified,launchExpiry,page])
  useEffect(()=>{
+  setLanguageReady(false);if(!menuOpen||!accountReady||!verified||!launchExpiry)return
+  const c=new AbortController();const timeout=window.setTimeout(()=>c.abort(),10000);let live=true
+  void experienceRequest({endpoint,apiKey:key,initData:init.current,expiresAt:launchExpiry,page},"language_read",null,c.signal).then(p=>{if(live&&"language" in p){setLanguageReady(true);setLang(p.language)}}).catch(()=>{}).finally(()=>clearTimeout(timeout))
+  return()=>{live=false;c.abort();clearTimeout(timeout)}
+ },[menuOpen,accountReady,verified,launchExpiry,page])
+ useEffect(()=>{
   setWalletMenuStatus(null);setWalletMenuError(false)
   if(!menuOpen||!accountReady||!verified||!launchExpiry||walletUnlinkBusy){setWalletMenuChecking(false);if(!menuOpen)setWalletUnlinkFailed(false);return}
   let live=true;setWalletMenuChecking(true)
@@ -264,7 +272,7 @@ function MiniApp(){
     <div className="mini-menu-header"><strong>Freegment</strong><button type="button" className="mini-plain mini-menu-close" onClick={()=>drawer.current?.close()}>{t("close")}</button></div>
     {catalogReady?<><button type="button" className="mini-menu-link mini-telegram-account" onClick={()=>accountReady&&verified?openAccount("summary"):openSite("telegram")}><span><strong>{t("telegramLogin")}</strong>{verified&&<small>{t("telegramVerified")}</small>}</span><span aria-hidden="true">{accountReady&&verified?"›":"↗"}</span></button>
      <section className="mini-menu-group">{renderMenuPages(["assets","orders","store"])}
-      {verified&&<>{supportReady&&<button type="button" className="mini-menu-link" onClick={()=>openAccount("support")}>{t("customerSupport")}<span aria-hidden="true">›</span></button>}{subscriptionsReady&&<button type="button" className="mini-menu-link" onClick={()=>openAccount("subscriptions")}>{t("mySubscriptions")}<span aria-hidden="true">›</span></button>}<button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("ads"):openSite("ads")}>{t("adsManager")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button><button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("earnings"):openSite("earnings")}>{t("myEarnings")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button></>}
+      {verified&&<>{languageReady&&<button type="button" className="mini-menu-link" onClick={()=>openAccount("language")}>{t("languageSettings")}<span aria-hidden="true">›</span></button>}{supportReady&&<button type="button" className="mini-menu-link" onClick={()=>openAccount("support")}>{t("customerSupport")}<span aria-hidden="true">›</span></button>}{subscriptionsReady&&<button type="button" className="mini-menu-link" onClick={()=>openAccount("subscriptions")}>{t("mySubscriptions")}<span aria-hidden="true">›</span></button>}<button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("ads"):openSite("ads")}>{t("adsManager")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button><button type="button" className="mini-menu-link" onClick={()=>accountReady?openAccount("earnings"):openSite("earnings")}>{t("myEarnings")}<span aria-hidden="true">{accountReady?"›":"↗"}</span></button></>}
      </section>
      {verified&&<div className="mini-exit mini-wallet-menu">
       {accountReady&&(drawerAddress||walletMenuChecking||walletMenuError)&&<div className="mini-wallet-menu-status" role="status">
@@ -284,7 +292,7 @@ function MiniApp(){
    </div>
   </dialog>}
   <section aria-label={t(titleKey)} className="mini-body">
-   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount} onTransportChange={setWalletTransport}/>:<>
+   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount} onTransportChange={setWalletTransport} onLanguage={setLang}/>:<>
    {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button>{detailSource&&<button className="mini-plain" disabled={detailBusy} onClick={()=>runDetail("read")}>{t("refresh")}</button>}</div>:<>
     <div className="mini-heading"><h1>{t(titleKey)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
     <p className="mini-hint">{t(browsing?"catalogHint":hints[page])}</p>
@@ -320,6 +328,7 @@ function MiniApp(){
     <dl><div><dt>{t(amountKey)}</dt><dd>{displayedDetail.amount?<span dir="ltr">{displayedDetail.amount} GRAM</span>:t("priceNotSet")}</dd></div>
     {displayedDetail.updated&&<div><dt>{t("updated")}</dt><dd>{fmtTime(displayedDetail.updated,lang)}</dd></div>}
     {displayedDetail.ends&&<div><dt>{t("ends")}</dt><dd>{fmtTime(displayedDetail.ends,lang)}</dd></div>}</dl>
+    {currentDetail&&detailSource==="product"&&page==="marketplace"&&currentDetail.state==="available"&&currentDetail.row&&data&&!detailBusy&&<PublicShare key={currentDetail.row.id} ctx={{endpoint,apiKey:key,initData:init.current,expiresAt:data.expiresAt,page}} lang={lang} item={currentDetail.row.id} openTelegramLink={app?.openTelegramLink?(url=>app.openTelegramLink?.(url)):undefined}/>}
     {currentDetail&&detailSource&&!detailBusy&&<div className="mini-detail-actions">
      {currentDetail.state==="order"?<><p className="mini-hint">{t("orderProgress")}</p><button className="mini-primary" onClick={continueDetail}>{t("openOrderWebsite")}</button></>:<>
       {currentDetail.state==="available"&&<>{currentDetail.kind==="precheck"?<><p role="status" className="mini-hint">{t("listingVerified")} {t("websiteCheck")}</p><button className="mini-primary" onClick={continueDetail}>{t("continueWebsite")}</button></>:<button className="mini-primary" onClick={()=>runDetail("precheck")}>{t(detailSource==="auction"?"bidCheck":"listingCheck")}</button>}</>}

@@ -269,3 +269,9 @@
 - 根管理员明确报告「Mini App 第五批最终六项实机验收全部通过」，接受上一节实际清单：原生客服、分类及确认取消、重复工单防护与 Bot 同步、Admin Center 实际认领及回复、结案及回复双端一致、其他账号权限隔离。这是本人实机验收报告，并非代理重新操作。
 - 本次生产只读脱敏汇总：mode=root、support_enabled=true、subscriptions_enabled=true、wallet_identity_enabled=true、asset_management_enabled=true；有效根绑定1，根工单1、已结案1、未结案0、已回复1、与约定测试回复完全匹配1、共享 Admin Center support 任务与 bot-support 工单关联1。anon/authenticated 无新 RPC 执行权，service_role 有执行权。该快照相容于本人完整闭环报告，不将快照单独当作全部点击历史；不读取/保存个人身份或工单标识及无关客户内容。延续生产资源正文及哈希未独立取得的限制。
 - 第五批正式结束；本次未改动生产数据、Edge、Bot/VPS、Secrets、现有交易权限或通知投递。按 1c5c793 及 SMART-ACCESS-20261216、SMART-BOT-EXPERIENCE-20261216 既有规格推进剩余正式业务，不新增七阶段，不回退 P3.7/R4/R5，真实付款、成交、交付及自动退款保持关闭。
+
+### 第六批候选：Mini App 八语言设置与主动公开商品分享（2026-12-18）
+- 承接 SMART-BOT-EXPERIENCE-20261216 的明确语言同步及 SMART-ACCESS-20261216 §§4、7、8 的主动分享；复用已有 Telegram 数字 ID 语言偏好表与 Bot RPC，不新增语言表、网页语言同步或 Bot 发送动作。Mini App 菜单仅在独立真实查询通过后显示语言设置；八种原生语言名、明确保存、打开/恢复时重读，已保存返回值更新当前语言及 RTL，Bot 下一次正常交互读取相同偏好。
+- 使用独立默认关闭 language_settings_enabled、public_share_enabled；仅 root、当前有效签名会话及共享限频、service_role 新 RPC。分享只接受 marketplace 的固定价公开 NFT UUID，核验当前实际挂牌及互斥拍卖、已有公开市场播报且价格匹配；只返回布尔准入，不返回任何私人字段、任意 URL 或价格。30秒内由客户自行点击 Telegram 原生选择聊天分享官网固定商品短路径，或主动复制；不发送消息、不写入推广/奖励、不假定发送完成。不允许订单、未上链频道或非公开/失效/未播报商品、任意外链。关闭各功能相互独立。
+- 已复核官方 Telegram Mini Apps、Sharing Button、Main Mini App/direct link 规则：原生 openTelegramLink 和 https://t.me/share/url?url=URL 编码组合；未登记/核验 Main Mini App 或短名，故本批不生成 startapp，也不改旧 Inline 查询、官网短链接及 Referral Engine；待既有合规及实际配置证据后继续深链/推广归因联动。无需支付、钱包签名、提现或通知。
+- CI 新增隔离 SQL 及 Edge 验签、八语言共215键、字段白名单和公开链接准入回归；候选通过全部工作流后才进行独立 SQL/Edge 增量及根试点实际验收。实机：八语言保存/RTL，Bot /start 或语言设置及另一账号隔离，公开合格商品分享选择器及取消、复制官网正确链接，私有和关闭/失效资产不显示分享，不生成奖励或交易。P3.7/R4/R5、真实付款/成交/交付/自动退款关闭策略不变。

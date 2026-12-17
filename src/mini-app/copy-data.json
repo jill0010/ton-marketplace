@@ -210,7 +210,18 @@
     "supportGeneral": 200,
     "customerSupport": 201,
     "supportShared": 202,
-    "supportUncertain": 203
+    "supportUncertain": 203,
+    "languageSettings": 204,
+    "languageShared": 205,
+    "languageSave": 206,
+    "languageSaved": 207,
+    "languageUncertain": 208,
+    "publicShare": 209,
+    "shareCopy": 210,
+    "shareCopied": 211,
+    "shareRecheck": 212,
+    "shareManual": 213,
+    "shareHint": 214
   },
   "dictionary": {
     "en": [
@@ -417,7 +428,18 @@
       "General question",
       "Customer support",
       "Your latest ticket is shared with @FgmtBot and staff. Only one active ticket at a time.",
-      "Unable to confirm the request. Refresh to check before submitting again."
+      "Unable to confirm the request. Refresh to check before submitting again.",
+      "Language settings",
+      "This preference is shared with @FgmtBot for this Telegram account. The website language is unchanged.",
+      "Save language",
+      "Language saved.",
+      "Unable to confirm saving. Refresh before trying again.",
+      "Share listing",
+      "Copy public link",
+      "Link copied.",
+      "Recheck share link",
+      "Copy the link manually.",
+      "Choose a chat and send the public link yourself. Sharing is not a transaction or reward."
     ],
     "zh": [
       "商城",
@@ -623,7 +645,18 @@
       "一般问题",
       "客户服务",
       "最新工单与 @FgmtBot 及客服后台同步。同一时间仅可有一张未结案工单。",
-      "暂无法确认请求结果，请刷新查看后再提交。"
+      "暂无法确认请求结果，请刷新查看后再提交。",
+      "语言设置",
+      "此语言偏好与当前 Telegram 账号的 @FgmtBot 同步，不改变官网语言。",
+      "保存语言",
+      "语言已保存。",
+      "暂无法确认保存结果，请刷新后再试。",
+      "分享挂牌",
+      "复制公开链接",
+      "链接已复制。",
+      "重新核验分享链接",
+      "请手动复制链接。",
+      "由你选择聊天并主动发送公开链接；分享不代表成交或奖励。"
     ],
     "zh-TW": [
       "商城",
@@ -829,7 +862,18 @@
       "一般問題",
       "客戶服務",
       "最新工單與 @FgmtBot 及客服後台同步。同一時間僅可有一張未結案工單。",
-      "暫無法確認請求結果，請重新整理後再提交。"
+      "暫無法確認請求結果，請重新整理後再提交。",
+      "語言設定",
+      "此語言偏好與目前 Telegram 帳號的 @FgmtBot 同步，不改變官網語言。",
+      "儲存語言",
+      "語言已儲存。",
+      "暫無法確認儲存結果，請重新整理後再試。",
+      "分享掛牌",
+      "複製公開連結",
+      "連結已複製。",
+      "重新核驗分享連結",
+      "請手動複製連結。",
+      "由你選擇聊天並主動傳送公開連結；分享不代表成交或獎勵。"
     ],
     "ru": [
       "Маркетплейс",
@@ -1035,7 +1079,18 @@
       "Общий вопрос",
       "Поддержка",
       "Последнее обращение синхронизируется с @FgmtBot и сотрудниками. Только одно активное обращение.",
-      "Не удалось подтвердить запрос. Обновите данные перед повторной отправкой."
+      "Не удалось подтвердить запрос. Обновите данные перед повторной отправкой.",
+      "Настройки языка",
+      "Настройка общая с @FgmtBot для этого аккаунта Telegram. Язык сайта не меняется.",
+      "Сохранить язык",
+      "Язык сохранён.",
+      "Не удалось подтвердить сохранение. Обновите перед повтором.",
+      "Поделиться объявлением",
+      "Копировать публичную ссылку",
+      "Ссылка скопирована.",
+      "Проверить ссылку снова",
+      "Скопируйте ссылку вручную.",
+      "Выберите чат и отправьте публичную ссылку. Это не сделка и не награда."
     ],
     "es": [
       "Mercado",
@@ -1241,7 +1296,18 @@
       "Consulta general",
       "Atención al cliente",
       "Tu solicitud más reciente se comparte con @FgmtBot y el personal. Solo una solicitud activa a la vez.",
-      "No se pudo confirmar. Actualiza antes de volver a enviar."
+      "No se pudo confirmar. Actualiza antes de volver a enviar.",
+      "Idioma",
+      "Esta preferencia se comparte con @FgmtBot para esta cuenta de Telegram. El idioma web no cambia.",
+      "Guardar idioma",
+      "Idioma guardado.",
+      "No se pudo confirmar. Actualiza antes de reintentar.",
+      "Compartir anuncio",
+      "Copiar enlace público",
+      "Enlace copiado.",
+      "Verificar enlace de nuevo",
+      "Copia el enlace manualmente.",
+      "Elige un chat y envía el enlace público. Compartir no es una transacción ni una recompensa."
     ],
     "ja": [
       "マーケット",
@@ -1447,7 +1513,18 @@
       "一般的な質問",
       "カスタマーサポート",
       "最新のチケットは @FgmtBot と担当者で共有されます。同時に有効なチケットは1件のみです。",
-      "リクエストを確認できません。再送信前に更新してください。"
+      "リクエストを確認できません。再送信前に更新してください。",
+      "言語設定",
+      "この Telegram アカウントの @FgmtBot と言語設定を共有します。ウェブサイトの言語は変わりません。",
+      "言語を保存",
+      "言語を保存しました。",
+      "保存を確認できません。更新して再試行してください。",
+      "出品を共有",
+      "公開リンクをコピー",
+      "リンクをコピーしました。",
+      "共有リンクを再確認",
+      "リンクを手動でコピーしてください。",
+      "チャットを選び、公開リンクを自分で送信します。取引や報酬ではありません。"
     ],
     "fr": [
       "Marché",
@@ -1653,7 +1730,18 @@
       "Question générale",
       "Service client",
       "Votre dernier ticket est partagé avec @FgmtBot et les agents. Un seul ticket actif à la fois.",
-      "Impossible de confirmer la demande. Actualisez avant de la renvoyer."
+      "Impossible de confirmer la demande. Actualisez avant de la renvoyer.",
+      "Langue",
+      "Cette préférence est partagée avec @FgmtBot pour ce compte Telegram. La langue du site ne change pas.",
+      "Enregistrer la langue",
+      "Langue enregistrée.",
+      "Enregistrement non confirmé. Actualisez avant de réessayer.",
+      "Partager l’annonce",
+      "Copier le lien public",
+      "Lien copié.",
+      "Revérifier le lien",
+      "Copiez le lien manuellement.",
+      "Choisissez une conversation et envoyez le lien public. Ce n’est ni une transaction ni une récompense."
     ],
     "ar": [
       "السوق",
@@ -1859,7 +1947,18 @@
       "استفسار عام",
       "دعم العملاء",
       "تتم مشاركة أحدث تذكرة مع @FgmtBot والموظفين. تذكرة نشطة واحدة فقط في كل مرة.",
-      "تعذر تأكيد الطلب. حدّث للتحقق قبل الإرسال مجددًا."
+      "تعذر تأكيد الطلب. حدّث للتحقق قبل الإرسال مجددًا.",
+      "إعدادات اللغة",
+      "تُشارك هذه اللغة مع @FgmtBot لهذا الحساب، ولا تغيّر لغة الموقع.",
+      "حفظ اللغة",
+      "تم حفظ اللغة.",
+      "تعذر تأكيد الحفظ. حدّث قبل المحاولة مجددًا.",
+      "مشاركة العرض",
+      "نسخ الرابط العام",
+      "تم نسخ الرابط.",
+      "إعادة التحقق من الرابط",
+      "انسخ الرابط يدويًا.",
+      "اختر محادثة وأرسل الرابط بنفسك. المشاركة ليست معاملة أو مكافأة."
     ]
   }
 }

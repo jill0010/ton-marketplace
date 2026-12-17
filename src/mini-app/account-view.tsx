@@ -3,10 +3,11 @@ import {tr,label,isLocale,type Locale,type Page} from "./copy"
 import LinkedAssets from "./linked-assets"
 import Subscriptions from "./subscriptions"
 import SupportPanel from "./support"
+import {LanguageSettings} from "./experience"
 import AdsView from "./ads-view"
 import {walletRequest,walletIsVerified,shortWallet,type WalletStatus} from "./wallet-api"
 const WalletView=lazy(()=>import("./wallet-view"))
-export type AccountView="summary"|"earnings"|"asset"|"ads"|"wallet"|"manage"|"subscriptions"|"support"
+export type AccountView="summary"|"earnings"|"asset"|"ads"|"wallet"|"manage"|"subscriptions"|"support"|"language"
 export type AccountSelection={view:AccountView;item:string|null}
 type Row={id:string;name:string;status:string;category?:string;amount?:string;updated?:string}
 type Payload={accountRequest:{view:string;item:string|null};account:unknown;rows:Row[];expiresAt:number;language:Locale}
@@ -14,13 +15,13 @@ const nano=(x:string)=>{const d=x.padStart(10,"0");return d.slice(0,-9)+"."+d.sl
 const displayNano=(x:string)=>nano(x).replace(/\.$/,"")
 const numeric=(x:unknown):x is string=>typeof x==="string"&&/^[0-9]{1,40}$/.test(x)
 type Site="telegram"|"ads"|"earnings"|"wallet"|"assets"|"store"
-type Props={selection:AccountSelection;page:Page;lang:Locale;endpoint:string;apiKey:string;initData:string;expiresAt:number;allowed:Page[];onBack:()=>void;onWallet:()=>void;onSite:(site:Site)=>void;onInvalid:()=>void;onTransportChange:(address:string|null)=>void}
+type Props={selection:AccountSelection;page:Page;lang:Locale;endpoint:string;apiKey:string;initData:string;expiresAt:number;allowed:Page[];onBack:()=>void;onWallet:()=>void;onSite:(site:Site)=>void;onInvalid:()=>void;onTransportChange:(address:string|null)=>void;onLanguage:(v:Locale)=>void}
 class WalletBoundary extends Component<{fallback:ReactNode;children:ReactNode},{failed:boolean}>{
  state={failed:false}
  static getDerivedStateFromError(){return {failed:true}}
  render(){return this.state.failed?this.props.fallback:this.props.children}
 }
-export default function AccountPanel({selection,page,lang,endpoint,apiKey,initData,expiresAt,allowed,onBack,onWallet,onSite,onInvalid,onTransportChange}:Props){
+export default function AccountPanel({selection,page,lang,endpoint,apiKey,initData,expiresAt,allowed,onBack,onWallet,onSite,onInvalid,onTransportChange,onLanguage}:Props){
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
  const [data,setData]=useState<Payload|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0)
  const {view,item}=selection,requestView=view==="manage"?"summary":view,remote=view==="summary"||view==="earnings"||view==="asset"||view==="manage"
@@ -50,7 +51,7 @@ export default function AccountPanel({selection,page,lang,endpoint,apiKey,initDa
  const profile=obj?.profile&&typeof obj.profile==="object"?obj.profile as Record<string,unknown>:null
  const own=data?.rows[0]
  const rewards=obj?.authorized===true&&numeric(obj.availableNano)&&numeric(obj.lockedNano)&&numeric(obj.adsCreditedNano)?{available:obj.availableNano,locked:obj.lockedNano,ads:obj.adsCreditedNano}:null
- const title=view==="support"?"customerSupport":view==="subscriptions"?"mySubscriptions":view==="summary"?"accountProfile":view==="earnings"?"myEarnings":view==="ads"?"adsManager":view==="wallet"?"connectWallet":view==="manage"?(page==="store"?"manageStore":"manageAssets"):"details"
+ const title=view==="language"?"languageSettings":view==="support"?"customerSupport":view==="subscriptions"?"mySubscriptions":view==="summary"?"accountProfile":view==="earnings"?"myEarnings":view==="ads"?"adsManager":view==="wallet"?"connectWallet":view==="manage"?(page==="store"?"manageStore":"manageAssets"):"details"
  const count=(k:"registered"|"priced")=>{const value=obj?.[k];return typeof value==="number"&&Number.isSafeInteger(value)&&value>=0?String(value):"—"}
  return <>
   <div className="mini-detail-toolbar"><button className="mini-plain" onClick={onBack}>‹ {t("back")}</button>{remote&&<button className="mini-plain" disabled={busy} onClick={()=>setRefresh(x=>x+1)}>{t("refresh")}</button>}</div>
@@ -67,6 +68,7 @@ export default function AccountPanel({selection,page,lang,endpoint,apiKey,initDa
   {view==="earnings"&&<article className="mini-detail mini-account-card">{rewards?<><dl><div><dt>{t("availableRewards")}</dt><dd dir="ltr">{displayNano(rewards.available)} TON</dd></div><div><dt>{t("lockedRewards")}</dt><dd dir="ltr">{displayNano(rewards.locked)} TON</dd></div><div><dt>{t("lifetimeAdsRewards")}</dt><dd>{displayNano(rewards.ads)} TON</dd></div></dl><p className="mini-hint">{t("snapshotHint")}</p></>:<p className="mini-hint">{data&&!obj?.authorized?t("earningsConsentHint"):t("snapshotHint")}</p>}<button className="mini-primary mini-wallet-link" onClick={()=>onSite("earnings")}>{t("websiteEarnings")}</button></article>}
   {view==="subscriptions"&&<Subscriptions ctx={ctx} lang={lang} onInvalid={onInvalid}/>}
   {view==="support"&&<SupportPanel ctx={ctx} lang={lang} onInvalid={onInvalid}/>}
+  {view==="language"&&<LanguageSettings ctx={ctx} lang={lang} onLanguage={onLanguage} onInvalid={onInvalid}/>}
   {view==="ads"&&<AdsView lang={lang} ctx={ctx} onWallet={onWallet} onSite={()=>onSite("ads")}/>}
   {view==="wallet"&&<WalletBoundary fallback={<article className="mini-detail mini-account-card"><p role="alert">{t("walletUnavailable")}</p><button className="mini-primary" onClick={()=>onSite("wallet")}>{t("websiteWallet")}</button></article>}><Suspense fallback={<p className="mini-state">{t("loading")}</p>}><WalletView lang={lang} ctx={ctx} onTransportChange={onTransportChange} onWebsite={()=>onSite("wallet")}/></Suspense></WalletBoundary>}
  </>
