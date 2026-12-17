@@ -53,7 +53,7 @@ function ChannelAdminAppealsInner({orderId}:{orderId:string}){
  async function decide(){
   if(!rows.some(a=>a.id===selected&&!a.outcome)||!window.confirm("确认仅登记申诉受理或驳回结果？不会执行资金操作。"))return;
   const c=review.current();request.current??=crypto.randomUUID();
-  const args={p_appeal:selected,p_request:request.current,p_outcome:outcome,p_message:message.trim()};
+  const args=Object.freeze({p_order:orderId,p_appeal:selected,p_request:request.current,p_outcome:outcome,p_message:message.trim()});
   const result=await review.reviewWrite(c,factor,code,token=>writeChannelReview("v4_channel_admin_decide_appeal",args,token));
   if(!c.live()||result!==true)throw Error("结果未知，请刷新核对。");
   setCode("");request.current=null;setSelected("");setMessage("");await load();

@@ -1,9 +1,9 @@
-import {cachedV4Rate,rateDb} from "../_shared/v4-cached-rate.ts";
+import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {unregisteredReturnEligible} from "../_shared/v4-admin-chain-policy.ts";
 import {readOnlyAdminHttp} from "./admin-read-only.ts";
 import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
-import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt, newListingPricePolicy } from "../_shared/marketplace-v4-sale-terms.ts";
+import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt } from "../_shared/marketplace-v4-sale-terms.ts";
 import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
@@ -628,30 +628,9 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({success:true,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,marketplace_address:binding.marketplace,rate_micros:rate.micros,expires_at:rate.expiresAt,observed_at:rate.observedAt});
     }
     if(body.action==="v4-listing-prepare"){
-      const binding=getV4MainnetBinding();
-      if(body.network_global_id!==-239||!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))
-        return jsonResponse({success:false,listing_enabled:false,error:"V4 Mainnet release not enabled"},503);
-      if(await runGetMethod(binding.escrow,"intakePausedV4")!==0n)return jsonResponse({success:false,listing_enabled:false,error:"V4 on-chain intake paused"},503);
-      const terms=parseUnifiedSaleTerms(body.sale_terms),now=Math.floor(Date.now()/1000);
-      if(terms.expiresAt!==0&&(terms.expiresAt<=now+330||terms.expiresAt>now+31536000))throw Error("Invalid listing expiry");
-      if(typeof body.price!=="string"||!/^\d+(\.\d{1,9})?$/.test(body.price))throw Error("Invalid listing price");
-      const price=toNano(body.price);
-      if(price<=0n||price>1000000000000000000n)throw Error("Invalid listing price");
-      const rate=await cachedV4Rate();
-      if(rate.expiresAt<=now+30||(terms.anchorMicros!=="0"&&quoteAnchorNano(terms.anchorMicros,rate.micros)!==price))throw Error("Rate changed; refresh before requesting wallet");
-      const policy=newListingPricePolicy({priceNano:price,rateMicros:rate.micros,anchorMicros:terms.anchorMicros,mode:"fixed",durationSeconds:terms.expiresAt===0?0:terms.expiresAt-now});
-      if(policy)return jsonResponse({success:false,listing_enabled:false,code:policy,error:policy==="LISTING_BELOW_MINIMUM"?"Minimum listing price is 6.15 USD equivalent":"Fixed-price listings above 8,001 USD equivalent may last at most 30 days"},400);
-      const ready=await v4MainnetPreflight(binding,body);
-      if(!ready||typeof body.item_address!=="string"||!await v4ControlAllows("listing",body.kind,Address.parse(body.item_address).toRawString().toLowerCase(),terms.anchorMicros!=="0"))
-        return jsonResponse({success:false,listing_enabled:false,error:"V4 listing paused or control unavailable"},503);
-      const nft=Address.parse(body.item_address as string).toRawString().toLowerCase();
-      const {data:available,error:availabilityError}=await rateDb().rpc("v4_fixed_listing_available",{p_nft:nft});
-      if(availabilityError)return jsonResponse({success:false,listing_enabled:false,error:"Listing identity service unavailable"},503);
-      if(available!==true)return jsonResponse({success:false,listing_enabled:false,code:"NFT_LISTING_CONFLICT",error:"NFT already listed or has a pending auction request"},409);
-      const {data:snapshot,error:snapshotError}=await rateDb().rpc("v4_record_fixed_preflight",{
-        p_nft:nft,p_seller:Address.parse(String(body.wallet_address)).toRawString().toLowerCase(),p_price:price.toString(),p_anchor:terms.anchorMicros,p_duration:terms.expiresAt===0?0:terms.expiresAt-now,p_rate:rate.micros,p_observed:rate.observedAt});
-      if(snapshotError||typeof snapshot!=="string")return jsonResponse({success:false,listing_enabled:false,error:"Listing quote changed or unavailable; retry before wallet confirmation"},503);
-      return jsonResponse({success:ready,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,sale_terms:terms,marketplace_address:binding.marketplace,escrow_address:binding.escrow,listing_enabled:ready,admission_snapshot_id:snapshot,mayBroadcast:false});
+      // NO_GO: no service-role preflight or wallet payload until a reviewed,
+      // native-session-bound atomic seller/asset admission exists.
+      return jsonResponse({success:false,listing_enabled:false,maySign:false,mayBroadcast:false,error:"V4 listing identity and atomic admission not released"},503);
     }
     if (body.action === "v4-testnet-listing-status"||body.action==="v4-listing-status") {
       const testnet=body.action==="v4-testnet-listing-status";

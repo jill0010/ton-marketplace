@@ -39,3 +39,19 @@ test("V4 administrator chain surfaces remain read-only under NO_GO",()=>{
  assert.ok(boundary.indexOf("if(!v4AdminReadOnlyAction(body.action))")<boundary.indexOf("await ports.authorize("));
  assert.ok(!/SERVICE_ROLE|\.insert\(|payload,validUntil|mayBroadcast:true/.test(handler+boundary));
 });
+
+test("R5 parent order decisions cannot use legacy RPCs and listing preparation stays closed",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ for(const [file,kind,child] of [["v4-offchain-admin-appeals.sql","appeal","appeal"],["v4-offchain-admin-unified-root.sql","appeal","appeal"],["v4-offchain-admin-agreements.sql","agreement","agreement"],["v4-offchain-admin-v2-payment.sql","agreement","agreement"]]){
+  const s=read("supabase/operations/"+file);
+  assert.ok(s.includes("decide_"+kind+"(p_order uuid,p_"+child+" uuid"));
+  assert.ok(s.includes("id=p_"+child+" and order_id=p_order for update"));
+ }
+ for(const [path,child] of [["ChannelAppeals.tsx","p_appeal"],["ChannelAgreements.tsx","p_agreement"]])assert.ok(read("src/components/"+path).includes("Object.freeze({p_order:orderId,"+child));
+ const s=read("supabase/functions/marketplace-v2-state/index.ts");
+ const start=s.indexOf('if(body.action==="v4-listing-prepare"){'),end=s.indexOf('if (body.action === "v4-testnet-listing-status"',start);
+ assert.ok(start>=0&&end>start);
+ const section=s.slice(start,end);
+ assert.ok(section.includes("listing_enabled:false,maySign:false,mayBroadcast:false"));
+ assert.ok(!/\.rpc\(|runGetMethod|v4MainnetPreflight|cachedV4Rate|admission_snapshot_id/.test(section));
+});

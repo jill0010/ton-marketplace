@@ -39,7 +39,7 @@ function ChannelAdminAgreementsInner({orderId}:{orderId:string}){
  async function decide(id:string,accept:boolean){
   const proposal=data?.proposals.find(p=>p.id===id&&p.approved===null);
   if(!proposal||accept&&((proposal.kind!=="extend"&&!data?.v2_review_eligible)||proposal.buyer_accept!==true||proposal.seller_accept!==true||!(Date.parse(proposal.expires_at)>Date.now()))||!window.confirm("确认协商审核？不会直接转移资金。"))return;
-  const c=review.current(),args={p_agreement:id,p_accept:accept,p_reason:reason.trim(),p_request:crypto.randomUUID()};
+  const c=review.current(),args=Object.freeze({p_order:orderId,p_agreement:id,p_accept:accept,p_reason:reason.trim(),p_request:crypto.randomUUID()});
   const result=await review.reviewWrite(c,factor,code,token=>writeChannelReview("v4_channel_admin_decide_agreement",args,token));
   if(!c.live()||result!==true)throw Error("结果未知，请刷新核对。");setCode("");setReason("");await load();
  }

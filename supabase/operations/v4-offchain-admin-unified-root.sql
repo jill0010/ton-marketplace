@@ -88,13 +88,16 @@ begin
  insert into v4_channel_admin_private.review_requests values(p_request,p_order,a,p_operation,btrim(p_reason),clock_timestamp());
  return true;
 end $fn$;
-create or replace function v4_channel_admin_private.decide_appeal(p_appeal uuid,p_request uuid,p_outcome text,p_message text)
+create or replace function v4_channel_admin_private.decide_appeal(p_order uuid,p_appeal uuid,p_request uuid,p_outcome text,p_message text)
 returns boolean language plpgsql security definer set search_path='' as $fn$
 declare a uuid:=v4_channel_admin_private.require_operator_step(); old v4_channel_admin_private.appeal_decisions%rowtype;
 begin
- if p_appeal is null or p_request is null or p_outcome is null or p_outcome not in ('accepted','rejected') or p_message is null or length(btrim(p_message)) not between 5 and 2000 then raise exception 'Invalid decision';end if;
- perform 1 from v4_channel_admin_private.appeals where id=p_appeal for update;
- if not found then raise exception 'Unknown appeal';end if;
+ if p_order is null or p_appeal is null or p_request is null or p_outcome is null or p_outcome not in ('accepted','rejected') or p_message is null or length(btrim(p_message)) not between 5 and 2000 then raise exception 'Invalid decision';end if;
+ -- Lock parent first, then exact child. Do not disclose another order's appeal.
+ perform 1 from public.v4_offchain_orders where id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
+ perform 1 from v4_channel_admin_private.appeals where id=p_appeal and order_id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
  select * into old from v4_channel_admin_private.appeal_decisions where appeal_id=p_appeal;
  if found then
   if row(old.request_id,old.actor,old.outcome,old.message) is distinct from row(p_request,a,p_outcome,btrim(p_message)) then raise exception 'Appeal already decided';end if;

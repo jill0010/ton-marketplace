@@ -13,7 +13,12 @@ async function rpc(name:ReviewRead|ReviewWrite,args:Record<string,unknown>,token
 export function readChannelReview(c:AdminReviewContext,name:ReviewRead,orderId:string){
  return runBoundAdmin(c.expected,async()=>{const r=await withAdminReadDeadline(()=>supabase.auth.getSession(),8000);if(r.error)throw r.error;return r.data.session},c.live,Date.now,token=>rpc(name,{p_order:orderId},token));
 }
-export function writeChannelReview(name:ReviewWrite,args:Record<string,unknown>,token:string){return rpc(name,args,token)}
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function writeChannelReview(name:ReviewWrite,args:Readonly<Record<string,unknown>>,token:string){
+ const child=name==="v4_channel_admin_decide_appeal"?args.p_appeal:name==="v4_channel_admin_decide_agreement"?args.p_agreement:null;
+ if(typeof args.p_order!=="string"||!uuid.test(args.p_order)||typeof child!=="string"||!uuid.test(child)||typeof args.p_request!=="string"||!uuid.test(args.p_request))throw Error("审核订单及对象未绑定");
+ return rpc(name,args,token);
+}
 
 async function controlRequest(body:Record<string,unknown>,token:string):Promise<unknown>{
  const r=await fetch(import.meta.env.VITE_SUPABASE_URL+"/functions/v1/admin-product-management",{method:"POST",redirect:"error",headers:{apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)});
