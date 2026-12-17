@@ -16,6 +16,7 @@ CREATE FUNCTION public.v4_ops_bot_expect_id(p_wallet text,p_revision bigint,p_id
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE root v4_ops_private.members;m v4_ops_private.members;
 BEGIN
+ PERFORM pg_advisory_xact_lock(481027);
  root:=v4_ops_private.member_for_session();
  IF NOT root.is_root OR p_id IS NULL OR p_id !~ '^[1-9][0-9]{0,19}$' OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'ROOT_REQUIRED' USING ERRCODE='42501';END IF;
  SELECT * INTO m FROM v4_ops_private.members WHERE wallet=p_wallet AND NOT is_root AND active AND revision=p_revision AND (expires_at IS NULL OR expires_at>clock_timestamp());
@@ -36,14 +37,33 @@ BEGIN
  RETURN jsonb_build_object('actor',m.actor,'session',v4_ops_private.formal_session(),'wallet',m.wallet,'revision',m.revision::text);
 END $fn$;
 CREATE FUNCTION v4_ops_private.bot_oidc_live(p_actor uuid,p_session uuid,p_wallet text,p_revision bigint) RETURNS boolean
-LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$
- SELECT EXISTS(SELECT 1 FROM v4_ops_private.members m JOIN v4_ops_private.sessions s ON s.wallet=m.wallet AND s.actor=m.actor AND s.revision=m.revision
+LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path='' AS $fn$
+DECLARE root_member boolean;
+BEGIN
+ -- Callers hold the existing advisory transaction lock. Hold native session,
+ -- member, workspace and proof rows through the binding commit. Revocation
+ -- that commits before these locks are acquired must be observed and denied.
+ PERFORM 1 FROM auth.sessions a WHERE a.id=p_session AND a.user_id=p_actor FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ SELECT m.is_root INTO root_member FROM v4_ops_private.members m WHERE m.wallet=p_wallet AND m.actor=p_actor AND m.revision=p_revision FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ PERFORM 1 FROM v4_ops_private.sessions s WHERE s.session_id=p_session AND s.actor=p_actor AND s.wallet=p_wallet AND s.revision=p_revision FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ PERFORM 1 FROM v4_ops_private.wallet_proofs w WHERE w.session_id=p_session AND w.actor=p_actor AND w.wallet=p_wallet FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ IF NOT root_member THEN
+  PERFORM 1 FROM v4_ops_private.bot_expected_ids e WHERE e.wallet=p_wallet AND e.member_revision=p_revision FOR SHARE;
+  IF NOT FOUND THEN RETURN false;END IF;
+ END IF;
+ -- Evaluate expiry after lock acquisition, not before a possible wait.
+ RETURN EXISTS(SELECT 1 FROM v4_ops_private.members m JOIN v4_ops_private.sessions s ON s.wallet=m.wallet AND s.actor=m.actor AND s.revision=m.revision
  JOIN auth.sessions a ON a.id=s.session_id AND a.user_id=s.actor
  JOIN v4_ops_private.wallet_proofs w ON w.session_id=s.session_id AND w.actor=s.actor AND w.wallet=s.wallet
  WHERE m.wallet=p_wallet AND m.actor=p_actor AND m.active AND m.revision=p_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp())
+ AND (a.not_after IS NULL OR a.not_after>clock_timestamp())
  AND s.session_id=p_session AND s.expires_at>clock_timestamp() AND w.verified_at BETWEEN clock_timestamp()-interval '30 minutes' AND clock_timestamp()
- AND (m.is_root OR EXISTS(SELECT 1 FROM v4_ops_private.bot_expected_ids e WHERE e.wallet=m.wallet AND e.member_revision=m.revision)))
-$fn$;
+ AND (m.is_root OR EXISTS(SELECT 1 FROM v4_ops_private.bot_expected_ids e WHERE e.wallet=m.wallet AND e.member_revision=m.revision)));
+END $fn$;
 CREATE FUNCTION public.v4_ops_bot_oidc_start(p_actor uuid,p_session uuid,p_wallet text,p_revision bigint,p_state text,p_verifier text,p_nonce text) RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 BEGIN
@@ -78,6 +98,7 @@ BEGIN
  ELSIF e.telegram_id IS DISTINCT FROM p_id OR e.member_revision IS DISTINCT FROM p_revision THEN RETURN false;END IF;
  DELETE FROM v4_ops_private.bot_oidc_challenges WHERE session_id=p_session AND actor=p_actor AND wallet=p_wallet AND member_revision=p_revision AND state=p_state AND claimed_at IS NOT NULL AND expires_at>clock_timestamp();
  IF NOT FOUND THEN RETURN false;END IF;
+ IF NOT v4_ops_private.bot_oidc_live(p_actor,p_session,p_wallet,p_revision) THEN RETURN false;END IF;
  IF m.is_root AND e.wallet IS NULL THEN INSERT INTO v4_ops_private.bot_expected_ids(wallet,telegram_id,member_revision) VALUES(p_wallet,p_id,p_revision);END IF;
  INSERT INTO v4_ops_private.bot_bindings(wallet,actor,member_revision,telegram_id) VALUES(p_wallet,p_actor,p_revision,p_id)
  ON CONFLICT(wallet) DO UPDATE SET actor=excluded.actor,member_revision=excluded.member_revision,telegram_id=excluded.telegram_id,binding_id=gen_random_uuid(),created_at=clock_timestamp()
@@ -93,6 +114,7 @@ CREATE OR REPLACE FUNCTION public.v4_ops_bot_unbind() RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE m v4_ops_private.members;
 BEGIN
+ PERFORM pg_advisory_xact_lock(481027);
  m:=v4_ops_private.member_for_session();
  DELETE FROM v4_ops_private.bot_oidc_challenges WHERE wallet=m.wallet;
  DELETE FROM v4_ops_private.bot_bindings WHERE wallet=m.wallet;
