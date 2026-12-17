@@ -300,3 +300,14 @@
 - 客户主动使用 Telegram 原生选择聊天分享或复制既有 https://t.me/FgmtBot?start=ref_… 链接（非 startapp），无自动发消息；八语言文案及 RTL，分享需合格的当前活动与已有本人代码。无活动、无授权、证据过期、其他账号、关闭及 public 模式拒绝。保留原官网生成/读取、Bot /start 归因及营销路径，不在本批写入新归因、代码、奖励、充值、提现、交易或活动启用。
 - 开发前生产脱敏只读汇总：capture_enabled=true、当前符合既有邀请活动门禁数0、根现有邀请码记录1且目前可用邀请资格0。生产不创建或激活测试活动；真实正向分享实机需后续已有合法有效活动，当前只验收实际拒绝路径，正向由隔离 SQL fixture 与 Edge 测试覆盖，不伪报全链路生产验收。
 - 独立目录本地 Node 专项34/34通过（含新增两项）；钱包37图标回归因隔离目录无二进制资源而排除，完整仓库 CI 仍保留；SQL、完整 Frontend Build、Contracts、NFT auction candidate 待 GitHub Actions。全 CI 通过才执行独立 Supabase 增量、Edge、根试点验收，保留 P3.7/R4/R5 并行成果及真实付款、成交、交付、自动退款关闭策略。本次无生产修改。
+
+
+### 第七批 CI、Supabase 生产增量及根试点后端核验（2026-12-18；实机待本人）
+- 62f4521cc972648ec845169eb4c5cbe79e18e8a4：Frontend Build 50125311341（154557965674）、Contracts 50125311469（154557965459、154557966179、154557966493、154561159394）、NFT auction isolated candidate 50125311311（154557963813、154558175369、154558175402），全部 completed/success，3/3 workflows、8/8 jobs；Core verification 日志确认新增邀请 SQL/测试、两项 Edge/分享回归及37钱包图标检查成功。生产部署前 feature/v4-unified 与该 SHA 一致。
+- qmvvlkierfiogituccbo ACTIVE_HEALTHY；应用候选原文 migration 20261217183031 / v4_admin_center_customer_mini_app_invite，默认 invite_share_enabled=false，真实 service_role 默认关闭探针 true，anon/authenticated 无新 RPC 执行权限，service_role 有。三个既有私有表 release/limits/growth_bot_read_grants 的 RLS 无策略 INFO 属于默认拒绝架构，实际 anon/authenticated 均无四种直接表操作权限；Advisor 未返回命名为该新增 RPC 的发现项，不据此宣称生产库全局无历史风险。
+- Edge v4-customer-mini-app v12→v13 ACTIVE，保留 verify_jwt=false（独立 Telegram initData 验签）、原 deno.json import map。仓库六个运行源码逐一与原部署比对，唯一改变 handler.mjs；部署后七个文件逐一匹配输入。无其他 Edge、Secrets、Bot/VPS 改动。
+- 正式 https://freegment.com/mini-app 浏览器正常渲染公开启动提示 Open @FgmtBot in Telegram to use Freegment；生产 DOM 主脚本 /assets/miniApp-CUwlrqjD.js（与第六批不同），CI Vite 为 miniApp-IyyMzZDk.js。环境产物名不同；未独立获取生产 JS 正文或 SHA256/Cloudflare 部署 SHA，不冒称前端完整同一性或真实 Telegram 启动验签已经实机通过。
+- 在回滚事务中仅暂开新增根试点开关，以生产真实根绑定、真实 service_role 调用核对 actual_no_campaign_denied、nonroot_denied、expired_denied、invalid_page_denied、existing_bot_no_invite 全 true；额度和试点临时写入回滚。因生产当前无匹配活动，未创建/激活任何活动，不伪造授权或奖励/归因；正向分享与授权、活动暂停/过期、计数、账号隔离由隔离 CI 证明。随后按原五页、root、六原开关开启、有效根绑定1、新开关原关闭、无合格活动条件，仅开启 invite_share_enabled。
+- 最终生产只读脱敏：root_only=true、invite_share_enabled=true、earlier_six_flags=true、root_bindings=1、eligible_campaigns=0、root_codes=1、root_eligible=0、live_grants=0、anon_denied/authenticated_denied/service_allowed/private_table_direct_denied 全 true。新开关可单独回退；无需启动任何资金功能。
+- 待根本人：①关闭旧 Mini App 后从 @FgmtBot 重新打开，进入「我的收益（邀请）」看到「邀请推广」与无可分享状态，不能显示分享/复制按钮或他人数据；②前往官网收益页，完成官网既有 Telegram 与同钱包身份核验，在官网明确开启临时 Bot 读取授权（最长15分钟、无付款，勿发送任何敏感凭证）；③返回 Mini App 刷新：收益若获合法授权可显示既有真实快照，而邀请仍因无有效活动不可分享；④官网关闭临时读取授权，返回刷新确认收益不可再读取、邀请依然拒绝；⑤切换另一个自己控制的非根 Telegram 账号，不应读取根私有数据或进入根专属邀请能力，不新增根绑定；⑥关闭/重开或等待会话到期后再次核对拒绝路径，分享和复制按钮均不出现，不开启活动、不发送推广消息、不产生归因/奖励/资金动作。真实正向邀请链接、原生分享、复制、归因人数的生产实测暂不可执行，独立注明「无活动，拒绝路径通过」而非实际正向通过。
+- 本次 P3.7/R4/R5 并行成果及真实付款、成交、交付、自动退款关闭策略保持不变。根本人实机反馈前不结项、不进入下一正式批次。
