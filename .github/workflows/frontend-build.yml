@@ -21,6 +21,7 @@ on:
       - "scripts/offchain-attempt-recovery.test.ts"
       - "scripts/offchain-p34-release-block.test.mjs"
       - "scripts/offchain-p37-release-block.test.mjs"
+      - "scripts/mini-app-wallet-proof-flow.test.mjs"
       - "docs/operations/V4_OFFCHAIN_P3_7_RELEASE_BLOCKERS.json"
       - "supabase/operations/v4-offchain-payment-attempts.sql"
       - "supabase/operations/v4-offchain-chain-evidence*.sql"
@@ -176,6 +177,7 @@ on:
       - "scripts/offchain-attempt-recovery.test.ts"
       - "scripts/offchain-p34-release-block.test.mjs"
       - "scripts/offchain-p37-release-block.test.mjs"
+      - "scripts/mini-app-wallet-proof-flow.test.mjs"
       - "docs/operations/V4_OFFCHAIN_P3_7_RELEASE_BLOCKERS.json"
       - "supabase/operations/v4-offchain-payment-attempts.sql"
       - "supabase/operations/v4-offchain-chain-evidence*.sql"
@@ -674,7 +676,7 @@ jobs:
       - name: Verify administrator wallet session admission routing
         run: |
           deno test scripts/growth-workbook.test.ts
-          node --test scripts/offchain-p34-release-block.test.mjs scripts/offchain-p37-release-block.test.mjs
+          node --test scripts/offchain-p34-release-block.test.mjs scripts/offchain-p37-release-block.test.mjs scripts/mini-app-wallet-proof-flow.test.mjs
           deno test scripts/ads-cpc-feedback.test.ts scripts/ads-localization.test.ts scripts/ads-guest.test.ts scripts/ads-scheduler.test.ts scripts/admin-wallet-admission.test.ts scripts/admin-support-tasks.test.ts scripts/route-chunk-recovery.test.ts scripts/language-pack-stability.test.ts scripts/username-listing-link.test.ts scripts/ads-deposit-feedback.test.ts scripts/wallet-feedback.test.ts scripts/marketplace-wallet-login.test.ts scripts/public-catalog.test.ts scripts/offchain-asset-selection.test.ts scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts
 
       - name: Verify supplemental public UI translations and mobile mount

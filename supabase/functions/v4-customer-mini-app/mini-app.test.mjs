@@ -317,7 +317,12 @@ test("Mini App CSP permits the pinned official wallet registry, wallet icons and
 });
 test("wallet page preserves native confirmation, explains the external link and avoids cancellation or picker false alarms",()=>{
  const source=readFileSync(new URL("../../../src/mini-app/wallet-view.tsx",import.meta.url),"utf8");
- assert.match(source,/ui\.onStatusChange\(/);
+ assert.match(source,/connector\.onStatusChange\(updateWallet/);
+ assert.doesNotMatch(source,/useTonWallet|ui\.onStatusChange\s*\(/);
+ assert.match(source,/connector\.wallet/);
+ assert.match(source,/telegram\?\.onEvent\?\.\("activated",activated\)/);
+ assert.match(source,/connector\.unPauseConnection\(\)/);
+ assert.match(source,/clearInterval\(timer\)/);
  assert.match(source,/ui\.onModalStateChange\(/);
  assert.match(source,/closeReason==="action-cancelled"/);
  assert.match(source,/failed&&!active&&!modalOpen/);

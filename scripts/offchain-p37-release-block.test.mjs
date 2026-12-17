@@ -26,8 +26,13 @@ test("Mini App connection remains separate and cannot submit a payment",()=>{
  assert.equal(calls.filter(x=>x!=="null").length,1);
  assert.ok(calls.every(x=>x==="null"||x==='{"state":"ready","value":{"tonProof":p.payload}}'||x==='{state:"ready",value:{tonProof:p.payload}}'));
  assert.match(wallet,/\^mini-app-v1:\[0-9a-f\]\{64\}\$/);
- assert.match(wallet,/pending\.current=p\.payload\s*\n\s*ui\.setConnectRequestParameters\(\{state:"ready",value:\{tonProof:p\.payload\}\}\)/);
- assert.match(wallet,/item\.proof\.payload!==expected/);
+ const flow=read("src/mini-app/wallet-proof-flow.ts");
+ assert.match(wallet,/setChallenge:p=>\{\s*if\(typeof p\.payload!=="string"\|\|!\/\^mini-app-v1:\[0-9a-f\]\{64\}\$\/\.test\(p\.payload\)\)throw Error/);
+ assert.match(flow,/a\.payload=p\.payload[\s\S]*?this\.ports\.setChallenge\(p\)/);
+ assert.match(flow,/item\.proof\.payload!==expected/);
+ assert.match(flow,/this\.ports\.verify\(a\.ctx,input\)/);
+ assert.doesNotMatch(flow,/\.(sendTransaction|signData|signMessage|restoreConnection|setConnectRequestParameters)\s*\(/);
+ assert.doesNotMatch(flow,/localStorage|sessionStorage/);
  assert.doesNotMatch(wallet,/localStorage|sessionStorage/);
 });
 test("final NO_GO report remains non-authorizing even when candidate tests pass",()=>{

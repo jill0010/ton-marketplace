@@ -158,7 +158,10 @@
     "adsSpend": 148,
     "adsPeriod": 149,
     "adsMoreCampaigns": 150,
-    "manageProofHint": 151
+    "manageProofHint": 151,
+    "walletProofWaiting": 152,
+    "walletProofChecking": 153,
+    "walletProofCancel": 154
   },
   "dictionary": {
     "en": [
@@ -313,7 +316,10 @@
       "Ad spend",
       "Statistics: last 30 days through today; up to 20 recent campaigns.",
       "More campaigns on the website.",
-      "Wallet verification is optional for this handoff. The website independently checks identity and listing eligibility."
+      "Wallet verification is optional for this handoff. The website independently checks identity and listing eligibility.",
+      "Waiting for wallet confirmation. Return here after confirming; you can cancel and retry.",
+      "Checking wallet identity…",
+      "Cancel verification"
     ],
     "zh": [
       "商城",
@@ -467,7 +473,10 @@
       "广告消耗",
       "统计：最近 30 天至今天，最多展示 20 条近期投放。",
       "更多投放请前往官网。",
-      "此处可选钱包验证；前往官网后仍需独立核验身份及上架资格。"
+      "此处可选钱包验证；前往官网后仍需独立核验身份及上架资格。",
+      "正在等待钱包确认。确认后返回这里，也可取消重试。",
+      "正在处理钱包身份验证…",
+      "取消验证"
     ],
     "zh-TW": [
       "商城",
@@ -621,7 +630,10 @@
       "廣告消耗",
       "統計：最近 30 天至今日，最多顯示 20 筆近期投放。",
       "更多投放請前往官網。",
-      "此處可選擇錢包驗證；官網仍會獨立驗證身分及上架資格。"
+      "此處可選擇錢包驗證；官網仍會獨立驗證身分及上架資格。",
+      "正在等待錢包確認。確認後返回這裡，也可取消重試。",
+      "正在處理錢包身分驗證…",
+      "取消驗證"
     ],
     "ru": [
       "Маркетплейс",
@@ -775,7 +787,10 @@
       "Расходы на рекламу",
       "Статистика за последние 30 дней и сегодня, до 20 последних кампаний.",
       "Другие кампании на сайте.",
-      "Подтверждение кошелька необязательно для перехода. Сайт отдельно проверит личность и право размещения."
+      "Подтверждение кошелька необязательно для перехода. Сайт отдельно проверит личность и право размещения.",
+      "Ожидание подтверждения в кошельке. Вернитесь после подтверждения; можно отменить и повторить.",
+      "Проверяем личность владельца кошелька…",
+      "Отменить проверку"
     ],
     "es": [
       "Mercado",
@@ -929,7 +944,10 @@
       "Gasto publicitario",
       "Estadísticas de los últimos 30 días hasta hoy; hasta 20 campañas recientes.",
       "Más campañas en el sitio.",
-      "La verificación de cartera es opcional para continuar. El sitio comprueba la identidad y los requisitos de publicación por separado."
+      "La verificación de cartera es opcional para continuar. El sitio comprueba la identidad y los requisitos de publicación por separado.",
+      "Esperando confirmación en la cartera. Vuelve tras confirmar; puedes cancelar y reintentar.",
+      "Verificando la identidad de la cartera…",
+      "Cancelar verificación"
     ],
     "ja": [
       "マーケット",
@@ -1083,7 +1101,10 @@
       "広告消費額",
       "過去30日から本日までの統計、最近の配信を最大20件表示。",
       "その他の配信は公式サイトへ。",
-      "移動のためのウォレット確認は任意です。公式サイトで本人確認と出品資格を個別に確認します。"
+      "移動のためのウォレット確認は任意です。公式サイトで本人確認と出品資格を個別に確認します。",
+      "ウォレットでの確認を待っています。確認後に戻るか、キャンセルして再試行できます。",
+      "ウォレットの本人確認を処理しています…",
+      "確認をキャンセル"
     ],
     "fr": [
       "Marché",
@@ -1237,7 +1258,10 @@
       "Dépenses publicitaires",
       "Statistiques des 30 derniers jours jusqu’à aujourd’hui, jusqu’à 20 campagnes récentes.",
       "Autres campagnes sur le site.",
-      "La vérification du portefeuille est facultative pour continuer. Le site vérifie séparément l’identité et les conditions de mise en vente."
+      "La vérification du portefeuille est facultative pour continuer. Le site vérifie séparément l’identité et les conditions de mise en vente.",
+      "En attente de confirmation dans le portefeuille. Revenez après confirmation ; vous pouvez annuler et réessayer.",
+      "Vérification de l’identité du portefeuille…",
+      "Annuler la vérification"
     ],
     "ar": [
       "السوق",
@@ -1391,7 +1415,10 @@
       "الإنفاق الإعلاني",
       "إحصاءات آخر 30 يومًا حتى اليوم، مع عرض 20 حملة حديثة كحد أقصى.",
       "المزيد من الحملات على الموقع.",
-      "التحقق من المحفظة اختياري للانتقال. يتحقق الموقع بشكل مستقل من الهوية وأهلية الإدراج."
+      "التحقق من المحفظة اختياري للانتقال. يتحقق الموقع بشكل مستقل من الهوية وأهلية الإدراج.",
+      "بانتظار التأكيد في المحفظة. عد بعد التأكيد؛ يمكنك الإلغاء وإعادة المحاولة.",
+      "جارٍ التحقق من هوية المحفظة…",
+      "إلغاء التحقق"
     ]
   }
 }
