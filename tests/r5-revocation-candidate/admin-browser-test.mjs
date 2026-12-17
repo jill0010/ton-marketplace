@@ -3,11 +3,11 @@ import {readFileSync,mkdtempSync,existsSync} from "node:fs";
 import {rm} from "node:fs/promises";
 import {setTimeout as delay} from "node:timers/promises";
 import {tmpdir} from "node:os";
-import {join} from "node:path";
+import {fileURLToPath} from "node:url";
 import {spawn,spawnSync} from "node:child_process";
 import assert from "node:assert/strict";
 const chrome=process.argv[2],mode=process.argv[3]??"iframe";
-assert.ok(["iframe","tabs"].includes(mode),"Invalid browser fixture mode");
+assert.ok(["iframe","tabs","sdk"].includes(mode),"Invalid browser fixture mode");
 assert.ok(chrome&&chrome.startsWith("/"));
 assert.ok(typeof process.getuid==="function"&&process.getuid()!==0,"Browser must run unprivileged");
 assert.equal(process.env.CI,"true");
@@ -15,7 +15,17 @@ assert.ok(Object.keys(process.env).every(k=>["PATH","HOME","CI"].includes(k)),"B
 const version=spawnSync(chrome,["--version"],{encoding:"utf8",timeout:10000});
 if(version.error)throw version.error;
 assert.equal(version.status,0,version.stderr||"Browser version command failed");console.log(version.stdout.trim());
-const profile=mkdtempSync(join(tmpdir(),"r5-browser-"));
+let sdkBundle;
+if(mode==="sdk"){
+ const {build}=await import("vite");
+ const built=await build({configFile:false,envFile:false,logLevel:"warn",build:{write:false,minify:false,lib:{entry:fileURLToPath(new URL("./auth-browser-sdk-fixture.mjs",import.meta.url)),formats:["es"],fileName:"fixture"},rollupOptions:{output:{inlineDynamicImports:true}}}});
+ const outputs=(Array.isArray(built)?built:[built]).flatMap(x=>x.output??[]);
+ const chunks=outputs.filter(x=>x.type==="chunk");
+ assert.equal(chunks.length,1,"Expected single offline SDK bundle");
+ sdkBundle=chunks[0].code;
+ console.log("PASS locked browser SDK fixture bundled without network");
+}
+const profile=mkdtempSync(fileURLToPath(new URL("r5-browser-", "file://"+tmpdir()+"/")));
 const html=readFileSync(new URL("./admin-browser-fixture.html",import.meta.url));
 const tabs=readFileSync(new URL("./admin-browser-tabs.html",import.meta.url));
 const releaseCheck=readFileSync(new URL("./browser-release-check.mjs",import.meta.url));
@@ -25,6 +35,8 @@ const result=new Promise((resolve,reject)=>{resolveResult=resolve;rejectResult=r
 const server=createServer((req,res)=>{
  if(req.method==="GET"&&(req.url==="/"||req.url==="/frame")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(html);return}
  if(req.method==="GET"&&(req.url==="/tabs"||req.url==="/tab-worker")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(tabs);return}
+ if(mode==="sdk"&&req.method==="GET"&&(req.url==="/sdk"||req.url==="/sdk-worker")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; script-src 'self'; connect-src 'self'"});res.end('<!doctype html><meta charset="utf-8"><title>SDK fixture</title><script type="module" src="/sdk-bundle.mjs"></script>');return}
+ if(mode==="sdk"&&req.method==="GET"&&req.url==="/sdk-bundle.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(sdkBundle);return}
  if(req.method==="GET"&&req.url==="/release-check.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(releaseCheck);return}
  if(req.method==="GET"&&req.url==="/coord.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(mod);return}
  if(req.method==="POST"&&req.url==="/result"){
@@ -35,12 +47,12 @@ const server=createServer((req,res)=>{
 });
 await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve)});
 const origin="http://127.0.0.1:"+server.address().port;
-const child=spawn(chrome,["--headless","--disable-background-networking","--disable-component-update","--no-first-run","--no-default-browser-check","--user-data-dir="+profile,...(mode==="tabs"?["--remote-debugging-pipe"]:[]),origin+(mode==="tabs"?"/tabs":"/")],{detached:true,stdio:mode==="tabs"?["ignore","ignore","inherit","pipe","pipe"]:["ignore","ignore","inherit"]});
+const child=spawn(chrome,["--headless","--disable-background-networking","--disable-component-update","--no-first-run","--no-default-browser-check","--user-data-dir="+profile,...(mode!=="iframe"?["--remote-debugging-pipe"]:[]),origin+(mode==="sdk"?"/sdk":mode==="tabs"?"/tabs":"/")],{detached:true,stdio:mode!=="iframe"?["ignore","ignore","inherit","pipe","pipe"]:["ignore","ignore","inherit"]});
 child.once("error",rejectResult);child.once("exit",code=>rejectResult(Error("Browser exited "+code)));
 const timer=setTimeout(()=>rejectResult(Error("Browser fixture timeout")),45000);
 // Chrome DevTools pipe is inherited locally, no listening debug TCP port.
 const cdpPending=new Map();let cdpId=0,cdpBuffer="";
-if(mode==="tabs"){
+if(mode!=="iframe"){
  child.stdio[3].on("error",rejectResult);
  child.stdio[4].on("error",rejectResult);
  child.stdio[4].setEncoding("utf8");
@@ -61,7 +73,7 @@ function cdp(method,params={}){
  });
 }
 async function createWorkerTab(){
- const target=await cdp("Target.createTarget",{url:origin+"/tab-worker"});
+ const target=await cdp("Target.createTarget",{url:origin+(mode==="sdk"?"/sdk-worker":"/tab-worker")});
  assert.ok(typeof target.targetId==="string"&&target.targetId);
  const {targetInfos}=await cdp("Target.getTargets");
  assert.ok(targetInfos.some(t=>t.type==="page"&&t.targetId===target.targetId),"Worker is not a top-level page");
@@ -116,11 +128,11 @@ async function cleanup(){
 }
 let failed=false,original;
 try{
- if(mode==="tabs")await Promise.race([createWorkerTab(),result.then(()=>{throw Error("Fixture returned before independent target creation")})]);
+ if(mode!=="iframe")await Promise.race([createWorkerTab(),result.then(()=>{throw Error("Fixture returned before independent target creation")})]);
  const v=await result;console.log(JSON.stringify(v));assert.equal(v.ok,true);
- assert.deepEqual(v.results,mode==="iframe"?["remote invalidation delivered","overlapping mutation rejected","lock released after completion","lock released after failure"]:["independent top-level contexts","remote invalidation sealed old authorization","overlapping mutation rejected","late synthetic Auth result rejected","lock released after completion","lock released after failure"]);
+ assert.deepEqual(v.results,mode==="iframe"?["remote invalidation delivered","overlapping mutation rejected","lock released after completion","lock released after failure"]:mode==="tabs"?["independent top-level contexts","remote invalidation sealed old authorization","overlapping mutation rejected","late synthetic Auth result rejected","lock released after completion","lock released after failure"]:["real browser SDK in two top-level pages","remote SDK sign-in and verified local scope","SDK session replacement rejects old authority","delayed actual SDK refresh remains sealed","SDK cross-page logout and storage cleanup"]);
 }catch(e){failed=true;original=e}
 clearTimeout(timer);
 try{await cleanup()}catch(e){if(failed)throw new AggregateError([original,e],"Browser assertions and cleanup failed",{cause:original});throw e}
 if(failed)throw original;
-console.log(mode==="iframe"?"PASS all four browser assertions and mandatory cleanup":"PASS all six independent-page assertions and mandatory cleanup");
+console.log(mode==="iframe"?"PASS all four browser assertions and mandatory cleanup":mode==="tabs"?"PASS all six independent-page assertions and mandatory cleanup":"PASS all five browser SDK assertions and mandatory cleanup");
