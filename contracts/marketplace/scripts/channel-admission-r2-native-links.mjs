@@ -131,3 +131,29 @@ export function inspectOrdinaryForwardLink({link,trustedSet}={}){
   return Object.freeze({classification:"ordinary_signature_component_review_only",sourceRootMatched:true,destinationRootMatched:true,fixtureSignatureWeightVerified:true,signedWeight:String(signed),totalWeight:String(total),...r2ProofFlags});
  }catch{return deny("ordinary_signature_component")}
 }
+
+// Structural mixed route: no authentication claim. Supports a forward
+// overshoot followed by a backward link, without revisiting a height.
+export function inspectMixedCheckpointRoute({target,responses}={}){
+ const end=block(target),start=block(R2_CHECKPOINT);need(end.seqno>start.seqno&&Array.isArray(responses)&&responses.length>0&&responses.length<=MAX_PARTS,"route bound");
+ let from=start.canonical,total=0,links=0;const seen=new Set([start.seqno]),parts=[];
+ for(let i=0;i<responses.length;i++){
+  const bytes=responses[i];need(Buffer.isBuffer(bytes),"raw proof");total+=bytes.length;need(total<=MAX_TOTAL,"route bytes");
+  const p=decodeNativePartialProof(bytes);need(p.from===from,"route gap");
+  for(const l of p.steps){const t=block(l.to);need(t.seqno>=start.seqno&&!seen.has(t.seqno)&&++links<=MAX_LINKS,"route cycle/fork/bound");seen.add(t.seqno)}
+  from=p.to;const reached=from===end.canonical;need(p.complete===reached&&reached===(i===responses.length-1),"route endpoint");parts.push(p);
+ }
+ return {target:end.canonical,parts,links,rawHashes:parts.map(p=>p.rawHash),routeStructureMatched:true,...r2ProofFlags};
+}
+export async function collectMixedCheckpointRoute({target,readRaw}={}){
+ const end=block(target),start=block(R2_CHECKPOINT);need(end.seqno>start.seqno&&typeof readRaw==="function","read-only target");
+ let from=start.canonical,total=0,links=0;const seen=new Set([start.seqno]),responses=[];
+ for(let i=0;i<MAX_PARTS;i++){
+  const b=await readRaw(Buffer.concat([int(tags.getProof),int(1),blockBytes(from),blockBytes(end.canonical)]));
+  const p=decodeNativePartialProof(b);total+=b.length;need(total<=MAX_TOTAL&&p.from===from,"capture route");
+  for(const l of p.steps){const t=block(l.to);need(t.seqno>=start.seqno&&!seen.has(t.seqno)&&++links<=MAX_LINKS,"capture cycle/fork");seen.add(t.seqno)}
+  from=p.to;const reached=from===end.canonical;need(p.complete===reached,"capture endpoint");responses.push(Buffer.from(b));
+  if(reached){inspectMixedCheckpointRoute({target:end.canonical,responses});return responses}
+ }
+ throw Error("incomplete mixed route");
+}

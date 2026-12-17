@@ -59,3 +59,23 @@ test("raw archive exact historical binding and corruption, no promotion without 
   writeFileSync(join(d,a.archiveHash,"part-000.tl"),Buffer.from([1]));assert.throws(()=>readNativeRouteArchive({directory:d,target,archiveHash:a.archiveHash,historicalArchiveHash}));
  }finally{rmSync(d,{recursive:true,force:true})}
 });
+
+test("mixed raw route overshoot/backward archive restore and exact binding",async()=>{
+ const {inspectMixedCheckpointRoute,collectMixedCheckpointRoute}=await import("./channel-admission-r2-native-links.mjs");
+ const {restoreMixedNativeRoute}=await import("./channel-admission-r2-native-archive.mjs");
+ const later=id(58834991,"E","F"),back=Buffer.concat([u(0xef7e1bef),bool(true),bid(later),bid(target),bytes(fake),bytes(fake),bytes(fake)]);
+ const parts=[partial(R2_CHECKPOINT,later,false),partial(later,target,true,[back])];
+ assert.equal(inspectMixedCheckpointRoute({target,responses:parts}).links,2);
+ let calls=0;assert.deepEqual(await collectMixedCheckpointRoute({target,readRaw:async()=>parts[calls++]}),parts);
+ assert.throws(()=>inspectCheckpointRoute({target,responses:parts}));
+ assert.throws(()=>inspectMixedCheckpointRoute({target,responses:[parts[0],parts[0]]}));
+ const src=mkdtempSync(join(tmpdir(),"r2-mixed-src-")),dst=mkdtempSync(join(tmpdir(),"r2-mixed-dst-")),historicalArchiveHash="a".repeat(64);
+ try{
+  const a=archiveNativeRoute({directory:src,historicalArchiveHash,target,responses:parts,mixed:true});deny(a);
+  assert.throws(()=>readNativeRouteArchive({directory:src,archiveHash:a.archiveHash,historicalArchiveHash,target}));
+  const b=restoreMixedNativeRoute({sourceDirectory:src,destinationDirectory:dst,historicalArchiveHash,target,archiveHash:a.archiveHash});assert.equal(b.archiveHash,a.archiveHash);
+  assert.deepEqual(readNativeRouteArchive({directory:dst,archiveHash:b.archiveHash,historicalArchiveHash,target,mixed:true}),parts);
+  writeFileSync(join(src,a.archiveHash,"part-000.tl"),Buffer.from([1]));
+  assert.throws(()=>restoreMixedNativeRoute({sourceDirectory:src,destinationDirectory:dst,historicalArchiveHash,target,archiveHash:a.archiveHash}));
+ }finally{for(const d of [src,dst])rmSync(d,{recursive:true,force:true})}
+});

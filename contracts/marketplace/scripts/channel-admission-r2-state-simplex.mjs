@@ -4,7 +4,7 @@ import {Cell} from "@ton/core";
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {parseLiteBlockId} from "./v3-testnet-shard-proof.mjs";
 import {R2_CHECKPOINT,decodeNativePartialProof,r2ProofFlags} from "./channel-admission-r2-native-links.mjs";
-import {readR2BlockHeader,deriveR2ForwardValidators,reviewKeyBlockForwardLink,computeMasterchainValidatorHash} from "./channel-admission-r2-key-block.mjs";
+import {readR2BlockHeader,deriveR2ForwardValidators,reviewKeyBlockForwardLink,computeMasterchainValidatorHash,selectMasterchainValidators} from "./channel-admission-r2-key-block.mjs";
 const need=(x,m)=>{if(!x)throw Error(m)},sha=b=>createHash("sha256").update(b).digest();
 const hex=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x)&&!/^0+$/.test(x);
 const flags=Object.freeze({...r2ProofFlags,fullCatchainTransitionVerified:false,simplexSessionDerivedFromChain:false,completeNativeConsensusVerified:false});
@@ -32,12 +32,12 @@ function state(header,bytes){
  need(s.loadUint(32)===header.seqno&&s.loadUint(32)===0&&s.loadUint(32)===header.time,"state identity");
  const lt=s.loadUintBig(64),min=s.loadUint(32);need(lt===header.endLt&&min<=header.seqno,"state logical time");
  s.loadRef();need(!s.loadBit(),"split state");s.loadRef();s.loadRef();need(s.loadBit(),"missing MC extra");const extra=ordinary(s.loadRef());s.endParse();
- need(extra.loadUint(16)===0xcc26,"MC state extra");if(extra.loadBit())extra.loadRef();extra.skip(256);extra.loadRef();const meta=ordinary(extra.loadRef());
+ need(extra.loadUint(16)===0xcc26,"MC state extra");if(extra.loadBit())extra.loadRef();const configAddress=extra.loadBuffer(32).toString("hex"),configRoot=extra.loadRef();const meta=ordinary(extra.loadRef());
  const f=meta.loadUint(16);need(f<=1,"state flags");const validatorSetHash=meta.loadUint(32),catchainSeqno=meta.loadUint(32),nextCatchainUpdated=meta.loadBit();
  const history=meta.loadBit()?meta.loadRef():null,augKey=meta.loadBit(),augLt=meta.loadUintBig(64);
  // Remaining optional metadata is irrelevant to the exact membership path;
  // the authenticated state hash binds it. No claim of full state validation.
- return {stateHash,validatorSetHash,catchainSeqno,nextCatchainUpdated,history,augKey,augLt};
+ return {stateHash,configAddress,configRootHash:configRoot.hash(0).toString("hex"),validatorSetHash,catchainSeqno,nextCatchainUpdated,history,augKey,augLt};
 }
 function label(s,n){let len,repeat=null;if(!s.loadBit()){len=0;while(s.loadBit())need(++len<=n,"label")}
  else{if(s.loadBit())repeat=s.loadBit();len=s.loadUint(Math.ceil(Math.log2(n+1)))}
@@ -118,7 +118,7 @@ export function reviewSimplexForwardLink({link,expectedSessionId}={}){
 // Mixed proof route: raw TL only, exact fixed checkpoint, no repeated
 // identities or conflicting height, explicit source session pins. A back
 // link may overshoot the target through a later key block. No full consensus.
-export function reviewMixedCheckpointComponents({target,responses,sessionPins=[]}={}){
+export function reviewMixedCheckpointComponents({target,responses,sessionPins=[],deriveSessions=false}={}){
  try{
   const end=id(target),start=id(R2_CHECKPOINT);need(end.seqno>start.seqno&&Array.isArray(responses)&&responses.length>0&&responses.length<=32&&Array.isArray(sessionPins)&&sessionPins.length<=256,"route bounds");
   let current=start.canonical,total=0;const seen=new Map([[start.seqno,start.canonical]]),reviews=[];
@@ -127,11 +127,53 @@ export function reviewMixedCheckpointComponents({target,responses,sessionPins=[]
    const p=decodeNativePartialProof(responses[i]);need(p.from===current,"route gap");
    for(const link of p.steps){
     const t=id(link.to);need(t.seqno>=start.seqno&&!seen.has(t.seqno)&&reviews.length<256,"fork/cycle or bound");seen.set(t.seqno,t.canonical);
-    let r;if(link.kind==="backward")r=reviewBackwardStateLink({link});else if(link.set.kind==="ordinary")r=reviewKeyBlockForwardLink({link});else{const pins=sessionPins.filter(x=>x?.from===link.from&&x?.to===link.to);need(pins.length===1,"session pin");r=reviewSimplexForwardLink({link,expectedSessionId:pins[0].sessionId})}
+    let r;if(link.kind==="backward")r=reviewBackwardStateLink({link});else if(link.set.kind==="ordinary")r=reviewKeyBlockForwardLink({link});else if(deriveSessions){r=reviewDerivedSimplexSession({link})}else{const pins=sessionPins.filter(x=>x?.from===link.from&&x?.to===link.to);need(pins.length===1,"session pin");r=reviewSimplexForwardLink({link,expectedSessionId:pins[0].sessionId})}
     need(r.classification!=="quarantined","invalid link");reviews.push(r);
    }
    current=p.to;const reached=current===end.canonical;need(p.complete===reached&&reached===(i===responses.length-1),"route target");
   }
   return Object.freeze({classification:"mixed_checkpoint_components_review_only",target:end.canonical,links:reviews,...flags});
  }catch{return deny("mixed_route")}
+}
+
+// Standard groupNew session preimage from pinned native revision
+// 99143587e6babb2e577eadea0fc741cb1b413fab, validator/validator-group.cpp.
+// No unsafe rotation overrides, vertical changes or alternate opts accepted.
+const standardOptions=Buffer.from("0a5bf2399f172fee5a8e786f55a9d27149d1ed33e6b8e0cc81ef45fa3b8cb8d7","hex");
+const groupTag=crc32("validator.groupNew workchain:int shard:long vertical_seqno:int last_key_block_seqno:int catchain_seqno:int config_hash:int256 members:(vector validator.groupMember) = validator.Group");
+export function deriveStandardSimplexSessionId(link){
+ const {source,dest,validators}=deriveR2ForwardValidators(link);
+ need(link.set.kind==="simplex"&&source.seqno===dest.prevKeyBlock,"standard session key block");
+ const shard=Buffer.alloc(8);shard.writeBigUInt64LE(1n<<63n);
+ const members=validators.map(v=>{const w=Buffer.alloc(8);w.writeBigUInt64LE(BigInt(v.weight));return Buffer.concat([sha(Buffer.concat([word(0x4813b4c6),Buffer.from(v.publicKey,"hex")])),Buffer.from(v.adnlAddress,"hex"),w])});
+ return sha(Buffer.concat([word(groupTag),word(-1),shard,word(0),word(source.seqno),word(dest.catchainSeqno),standardOptions,word(members.length),...members])).toString("hex");
+}
+export function reviewDerivedSimplexSession({link}={}){
+ try{
+  const sessionId=deriveStandardSimplexSessionId(link);
+  const r=reviewSimplexForwardLink({link,expectedSessionId:sessionId});
+  need(r.classification==="simplex_final_vote_component_review_only","derived session mismatch");
+  return Object.freeze({...r,standardSessionPreimageMatched:true,...flags});
+ }catch{return deny("standard_session")}
+}
+// State-to-state candidate for adjacent blocks under the SAME committed
+// validator configuration. A key block changing config needs additional
+// independently authenticated config/epoch rules; reject it here.
+export function reviewCatchainStateTransition({link,sourceStateProof,destinationStateProof}={}){
+ try{
+  const {source:a,dest:b,c,cc,vs,validators}=deriveR2ForwardValidators(link);
+  need(!b.keyBlock&&b.seqno===a.seqno+1,"adjacent stable config only");
+  const p=ordinary(b.prevRef),from=id(a.id);
+  need(p.loadUintBig(64)===a.endLt&&p.loadUint(32)===a.seqno&&p.loadBuffer(32).toString("hex")===from.root&&p.loadBuffer(32).toString("hex")===from.file,"previous identity");p.endParse();
+  const before=state(a,sourceStateProof),after=state(b,destinationStateProof);
+  need(rootOfUpdate(b.stateUpdate,0)===before.stateHash&&before.catchainSeqno===b.catchainSeqno,"state continuity");
+  for(const st of [before,after])need(st.configAddress===c.address&&st.configRootHash===c.configRootHash,"state config changed");
+  const mcChanged=Math.floor(b.time/cc.mcLifetime)>Math.floor(a.time/cc.mcLifetime),shardChanged=Math.floor(b.time/cc.shardLifetime)>Math.floor(a.time/cc.shardLifetime);
+  const next=b.catchainSeqno+(mcChanged?1:0);
+  need(next<=0xffffffff&&after.catchainSeqno===next&&after.nextCatchainUpdated===(mcChanged&&shardChanged),"catchain rotation");
+  need(before.validatorSetHash===computeMasterchainValidatorHash(0,validators)&&b.time>=vs.since&&b.time<vs.until,"source validator state");
+  const nextValidators=selectMasterchainValidators(vs.rows,vs.main,next,cc.shuffle);
+  need(after.validatorSetHash===computeMasterchainValidatorHash(0,nextValidators),"next validator state");
+  return Object.freeze({classification:"stable_config_catchain_transition_review_only",source:a.id,target:b.id,beforeStateHash:before.stateHash,afterStateHash:after.stateHash,priorCatchainSeqno:b.catchainSeqno,nextCatchainSeqno:next,rotationMatched:mcChanged,...flags});
+ }catch{return deny("catchain_state_transition")}
 }

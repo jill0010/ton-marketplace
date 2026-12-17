@@ -19,11 +19,11 @@ function config({list=rows,temporary=false,shuffle=false,legacy=false,badWeight=
  if(temporary)d.set(35,vset(list,{legacy,totalWeight:10n,until}));
  return beginCell().storeDictDirect(d).endCell();
 }
-function block(n,key,configRoot,{ccSeq=cc,vhash=0,time=now,prev=seq,network=-3}={}){
- const info=beginCell().storeUint(0x9bc7a987,32).storeUint(0,32).storeUint(0,6).storeBit(key).storeBit(false).storeUint(0,8).storeUint(n,32).storeUint(0,32).storeUint(0,2).storeUint(0,6).storeInt(-1,32).storeUint(0,64).storeUint(time,32).storeUint(1,64).storeUint(2,64).storeUint(vhash,32).storeUint(ccSeq,32).storeUint(n-1,32).storeUint(key?seq-1:prev,32).storeRef(z).endCell();
+function block(n,key,configRoot,{ccSeq=cc,vhash=0,time=now,prev=seq,network=-3,stateUpdate=z,prevRef=z}={}){
+ const info=beginCell().storeUint(0x9bc7a987,32).storeUint(0,32).storeUint(0,6).storeBit(key).storeBit(false).storeUint(0,8).storeUint(n,32).storeUint(0,32).storeUint(0,2).storeUint(0,6).storeInt(-1,32).storeUint(0,64).storeUint(time,32).storeUint(1,64).storeUint(2,64).storeUint(vhash,32).storeUint(ccSeq,32).storeUint(n-1,32).storeUint(key?seq-1:prev,32).storeRef(prevRef).endCell();
  const extra=beginCell().storeUint(0x4a33f6fd,32).storeRef(z).storeRef(z).storeRef(z).storeBuffer(Buffer.alloc(64)).storeBit(Boolean(configRoot));
  if(configRoot){const m=beginCell().storeUint(0xcca5,16).storeBit(true).storeBit(false).storeBit(false).storeCoins(0).storeBit(false).storeCoins(0).storeBit(false).storeRef(z).storeBuffer(Buffer.alloc(32,7)).storeRef(configRoot).endCell();extra.storeRef(m)}
- const root=beginCell().storeUint(0x11ef55aa,32).storeInt(network,32).storeRef(info).storeRef(z).storeRef(z).storeRef(extra.endCell()).endCell();
+ const root=beginCell().storeUint(0x11ef55aa,32).storeInt(network,32).storeRef(info).storeRef(z).storeRef(stateUpdate).storeRef(extra.endCell()).endCell();
  const proof=beginCell().storeUint(3,8).storeBuffer(root.hash(0)).storeUint(root.depth(0),16).storeRef(root).endCell({exotic:true}).toBoc();
  return {id:"(-1,8000000000000000,"+n+"):"+root.hash().toString("hex").toUpperCase()+":"+hash(root.toBoc()).toUpperCase(),root,proof};
 }
@@ -68,4 +68,30 @@ test("Simplex final-vote signatures bind exact candidate, slot and session; nota
   assert.equal(reviewSimplexForwardLink({link:{...simplex,set},expectedSessionId:sessionId}).classification,"quarantined");
  }
  assert.equal(reviewSimplexForwardLink({link:simplex,expectedSessionId:"b".repeat(64)}).classification,"quarantined");
+});
+
+test("standard Simplex groupNew derives session independently of supplied session",async()=>{
+ const {deriveStandardSimplexSessionId}=await import("./channel-admission-r2-state-simplex.mjs");
+ const a=fixture(),l={...a,set:{...a.set,kind:"simplex",sessionId:"1".repeat(64)}};
+ const d=deriveStandardSimplexSessionId(l);assert.match(d,/^[0-9a-f]{64}$/);assert.notEqual(d,l.set.sessionId);
+ assert.equal(deriveStandardSimplexSessionId({...l,set:{...l.set,sessionId:"2".repeat(64)}}),d);
+});
+test("positive unchanged and rotating Catchain state proofs under same config",async()=>{
+ const {reviewCatchainStateTransition}=await import("./channel-admission-r2-state-simplex.mjs");
+ const cfg=config(),selected=rows.slice(0,3),vhash=computeMasterchainValidatorHash(cc,selected),stateHash=computeMasterchainValidatorHash(0,selected);
+ const proof=c=>beginCell().storeUint(3,8).storeBuffer(c.hash(0)).storeUint(c.depth(0),16).storeRef(c).endCell({exotic:true}).toBoc();
+ const update=(a,b)=>beginCell().storeUint(4,8).storeBuffer(a.hash(0)).storeBuffer(b.hash(0)).storeUint(a.depth(0),16).storeUint(b.depth(0),16).storeRef(a).storeRef(b).endCell({exotic:true});
+ const state=(n,time,cseq,rot,shortHash=stateHash)=>{
+  const meta=beginCell().storeUint(0,16).storeUint(shortHash,32).storeUint(cseq,32).storeBit(rot).storeBit(false).storeBit(false).storeUint(0,64).storeBit(false).storeBit(false).endCell();
+  const extra=beginCell().storeUint(0xcc26,16).storeBit(false).storeBuffer(Buffer.alloc(32,7)).storeRef(cfg).storeRef(meta).storeCoins(0).storeBit(false).endCell();
+  return beginCell().storeUint(0x9023afe2,32).storeInt(-3,32).storeUint(0,2).storeUint(0,6).storeInt(-1,32).storeUint(0,64).storeUint(n,32).storeUint(0,32).storeUint(time,32).storeUint(2,64).storeUint(n-1,32).storeRef(z).storeBit(false).storeRef(z).storeRef(z).storeBit(true).storeRef(extra).endCell();
+ };
+ for(const [targetTime,rot] of [[now-1,false],[now,true]]){
+  const st=state(seq,now-10,cc,false),from=block(seq,true,cfg,{time:now-10,stateUpdate:update(z,st)});
+  const prevRef=beginCell().storeUint(2,64).storeUint(seq,32).storeBuffer(from.root.hash()).storeBuffer(Buffer.from(hash(from.root.toBoc()),"hex")).endCell();
+  const after=state(seq+1,targetTime,cc+(rot?1:0),rot),to=block(seq+1,false,null,{time:targetTime,vhash,prevRef,stateUpdate:update(st,after)});
+  const link={kind:"forward",from:from.id,to:to.id,sourceProof:from.proof,destProof:to.proof,toKeyBlock:false,set:{kind:"ordinary",validatorSetHash:vhash,catchainSeqno:cc,signatures:[]}};
+  const r=reviewCatchainStateTransition({link,sourceStateProof:proof(st),destinationStateProof:proof(after)});assert.equal(r.classification,"stable_config_catchain_transition_review_only",JSON.stringify(r));assert.equal(r.rotationMatched,rot);assert.equal(r.nextCatchainSeqno,cc+(rot?1:0));assert.equal(r.fullCatchainTransitionVerified,false);
+  assert.equal(reviewCatchainStateTransition({link,sourceStateProof:proof(after),destinationStateProof:proof(st)}).classification,"quarantined");
+ }
 });

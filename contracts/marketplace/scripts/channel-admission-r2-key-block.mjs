@@ -119,7 +119,7 @@ export function deriveR2ForwardValidators(link){
  const validators=selectMasterchainValidators(vs.rows,vs.main,dest.catchainSeqno,cc.shuffle);
  const validatorSetHash=computeMasterchainValidatorHash(dest.catchainSeqno,validators);
  need(validatorSetHash===dest.validatorSetHash&&validatorSetHash===link.set.validatorSetHash,"derived validator hash mismatch");
- return {source,dest,c,cc,validators,validatorSetHash};
+ return {source,dest,c,cc,vs,validators,validatorSetHash};
 }
 export function reviewKeyBlockForwardLink({link}={}){
  try{
