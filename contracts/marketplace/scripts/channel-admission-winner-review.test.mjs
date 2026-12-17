@@ -5,7 +5,7 @@ import {reviewAdmissionFundsRecovery} from "./channel-admission-funds-recovery.m
 import {inspectWinnerAccount,reviewWinnerSettlement as review,reviewWinnerReopening as reopen,reviewWinnerBatch as batch} from "./channel-admission-winner-review.mjs";
 import {fixture} from "./channel-admission-winner-fixture.mjs";
 const h=n=>n.toString(16).padStart(64,"0"),addr=n=>Address.parseRaw("0:"+h(n)),now=1700090001;
-const deny=r=>{for(const k of ["maySettle","mayReopen","mayBroadcast","maySign","paymentConfirmed","realOrderCreated","refundAuthorized","mayMigrate","independentProofVerified","productionReady"])assert.equal(r[k],false,k)};
+const deny=r=>{for(const k of ["maySettle","mayReopen","mayBroadcast","maySign","paymentConfirmed","realOrderCreated","refundAuthorized","mayMigrate","independentProofVerified","productionReady","liveFeeBoundsVerified"])assert.equal(r[k],false,k)};
 test("exact funded account and deterministic fee rounding protect both parties",()=>{
  const f=fixture(),a=inspectWinnerAccount(f);assert.equal(a.epoch,"1");assert.equal(a.feeBps,333);
  const r=review(f);assert.equal(r.classification,"settlement_review_only");deny(r);

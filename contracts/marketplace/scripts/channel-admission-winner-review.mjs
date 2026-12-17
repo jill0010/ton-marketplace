@@ -10,7 +10,7 @@ const need=(v,m)=>{if(!v)throw Error(m)};
 const hash=x=>createHash("sha256").update(JSON.stringify(x)).digest("hex");
 const cellHash=x=>x.hash().toString("hex");
 const n=x=>{need(typeof x==="string"&&/^(0|[1-9][0-9]{0,36})$/.test(x)&&BigInt(x)<(1n<<120n),"amount");return BigInt(x)};
-const flags=Object.freeze({fixtureOnly:true,networkGlobalId:-3,mayBroadcast:false,maySign:false,paymentConfirmed:false,realOrderCreated:false,refundAuthorized:false,mayMigrate:false,maySettle:false,mayReopen:false,independentProofVerified:false,productionReady:false});
+const flags=Object.freeze({fixtureOnly:true,networkGlobalId:-3,mayBroadcast:false,maySign:false,paymentConfirmed:false,realOrderCreated:false,refundAuthorized:false,mayMigrate:false,maySettle:false,mayReopen:false,independentProofVerified:false,productionReady:false,liveFeeBoundsVerified:false});
 const deny=()=>Object.freeze({classification:"quarantined_winner_review",...flags});
 function receipt(c){
  const s=c.beginParse(),payer=s.loadAddress().toRawString(),orderId=s.loadUintBig(128).toString(16).padStart(32,"0"),quoteHash=s.loadUintBig(256).toString(16).padStart(64,"0"),amountNano=String(s.loadCoins()),reason=s.loadUint(8);s.endParse();
