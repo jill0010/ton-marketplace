@@ -18,12 +18,14 @@ assert.equal(version.status,0,version.stderr||"Browser version command failed");
 const profile=mkdtempSync(join(tmpdir(),"r5-browser-"));
 const html=readFileSync(new URL("./admin-browser-fixture.html",import.meta.url));
 const tabs=readFileSync(new URL("./admin-browser-tabs.html",import.meta.url));
+const releaseCheck=readFileSync(new URL("./browser-release-check.mjs",import.meta.url));
 const mod=readFileSync(new URL("../../src/lib/admin-auth-coordination.mjs",import.meta.url));
 let resolveResult,rejectResult;
 const result=new Promise((resolve,reject)=>{resolveResult=resolve;rejectResult=reject});
 const server=createServer((req,res)=>{
  if(req.method==="GET"&&(req.url==="/"||req.url==="/frame")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(html);return}
  if(req.method==="GET"&&(req.url==="/tabs"||req.url==="/tab-worker")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(tabs);return}
+ if(req.method==="GET"&&req.url==="/release-check.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(releaseCheck);return}
  if(req.method==="GET"&&req.url==="/coord.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(mod);return}
  if(req.method==="POST"&&req.url==="/result"){
   let body="";req.on("data",c=>{body+=c;if(body.length>8192)req.destroy()});
