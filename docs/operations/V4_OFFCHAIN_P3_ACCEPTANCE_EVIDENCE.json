@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-17",
+  "repository": "jill0010/ton-marketplace",
+  "branch": "feature/v4-unified",
+  "acceptedCandidateCommit": "1955165dd70a3d770879b0a6265b3e0f2913b322",
+  "scope": "isolated candidate CI only",
+  "candidateCi": "passed",
+  "decision": "NO_GO",
+  "realPaymentEnabled": false,
+  "realTradeEnabled": false,
+  "productionVerified": false,
+  "stages": [
+    {
+      "phase": "P3.1",
+      "commit": "20ab2b41bdf8363460dd99cddc837bf0a866e3ac",
+      "scope": "Canonical registry and compiled StateInit cross-check",
+      "document": "docs/operations/V4_OFFCHAIN_P3_1_CANONICAL_REGISTRY_CANDIDATE.md",
+      "workflows": [
+        {
+          "runId": 49856085449,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49856085449"
+        }
+      ]
+    },
+    {
+      "phase": "P3.2",
+      "commit": "dfa485c6fcecdbb0a6d3ba56d101d0d0123c84ea",
+      "scope": "Nonpayable eligibility receipts and session revocation checks",
+      "document": "docs/operations/V4_OFFCHAIN_P3_2_PAYMENT_ELIGIBILITY_CANDIDATE.md",
+      "workflows": [
+        {
+          "runId": 49860276218,
+          "name": "Frontend Build",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49860276218"
+        },
+        {
+          "runId": 49860276277,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49860276277"
+        }
+      ]
+    },
+    {
+      "phase": "P3.3",
+      "commit": "90588dc61306168eeb2af15c8c56fb87cedc04d1",
+      "scope": "Bound signer jobs and compiled payment payload emulator acceptance",
+      "document": "docs/operations/V4_OFFCHAIN_P3_3_PAYMENT_AUTHORIZATION_CANDIDATE.md",
+      "workflows": [
+        {
+          "runId": 49869171140,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49869171140"
+        }
+      ]
+    },
+    {
+      "phase": "P3.4",
+      "commit": "e97fd70e6a3a3e38cbd9c06355e282f15945a433",
+      "scope": "Isolated TonConnect proof and immutable attempt recovery",
+      "document": "docs/operations/V4_OFFCHAIN_P3_4_TONCONNECT_CANDIDATE.md",
+      "workflows": [
+        {
+          "runId": 49892884238,
+          "name": "Frontend Build",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49892884238"
+        },
+        {
+          "runId": 49892883582,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49892883582"
+        }
+      ]
+    },
+    {
+      "phase": "P3.5",
+      "commit": "19f1065952ba0c1add0a376767a214cf111491bb",
+      "scope": "Native historical proof candidate, archive and cross-intent anti-replay",
+      "document": "docs/operations/V4_OFFCHAIN_P3_5_CHAIN_PROOF_CANDIDATE.md",
+      "workflows": [
+        {
+          "runId": 49903675342,
+          "name": "Frontend Build",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49903675342"
+        },
+        {
+          "runId": 49903675354,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49903675354"
+        }
+      ]
+    },
+    {
+      "phase": "P3.6 A",
+      "commit": "dbfa86b11cfe73adfd6016ed961d2aa37c417248",
+      "scope": "Atomic isolated candidate order",
+      "document": "docs/operations/V4_OFFCHAIN_P3_6_ORDER_CANDIDATE.md",
+      "workflows": [
+        {
+          "runId": 49905292676,
+          "name": "Frontend Build",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49905292676"
+        },
+        {
+          "runId": 49905292714,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49905292714"
+        }
+      ]
+    },
+    {
+      "phase": "P3.6 B",
+      "commit": "2ef20ceceaefd34034b676a36b0716d910f9d75c",
+      "scope": "Dual observation, cancellation safety and cross-asset concurrency",
+      "document": "docs/operations/V4_OFFCHAIN_P3_6_ORDER_CANDIDATE.md",
+      "workflows": [
+        {
+          "runId": 49989205726,
+          "name": "Frontend Build",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49989205726"
+        },
+        {
+          "runId": 49989205572,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49989205572"
+        }
+      ]
+    },
+    {
+      "phase": "P3.6 C",
+      "commit": "3f29a2e8c7c8c5c3405ad591206cdc17a8212f35",
+      "scope": "Recovery, reconciliation and notice simulation",
+      "document": "docs/operations/V4_OFFCHAIN_P3_6_ORDER_CANDIDATE.md",
+      "workflows": [
+        {
+          "runId": 49993815011,
+          "name": "Frontend Build",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49993815011"
+        },
+        {
+          "runId": 49993814936,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49993814936"
+        }
+      ]
+    },
+    {
+      "phase": "P3.7 A",
+      "commit": "d92f50f1856e7a92db2fe506f48d13f0ddb53a1f",
+      "scope": "Cross-module and ACL attack regression",
+      "document": "docs/operations/V4_OFFCHAIN_P3_7_SECURITY_AUDIT.md",
+      "workflows": [
+        {
+          "runId": 49996659095,
+          "name": "Frontend Build",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49996659095"
+        },
+        {
+          "runId": 49996659099,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49996659099"
+        }
+      ]
+    },
+    {
+      "phase": "P3.7 B",
+      "commit": "1a1c31a53902c3500f98e8a45144d1a4de32553b",
+      "scope": "Isolated operator role, archive restore and replay candidate",
+      "document": "docs/operations/V4_OFFCHAIN_P3_7_SECURITY_AUDIT.md",
+      "workflows": [
+        {
+          "runId": 49998161895,
+          "name": "Frontend Build",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49998161895"
+        },
+        {
+          "runId": 49998161914,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/49998161914"
+        }
+      ]
+    },
+    {
+      "phase": "P3.7 final",
+      "commit": "1955165dd70a3d770879b0a6265b3e0f2913b322",
+      "scope": "Final permission matrix, quarantine race, archive recovery regression",
+      "document": "docs/operations/V4_OFFCHAIN_P3_7_FINAL_NO_GO.md",
+      "workflows": [
+        {
+          "runId": 50000602158,
+          "name": "Frontend Build",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50000602158"
+        },
+        {
+          "runId": 50000602224,
+          "name": "Contracts",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://github.com/jill0010/ton-marketplace/actions/runs/50000602224"
+        }
+      ]
+    }
+  ],
+  "finalLogEvidence": [
+    {
+      "runId": 50000602158,
+      "timestamp": "2026-12-17T07:26:34.7091227Z",
+      "message": "P3.4 independent transactions: one durable attempt, immutable nonpayable outcome"
+    },
+    {
+      "runId": 50000602158,
+      "timestamp": "2026-12-17T07:26:35.6272050Z",
+      "message": "P3.5 eight concurrent fixture intents: single hash owner, all eight quarantined"
+    },
+    {
+      "runId": 50000602158,
+      "timestamp": "2026-12-17T07:26:35.9843515Z",
+      "message": "P3.6 nine concurrent attempts for one asset: one isolated candidate, eight blocked"
+    },
+    {
+      "runId": 50000602158,
+      "timestamp": "2026-12-17T07:26:36.5207340Z",
+      "message": "P3.6 twelve concurrent cancellations for one buyer: ten reviews, two blocked"
+    },
+    {
+      "runId": 50000602158,
+      "timestamp": "2026-12-17T07:26:37.2793952Z",
+      "message": "P3.7 final: 24 concurrent reconciliations, 12 isolated, 12 stale rejected, 36 claims retained"
+    }
+  ],
+  "finalContractChecks": [
+    {
+      "runId": 50000602224,
+      "name": "copy, loss, restore and corruption detection; no claim of external WORM",
+      "conclusion": "success"
+    },
+    {
+      "runId": 50000602224,
+      "name": "exact root/file hash and network checks precede native proof",
+      "conclusion": "success"
+    },
+    {
+      "runId": 50000602224,
+      "name": "archive -> order -> two signatures -> review -> notice -> quarantine",
+      "conclusion": "success"
+    }
+  ],
+  "blockers": {
+    "native_positive_chain_proof": "not_verified",
+    "independent_live_signer_custody": "not_verified",
+    "independent_telegram_observer_services": "not_verified",
+    "physical_wallet_device_acceptance": "not_verified",
+    "immutable_external_archive_and_restore": "not_verified",
+    "production_permissions_and_runtime_flags": "not_verified",
+    "p2_4_contract_release_prerequisites": "not_verified",
+    "independent_final_security_review": "not_verified"
+  }
+}
