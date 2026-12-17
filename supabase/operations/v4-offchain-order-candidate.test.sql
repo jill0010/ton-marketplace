@@ -12,6 +12,20 @@ begin
  if public.v4_offchain_create_order_candidate(a.attempt_id,1,repeat('7',64)) is not null then raise exception 'Missing proof accepted';end if;
  head:='(-1,8000000000000000,100):'||repeat('A',64)||':'||repeat('B',64);
  e:=jsonb_build_object('networkGlobalId',-3,'reviewId',a.review_id,'admission',j.snapshot->>'admission_address','bodyHash',a.body_hash,'quoteHash',j.request->>'quoteHash','amountNano',((j.snapshot->>'price_nano')::numeric+200000000)::text,'classification','authenticated_historical_review_only','buyerTransactionHash',repeat('1',64),'admissionTransactionHash',repeat('2',64),'messageHash',repeat('3',64),'postStateHash',repeat('4',64),'historicalEvidenceHash',repeat('5',64),'evidenceHash',repeat('6',64),'archiveHash',repeat('7',64),'headSeqno',100,'head',head,'headTime',floor(extract(epoch from clock_timestamp())),'depth',12,'fundedAt',floor(extract(epoch from clock_timestamp()))-86401,'previousHead',null,'historicalPaymentAuthenticated',true,'latestAdmissionStateVerified',true,'reviewDepthSatisfied',true,'paymentConfirmed',false,'mayMarkPaid',false,'mayBroadcast',false,'maySign',false,'mayNotifyDelivery',false,'refundAuthorized',false,'independentLiveSignerEvidenceVerified',false);
+ begin
+  r:=public.v4_offchain_append_chain_review(a.attempt_id,null,e-'fundedAt',null);
+  if r->>'status' is distinct from 'review_only' then raise exception 'Missing timestamp fixture failed';end if;
+  if public.v4_offchain_create_order_candidate(a.attempt_id,(r->>'eventId')::bigint,repeat('7',64)) is not null then raise exception 'Missing fundedAt accepted';end if;
+  raise exception using errcode='ZX001',message='Rollback negative fixture';
+ exception when sqlstate 'ZX001' then null;
+ end;
+ begin
+  r:=public.v4_offchain_append_chain_review(a.attempt_id,null,e||jsonb_build_object('fundedAt','malformed'),null);
+  if r->>'status' is distinct from 'review_only' then raise exception 'Malformed timestamp fixture failed';end if;
+  if public.v4_offchain_create_order_candidate(a.attempt_id,(r->>'eventId')::bigint,repeat('7',64)) is not null then raise exception 'Malformed fundedAt accepted';end if;
+  raise exception using errcode='ZX001',message='Rollback negative fixture';
+ exception when sqlstate 'ZX001' then null;
+ end;
  r:=public.v4_offchain_append_chain_review(a.attempt_id,null,e,null);chain_id:=(r->>'eventId')::bigint;
  if r->>'status' is distinct from 'review_only' then raise exception 'Chain fixture failed';end if;
  if public.v4_offchain_create_order_candidate(a.attempt_id,chain_id,repeat('8',64)) is not null or public.v4_offchain_create_order_candidate(gen_random_uuid(),chain_id,repeat('7',64)) is not null or public.v4_offchain_create_order_candidate(a.attempt_id,chain_id+1,repeat('7',64)) is not null then raise exception 'Foreign or stale proof accepted';end if;
