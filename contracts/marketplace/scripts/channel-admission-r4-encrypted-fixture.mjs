@@ -30,7 +30,10 @@ function decode(key,iv,aad,ciphertext,tag){
  return Buffer.concat([d.update(Buffer.from(ciphertext,"hex")),d.final()]);
 }
 export function createR4FixtureKeyService({trust,clock}){
- inspectR4StorageTrust(trust);const kek=randomBytes(32),used=new Set();let closed=false;
+ inspectR4StorageTrust(trust);return buildKeyService({trust,clock,kek:randomBytes(32)});
+}
+function buildKeyService({trust,clock,kek,readOnly=false}){
+ inspectR4StorageTrust(trust);const used=new Set();let closed=false;
  function iv(){need(!closed&&used.size<8192,"key service unavailable");let b;do{b=randomBytes(12)}while(used.has(b.toString("hex")));used.add(b.toString("hex"));return b}
  const seal=Object.freeze({roleId:trust.sealRoleId,keyServiceId:trust.keyServiceId,keyVersion:trust.keyVersion,seal(context,plain){
   need(!closed,"key service closed");const aad=contextBytes(trust,context,clock());validPlain(context,plain);
@@ -47,7 +50,7 @@ export function createR4FixtureKeyService({trust,clock}){
   const dek=decode(kek,Buffer.from(e.wrapIv,"hex"),bytes("dek-wrap",sha256(aad),e.dataIv),e.wrappedKey,e.wrapTag);
   let p;try{need(dek.length===32,"wrapped key");p=decode(dek,Buffer.from(e.dataIv,"hex"),aad,e.ciphertext,e.dataTag);const out=JSON.parse(p.toString("utf8"));validPlain(context,out);return out}finally{dek.fill(0);p?.fill(0)}
  }});
- return Object.freeze({seal,open,close(){closed=true;kek.fill(0);used.clear()}});
+ return Object.freeze({...(readOnly?{}:{seal}),open,close(){closed=true;kek.fill(0);used.clear()}});
 }
 function role(x,t,op){
  need(x?.roleId===(op==="seal"?t.sealRoleId:t.openRoleId)&&x.keyServiceId===t.keyServiceId&&x.keyVersion===t.keyVersion&&typeof x[op]==="function" ,"key role");
@@ -135,4 +138,56 @@ export function reviewR4EncryptedFixture({trust,reader,opener,pin,now}={}){
   const r=inspectR4EncryptedObjects({trust,reader,opener,manifest:e.manifest,now});
   return result("r4_encrypted_fixture_review_only",{...r,manifestHash:pin.envelopeHash,fixtureCipherIntegrityMatched:true});
  }catch{return blocked("review")}
+}
+
+// Separate two-custodian escrow fixture. Two independently wrapped XOR
+// shares, both approvals required; recovered service is DECRYPT ONLY to
+// avoid reusing a historical KEK's nonce space. Vault itself is in memory.
+function recoveryTrust(trust,guardians){
+ const t=inspectR4StorageTrust(trust),a=trust.archiveTrust;
+ need(Array.isArray(guardians)&&guardians.length===2&&guardians.every(hex)&&new Set([...guardians,a.manifestKey,a.reviewKey,trust.receiptKey]).size===5,"recovery guardian separation");
+ return sha256(bytes("recovery-trust",t,guardians));
+}
+export function r4RecoveryApprovalBytes({trust,guardians,approval:a,now}){
+ const t=recoveryTrust(trust,guardians);
+ exact(a,["fixtureOnly","trustHash","capsuleHash","checkpointHash","nonce","issuedAt","expiresAt"]);
+ need(a.fixtureOnly===true&&a.trustHash===t&&[a.capsuleHash,a.checkpointHash,a.nonce].every(hex)&&Number.isSafeInteger(now)&&Number.isSafeInteger(a.issuedAt)&&Number.isSafeInteger(a.expiresAt)&&a.issuedAt>0&&a.issuedAt<=now&&now<a.expiresAt&&a.expiresAt-a.issuedAt<=30,"recovery approval");
+ return bytes("key-recovery-approval",t,a.capsuleHash,a.checkpointHash,a.nonce,a.issuedAt,a.expiresAt);
+}
+export function r4RecoveryTrustHash(trust,guardians){return recoveryTrust(trust,guardians)}
+export function createR4FixtureRecoveryVault({trust,guardians,clock}){
+ const trustHash=recoveryTrust(trust,guardians),wrapKeys=[randomBytes(32),randomBytes(32)],used=new Set();let closed=false,created=false;
+ const xor=(a,b)=>Buffer.from(a.map((v,i)=>v^b[i]));
+ function capsuleBytes(c){
+  exact(c,["schemaVersion","fixtureOnly","trustHash","keyVersion","shares"]);
+  need(c.schemaVersion===1&&c.fixtureOnly===true&&c.trustHash===trustHash&&c.keyVersion===trust.keyVersion&&Array.isArray(c.shares)&&c.shares.length===2,"recovery capsule");
+  for(let i=0;i<2;i++){const s=c.shares[i];exact(s,["index","iv","ciphertext","tag"]);need(s.index===i&&/^[a-f0-9]{24}$/.test(s.iv)&&/^[a-f0-9]{64}$/.test(s.ciphertext)&&/^[a-f0-9]{32}$/.test(s.tag),"wrapped share")}
+  return Buffer.from(JSON.stringify(c));
+ }
+ return Object.freeze({
+  create(){
+   need(!closed&&!created,"one escrow key version");created=true;
+   const kek=randomBytes(32),a=randomBytes(32),b=xor(kek,a),parts=[a,b];
+   try{
+    const shares=parts.map((part,index)=>{const iv=randomBytes(12),x=encode(wrapKeys[index],iv,bytes("escrow-share",trustHash,trust.keyVersion,index),part);return {index,iv:iv.toString("hex"),...x}});
+    const capsule={schemaVersion:1,fixtureOnly:true,trustHash,keyVersion:trust.keyVersion,shares};
+    const service=buildKeyService({trust,clock,kek:Buffer.from(kek)});
+    return {service,capsule,capsuleHash:sha256(capsuleBytes(capsule))};
+   }finally{kek.fill(0);a.fill(0);b.fill(0)}
+  },
+  recover({capsule,expectedCapsuleHash,expectedCheckpointHash,approval,signatures}){
+   need(!closed&&hex(expectedCheckpointHash)&&hex(expectedCapsuleHash)&&sha256(capsuleBytes(capsule))===expectedCapsuleHash,"pinned capsule");
+   need(approval.capsuleHash===expectedCapsuleHash&&approval.checkpointHash===expectedCheckpointHash&&!used.has(approval.nonce)&&used.size<1024,"recovery binding/replay");
+   const msg=r4RecoveryApprovalBytes({trust,guardians,approval,now:clock()});
+   need(Array.isArray(signatures)&&signatures.length===2,"two guardians");
+   const seen=new Set();for(const s of signatures){exact(s,["index","signature"]);need([0,1].includes(s.index)&&!seen.has(s.index),"guardian index");verifyR4Detached(guardians[s.index],msg,s.signature);seen.add(s.index)}
+   used.add(approval.nonce);
+   let a,b,kek;try{
+    const unwrap=(s,i)=>decode(wrapKeys[i],Buffer.from(s.iv,"hex"),bytes("escrow-share",trustHash,trust.keyVersion,i),s.ciphertext,s.tag);
+    a=unwrap(capsule.shares[0],0);b=unwrap(capsule.shares[1],1);need(a.length===32&&b.length===32,"share size");kek=xor(a,b);
+    return buildKeyService({trust,clock,kek:Buffer.from(kek),readOnly:true});
+   }finally{a?.fill(0);b?.fill(0);kek?.fill(0)}
+  },
+  close(){closed=true;wrapKeys.forEach(k=>k.fill(0));used.clear()}
+ });
 }
