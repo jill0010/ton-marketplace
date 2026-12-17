@@ -24,8 +24,8 @@ async function boundedJson(request){
  return JSON.parse(s);
 }
 // Exact request shape; a wallet is accepted only for cryptographic proof, never reads.
-/** @param {Request} request @param {Record<string,string|undefined>} env @param {typeof fetch} fetcher @param {()=>number} now @param {null|((input:Record<string,unknown>,now:number)=>Promise<{wallet:string,payload:string,timestamp:number}>)} verifyProof */
-export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor(Date.now()/1000),verifyProof=null){
+/** @param {Request} request @param {Record<string,string|undefined>} env @param {typeof fetch} fetcher @param {()=>number} now @param {null|((input:Record<string,unknown>,now:number)=>Promise<{wallet:string,payload:string,timestamp:number}>)} verifyProof @param {null|((event:string)=>void)} observe */
+export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor(Date.now()/1000),verifyProof=null,observe=null){
  if(request.headers.get("origin")!==miniAppOrigin)return new Response(null,{status:403,headers:{"Cache-Control":"no-store","Vary":"Origin"}});
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(request.method!=="POST")return json({error:"method"},405);
@@ -57,99 +57,113 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(!identity)return json({error:"identity"},401);
  const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key)return json({error:"unavailable"},503);
+ // Count only an actual successful, identity-verified server response. No raw
+ // request, user, link, proof, message, or result is passed to the observer.
+ const observedJson=(x,status=200)=>{
+  const response=json(x,status);
+  if(status===200&&observe&&identity.expiresAt>now()){
+   const event=inviting?(x.invite===null?"invite_unavailable":"invite_eligible"):
+    experiencing?(experience.action==="share_check"?(x.shareable===true?"share_eligible":"share_unavailable"):"language"):
+    supporting?"support":subscribing?"subscriptions":managing?"linked_assets":walleting?"wallet":
+    accounting?"account":detailing?(action.kind==="precheck"?"listing_check":action.kind==="read"?"detail":"subscriptions"):
+    (browsing&&catalog.query||filtered&&filters.query)?"search":browsing||filtered?"browse":"page_read";
+   try{observe(event)}catch{/* Best-effort metrics must not change business responses. */}
+  }
+  return response;
+ };
  try{
   if(inviting){
    const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_invite",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_expires:identity.expiresAt}),signal:AbortSignal.timeout(10000)});
-   if(!response.ok)return json({error:"unavailable"},503);
+   if(!response.ok)return observedJson({error:"unavailable"},503);
    const result=await response.json(),current=now();
-   if(identity.expiresAt<=current||result?.rejected===true)return json({error:"identity"},401);
-   if(result?.disabled===true)return json({error:"disabled"},503);
-   if(result?.denied===true)return json({error:"page_disabled"},403);
-   if(result?.limited===true)return json({error:"rate"},429);
-   if(result?.ready!==true||!Object.hasOwn(result,"invite"))return json({error:"unavailable"},503);
+   if(identity.expiresAt<=current||result?.rejected===true)return observedJson({error:"identity"},401);
+   if(result?.disabled===true)return observedJson({error:"disabled"},503);
+   if(result?.denied===true)return observedJson({error:"page_disabled"},403);
+   if(result?.limited===true)return observedJson({error:"rate"},429);
+   if(result?.ready!==true||!Object.hasOwn(result,"invite"))return observedJson({error:"unavailable"},503);
    const x=result.invite;
-   if(x===null)return json({invite:null,expiresAt:identity.expiresAt});
-   if(!x||typeof x.code!=="string"||!/^[a-f0-9]{32}$/.test(x.code)||typeof x.captured!=="string"||!/^(0|[1-9][0-9]{0,18})$/.test(x.captured)||!Number.isSafeInteger(x.validUntil)||x.validUntil<=current||x.validUntil>identity.expiresAt||x.validUntil>current+30)return json({error:"unavailable"},503);
-   return json({invite:{code:x.code,captured:x.captured,validUntil:x.validUntil},expiresAt:identity.expiresAt});
+   if(x===null)return observedJson({invite:null,expiresAt:identity.expiresAt});
+   if(!x||typeof x.code!=="string"||!/^[a-f0-9]{32}$/.test(x.code)||typeof x.captured!=="string"||!/^(0|[1-9][0-9]{0,18})$/.test(x.captured)||!Number.isSafeInteger(x.validUntil)||x.validUntil<=current||x.validUntil>identity.expiresAt||x.validUntil>current+30)return observedJson({error:"unavailable"},503);
+   return observedJson({invite:{code:x.code,captured:x.captured,validUntil:x.validUntil},expiresAt:identity.expiresAt});
   }
   if(experiencing){
    const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_experience",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_action:experience.action,p_value:experience.value,p_expires:identity.expiresAt}),signal:AbortSignal.timeout(10000)});
-   if(!response.ok)return json({error:"unavailable"},503);
+   if(!response.ok)return observedJson({error:"unavailable"},503);
    const result=await response.json();
-   if(identity.expiresAt<=now()||result?.rejected===true)return json({error:"identity"},401);
-   if(result?.disabled===true)return json({error:"disabled"},503);
-   if(result?.denied===true)return json({error:"page_disabled"},403);
-   if(result?.limited===true)return json({error:"rate"},429);
-   if(result?.ready!==true)return json({error:"unavailable"},503);
+   if(identity.expiresAt<=now()||result?.rejected===true)return observedJson({error:"identity"},401);
+   if(result?.disabled===true)return observedJson({error:"disabled"},503);
+   if(result?.denied===true)return observedJson({error:"page_disabled"},403);
+   if(result?.limited===true)return observedJson({error:"rate"},429);
+   if(result?.ready!==true)return observedJson({error:"unavailable"},503);
    if(experience.action==="share_check"){
-    if(typeof result.shareable!=="boolean")return json({error:"unavailable"},503);
-    return json({experience,shareable:result.shareable,expiresAt:identity.expiresAt});
+    if(typeof result.shareable!=="boolean")return observedJson({error:"unavailable"},503);
+    return observedJson({experience,shareable:result.shareable,expiresAt:identity.expiresAt});
    }
-   if(!languages.has(result.language)||(experience.action==="language_set"&&result.language!==experience.value))return json({error:"unavailable"},503);
-   return json({experience,language:result.language,expiresAt:identity.expiresAt});
+   if(!languages.has(result.language)||(experience.action==="language_set"&&result.language!==experience.value))return observedJson({error:"unavailable"},503);
+   return observedJson({experience,language:result.language,expiresAt:identity.expiresAt});
   }
   if(supporting){
    const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_support",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_action:support.action,p_category:support.category,p_issue:support.issue,p_expires:identity.expiresAt}),signal:AbortSignal.timeout(10000)});
-   if(!response.ok)return json({error:"unavailable"},503);
+   if(!response.ok)return observedJson({error:"unavailable"},503);
    const result=await response.json();
-   if(identity.expiresAt<=now()||result?.rejected===true)return json({error:"identity"},401);
-   if(result?.disabled===true)return json({error:"disabled"},503);
-   if(result?.denied===true)return json({error:"page_disabled"},403);
-   if(result?.limited===true)return json({error:"rate"},429);
-   if(result?.ready!==true||!Object.hasOwn(result,"ticket")||(support.action==="status"&&result.ticket!==null)||(support.action==="submit"&&result.ticket===null))return json({error:"unavailable"},503);
+   if(identity.expiresAt<=now()||result?.rejected===true)return observedJson({error:"identity"},401);
+   if(result?.disabled===true)return observedJson({error:"disabled"},503);
+   if(result?.denied===true)return observedJson({error:"page_disabled"},403);
+   if(result?.limited===true)return observedJson({error:"rate"},429);
+   if(result?.ready!==true||!Object.hasOwn(result,"ticket")||(support.action==="status"&&result.ticket!==null)||(support.action==="submit"&&result.ticket===null))return observedJson({error:"unavailable"},503);
    const x=result.ticket;
-   if(x!==null&&(!x||typeof x.id!=="string"||!uuid.test(x.id)||!supportCategory(x.category)||(x.issue!==null&&!supportIssue(x.category,x.issue))||!["open","claimed","reviewed"].includes(x.state)))return json({error:"unavailable"},503);
-   return json({support,ticket:x===null?null:{id:x.id,category:x.category,issue:x.issue,state:x.state,response:safeSupportReply(x.response)?x.response:null},expiresAt:identity.expiresAt});
+   if(x!==null&&(!x||typeof x.id!=="string"||!uuid.test(x.id)||!supportCategory(x.category)||(x.issue!==null&&!supportIssue(x.category,x.issue))||!["open","claimed","reviewed"].includes(x.state)))return observedJson({error:"unavailable"},503);
+   return observedJson({support,ticket:x===null?null:{id:x.id,category:x.category,issue:x.issue,state:x.state,response:safeSupportReply(x.response)?x.response:null},expiresAt:identity.expiresAt});
   }
   if(subscribing){
    const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_subscriptions",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify({p_id:identity.id,p_page:body.page,p_action:subscription.action,p_item:subscription.item,p_expires:identity.expiresAt}),signal:AbortSignal.timeout(10000)});
-   if(!response.ok)return json({error:"unavailable"},503);
+   if(!response.ok)return observedJson({error:"unavailable"},503);
    const result=await response.json();
-   if(identity.expiresAt<=now()||result?.rejected===true)return json({error:"identity"},401);
-   if(result?.disabled===true)return json({error:"disabled"},503);
-   if(result?.denied===true)return json({error:"page_disabled"},403);
-   if(result?.limited===true)return json({error:"rate"},429);
+   if(identity.expiresAt<=now()||result?.rejected===true)return observedJson({error:"identity"},401);
+   if(result?.disabled===true)return observedJson({error:"disabled"},503);
+   if(result?.denied===true)return observedJson({error:"page_disabled"},403);
+   if(result?.limited===true)return observedJson({error:"rate"},429);
    const read=["status","read"].includes(subscription.action);
-   if(result?.ready!==true||!Array.isArray(result.items)||result.items.length>10||(subscription.action==="status"&&result.items.length!==0)||(read?result.changed!==null:typeof result.changed!=="boolean"))return json({error:"unavailable"},503);
+   if(result?.ready!==true||!Array.isArray(result.items)||result.items.length>10||(subscription.action==="status"&&result.items.length!==0)||(read?result.changed!==null:typeof result.changed!=="boolean"))return observedJson({error:"unavailable"},503);
    const items=result.items.map(x=>{
     if(!x||typeof x.watch!=="string"||!uuid.test(x.watch)||typeof x.name!=="string"||x.name.length<1||x.name.length>256||typeof x.enabled!=="boolean")throw Error("subscription");
     return {watch:x.watch,name:x.name,enabled:x.enabled};
    });
-   if(new Set(items.map(x=>x.watch)).size!==items.length)return json({error:"unavailable"},503);
-   return json({subscription,items,changed:result.changed,expiresAt:identity.expiresAt});
+   if(new Set(items.map(x=>x.watch)).size!==items.length)return observedJson({error:"unavailable"},503);
+   return observedJson({subscription,items,changed:result.changed,expiresAt:identity.expiresAt});
   }
   if(managing){
    const rpc=async args=>{
     const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_assets",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw Error("Unavailable");return response.json();
    };
-   const result=await assetManagement(body,identity,{rpc,now});return json(result.body,result.status);
+   const result=await assetManagement(body,identity,{rpc,now});return observedJson(result.body,result.status);
   }
   if(walleting){
    const rpc=async args=>{
     const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_wallet",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
     if(!response.ok)throw Error("Unavailable");return response.json();
    };
-   const result=await walletAction(body,identity,{rpc,now,verifyProof});return json(result.body,result.status);
+   const result=await walletAction(body,identity,{rpc,now,verifyProof});return observedJson(result.body,result.status);
   }
   // Verify identity before any DB work. Release mode/allowlist is enforced within
   // this same RPC; obsolete Edge env flags cannot accidentally open the trial.
   const offchainEnabled=env.V4_OFFCHAIN_CATALOG_ENABLED==="true"&&env.V4_OFFCHAIN_OBSERVER_ENABLED==="true";
   const rpc=accounting?"v4_ops_customer_mini_app_account":detailing?"v4_ops_customer_mini_app_detail":browsing?"v4_ops_customer_mini_app_browse":filtered?"v4_ops_customer_mini_app_discover":"v4_ops_customer_mini_app_release";
   const r=await fetcher(url+"/rest/v1/rpc/"+rpc,{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(accounting?{p_id:identity.id,p_page:body.page,p_view:account.view,p_item:account.item}:detailing?{p_id:identity.id,p_page:body.page,p_source:action.source,p_item:action.item,p_action:action.kind,p_offchain_enabled:offchainEnabled}:browsing?{p_id:identity.id,p_category:catalog.category,p_query:catalog.query,p_listing:catalog.listing,p_sort:catalog.sort,p_offset:body.offset,p_offchain_enabled:offchainEnabled}:{p_id:identity.id,p_page:body.page,p_offset:body.offset,...(filtered?{p_query:filters.query,p_category:filters.category}:{})}),signal:AbortSignal.timeout(10000)});
-  if(!r.ok)return json({error:"unavailable"},503);
-  const data=await r.json();if(data?.disabled===true)return json({error:"disabled"},503);if(data?.denied===true)return json({error:"page_disabled"},403);if(data?.limited===true)return json({error:"rate"},429);
-  if(data?.ready!==true||!Array.isArray(data.rows)||data.rows.length>20||typeof data.more!=="boolean")return json({error:"unavailable"},503);
+  if(!r.ok)return observedJson({error:"unavailable"},503);
+  const data=await r.json();if(data?.disabled===true)return observedJson({error:"disabled"},503);if(data?.denied===true)return observedJson({error:"page_disabled"},403);if(data?.limited===true)return observedJson({error:"rate"},429);
+  if(data?.ready!==true||!Array.isArray(data.rows)||data.rows.length>20||typeof data.more!=="boolean")return observedJson({error:"unavailable"},503);
   const pages=data.pages;
-  if(!Array.isArray(pages)||pages.length<1||pages.length>miniAppPages.length||new Set(pages).size!==pages.length||!pages.every(p=>miniAppPages.includes(p))||!pages.includes(body.page))return json({error:"unavailable"},503);
-  if(browsing&&(data.catalogNavigation!==true||typeof data.catalogClosed!=="boolean"||data.catalogClosed&&(catalog.category!=="offchain"||data.rows.length!==0||data.more)))return json({error:"unavailable"},503);
+  if(!Array.isArray(pages)||pages.length<1||pages.length>miniAppPages.length||new Set(pages).size!==pages.length||!pages.every(p=>miniAppPages.includes(p))||!pages.includes(body.page))return observedJson({error:"unavailable"},503);
+  if(browsing&&(data.catalogNavigation!==true||typeof data.catalogClosed!=="boolean"||data.catalogClosed&&(catalog.category!=="offchain"||data.rows.length!==0||data.more)))return observedJson({error:"unavailable"},503);
   if(detailing){
    const empty=["missing","closed"].includes(data.detailState),nft=["product","auction"].includes(action.source),mutation=["watch_on","watch_off"].includes(action.kind);
    if(data.detailActions!==true||!detailStates.has(data.detailState)||data.more||data.rows.length!==(empty?0:1)||(!empty&&data.rows[0]?.id!==action.item)||
     (data.detailState==="closed"&&action.source!=="offchain")||(data.detailState==="order"&&action.source!=="order")||(!empty&&action.source==="order"&&data.detailState!=="order")||
     (["reserved","self"].includes(data.detailState)&&action.source!=="offchain")||
     (nft&&!empty?typeof data.watchEnabled!=="boolean":data.watchEnabled!==null)||
-    (mutation&&!empty?typeof data.watchResult!=="boolean":data.watchResult!==null))return json({error:"unavailable"},503);
+    (mutation&&!empty?typeof data.watchResult!=="boolean":data.watchResult!==null))return observedJson({error:"unavailable"},503);
    if(!empty){
     const row=data.rows[0],cats=["username","number","phone_number","gift"];
     if(typeof row.amount!=="string"||!/^\d{1,20}(?:\.\d{1,9})?$/.test(row.amount)||!/[1-9]/.test(row.amount)||
@@ -158,29 +172,29 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
      (action.source==="auction"&&!["active","waiting_bid"].includes(row.status))||
      (action.source==="offchain"&&(!["channel","supergroup"].includes(row.category)||row.status!==(data.detailState==="reserved"?"reserved":"listed")))||
      (action.source==="order"&&(row.category!=="offchain_order"||!["buyer","seller"].includes(row.side)||!["reserved","cancelled","expired","invalidated","pilot_locked","awaiting_delivery","cancel_review","delivery_review","refund_review","disputed","settled","refunded","split_settled","unknown"].includes(row.status)))||
-     (data.watchResult===true&&data.watchEnabled!==(action.kind==="watch_on")))return json({error:"unavailable"},503);
+     (data.watchResult===true&&data.watchEnabled!==(action.kind==="watch_on")))return observedJson({error:"unavailable"},503);
    }
   }
   let accountProjection;
   if(accounting){
-   if(data.accountActions!==true||data.more||data.rows.length>(account.view==="asset"?1:0))return json({error:"unavailable"},503);
+   if(data.accountActions!==true||data.more||data.rows.length>(account.view==="asset"?1:0))return observedJson({error:"unavailable"},503);
    if(account.view==="summary"){
     const validCount=x=>x===null||Number.isSafeInteger(x)&&x>=0;
-    if(!data.account||!validCount(data.account.registered)||!validCount(data.account.priced)||(!pages.includes("assets")&&data.account.registered!==null)||(!pages.includes("store")&&data.account.priced!==null))return json({error:"unavailable"},503);
+    if(!data.account||!validCount(data.account.registered)||!validCount(data.account.priced)||(!pages.includes("assets")&&data.account.registered!==null)||(!pages.includes("store")&&data.account.priced!==null))return observedJson({error:"unavailable"},503);
     accountProjection={registered:data.account.registered,priced:data.account.priced,profile:identity.profile};
    }else if(account.view==="earnings"){
     const a=data.account,validNano=x=>typeof x==="string"&&/^[0-9]{1,40}$/.test(x);
-    if(!a||typeof a.authorized!=="boolean"||a.authorized&&![a.availableNano,a.lockedNano,a.adsCreditedNano].every(validNano))return json({error:"unavailable"},503);
+    if(!a||typeof a.authorized!=="boolean"||a.authorized&&![a.availableNano,a.lockedNano,a.adsCreditedNano].every(validNano))return observedJson({error:"unavailable"},503);
     accountProjection=a.authorized?{authorized:true,availableNano:a.availableNano,lockedNano:a.lockedNano,adsCreditedNano:a.adsCreditedNano}:{authorized:false};
    }else{
-    if(data.account!==null)return json({error:"unavailable"},503);
+    if(data.account!==null)return observedJson({error:"unavailable"},503);
     const row=data.rows[0];
-    if(row&&(row.id!==account.item||!/^@[A-Za-z0-9_]{1,64}$/.test(row.name??"")||!["channel","supergroup"].includes(row.category)||typeof row.status!=="string"||(row.amount!==null&&row.amount!==undefined&&(typeof row.amount!=="string"||!/^\d{1,20}(?:\.\d{1,9})?$/.test(row.amount)))))return json({error:"unavailable"},503);
+    if(row&&(row.id!==account.item||!/^@[A-Za-z0-9_]{1,64}$/.test(row.name??"")||!["channel","supergroup"].includes(row.category)||typeof row.status!=="string"||(row.amount!==null&&row.amount!==undefined&&(typeof row.amount!=="string"||!/^\d{1,20}(?:\.\d{1,9})?$/.test(row.amount)))))return observedJson({error:"unavailable"},503);
     accountProjection=null;
    }
   }
-  if(filtered&&data.discovery!==true)return json({error:"unavailable"},503);
-  if(identity.expiresAt<=now())return json({error:"identity"},401);
+  if(filtered&&data.discovery!==true)return observedJson({error:"unavailable"},503);
+  if(identity.expiresAt<=now())return observedJson({error:"identity"},401);
   // Project only documented fields again: a later DB change cannot leak an entire row.
   const rows=data.rows.map(row=>{
    if(!row||typeof row.id!=="string"||typeof row.name!=="string"||row.name.length>256||typeof row.status!=="string")throw Error("row");
@@ -188,7 +202,7 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
    for(const field of ["category","amount","side","updated","ends"])if(typeof row[field]==="string")v[field]=row[field];
    return v;
   });
-  return json({page:body.page,pages,language:languages.has(data.language)?data.language:"en",expiresAt:identity.expiresAt,rows,more:data.more&&body.offset<180,...(discoveryPages.has(body.page)&&data.discovery===true?{discovery:true}:{}),...(pages.includes("marketplace")&&data.catalogNavigation===true?{catalogNavigation:true}:{}),...(data.detailActions===true?{detailActions:true}:{}),...(data.accountActions===true?{accountActions:true}:{}),...(accounting?{accountRequest:account,account:accountProjection}:{}),...(detailing?{action,detailState:data.detailState,watchEnabled:data.watchEnabled,watchResult:data.watchResult}:{}),...(browsing?{catalogClosed:data.catalogClosed,catalog}: {})});
- }catch{return json({error:"unavailable"},503)}
+  return observedJson({page:body.page,pages,language:languages.has(data.language)?data.language:"en",expiresAt:identity.expiresAt,rows,more:data.more&&body.offset<180,...(discoveryPages.has(body.page)&&data.discovery===true?{discovery:true}:{}),...(pages.includes("marketplace")&&data.catalogNavigation===true?{catalogNavigation:true}:{}),...(data.detailActions===true?{detailActions:true}:{}),...(data.accountActions===true?{accountActions:true}:{}),...(accounting?{accountRequest:account,account:accountProjection}:{}),...(detailing?{action,detailState:data.detailState,watchEnabled:data.watchEnabled,watchResult:data.watchResult}:{}),...(browsing?{catalogClosed:data.catalogClosed,catalog}: {})});
+ }catch{return observedJson({error:"unavailable"},503)}
 }
 

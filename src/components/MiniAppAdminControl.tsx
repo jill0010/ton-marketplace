@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {canPause,featureEffective,features,pages,parseMiniAppAdminState,validReason,type MiniAppAdminState,type MiniFeature,type MiniPage,type MiniTarget} from "../lib/mini-app-admin-policy.mjs";
+import {canPause,featureEffective,features,pages,parseMiniAppAdminState,validReason,metricEvents,parseMiniAppMetrics,type MiniMetric,type MiniAppMetrics,type MiniAppAdminState,type MiniFeature,type MiniPage,type MiniTarget} from "../lib/mini-app-admin-policy.mjs";
 
 const featureNames:Record<MiniFeature,string>={wallet:"钱包身份与广告授权",assets:"关联资产管理",subscriptions:"订阅与提醒",support:"客服工单",language:"语言设置",publicShare:"公开挂牌分享",invite:"邀请推广"};
 const pageNames:Record<MiniPage,string>={marketplace:"商城",assets:"我的资产",orders:"我的订单",auctions:"热门拍卖",store:"我的店铺"};
@@ -48,5 +48,26 @@ export function MiniAppAdminControl({rpc,message}:Props){
    <h3 className="font-medium text-sm">最近暂停审计</h3>
    {!state.recent.length?<p className="text-xs text-zinc-400">暂无本面板暂停记录。</p>:<ul className="space-y-2">{state.recent.map(a=><li key={a.id} className="border-t border-white/10 pt-2 text-sm break-words">{textFor(a.target)} · {new Date(a.created_at).toLocaleString()}<p className="text-zinc-400">{a.reason}</p></li>)}</ul>}
   </>}
+  <MiniAppMetricPanel rpc={rpc} message={message}/>
  </section>
+}
+
+const metricNames:Record<MiniMetric,string>={page_read:"列表读取",browse:"分类浏览",search:"关键词查询",detail:"详情读取",listing_check:"挂牌复核",account:"账户读取",wallet:"钱包相关响应",linked_assets:"关联资产读取",subscriptions:"订阅相关响应",support:"客服相关响应",language:"语言相关响应",share_eligible:"公开分享资格通过",share_unavailable:"公开分享资格未通过",invite_eligible:"邀请资格通过",invite_unavailable:"邀请资格不可用"};
+function MiniAppMetricPanel({rpc,message}:Props){
+ const [data,setData]=useState<MiniAppMetrics|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const active=useRef(false),lock=useRef(false);
+ useEffect(()=>{active.current=true;return()=>{active.current=false}},[]);
+ async function read(){
+  if(lock.current)return;lock.current=true;setBusy(true);setData(null);setError("");
+  try{const next=parseMiniAppMetrics(await rpc("v4_ops_customer_mini_app_metric_summary"));if(active.current)setData(next)}
+  catch(e){if(active.current)setError("统计不可用："+message(e))}
+  finally{lock.current=false;if(active.current)setBusy(false)}
+ }
+ return <div className="border-t border-white/10 pt-3 space-y-3">
+  <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-medium text-sm">Mini App 运行请求统计</h3><button type="button" className={btn} disabled={busy} onClick={()=>void read()}>{busy?"读取中…":"读取近七日"}</button></div>
+  <p className="text-xs text-zinc-400">仅记录已验签且服务端成功响应的请求次数（含自动刷新及重复请求）。后台异步采集可能漏计；不代表独立访客、实际发送、成交或奖励。未观测的点击、分享、导入、上架及成交不计入。</p>
+  {error&&<p role="alert" className="text-amber-200 text-sm">{error}</p>}
+  {data&&<><p className="text-xs text-zinc-400">{data.from} 至 {data.through}（UTC） · {data.enabled?"根试点采集策略开启":"采集暂停或未启用"}。0 表示无已记录响应，不证明没有访问。</p>
+   <div className="grid gap-2 sm:grid-cols-2">{metricEvents.map(k=><div className="flex justify-between gap-2 rounded-lg border border-white/10 p-2 text-sm" key={k}><span>{metricNames[k]}</span><span className="font-semibold tabular-nums">{Number(data.counts[k]).toLocaleString("zh-CN")}</span></div>)}</div></>}
+ </div>
 }

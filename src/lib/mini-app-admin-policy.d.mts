@@ -11,3 +11,8 @@ export function validReason(s:unknown):boolean;
 export function parseMiniAppAdminState(x:unknown):MiniAppAdminState;
 export function canPause(s:MiniAppAdminState|null,target:MiniTarget):boolean;
 export function featureEffective(s:MiniAppAdminState,key:MiniFeature):boolean;
+
+export type MiniMetric="page_read"|"browse"|"search"|"detail"|"listing_check"|"account"|"wallet"|"linked_assets"|"subscriptions"|"support"|"language"|"share_eligible"|"share_unavailable"|"invite_eligible"|"invite_unavailable";
+export const metricEvents:MiniMetric[];
+export type MiniAppMetrics={enabled:boolean,from:string,through:string,counts:Record<MiniMetric,string>};
+export function parseMiniAppMetrics(x:unknown):MiniAppMetrics;

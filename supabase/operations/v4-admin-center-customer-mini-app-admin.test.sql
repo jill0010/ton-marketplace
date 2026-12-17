@@ -74,12 +74,20 @@ SET LOCAL ROLE authenticated;
 DO $t$ BEGIN
  IF public.v4_ops_fast_session_status()->>'verified' IS DISTINCT FROM 'true' THEN RAISE EXCEPTION 'employee fixture not admitted';END IF;
  BEGIN PERFORM public.v4_ops_customer_mini_app_admin_state();RAISE EXCEPTION 'employee read';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ROOT_REQUIRED' THEN RAISE;END IF;END;
+ BEGIN PERFORM public.v4_ops_customer_mini_app_metric_summary();RAISE EXCEPTION 'employee metric read';EXCEPTION WHEN insufficient_privilege THEN IF SQLERRM<>'ROOT_REQUIRED' THEN RAISE;END IF;END;
  -- Direct private lookup must be denied as the actual authenticated role.
  BEGIN PERFORM v4_ops_private.customer_mini_app_admin_projection(NULL);RAISE EXCEPTION 'private projection callable';EXCEPTION WHEN insufficient_privilege THEN NULL;END;
 END $t$;
 RESET ROLE;
 -- Resolve private names as the test owner; inspect effective privileges of each API role.
 DO $t$ BEGIN
+ IF has_function_privilege('anon','public.v4_ops_customer_mini_app_metric_summary()','execute')
+ OR has_function_privilege('service_role','public.v4_ops_customer_mini_app_metric_summary()','execute')
+ OR has_function_privilege('authenticated','public.v4_ops_customer_mini_app_metric_record(text)','execute')
+ OR has_table_privilege('service_role','v4_ops_private.customer_mini_app_metrics','select,insert,update,delete')
+ OR has_table_privilege('authenticated','v4_ops_private.customer_mini_app_metric_policy','select,insert,update,delete')
+ OR NOT has_function_privilege('service_role','public.v4_ops_customer_mini_app_metric_record(text)','execute')
+ THEN RAISE EXCEPTION 'unsafe metric grants';END IF;
  IF has_function_privilege('anon','public.v4_ops_customer_mini_app_admin_state()','execute') OR has_function_privilege('service_role','public.v4_ops_customer_mini_app_admin_pause(text,text,text)','execute') OR has_function_privilege('authenticated','v4_ops_private.customer_mini_app_admin_projection(v4_ops_private.customer_mini_app_release)','execute') THEN RAISE EXCEPTION 'unsafe admin grant';END IF;
 END $t$;
 -- Isolated root fixture; no real user, permission or production changes.
@@ -114,6 +122,33 @@ RESET ROLE;
 UPDATE v4_ops_private.customer_mini_app_release SET mode='root',pages=ARRAY['marketplace','assets','orders','auctions','store'],
  wallet_identity_enabled=true,asset_management_enabled=true,subscriptions_enabled=true,support_enabled=true,
  language_settings_enabled=true,public_share_enabled=true,invite_share_enabled=true WHERE singleton;
+SET LOCAL ROLE service_role;
+DO $t$ BEGIN
+ IF public.v4_ops_customer_mini_app_metric_record('page_read') THEN RAISE EXCEPTION 'metric default not disabled';END IF;
+ BEGIN PERFORM public.v4_ops_customer_mini_app_metric_record('wallet:private');RAISE EXCEPTION 'invalid metric accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'MINI_APP_METRIC_INVALID' THEN RAISE;END IF;END;
+END $t$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_metric_policy SET enabled=true WHERE singleton;
+INSERT INTO v4_ops_private.customer_mini_app_metrics(day,event,requests) VALUES((clock_timestamp() AT TIME ZONE 'UTC')::date-30,'page_read',99),((clock_timestamp() AT TIME ZONE 'UTC')::date-8,'page_read',99);
+SET LOCAL ROLE service_role;
+DO $t$ BEGIN
+ IF NOT public.v4_ops_customer_mini_app_metric_record('page_read') OR NOT public.v4_ops_customer_mini_app_metric_record('page_read') OR NOT public.v4_ops_customer_mini_app_metric_record('share_eligible') THEN RAISE EXCEPTION 'metric record failed';END IF;
+END $t$;
+RESET ROLE;
+DO $t$ BEGIN
+ IF EXISTS(SELECT 1 FROM v4_ops_private.customer_mini_app_metrics WHERE day<(clock_timestamp() AT TIME ZONE 'UTC')::date-29) THEN RAISE EXCEPTION 'metric retention failed';END IF;
+END $t$;
+SET LOCAL ROLE authenticated;
+DO $t$ DECLARE s jsonb:=public.v4_ops_customer_mini_app_metric_summary();BEGIN
+ IF s->>'enabled' IS DISTINCT FROM 'true' OR s->'counts'->>'page_read' IS DISTINCT FROM '2' OR s->'counts'->>'share_eligible' IS DISTINCT FROM '1' OR s->'counts' ? 'wallet' OR s ? 'telegram_id' THEN RAISE EXCEPTION 'root metric projection failed';END IF;
+END $t$;
+RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_metric_policy SET enabled=false WHERE singleton;
+SET LOCAL ROLE service_role;
+DO $t$ BEGIN
+ IF public.v4_ops_customer_mini_app_metric_record('page_read') THEN RAISE EXCEPTION 'metric disabled still incremented';END IF;
+END $t$;
+RESET ROLE;
 SET LOCAL ROLE authenticated;
 DO $t$ DECLARE s jsonb; changed jsonb; BEGIN
  s:=public.v4_ops_customer_mini_app_admin_state();
@@ -141,8 +176,10 @@ DO $t$ DECLARE changed jsonb:=public.v4_ops_customer_mini_app_admin_state(); BEG
  BEGIN PERFORM public.v4_ops_customer_mini_app_admin_pause(changed->>'version','feature:support','CI disabled mode');RAISE EXCEPTION 'nonroot mode accepted';EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'MINI_APP_ROOT_PILOT_REQUIRED' THEN RAISE;END IF;END;
 END $t$;
 RESET ROLE;
+UPDATE v4_ops_private.customer_mini_app_metric_policy SET enabled=true WHERE singleton;
 SET LOCAL ROLE service_role;
 DO $t$ DECLARE exp bigint:=floor(extract(epoch FROM clock_timestamp()))::bigint+600;BEGIN
+ IF public.v4_ops_customer_mini_app_metric_record('page_read') THEN RAISE EXCEPTION 'metric global pause failed';END IF;
  IF public.v4_ops_customer_mini_app_release('444446','assets',0)<>'{"disabled":true}'::jsonb OR public.v4_ops_customer_mini_app_invite('444446','assets',exp)<>'{"disabled":true}'::jsonb THEN RAISE EXCEPTION 'runtime still accessible';END IF;
 END $t$;
 RESET ROLE;

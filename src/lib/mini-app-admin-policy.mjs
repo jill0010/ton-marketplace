@@ -22,3 +22,11 @@ export function canPause(s,target){
 export function featureEffective(s,key){
  return s.mode==="root"&&s.features[key]===true&&(key!=="assets"||s.features.wallet===true);
 }
+
+export const metricEvents=["page_read","browse","search","detail","listing_check","account","wallet","linked_assets","subscriptions","support","language","share_eligible","share_unavailable","invite_eligible","invite_unavailable"];
+const day=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x+"T00:00:00Z").toISOString().slice(0,10)===x;
+export function parseMiniAppMetrics(x){
+ if(!record(x)||typeof x.enabled!=="boolean"||!day(x.from)||!day(x.through)||Date.parse(x.through)-Date.parse(x.from)!==6*86400000||!record(x.counts)
+ ||Object.keys(x.counts).some(k=>!metricEvents.includes(k)||typeof x.counts[k]!=="string"||!/^[1-9][0-9]{0,12}$/.test(x.counts[k])||BigInt(x.counts[k])>7000000000000n))throw Error("MINI_APP_METRICS_INVALID");
+ return {enabled:x.enabled,from:x.from,through:x.through,counts:Object.fromEntries(metricEvents.map(k=>[k,x.counts[k]??"0"]))};
+}

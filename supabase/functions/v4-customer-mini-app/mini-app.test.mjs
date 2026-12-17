@@ -525,3 +525,21 @@ test("Mini App invitation text and links remain bounded to customer Bot and no p
  assert.doesNotMatch(source,/startapp|sendMessage|sendTransaction|localStorage|sessionStorage|growth_capture|withdraw/);
  for(const locale of Object.keys(dictionary))for(const key of ["inviteHeading","inviteCaptured","inviteHint","inviteShare","inviteCopy","inviteUnavailable","inviteExpired"])assert.ok(dictionary[locale][keys[key]]);
 });
+
+test("operational observer receives only fixed labels after verified successful responses; failures and private payloads are not recorded",async()=>{
+ const events=[],observe=event=>events.push(event);
+ const reply=()=>Response.json({ready:true,pages,language:"en",rows:[],more:false});
+ const ok=await handleMiniApp(req(body("assets")),approved,reply,()=>now,null,observe);
+ assert.equal(ok.status,200);assert.deepEqual(events,["page_read"]);
+ const denied=await handleMiniApp(req(body("assets")),approved,()=>Response.json({denied:true}),()=>now,null,observe);
+ assert.equal(denied.status,403);
+ const forged=await handleMiniApp(req({...body("assets"),initData:"forged"}),approved,noNetwork,()=>now,null,observe);
+ assert.equal(forged.status,401);assert.deepEqual(events,["page_read"]);
+ const unavail=await handleMiniApp(req({...body("assets"),invite:"read"}),approved,()=>Response.json({ready:true,invite:null}),()=>now,null,observe);
+ assert.equal(unavail.status,200);
+ const share=await handleMiniApp(req({...body("marketplace"),experience:{action:"share_check",value:"11111111-1111-1111-1111-111111111111"}}),approved,()=>Response.json({ready:true,shareable:true}),()=>now,null,observe);
+ assert.equal(share.status,200);
+ assert.deepEqual(events,["page_read","invite_unavailable","share_eligible"]);
+ const isolated=await handleMiniApp(req(body("assets")),approved,reply,()=>now,null,()=>{throw Error("metric failure")});
+ assert.equal(isolated.status,200);assert.deepEqual(await isolated.json(),await ok.json());
+});
