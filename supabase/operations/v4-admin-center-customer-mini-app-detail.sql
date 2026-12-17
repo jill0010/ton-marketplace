@@ -3,7 +3,7 @@ BEGIN;
 CREATE OR REPLACE FUNCTION public.v4_ops_customer_mini_app_detail(p_id text,p_page text,p_source text,p_item text,p_action text,p_offchain_enabled boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE policy v4_ops_private.customer_mini_app_release; allowed text[]; bucket timestamptz:=date_trunc('minute',clock_timestamp());
- lang text; item jsonb; row_data jsonb; nft text; category text; observed bigint; target uuid;
+ lang text; item jsonb; row_data jsonb; v_nft_address text; category text; observed bigint; target uuid;
  state text:='missing'; watch_id uuid; watch_enabled boolean; watch_result boolean; status text;
 BEGIN
  IF p_id IS NULL OR p_id !~ '^[1-9][0-9]{0,15}$' OR p_page IS NULL OR p_page NOT IN ('marketplace','auctions','orders')
@@ -28,18 +28,18 @@ BEGIN
  IF p_source='product' THEN
   IF to_regclass('public.products') IS NULL THEN RETURN '{"ready":false}'::jsonb;END IF;
   target:=p_item::uuid;
-  SELECT p.nft_item_address,p.type::text INTO nft,category FROM public.products p WHERE p.id=target;
-  item:=v4_ops_private.customer_watch_fixed(nft);
-  IF nft ~ '^0:[0-9a-f]{64}$' AND item->>'id'=p_item AND v4_ops_private.customer_watch_auction(nft) IS NULL THEN
+  SELECT p.nft_item_address,p.type::text INTO v_nft_address,category FROM public.products p WHERE p.id=target;
+  item:=v4_ops_private.customer_watch_fixed(v_nft_address);
+  IF v_nft_address ~ '^0:[0-9a-f]{64}$' AND item->>'id'=p_item AND v4_ops_private.customer_watch_auction(v_nft_address) IS NULL THEN
    row_data:=jsonb_build_object('id',p_item,'name',item->>'name','status','listed','category',category,'amount',item->>'amount','updated',item->>'at');
    state:='available';
   END IF;
  ELSIF p_source='auction' THEN
   IF to_regclass('public.v4_nft_auctions') IS NULL THEN RETURN '{"ready":false}'::jsonb;END IF;
   target:=p_item::uuid;
-  SELECT a.nft_address,a.asset_type,a.observed_at INTO nft,category,observed FROM public.v4_nft_auctions a WHERE a.id=target AND a.network_global_id=-239;
-  item:=v4_ops_private.customer_watch_auction(nft);
-  IF nft ~ '^0:[0-9a-f]{64}$' AND item->>'id'=p_item AND v4_ops_private.customer_watch_fixed(nft) IS NULL THEN
+  SELECT a.nft_address,a.asset_type,a.observed_at INTO v_nft_address,category,observed FROM public.v4_nft_auctions a WHERE a.id=target AND a.network_global_id=-239;
+  item:=v4_ops_private.customer_watch_auction(v_nft_address);
+  IF v_nft_address ~ '^0:[0-9a-f]{64}$' AND item->>'id'=p_item AND v4_ops_private.customer_watch_fixed(v_nft_address) IS NULL THEN
    row_data:=jsonb_build_object('id',p_item,'name',item->>'name','status',item->>'state','category',category,'amount',item->>'amount',
     'updated',to_timestamp(observed)::text,'ends',CASE WHEN item->>'ends' IS NOT NULL THEN to_timestamp((item->>'ends')::bigint)::text END);
    state:='available';
@@ -74,17 +74,17 @@ BEGIN
  END IF;
  -- Exact NFT identity is resolved on the server, never accepted as a client hash.
  -- Reuse the existing consent function so the Bot shares its quota/dedup/outbox.
- IF p_source IN ('product','auction') AND row_data IS NOT NULL AND nft ~ '^0:[0-9a-f]{64}$' THEN
+ IF p_source IN ('product','auction') AND row_data IS NOT NULL AND v_nft_address ~ '^0:[0-9a-f]{64}$' THEN
   IF to_regprocedure('public.v4_ops_customer_watch_alert_set(text,boolean,text,uuid,text)') IS NULL THEN RETURN '{"ready":false}'::jsonb;END IF;
   -- Serialize consent and readback with the same lock used by the Bot RPC.
   PERFORM pg_advisory_xact_lock(hashtextextended('customer-watch:'||p_id,0));
-  SELECT w.id INTO watch_id FROM v4_ops_private.customer_watches w WHERE w.telegram_id=p_id AND w.nft=nft;
+  SELECT w.id INTO watch_id FROM v4_ops_private.customer_watches w WHERE w.telegram_id=p_id AND w.nft=v_nft_address;
   IF p_action='watch_on' THEN
-   watch_result:=public.v4_ops_customer_watch_alert_set(p_id,true,p_source,target,encode(sha256(convert_to(nft,'UTF8')),'hex'));
+   watch_result:=public.v4_ops_customer_watch_alert_set(p_id,true,p_source,target,encode(sha256(convert_to(v_nft_address,'UTF8')),'hex'));
   ELSIF p_action='watch_off' THEN
    watch_result:=watch_id IS NULL OR public.v4_ops_customer_watch_alert_set(p_id,false,'watch',watch_id,NULL);
   END IF;
-  SELECT EXISTS(SELECT 1 FROM v4_ops_private.customer_watches w JOIN v4_ops_private.customer_watch_alert_state s ON s.watch_id=w.id WHERE w.telegram_id=p_id AND w.nft=nft) INTO watch_enabled;
+  SELECT EXISTS(SELECT 1 FROM v4_ops_private.customer_watches w JOIN v4_ops_private.customer_watch_alert_state s ON s.watch_id=w.id WHERE w.telegram_id=p_id AND w.nft=v_nft_address) INTO watch_enabled;
  END IF;
  RETURN jsonb_build_object('ready',true,'pages',allowed,'language',coalesce(lang,'en'),'rows',CASE WHEN row_data IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(row_data) END,'more',false,
   'detailActions',true,'detailState',state,'watchEnabled',watch_enabled,'watchResult',watch_result);
