@@ -1,0 +1,16 @@
+import type {AdminReviewContext} from "../components/useAdminWalletConfirmation";
+import {runBoundAdmin} from "./admin-operation-scope";
+import {supabase} from "./supabase";
+import {withAdminReadDeadline} from "./admin-session-recovery";
+type ReviewRead="v4_channel_admin_appeals"|"v4_channel_admin_agreements";
+type ReviewWrite="v4_channel_admin_decide_appeal"|"v4_channel_admin_decide_agreement";
+// Explicitly limited endpoints. No retries, no service key, no money operations.
+async function rpc(name:ReviewRead|ReviewWrite,args:Record<string,unknown>,token:string):Promise<unknown>{
+ const r=await fetch(import.meta.env.VITE_SUPABASE_URL+"/rest/v1/rpc/"+name,{method:"POST",redirect:"error",headers:{apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
+ if(!r.ok)throw Error("审核接口未确认，请刷新核对。");
+ return r.json();
+}
+export function readChannelReview(c:AdminReviewContext,name:ReviewRead,orderId:string){
+ return runBoundAdmin(c.expected,async()=>{const r=await withAdminReadDeadline(()=>supabase.auth.getSession(),8000);if(r.error)throw r.error;return r.data.session},c.live,Date.now,token=>rpc(name,{p_order:orderId},token));
+}
+export function writeChannelReview(name:ReviewWrite,args:Record<string,unknown>,token:string){return rpc(name,args,token)}

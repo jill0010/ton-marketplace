@@ -63,3 +63,18 @@ export async function runAdminWalletStep(d:{
  if(checked.mode!==d.mode||!checked.verified||!(Date.parse(checked.expires_at??"")>d.now()))throw Error("Wallet receipt not confirmed");
  return checked;
 }
+
+export async function runAdminVerifiedWrite<T>(d:{
+ expected:AdminNativeScope;read:()=>Promise<unknown>;live:()=>boolean;now:()=>number;
+ mode:"wallet"|"mfa";verify:()=>Promise<number|null>;dispatch:(token:string)=>Promise<T>;
+}):Promise<T>{
+ await checkedAdminBearer(d.expected,d.read,d.live,d.now);
+ if(!d.live())throw Error("Admin operation invalidated");
+ const expires=await d.verify();
+ // An AAL upgrade is a new authority, not permission to replay an old form.
+ // The caller must obtain a new snapshot and explicitly submit again.
+ if(d.mode==="mfa"&&d.expected.aal!=="aal2")throw Error("Refresh authorization and review the operation again");
+ if(d.mode==="wallet"&&(expires===null||!Number.isSafeInteger(expires)||expires<=d.now()))throw Error("Wallet receipt expired");
+ const live=()=>d.live()&&(d.mode!=="wallet"||expires!==null&&expires>d.now());
+ return runBoundAdmin(d.expected,d.read,live,d.now,d.dispatch);
+}

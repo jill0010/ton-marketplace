@@ -1,5 +1,5 @@
 import {adminNativeScope} from "../src/lib/admin-native-scope.ts";
-import {sameAdminAuthority,sameAdminLoginOrigin,requireAdminContinuity,adminWalletCurrent,runBoundAdmin,runAdminWalletStep} from "../src/lib/admin-operation-scope.ts";
+import {sameAdminAuthority,sameAdminLoginOrigin,requireAdminContinuity,adminWalletCurrent,runBoundAdmin,runAdminWalletStep,runAdminVerifiedWrite} from "../src/lib/admin-operation-scope.ts";
 const actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333",at=1700000000000;
 const session=(id=sid,aal="aal1",exp=at/1000+60,user=actor)=>({user:{id:user,is_anonymous:false},access_token:"x."+btoa(JSON.stringify({sub:user,session_id:id,aal,exp})).replaceAll("=","")+".x"});
 const scope=(s:unknown)=>adminNativeScope(s,at);
@@ -82,4 +82,31 @@ Deno.test("wallet step denies changed mode, wrong wallet or expired receipt",asy
   await rejected(()=>runAdminWalletStep(x.d));
   if(mode!=="expired")assert(x.counts()[2]===0,"invalid challenge signed");
  }
+});
+
+Deno.test("verified admin business write uses original AAL2 session after fresh verification",async()=>{
+ const initial=session(sid,"aal2"),fresh=session(sid,"aal2",at/1000+180);let current=initial,verified=0,sent="";
+ const r=await runAdminVerifiedWrite({expected:scope(initial)!,read:async()=>current,live:()=>true,now:()=>at,mode:"mfa",verify:async()=>{verified++;current=fresh;return null},dispatch:async token=>{sent=token;return "fixture"}});
+ assert(r==="fixture"&&verified===1&&sent===fresh.access_token,"unbound write");
+});
+Deno.test("verified admin write denies replacement, AAL downgrade or cancellation after verification",async()=>{
+ for(const mode of ["replacement","downgrade","cancel"]){
+  let current=session(sid,"aal2"),live=true,writes=0;
+  await rejected(()=>runAdminVerifiedWrite({expected:scope(current)!,read:async()=>current,live:()=>live,now:()=>at,mode:"mfa",verify:async()=>{if(mode==="replacement")current=session(other,"aal2");else if(mode==="downgrade")current=session();else live=false;return null},dispatch:async()=>{writes++}}));
+  assert(writes===0,"stale form dispatched");
+ }
+});
+Deno.test("MFA upgrade requires a fresh snapshot and explicit business submission",async()=>{
+ let current=session(),writes=0;
+ await rejected(()=>runAdminVerifiedWrite({expected:scope(current)!,read:async()=>current,live:()=>true,now:()=>at,mode:"mfa",verify:async()=>{current=session(sid,"aal2");return null},dispatch:async()=>{writes++}}));
+ assert(writes===0,"old AAL1 form promoted");
+});
+Deno.test("wallet verified business write rejects absent or expired receipt before dispatch",async()=>{
+ for(const until of [null,at,at-1]){
+  let writes=0;await rejected(()=>runAdminVerifiedWrite({expected:scope(session())!,read:async()=>session(),live:()=>true,now:()=>at,mode:"wallet",verify:async()=>until,dispatch:async()=>{writes++}}));assert(writes===0,"expired wallet receipt dispatched");
+ }
+});
+Deno.test("wallet verified write rejects receipt expiry during final native read",async()=>{
+ let now=at,reads=0,writes=0;
+ await rejected(()=>runAdminVerifiedWrite({expected:scope(session())!,read:async()=>{if(++reads===2)now=at+1000;return session()},live:()=>true,now:()=>now,mode:"wallet",verify:async()=>at+1000,dispatch:async()=>{writes++}}));assert(writes===0,"expired receipt dispatched");
 });
