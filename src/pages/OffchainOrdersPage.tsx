@@ -2,31 +2,54 @@ import {rememberCopy,renderStoredCopy} from "../lib/public-business-copy";
 import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import {useLanguage} from "../lib/useLanguage";
-import {call,readExistingTelegramIdentity,telegramIdentityChanged,type OffchainOrder,type OffchainPilotOffer} from "../lib/telegram-login";
+import {callTelegramPage,LoginFailure,telegramIdentityChanged,type OffchainOrder,type OffchainPilotOffer} from "../lib/telegram-login";
 import {ChannelCustomerAppeals} from "../components/ChannelAppeals";
 import {ChannelCustomerAgreements} from "../components/ChannelAgreements";
 import {tonAmount} from "../lib/offchain-market";
+import {anonymousSupabase} from "../lib/supabase";
 export function OffchainOrdersPage(){
  const {t}=useLanguage();
  const [orders,setOrders]=useState<OffchainOrder[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState("");
  const [offers,setOffers]=useState<OffchainPilotOffer[]>([]);
- const generation=useRef(0);
+ const generation=useRef(0),snapshot=useRef<string|null>(null),flight=useRef(false);
+ function clearSnapshot(){snapshot.current=null;setOrders([]);setOffers([])}
  async function lockPilot(o:OffchainPilotOffer){
-  const seq=++generation.current;setBusy(true);setError("");
-  try{await call({action:"lock-offchain-testnet-pilot",chat_id:o.chat_id,recipient:o.recipient_username},true);if(seq===generation.current)await load();}
-  catch{if(seq===generation.current){setError(rememberCopy("Pilot order rejected. Check recipient login and channel ownership.","受控订单未建立，请确认接收者已登录及频道确权。"));setBusy(false)}}
+  const expected=snapshot.current;if(!expected||flight.current)return;
+  const seq=++generation.current;flight.current=true;setBusy(true);setError("");
+  let reload=false;
+  try{await callTelegramPage({action:"lock-offchain-testnet-pilot",chat_id:o.chat_id,recipient:o.recipient_username},expected,()=>seq===generation.current);reload=true;}
+  catch{if(seq===generation.current){clearSnapshot();setError(rememberCopy("Pilot order rejected. Check recipient login and channel ownership.","受控订单未建立，请确认接收者已登录及频道确权。"))}}
+  finally{if(seq===generation.current){flight.current=false;setBusy(false)}}
+  if(reload&&seq===generation.current)await load();
  }
  async function load(cancel?:string,paid=false,silent=false){
-  const seq=++generation.current;if(!silent){setBusy(true);setError("");}
-  if(!cancel&&!silent){setOrders([]);setOffers([]);}
+  const expected=cancel||silent?snapshot.current:null;
+  if(flight.current||((cancel||silent)&&!expected))return;
+  const seq=++generation.current,live=()=>seq===generation.current;flight.current=true;
+  if(!silent){setBusy(true);setError("");}
+  if(!cancel&&!silent)clearSnapshot();
   try{
-   if(!await readExistingTelegramIdentity())throw Error("Login required");
-   const r=await call(cancel?{action:paid?"request-offchain-delivery-cancel":"cancel-offchain-reservation",order_id:cancel}:{action:"my-offchain-orders"},true);
-   if(seq===generation.current){if(!r.available||!r.orders)throw Error("Unavailable");setOrders(r.orders);if(!cancel){try{const p=await call({action:"offchain-testnet-offers"},true);if(seq===generation.current)setOffers(p.pilot_offers??[])}catch{/* private pilot disabled */}}}
-  }catch{if(seq===generation.current&&!silent)setError(rememberCopy("Connect Telegram or retry. Orders unavailable.","请连接 Telegram 或重试，暂无法读取订单。"))}
-  finally{if(seq===generation.current&&!silent)setBusy(false)}
+   const {value:r,scope}=await callTelegramPage(cancel?{action:paid?"request-offchain-delivery-cancel":"cancel-offchain-reservation",order_id:cancel}:{action:"my-offchain-orders"},expected,live);
+   if(!live())return;
+   if(!r.available||!r.orders)throw Error("Unavailable");
+   let nextOffers:OffchainPilotOffer[]=[];
+   if(!cancel){
+    try{const p=await callTelegramPage({action:"offchain-testnet-offers"},scope.key,live);nextOffers=p.value.pilot_offers??[]}
+    catch(e){if(!live()||!(e instanceof LoginFailure))throw e;/* private pilot unavailable; confirm scope again below */}
+    // Do not publish an order snapshot after an optional request loses continuity.
+    const fresh=await callTelegramPage({action:"my-offchain-orders"},scope.key,live);
+    if(!live()||!fresh.value.available||!fresh.value.orders)throw Error("Unavailable");
+    snapshot.current=scope.key;setOrders(fresh.value.orders);setOffers(nextOffers);
+   }else{snapshot.current=scope.key;setOrders(r.orders);setOffers([])}
+  }catch{if(live()){clearSnapshot();setError(rememberCopy("Connect Telegram or retry. Orders unavailable.","请连接 Telegram 或重试，暂无法读取订单。"))}}
+  finally{if(live()){flight.current=false;setBusy(false)}}
  }
- useEffect(()=>{const refresh=()=>void load();refresh();window.addEventListener(telegramIdentityChanged,refresh);return()=>{++generation.current;window.removeEventListener(telegramIdentityChanged,refresh)}},[]);
+ useEffect(()=>{
+  const refresh=()=>{++generation.current;flight.current=false;clearSnapshot();void load()};
+  const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange(event=>{if(event==="SIGNED_OUT"||event==="SIGNED_IN"||event==="USER_UPDATED")refresh()});
+  refresh();window.addEventListener(telegramIdentityChanged,refresh);
+  return()=>{++generation.current;snapshot.current=null;subscription.unsubscribe();window.removeEventListener(telegramIdentityChanged,refresh)};
+ },[]);
  // Keep funded pilot orders in sync with independently verified server state.
  // The refresh only reads order snapshots; it never signs or submits a transaction.
  useEffect(()=>{

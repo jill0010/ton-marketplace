@@ -13,3 +13,22 @@ export async function runBoundAnonymous<T>(before:unknown,read:()=>Promise<unkno
  if(!live()||!sameAdminAuthority(expected,after))throw Error("Anonymous session changed");
  return result;
 }
+
+// Page snapshot authority is bound to native actor/session/AAL and verified
+// Telegram identity. These checks are local continuity, not server authority.
+export function telegramPageKey(session:unknown,identity:unknown,now:number):string|null{
+ const native=nativeSessionScope(session,now,true);
+ const i=identity as {telegram_id?:unknown;expires_at?:unknown}|null|undefined;
+ if(!native||typeof i?.telegram_id!=="string"||!/^\d{1,20}$/.test(i.telegram_id)||typeof i.expires_at!=="string"||!(Date.parse(i.expires_at)>now))return null;
+ return JSON.stringify([native.key,native.aal,i.telegram_id]);
+}
+export async function runBoundTelegramPage<S extends {key:string;native:unknown},T>(expected:string|null,read:()=>Promise<S>,live:()=>boolean,dispatch:(native:unknown)=>Promise<T>):Promise<{value:T;scope:S}>{
+ if(!live())throw Error("Telegram operation invalidated");
+ const before=await read();
+ if(!live()||!before.key||(expected!==null&&expected!==before.key))throw Error("Telegram snapshot changed");
+ const verify=async()=>{if(!live())throw Error("Telegram operation invalidated");const after=await read();if(!live()||after.key!==before.key)throw Error("Telegram snapshot changed");};
+ let value:T;
+ try{value=await dispatch(before.native)}catch(error){await verify();throw error}
+ await verify();
+ return {value,scope:before};
+}

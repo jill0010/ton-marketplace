@@ -1,5 +1,5 @@
 import {anonymousSupabase,ensureAnonymousSession} from "./supabase";
-import {runBoundAnonymous} from "./anonymous-operation-scope";
+import {runBoundAnonymous,runBoundTelegramPage,telegramPageKey} from "./anonymous-operation-scope";
 export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;picture_data?:string|null;expires_at:string};
 export type OffchainChannelCheck={chat_type?:"channel"|"supergroup";username:string;status:"verified"|"bot_required"|"not_owner"|"unavailable";title?:string;chat_id?:string};
 export type OffchainAsset={chat_type?:"channel"|"supergroup";chat_id:string;username:string;title:string;state:"draft"|"listed"|"delisted"|"suspended";price_nano:string|null;payout_wallet:string|null;checked_at:string;reason:string|null};
@@ -42,6 +42,20 @@ async function readAnonymousScopeSession(){
 // Never retry a scoped write, switch to a replacement bearer, or create a session.
 export function callBound(body:Record<string,unknown>,before:unknown,live:()=>boolean=()=>true):Promise<Result>{
  return runBoundAnonymous(before,readAnonymousScopeSession,live,Date.now,token=>invokeWithToken(body,token));
+}
+// Only the two initial page snapshot reads may establish a fresh scope.
+// All later requests must carry the scope of the displayed snapshot.
+export function callTelegramPage(body:Record<string,unknown>,expected:string|null,live:()=>boolean){
+ if(expected===null&&body.action!=="my-offchain-channels"&&body.action!=="my-offchain-orders")throw Error("Telegram snapshot required");
+ const read=async()=>{
+  const native=await readAnonymousScopeSession();
+  const r=await callBound({action:"status"},native,live);
+  const identity=r.available?r.identity??null:null;
+  const key=telegramPageKey(native,identity,Date.now());
+  if(!key||!identity||!live())throw Error("Telegram snapshot unavailable");
+  return {key,native,identity};
+ };
+ return runBoundTelegramPage(expected,read,live,native=>callBound(body,native,live));
 }
 export function failureCode(e:unknown){return e instanceof LoginFailure?e.message:"NETWORK_OR_SESSION"}
 

@@ -1,4 +1,4 @@
-import {runBoundAnonymous} from "../src/lib/anonymous-operation-scope.ts";
+import {runBoundAnonymous,runBoundTelegramPage,telegramPageKey} from "../src/lib/anonymous-operation-scope.ts";
 const at=1700000000000,actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
 const session=(id=sid,expires=at/1000+60,anon=true,aal="aal1")=>({user:{id:actor,is_anonymous:anon},access_token:"x."+btoa(JSON.stringify({sub:actor,session_id:id,exp:expires,aal})).replaceAll("=","")+".x"});
 const check=(v:unknown,m:string)=>{if(!v)throw Error(m)};
@@ -23,4 +23,36 @@ Deno.test("Scoped anonymous operation refuses expired, formal and changed AAL se
  for(const invalid of [session(sid,at/1000),session(sid,at/1000+60,false),session(sid,at/1000+60,true,"aal2")]){
   let writes=0;await denied(()=>runBoundAnonymous(session(),async()=>invalid,()=>true,()=>at,async()=>{writes++}));check(writes===0,"invalid session dispatched");
  }
+});
+
+const telegram=(id="123",expiry=at+60_000)=>({telegram_id:id,expires_at:new Date(expiry).toISOString()});
+const page=(native=session(),identity=telegram())=>({native,key:telegramPageKey(native,identity,at)??""});
+Deno.test("Telegram page scope binds actor, native session, AAL, verified identity and expiry",()=>{
+ const original=page().key;check(original,"missing original");
+ check(page(session(sid,at/1000+180)).key===original,"same-session refresh changed key");
+ for(const p of [page(session(other)),page(session(sid,at/1000+60,true,"aal2")),page(session(),telegram("456")),page(session(),telegram("123",at)),page(session(sid,at/1000+60,false))])check(p.key!==original,"invalid authority reused");
+});
+Deno.test("Telegram page denies old snapshot before dispatch on native or Telegram replacement",async()=>{
+ for(const replacement of [page(session(other)),page(session(),telegram("456"))]){
+  let sent=0;await denied(()=>runBoundTelegramPage(page().key,async()=>replacement,()=>true,async()=>{sent++}));check(sent===0,"old snapshot dispatched");
+ }
+});
+Deno.test("Telegram page rejects delayed result after native replacement, Telegram replacement or cancellation",async()=>{
+ for(const changed of ["native","telegram","generation"]){
+  let current=page(),live=true,release!:(v:string)=>void,started!:()=>void;
+  const ready=new Promise<void>(r=>started=r);
+  const work=runBoundTelegramPage(current.key,async()=>current,()=>live,()=>{started();return new Promise<string>(r=>release=r)});
+  await ready;if(changed==="native")current=page(session(other));else if(changed==="telegram")current=page(session(),telegram("456"));else live=false;
+  release("synthetic");await denied(()=>work);
+ }
+});
+Deno.test("Telegram page initial read returns bound snapshot and same-session refresh retains authority",async()=>{
+ const before=page(),fresh=page(session(sid,at/1000+180));let reads=0,sent:unknown;
+ const result=await runBoundTelegramPage(null,async()=>++reads===1?before:fresh,()=>true,async native=>{sent=native;return "fixture"});
+ check(result.scope.key===before.key&&result.value==="fixture"&&sent===before.native,"wrong snapshot bearer");
+});
+Deno.test("Telegram page rejects failed operation after session change instead of publishing old error",async()=>{
+ let current=page();const old=new Error("synthetic business failure");let seen:unknown;
+ try{await runBoundTelegramPage(current.key,async()=>current,()=>true,async()=>{current=page(session(other));throw old})}catch(e){seen=e}
+ check(seen instanceof Error&&seen!==old,"old error escaped changed authority");
 });
