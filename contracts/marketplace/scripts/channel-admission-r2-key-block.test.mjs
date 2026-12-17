@@ -53,7 +53,7 @@ test("validator hash is sensitive to order, ADNL, weight and Catchain; shuffle d
 });
 
 test("Simplex final-vote signatures bind exact candidate, slot and session; notarize cannot finalize",async()=>{
- const {simplexFinalVoteBytes,reviewSimplexForwardLink}=await import("./channel-admission-r2-state-simplex.mjs");
+ const {simplexFinalVoteBytes,reviewSimplexForwardLink,deriveStandardSimplexSessionId,reviewDerivedSimplexSession}=await import("./channel-admission-r2-state-simplex.mjs");
  const crc=s=>{let c=0xffffffff;for(const x of Buffer.from(s)){c^=x;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0};
  const tag=s=>u(crc(s));
  const link=fixture(),m=/^\(-1,8000000000000000,(\d+)\):([0-9A-F]{64}):([0-9A-F]{64})$/.exec(link.to),sh=Buffer.alloc(8);sh.writeBigUInt64LE(1n<<63n);
@@ -68,6 +68,15 @@ test("Simplex final-vote signatures bind exact candidate, slot and session; nota
   assert.equal(reviewSimplexForwardLink({link:{...simplex,set},expectedSessionId:sessionId}).classification,"quarantined");
  }
  assert.equal(reviewSimplexForwardLink({link:simplex,expectedSessionId:"b".repeat(64)}).classification,"quarantined");
+ // A caller-selected session with valid signatures still fails independent derivation.
+ assert.equal(reviewDerivedSimplexSession({link:simplex}).classification,"quarantined");
+ const derived=deriveStandardSimplexSessionId(simplex);
+ const payload=simplexFinalVoteBytes({candidate,sessionId:derived,slot,target:link.to});
+ const derivedLink={...simplex,set:{...simplex.set,sessionId:derived,signatures:signers.map((k,i)=>({...signatures[i],signature:sign(null,payload,k.privateKey).toString("hex")}))}};
+ const final=reviewDerivedSimplexSession({link:derivedLink});
+ assert.equal(final.classification,"simplex_final_vote_component_review_only");assert.equal(final.standardSessionPreimageMatched,true);assert.equal(final.simplexSessionDerivedFromChain,false);assert.equal(final.simplexConsensusVerified,false);
+ const evil=fixture({list:[...rows].reverse()});
+ for(const bad of [{...derivedLink,sourceProof:evil.sourceProof},{...derivedLink,set:{...derivedLink.set,sessionId:"b".repeat(64)}},{...derivedLink,set:{...derivedLink.set,catchainSeqno:cc+1}}])assert.equal(reviewDerivedSimplexSession({link:bad}).classification,"quarantined");
 });
 
 test("standard Simplex groupNew derives session independently of supplied session",async()=>{

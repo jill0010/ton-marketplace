@@ -79,3 +79,25 @@ test("mixed raw route overshoot/backward archive restore and exact binding",asyn
   assert.throws(()=>restoreMixedNativeRoute({sourceDirectory:src,destinationDirectory:dst,historicalArchiveHash,target,archiveHash:a.archiveHash}));
  }finally{for(const d of [src,dst])rmSync(d,{recursive:true,force:true})}
 });
+
+test("final cross-anchor exact archived routes reject fork, substitution and corrupted restore",async()=>{
+ const {inspectArchivedAnchorSet}=await import("./channel-admission-r2-final-review.mjs");
+ const {restoreMixedNativeRoute}=await import("./channel-admission-r2-native-archive.mjs");
+ const a=id(58834991,"E","F"),b=id(58834992,"1","2"),fork=id(58834989,"3","4");
+ const d=mkdtempSync(join(tmpdir(),"r2-anchor-set-")),backup=mkdtempSync(join(tmpdir(),"r2-anchor-backup-")),historicalArchiveHash="a".repeat(64);
+ const put=(target,responses)=>{const x=archiveNativeRoute({directory:d,historicalArchiveHash,target,responses,mixed:true});return {target,archiveHash:x.archiveHash}};
+ try{
+  const r1=put(a,[partial(R2_CHECKPOINT,mid,false),partial(mid,a,true)]);
+  const r2=put(b,[partial(R2_CHECKPOINT,mid,false),partial(mid,b,true)]);
+  const set=inspectArchivedAnchorSet({directory:d,historicalArchiveHash,anchors:[a,b],routes:[r2,r1]});
+  assert.equal(set.totalLinks,4);assert.equal(set.distinctBlockHeights,4);
+  const evil=put(b,[partial(R2_CHECKPOINT,fork,false),partial(fork,b,true)]);
+  assert.throws(()=>inspectArchivedAnchorSet({directory:d,historicalArchiveHash,anchors:[a,b],routes:[r1,evil]}),/cross-anchor conflicting block/);
+  assert.throws(()=>inspectArchivedAnchorSet({directory:d,historicalArchiveHash,anchors:[a,b],routes:[r1,r1]}));
+  assert.throws(()=>inspectArchivedAnchorSet({directory:d,historicalArchiveHash:"b".repeat(64),anchors:[a,b],routes:[r1,r2]}));
+  for(const r of [r1,r2])restoreMixedNativeRoute({sourceDirectory:d,destinationDirectory:backup,historicalArchiveHash,...r});
+  assert.deepEqual(inspectArchivedAnchorSet({directory:backup,historicalArchiveHash,anchors:[a,b],routes:[r1,r2]}).records.map(x=>x.rawHashes),set.records.map(x=>x.rawHashes));
+  writeFileSync(join(backup,r2.archiveHash,"part-001.tl"),Buffer.from([1]));
+  assert.throws(()=>inspectArchivedAnchorSet({directory:backup,historicalArchiveHash,anchors:[a,b],routes:[r1,r2]}));
+ }finally{for(const x of [d,backup])rmSync(x,{recursive:true,force:true})}
+});
