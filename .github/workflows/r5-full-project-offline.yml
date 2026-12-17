@@ -119,4 +119,4 @@ jobs:
           bash tests/r5-revocation-candidate/run-offline.sh node --test scripts/offchain-p34-release-block.test.mjs scripts/offchain-p37-release-block.test.mjs tests/r5-revocation-candidate/full-release-blockers.test.mjs
           bash tests/r5-revocation-candidate/run-offline.sh node scripts/check-manual-product-payment-safety.mjs
       - name: Query npm registry advisories for the root locked dependencies (no fixes)
-        run: npm audit --package-lock-only --audit-level=high
+        run: npm audit --package-lock-only --audit-level=moderate
