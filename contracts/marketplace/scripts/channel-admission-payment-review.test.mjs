@@ -119,3 +119,25 @@ test("bound signer requires consumed job snapshot and one durable claim before r
  await assert.rejects(run(0),/Durable signer claim rejected/);
  assert.throws(()=>assembleBoundFixtureQuorum({config:f.config,job,request:f.request,submissions:[{...submissions[0],jobReviewId:"wrong"},...submissions.slice(1)],now}));
 }));
+
+test("historical bundle replays original 3/3 bound fixture context without storing HMAC keys",async()=>withJournal(async dir=>{
+ const {prepareHistoricalReplayContext,replayHistoricalSignedContext,archiveHistoricalReplayBundle,replayHistoricalBundleOffline}=await import("./channel-admission-r2-historical-bundle.mjs");
+ const f=independentFixture(),job={review_id:f.request.reviewId,request:f.request,snapshot:f.evidence(0).review.snapshot,consumed_at:iso(now),expires_at:iso(f.request.payUntil),payment_enabled:false,may_sign:false,may_broadcast:false};
+ const submissions=await Promise.all([0,1,2].map(index=>runBoundFixtureSigner({config:f.config,index,request:f.request,journalDirectory:dir,nowSeconds:()=>now,readJob:async()=>job,readEvidence:async()=>f.evidence(index),claimJob:async()=>true})));
+ const assembled=assembleBoundFixtureQuorum({config:f.config,job,request:f.request,submissions,now});
+ const mc="(-1,8000000000000000,58834989):"+"A".repeat(64)+":"+"B".repeat(64),shardBlock="(0,8000000000000000,100):"+"C".repeat(64)+":"+"D".repeat(64);
+ const locators={buyer:{account:job.snapshot.buyer_wallet,lt:"1",hash:"1".repeat(64),masterchainBlock:mc,shardBlock},admissionTransaction:{account:job.snapshot.admission_address,lt:"2",hash:"2".repeat(64),masterchainBlock:mc,shardBlock}};
+ const expected={networkGlobalId:-3,reviewId:job.review_id,admission:job.snapshot.admission_address,bodyHash:assembled.body.hash().toString("hex"),quoteHash:f.request.quoteHash,amountNano:assembled.report.amountNano,evidenceHash:"3".repeat(64),buyerTransactionHash:locators.buyer.hash,admissionTransactionHash:locators.admissionTransaction.hash,messageHash:"4".repeat(64),postStateHash:"5".repeat(64),fundedAt:now,buyerMasterchainBlock:mc,admissionMasterchainBlock:mc,paymentConfirmed:false,mayBroadcast:false};
+ const context=prepareHistoricalReplayContext({config:f.config,job,request:f.request,submissions,reviewTime:now,locators,expected}),codeBoc=f.config.code.toBoc();
+ assert.doesNotMatch(JSON.stringify(context),/namespaceKey|recipientKey|privateKey/);
+ assert.equal(replayHistoricalSignedContext({context,codeBoc,trustedConfig:f.config}).bodyHash,expected.bodyHash);
+ assert.throws(()=>replayHistoricalSignedContext({context,codeBoc,trustedConfig:{...f.config,recipientKey:Buffer.alloc(32,9)}}));
+ const tampered=structuredClone(context);tampered.submissions[0].auditPacket.signature="0".repeat(128);
+ assert.throws(()=>replayHistoricalSignedContext({context:tampered,codeBoc,trustedConfig:f.config}));
+ const archive=mkdtempSync(join(tmpdir(),"r2-fixture-"));
+ try{
+  const files={"context.json":Buffer.from(JSON.stringify(context)),"code.boc":codeBoc,...Object.fromEntries(["buyer-shard","admission-shard","buyer-masterchain","admission-masterchain","old-account","new-account"].map(n=>[n+".boc",Buffer.from([1])]))};
+  const a=archiveHistoricalReplayBundle({directory:archive,files}),r=replayHistoricalBundleOffline({directory:archive,archiveHash:a.archiveHash,trustedConfig:f.config});
+  assert.equal(r.stage,"block_membership");assert.equal(r.nativeReplayVerified,false);assert.equal(r.mayMarkPaid,false);
+ }finally{rmSync(archive,{recursive:true,force:true})}
+}));
