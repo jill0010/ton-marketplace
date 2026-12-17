@@ -68,6 +68,8 @@ jobs:
           python3 tests/r5-revocation-candidate/admin-oidc-concurrency.py
           python3 tests/r5-revocation-candidate/admin-parent-order.test.py
           python3 tests/r5-revocation-candidate/admin-note-source.test.py
+          python3 tests/r5-revocation-candidate/admin-controls-v2-source.test.py
+          python3 tests/r5-revocation-candidate/admin-root-native-lock.test.py
           python3 tests/r5-revocation-candidate/listing-admission-concurrency.py
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/asset-order-admission.review.sql
           python3 tests/r5-revocation-candidate/asset-order-concurrency.py

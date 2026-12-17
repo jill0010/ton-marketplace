@@ -149,3 +149,11 @@ test("R5 assembled OAuth requires narrow claim and denies legacy direct writes; 
   assert.ok(s.includes("where id=p_order for update;")&&s.includes("Administrator changed"));
  }
 });
+
+import "./workspace-rpc-inventory.test.mjs";
+test("R5 seller and V2 review retain transaction gates and native root expiry checks",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ for(const p of ["supabase/operations/v4-offchain-admin-controls.sql","supabase/operations/v4-offchain-admin-unified-root.sql"]){const s=read(p);assert.ok(s.includes("order by chat_id limit 1 for share;")&&s.includes("t:=clock_timestamp();")&&s.includes("where order_id=p_order for update;"));}
+ const v=read("supabase/operations/v4-offchain-admin-v2-resolution.sql");assert.ok(v.includes("t timestamptz:=clock_timestamp()")&&v.includes("i.evidence->>'orderId' is distinct from p_order::text")&&v.includes("v2_intents where order_id=p_order for share"));
+ const r=read("supabase/operations/v4-admin-center-legacy-root-access.sql");assert.ok(r.includes("s.user_id=auth.uid() FOR SHARE")&&r.includes("s.not_after>clock_timestamp()"));
+});

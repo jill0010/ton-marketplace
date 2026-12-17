@@ -23,14 +23,16 @@ alter table v4_channel_admin_private.v2_dispatch enable row level security;
 alter table v4_channel_admin_private.v2_receipts enable row level security;
 revoke all on v4_channel_admin_private.v2_dispatch,v4_channel_admin_private.v2_receipts from public,anon,authenticated,service_role;
 create or replace function public.v4_channel_v2_resolution_context(p_order uuid,p_outcome integer)
-returns jsonb language plpgsql stable security invoker set search_path='' as $fn$
-declare d public.v4_offchain_delivery%rowtype; o public.v4_offchain_orders%rowtype; i v4_channel_admin_private.v2_intents%rowtype; review jsonb; sent timestamptz; arb text; t timestamptz:=now();
+returns jsonb language plpgsql volatile security invoker set search_path='' as $fn$
+declare d public.v4_offchain_delivery%rowtype; o public.v4_offchain_orders%rowtype; i v4_channel_admin_private.v2_intents%rowtype; review jsonb; sent timestamptz; arb text; t timestamptz:=clock_timestamp();
 begin
  if p_outcome is null or p_outcome not in (1,2,3) then return null;end if;
  select * into d from public.v4_offchain_delivery where order_id=p_order;
  select * into o from public.v4_offchain_orders where id=p_order;
  select * into i from v4_channel_admin_private.v2_intents where order_id=p_order;
  if d.order_id is null or o.id is null or i.order_id is null or i.state<>'funded' or d.network_global_id<>-3 or o.state<>'pilot_locked' or o.fee_bps<>0
+ or d.chat_id is distinct from o.chat_id or i.network_global_id is distinct from d.network_global_id
+ or i.evidence->>'orderId' is distinct from p_order::text or i.evidence->>'vault' is distinct from d.vault
  or i.vault<>d.vault or i.evidence->>'evidenceHash' is distinct from d.payment_evidence_hash or i.evidence->>'vaultTransactionHash' is distinct from d.payment_tx_hash
  or i.amount_nano<>o.price_nano+o.reserve_nano or o.reserve_nano<>200000000
  or exists(select 1 from v4_channel_admin_private.dispatch_admissions where order_id=p_order)
@@ -61,11 +63,15 @@ returns boolean language plpgsql security invoker set search_path='' as $fn$
 declare outcome integer; t bigint; live jsonb;
 begin
  if p_context is null or p_statement is null or p_statement !~ '^[a-f0-9]{64}$' or p_statement=repeat('0',64) or p_decision_hash is null or p_decision_hash !~ '^[a-f0-9]{64}$' or p_decision_hash=repeat('0',64) or p_agreement_hash is null or p_agreement_hash !~ '^[a-f0-9]{64}$' then return false;end if;
+ if p_order is null or jsonb_typeof(p_context) is distinct from 'object' or coalesce(p_context->>'outcome','') not in ('1','2','3') then return false;end if;
  outcome:=(p_context->>'outcome')::integer;
- if outcome is null or outcome not in (1,2,3) then return false;end if;
  perform 1 from public.v4_offchain_orders where id=p_order for update;
+ if not found then return false;end if;
  perform 1 from public.v4_offchain_delivery where order_id=p_order for update;
+ if not found then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(41968);
+ perform 1 from v4_channel_admin_private.v2_intents where order_id=p_order for share;
+ if not found then return false;end if;
  t:=floor(extract(epoch from clock_timestamp()));
  live:=public.v4_channel_v2_resolution_context(p_order,outcome);
  if live is null or live is distinct from p_context or p_issued is null or p_expires is null or p_issued>t or p_issued<t-120 or p_expires<=t+30 or p_expires>p_issued+900 then return false;end if;
