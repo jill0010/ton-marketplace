@@ -263,3 +263,9 @@
 - 仅在原 root 门、原五页且前三项已启用策略、恰一有效根绑定条件下，将独立 support_enabled=true；其余策略不变。真实 service_role 回滚探针显示 capability_ready、own_ready、own_empty、same_bot_ticket、non_root_denied、expired_rejected、wrong_pair_rejected 七项均 true；未创建、修改真实工单/任务、通知或资金记录，额度计数回滚。重复工单复用及 Admin Center 真正回复、关闭仍需本人实机验证。
 - 本人实机六项：①从 @FgmtBot 彻底关闭重开 Mini App，侧栏客户服务显示本人暂无工单；②选账户/登录，首次提交进入确认页，返回可取消、刷新后仍无工单；③再次明确提交一张测试工单，在 Bot /ticket 或客服刷新见同一工单编号，Bot 再确认提交相同类别/问题仍显示同号，Mini App 不显示第二张提交表单；④根管理员 /admin/tasks 认领该工单并填非敏感测试回复后「回复并结案」；⑤Mini App/ Bot 刷新见原编号、已结案及一致原文；⑥另一自有非根 Telegram 账号 Mini App 不得访问根客服入口/工单，原 Bot 独立能力不受影响。不同客户端/语言反馈如实记录，不要求任何付款或资金签名。实机未完成不得结项、继续下一正式批或全量放行。可独立关闭 support_enabled 撤回本批，前三批和第四批不受影响。
 - P3.7/R4/R5 并行成果不回退；真实付款、成交、交付及自动退款继续关闭，未触碰实际资金执行配置。
+
+### 第五批最终六项根管理员实机结项（2026-12-18）
+- 再次查询 f5352a2ca347874e433d535e1a47f5da8aadd93f 的 push Actions：Frontend Build 50107459451（154495193070）、Contracts 50107459362（154495193295、154495193612、154495193984、154499116949）、NFT auction isolated candidate 50107459647（154495194662、154495317235、154495317262）全部 completed/success，3/3 workflows、8/8 jobs。与 2ccb9795ffdb8675857faa4fae56957eed1a2f91 比较仅增加生产归档文档9行，结项前统一分支 HEAD 与其一致。
+- 根管理员明确报告「Mini App 第五批最终六项实机验收全部通过」，接受上一节实际清单：原生客服、分类及确认取消、重复工单防护与 Bot 同步、Admin Center 实际认领及回复、结案及回复双端一致、其他账号权限隔离。这是本人实机验收报告，并非代理重新操作。
+- 本次生产只读脱敏汇总：mode=root、support_enabled=true、subscriptions_enabled=true、wallet_identity_enabled=true、asset_management_enabled=true；有效根绑定1，根工单1、已结案1、未结案0、已回复1、与约定测试回复完全匹配1、共享 Admin Center support 任务与 bot-support 工单关联1。anon/authenticated 无新 RPC 执行权，service_role 有执行权。该快照相容于本人完整闭环报告，不将快照单独当作全部点击历史；不读取/保存个人身份或工单标识及无关客户内容。延续生产资源正文及哈希未独立取得的限制。
+- 第五批正式结束；本次未改动生产数据、Edge、Bot/VPS、Secrets、现有交易权限或通知投递。按 1c5c793 及 SMART-ACCESS-20261216、SMART-BOT-EXPERIENCE-20261216 既有规格推进剩余正式业务，不新增七阶段，不回退 P3.7/R4/R5，真实付款、成交、交付及自动退款保持关闭。
