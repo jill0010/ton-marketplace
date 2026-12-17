@@ -51,3 +51,10 @@ export function readR3TelegramReview({directory,policy,requestHash}={}){
  if(!hex(requestHash))return blocked();
  return locked(directory,policy,j=>project(j.rows,requestHash));
 }
+
+// Read a verified journal projection with the exact current head. The
+// supplied pin is out-of-band fixture trust, not external immutable storage.
+export function inspectR3TelegramSnapshot({directory,policy,requestHash}={}){
+ if(!hex(requestHash))return blocked();
+ return locked(directory,policy,j=>result("telegram_snapshot_review_only",{journalHead:j.head,sequence:j.rows.length,projection:project(j.rows,requestHash)}));
+}

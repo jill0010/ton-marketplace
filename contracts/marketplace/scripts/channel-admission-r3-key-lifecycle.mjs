@@ -139,3 +139,17 @@ export function recoverVersionedR3History({directory,trust,expectedHead,version,
   return result("versioned_historical_review_only",{version,historyClassification:r.classification,transcriptHash:r.transcriptHash??null,reserved:r.reserved??0,persisted:r.persisted??0});
  });
 }
+
+// Narrow read-only final fixture review. Exposes no mutable lifecycle
+// internals; locks out rotation during signer verification. Historical keys
+// are included solely for detecting overlapping observer roles.
+export function inspectR3FinalSignerSnapshot({directory,trust,expectedHead,version,request,exchanges,now}={}){
+ return withState({directory,trust,expectedHead},s=>{
+  if(!active(s,version,now)||request?.issuedAt<s.activeAt)return result("inactive_key_version");
+  const q=verifyAuthenticatedQuorum({policy:s.policy,request,exchanges,now});
+  if(q.classification!=="r3_authenticated_fixture_review_only")return result("versioned_quorum_rejected");
+  const saved=recoverR3SigningReview({directory:join(directory,epochName(version)),policy:s.policy,requestHash:q.requestHash});
+  if(saved.classification!=="historical_fixture_review_only"||saved.transcriptHash!==q.transcriptHash)return result("versioned_quorum_rejected");
+  return result("final_signer_snapshot_review_only",{head:s.head,version:s.version,activeAt:s.activeAt,ledgerHead:saved.ledgerHead,requestHash:q.requestHash,transcriptHash:q.transcriptHash,usedRoleKeys:[...s.used].sort(),sourceIds:s.policy.sources.map(x=>x.sourceId)});
+ });
+}
