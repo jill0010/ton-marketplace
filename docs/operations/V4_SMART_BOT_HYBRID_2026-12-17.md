@@ -242,3 +242,9 @@
 - 实际正式 /mini-app 正常加载，普通浏览器按设计提示 Open @FgmtBot in Telegram to use Freegment；浏览器 DOM 显示实际 main script /assets/miniApp-Ud4FkDqW.js（与上批文件名不同）。CI Vite 日志构建为 miniApp-BkJ4QqEB.js，不能仅由不同环境的文件名推断内容相同；直接打开生产 JS 受浏览器访问限制，本次未独立取得其正文或 SHA256，不冒称完整生产资源哈希/Cloudflare 部署 SHA或真实 Edge HTTP 请求证明。新前端菜单的可用性由真实 Telegram 实机核验。
 - 在独立默认关闭及 Edge 内容核验后，仅在原 root 门、五页名单和恰一有效根绑定条件下开启 subscriptions_enabled=true，其余策略不变。真实 service_role SQL 探针在回滚事务内执行：能力查询 ready 且不返回列表、根本人读取 ready、1项订阅/0提醒、与现有 Bot list 完全一致、非根 denied、过期 rejected 均 true。探针未变更真实订阅或发送通知，回滚共享额度计数。未支付、成交、交付或自动退款，P3.7/R4/R5 均保留。
 - 待根管理员实机：彻底关闭并从 @FgmtBot 重开 Mini App，侧栏出现我的订阅；确认本人现有订阅及关闭状态；Mini App 开启后返回 Bot 我的订阅显示开启；Bot 关闭后 Mini App 刷新显示关闭且仍保留订阅；对本人选定的临时测试订阅测试取消确认/保留，再明确取消，两端刷新后均移除；用非根自有账号复测不得显示/访问根专属订阅页面、无根数据泄露。非根仍可使用原独立 Bot 自己的功能；实际提醒投递未开启/未验收，绝不要求资金签名或转账。若新入口不出现，报告实际客户端并重新检查生产资源，而非提前全量放行。需要撤回第四批可独立关闭 subscriptions_enabled，不改变前三批。待本人确认后才结项及继续下一正式业务批次。
+
+### 第四批最终六项根管理员实机结项（2026-12-18）
+- 本次重新查询 8f8d3a8f799af1bd8adfa8bf8577b9b6132092df 的全部 push Actions：Frontend Build 50101617273（154474487281）、Contracts 50101617281（154474487300、154474488008、154474488179、154477854862）、NFT auction isolated candidate 50101617300（154474487542、154474582755、154474583403），3/3 workflows、8/8 jobs completed/success。比较至874ea5f2be508bc23ea3261a9be987614d860e98，仅生产验收文档增加8行；结项前统一分支 HEAD 与该提交一致。
+- 根管理员明确报告「Mini App 第四批最终六项实机验收全部通过」：我的订阅、Mini App 开启提醒、Bot 同步开启、Bot 关闭后 Mini App 同步且保留订阅、临时订阅确认/取消及双端移除、非根账号隔离，按上文六项原清单正式接受。此为本人实机报告，不是代理代操作、独立逐项重放或实际通知送达证明；保留前述生产 JS 正文/哈希未取得的限制。
+- 本次生产只读脱敏汇总：mode=root、subscriptions_enabled=true、wallet_identity_enabled=true、asset_management_enabled=true；有效根绑定1、根当前订阅1、开启提醒0，与试点部署前快照一致；记录相容于本人关闭提醒及移除临时测试订阅的报告，不将瞬时快照单独当作逐项操作历史。迁移 20261217163737 仍在；anon/authenticated 无新 RPC 执行权限，service_role 有执行权。不记录账号/订阅/资产标识。未改变生产数据、Edge、VPS、Secrets、真实通知投递或资金策略。
+- 第四批正式结束（全部 CI、既有生产增量及后端核验、实际客户本人验收和本次脱敏复核）。按 1c5c793 / SMART-ACCESS-20261216 既有计划继续下一正式业务批次，P3.7/R4/R5 及真实付款、成交、交付、自动退款关闭策略不变。不新增阶段或将根试点冒称全量正式开放。
