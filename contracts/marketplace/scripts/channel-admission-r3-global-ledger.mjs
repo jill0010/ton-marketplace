@@ -114,3 +114,8 @@ export function recoverR3SigningReview({directory,policy,requestHash}={}){
   return result("historical_fixture_review_only",{...meta,transcriptHash:q.transcriptHash,quorumHash:q.quorumHash,verifiedAt:at,exchanges});
  });
 }
+
+// Lifecycle adapter reads verified claims, never accepts caller claim lists.
+export function inspectR3LedgerClaims({directory,policy}={}){
+ return locked(directory,policy,j=>result("verified_fixture_claim_inventory",{ledgerHead:j.head,sequence:j.sequence,lastAt:j.lastAt,claims:[...j.slots.values()].map(s=>({...s.binding}))}));
+}
