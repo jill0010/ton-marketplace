@@ -5,7 +5,7 @@ import {generateKeyPairSync,sign} from "node:crypto";
 import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {archiveAdmissionEvidence} from "./channel-admission-evidence-archive.mjs";
+import {archiveAdmissionEvidence,restoreAdmissionArchive,verifyAdmissionArchive} from "./channel-admission-evidence-archive.mjs";
 import {createIsolatedAdmissionOrder,reviewIsolatedAdmissionDelivery} from "./channel-admission-order-candidate.mjs";
 import {collectDeliveryObservation,deliveryObservationBytes} from "./channel-admission-delivery-evidence.mjs";
 import {recoverCandidateOnce,recordNoticeSimulationOnce} from "./channel-admission-candidate-recovery.mjs";
@@ -14,7 +14,7 @@ const attemptId=uid(1),candidateId=uid(2),reviewId=uid(3),noticeId=uid(4);
 const flags={fixtureOnly:true,networkGlobalId:-3,paymentConfirmed:false,realOrderCreated:false,mayMarkPaid:false,mayBroadcast:false,mayNotifyDelivery:false,refundAuthorized:false};
 function assertNonpayable(r){for(const k of ["paymentConfirmed","realOrderCreated","mayBroadcast","mayNotifyDelivery","refundAuthorized"])assert.equal(r[k],false,k)}
 test("archive -> order -> two signatures -> review -> notice -> quarantine",async()=>{
- const dir=mkdtempSync(join(tmpdir(),"p37-security-e2e-"));
+ const dir=mkdtempSync(join(tmpdir(),"p37-security-e2e-")),backup=mkdtempSync(join(tmpdir(),"p37-final-backup-")),restored=mkdtempSync(join(tmpdir(),"p37-final-restore-"));
  try{
   const identity={networkGlobalId:-3,reviewId,historicalEvidenceHash:"a".repeat(64),head:"(-1,8000000000000000,100):"+"A".repeat(64)+":"+"B".repeat(64)};
   const raw=Object.fromEntries(["buyer-shard","admission-shard","buyer-masterchain","admission-masterchain","old-account","new-account","current-masterchain","current-account-proof","current-account"].map((n,i)=>[n+".boc",Buffer.from([i+1])]));
@@ -55,10 +55,16 @@ test("archive -> order -> two signatures -> review -> notice -> quarantine",asyn
   const tampered=await reviewIsolatedAdmissionDelivery({...review,packets:[packets[0],{...packets[1],signature:"0".repeat(128)}]});assert.equal(tampered.state,"blocked");assert.equal(calls.filter(x=>x==="v4_offchain_review_candidate_delivery").length,0);
   const accepted=await reviewIsolatedAdmissionDelivery(review);assert.equal(accepted.state,"delivery_review");assertNonpayable(accepted);
   assert.equal((await reviewIsolatedAdmissionDelivery(review)).state,"blocked");assert.equal(calls.filter(x=>x==="v4_offchain_review_candidate_delivery").length,1);
-  const recovered=await recoverCandidateOnce({...args,prepareNotice:true});assert.equal(recovered.notice.noticeId,noticeId);assertNonpayable(recovered);
+  const copied=restoreAdmissionArchive({sourceDirectory:dir,destinationDirectory:backup,archiveHash:archive.archiveHash,expected:identity});
+  assert.equal(copied.externalImmutableBackupVerified,false);
+  rmSync(join(dir,archive.archiveHash),{recursive:true,force:true});
+  const recoveredArchive=restoreAdmissionArchive({sourceDirectory:backup,destinationDirectory:restored,archiveHash:archive.archiveHash,expected:identity});
+  assert.equal(recoveredArchive.archiveHash,archive.archiveHash);
+  const recovered=await recoverCandidateOnce({...args,archiveDirectory:restored,prepareNotice:true});assert.equal(recovered.notice.noticeId,noticeId);assertNonpayable(recovered);
   const simulated=await recordNoticeSimulationOnce({noticeId,candidateId,requestId:uid(21),outcome:"simulated",rpc});assert.equal(simulated.outcome,"simulated");assert.equal(simulated.maySend,false);
-  writeFileSync(join(dir,archive.archiveHash,"old-account.boc"),Buffer.from([99]));
-  const quarantine=await recoverCandidateOnce({...args,prepareNotice:true});assert.equal(quarantine.state,"quarantined");assert.equal(quarantine.notice,null);assertNonpayable(quarantine);
+  writeFileSync(join(restored,archive.archiveHash,"old-account.boc"),Buffer.from([99]));
+  assert.equal(verifyAdmissionArchive({directory:backup,archiveHash:archive.archiveHash,expected:identity}).integrityMatched,true);
+  const quarantine=await recoverCandidateOnce({...args,archiveDirectory:restored,prepareNotice:true});assert.equal(quarantine.state,"quarantined");assert.equal(quarantine.notice,null);assertNonpayable(quarantine);
   assert.equal(calls.filter(x=>x==="v4_offchain_create_order_candidate").length,1);assert.equal(calls.filter(x=>x==="v4_offchain_prepare_candidate_notice").length,1);
- }finally{rmSync(dir,{recursive:true,force:true})}
+ }finally{for(const d of [dir,backup,restored])rmSync(d,{recursive:true,force:true})}
 });

@@ -12,3 +12,19 @@ test("release checklist has no authorizing or override path",()=>{
  assert.equal(report.decision,"NO_GO");assert.equal(report.realPaymentEnabled,false);assert.equal(report.realTradeEnabled,false);assert.equal(report.productionVerified,false);
  assert.equal(Object.keys(report.blockers).length,8);assert.ok(Object.values(report.blockers).every(x=>x==="not_verified"));
 });
+
+test("Mini App connection remains separate and cannot submit a payment",()=>{
+ const wallet=read("src/mini-app/wallet-view.tsx");
+ assert.match(wallet,/new Map<string,string>/);
+ assert.match(wallet,/restoreConnection=\{false\}/);
+ assert.doesNotMatch(wallet,/\.(sendTransaction|signData|setConnectRequestParameters|restoreConnection)\s*\(/);
+ assert.doesNotMatch(wallet,/localStorage|sessionStorage/);
+});
+test("final NO_GO report remains non-authorizing even when candidate tests pass",()=>{
+ const report=JSON.parse(read("docs/operations/V4_OFFCHAIN_P3_7_RELEASE_BLOCKERS.json"));
+ const final=read("docs/operations/V4_OFFCHAIN_P3_7_FINAL_NO_GO.md");
+ assert.equal(report.decision,"NO_GO");
+ assert.match(final,/Decision: NO_GO/);
+ assert.match(final,/Production verified: false/);
+ for(const key of Object.keys(report.blockers))assert.ok(final.includes(key),key);
+});
