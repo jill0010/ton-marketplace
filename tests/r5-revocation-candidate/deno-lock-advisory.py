@@ -37,3 +37,12 @@ for i in range(0, len(items), 100):
 print(json.dumps({"npm_versions_queried":len(items),"findings":findings,"jsr_records_not_scanned":sorted(jsr)}, indent=2))
 if findings:
     raise SystemExit("Known npm advisory requires review")
+# No empty/missing-graph success or silent old-version fallback.
+edge = json.loads(Path("supabase/functions/deno.lock").read_text())
+graph = edge.get("npm", {})
+ton_entries = [(name,row) for name,row in graph.items() if name.startswith("@ton/ton@")]
+assert ton_entries, "TON SDK missing from graph"
+assert all(any(dep == "zod" or dep.startswith("zod@") for dep in row.get("dependencies", [])) for _,row in ton_entries), "TON validator dependency missing"
+zod_versions = {version for name,version in packages if name == "zod"}
+assert zod_versions == {"4.6.6"}, "Expected only explicitly patched Zod 4.6.6: " + str(sorted(zod_versions))
+print("PASS exact Zod remediation graph and advisory scan")
