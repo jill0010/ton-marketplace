@@ -272,8 +272,10 @@ jobs:
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app-catalog.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app-detail.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app-account.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app-wallet.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app-release.test.sql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-customer-mini-app-wallet.test.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-business-sources.sql
           sudo -u postgres psql -v ON_ERROR_STOP=1 -d v4_ops_ci -f supabase/operations/v4-admin-center-growth-business-sources.test.sql
           node --test contracts/marketplace/scripts/v4-growth-payout-observer.test.mjs contracts/marketplace/scripts/v4-ads-deposit-observer.test.mjs
@@ -346,6 +348,8 @@ jobs:
           done
           deno check --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-ops-wallet-login/index.ts supabase/functions/v4-ops-wallet-step/index.ts supabase/functions/v4-ads/index.ts
           deno test --config supabase/functions/deno.json supabase/functions/v4-offchain-delivery/delivery.test.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-customer-mini-app/index.ts
+          deno test --config supabase/functions/deno.json supabase/functions/v4-customer-mini-app/ton-proof.test.ts
           env -i PATH="$PATH" HOME="$HOME" deno test --allow-env --config supabase/functions/deno.json supabase/functions/v4-ops-wallet-step/sign-data.test.ts
 
       - name: Type-check S09 Supabase signer (no wallet or broadcast)
@@ -1013,4 +1017,5 @@ jobs:
           test "$CORE_RESULT" = success
           test "$HISTORICAL_RESULT" = success
           test "$UNIFIED_RESULT" = success
+
 

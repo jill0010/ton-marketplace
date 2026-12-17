@@ -271,12 +271,13 @@ test("owned asset is exact, missing is private, and account gating stays fail cl
  assert.equal((await invoke({...envelope,rows:[],accountActions:false})).status,503);
 });
 
-test("native wallet uses an isolated non-restoring connection and no payment or proof authority",()=>{
+test("native wallet uses isolated non-restoring transport, explicit proof only and no payment authority",()=>{
  const source=readFileSync(new URL("../../../src/mini-app/wallet-view.tsx",import.meta.url),"utf8");
  assert.match(source,/new Map<string,string>/);
  assert.match(source,/restoreConnection=\{false\}/);
  assert.match(source,/analytics:\{mode:"off"\}/);
- assert.doesNotMatch(source,/\b(?:sendTransaction|signData|setConnectRequestParameters|localStorage|sessionStorage)\s*[.(]/);
+ assert.doesNotMatch(source,/\b(?:sendTransaction|signData|localStorage|sessionStorage)\s*[.(]/);
+ assert.match(source,/setConnectRequestParameters\(\{state:"ready",value:\{tonProof:p.payload\}\}\)/);
 });
 
 test("Mini App CSP permits the pinned official wallet registry, wallet icons and both SSE transport routes without broadening script or frame policy",()=>{
@@ -353,4 +354,37 @@ test("all 37 wallet tiles use local verified raster assets and only image metada
   assert.ok(bytes.length>100&&bytes.length<100000);
   assert.equal(createHash("sha256").update(bytes).digest("hex"),item.sha256);
  }
+});
+
+
+test("wallet issue is bound to signed Telegram launch; arbitrary owners and actions never reach the database",async()=>{
+ let calls=0;
+ const fetcher=async(url,opts)=>{calls++;assert.match(url,/v4_ops_customer_mini_app_wallet$/);const a=JSON.parse(opts.body);assert.equal(a.p_id,String(uid));assert.equal(a.p_page,"assets");assert.equal(a.p_session,createHash("sha256").update(body().initData).digest("hex"));assert.equal(a.p_expires,now+900);assert.equal(a.p_action,"issue");assert.match(a.p_payload,/^mini-app-v1:[0-9a-f]{64}$/);assert.equal(a.p_wallet,null);return Response.json({ready:true,verified:false,adsAuthorized:false,payload:a.p_payload,private:"SECRET"})};
+ const ok=await handleMiniApp(req({...body(),wallet:{action:"issue"}}),approved,fetcher,()=>now);assert.equal(ok.status,200);assert.equal((await ok.json()).private,undefined);
+ for(const wallet of [{action:"ads_read",wallet:"0:"+"a".repeat(64)},{action:"payment"},{action:"issue",telegram_id:"42"},{action:"preverify"},{action:"status",session:"x"}]){
+  assert.equal((await handleMiniApp(req({...body(),wallet}),approved,fetcher,()=>now)).status,400);
+ }
+ assert.equal((await handleMiniApp(req({...body(),initData:"forged",wallet:{action:"issue"}}),approved,fetcher,()=>now)).status,401);assert.equal(calls,1);
+});
+test("wallet proof is pre-authorized before crypto, and only verified address and challenge reach consumption",async()=>{
+ const w="0:"+"b".repeat(64),payload="mini-app-v1:"+"a".repeat(64),proof={action:"verify",network:"-239",address:w,state_init:"fixture",public_key:null,proof:{timestamp:now,domain:{value:"freegment.com",lengthBytes:13},payload,signature:"fixture"}};
+ let verified=0,calls=[];
+ const verifier=async()=>{verified++;return {wallet:w,payload,timestamp:now}};
+ const fetcher=async(url,o)=>{const a=JSON.parse(o.body);calls.push(a.p_action);if(a.p_action==="preverify"){assert.equal(a.p_wallet,null);return Response.json({proofAllowed:true})}assert.equal(a.p_wallet,w);assert.equal(a.p_payload,payload);return Response.json({ready:true,verified:true,adsAuthorized:false,wallet:w,proofExpiresAt:now+600})};
+ const blocked=await handleMiniApp(req({...body(),wallet:proof}),approved,async()=>Response.json({denied:true}),()=>now,verifier);
+ assert.equal(blocked.status,403);assert.equal(verified,0);
+ const ok=await handleMiniApp(req({...body(),wallet:proof}),approved,fetcher,()=>now,verifier);
+ assert.equal(ok.status,200);assert.deepEqual(calls,["preverify","verify"]);assert.equal(verified,1);
+ calls=[];const bad=await handleMiniApp(req({...body(),wallet:proof}),approved,fetcher,()=>now,async()=>{throw Error("Bad proof")});
+ assert.equal(bad.status,409);assert.deepEqual(calls,["preverify"]);
+});
+test("Ads requires independent consent and projects only the bounded authorized metrics",async()=>{
+ const w="0:"+"b".repeat(64),data={ready:true,verified:true,wallet:w,proofExpiresAt:now+600,adsAuthorized:true,ads:{paidNano:"1",giftNano:"2",couponNano:"3",impressions:"4",clicks:"5",spendNano:"6",campaigns:[{title:"Mine",status:"approved",target_url:"SECRET"}],more:false,ledger:"SECRET"}};
+ const read=async result=>handleMiniApp(req({...body(),wallet:{action:"ads_read"}}),approved,async(url,o)=>{const a=JSON.parse(o.body);assert.equal(a.p_wallet,null);assert.equal(a.p_payload,null);assert.equal(a.p_action,"ads_read");return Response.json(result)},()=>now);
+ const ok=await read(data);assert.equal(ok.status,200);assert.doesNotMatch(JSON.stringify(await ok.json()),/SECRET/);
+ const no=await read({...data,adsAuthorized:false});assert.equal(no.status,200);assert.equal((await no.json()).ads,undefined);
+ assert.equal((await read({...data,proofExpiresAt:now})).status,503);
+ assert.equal((await read({...data,ads:{...data.ads,campaigns:Array(21).fill(data.ads.campaigns[0])}})).status,503);
+ assert.equal((await read({disabled:true})).status,503);
+ assert.equal((await read({limited:true})).status,429);
 });

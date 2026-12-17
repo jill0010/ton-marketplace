@@ -224,11 +224,11 @@ function MiniApp(){
    </div>
   </dialog>}
   <section aria-label={t(titleKey)} className="mini-body">
-   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onSite={openSite} onInvalid={invalidAccount}/>:<>
+   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount}/>:<>
    {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button>{detailSource&&<button className="mini-plain" disabled={detailBusy} onClick={()=>runDetail("read")}>{t("refresh")}</button>}</div>:<>
     <div className="mini-heading"><h1>{t(titleKey)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
     <p className="mini-hint">{t(browsing?"catalogHint":hints[page])}</p>
-    {accountReady&&verified&&data&&(page==="assets"||page==="store")&&<div className="mini-management"><button className="mini-plain" onClick={()=>openSite(page)}>{t(page==="assets"?"manageAssets":"manageStore")}</button></div>}
+    {accountReady&&verified&&data&&(page==="assets"||page==="store")&&<div className="mini-management"><button className="mini-plain" onClick={()=>openAccount("manage")}>{t(page==="assets"?"manageAssets":"manageStore")}</button></div>}
     {browsing&&actualError!=="identity"&&actualError!=="disabled"&&actualError!=="page_disabled"&&<form className="mini-discovery" onSubmit={e=>{e.preventDefault();applyCatalog(catalogDraft)}}>
      <div className="mini-search-line"><input type="search" maxLength={100} value={catalogDraft.query} aria-label={t("searchName")} placeholder={t("searchName")} autoComplete="off" onChange={e=>setCatalogDraft(x=>({...x,query:e.target.value}))}/><button type="submit" className="mini-primary" disabled={busy}>{t("search")}</button></div>
      <div className="mini-filter-line"><select aria-label={t("listingFilter")} value={catalogDraft.listing} disabled={busy} onChange={e=>{const listing=listings.find(v=>v===e.target.value);if(listing){const next={...catalogDraft,listing};setCatalogDraft(next);applyCatalog(next)}}}>{listings.map(v=><option key={v} value={v}>{t(listingKeys[v])}</option>)}</select>
@@ -276,3 +276,4 @@ function MiniApp(){
  </main>
 }
 createRoot(document.getElementById("mini-app-root")!).render(<MiniApp/>)
+

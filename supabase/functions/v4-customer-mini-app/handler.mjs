@@ -1,3 +1,4 @@
+import {validWalletRequest,walletAction} from "./wallet.mjs";
 import {customerBotId,miniAppOrigin,miniAppPages,verifyMiniApp} from "./verify.mjs";
 const headers={"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store, private","Pragma":"no-cache","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Vary":"Origin","Access-Control-Allow-Origin":miniAppOrigin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"content-type, apikey","Access-Control-Max-Age":"300"};
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers});
@@ -17,14 +18,15 @@ async function boundedJson(request){
  try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>16384){await reader.cancel();throw Error("size")}s+=decoder.decode(value,{stream:true})}s+=decoder.decode()}finally{reader.releaseLock()}
  return JSON.parse(s);
 }
-// Exact request shape; no user ID, session JWT, recipient, wallet or arbitrary SQL filter accepted.
-export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor(Date.now()/1000)){
+// Exact request shape; a wallet is accepted only for cryptographic proof, never reads.
+/** @param {Request} request @param {Record<string,string|undefined>} env @param {typeof fetch} fetcher @param {()=>number} now @param {null|((input:Record<string,unknown>,now:number)=>Promise<{wallet:string,payload:string,timestamp:number}>)} verifyProof */
+export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor(Date.now()/1000),verifyProof=null){
  if(request.headers.get("origin")!==miniAppOrigin)return new Response(null,{status:403,headers:{"Cache-Control":"no-store","Vary":"Origin"}});
  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
  if(request.method!=="POST")return json({error:"method"},405);
  if(new URL(request.url).search||!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")??""))return json({error:"request"},400);
  let body;try{body=await boundedJson(request)}catch{return json({error:"request"},400)}
- if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog")||Object.hasOwn(body,"action")||Object.hasOwn(body,"account"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
+ if(!body||Array.isArray(body)||typeof body!=="object"||(Object.keys(body).length!==3&&!(Object.keys(body).length===4&&(Object.hasOwn(body,"filters")||Object.hasOwn(body,"catalog")||Object.hasOwn(body,"action")||Object.hasOwn(body,"account")||Object.hasOwn(body,"wallet"))))||!Object.hasOwn(body,"initData")||!Object.hasOwn(body,"page")||!Object.hasOwn(body,"offset")||typeof body.initData!=="string"||!miniAppPages.includes(body.page)||!Number.isInteger(body.offset)||body.offset<0||body.offset>180||body.offset%20!==0)return json({error:"request"},400);
  const filters=body.filters;
  const filtered=Object.hasOwn(body,"filters");
  if(filtered&&(!discoveryPages.has(body.page)||!filters||Array.isArray(filters)||typeof filters!=="object"||Object.keys(filters).length!==2||!Object.hasOwn(filters,"query")||!Object.hasOwn(filters,"category")||typeof filters.query!=="string"||Array.from(filters.query).length>100||filters.query!==filters.query.trim()||/[\u0000-\u001f\u007f-\u009f]/u.test(filters.query)||!categories.has(filters.category)))return json({error:"request"},400);
@@ -34,11 +36,20 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
  if(detailing&&(!action||Array.isArray(action)||typeof action!=="object"||Object.keys(action).length!==3||!["kind","source","item"].every(k=>Object.hasOwn(action,k))||!detailOps.has(action.kind)||!itemSources.has(action.source)||typeof action.item!=="string"||!(action.source==="offchain"?chatId:uuid).test(action.item)||body.offset!==0||!["marketplace","auctions","orders"].includes(body.page)||(body.page==="orders")!==(action.source==="order")||(body.page==="auctions"&&action.source!=="auction")||(action.source==="order"&&action.kind!=="read")||(["watch_on","watch_off"].includes(action.kind)&&!["product","auction"].includes(action.source))))return json({error:"request"},400);
  const accounting=Object.hasOwn(body,"account"),account=body.account;
  if(accounting&&(!account||Array.isArray(account)||typeof account!=="object"||Object.keys(account).length!==2||!Object.hasOwn(account,"view")||!Object.hasOwn(account,"item")||!["summary","earnings","asset"].includes(account.view)||body.offset!==0||(account.view==="asset"?(!["assets","store"].includes(body.page)||typeof account.item!=="string"||!chatId.test(account.item)):account.item!==null)))return json({error:"request"},400);
+ const walleting=Object.hasOwn(body,"wallet");
+ if(walleting&&(body.offset!==0||!validWalletRequest(body.wallet)))return json({error:"request"},400);
  const identity=await verifyMiniApp(body.initData,customerBotId,env.V4_OPS_CUSTOMER_BOT_TOKEN,now());
  if(!identity)return json({error:"identity"},401);
  const url=env.SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY;
  if(!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url??"")||!key)return json({error:"unavailable"},503);
  try{
+  if(walleting){
+   const rpc=async args=>{
+    const response=await fetcher(url+"/rest/v1/rpc/v4_ops_customer_mini_app_wallet",{method:"POST",redirect:"error",headers:{apikey:key,...(key.startsWith("sb_secret_")?{}:{Authorization:"Bearer "+key}),"Content-Type":"application/json"},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw Error("Unavailable");return response.json();
+   };
+   const result=await walletAction(body,identity,{rpc,now,verifyProof});return json(result.body,result.status);
+  }
   // Verify identity before any DB work. Release mode/allowlist is enforced within
   // this same RPC; obsolete Edge env flags cannot accidentally open the trial.
   const offchainEnabled=env.V4_OFFCHAIN_CATALOG_ENABLED==="true"&&env.V4_OFFCHAIN_OBSERVER_ENABLED==="true";
@@ -98,3 +109,4 @@ export async function handleMiniApp(request,env,fetcher=fetch,now=()=>Math.floor
   return json({page:body.page,pages,language:languages.has(data.language)?data.language:"en",expiresAt:identity.expiresAt,rows,more:data.more&&body.offset<180,...(discoveryPages.has(body.page)&&data.discovery===true?{discovery:true}:{}),...(pages.includes("marketplace")&&data.catalogNavigation===true?{catalogNavigation:true}:{}),...(data.detailActions===true?{detailActions:true}:{}),...(data.accountActions===true?{accountActions:true}:{}),...(accounting?{accountRequest:account,account:accountProjection}:{}),...(detailing?{action,detailState:data.detailState,watchEnabled:data.watchEnabled,watchResult:data.watchResult}:{}),...(browsing?{catalogClosed:data.catalogClosed,catalog}: {})});
  }catch{return json({error:"unavailable"},503)}
 }
+

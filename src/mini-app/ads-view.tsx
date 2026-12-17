@@ -1,0 +1,43 @@
+import {useEffect,useRef,useState} from "react"
+import {tr,label,type Locale} from "./copy"
+import {walletRequest,walletIsVerified,shortWallet,type WalletContext,type WalletStatus} from "./wallet-api"
+const amount=(x:string)=>{const d=x.padStart(10,"0");return (d.slice(0,-9)+"."+d.slice(-9).replace(/0+$/,"")).replace(/\.$/,"")+" TON"}
+export default function AdsView({lang,ctx,onWallet,onSite}:{lang:Locale;ctx:WalletContext;onWallet:()=>void;onSite:()=>void}){
+ const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
+ const [status,setStatus]=useState<WalletStatus|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(false)
+ const live=useRef(false),context=useRef(ctx);context.current=ctx
+ const load=async(action:"status"|"ads_grant"|"ads_read"|"ads_revoke")=>{
+  setBusy(true);setError(false);setStatus(s=>s?{...s,ads:undefined}:null)
+  try{
+   let p=await walletRequest(context.current,action)
+   if((action==="status"||action==="ads_grant")&&p.adsAuthorized)p=await walletRequest(context.current,"ads_read")
+   if(live.current)setStatus(p)
+  }catch{if(live.current){setStatus(null);setError(true)}}finally{if(live.current)setBusy(false)}
+ }
+ useEffect(()=>{live.current=true;void load("status");return()=>{live.current=false}},[])
+ useEffect(()=>{
+  if(!status||!status.ads&& !status.verified)return
+  const deadline=Math.min(status.ads?Date.now()+30000:Infinity,status.expiresAt*1000,(status.proofExpiresAt??status.expiresAt)*1000)
+  const expire=()=>{if(Date.now()>=deadline)setStatus(s=>s?{...s,ads:undefined,verified:walletIsVerified(s),adsAuthorized:walletIsVerified(s)&&s.adsAuthorized}:null)}
+  const timeout=window.setTimeout(expire,Math.max(0,deadline-Date.now()));document.addEventListener("visibilitychange",expire)
+  return()=>{clearTimeout(timeout);document.removeEventListener("visibilitychange",expire)}
+ },[status])
+ const verified=walletIsVerified(status),data=verified&&status?.adsAuthorized?status.ads:undefined
+ return <article className="mini-detail mini-account-card">
+  {busy&&<p role="status" className="mini-hint">{t("loading")}</p>}
+  {error&&<p className="mini-hint">{t("adsWebsiteHint")}</p>}
+  {status&&!verified&&<><p className="mini-hint">{t("adsProofRequired")}</p><button className="mini-primary mini-wallet-link" disabled={busy} onClick={onWallet}>{t("verifyWalletIdentity")}</button></>}
+  {verified&&status?.wallet&&<><dl><div><dt>{t("walletIdentityVerified")}</dt><dd dir="ltr">{shortWallet(status.wallet)}</dd></div></dl><p className="mini-hint">{t("adsReadConsent")}</p>
+   {!status.adsAuthorized?<button className="mini-primary mini-wallet-link" disabled={busy} onClick={()=>void load("ads_grant")}>{t("adsAuthorizeRead")}</button>:<div className="mini-detail-actions"><button className="mini-plain" disabled={busy} onClick={()=>void load("ads_read")}>{t("refresh")}</button><button className="mini-plain" disabled={busy} onClick={()=>void load("ads_revoke")}>{t("adsRevokeRead")}</button></div>}
+  </>}
+  {data&&<><dl>
+   <div><dt>{t("adsPaidBalance")}</dt><dd dir="ltr">{amount(data.paidNano)}</dd></div>
+   <div><dt>{t("adsGiftBalance")}</dt><dd dir="ltr">{amount(data.giftNano)}</dd></div>
+   <div><dt>{t("adsCouponBalance")}</dt><dd dir="ltr">{amount(data.couponNano)}</dd></div>
+   <div><dt>{t("adsImpressions")}</dt><dd>{data.impressions}</dd></div>
+   <div><dt>{t("adsClicks")}</dt><dd>{data.clicks}</dd></div>
+   <div><dt>{t("adsSpend")}</dt><dd dir="ltr">{amount(data.spendNano)}</dd></div>
+  </dl><p className="mini-hint">{t("adsPeriod")}</p>{data.campaigns.map((c,i)=><dl key={i}><div><dt dir="auto">{c.title}</dt><dd>{label(lang,c.status)==t("unknown")?c.status:label(lang,c.status)}</dd></div></dl>)}{data.more&&<p className="mini-hint">{t("adsMoreCampaigns")}</p>}<p className="mini-hint">{t("snapshotHint")}</p></>}
+  <button className="mini-plain mini-wallet-link" onClick={onSite}>{t("openWebsite")}</button>
+ </article>
+}
