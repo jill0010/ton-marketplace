@@ -292,7 +292,7 @@ function MiniApp(){
    </div>
   </dialog>}
   <section aria-label={t(titleKey)} className="mini-body">
-   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount} onTransportChange={setWalletTransport} onLanguage={setLang}/>:<>
+   {showAccount&&accountPanel&&data?<AccountPanel key={accountPanel.view+":"+accountPanel.item} selection={accountPanel} page={page} lang={lang} endpoint={endpoint} apiKey={key} initData={init.current} expiresAt={data.expiresAt} allowed={allowed} onBack={()=>setAccountPanel(null)} onWallet={()=>openAccount("wallet")} onSite={openSite} onInvalid={invalidAccount} onTransportChange={setWalletTransport} onLanguage={setLang} openTelegramLink={app?.openTelegramLink?(url=>app.openTelegramLink?.(url)):undefined}/>:<>
    {detail?<div className="mini-detail-toolbar"><button className="mini-plain mini-back" onClick={()=>setDetail(null)}><span aria-hidden="true" className="mini-back-arrow">‹</span> {t("back")}</button>{detailSource&&<button className="mini-plain" disabled={detailBusy} onClick={()=>runDetail("read")}>{t("refresh")}</button>}</div>:<>
     <div className="mini-heading"><h1>{t(titleKey)}</h1>{data&&<button className="mini-plain" onClick={refresh}>{t("refresh")}</button>}</div>
     <p className="mini-hint">{t(browsing?"catalogHint":hints[page])}</p>

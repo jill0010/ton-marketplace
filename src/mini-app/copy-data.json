@@ -221,7 +221,14 @@
     "shareCopied": 211,
     "shareRecheck": 212,
     "shareManual": 213,
-    "shareHint": 214
+    "shareHint": 214,
+    "inviteHeading": 215,
+    "inviteCaptured": 216,
+    "inviteHint": 217,
+    "inviteShare": 218,
+    "inviteCopy": 219,
+    "inviteUnavailable": 220,
+    "inviteExpired": 221
   },
   "dictionary": {
     "en": [
@@ -439,7 +446,14 @@
       "Link copied.",
       "Recheck share link",
       "Copy the link manually.",
-      "Choose a chat and send the public link yourself. Sharing is not a transaction or reward."
+      "Choose a chat and send the public link yourself. Sharing is not a transaction or reward.",
+      "Invite & Earn",
+      "Recorded referrals",
+      "Recorded referrals are not earned rewards. Share only by choosing a chat yourself; rewards require eligible activity and review.",
+      "Share invitation",
+      "Copy invitation link",
+      "No shareable invitation is currently available. Check your verified identity, temporary Bot read access and active campaigns on the website.",
+      "Invitation eligibility expired. Refresh to check again."
     ],
     "zh": [
       "商城",
@@ -656,7 +670,14 @@
       "链接已复制。",
       "重新核验分享链接",
       "请手动复制链接。",
-      "由你选择聊天并主动发送公开链接；分享不代表成交或奖励。"
+      "由你选择聊天并主动发送公开链接；分享不代表成交或奖励。",
+      "邀请推广",
+      "已记录邀请",
+      "已记录邀请不等于已获得奖励。请自行选择聊天并发送；奖励须符合有效活动及审核条件。",
+      "分享邀请",
+      "复制邀请链接",
+      "当前没有可分享的邀请。请在官网核对已验证身份、临时 Bot 读取授权及有效活动。",
+      "邀请资格已过期，请刷新重新核验。"
     ],
     "zh-TW": [
       "商城",
@@ -873,7 +894,14 @@
       "連結已複製。",
       "重新核驗分享連結",
       "請手動複製連結。",
-      "由你選擇聊天並主動傳送公開連結；分享不代表成交或獎勵。"
+      "由你選擇聊天並主動傳送公開連結；分享不代表成交或獎勵。",
+      "邀請推廣",
+      "已記錄邀請",
+      "已記錄邀請不等於已獲得獎勵。請自行選擇聊天並傳送；獎勵須符合有效活動及審核條件。",
+      "分享邀請",
+      "複製邀請連結",
+      "目前沒有可分享的邀請。請在官網核對已驗證身分、臨時 Bot 讀取授權及有效活動。",
+      "邀請資格已過期，請重新整理再核驗。"
     ],
     "ru": [
       "Маркетплейс",
@@ -1090,7 +1118,14 @@
       "Ссылка скопирована.",
       "Проверить ссылку снова",
       "Скопируйте ссылку вручную.",
-      "Выберите чат и отправьте публичную ссылку. Это не сделка и не награда."
+      "Выберите чат и отправьте публичную ссылку. Это не сделка и не награда.",
+      "Приглашения и награды",
+      "Учтённые приглашения",
+      "Учтённые приглашения не означают начисление наград. Выберите чат самостоятельно; награды зависят от условий действующей кампании и проверки.",
+      "Поделиться приглашением",
+      "Копировать ссылку приглашения",
+      "Сейчас нет доступного приглашения. Проверьте подтверждение личности, временный доступ бота и активные кампании на сайте.",
+      "Срок проверки приглашения истёк. Обновите данные."
     ],
     "es": [
       "Mercado",
@@ -1307,7 +1342,14 @@
       "Enlace copiado.",
       "Verificar enlace de nuevo",
       "Copia el enlace manualmente.",
-      "Elige un chat y envía el enlace público. Compartir no es una transacción ni una recompensa."
+      "Elige un chat y envía el enlace público. Compartir no es una transacción ni una recompensa.",
+      "Invita y gana",
+      "Invitaciones registradas",
+      "Las invitaciones registradas no equivalen a recompensas. Elige tú el chat; las recompensas dependen de la campaña vigente y de su revisión.",
+      "Compartir invitación",
+      "Copiar enlace de invitación",
+      "No hay una invitación disponible para compartir. Comprueba en el sitio tu identidad verificada, el acceso temporal del bot y las campañas activas.",
+      "La verificación de la invitación ha caducado. Actualiza para comprobarla."
     ],
     "ja": [
       "マーケット",
@@ -1524,7 +1566,14 @@
       "リンクをコピーしました。",
       "共有リンクを再確認",
       "リンクを手動でコピーしてください。",
-      "チャットを選び、公開リンクを自分で送信します。取引や報酬ではありません。"
+      "チャットを選び、公開リンクを自分で送信します。取引や報酬ではありません。",
+      "招待と報酬",
+      "記録済みの招待",
+      "記録済みの招待は報酬の獲得を意味しません。自分でチャットを選択し、有効なキャンペーンの条件と審査に従ってください。",
+      "招待を共有",
+      "招待リンクをコピー",
+      "共有可能な招待は現在ありません。公式サイトで確認済みの本人情報、Bot の一時的な読み取り許可、有効なキャンペーンを確認してください。",
+      "招待資格の確認期限が切れました。更新して再確認してください。"
     ],
     "fr": [
       "Marché",
@@ -1741,7 +1790,14 @@
       "Lien copié.",
       "Revérifier le lien",
       "Copiez le lien manuellement.",
-      "Choisissez une conversation et envoyez le lien public. Ce n’est ni une transaction ni une récompense."
+      "Choisissez une conversation et envoyez le lien public. Ce n’est ni une transaction ni une récompense.",
+      "Inviter et gagner",
+      "Invitations enregistrées",
+      "Les invitations enregistrées ne constituent pas des récompenses. Choisissez vous-même la discussion ; les récompenses dépendent des conditions de la campagne active et de la validation.",
+      "Partager l’invitation",
+      "Copier le lien d’invitation",
+      "Aucune invitation partageable actuellement. Vérifiez votre identité, l’accès temporaire du bot et les campagnes actives sur le site.",
+      "La vérification de l’invitation a expiré. Actualisez pour la renouveler."
     ],
     "ar": [
       "السوق",
@@ -1958,7 +2014,14 @@
       "تم نسخ الرابط.",
       "إعادة التحقق من الرابط",
       "انسخ الرابط يدويًا.",
-      "اختر محادثة وأرسل الرابط بنفسك. المشاركة ليست معاملة أو مكافأة."
+      "اختر محادثة وأرسل الرابط بنفسك. المشاركة ليست معاملة أو مكافأة.",
+      "الدعوات والمكافآت",
+      "الدعوات المسجّلة",
+      "الدعوات المسجّلة لا تعني اكتساب مكافآت. اختر المحادثة بنفسك؛ تخضع المكافآت لشروط الحملة النشطة والمراجعة.",
+      "مشاركة الدعوة",
+      "نسخ رابط الدعوة",
+      "لا توجد دعوة متاحة للمشاركة حاليًا. تحقّق على الموقع من الهوية الموثّقة وإذن القراءة المؤقت للبوت والحملات النشطة.",
+      "انتهت صلاحية التحقق من الدعوة. حدّث الصفحة لإعادة التحقق."
     ]
   }
 }

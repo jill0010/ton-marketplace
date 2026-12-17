@@ -4,6 +4,7 @@ import LinkedAssets from "./linked-assets"
 import Subscriptions from "./subscriptions"
 import SupportPanel from "./support"
 import {LanguageSettings} from "./experience"
+import InvitePanel from "./invite"
 import AdsView from "./ads-view"
 import {walletRequest,walletIsVerified,shortWallet,type WalletStatus} from "./wallet-api"
 const WalletView=lazy(()=>import("./wallet-view"))
@@ -15,13 +16,13 @@ const nano=(x:string)=>{const d=x.padStart(10,"0");return d.slice(0,-9)+"."+d.sl
 const displayNano=(x:string)=>nano(x).replace(/\.$/,"")
 const numeric=(x:unknown):x is string=>typeof x==="string"&&/^[0-9]{1,40}$/.test(x)
 type Site="telegram"|"ads"|"earnings"|"wallet"|"assets"|"store"
-type Props={selection:AccountSelection;page:Page;lang:Locale;endpoint:string;apiKey:string;initData:string;expiresAt:number;allowed:Page[];onBack:()=>void;onWallet:()=>void;onSite:(site:Site)=>void;onInvalid:()=>void;onTransportChange:(address:string|null)=>void;onLanguage:(v:Locale)=>void}
+type Props={selection:AccountSelection;page:Page;lang:Locale;endpoint:string;apiKey:string;initData:string;expiresAt:number;allowed:Page[];onBack:()=>void;onWallet:()=>void;onSite:(site:Site)=>void;onInvalid:()=>void;onTransportChange:(address:string|null)=>void;onLanguage:(v:Locale)=>void;openTelegramLink?:(url:string)=>void}
 class WalletBoundary extends Component<{fallback:ReactNode;children:ReactNode},{failed:boolean}>{
  state={failed:false}
  static getDerivedStateFromError(){return {failed:true}}
  render(){return this.state.failed?this.props.fallback:this.props.children}
 }
-export default function AccountPanel({selection,page,lang,endpoint,apiKey,initData,expiresAt,allowed,onBack,onWallet,onSite,onInvalid,onTransportChange,onLanguage}:Props){
+export default function AccountPanel({selection,page,lang,endpoint,apiKey,initData,expiresAt,allowed,onBack,onWallet,onSite,onInvalid,onTransportChange,onLanguage,openTelegramLink}:Props){
  const t=(k:Parameters<typeof tr>[1])=>tr(lang,k)
  const [data,setData]=useState<Payload|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0)
  const {view,item}=selection,requestView=view==="manage"?"summary":view,remote=view==="summary"||view==="earnings"||view==="asset"||view==="manage"
@@ -66,6 +67,7 @@ export default function AccountPanel({selection,page,lang,endpoint,apiKey,initDa
   {view==="asset"&&data&&!own&&<p className="mini-state">{t("detailMissing")}</p>}
   {view==="asset"&&own&&<article className="mini-detail mini-account-card"><div className="mini-detail-title"><span>{label(lang,own.category)}</span><h1 dir="auto">{own.name}</h1><span className="mini-status">{label(lang,own.status)}</span></div><dl><div><dt>{t("amount")}</dt><dd dir="ltr">{own.amount?own.amount+" GRAM":t("priceNotSet")}</dd></div>{own.updated&&!Number.isNaN(Date.parse(own.updated))&&<div><dt>{t("updated")}</dt><dd>{new Intl.DateTimeFormat(lang,{dateStyle:"medium",timeStyle:"short"}).format(new Date(own.updated))}</dd></div>}</dl><div className="mini-detail-actions"><p className="mini-hint">{t("websiteManageHint")}</p>{walletStatus&&!walletIsVerified(walletStatus)&&<button className="mini-plain" onClick={onWallet}>{t("verifyWalletIdentity")}</button>}<button className="mini-primary" onClick={()=>onSite(page==="store"?"store":"assets")}>{t(page==="store"?"manageStore":"manageAssets")}</button></div></article>}
   {view==="earnings"&&<article className="mini-detail mini-account-card">{rewards?<><dl><div><dt>{t("availableRewards")}</dt><dd dir="ltr">{displayNano(rewards.available)} TON</dd></div><div><dt>{t("lockedRewards")}</dt><dd dir="ltr">{displayNano(rewards.locked)} TON</dd></div><div><dt>{t("lifetimeAdsRewards")}</dt><dd>{displayNano(rewards.ads)} TON</dd></div></dl><p className="mini-hint">{t("snapshotHint")}</p></>:<p className="mini-hint">{data&&!obj?.authorized?t("earningsConsentHint"):t("snapshotHint")}</p>}<button className="mini-primary mini-wallet-link" onClick={()=>onSite("earnings")}>{t("websiteEarnings")}</button></article>}
+  {view==="earnings"&&<InvitePanel ctx={ctx} lang={lang} openTelegramLink={openTelegramLink}/>}
   {view==="subscriptions"&&<Subscriptions ctx={ctx} lang={lang} onInvalid={onInvalid}/>}
   {view==="support"&&<SupportPanel ctx={ctx} lang={lang} onInvalid={onInvalid}/>}
   {view==="language"&&<LanguageSettings ctx={ctx} lang={lang} onLanguage={onLanguage} onInvalid={onInvalid}/>}

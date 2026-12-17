@@ -494,3 +494,34 @@ test("Mini App sharing checks an exact marketplace product only and returns no U
  const r=await handleMiniApp(req({...body(),page:"marketplace",experience}),approved,async()=>Response.json({ready:true,shareable:"true"}),()=>now);
  assert.equal(r.status,503);
 });
+
+test("Mini App invitation reads only signed sender, redacts foreign metadata, and bounds the lease",async()=>{
+ const code="a".repeat(32),invite={code,captured:"1",validUntil:now+30};
+ const request={...body(),invite:"read"};
+ const r=await handleMiniApp(req(request),approved,async(url,o)=>{
+  assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_invite"));
+  assert.deepEqual(JSON.parse(o.body),{p_id:String(uid),p_page:"assets",p_expires:now+900});
+  return Response.json({ready:true,invite:{...invite,wallet:"SECRET",telegram_id:"SECRET",url:"https://evil.example"},private:"SECRET"});
+ },()=>now);
+ assert.equal(r.status,200);assert.deepEqual(await r.json(),{invite,expiresAt:now+900});
+ assert.equal((await handleMiniApp(req({...request,initData:"forged"}),approved,noNetwork,()=>now)).status,401);
+ for(const x of [{...request,invite:{action:"read",owner:"123"}},{...request,invite:"create"},{...request,invite:"capture"},{...request,offset:20},{...request,code},{...request,experience:{action:"language_read",value:null}}]){
+  assert.equal((await handleMiniApp(req(x),approved,noNetwork,()=>now)).status,400);
+ }
+ for(const [data,status] of [[{disabled:true},503],[{denied:true},403],[{rejected:true},401],[{limited:true},429],[{ready:true,invite:null},200],[{ready:true},503],[{ready:true,invite:{...invite,code:"https://evil.example"}},503],[{ready:true,invite:{...invite,captured:"-1"}},503],[{ready:true,invite:{...invite,validUntil:now+31}},503],[{ready:true,invite:{...invite,validUntil:now}},503]]){
+  const res=await handleMiniApp(req(request),approved,async()=>Response.json(data),()=>now);
+  assert.equal(res.status,status);
+  if(status===200)assert.deepEqual(await res.json(),{invite:null,expiresAt:now+900});
+ }
+ let clock=now;
+ assert.equal((await handleMiniApp(req(request),approved,async()=>{clock=now+900;return Response.json({ready:true,invite})},()=>clock)).status,401);
+});
+test("Mini App invitation text and links remain bounded to customer Bot and no payment action",()=>{
+ const source=readFileSync(new URL("../../../src/mini-app/invite.tsx",import.meta.url),"utf8");
+ assert.match(source,/https:\/\/t\.me\/FgmtBot\?start=ref_/);
+ assert.match(source,/https:\/\/t\.me\/share\/url\?url=/);
+ assert.match(source,/visibilitychange/);
+ assert.match(source,/validUntil\*1000/);
+ assert.doesNotMatch(source,/startapp|sendMessage|sendTransaction|localStorage|sessionStorage|growth_capture|withdraw/);
+ for(const locale of Object.keys(dictionary))for(const key of ["inviteHeading","inviteCaptured","inviteHint","inviteShare","inviteCopy","inviteUnavailable","inviteExpired"])assert.ok(dictionary[locale][keys[key]]);
+});
