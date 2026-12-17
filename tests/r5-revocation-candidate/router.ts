@@ -14,12 +14,20 @@ export async function routeCandidate(method:string,origin:string,authorization:s
  if(p.approvedOrigin!=="https://"+r5StagingProofDomain||origin!==p.approvedOrigin)return response(403,"R5_ORIGIN_DENIED");
  if(!body||typeof body!=="object"||Array.isArray(body))return response(400,"R5_INVALID_REQUEST");
  const b=body as Record<string,unknown>;
- if(!["issue-offchain-test-wallet-proof","verify-offchain-test-wallet-proof",revokeAction,"close-r5-wallet-session"].includes(String(b.action)))return response(400,"R5_INVALID_REQUEST");
+ if(!["issue-offchain-test-wallet-proof","verify-offchain-test-wallet-proof",revokeAction,"close-r5-wallet-session","read-r5-wallet-session-state"].includes(String(b.action)))return response(400,"R5_INVALID_REQUEST");
  const resolveBinding=()=>resolveVerifiedBinding(authorization,p.auth);
  if(b.action===revokeAction)return revokeProof(b,{...p,origin,resolveBinding});
  try{
   const binding=await resolveBinding();
   if(!binding)return response(403,"R5_IDENTITY_REQUIRED");
+  if(b.action==="read-r5-wallet-session-state"){
+   if(!p.closeEnabled)return response(503,"R5_CLOSE_NOT_RELEASED");
+   if(Object.keys(b).length!==1)return response(400,"R5_INVALID_REQUEST");
+   if(!await p.rate(binding))return response(429,"R5_RETRY_LATER");
+   const r=await p.rpc("r5_wallet_session_state",binding);
+   if(r.error||!["ready","pending","closed"].includes(String(r.data)))return response(409,"R5_STATE_UNCONFIRMED");
+   return {status:200,body:{success:true,state:r.data,...flags}};
+  }
   if(b.action==="close-r5-wallet-session"){
    if(!p.closeEnabled)return response(503,"R5_CLOSE_NOT_RELEASED");
    if(Object.keys(b).length!==1)return response(400,"R5_INVALID_REQUEST");

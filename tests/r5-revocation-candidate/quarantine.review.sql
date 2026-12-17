@@ -13,4 +13,12 @@ revoke execute on function public.r5_revoke_test_wallet_attempt(uuid,uuid,text,t
 revoke execute on function public.r5_close_wallet_session(uuid,uuid,text,timestamptz) from service_role;
 revoke execute on function public.r5_test_wallet_attempt_valid(uuid,uuid,text,timestamptz,text) from service_role;
 revoke insert,update on v4_channel_admin_private.r5_session_guard from service_role;
+revoke execute on function public.r5_wallet_session_state(uuid,uuid,text,timestamptz) from service_role;
+-- Source-shaped wrapper is optional in earlier fixture stages.
+do $r5stop$
+begin
+ if to_regprocedure('public.r5_oauth_start(uuid,uuid,text,text,text)') is not null then
+  revoke execute on function public.r5_oauth_start(uuid,uuid,text,text,text),public.r5_oauth_finish_profile(uuid,uuid,text,text,text,text,text,text),public.r5_oauth_logout(uuid,uuid,text,timestamptz),public.r5_lookup_live_identity(uuid,uuid) from service_role;
+ end if;
+end $r5stop$;
 commit;
