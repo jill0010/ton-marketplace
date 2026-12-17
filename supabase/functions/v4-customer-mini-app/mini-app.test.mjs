@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {createHmac,generateKeyPairSync,sign} from "node:crypto";
+import {createHash,createHmac,generateKeyPairSync,sign} from "node:crypto";
 import {verifyMiniApp,customerBotId,miniAppPages,miniAppOrigin} from "./verify.mjs";
 import {handleMiniApp} from "./handler.mjs";
 import copyData from "../../../src/mini-app/copy-data.json" with {type:"json"};
@@ -293,12 +293,14 @@ test("Mini App CSP permits the pinned official wallet registry, wallet icons and
  assert.deepEqual(directives["form-action"],["'none'"]);
  assert.deepEqual(directives["font-src"],["'self'"]);
  assert.equal(directives["frame-src"],undefined);
- assert.match(walletSource,/walletsListSource:"https:\/\/freegment\.com\/mini-app-wallets-v2\.json"/);
+ assert.match(walletSource,/walletsListSource:"https:\/\/freegment\.com\/mini-app-wallets-v2\.json\?icons=local1"/);
  const connection=new Set(["https://qmvvlkierfiogituccbo.supabase.co","https://freegment.com/mini-app-wallets-v2.json","https://config.ton.org/wallets-v2.json"]);
  const pictures=new Set(["'self'","data:","https://config.ton.org"]);
+ const provenance=JSON.parse(readFileSync(new URL("../../../docs/operations/V4_MINI_APP_WALLET_ICON_SOURCES.json",import.meta.url),"utf8"));
  for(const wallet of registry){
-  const icon=new URL(wallet.image);assert.equal(icon.protocol,"https:");assert.equal(icon.username+icon.password,"");
-  pictures.add(icon.origin);
+  const icon=new URL(wallet.image);assert.equal(icon.origin,"https://freegment.com");assert.equal(icon.username+icon.password,"");
+  // The previous reviewed image origins remain allowed only for SDK bundled-registry fallback.
+  pictures.add(new URL(provenance.icons[wallet.app_name].original_image).origin);
   for(const bridge of wallet.bridge??[]){
    if(bridge.type!=="sse")continue;
    const location=new URL(bridge.url);assert.equal(location.protocol,"https:");assert.equal(location.username+location.password+location.search+location.hash,"");
@@ -312,12 +314,43 @@ test("Mini App CSP permits the pinned official wallet registry, wallet icons and
  assert.ok(!directives["connect-src"].includes("https:"));
  assert.ok(!directives["img-src"].includes("https:"));
 });
-test("wallet page reports asynchronous transport or policy failures and retains native return strategy",()=>{
+test("wallet page preserves native confirmation, explains the external link and avoids cancellation or picker false alarms",()=>{
  const source=readFileSync(new URL("../../../src/mini-app/wallet-view.tsx",import.meta.url),"utf8");
  assert.match(source,/ui\.onStatusChange\(/);
- assert.match(source,/securitypolicyviolation/);
+ assert.match(source,/ui\.onModalStateChange\(/);
+ assert.match(source,/closeReason==="action-cancelled"/);
+ assert.match(source,/failed&&!active&&!modalOpen/);
+ assert.match(source,/walletLinkHint/);
+ assert.match(source,/walletRetryHint/);
+ assert.doesNotMatch(source,/securitypolicyviolation|window\.open|openLink\(/);
  assert.match(source,/returnStrategy:"back"/);
  assert.match(source,/walletUnverified/);
  assert.match(source,/analytics:\{mode:"off"\}/);
  assert.match(source,/restoreConnection=\{false\}/);
+});
+
+test("all 37 wallet tiles use local verified raster assets and only image metadata changed",()=>{
+ const registry=JSON.parse(readFileSync(new URL("../../../public/mini-app-wallets-v2.json",import.meta.url),"utf8"));
+ const provenance=JSON.parse(readFileSync(new URL("../../../docs/operations/V4_MINI_APP_WALLET_ICON_SOURCES.json",import.meta.url),"utf8"));
+ assert.equal(registry.length,37);
+ assert.equal(Object.keys(provenance.icons).length,registry.length);
+ assert.equal(provenance.upstream_blob,"c2c9cedbaf12f61aaf3b50347fb7710642009fad");
+ const transport=registry.map(({image,...rest})=>rest);
+ assert.equal(createHash("sha256").update(JSON.stringify(transport)).digest("hex"),provenance.non_image_sha256);
+ const names=new Set();
+ for(const w of registry){
+  assert.match(w.app_name,/^[A-Za-z0-9.-]+$/);
+  assert.ok(!names.has(w.app_name));names.add(w.app_name);
+  const item=provenance.icons[w.app_name];
+  assert.equal(item.path,"mini-app-wallet-icons/"+w.app_name+".webp");
+  assert.equal(w.image,"https://freegment.com/"+item.path);
+  assert.equal(new URL(item.original_image).protocol,"https:");
+  if(w.app_name==="miraiapp-tg"){assert.equal(item.kind,"neutral-fallback");assert.equal(item.source,null)}
+  else{assert.equal(item.kind,"official");assert.equal(new URL(item.source).protocol,"https:")}
+  const bytes=readFileSync(new URL("../../../public/"+item.path,import.meta.url));
+  assert.equal(bytes.subarray(0,4).toString(),"RIFF");
+  assert.equal(bytes.subarray(8,12).toString(),"WEBP");
+  assert.ok(bytes.length>100&&bytes.length<100000);
+  assert.equal(createHash("sha256").update(bytes).digest("hex"),item.sha256);
+ }
 });

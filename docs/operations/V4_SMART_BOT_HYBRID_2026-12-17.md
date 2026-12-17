@@ -146,3 +146,9 @@
 - 代码定位：mini-app.html 原 CSP connect-src 仅允许 Supabase，img-src 仅 self/data，既拦截官方钱包目录和 TON Connect HTTP SSE /events、/message，又拦截图标。以官方 ton-connect/wallets-list 的 wallets-v2.json blob c2c9cedbaf12f61aaf3b50347fb7710642009fad 为可审核快照固定在本域，保持官方钱包名称、连接链接及 bridge 原样；CSP 仅加本域目录、官方目录 URL、快照中 HTTPS bridge 两个协议端点及图片来源，保留默认拒绝、原脚本/字体/表单/对象规则，不允许任意 HTTPS、iframe 或外部脚本。以后钱包目录更新应与 CSP 同批更新；若钱包服务商改变桥或图标域名，需要重新审核。
 - 保留独立内存 TON Connect SDK，不恢复官网授权、不请求证明/签名/支付；明确 SDK 原生 back 返回策略，异步 bridge 状态错误和连接 CSP 违规只显示八语言通用提示，不记录私密会话/地址/URL。当前未登记独立 Telegram Mini App 短名，不假定 startapp 链接已配置；不变更 BotFather/VPS/Supabase/资金开关。待整批 CI 后重测桌面扫码、手机原生钱包和图标，再决定第二批钱包身份验证候选。
 - 本地使用当前 GitHub 精确源文件执行 Mini App Node 回归 24/24 成功（含原 22 个回归及 2 个新增传输/CSP 回归）。完整前端构建与共享 CI 待集中验收，Telegram 实机未复测。
+
+### 钱包连接实机复测及图标/外部链接体验收尾（2026-12-17）
+- 29b328e 的 Frontend Build 50002701722、Contracts 50002701732、NFT auction isolated candidate 50002701547 全部 completed/success；正式域名的 37 钱包目录和 CSP 分别与归档原文件 blob c2c9cedbaf12f61aaf3b50347fb7710642009fad、SHA256 e7c05b0c9481e7ed158fc123c13fe779afe8938502ebcf2365cce6bad1450e43 匹配。用户截图已确认 TON 主网钱包本地成功连接（未核验），不凭截图宣称移动端全流程或断开重连均通过。
+- 实机仍有 Keeper、Walt、Tonhub、Tomo、Mirai、Tonkeeper Pro 等远程图标空白。直接下载并检查了原目录图标，部分源返回重定向、404 或其他 HTTP 错误；本轮将 36 个可核验官方图标/官方站点 favicon 重新栅格化为本地 WebP（不加载远程 SVG），Mirai 官方图标不可达，使用中性 M 字母占位，不伪造商标。逐项来源和 SHA256 归档到 V4_MINI_APP_WALLET_ICON_SOURCES.json；37 个钱包的名称、协议链接、平台、功能和通信桥均与原目录保持一致，仅替换图片链接，目录查询版本更新以避开旧缓存。保留既有图片白名单用于 SDK 内置目录异常回退，不扩展任何脚本或网络权限。
+- iOS Telegram 显示的长连接 URL 是原生外部跳转确认，TON Connect 协议参数不是乱码；不隐藏、缩短、代理或绕过 Telegram 系统保护，不改变官方钱包跳转地址。钱包选择前增加八语言核对域名/取消/二维码提示；SDK chooser 自己负责重试，正常取消、等待回传、无关 CSP 事件不再误显示连接不可用。未核验连接仍不请求证明、支付、交易签名或后台授权。等待集中 CI 和手机复测后再进入第二批，未更改生产数据库、资金或 P3.7 后续开发。
+- 本地使用当前 GitHub 源文件及 37 个最终 WebP 资源执行 Mini App Node 回归 25/25 成功，覆盖源目录非图标字段不变、37 个路径/格式/哈希、八语文案、原安全边界及取消流程。完整 CI 和生产实机待验收。

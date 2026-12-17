@@ -138,7 +138,9 @@
     "walletUnavailable": 128,
     "openWebsite": 129,
     "snapshotHint": 130,
-    "walletConnectNote": 131
+    "walletConnectNote": 131,
+    "walletLinkHint": 132,
+    "walletRetryHint": 133
   },
   "dictionary": {
     "en": [
@@ -273,7 +275,9 @@
       "Wallet connection unavailable",
       "Open website",
       "Snapshot only. Refresh to recheck access and amounts.",
-      "Connection only; verify on the website"
+      "Connection only; verify on the website",
+      "Telegram may show a long wallet connection link. Check that the domain belongs to the wallet you selected. If unsure, cancel or use the QR code.",
+      "Connection not completed. You can try again."
     ],
     "zh": [
       "商城",
@@ -407,7 +411,9 @@
       "钱包连接暂不可用",
       "打开官网",
       "仅为本次快照，刷新重新核验权限及金额。",
-      "仅连接，官网另行核验"
+      "仅连接，官网另行核验",
+      "Telegram 可能显示较长的钱包连接链接。请核对域名是否属于所选钱包；如不确定，请取消或使用二维码连接。",
+      "连接尚未完成，可以重新尝试。"
     ],
     "zh-TW": [
       "商城",
@@ -541,7 +547,9 @@
       "錢包連接暫不可用",
       "開啟官網",
       "僅為本次快照，重新整理以核驗權限及金額。",
-      "僅連接，官網另行核驗"
+      "僅連接，官網另行核驗",
+      "Telegram 可能顯示較長的錢包連接連結。請核對網域是否屬於所選錢包；如不確定，請取消或使用 QR Code 連接。",
+      "連接尚未完成，可以重新嘗試。"
     ],
     "ru": [
       "Маркетплейс",
@@ -675,7 +683,9 @@
       "Подключение недоступно",
       "Открыть сайт",
       "Снимок данных. Обновите для повторной проверки доступа и сумм.",
-      "Только подключение; проверка на сайте"
+      "Только подключение; проверка на сайте",
+      "Telegram может показать длинную ссылку для подключения кошелька. Проверьте, что домен принадлежит выбранному кошельку. Если сомневаетесь, отмените действие или используйте QR-код.",
+      "Подключение не завершено. Можно попробовать снова."
     ],
     "es": [
       "Mercado",
@@ -809,7 +819,9 @@
       "Conexión no disponible",
       "Abrir sitio web",
       "Solo una instantánea. Actualiza para comprobar acceso e importes.",
-      "Solo conexión; verificación en la web"
+      "Solo conexión; verificación en la web",
+      "Telegram puede mostrar un enlace largo de conexión. Comprueba que el dominio pertenece a la cartera elegida. Si tienes dudas, cancela o usa el código QR.",
+      "La conexión no se ha completado. Puedes volver a intentarlo."
     ],
     "ja": [
       "マーケット",
@@ -943,7 +955,9 @@
       "ウォレット接続を利用できません",
       "公式サイトを開く",
       "取得時の情報です。更新して権限と金額を再確認してください。",
-      "接続のみ。認証は公式サイトで"
+      "接続のみ。認証は公式サイトで",
+      "Telegram に長いウォレット接続リンクが表示される場合があります。ドメインが選択したウォレットのものか確認してください。不明な場合はキャンセルするか、QR コードを使用してください。",
+      "接続が完了していません。再試行できます。"
     ],
     "fr": [
       "Marché",
@@ -1077,7 +1091,9 @@
       "Connexion indisponible",
       "Ouvrir le site",
       "Instantané uniquement. Actualisez pour revérifier l’accès et les montants.",
-      "Connexion seule ; vérification sur le site"
+      "Connexion seule ; vérification sur le site",
+      "Telegram peut afficher un long lien de connexion. Vérifiez que le domaine appartient au portefeuille choisi. En cas de doute, annulez ou utilisez le code QR.",
+      "La connexion n'est pas terminée. Vous pouvez réessayer."
     ],
     "ar": [
       "السوق",
@@ -1211,7 +1227,9 @@
       "اتصال المحفظة غير متاح",
       "فتح الموقع",
       "لقطة بيانات فقط. حدّث لإعادة التحقق من الصلاحية والمبالغ.",
-      "اتصال فقط؛ التحقق على الموقع"
+      "اتصال فقط؛ التحقق على الموقع",
+      "قد يعرض Telegram رابط اتصال طويلًا للمحفظة. تأكد من أن النطاق تابع للمحفظة التي اخترتها. عند الشك، ألغِ العملية أو استخدم رمز QR.",
+      "لم يكتمل الاتصال. يمكنك المحاولة مرة أخرى."
     ]
   }
 }
