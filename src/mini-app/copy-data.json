@@ -172,7 +172,16 @@
     "currentAccount": 162,
     "allAccounts": 163,
     "manageWallet": 164,
-    "walletDisconnectFailed": 165
+    "walletDisconnectFailed": 165,
+    "mySubscriptions": 166,
+    "reminderEnabled": 167,
+    "reminderDisabled": 168,
+    "removeSubscription": 169,
+    "confirmRemoveSubscription": 170,
+    "keepSubscription": 171,
+    "subscriptionsHint": 172,
+    "subscriptionSaved": 173,
+    "subscriptionFailed": 174
   },
   "dictionary": {
     "en": [
@@ -341,7 +350,16 @@
       "Current account",
       "All accounts",
       "Manage wallet",
-      "Disconnect could not be confirmed. Check wallet status and try again."
+      "Disconnect could not be confirmed. Check wallet status and try again.",
+      "My subscriptions",
+      "Reminders on",
+      "Reminders off",
+      "Unsubscribe",
+      "Remove this subscription?",
+      "Keep subscription",
+      "Manage your own Bot subscriptions. Settings are shared with @FgmtBot; actual delivery depends on the notification service.",
+      "Subscription updated.",
+      "Unable to confirm the change. Refresh to check."
     ],
     "zh": [
       "商城",
@@ -509,7 +527,16 @@
       "当前账号",
       "全部账号",
       "管理钱包",
-      "未能确认钱包已断开，请检查状态并重试。"
+      "未能确认钱包已断开，请检查状态并重试。",
+      "我的订阅",
+      "提醒已开启",
+      "提醒已关闭",
+      "取消订阅",
+      "确认取消此资产订阅？",
+      "保留订阅",
+      "管理当前 Telegram 账号的订阅，与 @FgmtBot 同步；实际发送以通知服务开放为准。",
+      "订阅设置已更新。",
+      "未能确认变更，请刷新核对。"
     ],
     "zh-TW": [
       "商城",
@@ -677,7 +704,16 @@
       "目前帳號",
       "全部帳號",
       "管理錢包",
-      "無法確認錢包已斷開，請檢查狀態並重試。"
+      "無法確認錢包已斷開，請檢查狀態並重試。",
+      "我的訂閱",
+      "提醒已開啟",
+      "提醒已關閉",
+      "取消訂閱",
+      "確認取消此資產訂閱？",
+      "保留訂閱",
+      "管理目前 Telegram 帳號的訂閱，與 @FgmtBot 同步；實際發送以通知服務開放為準。",
+      "訂閱設定已更新。",
+      "未能確認變更，請重新整理核對。"
     ],
     "ru": [
       "Маркетплейс",
@@ -845,7 +881,16 @@
       "Текущий аккаунт",
       "Все аккаунты",
       "Управление кошельком",
-      "Не удалось подтвердить отключение. Проверьте статус кошелька и повторите попытку."
+      "Не удалось подтвердить отключение. Проверьте статус кошелька и повторите попытку.",
+      "Мои подписки",
+      "Уведомления включены",
+      "Уведомления выключены",
+      "Отписаться",
+      "Удалить эту подписку?",
+      "Оставить подписку",
+      "Управляйте подписками своего аккаунта Telegram. Настройки общие с @FgmtBot; доставка зависит от службы уведомлений.",
+      "Подписка обновлена.",
+      "Не удалось подтвердить изменение. Обновите список."
     ],
     "es": [
       "Mercado",
@@ -1013,7 +1058,16 @@
       "Cuenta actual",
       "Todas las cuentas",
       "Gestionar cartera",
-      "No se pudo confirmar la desconexión. Comprueba el estado e inténtalo de nuevo."
+      "No se pudo confirmar la desconexión. Comprueba el estado e inténtalo de nuevo.",
+      "Mis suscripciones",
+      "Avisos activados",
+      "Avisos desactivados",
+      "Cancelar suscripción",
+      "¿Eliminar esta suscripción?",
+      "Conservar suscripción",
+      "Gestiona las suscripciones de tu cuenta de Telegram. Se sincronizan con @FgmtBot; el envío depende del servicio de avisos.",
+      "Suscripción actualizada.",
+      "No se pudo confirmar el cambio. Actualiza para comprobarlo."
     ],
     "ja": [
       "マーケット",
@@ -1181,7 +1235,16 @@
       "現在のアカウント",
       "すべてのアカウント",
       "ウォレット管理",
-      "切断を確認できませんでした。ウォレットの状態を確認して再試行してください。"
+      "切断を確認できませんでした。ウォレットの状態を確認して再試行してください。",
+      "マイ購読",
+      "通知オン",
+      "通知オフ",
+      "購読を解除",
+      "この購読を解除しますか？",
+      "購読を維持",
+      "現在の Telegram アカウントの購読を管理します。設定は @FgmtBot と共有され、配信は通知サービスに依存します。",
+      "購読設定を更新しました。",
+      "変更を確認できませんでした。更新して確認してください。"
     ],
     "fr": [
       "Marché",
@@ -1349,7 +1412,16 @@
       "Compte actuel",
       "Tous les comptes",
       "Gérer le portefeuille",
-      "La déconnexion n’a pas pu être confirmée. Vérifiez l’état du portefeuille et réessayez."
+      "La déconnexion n’a pas pu être confirmée. Vérifiez l’état du portefeuille et réessayez.",
+      "Mes abonnements",
+      "Alertes activées",
+      "Alertes désactivées",
+      "Se désabonner",
+      "Supprimer cet abonnement ?",
+      "Conserver l’abonnement",
+      "Gérez les abonnements de votre compte Telegram. Les réglages sont partagés avec @FgmtBot ; l’envoi dépend du service de notification.",
+      "Abonnement mis à jour.",
+      "Modification non confirmée. Actualisez pour vérifier."
     ],
     "ar": [
       "السوق",
@@ -1517,7 +1589,16 @@
       "الحساب الحالي",
       "كل الحسابات",
       "إدارة المحفظة",
-      "تعذر تأكيد فصل المحفظة. تحقق من الحالة وحاول مجددًا."
+      "تعذر تأكيد فصل المحفظة. تحقق من الحالة وحاول مجددًا.",
+      "اشتراكاتي",
+      "التنبيهات مفعّلة",
+      "التنبيهات متوقفة",
+      "إلغاء الاشتراك",
+      "هل تريد إلغاء هذا الاشتراك؟",
+      "الاحتفاظ بالاشتراك",
+      "أدر اشتراكات حساب Telegram الحالي. تتم مزامنة الإعدادات مع @FgmtBot؛ ويعتمد الإرسال على خدمة التنبيهات.",
+      "تم تحديث الاشتراك.",
+      "تعذر تأكيد التغيير. حدّث القائمة للتحقق."
     ]
   }
 }

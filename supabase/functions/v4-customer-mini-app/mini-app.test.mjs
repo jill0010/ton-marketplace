@@ -411,3 +411,25 @@ test("linked asset RPC uses signed subject/session only and projects bounded own
   if(expected===200)assert.equal((await res.json()).assets,undefined);
  }
 });
+
+test("Mini App subscription management uses the signed sender only, rejects foreign IDs and projects no private fields",async()=>{
+ const watch="a0000000-0000-0000-0000-000000000001",items=[{watch,name:"@example",enabled:true,telegram_id:"other",wallet:"secret"}];
+ for(const action of ["status","read","enable","disable","remove"]){
+  const read=["status","read"].includes(action),item=read?null:watch;
+  const r=await handleMiniApp(req({...body(),subscriptions:{action,item}}),approved,async(url,options)=>{
+   assert.ok(url.endsWith("/rpc/v4_ops_customer_mini_app_subscriptions"));
+   assert.deepEqual(JSON.parse(options.body),{p_id:String(uid),p_page:"assets",p_action:action,p_item:item,p_expires:now+900});
+   return Response.json({ready:true,items:action==="status"?[]:items,changed:read?null:true});
+  },()=>now);
+  assert.equal(r.status,200);assert.deepEqual(await r.json(),{subscription:{action,item},items:action==="status"?[]:[{watch,name:"@example",enabled:true}],changed:read?null:true,expiresAt:now+900});
+ }
+ for(const subscriptions of [{action:"remove",item:null},{action:"read",item:watch},{action:"enable",item:watch,owner:"123"},{action:"pay",item:watch},{action:"read",item:null,telegram_id:"123"}]){
+  assert.equal((await handleMiniApp(req({...body(),subscriptions}),approved,noNetwork,()=>now)).status,400);
+ }
+ assert.equal((await handleMiniApp(req({...body(),initData:"forged",subscriptions:{action:"read",item:null}}),approved,noNetwork,()=>now)).status,401);
+ for(const [value,status] of [[{disabled:true},503],[{denied:true},403],[{limited:true},429],[{rejected:true},401],[{ready:true,items:[items[0],items[0]],changed:null},503]]){
+  assert.equal((await handleMiniApp(req({...body(),subscriptions:{action:"read",item:null}}),approved,async()=>Response.json(value),()=>now)).status,status);
+ }
+ let clock=now;
+ assert.equal((await handleMiniApp(req({...body(),subscriptions:{action:"read",item:null}}),approved,async()=>{clock=now+900;return Response.json({ready:true,items,changed:null})},()=>clock)).status,401);
+});
