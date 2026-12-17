@@ -254,3 +254,12 @@
 - 新 service_role-only RPC 使用签名 Telegram ID、根模式及独立默认关闭 support_enabled；仅允许状态能力探针、本人读取、显式确认提交；禁用、拒绝、过期、共享额度及既有客服创建限额均沿用安全边界。无自由文本、钱包授权、资金或通知投递权限。已有未结案工单会复用，不自动重试提交；失败时先刷新查询。
 - 候选验收要求：Frontend Build、Contracts（新增 SQL 回滚与 Edge 签名/投影测试）、其它被触发工作流全部成功，方可部署增量 SQL 与原 Edge handler，再在原根试点确认运行资源和脱敏后台状态。非根不能读取根工单；未发布前不得开启 support_enabled。
 - 实机清单：①根客服入口和本人最新工单；②选择类别/问题、确认前不创建；③确认提交、Bot 读取相同工单且重复提交复用未结案；④后台同一任务处理/合法回复；⑤Mini App 与 Bot 刷新同步结案和回复；⑥其他账号隔离、无资金签名或交易动作。P3.7/R4/R5 保留，真实付款、成交、交付、自动退款继续关闭。
+
+### 第五批 CI、Supabase 生产增量及根试点后端核验（2026-12-18；实机待本人）
+- f5352a2ca347874e433d535e1a47f5da8aadd93f：Frontend Build 50107459451（154495193070）、Contracts 50107459362（154495193295、154495193612、154495193984、154499116949）、NFT auction isolated candidate 50107459647（154495194662、154495317235、154495317262）全部 completed/success，3/3 workflows、8/8 jobs，无失败或重跑；部署前后确认统一分支未新增或回退其它候选。
+- 生产 qmvvlkierfiogituccbo 初始 root 模式、五页名单、wallet_identity_enabled=true、asset_management_enabled=true、subscriptions_enabled=true；有效根绑定1，根已有工单0、未结案0；全局已有工单1及客服任务1（非本人记录内容未读取）。既有 Bot support v2 RPC 存在，客服/任务/试点/共享额度四私有表 RLS 均保持开启。生产迁移 20261217170409 / v4_admin_center_customer_mini_app_support 使用本次 GitHub SQL 原文成功；support_enabled 初始 false，默认关闭服务角色探针通过；anon/authenticated 无新 RPC 权限、service_role 有执行权限。相关安全 Advisor 仅既有四张私有表 RLS 无 policy INFO，设计上拒绝直接客户端访问。
+- Edge v4-customer-mini-app v10→v11 ACTIVE，继续 verify_jwt=false（原独立 Telegram initData 验签）、import map 不变；部署后下载七个文件（index.ts、ton-proof.ts、handler.mjs、assets.mjs、wallet.mjs、verify.mjs、deno.json）逐一与候选原文完全一致，仅 handler.mjs 较 v10 改变。未改动其它 Edge、Bot/VPS、Secrets 或通知投递。
+- 实际访问 https://freegment.com/mini-app 正常显示非 Telegram 启动提示 Open @FgmtBot in Telegram to use Freegment，DOM 主脚本 /assets/miniApp-CUxPFNsO.js（与第四批不同）；CI 构建为 miniApp-DLbiSTBj.js。不同环境文件名不构成资源正文一致证明，未独立获得正式 JS 正文或 SHA256、Cloudflare 部署标识，也未模拟真实 Telegram 签名 HTTP 请求；真实前端客服入口由本人实机确认。
+- 仅在原 root 门、原五页且前三项已启用策略、恰一有效根绑定条件下，将独立 support_enabled=true；其余策略不变。真实 service_role 回滚探针显示 capability_ready、own_ready、own_empty、same_bot_ticket、non_root_denied、expired_rejected、wrong_pair_rejected 七项均 true；未创建、修改真实工单/任务、通知或资金记录，额度计数回滚。重复工单复用及 Admin Center 真正回复、关闭仍需本人实机验证。
+- 本人实机六项：①从 @FgmtBot 彻底关闭重开 Mini App，侧栏客户服务显示本人暂无工单；②选账户/登录，首次提交进入确认页，返回可取消、刷新后仍无工单；③再次明确提交一张测试工单，在 Bot /ticket 或客服刷新见同一工单编号，Bot 再确认提交相同类别/问题仍显示同号，Mini App 不显示第二张提交表单；④根管理员 /admin/tasks 认领该工单并填非敏感测试回复后「回复并结案」；⑤Mini App/ Bot 刷新见原编号、已结案及一致原文；⑥另一自有非根 Telegram 账号 Mini App 不得访问根客服入口/工单，原 Bot 独立能力不受影响。不同客户端/语言反馈如实记录，不要求任何付款或资金签名。实机未完成不得结项、继续下一正式批或全量放行。可独立关闭 support_enabled 撤回本批，前三批和第四批不受影响。
+- P3.7/R4/R5 并行成果不回退；真实付款、成交、交付及自动退款继续关闭，未触碰实际资金执行配置。
