@@ -191,6 +191,53 @@ try:
     for rel in extended["rates"]:run(rel)
     psql(LAB,file=HERE/"p2-p3-cross-source.test.sql")
     print("PASS integrated P2/P3 "+str(len(extended["p2"]))+" source SQL steps, data foundation and final candidate role matrix",flush=True)
+    # Reuse exact reviewed lifecycle/owner SQL only after the historical tests.
+    # All objects and synthetic rows are confined to this force-dropped DB.
+    # Shared invoker readers are inventoried before closure, not silently
+    # granted a broad read or claimed to be migrated.
+    psql(LAB,file=HERE/"integrated-oauth-inventory.test.sql")
+    ensure(psql(LAB,"select to_regclass('public.v4_offchain_test_wallet_challenges') is null and to_regclass('public.v4_offchain_test_wallet_proofs') is null;")=="t","wallet fixture would overwrite actual tables")
+    fixture=(HERE/"fixture.sql").read_text()
+    tables=[]
+    for name in ("v4_offchain_test_wallet_challenges","v4_offchain_test_wallet_proofs"):
+        matches=re.findall(r"^create table public\."+name+r"\(.*?\);$",fixture,re.M)
+        ensure(len(matches)==1,"wallet evidence fixture source drift: "+name)
+        tables.append(matches[0])
+    psql(LAB,"\n".join(tables)+"""
+      alter table public.v4_offchain_test_wallet_challenges enable row level security;
+      alter table public.v4_offchain_test_wallet_proofs enable row level security;
+      revoke all on public.v4_offchain_test_wallet_challenges,public.v4_offchain_test_wallet_proofs from public,anon,authenticated;
+      grant select,insert,update on public.v4_offchain_test_wallet_challenges to service_role;
+      grant select,insert on public.v4_offchain_test_wallet_proofs to service_role;
+      grant usage on schema v4_channel_admin_private to service_role;
+    """)
+    for rel in ("supabase/operations/v4-telegram-login-avatar.sql","supabase/operations/v4-telegram-login-photo-url.sql"):
+        run(rel)
+    def replay_review(name):
+        body=(HERE/name).read_text()
+        # PostgreSQL roles are cluster-global; the primary lab has already
+        # created these roles. Reuse only exact reviewed restricted attributes.
+        pattern=r"^create role (r5_[a-z_]+) nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;$"
+        for match in re.finditer(pattern,body,re.M):
+            role=match.group(1)
+            ensure(role in ("r5_claim_owner","r5_native_owner","r5_oauth_lifecycle_owner","r5_wallet_lifecycle_owner"),"unexpected shared role")
+            ensure(psql(LAB,"select count(*) from pg_roles r where rolname='"+role+"' and not (rolcanlogin or rolsuper or rolcreatedb or rolcreaterole or rolinherit or rolreplication or rolbypassrls) and not exists(select 1 from pg_auth_members m where m.member=r.oid or m.roleid=r.oid);")=="1","shared restricted role drift: "+role)
+        body=re.sub(pattern,"",body,flags=re.M)
+        psql(LAB,body)
+    for name in ("review-only.sql","lifecycle.review.sql","server-admission.review.sql","oauth.review.sql","oauth-locked.review.sql","oauth-claim-owner.review.sql","lifecycle-owners.review.sql"):
+        replay_review(name)
+    # Both legacy OAuth and direct identity DML are denied in the actual
+    # cross-business assembly, not just the earlier minimal fixture.
+    psql(LAB,file=HERE/"oauth-locked.test.sql")
+    profile=(HERE/"profile-scope.review.sql").read_text()
+    old="current_database()<>'r5_lab'"
+    ensure(profile.count(old)==1,"profile fixture database guard drift")
+    profile=profile.replace(old,"current_database()<>'r5_channel_workspace_lab'")
+    # The original profile test rolls back installation and all its rows.
+    psql(LAB,profile+"\n"+(HERE/"profile-scope.test.sql").read_text())
+    ensure(psql(LAB,"select to_regprocedure('public.r5_profile_lookup(uuid,uuid)') is null and not exists(select 1 from pg_roles where rolname='r5_profile_owner');")=="t","profile rollback residual")
+    psql(LAB,file=HERE/"integrated-oauth-closure.test.sql")
+    print("PASS integrated OAuth lifecycle and profile source replay; actual business schema, restricted owners and synthetic wallet evidence tables",flush=True)
     # Recheck effective workspace ACLs in the integrated DB, rather than
     # trusting the preceding workspace-only assembly. No new role grant.
     names=workspace["expectedSignatures"]
