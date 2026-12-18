@@ -366,3 +366,13 @@ test("R6.2-A actual business dispatch preserves observed revision and profile in
  for(const p of ["src/components/OffchainPurchaseIntent.tsx","src/pages/OffchainIntentRecipientPage.tsx","src/pages/OffchainRecipientPage.tsx"])assert.ok(read(p).includes("callObservedTelegram(")&&!read(p).includes("callBound("),p);
  assert.ok(runner.includes('psql(LAB,profile+"\\ncommit;")')&&runner.includes("persistent profile fixture residual")&&runner.includes("persistent profile owner cleanup failed"));
 });
+
+test("R6.2-B candidate preserves no new unpaid reservation and actual restricted order scope",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r6-baseline-inventory/order-scope.review.sql"),t=read("tests/r6-baseline-inventory/order-scope.test.sql"),r=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py"),edge=read("supabase/functions/v4-telegram-login/index.ts");
+ for(const n of ["v4_offchain_reserve","v4_offchain_cancel_reservation","v4_offchain_bind_recipient","v4_offchain_request_delivery_cancel"])assert.ok(s.includes("create or replace function public."+n+"("),n);
+ assert.ok(s.includes("OFFCHAIN_RESERVATIONS_DISABLED")&&!/insert into public\.v4_offchain_orders/i.test(s)&&!s.includes("grant execute"));
+ assert.ok(s.includes("r5_business_identity_live")&&s.includes("r5_business_identity_username")&&s.includes("recipient_seen_at is not null")&&s.includes("cancellation_source is distinct from 'timeout'"));
+ assert.ok(edge.includes('if(body.action==="reserve-offchain-order")return fail(503,"OFFCHAIN_RESERVATIONS_DISABLED");'));
+ assert.ok(t.includes("new unpaid reservation allowed")&&t.includes("review-only notice")&&t.includes("rollback;")&&r.includes("R6 B fixture rollback residual"));
+});

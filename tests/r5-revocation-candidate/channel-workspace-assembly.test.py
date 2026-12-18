@@ -294,6 +294,10 @@ try:
     ensure(psql(LAB,"select count(*) from pg_proc p where p.oid in (to_regprocedure('public.r5_profile_lookup(uuid,uuid)'),to_regprocedure('public.r5_avatar_claim(uuid,uuid,text,timestamptz)'),to_regprocedure('public.r5_avatar_save(uuid,uuid,text,timestamptz,timestamptz,text)'));")=="3","persistent profile RPC missing")
     ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'f3000000-0000-4000-8000-%') and not exists(select 1 from public.v4_telegram_identities where actor::text like 'f3000000-0000-4000-8000-%');")=="t","persistent profile fixture residual")
     print("PASS R6.2-A three profile RPCs remain installed after positive/negative rollback; no synthetic profile residual",flush=True)
+    # R6.2-B candidate overlay, after all historical regressions and persistent profile.
+    psql(LAB,file=ROOT/"tests/r6-baseline-inventory/order-scope.review.sql")
+    print(psql(LAB,file=ROOT/"tests/r6-baseline-inventory/order-scope.test.sql"),flush=True)
+    ensure(psql(LAB,"select not exists(select 1 from public.v4_offchain_orders where id::text like 'f7000000-%') and not exists(select 1 from public.v4_offchain_channels where chat_id in ('-100999007101','-100999007102','-100999007103','-100999007104','-100999007105')) and not exists(select 1 from auth.sessions where id::text like 'f7000000-%');")=="t","R6 B fixture rollback residual")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)
