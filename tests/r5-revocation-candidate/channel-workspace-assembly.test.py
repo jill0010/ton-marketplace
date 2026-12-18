@@ -207,7 +207,10 @@ try:
         return psql(LAB,"select coalesce(string_agg(c.contype::text||':'||pg_get_constraintdef(c.oid), E'\\n' order by c.contype,pg_get_constraintdef(c.oid)),'') from pg_constraint c where c.conrelid='public."+name+"'::regclass;")
     def evidence_rows(name):
         return psql(LAB,"select count(*)::text||':'||md5(coalesce(string_agg((to_jsonb(t)-'revoked_at')::text,E'\\n' order by payload),'')) from public."+name+" t;")
+    def evidence_shape(name):
+        return psql(LAB,"select c.relrowsecurity::text||':'||c.relforcerowsecurity::text||':'||coalesce((select string_agg(a.attname||':'||format_type(a.atttypid,a.atttypmod)||':'||a.attnotnull::text,',' order by a.attnum) from pg_attribute a where a.attrelid=c.oid and a.attnum>0 and not a.attisdropped and a.attname<>'revoked_at'),'') from pg_class c where c.oid='public."+name+"'::regclass;")
     before={}
+    shapes={}
     for name in evidence_tables:
         ensure(psql(LAB,"select count(*) from pg_class c where c.oid=to_regclass('public."+name+"') and c.relkind='r' and c.relrowsecurity;")=="1","actual P3.4 evidence table/RLS missing: "+name)
         columns=psql(LAB,"select string_agg(attname||':'||format_type(atttypid,atttypmod),',' order by attnum) from pg_attribute where attrelid='public."+name+"'::regclass and attnum>0 and not attisdropped and attnotnull;")
@@ -219,6 +222,7 @@ try:
             ensure("offchain-test-v1:" in constraints and "issued_at" in constraints and "00:02:00" in constraints,"actual challenge constraints drift")
         else:
             ensure("FOREIGN KEY (payload) REFERENCES v4_offchain_test_wallet_challenges(payload) ON DELETE RESTRICT" in constraints and "verified_at" in constraints and "00:05:00" in constraints and "0:[0-9a-f]" in constraints,"actual proof constraints drift")
+        shapes[name]=evidence_shape(name)
         before[name]=(psql(LAB,"select 'public."+name+"'::regclass::oid;"),constraints,evidence_rows(name))
     print("PASS actual P3.4 constrained evidence relations reused; no fixture replacement",flush=True)
     for rel in ("supabase/operations/v4-telegram-login-avatar.sql","supabase/operations/v4-telegram-login-photo-url.sql"):
@@ -247,7 +251,10 @@ try:
     print(psql(LAB,profile+"\n"+(HERE/"profile-scope.test.sql").read_text()),flush=True)
     ensure(psql(LAB,"select to_regprocedure('public.r5_profile_lookup(uuid,uuid)') is null and not exists(select 1 from pg_roles where rolname='r5_profile_owner');")=="t","profile rollback residual")
     print(psql(LAB,file=HERE/"integrated-oauth-closure.test.sql"),flush=True)
+    psql(LAB,file=HERE/"business-reader-scope.review.sql")
+    print(psql(LAB,file=HERE/"business-reader-scope.test.sql"),flush=True)
     for name,(oid,constraints,rows) in before.items():
+        ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)
     print("PASS integrated OAuth lifecycle and profile source replay; actual business schema, restricted owners and preserved P3.4 evidence tables",flush=True)
     # Recheck effective workspace ACLs in the integrated DB, rather than

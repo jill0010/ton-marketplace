@@ -300,3 +300,15 @@ test("R5 integrated OAuth candidate replay preserves historical SQL and inventor
  const closure=read("tests/r5-revocation-candidate/integrated-oauth-closure.test.sql");
  assert.ok(closure.includes("has_any_column_privilege")&&closure.includes("legacy shared reader unexpectedly executable")&&closure.includes("rollback;"));
 });
+
+test("R5 first shared readers retain original business projections and exact guard binding",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const sql=read("tests/r5-revocation-candidate/business-reader-scope.review.sql");
+ const testSql=read("tests/r5-revocation-candidate/business-reader-scope.test.sql");
+ for(const n of ["v4_offchain_read_intent","v4_offchain_read_payment_attempt","v4_offchain_list_payment_attempts"])assert.ok(sql.includes("create or replace function public."+n+"("));
+ assert.ok(sql.includes("g.revision=r and g.closed_at is null for share")&&sql.includes("r5_native_guard_lock_only")&&sql.includes("with check(false)"));
+ assert.ok(!sql.includes("grant select on public.v4_telegram_identities to service_role"));
+ assert.ok(testSql.includes("own intent projection")&&testSql.includes("own attempt projection")&&testSql.includes("own attempt list")&&testSql.includes("expired intent allowed")&&testSql.includes("rollback;"));
+ const runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(runner.includes('file=HERE/"business-reader-scope.review.sql"')&&runner.includes('file=HERE/"business-reader-scope.test.sql"')&&runner.includes("original evidence columns/RLS changed"));
+});
