@@ -412,4 +412,7 @@ test("R6.2-C publication and lifecycle lock order, legacy pilot only and real re
  assert.ok(s.includes("OFFCHAIN_RESERVATIONS_DISABLED")&&!/insert into public\.v4_offchain_orders/i.test(s)&&s.includes("C private lock helper exposed"));
  assert.ok(["reciprocal-pair","review-once","immutable-outcome","lifecycle-native","new-recipient-session"].every(x=>r.includes('race("'+x+'"'))&&r.includes("pg_blocking_pids")&&r.includes("busy publication gate not fail-closed")&&r.includes("old recipient binding substituted"));
  assert.ok(r.includes("with (force)")&&f.includes("reciprocal intent fixture")&&runner.includes("R6 C pair race escaped clone"));
+ const state=s.slice(s.indexOf("create or replace function public.r5_wallet_session_state("),s.indexOf("create or replace function public.r5_close_wallet_session("));
+ assert.ok(state.includes("pg_advisory_xact_lock")&&state.indexOf("pg_advisory_xact_lock")<state.indexOf("r5_auth_session_live")&&state.indexOf("r5_auth_session_live")<state.indexOf("for update;")&&state.includes("return 'pending'")&&state.includes("c.revoked_at is null"));
+ assert.ok(s.includes("C actual issue entry source drift")&&s.includes("C wallet state accepted source drift")&&s.includes("C actual wallet state ACL drift")&&r.includes("w.wait_event='advisory'")&&r.includes("pending buyer unexpectedly admitted another challenge")&&r.includes("post-race exact challenge scope"));
 });

@@ -1,4 +1,5 @@
 """R6.2-C real separate-connection synthetic contention, disposable clone only."""
+import hashlib
 import subprocess
 import time
 
@@ -47,9 +48,12 @@ def run(psql,lab,base,env,root):
         until("select exists(select 1 from pg_stat_activity where datname='"+CLONE+"' and application_name='"+a+"' and wait_event='PgSleep');","C holder never reached controlled wait")
         y=start(b,second)
         until("select exists(select 1 from pg_stat_activity w join pg_stat_activity h on h.pid=any(pg_blocking_pids(w.pid)) where w.datname='"+CLONE+"' and w.application_name='"+b+"' and h.application_name='"+a+"');","no real PostgreSQL blocking observed "+label)
-        print("PASS R6 C "+label+" (actual PostgreSQL blocking observed)",flush=True)
+        if label=="lifecycle-native":
+            # Do not count a guard-row wait as a native advisory-lock wait.
+            ensure(q("select exists(select 1 from pg_stat_activity w join pg_stat_activity h on h.pid=any(pg_blocking_pids(w.pid)) where w.datname='"+CLONE+"' and w.application_name='"+b+"' and h.application_name='"+a+"' and w.wait_event_type='Lock' and w.wait_event='advisory');")=="t","C actual issuance did not wait on native advisory lock")
         xo,yo=finish(x),finish(y)
         ensure(xo==expected_a and yo==expected_b,"C unexpected race results "+label+": "+repr((xo,yo)))
+        print("PASS R6 C "+label+" (actual PostgreSQL blocking observed)",flush=True)
     def hold(sql):return scoped(sql+"select pg_sleep(8);")
     try:
         print(psql(CLONE,file=root/"tests/r6-baseline-inventory/pair-lifecycle-race.setup.sql"),flush=True)
@@ -74,8 +78,21 @@ def run(psql,lab,base,env,root):
         ensure(q("select count(*)=1 and bool_and(outcome='wallet_response' and wallet_boc='AAAA') from public.v4_offchain_payment_attempt_results where attempt_id="+aid+";")=="t","fresh outcome overwritten")
         # Lock order: common pair holds native locks; direct wallet lifecycle
         # issue must wait on the same lock, then safely finish.
-        issue="select public.r5_issue_test_wallet_attempt("+aa+",'offchain-test-v1:"+("5"*64)+"');"
+        # Setup already consumed a fresh, unrevoked proof for A. One
+        # outstanding challenge/proof per revision is a retained invariant.
+        # Explicitly test the pending denial; use B's ready state for the
+        # positive race, not a second outstanding attempt for A.
+        pa="offchain-test-v1:"+hashlib.sha256(b"r6-c-lifecycle-pending-a").hexdigest()
+        pb="offchain-test-v1:"+hashlib.sha256(b"r6-c-lifecycle-ready-b").hexdigest()
+        ensure(q("select not exists(select 1 from public.v4_offchain_test_wallet_challenges where payload in ('"+pa+"','"+pb+"'));")=="t","C lifecycle challenge fixture collision")
+        deny="select public.r5_issue_test_wallet_attempt("+aa+",'"+pa+"');"
+        ensure(q(scoped("select public.r5_wallet_session_state("+aa+");"+deny))=="pending\nf","pending buyer unexpectedly admitted another challenge")
+        ensure(q(scoped("select public.r5_wallet_session_state("+bb+");"))=="ready","recipient is not a ready positive issuance fixture")
+        issue="select public.r5_issue_test_wallet_attempt("+bb+",'"+pb+"');"
         race("lifecycle-native",hold("select "+sa+" is not null;"),scoped(issue),["t"],["t"])
+        ensure(q(scoped("select public.r5_wallet_session_state("+bb+");"+issue))=="pending\nf","post-race one-outstanding invariant failed")
+        ensure(q("select not exists(select 1 from public.v4_offchain_test_wallet_challenges where payload='"+pa+"') and (select count(*) from public.v4_offchain_test_wallet_challenges c join public.v4_telegram_identities t on t.actor=c.buyer_actor and t.session_id=c.buyer_session and t.telegram_id=c.buyer_id and t.verified_at=c.buyer_verified_at where c.payload='"+pb+"' and c.buyer_actor='"+B+"' and c.buyer_session='"+SB+"' and c.buyer_id='"+IB+"' and c.revoked_at is null and c.expires_at=c.issued_at+interval '2 minutes')=1;")=="t","post-race exact challenge scope or denied fixture mismatch")
+        print("PASS R6 C actual issuance native advisory wait, pending denial, ready issuance, exact challenge scope and one-outstanding invariant",flush=True)
         # Hold the existing recipient publication gate and let a different
         # native session publish the same numeric ID only after the wait.
         old=q(scoped("select "+sa+";"))

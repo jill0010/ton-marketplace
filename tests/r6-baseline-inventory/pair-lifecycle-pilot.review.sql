@@ -12,6 +12,22 @@ do $guard$ declare f text;h text;begin
  if to_regprocedure(f) is null or md5(pg_get_functiondef(to_regprocedure(f))) is distinct from h then raise exception 'C lifecycle installed source drift %',f;end if;
  end loop;
  if not exists(select 1 from pg_proc p join pg_roles o on o.oid=p.proowner where p.oid='v4_channel_admin_private.r5_lock_session(uuid,uuid,text,timestamptz)'::regprocedure and not p.prosecdef and o.rolname='r5_wallet_lifecycle_owner' and p.proconfig @> array['search_path=""'] and position('for update' in p.prosrc)>0 and position('eligibility_session_exists' in p.prosrc)>0) then raise exception 'C existing lock helper shape drift';end if;
+ if not exists(select 1 from pg_proc p join pg_roles o on o.oid=p.proowner
+ where p.oid='public.r5_wallet_session_state(uuid,uuid,text,timestamptz)'::regprocedure and p.prosecdef and o.rolname='r5_wallet_lifecycle_owner'
+ and p.proconfig @> array['search_path=""'] and p.prosrc=$accepted_state$
+declare g v4_channel_admin_private.r5_session_guard%rowtype; t timestamptz;
+begin
+ select * into g from v4_channel_admin_private.r5_session_guard x
+ where x.actor=p_actor and x.session_id=p_session and x.telegram_id=p_id and x.revision=p_verified_at for update;
+ if not found or not coalesce(v4_channel_admin_private.eligibility_session_exists(p_actor,p_session,p_id,p_verified_at),false) then return 'unavailable';end if;
+ if g.closed_at is not null then return 'closed';end if;
+ t:=clock_timestamp();
+ if exists(select 1 from public.v4_offchain_test_wallet_challenges c left join public.v4_offchain_test_wallet_proofs p on p.payload=c.payload
+ where c.buyer_actor=p_actor and c.buyer_session=p_session and c.buyer_id=p_id and c.buyer_verified_at=p_verified_at
+ and c.revoked_at is null and (c.expires_at>t or p.expires_at>t)) then return 'pending';end if;
+ return 'ready';
+end $accepted_state$) then raise exception 'C wallet state accepted source drift';end if;
+ if md5(pg_get_functiondef('public.r5_issue_test_wallet_attempt(uuid,uuid,text,timestamptz,text)'::regprocedure)) is distinct from '924750b911c1821eeb056ca77254e280' then raise exception 'C actual issue entry source drift';end if;
 end $guard$;
 -- Only the existing restricted wallet owner may invoke the lock-only native
 -- session checker. No grant to service_role and no new table access.
@@ -82,6 +98,25 @@ begin
  if not found or g.closed_at is not null then return false;end if;
  return coalesce(v4_channel_admin_private.eligibility_session_exists(a,s,i,r),false);
 end $r5$;
+create or replace function public.r5_wallet_session_state(p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz)
+returns text language plpgsql security definer set search_path='' as $r5state$
+declare g v4_channel_admin_private.r5_session_guard%rowtype; t timestamptz;
+begin
+ -- Actual issue entry uses this state function, not r5_lock_session.
+ -- Take exactly the same native advisory lock before auth and guard rows.
+ if p_actor is null or p_session is null or p_id is null or p_verified_at is null then return 'unavailable';end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_actor::text||':'||p_session::text,0));
+ if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session) then return 'unavailable';end if;
+ select * into g from v4_channel_admin_private.r5_session_guard x
+ where x.actor=p_actor and x.session_id=p_session and x.telegram_id=p_id and x.revision=p_verified_at for update;
+ if not found or not coalesce(v4_channel_admin_private.eligibility_session_exists(p_actor,p_session,p_id,p_verified_at),false) then return 'unavailable';end if;
+ if g.closed_at is not null then return 'closed';end if;
+ t:=clock_timestamp();
+ if exists(select 1 from public.v4_offchain_test_wallet_challenges c left join public.v4_offchain_test_wallet_proofs p on p.payload=c.payload
+ where c.buyer_actor=p_actor and c.buyer_session=p_session and c.buyer_id=p_id and c.buyer_verified_at=p_verified_at
+ and c.revoked_at is null and (c.expires_at>t or p.expires_at>t)) then return 'pending';end if;
+ return 'ready';
+end $r5state$;
 create or replace function public.r5_close_wallet_session(p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz)
 returns boolean language plpgsql security definer set search_path='' as $r5$
 declare g v4_channel_admin_private.r5_session_guard%rowtype; t timestamptz; native_live boolean;
@@ -128,6 +163,11 @@ do $acl$ declare f text;r text;begin
   if not exists(select 1 from pg_proc p join pg_roles o on o.oid=p.proowner where p.oid=to_regprocedure(f) and p.proconfig @> array['search_path=""'] and ((p.proname='v4_offchain_lock_testnet_pilot' and not p.prosecdef and o.rolname='r5_lab') or (p.proname='r6_recent_recipient' and p.prosecdef and o.rolname='r5_native_owner') or (p.proname='r5_oauth_finish_profile' and p.prosecdef and o.rolname='r5_oauth_lifecycle_owner') or (p.proname='r5_close_wallet_session' and p.prosecdef and o.rolname='r5_wallet_lifecycle_owner'))) then raise exception 'C lifecycle owner/mode drift %',f;end if;
   if exists(select 1 from pg_proc p cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x where p.oid=to_regprocedure(f) and x.privilege_type='EXECUTE' and (x.grantee not in (p.proowner,(select oid from pg_roles where rolname='service_role'),case when p.proname='r5_close_wallet_session' then (select oid from pg_roles where rolname='r5_oauth_lifecycle_owner') else p.proowner end) or x.is_grantable)) then raise exception 'C lifecycle unsafe ACL %',f;end if;
  end loop;
+ if not exists(select 1 from pg_proc p join pg_roles o on p.proowner=o.oid where p.oid='public.r5_wallet_session_state(uuid,uuid,text,timestamptz)'::regprocedure and p.prosecdef and o.rolname='r5_wallet_lifecycle_owner' and not(o.rolcanlogin or o.rolsuper or o.rolbypassrls) and p.proconfig @> array['search_path=""']) then raise exception 'C actual wallet state owner drift';end if;
+ foreach r in array array['anon','authenticated','service_role','v4_offchain_candidate_operator'] loop
+  if has_function_privilege(r,'public.r5_wallet_session_state(uuid,uuid,text,timestamptz)','EXECUTE') is distinct from (r='service_role') then raise exception 'C actual wallet state ACL drift %',r;end if;
+ end loop;
+ if exists(select 1 from pg_proc p cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x where p.oid='public.r5_wallet_session_state(uuid,uuid,text,timestamptz)'::regprocedure and x.privilege_type='EXECUTE' and (x.grantee not in (p.proowner,(select oid from pg_roles where rolname='service_role')) or x.is_grantable)) then raise exception 'C actual wallet state grant drift';end if;
  if has_function_privilege('service_role','v4_channel_admin_private.r5_auth_session_live(uuid,uuid)','EXECUTE') or has_function_privilege('service_role','v4_channel_admin_private.r5_lock_session(uuid,uuid,text,timestamptz)','EXECUTE') then raise exception 'C private lock helper exposed';end if;
  if has_table_privilege('service_role','public.v4_telegram_identities','SELECT,INSERT,UPDATE,DELETE') or has_any_column_privilege('service_role','public.v4_telegram_identities','SELECT,INSERT,UPDATE,REFERENCES') then raise exception 'C identity table reopened';end if;
 end $acl$;
