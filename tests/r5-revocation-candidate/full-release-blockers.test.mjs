@@ -311,4 +311,7 @@ test("R5 first shared readers retain original business projections and exact gua
  assert.ok(testSql.includes("own intent projection")&&testSql.includes("own attempt projection")&&testSql.includes("own attempt list")&&testSql.includes("expired intent allowed")&&testSql.includes("rollback;"));
  const runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
  assert.ok(runner.includes('file=HERE/"business-reader-scope.review.sql"')&&runner.includes('file=HERE/"business-reader-scope.test.sql"')&&runner.includes("original evidence columns/RLS changed"));
+ assert.ok(runner.includes('if name=="payment-attempt":')&&runner.includes("expected one original P3.4 attempt/review/intent binding")&&runner.includes("original_p34_binding=original_p34_binding"));
+ for(const [column,index] of [["attempt_id",1],["review_id",2],["intent_id",3]])assert.ok(testSql.includes("p."+column+"=split_part(current_setting('r5.original_p34_binding'),':',"+index+")::uuid"));
+ assert.ok(testSql.includes("select p.* into strict pa")&&testSql.includes("actual_ids is distinct from expected_ids"));
 });

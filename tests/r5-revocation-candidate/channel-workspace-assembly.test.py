@@ -20,8 +20,12 @@ if os.environ.get("GITHUB_ACTIONS")!="true":
 LAB="r5_channel_workspace_lab"
 BASE=["psql","-X","-h","127.0.0.1","-p","5432","-U","r5_lab","-v","ON_ERROR_STOP=1","-qAt"]
 env={**os.environ,"PGAPPNAME":"r5-channel-workspace-fixture","PGOPTIONS":"-c statement_timeout=60000 -c lock_timeout=10000 -c idle_in_transaction_session_timeout=60000"}
-def psql(db, statement=None, file=None, timeout=90):
+def psql(db, statement=None, file=None, timeout=90, original_p34_binding=None):
     args=BASE+["-d",db]
+    if original_p34_binding is not None:
+        ensure(db==LAB and file==HERE/"business-reader-scope.test.sql","original P3.4 binding used outside reader regression")
+        ensure(re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?::[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}){2}",original_p34_binding) is not None,"invalid original P3.4 binding")
+        args+=["-v","r5_original_p34_binding="+original_p34_binding]
     if file is not None:args+=["-f",str(file)]
     result=subprocess.run(args,input=statement,text=True,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout)
     if result.returncode:
@@ -181,10 +185,30 @@ try:
         "v4-offchain-order-candidate-final-security.test.sql":("candidate-quarantine","intent"),
     }
     ensure(re.findall(r"bash scripts/check-offchain-([a-z-]+)-parallel\.sh",front[a2:b2])==list(race_sources),"historical race source order drift")
+    original_p34_binding=None
     for rel in extended["p2"]:
         run(rel)
         if rel=="supabase/operations/v4-offchain-admission-registry.sql":run(extended["additional"][2])
-        for name in race_after.get(Path(rel).name,()):run_race(name)
+        for name in race_after.get(Path(rel).name,()):
+            run_race(name)
+            if name=="payment-attempt":
+                # Capture the sole original attempt immediately after P3.4.
+                # P3.5 deliberately clones quote hashes into new reviews and
+                # intents; later filtering by quoteHash is not unique.
+                ensure(original_p34_binding is None,"P3.4 binding captured twice")
+                original_p34_binding=psql(LAB,"""select p.attempt_id::text||':'||p.review_id::text||':'||p.intent_id::text
+                    from public.v4_offchain_payment_attempts p
+                    join public.v4_offchain_signing_jobs sj on sj.review_id=p.review_id
+                    join public.v4_offchain_purchase_intents pi on pi.id=p.intent_id
+                    where p.buyer_actor='10000000-0000-4000-8000-000000000331'
+                    and p.buyer_id='999003301' and pi.buyer_actor=p.buyer_actor
+                    and pi.buyer_telegram_id=p.buyer_id and pi.chat_id='-100999003301'
+                    and sj.request->>'quoteHash'=repeat('d',64)
+                    and sj.request->>'reviewId'=p.review_id::text
+                    and sj.snapshot->>'intent_id'=p.intent_id::text;""")
+                ensure(re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?::[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}){2}",original_p34_binding) is not None,"expected one original P3.4 attempt/review/intent binding")
+                print("PASS captured exact original P3.4 attempt/review/intent binding before historical clones",flush=True)
+    ensure(original_p34_binding is not None,"original P3.4 race binding missing")
     # Rate triggers are installed after legacy synthetic listing scenarios.
     # Run their original positive/negative regression with fixture-only rate;
     # leave the cache empty and never invoke a production enable script.
@@ -252,7 +276,7 @@ try:
     ensure(psql(LAB,"select to_regprocedure('public.r5_profile_lookup(uuid,uuid)') is null and not exists(select 1 from pg_roles where rolname='r5_profile_owner');")=="t","profile rollback residual")
     print(psql(LAB,file=HERE/"integrated-oauth-closure.test.sql"),flush=True)
     psql(LAB,file=HERE/"business-reader-scope.review.sql")
-    print(psql(LAB,file=HERE/"business-reader-scope.test.sql"),flush=True)
+    print(psql(LAB,file=HERE/"business-reader-scope.test.sql",original_p34_binding=original_p34_binding),flush=True)
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)

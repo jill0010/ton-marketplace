@@ -1,5 +1,9 @@
 -- Synthetic records from original historical races, no new financial attempt.
 begin;
+-- Supplied only by the disposable CI runner after the original P3.4 race.
+-- Missing or invalid variables fail closed; no fallback to a copied hash.
+select set_config('r5.original_p34_binding', :'r5_original_p34_binding', true) as original_p34_binding
+\gset
 insert into auth.sessions(id,user_id,not_after) values
  ('f4000000-0000-4000-8000-000000000011','10000000-0000-4000-8000-000000000241',clock_timestamp()+interval '1 hour'),
  ('f4000000-0000-4000-8000-000000000012','10000000-0000-4000-8000-000000000242',clock_timestamp()+interval '1 hour'),
@@ -36,15 +40,20 @@ begin
  if public.v4_offchain_read_intent(a,sa,'999002041',ra,ib) is not null or public.v4_offchain_read_intent(b,sb,'999002042',rb,ia) is not null then raise exception 'cross buyer intent leak';end if;
  begin perform public.v4_offchain_read_intent(a,sa,'999002041',ra-interval '1 microsecond',ia);raise exception 'stale intent allowed';exception when insufficient_privilege then null;end;
  begin perform public.v4_offchain_read_intent(a,sb,'999002041',ra,ia);raise exception 'foreign session allowed';exception when insufficient_privilege then null;end;
- -- The full history includes additional attempts by this same buyer.
- -- Bind to the exact historical P3.4 race review and its original intent,
- -- rather than assuming the actor has only one attempt or selecting LIMIT 1.
+ -- Later P3.5 races copy quoteHash as well as the buyer identity.
+ -- Match all three immutable primary keys captured before any copies exist.
+ -- Keep STRICT so missing/duplicate evidence fails, not an arbitrary LIMIT 1.
  select p.* into strict pa from public.v4_offchain_payment_attempts p
  join public.v4_offchain_signing_jobs sj on sj.review_id=p.review_id
  join public.v4_offchain_purchase_intents pi on pi.id=p.intent_id
  where p.buyer_actor=c and p.buyer_id='999003301'
  and pi.buyer_actor=c and pi.buyer_telegram_id='999003301' and pi.chat_id='-100999003301'
- and sj.request->>'quoteHash'=repeat('d',64);
+ and sj.request->>'quoteHash'=repeat('d',64)
+ and p.attempt_id=split_part(current_setting('r5.original_p34_binding'),':',1)::uuid
+ and p.review_id=split_part(current_setting('r5.original_p34_binding'),':',2)::uuid
+ and p.intent_id=split_part(current_setting('r5.original_p34_binding'),':',3)::uuid
+ and sj.request->>'reviewId'=p.review_id::text
+ and sj.snapshot->>'intent_id'=p.intent_id::text;
  j:=public.v4_offchain_read_payment_attempt(c,sc,'999003301',rc,pa.intent_id);
  if j->>'attempt_id' is distinct from pa.attempt_id::text or j->>'payment_confirmed' is distinct from 'false' or j->>'may_retry' is distinct from 'false' or j->>'may_broadcast' is distinct from 'false' or j ? 'wallet_boc' then raise exception 'own attempt projection';end if;
  j:=public.v4_offchain_list_payment_attempts(c,sc,'999003301',rc,'-100999003301');
