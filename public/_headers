@@ -1,0 +1,9 @@
+# Revalidate application entry documents; do not cache an obsolete SPA shell.
+/
+  Cache-Control: no-store
+/index.html
+  Cache-Control: no-store
+/admin/offchain-upload
+  Cache-Control: no-store
+/channels
+  Cache-Control: no-store

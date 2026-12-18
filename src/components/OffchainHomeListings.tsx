@@ -11,6 +11,7 @@ type Props = {
   status: OffchainCatalogStatus
   items: UnifiedMarketListing[]
   matched: number
+  refreshing: boolean
   kind: string
   onKindChange: (kind: string) => void
   sort: string
@@ -20,7 +21,7 @@ type Props = {
   onPageChange: (offset: number) => void
 }
 
-export function OffchainHomeListings({status,items,matched,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
+export function OffchainHomeListings({status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const [manualDetail,setManualDetail] = useState<string|null>(null)
@@ -44,7 +45,7 @@ export function OffchainHomeListings({status,items,matched,kind,onKindChange,sor
         <button type="button" onClick={onTogglePrice} className={controlClass} aria-label={t("Toggle price ranking order","切换价格排行顺序")}>
           {t("Price Ranking","价格排行")} <span className="text-sky-300">{sort==="price_desc"?"↓":sort==="price_asc"?"↑":""}</span>
         </button>
-        <button type="button" onClick={onRefresh} disabled={status==="loading"} className={controlClass}>{t("Refresh","刷新")}</button>
+        <button type="button" onClick={onRefresh} disabled={refreshing||status==="loading"} className={controlClass}>{t("Refresh","刷新")}</button>
       </div>
     </div>
 

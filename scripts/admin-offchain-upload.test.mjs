@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {offchainUploadTypes,parseOffchainUploadHandle,validOffchainProposedPrice} from "../src/lib/admin-offchain-upload.ts";
+import {marketPageFromSnapshot} from "../src/lib/offchain-asset-selection.ts";
 const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 test("only the three explicit unminted types and public Telegram handles",()=>{
  assert.deepEqual(offchainUploadTypes.map(row=>row[0]),["channel","supergroup","bot"]);
@@ -70,8 +71,50 @@ test("unified storefront keeps a privileged attestation distinct from customer p
  assert.match(edge,/unified:true,items:catalog.data.items,total:catalog.data.total,matched:catalog.data.matched,reservationsEnabled:false,purchaseIntentsEnabled:false,paymentEnabled:false/);
  const home=read("src/pages/HomePage.tsx"),display=read("src/components/OffchainHomeListings.tsx");
  assert.match(home,/unifiedOffchainCatalog\(marketKind,marketQuery,marketSort,marketOffset\)/);
- assert.match(home,/count:offchainCatalog.total/);
+ assert.match(home,/const count = isOffchain \? offchainTotal \?\? 0/);
  assert.match(display,/item.ownership_verified\?t\("Ownership verified","所有权已验证"\):t\("Listing approved","挂牌已核准"\)/);
  assert.match(display,/offset\+marketPageSize>=matched/);
  assert.match(read("src/pages/OffchainUploadAdminPage.tsx"),/p_ownership_verified:true/);
+});
+
+
+test("complete unified public snapshot switches, filters and sorts without changing total",()=>{
+ const rows=[
+  {source:"customer",chat_id:"-1001",chat_type:"channel",username:"ordinary",title:"普通频道",price_nano:"20000000000",checked_at:"2026-12-18T14:20:00Z",reserved:false,ownership_verified:true},
+  {source:"manual",chat_type:"supergroup",username:"manual",title:"人工群组",price_nano:"101000000000",checked_at:"2026-12-18T14:19:00Z",reserved:false,ownership_verified:true},
+  {source:"manual",chat_type:"bot",username:"other_bot",title:"Bot",price_nano:"30000000000",checked_at:"2026-12-18T14:18:00Z",reserved:false,ownership_verified:true}
+ ];
+ const snapshot={available:true,total:3,matched:3,items:rows};
+ const view=(kind="all",q="",sort="recent",offset=0)=>marketPageFromSnapshot(snapshot,kind,q,sort,offset);
+ assert.equal(view(),snapshot);
+ assert.deepEqual(view("all","","price_desc").items.map(x=>x.username),["manual","other_bot","ordinary"]);
+ assert.deepEqual(view("all","","price_asc").items.map(x=>x.username),["ordinary","other_bot","manual"]);
+ assert.equal(view("supergroup","@MANUAL").items[0].ownership_verified,true);
+ assert.equal(view("supergroup").total,3);assert.equal(view("supergroup").matched,1);
+ assert.equal(view("all","人工群组").matched,1);
+ assert.equal(view("all","@@manual").matched,0);
+ assert.equal(view("all","not found").matched,0);assert.equal(view("all","not found").total,3);
+ assert.deepEqual(snapshot.items,rows);
+ const partial={...snapshot,total:51,matched:51};
+ assert.equal(marketPageFromSnapshot(partial,"all","","recent",0),partial);
+ for(const args of [["all","","price_asc",0],["supergroup","","recent",0],["all","manual","recent",0],["all","","recent",50]])assert.equal(marketPageFromSnapshot(partial,...args),null);
+ assert.equal(marketPageFromSnapshot({...snapshot,available:false},"all","","recent",0),null);
+});
+
+test("home keeps the unified inventory count independent of page loading and refreshes signed changes",()=>{
+ const home=read("src/pages/HomePage.tsx"),admin=read("src/pages/OffchainUploadAdminPage.tsx");
+ const base=home.slice(home.indexOf("// Prefetch the unfiltered display catalog"),home.indexOf("// Small complete catalogs"));
+ assert.match(base,/unifiedOffchainCatalog\("all","","recent",0\)/);
+ assert.match(base,/\}, \[offchainRevision\]\)/);
+ assert.match(home,/offchainTotal === null && offchainBaseStatus === "loading"/);
+ assert.doesNotMatch(home,/setOffchainTotal\(0\)|setOffchainBase\(null\)/);
+ assert.match(home,/marketPageFromSnapshot\(offchainBase,marketKind,marketQuery,marketSort,marketOffset\)/);
+ assert.match(home,/!offchainSelected\|\|offchainBaseStatus!=="ready"\|\|!offchainBase\?\.available\|\|localOffchainPage/);
+ assert.match(home,/event.key===offchainCatalogChangeKey/);
+ assert.match(home,/Date.now\(\)-offchainLastRead.current>30000/);
+ assert.match(home,/items=\{offchainPage\?\.items\?\?\[\]\}/);
+ assert.equal((admin.match(/notifyOffchainCatalogChanged\(\);/g)||[]).length,2);
+ const headers=read("public/_headers");
+ assert.match(headers,/^\/\n  Cache-Control: no-store$/m);
+ assert.match(headers,/^\/index\.html\n  Cache-Control: no-store$/m);
 });
