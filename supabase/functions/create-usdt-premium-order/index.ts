@@ -1,5 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
 
+// Deliberate release policy: never re-enable this legacy new-order endpoint via an environment flag.
+const LEGACY_TRC20_NEW_CHECKOUT_ENABLED: boolean = false;
 const RECEIVER_TRC20 = "TL6CwxD5EN4N4BgeWsuwtYdUoWfB1ZjdA5";
 const ALLOWED_ORIGINS = new Set([
   "https://ton-marketplace-cvj.pages.dev", "https://freegment.com",
@@ -30,6 +32,8 @@ Deno.serve(async (req: Request) => {
   if (!ALLOWED_ORIGINS.has(origin)) return new Response("Forbidden", { status: 403 });
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(origin) });
   if (req.method !== "POST") return reply({ success: false, error: "Method not allowed" }, 405, origin);
+
+  if (!LEGACY_TRC20_NEW_CHECKOUT_ENABLED) return reply({ success: false, code: "PAYMENT_METHOD_RETIRED", error: "Legacy checkout retired; use the website TON-only payment options" }, 410, origin);
 
   try {
     const token = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1];

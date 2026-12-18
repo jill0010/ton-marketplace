@@ -8,6 +8,9 @@ on:
       - "supabase/functions/_shared/admin-wallet-business*.ts"
       - "supabase/functions/v4-ops-wallet-step/**"
       - "supabase/functions/admin-premium-order-action/**"
+      - "supabase/functions/create-v4-premium-stablecoin-order/**"
+      - "supabase/functions/create-usdt-premium-order/**"
+      - "supabase/operations/v4-premium-ton-only-new-business*.sql"
       - "supabase/functions/admin-confirm-usdt-payment/**"
       - "supabase/functions/admin-complete-manual-product-delivery/**"
       - "supabase/functions/admin-nft-auctions-read/**"
@@ -165,6 +168,9 @@ on:
       - "supabase/functions/_shared/admin-wallet-business*.ts"
       - "supabase/functions/v4-ops-wallet-step/**"
       - "supabase/functions/admin-premium-order-action/**"
+      - "supabase/functions/create-v4-premium-stablecoin-order/**"
+      - "supabase/functions/create-usdt-premium-order/**"
+      - "supabase/operations/v4-premium-ton-only-new-business*.sql"
       - "supabase/functions/admin-confirm-usdt-payment/**"
       - "supabase/functions/admin-complete-manual-product-delivery/**"
       - "supabase/functions/admin-nft-auctions-read/**"
@@ -438,7 +444,7 @@ jobs:
             sleep 1
           done
           test "$ready" = true
-          for f in v4-premium-fast-payment.fixture v4-premium-stablecoin v4-premium-evm-promotion v4-premium-fast-payment v4-premium-fast-payment.test; do
+          for f in v4-premium-fast-payment.fixture v4-premium-stablecoin v4-premium-evm-promotion v4-premium-fast-payment v4-premium-fast-payment.test v4-premium-ton-only-new-business.fixture v4-premium-ton-only-new-business v4-premium-ton-only-new-business.test; do
             docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 < "supabase/operations/$f.sql"
           done
 
@@ -670,7 +676,7 @@ jobs:
           deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-historical-block.test.ts
           deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-fast-payment.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-premium-stablecoin-observer/index.ts supabase/functions/admin-premium-order-action/index.ts supabase/functions/v4-premium-stablecoin-status/index.ts supabase/functions/verify-v4-premium-stablecoin-payment/index.ts
-          deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
+          deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts supabase/functions/create-usdt-premium-order/index.ts
 
       - name: Verify legacy admin Edge session gates
         run: deno check --config supabase/functions/deno.json supabase/functions/admin-confirm-usdt-payment/index.ts supabase/functions/admin-complete-manual-product-delivery/index.ts supabase/functions/admin-nft-auctions-read/index.ts supabase/functions/admin-resolve-nft/index.ts supabase/functions/telegram-nft-index-sync/index.ts supabase/functions/getgems-catalog-sync/index.ts

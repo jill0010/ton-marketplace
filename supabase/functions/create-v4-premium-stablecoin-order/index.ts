@@ -47,6 +47,8 @@ Deno.serve(async (req: Request) => {
     }
 
     const body = await req.json();
+    // New checkout is TON-only. Keep historical network verification code and data intact.
+    if(body?.currency!=="USDT"||body?.network!=="TON")return reply({success:false,code:"PAYMENT_ROUTE_RETIRED",error:"Payment route retired; only USDT-TON is supported for new checkout"},410,origin);
     const planId = body?.plan_id;
     const username = typeof body?.recipient_username === "string" ? body.recipient_username.trim().replace(/^@+/, "") : "";
     if (!["quarter", "half-year", "year"].includes(planId)) {
@@ -64,7 +66,6 @@ Deno.serve(async (req: Request) => {
     const validIdentity=!identityError&&identity?.network==="-239"&&typeof identity.wallet_address==="string"&&/^0:[a-fA-F0-9]{64}$/.test(identity.wallet_address)&&Number.isFinite(proofExpiry)&&proofExpiry>Date.now()&&Number.isFinite(verifiedAt)&&verifiedAt<=Date.now()+30000;
     if(!validIdentity)return reply({success:false,code:"WALLET_NOT_VERIFIED",error:"Verify your TON Mainnet wallet before placing a Premium order"},403,origin);
     const wallet=identity;
-    if(body?.currency!=="USDT"||!["TON","TRX","ETH"].includes(body?.network))return reply({success:false,error:"Payment route retired"},400,origin);
     const route = findPremiumStablecoinRoute(body?.currency, body?.network);
     const requestId = body?.request_id;
     if (!route || typeof requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId)) {

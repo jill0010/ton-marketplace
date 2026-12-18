@@ -118,19 +118,10 @@ export function PremiumPage() {
   const [gramWalletSubmitted, setGramWalletSubmitted] = useState(false)
   // A route link selects the payment form only; it never creates or pays an order.
   const linkedNetwork=new URLSearchParams(window.location.search).get("network")??""
-  const linkedUsdt = new URLSearchParams(window.location.search).get("payment")==="USDT" && ["TON","TRX","ETH"].includes(linkedNetwork)
+  const linkedUsdt = new URLSearchParams(window.location.search).get("payment")==="USDT" && linkedNetwork==="TON"
   const [paymentMethod, setPaymentMethod] = useState<"GRAM" | "USDT">(()=>linkedUsdt?"USDT":"GRAM")
-  const [paymentNetwork, setPaymentNetwork] = useState(()=>linkedUsdt?linkedNetwork:"ETH")
+  const paymentNetwork: string = "TON"
   const [paymentChosen,setPaymentChosen]=useState(()=>linkedUsdt)
-  const [networkMenu, setNetworkMenu] = useState<"USDT"|null>(null)
-  const networkMenuRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!networkMenu) return
-    function outside(e: PointerEvent) { if (!networkMenuRef.current?.contains(e.target as Node)) setNetworkMenu(null) }
-    function escape(e: KeyboardEvent) { if (e.key === "Escape") setNetworkMenu(null) }
-    document.addEventListener("pointerdown", outside); document.addEventListener("keydown", escape)
-    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape) }
-  }, [networkMenu])
   const [giftPreview, setGiftPreview] = useState(false)
   const [stableInvoice, setStableInvoice] = useState<{orderId:string; currency:string; network:string; paymentAddress:string; tokenIdentifier:string; controlledAcceptance:boolean; amount:string; expiresAt:string; qrDataUrl:string|null; tonWallet?:string; buyerWallet?:string} | null>(null)
   const [stableTxHash, setStableTxHash] = useState("")
@@ -969,7 +960,7 @@ export function PremiumPage() {
   async function createStableInvoice(explicitResumeId?:string) {
     if (checkoutBusy || checkoutLock.current || !paymentChosen || !selected || !recipientValid || !isWalletVerified || paymentMethod === "GRAM" || stableInvoice || pendingOrderId) return
     const currency = paymentMethod, network = paymentNetwork
-    if(currency!=="USDT"||!["TON","TRX","ETH"].includes(network))return
+    if(currency!=="USDT"||network!=="TON")return
     const buyer = walletVerification?.address
     const resume = currency==="USDT"&&network==="TON" ? (explicitResumeId??resumeInvoiceId) : null
     const key = JSON.stringify([buyer, selected.id, normalizedRecipient, currency, network, resume])
@@ -1194,23 +1185,13 @@ export function PremiumPage() {
 
       <section className="space-y-4 rounded-2xl border border-white/10 bg-[#13171c] p-5">
         <h2 className="text-sm font-semibold">{t("Payment Method", "付款方式")}</h2>
-        <div ref={networkMenuRef} className="grid grid-cols-2 gap-2">
-          <button type="button" aria-pressed={paymentChosen&&paymentMethod==="GRAM"} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>{setPaymentMethod("GRAM");setPaymentChosen(true);setNetworkMenu(null);setPaymentConfirmed(false);setCheckoutMessage("")}} className={`flex min-h-14 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold sm:text-sm ${paymentChosen&&paymentMethod==="GRAM"?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" aria-pressed={paymentChosen&&paymentMethod==="GRAM"} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>{setPaymentMethod("GRAM");setPaymentChosen(true);setPaymentConfirmed(false);setCheckoutMessage("")}} className={`flex min-h-14 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold sm:text-sm ${paymentChosen&&paymentMethod==="GRAM"?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
             <GramTokenMark className="h-4 w-4 shrink-0"/> GRAM <span className="text-slate-400">TON</span>
           </button>
-          {(["USDT"] as const).map(method=><div key={method} className="relative">
-            <button type="button" aria-expanded={networkMenu===method} aria-pressed={paymentMethod===method} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>setNetworkMenu(networkMenu===method?null:method)} className={`flex min-h-14 w-full items-center justify-center gap-1 rounded-xl border px-1.5 text-xs font-bold sm:text-sm ${paymentMethod===method?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
-              <UsdtNetworkMark network={paymentMethod===method?paymentNetwork:undefined}/>{method}
-              {paymentMethod===method&&<span className="text-xs font-semibold text-slate-400 sm:text-sm">{paymentNetwork}</span>}
-              <svg className="ml-auto h-3 w-3 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 6 5 5 5-5"/></svg>
-            </button>
-            {networkMenu===method&&<div className="absolute left-0 right-0 top-full z-30 mt-1 min-w-[112px] rounded-lg bg-[#303c49] py-1 shadow-xl">
-              {(["ETH","TON","TRX"]).map(network=><button key={network} type="button" onClick={()=>{setPaymentMethod(method);setPaymentNetwork(network);setPaymentChosen(true);setNetworkMenu(null);setPaymentConfirmed(false);setCheckoutMessage("")}} className="flex w-full items-center justify-center gap-1.5 px-2 py-3 text-left text-xs font-semibold hover:bg-white/10 focus:bg-white/10">
-                <UsdtNetworkMark network={network}/>
-                <span>{method} <span className="text-slate-400">{network}</span></span>
-              </button>)}
-            </div>}
-          </div>)}
+          <button type="button" aria-pressed={paymentChosen&&paymentMethod==="USDT"} disabled={checkoutBusy||giftPreview||Boolean(stableInvoice)||Boolean(pendingOrderId)} onClick={()=>{setPaymentMethod("USDT");setPaymentChosen(true);setPaymentConfirmed(false);setCheckoutMessage("")}} className={`flex min-h-14 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold sm:text-sm ${paymentChosen&&paymentMethod==="USDT"?"border-sky-400 bg-[#202b36]":"border-white/10 bg-[#252f39]"}`}>
+            <UsdtNetworkMark network="TON"/> USDT <span className="text-slate-400">TON</span>
+          </button>
         </div>
         {!paymentChosen&&<p role="status" className="text-xs text-sky-300">{t("Choose a payment currency and network before continuing.","请先明确选择付款币种及网络。")}</p>}
         {paymentMethod!=="GRAM"&&<p className="text-xs text-slate-300">{t("Availability and exact amount are confirmed by the server before payment.","付款前由服务器确认网络可用性及准确付款金额。")}</p>}

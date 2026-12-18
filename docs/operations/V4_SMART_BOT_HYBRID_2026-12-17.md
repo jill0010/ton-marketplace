@@ -424,3 +424,9 @@
 - Mini App 无 Premium 购买菜单，但 src/mini-app/main.tsx、account-view.tsx、wallet-view.tsx、experience.tsx 有官网身份、资产、店铺、广告、收益、钱包、商品/订单、分享等链接；客户 Bot freegment-customer-poll.mjs、freegment-smart-menu.mjs、freegment-smart-market.mjs 与 affiliated compact broadcast / nft-auction-broadcast、freegment-ops-bots.mjs 同样有官网链接。src/App.tsx 注册 /premium；src/pages/PremiumPage.tsx 仍列 ETH/TON/TRX、默认 ETH，create-v4-premium-stablecoin-order 同时识别三网络并核验多项 release/acceptance 及路线门禁。因此不只是 Main Mini App 内是否显示 Premium；保留官网跨链业务时必须真正消除 Telegram/关联宣传引流并作平台合规审查（会暂时影响既有官网跳转功能），或者在用户明确授权下全站对外新业务 TON-only，保留原程序与历史账证/异常处理，不启用资金。
 - 生产只读查询：2026-12-17T23:50:00.795529Z（北京时间12月18日07:50:00），已核验固定价 NFT 1、v0 1、正数合格挂牌 0，root 模式、deep_link_enabled=false、统计采集开启。三条 USDT ETH/TON/TRX 路由均 enabled=false、observer_ready=false；现有历史账单 ETH 1/TON 3/TRX 1，未过期账单0（不等同于无待处理结算/异常）。无交易探针、无改动账单、订单或路由，不伪造挂牌。
 - 用户提出仅 Main Mini App 内不出现 Premium 是否可正式放行。已说明官方限制涵盖引流和关联宣传，不能认定仅隐藏足够；询问在保留官网跨链业务时是否同意实际隔离外部跳转（影响既验收官网身份/资产/店铺/收益转接及商品分享），或者全站新业务 TON-only 暂停非 TON 新单和宣传、保留历史。未在用户明确决定之前替其删除、关闭或更改现有已验收业务，也不配置 Main Mini App、生成公开链接或放行。保留 P3.7/R4/R5、原资金门禁及第九批统计；下一步按用户决定只实施实际必要的合规候选，未完成精准链接六项实机，不另立阶段。
+
+### 2026-12-18：TON-only 新业务实际暂停候选（待 CI、增量与生产证据）
+- 用户明确选择方案一：网站 Premium 仅提供 GRAM（TON 原生资产）/USDT-TON，Mini App 不接入 Premium。非 TON 旧订单及跨链核验、历史审计代码保留，不在前端宣传或分配新 ETH/TRX 付款单。
+- 官网支付选择仅两个明确按钮，旧非 TON payment/network 链接不再预选；V4 Edge 新账单端拒绝非 USDT-TON（含受控许可路径）。审查发现另有旧 create-usdt-premium-order 直写 premium_orders，故实际硬关闭该入口，保留旧实现；旧 create-premium-order 已退役。
+- 数据库增量阻止新非 TON stablecoin invoice、非 TON 路由启用及未绑定历史账单的直接非 TON premium_order；旧账单、已存在订单及确切绑定的历史核验订单保留原路径。只允许受控且原校验通过的历史凭证处理，不新增资金授权、不修改真实订单。CI 使用一次性 PostgreSQL 夹具核验历史保留、旧路径拒绝、TON 候选通过及关闭策略保持。
+- Main Mini App 维持未配置、deep_link_enabled=false、root-only 候选，不能将 TON-only 代码提交认作 Telegram 官方批准或公开放行；还需生产前端、Edge、数据库、外部广告/链接实际核验、真实正数挂牌版本及 BotFather 配置。不得伪造挂牌、不自动激活活动、不启用真实资金。P3.7/R4/R5 保持原分支成果。
