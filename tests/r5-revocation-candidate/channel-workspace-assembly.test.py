@@ -77,6 +77,11 @@ def run(rel):
         sql=path.read_text()
         shape="returns table(wallet_address text,network text,proof_expires_at timestamptz)"
         expr=adapted[path.name]
+        # The original signing test commits fixtures for a separate race runner.
+        # This integrated single-session replay must not retain those fixtures.
+        if path.name=="v4-offchain-signing-jobs.test.sql":
+            ensure(sql.strip().endswith("commit;") and sql.count("\ncommit;")==1,"signing fixture transaction drift")
+            sql=sql.rstrip().removesuffix("commit;")+"rollback;\n"
         ensure(sql.count(shape)==1 and sql.count(expr)==1 and sql.strip().endswith("rollback;"),"legacy test proof shape drift")
         sql=sql.replace(shape,"returns table(wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz)").replace(expr,expr.replace("'-239'::text,","'-239'::text,now(),"))
         psql(LAB,sql)
