@@ -1,0 +1,142 @@
+{
+  "stage": "R6.1",
+  "baseline": "169126e97f666f973724adfee0e6f785acc985ac",
+  "source_run": 50304616706,
+  "source_job": 155167042503,
+  "original": [
+    {
+      "signature": "public.v4_auction_alert_preference(text,uuid,uuid,boolean)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_auction_queue_customer_alerts()",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_bind_recipient(uuid,uuid,text,timestamp with time zone,uuid)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_cancel_reservation(uuid,uuid,text,timestamp with time zone,uuid)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_confirm_intent_recipient(uuid,uuid,text,timestamp with time zone,text)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_offchain_consume_test_wallet_challenge(uuid,uuid,text,timestamp with time zone,text,text,bigint)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_delist(uuid,uuid,text,timestamp with time zone,text)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_offchain_eligibility_snapshot(uuid,uuid,text,timestamp with time zone,uuid,uuid,text)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_issue_test_wallet_challenge(uuid,uuid,text,timestamp with time zone,text)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_link_account(uuid,uuid,text,timestamp with time zone,text)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_offchain_list_payment_attempts(uuid,uuid,text,timestamp with time zone,text)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_offchain_lock_testnet_pilot(uuid,uuid,text,timestamp with time zone,text,uuid,text)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_native_import_allowed(text)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_prepare_intent(uuid,uuid,text,timestamp with time zone,text,text,text,text,uuid)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_offchain_preview_intent_recipient(uuid,uuid,text,timestamp with time zone,text)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_offchain_read_intent(uuid,uuid,text,timestamp with time zone,uuid)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_offchain_read_payment_attempt(uuid,uuid,text,timestamp with time zone,uuid)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_offchain_record_payment_attempt(uuid,uuid,text,timestamp with time zone,uuid,text,text)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_request_delivery_cancel(uuid,uuid,text,timestamp with time zone,uuid)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_reserve(uuid,uuid,text,timestamp with time zone,text,uuid,text,text,text,uuid)",
+      "disposition": "r6_open"
+    },
+    {
+      "signature": "public.v4_offchain_save(uuid,uuid,text,timestamp with time zone,jsonb,text)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_offchain_wallet_assets(uuid,uuid,text,timestamp with time zone,text)",
+      "disposition": "candidate_accepted"
+    },
+    {
+      "signature": "public.v4_telegram_login_claim(uuid,uuid,text)",
+      "disposition": "legacy_closed"
+    },
+    {
+      "signature": "public.v4_telegram_login_finish_profile(uuid,uuid,text,text,text,text,text,text)",
+      "disposition": "legacy_closed"
+    },
+    {
+      "signature": "public.v4_telegram_login_finish(uuid,uuid,text,text,text,text,text)",
+      "disposition": "legacy_closed"
+    },
+    {
+      "signature": "public.v4_telegram_login_logout(uuid,uuid)",
+      "disposition": "legacy_closed"
+    },
+    {
+      "signature": "public.v4_telegram_login_start(uuid,uuid,text,text,text)",
+      "disposition": "legacy_closed"
+    }
+  ],
+  "indirect_candidates": [
+    "public.v4_offchain_issue_intent_code",
+    "public.v4_offchain_save_linked"
+  ],
+  "additional_review_roots": [
+    "v4_auction_claim_customer_alert",
+    "v4_auction_finish_customer_alert",
+    "v4_offchain_native_import",
+    "v4_offchain_request_pilot_cancel",
+    "v4_offchain_issue_eligibility_review",
+    "v4_offchain_consume_eligibility_review",
+    "v4_offchain_claim_payment_attempt",
+    "v4_offchain_read_payment_fixture",
+    "v4_offchain_claim_verified_payment_fixture",
+    "r5_issue_test_wallet_attempt",
+    "r5_test_wallet_attempt_valid",
+    "r5_revoke_test_wallet_attempt",
+    "r5_close_wallet_session",
+    "r5_business_identity_live",
+    "r5_business_identity_username",
+    "r5_business_account_profile",
+    "r5_profile_lookup",
+    "r5_avatar_claim",
+    "r5_avatar_save"
+  ],
+  "note": "Original 27 count is historical. Read-only final catalog and conservative lexical edges distinguish absent, closed, accepted and remaining interfaces; no positive business acceptance implied."
+}

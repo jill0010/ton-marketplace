@@ -302,6 +302,9 @@ try:
     ensure(psql(LAB,q)=="64","integrated workspace effective ACL changed")
     ensure(psql(LAB,"select not public.v4_offchain_group_trade_enabled() and not public.v4_offchain_native_import_enabled() and not exists(select 1 from public.v4_offchain_orders) and not exists(select 1 from public.v4_offchain_delivery);")=="t","fixture data or closed gate changed")
     print("PASS integrated channel/workspace schema, 64 effective RPC ACLs, actual root and object-level regression; all test orders rolled back",flush=True)
+    # R6.1 inventory only: run after all accepted candidate regressions, before forced cleanup.
+    import runpy
+    runpy.run_path(str(ROOT/"tests/r6-baseline-inventory/collect.py"))["collect"](psql,LAB,ROOT)
 finally:
     psql("r5_lab","drop database r5_channel_workspace_lab with (force);")
     ensure(psql("r5_lab","select count(*) from pg_database where datname='r5_channel_workspace_lab';")=="0","channel lab cleanup failed")
