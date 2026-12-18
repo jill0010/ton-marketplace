@@ -477,7 +477,7 @@ export function AssetsPage() {
               <h2 id="asset-listing-title" className="break-words text-[28px] font-bold leading-tight tracking-[-0.025em] text-white">{selected.name}</h2>
               <p className="mt-2 text-sm text-[#8e99a5]">{canListSelected
                 ? selected.type === "username"
-                  ? t("Sell username on Fragment", "在 Fragment 出售用户名")
+                  ? t("Sell username on Freegment", "在 Freegment 出售用户名")
                   : selected.type === "phone_number" ? t("Sell collectible number", "出售收藏号码") : t("Sell collectible gift", "出售收藏礼物")
                 : t("Listing not supported yet", "当前尚不支持上架")}</p>
             </div>

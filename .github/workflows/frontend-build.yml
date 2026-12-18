@@ -6,6 +6,8 @@ on:
     paths:
       - "supabase/operations/v4-admin-center-legacy-root*.sql"
       - "supabase/functions/_shared/admin-wallet-business*.ts"
+      - "supabase/functions/_shared/admin-nft-upload-policy.ts"
+      - "scripts/admin-nft-upload.test.mjs"
       - "supabase/functions/v4-ops-wallet-step/**"
       - "supabase/functions/admin-premium-order-action/**"
       - "supabase/functions/create-v4-premium-stablecoin-order/**"
@@ -166,6 +168,8 @@ on:
     paths:
       - "supabase/operations/v4-admin-center-legacy-root*.sql"
       - "supabase/functions/_shared/admin-wallet-business*.ts"
+      - "supabase/functions/_shared/admin-nft-upload-policy.ts"
+      - "scripts/admin-nft-upload.test.mjs"
       - "supabase/functions/v4-ops-wallet-step/**"
       - "supabase/functions/admin-premium-order-action/**"
       - "supabase/functions/create-v4-premium-stablecoin-order/**"
@@ -677,6 +681,9 @@ jobs:
           deno test --allow-env --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-fast-payment.test.ts
           deno check --config supabase/functions/deno.json supabase/functions/v4-premium-stablecoin-observer/index.ts supabase/functions/admin-premium-order-action/index.ts supabase/functions/v4-premium-stablecoin-status/index.ts supabase/functions/verify-v4-premium-stablecoin-payment/index.ts
           deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts supabase/functions/create-usdt-premium-order/index.ts
+
+      - name: Verify administrator NFT CORS and image-independent text collectibles
+        run: node --experimental-strip-types --test scripts/admin-nft-upload.test.mjs
 
       - name: Verify legacy admin Edge session gates
         run: deno check --config supabase/functions/deno.json supabase/functions/admin-confirm-usdt-payment/index.ts supabase/functions/admin-complete-manual-product-delivery/index.ts supabase/functions/admin-nft-auctions-read/index.ts supabase/functions/admin-resolve-nft/index.ts supabase/functions/telegram-nft-index-sync/index.ts supabase/functions/getgems-catalog-sync/index.ts

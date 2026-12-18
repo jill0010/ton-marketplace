@@ -1,3 +1,4 @@
+import {adminNftPublishable,isTextCollectible} from "../../supabase/functions/_shared/admin-nft-upload-policy.ts";
 import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import { useEffect, useState } from "react";
 import {Link,useSearchParams} from "react-router-dom";
@@ -11,6 +12,7 @@ type ResolvedNft = {
   type: "username" | "phone_number" | "gift";
   address: string | null;
   collection_address: string | null;
+  owner_address?: string | null;
   item_index: string | null;
   name: string | null;
   description: string;
@@ -74,6 +76,7 @@ function downloadBatchTemplate() {
 
 function parseIdentifier(value: string) {
   const input = value.trim();
+  if (/^0:[0-9a-f]{64}$/i.test(input)) return { type: "address" as const, name: input.toLowerCase() };
   const username = input.startsWith("@") ? input.slice(1) : input;
   if (/^[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(username)) {
     return { type: "username" as const, name: `@${username.toLowerCase()}` };
@@ -96,6 +99,7 @@ export function ProductAdminPage() {
   const [saleDuration,setSaleDuration]=useState(0);
   const [batchDuration,setBatchDuration]=useState(0);
   const [resolved, setResolved] = useState<ResolvedNft | null>(null);
+  const [resolvedIdentifier, setResolvedIdentifier] = useState("");
   const [resolving, setResolving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [syncingIndex, setSyncingIndex] = useState(false);
@@ -160,7 +164,7 @@ export function ProductAdminPage() {
         }
         try {
           const parsed = parseIdentifier(row.identifier);
-          if (!parsed || parsed.type === "gift") throw new Error("批量模板目前只支持 @用户名和 +888 号码。");
+          if (!parsed || !isTextCollectible(parsed.type)) throw new Error("批量模板目前只支持 @用户名和 +888 号码。");
           const amount = Number(row.price);
           if (!/^\d{1,10}(\.\d{1,9})?$/.test(row.price) || !Number.isFinite(amount) || amount <= 0 || amount > 1_000_000_000) throw new Error("售价必须大于 0 且最多保留 9 位小数。");
           if (row.currency !== "TON" && row.currency !== "GRAM") throw new Error("币种只支持 TON 或 GRAM。");
@@ -169,8 +173,8 @@ export function ProductAdminPage() {
           if (error) throw new Error(error.message || "NFT 识别失败。");
           if (!data?.success) throw new Error(data?.message || data?.error || "NFT 未通过识别。");
           const nft = data as ResolvedNft;
-          if (nft.type !== parsed.type || !nft.address || !nft.verified_on_chain || !nft.image_url) throw new Error("NFT 类型、链上地址、图片或链上核验不符合发布要求。");
-          const productName = nft.name || parsed.name;
+          if (nft.type !== parsed.type || !adminNftPublishable(nft)) throw new Error("NFT 类型、链上地址、Collection 或链上索引不符合发布要求。");
+          const productName = parsed.name;
           const { data: existing, error: duplicateError } = await supabase.from("products").select("id").eq("nft_item_address", nft.address).limit(1);
           if (duplicateError) throw new Error("检查重复 NFT 失败：" + duplicateError.message);
           if (existing?.length) throw new Error("该 NFT 地址已存在于商品表，已跳过重复发布。");
@@ -180,7 +184,7 @@ export function ProductAdminPage() {
             description: row.description || nft.description || "",
             price: row.price,
             currency: "GRAM",
-            image_url: nft.image_url,
+            image_url: null,
             status: "listed",
             delivery_mode: "manual",
             chain_status: "verified",
@@ -228,13 +232,15 @@ export function ProductAdminPage() {
     setMessage("");
     setSuccess(false);
     setResolved(null);
+    setResolvedIdentifier("");
+    const requestedIdentifier = identifier.trim();
     setResolving(true);
     try {
       if(walletOnly)await confirmWallet();
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || authData.user?.id !== ADMIN_UID) throw new Error("当前账号不是授权管理员，请重新登录。");
       const request = supabase.functions.invoke("admin-resolve-nft", {
-        body: { identifier: identifier.trim() },
+        body: { identifier: requestedIdentifier },
       });
       let timeoutId: number | undefined;
       const timeout = new Promise<never>((_, reject) => {
@@ -266,6 +272,7 @@ export function ProductAdminPage() {
             detail = `${detail}（HTTP ${context.status ?? "未知状态"}）`;
           }
         }
+        if (detail === "Failed to send a request to the Edge Function") detail = "无法连接 NFT 核验服务，请检查网络或稍后重试（尚未登记商品）。";
         throw new Error(detail);
       }
       if (!data) throw new Error("NFT 查询服务返回了空响应，请检查 Supabase Edge Function 日志。");
@@ -273,8 +280,11 @@ export function ProductAdminPage() {
         const detail = data.detail && typeof data.detail === "object" ? ` 诊断信息：${JSON.stringify(data.detail)}` : "";
         throw new Error(`${data.message || resolutionMessage(data.error)}${detail}`);
       }
-      setResolved(data as ResolvedNft);
-      setMessage(data.source === "telegram_web" ? "已从 Telegram 礼物网页读取图片和商品资料，请核对后填写售价并发布。" : "已读取 NFT 资料，请核对图片和名称后再发布。");
+      const nft = data as ResolvedNft;
+      if (!adminNftPublishable(nft)) throw new Error("NFT 资料未满足发布要求：请核对链上地址、Collection、索引或礼物图片。");
+      setResolved(nft);
+      setResolvedIdentifier(requestedIdentifier);
+      setMessage(isTextCollectible(nft.type) ? "已核对 TON 链上资料。用户名和 +888 号码无需图片，请核对资产及所有者后填写售价。" : data.source === "telegram_web" ? "已从 Telegram 礼物网页读取图片和商品资料，请核对后填写售价并发布。" : "已读取 NFT 资料，请核对图片和名称后再发布。");
     } catch (error) {
       console.error("Admin NFT lookup failed:", error);
       setMessage(error instanceof Error && error.message.trim() ? error.message : (typeof error === "string" ? error : "NFT 查询失败：服务返回了无法识别的错误，请检查 Supabase Edge Function 日志。"));
@@ -371,9 +381,17 @@ export function ProductAdminPage() {
       setMessage("格式不正确。请输入 @用户名、+888 电话号码、礼物链接/编号或 TON NFT 地址。");
       return;
     }
-    const pageBasedGift = resolved?.type === "gift" && resolved.source === "telegram_web" && Boolean(resolved.image_url);
-    if (!resolved || !resolved.image_url || (!pageBasedGift && (!resolved.verified_on_chain || !resolved.address))) {
-      setMessage("请先成功读取 NFT 原图并保存到商城图片库，再发布商品。");
+    if (!resolved || resolvedIdentifier !== identifier.trim() || !adminNftPublishable(resolved) ||
+        (parsed.type !== "address" && parsed.type !== resolved.type) ||
+        (parsed.type === "address" && resolved.address?.toLowerCase() !== parsed.name)) {
+      setMessage("请先核验当前 NFT 资料；用户名和号码无需图片，礼物需要有效图片。");
+      return;
+    }
+    const pageBasedGift = resolved.type === "gift" && resolved.source === "telegram_web";
+    const productType = resolved.type;
+    const nameFromAddress = parseIdentifier((resolved.name ?? "").trim());
+    if (parsed.type === "address" && isTextCollectible(productType) && nameFromAddress?.type !== productType) {
+      setMessage("无法确认该 NFT 的名称，请使用原始用户名或号码查询。");
       return;
     }
     const amount = Number(price);
@@ -387,14 +405,14 @@ export function ProductAdminPage() {
       if(walletOnly)await confirmWallet();
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || authData.user?.id !== ADMIN_UID) throw new Error("当前账号不是授权管理员，请重新登录管理员账号。");
-      const productName = parsed.type === "gift"
+      const productName = productType === "gift"
         ? (resolved.name || parsed.name)
-        : parsed.name;
+        : parsed.type === "address" ? nameFromAddress!.name : parsed.name;
       const { data: existing, error: lookupError } = await supabase
         .from("products")
         .select("id")
         .eq("name", productName)
-        .eq("type", parsed.type)
+        .eq("type", productType)
         .eq("delivery_mode", "manual")
         .eq("status", "listed")
         .limit(1);
@@ -403,11 +421,11 @@ export function ProductAdminPage() {
 
       const { error: insertError } = await supabase.from("products").insert({
         name: productName,
-        type: parsed.type,
+        type: productType,
         description: resolved.description || "",
         price: price.trim(),
         currency: "GRAM",
-        image_url: resolved.image_url,
+        image_url: isTextCollectible(productType) ? null : resolved.image_url,
         status: "listed",
         delivery_mode: "manual",
         chain_status: resolved.verified_on_chain ? "verified" : "unverified",
@@ -442,7 +460,7 @@ export function ProductAdminPage() {
           <p className="text-xs uppercase tracking-widest text-zinc-500">TON MARKETPLACE</p>
           <h1 className="mt-2 text-3xl font-semibold text-white">管理员快速上传</h1>
           <p className="mt-2 text-sm text-zinc-400">
-            输入 Telegram 用户名、888 号码、礼物链接或 TON NFT 地址，先读取并核验资料，再登记人工交付商品。
+            输入 Telegram 用户名、888 号码、礼物链接或 TON NFT 地址。用户名及号码只核验链上资料，礼物另读取图片，再登记人工交付商品。
           </p>
         </div>
         <Link to="/admin/manage-products" className="rounded-full border border-green-400/40 px-4 py-2 text-sm font-medium text-green-300 hover:bg-green-400/10">
@@ -494,7 +512,7 @@ export function ProductAdminPage() {
             disabled={resolving || publishing}
             className="w-full rounded-xl border border-white/15 bg-black/20 px-4 py-3 text-white outline-none focus:border-white/40 disabled:opacity-50"
           />
-          <p className="text-xs text-zinc-500">输入 @用户名、+888 号码或粘贴 t.me/nft 礼物链接，稍作停顿后自动识别 NFT 图片和资料。</p>
+          <p className="text-xs text-zinc-500">输入 @用户名、+888 号码或粘贴 t.me/nft 礼物链接，稍作停顿后自动核验 NFT 资料（仅礼物需要图片）。</p>
         </div>
 
         <button
@@ -512,12 +530,14 @@ export function ProductAdminPage() {
           disabled={resolving || publishing || !identifier.trim()}
           className="w-full rounded-full border border-sky-400/40 bg-sky-400/10 px-5 py-3 text-sm font-semibold text-sky-200 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {resolving ? "正在读取 NFT 商品资料与图片……" : "自动识别 NFT 图片与资料"}
+          {resolving ? "正在核验 NFT 资料……" : "核验 NFT 资料（礼物含图片）"}
         </button>
 
         {resolved && (
           <div className="grid gap-4 rounded-xl border border-emerald-400/30 bg-emerald-400/[0.05] p-4 sm:grid-cols-[160px_1fr]">
-            {resolved.image_url ? (
+            {isTextCollectible(resolved.type) ? (
+              <div className="flex aspect-square items-center justify-center break-all p-3 text-center text-lg font-semibold text-sky-200">{resolved.name || identifier}</div>
+            ) : resolved.image_url ? (
               <img src={resolved.image_url} alt={resolved.name || "NFT"} className="aspect-square w-full rounded-lg bg-black/20 object-contain" />
             ) : (
               <div className="flex aspect-square items-center justify-center rounded-lg bg-black/20 text-sm text-zinc-500">链上未提供图片</div>
@@ -525,6 +545,7 @@ export function ProductAdminPage() {
             <div className="min-w-0 space-y-2 text-sm">
               <p className="font-semibold text-white">{resolved.name || "Telegram NFT"}</p>
               {resolved.address && <p className="break-all text-xs text-zinc-400">NFT：{resolved.address}</p>}
+              {resolved.owner_address && <p className="break-all text-xs text-zinc-400">链上所有者：{resolved.owner_address}</p>}
               <p className="break-all text-xs text-zinc-400">Collection：{resolved.collection_address || "—"}</p>
               <p className="text-xs text-zinc-400">Index：{resolved.item_index || "—"}</p>
               <p className="text-xs text-emerald-200">{resolved.source === "telegram_web" ? "资料直接读取自 Telegram 礼物公开网页；未调用 Portals API。" : resolved.verified_on_chain ? "已核对 TON 链上 NFT 资料。" : "已读取公开商品资料，尚未进行链上核验。"}</p>
@@ -558,7 +579,7 @@ export function ProductAdminPage() {
         <button
           type="button"
           onClick={() => void publishManualListing()}
-          disabled={resolving || publishing || !resolved}
+          disabled={resolving || publishing || !resolved || resolvedIdentifier !== identifier.trim() || !adminNftPublishable(resolved)}
           className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-50"
         >
           {publishing ? "正在登记商品……" : "确认发布（人工交付）"}

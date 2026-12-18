@@ -1,14 +1,8 @@
+import {adminNftCors,adminNftOriginAllowed,isTextCollectible,rawNftAddress} from "../_shared/admin-nft-upload-policy.ts";
 import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const ADMIN_USER_ID = "0744f173-3f36-438f-b265-9cb3be95ad78";
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://ton-marketplace-cvj.pages.dev",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
-};
-
 type JsonObject = Record<string, unknown>;
 type PortalsGift = {
   name?: string;
@@ -30,13 +24,6 @@ type TonNftResponse = {
   nft_items?: TonNft[];
   metadata?: Record<string, { token_info?: Array<{ name?: string; description?: string; image?: string }> }>;
 };
-
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
 
 function str(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -133,7 +120,7 @@ async function readTonNft(address: string, apiKey: string) {
   });
   if (!response.ok) throw new Error(`TONCENTER_HTTP_${response.status}`);
   const payload = await response.json() as TonNftResponse;
-  const nft = payload.nft_items?.find((item) => item.address);
+  const nft = payload.nft_items?.find((item) => typeof item.address === "string" && item.address.toLowerCase() === address.toLowerCase());
   if (!nft?.address || nft.init !== true) throw new Error("NFT_NOT_FOUND_OR_NOT_INITIALIZED");
   const itemAddress = nft.address;
   const content = nft.content ?? {};
@@ -186,13 +173,14 @@ async function storeNftImage(service: Pick<ReturnType<typeof createClient>, "sto
 }
 
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("Origin");
+  const corsHeaders = adminNftCors(origin);
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+    status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+  if (!adminNftOriginAllowed(origin)) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
-
-  const origin = req.headers.get("Origin");
-  if (origin && origin !== "https://ton-marketplace-cvj.pages.dev") {
-    return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
-  }
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -282,7 +270,17 @@ Deno.serve(async (req: Request) => {
       if ((chain.collection_address ?? "").toLowerCase() !== item.collection_address.toLowerCase()) {
         return json({ error: "NFT_COLLECTION_MISMATCH", message: "索引记录与 TON 链上 Collection 不一致，已阻止自动发布。" }, 409);
       }
-      const storedImage = await storeNftImage(service, item.image_url || chain.image_url, parsed.kind + ":" + normalized);
+      // Index identity alone never authorizes a collection. Require the live
+      // official mainnet allowlist and exact chain address/index, independently of artwork.
+      const { data: approved, error: approvalError } = await service
+        .from("telegram_nft_collection_allowlist").select("collection_address")
+        .eq("enabled", true).eq("network", "-239").eq("asset_type", parsed.kind);
+      if (approvalError) return json({ error: "COLLECTION_ALLOWLIST_READ_FAILED" }, 500);
+      if (!rawNftAddress(chain.address) || !rawNftAddress(chain.collection_address) ||
+          !rawNftAddress(chain.owner_address) || !chain.item_index || !/^\d+$/.test(chain.item_index) ||
+          !(approved ?? []).some(row => row.collection_address.toLowerCase() === chain.collection_address?.toLowerCase())) {
+        return json({ error: "COLLECTION_NOT_ALLOWLISTED", message: "NFT 链上资料或官方 Collection 白名单核验未通过。" }, 409);
+      }
       return json({
         success: true,
         type: parsed.kind,
@@ -291,7 +289,8 @@ Deno.serve(async (req: Request) => {
         item_index: chain.item_index,
         name: item.nft_name,
         description: item.description || chain.description,
-        image_url: storedImage,
+        image_url: null,
+        owner_address: chain.owner_address,
         verified_on_chain: true,
         source: "tonapi_or_toncenter_index",
         attributes: item.attributes,
@@ -300,7 +299,6 @@ Deno.serve(async (req: Request) => {
     }
 
     const chain = await readTonNft(parsed.value, tonApiKey);
-    const storedImage = await storeNftImage(service, chain.image_url, "address:" + parsed.value);
     const { data: allowlist, error: allowlistError } = await service
       .from("telegram_nft_collection_allowlist")
       .select("asset_type,collection_address")
@@ -312,6 +310,12 @@ Deno.serve(async (req: Request) => {
     );
     if (!matched) return json({ error: "COLLECTION_NOT_ALLOWLISTED", message: "NFT 存在于 TON 链上，但其 Collection 不在商城已核验的 Telegram 官方 Collection 白名单中。" }, 409);
 
+    const textAsset = isTextCollectible(matched.asset_type);
+    if (textAsset && (!rawNftAddress(chain.address) || !rawNftAddress(chain.collection_address) ||
+        !rawNftAddress(chain.owner_address) || !chain.item_index || !/^\d+$/.test(chain.item_index))) {
+      return json({ error: "NFT_RESOLUTION_FAILED", message: "NFT 链上地址、所有者或索引无效。" }, 409);
+    }
+    const storedImage = textAsset ? null : await storeNftImage(service, chain.image_url, "address:" + parsed.value);
     return json({ success: true, type: matched.asset_type, ...chain, image_url: storedImage, source: "ton_chain" });
   } catch (error) {
     console.error("admin-resolve-nft:", error);

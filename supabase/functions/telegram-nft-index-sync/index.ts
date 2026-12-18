@@ -1,26 +1,22 @@
+import {adminNftCors,adminNftOriginAllowed} from "../_shared/admin-nft-upload-policy.ts";
 import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const ADMIN_USER_ID = "0744f173-3f36-438f-b265-9cb3be95ad78";
 const CRON_SECRET_SHA256 = "cc3a55f3f2ecc5bdac5e4bfc9a122c771ac441c2a12f1ab3f4b11fb64696829d";
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "https://ton-marketplace-cvj.pages.dev",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-index-cron-secret",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Vary": "Origin",
-};
-const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
-  status, headers: { ...corsHeaders, "Content-Type": "application/json" },
-});
 const normalize = (type: string, name: string) => type === "username"
   ? name.trim().replace(/^@/, "").toLowerCase()
   : name.replace(/\D/g, "");
 
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("Origin");
+  const corsHeaders = adminNftCors(origin, ", x-index-cron-secret");
+  const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), {
+    status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+  if (!adminNftOriginAllowed(origin)) return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
-  const origin = req.headers.get("Origin");
-  if (origin && origin !== "https://ton-marketplace-cvj.pages.dev") return json({ error: "ORIGIN_NOT_ALLOWED" }, 403);
 
   try {
     const url = Deno.env.get("SUPABASE_URL");
