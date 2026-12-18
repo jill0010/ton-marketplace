@@ -330,3 +330,10 @@ test("R5 purchase intent and recipient code paths use exact scoped identity with
  const runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
  assert.ok(runner.includes('file=HERE/"business-intent-scope.review.sql"')&&runner.includes('file=HERE/"business-intent-scope.test.sql"')&&runner.includes("intent fixture rollback residual"));
 });
+
+test("R5 actual browser SDK request phases and exact logout are fail closed",()=>{
+ const s=readFileSync(new URL("./auth-browser-sdk-fixture.mjs",import.meta.url),"utf8");
+ for(const marker of ["readyOnce??=","refreshRequests.has(refreshPhase)","wrong refresh predecessor","scope\")!==\"local\"","logoutCalls===1&&exactLogoutCalls===1","Logout not queued behind pending refresh","Worker HTTP lifecycle mismatch","requestTrace,unexpected","SDK cross-page logout and storage cleanup"])assert.ok(s.includes(marker),marker);
+ assert.ok(s.includes('status:400')&&s.includes("Unexpected SDK HTTP request: "));
+ assert.ok(s.includes("localStorage.getItem(storageKey)===null")&&s.includes("pending.some(x=>x.name===sdkLockName)"));
+});
