@@ -81,7 +81,7 @@ function parseIdentifier(value: string) {
   if (/^[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(username)) {
     return { type: "username" as const, name: `@${username.toLowerCase()}` };
   }
-  if (/^\+?888(?:[\s-]*\d){6,}$/.test(input)) {
+  if (/^\+?888(?:[\s-]*\d){8}$/.test(input)) {
     return { type: "phone_number" as const, name: `+${input.replace(/\D/g, "")}` };
   }
   const giftLink = input.match(/^(?:https?:\/\/)?(?:www\.)?t\.me\/nft\/([a-zA-Z0-9_-]+)\/?$/i);
@@ -244,7 +244,7 @@ export function ProductAdminPage() {
       });
       let timeoutId: number | undefined;
       const timeout = new Promise<never>((_, reject) => {
-        timeoutId = window.setTimeout(() => reject(new Error("查询超过 20 秒仍未响应。请稍后重试或检查 Telegram 页面是否可访问。")), 20000);
+        timeoutId = window.setTimeout(() => reject(new Error("查询超过 20 秒仍未响应。请稍后重试；礼物请确认 Telegram 页面可公开访问。")), 20000);
       });
       let result: Awaited<typeof request>;
       try {
@@ -364,8 +364,10 @@ export function ProductAdminPage() {
       PORTALS_LOOKUP_FAILED: "Portals 礼物查询接口暂时失败，请稍后重试。",
       TON_NFT_VERIFICATION_FAILED: "Portals 已找到礼物，但读取 TON 链上 NFT 失败。请稍后重试。",
       GIFT_NOT_MINTED: "Portals 找到了礼物，但它尚未铸造为 TON NFT，暂时不能作为链上 NFT 发布。",
-      IDENTIFIER_INDEX_REQUIRED: "当前索引尚未收录该标识。请先点击“同步用户名 / +888 NFT 索引”，同步后重新识别。",
-      NFT_IDENTIFIER_AMBIGUOUS: "索引中存在多个同名 NFT，暂不能自动选择，请输入 TON NFT 原始地址核对。",
+      NFT_IDENTIFIER_NOT_FOUND: "TON 主网公开查询未找到对应收藏 NFT，请核对标识或输入 NFT 原始地址。",
+      NFT_CHAIN_PROVIDER_UNAVAILABLE: "TON 主网查询服务暂时不可用，请稍后重试；无需同步商城索引。",
+      NFT_CHAIN_EVIDENCE_INVALID: "链上 NFT 地址、标识、Collection 或所有者核验未通过。",
+      NFT_IDENTIFIER_AMBIGUOUS: "多个链上 NFT 匹配该标识，暂不能自动选择，请输入 TON NFT 原始地址核对。",
       GIFT_NOT_FOUND_OR_NOT_MINTED: "没有找到该礼物，或者该礼物尚未铸造为 TON NFT。",
       COLLECTION_NOT_ALLOWLISTED: "NFT 地址有效，但所属 Collection 不在官方白名单中，不能作为已核验商品发布。",
     };
@@ -469,8 +471,8 @@ export function ProductAdminPage() {
       </header>
 
       <div className="rounded-xl border border-emerald-400/25 bg-emerald-400/[0.06] p-4 text-sm leading-6 text-emerald-100">
-        <p className="font-semibold">后台自动同步已开启</p>
-        <p className="mt-1 text-emerald-100/80">用户名和 +888 NFT 索引由 Supabase 后台每 5 分钟自动同步一次。首次全量索引会自动续页；完成后继续定期检查最新 NFT。无需保持此页面打开，也无需手动点击同步。</p>
+        <p className="font-semibold">TON 主网实时核验</p>
+        <p className="mt-1 text-emerald-100/80">用户名和 +888 号码优先读取 TON 主网官方 Collection 与 NFT 合约，查询服务异常时使用公开链上精确查询，不依赖商城索引是否已收录。后台索引仍可自动同步用于其他查询，无需手动同步后再上传。</p>
       </div>
 
 
@@ -521,7 +523,7 @@ export function ProductAdminPage() {
           disabled={syncingIndex || resolving || publishing}
           className="w-full rounded-full border border-amber-400/40 bg-amber-400/10 px-5 py-3 text-sm font-semibold text-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {syncingIndex ? "正在执行立即同步……" : "立即手动同步（可选）"}
+          {syncingIndex ? "正在执行立即同步……" : "更新商城索引（可选，与上传无关）"}
         </button>
 
         <button

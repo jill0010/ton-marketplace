@@ -1,4 +1,6 @@
 import {adminNftCors,adminNftOriginAllowed,isTextCollectible,rawNftAddress} from "../_shared/admin-nft-upload-policy.ts";
+import {Cell} from "@ton/core";
+import {CollectibleLookupError,resolveLiveTextCollectible} from "../_shared/admin-live-collectible.ts";
 import {legacyRootAccess} from "../_shared/admin-wallet-business.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
@@ -104,8 +106,8 @@ function parseInput(value: string) {
   const bareSlug = input.match(/^([a-zA-Z][a-zA-Z0-9_-]*-\d{1,12})$/)?.[1];
   const slug = link?.[1] ?? (input.startsWith("t.me/nft/") ? input.slice("t.me/nft/".length).replace(/\/$/, "") : bareSlug ?? null);
   if (slug && /^[a-zA-Z0-9_-]{3,128}$/.test(slug)) return { kind: "gift" as const, slug };
-  if (/^@[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(input)) return { kind: "username" as const, value: input.toLowerCase() };
-  if (/^\+?888[\s-]*[0-9][\s-]*[0-9][\s-]*[0-9][\s-]*[0-9][\s-]*[0-9][\s-]*[0-9]+$/.test(input)) {
+  if (/^@?[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(input)) return { kind: "username" as const, value: "@" + input.replace(/^@/, "").toLowerCase() };
+  if (/^\+?888(?:[\s-]*\d){8}$/.test(input)) {
     return { kind: "phone_number" as const, value: `+${input.replace(/\D/g, "")}` };
   }
   if (/^-?[0-9]+:[0-9a-fA-F]{64}$/.test(input)) return { kind: "address" as const, value: input.toLowerCase() };
@@ -244,58 +246,27 @@ Deno.serve(async (req: Request) => {
     }
 
     if (parsed.kind === "username" || parsed.kind === "phone_number") {
-      const normalized = parsed.kind === "username" ? parsed.value.replace(/^@/, "").toLowerCase() : parsed.value.replace(/\D/g, "");
-      const { data: indexed, error: indexError } = await service
-        .from("telegram_nft_items")
-        .select("nft_address,collection_address,nft_name,image_url,description,attributes,metadata")
-        .eq("asset_type", parsed.kind)
-        .eq("normalized_identifier", normalized)
-        .limit(2);
-      if (indexError) return json({ error: "NFT_INDEX_READ_FAILED", message: "读取 Telegram NFT 索引失败。" }, 500);
-      if (!indexed?.length) {
-        const { data: syncState } = await service.from("telegram_nft_index_sync_state")
-          .select("is_complete,items_synced").eq("asset_type", parsed.kind).limit(1).maybeSingle();
-        return json({
-          error: "IDENTIFIER_INDEX_REQUIRED",
-          message: "当前索引尚未收录该标识。请先在管理员快速上传页面执行“同步用户名/888号码 NFT 索引”，同步完成后重新识别。",
-          type: parsed.kind,
-          identifier: parsed.value,
-          index_items_synced: syncState?.items_synced ?? 0,
-          index_complete: syncState?.is_complete ?? false,
-        }, 503);
-      }
-      if (indexed.length > 1) return json({ error: "NFT_IDENTIFIER_AMBIGUOUS", message: "索引中存在多个同名 NFT，暂不能自动选择，请使用 NFT 原始地址核对。" }, 409);
-      const item = indexed[0];
-      const chain = await readTonNft(item.nft_address, tonApiKey);
-      if ((chain.collection_address ?? "").toLowerCase() !== item.collection_address.toLowerCase()) {
-        return json({ error: "NFT_COLLECTION_MISMATCH", message: "索引记录与 TON 链上 Collection 不一致，已阻止自动发布。" }, 409);
-      }
-      // Index identity alone never authorizes a collection. Require the live
-      // official mainnet allowlist and exact chain address/index, independently of artwork.
       const { data: approved, error: approvalError } = await service
         .from("telegram_nft_collection_allowlist").select("collection_address")
         .eq("enabled", true).eq("network", "-239").eq("asset_type", parsed.kind);
       if (approvalError) return json({ error: "COLLECTION_ALLOWLIST_READ_FAILED" }, 500);
-      if (!rawNftAddress(chain.address) || !rawNftAddress(chain.collection_address) ||
-          !rawNftAddress(chain.owner_address) || !chain.item_index || !/^\d+$/.test(chain.item_index) ||
-          !(approved ?? []).some(row => row.collection_address.toLowerCase() === chain.collection_address?.toLowerCase())) {
-        return json({ error: "COLLECTION_NOT_ALLOWLISTED", message: "NFT 链上资料或官方 Collection 白名单核验未通过。" }, 409);
+      try {
+        const result = await resolveLiveTextCollectible(parsed.kind, parsed.value,
+          (approved ?? []).map(row => row.collection_address), tonApiKey, fetch,
+          boc => Cell.fromBase64(boc).beginParse().loadAddress().toRawString());
+        return json({ ...result, image_url: null });
+      } catch (error) {
+        if (!(error instanceof CollectibleLookupError)) throw error;
+        const messages: Record<string, string> = {
+          INVALID_IDENTIFIER: "请输入有效收藏用户名或完整 +888 匿名号码（888 后八位数字）。",
+          COLLECTION_ALLOWLIST_INVALID: "官方 TON 主网 Collection 配置不可用，暂不能核验。",
+          NFT_IDENTIFIER_NOT_FOUND: "TON 主网公开查询未找到此标识对应的收藏 NFT。请核对标识，或输入 TON NFT 原始地址。",
+          NFT_CHAIN_PROVIDER_UNAVAILABLE: "TON 主网查询服务暂时不可用，请稍后重试；无需同步商城索引。",
+          NFT_CHAIN_EVIDENCE_INVALID: "链上 NFT 地址、标识、Collection、初始化状态或所有者核验未通过。",
+          NFT_IDENTIFIER_AMBIGUOUS: "多个链上 NFT 匹配该标识，暂不能自动选择，请输入 TON NFT 原始地址核对。",
+        };
+        return json({error:error.code, message:messages[error.code]}, error.status);
       }
-      return json({
-        success: true,
-        type: parsed.kind,
-        address: chain.address,
-        collection_address: chain.collection_address,
-        item_index: chain.item_index,
-        name: item.nft_name,
-        description: item.description || chain.description,
-        image_url: null,
-        owner_address: chain.owner_address,
-        verified_on_chain: true,
-        source: "tonapi_or_toncenter_index",
-        attributes: item.attributes,
-        metadata: item.metadata,
-      });
     }
 
     const chain = await readTonNft(parsed.value, tonApiKey);
