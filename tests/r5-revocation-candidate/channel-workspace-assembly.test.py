@@ -321,6 +321,9 @@ try:
     psql(LAB,file=ROOT/"tests/r6-baseline-inventory/pair-lifecycle-pilot.review.sql")
     runpy.run_path(str(ROOT/"tests/r6-baseline-inventory/pair-lifecycle-race.py"))["run"](psql,LAB,BASE,env,ROOT)
     ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'fa000000-%') and not exists(select 1 from public.v4_offchain_channels where chat_id in ('-100999010101','-100999010201','-100999010202'));")=="t","R6 C pair race escaped clone")
+    psql(LAB,file=ROOT/"tests/r6-baseline-inventory/native-import-scope.review.sql")
+    print(psql(LAB,file=ROOT/"tests/r6-baseline-inventory/native-import-scope.test.sql"),flush=True)
+    ensure(psql(LAB,"select not public.v4_offchain_native_import_enabled() and not public.v4_offchain_group_trade_enabled() and not exists(select 1 from auth.sessions where id::text like 'fb000000-%') and not exists(select 1 from public.v4_offchain_channels where chat_id in ('-100999011101','-100999011102','-100999011103')) and not exists(select 1 from private.v4_offchain_wallet_accounts where telegram_id in ('999011101','999011102')) and not exists(select 1 from private.wallet_identity_sessions where auth_user_id::text like 'fb000000-%');")=="t","R6 D native import fixture rollback residual")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)

@@ -416,3 +416,12 @@ test("R6.2-C publication and lifecycle lock order, legacy pilot only and real re
  assert.ok(state.includes("pg_advisory_xact_lock")&&state.indexOf("pg_advisory_xact_lock")<state.indexOf("r5_auth_session_live")&&state.indexOf("r5_auth_session_live")<state.indexOf("for update;")&&state.includes("return 'pending'")&&state.includes("c.revoked_at is null"));
  assert.ok(s.includes("C actual issue entry source drift")&&s.includes("C wallet state accepted source drift")&&s.includes("C actual wallet state ACL drift")&&r.includes("w.wait_event='advisory'")&&r.includes("pending buyer unexpectedly admitted another challenge")&&r.includes("post-race exact challenge scope"));
 });
+
+test("R6.2-D native import preserves closed gate and draft-only linked authority",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r6-baseline-inventory/native-import-scope.review.sql"),t=read("tests/r6-baseline-inventory/native-import-scope.test.sql"),r=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(s.includes("fe56e115b36a84902d1a3cfaac34dccb")&&s.includes("59aa6b9bfcbe3b96e620ea3915f43f7c")&&s.includes("owner to r5_native_owner"));
+ assert.ok(s.includes("r5_business_identity_live(picked.a,picked.sid,p_id,picked.rev)")&&s.includes("pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_id,41970))")&&s.includes("hashtextextended(p_id,41962)")&&s.includes("for update of s")&&s.includes("for share"));
+ assert.ok(s.includes("D native import identity table reopened")&&s.includes("D native import default gate open")&&!s.includes("grant select")&&s.includes("p_type,'draft'")&&!/insert into public\.v4_offchain_orders/i.test(s));
+ assert.ok(t.includes("closed native gate bypass")&&t.includes("foreign asset conflict failed")&&t.includes("expired native session admitted")&&t.includes("rollback;")&&r.includes("R6 D native import fixture rollback residual"));
+});
