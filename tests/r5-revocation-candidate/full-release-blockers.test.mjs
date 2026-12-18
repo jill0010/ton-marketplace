@@ -376,3 +376,13 @@ test("R6.2-B candidate preserves no new unpaid reservation and actual restricted
  assert.ok(edge.includes('if(body.action==="reserve-offchain-order")return fail(503,"OFFCHAIN_RESERVATIONS_DISABLED");'));
  assert.ok(t.includes("new unpaid reservation allowed")&&t.includes("review-only notice")&&t.includes("rollback;")&&r.includes("R6 B fixture rollback residual"));
 });
+
+test("R6.2-B indirect pilot cancellation checks locked enrollment and real quota race without reopening payment ledger",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r6-baseline-inventory/pilot-cancel-scope.review.sql"),r=read("tests/r6-baseline-inventory/pilot-cancel-race.py"),f=read("tests/r6-baseline-inventory/pilot-cancel-race.setup.sql"),runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(s.includes("2086e60c3d3261c65d2eaea087ebbb1c")&&s.includes("r5_business_identity_live")&&s.includes("41964")&&s.includes("for share of p"));
+ assert.ok(s.indexOf("for update;")<s.indexOf("for share of p")&&s.includes("d.recipient_seen_at is null")&&s.includes("private payment ledger privilege reopened")&&!s.includes("grant execute"));
+ assert.ok(s.includes("return public.v4_offchain_request_delivery_cancel")&&!/insert into public\.v4_offchain_testnet_payment_intents/i.test(s));
+ assert.ok(r.includes("pg_blocking_pids")&&r.includes('race("buyer-daily-quota"')&&r.includes('race("recipient-observation"')&&r.includes("drop database ")&&r.includes("with (force)"));
+ assert.ok(r.includes(")=10 and")&&r.includes("cancellation_source='timeout'")&&f.includes("n<=9 then 'buyer'")&&f.includes("n=10 then 'timeout'")&&runner.includes("R6 B race escaped clone"));
+});

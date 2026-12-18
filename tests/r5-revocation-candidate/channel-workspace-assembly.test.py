@@ -303,6 +303,10 @@ try:
     ensure(psql(LAB,"select not exists(select 1 from private.wallet_identity_sessions where auth_user_id::text like 'f7000000-%');")=="t","R6 B wallet fixture rollback residual")
     print("PASS R6 B synthetic wallet lookup restored and wallet fixture rolled back",flush=True)
     ensure(psql(LAB,"select not exists(select 1 from public.v4_offchain_orders where id::text like 'f7000000-%') and not exists(select 1 from public.v4_offchain_channels where chat_id in ('-100999007101','-100999007102','-100999007103','-100999007104','-100999007105')) and not exists(select 1 from auth.sessions where id::text like 'f7000000-%');")=="t","R6 B fixture rollback residual")
+    psql(LAB,file=ROOT/"tests/r6-baseline-inventory/pilot-cancel-scope.review.sql")
+    import runpy
+    runpy.run_path(str(ROOT/"tests/r6-baseline-inventory/pilot-cancel-race.py"))["run"](psql,LAB,BASE,env,ROOT)
+    ensure(psql(LAB,"select not exists(select 1 from public.v4_offchain_orders where buyer_telegram_id='999008101') and not exists(select 1 from auth.sessions where id::text like 'f8000000-%');")=="t","R6 B race escaped clone")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)
