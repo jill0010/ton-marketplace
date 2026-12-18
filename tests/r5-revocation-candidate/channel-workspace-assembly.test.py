@@ -35,6 +35,20 @@ def ensure(value,message):
 # of the two minimal stand-ins; do not replay stand-in-dependent inserts here.
 manifest=json.loads((HERE/"channel-workspace-assembly.json").read_text())
 workspace=json.loads((HERE/"workspace-ordered-assembly.json").read_text())
+extended=json.loads((HERE/"p2-p3-integrated-assembly.json").read_text())
+front=(ROOT/extended["frontend"]).read_text()
+a2=front.index("      - name: Verify channel administrator access and audit in disposable PostgreSQL")
+b2=front.index("# Second disposable DB models the deployed legacy schema",a2)
+ensure(re.findall(r"< (supabase/operations/v4-offchain-[a-z0-9.-]+\.sql)",front[a2:b2])==extended["p2"],"P2/P3 source order drift")
+data_source=(ROOT/extended["contracts"]).read_text()
+da=data_source.index("      - name: Verify listing admission, historical versions and proven sales")
+db=data_source.index("      - name: Verify atomic dormant V4 production database integration",da)
+ds=data_source[da:db]
+data_order=re.search(r"for f in (.*?); do",ds).group(1).split()
+excluded={"supabase/operations/"+n+".sql" for n in ("v4-telegram-login","v4-offchain-channels","v4-offchain-orders","v4-offchain-delivery")}
+ensure([p for p in data_order if p not in excluded]==extended["preData"]+extended["rates"],"data foundation source order drift")
+fixture="\n".join(line.removeprefix("          ") for line in re.search(r"<<'SQL'\n([\s\S]*?)\n\s*SQL",ds).group(1).splitlines()).replace("ALTER ROLE service_role BYPASSRLS;\n","")
+ensure(fixture==extended["sourceDataFixture"],"data foundation fixture drift")
 source=(ROOT/manifest["source"]).read_text()
 a=source.index("      - name: Test channel recipient, delivery and cancellation ledger")
 b=source.index("      - name: Type-check S09 Supabase signer",a)
@@ -48,9 +62,27 @@ ensure(psql("r5_lab","select count(*) from pg_database where datname='r5_channel
 psql("r5_lab","create database r5_channel_workspace_lab template template0;")
 def run(rel):
     path=ROOT/rel
-    ensure(path.is_file() and path.resolve().parent==ROOT/"supabase/operations","unexpected SQL path")
+    ensure(path.is_file() and (path.resolve().parent==ROOT/"supabase/operations" or rel=="supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql"),"unexpected SQL path")
     print("RUN channel/workspace SQL",rel,flush=True)
-    psql(LAB,file=path)
+    # Four legacy test-local proof stubs have a three-column return type.
+    # Adapt only the synthetic return shape to match the existing four-column
+    # workspace fixture. Preserve every test assertion and rollback boundary.
+    adapted={
+        "v4-offchain-reservation-p2.test.sql":"'-239'::text,now()+interval '1 hour'",
+        "v4-offchain-purchase-intents.test.sql":"'-239'::text,now()+interval '1 hour'",
+        "v4-offchain-payment-eligibility.test.sql":"'-239'::text,now()+interval '1 hour'",
+        "v4-offchain-signing-jobs.test.sql":"'-239'::text,max(t.expires_at)",
+    }
+    if path.name in adapted:
+        sql=path.read_text()
+        shape="returns table(wallet_address text,network text,proof_expires_at timestamptz)"
+        expr=adapted[path.name]
+        ensure(sql.count(shape)==1 and sql.count(expr)==1 and sql.strip().endswith("rollback;"),"legacy test proof shape drift")
+        sql=sql.replace(shape,"returns table(wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz)").replace(expr,expr.replace("'-239'::text,","'-239'::text,now(),"))
+        psql(LAB,sql)
+        print("PASS original regression with four-column synthetic proof shape",path.name,flush=True)
+    else:
+        psql(LAB,file=path)
 try:
     ensure(psql(LAB,"select current_database()||':'||current_user;")==LAB+":r5_lab","wrong lab")
     ensure(psql(LAB,"select rolbypassrls from pg_roles where rolname='service_role';")=="t","expected isolated service fixture role")
@@ -64,11 +96,18 @@ try:
                 ensure(sql.count(old)==1,"auth fixture drift")
                 psql(LAB,sql.replace(old,"CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL,not_after timestamptz);"))
                 for rel in core+manifest["extras"]:run(rel)
+                # Actual source relations before workspace source views.
+                psql(LAB,extended["sourceDataFixture"])
+                for rel in extended["preData"]:run(rel)
             else:
                 # Actual tables already exist BEFORE CREATE VIEW attention_sources.
                 for old in (
                     "CREATE TABLE public.v4_offchain_delivery(order_id uuid PRIMARY KEY,network_global_id integer,state text,observation text,observed_at timestamptz);",
                     "CREATE TABLE public.v4_telegram_identities(session_id uuid PRIMARY KEY,actor uuid,telegram_id text,verified_at timestamptz,expires_at timestamptz);",
+                    "CREATE TABLE public.marketplace_v3_mainnet_orders(id uuid PRIMARY KEY,network_global_id integer,payment_state text,nft_delivery_state text,reserve_state text,settlement_state text);",
+                    "CREATE TABLE public.v4_nft_listing_conflicts(asset_raw text PRIMARY KEY,fixed_count bigint,auction_count bigint,pending_request_count bigint);",
+                    "CREATE TABLE public.v4_auction_listing_requests(id uuid PRIMARY KEY,state text);",
+                    "CREATE TABLE public.v4_nft_auctions(id uuid PRIMARY KEY,network_global_id integer,state text,operations_hold boolean);",
                 ):
                     if old in sql:
                         ensure(sql.count(old)==1,"stand-in fixture drift")
@@ -95,6 +134,16 @@ try:
     print("PASS actual atomic channel installer 13 modules; active-order refusal and no partial schema",flush=True)
     for rel in manifest["post"]:run(rel)
     psql(LAB,file=HERE/"channel-workspace-assembly.test.sql")
+    for rel in extended["additional"][:2]:run(rel)
+    for rel in extended["p2"]:
+        run(rel)
+        if rel=="supabase/operations/v4-offchain-admission-registry.sql":run(extended["additional"][2])
+    # Rate triggers are installed after legacy synthetic listing scenarios.
+    # Run their original positive/negative regression with fixture-only rate;
+    # leave the cache empty and never invoke a production enable script.
+    for rel in extended["rates"]:run(rel)
+    psql(LAB,file=HERE/"p2-p3-cross-source.test.sql")
+    print("PASS integrated P2/P3 "+str(len(extended["p2"]))+" source SQL steps, data foundation and final candidate role matrix",flush=True)
     # Recheck effective workspace ACLs in the integrated DB, rather than
     # trusting the preceding workspace-only assembly. No new role grant.
     names=workspace["expectedSignatures"]

@@ -246,3 +246,16 @@ test("R5 actual channel and workspace integration retains source order and close
  assert.ok(runner.includes("integrated workspace effective ACL changed")&&runner.includes("not public.v4_offchain_group_trade_enabled()"));
  assert.ok(sql.includes("workspace staff elevated to channel root")&&sql.includes("other task history leaked")&&sql.includes("expired root mutation admitted")&&sql.includes("financial function exposed")&&sql.includes("rollback;"));
 });
+
+test("R5 P2/P3 final role matrix and data foundation run with real integrated source relations",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const m=JSON.parse(read("tests/r5-revocation-candidate/p2-p3-integrated-assembly.json"));
+ assert.equal(m.history.length,35);
+ assert.equal(m.p2.length,21);
+ assert.equal(m.preData.length,8);
+ assert.equal(m.rates.length,2);
+ assert.ok(m.p2.includes("supabase/operations/v4-offchain-order-candidate-final-security.test.sql"));
+ const s=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(s.includes("P2/P3 source order drift")&&s.includes("data foundation source order drift")&&s.includes("p2-p3-cross-source.test.sql"));
+ assert.ok(read("tests/r5-revocation-candidate/p2-p3-cross-source.test.sql").includes("candidate ledger scope leak")&&read("tests/r5-revocation-candidate/p2-p3-cross-source.test.sql").includes("security_invoker=true"));
+});
