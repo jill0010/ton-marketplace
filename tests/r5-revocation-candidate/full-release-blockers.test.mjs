@@ -296,7 +296,7 @@ test("R5 integrated OAuth candidate replay preserves historical SQL and inventor
  const runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
  assert.ok(runner.indexOf('psql(LAB,file=HERE/"p2-p3-cross-source.test.sql")')<runner.indexOf('psql(LAB,file=HERE/"integrated-oauth-inventory.test.sql")'));
  for(const n of ["oauth-locked.test.sql","profile-scope.review.sql","profile-scope.test.sql","integrated-oauth-closure.test.sql"])assert.ok(runner.includes(n),n);
- assert.ok(runner.includes("wallet fixture would overwrite actual tables")&&runner.includes("shared restricted role drift")&&runner.includes("profile rollback residual"));
+ assert.ok(runner.includes("actual P3.4 constrained evidence relations reused")&&runner.includes("actual P3.4 evidence identity/constraints/rows changed")&&runner.includes("actual P3.4 evidence constraints drift")&&runner.includes("shared restricted role drift")&&runner.includes("profile rollback residual"));
  const closure=read("tests/r5-revocation-candidate/integrated-oauth-closure.test.sql");
  assert.ok(closure.includes("has_any_column_privilege")&&closure.includes("legacy shared reader unexpectedly executable")&&closure.includes("rollback;"));
 });

@@ -195,22 +195,32 @@ try:
     # All objects and synthetic rows are confined to this force-dropped DB.
     # Shared invoker readers are inventoried before closure, not silently
     # granted a broad read or claimed to be migrated.
-    psql(LAB,file=HERE/"integrated-oauth-inventory.test.sql")
-    ensure(psql(LAB,"select to_regclass('public.v4_offchain_test_wallet_challenges') is null and to_regclass('public.v4_offchain_test_wallet_proofs') is null;")=="t","wallet fixture would overwrite actual tables")
-    fixture=(HERE/"fixture.sql").read_text()
-    tables=[]
-    for name in ("v4_offchain_test_wallet_challenges","v4_offchain_test_wallet_proofs"):
-        matches=re.findall(r"^create table public\."+name+r"\(.*?\);$",fixture,re.M)
-        ensure(len(matches)==1,"wallet evidence fixture source drift: "+name)
-        tables.append(matches[0])
-    psql(LAB,"\n".join(tables)+"""
-      alter table public.v4_offchain_test_wallet_challenges enable row level security;
-      alter table public.v4_offchain_test_wallet_proofs enable row level security;
-      revoke all on public.v4_offchain_test_wallet_challenges,public.v4_offchain_test_wallet_proofs from public,anon,authenticated;
-      grant select,insert,update on public.v4_offchain_test_wallet_challenges to service_role;
-      grant select,insert on public.v4_offchain_test_wallet_proofs to service_role;
-      grant usage on schema v4_channel_admin_private to service_role;
-    """)
+    print(psql(LAB,file=HERE/"integrated-oauth-inventory.test.sql"),flush=True)
+    # P3.4 has already installed the actual constrained evidence relations.
+    # Do not recreate, drop, truncate, or replace them with fixture DDL.
+    evidence_tables=("v4_offchain_test_wallet_challenges","v4_offchain_test_wallet_proofs")
+    expected_columns={
+        evidence_tables[0]:"payload:text,buyer_actor:uuid,buyer_session:uuid,buyer_id:text,buyer_verified_at:timestamp with time zone,issued_at:timestamp with time zone,expires_at:timestamp with time zone",
+        evidence_tables[1]:"payload:text,wallet:text,verified_at:timestamp with time zone,expires_at:timestamp with time zone",
+    }
+    def evidence_constraints(name):
+        return psql(LAB,"select coalesce(string_agg(c.contype::text||':'||pg_get_constraintdef(c.oid), E'\\n' order by c.contype,pg_get_constraintdef(c.oid)),'') from pg_constraint c where c.conrelid='public."+name+"'::regclass;")
+    def evidence_rows(name):
+        return psql(LAB,"select count(*)::text||':'||md5(coalesce(string_agg((to_jsonb(t)-'revoked_at')::text,E'\\n' order by payload),'')) from public."+name+" t;")
+    before={}
+    for name in evidence_tables:
+        ensure(psql(LAB,"select count(*) from pg_class c where c.oid=to_regclass('public."+name+"') and c.relkind='r' and c.relrowsecurity;")=="1","actual P3.4 evidence table/RLS missing: "+name)
+        columns=psql(LAB,"select string_agg(attname||':'||format_type(atttypid,atttypmod),',' order by attnum) from pg_attribute where attrelid='public."+name+"'::regclass and attnum>0 and not attisdropped and attnotnull;")
+        ensure(columns==expected_columns[name],"actual P3.4 evidence columns drift: "+name)
+        ensure(psql(LAB,"select count(*) from pg_attribute where attrelid='public."+name+"'::regclass and attnum>0 and not attisdropped;")==str(len(expected_columns[name].split(","))),"unexpected evidence columns: "+name)
+        constraints=evidence_constraints(name)
+        ensure("p:PRIMARY KEY (payload)" in constraints and constraints.count("c:CHECK")==2,"actual P3.4 evidence constraints drift: "+name)
+        if name==evidence_tables[0]:
+            ensure("offchain-test-v1:" in constraints and "issued_at" in constraints and "00:02:00" in constraints,"actual challenge constraints drift")
+        else:
+            ensure("FOREIGN KEY (payload) REFERENCES v4_offchain_test_wallet_challenges(payload) ON DELETE RESTRICT" in constraints and "verified_at" in constraints and "00:05:00" in constraints and "0:[0-9a-f]" in constraints,"actual proof constraints drift")
+        before[name]=(psql(LAB,"select 'public."+name+"'::regclass::oid;"),constraints,evidence_rows(name))
+    print("PASS actual P3.4 constrained evidence relations reused; no fixture replacement",flush=True)
     for rel in ("supabase/operations/v4-telegram-login-avatar.sql","supabase/operations/v4-telegram-login-photo-url.sql"):
         run(rel)
     def replay_review(name):
@@ -228,16 +238,18 @@ try:
         replay_review(name)
     # Both legacy OAuth and direct identity DML are denied in the actual
     # cross-business assembly, not just the earlier minimal fixture.
-    psql(LAB,file=HERE/"oauth-locked.test.sql")
+    print(psql(LAB,file=HERE/"oauth-locked.test.sql"),flush=True)
     profile=(HERE/"profile-scope.review.sql").read_text()
     old="current_database()<>'r5_lab'"
     ensure(profile.count(old)==1,"profile fixture database guard drift")
     profile=profile.replace(old,"current_database()<>'r5_channel_workspace_lab'")
     # The original profile test rolls back installation and all its rows.
-    psql(LAB,profile+"\n"+(HERE/"profile-scope.test.sql").read_text())
+    print(psql(LAB,profile+"\n"+(HERE/"profile-scope.test.sql").read_text()),flush=True)
     ensure(psql(LAB,"select to_regprocedure('public.r5_profile_lookup(uuid,uuid)') is null and not exists(select 1 from pg_roles where rolname='r5_profile_owner');")=="t","profile rollback residual")
-    psql(LAB,file=HERE/"integrated-oauth-closure.test.sql")
-    print("PASS integrated OAuth lifecycle and profile source replay; actual business schema, restricted owners and synthetic wallet evidence tables",flush=True)
+    print(psql(LAB,file=HERE/"integrated-oauth-closure.test.sql"),flush=True)
+    for name,(oid,constraints,rows) in before.items():
+        ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)
+    print("PASS integrated OAuth lifecycle and profile source replay; actual business schema, restricted owners and preserved P3.4 evidence tables",flush=True)
     # Recheck effective workspace ACLs in the integrated DB, rather than
     # trusting the preceding workspace-only assembly. No new role grant.
     names=workspace["expectedSignatures"]
