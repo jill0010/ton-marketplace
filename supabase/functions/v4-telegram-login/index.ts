@@ -30,6 +30,9 @@ Deno.serve(async req=>{
  try{
   const clientId=Deno.env.get("V4_TELEGRAM_CLIENT_ID")??"",clientSecret=Deno.env.get("V4_TELEGRAM_CLIENT_SECRET")??"";
   if(Deno.env.get("V4_TELEGRAM_LOGIN_ENABLED")!=="true"||!/^\d+$/.test(clientId)||!clientSecret)return reply(200,{success:true,available:false});
+  // R5 branch candidate only. No rollout while profile/avatar and remaining
+  // business consumers still require their scoped RPCs and database cutover.
+  if(Deno.env.get("V4_TELEGRAM_R5_CANDIDATE_ENABLED")!=="true")return reply(200,{success:true,available:false});
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret)return reply(503,{success:false});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
@@ -263,14 +266,18 @@ Deno.serve(async req=>{
   }
   if(body.action==="logout"){
    stage="logout";
-   const r=await db.rpc("v4_telegram_login_logout",scope);if(r.error)throw Error("Logout unavailable");
+   // Bind logout to the revision observed by the initiating client. Never
+   // resolve a newer identity for a delayed logout or fall back to legacy RPC.
+   if(typeof body.telegram_id!=="string"||!/^[1-9][0-9]{0,19}$/.test(body.telegram_id)||typeof body.verified_at!=="string"||body.verified_at.length>64||!Number.isFinite(Date.parse(body.verified_at)))return fail(409,"LOGOUT_REVISION_REQUIRED");
+   const r=await db.rpc("r5_oauth_logout",{...scope,p_id:body.telegram_id,p_verified_at:body.verified_at});
+   if(r.error||r.data!==true)return fail(409,"LOGOUT_UNCONFIRMED");
    return reply(200,{success:true,available:true});
   }
   if(body.action==="start"){
    stage="start";
    const state=random(),verifier=random(),nonce=random();
    const challenge=await pkceChallenge(verifier);
-   const r=await db.rpc("v4_telegram_login_start",{...scope,p_state:state,p_verifier:verifier,p_nonce:nonce});
+   const r=await db.rpc("r5_oauth_start",{...scope,p_state:state,p_verifier:verifier,p_nonce:nonce});
    if(r.error)return fail(503,"CHALLENGE_CREATE_FAILED");
    if(r.data!==true)return fail(429,"CHALLENGE_RATE_LIMIT");
    const target=new URL(issuer+"/auth");target.search=new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",scope:"openid profile",state,nonce,code_challenge:challenge,code_challenge_method:"S256"}).toString();
@@ -279,7 +286,7 @@ Deno.serve(async req=>{
   if(body.action==="finish"){
    stage="claim";
    if(typeof body.state!=="string"||!/^[A-Za-z0-9_-]{43}$/.test(body.state)||typeof body.code!=="string"||!body.code||body.code.length>4096)return reply(400,{success:false});
-   const r=await db.rpc("v4_telegram_login_claim",{...scope,p_state:body.state});
+   const r=await db.rpc("r5_oauth_claim",{...scope,p_state:body.state});
    if(r.error)return fail(503,"CHALLENGE_READ_FAILED");
    if(!Array.isArray(r.data)||r.data.length!==1)return fail(403,"CHALLENGE_EXPIRED_OR_USED");
    const challenge=r.data[0];
@@ -300,7 +307,7 @@ Deno.serve(async req=>{
    if(typeof payload.picture==="string"&&payload.picture){try{const u=new URL(payload.picture);photoType=u.hostname==="t.me"?"tme":u.hostname.endsWith(".telesco.pe")?"telesco":u.hostname.endsWith(".telegram-cdn.org")?"telegram_cdn":"other_host"}catch{photoType="invalid_url"}}
    console.info("telegram-login",picture?"PHOTO_CLAIM_ACCEPTED":"PHOTO_CLAIM_"+photoType.toUpperCase());
    stage="persist";
-   const done=await db.rpc("v4_telegram_login_finish_profile",{...scope,p_state:body.state,p_id:id,p_subject:payload.sub,p_username:username,p_name:name,p_picture:picture});
+   const done=await db.rpc("r5_oauth_finish_profile",{...scope,p_state:body.state,p_id:id,p_subject:payload.sub,p_username:username,p_name:name,p_picture:picture});
    if(done.error||done.data!==true)throw Error("Login no longer valid");
    return reply(200,{success:true,available:true});
   }
