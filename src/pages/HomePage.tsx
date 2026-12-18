@@ -5,8 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ProductCard } from "../components/ProductCard"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { OffchainHomeListings, type OffchainCatalogStatus } from "../components/OffchainHomeListings"
-import { channelCatalog, type ChannelListing } from "../lib/offchain-market"
-import { marketPageCount } from "../lib/offchain-asset-selection"
+import { unifiedOffchainCatalog, type UnifiedMarketListing } from "../lib/offchain-market"
 import { getCachedListedProducts, getListedProducts } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
@@ -77,11 +76,15 @@ export function HomePage() {
   const [offchainKind, setOffchainKind] = useState(previousView?.offchainKind ?? "all")
   const [offchainOffset, setOffchainOffset] = useState(previousView?.offchainOffset ?? 0)
   const [offchainRevision, setOffchainRevision] = useState(0)
-  const [offchainCatalog, setOffchainCatalog] = useState<{status: OffchainCatalogStatus; items: ChannelListing[]; offset: number}>({status:"loading",items:[],offset:0})
+  const [offchainCatalog, setOffchainCatalog] = useState<{status: OffchainCatalogStatus; items: UnifiedMarketListing[]; key: string; total: number; matched: number}>({status:"loading",items:[],key:"",total:0,matched:0})
   const offchainSelected = selectedType === "offchain"
   const marketOffset = offchainSelected ? offchainOffset : 0
-  const offchainStatus = offchainCatalog.offset === marketOffset ? offchainCatalog.status : "loading"
-  const offchainCount = offchainStatus === "ready" ? marketPageCount(marketOffset,offchainCatalog.items.length) : null
+  const marketKind = offchainSelected ? offchainKind : "all"
+  const marketQuery = offchainSelected ? searchQuery : ""
+  const marketSort = offchainSelected && priceSortActive ? priceDescending ? "price_desc" : "price_asc" : "recent"
+  const marketKey = JSON.stringify([marketOffset,marketKind,marketQuery,marketSort])
+  const offchainStatus = offchainCatalog.key === marketKey ? offchainCatalog.status : "loading"
+  const offchainCount = offchainStatus === "ready" ? {count:offchainCatalog.total,more:false} : null
 
   useEffect(() => {
     homeViews.set(entryKey, { searchQuery, selectedType, priceDescending, priceSortActive, selectedGiftSeries, giftSeriesQuery, offchainKind, offchainOffset })
@@ -149,28 +152,28 @@ export function HomePage() {
     }
   }, [revision])
 
-  // The off-chain catalog is a separate public endpoint. Its state never
-  // replaces the NFT catalog, and no private seller drafts enter this view.
+  // Homepage reads only the unified display projection, not the customer checkout catalog.
   useEffect(() => {
     let active = true
-    setOffchainCatalog({status:"loading",items:[],offset:marketOffset})
-    void channelCatalog(undefined,marketOffset).then(result => {
-      if (!active) return
-      if (!result.available) {
-        setOffchainCatalog({status:"closed",items:[],offset:marketOffset})
-        return
-      }
-      if (marketOffset > 0 && result.items.length === 0) {
-        // A removal may have emptied the final page.
-        setOffchainOffset(0)
-        return
-      }
-      setOffchainCatalog({status:"ready",items:result.items,offset:marketOffset})
-    }).catch(() => {
-      if (active) setOffchainCatalog({status:"failed",items:[],offset:marketOffset})
-    })
-    return () => { active = false }
-  }, [marketOffset, offchainSelected, offchainRevision])
+    setOffchainCatalog({status:"loading",items:[],key:marketKey,total:0,matched:0})
+    const timer=window.setTimeout(()=>{
+      void unifiedOffchainCatalog(marketKind,marketQuery,marketSort,marketOffset).then(result => {
+        if (!active) return
+        if (!result.available) {
+          setOffchainCatalog({status:"closed",items:[],key:marketKey,total:0,matched:0})
+          return
+        }
+        if (marketOffset > 0 && result.items.length === 0) {
+          setOffchainOffset(0)
+          return
+        }
+        setOffchainCatalog({status:"ready",items:result.items,key:marketKey,total:result.total,matched:result.matched})
+      }).catch(() => {
+        if (active) setOffchainCatalog({status:"failed",items:[],key:marketKey,total:0,matched:0})
+      })
+    },marketQuery?180:0)
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [marketKey,marketKind,marketQuery,marketSort,marketOffset,offchainRevision])
 
   useEffect(() => {
     const refresh = () => {
@@ -224,6 +227,7 @@ export function HomePage() {
 
   function togglePriceRanking() {
     setPriceSortActive(true)
+    if(offchainSelected)setOffchainOffset(0)
     setPriceDescending(current => !current)
   }
 
@@ -242,12 +246,12 @@ export function HomePage() {
             id="home-product-search"
             type="search"
             value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
+            onChange={(event) => {setSearchQuery(event.target.value);setOffchainOffset(0)}}
             placeholder={offchainSelected ? t("Search name or @username","搜索名称或 @username") : t("Enter a username, number or gift...", "请输入用户名、匿名号码、收藏礼物...")}
             className="w-full rounded-full border border-white/15 bg-white/[0.03] py-3 pr-20 pl-5 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/40"
           />
           {searchQuery.length > 0 && (
-            <button type="button" onClick={() => setSearchQuery("")} className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/10">
+            <button type="button" onClick={() => {setSearchQuery("");setOffchainOffset(0)}} className="absolute top-1/2 right-3 -translate-y-1/2 rounded-full px-3 py-1.5 text-xs text-zinc-300 hover:bg-white/10">
               {t("Clear", "清除")}
             </button>
           )}
@@ -284,10 +288,10 @@ export function HomePage() {
         <OffchainHomeListings
           status={offchainStatus}
           items={offchainCatalog.items}
-          query={searchQuery}
+          matched={offchainCatalog.matched}
           kind={offchainKind}
-          onKindChange={setOffchainKind}
-          sort={priceSortActive ? priceDescending ? "price_desc" : "price_asc" : "recent"}
+          onKindChange={kind=>{setOffchainKind(kind);setOffchainOffset(0)}}
+          sort={marketSort}
           onTogglePrice={togglePriceRanking}
           onRefresh={() => setOffchainRevision(v => v + 1)}
           offset={offchainOffset}

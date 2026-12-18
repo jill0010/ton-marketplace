@@ -21,3 +21,19 @@ export async function manualOffchainCatalog(kind:string,query:string,sort:string
  if(data.items.some((x:ManualOffchainListing)=>!x||!["channel","supergroup","bot"].includes(x.asset_type)||typeof x.username!=="string"||!(/^[a-z0-9_]{1,32}$/.test(x.username))||typeof x.title!=="string"||typeof x.price_nano!=="string"||!(/^[1-9][0-9]{0,18}$/.test(x.price_nano))))throw Error("MANUAL_CATALOG_INVALID");
  return {available:data.available===true,items:data.items as ManualOffchainListing[]};
 }
+
+export type UnifiedMarketListing=(
+ (ChannelListing & {source:"customer";ownership_verified:true}) |
+ {source:"manual";chat_type:"channel"|"supergroup"|"bot";username:string;title:string;price_nano:string;checked_at:string;reserved:false;ownership_verified:boolean}
+);
+export async function unifiedOffchainCatalog(kind:string,query:string,sort:string,offset:number){
+ const {data,error}=await supabase.functions.invoke("v4-offchain-catalog",{body:{unified:true,kind,query:query.trim().toLowerCase().replace(/^@/,"").slice(0,128),sort,offset}});
+ if(error||data?.success!==true||!Array.isArray(data.items))throw Error("CATALOG_UNAVAILABLE");
+ if(data.available!==true)return {available:false,items:[] as UnifiedMarketListing[],total:0,matched:0};
+ if(data.unified!==true||!Number.isSafeInteger(data.total)||!Number.isSafeInteger(data.matched)||data.total<0||data.matched<0||data.matched>data.total||data.items.length>50||data.items.some((x:UnifiedMarketListing)=>{
+  if(!x||typeof x.username!=="string"||!(/^[a-z0-9_]{1,32}$/i.test(x.username))||typeof x.title!=="string"||typeof x.price_nano!=="string"||!(/^[1-9][0-9]{0,18}$/.test(x.price_nano))||typeof x.checked_at!=="string"||!Number.isFinite(Date.parse(x.checked_at)))return true;
+  if(x.source==="manual")return "chat_id" in x||!["channel","supergroup","bot"].includes(x.chat_type)||x.reserved!==false||typeof x.ownership_verified!=="boolean";
+  return x.source!=="customer"||!(x.chat_type==="channel"||x.chat_type==="supergroup")||typeof x.chat_id!=="string"||!(/^-[1-9][0-9]{0,19}$/.test(x.chat_id))||typeof x.reserved!=="boolean"||x.ownership_verified!==true;
+ }))throw Error("UNIFIED_CATALOG_INVALID");
+ return {available:true,items:data.items as UnifiedMarketListing[],total:data.total as number,matched:data.matched as number};
+}

@@ -46,7 +46,32 @@ test("administrator manual publication is a signed, independent, versioned displ
  assert.ok(edge.indexOf('V4_OFFCHAIN_OBSERVER_ENABLED')<edge.indexOf('body.manual_only===true'));
  assert.match(edge,/manual:true,items:manual.data,reservationsEnabled:false,purchaseIntentsEnabled:false,paymentEnabled:false/);
  assert.match(read("src/lib/offchain-market.ts"),/data.manual!==true/);
- const display=read("src/components/OffchainHomeListings.tsx").split("function ManualOffchainDisplay")[1];
- assert.doesNotMatch(display,/\/channels\/|OffchainPurchaseIntent|navigate\(/);
- assert.match(read("src/components/OffchainHomeListings.tsx"),/Ownership not verified/);
+ const display=read("src/components/OffchainHomeListings.tsx");
+ assert.match(display,/item.source==="customer"\?"\/channels\/"/);
+ assert.doesNotMatch(display,/ManualOffchainDisplay|OffchainPurchaseIntent/);
+});
+
+test("unified storefront keeps a privileged attestation distinct from customer proof and checkout",()=>{
+ const sql=read("supabase/operations/v4-offchain-admin-upload-unified.sql");
+ assert.match(sql,/ownership_confirmed boolean not null default false/);
+ assert.match(sql,/p_ownership_verified is distinct from true/);
+ assert.match(sql,/require_operator_step\(\)/);
+ assert.match(sql,/prev.price_nano=n and prev.ownership_confirmed/);
+ assert.match(sql,/null::text,i.username/);
+ assert.match(sql,/manual_publication_conflict\(i.username\)/);
+ assert.match(sql,/c.checked_at>now\(\)-interval '3 minutes'/);
+ assert.match(sql,/c.price_nano>=v4_channel_admin_private.minimum_price\(\)/);
+ assert.match(sql,/v4_offchain_group_trade_enabled\(\)/);
+ assert.match(sql,/not v4_channel_admin_private.blocked\(null,c.chat_id,c.seller_telegram_id\)/);
+ assert.doesNotMatch(sql,/\b(?:insert into|update|delete from)\s+public\./i);
+ const edge=read("supabase/functions/v4-offchain-catalog/index.ts");
+ assert.ok(edge.indexOf('V4_OFFCHAIN_CATALOG_ENABLED')<edge.indexOf('body.unified===true'));
+ assert.ok(edge.indexOf('V4_OFFCHAIN_OBSERVER_ENABLED')<edge.indexOf('body.unified===true'));
+ assert.match(edge,/unified:true,items:catalog.data.items,total:catalog.data.total,matched:catalog.data.matched,reservationsEnabled:false,purchaseIntentsEnabled:false,paymentEnabled:false/);
+ const home=read("src/pages/HomePage.tsx"),display=read("src/components/OffchainHomeListings.tsx");
+ assert.match(home,/unifiedOffchainCatalog\(marketKind,marketQuery,marketSort,marketOffset\)/);
+ assert.match(home,/count:offchainCatalog.total/);
+ assert.match(display,/item.ownership_verified\?t\("Ownership verified","所有权已验证"\):t\("Listing approved","挂牌已核准"\)/);
+ assert.match(display,/offset\+marketPageSize>=matched/);
+ assert.match(read("src/pages/OffchainUploadAdminPage.tsx"),/p_ownership_verified:true/);
 });

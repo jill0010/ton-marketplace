@@ -9048,5 +9048,25 @@
     "ja": "Freegment でユーザー名を販売",
     "fr": "Vendre le nom d’utilisateur sur Freegment",
     "es": "Vender nombre de usuario en Freegment"
+  },
+  "Listing approved": {
+    "en": "Listing approved",
+    "zh": "挂牌已核准",
+    "zh-TW": "掛牌已核准",
+    "ru": "Объявление одобрено",
+    "ar": "تم اعتماد الإعلان",
+    "ja": "出品承認済み",
+    "fr": "Annonce approuvée",
+    "es": "Publicación aprobada"
+  },
+  "Viewing only; payment and delivery are not enabled.": {
+    "en": "Viewing only; payment and delivery are not enabled.",
+    "zh": "仅供展示，付款和交付暂未开放。",
+    "zh-TW": "僅供展示，付款及交付尚未開放。",
+    "ru": "Только просмотр; оплата и передача отключены.",
+    "ar": "للعرض فقط؛ الدفع والتسليم غير متاحين.",
+    "ja": "閲覧専用です。支払いと引き渡しは利用できません。",
+    "fr": "Consultation uniquement ; paiement et livraison désactivés.",
+    "es": "Solo consulta; pago y entrega deshabilitados."
   }
 }

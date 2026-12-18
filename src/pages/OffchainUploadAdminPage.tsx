@@ -7,7 +7,7 @@ import {offchainUploadTypes,parseOffchainUploadHandle,validOffchainProposedPrice
 type Draft={
   id:string;asset_type:OffchainUploadType;username:string;title:string;
   proposed_price_gram:string|null;created_at:string;withdrawn_at:string|null;same_name_records:number;
-  manual_version?:number|null;manual_price_gram?:string|null;manual_published_at?:string|null;manual_conflict?:boolean;
+  manual_version?:number|null;manual_price_gram?:string|null;manual_published_at?:string|null;manual_conflict?:boolean;manual_ownership_confirmed?:boolean;
 };
 const btn="rounded-lg border border-white/15 px-3 py-2 text-sm hover:bg-white/10 disabled:opacity-40";
 const field="w-full rounded-lg border border-white/15 bg-[#151923] px-3 py-2.5 text-sm outline-none focus:border-sky-400";
@@ -60,11 +60,11 @@ export function OffchainUploadAdminPage(){
   setBusy(true);setError("");setMessage("");
   try{
    if(walletOnly)await confirmWallet();
-   const {data,error}=await supabase.rpc("v4_admin_offchain_manual_publish",{p_id:publishing.id,p_price:amount,p_authorized:true});
+   const {data,error}=await supabase.rpc("v4_admin_offchain_manual_publish_verified",{p_id:publishing.id,p_price:amount,p_authorized:true,p_ownership_verified:true});
    if(error)throw Error("未获发布确认，请检查管理员签名及部署状态。");
    if(data==="conflict")throw Error("存在同名正式挂牌、订单或运营限制，无法重复发布。");
    if(data!=="published")throw Error("登记已撤销或不可用，请刷新。");
-   setPublishing(null);setMessage("管理员人工交付商品已登记发布；仅商城展示，不代表平台已确权或开放交易。");setRevision(x=>x+1);
+   setPublishing(null);setMessage("管理员已人工确认所有权并签名发布；商城统一展示，不开放交易。");setRevision(x=>x+1);
   }catch(e){setError(e instanceof Error?e.message:"发布未确认")}finally{setBusy(false)}
  }
  async function revokeDraft(){
@@ -96,14 +96,14 @@ export function OffchainUploadAdminPage(){
     <button className={btn} disabled={loading||busy}>搜索 / 刷新</button>
    </form>
    {readError?<p role="alert" className="text-sm text-red-200">{readError}</p>:loading?<p role="status" className="text-sm text-zinc-400">读取中…</p>:!items.length?<p className="rounded-lg border border-white/10 p-5 text-center text-sm text-zinc-400">暂无登记记录</p>:items.slice(0,30).map(item=><article key={item.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
-    <div className="min-w-0 flex-1"><p className="break-all font-semibold">@{item.username} <span className="text-xs text-zinc-400">{names[item.asset_type]}</span></p><p className="break-words text-sm text-zinc-300">{item.title||"未填写名称"}</p><p className="mt-1 text-xs text-zinc-400">{item.withdrawn_at?"已撤销":item.manual_version?(item.manual_conflict?"人工展示暂停":"人工交付挂牌"):"待发布草稿"} · {item.manual_price_gram?item.manual_price_gram+" GRAM（人工）":item.proposed_price_gram?item.proposed_price_gram+" GRAM（拟定）":"未定价"} · {new Date(item.created_at).toLocaleString()}</p>
+    <div className="min-w-0 flex-1"><p className="break-all font-semibold">@{item.username} <span className="text-xs text-zinc-400">{names[item.asset_type]}</span></p><p className="break-words text-sm text-zinc-300">{item.title||"未填写名称"}</p><p className="mt-1 text-xs text-zinc-400">{item.withdrawn_at?"已撤销":item.manual_version?(item.manual_conflict?"人工展示暂停":item.manual_ownership_confirmed?"人工核验已确认":"待人工确认所有权"):"待发布草稿"} · {item.manual_price_gram?item.manual_price_gram+" GRAM（人工）":item.proposed_price_gram?item.proposed_price_gram+" GRAM（拟定）":"未定价"} · {new Date(item.created_at).toLocaleString()}</p>
      {item.same_name_records>0&&<p className="mt-1 text-xs text-sky-200">正式台账有同名同类记录；须以实际所有权核验为准。</p>}</div>
     {item.same_name_records>0&&<Link className={btn} to="/admin/channels">查看正式台账</Link>}
     {!item.withdrawn_at&&<>{item.manual_conflict!==undefined&&<button className={btn+" text-sky-200"} disabled={busy||item.manual_conflict===true} onClick={()=>{setPublishing(item);setManualPrice(item.manual_price_gram??item.proposed_price_gram??"");setAuthorized(false);setError("")}}>{item.manual_version?"改价 / 重新确认":"发布（人工交付）"}</button>}<button className={btn+" text-amber-200"} disabled={busy} onClick={()=>{setWithdraw(item);setError("")}}>{item.manual_version?"撤销人工挂牌":"撤销草稿"}</button></>}
    </article>)}
    <div className="flex items-center justify-center gap-2"><button className={btn} disabled={page===0||busy||loading} onClick={()=>setPage(x=>x-1)}>上一页</button><span className="text-sm text-zinc-400">第 {page+1} 页</span><button className={btn} disabled={items.length<=30||busy||loading} onClick={()=>setPage(x=>x+1)}>下一页</button></div>
   </section>
-  {publishing&&<div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"><section role="dialog" aria-modal="true" aria-label="确认人工交付发布" className="w-full max-w-md space-y-4 rounded-xl border border-white/15 bg-[#171c26] p-5"><h2 className="text-lg font-semibold">发布 @{publishing.username}（{names[publishing.asset_type]}）</h2>{publishing.title&&<p className="break-words text-sm text-zinc-300">{publishing.title}</p>}<label className="block text-sm">售价（GRAM）<input value={manualPrice} onChange={e=>setManualPrice(e.target.value)} inputMode="decimal" maxLength={20} className={field+" mt-2"} disabled={busy}/></label><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)} disabled={busy}/>我确认已获该商品的合法销售授权，并承担人工交付责任。</label><p className="text-sm text-amber-200">仅在原商城开放时公开展示，标明管理员人工交付、未核验所有权；不开放预订、付款、交付或退款。</p>{error&&<p role="alert" className="text-sm text-red-300">{error}</p>}<div className="flex justify-end gap-2"><button className={btn} disabled={busy} onClick={()=>setPublishing(null)}>取消</button><button className={btn+" bg-sky-700"} disabled={busy||!authorized} onClick={()=>void publishManual()}>确认发布</button></div></section></div>}
+  {publishing&&<div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"><section role="dialog" aria-modal="true" aria-label="确认人工交付发布" className="w-full max-w-md space-y-4 rounded-xl border border-white/15 bg-[#171c26] p-5"><h2 className="text-lg font-semibold">发布 @{publishing.username}（{names[publishing.asset_type]}）</h2>{publishing.title&&<p className="break-words text-sm text-zinc-300">{publishing.title}</p>}<label className="block text-sm">售价（GRAM）<input value={manualPrice} onChange={e=>setManualPrice(e.target.value)} inputMode="decimal" maxLength={20} className={field+" mt-2"} disabled={busy}/></label><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={authorized} onChange={e=>setAuthorized(e.target.checked)} disabled={busy}/>我已人工核实该商品的所有权，并确认已获该商品的合法销售授权，承担人工交付责任。</label><p className="text-sm text-amber-200">通过管理员签名记录人工核验，公开商品统一显示所有权已验证；不开放预订、付款、交付或退款。</p>{error&&<p role="alert" className="text-sm text-red-300">{error}</p>}<div className="flex justify-end gap-2"><button className={btn} disabled={busy} onClick={()=>setPublishing(null)}>取消</button><button className={btn+" bg-sky-700"} disabled={busy||!authorized} onClick={()=>void publishManual()}>确认发布</button></div></section></div>}
   {withdraw&&<div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"><section role="dialog" aria-modal="true" aria-label="确认撤销草稿" className="w-full max-w-md space-y-4 rounded-xl border border-white/15 bg-[#171c26] p-5"><h2 className="text-lg font-semibold">撤销 @{withdraw.username} 的登记？</h2><p className="text-sm text-zinc-300">保留审计记录，撤销该登记及其人工展示；不会下架或删除其他正式资产，不会修改订单。</p>{error&&<p role="alert" className="text-sm text-red-300">{error}</p>}<div className="flex justify-end gap-2"><button className={btn} disabled={busy} onClick={()=>setWithdraw(null)}>取消</button><button className={btn+" bg-amber-800"} disabled={busy} onClick={()=>void revokeDraft()}>确认撤销</button></div></section></div>}
  </div>;
 }

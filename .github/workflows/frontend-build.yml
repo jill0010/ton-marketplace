@@ -560,6 +560,8 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-manual.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-manual.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-unified.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-unified.test.sql
 
       - name: Verify isolated public listing observer
         run: node --test contracts/marketplace/scripts/freegment-listing-observer.test.mjs

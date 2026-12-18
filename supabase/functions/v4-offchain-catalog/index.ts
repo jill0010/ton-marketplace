@@ -17,6 +17,14 @@ Deno.serve(async req=>{
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret)return reply(503,{success:false});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(body.unified===true){
+   if(chat!==null||body.manual_only===true)return reply(400,{success:false});
+   const kind=body.kind??"all",query=body.query??"",sort=body.sort??"recent";
+   if(!["all","channel","supergroup","bot"].includes(kind)||typeof query!=="string"||query.length>128||!["recent","price_asc","price_desc"].includes(sort))return reply(400,{success:false});
+   const catalog=await db.rpc("v4_offchain_unified_catalog",{p_type:kind,p_query:query,p_sort:sort,p_offset:offset});
+   if(catalog.error||!Array.isArray(catalog.data?.items))return reply(503,{success:false});
+   return reply(200,{success:true,available:true,unified:true,items:catalog.data.items,total:catalog.data.total,matched:catalog.data.matched,reservationsEnabled:false,purchaseIntentsEnabled:false,paymentEnabled:false});
+  }
   if(body.manual_only===true){
    if(chat!==null)return reply(400,{success:false});
    const kind=body.kind??"all",query=body.query??"",sort=body.sort??"recent";
