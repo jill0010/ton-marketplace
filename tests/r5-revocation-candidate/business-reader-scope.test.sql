@@ -18,7 +18,7 @@ set local role service_role;
 do $read$
 declare a uuid:='10000000-0000-4000-8000-000000000241'; b uuid:='10000000-0000-4000-8000-000000000242'; c uuid:='10000000-0000-4000-8000-000000000331';
  sa uuid:='f4000000-0000-4000-8000-000000000011'; sb uuid:='f4000000-0000-4000-8000-000000000012'; sc uuid:='f4000000-0000-4000-8000-000000000013';
- ra timestamptz;rb timestamptz;rc timestamptz;ia uuid;ib uuid;pa public.v4_offchain_payment_attempts%rowtype; j jsonb;st text;
+ ra timestamptz;rb timestamptz;rc timestamptz;ia uuid;ib uuid;pa public.v4_offchain_payment_attempts%rowtype; j jsonb; expected_ids jsonb; actual_ids jsonb;st text;
 begin
  st:=repeat('A',43);
  if not public.r5_oauth_start(a,sa,st,repeat('B',43),repeat('C',43)) or not exists(select 1 from public.r5_oauth_claim(a,sa,st)) or not public.r5_oauth_finish_profile(a,sa,st,'999002041','fixture-r5-a','p22parallel_a',null,null) then raise exception 'buyer A OAuth';end if;
@@ -36,11 +36,31 @@ begin
  if public.v4_offchain_read_intent(a,sa,'999002041',ra,ib) is not null or public.v4_offchain_read_intent(b,sb,'999002042',rb,ia) is not null then raise exception 'cross buyer intent leak';end if;
  begin perform public.v4_offchain_read_intent(a,sa,'999002041',ra-interval '1 microsecond',ia);raise exception 'stale intent allowed';exception when insufficient_privilege then null;end;
  begin perform public.v4_offchain_read_intent(a,sb,'999002041',ra,ia);raise exception 'foreign session allowed';exception when insufficient_privilege then null;end;
- select * into strict pa from public.v4_offchain_payment_attempts where buyer_actor=c and buyer_id='999003301';
+ -- The full history includes additional attempts by this same buyer.
+ -- Bind to the exact historical P3.4 race review and its original intent,
+ -- rather than assuming the actor has only one attempt or selecting LIMIT 1.
+ select p.* into strict pa from public.v4_offchain_payment_attempts p
+ join public.v4_offchain_signing_jobs sj on sj.review_id=p.review_id
+ join public.v4_offchain_purchase_intents pi on pi.id=p.intent_id
+ where p.buyer_actor=c and p.buyer_id='999003301'
+ and pi.buyer_actor=c and pi.buyer_telegram_id='999003301' and pi.chat_id='-100999003301'
+ and sj.request->>'quoteHash'=repeat('d',64);
  j:=public.v4_offchain_read_payment_attempt(c,sc,'999003301',rc,pa.intent_id);
  if j->>'attempt_id' is distinct from pa.attempt_id::text or j->>'payment_confirmed' is distinct from 'false' or j->>'may_retry' is distinct from 'false' or j->>'may_broadcast' is distinct from 'false' or j ? 'wallet_boc' then raise exception 'own attempt projection';end if;
  j:=public.v4_offchain_list_payment_attempts(c,sc,'999003301',rc,'-100999003301');
- if jsonb_array_length(j) is distinct from 1 or j->0->>'attempt_id' is distinct from pa.attempt_id::text or j->0 ? 'wallet_boc' then raise exception 'own attempt list';end if;
+ -- Assert every returned ID, exact order, limit, and nonpayable projection.
+ select coalesce(jsonb_agg(q.attempt_id order by q.claimed_at desc,q.attempt_id),'[]'::jsonb) into expected_ids
+ from (select p.attempt_id,p.claimed_at from public.v4_offchain_payment_attempts p
+ join public.v4_offchain_purchase_intents pi on pi.id=p.intent_id
+ where p.buyer_actor=c and p.buyer_id='999003301' and pi.buyer_actor=c and pi.buyer_telegram_id='999003301' and pi.chat_id='-100999003301'
+ order by p.claimed_at desc,p.attempt_id limit 21) q;
+ if jsonb_typeof(j) is distinct from 'array' then raise exception 'own attempt list shape';end if;
+ select coalesce(jsonb_agg(x.item->>'attempt_id' order by x.ord),'[]'::jsonb) into actual_ids from jsonb_array_elements(j) with ordinality x(item,ord);
+ if actual_ids is distinct from expected_ids or not (actual_ids @> jsonb_build_array(pa.attempt_id::text))
+ or exists(select 1 from jsonb_array_elements(j) x(item) where x.item ? 'wallet_boc'
+ or x.item->>'payment_confirmed' is distinct from 'false' or x.item->>'payment_enabled' is distinct from 'false'
+ or x.item->>'may_retry' is distinct from 'false' or x.item->>'may_broadcast' is distinct from 'false')
+ then raise exception 'own attempt list';end if;
  if public.v4_offchain_read_payment_attempt(a,sa,'999002041',ra,pa.intent_id) is not null or public.v4_offchain_list_payment_attempts(a,sa,'999002041',ra,'-100999003301') is distinct from '[]'::jsonb or public.v4_offchain_read_payment_attempt(c,sc,'999003301',rc-interval '1 microsecond',pa.intent_id) is not null then raise exception 'foreign or stale attempt leak';end if;
  if not public.r5_oauth_logout(a,sa,'999002041',ra) then raise exception 'logout denied';end if;
  begin perform public.v4_offchain_read_intent(a,sa,'999002041',ra,ia);raise exception 'logged out intent allowed';exception when insufficient_privilege then null;end;
