@@ -318,6 +318,9 @@ try:
     print(psql(LAB,file=ROOT/"tests/r6-baseline-inventory/eligibility-pair-scope.test.sql"),flush=True)
     ensure(psql(LAB,"select md5(pg_get_functiondef('public.get_current_ton_wallet_identity(uuid)'::regprocedure));")==pair_wallet_lookup,"R6 C pair wallet helper rollback drift")
     ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'fa000000-%') and not exists(select 1 from public.v4_offchain_channels where chat_id='-100999010101') and not exists(select 1 from public.v4_offchain_payment_attempts where buyer_actor::text like 'fa000000-%') and not exists(select 1 from private.wallet_identity_sessions where auth_user_id::text like 'fa000000-%');")=="t","R6 C pair fixture rollback residual")
+    psql(LAB,file=ROOT/"tests/r6-baseline-inventory/pair-lifecycle-pilot.review.sql")
+    runpy.run_path(str(ROOT/"tests/r6-baseline-inventory/pair-lifecycle-race.py"))["run"](psql,LAB,BASE,env,ROOT)
+    ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'fa000000-%') and not exists(select 1 from public.v4_offchain_channels where chat_id in ('-100999010101','-100999010201','-100999010202'));")=="t","R6 C pair race escaped clone")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)

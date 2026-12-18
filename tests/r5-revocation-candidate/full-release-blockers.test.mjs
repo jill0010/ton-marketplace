@@ -404,3 +404,12 @@ test("R6.2-C exact buyer/recipient pair and review ordering retain revocation-aw
  assert.ok((s.match(/Pair is now locked/g)||[]).length===2&&s.includes("r6_eligibility_snapshot_expected")&&s.includes("c.revoked_at is null")&&s.includes("public.r5_test_wallet_attempt_valid"));
  assert.ok(t.includes("proofless attempt accepted")&&t.includes("revoked proof attempt accepted")&&t.includes("revoked recipient still eligible")&&t.includes("eligibility created trade")&&t.includes("rollback;")&&r.includes("R6 C pair fixture rollback residual"));
 });
+
+test("R6.2-C publication and lifecycle lock order, legacy pilot only and real reciprocal races",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r6-baseline-inventory/pair-lifecycle-pilot.review.sql"),r=read("tests/r6-baseline-inventory/pair-lifecycle-race.py"),f=read("tests/r6-baseline-inventory/pair-lifecycle-race.setup.sql"),runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(s.includes("pg_try_advisory_xact_lock(pg_catalog.hashtextextended(ri,41970))")&&s.includes("pg_advisory_xact_lock(pg_catalog.hashtextextended(p_id,41970))")&&s.includes("native_live:=v4_channel_admin_private.r5_auth_session_live"));
+ assert.ok(s.includes("OFFCHAIN_RESERVATIONS_DISABLED")&&!/insert into public\.v4_offchain_orders/i.test(s)&&s.includes("C private lock helper exposed"));
+ assert.ok(["reciprocal-pair","review-once","immutable-outcome","lifecycle-native","new-recipient-session"].every(x=>r.includes('race("'+x+'"'))&&r.includes("pg_blocking_pids")&&r.includes("busy publication gate not fail-closed")&&r.includes("old recipient binding substituted"));
+ assert.ok(r.includes("with (force)")&&f.includes("reciprocal intent fixture")&&runner.includes("R6 C pair race escaped clone"));
+});
