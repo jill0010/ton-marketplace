@@ -25,7 +25,7 @@ function exactNav(to:string,path:string,search:string){
  return true;
 }
 export function navActive(to:string,path:string,search:string){
- if(to==="/admin/manage-products"&&path==="/admin/products")return true;
+ if(to==="/admin/manage-products"&&["/admin/products","/admin/offchain-upload"].includes(path))return true;
  if(to==="/admin/marketplace-orders"&&path==="/admin/product-orders")return true;
  if(to==="/admin/premium-orders"&&path==="/admin/premium-pricing")return true;
  if(to==="/admin/tasks?section=bots"&&path==="/admin/tasks"&&new URLSearchParams(search).get("section")==="bots")return true;
@@ -36,7 +36,7 @@ export function navActive(to:string,path:string,search:string){
 }
 function subnav(path:string,search:string,groups:AdminNavGroup[]):AdminNavItem[]{
  const links=groups.flatMap(g=>g.items),has=(to:string)=>links.some(i=>i.to===to);
- if(has("/admin/manage-products")&&["/admin/manage-products","/admin/products"].includes(path))return [item("商品列表","/admin/manage-products",""),item("单个上传","/admin/products",""),item("批量上传","/admin/products?upload=batch","")];
+ if(has("/admin/manage-products")&&["/admin/manage-products","/admin/products","/admin/offchain-upload"].includes(path))return [item("商品列表","/admin/manage-products",""),item("单个上传","/admin/products",""),item("批量上传","/admin/products?upload=batch",""),item("未上链资产上传","/admin/offchain-upload","")];
  if(has("/admin/marketplace-orders")&&["/admin/marketplace-orders","/admin/product-orders"].includes(path))return [item("链上交易","/admin/marketplace-orders",""),item("人工交付","/admin/product-orders",""),item("V4主网观察","/admin/marketplace-orders?view=v4","")];
  if(has("/admin/wallet-settings")&&path==="/admin/wallet-settings")return [item("钱包配置","/admin/wallet-settings",""),item("托管钱包充值","/admin/wallet-settings?view=deposit","")];
  if(has("/admin/premium-orders")&&["/admin/premium-orders","/admin/premium-pricing"].includes(path))return [item("订单管理","/admin/premium-orders",""),item("套餐定价","/admin/premium-pricing","")];

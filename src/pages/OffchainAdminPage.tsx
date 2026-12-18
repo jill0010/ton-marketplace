@@ -1,5 +1,6 @@
 import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import {useEffect,useState} from "react";
+import {Link} from "react-router-dom";
 import {supabase} from "../lib/supabase";
 import {OffchainAdminActions} from "../components/OffchainAdminActions";
 import {ChannelAdminAppeals} from "../components/ChannelAppeals";
@@ -29,7 +30,7 @@ export function OffchainAdminPage(){
       if(walletOnly)await confirmWallet();const {data,error}=await supabase.rpc("v4_channel_admin_add_note",{p_order:id,p_request:crypto.randomUUID(),p_reason:note.trim()});if(error||data!==true)throw Error(error?.message??"保存失败");setNoteRevision(x=>x+1);}catch(e){setNoteError(e instanceof Error?e.message:"保存结果未知，请刷新核验后再试");}finally{setSaving(false);}}
  function exportPage(){const blob=new Blob([JSON.stringify({snapshot_at:time,kind,filter,offset,items:rows.slice(0,50)},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="freegment-channel-admin.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
  return <div className="space-y-5"><header><h1 className="text-2xl font-semibold">未上链频道管理与异常订单中心</h1><p className="mt-2 text-sm text-zinc-400">独立频道交易台账。当前为测试网证据及管理员核查记录，不提供签名、退款、结算或资金状态修改。</p></header>
- <div className="flex flex-wrap gap-2">{[["orders","频道订单"],["channels","频道商品"]].map(([k,l])=><button key={k} className={btn+(kind===k?" bg-sky-700":"")} disabled={saving} onClick={()=>{setKind(k);setFilter(k==="orders"?"exceptions":"all");setOffset(0);}}>{l}</button>)}</div>
+ <div className="flex flex-wrap gap-2"><Link className={btn} to="/admin/offchain-upload">上传未上链资产</Link>{[["orders","频道订单"],["channels","频道商品"]].map(([k,l])=><button key={k} className={btn+(kind===k?" bg-sky-700":"")} disabled={saving} onClick={()=>{setKind(k);setFilter(k==="orders"?"exceptions":"all");setOffset(0);}}>{l}</button>)}</div>
  <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();setSubmitted(query.trim().replace(/^@/,""));setOffset(0);setRevision(x=>x+1);}}>
  <select aria-label="状态筛选" className="rounded-lg bg-[#141923] p-2" value={filter} disabled={saving} onChange={e=>{setFilter(e.target.value);setOffset(0);}}>{(kind==="orders"?orderFilters:channelFilters).map(k=><option key={k} value={k}>{labels[k]}</option>)}</select>
  <input aria-label="搜索" className="min-w-0 flex-1 rounded-lg border border-white/15 bg-transparent px-3" maxLength={128} placeholder="频道用户名 / 订单 ID / 钱包 / 交易哈希" value={query} onChange={e=>setQuery(e.target.value)}/>

@@ -9,6 +9,8 @@ on:
       - "supabase/functions/_shared/admin-nft-upload-policy.ts"
       - "supabase/functions/_shared/admin-live-collectible.ts"
       - "scripts/admin-nft-upload.test.mjs"
+      - "scripts/admin-offchain-upload.test.mjs"
+      - "supabase/operations/v4-offchain-admin-upload*.sql"
       - "supabase/functions/v4-ops-wallet-step/**"
       - "supabase/functions/admin-premium-order-action/**"
       - "supabase/functions/create-v4-premium-stablecoin-order/**"
@@ -172,6 +174,8 @@ on:
       - "supabase/functions/_shared/admin-nft-upload-policy.ts"
       - "supabase/functions/_shared/admin-live-collectible.ts"
       - "scripts/admin-nft-upload.test.mjs"
+      - "scripts/admin-offchain-upload.test.mjs"
+      - "supabase/operations/v4-offchain-admin-upload*.sql"
       - "supabase/functions/v4-ops-wallet-step/**"
       - "supabase/functions/admin-premium-order-action/**"
       - "supabase/functions/create-v4-premium-stablecoin-order/**"
@@ -552,6 +556,8 @@ jobs:
           done
           node scripts/prepare-v4-offchain-admin-install.mjs | docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-unified-root.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload.test.sql
 
       - name: Verify isolated public listing observer
         run: node --test contracts/marketplace/scripts/freegment-listing-observer.test.mjs
@@ -685,7 +691,7 @@ jobs:
           deno check --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts supabase/functions/create-usdt-premium-order/index.ts
 
       - name: Verify administrator NFT CORS and image-independent text collectibles
-        run: node --experimental-strip-types --test scripts/admin-nft-upload.test.mjs
+        run: node --experimental-strip-types --test scripts/admin-nft-upload.test.mjs scripts/admin-offchain-upload.test.mjs
 
       - name: Verify legacy admin Edge session gates
         run: deno check --config supabase/functions/deno.json supabase/functions/admin-confirm-usdt-payment/index.ts supabase/functions/admin-complete-manual-product-delivery/index.ts supabase/functions/admin-nft-auctions-read/index.ts supabase/functions/admin-resolve-nft/index.ts supabase/functions/telegram-nft-index-sync/index.ts supabase/functions/getgems-catalog-sync/index.ts

@@ -21,6 +21,7 @@ const loadRoute = <T,>(load:()=>Promise<T>) => loadRouteWithRecovery(load,{
 const FragmentCatalogPage = lazy(() => loadRoute(() => import("./pages/FragmentCatalogPage")).then((module) => ({ default: module.FragmentCatalogPage })))
 const AdsPage=lazy(()=>loadRoute(() => import("./pages/AdsPage")).then(m=>({default:m.AdsPage})));
 const AdsAdminPage=lazy(()=>loadRoute(() => import("./pages/AdsAdminPage")).then(m=>({default:m.AdsAdminPage})));
+const OffchainUploadAdminPage=lazy(()=>loadRoute(()=>import("./pages/OffchainUploadAdminPage")).then(m=>({default:m.OffchainUploadAdminPage})));
 const OffchainAdminPage=lazy(()=>loadRoute(() => import("./pages/OffchainAdminPage")).then(m=>({default:m.OffchainAdminPage})));
 const OffchainMarketPage=lazy(()=>loadRoute(() => import("./pages/OffchainMarketPage")).then(m=>({default:m.OffchainMarketPage})));
 const OffchainRecipientPage=lazy(()=>loadRoute(() => import("./pages/OffchainRecipientPage")).then(m=>({default:m.OffchainRecipientPage})));
@@ -141,6 +142,7 @@ export default function App() {
                   <Route path="/admin/dashboard" element={<AdminDashboardPage />} />
                   <Route path="/admin/ads" element={<AdsAdminPage/>}/>
                   <Route path="/admin/channels" element={<RouteErrorBoundary><OffchainAdminPage/></RouteErrorBoundary>}/>
+                  <Route path="/admin/offchain-upload" element={<RouteErrorBoundary><OffchainUploadAdminPage/></RouteErrorBoundary>}/>
                   <Route path="/admin/products" element={<ProductAdminPage />} />
                   <Route path="/admin/manage-products" element={<ProductManagePage />} />
                   <Route path="/admin/product-orders" element={<ManualProductOrdersAdminPage />} />
