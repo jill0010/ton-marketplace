@@ -118,3 +118,32 @@ test("home keeps the unified inventory count independent of page loading and ref
  assert.match(headers,/^\/\n  Cache-Control: no-store$/m);
  assert.match(headers,/^\/index\.html\n  Cache-Control: no-store$/m);
 });
+
+test("manual and customer detail use one public page without advertising metadata or fabricated audit dates",()=>{
+ const app=read("src/App.tsx"),home=read("src/components/OffchainHomeListings.tsx"),page=read("src/pages/OffchainMarketPage.tsx"),client=read("src/lib/offchain-market.ts"),edge=read("supabase/functions/v4-offchain-catalog/index.ts");
+ assert.match(app,/path="\/channels\/manual\/:manualUsername"[^\n]*OffchainMarketPage/);
+ assert.match(app,/path="\/channels\/:chatId"[^\n]*OffchainMarketPage/);
+ assert.match(home,/"\/channels\/manual\/"\+encodeURIComponent\(item.username\)/);
+ assert.doesNotMatch(home,/manualDetail|setManualDetail|role="dialog"|item\.title/);
+ assert.match(page,/@\{c.username\}/);
+ assert.doesNotMatch(page,/c\??\.title|avatar_data|<img|info\??\.description|Last verified|checked_at|published_at|Math\.random|Date\.now\(/);
+ assert.match(page,/memberCount===null\?t\("Unknown","未知"\)/);
+ assert.match(page,/c\.ownership_verified\?t\("Ownership verified", "所有权已验证"\):t\("Listing approved", "挂牌已核准"\)/);
+ assert.match(page,/c\.source==="customer" && intentEnabled && !c\.reserved/);
+ assert.match(page,/offchainDetail\(chatId, manualUsername\)/);
+ assert.match(page,/setListing\(r\.listing\)/);
+ assert.match(client,/data\.manualDetail!==true/);
+ assert.match(client,/item\.username!==username\|\|"chat_id" in item/);
+ assert.match(client,/listing:item\?\?null,purchaseIntentsEnabled:false/);
+ assert.match(edge,/\.select\("member_count,fetched_at"\)/);
+ assert.doesNotMatch(edge,/avatar_data|description/);
+ assert.ok(edge.indexOf('V4_OFFCHAIN_OBSERVER_ENABLED')<edge.indexOf('body.manual_username!==undefined'));
+ assert.match(edge,/manualDetail:true,items:manualDetail.data,reservationsEnabled:false,purchaseIntentsEnabled:false,paymentEnabled:false/);
+ const sql=read("supabase/operations/v4-offchain-admin-upload-detail.sql");
+ assert.match(sql,/i\.username=p_username/);
+ assert.match(sql,/order by a\.version desc limit 1/);
+ assert.match(sql,/i\.withdrawn_at is null and not v4_channel_admin_private\.manual_publication_conflict/);
+ assert.match(sql,/grant execute on function public\.v4_offchain_manual_detail\(text\) to service_role/);
+ assert.doesNotMatch(sql,/\b(?:insert into|update|delete from)\s+|published_at|checked_at|random\(/i);
+ assert.match(read("public/_headers"),/^\/channels\/\*\n  Cache-Control: no-store$/m);
+});

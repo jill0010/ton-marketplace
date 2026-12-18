@@ -2,7 +2,6 @@ import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
 import {useAdminWalletConfirmation} from "../components/useAdminWalletConfirmation";
 import {supabase} from "../lib/supabase";
-import {notifyOffchainCatalogChanged} from "../lib/offchain-asset-selection";
 import {offchainUploadTypes,parseOffchainUploadHandle,validOffchainProposedPrice,type OffchainUploadType} from "../lib/admin-offchain-upload";
 
 type Draft={
@@ -65,7 +64,7 @@ export function OffchainUploadAdminPage(){
    if(error)throw Error("未获发布确认，请检查管理员签名及部署状态。");
    if(data==="conflict")throw Error("存在同名正式挂牌、订单或运营限制，无法重复发布。");
    if(data!=="published")throw Error("登记已撤销或不可用，请刷新。");
-   notifyOffchainCatalogChanged();setPublishing(null);setMessage("管理员已人工确认所有权并签名发布；商城统一展示，不开放交易。");setRevision(x=>x+1);
+   setPublishing(null);setMessage("管理员已人工确认所有权并签名发布；商城统一展示，不开放交易。");setRevision(x=>x+1);
   }catch(e){setError(e instanceof Error?e.message:"发布未确认")}finally{setBusy(false)}
  }
  async function revokeDraft(){
@@ -75,7 +74,7 @@ export function OffchainUploadAdminPage(){
    if(walletOnly)await confirmWallet();
    const {data,error}=await supabase.rpc("v4_admin_offchain_intake_withdraw",{p_id:withdraw.id});
    if(error||data!==true)throw Error("撤销未获确认，请刷新核对。");
-   notifyOffchainCatalogChanged();setWithdraw(null);setMessage("登记及其人工展示已撤销，原客户正式资产和订单未被修改。");setRevision(x=>x+1);
+   setWithdraw(null);setMessage("登记及其人工展示已撤销，原客户正式资产和订单未被修改。");setRevision(x=>x+1);
   }catch(e){setError(e instanceof Error?e.message:"撤销失败")}finally{setBusy(false)}
  }
  return <div className="max-w-5xl space-y-6">

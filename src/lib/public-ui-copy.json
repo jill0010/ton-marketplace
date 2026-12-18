@@ -9068,5 +9068,15 @@
     "ja": "閲覧専用です。支払いと引き渡しは利用できません。",
     "fr": "Consultation uniquement ; paiement et livraison désactivés.",
     "es": "Solo consulta; pago y entrega deshabilitados."
+  },
+  "The listing may be suspended if ownership or sale authorization is no longer valid. Verification is not a payment guarantee.": {
+    "en": "The listing may be suspended if ownership or sale authorization is no longer valid. Verification is not a payment guarantee.",
+    "zh": "所有权或销售授权失效时，挂牌可能暂停。确权核验不等于付款担保。",
+    "zh-TW": "所有權或銷售授權失效時，掛牌可能暫停。確權核驗不等於付款擔保。",
+    "ru": "Объявление может быть приостановлено, если право собственности или разрешение на продажу утратило силу. Проверка не гарантирует оплату.",
+    "ar": "قد يتوقف العرض إذا فقدت الملكية أو صلاحية البيع. التحقق ليس ضمانًا للدفع.",
+    "ja": "所有権または販売権限が無効になると、出品が停止される場合があります。確認は支払いを保証するものではありません。",
+    "fr": "L’annonce peut être suspendue si la propriété ou l’autorisation de vente n’est plus valide. La vérification ne garantit pas le paiement.",
+    "es": "La publicación puede suspenderse si la propiedad o la autorización de venta deja de ser válida. La verificación no garantiza el pago."
   }
 }

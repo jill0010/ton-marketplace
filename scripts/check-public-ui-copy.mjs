@@ -67,7 +67,7 @@ assert.ok(read("src/index.css").includes(".public-business-content")&&layout.inc
 // The fourth home category shares the existing search and category buttons.
 const offchainHome=read("src/components/OffchainHomeListings.tsx");
 assert.ok(home.includes('category === "offchain"')&&home.includes('onClick={() => selectCategory(category.type)}')&&home.includes("offchainSelected ? (")&&home.includes("<OffchainHomeListings"));
-assert.ok(home.includes("marketQuery = offchainSelected ? searchQuery")&&home.includes("unifiedOffchainCatalog(")&&home.includes("offchainTotal")&&home.includes("marketPageFromSnapshot(")&&!home.includes('to="/channels"'));
+assert.ok(home.includes("marketQuery = offchainSelected ? searchQuery")&&home.includes("unifiedOffchainCatalog(")&&home.includes("offchainCatalog.total")&&!home.includes('to="/channels"'));
 assert.ok(offchainHome.includes("items.map(item=>")&&offchainHome.includes("item.source===\"customer\"?")&&!offchainHome.includes("ManualOffchainDisplay")&&offchainHome.includes("<table")&&offchainHome.includes('"/channels/"+encodeURIComponent(item.chat_id)'));
 assert.ok(app.includes('<Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>')&&app.includes('path="/channels/:chatId"'));
 assert.ok(read("src/pages/OffchainMarketPage.tsx").includes('const marketPath = "/?category=offchain"') && read("src/pages/OffchainMarketPage.tsx").includes("navigate(marketPath)"));

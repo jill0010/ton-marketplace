@@ -17,6 +17,12 @@ Deno.serve(async req=>{
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret)return reply(503,{success:false});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(body.manual_username!==undefined){
+   if(chat!==null||offset!==0||body.unified===true||body.manual_only===true||typeof body.manual_username!=="string"||!/^[a-z0-9_]{1,32}$/.test(body.manual_username))return reply(400,{success:false});
+   const manualDetail=await db.rpc("v4_offchain_manual_detail",{p_username:body.manual_username});
+   if(manualDetail.error||!Array.isArray(manualDetail.data)||manualDetail.data.length>1)return reply(503,{success:false});
+   return reply(200,{success:true,available:true,manualDetail:true,items:manualDetail.data,reservationsEnabled:false,purchaseIntentsEnabled:false,paymentEnabled:false});
+  }
   if(body.unified===true){
    if(chat!==null||body.manual_only===true)return reply(400,{success:false});
    const kind=body.kind??"all",query=body.query??"",sort=body.sort??"recent";
@@ -35,12 +41,12 @@ Deno.serve(async req=>{
   }
   const r=await db.rpc("v4_offchain_catalog",{p_chat:chat,p_offset:offset});
   if(r.error)return reply(503,{success:false});
-  // Only enrich a currently admitted single listing; list pages never return image data.
+  // Only enrich a currently admitted single listing; public details expose only numeric public metadata, not advertising content.
   let items=r.data;
   if(chat!==null&&Array.isArray(items)&&items.length===1){
    try{
     const item=items[0];
-    const meta=await db.from("v4_offchain_public_chat_info").select("avatar_data,member_count,description,fetched_at").eq("chat_id",chat).eq("username",item.username).eq("chat_type",item.chat_type).gte("fetched_at",new Date(Date.now()-1800000).toISOString()).maybeSingle();
+    const meta=await db.from("v4_offchain_public_chat_info").select("member_count,fetched_at").eq("chat_id",chat).eq("username",item.username).eq("chat_type",item.chat_type).gte("fetched_at",new Date(Date.now()-1800000).toISOString()).maybeSingle();
     if(!meta.error&&meta.data)items=[{...item,public_info:meta.data}];
    }catch{/* Keep the verified listing usable if optional metadata is unavailable. */}
   }

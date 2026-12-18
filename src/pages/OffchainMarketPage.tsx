@@ -2,46 +2,45 @@ import { useEffect, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { OffchainPurchaseIntent } from "../components/OffchainPurchaseIntent"
-import { channelCatalog, tonAmount, type ChannelListing } from "../lib/offchain-market"
+import { offchainDetail, tonAmount, type OffchainDetailListing } from "../lib/offchain-market"
 import { useLanguage } from "../lib/useLanguage"
 
 const marketPath = "/?category=offchain"
 
 export function OffchainMarketPage() {
   const { t } = useLanguage()
-  const { chatId } = useParams()
+  const { chatId, manualUsername } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
-  const [items, setItems] = useState<ChannelListing[]>([])
+  const [listing, setListing] = useState<OffchainDetailListing | null>(null)
   const [catalog, setCatalog] = useState<"loading" | "ready" | "closed" | "failed">("loading")
   const [revision, setRevision] = useState(0)
   const [copied, setCopied] = useState(false)
   const [intentEnabled, setIntentEnabled] = useState(false)
-  const [failedAvatar, setFailedAvatar] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
     setCatalog("loading")
     setIntentEnabled(false)
-    setItems([])
-    void channelCatalog(chatId).then(result => {
+    setListing(null)
+    void offchainDetail(chatId, manualUsername).then(result => {
       if (!active) return
       if (!result.available) {
         setCatalog("closed")
         return
       }
-      setItems(result.items)
+      setListing(result.listing)
       setIntentEnabled(result.purchaseIntentsEnabled)
       setCatalog("ready")
     }).catch(() => {
       if (active) setCatalog("failed")
     })
     return () => { active = false }
-  }, [chatId, revision])
+  }, [chatId, manualUsername, revision])
 
   useEffect(() => {
     setCopied(false)
-  }, [chatId])
+  }, [chatId, manualUsername])
 
   // Only navigate back when the listing was opened from our marketplace.
   // Direct entry, external referrals, and stale tabs use an in-site fallback.
@@ -53,18 +52,18 @@ export function OffchainMarketPage() {
     }
   }
 
-  const c = chatId ? items.find(item => item.chat_id === chatId) : undefined
+  const c = listing && (listing.source==="customer" ? listing.chat_id===chatId && manualUsername===undefined : listing.username===manualUsername?.toLowerCase()) ? listing : null
   // Read only: recheck locks and listing eligibility while this detail is open.
   useEffect(()=>{
-    if(!chatId||catalog!=="ready")return
+    if((!chatId&&!manualUsername)||catalog!=="ready")return
     let active=true,running=false
     const refresh=async()=>{
       if(!active||running||document.hidden)return
       running=true
       try{
-        const r=await channelCatalog(chatId)
+        const r=await offchainDetail(chatId, manualUsername)
         if(!active)return
-        setItems(r.items)
+        setListing(r.listing)
         setIntentEnabled(r.purchaseIntentsEnabled)
         if(!r.available)setCatalog("closed")
       }catch{if(active)setCatalog("failed")}
@@ -74,16 +73,12 @@ export function OffchainMarketPage() {
     const visible=()=>{if(!document.hidden)void refresh()}
     document.addEventListener("visibilitychange",visible)
     return()=>{active=false;window.clearInterval(timer);document.removeEventListener("visibilitychange",visible)}
-  },[chatId,catalog,revision])
-  const info = c?.public_info
-  const avatar = typeof info?.avatar_data === "string" && info.avatar_data.length <= 87410 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(info.avatar_data) && failedAvatar !== info.avatar_data ? info.avatar_data : null
+  },[chatId,manualUsername,catalog,revision])
+  const info = c?.source==="customer" ? c.public_info : undefined
   const memberCount = typeof info?.member_count === "number" && Number.isSafeInteger(info.member_count) && info.member_count >= 0 ? info.member_count : null
-  const typeName = c?.chat_type === "supergroup" ? t("Public supergroup", "公开超级群组") : t("Public channel", "公开频道")
-  const publicUsername = c && /^[A-Za-z0-9_]{5,32}$/.test(c.username) ? c.username : null
+  const typeName = c?.chat_type === "bot" ? "Bot" : c?.chat_type === "supergroup" ? t("Public group", "公开群组") : t("Public channel", "公开频道")
+  const publicUsername = c && /^[A-Za-z0-9_]{1,32}$/.test(c.username) ? c.username : null
   const telegramUrl = publicUsername ? "https://t.me/" + publicUsername : null
-  const checkedAt = c && Number.isFinite(Date.parse(c.checked_at))
-    ? new Date(c.checked_at).toLocaleString()
-    : null
 
   async function copyLink() {
     try {
@@ -102,12 +97,12 @@ export function OffchainMarketPage() {
       <button type="button" onClick={goBack} aria-label={t("Back to marketplace", "返回商品市场")} title={t("Back to marketplace", "返回商品市场")} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6 rtl:rotate-180" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>
       </button>
-      {c && (avatar ? <img src={avatar} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" onError={()=>setFailedAvatar(avatar)}/> : <span role="img" aria-label={t("Generic channel icon (no verified photo)", "频道通用图标（暂无已核验头像）")} className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-sky-300">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></svg>
-        </span>)}
+      {c && <span aria-hidden="true" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-sky-300">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></svg>
+        </span>}
       <div className="min-w-0 flex-1">
-        <h1 className="break-words text-2xl font-bold tracking-tight text-white sm:text-3xl">{c?.title || t("Asset details", "资产详情")}</h1>
-        {c && <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-400">{telegramUrl?<a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="text-sky-300 hover:underline" dir="ltr">@{publicUsername}</a>:<span dir="ltr">@{c.username}</span>}<span>· {typeName}</span></p>}
+        <h1 className="break-words text-2xl font-bold tracking-tight text-white sm:text-3xl">{c ? <span dir="ltr">@{c.username}</span> : t("Asset details", "资产详情")}</h1>
+        {c && <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-400">{typeName}</p>}
       </div>
       {c && <span className={c.reserved ? "rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200" : "rounded-lg bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300"}>
         {c.reserved ? t("Reserved", "已预订") : t("For sale", "出售中")}
@@ -134,7 +129,7 @@ export function OffchainMarketPage() {
             <span className="break-all" dir="ltr">{tonAmount(c.price_nano)} GRAM</span>
           </div>
           <p className="mt-2 text-xs text-zinc-400">{t("Fixed price", "固定价格")}</p>
-          <div className="mt-auto pt-3 text-xs leading-5 text-zinc-400"><span className="text-emerald-300">{t("Ownership verified", "所有权已核验")}</span><p>{t("Last verified", "最近核验")}: {checkedAt ?? t("Unknown", "未知")}</p></div>
+          <div className="mt-auto pt-3 text-xs leading-5 text-zinc-400"><span className={c.ownership_verified?"text-emerald-300":"text-amber-200"}>{c.ownership_verified?t("Ownership verified", "所有权已验证"):t("Listing approved", "挂牌已核准")}</span></div>
         </section>
 
         <section aria-label={t("Asset information", "资产资料")} className={panel + " order-3 h-full md:col-start-2 md:row-start-1"}>
@@ -143,12 +138,12 @@ export function OffchainMarketPage() {
             <div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{t("Asset type", "资产类型")}</dt><dd className="font-semibold text-white">{typeName}</dd></div>
             <div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{t("Telegram username", "Telegram 用户名")}</dt><dd className="max-w-full break-all font-semibold text-white" dir="ltr">@{c.username}</dd></div>
             {telegramUrl && <div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{t("Public page", "公开网页")}</dt><dd className="min-w-0 break-all"><a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="text-sky-300 hover:underline" dir="ltr">{telegramUrl}</a></dd></div>}
-            {memberCount!==null&&<div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{c.chat_type==="channel"?t("Subscribers","订阅人数"):t("Members","成员数")}</dt><dd className="tabular-nums">{memberCount.toLocaleString()}</dd></div>}
+            {c.chat_type!=="bot"&&<div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{c.chat_type==="channel"?t("Subscribers","订阅人数"):t("Members","成员数")}</dt><dd className="tabular-nums">{memberCount===null?t("Unknown","未知"):memberCount.toLocaleString()}</dd></div>}
           </dl>
         </section>
 
         <section aria-label={t("Trade actions", "交易操作")} className="order-2 flex min-w-0 flex-col gap-2 md:col-start-1 md:row-start-2">
-          {intentEnabled && !c.reserved ? <OffchainPurchaseIntent key={c.chat_id+":"+c.price_nano} listing={c}/> : <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50">
+          {c.source==="customer" && intentEnabled && !c.reserved ? <OffchainPurchaseIntent key={c.chat_id+":"+c.price_nano} listing={c}/> : <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50">
             {c.reserved ? t("Reserved", "已预订") : t("Buy now — unavailable", "立即购买 · 暂未开放")}
           </button>}
           <p role="status" className="text-xs leading-5 text-amber-200">{t("Payment and delivery are disabled. Do not transfer funds or ownership.", "付款和交付暂未开放，请勿转账或转移所有权。")}</p>
@@ -156,12 +151,10 @@ export function OffchainMarketPage() {
         </section>
 
         <div className="order-4 min-w-0 space-y-1 px-1 text-xs leading-5 text-zinc-400 md:col-start-2 md:row-start-2">
-          <p>{t("The observer may suspend this listing if chat ownership or required Bot permissions are lost. Verification is not a payment guarantee.", "失去频道所有权或必要的 Bot 权限时，观察器可能暂停挂牌。确权核验不等于付款担保。")}</p>
-          {info?.fetched_at&&Number.isFinite(Date.parse(info.fetched_at))&&<p>{t("Public information updated","公开资料更新时间")}: {new Date(info.fetched_at).toLocaleString()}</p>}
+          <p>{t("The listing may be suspended if ownership or sale authorization is no longer valid. Verification is not a payment guarantee.", "所有权或销售授权失效时，挂牌可能暂停。确权核验不等于付款担保。")}</p>
         </div>
       </div>
 
-      {typeof info?.description==="string"&&info.description.trim()&&<section className={panel}><h2 className="mb-2 text-sm font-semibold">{t("Description","简介")}</h2><p dir="auto" className="whitespace-pre-wrap break-words text-sm text-zinc-300">{info.description}</p></section>}
       <section aria-label={t("Ownership history", "所有权历史")} className="space-y-2">
         <h2 className="text-base font-semibold text-white">{t("Verified marketplace history", "本站可信交易历史")}</h2>
         <p className={panel + " text-xs leading-5 text-zinc-400"}>{t("Verified transaction history is not currently available for this off-chain asset. No on-chain NFT ownership history is implied.", "此未上链资产目前没有可供展示的本站可信成交历史，不代表存在 NFT 链上持有历史。")}</p>

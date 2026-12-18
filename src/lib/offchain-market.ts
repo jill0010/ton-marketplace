@@ -1,5 +1,5 @@
 import {supabase} from "./supabase";
-export type ChannelListing={chat_type?:"channel"|"supergroup";chat_id:string;username:string;title:string;price_nano:string;checked_at:string;reserved:boolean;public_info?:{avatar_data:string|null;member_count:number|null;description:string|null;fetched_at:string}};
+export type ChannelListing={chat_type?:"channel"|"supergroup";chat_id:string;username:string;title:string;price_nano:string;checked_at:string;reserved:boolean;public_info?:{member_count:number|null;fetched_at:string}};
 export async function channelCatalog(chatId?:string,offset=0){
  const {data,error}=await supabase.functions.invoke("v4-offchain-catalog",{body:{chat_id:chatId??null,offset}});
  if(error||data?.success!==true||!Array.isArray(data.items))throw Error("CATALOG_UNAVAILABLE");
@@ -36,4 +36,26 @@ export async function unifiedOffchainCatalog(kind:string,query:string,sort:strin
   return x.source!=="customer"||!(x.chat_type==="channel"||x.chat_type==="supergroup")||typeof x.chat_id!=="string"||!(/^-[1-9][0-9]{0,19}$/.test(x.chat_id))||typeof x.reserved!=="boolean"||x.ownership_verified!==true;
  }))throw Error("UNIFIED_CATALOG_INVALID");
  return {available:true,items:data.items as UnifiedMarketListing[],total:data.total as number,matched:data.matched as number};
+}
+
+
+// Manual detail uses an exact public username lookup, never a synthetic chat ID.
+export type ManualDetailListing=Pick<Extract<UnifiedMarketListing,{source:"manual"}>,"source"|"chat_type"|"username"|"price_nano"|"reserved"|"ownership_verified">;
+export type OffchainDetailListing=(ChannelListing & {source:"customer";ownership_verified:true})|ManualDetailListing;
+export async function offchainDetail(chatId?:string,manualUsername?:string):Promise<{available:boolean;listing:OffchainDetailListing|null;purchaseIntentsEnabled:boolean}>{
+ if(manualUsername!==undefined){
+  const username=manualUsername.toLowerCase();
+  if(!/^[a-z0-9_]{1,32}$/.test(username))return {available:true,listing:null,purchaseIntentsEnabled:false};
+  const {data,error}=await supabase.functions.invoke("v4-offchain-catalog",{body:{manual_username:username}});
+  if(error||data?.success!==true||!Array.isArray(data.items))throw Error("CATALOG_UNAVAILABLE");
+  if(data.available!==true)return {available:false,listing:null,purchaseIntentsEnabled:false};
+  if(data.manualDetail!==true||data.items.length>1)throw Error("MANUAL_DETAIL_INVALID");
+  const item=data.items[0] as ManualDetailListing|undefined;
+  if(item&&(item.source!=="manual"||item.username!==username||"chat_id" in item||!["channel","supergroup","bot"].includes(item.chat_type)||typeof item.price_nano!=="string"||!(/^[1-9][0-9]{0,18}$/.test(item.price_nano))||item.reserved!==false||typeof item.ownership_verified!=="boolean"))throw Error("MANUAL_DETAIL_INVALID");
+  return {available:true,listing:item??null,purchaseIntentsEnabled:false};
+ }
+ if(!chatId||!/^-[1-9][0-9]{0,19}$/.test(chatId))return {available:true,listing:null,purchaseIntentsEnabled:false};
+ const result=await channelCatalog(chatId);
+ const item=result.available?result.items.find(row=>row.chat_id===chatId):undefined;
+ return {available:result.available,listing:item?{...item,source:"customer",ownership_verified:true}:null,purchaseIntentsEnabled:result.available&&result.purchaseIntentsEnabled};
 }

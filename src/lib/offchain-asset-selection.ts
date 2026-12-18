@@ -1,11 +1,6 @@
 // Client-only preparation; server re-verifies ownership, prices and wallet before listing.
 export const channelBatchLimit=10
 export const marketPageSize=50
-export const offchainCatalogChangeKey="freegment:offchain-catalog-change:v1"
-// This signal contains no asset, wallet, customer or authorization data.
-export function notifyOffchainCatalogChanged(){
- try{localStorage.setItem(offchainCatalogChangeKey,Date.now()+":"+Math.random())}catch{/* The next focus/refresh still reads the server. */}
-}
 // The endpoint returns a page, not a count. A full page only establishes a
 // lower bound; a shorter nonempty final page establishes the current total.
 export function marketPageCount(offset:number,length:number){
@@ -24,8 +19,8 @@ export function filterSavedChannels<T extends SavedChannel>(rows:T[],search:stri
  return rows.filter(r=>(state==="all"||r.state===state)&&matches(r))
 }
 export function filterMarketListings<T extends PublicAsset & {price_nano:string;checked_at:string}>(rows:readonly T[],search:string,kind:string,sort:string){
- const query=search.trim().toLowerCase().replace(/^@/,"").slice(0,128)
- const filtered=rows.filter(row=>(kind==="all"||(row.chat_type??"channel")===kind)&&(!query||row.username.toLowerCase().includes(query)||row.title.toLowerCase().includes(query)))
+ const matches=assetMatcher(search)
+ const filtered=rows.filter(row=>(kind==="all"||(row.chat_type??"channel")===kind)&&matches(row))
  return filtered.sort((a,b)=>{
   if(sort==="price_asc"||sort==="price_desc"){
    const left=BigInt(a.price_nano),right=BigInt(b.price_nano)
@@ -33,19 +28,6 @@ export function filterMarketListings<T extends PublicAsset & {price_nano:string;
   }
   return Date.parse(b.checked_at)-Date.parse(a.checked_at)
  })
-}
-// A complete, unfiltered public snapshot can supply every local view instantly.
-// Partial snapshots must never be mistaken for global search/price-ranking results.
-export type OffchainCatalogPage<T>={available:boolean;items:T[];total:number;matched:number}
-export function marketPageFromSnapshot<T extends PublicAsset & {price_nano:string;checked_at:string}>(snapshot:OffchainCatalogPage<T>|null,kind:string,search:string,sort:string,offset:number):OffchainCatalogPage<T>|null{
- if(!snapshot||!snapshot.available)return null
- const query=search.trim().toLowerCase().replace(/^@/,"").slice(0,128)
- if(kind==="all"&&!query&&sort==="recent"&&offset===0)return snapshot
- if(snapshot.total!==snapshot.items.length||snapshot.matched!==snapshot.total)return null
- // The base snapshot is already in canonical recent order; stable sorting
- // preserves server tie order for identical prices/timestamps.
- const filtered=filterMarketListings(snapshot.items,search,kind,sort)
- return {available:true,total:snapshot.total,matched:filtered.length,items:filtered.slice(offset,offset+marketPageSize)}
 }
 export function selectChannelBatch(rows:SavedChannel[],previous:string[],ids:string[],allowGroups=false){
  const eligible=new Set(rows.filter(row=>selectableChannel(row,allowGroups)).map(r=>r.chat_id))

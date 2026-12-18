@@ -6,7 +6,6 @@ import { ProductCard } from "../components/ProductCard"
 import { GramTokenMark } from "../components/GramTokenMark"
 import { OffchainHomeListings, type OffchainCatalogStatus } from "../components/OffchainHomeListings"
 import { unifiedOffchainCatalog, type UnifiedMarketListing } from "../lib/offchain-market"
-import { marketPageFromSnapshot, offchainCatalogChangeKey, type OffchainCatalogPage } from "../lib/offchain-asset-selection"
 import { getCachedListedProducts, getListedProducts } from "../services/products"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
@@ -44,7 +43,6 @@ type HomeView = {
   offchainKind: string
   offchainOffset: number
 }
-type OffchainPage = OffchainCatalogPage<UnifiedMarketListing>
 const homeViews = new Map<string, HomeView>()
 const homeScroll = new Map<string, number>()
 
@@ -78,22 +76,15 @@ export function HomePage() {
   const [offchainKind, setOffchainKind] = useState(previousView?.offchainKind ?? "all")
   const [offchainOffset, setOffchainOffset] = useState(previousView?.offchainOffset ?? 0)
   const [offchainRevision, setOffchainRevision] = useState(0)
-  const [offchainBase,setOffchainBase] = useState<OffchainPage|null>(null)
-  const [offchainBaseStatus,setOffchainBaseStatus] = useState<OffchainCatalogStatus>("loading")
-  const [offchainTotal,setOffchainTotal] = useState<number|null>(null)
-  const [offchainRefreshing,setOffchainRefreshing] = useState(true)
-  const offchainLastRead = useRef(0)
-  const [offchainRemote,setOffchainRemote] = useState<{key:string;status:OffchainCatalogStatus;page:OffchainPage|null}|null>(null)
+  const [offchainCatalog, setOffchainCatalog] = useState<{status: OffchainCatalogStatus; items: UnifiedMarketListing[]; key: string; total: number; matched: number}>({status:"loading",items:[],key:"",total:0,matched:0})
   const offchainSelected = selectedType === "offchain"
-  const marketOffset = offchainOffset
-  const marketKind = offchainKind
+  const marketOffset = offchainSelected ? offchainOffset : 0
+  const marketKind = offchainSelected ? offchainKind : "all"
   const marketQuery = offchainSelected ? searchQuery : ""
-  const marketSort = priceSortActive ? priceDescending ? "price_desc" : "price_asc" : "recent"
+  const marketSort = offchainSelected && priceSortActive ? priceDescending ? "price_desc" : "price_asc" : "recent"
   const marketKey = JSON.stringify([marketOffset,marketKind,marketQuery,marketSort])
-  const localOffchainPage = useMemo(()=>marketPageFromSnapshot(offchainBase,marketKind,marketQuery,marketSort,marketOffset),[offchainBase,marketKind,marketQuery,marketSort,marketOffset])
-  const remoteOffchainPage = offchainRemote?.key===marketKey ? offchainRemote : null
-  const offchainPage = localOffchainPage ?? remoteOffchainPage?.page ?? null
-  const offchainStatus = offchainBaseStatus!=="ready" ? offchainBaseStatus : localOffchainPage ? "ready" : remoteOffchainPage?.status ?? "loading"
+  const offchainStatus = offchainCatalog.key === marketKey ? offchainCatalog.status : "loading"
+  const offchainCount = offchainStatus === "ready" ? {count:offchainCatalog.total,more:false} : null
 
   useEffect(() => {
     homeViews.set(entryKey, { searchQuery, selectedType, priceDescending, priceSortActive, selectedGiftSeries, giftSeriesQuery, offchainKind, offchainOffset })
@@ -161,70 +152,38 @@ export function HomePage() {
     }
   }, [revision])
 
-  // Prefetch the unfiltered display catalog once, independently of the selected
-  // home category. The last successful total is not a page/loading state.
+  // Homepage reads only the unified display projection, not the customer checkout catalog.
   useEffect(() => {
     let active = true
-    setOffchainRefreshing(true)
-    queueMicrotask(()=>{
-      if(!active)return
-      void unifiedOffchainCatalog("all","","recent",0).then(result => {
-        if (!active) return
-        offchainLastRead.current=Date.now()
-        setOffchainBase(result)
-        setOffchainTotal(result.available?result.total:null)
-        setOffchainBaseStatus(result.available?"ready":"closed")
-        if(!result.available)setOffchainRemote(null)
-      }).catch(() => {
-        if(active)setOffchainBaseStatus("failed")
-      }).finally(()=>{
-        if(active)setOffchainRefreshing(false)
-      })
-    })
-    return () => { active = false }
-  }, [offchainRevision])
-
-  // Small complete catalogs switch/search/sort locally without clearing the
-  // visible rows; large catalogs retain canonical server-side pagination.
-  useEffect(() => {
-    if(!offchainSelected||offchainBaseStatus!=="ready"||!offchainBase?.available||localOffchainPage)return
-    let active = true
-    setOffchainRemote(previous=>previous?.key===marketKey&&previous.status==="ready"?previous:{key:marketKey,status:"loading",page:null})
+    setOffchainCatalog({status:"loading",items:[],key:marketKey,total:0,matched:0})
     const timer=window.setTimeout(()=>{
-      void unifiedOffchainCatalog(marketKind,marketQuery,marketSort,marketOffset).then(result=>{
-        if(!active)return
-        if(!result.available){
-          setOffchainBase(result);setOffchainTotal(null);setOffchainBaseStatus("closed");setOffchainRemote(null)
+      void unifiedOffchainCatalog(marketKind,marketQuery,marketSort,marketOffset).then(result => {
+        if (!active) return
+        if (!result.available) {
+          setOffchainCatalog({status:"closed",items:[],key:marketKey,total:0,matched:0})
           return
         }
-        setOffchainTotal(result.total)
-        if(marketOffset>0&&result.items.length===0){setOffchainOffset(0);return}
-        setOffchainRemote({key:marketKey,status:"ready",page:result})
-      }).catch(()=>{
-        if(active)setOffchainRemote({key:marketKey,status:"failed",page:null})
+        if (marketOffset > 0 && result.items.length === 0) {
+          setOffchainOffset(0)
+          return
+        }
+        setOffchainCatalog({status:"ready",items:result.items,key:marketKey,total:result.total,matched:result.matched})
+      }).catch(() => {
+        if (active) setOffchainCatalog({status:"failed",items:[],key:marketKey,total:0,matched:0})
       })
     },marketQuery?180:0)
-    return ()=>{active=false;window.clearTimeout(timer)}
-  },[offchainSelected,offchainBase,offchainBaseStatus,localOffchainPage,marketKey,marketKind,marketQuery,marketSort,marketOffset])
-
-  useEffect(()=>{
-    if(offchainSelected&&localOffchainPage&&marketOffset>0&&localOffchainPage.items.length===0)setOffchainOffset(0)
-  },[offchainSelected,localOffchainPage,marketOffset])
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [marketKey,marketKind,marketQuery,marketSort,marketOffset,offchainRevision])
 
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === "visible") setOffchainRevision(v => v + 1)
     }
-    const publicationChanged = (event:StorageEvent) => {
-      if(event.key===offchainCatalogChangeKey)refresh()
-    }
     document.addEventListener("visibilitychange",refresh)
     window.addEventListener("online",refresh)
-    window.addEventListener("storage",publicationChanged)
     return () => {
       document.removeEventListener("visibilitychange",refresh)
       window.removeEventListener("online",refresh)
-      window.removeEventListener("storage",publicationChanged)
     }
   }, [])
 
@@ -262,8 +221,6 @@ export function HomePage() {
   }, [products, searchQuery, selectedType, selectedGiftSeries, priceDescending, priceSortActive,rate])
 
   function selectCategory(type: HomeCategory) {
-    // Revalidate an older snapshot silently on return, never evict a valid count.
-    if(type==="offchain"&&!offchainSelected&&!offchainRefreshing&&Date.now()-offchainLastRead.current>30000)setOffchainRevision(v=>v+1)
     setSelectedType(type)
     setSelectedGiftSeries(null)
   }
@@ -303,11 +260,11 @@ export function HomePage() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {HOME_CATEGORIES.map((category) => {
             const isOffchain = category.type === "offchain"
-            const count = isOffchain ? offchainTotal ?? 0 : products.filter(item => item.type === category.type).length
+            const count = isOffchain ? offchainCount?.count ?? 0 : products.filter(item => item.type === category.type).length
             const isSelected = selectedType === category.type
-            const countLoading = isOffchain ? offchainTotal === null && offchainBaseStatus === "loading" : loading
-            const countAvailable = isOffchain ? offchainTotal !== null : hasCatalog
-            const formattedCount = new Intl.NumberFormat(language).format(count)
+            const countLoading = isOffchain ? offchainStatus === "loading" : loading
+            const countAvailable = isOffchain ? offchainCount !== null : hasCatalog
+            const formattedCount = new Intl.NumberFormat(language).format(count) + (isOffchain && offchainCount?.more ? "+" : "")
 
             return (
               <button
@@ -330,9 +287,8 @@ export function HomePage() {
       {offchainSelected ? (
         <OffchainHomeListings
           status={offchainStatus}
-          items={offchainPage?.items??[]}
-          matched={offchainPage?.matched??0}
-          refreshing={offchainRefreshing}
+          items={offchainCatalog.items}
+          matched={offchainCatalog.matched}
           kind={offchainKind}
           onKindChange={kind=>{setOffchainKind(kind);setOffchainOffset(0)}}
           sort={marketSort}

@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { GramTokenMark } from "./GramTokenMark"
 import { marketPageSize } from "../lib/offchain-asset-selection"
@@ -24,8 +23,6 @@ type Props = {
 export function OffchainHomeListings({status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
   const { t } = useLanguage()
   const navigate = useNavigate()
-  const [manualDetail,setManualDetail] = useState<string|null>(null)
-  const detail = items.find(item=>item.source==="manual"&&item.username===manualDetail)
   const typeLabel=(item:UnifiedMarketListing)=>item.chat_type==="bot"?"Bot":item.chat_type==="supergroup"?t("Public group","公开群组"):t("Public channel","公开频道")
   const statusLabel=(item:UnifiedMarketListing)=>item.reserved?t("Reserved","已预订"):item.ownership_verified?t("Ownership verified","所有权已验证"):t("Listing approved","挂牌已核准")
   const controlClass = "rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-40"
@@ -69,21 +66,16 @@ export function OffchainHomeListings({status,items,matched,refreshing,kind,onKin
           </thead>
           <tbody className="divide-y divide-white/10">
             {items.map(item=>{
-              const href=item.source==="customer"?"/channels/"+encodeURIComponent(item.chat_id):null
-              const openDetail=()=>{if(href)navigate(href,{state:{fromOffchainMarket:true}});else setManualDetail(item.username)}
+              const href=item.source==="customer"?"/channels/"+encodeURIComponent(item.chat_id):"/channels/manual/"+encodeURIComponent(item.username)
+              const openDetail=()=>navigate(href,{state:{fromOffchainMarket:true}})
               return <tr key={item.source+":"+item.username} className="cursor-pointer bg-white/[0.06] hover:bg-white/[0.11]" onClick={event=>{
                 if (!(event.target as HTMLElement).closest("a, button, input, select, textarea")) openDetail()
               }}>
                 <td className="px-5 py-3">
-                  {href?<Link to={href} state={{fromOffchainMarket:true}} className="group inline-flex max-w-full flex-col items-start">
+                  <Link to={href} state={{fromOffchainMarket:true}} className="group inline-flex max-w-full flex-col items-start">
                     <span dir="ltr" className="break-all text-[15px] font-bold text-white transition group-hover:text-sky-300">@{item.username}</span>
-                    {item.title && <span dir="auto" className="mt-0.5 break-all text-xs font-medium text-[#38a9ff]">{item.title}</span>}
                     <span className="mt-0.5 text-xs text-[#9aabba]">{typeLabel(item)}</span>
-                  </Link>:<button type="button" onClick={openDetail} className="group inline-flex max-w-full flex-col items-start text-start">
-                    <span dir="ltr" className="break-all text-[15px] font-bold text-white transition group-hover:text-sky-300">@{item.username}</span>
-                    {item.title && <span dir="auto" className="mt-0.5 break-all text-xs font-medium text-[#38a9ff]">{item.title}</span>}
-                    <span className="mt-0.5 text-xs text-[#9aabba]">{typeLabel(item)}</span>
-                  </button>}
+                  </Link>
                 </td>
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-1.5 font-bold tabular-nums text-white">
@@ -95,7 +87,7 @@ export function OffchainHomeListings({status,items,matched,refreshing,kind,onKin
                   {statusLabel(item)}
                 </span></td>
                 <td className="px-4 py-3 text-end">
-                  {href?<Link to={href} state={{fromOffchainMarket:true}} aria-label={t("View product details","查看商品详情")+" @"+item.username} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none text-[#718293] transition hover:bg-white/10 hover:text-white rtl:rotate-180">›</Link>:<button type="button" onClick={openDetail} aria-label={t("View product details","查看商品详情")+" @"+item.username} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none text-[#718293] transition hover:bg-white/10 hover:text-white rtl:rotate-180">›</button>}
+                  <Link to={href} state={{fromOffchainMarket:true}} aria-label={t("View product details","查看商品详情")+" @"+item.username} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none text-[#718293] transition hover:bg-white/10 hover:text-white rtl:rotate-180">›</Link>
                 </td>
               </tr>
             })}
@@ -108,17 +100,5 @@ export function OffchainHomeListings({status,items,matched,refreshing,kind,onKin
         <button type="button" disabled={offset+marketPageSize>=matched||offset>=10000} onClick={()=>onPageChange(offset+marketPageSize)} className={controlClass}>{t("Next","下一页")}</button>
       </div>}
     </>}
-    {status==="ready"&&detail&&<div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4" onClick={()=>setManualDetail(null)}>
-      <section role="dialog" aria-modal="true" aria-label={t("Details","详情")} onClick={e=>e.stopPropagation()} className="w-full max-w-md space-y-4 rounded-2xl border border-white/20 bg-[#171c26] p-5">
-        <div className="flex items-center justify-between gap-3"><h3 dir="ltr" className="break-all text-lg font-bold">@{detail.username}</h3><button type="button" onClick={()=>setManualDetail(null)} className={controlClass}>{t("Close","关闭")}</button></div>
-        {detail.title&&<p dir="auto" className="break-words text-sky-300">{detail.title}</p>}
-        <p className="text-sm text-zinc-400">{typeLabel(detail)}</p>
-        <div className="flex items-center gap-2 font-bold"><GramTokenMark className="h-4 w-4"/><span dir="ltr">{tonAmount(detail.price_nano)} GRAM</span></div>
-        <p className="text-sm font-semibold text-[#20e68a]">{statusLabel(detail)}</p>
-        <p className="text-sm text-zinc-400">{t("Viewing only; payment and delivery are not enabled.","仅供展示，付款和交付暂未开放。")}</p>
-      </section>
-    </div>}
   </section>
 }
-
-
