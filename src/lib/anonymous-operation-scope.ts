@@ -52,13 +52,13 @@ export function createObservedTelegramAuthority<I extends object>(){
   }
  };
 }
-export async function runBoundTelegramPage<S extends {key:string;native:unknown},T>(expected:string|null,read:()=>Promise<S>,live:()=>boolean,dispatch:(native:unknown)=>Promise<T>):Promise<{value:T;scope:S}>{
+export async function runBoundTelegramPage<S extends {key:string;native:unknown},T>(expected:string|null,read:()=>Promise<S>,live:()=>boolean,dispatch:(native:unknown,scope:S)=>Promise<T>):Promise<{value:T;scope:S}>{
  if(!live())throw Error("Telegram operation invalidated");
  const before=await read();
  if(!live()||!before.key||(expected!==null&&expected!==before.key))throw Error("Telegram snapshot changed");
  const verify=async()=>{if(!live())throw Error("Telegram operation invalidated");const after=await read();if(!live()||after.key!==before.key)throw Error("Telegram snapshot changed");};
  let value:T;
- try{value=await dispatch(before.native)}catch(error){await verify();throw error}
+ try{value=await dispatch(before.native,before)}catch(error){await verify();throw error}
  await verify();
  return {value,scope:before};
 }

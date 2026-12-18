@@ -284,6 +284,16 @@ try:
     psql(LAB,file=HERE/"business-wallet-channel-scope.review.sql")
     print(psql(LAB,file=HERE/"business-wallet-channel-scope.test.sql"),flush=True)
     ensure(psql(LAB,"select not exists(select 1 from public.v4_offchain_channels where chat_id in ('-100999006101','-100999006103')) and not exists(select 1 from private.v4_offchain_wallet_accounts where telegram_id in ('999006101','999006102','999006103')) and not exists(select 1 from auth.sessions where id::text like 'f6000000-0000-4000-8000-%') and not exists(select 1 from private.wallet_identity_sessions where auth_user_id in ('10000000-0000-4000-8000-000000000611','10000000-0000-4000-8000-000000000612'));")=="t","wallet channel fixture rollback residual")
+    # R6.2-A: preserve the earlier rollback test, then install exactly the
+    # reviewed profile source in the isolated assembled DB. Re-run its actual
+    # OAuth/claim/save/logout/expiry tests in a fresh rollback transaction.
+    ensure(psql(LAB,"select not exists(select 1 from pg_roles where rolname='r5_profile_owner');")=="t","persistent profile role preflight")
+    psql(LAB,profile+"\ncommit;")
+    print(psql(LAB,"begin;\n"+(HERE/"profile-scope.test.sql").read_text()),flush=True)
+    print(psql(LAB,file=ROOT/"tests/r6-baseline-inventory/profile-persistent.test.sql"),flush=True)
+    ensure(psql(LAB,"select count(*) from pg_proc p where p.oid in (to_regprocedure('public.r5_profile_lookup(uuid,uuid)'),to_regprocedure('public.r5_avatar_claim(uuid,uuid,text,timestamptz)'),to_regprocedure('public.r5_avatar_save(uuid,uuid,text,timestamptz,timestamptz,text)'));")=="3","persistent profile RPC missing")
+    ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'f3000000-0000-4000-8000-%') and not exists(select 1 from public.v4_telegram_identities where actor::text like 'f3000000-0000-4000-8000-%');")=="t","persistent profile fixture residual")
+    print("PASS R6.2-A three profile RPCs remain installed after positive/negative rollback; no synthetic profile residual",flush=True)
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)
@@ -308,4 +318,9 @@ try:
 finally:
     psql("r5_lab","drop database r5_channel_workspace_lab with (force);")
     ensure(psql("r5_lab","select count(*) from pg_database where datname='r5_channel_workspace_lab';")=="0","channel lab cleanup failed")
+    # The profile owner is cluster-global; remove only the disposable role
+    # created by this assembly after its database has been removed.
+    if psql("r5_lab","select count(*) from pg_roles where rolname='r5_profile_owner';")=="1":
+        psql("r5_lab","drop role r5_profile_owner;")
+    ensure(psql("r5_lab","select count(*) from pg_roles where rolname='r5_profile_owner';")=="0","persistent profile owner cleanup failed")
     print("PASS isolated channel/workspace database removed",flush=True)

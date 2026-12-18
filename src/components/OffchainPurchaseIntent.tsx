@@ -3,11 +3,11 @@ import {Link} from "react-router-dom";
 import {useTonConnectUI} from "@tonconnect/ui-react";
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet";
 import {useLanguage} from "../lib/useLanguage";
-import {callBound,readExistingTelegramIdentity,telegramIdentityChanged,type PurchaseIntent} from "../lib/telegram-login";
+import {callObservedTelegram,readExistingTelegramIdentity,telegramIdentityChanged,r6SessionBinding,sameR6SessionBinding,type PurchaseIntent} from "../lib/telegram-login";
 import {tonAmount,type ChannelListing} from "../lib/offchain-market";
 import {parseAttemptRecovery,type RecoveryRow} from "../lib/offchain-attempt-recovery";
 import {anonymousSupabase} from "../lib/supabase";
-import {r5SessionBinding,sameR5SessionBinding,type R5WalletState} from "../lib/offchain-device-session";
+import type {R5WalletState} from "../lib/offchain-device-session";
 
 // DEV-only; a recovered response is never authorization to send.
 function RecoveryPanel({chat}:{chat:string}){
@@ -24,8 +24,8 @@ function RecoveryPanel({chat}:{chat:string}){
  async function binding(){
   const before=(await anonymousSupabase.auth.getSession()).data.session,identity=await readExistingTelegramIdentity();
   const after=(await anonymousSupabase.auth.getSession()).data.session;
-  const a=r5SessionBinding(before,identity),b=r5SessionBinding(after,identity);
-  if(!a||a!==b)throw Error("Identity changed");return {key:a,native:before};
+  const a=r6SessionBinding(before,identity),b=r6SessionBinding(after,identity);
+  if(!identity||!a||a!==b)throw Error("Identity changed");return {key:a,identity};
  }
  async function connectWallet(){
   if(busyWallet.current)return;
@@ -33,14 +33,14 @@ function RecoveryPanel({chat}:{chat:string}){
   const deadline=Math.floor(Date.now()/1000)+110;
   try{
    const session=await binding();if(seq!==walletGeneration.current)return;
-   const challenge=await callBound({action:"issue-offchain-test-wallet-proof"},session.native,()=>seq===walletGeneration.current) as unknown as Record<string,unknown>;
+   const challenge=await callObservedTelegram({action:"issue-offchain-test-wallet-proof"},session.identity,()=>seq===walletGeneration.current) as unknown as Record<string,unknown>;
    if(challenge.success!==true||challenge.available!==true||challenge.payment_enabled!==false||challenge.may_broadcast!==false||challenge.fixture_only!==true||typeof challenge.payload!=="string")throw Error("Proof unavailable");
    const mod=await import("../lib/offchain-isolated-wallet");
    if(seq!==walletGeneration.current)return;
    if((await binding()).key!==session.key||seq!==walletGeneration.current)throw Error("Identity changed");
    isolated.current=mod.createIsolatedWalletConnection(challenge.payload,async body=>{
     if(seq!==walletGeneration.current||(await binding()).key!==session.key||seq!==walletGeneration.current)return false;
-    const r=await callBound(body,session.native,()=>seq===walletGeneration.current) as unknown as Record<string,unknown>;
+    const r=await callObservedTelegram(body,session.identity,()=>seq===walletGeneration.current) as unknown as Record<string,unknown>;
     return seq===walletGeneration.current&&(await binding()).key===session.key&&seq===walletGeneration.current&&r.success===true&&r.verified===true&&r.address===body.address&&r.network==="-3"&&r.payment_enabled===false&&r.may_broadcast===false&&r.fixture_only===true;
    },state=>{if(seq===walletGeneration.current){setWalletState(state);if(state!=="connecting")setWalletLink("")}},deadline);
    const link=isolated.current.connect();
@@ -57,10 +57,10 @@ function RecoveryPanel({chat}:{chat:string}){
     const before=(await anonymousSupabase.auth.getSession()).data.session;
     const identity=await readExistingTelegramIdentity();
     if(!before||!identity)throw Error("Login required");
-    const r=await callBound({action:"recover-offchain-payment-attempts",chat_id:chat},before,()=>alive&&n===seq);
+    const r=await callObservedTelegram({action:"recover-offchain-payment-attempts",chat_id:chat},identity,()=>alive&&n===seq);
     const current=await readExistingTelegramIdentity();
     const after=(await anonymousSupabase.auth.getSession()).data.session;
-    if(!sameR5SessionBinding(before,identity,after,current))throw Error("Identity changed");
+    if(!sameR6SessionBinding(before,identity,after,current))throw Error("Identity changed");
     const parsed=parseAttemptRecovery(r,chat);
     if(alive&&n===seq){setRows(parsed.rows);setMore(parsed.more)}
    }catch{if(alive&&n===seq)setFailed(true)}
@@ -115,7 +115,7 @@ export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
    const identity=await readExistingTelegramIdentity();
    if(seq!==generation.current)return;
    if(!identity){setMessage("login");return}
-   const scope=r5SessionBinding(before,identity);
+   const scope=r6SessionBinding(before,identity);
    if(!scope||action!=="prepare"&&intentScope.current!==scope)throw Error("Identity changed");
    let body:Record<string,unknown>;
    if(action==="prepare"){
@@ -124,10 +124,10 @@ export function OffchainPurchaseIntent({listing}:{listing:ChannelListing}){
     body={action:"prepare-offchain-intent",chat_id:listing.chat_id,price_nano:listing.price_nano,wallet:address,recipient:name,request_id:request.current.id};
    }else if(action==="inspect")body={action:"inspect-offchain-payment-eligibility",intent_id:intent!.id,purchase_epoch:intent!.purchase_epoch,price_nano:intent!.price_nano};
    else body={action:action==="read"?"read-offchain-intent":"issue-offchain-intent-code",intent_id:intent!.id};
-   const r=await callBound(body,before,()=>seq===generation.current);
+   const r=await callObservedTelegram(body,identity,()=>seq===generation.current);
    const current=await readExistingTelegramIdentity(),after=(await anonymousSupabase.auth.getSession()).data.session;
    if(seq!==generation.current)return;
-   if(!sameR5SessionBinding(before,identity,after,current))throw Error("Identity changed");
+   if(!sameR6SessionBinding(before,identity,after,current))throw Error("Identity changed");
    if(r.payment_enabled!==false||r.may_broadcast!==false)throw Error("Unexpected payable response");
    if(action==="inspect"){
     if(ton.wallet?.account.chain!=="-239"||ton.wallet?.account.address!==address||r.status!=="review_passed_nonpayable"||r.intent_id!==intent!.id||r.may_sign!==false||typeof r.review_id!=="string"||!/^[0-9a-f-]{36}$/.test(r.review_id)||typeof r.expires_at!=="string"||!(Date.parse(r.expires_at)>Date.now()))throw Error("Invalid nonpayable review");

@@ -356,3 +356,13 @@ test("R6.2 observed Telegram identity and page authority preserve native session
  assert.ok(lib.includes('if(body.action==="status")return callBound(body,session)')&&lib.includes("observedTelegramAuthority.remember(result.identity,before,Date.now())")&&lib.includes("observedTelegramAuthority.run(identity,readAnonymousScopeSession"));
  assert.ok(!lib.includes("return call({action,telegram_id:identity.telegram_id"));
 });
+
+test("R6.2-A actual business dispatch preserves observed revision and profile installation is isolated",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const api=read("supabase/functions/v4-telegram-login/index.ts"),lib=read("src/lib/telegram-login.ts"),runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(api.indexOf("if(!matchesObservedIdentity(body,identity.data,Date.now()))")>api.indexOf('const identity=await db.rpc("r5_profile_lookup",scope)'));
+ assert.ok(api.includes("p_verified_at:body.expected_verified_at")&&api.indexOf("if(!matchesObservedIdentity(body,identity.data,Date.now()))")<api.indexOf("const binding={p_actor:actor,p_session:session"));
+ assert.ok(lib.includes("expected_telegram_id:identity.telegram_id,expected_verified_at:identity.verified_at")&&lib.includes("callObservedTelegram(body,scope.identity,live)"));
+ for(const p of ["src/components/OffchainPurchaseIntent.tsx","src/pages/OffchainIntentRecipientPage.tsx","src/pages/OffchainRecipientPage.tsx"])assert.ok(read(p).includes("callObservedTelegram(")&&!read(p).includes("callBound("),p);
+ assert.ok(runner.includes('psql(LAB,profile+"\\ncommit;")')&&runner.includes("persistent profile fixture residual")&&runner.includes("persistent profile owner cleanup failed"));
+});

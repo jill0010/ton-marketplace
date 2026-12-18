@@ -1,4 +1,5 @@
 import {runBoundAnonymous,runBoundTelegramPage,telegramPageKey,createTelegramChildFence,createObservedTelegramAuthority} from "../src/lib/anonymous-operation-scope.ts";
+import {matchesObservedIdentity} from "../supabase/functions/v4-telegram-login/observed-identity.ts";
 const at=1700000000000,actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
 const session=(id=sid,expires=at/1000+60,anon=true,aal="aal1")=>({user:{id:actor,is_anonymous:anon},access_token:"x."+btoa(JSON.stringify({sub:actor,session_id:id,exp:expires,aal})).replaceAll("=","")+".x"});
 const check=(v:unknown,m:string)=>{if(!v)throw Error(m)};
@@ -107,4 +108,17 @@ Deno.test("R6.2 stale anonymous error is not published after replacement",async(
  let current=session(),seen:unknown;const old=Error("old request failed");
  try{await runBoundAnonymous(current,async()=>current,()=>true,()=>at,async()=>{current=session(other);throw old})}catch(e){seen=e}
  check(seen instanceof Error&&seen!==old,"stale request error escaped");
+});
+
+Deno.test("R6.2 server observation admission rejects missing, different and microsecond-stale revisions",()=>{
+ const i=telegram(),body={expected_telegram_id:i.telegram_id,expected_verified_at:i.verified_at};
+ check(matchesObservedIdentity(body,i,at),"exact observed revision rejected");
+ for(const b of [{},{...body,expected_telegram_id:"456"},{...body,expected_verified_at:"2023-11-14T22:13:19.123457+00:00"},{...body,expected_verified_at:new Date(i.verified_at).toISOString()}])check(!matchesObservedIdentity(b,i,at),"mismatched observation accepted");
+ check(!matchesObservedIdentity(body,{...i,expires_at:new Date(at).toISOString()},at),"expired revision accepted");
+});
+Deno.test("R6.2 page dispatch receives captured identity scope rather than a replacement",async()=>{
+ const identity=telegram(),before={...page(session(),identity),identity};
+ let delivered:unknown;
+ await runBoundTelegramPage(before.key,async()=>before,()=>true,async(_native,scope)=>{delivered=scope.identity;return true});
+ check(delivered===identity,"scope not preserved");
 });

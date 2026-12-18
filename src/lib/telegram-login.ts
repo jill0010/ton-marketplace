@@ -30,6 +30,17 @@ export function telegramIdentityAction(action:"logout"|"refresh-avatar",identity
  const body={action,telegram_id:identity.telegram_id,verified_at:identity.verified_at};
  return observedTelegramAuthority.run(identity,readAnonymousScopeSession,()=>true,Date.now,token=>invokeWithToken(body,token));
 }
+// Bind all scoped business calls to a status observation, not the identity
+// that happens to be current when the Edge request arrives.
+export function callObservedTelegram(body:Record<string,unknown>,identity:Identity|null,live:()=>boolean=()=>true):Promise<Result>{
+ if(!identity||typeof identity.verified_at!=="string")throw new LoginFailure("IDENTITY_REVISION_REQUIRED");
+ const request={...body,expected_telegram_id:identity.telegram_id,expected_verified_at:identity.verified_at};
+ return observedTelegramAuthority.run(identity,readAnonymousScopeSession,live,Date.now,token=>invokeWithToken(request,token));
+}
+export function r6SessionBinding(session:unknown,identity:unknown){return telegramPageKey(session,identity,Date.now())}
+export function sameR6SessionBinding(before:unknown,identity:unknown,after:unknown,current:unknown){
+ const key=r6SessionBinding(before,identity);return key!==null&&key===r6SessionBinding(after,current);
+}
 async function invokeWithToken(body:Record<string,unknown>,token:string):Promise<Result>{
  const {data,error}=await anonymousSupabase.functions.invoke("v4-telegram-login",{
   body,headers:{Authorization:"Bearer "+token}
@@ -65,7 +76,7 @@ export function callTelegramPage(body:Record<string,unknown>,expected:string|nul
   if(!key||!identity||!live())throw Error("Telegram snapshot unavailable");
   return {key,native,identity};
  };
- return runBoundTelegramPage(expected,read,live,native=>callBound(body,native,live));
+ return runBoundTelegramPage(expected,read,live,(_native,scope)=>callObservedTelegram(body,scope.identity,live));
 }
 export function failureCode(e:unknown){return e instanceof LoginFailure?e.message:"NETWORK_OR_SESSION"}
 

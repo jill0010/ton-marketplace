@@ -3,6 +3,7 @@ import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
 import {createRemoteJWKSet,jwtVerify} from "npm:jose@6.1.0";
 import {base64url,pkceChallenge} from "./pkce.ts";
+import {matchesObservedIdentity} from "./observed-identity.ts";
 import {isPurchaseIntentAction,purchaseIntentAction} from "./purchase-intent.ts";
 import {inspectPaymentEligibility} from "./payment-eligibility.ts";
 import {recoverPaymentAttempts} from "./payment-attempt-recovery.ts";
@@ -58,10 +59,11 @@ Deno.serve(async req=>{
    if(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_ENABLED")!=="true")return fail(503,"OFFCHAIN_NOT_RELEASED");
    const identity=await db.rpc("r5_profile_lookup",scope);
    if(identity.error||!identity.data)return fail(403,"TELEGRAM_LOGIN_REQUIRED");
+   if(!matchesObservedIdentity(body,identity.data,Date.now()))return fail(409,"TELEGRAM_LOGIN_CHANGED");
    const id=safeTelegramId(identity.data.telegram_id);
    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
    if(id===null||id<0||!allowed.includes(String(id)))return fail(403,"OFFCHAIN_PILOT_ONLY");
-   const binding={p_actor:actor,p_session:session,p_id:String(id),p_verified_at:identity.data.verified_at};
+   const binding={p_actor:actor,p_session:session,p_id:String(id),p_verified_at:body.expected_verified_at};
    if(body.action==="issue-offchain-test-wallet-proof"||body.action==="verify-offchain-test-wallet-proof"){
     const enabled=Deno.env.get("V4_OFFCHAIN_PURCHASE_INTENT_PILOT_ENABLED")==="true"&&Deno.env.get("V4_OFFCHAIN_TEST_WALLET_PROOF_ENABLED")==="true";
     const result=await testWalletProofAction(body,binding,enabled,async(name,args)=>{const r=await db.rpc(name,args);return {data:r.data,error:r.error};});
