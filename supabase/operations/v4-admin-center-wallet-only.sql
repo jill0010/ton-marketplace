@@ -63,7 +63,7 @@ CREATE OR REPLACE FUNCTION public.v4_ops_wallet_login_bind(p_ticket uuid) RETURN
 DECLARE sid uuid;t v4_ops_private.wallet_login_tickets;
 BEGIN
  PERFORM pg_advisory_xact_lock(481027);
- IF auth.jwt()->>'aal' IS DISTINCT FROM 'aal2' OR auth.jwt()->>'is_anonymous' IS DISTINCT FROM 'false' THEN RETURN false;END IF;
+ IF auth.jwt()->>'aal' IS DISTINCT FROM 'aal2' OR auth.jwt()->>'is_anonymous' IS DISTINCT FROM 'false' THEN RAISE EXCEPTION 'ADMIN_MFA_REQUIRED' USING ERRCODE='42501';END IF;
  sid:=v4_ops_private.formal_session();
  PERFORM 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() FOR SHARE;
  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RETURN false;END IF;

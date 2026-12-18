@@ -207,3 +207,17 @@ test("R5 restricted candidate owner assembly includes native lock-only RLS and a
  assert.ok(a.includes("native expiry write allowed")&&a.includes("parent write allowed"));
  assert.ok(read("tests/r5-revocation-candidate/admin-root-native-lock.test.py").includes("effective ordered workspace ACL"));
 });
+
+test("R5 ordered workspace assembly covers all 64 exact signatures and existing SQL regressions",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const m=JSON.parse(read("tests/r5-revocation-candidate/workspace-ordered-assembly.json"));
+ const names=[...new Set([...read("src/lib/admin-workspace-rpc.ts").matchAll(/"(v4_ops_[a-z0-9_]+)"/g)].map(x=>x[1]))].sort();
+ assert.deepEqual(Object.keys(m.expectedSignatures).sort(),names);
+ assert.equal(names.length,64);
+ assert.equal(m.plan.filter(x=>x.file&&!x.file.endsWith(".test.sql")).length,50);
+ assert.equal(m.plan.filter(x=>x.file?.endsWith(".test.sql")).length,35);
+ assert.equal(m.plan.filter(x=>x.fixture).length,4);
+ const runner=read("tests/r5-revocation-candidate/workspace-ordered-assembly.test.py");
+ assert.ok(runner.includes("observed==manifest")&&runner.includes("create database r5_workspace_lab template template0")&&runner.includes("drop database r5_workspace_lab"));
+ assert.ok(runner.includes('for role in ("anon","service_role")')&&runner.includes("exception when insufficient_privilege"));
+});
