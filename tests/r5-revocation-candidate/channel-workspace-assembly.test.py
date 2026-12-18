@@ -281,6 +281,9 @@ try:
     print(psql(LAB,file=HERE/"business-intent-scope.test.sql"),flush=True)
     ensure(psql(LAB,"select not exists(select 1 from public.v4_offchain_purchase_intents where chat_id in ('-100999002011','-100999002012')) and not exists(select 1 from auth.sessions where id in ('f5000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000012','f5000000-0000-4000-8000-000000000013'));")=="t","intent fixture rollback residual")
     ensure(psql(LAB,"select not exists(select 1 from public.v4_listing_rate_snapshots where source='channel' and asset_key in ('telegram:chat:-100999002011','telegram:chat:-100999002012')) and not exists(select 1 from public.v4_spot_rate_cache);")=="t","intent fixture rate rollback residual")
+    psql(LAB,file=HERE/"business-wallet-channel-scope.review.sql")
+    print(psql(LAB,file=HERE/"business-wallet-channel-scope.test.sql"),flush=True)
+    ensure(psql(LAB,"select not exists(select 1 from public.v4_offchain_channels where chat_id in ('-100999006101','-100999006103')) and not exists(select 1 from private.v4_offchain_wallet_accounts where telegram_id in ('999006101','999006102','999006103')) and not exists(select 1 from auth.sessions where id::text like 'f6000000-0000-4000-8000-%') and not exists(select 1 from private.wallet_identity_sessions where auth_user_id in ('10000000-0000-4000-8000-000000000611','10000000-0000-4000-8000-000000000612'));")=="t","wallet channel fixture rollback residual")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)

@@ -337,3 +337,14 @@ test("R5 actual browser SDK request phases and exact logout are fail closed",()=
  assert.ok(s.includes('status:400')&&s.includes("Unexpected SDK HTTP request: "));
  assert.ok(s.includes("localStorage.getItem(storageKey)===null")&&s.includes("pending.some(x=>x.name===sdkLockName)"));
 });
+
+test("R5 wallet association and group/channel saves preserve exact native and payout scope",()=>{
+ const sql=readFileSync(new URL("./business-wallet-channel-scope.review.sql",import.meta.url),"utf8");
+ const t=readFileSync(new URL("./business-wallet-channel-scope.test.sql",import.meta.url),"utf8");
+ for(const n of ["v4_offchain_link_account","v4_offchain_wallet_assets","v4_offchain_save","v4_offchain_save_linked","v4_offchain_delist"])assert.ok(sql.includes("create or replace function public."+n+"(")&&sql.includes("integrated source drift: "+n),n);
+ for(const n of ["direct draft payout bypass","direct payout replacement bypass","failed linked save retained association","foreign payout asset leak","cross-wallet leak","rebind bypass","native expired delist admitted","wallet operations changed orders or delivery"])assert.ok(t.includes(n),n);
+ assert.ok(sql.includes("grant select(display_name) on public.v4_telegram_identities to r5_native_owner")&&sql.includes("r5_business_identity_live")&&sql.includes("v4_offchain_channels.chat_type=excluded.chat_type"));
+ assert.ok(!sql.includes("grant select on public.v4_telegram_identities to service_role")&&t.includes("rollback;")&&!t.includes("insert into public.v4_telegram_identities"));
+ const runner=readFileSync(new URL("./channel-workspace-assembly.test.py",import.meta.url),"utf8");
+ assert.ok(runner.includes('file=HERE/"business-wallet-channel-scope.review.sql"')&&runner.includes('file=HERE/"business-wallet-channel-scope.test.sql"')&&runner.includes("wallet channel fixture rollback residual"));
+});
