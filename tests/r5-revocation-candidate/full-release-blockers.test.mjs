@@ -73,7 +73,29 @@ test("R5 listing admission is review-only and root Telegram identity requires in
  assert.ok(sql.includes("CHECK(telegram_id ~ '^[1-9][0-9]{0,19}$')"));
  assert.ok(sql.includes("p.telegram_id=e.telegram_id AND p.member_revision=e.member_revision"));
  const candidate=read("tests/r5-revocation-candidate/listing-admission.review.sql");
- assert.ok(candidate.includes("unique(network,item)")&&candidate.includes("for share")&&candidate.includes("for update"));
+ // Native session lock moved into a separately owned helper. Verify the
+ // actual helper body, exact scope and call order, not a token anywhere in SQL.
+ const lifecycle=read("tests/r5-revocation-candidate/oauth.review.sql");
+ const helper=lifecycle.match(/create function v4_channel_admin_private\.r5_auth_session_live\(a uuid,s uuid\)[\s\S]*?end \$r5auth\$;/);
+ assert.ok(helper,"exact native session lock helper missing");
+ const h=helper[0];
+ assert.ok(h.includes("volatile security definer set search_path=''"));
+ assert.ok(h.includes("if a is null or s is null then return false;end if;"));
+ const lock=h.indexOf("perform 1 from auth.sessions x where x.id=s and x.user_id=a for share;");
+ const missing=h.indexOf("if not found then return false;end if;");
+ const expiry=h.indexOf("return exists(select 1 from auth.sessions x where x.id=s and x.user_id=a and (x.not_after is null or x.not_after>clock_timestamp()));");
+ assert.ok(lock>=0&&lock<missing&&missing<expiry,"exact native row lock must precede expiry recheck");
+ const native="if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session)";
+ const first=candidate.indexOf(native+" then return false;end if;");
+ const proof=candidate.indexOf("select * into p from r5_listing_review.proofs where id=p_proof for update;");
+ const observation=candidate.indexOf("select * into o from r5_listing_review.observations where id=p_observation and proof_id=p_proof for update;");
+ const asset=candidate.indexOf("perform pg_catalog.pg_advisory_xact_lock(");
+ const clock=candidate.indexOf("t:=clock_timestamp();");
+ const second=candidate.lastIndexOf(native);
+ const write=candidate.indexOf("insert into r5_listing_review.admissions");
+ assert.equal(candidate.split(native).length,3,"native authority must be checked exactly twice");
+ assert.ok(first>=0&&first<proof&&proof<observation&&observation<asset&&asset<clock&&clock<second&&second<write,"native lock, evidence locks, asset gate and final authority recheck must precede admission");
+ assert.ok(candidate.includes("unique(network,item)")&&candidate.includes("or p.verified_at>t or p.expires_at<=t or o.observed_at<p.verified_at or o.observed_at>t or o.observed_at<=t-interval '30 seconds' then return false;end if;"));
  assert.ok(candidate.includes("No production route, migration, signer, or transaction payload"));
 });
 
