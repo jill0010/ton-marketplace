@@ -236,3 +236,13 @@ test("R5 root identity pin survives later notification SQL overrides and legacy 
  assert.ok(read("supabase/operations/v4-admin-center-customer-dispatch.test.sql").includes("unpinned root menu authorized"));
  assert.ok(read("supabase/operations/v4-admin-center-task-notices.test.sql").includes("unpinned root notice claimed")&&read("supabase/operations/v4-admin-center-task-notices.test.sql").includes("unpinned root send authorized"));
 });
+
+test("R5 actual channel and workspace integration retains source order and closed production boundary",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const m=JSON.parse(read("tests/r5-revocation-candidate/channel-workspace-assembly.json"));
+ assert.equal(m.core.length,19);assert.equal(m.modules.length,13);
+ const runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py"),sql=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.sql");
+ assert.ok(runner.includes("Active channel orders")&&runner.includes("partial schema after rejected installer")&&runner.includes("create database r5_channel_workspace_lab template template0")&&runner.includes("drop database r5_channel_workspace_lab"));
+ assert.ok(runner.includes("integrated workspace effective ACL changed")&&runner.includes("not public.v4_offchain_group_trade_enabled()"));
+ assert.ok(sql.includes("workspace staff elevated to channel root")&&sql.includes("other task history leaked")&&sql.includes("expired root mutation admitted")&&sql.includes("financial function exposed")&&sql.includes("rollback;"));
+});

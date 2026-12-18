@@ -1,0 +1,115 @@
+"""Execute the repository's entire admin SQL CI order in a separate disposable DB.
+
+Not a production installer: synthetic prerequisites from the existing Contracts
+workflow, real checked-in SQL files and their original SQL tests. No shell eval,
+network API, provider call, credentials from production, or financial execution.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+ROOT=Path(__file__).resolve().parents[2]
+HERE=Path(__file__).resolve().parent
+if tuple(os.environ.get(k) for k in ("PGHOST","PGPORT","PGUSER","PGDATABASE","PGPASSWORD"))!=("127.0.0.1","5432","r5_lab","r5_lab","synthetic-ci-only") or any(os.environ.get(k) for k in ("PGSERVICE","PGSERVICEFILE","PGHOSTADDR")):
+    raise SystemExit("Refusing non-lab database")
+if os.environ.get("GITHUB_ACTIONS")!="true":
+    raise SystemExit("Only the disposable GitHub Actions fixture may run this assembly")
+LAB="r5_channel_workspace_lab"
+BASE=["psql","-X","-h","127.0.0.1","-p","5432","-U","r5_lab","-v","ON_ERROR_STOP=1","-qAt"]
+env={**os.environ,"PGAPPNAME":"r5-channel-workspace-fixture","PGOPTIONS":"-c statement_timeout=60000 -c lock_timeout=10000 -c idle_in_transaction_session_timeout=60000"}
+def psql(db, statement=None, file=None, timeout=90):
+    args=BASE+["-d",db]
+    if file is not None:args+=["-f",str(file)]
+    result=subprocess.run(args,input=statement,text=True,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=timeout)
+    if result.returncode:
+        print(result.stdout,flush=True)
+        print(result.stderr,flush=True)
+        raise AssertionError("PostgreSQL assembly or authorization failed: "+str(file or db))
+    return result.stdout.strip()
+def ensure(value,message):
+    if not value:raise AssertionError(message)
+# The original workspace runner already executed all 35 original SQL regressions.
+# This second fresh DB uses actual channel/delivery and Telegram tables instead
+# of the two minimal stand-ins; do not replay stand-in-dependent inserts here.
+manifest=json.loads((HERE/"channel-workspace-assembly.json").read_text())
+workspace=json.loads((HERE/"workspace-ordered-assembly.json").read_text())
+source=(ROOT/manifest["source"]).read_text()
+a=source.index("      - name: Test channel recipient, delivery and cancellation ledger")
+b=source.index("      - name: Type-check S09 Supabase signer",a)
+core=re.search(r"for f in (.*?); do",source[a:b]).group(1).split()
+ensure(core==manifest["core"] and len(core)==19,"channel CI order drift")
+generator=(ROOT/manifest["atomicInstaller"]).read_text()
+modules=["supabase/operations/v4-offchain-"+x+".sql" for x in json.loads(re.search(r"const names=(\[[^\n]+\]);",generator).group(1))]
+ensure(modules==manifest["modules"] and len(modules)==13,"atomic channel installer drift")
+ensure(psql("r5_lab","select current_database()||':'||current_user;")=="r5_lab:r5_lab","wrong lab")
+ensure(psql("r5_lab","select count(*) from pg_database where datname='r5_channel_workspace_lab';")=="0","refusing existing channel lab")
+psql("r5_lab","create database r5_channel_workspace_lab template template0;")
+def run(rel):
+    path=ROOT/rel
+    ensure(path.is_file() and path.resolve().parent==ROOT/"supabase/operations","unexpected SQL path")
+    print("RUN channel/workspace SQL",rel,flush=True)
+    psql(LAB,file=path)
+try:
+    ensure(psql(LAB,"select current_database()||':'||current_user;")==LAB+":r5_lab","wrong lab")
+    ensure(psql(LAB,"select rolbypassrls from pg_roles where rolname='service_role';")=="t","expected isolated service fixture role")
+    installed=0
+    fixture_count=0
+    for entry in workspace["plan"]:
+        if "fixture" in entry:
+            sql=entry["fixture"]
+            if fixture_count==0:
+                old="CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL);"
+                ensure(sql.count(old)==1,"auth fixture drift")
+                psql(LAB,sql.replace(old,"CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL,not_after timestamptz);"))
+                for rel in core+manifest["extras"]:run(rel)
+            else:
+                # Actual tables already exist BEFORE CREATE VIEW attention_sources.
+                for old in (
+                    "CREATE TABLE public.v4_offchain_delivery(order_id uuid PRIMARY KEY,network_global_id integer,state text,observation text,observed_at timestamptz);",
+                    "CREATE TABLE public.v4_telegram_identities(session_id uuid PRIMARY KEY,actor uuid,telegram_id text,verified_at timestamptz,expires_at timestamptz);",
+                ):
+                    if old in sql:
+                        ensure(sql.count(old)==1,"stand-in fixture drift")
+                        sql=sql.replace(old,"")
+                psql(LAB,sql)
+            fixture_count+=1
+        elif not entry["file"].endswith(".test.sql"):
+            run(entry["file"])
+            installed+=1
+    ensure(installed==50 and fixture_count==4,"integrated workspace installation count")
+    run(manifest["root"])
+    ensure(psql(LAB,"select to_regnamespace('v4_channel_admin_private') is null;")=="t","unexpected admin schema")
+    # The existing installer is a generator only; execute its exact emitted
+    # transaction exclusively in this fresh lab. Prove active-order preflight
+    # refusal and absence of partially installed objects before success.
+    sql=subprocess.run(["node",str(ROOT/manifest["atomicInstaller"])],cwd=ROOT,text=True,capture_output=True,check=True,timeout=30).stdout
+    ensure(sql.strip().lower().startswith("begin;") and sql.strip().lower().endswith("commit;"),"installer transaction missing")
+    psql(LAB,"insert into public.v4_offchain_channels(chat_id,seller_telegram_id,username,title) values('-100990001','990001','fixtureguard','Fixture guard');insert into public.v4_offchain_orders(id,request_id,chat_id,username,seller_telegram_id,buyer_telegram_id,buyer_wallet,seller_wallet,recipient_username,price_nano) values('f1000000-0000-4000-8000-000000000001',gen_random_uuid(),'-100990001','fixtureguard','990001','990002','0:'||repeat('a',64),'0:'||repeat('b',64),'fixturebuyer',100);")
+    refused=subprocess.run(BASE+["-d",LAB],input=sql,text=True,env=env,capture_output=True,timeout=90)
+    ensure(refused.returncode!=0 and "Active channel orders" in refused.stderr,"active-order install must fail with exact preflight")
+    ensure(psql(LAB,"select to_regnamespace('v4_channel_admin_private') is null;")=="t","partial schema after rejected installer")
+    psql(LAB,"delete from public.v4_offchain_orders where id='f1000000-0000-4000-8000-000000000001';delete from public.v4_offchain_channels where chat_id='-100990001';")
+    psql(LAB,sql)
+    print("PASS actual atomic channel installer 13 modules; active-order refusal and no partial schema",flush=True)
+    for rel in manifest["post"]:run(rel)
+    psql(LAB,file=HERE/"channel-workspace-assembly.test.sql")
+    # Recheck effective workspace ACLs in the integrated DB, rather than
+    # trusting the preceding workspace-only assembly. No new role grant.
+    names=workspace["expectedSignatures"]
+    signatures=",".join("('public."+n+"("+sig+")')" for n,sig in names.items())
+    q="""select count(*) from (values """+signatures+""") v(sig)
+    join pg_proc p on p.oid=to_regprocedure(v.sig)
+    where p.prosecdef and p.proconfig @> array['search_path='||chr(34)||chr(34)]
+      and has_function_privilege('authenticated',p.oid,'EXECUTE')
+      and not has_function_privilege('anon',p.oid,'EXECUTE')
+      and not has_function_privilege('service_role',p.oid,'EXECUTE')
+      and not exists(select 1 from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) x where x.privilege_type='EXECUTE' and (x.grantee not in (p.proowner,(select oid from pg_roles where rolname='authenticated')) or (x.grantee<>p.proowner and x.is_grantable)));"""
+    ensure(psql(LAB,q)=="64","integrated workspace effective ACL changed")
+    ensure(psql(LAB,"select not public.v4_offchain_group_trade_enabled() and not public.v4_offchain_native_import_enabled() and not exists(select 1 from public.v4_offchain_orders) and not exists(select 1 from public.v4_offchain_delivery);")=="t","fixture data or closed gate changed")
+    print("PASS integrated channel/workspace schema, 64 effective RPC ACLs, actual root and object-level regression; all test orders rolled back",flush=True)
+finally:
+    psql("r5_lab","drop database r5_channel_workspace_lab;")
+    ensure(psql("r5_lab","select count(*) from pg_database where datname='r5_channel_workspace_lab';")=="0","channel lab cleanup failed")
+    print("PASS isolated channel/workspace database removed",flush=True)
