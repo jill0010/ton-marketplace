@@ -350,6 +350,7 @@ test("R5 wallet association and group/channel saves preserve exact native and pa
 });
 
 test("R6.2 observed Telegram identity and page authority preserve native session and exact revision",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
  const s=read("src/lib/anonymous-operation-scope.ts"),lib=read("src/lib/telegram-login.ts");
  for(const marker of ["native.key,native.aal,i.telegram_id,i.verified_at","new WeakMap","observations.get(identity)","runBoundAnonymousAuthority(observed.native","await verify();throw error"])assert.ok(s.includes(marker),marker);
  assert.ok(lib.includes('if(body.action==="status")return callBound(body,session)')&&lib.includes("observedTelegramAuthority.remember(result.identity,before,Date.now())")&&lib.includes("observedTelegramAuthority.run(identity,readAnonymousScopeSession"));
