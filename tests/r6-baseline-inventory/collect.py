@@ -24,7 +24,7 @@ def collect(psql,lab,root):
     catalog=json.loads(psql(lab,"""begin read only;
       set local search_path=pg_catalog;
       select coalesce(jsonb_agg(jsonb_build_object(
-       'signature',format('%I.%I(%s)',n.nspname,p.proname,oidvectortypes(p.proargtypes)),
+       'oid',p.oid::bigint,'signature',format('%I.%I(%s)',n.nspname,p.proname,oidvectortypes(p.proargtypes)),
        'name',p.proname,'schema',n.nspname,'owner',pg_get_userbyid(p.proowner),
        'definer',p.prosecdef,'config',p.proconfig,'language',l.lanname,
        'definition_md5',md5(pg_get_functiondef(p.oid)),'body',p.prosrc,
@@ -40,21 +40,48 @@ def collect(psql,lab,root):
       rollback;"""))
     by_sig={x["signature"]:x for x in catalog}
     assert len(by_sig)==len(catalog) and catalog
+    by_oid={x["oid"]:x for x in catalog}
+    assert len(by_oid)==len(catalog),"duplicate catalog OID"
     assert all(set(x["effective"])==set(ROLES) for x in catalog)
+    # regprocedure output and oidvectortypes can format identical argument
+    # types differently (notably spaces following commas). Resolve the exact
+    # original signature in PostgreSQL, not by string comparison or name only.
+    def literal(value):
+        return "'"+value.replace("'","''")+"'"
+    originals_sql=",".join("("+literal(e["signature"])+")" for e in original)
+    resolved=json.loads(psql(lab,"""begin read only;
+      set local search_path=pg_catalog;
+      select jsonb_object_agg(v.signature,to_regprocedure(v.signature)::oid::bigint)
+      from (values """+originals_sql+""") v(signature);
+      rollback;"""))
+    assert set(resolved)=={e["signature"] for e in original},"original signature resolution incomplete"
+    assert all(oid is not None and oid in by_oid for oid in resolved.values()),"unresolved original signatures: "+str(sorted(sig for sig,oid in resolved.items() if oid is None or oid not in by_oid))
+    assert len(set(resolved.values()))==27,"original signatures resolve to duplicate OIDs"
+    # Confirm both PostgreSQL renderings resolve to the SAME OID. Also
+    # deliberately compare the compact original and spaced catalog spellings.
+    rendered_sql=",".join("("+literal(sig)+","+literal(by_oid[oid]["signature"])+","+str(oid)+")" for sig,oid in resolved.items())
+    matched=psql(lab,"""begin read only;
+      set local search_path=pg_catalog;
+      select count(*) from (values """+rendered_sql+""") v(original,rendered,expected_oid)
+      where to_regprocedure(v.original)::oid::bigint=v.expected_oid
+        and to_regprocedure(v.rendered)::oid::bigint=v.expected_oid;
+      rollback;""")
+    assert matched=="27","exact original/catalog OID roundtrip failed"
+    print("PASS R6.1 exact 27 original/catalog signature OID roundtrips",flush=True)
     # Name-based lexical matching intentionally includes comments, overloads,
     # dynamically assembled SQL and possible false positives. Never execute.
     names=defaultdict(list)
-    for row in catalog:names[row["name"]].append(row["signature"])
+    for row in catalog:names[row["name"].lower()].append(row["signature"])
     name_re=re.compile(r"(?<![\w$])("+"|".join(re.escape(n) for n in sorted(names,key=lambda n:(-len(n),n)))+r")\s*\(",re.I)
     edges={}
     for row in catalog:
         edges[row["signature"]]=sorted({callee for match in name_re.finditer(row["body"]) for callee in names.get(match.group(1).lower(),[]) if callee!=row["signature"]})
     legacy=re.compile(r"\b(v4_telegram_identities|v4_telegram_login_challenges|eligibility_session_exists)\b",re.I)
     direct_final=sorted(x["signature"] for x in catalog if not x["definer"] and x["effective"]["service_role"]["execute"] and legacy.search(x["body"]))
-    original_set={x["signature"] for x in original}
+    original_set={by_oid[oid]["signature"] for oid in resolved.values()}
+    assert len(original_set)==27
     for e in original:
-        row=by_sig.get(e["signature"])
-        assert row is not None, "historical signature absent in final assembled lab: "+e["signature"]
+        row=by_oid[resolved[e["signature"]]]
         service=row["effective"]["service_role"]["execute"]
         if e["disposition"]=="legacy_closed":
             assert not service,"legacy OAuth execute reopened: "+e["signature"]
