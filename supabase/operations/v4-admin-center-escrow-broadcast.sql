@@ -63,7 +63,7 @@ BEGIN
  IF EXISTS(SELECT 1 FROM v4_ops_private.customer_bot_outbox WHERE state='pending' AND created_at>clock_timestamp()-interval '10 minutes') THEN RETURN false;END IF;
  SELECT * INTO m FROM v4_ops_private.members WHERE is_root AND active AND (expires_at IS NULL OR expires_at>clock_timestamp()) LIMIT 1;
  IF NOT FOUND THEN RETURN false;END IF;
- SELECT x.* INTO b FROM v4_ops_private.bot_bindings x JOIN v4_ops_private.bot_expected_ids z ON z.wallet=x.wallet AND z.telegram_id=x.telegram_id AND z.member_revision=x.member_revision WHERE x.wallet=m.wallet AND x.actor=m.actor AND x.member_revision=m.revision;
+ SELECT x.* INTO b FROM v4_ops_private.bot_bindings x JOIN v4_ops_private.bot_expected_ids z ON z.wallet=x.wallet AND z.telegram_id=x.telegram_id AND z.member_revision=x.member_revision WHERE x.wallet=m.wallet AND x.actor=m.actor AND x.member_revision=m.revision AND EXISTS(SELECT 1 FROM v4_ops_private.bot_root_identity_pin pin WHERE pin.wallet=z.wallet AND pin.telegram_id=z.telegram_id AND pin.member_revision=z.member_revision);
  IF NOT FOUND THEN RETURN false;END IF;
  SELECT x.* INTO e FROM v4_ops_private.trade_broadcast_candidates(greatest(p.enabled_at,clock_timestamp()-interval '2 hours')) x WHERE NOT EXISTS(SELECT 1 FROM v4_ops_private.trade_broadcast_events y WHERE y.event_key=x.event_key) ORDER BY x.event_at,x.event_key LIMIT 1;
  IF NOT FOUND THEN RETURN false;END IF;

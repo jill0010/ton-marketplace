@@ -6,7 +6,7 @@ BEGIN
  IF p_id IS NULL OR p_id !~ '^[1-9][0-9]{0,19}$' OR NOT EXISTS(
   SELECT 1 FROM v4_ops_private.members m JOIN v4_ops_private.bot_bindings b ON b.wallet=m.wallet AND b.actor=m.actor AND b.member_revision=m.revision
   JOIN v4_ops_private.bot_expected_ids e ON e.wallet=m.wallet AND e.telegram_id=b.telegram_id AND e.member_revision=m.revision
-  WHERE m.is_root AND m.active AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()) AND b.telegram_id=p_id
+  WHERE EXISTS(SELECT 1 FROM v4_ops_private.bot_root_identity_pin pin WHERE pin.wallet=e.wallet AND pin.telegram_id=e.telegram_id AND pin.member_revision=e.member_revision) AND m.is_root AND m.active AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()) AND b.telegram_id=p_id
  ) THEN RETURN NULL;END IF;
  RETURN (SELECT r.config FROM v4_ops_private.bot_template_state s JOIN v4_ops_private.bot_template_releases r ON r.kind=s.kind AND r.version=s.version WHERE s.kind='customer');
 END $fn$;

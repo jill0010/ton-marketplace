@@ -221,3 +221,18 @@ test("R5 ordered workspace assembly covers all 64 exact signatures and existing 
  assert.ok(runner.includes("observed==manifest")&&runner.includes("create database r5_workspace_lab template template0")&&runner.includes("drop database r5_workspace_lab"));
  assert.ok(runner.includes('for role in ("anon","service_role")')&&runner.includes("exception when insufficient_privilege"));
 });
+
+test("R5 root identity pin survives later notification SQL overrides and legacy regression fixtures",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ for(const p of ["supabase/operations/v4-admin-center-task-notices.sql","supabase/operations/v4-admin-center-support-broadcast.sql","supabase/operations/v4-admin-center-customer-dispatch.sql","supabase/operations/v4-admin-center-customer-poll.sql","supabase/operations/v4-admin-center-growth-notices.sql","supabase/operations/v4-admin-center-growth-customer-notices.sql","supabase/operations/v4-admin-center-escrow-broadcast.sql"]) {
+  const s=read(p);
+  assert.ok(s.includes("bot_root_identity_pin pin")&&s.includes("pin.telegram_id=")&&s.includes("pin.member_revision="),p);
+ }
+ for(const p of ["supabase/operations/v4-admin-center-customer-dispatch.test.sql","supabase/operations/v4-admin-center-customer-poll.test.sql","supabase/operations/v4-admin-center-task-review.test.sql"]) {
+  const s=read(p);
+  assert.ok(s.includes("unprovisioned root accepted")&&s.includes("legacy expected ID without independent pin accepted")&&s.includes("INSERT INTO v4_ops_private.bot_root_identity_pin"),p);
+ }
+ for(const p of ["supabase/operations/v4-admin-center-growth-rewards.test.sql","supabase/operations/v4-admin-center-task-notices.test.sql"])assert.ok(read(p).includes("INSERT INTO v4_ops_private.bot_root_identity_pin"),p);
+ assert.ok(read("supabase/operations/v4-admin-center-customer-dispatch.test.sql").includes("unpinned root menu authorized"));
+ assert.ok(read("supabase/operations/v4-admin-center-task-notices.test.sql").includes("unpinned root notice claimed")&&read("supabase/operations/v4-admin-center-task-notices.test.sql").includes("unpinned root send authorized"));
+});

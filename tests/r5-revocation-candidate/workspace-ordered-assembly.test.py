@@ -135,3 +135,5 @@ try:
     print("PASS 64/64 actual ordered workspace RPC effective ACLs; 50 SQL install files, 35 original SQL regression files, 4 source fixture blocks",flush=True)
 finally:
     psql("r5_lab","drop database r5_workspace_lab;")
+    ensure(psql("r5_lab","select count(*) from pg_database where datname='r5_workspace_lab';")=="0","workspace database cleanup failed")
+    print("PASS isolated workspace database removed",flush=True)

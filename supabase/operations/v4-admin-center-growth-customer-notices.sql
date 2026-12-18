@@ -58,7 +58,7 @@ CREATE OR REPLACE VIEW v4_ops_private.growth_notice_events AS
 CREATE OR REPLACE FUNCTION v4_ops_private.customer_bot_eligible(q v4_ops_private.customer_bot_outbox) RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$
  SELECT CASE WHEN q.growth_customer_revision IS NULL THEN
  EXISTS(SELECT 1 FROM v4_ops_private.members m JOIN v4_ops_private.bot_bindings b ON b.wallet=m.wallet AND b.actor=m.actor AND b.member_revision=m.revision JOIN v4_ops_private.bot_expected_ids e ON e.wallet=m.wallet AND e.telegram_id=b.telegram_id AND e.member_revision=m.revision CROSS JOIN v4_ops_private.customer_bot_policy p
- WHERE m.wallet=q.wallet AND m.actor=q.actor AND m.is_root AND m.active AND m.revision=q.member_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()) AND b.binding_id=q.binding_id AND p.singleton AND p.revision=q.policy_revision AND ((q.kind='menu_preview' AND q.chat_id=b.telegram_id) OR (q.kind='official_announcement' AND p.official_enabled AND q.chat_id=p.channel_id) OR (q.kind='growth_status' AND q.chat_id=b.telegram_id AND v4_ops_private.growth_notice_current(q))))
+ WHERE EXISTS(SELECT 1 FROM v4_ops_private.bot_root_identity_pin pin WHERE pin.wallet=e.wallet AND pin.telegram_id=e.telegram_id AND pin.member_revision=e.member_revision) AND m.wallet=q.wallet AND m.actor=q.actor AND m.is_root AND m.active AND m.revision=q.member_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()) AND b.binding_id=q.binding_id AND p.singleton AND p.revision=q.policy_revision AND ((q.kind='menu_preview' AND q.chat_id=b.telegram_id) OR (q.kind='official_announcement' AND p.official_enabled AND q.chat_id=p.channel_id) OR (q.kind='growth_status' AND q.chat_id=b.telegram_id AND v4_ops_private.growth_notice_current(q))))
  ELSE EXISTS(
   SELECT 1 FROM v4_ops_private.growth_notice_policy p JOIN v4_ops_private.growth_notice_events e ON e.event_key=q.growth_event_key
   JOIN v4_ops_private.growth_bot_consent b ON b.telegram_id=e.telegram_id CROSS JOIN v4_ops_private.customer_bot_policy c
@@ -83,7 +83,7 @@ BEGIN
  FROM v4_ops_private.growth_notice_events e
  JOIN v4_ops_private.members m ON m.wallet=e.wallet AND m.is_root AND m.active AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp())
  JOIN v4_ops_private.bot_bindings b ON b.wallet=m.wallet AND b.actor=m.actor AND b.member_revision=m.revision AND b.telegram_id=e.telegram_id
- JOIN v4_ops_private.bot_expected_ids z ON z.wallet=m.wallet AND z.member_revision=m.revision AND z.telegram_id=b.telegram_id
+ JOIN v4_ops_private.bot_expected_ids z ON z.wallet=m.wallet AND z.member_revision=m.revision AND z.telegram_id=b.telegram_id AND EXISTS(SELECT 1 FROM v4_ops_private.bot_root_identity_pin pin WHERE pin.wallet=z.wallet AND pin.telegram_id=z.telegram_id AND pin.member_revision=z.member_revision)
  CROSS JOIN v4_ops_private.customer_bot_policy c
  WHERE p.enabled AND c.singleton AND e.event_at>=p.enabled_at AND e.event_at>clock_timestamp()-interval '24 hours'
  UNION ALL

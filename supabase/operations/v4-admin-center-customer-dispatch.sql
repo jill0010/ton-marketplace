@@ -30,7 +30,7 @@ DECLARE m v4_ops_private.members;b v4_ops_private.bot_bindings;p v4_ops_private.
 BEGIN
  m:=v4_ops_private.member_for_session();
  IF NOT m.is_root OR p_request IS NULL OR p_kind NOT IN ('menu_preview','official_announcement') OR p_reason IS NULL OR length(btrim(p_reason)) NOT BETWEEN 5 AND 500 THEN RAISE EXCEPTION 'ROOT_REQUIRED' USING ERRCODE='42501';END IF;
- SELECT x.* INTO b FROM v4_ops_private.bot_bindings x JOIN v4_ops_private.bot_expected_ids e USING(wallet) WHERE x.wallet=m.wallet AND x.actor=m.actor AND x.member_revision=m.revision AND x.telegram_id=e.telegram_id AND e.member_revision=m.revision LIMIT 1;
+ SELECT x.* INTO b FROM v4_ops_private.bot_bindings x JOIN v4_ops_private.bot_expected_ids e USING(wallet) WHERE x.wallet=m.wallet AND x.actor=m.actor AND x.member_revision=m.revision AND x.telegram_id=e.telegram_id AND e.member_revision=m.revision AND EXISTS(SELECT 1 FROM v4_ops_private.bot_root_identity_pin pin WHERE pin.wallet=e.wallet AND pin.telegram_id=e.telegram_id AND pin.member_revision=e.member_revision) LIMIT 1;
  IF NOT FOUND THEN RAISE EXCEPTION 'ADMIN_TELEGRAM_OIDC_REQUIRED';END IF;
  SELECT * INTO STRICT p FROM v4_ops_private.customer_bot_policy WHERE singleton;
  SELECT * INTO q FROM v4_ops_private.customer_bot_outbox WHERE request_id=p_request;
@@ -53,7 +53,7 @@ BEGIN
 END $fn$;
 CREATE FUNCTION v4_ops_private.customer_bot_eligible(q v4_ops_private.customer_bot_outbox) RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path='' AS $fn$
  SELECT EXISTS(SELECT 1 FROM v4_ops_private.members m JOIN v4_ops_private.bot_bindings b ON b.wallet=m.wallet AND b.actor=m.actor AND b.member_revision=m.revision JOIN v4_ops_private.bot_expected_ids e ON e.wallet=m.wallet AND e.telegram_id=b.telegram_id AND e.member_revision=m.revision CROSS JOIN v4_ops_private.customer_bot_policy p
- WHERE m.wallet=q.wallet AND m.actor=q.actor AND m.is_root AND m.active AND m.revision=q.member_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()) AND b.binding_id=q.binding_id AND p.singleton AND p.revision=q.policy_revision AND ((q.kind='menu_preview' AND q.chat_id=b.telegram_id) OR (q.kind='official_announcement' AND p.official_enabled AND q.chat_id=p.channel_id)))
+ WHERE EXISTS(SELECT 1 FROM v4_ops_private.bot_root_identity_pin pin WHERE pin.wallet=e.wallet AND pin.telegram_id=e.telegram_id AND pin.member_revision=e.member_revision) AND m.wallet=q.wallet AND m.actor=q.actor AND m.is_root AND m.active AND m.revision=q.member_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()) AND b.binding_id=q.binding_id AND p.singleton AND p.revision=q.policy_revision AND ((q.kind='menu_preview' AND q.chat_id=b.telegram_id) OR (q.kind='official_announcement' AND p.official_enabled AND q.chat_id=p.channel_id)))
 $fn$;
 CREATE FUNCTION public.v4_ops_customer_bot_claim() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE q v4_ops_private.customer_bot_outbox;
