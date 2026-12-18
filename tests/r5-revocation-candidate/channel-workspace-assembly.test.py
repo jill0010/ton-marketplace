@@ -4,6 +4,7 @@ Not a production installer: synthetic prerequisites from the existing Contracts
 workflow, real checked-in SQL files and their original SQL tests. No shell eval,
 network API, provider call, credentials from production, or financial execution.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -66,7 +67,7 @@ def run(rel):
     print("RUN channel/workspace SQL",rel,flush=True)
     # Four legacy test-local proof stubs have a three-column return type.
     # Adapt only the synthetic return shape to match the existing four-column
-    # workspace fixture. Preserve every test assertion and rollback boundary.
+    # workspace fixture. Preserve every original assertion and transaction boundary.
     adapted={
         "v4-offchain-reservation-p2.test.sql":"'-239'::text,now()+interval '1 hour'",
         "v4-offchain-purchase-intents.test.sql":"'-239'::text,now()+interval '1 hour'",
@@ -77,17 +78,48 @@ def run(rel):
         sql=path.read_text()
         shape="returns table(wallet_address text,network text,proof_expires_at timestamptz)"
         expr=adapted[path.name]
-        # The original signing test commits fixtures for a separate race runner.
-        # This integrated single-session replay must not retain those fixtures.
-        if path.name=="v4-offchain-signing-jobs.test.sql":
-            ensure(sql.strip().endswith("commit;") and sql.count("\ncommit;")==1,"signing fixture transaction drift")
-            sql=sql.rstrip().removesuffix("commit;")+"rollback;\n"
-        ensure(sql.count(shape)==1 and sql.count(expr)==1 and sql.strip().endswith("rollback;"),"legacy test proof shape drift")
+        # The signing regression intentionally commits the synthetic prerequisites
+        # consumed by the original signing/payment-attempt races and later SQL.
+        boundary="commit;" if path.name=="v4-offchain-signing-jobs.test.sql" else "rollback;"
+        ensure(sql.count(shape)==1 and sql.count(expr)==1 and sql.strip().endswith(boundary) and sql.count("\n"+boundary)==1,"legacy test proof shape drift")
         sql=sql.replace(shape,"returns table(wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz)").replace(expr,expr.replace("'-239'::text,","'-239'::text,now(),"))
         psql(LAB,sql)
         print("PASS original regression with four-column synthetic proof shape",path.name,flush=True)
     else:
         psql(LAB,file=path)
+# Execute the original historical races with their exact SQL and assertions.
+# Pin reviewed scripts and replace only the Docker-to-psql transport, plus the
+# intent script's synthetic proof return shape. No external container or API.
+race_sources={
+    "signing-job":"d919deda2c64161c772a220278101e42e9f56938",
+    "payment-attempt":"fcfdc3c0ec22611c9544a0171e923e9cd3116c3d",
+    "chain-evidence":"ed98b6de167d5bdf5cdab4ff4d3bd3b899678a78",
+    "order-candidate":"1f3798c7b507097a0d625fb3613564ad48c7c724",
+    "candidate-cancel":"720f58e36b60916889930ef1b13cc92f260f0428",
+    "candidate-quarantine":"fc8be3088ca0b2138fe6cc1d87edc6a960b48872",
+    "intent":"4dbf33c94f380ec4fb49e917efff3cc728053b44",
+}
+def run_race(name):
+    ensure(name in race_sources,"unexpected historical race")
+    ensure(psql(LAB,"select current_database()||':'||current_user;")==LAB+":r5_lab","wrong race lab")
+    raw=(ROOT/"scripts"/("check-offchain-"+name+"-parallel.sh")).read_bytes()
+    blob=hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()
+    ensure(blob==race_sources[name],"historical race source drift: "+name)
+    script=raw.decode("utf-8")
+    old='docker exec -i "$db" psql -h 127.0.0.1 -U postgres -d postgres'
+    ensure(script.count(old)==1,"historical race transport drift")
+    script=script.replace(old,"psql -h 127.0.0.1 -p 5432 -U r5_lab -d r5_channel_workspace_lab")
+    ensure("docker exec" not in script,"unadapted historical race transport")
+    if name=="intent":
+        shape="returns table(wallet_address text,network text,proof_expires_at timestamptz)"
+        expr="end,'-239'::text,now()+interval '1 hour'"
+        ensure(script.count(shape)==1 and script.count(expr)==1,"intent proof shape drift")
+        script=script.replace(shape,"returns table(wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz)").replace(expr,"end,'-239'::text,now(),now()+interval '1 hour'")
+    race_env={**env,"CI":"true","PGDATABASE":LAB}
+    for key in ("BASH_ENV","ENV"):race_env.pop(key,None)
+    print("RUN original historical race",name,flush=True)
+    subprocess.run(["bash","--noprofile","--norc","-s","--","channel-admin-ci-r5-workspace"],input=script,text=True,env=race_env,cwd=ROOT,check=True,timeout=180)
+    print("PASS original historical race",name,flush=True)
 try:
     ensure(psql(LAB,"select current_database()||':'||current_user;")==LAB+":r5_lab","wrong lab")
     ensure(psql(LAB,"select rolbypassrls from pg_roles where rolname='service_role';")=="t","expected isolated service fixture role")
@@ -140,9 +172,19 @@ try:
     for rel in manifest["post"]:run(rel)
     psql(LAB,file=HERE/"channel-workspace-assembly.test.sql")
     for rel in extended["additional"][:2]:run(rel)
+    # Match the original frontend CI order, including committed synthetic
+    # prerequisites and multi-connection races. Entire lab is dropped below.
+    race_after={
+        "v4-offchain-signing-jobs.test.sql":("signing-job",),
+        "v4-offchain-payment-attempts.sql":("payment-attempt",),
+        "v4-offchain-order-candidate-security.test.sql":("chain-evidence","order-candidate","candidate-cancel"),
+        "v4-offchain-order-candidate-final-security.test.sql":("candidate-quarantine","intent"),
+    }
+    ensure(re.findall(r"bash scripts/check-offchain-([a-z-]+)-parallel\.sh",front[a2:b2])==list(race_sources),"historical race source order drift")
     for rel in extended["p2"]:
         run(rel)
         if rel=="supabase/operations/v4-offchain-admission-registry.sql":run(extended["additional"][2])
+        for name in race_after.get(Path(rel).name,()):run_race(name)
     # Rate triggers are installed after legacy synthetic listing scenarios.
     # Run their original positive/negative regression with fixture-only rate;
     # leave the cache empty and never invoke a production enable script.
@@ -164,6 +206,6 @@ try:
     ensure(psql(LAB,"select not public.v4_offchain_group_trade_enabled() and not public.v4_offchain_native_import_enabled() and not exists(select 1 from public.v4_offchain_orders) and not exists(select 1 from public.v4_offchain_delivery);")=="t","fixture data or closed gate changed")
     print("PASS integrated channel/workspace schema, 64 effective RPC ACLs, actual root and object-level regression; all test orders rolled back",flush=True)
 finally:
-    psql("r5_lab","drop database r5_channel_workspace_lab;")
+    psql("r5_lab","drop database r5_channel_workspace_lab with (force);")
     ensure(psql("r5_lab","select count(*) from pg_database where datname='r5_channel_workspace_lab';")=="0","channel lab cleanup failed")
     print("PASS isolated channel/workspace database removed",flush=True)
