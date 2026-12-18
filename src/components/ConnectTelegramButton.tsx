@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Link,useLocation} from "react-router-dom";
 import {anonymousSupabase} from "../lib/supabase";
-import {call,notifyTelegramIdentityChanged,readExistingTelegramIdentity,telegramIdentityChanged,beginTelegramAuthorization,markTelegramPopup,telegramPopupChannel,failureCode,type Identity} from "../lib/telegram-login";
+import {telegramIdentityAction,notifyTelegramIdentityChanged,readExistingTelegramIdentity,telegramIdentityChanged,beginTelegramAuthorization,markTelegramPopup,telegramPopupChannel,failureCode,type Identity} from "../lib/telegram-login";
 import {useLanguage} from "../lib/useLanguage";
 import {telegramConnect,TelegramConnectIcon} from "./FragmentConnectStyle";
 
@@ -151,7 +151,7 @@ export function ConnectTelegramButton(){
  async function logout(){
   if(busy)return;
   setBusy(true);setError("");
-  try{const result=await call({action:"logout"},true);if(!result.available)throw Error("Unavailable");++generation.current;setIdentity(null);setOpen(false);notifyTelegramIdentityChanged()}
+  try{const result=await telegramIdentityAction("logout",identity);if(!result.available)throw Error("Unavailable");++generation.current;setIdentity(null);setOpen(false);notifyTelegramIdentityChanged()}
   catch{setError(t("Logout not confirmed. Retry.","退出登录未确认，请重试。"))}
   finally{setBusy(false)}
  }

@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {Link} from "react-router-dom";
-import {call,LoginFailure,failureCode,notifyTelegramIdentityChanged,telegramIdentityChanged,telegramPopupState,finishTelegramPopup,type Identity} from "../lib/telegram-login";
+import {call,telegramIdentityAction,LoginFailure,failureCode,notifyTelegramIdentityChanged,telegramIdentityChanged,telegramPopupState,finishTelegramPopup,type Identity} from "../lib/telegram-login";
 import {useLanguage} from "../lib/useLanguage";
 import {hasOpsTelegramMarker,finishOpsTelegram} from "../lib/ops-telegram-login";
 import {telegramConnect,TelegramConnectIcon} from "../components/FragmentConnectStyle";
@@ -47,8 +47,8 @@ function CustomerTelegramLoginPage(){
  },[]);
  useEffect(()=>{const refresh=()=>{void loadStatus().catch(()=>{setIdentity(null);setAvailable(false)})};window.addEventListener(telegramIdentityChanged,refresh);return()=>window.removeEventListener(telegramIdentityChanged,refresh)},[]);
  async function start(){setBusy(true);setError("");try{const r=await call({action:"start"});if(!r.available||!r.url)throw Error("Login unavailable");const u=new URL(r.url);if(u.origin!=="https://oauth.telegram.org"||u.pathname!=="/auth")throw Error("Invalid redirect");window.location.assign(u.href)}catch(e){showFailure(t("Unable to start Telegram login.","无法启动 Telegram 登录。"),e);setBusy(false)}}
- async function refreshAvatar(){setBusy(true);setError("");try{await call({action:"refresh-avatar"},true);await load();notifyTelegramIdentityChanged()}catch(e){showFailure(t("Profile photo unavailable.","暂无法读取头像。"),e)}finally{setBusy(false)}}
- async function logout(){setBusy(true);setError("");try{await call({action:"logout"});await load();notifyTelegramIdentityChanged()}catch(e){showFailure(t("Logout not confirmed.","退出登录未确认。"),e)}finally{setBusy(false)}}
+ async function refreshAvatar(){setBusy(true);setError("");try{const r=await telegramIdentityAction("refresh-avatar",identity);if(!r.available)throw new LoginFailure("LOGIN_DISABLED");await load();notifyTelegramIdentityChanged()}catch(e){showFailure(t("Profile photo unavailable.","暂无法读取头像。"),e)}finally{setBusy(false)}}
+ async function logout(){setBusy(true);setError("");try{const r=await telegramIdentityAction("logout",identity);if(!r.available)throw new LoginFailure("LOGIN_DISABLED");await load();notifyTelegramIdentityChanged()}catch(e){showFailure(t("Logout not confirmed.","退出登录未确认。"),e)}finally{setBusy(false)}}
  return <main className="mx-auto max-w-xl space-y-4 rounded-xl border border-white/10 p-6">
  <h1 className="text-2xl font-semibold" translate="no">Telegram Login</h1>
  <p className="text-sm text-zinc-400">{t("Telegram identity is separate from TON wallet authorization. No Telegram passwords or verification codes are collected by the marketplace.","Telegram 身份独立于 TON 钱包授权。商城不收集 Telegram 密码或验证码。")}</p>

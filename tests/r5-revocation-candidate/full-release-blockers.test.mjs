@@ -278,3 +278,15 @@ test("R5 business OAuth lifecycle uses candidate-only RPCs and caller-observed l
  // Source routing only: profile/avatar, all legacy consumers, and full
  // restricted-owner assembly remain separate offline acceptance work.
 });
+
+test("R5 actual profile and logout callers use exact scoped RPCs without direct identity table access",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const api=read("supabase/functions/v4-telegram-login/index.ts"),lib=read("src/lib/telegram-login.ts");
+ assert.ok(!api.includes('.from("v4_telegram_identities")'));
+ for(const name of ["r5_profile_lookup","r5_avatar_claim","r5_avatar_save"])assert.ok(api.includes('db.rpc("'+name+'"'));
+ assert.ok(api.includes("p_claim_at:claim.data")&&api.includes("current.data.verified_at!==identity.data.verified_at"));
+ assert.ok(lib.includes("verified_at:identity.verified_at},true)")&&!lib.includes("new Date(identity.verified_at)"));
+ for(const p of ["src/pages/TelegramLoginPage.tsx","src/components/ConnectTelegramButton.tsx"]){
+  const s=read(p);assert.ok(s.includes('telegramIdentityAction("logout",identity)')&&!s.includes('call({action:"logout"}'));
+ }
+});

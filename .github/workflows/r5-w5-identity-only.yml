@@ -77,6 +77,7 @@ jobs:
           python3 tests/r5-revocation-candidate/asset-order-concurrency.py
           deno test --frozen --cached-only --lock=supabase/functions/deno.lock --config supabase/functions/deno.json --allow-run=psql --allow-env=PGHOST,PGDATABASE,PGUSER,PGPORT,PGSERVICE,PGSERVICEFILE,PGHOSTADDR tests/r5-revocation-candidate/assembled-http.test.ts tests/r5-revocation-candidate/listing-assembled.test.ts tests/r5-revocation-candidate/telegram-order-assembled.test.ts
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/candidate-definer-catalog.test.sql -f tests/r5-revocation-candidate/all-candidate-owners.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/operations/v4-telegram-login-avatar.sql -f supabase/operations/v4-telegram-login-photo-url.sql -f tests/r5-revocation-candidate/profile-scope.review.sql -f tests/r5-revocation-candidate/profile-scope.test.sql
           python3 tests/r5-revocation-candidate/workspace-ordered-assembly.test.py
           python3 tests/r5-revocation-candidate/channel-historical-assembly.test.py
           python3 tests/r5-revocation-candidate/channel-workspace-assembly.test.py

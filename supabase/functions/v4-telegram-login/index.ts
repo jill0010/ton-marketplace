@@ -47,7 +47,7 @@ Deno.serve(async req=>{
   if(raw.length>8192&&body.action!=="submit-offchain-appeal")return reply(413,{success:false});
   if(body.action==="status"){
    stage="status";
-   const r=await db.from("v4_telegram_identities").select("telegram_id,username,display_name,picture_url,picture_data,verified_at,expires_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
+   const r=await db.rpc("r5_profile_lookup",scope);
    if(r.error)throw Error("Status unavailable");
    return reply(200,{success:true,available:true,identity:r.data});
   }
@@ -56,7 +56,7 @@ Deno.serve(async req=>{
    // Controlled pilot only. A durable per-account rate limit and persistence
    // must be added before general release. Never accept an actor ID from input.
    if(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_ENABLED")!=="true")return fail(503,"OFFCHAIN_NOT_RELEASED");
-   const identity=await db.from("v4_telegram_identities").select("telegram_id,verified_at").eq("session_id",session).eq("actor",actor).gt("expires_at",new Date().toISOString()).maybeSingle();
+   const identity=await db.rpc("r5_profile_lookup",scope);
    if(identity.error||!identity.data)return fail(403,"TELEGRAM_LOGIN_REQUIRED");
    const id=safeTelegramId(identity.data.telegram_id);
    const allowed=(Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_TELEGRAM_IDS")??"").split(",").map(x=>x.trim());
@@ -224,8 +224,8 @@ Deno.serve(async req=>{
    for(let i=0;i<names.length;i+=2){
     results.push(...await Promise.all(names.slice(i,i+2).map(name=>checkChannel(name,id,botId,(method,params)=>telegramRead(botToken,method,params),allowGroups))));
    }
-   const current=await db.from("v4_telegram_identities").select("telegram_id").eq("session_id",session).eq("actor",actor).eq("telegram_id",identity.data.telegram_id).eq("verified_at",identity.data.verified_at).gt("expires_at",new Date().toISOString()).maybeSingle();
-   if(current.error||!current.data)return fail(409,"TELEGRAM_LOGIN_CHANGED");
+   const current=await db.rpc("r5_profile_lookup",scope);
+   if(current.error||!current.data||current.data.telegram_id!==identity.data.telegram_id||current.data.verified_at!==identity.data.verified_at)return fail(409,"TELEGRAM_LOGIN_CHANGED");
    if(saving){
     if(results.some(r=>r.status!=="verified"||!r.chat_id))return reply(200,{success:true,available:true,bot_username:bot.username,channels:results,saved:false});
     // The current channel listing API has no finite duration field. Do not
@@ -253,15 +253,16 @@ Deno.serve(async req=>{
    stage="avatar";
    const botToken=Deno.env.get("V4_TELEGRAM_BOT_TOKEN")??"";
    if(!botToken||botToken.split(":")[0]!==clientId)return fail(503,"AVATAR_BOT_NOT_CONFIGURED");
-   const now=new Date().toISOString(),cutoff=new Date(Date.now()-60000).toISOString();
+   if(typeof body.telegram_id!=="string"||!/^[1-9][0-9]{0,19}$/.test(body.telegram_id)||typeof body.verified_at!=="string"||body.verified_at.length>64||!Number.isFinite(Date.parse(body.verified_at)))return fail(409,"AVATAR_REVISION_REQUIRED");
+   const binding={...scope,p_id:body.telegram_id,p_verified_at:body.verified_at};
    // Atomic per-session cooldown; never accept a Telegram ID from request data.
-   const claim=await db.from("v4_telegram_identities").update({avatar_checked_at:now}).eq("session_id",session).eq("actor",actor).gt("expires_at",now).or("avatar_checked_at.is.null,avatar_checked_at.lt."+cutoff).select("telegram_id,verified_at").maybeSingle();
+   const claim=await db.rpc("r5_avatar_claim",binding);
    if(claim.error)return fail(503,"AVATAR_CHECK_FAILED");
-   if(!claim.data)return fail(429,"AVATAR_RETRY_LATER");
-   const photo=await fetchOwnAvatar(botToken,clientId,claim.data.telegram_id,fetch,code=>console.warn("telegram-login",code));
+   if(typeof claim.data!=="string"||!claim.data)return fail(429,"AVATAR_RETRY_LATER");
+   const photo=await fetchOwnAvatar(botToken,clientId,body.telegram_id,fetch,code=>console.warn("telegram-login",code));
    if(!photo)return fail(404,"AVATAR_NOT_AVAILABLE");
-   const saved=await db.from("v4_telegram_identities").update({picture_data:photo}).eq("session_id",session).eq("actor",actor).eq("telegram_id",claim.data.telegram_id).eq("verified_at",claim.data.verified_at).gt("expires_at",new Date().toISOString()).select("session_id").maybeSingle();
-   if(saved.error||!saved.data)return fail(409,"AVATAR_SESSION_CHANGED");
+   const saved=await db.rpc("r5_avatar_save",{...binding,p_claim_at:claim.data,p_picture:photo});
+   if(saved.error||saved.data!==true)return fail(409,"AVATAR_SESSION_CHANGED");
    return reply(200,{success:true,available:true});
   }
   if(body.action==="logout"){

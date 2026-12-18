@@ -1,6 +1,6 @@
 import {anonymousSupabase,ensureAnonymousSession} from "./supabase";
 import {runBoundAnonymous,runBoundTelegramPage,telegramPageKey} from "./anonymous-operation-scope";
-export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;picture_data?:string|null;expires_at:string};
+export type Identity={telegram_id:string;username:string|null;display_name:string|null;picture_url?:string|null;picture_data?:string|null;verified_at?:string;expires_at:string};
 export type OffchainChannelCheck={chat_type?:"channel"|"supergroup";username:string;status:"verified"|"bot_required"|"not_owner"|"unavailable";title?:string;chat_id?:string};
 export type OffchainAsset={chat_type?:"channel"|"supergroup";chat_id:string;username:string;title:string;state:"draft"|"listed"|"delisted"|"suspended";price_nano:string|null;payout_wallet:string|null;checked_at:string;reason:string|null};
 export type OffchainOrder={id:string;chat_id:string;username:string;recipient_username:string;recipient_verified:boolean;price_nano:string;reserve_nano:string;fee_bps:number;state:"pilot_locked"|"reserved"|"cancelled"|"expired"|"invalidated"|"awaiting_delivery"|"cancel_review"|"delivery_review"|"refund_review"|"disputed"|"settled"|"refunded"|"split_settled";funded_at?:string|null;cancellation_notice_at?:string|null;created_at:string;expires_at:string;side:"buyer"|"seller"};
@@ -21,6 +21,11 @@ export async function call(body:Record<string,unknown>,existingOnly=false):Promi
   ?(await anonymousSupabase.auth.getSession()).data.session:await ensureAnonymousSession();
  if(!session?.user.is_anonymous)throw new LoginFailure("SESSION_REQUIRED");
  return invokeWithToken(body,session.access_token);
+}
+// Preserve the exact server timestamp string, including PostgreSQL microseconds.
+export function telegramIdentityAction(action:"logout"|"refresh-avatar",identity:Identity|null):Promise<Result>{
+ if(!identity||! /^[1-9][0-9]{0,19}$/.test(identity.telegram_id)||typeof identity.verified_at!=="string"||!Number.isFinite(Date.parse(identity.verified_at)))throw new LoginFailure("IDENTITY_REVISION_REQUIRED");
+ return call({action,telegram_id:identity.telegram_id,verified_at:identity.verified_at},true);
 }
 async function invokeWithToken(body:Record<string,unknown>,token:string):Promise<Result>{
  const {data,error}=await anonymousSupabase.functions.invoke("v4-telegram-login",{
