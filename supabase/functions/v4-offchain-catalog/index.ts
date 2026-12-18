@@ -17,6 +17,14 @@ Deno.serve(async req=>{
   const url=Deno.env.get("SUPABASE_URL"),secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
   if(!url||!secret)return reply(503,{success:false});
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(body.manual_only===true){
+   if(chat!==null)return reply(400,{success:false});
+   const kind=body.kind??"all",query=body.query??"",sort=body.sort??"recent";
+   if(!["all","channel","supergroup","bot"].includes(kind)||typeof query!=="string"||query.length>128||!["recent","price_asc","price_desc"].includes(sort))return reply(400,{success:false});
+   const manual=await db.rpc("v4_offchain_manual_catalog",{p_type:kind,p_query:query,p_sort:sort,p_offset:offset});
+   if(manual.error||!Array.isArray(manual.data))return reply(503,{success:false});
+   return reply(200,{success:true,available:true,manual:true,items:manual.data,reservationsEnabled:false,purchaseIntentsEnabled:false,paymentEnabled:false});
+  }
   const r=await db.rpc("v4_offchain_catalog",{p_chat:chat,p_offset:offset});
   if(r.error)return reply(503,{success:false});
   // Only enrich a currently admitted single listing; list pages never return image data.
@@ -31,3 +39,4 @@ Deno.serve(async req=>{
   return reply(200,{success:true,available:true,items,reservationsEnabled:false,purchaseIntentsEnabled:Deno.env.get("V4_OFFCHAIN_CHANNEL_PILOT_ENABLED")==="true"&&Deno.env.get("V4_OFFCHAIN_PURCHASE_INTENT_PILOT_ENABLED")==="true",paymentEnabled:false});
  }catch{return reply(400,{success:false})}
 });
+

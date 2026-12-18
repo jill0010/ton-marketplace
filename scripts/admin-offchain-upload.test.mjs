@@ -26,3 +26,27 @@ test("root intake stays private and isolated from production listings, funds and
  assert.match(read("src/components/AdminShell.tsx"),/未上链资产上传/);
  assert.match(read("src/App.tsx"),/path="\/admin\/offchain-upload"/);
 });
+
+
+test("administrator manual publication is a signed, independent, versioned display path",()=>{
+ const sql=read("supabase/operations/v4-offchain-admin-upload-manual.sql");
+ assert.match(sql,/require_operator_step\(\)/);
+ assert.match(sql,/p_authorized is distinct from true/);
+ assert.match(sql,/asset_manual_publication enable row level security/);
+ assert.match(sql,/i.withdrawn_at is null and not v4_channel_admin_private.manual_publication_conflict/);
+ assert.match(sql,/r.scope in \('listing','all_intake'\)/);
+ assert.match(sql,/o.state in \('reserved','pilot_locked'\)/);
+ assert.doesNotMatch(sql,/\b(?:insert into|update|delete from)\s+public\./i);
+ const page=read("src/pages/OffchainUploadAdminPage.tsx");
+ assert.match(page,/v4_admin_offchain_manual_publish/);
+ assert.match(page,/已获该商品的合法销售授权/);
+ assert.match(page,/disabled=\{busy\|\|!authorized\}/);
+ const edge=read("supabase/functions/v4-offchain-catalog/index.ts");
+ assert.ok(edge.indexOf('V4_OFFCHAIN_CATALOG_ENABLED')<edge.indexOf('body.manual_only===true'));
+ assert.ok(edge.indexOf('V4_OFFCHAIN_OBSERVER_ENABLED')<edge.indexOf('body.manual_only===true'));
+ assert.match(edge,/manual:true,items:manual.data,reservationsEnabled:false,purchaseIntentsEnabled:false,paymentEnabled:false/);
+ assert.match(read("src/lib/offchain-market.ts"),/data.manual!==true/);
+ const display=read("src/components/OffchainHomeListings.tsx").split("function ManualOffchainDisplay")[1];
+ assert.doesNotMatch(display,/\/channels\/|OffchainPurchaseIntent|navigate\(/);
+ assert.match(read("src/components/OffchainHomeListings.tsx"),/Ownership not verified/);
+});

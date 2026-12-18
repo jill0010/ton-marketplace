@@ -1,8 +1,8 @@
-import { useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { GramTokenMark } from "./GramTokenMark"
 import { filterMarketListings, marketPageSize } from "../lib/offchain-asset-selection"
-import { tonAmount, type ChannelListing } from "../lib/offchain-market"
+import { manualOffchainCatalog, tonAmount, type ChannelListing, type ManualOffchainListing } from "../lib/offchain-market"
 import { useLanguage } from "../lib/useLanguage"
 
 export type OffchainCatalogStatus = "loading" | "ready" | "closed" | "failed"
@@ -36,6 +36,7 @@ export function OffchainHomeListings({status,items,query,kind,onKindChange,sort,
           <option value="all">{t("All types","全部类型")}</option>
           <option value="channel">{t("Channels","频道")}</option>
           <option value="supergroup">{t("Groups","群组")}</option>
+          <option value="bot">Bot</option>
         </select>
         <button type="button" onClick={onTogglePrice} className={controlClass} aria-label={t("Toggle price ranking order","切换价格排行顺序")}>
           {t("Price Ranking","价格排行")} <span className="text-sky-300">{sort==="price_desc"?"↓":sort==="price_asc"?"↑":""}</span>
@@ -99,5 +100,45 @@ export function OffchainHomeListings({status,items,query,kind,onKindChange,sort,
         <button type="button" disabled={items.length<marketPageSize||offset>=10000} onClick={()=>onPageChange(offset+marketPageSize)} className={controlClass}>{t("Next","下一页")}</button>
       </div>}
     </>}
+    {status==="ready"&&<ManualOffchainDisplay key={JSON.stringify([kind,query,sort])} kind={kind} query={query} sort={sort}/>}
   </section>
 }
+
+// This section is never routed to the verified customer checkout/detail path.
+// It uses independent paging because the existing verified page count is not
+// the manual catalog count. It explicitly labels ownership as unverified.
+const manualCopy={
+ en:["Administrator manual delivery","Ownership not verified. Viewing only; payment and delivery disabled.","Unavailable","Bot"],
+ zh:["管理员人工交付","未核验所有权。仅供展示，付款和交付暂未开放。","暂时不可用","Bot"],
+ "zh-TW":["管理員人工交付","未核驗所有權。僅供展示，付款及交付尚未開放。","暫時不可用","Bot"],
+ ru:["Ручная передача администратором","Право собственности не проверено. Только просмотр; оплата и передача отключены.","Недоступно","Бот"],
+ ja:["管理者による手動引き渡し","所有権未確認。閲覧専用で、支払いと引き渡しは無効です。","利用できません","Bot"],
+ fr:["Livraison manuelle par l’administrateur","Propriété non vérifiée. Consultation uniquement ; paiement et livraison désactivés.","Indisponible","Bot"],
+ es:["Entrega manual por el administrador","Propiedad no verificada. Solo consulta; pago y entrega deshabilitados.","No disponible","Bot"],
+ ar:["التسليم اليدوي بواسطة المسؤول","لم يتم التحقق من الملكية. للعرض فقط؛ الدفع والتسليم معطلان.","غير متاح","بوت"]
+} as const;
+function ManualOffchainDisplay({kind,query,sort}:{kind:string;query:string;sort:string}){
+ const {t,language}=useLanguage();
+ const copy=manualCopy[language]??manualCopy.en;
+ const [page,setPage]=useState(0),[items,setItems]=useState<ManualOffchainListing[]>([]),[status,setStatus]=useState<"loading"|"ready"|"closed"|"failed">("loading");
+ useEffect(()=>{
+  let active=true;
+  setStatus("loading");setItems([]);
+  void manualOffchainCatalog(kind,query,sort,page*30).then(result=>{
+   if(!active)return;
+   setItems(result.items);setStatus(result.available?"ready":"closed");
+  }).catch(()=>{if(active)setStatus("failed")});
+  return()=>{active=false};
+ },[kind,query,sort,page]);
+ if(status==="closed"||status==="ready"&&items.length===0&&page===0)return null;
+ return <section className="mt-6 space-y-3">
+  <h3 className="text-base font-semibold">{copy[0]}</h3>
+  <p className="text-xs text-amber-200">{copy[1]}</p>
+  {status==="failed"?<p role="alert" className="text-sm text-zinc-400">{copy[2]}</p>:status==="loading"?<p role="status" className="text-sm text-zinc-400">{t("Loading listings…","正在加载商品……")}</p>:<div className="divide-y divide-white/10 rounded-xl border border-white/10">{items.slice(0,30).map(item=><article key={item.username} className="flex flex-wrap items-center justify-between gap-2 p-4">
+   <div className="min-w-0"><p dir="ltr" className="break-all font-semibold">@{item.username}</p>{item.title&&<p dir="auto" className="break-words text-xs text-zinc-400">{item.title}</p>}<p className="text-xs text-zinc-400">{item.asset_type==="channel"?t("Public channel","公开频道"):item.asset_type==="supergroup"?t("Public group","公开群组"):copy[3]}</p></div>
+   <span dir="ltr" className="font-semibold">{tonAmount(item.price_nano)} GRAM</span>
+  </article>)}</div>}
+  {(page>0||items.length>30)&&<div className="flex justify-between gap-2"><button type="button" disabled={page===0||status==="loading"} onClick={()=>setPage(n=>n-1)}>{t("Previous","上一页")}</button><button type="button" disabled={items.length<=30||status==="loading"||page*30>=9990} onClick={()=>setPage(n=>n+1)}>{t("Next","下一页")}</button></div>}
+ </section>
+}
+

@@ -558,6 +558,8 @@ jobs:
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-unified-root.test.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload.sql
           docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload.test.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-manual.sql
+          docker exec -i "$DB" psql -h 127.0.0.1 -U postgres -d group_install -X -v ON_ERROR_STOP=1 < supabase/operations/v4-offchain-admin-upload-manual.test.sql
 
       - name: Verify isolated public listing observer
         run: node --test contracts/marketplace/scripts/freegment-listing-observer.test.mjs
@@ -565,7 +567,7 @@ jobs:
       - name: Verify public chat ownership and safe delivery
         run: |
           deno test --config supabase/functions/deno.json supabase/functions/v4-telegram-login/offchain-channel_test.ts supabase/functions/v4-telegram-login/offchain-listing_test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/v4-offchain-observer/credential.test.ts supabase/functions/v4-offchain-observer/public-chat-info.test.ts supabase/functions/v4-telegram-login/purchase-intent.test.ts supabase/functions/v4-telegram-login/payment-eligibility.test.ts supabase/functions/v4-telegram-login/payment-attempt-recovery.test.ts supabase/functions/v4-telegram-login/payment-fixture-claim.test.ts supabase/functions/v4-telegram-login/test-wallet-proof.test.ts
-          deno check --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-offchain-observer/index.ts supabase/functions/v4-offchain-delivery/index.ts
+          deno check --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-offchain-observer/index.ts supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-offchain-catalog/index.ts
 
       - name: Install locked dependencies
         run: npm ci
@@ -709,4 +711,5 @@ jobs:
         run: |
           node scripts/check-public-language-pack.mjs
           npm run build
+
 
