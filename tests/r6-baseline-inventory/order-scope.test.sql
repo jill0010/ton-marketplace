@@ -3,6 +3,19 @@ begin;
 do $guard$ begin
  if current_database()<>'r5_channel_workspace_lab' or current_user<>'r5_lab' then raise exception 'not disposable integrated lab';end if;
 end $guard$;
+-- The historical P3.3 signing regression commits a synthetic wallet lookup
+-- based on the legacy Telegram relation. That is not the canonical wallet
+-- lookup and cannot serve this new fixture after identity ACL closure.
+-- Adapt the four-column LAB return shape only in this rollback transaction,
+-- using actual fixture wallet tables, exact actor, network and stored expiry.
+-- No unconditional proof, new production grant, or production helper change.
+create or replace function public.get_current_ton_wallet_identity(uuid)
+returns table(wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz)
+language sql stable security invoker set search_path='' as $fn$
+ select w.raw_address,w.network,null::timestamptz,s.proof_expires_at
+ from private.wallet_identity_sessions s join private.wallet_identities w on w.id=s.wallet_identity_id
+ where s.auth_user_id=$1
+$fn$;
 insert into auth.sessions(id,user_id,not_after) values
  ('f7000000-0000-4000-8000-000000000011','f7000000-0000-4000-8000-000000000021',clock_timestamp()+interval '1 hour'),
  ('f7000000-0000-4000-8000-000000000012','f7000000-0000-4000-8000-000000000022',clock_timestamp()+interval '1 hour'),
@@ -45,6 +58,11 @@ begin
  select verified_at into strict vb from public.r5_lookup_live_identity(b,sb);
  select verified_at into strict vc from public.r5_lookup_live_identity(c,sc);
  select revision into strict rev from public.v4_offchain_channels where chat_id='-100999007101';
+ if not exists(select 1 from public.get_current_ton_wallet_identity(a) x where x.wallet_address=wa and x.network='-239' and x.proof_expires_at>clock_timestamp()) or exists(select 1 from public.get_current_ton_wallet_identity(b)) then raise exception 'synthetic wallet lookup scope mismatch';end if;
+ begin perform public.v4_offchain_reserve(a,sa,ia,va,'-100999007101',rev,'10000000','0:'||repeat('c',64),'r6recipient',req);raise exception 'wrong wallet replay allowed';exception when raise_exception then if sqlerrm<>'Verified wallet required' then raise;end if;end;
+ update private.wallet_identity_sessions set proof_expires_at=clock_timestamp()-interval '1 second' where auth_user_id=a;
+ begin perform public.v4_offchain_reserve(a,sa,ia,va,'-100999007101',rev,'10000000',wa,'r6recipient',req);raise exception 'expired wallet replay allowed';exception when raise_exception then if sqlerrm<>'Verified wallet required' then raise;end if;end;
+ update private.wallet_identity_sessions set proof_expires_at=clock_timestamp()+interval '1 hour' where auth_user_id=a;
  if public.v4_offchain_reserve(a,sa,ia,va,'-100999007101',rev,'10000000',wa,'r6recipient',req) is distinct from o1 then raise exception 'existing matching replay failed';end if;
  begin perform public.v4_offchain_reserve(a,sa,ia,va,'-100999007101',rev,'10000000',wa,'r6recipient',gen_random_uuid());raise exception 'new unpaid reservation allowed';exception when insufficient_privilege then if sqlerrm<>'OFFCHAIN_RESERVATIONS_DISABLED' then raise;end if;end;
  begin perform public.v4_offchain_reserve(a,sa,ia,va-interval '1 microsecond','-100999007101',rev,'10000000',wa,'r6recipient',req);raise exception 'stale reserve replay allowed';exception when insufficient_privilege then null;end;
@@ -60,13 +78,16 @@ begin
  select revision,cancellation_requested_at into strict drev,ts from public.v4_offchain_delivery where order_id=o3 and state='cancel_review' and cancellation_source='buyer';
  if not public.v4_offchain_request_delivery_cancel(a,sa,ia,va,o3) or not exists(select 1 from public.v4_offchain_delivery where order_id=o3 and revision=drev and cancellation_requested_at=ts) or (select count(*) from public.v4_offchain_delivery_notices where order_id=o3 and kind='cancel')<>1 then raise exception 'delivery cancellation idempotency failed';end if;
  if not public.r5_oauth_logout(a,sa,ia,va) or public.v4_offchain_request_delivery_cancel(a,sa,ia,va,o3) then raise exception 'logged-out delivery cancellation admitted';end if;
+ -- Preserve the actual recipient revision for the expiry test (do not
+ -- accidentally test a different revision instead of native expiry).
+ perform set_config('r6.b.recipient_revision',vb::text,true);
  if (select count(*) from public.v4_offchain_orders where id::text like 'f7000000-%')<>5 or (select count(*) from public.v4_offchain_delivery where order_id::text like 'f7000000-%')<>3 then raise exception 'unexpected order or delivery creation';end if;
 end $test$;
 reset role;
 update auth.sessions set not_after=clock_timestamp()-interval '1 second' where id='f7000000-0000-4000-8000-000000000012';
 set local role service_role;
 do $expiry$ begin
- if public.v4_offchain_cancel_reservation('f7000000-0000-4000-8000-000000000022','f7000000-0000-4000-8000-000000000012','999007102',clock_timestamp(),'f7000000-0000-4000-8000-000000000102') then raise exception 'expired native session admitted';end if;
+ if v4_channel_admin_private.r5_business_identity_live('f7000000-0000-4000-8000-000000000022','f7000000-0000-4000-8000-000000000012','999007102',current_setting('r6.b.recipient_revision')::timestamptz) or public.v4_offchain_cancel_reservation('f7000000-0000-4000-8000-000000000022','f7000000-0000-4000-8000-000000000012','999007102',current_setting('r6.b.recipient_revision')::timestamptz,'f7000000-0000-4000-8000-000000000102') then raise exception 'expired native session admitted';end if;
 end $expiry$;
 reset role;
 rollback;

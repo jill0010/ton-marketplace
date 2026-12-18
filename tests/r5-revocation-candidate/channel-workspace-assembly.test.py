@@ -296,7 +296,12 @@ try:
     print("PASS R6.2-A three profile RPCs remain installed after positive/negative rollback; no synthetic profile residual",flush=True)
     # R6.2-B candidate overlay, after all historical regressions and persistent profile.
     psql(LAB,file=ROOT/"tests/r6-baseline-inventory/order-scope.review.sql")
+    order_wallet_lookup=psql(LAB,"select md5(pg_get_functiondef('public.get_current_ton_wallet_identity(uuid)'::regprocedure));")
+    ensure(len(order_wallet_lookup)==32,"historical wallet helper fingerprint missing")
     print(psql(LAB,file=ROOT/"tests/r6-baseline-inventory/order-scope.test.sql"),flush=True)
+    ensure(psql(LAB,"select md5(pg_get_functiondef('public.get_current_ton_wallet_identity(uuid)'::regprocedure));")==order_wallet_lookup,"R6 B synthetic wallet lookup rollback drift")
+    ensure(psql(LAB,"select not exists(select 1 from private.wallet_identity_sessions where auth_user_id::text like 'f7000000-%');")=="t","R6 B wallet fixture rollback residual")
+    print("PASS R6 B synthetic wallet lookup restored and wallet fixture rolled back",flush=True)
     ensure(psql(LAB,"select not exists(select 1 from public.v4_offchain_orders where id::text like 'f7000000-%') and not exists(select 1 from public.v4_offchain_channels where chat_id in ('-100999007101','-100999007102','-100999007103','-100999007104','-100999007105')) and not exists(select 1 from auth.sessions where id::text like 'f7000000-%');")=="t","R6 B fixture rollback residual")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
