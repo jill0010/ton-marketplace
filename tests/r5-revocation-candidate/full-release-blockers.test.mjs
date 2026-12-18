@@ -386,3 +386,12 @@ test("R6.2-B indirect pilot cancellation checks locked enrollment and real quota
  assert.ok(r.includes("pg_blocking_pids")&&r.includes('race("buyer-daily-quota"')&&r.includes('race("recipient-observation"')&&r.includes("drop database ")&&r.includes("with (force)"));
  assert.ok(r.includes(")=10 and")&&r.includes("cancellation_source='timeout'")&&f.includes("n<=9 then 'buyer'")&&f.includes("n=10 then 'timeout'")&&runner.includes("R6 B race escaped clone"));
 });
+
+test("R6.2-C legacy wallet issue and append-only outcome use shared authority and existing proof lifecycle",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r6-baseline-inventory/payment-proof-scope.review.sql"),t=read("tests/r6-baseline-inventory/payment-proof-scope.test.sql"),r=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(s.includes("266f8c1f2204b2866cda0ce9a47a297f")&&s.includes("d5397635f5b0ae8708929df8d6ae8a9f")&&s.includes("657b09b9896dd1de820b3c1c328c76e1"));
+ assert.ok(s.includes("r5_business_identity_live")&&s.includes("return public.r5_issue_test_wallet_attempt")&&s.includes("R6 C proof direct mutation reopened")&&s.includes("R6 C append-only permission drift"));
+ assert.ok(!s.includes("grant execute")&&!/insert into public\.v4_offchain_test_wallet_challenges/i.test(s)&&! /update public\.v4_offchain_payment_attempt_results/i.test(s));
+ assert.ok(t.includes("revoked proof reused")&&t.includes("original outcome mutated")&&t.includes("rollback;")&&r.includes("C original attempt binding invalid")&&r.includes("R6 C fixture rollback residual"));
+});

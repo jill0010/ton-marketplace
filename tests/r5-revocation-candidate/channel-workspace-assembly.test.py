@@ -307,6 +307,11 @@ try:
     import runpy
     runpy.run_path(str(ROOT/"tests/r6-baseline-inventory/pilot-cancel-race.py"))["run"](psql,LAB,BASE,env,ROOT)
     ensure(psql(LAB,"select not exists(select 1 from public.v4_offchain_orders where buyer_telegram_id='999008101') and not exists(select 1 from auth.sessions where id::text like 'f8000000-%');")=="t","R6 B race escaped clone")
+    # R6.2-C first candidate: exact captured original attempt and rollback-only proof fixture.
+    psql(LAB,file=ROOT/"tests/r6-baseline-inventory/payment-proof-scope.review.sql")
+    ensure(re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?::[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}){2}",original_p34_binding) is not None,"C original attempt binding invalid")
+    print(psql(LAB,"begin;\nselect set_config('r6.c.original_binding','"+original_p34_binding+"',true);\n"+(ROOT/"tests/r6-baseline-inventory/payment-proof-scope.test.sql").read_text()),flush=True)
+    ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'f9000000-%') and not exists(select 1 from public.v4_offchain_test_wallet_challenges where buyer_session::text like 'f9000000-%');")=="t","R6 C fixture rollback residual")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)
