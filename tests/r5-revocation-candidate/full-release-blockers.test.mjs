@@ -142,7 +142,8 @@ test("R5 exact parent registry separates native and NFT fixture adapters",()=>{
 test("R5 assembled order admission uses real OAuth identity revision and closes standalone NFT grant",()=>{
  const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
  const s=read("tests/r5-revocation-candidate/asset-order-admission.review.sql");
- assert.ok(s.includes("public.v4_telegram_identities%rowtype")&&s.includes("extract(epoch from a.verified_at)*1000000")&&s.includes("g.closed_at is null"));
+ assert.ok(s.includes("select telegram_id,verified_at,expires_at into a from public.v4_telegram_identities where session_id=p_session and actor=p_actor for share;")&&s.includes("extract(epoch from a.verified_at)*1000000")&&s.includes("g.closed_at is null"));
+ assert.ok(!s.includes("public.v4_telegram_identities%rowtype"),"order reviewer must not load unrelated OAuth profile data");
  assert.ok(!s.includes("create table r5_asset_order_review.identities"));
  assert.ok(s.includes("revoke all on function r5_listing_review.admit(uuid,uuid,uuid,uuid,uuid,integer,text,text,text,text,numeric,text) from public,anon,authenticated,service_role"));
  assert.ok(read("tests/r5-revocation-candidate/telegram-order-assembled.test.ts").includes("public.r5_oauth_finish_profile"));
