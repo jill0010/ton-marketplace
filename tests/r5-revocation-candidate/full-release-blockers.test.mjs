@@ -259,3 +259,22 @@ test("R5 P2/P3 final role matrix and data foundation run with real integrated so
  assert.ok(s.includes("P2/P3 source order drift")&&s.includes("data foundation source order drift")&&s.includes("p2-p3-cross-source.test.sql"));
  assert.ok(read("tests/r5-revocation-candidate/p2-p3-cross-source.test.sql").includes("candidate ledger scope leak")&&read("tests/r5-revocation-candidate/p2-p3-cross-source.test.sql").includes("security_invoker=true"));
 });
+
+test("R5 business OAuth lifecycle uses candidate-only RPCs and caller-observed logout revision",()=>{
+ const s=readFileSync(new URL("../../supabase/functions/v4-telegram-login/index.ts",import.meta.url),"utf8");
+ const gate=s.indexOf('Deno.env.get("V4_TELEGRAM_R5_CANDIDATE_ENABLED")!=="true"');
+ assert.ok(gate>=0&&gate<s.indexOf("const db=createClient("));
+ assert.ok(s.includes('if(Deno.env.get("V4_TELEGRAM_R5_CANDIDATE_ENABLED")!=="true")return reply(200,{success:true,available:false});'));
+ for(const name of ["v4_telegram_login_start","v4_telegram_login_claim","v4_telegram_login_finish","v4_telegram_login_finish_profile","v4_telegram_login_logout"])assert.ok(!s.includes('db.rpc("'+name+'"'),name);
+ for(const name of ["r5_oauth_start","r5_oauth_claim","r5_oauth_finish_profile","r5_oauth_logout"])assert.equal(s.split('db.rpc("'+name+'"').length,2,name);
+ const logout=s.slice(s.indexOf('if(body.action==="logout")'),s.indexOf('if(body.action==="start")'));
+ assert.ok(logout.includes('LOGOUT_REVISION_REQUIRED')&&logout.includes('p_id:body.telegram_id,p_verified_at:body.verified_at'));
+ assert.ok(logout.includes('r.error||r.data!==true')&&logout.includes('LOGOUT_UNCONFIRMED'));
+ assert.ok(!logout.includes('.from(')&&!logout.includes('r5_lookup_live_identity'),"delayed logout must not resolve a newer revision");
+ const claim=s.indexOf('db.rpc("r5_oauth_claim"'),exchange=s.indexOf('stage="exchange"'),verify=s.indexOf("await jwtVerify("),persist=s.indexOf('db.rpc("r5_oauth_finish_profile"');
+ assert.ok(claim>=0&&claim<exchange&&exchange<verify&&verify<persist);
+ assert.ok(s.includes("payload.nonce!==challenge.nonce")&&s.includes("code_verifier:challenge.verifier"));
+ assert.ok(s.includes('claims.data?.claims.sub!==actor')&&s.includes('scope={p_actor:actor,p_session:session}'));
+ // Source routing only: profile/avatar, all legacy consumers, and full
+ // restricted-owner assembly remain separate offline acceptance work.
+});
