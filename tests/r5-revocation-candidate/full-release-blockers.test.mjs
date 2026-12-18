@@ -395,3 +395,12 @@ test("R6.2-C legacy wallet issue and append-only outcome use shared authority an
  assert.ok(!s.includes("grant execute")&&!/insert into public\.v4_offchain_test_wallet_challenges/i.test(s)&&! /update public\.v4_offchain_payment_attempt_results/i.test(s));
  assert.ok(t.includes("revoked proof reused")&&t.includes("original outcome mutated")&&t.includes("rollback;")&&r.includes("C original attempt binding invalid")&&r.includes("R6 C fixture rollback residual"));
 });
+
+test("R6.2-C exact buyer/recipient pair and review ordering retain revocation-aware nonpayable fixture chain",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r6-baseline-inventory/eligibility-pair-scope.review.sql"),t=read("tests/r6-baseline-inventory/eligibility-pair-scope.test.sql"),r=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(s.includes("pg_catalog.pg_advisory_xact_lock(least(ka,kb))")&&s.includes("pg_catalog.pg_advisory_xact_lock(greatest(ka,kb))")&&s.includes("expected->'recipient_verified_at'"));
+ assert.ok(s.includes("owner to r5_native_owner")&&s.includes("R6 C identity table reopened")&&!s.includes("grant select"));
+ assert.ok((s.match(/Pair is now locked/g)||[]).length===2&&s.includes("r6_eligibility_snapshot_expected")&&s.includes("c.revoked_at is null")&&s.includes("public.r5_test_wallet_attempt_valid"));
+ assert.ok(t.includes("proofless attempt accepted")&&t.includes("revoked proof attempt accepted")&&t.includes("revoked recipient still eligible")&&t.includes("eligibility created trade")&&t.includes("rollback;")&&r.includes("R6 C pair fixture rollback residual"));
+});

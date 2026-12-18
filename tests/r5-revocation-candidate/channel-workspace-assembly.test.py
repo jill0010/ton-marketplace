@@ -312,6 +312,12 @@ try:
     ensure(re.fullmatch(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?::[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}){2}",original_p34_binding) is not None,"C original attempt binding invalid")
     print(psql(LAB,"begin;\nselect set_config('r6.c.original_binding','"+original_p34_binding+"',true);\n"+(ROOT/"tests/r6-baseline-inventory/payment-proof-scope.test.sql").read_text()),flush=True)
     ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'f9000000-%') and not exists(select 1 from public.v4_offchain_test_wallet_challenges where buyer_session::text like 'f9000000-%');")=="t","R6 C fixture rollback residual")
+    # C pair candidate and exact full synthetic fixture chain, rollback only.
+    psql(LAB,file=ROOT/"tests/r6-baseline-inventory/eligibility-pair-scope.review.sql")
+    pair_wallet_lookup=psql(LAB,"select md5(pg_get_functiondef('public.get_current_ton_wallet_identity(uuid)'::regprocedure));")
+    print(psql(LAB,file=ROOT/"tests/r6-baseline-inventory/eligibility-pair-scope.test.sql"),flush=True)
+    ensure(psql(LAB,"select md5(pg_get_functiondef('public.get_current_ton_wallet_identity(uuid)'::regprocedure));")==pair_wallet_lookup,"R6 C pair wallet helper rollback drift")
+    ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'fa000000-%') and not exists(select 1 from public.v4_offchain_channels where chat_id='-100999010101') and not exists(select 1 from public.v4_offchain_payment_attempts where buyer_actor::text like 'fa000000-%') and not exists(select 1 from private.wallet_identity_sessions where auth_user_id::text like 'fa000000-%');")=="t","R6 C pair fixture rollback residual")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)
