@@ -69,10 +69,10 @@ sql.extend([
  "alter table public.v4_offchain_orders drop constraint v4_offchain_orders_state_check;",
  "alter table public.v4_offchain_orders add constraint v4_offchain_orders_state_check check(state in ('reserved','cancelled','expired','invalidated','pilot_locked'));",
  table(M,P+"v2_enrollment"),table(M,P+"v2_intents"),
- table(E,P+"execution_holds"),table(E,P+"dispatch_admissions"),table(B,P+"arbitration"),table(V,P+"v2_dispatch"),
+ table(E,P+"execution_holds"),table(E,P+"dispatch_admissions"),table(B,P+"arbitration"),table(V,P+"v2_dispatch"),table(V,P+"v2_receipts"),
  "create function public.v4_channel_v2_approved_split(uuid) returns jsonb language sql as $$select null::jsonb$$;",
- fn(V,"public.v4_channel_v2_resolution_context"),fn(V,"public.v4_channel_v2_admit_reviewed_dispatch"),
- extract(V,r"(revoke all on function public\.v4_channel_v2_resolution_context\(uuid,integer\),public\.v4_channel_v2_admit_reviewed_dispatch\(uuid,jsonb,text,text,text,bigint,bigint\),public\.v4_channel_v2_close_resolution\(uuid,jsonb\) from public,anon,authenticated,service_role;)").replace(",public.v4_channel_v2_close_resolution(uuid,jsonb)",""),
+ fn(V,"public.v4_channel_v2_resolution_context"),fn(V,"public.v4_channel_v2_admit_reviewed_dispatch"),fn(V,"public.v4_channel_v2_close_resolution"),
+ extract(V,r"(revoke all on function public\.v4_channel_v2_resolution_context\(uuid,integer\),public\.v4_channel_v2_admit_reviewed_dispatch\(uuid,jsonb,text,text,text,bigint,bigint\),public\.v4_channel_v2_close_resolution\(uuid,jsonb\) from public,anon,authenticated,service_role;)"),
  "update public.v4_offchain_orders set state='pilot_locked',ended_at=clock_timestamp() where id='10000000-0000-4000-8000-000000000011';",
  "insert into public.v4_offchain_delivery(order_id,chat_id,network_global_id,vault,payment_tx_hash,payment_evidence_hash,funded_at,state,observed_at,observation) values('10000000-0000-4000-8000-000000000011','-1001',-3,'0:'||repeat('c',64),repeat('1',64),repeat('2',64),clock_timestamp()-interval '1 hour','delivery_review',clock_timestamp(),'recipient_owner');",
  "insert into "+P+"v2_enrollment(order_id,code_hash) values('10000000-0000-4000-8000-000000000011',repeat('8',64));",
@@ -108,5 +108,42 @@ sql.extend([
   if has_function_privilege('service_role','public.v4_channel_v2_admit_reviewed_dispatch(uuid,jsonb,text,text,text,bigint,bigint)','EXECUTE') or has_function_privilege('authenticated','public.v4_channel_v2_admit_reviewed_dispatch(uuid,jsonb,text,text,text,bigint,bigint)','EXECUTE') then raise exception 'money-path ACL widened';end if;
  end $test$;""",
  "select 'PASS actual V2 context and owner-only admission: parent, revision, wall clock, hold, replay, no payout';",
+ "alter table public.v4_offchain_orders drop constraint v4_offchain_orders_state_check;",
+ "alter table public.v4_offchain_orders add constraint v4_offchain_orders_state_check check(state in ('reserved','cancelled','expired','invalidated','pilot_locked','settled','refunded','split_settled'));",
+ "alter table public.v4_offchain_delivery drop constraint v4_offchain_delivery_state_check;",
+ "alter table public.v4_offchain_delivery add constraint v4_offchain_delivery_state_check check(state in ('awaiting_delivery','cancel_review','delivery_review','refund_review','disputed','settled','refunded','split_settled'));",
+ """do $receipt$
+ declare o uuid:='10000000-0000-4000-8000-000000000011'; other uuid:='10000000-0000-4000-8000-000000000012';j jsonb;k jsonb;bad jsonb; t bigint;c jsonb;
+ begin
+  select issued_at into t from v4_channel_admin_private.v2_dispatch where order_id=o;
+  j:=jsonb_build_object('orderId',o,'escrowVersion',2,'networkGlobalId',-3,'vault','0:'||repeat('c',64),'outcome',1,'statementHash',repeat('3',64),'decisionEvidenceHash',repeat('4',64),'agreementHash',repeat('0',64),'paymentEvidenceHash',repeat('2',64),'dispatchAt',t,'dispatchTransactionHash',repeat('5',64),'evidenceHash',repeat('6',64),'historicalReceiptsAuthenticated',true,'mayBroadcast',false,'mayCloseOrder',false,
+   'receipts',jsonb_build_array(jsonb_build_object('kind',1,'destination','0:'||repeat('b',64),'amountNano','100','creditedNano','100','transactionHash',repeat('7',64),'messageHash',repeat('8',64)),jsonb_build_object('kind',3,'destination','0:'||repeat('a',64),'amountNano','200000000','creditedNano','200000000','transactionHash',repeat('9',64),'messageHash',repeat('a',64))));
+  foreach bad in array array[j||jsonb_build_object('orderId',other),j||jsonb_build_object('dispatchAt','wrong'),j||jsonb_build_object('dispatchTransactionHash',repeat('0',64)),j||jsonb_build_object('evidenceHash',repeat('0',64)),jsonb_set(j,'{receipts,0,amountNano}','"101"'),jsonb_set(j,'{receipts,0,transactionHash}',to_jsonb(repeat('1',64)))] loop
+   begin perform public.v4_channel_v2_close_resolution(o,bad);raise exception 'unexpected success';exception when raise_exception then if sqlerrm='unexpected success' then raise;end if;end;
+  end loop;
+  update public.v4_offchain_delivery set chat_id='-1002' where order_id=o;
+  begin perform public.v4_channel_v2_close_resolution(o,j);raise exception 'wrong chat accepted';exception when raise_exception then if sqlerrm<>'V2 receipt binding mismatch' then raise;end if;end;
+  update public.v4_offchain_delivery set chat_id='-1001',payment_tx_hash=repeat('b',64) where order_id=o;
+  begin perform public.v4_channel_v2_close_resolution(o,j);raise exception 'wrong payment accepted';exception when raise_exception then if sqlerrm<>'V2 receipt binding mismatch' then raise;end if;end;
+  update public.v4_offchain_delivery set payment_tx_hash=repeat('1',64) where order_id=o;
+  if exists(select 1 from v4_channel_admin_private.v2_receipts) then raise exception 'denial left receipt';end if;
+  if not public.v4_channel_v2_close_resolution(o,j) or not public.v4_channel_v2_close_resolution(o,j) then raise exception 'synthetic receipt rejected';end if;
+  update public.v4_offchain_orders set state='pilot_locked',ended_at=clock_timestamp() where id=other;
+  insert into public.v4_offchain_delivery(order_id,chat_id,network_global_id,vault,payment_tx_hash,payment_evidence_hash,funded_at,state,observed_at,observation) values(other,'-1002',-3,'0:'||repeat('d',64),repeat('b',64),repeat('c',64),clock_timestamp()-interval '1 hour','delivery_review',clock_timestamp(),'recipient_owner');
+  insert into v4_channel_admin_private.v2_enrollment(order_id,code_hash) values(other,repeat('8',64));
+  insert into v4_channel_admin_private.v2_intents(order_id,vault,code_hash,data_hash,body_hash,recipient_commitment,quote_created_at,pay_until,amount_nano,state,evidence) values(other,'0:'||repeat('d',64),repeat('8',64),repeat('d',64),repeat('e',64),repeat('f',64),100,200,200000100,'funded',jsonb_build_object('orderId',other,'vault','0:'||repeat('d',64),'evidenceHash',repeat('c',64),'vaultTransactionHash',repeat('b',64)));
+  c:=public.v4_channel_v2_resolution_context(other,1);
+  t:=floor(extract(epoch from clock_timestamp()));
+  if not public.v4_channel_v2_admit_reviewed_dispatch(other,c,repeat('d',64),repeat('e',64),repeat('0',64),t,t+300) then raise exception 'second synthetic admission failed';end if;
+  k:=j||jsonb_build_object('orderId',other,'vault','0:'||repeat('d',64),'statementHash',repeat('d',64),'decisionEvidenceHash',repeat('e',64),'paymentEvidenceHash',repeat('c',64),'dispatchAt',t,'dispatchTransactionHash',repeat('f',64),'evidenceHash',repeat('1',64),
+   'receipts',jsonb_build_array(jsonb_build_object('kind',1,'destination','0:'||repeat('d',64),'amountNano','100','creditedNano','100','transactionHash',repeat('7',64),'messageHash',repeat('2',64)),jsonb_build_object('kind',3,'destination','0:'||repeat('c',64),'amountNano','200000000','creditedNano','200000000','transactionHash',repeat('2',64),'messageHash',repeat('3',64))));
+  begin perform public.v4_channel_v2_close_resolution(other,k);raise exception 'cross-order payout accepted';exception when raise_exception then if sqlerrm<>'V2 payout evidence already consumed' then raise;end if;end;
+  if (select count(*) from v4_channel_admin_private.v2_receipts)<>1 or (select state from public.v4_offchain_orders where id=other)<>'pilot_locked' then raise exception 'cross-order denial changed state';end if;
+  k:=jsonb_set(k,'{receipts,0,transactionHash}',to_jsonb(repeat('c',64)));
+  if not public.v4_channel_v2_close_resolution(other,k) then raise exception 'independent synthetic receipt failed';end if;
+  if (select count(*) from v4_channel_admin_private.v2_receipts)<>2 then raise exception 'wrong receipt count';end if;
+  if has_function_privilege('service_role','public.v4_channel_v2_close_resolution(uuid,jsonb)','EXECUTE') or has_function_privilege('authenticated','public.v4_channel_v2_close_resolution(uuid,jsonb)','EXECUTE') then raise exception 'receipt closure ACL widened';end if;
+ end $receipt$;""",
+ "select 'PASS actual V2 synthetic final receipts: exact parent, amount and hash, cross-order payout replay, owner-only, rollback';",
  "rollback;"])
 subprocess.run(["psql","-X","-qAt","-v","ON_ERROR_STOP=1"],input="\n".join(sql),text=True,check=True,timeout=60)

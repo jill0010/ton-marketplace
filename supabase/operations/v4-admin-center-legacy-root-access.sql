@@ -23,7 +23,7 @@ BEGIN
  END IF;
  IF auth.jwt()->>'aal' IS DISTINCT FROM 'aal2' OR NOT EXISTS(SELECT 1 FROM v4_ops_private.members x WHERE x.actor=auth.uid() AND x.is_root AND x.active AND (x.expires_at IS NULL OR x.expires_at>clock_timestamp())) THEN RETURN false;END IF;
  IF EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions f WHERE f.session_id=sid) THEN
-  m:=v4_ops_private.member_for_basic_session();
+  IF p_sensitive THEN m:=v4_ops_private.member_for_session();ELSE m:=v4_ops_private.member_for_basic_session();END IF;
   RETURN m.is_root AND m.actor=auth.uid();
  END IF;
  RETURN true;

@@ -22,21 +22,28 @@ DECLARE sid uuid; w text; m v4_ops_private.members; f v4_ops_private.fast_sessio
 BEGIN
  PERFORM pg_advisory_xact_lock(481027);
  sid:=v4_ops_private.formal_session();
- SELECT * INTO f FROM v4_ops_private.fast_sessions WHERE session_id=sid;
+ PERFORM 1 FROM auth.sessions a WHERE a.id=sid AND a.user_id=auth.uid() FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions a WHERE a.id=sid AND a.user_id=auth.uid() AND (a.not_after IS NULL OR a.not_after>clock_timestamp())) THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
+ SELECT * INTO f FROM v4_ops_private.fast_sessions WHERE session_id=sid FOR SHARE;
  IF FOUND THEN
-  IF NOT (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) OR f.actor IS DISTINCT FROM auth.uid()
+  PERFORM 1 FROM v4_ops_private.fast_session_policy WHERE singleton AND enabled FOR SHARE;
+  IF NOT FOUND OR f.actor IS DISTINCT FROM auth.uid()
   OR f.hard_expires_at<=clock_timestamp() OR f.last_active_at+interval '30 minutes'<=clock_timestamp()
   THEN RAISE EXCEPTION 'ADMIN_FAST_SESSION_EXPIRED' USING ERRCODE='42501';END IF;
-  SELECT * INTO m FROM v4_ops_private.members WHERE wallet=f.wallet AND actor=auth.uid() AND active AND revision=f.revision AND (expires_at IS NULL OR expires_at>clock_timestamp());
-  IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM v4_ops_private.sessions s WHERE s.session_id=sid AND s.actor=auth.uid() AND s.wallet=f.wallet AND s.revision=f.revision)
-  THEN RAISE EXCEPTION 'ADMIN_ACCESS_DENIED' USING ERRCODE='42501';END IF;
+  SELECT * INTO m FROM v4_ops_private.members WHERE wallet=f.wallet AND actor=auth.uid() AND active AND revision=f.revision FOR SHARE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'ADMIN_ACCESS_DENIED' USING ERRCODE='42501';END IF;
+  PERFORM 1 FROM v4_ops_private.sessions s WHERE s.session_id=sid AND s.actor=auth.uid() AND s.wallet=f.wallet AND s.revision=f.revision FOR SHARE;
+  IF NOT FOUND OR (m.expires_at IS NOT NULL AND m.expires_at<=clock_timestamp()) OR f.hard_expires_at<=clock_timestamp() OR f.last_active_at+interval '30 minutes'<=clock_timestamp() THEN RAISE EXCEPTION 'ADMIN_ACCESS_DENIED' USING ERRCODE='42501';END IF;
+  IF v4_ops_private.formal_session() IS DISTINCT FROM sid THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
   RETURN m;
  END IF;
  -- Legacy path unchanged; not a fallback for an expired long session.
  w:=v4_ops_private.proved_wallet();
- SELECT * INTO m FROM v4_ops_private.members WHERE wallet=w AND actor=auth.uid() AND active AND (expires_at IS NULL OR expires_at>clock_timestamp());
- IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM v4_ops_private.sessions s WHERE s.session_id=sid AND s.actor=auth.uid() AND s.wallet=w AND s.revision=m.revision AND s.expires_at>clock_timestamp())
- THEN RAISE EXCEPTION 'ADMIN_ACCESS_DENIED' USING ERRCODE='42501';END IF;
+ SELECT * INTO m FROM v4_ops_private.members WHERE wallet=w AND actor=auth.uid() AND active FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'ADMIN_ACCESS_DENIED' USING ERRCODE='42501';END IF;
+ PERFORM 1 FROM v4_ops_private.sessions s WHERE s.session_id=sid AND s.actor=auth.uid() AND s.wallet=w AND s.revision=m.revision FOR SHARE;
+ IF NOT FOUND OR (m.expires_at IS NOT NULL AND m.expires_at<=clock_timestamp()) OR NOT EXISTS(SELECT 1 FROM v4_ops_private.sessions s WHERE s.session_id=sid AND s.expires_at>clock_timestamp()) OR v4_ops_private.proved_wallet() IS DISTINCT FROM w THEN RAISE EXCEPTION 'ADMIN_ACCESS_DENIED' USING ERRCODE='42501';END IF;
+ IF v4_ops_private.formal_session() IS DISTINCT FROM sid THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
  RETURN m;
 END $fn$;
 -- Every existing operation not explicitly listed below remains sensitive.

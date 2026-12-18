@@ -69,7 +69,7 @@ DECLARE sid uuid; uid_now uuid:=auth.uid();
 BEGIN
  IF uid_now IS NULL OR coalesce(auth.jwt()->>'session_id','') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
  sid:=(auth.jwt()->>'session_id')::uuid;
- IF NOT EXISTS(SELECT 1 FROM auth.sessions s WHERE s.id=sid AND s.user_id=uid_now) THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
+ IF NOT EXISTS(SELECT 1 FROM auth.sessions s WHERE s.id=sid AND s.user_id=uid_now AND (s.not_after IS NULL OR s.not_after>clock_timestamp())) THEN RAISE EXCEPTION 'ADMIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
  IF EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions f WHERE f.session_id=sid AND f.wallet_only) THEN
   IF auth.jwt()->>'is_anonymous' IS DISTINCT FROM 'false' OR NOT coalesce((SELECT enabled AND wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false)
   OR NOT EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions f JOIN v4_ops_private.sessions s ON s.session_id=f.session_id AND s.actor=f.actor AND s.wallet=f.wallet AND s.revision=f.revision JOIN v4_ops_private.members m ON m.wallet=f.wallet AND m.actor=f.actor AND m.revision=f.revision WHERE f.session_id=sid AND f.actor=uid_now AND f.wallet_only AND f.hard_expires_at>clock_timestamp() AND f.last_active_at+interval '30 minutes'>clock_timestamp() AND m.active AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()))

@@ -157,3 +157,13 @@ test("R5 seller and V2 review retain transaction gates and native root expiry ch
  const v=read("supabase/operations/v4-offchain-admin-v2-resolution.sql");assert.ok(v.includes("t timestamptz:=clock_timestamp()")&&v.includes("i.evidence->>'orderId' is distinct from p_order::text")&&v.includes("v2_intents where order_id=p_order for share"));
  const r=read("supabase/operations/v4-admin-center-legacy-root-access.sql");assert.ok(r.includes("s.user_id=auth.uid() FOR SHARE")&&r.includes("s.not_after>clock_timestamp()"));
 });
+
+test("R5 wallet and fast authorization retain exact native and receipt locks; V2 receipt replay denies",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ assert.ok(read("supabase/operations/v4-admin-center-fast-session.sql").includes("a.user_id=auth.uid() FOR SHARE"));
+ assert.ok(read("supabase/operations/v4-admin-center-wallet-step.sql").includes("r.mode='wallet' FOR SHARE"));
+ assert.ok(read("supabase/operations/v4-admin-center-wallet-step-audit-fix.sql").includes("a.user_id=p_actor FOR SHARE"));
+ assert.ok(read("supabase/operations/v4-admin-center-legacy-root-access.sql").includes("IF p_sensitive THEN m:=v4_ops_private.member_for_session()"));
+ assert.ok(read("supabase/operations/v4-offchain-admin-v2-resolution.sql").includes("V2 payout evidence already consumed"));
+ assert.ok(read("tests/r5-revocation-candidate/candidate-definer-catalog.test.sql").includes("pg_catalog.aclexplode"));
+});

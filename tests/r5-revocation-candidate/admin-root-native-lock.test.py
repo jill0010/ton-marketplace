@@ -97,5 +97,39 @@ race("actual root native expiry before sensitive action",f"update auth.sessions 
 sql(f"update auth.sessions set not_after=null where id='{sid}'")
 race("actual root sensitive action retains native session lock",call(),f"update auth.sessions set not_after=clock_timestamp()-interval '1 second' where id='{sid}' returning true","t","t")
 require(sql(call()),"f","expired root denied")
+
+# Load actual checked-in fast-session and wallet-step functions, replacing the
+# prior denial-only branch. No actual wallet or MFA factor is used.
+F="v4-admin-center-fast-session.sql"; W="v4-admin-center-wallet-only.sql"; S="v4-admin-center-wallet-step.sql"
+sql("alter table v4_ops_private.fast_sessions add column proof_at timestamptz;"+
+"create table v4_ops_private.wallet_step_receipts(session_id uuid primary key,actor uuid,wallet text,revision bigint,verified_at timestamptz,mode text);"+
+exact(F,"v4_ops_private.recent_native_totp")+exact(F,"v4_ops_private.member_for_basic_session").replace("CREATE FUNCTION","CREATE OR REPLACE FUNCTION",1)+
+exact(S,"v4_ops_private.member_for_session")+exact("v4-admin-center-formal-mfa.sql","v4_ops_private.proved_wallet")+
+exact(W,"public.v4_ops_legacy_wallet_admission").replace("CREATE FUNCTION","CREATE OR REPLACE FUNCTION",1)+
+"revoke all on function public.v4_ops_legacy_wallet_admission(boolean) from public,anon,authenticated,service_role;grant execute on function public.v4_ops_legacy_wallet_admission(boolean) to authenticated;")
+sql(f"update auth.sessions set not_after=null where id='{sid}';insert into v4_ops_private.wallet_login_policy values(true,true,true);insert into v4_ops_private.fast_session_policy values(true,true);insert into v4_ops_private.wallet_step_policy values(true,'wallet');insert into v4_ops_private.sessions values('{sid}','{actor}','{wallet}',1,clock_timestamp()+interval '30 minutes');insert into v4_ops_private.fast_sessions(session_id,actor,wallet,revision,wallet_only,hard_expires_at,last_active_at,proof_at) values('{sid}','{actor}','{wallet}',1,true,clock_timestamp()+interval '12 hours',clock_timestamp(),clock_timestamp());")
+def legacy(aal="aal1",sensitive=True,amr=None):
+    claims={"sub":actor,"session_id":sid,"aal":aal,"is_anonymous":False}
+    if amr is not None: claims["amr"]=amr
+    return "set role authenticated;set request.jwt.claims='"+json.dumps(claims)+"';select public.v4_ops_legacy_root_access("+str(sensitive).lower()+")"
+require(sql(legacy(sensitive=False)),"t","wallet-only read")
+require(sql(legacy()),"f","wallet-only confirmation required")
+sql(f"insert into v4_ops_private.wallet_step_receipts values('{sid}','{actor}','{wallet}',1,clock_timestamp(),'wallet')")
+require(sql(legacy()),"t","exact wallet receipt")
+race("actual wallet receipt revocation before sensitive action",f"delete from v4_ops_private.wallet_step_receipts where session_id='{sid}' returning true",legacy(),"t","f")
+sql(f"insert into v4_ops_private.wallet_step_receipts values('{sid}','{actor}','{wallet}',1,clock_timestamp(),'wallet')")
+race("actual wallet sensitive action retains confirmation row",legacy(),f"delete from v4_ops_private.wallet_step_receipts where session_id='{sid}' returning true","t","t")
+sql(f"insert into v4_ops_private.wallet_step_receipts values('{sid}','{actor}','{wallet}',1,clock_timestamp(),'wallet')")
+race("actual wallet native expiry before sensitive action",f"update auth.sessions set not_after=clock_timestamp()-interval '1 second' where id='{sid}' returning true",legacy(),"t","f")
+sql(f"update auth.sessions set not_after=null where id='{sid}';update v4_ops_private.fast_sessions set wallet_only=false where session_id='{sid}';update v4_ops_private.wallet_step_policy set mode='disabled';")
+require(sql(legacy("aal2",False)),"t","fast native read")
+require(sql(legacy("aal2")),"f","fast native stale MFA denied")
+fresh=[{"method":"totp","timestamp":int(time.time())}]
+require(sql(legacy("aal2",True,fresh)),"t","fast native fresh MFA")
+race("actual fast workspace revocation before sensitive action",f"delete from v4_ops_private.sessions where session_id='{sid}' returning true",legacy("aal2",True,fresh),"t","f")
+require(sql(legacy("aal2",True,fresh)),"f","revoked fast session denied")
+sql(f"delete from v4_ops_private.wallet_step_receipts where session_id='{sid}';delete from v4_ops_private.fast_sessions where session_id='{sid}';delete from v4_ops_private.sessions where session_id='{sid}';drop function v4_ops_private.member_for_session(),v4_ops_private.recent_native_totp(),v4_ops_private.proved_wallet();drop table v4_ops_private.wallet_step_receipts;")
+print("PASS actual wallet-only and fast-session branches, four additional observed lock waits and fresh MFA requirement",flush=True)
+
 sql(f"delete from auth.sessions where id='{sid}';delete from v4_ops_private.members where wallet='{wallet}';drop function public.v4_ops_legacy_root_access(boolean),public.v4_ops_legacy_wallet_admission(boolean),v4_ops_private.formal_session(),v4_ops_private.auth_session(),v4_ops_private.member_for_basic_session(),auth.uid(),auth.jwt();drop table v4_ops_private.fast_sessions,v4_ops_private.wallet_login_policy,v4_ops_private.fast_session_policy,v4_ops_private.wallet_step_policy;")
 print("PASS actual native AAL2 root access: two observed PostgreSQL lock waits, stale session and AAL1 denied",flush=True)
