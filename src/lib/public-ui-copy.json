@@ -9038,5 +9038,15 @@
     "ja": "デスクトップではリンクをローカルのオフライン QR ツールにコピーしてください。リンクを共有しないでください。",
     "fr": "Sur ordinateur, copiez le lien dans l’outil QR local hors ligne. Ne partagez pas le lien.",
     "es": "En el ordenador, copia el enlace en la herramienta QR local sin conexión. No compartas el enlace."
+  },
+  "Sell username on Freegment": {
+    "en": "Sell username on Freegment",
+    "zh": "在 Freegment 出售用户名",
+    "zh-TW": "在 Freegment 出售用戶名",
+    "ru": "Продать имя пользователя на Freegment",
+    "ar": "بيع اسم المستخدم على Freegment",
+    "ja": "Freegment でユーザー名を販売",
+    "fr": "Vendre le nom d’utilisateur sur Freegment",
+    "es": "Vender nombre de usuario en Freegment"
   }
 }
