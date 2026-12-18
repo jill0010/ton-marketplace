@@ -1,4 +1,4 @@
-import {runBoundAnonymous,runBoundTelegramPage,telegramPageKey,createTelegramChildFence} from "../src/lib/anonymous-operation-scope.ts";
+import {runBoundAnonymous,runBoundTelegramPage,telegramPageKey,createTelegramChildFence,createObservedTelegramAuthority} from "../src/lib/anonymous-operation-scope.ts";
 const at=1700000000000,actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222",other="33333333-3333-4333-8333-333333333333";
 const session=(id=sid,expires=at/1000+60,anon=true,aal="aal1")=>({user:{id:actor,is_anonymous:anon},access_token:"x."+btoa(JSON.stringify({sub:actor,session_id:id,exp:expires,aal})).replaceAll("=","")+".x"});
 const check=(v:unknown,m:string)=>{if(!v)throw Error(m)};
@@ -25,7 +25,7 @@ Deno.test("Scoped anonymous operation refuses expired, formal and changed AAL se
  }
 });
 
-const telegram=(id="123",expiry=at+60_000)=>({telegram_id:id,expires_at:new Date(expiry).toISOString()});
+const telegram=(id="123",expiry=at+60_000,revision="2023-11-14T22:13:19.123456+00:00")=>({telegram_id:id,verified_at:revision,expires_at:new Date(expiry).toISOString()});
 const page=(native=session(),identity=telegram())=>({native,key:telegramPageKey(native,identity,at)??""});
 Deno.test("Telegram page scope binds actor, native session, AAL, verified identity and expiry",()=>{
  const original=page().key;check(original,"missing original");
@@ -75,4 +75,36 @@ Deno.test("Telegram child fence rejects delayed response after parent invalidati
   const work=runBoundTelegramPage(key,async()=>page(),op.live,()=>{started();return new Promise<string>(r=>release=r)});
   await ready;if(mode==="parent")current=null;else fence.unmount();release("synthetic");await denied(()=>work);check(!op.live(),"late child live");
  }
+});
+
+Deno.test("R6.2 page scope distinguishes same Telegram ID revisions at microsecond precision",async()=>{
+ const old=page(),changed=page(session(),telegram("123",at+60_000,"2023-11-14T22:13:19.123457+00:00"));
+ check(old.key&&changed.key&&old.key!==changed.key,"revision collapsed");
+ check(!telegramPageKey(session(),{telegram_id:"123",expires_at:new Date(at+60000).toISOString()},at),"missing revision accepted");
+ let sent=0;await denied(()=>runBoundTelegramPage(old.key,async()=>changed,()=>true,async()=>{sent++}));check(sent===0,"new revision reused old snapshot");
+ let current=old;
+ await denied(()=>runBoundTelegramPage(old.key,async()=>current,()=>true,async()=>{current=changed;return true}));
+});
+Deno.test("R6.2 observed identity rejects replacement session, copied identity and mutated revision",async()=>{
+ const registry=createObservedTelegramAuthority<ReturnType<typeof telegram>>(),id=telegram();
+ check(registry.remember(id,session(),at),"observation missing");
+ let sent=0;const send=async()=>{sent++;return true};
+ await denied(async()=>registry.run(id,async()=>session(other),()=>true,()=>at,send));
+ await denied(async()=>registry.run({...id},async()=>session(),()=>true,()=>at,send));
+ id.verified_at="2023-11-14T22:13:19.123457+00:00";
+ await denied(async()=>registry.run(id,async()=>session(),()=>true,()=>at,send));
+ check(sent===0,"unbound identity dispatched");
+});
+Deno.test("R6.2 observed identity accepts exact fresh bearer and rejects expired or delayed replacement",async()=>{
+ const registry=createObservedTelegramAuthority<ReturnType<typeof telegram>>(),id=telegram();
+ check(registry.remember(id,session(),at),"observation missing");
+ const fresh=session(sid,at/1000+180);let current=fresh,sent="";
+ check(await registry.run(id,async()=>current,()=>true,()=>at,async token=>{sent=token;return true})&&sent===fresh.access_token,"wrong scoped bearer");
+ await denied(async()=>registry.run(id,async()=>current,()=>true,()=>at+60000,async()=>{throw Error("must not dispatch")}));
+ await denied(async()=>registry.run(id,async()=>current,()=>true,()=>at,async()=>{current=session(other);return true}));
+});
+Deno.test("R6.2 stale anonymous error is not published after replacement",async()=>{
+ let current=session(),seen:unknown;const old=Error("old request failed");
+ try{await runBoundAnonymous(current,async()=>current,()=>true,()=>at,async()=>{current=session(other);throw old})}catch(e){seen=e}
+ check(seen instanceof Error&&seen!==old,"stale request error escaped");
 });

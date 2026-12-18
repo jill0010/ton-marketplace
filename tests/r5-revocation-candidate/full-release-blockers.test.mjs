@@ -285,7 +285,7 @@ test("R5 actual profile and logout callers use exact scoped RPCs without direct 
  assert.ok(!api.includes('.from("v4_telegram_identities")'));
  for(const name of ["r5_profile_lookup","r5_avatar_claim","r5_avatar_save"])assert.ok(api.includes('db.rpc("'+name+'"'));
  assert.ok(api.includes("p_claim_at:claim.data")&&api.includes("current.data.verified_at!==identity.data.verified_at"));
- assert.ok(lib.includes("verified_at:identity.verified_at},true)")&&!lib.includes("new Date(identity.verified_at)"));
+ assert.ok(lib.includes("verified_at:identity.verified_at")&&lib.includes("observedTelegramAuthority.run(identity,readAnonymousScopeSession")&&!lib.includes("new Date(identity.verified_at)"));
  for(const p of ["src/pages/TelegramLoginPage.tsx","src/components/ConnectTelegramButton.tsx"]){
   const s=read(p);assert.ok(s.includes('telegramIdentityAction("logout",identity)')&&!s.includes('call({action:"logout"}'));
  }
@@ -347,4 +347,11 @@ test("R5 wallet association and group/channel saves preserve exact native and pa
  assert.ok(!sql.includes("grant select on public.v4_telegram_identities to service_role")&&t.includes("rollback;")&&!t.includes("insert into public.v4_telegram_identities"));
  const runner=readFileSync(new URL("./channel-workspace-assembly.test.py",import.meta.url),"utf8");
  assert.ok(runner.includes('file=HERE/"business-wallet-channel-scope.review.sql"')&&runner.includes('file=HERE/"business-wallet-channel-scope.test.sql"')&&runner.includes("wallet channel fixture rollback residual"));
+});
+
+test("R6.2 observed Telegram identity and page authority preserve native session and exact revision",()=>{
+ const s=read("src/lib/anonymous-operation-scope.ts"),lib=read("src/lib/telegram-login.ts");
+ for(const marker of ["native.key,native.aal,i.telegram_id,i.verified_at","new WeakMap","observations.get(identity)","runBoundAnonymousAuthority(observed.native","await verify();throw error"])assert.ok(s.includes(marker),marker);
+ assert.ok(lib.includes('if(body.action==="status")return callBound(body,session)')&&lib.includes("observedTelegramAuthority.remember(result.identity,before,Date.now())")&&lib.includes("observedTelegramAuthority.run(identity,readAnonymousScopeSession"));
+ assert.ok(!lib.includes("return call({action,telegram_id:identity.telegram_id"));
 });
