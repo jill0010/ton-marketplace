@@ -326,6 +326,7 @@ test("R5 purchase intent and recipient code paths use exact scoped identity with
  assert.ok(sql.includes("r5_business_identity_live")&&sql.includes("r5_business_identity_username"));
  for(const n of ["Intent preview invalid","Code rotation failed","Old code accepted","Recipient confirmation failed","Consumed code accepted","stale recipient preview admitted","foreign recipient session admitted","logged out intent retry admitted","native expired recipient preview admitted","Intent mutated orders or delivery"])assert.ok(testSql.includes(n),n);
  assert.ok(testSql.includes("rollback;")&&!testSql.includes("insert into public.v4_telegram_identities"));
+ assert.ok(testSql.includes("immutable three-revision rate history mismatch")&&testSql.includes("duplicate rate revision admitted")&&testSql.includes("routine observation created rate history")&&testSql.includes("native expiry helper accepted"));
  const runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
  assert.ok(runner.includes('file=HERE/"business-intent-scope.review.sql"')&&runner.includes('file=HERE/"business-intent-scope.test.sql"')&&runner.includes("intent fixture rollback residual"));
 });

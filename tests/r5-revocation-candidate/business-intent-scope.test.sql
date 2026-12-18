@@ -1,6 +1,7 @@
 -- Actual original purchase-intent regression replayed after restricted OAuth installation.
 -- Source supabase/operations/v4-offchain-purchase-intents.test.sql blob 1950732d426bca9d60cd33a62fa4e1a2f4647811.
--- Only synthetic wallet shape, live OAuth fixture setup, and additional denial tests differ.
+-- Adapt synthetic wallet shape, live OAuth fixture setup and revision-aware repricing
+-- to the actual integrated schema; preserve all original business assertions.
 begin;
 create or replace function public.get_current_ton_wallet_identity(uuid)
 returns table(wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz)
@@ -33,7 +34,7 @@ do $fn$
 declare
  a uuid:='10000000-0000-4000-8000-000000000211'; b uuid:='10000000-0000-4000-8000-000000000212'; s uuid:='10000000-0000-4000-8000-000000000213';
  sa uuid:='f5000000-0000-4000-8000-000000000011'; sb uuid:='f5000000-0000-4000-8000-000000000012'; ss uuid:='f5000000-0000-4000-8000-000000000013';
- va timestamptz; vb timestamptz; vs timestamptz; st text; epoch uuid; obs uuid; r uuid:=gen_random_uuid(); i uuid; i2 uuid; i3 uuid; j jsonb; before_orders bigint; before_delivery bigint;
+ va timestamptz; vb timestamptz; vs timestamptz; st text; epoch uuid; obs uuid; repriced uuid; restored uuid; r uuid:=gen_random_uuid(); i uuid; i2 uuid; i3 uuid; j jsonb; before_orders bigint; before_delivery bigint;
  ch text:='-100999002011'; ch2 text:='-100999002012'; seller text:='999002013'; buyer text:='999002011'; other text:='999002012';
  wb text:='0:'||repeat('b',64); wc text:='0:'||repeat('c',64); ws text:='0:'||repeat('a',64);
 begin
@@ -86,10 +87,28 @@ begin
  begin perform public.v4_offchain_prepare_intent(a,sa,buyer,va,ch,'20000000000',wc,'p22buyer',gen_random_uuid());raise exception 'Wrong wallet accepted';exception when raise_exception then if sqlerrm<>'Verified wallet required' then raise;end if;end;
  if not public.v4_offchain_observe(ch,obs,'verified') then raise exception 'Observation failed';end if;
  if (select purchase_epoch from public.v4_offchain_channels where chat_id=ch) is distinct from epoch or public.v4_offchain_intent_status(i)<>'prepared' then raise exception 'Routine observation invalidated preview';end if;
- update public.v4_offchain_channels set price_nano=21000000000 where chat_id=ch;
+ -- The integrated rate trigger keys immutable snapshots by channel revision.
+ -- The actual seller save RPC rotates revision on updates; the earlier P2.2
+ -- raw fixture predates that history trigger. Preserve observation semantics.
+ if (select count(*) from public.v4_listing_rate_snapshots where source='channel' and asset_key='telegram:chat:'||ch)<>1 then raise exception 'routine observation created rate history';end if;
+ update public.v4_offchain_channels set price_nano=21000000000,revision=gen_random_uuid() where chat_id=ch returning revision into repriced;
  if public.v4_offchain_intent_status(i)<>'invalidated' or public.v4_offchain_intent_status(i2)<>'invalidated' then raise exception 'Reprice did not invalidate';end if;
- update public.v4_offchain_channels set price_nano=20000000000 where chat_id=ch;
+ -- Prove that reusing a revision is still rejected by the real unique index.
+ begin
+  update public.v4_offchain_channels set price_nano=20000000000 where chat_id=ch;
+  raise exception 'duplicate rate revision admitted';
+ exception when unique_violation then
+  if not exists(select 1 from public.v4_listing_rate_snapshots where source='channel' and source_ref=repriced::text and principal_nano=21000000000) then raise;end if;
+ end;
+ if (select price_nano from public.v4_offchain_channels where chat_id=ch) is distinct from 21000000000::bigint then raise exception 'duplicate revision changed listing';end if;
+ update public.v4_offchain_channels set price_nano=20000000000,revision=gen_random_uuid() where chat_id=ch returning revision into restored;
  if public.v4_offchain_intent_status(i)<>'invalidated' then raise exception 'Old price epoch resurrected';end if;
+ if repriced is null or restored is null or repriced=restored or restored=obs or repriced=obs
+ or (select count(*) from public.v4_listing_rate_snapshots where source='channel' and asset_key='telegram:chat:'||ch)<>3
+ or not exists(select 1 from public.v4_listing_rate_snapshots where source='channel' and asset_key='telegram:chat:'||ch and source_ref=obs::text and principal_nano=20000000000 and seller_ref=ws)
+ or not exists(select 1 from public.v4_listing_rate_snapshots where source='channel' and asset_key='telegram:chat:'||ch and source_ref=repriced::text and principal_nano=21000000000 and seller_ref=ws)
+ or not exists(select 1 from public.v4_listing_rate_snapshots where source='channel' and asset_key='telegram:chat:'||ch and source_ref=restored::text and principal_nano=20000000000 and seller_ref=ws)
+ then raise exception 'immutable three-revision rate history mismatch';end if;
  update public.v4_offchain_channels set state='suspended' where chat_id=ch2;
  if public.v4_offchain_intent_status(i3)<>'invalidated' then raise exception 'Ownership loss not invalidated';end if;
  begin perform public.v4_offchain_prepare_intent(a,sa,buyer,va-interval '1 microsecond',ch,'20000000000',wb,'p22buyer',r);raise exception 'stale intent retry admitted';exception when insufficient_privilege then null;end;
@@ -97,6 +116,8 @@ begin
  begin perform public.v4_offchain_prepare_intent(a,sa,buyer,va,ch,'20000000000',wb,'p22buyer',r);raise exception 'logged out intent retry admitted';exception when insufficient_privilege then null;end;
  if public.v4_offchain_issue_intent_code(a,sa,buyer,va,i3,repeat('e',64)) then raise exception 'logged out code issue admitted';end if;
  if (select count(*) from public.v4_offchain_orders)<>before_orders or (select count(*) from public.v4_offchain_delivery)<>before_delivery then raise exception 'Intent mutated orders or delivery';end if;
+ if v4_channel_admin_private.r5_business_identity_live(b,sb,other,vb) is distinct from true then raise exception 'recipient not live before native expiry fixture';end if;
+ perform set_config('r5.intent_recipient_revision',vb::text,true);
 end $fn$;
 reset role;
 -- Native expiration denial independent of identity expiration.
@@ -106,11 +127,12 @@ update public.v4_offchain_purchase_intents set created_at=now()-interval '20 min
 set local role service_role;
 do $fn$ begin
  if exists(select 1 from public.v4_offchain_purchase_intents where chat_id='-100999002011' and public.v4_offchain_intent_status(id)<>'expired') then raise exception 'Expiry failed';end if;
+ if v4_channel_admin_private.r5_business_identity_live('10000000-0000-4000-8000-000000000212','f5000000-0000-4000-8000-000000000012','999002012',current_setting('r5.intent_recipient_revision')::timestamptz) is distinct from false then raise exception 'native expiry helper accepted';end if;
  begin
-  perform public.v4_offchain_preview_intent_recipient('10000000-0000-4000-8000-000000000212','f5000000-0000-4000-8000-000000000012','999002012',(select revision from v4_channel_admin_private.r5_session_guard where session_id='f5000000-0000-4000-8000-000000000012'),repeat('b',64));
-  raise exception 'native expired recipient preview admitted';exception when insufficient_privilege then null;
+  perform public.v4_offchain_preview_intent_recipient('10000000-0000-4000-8000-000000000212','f5000000-0000-4000-8000-000000000012','999002012',current_setting('r5.intent_recipient_revision')::timestamptz,repeat('b',64));
+  raise exception 'native expired recipient preview admitted';exception when insufficient_privilege then if sqlerrm<>'Telegram identity changed' then raise;end if;
  end;
 end $fn$;
 rollback;
 
-select 'PASS actual purchase preparation, code rotation, recipient preview and confirmation after OAuth closure; original regressions, stale/foreign/logout/native expiry denial; rollback';
+select 'PASS actual purchase preparation, code rotation, recipient preview and confirmation after OAuth closure; original regressions, immutable three-revision rate history, stale/foreign/logout/native expiry denial; rollback';
