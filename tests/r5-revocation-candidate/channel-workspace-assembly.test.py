@@ -277,6 +277,9 @@ try:
     print(psql(LAB,file=HERE/"integrated-oauth-closure.test.sql"),flush=True)
     psql(LAB,file=HERE/"business-reader-scope.review.sql")
     print(psql(LAB,file=HERE/"business-reader-scope.test.sql",original_p34_binding=original_p34_binding),flush=True)
+    psql(LAB,file=HERE/"business-intent-scope.review.sql")
+    print(psql(LAB,file=HERE/"business-intent-scope.test.sql"),flush=True)
+    ensure(psql(LAB,"select not exists(select 1 from public.v4_offchain_purchase_intents where chat_id in ('-100999002011','-100999002012')) and not exists(select 1 from auth.sessions where id in ('f5000000-0000-4000-8000-000000000011','f5000000-0000-4000-8000-000000000012','f5000000-0000-4000-8000-000000000013'));")=="t","intent fixture rollback residual")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)

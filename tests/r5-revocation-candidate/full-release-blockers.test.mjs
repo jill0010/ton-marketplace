@@ -315,3 +315,17 @@ test("R5 first shared readers retain original business projections and exact gua
  for(const [column,index] of [["attempt_id",1],["review_id",2],["intent_id",3]])assert.ok(testSql.includes("p."+column+"=split_part(current_setting('r5.original_p34_binding'),':',"+index+")::uuid"));
  assert.ok(testSql.includes("select p.* into strict pa")&&testSql.includes("actual_ids is distinct from expected_ids"));
 });
+
+test("R5 purchase intent and recipient code paths use exact scoped identity without broad grants",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const sql=read("tests/r5-revocation-candidate/business-intent-scope.review.sql");
+ const testSql=read("tests/r5-revocation-candidate/business-intent-scope.test.sql");
+ for(const n of ["prepare_intent","issue_intent_code","preview_intent_recipient","confirm_intent_recipient"])assert.ok(sql.includes("create or replace function public.v4_offchain_"+n+"("),n);
+ assert.ok(sql.includes("grant select(username) on public.v4_telegram_identities to r5_native_owner"));
+ assert.ok(!sql.includes("grant select on public.v4_telegram_identities to service_role"));
+ assert.ok(sql.includes("r5_business_identity_live")&&sql.includes("r5_business_identity_username"));
+ for(const n of ["Intent preview invalid","Code rotation failed","Old code accepted","Recipient confirmation failed","Consumed code accepted","stale recipient preview admitted","foreign recipient session admitted","logged out intent retry admitted","native expired recipient preview admitted","Intent mutated orders or delivery"])assert.ok(testSql.includes(n),n);
+ assert.ok(testSql.includes("rollback;")&&!testSql.includes("insert into public.v4_telegram_identities"));
+ const runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(runner.includes('file=HERE/"business-intent-scope.review.sql"')&&runner.includes('file=HERE/"business-intent-scope.test.sql"')&&runner.includes("intent fixture rollback residual"));
+});
