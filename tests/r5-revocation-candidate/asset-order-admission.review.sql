@@ -34,7 +34,7 @@ create function r5_asset_order_review.admit_telegram(
  p_order uuid,p_actor uuid,p_session uuid,p_telegram text,p_identity_revision bigint,p_revision bigint,
  p_action text,p_kind text,p_asset text,p_nonce text,p_hash text
 ) returns boolean language plpgsql security definer set search_path='' as $fn$
-declare a public.v4_telegram_identities%rowtype; o r5_asset_order_review.orders%rowtype; e r5_asset_order_review.telegram_evidence%rowtype; t timestamptz; physical text;
+declare a record; o r5_asset_order_review.orders%rowtype; e r5_asset_order_review.telegram_evidence%rowtype; t timestamptz; physical text;
 begin
  if p_order is null or p_actor is null or p_session is null or p_telegram is null or p_telegram !~ '^[1-9][0-9]{0,15}$'
  or p_identity_revision is null or p_identity_revision<=0 or p_revision is null or p_revision<=0
@@ -56,9 +56,8 @@ begin
  end if;
  -- Share the existing OAuth lifecycle advisory lock before any row lock.
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_actor::text||':'||p_session::text,0));
- perform 1 from auth.sessions where id=p_session and user_id=p_actor for share;
- if not found then return false;end if;
- select * into a from public.v4_telegram_identities where session_id=p_session and actor=p_actor for share;
+ if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session) then return false;end if;
+ select telegram_id,verified_at,expires_at into a from public.v4_telegram_identities where session_id=p_session and actor=p_actor for share;
  if not found or a.telegram_id is distinct from p_telegram or
  extract(epoch from a.verified_at)*1000000 is distinct from p_identity_revision::numeric then return false;end if;
  -- Actual OAuth lifecycle guard: a closed guard cannot be revived by an identity row.
@@ -73,7 +72,7 @@ begin
  is distinct from row(p_order,p_actor,p_session,p_telegram,p_identity_revision,p_revision,p_action,p_kind,p_asset,p_hash) then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('r5-telegram-review:'||physical,0));
  t:=clock_timestamp();
- if not exists(select 1 from auth.sessions where id=p_session and user_id=p_actor and (not_after is null or not_after>t))
+ if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session)
  or a.verified_at>t or a.expires_at<=t or e.issued_at<a.verified_at or e.issued_at>t or e.expires_at<=t or e.observed_at<e.issued_at or e.observed_at>t or e.observed_at<=t-interval '30 seconds' then return false;end if;
  insert into r5_asset_order_review.telegram_receipts values(p_order,p_nonce,physical,p_actor,p_session,p_revision,p_action,p_hash,t) on conflict do nothing;
  if not found then return false;end if;
@@ -89,8 +88,7 @@ create function r5_asset_order_review.admit_nft_order(
 ) returns boolean language plpgsql security definer set search_path='' as $fn$
 declare o r5_asset_order_review.orders%rowtype;
 begin
- perform 1 from auth.sessions where id=p_session and user_id=p_actor for share;
- if not found then return false;end if;
+ if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session) then return false;end if;
  select * into o from r5_asset_order_review.orders where id=p_request for update;
  if not found or not o.open or o.adapter<>'nft' or o.revision<>1 or o.action<>'review_listing' or
  row(o.actor,o.session_id,o.wallet,o.kind,o.asset_id,o.collection,o.item_index,o.terms_hash)

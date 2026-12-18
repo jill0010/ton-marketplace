@@ -17,5 +17,5 @@ begin
   end loop;
   if exists(select 1 from pg_catalog.aclexplode(coalesce(entry.proacl,pg_catalog.acldefault('f',entry.proowner))) x where x.privilege_type='EXECUTE' and (x.grantee=0 or (x.grantee<>entry.proowner and x.is_grantable))) then raise exception 'public/grant-option exposure %',sig;end if;
  end loop;
- raise notice 'PASS 13 effective candidate definer ACLs, empty search_path, no PUBLIC or delegated grants; fixture owner remains privileged';
+ raise notice 'PASS 13 effective candidate definer ACLs, empty search_path, no PUBLIC or delegated grants; all 13 public/order entrypoints checked; owner-specific audit is separate';
 end $audit$;

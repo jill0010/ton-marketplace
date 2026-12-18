@@ -139,3 +139,14 @@ sql(f"insert into auth.sessions(id,user_id) values('{s}','{a}')")
 require(sql(f"set role service_role; select public.r5_oauth_start({pair},'{st}',repeat('B',43),repeat('C',43))"),"t","claim expiry fixture")
 race("assembled native expiry before OAuth claim",f"update auth.sessions set not_after=clock_timestamp()-interval '1 second' where id='{s}' returning true",f"select count(*) from public.r5_oauth_claim({pair},'{st}')","t","0")
 require(sql(f"select count(*) from public.v4_telegram_login_challenges where session_id='{s}' and claimed_at is null"),"1","expired claim untouched")
+
+# Actual restricted native helper owner, not the privileged fixture owner.
+a,s=str(uuid.uuid4()),str(uuid.uuid4())
+sql(f"insert into auth.sessions(id,user_id) values('{s}','{a}')")
+call=f"set role r5_native_owner; select v4_channel_admin_private.r5_auth_session_live('{a}','{s}')"
+expire=f"update auth.sessions set not_after=clock_timestamp()-interval '1 second' where id='{s}' returning true"
+race("restricted native helper retains row lock",call,expire,"t","t")
+sql(f"update auth.sessions set not_after=null where id='{s}'")
+race("restricted native helper rechecks expiry after row lock",expire,call,"t","f")
+sql(f"delete from auth.sessions where id='{s}'")
+print("PASS two restricted native owner actual lock waits",flush=True)

@@ -196,3 +196,13 @@ test("R5 wallet ticket exact native revocation and restricted owner boundaries",
  for(const p of ["tests/r5-revocation-candidate/oauth-claim-owner.review.sql","tests/r5-revocation-candidate/nft-admit-owner.review.sql"]){const s=read(p);assert.ok(s.includes("nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls")&&s.includes(" owner to "));}
  assert.ok(read("tests/r5-revocation-candidate/admin-wallet-ticket-source.test.py").includes("wallet step native expiry before consume"));
 });
+
+test("R5 restricted candidate owner assembly includes native lock-only RLS and actual ordered workspace RPC",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const native=read("tests/r5-revocation-candidate/lifecycle-owners.review.sql"),order=read("tests/r5-revocation-candidate/order-owners.review.sql"),a=read("tests/r5-revocation-candidate/all-candidate-owners.test.sql");
+ assert.ok(native.includes("update(not_after)")&&native.includes("r5_native_lock_only")&&native.includes("with check(false)"));
+ assert.ok(native.includes("owner to r5_native_owner")&&native.includes("owner to r5_oauth_lifecycle_owner")&&native.includes("owner to r5_wallet_lifecycle_owner"));
+ assert.ok(order.includes("r5_order_parent_lock_only")&&order.includes("owner to r5_telegram_order_owner")&&order.includes("owner to r5_nft_order_owner"));
+ assert.ok(a.includes("native expiry write allowed")&&a.includes("parent write allowed"));
+ assert.ok(read("tests/r5-revocation-candidate/admin-root-native-lock.test.py").includes("effective ordered workspace ACL"));
+});

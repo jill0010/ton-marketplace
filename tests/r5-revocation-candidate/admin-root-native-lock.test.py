@@ -113,6 +113,24 @@ def legacy(aal="aal1",sensitive=True,amr=None):
     if amr is not None: claims["amr"]=amr
     return "set role authenticated;set request.jwt.claims='"+json.dumps(claims)+"';select public.v4_ops_legacy_root_access("+str(sensitive).lower()+")"
 require(sql(legacy(sensitive=False)),"t","wallet-only read")
+# Install the exact base declaration and source ACL for one allowlisted RPC,
+# then its actual override. Do not infer the order of the other 63.
+sig="public.v4_ops_fast_session_status()"
+source=(ROOT/F).read_text()
+assert sig in next(l for l in source.splitlines() if l.startswith("REVOKE ALL ON FUNCTION") and sig in l)
+assert sig in next(l for l in source.splitlines() if l.startswith("GRANT EXECUTE ON FUNCTION") and sig in l and l.endswith("TO authenticated;"))
+sql(exact(F,"public.v4_ops_fast_session_status")+"revoke all on function "+sig+" from public,anon,authenticated,service_role;grant execute on function "+sig+" to authenticated;")
+def status():
+    return json.loads(sql(legacy(sensitive=False).split(";select public.v4_ops_legacy_root_access(")[0]+";select "+sig))
+base_status=status()
+assert base_status["verified"] is True and "wallet_only" not in base_status
+sql(exact(W,"public.v4_ops_fast_session_status"))
+override=status()
+assert override["verified"] is True and override["wallet_only"] is True
+for role in ["anon","authenticated","service_role"]:
+    require(sql(f"select has_function_privilege('{role}','{sig}','EXECUTE')"),"t" if role=="authenticated" else "f","effective ordered workspace ACL")
+require(sql(f"select prosecdef and proconfig @> array['search_path=\\\"\\\"'] from pg_proc where oid='{sig}'::regprocedure"),"t","effective ordered workspace function config")
+print("PASS actual ordered workspace RPC v4_ops_fast_session_status: base and override, effective ACL, wallet-only scope (1/64)",flush=True)
 require(sql(legacy()),"f","wallet-only confirmation required")
 sql(f"insert into v4_ops_private.wallet_step_receipts values('{sid}','{actor}','{wallet}',1,clock_timestamp(),'wallet')")
 require(sql(legacy()),"t","exact wallet receipt")
@@ -128,6 +146,9 @@ fresh=[{"method":"totp","timestamp":int(time.time())}]
 require(sql(legacy("aal2",True,fresh)),"t","fast native fresh MFA")
 race("actual fast workspace revocation before sensitive action",f"delete from v4_ops_private.sessions where session_id='{sid}' returning true",legacy("aal2",True,fresh),"t","f")
 require(sql(legacy("aal2",True,fresh)),"f","revoked fast session denied")
+# Read RPC cannot report the removed workspace as verified.
+assert status()["verified"] is False
+sql("drop function "+sig+";")
 sql(f"delete from v4_ops_private.wallet_step_receipts where session_id='{sid}';delete from v4_ops_private.fast_sessions where session_id='{sid}';delete from v4_ops_private.sessions where session_id='{sid}';drop function v4_ops_private.member_for_session(),v4_ops_private.recent_native_totp(),v4_ops_private.proved_wallet();drop table v4_ops_private.wallet_step_receipts;")
 print("PASS actual wallet-only and fast-session branches, four additional observed lock waits and fresh MFA requirement",flush=True)
 
