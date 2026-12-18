@@ -167,3 +167,10 @@ test("R5 wallet and fast authorization retain exact native and receipt locks; V2
  assert.ok(read("supabase/operations/v4-offchain-admin-v2-resolution.sql").includes("V2 payout evidence already consumed"));
  assert.ok(read("tests/r5-revocation-candidate/candidate-definer-catalog.test.sql").includes("pg_catalog.aclexplode"));
 });
+
+test("R5 wallet ticket exact native revocation and restricted owner boundaries",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ for(const p of ["supabase/operations/v4-admin-center-wallet-login.sql","supabase/operations/v4-admin-center-wallet-only.sql"]){const s=read(p);assert.ok(s.includes("n.id=p_session AND n.user_id=p_actor FOR SHARE")&&s.includes("n.id=t.requester_session AND n.user_id=t.requester_actor FOR SHARE")&&s.includes("t.expires_at<=clock_timestamp()"));}
+ for(const p of ["tests/r5-revocation-candidate/oauth-claim-owner.review.sql","tests/r5-revocation-candidate/nft-admit-owner.review.sql"]){const s=read(p);assert.ok(s.includes("nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls")&&s.includes(" owner to "));}
+ assert.ok(read("tests/r5-revocation-candidate/admin-wallet-ticket-source.test.py").includes("wallet step native expiry before consume"));
+});

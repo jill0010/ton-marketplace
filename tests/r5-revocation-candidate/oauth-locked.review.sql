@@ -7,6 +7,8 @@ language plpgsql security definer set search_path='' as $fn$
 begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_actor::text||':'||p_session::text,0));
  if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session) then return;end if;
+ perform 1 from public.v4_telegram_login_challenges c where c.actor=p_actor and c.session_id=p_session and c.state=p_state and c.claimed_at is null for update;
+ if not found or not exists(select 1 from public.v4_telegram_login_challenges c where c.actor=p_actor and c.session_id=p_session and c.state=p_state and c.claimed_at is null and c.expires_at>clock_timestamp()) then return;end if;
  return query select c.verifier,c.nonce from public.v4_telegram_login_claim(p_actor,p_session,p_state)c;
  if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session) then raise exception 'Session expired' using errcode='42501';end if;
 end $fn$;

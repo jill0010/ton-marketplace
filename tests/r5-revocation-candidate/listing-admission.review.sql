@@ -49,8 +49,7 @@ begin
  or p_collection is null or p_collection !~ '^0:[0-9a-f]{64}$' or p_index is null or p_index<>trunc(p_index) or p_index not between 0 and 115792089237316195423570985008687907853269984665640564039457584007913129639935
  or p_terms is null or p_terms !~ '^[0-9a-f]{64}$' then return false;end if;
  -- Stable lock order: native session -> proof -> observation -> asset.
- perform 1 from auth.sessions where id=p_session and user_id=p_actor for share;
- if not found then return false;end if;
+ if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session) then return false;end if;
  select * into p from r5_listing_review.proofs where id=p_proof for update;
  if not found or p.consumed_at is not null or row(p.request_id,p.actor,p.session_id,p.network,p.wallet,p.kind,p.item,p.collection,p.item_index,p.terms_hash)
  is distinct from row(p_request,p_actor,p_session,p_network,p_wallet,p_kind,p_item,p_collection,p_index,p_terms) then return false;end if;
@@ -59,7 +58,7 @@ begin
  or row(o.network,o.owner_wallet,o.kind,o.item,o.collection,o.item_index) is distinct from row(p_network,p_wallet,p_kind,p_item,p_collection,p_index) then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('r5-listing-review:'||p_network::text||':'||p_item,0));
  t:=clock_timestamp();
- if not exists(select 1 from auth.sessions where id=p_session and user_id=p_actor and (not_after is null or not_after>t))
+ if not v4_channel_admin_private.r5_auth_session_live(p_actor,p_session)
  or p.verified_at>t or p.expires_at<=t or o.observed_at<p.verified_at or o.observed_at>t or o.observed_at<=t-interval '30 seconds' then return false;end if;
  -- No automatic release or retry: a conflicting reservation is denied.
  insert into r5_listing_review.admissions values(p_request,p_proof,p_observation,p_actor,p_session,p_network,p_wallet,p_kind,p_item,p_collection,p_index,p_terms,o.evidence_hash,t)

@@ -63,15 +63,17 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/lifecycle.review.sql -f tests/r5-revocation-candidate/lifecycle.test.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/server-admission.review.sql -f supabase/operations/v4-telegram-login.sql -f supabase/operations/v4-telegram-login-profile.sql -f tests/r5-revocation-candidate/oauth-shape.fixture.sql -f tests/r5-revocation-candidate/oauth.review.sql -f tests/r5-revocation-candidate/oauth.test.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/legacy-acl.test.sql
-          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/oauth-locked.review.sql -f tests/r5-revocation-candidate/oauth-locked.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/oauth-locked.review.sql -f tests/r5-revocation-candidate/oauth-claim-owner.review.sql -f tests/r5-revocation-candidate/oauth-locked.test.sql
           python3 tests/r5-revocation-candidate/full-assembly-concurrency.py
           python3 tests/r5-revocation-candidate/admin-oidc-concurrency.py
           python3 tests/r5-revocation-candidate/admin-parent-order.test.py
           python3 tests/r5-revocation-candidate/admin-note-source.test.py
           python3 tests/r5-revocation-candidate/admin-controls-v2-source.test.py
           python3 tests/r5-revocation-candidate/admin-root-native-lock.test.py
+          python3 tests/r5-revocation-candidate/admin-wallet-ticket-source.test.py
           python3 tests/r5-revocation-candidate/listing-admission-concurrency.py
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/asset-order-admission.review.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/nft-admit-owner.review.sql -f tests/r5-revocation-candidate/restricted-owner.test.sql
           python3 tests/r5-revocation-candidate/asset-order-concurrency.py
           deno test --frozen --cached-only --lock=supabase/functions/deno.lock --config supabase/functions/deno.json --allow-run=psql --allow-env=PGHOST,PGDATABASE,PGUSER,PGPORT,PGSERVICE,PGSERVICEFILE,PGHOSTADDR tests/r5-revocation-candidate/assembled-http.test.ts tests/r5-revocation-candidate/listing-assembled.test.ts tests/r5-revocation-candidate/telegram-order-assembled.test.ts
           psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/candidate-definer-catalog.test.sql

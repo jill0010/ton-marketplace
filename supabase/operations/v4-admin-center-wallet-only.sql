@@ -8,9 +8,14 @@ ALTER TABLE v4_ops_private.fast_sessions ADD COLUMN wallet_only boolean NOT NULL
 CREATE OR REPLACE FUNCTION public.v4_ops_wallet_login_challenge() RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
 DECLARE sid uuid;p text;only_wallet boolean;
 BEGIN
- sid:=v4_ops_private.wallet_login_requester();
  PERFORM pg_advisory_xact_lock(481027);
- IF NOT (SELECT enabled FROM v4_ops_private.wallet_login_policy WHERE singleton) THEN RAISE EXCEPTION 'WALLET_LOGIN_DISABLED';END IF;
+ sid:=v4_ops_private.wallet_login_requester();
+ PERFORM 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RAISE EXCEPTION 'WALLET_LOGIN_SESSION_INVALID' USING ERRCODE='42501';END IF;
+ PERFORM 1 FROM v4_ops_private.wallet_login_policy WHERE singleton AND enabled FOR SHARE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'WALLET_LOGIN_DISABLED';END IF;
+ PERFORM 1 FROM v4_ops_private.fast_session_policy WHERE singleton FOR SHARE;
+ PERFORM 1 FROM v4_ops_private.wallet_step_policy WHERE singleton FOR SHARE;
  IF EXISTS(SELECT 1 FROM v4_ops_private.wallet_login_challenges WHERE session_id=sid AND issued_at>clock_timestamp()-interval '5 seconds') THEN RAISE EXCEPTION 'WALLET_LOGIN_RATE_LIMIT';END IF;
  DELETE FROM v4_ops_private.wallet_login_challenges WHERE expires_at<=clock_timestamp();
  DELETE FROM v4_ops_private.wallet_login_tickets WHERE expires_at<=clock_timestamp();
@@ -30,16 +35,23 @@ BEGIN
  RETURN jsonb_build_object('actor',auth.uid(),'session',sid,'wallet_only',only_wallet);
 END $fn$;
 CREATE OR REPLACE FUNCTION public.v4_ops_wallet_login_consume(p_actor uuid,p_session uuid,p_payload text,p_wallet text,p_version text) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $fn$
-DECLARE m v4_ops_private.members;t uuid;only_wallet boolean;
+DECLARE m v4_ops_private.members;t uuid;only_wallet boolean;deadline timestamptz;
 BEGIN
  PERFORM pg_advisory_xact_lock(481027);
- IF NOT (SELECT enabled FROM v4_ops_private.wallet_login_policy WHERE singleton) OR NOT EXISTS(SELECT 1 FROM auth.sessions WHERE id=p_session AND user_id=p_actor) THEN RETURN NULL;END IF;
- DELETE FROM v4_ops_private.wallet_login_challenges WHERE session_id=p_session AND actor=p_actor AND payload=p_payload AND expires_at>clock_timestamp() RETURNING wallet_only INTO only_wallet;
+ PERFORM 1 FROM auth.sessions n WHERE n.id=p_session AND n.user_id=p_actor FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=p_session AND n.user_id=p_actor AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RETURN NULL;END IF;
+ PERFORM 1 FROM v4_ops_private.wallet_login_policy WHERE singleton AND enabled FOR SHARE;
+ IF NOT FOUND THEN RETURN NULL;END IF;
+ PERFORM 1 FROM v4_ops_private.fast_session_policy WHERE singleton FOR SHARE;
+ IF NOT FOUND THEN RETURN NULL;END IF;
+ PERFORM 1 FROM v4_ops_private.wallet_step_policy WHERE singleton FOR SHARE;
+ IF NOT FOUND THEN RETURN NULL;END IF;
+ DELETE FROM v4_ops_private.wallet_login_challenges WHERE session_id=p_session AND actor=p_actor AND payload=p_payload AND expires_at>clock_timestamp() RETURNING wallet_only,expires_at INTO only_wallet,deadline;
  IF NOT FOUND THEN RETURN NULL;END IF;
  IF only_wallet IS DISTINCT FROM coalesce((SELECT enabled AND wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false) THEN RETURN NULL;END IF;
  IF p_wallet IS NULL OR p_version IS NULL OR length(p_version) NOT BETWEEN 1 AND 16 THEN RETURN NULL;END IF;
- SELECT * INTO m FROM v4_ops_private.members WHERE wallet=p_wallet AND active AND actor IS NOT NULL AND (expires_at IS NULL OR expires_at>clock_timestamp());
- IF NOT FOUND THEN RETURN NULL;END IF;
+ SELECT * INTO m FROM v4_ops_private.members WHERE wallet=p_wallet AND active AND actor IS NOT NULL FOR SHARE;
+ IF NOT FOUND OR (m.expires_at IS NOT NULL AND m.expires_at<=clock_timestamp()) OR deadline<=clock_timestamp() OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=p_session AND n.user_id=p_actor AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RETURN NULL;END IF;
  IF EXISTS(SELECT 1 FROM v4_ops_private.wallet_login_attempts WHERE wallet=m.wallet AND last_attempt>clock_timestamp()-interval '30 seconds') THEN RETURN NULL;END IF;
  INSERT INTO v4_ops_private.wallet_login_attempts(wallet,last_attempt) VALUES(m.wallet,clock_timestamp()) ON CONFLICT(wallet) DO UPDATE SET last_attempt=excluded.last_attempt;
  DELETE FROM v4_ops_private.wallet_login_tickets WHERE wallet=m.wallet;
@@ -51,12 +63,20 @@ CREATE OR REPLACE FUNCTION public.v4_ops_wallet_login_bind(p_ticket uuid) RETURN
 DECLARE sid uuid;t v4_ops_private.wallet_login_tickets;
 BEGIN
  PERFORM pg_advisory_xact_lock(481027);
+ IF auth.jwt()->>'aal' IS DISTINCT FROM 'aal2' OR auth.jwt()->>'is_anonymous' IS DISTINCT FROM 'false' THEN RETURN false;END IF;
  sid:=v4_ops_private.formal_session();
- IF NOT (SELECT enabled FROM v4_ops_private.wallet_login_policy WHERE singleton) THEN RETURN false;END IF;
+ PERFORM 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RETURN false;END IF;
+ PERFORM 1 FROM v4_ops_private.wallet_login_policy WHERE singleton AND enabled FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
  DELETE FROM v4_ops_private.wallet_login_tickets WHERE id=p_ticket AND actor=auth.uid() AND NOT wallet_only AND expires_at>clock_timestamp()
  RETURNING * INTO t;
- IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions WHERE id=t.requester_session AND user_id=t.requester_actor)
- OR NOT EXISTS(SELECT 1 FROM v4_ops_private.members m WHERE m.wallet=t.wallet AND m.actor=t.actor AND m.active AND m.revision=t.member_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp())) THEN RETURN false;END IF;
+ IF NOT FOUND THEN RETURN false;END IF;
+ PERFORM 1 FROM auth.sessions n WHERE n.id=t.requester_session AND n.user_id=t.requester_actor FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=t.requester_session AND n.user_id=t.requester_actor AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RETURN false;END IF;
+ PERFORM 1 FROM v4_ops_private.members m WHERE m.wallet=t.wallet AND m.actor=t.actor AND m.active AND m.revision=t.member_revision FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM v4_ops_private.members m WHERE m.wallet=t.wallet AND m.actor=t.actor AND m.active AND m.revision=t.member_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()))
+ OR t.expires_at<=clock_timestamp() OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=t.requester_session AND n.user_id=t.requester_actor AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RETURN false;END IF;
  INSERT INTO v4_ops_private.wallet_proofs(session_id,actor,wallet,wallet_version) VALUES(sid,t.actor,t.wallet,t.wallet_version)
  ON CONFLICT(session_id) DO UPDATE SET actor=excluded.actor,wallet=excluded.wallet,wallet_version=excluded.wallet_version,verified_at=clock_timestamp();
  PERFORM v4_ops_private.log(t.wallet,'wallet_passwordless_login','session');
@@ -91,10 +111,22 @@ BEGIN
  OR coalesce(auth.jwt()->>'session_id','') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
  OR NOT coalesce((SELECT enabled AND wallet_only FROM v4_ops_private.wallet_login_policy WHERE singleton) AND (SELECT enabled FROM v4_ops_private.fast_session_policy WHERE singleton) AND (SELECT mode='wallet' FROM v4_ops_private.wallet_step_policy WHERE singleton),false) OR NOT (SELECT enabled FROM v4_ops_private.wallet_login_policy WHERE singleton) THEN RETURN false;END IF;
  sid:=(auth.jwt()->>'session_id')::uuid;
- IF NOT EXISTS(SELECT 1 FROM auth.sessions WHERE id=sid AND user_id=auth.uid()) OR EXISTS(SELECT 1 FROM v4_ops_private.sessions WHERE session_id=sid) OR EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions WHERE session_id=sid) OR EXISTS(SELECT 1 FROM v4_ops_private.wallet_proofs WHERE session_id=sid) THEN RETURN false;END IF;
+ PERFORM 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RETURN false;END IF;
+ PERFORM 1 FROM v4_ops_private.wallet_login_policy WHERE singleton AND enabled AND wallet_only FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ PERFORM 1 FROM v4_ops_private.fast_session_policy WHERE singleton AND enabled FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ PERFORM 1 FROM v4_ops_private.wallet_step_policy WHERE singleton AND mode='wallet' FOR SHARE;
+ IF NOT FOUND THEN RETURN false;END IF;
+ IF EXISTS(SELECT 1 FROM v4_ops_private.sessions WHERE session_id=sid) OR EXISTS(SELECT 1 FROM v4_ops_private.fast_sessions WHERE session_id=sid) OR EXISTS(SELECT 1 FROM v4_ops_private.wallet_proofs WHERE session_id=sid) THEN RETURN false;END IF;
  DELETE FROM v4_ops_private.wallet_login_tickets WHERE id=p_ticket AND actor=auth.uid() AND wallet_only AND expires_at>clock_timestamp() RETURNING * INTO t;
- IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions WHERE id=t.requester_session AND user_id=t.requester_actor)
- OR NOT EXISTS(SELECT 1 FROM v4_ops_private.members m WHERE m.wallet=t.wallet AND m.actor=t.actor AND m.active AND m.revision=t.member_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp())) THEN RETURN false;END IF;
+ IF NOT FOUND THEN RETURN false;END IF;
+ PERFORM 1 FROM auth.sessions n WHERE n.id=t.requester_session AND n.user_id=t.requester_actor FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=t.requester_session AND n.user_id=t.requester_actor AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RETURN false;END IF;
+ PERFORM 1 FROM v4_ops_private.members m WHERE m.wallet=t.wallet AND m.actor=t.actor AND m.active AND m.revision=t.member_revision FOR SHARE;
+ IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM v4_ops_private.members m WHERE m.wallet=t.wallet AND m.actor=t.actor AND m.active AND m.revision=t.member_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()))
+ OR t.expires_at<=clock_timestamp() OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=sid AND n.user_id=auth.uid() AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) OR NOT EXISTS(SELECT 1 FROM auth.sessions n WHERE n.id=t.requester_session AND n.user_id=t.requester_actor AND (n.not_after IS NULL OR n.not_after>clock_timestamp())) THEN RETURN false;END IF;
  n:=clock_timestamp();
  INSERT INTO v4_ops_private.wallet_proofs(session_id,actor,wallet,wallet_version,verified_at) VALUES(sid,t.actor,t.wallet,t.wallet_version,n);
  INSERT INTO v4_ops_private.sessions(session_id,actor,wallet,revision,expires_at) VALUES(sid,t.actor,t.wallet,t.member_revision,n+interval '30 minutes');
