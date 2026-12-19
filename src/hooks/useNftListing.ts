@@ -11,7 +11,9 @@ import {
   MARKETPLACE_V2_LISTING_MESSAGE_VALUE,
   MarketplaceV2AssetKind,
 } from "../lib/marketplaceV2.ts";
-import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
+import { anonymousSupabase } from "../lib/supabase.ts";
+import {useAuctionPageScope} from "./useAuctionPageScope";
+import {createFixedListingScope,fixedListingAssetMatches,runFixedListingRequest,verifyFixedListingSession,type FixedListingScope} from "../lib/fixed-listing-scope";
 import { useLanguage } from "../lib/useLanguage.ts"
 import { useVerifiedTonWallet } from "./useVerifiedTonWallet.ts";
 import {parseUnifiedSaleTerms,type UnifiedSaleTerms} from "../../supabase/functions/_shared/marketplace-v4-sale-terms.ts";
@@ -67,9 +69,41 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
   const stopRequestedRef = useRef(false);
   const [retryCustodyAvailable, setRetryCustodyAvailable] = useState(false);
   const publishRequestRef = useRef(0);
+  const normalize=(address:string)=>Address.parse(address).toRawString();
+  let scopedWallet:string|null=null;
+  try{if(isWalletVerified&&walletVerification?.address)scopedWallet=normalize(walletVerification.address)}catch{/* invalid wallet remains closed */}
+  const listingPage=useAuctionPageScope(scopedWallet,"fixed-price-listing");
+  const listingScopeReady=!!listingPage&&listingPage.live();
+  const operationRef=useRef<{id:number;scope:FixedListingScope}|null>(null);
+  const readNative=async()=>{const r=await anonymousSupabase.auth.getSession();if(r.error)throw Error("Listing session unavailable");return r.data.session};
+  function operation(requestId:number){
+    const op=operationRef.current;
+    if(!op||op.id!==requestId||requestId!==publishRequestRef.current||!op.scope.live())throw Error("Listing page authority changed");
+    return op.scope;
+  }
+  function beginOperation(requestId:number,asset:ListingNftAsset,price:string,terms?:UnifiedSaleTerms){
+    if(!listingPage||!listingPage.live())throw Error("Reopen the verified wallet page before listing");
+    operationRef.current={id:requestId,scope:createFixedListingScope(listingPage,asset,price,terms,normalize)};
+  }
+  function finishOperation(requestId:number){
+    if(operationRef.current?.id===requestId){operationRef.current.scope.finish();operationRef.current=null}
+  }
+  function liveOperation(requestId:number,scope:FixedListingScope){
+    return requestId===publishRequestRef.current&&operationRef.current?.scope===scope&&!stopRequestedRef.current&&scope.live();
+  }
+  async function invokeListing(requestId:number,endpoint:string,options:{body:Record<string,unknown>},receipt?:PendingListing){
+    const scope=operation(requestId);
+    return runFixedListingRequest(scope,endpoint,options.body,receipt,normalize,readNative,()=>liveOperation(requestId,scope),Date.now,(body,token)=>anonymousSupabase.functions.invoke(endpoint,{body,headers:{Authorization:"Bearer "+token}}));
+  }
+  async function verifyListingBeforeWallet(requestId:number){
+    const scope=operation(requestId);
+    await verifyFixedListingSession(scope,readNative,()=>liveOperation(requestId,scope),Date.now,async()=>undefined);
+    operation(requestId);
+  }
 
   useEffect(() => {
     publishRequestRef.current += 1;
+    operationRef.current?.scope.finish();operationRef.current=null;
     busyRef.current = false;
     stopRequestedRef.current = false;
     setRetryCustodyAvailable(false);
@@ -78,6 +112,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
 
     return () => {
       publishRequestRef.current += 1;
+      operationRef.current?.scope.finish();operationRef.current=null;
     };
   }, [walletAddress, isWalletVerified]);
 
@@ -157,12 +192,11 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
        !Address.parse(pending.marketplaceAddress).equals(PRODUCTION_V3_MARKETPLACE) ||
        !Address.parse(pending.escrowAddress).equals(PRODUCTION_V3_ESCROW))return "locked";
     currentListing(pending,requestId);
-    await ensureAnonymousSession();
-    const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{
+    const {data,error}=await invokeListing(requestId,"marketplace-v2-state",{body:{
       action:"recover-unregistered-listing",product_id:pending.productId,query_id:pending.queryId,
       wallet_address:pending.sellerWallet,item_address:pending.asset.address,
       collection_address:pending.asset.collection_address,item_index:pending.asset.item_index,kind:pending.asset.type
-    }});
+    }},pending);
     currentListing(pending,requestId);
     if(error||data?.success!==true||data.mayBroadcast!==false)throw Error(t("Unable to check the old listing. No new transaction was requested.","暂时无法查询旧上架请求，未发起新交易。"));
     if(data.no_reservation!==true)return "locked";
@@ -202,7 +236,11 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     setListingMessage(t("Preparing your listing…", "正在准备上架……"));
 
     try {
+      selectedAsset=structuredClone(selectedAsset);
+      saleTerms=saleTerms?structuredClone(saleTerms):undefined;
       const previous=getPendingListing(sellerWallet, selectedAsset.address);
+      beginOperation(requestId,selectedAsset,price.trim(),previous?.chainVersion==="v4-mainnet"?parseUnifiedSaleTerms(previous.saleTerms):saleTerms??{expiresAt:0,anchorMicros:"0"});
+      if(previous&&!fixedListingAssetMatches(operation(requestId),previous.sellerWallet,previous.asset,normalize))throw Error("Original listing asset changed");
       if(previous){
         if(previous.chainVersion==="v4-mainnet"){
           if(previous.price!==price.trim())throw Error(t("The original NFT transfer is unresolved. Keep its original price and check its status.","原 NFT 转移尚未确认，请保留原售价并查询状态。"));
@@ -224,13 +262,12 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
       if (selectedAsset.collection_authorized !== true) {
         throw new Error(t("This collection has not been approved for on-chain custody. Wallet discovery is not listing authorization.", "该集合尚未获得链上托管授权；钱包资产展示不代表允许上架。"));
       }
-      await ensureAnonymousSession();
       if(getV4MainnetBinding()){
         await startV4Listing(selectedAsset,price.trim(),description.trim(),sellerWallet,requestId,saleTerms??{expiresAt:0,anchorMicros:"0"});
         return;
       }
       if(saleTerms)throw Error("Unified V4 sale terms require a reviewed V4 binding");
-      const { data: state, error: stateError } = await anonymousSupabase.functions.invoke(
+      const { data: state, error: stateError } = await invokeListing(requestId,
         "marketplace-v2-state",
         { body: { action: "next-listing-ids", item_address: selectedAsset.address, wallet_address: sellerWallet, collection_address: selectedAsset.collection_address, item_index: selectedAsset.item_index, kind: selectedAsset.type } },
       );
@@ -296,6 +333,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
       persistPendingListing(pending);
       setListingMessage(t("Confirm the listing fee in your wallet. The NFT transfer will require a separate wallet confirmation.", "请在钱包确认上架费用。之后钱包会另行请求确认 NFT 托管。"));
       try {
+        await verifyListingBeforeWallet(requestId);
         currentListing(pending, requestId);
         setWalletConfirmation(true);
         await withWalletTimeout(tonConnectUI.sendTransaction({
@@ -330,6 +368,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
         setPublishError(error instanceof Error ? error.message : "NFT listing failed.");
       }
     } finally {
+      finishOperation(requestId);
       // Success and uncertain wallet acknowledgements must both release the
       // busy flag. The persisted registration still prevents a second payment.
       if (requestId === publishRequestRef.current) { busyRef.current = false; setPublishing(false); setWalletConfirmation(false); }
@@ -350,6 +389,8 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
   }
 
   function currentListing(pending: PendingListing, requestId: number, recordWalletResult = false) {
+    const scope=operation(requestId);
+    if(!fixedListingAssetMatches(scope,pending.sellerWallet,pending.asset,normalize))throw Error("Listing asset scope changed");
     const v4=pending.chainVersion==="v4-mainnet"?getV4MainnetBinding():null;
     const bound=pending.chainVersion==="v4-mainnet"
       ? !!v4&&Address.parse(pending.marketplaceAddress).equals(Address.parse(v4.marketplace))&&Address.parse(pending.escrowAddress).equals(Address.parse(v4.escrow))
@@ -373,7 +414,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     const binding=getV4MainnetBinding();
     if(!binding)throw Error("V4 production binding unavailable");
     const body={wallet_address:sellerWallet,item_address:asset.address,collection_address:asset.collection_address,item_index:asset.item_index,kind:asset.type,price,network_global_id:-239,sale_terms:terms};
-    const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{...body,action:"v4-listing-prepare"}});
+    const {data,error}=await invokeListing(requestId,"marketplace-v2-state",{body:{...body,action:"v4-listing-prepare"}});
     if(error){
       const context=(error as {context?:Response}).context;
       const detail=await context?.json().catch(()=>null);
@@ -388,6 +429,8 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     const payload=buildSingleApprovalV4TransferPayload({queryId:createMarketplaceV2PaymentQueryId(),escrowAddress:binding.escrow,sellerAddress:sellerWallet,collection:asset.collection_address,itemIndex:BigInt(asset.item_index),kind,priceTon:price,unifiedTerms:{expiresAt:terms.expiresAt,anchorMicros:BigInt(terms.anchorMicros)}});
     const pending:PendingListing={chainVersion:"v4-mainnet",saleTerms:terms,asset,price,description,productId:"0",queryId:"0",escrowId:"0",marketplaceAddress:binding.marketplace,escrowAddress:binding.escrow,sellerWallet,step:"transfer",transferAttemptedAt:Date.now(),publishValidUntil:validUntil};
     if(requestId!==publishRequestRef.current||stopRequestedRef.current||tonConnectUI.wallet?.account.address!==sellerWallet||tonConnectUI.wallet?.account.chain!=="-239"||getPendingListing(sellerWallet,asset.address))throw Error("Listing identity changed; no transaction requested");
+    await verifyListingBeforeWallet(requestId);
+    if(getPendingListing(sellerWallet,asset.address)||tonConnectUI.wallet?.account.address!==sellerWallet||tonConnectUI.wallet?.account.chain!=="-239")throw Error("Listing changed before wallet request");
     persistPendingListing(pending);
     currentListing(pending,requestId);
     setWalletConfirmation(true);
@@ -404,8 +447,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     const body={wallet_address:pending.sellerWallet,item_address:pending.asset.address,collection_address:pending.asset.collection_address,item_index:pending.asset.item_index,kind:pending.asset.type,price:pending.price,network_global_id:-239,sale_terms:parseUnifiedSaleTerms(pending.saleTerms)};
     for(let attempt=0;attempt<30;attempt++){
       currentListing(pending,requestId);
-      await ensureAnonymousSession();
-      const {data,error}=await anonymousSupabase.functions.invoke("marketplace-v2-state",{body:{...body,action:"v4-listing-status"}});
+      const {data,error}=await invokeListing(requestId,"marketplace-v2-state",{body:{...body,action:"v4-listing-status"}});
       currentListing(pending,requestId);
       if(!error&&data?.success===true&&data.chain_version==="v4-mainnet"&&data.network_global_id===-239&&data.receipt_status==="active"&&data.unified_protocol===1&&data.sale_terms?.expiresAt===body.sale_terms.expiresAt&&data.sale_terms?.anchorMicros===body.sale_terms.anchorMicros&&
         Address.parse(data.marketplace_address).equals(Address.parse(pending.marketplaceAddress))&&Address.parse(data.escrow_address).equals(Address.parse(pending.escrowAddress))&&
@@ -414,7 +456,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
         setWalletConfirmation(false);
         pending={...pending,productId:data.product_id,queryId:data.query_id,escrowId:data.escrow_id,step:"sync"};
         persistPendingListing(pending);
-        const result=await anonymousSupabase.functions.invoke("publish-nft-product",{body:{...body,action:"v4-sync-listing",chain_version:"v4-mainnet",product_id:pending.productId,query_id:pending.queryId,escrow_id:pending.escrowId,name:pending.asset.name,description:pending.description}});
+        const result=await invokeListing(requestId,"publish-nft-product",{body:{...body,action:"v4-sync-listing",chain_version:"v4-mainnet",product_id:pending.productId,query_id:pending.queryId,escrow_id:pending.escrowId,name:pending.asset.name,description:pending.description}},pending);
         currentListing(pending,requestId);
         const id=result.data?.product?.id;
         if(result.error||result.data?.success!==true||typeof id!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw Error(t("NFT custody confirmed; product synchronization is pending. Check status without another transfer.","NFT 托管已确认，商品同步待完成。请查询状态，不要再次转移。"));
@@ -440,7 +482,6 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     setRegistrationStatus(pending.step==="sync"?t("Checking the existing listing and product synchronization. No new transaction is requested.","正在核验原上架及商品同步状态，不会发起新交易。"):t("Checking listing confirmation…","正在核验上架确认……"));
     for (let attempt = 0; attempt < 20; attempt++) {
       currentListing(pending, requestId);
-      await ensureAnonymousSession();
       currentListing(pending, requestId);
       const body = {
         query_id: pending.queryId, product_id: pending.productId,
@@ -448,9 +489,9 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
         collection_address: pending.asset.collection_address,
         item_index: pending.asset.item_index, kind: pending.asset.type, price: pending.price,
       };
-      const { data, error } = await anonymousSupabase.functions.invoke("marketplace-v2-state", {
+      const { data, error } = await invokeListing(requestId,"marketplace-v2-state", {
         body: { ...body, action: "escrow-registration" },
-      });
+      },pending);
       currentListing(pending, requestId);
       if (error || data?.success !== true) {
         if (pending.transferAttemptedAt || pending.step === "sync") {
@@ -475,9 +516,9 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
           persistPendingListing(pending);
           setRegistrationStatus(t("Publishing your NFT…", "正在发布商品……"));
           currentListing(pending, requestId);
-          const result = await anonymousSupabase.functions.invoke("publish-nft-product", {
+          const result = await invokeListing(requestId,"publish-nft-product", {
             body: { ...body, escrow_id: pending.escrowId, name: pending.asset.name, description: pending.description },
-          });
+          },pending);
           currentListing(pending, requestId);
           if (result.error || result.data?.success !== true) {
             let detail = result.data;
@@ -520,9 +561,9 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
           Number.isFinite(pending.transferAttemptedAt) && Date.now() - pending.transferAttemptedAt >= 600000;
         const mayOfferRetry = priorAttemptExpired && !pending.transferAcknowledgedAt;
         if (!observeOnly && custodyReply.state === "none" && (!pending.transferAttemptedAt || mayOfferRetry)) {
-          const live = await anonymousSupabase.functions.invoke("nft-wallet-assets", { body: { wallet_address: pending.sellerWallet } });
+          const live = await invokeListing(requestId,"nft-wallet-assets", { body: { wallet_address: pending.sellerWallet } });
           currentListing(pending, requestId);
-          if (live.error || live.data?.success !== true || !Array.isArray(live.data.items) || !live.data.items.some((a: ListingNftAsset) => Address.parse(a.address).equals(Address.parse(pending.asset.address)) && a.collection_authorized === true)) {
+          if (live.error || live.data?.success !== true || !Array.isArray(live.data.items) || !live.data.items.some((a: ListingNftAsset) => fixedListingAssetMatches(operation(requestId),pending.sellerWallet,a,normalize) && a.collection_authorized === true)) {
             throw new Error(t("The original NFT is not in the verified seller wallet.", "原 NFT 不在已验证卖家钱包资产列表中。"));
           }
           if (pending.transferAttemptedAt && !retryCustody) {
@@ -541,6 +582,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
           ));
           const payload = buildNftEscrowTransferPayload(BigInt(pending.queryId), pending.escrowAddress, pending.sellerWallet);
           const destination = Address.parse(pending.asset.address).toString({ bounceable: true, testOnly: false });
+          await verifyListingBeforeWallet(requestId);
           currentListing(pending, requestId);
           pending = { ...pending, transferAttemptedAt: Date.now(), transferAcknowledgedAt: undefined };
           persistPendingListing(pending);
@@ -576,6 +618,9 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     resetListingFeedback();
     setPendingListing(pending);
     try {
+      pending=structuredClone(pending);
+      beginOperation(requestId,pending.asset,pending.price,pending.chainVersion==="v4-mainnet"?parseUnifiedSaleTerms(pending.saleTerms):undefined);
+      currentListing(pending,requestId);
       if(pending.chainVersion==="v4-mainnet")await advanceV4Listing(pending,requestId);
       else await advanceListing(pending, requestId, retryCustody, observeOnly);
     } catch (error) {
@@ -583,6 +628,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
         setPublishError(error instanceof Error ? error.message : t("Unable to continue listing.", "无法继续上架。"));
       }
     } finally {
+      finishOperation(requestId);
       if (requestId === publishRequestRef.current) { busyRef.current = false; setPublishing(false); setWalletConfirmation(false); }
     }
   }
@@ -593,5 +639,5 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
 
   function stopListing() { stopRequestedRef.current = true; }
 
-  return { publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing };
+  return { listingScopeReady, publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing };
 }

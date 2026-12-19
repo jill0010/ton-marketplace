@@ -225,3 +225,56 @@ Deno.test("R6 E cancellation requires exact listing request observed on the coll
  await denied(()=>run(cancel(pageAuction)));
  check(Number(calls)===1,"cancelled request replayed");
 });
+
+import {createFixedListingScope,runFixedListingRequest,verifyFixedListingSession} from "../src/lib/fixed-listing-scope.ts";
+const fixedAsset={address:r6Collectible.nft_address,collection_address:r6Collectible.collection_address,item_index:r6Collectible.item_index,type:r6Collectible.asset_type};
+const fixedTerms={expiresAt:0,anchorMicros:"0"},fixedReceipt={productId:"9007199254740993",queryId:"18446744073709551615",escrowId:"7"},norm=(x:string)=>x;
+const fixed=()=>createFixedListingScope(createAuctionPageScope(pageWallet,"fixed-price-listing",session(),at)!,fixedAsset,"10",fixedTerms,norm);
+const fixedBody={wallet_address:pageWallet,item_address:fixedAsset.address,collection_address:fixedAsset.collection_address,item_index:fixedAsset.item_index,kind:fixedAsset.type};
+const v3Body={...fixedBody,price:"10",product_id:fixedReceipt.productId,query_id:fixedReceipt.queryId};
+const v4Body={...fixedBody,price:"10",network_global_id:-239,sale_terms:fixedTerms};
+Deno.test("R6 E fixed listing exact existing endpoint prepare status recover sync and wallet read",async()=>{
+ const scope=fixed(),fresh=session(sid,at/1000+180);let sent=0;
+ const call=(endpoint:string,body:Record<string,unknown>)=>runFixedListingRequest(scope,endpoint,body,fixedReceipt,norm,async()=>fresh,()=>true,()=>at,async(b,token)=>{check(token===fresh.access_token&&b.wallet_address===pageWallet,"wrong listing bearer");sent++;return {success:false,mayBroadcast:false}});
+ await call("marketplace-v2-state",{...fixedBody,action:"next-listing-ids"});
+ await call("marketplace-v2-state",{...fixedBody,action:"recover-unregistered-listing",product_id:fixedReceipt.productId,query_id:fixedReceipt.queryId});
+ await call("marketplace-v2-state",{...v3Body,action:"escrow-registration"});
+ await call("publish-nft-product",{...v3Body,escrow_id:fixedReceipt.escrowId});
+ await call("marketplace-v2-state",{...v4Body,action:"v4-listing-prepare"});
+ await call("marketplace-v2-state",{...v4Body,action:"v4-listing-status"});
+ await call("publish-nft-product",{...v4Body,action:"v4-sync-listing",chain_version:"v4-mainnet",product_id:fixedReceipt.productId,query_id:fixedReceipt.queryId,escrow_id:fixedReceipt.escrowId});
+ await call("nft-wallet-assets",{wallet_address:pageWallet});
+ check(sent===8,"fixed listing endpoint count");scope.finish();
+});
+Deno.test("R6 E fixed listing rejects wallet collection item kind price terms network and receipt substitution",async()=>{
+ const scope=fixed();let sent=0;
+ const call=(endpoint:string,body:Record<string,unknown>)=>runFixedListingRequest(scope,endpoint,body,fixedReceipt,norm,async()=>session(),()=>true,()=>at,async()=>{sent++;return {}});
+ for(const patch of [{wallet_address:"0:"+"e".repeat(64)},{collection_address:"0:"+"f".repeat(64)},{item_index:"9007199254740992"},{kind:"phone_number"},{kind:"native_gift"},{kind:"bot"},{price:"11"},{network_global_id:-3},{sale_terms:{...fixedTerms,anchorMicros:"1"}}])await denied(()=>call("marketplace-v2-state",{...v4Body,action:"v4-listing-status",...patch}));
+ for(const patch of [{product_id:"1"},{query_id:"1"},{escrow_id:"8"},{query_id:18446744073709551615}])await denied(()=>call("publish-nft-product",{...v3Body,escrow_id:fixedReceipt.escrowId,...patch}));
+ await denied(()=>call("marketplace-v2-state",{...fixedBody,action:"purchase-prepare"}));
+ await denied(()=>call("nft-wallet-assets",{wallet_address:pageWallet,action:"send"}));
+ check(sent===0,"invalid listing request dispatched");scope.finish();
+});
+Deno.test("R6 E fixed listing page denies replacement and missing session before any call or wallet check",async()=>{
+ const scope=fixed();let sent=0;
+ for(const value of [null,session(other),session(sid,at/1000+60,false),session(sid,at/1000-1)]){
+  await denied(()=>runFixedListingRequest(scope,"marketplace-v2-state",{...fixedBody,action:"next-listing-ids"},undefined,norm,async()=>value,()=>true,()=>at,async()=>{sent++;return {}}));
+  await denied(()=>verifyFixedListingSession(scope,async()=>value,()=>true,()=>at,async()=>{sent++;return true}));
+ }
+ check(sent===0,"replacement listing session admitted");scope.finish();
+});
+Deno.test("R6 E fixed listing immutable request and late session replacement reject response",async()=>{
+ const scope=fixed(),b={...v4Body,sale_terms:{...fixedTerms},action:"v4-listing-status"};let current=session(),calls=0;
+ await denied(()=>runFixedListingRequest(scope,"marketplace-v2-state",b,undefined,norm,async()=>{b.sale_terms.anchorMicros="999";return current},()=>true,()=>at,async(request)=>{check((request.sale_terms as {anchorMicros:string}).anchorMicros==="0","listing request mutation");calls++;current=session(other);return {success:true}}));
+ check(calls===1,"expected one synthetic scoped request");scope.finish();
+});
+Deno.test("R6 E fixed listing independent three collectible kinds and operation mutual exclusion",async()=>{
+ for(const kind of ["username","phone_number","gift"]){
+  const page=createAuctionPageScope(pageWallet,"fixed-price-listing",session(),at)!;
+  const scope=createFixedListingScope(page,{...fixedAsset,type:kind},"10",fixedTerms,norm);
+  let deniedBusy=false;try{createFixedListingScope(page,fixedAsset,"10",fixedTerms,norm)}catch{deniedBusy=true}
+  check(deniedBusy,"parallel listing operation admitted");
+  await runFixedListingRequest(scope,"marketplace-v2-state",{...fixedBody,kind,action:"next-listing-ids"},undefined,norm,async()=>session(),()=>true,()=>at,async()=>({success:false}));
+  page.seal();await denied(()=>verifyFixedListingSession(scope,async()=>session(),()=>true,()=>at,async()=>true));scope.finish();
+ }
+});

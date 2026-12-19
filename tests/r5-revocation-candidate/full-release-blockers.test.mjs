@@ -485,3 +485,14 @@ test("R6.2-E actual auction page browser integration uses synthetic ports and ob
  assert.ok(r.includes("iframe|tabs|sdk|auction")&&w.includes("run-browser-offline.sh auction")&&w.includes("run-browser-offline.sh sdk"));
  const boot=read("tests/r5-revocation-candidate/auction-browser-bootstrap.mjs");assert.ok(h.includes('define:{"process.env.NODE_ENV":JSON.stringify("production")}')&&h.includes("Unexpected external browser imports")&&h.includes("45000")&&h.includes("/auction-bootstrap.mjs")&&boot.includes('await import("/sdk-bundle.mjs")')&&boot.includes("unhandledrejection")&&boot.includes("securitypolicyviolation")&&boot.includes("Auction fixture finished without a result")&&f.includes("reportAuctionFixture"));
 });
+
+test("R6.2-E fixed listing caller preserves native page and exact asset/receipt through all listing endpoints",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const h=read("src/hooks/useNftListing.ts"),p=read("src/pages/AssetsPage.tsx"),s=read("src/lib/fixed-listing-scope.ts"),t=read("scripts/anonymous-operation-scope.test.ts"),e=read("supabase/functions/marketplace-v2-state/index.ts");
+ assert.ok(!h.includes("ensureAnonymousSession")&&(h.match(/anonymousSupabase.functions.invoke/g)||[]).length===1&&h.includes('headers:{Authorization:"Bearer "+token}'));
+ assert.ok(["next-listing-ids","recover-unregistered-listing","escrow-registration","v4-listing-prepare","v4-listing-status","v4-sync-listing","nft-wallet-assets"].every(x=>h.includes(x)&&s.includes(x)));
+ assert.ok(h.includes('useAuctionPageScope(scopedWallet,"fixed-price-listing")')&&h.includes("fixedListingAssetMatches")&&h.includes("finishOperation(requestId)")&&(h.match(/await verifyListingBeforeWallet\(requestId\)/g)||[]).length===3);
+ assert.ok(s.includes("auctionPageMatches(scope.page,before,now())")&&s.includes("structuredClone(body)")&&s.includes("Fixed listing receipt changed")&&s.includes("Fixed listing terms or network changed")&&s.includes("Fixed listing price changed"));
+ assert.ok(p.includes("!listingScopeReady")&&p.includes("continueListing(pending, false, true)")&&e.includes("V4 listing identity and atomic admission not released")&&e.includes("maySign:false,mayBroadcast:false"));
+ assert.ok(t.includes("fixed listing immutable request and late session replacement")&&t.includes("fixed listing exact existing endpoint prepare status recover sync and wallet read"));
+});
