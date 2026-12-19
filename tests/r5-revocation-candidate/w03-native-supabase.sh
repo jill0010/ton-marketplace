@@ -2,6 +2,8 @@
 # Operate only on a fresh GitHub-hosted candidate runner. No cloud CLI commands.
 set -Eeuo pipefail
 umask 077
+mode="${1:-legacy}"
+[[ "$#" -le 1 && ( "$mode" == legacy || "$mode" == managed ) ]]
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ "${GITHUB_REPOSITORY:-}" == jill0010/ton-marketplace ]]
 [[ "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ ]]
@@ -13,7 +15,7 @@ fi
 root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 [[ -d "$RUNNER_TEMP" && "$RUNNER_TEMP" == /* ]]
 lab="$(mktemp -d "$RUNNER_TEMP/w03-native.XXXXXXXX")"
-network="w03b3int-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+network="w03b3int-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${mode}"
 mkdir -p "$lab/home" "$lab/project/supabase" "$lab/bin"
 cli="$lab/bin/supabase"
 local_cli() {
@@ -167,6 +169,13 @@ done
 # granting it new privileges or weakening either accepted migration.
 writer="$root/supabase/migrations/20261220020000_w03_v3_atomic_unsigned_purchase_intent.sql"
 reader="$root/supabase/migrations/20261220030000_w03_v3_atomic_order_status_snapshot.sql"
+db_container="$(docker ps --filter "network=$network" --filter "name=^/supabase_db_$network$" --format '{{.ID}}')"
+[[ "$db_container" =~ ^[0-9a-f]{12,64}$ ]]
+admin_sql() {
+  docker exec -i "$db_container" psql -X -w -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres "$@"
+}
+[[ "$(admin_sql -At -c "select current_user||':'||rolsuper::text from pg_roles where rolname=current_user")" == supabase_admin:true ]]
+if [[ "$mode" == legacy ]]; then
 if sql -q -f "$writer" >"$lab/default-installer.log" 2>&1; then
   echo "::error::Default installer compatibility changed; independently review physical privileges"
   exit 1
@@ -177,21 +186,71 @@ echo "PASS observed restricted native postgres installer blocked atomically; clo
 # Only the temporary local image's built-in infrastructure administrator
 # installs the unchanged migrations. Never grant privileges to postgres, alter
 # native Auth tables/roles, or use this identity in the application API.
-db_container="$(docker ps --filter "network=$network" --filter "name=^/supabase_db_$network$" --format '{{.ID}}')"
-[[ "$db_container" =~ ^[0-9a-f]{12,64}$ ]]
-admin_sql() {
-  docker exec -i "$db_container" psql -X -w -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres "$@"
-}
-[[ "$(admin_sql -At -c "select current_user||':'||rolsuper::text from pg_roles where rolname=current_user")" == supabase_admin:true ]]
 admin_sql -f - <"$writer"
 admin_sql -f - <"$reader"
 # The same local password must authenticate the disposable admin over the
 # already verified loopback port (used only for fixture ACL mutation).
 [[ "$(env -i PATH=/usr/bin:/bin PGHOST=127.0.0.1 PGPORT=54322 PGUSER=supabase_admin PGDATABASE=postgres PGPASSWORD="$PGPASSWORD" /usr/bin/psql -X -w -qAt -v ON_ERROR_STOP=1 -c "select current_user||':'||rolsuper::text from pg_roles where rolname=current_user")" == supabase_admin:true ]]
+else
+# Native image privilege differences must be explicit. Only the disposable
+# fixture administrator may supply missing column lock permissions, without
+# grant options. Never alter the native table definitions, RLS or ownership.
+# The restricted installer itself runs all candidate SQL and owns only the
+# two narrowly scoped native admission helpers.
+if [[ "$(sql -At -c "select has_column_privilege(current_user,'auth.users','id','UPDATE') and has_column_privilege(current_user,'auth.sessions','id','UPDATE')")" != t ]]; then
+  admin_sql -c "grant update(id) on auth.users to postgres; grant update(id) on auth.sessions to postgres;"
+  echo "Local synthetic fixture initialized column lock permission (no grant option)"
+fi
+# Baseline native ACL / owner / policy inventory; compare hashes privately.
+native_fingerprint() {
+  sql -At -c "select md5(jsonb_build_object(
+    'schema',(select to_jsonb(n) from pg_namespace n where nspname='auth'),
+    'tables',(select jsonb_agg(jsonb_build_array(oid,relowner,relacl,relrowsecurity,relforcerowsecurity) order by oid) from pg_class where oid in ('auth.users'::regclass,'auth.sessions'::regclass)),
+    'columns',(select jsonb_agg(jsonb_build_array(attrelid,attnum,attacl) order by attrelid,attnum) from pg_attribute where attrelid in ('auth.users'::regclass,'auth.sessions'::regclass) and attnum>0),
+    'policies',(select coalesce(jsonb_agg(to_jsonb(p) order by oid),'[]'::jsonb) from pg_policy p where polrelid in ('auth.users'::regclass,'auth.sessions'::regclass)))::text)"
+}
+assert_absent() {
+  [[ "$(sql -At -c "select not exists(select 1 from pg_roles where rolname in ('w03_v3_buyer_writer','w03_v3_status_reader'))
+    and to_regnamespace('w03_managed_auth_private') is null and to_regnamespace('w03_v3_buyer_private') is null
+    and to_regprocedure('public.w03_v3_catalog_snapshot(uuid)') is null
+    and to_regclass('public.w03_v3_intents_wallet_recent_idx') is null
+    and to_regclass('public.w03_v3_status_bound_requester_idx') is null
+    and not exists(select 1 from pg_policy where polname like 'w03_buyer_%' or polname like 'w03_status_%')")" == t ]]
+}
+native_before="$(native_fingerprint)"
+assert_absent
+python3 "$root/tests/r5-revocation-candidate/w03-managed-render.py" > "$lab/managed.sql"
+# Prove a failure at the end rolls back *both* roles, all own objects and ACLs.
+python3 - "$lab/managed.sql" "$lab/managed-rollback.sql" <<'PYROLLBACK'
+from pathlib import Path
+import sys
+source=Path(sys.argv[1]).read_text()
+assert source.endswith("COMMIT;\n")
+Path(sys.argv[2]).write_text(source[:-len("COMMIT;\n")]+"DO $$ BEGIN RAISE EXCEPTION 'W03_MANAGED_INTENTIONAL_ROLLBACK'; END $$;\nCOMMIT;\n")
+PYROLLBACK
+if sql -q -f "$lab/managed-rollback.sql" >"$lab/managed-rollback.log" 2>&1; then
+  echo "::error::Intentional rollback probe unexpectedly committed"; exit 1
+fi
+if ! grep -Fq 'W03_MANAGED_INTENTIONAL_ROLLBACK' "$lab/managed-rollback.log"; then
+  # Only render/test-local SQL is executed here; disclose error diagnostics,
+  # not local CLI status/credentials, Auth rows or private cloud results.
+  grep -E 'ERROR:|WARNING:|CONTEXT:' "$lab/managed-rollback.log" | tail -n 20
+  exit 1
+fi
+assert_absent
+[[ "$(native_fingerprint)" == "$native_before" ]]
+echo "PASS managed transaction rollback preserved native Auth ACL and removed all candidate objects"
+sql -q -f "$lab/managed.sql" >"$lab/managed-install.log" 2>&1 || { grep -E 'ERROR:|WARNING:|CONTEXT:' "$lab/managed-install.log" | tail -n 20; exit 1; }
+if grep -q 'WARNING:' "$lab/managed-install.log"; then
+  grep 'WARNING:' "$lab/managed-install.log"; exit 1
+fi
+[[ "$(native_fingerprint)" == "$native_before" ]]
+echo "PASS restricted installer, no grant-option escalation, exact helper and business owner ACL; native Auth unchanged"
+fi
 sql -c "NOTIFY pgrst, 'reload schema';"
 # Process has only local credentials and loopback network permission.
 env -i HOME="$HOME" PATH="$PATH" DENO_DIR="${DENO_DIR:-$HOME/.cache/deno}" \
-  W03_LOCAL_API="$W03_LOCAL_API" W03_LOCAL_ANON="$W03_LOCAL_ANON" W03_LOCAL_SERVICE="$W03_LOCAL_SERVICE" PGPASSWORD="$PGPASSWORD" \
+  W03_LOCAL_MODE="$mode" W03_LOCAL_API="$W03_LOCAL_API" W03_LOCAL_ANON="$W03_LOCAL_ANON" W03_LOCAL_SERVICE="$W03_LOCAL_SERVICE" PGPASSWORD="$PGPASSWORD" \
   deno test --cached-only --frozen --config="$root/supabase/functions/deno.json" --lock="$root/supabase/functions/deno.lock" \
     --no-prompt --allow-env \
     --allow-net=127.0.0.1:54321,127.0.0.1:54331 --allow-run=/usr/bin/psql \

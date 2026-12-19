@@ -186,6 +186,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Verify native Auth, RPC and HTTP read with disposable local stack
         run: bash tests/r5-revocation-candidate/w03-native-supabase.sh
+      - name: Verify restricted managed alternative in a second disposable native stack
+        run: bash tests/r5-revocation-candidate/w03-native-supabase.sh managed
 
   gate:
     name: V4 candidate required checks

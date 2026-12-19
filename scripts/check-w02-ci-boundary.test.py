@@ -54,6 +54,9 @@ class GateTests(unittest.TestCase):
     def test_w03_integration_command_removed(self):
         self.mutated("v4-consolidated-ci.yml", "run: bash tests/r5-revocation-candidate/w03-native-supabase.sh", "run: echo skipped", "integration command")
 
+    def test_w03_managed_integration_command_removed(self):
+        self.mutated("v4-consolidated-ci.yml", "run: bash tests/r5-revocation-candidate/w03-native-supabase.sh managed", "run: echo skipped", "managed integration command")
+
     def test_missing_gate_dependency(self):
         self.mutated("v4-consolidated-ci.yml", "identity, reserve, auction-db, contracts, r6-full, r6-identity, w03-integration]", "identity, auction-db, contracts, r6-full, r6-identity, w03-integration]", "Aggregate check")
 

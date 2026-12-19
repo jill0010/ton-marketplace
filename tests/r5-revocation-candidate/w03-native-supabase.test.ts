@@ -142,6 +142,117 @@ Deno.test("W03 native Auth + PostgREST + actual V3 order status HTTP integration
   const baseRead={...admission(a),market,product};
   const deadline=Math.floor(Date.now()/1000)+240;
   const write={...baseRead,catalog,price:"1000000000",query_id:"700001",deadline,expected_catalog_text:snapshot};
+  if (Deno.env.get("W03_LOCAL_MODE")==="managed") {
+    // Native helper ACLs are not a browser/service RPC entry point. The
+    // installer asserts exact ownership/ACL before commit; exercise denial
+    // and physical lock behavior on the independent managed native stack.
+    for (const role of ["anon","authenticated","service_role","authenticator","w03_v3_buyer_writer","w03_v3_status_reader"]) {
+      for (const [helper,allowed] of [["writer_admit","w03_v3_buyer_writer"],["reader_admit","w03_v3_status_reader"]]) {
+        equal(await sql("select has_function_privilege("+quoted(role)+","+
+          quoted("w03_managed_auth_private."+helper+"(uuid,uuid,text,timestamptz)")+",'EXECUTE')"),
+          role===allowed?"t":"f","exact helper execute ACL");
+      }
+    }
+    // Return only after a visible marker from an open SQL transaction.
+    async function hold(query:string, app:string, action:()=>Promise<void>, useAdmin=false) {
+      const holder=pgCommand(undefined,app,useAdmin).spawn();
+      const input=holder.stdin.getWriter();
+      const output=holder.stdout.pipeThrough(new TextDecoderStream()).getReader();
+      const err=new Response(holder.stderr).text();
+      try {
+        await input.write(new TextEncoder().encode("begin; "+query+"; select 'W03_HELD';\n"));
+        let seen="";
+        while (!seen.includes("W03_HELD")) {
+          const r=await output.read();
+          check(!r.done,"managed holder started");
+          seen+=r.value;
+        }
+        await action();
+        await input.write(new TextEncoder().encode("commit;\n"));
+        await input.close();
+        check((await holder.status).success,"managed holder committed");
+      } finally {
+        try { holder.kill("SIGTERM"); } catch { /* exited */ }
+        try { await input.abort(); } catch { /* closed */ }
+        try { await output.cancel(); } catch { /* closed */ }
+        await holder.status; await err;
+      }
+    }
+    async function waiter(app:string) {
+      for(let i=0;i<100;i++) {
+        if (await sql("select count(*) from pg_stat_activity a where exists(select 1 from pg_stat_activity h where h.application_name="+
+            quoted(app)+" and h.pid=any(pg_blocking_pids(a.pid)))")!=="0") return;
+        await delay(100);
+      }
+      throw Error("Managed native lock was not observed");
+    }
+    for (const name of [writer,reader]) {
+      const args=name===writer?write:baseRead;
+      const label=name===writer?"w03_managed_writer_wait":"w03_managed_reader_wait";
+      const bad=okRpc(await service.rpc(name,{...args,level:"aal2"}),"wrong native AAL");
+      equal(bad.outcome,"denied","exact native AAL");
+      const state:{result?:Promise<{data:unknown;error:unknown}>}={};
+      try {
+        await hold("select 1 from auth.users where id="+quoted(a.id)+" for update",label,async()=>{
+          // Expiry is accepted at entry, but must become invalid while
+          // waiting for the *actual native row* lock in either RPC.
+          const exp=Date.now()+3000;
+          state.result=Promise.resolve(service.rpc(name,{...args,token_exp:new Date(exp).toISOString()}));
+          await waiter(label);
+          await delay(Math.max(0,exp-Date.now()+150));
+        });
+        check(state.result,"managed RPC started");
+        equal((okRpc(await state.result,"expired managed native lock") as {outcome:string}).outcome,"denied",
+          "expiry elapsed while native lock was held");
+      } finally { if(state.result) await state.result.catch(()=>{}); }
+    }
+    equal(await sql("select count(*) from "+intentTable),"0","expired writers never create intents");
+    pass("managed native helper exact ACL/AAL and token expiry during actual writer/reader lock waits");
+
+    // Call first: trusted service invokes the *same business RPC* in an open
+    // transaction, not the helper directly. Genuine GoTrue logout waits for
+    // its session row; only after commit can logout remove the session.
+    for (const name of [writer,reader]) {
+      const c=await actor();
+      const v=admission(c);
+      const args=[quoted(v.a),quoted(v.s),quoted(v.level),quoted(v.token_exp),
+        quoted(v.w),quoted(v.wallet),quoted(v.revision),quoted(v.expiry)];
+      const call=name===writer ?
+        "public."+writer+"("+[...args,quoted(catalog),quoted(market),product,"1000000000","700009",String(deadline),quoted("{}")].join(",")+")" :
+        "public."+reader+"("+[...args,quoted(market),product].join(",")+")";
+      const label=name===writer?"w03_managed_writer_logout":"w03_managed_reader_logout";
+      const state:{pending?:ReturnType<typeof c.client.auth.signOut>}={};
+      try {
+        await hold("set local role service_role; select "+call,label,async()=>{
+          state.pending=c.client.auth.signOut({scope:"local"});
+          await waiter(label);
+        },true);
+        check(state.pending,"native logout started");
+        check(!(await state.pending).error,"actual native logout completed after RPC transaction");
+      } finally { if(state.pending) await state.pending.catch(()=>{}); }
+      equal(await sql("select count(*) from auth.sessions where id="+quoted(c.session)),"0","native session removed");
+      const denied=okRpc(await service.rpc(name,name===writer?{...write,...v}:{...baseRead,...v}),"old session after native logout");
+      equal(denied.outcome,"denied","old native session cannot be admitted");
+    }
+    // Revocation first: synthetic local deletion holds the actual native
+    // session row; both real PostgREST RPC calls wait and then deny. The
+    // call-first case above uses actual GoTrue's logout endpoint.
+    for(const name of [writer,reader]) {
+      const c=await actor(), label=name===writer?"w03_managed_writer_delete":"w03_managed_reader_delete";
+      const args=name===writer?{...write,...admission(c)}:{...baseRead,...admission(c)};
+      const state:{pending?:Promise<{data:unknown;error:unknown}>}={};
+      try {
+        await hold("delete from auth.sessions where id="+quoted(c.session),label,async()=>{
+          state.pending=Promise.resolve(service.rpc(name,args));
+          await waiter(label);
+        },true);
+        check(state.pending,"revocation-first RPC started");
+        equal((okRpc(await state.pending,"revocation-first managed RPC") as {outcome:string}).outcome,"denied","deleted native session fail closed");
+      } finally {if(state.pending) await state.pending.catch(()=>{});}
+    }
+    equal(await sql("select count(*) from "+intentTable),"0","logout race creates no unsigned intent");
+    pass("managed writer and reader retain real native session locks through outer transaction; both race orders deny stale session");
+  }
   for(const client of [anon,a.client]) {
     for(const [name,args] of [[snapshotName,{catalog}],[writer,write],[reader,baseRead]] as const) {
       const r=await client.rpc(name,args);
