@@ -346,7 +346,7 @@
       "path": "supabase/functions/deno.lock",
       "sourceSha": "9ded8bf812dd94934a6b81d6fec759a1a54b1b54",
       "candidateSha": "599f1a104e66e886531d5051df7b098b1c792884",
-      "decision": "frozen D exact blob"
+      "decision": "frozen D graph plus one exact V4 import alias; keep D exact blob separately"
     },
     {
       "path": "supabase/functions/marketplace-v2-state/index.ts",
@@ -2525,5 +2525,10 @@
       "docs/operations/W01_R6_INTEGRATION.md"
     ],
     "decision": "Adapt only old mock, test fixture and candidate V4 additional SQL manifest; preserve D plan and 64 ACL assertions."
+  },
+  "thirdCiFollowup": {
+    "run": 50510344262,
+    "decision": "Add exact npm:@ton/crypto@3.3.0 specifier to candidate canonical Edge lock, resolving only to existing D 3.3.0 package and unchanged integrity/dependency graph. Frozen historical blob preserved and archived verbatim. Keep --frozen; no tests removed.",
+    "ruleId": 29991571
   }
 }

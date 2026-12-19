@@ -21,7 +21,7 @@ D 378 路径（284 新增、94 修改、0 删除）。367 路径直接引入冻�
 
 ## CI 与隔离
 
-W02 单入口仍为唯一候选 push/PR 工作流。两份 R6 冻结 full / identity 工作流改为 workflow_call，依赖 boundary，原有九项 gate 依赖不删除，新增两项 R6 gate 依赖；候选聚合 job 名称仍为 **V4 candidate required checks**。只读 token、checkout 凭证不落地、固定 PostgreSQL 镜像和 loopback、R6 原来的清空 env / unshare 网络隔离保留，runner 仅许可精确源 push 或候选 push/PR，禁止历史锁生成工作流自动执行。没有新环境或远程 DB/签名部署。仓库层 require status 尚未配置（GitHub App 无管理写权限），因此人工禁止未通过聚合检查的 PR 合并，不能宣称已强制执行。
+W02 单入口仍为唯一候选 push/PR 工作流。两份 R6 冻结 full / identity 工作流改为 workflow_call，依赖 boundary，原有九项 gate 依赖不删除，新增两项 R6 gate 依赖；候选聚合 job 名称仍为 **V4 candidate required checks**。只读 token、checkout 凭证不落地、固定 PostgreSQL 镜像和 loopback、R6 原来的清空 env / unshare 网络隔离保留，runner 仅许可精确源 push 或候选 push/PR，禁止历史锁生成工作流自动执行。没有新环境或远程 DB/签名部署。仓库层规则集 [29991571](https://github.com/jill0010/ton-marketplace/settings/rules/29991571) 已创建并通过 API 回读确认 active：仅 `refs/heads/feature/v4-consolidated`，禁止删除/强推，必须 PR、已解决评审讨论、分支最新、GitHub Actions 汇总 `V4 candidate required checks` 成功，bypass 为空；三会话同一身份暂不强制 GitHub 审批人数（独立审计不可由共享身份代替）。
 
 本地真实执行: Node 钱包状态机 13/13，P3.7 4/4，W02 守卫 186 个工作流 + 9/9 负测/正测、shell syntax 通过。未在本地运行全 npm build、Deno、PostgreSQL、浏览器实机、Acton；使用新 PR CI 验证，若冻结 D 组装与最新版 V4 语义不兼容，继续修复而非降低断言。全量结果以 PR 精确 SHA 为准。生产资金配置和 main 不修改，独立审计仍未完成；W03 等待实际整合验收。
 
@@ -37,3 +37,7 @@ W02 单入口仍为唯一候选 push/PR 工作流。两份 R6 冻结 full / iden
 ### 第二轮 CI 补正（50509599359）
 
 已确认原 R6 两套、集成 SQL 争用、Acton 与 Bot 检查全部 success。唯一失败为旧 frontend workflow 的 Deno 2.6.4 无法解析 D 冻结 2.9.9 的 workspace lock（缺字段错误并非 DB/Ads 业务失败）。升级执行器至冻结验收相同的精确 2.9.9；所有 Deno test/check 显式 frozen 与对应 lock，末尾验证三份锁无变动。第三轮需验证完整 V4 图，若缺缓存/锁依赖不可降低 frozen 要求或覆盖 D 的原始证据。
+
+### 第三轮 CI 与冻结图衔接（50510344262）
+
+十七个子检查中十六个通过；旧 V4 锚定签名测试使用精确 `npm:@ton/crypto@3.3.0`，冻结锁中只有 `npm:@ton/crypto@*` 入口但已具备同版本完整 integrity 和依赖。仅增补精确 specifier，原图所有现有字段及解析版本不变；历史 D SHA 不变，原始锁 blob 原样归档至 `docs/operations/archive/r6-d-edge-deno.lock`，候选 canonical lock 接受这一增量，所有命令仍 frozen。重新执行全部候选 CI，结果未出前保持 draft。此前 367 个 D 精确 blob 中此 canonical lock 改为等价图增补（366 仍逐字节一致，D 原锁另行保留）。
