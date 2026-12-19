@@ -45,3 +45,5 @@ W02 单入口仍为唯一候选 push/PR 工作流。两份 R6 冻结 full / iden
 ### 第四轮更正（50510993003）
 
 R6 dependency-and-release 原字节固定断言拒绝了 canonical lock 修改，测试保持完整。恢复 `supabase/functions/deno.lock` 为 D 的原始 blob `9ded8bf812dd94934a6b81d6fec759a1a54b1b54`；V4 frontend workflow 专用 `supabase/functions/deno.v4-candidate.lock`，唯一新增 specifier 为 `npm:@ton/crypto@3.3.0`，解析到 D 已锁相同包，新增深度相等断言验证移除此 alias 后全图完全相同。仍 --frozen，并核查全部锁无变动；R6 验收不调整其任何 byte hash、断言或命令。无生产配置变化。此处原始 D 锁保存在原路径，因此恢复 367 精确 D blob。
+
+第四轮旧 Frontend/Edge job 随后通过 crypto 锚定检查，进入 offchain 测试发现 `jsr:@std/assert@1` 同样需要候选锁的精确入口。D 原锁已具备 `@std/assert@1.0.19` 和完整 integrity；新增第二个等价 alias，仅在 V4 独立候选锁内，深度相等验证同时覆盖两项。不修改原验收文件。

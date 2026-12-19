@@ -285,18 +285,20 @@ jobs:
           deno --version
           test "$(deno --version | head -n 1)" = "deno 2.9.9 (stable, release, x86_64-unknown-linux-gnu)" || deno --version | head -n 1 | grep -Eq '^deno 2\\.9\\.9([[:space:]]|$)'
 
-      - name: Verify V4 candidate Edge lock adds only reviewed specifier to frozen D
+      - name: Verify V4 candidate Edge lock adds only reviewed specifiers to frozen D
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import { readFileSync } from 'node:fs';
           const frozen = JSON.parse(readFileSync('supabase/functions/deno.lock','utf8'));
           const candidate = JSON.parse(readFileSync('supabase/functions/deno.v4-candidate.lock','utf8'));
-          const alias = 'npm:@ton/crypto@3.3.0';
-          assert.equal(frozen.specifiers['npm:@ton/crypto@*'], '3.3.0');
-          assert.equal(candidate.specifiers[alias], '3.3.0');
-          assert.equal(Object.hasOwn(frozen.specifiers, alias), false);
-          delete candidate.specifiers[alias];
+          const aliases = [['npm:@ton/crypto@3.3.0','npm:@ton/crypto@*','3.3.0'], ['jsr:@std/assert@1','jsr:@std/assert@*','1.0.19']];
+          for (const [alias, original, version] of aliases) {
+            assert.equal(frozen.specifiers[original], version);
+            assert.equal(candidate.specifiers[alias], version);
+            assert.equal(Object.hasOwn(frozen.specifiers, alias), false);
+            delete candidate.specifiers[alias];
+          }
           assert.deepEqual(candidate, frozen, 'V4 lock must not change any accepted dependency, integrity, or resolution');
           JS
 

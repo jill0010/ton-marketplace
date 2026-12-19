@@ -2534,6 +2534,7 @@
   },
   "fourthCiFollowup": {
     "run": 50510993003,
-    "decision": "Restore exact canonical D lock when unchanged-byte acceptance detects added alias. Dedicated V4 candidate lock, frozen and deep-equal to D except exact npm:@ton/crypto@3.3.0 specifier. Do not change R6 tests."
+    "decision": "Restore exact canonical D lock when unchanged-byte acceptance detects added alias. Dedicated V4 candidate lock, frozen and deep-equal to D except exact npm:@ton/crypto@3.3.0 specifier. Do not change R6 tests.",
+    "additionalAlias": "jsr:@std/assert@1 -> already-frozen 1.0.19"
   }
 }
