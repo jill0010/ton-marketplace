@@ -324,6 +324,10 @@ try:
     psql(LAB,file=ROOT/"tests/r6-baseline-inventory/native-import-scope.review.sql")
     print(psql(LAB,file=ROOT/"tests/r6-baseline-inventory/native-import-scope.test.sql"),flush=True)
     ensure(psql(LAB,"select not public.v4_offchain_native_import_enabled() and not public.v4_offchain_group_trade_enabled() and not exists(select 1 from auth.sessions where id::text like 'fb000000-%') and not exists(select 1 from public.v4_offchain_channels where chat_id in ('-100999011101','-100999011102','-100999011103')) and not exists(select 1 from private.v4_offchain_wallet_accounts where telegram_id in ('999011101','999011102')) and not exists(select 1 from private.wallet_identity_sessions where auth_user_id::text like 'fb000000-%');")=="t","R6 D native import fixture rollback residual")
+    ensure(psql("r5_lab","select count(*) from pg_roles where rolname='r6_alert_owner';")=="0","unexpected existing D alert owner")
+    psql(LAB,file=ROOT/"tests/r6-baseline-inventory/auction-alert-scope.review.sql")
+    print(psql(LAB,file=ROOT/"tests/r6-baseline-inventory/auction-alert-scope.test.sql"),flush=True)
+    ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'fc000000-%') and not exists(select 1 from public.v4_nft_auctions where id::text like 'fc000000-%') and not exists(select 1 from public.v4_auction_alert_outbox where auction_ref::text like 'fc000000-%') and not exists(select 1 from public.v4_auction_alert_preferences where actor::text like 'fc000000-%') and not exists(select 1 from private.wallet_identity_sessions where auth_user_id::text like 'fc000000-%');")=="t","R6 D alert fixture rollback residual")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)
@@ -353,4 +357,7 @@ finally:
     if psql("r5_lab","select count(*) from pg_roles where rolname='r5_profile_owner';")=="1":
         psql("r5_lab","drop role r5_profile_owner;")
     ensure(psql("r5_lab","select count(*) from pg_roles where rolname='r5_profile_owner';")=="0","persistent profile owner cleanup failed")
+    if psql("r5_lab","select count(*) from pg_roles where rolname='r6_alert_owner';")=="1":
+        psql("r5_lab","drop role r6_alert_owner;")
+    ensure(psql("r5_lab","select count(*) from pg_roles where rolname='r6_alert_owner';")=="0","D alert role cleanup failed")
     print("PASS isolated channel/workspace database removed",flush=True)

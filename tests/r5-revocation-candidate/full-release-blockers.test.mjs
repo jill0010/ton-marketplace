@@ -425,3 +425,13 @@ test("R6.2-D native import preserves closed gate and draft-only linked authority
  assert.ok(s.includes("D native import identity table reopened")&&s.includes("D native import default gate open")&&!s.includes("grant select")&&s.includes("p_type,'draft'")&&!/insert into public\.v4_offchain_orders/i.test(s));
  assert.ok(t.includes("closed native gate bypass")&&t.includes("foreign asset conflict failed")&&t.includes("expired native session admitted")&&t.includes("rollback;")&&r.includes("R6 D native import fixture rollback residual"));
 });
+
+test("R6.2-D alert revision and subscription generation, restricted worker ownership and no direct writes",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r6-baseline-inventory/auction-alert-scope.review.sql"),t=read("tests/r6-baseline-inventory/auction-alert-scope.test.sql"),r=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py"),w=read("contracts/marketplace/scripts/nft-auction-customer-alerts.mjs");
+ assert.ok(["6fc37b03fa7d53f3bd342d4c05c24754","68717785571e1ff172763db90d9c0543","731cc9500e92f9b23d0d21b3ac6a7e29","7604b919f1d9ab2fc95c3af64a1f6ede"].every(x=>s.includes(x)));
+ assert.ok(s.includes("create role r6_alert_owner nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls")&&s.includes("D alert direct write reopened")&&s.includes("D alert private authority leak")&&s.includes("Exact observed Telegram revision required"));
+ assert.ok(s.includes("r5_business_identity_live")&&s.includes("pg_try_advisory_xact_lock")&&s.includes("identity_revision=o.identity_revision")&&s.includes("w.created_at=o.subscription_created_at")&&s.includes("when not ok then 'suppressed'")&&s.includes("lease=p_lease"));
+ assert.ok(t.includes("foreign wallet preference accepted")&&t.includes("wrong lease accepted")&&t.includes("revoked subscription retried")&&t.includes("rollback;")&&r.includes("R6 D alert fixture rollback residual")&&r.includes("D alert role cleanup failed"));
+ assert.ok(w.includes('if(env.V4_AUCTION_CUSTOMER_ALERTS_ENABLED!=="true")return {enabled:false,sent:false}'));
+});
