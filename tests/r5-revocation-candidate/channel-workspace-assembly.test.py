@@ -328,6 +328,8 @@ try:
     psql(LAB,file=ROOT/"tests/r6-baseline-inventory/auction-alert-scope.review.sql")
     print(psql(LAB,file=ROOT/"tests/r6-baseline-inventory/auction-alert-scope.test.sql"),flush=True)
     ensure(psql(LAB,"select not exists(select 1 from auth.sessions where id::text like 'fc000000-%') and not exists(select 1 from public.v4_nft_auctions where id::text like 'fc000000-%') and not exists(select 1 from public.v4_auction_alert_outbox where auction_ref::text like 'fc000000-%') and not exists(select 1 from public.v4_auction_alert_preferences where actor::text like 'fc000000-%') and not exists(select 1 from private.wallet_identity_sessions where auth_user_id::text like 'fc000000-%');")=="t","R6 D alert fixture rollback residual")
+    runpy.run_path(str(ROOT/"tests/r6-baseline-inventory/native-alert-race.py"))["run"](psql,LAB,BASE,env,ROOT)
+    ensure(psql(LAB,"select not public.v4_offchain_native_import_enabled() and not exists(select 1 from auth.sessions where id::text like 'fb000000-%' or id::text like 'fc000000-%') and not exists(select 1 from public.v4_offchain_channels where seller_telegram_id='999011101') and not exists(select 1 from public.v4_auction_alert_outbox where auction_ref::text like 'fc000000-%');")=="t","R6 D native/alert race escaped clone")
     for name,(oid,constraints,rows) in before.items():
         ensure(evidence_shape(name)==shapes[name],"original evidence columns/RLS changed: "+name)
         ensure(psql(LAB,"select 'public."+name+"'::regclass::oid;")==oid and evidence_constraints(name)==constraints and evidence_rows(name)==rows,"actual P3.4 evidence identity/constraints/rows changed: "+name)

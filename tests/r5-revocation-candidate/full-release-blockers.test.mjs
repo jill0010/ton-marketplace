@@ -435,3 +435,11 @@ test("R6.2-D alert revision and subscription generation, restricted worker owner
  assert.ok(t.includes("foreign wallet preference accepted")&&t.includes("wrong lease accepted")&&t.includes("revoked subscription retried")&&t.includes("same-transaction subscription generation not rotated")&&t.includes("o.lease is null")&&t.includes("rollback;")&&r.includes("R6 D alert fixture rollback residual")&&r.includes("D alert role cleanup failed"));
  assert.ok(w.includes('if(env.V4_AUCTION_CUSTOMER_ALERTS_ENABLED!=="true")return {enabled:false,sent:false}'));
 });
+
+test("R6.2-D actual native quota/rebind and alert revocation contention retain owner lock-only policy",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r6-baseline-inventory/native-alert-race.setup.sql"),r=read("tests/r6-baseline-inventory/native-alert-race.py"),runner=read("tests/r5-revocation-candidate/channel-workspace-assembly.test.py");
+ assert.ok(s.includes("generate_series(1,199)")&&s.includes("set local role r6_alert_owner")&&s.includes("D owner wallet write accepted")&&s.includes("D owner subscription write accepted")&&s.includes("D owner projection write accepted")&&s.includes("D owner identity read accepted"));
+ assert.ok(["native-quota","native-wallet-rebind","native-logout","alert-opt-out","alert-unsubscribe","alert-logout"].every(x=>r.includes('race("'+x+'"'))&&r.includes("pg_blocking_pids")&&r.includes("count(*)=200")&&r.includes("durable link overwritten")&&r.includes("logged-out event reclaimed"));
+ assert.ok(r.includes("with (force)")&&r.includes("message_id is null")&&runner.includes("R6 D native/alert race escaped clone"));
+});
