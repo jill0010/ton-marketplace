@@ -175,3 +175,38 @@ Deno.test("R6 E delayed auction result rejected after native replacement or loca
   await denied(()=>runAuctionBusinessRequest(b,async()=>current,()=>live,()=>at,async()=>{if(change==="session")current=session(other);else live=false;return {success:true,transactions_enabled:false,wallet:b.wallet}}));
  }
 });
+
+import {createAuctionPageScope,auctionPageMatches,auctionDraftTarget,auctionDetailTarget,runAuctionPageRequest} from "../src/lib/auction-page-scope.ts";
+const pageWallet="0:"+"c".repeat(64),pageAuction="44444444-4444-4444-8444-444444444444",otherAuction="55555555-5555-4555-8555-555555555555";
+Deno.test("R6 E displayed auction page cannot adopt a new native session at click",async()=>{
+ const scope=createAuctionPageScope(pageWallet,auctionDetailTarget(pageAuction)!,session(),at)!;
+ let sent=0;const b={action:"set-subscription",wallet:pageWallet,id:pageAuction,enabled:true};
+ await denied(()=>runAuctionPageRequest(scope,b,async()=>session(other),()=>true,()=>at,async()=>{sent++;return {success:true,transactions_enabled:false,wallet:pageWallet,auction_ref:pageAuction}}));
+ check(sent===0&&!auctionPageMatches(scope,session(other),at),"page adopted replacement");
+ check(createAuctionPageScope(pageWallet,"history",null,at)===null,"missing session established page");
+});
+Deno.test("R6 E page binds wallet, collectible item, object and action before dispatch",async()=>{
+ const detail=createAuctionPageScope(pageWallet,auctionDetailTarget(pageAuction)!,session(),at)!;
+ const draft=createAuctionPageScope(pageWallet,auctionDraftTarget(r6Collectible)!,session(),at)!;
+ let sent=0;const send=async()=>{sent++;return {}};
+ for(const b of [{action:"subscription",wallet:pageWallet,id:otherAuction},{action:"subscription",wallet:"0:"+"d".repeat(64),id:pageAuction},{action:"my-bids",wallet:pageWallet}])await denied(()=>runAuctionPageRequest(detail,b,async()=>session(),()=>true,()=>at,send));
+ for(const asset of [{...r6Collectible,item_index:"2"},{...r6Collectible,asset_type:"gift"},{...r6Collectible,asset_type:"bot"}])await denied(()=>runAuctionPageRequest(draft,{action:"submit-listing",wallet:pageWallet,asset},async()=>session(),()=>true,()=>at,send));
+ check(sent===0,"cross page request dispatched");
+});
+Deno.test("R6 E page accepts same native refresh and captures exact response object",async()=>{
+ const scope=createAuctionPageScope(pageWallet,auctionDetailTarget(pageAuction)!,session(),at)!;
+ const fresh=session(sid,at/1000+180),b={action:"subscription",wallet:pageWallet,id:pageAuction};
+ const result=await runAuctionPageRequest(scope,b,async()=>fresh,()=>true,()=>at,async(_request,token)=>{check(token===fresh.access_token,"wrong refreshed bearer");return {success:true,transactions_enabled:false,wallet:pageWallet,auction_ref:pageAuction}});
+ check(result.auction_ref===pageAuction&&auctionPageMatches(scope,fresh,at),"same native scope failed");
+ await denied(()=>runAuctionPageRequest(scope,b,async()=>fresh,()=>true,()=>at,async()=>({...result,auction_ref:otherAuction})));
+});
+Deno.test("R6 E page sealing and single operation lifetime reject delayed results",async()=>{
+ const scope=createAuctionPageScope(pageWallet,auctionDetailTarget(pageAuction)!,session(),at)!,op=scope.begin()!;
+ check(!!op&&scope.begin()===null,"overlapping mutation admitted");
+ await denied(()=>runAuctionPageRequest(scope,{action:"set-subscription",wallet:pageWallet,id:pageAuction,enabled:true},async()=>session(),op.live,()=>at,async()=>{scope.seal();return {success:true,transactions_enabled:false,wallet:pageWallet,auction_ref:pageAuction}}));
+ op.finish();check(!scope.live()&&!op.live()&&scope.begin()===null,"sealed page reopened");
+});
+Deno.test("R6 E finishing an operation never reopens stale scope or blocks next current operation",()=>{
+ const scope=createAuctionPageScope(pageWallet,"history",session(),at)!,first=scope.begin()!;
+ first.finish();const next=scope.begin()!;check(!first.live()&&next.live(),"operation lifetime mismatch");first.finish();check(next.live()&&scope.begin()===null,"old completion released new operation");next.finish();scope.seal();check(scope.begin()===null,"seal lost");
+});

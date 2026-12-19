@@ -464,3 +464,14 @@ test("R6.2-E collectible auction exact asset scope and existing anonymous bearer
  assert.ok(e.includes("collectibleAuctionScope(body.action,-239,a)")&&(e.match(/asset_scope:assetScope/g)||[]).length===3&&e.includes("checkAuctionAsset(a,w.wallet_address)"));
  assert.ok(t.includes("native adapter accepted as collectible")&&t.includes("request mutated or wrong bearer")&&t.includes("delayed auction result rejected"));
 });
+
+test("R6.2-E auction displayed snapshot and click use same native session and exact target",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const b=read("src/lib/auction-business-scope.ts"),c=read("src/lib/nftAuction.ts"),p=read("src/pages/AuctionPage.tsx"),h=read("src/pages/MyBidsPage.tsx"),e=read("supabase/functions/v4-nft-auctions/index.ts"),s=read("src/lib/auction-page-scope.ts"),hook=read("src/hooks/useAuctionPageScope.ts"),t=read("scripts/anonymous-operation-scope.test.ts");
+ assert.ok(b.includes("sameAdminAuthority(expected,nativeSessionScope(before,now(),true))")&&c.includes("Auction page observation required")&&c.includes("runAuctionPageRequest(scope,body"));
+ assert.ok(s.includes("scope.target===auctionDraftTarget(request.asset)")&&s.includes("scope.target===auctionDetailTarget(request.id)")&&s.includes("r?.auction_ref!==request.id")&&s.includes("scope.authority")&&s.includes("busy=true"));
+ assert.ok(hook.includes("useLayoutEffect")&&hook.includes("onAuthStateChange")&&hook.includes('event==="SIGNED_OUT"')&&hook.includes("observed?.seal()")&&hook.includes("window.removeEventListener"));
+ assert.ok(p.includes("requestsReady===draftScope")&&p.includes("draftScope.begin()")&&p.includes("detailScope.begin()")&&p.includes("subscription?.scope===detailScope")&&p.includes("quote.scope===detailScope")&&h.includes("result?.scope===historyScope")&&h.includes("auctionPageRequest(historyScope"));
+ assert.ok(e.includes("auction_ref:body.id,subscribed")&&e.includes("listing_request_id:body.id,cancelled:true")&&e.includes("id,nft_address,collection_address,item_index,asset_type,title"));
+ assert.ok(t.includes("displayed auction page cannot adopt a new native session at click")&&t.includes("page sealing and single operation lifetime reject delayed results"));
+});

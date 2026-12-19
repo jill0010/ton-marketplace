@@ -99,12 +99,12 @@ Deno.serve(async(req:Request)=>{
    if(!uuid.test(body.id??""))return out({success:false,error:"Invalid auction"},400);
    if(body.action==="subscription"){
     const items=await list("v4_auction_subscriptions",{select:"auction_ref",wallet:"eq."+w.wallet_address,auction_ref:"eq."+body.id});
-    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,subscribed:items.length===1});
+    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,auction_ref:body.id,subscribed:items.length===1});
    }
    if(body.action==="set-subscription"){
     if(typeof body.enabled!=="boolean")return out({success:false,error:"Invalid subscription"},400);
     const subscribed=await db("rpc/v4_auction_set_subscription",{method:"POST",body:JSON.stringify({p_wallet:w.wallet_address,p_id:body.id,p_enabled:body.enabled})});
-    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,subscribed});
+    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,auction_ref:body.id,subscribed});
    }
    const rows=await list("v4_nft_auctions",{select:fields,network_global_id:"eq.-239",public_visible:"eq.true",operations_hold:"eq.false",id:"eq."+body.id});
    const a=rows[0],now=Math.floor(Date.now()/1000);
@@ -117,14 +117,14 @@ Deno.serve(async(req:Request)=>{
    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,items});
   }
   if(body.action==="my-listing-requests"){
-   const items=await list("v4_auction_listing_requests",{select:"id,nft_address,title,opening_nano,buy_now_nano,terms_revision,fee_bps,step_bps,minimum_step_nano,duration_seconds,extension_seconds,state,requested_at",seller_wallet:"eq."+w.wallet_address,order:"requested_at.desc",limit:"100"});
+   const items=await list("v4_auction_listing_requests",{select:"id,nft_address,collection_address,item_index,asset_type,title,opening_nano,buy_now_nano,terms_revision,fee_bps,step_bps,minimum_step_nano,duration_seconds,extension_seconds,state,requested_at",seller_wallet:"eq."+w.wallet_address,order:"requested_at.desc",limit:"100"});
    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,items});
   }
   if(body.action==="cancel-listing"){
    if(!uuid.test(body.id??""))return out({success:false,error:"Invalid listing request"},400);
    const cancelled=await db("rpc/v4_auction_cancel_listing",{method:"POST",body:JSON.stringify({p_wallet:w.wallet_address,p_id:body.id})});
    if(cancelled!==true)return out({success:false,error:"Listing request unavailable"},409);
-   return out({success:true,transactions_enabled:false,wallet:w.wallet_address,cancelled:true});
+   return out({success:true,transactions_enabled:false,wallet:w.wallet_address,listing_request_id:body.id,cancelled:true});
   }
   if(body.action==="my-drafts"){
    const items=await list("v4_nft_auction_drafts",{select:"id,nft_address,title,asset_type,opening_nano,buy_now_nano,updated_at",seller_wallet:"eq."+w.wallet_address,order:"updated_at.desc",limit:"200"});

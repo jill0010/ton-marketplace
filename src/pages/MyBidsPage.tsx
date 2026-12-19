@@ -7,16 +7,28 @@ import {Link} from "react-router-dom"
 import {useTonWallet} from "@tonconnect/ui-react"
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet"
 import {useLanguage} from "../lib/useLanguage"
-import {auctionRequest,auctionAlertRequest,type AuctionBid,type AuctionDraft,type AuctionSubscription,auctionKinds,auctionKindLabel} from "../lib/nftAuction"
+import {useAuctionPageScope} from "../hooks/useAuctionPageScope"
+import type {AuctionPageScope} from "../lib/auction-page-scope"
+import {auctionPageRequest,auctionAlertRequest,type AuctionBid,type AuctionDraft,type AuctionSubscription,auctionKinds,auctionKindLabel} from "../lib/nftAuction"
 import {auctionTon} from "../../supabase/functions/_shared/nft-auction-terms.ts"
 export function MyBidsPage(){
  const {t}=useLanguage(),wallet=useTonWallet(),{isWalletVerified,connectAndVerifyWallet,connecting,verifying}=useVerifiedTonWallet()
  const address=isWalletVerified&&wallet?.account.chain==="-239"?Address.parse(wallet.account.address).toRawString():null
- const [result,setResult]=useState<{wallet:string;bids:AuctionBid[];drafts:AuctionDraft[];subscriptions:AuctionSubscription[]}|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false)
- useEffect(()=>{let live=true;setResult(null);setError(false);if(!address){setBusy(false);return}
-  setBusy(true);const refresh=async()=>{try{const [b,d,s]=await Promise.all([auctionRequest({action:"my-bids",wallet:address}),auctionRequest({action:"my-drafts",wallet:address}),auctionRequest({action:"my-subscriptions",wallet:address})]);if(b.wallet!==address||d.wallet!==address||s.wallet!==address)throw Error("Wallet mismatch");if(live){setResult({wallet:address,bids:b.items,drafts:d.items,subscriptions:s.items});setError(false)}}catch{if(live){setError(true);setResult(null)}}finally{if(live)setBusy(false)}}
+ const historyScope=useAuctionPageScope(address,"history")
+ const [result,setResult]=useState<{wallet:string;scope:AuctionPageScope;bids:AuctionBid[];drafts:AuctionDraft[];subscriptions:AuctionSubscription[]}|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false)
+ useEffect(()=>{
+  let live=true,refreshing=false;setResult(null);setError(false);
+  if(!address||!historyScope){setBusy(false);return}
+  const current=()=>live&&historyScope.live();
+  const refresh=async()=>{
+   if(!current()||refreshing)return;refreshing=true;setBusy(true);
+   try{const [b,d,s]=await Promise.all([auctionPageRequest(historyScope,{action:"my-bids",wallet:address},current),auctionPageRequest(historyScope,{action:"my-drafts",wallet:address},current),auctionPageRequest(historyScope,{action:"my-subscriptions",wallet:address},current)]);
+    if(b.wallet!==address||d.wallet!==address||s.wallet!==address||![b.items,d.items,s.items].every(Array.isArray))throw Error("Wallet mismatch");
+    if(current()){setResult({wallet:address,scope:historyScope,bids:b.items,drafts:d.items,subscriptions:s.items});setError(false)}
+   }catch{if(current()){setError(true);setResult(null)}}finally{refreshing=false;if(current())setBusy(false)}
+  };
   void refresh();const timer=setInterval(()=>void refresh(),30000);return()=>{live=false;clearInterval(timer)}
- },[address])
+ },[address,historyScope])
  const [alert,setAlert]=useState<(AuctionAlertStatus&{identity:Identity|null})|null>(null),[alertBusy,setAlertBusy]=useState(false),[alertError,setAlertError]=useState("")
  const alertGeneration=useRef(0),alertInFlight=useRef(false)
  useEffect(()=>{
@@ -52,7 +64,7 @@ export function MyBidsPage(){
   finally{if(live()){alertInFlight.current=false;setAlertBusy(false)}}
  }
  const [kind,setKind]=useState("all"),[order,setOrder]=useState("newest")
- const own=result?.wallet===address?result:null
+ const own=historyScope?.live()&&result?.scope===historyScope&&result.wallet===address?result:null
  const visible=(own?.bids??[]).filter(b=>kind==="all"||b.v4_nft_auctions.asset_type===kind).sort((a,b)=>order==="newest"?b.accepted_at-a.accepted_at:a.accepted_at-b.accepted_at)
  const status=(s:string)=>({leading:t("Leading","领先"),outbid:t("Outbid","已被超价"),refund_pending:t("Refund pending","等待退款"),refund_dispatched:t("Refund sent — verifying","退款已发送，等待核验"),refunded:t("Refund verified","退款已核验"),won:t("Won","竞拍成功"),settlement_pending:t("Settlement pending","等待结算"),settled:t("Settlement verified","结算已核验"),quarantined:t("Needs review","需要复核")}[s]??s)
  return <div className="mx-auto max-w-4xl space-y-5 text-white"><h1 className="text-3xl font-semibold">{t("My Bids","我的出价")}</h1><p className="text-sm text-zinc-400">{t("Only records linked to your verified TON wallet.","仅展示已验证 TON 钱包关联的记录。")}</p>
