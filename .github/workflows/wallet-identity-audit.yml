@@ -175,3 +175,12 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: postgres
         run: python3 tests/r5-revocation-candidate/w03-fixed-buyer-atomic-write.py
+      - name: W03-B3 versioned V3 RPC and real PostgreSQL contention (disposable only)
+        if: (github.event_name == 'pull_request' && github.base_ref == 'feature/v4-consolidated') || (github.event_name == 'push' && github.ref == 'refs/heads/feature/v4-consolidated')
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGDATABASE: wallet_identity_test
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: python3 tests/r5-revocation-candidate/w03-fixed-buyer-atomic-api.py

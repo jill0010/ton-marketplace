@@ -170,6 +170,7 @@ export function createPurchaseIntentHandler(ports:{
    const key=pe?null:fixedBuyerAdmissionKey(u.user,c.claims,proof,buyer,x=>Address.parse(x).toRawString().toLowerCase(),now());
    if(!key||observedAdmission!==null&&key!==observedAdmission)throw Error("Fresh exact buyer wallet and native claims required");
    observedAdmission=key;
+   return key;
   }
   await requireBuyer();
   let release:Record<string,unknown>={release_scope:"v4"};
@@ -190,10 +191,29 @@ export function createPurchaseIntentHandler(ports:{
      (release.release_scope==="s09_single_order"&&productId!=="1"))
    throw Error("Mainnet checkout not approved");
   }
-  const {data:catalog,error:catalogError}=await db.from("products")
-   .select("id,type,price,currency,status,delivery_mode,listing_kind,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address,seller_wallet_raw")
-   .eq("id",x.product_uuid).maybeSingle();
-  if(catalogError||!catalog||catalog.status!=="listed"||catalog.currency!=="TON"||
+  // V3 uses an opaque database JSON-text snapshot. Price and uint64 product
+  // identity are represented as decimal text; never reconstruct the snapshot
+  // from JavaScript numbers. V4 keeps its separately gated existing path.
+  let catalogSnapshot:string|null=null;
+  let catalog;
+  if(v4){
+   const {data,error}=await db.from("products")
+    .select("id,type,price,currency,status,delivery_mode,listing_kind,product_metadata,marketplace_contract_address,marketplace_product_id,nft_item_address,seller_wallet_raw")
+    .eq("id",x.product_uuid).maybeSingle();
+   if(error||!data)throw Error("Catalog listing unavailable");
+   catalog=data;
+  }else{
+   const {data,error}=await db.rpc("w03_v3_catalog_snapshot",{catalog:x.product_uuid});
+   if(error||typeof data!=="string"||new TextEncoder().encode(data).length>65536)
+    throw Error("Atomic V3 catalog snapshot unavailable");
+   catalogSnapshot=data;
+   catalog=JSON.parse(data);
+   if(!catalog||typeof catalog!=="object"||Array.isArray(catalog)||
+      catalog.id!==x.product_uuid.toLowerCase()||typeof catalog.price!=="string"||
+      (catalog.marketplace_product_id!==null&&typeof catalog.marketplace_product_id!=="string"))
+    throw Error("Invalid exact V3 catalog snapshot");
+  }
+  if(!catalog||catalog.status!=="listed"||catalog.currency!=="TON"||
      catalog.delivery_mode!=="escrow"||catalog.listing_kind==="auction"||
      !["username","number","gift"].includes(catalog.type)||typeof catalog.nft_item_address!=="string"||typeof catalog.seller_wallet_raw!=="string"||
      Address.parse(catalog.nft_item_address).workChain!==0||Address.parse(catalog.seller_wallet_raw).workChain!==0||Address.parse(catalog.seller_wallet_raw).equals(Address.parse(buyer))||
@@ -255,6 +275,43 @@ export function createPurchaseIntentHandler(ports:{
      !activeProduct(product,productId,price))
    throw Error("Mainnet product no longer eligible");
   }
+  // Only the trusted bearer/claims and exact observed proof revision go into
+  // the database admission transaction. No browser-provided session/expiry.
+  // If the RPC is missing, denied or inconsistent, fail closed: never fall
+  // back to the legacy select/count/insert sequence for V3.
+  if(!v4){
+   if(catalogSnapshot===null)throw Error("Missing atomic V3 catalog");
+   const admission=await requireBuyer();
+   const [a,s,level,exp,wallet,w,revision,expiry]=JSON.parse(admission) as
+    [string,string,"aal1"|"aal2",number,string,string,string,string];
+   const queryId=randomQueryId(),deadline=Math.floor(now()/1000)+300;
+   const {data:atomic,error:atomicError}=await db.rpc("w03_v3_prepare_unsigned",{
+    a,s,level,token_exp:new Date(exp*1000).toISOString(),w,wallet,revision,expiry,
+    catalog:x.product_uuid,market:marketplace.toRawString().toLowerCase(),product:productId,
+    price:price.toString(),query_id:queryId,deadline,expected_catalog_text:catalogSnapshot,
+   });
+   if(atomicError||!atomic||typeof atomic!=="object"||Array.isArray(atomic)||
+      Object.keys(atomic).sort().join(",")!=="deadline_seconds,intent_id,mayBroadcast,maySign,outcome,query_id"||
+      !["created","recovered"].includes(atomic.outcome)||
+      atomic.maySign!==false||atomic.mayBroadcast!==false||
+      typeof atomic.intent_id!=="string"||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(atomic.intent_id)||
+      !Number.isSafeInteger(atomic.deadline_seconds)||atomic.deadline_seconds>0xffffffff||
+      (atomic.outcome==="created"&&(atomic.query_id!==queryId||atomic.deadline_seconds!==deadline)))
+    throw Error("Atomic V3 intent denied or unavailable");
+   const returnedQuery=decimal(atomic.query_id);
+   // Response fence is still required: authority may change immediately
+   // AFTER an otherwise valid database commit. Do not delete a committed row
+   // nor return its query ID to a now-invalid caller.
+   await requireBuyer();
+   if(atomic.deadline_seconds<=Math.floor(now()/1000)+30)
+    throw Error("Atomic V3 intent expired before response");
+   return reply(origin,200,{success:true,network:"mainnet",intent_id:atomic.intent_id,
+    product_id:productId,marketplace_raw:marketplace.toRawString().toLowerCase(),
+    buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
+    query_id:returnedQuery,deadline_seconds:atomic.deadline_seconds,maySign:false,mayBroadcast:false});
+  }
+  // Existing V4 signed/unsigned route remains behind its own release gate.
+  // It is outside the W03-B3 V3 atomic write candidate.
   // Return a still-valid earlier intent for the SAME authenticated buyer
   // and wallet; never create a second unpaid query ID on refresh/double click.
   // A recent expired/observed attempt remains uncertain until chain review,

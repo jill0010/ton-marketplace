@@ -403,3 +403,26 @@ test("W03-B1 production entrypoints serve the actual reviewed handler factories 
  assert.ok(intent.includes('Deno.serve(createPurchaseIntentHandler({env:key=>Deno.env.get(key),client:createClient,now:Date.now,fetcher:fetch,control:v4ControlAllows,signAnchor:buildSignedAnchor}))'));
  assert.match(edge,/await buyerAdmitted\(\)/);
 });
+
+test("W03-B3 real V3 handler uses exact opaque catalog snapshot and atomic RPC with no fallback",()=>{
+ const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/handler.ts",import.meta.url),"utf8");
+ const sql=readFileSync(new URL("../supabase/migrations/20261220020000_w03_v3_atomic_unsigned_purchase_intent.sql",import.meta.url),"utf8");
+ assert.match(intent,/db\.rpc\("w03_v3_catalog_snapshot",\{catalog:x\.product_uuid\}\)/);
+ const start=intent.indexOf("  // Only the trusted bearer/claims");
+ const old=intent.indexOf("  // Existing V4 signed/unsigned route remains");
+ assert.ok(start>0&&old>start);
+ const atomic=intent.slice(start,old);
+ assert.match(atomic,/if\(!v4\)/);
+ assert.match(atomic,/const admission=await requireBuyer\(\)/);
+ assert.match(atomic,/db\.rpc\("w03_v3_prepare_unsigned"/);
+ assert.match(atomic,/expected_catalog_text:catalogSnapshot/);
+ assert.match(atomic,/await requireBuyer\(\);\s*if\(atomic\.deadline_seconds/);
+ assert.doesNotMatch(atomic,/\.from\(|\.insert\(|signAnchor\(|signed_payload/);
+ assert.match(atomic,/maySign:false,mayBroadcast:false/);
+ assert.match(sql,/current_setting\('transaction_isolation'\)<>'read committed'/);
+ assert.match(sql,/as restrictive for update/);
+ assert.match(sql,/security definer set search_path=''/i);
+ assert.match(sql,/revoke all on function public\.w03_v3_prepare_unsigned\([^\n]+from public,anon,authenticated,service_role/);
+ assert.match(sql,/grant execute on function public\.w03_v3_prepare_unsigned\([^\n]+to service_role/);
+ assert.doesNotMatch(sql,/alter table %s enable row level security/);
+});
