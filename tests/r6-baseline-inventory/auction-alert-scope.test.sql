@@ -11,7 +11,7 @@ do $test$ declare
  a uuid:='fc000000-0000-4000-8000-000000000021';b uuid:='fc000000-0000-4000-8000-000000000022';
  sa uuid:='fc000000-0000-4000-8000-000000000011';sb uuid:='fc000000-0000-4000-8000-000000000012';ia text:='999012101';ib text:='999012102';va timestamptz;vb timestamptz;
  w uuid:=gen_random_uuid();w2 uuid:=gen_random_uuid();wa text:='0:'||repeat('d',64);wb text:='0:'||repeat('e',64);
- auction uuid:='fc000000-0000-4000-8000-000000000101';auction2 uuid:='fc000000-0000-4000-8000-000000000102';t bigint;row jsonb;lease uuid;key text;ct timestamptz;
+ auction uuid:='fc000000-0000-4000-8000-000000000101';auction2 uuid:='fc000000-0000-4000-8000-000000000102';t bigint;row jsonb;v_lease uuid;v_key text;ct timestamptz;old_gen uuid;old_created timestamptz;new_gen uuid;new_created timestamptz;
 begin
  insert into private.wallet_identities(id,network,raw_address) values(w,'-239',wa),(w2,'-239',wb);
  insert into private.wallet_identity_sessions(auth_user_id,wallet_identity_id,proof_expires_at) values(a,w,clock_timestamp()+interval '1 hour'),(b,w2,clock_timestamp()+interval '1 hour');
@@ -40,16 +40,20 @@ begin
  insert into public.v4_nft_auction_bids(auction_ref,bid_id,payer_wallet,principal_nano,state,accepted_at,evidence_hash)
  values(auction,'1','0:'||repeat('5',64),'1000000000','leading',t,repeat('b',64)),(auction2,'1','0:'||repeat('5',64),'1000000000','leading',t,repeat('b',64));
  if public.v4_auction_queue_customer_alerts()<>4 or public.v4_auction_queue_customer_alerts()<>0 then raise exception 'alert queue or dedup failed';end if;
- if (select count(*) from public.v4_auction_alert_outbox o join public.v4_auction_alert_preferences p using(wallet) join public.v4_auction_subscriptions s on s.wallet=o.wallet and s.auction_ref=o.auction_ref where o.identity_revision=p.identity_revision and o.consent_at=p.consent_at and o.subscription_created_at=s.created_at and o.auction_ref in(auction,auction2))<>4 then raise exception 'alert exact binding mismatch';end if;
+ if (select count(*) from public.v4_auction_alert_outbox o join public.v4_auction_alert_preferences p using(wallet) join public.v4_auction_subscriptions s on s.wallet=o.wallet and s.auction_ref=o.auction_ref where o.identity_revision=p.identity_revision and o.consent_at=p.consent_at and o.subscription_created_at=s.created_at and o.subscription_generation=s.subscription_generation and o.auction_ref in(auction,auction2))<>4 then raise exception 'alert exact binding mismatch';end if;
  -- Revoke second customer's native session before any claim.
  if not public.r5_oauth_logout(b,sb,ib,vb) then raise exception 'alert B logout failed';end if;
- row:=public.v4_auction_claim_customer_alert();lease:=(row->>'lease')::uuid;key:=row->>'event_key';
- if lease is null or row->>'telegram_id' is distinct from ia or (row->>'identity_revision')::timestamptz is distinct from va or row->>'status' is distinct from 'uncertain' then raise exception 'exact claim failed';end if;
- if public.v4_auction_finish_customer_alert(key,gen_random_uuid(),'retry',null,60) then raise exception 'wrong lease accepted';end if;
- -- Re-subscribe creates a distinct subscription generation; old lease cannot retry.
+ row:=public.v4_auction_claim_customer_alert();v_lease:=(row->>'lease')::uuid;v_key:=row->>'event_key';
+ if v_lease is null or row->>'telegram_id' is distinct from ia or (row->>'identity_revision')::timestamptz is distinct from va or row->>'status' is distinct from 'uncertain' then raise exception 'exact claim failed';end if;
+ if public.v4_auction_finish_customer_alert(v_key,gen_random_uuid(),'retry',null,60) then raise exception 'wrong lease accepted';end if;
+ -- Prove the subscription incarnation changes even with identical now() timestamps.
+ select x.subscription_generation,x.created_at into strict old_gen,old_created from public.v4_auction_subscriptions x where x.wallet=wa and x.auction_ref=auction;
+ if (row->>'subscription_generation')::uuid is distinct from old_gen then raise exception 'claimed subscription generation mismatch';end if;
  if public.v4_auction_set_subscription(wa,auction,false) or not public.v4_auction_set_subscription(wa,auction,true) then raise exception 'unsubscribe/resubscribe fixture failed';end if;
- if not public.v4_auction_finish_customer_alert(key,lease,'retry',null,60) or public.v4_auction_finish_customer_alert(key,lease,'retry',null,60) then raise exception 'exact finish or lease replay failed';end if;
- if not exists(select 1 from public.v4_auction_alert_outbox where event_key=key and status='suppressed' and lease is null and attempts=1 and message_id is null) then raise exception 'revoked subscription retried';end if;
+ select x.subscription_generation,x.created_at into strict new_gen,new_created from public.v4_auction_subscriptions x where x.wallet=wa and x.auction_ref=auction;
+ if old_created is distinct from new_created or old_gen is not distinct from new_gen then raise exception 'same-transaction subscription generation not rotated';end if;
+ if not public.v4_auction_finish_customer_alert(v_key,v_lease,'retry',null,60) or public.v4_auction_finish_customer_alert(v_key,v_lease,'retry',null,60) then raise exception 'exact finish or lease replay failed';end if;
+ if not exists(select 1 from public.v4_auction_alert_outbox o where o.event_key=v_key and o.status='suppressed' and o.lease is null and o.attempts=1 and o.message_id is null and o.subscription_generation=old_gen) then raise exception 'revoked subscription retried';end if;
  if public.v4_auction_alert_preference(wa,a,sa,ia,va,false) then raise exception 'opt-out failed';end if;
  if public.v4_auction_claim_customer_alert() is not null or public.v4_auction_queue_customer_alerts()<>0 then raise exception 'revoked alert claimed or queued';end if;
  if (select count(*) from public.v4_auction_alert_outbox where auction_ref in(auction,auction2) and status='suppressed' and message_id is null)<>4 then raise exception 'revoked alerts not fully suppressed';end if;

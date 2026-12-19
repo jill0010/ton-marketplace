@@ -18,14 +18,17 @@ create role r6_alert_owner nologin nosuperuser nocreatedb nocreaterole noinherit
 grant usage on schema public,private,v4_channel_admin_private to r6_alert_owner;
 grant execute on function v4_channel_admin_private.r5_business_identity_live(uuid,uuid,text,timestamptz) to r6_alert_owner;
 alter table public.v4_auction_alert_preferences add column identity_revision timestamptz;
-alter table public.v4_auction_alert_outbox add column identity_revision timestamptz,add column subscription_created_at timestamptz;
+-- now() is a transaction timestamp, not a subscription incarnation.
+-- Keep it for chronology, but bind every new subscription to a distinct UUID.
+alter table public.v4_auction_subscriptions add column subscription_generation uuid not null default gen_random_uuid();
+alter table public.v4_auction_alert_outbox add column identity_revision timestamptz,add column subscription_created_at timestamptz,add column subscription_generation uuid;
 -- Old rows have no exact revision; do not synthesize consent or revive them.
 revoke insert,update,delete,truncate,references,trigger on public.v4_auction_alert_preferences,public.v4_auction_alert_outbox from service_role;
 grant select,insert,update,delete on public.v4_auction_alert_preferences to r6_alert_owner;
 grant select,insert,update on public.v4_auction_alert_outbox to r6_alert_owner;
 create policy r6_alert_preference_owner on public.v4_auction_alert_preferences for all to r6_alert_owner using(true) with check(true);
 create policy r6_alert_outbox_read on public.v4_auction_alert_outbox for select to r6_alert_owner using(true);
-create policy r6_alert_outbox_insert on public.v4_auction_alert_outbox for insert to r6_alert_owner with check(status='pending' and identity_revision is not null and subscription_created_at is not null);
+create policy r6_alert_outbox_insert on public.v4_auction_alert_outbox for insert to r6_alert_owner with check(status='pending' and identity_revision is not null and subscription_created_at is not null and subscription_generation is not null);
 create policy r6_alert_outbox_update on public.v4_auction_alert_outbox for update to r6_alert_owner using(true) with check(true);
 -- Row-locking SELECT requires UPDATE on at least one column. Lock-only
 -- RLS policies deny actual writes to the wallet and projection/subscription tables.
@@ -92,11 +95,11 @@ create function v4_channel_admin_private.r6_alert_event_live(o public.v4_auction
 returns boolean language plpgsql volatile security invoker set search_path='' as $fn$
 declare ok boolean;
 begin
- if o.identity_revision is null or o.subscription_created_at is null then return false;end if;
+ if o.identity_revision is null or o.subscription_created_at is null or o.subscription_generation is null then return false;end if;
  ok:=v4_channel_admin_private.r6_alert_scope(o.wallet,o.actor,o.session_id,o.telegram_id,o.identity_revision);
  if ok is distinct from true then return ok;end if;
  if not exists(select 1 from public.v4_auction_alert_preferences p where p.wallet=o.wallet and p.actor=o.actor and p.session_id=o.session_id and p.telegram_id=o.telegram_id and p.identity_revision=o.identity_revision and p.consent_at=o.consent_at) then return false;end if;
- perform 1 from public.v4_auction_subscriptions w where w.wallet=o.wallet and w.auction_ref=o.auction_ref and w.created_at=o.subscription_created_at for share;
+ perform 1 from public.v4_auction_subscriptions w where w.wallet=o.wallet and w.auction_ref=o.auction_ref and w.created_at=o.subscription_created_at and w.subscription_generation=o.subscription_generation for share;
  if not found then return false;end if;
  perform 1 from public.v4_nft_auctions a where a.id=o.auction_ref and a.network_global_id=-239 and a.public_visible and not a.operations_hold and (
  (o.kind='highest_bid' and a.state='active' and a.highest_nano=o.amount_nano) or
@@ -114,7 +117,7 @@ begin
  perform pg_catalog.pg_advisory_xact_lock(74210922);
  for x in
  select distinct on (p.telegram_id,a.id,e.kind,e.suffix)
- p.telegram_id||':'||a.id::text||':'||e.kind||':'||e.suffix as event_key,a.id as auction_ref,p.wallet,p.actor,p.session_id,p.telegram_id,p.identity_revision,p.consent_at,w.created_at as subscription_created_at,e.kind,a.title,a.highest_nano as amount_nano,a.ends_at as deadline
+ p.telegram_id||':'||a.id::text||':'||e.kind||':'||e.suffix as event_key,a.id as auction_ref,p.wallet,p.actor,p.session_id,p.telegram_id,p.identity_revision,p.consent_at,w.created_at as subscription_created_at,w.subscription_generation,e.kind,a.title,a.highest_nano as amount_nano,a.ends_at as deadline
  from public.v4_auction_alert_preferences p
  join public.v4_auction_subscriptions w on w.wallet=p.wallet
  join public.v4_nft_auctions a on a.id=w.auction_ref
@@ -129,10 +132,10 @@ begin
  and not exists(select 1 from public.v4_auction_alert_outbox z where z.event_key=p.telegram_id||':'||a.id::text||':'||e.kind||':'||e.suffix)
  order by p.telegram_id,a.id,e.kind,e.suffix,p.wallet limit 500
  loop
-  o.event_key:=x.event_key;o.auction_ref:=x.auction_ref;o.wallet:=x.wallet;o.actor:=x.actor;o.session_id:=x.session_id;o.telegram_id:=x.telegram_id;o.identity_revision:=x.identity_revision;o.consent_at:=x.consent_at;o.subscription_created_at:=x.subscription_created_at;o.kind:=x.kind;o.title:=x.title;o.amount_nano:=x.amount_nano;o.deadline:=x.deadline;
+  o.event_key:=x.event_key;o.auction_ref:=x.auction_ref;o.wallet:=x.wallet;o.actor:=x.actor;o.session_id:=x.session_id;o.telegram_id:=x.telegram_id;o.identity_revision:=x.identity_revision;o.consent_at:=x.consent_at;o.subscription_created_at:=x.subscription_created_at;o.subscription_generation:=x.subscription_generation;o.kind:=x.kind;o.title:=x.title;o.amount_nano:=x.amount_nano;o.deadline:=x.deadline;
   if v4_channel_admin_private.r6_alert_event_live(o) is distinct from true then continue;end if;
-  insert into public.v4_auction_alert_outbox(event_key,auction_ref,wallet,actor,session_id,telegram_id,identity_revision,consent_at,subscription_created_at,kind,title,amount_nano,deadline)
-  values(o.event_key,o.auction_ref,o.wallet,o.actor,o.session_id,o.telegram_id,o.identity_revision,o.consent_at,o.subscription_created_at,o.kind,o.title,o.amount_nano,o.deadline) on conflict(event_key) do nothing;
+  insert into public.v4_auction_alert_outbox(event_key,auction_ref,wallet,actor,session_id,telegram_id,identity_revision,consent_at,subscription_created_at,subscription_generation,kind,title,amount_nano,deadline)
+  values(o.event_key,o.auction_ref,o.wallet,o.actor,o.session_id,o.telegram_id,o.identity_revision,o.consent_at,o.subscription_created_at,o.subscription_generation,o.kind,o.title,o.amount_nano,o.deadline) on conflict(event_key) do nothing;
   if found then n:=n+1;end if;
  end loop;
  return n;
