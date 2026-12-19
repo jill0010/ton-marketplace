@@ -188,6 +188,8 @@ jobs:
         run: bash tests/r5-revocation-candidate/w03-native-supabase.sh
       - name: Verify restricted managed alternative in a second disposable native stack
         run: bash tests/r5-revocation-candidate/w03-native-supabase.sh managed
+      - name: Verify expanded W03/S09 staging foundation in a third disposable native stack
+        run: bash tests/r5-revocation-candidate/w03-native-supabase.sh foundation
 
   gate:
     name: V4 candidate required checks
