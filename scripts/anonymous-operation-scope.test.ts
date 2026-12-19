@@ -323,3 +323,43 @@ Deno.test("R6 E replacement session denies inventory and wallet proof before dis
  await denied(()=>readObservedInventory(page,pageWallet,norm,async()=>session(other),()=>true,()=>at,async()=>{sent++;return inventoryResult([inventoryItem()])}));
  check(sent===0,"replacement scope dispatched");
 });
+
+import {fixedBuyerTarget,runFixedBuyerRequest,verifyBuyerPage,type BuyerListing} from "../src/lib/fixed-buyer-scope.ts";
+import {fixedBuyerWallet} from "../supabase/functions/_shared/fixed-buyer-wallet.ts";
+const buyerListing:BuyerListing={uuid:pageAuction,version:"v4-mainnet",productId:"9007199254740993",marketplace:"0:"+"a".repeat(64),item:"0:"+"b".repeat(64),seller:"0:"+"d".repeat(64),kind:"gift",price:"1000000000",anchor:"0"};
+const buyerScope=()=>createAuctionPageScope(pageWallet,fixedBuyerTarget(buyerListing)!,session(),at)!;
+const buyerStatus={product_id:buyerListing.productId,marketplace_address:buyerListing.marketplace,buyer_address:pageWallet};
+const buyerResult={error:null,data:{success:true,network:"mainnet",found:false,product_id:buyerListing.productId,marketplace_raw:buyerListing.marketplace,buyer_wallet_raw:pageWallet,maySign:false,mayBroadcast:false}};
+Deno.test("R6 E buyer status exact observed page and refreshed native bearer",async()=>{
+ const page=buyerScope(),fresh=session(sid,at/1000+180);
+ const r=await runFixedBuyerRequest(page,buyerListing,"marketplace-v3-mainnet-order-status",buyerStatus,norm,async()=>fresh,()=>true,()=>at,async(b,token)=>{check(token===fresh.access_token&&b.product_id===buyerListing.productId,"buyer bearer or product changed");return buyerResult});
+ check(r.data.found===false,"status result missing");
+});
+Deno.test("R6 E buyer request rejects cross wallet product contract version and unsupported asset",async()=>{
+ const page=buyerScope();let calls=0;
+ const run=(l:BuyerListing,b:Record<string,unknown>)=>runFixedBuyerRequest(page,l,"marketplace-v3-mainnet-order-status",b,norm,async()=>session(),()=>true,()=>at,async()=>{calls++;return buyerResult});
+ for(const b of [{...buyerStatus,buyer_address:"0:"+"e".repeat(64)},{...buyerStatus,product_id:"9007199254740992"},{...buyerStatus,marketplace_address:buyerListing.item}])await denied(()=>run(buyerListing,b));
+ for(const l of [{...buyerListing,version:"v3-mainnet" as const},{...buyerListing,kind:"native_gift"},{...buyerListing,kind:"bot"},{...buyerListing,price:"2"}])await denied(()=>run(l,buyerStatus));
+ check(calls===0,"substituted buyer request dispatched");
+});
+Deno.test("R6 E buyer response substitution and replacement session fail closed",async()=>{
+ const page=buyerScope();
+ for(const patch of [{buyer_wallet_raw:buyerListing.seller},{product_id:"1"},{marketplace_raw:buyerListing.item},{maySign:true},{mayBroadcast:true}])await denied(()=>runFixedBuyerRequest(page,buyerListing,"marketplace-v3-mainnet-order-status",buyerStatus,norm,async()=>session(),()=>true,()=>at,async()=>({...buyerResult,data:{...buyerResult.data,...patch}})));
+ let current=session();
+ await denied(()=>runFixedBuyerRequest(page,buyerListing,"marketplace-v3-mainnet-order-status",buyerStatus,norm,async()=>current,()=>true,()=>at,async()=>{current=session(other);return buyerResult}));
+ let sent=0;await denied(()=>verifyBuyerPage(page,buyerListing,async()=>session(other),()=>true,()=>at,async()=>{sent++;return true}));check(sent===0,"replacement wallet precheck admitted");
+});
+Deno.test("R6 E buyer intent and V4 quote retain exact price and nonpayment flags",async()=>{
+ const page=buyerScope(),l=buyerListing;
+ await runFixedBuyerRequest(page,l,"marketplace-v3-mainnet-purchase-intent",{...buyerStatus,product_uuid:l.uuid,price_nano:l.price,chain_version:l.version},norm,async()=>session(),()=>true,()=>at,async()=>({...buyerResult,data:{...buyerResult.data,price_nano:l.price,checkout_enabled:false}}));
+ const quote={action:"v4-checkout-quote",network_global_id:-239,marketplace_address:l.marketplace,product_id:l.productId,item_address:l.item,seller_address:l.seller,price_nano:l.price};
+ const response={error:null,data:{success:true,product_id:l.productId,chain_version:l.version,network_global_id:-239,marketplace_address:l.marketplace,nft_item_address:l.item,seller_address:l.seller,catalog_price_nano:l.price,checkout_enabled:false,maySign:false,mayBroadcast:false}};
+ await runFixedBuyerRequest(page,l,"marketplace-v2-state",quote,norm,async()=>session(),()=>true,()=>at,async()=>response);
+ await denied(()=>runFixedBuyerRequest(page,l,"marketplace-v2-state",quote,norm,async()=>session(),()=>true,()=>at,async()=>({...response,data:{...response.data,checkout_enabled:true}})));
+});
+Deno.test("R6 E canonical buyer proof rejects supplied address without live exact anonymous wallet",()=>{
+ const u={id:"synthetic-actor",is_anonymous:true},row={wallet_identity_id:"synthetic-id",wallet_address:pageWallet,network:"-239",proof_expires_at:new Date(at+60000).toISOString()};
+ check(fixedBuyerWallet(u,[row],pageWallet,norm,at),"exact buyer proof denied");
+ for(const rows of [[],[row,row],[{...row,wallet_address:buyerListing.seller}],[{...row,network:"-3"}],[{...row,proof_expires_at:new Date(at).toISOString()}]])check(!fixedBuyerWallet(u,rows,pageWallet,norm,at),"invalid buyer proof admitted");
+ check(!fixedBuyerWallet({...u,is_anonymous:false},[row],pageWallet,norm,at),"nonanonymous buyer admitted");
+});

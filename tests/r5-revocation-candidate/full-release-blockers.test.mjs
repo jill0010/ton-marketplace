@@ -506,3 +506,12 @@ test("R6.2-E discovery snapshot is in-memory exact live inventory, not display c
  assert.ok(p.includes("readListingAssets(walletAddress")&&p.includes("!hasObservedListingAsset(selectedAsset)")&&!p.includes("ensureAnonymousSession"));
  assert.ok(t.includes("never serialized cache")&&t.includes("superseded inventory response cannot revive")&&t.includes("wrong-wallet inventory"));
 });
+
+test("R6.2-E fixed buyer intent status quote and recovery use exact native page and canonical wallet",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const p=read("src/pages/ProductPage.tsx"),b=read("src/lib/fixed-buyer-scope.ts"),w=read("supabase/functions/_shared/fixed-buyer-wallet.ts"),s=read("supabase/functions/marketplace-v3-mainnet-order-status/index.ts"),i=read("supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts"),t=read("scripts/anonymous-operation-scope.test.ts");
+ assert.ok(p.includes("fixedBuyerTarget(buyerListing)")&&p.includes("runFixedBuyerRequest(buyerPage")&&p.includes('headers:{Authorization:"Bearer "+token}')&&p.includes("await checkBuyerPage(epoch)")&&p.includes("buyerRequest(observationEpoch")&&p.includes("buyerPage])"));
+ assert.ok(b.includes("auctionPageMatches(page,before,now())")&&b.includes("structuredClone(body)")&&b.includes("Buyer status scope mismatch")&&b.includes("Buyer quote response mismatch")&&b.includes("d.maySign!==false"));
+ assert.ok(w.includes("u.is_anonymous!==true")&&w.includes("rows.length!==1")&&w.includes("Date.parse(r.proof_expires_at)>now")&&s.includes("if(!await buyerAdmitted())")&&s.includes("get_current_ton_wallet_identity")&&i.includes("await requireBuyer();")&&i.includes("get_current_ton_wallet_identity"));
+ assert.ok(t.includes("buyer response substitution and replacement session")&&t.includes("canonical buyer proof rejects supplied address"));
+});

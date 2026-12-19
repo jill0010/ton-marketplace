@@ -4,6 +4,7 @@ import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
 // intent, never a chain order or proof. The browser receives an immutable
 // query ID and deadline; TON Connect is the only payment transport.
 import {Address} from "npm:@ton/core@0.63.1";
+import {fixedBuyerWallet} from "../_shared/fixed-buyer-wallet.ts";
 import { getV4MainnetBinding, v4MainnetReleaseReady } from "../_shared/marketplace-v4-release.ts";
 
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
@@ -152,7 +153,15 @@ Deno.serve(async(req:Request)=>{
      clientKey.length>512)throw Error("Buyer session required");
   const db=database();
   const {data:userResult,error:userError}=await db.auth.getUser(userBearer.slice(7));
-  if(userError||!userResult.user?.id)throw Error("Invalid buyer session");
+  if(userError||!userResult.user?.id||userResult.user.is_anonymous!==true)throw Error("Invalid buyer session");
+  const actor=userResult.user.id;
+  async function requireBuyer(){
+   const {data:u,error:ue}=await db.auth.getUser(userBearer.slice(7));
+   if(ue||u.user?.id!==actor)throw Error("Buyer session changed");
+   const {data:proof,error:pe}=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:actor});
+   if(pe||!fixedBuyerWallet(u.user,proof,buyer,x=>Address.parse(x).toRawString().toLowerCase(),Date.now()))throw Error("Fresh buyer wallet proof required");
+  }
+  await requireBuyer();
   let release:Record<string,unknown>={release_scope:"v4"};
   if(!v4){
   const scopeBody=productId==="1"?{method:"checkoutReleaseStatus",product_id:"1"}:
@@ -193,8 +202,7 @@ Deno.serve(async(req:Request)=>{
     String(catalog.marketplace_product_id)!=="1"))
    throw Error("Single-order replacement listing identity mismatch");
   if(v4){
-   const {data:proof,error:proofError}=await db.rpc("get_current_ton_wallet_identity",{p_auth_user_id:userResult.user.id});
-   if(proofError||!Array.isArray(proof)||proof.length!==1||proof[0].network!=="-239"||!(Date.parse(proof[0].proof_expires_at)>Date.now())||!Address.parse(proof[0].wallet_address).equals(Address.parse(buyer)))throw Error("Fresh buyer wallet proof required");
+   await requireBuyer();
    if(typeof catalog.nft_item_address!=="string"||typeof catalog.seller_wallet_raw!=="string"||
       !catalog.marketplace_contract_address||String(catalog.marketplace_product_id)!==productId||
       Address.parse(catalog.seller_wallet_raw).equals(Address.parse(buyer))||
@@ -260,6 +268,7 @@ Deno.serve(async(req:Request)=>{
       !Number.isSafeInteger(previous.deadline_seconds)||
       previous.deadline_seconds<=Math.floor(Date.now()/1000)+30)
     throw Error("Previous Mainnet purchase attempt needs chain review; do not pay twice");
+   await requireBuyer();
    return reply(origin,200,{success:true,network:"mainnet",...(v4?{chain_version:"v4-mainnet",checkout_enabled:false}:{}),intent_id:previous.id,
     product_id:productId,marketplace_raw:previous.marketplace_raw,
     buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
@@ -284,6 +293,7 @@ Deno.serve(async(req:Request)=>{
     const signed=buildSignedAnchor({...anchorQuote,queryId:BigInt(queryId),deadline},seed,quoteKey,Math.floor(Date.now()/1000));
     if(signed.price!==price)throw Error("Signed price mismatch");signedPayload=signed.payload;
    }
+   await requireBuyer();
    const {data,error}=await db.from("marketplace_v3_mainnet_purchase_intents").insert({
     catalog_product_id:x.product_uuid,requester_id:userResult.user.id,network_global_id:-239,
     marketplace_raw:marketplace.toRawString().toLowerCase(),chain_product_id:productId,

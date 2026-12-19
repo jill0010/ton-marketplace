@@ -11,7 +11,7 @@ const observedListingRequests=new WeakMap<AuctionPageScope,string|null>();
 // than silently replace it after native identity changes or local teardown.
 export function createAuctionPageScope(wallet:string,target:string,session:unknown,now:number):AuctionPageScope|null{
  const authority=nativeSessionScope(session,now,true);
- if(!authority||!raw.test(wallet)||!(target==="history"||target==="fixed-price-listing"||target.startsWith("draft:[")||target.startsWith("detail:")&&uuid.test(target.slice(7))))return null;
+ if(!authority||!raw.test(wallet)||!(target==="history"||target==="fixed-price-listing"||target.startsWith("fixed-buyer:[")||target.startsWith("draft:[")||target.startsWith("detail:")&&uuid.test(target.slice(7))))return null;
  let active=true,busy=false,seq=0;
  return Object.freeze({wallet,target,authority:Object.freeze(authority),live:()=>active,seal(){active=false;busy=false;++seq},begin(){
   if(!active||busy)return null;

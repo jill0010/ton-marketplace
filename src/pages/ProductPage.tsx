@@ -16,6 +16,8 @@ import { useNavigate, useParams } from "react-router-dom"
 import { getListedProductById, invalidateListedProductsCache, getCurrentUsernameListingId } from "../services/products"
 import { normalizeListingUsername } from "../lib/username-listing-link"
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
+import {useAuctionPageScope} from "../hooks/useAuctionPageScope"
+import {fixedBuyerTarget,runFixedBuyerRequest,verifyBuyerPage,type BuyerListing} from "../lib/fixed-buyer-scope"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
 import { GramTokenMark } from "../components/GramTokenMark"
@@ -134,6 +136,28 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
   const id=resolvedId??routeId
   const navigate = useNavigate()
   const [product, setProduct] = useState<Product | null>(null)
+  const normalizeBuyer=(address:string)=>Address.parse(address).toRawString();
+  let buyerListing:BuyerListing|null=null,buyerWallet:string|null=null;
+  try{
+    if(product&&product.id===id&&product.deliveryMode==="escrow"&&isWalletVerified&&walletAddress&&tonConnectUI.wallet?.account.chain==="-239"){
+      const m=product.productMetadata??{},v4=m.chain_version==="v4-mainnet"||m.v4_mainnet_product_id!=null;
+      const chainId=m[v4?"v4_mainnet_product_id":"v3_mainnet_product_id"],contract=m[v4?"v4_mainnet_marketplace_address":"v3_mainnet_marketplace_address"];
+      if((typeof chainId==="string"||typeof chainId==="number"&&Number.isSafeInteger(chainId))&&typeof contract==="string"&&product.nftItemAddress&&product.sellerWalletRaw&&product.marketplaceContractAddress&&normalizeBuyer(contract)===normalizeBuyer(product.marketplaceContractAddress)){
+        buyerListing={uuid:product.id,version:v4?"v4-mainnet":"v3-mainnet",productId:String(chainId),marketplace:normalizeBuyer(contract),item:normalizeBuyer(product.nftItemAddress),seller:normalizeBuyer(product.sellerWalletRaw),kind:product.type,price:toNano(product.priceTonExact).toString(),anchor:String(m.v4_anchor_micros??"0")};
+        buyerWallet=normalizeBuyer(walletAddress);
+      }
+    }
+  }catch{/* invalid catalog binding remains closed */}
+  const buyerPage=useAuctionPageScope(buyerWallet,buyerListing?fixedBuyerTarget(buyerListing):null);
+  const readBuyerNative=async()=>{const r=await anonymousSupabase.auth.getSession();if(r.error)throw Error("Buyer session unavailable");return r.data.session};
+  async function buyerRequest(epoch:number,endpoint:string,options:{body:Record<string,unknown>}){
+    if(!buyerPage||!buyerListing)throw Error("Reopen verified buyer page");
+    return runFixedBuyerRequest(buyerPage,buyerListing,endpoint,options.body,normalizeBuyer,readBuyerNative,()=>epoch===v3ObservationEpoch.current,Date.now,(body,token)=>anonymousSupabase.functions.invoke(endpoint,{body,headers:{Authorization:"Bearer "+token}}));
+  }
+  async function checkBuyerPage(epoch:number){
+    if(!buyerPage||!buyerListing)throw Error("Reopen verified buyer page");
+    await verifyBuyerPage(buyerPage,buyerListing,readBuyerNative,()=>epoch===v3ObservationEpoch.current,Date.now,async()=>undefined);
+  }
   const anchor=productAnchor(product),displayRate=useV4DisplayRate(anchor!==null),displayPrice=product?displayProductPrice(product,displayRate):null
   const isSeller = (()=>{try{return Boolean(product?.sellerWalletRaw && walletAddress && tonConnectUI.wallet?.account.chain==="-239" && Address.parse(product.sellerWalletRaw).equals(Address.parse(walletAddress)))}catch{return false}})()
   const giftDetails = useGiftPublicDetails(product?.type === "gift" && product.id === id ? product.id : null)
@@ -260,7 +284,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
     setDelistConfirmation(null)
     resolveAnchorConfirmation(false)
     return ()=>{const resolve=anchorDecision.current;anchorDecision.current=null;resolve?.(false)}
-  }, [id, walletAddress, tonConnectUI.wallet?.account.chain])
+  }, [id, walletAddress, tonConnectUI.wallet?.account.chain,buyerPage])
 
   const isV4Listing = product?.productMetadata?.chain_version === "v4-mainnet" ||
     product?.productMetadata?.v4_mainnet_product_id != null
@@ -835,6 +859,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
         ))
         return
       }
+      await checkBuyerPage(observationEpoch);
       const metadata = product.productMetadata ?? {}
       const rawId = metadata.v3_mainnet_product_id
       const rawAddress = metadata.v3_mainnet_marketplace_address
@@ -925,6 +950,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
         buyerAddress: wallet.account.address,
         nowSeconds,
       })
+      await checkBuyerPage(observationEpoch);
       if (observationEpoch !== v3ObservationEpoch.current ||
           tonConnectUI.wallet?.account.chain !== "-239" ||
           !tonConnectUI.wallet.account.address ||
@@ -978,7 +1004,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
           !product.marketplaceContractAddress || !product.nftItemAddress || !product.sellerWalletRaw ||
           !Address.parse(address).equals(Address.parse(product.marketplaceContractAddress))) throw Error("Invalid V4 listing binding")
       const price = toNano(product.priceTonExact)
-      const {data,error} = await supabase.functions.invoke("marketplace-v2-state", {body:{
+      const {data,error} = await buyerRequest(epoch,"marketplace-v2-state", {body:{
         action:"v4-checkout-quote",network_global_id:-239,marketplace_address:address,product_id:id,
         item_address:product.nftItemAddress,seller_address:product.sellerWalletRaw,price_nano:price.toString()
       }})
@@ -1020,7 +1046,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
       const identity=v4PurchaseIdentity()
       if(!identity)return
       const buyer=Address.parse(wallet.account.address).toRawString()
-      const {data,error}=await supabase.functions.invoke("marketplace-v3-mainnet-order-status",{body:{
+      const {data,error}=await buyerRequest(epoch,"marketplace-v3-mainnet-order-status",{body:{
         product_id:identity.productId,marketplace_address:identity.marketplace,buyer_address:buyer}})
       if(epoch!==v3ObservationEpoch.current)return
       if(error||data?.success!==true||data.network!=="mainnet"||data.maySign!==false||data.mayBroadcast!==false)
@@ -1063,8 +1089,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
         await readV4OrderStatus()
         return
       }
-      await ensureAnonymousSession()
-      const {data:intent,error}=await anonymousSupabase.functions.invoke("marketplace-v3-mainnet-purchase-intent",{body:{
+      const {data:intent,error}=await buyerRequest(epoch,"marketplace-v3-mainnet-purchase-intent",{body:{
         chain_version:"v4-mainnet",product_uuid:identity.uuid,product_id:identity.productId,
         marketplace_address:identity.marketplace,buyer_address:buyer,price_nano:identity.price.toString()
       }})
@@ -1078,6 +1103,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
         const accepted=await new Promise<boolean>(resolve=>{anchorDecision.current=resolve;setAnchorConfirmation({total:formatMainnetTon(request.messages[0].amount)});const timeout=window.setTimeout(()=>{if(anchorDecision.current===finish)resolveAnchorConfirmation(false)},Math.max(0,(request.validUntil-15)*1000-Date.now()));function finish(value:boolean){window.clearTimeout(timeout);resolve(value)}anchorDecision.current=finish;});
         if(!accepted)return;
       }
+      await checkBuyerPage(epoch);
       const current=tonConnectUI.wallet
       if(epoch!==v3ObservationEpoch.current||current?.account.chain!=="-239"||
          !Address.parse(current.account.address).equals(Address.parse(buyer))||
@@ -1097,12 +1123,12 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
   }
 
   useEffect(()=>{
-    if(!isV4Listing||!product||!walletAddress||isSeller)return
+    if(!isV4Listing||!product||!walletAddress||isSeller||!buyerPage)return
     const refresh=()=>{if(!document.hidden)void readV4OrderStatus()}
     refresh()
     const timer=window.setInterval(refresh,15000)
     return ()=>window.clearInterval(timer)
-  },[isV4Listing,product?.id,product?.status,walletAddress,isSeller,tonConnectUI.wallet?.account.chain])
+  },[isV4Listing,product?.id,product?.status,walletAddress,isSeller,tonConnectUI.wallet?.account.chain,buyerPage])
 
   function pendingMainnetPurchaseKey() {
     if (isV4Listing) return null
@@ -1231,8 +1257,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
       // The server independently enforces the same S09 release gate, current
       // chain listing, exact price, buyer wallet and unique payment query ID.
       // No browser-provided transaction hash can create a chain order.
-      await ensureAnonymousSession()
-      const { data: intent, error: intentError } = await anonymousSupabase.functions.invoke(
+      const { data: intent, error: intentError } = await buyerRequest(epoch,
         "marketplace-v3-mainnet-purchase-intent", {
           body: {
             product_uuid: product.id,
@@ -1274,6 +1299,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
         buyerAddress: intent.buyer_wallet_raw,
         nowSeconds: issuedAt,
       })
+      await checkBuyerPage(epoch);
       if (request.messages.length !== 1 ||
           request.messages[0].amount !==
             (BigInt(intent.price_nano) + BigInt(intent.reserve_nano)).toString(10) ||
@@ -1403,8 +1429,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
       // An indexed order is a server-observed projection, not an instruction to
       // pay or an independent finality proof. Compare its immutable IDs against
       // the live on-chain getter before showing customer-facing progress.
-      await ensureAnonymousSession()
-      const { data: mirror, error: mirrorError } = await anonymousSupabase.functions.invoke(
+      const { data: mirror, error: mirrorError } = await buyerRequest(observationEpoch,
         "marketplace-v3-mainnet-order-status",
         { body: { product_id: productId.toString(10), marketplace_address: mainnetAddress,
           buyer_address: buyerAddress.toRawString() } }
@@ -1527,7 +1552,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
   // Restore monitoring after a page reload or wallet reconnect. This only
   // reads chain state and never resubmits a wallet transaction.
   useEffect(() => {
-    if (!product || !walletAddress) return
+    if (!product || !walletAddress || !buyerPage) return
     const key = pendingMainnetPurchaseKey()
     if (!key) return
     try {
@@ -1542,7 +1567,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
     } catch {
       // Storage is optional, not payment authorization.
     }
-  }, [id, product?.id, product?.status, walletAddress, tonConnectUI.wallet?.account.chain, isSeller])
+  }, [id, product?.id, product?.status, walletAddress, tonConnectUI.wallet?.account.chain, isSeller,buyerPage])
   useEffect(() => {
     if (!v3MainnetOrderWatching) return
     const poll = window.setInterval(() => {

@@ -1,6 +1,7 @@
 // S09 customer-facing Mainnet V3 order status. No client-supplied payment
 // assertion, signing, broadcast or state mutation. Only chain-indexed rows.
 import { Address } from "npm:@ton/core@0.63.1";
+import {fixedBuyerWallet} from "../_shared/fixed-buyer-wallet.ts";
 import { getV4MainnetBinding } from "../_shared/marketplace-v4-release.ts";
 
 import { createClient } from "npm:@supabase/supabase-js@2.118.0";
@@ -86,6 +87,15 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, service, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
+    const token=req.headers.get("authorization")??"";
+    if(!/^Bearer [A-Za-z0-9._-]{20,4096}$/.test(token))return respond(origin,401,{success:false});
+    async function buyerAdmitted(){
+      const {data:u,error:ue}=await admin.auth.getUser(token.slice(7));
+      if(ue||!u.user?.id||u.user.is_anonymous!==true)return false;
+      const {data:proof,error:pe}=await admin.rpc("get_current_ton_wallet_identity",{p_auth_user_id:u.user.id});
+      return !pe&&fixedBuyerWallet(u.user,proof,buyerRaw,x=>Address.parse(x).toRawString().toLowerCase(),Date.now());
+    }
+    if(!await buyerAdmitted())return respond(origin,403,{success:false});
     const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
       .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,price_nano,reserve_nano,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,payment_tx_hash,nft_delivery_tx_hash,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
       .eq("network_global_id", -239)
@@ -94,10 +104,10 @@ Deno.serve(async (req: Request) => {
       .eq("buyer_wallet_raw", buyerRaw)
       .maybeSingle();
     if (error) throw Error("Order projection unavailable");
-    if (!data) return respond(origin, 200, {
-      success: true, network: "mainnet", found: false,
-      maySign: false, mayBroadcast: false,
-    });
+    if (!data){
+      if(!await buyerAdmitted())return respond(origin,403,{success:false});
+      return respond(origin,200,{success:true,network:"mainnet",found:false,product_id:body.product_id,buyer_wallet_raw:buyerRaw,marketplace_raw:expected.toRawString().toLowerCase(),maySign:false,mayBroadcast:false});
+    }
     const exactNumeric = (value: unknown): string => {
       if (typeof value === "string" && /^(0|[1-9][0-9]*)$/.test(value)) return BigInt(value).toString(10);
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
@@ -226,8 +236,9 @@ Deno.serve(async (req: Request) => {
       // supplied by the trusted verifier, not cryptographic proof performed
       // in this read-only HTTP handler. No verifier => no completed order.
     }
+    if(!await buyerAdmitted())return respond(origin,403,{success:false});
     return respond(origin, 200, {
-      success: true, network: "mainnet", found: true,
+      success: true, network: "mainnet", found: true,buyer_wallet_raw:buyerRaw,marketplace_raw:expected.toRawString().toLowerCase(),
       order_id: exactNumeric(data.chain_order_id), product_id: body.product_id,
       intent_id: intent.id,
       payment_state: data.payment_state, nft_delivery_state: data.nft_delivery_state,
