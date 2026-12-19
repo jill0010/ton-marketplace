@@ -55,3 +55,10 @@ Deno.test("workspace retains only a bounded inert snapshot during refresh failur
  assert(adminWorkspaceReadMode({...base,hasSnapshot:false})==="hidden","rejected session retained");
  assert(adminWorkspaceReadMode({...base,unavailable:true,lastSuccessAt:0})==="hidden","unverified snapshot retained");
 });
+
+Deno.test("admin admission rejects nonfinite or noninteger clocks and expiry",()=>{
+ const a={actor:"fixture-actor",address,fast:true};const v={...initialAdminSession,actor:a.actor,formal:"allowed" as const,phase:"ready" as const,admission:a,expiresAt:1000};
+ for(const expiresAt of [Infinity,NaN,1000.5,Number.MAX_SAFE_INTEGER+1])assert(!visibleAdminAdmission({...v,expiresAt},wallet,999),"invalid expiry");
+ for(const now of [Infinity,NaN,-1,999.5])assert(!visibleAdminAdmission(v,wallet,now),"invalid clock");
+ assert(visibleAdminAdmission(v,wallet,999)===a,"valid clock");
+});

@@ -1,7 +1,7 @@
 import {exportWorkbook} from "../lib/growth-workbook-download";
 import {useEffect,useRef,useState} from "react";
 import {useSearchParams} from "react-router-dom";
-import {supabase} from "../lib/supabase";
+import {useWorkspaceAuthority} from "../hooks/useWorkspaceAuthority";
 
 const events:Record<string,string>={verified_new_customer:"新人有效身份验证",first_listing:"首次有效上架",first_settled_sale:"首次真实成交",product_promotion:"商品推广",premium_paid:"Premium 实际购买",ads_valid_spend:"Ads 有效消费",ads_first_deposit:"Ads 首次充值"};
 const campaignStates:Record<string,string>={draft:"草稿",active:"启用",paused:"暂停",ended:"结束"};
@@ -15,8 +15,8 @@ const btn="rounded-lg border border-white/15 px-3 py-2 text-sm disabled:opacity-
 const inp="w-full rounded-lg border border-white/15 bg-[#11151e] p-2";
 function nano(value:string){if(!/^[0-9]{1,10}(?:\.[0-9]{1,9})?$/.test(value))throw Error("金额最多九位小数");const [w,f=""]=value.split(".");const n=BigInt(w)*1000000000n+BigInt(f.padEnd(9,"0"));if(n<=0n||n>9223372036854775807n)throw Error("金额超出范围");return n.toString()}
 function display(v:string){if(!/^[0-9]+$/.test(String(v)))return "—";const n=BigInt(v),f=(n%1000000000n).toString().padStart(9,"0").replace(/0+$/,"");return (n/1000000000n).toString()+(f?"."+f:"")}
-async function rpc(name:string,args:Record<string,unknown>={}){const {data,error}=await supabase.rpc(name,args);if(error)throw Error(error.message);return data}
 export function GrowthCenter({root,canEdit}:{root:boolean;canEdit:boolean}){
+ const {rpc}=useWorkspaceAuthority();
  const [claims,setClaims]=useState<{execution_enabled:boolean;claims:{id:string;campaign_id:string;source_kind:string;source_id:string;amount_nano:string;state:string;revision:number;review_after:string;auto_review_blocker?:string|null}[];budgets:{id:string;budget_nano:string;reserved_nano:string;available_budget_nano?:string;pending_nano?:string;credited_nano?:string;auto_ads_enabled?:boolean;auto_ads_revision?:number}[]}|null>(null),[source,setSource]=useState(""),[campaign,setCampaign]=useState("");
  const [s,setS]=useState<Snapshot|null>(null),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
  const [title,setTitle]=useState(""),[event,setEvent]=useState("verified_new_customer"),[reward,setReward]=useState("ton"),[beneficiary,setBeneficiary]=useState("inviter"),[amount,setAmount]=useState(""),[budget,setBudget]=useState(""),[start,setStart]=useState(""),[end,setEnd]=useState(""),[limit,setLimit]=useState("1"),[review,setReview]=useState("7"),[windowDays,setWindowDays]=useState("30"),[reason,setReason]=useState("");

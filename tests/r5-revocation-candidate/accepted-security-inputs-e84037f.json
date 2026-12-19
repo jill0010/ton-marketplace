@@ -1,0 +1,16 @@
+{
+  "acceptedCommit": "e84037f22ed6cffa4e0ee46918d881402d59ab8d",
+  "workflowRuns": [
+    50140231101,
+    50140230984
+  ],
+  "gitBlob": {
+    "package-lock.json": "0d37e33ad2a926fa9bd908fcc31e541d902d7857",
+    "deno.lock": "574912ce4e9741fc5f6b2345d0e813ea3b640521",
+    "supabase/functions/deno.lock": "9ded8bf812dd94934a6b81d6fec759a1a54b1b54",
+    "docs/operations/FREEGMENT_SHARED_SECURITY_ARCHITECTURE.md": "e8f03a54a6d471085ddb6ba658d0094309f4a268",
+    "docs/operations/V4_OFFCHAIN_P3_7_RELEASE_BLOCKERS.json": "9b55d0f157f48fbaec65848aadc5f4e87318a11b"
+  },
+  "coverage": "accepted snapshot; not independent upstream provenance or runtime permission proof",
+  "jsrAdvisories": "not verified"
+}

@@ -32,7 +32,7 @@ begin
  perform set_config('request.jwt.claim.sub','0744f173-3f36-438f-b265-9cb3be95ad78',true);
  perform set_config('request.jwt.claims','{"aal":"aal2"}',true);
  execute 'set local role authenticated';
- if not public.v4_channel_admin_decide_agreement('10000000-0000-4000-8000-000000000191',true,'Fixture approved',gen_random_uuid()) then raise exception 'Review failed';end if;
+ if not public.v4_channel_admin_decide_agreement(oid,'10000000-0000-4000-8000-000000000191',true,'Fixture approved',gen_random_uuid()) then raise exception 'Review failed';end if;
  execute 'reset role';
  if public.v4_channel_v2_approved_split(oid)->>'buyerPrincipalNano' is distinct from '3000000' then raise exception 'Missing bound approval';end if;
  if exists(select 1 from v4_channel_admin_private.dispatch_admissions where order_id=oid) then raise exception 'Unexpected dispatch';end if;

@@ -1,0 +1,9 @@
+# R6.2-A static test helper scope repair — NO_GO
+
+Failed baseline b7bb8207b1c8fbb6121fe179b68157f122144428. Focused run 50308424541 passed both jobs. Full run 50308424426 passed four jobs and failed dependency-and-release job 155180131050. Actual failure: static test 38, ReferenceError: read is not defined; 37/38 passed. Subsequent lock metadata and advisory steps skipped. The other tests were not affected by that reference error.
+
+Frontend job 155180131475 passed all 147 Deno tests, including the four new revision/observation/error-isolation tests, and 16 browser assertions. Revocation lab job 155180130743 retained exact 27 original/catalog OID matches, 412 catalog routines, 51 related callers, 26 triggers, 1,056 scanned files, 111 files with candidates, 20 nonliteral dispatch locations, closed identity table/column privileges, final 64 workspace RPC ACLs and forced lab removal. R6.1 remains frozen.
+
+Repair: declare the same local UTF-8 source reader using the existing readFileSync import as used by adjacent tests. All nine underlying source marker conditions were independently checked against the exact failed commit and matched. No test removed or assertion weakened. No business source, ACL, dependency, workflow, production configuration or migration changed. Full CI rerun required; advisory results not inferred from skipped checks.
+
+R6.2-A next: only after full green CI, persist the three profile/avatar RPCs in the disposable integrated assembly and verify exact expected Telegram identity revision, scoped server admission and actual positive/negative behavior. R6.2-B not started. R5 and R6.1 are not reopened. Preserve all eight blockers, twelve device cases, six asset architecture, V4 listing hard block and NO_GO. Synthetic-only, no deployment, main merge, production DB mutation, real payment/signature/ownership transfer or transaction.

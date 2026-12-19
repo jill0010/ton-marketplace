@@ -1,0 +1,2552 @@
+{
+  "baseCandidate": "7da804d7252311de7e266c8104ed8164f22d91f0",
+  "r6CommonAncestor": "154d90918f742f8bc52adb195ba42448ba524dd8",
+  "r6FrozenD": "b3f3b79e95c71eb9536882e77be652be6225c90f",
+  "r6PartialE": "0907a22c6ded1e7518b0bc235b141709c84b117e",
+  "decision": "NO_GO",
+  "historicalMigrated": 0,
+  "pathsD": [
+    {
+      "path": "contracts/marketplace/experiments/v3-settlement-attestation.mjs",
+      "sourceSha": "f93fbcd7ea35c3a40b3e5f7e71d5a6486e87159b",
+      "candidateSha": "44a81540ed6f49e9a27c83ba395c06888bb7b85e",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "contracts/marketplace/scripts/channel-testnet-auto-quorum.mjs",
+      "sourceSha": "7f03c77a7987c41c97399f8555d02a9ca13c797b",
+      "candidateSha": "d83cb6123477c4d7ceeda760bd0e385cb7247d25",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "contracts/marketplace/scripts/channel-testnet-fixture-settlement.mjs",
+      "sourceSha": "073f3e3b48c3652855438b1a73752f7538a01021",
+      "candidateSha": "015f6f2ae7596986beca3aef2b06a1fe075def62",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "contracts/marketplace/scripts/channel-testnet-pilot-quorum.mjs",
+      "sourceSha": "98ad555ac426d52531458c699907bdf108e72222",
+      "candidateSha": "43f182804b3fb0a7d4e6e8d727a9477892f579d4",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "contracts/marketplace/scripts/channel-testnet-v2-quorum.mjs",
+      "sourceSha": "7a20cc1b6abf98c4dce4686ca7a9fed2dc389abc",
+      "candidateSha": "fe8af92dcd4997b8bd3d73bc19de821a8e79c902",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "contracts/marketplace/scripts/nft-auction-customer-alerts.mjs",
+      "sourceSha": "0575c340a76e248472624ccd0412ed04fab6eeff",
+      "candidateSha": "f5144367a89722d0c24bc653f7e1c18e92c1bb9b",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "contracts/marketplace/scripts/nft-auction-customer-alerts.test.mjs",
+      "sourceSha": "0aac1f46aa4f83663ed832b68e26778dc8ea2640",
+      "candidateSha": "19e3d8be8b2c2a5dbf0bfa8cf150d5c940b80b49",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "deno.lock",
+      "sourceSha": "574912ce4e9741fc5f6b2345d0e813ea3b640521",
+      "candidateSha": "64c57f4965e90cdbe196d0afb8cb7418721e775b",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "package-lock.json",
+      "sourceSha": "0d37e33ad2a926fa9bd908fcc31e541d902d7857",
+      "candidateSha": "59c76254ccbb380869076bf18025a1158ba8c66d",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "package.json",
+      "sourceSha": "5bc1d01c058ebb54211a0f2f8bd84f63e113c789",
+      "candidateSha": "8d09bb4c5bb6d3a1ee00a91e02bb66e9e074cb7e",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "scripts/admin-wallet-admission.test.ts",
+      "sourceSha": "df136f74259b185b83901700afa9da069193321b",
+      "candidateSha": "6e47d8f3363fe3875ae780d2841fef1fefc54e46",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "scripts/marketplace-wallet-login.test.ts",
+      "sourceSha": "fa1ff7bb22239ebcd00919a15702fb6fd1dbce0e",
+      "candidateSha": "947e5cd0014b960f9f5ee8824106fb2b1d9d78a2",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "scripts/offchain-p34-release-block.test.mjs",
+      "sourceSha": "5fb299469067850ab3ec53d12f76f40d6f9f2e05",
+      "candidateSha": "0dc63c37a3488f25e07b0be97f3a65d1ef720283",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "scripts/offchain-p37-release-block.test.mjs",
+      "sourceSha": "d047d6850bbbdf6c37b18b99bb4b074c62c9be2b",
+      "candidateSha": "e77c8c6ce6a0c8e90ae2ddbf7bf35a6432917708",
+      "decision": "adapted to candidate or W02"
+    },
+    {
+      "path": "scripts/r5-wallet-device-session.test.ts",
+      "sourceSha": "0261f94ffa8079460a360a2b8f9736b83e061eca",
+      "candidateSha": "22c8f8465cc72f9b3fc6ce9da23201826d1d28c6",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/AdminSaleCountdown.tsx",
+      "sourceSha": "bd4dcdf522f777c528748064349025d9a3385e18",
+      "candidateSha": "d7c3d1154bfc23aabceaf57056b19d598abc2ece",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/AdminSessionProvider.tsx",
+      "sourceSha": "8a6ea6f2462ecb4bfb062b95405c07e5a6efdd7c",
+      "candidateSha": "dd88658aa74f5d44b5ffef123a3117d891a2609a",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/AdminShell.tsx",
+      "sourceSha": "2de1679c4039d537542387daf32cdf1752ae410e",
+      "candidateSha": "e37f11f88bd28ddec1ff1475c9a65cefeb24345d",
+      "decision": "adapted to candidate or W02"
+    },
+    {
+      "path": "src/components/AdminWalletLogin.tsx",
+      "sourceSha": "fcfa0aec176650d3784df9f51fa83327dae3c2c9",
+      "candidateSha": "8dc06790bb3f43bfd2b8b354ca56aea3bd529863",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/AdminWalletStep.tsx",
+      "sourceSha": "836400b7a17c8b7aaa72938b5620255cfbcdc491",
+      "candidateSha": "e05e1dd25d78ef5994851f2bb3a6261b8d65168b",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/AdsAdminMfa.tsx",
+      "sourceSha": "de056c058745fa56d2b084b6764c79cdf782d30c",
+      "candidateSha": "44b43c98f251f66ef85088d60f2025fea61a2266",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/ChannelAgreements.tsx",
+      "sourceSha": "96b7e76e199288bbc6db800ad1a92f40deaf81fc",
+      "candidateSha": "3ac2fb302c9ce47b0317c20ee91f2a266e5e3401",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/ChannelAppeals.tsx",
+      "sourceSha": "a8ab0681849a435a92914c68935e3e4c80e7b554",
+      "candidateSha": "924233479fd230406a909c034f95ffef3e6e3a6b",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/ConnectTelegramButton.tsx",
+      "sourceSha": "be00ed9dac685a46fdac661e756fa8784764e8e7",
+      "candidateSha": "577d8312dce962ab777a20f12f8ce5e200790cd6",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/CustomerBotMenuEditor.tsx",
+      "sourceSha": "0adf1774f7ea50dde6873c6192c317106677401c",
+      "candidateSha": "335e697912a870882b5980ff635ad7d6cde1a04e",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/GrowthCenter.tsx",
+      "sourceSha": "b794cc92fa4f4ef7d6f68c6fa5f4aef94ac57037",
+      "candidateSha": "798eb5bb303ac6868e7f0cfddc2e8fd12e90066c",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/LinkedTelegramAssets.tsx",
+      "sourceSha": "873567e19696a56dd2cb576262bcec88086e45ff",
+      "candidateSha": "0a53c8e39e5244d230afc5199972663d97c4e5c2",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/OffchainPurchaseIntent.tsx",
+      "sourceSha": "a8d14e0e5f1983aaa35f4c812596e63b455a131e",
+      "candidateSha": "30ca08b6e46084c80a677e44acf4a057e5537ab0",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/V4AdminControls.tsx",
+      "sourceSha": "93e7f25cf5640f17f24b48ace2ce70c7e690f183",
+      "candidateSha": "53f0e434f252f0d02fb19f4185cfc8e7c5c93ba6",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/V4ChainAdminControls.tsx",
+      "sourceSha": "5fb9e102ec1d2737d074d7eb3e11e09be585c990",
+      "candidateSha": "d1cb6cd1dc101c0fded5c2d4d5e25f1db5dc8625",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/useAdminWalletConfirmation.ts",
+      "sourceSha": "ec7eb139980612dec577043d5f432e617d8aa632",
+      "candidateSha": "b8e4183831cf6c09b618444dd8f01b7868c693f0",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/hooks/useMarketplaceWallet.ts",
+      "sourceSha": "c726bf5cb2ca3f35c38fc35784016661d40399f4",
+      "candidateSha": "e2349924be7378c6acd95a88628deb18b307b78a",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/hooks/useVerifiedTonWallet.ts",
+      "sourceSha": "122d77885ee3add7bc17887cb7c30d0a5e91bce1",
+      "candidateSha": "f01e1aff8e9c53ad80e36920be3b08034b6f1d3b",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-session-view.ts",
+      "sourceSha": "eede1b0b049ff19f829809030b6d3b7ee819b0dd",
+      "candidateSha": "fc100b2627e85c82cf3c72d2bf59fde5f7f46137",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-wallet-admission.ts",
+      "sourceSha": "fa64b7b606188801d28052ec1ec53df49c6e5959",
+      "candidateSha": "0bc0fae858632d920852a8bc324942f6d8d2c70f",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/marketplace-wallet-login.ts",
+      "sourceSha": "07ae3243e2701f7fc95159d2823211759bd2f966",
+      "candidateSha": "5a2f4442c16c472e300b1c14400187936fbc3c64",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/nftAuction.ts",
+      "sourceSha": "122ebc04e313ec9bc7eda52d4d18b3ddfe87667f",
+      "candidateSha": "9c03a0ac11efebe8253e0163083a7bd8b739d601",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/offchain-device-session.ts",
+      "sourceSha": "039a1e4e08e3bfec623988edf50ec36d960926d9",
+      "candidateSha": "caeca0f7e3a4ed1024d1c8140b14ceffbfe3dde6",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/ops-telegram-login.ts",
+      "sourceSha": "f5d01a9d7a1a285bb378247a0c8f1f53a7865a40",
+      "candidateSha": "dc5a8fa1f423e8798da229c4bd0a24cb9743e157",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/supabase.ts",
+      "sourceSha": "07210ff8f8fc1d21f0b79f1d44ba5ed8bdc6e11b",
+      "candidateSha": "bea598990116d7e074d75e2ca6cc2f56a94e1ceb",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/telegram-login.ts",
+      "sourceSha": "64ae632d0ccfb049de27e42cbdbd84b415071d24",
+      "candidateSha": "eb93dd2909f601f8b195a84d3b1dd0ae92dba9dc",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/mini-app/account-view.tsx",
+      "sourceSha": "c399140df5f63d007685b2c9cc3e206d4cba1dfd",
+      "candidateSha": "93ed56328bd1372e81926b5273044e4af1be587c",
+      "decision": "adapted to candidate or W02"
+    },
+    {
+      "path": "src/mini-app/ads-view.tsx",
+      "sourceSha": "20043f321e07fef916cabf11d534cc66b6e8516a",
+      "candidateSha": "f1914ccab66ade7989b70857896449f7d3bd8a85",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/mini-app/wallet-view.tsx",
+      "sourceSha": "c99d8867cbe6842b1f502eb008dbc280fca9b607",
+      "candidateSha": "5fabc577e549ce92a334c82f0c9d41d1cbd079a0",
+      "decision": "adapted to candidate or W02"
+    },
+    {
+      "path": "src/pages/AdminCenterPage.tsx",
+      "sourceSha": "5325f8ffe9eb41a0f2b01d53e61f63a1108e0718",
+      "candidateSha": "fcf002b41ccc2795efcaf01a14816b1e9bf0c911",
+      "decision": "adapted to candidate or W02"
+    },
+    {
+      "path": "src/pages/AdminLoginPage.tsx",
+      "sourceSha": "99934261a44be3433f612777b5afbfac8eef4b07",
+      "candidateSha": "379868b82f50ca4a2bd8c98d650542559200c391",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/pages/AdminResetPasswordPage.tsx",
+      "sourceSha": "7ae035a85a6aacdfa405883f7c42f1d8cec21452",
+      "candidateSha": "b947194fe586a61efbd3222358006baf91cb7a41",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/pages/MyBidsPage.tsx",
+      "sourceSha": "a2e80737005112a27f692b1c3327d946feb88304",
+      "candidateSha": "4cc247b1c7cb81d303dee79d73c56d8b3c055287",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/pages/OffchainAssetsPage.tsx",
+      "sourceSha": "65d7eb2d3201833b42fa0e1761ce5f9575e39056",
+      "candidateSha": "922b5f90dad494c6754b0274f86ff535dd4ec689",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/pages/OffchainIntentRecipientPage.tsx",
+      "sourceSha": "01786e893ed4bb508f99f4ee431396a74826f5d2",
+      "candidateSha": "e27599cf3fc861e215a793e2e8ebdc3fa9eba434",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/pages/OffchainOrdersPage.tsx",
+      "sourceSha": "6039ca9875cd846707c968afc07bf226d37444e2",
+      "candidateSha": "d52f6229a4f7183b49ad9e2daf787ef9a9826274",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/pages/OffchainRecipientPage.tsx",
+      "sourceSha": "5886f9e3976318eabe395956f9baa992d6cedddb",
+      "candidateSha": "34807240c312be446a7b47b1a27cfe9c3becad9d",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/pages/TelegramLoginPage.tsx",
+      "sourceSha": "81311957cd966b6c88e3202a4ca84ab6e54a2318",
+      "candidateSha": "518ac35ae1a6ea71449f223b20dfb570c13252fe",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts",
+      "sourceSha": "7e3a2c5ade7e7f6355c0b1edb434b27cbfe51435",
+      "candidateSha": "7cff3be35a1306d6e9e1d2198d92590b004bc0ec",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/_shared/marketplace-v4-listing-receipt.ts",
+      "sourceSha": "491f8840cebd4a14662eb6838df80b5c431ca1e5",
+      "candidateSha": "2f218cd6c1bcf312fcec1fa478aed2550f8f059b",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/_shared/v4-admin-chain-policy.ts",
+      "sourceSha": "baf5afbd4bc1ae6964962e0e1918f79d3cafccbb",
+      "candidateSha": "911b789f413819ee58bb09ee677b444c856c8170",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/deno.lock",
+      "sourceSha": "9ded8bf812dd94934a6b81d6fec759a1a54b1b54",
+      "candidateSha": "599f1a104e66e886531d5051df7b098b1c792884",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/marketplace-v2-state/index.ts",
+      "sourceSha": "7c79f4409081ac05f29560b90f70a064b411fd15",
+      "candidateSha": "5dfdc739c9359a5cf6773c8fe4a5ebbe622a07a9",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-nft-auctions/index.ts",
+      "sourceSha": "3c2894af34869836c902e1102d2a1170c48cb755",
+      "candidateSha": "28b4d9896a5bfb43e8a6067e0905ff1d6764e417",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/index.ts",
+      "sourceSha": "13f675b9dc349e7e6a9c80752d49c3f5b834f20f",
+      "candidateSha": "1a7321ec594387410688f00c764450b78af2bc91",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/test-wallet-account.ts",
+      "sourceSha": "70e59ae6745a5233b0ef4ab8bba574165ac66391",
+      "candidateSha": "cc763a637ebb0bf672ecdffae0cf39667d0c80e6",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/test-wallet-proof.test.ts",
+      "sourceSha": "230e417993a10c4d30707f41ce2e0110d73c7640",
+      "candidateSha": "726c94a423720383fa0c590c8a301495126aafc3",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/test-wallet-proof.ts",
+      "sourceSha": "cfc83d9ad33809b81970e585e633c3efdf654ec2",
+      "candidateSha": "eac86437b5b73560b559976751abfe96eafa577f",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-bot-identity.sql",
+      "sourceSha": "5ea4e10be84540bbe76ce6b561461ad91ed29db3",
+      "candidateSha": "e857a2831f3b4c43eaf4b3b3c4e6ecaedcfe83d1",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-bot-identity.test.sql",
+      "sourceSha": "a9e8a7ac79866a393a32f74d1e35e9ee0f61a215",
+      "candidateSha": "c66a99b882fc3d0508f12ab96098a4c68a172b6c",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-customer-dispatch.sql",
+      "sourceSha": "db6fe932637b7ebc50effa11009fad241cfee49c",
+      "candidateSha": "7f75b3584a356cff2679b0e654a99cb9dd3a46e1",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-customer-dispatch.test.sql",
+      "sourceSha": "f223bf4c88fcd61e4e2c0e8056bbaa0c06bd9ed2",
+      "candidateSha": "d765f43dc56d80c7bd219200f6274760e10fd0c2",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-customer-poll.sql",
+      "sourceSha": "9b7a8aa00cfb4943525b03d9d016e007eeced1d9",
+      "candidateSha": "ce7ae9475ebd25e07117dfe5dd84daada33ea136",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-customer-poll.test.sql",
+      "sourceSha": "b33a40ee0477b9ba4b1266cdd1bac2adb4b4ced4",
+      "candidateSha": "f62551b0df1ba601a5fcf5c0ddde129d575c9340",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-escrow-broadcast.sql",
+      "sourceSha": "e00aacc123907aa433d1d43e26ebb81243a23d85",
+      "candidateSha": "b67e606b5f7728fdaa7ea69ecd5433974fb20a48",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-fast-session.sql",
+      "sourceSha": "69f516b3daa66e85b329ca31d043932569d0f535",
+      "candidateSha": "966729738b73e928e7aae10d322989e4599ffba4",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-growth-customer-notices.sql",
+      "sourceSha": "f1bd3f40106589a620d77f99b9cd1352ce49dae6",
+      "candidateSha": "21c3c0d02d34a713ef7b9fdb51af1735e4ae8f6c",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-growth-notices.sql",
+      "sourceSha": "808b479ba8ef55cc48c3dc2076aa63a5b76d5f81",
+      "candidateSha": "fc4dc7b0cc97529ab6c30b8a998d3fe7389befdf",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-growth-rewards.test.sql",
+      "sourceSha": "f4c75c3b0d91676577fca41d7da0c4a3e123c7e2",
+      "candidateSha": "097f8345d147847db836b507a13b29b759374289",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-legacy-root-access.sql",
+      "sourceSha": "0091191e0c3c49ed961fd75992ce1137c6122b18",
+      "candidateSha": "d4f3dc9f7a5462db0a0eafd8deafb3b4b8c1d69d",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-support-broadcast.sql",
+      "sourceSha": "423ac5d06cb323f6fc5d6e7cdd979c3e8d0fd068",
+      "candidateSha": "cc7b8bc3401de55f24d84e62f029aa6b328553ef",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-task-notices.sql",
+      "sourceSha": "7b329743fb53c743c3828537c7904db0cf3d9341",
+      "candidateSha": "4e082916a4014b52d68c541af409ba2f84ed5c75",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-task-notices.test.sql",
+      "sourceSha": "3891715eb48c7904ad5cf940f0bb310489ef483a",
+      "candidateSha": "16407da91d39c2a1044ee1526ac7db3aabac6213",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-task-review.test.sql",
+      "sourceSha": "f9cce66af0f0222bd6e7c5c027d080c950eb313f",
+      "candidateSha": "6e0c426e9a1d73e18c7c855a8ad452f183ab7553",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-wallet-login.sql",
+      "sourceSha": "d94861b73119b8a2c50d3c9b0b578385fa50f616",
+      "candidateSha": "20011526a8060ac54c0387b5855229b9829ad44e",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-wallet-only.sql",
+      "sourceSha": "65181aaba5c99bf8e1119534e14b54d3723ad94c",
+      "candidateSha": "4ce236b1c0b6377b878ccf1691f04c88f94e5326",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-wallet-step-audit-fix.sql",
+      "sourceSha": "0a7da710b1b281d00a3dbc0c9c7f75ce7786bcbf",
+      "candidateSha": "9cff164e1fee37aa97637f59c5b8fce35784d9ed",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-wallet-step.sql",
+      "sourceSha": "76fb7b4b38a059d02c4ae5131cf3a584cad61694",
+      "candidateSha": "5bdf32ee4665ac038b1424b010588cdad9113bc1",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-agreements.sql",
+      "sourceSha": "f4de971c9d5a33693ce45f68108f5c871e006482",
+      "candidateSha": "7ecc1a7610886182c0bccf60a918117777f94220",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-agreements.test.sql",
+      "sourceSha": "269ea740ba228fb252313cb2d6990e7145e7d7d6",
+      "candidateSha": "5d29b288941093084b5827529360d996ae7bbd04",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-appeals.sql",
+      "sourceSha": "9850bde66ffc5d347cfa5dfee4a29628c0f98743",
+      "candidateSha": "cee3577abc45f4ab5c1b597fef36f980a820c029",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-appeals.test.sql",
+      "sourceSha": "5b330e7a43c63bb8acb4c1d083a81790573e87d3",
+      "candidateSha": "a8792c8f1a44c9e577e8f9d42f82943c36269458",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-controls.sql",
+      "sourceSha": "fa5e617677f7e61dbcd43bbe74c2db35125d66b8",
+      "candidateSha": "a60e4c38c3bbce06cab1e01e8b2be62bc3a83a6a",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-unified-root.sql",
+      "sourceSha": "cb79a380451b88fcbab75ac9e89b0678b5aedc7e",
+      "candidateSha": "a456ce89f70de68d000b627747bc321b35031d26",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-v2-payment.sql",
+      "sourceSha": "ab144d63ddca0e5636eee4aecd5425296ac8dac5",
+      "candidateSha": "a13a6eb9d92558999e0bb4e0f64e55dadd0387bf",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-v2-payment.test.sql",
+      "sourceSha": "727a9f519addff71ef8b2ead5f1942eb2f2121eb",
+      "candidateSha": "0411ee08f1df79e9ac4f12d316c2e1382e7c5513",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-v2-resolution.sql",
+      "sourceSha": "bed15aaceb67af65b4408078c74779f4e2d6d88b",
+      "candidateSha": "6509d595c61ab9a2bb2d3e18c46e191659cffe23",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-v2-resolution.test.sql",
+      "sourceSha": "85b2ebb7cd4493e518a9a86fb9b8cdaebd25c1a8",
+      "candidateSha": "bdcde16a351e5fe0529670f4d12638716c89e8de",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin.sql",
+      "sourceSha": "74a73a487e7d2b8cf0a349b7f52ca808af29963a",
+      "candidateSha": "f169a870f07f82f2129cf527ea04461acc65533b",
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": ".github/workflows/r5-deno-lock-candidate.yml",
+      "sourceSha": "067781b228fd31a2d2298a3ab56194ff5d63900c",
+      "candidateSha": null,
+      "decision": "archive non-executable exact blob"
+    },
+    {
+      "path": ".github/workflows/r5-dependency-repair-candidate.yml",
+      "sourceSha": "1abbed10e13c8768acb672c9c7029aab64ed9d5e",
+      "candidateSha": null,
+      "decision": "archive non-executable exact blob"
+    },
+    {
+      "path": ".github/workflows/r5-full-project-offline.yml",
+      "sourceSha": "da840500fae79641f1320e2f32d800ec63629af3",
+      "candidateSha": null,
+      "decision": "adapted to candidate or W02"
+    },
+    {
+      "path": ".github/workflows/r5-w5-identity-only.yml",
+      "sourceSha": "ac9c98c573a3a4c191457347d632b1e8d4037f50",
+      "candidateSha": null,
+      "decision": "adapted to candidate or W02"
+    },
+    {
+      "path": "contracts/marketplace/scripts/nft-auction-alert-dispatch.test.mjs",
+      "sourceSha": "d83c7299a45ba4c11560d5cf2c5d28df2a8368b5",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "contracts/marketplace/scripts/worker-cleanup.mjs",
+      "sourceSha": "ceee0c61c705ba513b992271e4a1f567b73540dd",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/FREEGMENT_SHARED_SECURITY_ARCHITECTURE.md",
+      "sourceSha": "e8f03a54a6d471085ddb6ba658d0094309f4a268",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R5_OFFLINE_SCOPE_FREEZE_R6_HANDOFF_2026-12-18.md",
+      "sourceSha": "f30a7dc34903d41b2e7b05e78233236b7de9fbfb",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R5_SECURITY_CANDIDATE_ACCEPTANCE_ARCHIVE.md",
+      "sourceSha": "793de230119eff618012c2c9aafa2113585f09e5",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R5_W5_STAGING_PARTIAL_ACCEPTANCE_2026-12-17.md",
+      "sourceSha": "64400a7d588b6607914d4c3aed5e0654a8c6a156",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_1_ACCEPTED_CATALOG_EVIDENCE.json",
+      "sourceSha": "d9dec4826fc5310e269aff601b7a7d4f42065eda",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_1_BASELINE_INDEX.json",
+      "sourceSha": "0bf8284616ddf6e8920cc15bde712964edc59110",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_1_BASELINE_INVENTORY.md",
+      "sourceSha": "7975f445ccaf47aef15ff9dc0cbbf2893bc49065",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_1_CATALOG_SIGNATURE_REPAIR.md",
+      "sourceSha": "2c5ead2915f9854e10bd5dbc599cf4067b6e53bd",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_1_CLOSEOUT_R6_2_HANDOFF.md",
+      "sourceSha": "9a8ff317b30cb4a0cba2415a0b22d573df5dfc93",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_1_FINAL_CATALOG_EVIDENCE.md",
+      "sourceSha": "da2b82f315bda4b0f8e9eaa57790cc0a6b2158c6",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_A_ACCEPTED_CLOSEOUT.md",
+      "sourceSha": "725b73696eb4b3d23f61967ac865ee0b10264f5c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_A_OBSERVED_REVISION_PROFILE_INTEGRATION.md",
+      "sourceSha": "009ba2f78646c7c070d1dc283c0ae5ac13658eef",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_A_PROOF_SCOPE_STATIC_REPAIR.md",
+      "sourceSha": "b25458d4e376a03394134309b94a9ba319aa21fd",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_A_STATIC_HELPER_REPAIR.md",
+      "sourceSha": "78dfb6131ef83b1f3ccaab8d3720afaaaed9912a",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_B_ACCEPTED_CLOSEOUT.md",
+      "sourceSha": "17ed12a075d8f8e3036526f6ce5c13f348c5a34e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_B_ORDER_SCOPE_CANDIDATE.md",
+      "sourceSha": "90e5db30617770e2edc3a06bff07fccebd0af221",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_B_PILOT_QUOTA_FINAL_CANDIDATE.md",
+      "sourceSha": "8c12cc6e22ccbf907903d368d615fd6b1ae8c384",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_B_WALLET_FIXTURE_REPAIR.md",
+      "sourceSha": "44b0a117c73039b4598341872565b6c54e29ce27",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_C_ACCEPTED_CLOSEOUT.md",
+      "sourceSha": "12f3860bf0c1070836bd6504c4f8639ab64199a4",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_C_FINAL_CONTENTION_CANDIDATE.md",
+      "sourceSha": "d5ef9613888145acde9ebbc45266ceee2f03b481",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_C_LIFECYCLE_ISSUANCE_REPAIR.md",
+      "sourceSha": "66a9b56304dc63209e731209e8579e2fc13e5884",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_C_PAIR_ELIGIBILITY_CANDIDATE.md",
+      "sourceSha": "b02e57041561bf708ded2995709253780d10e932",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_C_PROOF_OUTCOME_SCOPE_CANDIDATE.md",
+      "sourceSha": "7b5dac3d08fe70d35cf79ebc402bf69beaab80a3",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_D_AUCTION_ALERT_SCOPE_CANDIDATE.md",
+      "sourceSha": "55872976750f9b0a79721f13221e3d1503770028",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_D_FINAL_CALLER_DISPATCH_CANDIDATE.md",
+      "sourceSha": "dfee4026bd063066b33620a904ab3bbfde39ef85",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_D_NATIVE_ALERT_CONTENTION_CANDIDATE.md",
+      "sourceSha": "1906c17f8a502417284c14f5adbdd679550b14d2",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_D_NATIVE_IMPORT_SCOPE_CANDIDATE.md",
+      "sourceSha": "373d5600eb1cb9aba5df37943a27b4f3588436de",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/R6_2_D_SUBSCRIPTION_GENERATION_REPAIR.md",
+      "sourceSha": "c1da522a32021fa0eeb42b641851297f0f12c874",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/V4_OFFCHAIN_R5_STAGING_DOMAIN.md",
+      "sourceSha": "7ed0a44e0ac917667d391e2fac3bbd673c2d291c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "docs/operations/V4_OFFCHAIN_R5_W5_IDENTITY_CANDIDATE.md",
+      "sourceSha": "b309cae98be809e7c1e8c313821214c095b2ecfc",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "scripts/admin-operation-scope.test.ts",
+      "sourceSha": "b542e08855a57bcbe8f227b18ae5b99932334b48",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "scripts/ads-mfa-controller.test.ts",
+      "sourceSha": "d9890dd4c88ba5a9eb757c127f039aa26768b94d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "scripts/anonymous-operation-scope.test.ts",
+      "sourceSha": "826f37fc167fb8c6b3eea6ae6beb1509bcc954a4",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "scripts/mini-wallet-lifetime.test.ts",
+      "sourceSha": "a05c7bade49a6cd8f8109c37ef5b1f66fc433034",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "scripts/wallet-auth-scope.test.ts",
+      "sourceSha": "d286a8840014c0d71521583d4164f87584226578",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/components/AdminWorkspaceAuthority.tsx",
+      "sourceSha": "f626a91642992b93fa156837c2b45a7a8956bb9c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/hooks/useAdminChannelReview.ts",
+      "sourceSha": "b22a3811bb821bc805a383f3a828a1b9f9617696",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/hooks/useTelegramChildFence.ts",
+      "sourceSha": "fded496f1a342b3be817e868fdae7f98784db75b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/hooks/useWorkspaceAuthority.ts",
+      "sourceSha": "123c84cc9315702eb8a9b1c7826d8da40107c49e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-auth-coordination.d.mts",
+      "sourceSha": "fe12d7d58ae1b1d767275caa402ed397ea7364aa",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-auth-coordination.mjs",
+      "sourceSha": "f41be5c2a876905901c68c1fc26f161d96b410a0",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-channel-review.ts",
+      "sourceSha": "89a9a47d6308e898bb2c23b585993f4ef19d271f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-email-recovery.ts",
+      "sourceSha": "c8790e578e41940ffa908c8ae4a4f8bbd2541991",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-native-scope.ts",
+      "sourceSha": "76826668cf55457517fb9ffd5ed799bed9849a10",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-operation-scope.ts",
+      "sourceSha": "91f81a81c589777a61177b76d9f889c2b898ca29",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-telegram-marker.ts",
+      "sourceSha": "667c91d3808dd7f3524de5e653f2e03783e67156",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-workspace-context.ts",
+      "sourceSha": "eeb778d1c444cd6cf8ed60260a5cbe013febc947",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/admin-workspace-rpc.ts",
+      "sourceSha": "7fa60e644691bbeb983e714467873f12f2f0d6b1",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/ads-mfa-controller.ts",
+      "sourceSha": "0a91b4d742c28a14e91cd5e91bad9aa0d2e6388b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/anonymous-operation-scope.ts",
+      "sourceSha": "19282d793e4d4af74143a46be8f64f0442eacdca",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/auction-alert-scope.ts",
+      "sourceSha": "cd54b6ebb6f50bedc55e47454a557ceb50b45567",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/browser-auth-lock.ts",
+      "sourceSha": "76eb2653cea419bfad01b6adf200cc224843367d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/strict-auth-lock.ts",
+      "sourceSha": "0f5238ab54910b24af169b84f038d02daef99747",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/lib/wallet-auth-scope.ts",
+      "sourceSha": "d29c095c47c45ec04213a0f5a0bebda1447c8cb3",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "src/mini-app/wallet-lifetime.ts",
+      "sourceSha": "8d841e564243681313fc608fe2c2e0da70fd14bc",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/marketplace-v2-state/admin-read-only.test.ts",
+      "sourceSha": "957e1a392e7decf466518a64cacaa22411de072b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/marketplace-v2-state/admin-read-only.ts",
+      "sourceSha": "15b4563253b0012539112beed0b0caa1b455972e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/package.json",
+      "sourceSha": "a92f996e354cb2bc939da5726ace365645f0d4f3",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/ton-proof-verify/ton-sdk-compatibility.test.ts",
+      "sourceSha": "530aba1c3fdd4a918cbfc79aa12ed943c40dd795",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-nft-auctions/alert-scope.ts",
+      "sourceSha": "8ed780dd749c5fe959e6b9ba43df54f7397ac1fe",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-nft-auctions/alert-scope_test.ts",
+      "sourceSha": "8a401e9eb74b368b926f1016a45c34daf571bb72",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/observed-identity.ts",
+      "sourceSha": "5be50e047994978ebc0084e27fb2e9cc3b91df15",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/test-wallet-layout.ts",
+      "sourceSha": "c8dc191d283b117952dd1aa20a7c6328fece15af",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/w5-synthetic-fixture.ts",
+      "sourceSha": "d3ed8acdece749ad3325e606ee17d1312c4f5fda",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH12_SCOPE_AND_GUARD_REPAIR.md",
+      "sourceSha": "498a8bdca77332d77b76aeecde040786b72eff6c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_ACCEPTED_CI_AND_RESIDUAL_SCOPE.md",
+      "sourceSha": "1a240f9efed9f430437748053e5a95b531cef6c7",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_ADMIN_REVIEW_AUTHORITY_CANDIDATE.md",
+      "sourceSha": "ae1fc63dfc0a6e193c1782f04f17236afaa0a3fc",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_ADMIN_WALLET_AUTHORITY_CANDIDATE.md",
+      "sourceSha": "4ae8b87ddbe184dc3cc4cbb563f43865d9bd7496",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_ALL_CANDIDATE_OWNERS_AND_ORDERED_RPC.md",
+      "sourceSha": "1950407fc0028e2c71f9316b10e4876c81f0969d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_ASSET_ORDER_ASSEMBLY_CANDIDATE.md",
+      "sourceSha": "d5cbd2d855617b09083a0514d023cd1ecf45268a",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_CHAIN_READ_ONLY_CANDIDATE.md",
+      "sourceSha": "8c47113a8ed4abf03ec167eefece34d6e431391c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_CHANNEL_WORKSPACE_ASSEMBLY_CANDIDATE.md",
+      "sourceSha": "313c533c3fc633d22750d03b83d16e415cd0852d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_CHILD_AUTHORITY_CANDIDATE.md",
+      "sourceSha": "b16407fabca3e4795e26f88d6177db34a862cfad",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_CONTROLS_V2_ROOT_REVIEW.md",
+      "sourceSha": "cf1c2b9e44af9e6151884fd41370c84ed51bad5f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_EMAIL_RECOVERY_CANDIDATE.md",
+      "sourceSha": "65d279f514cba7db370724863e7a7169777f000b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_FAST_WALLET_V2_RECEIPT_CANDIDATE.md",
+      "sourceSha": "05f898220512bcd069107f837e987ad24ded06ea",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_FULL_WORKSPACE_ORDERED_ASSEMBLY.md",
+      "sourceSha": "65968990eb6134e59b7bea2cc0bc9eb684054f2c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_GROWTH_TELEGRAM_HTTP_CANDIDATE.md",
+      "sourceSha": "536f287f1bbcde693a508c9725f758ecbc40011a",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_LISTING_ASSEMBLY_CANDIDATE.md",
+      "sourceSha": "a99ca3911c1713410946cd4d6c85fdc6bb4a3001",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_LISTING_EVIDENCE_CANDIDATE.md",
+      "sourceSha": "d3a598fbaa453459ea45c37306247348e99d3a13",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_LISTING_ROOT_CANDIDATE.md",
+      "sourceSha": "d48e04f2722c424ee5f90d2e69b62ba581329777",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_LISTING_ROOT_REPAIR.md",
+      "sourceSha": "86783b5a28f7f8f83f609094bceb68e956f78815",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_OAUTH_LOCKDOWN_AND_NOTE_CANDIDATE.md",
+      "sourceSha": "b4702c5a7451b6ca6248bab3e98c5a8d6d4641d9",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_OAUTH_ORDER_BINDING_CANDIDATE.md",
+      "sourceSha": "a7f5ad61dc4c49b6c9e8b738e7ca51e936f3faa7",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_OAUTH_ORDER_TIME_REPAIR.md",
+      "sourceSha": "323f3420fe2e9a671d9850831d2f00008ee28d16",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_P2_P3_DATA_FOUNDATION_INTEGRATION.md",
+      "sourceSha": "7379d642010bd2c9a58dae9f3fbb58febe2127c3",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_PAGE_AUTHORITY_CANDIDATE.md",
+      "sourceSha": "8ef3c585dd02d8fe8587f174e181bcc2515d366c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_PARENT_ORDER_CANDIDATE.md",
+      "sourceSha": "5a1f0ba05c513fa7cb2a60cf53237d5106e50de9",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_RESTRICTED_OWNER_STATIC_REPAIR.md",
+      "sourceSha": "7e86256f1c708dafd479f065cde7c3519804a90e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_SDK_EVENT_BARRIER_REPAIR.md",
+      "sourceSha": "aefe072dad67ca384fe4133796a6d3f4af9a2a66",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_SDK_LOCK_OPTIONS_REPAIR.md",
+      "sourceSha": "1cf95377816a980a549a57f138d965f112fa6860",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_SDK_LOGOUT_RACE_REPAIR.md",
+      "sourceSha": "a4aa241d85567b9e8821e62d2e621bbe748e5b1e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_SERVER_AUTHORITY_REVIEW.md",
+      "sourceSha": "d5febcd1332d94859c3974ab9aa2f8a610f9788f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_TELEGRAM_ASSET_PRECISION_CANDIDATE.md",
+      "sourceSha": "a13fce72f38e3a47baff799034b602d7726908e6",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_TICKET_RESTRICTED_OWNERS_CANDIDATE.md",
+      "sourceSha": "da0f032a54570980dcbd318e074df57709fb5fa8",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_V4_CONTROL_AUTHORITY_CANDIDATE.md",
+      "sourceSha": "7de259ceb6b5f03acb6505381d4d70457ce0fbf8",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_WORKSPACE_AUTHORITY_CANDIDATE.md",
+      "sourceSha": "3aa2e4f37e8c613d8f502b2df646f8821f48f7db",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH13_WORKSPACE_ROOT_PIN_REPAIR.md",
+      "sourceSha": "05317c4ed91b7d6c7e26b5c709699ae6cf204eed",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH5_REVIEW.md",
+      "sourceSha": "55634684e7df4688527115b56623817bbcc41077",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH6_REVIEW.md",
+      "sourceSha": "f33378d75d632974c2f5b7c6eba29c1b8e021013",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH6_STRICT_NULL_REPAIR.md",
+      "sourceSha": "86ebc2b4db4f101490ac040aa80bdbd4685f2b1f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH7_BROWSER_CLEANUP_REPAIR.md",
+      "sourceSha": "576e1e7b849a0ae9cef96967a6654d3dad23975c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH7_BROWSER_STARTUP_REPAIR.md",
+      "sourceSha": "7fa25a2ca505de6fa1f3b6f828f4f4837f22676b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH7_REVIEW.md",
+      "sourceSha": "c9c44c00556f0f2f80498f4104d0017cf5ed6062",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/BATCH9_BROWSER_RELEASE_REPAIR.md",
+      "sourceSha": "f576fed8bd99d4aed39cba4dabad6380584c2c64",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/DENO_FROZEN_LOCK_ACCEPTANCE.md",
+      "sourceSha": "e6bcae771590ba0630a44d7f101773cee74c0f96",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/DENO_LOCK_REMEDIATION.md",
+      "sourceSha": "8af525285446e2e46eaa32806f9a6f3d8ddc25f7",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/DENO_LOCK_SDK_ENV_REVIEW.md",
+      "sourceSha": "af5ebd37379a811b134df97f64748c8619b8d52b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/DEPENDENCY_REPAIR_ACCEPTANCE.md",
+      "sourceSha": "a522f9843a5945ff2fff948d6832b5a9c4aa66c5",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_FAILURE_REVIEW.md",
+      "sourceSha": "6ddeba75ca48eb72855c150c0d61b30ebd91c1a2",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_ACCEPTANCE_PLAN.md",
+      "sourceSha": "20d366eff78c72cd05bfb3085c2c0f381d3f36e2",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH1.md",
+      "sourceSha": "fe3618c8ea45ac85f6c3e569d888f50905615edc",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH10.md",
+      "sourceSha": "6b334f64cddde1faab6842eb6a9bb9960daca808",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH11.md",
+      "sourceSha": "3e74ba9b04c92377333e021f2ecb2ed39d2f92fa",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH12.md",
+      "sourceSha": "53855caf214402a10665aa7b9a41b6b6f90a879c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH13.md",
+      "sourceSha": "c444dda5d458c8c42fdf39fd79026729f3a06349",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH2.md",
+      "sourceSha": "cdd602402534e20dec645c9cdef16693fd15d19e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH3.md",
+      "sourceSha": "eae5cc1fc5f67653eb1cb797bacb3c0f1b42903f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH4.md",
+      "sourceSha": "92b0b585fe1cc309cd91bc052d1e7c1c1e29dd67",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH5.md",
+      "sourceSha": "9ae0c4e5018647f5ad5acd433ccffafd9c26cdab",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH6.md",
+      "sourceSha": "043a65f7d700054401bd4d1f7524042f11c96a35",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH7.md",
+      "sourceSha": "6e267dd478437d4b7bc92f2572f51bdf1329a706",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH8.md",
+      "sourceSha": "dd7514dafcdcc0b53eda50137969cf9b2ba969fc",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/FULL_PROJECT_OFFLINE_BATCH9.md",
+      "sourceSha": "ed6f0a4edbb5846207bb67adee39133662437d1a",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/README.md",
+      "sourceSha": "4f64d8093fa6bae3343c56a1d68dc964f948d7b2",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/STAGING_INTEGRATION_BATCH2.md",
+      "sourceSha": "21d34b7dab3097e85252d1f198e68d45e805f89e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/STAGING_INTEGRATION_BATCH3.md",
+      "sourceSha": "23a67c1a7d6c6a85fa3157e41917a326ac38c257",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/STAGING_INTEGRATION_BATCH4.md",
+      "sourceSha": "b65abc2aae64ddb70aa82b8050046738f45ba9e4",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/STAGING_INTEGRATION_PREPARATION.md",
+      "sourceSha": "211c40682ed3ed4073d6d2b8fdb819ee2206e498",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/accepted-security-inputs-20bd2d3.json",
+      "sourceSha": "b2bd9c632c79d7a76e040996601110d99cb0e839",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/accepted-security-inputs-da539c3.json",
+      "sourceSha": "1a42ce9321bbd2480a75aa1066ff150f0e82686f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/accepted-security-inputs-e84037f.json",
+      "sourceSha": "4a5e5a20c06155ffa001304c032a7afa6c81e383",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/acl.test.sql",
+      "sourceSha": "a40874b1525e52a0a1a6ce778a6b33f57817700f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-browser-fixture.html",
+      "sourceSha": "4fa13d00a65c0223bda2410964905fffaca67747",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-browser-tabs.html",
+      "sourceSha": "8f0752ba87f906baa891a2bfa8dad90630d08050",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-browser-test.mjs",
+      "sourceSha": "447180d8d4dcaed3f665ea0041b939a193da38fe",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-controls-v2-source.test.py",
+      "sourceSha": "613d512d4447e00fc1c87ed9ad5b56c1dcb107cb",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-note-source.test.py",
+      "sourceSha": "a7a6910c285ba42ec3c6d79ff6cda38c1c205e66",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-oidc-concurrency.py",
+      "sourceSha": "d419bea414da4638a810a9459cff4326b45c28d4",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-oidc.fixture.sql",
+      "sourceSha": "016e312b9103671e837566c7d2e90e5bfb71abef",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-parent-order.test.py",
+      "sourceSha": "0fa491a62ba91918533a5b0c0d673cb5942df4ac",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-root-native-lock.test.py",
+      "sourceSha": "1b58eebfe4e85015f4363f03a827133d9717347f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-wallet-ticket-source.test.py",
+      "sourceSha": "b1a44aa97acb17b0f5417c15b058858c7b4cf773",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/all-candidate-owners.test.sql",
+      "sourceSha": "5c6b431e228f529a627742c6cf2f5b5ac460c628",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/assembled-http.test.ts",
+      "sourceSha": "e54f67c4d8dd06c1b3f97f3b485383258470a498",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/asset-order-admission.review.sql",
+      "sourceSha": "26901bc06350d45a4b574ebb5c284d1d12fc5b7f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/asset-order-concurrency.py",
+      "sourceSha": "d10bbff20dccf3437c4e1b5c7af6140dfacad96c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/auth-browser-sdk-fixture.mjs",
+      "sourceSha": "b96d9379e7e5d2a8b799f96c42bcf33eaf37f20d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/auth-sdk-integration.test.mjs",
+      "sourceSha": "7b86bec9439f6ce9fa3ee259a741997d10b93321",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/auth.ts",
+      "sourceSha": "d4d3543f553f3ab16363957b71ead5ffa64a695b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/batch4.test.ts",
+      "sourceSha": "3b4914c45b744a98dd41e87183a776042d3b9d2e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/batch5.test.ts",
+      "sourceSha": "52a18b732a6691fcdd50b8f2c28cc5cbe497c67d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/batch6.test.ts",
+      "sourceSha": "e4788c65446b31cd8e6e72272923b851db290764",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/batch7.test.ts",
+      "sourceSha": "3d94e69320f30dfbcf78e44fc836c348fa076179",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/browser-events.ts",
+      "sourceSha": "dfa991ac1c763c1a69db31686a42e372e4035b96",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/browser-recovery.ts",
+      "sourceSha": "b330d840ac6cfb01cd9a317752aa0d5dad27ce9d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/browser-release-check.mjs",
+      "sourceSha": "e09e3cca4ba32d0b6a88963cbe8dd8d4a3d13198",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/business-intent-scope.review.sql",
+      "sourceSha": "86d7807a9717747a92fb41b440a2014ec0b6cc94",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/business-intent-scope.test.sql",
+      "sourceSha": "21ad134f09c770355e9efcbe72f2c2e2def95bcf",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/business-reader-scope.review.sql",
+      "sourceSha": "d9097a3e1f5fe112779caa2c0444f02beb8d9ecd",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/business-reader-scope.test.sql",
+      "sourceSha": "c8f38edf7af2625d7a782c10ab8090f7ff7ef7ec",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/business-wallet-channel-scope.review.sql",
+      "sourceSha": "d86b872997a5cdc22dba26b25b31ed00b859fb31",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/business-wallet-channel-scope.test.sql",
+      "sourceSha": "8c90c3a2d258d6926aa06c4cca371675555c37ea",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/candidate-definer-catalog.test.sql",
+      "sourceSha": "829a9b9a37a687be4ad2a821a34915fc88471834",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/channel-historical-assembly.test.py",
+      "sourceSha": "bf6363c2afa53e904ad8a1c18795d1ddc0fc2517",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/channel-workspace-assembly.json",
+      "sourceSha": "96a2c23a63d2fe24ec9bab71ba7838bf0df93830",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/channel-workspace-assembly.test.py",
+      "sourceSha": "14c174691c13725c5a2f0c4f6f9a3cfdcb691131",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/channel-workspace-assembly.test.sql",
+      "sourceSha": "f3662de4718489a3b72f3837dfa55485aba3b274",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/client.ts",
+      "sourceSha": "83466f3348cde50e1cfdcd0abe11013db7970f4e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/concurrency.py",
+      "sourceSha": "775686b00f878baadf93ed81d45c6326bd8b2065",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/cross-tab.ts",
+      "sourceSha": "b0ccdfffda73ea4bf9c41639c0910f2090c52159",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/deno-lock-advisory.py",
+      "sourceSha": "c177f37143001a9af87947d203756b508c4e940a",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/deno-lock-inventory.mjs",
+      "sourceSha": "089539ae5e2c17a3c28b3a9923d57348fec745a5",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/fixture.sql",
+      "sourceSha": "e3ce3f9c3b87774c74ea01b0a49b0c5ef2daf096",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/full-assembly-concurrency.py",
+      "sourceSha": "548fe7134defda30ea81e47cbf078de1c1f09ad3",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/full-release-blockers.test.mjs",
+      "sourceSha": "23fd8bef2f0ee375c614be1e40ae84b02865fcc9",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/integer-precision.test.mjs",
+      "sourceSha": "67112ad7b1254d4c226c8ca2e0d0c7401571bb2c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/integrated-oauth-closure.test.sql",
+      "sourceSha": "e9c3edeb7ebd94668af047353490405c7c394241",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/integrated-oauth-inventory.test.sql",
+      "sourceSha": "4ed90ca64870e9579ec5651806a04250a6c6156d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/integration-http.ts",
+      "sourceSha": "80dd1243aaf4fd3f7261b913e354e95d6505e8e8",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/integration.test.ts",
+      "sourceSha": "8e83246ea21736b47e6ebd9119a2b32790eaca1f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/legacy-acl.test.sql",
+      "sourceSha": "8a16e6c4e7057aef7c119757dcbda7c3d669293b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/legacy-full-stop.test.sql",
+      "sourceSha": "c64a5b7f7c89b33774bf20da18aabb3c3cc7adaa",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lifecycle-owners.review.sql",
+      "sourceSha": "acdca9336b63485ef43e15d586f01d869b5ffac4",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lifecycle.review.sql",
+      "sourceSha": "7e72d8a732e5613e49782974e1c0c5e173235b02",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lifecycle.test.sql",
+      "sourceSha": "eb80e43e13f6c8152a629d4a28c32d33632b41c5",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lifecycle.ts",
+      "sourceSha": "ad34a61bb938047fdc41c189412d226b578bbb7b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-09eac06.json",
+      "sourceSha": "f9799aef1f1f9383546ee43af349e9cfd4b6de83",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-1e43358.json",
+      "sourceSha": "6239f9bd670488c10e5f508c243710fa26505cd3",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-20bd2d3.json",
+      "sourceSha": "f64b9c96845545b9107455c1b663cf2f6b1f7234",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-58c972f.json",
+      "sourceSha": "99dce4cc6a45830060b9b6e66979e7ed1ddf9c2d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-6a78417.json",
+      "sourceSha": "159c4ad3ee2f430e8bfdaf1e567d9928366f9be1",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-8264b06.json",
+      "sourceSha": "f916ef30e4e775da55aee2b8ac243b632143cd78",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-9523f69.json",
+      "sourceSha": "51045865b52df06789b93ebff098882948896277",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-d0e705c.json",
+      "sourceSha": "5f65c83ffe88574f503894edfdde79c1ebf760a7",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-da539c3.json",
+      "sourceSha": "937a30bc895502dc73d10e79cad1836ee8cc923f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-baseline-e84037f.json",
+      "sourceSha": "09002d526c9107e416c1ff2724f25229eafeacbd",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/lint-inventory.mjs",
+      "sourceSha": "8fe8cc16d9b4edf4175aa78ea40e75e3ae4ce5f6",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/listing-admission-concurrency.py",
+      "sourceSha": "815480e70d4b08eba339414a8d09460ecd341156",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/listing-admission.review.sql",
+      "sourceSha": "37e60b45b20e7476a5f054d4a4349c68e119a622",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/listing-assembled.test.ts",
+      "sourceSha": "52d2702c1210217e8ee8bf21abfdda31a30e41f0",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/listing-evidence.fixture.ts",
+      "sourceSha": "c9fea2990e62917b9e55568c1ba3f18de147d2f1",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/listing-evidence.review.ts",
+      "sourceSha": "e4343edc040e3b6ce7c29ba079a4d5ac759a9acb",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/listing-evidence.test.ts",
+      "sourceSha": "8d047370bfe3efae5869017162fd09bcd680f306",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/listing-proof.review.ts",
+      "sourceSha": "40a620e2b8bb33c7c9a389c22d04e6aa3e4592c1",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/migration-baseline.json",
+      "sourceSha": "e4d724779abb08e9f6c40b5026703ecd3da7cf62",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/nft-admit-owner.review.sql",
+      "sourceSha": "0302cf7b23d8d7175497c69a7d2e3650cdb456c0",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/oauth-callback.ts",
+      "sourceSha": "04bb1e2cc305609ea1e12695723520905cd1a65e",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/oauth-claim-owner.review.sql",
+      "sourceSha": "b9b709f23dd741d1b8408e37c5be0a78670fea7d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/oauth-locked.review.sql",
+      "sourceSha": "cf5724f645f255eaf51f25a986646d50aa369a4d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/oauth-locked.test.sql",
+      "sourceSha": "6734223a0dad7c9a173580269d8b0f122398cfde",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/oauth-shape.fixture.sql",
+      "sourceSha": "97191c8042676374423fea39e6773b3c9fc30d6f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/oauth.review.sql",
+      "sourceSha": "21f4fbfd70d3319791a403db946bd4193c143db4",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/oauth.test.sql",
+      "sourceSha": "c38d0574f37c7e3529bd900149901963ba971b49",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/order-owners.review.sql",
+      "sourceSha": "fd3744657847162198f0f838afde1d7c53d80d96",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/p2-p3-cross-source.test.sql",
+      "sourceSha": "ac0a468b48a08c612ff729c2ddb5ea0f50dd379c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/p2-p3-integrated-assembly.json",
+      "sourceSha": "59887b24bdede0565d15f1f6aef6bd9004b0103f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/persistence.test.sql",
+      "sourceSha": "7276f1d9266c5b7f870b7776bd64695975308c8d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/profile-scope.review.sql",
+      "sourceSha": "4514717f6de4ebf9d408c3f8e31afba98e4cbb0c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/profile-scope.test.sql",
+      "sourceSha": "c15120d997356d94b6cbca9b6f8810401b0f5daf",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/quarantine.full.test.sql",
+      "sourceSha": "b14e79b4547bf740da47bc238872b99eb2b24928",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/quarantine.review.sql",
+      "sourceSha": "9c66f0b3ceaf7b7bf7f85f040d5a2bb1edfdd850",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/quarantine.snapshot.sql",
+      "sourceSha": "1e019a2050acb73a4cc7a45f48e31a6e6d648cc2",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/quarantine.test.sql",
+      "sourceSha": "b8df502295df71c855008a5ecbcf83c65e5db32c",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/recovery-page.ts",
+      "sourceSha": "9ac0d6c420d030abf71e934e5028b91efca69be7",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/recovery-signal.ts",
+      "sourceSha": "2f80c77889af05b71c16f793ff3edabaf9fa7ebe",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/restricted-owner.test.sql",
+      "sourceSha": "4422f947aa2e73be78a28add44f8053942a2cbae",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/review-only.sql",
+      "sourceSha": "5e60d1bffb03ed435ed29bc346c42d6670937d12",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/router.ts",
+      "sourceSha": "a781467a88a7ad55221e77df6a6e21895d9c8b78",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/run-browser-offline.sh",
+      "sourceSha": "6ec67673bb3ee0bc46acf64c88db99bd99248649",
+      "candidateSha": null,
+      "decision": "adapted to candidate or W02"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/run-offline.sh",
+      "sourceSha": "f8c21980ce8d043c9d5a3f79cc8ae10628f74959",
+      "candidateSha": null,
+      "decision": "adapted to candidate or W02"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/sdk-auth.ts",
+      "sourceSha": "93acef91c21c204409d8f1dfb4179aec385803c5",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/server-admission.review.sql",
+      "sourceSha": "2c3b8063d0cf240c317661d65dec94d05d2a21cd",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/server-recovery.test.ts",
+      "sourceSha": "37a86b8c5d52302279e37d5bad9bdf6efdbe0754",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/server-recovery.ts",
+      "sourceSha": "f9a55106727a48683c007616a88de476d1c942b7",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/server.ts",
+      "sourceSha": "6b7aa8350e1dabe8d371b1e872b1737f5b6de28b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/staging-boundary.test.ts",
+      "sourceSha": "85c8f080ca8f92d8b28713cd89fbcd1f81583066",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/staging-entry-smoke.test.ts",
+      "sourceSha": "9ef37ac6cc277b4a167158a621e00144dae615fc",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/staging-entry.ts",
+      "sourceSha": "ab6c98724f03cb1da0e6582b0fd891eabbe78021",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/staging-sdk-lifecycle.test.ts",
+      "sourceSha": "a90ba5a3bc34e401fc71097544be934e840c5f81",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/staging-sdk-lifecycle.ts",
+      "sourceSha": "fb44e80328c9e51917f3b6f8768b745a678b4473",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/staging-sdk.ts",
+      "sourceSha": "7aa2758219fed81dec273cfe7bfc622a1eaee7c1",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/staging-wallet-boundary.ts",
+      "sourceSha": "a174079e0ecde5397f58c2792af49e273d68c159",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/supply-migration-inventory.mjs",
+      "sourceSha": "448733e1972eb32c131b3fd83f95510999a75f86",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/telegram-asset-authority.fixture.ts",
+      "sourceSha": "b559e9eb1b8a97fe46aa26e5d0c45e75a7197140",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/telegram-asset-authority.review.ts",
+      "sourceSha": "51eb30e3ceb29b4180357359231dda4449f52a76",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/telegram-asset-authority.test.ts",
+      "sourceSha": "5f8afee5ad5e0e86af13a458cca4cbc1c2703f09",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/telegram-order-assembled.test.ts",
+      "sourceSha": "1a484a1652238158988ccc2d1bbaac19c9cd9024",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/worker-cleanup.test.mjs",
+      "sourceSha": "c5edcc18a29a4142277b75bd2750c75ed3125378",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/workspace-ordered-assembly.json",
+      "sourceSha": "d197fc06ae33cb14d00548c1ff6dbe2484b9e07f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/workspace-ordered-assembly.test.py",
+      "sourceSha": "7947605b4cd9cd5ec7f850f9420b36af57778e22",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/workspace-rpc-inventory.test.mjs",
+      "sourceSha": "6897a66f8a276ce38c060ecd31b7dd4e22dedbca",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-lab/README.md",
+      "sourceSha": "311a1fd24158451db305e896519a4a9c147eea8f",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-lab/concurrency.py",
+      "sourceSha": "891ed33d804e9a7e0bc286da62717df478d0b513",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-lab/permissions.sql",
+      "sourceSha": "7c58d73d4fe4074943501ea3a2de885a2589614b",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-lab/schema.sql",
+      "sourceSha": "ca3890171064aee9498abcb5bd944a2910f476d2",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r5-revocation-lab/sequential.sql",
+      "sourceSha": "2ce7a8e20b659c10121887aaf60865adb8c1a7df",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/auction-alert-scope.review.sql",
+      "sourceSha": "14726a5024f757dd01c75d418621b6fdd283c0aa",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/auction-alert-scope.test.sql",
+      "sourceSha": "98ab349e9b25a0c07bbf4c7d9a22ab1965c0f4d1",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/collect.py",
+      "sourceSha": "6923cb379f1639a695aadd8bd3c4c5e961d24b2d",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/eligibility-pair-scope.review.sql",
+      "sourceSha": "a4e4ee3c71aafbcc146312cc5cd829d02deb4d49",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/eligibility-pair-scope.test.sql",
+      "sourceSha": "11e2d00138376c8c77a7d3946c1156732ac8fcb5",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/native-alert-race.py",
+      "sourceSha": "830552fe4d52c6de33625132ff0ca4d608737260",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/native-alert-race.setup.sql",
+      "sourceSha": "8366bd45a002d41b8a27d4513395314c002da6b1",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/native-import-scope.review.sql",
+      "sourceSha": "b7d8803f07e96be0e87eab230692a453a1e6e1d8",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/native-import-scope.test.sql",
+      "sourceSha": "b65c5316733813e37627e1be10bf9ae8c1a7e0b8",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/order-scope.review.sql",
+      "sourceSha": "e015b470d12e3324fe2086ebf4816a2d6b2603cc",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/order-scope.test.sql",
+      "sourceSha": "dbb580ca328f2cdcc42317e825e2dbb64c50f3a1",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/original-dependencies.json",
+      "sourceSha": "7dadecff0ad7a7cffa97a1a7b766f106ad87ae59",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/pair-lifecycle-pilot.review.sql",
+      "sourceSha": "e4c8023c0b8d2764c32a6a47686e6b76770c47af",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/pair-lifecycle-race.py",
+      "sourceSha": "63eb13a6204e424e722f7c200534d2a3573e2d97",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/pair-lifecycle-race.setup.sql",
+      "sourceSha": "eceeed6dcfbe46de7efad51a485a0997add577b8",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/payment-proof-scope.review.sql",
+      "sourceSha": "b40e7d4537d0905068d3e985667b80c90bbb9432",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/payment-proof-scope.test.sql",
+      "sourceSha": "8d987f44c8bf33f0b3077f62a193e1d27d822f08",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/pilot-cancel-race.py",
+      "sourceSha": "687d26ab93a857304db3519fa505532979bdd782",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/pilot-cancel-race.setup.sql",
+      "sourceSha": "62acc8b37734e9d4cd3379d383cc0991f2efc726",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/pilot-cancel-scope.review.sql",
+      "sourceSha": "b3357f3a642ada528e47d346d237f5b6cab765d2",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    },
+    {
+      "path": "tests/r6-baseline-inventory/profile-persistent.test.sql",
+      "sourceSha": "44b4b4028ff944041de69b419d578df6b95b4392",
+      "candidateSha": null,
+      "decision": "frozen D exact blob"
+    }
+  ],
+  "pathsE": [
+    {
+      "path": ".github/workflows/r5-full-project-offline.yml",
+      "sourceSha": "adad7279b1874fee34e52a6ac1a863a0411edfe8",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "scripts/anonymous-operation-scope.test.ts",
+      "sourceSha": "6489ecacf68cf3d91b5d95c7fed74aca4863213e",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "scripts/test-v3-mainnet-buyer-order-binding.mjs",
+      "sourceSha": "e1fa9e3543c8c6634746e2221670c35e306e4fea",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "scripts/test-v3-mainnet-order-index-compat.mjs",
+      "sourceSha": "2564113a4b14e51ec1549152a41bb3f6b5955bdf",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/hooks/useNftListing.ts",
+      "sourceSha": "ab617b2ed264dd1d7513b823764768cf2cb1d090",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/lib/nftAuction.ts",
+      "sourceSha": "2e11d6780b9c2a7a7dd5c0e7272df726a9af360e",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/pages/AssetsPage.tsx",
+      "sourceSha": "b2d6b5cd5d523460ab51c26a88b836bbd8a1dea7",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/pages/AuctionPage.tsx",
+      "sourceSha": "47a9e8bdc4f56ee99e5ab5a06c17913ead440267",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/pages/MyBidsPage.tsx",
+      "sourceSha": "951ec67595db33154888c2c2c221370f3f2d0b62",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/pages/ProductPage.tsx",
+      "sourceSha": "87429e3b03bae41b09be307f0283aaa79c748c79",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/pages/PublishPage.tsx",
+      "sourceSha": "5a05dc186d7cc8e97c7c1308bad42dc8959abab7",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "supabase/functions/marketplace-v3-mainnet-order-status/index.ts",
+      "sourceSha": "8b186e50c858d7b86529bb4e2b9f8355a753a1ff",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",
+      "sourceSha": "f5215c5cd1b468ec2dbfd167b180420b64df6c04",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "supabase/functions/nft-wallet-assets/index.ts",
+      "sourceSha": "204d5ec0b3ebb0d39aa6e72c8eb5ea9b8943a01a",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "supabase/functions/v4-nft-auctions/index.ts",
+      "sourceSha": "1b8e3325f6a9634d79b7123e3ffb4232b26b8752",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/admin-browser-test.mjs",
+      "sourceSha": "9447724e4258d51c132b6b2feb9a2b272fe00a6b",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/auth-browser-sdk-fixture.mjs",
+      "sourceSha": "1813bdccdb5008d45c1dc18e5e91ce1f9e5fdf70",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/full-release-blockers.test.mjs",
+      "sourceSha": "c0a49759bacd61efe89cba8692854846e609543b",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/run-browser-offline.sh",
+      "sourceSha": "a6af265abf97a0ce23079f6e94ef2f264d911c04",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "docs/operations/R6_2_D_ACCEPTED_CLOSEOUT.md",
+      "sourceSha": "52e928d6e10128849933d0f8c6e68d9c144668af",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_ACTUAL_AUCTION_PAGE_BROWSER_CANDIDATE.md",
+      "sourceSha": "54e7d319a6dc05395bd8db5829eaf5dd6999d960",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_ATOMIC_BUYER_READ_CANDIDATE.md",
+      "sourceSha": "e3885ce5ae600074614d22c866f77759cf91cc7f",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_AUCTION_BROWSER_STARTUP_REPAIR.md",
+      "sourceSha": "15ed7a1472efaf0ef2d9dd9e4fd82213403c15ee",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_AUCTION_PAGE_CONTINUITY_CANDIDATE.md",
+      "sourceSha": "b05168d389888762949b443c7db5e48c9888fd77",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_BROWSER_SDK_FIXTURE_REPAIR.md",
+      "sourceSha": "2ad1d349c94225f2fe000255814eb6e2c96a9e67",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_COMMON_CALLER_CANDIDATE.md",
+      "sourceSha": "c540fa3ed77fbea6bbc0ed035ea87a7efbd817e1",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_FIXED_BUYER_CALLER_CANDIDATE.md",
+      "sourceSha": "aa012456cb185960249584517e3cd22cf304634b",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_FIXED_BUYER_HTTP_CANDIDATE.md",
+      "sourceSha": "7daceee2df94a7718cd6770db33a92bf7f5c81e9",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_FIXED_LISTING_CALLER_CANDIDATE.md",
+      "sourceSha": "09fcfc1bcc13a3ed78c4f6474b275ae152ddc34c",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_LATE_INTENT_RESPONSE_CANDIDATE.md",
+      "sourceSha": "d8f6035095b69bd45a0c65957de9bc49faea89f3",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "docs/operations/R6_2_E_OBSERVED_INVENTORY_CANDIDATE.md",
+      "sourceSha": "d2b033f141d0e7af8c5018bd81afc66057f03b37",
+      "decision": "import closeout/partial record only"
+    },
+    {
+      "path": "src/hooks/useAuctionPageScope.ts",
+      "sourceSha": "6b4c9d2bcfaf48eedc6e2d9930b5ed1aa65a02cf",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/lib/auction-business-scope.ts",
+      "sourceSha": "ccd08d1f16f5ab889ef16ecfaccb82b0cc232a5c",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/lib/auction-page-scope.ts",
+      "sourceSha": "aafaadc4b841451ca96f6f8351e6540e93889197",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/lib/fixed-buyer-scope.ts",
+      "sourceSha": "71785806aaa713b8f37bc93fa2e2b7afefa06001",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/lib/fixed-listing-scope.ts",
+      "sourceSha": "a1ff2b33806a06e82a457c1a29656bb617b3740f",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "src/lib/observed-nft-inventory.ts",
+      "sourceSha": "7324945dd2d349c92586eed2b73d13091fb0500a",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "supabase/functions/_shared/collectible-auction-scope.ts",
+      "sourceSha": "806223c3ed364c8d4233968af97fbd73eb14a9cd",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "supabase/functions/_shared/fixed-buyer-http_test.ts",
+      "sourceSha": "1f95802b4ceecc27a24c926d514cfc28e49cd0f9",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "supabase/functions/_shared/fixed-buyer-wallet.ts",
+      "sourceSha": "9a67b8bf8bc7d186689f3ebc83927814e971ffca",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "supabase/functions/marketplace-v3-mainnet-order-status/handler.ts",
+      "sourceSha": "ae54eb15d49e415636c3b5784c86e52514c7b8e1",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "supabase/functions/marketplace-v3-mainnet-purchase-intent/handler.ts",
+      "sourceSha": "9bed522e34171b6edd165ceb8df1556e3abb1adb",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/auction-browser-bootstrap.mjs",
+      "sourceSha": "7b28f538016077853c6ee4da9401db4656a3ef71",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/auction-page-browser-fixture.jsx",
+      "sourceSha": "22b97411659ff440661ef57be646af2063087526",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/auction-page-fixture-ports.mjs",
+      "sourceSha": "71ba88cb9ae29504e44a0703179fa15f34b515ca",
+      "decision": "defer unaccepted E implementation to W03"
+    },
+    {
+      "path": "tests/r5-revocation-candidate/fixed-buyer-atomic-read.test.sql",
+      "sourceSha": "b98cb9e1b366eb2c1a301c5c4159ce63db68ad97",
+      "decision": "defer unaccepted E implementation to W03"
+    }
+  ],
+  "candidateOnlyEdits": [
+    "src/mini-app/wallet-proof-flow.ts",
+    "scripts/mini-app-wallet-proof-flow.test.mjs",
+    ".github/workflows/v4-consolidated-ci.yml",
+    "scripts/check-w02-ci-boundary.py",
+    "scripts/check-w02-ci-boundary.test.py",
+    "supabase/functions/deno.v4-candidate.lock"
+  ],
+  "firstCiFollowup": {
+    "run": 50509184355,
+    "changedPaths": [
+      "contracts/marketplace/scripts/freegment-smart-menu.test.mjs",
+      ".github/workflows/frontend-build.yml",
+      "tests/r5-revocation-candidate/workspace-ordered-assembly.json",
+      "tests/r5-revocation-candidate/workspace-ordered-assembly.test.py",
+      "tests/r5-revocation-candidate/channel-workspace-assembly.test.py",
+      "docs/operations/W01_R6_INTEGRATION.md"
+    ],
+    "decision": "Adapt only old mock, test fixture and candidate V4 additional SQL manifest; preserve D plan and 64 ACL assertions."
+  },
+  "thirdCiFollowup": {
+    "run": 50510344262,
+    "decision": "Add exact npm:@ton/crypto@3.3.0 specifier to candidate canonical Edge lock, resolving only to existing D 3.3.0 package and unchanged integrity/dependency graph. Frozen historical blob preserved and archived verbatim. Keep --frozen; no tests removed.",
+    "ruleId": 29991571
+  },
+  "fourthCiFollowup": {
+    "run": 50510993003,
+    "decision": "Restore exact canonical D lock when unchanged-byte acceptance detects added alias. Dedicated V4 candidate lock, frozen and deep-equal to D except exact npm:@ton/crypto@3.3.0 specifier. Do not change R6 tests.",
+    "additionalAlias": "jsr:@std/assert@1 -> already-frozen 1.0.19"
+  },
+  "qrcodeFollowup": {
+    "diagnosticRun": 50511602014,
+    "diagnosticJob": 155856997162,
+    "source": "supabase/functions/create-v4-premium-stablecoin-order/index.ts",
+    "decision": "Apply reviewed additive exact package graph only to candidate lock, preserve original D lock; remove diagnostic; rerun all frozen gates.",
+    "npmAdditions": 29
+  },
+  "remoteLockFollowup": {
+    "run": 50511953474,
+    "job": 155858081012,
+    "decision": "Pin legacy exact-version CDN content hash in candidate lock only. Keep R6 D unchanged and --frozen."
+  }
+}

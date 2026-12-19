@@ -1,6 +1,7 @@
 // Private real Testnet pilot; coordinate three isolated signer processes.
 // Native chain proof is independently verified by each. Telegram observation
 // is a shared trusted server-side snapshot, NOT an independent Telegram proof.
+import {withWorkerCleanup} from "./worker-cleanup.mjs";
 import {Address,Cell,Dictionary,contractAddress,loadStateInit} from "@ton/core";
 import {createHash} from "node:crypto";
 import {readFileSync,lstatSync} from "node:fs";
@@ -79,7 +80,7 @@ export async function coordinateV2(p,codePath,keyPath,binary,config,captureHisto
  const initial=await verifyPilotPayment({candidate,quoteCreatedAt:p.quoteCreatedAt,binary,config,admitted:o.intent.evidence,captureHistorical,acquireLive:async(options,snapshot)=>{historical=snapshot;return fetchCurrentTestnetVaultProof(options)}});
  bindV2Payment(p,candidate,initial,o.intent.evidence);
  const bundle={...historical,policy:p,codeBoc,dataBoc,original:o.intent.evidence},workers=[];
- try{
+ return await withWorkerCleanup(workers,async()=>{
   for(let i=0;i<3;i++)workers.push(worker(p,i,binary,config,bundle));
   const ready=await timeout(Promise.all(workers.map(w=>w.ready)),1200000),reader=createFixtureRawReader();
   await fetchCurrentTestnetVaultProof({account:p.vault,minMasterchainSeqno:Math.max(...ready.map(r=>r.minMasterchainSeqno)),fetcher:reader.fetcher});
@@ -94,7 +95,7 @@ export async function coordinateV2(p,codePath,keyPath,binary,config,captureHisto
   validateV2Policy(p);check(digest(readV2Review(p))===digest(context),"Review changed during independent signing");
   const signed=assembleChannelV2Decision(candidate,prepared.fields,prepared,packets,issuedAt);
   return {...signed,prepared,context,issuedAt,expiresAt,packets,codeBoc,dataBoc,order:{...o,state:"reserved",quoteCreatedAt:p.quoteCreatedAt,payUntil:p.payUntil}};
- }finally{for(const w of workers)if(w.child.exitCode===null&&w.child.signalCode===null&&w.child.pid){try{process.kill(-w.child.pid,"SIGTERM")}catch(e){if(e.code!=="ESRCH")throw e}}}
+ },pid=>process.kill(-pid,"SIGTERM"));
 }
 async function main(){
  const [mode,index,binary,config]=process.argv.slice(2);

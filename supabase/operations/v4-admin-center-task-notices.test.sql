@@ -4,6 +4,9 @@ INSERT INTO v4_ops_private.members(wallet,actor,is_root,display_name,active)
  SELECT wallet,'20000000-0000-0000-0000-000000000002',true,'CI root digest',true FROM v4_ops_private.root_config;
 INSERT INTO v4_ops_private.bot_expected_ids(wallet,telegram_id,member_revision)
  SELECT wallet,'10001',revision FROM v4_ops_private.members WHERE is_root;
+-- Explicit synthetic owner-only pin; no production identity is provisioned.
+INSERT INTO v4_ops_private.bot_root_identity_pin(wallet,telegram_id,member_revision)
+ SELECT wallet,'10001',revision FROM v4_ops_private.members WHERE is_root;
 INSERT INTO v4_ops_private.bot_bindings(wallet,actor,member_revision,telegram_id)
  SELECT wallet,actor,revision,'10001' FROM v4_ops_private.members WHERE is_root;
 UPDATE v4_ops_private.bot_policy SET internal_enabled=true WHERE singleton;
@@ -17,10 +20,31 @@ DO $test$ BEGIN
 END $test$;
 SET LOCAL ROLE service_role;
 SELECT public.v4_ops_bot_health('internal',true);
+RESET ROLE;
+DELETE FROM v4_ops_private.bot_root_identity_pin;
+SET LOCAL ROLE service_role;
+DO $test$ BEGIN IF public.v4_ops_bot_claim() IS NOT NULL THEN RAISE EXCEPTION 'unpinned root notice claimed';END IF;END $test$;
+RESET ROLE;
+INSERT INTO v4_ops_private.bot_root_identity_pin(wallet,telegram_id,member_revision)
+ SELECT wallet,'10001',revision FROM v4_ops_private.members WHERE is_root;
+SET LOCAL ROLE service_role;
 SELECT set_config('ci.digest_urgent',coalesce(public.v4_ops_bot_claim()::text,'null'),true);
 DO $test$ DECLARE n jsonb:=current_setting('ci.digest_urgent')::jsonb;BEGIN
  IF n->>'kind' IS DISTINCT FROM 'urgent' OR n->>'chat_id' IS DISTINCT FROM '10001' THEN RAISE EXCEPTION 'urgent priority lost';END IF;
  IF NOT public.v4_ops_bot_authorize_send((n->>'id')::uuid,(n->>'lease')::uuid) THEN RAISE EXCEPTION 'urgent authorization failed';END IF;
+END $test$;
+RESET ROLE;
+DELETE FROM v4_ops_private.bot_root_identity_pin;
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE n jsonb:=current_setting('ci.digest_urgent')::jsonb;BEGIN
+ IF public.v4_ops_bot_authorize_send((n->>'id')::uuid,(n->>'lease')::uuid) THEN RAISE EXCEPTION 'unpinned root send authorized';END IF;
+END $test$;
+RESET ROLE;
+INSERT INTO v4_ops_private.bot_root_identity_pin(wallet,telegram_id,member_revision)
+ SELECT wallet,'10001',revision FROM v4_ops_private.members WHERE is_root;
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE n jsonb:=current_setting('ci.digest_urgent')::jsonb;BEGIN
+ IF NOT public.v4_ops_bot_authorize_send((n->>'id')::uuid,(n->>'lease')::uuid) THEN RAISE EXCEPTION 'exact pin restore failed';END IF;
  IF NOT public.v4_ops_bot_finish((n->>'id')::uuid,(n->>'lease')::uuid,'sent','123') THEN RAISE EXCEPTION 'urgent finish failed';END IF;
 END $test$;
 RESET ROLE;

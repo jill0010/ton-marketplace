@@ -15,14 +15,14 @@ BEGIN
  UPDATE v4_ops_private.bot_notices q SET status='suppressed',finished_at=clock_timestamp()
  WHERE q.status='pending' AND NOT EXISTS(SELECT 1 FROM v4_ops_private.bot_bindings b JOIN v4_ops_private.members m ON m.wallet=b.wallet
  JOIN v4_ops_private.bot_expected_ids e ON e.wallet=b.wallet AND e.telegram_id=b.telegram_id AND e.member_revision=b.member_revision JOIN v4_ops_private.tasks t ON t.id=q.task_id WHERE b.binding_id=q.binding_id AND m.active AND m.actor=b.actor AND m.revision=b.member_revision
- AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()) AND t.revision=q.task_revision AND t.archived_at IS NULL AND t.state<>'reviewed' AND t.source_active IS DISTINCT FROM false
+ AND (NOT m.is_root OR EXISTS(SELECT 1 FROM v4_ops_private.bot_root_identity_pin pin WHERE pin.wallet=e.wallet AND pin.telegram_id=e.telegram_id AND pin.member_revision=e.member_revision)) AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp()) AND t.revision=q.task_revision AND t.archived_at IS NULL AND t.state<>'reviewed' AND t.source_active IS DISTINCT FROM false
  AND ((q.kind='urgent' AND m.is_root AND t.priority=0) OR (q.kind='assignment' AND t.state='claimed' AND t.assignee=m.wallet AND (m.is_root OR t.module||':read'=ANY(m.scopes))) OR (q.kind='ordinary' AND m.is_root AND t.priority<>0 AND t.state='open' AND t.source_active IS TRUE AND t.source_ref LIKE 'auto:%')));
  INSERT INTO v4_ops_private.bot_notices(task_id,task_revision,binding_id,kind)
  SELECT t.id,t.revision,b.binding_id,CASE WHEN m.is_root AND t.priority=0 THEN 'urgent' WHEN t.state='open' THEN 'ordinary' ELSE 'assignment' END
  FROM v4_ops_private.tasks t JOIN v4_ops_private.members m ON m.active AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp())
  JOIN v4_ops_private.bot_bindings b ON b.wallet=m.wallet AND b.actor=m.actor AND b.member_revision=m.revision
  JOIN v4_ops_private.bot_expected_ids e ON e.wallet=b.wallet AND e.telegram_id=b.telegram_id AND e.member_revision=b.member_revision
- WHERE t.archived_at IS NULL AND t.state<>'reviewed' AND t.source_active IS DISTINCT FROM false AND
+ WHERE (NOT m.is_root OR EXISTS(SELECT 1 FROM v4_ops_private.bot_root_identity_pin pin WHERE pin.wallet=e.wallet AND pin.telegram_id=e.telegram_id AND pin.member_revision=e.member_revision)) AND t.archived_at IS NULL AND t.state<>'reviewed' AND t.source_active IS DISTINCT FROM false AND
  ((m.is_root AND t.priority=0) OR (t.state='claimed' AND t.assignee=m.wallet AND (m.is_root OR t.module||':read'=ANY(m.scopes))) OR (m.is_root AND t.priority<>0 AND t.state='open' AND t.source_active IS TRUE AND t.source_ref LIKE 'auto:%'))
  ON CONFLICT(task_id,task_revision,binding_id,kind) DO NOTHING;
  IF EXISTS(SELECT 1 FROM v4_ops_private.bot_notices WHERE attempted_at>clock_timestamp()-interval '60 seconds') THEN RETURN NULL;END IF;
@@ -49,7 +49,7 @@ BEGIN
  RETURN EXISTS(SELECT 1 FROM v4_ops_private.bot_notices q JOIN v4_ops_private.bot_bindings b ON b.binding_id=q.binding_id JOIN v4_ops_private.bot_expected_ids e ON e.wallet=b.wallet AND e.telegram_id=b.telegram_id AND e.member_revision=b.member_revision JOIN v4_ops_private.members m ON m.wallet=b.wallet
  JOIN v4_ops_private.tasks t ON t.id=q.task_id
  WHERE (q.id=p_id OR (q.kind='ordinary' AND EXISTS(SELECT 1 FROM v4_ops_private.bot_notices a WHERE a.id=p_id AND a.kind='ordinary' AND a.binding_id=q.binding_id AND a.lease=p_lease AND a.status='uncertain'))) AND q.lease=p_lease AND q.status='uncertain' AND q.attempted_at>clock_timestamp()-interval '1 minute'
- AND m.active AND m.actor=b.actor AND m.revision=b.member_revision AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp())
+ AND m.active AND m.actor=b.actor AND m.revision=b.member_revision AND (NOT m.is_root OR EXISTS(SELECT 1 FROM v4_ops_private.bot_root_identity_pin pin WHERE pin.wallet=e.wallet AND pin.telegram_id=e.telegram_id AND pin.member_revision=e.member_revision)) AND (m.expires_at IS NULL OR m.expires_at>clock_timestamp())
  AND t.revision=q.task_revision AND t.archived_at IS NULL AND t.state<>'reviewed' AND t.source_active IS DISTINCT FROM false
  AND ((q.kind='urgent' AND m.is_root AND t.priority=0) OR (q.kind='assignment' AND t.state='claimed' AND t.assignee=m.wallet AND (m.is_root OR t.module||':read'=ANY(m.scopes))) OR (q.kind='ordinary' AND m.is_root AND t.priority<>0 AND t.state='open' AND t.source_active IS TRUE AND t.source_ref LIKE 'auto:%'))
  AND EXISTS(SELECT 1 FROM v4_ops_private.bot_policy WHERE singleton AND internal_enabled)

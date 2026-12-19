@@ -14,14 +14,14 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','0744f173-3f36-438f-b265-9cb3be95ad78',true);
 select set_config('request.jwt.claims','{"aal":"aal2"}',true);
 do $fn$ begin
- begin perform public.v4_channel_admin_decide_agreement('10000000-0000-4000-8000-000000000176',true,'Fixture approval',gen_random_uuid());raise exception 'One-sided approval';exception when raise_exception then if sqlerrm<>'Both active consents required' then raise;end if;end;
+ begin perform public.v4_channel_admin_decide_agreement('10000000-0000-4000-8000-000000000171','10000000-0000-4000-8000-000000000176',true,'Fixture approval',gen_random_uuid());raise exception 'One-sided approval';exception when raise_exception then if sqlerrm<>'Both active consents required' then raise;end if;end;
 end $fn$;
 reset role;
 set local role service_role;
 select public.v4_offchain_vote_agreement('10000000-0000-4000-8000-000000000175','10000000-0000-4000-8000-000000000174','222',now(),'10000000-0000-4000-8000-000000000171','10000000-0000-4000-8000-000000000176',gen_random_uuid(),true);
 reset role;
 set local role authenticated;
-select public.v4_channel_admin_decide_agreement('10000000-0000-4000-8000-000000000176',true,'Fixture approval',gen_random_uuid());
+select public.v4_channel_admin_decide_agreement('10000000-0000-4000-8000-000000000171','10000000-0000-4000-8000-000000000176',true,'Fixture approval',gen_random_uuid());
 reset role;
 do $fn$ begin
  if v4_channel_admin_private.delivery_deadline('10000000-0000-4000-8000-000000000171') is distinct from now()+interval '7 days' then raise exception 'Incorrect extension';end if;
@@ -36,7 +36,7 @@ select public.v4_offchain_vote_agreement('10000000-0000-4000-8000-000000000175',
 reset role;
 set local role authenticated;
 do $fn$ begin
- begin perform public.v4_channel_admin_decide_agreement('10000000-0000-4000-8000-000000000177',true,'Fixture approval',gen_random_uuid());raise exception 'Legacy split approved';exception when raise_exception then if sqlerrm<>'Legacy escrow does not support split payout' then raise;end if;end;
+ begin perform public.v4_channel_admin_decide_agreement('10000000-0000-4000-8000-000000000171','10000000-0000-4000-8000-000000000177',true,'Fixture approval',gen_random_uuid());raise exception 'Legacy split approved';exception when raise_exception then if sqlerrm<>'Legacy escrow does not support split payout' then raise;end if;end;
 end $fn$;
 reset role;
 do $fn$ begin if has_table_privilege('service_role','v4_channel_admin_private.agreements','SELECT') then raise exception 'Private ledger exposed';end if;end $fn$;

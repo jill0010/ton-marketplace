@@ -48,6 +48,19 @@ DO $test$ BEGIN
 END $test$;
 SELECT set_config('ci.root_context',public.v4_ops_bot_identity_context()::text,true);
 RESET ROLE;
+-- Synthetic root identity provisioning is owner-only and rolls back with this test.
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE c jsonb:=current_setting('ci.root_context')::jsonb; BEGIN
+ IF public.v4_ops_bot_oidc_start((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),repeat('b',43),repeat('c',43)) THEN RAISE EXCEPTION 'unprovisioned root accepted';END IF;
+END $test$;
+RESET ROLE;
+INSERT INTO v4_ops_private.bot_expected_ids(wallet,telegram_id,member_revision) VALUES((current_setting('ci.root_context')::jsonb)->>'wallet','10001',1);
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE c jsonb:=current_setting('ci.root_context')::jsonb; BEGIN
+ IF public.v4_ops_bot_oidc_start((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),repeat('b',43),repeat('c',43)) THEN RAISE EXCEPTION 'legacy expected ID without independent pin accepted';END IF;
+END $test$;
+RESET ROLE;
+INSERT INTO v4_ops_private.bot_root_identity_pin(wallet,telegram_id,member_revision) VALUES((current_setting('ci.root_context')::jsonb)->>'wallet','10001',1);
 SET LOCAL ROLE service_role;
 DO $test$ DECLARE c jsonb:=current_setting('ci.root_context')::jsonb; BEGIN
  IF NOT public.v4_ops_bot_oidc_start((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),repeat('b',43),repeat('c',43)) THEN RAISE EXCEPTION 'root challenge failed';END IF;

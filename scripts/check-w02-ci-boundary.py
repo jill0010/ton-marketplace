@@ -14,6 +14,8 @@ CALLEES = {
     "payment-concurrency": "manual-payment-concurrency-integration.yml",
     "identity": "wallet-identity-audit.yml",
     "reserve": "reserve-refund-prototype-tests.yml",
+    "r6-full": "r5-full-project-offline.yml",
+    "r6-identity": "r5-w5-identity-only.yml",
 }
 REQUIRED = {"boundary", "contracts", "auction-db", *CALLEES}
 PG_DIGEST = "sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006"

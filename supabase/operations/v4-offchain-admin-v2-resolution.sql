@@ -23,14 +23,16 @@ alter table v4_channel_admin_private.v2_dispatch enable row level security;
 alter table v4_channel_admin_private.v2_receipts enable row level security;
 revoke all on v4_channel_admin_private.v2_dispatch,v4_channel_admin_private.v2_receipts from public,anon,authenticated,service_role;
 create or replace function public.v4_channel_v2_resolution_context(p_order uuid,p_outcome integer)
-returns jsonb language plpgsql stable security invoker set search_path='' as $fn$
-declare d public.v4_offchain_delivery%rowtype; o public.v4_offchain_orders%rowtype; i v4_channel_admin_private.v2_intents%rowtype; review jsonb; sent timestamptz; arb text; t timestamptz:=now();
+returns jsonb language plpgsql volatile security invoker set search_path='' as $fn$
+declare d public.v4_offchain_delivery%rowtype; o public.v4_offchain_orders%rowtype; i v4_channel_admin_private.v2_intents%rowtype; review jsonb; sent timestamptz; arb text; t timestamptz:=clock_timestamp();
 begin
  if p_outcome is null or p_outcome not in (1,2,3) then return null;end if;
  select * into d from public.v4_offchain_delivery where order_id=p_order;
  select * into o from public.v4_offchain_orders where id=p_order;
  select * into i from v4_channel_admin_private.v2_intents where order_id=p_order;
  if d.order_id is null or o.id is null or i.order_id is null or i.state<>'funded' or d.network_global_id<>-3 or o.state<>'pilot_locked' or o.fee_bps<>0
+ or d.chat_id is distinct from o.chat_id or i.network_global_id is distinct from d.network_global_id
+ or i.evidence->>'orderId' is distinct from p_order::text or i.evidence->>'vault' is distinct from d.vault
  or i.vault<>d.vault or i.evidence->>'evidenceHash' is distinct from d.payment_evidence_hash or i.evidence->>'vaultTransactionHash' is distinct from d.payment_tx_hash
  or i.amount_nano<>o.price_nano+o.reserve_nano or o.reserve_nano<>200000000
  or exists(select 1 from v4_channel_admin_private.dispatch_admissions where order_id=p_order)
@@ -61,11 +63,15 @@ returns boolean language plpgsql security invoker set search_path='' as $fn$
 declare outcome integer; t bigint; live jsonb;
 begin
  if p_context is null or p_statement is null or p_statement !~ '^[a-f0-9]{64}$' or p_statement=repeat('0',64) or p_decision_hash is null or p_decision_hash !~ '^[a-f0-9]{64}$' or p_decision_hash=repeat('0',64) or p_agreement_hash is null or p_agreement_hash !~ '^[a-f0-9]{64}$' then return false;end if;
+ if p_order is null or jsonb_typeof(p_context) is distinct from 'object' or coalesce(p_context->>'outcome','') not in ('1','2','3') then return false;end if;
  outcome:=(p_context->>'outcome')::integer;
- if outcome is null or outcome not in (1,2,3) then return false;end if;
  perform 1 from public.v4_offchain_orders where id=p_order for update;
+ if not found then return false;end if;
  perform 1 from public.v4_offchain_delivery where order_id=p_order for update;
+ if not found then return false;end if;
  perform pg_catalog.pg_advisory_xact_lock(41968);
+ perform 1 from v4_channel_admin_private.v2_intents where order_id=p_order for share;
+ if not found then return false;end if;
  t:=floor(extract(epoch from clock_timestamp()));
  live:=public.v4_channel_v2_resolution_context(p_order,outcome);
  if live is null or live is distinct from p_context or p_issued is null or p_expires is null or p_issued>t or p_issued<t-120 or p_expires<=t+30 or p_expires>p_issued+900 then return false;end if;
@@ -84,11 +90,15 @@ create or replace function public.v4_channel_v2_close_resolution(p_order uuid,p_
 returns boolean language plpgsql security invoker set search_path='' as $fn$
 declare a v4_channel_admin_private.v2_dispatch%rowtype; d public.v4_offchain_delivery%rowtype; o public.v4_offchain_orders%rowtype; old jsonb; terminal text; expected jsonb; r jsonb; e jsonb; buyer bigint; seller bigint; n integer;
 begin
+ if p_order is null or jsonb_typeof(p_evidence) is distinct from 'object' then raise exception 'V2 receipt binding mismatch';end if;
  perform 1 from public.v4_offchain_channels where chat_id=(select chat_id from public.v4_offchain_orders where id=p_order) for update;
+ if not found then raise exception 'V2 receipt binding mismatch';end if;
  select * into o from public.v4_offchain_orders where id=p_order for update;
+ if not found then raise exception 'V2 receipt binding mismatch';end if;
  select * into d from public.v4_offchain_delivery where order_id=p_order for update;
+ if not found or d.chat_id is distinct from o.chat_id then raise exception 'V2 receipt binding mismatch';end if;
  perform pg_catalog.pg_advisory_xact_lock(41968);
- select * into a from v4_channel_admin_private.v2_dispatch where order_id=p_order;
+ select * into a from v4_channel_admin_private.v2_dispatch where order_id=p_order for share;
  if not found then raise exception 'No V2 dispatch admission';end if;
  terminal:=case a.outcome when 1 then 'settled' when 2 then 'refunded' else 'split_settled' end;
  select evidence into old from v4_channel_admin_private.v2_receipts where order_id=p_order;
@@ -96,10 +106,14 @@ begin
   if old is distinct from p_evidence or o.state<>terminal or d.state<>terminal then raise exception 'Conflicting V2 receipt';end if;return true;
  end if;
  if o.state is distinct from 'pilot_locked' or d.network_global_id<>-3 or d.state in ('settled','refunded','split_settled') or d.vault is distinct from a.context->'payment'->>'vault' or d.payment_evidence_hash is distinct from a.context->'payment'->>'evidenceHash'
+ or a.context->'payment'->>'orderId' is distinct from p_order::text or d.payment_tx_hash is distinct from a.context->'payment'->>'vaultTransactionHash'
  or p_evidence->>'orderId' is distinct from p_order::text or p_evidence->>'escrowVersion' is distinct from '2' or p_evidence->>'networkGlobalId' is distinct from '-3' or p_evidence->>'vault' is distinct from d.vault or p_evidence->>'outcome' is distinct from a.outcome::text
  or p_evidence->>'statementHash' is distinct from a.statement_hash or p_evidence->>'decisionEvidenceHash' is distinct from a.decision_evidence_hash or p_evidence->>'agreementHash' is distinct from a.agreement_hash or p_evidence->>'paymentEvidenceHash' is distinct from d.payment_evidence_hash
  or p_evidence->>'historicalReceiptsAuthenticated' is distinct from 'true' or p_evidence->>'mayBroadcast' is distinct from 'false' or p_evidence->>'mayCloseOrder' is distinct from 'false'
- or p_evidence->>'dispatchAt' is null or (p_evidence->>'dispatchAt')::bigint not between a.issued_at and a.expires_at or (p_evidence->>'dispatchAt')::bigint>floor(extract(epoch from clock_timestamp()))+5
+ or coalesce(p_evidence->>'dispatchTransactionHash','') !~ '^[a-f0-9]{64}$' or p_evidence->>'dispatchTransactionHash'=repeat('0',64) or p_evidence->>'dispatchTransactionHash'=d.payment_tx_hash
+ or coalesce(p_evidence->>'evidenceHash','') !~ '^[a-f0-9]{64}$' or p_evidence->>'evidenceHash'=repeat('0',64)
+ or coalesce(p_evidence->>'dispatchAt','') !~ '^[0-9]{1,12}$' then raise exception 'V2 receipt binding mismatch';end if;
+ if (p_evidence->>'dispatchAt')::bigint not between a.issued_at and a.expires_at or (p_evidence->>'dispatchAt')::bigint>floor(extract(epoch from clock_timestamp()))+5
  or jsonb_typeof(p_evidence->'receipts') is distinct from 'array' then raise exception 'V2 receipt binding mismatch';end if;
  if a.outcome=1 then
   expected:=jsonb_build_array(jsonb_build_object('kind',1,'destination',o.seller_wallet,'amountNano',o.price_nano::text),jsonb_build_object('kind',3,'destination',o.buyer_wallet,'amountNano',o.reserve_nano::text));
@@ -116,9 +130,17 @@ begin
   select count(*) into n from jsonb_array_elements(p_evidence->'receipts') x where x->>'kind'=e->>'kind';
   if n<>1 then raise exception 'Missing or duplicate V2 payout';end if;
   select x into r from jsonb_array_elements(p_evidence->'receipts') x where x->>'kind'=e->>'kind';
-  if r->>'destination' is distinct from e->>'destination' or r->>'amountNano' is distinct from e->>'amountNano' or r->>'creditedNano' is distinct from e->>'amountNano' or coalesce(r->>'transactionHash','') !~ '^[a-f0-9]{64}$' or coalesce(r->>'messageHash','') !~ '^[a-f0-9]{64}$' or r->>'transactionHash'=p_evidence->>'dispatchTransactionHash' then raise exception 'Wrong V2 payout receipt';end if;
+  if r->>'destination' is distinct from e->>'destination' or r->>'amountNano' is distinct from e->>'amountNano' or r->>'creditedNano' is distinct from e->>'amountNano' or coalesce(r->>'transactionHash','') !~ '^[a-f0-9]{64}$' or coalesce(r->>'messageHash','') !~ '^[a-f0-9]{64}$' or r->>'transactionHash' in (p_evidence->>'dispatchTransactionHash',d.payment_tx_hash,repeat('0',64)) or r->>'messageHash'=repeat('0',64) then raise exception 'Wrong V2 payout receipt';end if;
  end loop;
  if (select count(distinct x->>'transactionHash') from jsonb_array_elements(p_evidence->'receipts') x)<>jsonb_array_length(expected) or (select count(distinct x->>'messageHash') from jsonb_array_elements(p_evidence->'receipts') x)<>jsonb_array_length(expected) then raise exception 'Duplicate payout proof';end if;
+ -- The shared resolution gate serializes cross-order receipt consumption.
+ if exists(select 1 from v4_channel_admin_private.v2_receipts prior
+   cross join lateral jsonb_array_elements(prior.evidence->'receipts') x
+   where prior.order_id<>p_order and (x->>'transactionHash'=p_evidence->>'dispatchTransactionHash'
+    or exists(select 1 from jsonb_array_elements(p_evidence->'receipts') y
+      where y->>'transactionHash' in (prior.dispatch_tx_hash,x->>'transactionHash') or y->>'messageHash'=x->>'messageHash'))) then
+  raise exception 'V2 payout evidence already consumed';
+ end if;
  insert into v4_channel_admin_private.v2_receipts(order_id,vault,outcome,dispatch_tx_hash,evidence_hash,evidence) values(p_order,d.vault,a.outcome,p_evidence->>'dispatchTransactionHash',p_evidence->>'evidenceHash',p_evidence);
  update public.v4_offchain_orders set state=terminal where id=p_order;
  update public.v4_offchain_delivery set state=terminal,revision=gen_random_uuid() where order_id=p_order;

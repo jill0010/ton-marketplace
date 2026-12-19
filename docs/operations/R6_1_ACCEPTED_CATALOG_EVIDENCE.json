@@ -1,0 +1,5588 @@
+{
+  "baseline": "21b1aa9ec7692c41dd5ecee7c51397d252958ef1",
+  "run": 50307100222,
+  "job": 155175580573,
+  "original": [
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "6fc37b03fa7d53f3bd342d4c05c24754",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_auction_alert_preference",
+        "oid": 21750,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_auction_alert_preference(text, uuid, uuid, boolean)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_auction_alert_preference(text,uuid,uuid,boolean)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "68717785571e1ff172763db90d9c0543",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_auction_queue_customer_alerts",
+        "oid": 21751,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_auction_queue_customer_alerts()"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_auction_queue_customer_alerts()"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "a0223cdbdc2ba64a1efa2b3215b1e02b",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_bind_recipient",
+        "oid": 19951,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_bind_recipient(uuid, uuid, text, timestamp with time zone, uuid)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_bind_recipient(uuid,uuid,text,timestamp with time zone,uuid)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "6b6ed45c116d1c7382358243eb56ea80",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_cancel_reservation",
+        "oid": 19903,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_cancel_reservation(uuid, uuid, text, timestamp with time zone, uuid)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_cancel_reservation(uuid,uuid,text,timestamp with time zone,uuid)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "59cabca8806abfe13833a7ade29e56f0",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_confirm_intent_recipient",
+        "oid": 22459,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_confirm_intent_recipient(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_confirm_intent_recipient(uuid,uuid,text,timestamp with time zone,text)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_wallet_lifecycle_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_wallet_lifecycle_owner",
+            "grantor": "r5_wallet_lifecycle_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "d5397635f5b0ae8708929df8d6ae8a9f",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_consume_test_wallet_challenge",
+        "oid": 22615,
+        "owner": "r5_wallet_lifecycle_owner",
+        "schema": "public",
+        "signature": "public.v4_offchain_consume_test_wallet_challenge(uuid, uuid, text, timestamp with time zone, text, text, bigint)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_consume_test_wallet_challenge(uuid,uuid,text,timestamp with time zone,text,text,bigint)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "e3c030a0be6fca8b7ac4a829d68a587e",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_delist",
+        "oid": 19864,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_delist(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_delist(uuid,uuid,text,timestamp with time zone,text)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "38e75f26906f4f2f29c1207b2eef9a48",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_eligibility_snapshot",
+        "oid": 22485,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_eligibility_snapshot(uuid, uuid, text, timestamp with time zone, uuid, uuid, text)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_eligibility_snapshot(uuid,uuid,text,timestamp with time zone,uuid,uuid,text)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "266f8c1f2204b2866cda0ce9a47a297f",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_issue_test_wallet_challenge",
+        "oid": 22614,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_issue_test_wallet_challenge(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_issue_test_wallet_challenge(uuid,uuid,text,timestamp with time zone,text)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "bbe111532a15a7df0db65dc54aa117dc",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_link_account",
+        "oid": 20137,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_link_account(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_link_account(uuid,uuid,text,timestamp with time zone,text)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "d97aa04e2990bd6bf6ecf4692f41d5c3",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_list_payment_attempts",
+        "oid": 22575,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_list_payment_attempts(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_list_payment_attempts(uuid,uuid,text,timestamp with time zone,text)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "0159347dea332546e742850a1b2f0648",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_lock_testnet_pilot",
+        "oid": 19995,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_lock_testnet_pilot(uuid, uuid, text, timestamp with time zone, text, uuid, text)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_lock_testnet_pilot(uuid,uuid,text,timestamp with time zone,text,uuid,text)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "fe56e115b36a84902d1a3cfaac34dccb",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "sql",
+        "name": "v4_offchain_native_import_allowed",
+        "oid": 20143,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_native_import_allowed(text)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_native_import_allowed(text)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "c691b5d39a690b93750204d3be0cda57",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_prepare_intent",
+        "oid": 22456,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_prepare_intent(uuid, uuid, text, timestamp with time zone, text, text, text, text, uuid)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_prepare_intent(uuid,uuid,text,timestamp with time zone,text,text,text,text,uuid)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "f9205e96970dc13a472a16041d9cb7af",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_preview_intent_recipient",
+        "oid": 22458,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_preview_intent_recipient(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_preview_intent_recipient(uuid,uuid,text,timestamp with time zone,text)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "0fef48295e2e4791bc48d4ed8bc1e50c",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_read_intent",
+        "oid": 22455,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_read_intent(uuid, uuid, text, timestamp with time zone, uuid)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_read_intent(uuid,uuid,text,timestamp with time zone,uuid)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "213cf69c1520aa753e6437c5e825262d",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_read_payment_attempt",
+        "oid": 22574,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_read_payment_attempt(uuid, uuid, text, timestamp with time zone, uuid)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_read_payment_attempt(uuid,uuid,text,timestamp with time zone,uuid)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "657b09b9896dd1de820b3c1c328c76e1",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_record_payment_attempt",
+        "oid": 22573,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_record_payment_attempt(uuid, uuid, text, timestamp with time zone, uuid, text, text)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_record_payment_attempt(uuid,uuid,text,timestamp with time zone,uuid,text,text)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "cfa45584d988286274c86d5d11c97988",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_request_delivery_cancel",
+        "oid": 19954,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_request_delivery_cancel(uuid, uuid, text, timestamp with time zone, uuid)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_request_delivery_cancel(uuid,uuid,text,timestamp with time zone,uuid)"
+    },
+    {
+      "disposition": "r6_open",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "a1745eaa49f70b67abba685f6aeb7e56",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_reserve",
+        "oid": 19902,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_reserve(uuid, uuid, text, timestamp with time zone, text, uuid, text, text, text, uuid)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_offchain_reserve(uuid,uuid,text,timestamp with time zone,text,uuid,text,text,text,uuid)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "72d279c96498760a54faa8691f0ea87a",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_save",
+        "oid": 19863,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_save(uuid, uuid, text, timestamp with time zone, jsonb, text)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_save(uuid,uuid,text,timestamp with time zone,jsonb,text)"
+    },
+    {
+      "disposition": "candidate_accepted",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "c9acb1056dd055bd862548430c7ba24a",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_wallet_assets",
+        "oid": 20138,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_wallet_assets(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": false,
+      "signature": "public.v4_offchain_wallet_assets(uuid,uuid,text,timestamp with time zone,text)"
+    },
+    {
+      "disposition": "legacy_closed",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_claim_owner",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "ac0d0343d7212c74bd2b88fc7d7be989",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "sql",
+        "name": "v4_telegram_login_claim",
+        "oid": 19830,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_telegram_login_claim(uuid, uuid, text)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_telegram_login_claim(uuid,uuid,text)"
+    },
+    {
+      "disposition": "legacy_closed",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_oauth_lifecycle_owner",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "0cc613ad473062e2eaca762155f65681",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_telegram_login_finish_profile",
+        "oid": 20101,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_telegram_login_finish_profile(uuid, uuid, text, text, text, text, text, text)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_telegram_login_finish_profile(uuid,uuid,text,text,text,text,text,text)"
+    },
+    {
+      "disposition": "legacy_closed",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_oauth_lifecycle_owner",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "75b74c8dcfb7c95684f5ee4eb732b12d",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_telegram_login_finish",
+        "oid": 19831,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_telegram_login_finish(uuid, uuid, text, text, text, text, text)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_telegram_login_finish(uuid,uuid,text,text,text,text,text)"
+    },
+    {
+      "disposition": "legacy_closed",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_oauth_lifecycle_owner",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "43c17af2c50bd46bc0ea61fbd2b53261",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_telegram_login_logout",
+        "oid": 19832,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_telegram_login_logout(uuid, uuid)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_telegram_login_logout(uuid,uuid)"
+    },
+    {
+      "disposition": "legacy_closed",
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_oauth_lifecycle_owner",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "ce1337463cd5dd47ae2695316d42b614",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_telegram_login_start",
+        "oid": 19829,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_telegram_login_start(uuid, uuid, text, text, text)"
+      },
+      "legacy_text": true,
+      "signature": "public.v4_telegram_login_start(uuid,uuid,text,text,text)"
+    }
+  ],
+  "related": [
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_wallet_lifecycle_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_oauth_lifecycle_owner",
+            "grantor": "r5_wallet_lifecycle_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_wallet_lifecycle_owner",
+            "grantor": "r5_wallet_lifecycle_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "4c4e215cc69d0553b75d1b1fe51b961f",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_close_wallet_session",
+        "oid": 22920,
+        "owner": "r5_wallet_lifecycle_owner",
+        "schema": "public",
+        "signature": "public.r5_close_wallet_session(uuid, uuid, text, timestamp with time zone)"
+      },
+      "legacy_text": true
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_wallet_lifecycle_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_wallet_lifecycle_owner",
+            "grantor": "r5_wallet_lifecycle_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "924750b911c1821eeb056ca77254e280",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_issue_test_wallet_attempt",
+        "oid": 22919,
+        "owner": "r5_wallet_lifecycle_owner",
+        "schema": "public",
+        "signature": "public.r5_issue_test_wallet_attempt(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_claim_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_claim_owner",
+            "grantor": "r5_claim_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "ed555cfeb33cbe95511016ac3528b39c",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_oauth_claim",
+        "oid": 22930,
+        "owner": "r5_claim_owner",
+        "schema": "public",
+        "signature": "public.r5_oauth_claim(uuid, uuid, text)"
+      },
+      "legacy_text": true
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_oauth_lifecycle_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_oauth_lifecycle_owner",
+            "grantor": "r5_oauth_lifecycle_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "ca5006626c8115937e60efa26c10695c",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_oauth_finish_profile",
+        "oid": 22928,
+        "owner": "r5_oauth_lifecycle_owner",
+        "schema": "public",
+        "signature": "public.r5_oauth_finish_profile(uuid, uuid, text, text, text, text, text, text)"
+      },
+      "legacy_text": true
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_oauth_lifecycle_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_oauth_lifecycle_owner",
+            "grantor": "r5_oauth_lifecycle_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "59177bbbb87b33958cca372d05948c3a",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_oauth_logout",
+        "oid": 22929,
+        "owner": "r5_oauth_lifecycle_owner",
+        "schema": "public",
+        "signature": "public.r5_oauth_logout(uuid, uuid, text, timestamp with time zone)"
+      },
+      "legacy_text": true
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_oauth_lifecycle_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_oauth_lifecycle_owner",
+            "grantor": "r5_oauth_lifecycle_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "19c7b679945a73ba06a0f93bac4bb303",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_oauth_start",
+        "oid": 22927,
+        "owner": "r5_oauth_lifecycle_owner",
+        "schema": "public",
+        "signature": "public.r5_oauth_start(uuid, uuid, text, text, text)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_wallet_lifecycle_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_wallet_lifecycle_owner",
+            "grantor": "r5_wallet_lifecycle_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "11d7dda3a8b43ada21fc3cfea66261f8",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_revoke_test_wallet_attempt",
+        "oid": 22921,
+        "owner": "r5_wallet_lifecycle_owner",
+        "schema": "public",
+        "signature": "public.r5_revoke_test_wallet_attempt(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": true
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_wallet_lifecycle_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_wallet_lifecycle_owner",
+            "grantor": "r5_wallet_lifecycle_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "3d1205f8898c4c50967ffc52387e7e6d",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "sql",
+        "name": "r5_test_wallet_attempt_valid",
+        "oid": 22922,
+        "owner": "r5_wallet_lifecycle_owner",
+        "schema": "public",
+        "signature": "public.r5_test_wallet_attempt_valid(uuid, uuid, text, timestamp with time zone, text)"
+      },
+      "legacy_text": true
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "731cc9500e92f9b23d0d21b3ac6a7e29",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_auction_claim_customer_alert",
+        "oid": 21752,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_auction_claim_customer_alert()"
+      },
+      "legacy_text": true
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "7604b919f1d9ab2fc95c3af64a1f6ede",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_auction_finish_customer_alert",
+        "oid": 21753,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_auction_finish_customer_alert(text, uuid, text, text, integer)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "e6d9b93feb9d84ef44108a78228d9a91",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_bind_signing_job",
+        "oid": 22532,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_bind_signing_job(uuid, uuid, text, timestamp with time zone, uuid, jsonb)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "b3d42c0eb88aa188b83eb5fee5833230",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_claim_payment_attempt",
+        "oid": 22572,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_claim_payment_attempt(uuid, uuid, text, timestamp with time zone, uuid, jsonb, text)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "936d416f10ee7ddba18161e829b5dc2f",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_claim_signing_job",
+        "oid": 22533,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_claim_signing_job(uuid, jsonb, integer, text)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "b874c6e38fd341f0e562b9cbd190c680",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_claim_verified_payment_fixture",
+        "oid": 22616,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_claim_verified_payment_fixture(uuid, uuid, text, timestamp with time zone, uuid, jsonb, text)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "1de22227b4e9853665896e0fff75103e",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_consume_eligibility_review",
+        "oid": 22504,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_consume_eligibility_review(uuid, uuid, text, timestamp with time zone, uuid)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "6ee51492d8b8d1f4eff3632dbc5f19b2",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_issue_eligibility_review",
+        "oid": 22503,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_issue_eligibility_review(uuid, uuid, text, timestamp with time zone, uuid, uuid, text, jsonb, timestamp with time zone)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "46bec169362971e9650454ece08d76ef",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_issue_intent_code",
+        "oid": 22457,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_issue_intent_code(uuid, uuid, text, timestamp with time zone, uuid, text)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "59aa6b9bfcbe3b96e620ea3915f43f7c",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_native_import",
+        "oid": 20144,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_native_import(text, text, text, text, text)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "9a28aae7a5fd32123b439a4e90e62643",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_read_payment_fixture",
+        "oid": 22590,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_read_payment_fixture(uuid, uuid, text, timestamp with time zone, uuid)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "2086e60c3d3261c65d2eaea087ebbb1c",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_request_pilot_cancel",
+        "oid": 20063,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_request_pilot_cancel(uuid, uuid, text, timestamp with time zone, uuid)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "r5_lab",
+            "grantor": "r5_lab"
+          },
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_lab"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": false,
+        "definition_md5": "cdb885803a6fbad8acbe13208059cc40",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "v4_offchain_save_linked",
+        "oid": 20139,
+        "owner": "r5_lab",
+        "schema": "public",
+        "signature": "public.v4_offchain_save_linked(uuid, uuid, text, timestamp with time zone, jsonb, text)"
+      },
+      "legacy_text": false
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_native_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_native_owner",
+            "grantor": "r5_native_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "df28803bed540950a66f917b6f7b71d2",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": false
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_business_account_profile",
+        "oid": 22960,
+        "owner": "r5_native_owner",
+        "schema": "v4_channel_admin_private",
+        "signature": "v4_channel_admin_private.r5_business_account_profile(uuid, uuid, text, timestamp with time zone)"
+      },
+      "legacy_text": true
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_native_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_native_owner",
+            "grantor": "r5_native_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "5d58454859c366c94bf730a7e8296b86",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": false
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_business_identity_live",
+        "oid": 22957,
+        "owner": "r5_native_owner",
+        "schema": "v4_channel_admin_private",
+        "signature": "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      },
+      "legacy_text": true
+    },
+    {
+      "final": {
+        "acl": [
+          {
+            "grantable": false,
+            "grantee": "service_role",
+            "grantor": "r5_native_owner"
+          },
+          {
+            "grantable": false,
+            "grantee": "r5_native_owner",
+            "grantor": "r5_native_owner"
+          }
+        ],
+        "config": [
+          "search_path=\"\""
+        ],
+        "definer": true,
+        "definition_md5": "3a749b8270a086b738f960d327d720e6",
+        "effective": {
+          "anon": {
+            "execute": false,
+            "schema_usage": false
+          },
+          "authenticated": {
+            "execute": false,
+            "schema_usage": true
+          },
+          "service_role": {
+            "execute": true,
+            "schema_usage": true
+          },
+          "v4_offchain_candidate_operator": {
+            "execute": false,
+            "schema_usage": true
+          }
+        },
+        "language": "plpgsql",
+        "name": "r5_business_identity_username",
+        "oid": 22958,
+        "owner": "r5_native_owner",
+        "schema": "v4_channel_admin_private",
+        "signature": "v4_channel_admin_private.r5_business_identity_username(uuid, uuid, text, timestamp with time zone)"
+      },
+      "legacy_text": true
+    }
+  ],
+  "sql_edges": [
+    {
+      "caller": "public.r5_close_wallet_session(uuid, uuid, text, timestamp with time zone)",
+      "lexical_callees": [
+        "v4_channel_admin_private.eligibility_session_exists(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.r5_issue_test_wallet_attempt(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "public.r5_wallet_session_state(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.r5_oauth_claim(uuid, uuid, text)",
+      "lexical_callees": [
+        "public.v4_telegram_login_claim(uuid, uuid, text)",
+        "v4_channel_admin_private.r5_auth_session_live(uuid, uuid)"
+      ]
+    },
+    {
+      "caller": "public.r5_oauth_finish_profile(uuid, uuid, text, text, text, text, text, text)",
+      "lexical_callees": [
+        "public.r5_register_verified_wallet_session(uuid, uuid, text, timestamp with time zone)",
+        "public.v4_telegram_login_finish_profile(uuid, uuid, text, text, text, text, text, text)",
+        "v4_channel_admin_private.r5_auth_session_live(uuid, uuid)"
+      ]
+    },
+    {
+      "caller": "public.r5_oauth_logout(uuid, uuid, text, timestamp with time zone)",
+      "lexical_callees": [
+        "public.r5_close_wallet_session(uuid, uuid, text, timestamp with time zone)",
+        "public.v4_telegram_login_logout(uuid, uuid)"
+      ]
+    },
+    {
+      "caller": "public.r5_oauth_start(uuid, uuid, text, text, text)",
+      "lexical_callees": [
+        "public.v4_telegram_login_start(uuid, uuid, text, text, text)",
+        "v4_channel_admin_private.r5_auth_session_live(uuid, uuid)"
+      ]
+    },
+    {
+      "caller": "public.r5_revoke_test_wallet_attempt(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "v4_channel_admin_private.eligibility_session_exists(uuid, uuid, text, timestamp with time zone)",
+        "v4_channel_admin_private.r5_lock_session(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.r5_test_wallet_attempt_valid(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "v4_channel_admin_private.eligibility_session_exists(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_bind_signing_job(uuid, uuid, text, timestamp with time zone, uuid, jsonb)",
+      "lexical_callees": [
+        "public.v4_offchain_eligibility_snapshot(uuid, uuid, text, timestamp with time zone, uuid, uuid, text)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_claim_payment_attempt(uuid, uuid, text, timestamp with time zone, uuid, jsonb, text)",
+      "lexical_callees": [
+        "public.v4_offchain_eligibility_snapshot(uuid, uuid, text, timestamp with time zone, uuid, uuid, text)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_claim_signing_job(uuid, jsonb, integer, text)",
+      "lexical_callees": [
+        "public.v4_offchain_eligibility_snapshot(uuid, uuid, text, timestamp with time zone, uuid, uuid, text)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_claim_verified_payment_fixture(uuid, uuid, text, timestamp with time zone, uuid, jsonb, text)",
+      "lexical_callees": [
+        "public.v4_offchain_claim_payment_attempt(uuid, uuid, text, timestamp with time zone, uuid, jsonb, text)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_confirm_intent_recipient(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "public.v4_offchain_intent_status(uuid)",
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)",
+        "v4_channel_admin_private.r5_business_identity_username(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_consume_eligibility_review(uuid, uuid, text, timestamp with time zone, uuid)",
+      "lexical_callees": [
+        "public.v4_offchain_eligibility_snapshot(uuid, uuid, text, timestamp with time zone, uuid, uuid, text)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_consume_test_wallet_challenge(uuid, uuid, text, timestamp with time zone, text, text, bigint)",
+      "lexical_callees": [
+        "v4_channel_admin_private.eligibility_session_exists(uuid, uuid, text, timestamp with time zone)",
+        "v4_channel_admin_private.r5_lock_session(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_delist(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "public.v4_offchain_snapshot(text)",
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_eligibility_snapshot(uuid, uuid, text, timestamp with time zone, uuid, uuid, text)",
+      "lexical_callees": [
+        "public.get_current_ton_wallet_identity(uuid)",
+        "public.v4_offchain_intent_status(uuid)",
+        "public.v4_offchain_read_intent(uuid, uuid, text, timestamp with time zone, uuid)",
+        "v4_channel_admin_private.eligibility_session_exists(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_issue_eligibility_review(uuid, uuid, text, timestamp with time zone, uuid, uuid, text, jsonb, timestamp with time zone)",
+      "lexical_callees": [
+        "public.v4_offchain_eligibility_snapshot(uuid, uuid, text, timestamp with time zone, uuid, uuid, text)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_issue_intent_code(uuid, uuid, text, timestamp with time zone, uuid, text)",
+      "lexical_callees": [
+        "public.v4_offchain_read_intent(uuid, uuid, text, timestamp with time zone, uuid)",
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_issue_test_wallet_challenge(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "v4_channel_admin_private.eligibility_session_exists(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_link_account(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "v4_channel_admin_private.r5_business_account_profile(uuid, uuid, text, timestamp with time zone)",
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_list_payment_attempts(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_native_import(text, text, text, text, text)",
+      "lexical_callees": [
+        "public.v4_offchain_native_import_allowed(text)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_native_import_allowed(text)",
+      "lexical_callees": [
+        "public.v4_offchain_native_import_enabled()"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_prepare_intent(uuid, uuid, text, timestamp with time zone, text, text, text, text, uuid)",
+      "lexical_callees": [
+        "public.get_current_ton_wallet_identity(uuid)",
+        "public.v4_offchain_catalog(text, integer)",
+        "public.v4_offchain_read_intent(uuid, uuid, text, timestamp with time zone, uuid)",
+        "v4_channel_admin_private.purchase_preview_policy()",
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)",
+        "v4_channel_admin_private.r5_business_identity_username(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_preview_intent_recipient(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "public.v4_offchain_intent_status(uuid)",
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)",
+        "v4_channel_admin_private.r5_business_identity_username(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_read_intent(uuid, uuid, text, timestamp with time zone, uuid)",
+      "lexical_callees": [
+        "public.get_current_ton_wallet_identity(uuid)",
+        "public.v4_offchain_intent_status(uuid)",
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_read_payment_attempt(uuid, uuid, text, timestamp with time zone, uuid)",
+      "lexical_callees": [
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_read_payment_fixture(uuid, uuid, text, timestamp with time zone, uuid)",
+      "lexical_callees": [
+        "public.v4_offchain_eligibility_snapshot(uuid, uuid, text, timestamp with time zone, uuid, uuid, text)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_record_payment_attempt(uuid, uuid, text, timestamp with time zone, uuid, text, text)",
+      "lexical_callees": [
+        "v4_channel_admin_private.eligibility_session_exists(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_request_pilot_cancel(uuid, uuid, text, timestamp with time zone, uuid)",
+      "lexical_callees": [
+        "public.v4_offchain_request_delivery_cancel(uuid, uuid, text, timestamp with time zone, uuid)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_reserve(uuid, uuid, text, timestamp with time zone, text, uuid, text, text, text, uuid)",
+      "lexical_callees": [
+        "public.get_current_ton_wallet_identity(uuid)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_save(uuid, uuid, text, timestamp with time zone, jsonb, text)",
+      "lexical_callees": [
+        "public.get_current_ton_wallet_identity(uuid)",
+        "public.v4_offchain_snapshot(text)",
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_save_linked(uuid, uuid, text, timestamp with time zone, jsonb, text)",
+      "lexical_callees": [
+        "public.v4_offchain_link_account(uuid, uuid, text, timestamp with time zone, text)",
+        "public.v4_offchain_save(uuid, uuid, text, timestamp with time zone, jsonb, text)",
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_offchain_wallet_assets(uuid, uuid, text, timestamp with time zone, text)",
+      "lexical_callees": [
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "public.v4_telegram_login_finish_profile(uuid, uuid, text, text, text, text, text, text)",
+      "lexical_callees": [
+        "public.v4_telegram_login_finish(uuid, uuid, text, text, text, text, text)"
+      ]
+    },
+    {
+      "caller": "v4_channel_admin_private.r5_business_account_profile(uuid, uuid, text, timestamp with time zone)",
+      "lexical_callees": [
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    },
+    {
+      "caller": "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)",
+      "lexical_callees": [
+        "v4_channel_admin_private.eligibility_session_exists(uuid, uuid, text, timestamp with time zone)",
+        "v4_channel_admin_private.r5_auth_session_live(uuid, uuid)"
+      ]
+    },
+    {
+      "caller": "v4_channel_admin_private.r5_business_identity_username(uuid, uuid, text, timestamp with time zone)",
+      "lexical_callees": [
+        "v4_channel_admin_private.r5_business_identity_live(uuid, uuid, text, timestamp with time zone)"
+      ]
+    }
+  ],
+  "triggers": [
+    {
+      "table": "private.v4_offchain_group_trade_policy",
+      "enabled": "O",
+      "trigger": "v4_offchain_group_policy_close",
+      "function": "private.v4_offchain_group_policy_close()"
+    },
+    {
+      "table": "public.ads_charges",
+      "enabled": "O",
+      "trigger": "growth_allocate_ads_charge",
+      "function": "v4_ops_private.growth_allocate_ads_charge()"
+    },
+    {
+      "table": "public.products",
+      "enabled": "O",
+      "trigger": "v4_admit_manual_listing",
+      "function": "v4_data_internal.admit_manual_listing()"
+    },
+    {
+      "table": "public.products",
+      "enabled": "O",
+      "trigger": "v4_guard_nft_listing",
+      "function": "v4_data_internal.guard_nft_listing()"
+    },
+    {
+      "table": "public.v4_auction_listing_requests",
+      "enabled": "O",
+      "trigger": "v4_capture_auction_rate",
+      "function": "v4_data_internal.capture_listing_rate()"
+    },
+    {
+      "table": "public.v4_auction_listing_requests",
+      "enabled": "O",
+      "trigger": "v4_guard_auction_request",
+      "function": "v4_data_internal.guard_nft_listing()"
+    },
+    {
+      "table": "public.v4_offchain_channels",
+      "enabled": "O",
+      "trigger": "v4_capture_channel_rate",
+      "function": "v4_data_internal.capture_listing_rate()"
+    },
+    {
+      "table": "public.v4_offchain_channels",
+      "enabled": "O",
+      "trigger": "v4_channel_admin_guard_listing",
+      "function": "v4_channel_admin_private.guard_listing()"
+    },
+    {
+      "table": "public.v4_offchain_channels",
+      "enabled": "O",
+      "trigger": "v4_offchain_guard_delivery_listing",
+      "function": "public.v4_offchain_guard_delivery_listing()"
+    },
+    {
+      "table": "public.v4_offchain_channels",
+      "enabled": "O",
+      "trigger": "v4_offchain_guard_group_listing",
+      "function": "public.v4_offchain_guard_group_listing()"
+    },
+    {
+      "table": "public.v4_offchain_channels",
+      "enabled": "O",
+      "trigger": "v4_offchain_guard_testnet_listing",
+      "function": "public.v4_offchain_guard_testnet_listing()"
+    },
+    {
+      "table": "public.v4_offchain_channels",
+      "enabled": "O",
+      "trigger": "v4_offchain_invalidate_reservation",
+      "function": "public.v4_offchain_invalidate_reservation()"
+    },
+    {
+      "table": "public.v4_offchain_channels",
+      "enabled": "O",
+      "trigger": "v4_offchain_purchase_epoch",
+      "function": "public.v4_offchain_purchase_epoch()"
+    },
+    {
+      "table": "public.v4_offchain_delivery",
+      "enabled": "O",
+      "trigger": "v4_offchain_guard_settled_delivery",
+      "function": "public.v4_offchain_guard_settled_delivery()"
+    },
+    {
+      "table": "public.v4_offchain_orders",
+      "enabled": "O",
+      "trigger": "v4_channel_admin_guard_reservation",
+      "function": "v4_channel_admin_private.guard_reservation()"
+    },
+    {
+      "table": "public.v4_offchain_orders",
+      "enabled": "O",
+      "trigger": "v4_channel_admin_immutable_fee",
+      "function": "v4_channel_admin_private.immutable_trade_fee()"
+    },
+    {
+      "table": "public.v4_offchain_orders",
+      "enabled": "O",
+      "trigger": "v4_offchain_guard_group_order",
+      "function": "public.v4_offchain_guard_group_intake()"
+    },
+    {
+      "table": "public.v4_offchain_testnet_payment_intents",
+      "enabled": "O",
+      "trigger": "v4_channel_guard_v1_intent",
+      "function": "v4_channel_admin_private.guard_v1_intent()"
+    },
+    {
+      "table": "public.v4_offchain_testnet_pilot",
+      "enabled": "O",
+      "trigger": "v4_offchain_guard_group_pilot",
+      "function": "public.v4_offchain_guard_group_intake()"
+    },
+    {
+      "table": "public.v4_offchain_testnet_pilot",
+      "enabled": "O",
+      "trigger": "v4_offchain_validate_testnet_enrollment",
+      "function": "public.v4_offchain_validate_testnet_enrollment()"
+    },
+    {
+      "table": "v4_channel_admin_private.appeal_decisions",
+      "enabled": "O",
+      "trigger": "v4_channel_appeal_decision_notice",
+      "function": "v4_channel_admin_private.enqueue_customer_notice()"
+    },
+    {
+      "table": "v4_channel_admin_private.appeals",
+      "enabled": "O",
+      "trigger": "v4_channel_appeal_notice",
+      "function": "v4_channel_admin_private.enqueue_customer_notice()"
+    },
+    {
+      "table": "v4_channel_admin_private.fault_events",
+      "enabled": "O",
+      "trigger": "v4_channel_fault_notice",
+      "function": "v4_channel_admin_private.enqueue_customer_notice()"
+    },
+    {
+      "table": "v4_ops_private.growth_reward_claims",
+      "enabled": "O",
+      "trigger": "growth_post_reviewed_credit",
+      "function": "v4_ops_private.growth_post_on_review()"
+    },
+    {
+      "table": "v4_ops_private.translation_jobs",
+      "enabled": "O",
+      "trigger": "translation_publication_guard",
+      "function": "v4_ops_private.translation_publication_guard()"
+    },
+    {
+      "table": "v4_ops_private.translation_jobs",
+      "enabled": "O",
+      "trigger": "translation_publication_record",
+      "function": "v4_ops_private.translation_publication_record()"
+    }
+  ],
+  "source": [
+    {
+      "path": "contracts/marketplace/scripts/freegment-customer-poll.mjs",
+      "name_refs": {
+        "v4_offchain_native_import": [
+          453
+        ],
+        "v4_offchain_native_import_allowed": [
+          373,
+          447
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "contracts/marketplace/scripts/nft-auction-customer-alerts.mjs",
+      "name_refs": {
+        "v4_auction_claim_customer_alert": [
+          26
+        ],
+        "v4_auction_finish_customer_alert": [
+          36
+        ],
+        "v4_auction_queue_customer_alerts": [
+          25
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "scripts/check-offchain-intent-parallel.sh",
+      "name_refs": {
+        "v4_offchain_prepare_intent": [
+          28
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "scripts/check-offchain-payment-attempt-parallel.sh",
+      "name_refs": {
+        "v4_offchain_bind_signing_job": [
+          20
+        ],
+        "v4_offchain_claim_payment_attempt": [
+          14,
+          21,
+          36
+        ],
+        "v4_offchain_claim_signing_job": [
+          23
+        ],
+        "v4_offchain_claim_verified_payment_fixture": [
+          30,
+          35,
+          45
+        ],
+        "v4_offchain_consume_test_wallet_challenge": [
+          32,
+          33,
+          34
+        ],
+        "v4_offchain_eligibility_snapshot": [
+          16
+        ],
+        "v4_offchain_issue_eligibility_review": [
+          17
+        ],
+        "v4_offchain_issue_test_wallet_challenge": [
+          31
+        ],
+        "v4_offchain_list_payment_attempts": [
+          72,
+          73,
+          75,
+          76
+        ],
+        "v4_offchain_read_payment_attempt": [
+          14,
+          63,
+          65,
+          70
+        ],
+        "v4_offchain_read_payment_fixture": [
+          25,
+          26,
+          28,
+          29
+        ],
+        "v4_offchain_record_payment_attempt": [
+          66,
+          67,
+          68,
+          69
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "scripts/check-offchain-signing-job-parallel.sh",
+      "name_refs": {
+        "v4_offchain_bind_signing_job": [
+          14
+        ],
+        "v4_offchain_claim_signing_job": [
+          30
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/AdminWalletLogin.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 91,
+          "method": "rpc",
+          "literal": "v4_ops_wallet_login_challenge"
+        },
+        {
+          "line": 118,
+          "method": "invoke",
+          "literal": "v4-ops-wallet-login"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/ChannelArbitration.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 14,
+          "method": "rpc",
+          "literal": "v4_channel_admin_arbitration_snapshot"
+        },
+        {
+          "line": 18,
+          "method": "rpc",
+          "literal": null
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/ChannelExecutionControls.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 13,
+          "method": "rpc",
+          "literal": "v4_channel_admin_execution_snapshot"
+        },
+        {
+          "line": 17,
+          "method": "rpc",
+          "literal": "v4_channel_admin_set_execution_hold"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/ChannelReputation.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 13,
+          "method": "rpc",
+          "literal": "v4_channel_admin_reputation"
+        },
+        {
+          "line": 18,
+          "method": "rpc",
+          "literal": "v4_channel_admin_set_reputation_policy"
+        },
+        {
+          "line": 19,
+          "method": "rpc",
+          "literal": "v4_channel_admin_record_fault"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/ChannelTradePolicy.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 13,
+          "method": "rpc",
+          "literal": "v4_channel_admin_trade_snapshot"
+        },
+        {
+          "line": 18,
+          "method": "rpc",
+          "literal": "v4_channel_admin_set_trade_policy"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/OffchainAdminActions.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 14,
+          "method": "rpc",
+          "literal": "v4_channel_admin_control_snapshot"
+        },
+        {
+          "line": 16,
+          "method": "rpc",
+          "literal": "v4_channel_admin_review_snapshot"
+        },
+        {
+          "line": 20,
+          "method": "rpc",
+          "literal": "v4_channel_admin_set_restriction"
+        },
+        {
+          "line": 21,
+          "method": "rpc",
+          "literal": "v4_channel_admin_request_review"
+        },
+        {
+          "line": 21,
+          "method": "rpc",
+          "literal": "v4_channel_admin_review_snapshot"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/V4NegotiationBuyer.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 14,
+          "method": "invoke",
+          "literal": "v4-negotiation"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/V4NegotiationSeller.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 9,
+          "method": "invoke",
+          "literal": "v4-negotiation"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/V4OrderAdminPanel.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 6,
+          "method": "invoke",
+          "literal": null
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/components/useAdminWalletConfirmation.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 45,
+          "method": "invoke",
+          "literal": "v4-ops-wallet-step"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/hooks/useNftListing.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 161,
+          "method": "invoke",
+          "literal": "marketplace-v2-state"
+        },
+        {
+          "line": 233,
+          "method": "invoke",
+          "literal": "marketplace-v2-state"
+        },
+        {
+          "line": 376,
+          "method": "invoke",
+          "literal": "marketplace-v2-state"
+        },
+        {
+          "line": 408,
+          "method": "invoke",
+          "literal": "marketplace-v2-state"
+        },
+        {
+          "line": 417,
+          "method": "invoke",
+          "literal": "publish-nft-product"
+        },
+        {
+          "line": 451,
+          "method": "invoke",
+          "literal": "marketplace-v2-state"
+        },
+        {
+          "line": 478,
+          "method": "invoke",
+          "literal": "publish-nft-product"
+        },
+        {
+          "line": 523,
+          "method": "invoke",
+          "literal": "nft-wallet-assets"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/hooks/useV4DisplayRate.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 13,
+          "method": "invoke",
+          "literal": "marketplace-v2-state"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/hooks/useVerifiedTonWallet.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 138,
+          "method": "rpc",
+          "literal": "v4_ops_wallet_status"
+        },
+        {
+          "line": 138,
+          "method": "invoke",
+          "literal": "ton-proof-status"
+        },
+        {
+          "line": 327,
+          "method": "invoke",
+          "literal": null
+        },
+        {
+          "line": 513,
+          "method": "rpc",
+          "literal": "v4_ops_wallet_challenge"
+        },
+        {
+          "line": 513,
+          "method": "invoke",
+          "literal": "ton-proof-challenge"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/adminProducts.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 4,
+          "method": "invoke",
+          "literal": "admin-product-management"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/ads.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 20,
+          "method": "invoke",
+          "literal": "v4-ads"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/language.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 188,
+          "method": "rpc",
+          "literal": "v4_public_language_pack"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/marketplaceV3MainnetListing.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 76,
+          "method": "invoke",
+          "literal": "marketplace-v3-mainnet-readonly"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/marketplaceV3MainnetReadonly.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 36,
+          "method": "invoke",
+          "literal": "marketplace-v3-mainnet-readonly"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/marketplaceV3TestnetReadonly.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 76,
+          "method": "invoke",
+          "literal": "marketplace-v3-testnet-readonly"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/nftAuction.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 7,
+          "method": "invoke",
+          "literal": "v4-nft-auctions"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/offchain-market.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 4,
+          "method": "invoke",
+          "literal": "v4-offchain-catalog"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/public-layout.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 31,
+          "method": "rpc",
+          "literal": "v4_public_layout"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/lib/telegram-login.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 31,
+          "method": "invoke",
+          "literal": "v4-telegram-login"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/AssetsPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 113,
+          "method": "invoke",
+          "literal": "v4-negotiation"
+        },
+        {
+          "line": 195,
+          "method": "invoke",
+          "literal": "nft-wallet-assets"
+        },
+        {
+          "line": 259,
+          "method": "invoke",
+          "literal": "marketplace-v2-state"
+        },
+        {
+          "line": 325,
+          "method": "invoke",
+          "literal": "ton-proof-status"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/AuctionAdminPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 20,
+          "method": "invoke",
+          "literal": null
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/FragmentCatalogPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 87,
+          "method": "invoke",
+          "literal": "getgems-catalog-sync"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/InvitePage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 30,
+          "method": "rpc",
+          "literal": "v4_growth_my_rewards"
+        },
+        {
+          "line": 42,
+          "method": "rpc",
+          "literal": "v4_growth_capture_referral"
+        },
+        {
+          "line": 42,
+          "method": "rpc",
+          "literal": "v4_growth_my_referral"
+        },
+        {
+          "line": 60,
+          "method": "rpc",
+          "literal": "v4_growth_request_withdrawal"
+        },
+        {
+          "line": 65,
+          "method": "rpc",
+          "literal": "v4_growth_my_rewards"
+        },
+        {
+          "line": 75,
+          "method": "rpc",
+          "literal": "v4_growth_bot_read_access"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/ManualProductOrdersAdminPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 149,
+          "method": "invoke",
+          "literal": "admin-complete-manual-product-delivery"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/MarketplaceEscrowAdminPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 107,
+          "method": "invoke",
+          "literal": "admin-marketplace-orders"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/OffchainAdminPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 26,
+          "method": "rpc",
+          "literal": "v4_channel_admin_snapshot"
+        },
+        {
+          "line": 27,
+          "method": "rpc",
+          "literal": "v4_channel_admin_notes"
+        },
+        {
+          "line": 29,
+          "method": "rpc",
+          "literal": "v4_channel_admin_add_note"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/PremiumHistoryPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 96,
+          "method": "invoke",
+          "literal": null
+        },
+        {
+          "line": 132,
+          "method": "invoke",
+          "literal": "verify-gram-premium-payment"
+        },
+        {
+          "line": 170,
+          "method": "invoke",
+          "literal": "v4-premium-customer-orders"
+        },
+        {
+          "line": 186,
+          "method": "invoke",
+          "literal": "v4-premium-customer-orders"
+        },
+        {
+          "line": 202,
+          "method": "invoke",
+          "literal": "v4-premium-customer-orders"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/PremiumOrdersAdminPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 101,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 117,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 126,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 137,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 138,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 168,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 186,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 214,
+          "method": "invoke",
+          "literal": "admin-confirm-usdt-payment"
+        },
+        {
+          "line": 236,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 256,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 283,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        },
+        {
+          "line": 294,
+          "method": "invoke",
+          "literal": "admin-premium-order-action"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/PremiumPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 200,
+          "method": "invoke",
+          "literal": "telegram-user-profile"
+        },
+        {
+          "line": 258,
+          "method": "invoke",
+          "literal": "create-gram-premium-order"
+        },
+        {
+          "line": 415,
+          "method": "invoke",
+          "literal": "ton-proof-status"
+        },
+        {
+          "line": 611,
+          "method": "invoke",
+          "literal": "ton-proof-verify"
+        },
+        {
+          "line": 662,
+          "method": "invoke",
+          "literal": "ton-proof-status"
+        },
+        {
+          "line": 747,
+          "method": "invoke",
+          "literal": "ton-proof-challenge"
+        },
+        {
+          "line": 818,
+          "method": "invoke",
+          "literal": "verify-gram-premium-payment"
+        },
+        {
+          "line": 875,
+          "method": "invoke",
+          "literal": "create-gram-premium-order"
+        },
+        {
+          "line": 929,
+          "method": "invoke",
+          "literal": "v4-premium-customer-orders"
+        },
+        {
+          "line": 992,
+          "method": "invoke",
+          "literal": "create-v4-premium-stablecoin-order"
+        },
+        {
+          "line": 1104,
+          "method": "invoke",
+          "literal": "verify-v4-premium-stablecoin-payment"
+        },
+        {
+          "line": 1125,
+          "method": "invoke",
+          "literal": "v4-premium-stablecoin-status"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/ProductAdminPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 168,
+          "method": "invoke",
+          "literal": "admin-resolve-nft"
+        },
+        {
+          "line": 236,
+          "method": "invoke",
+          "literal": "admin-resolve-nft"
+        },
+        {
+          "line": 298,
+          "method": "invoke",
+          "literal": "telegram-nft-index-sync"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/ProductPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 289,
+          "method": "invoke",
+          "literal": "marketplace-v3-mainnet-readonly"
+        },
+        {
+          "line": 345,
+          "method": "invoke",
+          "literal": "create-manual-product-order"
+        },
+        {
+          "line": 380,
+          "method": "invoke",
+          "literal": "verify-manual-product-payment"
+        },
+        {
+          "line": 981,
+          "method": "invoke",
+          "literal": "marketplace-v2-state"
+        },
+        {
+          "line": 1023,
+          "method": "invoke",
+          "literal": "marketplace-v3-mainnet-order-status"
+        },
+        {
+          "line": 1067,
+          "method": "invoke",
+          "literal": "marketplace-v3-mainnet-purchase-intent"
+        },
+        {
+          "line": 1190,
+          "method": "invoke",
+          "literal": "marketplace-v3-mainnet-readonly"
+        },
+        {
+          "line": 1235,
+          "method": "invoke",
+          "literal": "marketplace-v3-mainnet-purchase-intent"
+        },
+        {
+          "line": 1407,
+          "method": "invoke",
+          "literal": "marketplace-v3-mainnet-order-status"
+        },
+        {
+          "line": 1574,
+          "method": "invoke",
+          "literal": "publish-nft-product"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "src/pages/PublishPage.tsx",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 68,
+          "method": "invoke",
+          "literal": "nft-wallet-assets"
+        },
+        {
+          "line": 147,
+          "method": "invoke",
+          "literal": "nft-wallet-assets"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/_shared/auth.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 53,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/_shared/v4-premium-payment-notification.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 6,
+          "method": "rpc",
+          "literal": "v4_claim_premium_paid_notification"
+        },
+        {
+          "line": 24,
+          "method": "rpc",
+          "literal": "v4_finish_premium_paid_notification"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/admin-complete-manual-product-delivery/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 75,
+          "method": "rpc",
+          "literal": "admin_complete_manual_product_delivery"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/admin-index-v3-mainnet-orders/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 370,
+          "method": "rpc",
+          "literal": "mainnet_s09_bind_chain_order_intent"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/admin-premium-order-action/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 72,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 76,
+          "method": "rpc",
+          "literal": "v4_admin_premium_order_page"
+        },
+        {
+          "line": 81,
+          "method": "rpc",
+          "literal": "v4_admin_archive_premium_order"
+        },
+        {
+          "line": 86,
+          "method": "rpc",
+          "literal": "v4_admin_premium_fulfillment_snapshot"
+        },
+        {
+          "line": 100,
+          "method": "rpc",
+          "literal": "v4_record_premium_unmatched"
+        },
+        {
+          "line": 116,
+          "method": "rpc",
+          "literal": "v4_review_premium_payment_exception"
+        },
+        {
+          "line": 122,
+          "method": "rpc",
+          "literal": "admin_confirm_premium_gram_payment"
+        },
+        {
+          "line": 140,
+          "method": "rpc",
+          "literal": "v4_record_verified_premium_refund"
+        },
+        {
+          "line": 143,
+          "method": "rpc",
+          "literal": "v4_admin_premium_refund"
+        },
+        {
+          "line": 147,
+          "method": "rpc",
+          "literal": "v4_admin_premium_refund"
+        },
+        {
+          "line": 151,
+          "method": "rpc",
+          "literal": "v4_admin_start_premium_delivery"
+        },
+        {
+          "line": 159,
+          "method": "rpc",
+          "literal": "admin_complete_premium_delivery"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/admin-product-management/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 52,
+          "method": "rpc",
+          "literal": "v4_set_admin_control"
+        },
+        {
+          "line": 83,
+          "method": "rpc",
+          "literal": "v4_decide_negotiation_incentive"
+        },
+        {
+          "line": 88,
+          "method": "rpc",
+          "literal": "v4_report_negotiation_incentive"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 285,
+          "method": "rpc",
+          "literal": "mainnet_s09_replace_expired_preparation"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/create-gram-premium-order/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 107,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/create-manual-product-order/shared/auth.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 53,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/create-v4-premium-stablecoin-order/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 60,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        },
+        {
+          "line": 120,
+          "method": "rpc",
+          "literal": "v4_create_premium_invoice_core"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/marketplace-order-history/shared/auth.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 53,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 196,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/publish-nft-product/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 378,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        },
+        {
+          "line": 482,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v3-mainnet-payment-finality/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 246,
+          "method": "rpc",
+          "literal": "mainnet_s09_finalize_verified_completed_order"
+        },
+        {
+          "line": 260,
+          "method": "rpc",
+          "literal": "mainnet_s09_finalize_verified_payment"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v3-mainnet-settlement-sign/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 357,
+          "method": "rpc",
+          "literal": null
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-ads-finality/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 21,
+          "method": "rpc",
+          "literal": "ads_deposit_pending"
+        },
+        {
+          "line": 26,
+          "method": "rpc",
+          "literal": "ads_deposit_heartbeat"
+        },
+        {
+          "line": 31,
+          "method": "rpc",
+          "literal": "ads_finalize_deposit"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-ads-moderation-worker/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 15,
+          "method": "rpc",
+          "literal": "ads_expire_account_penalties"
+        },
+        {
+          "line": 16,
+          "method": "rpc",
+          "literal": "ads_recheck_moderation"
+        },
+        {
+          "line": 21,
+          "method": "rpc",
+          "literal": "ads_claim_external_review"
+        },
+        {
+          "line": 26,
+          "method": "rpc",
+          "literal": "ads_finish_image_review"
+        },
+        {
+          "line": 26,
+          "method": "rpc",
+          "literal": "ads_finish_external_review"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-ads/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 94,
+          "method": "rpc",
+          "literal": "ads_acceptance_replacement_available"
+        },
+        {
+          "line": 94,
+          "method": "rpc",
+          "literal": "ads_acceptance_deposit_available"
+        },
+        {
+          "line": 94,
+          "method": "rpc",
+          "literal": "ads_deposit_ready"
+        },
+        {
+          "line": 108,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 113,
+          "method": "rpc",
+          "literal": "ads_delivery_metadata"
+        },
+        {
+          "line": 115,
+          "method": "rpc",
+          "literal": "ads_reviewed_copy"
+        },
+        {
+          "line": 140,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        },
+        {
+          "line": 147,
+          "method": "rpc",
+          "literal": "ads_guest_issue"
+        },
+        {
+          "line": 152,
+          "method": "rpc",
+          "literal": "ads_guest_event"
+        },
+        {
+          "line": 176,
+          "method": "rpc",
+          "literal": "ads_register_curated_media"
+        },
+        {
+          "line": 182,
+          "method": "rpc",
+          "literal": "ads_revoke_curated_media"
+        },
+        {
+          "line": 189,
+          "method": "rpc",
+          "literal": "ads_set_guest_release"
+        },
+        {
+          "line": 195,
+          "method": "rpc",
+          "literal": "ads_billing_snapshot"
+        },
+        {
+          "line": 195,
+          "method": "rpc",
+          "literal": "ads_deposit_ready"
+        },
+        {
+          "line": 220,
+          "method": "rpc",
+          "literal": "ads_billing_snapshot"
+        },
+        {
+          "line": 231,
+          "method": "rpc",
+          "literal": "ads_configure_media_billing"
+        },
+        {
+          "line": 237,
+          "method": "rpc",
+          "literal": "ads_account_export"
+        },
+        {
+          "line": 254,
+          "method": "rpc",
+          "literal": "ads_reviewed_copy"
+        },
+        {
+          "line": 260,
+          "method": "rpc",
+          "literal": "ads_grant_credit"
+        },
+        {
+          "line": 284,
+          "method": "rpc",
+          "literal": "ads_save_official"
+        },
+        {
+          "line": 295,
+          "method": "rpc",
+          "literal": "ads_configure_moderation"
+        },
+        {
+          "line": 301,
+          "method": "rpc",
+          "literal": "ads_configure_trusted_hosts"
+        },
+        {
+          "line": 306,
+          "method": "rpc",
+          "literal": "ads_fixed_compensation_list"
+        },
+        {
+          "line": 313,
+          "method": "rpc",
+          "literal": "ads_decide_fixed_compensation"
+        },
+        {
+          "line": 324,
+          "method": "rpc",
+          "literal": "ads_decide_appeal"
+        },
+        {
+          "line": 330,
+          "method": "rpc",
+          "literal": "ads_configure_external_review"
+        },
+        {
+          "line": 340,
+          "method": "rpc",
+          "literal": "ads_recheck_moderation"
+        },
+        {
+          "line": 347,
+          "method": "rpc",
+          "literal": "ads_set_delivery"
+        },
+        {
+          "line": 352,
+          "method": "rpc",
+          "literal": "ads_review_campaign"
+        },
+        {
+          "line": 357,
+          "method": "rpc",
+          "literal": "ads_account_penalty_snapshot"
+        },
+        {
+          "line": 361,
+          "method": "rpc",
+          "literal": "ads_admin_penalty_appeals"
+        },
+        {
+          "line": 366,
+          "method": "rpc",
+          "literal": "ads_decide_account_penalty_appeal"
+        },
+        {
+          "line": 373,
+          "method": "rpc",
+          "literal": "ads_set_account_penalty"
+        },
+        {
+          "line": 379,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        },
+        {
+          "line": 388,
+          "method": "rpc",
+          "literal": "v4_growth_ads_pilot_status"
+        },
+        {
+          "line": 396,
+          "method": "rpc",
+          "literal": "ads_report_campaign"
+        },
+        {
+          "line": 402,
+          "method": "rpc",
+          "literal": "ads_submit_appeal"
+        },
+        {
+          "line": 408,
+          "method": "rpc",
+          "literal": "ads_appeal_account_penalty"
+        },
+        {
+          "line": 423,
+          "method": "rpc",
+          "literal": "ads_customer_snapshot"
+        },
+        {
+          "line": 425,
+          "method": "rpc",
+          "literal": "ads_customer_appeals"
+        },
+        {
+          "line": 426,
+          "method": "rpc",
+          "literal": "ads_account_penalty_snapshot"
+        },
+        {
+          "line": 429,
+          "method": "rpc",
+          "literal": "ads_fixed_snapshot"
+        },
+        {
+          "line": 436,
+          "method": "rpc",
+          "literal": "ads_deposit_snapshot"
+        },
+        {
+          "line": 442,
+          "method": "rpc",
+          "literal": "ads_cpc_snapshot"
+        },
+        {
+          "line": 457,
+          "method": "rpc",
+          "literal": "ads_submit_curated_campaign"
+        },
+        {
+          "line": 457,
+          "method": "rpc",
+          "literal": "ads_submit_campaign_with_policy"
+        },
+        {
+          "line": 466,
+          "method": "rpc",
+          "literal": "ads_authorize_cpc_guest"
+        },
+        {
+          "line": 476,
+          "method": "rpc",
+          "literal": "ads_cpc_price"
+        },
+        {
+          "line": 480,
+          "method": "rpc",
+          "literal": "ads_issue_view"
+        },
+        {
+          "line": 486,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 495,
+          "method": "rpc",
+          "literal": "ads_deposit_ready"
+        },
+        {
+          "line": 514,
+          "method": "rpc",
+          "literal": "v4_growth_ads_pilot_prepare"
+        },
+        {
+          "line": 514,
+          "method": "rpc",
+          "literal": "ads_prepare_acceptance_replacement"
+        },
+        {
+          "line": 514,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 537,
+          "method": "rpc",
+          "literal": "ads_customer_snapshot"
+        },
+        {
+          "line": 542,
+          "method": "rpc",
+          "literal": "ads_transfer_paid"
+        },
+        {
+          "line": 552,
+          "method": "rpc",
+          "literal": null
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-auto-rate/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 48,
+          "method": "rpc",
+          "literal": "v4_store_spot_rate"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-negotiation-finality/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 33,
+          "method": "rpc",
+          "literal": "v4_finalize_negotiation"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-negotiation/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 37,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        },
+        {
+          "line": 57,
+          "method": "rpc",
+          "literal": "v4_prepare_negotiation"
+        },
+        {
+          "line": 68,
+          "method": "rpc",
+          "literal": "v4_set_negotiation_contact"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-nft-auctions/index.ts",
+      "name_refs": {
+        "v4_auction_alert_preference": [
+          91
+        ]
+      },
+      "dispatch": [
+        {
+          "line": 40,
+          "method": "rpc",
+          "literal": "v4_auction_request_pilot_review"
+        },
+        {
+          "line": 46,
+          "method": "rpc",
+          "literal": "v4_auction_record_operation"
+        },
+        {
+          "line": 46,
+          "method": "rpc",
+          "literal": null
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-offchain-catalog/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 20,
+          "method": "rpc",
+          "literal": "v4_offchain_catalog"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-offchain-delivery/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 22,
+          "method": "rpc",
+          "literal": "v4_offchain_delivery_due_for_pilot"
+        },
+        {
+          "line": 28,
+          "method": "rpc",
+          "literal": "v4_offchain_delivery_observe"
+        },
+        {
+          "line": 38,
+          "method": "rpc",
+          "literal": "v4_channel_timeout_cancel"
+        },
+        {
+          "line": 44,
+          "method": "rpc",
+          "literal": "v4_offchain_claim_pilot_cancel_notice"
+        },
+        {
+          "line": 58,
+          "method": "rpc",
+          "literal": "v4_offchain_finish_pilot_cancel_notice"
+        },
+        {
+          "line": 68,
+          "method": "rpc",
+          "literal": "v4_channel_claim_customer_notice"
+        },
+        {
+          "line": 80,
+          "method": "rpc",
+          "literal": "v4_channel_finish_customer_notice"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-offchain-observer/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 16,
+          "method": "rpc",
+          "literal": "v4_offchain_listing_observer_admitted"
+        },
+        {
+          "line": 27,
+          "method": "rpc",
+          "literal": "v4_offchain_observe"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-ops-nft-lookup/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 24,
+          "method": "rpc",
+          "literal": "v4_ops_customer_lookup_context"
+        },
+        {
+          "line": 27,
+          "method": "rpc",
+          "literal": "v4_ops_customer_lookup_reserve"
+        },
+        {
+          "line": 32,
+          "method": "rpc",
+          "literal": "v4_ops_customer_lookup_context"
+        },
+        {
+          "line": 48,
+          "method": "rpc",
+          "literal": "v4_ops_customer_index_lookup"
+        },
+        {
+          "line": 67,
+          "method": "rpc",
+          "literal": "v4_ops_customer_lookup_context"
+        },
+        {
+          "line": 77,
+          "method": "rpc",
+          "literal": "v4_ops_customer_lookup_context"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-ops-telegram-login/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 26,
+          "method": "rpc",
+          "literal": "v4_ops_bot_identity_context"
+        },
+        {
+          "line": 32,
+          "method": "rpc",
+          "literal": "v4_ops_bot_oidc_start"
+        },
+        {
+          "line": 38,
+          "method": "rpc",
+          "literal": "v4_ops_bot_oidc_claim"
+        },
+        {
+          "line": 50,
+          "method": "rpc",
+          "literal": "v4_ops_bot_identity_context"
+        },
+        {
+          "line": 52,
+          "method": "rpc",
+          "literal": "v4_ops_bot_oidc_finish"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-ops-wallet-login/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 509,
+          "method": "rpc",
+          "literal": "v4_ops_wallet_login_context"
+        },
+        {
+          "line": 518,
+          "method": "rpc",
+          "literal": "v4_ops_employee_activation_reserve"
+        },
+        {
+          "line": 541,
+          "method": "rpc",
+          "literal": "v4_ops_wallet_login_consume"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-ops-wallet-step/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 59,
+          "method": "rpc",
+          "literal": "v4_ops_wallet_step_context"
+        },
+        {
+          "line": 64,
+          "method": "rpc",
+          "literal": "v4_ops_wallet_step_consume"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-premium-customer-orders/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 46,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        },
+        {
+          "line": 56,
+          "method": "rpc",
+          "literal": "v4_cancel_unpaid_gram_checkout"
+        },
+        {
+          "line": 64,
+          "method": "rpc",
+          "literal": "v4_report_premium_unmatched"
+        },
+        {
+          "line": 69,
+          "method": "rpc",
+          "literal": "v4_request_premium_refund"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-premium-stablecoin-observer/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 45,
+          "method": "rpc",
+          "literal": "v4_claim_premium_fast_review"
+        },
+        {
+          "line": 61,
+          "method": "rpc",
+          "literal": "v4_finish_premium_fast_review"
+        },
+        {
+          "line": 65,
+          "method": "rpc",
+          "literal": "v4_claim_premium_evm_scan"
+        },
+        {
+          "line": 88,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 95,
+          "method": "rpc",
+          "literal": "v4_premium_fast_candidate"
+        },
+        {
+          "line": 100,
+          "method": "rpc",
+          "literal": "v4_promote_premium_fast_eth"
+        },
+        {
+          "line": 107,
+          "method": "rpc",
+          "literal": "v4_record_premium_payment_exception"
+        },
+        {
+          "line": 120,
+          "method": "rpc",
+          "literal": "v4_record_premium_payment_exception"
+        },
+        {
+          "line": 123,
+          "method": "rpc",
+          "literal": "v4_finish_premium_free_scan"
+        },
+        {
+          "line": 127,
+          "method": "rpc",
+          "literal": "v4_pending_premium_paid_notifications"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-premium-stablecoin-status/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 49,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/index.ts",
+      "name_refs": {
+        "r5_avatar_claim": [
+          259
+        ],
+        "r5_avatar_save": [
+          264
+        ],
+        "r5_oauth_claim": [
+          290
+        ],
+        "r5_oauth_finish_profile": [
+          311
+        ],
+        "r5_oauth_logout": [
+          273
+        ],
+        "r5_oauth_start": [
+          281
+        ],
+        "r5_profile_lookup": [
+          50,
+          59,
+          227
+        ],
+        "v4_offchain_bind_recipient": [
+          160
+        ],
+        "v4_offchain_cancel_reservation": [
+          176
+        ],
+        "v4_offchain_delist": [
+          197
+        ],
+        "v4_offchain_link_account": [
+          98
+        ],
+        "v4_offchain_lock_testnet_pilot": [
+          152
+        ],
+        "v4_offchain_request_pilot_cancel": [
+          167
+        ],
+        "v4_offchain_save": [
+          242
+        ],
+        "v4_offchain_save_linked": [
+          242
+        ],
+        "v4_offchain_wallet_assets": [
+          102
+        ]
+      },
+      "dispatch": [
+        {
+          "line": 50,
+          "method": "rpc",
+          "literal": "r5_profile_lookup"
+        },
+        {
+          "line": 59,
+          "method": "rpc",
+          "literal": "r5_profile_lookup"
+        },
+        {
+          "line": 67,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 72,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 77,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 84,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 88,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 98,
+          "method": "rpc",
+          "literal": "v4_offchain_link_account"
+        },
+        {
+          "line": 102,
+          "method": "rpc",
+          "literal": "v4_offchain_wallet_assets"
+        },
+        {
+          "line": 109,
+          "method": "rpc",
+          "literal": "v4_offchain_customer_agreements"
+        },
+        {
+          "line": 114,
+          "method": "rpc",
+          "literal": "v4_offchain_propose_agreement"
+        },
+        {
+          "line": 117,
+          "method": "rpc",
+          "literal": "v4_offchain_vote_agreement"
+        },
+        {
+          "line": 125,
+          "method": "rpc",
+          "literal": "v4_offchain_submit_appeal"
+        },
+        {
+          "line": 129,
+          "method": "rpc",
+          "literal": "v4_offchain_customer_appeals"
+        },
+        {
+          "line": 136,
+          "method": "rpc",
+          "literal": "v4_offchain_testnet_offer"
+        },
+        {
+          "line": 141,
+          "method": "rpc",
+          "literal": "v4_offchain_claim_request"
+        },
+        {
+          "line": 152,
+          "method": "rpc",
+          "literal": "v4_offchain_lock_testnet_pilot"
+        },
+        {
+          "line": 158,
+          "method": "rpc",
+          "literal": "v4_offchain_claim_request"
+        },
+        {
+          "line": 160,
+          "method": "rpc",
+          "literal": "v4_offchain_bind_recipient"
+        },
+        {
+          "line": 167,
+          "method": "rpc",
+          "literal": "v4_offchain_request_pilot_cancel"
+        },
+        {
+          "line": 169,
+          "method": "rpc",
+          "literal": "v4_offchain_order_snapshot"
+        },
+        {
+          "line": 176,
+          "method": "rpc",
+          "literal": "v4_offchain_cancel_reservation"
+        },
+        {
+          "line": 183,
+          "method": "rpc",
+          "literal": "v4_offchain_order_snapshot"
+        },
+        {
+          "line": 188,
+          "method": "rpc",
+          "literal": "v4_offchain_snapshot"
+        },
+        {
+          "line": 190,
+          "method": "rpc",
+          "literal": "v4_offchain_native_import_enabled"
+        },
+        {
+          "line": 192,
+          "method": "rpc",
+          "literal": "v4_offchain_group_trade_enabled"
+        },
+        {
+          "line": 197,
+          "method": "rpc",
+          "literal": "v4_offchain_delist"
+        },
+        {
+          "line": 213,
+          "method": "rpc",
+          "literal": "v4_offchain_claim_request"
+        },
+        {
+          "line": 221,
+          "method": "rpc",
+          "literal": "v4_offchain_group_trade_enabled"
+        },
+        {
+          "line": 227,
+          "method": "rpc",
+          "literal": "r5_profile_lookup"
+        },
+        {
+          "line": 242,
+          "method": "rpc",
+          "literal": null
+        },
+        {
+          "line": 259,
+          "method": "rpc",
+          "literal": "r5_avatar_claim"
+        },
+        {
+          "line": 264,
+          "method": "rpc",
+          "literal": "r5_avatar_save"
+        },
+        {
+          "line": 273,
+          "method": "rpc",
+          "literal": "r5_oauth_logout"
+        },
+        {
+          "line": 281,
+          "method": "rpc",
+          "literal": "r5_oauth_start"
+        },
+        {
+          "line": 290,
+          "method": "rpc",
+          "literal": "r5_oauth_claim"
+        },
+        {
+          "line": 311,
+          "method": "rpc",
+          "literal": "r5_oauth_finish_profile"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/payment-attempt-recovery.ts",
+      "name_refs": {
+        "v4_offchain_list_payment_attempts": [
+          13
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/payment-eligibility.ts",
+      "name_refs": {
+        "v4_offchain_eligibility_snapshot": [
+          28,
+          34
+        ],
+        "v4_offchain_issue_eligibility_review": [
+          38
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/payment-fixture-claim.ts",
+      "name_refs": {
+        "v4_offchain_claim_verified_payment_fixture": [
+          81
+        ],
+        "v4_offchain_read_payment_fixture": [
+          76
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/purchase-intent.ts",
+      "name_refs": {
+        "v4_offchain_confirm_intent_recipient": [
+          48
+        ],
+        "v4_offchain_issue_intent_code": [
+          35
+        ],
+        "v4_offchain_prepare_intent": [
+          20
+        ],
+        "v4_offchain_preview_intent_recipient": [
+          44
+        ],
+        "v4_offchain_read_intent": [
+          28
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/v4-telegram-login/test-wallet-proof.ts",
+      "name_refs": {
+        "v4_offchain_consume_test_wallet_challenge": [
+          48
+        ],
+        "v4_offchain_issue_test_wallet_challenge": [
+          40
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/verify-manual-product-payment/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 205,
+          "method": "rpc",
+          "literal": "confirm_manual_product_payment_verified"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/verify-manual-product-payment/shared/auth.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 62,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/functions/verify-v4-premium-stablecoin-payment/index.ts",
+      "name_refs": {},
+      "dispatch": [
+        {
+          "line": 57,
+          "method": "rpc",
+          "literal": "get_current_ton_wallet_identity"
+        },
+        {
+          "line": 80,
+          "method": "rpc",
+          "literal": null
+        }
+      ],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-bot-policy-read.sql",
+      "name_refs": {},
+      "dispatch": [],
+      "sql_execute_candidates": [
+        10
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-customer-watch-alerts.sql",
+      "name_refs": {
+        "v4_auction_claim_customer_alert": [
+          287,
+          289,
+          317,
+          318
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": [
+        288
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-escrow-broadcast.sql",
+      "name_refs": {},
+      "dispatch": [],
+      "sql_execute_candidates": [
+        8
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-fast-session.sql",
+      "name_refs": {},
+      "dispatch": [],
+      "sql_execute_candidates": [
+        117
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-support-broadcast.sql",
+      "name_refs": {},
+      "dispatch": [],
+      "sql_execute_candidates": [
+        136
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-admin-center-wallet-only.sql",
+      "name_refs": {},
+      "dispatch": [],
+      "sql_execute_candidates": [
+        172
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-ads-commerce.sql",
+      "name_refs": {},
+      "dispatch": [],
+      "sql_execute_candidates": [
+        101,
+        102,
+        103,
+        419,
+        420
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-ads-localization.sql",
+      "name_refs": {},
+      "dispatch": [],
+      "sql_execute_candidates": [
+        45,
+        54
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-ads.sql",
+      "name_refs": {},
+      "dispatch": [],
+      "sql_execute_candidates": [
+        87,
+        88,
+        89
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-nft-auctions-customer-alerts.sql",
+      "name_refs": {
+        "v4_auction_alert_preference": [
+          25,
+          91,
+          92
+        ],
+        "v4_auction_claim_customer_alert": [
+          61,
+          91,
+          92
+        ],
+        "v4_auction_finish_customer_alert": [
+          83,
+          91,
+          92
+        ],
+        "v4_auction_queue_customer_alerts": [
+          38,
+          91,
+          92
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-admin-timeout.sql",
+      "name_refs": {
+        "v4_offchain_request_delivery_cancel": [
+          5
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-channels.sql",
+      "name_refs": {
+        "v4_offchain_delist": [
+          65,
+          86,
+          87
+        ],
+        "v4_offchain_save": [
+          38,
+          86,
+          87
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-delivery.sql",
+      "name_refs": {
+        "v4_offchain_bind_recipient": [
+          40,
+          156,
+          157
+        ],
+        "v4_offchain_cancel_reservation": [
+          147
+        ],
+        "v4_offchain_request_delivery_cancel": [
+          63,
+          156,
+          157
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-group-trade.sql",
+      "name_refs": {
+        "v4_offchain_save": [
+          60
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": [
+        93,
+        105
+      ]
+    },
+    {
+      "path": "supabase/operations/v4-offchain-native-import-policy.sql",
+      "name_refs": {
+        "v4_offchain_native_import_allowed": [
+          20,
+          28,
+          29
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-native-import.sql",
+      "name_refs": {
+        "v4_offchain_native_import": [
+          36,
+          52,
+          53
+        ],
+        "v4_offchain_native_import_allowed": [
+          32,
+          41,
+          52,
+          53
+        ],
+        "v4_offchain_wallet_assets": [
+          13
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-orders.sql",
+      "name_refs": {
+        "v4_offchain_cancel_reservation": [
+          89,
+          97,
+          98
+        ],
+        "v4_offchain_reserve": [
+          63,
+          97,
+          98
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-payment-attempts.sql",
+      "name_refs": {
+        "v4_offchain_claim_payment_attempt": [
+          25,
+          76,
+          77,
+          171
+        ],
+        "v4_offchain_claim_verified_payment_fixture": [
+          162,
+          173,
+          174
+        ],
+        "v4_offchain_consume_test_wallet_challenge": [
+          149,
+          173,
+          174
+        ],
+        "v4_offchain_eligibility_snapshot": [
+          36,
+          116
+        ],
+        "v4_offchain_issue_test_wallet_challenge": [
+          140,
+          173,
+          174
+        ],
+        "v4_offchain_list_payment_attempts": [
+          79,
+          94,
+          95
+        ],
+        "v4_offchain_read_payment_attempt": [
+          65,
+          76,
+          77
+        ],
+        "v4_offchain_read_payment_fixture": [
+          106,
+          123,
+          124
+        ],
+        "v4_offchain_record_payment_attempt": [
+          45,
+          76,
+          77
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-payment-eligibility.sql",
+      "name_refs": {
+        "v4_offchain_consume_eligibility_review": [
+          94,
+          108,
+          109
+        ],
+        "v4_offchain_eligibility_snapshot": [
+          13,
+          56,
+          57,
+          82,
+          101
+        ],
+        "v4_offchain_issue_eligibility_review": [
+          76,
+          108,
+          109
+        ],
+        "v4_offchain_read_intent": [
+          21
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-purchase-intents.sql",
+      "name_refs": {
+        "v4_offchain_confirm_intent_recipient": [
+          147,
+          160,
+          161
+        ],
+        "v4_offchain_issue_intent_code": [
+          119,
+          160,
+          161
+        ],
+        "v4_offchain_prepare_intent": [
+          88,
+          160,
+          161
+        ],
+        "v4_offchain_preview_intent_recipient": [
+          134,
+          160,
+          161
+        ],
+        "v4_offchain_read_intent": [
+          74,
+          102,
+          115,
+          126,
+          160,
+          161
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-signing-jobs.sql",
+      "name_refs": {
+        "v4_offchain_bind_signing_job": [
+          23,
+          69,
+          70
+        ],
+        "v4_offchain_claim_signing_job": [
+          53,
+          69,
+          70
+        ],
+        "v4_offchain_eligibility_snapshot": [
+          39,
+          63
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-testnet-cancel-role.sql",
+      "name_refs": {
+        "v4_offchain_request_delivery_cancel": [
+          14
+        ],
+        "v4_offchain_request_pilot_cancel": [
+          5
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-testnet-cancel.sql",
+      "name_refs": {
+        "v4_offchain_request_delivery_cancel": [
+          18
+        ],
+        "v4_offchain_request_pilot_cancel": [
+          8,
+          78,
+          79
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-testnet-pilot.sql",
+      "name_refs": {
+        "v4_offchain_lock_testnet_pilot": [
+          63,
+          88,
+          89
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-offchain-wallet-accounts.sql",
+      "name_refs": {
+        "v4_offchain_link_account": [
+          17,
+          60,
+          82,
+          83
+        ],
+        "v4_offchain_save": [
+          79
+        ],
+        "v4_offchain_save_linked": [
+          55,
+          82,
+          83
+        ],
+        "v4_offchain_wallet_assets": [
+          35,
+          82,
+          83
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-telegram-login-avatar.sql",
+      "name_refs": {
+        "v4_telegram_login_finish": [
+          5
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-telegram-login-photo-url.sql",
+      "name_refs": {
+        "v4_telegram_login_finish": [
+          8
+        ],
+        "v4_telegram_login_finish_profile": [
+          5
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-telegram-login-profile.sql",
+      "name_refs": {
+        "v4_telegram_login_finish": [
+          4,
+          18
+        ],
+        "v4_telegram_login_finish_profile": [
+          15,
+          23,
+          24
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    },
+    {
+      "path": "supabase/operations/v4-telegram-login.sql",
+      "name_refs": {
+        "v4_telegram_login_claim": [
+          28,
+          50,
+          51
+        ],
+        "v4_telegram_login_finish": [
+          34,
+          50,
+          51
+        ],
+        "v4_telegram_login_logout": [
+          44,
+          50,
+          51
+        ],
+        "v4_telegram_login_start": [
+          19,
+          50,
+          51
+        ]
+      },
+      "dispatch": [],
+      "sql_execute_candidates": []
+    }
+  ],
+  "catalog_summary": {
+    "catalog_count": 412,
+    "final_legacy_invoker_text": [
+      "public.v4_auction_alert_preference(text, uuid, uuid, boolean)",
+      "public.v4_auction_queue_customer_alerts()",
+      "public.v4_offchain_bind_recipient(uuid, uuid, text, timestamp with time zone, uuid)",
+      "public.v4_offchain_cancel_reservation(uuid, uuid, text, timestamp with time zone, uuid)",
+      "public.v4_offchain_eligibility_snapshot(uuid, uuid, text, timestamp with time zone, uuid, uuid, text)",
+      "public.v4_offchain_issue_test_wallet_challenge(uuid, uuid, text, timestamp with time zone, text)",
+      "public.v4_offchain_lock_testnet_pilot(uuid, uuid, text, timestamp with time zone, text, uuid, text)",
+      "public.v4_offchain_native_import_allowed(text)",
+      "public.v4_offchain_record_payment_attempt(uuid, uuid, text, timestamp with time zone, uuid, text, text)",
+      "public.v4_offchain_request_delivery_cancel(uuid, uuid, text, timestamp with time zone, uuid)",
+      "public.v4_offchain_reserve(uuid, uuid, text, timestamp with time zone, text, uuid, text, text, text, uuid)"
+    ],
+    "identity_acl": [
+      {
+        "column_privilege": false,
+        "table": "public.v4_telegram_identities",
+        "table_privilege": false
+      },
+      {
+        "column_privilege": false,
+        "table": "public.v4_telegram_login_challenges",
+        "table_privilege": false
+      }
+    ],
+    "lexical_only": true,
+    "missing_review_roots": [
+      "r5_avatar_claim",
+      "r5_avatar_save",
+      "r5_profile_lookup"
+    ],
+    "new_legacy_text_outside_original": [],
+    "original_count": 27,
+    "related_caller_count": 51,
+    "trigger_count": 26
+  },
+  "source_summary": {
+    "tracked_source_files_scanned": 1056,
+    "files_with_candidates": 111,
+    "nonliteral_rpc_invoke_sites": 20,
+    "scope": [
+      "src/",
+      "supabase/functions/",
+      "supabase/operations/",
+      "supabase/migrations/",
+      "functions/",
+      "scripts/",
+      "contracts/marketplace/scripts/",
+      ".github/workflows/"
+    ],
+    "limitations": "lexical scan; does not prove dynamic dispatch resolution, overload selection, production ACL, or positive business behavior"
+  }
+}
