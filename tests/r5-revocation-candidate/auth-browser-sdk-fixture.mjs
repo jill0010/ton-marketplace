@@ -25,21 +25,25 @@ const checkRequests=()=>check(unexpected.length===0,"Unexpected SDK HTTP request
 const exactLogout=()=>{checkRequests();check(logoutCalls===1&&exactLogoutCalls===1,"Expected one exact logout; calls="+logoutCalls+", exact="+exactLogoutCalls)};
 const syntheticRefreshKey=phase=>"synthetic-refresh-"+other+"-"+phase;
 const sdkLockName="lock:"+storageKey;
-let nearExpiry;
-// The shared fixture storage must obey the same lock as the real SDK. Writing
-// an artificial near-expiry value before the automatic tick acquires its lock
-// allows the other tab's SDK to see the synthetic expiry and race for refresh.
-// Inject it exactly once *inside* the actual zero-wait automatic tick lock;
-// neither the production lock implementation nor any HTTP allowlist changes.
-const fixtureSdkLock=(name,timeout,run)=>strictBrowserAuthOptions.lock(name,timeout,async()=>{
- if(worker&&nearExpiry&&name===sdkLockName&&timeout===0){
-  const {phase,predecessor}=nearExpiry;
-  check(refreshPending&&refreshPhase===phase,"Unexpected near-expiry injection phase");
-  const saved=JSON.parse(localStorage.getItem(storageKey)),near=response(other,30,phase+"-near");
-  check(saved?.refresh_token===syntheticRefreshKey(predecessor),"Wrong near-expiry predecessor");
+let stagedNearExpiry=null;
+const stagedRefreshes=new Set();
+// Stage the synthetic near-expiry session inside the actual shared SDK
+// lock, before its callback reads storage. Publishing the fixture before
+// acquisition leaves a window for another real SDK consumer to refresh it.
+// Delegate every acquisition to the unchanged strict production adapter.
+// No bypass, retry, lock stealing or extra allowed HTTP request.
+const fixtureLock=(name,timeout,run)=>strictBrowserAuthOptions.lock(name,timeout,async()=>{
+ if(worker&&stagedNearExpiry&&name===sdkLockName){
+  const staged=stagedNearExpiry;stagedNearExpiry=null;
+  check(refreshPending&&refreshPhase===staged.phase&&refreshId===staged.id&&!stagedRefreshes.has(staged.phase),"Unexpected near-expiry fixture staging");
+  const held=await navigator.locks.query();
+  check(held.held.filter(x=>x.name===sdkLockName&&x.mode==="exclusive").length===1,"Near-expiry fixture staged without exclusive SDK lock");
+  const saved=JSON.parse(localStorage.getItem(storageKey));
+  check(saved?.refresh_token===syntheticRefreshKey(staged.predecessor),"Wrong near-expiry predecessor");
+  const near=response(other,30,staged.phase+"-near");
   saved.access_token=near.access_token;saved.expires_at=Math.floor(Date.now()/1000)+30;saved.expires_in=30;
-  localStorage.setItem(storageKey,JSON.stringify(saved));
-  nearExpiry=undefined;
+  localStorage.setItem(storageKey,JSON.stringify(saved));stagedRefreshes.add(staged.phase);
+  send(staged.notice,staged.id,{count:invalidations});
  }
  return run();
 });
@@ -64,9 +68,9 @@ const mockFetch=async(input,init)=>{
    if(worker||!["login-initial","login-replacement"].includes(controllerPhase))return denyRequest("password outside login phase");
    return Response.json(response(next));
   }
+  if(grant==="refresh_token"&&!worker)return denyRequest("controller refresh forbidden in "+phase);
   if(grant==="refresh_token"&&worker&&refreshPending){
    if(refreshRelease||refreshRequests.has(refreshPhase))return denyRequest("duplicate refresh in "+refreshPhase);
-   if(refreshPhase!=="manual"&&nearExpiry)return denyRequest("automatic refresh before locked near-expiry injection");
    let body;try{body=JSON.parse(init?.body??"null")}catch{return denyRequest("invalid refresh body")}
    const expected=refreshPhase==="manual"?"synthetic-refresh-"+other+"-login":refreshPhase==="automatic"?syntheticRefreshKey("manual"):syntheticRefreshKey("automatic");
    if(body?.refresh_token!==expected)return denyRequest("wrong refresh predecessor in "+refreshPhase);
@@ -88,7 +92,7 @@ const mockFetch=async(input,init)=>{
  }
  return denyRequest("unapproved request "+method+" "+route+" in "+phase);
 };
-const client=createClient(fakeOrigin,"synthetic-browser-public-key",{auth:{autoRefreshToken:false,detectSessionInUrl:false,persistSession:true,storageKey,...strictBrowserAuthOptions,lock:fixtureSdkLock},global:{fetch:mockFetch}});
+const client=createClient(fakeOrigin,"synthetic-browser-public-key",{auth:{autoRefreshToken:false,detectSessionInUrl:false,persistSession:true,storageKey,...strictBrowserAuthOptions,lock:fixtureLock},global:{fetch:mockFetch}});
 const read=async()=>{const r=await client.auth.getSession();check(!r.error,"SDK session read failed");return r.data.session};
 const gate=createAdsMfaController({exclusive:exclusiveAdminAuth,now:Date.now,session:read,assurance:async()=>{const r=await client.auth.mfa.getAuthenticatorAssuranceLevel();check(!r.error,"SDK AAL read failed");return r.data.currentLevel},factors:async()=>[],enroll:async()=>{throw Error("MFA enrollment forbidden")},verify:async()=>{throw Error("MFA write forbidden")}});
 gate.start();
@@ -141,8 +145,7 @@ if(worker){
     await gate.inspect(true);check(gate.getSnapshot().ready,"Fresh gate not ready before automatic refresh");
     const baseline=events.filter(x=>x==="TOKEN_REFRESHED").length;
     refreshId=7;refreshPhase="automatic";refreshPending=true;refreshRelease=undefined;
-    nearExpiry={phase:"automatic",predecessor:"manual"};
-    send("auto-prepared",7,{count:invalidations});
+    stagedNearExpiry={phase:"automatic",id:7,predecessor:"manual",notice:"auto-prepared"};
     try{
      await client.auth.startAutoRefresh();
      await until(()=>events.filter(x=>x==="TOKEN_REFRESHED").length>baseline&&refreshEvents.has(syntheticRefreshKey("automatic")),"No exact automatic SDK refresh event");
@@ -151,20 +154,19 @@ if(worker){
      await gate.inspect();check(!gate.getSnapshot().ready,"Automatic refresh reopened sealed authorization");
      // The SDK operation must have committed and released its storage lock.
      check((await read())?.refresh_token===syntheticRefreshKey("automatic"),"Automatic refresh commit not observed");
-    }finally{nearExpiry=undefined;refreshPending=false;refreshRelease?.();refreshRelease=undefined;await client.auth.stopAutoRefresh()}
-    checkRequests();check(refreshRequests.has("automatic"),"Missing exact automatic refresh request");send("auto-refreshed",7);return
+    }finally{refreshPending=false;refreshRelease?.();refreshRelease=undefined;await client.auth.stopAutoRefresh()}
+    checkRequests();check(stagedNearExpiry===null&&stagedRefreshes.has("automatic")&&refreshRequests.has("automatic"),"Missing exact automatic refresh request and locked staging");send("auto-refreshed",7);return
    }
    if(m.kind==="logout-race"){
     check(refreshEvents.has(syntheticRefreshKey("automatic"))&&invalidations>=8,"Prior automatic refresh incomplete");
     logoutBaseline=nullLogoutEvents;
     refreshId=8;refreshPhase="logout-race";refreshPending=true;refreshRelease=undefined;
-    nearExpiry={phase:"logout-race",predecessor:"automatic"};
-    send("race-prepared",8,{count:invalidations});
+    stagedNearExpiry={phase:"logout-race",id:8,predecessor:"automatic",notice:"race-prepared"};
     try{
      await client.auth.startAutoRefresh();
      await until(()=>refreshEvents.has(syntheticRefreshKey("logout-race")),"Missing exact concurrent refresh event");
-    }finally{nearExpiry=undefined;refreshPending=false;refreshRelease?.();refreshRelease=undefined;await client.auth.stopAutoRefresh()}
-    checkRequests();check(refreshRequests.has("logout-race"),"Missing exact concurrent refresh request");
+    }finally{refreshPending=false;refreshRelease?.();refreshRelease=undefined;await client.auth.stopAutoRefresh()}
+    checkRequests();check(stagedNearExpiry===null&&stagedRefreshes.has("logout-race")&&refreshRequests.has("logout-race"),"Missing exact concurrent refresh request and locked staging");
     check(!gate.getSnapshot().ready,"Logout race reopened authorization");send("race-drained",8);return
    }
    if(m.kind==="release"){check(refreshPending&&refreshRelease,"No pending refresh");refreshRelease();return}
@@ -174,7 +176,7 @@ if(worker){
     check(!gate.getSnapshot().ready,"Logout left old admin authorization");
     check(localStorage.getItem(storageKey)===null&&localStorage.getItem(storageKey+"-user")===null,"Session storage not cleared");
     await gate.inspect(true);check(!gate.getSnapshot().ready,"Logged-out gate explicitly reopened");
-    checkRequests();check(logoutCalls===0&&refreshRequests.size===3,"Worker HTTP lifecycle mismatch");send("logged-out",m.id,{requestTrace});cleanup();
+    checkRequests();check(logoutCalls===0&&refreshRequests.size===3&&stagedRefreshes.size===2&&stagedNearExpiry===null,"Worker HTTP lifecycle mismatch");send("logged-out",m.id,{requestTrace});cleanup();
    }
   }catch(error){send("failure",m.id,{error:String(error),requestTrace,unexpected:[...unexpected]})}
  };
