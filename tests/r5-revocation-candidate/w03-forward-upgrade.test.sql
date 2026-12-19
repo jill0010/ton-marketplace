@@ -9,15 +9,15 @@ END $$;
 CREATE SCHEMA w03_forward_upgrade;
 REVOKE ALL ON SCHEMA w03_forward_upgrade FROM PUBLIC, anon, authenticated, service_role;
 SET LOCAL search_path=pg_catalog,w03_forward_upgrade;
-CREATE TABLE products(id uuid PRIMARY KEY);
-CREATE TABLE orders(id bigint PRIMARY KEY,product_id uuid NOT NULL,status text NOT NULL,original_note text);
-CREATE TABLE reference_orders(LIKE orders);
+CREATE TABLE w03_forward_upgrade.products(id uuid PRIMARY KEY);
+CREATE TABLE w03_forward_upgrade.orders(id bigint PRIMARY KEY,product_id uuid NOT NULL,status text NOT NULL,original_note text);
+CREATE TABLE w03_forward_upgrade.reference_orders(LIKE orders);
 CREATE UNIQUE INDEX reference_active_idx ON reference_orders(product_id)
  WHERE status IN ('awaiting_payment','payment_confirmed','delivery_pending');
 ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE orders, products, reference_orders FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION apply_forward() RETURNS void
+CREATE FUNCTION w03_forward_upgrade.apply_forward() RETURNS void
 LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,w03_forward_upgrade AS $$
 DECLARE col text; coltype regtype; product_col smallint; product_pk smallint; i oid; k record;
 BEGIN
