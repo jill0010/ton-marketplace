@@ -64,7 +64,7 @@ def main():
           "alter table auth.sessions alter column aal type auth.w03_fixture_aal using aal::auth.w03_fixture_aal; "
           "create or replace function auth.uid() returns uuid language sql stable as $$select null::uuid$$; "
           "alter table public.products add column type text,add column price numeric,add column currency text, "
-          "add column status text,add column updated_at timestamptz;")
+          "add column status text,add column updated_at timestamptz,add column created_at timestamptz not null default now();")
         for path in ("20261104022332_add_marketplace_v2_listing_metadata.sql",
                      "20261104055803_add_manual_delivery_product_orders.sql",
                      "20261104093000_add_product_metadata_for_telegram_gifts.sql",
