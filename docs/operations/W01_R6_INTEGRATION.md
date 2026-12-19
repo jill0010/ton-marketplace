@@ -47,3 +47,7 @@ W02 单入口仍为唯一候选 push/PR 工作流。两份 R6 冻结 full / iden
 R6 dependency-and-release 原字节固定断言拒绝了 canonical lock 修改，测试保持完整。恢复 `supabase/functions/deno.lock` 为 D 的原始 blob `9ded8bf812dd94934a6b81d6fec759a1a54b1b54`；V4 frontend workflow 专用 `supabase/functions/deno.v4-candidate.lock`，唯一新增 specifier 为 `npm:@ton/crypto@3.3.0`，解析到 D 已锁相同包，新增深度相等断言验证移除此 alias 后全图完全相同。仍 --frozen，并核查全部锁无变动；R6 验收不调整其任何 byte hash、断言或命令。无生产配置变化。此处原始 D 锁保存在原路径，因此恢复 367 精确 D blob。
 
 第四轮旧 Frontend/Edge job 随后通过 crypto 锚定检查，进入 offchain 测试发现 `jsr:@std/assert@1` 同样需要候选锁的精确入口。D 原锁已具备 `@std/assert@1.0.19` 和完整 integrity；新增第二个等价 alias，仅在 V4 独立候选锁内，深度相等验证同时覆盖两项。不修改原验收文件。
+
+### 旧 Premium QR 依赖图补齐（50511602014）
+
+扫描旧 V4 CI 入口及 188 个本地依赖源文件，仅发现新 `npm:qrcode@1.5.4` 未在 D 图内。隔离 CI 用临时 lock 对现有 `create-v4-premium-stablecoin-order/index.ts` 做 Deno 类型检查（不执行服务、签名或付款），输出精确 additions；诊断成功且未变动任何已跟踪锁。独立候选锁新增 3 个 specifier（两个 D 同版本别名、一个 qrcode exact）及 29 个 npm 包完整版本与 integrity，**不变更任何 D 原图条目**。新增 W01_V4_CANDIDATE_LOCK_DELTA.json 记录生成 run/job 和精确增量；CI 深度验证删掉仅该审核清单的增量后逐字段等于 D 冻结图。已移除临时诊断步骤，全部正式 check/test 仍 frozen，待新 SHA 验收。

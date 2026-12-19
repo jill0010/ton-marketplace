@@ -2536,5 +2536,12 @@
     "run": 50510993003,
     "decision": "Restore exact canonical D lock when unchanged-byte acceptance detects added alias. Dedicated V4 candidate lock, frozen and deep-equal to D except exact npm:@ton/crypto@3.3.0 specifier. Do not change R6 tests.",
     "additionalAlias": "jsr:@std/assert@1 -> already-frozen 1.0.19"
+  },
+  "qrcodeFollowup": {
+    "diagnosticRun": 50511602014,
+    "diagnosticJob": 155856997162,
+    "source": "supabase/functions/create-v4-premium-stablecoin-order/index.ts",
+    "decision": "Apply reviewed additive exact package graph only to candidate lock, preserve original D lock; remove diagnostic; rerun all frozen gates.",
+    "npmAdditions": 29
   }
 }

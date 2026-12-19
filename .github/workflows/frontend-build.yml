@@ -285,41 +285,30 @@ jobs:
           deno --version
           test "$(deno --version | head -n 1)" = "deno 2.9.9 (stable, release, x86_64-unknown-linux-gnu)" || deno --version | head -n 1 | grep -Eq '^deno 2\\.9\\.9([[:space:]]|$)'
 
-      - name: Verify V4 candidate Edge lock adds only reviewed specifiers to frozen D
+      - name: Verify V4 candidate Edge lock extends frozen D only by reviewed entries
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
-          import { readFileSync } from 'node:fs';
-          const frozen = JSON.parse(readFileSync('supabase/functions/deno.lock','utf8'));
-          const candidate = JSON.parse(readFileSync('supabase/functions/deno.v4-candidate.lock','utf8'));
-          const aliases = [['npm:@ton/crypto@3.3.0','npm:@ton/crypto@*','3.3.0'], ['jsr:@std/assert@1','jsr:@std/assert@*','1.0.19']];
-          for (const [alias, original, version] of aliases) {
-            assert.equal(frozen.specifiers[original], version);
-            assert.equal(candidate.specifiers[alias], version);
-            assert.equal(Object.hasOwn(frozen.specifiers, alias), false);
-            delete candidate.specifiers[alias];
-          }
-          assert.deepEqual(candidate, frozen, 'V4 lock must not change any accepted dependency, integrity, or resolution');
-          JS
-
-      - name: W01 diagnostic only - resolve old V4 QR dependency in temporary lock
-        if: github.event_name == 'pull_request' && github.head_ref == 'work/p1-w01-c-r6-security'
-        shell: bash
-        run: |
-          set -euo pipefail
-          cp supabase/functions/deno.v4-candidate.lock "$RUNNER_TEMP/v4-candidate-proposed.lock"
-          # Type-check only; no serving, transaction, deploy or production variables.
-          # This is a proposal, not acceptance: every later check still uses the reviewed frozen lock.
-          deno check --frozen=false --lock="$RUNNER_TEMP/v4-candidate-proposed.lock" --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
-          node --input-type=module - "$RUNNER_TEMP/v4-candidate-proposed.lock" <<'JS'
           import {readFileSync} from 'node:fs';
-          const original=JSON.parse(readFileSync('supabase/functions/deno.v4-candidate.lock','utf8'));
-          const proposed=JSON.parse(readFileSync(process.argv[2],'utf8'));
-          for(const section of ['specifiers','npm','jsr']) {
-            console.log('W01_PROPOSAL_'+section+'='+JSON.stringify(Object.fromEntries(Object.entries(proposed[section]??{}).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(original[section]?.[key])))));
+          const read = (p) => JSON.parse(readFileSync(p,'utf8'));
+          const frozen = read('supabase/functions/deno.lock');
+          const candidate = read('supabase/functions/deno.v4-candidate.lock');
+          const delta = read('docs/operations/W01_V4_CANDIDATE_LOCK_DELTA.json').additions;
+          assert.equal(frozen.specifiers['npm:@ton/crypto@*'],'3.3.0');
+          assert.equal(frozen.specifiers['jsr:@std/assert@*'],'1.0.19');
+          assert.equal(delta.specifiers['npm:@ton/crypto@3.3.0'],'3.3.0');
+          assert.equal(delta.specifiers['jsr:@std/assert@1'],'1.0.19');
+          assert.equal(delta.specifiers['npm:qrcode@1.5.4'],'1.5.4');
+          assert.deepEqual(Object.keys(delta).sort(), ['jsr','npm','specifiers']);
+          for (const [section,entries] of Object.entries(delta)) {
+            for (const [key,value] of Object.entries(entries)) {
+              assert.equal(Object.hasOwn(frozen[section],key),false,'never overwrite D '+key);
+              assert.deepEqual(candidate[section][key],value,'reviewed addition '+key);
+              delete candidate[section][key];
+            }
           }
+          assert.deepEqual(candidate,frozen,'no modified or removed D dependency, integrity or resolution');
           JS
-          git diff --exit-code -- deno.lock supabase/functions/deno.lock supabase/functions/deno.v4-candidate.lock package-lock.json
 
       - name: Prepare pinned disposable PostgreSQL image
         shell: bash
