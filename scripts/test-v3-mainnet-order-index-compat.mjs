@@ -18,7 +18,7 @@ test("S09 index fails closed on unsafe numeric identifiers",()=>{
 });
 
 test("S09 order reconciliation and customer status never round unsafe numeric IDs",()=>{
- const files=["../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts","../supabase/functions/marketplace-v3-mainnet-order-status/index.ts"];
+ const files=["../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts","../supabase/functions/marketplace-v3-mainnet-order-status/handler.ts"];
  for(const file of files){
   const code=readFileSync(new URL(file,import.meta.url),"utf8");
   assert.match(code,/Number\.isSafeInteger\(value\)/);

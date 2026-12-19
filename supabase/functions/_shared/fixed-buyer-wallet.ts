@@ -8,3 +8,15 @@ export function fixedBuyerWallet(user:unknown,rows:unknown,buyer:string,normaliz
   return typeof r.wallet_identity_id==="string"&&typeof r.wallet_address==="string"&&r.network==="-239"&&typeof r.proof_expires_at==="string"&&Date.parse(r.proof_expires_at)>now&&normalize(r.wallet_address)===buyer;
  }catch{return false}
 }
+
+// One exact authenticated native claim and wallet proof observation per HTTP
+// request. This is deliberately NOT a database session lock or finality proof.
+const nativeUuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+export function fixedBuyerAdmissionKey(user:unknown,claims:unknown,rows:unknown,buyer:string,normalize:(s:string)=>string,now:number):string|null{
+ if(!fixedBuyerWallet(user,rows,buyer,normalize,now))return null;
+ const u=user as {id:string},c=claims as {sub?:unknown;session_id?:unknown;aal?:unknown;exp?:unknown}|null;
+ if(!c||!nativeUuid.test(u.id)||c.sub!==u.id||typeof c.session_id!=="string"||!nativeUuid.test(c.session_id)||!(c.aal==="aal1"||c.aal==="aal2")||typeof c.exp!=="number"||!Number.isSafeInteger(c.exp)||c.exp*1000<=now)return null;
+ const r=(rows as {wallet_identity_id:string;proof_expires_at:string}[])[0];
+ if(!nativeUuid.test(r.wallet_identity_id))return null;
+ return JSON.stringify([u.id,c.session_id,c.aal,buyer,r.wallet_identity_id,r.proof_expires_at]);
+}

@@ -509,9 +509,18 @@ test("R6.2-E discovery snapshot is in-memory exact live inventory, not display c
 
 test("R6.2-E fixed buyer intent status quote and recovery use exact native page and canonical wallet",()=>{
  const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
- const p=read("src/pages/ProductPage.tsx"),b=read("src/lib/fixed-buyer-scope.ts"),w=read("supabase/functions/_shared/fixed-buyer-wallet.ts"),s=read("supabase/functions/marketplace-v3-mainnet-order-status/index.ts"),i=read("supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts"),t=read("scripts/anonymous-operation-scope.test.ts");
+ const p=read("src/pages/ProductPage.tsx"),b=read("src/lib/fixed-buyer-scope.ts"),w=read("supabase/functions/_shared/fixed-buyer-wallet.ts"),s=read("supabase/functions/marketplace-v3-mainnet-order-status/handler.ts"),i=read("supabase/functions/marketplace-v3-mainnet-purchase-intent/handler.ts"),t=read("scripts/anonymous-operation-scope.test.ts");
  assert.ok(p.includes("fixedBuyerTarget(buyerListing)")&&p.includes("runFixedBuyerRequest(buyerPage")&&p.includes('headers:{Authorization:"Bearer "+token}')&&p.includes("await checkBuyerPage(epoch)")&&p.includes("buyerRequest(observationEpoch")&&p.includes("buyerPage])"));
  assert.ok(b.includes("auctionPageMatches(page,before,now())")&&b.includes("structuredClone(body)")&&b.includes("Buyer status scope mismatch")&&b.includes("Buyer quote response mismatch")&&b.includes("d.maySign!==false"));
  assert.ok(w.includes("u.is_anonymous!==true")&&w.includes("rows.length!==1")&&w.includes("Date.parse(r.proof_expires_at)>now")&&s.includes("if(!await buyerAdmitted())")&&s.includes("get_current_ton_wallet_identity")&&i.includes("await requireBuyer();")&&i.includes("get_current_ton_wallet_identity"));
  assert.ok(t.includes("buyer response substitution and replacement session")&&t.includes("canonical buyer proof rejects supplied address"));
+});
+
+test("R6.2-E actual buyer Edge HTTP handlers retain production wiring and exact native claim proof observation",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("supabase/functions/marketplace-v3-mainnet-order-status/handler.ts"),i=read("supabase/functions/marketplace-v3-mainnet-purchase-intent/handler.ts"),si=read("supabase/functions/marketplace-v3-mainnet-order-status/index.ts"),ii=read("supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts"),w=read("supabase/functions/_shared/fixed-buyer-wallet.ts"),t=read("supabase/functions/_shared/fixed-buyer-http_test.ts"),wf=read(".github/workflows/r5-full-project-offline.yml");
+ assert.ok(si.includes("Deno.serve(createOrderStatusHandler")&&ii.includes("Deno.serve(createPurchaseIntentHandler")&&ii.includes("signAnchor:buildSignedAnchor")&&ii.includes("fetcher:fetch"));
+ assert.ok(s.includes("admin.auth.getClaims(token.slice(7))")&&i.includes("db.auth.getClaims(userBearer.slice(7))")&&s.includes("key!==observedAdmission")&&i.includes("key!==observedAdmission")&&w.includes("c.sub!==u.id")&&w.includes("r.proof_expires_at"));
+ assert.ok(i.includes('!["username","number","gift"].includes(catalog.type)')&&i.includes("V4 Mainnet checkout not approved")&&i.includes("await requireBuyer();")&&s.includes("Mainnet purchase intent/order identity mismatch"));
+ assert.ok(t.includes("actual status HTTP exact order and not found")&&t.includes("actual intent HTTP synthetic unsigned insert")&&t.includes("x.signs===0")&&wf.includes("supabase/functions/_shared/fixed-buyer-http_test.ts")&&wf.includes("run-offline.sh deno test --frozen --cached-only"));
 });

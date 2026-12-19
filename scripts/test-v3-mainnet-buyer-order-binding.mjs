@@ -2,7 +2,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const edge=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-order-status/index.ts",import.meta.url),"utf8");
+const edge=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-order-status/handler.ts",import.meta.url),"utf8");
 const page=readFileSync(new URL("../src/pages/ProductPage.tsx",import.meta.url),"utf8");
 
 test("S09 order view matches Mainnet buyer and selected Marketplace product",()=>{
