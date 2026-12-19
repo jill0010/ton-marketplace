@@ -50,11 +50,19 @@ SELECT set_config('ci.root_context',public.v4_ops_bot_identity_context()::text,t
 RESET ROLE;
 SET LOCAL ROLE service_role;
 DO $test$ DECLARE c jsonb:=current_setting('ci.root_context')::jsonb; BEGIN
+ IF public.v4_ops_bot_oidc_start((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),repeat('b',43),repeat('c',43)) THEN RAISE EXCEPTION 'unprovisioned root accepted';END IF;
+END $test$;
+RESET ROLE;
+-- Fixture-only owner provisioning, never an actual identity.
+INSERT INTO v4_ops_private.bot_expected_ids(wallet,telegram_id,member_revision) VALUES((current_setting('ci.root_context')::jsonb)->>'wallet','10001',1);
+INSERT INTO v4_ops_private.bot_root_identity_pin(wallet,telegram_id,member_revision) VALUES((current_setting('ci.root_context')::jsonb)->>'wallet','10001',1);
+SET LOCAL ROLE service_role;
+DO $test$ DECLARE c jsonb:=current_setting('ci.root_context')::jsonb; BEGIN
  IF NOT public.v4_ops_bot_oidc_start((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),repeat('b',43),repeat('c',43)) THEN RAISE EXCEPTION 'root challenge failed';END IF;
  IF public.v4_ops_bot_oidc_finish((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),'10001','svipi') THEN RAISE EXCEPTION 'unclaimed challenge accepted';END IF;
  IF (SELECT count(*) FROM public.v4_ops_bot_oidc_claim((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43)))<>1 THEN RAISE EXCEPTION 'claim failed';END IF;
- IF public.v4_ops_bot_oidc_finish((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),'10002','other') THEN RAISE EXCEPTION 'wrong initial root identity';END IF;
- IF NOT public.v4_ops_bot_oidc_finish((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),'10001','svipi') THEN RAISE EXCEPTION 'root bind failed';END IF;
+ IF public.v4_ops_bot_oidc_finish((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),'10002','svipi') THEN RAISE EXCEPTION 'wrong pinned root identity';END IF;
+ IF NOT public.v4_ops_bot_oidc_finish((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),'10001','renamed_fixture') THEN RAISE EXCEPTION 'root bind failed';END IF;
  IF public.v4_ops_bot_oidc_finish((c->>'actor')::uuid,(c->>'session')::uuid,c->>'wallet',1,repeat('a',43),'10001','svipi') THEN RAISE EXCEPTION 'replayed OIDC';END IF;
 END $test$;
 RESET ROLE;

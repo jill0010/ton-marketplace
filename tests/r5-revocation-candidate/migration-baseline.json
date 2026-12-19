@@ -1,0 +1,182 @@
+[
+  {
+    "path": "supabase/migrations/20261102084524_add_telegram_nft_collection_allowlist.sql",
+    "sha": "254ef68ef69de42af27ef0da93c4730b08e54c4d"
+  },
+  {
+    "path": "supabase/migrations/20261102132949_restrict_premium_admin_function_execution.sql",
+    "sha": "bbd7b080e1467c39d5ce8e8a0de2db5f93ac7ec9"
+  },
+  {
+    "path": "supabase/migrations/20261103095239_add_premium_usdt_trc20_checkout_support.sql",
+    "sha": "db3ee66d95507664963103d8abe69463b62eeaad"
+  },
+  {
+    "path": "supabase/migrations/20261103152324_add_canonical_ton_wallet_identity.sql",
+    "sha": "bd75f1c1dcf64e1441d9cf670601cb399c946412"
+  },
+  {
+    "path": "supabase/migrations/20261103152726_reconcile_premium_plan_options.sql",
+    "sha": "530eb3a5949d46ef8c56495b3fb58768ad2bf355"
+  },
+  {
+    "path": "supabase/migrations/20261103152830_return_wallet_proof_expiry_in_identity_lookup.sql",
+    "sha": "6089dc2ee927894e5e11c6e9cc7a2b11298903e5"
+  },
+  {
+    "path": "supabase/migrations/20261103153123_make_premium_admin_predicate_invoker.sql",
+    "sha": "0880a02d7e946f8ec79d3f22f29a6e0a37e8016b"
+  },
+  {
+    "path": "supabase/migrations/20261103154323_add_ton_marketplace_purchase_settlement_ledger.sql",
+    "sha": "d17274090e499fab4441d31450214bb2ee26caa8"
+  },
+  {
+    "path": "supabase/migrations/20261104022313_enforce_one_premium_payment_per_order.sql",
+    "sha": "83b356a93d51d10a8115dce7356e724c67757134"
+  },
+  {
+    "path": "supabase/migrations/20261104022332_add_marketplace_v2_listing_metadata.sql",
+    "sha": "7ac350a3b1f301f3f3c4666458e9f0992b983123"
+  },
+  {
+    "path": "supabase/migrations/20261104022528_enable_official_telegram_username_and_number_collections.sql",
+    "sha": "625e2460bc6758a4d24beb6df76a97ef1d0071ea"
+  },
+  {
+    "path": "supabase/migrations/20261104023300_rename_native_product_currency_to_gram.sql",
+    "sha": "24893610b208d64a2a67112313c616721fa1b28a"
+  },
+  {
+    "path": "supabase/migrations/20261104032110_marketplace_wallet_settings.sql",
+    "sha": "3c3ab0dd4b2f9bbf343e8bbabdecce9a966ad51e"
+  },
+  {
+    "path": "supabase/migrations/20261104044735_add_fragment_proxy_trading_foundation.sql",
+    "sha": "dc1ec267d34e6f2d9f61754fb09c0d93d9f11ea4"
+  },
+  {
+    "path": "supabase/migrations/20261104044801_tighten_fragment_proxy_table_privileges.sql",
+    "sha": "a3dcb2847c96a861f70b7488b4f9f13c9e4c3da8"
+  },
+  {
+    "path": "supabase/migrations/20261104055803_add_manual_delivery_product_orders.sql",
+    "sha": "b9c500e1923c5c050411e22d061e69cb4900c724"
+  },
+  {
+    "path": "supabase/migrations/20261104080000_add_multi_source_marketplace_catalog.sql",
+    "sha": "5a789be9bb428c5ddef7eb7c559051961aae4623"
+  },
+  {
+    "path": "supabase/migrations/20261104093000_add_product_metadata_for_telegram_gifts.sql",
+    "sha": "abc87cf52142c89ae7d913693d175d2b69b8b8c9"
+  },
+  {
+    "path": "supabase/migrations/20261104100000_create_telegram_nft_lookup_index.sql",
+    "sha": "71883d400f80620642e1e3f8613e6d823ebc97d6"
+  },
+  {
+    "path": "supabase/migrations/20261104130000_add_bulk_listing_fields.sql",
+    "sha": "b8dbe0379e5c69fee55e18afe6d77eca94e44767"
+  },
+  {
+    "path": "supabase/migrations/20261105152707_add_manual_product_order_delivery_audit.sql",
+    "sha": "396986d090941a48c7e0efa34a7f7befe2dfe6c7"
+  },
+  {
+    "path": "supabase/migrations/20261105152737_fix_manual_product_delivery_status_audit.sql",
+    "sha": "def89c3d04c6d1fa1f5e22e3f4ab4c5aba1e51a6"
+  },
+  {
+    "path": "supabase/migrations/20261105153025_secure_premium_admin_delivery_transitions.sql",
+    "sha": "7ecfb9b085f8a08696075176d82176b0f42dd4f4"
+  },
+  {
+    "path": "supabase/migrations/20261105153253_add_manual_product_checkout_payment_snapshot.sql",
+    "sha": "985741f33479dc617d8220f185f921893acb8af4"
+  },
+  {
+    "path": "supabase/migrations/20261105153317_enforce_single_active_manual_product_order.sql",
+    "sha": "997d78a4b412e23b013d7ebc295f5630e93427b2"
+  },
+  {
+    "path": "supabase/migrations/20261106024206_add_marketplace_processing_reserve_ledger.sql",
+    "sha": "c5a28a274dd2666cde937190d501272e737b9443"
+  },
+  {
+    "path": "supabase/migrations/20261106024422_lock_marketplace_processing_reserve_privileges.sql",
+    "sha": "7cebe136757764179e25c959dacf8aeb7be0f7d7"
+  },
+  {
+    "path": "supabase/migrations/20261109010000_expire_unpaid_manual_product_orders.sql",
+    "sha": "81cbd656b3f87284de60183bc5171f5f2a032286"
+  },
+  {
+    "path": "supabase/migrations/20261109020000_confirm_manual_product_payment_atomically.sql",
+    "sha": "d72b333429687fc0e3757314a81816b431939e1c"
+  },
+  {
+    "path": "supabase/migrations/20261110090000_add_marketplace_v3_testnet_order_projection.sql",
+    "sha": "8918b06ecfd68653ad0041ea7eca94b86c86bab9"
+  },
+  {
+    "path": "supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql",
+    "sha": "f97f01470d363e8ff60137b1dce2bee46b1fce6c"
+  },
+  {
+    "path": "supabase/migrations/20261204120000_add_v3_mainnet_settlement_progress.sql",
+    "sha": "49796e83d07c245a762ff046b963031551eaeed3"
+  },
+  {
+    "path": "supabase/migrations/20261205150000_s09_mainnet_settlement_attempts.sql",
+    "sha": "b1160b28323ab88c9c3eb576166496415d03fac9"
+  },
+  {
+    "path": "supabase/migrations/20261206190000_s09_multi_order_settlement_attempts.sql",
+    "sha": "f73f787c2d0b4677173a71af2bfc5aabfbf4300c"
+  },
+  {
+    "path": "supabase/migrations/20261206193000_s09_wallet_serial_submission_gate.sql",
+    "sha": "339c03d6128ac6682241e2c2a30f80e4469503c0"
+  },
+  {
+    "path": "supabase/migrations/20261206203000_s09_payment_finality_promotion.sql",
+    "sha": "cd47dc369ba2fd57ef17f4cefe26ec896427187a"
+  },
+  {
+    "path": "supabase/migrations/20261206210000_s09_mainnet_purchase_intents.sql",
+    "sha": "6121b6bd7482ca2069b7ff637e69e1504adfe431"
+  },
+  {
+    "path": "supabase/migrations/20261206220000_s09_nft_relisting_history.sql",
+    "sha": "ca9a91f53a4c71e47ed8919eafa29aff06171f05"
+  },
+  {
+    "path": "supabase/migrations/20261207001000_s09_replace_expired_preparation.sql",
+    "sha": "06247d798a12a63290ccaf8ff645adb202701ee3"
+  },
+  {
+    "path": "supabase/migrations/20261207004000_s09_completed_order_finality.sql",
+    "sha": "b427f3af1476dade2a38eb5e2a73a02dc42eddfc"
+  },
+  {
+    "path": "supabase/migrations/20261207030530_persist_verified_ton_wallet_identity.sql",
+    "sha": "368c3b45e184dd06df378237127cf916fe8c4c4a"
+  },
+  {
+    "path": "supabase/migrations/20261208194632_fix_premium_admin_transition_status_ambiguity.sql",
+    "sha": "1f470b8492f4373f9af7d28ec1870d6cfd893a8d"
+  },
+  {
+    "path": "supabase/migrations/20261208195621_premium_single_delivery_confirmation.sql",
+    "sha": "8e476eb36d6a3c0e0470a7d84c3d37e2e1ee163c"
+  },
+  {
+    "path": "supabase/migrations/20261208201436_premium_stablecoin_canonical_wallet_session.sql",
+    "sha": "c07338090e811f7616013875d665302c3d826cfc"
+  },
+  {
+    "path": "supabase/migrations/20261208205933_premium_hide_cancelled_gram_checkout.sql",
+    "sha": "2e2944f1d30de593068812d9ea58eb10a2d0dd9d"
+  }
+]

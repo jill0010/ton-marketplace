@@ -31,6 +31,9 @@ returns boolean language plpgsql security definer set search_path='' as $$
 declare a uuid:=v4_channel_admin_private.require_operator_step(); existing v4_channel_admin_private.notes%rowtype;
 begin
  if p_order is null or p_request is null or p_reason is null or length(btrim(p_reason)) not between 5 and 1000 then raise exception 'Invalid audit note'; end if;
+ perform 1 from public.v4_offchain_orders where id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
+ if v4_channel_admin_private.require_operator_step() is distinct from a then raise exception 'Administrator changed' using errcode='42501';end if;
  insert into v4_channel_admin_private.notes(request_id,order_id,actor,reason) values(p_request,p_order,a,btrim(p_reason)) on conflict(request_id) do nothing;
  select * into strict existing from v4_channel_admin_private.notes where request_id=p_request;
  if existing.order_id is distinct from p_order or existing.actor is distinct from a or existing.reason is distinct from btrim(p_reason) then raise exception 'Request conflict';end if;
@@ -38,7 +41,7 @@ begin
 end $$;
 create or replace function v4_channel_admin_private.set_restriction(p_scope text,p_operation text,p_hours integer,p_reason text,p_request uuid)
 returns boolean language plpgsql security definer set search_path='' as $fn$
-declare a uuid:=v4_channel_admin_private.require_operator_step(); existing v4_channel_admin_private.control_audit%rowtype; t timestamptz:=clock_timestamp(); expiry timestamptz;
+declare a uuid:=v4_channel_admin_private.require_operator_step(); existing v4_channel_admin_private.control_audit%rowtype; t timestamptz; expiry timestamptz;
 begin
  if p_scope is null or not(p_scope in ('listing','checkout','all_intake') or p_scope ~ '^channel:-[1-9][0-9]{0,19}$' or p_scope ~ '^seller:[1-9][0-9]{0,19}$')
  or p_operation is null or p_operation not in ('restrict','release') or p_request is null or p_reason is null or length(btrim(p_reason)) not between 5 and 1000
@@ -48,10 +51,14 @@ begin
   perform 1 from public.v4_offchain_channels where chat_id=substring(p_scope from 9) for update;
   if not found then raise exception 'Unknown channel';end if;
  elsif p_scope like 'seller:%' then
-  perform 1 from public.v4_offchain_channels where seller_telegram_id=substring(p_scope from 8) limit 1;
+  -- Retain a concrete seller row through the gate. Same channel -> gate lock order.
+  perform 1 from public.v4_offchain_channels where seller_telegram_id=substring(p_scope from 8) order by chat_id limit 1 for share;
   if not found then raise exception 'Unknown seller';end if;
  end if;
  perform pg_catalog.pg_advisory_xact_lock(41967);
+ if v4_channel_admin_private.require_operator_step() is distinct from a then raise exception 'Administrator changed' using errcode='42501';end if;
+ if p_scope like 'seller:%' and not exists(select 1 from public.v4_offchain_channels where seller_telegram_id=substring(p_scope from 8)) then raise exception 'Unknown seller';end if;
+ t:=clock_timestamp();
  select * into existing from v4_channel_admin_private.control_audit where request_id=p_request;
  if found then
   if row(existing.actor,existing.scope,existing.operation,existing.duration_hours,existing.reason) is distinct from row(a,p_scope,p_operation,p_hours,btrim(p_reason)) then raise exception 'Request conflict';end if;
@@ -77,6 +84,11 @@ returns boolean language plpgsql security definer set search_path='' as $fn$
 declare a uuid:=v4_channel_admin_private.require_operator_step(); existing v4_channel_admin_private.review_requests%rowtype; st text;
 begin
  if p_order is null or p_request is null or p_reason is null or length(btrim(p_reason)) not between 5 and 1000 or p_operation is null or p_operation not in ('recheck','freeze_review','unfreeze_review','refund_review','settlement_review','extend_review','distribution_review','compensation_review') then raise exception 'Invalid review';end if;
+ -- Order and delivery follow the same lock order as reviewed dispatch.
+ perform 1 from public.v4_offchain_orders where id=p_order for update;
+ if not found then raise exception 'Unknown order';end if;
+ perform 1 from public.v4_offchain_delivery where order_id=p_order for update;
+ if v4_channel_admin_private.require_operator_step() is distinct from a then raise exception 'Administrator changed' using errcode='42501';end if;
  select * into existing from v4_channel_admin_private.review_requests where request_id=p_request;
  if found then
   if row(existing.actor,existing.order_id,existing.operation,existing.reason) is distinct from row(a,p_order,p_operation,btrim(p_reason)) then raise exception 'Request conflict';end if;
@@ -88,13 +100,16 @@ begin
  insert into v4_channel_admin_private.review_requests values(p_request,p_order,a,p_operation,btrim(p_reason),clock_timestamp());
  return true;
 end $fn$;
-create or replace function v4_channel_admin_private.decide_appeal(p_appeal uuid,p_request uuid,p_outcome text,p_message text)
+create or replace function v4_channel_admin_private.decide_appeal(p_order uuid,p_appeal uuid,p_request uuid,p_outcome text,p_message text)
 returns boolean language plpgsql security definer set search_path='' as $fn$
 declare a uuid:=v4_channel_admin_private.require_operator_step(); old v4_channel_admin_private.appeal_decisions%rowtype;
 begin
- if p_appeal is null or p_request is null or p_outcome is null or p_outcome not in ('accepted','rejected') or p_message is null or length(btrim(p_message)) not between 5 and 2000 then raise exception 'Invalid decision';end if;
- perform 1 from v4_channel_admin_private.appeals where id=p_appeal for update;
- if not found then raise exception 'Unknown appeal';end if;
+ if p_order is null or p_appeal is null or p_request is null or p_outcome is null or p_outcome not in ('accepted','rejected') or p_message is null or length(btrim(p_message)) not between 5 and 2000 then raise exception 'Invalid decision';end if;
+ -- Lock parent first, then exact child. Do not disclose another order's appeal.
+ perform 1 from public.v4_offchain_orders where id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
+ perform 1 from v4_channel_admin_private.appeals where id=p_appeal and order_id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
  select * into old from v4_channel_admin_private.appeal_decisions where appeal_id=p_appeal;
  if found then
   if row(old.request_id,old.actor,old.outcome,old.message) is distinct from row(p_request,a,p_outcome,btrim(p_message)) then raise exception 'Appeal already decided';end if;

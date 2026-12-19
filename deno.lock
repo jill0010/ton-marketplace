@@ -20,13 +20,15 @@
       "dependencies": [
         "npm:@supabase/supabase-js@^2.118.0",
         "npm:@tailwindcss/vite@^4.3.3",
-        "npm:@ton/blueprint@~0.47.1",
         "npm:@ton/core@~0.63.1",
-        "npm:@tonconnect/ui-react@^5.0.1",
+        "npm:@tonconnect/sdk@5.1.2",
+        "npm:@tonconnect/ui-react@6.1.2",
         "npm:@types/node@^24.19.2",
         "npm:@types/react-dom@^19.3.0",
         "npm:@types/react@^19.3.0",
         "npm:@vitejs/plugin-react@^6.1.2",
+        "npm:buffer@^6.0.3",
+        "npm:lottie-web@5.13.0",
         "npm:oxlint@^1.89.0",
         "npm:react-dom@^19.3.1",
         "npm:react-router-dom@^7.18.5",
@@ -35,8 +37,13 @@
         "npm:supabase@^2.122.0",
         "npm:tailwindcss@^4.3.3",
         "npm:typescript@~7.0.2",
-        "npm:vite@^8.3.5"
-      ]
+        "npm:vite@8.3.7"
+      ],
+      "overrides": {
+        "sharp": {
+          "semver": "7.8.6"
+        }
+      }
     }
   }
 }

@@ -15,7 +15,14 @@ test("release checklist has no authorizing or override path",()=>{
 
 test("Mini App connection remains separate and cannot submit a payment",()=>{
  const wallet=read("src/mini-app/wallet-view.tsx");
- assert.match(wallet,/new Map<string,string>/);
+ assert.match(wallet,/function createMiniTransport\(\)\{\s*const memory=new Map<string,string>\(\)\s*const connector=new TonConnect/);
+ assert.match(wallet,/useState\(createMiniTransport\)/);
+ assert.match(wallet,/<WalletControls \{\.\.\.props\} connector=\{connector\} memory=\{memory\}\/>/);
+ assert.match(wallet,/<WalletIdentity key=\{identity\}/);
+ assert.match(wallet,/life\.close\(\)/);
+ assert.match(wallet,/miniSnapshotCurrent\(life,/);
+ assert.match(wallet,/scope\.current===life&&life\.valid\(\)/);
+ assert.match(wallet,/ui\.setConnectionNetwork\("-239"\)/);
  assert.match(wallet,/restoreConnection=\{false\}/);
  assert.doesNotMatch(wallet,/\.(sendTransaction|signData|signMessage|restoreConnection)\s*\(/);
  // Permit only clearing the connection parameters or the exact identity-only
@@ -30,6 +37,8 @@ test("Mini App connection remains separate and cannot submit a payment",()=>{
  assert.match(wallet,/setChallenge:p=>\{\s*if\(typeof p\.payload!=="string"\|\|!\/\^mini-app-v1:\[0-9a-f\]\{64\}\$\/\.test\(p\.payload\)\)throw Error/);
  assert.match(flow,/a\.payload=p\.payload[\s\S]*?this\.ports\.setChallenge\(p\)/);
  assert.match(flow,/item\.proof\.payload!==expected/);
+ assert.match(flow,/account\.chain!=="-239"/);
+ assert.match(flow,/responseLive\(a,p\)/);
  assert.match(flow,/this\.ports\.verify\(a\.ctx,input\)/);
  assert.doesNotMatch(flow,/\.(sendTransaction|signData|signMessage|restoreConnection|setConnectRequestParameters)\s*\(/);
  assert.doesNotMatch(flow,/localStorage|sessionStorage/);

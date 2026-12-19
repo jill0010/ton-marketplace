@@ -3,7 +3,9 @@ import {MiniAppAdminControl} from "../components/MiniAppAdminControl";
 import bundledPublicCopy from "../lib/public-ui-copy.json";
 import bundledPublicPack from "../lib/public-language-pack.json";
 import {useState,useEffect,useRef} from "react";
-import {Link,useSearchParams} from "react-router-dom";
+import {Link,useLocation,useSearchParams} from "react-router-dom";
+import {AdminWorkspaceAuthority} from "../components/AdminWorkspaceAuthority";
+import {useWorkspaceAuthority} from "../hooks/useWorkspaceAuthority";
 import {type AdminWalletAdmission} from "../lib/admin-wallet-admission";
 import {useAdminSession} from "../components/AdminSessionProvider";
 import {Address} from "@ton/core";
@@ -40,10 +42,6 @@ const templates:Record<string,string[]>={
 };
 const btn="rounded-lg border border-white/15 px-3 py-2 text-sm disabled:opacity-40";
 const inp="w-full rounded-lg border border-white/15 bg-[#11151e] p-2";
-async function rpc(name:string,args:Record<string,unknown>={}){
- const {data,error}=await supabase.rpc(name,args);
- if(error)throw Error(error.message);return data;
-}
 const adminErrors:Record<string,string>={
  ADMIN_FRESH_PROOF_REQUIRED:"钱包证明已过期，请重新验证管理员钱包。",
  ADMIN_FAST_SESSION_EXPIRED:"安全会话已过期，请重新登录。",
@@ -66,7 +64,7 @@ const adminErrors:Record<string,string>={
  ROOT_ALREADY_ACTIVATED:"根钱包已激活，无需再次生成邀请。"
 };
 function adminMessage(e:unknown){const msg=e instanceof Error?e.message:"操作失败";return adminErrors[msg]??msg;}
-function useClock(){const [now,setNow]=useState(Date.now());useEffect(()=>{const id=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(id)},[]);return now;}
+function useClock(){const [now,setNow]=useState(()=>Date.now());useEffect(()=>{const id=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(id)},[]);return now;}
 type Invite={code:string;expires:number};
 function InviteDisplay({invite}:{invite:Invite}){
  const now=useClock(),seconds=Math.max(0,Math.floor((invite.expires-now)/1000));const [notice,setNotice]=useState("");
@@ -75,6 +73,7 @@ function InviteDisplay({invite}:{invite:Invite}){
 }
 type BotStatus={bound:boolean;can_bind?:boolean;policy:{revision:number;internal_enabled:boolean;staff_ads_reject:boolean};health:{kind:string;healthy:boolean;checked_at:string}[]};
 function BotCenter({root}:{root:boolean}){
+ const {rpc}=useWorkspaceAuthority();
  const [s,setS]=useState<BotStatus|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[reason,setReason]=useState("");
  async function refresh(){try{setS(await rpc("v4_ops_bot_status") as BotStatus);setError("")}catch{setS(null);setError("Bot 配置不可用")}}
  useEffect(()=>{void refresh();const id=window.setInterval(()=>void refresh(),15000);return()=>window.clearInterval(id)},[]);
@@ -83,6 +82,7 @@ function BotCenter({root}:{root:boolean}){
 }
 type CustomerDispatch={policy:{channel_id:string|null;official_enabled:boolean;revision:number};recent:{id:string;kind:string;state:string;created_at:string;finished_at:string|null;message_id:string|null}[]};
 function CustomerLookupControl(){
+ const {rpc}=useWorkspaceAuthority();
  const [p,setP]=useState<{enabled:boolean;revision:number}|null>(null),[reason,setReason]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  async function refresh(){try{setP(await rpc("v4_ops_customer_lookup_policy") as {enabled:boolean;revision:number});setError("")}catch(e){setP(null);setError("客户查询配置读取失败："+adminMessage(e))}}
  useEffect(()=>{void refresh()},[]);
@@ -90,6 +90,7 @@ function CustomerLookupControl(){
  return <div className="space-y-2 border-t border-white/10 pt-3"><h3 className="font-medium">普通客户 NFT 查询</h3><p className="text-xs text-zinc-400">仅有效 Telegram 官网登录身份；每人每小时 10 次、全局 30 次。还需 VPS 查询开关及实际服务验收，不授予后台权限。</p>{error&&<p role="alert">{error}</p>}{p&&<><p>数据库放行：{p.enabled?"已配置允许":"关闭"}</p><input className={inp} value={reason} onChange={e=>setReason(e.target.value)} placeholder="变更原因"/><button className={btn} disabled={busy||reason.trim().length<5} onClick={()=>void toggle()}>{p.enabled?"暂停普通客户查询":"允许已验证客户查询"}</button></>}</div>;
 }
 function TradeBroadcastControl(){
+ const {rpc}=useWorkspaceAuthority();
  const [p,setP]=useState<{enabled:boolean;revision:number}|null>(null),[reason,setReason]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  async function refresh(){try{setP(await rpc("v4_ops_trade_broadcast_policy") as {enabled:boolean;revision:number});setError("")}catch(e){setP(null);setError("自动播报配置读取失败："+adminMessage(e))}}
  useEffect(()=>{void refresh()},[]);
@@ -97,6 +98,7 @@ function TradeBroadcastControl(){
  return <div className="space-y-2 border-t border-white/10 pt-3"><h3 className="font-medium">自动上架与真实成交播报</h3><p className="text-xs text-zinc-400">使用已授权官方频道；播报开启后的首次手动挂牌、已核验 V3 主网 NFT 托管上架及固定价真实成交。另需 VPS 开关；拍卖沿用独立队列。</p>{error&&<p role="alert">{error}</p>}{p&&<><p>数据库配置：{p.enabled?"允许":"关闭"}</p><input className={inp} value={reason} onChange={e=>setReason(e.target.value)} placeholder="变更原因"/><button className={btn} disabled={busy||reason.trim().length<5} onClick={()=>void toggle()}>{p.enabled?"暂停自动播报":"允许自动播报"}</button></>}</div>;
 }
 function CustomerBotDispatch(){
+ const {rpc}=useWorkspaceAuthority();
  const [s,setS]=useState<CustomerDispatch|null>(null),[channel,setChannel]=useState(""),[enabled,setEnabled]=useState(false),[en,setEn]=useState(""),[zh,setZh]=useState(""),[reason,setReason]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
  const request=useRef<{key:string;id:string}|null>(null);
  async function refresh(initial=false){try{const next=await rpc("v4_ops_customer_bot_snapshot") as CustomerDispatch;setS(next);if(initial){setChannel(next.policy.channel_id??"");setEnabled(next.policy.official_enabled)}}catch{setS(null)}}
@@ -118,6 +120,7 @@ function CustomerBotDispatch(){
 }
 const supportIssueNames:Record<string,string>={order:"订单进度",delivery:"交付",refund:"退款",payment:"付款问题",deposit:"充值",review:"审核状态",display:"广告展示",login:"登录",identity:"身份核验",assets:"我的资产",general:"一般问题",other:"其他"};
 function SupportDetail({task,canReview,onChanged}:{task:Task;canReview:boolean;onChanged:()=>void}){
+ const {rpc}=useWorkspaceAuthority();
  const [detail,setDetail]=useState<Record<string,unknown>|null>(null),[reply,setReply]=useState(""),[error,setError]=useState(""),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[reload,setReload]=useState(0);
  const submitting=useRef(false);
  useEffect(()=>{
@@ -153,6 +156,7 @@ function SupportWorkspace({tasks,wallet,canReview,onChanged}:{tasks:Task[];walle
  </section>;
 }
 function BusinessDetail({task,reason,canReview,onChanged}:{task:Task;reason:string;canReview:boolean;onChanged:()=>void}){
+ const {rpc}=useWorkspaceAuthority();
  const [d,setD]=useState<Record<string,unknown>|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  async function run(reject=false){if(busy)return;setBusy(true);setError("");try{if(reject){await rpc("v4_ops_reject_campaign",{p_id:task.id,p_revision:task.revision,p_reason:reason});setD(null);onChanged()}else setD(await rpc("v4_ops_business_detail",{p_id:task.id,p_revision:task.revision}) as Record<string,unknown>)}catch(e){setD(null);setError(e instanceof Error?e.message:"读取失败")}finally{setBusy(false)}}
  return <div className="mt-2 space-y-2"><button className={btn} disabled={busy} onClick={()=>void run()}>读取已领取业务资料</button>{error&&<p role="alert" className="text-amber-200">{error}</p>}{d&&<div className="rounded-lg bg-white/5 p-3 text-sm break-all">{Object.entries(d).map(([k,v])=><p key={k}>{k}：{String(v??"")}</p>)}{d.kind==="premium"&&<p className="text-amber-200">仅核查资料；请勿依据本页面重复赠送。实际交付仍由原授权流程完成。</p>}{d.kind==="ads"&&canReview&&<button className={btn} disabled={busy||reason.trim().length<5} onClick={()=>void run(true)}>拒绝待审核广告（需要根管理员启用）</button>}</div>}</div>
@@ -160,6 +164,7 @@ function BusinessDetail({task,reason,canReview,onChanged}:{task:Task;reason:stri
 
 type LanguageSnapshot={revision:number;version:number;draft:Record<string,Record<string,string>>;published:Record<string,Record<string,string>>;versions:{version:number;reason:string;created_at:string}[]};
 function LanguageCenter({root,canEdit}:{root:boolean;canEdit:boolean}){
+ const {rpc}=useWorkspaceAuthority();
  const [s,setS]=useState<LanguageSnapshot|null>(null),[key,setKey]=useState("nav.home"),[lang,setLang]=useState("zh"),[value,setValue]=useState(""),[reason,setReason]=useState(""),[query,setQuery]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[restore,setRestore]=useState("");
  async function refresh(){try{setS(await rpc("v4_ops_language_snapshot") as LanguageSnapshot);setError("")}catch{setS(null);setError("语言词库暂不可用")}}
  useEffect(()=>{void refresh()},[]);
@@ -171,6 +176,7 @@ function LanguageCenter({root,canEdit}:{root:boolean;canEdit:boolean}){
 type TranslationJob={id:string;campaign_id:string;lang:string;state:string;revision:number;source_title:string;source_description:string;translated_title:string|null;translated_description:string|null;current:boolean;publication_mode?:"human"|"automatic"|"blocked"};
 type TranslationSnapshot={policy:{enabled:boolean;revision:number;auto_publish?:boolean};reserved_32d:number;limit:number;jobs:TranslationJob[]};
 function DynamicTranslations({root}:{root:boolean}){
+ const {rpc}=useWorkspaceAuthority();
  const [s,setS]=useState<TranslationSnapshot|null>(null),[id,setId]=useState(""),[lang,setLang]=useState("zh"),[selected,setSelected]=useState(""),[title,setTitle]=useState(""),[desc,setDesc]=useState(""),[reason,setReason]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const job=s?.jobs.find(j=>j.id===selected);
  async function refresh(){try{setS(await rpc("v4_ops_translation_snapshot") as TranslationSnapshot);setError("")}catch{setS(null);setError("动态翻译暂不可用")}}
@@ -182,6 +188,7 @@ function DynamicTranslations({root}:{root:boolean}){
 type BotTemplate={kind:string;version:number;revision:number;draft:Record<string,string>;published:Record<string,string>;versions:{version:number;reason:string}[]};
 const smartSloganDefaults:Record<string,string>={slogan_en:"Your Assets. Your Freedom.",slogan_zh:"您的资产，您的自由。","slogan_zh-TW":"您的資產，您的自由。",slogan_ru:"Ваши активы. Ваша свобода.",slogan_es:"Tus activos. Tu libertad.",slogan_ja:"あなたの資産。あなたの自由。",slogan_fr:"Vos actifs. Votre liberté.",slogan_ar:"أصولك. حريتك."};
 function BotTemplateCenter({root,canEdit}:{root:boolean;canEdit:boolean}){
+ const {rpc}=useWorkspaceAuthority();
  const [items,setItems]=useState<BotTemplate[]>([]),[kind,setKind]=useState("internal"),[draft,setDraft]=useState<Record<string,string>>({}),[reason,setReason]=useState(""),[restore,setRestore]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const [previewLanguage,setPreviewLanguage]=useState("slogan_en");
  const item=items.find(i=>i.kind===kind);const dirty=JSON.stringify(draft)!==JSON.stringify(item?.draft);
@@ -193,6 +200,7 @@ function BotTemplateCenter({root,canEdit}:{root:boolean;canEdit:boolean}){
 
 type TaskEvent={id:number;wallet:string|null;action:string;created_at:string;detail:Record<string,unknown>};
 function TaskHistory({task,canNote,onChanged}:{task:Task;canNote:boolean;onChanged:()=>void}){
+ const {rpc}=useWorkspaceAuthority();
  const [events,setEvents]=useState<TaskEvent[]|null>(null),[note,setNote]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  async function load(){if(busy)return;setBusy(true);try{setEvents(await rpc("v4_ops_task_history",{p_id:task.id}) as TaskEvent[]);setError("")}catch(e){setEvents(null);setError(e instanceof Error?e.message:"读取失败")}finally{setBusy(false)}}
  async function save(){if(busy)return;setBusy(true);try{await rpc("v4_ops_task_note",{p_id:task.id,p_revision:task.revision,p_note:note});setNote("");setEvents(null);setError("");onChanged()}catch(e){setError(e instanceof Error?e.message:"保存失败")}finally{setBusy(false)}}
@@ -200,14 +208,16 @@ function TaskHistory({task,canNote,onChanged}:{task:Task;canNote:boolean;onChang
 }
 
 function OpsTelegramBinding(){
+ const {rpc,capture}=useWorkspaceAuthority();
  const [status,setStatus]=useState<BotStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  async function load(){try{setStatus(await rpc("v4_ops_bot_status") as BotStatus)}catch{setStatus(null)}}
  useEffect(()=>{void load();const id=window.setInterval(()=>void load(),15000);return()=>window.clearInterval(id)},[]);
- async function connect(){if(busy)return;setBusy(true);setError("");try{await startOpsTelegram()}catch(e){setError(adminMessage(e));setBusy(false)}}
+ async function connect(){if(busy)return;setBusy(true);setError("");try{await startOpsTelegram(capture())}catch(e){setError(adminMessage(e));setBusy(false)}}
  async function unbind(){if(busy)return;setBusy(true);setError("");try{await rpc("v4_ops_bot_unbind");await load()}catch(e){setError(adminMessage(e))}finally{setBusy(false)}}
  return <section className="rounded-lg border border-white/10 p-3 text-sm space-y-2"><strong>内部 Bot 通知身份</strong><p>{!status?"正在核验…":status.bound?"数字 Telegram ID 已绑定；实际私聊送达待验收":status.can_bind?"尚未绑定：请先启动内部 Bot，再完成官方授权":"请根管理员先指定本员工数字 Telegram ID"}</p><a className="text-sky-300" href="https://t.me/NFTtzbot" target="_blank" rel="noreferrer">启动 @NFTtzbot</a>{" "}{status?.bound?<button className={btn} disabled={busy} onClick={()=>void unbind()}>解除通知绑定</button>:<button className={btn} disabled={busy||!status?.can_bind} onClick={()=>void connect()}>绑定 Telegram</button>}{error&&<p role="alert">{error}</p>}</section>
 }
 function Workspace({onClose,fast=false,legacy=false}:{onClose:()=>Promise<void>;fast?:boolean;legacy?:boolean}){
+ const {rpc}=useWorkspaceAuthority();
  const [data,setData]=useState<Snapshot|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[code,setCode]=useState(""),[invite,setInvite]=useState<Invite|null>(null),[wallet,setWallet]=useState(""),[name,setName]=useState(""),[module,setModule]=useState("premium"),[scopes,setScopes]=useState<string[]>(["premium:read"]),[source,setSource]=useState(""),[title,setTitle]=useState(""),[reason,setReason]=useState(""),[priority,setPriority]=useState(1),[target,setTarget]=useState("");
  const [params]=useSearchParams(),[filterPriority,setFilterPriority]=useState("all");
  const requestedTab=params.get("section")??"tasks";
@@ -216,7 +226,7 @@ function Workspace({onClose,fast=false,legacy=false}:{onClose:()=>Promise<void>;
  const [accessError,setAccessError]=useState(""),[opening,setOpening]=useState(true),[readUnavailable,setReadUnavailable]=useState(false);
  const snapshotVersion=useRef(0),refreshing=useRef(false),lastSuccessAt=useRef(0);
  const [showArchive,setShowArchive]=useState(false),[tgId,setTgId]=useState("");
- async function refresh(){const version=++snapshotVersion.current;refreshing.current=true;try{const r=await withAdminReadDeadline(()=>retryAdminRead(()=>supabase.rpc("v4_ops_snapshot")),10000);if(r.error)throw r.error;if(version!==snapshotVersion.current)return;const next=r.data as Snapshot;setData({...next,tasks:uniqueAdminTasks(next.tasks)});lastSuccessAt.current=Date.now();setReadUnavailable(false);setAccessError("")}catch(e){if(version!==snapshotVersion.current)return;if(adminSessionRejected(e)){lastSuccessAt.current=0;setData(null);setInvite(null);setReadUnavailable(false);setAccessError(adminMessage(e))}else{setReadUnavailable(true);setAccessError("后台正在重新同步，暂时暂停业务操作。")}}finally{if(version===snapshotVersion.current)refreshing.current=false}}
+ async function refresh(){const version=++snapshotVersion.current;refreshing.current=true;try{const next=await withAdminReadDeadline(()=>retryAdminRead(async()=>({data:await rpc("v4_ops_snapshot"),error:null})),10000).then(r=>r.data as Snapshot);if(version!==snapshotVersion.current)return;setData({...next,tasks:uniqueAdminTasks(next.tasks)});lastSuccessAt.current=Date.now();setReadUnavailable(false);setAccessError("")}catch(e){if(version!==snapshotVersion.current)return;if(adminSessionRejected(e)){lastSuccessAt.current=0;setData(null);setInvite(null);setReadUnavailable(false);setAccessError(adminMessage(e))}else{setReadUnavailable(true);setAccessError("后台正在重新同步，暂时暂停业务操作。")}}finally{if(version===snapshotVersion.current)refreshing.current=false}}
  useEffect(()=>{if(started.current)return;started.current=true;void (async()=>{try{if(!fast)await rpc("v4_ops_resume_session")}catch(e){setAccessError(adminMessage(e))}finally{await refresh();setOpening(false)}})()},[]);
  useEffect(()=>{const id=window.setInterval(()=>{if(!refreshing.current)void refresh()},readUnavailable?5000:15000);return()=>window.clearInterval(id)},[readUnavailable]);
 
@@ -258,10 +268,12 @@ function Workspace({onClose,fast=false,legacy=false}:{onClose:()=>Promise<void>;
  </div></AdminShell>
 }
 function RootInvite(){
+ const {rpc}=useWorkspaceAuthority();
  const [invite,setInvite]=useState<Invite|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  return <div className="space-y-2"><p>仅初次激活根钱包；需要既有邮箱管理员 MFA，邀请 10 分钟有效。</p><button className={btn} disabled={busy} onClick={async()=>{setBusy(true);setError("");setInvite(null);const issued=Date.now();try{const token=await rpc("v4_ops_root_invite");setInvite({code:String(token),expires:issued+600000})}catch(e){setError(adminMessage(e))}finally{setBusy(false)}}}>生成根钱包邀请</button>{invite&&<InviteDisplay key={invite.code} invite={invite}/>}{error&&<p role="alert">{error}</p>}</div>
 }
 function AdminWalletGate({legacy}:{legacy:boolean}){
+ const {rpc}=useWorkspaceAuthority();
  const w=useAdminVerifiedTonWallet();const [recovery,setRecovery]=useState(false),[error,setError]=useState(""),[needsRoot,setNeedsRoot]=useState(false);
  useEffect(()=>{if(!legacy)return;let alive=true;async function check(){try{const status=await rpc("v4_ops_ui_status");if(alive)setNeedsRoot(status?.needs_root_invite===true)}catch{if(alive)setNeedsRoot(false)}}void check();const id=window.setInterval(()=>void check(),5000);return()=>{alive=false;window.clearInterval(id)}},[legacy]);
  async function disconnect(){setError("");try{await rpc("v4_ops_wallet_clear");await w.disconnectWallet()}catch{setError("无法确认服务器会话清除，请重试或退出正式账户。");throw Error("管理会话未能清除")}}
@@ -276,26 +288,27 @@ function AdminWalletGate({legacy}:{legacy:boolean}){
 // The backend has already required real AAL2, a fresh signed proof and a
 // live authorized workspace. Workspace RPCs continue to enforce all gates.
 function FastSessionMfa({onVerified}:{onVerified:()=>Promise<void>}){
+ const {rpc,run,capture}=useWorkspaceAuthority();
  const [open,setOpen]=useState(false),[code,setCode]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[factors,setFactors]=useState<{id:string;label:string}[]>([]),[factor,setFactor]=useState("");
  const [notice,setNotice]=useState("");
- async function prepare(){setOpen(true);setError("");setNotice("");try{const r=await supabase.auth.mfa.listFactors();if(r.error)throw r.error;const list=r.data.totp.filter(f=>f.status==="verified").map(f=>({id:f.id,label:f.friendly_name||"验证器"}));if(!list.length)throw Error("没有已验证的 TOTP 因子");setFactors(list);setFactor(list[0].id)}catch{setError("无法读取现有验证器，请重新登录。")}}
- async function verify(){if(busy||!factor||!/^[0-9]{6}$/.test(code))return;setBusy(true);setError("");try{const r=await supabase.auth.mfa.challengeAndVerify({factorId:factor,code});if(r.error)throw r.error;const status=await supabase.rpc("v4_ops_fast_session_status");if(status.error||status.data?.recent_mfa!==true||status.data?.verified!==true)throw Error("近期验证未确认");setNotice("已完成近期 MFA 验证，请重新提交敏感操作。服务器按真实验证时间判定有效期。");setCode("");setOpen(false);await onVerified()}catch{setError("验证未完成，请核对验证码。")}finally{setBusy(false)}}
+ async function prepare(){setOpen(true);setError("");setNotice("");try{const r=await run(async()=>supabase.auth.mfa.listFactors());if(r.error)throw r.error;const list=r.data.totp.filter(f=>f.status==="verified").map(f=>({id:f.id,label:f.friendly_name||"验证器"}));if(!list.length)throw Error("没有已验证的 TOTP 因子");setFactors(list);setFactor(list[0].id)}catch{setError("无法读取现有验证器，请重新登录。")}}
+ async function verify(){if(busy||!factor||!/^[0-9]{6}$/.test(code))return;setBusy(true);setError("");try{if(capture().expected.aal!=="aal2")throw Error("请重新验证正式会话");const r=await run(()=>supabase.auth.mfa.challengeAndVerify({factorId:factor,code}),true);if(r.error)throw r.error;const status=await rpc("v4_ops_fast_session_status");if(status?.recent_mfa!==true||status?.verified!==true)throw Error("近期验证未确认");setNotice("已完成近期 MFA 验证，请重新提交敏感操作。服务器按真实验证时间判定有效期。");setCode("");setOpen(false);await onVerified()}catch{setError("验证未完成，请核对验证码。")}finally{setBusy(false)}}
  return <section className="rounded-lg border border-white/10 p-3 space-y-2"><p>日常会话最多12小时，无操作30分钟锁定。敏感操作需要最近5分钟原生 MFA，实际权限以服务器为准。</p><button className={btn} onClick={()=>void prepare()}>验证敏感操作（六位验证码）</button>{open&&<form className="space-y-2" onSubmit={e=>{e.preventDefault();void verify()}}>{factors.length>1&&<select className={inp} value={factor} onChange={e=>setFactor(e.target.value)}>{factors.map(f=><option key={f.id} value={f.id}>{f.label}</option>)}</select>}<input className={inp} inputMode="numeric" autoComplete="one-time-code" placeholder="六位验证码" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,""))}/><button className={btn} disabled={busy||!factor||code.length!==6}>完成敏感操作验证</button></form>}{notice&&<p role="status" className="text-emerald-300">{notice}</p>}{error&&<p role="alert" className="text-red-300">{error}</p>}</section>
 }
 function PasswordlessWorkspace({admission,onExit}:{admission:AdminWalletAdmission;onExit:()=>Promise<void>}){
- return <Workspace key={admission.address} onClose={onExit} fast={admission.fast===true} legacy={admission.actor==="0744f173-3f36-438f-b265-9cb3be95ad78"}/>;
+ return <AdminWorkspaceAuthority admission={admission}><Workspace onClose={onExit} fast={admission.fast===true} legacy={admission.actor==="0744f173-3f36-438f-b265-9cb3be95ad78"}/></AdminWorkspaceAuthority>;
 }
 export function AdminCenterPage(){
- const session=useAdminSession(),[params]=useSearchParams();
+ const session=useAdminSession(),[params]=useSearchParams(),loc=useLocation();
  const recoveryRequested=params.get("recovery")==="1";
  const [leaveRecovery,setLeaveRecovery]=useState(false),[error,setError]=useState("");
  const actor=session.view.actor,admission=session.admission;
  async function logout(){setError("");try{await session.logout()}catch{setError("退出失败，请重试。")}}
- if(admission&&(!recoveryRequested||leaveRecovery))return <PasswordlessWorkspace key={admission.actor+admission.address} admission={admission} onExit={logout}/>;
+ if(admission&&(!recoveryRequested||leaveRecovery))return <PasswordlessWorkspace key={JSON.stringify([admission.actor,admission.sessionKey,admission.sessionAal,admission.address,admission.fast,admission.walletOnly,loc.key])} admission={admission} onExit={logout}/>;
  const recovery=recoveryRequested&&actor&&!leaveRecovery;
  const page=<div className="space-y-5">
  {error&&<p role="alert" className="text-red-300">{error}</p>}
- {recovery?<><button className={btn} onClick={()=>setLeaveRecovery(true)}>返回钱包登录</button><AdsAdminMfa key={actor} client={supabase} title="邮箱恢复账户二次验证"><AdminWalletGate legacy={actor==="0744f173-3f36-438f-b265-9cb3be95ad78"}/></AdsAdminMfa></>:<div className="max-w-xl space-y-3 p-2 text-sm text-[#929EAD]">
+ {recovery?<><button className={btn} onClick={()=>setLeaveRecovery(true)}>返回钱包登录</button><AdsAdminMfa key={actor} client={supabase} title="邮箱恢复账户二次验证"><AdminWorkspaceAuthority key={loc.key}><AdminWalletGate legacy={actor==="0744f173-3f36-438f-b265-9cb3be95ad78"}/></AdminWorkspaceAuthority></AdsAdminMfa></>:<div className="max-w-xl space-y-3 p-2 text-sm text-[#929EAD]">
  {session.view.phase==="checking"?<p role="status">正在恢复管理工作区…</p>:session.view.phase==="retry"?<><p role="status">会话读取暂未完成，未主动退出。系统会自动重试，也可点击右上角连接钱包。</p><button className={btn} onClick={()=>void session.restore()}>重新读取</button></>:<p>请使用右上角 Connect TON 连接已授权管理员钱包。</p>}
  <Link className="text-xs text-[#929EAD] underline" to="/admin/login">邮箱恢复 / 首次员工激活</Link>
  </div>}

@@ -1,0 +1,9 @@
+{
+  "name": "freegment-edge-dependency-policy",
+  "private": true,
+  "overrides": {
+    "@ton/ton": {
+      "zod": "4.6.6"
+    }
+  }
+}

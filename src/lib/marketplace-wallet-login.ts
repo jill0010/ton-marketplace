@@ -20,10 +20,16 @@ function validated(value:unknown,wallet:ConnectionWallet):VerifiedWallet|null{
  return {verified:true,address:wallet.account.address,network:"-239",walletVersion:v.walletVersion};
 }
 export function createMarketplaceWalletLogin(d:Dependencies){
- let alive=true,ready=false,phase:"idle"|"restoring"|"opening"|"waiting"|"verifying"|"disconnecting"="restoring",generation=0;
+ let alive=true,ready=false,sealed=false,verifyingWallet:ConnectionWallet|null=null,phase:"idle"|"restoring"|"opening"|"waiting"|"verifying"|"disconnecting"="restoring",generation=0;
  let state:State={connecting:false,verifying:true,walletVerification:null,feedback:"none"};
  function publish(next:State){state=next;if(alive)d.publish(state)}
  function clear(feedback:State["feedback"]="none"){publish({connecting:false,verifying:false,walletVerification:null,feedback})}
+ function invalidate(){
+  if(!alive)return;
+  const owns=phase==="opening"||phase==="waiting"||phase==="verifying";
+  ++generation;sealed=true;phase="idle";verifyingWallet=null;clear("failed");
+  if(owns)d.parameters(null);
+ }
  function current(id:number){return alive&&id===generation}
  function same(wallet:ConnectionWallet){const w=d.wallet();return w?.account.address===wallet.account.address&&w.account.chain===wallet.account.chain}
  async function signOut(feedback:State["feedback"]="none"){
@@ -45,18 +51,21 @@ export function createMarketplaceWalletLogin(d:Dependencies){
  }
  async function start(){
   if(!alive)return;
-  ready=true;const wallet=d.wallet();
+  ready=true;if(sealed)return;const wallet=d.wallet();
   if(wallet)await restoreWallet(wallet);else{phase="idle";clear()}
  }
  async function onWallet(wallet:ConnectionWallet|null){
-  if(!alive||!ready||phase==="disconnecting")return;
+  if(!alive||!ready||sealed||phase==="disconnecting")return;
   if(!wallet){
    // The SDK may report the disconnect of an old connection during a new scan.
    if(phase==="opening"||phase==="waiting")return;
    ++generation;phase="idle";clear();return;
   }
   if(phase==="opening")return;
-  if(phase==="verifying")return;
+  if(phase==="verifying"){
+   if(verifyingWallet&&(verifyingWallet.account.address!==wallet.account.address||verifyingWallet.account.chain!==wallet.account.chain))invalidate();
+   return;
+  }
   if(phase!=="waiting"){
    if(state.walletVerification?.address===wallet.account.address&&wallet.account.chain==="-239")return;
    await restoreWallet(wallet);return;
@@ -64,19 +73,19 @@ export function createMarketplaceWalletLogin(d:Dependencies){
   const item=wallet.connectItems?.tonProof;
   if(wallet.account.chain!=="-239"){await signOut("network");return}
   if(!item||typeof item!=="object"||!("proof" in item)||!item.proof||typeof item.proof!=="object"||!wallet.account.walletStateInit){await signOut("unsupported");return}
-  const id=++generation;phase="verifying";
+  const id=++generation;phase="verifying";verifyingWallet=wallet;
   publish({connecting:false,verifying:true,walletVerification:null,feedback:"none"});
   try{
    const result=validated(await d.verify(wallet,item.proof as Record<string,unknown>),wallet);
    if(!current(id)||!same(wallet))return;
    if(!result){await signOut("failed");return}
-   phase="idle";d.parameters(null);
+   phase="idle";verifyingWallet=null;d.parameters(null);
    publish({connecting:false,verifying:false,walletVerification:result,feedback:"verified"});
   }catch{if(current(id)&&same(wallet))await signOut("failed")}
  }
  async function connect(force=false){
   if(!alive||!ready||phase==="opening"||phase==="verifying"||phase==="restoring"||phase==="disconnecting"||state.walletVerification&&!force)return;
-  const id=++generation;phase="opening";
+  sealed=false;const id=++generation;phase="opening";
   publish({connecting:true,verifying:false,walletVerification:null,feedback:"none"});
   try{
    if(d.wallet())await d.disconnect();
@@ -91,5 +100,5 @@ export function createMarketplaceWalletLogin(d:Dependencies){
    if(current(id)&&phase==="waiting")clear();
   }catch{if(current(id))await signOut("failed")}
  }
- return {start,onWallet,connect,disconnect:()=>signOut(),dispose(){alive=false;++generation}};
+ return {start,onWallet,connect,invalidate,disconnect:()=>signOut(),dispose(){const owns=phase==="opening"||phase==="waiting"||phase==="verifying";alive=false;++generation;if(owns)d.parameters(null)}};
 }

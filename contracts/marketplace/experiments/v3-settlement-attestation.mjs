@@ -44,7 +44,7 @@ export function buildV3SettlementStatementCell(s) {
   const principal = requirePositiveBigInt(s.principalNano, "principal");
   const amount = requirePositiveBigInt(s.settledNano, "settled amount");
   if (orderId > 0xffffffffffffffffn || operationId > 0xffffffffffffffffn ||
-      queryId > 0xffffffffffffffffn || expiry > 0xffffffffffffffff) {
+      queryId > 0xffffffffffffffffn || BigInt(expiry) > 0xffffffffffffffffn) {
     throw new TypeError("Settlement integer exceeds ABI width");
   }
   if (amount > principal) throw new TypeError("Settlement exceeds principal");

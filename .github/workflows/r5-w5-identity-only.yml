@@ -1,0 +1,85 @@
+name: R5 W5 identity-only offline tests
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.9
+      - name: Cache frozen proof graph
+        run: deno cache --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts tests/r5-revocation-candidate/batch4.test.ts tests/r5-revocation-candidate/batch5.test.ts tests/r5-revocation-candidate/batch6.test.ts tests/r5-revocation-candidate/batch7.test.ts tests/r5-revocation-candidate/server-recovery.test.ts tests/r5-revocation-candidate/staging-boundary.test.ts tests/r5-revocation-candidate/staging-entry-smoke.test.ts tests/r5-revocation-candidate/staging-sdk-lifecycle.test.ts
+      - name: Verify proof logic with synthetic keys and mocked GET endpoints
+        run: bash tests/r5-revocation-candidate/run-offline.sh deno test --frozen --cached-only --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts tests/r5-revocation-candidate/batch4.test.ts tests/r5-revocation-candidate/batch5.test.ts tests/r5-revocation-candidate/batch6.test.ts tests/r5-revocation-candidate/batch7.test.ts tests/r5-revocation-candidate/server-recovery.test.ts tests/r5-revocation-candidate/staging-boundary.test.ts tests/r5-revocation-candidate/staging-entry-smoke.test.ts tests/r5-revocation-candidate/staging-sdk-lifecycle.test.ts
+      - name: Verify proof lock unchanged
+        run: git diff --exit-code -- supabase/functions/deno.lock
+
+  revocation-lab:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        env:
+          POSTGRES_USER: r5_lab
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: r5_lab
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U r5_lab -d r5_lab"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.9
+      - name: Cache frozen assembled HTTP graph
+        run: deno cache --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json tests/r5-revocation-candidate/assembled-http.test.ts tests/r5-revocation-candidate/listing-assembled.test.ts tests/r5-revocation-candidate/telegram-order-assembled.test.ts
+      - name: Run isolated PostgreSQL revocation lab
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGUSER: r5_lab
+          PGPASSWORD: synthetic-ci-only
+          PGDATABASE: r5_lab
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-lab/schema.sql -f tests/r5-revocation-lab/sequential.sql -f tests/r5-revocation-lab/permissions.sql
+          python3 tests/r5-revocation-lab/concurrency.py
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/fixture.sql -f tests/r5-revocation-candidate/review-only.sql -f tests/r5-revocation-candidate/persistence.test.sql -f tests/r5-revocation-candidate/acl.test.sql
+          python3 tests/r5-revocation-candidate/concurrency.py
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/lifecycle.review.sql -f tests/r5-revocation-candidate/lifecycle.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/server-admission.review.sql -f supabase/operations/v4-telegram-login.sql -f supabase/operations/v4-telegram-login-profile.sql -f tests/r5-revocation-candidate/oauth-shape.fixture.sql -f tests/r5-revocation-candidate/oauth.review.sql -f tests/r5-revocation-candidate/oauth.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/legacy-acl.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/oauth-locked.review.sql -f tests/r5-revocation-candidate/oauth-claim-owner.review.sql -f tests/r5-revocation-candidate/lifecycle-owners.review.sql -f tests/r5-revocation-candidate/oauth-locked.test.sql
+          python3 tests/r5-revocation-candidate/full-assembly-concurrency.py
+          python3 tests/r5-revocation-candidate/admin-oidc-concurrency.py
+          python3 tests/r5-revocation-candidate/admin-parent-order.test.py
+          python3 tests/r5-revocation-candidate/admin-note-source.test.py
+          python3 tests/r5-revocation-candidate/admin-controls-v2-source.test.py
+          python3 tests/r5-revocation-candidate/admin-root-native-lock.test.py
+          python3 tests/r5-revocation-candidate/admin-wallet-ticket-source.test.py
+          python3 tests/r5-revocation-candidate/listing-admission-concurrency.py
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/asset-order-admission.review.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/nft-admit-owner.review.sql -f tests/r5-revocation-candidate/order-owners.review.sql -f tests/r5-revocation-candidate/restricted-owner.test.sql
+          python3 tests/r5-revocation-candidate/asset-order-concurrency.py
+          deno test --frozen --cached-only --lock=supabase/functions/deno.lock --config supabase/functions/deno.json --allow-run=psql --allow-env=PGHOST,PGDATABASE,PGUSER,PGPORT,PGSERVICE,PGSERVICEFILE,PGHOSTADDR tests/r5-revocation-candidate/assembled-http.test.ts tests/r5-revocation-candidate/listing-assembled.test.ts tests/r5-revocation-candidate/telegram-order-assembled.test.ts
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/candidate-definer-catalog.test.sql -f tests/r5-revocation-candidate/all-candidate-owners.test.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/operations/v4-telegram-login-avatar.sql -f supabase/operations/v4-telegram-login-photo-url.sql -f tests/r5-revocation-candidate/profile-scope.review.sql -f tests/r5-revocation-candidate/profile-scope.test.sql
+          python3 tests/r5-revocation-candidate/workspace-ordered-assembly.test.py
+          python3 tests/r5-revocation-candidate/channel-historical-assembly.test.py
+          python3 tests/r5-revocation-candidate/channel-workspace-assembly.test.py
+          psql -X -v ON_ERROR_STOP=1 -f tests/r5-revocation-candidate/quarantine.snapshot.sql -f tests/r5-revocation-candidate/quarantine.review.sql -f tests/r5-revocation-candidate/quarantine.test.sql -f tests/r5-revocation-candidate/quarantine.full.test.sql -f tests/r5-revocation-candidate/legacy-full-stop.test.sql
+      - name: Verify assembled HTTP lock unchanged
+        run: git diff --exit-code -- supabase/functions/deno.lock

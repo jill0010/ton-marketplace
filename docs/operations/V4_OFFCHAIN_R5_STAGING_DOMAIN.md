@@ -1,0 +1,3 @@
+# R5 staging proof domain — NO_GO
+
+Pinned domain: sen-gains-figures-complications.trycloudflare.com. Existing production-domain verifier default unchanged; only the separately deployed staging identity-only entry may pass this exact domain. Reject foreign, production, malformed length and expired proofs in staging. This commit does not change production configuration, SQL, flags, or transaction capabilities. Wallet manifest and icon must be public, all other static files password protected. Temporary tunnel origin changes require a reviewed configuration/code update; never use client-supplied domain or wildcard. Real device acceptance not yet run.

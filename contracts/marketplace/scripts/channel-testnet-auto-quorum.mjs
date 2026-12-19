@@ -1,6 +1,7 @@
 // Private real Testnet pilot; coordinate three isolated signer processes.
 // Native chain proof is independently verified by each. Telegram observation
 // is a shared trusted server-side snapshot, NOT an independent Telegram proof.
+import {withWorkerCleanup} from "./worker-cleanup.mjs";
 import {Address,Cell,Dictionary,contractAddress,loadStateInit} from "@ton/core";
 import {createHash} from "node:crypto";
 import {readFileSync,lstatSync} from "node:fs";
@@ -87,7 +88,7 @@ export async function coordinateAuto(p,codePath,keyPath,binary,config){
  bindPayment(p,initial,o.intent.evidence);
  const bundle={...historical,policy:p,codeBoc,dataBoc,original:o.intent.evidence};
  const workers=[];
- try{
+ return await withWorkerCleanup(workers,async()=>{
   for(let i=0;i<3;i++)workers.push(worker(p,i,binary,config,bundle));
   const ready=await timeout(Promise.all(workers.map(w=>w.ready)),1200000);
   const reader=createFixtureRawReader();
@@ -101,7 +102,7 @@ export async function coordinateAuto(p,codePath,keyPath,binary,config){
   validatePolicy(p);reviewDelivery(p,readDelivery(p.orderId));
   const result=assembleChannelDecision(candidate,fields,prepared,packets);
   return {...result,fields,delivery:reviewDelivery(p,row,issuedAt),issuedAt,networkGlobalId:-3,orderId:p.orderId,vault:p.vault,syntheticFixtureOnly:false,mayBroadcast:false};
- }finally{for(const w of workers)if(w.child.exitCode===null&&w.child.signalCode===null&&w.child.pid){try{process.kill(-w.child.pid,"SIGTERM")}catch(e){if(e.code!=="ESRCH")throw e}}}
+ },pid=>process.kill(-pid,"SIGTERM"));
 }
 async function main(){
  const [mode,index,binary,config]=process.argv.slice(2);check(mode==="signer"&&/^[012]$/.test(index)&&isAbsolute(binary)&&isAbsolute(config),"Invalid signer mode");

@@ -1,4 +1,5 @@
 import {legacyWalletAdmission} from "../_shared/admin-wallet-business.ts";
+import {scopedAuctionAlert} from "./alert-scope.ts";
 import {newListingPricePolicy} from "../_shared/marketplace-v4-sale-terms.ts";
 import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -86,15 +87,8 @@ Deno.serve(async(req:Request)=>{
    const {data,error}=await client.auth.getClaims(token.replace(/^Bearer /i,""));
    const session=data?.claims.session_id;
    if(error||data?.claims.sub!==actor.id||typeof session!=="string"||!uuid.test(session))return out({success:false,error:"Session required"},401);
-   if(body.action==="alert-preference"){
-    if(typeof body.enabled!=="boolean")return out({success:false,error:"Invalid preference"},400);
-    const enabled=await db("rpc/v4_auction_alert_preference",{method:"POST",body:JSON.stringify({p_wallet:w.wallet_address,p_actor:actor.id,p_session:session,p_enabled:body.enabled})});
-    return out({success:true,wallet:w.wallet_address,enabled,delivery_enabled:false,transactions_enabled:false});
-   }
-   const identities=await list("v4_telegram_identities",{select:"expires_at,telegram_id",session_id:"eq."+session,actor:"eq."+actor.id,expires_at:"gt."+new Date().toISOString()});
-   const prefs=await list("v4_auction_alert_preferences",{select:"session_id,actor,telegram_id",wallet:"eq."+w.wallet_address});
-   const p=prefs[0],i=identities[0];
-   return out({success:true,wallet:w.wallet_address,telegram_verified:!!i,enabled:!!i&&p?.actor===actor.id&&p?.session_id===session&&p?.telegram_id===i.telegram_id,can_disable:!!p,delivery_enabled:false,transactions_enabled:false});
+   const response=await scopedAuctionAlert(body,actor.id,session,w.wallet_address,(name,params)=>db("rpc/"+name,{method:"POST",body:JSON.stringify(params)}));
+   return out(response.body,response.status);
   }
   if(body.action==="my-subscriptions"){
    const items=await list("v4_auction_subscriptions",{select:"auction_ref,created_at,v4_nft_auctions!inner(id,title,asset_type,state,highest_nano,opening_nano,ends_at,observed_at)",wallet:"eq."+w.wallet_address,"v4_nft_auctions.network_global_id":"eq.-239","v4_nft_auctions.public_visible":"eq.true","v4_nft_auctions.operations_hold":"eq.false",order:"created_at.desc",limit:"100"});

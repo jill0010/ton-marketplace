@@ -24,5 +24,16 @@ test("R5 device session remains proof-only and invalidates stale connection",()=
  const session=read("src/lib/offchain-device-session.ts"),wallet=read("src/lib/offchain-isolated-wallet.ts"),panel=read("src/components/OffchainPurchaseIntent.tsx");
  assert.doesNotMatch(session,/\.(sendTransaction|signData|signMessage|restoreConnection)\s*\(/);
  assert.match(session,/r5ManifestUrl/);assert.match(session,/session_id/);assert.match(wallet,/storage.clear\(\)/);
- assert.match(panel,/r5SessionBinding/);assert.match(panel,/SIGNED_OUT/);assert.match(panel,/walletGeneration/);
+ // R6 common scope replaces the old identity-ID-only continuity check.
+ const lib=read("src/lib/telegram-login.ts"),scope=read("src/lib/anonymous-operation-scope.ts");
+ assert.match(panel,/const a=r6SessionBinding\(before,identity\),b=r6SessionBinding\(after,identity\)/);
+ assert.match(panel,/sameR6SessionBinding\(before,identity,after,current\)/);
+ assert.match(panel,/callObservedTelegram\(\{action:"issue-offchain-test-wallet-proof"\},session.identity,/);
+ assert.match(panel,/callObservedTelegram\(body,session.identity,/);
+ assert.doesNotMatch(panel,/\b(?:r5SessionBinding|callBound)\s*\(/);
+ assert.match(lib,/return telegramPageKey\(session,identity,Date.now\(\)\)/);
+ assert.match(lib,/expected_telegram_id:identity.telegram_id,expected_verified_at:identity.verified_at/);
+ assert.match(lib,/observedTelegramAuthority.run\(identity,readAnonymousScopeSession,live,Date.now,/);
+ assert.match(scope,/JSON.stringify\(\[native.key,native.aal,i.telegram_id,i.verified_at\]\)/);
+ assert.match(panel,/SIGNED_OUT/);assert.match(panel,/walletGeneration/);
 });

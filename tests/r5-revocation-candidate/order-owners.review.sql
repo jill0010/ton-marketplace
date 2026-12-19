@@ -1,0 +1,25 @@
+-- REVIEW ONLY. Install after actual candidate order and NFT primitive tables.
+begin;
+create role r5_telegram_order_owner nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
+create role r5_nft_order_owner nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
+grant usage on schema public,v4_channel_admin_private,r5_asset_order_review to r5_telegram_order_owner,r5_nft_order_owner;
+grant execute on function v4_channel_admin_private.r5_auth_session_live(uuid,uuid) to r5_telegram_order_owner,r5_nft_order_owner;
+grant select,update(open) on r5_asset_order_review.orders to r5_telegram_order_owner,r5_nft_order_owner;
+create policy r5_order_parent_read on r5_asset_order_review.orders for select to r5_telegram_order_owner,r5_nft_order_owner using(true);
+create policy r5_order_parent_lock_only on r5_asset_order_review.orders for update to r5_telegram_order_owner,r5_nft_order_owner using(true) with check(false);
+grant select(actor,session_id,telegram_id,verified_at,expires_at),update(verified_at) on public.v4_telegram_identities to r5_telegram_order_owner;
+create policy r5_order_identity_read on public.v4_telegram_identities for select to r5_telegram_order_owner using(true);
+create policy r5_order_identity_lock_only on public.v4_telegram_identities for update to r5_telegram_order_owner using(true) with check(false);
+grant select,update(closed_at) on v4_channel_admin_private.r5_session_guard to r5_telegram_order_owner;
+create policy r5_order_guard_read on v4_channel_admin_private.r5_session_guard for select to r5_telegram_order_owner using(true);
+create policy r5_order_guard_lock_only on v4_channel_admin_private.r5_session_guard for update to r5_telegram_order_owner using(true) with check(false);
+grant select,update(consumed_at) on r5_asset_order_review.telegram_evidence to r5_telegram_order_owner;
+grant insert on r5_asset_order_review.telegram_receipts to r5_telegram_order_owner;
+create policy r5_telegram_evidence_read on r5_asset_order_review.telegram_evidence for select to r5_telegram_order_owner using(true);
+create policy r5_telegram_evidence_consume on r5_asset_order_review.telegram_evidence for update to r5_telegram_order_owner using(consumed_at is null) with check(consumed_at is not null);
+create policy r5_telegram_receipt_insert on r5_asset_order_review.telegram_receipts for insert to r5_telegram_order_owner with check(true);
+grant usage on schema r5_listing_review to r5_nft_order_owner;
+grant execute on function r5_listing_review.admit(uuid,uuid,uuid,uuid,uuid,integer,text,text,text,text,numeric,text) to r5_nft_order_owner;
+alter function r5_asset_order_review.admit_telegram(uuid,uuid,uuid,text,bigint,bigint,text,text,text,text,text) owner to r5_telegram_order_owner;
+alter function r5_asset_order_review.admit_nft_order(uuid,uuid,uuid,uuid,uuid,integer,text,text,text,text,numeric,text) owner to r5_nft_order_owner;
+commit;

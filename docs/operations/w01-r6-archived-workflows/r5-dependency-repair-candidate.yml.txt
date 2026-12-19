@@ -1,0 +1,43 @@
+name: R5 dependency repair candidate
+on:
+  push:
+    branches: [r5-w5-identity-only]
+    paths:
+      - ".github/workflows/r5-dependency-repair-candidate.yml"
+permissions:
+  contents: read
+jobs:
+  generate-lock-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.4
+          registry-url: https://registry.npmjs.org
+      - name: Generate exact patched dependency candidate without lifecycle scripts
+        run: |
+          set -euo pipefail
+          npm pkg set 'devDependencies.vite=8.3.7' 'overrides.sharp.semver=7.8.6'
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org
+          git diff --check -- package.json package-lock.json
+          git diff --stat -- package.json package-lock.json
+          echo 'BEGIN_REVIEW_LOCK_PATCH'
+          git diff --no-ext-diff --no-color -- package.json package-lock.json
+          echo 'END_REVIEW_LOCK_PATCH'
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const p=JSON.parse(readFileSync('package-lock.json','utf8')).packages;
+          assert.equal(p['node_modules/vite'].version,'8.3.7');
+          const semvers=Object.entries(p).filter(([k])=>k.endsWith('/semver'));
+          assert.ok(semvers.length);
+          for(const [k,v] of semvers) assert.equal(v.version,'7.8.6',k);
+          const [a,b,c]=p['node_modules/rolldown'].version.split('.').map(Number);
+          assert.ok(a===1&&(b>2||b===2&&c>=17),'Vite also requires patched Rolldown');
+          JS
+      - name: Audit generated candidate at moderate severity or higher
+        run: npm audit --package-lock-only --audit-level=moderate --registry=https://registry.npmjs.org

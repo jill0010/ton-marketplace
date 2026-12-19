@@ -1,0 +1,57 @@
+{
+  "source": ".github/workflows/contracts.yml",
+  "base": "36969da47fadfed3e1612084088ad1dd02c6adcf",
+  "core": [
+    "supabase/operations/v4-telegram-login.sql",
+    "supabase/operations/v4-offchain-channels.sql",
+    "supabase/operations/v4-offchain-orders.sql",
+    "supabase/operations/v4-offchain-delivery.sql",
+    "supabase/operations/v4-offchain-orders.test.sql",
+    "supabase/operations/v4-offchain-delivery.test.sql",
+    "supabase/operations/v4-offchain-testnet-pilot.sql",
+    "supabase/operations/v4-offchain-testnet-pilot.test.sql",
+    "supabase/operations/v4-offchain-testnet-payments.sql",
+    "supabase/operations/v4-offchain-testnet-payments.test.sql",
+    "supabase/operations/v4-offchain-testnet-settlements.sql",
+    "supabase/operations/v4-offchain-testnet-settlements.test.sql",
+    "supabase/operations/v4-offchain-auto-observer.sql",
+    "supabase/operations/v4-offchain-testnet-cancel.sql",
+    "supabase/operations/v4-offchain-testnet-cancel.test.sql",
+    "supabase/operations/v4-offchain-testnet-refunds.sql",
+    "supabase/operations/v4-offchain-testnet-refunds.test.sql",
+    "supabase/operations/v4-offchain-testnet-cancel-role.sql",
+    "supabase/operations/v4-offchain-testnet-cancel-role.test.sql"
+  ],
+  "extras": [
+    "supabase/operations/v4-telegram-login-profile.sql",
+    "supabase/operations/v4-offchain-wallet-accounts.fixture.sql",
+    "supabase/operations/v4-offchain-wallet-accounts.sql",
+    "supabase/operations/v4-offchain-wallet-accounts.test.sql",
+    "supabase/operations/v4-offchain-native-import.sql",
+    "supabase/operations/v4-offchain-native-import.test.sql",
+    "supabase/operations/v4-offchain-native-import-policy.sql",
+    "supabase/operations/v4-offchain-native-import-policy.test.sql",
+    "supabase/operations/v4-offchain-group-trade.sql"
+  ],
+  "atomicInstaller": "scripts/prepare-v4-offchain-admin-install.mjs",
+  "modules": [
+    "supabase/operations/v4-offchain-admin.sql",
+    "supabase/operations/v4-offchain-admin-controls.sql",
+    "supabase/operations/v4-offchain-admin-appeals.sql",
+    "supabase/operations/v4-offchain-admin-reputation.sql",
+    "supabase/operations/v4-offchain-admin-trade.sql",
+    "supabase/operations/v4-offchain-admin-execution.sql",
+    "supabase/operations/v4-offchain-admin-arbitration.sql",
+    "supabase/operations/v4-offchain-admin-agreements.sql",
+    "supabase/operations/v4-offchain-admin-timeout.sql",
+    "supabase/operations/v4-offchain-admin-v2-payment.sql",
+    "supabase/operations/v4-offchain-admin-v2-resolution.sql",
+    "supabase/operations/v4-offchain-admin-v2-observer.sql",
+    "supabase/operations/v4-offchain-admin-unified-root.sql"
+  ],
+  "post": [
+    "supabase/operations/v4-offchain-group-trade.test.sql",
+    "supabase/operations/v4-offchain-admin-v2-observer.test.sql"
+  ],
+  "root": "supabase/operations/v4-admin-center-legacy-root-access.sql"
+}

@@ -36,10 +36,15 @@ export function r5SessionBinding(session:unknown,identity:unknown):string|null{
   return JSON.stringify([u.id,claims.session_id,i.telegram_id]);
  }catch{return null}
 }
+// Local continuity only; never a substitute for server authorization.
+export function sameR5SessionBinding(before:unknown,identity:unknown,after:unknown,currentIdentity:unknown):boolean{
+ const expected=r5SessionBinding(before,identity);
+ return expected!==null&&expected===r5SessionBinding(after,currentIdentity);
+}
 export function createR5WalletSession(d:{payload:string;deadline:number;now:()=>number;current:()=>unknown;verify:(body:Record<string,unknown>)=>Promise<boolean>;onState:(s:R5WalletState)=>void;terminate:()=>void}){
  need(pattern.test(d.payload)&&Number.isSafeInteger(d.deadline)&&d.deadline>d.now()&&d.deadline<=d.now()+120,"Invalid proof window");
  let state:R5WalletState="connecting",closed=false,acceptedKey:string|null=null,verifiedUntil=0;
- const emit=(s:R5WalletState)=>{state=s;d.onState(s)};
+ const emit=(s:R5WalletState)=>{state=s;try{d.onState(s)}catch{/* A display callback cannot interfere with security state or cleanup. */}};
  const end=(s:R5WalletState)=>{if(closed)return;closed=true;emit(s);d.terminate()};
  function tick(){
   if(closed)return;

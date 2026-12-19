@@ -29,6 +29,8 @@ export class WalletProofFlow{
  constructor(ports:Ports){this.ports=ports}
  get phase():ProofPhase{return this.current?.phase??"idle"}
  private isCurrent(a:Attempt){return this.current===a}
+ private ctxLive(ctx:WalletContext){return Number.isSafeInteger(ctx.expiresAt)&&Number.isSafeInteger(ctx.expiresAt*1000)&&this.ports.now()<ctx.expiresAt*1000}
+ private responseLive(a:Attempt,p:WalletStatus){return this.ctxLive(a.ctx)&&Number.isSafeInteger(p.expiresAt)&&p.expiresAt<=a.ctx.expiresAt&&p.expiresAt*1000>this.ports.now()}
  private setPhase(a:Attempt,phase:Attempt["phase"],deadline:number){
   a.phase=phase;a.deadline=deadline;this.ports.phase(phase)
  }
@@ -38,17 +40,17 @@ export class WalletProofFlow{
   try{this.ports.reset(success)}finally{this.ports.phase("idle");if(failed)this.ports.failure()}
  }
  async start(ctx:WalletContext){
-  if(this.current)return
-  const a:Attempt={ctx,phase:"preparing",deadline:this.ports.now()+PREPARE_MS}
+  if(this.current||!this.ctxLive(ctx))return
+  const a:Attempt={ctx,phase:"preparing",deadline:Math.min(this.ports.now()+PREPARE_MS,ctx.expiresAt*1000)}
   this.current=a;this.ports.phase("preparing")
   try{
    if(this.ports.wallet())await this.ports.disconnect()
    if(!this.isCurrent(a))return
-   if(this.ports.wallet())throw Error("Still connected")
+   if(!this.ctxLive(ctx)||this.ports.wallet())throw Error("Expired or still connected")
    const issuedBefore=this.ports.now()
    const p=await this.ports.issue(ctx)
    if(!this.isCurrent(a))return
-   if(typeof p.payload!=="string"||!challengePattern.test(p.payload)||p.verified||p.adsAuthorized)throw Error("Invalid identity challenge")
+   if(!this.responseLive(a,p)||typeof p.payload!=="string"||!challengePattern.test(p.payload)||p.verified||p.adsAuthorized)throw Error("Invalid identity challenge")
    this.ports.result(p)
    a.payload=p.payload
    this.setPhase(a,"waiting",Math.min(issuedBefore+CHALLENGE_MS,ctx.expiresAt*1000))
@@ -63,8 +65,9 @@ export class WalletProofFlow{
  observe(wallet:Wallet|null){
   const a=this.current
   if(!a)return
+  if(!this.ctxLive(a.ctx)){this.finish(a,true);return}
   if(a.phase==="verifying"){
-   if(!wallet)a.disconnected=true
+   if(!wallet||wallet.account.chain!=="-239")a.disconnected=true
    return
   }
   if(a.phase!=="waiting"||!wallet)return
@@ -72,8 +75,9 @@ export class WalletProofFlow{
   const expected=a.payload,item=wallet.connectItems?.tonProof
   if(!item||!("proof" in item)){this.finish(a,true);return}
   if(item.proof.payload!==expected)return
-  this.setPhase(a,"verifying",this.ports.now()+VERIFY_MS)
   const account=wallet.account
+  if(account.chain!=="-239"||!account.walletStateInit){this.finish(a,true);return}
+  this.setPhase(a,"verifying",Math.min(this.ports.now()+VERIFY_MS,a.ctx.expiresAt*1000))
   const input:ProofInput={network:account.chain,address:account.address.toLowerCase(),state_init:account.walletStateInit,public_key:account.publicKey?.toLowerCase()??null,proof:item.proof}
   void this.complete(a,input)
  }
@@ -83,17 +87,20 @@ export class WalletProofFlow{
    try{p=await this.ports.verify(a.ctx,input)}
    catch{
     if(!this.isCurrent(a))return
+    if(!this.ctxLive(a.ctx)){this.finish(a,true);return}
     // A response may have been lost after atomic proof consumption. Query
     // the exact signed Telegram launch; never resend the proof.
     p=await this.ports.status(a.ctx)
    }
    if(!this.isCurrent(a))return
-   if(a.disconnected||this.ports.wallet()?.account.address.toLowerCase()!==input.address){
+   if(!this.responseLive(a,p)){this.finish(a,true);return}
+   const raw=this.ports.wallet()
+   if(a.disconnected||raw?.account.chain!=="-239"||raw.account.address.toLowerCase()!==input.address){
     await this.ports.unlink(a.ctx)
     if(this.isCurrent(a))this.finish(a,true)
     return
    }
-   if(!p.verified||p.wallet!==input.address||p.adsAuthorized){this.finish(a,true);return}
+   if(!p.verified||p.wallet!==input.address||p.adsAuthorized||!Number.isSafeInteger(p.proofExpiresAt)||p.proofExpiresAt!*1000<=this.ports.now()||p.proofExpiresAt!>p.expiresAt){this.finish(a,true);return}
    this.ports.result(p);this.finish(a,false,true)
   }catch{this.finish(a,true)}
  }

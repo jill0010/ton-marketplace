@@ -1,0 +1,28 @@
+# W01-C — R6 安全基线接入候选（角色 A）
+
+- 候选父提交: `7da804d7252311de7e266c8104ed8164f22d91f0`（PR #34 合并后 push CI [50508129658](https://github.com/jill0010/ton-marketplace/actions/runs/50508129658) success）。
+- D 冻结: `b3f3b79e95c71eb9536882e77be652be6225c90f`；原 [focused](https://github.com/jill0010/ton-marketplace/actions/runs/50466944804)/[full](https://github.com/jill0010/ton-marketplace/actions/runs/50466944767) 仅适用于历史冻结版本。
+- E 最新: `0907a22c6ded1e7518b0bc235b141709c84b117e`；部分验收、非放行，不合并 E 实现。详细逐路径 [W01_R6_DISPOSITION.json](W01_R6_DISPOSITION.json)。
+- 本次 PR 仍待新候选 CI、回归及审核，**未完成 W01/W02 结项，不授权任何生产迁移、服务发布、真实签名/交易或新资金路径。**
+
+## 整合和冲突裁定
+
+D 378 路径（284 新增、94 修改、0 删除）。367 路径直接引入冻结 blob；9 个 D 路径按候选行为/统一 CI 适配，两个旧仅生成锁的工作流精确归档为非执行文件（保留旧源分支）。E 的 46 路径只引入 12 份 D 结项和 E 部分候选记录，34 个 E 实现/测试路径暂不接入运行，W03 续做原子读取、跨连接争用与 E 实际回归。不是整条合并 latest R6。
+
+| 双边不同路径 | 裁定 |
+|---|---|
+| scripts/offchain-p37-release-block.test.mjs | 按保留的 WalletProofFlow 补 R6 生命周期、网络和身份范围负测；保留全部付款禁止及八阻断。 |
+| src/components/AdminShell.tsx | 三方合并：最新路由/导航布局与 R6 native session 同主体判定及失效订阅。 |
+| src/mini-app/account-view.tsx | 三方合并：保留 V4 钱包回调与视图，增加快照时效、旧 context 回包隔离。 |
+| src/mini-app/wallet-view.tsx | 人工结合 V4 raw SDK 回包、前后台恢复、取消/超时、transport 回调与 R6 独立内存 transport、签名 launch 生命周期、过期/切换/解绑约束。WalletProofFlow 新校验主网、状态初始化、有效期与回包地址，不回退至旧 callback 流程。 |
+| src/pages/AdminCenterPage.tsx | 三方合并：保留现行控制面，将授权工作台绑定到 R6 scoped RPC/会话协调。 |
+
+保留 V4 最新官方上传和同详情/TON-only Premium 与现有 checkout；R6 A–D 身份、授权、SQL exact parent/role/RPC、争用、native import 和 alert lease 测试及依赖锁是一起进入候选的一组，非仅复制文档。D 修改 `supabase/operations`（不是 apply 或历史 migration），45 个 migration blob 均未变；无生产配置、wallet 文件、公开资产配置变化。R6 历史未授权合约上架和新客户成交仍硬关闭；记录 `NO_GO`、八项 not_verified、12 项 physical not_run 原样保留。旧 #4/#6/#15 与已验收 V3 不做整条合并。
+
+## CI 与隔离
+
+W02 单入口仍为唯一候选 push/PR 工作流。两份 R6 冻结 full / identity 工作流改为 workflow_call，依赖 boundary，原有九项 gate 依赖不删除，新增两项 R6 gate 依赖；候选聚合 job 名称仍为 **V4 candidate required checks**。只读 token、checkout 凭证不落地、固定 PostgreSQL 镜像和 loopback、R6 原来的清空 env / unshare 网络隔离保留，runner 仅许可精确源 push 或候选 push/PR，禁止历史锁生成工作流自动执行。没有新环境或远程 DB/签名部署。仓库层 require status 尚未配置（GitHub App 无管理写权限），因此人工禁止未通过聚合检查的 PR 合并，不能宣称已强制执行。
+
+本地真实执行: Node 钱包状态机 13/13，P3.7 4/4，W02 守卫 186 个工作流 + 9/9 负测/正测、shell syntax 通过。未在本地运行全 npm build、Deno、PostgreSQL、浏览器实机、Acton；使用新 PR CI 验证，若冻结 D 组装与最新版 V4 语义不兼容，继续修复而非降低断言。全量结果以 PR 精确 SHA 为准。生产资金配置和 main 不修改，独立审计仍未完成；W03 等待实际整合验收。
+
+回退：仅候选任务 PR，未获用户审核不合并；待审核完成后如有回归通过单独 revert PR 回退，不动已完成订单、生产合约/资金、历史迁移或历史 refs。

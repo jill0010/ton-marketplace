@@ -1,12 +1,13 @@
-import {cachedV4Rate,rateDb} from "../_shared/v4-cached-rate.ts";
+import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import {createClient} from "npm:@supabase/supabase-js@2.118.0";
-import {v4AdminChange,unregisteredReturnEligible,parseV4AdminRate,v4AdminRateWindow} from "../_shared/v4-admin-chain-policy.ts";
+import {unregisteredReturnEligible} from "../_shared/v4-admin-chain-policy.ts";
+import {readOnlyAdminHttp} from "./admin-read-only.ts";
 import {v4ControlAllows} from "../_shared/v4-admin-control.ts";
-import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt, newListingPricePolicy } from "../_shared/marketplace-v4-sale-terms.ts";
+import { parseUnifiedSaleTerms, quoteAnchorNano, assertUnifiedOriginalReceipt } from "../_shared/marketplace-v4-sale-terms.ts";
 import { Address, beginCell, Cell, Dictionary, toNano } from "npm:@ton/core";
 import { Buffer } from "node:buffer";
 import { handleCors, jsonResponse } from "./http.ts";
-import { matchV4ListingReceipt } from "../_shared/marketplace-v4-listing-receipt.ts";
+import { matchV4ListingReceipt,parseV4ItemIndex } from "../_shared/marketplace-v4-listing-receipt.ts";
 import { getV4MainnetBinding, v4MainnetReleaseReady, type V4MainnetBinding } from "../_shared/marketplace-v4-release.ts";
 
 const TONCENTER_RUN_GET_URL = "https://toncenter.com/api/v2/runGetMethod";
@@ -434,8 +435,9 @@ async function selectedNftReady(body:Record<string,unknown>,network:"mainnet"|"t
   if(typeof body.item_address!=="string"||typeof body.wallet_address!=="string"||typeof body.collection_address!=="string")return false;
   const nft=Address.parse(body.item_address),wallet=Address.parse(body.wallet_address),collection=Address.parse(body.collection_address);
   if(nft.workChain!==0||wallet.workChain!==0||collection.workChain!==0)return false;
-  if(body.item_index!==undefined&&(typeof body.item_index!=="string"||!/^\d{1,78}$/.test(body.item_index)||BigInt(body.item_index)>=(1n<<256n)))return false;
-  const matches=(index:bigint,owner:Address,col:Address)=>index>=0n&&index<(1n<<256n)&&owner.equals(wallet)&&col.equals(collection)&&(body.item_index===undefined||index===BigInt(body.item_index as string));
+  const requestedIndex=body.item_index===undefined?undefined:parseV4ItemIndex(body.item_index);
+  if(requestedIndex===null)return false;
+  const matches=(index:bigint,owner:Address,col:Address)=>index>=0n&&index<(1n<<256n)&&owner.equals(wallet)&&col.equals(collection)&&(requestedIndex===undefined||index===requestedIndex);
   const {url,apiKey:key}=getterRpc(network);
   try {
    if(!key)throw Error("Missing RPC configuration");
@@ -530,68 +532,31 @@ async function v4OptionalAddress(contractAddress:string,method:"quarantinedSelle
  return seller.toRawString();
 }
 async function v4AdminAction(request:Request,body:Record<string,unknown>):Promise<Response>{
- const fail=(error:string,status=503)=>jsonResponse({success:false,error,mayBroadcast:false},status);
- const origin=request.headers.get("origin")??"";
- if(!["https://ton-marketplace-cvj.pages.dev","http://localhost:5173"].includes(origin))return fail("Origin not allowed",403);
- const token=(request.headers.get("authorization")??"").match(/^Bearer\s+(.+)$/i)?.[1];
- const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_ANON_KEY")??JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")??"{}").default;
- if(!token||!url||!key)return fail("Admin session unavailable",401);
- const auth=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
- const {data:identity,error}=await auth.auth.getUser(token);
- if(error||identity.user?.id!=="0744f173-3f36-438f-b265-9cb3be95ad78"||identity.user.is_anonymous)return fail("Admin identity required",403);
- const binding=getV4MainnetBinding();
- if(!binding)return fail("统一 V4 尚未绑定最终主网合约，禁止链上操作");
- const state=await v4AdminSnapshot(binding);
- if(body.action==="v4-admin-chain-state")return jsonResponse({success:true,state,mayBroadcast:false});
- if(body.action==="v4-admin-custody"||body.action==="v4-admin-custody-prepare"){
-  if(typeof body.item!=="string"||body.item.length>128)return fail("Invalid NFT address",400);
-  const nft=Address.parse(body.item);
-  if(nft.workChain!==0)return fail("Invalid NFT workchain",400);
-  const arg=[["tvm.Slice",beginCell().storeAddress(nft).endCell().toBoc().toString("base64")]];
-  const id=await runGetMethod(binding.escrow,"assetEscrowIdV2",arg,true);
-  if(id===-1n){
-   if(body.action!=="v4-admin-custody")return fail("No active escrow record",409);
-   const quarantinedSeller=await v4OptionalAddress(binding.escrow,"quarantinedSellerV4",arg);
-   return jsonResponse({success:true,record:null,quarantinedSeller,mayBroadcast:false});
+ return readOnlyAdminHttp(request,body,{
+  authorize:async token=>{
+   const url=Deno.env.get("SUPABASE_URL"),key=Deno.env.get("SUPABASE_ANON_KEY")??JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS")??"{}").default;
+   if(!url||!key)return false;
+   const auth=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+   const {data:identity,error}=await auth.auth.getUser(token);
+   return !error&&identity.user?.id==="0744f173-3f36-438f-b265-9cb3be95ad78"&&identity.user.is_anonymous===false;
+  },
+  binding:getV4MainnetBinding,snapshot:v4AdminSnapshot,
+  canonicalItem:item=>{const nft=Address.parse(item);if(nft.workChain!==0)throw Error("Invalid NFT workchain");return nft.toRawString()},
+  custody:async(binding,item)=>{
+   const nft=Address.parse(item),arg=[["tvm.Slice",beginCell().storeAddress(nft).endCell().toBoc().toString("base64")]];
+   const id=await runGetMethod(binding.escrow,"assetEscrowIdV2",arg,true);
+   if(id===-1n){
+    const quarantinedSeller=await v4OptionalAddress(binding.escrow,"quarantinedSellerV4",arg);
+    return {record:null,quarantinedSeller,observedEscrowId:null};
+   }
+   const rec=parseEscrowRecord(await runGetMethodCell(binding.escrow,"escrowRecordV2",[["num","0x"+id.toString(16)]]));
+   if(rec.escrowId!==id||!Address.parse(rec.nftItem).equals(nft))return {record:{escrowId:rec.escrowId.toString(),status:rec.status,productId:rec.productId.toString(),seller:rec.seller,nft:rec.nftItem,custodyVerified:false,returnEligible:false},quarantinedSeller:null,observedEscrowId:id.toString()};
+   const stillHeld=await selectedNftReady({item_address:rec.nftItem,wallet_address:binding.escrow,collection_address:rec.collection,item_index:rec.itemIndex.toString()});
+   const marketId=await runGetMethod(binding.marketplace,"assetProductIdV2",arg,true);
+   const eligible=unregisteredReturnEligible(rec,stillHeld,marketId);
+   return {record:{escrowId:id.toString(),status:rec.status,productId:rec.productId.toString(),seller:rec.seller,nft:rec.nftItem,custodyVerified:stillHeld,returnEligible:eligible},quarantinedSeller:null,observedEscrowId:id.toString()};
   }
-  const rec=parseEscrowRecord(await runGetMethodCell(binding.escrow,"escrowRecordV2",[["num","0x"+id.toString(16)]]));
-  if(rec.escrowId!==id||!Address.parse(rec.nftItem).equals(nft))return fail("NFT record mismatch",409);
-  const stillHeld=await selectedNftReady({item_address:rec.nftItem,wallet_address:binding.escrow,collection_address:rec.collection,item_index:rec.itemIndex.toString()});
-  const marketId=await runGetMethod(binding.marketplace,"assetProductIdV2",arg,true);
-  const eligible=unregisteredReturnEligible(rec,stillHeld,marketId);
-  if(body.action==="v4-admin-custody")return jsonResponse({success:true,record:{escrowId:id.toString(),status:rec.status,productId:rec.productId.toString(),seller:rec.seller,nft:rec.nftItem,custodyVerified:stillHeld,returnEligible:eligible},quarantinedSeller:null,mayBroadcast:false});
-  const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
-  if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")return fail("管理员双因素验证未完成",403);
-  if(!eligible||body.escrowId!==id.toString()||typeof body.seller!=="string"||!Address.parse(body.seller).equals(Address.parse(rec.seller)))return fail("托管状态已变化或不允许退回",409);
-  if(typeof body.wallet!=="string"||!Address.parse(body.wallet).equals(Address.parse(binding.owner))||body.confirmation!=="CONFIRM"||
-   typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500||typeof body.requestId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId))return fail("Owner wallet or confirmation invalid",400);
-  const secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
-  if(!secret)return fail("Audit unavailable");
-  const validUntil=Math.floor(Date.now()/1000)+120;
-  const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
-  const {error:auditError}=await db.from("v4_admin_custody_preparations").insert({request_id:body.requestId,actor:identity.user.id,escrow_address:Address.parse(binding.escrow).toRawString(),escrow_id:id.toString(),nft_address:rec.nftItem,seller_address:rec.seller,reason:body.reason.trim(),expires_at:new Date(validUntil*1000).toISOString()});
-  if(auditError)return fail("操作准备记录写入失败",409);
-  const payload=beginCell().storeUint(0x71b00403,32).storeUint(id,64).endCell().toBoc().toString("base64");
-  return jsonResponse({success:true,owner:state.owner,network:"-239",destination:state.escrow,amount:"150000000",payload,validUntil,escrowId:id.toString(),seller:rec.seller,mayBroadcast:false});
- }
- if(body.action==="v4-admin-rate-prepare")return fail("定时链上汇率已停用，请使用链下报价服务",410);
- if(body.action!=="v4-admin-chain-prepare")return fail("Unsupported admin operation",400);
- const {data:claims,error:claimsError}=await auth.auth.getClaims(token);
- if(claimsError||claims?.claims.sub!==identity.user.id||claims?.claims.aal!=="aal2")return fail("管理员双因素验证未完成",403);
- if(typeof body.wallet!=="string"||!Address.parse(body.wallet).equals(Address.parse(binding.owner))||body.confirmation!=="CONFIRM"||
-  typeof body.reason!=="string"||body.reason.trim().length<5||body.reason.length>500||typeof body.requestId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.requestId))return fail("Owner wallet or confirmation invalid",400);
- const change=v4AdminChange(body.operation,body.expected,body.next);
- const current=body.operation==="purchase"?state.purchase:body.operation==="intake"?state.intake:state.fee;
- if(change.expected!==current)return fail("链上状态已变化，请刷新后再操作",409);
- const destination=change.target==="escrow"?state.escrow:state.marketplace;
- const payload=beginCell().storeUint(change.opcode,32).storeUint(change.expected,change.bits).storeUint(change.next,change.bits).endCell().toBoc().toString("base64");
- const validUntil=Math.floor(Date.now()/1000)+120;
- const secret=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")??JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS")??"{}").default;
- if(!secret)return fail("Audit unavailable");
- const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false}});
- const {error:auditError}=await db.from("v4_admin_chain_preparations").insert({request_id:body.requestId,actor:identity.user.id,operation:body.operation,expected_value:change.expected,new_value:change.next,contract_address:Address.parse(destination).toRawString(),reason:body.reason.trim(),expires_at:new Date(validUntil*1000).toISOString()});
- if(auditError)return fail("操作准备记录写入失败，禁止发起钱包请求",409);
- return jsonResponse({success:true,owner:state.owner,network:"-239",destination,amount:"50000000",payload,validUntil,mayBroadcast:false});
+ });
 }
 
 Deno.serve(async (request: Request) => {
@@ -664,30 +629,9 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({success:true,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,marketplace_address:binding.marketplace,rate_micros:rate.micros,expires_at:rate.expiresAt,observed_at:rate.observedAt});
     }
     if(body.action==="v4-listing-prepare"){
-      const binding=getV4MainnetBinding();
-      if(body.network_global_id!==-239||!binding||!v4MainnetReleaseReady(k=>Deno.env.get(k)))
-        return jsonResponse({success:false,listing_enabled:false,error:"V4 Mainnet release not enabled"},503);
-      if(await runGetMethod(binding.escrow,"intakePausedV4")!==0n)return jsonResponse({success:false,listing_enabled:false,error:"V4 on-chain intake paused"},503);
-      const terms=parseUnifiedSaleTerms(body.sale_terms),now=Math.floor(Date.now()/1000);
-      if(terms.expiresAt!==0&&(terms.expiresAt<=now+330||terms.expiresAt>now+31536000))throw Error("Invalid listing expiry");
-      if(typeof body.price!=="string"||!/^\d+(\.\d{1,9})?$/.test(body.price))throw Error("Invalid listing price");
-      const price=toNano(body.price);
-      if(price<=0n||price>1000000000000000000n)throw Error("Invalid listing price");
-      const rate=await cachedV4Rate();
-      if(rate.expiresAt<=now+30||(terms.anchorMicros!=="0"&&quoteAnchorNano(terms.anchorMicros,rate.micros)!==price))throw Error("Rate changed; refresh before requesting wallet");
-      const policy=newListingPricePolicy({priceNano:price,rateMicros:rate.micros,anchorMicros:terms.anchorMicros,mode:"fixed",durationSeconds:terms.expiresAt===0?0:terms.expiresAt-now});
-      if(policy)return jsonResponse({success:false,listing_enabled:false,code:policy,error:policy==="LISTING_BELOW_MINIMUM"?"Minimum listing price is 6.15 USD equivalent":"Fixed-price listings above 8,001 USD equivalent may last at most 30 days"},400);
-      const ready=await v4MainnetPreflight(binding,body);
-      if(!ready||typeof body.item_address!=="string"||!await v4ControlAllows("listing",body.kind,Address.parse(body.item_address).toRawString().toLowerCase(),terms.anchorMicros!=="0"))
-        return jsonResponse({success:false,listing_enabled:false,error:"V4 listing paused or control unavailable"},503);
-      const nft=Address.parse(body.item_address as string).toRawString().toLowerCase();
-      const {data:available,error:availabilityError}=await rateDb().rpc("v4_fixed_listing_available",{p_nft:nft});
-      if(availabilityError)return jsonResponse({success:false,listing_enabled:false,error:"Listing identity service unavailable"},503);
-      if(available!==true)return jsonResponse({success:false,listing_enabled:false,code:"NFT_LISTING_CONFLICT",error:"NFT already listed or has a pending auction request"},409);
-      const {data:snapshot,error:snapshotError}=await rateDb().rpc("v4_record_fixed_preflight",{
-        p_nft:nft,p_seller:Address.parse(String(body.wallet_address)).toRawString().toLowerCase(),p_price:price.toString(),p_anchor:terms.anchorMicros,p_duration:terms.expiresAt===0?0:terms.expiresAt-now,p_rate:rate.micros,p_observed:rate.observedAt});
-      if(snapshotError||typeof snapshot!=="string")return jsonResponse({success:false,listing_enabled:false,error:"Listing quote changed or unavailable; retry before wallet confirmation"},503);
-      return jsonResponse({success:ready,chain_version:"v4-mainnet",network_global_id:-239,unified_protocol:1,sale_terms:terms,marketplace_address:binding.marketplace,escrow_address:binding.escrow,listing_enabled:ready,admission_snapshot_id:snapshot,mayBroadcast:false});
+      // NO_GO: no service-role preflight or wallet payload until a reviewed,
+      // native-session-bound atomic seller/asset admission exists.
+      return jsonResponse({success:false,listing_enabled:false,maySign:false,mayBroadcast:false,error:"V4 listing identity and atomic admission not released"},503);
     }
     if (body.action === "v4-testnet-listing-status"||body.action==="v4-listing-status") {
       const testnet=body.action==="v4-testnet-listing-status";
@@ -701,12 +645,12 @@ Deno.serve(async (request: Request) => {
           typeof body.wallet_address !== "string" ||
           typeof body.item_address !== "string" ||
           typeof body.collection_address !== "string" ||
-          typeof body.item_index !== "string" || !/^\d{1,78}$/.test(body.item_index) ||
+          parseV4ItemIndex(body.item_index)===null ||
           typeof body.price !== "string" || !/^\d+(\.\d{1,9})?$/.test(body.price)) {
         return jsonResponse({success:false,error:"Invalid V4 Testnet listing identity"},400);
       }
       const seller=Address.parse(body.wallet_address),nft=Address.parse(body.item_address),collection=Address.parse(body.collection_address);
-      const index=BigInt(body.item_index),price=toNano(body.price);
+      const index=parseV4ItemIndex(body.item_index)!,price=toNano(body.price);
       const kinds:Record<string,number>={username:1,phone_number:2,gift:3};
       const kind=typeof body.kind==="string"&&Object.hasOwn(kinds,body.kind)?kinds[body.kind]:0;
       if([seller,nft,collection].some(a=>a.workChain!==0)||!kind||index>=(1n<<256n)||price<=0n||price>toNano("1000000000")||
@@ -786,7 +730,7 @@ Deno.serve(async (request: Request) => {
       const config=listingConfiguration(body);
       if(typeof body.product_id!=="string"||!/^\d{1,20}$/.test(body.product_id)||
          typeof body.query_id!=="string"||!/^\d{1,20}$/.test(body.query_id)||
-         typeof body.item_address!=="string"||typeof body.item_index!=="string"||
+         typeof body.item_address!=="string"||parseV4ItemIndex(body.item_index)===null||
          typeof body.wallet_address!=="string"||typeof body.collection_address!=="string") {
         return jsonResponse({success:false,error:"Invalid recovery identity"},400);
       }
@@ -851,7 +795,7 @@ Deno.serve(async (request: Request) => {
         typeof body.wallet_address === "string" &&
         typeof body.item_address === "string" &&
         typeof body.collection_address === "string" &&
-        typeof body.item_index === "string" &&
+        parseV4ItemIndex(body.item_index)!==null &&
         typeof body.kind === "string";
 
       let matches = hasExpectedFields && record.escrowId === escrowId && record.queryId === queryId;
@@ -862,7 +806,7 @@ Deno.serve(async (request: Request) => {
           record.seller === Address.parse(body.wallet_address).toRawString() &&
           record.nftItem === Address.parse(body.item_address).toRawString() &&
           record.collection === Address.parse(body.collection_address).toRawString() &&
-          record.itemIndex === BigInt(body.item_index) &&
+          record.itemIndex === parseV4ItemIndex(body.item_index) &&
           record.kind === kindMap[body.kind];
       }
 
