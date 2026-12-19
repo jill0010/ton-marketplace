@@ -174,6 +174,46 @@ if [[ "$mode" == foundation ]]; then
   done <"$lab/foundation-files"
   sql -q -f "$foundation/w03-staging-foundation-postcheck.sql"
   echo "PASS 18 original migrations, S09/identity RLS and ACL, service RPCs, relisting uniqueness"
+  # Rehearse the independent six-source historical manual-order chain only
+  # in this already-guarded disposable foundation. Its manifest remains HOLD
+  # for deployment. Never use a hosted snapshot/input in this runner.
+  python3 "$foundation/w03-reconciliation.test.py"
+  catalog="$foundation/w03-reconciliation-catalog.sql"
+  sql -qAt -f "$catalog" >"$lab/reconciliation-before.json"
+  python3 "$foundation/w03-reconciliation.py" manual-files >"$lab/manual-files"
+  [[ "$(wc -l <"$lab/manual-files")" -eq 6 ]]
+  manual_args=()
+  while IFS= read -r migration; do
+    echo "Rehearsing original local manual-order dependency $migration"
+    manual_args+=(-f "$root/$migration")
+  done <"$lab/manual-files"
+  sql -q -1 "${manual_args[@]}"
+  sql -qAt -f "$catalog" >"$lab/reconciliation-after.json"
+  # Intentionally introduce only disposable catalog/ACL drift, then roll back.
+  { cat <<'PROBE'
+BEGIN;
+ALTER TABLE public.manual_product_orders DROP COLUMN payment_address;
+DROP INDEX public.manual_product_orders_one_active_per_product_idx;
+ALTER TABLE public.manual_product_orders DISABLE ROW LEVEL SECURITY;
+DROP POLICY "Buyer can read own manual product orders" ON public.manual_product_orders;
+GRANT SELECT ON public.manual_product_orders TO anon;
+GRANT EXECUTE ON FUNCTION public.confirm_manual_product_payment_verified(uuid,uuid,text,timestamptz) TO anon;
+PROBE
+    cat "$catalog"; printf '%s\n' 'ROLLBACK;';
+  } | sql -qAt -f - >"$lab/reconciliation-mutated.json"
+  sql -qAt -f "$catalog" >"$lab/reconciliation-rollback.json"
+  python3 "$foundation/w03-reconciliation.py" verify-probe "$lab/reconciliation-before.json" "$lab/reconciliation-after.json" "$lab/reconciliation-mutated.json" "$lab/reconciliation-rollback.json"
+  # Print ONLY repository-derived synthetic reference metadata, never any
+  # runtime keys, actual rows, hosted snapshot or native Auth table shape.
+  python3 - "$foundation/w03-reconciliation.py" "$lab/reconciliation-after.json" <<'REFERENCE'
+import importlib.util,json,sys
+spec=importlib.util.spec_from_file_location("reconcile",sys.argv[1])
+module=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+reference=module.subset(module.read_json(sys.argv[2]))
+print("W03_SYNTHETIC_RECONCILIATION_REFERENCE "+json.dumps(reference,separators=(",",":"),sort_keys=True))
+REFERENCE
+  echo "PASS 6 held manual-order originals rehearsed locally; hosted deployment remains blocked"
 else
 # Do not synthesize or modify native auth.users/auth.sessions definitions, roles or grants.
 sql -f "$root/tests/r5-revocation-candidate/w03-native-supabase-bootstrap.sql"
