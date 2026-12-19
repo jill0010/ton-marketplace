@@ -249,6 +249,12 @@ PYFILTER
   { printf '%s\n' "SET w03.auth_dependency_lab='isolated-source-only-proof';"; cat "$lab/auth-dependency-lab.sql"; } | sql -q -f -
   [[ "$(sql -At -c "select count(*)=0 from pg_namespace where nspname in ('w03_authlab_public','w03_authlab_private','w03_authlab_auth')")" == t ]]
   echo "PASS source-only authorization, root/employee/revocation/expiry, catalog visibility and Premium trigger guards, rollback"
+  # Same pinned definitions; guarded forward replacement and rollback, no hosted SQL.
+  python3 "$foundation/w03-staging-authorization-forward.test.py"
+  python3 "$foundation/w03-staging-authorization-forward.py" >"$lab/auth-forward-lab.sql"
+  { printf '%s\n' "SET w03.auth_dependency_lab='isolated-source-only-proof';"; cat "$lab/auth-forward-lab.sql"; } | sql -q -f -
+  [[ "$(sql -At -c "select count(*)=0 from pg_namespace where nspname in ('w03_authlab_public','w03_authlab_private','w03_authlab_auth')")" == t ]]
+  echo "PASS four-function forward transaction, mixed/no-op, unknown/missing/ACL/dependency drift, injected failure and rollback"
 else
 # Do not synthesize or modify native auth.users/auth.sessions definitions, roles or grants.
 sql -f "$root/tests/r5-revocation-candidate/w03-native-supabase-bootstrap.sql"
