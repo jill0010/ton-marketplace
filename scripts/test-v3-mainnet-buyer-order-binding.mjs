@@ -2,7 +2,7 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const edge=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-order-status/index.ts",import.meta.url),"utf8");
+const edge=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-order-status/handler.ts",import.meta.url),"utf8");
 const page=readFileSync(new URL("../src/pages/ProductPage.tsx",import.meta.url),"utf8");
 
 test("S09 order view matches Mainnet buyer and selected Marketplace product",()=>{
@@ -265,7 +265,7 @@ test("S09 Mainnet indexed settlement discovery excludes progressed orders and pr
 
 test("S09 replacement checkout binds the exact relisted NFT, seller, escrow and catalog UUID",()=>{
  const ro=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-readonly/index.ts",import.meta.url),"utf8");
- const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",import.meta.url),"utf8");
+ const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/handler.ts",import.meta.url),"utf8");
  assert.ok(ro.includes("matchesAcceptanceAddress(product[1], S09_ACCEPTANCE_SELLER)"));
  assert.ok(ro.includes("matchesAcceptanceAddress(product[2], S09_ACCEPTANCE_NFT)"));
  assert.ok(ro.includes("number(product[4]) === 1n"));
@@ -386,7 +386,7 @@ test("V4 catalog listings never enter V3 or manual checkout and quote cannot aut
 test("V4 checkout uses scoped server intent and durable attempt before opening wallet",()=>{
  const page=readFileSync(new URL("../src/pages/ProductPage.tsx",import.meta.url),"utf8");
  const lib=readFileSync(new URL("../src/lib/marketplaceV3MainnetPurchaseSubmit.ts",import.meta.url),"utf8");
- const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",import.meta.url),"utf8");
+ const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/handler.ts",import.meta.url),"utf8");
  const submit=page.slice(page.indexOf("async function submitV4MainnetPurchase"),page.indexOf("function pendingMainnetPurchaseKey"));
  assert.ok(submit.includes('chain_version:"v4-mainnet"'));
  assert.ok(submit.indexOf("localStorage.setItem(key")<submit.indexOf("tonConnectUI.sendTransaction(request"));
@@ -394,4 +394,12 @@ test("V4 checkout uses scoped server intent and durable attempt before opening w
  assert.match(intent,/product_id:productId,marketplace_raw:marketplace\.toRawString\(\)\.toLowerCase\(\)/);
  assert.doesNotMatch(intent,/product_id:productId,marketplace_raw:MAINNET/);
  assert.match(page,/onClick=\{\(\)=>void submitV4MainnetPurchase\(\)\} disabled=\{true\}/);
+});
+
+test("W03-B1 production entrypoints serve the actual reviewed handler factories without alternate authority",()=>{
+ const status=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-order-status/index.ts",import.meta.url),"utf8");
+ const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",import.meta.url),"utf8");
+ assert.ok(status.includes('Deno.serve(createOrderStatusHandler({env:key=>Deno.env.get(key),client:createClient,now:Date.now}))'));
+ assert.ok(intent.includes('Deno.serve(createPurchaseIntentHandler({env:key=>Deno.env.get(key),client:createClient,now:Date.now,fetcher:fetch,control:v4ControlAllows,signAnchor:buildSignedAnchor}))'));
+ assert.match(edge,/await buyerAdmitted\(\)/);
 });
