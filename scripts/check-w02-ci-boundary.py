@@ -17,7 +17,7 @@ CALLEES = {
     "r6-full": "r5-full-project-offline.yml",
     "r6-identity": "r5-w5-identity-only.yml",
 }
-REQUIRED = {"boundary", "contracts", "auction-db", *CALLEES}
+REQUIRED = {"boundary", "contracts", "auction-db", "w03-integration", *CALLEES}
 PG_DIGEST = "sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006"
 
 
@@ -99,8 +99,15 @@ def check(root):
         callee, raw = docs[name]
         require("workflow_call" in events(callee), f"{name}: not reusable")
         check_job_safety(name, callee, raw)
-    for name in ("contracts", "auction-db"):
+    for name in ("contracts", "auction-db", "w03-integration"):
         require(jobs[name].get("needs") == "boundary" and "if" not in jobs[name], f"{name}: boundary changed")
+    integration = jobs["w03-integration"]
+    require(integration.get("runs-on") == "ubuntu-24.04" and "env" not in integration
+            and "services" not in integration and integration.get("timeout-minutes") == "25",
+            "W03 integration must use a fresh hosted runner")
+    require(any(step.get("run") == "bash tests/r5-revocation-candidate/w03-native-supabase.sh"
+                and "if" not in step for step in integration["steps"]),
+            "W03 integration command is required")
     require(set(jobs["gate"].get("needs", [])) == REQUIRED and jobs["gate"].get("if") == "${{ always() }}",
             "Aggregate check must run after all required jobs")
     frontend = docs[CALLEES["frontend"]][1]

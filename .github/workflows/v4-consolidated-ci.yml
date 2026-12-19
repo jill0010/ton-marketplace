@@ -170,9 +170,26 @@ jobs:
           acton test --backtrace full | tee "$RUNNER_TEMP/admission-full-test.log"
           grep -Fq '✓ Node assembled admission payment payload executes on compiled contract' "$RUNNER_TEMP/admission-full-test.log"
 
+  w03-integration:
+    name: W03 native Auth and PostgREST integration
+    needs: boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.9
+      - name: Install local PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Verify native Auth, RPC and HTTP read with disposable local stack
+        run: bash tests/r5-revocation-candidate/w03-native-supabase.sh
+
   gate:
     name: V4 candidate required checks
-    needs: [boundary, frontend, gram, manual-payment, payment-concurrency, identity, reserve, auction-db, contracts, r6-full, r6-identity]
+    needs: [boundary, frontend, gram, manual-payment, payment-concurrency, identity, reserve, auction-db, contracts, r6-full, r6-identity, w03-integration]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -184,7 +201,7 @@ jobs:
           python3 - <<'PY'
           import json, os
           reports = json.loads(os.environ["CHECKS"])
-          required = {"boundary", "frontend", "gram", "manual-payment", "payment-concurrency", "identity", "reserve", "auction-db", "contracts", "r6-full", "r6-identity"}
+          required = {"boundary", "frontend", "gram", "manual-payment", "payment-concurrency", "identity", "reserve", "auction-db", "contracts", "r6-full", "r6-identity", "w03-integration"}
           if set(reports) != required:
               raise SystemExit("Required check set changed")
           failed = {name: job["result"] for name, job in reports.items() if job["result"] != "success"}
