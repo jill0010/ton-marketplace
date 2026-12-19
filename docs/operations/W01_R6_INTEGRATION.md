@@ -33,3 +33,7 @@ W02 单入口仍为唯一候选 push/PR 工作流。两份 R6 冻结 full / iden
 - 旧 frontend 一次性 PG auth.sessions 缺 `not_after` 字段，补齐与已验收 D 的原生会话结构，不改变生产 SQL。
 - 最新 V4 Contracts CI 相较 D 的 workspace 顺序新增 15 项 Mini App SQL：8 install + 7 regression；原 85 个 SQL / 4 fixture 的路径和顺序逐项核实完全保留。保持原始 manifest plan 并添加单独 candidatePlan（100 SQL / 4 fixture），运行 58 install + 42 regression，其中原 64 exact RPC ACL 断言不降低。集成 channel/workspace 与候选扩展使用同一核准顺序；新 SQL 的测试在独立 disposable workspace 运行。
 - 上述补正需要第二次原生全量 CI 证实，不代表生产许可。
+
+### 第二轮 CI 补正（50509599359）
+
+已确认原 R6 两套、集成 SQL 争用、Acton 与 Bot 检查全部 success。唯一失败为旧 frontend workflow 的 Deno 2.6.4 无法解析 D 冻结 2.9.9 的 workspace lock（缺字段错误并非 DB/Ads 业务失败）。升级执行器至冻结验收相同的精确 2.9.9；所有 Deno test/check 显式 frozen 与对应 lock，末尾验证三份锁无变动。第三轮需验证完整 V4 图，若缺缓存/锁依赖不可降低 frozen 要求或覆盖 D 的原始证据。
