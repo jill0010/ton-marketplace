@@ -1,0 +1,11 @@
+# V4 consolidated development — collaboration guidance
+
+Read [docs/operations/DEVELOPMENT_STATUS.md](docs/operations/DEVELOPMENT_STATUS.md) and the corresponding GitHub Issue with its latest comments before working. The current branch is an integration candidate, not a production release. The existing S01–S10 and security gates remain authoritative alongside user-confirmed requirements.
+
+- Identify the assigned role A (integration/backend), B (customer frontend/Mini App), or C (admin/Bots). All three ChatGPT sessions currently share one GitHub account, so authorship alone does not identify a role. Ask the user if a role or task is unclear.
+- Claim one W task via the Issue; document role, base SHA, intended files and dependency status. A coordinates overlaps; check latest comments before modifying files. A comment is not an atomic lock. Report conflicts rather than overwrite another role's changes. B and C may perform read-only W08/W09 audit until W01/W02 and their interfaces are ready.
+- Work on a short-lived per-task branch and submit a PR to `feature/v4-consolidated`. Do not directly modify `main`, force-push, delete old branches, auto-merge historical PRs, or open a new permanent development line. Do not modify a shared interface or migration without coordination with A.
+- Preserve existing accepted functionality and historical evidence. Record exact SHA, scope, test commands/results, known gaps and rollback in the task Issue/PR. Do not represent an unrun test as a pass or merge/CI as a production release. A maintains the stable task index; Issues record live progress.
+- Never reveal or commit secrets, real signing credentials, or personal data; no unapproved live transactions, production deployment, wallet changes, or feature-flag activation. Do not replay historical one-time workflows to obtain a green check. Complete independently required security audits and signer controls with genuinely independent subjects, not three sessions of the same account.
+
+If a dependency is unmet or the user-approved product rule is unclear, pause the dependent coding task and report the blocker in the Issue. User-approved changes must be explicit and reflected in applicable acceptance criteria.
