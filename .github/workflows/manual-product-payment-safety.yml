@@ -1,6 +1,7 @@
 name: Manual Product Payment Safety
 
 on:
+  workflow_call:
   push:
     branches: [main]
     paths:
@@ -11,6 +12,7 @@ on:
       - "scripts/check-manual-product-payment-safety.mjs"
       - ".github/workflows/manual-product-payment-safety.yml"
   pull_request:
+    branches-ignore: [feature/v4-consolidated]
     paths:
       - "supabase/functions/create-manual-product-order/**"
       - "supabase/functions/verify-manual-product-payment/**"
@@ -28,6 +30,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x

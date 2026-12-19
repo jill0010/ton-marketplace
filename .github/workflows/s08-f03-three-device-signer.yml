@@ -39,6 +39,7 @@ on:
       - 'package-lock.json'
       - '.github/workflows/s08-f03-three-device-signer.yml'
   pull_request:
+    branches-ignore: [feature/v4-consolidated]
     paths:
       - 'contracts/marketplace/scripts/v3-testnet-signer-*.mjs'
       - 'contracts/marketplace/scripts/v3-testnet-settlement-*.mjs'
