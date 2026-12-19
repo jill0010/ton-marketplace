@@ -53,6 +53,7 @@ grep -q -- "--network-id" "$lab/start-help"
 grep -q -- "--no-backup" "$lab/stop-help"
 # Cache repository-locked imports before creating any local credentials.
 deno cache --frozen --config="$root/supabase/functions/deno.json" --lock="$root/supabase/functions/deno.lock" "$root/tests/r5-revocation-candidate/w03-native-supabase.test.ts"
+deno check --cached-only --frozen --config="$root/supabase/functions/deno.json" --lock="$root/supabase/functions/deno.lock" "$root/tests/r5-revocation-candidate/w03-native-supabase.test.ts"
 cat >"$lab/project/supabase/config.toml" <<CONFIG
 project_id = "$network"
 [api]
@@ -157,17 +158,41 @@ for migration in \
   20261204050000_add_marketplace_v3_mainnet_order_projection.sql \
   20261204120000_add_v3_mainnet_settlement_progress.sql \
   20261206210000_s09_mainnet_purchase_intents.sql \
-  20261207030530_persist_verified_ton_wallet_identity.sql \
-  20261220020000_w03_v3_atomic_unsigned_purchase_intent.sql \
-  20261220030000_w03_v3_atomic_order_status_snapshot.sql; do
+  20261207030530_persist_verified_ton_wallet_identity.sql; do
   echo "Applying original local migration $migration"
   sql -q -f "$root/supabase/migrations/$migration"
 done
+# The native restricted postgres installer cannot assume the new least-
+# privilege owner in this image. Preserve this deployment finding instead of
+# granting it new privileges or weakening either accepted migration.
+writer="$root/supabase/migrations/20261220020000_w03_v3_atomic_unsigned_purchase_intent.sql"
+reader="$root/supabase/migrations/20261220030000_w03_v3_atomic_order_status_snapshot.sql"
+if sql -q -f "$writer" >"$lab/default-installer.log" 2>&1; then
+  echo "::error::Default installer compatibility changed; independently review physical privileges"
+  exit 1
+fi
+grep -Fq 'must be able to SET ROLE "w03_v3_buyer_writer"' "$lab/default-installer.log"
+[[ "$(sql -At -c "select not exists(select 1 from pg_roles where rolname='w03_v3_buyer_writer') and to_regprocedure('public.w03_v3_catalog_snapshot(uuid)') is null")" == t ]]
+echo "PASS observed restricted native postgres installer blocked atomically; cloud deployment remains blocked"
+# Only the temporary local image's built-in infrastructure administrator
+# installs the unchanged migrations. Never grant privileges to postgres, alter
+# native Auth tables/roles, or use this identity in the application API.
+db_container="$(docker ps --filter "network=$network" --filter "name=^/supabase_db_$network$" --format '{{.ID}}')"
+[[ "$db_container" =~ ^[0-9a-f]{12,64}$ ]]
+admin_sql() {
+  docker exec -i "$db_container" psql -X -w -q -v ON_ERROR_STOP=1 -U supabase_admin -d postgres "$@"
+}
+[[ "$(admin_sql -At -c "select current_user||':'||rolsuper::text from pg_roles where rolname=current_user")" == supabase_admin:true ]]
+admin_sql -f - <"$writer"
+admin_sql -f - <"$reader"
+# The same local password must authenticate the disposable admin over the
+# already verified loopback port (used only for fixture ACL mutation).
+[[ "$(env -i PATH=/usr/bin:/bin PGHOST=127.0.0.1 PGPORT=54322 PGUSER=supabase_admin PGDATABASE=postgres PGPASSWORD="$PGPASSWORD" /usr/bin/psql -X -w -qAt -v ON_ERROR_STOP=1 -c "select current_user||':'||rolsuper::text from pg_roles where rolname=current_user")" == supabase_admin:true ]]
 sql -c "NOTIFY pgrst, 'reload schema';"
 # Process has only local credentials and loopback network permission.
 env -i HOME="$HOME" PATH="$PATH" DENO_DIR="${DENO_DIR:-$HOME/.cache/deno}" \
   W03_LOCAL_API="$W03_LOCAL_API" W03_LOCAL_ANON="$W03_LOCAL_ANON" W03_LOCAL_SERVICE="$W03_LOCAL_SERVICE" PGPASSWORD="$PGPASSWORD" \
   deno test --cached-only --frozen --config="$root/supabase/functions/deno.json" --lock="$root/supabase/functions/deno.lock" \
-    --no-prompt --allow-env=W03_LOCAL_API,W03_LOCAL_ANON,W03_LOCAL_SERVICE,PGPASSWORD \
+    --no-prompt --allow-env \
     --allow-net=127.0.0.1:54321,127.0.0.1:54331 --allow-run=/usr/bin/psql \
     "$root/tests/r5-revocation-candidate/w03-native-supabase.test.ts"

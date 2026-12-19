@@ -44,19 +44,19 @@ function quoted(s: string) { return "'" + s.replaceAll("'", "''") + "'"; }
 function pass(label: string) { console.log("PASS " + label); }
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
-function pgCommand(sql?: string, app = "w03_fixture") {
+function pgCommand(sql?: string, app = "w03_fixture", admin = false) {
   return new Deno.Command("/usr/bin/psql", {
     args: ["-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1", ...(sql === undefined ? [] : ["-c", sql])],
     clearEnv: true,
-    env: { PGHOST:"127.0.0.1", PGPORT:"54322", PGUSER:"postgres", PGDATABASE:"postgres",
+    env: { PGHOST:"127.0.0.1", PGPORT:"54322", PGUSER:admin ? "supabase_admin" : "postgres", PGDATABASE:"postgres",
       PGPASSWORD:pgPassword, PGOPTIONS:"-c statement_timeout=30000 -c lock_timeout=25000",
       PGAPPNAME:app, PATH:"/usr/bin:/bin" },
     stdin: sql === undefined ? "piped" : "null",
     stdout:"piped", stderr:"piped",
   });
 }
-async function sql(query: string) {
-  const result = await pgCommand(query).output();
+async function sql(query: string, admin = false) {
+  const result = await pgCommand(query,"w03_fixture",admin).output();
   // The fixture SQL never contains JWTs, key material or real customer data.
   if (!result.success) throw Error("Local fixture SQL failed: " + new TextDecoder().decode(result.stderr));
   return new TextDecoder().decode(result.stdout).trim();
@@ -262,9 +262,9 @@ Deno.test("W03 native Auth + PostgREST + actual V3 order status HTTP integration
     // Remove service RPC access in ONLY the fixture to prove absence of any
     // fallback from the actual HTTP handler into legacy raw table reads.
     const sig="public."+reader+"(uuid,uuid,text,timestamptz,uuid,text,timestamptz,timestamptz,text,numeric)";
-    await sql("revoke execute on function "+sig+" from service_role");
+    await sql("revoke execute on function "+sig+" from service_role",true);
     try { equal((await request(a.token)).status,502,"unavailable atomic RPC fails closed"); }
-    finally { await sql("grant execute on function "+sig+" to service_role"); }
+    finally { await sql("grant execute on function "+sig+" to service_role",true); }
     equal((await request(a.token)).body.completed,true,"service RPC restored");
     // Native sign-out revokes the session. Old access token must not be
     // enough even if GoTrue's JWT remains cryptographically valid.
