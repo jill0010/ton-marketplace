@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# Operate only on a fresh GitHub-hosted candidate runner. No cloud CLI commands.
+set -Eeuo pipefail
+umask 077
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+[[ "${GITHUB_REPOSITORY:-}" == jill0010/ton-marketplace ]]
+[[ "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ ]]
+if [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
+  [[ "${GITHUB_BASE_REF:-}" == feature/v4-consolidated && "${GITHUB_REF:-}" =~ ^refs/pull/[0-9]+/merge$ ]]
+else
+  [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_REF:-}" == refs/heads/feature/v4-consolidated ]]
+fi
+root="$(cd "$(dirname "$0")/../.." && pwd -P)"
+[[ -d "$RUNNER_TEMP" && "$RUNNER_TEMP" == /* ]]
+lab="$(mktemp -d "$RUNNER_TEMP/w03-native.XXXXXXXX")"
+network="w03b3int-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+mkdir -p "$lab/home" "$lab/project/supabase" "$lab/bin"
+cli="$lab/bin/supabase"
+local_cli() {
+  (cd "$lab/project" && env -i HOME="$lab/home" PATH="$PATH" DO_NOT_TRACK=1 CI=true "$cli" "$@")
+}
+network_created=0
+start_attempted=0
+cleanup() {
+  result=$?
+  trap - EXIT
+  if (( start_attempted )); then
+    if ! local_cli stop --no-backup >"$lab/stop.log" 2>&1; then
+      echo "::error::Local fixture stop failed"; result=1
+    fi
+  fi
+  if (( network_created )); then
+    if ! docker network rm "$network" >/dev/null; then
+      echo "::error::Local fixture network cleanup failed"; result=1
+    fi
+  fi
+  rm -rf -- "$lab"
+  exit "$result"
+}
+trap cleanup EXIT
+trap "exit 130" INT
+trap "exit 143" TERM
+# Pin the CLI executable; no installer executing remote shell code.
+curl --fail --silent --show-error --location --retry 3 --max-time 180 \
+  https://github.com/supabase/cli/releases/download/v3.7.0/supabase_3.7.0_linux_amd64.tar.gz -o "$lab/cli.tgz"
+echo "d2e87eaf79f96dce47c3fbfb116e0e83afdd8d4bc8c5ef83261d4eb074e6b3c1  $lab/cli.tgz" | sha256sum -c -
+tar -xzf "$lab/cli.tgz" -C "$lab/bin" supabase
+local_cli --version
+local_cli start --help >"$lab/start-help"
+local_cli stop --help >"$lab/stop-help"
+local_cli status --help >"$lab/status-help"
+grep -q -- "--network-id" "$lab/start-help"
+grep -q -- "--no-backup" "$lab/stop-help"
+# Cache repository-locked imports before creating any local credentials.
+deno cache --frozen --config="$root/supabase/functions/deno.json" --lock="$root/supabase/functions/deno.lock" "$root/tests/r5-revocation-candidate/w03-native-supabase.test.ts"
+cat >"$lab/project/supabase/config.toml" <<CONFIG
+project_id = "$network"
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+[db.migrations]
+enabled = false
+[db.seed]
+enabled = false
+[db.pooler]
+enabled = false
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:54331"
+enable_signup = true
+enable_anonymous_sign_ins = true
+jwt_expiry = 3600
+[realtime]
+enabled = false
+[storage]
+enabled = false
+[studio]
+enabled = false
+[analytics]
+enabled = false
+[edge_runtime]
+enabled = false
+CONFIG
+# Fresh network: all Docker port publication must be loopback.
+if docker network inspect "$network" >/dev/null 2>&1; then echo "::error::Fixture network already exists"; exit 1; fi
+docker network create --driver bridge --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
+network_created=1
+start_attempted=1
+echo "Starting local native Supabase (no linked project, no credentials from the repository)"
+if ! local_cli start --network-id "$network" --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$lab/start.log" 2>&1; then
+  echo "::error::Native fixture failed to start; checking only container status (no logs or environment dump)"
+  docker ps -a --filter "network=$network" --format "{{.Names}} {{.Status}}"
+  exit 1
+fi
+local_cli status -o json >"$lab/status.json" 2>"$lab/status.err"
+# Verify actual port publications and native components; log image identities, never credentials.
+python3 - "$network" <<\PY
+import json, subprocess, sys
+net = json.loads(subprocess.check_output(["docker","network","inspect",sys.argv[1]]))[0]
+ids = list(net["Containers"])
+assert ids, "No native fixture containers"
+seen = set()
+for cid in ids:
+    c = json.loads(subprocess.check_output(["docker","inspect",cid]))[0]
+    name, image = c["Name"], c["Config"]["Image"]
+    for bindings in c["NetworkSettings"]["Ports"].values():
+        for binding in bindings or []:
+            assert binding["HostIp"] in ("127.0.0.1","::1"), "Non-loopback published port"
+    print(name, image, c["Image"])
+    seen.add(image.split("/")[-1].split(":")[0])
+assert {"gotrue","postgrest","kong","postgres"} <= seen, f"Missing native dependencies: {seen}"
+PY
+# Isolate client environment: status JSON may contain LOCAL generated keys only.
+python3 - "$lab/status.json" "$lab/local.env" <<\PY
+import json, shlex, sys, urllib.parse
+v=json.load(open(sys.argv[1]))
+api=urllib.parse.urlsplit(v["API_URL"])
+db=urllib.parse.urlsplit(v["DB_URL"])
+assert api.scheme=="http" and api.hostname in ("127.0.0.1","localhost") and api.port==54321 and api.path in ("","/") and not api.username and not api.query and not api.fragment
+assert db.scheme in ("postgres","postgresql") and db.hostname in ("127.0.0.1","localhost") and db.port==54322 and db.path=="/postgres" and db.username=="postgres" and db.password and not db.query and not db.fragment
+env={"W03_LOCAL_API":"http://127.0.0.1:54321","W03_LOCAL_ANON":v["ANON_KEY"],"W03_LOCAL_SERVICE":v["SERVICE_ROLE_KEY"],"PGPASSWORD":urllib.parse.unquote(db.password)}
+assert all(isinstance(x,str) and len(x)>0 and "\n" not in x for x in env.values())
+assert env["W03_LOCAL_ANON"] != env["W03_LOCAL_SERVICE"]
+with open(sys.argv[2],"w") as f:
+    for k,val in env.items(): print(k+"="+shlex.quote(val),file=f)
+PY
+source "$lab/local.env"
+export W03_LOCAL_API W03_LOCAL_ANON W03_LOCAL_SERVICE PGPASSWORD
+sql() {
+  env -i PATH=/usr/bin:/bin PGHOST=127.0.0.1 PGPORT=54322 PGUSER=postgres PGDATABASE=postgres PGPASSWORD="$PGPASSWORD" \
+    /usr/bin/psql -X -w -v ON_ERROR_STOP=1 "$@"
+}
+# Do not synthesize or modify native auth.users/auth.sessions definitions, roles or grants.
+sql -f "$root/tests/r5-revocation-candidate/w03-native-supabase-bootstrap.sql"
+for migration in \
+  20261103152324_add_canonical_ton_wallet_identity.sql \
+  20261103152830_return_wallet_proof_expiry_in_identity_lookup.sql \
+  20261104022332_add_marketplace_v2_listing_metadata.sql \
+  20261104055803_add_manual_delivery_product_orders.sql \
+  20261104093000_add_product_metadata_for_telegram_gifts.sql \
+  20261104130000_add_bulk_listing_fields.sql \
+  20261204050000_add_marketplace_v3_mainnet_order_projection.sql \
+  20261204120000_add_v3_mainnet_settlement_progress.sql \
+  20261206210000_s09_mainnet_purchase_intents.sql \
+  20261207030530_persist_verified_ton_wallet_identity.sql \
+  20261220020000_w03_v3_atomic_unsigned_purchase_intent.sql \
+  20261220030000_w03_v3_atomic_order_status_snapshot.sql; do
+  echo "Applying original local migration $migration"
+  sql -q -f "$root/supabase/migrations/$migration"
+done
+sql -c "NOTIFY pgrst, 'reload schema';"
+# Process has only local credentials and loopback network permission.
+env -i HOME="$HOME" PATH="$PATH" DENO_DIR="${DENO_DIR:-$HOME/.cache/deno}" \
+  W03_LOCAL_API="$W03_LOCAL_API" W03_LOCAL_ANON="$W03_LOCAL_ANON" W03_LOCAL_SERVICE="$W03_LOCAL_SERVICE" PGPASSWORD="$PGPASSWORD" \
+  deno test --cached-only --frozen --config="$root/supabase/functions/deno.json" --lock="$root/supabase/functions/deno.lock" \
+    --allow-env=W03_LOCAL_API,W03_LOCAL_ANON,W03_LOCAL_SERVICE,PGPASSWORD \
+    --allow-net=127.0.0.1:54321,127.0.0.1:54331 --allow-run=/usr/bin/psql \
+    "$root/tests/r5-revocation-candidate/w03-native-supabase.test.ts"

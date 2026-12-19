@@ -46,10 +46,16 @@ class GateTests(unittest.TestCase):
         self.mutated("r5-w5-identity-only.yml", "127.0.0.1:5432:5432", "5432:5432", "outside loopback")
 
     def test_r6_missing_gate_dependency(self):
-        self.mutated("v4-consolidated-ci.yml", "contracts, r6-full, r6-identity]", "contracts, r6-full]", "Aggregate check")
+        self.mutated("v4-consolidated-ci.yml", "contracts, r6-full, r6-identity, w03-integration]", "contracts, r6-full, w03-integration]", "Aggregate check")
+
+    def test_w03_missing_gate_dependency(self):
+        self.mutated("v4-consolidated-ci.yml", "r6-identity, w03-integration]", "r6-identity]", "Aggregate check")
+
+    def test_w03_integration_command_removed(self):
+        self.mutated("v4-consolidated-ci.yml", "run: bash tests/r5-revocation-candidate/w03-native-supabase.sh", "run: echo skipped", "integration command")
 
     def test_missing_gate_dependency(self):
-        self.mutated("v4-consolidated-ci.yml", "identity, reserve, auction-db, contracts, r6-full, r6-identity]", "identity, auction-db, contracts, r6-full, r6-identity]", "Aggregate check")
+        self.mutated("v4-consolidated-ci.yml", "identity, reserve, auction-db, contracts, r6-full, r6-identity, w03-integration]", "identity, auction-db, contracts, r6-full, r6-identity, w03-integration]", "Aggregate check")
 
 
 if __name__ == "__main__":
