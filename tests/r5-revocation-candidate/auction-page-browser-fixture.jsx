@@ -20,7 +20,7 @@ const ready=label=>until(()=>btn(label)&&!btn(label).disabled,"button not ready:
 async function click(label){await ready(label);btn(label).click()}
 const count=a=>calls.filter(c=>c.action===a).length;
 async function settled(){for(let n=0;n<4;n++)await tick()}
-const report=async value=>{const r=await fetch("/result",{method:"POST",body:JSON.stringify(value)});check(r.ok,"result rejected")};
+const report=async value=>{check(typeof globalThis.reportAuctionFixture==="function","Missing fail-closed fixture bootstrap");await globalThis.reportAuctionFixture(value)};
 try{
  authEvent("SIGNED_IN",session());mount("draft");
  await until(()=>count("my-listing-requests")===1&&document.querySelector("input"),"draft snapshot missing");
@@ -57,4 +57,4 @@ try{
  const release2=delayNext("set-subscription"),before=count("set-subscription");btn("Add to watchlist").click();await until(()=>count("set-subscription")===before+1,"unmount delay missing");
  root.unmount();root=null;release2();await settled();check(document.body.textContent===""&&errors.length===0,"unmounted result or forbidden port call");results.push("actual unmount discards pending result");
  await report({ok:true,results});
-}catch(error){await report({ok:false,error:String(error),results,actions:calls.map(x=>x.action),errors})}finally{root?.unmount()}
+}catch(error){await report({ok:false,stage:"auction DOM assertions",error:String(error?.stack??error).slice(0,2500),results,actions:calls.map(x=>x.action),errors})}finally{root?.unmount()}

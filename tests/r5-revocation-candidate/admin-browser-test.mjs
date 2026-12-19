@@ -22,24 +22,32 @@ if(mode==="sdk"||mode==="auction"){
  const plugins=mode==="auction"?[(await import("@vitejs/plugin-react")).default(),{name:"isolated-auction-fixture-ports",enforce:"pre",resolveId(source,importer){
   if(importer?.includes("/src/")&&(/^(?:\.\.\/|\.\/)(?:lib\/)?(?:supabase|telegram-login|useLanguage)(?:\.ts)?$/.test(source)||source==="@tonconnect/ui-react"||source==="../hooks/useVerifiedTonWallet"))return ports;
  }}]:[];
- const built=await build({configFile:false,envFile:false,logLevel:"warn",plugins,build:{write:false,minify:false,lib:{entry:fileURLToPath(new URL(mode==="auction"?"./auction-page-browser-fixture.jsx":"./auth-browser-sdk-fixture.mjs",import.meta.url)),formats:["es"],fileName:"fixture"},rollupOptions:{output:{inlineDynamicImports:true}}}});
+ const entry=fileURLToPath(new URL(mode==="auction"?"./auction-page-browser-fixture.jsx":"./auth-browser-sdk-fixture.mjs",import.meta.url));
+ // React's browser application normally receives the production NODE_ENV
+ // substitution. Vite library mode does not supply that guarantee.
+ // Use the application build for real pages; retain original SDK build.
+ const built=mode==="auction"?await build({configFile:false,envDir:false,mode:"production",logLevel:"warn",plugins,define:{"process.env.NODE_ENV":JSON.stringify("production")},build:{write:false,minify:false,modulePreload:false,rollupOptions:{input:entry,output:{inlineDynamicImports:true,entryFileNames:"fixture.mjs"}}}}):await build({configFile:false,envFile:false,logLevel:"warn",plugins,build:{write:false,minify:false,lib:{entry,formats:["es"],fileName:"fixture"},rollupOptions:{output:{inlineDynamicImports:true}}}});
+
  const outputs=(Array.isArray(built)?built:[built]).flatMap(x=>x.output??[]);
  const chunks=outputs.filter(x=>x.type==="chunk");
  assert.equal(chunks.length,1,"Expected single offline SDK bundle");
  sdkBundle=chunks[0].code;
+ if(mode==="auction"){assert.equal(chunks[0].imports.length,0,"Unexpected external browser imports");assert.equal(chunks[0].dynamicImports.length,0,"Unexpected dynamic browser imports");assert.ok(!/\bprocess\.env\.NODE_ENV\b/.test(sdkBundle),"Unresolved React browser NODE_ENV");}
  console.log(mode==="auction"?"PASS actual auction page fixture bundled without network":"PASS locked browser SDK fixture bundled without network");
 }
 const profile=mkdtempSync(fileURLToPath(new URL("r5-browser-", "file://"+tmpdir()+"/")));
 const html=readFileSync(new URL("./admin-browser-fixture.html",import.meta.url));
 const tabs=readFileSync(new URL("./admin-browser-tabs.html",import.meta.url));
 const releaseCheck=readFileSync(new URL("./browser-release-check.mjs",import.meta.url));
+const auctionBootstrap=readFileSync(new URL("./auction-browser-bootstrap.mjs",import.meta.url));
 const mod=readFileSync(new URL("../../src/lib/admin-auth-coordination.mjs",import.meta.url));
 let resolveResult,rejectResult;
 const result=new Promise((resolve,reject)=>{resolveResult=resolve;rejectResult=reject});
 const server=createServer((req,res)=>{
  if(req.method==="GET"&&(req.url==="/"||req.url==="/frame")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(html);return}
  if(req.method==="GET"&&(req.url==="/tabs"||req.url==="/tab-worker")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store"});res.end(tabs);return}
- if((mode==="sdk"||mode==="auction")&&req.method==="GET"&&(mode==="auction"?req.url==="/auction":req.url==="/sdk"||req.url==="/sdk-worker")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; script-src 'self'; connect-src 'self'"});res.end('<!doctype html><meta charset="utf-8"><title>SDK fixture</title><script type="module" src="/sdk-bundle.mjs"></script>');return}
+ if((mode==="sdk"||mode==="auction")&&req.method==="GET"&&(mode==="auction"?req.url==="/auction":req.url==="/sdk"||req.url==="/sdk-worker")){res.writeHead(200,{"content-type":"text/html; charset=utf-8","cache-control":"no-store","content-security-policy":"default-src 'none'; script-src 'self'; connect-src 'self'"});res.end(mode==="auction"?'<!doctype html><html><head><meta charset="utf-8"><title>Auction fixture</title></head><body><script type="module" src="/auction-bootstrap.mjs"></script></body></html>':'<!doctype html><meta charset="utf-8"><title>SDK fixture</title><script type="module" src="/sdk-bundle.mjs"></script>');return}
+ if(mode==="auction"&&req.method==="GET"&&req.url==="/auction-bootstrap.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(auctionBootstrap);return}
  if((mode==="sdk"||mode==="auction")&&req.method==="GET"&&req.url==="/sdk-bundle.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(sdkBundle);return}
  if(req.method==="GET"&&req.url==="/release-check.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(releaseCheck);return}
  if(req.method==="GET"&&req.url==="/coord.mjs"){res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(mod);return}
