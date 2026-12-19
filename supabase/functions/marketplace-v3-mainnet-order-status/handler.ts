@@ -28,6 +28,11 @@ function respond(origin: string, status: number, body: Record<string, unknown>):
   } });
 }
 const MAX_UINT64 = 18446744073709551615n;
+type ProjectionRow=Record<string,unknown>;
+function projectionRow(value:unknown):value is ProjectionRow {
+ return value!==null&&typeof value==="object"&&!Array.isArray(value);
+}
+const rowUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export function createOrderStatusHandler(ports:{env:(key:string)=>string|undefined;client:typeof createClient;now:()=>number}){
  const {env,client,now}=ports;
  return async (req: Request):Promise<Response> => {
@@ -75,8 +80,11 @@ export function createOrderStatusHandler(ports:{env:(key:string)=>string|undefin
     const current = Address.parse(configured);
     const historical = Address.parse("EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v");
     const binding=getV4MainnetBinding();
-    const v4=!!binding&&expected.equals(Address.parse(binding.marketplace));
-    if (!expected.equals(current) && !expected.equals(historical) && !v4) {
+    const pinnedV3 = Address.parse("EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg");
+    // The two accepted V3 namespaces always use the atomic path, even if a
+    // bad V4 binding were to overlap them. Do not accept an arbitrary config.
+    const v4=!!binding&&expected.equals(Address.parse(binding.marketplace))&&!expected.equals(pinnedV3)&&!expected.equals(historical);
+    if (!(expected.equals(current)&&expected.equals(pinnedV3)) && !expected.equals(historical) && !v4) {
       return respond(origin, 404, { success: false });
     }
     // This is a display-only query. A supplied wallet address is not a proof
@@ -103,14 +111,43 @@ export function createOrderStatusHandler(ports:{env:(key:string)=>string|undefin
       observedAdmission=key;return true;
     }
     if(!await buyerAdmitted())return respond(origin,403,{success:false});
-    const { data, error } = await admin.from("marketplace_v3_mainnet_orders")
-      .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,price_nano,reserve_nano,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,payment_tx_hash,nft_delivery_tx_hash,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
-      .eq("network_global_id", -239)
-      .eq("marketplace_raw", expected.toRawString().toLowerCase())
-      .eq("chain_product_id", body.product_id)
-      .eq("buyer_wallet_raw", buyerRaw)
-      .maybeSingle();
-    if (error) throw Error("Order projection unavailable");
+    let data:ProjectionRow|null=null;
+    let atomicSnapshot:ProjectionRow|null=null;
+    let admittedActor:string|null=null;
+    // V3 never falls back to direct service-role table reads. The RPC owns
+    // the native session/proof/intent/order/progress/receipt transaction.
+    if(!v4){
+      const [a,s,level,exp,wallet,w,revision,expiry]=JSON.parse(observedAdmission!);
+      admittedActor=a;
+      const {data:snapshot,error}=await admin.rpc("w03_v3_order_status_snapshot",{
+        a,s,level,token_exp:new Date(exp*1000).toISOString(),w,wallet,revision,expiry,
+        market:expected.toRawString().toLowerCase(),product:body.product_id
+      });
+      if(error||!projectionRow(snapshot))throw Error("Atomic V3 projection unavailable");
+      if(snapshot.outcome==="denied"&&Object.keys(snapshot).length===1)
+        return respond(origin,403,{success:false});
+      if(snapshot.outcome==="not_found"&&Object.keys(snapshot).length===1){
+        data=null;
+      }else if(snapshot.outcome==="found"&&Object.keys(snapshot).length===5&&
+          projectionRow(snapshot.order)&&projectionRow(snapshot.intent)&&
+          (snapshot.progress===null||projectionRow(snapshot.progress))&&
+          Array.isArray(snapshot.receipts)&&snapshot.receipts.length<=32&&snapshot.receipts.every(projectionRow)){
+        if(snapshot.intent.requester_id!==admittedActor)
+          throw Error("Atomic V3 requester mismatch");
+        atomicSnapshot=snapshot;data=snapshot.order;
+      }else throw Error("Malformed atomic V3 projection");
+    }else{
+      // Existing V4 status path: separately scoped, not covered by W03-B3-Read.
+      const { data: legacyOrder, error } = await admin.from("marketplace_v3_mainnet_orders")
+        .select("id,network_global_id,marketplace_raw,chain_order_id,chain_product_id,payment_query_id,price_nano,reserve_nano,buyer_wallet_raw,seller_wallet_raw,nft_item_raw,payment_tx_hash,nft_delivery_tx_hash,payment_state,nft_delivery_state,reserve_state,settlement_state,updated_at")
+        .eq("network_global_id", -239)
+        .eq("marketplace_raw", expected.toRawString().toLowerCase())
+        .eq("chain_product_id", body.product_id)
+        .eq("buyer_wallet_raw", buyerRaw)
+        .maybeSingle();
+      if (error) throw Error("Order projection unavailable");
+      data=legacyOrder;
+    }
     if (!data){
       if(!await buyerAdmitted())return respond(origin,403,{success:false});
       return respond(origin,200,{success:true,network:"mainnet",found:false,product_id:body.product_id,buyer_wallet_raw:buyerRaw,marketplace_raw:expected.toRawString().toLowerCase(),maySign:false,mayBroadcast:false});
@@ -120,11 +157,12 @@ export function createOrderStatusHandler(ports:{env:(key:string)=>string|undefin
       if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return String(value);
       throw Error("Unsafe Mainnet numeric identity from Data API");
     };
-    if (data.network_global_id !== -239 ||
+    if (typeof data.id!=="string"||!rowUuid.test(data.id)||
+        data.network_global_id !== -239 ||
         data.marketplace_raw !== expected.toRawString().toLowerCase() ||
         data.buyer_wallet_raw !== buyerRaw ||
         exactNumeric(data.chain_product_id) !== body.product_id ||
-        !/^[1-9][0-9]{0,19}$/.test(exactNumeric(data.chain_order_id)) ||
+        !/^[1-9][0-9]{0,19}$/.test(exactNumeric(data.chain_order_id)) || BigInt(exactNumeric(data.chain_order_id))>MAX_UINT64 ||
         !["unverified","observed","finalized","rejected","manual_review"].includes(String(data.payment_state)) ||
         !["unverified","observed","finalized","bounced","manual_review"].includes(String(data.nft_delivery_state)) ||
         !["unverified","allocated","in_flight","refunded","settled","manual_review"].includes(String(data.reserve_state)) ||
@@ -134,13 +172,19 @@ export function createOrderStatusHandler(ports:{env:(key:string)=>string|undefin
     // Every new S09 order shown to customers must be tied to one immutable
     // server purchase intent, which the on-chain indexer matched before
     // inserting any payment receipt. This is an identity linkage only.
-    const {data:intents,error:intentError}=await admin
-      .from("marketplace_v3_mainnet_purchase_intents")
-      .select("id,network_global_id,marketplace_raw,chain_product_id,buyer_wallet_raw,payment_query_id,price_nano,reserve_nano,state,bound_order_id")
-      .eq("bound_order_id",String(data.id)).limit(2);
-    if(intentError||!intents||intents.length!==1)throw Error("Mainnet purchase intent binding missing");
-    const intent=intents[0];
-    if(intent.state!=="observed"||intent.network_global_id!==-239||
+    let intent:ProjectionRow;
+    if(!v4){
+      if(!atomicSnapshot||!projectionRow(atomicSnapshot.intent))throw Error("Atomic V3 intent unavailable");
+      intent=atomicSnapshot.intent;
+    }else{
+      const {data:intents,error:intentError}=await admin
+        .from("marketplace_v3_mainnet_purchase_intents")
+        .select("id,network_global_id,marketplace_raw,chain_product_id,buyer_wallet_raw,payment_query_id,price_nano,reserve_nano,state,bound_order_id")
+        .eq("bound_order_id",String(data.id)).limit(2);
+      if(intentError||!intents||intents.length!==1)throw Error("Mainnet purchase intent binding missing");
+      intent=intents[0];
+    }
+    if(typeof intent.id!=="string"||!rowUuid.test(intent.id)||intent.state!=="observed"||intent.network_global_id!==-239||
        intent.marketplace_raw!==expected.toRawString().toLowerCase()||
        exactNumeric(intent.chain_product_id)!==body.product_id||
        exactNumeric(intent.payment_query_id)!==exactNumeric(data.payment_query_id)||
@@ -151,14 +195,20 @@ export function createOrderStatusHandler(ports:{env:(key:string)=>string|undefin
       throw Error("Mainnet purchase intent/order identity mismatch");
     // The separate settlement projection only reports operator-observed
     // process progress. It is not cryptographic chain finality.
-    const { data: preparation, error: prepError } = await admin
-      .from("marketplace_v3_mainnet_settlement_progress")
-      .select("network_global_id,marketplace_raw,chain_order_id,stage,statement_hash,observed_at")
-      .eq("network_global_id", -239)
-      .eq("marketplace_raw", expected.toRawString().toLowerCase())
-      .eq("chain_order_id", exactNumeric(data.chain_order_id))
-      .maybeSingle();
-    if (prepError) throw Error("Settlement progress projection unavailable");
+    let preparation:ProjectionRow|null;
+    if(!v4){
+      preparation=atomicSnapshot!.progress as ProjectionRow|null;
+    }else{
+      const { data: legacyPreparation, error: prepError } = await admin
+        .from("marketplace_v3_mainnet_settlement_progress")
+        .select("network_global_id,marketplace_raw,chain_order_id,stage,statement_hash,observed_at")
+        .eq("network_global_id", -239)
+        .eq("marketplace_raw", expected.toRawString().toLowerCase())
+        .eq("chain_order_id", exactNumeric(data.chain_order_id))
+        .maybeSingle();
+      if (prepError) throw Error("Settlement progress projection unavailable");
+      preparation=legacyPreparation;
+    }
     if (preparation &&
         (preparation.network_global_id !== -239 ||
          preparation.marketplace_raw !== expected.toRawString().toLowerCase() ||
@@ -209,13 +259,19 @@ export function createOrderStatusHandler(ports:{env:(key:string)=>string|undefin
         ["seller_payout", String(data.seller_wallet_raw)],
         ["platform_payout", treasury.toRawString().toLowerCase()],
       ]);
-      const { data: receipts, error: receiptsError } = await admin
-        .from("marketplace_v3_mainnet_receipts")
-        .select("evidence_kind,account_raw,tx_hash,message_hash,lt,amount_nano,tx_success,recipient_finalized,block_seqno")
-        .eq("order_id", String(data.id))
-        .in("evidence_kind", Array.from(requiredAccounts.keys()))
-        .limit(32);
-      if (receiptsError || !receipts) throw Error("Finalized Mainnet receipts unavailable");
+      let receipts:ProjectionRow[];
+      if(!v4){
+        receipts=atomicSnapshot!.receipts as ProjectionRow[];
+      }else{
+        const { data: legacyReceipts, error: receiptsError } = await admin
+          .from("marketplace_v3_mainnet_receipts")
+          .select("evidence_kind,account_raw,tx_hash,message_hash,lt,amount_nano,tx_success,recipient_finalized,block_seqno")
+          .eq("order_id", String(data.id))
+          .in("evidence_kind", Array.from(requiredAccounts.keys()))
+          .limit(32);
+        if (receiptsError || !legacyReceipts) throw Error("Finalized Mainnet receipts unavailable");
+        receipts=legacyReceipts;
+      }
       const uniqueTransactions = new Set<string>();
       for (const [kind, account] of requiredAccounts) {
         const matches = receipts.filter(item => item.evidence_kind === kind);
@@ -230,7 +286,7 @@ export function createOrderStatusHandler(ports:{env:(key:string)=>string|undefin
             !/^[0-9a-f]{64}$/.test(String(receipt.tx_hash)) ||
             !/^[0-9a-f]{64}$/.test(String(receipt.message_hash)) ||
             !/^[1-9][0-9]*$/.test(lt) ||
-            !Number.isSafeInteger(receipt.block_seqno) || receipt.block_seqno < 1 ||
+            typeof receipt.block_seqno !== "number" || !Number.isSafeInteger(receipt.block_seqno) || receipt.block_seqno < 1 ||
             receipt.tx_success !== true || receipt.recipient_finalized !== true ||
             uniqueTransactions.has(tx) ||
             (kind === "payment_inbound" && receipt.tx_hash !== data.payment_tx_hash) ||

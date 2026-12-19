@@ -426,3 +426,24 @@ test("W03-B3 real V3 handler uses exact opaque catalog snapshot and atomic RPC w
  assert.match(sql,/grant execute on function public\.w03_v3_prepare_unsigned\([^\n]+to service_role/);
  assert.doesNotMatch(sql,/alter table %s enable row level security/);
 });
+
+test("W03-B3-Read V3 status uses a single exact actor snapshot and no legacy fallback",()=>{
+ const sql=readFileSync(new URL("../supabase/migrations/20261220030000_w03_v3_atomic_order_status_snapshot.sql",import.meta.url),"utf8");
+ const branch=edge.slice(edge.indexOf("    // V3 never falls back"),edge.indexOf("      // Existing V4 status path"));
+ assert.match(branch,/admin\.rpc\("w03_v3_order_status_snapshot"/);
+ assert.match(branch,/JSON\.parse\(observedAdmission!\)/);
+ assert.match(branch,/snapshot\.intent\.requester_id!==admittedActor/);
+ assert.doesNotMatch(branch,/\.from\(|\.insert\(|\.update\(/);
+ assert.match(edge,/preparation=atomicSnapshot!\.progress/);
+ assert.match(edge,/receipts=atomicSnapshot!\.receipts/);
+ assert.match(sql,/x\.requester_id=a/);
+ assert.match(sql,/order by x\.id for share/);
+ assert.match(sql,/where x\.id=i\.bound_order_id for update/);
+ assert.match(sql,/limit 33 for share/);
+ assert.match(sql,/jsonb_array_length\(result->'receipts'\)>32/);
+ assert.match(sql,/n:=clock_timestamp\(\);\s*if token_exp<=n/);
+ assert.match(sql,/as restrictive for update/);
+ assert.match(sql,/revoke all on function public\.w03_v3_order_status_snapshot\([^\n]+from public,anon,authenticated,service_role/);
+ assert.match(sql,/grant execute on function public\.w03_v3_order_status_snapshot\([^\n]+to service_role/);
+ assert.doesNotMatch(sql,/alter table .*enable row level security/i);
+});
