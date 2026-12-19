@@ -299,12 +299,16 @@ jobs:
           assert.equal(delta.specifiers['npm:@ton/crypto@3.3.0'],'3.3.0');
           assert.equal(delta.specifiers['jsr:@std/assert@1'],'1.0.19');
           assert.equal(delta.specifiers['npm:qrcode@1.5.4'],'1.5.4');
-          assert.deepEqual(Object.keys(delta).sort(), ['jsr','npm','specifiers']);
+          assert.deepEqual(Object.keys(delta).sort(), ['jsr','npm','remote','specifiers']);
           for (const [section,entries] of Object.entries(delta)) {
             for (const [key,value] of Object.entries(entries)) {
-              assert.equal(Object.hasOwn(frozen[section],key),false,'never overwrite D '+key);
+              assert.equal(Object.hasOwn(frozen[section]??{},key),false,'never overwrite D '+key);
               assert.deepEqual(candidate[section][key],value,'reviewed addition '+key);
               delete candidate[section][key];
+            }
+            if (!Object.hasOwn(frozen,section)) {
+              assert.deepEqual(candidate[section],{},'no unreviewed new section entries');
+              delete candidate[section];
             }
           }
           assert.deepEqual(candidate,frozen,'no modified or removed D dependency, integrity or resolution');

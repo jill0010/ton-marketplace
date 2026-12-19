@@ -51,3 +51,7 @@ R6 dependency-and-release 原字节固定断言拒绝了 canonical lock 修改�
 ### 旧 Premium QR 依赖图补齐（50511602014）
 
 扫描旧 V4 CI 入口及 188 个本地依赖源文件，仅发现新 `npm:qrcode@1.5.4` 未在 D 图内。隔离 CI 用临时 lock 对现有 `create-v4-premium-stablecoin-order/index.ts` 做 Deno 类型检查（不执行服务、签名或付款），输出精确 additions；诊断成功且未变动任何已跟踪锁。独立候选锁新增 3 个 specifier（两个 D 同版本别名、一个 qrcode exact）及 29 个 npm 包完整版本与 integrity，**不变更任何 D 原图条目**。新增 W01_V4_CANDIDATE_LOCK_DELTA.json 记录生成 run/job 和精确增量；CI 深度验证删掉仅该审核清单的增量后逐字段等于 D 冻结图。已移除临时诊断步骤，全部正式 check/test 仍 frozen，待新 SHA 验收。
+
+### 旧 Edge 固定 CDN 校验（50511953474）
+
+旧管理员商品回归 19/19 通过，原 R6 lock 字节断言通过；随后历史 Edge typecheck 缺 `https://esm.sh/@supabase/supabase-js@2.49.1` 原固定版本内容哈希，GitHub Deno --frozen 输出确切 SHA-256。只在 V4 独立 lock 新增此 remote 项，未改变 SDK 版本、D lock 或生产逻辑；增量清单与深度等价断言同时覆盖 remote，重新验收。正式检查仍全部 frozen。

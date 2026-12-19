@@ -158,6 +158,11 @@
         ]
       }
     },
-    "jsr": {}
-  }
+    "jsr": {},
+    "remote": {
+      "https://esm.sh/@supabase/supabase-js@2.49.1": "947c71e163ca8bb5b538eccb5ee86fbc8da6bcb916a861586db5fad1af4701bb"
+    }
+  },
+  "remoteSourceRun": 50511953474,
+  "remoteSourceJob": 155858081012
 }
