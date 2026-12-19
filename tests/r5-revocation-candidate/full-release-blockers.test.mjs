@@ -336,6 +336,7 @@ test("R5 actual browser SDK request phases and exact logout are fail closed",()=
  for(const marker of ["readyOnce??=","refreshRequests.has(refreshPhase)","wrong refresh predecessor","scope\")!==\"local\"","logoutCalls===1&&exactLogoutCalls===1","Logout not queued behind pending refresh","Worker HTTP lifecycle mismatch","requestTrace,unexpected","SDK cross-page logout and storage cleanup"])assert.ok(s.includes(marker),marker);
  assert.ok(s.includes('status:400')&&s.includes("Unexpected SDK HTTP request: "));
  assert.ok(s.includes("localStorage.getItem(storageKey)===null")&&s.includes("pending.some(x=>x.name===sdkLockName)"));
+ assert.ok(s.includes("strictBrowserAuthOptions.lock(name,timeout,async()=>")&&s.includes("Near-expiry fixture staged without exclusive SDK lock")&&s.includes("controller refresh forbidden")&&s.includes("stagedRefreshes.size===2")&&s.includes("Wrong near-expiry predecessor"));
 });
 
 test("R5 wallet association and group/channel saves preserve exact native and payout scope",()=>{
