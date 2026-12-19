@@ -278,3 +278,48 @@ Deno.test("R6 E fixed listing independent three collectible kinds and operation 
   page.seal();await denied(()=>verifyFixedListingSession(scope,async()=>session(),()=>true,()=>at,async()=>true));scope.finish();
  }
 });
+
+import {readObservedInventory,observedInventoryAsset,withInventoryPage} from "../src/lib/observed-nft-inventory.ts";
+const inventoryPage=()=>createAuctionPageScope(pageWallet,"fixed-price-listing",session(),at)!;
+const inventoryItem=(kind="username")=>({...fixedAsset,type:kind,collection_authorized:true});
+const inventoryResult=(items:unknown[],patch:Record<string,unknown>={})=>({error:null,data:{success:true,wallet_address:pageWallet,items,partial:false,truncated:false,authorization_unavailable:false,...patch}});
+Deno.test("R6 E live inventory authorization is exact object and native page, never serialized cache",async()=>{
+ const page=inventoryPage(),item=inventoryItem(),copy=structuredClone(item);
+ check(!observedInventoryAsset(page,item,norm),"unobserved asset admitted");
+ await readObservedInventory(page,pageWallet,norm,async()=>session(),()=>true,()=>at,async token=>{check(token===session().access_token,"inventory bearer");return inventoryResult([item])});
+ check(observedInventoryAsset(page,item,norm)&&!observedInventoryAsset(page,copy,norm)&&!observedInventoryAsset(inventoryPage(),item,norm),"inventory authority transferred");
+ item.item_index="2";check(!observedInventoryAsset(page,item,norm),"modified item admitted");
+ page.seal();check(!observedInventoryAsset(page,item,norm),"sealed inventory admitted");
+});
+Deno.test("R6 E partial truncated unavailable and wrong-wallet inventory cannot authorize a listing",async()=>{
+ const page=inventoryPage(),item=inventoryItem();
+ for(const patch of [{partial:true},{truncated:true},{authorization_unavailable:true}]){
+  await readObservedInventory(page,pageWallet,norm,async()=>session(),()=>true,()=>at,async()=>inventoryResult([item],patch));
+  check(!observedInventoryAsset(page,item,norm),"incomplete inventory admitted");
+ }
+ await denied(()=>readObservedInventory(page,pageWallet,norm,async()=>session(),()=>true,()=>at,async()=>inventoryResult([item],{wallet_address:"0:"+"e".repeat(64)})));
+ check(!observedInventoryAsset(page,item,norm),"wrong wallet admitted");
+});
+Deno.test("R6 E inventory duplicate identity and failed refresh never preserve partial authority",async()=>{
+ const page=inventoryPage(),item=inventoryItem();
+ const run=(items:unknown[])=>readObservedInventory(page,pageWallet,norm,async()=>session(),()=>true,()=>at,async()=>inventoryResult(items));
+ await run([item]);check(observedInventoryAsset(page,item,norm),"live observation missing");
+ await denied(()=>run([item,structuredClone(item)]));
+ check(!observedInventoryAsset(page,item,norm),"ambiguous response admitted");
+});
+Deno.test("R6 E superseded inventory response cannot revive prior snapshot",async()=>{
+ const page=inventoryPage(),old=inventoryItem(),fresh=inventoryItem("gift");
+ let release!:(v:ReturnType<typeof inventoryResult>)=>void,started!:()=>void;
+ const ready=new Promise<void>(r=>started=r);
+ const work=readObservedInventory(page,pageWallet,norm,async()=>session(),()=>true,()=>at,()=>{started();return new Promise<ReturnType<typeof inventoryResult>>(r=>release=r)});
+ await ready;
+ await readObservedInventory(page,pageWallet,norm,async()=>session(),()=>true,()=>at,async()=>inventoryResult([fresh]));
+ release(inventoryResult([old]));await denied(()=>work);
+ check(!observedInventoryAsset(page,old,norm)&&observedInventoryAsset(page,fresh,norm),"stale inventory replaced current result");
+});
+Deno.test("R6 E replacement session denies inventory and wallet proof before dispatch",async()=>{
+ const page=inventoryPage();let sent=0;
+ await denied(()=>withInventoryPage(page,pageWallet,norm,async()=>session(other),()=>true,()=>at,async()=>{sent++;return true}));
+ await denied(()=>readObservedInventory(page,pageWallet,norm,async()=>session(other),()=>true,()=>at,async()=>{sent++;return inventoryResult([inventoryItem()])}));
+ check(sent===0,"replacement scope dispatched");
+});

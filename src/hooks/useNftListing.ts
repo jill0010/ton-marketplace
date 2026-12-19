@@ -13,6 +13,7 @@ import {
 } from "../lib/marketplaceV2.ts";
 import { anonymousSupabase } from "../lib/supabase.ts";
 import {useAuctionPageScope} from "./useAuctionPageScope";
+import {observedInventoryAsset,readObservedInventory,withInventoryPage} from "../lib/observed-nft-inventory";
 import {createFixedListingScope,fixedListingAssetMatches,runFixedListingRequest,verifyFixedListingSession,type FixedListingScope} from "../lib/fixed-listing-scope";
 import { useLanguage } from "../lib/useLanguage.ts"
 import { useVerifiedTonWallet } from "./useVerifiedTonWallet.ts";
@@ -76,6 +77,16 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
   const listingScopeReady=!!listingPage&&listingPage.live();
   const operationRef=useRef<{id:number;scope:FixedListingScope}|null>(null);
   const readNative=async()=>{const r=await anonymousSupabase.auth.getSession();if(r.error)throw Error("Listing session unavailable");return r.data.session};
+  const invokeWithBearer=(endpoint:string,body:Record<string,unknown>,token:string)=>anonymousSupabase.functions.invoke(endpoint,{body,headers:{Authorization:"Bearer "+token}});
+  const hasObservedListingAsset=(asset:ListingNftAsset)=>observedInventoryAsset(listingPage,asset,normalize);
+  async function readListingAssets(wallet:string,live:()=>boolean){
+    if(!listingPage)throw Error("Verified listing page unavailable");
+    return readObservedInventory(listingPage,wallet,normalize,readNative,live,Date.now,token=>invokeWithBearer("nft-wallet-assets",{wallet_address:wallet},token));
+  }
+  async function checkListingProof(wallet:string,asset:ListingNftAsset,live:()=>boolean){
+    if(!listingPage||!hasObservedListingAsset(asset))throw Error("Refresh verified NFT assets first");
+    return withInventoryPage(listingPage,wallet,normalize,readNative,()=>live()&&hasObservedListingAsset(asset),Date.now,token=>invokeWithBearer("ton-proof-status",{},token));
+  }
   function operation(requestId:number){
     const op=operationRef.current;
     if(!op||op.id!==requestId||requestId!==publishRequestRef.current||!op.scope.live())throw Error("Listing page authority changed");
@@ -93,7 +104,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
   }
   async function invokeListing(requestId:number,endpoint:string,options:{body:Record<string,unknown>},receipt?:PendingListing){
     const scope=operation(requestId);
-    return runFixedListingRequest(scope,endpoint,options.body,receipt,normalize,readNative,()=>liveOperation(requestId,scope),Date.now,(body,token)=>anonymousSupabase.functions.invoke(endpoint,{body,headers:{Authorization:"Bearer "+token}}));
+    return runFixedListingRequest(scope,endpoint,options.body,receipt,normalize,readNative,()=>liveOperation(requestId,scope),Date.now,(body,token)=>invokeWithBearer(endpoint,body,token));
   }
   async function verifyListingBeforeWallet(requestId:number){
     const scope=operation(requestId);
@@ -236,6 +247,7 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
     setListingMessage(t("Preparing your listing…", "正在准备上架……"));
 
     try {
+      if(!hasObservedListingAsset(selectedAsset))throw Error(t("Refresh verified NFT assets before starting a listing.","请刷新已验证的 NFT 资产后重新上架。"));
       selectedAsset=structuredClone(selectedAsset);
       saleTerms=saleTerms?structuredClone(saleTerms):undefined;
       const previous=getPendingListing(sellerWallet, selectedAsset.address);
@@ -639,5 +651,5 @@ export function useNftListing(onComplete: (listing: CompletedListing) => void | 
 
   function stopListing() { stopRequestedRef.current = true; }
 
-  return { listingScopeReady, publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing };
+  return { listingScopeReady, listingPage, readListingAssets, hasObservedListingAsset, checkListingProof, publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing };
 }

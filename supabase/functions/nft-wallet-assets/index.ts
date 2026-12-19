@@ -350,6 +350,7 @@ Deno.serve(async (request: Request) => {
 
     return jsonResponse({
       success: true,
+      wallet_address: walletAddress,
       items,
       truncated,
       partial,

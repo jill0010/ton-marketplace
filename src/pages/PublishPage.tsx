@@ -2,7 +2,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { invalidateListedProductsCache } from "../services/products";
 import { TonConnectButton } from "@tonconnect/ui-react";
-import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase.ts";
 import { useLanguage } from "../lib/useLanguage.ts";
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet.ts";
 import { useNftListing, type ListingNftAsset as NftAsset } from "../hooks/useNftListing.ts";
@@ -35,7 +34,7 @@ export function PublishPage() {
   const [price, setPrice] = useState(requestedPrice ?? "");
   const [description, setDescription] = useState("");
   const assetsRequestRef = useRef(0);
-  const { publishing, publishError, listingMessage, registrationStatus, getPendingListing, handlePublish: startListing } = useNftListing((listing) => {
+  const { listingPage, listingScopeReady, readListingAssets, hasObservedListingAsset, publishing, publishError, listingMessage, registrationStatus, getPendingListing, handlePublish: startListing } = useNftListing((listing) => {
     assetsRequestRef.current++;
     invalidateListedProductsCache();
     try { if(walletAddress) sessionStorage.removeItem(`ton-marketplace:wallet-assets:v2:${walletAddress.toLowerCase()}`); } catch { /* optional cache */ }
@@ -47,7 +46,7 @@ export function PublishPage() {
     const requestId = ++assetsRequestRef.current;
 
     async function loadAssets() {
-      if (!isWalletVerified || !walletAddress) {
+      if (!listingScopeReady || !isWalletVerified || !walletAddress) {
         setAssets([]);
         setSelectedAddress("");
         setAssetsError("");
@@ -63,12 +62,7 @@ export function PublishPage() {
       setSelectedAddress("");
 
       try {
-        await ensureAnonymousSession();
-
-        const { data, error } = await anonymousSupabase.functions.invoke(
-          "nft-wallet-assets",
-          { body: { wallet_address: walletAddress } },
-        );
+        const { data, error } = await readListingAssets(walletAddress,()=>!cancelled&&requestId===assetsRequestRef.current);
 
         if (error) {
           throw new Error(error.message || "读取 NFT 失败");
@@ -125,10 +119,10 @@ export function PublishPage() {
       cancelled = true;
       assetsRequestRef.current += 1;
     };
-  }, [isWalletVerified, walletAddress]);
+  }, [isWalletVerified, walletAddress, listingPage]);
 
   async function refreshAssets() {
-    if (!isWalletVerified || !walletAddress) return;
+    if (!listingScopeReady || !isWalletVerified || !walletAddress) return;
 
     const requestId = ++assetsRequestRef.current;
 
@@ -140,14 +134,8 @@ export function PublishPage() {
       setAssetsPartial(false);
 
     try {
-      await ensureAnonymousSession();
-
       if (requestId !== assetsRequestRef.current) return;
-
-      const { data, error } = await anonymousSupabase.functions.invoke(
-        "nft-wallet-assets",
-        { body: { wallet_address: walletAddress } },
-      );
+      const { data, error } = await readListingAssets(walletAddress,()=>requestId===assetsRequestRef.current);
 
       if (requestId !== assetsRequestRef.current) return;
 
@@ -205,7 +193,7 @@ export function PublishPage() {
     priceNumber <= 1000000000;
 
   async function handlePublish() {
-    if (!selectedAsset || !validPrice) return;
+    if (!selectedAsset || !validPrice || !hasObservedListingAsset(selectedAsset)) return;
     await startListing(selectedAsset, price, description);
   }
 
@@ -508,7 +496,7 @@ export function PublishPage() {
                 type="button"
                 onClick={() => void handlePublish()}
                 disabled={publishing || !validPrice ||
-                  selectedAsset.collection_authorized !== true}
+                  selectedAsset.collection_authorized !== true || !hasObservedListingAsset(selectedAsset)}
                 className="w-full rounded-full bg-emerald-400 px-5 py-3 text-sm font-semibold text-black disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {publishing

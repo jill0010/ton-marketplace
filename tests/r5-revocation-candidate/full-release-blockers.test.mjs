@@ -496,3 +496,13 @@ test("R6.2-E fixed listing caller preserves native page and exact asset/receipt 
  assert.ok(p.includes("!listingScopeReady")&&p.includes("continueListing(pending, false, true)")&&e.includes("V4 listing identity and atomic admission not released")&&e.includes("maySign:false,mayBroadcast:false"));
  assert.ok(t.includes("fixed listing immutable request and late session replacement")&&t.includes("fixed listing exact existing endpoint prepare status recover sync and wallet read"));
 });
+
+test("R6.2-E discovery snapshot is in-memory exact live inventory, not display cache or renewed native session",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("src/lib/observed-nft-inventory.ts"),h=read("src/hooks/useNftListing.ts"),a=read("src/pages/AssetsPage.tsx"),p=read("src/pages/PublishPage.tsx"),e=read("supabase/functions/nft-wallet-assets/index.ts"),t=read("scripts/anonymous-operation-scope.test.ts");
+ assert.ok(s.includes("new WeakMap<AuctionPageScope,Observation>()")&&s.includes("authorized.get(asset)")&&s.includes("obs.authorized=authorized")&&s.includes("observations.get(page)===obs")&&s.includes("auctionPageMatches(page,before,now())")&&s.includes("d.partial!==false")&&s.includes("Ambiguous inventory identity"));
+ assert.ok(h.includes("hasObservedListingAsset(selectedAsset)")&&h.includes("readObservedInventory(listingPage")&&h.includes("checkListingProof")&&e.includes("wallet_address: walletAddress"));
+ assert.ok(a.includes("Cached rows are display-only")&&!a.includes("ASSET_CACHE_FRESH_MS")&&!a.includes("ensureAnonymousSession")&&a.includes("readListingAssets(address,current)")&&a.includes("checkListingProof(seller,asset")&&!a.includes("intent.awaitingProof")&&a.includes("continueListing(pending, false, true)"));
+ assert.ok(p.includes("readListingAssets(walletAddress")&&p.includes("!hasObservedListingAsset(selectedAsset)")&&!p.includes("ensureAnonymousSession"));
+ assert.ok(t.includes("never serialized cache")&&t.includes("superseded inventory response cannot revive")&&t.includes("wrong-wallet inventory"));
+});

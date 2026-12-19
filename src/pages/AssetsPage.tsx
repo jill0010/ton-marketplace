@@ -4,7 +4,7 @@ import { useTonConnectUI, useTonWallet } from "@tonconnect/ui-react"
 import { Address } from "@ton/core"
 import { useVerifiedTonWallet } from "../hooks/useVerifiedTonWallet"
 import { useNftListing, type ListingNftAsset, type CompletedListing } from "../hooks/useNftListing"
-import { anonymousSupabase, ensureAnonymousSession } from "../lib/supabase"
+import { anonymousSupabase } from "../lib/supabase"
 import { useLanguage } from "../lib/useLanguage"
 import { AuctionDraftDialog } from "./AuctionPage"
 import { GramTokenMark } from "../components/GramTokenMark"
@@ -17,7 +17,6 @@ type NftAsset = ListingNftAsset
 
 
 const ASSET_CACHE_TTL_MS = 10 * 60_000
-const ASSET_CACHE_FRESH_MS = 30_000
 
 type CachedAssets = { savedAt: number; items: NftAsset[]; truncated: boolean }
 
@@ -77,8 +76,8 @@ export function AssetsPage() {
   const [notice, setNotice] = useState("")
   const [confirming, setConfirming] = useState(false)
   const [checkingSession, setCheckingSession] = useState(false)
-  const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; expires: number; awaitingProof: boolean; sawUnverified: boolean; terms?:UnifiedSaleTerms } | null>(null)
-  const { listingScopeReady, publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(finishListing)
+  const intentRef = useRef<{ asset: NftAsset; price: string; seller: string; expires: number; terms?:UnifiedSaleTerms } | null>(null)
+  const { listingScopeReady, listingPage, readListingAssets, hasObservedListingAsset, checkListingProof, publishing, walletConfirmation, publishError, listingMessage, registrationStatus, pendingListing: activeListing, getPendingListing, getRecoverableAssets, handlePublish, continueListing, resetListingFeedback, retryCustodyAvailable, stopListing } = useNftListing(finishListing)
 
   const resumedWallet = useRef<string | null>(null)
   // Restore one interrupted custody/sync attempt automatically after a reload.
@@ -148,7 +147,7 @@ export function AssetsPage() {
 
   async function loadAssets(force = false) {
     const connected = tonConnectUI.wallet;
-    if (!walletAddress || !connected || connected.account.chain !== "-239") {
+    if (!listingScopeReady || !walletAddress || !connected || connected.account.chain !== "-239") {
       assetReadRef.current++;
       activeReadRef.current = null;
       setAssets([]);
@@ -181,21 +180,13 @@ export function AssetsPage() {
       setAuthorizationUnavailable(false);
     }
     setError("");
-    if (!force && cached && Date.now() - cached.savedAt <= ASSET_CACHE_FRESH_MS) {
-      setLoading(false);
-      setAssetsRefreshing(false);
-      activeReadRef.current = null;
-      return;
-    }
+    // Cached rows are display-only. Every new authorization needs a live
+    // inventory response bound to the existing native page observation.
     setLoading(!cached && !force);
     setAssetsRefreshing(true);
     try {
-      await ensureAnonymousSession();
       if (!current()) return;
-      const { data, error: invokeError } = await anonymousSupabase.functions.invoke(
-        "nft-wallet-assets",
-        { body: { wallet_address: address } },
-      );
+      const { data, error: invokeError } = await readListingAssets(address,current);
       if (!current()) return;
       if (invokeError) throw new Error(invokeError.message || "读取钱包资产失败");
       if (data?.success !== true || !Array.isArray(data.items)) {
@@ -230,10 +221,11 @@ export function AssetsPage() {
     void loadAssets();
     return () => { assetReadRef.current++; activeReadRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [walletAddress, wallet?.account.chain]);
+  }, [walletAddress, wallet?.account.chain, listingPage]);
 
   function openListing(asset: NftAsset) {
     if (publishing || confirming) return
+    if(!hasObservedListingAsset(asset)){setNotice(t("Refresh verified NFT assets first.","请先刷新已验证的 NFT 资产。"));return}
     setSelected(asset)
     setMode("sale")
     setNotice("")
@@ -287,6 +279,7 @@ export function AssetsPage() {
 
   function submitListingIntent() {
     if (!selected || !mode) return
+    if(!hasObservedListingAsset(selected)){setNotice(t("Refresh verified NFT assets and reopen listing.","请刷新已验证的 NFT 资产并重新打开上架。"));return}
     if (!salePriceValid) {
       setNotice(t("Enter a valid sale price.", "请输入有效的出售价格。"))
       return
@@ -312,17 +305,16 @@ export function AssetsPage() {
   }
 
   async function beginListing(asset: NftAsset, price: string, seller: string,terms?:UnifiedSaleTerms) {
-    if (publishing || confirming || connecting || verifying || intentRef.current) return
+    if (publishing || confirming || connecting || verifying || intentRef.current || !hasObservedListingAsset(asset)) return
     setNotice("")
     resetListingFeedback()
     setConfirming(true)
     setCheckingSession(true)
-    const intent = { asset, price, seller, terms, expires: Date.now() + 300000, awaitingProof: false, sawUnverified: false }
+    const intent = { asset, price, seller, terms, expires: Date.now() + 300000 }
     intentRef.current = intent
     try {
-      // Check the authoritative session before opening any funded wallet request.
-      await ensureAnonymousSession()
-      const { data, error } = await anonymousSupabase.functions.invoke("ton-proof-status", { body: {} })
+      // Keep the observed inventory and native session through the proof check.
+      const { data, error } = await checkListingProof(seller,asset,()=>intentRef.current===intent)
       if (intentRef.current !== intent) return
       if (error || data?.success !== true) throw new Error(t("Unable to restore wallet session. No transaction was sent.", "无法恢复钱包会话，未发送交易。"))
       if (tonConnectUI.wallet?.account.address !== seller || tonConnectUI.wallet?.account.chain !== "-239") {
@@ -334,32 +326,17 @@ export function AssetsPage() {
         void handlePublish(asset, price,"",terms)
         return
       }
-      intent.awaitingProof = true
-      intent.sawUnverified = !isWalletVerified
-      setCheckingSession(false)
-      await connectAndVerifyWallet(true)
+      // A replacement proof/session cannot automatically resume a stale
+      // listing click. The user must refresh assets and explicitly restart.
+      throw Error(t("Verify your wallet, refresh assets and restart listing. No transaction was requested.","请重新验证钱包、刷新资产并重新上架。未请求交易。"))
     } catch (cause) {
       if (intentRef.current !== intent) return
       intentRef.current = null
       setNotice(cause instanceof Error ? cause.message : t("Unable to prepare listing.", "无法准备上架。"))
+      setConfirming(false)
       setCheckingSession(false)
     }
   }
-
-  useEffect(() => {
-    const intent = intentRef.current
-    if (!intent || !intent.awaitingProof) return
-    if (!isWalletVerified) { intent.sawUnverified = true; return }
-    if (!intent.sawUnverified || !wallet) return
-    intentRef.current = null
-    if (Date.now() > intent.expires || wallet.account.address !== intent.seller || wallet.account.chain !== "-239") {
-      setNotice(t("Wallet or listing authorization changed. Start again.", "钱包或上架授权已变化，请重新操作。"))
-      return
-    }
-    try {
-      void handlePublish(intent.asset, intent.price,"",intent.terms)
-    } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Unable to read listing state.") }
-  }, [isWalletVerified, wallet, activeListing])
 
   function typeLabel(type: AssetType) {
     if (type === "username") return t("Usernames", "用户名")
@@ -433,10 +410,10 @@ export function AssetsPage() {
                     {asset.verification_status === "discovered_unverified" && <p className="text-xs text-amber-300">{t("Discovered gift — collection verification pending; not eligible for custody.", "已发现礼物 — 集合真实性待核验，暂不可托管。")}</p>}
                     <p className="mt-1 break-all text-[11px] text-zinc-500">{asset.address}</p>
                   </div>
-                  <button type="button" onClick={() => openListing(asset)} className="w-full rounded-xl border border-[#228bdc] bg-[#228bdc] px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1978c2] hover:border-[#1978c2]">
+                  <button type="button" disabled={!hasObservedListingAsset(asset)} onClick={() => openListing(asset)} className="w-full rounded-xl border border-[#228bdc] bg-[#228bdc] px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1978c2] hover:border-[#1978c2]">
                     {(asset.collection_authorized === true) ? t("Sell", "出售") : t("View listing availability", "查看上架支持情况")}
                   </button>
-                  {asset.collection_authorized===true&&<button type="button" disabled={publishing||confirming||!!mode} onClick={()=>setAuctionAsset(asset)} className="w-full rounded-xl border border-sky-500/40 px-3 py-2.5 text-sm font-semibold text-sky-300 disabled:opacity-40">{t("List for Auction","拍卖上架")}</button>}
+                  {asset.collection_authorized===true&&<button type="button" disabled={publishing||confirming||!!mode||!hasObservedListingAsset(asset)} onClick={()=>{if(hasObservedListingAsset(asset))setAuctionAsset(asset)}} className="w-full rounded-xl border border-sky-500/40 px-3 py-2.5 text-sm font-semibold text-sky-300 disabled:opacity-40">{t("List for Auction","拍卖上架")}</button>}
                 </div>
               </article>
             ))}
@@ -446,7 +423,7 @@ export function AssetsPage() {
 
       <p className="text-xs text-zinc-500">{t("Wallet discovery is separate from custody authorization. Discovered gifts may require further verification.", "钱包资产发现与托管授权独立，自动发现的礼物可能仍需真实性核验。")} <Link to="/" className="text-sky-400 hover:underline">{t("Back to marketplace", "返回商城")}</Link></p>
 
-      {auctionAsset&&<AuctionDraftDialog asset={auctionAsset} onClose={()=>setAuctionAsset(null)}/>}
+      {auctionAsset&&hasObservedListingAsset(auctionAsset)&&<AuctionDraftDialog asset={auctionAsset} onClose={()=>setAuctionAsset(null)}/>}
       {selected && mode && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSale() }}>
           {confirming ? (
