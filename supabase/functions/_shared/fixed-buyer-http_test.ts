@@ -5,12 +5,12 @@ import {createPurchaseIntentHandler} from "../marketplace-v3-mainnet-purchase-in
 const at=1797670000000,actor="10000000-0000-4000-8000-000000000001",sid="10000000-0000-4000-8000-000000000002",wid="10000000-0000-4000-8000-000000000003",catalogId="10000000-0000-4000-8000-000000000004",orderId="10000000-0000-4000-8000-000000000005",intentId="10000000-0000-4000-8000-000000000006";
 const wallet="0:"+"a".repeat(64),seller="0:"+"b".repeat(64),item="0:"+"c".repeat(64),market="EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg",marketRaw=Address.parse(market).toRawString(),pid="9007199254740993",query="9007199254740994",order="9007199254740995",price="1000000000",token="synthetic.only.token.not.real.1234";
 const body={product_id:pid,marketplace_address:market,buyer_address:wallet},purchase={...body,product_uuid:catalogId,price_nano:price};
-const env=(k:string)=>({SUPABASE_URL:"https://qmvvlkierfiogituccbo.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"synthetic-db-key-not-real-1234",V3_MAINNET_MARKETPLACE_ADDRESS:market,TONCENTER_MAINNET_API_KEY:"synthetic-rpc-key"} as Record<string,string>)[k];
+const env=(k:string)=>({SUPABASE_URL:"https://qmvvlkierfiogituccbo.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"synthetic-db-key-not-real-1234",V3_MAINNET_MARKETPLACE_ADDRESS:market,TONCENTER_MAINNET_API_KEY:"synthetic-rpc-key",V3_MAINNET_TREASURY_ADDRESS:"0:"+"d".repeat(64)} as Record<string,string>)[k];
 const proof={wallet_identity_id:wid,wallet_address:wallet,network:"-239",verified_at:new Date(at-1000).toISOString(),proof_expires_at:new Date(at+600000).toISOString()};
 const claims={sub:actor,session_id:sid,aal:"aal1",exp:at/1000+600};
 const catalog={id:catalogId,type:"username",price:"1",currency:"TON",status:"listed",delivery_mode:"escrow",listing_kind:"sale",product_metadata:{v3_mainnet_product_id:pid,v3_mainnet_marketplace_address:market},marketplace_contract_address:market,marketplace_product_id:pid,nft_item_address:item,seller_wallet_raw:seller};
 const indexed={id:orderId,network_global_id:-239,marketplace_raw:marketRaw,chain_order_id:order,chain_product_id:pid,payment_query_id:query,price_nano:price,reserve_nano:"200000000",buyer_wallet_raw:wallet,seller_wallet_raw:seller,nft_item_raw:item,payment_tx_hash:"d".repeat(64),nft_delivery_tx_hash:null,payment_state:"observed",nft_delivery_state:"unverified",reserve_state:"allocated",settlement_state:"unverified",updated_at:new Date(at).toISOString()};
-const linked={id:intentId,network_global_id:-239,marketplace_raw:marketRaw,chain_product_id:pid,buyer_wallet_raw:wallet,payment_query_id:query,price_nano:price,reserve_nano:"200000000",state:"observed",bound_order_id:orderId};
+const linked={id:intentId,requester_id:actor,network_global_id:-239,marketplace_raw:marketRaw,chain_product_id:pid,buyer_wallet_raw:wallet,payment_query_id:query,price_nano:price,reserve_nano:"200000000",state:"observed",bound_order_id:orderId};
 const prior={...linked,state:"prepared",deadline_seconds:at/1000+120};
 const check=(v:unknown,m:string)=>{if(!v)throw Error(m)};
 type Row=Record<string,unknown>;
@@ -19,6 +19,7 @@ function fixture(){
  let user:Row|null={id:actor,is_anonymous:true},claim:Row={...claims},walletRows:Row[]=[{...proof}],proofReads=0;
  let data:Row|null={...indexed},links:Row[]=[{...linked}],product:Row={...catalog},previous:Row[]=[{...prior}],release=false,changeOnSecondProof:Row|null=null,changeClaimsOnSecond:Row|null=null;
  let inserts=0,signs=0,reads=0,replaceAfterInsert=false,atomicCalls=0;
+ let statusCalls=0,statusError=false,statusOverride:Row|null=null,lastStatus:Row|null=null,progress:Row|null=null,receipts:Row[]=[];
  let atomicError=false,catalogError=false,atomicOverride:Row|null=null,snapshotOverride:string|null=null,lastAtomic:Row|null=null;
  const db={
   auth:{
@@ -26,6 +27,13 @@ function fixture(){
    getClaims(t:string){check(t===token,"unexpected claims token");calls.push("getClaims");return Promise.resolve({data:{claims:replaceAfterInsert&&inserts>0?{...claim,session_id:wid}:changeClaimsOnSecond&&proofReads>0?{...claim,...changeClaimsOnSecond}:claim},error:null})}
   },
   rpc(name:string,args:Row){
+   if(name==="w03_v3_order_status_snapshot"){
+    calls.push("atomicStatus");++statusCalls;lastStatus=args;
+    check(args.a===actor&&args.s===sid&&args.w===wid&&args.level==="aal1"&&args.wallet===wallet,"wrong atomic status claims");
+    check(args.revision===walletRows[0].verified_at&&args.expiry===walletRows[0].proof_expires_at&&args.token_exp===new Date(claims.exp*1000).toISOString(),"wrong atomic status proof");
+    check(args.product===pid,"wrong atomic status product");
+    return Promise.resolve({data:statusError?null:statusOverride??(data?{outcome:"found",order:data,intent:links[0],progress,receipts}:{outcome:"not_found"}),error:statusError?{code:"PGRST202"}:null});
+   }
    if(name==="w03_v3_catalog_snapshot"){
     check(args.catalog===catalogId,"wrong snapshot scope");calls.push("catalogSnapshot");
     return Promise.resolve({data:catalogError?null:snapshotOverride??JSON.stringify(product),error:catalogError?{code:"PGRST202"}:null});
@@ -47,6 +55,7 @@ function fixture(){
    calls.push("walletProof");++proofReads;return Promise.resolve({data:proofReads===2&&changeOnSecondProof?[changeOnSecondProof]:walletRows,error:null})
   },
   from(table:string){
+   if(statusCalls>0)throw Error("V3 status attempted legacy direct access after RPC");
    if(table==="marketplace_v3_mainnet_purchase_intents"&&atomicCalls>0)throw Error("V3 attempted legacy direct access after RPC");
    calls.push(table);const where:Row={table};filters.push(where);
    const result=()=>{
@@ -75,7 +84,7 @@ function fixture(){
  }) as typeof fetch;
  const status=createOrderStatusHandler({env,client,now:()=>at});
  const intent=createPurchaseIntentHandler({env,client,now:()=>at,fetcher,control:async()=>{throw Error("V4 control must stay closed")},signAnchor:()=>{++signs;throw Error("No signing in fixture")}});
- return {status,intent,calls,filters,get inserts(){return inserts},get signs(){return signs},get reads(){return reads},get atomicCalls(){return atomicCalls},get lastAtomic(){return lastAtomic},disableAtomic(){atomicError=true},disableSnapshot(){catalogError=true},setAtomic(v:Row){atomicOverride=v},setSnapshot(v:string){snapshotOverride=v},setUser(v:Row|null){user=v},setClaims(v:Row){claim=v},setProof(v:Row[]){walletRows=v},setOrder(v:Row|null){data=v},setLinks(v:Row[]){links=v},setCatalog(v:Row){product=v},setPrior(v:Row[]){previous=v},enableSyntheticRelease(){release=true},changeProof(v:Row){changeOnSecondProof=v},changeClaims(patch:Row={session_id:wid}){changeClaimsOnSecond=patch},replaceSessionAfterInsert(){replaceAfterInsert=true}};
+ return {status,intent,calls,filters,get inserts(){return inserts},get signs(){return signs},get reads(){return reads},get atomicCalls(){return atomicCalls},get statusCalls(){return statusCalls},get lastStatus(){return lastStatus},disableStatus(){statusError=true},setStatus(v:Row){statusOverride=v},setProgress(v:Row|null){progress=v},setReceipts(v:Row[]){receipts=v},get lastAtomic(){return lastAtomic},disableAtomic(){atomicError=true},disableSnapshot(){catalogError=true},setAtomic(v:Row){atomicOverride=v},setSnapshot(v:string){snapshotOverride=v},setUser(v:Row|null){user=v},setClaims(v:Row){claim=v},setProof(v:Row[]){walletRows=v},setOrder(v:Row|null){data=v},setLinks(v:Row[]){links=v},setCatalog(v:Row){product=v},setPrior(v:Row[]){previous=v},enableSyntheticRelease(){release=true},changeProof(v:Row){changeOnSecondProof=v},changeClaims(patch:Row={session_id:wid}){changeClaimsOnSecond=patch},replaceSessionAfterInsert(){replaceAfterInsert=true}};
 }
 function request(b:Row,auth=true,origin="http://localhost:5173"){
  return new Request("https://synthetic.invalid/edge",{method:"POST",headers:{origin,"content-type":"application/json",apikey:"synthetic-client-key-only-123456",...(auth?{authorization:"Bearer "+token}:{})},body:JSON.stringify(b)});
@@ -83,14 +92,14 @@ function request(b:Row,auth=true,origin="http://localhost:5173"){
 async function expect(r:Response,status:number){const b=await r.json();check(r.status===status,"HTTP "+r.status+" expected "+status+" "+JSON.stringify(b));check(r.headers.get("cache-control")==="no-store","missing no-store");return b}
 Deno.test("R6 E actual status HTTP rejects unverified caller before order query",async()=>{
  for(const change of [(x:ReturnType<typeof fixture>)=>x.setUser(null),(x:ReturnType<typeof fixture>)=>x.setUser({id:actor,is_anonymous:false}),(x:ReturnType<typeof fixture>)=>x.setProof([{...proof,wallet_address:seller}]),(x:ReturnType<typeof fixture>)=>x.setProof([{...proof,proof_expires_at:new Date(at).toISOString()}]),(x:ReturnType<typeof fixture>)=>x.setClaims({...claims,session_id:null}),(x:ReturnType<typeof fixture>)=>x.setProof([proof,proof])]){
-  const x=fixture();change(x);await expect(await x.status(request(body)),403);check(!x.calls.includes("marketplace_v3_mainnet_orders"),"unadmitted order read");
+  const x=fixture();change(x);await expect(await x.status(request(body)),403);check(!x.calls.includes("marketplace_v3_mainnet_orders")&&x.statusCalls===0,"unadmitted order read");
  }
  const x=fixture();await expect(await x.status(request(body,false)),401);check(x.calls.length===0,"missing bearer reached backend");
 });
 Deno.test("R6 E actual status HTTP exact order and not found projection remain nonpayable",async()=>{
  const x=fixture(),b=await expect(await x.status(request(body)),200);
  check(b.found===true&&b.order_id===order&&b.product_id===pid&&b.intent_id===intentId&&b.buyer_wallet_raw===wallet&&b.marketplace_raw===marketRaw&&b.completed===false&&b.maySign===false&&b.mayBroadcast===false,"exact status projection mismatch");
- const q=x.filters[0];check(q.network_global_id===-239&&q.marketplace_raw===marketRaw&&q.chain_product_id===pid&&q.buyer_wallet_raw===wallet,"wrong database scope");
+ const q=x.lastStatus;check(x.statusCalls===1&&x.filters.length===0&&q?.market===marketRaw&&q?.product===pid&&q?.wallet===wallet&&q?.a===actor,"wrong atomic database scope");
  const y=fixture();y.setOrder(null);const z=await expect(await y.status(request(body)),200);check(z.found===false&&z.product_id===pid&&z.buyer_wallet_raw===wallet&&z.mayBroadcast===false,"not found projection mismatch");
 });
 Deno.test("R6 E actual status HTTP rejects substituted order intent and missing finalized receipts",async()=>{
@@ -135,7 +144,7 @@ Deno.test("R6 E persistent wallet reproof at unchanged expiry seals actual buyer
  await expect(await y.intent(request(purchase)),409);check(y.inserts===0&&y.signs===0,"same-expiry reproof inserted intent");
  for(const value of [undefined,"invalid",new Date(at+1000).toISOString()]){
   const z=fixture();z.setProof([{...persistent,verified_at:value}]);await expect(await z.status(request(body)),403);
-  check(!z.calls.includes("marketplace_v3_mainnet_orders"),"invalid proof revision reached order query");
+  check(!z.calls.includes("marketplace_v3_mainnet_orders")&&z.statusCalls===0,"invalid proof revision reached order query");
  }
 });
 
@@ -149,11 +158,11 @@ Deno.test("W03-B1 actual fixed-buyer HTTP denies invalid native claims and malfo
  for(const patch of [{sub:wid},{aal:"aal3"},{exp:at/1000},{exp:Number.MAX_SAFE_INTEGER},{session_id:"not-a-uuid"}]){
   const x=fixture();x.setClaims({...claims,...patch});
   await expect(await x.status(request(body)),403);
-  check(!x.calls.includes("marketplace_v3_mainnet_orders"),"invalid claim reached order query");
+  check(!x.calls.includes("marketplace_v3_mainnet_orders")&&x.statusCalls===0,"invalid claim reached order query");
  }
  const x=fixture();x.setProof([{...proof,wallet_identity_id:"not-a-uuid"}]);
  await expect(await x.status(request(body)),403);
- check(!x.calls.includes("marketplace_v3_mainnet_orders"),"malformed wallet UUID reached order query");
+ check(!x.calls.includes("marketplace_v3_mainnet_orders")&&x.statusCalls===0,"malformed wallet UUID reached order query");
 });
 Deno.test("W03-B1 actual fixed-buyer HTTP fences AAL, token expiry and wallet identity substitution",async()=>{
  for(const patch of [{aal:"aal2"},{exp:claims.exp+1},{sub:wid}]){
@@ -197,5 +206,51 @@ Deno.test("W03-B3 malformed, unsafe or mismatched atomic output cannot expose an
   const x=fixture();x.enableSyntheticRelease();x.setAtomic({...ok,...patch});
   const b=await expect(await x.intent(request(purchase)),409);
   check(b.intent_id===undefined&&b.query_id===undefined&&x.signs===0&&!x.calls.includes("marketplace_v3_mainnet_purchase_intents"),"malformed RPC response leaked payment intent");
+ }
+});
+
+Deno.test("W03-B3-Read V3 RPC denial, absence, malformed projection or other requester never leaks identifiers",async()=>{
+ for(const [change,code] of [
+  [(x:ReturnType<typeof fixture>)=>x.disableStatus(),502],
+  [(x:ReturnType<typeof fixture>)=>x.setStatus({outcome:"denied"}),403],
+  [(x:ReturnType<typeof fixture>)=>x.setStatus({outcome:"not_found",order_id:order}),502],
+  [(x:ReturnType<typeof fixture>)=>x.setStatus({outcome:"found",order:indexed,intent:{...linked,requester_id:sid},progress:null,receipts:[]}),502],
+  [(x:ReturnType<typeof fixture>)=>x.setStatus({outcome:"found",order:indexed,intent:linked,progress:null,receipts:Array(33).fill({})}),502],
+ ] as const){
+  const x=fixture();change(x);const b=await expect(await x.status(request(body)),code);
+  check(x.statusCalls===1&&x.filters.length===0&&b.order_id===undefined&&b.intent_id===undefined&&b.found===undefined,"failure leaked or fell back");
+ }
+});
+Deno.test("W03-B3-Read historical V3 contract is exact, not current namespace or arbitrary address",async()=>{
+ const old="EQCHjJeq3pV4awBXTx7eo7NxZktxybT4Gz3UkDI37Ta-QL-v",raw=Address.parse(old).toRawString();
+ const x=fixture();x.setOrder({...indexed,marketplace_raw:raw});x.setLinks([{...linked,marketplace_raw:raw}]);
+ const b=await expect(await x.status(request({...body,marketplace_address:old})),200);
+ check(b.found===true&&b.marketplace_raw===raw&&x.lastStatus?.market===raw&&x.filters.length===0,"history namespace not exact");
+ const y=fixture();y.setOrder({...indexed,marketplace_raw:raw});
+ await expect(await y.status(request(body)),502);
+ const z=fixture();await expect(await z.status(request({...body,marketplace_address:seller})),404);
+ check(z.statusCalls===0,"arbitrary namespace queried");
+});
+Deno.test("W03-B3-Read exact progress and five independently finalized receipts remain mandatory",async()=>{
+ const progress={network_global_id:-239,marketplace_raw:marketRaw,chain_order_id:order,stage:"vault_observed_unfinalized",statement_hash:"a".repeat(64),observed_at:new Date(at).toISOString()};
+ const x=fixture();x.setOrder({...indexed,settlement_state:"observed"});x.setProgress(progress);
+ const b=await expect(await x.status(request(body)),200);
+ check(b.completed===false&&b.settlement_progress==="vault_observed_unfinalized","unfinalized progress incorrectly completed");
+ const y=fixture();y.setOrder({...indexed,settlement_state:"observed"});y.setProgress({...progress,chain_order_id:"1"});
+ await expect(await y.status(request(body)),502);
+ const z=fixture();z.setOrder({...indexed,settlement_state:"observed"});await expect(await z.status(request(body)),502);
+});
+
+Deno.test("W03-B3-Read completed snapshot uses exact receipt hashes, amounts and finality; never grants spend authority",async()=>{
+ const final={...indexed,payment_state:"finalized",nft_delivery_state:"finalized",reserve_state:"refunded",settlement_state:"finalized",nft_delivery_tx_hash:"e".repeat(64)};
+ const kinds=["payment_inbound","nft_delivery","reserve_refund_receipt","seller_payout","platform_payout"];
+ const accounts=[marketRaw,item,wallet,seller,"0:"+"d".repeat(64)];
+ const rows=kinds.map((evidence_kind,i)=>({evidence_kind,account_raw:accounts[i],tx_hash:["d","e","a","b","c"][i].repeat(64),message_hash:"f".repeat(64),lt:"9007199254740993",amount_nano:evidence_kind==="reserve_refund_receipt"?"200000000":"1",tx_success:true,recipient_finalized:true,block_seqno:1}));
+ const x=fixture();x.setOrder(final);x.setReceipts(rows);
+ const b=await expect(await x.status(request(body)),200);
+ check(b.completed===true&&b.maySign===false&&b.mayBroadcast===false&&x.filters.length===0&&b.receipts===undefined&&b.requester_id===undefined,"valid finality response mismatch");
+ for(const bad of [rows.slice(1),[...rows,rows[0]],rows.map((r,i)=>i===2?{...r,amount_nano:"200000001"}:r),rows.map((r,i)=>i===0?{...r,tx_hash:"0".repeat(64)}:r),rows.map((r,i)=>i===4?{...r,recipient_finalized:false}:r)]){
+  const y=fixture();y.setOrder(final);y.setReceipts(bad);const r=await expect(await y.status(request(body)),502);
+  check(r.completed===undefined&&r.order_id===undefined&&y.filters.length===0,"incomplete evidence leaked completion");
  }
 });

@@ -182,5 +182,9 @@
   {
     "path": "supabase/migrations/20261220020000_w03_v3_atomic_unsigned_purchase_intent.sql",
     "sha": "bf261bc292f8a0e281261303ae2632236f069143"
+  },
+  {
+    "path": "supabase/migrations/20261220030000_w03_v3_atomic_order_status_snapshot.sql",
+    "sha": "8f0a93f7136cf1b64ef409e557974cfcbf594862"
   }
 ]
