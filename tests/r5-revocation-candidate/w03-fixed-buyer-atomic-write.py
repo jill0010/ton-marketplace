@@ -20,7 +20,13 @@ lab.CLONE = "w03_buyer_write_" + lab.TAG
 CLONE, BASE = lab.CLONE, lab.BASE
 WRITER, READER = "w03_buyer_writer", "r6_fixed_buyer_reader"
 SQL = HERE / "w03-fixed-buyer-atomic-write.review.sql"
+# Defaults preserve the accepted B2 review-only run. The B3 isolated
+# migration test reuses the exact assertions against the versioned RPC.
 FN = "w03_buyer_write_review.prepare_unsigned"
+HELPER = "w03_buyer_write_review.mainnet_raw"
+SNAP_TYPE = "jsonb"
+AUCTION_CHANGE = "listing_kind='auction'"
+AUCTION_RESTORE = "listing_kind='fixed_price'"
 SIG = FN + "(uuid,uuid,text,timestamptz,uuid,text,timestamptz,timestamptz,uuid,text,numeric,numeric,numeric,bigint,jsonb)"
 INTENT = "public.marketplace_v3_mainnet_purchase_intents"
 SESSION, PROOF, ORDER, RECEIPT = lab.SESSION, lab.PROOF, lab.ORDER, lab.RECEIPT
@@ -58,7 +64,9 @@ def snapshot(p):
 
 def args(index=0, query_id=700001, *, actor=A, session=S, identity=W, wallet=WA,
          revision=None, token=None, expiry=INF, deadline=None, aal="aal1", snap=None,
-         market=M, price=PRICE, product=None):
+         market=None, price=PRICE, product=None):
+    if market is None:
+        market=M
     if revision is None:
         revision=q(f"select proof_verified_at from {PROOF} where auth_user_id={actor};")
     if token is None:
@@ -69,7 +77,7 @@ def args(index=0, query_id=700001, *, actor=A, session=S, identity=W, wallet=WA,
         snap=snapshot(P[index])
     return (f"{actor},{session},{lit(aal)},{lit(token)},{identity},{wallet},"
             f"{lit(revision)},{lit(expiry)},{P[index]},{market},"
-            f"{PRODUCT[index] if product is None else product},{price},{query_id},{deadline},{lit(snap)}::jsonb")
+            f"{PRODUCT[index] if product is None else product},{price},{query_id},{deadline},{lit(snap)}::{SNAP_TYPE}")
 
 def select_call(a):
     return f"select {FN}({a})::text;"
@@ -166,7 +174,7 @@ def run_tests():
     for v,expected in [(market,market),(good,market),(friendly(market,81),market),
                        (friendly(market,145),""),(friendly(market,17,255),""),
                        (good[:-1]+("A" if good[-1]!="A" else "B"),"")]:
-        expect(q(f"select w03_buyer_write_review.mainnet_raw({lit(v)});"),expected,"address normalization")
+        expect(q(f"select {HELPER}({lit(v)});"),expected,"address normalization")
     print("PASS synthetic TON address encodings and network/checksum rejection",flush=True)
     # ACL: test exact service entry, not a browser or a superuser definer.
     expect(q(f"select has_function_privilege('service_role','{SIG}','execute') and "
@@ -210,7 +218,7 @@ def run_tests():
         no_write(a,label)
     # Even a matching snapshot cannot turn an unsupported listing into V3 escrow.
     for label,change,restore in [
-        ("auction forbidden","listing_kind='auction'","listing_kind='fixed_price'"),
+        ("auction forbidden",AUCTION_CHANGE,AUCTION_RESTORE),
         ("manual listing forbidden","delivery_mode='manual'","delivery_mode='escrow'"),
         ("V4 forbidden","product_metadata=product_metadata||'{\"chain_version\":\"v4-mainnet\"}'::jsonb",
          "product_metadata=product_metadata-'chain_version'"),

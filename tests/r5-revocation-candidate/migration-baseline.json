@@ -178,5 +178,9 @@
   {
     "path": "supabase/migrations/20261208205933_premium_hide_cancelled_gram_checkout.sql",
     "sha": "2e2944f1d30de593068812d9ea58eb10a2d0dd9d"
+  },
+  {
+    "path": "supabase/migrations/20261220020000_w03_v3_atomic_unsigned_purchase_intent.sql",
+    "sha": "bf261bc292f8a0e281261303ae2632236f069143"
   }
 ]

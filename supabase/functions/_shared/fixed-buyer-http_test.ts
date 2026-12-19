@@ -18,14 +18,36 @@ function fixture(){
  const calls:string[]=[],filters:Record<string,unknown>[]=[];
  let user:Row|null={id:actor,is_anonymous:true},claim:Row={...claims},walletRows:Row[]=[{...proof}],proofReads=0;
  let data:Row|null={...indexed},links:Row[]=[{...linked}],product:Row={...catalog},previous:Row[]=[{...prior}],release=false,changeOnSecondProof:Row|null=null,changeClaimsOnSecond:Row|null=null;
- let inserts=0,signs=0,reads=0,replaceAfterInsert=false;
+ let inserts=0,signs=0,reads=0,replaceAfterInsert=false,atomicCalls=0;
+ let atomicError=false,catalogError=false,atomicOverride:Row|null=null,snapshotOverride:string|null=null,lastAtomic:Row|null=null;
  const db={
   auth:{
    getUser(t:string){check(t===token,"unexpected auth token");calls.push("getUser");return Promise.resolve({data:{user},error:null})},
    getClaims(t:string){check(t===token,"unexpected claims token");calls.push("getClaims");return Promise.resolve({data:{claims:replaceAfterInsert&&inserts>0?{...claim,session_id:wid}:changeClaimsOnSecond&&proofReads>0?{...claim,...changeClaimsOnSecond}:claim},error:null})}
   },
-  rpc(name:string,args:Row){check(name==="get_current_ton_wallet_identity"&&args.p_auth_user_id===actor,"wrong wallet RPC");calls.push("walletProof");++proofReads;return Promise.resolve({data:proofReads===2&&changeOnSecondProof?[changeOnSecondProof]:walletRows,error:null})},
+  rpc(name:string,args:Row){
+   if(name==="w03_v3_catalog_snapshot"){
+    check(args.catalog===catalogId,"wrong snapshot scope");calls.push("catalogSnapshot");
+    return Promise.resolve({data:catalogError?null:snapshotOverride??JSON.stringify(product),error:catalogError?{code:"PGRST202"}:null});
+   }
+   if(name==="w03_v3_prepare_unsigned"){
+    calls.push("atomicPrepare");++atomicCalls;lastAtomic=args;
+    check(args.a===actor&&args.s===sid&&args.w===wid&&args.level==="aal1"&&args.wallet===wallet,"wrong server claims");
+    check(args.revision===walletRows[0].verified_at&&args.expiry===walletRows[0].proof_expires_at&&
+     args.token_exp===new Date(claims.exp*1000).toISOString(),"wrong exact proof/expiry");
+    check(args.catalog===catalogId&&args.market===marketRaw&&args.product===pid&&args.price===price&&
+     args.expected_catalog_text===(snapshotOverride??JSON.stringify(product)),"wrong atomic catalog or amount");
+    if(atomicError)return Promise.resolve({data:null,error:{code:"PGRST202"}});
+    if(atomicOverride)return Promise.resolve({data:atomicOverride,error:null});
+    if(previous.length)return Promise.resolve({data:{outcome:"recovered",intent_id:intentId,query_id:query,deadline_seconds:at/1000+120,maySign:false,mayBroadcast:false},error:null});
+    ++inserts;
+    return Promise.resolve({data:{outcome:"created",intent_id:intentId,query_id:args.query_id,deadline_seconds:args.deadline,maySign:false,mayBroadcast:false},error:null});
+   }
+   check(name==="get_current_ton_wallet_identity"&&args.p_auth_user_id===actor,"wrong wallet RPC");
+   calls.push("walletProof");++proofReads;return Promise.resolve({data:proofReads===2&&changeOnSecondProof?[changeOnSecondProof]:walletRows,error:null})
+  },
   from(table:string){
+   if(table==="marketplace_v3_mainnet_purchase_intents"&&atomicCalls>0)throw Error("V3 attempted legacy direct access after RPC");
    calls.push(table);const where:Row={table};filters.push(where);
    const result=()=>{
     if(table==="marketplace_v3_mainnet_orders")return {data,error:null};
@@ -53,7 +75,7 @@ function fixture(){
  }) as typeof fetch;
  const status=createOrderStatusHandler({env,client,now:()=>at});
  const intent=createPurchaseIntentHandler({env,client,now:()=>at,fetcher,control:async()=>{throw Error("V4 control must stay closed")},signAnchor:()=>{++signs;throw Error("No signing in fixture")}});
- return {status,intent,calls,filters,get inserts(){return inserts},get signs(){return signs},get reads(){return reads},setUser(v:Row|null){user=v},setClaims(v:Row){claim=v},setProof(v:Row[]){walletRows=v},setOrder(v:Row|null){data=v},setLinks(v:Row[]){links=v},setCatalog(v:Row){product=v},setPrior(v:Row[]){previous=v},enableSyntheticRelease(){release=true},changeProof(v:Row){changeOnSecondProof=v},changeClaims(patch:Row={session_id:wid}){changeClaimsOnSecond=patch},replaceSessionAfterInsert(){replaceAfterInsert=true}};
+ return {status,intent,calls,filters,get inserts(){return inserts},get signs(){return signs},get reads(){return reads},get atomicCalls(){return atomicCalls},get lastAtomic(){return lastAtomic},disableAtomic(){atomicError=true},disableSnapshot(){catalogError=true},setAtomic(v:Row){atomicOverride=v},setSnapshot(v:string){snapshotOverride=v},setUser(v:Row|null){user=v},setClaims(v:Row){claim=v},setProof(v:Row[]){walletRows=v},setOrder(v:Row|null){data=v},setLinks(v:Row[]){links=v},setCatalog(v:Row){product=v},setPrior(v:Row[]){previous=v},enableSyntheticRelease(){release=true},changeProof(v:Row){changeOnSecondProof=v},changeClaims(patch:Row={session_id:wid}){changeClaimsOnSecond=patch},replaceSessionAfterInsert(){replaceAfterInsert=true}};
 }
 function request(b:Row,auth=true,origin="http://localhost:5173"){
  return new Request("https://synthetic.invalid/edge",{method:"POST",headers:{origin,"content-type":"application/json",apikey:"synthetic-client-key-only-123456",...(auth?{authorization:"Bearer "+token}:{})},body:JSON.stringify(b)});
@@ -99,8 +121,8 @@ Deno.test("R6 E actual intent HTTP exact prior recovery and changed native admis
 });
 Deno.test("R6 E actual intent HTTP synthetic unsigned insert exact binding and expiry recheck",async()=>{
  const x=fixture();x.enableSyntheticRelease();x.setPrior([]);const b=await expect(await x.intent(request(purchase)),200);
- const row=x.filters.find(q=>q.insert)?.insert as Row;
- check(x.inserts===1&&x.signs===0&&row.requester_id===actor&&row.chain_product_id===pid&&row.buyer_wallet_raw===wallet&&row.catalog_product_id===catalogId&&row.payment_query_id===b.query_id&&row.v4_signed_payload===undefined&&b.maySign===false&&b.mayBroadcast===false,"unsigned insert mismatch");
+ const row=x.lastAtomic as Row;
+ check(x.atomicCalls===1&&x.inserts===1&&x.signs===0&&row.a===actor&&row.product===pid&&row.wallet===wallet&&row.catalog===catalogId&&row.query_id===b.query_id&&row.v4_signed_payload===undefined&&!x.calls.includes("marketplace_v3_mainnet_purchase_intents")&&b.maySign===false&&b.mayBroadcast===false,"unsigned atomic insert mismatch");
  const y=fixture();y.enableSyntheticRelease();y.setPrior([]);y.changeProof({...proof,proof_expires_at:new Date(at).toISOString()});await expect(await y.intent(request(purchase)),409);check(y.inserts===0&&y.signs===0,"expired proof inserted intent");
 });
 
@@ -145,4 +167,35 @@ Deno.test("W03-B1 actual fixed-buyer HTTP fences AAL, token expiry and wallet id
  const x=fixture();x.changeProof({...proof,wallet_identity_id:sid});
  const b=await expect(await x.status(request(body)),403);
  check(b.order_id===undefined,"substituted wallet identity leaked order");
+});
+
+Deno.test("W03-B3 V3 missing or denied atomic RPC never falls back to direct intent reads/writes",async()=>{
+ for(const fault of [(x:ReturnType<typeof fixture>)=>x.disableAtomic(),(x:ReturnType<typeof fixture>)=>x.setAtomic({outcome:"denied",maySign:false,mayBroadcast:false})]){
+  const x=fixture();x.enableSyntheticRelease();x.setPrior([]);fault(x);
+  const b=await expect(await x.intent(request(purchase)),409);
+  check(x.atomicCalls===1&&x.inserts===0&&x.signs===0&&b.intent_id===undefined&&b.query_id===undefined&&
+   !x.calls.includes("marketplace_v3_mainnet_purchase_intents"),"RPC failure bypassed atomic boundary");
+ }
+ const y=fixture();y.enableSyntheticRelease();y.disableSnapshot();
+ await expect(await y.intent(request(purchase)),409);
+ check(y.atomicCalls===0&&y.inserts===0&&!y.calls.includes("products"),"snapshot failure fell back to Data API");
+});
+Deno.test("W03-B3 exact opaque snapshot retains big integers, microsecond proof and native claims",async()=>{
+ const x=fixture();x.enableSyntheticRelease();x.setPrior([]);
+ const exact=JSON.stringify(catalog).replace('"product_metadata":{','"product_metadata":{"precision_probe":18446744073709551615,');
+ x.setSnapshot(exact);x.setProof([{...proof,verified_at:"2026-12-01T00:00:00.123456Z"}]);
+ const b=await expect(await x.intent(request(purchase)),200);
+ check(x.atomicCalls===1&&x.lastAtomic?.expected_catalog_text===exact&&x.lastAtomic?.revision==="2026-12-01T00:00:00.123456Z"&&b.product_id===pid,"opaque snapshot precision loss");
+ const y=fixture();y.enableSyntheticRelease();y.setSnapshot(JSON.stringify({...catalog,marketplace_product_id:Number(pid)}));
+ await expect(await y.intent(request(purchase)),409);
+ check(y.atomicCalls===0,"unsafe numeric ID reached writer");
+});
+Deno.test("W03-B3 malformed, unsafe or mismatched atomic output cannot expose any intent",async()=>{
+ const ok={outcome:"recovered",intent_id:intentId,query_id:query,deadline_seconds:at/1000+120,maySign:false,mayBroadcast:false};
+ for(const patch of [{maySign:true},{mayBroadcast:true},{intent_id:"not-uuid"},{query_id:9007199254740992},
+   {query_id:"18446744073709551616"},{deadline_seconds:at/1000+30},{outcome:"created"},{signed_payload:"forbidden"},{outcome:"unknown"}]){
+  const x=fixture();x.enableSyntheticRelease();x.setAtomic({...ok,...patch});
+  const b=await expect(await x.intent(request(purchase)),409);
+  check(b.intent_id===undefined&&b.query_id===undefined&&x.signs===0&&!x.calls.includes("marketplace_v3_mainnet_purchase_intents"),"malformed RPC response leaked payment intent");
+ }
 });
