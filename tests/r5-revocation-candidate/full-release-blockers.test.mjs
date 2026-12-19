@@ -453,3 +453,13 @@ test("R6.2-D observed alert caller, exact status and one-shot final dispatch rem
  assert.ok(e.includes("scopedAuctionAlert(body,actor.id,session,w.wallet_address")&&!e.includes('list("v4_telegram_identities"')&&h.includes("matchesObservedIdentity")&&h.includes("v4_auction_alert_status")&&h.includes("delivery_enabled:false"));
  assert.ok(w.indexOf('rpc("v4_auction_authorize_customer_alert"')<w.indexOf('fetcher("https://api.telegram.org/bot"')&&w.includes("sameAuthorizedAlert")&&w.includes("authorization_blocked")&&wf.includes("contracts/marketplace/scripts/nft-auction-alert-dispatch.test.mjs")&&wf.includes("supabase/functions/v4-nft-auctions/alert-scope_test.ts"));
 });
+
+test("R6.2-E collectible auction exact asset scope and existing anonymous bearer",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("supabase/functions/_shared/collectible-auction-scope.ts"),f=read("src/lib/auction-business-scope.ts"),a=read("src/lib/nftAuction.ts"),e=read("supabase/functions/v4-nft-auctions/index.ts"),t=read("scripts/anonymous-operation-scope.test.ts");
+ assert.ok(s.includes('network!==-239')&&s.includes('(1n<<256n)')&&s.includes('a.collection_address,a.nft_address,a.item_index,action'));
+ assert.ok(f.includes("structuredClone(body)")&&f.includes("runBoundAnonymous(before,read,live,now")&&f.includes("r.asset_scope!==assetScope")&&f.includes("r.transactions_enabled!==false"));
+ assert.ok(a.includes("publicAuctionRead(body.action)")&&a.includes("anonymousSupabase.auth.getSession()")&&a.includes('Authorization:"Bearer "+token'));
+ assert.ok(e.includes("collectibleAuctionScope(body.action,-239,a)")&&(e.match(/asset_scope:assetScope/g)||[]).length===3&&e.includes("checkAuctionAsset(a,w.wallet_address)"));
+ assert.ok(t.includes("native adapter accepted as collectible")&&t.includes("request mutated or wrong bearer")&&t.includes("delayed auction result rejected"));
+});

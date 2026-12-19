@@ -1,5 +1,6 @@
 import {legacyWalletAdmission} from "../_shared/admin-wallet-business.ts";
 import {scopedAuctionAlert} from "./alert-scope.ts";
+import {collectibleAuctionScope} from "../_shared/collectible-auction-scope.ts";
 import {newListingPricePolicy} from "../_shared/marketplace-v4-sale-terms.ts";
 import {cachedV4Rate} from "../_shared/v4-cached-rate.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -131,7 +132,8 @@ Deno.serve(async(req:Request)=>{
   }
   const config=await business();if(!config.drafts_enabled)return out({success:false,error:"New drafts paused"},409);
   const a=body.asset;
-  if(!a||!raw.test(a.nft_address??"")||!raw.test(a.collection_address??"")||!["username","phone_number","gift"].includes(a.asset_type)||typeof a.title!=="string"||!a.title.trim()||a.title.length>255||typeof a.item_index!=="string"||!/^(0|[1-9][0-9]{0,77})$/.test(a.item_index)||BigInt(a.item_index)>=(1n<<256n)||typeof body.opening!=="string"||typeof body.buy_now!=="string")return out({success:false,error:"Invalid draft"},400);
+  const assetScope=collectibleAuctionScope(body.action,-239,a);
+  if(!assetScope||typeof a.title!=="string"||!a.title.trim()||a.title.length>255||typeof body.opening!=="string"||typeof body.buy_now!=="string")return out({success:false,error:"Invalid draft"},400);
   let terms;try{terms=auctionTerms(body.opening,body.buy_now)}catch{return out({success:false,error:"Invalid auction prices"},400)}
   // Verify the actual NFT against the existing official collection policy and
   // current getter before saving. Do not treat this readback as custody proof.
@@ -139,7 +141,7 @@ Deno.serve(async(req:Request)=>{
   if(allow.length!==1||!await checkAuctionAsset(a,w.wallet_address))return out({success:false,error:"NFT ownership or collection not eligible"},409);
   const existing=await list("v4_nft_auctions",{select:"id",network_global_id:"eq.-239",nft_address:"eq."+a.nft_address,state:"not.in.(settled,cancelled)",limit:"1"});
   if(existing.length)return out({success:false,error:"NFT already in auction"},409);
-  if(body.action==="check-draft")return out({success:true,transactions_enabled:false,wallet:w.wallet_address,eligible:true,checked_at:Math.floor(Date.now()/1000),custody_verified:false});
+  if(body.action==="check-draft")return out({success:true,transactions_enabled:false,wallet:w.wallet_address,asset_scope:assetScope,eligible:true,checked_at:Math.floor(Date.now()/1000),custody_verified:false});
   if(body.action==="submit-listing"){
    if(!Number.isSafeInteger(body.revision)||body.revision!==config.revision)return out({success:false,error:"Auction terms changed"},409);
    let quote;try{quote=await cachedV4Rate()}catch{return out({success:false,error:"Fresh listing rate unavailable"},503)}
@@ -148,13 +150,13 @@ Deno.serve(async(req:Request)=>{
    try{
     const id=await db("rpc/v4_auction_submit_listing",{method:"POST",body:JSON.stringify({p_wallet:w.wallet_address,p_asset:a,p_opening:terms.opening_nano,p_buy_now:terms.buy_now_nano,p_revision:body.revision})});
     if(!uuid.test(id??""))throw Error("Invalid listing result");
-    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,id,state:"awaiting_deployment",custody_verified:false});
+    return out({success:true,transactions_enabled:false,wallet:w.wallet_address,asset_scope:assetScope,id,state:"awaiting_deployment",custody_verified:false});
    }catch{return out({success:false,error:"Listing request changed or already pending"},409)}
   }
   // Wallet identity is verified. Client-supplied NFT metadata remains untrusted
   // draft data and cannot be promoted, deployed or transferred here.
   const row={...terms,seller_wallet:w.wallet_address,nft_address:a.nft_address,collection_address:a.collection_address,item_index:a.item_index,asset_type:a.asset_type,title:a.title.trim(),updated_at:new Date().toISOString()};
   const saved=await db("v4_nft_auction_drafts?on_conflict=seller_wallet,nft_address&select=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify(row)});
-  return out({success:true,transactions_enabled:false,wallet:w.wallet_address,id:saved?.[0]?.id,state:"draft"});
+  return out({success:true,transactions_enabled:false,wallet:w.wallet_address,asset_scope:assetScope,id:saved?.[0]?.id,state:"draft"});
  }catch{return out({success:false,error:"Auction service unavailable"},503)}
 });

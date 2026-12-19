@@ -138,3 +138,40 @@ Deno.test("R6 D observed auction request denies expired or replacement session b
  await denied(()=>registry.run(identity,async()=>session(),()=>false,()=>at,async()=>{sent++;return b}));
  check(sent===0,"stale alert dispatched");
 });
+
+import {collectibleAuctionScope} from "../supabase/functions/_shared/collectible-auction-scope.ts";
+import {runAuctionBusinessRequest,publicAuctionRead} from "../src/lib/auction-business-scope.ts";
+const r6Collectible={nft_address:"0:"+"a".repeat(64),collection_address:"0:"+"b".repeat(64),item_index:"9007199254740993",asset_type:"username"};
+Deno.test("R6 E collectible exact identity separates three kinds, action, item, collection and network",()=>{
+ const key=collectibleAuctionScope("save-draft",-239,r6Collectible);
+ check(key&&key.includes("9007199254740993"),"missing exact large item index");
+ for(const asset of [{...r6Collectible,asset_type:"phone_number"},{...r6Collectible,asset_type:"gift"},{...r6Collectible,item_index:"9007199254740992"},{...r6Collectible,nft_address:"0:"+"c".repeat(64)},{...r6Collectible,collection_address:"0:"+"c".repeat(64)}])check(collectibleAuctionScope("save-draft",-239,asset)!==key,"asset scope collision");
+ check(collectibleAuctionScope("submit-listing",-239,r6Collectible)!==key&&collectibleAuctionScope("save-draft",-3,r6Collectible)===null,"action or network substituted");
+ for(const asset_type of ["channel","supergroup","group","bot","native_gift"])check(collectibleAuctionScope("save-draft",-239,{...r6Collectible,asset_type})===null,"native adapter accepted as collectible");
+ for(const item_index of [9007199254740992,"01",(1n<<256n).toString()])check(collectibleAuctionScope("save-draft",-239,{...r6Collectible,item_index})===null,"invalid index accepted");
+});
+Deno.test("R6 E wallet auction request refuses missing/replaced native session and unsupported actions",async()=>{
+ const b={action:"my-bids",wallet:"0:"+"c".repeat(64)};
+ let sent=0,reads=0;const send=async()=>{sent++;return {success:true,transactions_enabled:false,wallet:b.wallet}};
+ await denied(()=>runAuctionBusinessRequest(b,async()=>null,()=>true,()=>at,send));
+ await denied(()=>runAuctionBusinessRequest(b,async()=>++reads===1?session():session(other),()=>true,()=>at,send));
+ await denied(()=>runAuctionBusinessRequest({...b,action:"alert-preference"},async()=>session(),()=>true,()=>at,send));
+ check(sent===0&&publicAuctionRead("detail")&&!publicAuctionRead("my-bids"),"scope bypass");
+});
+Deno.test("R6 E exact captured bearer, immutable asset request and response scope",async()=>{
+ const wallet="0:"+"c".repeat(64),asset={...r6Collectible},b={action:"save-draft",wallet,asset};const key=collectibleAuctionScope(b.action,-239,asset);
+ const fresh=session(sid,at/1000+180);let reads=0;
+ const result=await runAuctionBusinessRequest(b,async()=>{if(++reads===1){asset.item_index="2";return session()}return fresh},()=>true,()=>at,async(request,token)=>{
+  check(token===fresh.access_token&&collectibleAuctionScope(request.action,-239,request.asset)===key,"request mutated or wrong bearer");
+  return {success:true,transactions_enabled:false,wallet,asset_scope:key};
+ });
+ check(result.asset_scope===key,"bound result lost");
+ for(const response of [{success:true,transactions_enabled:true,wallet,asset_scope:key},{success:true,transactions_enabled:false,wallet:"other",asset_scope:key},{success:true,transactions_enabled:false,wallet,asset_scope:collectibleAuctionScope("save-draft",-239,{...asset,asset_type:"gift"})}])await denied(()=>runAuctionBusinessRequest({...b,asset:r6Collectible},async()=>session(),()=>true,()=>at,async()=>response));
+});
+Deno.test("R6 E delayed auction result rejected after native replacement or local invalidation",async()=>{
+ const b={action:"my-bids",wallet:"0:"+"c".repeat(64)};
+ for(const change of ["session","lifetime"]){
+  let current=session(),live=true;
+  await denied(()=>runAuctionBusinessRequest(b,async()=>current,()=>live,()=>at,async()=>{if(change==="session")current=session(other);else live=false;return {success:true,transactions_enabled:false,wallet:b.wallet}}));
+ }
+});
