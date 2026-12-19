@@ -214,6 +214,28 @@ reference=module.subset(module.read_json(sys.argv[2]))
 print("W03_SYNTHETIC_RECONCILIATION_REFERENCE "+json.dumps(reference,separators=(",",":"),sort_keys=True))
 REFERENCE
   echo "PASS 6 held manual-order originals rehearsed locally; hosted deployment remains blocked"
+  # Offline compiler and source-derived miniature only: no actual hosted inputs.
+  python3 "$foundation/w03-forward-baseline.test.py"
+  python3 "$foundation/w03-forward-baseline.test.py" fixture >"$lab/forward-fixture.json"
+  python3 "$foundation/w03-forward-baseline.py" render "$lab/forward-fixture.json" >"$lab/forward-fixture.sql"
+  { printf '%s\n' "SET w03.forward_lab='isolated-rollback-proof';"; cat "$lab/forward-fixture.sql"; } | sql -q -f -
+  [[ "$(sql -At -c "select to_regnamespace('w03_forward_baseline') is null")" == t ]]
+  echo "PASS seven-table synthetic quarantine, RLS and ACL, rollback"
+  # Catalog filter probes contain fabricated literals only and never print snapshots.
+  [[ "$(sql -At -c "select to_regclass('public.premium_pricing') is null")" == t ]]
+  { printf '%s\n' "BEGIN; CREATE TABLE public.premium_pricing(dummy text DEFAULT 'synthetic-test-secret-like-value',actor uuid DEFAULT '11111111-1111-4111-8111-111111111111');"; cat "$foundation/w03-forward-catalog.sql"; printf '%s\n' 'ROLLBACK;'; } | sql -qAt -f - >"$lab/forward-catalog.json"
+  python3 - "$lab/forward-catalog.json" <<'PYFILTER'
+import json,sys
+x=json.load(open(sys.argv[1]))
+d={r['name']:r for r in x['definitions'] if r['relation']=='premium_pricing' and r['kind']=='default'}
+assert d['dummy']['status']=='withheld' and d['dummy']['definition'] is None
+assert d['actor']['status']=='redacted' and '11111111-1111-4111-8111-111111111111' not in json.dumps(x)
+PYFILTER
+  [[ "$(sql -At -c "select to_regclass('public.premium_pricing') is null")" == t ]]
+  echo "PASS source-derived catalog literal and administrator identifier redaction probes"
+  sql -q -f "$foundation/w03-forward-upgrade.test.sql"
+  [[ "$(sql -At -c "select to_regnamespace('w03_forward_upgrade') is null")" == t ]]
+  echo "PASS non-destructive synthetic forward upgrade, drift rejection, repeatability, row and ACL preservation, rollback"
 else
 # Do not synthesize or modify native auth.users/auth.sessions definitions, roles or grants.
 sql -f "$root/tests/r5-revocation-candidate/w03-native-supabase-bootstrap.sql"
