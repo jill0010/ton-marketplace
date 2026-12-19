@@ -18,7 +18,7 @@ test("S09 index fails closed on unsafe numeric identifiers",()=>{
 });
 
 test("S09 order reconciliation and customer status never round unsafe numeric IDs",()=>{
- const files=["../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts","../supabase/functions/marketplace-v3-mainnet-order-status/index.ts"];
+ const files=["../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts","../supabase/functions/marketplace-v3-mainnet-order-status/handler.ts"];
  for(const file of files){
   const code=readFileSync(new URL(file,import.meta.url),"utf8");
   assert.match(code,/Number\.isSafeInteger\(value\)/);
@@ -124,12 +124,19 @@ test("S09 purchase index deduplicates identical RPC overlap without confusing se
 test("V4 observer uses a distinct version, credential, cursor and catalog namespace",()=>{
  const worker=readFileSync(new URL("../contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker.mjs",import.meta.url),"utf8");
  const reconcile=readFileSync(new URL("../supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts",import.meta.url),"utf8");
- const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts",import.meta.url),"utf8");
+ const intent=readFileSync(new URL("../supabase/functions/marketplace-v3-mainnet-purchase-intent/handler.ts",import.meta.url),"utf8");
  assert.match(text,/V4_MAINNET_RECONCILE_TOKEN/);
  assert.match(text,/catalogQuery\.in\("product_metadata->>v4_mainnet_product_id", purchasedIds\)/);
  assert.match(text,/V4 escrow binding mismatch/);
  assert.match(reconcile,/if\(!binding\)return response\(origin,503/);
- assert.match(reconcile,/\["scan","settlement_candidates","settlement_progress"\]\.includes\(String\(input\.mode\)\)/);
+ // The merged V4 admin_reobserve already exists, and is an authenticated
+ // root-only separate branch, not part of the operator scan/progress path.
+ assert.match(reconcile,/\["scan","settlement_candidates","settlement_progress","admin_reobserve"\]\.includes\(String\(input\.mode\)\)/);
+ assert.ok(reconcile.includes('const v4Single=v4&&input.mode==="admin_reobserve"&&Object.keys(input).length===5'));
+ assert.ok(reconcile.includes('if (scan || discover || progress)'));
+ assert.ok(reconcile.includes('if(!await legacyRootAccess(url,token,true))'));
+ assert.ok(reconcile.includes('if(claimError||claims?.claims.sub!==who.user.id||claims?.claims.aal!=="aal2")'));
+ assert.ok(reconcile.includes('admin.from("v4_admin_order_reviews").insert('));
  assert.match(reconcile,/V4_MAINNET_RECONCILE_TOKEN/);
  assert.match(reconcile,/\.eq\("marketplace_raw",marketplace\)/);
  assert.match(worker,/V4_MAINNET_RECONCILE_CURSOR_FILE/);
