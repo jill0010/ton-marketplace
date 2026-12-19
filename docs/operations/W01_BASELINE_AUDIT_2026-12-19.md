@@ -27,7 +27,7 @@
 | `s09-relist-svip662` | `bdf659dc5c97` | 0/826 | 祖先已进入 V4，不二次合并 |
 | `validation/nfte-v2-escrow-ci-20261103` | `b232908d2847` | 0/4830 | 祖先已进入 V4，不二次合并 |
 
-7 条老线已是 V4 祖先（含已合并 #16/#17），不重复合并或删除。旧 `master` GitHub compare 返回 no common ancestor，树为18个非目录项，仅作独立历史档案，严禁 unrelated-histories 合并。旧 #4、#6、#15 仍 open draft；#3/#7/#8/#9/#12/#13 仍 open，不能以过时 issue 文案否定 S09/S10 历史证据，也不能以该历史证明关掉其它安全门禁。
+8 条老线已是 V4 祖先（含已合并 #16/#17），不重复合并或删除。旧 `master` GitHub compare 返回 no common ancestor，树为18个非目录项，仅作独立历史档案，严禁 unrelated-histories 合并。旧 #4、#6、#15 仍 open draft；#3/#7/#8/#9/#12/#13 仍 open，不能以过时 issue 文案否定 S09/S10 历史证据，也不能以该历史证明关掉其它安全门禁。
 
 **方法：** GitHub Compare 枚举全部 18 refs，读取主要分叉各自的 merge-base 和完整 recursive trees（均 truncated=false），比较路径、对象模式与 blob SHA。R6 GitHub compare files 仅返回300，树级计算实际415。双边内容不同定义为两边均较共同祖先变化、最终对象也不同。冻结源的49个三方同路径文本，146个唯一文件 blob 经 GitHub API 下载并用 `git hash-object` 逐项核对；运行 `git merge-file --diff3 -p -L V4 -L ancestor -L source <V4> <ancestor> <source>` 在隔离临时目录中模拟，不保存或执行合并输出；15个同名新增不同内容已由树级确定。直接 git ls-remote HTTPS 证书验证失败，未禁用验证，也未进行完整 checkout/merge-tree；这不是全仓库 rename-aware merge、构建、业务测试或生产环境检查。文本可合并不是语义通过。
 
