@@ -43,6 +43,8 @@ jobs:
         run: bash tests/r5-revocation-candidate/run-browser-offline.sh tabs
       - name: Real browser locked Auth SDK synthetic integration
         run: bash tests/r5-revocation-candidate/run-browser-offline.sh sdk
+      - name: Actual auction React pages with synthetic ports and isolated loopback
+        run: bash tests/r5-revocation-candidate/run-browser-offline.sh auction
       - name: Verify frontend lock unchanged
         run: git diff --exit-code -- deno.lock package-lock.json
   contracts:

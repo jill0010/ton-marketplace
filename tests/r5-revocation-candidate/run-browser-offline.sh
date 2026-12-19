@@ -6,7 +6,7 @@ test "${GITHUB_ACTIONS:-}" = true
 test "${RUNNER_OS:-}" = Linux
 test "${GITHUB_REF:-}" = refs/heads/r5-w5-identity-only
 mode="${1:-iframe}"
-case "$mode" in iframe|tabs|sdk) ;; *) echo "Invalid fixture mode" >&2; exit 1;; esac
+case "$mode" in iframe|tabs|sdk|auction) ;; *) echo "Invalid fixture mode" >&2; exit 1;; esac
 chrome=""
 for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
   if resolved="$(command -v "$candidate")" && test -x "$resolved"; then

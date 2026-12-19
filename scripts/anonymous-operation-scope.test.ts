@@ -210,3 +210,18 @@ Deno.test("R6 E finishing an operation never reopens stale scope or blocks next 
  const scope=createAuctionPageScope(pageWallet,"history",session(),at)!,first=scope.begin()!;
  first.finish();const next=scope.begin()!;check(!first.live()&&next.live(),"operation lifetime mismatch");first.finish();check(next.live()&&scope.begin()===null,"old completion released new operation");next.finish();scope.seal();check(scope.begin()===null,"seal lost");
 });
+
+Deno.test("R6 E cancellation requires exact listing request observed on the collectible page",async()=>{
+ const scope=createAuctionPageScope(pageWallet,auctionDraftTarget(r6Collectible)!,session(),at)!;
+ const cancel=(id:string)=>({action:"cancel-listing",wallet:pageWallet,id});
+ let calls=0;
+ const send=async(b:Record<string,unknown>)=>{calls++;return {success:true,transactions_enabled:false,wallet:pageWallet,listing_request_id:b.id,cancelled:true}};
+ const run=(b:Record<string,unknown>,dispatch=send)=>runAuctionPageRequest(scope,b,async()=>session(),()=>true,()=>at,dispatch);
+ await denied(()=>run(cancel(pageAuction)));
+ await runAuctionPageRequest(scope,{action:"my-listing-requests",wallet:pageWallet},async()=>session(),()=>true,()=>at,async()=>({success:true,transactions_enabled:false,wallet:pageWallet,items:[{...r6Collectible,id:pageAuction,state:"awaiting_deployment"},{...r6Collectible,item_index:"2",id:otherAuction,state:"awaiting_deployment"}]}));
+ await denied(()=>run(cancel(otherAuction)));
+ check(calls===0,"unobserved cancellation dispatched");
+ await run(cancel(pageAuction));
+ await denied(()=>run(cancel(pageAuction)));
+ check(Number(calls)===1,"cancelled request replayed");
+});

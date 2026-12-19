@@ -475,3 +475,12 @@ test("R6.2-E auction displayed snapshot and click use same native session and ex
  assert.ok(e.includes("auction_ref:body.id,subscribed")&&e.includes("listing_request_id:body.id,cancelled:true")&&e.includes("id,nft_address,collection_address,item_index,asset_type,title"));
  assert.ok(t.includes("displayed auction page cannot adopt a new native session at click")&&t.includes("page sealing and single operation lifetime reject delayed results"));
 });
+
+test("R6.2-E actual auction page browser integration uses synthetic ports and observed cancellation ID",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("src/lib/auction-page-scope.ts"),t=read("scripts/anonymous-operation-scope.test.ts"),f=read("tests/r5-revocation-candidate/auction-page-browser-fixture.jsx"),p=read("tests/r5-revocation-candidate/auction-page-fixture-ports.mjs"),h=read("tests/r5-revocation-candidate/admin-browser-test.mjs"),r=read("tests/r5-revocation-candidate/run-browser-offline.sh"),w=read(".github/workflows/r5-full-project-offline.yml");
+ assert.ok(s.includes("observedListingRequests.get(scope)===request.id")&&s.includes("auctionDraftTarget(x)===scope.target")&&s.includes("Ambiguous listing request snapshot")&&t.includes("unobserved cancellation dispatched"));
+ assert.ok(f.includes("AuctionDraftDialog")&&f.includes("<AuctionPage/>")&&f.includes("<MyBidsPage/>")&&f.includes("old detail sealed after native replacement")&&f.includes("actual unmount discards pending result"));
+ assert.ok(p.includes("incorrect captured bearer or wallet")&&p.includes("wallet action forbidden")&&p.includes("unapproved action")&&h.includes("PASS all eight actual auction page browser assertions")&&h.includes("isolated-auction-fixture-ports"));
+ assert.ok(r.includes("iframe|tabs|sdk|auction")&&w.includes("run-browser-offline.sh auction")&&w.includes("run-browser-offline.sh sdk"));
+});
