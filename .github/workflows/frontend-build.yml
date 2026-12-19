@@ -1,6 +1,7 @@
 name: Frontend Build
 
 on:
+  workflow_call:
   push:
     branches: [main, feature/v4-unified]
     paths:
@@ -323,7 +324,7 @@ jobs:
         run: |
           set -euo pipefail
           DB="admin-wallet-only-ci-$GITHUB_RUN_ID"
-          docker run -d --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
+          docker run -d --network none --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
           trap 'docker rm -f "$DB" >/dev/null' EXIT
           ready=false
           for i in $(seq 1 90); do
@@ -364,7 +365,7 @@ jobs:
         run: |
           set -euo pipefail
           DB="ads-ci-$GITHUB_RUN_ID"
-          docker run -d --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
+          docker run -d --network none --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
           trap 'docker rm -f "$DB" >/dev/null' EXIT
           # The image's initialization server only listens on a Unix socket.
           # Wait for the final TCP listener, not the transient bootstrap server.
@@ -446,7 +447,7 @@ jobs:
         run: |
           set -euo pipefail
           DB="premium-fast-ci-$GITHUB_RUN_ID"
-          docker run -d --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
+          docker run -d --network none --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
           trap 'docker rm -f "$DB" >/dev/null' EXIT
           ready=false
           for i in $(seq 1 90); do
@@ -485,7 +486,7 @@ jobs:
         run: |
           set -euo pipefail
           DB="channel-admin-ci-$GITHUB_RUN_ID"
-          docker run -d --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
+          docker run -d --network none --pull=never --name "$DB" -e POSTGRES_HOST_AUTH_METHOD=trust postgres-ci-pinned:17-alpine >/dev/null
           trap 'docker rm -f "$DB" >/dev/null' EXIT
           ready=false
           for i in $(seq 1 90); do

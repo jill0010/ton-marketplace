@@ -1,6 +1,7 @@
 name: Wallet Identity Audit
 
 on:
+  workflow_call:
   push:
     branches:
       - main
@@ -99,13 +100,13 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: wallet_identity_test
         ports:
-          - 5432:5432
+          - 127.0.0.1:5432:5432
         options: >-
           --health-cmd "pg_isready -U postgres -d wallet_identity_test"
           --health-interval 5s

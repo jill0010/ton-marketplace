@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-19",
+  "task": "W02",
+  "state": "candidate-ci-pr-not-release",
+  "candidate": {
+    "branch": "feature/v4-consolidated",
+    "base_sha": "c7f06804abe7a0dd21a330f972e71ab845d81a8a",
+    "main_sha_unchanged": "3bfa64f5dd8f4ffce400fe6188e905b19e67fee5"
+  },
+  "ci": {
+    "workflow": ".github/workflows/v4-consolidated-ci.yml",
+    "aggregate": "V4 candidate required checks",
+    "events": [
+      "pull_request:feature/v4-consolidated",
+      "push:feature/v4-consolidated"
+    ],
+    "required_jobs": [
+      "boundary",
+      "frontend",
+      "gram",
+      "manual-payment",
+      "payment-concurrency",
+      "identity",
+      "reserve",
+      "auction-db",
+      "contracts"
+    ],
+    "deployment": false,
+    "secrets_inherit": false,
+    "postgres_fixture_digest": "sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006"
+  },
+  "environments": {
+    "ci": {
+      "kind": "disposable-runner",
+      "cloud_access": false,
+      "db_network": "container-none or runner-loopback",
+      "real_signing": false
+    },
+    "staging": {
+      "name": "ton-marketplace-staging",
+      "project_status": "ACTIVE_HEALTHY",
+      "region": "eu-west-1",
+      "postgres_version": "17.11.0.018",
+      "edge_function_count": 1,
+      "edge_function_versions": {
+        "v4-telegram-login": 10
+      },
+      "distinct_from_production": true,
+      "candidate_deployed": null,
+      "isolation_credentials_verified": false
+    },
+    "production": {
+      "name": "ton-marketplace",
+      "project_status": "ACTIVE_HEALTHY",
+      "region": "eu-west-1",
+      "postgres_version": "17.11.0.003",
+      "edge_function_count": 53,
+      "git_deployment_sha": null,
+      "changed_by_w02": false
+    },
+    "web_vps_bots": {
+      "current_deployment_sha": null,
+      "live_configuration_verified": false
+    }
+  },
+  "gates": {
+    "w01_r6_remaining": true,
+    "candidate_ci_result": null,
+    "staging_deploy_authorized": false,
+    "live_funds_authorized": false,
+    "public_release_authorized": false,
+    "independent_review_complete": false,
+    "required_check_enforcement_verified": false
+  },
+  "evidence_scope": "Supabase project/Edge metadata read-only; no SQL, no secrets, no deploy; GitHub rulesets empty, branch protection not verified. Live configuration, production commit mapping and isolation not verified."
+}

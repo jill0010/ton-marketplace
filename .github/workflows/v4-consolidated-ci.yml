@@ -1,0 +1,184 @@
+name: V4 Consolidated Candidate CI
+on:
+  pull_request:
+    branches: [feature/v4-consolidated]
+  push:
+    branches: [feature/v4-consolidated]
+
+# Candidate verification is not a deployment. No environments, production
+# secrets, signer wallets, RPC credentials or historical dispatches are used.
+permissions:
+  contents: read
+concurrency:
+  group: v4-consolidated-ci-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  boundary:
+    name: Candidate CI boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validate candidate workflow and legacy trigger isolation
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/w02-yaml"
+          "$RUNNER_TEMP/w02-yaml/bin/pip" install --disable-pip-version-check PyYAML==6.0.3
+          "$RUNNER_TEMP/w02-yaml/bin/python" scripts/check-w02-ci-boundary.py
+          "$RUNNER_TEMP/w02-yaml/bin/python" scripts/check-w02-ci-boundary.test.py
+
+  frontend:
+    name: Frontend, Edge Functions and disposable PostgreSQL
+    needs: boundary
+    uses: ./.github/workflows/frontend-build.yml
+
+  gram:
+    name: GRAM receipt and Edge Functions
+    needs: boundary
+    uses: ./.github/workflows/gram-payment-functions.yml
+
+  manual-payment:
+    name: Manual payment fail-closed policy
+    needs: boundary
+    uses: ./.github/workflows/manual-product-payment-safety.yml
+
+  payment-concurrency:
+    name: Manual receipt concurrency in local PostgreSQL
+    needs: boundary
+    uses: ./.github/workflows/manual-payment-concurrency-integration.yml
+
+  identity:
+    name: Wallet identity, TON Proof and local RLS
+    needs: boundary
+    uses: ./.github/workflows/wallet-identity-audit.yml
+
+  reserve:
+    name: Reserve refund offline regressions
+    needs: boundary
+    uses: ./.github/workflows/reserve-refund-prototype-tests.yml
+
+  auction-db:
+    name: Auction schema and local RLS
+    needs: boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: auction_ci
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d auction_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: auction_ci
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Install local PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Test auction schema in disposable database
+        run: |
+          set -euo pipefail
+          [[ "$PGHOST" == 127.0.0.1 && "$PGDATABASE" == auction_ci ]]
+          sql() { psql -X -v ON_ERROR_STOP=1 "$@"; }
+          sql -c "create role anon; create role authenticated; create role service_role bypassrls;"
+          sql -f supabase/operations/v4-telegram-login.sql
+          bash contracts/marketplace/scripts/nft-auction-schema-bundle.sh > "$RUNNER_TEMP/auction-schema.sql"
+          sql -f "$RUNNER_TEMP/auction-schema.sql"
+          sql -f supabase/operations/v4-nft-auctions-test.sql
+          sql -f supabase/operations/v4-nft-auctions-customer-alerts.test.sql
+          sql -f supabase/operations/v4-nft-auctions-pilot-review.test.sql
+
+  contracts:
+    name: Acton compile and emulator security tests
+    needs: boundary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: contracts/marketplace
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 22.23.4
+          cache: npm
+      - name: Install locked Node dependencies
+        working-directory: .
+        run: npm ci --ignore-scripts
+      - uses: ton-blockchain/setup-acton@0f9f436843d740466cae2d7411ff59072dde942e
+      - name: Static safety and release regressions
+        run: |
+          set -euo pipefail
+          node scripts/check-mainnet-workflow-safety.mjs
+          node scripts/check-opcode-registry.mjs
+          node scripts/check-fragment-item-code-policy.mjs
+          node --test scripts/check-v3-mainnet-release-readiness.test.mjs scripts/channel-admission-release-gate.test.mjs scripts/nft-auction-review.test.mjs
+          if node scripts/check-v3-mainnet-release-readiness.mjs; then
+            echo "::error::V3 release gate unexpectedly open; independent review required"
+            exit 1
+          fi
+      - name: Bot and auction mocked regressions
+        run: |
+          set -euo pipefail
+          node --test scripts/freegment-customer-poll.test.mjs scripts/freegment-ops-bots.test.mjs scripts/freegment-smart-menu.test.mjs scripts/freegment-native-chat.test.mjs
+          node --test scripts/nft-auction-integration.test.mjs scripts/nft-auction-business.test.mjs scripts/nft-auction-observer.test.mjs scripts/nft-auction-executor.test.mjs scripts/nft-auction-broadcast.test.mjs scripts/nft-auction-runtime.test.mjs
+      - name: Compile contracts
+        run: |
+          set -euo pipefail
+          acton --version
+          acton build
+      - name: Assemble public synthetic admission fixture and emulate contracts
+        env:
+          # Fixed public test vectors already used by the legacy offline CI.
+          ADMISSION_FIXTURE_SELLER: '0QDQEewIr69mGcq6uDIlAtibxW37gm7rJfKWru7o4_hSPbzu'
+          ADMISSION_FIXTURE_BUYER: '0QASRB4XGtN81Pwaef6fWnSJyRwwJEvbbPn-ksz0KQI-bFa0'
+        run: |
+          set -euo pipefail
+          trap 'rm -f tests/channel-admission-node-generated.test.tolk' EXIT
+          test ! -e wallets.toml
+          acton script scripts/channel-admission-registry-fixture.tolk > "$RUNNER_TEMP/admission-registry-fixture.log"
+          node scripts/channel-admission-registry-crosscheck.mjs "$RUNNER_TEMP/admission-registry-fixture.log"
+          test -f tests/channel-admission-node-generated.test.tolk
+          acton test --backtrace full | tee "$RUNNER_TEMP/admission-full-test.log"
+          grep -Fq '✓ Node assembled admission payment payload executes on compiled contract' "$RUNNER_TEMP/admission-full-test.log"
+
+  gate:
+    name: V4 candidate required checks
+    needs: [boundary, frontend, gram, manual-payment, payment-concurrency, identity, reserve, auction-db, contracts]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CHECKS: ${{ toJSON(needs) }}
+    steps:
+      - name: Require every candidate check to succeed
+        run: |
+          python3 - <<'PY'
+          import json, os
+          reports = json.loads(os.environ["CHECKS"])
+          required = {"boundary", "frontend", "gram", "manual-payment", "payment-concurrency", "identity", "reserve", "auction-db", "contracts"}
+          if set(reports) != required:
+              raise SystemExit("Required check set changed")
+          failed = {name: job["result"] for name, job in reports.items() if job["result"] != "success"}
+          if failed:
+              raise SystemExit(f"Candidate checks not passed: {failed}")
+          print("All required candidate checks passed; no deployment or public trading approval.")
+          PY

@@ -1,7 +1,9 @@
 name: Reserve Refund Prototype Tests (No Transactions)
 
 on:
+  workflow_call:
   pull_request:
+    branches-ignore: [feature/v4-consolidated]
     paths:
       - 'contracts/marketplace/experiments/reserve-refund-model.mjs'
       - 'contracts/marketplace/experiments/reserve-refund-model.test.mjs'
@@ -25,6 +27,7 @@ on:
       - 'contracts/marketplace/scripts/check-v3-testnet-live-readiness*.mjs'
       - 'contracts/marketplace/scripts/v3-security-release-evidence*.mjs'
   push:
+    branches-ignore: [feature/v4-consolidated]
     paths:
       - 'contracts/marketplace/experiments/reserve-refund-model.mjs'
       - 'contracts/marketplace/experiments/reserve-refund-model.test.mjs'
