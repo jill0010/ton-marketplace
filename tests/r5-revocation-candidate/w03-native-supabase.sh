@@ -236,6 +236,19 @@ PYFILTER
   sql -q -f "$foundation/w03-forward-upgrade.test.sql"
   [[ "$(sql -At -c "select to_regnamespace('w03_forward_upgrade') is null")" == t ]]
   echo "PASS non-destructive synthetic forward upgrade, drift rejection, repeatability, row and ACL preservation, rollback"
+  # Only source-derived synthetic catalog/authorization proofs. A real private
+  # snapshot must NEVER enter this hosted runner or its outputs.
+  python3 "$foundation/w03-private-rehearsal.test.py"
+  python3 "$foundation/w03-private-rehearsal.py" reader >"$lab/forward-observed-reader.sql"
+  [[ "$(tail -n 1 "$lab/forward-fixture.sql")" == "ROLLBACK;" ]]
+  { printf '%s\n' "SET w03.forward_lab='isolated-rollback-proof';"; sed '$d' "$lab/forward-fixture.sql"; cat "$lab/forward-observed-reader.sql"; printf '%s\n' 'ROLLBACK;'; } | sql -qAt -f - >"$lab/forward-observed.json"
+  python3 "$foundation/w03-private-rehearsal.py" compare "$lab/forward-fixture.json" "$lab/forward-observed.json"
+  [[ "$(sql -At -c "select to_regnamespace('w03_forward_baseline') is null")" == t ]]
+  echo "PASS exact synthetic structural catalog comparison and quarantine rollback"
+  python3 "$foundation/w03-auth-dependency-rehearsal.py" >"$lab/auth-dependency-lab.sql"
+  { printf '%s\n' "SET w03.auth_dependency_lab='isolated-source-only-proof';"; cat "$lab/auth-dependency-lab.sql"; } | sql -q -f -
+  [[ "$(sql -At -c "select count(*)=0 from pg_namespace where nspname in ('w03_authlab_public','w03_authlab_private','w03_authlab_auth')")" == t ]]
+  echo "PASS source-only authorization, root/employee/revocation/expiry, catalog visibility and Premium trigger guards, rollback"
 else
 # Do not synthesize or modify native auth.users/auth.sessions definitions, roles or grants.
 sql -f "$root/tests/r5-revocation-candidate/w03-native-supabase-bootstrap.sql"
