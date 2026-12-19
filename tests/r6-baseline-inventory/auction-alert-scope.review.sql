@@ -21,7 +21,7 @@ alter table public.v4_auction_alert_preferences add column identity_revision tim
 -- now() is a transaction timestamp, not a subscription incarnation.
 -- Keep it for chronology, but bind every new subscription to a distinct UUID.
 alter table public.v4_auction_subscriptions add column subscription_generation uuid not null default gen_random_uuid();
-alter table public.v4_auction_alert_outbox add column identity_revision timestamptz,add column subscription_created_at timestamptz,add column subscription_generation uuid;
+alter table public.v4_auction_alert_outbox add column identity_revision timestamptz,add column subscription_created_at timestamptz,add column subscription_generation uuid,add column dispatch_authorized_at timestamptz;
 -- Old rows have no exact revision; do not synthesize consent or revive them.
 revoke insert,update,delete,truncate,references,trigger on public.v4_auction_alert_preferences,public.v4_auction_alert_outbox from service_role;
 grant select,insert,update,delete on public.v4_auction_alert_preferences to r6_alert_owner;
@@ -152,7 +152,7 @@ begin
   if o.available_at>clock_timestamp() or o.attempts>=5 or exists(select 1 from public.v4_auction_alert_outbox where attempted_at>clock_timestamp()-interval '2 seconds')
    or exists(select 1 from public.v4_auction_alert_outbox z where z.telegram_id=o.telegram_id and z.attempted_at>clock_timestamp()-interval '60 seconds')
    or not exists(select 1 from public.v4_nft_auctions a where a.id=o.auction_ref and a.observed_at between extract(epoch from clock_timestamp())-120 and extract(epoch from clock_timestamp())) then continue;end if;
-  update public.v4_auction_alert_outbox set status='uncertain',attempted_at=clock_timestamp(),attempts=attempts+1,lease=gen_random_uuid() where event_key=o.event_key and status='pending' returning * into o;
+  update public.v4_auction_alert_outbox set status='uncertain',attempted_at=clock_timestamp(),attempts=attempts+1,lease=gen_random_uuid(),dispatch_authorized_at=null where event_key=o.event_key and status='pending' returning * into o;
   if found then return to_jsonb(o);end if;
  end loop;
  return null;
@@ -164,7 +164,7 @@ begin
  if p_result is null or p_result not in ('sent','retry','failed','uncertain') or (p_result='sent' and coalesce(p_message,'') !~ '^[1-9][0-9]{0,19}$') then raise exception 'invalid result';end if;
  perform pg_catalog.pg_advisory_xact_lock(74210922);
  select * into o from public.v4_auction_alert_outbox where event_key=p_key and lease=p_lease and status='uncertain';
- if not found then return false;end if;
+ if not found or (p_result='sent' and o.dispatch_authorized_at is null) then return false;end if;
  -- A recorded transport result is historical evidence, not new authority.
  -- Only a new retry requires live exact consent and subscription.
  next_state:=p_result;
@@ -183,8 +183,43 @@ alter function public.v4_auction_claim_customer_alert() owner to r6_alert_owner;
 alter function public.v4_auction_finish_customer_alert(text,uuid,text,text,integer) owner to r6_alert_owner;
 revoke all on function public.v4_auction_alert_preference(text,uuid,uuid,text,timestamptz,boolean),public.v4_auction_queue_customer_alerts(),public.v4_auction_claim_customer_alert(),public.v4_auction_finish_customer_alert(text,uuid,text,text,integer) from public,anon,authenticated,service_role,v4_offchain_candidate_operator;
 grant execute on function public.v4_auction_alert_preference(text,uuid,uuid,text,timestamptz,boolean),public.v4_auction_queue_customer_alerts(),public.v4_auction_claim_customer_alert(),public.v4_auction_finish_customer_alert(text,uuid,text,text,integer) to service_role;
+-- Exact status projection, no direct identity-table lookup or identity details.
+create function public.v4_auction_alert_status(p_wallet text,p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz)
+returns jsonb language plpgsql security definer set search_path='' as $fn$
+declare enabled boolean;can_disable boolean;
+begin
+ perform pg_catalog.pg_advisory_xact_lock(74210922);
+ if v4_channel_admin_private.r6_alert_scope(p_wallet,p_actor,p_session,p_id,p_verified_at) is distinct from true then return null;end if;
+ select exists(select 1 from public.v4_auction_alert_preferences p where p.wallet=p_wallet and p.actor=p_actor and p.session_id=p_session and p.telegram_id=p_id and p.identity_revision=p_verified_at) into enabled;
+ -- A current verified wallet/session may opt out even an older consent for that wallet.
+ select exists(select 1 from public.v4_auction_alert_preferences p where p.wallet=p_wallet) into can_disable;
+ return jsonb_build_object('telegram_verified',true,'enabled',enabled,'can_disable',can_disable,'delivery_enabled',false);
+end $fn$;
+-- A claimed lease is not send authority. Recheck immediately before dispatch.
+-- Never authorize the same lease twice. Unknown/busy state is not retry permission.
+create function public.v4_auction_authorize_customer_alert(p_key text,p_lease uuid)
+returns jsonb language plpgsql security definer set search_path='' as $fn$
+declare o public.v4_auction_alert_outbox%rowtype;ok boolean;
+begin
+ perform pg_catalog.pg_advisory_xact_lock(74210922);
+ select * into o from public.v4_auction_alert_outbox where event_key=p_key and lease=p_lease and status='uncertain' and dispatch_authorized_at is null;
+ if not found then return null;end if;
+ ok:=v4_channel_admin_private.r6_alert_event_live(o);
+ if ok is null then return null;end if;
+ if not ok or not exists(select 1 from public.v4_nft_auctions a where a.id=o.auction_ref and a.observed_at between extract(epoch from clock_timestamp())-120 and extract(epoch from clock_timestamp())) then
+  update public.v4_auction_alert_outbox set status='suppressed',lease=null where event_key=p_key and lease=p_lease and status='uncertain' and dispatch_authorized_at is null;
+  return null;
+ end if;
+ update public.v4_auction_alert_outbox set dispatch_authorized_at=clock_timestamp() where event_key=p_key and lease=p_lease and status='uncertain' and dispatch_authorized_at is null returning * into o;
+ if not found then return null;end if;
+ return to_jsonb(o);
+end $fn$;
+alter function public.v4_auction_alert_status(text,uuid,uuid,text,timestamptz) owner to r6_alert_owner;
+alter function public.v4_auction_authorize_customer_alert(text,uuid) owner to r6_alert_owner;
+revoke all on function public.v4_auction_alert_status(text,uuid,uuid,text,timestamptz),public.v4_auction_authorize_customer_alert(text,uuid) from public,anon,authenticated,service_role,v4_offchain_candidate_operator;
+grant execute on function public.v4_auction_alert_status(text,uuid,uuid,text,timestamptz),public.v4_auction_authorize_customer_alert(text,uuid) to service_role;
 do $acl$ declare f text;r text;t text;begin
- foreach f in array array['public.v4_auction_alert_preference(text,uuid,uuid,text,timestamptz,boolean)','public.v4_auction_queue_customer_alerts()','public.v4_auction_claim_customer_alert()','public.v4_auction_finish_customer_alert(text,uuid,text,text,integer)'] loop
+ foreach f in array array['public.v4_auction_alert_preference(text,uuid,uuid,text,timestamptz,boolean)','public.v4_auction_queue_customer_alerts()','public.v4_auction_claim_customer_alert()','public.v4_auction_finish_customer_alert(text,uuid,text,text,integer)','public.v4_auction_alert_status(text,uuid,uuid,text,timestamptz)','public.v4_auction_authorize_customer_alert(text,uuid)'] loop
   foreach r in array array['anon','authenticated','service_role','v4_offchain_candidate_operator'] loop
    if has_function_privilege(r,f,'EXECUTE') is distinct from (r='service_role') then raise exception 'D alert ACL drift % %',f,r;end if;
   end loop;

@@ -122,3 +122,19 @@ Deno.test("R6.2 page dispatch receives captured identity scope rather than a rep
  await runBoundTelegramPage(before.key,async()=>before,()=>true,async(_native,scope)=>{delivered=scope.identity;return true});
  check(delivered===identity,"scope not preserved");
 });
+
+import {auctionAlertBody,checkedAuctionAlertStatus} from "../src/lib/auction-alert-scope.ts";
+Deno.test("R6 D auction alert request preserves exact observed revision and response boundary",()=>{
+ const i=telegram(),wallet="0:"+"a".repeat(64),b=auctionAlertBody(wallet,i,at,true);
+ check(b.expected_verified_at===i.verified_at&&b.expected_telegram_id===i.telegram_id&&b.enabled===true&&b.action==="alert-preference","alert observation changed");
+ const r=checkedAuctionAlertStatus({success:true,transactions_enabled:false,delivery_enabled:false,wallet,telegram_verified:true,enabled:true,can_disable:true,private:"hidden"},wallet);
+ check(r.enabled&&!Object.hasOwn(r,"private"),"projection not exact");
+ for(const invalid of [{...r,success:true,transactions_enabled:false,delivery_enabled:true},{...r,success:true,transactions_enabled:false,wallet:"other"}]){let bad=false;try{checkedAuctionAlertStatus(invalid,wallet)}catch{bad=true}check(bad,"invalid projection accepted")}
+});
+Deno.test("R6 D observed auction request denies expired or replacement session before dispatch",async()=>{
+ const identity=telegram(),wallet="0:"+"a".repeat(64),registry=createObservedTelegramAuthority<typeof identity>();check(registry.remember(identity,session(),at),"missing observed identity");
+ const b=auctionAlertBody(wallet,identity,at,false);let sent=0;
+ await denied(()=>registry.run(identity,async()=>session(other),()=>true,()=>at,async()=>{sent++;return b}));
+ await denied(()=>registry.run(identity,async()=>session(),()=>false,()=>at,async()=>{sent++;return b}));
+ check(sent===0,"stale alert dispatched");
+});

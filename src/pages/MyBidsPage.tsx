@@ -1,10 +1,13 @@
-import {useEffect,useState} from "react"
+import {useEffect,useRef,useState} from "react"
+import {anonymousSupabase} from "../lib/supabase"
+import {readExistingTelegramIdentity,telegramIdentityChanged,type Identity} from "../lib/telegram-login"
+import type {AuctionAlertStatus} from "../lib/auction-alert-scope"
 import {Address} from "@ton/core"
 import {Link} from "react-router-dom"
 import {useTonWallet} from "@tonconnect/ui-react"
 import {useVerifiedTonWallet} from "../hooks/useVerifiedTonWallet"
 import {useLanguage} from "../lib/useLanguage"
-import {auctionRequest,type AuctionBid,type AuctionDraft,type AuctionSubscription,auctionKinds,auctionKindLabel} from "../lib/nftAuction"
+import {auctionRequest,auctionAlertRequest,type AuctionBid,type AuctionDraft,type AuctionSubscription,auctionKinds,auctionKindLabel} from "../lib/nftAuction"
 import {auctionTon} from "../../supabase/functions/_shared/nft-auction-terms.ts"
 export function MyBidsPage(){
  const {t}=useLanguage(),wallet=useTonWallet(),{isWalletVerified,connectAndVerifyWallet,connecting,verifying}=useVerifiedTonWallet()
@@ -14,10 +17,40 @@ export function MyBidsPage(){
   setBusy(true);const refresh=async()=>{try{const [b,d,s]=await Promise.all([auctionRequest({action:"my-bids",wallet:address}),auctionRequest({action:"my-drafts",wallet:address}),auctionRequest({action:"my-subscriptions",wallet:address})]);if(b.wallet!==address||d.wallet!==address||s.wallet!==address)throw Error("Wallet mismatch");if(live){setResult({wallet:address,bids:b.items,drafts:d.items,subscriptions:s.items});setError(false)}}catch{if(live){setError(true);setResult(null)}}finally{if(live)setBusy(false)}}
   void refresh();const timer=setInterval(()=>void refresh(),30000);return()=>{live=false;clearInterval(timer)}
  },[address])
- const [alert,setAlert]=useState<{wallet:string;enabled:boolean;telegram_verified:boolean;can_disable:boolean}|null>(null),[alertBusy,setAlertBusy]=useState(false),[alertError,setAlertError]=useState("")
- useEffect(()=>{let live=true;setAlert(null);setAlertError("");if(address)void auctionRequest({action:"alert-status",wallet:address}).then(r=>{if(live&&r.wallet===address)setAlert(r)}).catch(()=>{if(live)setAlertError(t("Unable to load Telegram preferences.","无法读取 Telegram 通知设置。"))});return()=>{live=false}},[address,t])
- async function setAlerts(enabled:boolean){if(!address||alertBusy)return;setAlertBusy(true);setAlertError("");try{await auctionRequest({action:"alert-preference",wallet:address,enabled});const r=await auctionRequest({action:"alert-status",wallet:address});if(r.wallet===address)setAlert(r)}catch{setAlertError(t("Verify Telegram login and retry.","请确认 Telegram 登录状态后重试。"))}finally{setAlertBusy(false)}}
- const activeAlert=alert?.wallet===address?alert:null
+ const [alert,setAlert]=useState<(AuctionAlertStatus&{identity:Identity|null})|null>(null),[alertBusy,setAlertBusy]=useState(false),[alertError,setAlertError]=useState("")
+ const alertGeneration=useRef(0),alertInFlight=useRef(false)
+ useEffect(()=>{
+  let mounted=true,scheduled:number|undefined,expiry:number|undefined
+  const invalidate=()=>{++alertGeneration.current;alertInFlight.current=false;setAlert(null);setAlertBusy(false);if(expiry!==undefined)window.clearTimeout(expiry)}
+  const refresh=()=>{
+   invalidate();setAlertError("");if(!address)return
+   const generation=alertGeneration.current,live=()=>mounted&&generation===alertGeneration.current
+   void (async()=>{
+    try{
+     const identity=await readExistingTelegramIdentity();if(!live())return
+     if(!identity){setAlert({wallet:address,identity:null,telegram_verified:false,enabled:false,can_disable:false,delivery_enabled:false});return}
+     const value=await auctionAlertRequest(address,identity,live);if(!live())return
+     setAlert({...value,identity})
+     expiry=window.setTimeout(invalidate,Math.max(0,Date.parse(identity.expires_at)-Date.now()))
+    }catch{if(live())setAlertError(t("Unable to load Telegram preferences.","无法读取 Telegram 通知设置。"))}
+   })()
+  }
+  const {data:{subscription}}=anonymousSupabase.auth.onAuthStateChange(()=>{
+   invalidate();if(scheduled!==undefined)window.clearTimeout(scheduled);scheduled=window.setTimeout(refresh,0)
+  })
+  window.addEventListener(telegramIdentityChanged,refresh);window.addEventListener("focus",refresh)
+  refresh()
+  return()=>{mounted=false;++alertGeneration.current;alertInFlight.current=false;subscription.unsubscribe();if(scheduled!==undefined)window.clearTimeout(scheduled);if(expiry!==undefined)window.clearTimeout(expiry);window.removeEventListener(telegramIdentityChanged,refresh);window.removeEventListener("focus",refresh)}
+ },[address,t])
+ const activeAlert=alert?.wallet===address&&(!alert.identity||Date.parse(alert.identity.expires_at)>Date.now())?alert:null
+ async function setAlerts(enabled:boolean){
+  if(!address||!activeAlert?.identity||!activeAlert.telegram_verified||alertInFlight.current||alertBusy||(!enabled&&!activeAlert.can_disable))return
+  const identity=activeAlert.identity,generation=alertGeneration.current,live=()=>generation===alertGeneration.current
+  alertInFlight.current=true;setAlertBusy(true);setAlertError("")
+  try{const r=await auctionAlertRequest(address,identity,live,enabled);if(live())setAlert({...r,identity})}
+  catch{if(live()){setAlert(null);setAlertError(t("Verify Telegram login and retry.","请确认 Telegram 登录状态后重试。"))}}
+  finally{if(live()){alertInFlight.current=false;setAlertBusy(false)}}
+ }
  const [kind,setKind]=useState("all"),[order,setOrder]=useState("newest")
  const own=result?.wallet===address?result:null
  const visible=(own?.bids??[]).filter(b=>kind==="all"||b.v4_nft_auctions.asset_type===kind).sort((a,b)=>order==="newest"?b.accepted_at-a.accepted_at:a.accepted_at-b.accepted_at)

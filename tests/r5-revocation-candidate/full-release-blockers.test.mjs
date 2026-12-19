@@ -443,3 +443,13 @@ test("R6.2-D actual native quota/rebind and alert revocation contention retain o
  assert.ok(["native-quota","native-wallet-rebind","native-logout","alert-opt-out","alert-unsubscribe","alert-logout"].every(x=>r.includes('race("'+x+'"'))&&r.includes("pg_blocking_pids")&&r.includes("count(*)=200")&&r.includes("durable link overwritten")&&r.includes("logged-out event reclaimed"));
  assert.ok(r.includes("with (force)")&&r.includes("message_id is null")&&runner.includes("R6 D native/alert race escaped clone"));
 });
+
+test("R6.2-D observed alert caller, exact status and one-shot final dispatch remain closed by default",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const s=read("tests/r6-baseline-inventory/auction-alert-scope.review.sql"),t=read("tests/r6-baseline-inventory/auction-alert-scope.test.sql"),r=read("tests/r6-baseline-inventory/native-alert-race.py"),p=read("src/pages/MyBidsPage.tsx"),a=read("src/lib/nftAuction.ts"),e=read("supabase/functions/v4-nft-auctions/index.ts"),h=read("supabase/functions/v4-nft-auctions/alert-scope.ts"),w=read("contracts/marketplace/scripts/nft-auction-customer-alerts.mjs"),wf=read(".github/workflows/r5-full-project-offline.yml");
+ assert.ok(s.includes("create function public.v4_auction_alert_status")&&s.includes("create function public.v4_auction_authorize_customer_alert")&&s.includes("dispatch_authorized_at is null")&&s.includes("p_result='sent' and o.dispatch_authorized_at is null"));
+ assert.ok(t.includes("one-shot dispatch authorization failed")&&t.includes("exact alert status projection failed")&&r.includes("revoked claimed lease dispatch denied and suppressed"));
+ assert.ok(p.includes("readExistingTelegramIdentity")&&p.includes("alertGeneration")&&p.includes("telegramIdentityChanged")&&a.includes("runObservedTelegramRequest")&&a.includes("Observed alert authority required"));
+ assert.ok(e.includes("scopedAuctionAlert(body,actor.id,session,w.wallet_address")&&!e.includes('list("v4_telegram_identities"')&&h.includes("matchesObservedIdentity")&&h.includes("v4_auction_alert_status")&&h.includes("delivery_enabled:false"));
+ assert.ok(w.indexOf('rpc("v4_auction_authorize_customer_alert"')<w.indexOf('fetcher("https://api.telegram.org/bot"')&&w.includes("sameAuthorizedAlert")&&w.includes("authorization_blocked")&&wf.includes("contracts/marketplace/scripts/nft-auction-alert-dispatch.test.mjs")&&wf.includes("supabase/functions/v4-nft-auctions/alert-scope_test.ts"));
+});

@@ -11,7 +11,7 @@ do $test$ declare
  a uuid:='fc000000-0000-4000-8000-000000000021';b uuid:='fc000000-0000-4000-8000-000000000022';
  sa uuid:='fc000000-0000-4000-8000-000000000011';sb uuid:='fc000000-0000-4000-8000-000000000012';ia text:='999012101';ib text:='999012102';va timestamptz;vb timestamptz;
  w uuid:=gen_random_uuid();w2 uuid:=gen_random_uuid();wa text:='0:'||repeat('d',64);wb text:='0:'||repeat('e',64);
- auction uuid:='fc000000-0000-4000-8000-000000000101';auction2 uuid:='fc000000-0000-4000-8000-000000000102';t bigint;row jsonb;v_lease uuid;v_key text;ct timestamptz;old_gen uuid;old_created timestamptz;new_gen uuid;new_created timestamptz;
+ auction uuid:='fc000000-0000-4000-8000-000000000101';auction2 uuid:='fc000000-0000-4000-8000-000000000102';t bigint;row jsonb;v_lease uuid;v_key text;ct timestamptz;old_gen uuid;old_created timestamptz;new_gen uuid;new_created timestamptz;projection jsonb;permit jsonb;
 begin
  insert into private.wallet_identities(id,network,raw_address) values(w,'-239',wa),(w2,'-239',wb);
  insert into private.wallet_identity_sessions(auth_user_id,wallet_identity_id,proof_expires_at) values(a,w,clock_timestamp()+interval '1 hour'),(b,w2,clock_timestamp()+interval '1 hour');
@@ -24,6 +24,8 @@ begin
  begin perform public.v4_auction_alert_preference(wa,b,sb,ib,vb,true);raise exception 'foreign wallet preference accepted';exception when insufficient_privilege then null;end;
  begin perform public.v4_auction_alert_preference(wa,a,sb,ia,va,true);raise exception 'foreign session preference accepted';exception when insufficient_privilege then null;end;
  if not public.v4_auction_alert_preference(wa,a,sa,ia,va,true) or not public.v4_auction_alert_preference(wb,b,sb,ib,vb,true) then raise exception 'exact preference failed';end if;
+ projection:=public.v4_auction_alert_status(wa,a,sa,ia,va);
+ if projection is distinct from '{"telegram_verified":true,"enabled":true,"can_disable":true,"delivery_enabled":false}'::jsonb or public.v4_auction_alert_status(wa,a,sa,ia,va-interval '1 microsecond') is not null or public.v4_auction_alert_status(wa,b,sb,ib,vb) is not null then raise exception 'exact alert status projection failed';end if;
  select consent_at into strict ct from public.v4_auction_alert_preferences where wallet=wa and identity_revision=va;
  if not public.v4_auction_alert_preference(wa,a,sa,ia,va,true) or not exists(select 1 from public.v4_auction_alert_preferences where wallet=wa and consent_at=ct) then raise exception 'consent retry changed generation';end if;
  begin update public.v4_auction_alert_preferences set identity_revision=clock_timestamp() where wallet=wa;raise exception 'direct preference write accepted';exception when insufficient_privilege then null;end;
@@ -46,6 +48,10 @@ begin
  row:=public.v4_auction_claim_customer_alert();v_lease:=(row->>'lease')::uuid;v_key:=row->>'event_key';
  if v_lease is null or row->>'telegram_id' is distinct from ia or (row->>'identity_revision')::timestamptz is distinct from va or row->>'status' is distinct from 'uncertain' then raise exception 'exact claim failed';end if;
  if public.v4_auction_finish_customer_alert(v_key,gen_random_uuid(),'retry',null,60) then raise exception 'wrong lease accepted';end if;
+ if public.v4_auction_authorize_customer_alert(v_key,gen_random_uuid()) is not null or public.v4_auction_finish_customer_alert(v_key,v_lease,'sent','123',60) then raise exception 'unapproved dispatch accepted';end if;
+ permit:=public.v4_auction_authorize_customer_alert(v_key,v_lease);
+ if permit is null or permit->>'dispatch_authorized_at' is null or permit->>'telegram_id' is distinct from ia or permit->>'subscription_generation' is distinct from row->>'subscription_generation' or permit->>'lease' is distinct from row->>'lease' or public.v4_auction_authorize_customer_alert(v_key,v_lease) is not null then raise exception 'one-shot dispatch authorization failed';end if;
+ if public.v4_auction_alert_status(wb,b,sb,ib,vb) is not null then raise exception 'logged-out alert status admitted';end if;
  -- Prove the subscription incarnation changes even with identical now() timestamps.
  select x.subscription_generation,x.created_at into strict old_gen,old_created from public.v4_auction_subscriptions x where x.wallet=wa and x.auction_ref=auction;
  if (row->>'subscription_generation')::uuid is distinct from old_gen then raise exception 'claimed subscription generation mismatch';end if;
@@ -58,6 +64,7 @@ begin
  if public.v4_auction_claim_customer_alert() is not null or public.v4_auction_queue_customer_alerts()<>0 then raise exception 'revoked alert claimed or queued';end if;
  if (select count(*) from public.v4_auction_alert_outbox where auction_ref in(auction,auction2) and status='suppressed' and message_id is null)<>4 then raise exception 'revoked alerts not fully suppressed';end if;
  if exists(select 1 from public.v4_auction_alert_preferences where wallet=wa) then raise exception 'opt-out retained consent';end if;
+ if public.v4_auction_alert_status(wa,a,sa,ia,va) is distinct from '{"telegram_verified":true,"enabled":false,"can_disable":false,"delivery_enabled":false}'::jsonb then raise exception 'opt-out status projection failed';end if;
 end $test$;
 reset role;
 rollback;

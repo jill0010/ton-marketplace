@@ -37,6 +37,11 @@ export function callObservedTelegram(body:Record<string,unknown>,identity:Identi
  const request={...body,expected_telegram_id:identity.telegram_id,expected_verified_at:identity.verified_at};
  return observedTelegramAuthority.run(identity,readAnonymousScopeSession,live,Date.now,token=>invokeWithToken(request,token));
 }
+// Other scoped business endpoints reuse the exact in-memory observation and
+// captured native bearer. No session creation, replacement or automatic retry.
+export function runObservedTelegramRequest<T>(identity:Identity,live:()=>boolean,dispatch:(token:string)=>Promise<T>):Promise<T>{
+ return observedTelegramAuthority.run(identity,readAnonymousScopeSession,live,Date.now,dispatch);
+}
 export function r6SessionBinding(session:unknown,identity:unknown){return telegramPageKey(session,identity,Date.now())}
 export function sameR6SessionBinding(before:unknown,identity:unknown,after:unknown,current:unknown){
  const key=r6SessionBinding(before,identity);return key!==null&&key===r6SessionBinding(after,current);
