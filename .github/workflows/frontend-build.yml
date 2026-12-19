@@ -302,6 +302,25 @@ jobs:
           assert.deepEqual(candidate, frozen, 'V4 lock must not change any accepted dependency, integrity, or resolution');
           JS
 
+      - name: W01 diagnostic only - resolve old V4 QR dependency in temporary lock
+        if: github.event_name == 'pull_request' && github.head_ref == 'work/p1-w01-c-r6-security'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp supabase/functions/deno.v4-candidate.lock "$RUNNER_TEMP/v4-candidate-proposed.lock"
+          # Type-check only; no serving, transaction, deploy or production variables.
+          # This is a proposal, not acceptance: every later check still uses the reviewed frozen lock.
+          deno check --frozen=false --lock="$RUNNER_TEMP/v4-candidate-proposed.lock" --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts
+          node --input-type=module - "$RUNNER_TEMP/v4-candidate-proposed.lock" <<'JS'
+          import {readFileSync} from 'node:fs';
+          const original=JSON.parse(readFileSync('supabase/functions/deno.v4-candidate.lock','utf8'));
+          const proposed=JSON.parse(readFileSync(process.argv[2],'utf8'));
+          for(const section of ['specifiers','npm','jsr']) {
+            console.log('W01_PROPOSAL_'+section+'='+JSON.stringify(Object.fromEntries(Object.entries(proposed[section]??{}).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(original[section]?.[key])))));
+          }
+          JS
+          git diff --exit-code -- deno.lock supabase/functions/deno.lock supabase/functions/deno.v4-candidate.lock package-lock.json
+
       - name: Prepare pinned disposable PostgreSQL image
         shell: bash
         run: |
