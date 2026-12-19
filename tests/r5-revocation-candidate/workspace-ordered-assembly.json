@@ -336,5 +336,320 @@
     "v4_ops_translation_snapshot": "",
     "v4_ops_ui_status": "",
     "v4_ops_wallet_clear": ""
-  }
+  },
+  "candidateBase": "7da804d7252311de7e266c8104ed8164f22d91f0",
+  "candidatePlan": [
+    {
+      "fixture": "CREATE SCHEMA auth;\nCREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL);\nCREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $fixture$ SELECT current_setting('request.jwt.claims',true)::jsonb $fixture$;\nCREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $fixture$ SELECT (auth.jwt()->>'sub')::uuid $fixture$;\nCREATE TABLE public.ci_ops_proofs(actor uuid PRIMARY KEY,wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz);\nCREATE FUNCTION public.get_current_ton_wallet_identity(uuid) RETURNS TABLE(wallet_address text,network text,verified_at timestamptz,proof_expires_at timestamptz) LANGUAGE sql STABLE AS $fixture$ SELECT wallet_address,network,verified_at,proof_expires_at FROM public.ci_ops_proofs WHERE actor=$1 $fixture$;"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center.test.sql"
+    },
+    {
+      "fixture": "CREATE TABLE public.premium_orders(id uuid PRIMARY KEY,status text);\nCREATE TABLE public.manual_product_orders(id uuid PRIMARY KEY,status text);\nCREATE TABLE public.marketplace_v3_mainnet_orders(id uuid PRIMARY KEY,network_global_id integer,payment_state text,nft_delivery_state text,reserve_state text,settlement_state text);\nCREATE TABLE public.v4_nft_listing_conflicts(asset_raw text PRIMARY KEY,fixed_count bigint,auction_count bigint,pending_request_count bigint);\nCREATE TABLE public.v4_offchain_delivery(order_id uuid PRIMARY KEY,network_global_id integer,state text,observation text,observed_at timestamptz);\nCREATE TABLE public.v4_auction_listing_requests(id uuid PRIMARY KEY,state text);\nCREATE TABLE public.v4_nft_auctions(id uuid PRIMARY KEY,network_global_id integer,state text,operations_hold boolean);\nCREATE TABLE public.ads_campaigns(id uuid PRIMARY KEY,status text,moderation_due_at timestamptz,moderation_version integer,moderation_local text);\nCREATE TABLE public.ads_appeals(id uuid PRIMARY KEY,state text);\nCREATE TABLE public.ads_account_penalty_appeals(id uuid PRIMARY KEY,state text);"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-sources.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-sources.test.sql"
+    },
+    {
+      "fixture": "ALTER TABLE public.premium_orders ADD COLUMN recipient_username text,ADD COLUMN plan_name text,ADD COLUMN payment_method text;\nALTER TABLE public.ads_campaigns ADD COLUMN title text,ADD COLUMN description text,ADD COLUMN target_url text;\nCREATE TABLE public.premium_payments(order_id uuid,chain_status text,admin_confirmed boolean);\nCREATE TABLE public.v4_premium_refunds(order_id uuid,state text);\nCREATE TABLE public.v4_premium_stablecoin_invoices(id uuid);\nCREATE FUNCTION public.v4_premium_has_verified_receipt(uuid) RETURNS boolean LANGUAGE sql AS $fixture$ SELECT false $fixture$;\nCREATE FUNCTION public.ads_review_campaign(uuid,uuid,text) RETURNS void LANGUAGE sql AS $fixture$ UPDATE public.ads_campaigns SET status=$3 WHERE id=$2 $fixture$;\nCREATE TABLE public.v4_telegram_identities(session_id uuid PRIMARY KEY,actor uuid,telegram_id text,verified_at timestamptz,expires_at timestamptz);"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-business-bots.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-business-bots.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-language.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-language.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-layout.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-layout.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-translation-bots.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-translation-bots.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-translation-auto-release.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-translation-auto-release.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-workspace.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-workspace.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-formal-mfa.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-formal-mfa.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-session-ux.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-session-ux.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-wallet-login.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-wallet-login.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-bot-identity.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-bot-identity.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-dispatch.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-dispatch.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-poll.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-poll.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-language.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-language.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-public-lookup.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-public-lookup.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-rewards.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-credit.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-notices.sql"
+    },
+    {
+      "fixture": "CREATE TABLE public.ads_accounts(wallet_raw text PRIMARY KEY,paid_nano bigint NOT NULL DEFAULT 0,gift_nano bigint NOT NULL DEFAULT 0,lifetime_paid_nano bigint NOT NULL DEFAULT 0,frozen boolean NOT NULL DEFAULT false);\nCREATE TABLE public.ads_charges(id uuid PRIMARY KEY,wallet_raw text NOT NULL,gift_nano bigint NOT NULL);\nCREATE TABLE public.ads_ledger(request_id uuid PRIMARY KEY,wallet_raw text,kind text CHECK(kind IN ('gift','coupon','verified_deposit','transfer_in','transfer_out','cpc','fixed','reversal')),amount_nano bigint,actor uuid,id uuid NOT NULL DEFAULT gen_random_uuid(),reason text,created_at timestamptz DEFAULT now());"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-reversals.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-payout.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-progress.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-customer-notices.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-bot-read.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-auto-ads.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-report.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-rewards.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-ads-pilot.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-ads-pilot.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-fast-session.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-fast-session.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-wallet-step.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-wallet-step-audit-fix.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-wallet-step.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-wallet-only.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-wallet-only.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-employee-activation.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-employee-activation.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-task-notices.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-task-notices.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-task-review.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-support-broadcast.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-support-broadcast.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-bot-policy-read.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-bot-policy-read.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-escrow-broadcast.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-compact-broadcast.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-escrow-broadcast.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-market.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-market.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-nft-auctions-customer-alerts.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-watch-alerts.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-watch-alerts.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-menu-support.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-menu-support.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-release.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-discovery.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-catalog.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-detail.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-account.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-wallet.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-release.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-wallet.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-assets.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-assets.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-subscriptions.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-subscriptions.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-support.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-support.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-experience.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-experience.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-invite.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-invite.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-admin.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-metrics.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-admin.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-launch.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-customer-mini-app-launch.test.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-business-sources.sql"
+    },
+    {
+      "file": "supabase/operations/v4-admin-center-growth-business-sources.test.sql"
+    }
+  ]
 }

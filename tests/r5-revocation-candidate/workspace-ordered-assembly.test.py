@@ -49,11 +49,14 @@ for line in lines:
             buf.append(line[10:])
         else:raise AssertionError("missing fixture terminator")
         observed.append({"fixture":"\n".join(buf)})
-ensure(observed==manifest["plan"],"Contracts SQL installation sequence or fixture changed; review explicitly")
+# The D freeze remains the original exact sequence. Candidate adds 15 V4
+# Mini App modules/regressions at their verified Contracts CI position.
+ensure([entry for entry in observed if entry in manifest["plan"]]==manifest["plan"],"Frozen D SQL plan removed or reordered")
+ensure(observed==manifest["candidatePlan"],"Candidate Contracts SQL installation sequence or fixture changed; review explicitly")
 names=sorted(set(re.findall(r'"(v4_ops_[a-z0-9_]+)"',(ROOT/"src/lib/admin-workspace-rpc.ts").read_text())))
 expected=manifest["expectedSignatures"]
 ensure(len(names)==64 and names==sorted(expected),"client/manifest drift")
-ensure(sum("file" in x for x in observed)==85 and sum("fixture" in x for x in observed)==4,"source coverage changed")
+ensure(sum("file" in x for x in observed)==100 and sum("fixture" in x for x in observed)==4,"source coverage changed")
 ensure(psql("r5_lab","select current_database()||':'||current_user;")=="r5_lab:r5_lab","wrong lab")
 ensure(psql("r5_lab","select count(*) from pg_database where datname='r5_workspace_lab';")=="0","refusing existing workspace database")
 psql("r5_lab","create database r5_workspace_lab template template0;")
@@ -100,7 +103,7 @@ try:
             marker=[r["definitionHash"],r["acl"],r["config"],r["owner"]]
             if key not in snapshots or snapshots[key][-1]["marker"]!=marker:
                 snapshots.setdefault(key,[]).append({"file":rel,"marker":marker})
-    ensure(installed==50 and regressions==35,"SQL installation/regression count")
+    ensure(installed==58 and regressions==42,"SQL installation/regression count")
     rows=json.loads(psql(LAB,query))
     ensure(len(rows)==64 and sorted(r["name"] for r in rows)==names,"missing, duplicate or unexpected RPC overload")
     signature=lambda n:psql(LAB,"select to_regprocedure('public."+n+"("+expected[n]+")')::oid;")
@@ -132,7 +135,7 @@ try:
     noargs=[n for n in names if expected[n]==""]
     psql(LAB,denied_block("authenticated",noargs))
     print("PASS actual authenticated missing native session denied for "+str(len(noargs))+" no-argument RPCs",flush=True)
-    print("PASS 64/64 actual ordered workspace RPC effective ACLs; 50 SQL install files, 35 original SQL regression files, 4 source fixture blocks",flush=True)
+    print("PASS 64/64 actual ordered workspace RPC effective ACLs; 58 SQL install files, 42 SQL regression files (50/35 frozen D plus 8/7 V4), 4 source fixture blocks",flush=True)
 finally:
     psql("r5_lab","drop database r5_workspace_lab;")
     ensure(psql("r5_lab","select count(*) from pg_database where datname='r5_workspace_lab';")=="0","workspace database cleanup failed")

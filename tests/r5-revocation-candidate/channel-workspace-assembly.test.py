@@ -35,7 +35,7 @@ def psql(db, statement=None, file=None, timeout=90, original_p34_binding=None):
     return result.stdout.strip()
 def ensure(value,message):
     if not value:raise AssertionError(message)
-# The original workspace runner already executed all 35 original SQL regressions.
+# The original workspace runner already executed all 42 original and V4 SQL regressions.
 # This second fresh DB uses actual channel/delivery and Telegram tables instead
 # of the two minimal stand-ins; do not replay stand-in-dependent inserts here.
 manifest=json.loads((HERE/"channel-workspace-assembly.json").read_text())
@@ -129,7 +129,7 @@ try:
     ensure(psql(LAB,"select rolbypassrls from pg_roles where rolname='service_role';")=="t","expected isolated service fixture role")
     installed=0
     fixture_count=0
-    for entry in workspace["plan"]:
+    for entry in workspace["candidatePlan"]:
         if "fixture" in entry:
             sql=entry["fixture"]
             if fixture_count==0:
@@ -158,7 +158,7 @@ try:
         elif not entry["file"].endswith(".test.sql"):
             run(entry["file"])
             installed+=1
-    ensure(installed==50 and fixture_count==4,"integrated workspace installation count")
+    ensure(installed==58 and fixture_count==4,"integrated workspace installation count")
     run(manifest["root"])
     ensure(psql(LAB,"select to_regnamespace('v4_channel_admin_private') is null;")=="t","unexpected admin schema")
     # The existing installer is a generator only; execute its exact emitted

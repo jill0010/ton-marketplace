@@ -26,3 +26,10 @@ W02 单入口仍为唯一候选 push/PR 工作流。两份 R6 冻结 full / iden
 本地真实执行: Node 钱包状态机 13/13，P3.7 4/4，W02 守卫 186 个工作流 + 9/9 负测/正测、shell syntax 通过。未在本地运行全 npm build、Deno、PostgreSQL、浏览器实机、Acton；使用新 PR CI 验证，若冻结 D 组装与最新版 V4 语义不兼容，继续修复而非降低断言。全量结果以 PR 精确 SHA 为准。生产资金配置和 main 不修改，独立审计仍未完成；W03 等待实际整合验收。
 
 回退：仅候选任务 PR，未获用户审核不合并；待审核完成后如有回归通过单独 revert PR 回退，不动已完成订单、生产合约/资金、历史迁移或历史 refs。
+
+## 初次候选 CI 故障与补正（50509184355）
+
+- Bot 旧本地 mock 未提供 R6 D 最后授权 lease 的全量绑定，修正 mock 和精确发送/完成断言，不放松 runtime 授权。
+- 旧 frontend 一次性 PG auth.sessions 缺 `not_after` 字段，补齐与已验收 D 的原生会话结构，不改变生产 SQL。
+- 最新 V4 Contracts CI 相较 D 的 workspace 顺序新增 15 项 Mini App SQL：8 install + 7 regression；原 85 个 SQL / 4 fixture 的路径和顺序逐项核实完全保留。保持原始 manifest plan 并添加单独 candidatePlan（100 SQL / 4 fixture），运行 58 install + 42 regression，其中原 64 exact RPC ACL 断言不降低。集成 channel/workspace 与候选扩展使用同一核准顺序；新 SQL 的测试在独立 disposable workspace 运行。
+- 上述补正需要第二次原生全量 CI 证实，不代表生产许可。

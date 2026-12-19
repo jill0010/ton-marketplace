@@ -2513,5 +2513,17 @@
     ".github/workflows/v4-consolidated-ci.yml",
     "scripts/check-w02-ci-boundary.py",
     "scripts/check-w02-ci-boundary.test.py"
-  ]
+  ],
+  "firstCiFollowup": {
+    "run": 50509184355,
+    "changedPaths": [
+      "contracts/marketplace/scripts/freegment-smart-menu.test.mjs",
+      ".github/workflows/frontend-build.yml",
+      "tests/r5-revocation-candidate/workspace-ordered-assembly.json",
+      "tests/r5-revocation-candidate/workspace-ordered-assembly.test.py",
+      "tests/r5-revocation-candidate/channel-workspace-assembly.test.py",
+      "docs/operations/W01_R6_INTEGRATION.md"
+    ],
+    "decision": "Adapt only old mock, test fixture and candidate V4 additional SQL manifest; preserve D plan and 64 ACL assertions."
+  }
 }

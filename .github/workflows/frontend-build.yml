@@ -337,7 +337,7 @@ jobs:
           create role authenticated;
           create role service_role bypassrls;
           create schema auth;
-          create table auth.sessions(id uuid primary key,user_id uuid not null);
+          create table auth.sessions(id uuid primary key,user_id uuid not null,not_after timestamptz);
           create function auth.jwt() returns jsonb language sql stable as $jwt$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $jwt$;
           create function auth.uid() returns uuid language sql stable as $uid$ select nullif(auth.jwt()->>'sub','')::uuid $uid$;
           grant usage on schema auth to authenticated, service_role;
