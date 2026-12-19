@@ -8,7 +8,6 @@
     "npm:@ton/core@*": "0.63.1_@ton+crypto@3.3.0",
     "npm:@ton/core@0.63.1": "0.63.1_@ton+crypto@3.3.0",
     "npm:@ton/crypto@*": "3.3.0",
-    "npm:@ton/crypto@3.3.0": "3.3.0",
     "npm:@ton/ton@*": "16.3.0_@ton+core@0.63.1_@ton+crypto@3.3.0",
     "npm:@ton/ton@16.3.0": "16.3.0_@ton+core@0.63.1_@ton+crypto@3.3.0",
     "npm:@tonconnect/sdk@5.1.2": "5.1.2",

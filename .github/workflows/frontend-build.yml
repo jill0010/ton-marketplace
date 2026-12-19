@@ -285,6 +285,21 @@ jobs:
           deno --version
           test "$(deno --version | head -n 1)" = "deno 2.9.9 (stable, release, x86_64-unknown-linux-gnu)" || deno --version | head -n 1 | grep -Eq '^deno 2\\.9\\.9([[:space:]]|$)'
 
+      - name: Verify V4 candidate Edge lock adds only reviewed specifier to frozen D
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const frozen = JSON.parse(readFileSync('supabase/functions/deno.lock','utf8'));
+          const candidate = JSON.parse(readFileSync('supabase/functions/deno.v4-candidate.lock','utf8'));
+          const alias = 'npm:@ton/crypto@3.3.0';
+          assert.equal(frozen.specifiers['npm:@ton/crypto@*'], '3.3.0');
+          assert.equal(candidate.specifiers[alias], '3.3.0');
+          assert.equal(Object.hasOwn(frozen.specifiers, alias), false);
+          delete candidate.specifiers[alias];
+          assert.deepEqual(candidate, frozen, 'V4 lock must not change any accepted dependency, integrity, or resolution');
+          JS
+
       - name: Prepare pinned disposable PostgreSQL image
         shell: bash
         run: |
@@ -461,24 +476,24 @@ jobs:
 
       - name: Verify Ads validation and Edge Function
         run: |
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-policy.test.ts
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/pkce.test.ts supabase/functions/v4-telegram-login/avatar.test.ts supabase/functions/v4-telegram-login/photo-url.test.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-ops-telegram-login/index.ts supabase/functions/v4-ops-nft-lookup/index.ts supabase/functions/v4-customer-mini-app/index.ts
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-ops-nft-lookup/policy.test.ts supabase/functions/v4-ops-nft-lookup/detail.test.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts supabase/functions/v4-ads-finality/index.ts supabase/functions/v4-ads-moderation-worker/index.ts
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-external-policy.test.ts supabase/functions/_shared/v4-ads-image-policy.test.ts supabase/functions/_shared/v4-ads-local-media.test.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-policy.test.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/pkce.test.ts supabase/functions/v4-telegram-login/avatar.test.ts supabase/functions/v4-telegram-login/photo-url.test.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-ops-telegram-login/index.ts supabase/functions/v4-ops-nft-lookup/index.ts supabase/functions/v4-customer-mini-app/index.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/v4-ops-nft-lookup/policy.test.ts supabase/functions/v4-ops-nft-lookup/detail.test.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/v4-ads/index.ts supabase/functions/v4-ads-finality/index.ts supabase/functions/v4-ads-moderation-worker/index.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-ads-external-policy.test.ts supabase/functions/_shared/v4-ads-image-policy.test.ts supabase/functions/_shared/v4-ads-local-media.test.ts
           node --check contracts/marketplace/scripts/v4-ads-moderation-trigger.mjs
 
       - name: Verify private V4 negotiation consent policy
         run: |
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-negotiation-policy.test.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-negotiation/index.ts supabase/functions/v4-negotiation-finality/index.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-negotiation-policy.test.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/v4-negotiation/index.ts supabase/functions/v4-negotiation-finality/index.ts
           node --check contracts/marketplace/scripts/v4-negotiation-proof.mjs
 
       - name: Verify V4 automatic Oracle rate policy
         run: |
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-auto-rate-policy.test.ts supabase/functions/_shared/v4-signed-anchor.test.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-auto-rate/index.ts supabase/functions/v4-ops-wallet-verify/index.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-auto-rate-policy.test.ts supabase/functions/_shared/v4-signed-anchor.test.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/v4-auto-rate/index.ts supabase/functions/v4-ops-wallet-verify/index.ts
           node --check contracts/marketplace/scripts/v4-auto-rate-trigger.mjs
 
       - name: Verify channel administrator access and audit in disposable PostgreSQL
@@ -570,8 +585,8 @@ jobs:
 
       - name: Verify public chat ownership and safe delivery
         run: |
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/offchain-channel_test.ts supabase/functions/v4-telegram-login/offchain-listing_test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/v4-offchain-observer/credential.test.ts supabase/functions/v4-offchain-observer/public-chat-info.test.ts supabase/functions/v4-telegram-login/purchase-intent.test.ts supabase/functions/v4-telegram-login/payment-eligibility.test.ts supabase/functions/v4-telegram-login/payment-attempt-recovery.test.ts supabase/functions/v4-telegram-login/payment-fixture-claim.test.ts supabase/functions/v4-telegram-login/test-wallet-proof.test.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-offchain-observer/index.ts supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-offchain-catalog/index.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/offchain-channel_test.ts supabase/functions/v4-telegram-login/offchain-listing_test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/v4-offchain-observer/credential.test.ts supabase/functions/v4-offchain-observer/public-chat-info.test.ts supabase/functions/v4-telegram-login/purchase-intent.test.ts supabase/functions/v4-telegram-login/payment-eligibility.test.ts supabase/functions/v4-telegram-login/payment-attempt-recovery.test.ts supabase/functions/v4-telegram-login/payment-fixture-claim.test.ts supabase/functions/v4-telegram-login/test-wallet-proof.test.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-offchain-observer/index.ts supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-offchain-catalog/index.ts
 
       - name: Install locked dependencies
         run: npm ci
@@ -598,77 +613,77 @@ jobs:
         run: node --test supabase/functions/_shared/marketplace-processing-reserve.test.mjs
 
       - name: Type-check processing reserve preview Edge Function
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/admin-preview-marketplace-processing-reserve/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/admin-preview-marketplace-processing-reserve/index.ts
 
       - name: Test strict Marketplace V2 purchase message validation
-        run: deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-buy-message.test.ts
+        run: deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-buy-message.test.ts
 
       - name: Type-check Marketplace V2 purchase message validator
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-buy-message.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-buy-message.ts
 
       - name: Test finalized Marketplace V2 chain observations
-        run: deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-chain-observation.test.ts
+        run: deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-chain-observation.test.ts
 
       - name: Type-check Marketplace V2 chain observation parser
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-chain-observation.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-chain-observation.ts
 
       - name: Test bounded Marketplace V2 indexer pagination
-        run: deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-indexer-request.test.ts
+        run: deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-indexer-request.test.ts
 
       - name: Type-check Marketplace V2 read-only observer
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/admin-observe-marketplace-v2/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/admin-observe-marketplace-v2/index.ts
 
       - name: Test buyer wallet root transaction linkage
-        run: deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-parent-transaction.test.ts
+        run: deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-parent-transaction.test.ts
 
       - name: Test Marketplace V2 order cell decoding
-        run: deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-cell.test.ts
+        run: deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-cell.test.ts
       - name: Type-check Marketplace V2 order cell decoder
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-cell.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-cell.ts
       - name: Type-check admin payment root resolver
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/admin-resolve-marketplace-v2-payment-root/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/admin-resolve-marketplace-v2-payment-root/index.ts
 
       - name: Test Marketplace V2 order get-method response decoding
-        run: deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-get-method.test.ts
+        run: deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-get-method.test.ts
 
       - name: Type-check Marketplace V2 order get-method decoder
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-get-method.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-order-get-method.ts
 
       - name: Type-check admin Marketplace V2 order inspection
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/admin-inspect-marketplace-v2-order/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/admin-inspect-marketplace-v2-order/index.ts
 
       - name: Test Marketplace V2 payment trace and order identity verification
-        run: deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-payment-verification.test.ts
+        run: deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-payment-verification.test.ts
 
       - name: Type-check Marketplace V2 payment verification
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-payment-verification.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v2-payment-verification.ts
 
       - name: Type-check admin Marketplace V2 payment verifier
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/admin-verify-marketplace-v2-payment/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/admin-verify-marketplace-v2-payment/index.ts
 
       - name: Test strict V3 Testnet getter decoding
-        run: deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-testnet-getter.test.ts
+        run: deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-testnet-getter.test.ts
 
       - name: Type-check V3 Testnet getter parser
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-testnet-getter.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-testnet-getter.ts
 
       - name: Type-check V3 Testnet read-only RPC Edge Function
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/marketplace-v3-testnet-readonly/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/marketplace-v3-testnet-readonly/index.ts
 
       - name: Type-check V3 Mainnet read-only RPC Edge Function
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/marketplace-v3-mainnet-readonly/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/marketplace-v3-mainnet-readonly/index.ts
 
       - name: Test V3 Mainnet payment reconciliation without broadcasting
-        run: deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-mainnet-payment-reconciliation.test.ts
+        run: deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v3-mainnet-payment-reconciliation.test.ts
 
       - name: Test S09 mainnet VPS observation worker
         run: node --test contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker.test.mjs
 
       - name: Type-check S09 Mainnet chain order discovery Edge Function
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/admin-index-v3-mainnet-orders/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/admin-index-v3-mainnet-orders/index.ts
 
       - name: Type-check V3 Mainnet admin reconciliation Edge Function
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts
 
       - name: Test Marketplace V3 read-only getter API consistency
         run: node --test scripts/test-marketplace-v3-readonly-getter-contract.mjs
@@ -678,29 +693,29 @@ jobs:
 
       - name: Unified V4 listing terms and receipt verification
         run: |
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-sale-terms.test.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts supabase/functions/publish-nft-product/index.ts
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/admin-product-management-policy.test.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/admin-product-management/index.ts supabase/functions/admin-marketplace-orders/index.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/marketplace-v4-sale-terms.test.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/marketplace-v2-state/index.ts supabase/functions/publish-nft-product/index.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/admin-product-management-policy.test.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/admin-product-management/index.ts supabase/functions/admin-marketplace-orders/index.ts
 
       - name: V4 admin emergency policy tests and endpoint checks
         run: |
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-admin-control-policy.test.ts supabase/functions/_shared/v4-admin-chain-policy.test.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-admin-control-policy.test.ts supabase/functions/_shared/v4-admin-chain-policy.test.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/marketplace-v3-mainnet-purchase-intent/index.ts
 
       - name: Verify Premium USDT-TON wallet payment (offline)
         run: |
-          deno test --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-payment.test.ts
-          deno test --frozen --allow-env --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-historical-block.test.ts
-          deno test --frozen --allow-env --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-fast-payment.test.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-premium-stablecoin-observer/index.ts supabase/functions/admin-premium-order-action/index.ts supabase/functions/v4-premium-stablecoin-status/index.ts supabase/functions/verify-v4-premium-stablecoin-payment/index.ts
-          deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts supabase/functions/create-usdt-premium-order/index.ts
+          deno test --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-payment.test.ts
+          deno test --frozen --allow-env --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-ton-historical-block.test.ts
+          deno test --frozen --allow-env --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/_shared/v4-premium-fast-payment.test.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/v4-premium-stablecoin-observer/index.ts supabase/functions/admin-premium-order-action/index.ts supabase/functions/v4-premium-stablecoin-status/index.ts supabase/functions/verify-v4-premium-stablecoin-payment/index.ts
+          deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/create-v4-premium-stablecoin-order/index.ts supabase/functions/create-usdt-premium-order/index.ts
 
       - name: Verify administrator NFT CORS and image-independent text collectibles
         run: node --experimental-strip-types --test scripts/admin-nft-upload.test.mjs scripts/admin-offchain-upload.test.mjs
 
       - name: Verify legacy admin Edge session gates
-        run: deno check --frozen --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/admin-confirm-usdt-payment/index.ts supabase/functions/admin-complete-manual-product-delivery/index.ts supabase/functions/admin-nft-auctions-read/index.ts supabase/functions/admin-resolve-nft/index.ts supabase/functions/telegram-nft-index-sync/index.ts supabase/functions/getgems-catalog-sync/index.ts
+        run: deno check --frozen --lock=supabase/functions/deno.v4-candidate.lock --config supabase/functions/deno.json supabase/functions/admin-confirm-usdt-payment/index.ts supabase/functions/admin-complete-manual-product-delivery/index.ts supabase/functions/admin-nft-auctions-read/index.ts supabase/functions/admin-resolve-nft/index.ts supabase/functions/telegram-nft-index-sync/index.ts supabase/functions/getgems-catalog-sync/index.ts
 
       - name: Verify administrator wallet session admission routing
         run: |
@@ -719,4 +734,4 @@ jobs:
 
 
       - name: Verify reviewed dependency locks unchanged
-        run: git diff --exit-code -- deno.lock supabase/functions/deno.lock package-lock.json
+        run: git diff --exit-code -- deno.lock supabase/functions/deno.lock supabase/functions/deno.v4-candidate.lock package-lock.json

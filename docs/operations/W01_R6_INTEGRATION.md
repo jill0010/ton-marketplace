@@ -40,4 +40,8 @@ W02 单入口仍为唯一候选 push/PR 工作流。两份 R6 冻结 full / iden
 
 ### 第三轮 CI 与冻结图衔接（50510344262）
 
-十七个子检查中十六个通过；旧 V4 锚定签名测试使用精确 `npm:@ton/crypto@3.3.0`，冻结锁中只有 `npm:@ton/crypto@*` 入口但已具备同版本完整 integrity 和依赖。仅增补精确 specifier，原图所有现有字段及解析版本不变；历史 D SHA 不变，原始锁 blob 原样归档至 `docs/operations/archive/r6-d-edge-deno.lock`，候选 canonical lock 接受这一增量，所有命令仍 frozen。重新执行全部候选 CI，结果未出前保持 draft。此前 367 个 D 精确 blob 中此 canonical lock 改为等价图增补（366 仍逐字节一致，D 原锁另行保留）。
+十七个子检查中十六个通过；旧 V4 锚定签名测试使用精确 `npm:@ton/crypto@3.3.0`，冻结锁中只有 `npm:@ton/crypto@*` 入口但已具备同版本完整 integrity 和依赖。仅增补精确 specifier，原图所有现有字段及解析版本不变；历史 D SHA 不变，原始锁 blob 原样归档至 `docs/operations/archive/r6-d-edge-deno.lock`，候选 canonical lock 接受这一增量，所有命令仍 frozen。重新执行全部候选 CI，结果未出前保持 draft。该尝试在第四轮被 R6 原始锁字节断言拦截，见下节。
+
+### 第四轮更正（50510993003）
+
+R6 dependency-and-release 原字节固定断言拒绝了 canonical lock 修改，测试保持完整。恢复 `supabase/functions/deno.lock` 为 D 的原始 blob `9ded8bf812dd94934a6b81d6fec759a1a54b1b54`；V4 frontend workflow 专用 `supabase/functions/deno.v4-candidate.lock`，唯一新增 specifier 为 `npm:@ton/crypto@3.3.0`，解析到 D 已锁相同包，新增深度相等断言验证移除此 alias 后全图完全相同。仍 --frozen，并核查全部锁无变动；R6 验收不调整其任何 byte hash、断言或命令。无生产配置变化。此处原始 D 锁保存在原路径，因此恢复 367 精确 D blob。
