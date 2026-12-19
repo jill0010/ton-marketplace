@@ -28,7 +28,7 @@ A, B, S, SB, W, W2 = lab.A, lab.actor(2), lab.S, lab.actor(4), lab.W, lab.actor(
 WA, M = lab.WA, lab.M
 WB = "'0:" + "e"*63 + "1'"
 P = [f"'fd000000-0000-4000-8000-{16+i:012x}'" for i in range(10)]
-PRODUCT = [9007199254740993+i for i in range(len(P))]
+PRODUCT = [9007199254741093+i for i in range(len(P))]
 PRICE = 1000000000
 INF = "9999-12-31 23:59:59+00"
 
@@ -187,6 +187,12 @@ def run_tests():
     fail_sql(f"set role {WRITER}; select id from {RECEIPT};")
     print("PASS restricted RPC, role, lock-only writes and no receipt read",flush=True)
 
+    # A true positive in a rollback-only transaction ensures negative tests
+    # are not green simply because the entire entry denies all requests.
+    expect(q("begin; set local role service_role; "+outcome_call(args())+" rollback;"),
+           "created:700001","exact positive baseline")
+    expect(total(),"0","positive rollback leaves no row")
+    print("PASS exact positive baseline in rollback-only transaction",flush=True)
     # Invalid caller data cannot leave even an unsigned intent.
     for label,a in [
         ("wrong session actor",args(session=SB)),
