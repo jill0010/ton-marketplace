@@ -1,0 +1,8 @@
+# R5 revocation laboratory (candidate, NO_GO)
+
+Isolated schema in disposable CI PostgreSQL 17, not a migration. Synthetic inputs only.
+The candidate retains the attempted challenge row and independent verification and revocation timestamps. Both writes lock the same attempt row, so a cancellation committed before verification prevents late completion, while cancellation after verification invalidates the committed result. Scope is bound to actor, session and identity revision; no caller-supplied binding may be trusted in eventual HTTP integration.
+
+Batch 2 adds six two-connection cases: revoke-first, verify-first, concurrent duplicate verification, idempotent concurrent revocation, rollback of verification, rollback of revocation. A separate observer confirms actual PostgreSQL blocking via pg_blocking_pids before releasing the first transaction; bounded timeouts fail closed. Postconditions inspect consumed/revoked markers and validity. A separate SQL fixture checks untrusted role ACL and actual permission denial, actor/revision mismatches and independent sessions. The lab's database owner is deliberately a trusted fixture operator, not an end-user role; these ACL tests do not prove Supabase JWT/RLS integration.
+
+No changes to Supabase functions, frontend, migrations, deployments or flags. The lab assumes a trusted cryptographic verifier and authenticated binding. CI results must be independently checked. Actual staging schema adaptation, HTTP revoke contract, session invalidation and frontend late callback handling remain open. Original R5 physical checklist and release blockers remain in force. No real wallet material, payment, signature request, broadcast, ownership transfer or chain interaction.

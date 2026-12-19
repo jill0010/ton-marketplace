@@ -25,10 +25,10 @@ select set_config('request.jwt.claims','{"aal":"aal1"}',true);
 do $fn$
 begin
  if jsonb_array_length(public.v4_channel_admin_snapshot('orders','appeals','appealfixture',0)->'items')<>1 then raise exception 'Inbox missing';end if;
- begin perform public.v4_channel_admin_decide_appeal('10000000-0000-4000-8000-000000000012',gen_random_uuid(),'accepted','Review message');raise exception 'MFA bypass';exception when insufficient_privilege then null;end;
+ begin perform public.v4_channel_admin_decide_appeal('10000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000012',gen_random_uuid(),'accepted','Review message');raise exception 'MFA bypass';exception when insufficient_privilege then null;end;
 end $fn$;
 select set_config('request.jwt.claims','{"aal":"aal2"}',true);
-select public.v4_channel_admin_decide_appeal('10000000-0000-4000-8000-000000000012','10000000-0000-4000-8000-000000000013','accepted','Review message');
+select public.v4_channel_admin_decide_appeal('10000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000012','10000000-0000-4000-8000-000000000013','accepted','Review message');
 do $fn$ begin
  if jsonb_array_length(public.v4_channel_admin_snapshot('orders','appeals','appealfixture',0)->'items')<>0 then raise exception 'Inbox did not close';end if;
  if public.v4_channel_admin_appeals('10000000-0000-4000-8000-000000000005')->0->>'outcome' is distinct from 'accepted' then raise exception 'Decision missing';end if;

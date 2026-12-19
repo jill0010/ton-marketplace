@@ -1,0 +1,531 @@
+{
+  "commit": "58c972f8e521fda9074e5f16c4413bfaff508bb6",
+  "run": 50110960228,
+  "job": 154507485073,
+  "diagnostics": 351,
+  "warnings": 351,
+  "errors": 0,
+  "byRule": {
+    "eslint(no-unused-vars)": 133,
+    "eslint(no-control-regex)": 18,
+    "eslint(no-constant-condition)": 4,
+    "eslint(no-useless-escape)": 4,
+    "react(only-export-components)": 5,
+    "react(set-state-in-effect)": 74,
+    "react-hooks(exhaustive-deps)": 53,
+    "react(immutability)": 3,
+    "eslint(no-extra-boolean-cast)": 3,
+    "react(purity)": 38,
+    "react(refs)": 14,
+    "react(preserve-manual-memoization)": 1,
+    "eslint(no-irregular-whitespace)": 1
+  },
+  "byFile": {
+    "contracts/marketplace/scripts/v3-testnet-auto-approval-policy.test.mjs": 1,
+    "supabase/functions/marketplace-order-history/index.ts": 1,
+    "contracts/marketplace/scripts/channel-testnet-fixture-submit.mjs": 1,
+    "supabase/functions/v4-ops-nft-lookup/detail.ts": 1,
+    "supabase/functions/v4-ops-nft-lookup/policy.ts": 1,
+    "contracts/marketplace/scripts/freegment-customer-poll.mjs": 1,
+    "contracts/marketplace/scripts/channel-admission-r3-global-ledger.test.mjs": 1,
+    "contracts/marketplace/scripts/v3-mainnet-settlement-worker.mjs": 1,
+    "contracts/marketplace/scripts/s08-f03-order1-build-bundles.mjs": 2,
+    "contracts/marketplace/scripts/channel-testnet-auto-policy.mjs": 1,
+    "contracts/marketplace/scripts/channel-testnet-auto-receipts.mjs": 5,
+    "contracts/marketplace/scripts/v3-testnet-masterchain-proof.mjs": 1,
+    "contracts/marketplace/scripts/channel-testnet-v2-worker.mjs": 5,
+    "contracts/marketplace/scripts/channel-admission-winner-review.test.mjs": 3,
+    "contracts/marketplace/scripts/nft-auction-broadcast.mjs": 2,
+    "contracts/marketplace/scripts/v3-testnet-live-proof-acquire.test.mjs": 1,
+    "contracts/marketplace/scripts/verify-v3-testnet-bindings.test.mjs": 1,
+    "contracts/marketplace/scripts/freegment-broadcast-template.mjs": 1,
+    "contracts/marketplace/scripts/nft-auction-live.test.mjs": 1,
+    "contracts/marketplace/scripts/channel-testnet-pilot-settlement-receipts.mjs": 3,
+    "src/components/AdminShell.tsx": 6,
+    "contracts/marketplace/scripts/channel-admission-r2-final-review.mjs": 1,
+    "contracts/marketplace/scripts/v3-testnet-historical-nft-owner-evidence.mjs": 1,
+    "contracts/marketplace/scripts/v3-mainnet-signer-worker.test.mjs": 1,
+    "contracts/marketplace/scripts/prepare-v3-mainnet-collectible-configuration.mjs": 1,
+    "contracts/marketplace/scripts/v3-mainnet-buyer-payment-proof.mjs": 1,
+    "contracts/marketplace/scripts/channel-admission-winner-fixture.mjs": 1,
+    "contracts/marketplace/scripts/verify-existing-channel-testnet-fixture.mjs": 2,
+    "contracts/marketplace/scripts/channel-testnet-pilot-quorum.mjs": 1,
+    "contracts/marketplace/scripts/channel-admission-archive-replay.mjs": 2,
+    "contracts/marketplace/scripts/channel-admission-r2-final-review.test.mjs": 2,
+    "src/components/ChannelExecutionControls.tsx": 2,
+    "src/components/TonConnectLanguageSync.tsx": 1,
+    "contracts/marketplace/scripts/v3-testnet-statement-inspect.test.mjs": 1,
+    "contracts/marketplace/scripts/channel-admission-r3-final-review.test.mjs": 7,
+    "contracts/marketplace/scripts/channel-admission-r3-key-lifecycle.test.mjs": 6,
+    "contracts/marketplace/scripts/verify-v3-production-testnet-bindings.test.mjs": 2,
+    "contracts/marketplace/scripts/nft-auction-mainnet-listing.mjs": 2,
+    "contracts/marketplace/scripts/v3-testnet-shard-proof.mjs": 1,
+    "contracts/marketplace/scripts/nft-auction-executor.mjs": 1,
+    "contracts/marketplace/scripts/freegment-customer-poll.test.mjs": 1,
+    "contracts/marketplace/scripts/channel-admission-r3-authenticated-worker.mjs": 1,
+    "contracts/marketplace/scripts/channel-testnet-v2-policy.mjs": 1,
+    "contracts/marketplace/scripts/nft-auction-pilot.test.mjs": 1,
+    "src/components/LinkedTelegramAssets.tsx": 3,
+    "contracts/marketplace/scripts/channel-admission-chain-proof.mjs": 1,
+    "contracts/marketplace/scripts/channel-admission-r4-backup-recovery.test.mjs": 8,
+    "contracts/marketplace/scripts/s08-f03-order1-auto-stage.mjs": 1,
+    "contracts/marketplace/scripts/preflight-v3-mainnet-environment.mjs": 3,
+    "contracts/marketplace/scripts/s08-f03-order1-fetch-evidence.mjs": 3,
+    "src/components/V4AdminControls.tsx": 1,
+    "contracts/marketplace/scripts/freegment-smart-menu.mjs": 2,
+    "contracts/marketplace/scripts/v3-testnet-settlement-task-inbox.mjs": 2,
+    "contracts/marketplace/scripts/channel-admission-r4-encrypted-fixture.test.mjs": 1,
+    "contracts/marketplace/scripts/channel-admission-r2-state-simplex.test.mjs": 1,
+    "contracts/marketplace/scripts/s08-f03-listing-step-evidence.mjs": 1,
+    "supabase/functions/v4-customer-mini-app/handler.mjs": 2,
+    "supabase/functions/v4-customer-mini-app/verify.mjs": 1,
+    "contracts/marketplace/scripts/channel-admission-r3-ledger-worker.mjs": 1,
+    "contracts/marketplace/scripts/channel-testnet-v2-auto.test.mjs": 1,
+    "contracts/marketplace/scripts/s08-f03-listing-step-evidence.test.mjs": 1,
+    "contracts/marketplace/scripts/nft-auction-signer.mjs": 2,
+    "contracts/marketplace/scripts/freegment-ops-bots.mjs": 2,
+    "contracts/marketplace/scripts/v3-testnet-block-inclusion.test.mjs": 1,
+    "contracts/marketplace/scripts/s08-f03-deployment-step-preflight.mjs": 1,
+    "supabase/functions/v4-customer-mini-app/mini-app.test.mjs": 1,
+    "supabase/functions/marketplace-v2-state/index.ts": 2,
+    "scripts/check-public-language-pack.mjs": 1,
+    "src/components/ChannelReputation.tsx": 2,
+    "scripts/check-public-ui-copy.mjs": 1,
+    "src/components/AdminSaleCountdown.tsx": 2,
+    "supabase/functions/admin-reconcile-v3-mainnet-orders/index.ts": 1,
+    "supabase/functions/verify-gram-premium-payment/index.ts": 1,
+    "supabase/functions/v4-ops-wallet-step/index.ts": 3,
+    "src/components/TopAuctions.tsx": 1,
+    "scripts/check-marketplace-v2-processing-reserve-ledger.mjs": 1,
+    "contracts/marketplace/scripts/v3-testnet-refund-message-binding.test.mjs": 1,
+    "supabase/functions/admin-resolve-nft/index.ts": 1,
+    "contracts/marketplace/scripts/v3-mainnet-signer-worker.mjs": 1,
+    "supabase/functions/_shared/v4-ads-policy.ts": 1,
+    "contracts/marketplace/scripts/channel-testnet-v2-quorum.mjs": 4,
+    "contracts/marketplace/scripts/nft-auction-pilot-draft.mjs": 1,
+    "contracts/marketplace/scripts/nft-auction-closing-once.mjs": 1,
+    "contracts/marketplace/scripts/freegment-ops-bots.test.mjs": 3,
+    "contracts/marketplace/scripts/channel-testnet-auto-quorum.mjs": 4,
+    "contracts/marketplace/scripts/v3-testnet-historical-seller-proof.mjs": 1,
+    "contracts/marketplace/scripts/v3-testnet-vault-head-progression.mjs": 1,
+    "contracts/marketplace/scripts/channel-testnet-auto-submit.mjs": 1,
+    "contracts/marketplace/scripts/nft-auction-observer.mjs": 1,
+    "src/components/V4ChainAdminControls.tsx": 1,
+    "contracts/marketplace/scripts/s08-f03-listing-publish-evidence.mjs": 1,
+    "contracts/marketplace/scripts/v3-testnet-retrace-c5-extract.mjs": 1,
+    "contracts/marketplace/scripts/v3-mainnet-signer-relay.mjs": 1,
+    "contracts/marketplace/scripts/channel-testnet-fixture-receipts.test.mjs": 1,
+    "contracts/marketplace/scripts/v3-mainnet-order-reconciliation-worker.mjs": 1,
+    "contracts/marketplace/scripts/channel-testnet-pilot-reconcile.mjs": 1,
+    "contracts/marketplace/scripts/v3-mainnet-settlement-task-generator.mjs": 9,
+    "src/components/AdminWalletStep.tsx": 1,
+    "src/lib/language.tsx": 1,
+    "src/pages/OffchainAdminPage.tsx": 2,
+    "src/components/AdsDisplay.tsx": 9,
+    "src/components/OffchainAdminActions.tsx": 2,
+    "src/pages/AdminWalletSettingsPage.tsx": 1,
+    "src/pages/TelegramLoginPage.tsx": 1,
+    "src/pages/AdminDashboardPage.tsx": 1,
+    "src/pages/OffchainOrdersPage.tsx": 2,
+    "src/components/ConnectTelegramButton.tsx": 4,
+    "src/pages/OffchainIntentRecipientPage.tsx": 1,
+    "src/components/CustomerBotMenuEditor.tsx": 1,
+    "src/components/AdminWalletLogin.tsx": 4,
+    "src/pages/ManualProductOrdersAdminPage.tsx": 1,
+    "src/components/ChannelTradePolicy.tsx": 1,
+    "src/components/ConnectTonButton.tsx": 2,
+    "src/pages/InvitePage.tsx": 1,
+    "src/components/ChannelArbitration.tsx": 2,
+    "src/components/V4NegotiationBuyer.tsx": 3,
+    "src/components/GiftDetailMedia.tsx": 1,
+    "src/components/ChannelAgreements.tsx": 4,
+    "src/pages/AuctionAdminPage.tsx": 1,
+    "src/components/V4NegotiationAdmin.tsx": 1,
+    "src/pages/OffchainMarketPage.tsx": 2,
+    "src/pages/FragmentCatalogPage.tsx": 1,
+    "src/components/OffchainPurchaseIntent.tsx": 5,
+    "src/lib/growth-workbook.ts": 1,
+    "src/pages/HomePage.tsx": 1,
+    "src/components/GrowthCenter.tsx": 3,
+    "src/components/AdminSessionProvider.tsx": 2,
+    "src/components/ChannelAppeals.tsx": 2,
+    "src/components/Layout.tsx": 1,
+    "src/components/AdsAdminMfa.tsx": 2,
+    "src/pages/ProductManagePage.tsx": 1,
+    "src/hooks/useNftListing.ts": 1,
+    "src/pages/AdsPage.tsx": 18,
+    "src/hooks/useGiftPublicDetails.ts": 2,
+    "src/hooks/useVerifiedTonWallet.ts": 2,
+    "src/mini-app/wallet-view.tsx": 2,
+    "src/pages/ProductAdminPage.tsx": 2,
+    "src/mini-app/main.tsx": 7,
+    "src/pages/PremiumHistoryPage.tsx": 5,
+    "src/mini-app/ads-view.tsx": 2,
+    "src/pages/AdminCenterPage.tsx": 18,
+    "src/mini-app/account-view.tsx": 3,
+    "src/pages/MarketplaceV3DiagnosticsPage.tsx": 1,
+    "src/pages/MarketplaceEscrowAdminPage.tsx": 1,
+    "src/pages/PublishPage.tsx": 1,
+    "src/pages/PremiumPricingAdminPage.tsx": 1,
+    "src/pages/AssetsPage.tsx": 6,
+    "src/pages/OffchainAssetsPage.tsx": 1,
+    "src/pages/AuctionPage.tsx": 3,
+    "src/pages/ProductPage.tsx": 16,
+    "src/pages/MyBidsPage.tsx": 2,
+    "src/pages/PremiumOrdersAdminPage.tsx": 7,
+    "src/pages/AdsAdminPage.tsx": 1,
+    "src/pages/PremiumPage.tsx": 9
+  },
+  "securityReview": [
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/AdminShell.tsx",
+      "line": 82
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/components/AdminShell.tsx",
+      "line": 52
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/components/AdminShell.tsx",
+      "line": 61
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/components/AdminShell.tsx",
+      "line": 61
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/V4AdminControls.tsx",
+      "line": 18
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/components/AdminSaleCountdown.tsx",
+      "line": 9
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/AdminSaleCountdown.tsx",
+      "line": 12
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/components/V4ChainAdminControls.tsx",
+      "line": 80
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/AdminWalletStep.tsx",
+      "line": 8
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/OffchainAdminPage.tsx",
+      "line": 25
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/OffchainAdminPage.tsx",
+      "line": 27
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/OffchainAdminActions.tsx",
+      "line": 15
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/OffchainAdminActions.tsx",
+      "line": 16
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminWalletSettingsPage.tsx",
+      "line": 78
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminDashboardPage.tsx",
+      "line": 13
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/pages/OffchainOrdersPage.tsx",
+      "line": 39
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/pages/OffchainOrdersPage.tsx",
+      "line": 29
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/pages/OffchainIntentRecipientPage.tsx",
+      "line": 15
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/AdminWalletLogin.tsx",
+      "line": 19
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/AdminWalletLogin.tsx",
+      "line": 30
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/components/AdminWalletLogin.tsx",
+      "line": 61
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/components/AdminWalletLogin.tsx",
+      "line": 30
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/ManualProductOrdersAdminPage.tsx",
+      "line": 115
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AuctionAdminPage.tsx",
+      "line": 29
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/components/V4NegotiationAdmin.tsx",
+      "line": 15
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/OffchainMarketPage.tsx",
+      "line": 24
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/OffchainMarketPage.tsx",
+      "line": 43
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/components/OffchainPurchaseIntent.tsx",
+      "line": 127
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/components/OffchainPurchaseIntent.tsx",
+      "line": 136
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/OffchainPurchaseIntent.tsx",
+      "line": 103
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/components/OffchainPurchaseIntent.tsx",
+      "line": 22
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/components/OffchainPurchaseIntent.tsx",
+      "line": 98
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/components/AdminSessionProvider.tsx",
+      "line": 129
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/components/AdsAdminMfa.tsx",
+      "line": 16
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/components/AdsAdminMfa.tsx",
+      "line": 16
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/hooks/useVerifiedTonWallet.ts",
+      "line": 92
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/hooks/useVerifiedTonWallet.ts",
+      "line": 327
+    },
+    {
+      "code": "react(immutability)",
+      "file": "src/mini-app/wallet-view.tsx",
+      "line": 25
+    },
+    {
+      "code": "react(refs)",
+      "file": "src/mini-app/wallet-view.tsx",
+      "line": 22
+    },
+    {
+      "code": "react(immutability)",
+      "file": "src/pages/ProductAdminPage.tsx",
+      "line": 256
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/pages/ProductAdminPage.tsx",
+      "line": 287
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 68
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 81
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 81
+    },
+    {
+      "code": "react(refs)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 223
+    },
+    {
+      "code": "react(refs)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 223
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 79
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 87
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 94
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 102
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 123
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 164
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 165
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 176
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 177
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 188
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 188
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 204
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/pages/AdminCenterPage.tsx",
+      "line": 219
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/MarketplaceEscrowAdminPage.tsx",
+      "line": 123
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/pages/PremiumPricingAdminPage.tsx",
+      "line": 41
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/pages/OffchainAssetsPage.tsx",
+      "line": 27
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/pages/PremiumOrdersAdminPage.tsx",
+      "line": 364
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/pages/PremiumOrdersAdminPage.tsx",
+      "line": 390
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/pages/PremiumOrdersAdminPage.tsx",
+      "line": 412
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/pages/PremiumOrdersAdminPage.tsx",
+      "line": 416
+    },
+    {
+      "code": "react(purity)",
+      "file": "src/pages/PremiumOrdersAdminPage.tsx",
+      "line": 442
+    },
+    {
+      "code": "react(set-state-in-effect)",
+      "file": "src/pages/PremiumOrdersAdminPage.tsx",
+      "line": 160
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/pages/PremiumOrdersAdminPage.tsx",
+      "line": 160
+    },
+    {
+      "code": "react-hooks(exhaustive-deps)",
+      "file": "src/pages/AdsAdminPage.tsx",
+      "line": 71
+    }
+  ]
+}

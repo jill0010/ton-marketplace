@@ -1,0 +1,54 @@
+name: R5 Deno lock repair candidate
+on:
+  push:
+    branches: [r5-w5-identity-only]
+    paths:
+      - ".github/workflows/r5-deno-lock-candidate.yml"
+      - "tests/r5-revocation-candidate/deno-lock-advisory.py"
+permissions:
+  contents: read
+jobs:
+  generate-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.4
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: v2.9.9
+      - name: Install existing npm lock without scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate actual locks for reviewed module graphs only
+        id: generate
+        run: |
+          set -euo pipefail
+          deno cache --frozen=false --lock=deno.lock --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts scripts/ads-cpc-feedback.test.ts scripts/ads-deposit-feedback.test.ts scripts/ads-guest.test.ts scripts/ads-localization.test.ts scripts/ads-scheduler.test.ts scripts/language-pack-stability.test.ts scripts/public-catalog.test.ts scripts/username-listing-link.test.ts scripts/growth-workbook.test.ts
+          deno cache --frozen=false --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-customer-mini-app/index.ts supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-ops-wallet-login/index.ts supabase/functions/v4-ops-wallet-step/index.ts supabase/functions/create-gram-premium-order/index.ts supabase/functions/verify-gram-premium-payment/index.ts supabase/functions/create-manual-product-order/index.ts supabase/functions/verify-manual-product-payment/index.ts supabase/functions/ton-proof-challenge/index.ts supabase/functions/ton-proof-verify/index.ts supabase/functions/ton-proof-status/index.ts supabase/functions/_shared/ton-amount_test.ts supabase/functions/_shared/wallet-identity-migration_test.ts supabase/functions/v4-customer-mini-app/ton-proof.test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts tests/r5-revocation-candidate/batch4.test.ts tests/r5-revocation-candidate/batch5.test.ts tests/r5-revocation-candidate/batch6.test.ts tests/r5-revocation-candidate/batch7.test.ts tests/r5-revocation-candidate/server-recovery.test.ts tests/r5-revocation-candidate/staging-boundary.test.ts tests/r5-revocation-candidate/staging-entry-smoke.test.ts tests/r5-revocation-candidate/staging-sdk-lifecycle.test.ts supabase/functions/ton-proof-verify/ton-sdk-compatibility.test.ts tests/r5-revocation-candidate/assembled-http.test.ts
+          git diff --check -- deno.lock supabase/functions/deno.lock
+          echo BEGIN_DENO_LOCK_PATCH
+          git diff --full-index --no-ext-diff --no-color -- deno.lock supabase/functions/deno.lock
+          echo END_DENO_LOCK_PATCH
+          sha256sum deno.lock supabase/functions/deno.lock | tee "$RUNNER_TEMP/r5-deno-lock.sha256"
+      - name: Verify generated lock graph frozen and offline
+        run: |
+          bash tests/r5-revocation-candidate/run-offline.sh deno test --frozen --cached-only --lock=deno.lock --node-modules-dir=manual scripts/offchain-tonconnect-fixture.test.ts scripts/r5-wallet-device-session.test.ts scripts/offchain-attempt-recovery.test.ts scripts/admin-wallet-admission.test.ts scripts/marketplace-wallet-login.test.ts scripts/route-chunk-recovery.test.ts scripts/offchain-asset-selection.test.ts scripts/admin-support-tasks.test.ts scripts/wallet-feedback.test.ts scripts/ads-cpc-feedback.test.ts scripts/ads-deposit-feedback.test.ts scripts/ads-guest.test.ts scripts/ads-localization.test.ts scripts/ads-scheduler.test.ts scripts/language-pack-stability.test.ts scripts/public-catalog.test.ts scripts/username-listing-link.test.ts scripts/growth-workbook.test.ts
+          bash tests/r5-revocation-candidate/run-offline.sh deno check --frozen --cached-only --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/v4-telegram-login/index.ts supabase/functions/v4-customer-mini-app/index.ts supabase/functions/v4-offchain-delivery/index.ts supabase/functions/v4-ops-wallet-login/index.ts supabase/functions/v4-ops-wallet-step/index.ts supabase/functions/create-gram-premium-order/index.ts supabase/functions/verify-gram-premium-payment/index.ts supabase/functions/create-manual-product-order/index.ts supabase/functions/verify-manual-product-payment/index.ts supabase/functions/ton-proof-challenge/index.ts supabase/functions/ton-proof-verify/index.ts supabase/functions/ton-proof-status/index.ts supabase/functions/_shared/ton-amount_test.ts supabase/functions/_shared/wallet-identity-migration_test.ts supabase/functions/v4-customer-mini-app/ton-proof.test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts tests/r5-revocation-candidate/batch4.test.ts tests/r5-revocation-candidate/batch5.test.ts tests/r5-revocation-candidate/batch6.test.ts tests/r5-revocation-candidate/batch7.test.ts tests/r5-revocation-candidate/server-recovery.test.ts tests/r5-revocation-candidate/staging-boundary.test.ts tests/r5-revocation-candidate/staging-entry-smoke.test.ts tests/r5-revocation-candidate/staging-sdk-lifecycle.test.ts supabase/functions/ton-proof-verify/ton-sdk-compatibility.test.ts tests/r5-revocation-candidate/assembled-http.test.ts
+          bash tests/r5-revocation-candidate/run-offline.sh deno test --frozen --cached-only --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/_shared/ton-amount_test.ts supabase/functions/_shared/wallet-identity-migration_test.ts supabase/functions/v4-customer-mini-app/ton-proof.test.ts supabase/functions/v4-offchain-delivery/delivery.test.ts supabase/functions/_shared/marketplace-v4-listing-receipt.test.ts supabase/functions/v4-telegram-login/test-wallet-proof.test.ts tests/r5-revocation-candidate/integration.test.ts tests/r5-revocation-candidate/batch4.test.ts tests/r5-revocation-candidate/batch5.test.ts tests/r5-revocation-candidate/batch6.test.ts tests/r5-revocation-candidate/batch7.test.ts tests/r5-revocation-candidate/server-recovery.test.ts tests/r5-revocation-candidate/staging-boundary.test.ts tests/r5-revocation-candidate/staging-entry-smoke.test.ts tests/r5-revocation-candidate/staging-sdk-lifecycle.test.ts
+      - name: Run SDK compatibility in scrubbed offline environment
+        run: bash tests/r5-revocation-candidate/run-offline.sh deno test --no-prompt --allow-env --frozen --cached-only --lock=supabase/functions/deno.lock --config supabase/functions/deno.json supabase/functions/ton-proof-verify/ton-sdk-compatibility.test.ts
+      - name: Ensure frozen validation did not modify generated locks
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: |
+          sha256sum --check "$RUNNER_TEMP/r5-deno-lock.sha256"
+          sha256sum deno.lock supabase/functions/deno.lock
+          echo BEGIN_DENO_FINAL_BLOBS
+          git hash-object deno.lock supabase/functions/deno.lock
+          echo END_DENO_FINAL_BLOBS
+      - name: Query known vulnerabilities for exact resolved npm versions
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: python3 tests/r5-revocation-candidate/deno-lock-advisory.py

@@ -127,17 +127,19 @@ returns boolean language sql stable security invoker set search_path='' as $fn$
  and not exists(select 1 from v4_channel_admin_private.execution_holds where scope in ('admin_money','settlement','refund','order:'||p_order::text))
  and not exists(select 1 from v4_channel_admin_private.agreements a join v4_channel_admin_private.agreement_decisions d on d.agreement_id=a.id where a.order_id=p_order and a.kind='split' and d.accepted and a.expires_at>now())
 $fn$;
-create or replace function v4_channel_admin_private.decide_agreement(p_agreement uuid,p_accept boolean,p_reason text,p_request uuid)
+create or replace function v4_channel_admin_private.decide_agreement(p_order uuid,p_agreement uuid,p_accept boolean,p_reason text,p_request uuid)
 returns boolean language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=v4_channel_admin_private.require_aal2(); a v4_channel_admin_private.agreements%rowtype; old v4_channel_admin_private.agreement_decisions%rowtype; deadline timestamptz;
 begin
- if p_agreement is null or p_accept is null or p_request is null or p_reason is null or length(btrim(p_reason)) not between 5 and 1000 then raise exception 'Invalid decision';end if;
+ if p_order is null or p_agreement is null or p_accept is null or p_request is null or p_reason is null or length(btrim(p_reason)) not between 5 and 1000 then raise exception 'Invalid decision';end if;
  -- Follow the order -> execution lock order used by participants.
- select * into a from v4_channel_admin_private.agreements where id=p_agreement;
- if not found then raise exception 'Unknown proposal';end if;
- perform 1 from public.v4_offchain_orders where id=a.order_id for update;
- perform 1 from public.v4_offchain_delivery where order_id=a.order_id for update;
+ perform 1 from public.v4_offchain_orders where id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
+ perform 1 from public.v4_offchain_delivery where order_id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
  perform pg_catalog.pg_advisory_xact_lock(41968);
+ select * into a from v4_channel_admin_private.agreements where id=p_agreement and order_id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
  select * into old from v4_channel_admin_private.agreement_decisions where agreement_id=a.id;
  if found then
   if row(old.request_id,old.actor,old.accepted,old.reason) is distinct from row(p_request,actor,p_accept,btrim(p_reason)) then raise exception 'Already decided';end if;return true;

@@ -90,3 +90,21 @@ test("disposing ignores a late callback and does not reopen the chooser",async()
  const start=flow.start(ctx);flow.dispose();issue.resolve(response({payload:challenge(1)}));await start
  assert.equal(flow.phase,"idle");assert.ok(!events.includes("opened"))
 })
+
+test("wrong-network proof cannot dispatch verify",async()=>{
+ const {flow,state,proofs,events}=fixture();await flow.start(ctx)
+ state.wallet=wallet(challenge(1));state.wallet.account.chain="-3";flow.observe(state.wallet);await flush()
+ assert.equal(proofs.length,0);assert.ok(events.includes("failure"))
+})
+test("expired identity never dispatches a proof or publishes a late verification",async()=>{
+ const verify=deferred(),{flow,state,events}=fixture({verify:()=>verify.promise})
+ await flow.start(ctx);state.wallet=wallet(challenge(1));flow.observe(state.wallet)
+ state.advance(900001);verify.resolve(response({action:"verify",verified:true,wallet:address,proofExpiresAt:1800000600}));await flush()
+ assert.ok(!events.includes("verified"));assert.equal(flow.phase,"idle")
+ await flow.start(ctx);assert.equal(flow.phase,"idle")
+})
+test("server snapshot cannot extend signed launch expiry",async()=>{
+ const {flow,state,events}=fixture({verify:async()=>response({action:"verify",verified:true,wallet:address,expiresAt:ctx.expiresAt+1,proofExpiresAt:1800000600})})
+ await flow.start(ctx);state.wallet=wallet(challenge(1));flow.observe(state.wallet);await flush()
+ assert.ok(!events.includes("verified"));assert.ok(events.includes("failure"))
+})

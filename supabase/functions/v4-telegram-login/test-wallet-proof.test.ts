@@ -52,3 +52,110 @@ Deno.test("proof endpoint never consumes challenge until independent account obs
  if(ok.status!==200||Number(consumed)!==1||ok.body.payment_enabled!==false||ok.body.may_broadcast!==false)throw Error("Unsafe proof result");
  if((await testWalletProofAction(body,binding,true,rpc,async()=>true,()=>now)).status!==409)throw Error("Replay accepted");
 });
+
+ // Official W5R1 compiled code fixture: ton-blockchain/wallet-contract-v5,
+ // commit 4fab977f4fae3a37c1aac216ed2b7e611a9bc2af, build/wallet_v5.compiled.json.
+import {w5Code,w5Id,w5Data,w5Fixture} from "./w5-synthetic-fixture.ts";
+async function rejectsW5(f:Record<string,unknown>,allow=true){
+ let rejected=false;try{await verifyIsolatedTonProof(f,now,allow)}catch{rejected=true}if(!rejected)throw Error("Unexpected proof acceptance");
+}
+Deno.test("R5 W5R1 requires explicit opt-in, official code, default testnet ID and canonical state",async()=>{
+ if(w5Code.hash().toString("hex")!=="20834b7b72b112147e1b2fb457b84e74d1a30f04f737d4f62a668e9552d2b72f")throw Error("Wrong fixture");
+ const f=await w5Fixture();
+ const p=await verifyIsolatedTonProof(f,now,true);
+ if(p.walletVersion!=="v5r1"||p.walletId!==w5Id||p.wallet!==f.address)throw Error("W5 proof mismatch");
+ await rejectsW5(f,false);
+ for(const opt of [{id:2147483409},{id:w5Id-1},{allowed:false},{seq:1},{extension:true},{code:beginCell().storeUint(123,32).endCell()}])await rejectsW5(await w5Fixture(opt));
+ for(const bad of [{...f,network:"-239"},{...f,address:"0:"+"b".repeat(64)},{...f,public_key:"a".repeat(64)},{...f,proof:{...f.proof,signature:"A".repeat(88)}},{...f,proof:{...f.proof,domain:{value:"other.example",lengthBytes:13}}}])await rejectsW5(bad);
+ const lib=new Cell({exotic:true,bits:beginCell().storeUint(2,8).storeBuffer(w5Code.hash()).endCell().bits,refs:[]});
+ if((await verifyIsolatedTonProof(await w5Fixture({code:lib}),now,true)).walletVersion!=="v5r1")throw Error("Canonical W5 library rejected");
+ const wrongLib=new Cell({exotic:true,bits:beginCell().storeUint(2,8).storeBuffer(Buffer.alloc(32,1)).endCell().bits,refs:[]});
+ await rejectsW5(await w5Fixture({code:wrongLib}));
+});
+Deno.test("R5 W5R1 requires two matching active testnet observations, key, ID and empty extensions",async()=>{
+ const f=await w5Fixture(),pub=Buffer.from(f.public_key,"hex"),d=w5Data(pub,w5Id,3);
+ const center={ok:true,result:{state:"active",sync_utime:Math.floor(Date.now()/1000),code:w5Code.toBoc().toString("base64"),data:d.toBoc().toString("base64")}};
+ const api={address:f.address,status:"active",code:w5Code.toBoc().toString("hex"),data:d.toBoc().toString("hex")};
+ const check=(a:unknown,b:unknown,version:"v4r2"|"v5r1"="v5r1")=>checkTestnetWalletAccount(f.address,f.public_key,w5Id,async(input,init)=>{
+  if(init?.method!=="GET"||init.redirect!=="error")throw Error("Not read only");
+  const u=new URL(String(input));if(u.hostname==="testnet.toncenter.com")return Response.json(a);if(u.hostname==="testnet.tonapi.io")return Response.json(b);throw Error("Unexpected endpoint");
+ },version);
+ if(!await check(center,api))throw Error("W5 active account rejected");
+ if(await check(center,api,"v4r2"))throw Error("Cross-version acceptance");
+ for(const bad of [{...api,status:"uninit"},{...api,address:"0:"+"1".repeat(64)},{...api,code:walletCode.toBoc().toString("hex")},...[
+  w5Data(pub,w5Id,4),w5Data(pub,w5Id,3,false),w5Data(pub,2147483409,3),w5Data(Buffer.alloc(32,1),w5Id,3),w5Data(pub,w5Id,3,true,true)
+ ].map(x=>({...api,data:x.toBoc().toString("hex")}))]){
+  if(await check(center,bad))throw Error("Unsafe W5 account accepted");
+ }
+});
+Deno.test("R5 W5 endpoint keeps default-off, binds version, and consumes a challenge once",async()=>{
+ const f=await w5Fixture();let consumed=0,observed=0;
+ const body={...f,action:"verify-offchain-test-wallet-proof"};
+ const rpc=async(name:string,args:Record<string,unknown>)=>{
+  if(name==="v4_offchain_claim_request")return {data:true,error:null};
+  if(name!=="v4_offchain_consume_test_wallet_challenge"||args.p_wallet!==f.address||args.p_actor!==binding.p_actor||args.p_session!==binding.p_session||args.p_id!==binding.p_id)throw Error("Unexpected binding");
+  consumed++;return {data:consumed===1,error:null};
+ };
+ const check:typeof checkTestnetWalletAccount=async(w,p,id,_read,v)=>{observed++;return w===f.address&&p===f.public_key&&id===w5Id&&v==="v5r1"};
+ if((await testWalletProofAction(body,binding,false,rpc,check,()=>now,true)).status!==503)throw Error("Default off");
+ if((await testWalletProofAction(body,binding,true,rpc,check,()=>now)).status!==409||observed!==0)throw Error("W5 opt-in bypass");
+ if((await testWalletProofAction(body,binding,true,rpc,async()=>false,()=>now,true)).status!==409||consumed!==0)throw Error("Unobserved proof consumed");
+ const ok=await testWalletProofAction(body,binding,true,rpc,check,()=>now,true);
+ if(ok.status!==200||Number(consumed)!==1||ok.body.payment_enabled!==false||ok.body.may_broadcast!==false||ok.body.fixture_only!==true)throw Error("Unsafe proof");
+ if((await testWalletProofAction(body,binding,true,rpc,check,()=>now,true)).status!==409)throw Error("Replay accepted");
+});
+
+Deno.test("R5 staging domain is exact, cryptographically bound, and not interchangeable with production",async()=>{
+ const domain="sen-gains-figures-complications.trycloudflare.com",f=await w5Fixture({domain});
+ if((await verifyIsolatedTonProof(f,now,true,domain)).wallet!==f.address)throw Error("Staging proof rejected");
+ const main=await w5Fixture();
+ for(const [input,expected,time] of [[f,"freegment.com",now],[main,domain,now],[f,"attacker.example",now],[{...f,proof:{...f.proof,domain:{value:domain,lengthBytes:13}}},domain,now],[{...f,proof:{...f.proof,domain:{value:domain+".evil",lengthBytes:domain.length+5}}},domain,now],[f,domain,now+121]] as const){
+  let denied=false;try{await verifyIsolatedTonProof(input,time,true,expected)}catch{denied=true}if(!denied)throw Error("Unsafe domain or time accepted");
+ }
+ const rpc=async(name:string,args:Record<string,unknown>)=>({data:name==="v4_offchain_claim_request"||args.p_session===binding.p_session,error:null});
+ if((await testWalletProofAction({...main,action:"verify-offchain-test-wallet-proof"},binding,true,rpc,async()=>true,()=>now,true,domain)).status!==409)throw Error("Production proof accepted by staging");
+});
+
+Deno.test("R5 synthetic W5 endpoint propagates distinct session binding and fails closed on rejected consumption",async()=>{
+ const f=await w5Fixture(), other={...binding,p_actor:"synthetic-actor-b",p_session:"synthetic-session-b",p_verified_at:"synthetic-verified-b"};
+ const body={...f,action:"verify-offchain-test-wallet-proof"};
+ let consumed=false,attempts=0;
+ // This is a mocked persistence contract, not a live SQL or physical-device replay test.
+ const rpc=async(name:string,args:Record<string,unknown>)=>{
+  if(name==="v4_offchain_claim_request")return {data:true,error:null};
+  if(name!=="v4_offchain_consume_test_wallet_challenge")throw Error("Unexpected RPC");
+  attempts++;
+  const match=args.p_actor===binding.p_actor&&args.p_session===binding.p_session&&args.p_id===binding.p_id&&args.p_verified_at===binding.p_verified_at&&args.p_payload===f.proof.payload&&args.p_wallet===f.address&&args.p_timestamp===now;
+  if(!match||consumed)return {data:false,error:null};
+  consumed=true;return {data:true,error:null};
+ };
+ const run=(b:typeof binding)=>testWalletProofAction(body,b,true,rpc,async()=>true,()=>now,true);
+ const denied=await run(other);
+ if(denied.status!==409||denied.body.success!==false||consumed)throw Error("Rejected cross-session RPC must fail closed");
+ const valid=await run(binding);
+ if(valid.status!==200||valid.body.success!==true||!consumed||valid.body.payment_enabled!==false||valid.body.may_broadcast!==false)throw Error("Valid synthetic owner proof failed");
+ const replay=await run(binding);
+ if(replay.status!==409||replay.body.success!==false||attempts!==3)throw Error("Rejected repeated RPC must fail closed");
+});
+
+import {handleCandidateRequest} from "../../../tests/r5-revocation-candidate/integration-http.ts";
+import type {RouterPorts} from "../../../tests/r5-revocation-candidate/router.ts";
+Deno.test("R5 HTTP boundary rejects synthetic repeated or mismatched session proof via mocked persistence",async()=>{
+ const domain="sen-gains-figures-complications.trycloudflare.com",origin="https://"+domain,f=await w5Fixture({domain});
+ const a="00000000-0000-4000-8000-000000000001",s="00000000-0000-4000-8000-000000000002",other="00000000-0000-4000-8000-000000000003";
+ const verified=new Date((now-10)*1000).toISOString(),issuer="https://fixture.invalid/auth/v1";
+ let consumed=false,calls=0;
+ const p:RouterPorts={environment:"staging",approvedOrigin:origin,revokeEnabled:false,closeEnabled:false,proofEnabled:true,allowW5:true,
+ auth:{issuer,now:()=>now,allowedIds:new Set(["123"]),verifyJwt:async token=>({sub:a,session_id:token==="fixture.owner.fixture"?s:other,iss:issuer,aud:"authenticated",role:"authenticated",exp:now+60}),lookupLiveIdentity:async(actor,session)=>({actor,session_id:session,telegram_id:"123",verified_at:verified,expires_at:new Date((now+60)*1000).toISOString(),live:true})},
+ checkAccount:async()=>true,rate:async()=>true,rpc:async(name,args)=>{
+  if(name!=="v4_offchain_consume_test_wallet_challenge")throw Error("unexpected RPC");
+  calls++;
+  if(args.p_actor!==a||args.p_session!==s||args.p_verified_at!==verified||args.p_payload!==f.proof.payload||consumed)return {data:false,error:null};
+  consumed=true;return {data:true,error:null};
+ }};
+ const run=(token:string)=>handleCandidateRequest(new Request(origin+"/fixture",{method:"POST",headers:{origin,"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify({...f,action:"verify-offchain-test-wallet-proof"})}),p);
+ if((await run("fixture.other.fixture")).status!==409||consumed)throw Error("mismatched session accepted");
+ const accepted=await run("fixture.owner.fixture");const result=await accepted.json();
+ if(accepted.status!==200||!consumed||result.payment_enabled!==false||result.may_broadcast!==false||result.ownership_transfer_enabled!==false)throw Error("unsafe fixture result");
+ if((await run("fixture.owner.fixture")).status!==409||calls!==3)throw Error("replay accepted");
+});

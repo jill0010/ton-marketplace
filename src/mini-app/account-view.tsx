@@ -1,4 +1,4 @@
-import {Component,lazy,Suspense,useEffect,useState,type ReactNode} from "react"
+import {Component,lazy,Suspense,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react"
 import {tr,label,isLocale,type Locale,type Page} from "./copy"
 import LinkedAssets from "./linked-assets"
 import Subscriptions from "./subscriptions"
@@ -7,6 +7,7 @@ import {LanguageSettings} from "./experience"
 import InvitePanel from "./invite"
 import AdsView from "./ads-view"
 import {walletRequest,walletIsVerified,shortWallet,type WalletStatus} from "./wallet-api"
+import {createMiniWalletLifetime,miniSnapshotCurrent} from "./wallet-lifetime"
 const WalletView=lazy(()=>import("./wallet-view"))
 export type AccountView="summary"|"earnings"|"asset"|"ads"|"wallet"|"manage"|"subscriptions"|"support"|"language"
 export type AccountSelection={view:AccountView;item:string|null}
@@ -28,26 +29,56 @@ export default function AccountPanel({selection,page,lang,endpoint,apiKey,initDa
  const {view,item}=selection,requestView=view==="manage"?"summary":view,remote=view==="summary"||view==="earnings"||view==="asset"||view==="manage"
  const ctx={endpoint,apiKey,initData,expiresAt,page}
  const [walletStatus,setWalletStatus]=useState<WalletStatus|null>(null)
- useEffect(()=>{if(!(view==="manage"||view==="summary"||view==="asset"))return;let live=true;void walletRequest(ctx,"status").then(v=>{if(live)setWalletStatus(v)}).catch(()=>{});return()=>{live=false}},[view,endpoint,apiKey,initData,expiresAt,page])
- useEffect(()=>{if(!walletStatus?.proofExpiresAt)return;const timeout=window.setTimeout(()=>setWalletStatus(null),Math.max(0,walletStatus.proofExpiresAt*1000-Date.now()));return()=>clearTimeout(timeout)},[walletStatus])
- useEffect(()=>{
-  setData(null);setError(false);if(!remote)return
-  if(!initData||!apiKey||Date.now()>=expiresAt*1000){onInvalid();return}
-  let live=true;const c=new AbortController();setBusy(true);const timeout=window.setTimeout(()=>c.abort(),12000)
-  void (async()=>{
-   try{
-    const r=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json",apikey:apiKey},body:JSON.stringify({initData,page,offset:0,account:{view:requestView,item}}),signal:c.signal,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"})
-    const p=await r.json();if(!live)return
-    if(!r.ok){if(["identity","disabled","page_disabled"].includes(p.error))onInvalid();else setError(true);return}
-    if(p.accountActions!==true||p.page!==page||p.accountRequest?.view!==requestView||p.accountRequest?.item!==item||!Array.isArray(p.rows)||!isLocale(p.language)||!Number.isSafeInteger(p.expiresAt)||p.expiresAt*1000<=Date.now()){setError(true);return}
-    if(view==="asset"&&(p.rows.length>1||p.rows[0]&&p.rows[0].id!==item)||view!=="asset"&&p.rows.length){setError(true);return}
-    setData(p)
-   }catch{if(live)setError(true)}finally{clearTimeout(timeout);if(live)setBusy(false)}
-  })()
-  return()=>{live=false;c.abort();clearTimeout(timeout)}
+ // Update the callback after commit, never during render.
+ const invalidRef=useRef(onInvalid)
+ useLayoutEffect(()=>{invalidRef.current=onInvalid},[onInvalid])
+ useLayoutEffect(()=>{
+  const captured={endpoint,apiKey,initData,expiresAt,page},life=createMiniWalletLifetime(expiresAt,Date.now),ticket=life.begin()
+  const current=()=>life.current(ticket),accept=(expiry:unknown)=>miniSnapshotCurrent(life,ticket,expiry,expiresAt,Date.now())
+  const c=new AbortController()
+  setData(null);setWalletStatus(null);setError(false);setBusy(false)
+  const expire=()=>{if(!life.valid()){life.close();c.abort();setData(null);setWalletStatus(null);setBusy(false);setError(true)}}
+  const expiryTimer=window.setTimeout(expire,Math.max(0,expiresAt*1000-Date.now()))
+  document.addEventListener("visibilitychange",expire)
+  if(remote){
+   if(!initData||!apiKey||!current()){invalidRef.current()}
+   else{
+    if(view==="manage"||view==="summary"||view==="asset"){
+     void walletRequest(captured,"status").then(v=>{if(accept(v.expiresAt))setWalletStatus(v)}).catch(()=>{if(current())setWalletStatus(null)})
+    }
+    setBusy(true)
+    void (async()=>{
+     const timeout=window.setTimeout(()=>c.abort(),12000)
+     try{
+      const r=await fetch(captured.endpoint,{method:"POST",headers:{"content-type":"application/json",apikey:captured.apiKey},body:JSON.stringify({initData:captured.initData,page:captured.page,offset:0,account:{view:requestView,item}}),signal:c.signal,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"})
+      const p=await r.json();if(!current())return
+      if(!r.ok){if(["identity","disabled","page_disabled"].includes(p.error))invalidRef.current();else setError(true);return}
+      if(p.accountActions!==true||p.page!==page||p.accountRequest?.view!==requestView||p.accountRequest?.item!==item||!Array.isArray(p.rows)||!isLocale(p.language)||!accept(p.expiresAt)){setError(true);return}
+      if(view==="asset"&&(p.rows.length>1||p.rows[0]&&p.rows[0].id!==item)||view!=="asset"&&p.rows.length){setError(true);return}
+      setData(p)
+     }catch{if(current())setError(true)}finally{clearTimeout(timeout);if(current())setBusy(false)}
+    })()
+   }
+  }
+  return()=>{life.close();c.abort();clearTimeout(expiryTimer);document.removeEventListener("visibilitychange",expire)}
  },[view,item,page,initData,expiresAt,endpoint,apiKey,refresh,remote,requestView])
- // A short-lived financial read is a snapshot, never a persistent wallet session.
- useEffect(()=>{if(view!=="earnings"||!data)return;const deadline=Math.min(Date.now()+30000,data.expiresAt*1000);const expire=()=>{if(Date.now()>=deadline)setData(null)};const timeout=window.setTimeout(expire,Math.max(0,deadline-Date.now()));document.addEventListener("visibilitychange",expire);return()=>{clearTimeout(timeout);document.removeEventListener("visibilitychange",expire)}},[view,data])
+ // All account snapshots expire, including non-financial summaries.
+ useEffect(()=>{
+  if(!data)return
+  const deadline=Math.min(view==="earnings"?Date.now()+30000:Infinity,data.expiresAt*1000)
+  const expire=()=>{if(Date.now()>=deadline)setData(s=>s===data?null:s)}
+  const timeout=window.setTimeout(expire,Math.max(0,deadline-Date.now()))
+  document.addEventListener("visibilitychange",expire)
+  return()=>{clearTimeout(timeout);document.removeEventListener("visibilitychange",expire)}
+ },[view,data])
+ useEffect(()=>{
+  if(!walletStatus)return
+  const deadline=Math.min(walletStatus.expiresAt,walletStatus.proofExpiresAt??walletStatus.expiresAt)*1000
+  const expire=()=>{if(Date.now()>=deadline)setWalletStatus(s=>s===walletStatus?null:s)}
+  const timeout=window.setTimeout(expire,Math.max(0,deadline-Date.now()))
+  document.addEventListener("visibilitychange",expire)
+  return()=>{clearTimeout(timeout);document.removeEventListener("visibilitychange",expire)}
+ },[walletStatus])
  const obj=data?.account&&typeof data.account==="object"?data.account as Record<string,unknown>:null
  const profile=obj?.profile&&typeof obj.profile==="object"?obj.profile as Record<string,unknown>:null
  const own=data?.rows[0]

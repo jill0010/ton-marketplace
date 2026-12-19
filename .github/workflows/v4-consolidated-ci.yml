@@ -60,6 +60,16 @@ jobs:
     needs: boundary
     uses: ./.github/workflows/reserve-refund-prototype-tests.yml
 
+  r6-full:
+    name: R6 full frozen offline acceptance
+    needs: boundary
+    uses: ./.github/workflows/r5-full-project-offline.yml
+
+  r6-identity:
+    name: R6 identity and assembled revocation
+    needs: boundary
+    uses: ./.github/workflows/r5-w5-identity-only.yml
+
   auction-db:
     name: Auction schema and local RLS
     needs: boundary
@@ -162,7 +172,7 @@ jobs:
 
   gate:
     name: V4 candidate required checks
-    needs: [boundary, frontend, gram, manual-payment, payment-concurrency, identity, reserve, auction-db, contracts]
+    needs: [boundary, frontend, gram, manual-payment, payment-concurrency, identity, reserve, auction-db, contracts, r6-full, r6-identity]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -174,7 +184,7 @@ jobs:
           python3 - <<'PY'
           import json, os
           reports = json.loads(os.environ["CHECKS"])
-          required = {"boundary", "frontend", "gram", "manual-payment", "payment-concurrency", "identity", "reserve", "auction-db", "contracts"}
+          required = {"boundary", "frontend", "gram", "manual-payment", "payment-concurrency", "identity", "reserve", "auction-db", "contracts", "r6-full", "r6-identity"}
           if set(reports) != required:
               raise SystemExit("Required check set changed")
           failed = {name: job["result"] for name, job in reports.items() if job["result"] != "success"}

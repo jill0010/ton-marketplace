@@ -337,6 +337,9 @@ END $test$;
 INSERT INTO v4_ops_private.bot_expected_ids(wallet,telegram_id,member_revision)
  SELECT wallet,'10001',revision FROM v4_ops_private.members WHERE is_root
  ON CONFLICT(wallet) DO UPDATE SET telegram_id=excluded.telegram_id,member_revision=excluded.member_revision;
+-- Explicit synthetic owner-only pin; no production identity is provisioned.
+INSERT INTO v4_ops_private.bot_root_identity_pin(wallet,telegram_id,member_revision)
+ SELECT wallet,'10001',revision FROM v4_ops_private.members WHERE is_root;
 INSERT INTO v4_ops_private.bot_bindings(wallet,actor,member_revision,telegram_id)
  SELECT wallet,actor,revision,'10001' FROM v4_ops_private.members WHERE is_root;
 SET LOCAL ROLE service_role;

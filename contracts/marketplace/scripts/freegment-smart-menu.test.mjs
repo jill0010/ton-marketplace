@@ -313,7 +313,7 @@ test("NFT shortcuts require an exact observed asset and verified listing; no wal
 });
 import {customerAuctionNotice,runCustomerAuctionAlerts} from "./nft-auction-customer-alerts.mjs";
 test("legacy customer auction sender localizes only its private payload and retains exact amount and receipt handling",async()=>{
- const row={kind:"highest_bid",auction_ref:item.id,title:"@Sample",amount_nano:"1000000001",telegram_id:"10001",event_key:"key",lease:"lease"};
+ const row={kind:"highest_bid",auction_ref:item.id,title:"@Sample",amount_nano:"1000000001",telegram_id:"10001",event_key:"key",lease:"10000000-0000-0000-0000-000000000002",wallet:"0:"+"a".repeat(64),actor:"10000000-0000-0000-0000-000000000003",session_id:"10000000-0000-0000-0000-000000000004",identity_revision:"2026-12-19T00:00:00.123456Z",consent_at:"2026-12-19T00:00:01Z",subscription_created_at:"2026-12-19T00:00:02Z",subscription_generation:"10000000-0000-0000-0000-000000000005",deadline:null,status:"uncertain"};
  for(const lang of langKeys){
   const notice=customerAuctionNotice(row,lang);
   assert.match(notice.text,/1\.000000001 GRAM/);
@@ -323,11 +323,13 @@ test("legacy customer auction sender localizes only its private payload and reta
  const calls=[],env={V4_AUCTION_CUSTOMER_ALERTS_ENABLED:"true",V4_OPS_CUSTOMER_SMART_MENU_ENABLED:"true",SUPABASE_URL:"https://test.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"fake",V4_TELEGRAM_BOT_TOKEN:"123:"+"x".repeat(24),V4_AUCTION_CUSTOMER_BOT_ID:"123"};
  const f=async(u,opt)=>{
   const name=u.split("/").at(-1),body=JSON.parse(opt.body);calls.push({name,body});
-  const result=name==="v4_auction_claim_customer_alert"?row:name==="v4_ops_customer_bot_language"?"ja":name==="sendMessage"?{ok:true,result:{message_id:21}}:true;
+  const result=name==="v4_auction_claim_customer_alert"?row:name==="v4_auction_authorize_customer_alert"?{...row,dispatch_authorized_at:"2026-12-19T00:00:03Z"}:name==="v4_ops_customer_bot_language"?"ja":name==="sendMessage"?{ok:true,result:{message_id:21}}:true;
   return new Response(JSON.stringify(result),{status:200});
  };
  assert.equal((await runCustomerAuctionAlerts(env,f)).sent,true);
  assert.ok(calls.find(c=>c.name==="sendMessage").body.text.includes(copy("ja","auctionBid")));
+ assert.deepEqual(calls.at(-3),{name:"v4_auction_authorize_customer_alert",body:{p_key:row.event_key,p_lease:row.lease}});
+ assert.equal(calls.at(-1).body.p_lease,row.lease);
  assert.equal(calls.at(-1).body.p_result,"sent");
 });
 test("first support deep link resumes after language choice without submitting a ticket",async()=>{

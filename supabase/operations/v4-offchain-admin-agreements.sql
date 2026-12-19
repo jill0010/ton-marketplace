@@ -83,17 +83,19 @@ begin
  insert into v4_channel_admin_private.agreement_votes(agreement_id,side,request_id,accepted) values(a.id,s,p_request,p_accept);
  return true;
 end $fn$;
-create or replace function v4_channel_admin_private.decide_agreement(p_agreement uuid,p_accept boolean,p_reason text,p_request uuid)
+create or replace function v4_channel_admin_private.decide_agreement(p_order uuid,p_agreement uuid,p_accept boolean,p_reason text,p_request uuid)
 returns boolean language plpgsql security definer set search_path='' as $fn$
 declare actor uuid:=v4_channel_admin_private.require_aal2(); a v4_channel_admin_private.agreements%rowtype; old v4_channel_admin_private.agreement_decisions%rowtype; deadline timestamptz;
 begin
- if p_agreement is null or p_accept is null or p_request is null or p_reason is null or length(btrim(p_reason)) not between 5 and 1000 then raise exception 'Invalid decision';end if;
+ if p_order is null or p_agreement is null or p_accept is null or p_request is null or p_reason is null or length(btrim(p_reason)) not between 5 and 1000 then raise exception 'Invalid decision';end if;
  -- Follow the order -> execution lock order used by participants.
- select * into a from v4_channel_admin_private.agreements where id=p_agreement;
- if not found then raise exception 'Unknown proposal';end if;
- perform 1 from public.v4_offchain_orders where id=a.order_id for update;
- perform 1 from public.v4_offchain_delivery where order_id=a.order_id for update;
+ perform 1 from public.v4_offchain_orders where id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
+ perform 1 from public.v4_offchain_delivery where order_id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
  perform pg_catalog.pg_advisory_xact_lock(41968);
+ select * into a from v4_channel_admin_private.agreements where id=p_agreement and order_id=p_order for update;
+ if not found then raise exception 'Review order mismatch' using errcode='42501';end if;
  select * into old from v4_channel_admin_private.agreement_decisions where agreement_id=a.id;
  if found then
   if row(old.request_id,old.actor,old.accepted,old.reason) is distinct from row(p_request,actor,p_accept,btrim(p_reason)) then raise exception 'Already decided';end if;return true;
@@ -125,8 +127,16 @@ create or replace function public.v4_offchain_propose_agreement(p_actor uuid,p_s
 create or replace function public.v4_offchain_vote_agreement(p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_order uuid,p_agreement uuid,p_request uuid,p_accept boolean) returns boolean language sql security invoker set search_path='' as $fn$ select v4_channel_admin_private.vote_agreement(p_actor,p_session,p_id,p_verified_at,p_order,p_agreement,p_request,p_accept) $fn$;
 create or replace function public.v4_offchain_customer_agreements(p_actor uuid,p_session uuid,p_id text,p_verified_at timestamptz,p_order uuid) returns jsonb language sql security invoker set search_path='' as $fn$ select v4_channel_admin_private.customer_agreements(p_actor,p_session,p_id,p_verified_at,p_order) $fn$;
 create or replace function public.v4_channel_admin_agreements(p_order uuid) returns jsonb language sql stable security invoker set search_path='' as $fn$ select v4_channel_admin_private.admin_agreements(p_order) $fn$;
-create or replace function public.v4_channel_admin_decide_agreement(p_agreement uuid,p_accept boolean,p_reason text,p_request uuid) returns boolean language sql security invoker set search_path='' as $fn$ select v4_channel_admin_private.decide_agreement(p_agreement,p_accept,p_reason,p_request) $fn$;
-revoke all on function v4_channel_admin_private.delivery_deadline(uuid),v4_channel_admin_private.agreement_open(uuid,text),v4_channel_admin_private.agreement_rows(uuid),v4_channel_admin_private.propose_agreement(uuid,uuid,text,timestamptz,uuid,uuid,text,integer,text,text),v4_channel_admin_private.vote_agreement(uuid,uuid,text,timestamptz,uuid,uuid,uuid,boolean),v4_channel_admin_private.customer_agreements(uuid,uuid,text,timestamptz,uuid),v4_channel_admin_private.admin_agreements(uuid),v4_channel_admin_private.decide_agreement(uuid,boolean,text,uuid),public.v4_offchain_propose_agreement(uuid,uuid,text,timestamptz,uuid,uuid,text,integer,text,text),public.v4_offchain_vote_agreement(uuid,uuid,text,timestamptz,uuid,uuid,uuid,boolean),public.v4_offchain_customer_agreements(uuid,uuid,text,timestamptz,uuid),public.v4_channel_admin_agreements(uuid),public.v4_channel_admin_decide_agreement(uuid,boolean,text,uuid) from public,anon,authenticated,service_role;
+create or replace function public.v4_channel_admin_decide_agreement(p_order uuid,p_agreement uuid,p_accept boolean,p_reason text,p_request uuid) returns boolean language sql security invoker set search_path='' as $fn$ select v4_channel_admin_private.decide_agreement(p_order,p_agreement,p_accept,p_reason,p_request) $fn$;
+revoke all on function v4_channel_admin_private.delivery_deadline(uuid),v4_channel_admin_private.agreement_open(uuid,text),v4_channel_admin_private.agreement_rows(uuid),v4_channel_admin_private.propose_agreement(uuid,uuid,text,timestamptz,uuid,uuid,text,integer,text,text),v4_channel_admin_private.vote_agreement(uuid,uuid,text,timestamptz,uuid,uuid,uuid,boolean),v4_channel_admin_private.customer_agreements(uuid,uuid,text,timestamptz,uuid),v4_channel_admin_private.admin_agreements(uuid),v4_channel_admin_private.decide_agreement(uuid,uuid,boolean,text,uuid),public.v4_offchain_propose_agreement(uuid,uuid,text,timestamptz,uuid,uuid,text,integer,text,text),public.v4_offchain_vote_agreement(uuid,uuid,text,timestamptz,uuid,uuid,uuid,boolean),public.v4_offchain_customer_agreements(uuid,uuid,text,timestamptz,uuid),public.v4_channel_admin_agreements(uuid),public.v4_channel_admin_decide_agreement(uuid,uuid,boolean,text,uuid) from public,anon,authenticated,service_role;
 grant execute on function v4_channel_admin_private.propose_agreement(uuid,uuid,text,timestamptz,uuid,uuid,text,integer,text,text),v4_channel_admin_private.vote_agreement(uuid,uuid,text,timestamptz,uuid,uuid,uuid,boolean),v4_channel_admin_private.customer_agreements(uuid,uuid,text,timestamptz,uuid),public.v4_offchain_propose_agreement(uuid,uuid,text,timestamptz,uuid,uuid,text,integer,text,text),public.v4_offchain_vote_agreement(uuid,uuid,text,timestamptz,uuid,uuid,uuid,boolean),public.v4_offchain_customer_agreements(uuid,uuid,text,timestamptz,uuid) to service_role;
-grant execute on function v4_channel_admin_private.admin_agreements(uuid),v4_channel_admin_private.decide_agreement(uuid,boolean,text,uuid),public.v4_channel_admin_agreements(uuid),public.v4_channel_admin_decide_agreement(uuid,boolean,text,uuid) to authenticated;
+grant execute on function v4_channel_admin_private.admin_agreements(uuid),v4_channel_admin_private.decide_agreement(uuid,uuid,boolean,text,uuid),public.v4_channel_admin_agreements(uuid),public.v4_channel_admin_decide_agreement(uuid,uuid,boolean,text,uuid) to authenticated;
+-- Legacy signatures are explicitly sealed; no parentless compatibility path.
+create or replace function v4_channel_admin_private.decide_agreement(p_agreement uuid,p_accept boolean,p_reason text,p_request uuid)
+returns boolean language plpgsql security invoker set search_path='' as $fn$
+begin raise exception 'Parent order required' using errcode='42501';end $fn$;
+create or replace function public.v4_channel_admin_decide_agreement(p_agreement uuid,p_accept boolean,p_reason text,p_request uuid)
+returns boolean language plpgsql security invoker set search_path='' as $fn$
+begin raise exception 'Parent order required' using errcode='42501';end $fn$;
+revoke all on function v4_channel_admin_private.decide_agreement(uuid,boolean,text,uuid),public.v4_channel_admin_decide_agreement(uuid,boolean,text,uuid) from public,anon,authenticated,service_role;
 commit;
