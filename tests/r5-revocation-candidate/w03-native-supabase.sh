@@ -97,6 +97,14 @@ echo "Starting local native Supabase (no linked project, no credentials from the
 if ! local_cli start --network-id "$network" --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor >"$lab/start.log" 2>&1; then
   echo "::error::Native fixture failed to start; checking only container status (no logs or environment dump)"
   docker ps -a --filter "network=$network" --format "{{.Names}} {{.Status}}"
+  python3 - "$lab/start.log" <<\PY
+import re, sys
+for line in open(sys.argv[1], errors="replace").read().splitlines()[-30:]:
+    if re.search(r"error|failed|unknown|invalid|cannot|unable|warning", line, re.I):
+        # Never print status tables, credentials, URLs, or JWTs.
+        line=re.sub(r"\b(?:https?|postgres(?:ql)?):\S+|eyJ[\w.-]+|sb_(?:secret|publishable)_\S+", "[redacted]", line)
+        if not re.search(r"key|password|token|secret|authorization|bearer", line, re.I): print(line[:300])
+PY
   exit 1
 fi
 local_cli status -o json >"$lab/status.json" 2>"$lab/status.err"
@@ -160,6 +168,6 @@ sql -c "NOTIFY pgrst, 'reload schema';"
 env -i HOME="$HOME" PATH="$PATH" DENO_DIR="${DENO_DIR:-$HOME/.cache/deno}" \
   W03_LOCAL_API="$W03_LOCAL_API" W03_LOCAL_ANON="$W03_LOCAL_ANON" W03_LOCAL_SERVICE="$W03_LOCAL_SERVICE" PGPASSWORD="$PGPASSWORD" \
   deno test --cached-only --frozen --config="$root/supabase/functions/deno.json" --lock="$root/supabase/functions/deno.lock" \
-    --allow-env=W03_LOCAL_API,W03_LOCAL_ANON,W03_LOCAL_SERVICE,PGPASSWORD \
+    --no-prompt --allow-env=W03_LOCAL_API,W03_LOCAL_ANON,W03_LOCAL_SERVICE,PGPASSWORD \
     --allow-net=127.0.0.1:54321,127.0.0.1:54331 --allow-run=/usr/bin/psql \
     "$root/tests/r5-revocation-candidate/w03-native-supabase.test.ts"
