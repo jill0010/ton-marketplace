@@ -105,7 +105,7 @@ def run(psql,lab,base,env,root):
         # Test dispatch denial and actual suppression in a rollback-only
         # transaction, then keep the accepted separate retry assertion.
         denied="begin;set local role service_role;select public.v4_auction_authorize_customer_alert('"+key+"','"+lease+"') is null;select count(*)=1 from public.v4_auction_alert_outbox where event_key='"+key+"' and status='suppressed' and lease is null and dispatch_authorized_at is null;rollback;"
-        ensure(q(denied)=="t\\nt","revoked claimed lease authorized dispatch or not suppressed")
+        ensure(q(denied).splitlines()==["t","t"],"revoked claimed lease authorized dispatch or not suppressed")
         print("PASS R6 D revoked claimed lease dispatch denied and suppressed",flush=True)
         ensure(q(scoped(retry(key,lease)))=="t","revoked lease reconciliation failed")
         ensure(q(scoped("select "+claim()+" is null;"))=="t","logged-out event reclaimed")
