@@ -1,0 +1,753 @@
+{
+  "format": 1,
+  "base_commit": "186f53bf854f2e0e678f78dbd923a3bf9788ab91",
+  "scope": "W03/S09 disposable native foundation only; hosted deployment blocked",
+  "external_prerequisites": {
+    "native-auth": {
+      "status": "local_native_verified",
+      "objects": [
+        "auth.users",
+        "auth.sessions",
+        "auth.uid()",
+        "auth.role()"
+      ],
+      "source": "Native Supabase runtime; never recreate managed Auth objects."
+    },
+    "legacy-products": {
+      "status": "synthetic_only",
+      "objects": [
+        "public.products"
+      ],
+      "source": "Original table DDL not recovered; use existing test-only bootstrap, never deploy it."
+    },
+    "legacy-proof": {
+      "status": "synthetic_only",
+      "objects": [
+        "public.ton_proof_challenges"
+      ],
+      "source": "Original table DDL not recovered; use existing test-only bootstrap, never deploy it."
+    },
+    "legacy-premium": {
+      "status": "blocked",
+      "objects": [
+        "public.premium_orders",
+        "public.premium_payments",
+        "public.premium_pricing",
+        "public.premium_order_logs",
+        "public.premium_delivery_logs"
+      ],
+      "source": "Initial business schema and exact historical rows/permissions not represented by 47 files."
+    },
+    "legacy-premium-admin": {
+      "status": "blocked",
+      "objects": [
+        "public.is_premium_admin()"
+      ],
+      "source": "Prior predicate must exist before 20261102132949; cannot invent admin ownership."
+    },
+    "premium-operations": {
+      "status": "blocked",
+      "objects": [
+        "public.v4_premium_stablecoin_routes",
+        "public.v4_premium_stablecoin_invoices",
+        "public.v4_premium_acceptance_permit",
+        "public.v4_premium_refunds",
+        "public.v4_premium_paid_notification_leases",
+        "public.v4_premium_has_verified_receipt()",
+        "public.v4_premium_can_archive_legacy()",
+        "public.v4_premium_can_archive_invoice()"
+      ],
+      "source": "Operation scripts are separately versioned; their historical installation mapping is unresolved. References below are review inputs, not an execution list.",
+      "review_inputs": [
+        "supabase/operations/v4-premium-stablecoin.sql",
+        "supabase/operations/v4-premium-controlled-acceptance.sql",
+        "supabase/operations/v4-premium-refunds.sql",
+        "supabase/operations/v4-premium-paid-notification.sql",
+        "supabase/operations/v4-premium-admin-fulfillment.sql",
+        "supabase/operations/v4-premium-admin-order-archive.sql"
+      ]
+    }
+  },
+  "local_bootstrap": "tests/r5-revocation-candidate/w03-native-supabase-bootstrap.sql",
+  "managed_renderer": "tests/r5-revocation-candidate/w03-managed-render.py",
+  "records": [
+    {
+      "version": "20261102084524",
+      "path": "supabase/migrations/20261102084524_add_telegram_nft_collection_allowlist.sql",
+      "git_blob": "254ef68ef69de42af27ef0da93c4730b08e54c4d",
+      "sha256": "57331a84cee3e79bd03afc7d94779ee69a8a91c3ca765deb09dda4ed033c4d34",
+      "disposition": "hold",
+      "group": "allowlist",
+      "depends_on": [],
+      "external": [],
+      "review": "Independent Telegram collection data; not in W03 buyer database closure."
+    },
+    {
+      "version": "20261102132949",
+      "path": "supabase/migrations/20261102132949_restrict_premium_admin_function_execution.sql",
+      "git_blob": "bbd7b080e1467c39d5ce8e8a0de2db5f93ac7ec9",
+      "sha256": "c25a26d623fe8b378c4c841a2419683dee04ea04efa9605e9477f384cf20c955",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [],
+      "external": [
+        "legacy-premium-admin"
+      ],
+      "review": "Existing function must precede privilege change."
+    },
+    {
+      "version": "20261103095239",
+      "path": "supabase/migrations/20261103095239_add_premium_usdt_trc20_checkout_support.sql",
+      "git_blob": "db3ee66d95507664963103d8abe69463b62eeaad",
+      "sha256": "9d71b4d149a3cb2a87800f42d211c940c26a10686b836a3bd1751524c39089ec",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [],
+      "external": [
+        "legacy-premium"
+      ],
+      "review": "Requires existing Premium tables, native Auth and existing prices."
+    },
+    {
+      "version": "20261103152324",
+      "path": "supabase/migrations/20261103152324_add_canonical_ton_wallet_identity.sql",
+      "git_blob": "bd75f1c1dcf64e1441d9cf670601cb399c946412",
+      "sha256": "4f183e3bddcf301cb214597c6cab8caa281b5ee341ff7a59e7c055f67c003747",
+      "disposition": "local",
+      "group": "identity",
+      "depends_on": [],
+      "external": [
+        "native-auth",
+        "legacy-proof"
+      ],
+      "review": "Creates canonical wallet/session relation and exact proof consumer."
+    },
+    {
+      "version": "20261103152726",
+      "path": "supabase/migrations/20261103152726_reconcile_premium_plan_options.sql",
+      "git_blob": "530eb3a5949d46ef8c56495b3fb58768ad2bf355",
+      "sha256": "11314a5d153d9ea541c58233cc0a9d0d94fc3b0889292851fd4ff8611092cf40",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [
+        "20261103095239"
+      ],
+      "external": [
+        "legacy-premium"
+      ],
+      "review": "Pricing update/insert; not safe to recreate or replay absent authoritative base."
+    },
+    {
+      "version": "20261103152830",
+      "path": "supabase/migrations/20261103152830_return_wallet_proof_expiry_in_identity_lookup.sql",
+      "git_blob": "6089dc2ee927894e5e11c6e9cc7a2b11298903e5",
+      "sha256": "62d6008af17ba680e8e646512a311b95b56863617a1a8da62badafce22bc3334",
+      "disposition": "local",
+      "group": "identity",
+      "depends_on": [
+        "20261103152324"
+      ],
+      "external": [],
+      "review": "Replaces identity lookup with proof expiry projection."
+    },
+    {
+      "version": "20261103153123",
+      "path": "supabase/migrations/20261103153123_make_premium_admin_predicate_invoker.sql",
+      "git_blob": "0880a02d7e946f8ec79d3f22f29a6e0a37e8016b",
+      "sha256": "17ae84401705e826a5e449f1f548fd4632a92952cf86df8ed18e00898bf4ee91",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [
+        "20261102132949"
+      ],
+      "external": [
+        "legacy-premium-admin",
+        "native-auth"
+      ],
+      "review": "Existing admin predicate security semantics require review."
+    },
+    {
+      "version": "20261103154323",
+      "path": "supabase/migrations/20261103154323_add_ton_marketplace_purchase_settlement_ledger.sql",
+      "git_blob": "d17274090e499fab4441d31450214bb2ee26caa8",
+      "sha256": "641f10283d4e02e2b212a5271e6afc6ef7c2e912372abc432d1110435101ab2e",
+      "disposition": "hold",
+      "group": "v2-ledger",
+      "depends_on": [],
+      "external": [],
+      "review": "Separate V2 order/observation/payout/event ledger, not V3 W03."
+    },
+    {
+      "version": "20261104022313",
+      "path": "supabase/migrations/20261104022313_enforce_one_premium_payment_per_order.sql",
+      "git_blob": "83b356a93d51d10a8115dce7356e724c67757134",
+      "sha256": "716632a89a5673807d35049cf03db5e5303ff82527e14f04a3e530dbf1805f39",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [
+        "20261103095239"
+      ],
+      "external": [
+        "legacy-premium"
+      ],
+      "review": "Unique payment per Premium order; inspect historical duplicates first."
+    },
+    {
+      "version": "20261104022332",
+      "path": "supabase/migrations/20261104022332_add_marketplace_v2_listing_metadata.sql",
+      "git_blob": "7ac350a3b1f301f3f3c4666458e9f0992b983123",
+      "sha256": "f8073c7cb97f867f9d6795515d029db3f6e1ea858284515b0496429474ad3cf6",
+      "disposition": "local",
+      "group": "catalog",
+      "depends_on": [],
+      "external": [
+        "legacy-products"
+      ],
+      "review": "Adds canonical NFT/chain listing metadata and indexes."
+    },
+    {
+      "version": "20261104022528",
+      "path": "supabase/migrations/20261104022528_enable_official_telegram_username_and_number_collections.sql",
+      "git_blob": "625e2460bc6758a4d24beb6df76a97ef1d0071ea",
+      "sha256": "72869dbf7e655f63458861a4aa7ecdaf719fde10cec567e6883035dbcf77b894",
+      "disposition": "hold",
+      "group": "allowlist",
+      "depends_on": [
+        "20261102084524"
+      ],
+      "external": [],
+      "review": "Existing collection seed/update, outside W03 local closure."
+    },
+    {
+      "version": "20261104023300",
+      "path": "supabase/migrations/20261104023300_rename_native_product_currency_to_gram.sql",
+      "git_blob": "24893610b208d64a2a67112313c616721fa1b28a",
+      "sha256": "af238fd4074a5ad201ccaa81d73ede2e8ddf717571b3d51801fb7695b003f068",
+      "disposition": "local",
+      "group": "catalog",
+      "depends_on": [
+        "20261104022332"
+      ],
+      "external": [
+        "legacy-products"
+      ],
+      "review": "Historical native currency rename; only empty synthetic fixture is executed."
+    },
+    {
+      "version": "20261104032110",
+      "path": "supabase/migrations/20261104032110_marketplace_wallet_settings.sql",
+      "git_blob": "3c3ab0dd4b2f9bbf343e8bbabdecce9a966ad51e",
+      "sha256": "a0e170a1dfe098405f885fb200498445515fda4756bbabeeec907a3eb87f026e",
+      "disposition": "hold",
+      "group": "wallet-settings",
+      "depends_on": [],
+      "external": [
+        "native-auth"
+      ],
+      "review": "Historical wallet settings and admin policy; no production value import."
+    },
+    {
+      "version": "20261104044735",
+      "path": "supabase/migrations/20261104044735_add_fragment_proxy_trading_foundation.sql",
+      "git_blob": "dc1ec267d34e6f2d9f61754fb09c0d93d9f11ea4",
+      "sha256": "95bd39d57734ec12b3131740b439286c312ad21f249636b9be1342f9ce669ea4",
+      "disposition": "hold",
+      "group": "fragment",
+      "depends_on": [],
+      "external": [],
+      "review": "Independent Fragment order and funds projection."
+    },
+    {
+      "version": "20261104044801",
+      "path": "supabase/migrations/20261104044801_tighten_fragment_proxy_table_privileges.sql",
+      "git_blob": "a3dcb2847c96a861f70b7488b4f9f13c9e4c3da8",
+      "sha256": "b1ba8ea3fea810f3d482ca31b8762db96bbfead5cbf839d18b9f80775467a773",
+      "disposition": "hold",
+      "group": "fragment",
+      "depends_on": [
+        "20261104044735"
+      ],
+      "external": [],
+      "review": "Tightens Fragment ACL; requires prior relations/sequences."
+    },
+    {
+      "version": "20261104055803",
+      "path": "supabase/migrations/20261104055803_add_manual_delivery_product_orders.sql",
+      "git_blob": "b9c500e1923c5c050411e22d061e69cb4900c724",
+      "sha256": "aed43c71395b288b411b702a6f2008f89d7d6f435780576d4db502450d8b3039",
+      "disposition": "local",
+      "group": "catalog",
+      "depends_on": [
+        "20261104022332"
+      ],
+      "external": [
+        "legacy-products",
+        "native-auth"
+      ],
+      "review": "Delivery-mode dependency; also creates historical manual order table."
+    },
+    {
+      "version": "20261104080000",
+      "path": "supabase/migrations/20261104080000_add_multi_source_marketplace_catalog.sql",
+      "git_blob": "5a789be9bb428c5ddef7eb7c559051961aae4623",
+      "sha256": "6fd1ea6693c5f5a6e0494fa135b87329154958ccbfec056f46d616e5e258d386",
+      "disposition": "hold",
+      "group": "catalog-source",
+      "depends_on": [],
+      "external": [],
+      "review": "Separate multi-source catalog feed and sync log."
+    },
+    {
+      "version": "20261104093000",
+      "path": "supabase/migrations/20261104093000_add_product_metadata_for_telegram_gifts.sql",
+      "git_blob": "abc87cf52142c89ae7d913693d175d2b69b8b8c9",
+      "sha256": "b20a8901e7a4583b9a71165b27481846cd1dcc49910b038b5e211549cfd11ac0",
+      "disposition": "local",
+      "group": "catalog",
+      "depends_on": [
+        "20261104022332"
+      ],
+      "external": [
+        "legacy-products"
+      ],
+      "review": "Gift product metadata field needed for exact catalog snapshot."
+    },
+    {
+      "version": "20261104100000",
+      "path": "supabase/migrations/20261104100000_create_telegram_nft_lookup_index.sql",
+      "git_blob": "71883d400f80620642e1e3f8613e6d823ebc97d6",
+      "sha256": "974846e88c573c47b96b3a9fc8d84b9ef6e399962a28424c7d3abe1a5f06a702",
+      "disposition": "hold",
+      "group": "catalog-source",
+      "depends_on": [],
+      "external": [],
+      "review": "Independent NFT lookup and sync state."
+    },
+    {
+      "version": "20261104130000",
+      "path": "supabase/migrations/20261104130000_add_bulk_listing_fields.sql",
+      "git_blob": "b8dbe0379e5c69fee55e18afe6d77eca94e44767",
+      "sha256": "81e8f3223c16ef33ef32f4ec7fdb9b828ae7ee9d5ea6ff98b784641065ae45b2",
+      "disposition": "local",
+      "group": "catalog",
+      "depends_on": [
+        "20261104022332",
+        "20261104055803"
+      ],
+      "external": [
+        "legacy-products"
+      ],
+      "review": "Listing-kind/auction fields and validation required for fixed-price admission."
+    },
+    {
+      "version": "20261105152707",
+      "path": "supabase/migrations/20261105152707_add_manual_product_order_delivery_audit.sql",
+      "git_blob": "396986d090941a48c7e0efa34a7f7befe2dfe6c7",
+      "sha256": "9e4af282ac202557271499108de58330fa697bbe5c589f7f9fb52c576c8f3cfd",
+      "disposition": "hold",
+      "group": "manual-order",
+      "depends_on": [
+        "20261104055803"
+      ],
+      "external": [
+        "native-auth"
+      ],
+      "review": "Delivery audit and manual order logs; physical overlap requires review."
+    },
+    {
+      "version": "20261105152737",
+      "path": "supabase/migrations/20261105152737_fix_manual_product_delivery_status_audit.sql",
+      "git_blob": "def89c3d04c6d1fa1f5e22e3f4ab4c5aba1e51a6",
+      "sha256": "162b04c2af779ec53d14f9e99469728179ea079d7bb2000b7bdfb579d78b1774",
+      "disposition": "hold",
+      "group": "manual-order",
+      "depends_on": [
+        "20261105152707"
+      ],
+      "external": [],
+      "review": "Replaces manual delivery status audit function."
+    },
+    {
+      "version": "20261105153025",
+      "path": "supabase/migrations/20261105153025_secure_premium_admin_delivery_transitions.sql",
+      "git_blob": "7ecfb9b085f8a08696075176d82176b0f42dd4f4",
+      "sha256": "db2ccd323c0f5df2d145b3096af485758ee295f9eb362012f4cc83a2ee6a4e95",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [
+        "20261103095239"
+      ],
+      "external": [
+        "legacy-premium"
+      ],
+      "review": "Existing legacy Premium delivery and payment state transitions."
+    },
+    {
+      "version": "20261105153253",
+      "path": "supabase/migrations/20261105153253_add_manual_product_checkout_payment_snapshot.sql",
+      "git_blob": "985741f33479dc617d8220f185f921893acb8af4",
+      "sha256": "273cafa7dde3205a0a721f03b8771bbb73ab5f2870fdbdb05e49ea535f8c4566",
+      "disposition": "hold",
+      "group": "manual-order",
+      "depends_on": [
+        "20261104055803"
+      ],
+      "external": [],
+      "review": "Additional payment snapshot columns; review physical table overlap."
+    },
+    {
+      "version": "20261105153317",
+      "path": "supabase/migrations/20261105153317_enforce_single_active_manual_product_order.sql",
+      "git_blob": "997d78a4b412e23b013d7ebc295f5630e93427b2",
+      "sha256": "ba250642f4e611ccb5bc1271c9047e4b9ee91b222f23f509291336b3f7dd1466",
+      "disposition": "hold",
+      "group": "manual-order",
+      "depends_on": [
+        "20261105152707",
+        "20261105152737",
+        "20261105153253"
+      ],
+      "external": [
+        "legacy-products"
+      ],
+      "review": "Active manual order uniqueness and delivery updates; review existing rows separately."
+    },
+    {
+      "version": "20261106024206",
+      "path": "supabase/migrations/20261106024206_add_marketplace_processing_reserve_ledger.sql",
+      "git_blob": "c5a28a274dd2666cde937190d501272e737b9443",
+      "sha256": "90dbc303a1013e0f9a8870d536b4f0b4ce9e696ded2ebe0e5ede724e16e2a073",
+      "disposition": "hold",
+      "group": "v2-ledger",
+      "depends_on": [
+        "20261103154323"
+      ],
+      "external": [],
+      "review": "Historical reserve ledger and constraint changes."
+    },
+    {
+      "version": "20261106024422",
+      "path": "supabase/migrations/20261106024422_lock_marketplace_processing_reserve_privileges.sql",
+      "git_blob": "7cebe136757764179e25c959dacf8aeb7be0f7d7",
+      "sha256": "ecb5a7d299255a917e7114e3d5d3e304ffc4eb0eb3b88946d68c019161ad6d82",
+      "disposition": "hold",
+      "group": "v2-ledger",
+      "depends_on": [
+        "20261106024206"
+      ],
+      "external": [],
+      "review": "Reserve ledger ACL tightening."
+    },
+    {
+      "version": "20261109010000",
+      "path": "supabase/migrations/20261109010000_expire_unpaid_manual_product_orders.sql",
+      "git_blob": "81cbd656b3f87284de60183bc5171f5f2a032286",
+      "sha256": "f89a5eebf9ccae27b4cb7311c2395490bf94e134f4a781b50bc59c81d378b435",
+      "disposition": "hold",
+      "group": "manual-order",
+      "depends_on": [
+        "20261105152707",
+        "20261105153317"
+      ],
+      "external": [],
+      "review": "Changes manual logs constraints and unpaid expiration behavior."
+    },
+    {
+      "version": "20261109020000",
+      "path": "supabase/migrations/20261109020000_confirm_manual_product_payment_atomically.sql",
+      "git_blob": "d72b333429687fc0e3757314a81816b431939e1c",
+      "sha256": "db550af19abe5dd4c8f61e616d28ea6369abcb98c4dd7448b3bca85572371636",
+      "disposition": "hold",
+      "group": "manual-order",
+      "depends_on": [
+        "20261105152707",
+        "20261105153253",
+        "20261105153317"
+      ],
+      "external": [],
+      "review": "Atomic receipt confirmation; preserve existing environment-specific fixture/ledger independently."
+    },
+    {
+      "version": "20261110090000",
+      "path": "supabase/migrations/20261110090000_add_marketplace_v3_testnet_order_projection.sql",
+      "git_blob": "8918b06ecfd68653ad0041ea7eca94b86c86bab9",
+      "sha256": "6554a49baa06e3ac847267dd4541643a607692d8fdf00bb2a78dac24d833ab2a",
+      "disposition": "hold",
+      "group": "v3-testnet",
+      "depends_on": [],
+      "external": [],
+      "review": "Testnet namespace, deliberately not part of mainnet W03 candidate."
+    },
+    {
+      "version": "20261204050000",
+      "path": "supabase/migrations/20261204050000_add_marketplace_v3_mainnet_order_projection.sql",
+      "git_blob": "f97f01470d363e8ff60137b1dce2bee46b1fce6c",
+      "sha256": "e7549aa984aca24e152597c75c23682dd563f7c198b9c6fc1232a74993b66dfd",
+      "disposition": "local",
+      "group": "v3-projection",
+      "depends_on": [],
+      "external": [],
+      "review": "V3 mainnet orders and receipts with own primary keys and ACL."
+    },
+    {
+      "version": "20261204120000",
+      "path": "supabase/migrations/20261204120000_add_v3_mainnet_settlement_progress.sql",
+      "git_blob": "49796e83d07c245a762ff046b963031551eaeed3",
+      "sha256": "013db55d7b9b1debf31f4cab361fd80abae9eac0c9c49b771ca687f19a2762e4",
+      "disposition": "local",
+      "group": "v3-projection",
+      "depends_on": [
+        "20261204050000"
+      ],
+      "external": [],
+      "review": "Settlement progress tied to exact order namespace."
+    },
+    {
+      "version": "20261205150000",
+      "path": "supabase/migrations/20261205150000_s09_mainnet_settlement_attempts.sql",
+      "git_blob": "b1160b28323ab88c9c3eb576166496415d03fac9",
+      "sha256": "414e82e1bb74a24883a8bbcc977cf2d5e0399650aa0b600f9a0c1baf749bed38",
+      "disposition": "local",
+      "group": "s09-history",
+      "depends_on": [],
+      "external": [],
+      "review": "Historical settlement attempt evidence table; no attempt rows created."
+    },
+    {
+      "version": "20261206190000",
+      "path": "supabase/migrations/20261206190000_s09_multi_order_settlement_attempts.sql",
+      "git_blob": "f73f787c2d0b4677173a71af2bfc5aabfbf4300c",
+      "sha256": "b2508d7a7d97200e9311fd3b84c9179da215ecb3f557963751ecba6cec813a97",
+      "disposition": "local",
+      "group": "s09-history",
+      "depends_on": [
+        "20261205150000"
+      ],
+      "external": [],
+      "review": "Multi-order attempt uniqueness and immutable evidence trigger."
+    },
+    {
+      "version": "20261206193000",
+      "path": "supabase/migrations/20261206193000_s09_wallet_serial_submission_gate.sql",
+      "git_blob": "339c03d6128ac6682241e2c2a30f80e4469503c0",
+      "sha256": "89e289d82ad305bee3fb84b6ab7cacbd22e3579c03a92b0a8d36493cc008fcec",
+      "disposition": "local",
+      "group": "s09-history",
+      "depends_on": [
+        "20261205150000",
+        "20261206190000"
+      ],
+      "external": [],
+      "review": "Serial submission gate and associated RPC definition; no calls to submit/sign."
+    },
+    {
+      "version": "20261206203000",
+      "path": "supabase/migrations/20261206203000_s09_payment_finality_promotion.sql",
+      "git_blob": "cd47dc369ba2fd57ef17f4cefe26ec896427187a",
+      "sha256": "3776341e5c853083f5686677a0ed2620019a8ef2f5db610afd83c147fd1257d4",
+      "disposition": "local",
+      "group": "s09-history",
+      "depends_on": [
+        "20261204050000"
+      ],
+      "external": [
+        "native-auth"
+      ],
+      "review": "Payment proof binding and finality RPC definition; no real receipt promotion."
+    },
+    {
+      "version": "20261206210000",
+      "path": "supabase/migrations/20261206210000_s09_mainnet_purchase_intents.sql",
+      "git_blob": "6121b6bd7482ca2069b7ff637e69e1504adfe431",
+      "sha256": "39f6c07434a8e97a25cd27b06458d6199c4dfa0715a83d8f738bdb3f91734e41",
+      "disposition": "local",
+      "group": "v3-projection",
+      "depends_on": [
+        "20261104022332",
+        "20261204050000"
+      ],
+      "external": [
+        "legacy-products",
+        "native-auth"
+      ],
+      "review": "Unsigned intent and observed order binding."
+    },
+    {
+      "version": "20261206220000",
+      "path": "supabase/migrations/20261206220000_s09_nft_relisting_history.sql",
+      "git_blob": "ca9a91f53a4c71e47ed8919eafa29aff06171f05",
+      "sha256": "ba054a7af674370213c2e89329545bb5ff835406869f57d1b1093019f93c34f1",
+      "disposition": "local",
+      "group": "catalog",
+      "depends_on": [
+        "20261104022332",
+        "20261104130000"
+      ],
+      "external": [
+        "legacy-products"
+      ],
+      "review": "Retains sold/delisted NFT history while uniquely constraining active listings."
+    },
+    {
+      "version": "20261207001000",
+      "path": "supabase/migrations/20261207001000_s09_replace_expired_preparation.sql",
+      "git_blob": "06247d798a12a63290ccaf8ff645adb202701ee3",
+      "sha256": "ef4c3aef112c6c6b194b4a6b669c881f79d5524aee446b6c543ca13bc9b9e632",
+      "disposition": "local",
+      "group": "s09-history",
+      "depends_on": [
+        "20261204120000",
+        "20261205150000",
+        "20261206190000",
+        "20261206193000"
+      ],
+      "external": [],
+      "review": "Expired-preparation replacement RPC definition; no live invocation."
+    },
+    {
+      "version": "20261207004000",
+      "path": "supabase/migrations/20261207004000_s09_completed_order_finality.sql",
+      "git_blob": "b427f3af1476dade2a38eb5e2a73a02dc42eddfc",
+      "sha256": "0e4efe59fe3661daf0fa6524511227d7f4e69a4728eb7c7534e6cfb148385a22",
+      "disposition": "local",
+      "group": "s09-history",
+      "depends_on": [
+        "20261204050000",
+        "20261204120000",
+        "20261205150000",
+        "20261206190000",
+        "20261206203000"
+      ],
+      "external": [
+        "native-auth"
+      ],
+      "review": "Completed-order finality RPC definition; no actual settlement invocation."
+    },
+    {
+      "version": "20261207030530",
+      "path": "supabase/migrations/20261207030530_persist_verified_ton_wallet_identity.sql",
+      "git_blob": "368c3b45e184dd06df378237127cf916fe8c4c4a",
+      "sha256": "f4776ef6899e9c233c377ac03bdce681b0b793a4de9b663124a5e5129a00930d",
+      "disposition": "local",
+      "group": "identity",
+      "depends_on": [
+        "20261103152324",
+        "20261103152830"
+      ],
+      "external": [
+        "legacy-proof"
+      ],
+      "review": "Persistent verified wallet projection and one-time challenge binder."
+    },
+    {
+      "version": "20261208194632",
+      "path": "supabase/migrations/20261208194632_fix_premium_admin_transition_status_ambiguity.sql",
+      "git_blob": "1f470b8492f4373f9af7d28ec1870d6cfd893a8d",
+      "sha256": "4666251eb8a9b8b5eab065216a299a95db9432d06c2a1830575e5ea310e1e584",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [
+        "20261105153025"
+      ],
+      "external": [
+        "legacy-premium",
+        "premium-operations"
+      ],
+      "review": "Depends on external stablecoin invoice/receipt/refund operations."
+    },
+    {
+      "version": "20261208195621",
+      "path": "supabase/migrations/20261208195621_premium_single_delivery_confirmation.sql",
+      "git_blob": "8e476eb36d6a3c0e0470a7d84c3d37e2e1ee163c",
+      "sha256": "95d833c71f96e91e617bf6dec2db0d139b351366dee97f2deba12f646715cec2",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [
+        "20261208194632"
+      ],
+      "external": [
+        "legacy-premium",
+        "premium-operations"
+      ],
+      "review": "Single delivery confirmation depends on operations-installed fulfillment helpers."
+    },
+    {
+      "version": "20261208201436",
+      "path": "supabase/migrations/20261208201436_premium_stablecoin_canonical_wallet_session.sql",
+      "git_blob": "c07338090e811f7616013875d665302c3d826cfc",
+      "sha256": "25df82b130e0f614770984e44fb35ebac0f91404e3bb612150062a49e4800487",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [
+        "20261103152726",
+        "20261207030530"
+      ],
+      "external": [
+        "legacy-premium",
+        "premium-operations"
+      ],
+      "review": "Canonical wallet check plus stablecoin routes/invoices/permit."
+    },
+    {
+      "version": "20261208205933",
+      "path": "supabase/migrations/20261208205933_premium_hide_cancelled_gram_checkout.sql",
+      "git_blob": "2e2944f1d30de593068812d9ea58eb10a2d0dd9d",
+      "sha256": "27866c9f6d4dce67b8cf881d9b123d09406a65ea08069ee2e1043025716706f1",
+      "disposition": "hold",
+      "group": "premium",
+      "depends_on": [
+        "20261208194632",
+        "20261208195621",
+        "20261208201436"
+      ],
+      "external": [
+        "legacy-premium",
+        "premium-operations"
+      ],
+      "review": "Archive, refund, notification lease, and legacy payment dependencies."
+    },
+    {
+      "version": "20261220020000",
+      "path": "supabase/migrations/20261220020000_w03_v3_atomic_unsigned_purchase_intent.sql",
+      "git_blob": "bf261bc292f8a0e281261303ae2632236f069143",
+      "sha256": "cf9fd60f85524f27d9d127c2568de42a9bfdea6683770d1858c11e6df6a9e871",
+      "disposition": "managed-alternative",
+      "group": "w03",
+      "depends_on": [
+        "20261103152324",
+        "20261103152830",
+        "20261104022332",
+        "20261104055803",
+        "20261104093000",
+        "20261104130000",
+        "20261204050000",
+        "20261206210000",
+        "20261207030530"
+      ],
+      "external": [
+        "native-auth",
+        "legacy-products"
+      ],
+      "review": "Frozen legacy writer SQL only; managed renderer consumes exact bytes, never both installs."
+    },
+    {
+      "version": "20261220030000",
+      "path": "supabase/migrations/20261220030000_w03_v3_atomic_order_status_snapshot.sql",
+      "git_blob": "8f0a93f7136cf1b64ef409e557974cfcbf594862",
+      "sha256": "9d58952cf70c89967e70acc123be822d2c238f3d8d35fd33889de171aa19f27d",
+      "disposition": "managed-alternative",
+      "group": "w03",
+      "depends_on": [
+        "20261204050000",
+        "20261204120000",
+        "20261206210000",
+        "20261207030530",
+        "20261220020000"
+      ],
+      "external": [
+        "native-auth"
+      ],
+      "review": "Frozen legacy reader SQL only; managed renderer combines it with writer in one transaction."
+    }
+  ]
+}

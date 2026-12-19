@@ -111,6 +111,9 @@ def check(root):
     require(any(step.get("run") == "bash tests/r5-revocation-candidate/w03-native-supabase.sh managed"
                 and "if" not in step and not step.get("continue-on-error") for step in integration["steps"]),
             "W03 managed integration command is required")
+    require(any(step.get("run") == "bash tests/r5-revocation-candidate/w03-native-supabase.sh foundation"
+                and "if" not in step and not step.get("continue-on-error") for step in integration["steps"]),
+            "W03 staging foundation integration command is required")
     require(set(jobs["gate"].get("needs", [])) == REQUIRED and jobs["gate"].get("if") == "${{ always() }}",
             "Aggregate check must run after all required jobs")
     frontend = docs[CALLEES["frontend"]][1]

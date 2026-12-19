@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 umask 077
 mode="${1:-legacy}"
-[[ "$#" -le 1 && ( "$mode" == legacy || "$mode" == managed ) ]]
+[[ "$#" -le 1 && ( "$mode" == legacy || "$mode" == managed || "$mode" == foundation ) ]]
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
 [[ "${GITHUB_REPOSITORY:-}" == jill0010/ton-marketplace ]]
 [[ "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ ]]
@@ -148,6 +148,33 @@ sql() {
   env -i PATH=/usr/bin:/bin PGHOST=127.0.0.1 PGPORT=54322 PGUSER=postgres PGDATABASE=postgres PGPASSWORD="$PGPASSWORD" \
     /usr/bin/psql -X -w -v ON_ERROR_STOP=1 "$@"
 }
+if [[ "$mode" == foundation ]]; then
+  foundation="$root/tests/r5-revocation-candidate"
+  python3 "$foundation/w03-staging-foundation.py" verify
+  python3 "$foundation/w03-staging-foundation.test.py"
+  sql -f "$foundation/w03-staging-foundation-fresh.guard.sql"
+  if sql -q -f "$foundation/w03-staging-foundation-base.guard.sql" >"$lab/foundation-missing.log" 2>&1; then
+    echo "::error::Missing legacy prerequisites were accepted"; exit 1
+  fi
+  grep -Fq 'W03_FOUNDATION_BASE_MISSING_OR_DRIFT' "$lab/foundation-missing.log"
+  if { printf '%s\n' 'BEGIN; CREATE TABLE public.manual_product_orders(id uuid primary key);'; cat "$foundation/w03-staging-foundation-fresh.guard.sql"; printf '%s\n' 'ROLLBACK;'; } | sql -q -f - >"$lab/foundation-collision.log" 2>&1; then
+    echo "::error::Existing app object collision was accepted"; exit 1
+  fi
+  grep -Fq 'W03_FOUNDATION_COLLISION' "$lab/foundation-collision.log"
+  [[ "$(sql -At -c "select to_regclass('public.manual_product_orders') is null")" == t ]]
+  sql -f "$foundation/w03-staging-foundation-fresh.guard.sql"
+  echo "PASS missing prerequisites and existing-object collision rejected; synthetic collision rolled back"
+  sql -f "$foundation/w03-native-supabase-bootstrap.sql"
+  sql -f "$foundation/w03-staging-foundation-base.guard.sql"
+  python3 "$foundation/w03-staging-foundation.py" local-files >"$lab/foundation-files"
+  [[ "$(wc -l <"$lab/foundation-files")" -eq 18 ]]
+  while IFS= read -r migration; do
+    echo "Applying original local foundation migration $migration"
+    sql -q -f "$root/$migration"
+  done <"$lab/foundation-files"
+  sql -q -f "$foundation/w03-staging-foundation-postcheck.sql"
+  echo "PASS 18 original migrations, S09/identity RLS and ACL, service RPCs, relisting uniqueness"
+else
 # Do not synthesize or modify native auth.users/auth.sessions definitions, roles or grants.
 sql -f "$root/tests/r5-revocation-candidate/w03-native-supabase-bootstrap.sql"
 for migration in \
@@ -164,6 +191,7 @@ for migration in \
   echo "Applying original local migration $migration"
   sql -q -f "$root/supabase/migrations/$migration"
 done
+fi
 # The native restricted postgres installer cannot assume the new least-
 # privilege owner in this image. Preserve this deployment finding instead of
 # granting it new privileges or weakening either accepted migration.
@@ -249,8 +277,10 @@ echo "PASS restricted installer, no grant-option escalation, exact helper and bu
 fi
 sql -c "NOTIFY pgrst, 'reload schema';"
 # Process has only local credentials and loopback network permission.
+test_mode="$mode"
+if [[ "$mode" == foundation ]]; then test_mode=managed; fi
 env -i HOME="$HOME" PATH="$PATH" DENO_DIR="${DENO_DIR:-$HOME/.cache/deno}" \
-  W03_LOCAL_MODE="$mode" W03_LOCAL_API="$W03_LOCAL_API" W03_LOCAL_ANON="$W03_LOCAL_ANON" W03_LOCAL_SERVICE="$W03_LOCAL_SERVICE" PGPASSWORD="$PGPASSWORD" \
+  W03_LOCAL_MODE="$test_mode" W03_LOCAL_API="$W03_LOCAL_API" W03_LOCAL_ANON="$W03_LOCAL_ANON" W03_LOCAL_SERVICE="$W03_LOCAL_SERVICE" PGPASSWORD="$PGPASSWORD" \
   deno test --cached-only --frozen --config="$root/supabase/functions/deno.json" --lock="$root/supabase/functions/deno.lock" \
     --no-prompt --allow-env \
     --allow-net=127.0.0.1:54321,127.0.0.1:54331 --allow-run=/usr/bin/psql \
