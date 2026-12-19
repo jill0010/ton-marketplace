@@ -16,7 +16,9 @@ export function fixedBuyerAdmissionKey(user:unknown,claims:unknown,rows:unknown,
  if(!fixedBuyerWallet(user,rows,buyer,normalize,now))return null;
  const u=user as {id:string},c=claims as {sub?:unknown;session_id?:unknown;aal?:unknown;exp?:unknown}|null;
  if(!c||!nativeUuid.test(u.id)||c.sub!==u.id||typeof c.session_id!=="string"||!nativeUuid.test(c.session_id)||!(c.aal==="aal1"||c.aal==="aal2")||typeof c.exp!=="number"||!Number.isSafeInteger(c.exp)||c.exp*1000<=now)return null;
- const r=(rows as {wallet_identity_id:string;proof_expires_at:string}[])[0];
- if(!nativeUuid.test(r.wallet_identity_id))return null;
- return JSON.stringify([u.id,c.session_id,c.aal,buyer,r.wallet_identity_id,r.proof_expires_at]);
+ const r=(rows as {wallet_identity_id:string;verified_at?:unknown;proof_expires_at:string}[])[0];
+ // Persistent proof expiry may be identical after re-verification. Keep the
+ // exact server timestamp (including microseconds) in the observed revision.
+ if(!nativeUuid.test(r.wallet_identity_id)||typeof r.verified_at!=="string"||!Number.isFinite(Date.parse(r.verified_at))||Date.parse(r.verified_at)>now)return null;
+ return JSON.stringify([u.id,c.session_id,c.aal,buyer,r.wallet_identity_id,r.verified_at,r.proof_expires_at]);
 }

@@ -6,7 +6,7 @@ const at=1797670000000,actor="10000000-0000-4000-8000-000000000001",sid="1000000
 const wallet="0:"+"a".repeat(64),seller="0:"+"b".repeat(64),item="0:"+"c".repeat(64),market="EQBt6X8F5f6VRQQGbVEilczDXbDtuRxqstPwvdiYeRsUpaTg",marketRaw=Address.parse(market).toRawString(),pid="9007199254740993",query="9007199254740994",order="9007199254740995",price="1000000000",token="synthetic.only.token.not.real.1234";
 const body={product_id:pid,marketplace_address:market,buyer_address:wallet},purchase={...body,product_uuid:catalogId,price_nano:price};
 const env=(k:string)=>({SUPABASE_URL:"https://qmvvlkierfiogituccbo.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"synthetic-db-key-not-real-1234",V3_MAINNET_MARKETPLACE_ADDRESS:market,TONCENTER_MAINNET_API_KEY:"synthetic-rpc-key"} as Record<string,string>)[k];
-const proof={wallet_identity_id:wid,wallet_address:wallet,network:"-239",proof_expires_at:new Date(at+600000).toISOString()};
+const proof={wallet_identity_id:wid,wallet_address:wallet,network:"-239",verified_at:new Date(at-1000).toISOString(),proof_expires_at:new Date(at+600000).toISOString()};
 const claims={sub:actor,session_id:sid,aal:"aal1",exp:at/1000+600};
 const catalog={id:catalogId,type:"username",price:"1",currency:"TON",status:"listed",delivery_mode:"escrow",listing_kind:"sale",product_metadata:{v3_mainnet_product_id:pid,v3_mainnet_marketplace_address:market},marketplace_contract_address:market,marketplace_product_id:pid,nft_item_address:item,seller_wallet_raw:seller};
 const indexed={id:orderId,network_global_id:-239,marketplace_raw:marketRaw,chain_order_id:order,chain_product_id:pid,payment_query_id:query,price_nano:price,reserve_nano:"200000000",buyer_wallet_raw:wallet,seller_wallet_raw:seller,nft_item_raw:item,payment_tx_hash:"d".repeat(64),nft_delivery_tx_hash:null,payment_state:"observed",nft_delivery_state:"unverified",reserve_state:"allocated",settlement_state:"unverified",updated_at:new Date(at).toISOString()};
@@ -102,4 +102,17 @@ Deno.test("R6 E actual intent HTTP synthetic unsigned insert exact binding and e
  const row=x.filters.find(q=>q.insert)?.insert as Row;
  check(x.inserts===1&&x.signs===0&&row.requester_id===actor&&row.chain_product_id===pid&&row.buyer_wallet_raw===wallet&&row.catalog_product_id===catalogId&&row.payment_query_id===b.query_id&&row.v4_signed_payload===undefined&&b.maySign===false&&b.mayBroadcast===false,"unsigned insert mismatch");
  const y=fixture();y.enableSyntheticRelease();y.setPrior([]);y.changeProof({...proof,proof_expires_at:new Date(at).toISOString()});await expect(await y.intent(request(purchase)),409);check(y.inserts===0&&y.signs===0,"expired proof inserted intent");
+});
+
+Deno.test("R6 E persistent wallet reproof at unchanged expiry seals actual buyer HTTP results",async()=>{
+ const persistent={...proof,proof_expires_at:"9999-12-31T23:59:59Z",verified_at:"2026-12-01T00:00:00.123456Z"};
+ const next={...persistent,verified_at:"2026-12-01T00:00:00.123457Z"};
+ const x=fixture();x.setProof([persistent]);x.changeProof(next);
+ const a=await expect(await x.status(request(body)),403);check(a.order_id===undefined,"same-expiry reproof leaked order");
+ const y=fixture();y.enableSyntheticRelease();y.setProof([persistent]);y.setPrior([]);y.changeProof(next);
+ await expect(await y.intent(request(purchase)),409);check(y.inserts===0&&y.signs===0,"same-expiry reproof inserted intent");
+ for(const value of [undefined,"invalid",new Date(at+1000).toISOString()]){
+  const z=fixture();z.setProof([{...persistent,verified_at:value}]);await expect(await z.status(request(body)),403);
+  check(!z.calls.includes("marketplace_v3_mainnet_orders"),"invalid proof revision reached order query");
+ }
 });

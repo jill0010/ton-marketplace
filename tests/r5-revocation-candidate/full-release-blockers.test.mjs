@@ -524,3 +524,10 @@ test("R6.2-E actual buyer Edge HTTP handlers retain production wiring and exact 
  assert.ok(i.includes('!["username","number","gift"].includes(catalog.type)')&&i.includes("V4 Mainnet checkout not approved")&&i.includes("await requireBuyer();")&&s.includes("Mainnet purchase intent/order identity mismatch"));
  assert.ok(t.includes("actual status HTTP exact order and not found")&&t.includes("actual intent HTTP synthetic unsigned insert")&&t.includes("x.signs===0")&&wf.includes("supabase/functions/_shared/fixed-buyer-http_test.ts")&&wf.includes("run-offline.sh deno test --frozen --cached-only"));
 });
+
+test("R6.2-E persistent proof revision and rollback-only atomic read review",()=>{
+ const read=p=>readFileSync(new URL("../../"+p,import.meta.url),"utf8");
+ const w=read("supabase/functions/_shared/fixed-buyer-wallet.ts"),t=read("supabase/functions/_shared/fixed-buyer-http_test.ts"),s=read("tests/r5-revocation-candidate/fixed-buyer-atomic-read.test.sql"),wf=read(".github/workflows/r5-full-project-offline.yml");
+ assert.ok(w.includes("r.verified_at,r.proof_expires_at")&&t.includes("persistent wallet reproof at unchanged expiry")&&t.includes("same-expiry reproof inserted intent"));
+ assert.ok(s.includes("current_database()<>'wallet_identity_test'")&&s.includes("for share of p,q")&&s.includes("where x.id=intent for share")&&s.includes("where x.id=ord for update")&&s.includes("where x.order_id=ord order by x.id for share")&&s.includes("with check(false)")&&s.includes("rollback;")&&wf.includes("tests/r5-revocation-candidate/fixed-buyer-atomic-read.test.sql"));
+});

@@ -124,6 +124,13 @@ jobs:
           set -euo pipefail
           unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS
           psql -X --host 127.0.0.1 --port 5432 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/tests/canonical-wallet-identity-bootstrap.sql --file supabase/migrations/20261103152324_add_canonical_ton_wallet_identity.sql --file supabase/migrations/20261103152830_return_wallet_proof_expiry_in_identity_lookup.sql --file supabase/migrations/20261103154323_add_ton_marketplace_purchase_settlement_ledger.sql --file supabase/tests/marketplace-purchase-ledger.test.sql --file supabase/tests/canonical-wallet-identity.test.sql
+      - name: Review fixed buyer atomic read in disposable PostgreSQL
+        env:
+          PGPASSWORD: synthetic-wallet-ci-only
+        run: |
+          set -euo pipefail
+          unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS
+          psql -X --host 127.0.0.1 --port 5432 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file tests/r5-revocation-candidate/fixed-buyer-atomic-read.test.sql
   dependency-and-release:
     runs-on: ubuntu-latest
     timeout-minutes: 15
