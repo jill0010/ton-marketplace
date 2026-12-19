@@ -18,11 +18,11 @@ function fixture(){
  const calls:string[]=[],filters:Record<string,unknown>[]=[];
  let user:Row|null={id:actor,is_anonymous:true},claim:Row={...claims},walletRows:Row[]=[{...proof}],proofReads=0;
  let data:Row|null={...indexed},links:Row[]=[{...linked}],product:Row={...catalog},previous:Row[]=[{...prior}],release=false,changeOnSecondProof:Row|null=null,changeClaimsOnSecond=false;
- let inserts=0,signs=0,reads=0;
+ let inserts=0,signs=0,reads=0,replaceAfterInsert=false;
  const db={
   auth:{
    getUser(t:string){check(t===token,"unexpected auth token");calls.push("getUser");return Promise.resolve({data:{user},error:null})},
-   getClaims(t:string){check(t===token,"unexpected claims token");calls.push("getClaims");return Promise.resolve({data:{claims:changeClaimsOnSecond&&proofReads>0?{...claim,session_id:wid}:claim},error:null})}
+   getClaims(t:string){check(t===token,"unexpected claims token");calls.push("getClaims");return Promise.resolve({data:{claims:(changeClaimsOnSecond&&proofReads>0||replaceAfterInsert&&inserts>0)?{...claim,session_id:wid}:claim},error:null})}
   },
   rpc(name:string,args:Row){check(name==="get_current_ton_wallet_identity"&&args.p_auth_user_id===actor,"wrong wallet RPC");calls.push("walletProof");++proofReads;return Promise.resolve({data:proofReads===2&&changeOnSecondProof?[changeOnSecondProof]:walletRows,error:null})},
   from(table:string){
@@ -53,7 +53,7 @@ function fixture(){
  }) as typeof fetch;
  const status=createOrderStatusHandler({env,client,now:()=>at});
  const intent=createPurchaseIntentHandler({env,client,now:()=>at,fetcher,control:async()=>{throw Error("V4 control must stay closed")},signAnchor:()=>{++signs;throw Error("No signing in fixture")}});
- return {status,intent,calls,filters,get inserts(){return inserts},get signs(){return signs},get reads(){return reads},setUser(v:Row|null){user=v},setClaims(v:Row){claim=v},setProof(v:Row[]){walletRows=v},setOrder(v:Row|null){data=v},setLinks(v:Row[]){links=v},setCatalog(v:Row){product=v},setPrior(v:Row[]){previous=v},enableSyntheticRelease(){release=true},changeProof(v:Row){changeOnSecondProof=v},changeClaims(){changeClaimsOnSecond=true}};
+ return {status,intent,calls,filters,get inserts(){return inserts},get signs(){return signs},get reads(){return reads},setUser(v:Row|null){user=v},setClaims(v:Row){claim=v},setProof(v:Row[]){walletRows=v},setOrder(v:Row|null){data=v},setLinks(v:Row[]){links=v},setCatalog(v:Row){product=v},setPrior(v:Row[]){previous=v},enableSyntheticRelease(){release=true},changeProof(v:Row){changeOnSecondProof=v},changeClaims(){changeClaimsOnSecond=true},replaceSessionAfterInsert(){replaceAfterInsert=true}};
 }
 function request(b:Row,auth=true,origin="http://localhost:5173"){
  return new Request("https://synthetic.invalid/edge",{method:"POST",headers:{origin,"content-type":"application/json",apikey:"synthetic-client-key-only-123456",...(auth?{authorization:"Bearer "+token}:{})},body:JSON.stringify(b)});
@@ -115,4 +115,10 @@ Deno.test("R6 E persistent wallet reproof at unchanged expiry seals actual buyer
   const z=fixture();z.setProof([{...persistent,verified_at:value}]);await expect(await z.status(request(body)),403);
   check(!z.calls.includes("marketplace_v3_mainnet_orders"),"invalid proof revision reached order query");
  }
+});
+
+Deno.test("R6 E actual intent HTTP suppresses late insert response on session replacement",async()=>{
+ const x=fixture();x.enableSyntheticRelease();x.setPrior([]);x.replaceSessionAfterInsert();
+ const b=await expect(await x.intent(request(purchase)),409);
+ check(x.inserts===1&&x.signs===0&&b.intent_id===undefined&&b.query_id===undefined,"late insert result escaped replaced session");
 });

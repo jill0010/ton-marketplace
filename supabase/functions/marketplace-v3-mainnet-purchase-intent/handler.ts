@@ -315,6 +315,10 @@ export function createPurchaseIntentHandler(ports:{
    }).select("id").single();
    if(error?.code==="23505")continue;
    if(error||!data)throw Error("Unable to persist Mainnet purchase intent");
+   // The insert may have waited for database locks. Never return an intent
+   // to a session whose observed authority changed during that wait. Keep
+   // the existing row for conservative recovery; this is not atomic admission.
+   await requireBuyer();
    return reply(origin,200,{success:true,network:"mainnet",...(v4?{chain_version:"v4-mainnet",checkout_enabled:false}:{}),intent_id:data.id,
     product_id:productId,marketplace_raw:marketplace.toRawString().toLowerCase(),
     buyer_wallet_raw:buyer,price_nano:price.toString(),reserve_nano:"200000000",
