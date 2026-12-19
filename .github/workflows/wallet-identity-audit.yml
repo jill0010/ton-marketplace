@@ -157,3 +157,12 @@ jobs:
           PGPASSWORD: postgres
         run: |
           psql --host 127.0.0.1 --username postgres --dbname wallet_identity_test --set ON_ERROR_STOP=1 --file supabase/tests/canonical-wallet-identity.test.sql
+      - name: W03-A fixed buyer observation and real PostgreSQL contention (review only)
+        if: (github.event_name == 'pull_request' && github.base_ref == 'feature/v4-consolidated') || (github.event_name == 'push' && github.ref == 'refs/heads/feature/v4-consolidated')
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: "5432"
+          PGDATABASE: wallet_identity_test
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: python3 tests/r5-revocation-candidate/w03-fixed-buyer-concurrency.py
