@@ -1,8 +1,10 @@
 # Freegment / TON Marketplace — 第一期协作开发台账
 
-初始化：2026-12-19。唯一 V4 整合候选：`feature/v4-consolidated`。**候选已建立，W01 尚未结项，不是正式发行分支。** 原始业务起点 `4d9f496f15821e6bc50c2400d597eaa4d43db569`，原 17 条分支全部保留；`main` 不变。实际分支头须每次领取任务时读回。
+初始化：2026-12-19，本文件的初始冻结及初始状态保留。唯一 V4 整合候选：`feature/v4-consolidated`，不是正式发行分支。 原始业务起点 `4d9f496f15821e6bc50c2400d597eaa4d43db569`，原 17 条分支全部保留；`main` 不变。实际分支头须每次领取任务时读回。
 
 本文件是稳定协作索引、初始任务状态和工作协议，GitHub Issue 是**实时任务状态与交接记录的唯一权威**，绝不以此文件的初始行替代 Issue 最新评论。产品规则以用户明确确认的版本为准。既有永久路线 [#7](https://github.com/jill0010/ton-marketplace/issues/7) S01–S10、原 R/P 系列编号、已有验收和开放阻断不变。W 编号仅为一期执行包，不重置旧编号。
+
+**永久接管入口：[DEVELOPMENT_HANDOFF.md](DEVELOPMENT_HANDOFF.md)** — 当前断点、已确认决策/授权边界、环境策略、验收证据、下一步及七项交接格式。W01/W02 的历史初始化行不是当前状态；其后续结项由 #18/#20 及相应 PR 记录。每次新会话从本文件、根 `AGENTS.md`、接管入口及对应 Issue 最新状态恢复，再认领任务。
 
 ## 三账号分工
 
@@ -34,7 +36,7 @@
 | W13 | [隔离环境、独立安全与资金路径验收 (#30)](https://github.com/jill0010/ton-marketplace/issues/30) | A 主责，B/C 交叉测试 | 验收门禁 | W01–W12 |
 | W14 | [受控真实订单试运营与正式经营验收 (#31)](https://github.com/jill0010/ton-marketplace/issues/31) | A 主责，B/C 配合 | 阻塞：等待 W13 和正式授权 | W13 |
 
-三个立即入口：**A [W01 #18](https://github.com/jill0010/ton-marketplace/issues/18)**；**B [W08 #25](https://github.com/jill0010/ton-marketplace/issues/25)** 只读差异清单；**C [W09 #24](https://github.com/jill0010/ton-marketplace/issues/24)** 只读复用/缺口清单。其他任务按依赖解锁。十四个任务完成不等于自动上市；上线须验收与明确批准。
+初始化三个入口（历史，当前领取按接管入口与最新 Issue）：**A [W01 #18](https://github.com/jill0010/ton-marketplace/issues/18)**；**B [W08 #25](https://github.com/jill0010/ton-marketplace/issues/25)** 只读差异清单；**C [W09 #24](https://github.com/jill0010/ton-marketplace/issues/24)** 只读复用/缺口清单。其他任务按依赖解锁。十四个任务完成不等于自动上市；上线须验收与明确批准。
 
 ## 每次启动会话（必须先读最新 Issue）
 
@@ -74,7 +76,7 @@ W01 先从候选起点开展三方差异及迁移审查；保留 main 独有运�
 - 原 V3 已验收业务历史与在途交易保留，核验实际环境，不扩大原放行范围。新客户交易、拍卖等未获门禁的资金业务继续关闭。任何生产部署、真实订单试点、放款或钱包更换须获得明确授权并完成实际放行条件。
 - W02 需适配候选分支 CI：当前关键构建/合约检查的既有 push 分支过滤器未覆盖新分支；不得通过重新运行历史一次性交易、签名或部署工作流获得“通过”。先核查 CI 触发器与环境隔离，W13/W14 另行验收。初始化时未配置强制分支保护；A 在合适权限下另行审查规则，不能因共用身份伪造独立审批。
 
-## 可复制给各账号的首条任务指令
+## 历史初始化指令（当前接管使用 DEVELOPMENT_HANDOFF.md 中通用指令）
 
 - A：你是 TON Marketplace 角色 A。读取 feature/v4-consolidated 分支 docs/operations/DEVELOPMENT_STATUS.md 及 W01 #18 的最新 Issue 评论，按协议领取任务；先完成三方差异、冲突、迁移和版本整合方案。不得直接修改 main 或改变生产资金配置。
 - B：你是角色 B。读取相同台账及 W08 #25，先做六类官方与普通商品同详情、购买页面差异的只读审查，返回复用方案与验收清单到 Issue；未解锁前不编码、不触发真实支付。
