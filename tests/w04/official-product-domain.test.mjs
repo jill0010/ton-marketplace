@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  OFFICIAL_KINDS, normalizeOfficialIdentity, checkOfficialBatch, nextOfficialListingVersion,
+  OFFICIAL_KINDS, normalizeOfficialIdentity, checkOfficialBatch, nextOfficialListingVersion, planOfficialIdentityRevision,
 } from "../../supabase/functions/_shared/w04-official-product-domain.mjs";
 
 const addr = (c) => "0:" + c.repeat(64);
@@ -47,4 +47,22 @@ test("expected version required; stale and invalid revisions fail closed", () =>
   for (const pair of [[3,2], [3,4], [0,0], [3,"3"], [NaN,NaN], [Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER]]) {
     assert.throws(() => nextOfficialListingVersion(...pair), /W04_LISTING_VERSION_CONFLICT/);
   }
+});
+
+test("identity revision preserves historical peer identity and prior paid snapshot", () => {
+  const before = Object.freeze(peer("channel","-100123","@Old_Handle"));
+  const paid = Object.freeze({ ...normalizeOfficialIdentity(before), version: 2 });
+  const revised = planOfficialIdentityRevision(before, peer("channel","-100123","@New_Handle"), 2, 2);
+  assert.deepEqual(revised, {kind:"channel",key:"telegram:chat:-100123",publicHandle:"@new_handle",version:3});
+  assert.ok(Object.isFrozen(revised));
+  assert.deepEqual(paid, {kind:"channel",key:"telegram:chat:-100123",publicHandle:"@old_handle",version:2});
+  assert.equal(before.publicHandle, "@Old_Handle");
+});
+test("identity revision refuses asset replacement, kind relabel and stale version", () => {
+  assert.throws(() => planOfficialIdentityRevision(nft("username","a"),nft("username","b"),2,2), /W04_LISTING_IDENTITY_CONFLICT/);
+  assert.throws(() => planOfficialIdentityRevision(nft("gift","a"),nft("username","A"),2,2), /W04_LISTING_IDENTITY_CONFLICT/);
+  assert.throws(() => planOfficialIdentityRevision(peer("channel","-100123"),peer("group","-100123"),2,2), /W04_LISTING_IDENTITY_CONFLICT/);
+  assert.throws(() => planOfficialIdentityRevision(peer("bot","123"),peer("bot","124"),2,2), /W04_LISTING_IDENTITY_CONFLICT/);
+  assert.throws(() => planOfficialIdentityRevision(nft("gift","a"),nft("gift","A"),2,1), /W04_LISTING_VERSION_CONFLICT/);
+  assert.equal(planOfficialIdentityRevision(nft("number","A"),nft("phone_number","a"),2,2).version, 3);
 });
