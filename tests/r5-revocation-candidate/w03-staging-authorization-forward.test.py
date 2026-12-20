@@ -40,4 +40,8 @@ assert sql.count("$forward_ddl$")==8
 assert "W03_FORWARD_INJECTED_FAILURE" in sql and "W03_FORWARD_SOURCE_UNKNOWN" in sql
 assert "W03_FORWARD_METADATA_DRIFT" in sql and "W03_FORWARD_POSTCONDITION" in sql
 assert "w03_authorization_forward_proved" in sql
+# The same source-derived permission fixture must run after the forward
+# replacement, not just in the independent initial dependency rehearsal.
+assert sql.count("W03_P3_STAFF_AUTHORIZATION_MATRIX_PASS") == 1
+assert sql.index("W03_P3_STAFF_AUTHORIZATION_MATRIX_PASS") < sql.rindex("ROLLBACK;")
 print("PASS fixed-scope authorization plan classifier and source-only renderer")
