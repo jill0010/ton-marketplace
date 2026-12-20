@@ -66,7 +66,8 @@ export function checkOfficialBatch(newIdentities, blockedIdentities = []) {
   if (!Array.isArray(newIdentities) || !newIdentities.length || !Array.isArray(blockedIdentities)) {
     invalid("W04_BATCH_SHAPE");
   }
-  const seen = new Set(blockedIdentities.map((item) => normalizeOfficialIdentity(item).key));
+  const seen = new Set();
+  for (const item of blockedIdentities) seen.add(normalizeOfficialIdentity(item).key);
   const result = [];
   for (const item of newIdentities) {
     const normalized = normalizeOfficialIdentity(item);
@@ -98,4 +99,46 @@ export function planOfficialIdentityRevision(currentIdentity, proposedIdentity, 
   }
   const version = nextOfficialListingVersion(currentVersion, expectedVersion);
   return Object.freeze({ ...after, version });
+}
+
+/**
+ * Plan one or more drafts, with evidence supplied separately by a trusted
+ * resolver. Never accept these attestations from the upload payload. Opaque
+ * references identify verified records, and confer no authority by themselves.
+ * Persistence must recheck rights, availability and actor scope atomically.
+ */
+export function planOfficialUploadDrafts(identities, verifiedEvidence, blockedIdentities) {
+  // Require an explicit inventory, even when the resolver found no conflicts.
+  if (!Array.isArray(blockedIdentities)) invalid("W04_INVENTORY_REQUIRED");
+  const assets = checkOfficialBatch(identities, blockedIdentities);
+  if (!Array.isArray(verifiedEvidence) || verifiedEvidence.length !== assets.length) {
+    invalid("W04_EVIDENCE_COVERAGE");
+  }
+
+  const byAsset = new Map();
+  for (const entry of verifiedEvidence) {
+    if (!exactRecord(entry, ["identity", "verificationRef", "saleRightRef"])) {
+      invalid("W04_EVIDENCE_SHAPE");
+    }
+    const { identity, verificationRef, saleRightRef } = entry;
+    for (const ref of [verificationRef, saleRightRef]) {
+      if (typeof ref !== "string" || !ref.length || ref.trim() !== ref || /[\x00-\x1f\x7f]/.test(ref)) {
+        invalid("W04_EVIDENCE_REFERENCE");
+      }
+    }
+    const asset = normalizeOfficialIdentity(identity);
+    if (byAsset.has(asset.key)) invalid("W04_EVIDENCE_DUPLICATE");
+    byAsset.set(asset.key, { asset, verificationRef, saleRightRef });
+  }
+
+  return Object.freeze(assets.map((asset) => {
+    const match = byAsset.get(asset.key);
+    if (!match || match.asset.kind !== asset.kind || match.asset.publicHandle !== asset.publicHandle) {
+      invalid("W04_EVIDENCE_MISMATCH");
+    }
+    return Object.freeze({
+      source: "official", state: "draft", identity: asset,
+      verificationRef: match.verificationRef, saleRightRef: match.saleRightRef,
+    });
+  }));
 }
