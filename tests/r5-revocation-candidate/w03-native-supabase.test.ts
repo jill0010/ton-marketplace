@@ -392,3 +392,158 @@ Deno.test("W03 native Auth + PostgREST + actual V3 order status HTTP integration
     await server.finished;
   }
 });
+
+
+// W03-B3: synthetic positive-control lifecycle on the disposable native stack.
+// Never use a hosted URL, project reference, or hosted test identity here.
+Deno.test("W03 empty API probe: native ordinary Auth, least privilege, restricted cleanup", async () => {
+  equal(api, "http://127.0.0.1:54321", "local-only probe API");
+  check(anonKey?.length > 20 && serviceKey?.length > 20 && anonKey !== serviceKey && pgPassword,
+    "local-only synthetic credentials");
+  const name = "w03_synthetic_api_acceptance_probe";
+  const closed = "w03_synthetic_api_closed_control";
+  const table = "public." + name;
+  const other = "public." + closed;
+  const empty = `to_regclass('${table}') IS NULL AND to_regtype('${table}') IS NULL
+    AND to_regtype('public._${name}') IS NULL AND to_regclass('${other}') IS NULL
+    AND to_regtype('${other}') IS NULL AND to_regtype('public._${closed}') IS NULL`;
+  const baselineQuery = `SELECT md5(jsonb_build_object(
+    'schema',(SELECT jsonb_agg(to_jsonb(n) ORDER BY oid) FROM pg_namespace n WHERE nspname IN ('public','private','auth')),
+    'relations',(SELECT jsonb_agg(jsonb_build_array(c.oid,c.relowner,c.relacl,c.relrowsecurity,c.relforcerowsecurity,c.reltype) ORDER BY c.oid)
+      FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','private','auth')),
+    'policies',(SELECT jsonb_agg(to_jsonb(p) ORDER BY oid) FROM pg_policy p WHERE polrelid IN
+      (SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','private','auth'))),
+    'default_acl',(SELECT jsonb_agg(to_jsonb(d) ORDER BY oid) FROM pg_default_acl d),
+    'users',(SELECT count(*) FROM auth.users),'sessions',(SELECT count(*) FROM auth.sessions)
+    )::text)`;
+  equal(await sql("SELECT " + empty), "t", "probe/control names absent");
+  const baseline = await sql(baselineQuery);
+  const service = createClient(api, serviceKey, opts);
+  const ordinary = createClient(api, anonKey, opts);
+  const email = "w03-probe-" + crypto.randomUUID() + "@example.invalid";
+  const password = "W03-fixture!" + crypto.randomUUID();
+  let id: string | undefined;
+  let installed = false;
+  let probeOid: string | undefined;
+  const guard = `
+    SELECT 1/(((
+      SELECT c.relkind='r' AND c.relpersistence='p' AND c.relrowsecurity AND c.relforcerowsecurity
+        AND c.relowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)
+        AND c.reltoastrelid=0 AND NOT c.relispartition
+        AND (SELECT count(*) FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped)=1
+        AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum=1 AND a.attname='probe_id'
+          AND a.atttypid='int4'::regtype AND a.attnotnull AND a.attacl IS NULL AND a.attidentity='' AND a.attgenerated='')
+        AND (SELECT count(*) FROM pg_constraint WHERE conrelid=c.oid)=1
+        AND EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid=c.oid AND contype='c' AND convalidated AND pg_get_constraintdef(oid)='CHECK (false)')
+        AND NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=c.oid)
+        AND NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=c.oid)
+        AND NOT EXISTS(SELECT 1 FROM pg_index WHERE indrelid=c.oid)
+        AND NOT EXISTS(SELECT 1 FROM pg_attrdef WHERE adrelid=c.oid)
+        AND NOT EXISTS(SELECT 1 FROM pg_inherits WHERE inhrelid=c.oid OR inhparent=c.oid)
+        AND (SELECT count(*) FROM aclexplode(c.relacl) a WHERE a.grantee<>c.relowner)=2
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(c.relacl) a WHERE a.grantee<>c.relowner AND
+          (a.grantee NOT IN (SELECT oid FROM pg_roles WHERE rolname IN ('anon','authenticated')) OR a.privilege_type<>'SELECT' OR a.is_grantable))
+        AND NOT EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role','authenticator') AND
+          (has_table_privilege(r.oid,c.oid,'SELECT')<>(r.rolname IN ('anon','authenticated'))
+            OR has_table_privilege(r.oid,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN')
+            OR has_any_column_privilege(r.oid,c.oid,'INSERT,UPDATE,REFERENCES')
+            OR has_table_privilege(r.oid,c.oid,'SELECT WITH GRANT OPTION')))
+        AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.refclassid='pg_class'::regclass AND d.refobjid=c.oid AND NOT
+          ((d.classid='pg_type'::regclass AND d.objid=c.reltype AND d.deptype='i') OR
+           (d.classid='pg_constraint'::regclass AND d.objid IN (SELECT oid FROM pg_constraint WHERE conrelid=c.oid) AND d.deptype='a')))
+      FROM pg_class c WHERE c.oid=to_regclass('${table}')
+    ) AND NOT EXISTS(SELECT 1 FROM ${table}))::int);`;
+  async function rest(route: string, token: string, method = "GET", body?: string) {
+    const response = await fetch(api + "/rest/v1/" + route, {
+      method, redirect: "error", headers: {
+        apikey: anonKey, authorization: "Bearer " + token, "content-type": "application/json",
+      }, ...(body === undefined ? {} : {body}),
+    });
+    const raw = await response.text();
+    let data: unknown;
+    if (raw) { try { data = JSON.parse(raw); } catch { throw Error("non-JSON native probe response"); } }
+    return {status: response.status, data};
+  }
+  function deny(r: Awaited<ReturnType<typeof rest>>, label: string) {
+    check((r.status === 401 || r.status === 403) &&
+      (r.data as {code?: string} | undefined)?.code === "42501", label + " (status " + r.status + ")");
+  }
+  try {
+    await sql(`BEGIN;
+      CREATE TABLE ${table}(probe_id integer NOT NULL, CONSTRAINT w03_synthetic_probe_empty CHECK(false));
+      ALTER TABLE ${table} ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE ${table} FORCE ROW LEVEL SECURITY;
+      REVOKE ALL ON TABLE ${table} FROM PUBLIC,anon,authenticated,service_role,authenticator;
+      GRANT SELECT ON TABLE ${table} TO anon,authenticated;
+      CREATE TABLE ${other}(probe_id integer NOT NULL CHECK(false));
+      ALTER TABLE ${other} ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE ${other} FORCE ROW LEVEL SECURITY;
+      REVOKE ALL ON TABLE ${other} FROM PUBLIC,anon,authenticated,service_role,authenticator;
+      ${guard}
+      COMMIT; NOTIFY pgrst, 'reload schema';`);
+    installed = true;
+    probeOid = await sql("SELECT '" + table + "'::regclass::oid");
+    check(/^\d+$/.test(probeOid), "installed local probe OID");
+    // Wait only for actual REST visibility; never accept a missing endpoint.
+    let ready = false;
+    for (let n = 0; n < 60; n++) {
+      const r = await rest(name + "?select=probe_id", anonKey);
+      if (r.status === 200) { equal(JSON.stringify(r.data), "[]", "anon positive control"); ready = true; break; }
+      if (r.status !== 404 || (r.data as {code?: string})?.code !== "PGRST205") {
+        throw Error("unexpected local schema readiness status " + r.status);
+      }
+      await delay(250);
+    }
+    check(ready, "native PostgREST schema cache contains actual empty probe");
+    const created = await service.auth.admin.createUser({email, password, email_confirm: true});
+    check(!created.error && created.data.user && !created.data.user.is_anonymous, "ordinary fixture identity created");
+    id = created.data.user.id;
+    const signed = await ordinary.auth.signInWithPassword({email, password});
+    check(!signed.error && signed.data.user?.id === id && signed.data.session?.access_token, "native password Auth");
+    const token = signed.data.session.access_token;
+    const who = await ordinary.auth.getUser();
+    check(!who.error && who.data.user?.id === id && !who.data.user.is_anonymous, "native getUser confirms ordinary identity");
+    const claims = await ordinary.auth.getClaims(token);
+    check(!claims.error && claims.data?.claims?.sub === id && claims.data?.claims?.role === "authenticated",
+      "verified ordinary Auth JWT");
+    for (const [role, jwt] of [["anon", anonKey], ["authenticated", token]]) {
+      const get = await rest(name + "?select=probe_id", jwt);
+      equal(get.status, 200, role + " native GET");
+      equal(JSON.stringify(get.data), "[]", role + " zero rows");
+      equal((await rest(name + "?select=probe_id", jwt, "HEAD")).status, 200, role + " native HEAD");
+      deny(await rest(closed + "?select=probe_id", jwt), role + " closed control denied");
+      deny(await rest(name, jwt, "POST", '{"probe_id":1}'), role + " insert denied");
+      deny(await rest(name + "?probe_id=eq.1", jwt, "PATCH", '{"probe_id":2}'), role + " update denied");
+      deny(await rest(name + "?probe_id=eq.1", jwt, "DELETE"), role + " delete denied");
+    }
+    const logout = await ordinary.auth.signOut({scope:"local"});
+    check(!logout.error, "ordinary fixture signout");
+    await sql(guard);
+    pass("native ordinary Auth/GET/HEAD, empty RLS positive control, two denied closed-control reads and six denied writes");
+  } finally {
+    // No broad cleanup: refuse a changed identity/dependency; RESTRICT only.
+    if (installed) {
+      check(probeOid && /^\d+$/.test(probeOid), "cleanup requires captured probe identity");
+      await sql(`BEGIN; LOCK TABLE ${table} IN ACCESS EXCLUSIVE MODE;
+        SELECT 1/((to_regclass('${table}')::oid=${probeOid})::int);
+        ${guard}
+        DROP TABLE ${table} RESTRICT;
+        DROP TABLE ${other} RESTRICT;
+        COMMIT; NOTIFY pgrst, 'reload schema';`);
+    }
+    if (id) {
+      const removed = await service.auth.admin.deleteUser(id);
+      check(!removed.error, "synthetic ordinary identity cleanup");
+    }
+  }
+  equal(await sql("SELECT " + empty), "t", "probe/control relations and generated types absent");
+  equal(await sql(baselineQuery), baseline, "original relation/ACL/policy/Auth inventory restored");
+  let gone = false;
+  for (let n = 0; n < 60; n++) {
+    const r = await rest(name + "?select=probe_id", anonKey);
+    if (r.status === 404 && (r.data as {code?: string})?.code === "PGRST205") { gone = true; break; }
+    await delay(250);
+  }
+  check(gone, "cleaned probe route is absent from native cache");
+  pass("exact synthetic probe cleanup and independent native catalog/API postcheck");
+});
