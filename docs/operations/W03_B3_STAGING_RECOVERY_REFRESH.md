@@ -1,0 +1,33 @@
+# W03-B3 — Staging recovery refresh acceptance / API-Auth handoff
+
+Issue #19 · role A · 2026-12-20 · base `e316965d908528c851f7dd4b0e26b9d08358685a` (merged PR #58).
+
+**State: actual scoped Staging recovery refresh ACCEPTED; actual probe installation and business activation HOLD.** This is evidence, not a migration or a permit to execute cloud DDL. Main, production payment configuration and the historical migration ledger are not changed.
+
+## Actual acceptance evidence (redacted)
+
+- The installed closed foundation was independently accepted on 2026-12-20 11:03 UTC. This refresh used a new single read-only snapshot after the foundation acceptance, captured 12:28–12:30 UTC (20:28–20:30 UTC+8). The owner alone retained the encrypted artifact and its independent passphrase.
+- The original refresh capture authenticated and verified ciphertext, but the initial offline catalog gate failed; V2 initially failed authenticated decryption, then the known correct passphrase succeeded. V2 import and four data projections matched, with 1,570 catalog records on both sides, zero missing or extra records, and exactly 15 known Auth physical attnum differences plus 48 direct ACL differences. The 15 Auth gaps are allowed only for identical visible order and compact target ordinals; no other structural drift is accepted.
+- The source's 45 reviewed relations (43 closed tables + 2 sequences) were independently checked using source system-catalog counts: 45/45 expected kinds, owners, explicit nonempty ACLs, owner-only rights, and effective owner-default rights. V3 used the same authenticated encrypted archive with an exact source catalog pin. Only 3 schema ACLs and these 45 relation ACLs could be reconstructed in the fresh, network-none local target. It performed restricted, transactional exact source ACL reconstruction; no relation grant to a non-owner, no delegated chains, no out-of-scope alteration or CASCADE. Actual final catalog was re-read without substitution and verified.
+- At 12:52 UTC the actual owner's V3 receipt returned PASS: encrypted artifact identity matched, authenticated decryption passed, actual isolated restore loaded, all seven schemas / 1,570 logical catalog records matched (only the 15 known Auth physical gaps), direct ACL reconstruction matched, all four minimum data projections were byte-equal, all 43 closed tables remained empty with RLS/protection, 129 role read denials passed, both initial sequences uncalled, six FK constraints and twelve Auth parent-side internal RI triggers logically matched (including corresponding child-side triggers), and both original capture/restore and V3 offline container cleanup gates passed.
+- Independent cloud SQL performed only a BEGIN READ ONLY/ROLLBACK full frozen post-install check plus seven-schema catalog fingerprint and probe absence check. Final pass marker returned; protected original/extended catalogs, closed table emptiness and denial gates, sequences and scoped historical ledger remained unchanged. Actual probe absent. The owner independently attested the encrypted artifact and separate passphrase remain accessible and no active Staging business/role/deployment/external-service change occurred after the snapshot. This attestation plus the independent protected catalog check meets the recovery gate; it is not an independent verification of every omitted business row or every external event.
+
+## Verification
+
+| Evidence | Result |
+| --- | --- |
+| Node encryption/authentication, original 18 catalog adapter tests, V2 11 exact-schema planning tests, V3 13 bounded ACL planning tests | PASS (synthetic) |
+| Native local PostgreSQL 17 three-schema and 45-relation exact ACL reconstruction, delegated-grant / out-of-scope rejection and transactional rollback | PASS (synthetic) |
+| Actual fresh encrypted scope + same-archive V3 offline recovery and final logical verification | PASS |
+| Independent actual Staging read-only frozen protection / catalog fingerprint / probe absence | PASS |
+| Actual existing recovery evidence policy (including owner no-active-change attestation, age and exact matching scope/ciphertext binding) | EVIDENCE_POLICY_PASS_NOT_AUTHORIZATION |
+
+No raw backup, hashes of private catalog definitions, actual ACL values, secrets, project identifiers or private SQL/receipt files are committed. This is limited logical recovery, not full platform disaster recovery: local roles are NOLOGIN placeholders, platform role membership/auth credentials, complete business data and Storage objects are not reconstructed. Never substitute synthetic CI for actual recovery. Source capture and final owner receipt are linked privately; no additional cloud projects or resource allocations were made.
+
+## Next: formal Staging API/Auth probe installation readiness
+
+Reuse merged PR #58: nineteen required CI checks passed at its original head and merge candidate; existing native Auth/PostgREST fixtures exercise the three independent synthetic stacks including empty positive SELECT/HEAD, denial and cleanup. The held private reviewed install/cleanup pack's 52 isolated PG17 sessions verified frozen original/expanded guard, exact probe exclusions, rollback, EOF/fault/replay, restricted cleanup and fresh-backend protection. No repeat build of these fixtures necessary. Recovery condition is now met **only for the approved fresh evidence window** (24 hours after the source capture completed; expires 2026-12-21 12:30 UTC, 20:30 UTC+8). Any intervening change or stale evidence requires renewed review; do not override it.
+
+Next require owner explicit authorization for the one Staging-only probe install, a quiet maintenance window, the already-reviewed fixed installation statement and independently checked target identity, current recovery gate, original/expanded protection and absent probe. Prepare a separately authorized fixed-hash short-lived execution package; never convert the held review scripts' ROLLBACK / intentionally blocked cleanup into a manual COMMIT. Unknown commit status is fail-closed, no repeat. Only after an independent post-install read-only check, separately authorize and prepare the owner's Staging-only ordinary test identity and actual native Auth/Data API isolation checks; cleanup is separate owner authorization and must bind the installed probe identity and use RESTRICT. Business activation and production remain held. No credentials, user creation, transactions, or cloud DDL in this PR.
+
+Rollback for this documentation-only PR: revert this document commit on the integration candidate. It does not roll back Staging or execute SQL. Required candidate CI and owner merge approval remain separate.
