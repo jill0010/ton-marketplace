@@ -260,6 +260,62 @@ Deno.test("W03 native Auth + PostgREST + actual V3 order status HTTP integration
     }
   }
   pass("browser roles cannot invoke candidate service-only RPCs");
+  // P4: an ordinary, real password-verified identity on this disposable
+  // native stack is not the anonymous wallet-bound buyer principal.
+  // Exercise both the browser-to-service ACL and the service-to-RPC native
+  // identity gate with copied fixture wallet/admission arguments.
+  {
+    const ordinary=createClient(api,anonKey,opts);
+    const email="w03-p4-ordinary-"+crypto.randomUUID()+"@example.invalid";
+    const password="W03-fixture!"+crypto.randomUUID();
+    let ordinaryId: string | undefined;
+    try {
+      const created=await service.auth.admin.createUser({email,password,email_confirm:true});
+      check(!created.error && created.data.user && created.data.user.is_anonymous!==true,
+        "P4 disposable ordinary identity created");
+      ordinaryId=created.data.user.id;
+      const signed=await ordinary.auth.signInWithPassword({email,password});
+      check(!signed.error && signed.data.user?.id===ordinaryId && signed.data.session?.access_token,
+        "P4 native ordinary password session");
+      const verified=await service.auth.getClaims(signed.data.session.access_token);
+      check(!verified.error && verified.data?.claims?.sub===ordinaryId &&
+        verified.data.claims.role==="authenticated","P4 verified ordinary JWT");
+      const nativeClaims=verified.data.claims as {session_id?:unknown;aal?:unknown;exp?:unknown};
+      check(uuid.test(ordinaryId) && typeof nativeClaims.session_id==="string" &&
+        uuid.test(nativeClaims.session_id) && nativeClaims.aal==="aal1" &&
+        typeof nativeClaims.exp==="number" && Number.isSafeInteger(nativeClaims.exp),
+        "P4 ordinary session claims");
+      equal(await sql("select count(*) from auth.users where id="+quoted(ordinaryId)+" and is_anonymous is false"),
+        "1","P4 native ordinary identity");
+      equal(await sql("select count(*) from auth.sessions where id="+quoted(nativeClaims.session_id)+
+        " and user_id="+quoted(ordinaryId)),"1","P4 native ordinary session binding");
+      for(const [name,args] of [[snapshotName,{catalog}],[writer,write],[reader,baseRead]] as const) {
+        const result=await ordinary.rpc(name,args);
+        check(result.error && ["42501","PGRST202"].includes(result.error.code),
+          "P4 ordinary authenticated direct service-only RPC denied");
+      }
+      const copiedAdmission={...admission(a),a:ordinaryId,s:nativeClaims.session_id,
+        level:"aal1",token_exp:new Date(nativeClaims.exp*1000).toISOString()};
+      const rejectedIntent=okRpc(await service.rpc(writer,{...write,...copiedAdmission}),
+        "P4 service admission with real ordinary identity and copied wallet");
+      equal(rejectedIntent.outcome,"denied","P4 ordinary actor cannot use buyer-writer route");
+      noAuthority(rejectedIntent);
+      const rejectedRead=okRpc(await service.rpc(reader,{...baseRead,...copiedAdmission}),
+        "P4 service reader with real ordinary identity and copied wallet");
+      equal(JSON.stringify(rejectedRead),'{"outcome":"denied"}',"P4 ordinary actor cannot use buyer-reader route");
+      equal(await sql("select count(*) from "+intentTable),"0","P4 denied actor created no unsigned intent");
+      equal(await sql("select count(*) from "+orderTable),"0","P4 denied actor created no chain order");
+      check(!(await ordinary.auth.signOut({scope:"local"})).error,"P4 local fixture signout");
+      pass("P4 ordinary native identity cannot reach service-only buyer RPCs or borrow wallet authority");
+    } finally {
+      // This account was created inside the verified loopback fixture above.
+      // Never run this native test against the real Staging tenant.
+      if(ordinaryId) {
+        const removed=await service.auth.admin.deleteUser(ordinaryId);
+        check(!removed.error,"P4 disposable ordinary identity cleanup");
+      }
+    }
+  }
   const both=await Promise.all([service.rpc(writer,write),service.rpc(writer,write)]);
   const results=both.map((r,i)=>okRpc(r,"concurrent writer "+i));
   equal(results.map(r=>r.outcome).sort().join(","),"created,recovered","concurrent native RPC create/recover");
