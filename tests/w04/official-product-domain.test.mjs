@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   OFFICIAL_KINDS, normalizeOfficialIdentity, checkOfficialBatch, nextOfficialListingVersion, planOfficialIdentityRevision,
+  planOfficialUploadDrafts,
 } from "../../supabase/functions/_shared/w04-official-product-domain.mjs";
 
 const addr = (c) => "0:" + c.repeat(64);
@@ -65,4 +66,59 @@ test("identity revision refuses asset replacement, kind relabel and stale versio
   assert.throws(() => planOfficialIdentityRevision(peer("bot","123"),peer("bot","124"),2,2), /W04_LISTING_IDENTITY_CONFLICT/);
   assert.throws(() => planOfficialIdentityRevision(nft("gift","a"),nft("gift","A"),2,1), /W04_LISTING_VERSION_CONFLICT/);
   assert.equal(planOfficialIdentityRevision(nft("number","A"),nft("phone_number","a"),2,2).version, 3);
+});
+
+const verified = (identity, tag) => ({
+  identity, verificationRef: "identity-" + tag, saleRightRef: "rights-" + tag,
+});
+
+test("upload drafts join six categories by stable asset, preserve order and copy evidence", () => {
+  const items = [nft("username","a"), nft("number","b"), nft("gift","c"),
+    peer("channel","-1001"), peer("group","-1002","GroupName"), peer("bot","123","ExampleBot")];
+  const evidence = items.map(verified).reverse();
+  evidence[4].identity = nft("phone_number","B");
+  const drafts = planOfficialUploadDrafts(items, evidence, []);
+  assert.deepEqual(drafts.map(d => d.identity.kind), OFFICIAL_KINDS);
+  assert.ok(Object.isFrozen(drafts));
+  drafts.forEach((draft, i) => {
+    assert.ok(Object.isFrozen(draft) && Object.isFrozen(draft.identity));
+    assert.deepEqual(draft, { source:"official", state:"draft", identity:normalizeOfficialIdentity(items[i]),
+      verificationRef:"identity-" + i, saleRightRef:"rights-" + i });
+  });
+  evidence[0].saleRightRef = "changed";
+  items[5].publicHandle = "@OtherBot";
+  assert.equal(drafts[5].saleRightRef, "rights-5");
+  assert.equal(drafts[5].identity.publicHandle, "@examplebot");
+});
+
+test("upload drafts require independent, exact evidence and an explicit inventory for a single item", () => {
+  const item = nft("gift","a");
+  const proof = verified(item, 1);
+  assert.equal(planOfficialUploadDrafts([item], [proof], [])[0].state, "draft");
+  assert.throws(() => planOfficialUploadDrafts([item], [proof]), /W04_INVENTORY_REQUIRED/);
+  assert.throws(() => planOfficialUploadDrafts([item], [proof], Array(1)), /W04_IDENTITY_SHAPE/);
+  for (const evidence of [[], [proof,proof], [null], [{identity:item}], [{...proof, approved:true}],
+    [{...proof, saleRightRef:" "}], [{...proof, verificationRef:123}], [{...proof, saleRightRef:"x\ny"}]]) {
+    assert.throws(() => planOfficialUploadDrafts([item], evidence, []), /W04_EVIDENCE_/);
+  }
+  assert.throws(() => planOfficialUploadDrafts([{...item, saleRightRef:"self"}], [proof], []), /W04_NFT_IDENTITY/);
+});
+
+test("upload drafts reject stale handles, kind changes, substitutions and duplicate evidence", () => {
+  const item = peer("channel","-10","CurrentName");
+  for (const other of [peer("channel","-10","OldName"), peer("group","-10","CurrentName"),
+    peer("channel","-11","CurrentName")]) {
+    assert.throws(() => planOfficialUploadDrafts([item], [verified(other,1)], []), /W04_EVIDENCE_MISMATCH/);
+  }
+  assert.throws(() => planOfficialUploadDrafts([nft("gift","a")], [verified(nft("username","a"),1)], []),
+    /W04_EVIDENCE_MISMATCH/);
+  assert.throws(() => planOfficialUploadDrafts([item,nft("gift","a")], [verified(item,1),verified(item,2)], []),
+    /W04_EVIDENCE_DUPLICATE/);
+});
+
+test("upload drafts reject a batch when the last asset is blocked or repeated", () => {
+  const items = Object.freeze([nft("gift","a"), nft("number","b")]);
+  const evidence = items.map(verified);
+  assert.throws(() => planOfficialUploadDrafts(items,evidence,[nft("phone_number","B")]), /W04_DUPLICATE_ASSET/);
+  assert.throws(() => planOfficialUploadDrafts([...items,items[0]],evidence,[]), /W04_DUPLICATE_ASSET/);
 });
