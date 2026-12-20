@@ -328,6 +328,13 @@ assert_absent() {
 }
 native_before="$(native_fingerprint)"
 assert_absent
+# Independent source-derived SELECT-only gate. Do not relax the executable
+# migration preflight/ACL checks. Only the isolated runner executes this SQL.
+review="$root/tests/r5-revocation-candidate/w03-managed-preflight.py"
+python3 "$review" --self-test
+python3 "$review" > "$lab/managed-preflight.sql"
+sql -qAt -f "$lab/managed-preflight.sql" > "$lab/managed-preflight.json"
+python3 "$review" --assert-compatible "$lab/managed-preflight.json"
 python3 "$root/tests/r5-revocation-candidate/w03-managed-render.py" > "$lab/managed.sql"
 # Prove a failure at the end rolls back *both* roles, all own objects and ACLs.
 python3 - "$lab/managed.sql" "$lab/managed-rollback.sql" <<'PYROLLBACK'
@@ -355,6 +362,10 @@ if grep -q 'WARNING:' "$lab/managed-install.log"; then
 fi
 [[ "$(native_fingerprint)" == "$native_before" ]]
 echo "PASS restricted installer, no grant-option escalation, exact helper and business owner ACL; native Auth unchanged"
+# The same read-only initial preflight must refuse the installed state, while
+# all other prerequisites remain unchanged. Never rerun the installer.
+sql -qAt -f "$lab/managed-preflight.sql" > "$lab/managed-present-review.json"
+python3 "$review" --assert-collision "$lab/managed-present-review.json"
 fi
 sql -c "NOTIFY pgrst, 'reload schema';"
 # Process has only local credentials and loopback network permission.
