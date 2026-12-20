@@ -6,6 +6,7 @@ candidate runner consumes stdout. No connection, credentials, or network.
 Exact source hashes and anchors prevent silently adapting newer contracts.
 """
 import hashlib
+import re
 from pathlib import Path
 import sys
 
@@ -128,6 +129,7 @@ REVOKE {role} FROM postgres GRANTED BY postgres;
 FINAL_ACL = r"""
 DO $managed_acl$
 DECLARE role_name text; f regprocedure; p record; c record; t regclass;
+        closed_mode constant boolean := false;
 BEGIN
  FOR role_name IN SELECT unnest(ARRAY['w03_v3_buyer_writer','w03_v3_status_reader']) LOOP
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=role_name AND NOT
@@ -178,31 +180,64 @@ BEGIN
   f:=p.sig::regprocedure;
   IF NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid=f AND prosecdef
        AND proowner=(SELECT oid FROM pg_roles WHERE rolname=p.owner_name))
-   OR NOT has_function_privilege('service_role',f,'EXECUTE')
+   OR has_function_privilege('service_role',f,'EXECUTE') IS DISTINCT FROM (NOT closed_mode)
+   OR (closed_mode AND EXISTS (
+      SELECT 1 FROM pg_roles r WHERE NOT r.rolsuper AND r.rolname<>p.owner_name
+        AND has_function_privilege(r.oid,f,'EXECUTE')))
    OR has_function_privilege('anon',f,'EXECUTE') OR has_function_privilege('authenticated',f,'EXECUTE')
    OR EXISTS(SELECT 1 FROM pg_proc q CROSS JOIN LATERAL aclexplode(coalesce(q.proacl,acldefault('f',q.proowner))) a
      WHERE q.oid=f AND a.privilege_type='EXECUTE'
-     AND (a.grantee NOT IN (q.proowner,(SELECT oid FROM pg_roles WHERE rolname='service_role'))
+     AND (a.grantee<>q.proowner AND (closed_mode OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='service_role'))
        OR (a.grantee<>q.proowner AND a.is_grantable)))
   THEN RAISE EXCEPTION 'W03 managed: business RPC privilege/owner invariant'; END IF;
  END LOOP;
+ IF closed_mode THEN
+  f:='w03_v3_buyer_private.mainnet_raw(text)'::regprocedure;
+  IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE oid=f AND proowner='w03_v3_buyer_writer'::regrole
+       AND NOT prosecdef AND proisstrict AND provolatile='i' AND proconfig=ARRAY['search_path=""'])
+    OR EXISTS (SELECT 1 FROM pg_proc q CROSS JOIN LATERAL
+       aclexplode(coalesce(q.proacl,acldefault('f',q.proowner))) a
+       WHERE q.oid=f AND a.grantee<>q.proowner)
+    OR EXISTS (SELECT 1 FROM pg_roles r WHERE NOT r.rolsuper AND r.rolname<>'w03_v3_buyer_writer'
+       AND has_function_privilege(r.oid,f,'EXECUTE'))
+  THEN RAISE EXCEPTION 'W03 managed: raw helper must remain writer-only'; END IF;
+  -- Count actual policy instances, including the repeated per-relation guards.
+  IF (SELECT count(*) FROM pg_policy WHERE 'w03_v3_buyer_writer'::regrole=ANY(polroles))<>14
+    OR (SELECT count(*) FROM pg_policy WHERE 'w03_v3_status_reader'::regrole=ANY(polroles))<>18
+  THEN RAISE EXCEPTION 'W03 managed: unexpected policy footprint'; END IF;
+ END IF;
 END $managed_acl$;
 """
 
-def render() -> str:
+def render(*, closed_rollback: bool = False) -> str:
     bodies = []
     for name, digest in SOURCES:
         raw = (MIGRATIONS / name).read_bytes()
         if hashlib.sha256(raw).hexdigest() != digest:
             raise ValueError(f"Frozen migration changed: {name}")
         bodies.append(raw.decode("utf-8"))
-    return ("-- Local disposable candidate ONLY; never use as a deployment migration.\n"
-            "BEGIN;\nSET LOCAL search_path=pg_catalog;\n" + PREFLIGHT
-            + adapt(bodies[0], WRITER, "writer_admit", "NO KEY UPDATE", True)
-            + adapt(bodies[1], READER, "reader_admit", "SHARE", False)
-            + FINAL_ACL + "COMMIT;\n")
+    sql = ("-- Local disposable candidate ONLY; never use as a deployment migration.\n"
+           "BEGIN;\nSET LOCAL search_path=pg_catalog;\n" + PREFLIGHT
+           + adapt(bodies[0], WRITER, "writer_admit", "NO KEY UPDATE", True)
+           + adapt(bodies[1], READER, "reader_admit", "SHARE", False))
+    if not closed_rollback:
+        return sql + FINAL_ACL + "COMMIT;\n"
+
+    # The pinned migrations include service access. Omit exactly those three
+    # grants before executing any SQL. Leave both private helper grants intact.
+    for rpc in ("catalog_snapshot", "prepare_unsigned", "order_status_snapshot"):
+        pattern = rf"^grant execute on function public\.w03_v3_{rpc}\([a-z0-9_,]+\) to service_role;\n"
+        sql, count = re.subn(pattern, "", sql, flags=re.MULTILINE)
+        if count != 1:
+            raise ValueError("Unexpected service grant count for " + rpc)
+    if re.search(r"^grant\s+execute.*\bto\s+service_role\b", sql, re.I | re.M):
+        raise ValueError("Unexpected service execution path")
+    checks = once(FINAL_ACL, "closed_mode constant boolean := false;",
+                  "closed_mode constant boolean := true;")
+    return sql + checks + "ROLLBACK;\n"
+
 
 if __name__ == "__main__":
-    if len(sys.argv) != 1:
-        raise SystemExit("No options: local fixture stdout only")
-    sys.stdout.write(render())
+    if sys.argv[1:] not in ([], ["--closed-rollback"]):
+        raise SystemExit("Local fixture only: optional --closed-rollback")
+    sys.stdout.write(render(closed_rollback=bool(sys.argv[1:])))
