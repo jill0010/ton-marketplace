@@ -1,6 +1,6 @@
 # TON Marketplace — 永久跨对话开发接管
 
-**唯一 GitHub 仓库：** `jill0010/ton-marketplace` · **唯一候选线：** `feature/v4-consolidated`。本文件是跨对话滚动断点与操作入口，不是第二套总计划、实时数据库或执行许可证。适用于任何 ChatGPT 对话、模型、账号及人工贡献者，不依赖对话历史。最后快照：2026-12-20 22:05（UTC+8）；实时事实需重读 GitHub。
+**唯一 GitHub 仓库：** `jill0010/ton-marketplace` · **唯一候选线：** `feature/v4-consolidated`。本文件是跨对话滚动断点与操作入口，不是第二套总计划、实时数据库或执行许可证。适用于任何 ChatGPT 对话、模型、账号及人工贡献者，不依赖对话历史。最后快照：2026-12-20 23:01（UTC+8）；实时事实需重读 GitHub。
 
 ## 1. 统一事实来源（复用既有资料）
 
@@ -21,28 +21,28 @@
 
 | 项目 | 2026-12-20 经核验状态 |
 | --- | --- |
-| 候选 HEAD | `7e535ff55fa1b111fb289a3b77bc8203d81143ca`，已合并 PR #59；不是上线分支 |
+| 候选 HEAD | `d636e2707e98ffa3465be99b185da275891db2b9`，#61/#60 已合并；[候选 push CI 50637030238](https://github.com/jill0010/ton-marketplace/actions/runs/50637030238) 19/19 SUCCESS；不是上线分支 |
 | main | `3bfa64f5dd8f4ffce400fe6188e905b19e67fee5`，读回未变，不允许直接修改 |
 | W01 / W02 | [#18](https://github.com/jill0010/ton-marketplace/issues/18) 已关闭（#32/#33/#35 与原 17 分支冻结、45 migration 保留）；[#20](https://github.com/jill0010/ton-marketplace/issues/20) 已关闭（#34 候选隔离 CI/合并基线）；不意味实际发布、R6 全部范围或独立资金审核通过 |
-| W03 / 角色 A | [#19 最新记录](https://github.com/jill0010/ton-marketplace/issues/19#issuecomment-7888009934)，W03 整体仍 OPEN。#36–#59 的阶段已按各自范围整合；封闭基础正式安装、回滚证明和限域恢复已验收。 |
-| 当前业务任务 PR | [#60](https://github.com/jill0010/ton-marketplace/pull/60) OPEN / 未合并，分支 `work/w03-b3-staging-api-auth-probe-install-acceptance`，head `5b504eb458db283966138d51e068ab9295b981fb`；[CI 50634403110](https://github.com/jill0010/ton-marketplace/actions/runs/50634403110) 19/19 SUCCESS（含候选聚合）。只增加探针验收文档；等待本 PR 用户合并批准。 |
-| W03 真实环境断点 | 已授权一次性 Staging V4 空表探针安装及实际独立只读后置验收 PASS；43 个原封闭空表、129 拒绝、1,570 原逻辑记录保留，只有指定探针三个新增逻辑记录；历史账本及业务保护保持。见 #60 文档（合并前读 PR 文件，不在候选中假定存在）。尚无真实测试账号、真实 Auth/HTTP 运行验收，不允许重复安装或清理。 |
+| W03 / 角色 A | [#19 真实验收及领取](https://github.com/jill0010/ton-marketplace/issues/19#issuecomment-7888938017)，W03 整体仍 OPEN。#36–#60 的阶段已按各自范围整合，真实原生 Auth/Data API 限域验收 PASS；P3/P4、业务权限、应用端撤权和独立安全门禁未放行。 |
+| 当前业务任务 PR | #60 与 #61 已合并；本轮 `work/w03-b3-staging-native-auth-api-acceptance` 文档验收 PR 仅待提出及审核，实际 PR 编号、head、CI、合并状态以 [#19 最新评论](https://github.com/jill0010/ton-marketplace/issues/19) 和 GitHub 读回为准，不预先声称通过或合并。 |
+| W03 真实环境断点 | 探针安装/独立核验 PASS（#60）；真实 H1 2/2，V1 本地 HOLD（0 登录），V2 86/86 权限检查、97 HTTP 请求和 10 原生 Auth 标志 PASS，独立新连接原+扩展保护快照和历史账本、43 封闭表/129 拒绝及探针身份 PASS。执行身份由所有者创建一个普通测试账号，V2 使用原账号，单次登录/刷新/local logout/撤销验证已消费；账号保持、探针保持。详见 [本轮验收证据](W03_B3_STAGING_NATIVE_AUTH_API_ISOLATION_ACCEPTANCE.md)，待本 PR 合并后成为候选原文。禁止重放、自动清理或开启业务。 |
 | W08/B、W09/C | [#25](https://github.com/jill0010/ton-marketplace/issues/25)、[#24](https://github.com/jill0010/ton-marketplace/issues/24) OPEN，已记录 W01/W02 通过；可继续独占范围只读审查及模拟接口需求。实际编码分别等待 W04/W06/W07 与 W03/W04/W07 冻结接口，先查各 Issue 是否有新领取。 |
 | 后续 W04–W14 | 未关闭，按 W 索引逐项核对依赖和对应 Issue；不是全部从零开始，复用已经验收的前端、Bot、后台、安全和运营成果。没有依据宣布未查模块全部完成；W13/W14、R6 未整合未验收路径及独立 R/S 资金安全门禁保留。 |
-| 交接制度 | 本文经独立文档 PR 提交，任务登记 [#7 领取](https://github.com/jill0010/ton-marketplace/issues/7#issuecomment-7888104520)；查该 Issue 后续评论及 PR 实际状态。制度 PR 合并前仅是评审候选，合并后以候选文件为入口。 |
+| 交接制度 | [PR #61](https://github.com/jill0010/ton-marketplace/pull/61) 已合并为正式制度；[ #7 原领取](https://github.com/jill0010/ton-marketplace/issues/7#issuecomment-7888104520) 保留。所有角色每轮交接按 AGENTS/本文件和实时 Issue 状态执行；不得把本轮待审核文件当已合并。 |
 
 关键证据入口（保留原文，不复制证据）：
 - [W01 冻结差异](W01_BASELINE_AUDIT_2026-12-19.md)、[main 整合](W01_B_MAIN_RECONCILIATION.md)、[R6 整合](W01_R6_INTEGRATION.md)；已结项与未验收范围见 #18。
 - [W03 封闭基础安装独立验收](W03_B3_STAGING_CLOSED_FOUNDATION_INSTALL.md)、[回滚演练](W03_B3_STAGING_CLOSED_FOUNDATION_ROLLBACK_PROOF.md)、[真实恢复刷新](W03_B3_STAGING_RECOVERY_REFRESH.md) 与 [API/Auth 前置](W03_B3_STAGING_CLOSED_FOUNDATION_API_AUTH_VERIFICATION_PREFLIGHT.md)。合并 #59 的真实恢复证据有效窗口截止 2026-12-21 20:30 UTC+8；超时、范围变化或主动变更须重新审查，绝不是下一次写入许可。只有用户本机保管加密备份及独立口令，限域逻辑恢复并非完整平台灾难恢复。
-- [PR #60](https://github.com/jill0010/ton-marketplace/pull/60) 独立真实探针安装验收；失败 V1–V3 的保留锁和 V4 已消耗的执行身份、私有指纹不公开。新会话没有私有证据不等于门禁通过，需在获授权安全渠道重新比对或请所有者提供脱敏回执。
+- [PR #60](https://github.com/jill0010/ton-marketplace/pull/60) 独立真实探针安装验收已合并；[本轮原生 Auth/API 真实验收](W03_B3_STAGING_NATIVE_AUTH_API_ISOLATION_ACCEPTANCE.md) 与 [#19 实际验收](https://github.com/jill0010/ton-marketplace/issues/19#issuecomment-7888938017) 记录 H0–H6 限域通过。失败安装 V1–V3、已消费 V4、会话 V1/V2 锁和私有证据保留，不公开。新会话没有私有证据不等于门禁通过，需在获授权安全渠道重新比对或请所有者提供脱敏回执。
 - 强制规则 [29991571](https://github.com/jill0010/ton-marketplace/settings/rules/29991571) 本轮 API 核实 active、仅候选、strict、无 bypass、要求 PR 和 `V4 candidate required checks`，当前 [统一 CI](../../.github/workflows/v4-consolidated-ci.yml) 为 19 个实际检查（含聚合；以后以对应 SHA 实际结果为准）。平台未强制独立批准人数量不代表省略所有者批准或独立资金审查；不可降低门禁。
 
 ### 下一步（不是自动授权）
 
-1. 复核 #60 最新 head、base、聚合 CI、变更范围；仅用户另行明确批准后合并到候选，再读回合并 SHA、候选 push CI、main 未变，更新 #19。
-2. 进入 W03-B3 Staging native API/Auth 验收准备，复用 #58 已验收的三个合成原生栈、既有持有验证器与 probe pack，不重复建设。先确认真实目标、现有探针身份、暴露 profile、Auth/Data API 有效配置和 publishable-key 边界，并核查是否具备正向控制。持续缺证或漂移立即 HOLD，禁止扩大授权/手工刷新 cache。
-3. 按 [已审查验收方案](W03_B3_STAGING_CLOSED_FOUNDATION_API_AUTH_READINESS.md) 另行获得所有者对专用普通 Staging 测试身份及会话生命周期的明确授权；由所有者建立独立邮箱无钱包无管理员身份，凭据本机保存。验收真实 anon/已登录正向空表 HEAD/SELECT、86 条经过固定范围的负向 HTTP 检查、登录/刷新/会话/logout/撤销后的 refresh、独立新连接保护核验。异常状态、意外访问、缓存不明确均 HOLD。真实验收不由 synthetic CI 替代。
-4. 探针已存在，任何清理需独立明确批准、精确对象绑定、当前恢复门禁/安静窗口、RESTRICT 和新连接原始保护及缺失校验；不自动删除探针或账号。P3/P4、W03 业务能力、W04–W14 的未解锁依赖、独立 R/S 门禁继续关闭。推进正式业务模块必须基于已冻结接口而不是绕过当前验收。
+1. 本轮 H0–H6 真实限域验收已过；复核验收文档 PR 精确 head/base、全部强制 CI、变更范围，仅用户明确批准后合并，再读回合并 SHA、候选 push CI、main 未变并更新 #19。不要重放账号创建、登录或探针安装。
+2. 下一阶段 **W03-B3-Staging-API-Auth-Probe-Cleanup-Readiness**：复用 #58 已验收的私有 cleanup 工具和原始/active-probe guard，不重复建设；先核对目标、准确探针身份/依赖、RLS/ACL/空表、原始保护指纹、恢复时效与范围（当前含已新增测试身份，既有备份非完整 Auth DR）、安静窗口。发现漂移或缺证 HOLD。仅预审，尚未获清理执行授权。
+3. 真实探针清理需另行明确所有者批准；固定探针 DROP RESTRICT、无 CASCADE，事务内原始保护验证及独立新连接原始指纹/探针和类型缺失通过。保留唯一测试账号及原 V1/V2 锁，不重复登录、删除账号、修改密码、权限/cache 或自动补偿。
+4. 探针清理独立验收后推进 P3/P4 接口和授权专项审查；W03、W04–W14 未解锁依赖与独立 R/S 门禁保持，任何部署、正式业务开启、资金和生产变更仍需独立审批。 
 
 ## 3. 当前环境决策（2026-12-20 所有者最终确认）
 
@@ -55,7 +55,7 @@
 
 业务基线来自现有 [一期经营边界](DEVELOPMENT_STATUS.md#第一期经营边界) 及各 W Issue，不另起规则：同类型六类官方/普通商品统一详情与付款确认，不显示直收/托管分类但保持付款实际地址、网络、币种金额准确；官方仅 GRAM 付款，共用独立官方收款钱包而非合约；固定 GRAM 或实时 USDT 锚定、官方独立费率 0–5% 默认 0%、售价内扣；根管理员授权员工实际交付后确认而非授予资金/退款批准权限；60 分钟提醒、100 分钟升级，按既有审批流程全额原路退实收 GRAM，不自动退款/复架。报价时效、异常细则等未定项只由明确决策补齐，不擅自推断。
 
-本轮用户明确授权：建立仓库交接机制并经独立任务 PR 更新文档，保持现有审查/CI；无云端项目、SQL、账号、会话、部署、真实支付、资金或 ledger 变更授权。之前 #60 的真实探针安装授权是已消耗的一次性操作；其实际验收通过不授权合并 #60、下一次安装、账号创建、API 登录验证、清理、缓存/权限变化或生产放行。旧生产系统目录最小范围只读批准仅限当时明确任务，不能泛化为其他读取权限。任何新的真实环境写入、资金、签名、账户/权限/配置变更、PR 合并或资源创建均须独立的明确所有者批准和技术门禁；不得直接写 main 或历史迁移账本。
+已确认及消费授权：#61 交接制度、#60 探针安装验收均经用户批准合并。Staging 探针安装为已消费 V4 单次授权。所有者仅亲自创建一个独立的普通测试账号（无钱包/管理员/邀请/删除）；会话 V1 因本地长度校验 HOLD、零登录，V2 明确授权仅原账号、独立 12–19 位半角密码适配；有效期 2026-12-21 00:53:20 UTC+8，已实际消费一次登录、刷新、local logout、撤销检查，86 条权限 HTTP 验收和独立只读后验均 PASS。用户确认原备份及独立口令可用、安静维护窗口；已接受限域恢复并非完整 Auth 恢复，后续须复核其覆盖范围。当前仅授权验收 PR 文档提交；未授权合并本 PR、再创建账号、登录、变更密码、清理探针/账号、缓存/权限、DDL、业务开启或部署。旧生产系统目录最小范围只读批准仅限当时明确任务；任何新的真实环境写入、资金、签名、账户/权限/配置变更、PR 合并或资源创建均须独立明确所有者批准并满足技术门禁；不得直接写 main、生产资金配置或历史迁移账本。
 
 每次绑定授权，在对应 task Issue/PR 的脱敏记录内明确：所有者确认时间/可检查的授权摘要、什么任务/环境/对象/动作，允许及禁止范围、依赖门禁、有效期或一次性条件、当前状态（待批准/已授权未执行/已消费/失效/撤销）、实际证据和剩余操作。只记录确认为事实的范围；无确认默认 HOLD。用户私有回执、证书、完整数据库结构/ACL/身份参数、项目内部 ID、凭据、钱包私钥、JWT、订单或用户原始数据、备份及独立口令一律不提交。新会话若无法安全重取必要证据，报告缺口请求复核，不要求用户公开秘密。不把同一个 GitHub 账号的 A/B/C 会话称为独立安全审核/签名人。
 
