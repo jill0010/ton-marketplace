@@ -1,6 +1,6 @@
 # TON Marketplace — 永久跨对话开发接管
 
-**唯一 GitHub 仓库：** `jill0010/ton-marketplace` · **唯一候选线：** `feature/v4-consolidated`。本文件是跨对话滚动断点与操作入口，不是第二套总计划、实时数据库或执行许可证。适用于任何 ChatGPT 对话、模型、账号及人工贡献者，不依赖对话历史。最后快照：2026-12-20 23:43（UTC+8）；实时事实需重读 GitHub。
+**唯一 GitHub 仓库：** `jill0010/ton-marketplace` · **唯一候选线：** `feature/v4-consolidated`。本文件是跨对话滚动断点与操作入口，不是第二套总计划、实时数据库或执行许可证。适用于任何 ChatGPT 对话、模型、账号及人工贡献者，不依赖对话历史。最后快照：2026-12-21（UTC+8）；实时事实需重读 GitHub。
 
 ## 1. 统一事实来源（复用既有资料）
 
@@ -18,6 +18,9 @@
 优先级：Git ref、PR merge 状态、Actions 检查和规则的实际读回决定代码/CI 状态；实际环境独立验收决定已部署/验收范围；任务 Issue 最后可核验交接决定实时任务状态；明确用户确认决定授权与产品范围。旧计划、历史快照、先前会话不能覆盖新证据或更严格门禁。状态冲突、缺少访问或证据时，记录 HOLD 并协调，不能猜测或擅自执行。
 
 ## 2. 最近核验断点（快照，后续以实际读回为准）
+
+**2026-12-21 更新（保留下方历史验收快照）：** [#64](https://github.com/jill0010/ton-marketplace/pull/64) 已合并 `8d705dab40d2f785722a8c69fa2e2cbe39da65d0`；[#65](https://github.com/jill0010/ton-marketplace/pull/65) 已合并 `82544c02279a0b86727f02bfea06316f98584539`，owner 特批原 PR CI 一次失败项重跑 19/19；合并后 [CI 50648782344](https://github.com/jill0010/ton-marketplace/actions/runs/50648782344) attempt1 17/19 FAIL（隔离真实浏览器 SDK logout race + 聚合），新授权一次失败项重跑 attempt2 19/19 SUCCESS，原失败保留、根因未证实且不再重跑。main `3bfa64f5dd8f4ffce400fe6188e905b19e67fee5` 未变。两次不同 run 的一次性许可均消费。P3/P4 首个员工/普通身份原生测试已合并，非真实云端验收。先前授权只读目录核验表明 12 app 函数全缺失、2 native helper/7 base/12 direct relation 存在，P4 三 RPC/两 managed helper/两受限角色缺失；真实权限、物理/来源/账本审核、目标绑定未因此完成。当前领取全缺失初始闭合候选证明（[实时 #19](https://github.com/jill0010/ton-marketplace/issues/19#issuecomment-7890234645)、[原方案 §6](W03_B3_STAGING_AUTHORIZATION_FORWARD_PLAN.md#6-p3-all-absent-application-foundation--closed-initial-candidate-path)），不是四函数替换；此分支/PR 未经审核和合并批准不得视为候选已通过。W03 仍 OPEN，真实安装、根/员工绑定、权限、P4、业务、生产及资金全部 HOLD。不得重放已验收的探针、恢复或认证操作。后续实际 PR/CI/合并以 #19 实时记录为准。
+
 
 | 项目 | 2026-12-20 经核验状态 |
 | --- | --- |
