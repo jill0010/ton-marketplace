@@ -337,6 +337,18 @@ python3 "$review" --self-test
 python3 "$review" > "$lab/managed-preflight.sql"
 sql -qAt -f "$lab/managed-preflight.sql" > "$lab/managed-preflight.json"
 python3 "$review" --assert-compatible "$lab/managed-preflight.json"
+# Only the expanded disposable stack needs the additional pre-activation proof.
+if [[ "$mode" == foundation ]]; then
+  python3 "$foundation/w03-managed-render.py" --closed-rollback > "$lab/closed.sql"
+  [[ "$(tail -n 1 "$lab/closed.sql")" == 'ROLLBACK;' ]]
+  if ! sql -q -f "$lab/closed.sql" >"$lab/closed.log" 2>&1 || grep -q 'WARNING:' "$lab/closed.log"; then
+    grep -E 'ERROR:|WARNING:|CONTEXT:' "$lab/closed.log" | tail -n 20 || true
+    exit 1
+  fi
+  assert_absent
+  [[ "$(native_fingerprint)" == "$native_before" ]]
+  echo "PASS P4 closed rollback: no service RPC access, writer-only raw helper, 14+18 policies"
+fi
 python3 "$root/tests/r5-revocation-candidate/w03-managed-render.py" > "$lab/managed.sql"
 # Prove a failure at the end rolls back *both* roles, all own objects and ACLs.
 python3 - "$lab/managed.sql" "$lab/managed-rollback.sql" <<'PYROLLBACK'
