@@ -83,3 +83,19 @@ export function nextOfficialListingVersion(current, expected) {
       current === Number.MAX_SAFE_INTEGER) invalid("W04_LISTING_VERSION_CONFLICT");
   return current + 1;
 }
+
+/**
+ * Pure candidate for an identity-only listing revision. A future trusted
+ * repository must verify ownership, publication state and version atomically.
+ * Never mutate the previously stored revision or any paid-order snapshot.
+ * This does not itself grant publish, edit, payment or delivery authority.
+ */
+export function planOfficialIdentityRevision(currentIdentity, proposedIdentity, currentVersion, expectedVersion) {
+  const before = normalizeOfficialIdentity(currentIdentity);
+  const after = normalizeOfficialIdentity(proposedIdentity);
+  if (before.key !== after.key || before.kind !== after.kind) {
+    invalid("W04_LISTING_IDENTITY_CONFLICT");
+  }
+  const version = nextOfficialListingVersion(currentVersion, expectedVersion);
+  return Object.freeze({ ...after, version });
+}
