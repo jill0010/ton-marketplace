@@ -1,6 +1,6 @@
 # TON Marketplace — 永久跨对话开发接管
 
-**唯一 GitHub 仓库：** `jill0010/ton-marketplace` · **唯一候选线：** `feature/v4-consolidated`。本文件是跨对话滚动断点与操作入口，不是第二套总计划、实时数据库或执行许可证。适用于任何 ChatGPT 对话、模型、账号及人工贡献者，不依赖对话历史。最后快照：2026-12-20 23:16（UTC+8）；实时事实需重读 GitHub。
+**唯一 GitHub 仓库：** `jill0010/ton-marketplace` · **唯一候选线：** `feature/v4-consolidated`。本文件是跨对话滚动断点与操作入口，不是第二套总计划、实时数据库或执行许可证。适用于任何 ChatGPT 对话、模型、账号及人工贡献者，不依赖对话历史。最后快照：2026-12-20 23:43（UTC+8）；实时事实需重读 GitHub。
 
 ## 1. 统一事实来源（复用既有资料）
 
@@ -21,12 +21,12 @@
 
 | 项目 | 2026-12-20 经核验状态 |
 | --- | --- |
-| 候选 HEAD | `9c83013e83a69850b086ce16bce2a8735dfa1f13`，[#62](https://github.com/jill0010/ton-marketplace/pull/62) 已按所有者批准合并；[push CI 50641937170](https://github.com/jill0010/ton-marketplace/actions/runs/50641937170) 19/19 SUCCESS，tree 与 PR exact head 同；不是上线分支 |
+| 候选 HEAD | `a359d98ff5d06fe57d4ad8f2ac915ffd3575f5cc`，[#63](https://github.com/jill0010/ton-marketplace/pull/63) 已按所有者批准合并；[push CI 50643517396](https://github.com/jill0010/ton-marketplace/actions/runs/50643517396) 19/19 SUCCESS（含聚合）；不是上线分支 |
 | main | `3bfa64f5dd8f4ffce400fe6188e905b19e67fee5`，读回未变，不允许直接修改 |
 | W01 / W02 | [#18](https://github.com/jill0010/ton-marketplace/issues/18) 已关闭（#32/#33/#35 与原 17 分支冻结、45 migration 保留）；[#20](https://github.com/jill0010/ton-marketplace/issues/20) 已关闭（#34 候选隔离 CI/合并基线）；不意味实际发布、R6 全部范围或独立资金审核通过 |
-| W03 / 角色 A | [#19 最新预审](https://github.com/jill0010/ton-marketplace/issues/19#issuecomment-7889187575)，W03 整体仍 OPEN。#36–#62 对应范围已整合；真实原生 Auth/Data API 限域验收 PASS，探针清理预审 PASS、实际清理 HOLD；P3/P4、业务权限、应用端撤权和独立安全门禁未放行。 |
-| 当前业务任务 PR | #62 已合并且合并后 CI 19/19；本轮 `work/w03-b3-staging-api-auth-probe-cleanup-readiness` 仅增加预审证据并更新交接。实际本轮 PR 编号、head、CI、合并状态以 [#19 最新评论](https://github.com/jill0010/ton-marketplace/issues/19) 和 GitHub 为准，不预先声称 CI/合并。 |
-| W03 真实环境断点 | [#62 原生 Auth/API](W03_B3_STAGING_NATIVE_AUTH_API_ISOLATION_ACCEPTANCE.md) 86/86、97 HTTP、10 native flags 和独立只读后验 PASS；原会话许可已消费，不重放。当前 [探针清理预审](W03_B3_STAGING_API_AUTH_PROBE_CLEANUP_READINESS.md) 实际原 V4 guard、精确探针与原/扩展保护、43/129、七 scope 1570+3 指纹及现时恢复证据复核 PASS；本轮无清理、账号保留、探针保留。预审文档需本 PR 合并才成为候选原文。 |
+| W03 / 角色 A | [#19 最新实际验收](https://github.com/jill0010/ton-marketplace/issues/19#issuecomment-7889631508)，W03 整体仍 OPEN；#36–#63 已整合，原生 Auth/API 限域 PASS、已批准探针实际清理与独立后验 PASS。P3/P4 业务接口/权限开发下一任务，真实应用部署、根/员工激活、资金与独立门禁仍 HOLD。 |
+| 当前业务任务 PR | #63 已合并且 push 19/19。本轮 `work/w03-b3-staging-api-auth-probe-cleanup-acceptance` 仅附加实际验收证据、台账断点与本交接；实际 PR/head/CI/合并状态以 [#19](https://github.com/jill0010/ton-marketplace/issues/19) 和 GitHub 为准，不预先声称合并或 CI。 |
+| W03 真实环境断点 | [#62 原生 Auth/API](W03_B3_STAGING_NATIVE_AUTH_API_ISOLATION_ACCEPTANCE.md) 86/86、97 HTTP、10 native flags；[实际清理验收](W03_B3_STAGING_API_AUTH_PROBE_CLEANUP_READINESS.md#5-actual-cleanup-and-independent-acceptance--2026-12-20-2343-utc08) 所有者一次 COMMIT ACK、新连接后验，角色 A 独立原保护/历史 ledger、43/129、6 FK/12触发器、7 schema 1570 原指纹、探针/类型不存在 PASS；唯一测试账号保留、不重放。 |
 | W08/B、W09/C | [#25](https://github.com/jill0010/ton-marketplace/issues/25)、[#24](https://github.com/jill0010/ton-marketplace/issues/24) OPEN，已记录 W01/W02 通过；可继续独占范围只读审查及模拟接口需求。实际编码分别等待 W04/W06/W07 与 W03/W04/W07 冻结接口，先查各 Issue 是否有新领取。 |
 | 后续 W04–W14 | 未关闭，按 W 索引逐项核对依赖和对应 Issue；不是全部从零开始，复用已经验收的前端、Bot、后台、安全和运营成果。没有依据宣布未查模块全部完成；W13/W14、R6 未整合未验收路径及独立 R/S 资金安全门禁保留。 |
 | 交接制度 | [PR #61](https://github.com/jill0010/ton-marketplace/pull/61) 已合并为正式制度；[ #7 原领取](https://github.com/jill0010/ton-marketplace/issues/7#issuecomment-7888104520) 保留。所有角色每轮交接按 AGENTS/本文件和实时 Issue 状态执行；不得把本轮待审核文件当已合并。 |
@@ -39,10 +39,9 @@
 
 ### 下一步（不是自动授权）
 
-1. #62 经所有者批准且全部强制 CI 通过后已合并，合并后 push 19/19，见 #19。**W03-B3-Staging-API-Auth-Probe-Cleanup-Readiness** 已完成预审，复用原 #58 私有 HOLD 包与 #60 V4 冻结守卫、#59 恢复证据；当前新只读核验 PASS。等待本轮文档 PR 的实际强制 CI 和另行合并批准。
-2. 下一阶段 **W03-B3-Staging-API-Auth-Probe-Cleanup**（未授权执行）：仅在所有者另行明确批准、精确目标/探针绑定、原与扩展守卫、恢复时效/范围、实际安静窗口再次通过时，才复用既有 HOLD 清理方案及 V4 已证批次传输签发独立一次性受限工具；不重造工具、无额外项目。恢复证据截至 2026-12-21 20:30 UTC+8；超期/漂移/不确定 HOLD，不自动刷新或签发。
-3. 实际清理若获另行批准，固定单探针 DROP RESTRICT、无 CASCADE，事务内精确身份及原始保护/探针类型缺失验证、一次明确 COMMIT 后独立新连接保护与缺失核验。保留唯一测试账号及历史锁，不重放登录、删除账号、修改密码、权限/cache 或自动补偿。
-4. 探针清理实际独立验收后推进 P3/P4 接口与授权专项；W03、W04–W14 未解锁依赖、独立 R/S 门禁保持，任何部署、正式业务开启、资金和生产变更仍需独立审批。
+1. W03-B3-Staging-API-Auth-Probe-Cleanup 实际和独立后验已 PASS，限定许可已消费；当前仅验收文档 PR 待完整强制 CI 与独立所有者合并批准，不能重放清理或 Auth/API 86/86。保持唯一测试账号。
+2. 下一阶段 P3/P4 按 [授权 forward plan](W03_B3_STAGING_AUTHORIZATION_FORWARD_PLAN.md) 对完整应用基础、12 app 函数及 2 native helper、4 个授权前向替换签名、P4 managed installer 和既有业务接口进行冻结源与依赖审查、隔离 DEV 合成验证和候选代码开发。只读/本地候选不能证明真实部署或身份绑定。P2 闭合表不等于应用访问开放。
+3. 任何 hosted 执行、权限、根/员工绑定、会话、应用部署、迁移、资金、生产操作均需新的明确许可与实际门禁；未知前置 HOLD，保留 W03、W04–W14 依赖及独立 R/S 门禁。
 
 ## 3. 当前环境决策（2026-12-20 所有者最终确认）
 
@@ -55,7 +54,7 @@
 
 业务基线来自现有 [一期经营边界](DEVELOPMENT_STATUS.md#第一期经营边界) 及各 W Issue，不另起规则：同类型六类官方/普通商品统一详情与付款确认，不显示直收/托管分类但保持付款实际地址、网络、币种金额准确；官方仅 GRAM 付款，共用独立官方收款钱包而非合约；固定 GRAM 或实时 USDT 锚定、官方独立费率 0–5% 默认 0%、售价内扣；根管理员授权员工实际交付后确认而非授予资金/退款批准权限；60 分钟提醒、100 分钟升级，按既有审批流程全额原路退实收 GRAM，不自动退款/复架。报价时效、异常细则等未定项只由明确决策补齐，不擅自推断。
 
-已确认及消费授权：#61 交接制度、#60 探针安装验收、#62 原生 Auth/API 验收均经所有者批准与 CI 后合并。本次 #62 合并许可已消费；V4 安装许可已消费且过期、V1 会话 HOLD 零登录、V2 原账号单次登录/刷新/local logout/撤销验证已消费（有效期至 2026-12-21 00:53:20 UTC+8 或消费），唯一测试身份保留。本次用户确认原加密备份/独立口令仍可访问，除已批准探针与唯一测试身份/会话外无主动业务/权限/配置/部署变更，后续可安排安静窗口；仅批准清理预审和当前只读核验，不授权真实清理、账号/密码/会话、权限/cache、DDL、业务开启、部署、本轮新 PR 合并。原恢复证据限域且早于新增身份，并非完整 Auth DR。将来精确清理需新许可、执行前实际窗口与门禁；不得将过去授权延用。旧生产目录最小只读批准仅限当时明确任务；任何新的真实环境写入、资金、签名、账户/权限/配置变更、PR 合并或资源创建均须独立明确所有者批准及技术门禁；不得直接写 main、生产资金配置或历史迁移账本。
+已确认及消费授权：#61/#60/#62/#63 合并许可均已消费；V4 probe 安装许可、V2 Auth 会话许可、精确一次清理许可已消费、禁止重放。V1 Auth 会话 HOLD 零登录。清理窗口 2026-12-20 23:37:07 至 2026-12-21 00:32:07 UTC+8，回执 23:43:19；所有者确认同一已验收备份/独立口令与安静窗口，独立真实后验 PASS（[事件](https://github.com/jill0010/ton-marketplace/issues/19#issuecomment-7889631508)）。探针/固有类型不存在，唯一测试身份保留，旧锁保留；没有新活跃权限、用户/会话、配置、资金或部署授权。恢复证据截至 2026-12-21 20:30 UTC+8，限域且早于新增身份，并非完整 Auth DR。P3/P4 现仅隔离 DEV/候选代码与审查，任何新的真实环境写入、资金、签名、账户/权限/配置变更、PR 合并或资源创建均须独立明确所有者批准及技术门禁；不得直接写 main、生产资金配置或历史迁移账本。
 
 每次绑定授权，在对应 task Issue/PR 的脱敏记录内明确：所有者确认时间/可检查的授权摘要、什么任务/环境/对象/动作，允许及禁止范围、依赖门禁、有效期或一次性条件、当前状态（待批准/已授权未执行/已消费/失效/撤销）、实际证据和剩余操作。只记录确认为事实的范围；无确认默认 HOLD。用户私有回执、证书、完整数据库结构/ACL/身份参数、项目内部 ID、凭据、钱包私钥、JWT、订单或用户原始数据、备份及独立口令一律不提交。新会话若无法安全重取必要证据，报告缺口请求复核，不要求用户公开秘密。不把同一个 GitHub 账号的 A/B/C 会话称为独立安全审核/签名人。
 

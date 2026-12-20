@@ -6,6 +6,8 @@
 
 **永久接管入口：[DEVELOPMENT_HANDOFF.md](DEVELOPMENT_HANDOFF.md)** — 当前断点、已确认决策/授权边界、环境策略、验收证据、下一步及七项交接格式。W01/W02 的历史初始化行不是当前状态；其后续结项由 #18/#20 及相应 PR 记录。每次新会话从本文件、根 `AGENTS.md`、接管入口及对应 Issue 最新状态恢复，再认领任务。
 
+**2026-12-20 23:43 UTC+8 补充断点：** W03-B3 限定 Staging 探针实际清理与角色 A 独立后验 PASS，清理许可已消费，测试身份保留；[实时证据 #19](https://github.com/jill0010/ton-marketplace/issues/19#issuecomment-7889631508) · [验收记录](W03_B3_STAGING_API_AUTH_PROBE_CLEANUP_READINESS.md)。W03 整体仍 OPEN；启动 P3/P4 源/依赖审查和隔离 DEV 候选开发，任何实际部署、根/员工授权、资金和 R/S 门禁保持 HOLD。初始表格保留，实时状态以 Issue 为准。
+
 ## 三账号分工
 
 三个 ChatGPT 会话均连接同一 GitHub 用户 `jill0010`；A/B/C 为用户指定的逻辑角色，不是 GitHub 独立身份。系统无法用 GitHub assignee 区分三会话，不能以同一个用户的 review 代替独立审核，也不能独立审查本人变更。若增加账号，明确新增角色/目录/权限；资金操作与独立签名、审核需实际独立责任主体和单独授权。
