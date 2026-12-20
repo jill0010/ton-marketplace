@@ -142,3 +142,48 @@ export function planOfficialUploadDrafts(identities, verifiedEvidence, blockedId
     });
   }));
 }
+
+/**
+ * Recheck an existing batch before saving edits. The trusted repository must
+ * resolve current per-asset versions, still-valid evidence and other inventory
+ * in the same transaction as its eventual compare-and-swap. Never accept
+ * current records from the upload payload. No write or publication here.
+ */
+export function planOfficialDraftSave(edits, currentRecords, blockedIdentities) {
+  if (!Array.isArray(edits) || !edits.length || !Array.isArray(currentRecords) ||
+      currentRecords.length !== edits.length) invalid("W04_DRAFT_COVERAGE");
+  const evidence = [];
+  const versions = new Map();
+  for (const row of currentRecords) {
+    if (!exactRecord(row, ["evidence", "version"]) ||
+        !exactRecord(row.evidence, ["identity", "verificationRef", "saleRightRef"])) {
+      invalid("W04_DRAFT_CURRENT");
+    }
+    const { key } = normalizeOfficialIdentity(row.evidence.identity);
+    if (versions.has(key)) invalid("W04_EVIDENCE_DUPLICATE");
+    versions.set(key, row.version);
+    evidence.push(row.evidence);
+  }
+  const fresh = planOfficialUploadDrafts(evidence.map(e => e.identity), evidence, blockedIdentities);
+  const available = new Map(fresh.map(d => [d.identity.key, d]));
+  const result = [];
+  for (const edit of edits) {
+    if (!exactRecord(edit, ["draft", "expectedVersion"]) ||
+        !exactRecord(edit.draft, ["source", "state", "identity", "verificationRef", "saleRightRef"])) {
+      invalid("W04_DRAFT_SHAPE");
+    }
+    const { draft, expectedVersion } = edit;
+    const current = available.get(draft.identity?.key);
+    if (!current || !exactRecord(draft.identity, Object.keys(current.identity)) ||
+        !Object.keys(current.identity).every(k => current.identity[k] === draft.identity[k]) ||
+        draft.source !== current.source || draft.state !== current.state ||
+        draft.verificationRef !== current.verificationRef || draft.saleRightRef !== current.saleRightRef) {
+      invalid("W04_DRAFT_MISMATCH");
+    }
+    const key = current.identity.key;
+    const version = nextOfficialListingVersion(versions.get(key), expectedVersion);
+    available.delete(key);
+    result.push(Object.freeze({ draft: current, version }));
+  }
+  return Object.freeze(result);
+}
