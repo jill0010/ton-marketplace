@@ -1,5 +1,5 @@
 // Dormant server repository. No route, deployment, credentials, public grant or
-// publishing capability. Compatible with a dedicated native PostgreSQL pool
+// live publishing capability. Compatible with a dedicated native PostgreSQL pool
 // (pg Pool.connect/query/release protocol), NOT a PostgREST multi-call emulation.
 import { normalizeOfficialIdentity, planOfficialUploadDrafts, saveOfficialDraftsAtomically } from "./w04-official-product-domain.mjs";
 
@@ -65,6 +65,8 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request }) {
           insertOfficialDrafts: (changes) => result("SELECT w04_official_private.write_batch($1::jsonb,true) AS value", [JSON.stringify(changes)]),
           saveCommercialBatch: (items) => result("SELECT w04_official_private.save_commercial_batch($1::jsonb) AS value", [JSON.stringify(items)]),
           readCommercialBatch: (keys) => result("SELECT w04_official_private.read_commercial_batch($1::text[]) AS value", [keys]),
+          publishBatch: (items) => result("SELECT w04_official_private.publish_batch($1::jsonb) AS value", [JSON.stringify(items)]),
+          readPublicationBatch: (keys) => result("SELECT w04_official_private.read_publication_batch($1::text[]) AS value", [keys]),
           changeListingHold: (items, hold) => result("SELECT w04_official_private.change_listing_hold($1::jsonb,$2::boolean) AS value", [JSON.stringify(items),hold]),
         });
         const value = await work(tx);

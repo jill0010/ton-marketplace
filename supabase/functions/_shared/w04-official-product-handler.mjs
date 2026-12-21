@@ -31,9 +31,9 @@ function commercial(m) {
   return {name:m.name,description:m.description,mediaRef:m.mediaRef,...price(m.price)};
 }
 function normalize(body) {
-  if(!exact(body,["action","items"])||!["save_drafts","read_drafts","reserve_listing","cancel_reservation"].includes(body.action)||
+  if(!exact(body,["action","items"])||!["save_drafts","read_drafts","reserve_listing","cancel_reservation","publish_listing","read_listings"].includes(body.action)||
      !Array.isArray(body.items)||body.items.length<1||body.items.length>50) fail("W04_INPUT");
-  const isSave=body.action==="save_drafts",isRead=body.action==="read_drafts";
+  const isSave=body.action==="save_drafts",isRead=["read_drafts","read_listings"].includes(body.action);
   const keys=new Set();
   const items=body.items.map(x=>{
     if(!exact(x,isSave?["assetKey","expectedVersion","metadata"]:isRead?["assetKey"]:["assetKey","expectedVersion"])||
@@ -77,7 +77,7 @@ function confirmRead(rows, items) {
   const keys=new Set(items.map(x=>x.assetKey));
   for(const row of rows){
     if(!exact(row,["assetKey","version","state","metadata"])||!keys.delete(row.assetKey)||
-       !["missing","draft","held"].includes(row.state)||
+       !["missing","draft","held","listed"].includes(row.state)||
        (row.state==="missing"?(row.version!==null||row.metadata!==null):(!Number.isSafeInteger(row.version)||row.version<1)))fail("W04_DRAFT_DB_RESULT");
     if(row.metadata!==null){
       const m=row.metadata;
@@ -88,6 +88,32 @@ function confirmRead(rows, items) {
     }
   }
   if(keys.size)fail("W04_DRAFT_DB_RESULT");return rows;
+}
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function confirmPublication(rows,items,read) {
+  if(!Array.isArray(rows)||rows.length!==items.length)fail("W04_DRAFT_DB_RESULT");
+  const expected=new Map(items.map(x=>[x.assetKey,x.expectedVersion]));
+  for(const row of rows){
+    if(!exact(row,read?["assetKey","version","state","productId","product"]:["assetKey","version","state","productId"])||
+       !expected.has(row.assetKey))fail("W04_DRAFT_DB_RESULT");
+    if(read&&row.state==="missing"){
+      if(row.version!==null||row.productId!==null||row.product!==null)fail("W04_DRAFT_DB_RESULT");
+    }else {
+      if(!Number.isSafeInteger(row.version)||row.version<1||!UUID.test(row.productId)||
+         (!read&&(row.version!==expected.get(row.assetKey)+1||row.state!=="listed"))||
+         (read&&!["listed","unavailable"].includes(row.state)))fail("W04_DRAFT_DB_RESULT");
+      if(read){
+        const p=row.product;
+        if(!exact(p,["id","type","name","description","mediaRef","priceMode","priceUnits","currency","deliveryMode","checkoutEnabled"])||
+           p.id!==row.productId||!["username","phone_number","gift","channel","group"].includes(p.type)||
+           typeof p.name!=="string"||typeof p.description!=="string"||(p.mediaRef!==null&&typeof p.mediaRef!=="string")||
+           !["fixed_gram","anchored_usdt"].includes(p.priceMode)||typeof p.priceUnits!=="string"||!/^[1-9][0-9]{0,18}$/.test(p.priceUnits)||
+           p.currency!=="GRAM"||p.deliveryMode!=="manual"||p.checkoutEnabled!==false)fail("W04_DRAFT_DB_RESULT");
+      }
+    }
+    expected.delete(row.assetKey);
+  }
+  if(expected.size)fail("W04_DRAFT_DB_RESULT");return rows;
 }
 function reply(status,body) {return Response.json(body,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});}
 function publicError(e) {
@@ -107,6 +133,8 @@ export function createOfficialProductHandler({pool,auth}) {
       const rows=await repository.withDraftWriteTransaction(async tx=>{
         if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
         if(action==="read_drafts")return confirmRead(await tx.readCommercialBatch(items.map(x=>x.assetKey)),items);
+        if(action==="read_listings")return confirmPublication(await tx.readPublicationBatch(items.map(x=>x.assetKey)),items,true);
+        if(action==="publish_listing")return confirmPublication(await tx.publishBatch(items),items,false);
         const state=action==="reserve_listing"?"held":"draft";
         const ack=action==="save_drafts"?await tx.saveCommercialBatch(items):await tx.changeListingHold(items,action==="reserve_listing");
         return confirmAck(ack,items,state);
@@ -114,5 +142,24 @@ export function createOfficialProductHandler({pool,auth}) {
       // The repository releases this ACK only after confirmed COMMIT.
       return reply(200,{ok:true,items:rows});
     } catch(e) {return publicError(e);}
+  };
+}
+
+// Dormant management backend adapter, matching the existing admin success
+// envelope. Mount only on a separately approved route and configured origin.
+// No legacy service_role handler, public catalog or automatic mutation retry.
+export function createOfficialProductAdminHandler({pool,auth,allowedOrigins=[]}) {
+  const origins=new Set(allowedOrigins);
+  if([...origins].some(o=>typeof o!=="string"||new URL(o).origin!==o||!o.startsWith("https://")))fail("W04_INPUT");
+  const handler=createOfficialProductHandler({pool,auth});
+  return async request=>{
+    const origin=request.headers.get("origin");
+    if(origin!==null&&!origins.has(origin))return reply(403,{success:false,error:"FORBIDDEN"});
+    const headers={"cache-control":"no-store","x-content-type-options":"nosniff","vary":"Origin",
+      ...(origin?{"access-control-allow-origin":origin}:{})};
+    if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{...headers,
+      "access-control-allow-methods":"POST, OPTIONS","access-control-allow-headers":"authorization, content-type, apikey, x-client-info"}});
+    const response=await handler(request),{ok,...result}=await response.json();
+    return Response.json({success:ok,...result},{status:response.status,headers});
   };
 }
