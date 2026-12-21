@@ -106,6 +106,7 @@ export default function App() {
 
               <Route path="/admin/login" element={<AdminLoginPage />} />
               <Route path="/admin/reset-password" element={<AdminResetPasswordPage />} />
+              {import.meta.env.VITE_W04_OFFICIAL_UPLOAD_ENABLED==="true"&&<Route path="/admin/products" element={<RouteErrorBoundary><ProductAdminPage/></RouteErrorBoundary>} />}
 
               <Route element={<Layout />}>
                 <Route path="/" element={<HomePage />} />
@@ -144,7 +145,7 @@ export default function App() {
                   <Route path="/admin/ads" element={<AdsAdminPage/>}/>
                   <Route path="/admin/channels" element={<RouteErrorBoundary><OffchainAdminPage/></RouteErrorBoundary>}/>
                   <Route path="/admin/offchain-upload" element={<RouteErrorBoundary><OffchainUploadAdminPage/></RouteErrorBoundary>}/>
-                  <Route path="/admin/products" element={<ProductAdminPage />} />
+                  {import.meta.env.VITE_W04_OFFICIAL_UPLOAD_ENABLED!=="true"&&<Route path="/admin/products" element={<ProductAdminPage />} />}
                   <Route path="/admin/manage-products" element={<ProductManagePage />} />
                   <Route path="/admin/product-orders" element={<ManualProductOrdersAdminPage />} />
                   <Route path="/admin/marketplace-orders" element={<MarketplaceEscrowAdminPage />} />
