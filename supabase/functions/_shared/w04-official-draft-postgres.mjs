@@ -70,6 +70,7 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request }) {
           uploadAndPublishBatch: (items) => result("SELECT w04_official_private.upload_and_publish_batch($1::jsonb) AS value", [JSON.stringify(items)]),
           publishBatch: (items) => result("SELECT w04_official_private.publish_batch($1::jsonb) AS value", [JSON.stringify(items)]),
           readPublicationBatch: (keys) => result("SELECT w04_official_private.read_publication_batch($1::text[]) AS value", [keys]),
+          resolveUploadIdentifiers: (items) => result("SELECT w04_official_private.resolve_upload_identifiers($1::jsonb) AS value", [JSON.stringify(items)]),
           changeListingHold: (items, hold) => result("SELECT w04_official_private.change_listing_hold($1::jsonb,$2::boolean) AS value", [JSON.stringify(items),hold]),
         });
         const value = await work(tx);

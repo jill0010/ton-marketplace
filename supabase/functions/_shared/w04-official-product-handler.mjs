@@ -25,12 +25,28 @@ const KINDS=["username","phone_number","gift","channel","group","bot"];
 function validKind(assetKey,kind) {
   return KINDS.includes(kind)&&(["username","phone_number","gift"].includes(kind)?assetKey.startsWith("ton:nft:0:"):kind==="bot"?assetKey.startsWith("telegram:user:"):assetKey.startsWith("telegram:chat:-"));
 }
+function validLocator(kind,id) {
+  if(typeof id!=="string")return false;
+  if(kind==="username")return /^[a-z][a-z0-9_]{3,31}$/.test(id);
+  if(kind==="phone_number")return /^888[0-9]{8}$/.test(id);
+  if(kind==="gift")return /^[a-z][a-z0-9]{0,100}-[0-9]{1,12}$/.test(id);
+  return ["channel","group"].includes(kind)&&/^@[a-z][a-z0-9_]{3,31}$/.test(id);
+}
 function normalize(body) {
-  if(!exact(body,["action","items"])||!["upload_products","read_listings"].includes(body.action)||
+  if(!exact(body,["action","items"])||!["upload_products","read_listings","resolve_identifiers"].includes(body.action)||
      !Array.isArray(body.items)||body.items.length<1||body.items.length>50)fail("W04_INPUT");
   const read=body.action==="read_listings",keys=new Set();
   const items=body.items.map(x=>{
-    if(!exact(x,read?["assetKey"]:["assetKey","kind","metadata"])||typeof x.assetKey!=="string"||
+    if(body.action==="resolve_identifiers"){
+      if(!exact(x,["kind","identifier"]))fail("W04_INPUT");
+      if(x.kind==="bot")fail("W04_BOT_HOLD");
+      if(!validLocator(x.kind,x.identifier))fail("W04_INPUT");
+      const k=x.kind+":"+x.identifier;
+      if(keys.has(k))fail("W04_INPUT");
+      keys.add(k);return {kind:x.kind,identifier:x.identifier};
+    }
+    const withIdentifier=!read&&x&&Object.hasOwn(x,"identifier");
+    if(!exact(x,read?["assetKey"]:withIdentifier?["assetKey","kind","metadata","identifier"]:["assetKey","kind","metadata"])||typeof x.assetKey!=="string"||
        !KEY.test(x.assetKey)||x.assetKey.startsWith("ton:nft:-1:")||keys.has(x.assetKey))fail("W04_INPUT");
     keys.add(x.assetKey);
     if(read)return {assetKey:x.assetKey};
@@ -38,9 +54,36 @@ function normalize(body) {
        typeof x.metadata.description!=="string"||x.metadata.description.length>4000||
        CONTROL.test(x.metadata.description.replace(/[\n\t]/g,"")))fail("W04_INPUT");
     if(x.kind==="bot")fail("W04_BOT_HOLD");
-    return {assetKey:x.assetKey,kind:x.kind,metadata:{description:x.metadata.description,...price(x.metadata.price)}};
+    if(withIdentifier&&!validLocator(x.kind,x.identifier))fail("W04_INPUT");
+    return {assetKey:x.assetKey,kind:x.kind,...(withIdentifier?{identifier:x.identifier}:{}),metadata:{description:x.metadata.description,...price(x.metadata.price)}};
   });
   return {action:body.action,items};
+}
+async function resolveIdentifiers(repository,items,resolveGiftLink){
+  // A short authenticated DB lease is released before any public page read.
+  const rows=await repository.withDraftWriteTransaction(async tx=>{
+    if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
+    const answer=await tx.resolveUploadIdentifiers(items);
+    if(!Array.isArray(answer)||answer.length!==items.length||answer.some((r,i)=>
+      !exact(r,["kind","identifier","assetKey"])||r.kind!==items[i].kind||r.identifier!==items[i].identifier||
+      (r.assetKey!==null&&(typeof r.assetKey!=="string"||!KEY.test(r.assetKey)||!validKind(r.assetKey,r.kind)))))fail("W04_DRAFT_DB_RESULT");
+    return answer;
+  });
+  if(rows.some(r=>r.assetKey===null&&(r.kind!=="gift"||typeof resolveGiftLink!=="function")))fail("W04_IDENTIFIER_HOLD");
+  const missing=rows.filter(r=>r.assetKey===null);let next=0,failed=false;
+  async function work(){
+    while(!failed&&next<missing.length){
+      const row=missing[next++];
+      try{
+        const key=await resolveGiftLink(row.identifier);
+        if(typeof key!=="string"||!KEY.test(key)||!validKind(key,"gift"))fail("W04_IDENTIFIER_HOLD");
+        row.assetKey=key;
+      }catch{failed=true;}
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(4,missing.length)},work));
+  if(failed||rows.some(r=>r.assetKey===null)||new Set(rows.map(r=>r.assetKey)).size!==rows.length)fail("W04_IDENTIFIER_HOLD");
+  return rows;
 }
 async function boundedJson(request) {
   if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")??"")||!request.body) fail("W04_INPUT");
@@ -86,6 +129,7 @@ function confirmPublication(rows,items,read) {
 }
 function reply(status,body) {return Response.json(body,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});}
 function publicError(e) {
+  if(e?.message==="W04_IDENTIFIER_HOLD")return reply(409,{ok:false,error:"IDENTIFIER_RESOLUTION_HOLD"});
   if(e?.message==="W04_UPLOAD_PROOF_HOLD")return reply(409,{ok:false,error:"OWNERSHIP_OR_SALE_RIGHT_HOLD"});
   if(e?.message==="W04_UPLOAD_ALREADY_OCCUPIED")return reply(409,{ok:false,error:"UPLOAD_OR_INVENTORY_CONFLICT"});
   if(e?.message==="W04_BOT_HOLD")return reply(409,{ok:false,error:"BOT_OWNERSHIP_HOLD"});
@@ -96,12 +140,13 @@ function publicError(e) {
     return reply(409,{ok:false,error:"UPLOAD_OR_INVENTORY_CONFLICT"});
   return reply(503,{ok:false,error:"OPERATION_UNAVAILABLE_HOLD"});
 }
-export function createOfficialProductHandler({pool,auth,prepareUpload}) {
+export function createOfficialProductHandler({pool,auth,prepareUpload,resolveGiftLink}) {
   return async request=>{
     if(request.method!=="POST")return reply(405,{ok:false,error:"METHOD_NOT_ALLOWED"});
     try {
       const {action,items}=normalize(await boundedJson(request));
       const repository=createOfficialDraftPostgresRepository({pool,auth,request});
+      if(action==="resolve_identifiers")return reply(200,{ok:true,items:await resolveIdentifiers(repository,items,resolveGiftLink)});
       if(action==="upload_products"&&prepareUpload!==undefined){
         // Authorize FIRST, verify absent listings, then release that lease
         // before any potentially slow network proof. Final authorization and
@@ -130,10 +175,10 @@ export function createOfficialProductHandler({pool,auth,prepareUpload}) {
 // Dormant management backend adapter, matching the existing admin success
 // envelope. Mount only on a separately approved route and configured origin.
 // No legacy service_role handler, public catalog or automatic mutation retry.
-export function createOfficialProductAdminHandler({pool,auth,prepareUpload,allowedOrigins=[]}) {
+export function createOfficialProductAdminHandler({pool,auth,prepareUpload,resolveGiftLink,allowedOrigins=[]}) {
   const origins=new Set(allowedOrigins);
   if([...origins].some(o=>typeof o!=="string"||new URL(o).origin!==o||!o.startsWith("https://")))fail("W04_INPUT");
-  const handler=createOfficialProductHandler({pool,auth,prepareUpload});
+  const handler=createOfficialProductHandler({pool,auth,prepareUpload,resolveGiftLink});
   return async request=>{
     const origin=request.headers.get("origin");
     if(origin!==null&&!origins.has(origin))return reply(403,{success:false,error:"FORBIDDEN"});

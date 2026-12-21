@@ -62,12 +62,12 @@ export function createOfficialReviewRepository({pool}){
 // Separate deployment-owned composition. Browser cannot call proof/review;
 // prepareUpload is an optional trusted server callback, not an HTTP action.
 // Explicit enabled option is false by default; no repo environment flag set.
-/** @param {{pool?:any,auth?:any,allowedOrigins?:string[],prepareUpload?:(keys:readonly string[])=>Promise<boolean>,enabled?:boolean}} [options] */
-export function createOfficialAdminRuntime({pool,auth,allowedOrigins,prepareUpload,enabled=false}={}){
+/** @param {{pool?:any,auth?:any,allowedOrigins?:string[],prepareUpload?:(keys:readonly string[])=>Promise<boolean>,resolveGiftLink?:(slug:string)=>Promise<string>,enabled?:boolean}} [options] */
+export function createOfficialAdminRuntime({pool,auth,allowedOrigins,prepareUpload,resolveGiftLink,enabled=false}={}){
   const close=(status,error)=>Response.json({success:false,error},{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
   if(enabled!==true)return async()=>close(503,"W04_NOT_ACTIVATED");
   if(!pool||!auth||!Array.isArray(allowedOrigins)||!allowedOrigins.length)fail("W04_RUNTIME_CONFIG_HOLD");
-  const handler=createOfficialProductAdminHandler({pool,auth,allowedOrigins,prepareUpload});
+  const handler=createOfficialProductAdminHandler({pool,auth,allowedOrigins,prepareUpload,resolveGiftLink});
   return async request=>{
     const u=new URL(request.url);
     if(![("/"+OFFICIAL_ADMIN_FUNCTION),("/functions/v1/"+OFFICIAL_ADMIN_FUNCTION)].includes(u.pathname)||u.search)return close(404,"NOT_FOUND");

@@ -6,8 +6,8 @@ const id="11111111-1111-4111-8111-111111111111";
 const item="0:"+"1".repeat(64),collection="0:"+"2".repeat(64),owner="0:"+"3".repeat(64);
 const nft={assetKey:"ton:nft:"+item,grantId:id,verificationId:id,attemptId:id,kind:"username",publicHandle:null,ownerSubject:owner,collectionAddress:collection,identifier:"testname"};
 const cell=x=>["cell",{bytes:x}],num=x=>["num",x];
-function chain({index,failAt=0,wrongOwner=false,wrongReverse=false,wrongCollection=false,uninitialized=false,wrongSecond=false,giftMismatch={}}){
-  let calls=[];
+function chain({index,failAt=0,wrongOwner=false,wrongReverse=false,wrongCollection=false,uninitialized=false,wrongSecond=false,giftMismatch={},delay=0}){
+  let calls=[],lastRead=0;
   const fetcher=async (url,options)=>{
     assert.equal(options.redirect,"error");
     if(url.startsWith("https://toncenter.com/api/v3/nft/items?")){
@@ -20,9 +20,9 @@ function chain({index,failAt=0,wrongOwner=false,wrongReverse=false,wrongCollecti
     const stack=q.method==="get_nft_data"?
       [num(uninitialized?"0":"-1"),num(index),cell(wrongCollection?item:collection),cell(wrongOwner||wrongSecond&&calls.length===3?item:owner),cell("content")]:
       [cell(wrongReverse?owner:item)];
-    return {ok:true,json:async()=>({ok:true,result:{exit_code:0,stack}})};
+    return {ok:true,json:async()=>{if(delay)await new Promise(r=>setTimeout(r,delay));lastRead=Date.now();return {ok:true,result:{exit_code:0,stack}};}};
   };
-  return {observe:createOfficialOwnershipReader({decodeAddress:x=>x,fetcher}),calls};
+  return {observe:createOfficialOwnershipReader({decodeAddress:x=>x,fetcher}),calls,lastRead:()=>lastRead};
 }
 test("direct initialized NFT, exact Telemint identifier, reverse membership and owner recheck",async()=>{
   for(const scope of [nft,{...nft,kind:"phone_number",identifier:"88812345678"},{...nft,kind:"gift",identifier:null}]){
@@ -38,6 +38,10 @@ test("chain mismatches/outage never fall back to public cache or metadata",async
   for(const opts of [{wrongOwner:true},{wrongCollection:true},{wrongReverse:true},{uninitialized:true},{wrongSecond:true},{failAt:1},{index:"123"}]){
     const f=chain({index,...opts});await assert.rejects(f.observe(nft),/W04_OWNERSHIP_HOLD/);assert.ok(f.calls.length<=3);
   }
+});
+test("successful proof timestamps the completed final observation, not pre-read time",async()=>{
+ const f=chain({index:await telemintItemIndex(nft.identifier),delay:5});
+ const e=await f.observe(nft);assert.ok(Date.parse(e.observedAt)>=f.lastRead());assert.equal(f.calls.length,3);
 });
 test("gift presentation must match exact verified NFT and canonical official name",async()=>{
   for(const giftMismatch of [{address:owner},{collection_address:owner},{owner_address:item},{index:"124"},{init:false},{content:{name:"https://evil.invalid"}},{content:{}}]){
