@@ -24,6 +24,111 @@ def exact(file,name):
 actor="11111111-1111-4111-8111-111111111111"; sid="22222222-2222-4222-8222-222222222222"
 root_fn=exact("v4-admin-center-legacy-root-access.sql","public.v4_ops_legacy_root_access")
 root_fn=re.sub(r"(auth.uid\(\) IS DISTINCT FROM )'[0-9a-f-]{36}'::uuid",rf"\g<1>'{actor}'::uuid",root_fn)
+# Focus-only activation review: actual PostgreSQL and managed CREATEROLE
+# analogue; source root tables/helpers are reused, no historical seed or live data.
+if sys.argv[1:]==["--activation-review"]:
+    installer="w04_activation_fixture_installer"
+    prefix=f"SET SESSION AUTHORIZATION {installer};"
+    base=(ops/"v4-admin-center.sql").read_text()
+    formal=(ops/"v4-admin-center-formal-mfa.sql").read_text()
+    def table(text,name):
+        hits=re.findall(r"(CREATE TABLE "+re.escape(name)+r"\(.*?\n\);)",text,re.S)
+        assert len(hits)==1,name
+        return hits[0]
+    # In a fresh isolated database; roles are disposable and no existing
+    # baseline or historical P3/P4/74-group regression is rerun.
+    run(f"""CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role BYPASSRLS;
+    CREATE ROLE {installer} NOLOGIN NOINHERIT CREATEROLE BYPASSRLS;
+    GRANT CREATE ON DATABASE w04_draft_test TO {installer};
+    GRANT USAGE,CREATE ON SCHEMA public TO {installer};""")
+    root_tables="\n".join(table(base,"v4_ops_private."+n) for n in ["root_config","members","invites","sessions","audit"])
+    proof_tables="\n".join(table(formal,"v4_ops_private."+n) for n in ["wallet_challenges","wallet_proofs"])
+    root_authorize=re.findall(r"(CREATE FUNCTION w04_official_private\.authorize\(\).*?\$\$;)",(ops/"w04-official-draft-repository.sql").read_text(),re.S)
+    assert len(root_authorize)==1
+    pairs={"draft":["authorize()","read_publication_batch(text[])","upload_and_publish_batch(jsonb)","resolve_upload_identifiers(jsonb)"],"proof":["proof_scope(text)","record_ownership(jsonb)","proof_scope_for_upload(text)"],"review":["approve_admission(jsonb)","read_review_status(text)","revoke_admission(text,uuid,text)"]}
+    grants=[]
+    for k,fns in pairs.items():
+        role="w04_official_"+k+"_caller"
+        grants.append(f"CREATE ROLE {role} NOLOGIN NOINHERIT; GRANT USAGE ON SCHEMA w04_official_private TO {role};")
+        for fn in fns:
+            if fn!="authorize()":
+                grants.append(f"CREATE FUNCTION w04_official_private.{fn} RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$SELECT true$$;")
+            grants.append(f"REVOKE ALL ON FUNCTION w04_official_private.{fn} FROM PUBLIC,anon,authenticated,service_role; GRANT EXECUTE ON FUNCTION w04_official_private.{fn} TO {role};")
+    run(prefix+"""CREATE SCHEMA auth;CREATE SCHEMA v4_ops_private;CREATE SCHEMA w04_official_private;
+    CREATE TABLE auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz);
+    CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$SELECT current_setting('request.jwt.claims',true)::jsonb$$;
+    CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$SELECT (auth.jwt()->>'sub')::uuid$$;
+    """+root_tables+proof_tables+"""
+    CREATE TABLE v4_ops_private.fast_sessions(session_id uuid primary key,actor uuid,wallet text,revision bigint,wallet_only boolean,hard_expires_at timestamptz,last_active_at timestamptz);
+    CREATE TABLE v4_ops_private.wallet_login_policy(singleton boolean,enabled boolean,wallet_only boolean);
+    CREATE TABLE v4_ops_private.fast_session_policy(singleton boolean,enabled boolean);
+    CREATE TABLE v4_ops_private.wallet_step_policy(singleton boolean,mode text);
+    CREATE FUNCTION v4_ops_private.member_for_session() RETURNS v4_ops_private.members LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'fast fixture denied'; END$$;
+    CREATE FUNCTION v4_ops_private.member_for_basic_session() RETURNS v4_ops_private.members LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'fast fixture denied'; END$$;
+    CREATE FUNCTION public.v4_ops_legacy_wallet_admission(boolean) RETURNS boolean LANGUAGE sql AS $$SELECT false$$;
+    REVOKE ALL ON FUNCTION public.v4_ops_legacy_wallet_admission(boolean) FROM PUBLIC;
+    """+exact("v4-admin-center-wallet-only.sql","v4_ops_private.auth_session")+exact("v4-admin-center-formal-mfa.sql","v4_ops_private.formal_session")+exact("v4-admin-center-formal-mfa.sql","v4_ops_private.proved_wallet")+exact("v4-admin-center-fast-session.sql","v4_ops_private.recent_native_totp")+root_fn+
+    """REVOKE ALL ON FUNCTION public.v4_ops_legacy_root_access(boolean) FROM PUBLIC,anon,authenticated,service_role;
+    CREATE TABLE w04_official_private.unchanged_fixture(id int); ALTER TABLE w04_official_private.unchanged_fixture ENABLE ROW LEVEL SECURITY;
+    INSERT INTO w04_official_private.unchanged_fixture VALUES(7);"""+root_authorize[0]+"\n".join(grants)+
+    f"INSERT INTO auth.sessions VALUES('{sid}','{actor}',clock_timestamp()+interval '10 minutes');")
+    review=(ops/"w04-official-upload-activation-review.sql").read_text()
+    assert review.strip().endswith("ROLLBACK;") and not re.search(r"^COMMIT;",review,re.M)
+    now=int(time.time())
+    wallet="0:"+"2"*64
+    claims={"sub":actor,"session_id":sid,"role":"authenticated","aal":"aal2","is_anonymous":False,"exp":now+300,"amr":[{"method":"totp","timestamp":now}]}
+    evidence={"actor":actor,"session_id":sid,"wallet":wallet,"wallet_version":"V4R2","permit_id":"3"*64,"proof_at":now,"issued_at":now-1,"expires_at":now+250}
+    def input_sql(c=claims,e=evidence):
+        # Synthetic evidence ONLY here; actual signature verification is exercised
+        # by the pinned separate activation proof test, not invented live evidence.
+        return prefix+"SELECT set_config('request.jwt.claims',$fixture$"+json.dumps(c)+"$fixture$,false);SELECT set_config('w04.activation_verified_evidence',$fixture$"+json.dumps(e)+"$fixture$,false);"
+    empty="""SELECT NOT EXISTS(SELECT 1 FROM v4_ops_private.root_config)
+     AND NOT EXISTS(SELECT 1 FROM v4_ops_private.members)
+     AND NOT EXISTS(SELECT 1 FROM v4_ops_private.wallet_proofs)
+     AND NOT EXISTS(SELECT 1 FROM v4_ops_private.audit)
+     AND NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname LIKE 'w04_official_%_backend')
+     AND (SELECT id FROM w04_official_private.unchanged_fixture)=7
+     AND (SELECT last_value=1 AND NOT is_called FROM v4_ops_private.audit_id_seq)"""
+    run(input_sql()+review);req(run(empty)=="t","activation: root/proof/3 managed role paths/audit sequence exact transaction rollback")
+    for c,e,err in [(dict(claims,aal="aal1"),evidence,"W04_ACTIVATION_NATIVE"),(dict(claims,sub="33333333-3333-4333-8333-333333333333"),evidence,"W04_ACTIVATION_NATIVE"),(dict(claims,amr=[]),evidence,"W04_ACTIVATION_NATIVE"),(claims,dict(evidence,expires_at=now-1),"W04_ACTIVATION_PROOF")]:
+        run(input_sql(c,e)+review,False,expected_error=err);assert run(empty)=="t"
+    req(True,"activation: wrong target/AAL1/stale native MFA/expired proof reject without any delta")
+    run(prefix+"GRANT EXECUTE ON FUNCTION w04_official_private.authorize() TO anon;")
+    run(input_sql()+review,False,expected_error="W04_ACTIVATION_ACL")
+    run(prefix+"REVOKE EXECUTE ON FUNCTION w04_official_private.authorize() FROM anon;")
+    req(run(empty)=="t","activation: unexpected ACL HOLD without any delta")
+    run(input_sql()+review.replace("END $activate$;","RAISE EXCEPTION 'FIXTURE_LATE_FAILURE'; END $activate$;"),False,expected_error="FIXTURE_LATE_FAILURE")
+    req(run(empty)=="t","activation: late failure rolls back root, proof, roles, membership edges, audit row and identity sequence")
+    # Only this synthetic loopback fixture may emulate commit; review artifact
+    # remains ROLLBACK and its hard target guard remains in place.
+    run(input_sql()+review.replace("ROLLBACK;","COMMIT;"))
+    req(run("""BEGIN READ ONLY; SELECT (SELECT count(*) FROM v4_ops_private.root_config WHERE activated)=1
+     AND (SELECT count(*) FROM v4_ops_private.members WHERE active AND is_root)=1
+     AND NOT EXISTS(SELECT 1 FROM v4_ops_private.wallet_proofs)
+     AND (SELECT count(*) FROM v4_ops_private.audit WHERE action='w04_root_activated')=1
+     AND (SELECT count(*) FROM pg_roles WHERE rolname LIKE 'w04_official_%_backend' AND NOT rolcanlogin AND NOT rolinherit)=3
+     AND (SELECT last_value=2 AND NOT is_called FROM v4_ops_private.audit_id_seq);""")=="t","activation: synthetic commit + separate read-only exact delta, no persistent proof or LOGIN")
+    run(input_sql()+review,False,expected_error="W04_ACTIVATION_ALREADY_INITIALIZED")
+    req(True,"activation: one-time review refuses repeat initialization")
+    # Verify session_user and actual SET LOCAL ROLE paths under synthetic
+    # LOGIN changes only in an uncommitted isolated txn; no passwords/TLS here.
+    for k,fns in pairs.items():
+        b="w04_official_"+k+"_backend";caller="w04_official_"+k+"_caller"
+        selected="authorize()" if k=="draft" else ("proof_scope('fixture')" if k=="proof" else "read_review_status('fixture')")
+        q=f"BEGIN;ALTER ROLE {b} LOGIN;SELECT set_config('request.jwt.claims',$fixture$"+json.dumps(claims)+f"$fixture$,true);SET SESSION AUTHORIZATION {b};SET LOCAL ROLE {caller};SELECT session_user='{b}' AND current_user='{caller}' AND w04_official_private.{selected};"
+        assert run(q)=="t"
+        cross="review" if k!="review" else "draft"
+        run(f"BEGIN;SET SESSION AUTHORIZATION {b};SET LOCAL ROLE w04_official_{cross}_caller;",False,expected_error="permission denied to set role")
+    req(run("SELECT count(*)=3 FROM pg_roles WHERE rolname LIKE 'w04_official_%_backend' AND NOT rolcanlogin")=="t","activation: all three synthetic session_user/SET LOCAL ROLE paths pass, cross SET denied, LOGIN rolled back")
+    # Exact inverse of privileges (retain activation history, close root and
+    # keep one-time config), emulated only in disposable transaction.
+    q=prefix+"BEGIN;"+f"SELECT set_config('request.jwt.claims',$f${json.dumps(claims)}$f$,true);"
+    q+="UPDATE v4_ops_private.members SET active=false,revision=revision+1 WHERE is_root AND active;"
+    for k in pairs:
+        q+=f"ALTER ROLE w04_official_{k}_backend NOLOGIN; REVOKE w04_official_{k}_caller FROM w04_official_{k}_backend GRANTED BY {installer};"
+    q+=f"""DO $$BEGIN IF public.v4_ops_legacy_root_access(true) OR EXISTS(SELECT 1 FROM pg_auth_members m JOIN pg_roles b ON m.member=b.oid WHERE b.rolname LIKE 'w04_official_%_backend') OR (SELECT count(*) FROM v4_ops_private.audit WHERE action='w04_root_activated')<>1 THEN RAISE EXCEPTION 'FIXTURE_INVERSE_FAILED';END IF;END$$;ROLLBACK;"""
+    run(q);req(True,"activation: scoped inverse closes root/role paths and retains immutable audit")
+    raise SystemExit(0)
 run("""
 do $$begin for i in 1..3 loop
  if i=1 and not exists(select 1 from pg_roles where rolname='anon') then create role anon;
