@@ -26,7 +26,7 @@
 | W01 | [统一开发基线与旧分支整合 (#18)](https://github.com/jill0010/ton-marketplace/issues/18) | A | 进行中（候选分支已建立） | 无 |
 | W02 | [候选分支 CI、环境清单与部署基线 (#20)](https://github.com/jill0010/ton-marketplace/issues/20) | A | 等待 W01 整合方案 | W01 |
 | W03 | [统一身份、根管理员与授权员工权限 (#19)](https://github.com/jill0010/ton-marketplace/issues/19) | A | 闭合安装已验收；激活 HOLD | W01/W02 |
-| W04 | [六类官方商品统一数据、上传与挂牌 (#23)](https://github.com/jill0010/ton-marketplace/issues/23) | A | 开发中（可信商品保存、私有挂牌库存） | W01/W03 |
+| W04 | [六类官方商品统一数据、上传与挂牌 (#23)](https://github.com/jill0010/ton-marketplace/issues/23) | A | 开发中（可信确权、闭合挂牌及后台接口候选） | W01/W03 |
 | W05 | [官方收款钱包及独立售价内扣手续费 (#21)](https://github.com/jill0010/ton-marketplace/issues/21) | A | 待开发 | W03/W04 |
 | W06 | [固定 GRAM 与实时 USDT 锚定价格 (#22)](https://github.com/jill0010/ton-marketplace/issues/22) | A | 待开发 | W04/W05 |
 | W07 | [官方收款订单及实际到账核验 (#26)](https://github.com/jill0010/ton-marketplace/issues/26) | A | 待开发 | W03–W06 |
@@ -83,3 +83,4 @@ W01 先从候选起点开展三方差异及迁移审查；保留 main 独有运�
 - A：你是 TON Marketplace 角色 A。读取 feature/v4-consolidated 分支 docs/operations/DEVELOPMENT_STATUS.md 及 W01 #18 的最新 Issue 评论，按协议领取任务；先完成三方差异、冲突、迁移和版本整合方案。不得直接修改 main 或改变生产资金配置。
 - B：你是角色 B。读取相同台账及 W08 #25，先做六类官方与普通商品同详情、购买页面差异的只读审查，返回复用方案与验收清单到 Issue；未解锁前不编码、不触发真实支付。
 - C：你是角色 C。读取相同台账及 W09 #24，先做商品后台、人工订单、Premium 交付与双 Bot 的只读复用盘点，返回缺口、接口依赖与验收清单到 Issue；未解锁前不编码、不改变生产配置。
+

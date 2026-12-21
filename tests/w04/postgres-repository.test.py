@@ -248,3 +248,99 @@ req(bykey[newkeys[4]]["state"]=="held" and bykey[newkeys[0]]["version"]==4 and b
  and isinstance(bykey[newkeys[4]]["metadata"]["priceUnits"],str)
  and all(set(r)=={"assetKey","version","state","metadata"} for r in rows),"exact-key read held/missing/current version with no proof refs")
 run("set role authenticated;"+read,False)
+
+# Publication integration uses the existing disposable fixture and exact P3
+# authorization. This is synthetic legal/provider evidence, not actual assets.
+run("create table public.telegram_nft_collection_allowlist(asset_type text,network text,collection_address text,enabled boolean,verified_at timestamptz)")
+run((ops/"w04-official-product-publication.sql").read_text())
+pkeys=[key(301),key(302),key(303),"telegram:chat:-300001","telegram:chat:-300002","telegram:user:300003"]
+pkinds=["username","phone_number","gift","channel","group","bot"]
+pnames=[None,None,None,"@publication_channel","@publication_group","@publication_bot"]
+wallet="0:"+format(500,"064x")
+collections=["0:"+format(n,"064x") for n in (501,502,503)]
+def pub(items):
+    return "select w04_official_private.publish_batch("+quote(json.dumps([{"assetKey":pkeys[i],"expectedVersion":v} for i,v in items]))+"::jsonb)"
+def scope(i):return "select w04_official_private.proof_scope("+quote(pkeys[i])+")"
+proof_prefix="set role w04_official_proof_caller;"
+def observation(i):
+    return "select w04_official_private.record_ownership(jsonb_build_object('scope',w04_official_private.proof_scope("+quote(pkeys[i])+"),'source',"+quote("ton_chain_direct" if i<3 else "telegram_creator")+",'observedAt',clock_timestamp()))"
+def pc(i,media=None,v=0):
+    return {"assetKey":pkeys[i],"expectedVersion":v,"metadata":{"name":"Publication fixture","description":"Synthetic","mediaRef":media,"priceMode":"anchored_usdt","priceUnits":"12345678"}}
+def ph(items,on=True):
+    return "select w04_official_private.change_listing_hold("+quote(json.dumps([{"assetKey":pkeys[i],"expectedVersion":v} for i,v in items]))+"::jsonb,"+str(on).lower()+")"
+def catalog_count():return int(run("select count(*) from w04_official_private.official_catalog"))
+def pvc(i):return int(run("select version from w04_official_private.drafts where asset_key="+quote(pkeys[i])))
+for i,k in enumerate(pkeys):
+    col=quote(collections[i]) if i<3 else "null"
+    ident=quote(["publication_username","88812345678"][i]) if i<2 else "null"
+    if i<3:run("insert into public.telegram_nft_collection_allowlist values("+quote(pkinds[i])+",'-239',"+col+",true,clock_timestamp())")
+    run("insert into w04_official_private.approved_sale_right values("+",".join([quote(k),"gen_random_uuid()","gen_random_uuid()",quote(pkinds[i]),quote(pnames[i]) if pnames[i] else "null",quote(wallet if i<3 else "300009"),col,ident,"'owner-reviewed'","'sale-reviewed'","clock_timestamp()+interval '10 minutes'","null"])+")")
+for role in ("anon","authenticated","service_role","w04_official_draft_caller"):
+    run("set role "+role+";"+scope(0),False)
+    run("set role "+role+";"+observation(0),False)
+run(proof_prefix+pub([(0,2)]),False)
+run(proof_prefix+"select * from w04_official_private.approved_sale_right",False)
+run(prefix()+"insert into w04_official_private.approved_media values("+quote(pkeys[2])+",'media','review',clock_timestamp(),null)",False)
+run(prefix()+"select * from w04_official_private.official_catalog",False)
+req(catalog_count()==0,"private and distinct proof/administrator roles; no direct evidence or catalog writes")
+# Bot public metadata/token not treated as ownership.
+run(proof_prefix+scope(5),False,expected_error="W04_PROOF_SCOPE_HOLD")
+run(proof_prefix+observation(5),False)
+# Stale scope, mismatched source, old/future observation and disabled allowlist.
+s=json.loads(run(proof_prefix+scope(0)))
+for change in ({"ownerSubject":"0:"+format(777,"064x")},{"grantId":"00000000-0000-0000-0000-000000000001"},{"identifier":"different_name"}):
+    forged=dict(s,**change)
+    run(proof_prefix+"select w04_official_private.record_ownership(jsonb_build_object('scope',"+quote(json.dumps(forged))+"::jsonb,'source','ton_chain_direct','observedAt',clock_timestamp()))",False)
+for src,t in (("telegram_creator","clock_timestamp()"),("ton_chain_direct","clock_timestamp()-interval '3 minutes'"),("ton_chain_direct","clock_timestamp()+interval '1 minute'")):
+    run(proof_prefix+"select w04_official_private.record_ownership(jsonb_build_object('scope',w04_official_private.proof_scope("+quote(pkeys[0])+"),'source',"+quote(src)+",'observedAt',"+t+"))",False)
+run("update public.telegram_nft_collection_allowlist set enabled=false where collection_address="+quote(collections[0]))
+run(proof_prefix+scope(0),False)
+run("update public.telegram_nft_collection_allowlist set enabled=true where collection_address="+quote(collections[0]))
+req(run("select count(*) from w04_official_private.ownership_observation where observed_at is not null")=="0","Bot, wrong scope/source/time and unapproved collection fail closed")
+for i in range(5):req(run(proof_prefix+observation(i))=="t","trusted proof intake "+pkinds[i])
+# Provider refresh does not change stock, grant identity or draft version.
+run(prefix()+save([pc(i,"gift-review-media" if i==2 else None) for i in range(5)]))
+run(prefix()+ph([(i,1) for i in range(5)]))
+run(proof_prefix+observation(0))
+req(pvc(0)==2 and run("select inventory_state from w04_official_private.evidence where asset_key="+quote(pkeys[0]))=="reserved","proof refresh preserves reserved inventory and CAS")
+run(prefix()+pub([(0,2),(2,2)]),False)
+req(catalog_count()==0 and pvc(0)==2,"missing gift media approval rolls back entire publication batch")
+run("insert into w04_official_private.approved_media values("+quote(pkeys[2])+",'gift-review-media','approved-media',clock_timestamp()+interval '10 minutes',null)")
+run(prefix()+pub([(0,2),(1,1)]),False)
+req(catalog_count()==0 and pvc(0)==2,"stale second publication CAS rolls back first")
+run("update public.telegram_nft_collection_allowlist set enabled=false where collection_address="+quote(collections[1]))
+run(prefix()+pub([(0,2),(1,2)]),False)
+req(catalog_count()==0,"collection revocation after observation blocks publication")
+run("update public.telegram_nft_collection_allowlist set enabled=true where collection_address="+quote(collections[1]))
+run(prefix(aal="aal1")+pub([(0,2)]),False)
+rows=json.loads(run(prefix()+pub([(i,2) for i in range(5)])))
+req(catalog_count()==5 and len({r["productId"] for r in rows})==5 and all(r["state"]=="listed" and r["version"]==3 for r in rows),"all five currently verifiable categories published atomically in closed catalog")
+run(prefix()+pub([(0,2)]),False)
+run(prefix()+ph([(0,3)],False),False,expected_error="W04_PUBLISHED_HOLD_LOCKED")
+run(prefix()+save([pc(0,v=3)]),False)
+run("set role authenticated;insert into public.products values(801,"+quote(pkeys[0][8:])+",'listed','username')",False)
+req(catalog_count()==5 and pvc(0)==3 and run("select count(*) from public.products where id=801")=="0","published stock cannot be cancelled, edited, duplicated or taken by seller")
+readpub="select w04_official_private.read_publication_batch(array["+quote(pkeys[0])+","+quote(pkeys[2])+","+quote(pkeys[5])+"]::text[])"
+rows=json.loads(run(prefix()+readpub))
+req(all(r["state"]=="missing" or (r["product"]["checkoutEnabled"] is False and r["product"]["currency"]=="GRAM" and r["product"]["priceUnits"]=="12345678") for r in rows)
+ and all(set(r)=={"assetKey","version","productId","state","product"} for r in rows)
+ and not any("ownerSubject" in str(r) or "grantId" in str(r) for r in rows),"closed sanitized read with checkout disabled and exact anchor")
+readstate="select w04_official_private.read_commercial_batch(array["+quote(pkeys[0])+"]::text[])"
+req(json.loads(run(prefix()+readstate))[0]["state"]=="listed","admin draft read distinguishes publication from hold")
+run("update w04_official_private.approved_sale_right set revoked_at=clock_timestamp() where asset_key="+quote(pkeys[0]))
+run(proof_prefix+observation(0),False)
+run("update w04_official_private.approved_media set revoked_at=clock_timestamp() where asset_key="+quote(pkeys[2]))
+rows=json.loads(run(prefix()+readpub))
+req([r["state"] for r in rows].count("unavailable")==2 and catalog_count()==5 and run("select snapshot->>'paid' from public.paid_order")=="true","revocation suppresses availability without freeing custody or mutating paid orders")
+
+# Opening a newer attempt immediately blocks old proof; failure or a late
+# result from the older attempt cannot resurrect availability.
+old=json.loads(run(proof_prefix+scope(1)))
+new=json.loads(run(proof_prefix+scope(1)))
+def finish(s):
+    return "select w04_official_private.record_ownership(jsonb_build_object('scope',"+quote(json.dumps(s))+"::jsonb,'source','ton_chain_direct','observedAt',clock_timestamp()))"
+run(proof_prefix+finish(old),False,expected_error="W04_PROOF_STALE")
+req(run("select w04_official_private.publication_ready("+quote(pkeys[1])+")")=="f","unfinished/failed fresh proof and superseded attempt fail closed")
+run(proof_prefix+finish(new))
+run(proof_prefix+finish(new),False,expected_error="W04_PROOF_STALE")
+req(run("select w04_official_private.publication_ready("+quote(pkeys[1])+")")=="t","latest proof attempt once only; exact refresh preserves listed version")

@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createOfficialProductHandler} from "../../supabase/functions/_shared/w04-official-product-handler.mjs";
+import {createOfficialProductHandler,createOfficialProductAdminHandler} from "../../supabase/functions/_shared/w04-official-product-handler.mjs";
 const key="ton:nft:0:"+"a".repeat(64),other="telegram:chat:-123456";
 const actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-222222222222";
 const meta={name:"Synthetic official",description:"text only",mediaRef:null,price:{mode:"fixed_gram",amount:"1.000000001"}};
 const saveItem=(assetKey=key,expectedVersion=0,metadata=meta)=>({assetKey,expectedVersion,metadata});
 const req=(body,method="POST",token="synthetic")=>new Request("https://fixture.invalid",{method,headers:{"content-type":"application/json",authorization:"Bearer "+token},body:method==="POST"?JSON.stringify(body):undefined});
-function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT"}={}){
+function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT",admin=false}={}){
   const calls=[],release=[];
   const auth={getUser:async t=>{assert.equal(t,"synthetic");return {data:{user:{id:actor,is_anonymous:false}}};},getClaims:async()=>({data:{claims:{sub:actor,session_id:sid,role:"authenticated",aal:"aal2",is_anonymous:false,exp:Math.floor(Date.now()/1000)+600,...claims}}})};
   const db={async query(sql,params=[]){
@@ -14,6 +14,11 @@ function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT"}
     if(sql.includes("FROM pg_catalog.pg_roles"))return {rows:[{value:principal}]};
     if(sql.includes(".authorize()"))return {rows:[{value:!deny}]};
     if(sql.includes(".read_commercial_batch"))return {rows:[{value:ack??params[0].map(assetKey=>({assetKey,version:2,state:"held",metadata:{name:"synthetic",description:"",mediaRef:null,priceMode:"anchored_usdt",priceUnits:"1234",draftVersion:2}}))}]};
+    if(sql.includes(".publish_batch")){
+      if(error)throw error;
+      return {rows:[{value:ack??JSON.parse(params[0]).map(x=>({assetKey:x.assetKey,version:x.expectedVersion+1,state:"listed",productId:sid}))}]};
+    }
+    if(sql.includes(".read_publication_batch"))return {rows:[{value:ack??params[0].map(assetKey=>({assetKey,version:3,state:"listed",productId:sid,product:{id:sid,type:"gift",name:"synthetic",description:"",mediaRef:"approved",priceMode:"anchored_usdt",priceUnits:"1234",currency:"GRAM",deliveryMode:"manual",checkoutEnabled:false}}))}]};
     if(sql.includes(".save_commercial_batch")||sql.includes(".change_listing_hold")){
       if(error)throw error;
       const state=sql.includes(".save_commercial_batch")||params[1]===false?"draft":"held";
@@ -22,7 +27,7 @@ function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT"}
     if(sql==="COMMIT")return {command:commit};
     return {rows:[]};
   },release(discard){release.push(discard);}};
-  return {run:createOfficialProductHandler({pool:{connect:async()=>db},auth}),calls,release};
+  return {run:(admin?createOfficialProductAdminHandler:createOfficialProductHandler)({pool:{connect:async()=>db},auth,allowedOrigins:["https://admin.fixture.invalid"]}),calls,release};
 }
 test("trusted HTTP single/batch save exact decimal strings and one transaction",async()=>{
   const f=fixture(), usdt={...meta,price:{mode:"anchored_usdt",amount:"12.345678"},mediaRef:"fixture-media"};
@@ -89,4 +94,29 @@ test("trusted exact-key read reconciles held version without proof disclosures",
   assert.ok(!JSON.stringify(body).includes("verificationRef"));assert.equal(f.calls.at(-1)[0],"COMMIT");
   const bad=fixture({ack:[{assetKey:key,state:"held",version:2,metadata:null,actor:sid}]});
   assert.equal((await bad.run(req({action:"read_drafts",items:[{assetKey:key}]}))).status,503);assert.equal(bad.calls.at(-1)[0],"ROLLBACK");
+});
+
+test("official publication exact CAS and sanitized projection; no payment switch",async()=>{
+  const f=fixture();
+  const r=await f.run(req({action:"publish_listing",items:[{assetKey:key,expectedVersion:2}]}));
+  assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,items:[{assetKey:key,version:3,state:"listed",productId:sid}]});
+  assert.equal(f.calls.at(-1)[0],"COMMIT");
+  const read=await f.run(req({action:"read_listings",items:[{assetKey:key}]}));
+  assert.equal(read.status,200);assert.equal((await read.json()).items[0].product.checkoutEnabled,false);
+  for(const item of [{assetKey:key,expectedVersion:2,grantId:sid},{assetKey:key,expectedVersion:2,checkoutEnabled:true}]){
+    assert.equal((await f.run(req({action:"publish_listing",items:[item]}))).status,400);
+  }
+});
+test("malformed publication ACK fails closed before COMMIT",async()=>{
+  const f=fixture({ack:[{assetKey:key,version:3,state:"listed",productId:sid,ownerSubject:"private"}]});
+  assert.equal((await f.run(req({action:"publish_listing",items:[{assetKey:key,expectedVersion:2}]}))).status,503);
+  assert.equal(f.calls.at(-1)[0],"ROLLBACK");
+});
+test("management backend envelope and origin gate preserve server authorization",async()=>{
+  const f=fixture({admin:true});
+  const request=origin=>new Request("https://fixture.invalid",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer synthetic",origin},body:JSON.stringify({action:"publish_listing",items:[{assetKey:key,expectedVersion:2}]})});
+  assert.equal((await f.run(request("https://bad.fixture.invalid"))).status,403);assert.equal(f.calls.length,0);
+  const r=await f.run(request("https://admin.fixture.invalid"));
+  assert.equal(r.headers.get("access-control-allow-origin"),"https://admin.fixture.invalid");assert.equal((await r.json()).success,true);
+  const denied=fixture({admin:true,deny:true});assert.equal((await denied.run(request("https://admin.fixture.invalid"))).status,403);
 });

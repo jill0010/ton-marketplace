@@ -1,0 +1,109 @@
+// Server-only, dormant verifier; the scope comes from the separate approved
+// sale-right record, never from the administrator's HTTP request. No fallback
+// to public metadata, cached NFT lookups, Bot Token or wallet address alone.
+import {telemintItemIndex} from "./admin-live-collectible.ts";
+import {telegramRead,observeChannel,safeTelegramId} from "../v4-telegram-login/offchain-channel.ts";
+const raw=/^0:[0-9a-f]{64}$/;
+const fail=()=>{throw new Error("W04_OWNERSHIP_HOLD");};
+const key=/^(ton:nft:0:[0-9a-f]{64}|telegram:(chat:-|user:)[1-9][0-9]{0,18})$/;
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function number(entry) {
+  if(!Array.isArray(entry)||entry.length!==2||entry[0]!=="num"||typeof entry[1]!=="string"||
+     !/^(?:-?[0-9]+|-?0x[0-9a-f]+)$/i.test(entry[1])||entry[1].length>80)fail();
+  return entry[1].startsWith("-0x")?-BigInt(entry[1].slice(1)):BigInt(entry[1]);
+}
+function address(entry,decodeAddress) {
+  if(!Array.isArray(entry)||entry.length!==2||!["cell","slice"].includes(entry[0]))fail();
+  const boc=typeof entry[1]==="string"?entry[1]:entry[1]?.bytes;
+  if(typeof boc!=="string"||boc.length>2048||!boc.length)fail();
+  const value=decodeAddress(boc);
+  if(typeof value!=="string"||!raw.test(value)||/^0:0{64}$/.test(value))fail();
+  return value;
+}
+export function createOfficialOwnershipReader({decodeAddress,tonApiKey="",observerBotToken,observerBotId,fetcher=fetch}) {
+  const get=async (asset,method,stack)=>{
+    const response=await fetcher("https://toncenter.com/api/v2/runGetMethod",{
+      method:"POST",redirect:"error",signal:AbortSignal.timeout(4000),
+      headers:{"content-type":"application/json",...(tonApiKey?{"X-API-Key":tonApiKey}:{})},
+      body:JSON.stringify({address:asset,method,stack}),
+    });
+    if(!response.ok)fail();
+    const data=await response.json();
+    if(data?.ok!==true||data.result?.exit_code!==0||!Array.isArray(data.result.stack))fail();
+    return data.result.stack;
+  };
+  return async scope=>{
+    try {
+      if(!scope||typeof scope.assetKey!=="string"||!key.test(scope.assetKey)||!uuid.test(scope.grantId)||!uuid.test(scope.verificationId)||!uuid.test(scope.attemptId))fail();
+      const observedAt=new Date().toISOString();
+      if(["username","phone_number","gift"].includes(scope.kind)){
+        const item=scope.assetKey.slice(8),collection=scope.collectionAddress,owner=scope.ownerSubject;
+        if(!raw.test(item)||!raw.test(collection)||!raw.test(owner)||scope.publicHandle!==null||typeof decodeAddress!=="function")fail();
+        const readItem=async ()=>{
+          const data=await get(item,"get_nft_data",[]);
+          if(data.length!==5||number(data[0])!==-1n||address(data[2],decodeAddress)!==collection||address(data[3],decodeAddress)!==owner)fail();
+          const i=number(data[1]);if(i<0n||i>=2n**256n)fail();return i.toString();
+        };
+        const index=await readItem();
+        if(scope.kind!=="gift"){
+          if(typeof scope.identifier!=="string"||!(scope.kind==="username"?/^[a-z][a-z0-9_]{3,31}$/:/^888[0-9]{8}$/).test(scope.identifier)||
+             await telemintItemIndex(scope.identifier)!==index)fail();
+        }else if(scope.identifier!==null)fail();
+        const cb=await get(collection,"get_nft_address_by_index",[["num",index]]);
+        if(cb.length!==1||address(cb[0],decodeAddress)!==item||await readItem()!==index)fail();
+        return {scope,source:"ton_chain_direct",observedAt};
+      }
+      if(!["channel","group"].includes(scope.kind)||scope.collectionAddress!==null||scope.identifier!==null||
+         !/^@[a-z][a-z0-9_]{3,31}$/.test(scope.publicHandle)||!scope.assetKey.startsWith("telegram:chat:-")||
+         typeof observerBotToken!=="string"||!/^\d+:[A-Za-z0-9_-]+$/.test(observerBotToken))fail();
+      const botId=safeTelegramId(observerBotId),owner=safeTelegramId(scope.ownerSubject),chat=safeTelegramId(scope.assetKey.slice(14));
+      if(!botId||botId<=0||!owner||owner<=0||!chat||chat>=0||owner===botId)fail();
+      const bot=await telegramRead(observerBotToken,"getMe",{},fetcher);
+      if(bot?.is_bot!==true||safeTelegramId(bot.id)!==botId)fail();
+      const read=(method,body)=>telegramRead(observerBotToken,method,body,fetcher);
+      if(await observeChannel(chat,scope.publicHandle.slice(1),owner,botId,read,scope.kind==="channel"?"channel":"supergroup")!=="verified")fail();
+      return {scope,source:"telegram_creator",observedAt};
+    }catch{fail();}
+  };
+}
+// The verifier login is separate from the admin draft login and has only two
+// private function grants. No user-set JWT, no service_role or root DB login.
+export function createOfficialProofRepository({pool}) {
+  async function call(sql,params) {
+    const db=await pool.connect();let begun=false,committing=false,discard=false;
+    try {
+      await db.query("BEGIN ISOLATION LEVEL READ COMMITTED");begun=true;
+      const p=await db.query(`SELECT session_user='w04_official_proof_backend'
+        AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication OR rolinherit)
+        AND pg_catalog.pg_has_role(session_user,'w04_official_proof_caller','MEMBER')
+        AND NOT pg_catalog.pg_has_role(session_user,'w04_official_draft_caller','MEMBER') AS value
+        FROM pg_catalog.pg_roles WHERE rolname=session_user`);
+      if(p.rows?.length!==1||p.rows[0].value!==true)fail();
+      await db.query("SET LOCAL statement_timeout = '10s'");
+      await db.query("SET LOCAL lock_timeout = '3s'");
+      await db.query("SET LOCAL idle_in_transaction_session_timeout = '10s'");
+      await db.query("SET LOCAL ROLE w04_official_proof_caller");
+      const r=await db.query(sql,params);
+      if(r.rows?.length!==1)fail();
+      committing=true;
+      if((await db.query("COMMIT")).command!=="COMMIT")fail();
+      return r.rows[0].value;
+    } catch {
+      if(committing||!begun)discard=true;
+      else try{await db.query("ROLLBACK");}catch{discard=true;}
+      fail();
+    } finally{db.release(discard);}
+  }
+  return Object.freeze({
+    scope:assetKey=>call("SELECT w04_official_private.proof_scope($1::text) AS value",[assetKey]),
+    record:observation=>call("SELECT w04_official_private.record_ownership($1::jsonb) AS value",[JSON.stringify(observation)]),
+  });
+}
+export async function refreshOfficialOwnership(assetKey,{repository,observe}){
+  if(typeof assetKey!=="string"||!key.test(assetKey))fail();
+  const scope=await repository.scope(assetKey);
+  if(scope?.assetKey!==assetKey)fail();
+  const verified=await observe(scope);
+  if(verified?.scope!==scope||await repository.record(verified)!==true)fail();
+  return {assetKey,verified:true}; // never expose provider/owner/review data
+}
