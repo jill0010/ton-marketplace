@@ -1,5 +1,25 @@
 # W04 — 最小闭合安装准备与五类真实上传验收（仅离线）
 
+## 2026-12-22 W04-Bound-Proof / Listing Lifecycle（独立离线候选；尚未合并、非执行许可）
+
+[#23 领取](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7920733007)。#88 exact HEAD `55606e55c8f831f2d6ef5505596dbbcc8a54e4f4` 经 owner 批准与 [PR CI 50851108691](https://github.com/jill0010/ton-marketplace/actions/runs/50851108691) 19/19 后合并至 `b9bda629443051bea73ebd549c9bd1c0639acbf9`，[push CI 50852705319](https://github.com/jill0010/ton-marketplace/actions/runs/50852705319) 19/19；main `3bfa64f5dd8f4ffce400fe6188e905b19e67fee5` 不变。上一轮独立 Cloudflare Pages Direct Upload 项目 `w04-staging-proof-capture` 已经初始化（Free、US$0，无 Git/custom domain/绑定/部署；不需要占位上传），供应商分配精确 origin `https://w04-staging-proof-capture.pages.dev`；尚非可访问证明页。原商城自动 Git preview 不是本证明页，也不是生产发布；不改原商城配置。实时后续以 Issue 为准。
+
+### A — 精确 origin 隔离构建及签名执行器准备
+
+- 只复用已锁 SDK、原 build / capture contract / 私有 native Auth 和 TON Proof verifier，唯一 injected bridge `tonkeeper`。当前 unsigned HOLD 许可的目标摘要来自原私有绑定；真实专用 Ed25519 签发公钥尚待确认，不能拿旧消费许可证、任意公钥或普通钱包 key 代替。**隔离构建仅用未导出、未签名的合成临时 key 的公钥；不是 release 制品、不得部署。** 本机清单 7 文件 172944 bytes SHA256 `ea0a087e042f2053034f3a9414e8112106a3b8a9d6d1e0d6e73434cfe0dd8cc8`（仅 fixture manifest，不是签发材料/上传包 hash）；白名单、精确 manifest origin/icon、no-store、CSP self、no-frame、无 map/秘密文件检查 PASS；真实配置/公钥和最终制品 hash 均 HOLD。私有原始配置、制品、nonce、私钥、Auth token 不入仓库。
+- `scripts/w04-activation/capture-intent.mjs` 只实现**审查**边界：合成签名 envelope 的固定域/target/候选/源清单/制品/前像/审查摘要、permit/actor/session/wallet/窗口绑定；30 分钟最大、单个挑战 300 秒最大；导出精确八字段 preimage，校验同固定 Ed25519 公钥的 detached signature，拒绝漂移、过期、错误签名。此 review-only envelope **不是实际许可、不要求 owner 多签一种许可**；未来集成原 owner-local issuer/permit guard，不再造第二信任根。无真实签发、登录、数据库连接、交易、部署、自动重试。原实际执行 wrapper（正式许可签名、单次持久 lease、实际当前 preimage/managed event、参数化事务和独立后验）未闭合，仍 HOLD；这不是可运行实际激活器。
+- 限域测试：`node --test tests/w04/capture-intent-review.test.mjs tests/w04/official-listing-lifecycle.test.mjs` 10/10 PASS（3+7），复用验签源生成后 `node scripts/prepare-w04-closed-install.mjs --activation-proof-module > scripts/w04-activation/proof.generated.ts && node --test scripts/w04-activation/capture-intent-evidence.test.mjs` 2/2 PASS；实际依赖锁定，合成 V4R2 TON 签名 + 模拟 native AAL2/TOTP → 原 verifier；错误 nonce/session HOLD。未重作 #87 browser 或 P3/P4、R1/R2 历史真实验收，也不代表真实 Tonkeeper/HTTPS/Auth/钱包控制通过。
+- 钱包控制证明是**当前已审根激活安全契约的必要条件**（专属非资金授权钱包 + 原生 AAL2/TOTP + 单次 nonce/target/session）；不是 TON/Supabase 所有 root 的通用硬性条件，也非 W04 业务离线开发门禁。无证明不能按现行已审契约激活；不通过伪造 proof、service-role、旧 root、设定元数据绕过。
+- 最短下一步：确认本次原机制可信公开 PEM/pin（仅公钥）、在已审精确源/锁/真实 target 下重构发布制品及落实原单次执行 wrapper，独立审查/固定最终 manifest/包 SHA；另批独立 Pages 直传并实际 HTTPS/headers/逐字节后验；另批原真实激活许可（含当前前像、备份有效、无其他写入、30 分钟窗口、实际 managed DDL 增量）；owner 在私下完成 native MFA + Tonkeeper 仅控制签名（绝不交易），核验后才允许一次 root+3 NOLOGIN SET-only 并独立后验。未签发、未消费、未启动窗口；不建立 R3。
+
+### B — 商品改价、续期、下架（独立，不等待 A）
+
+- 已读原四份已验收 W04 SQL 和现 handler。现有 `official_catalog` 按 asset PK，`protect_published_hold` 禁变更已发布 hold；现 `approve_admission` 拒已有 evidence 且 `proof_scope_for_upload` 拒已挂牌/占用资产。旧 SQL 必须保持字节一致，不能把取消、重新上传、释放库存或更新旧版本当作生命周期。当前 handler 仅上传/读取/识别/检查，无三个生命周期 endpoint。
+- 新隔离 `supabase/functions/_shared/w04-official-listing-lifecycle.mjs` 提供纯命令规划和未接线的原子事务 port；严格 action、asset/version、价格十进制（nano GRAM / micro USDT、无 float），根授权前后门禁、排序锁契约、批次 CAS ACK、失败闭合/无自动重试。稳定 productId / assetKey 和原版本、到账/付款快照、reservation；五类，不增加 Bot；checkout 永远 false，不改支付币种、钱包、手续费、汇率或资金。
+- **待 owner 确认的保守离线设计**：改价须有效原授权/确权、追加版本；续期不是根手工延长销售权，需全新独立 reviewer grant + 最新 observer proof 且有效期实际延续，保留原 grant 与原历史记录，不自设固定天数，读取可用性仍受 proof freshness 与销售权期限共同约束；明确撤销、售出、blocked 或已手工下架不由 renew 恢复。下架可在过期/撤销时关闭挂牌，保留占用、版本和已付款交付快照，不自动回流普通卖家，重新挂牌另审。以上是保守候选而非已确认的新增经营规则，不提供实际公开购买功能。
+- 7/7 新测试 PASS（包括原始版本不变、十进制、错误身份/授权/证明/库存/版本、过期/撤销、原子模拟 rollback 和 ACK）。**未实现真正 Postgres 迁移/锁/ACL/HTTP 路由/UI/线上行为**：后续另建最小前向 append-only revision 与 reviewer/observer 续期授权历史、不可变订单引用、现有占用 fence、本机 disposable 事务测试；锁定 native root/actor/session + 库存/所有权/销售权 revocation 与旧新版本，精确 CAS、统一读取有效状态，交易/付款快照保护保持关闭。实际 DB/部署/商品发布及资金均另批。#24 角色 C 仅协调 API 候选，不把尚未存在的 endpoint 接入 UI。
+- 只提交本次代码/测试与永久台账，原四 SQL、CI、锁文件、main、生产资金、P3/P4/R1/R2 不改。合并前新的精确 PR HEAD/19 项 CI/无冲突/审查与 owner 精确审批；CI 和实际状态独立读回，不自审代替独立审核。
+
 ## 2026-12-22 W04-Proof-Capture-Hosting-Plan（拟定，未创建或部署）
 
 [实时 #23 领取与方案](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7919694941)。
