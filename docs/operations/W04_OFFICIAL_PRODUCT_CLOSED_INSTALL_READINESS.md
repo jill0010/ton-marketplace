@@ -1,5 +1,54 @@
 # W04 — 最小闭合安装准备与五类真实上传验收（仅离线）
 
+## 0. 最新断点：W04-Minimal-Dependency-Closure（2026-12-21）
+
+[#83](https://github.com/jill0010/ton-marketplace/pull/83) 已合并至候选 `5a843c79716b1ac9b236c93ed2a94f95b95f00b8`；[候选 CI 50802899207](https://github.com/jill0010/ton-marketplace/actions/runs/50802899207) attempt 1 19/19。所有者批准本轮仅补齐四个依赖表的隔离闭合安装候选和最小差量恢复**方案**，不执行实际安装、不接受新恢复基准、不重做 P3/P4，不改历史迁移账本或 main。下面第 1–4 节保留 #83 的原方案/当时证据，当前依赖闭合以本节为准。
+
+### 0.1 复用实际只读目标差异（不是本轮重新查询）
+
+[#23 前次只读证据](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7912573786)：PG17；目标及安装者与 P4 匹配，安装者非超级用户，具 CREATEROLE、BYPASSRLS 与数据库 CREATE；未发现额外角色路径或全局默认 ACL；六事件触发器定义与既验 P4 一致，原三个 P3/native 依赖 PASS。既有 `public.products` 的三个必要列、完整读可见性、触发器安装及锁权限满足原检查。W04 schema、角色与 guard 尚未安装；其余四表不存在。该结果不证明未来事务内实际事件触发器副作用，原私有 namespace 是否存在也尚未知；不擅自写入试验。本轮无新目标连接。
+
+### 0.2 最小候选与关闭边界
+
+原四 W04 业务 SQL 及默认 #83 review 字节完全不变。新增生成器的**显式**依赖闭合模式，仍然只读本地固定源码并输出始终 ROLLBACK 的一个审查事务：
+
+```sh
+node scripts/prepare-w04-closed-install.mjs --with-closed-dependencies > W04_dependency_closed.review.sql
+sha256sum W04_dependency_closed.review.sql
+```
+
+依赖闭合 review SHA-256：`b248db976e03956f20a84e5bc136cef2190305b9f0cadd7a7dba08c35115f29c`。默认旧 review hash 仍为 `f2597601a1955e9192773935afdb0614cab5f1899b16af757f4be2e81939909e`。不是实际安装包/许可证，不得手改 ROLLBACK。
+
+| 必要依赖（四张且仅四张） | 复用固定源结构 |
+|---|---|
+| `public.telegram_nft_collection_allowlist` | 原 20261102084524 迁移的表、列、检查、索引与 RLS 片段；不执行迁移、不改账本、不导入 collection seed |
+| `public.v4_offchain_channels` | 原 offchain-channels 表/索引/RLS，native-import 的 chat_type 与原 group-draft-only 限制、purchase-intents 的 purchase_epoch、admin-upload-unified 的 ownership_confirmed |
+| `v4_channel_admin_private.asset_intake` | 原 admin-upload 私有 intake 表/约束/索引/RLS 结构 |
+| `v4_channel_admin_private.asset_manual_publication` | 原 admin-upload-manual 表/外键/索引/RLS 结构 |
+
+生成器固定七个原文件 SHA-256 与行范围，提取结构片段，不运行原文件、不引入原旧 RPC/GRANT/业务触发器/seed/交易入口。保留原更严格的群组 draft-only 约束，不执行旧 group-trade 放开动作；它是旧兼容表约束，不是官方商品上传增加草稿步骤。W04 私有正式挂牌不走该旧群组状态机。旧商家及已付款快照保持原样，旧入口如未来确须启用须另评审。空 allowlist 拒绝 NFT 销售授权，真实用户名、号码、礼物 collection 的可信准入另行批准（不从历史 seed 自动放行）。Bot 仍 HOLD。
+
+前置：PG17、固定 search_path、installer 必要 CREATE/USAGE/P3/native/products 依赖，四表必须全部 absent，部分存在拒绝覆盖。原私有 namespace 若 absent 才建 owner-only；若存在，仅复用 installer-owned 且无 delegated CREATE 的 namespace，不修改其 ACL、历史对象/行；未来单次许可证须根据实际目录固定这一分支及 metadata 增量，不能把可选分支直接当最终执行许可。新表撤销 PUBLIC、anon、authenticated、service_role；任何剩余非 owner 表/列 ACL、额外 policy/trigger/inheritance、异常结构或非空均 HOLD。
+
+精确后验：四新表（38 列、9 索引含 PK）、RLS 已启用且无政策、owner-only 表/列 ACL，三个来自原 W04 guard 的新表触发器；保留原 W04 的 postcheck。PG17 独立源派生目录形状 hash `fafe5507ef2f7a32bed35d60867663f50efcdefb4365d2a4f6c8c266042959fa`，不是实际 Staging 指纹。合计 13 新表、26 索引、5 固定 guard（其中 1 在既有 products）、12 空表、仅原 2 个 epoch 初始 marker；3 caller NOLOGIN、28 W04 函数和原白名单不增加，既有 P3/P4、products/账本等保持。真实目标精确增量须与前置保护目录比对，包括 namespace ACL、全部未批准事件触发器引起的增量。检查失败在 COMMIT 前完整回滚。
+
+### 0.3 仅新增必要的离线验证
+
+复用既有 PG17.12 disposable loopback 环境与 `tests/w04/postgres-repository.test.py`；合成非超级安装者 NOINHERIT、CREATEROLE、BYPASSRLS，并模拟 managed public 默认 DML ACL。`python tests/w04/postgres-repository.test.py --dependency-closure-review` **9/9 PASS**：整笔回滚与旧商品/付单保护；已有部分依赖 HOLD；末段意外 ACL、额外列分别回滚；已存在 namespace ACL/无关行保留、delegated CREATE HOLD；仅本地 fixture 模拟提交与独立只读后验；六客户端/caller 对四表拒绝直接读、空 allowlist 拒绝 NFT 准入；重装拒绝。Node syntax、Python compile、原 review hash 校验 PASS。默认 CI 现有入口增加前六组并继续原 74 组；不另立工具、不在本轮重复本地 74 组或历史 P3/P4。合成角色并不等于真实托管事件触发器安装通过。精确 PR HEAD、19 强制 CI、审查及合并批准以 #23/PR 最新记录为准。
+
+### 0.4 最小差量恢复方案（尚未执行、尚未接受）
+
+所有者确认原 R1/R2 加密备份及独立口令可用，P4 验收后无其他主动变更；原恢复有效期已届满（2026-12-21 20:30 UTC+8），且**没有覆盖 P3/P4 之后的现成已验收恢复材料**。实际安装仍 HOLD，不重新建立完整 R3，不直接在云端恢复 R2。
+
+1. 先复用所有者已有私有 R2 archive、R1/R2 已验收证据、身份追加/P3/P4 的精确绑定源、manifest、回执，明确最小后 R2 增量（旧签发许可证均不重用）。仅补不能由既有材料重建的部分：专属已追加但未激活的普通身份及必要 auth 关联数据（仅限该主体，由可信本地工具私下绑定，不新建/登录/导出 token）；P3 12 固定 target-bound 函数、P4 闭合的 2 角色/2 schema/6 受限函数/3 索引/32 RLS/109 列授权等精确已验收增量优先用原私有源重放；保护现有 products 涉及的结构与约束、既有私有 namespace metadata/ACL（如存在）。保证身份/权限/业务/历史账本符合已验收边界，不从现有 R2 随意替换真实环境。
+2. **待独立授权**后，才可使用原本机只读捕获、加密与隔离恢复能力，取得上述必要而缺失的差量；不重新捕获全量。仍使用已有私有口令/本地加密保存；不得向 GitHub/聊天发送 UID、备份、密钥、原始 auth 数据或日志。当前目标仅核对差量/保护对象、关联关系及已有许可范围内的必要数据一致性；已批准的两组 Auth updated_at 单调漂移规则仍严格限于 #71 原边界；未知差异、不能精确证明恢复范围、无法安全取得必须数据，一律 HOLD，报告最小缺失项，不扩范围或反复捕获。
+3. 在本机一次性隔离离线重放：对已验收 R2 恢复副本，按已经固定的增量清单重放及验证必要身份和权限关联、P3/P4 精确对象/所有权/ACL、受影响旧对象及账本一致性。仅证明此次 W04 安装所需恢复范围，不重新验收 86/86、42/42 或 P3/P4 全量。只上传脱敏最小回执。无云端恢复、无新完整 R3；如不能安全取得或复现必要增量，现有证据不替代恢复门禁。
+4. 所有者独立接受该限域差量恢复证据、确认适用期/安静窗口，PR 与合并候选 CI 通过，才可申请具体一次 W04 闭合实际安装许可，冻结精确候选、target、namespace 分支、角色、结构/ACL 增量、保护范围、固定 SQL/hash、时限及单次尝试。前置→事务精确增量→ACK→独立新连接只读验收；禁止权限激活、公开发布、资金操作。异常/未知 ACK HOLD，无自动重新安装或 DROP。已提交而需撤回时另行批准、按依赖逆序精确 RESTRICT，且确认无业务数据/激活、保留旧 namespace 与 P3/P4/已付款快照；绝不把过期 R2 覆盖现有目标。
+
+**下一步最短路径：** 精确 PR CI 与合并批准 → 一次独立最小差量捕获/离线恢复及接受（如缺失材料先 HOLD）→ 独立 W04 实际闭合安装批准与后验 → 按第 3 节另行批准最小五类真实接入/上传权限与验收；Bot、公开交易、资金继续 HOLD。无需新审计专项、完整 R3、重装 P3/P4 或运行历史迁移。
+
+---
+
 基线：#82 已批准精确 HEAD `7685a492592b0ebcab0730f12c3dc70b5d8adaad`，合并读回 `c543e4bb6b10c91e1a94bedfc2aad0460b00ac3b`。PR [50798079289](https://github.com/jill0010/ton-marketplace/actions/runs/50798079289) 19/19；[候选 50799632044](https://github.com/jill0010/ton-marketplace/actions/runs/50799632044) attempt 1 17/19（既有 browser Auth SDK logout-race 中意外 controller refresh，及汇总失败），所有者仅批准失败项重跑一次，attempt 2 19/19，许可已消费。保留失败证据、不减门禁、不反复重跑；偶发竞态风险仍记在 #23。P3/P4 [#19](https://github.com/jill0010/ton-marketplace/issues/19) 既有闭合安装证据复用，不重安装/验收或改历史账本。W04 实际安装、身份/权限激活、真实上传、资金均 HOLD。
 
 ## 1. 可复现最小审查包
