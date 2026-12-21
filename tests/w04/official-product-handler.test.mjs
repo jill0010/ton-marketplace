@@ -6,7 +6,7 @@ const actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-
 const meta={description:"text only",price:{mode:"fixed_gram",amount:"1.000000001"}};
 const uploadItem=(assetKey=key,metadata=meta,kind=assetKey===key?"username":"channel")=>({assetKey,kind,metadata});
 const req=(body,method="POST",token="synthetic")=>new Request("https://fixture.invalid",{method,headers:{"content-type":"application/json",authorization:"Bearer "+token},body:method==="POST"?JSON.stringify(body):undefined});
-function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT",admin=false}={}){
+function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT",admin=false,prepareUpload,missing=false}={}){
   const calls=[],release=[];
   const auth={getUser:async t=>{assert.equal(t,"synthetic");return {data:{user:{id:actor,is_anonymous:false}}};},getClaims:async()=>({data:{claims:{sub:actor,session_id:sid,role:"authenticated",aal:"aal2",is_anonymous:false,exp:Math.floor(Date.now()/1000)+600,...claims}}})};
   const db={async query(sql,params=[]){
@@ -17,11 +17,12 @@ function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT",
       if(error)throw error;
       return {rows:[{value:ack??JSON.parse(params[0]).map(x=>({assetKey:x.assetKey,version:3,state:"listed",productId:sid}))}]};
     }
+    if(sql.includes(".read_publication_batch")&&missing)return {rows:[{value:params[0].map(assetKey=>({assetKey,version:null,state:"missing",productId:null,product:null}))}]};
     if(sql.includes(".read_publication_batch"))return {rows:[{value:ack??params[0].map(assetKey=>({assetKey,version:3,state:"listed",productId:sid,product:{id:sid,type:"gift",name:"Plush Pepe #123",description:"",productMetadata:{telegram_url:"https://t.me/nft/plushpepe-123"},priceMode:"anchored_usdt",priceUnits:"1234",currency:"GRAM",deliveryMode:"manual",checkoutEnabled:false}}))}]};
     if(sql==="COMMIT")return {command:commit};
     return {rows:[]};
   },release(discard){release.push(discard);}};
-  return {run:(admin?createOfficialProductAdminHandler:createOfficialProductHandler)({pool:{connect:async()=>db},auth,allowedOrigins:["https://admin.fixture.invalid"]}),calls,release};
+  return {run:(admin?createOfficialProductAdminHandler:createOfficialProductHandler)({pool:{connect:async()=>db},auth,prepareUpload,allowedOrigins:["https://admin.fixture.invalid"]}),calls,release};
 }
 const upload=(items=[uploadItem()])=>req({action:"upload_products",items});
 const read=()=>req({action:"read_listings",items:[{assetKey:key}]});
@@ -87,4 +88,24 @@ test("management backend envelope and origin gate preserve server authorization"
   const r=await f.run(request("https://admin.fixture.invalid"));
   assert.equal(r.headers.get("access-control-allow-origin"),"https://admin.fixture.invalid");assert.equal((await r.json()).success,true);
   const denied=fixture({admin:true,deny:true});assert.equal((await denied.run(request("https://admin.fixture.invalid"))).status,403);
+});
+
+test("automatic proof only after root and missing listing; then exactly one business mutation",async()=>{
+  let f;const observed=[];
+  f=fixture({missing:true,prepareUpload:async keys=>{assert.equal(f.calls.at(-1)[0],"COMMIT");assert.deepEqual(f.release,[false]);observed.push(keys);return true;}});
+  const r=await f.run(upload([uploadItem(),uploadItem(other)]));
+  assert.equal(r.status,200);assert.deepEqual(observed,[[key,other]]);
+  assert.equal(f.calls.filter(([q])=>q.includes(".upload_and_publish_batch")).length,1);
+  assert.equal(f.calls.filter(([q])=>q==="COMMIT").length,2);
+});
+test("denied, occupied, invalid or Bot cannot trigger proof; failed proof never publishes",async()=>{
+  for(const opts of [{principal:false,missing:true},{deny:true,missing:true},{missing:false}]){
+    let calls=0;const f=fixture({...opts,prepareUpload:async()=>{calls++;return true}});
+    assert.notEqual((await f.run(upload())).status,200);assert.equal(calls,0);
+  }
+  let calls=0;const f=fixture({missing:true,prepareUpload:async()=>{calls++;return false}});
+  assert.equal((await f.run(upload([uploadItem(),uploadItem("telegram:user:123",meta,"bot")]))).status,409);assert.equal(calls,0);
+  const r=await f.run(upload());assert.equal(r.status,409);assert.equal((await r.json()).error,"OWNERSHIP_OR_SALE_RIGHT_HOLD");assert.equal(calls,1);
+  assert.equal(f.calls.filter(([q])=>q.includes(".upload_and_publish_batch")).length,0);
+  assert.equal((await f.run(read())).status,200);assert.equal(calls,1);
 });

@@ -514,3 +514,8 @@ verify_jwt = false
 # The dedicated read-only Mini App checks Telegram-signed initData itself.
 [functions.v4-customer-mini-app]
 verify_jwt = false
+
+# W04 source candidate. Real target deployment and explicit runtime enable
+# require independent owner approval; retain gateway JWT plus handler Auth.
+[functions.w04-official-product-admin]
+verify_jwt = true

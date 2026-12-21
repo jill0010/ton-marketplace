@@ -123,12 +123,13 @@ export function createOfficialProofRepository({pool}) {
   }
   return Object.freeze({
     scope:assetKey=>call("SELECT w04_official_private.proof_scope($1::text) AS value",[assetKey]),
+    uploadScope:assetKey=>call("SELECT w04_official_private.proof_scope_for_upload($1::text) AS value",[assetKey]),
     record:observation=>call("SELECT w04_official_private.record_ownership($1::jsonb) AS value",[JSON.stringify(observation)]),
   });
 }
-export async function refreshOfficialOwnership(assetKey,{repository,observe}){
+export async function refreshOfficialOwnership(assetKey,{repository,observe,forUpload=false}){
   if(typeof assetKey!=="string"||!key.test(assetKey))fail();
-  const scope=await repository.scope(assetKey);
+  const scope=await (forUpload?repository.uploadScope(assetKey):repository.scope(assetKey));
   if(scope?.assetKey!==assetKey)fail();
   const verified=await observe(scope);
   if(verified?.scope!==scope||await repository.record(verified)!==true)fail();
