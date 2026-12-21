@@ -1,0 +1,7 @@
+*{box-sizing:border-box}body{margin:0;background:#f6f8fb;color:#132139;font:16px/1.6 system-ui,sans-serif}
+main{max-width:620px;margin:40px auto;padding:24px}h1{margin:6px 0 10px;font-size:30px;line-height:1.2}
+.eyebrow{color:#36516f;font-size:13px;font-weight:700}section{background:white;border:1px solid #d8e0eb;border-radius:12px;padding:18px;margin:16px 0}
+label{display:block;font-weight:650}input,button,a{font:inherit}input{margin:12px 0;max-width:100%}
+button,a:not([hidden]){display:inline-block;border:0;border-radius:8px;background:#174f87;color:white;padding:10px 14px;margin:5px 4px 5px 0;text-decoration:none;cursor:pointer}
+button:disabled{background:#e7eaf0;color:#677283;cursor:not-allowed}
+#cancel:not(:disabled){background:#8b3d32}p{margin:8px 0}#status{font-weight:600;color:#174f87;overflow-wrap:anywhere}

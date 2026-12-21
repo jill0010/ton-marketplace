@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+<title>Staging 钱包控制证明</title><link rel="stylesheet" href="/capture.css"></head>
+<body><main>
+<p class="eyebrow">仅限 Staging · 无资金操作</p>
+<h1>钱包控制证明</h1>
+<p>仅使用专属的非资金授权钱包。此页面不接收密码、MFA 验证码、身份令牌或私钥，不发送交易。</p>
+<section><label for="challenge">1. 选择本机签发器生成的挑战文件</label>
+<input id="challenge" type="file" accept=".json,application/json" disabled>
+<p id="status" role="status" aria-live="polite">校验环境中…</p></section>
+<section><button id="connect" disabled>2. 请求钱包控制签名</button>
+<a id="wallet-link" hidden rel="noopener noreferrer" target="_blank">打开已批准的钱包</a>
+<button id="cancel" disabled>停止本次捕获</button></section>
+<section><button id="export" disabled>3. 保存私有证明文件</button>
+<p>文件仅交回本机执行器；勿上传至聊天、仓库或第三方。捕获不等于激活或验收通过。</p></section>
+</main><script type="module" src="/capture.mjs"></script></body></html>

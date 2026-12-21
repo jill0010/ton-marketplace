@@ -1,5 +1,17 @@
 # W04 — 最小闭合安装准备与五类真实上传验收（仅离线）
 
+## 2026-12-22 最新候选：W04-Proof-Capture-Entry（独立静态入口，非部署）
+
+Owner 已明确批准限定一次实际 root + 三 NOLOGIN backend 激活及独立后验（原 R1/R2/加密差量/口令可用、无其他主动变更、最长30分钟；专属身份原生登录/MFA/非资金钱包控制证明），后又确认没有或不确定存在真实独立 HTTPS proof 网页，批准先准备最小隔离入口、部署另批。[授权与领取 #23](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7918947850)。#86 已合并候选 `57f0e118949bd2788d88a695401c144f370b7e04`，旧 push CI 50841877816 19/19；原私有未签发草案不变，未开始真实维护窗口、未消费实际激活。Staging 只读管理部署元数据当前仅原 Telegram login；不能据此认定网页不存在，也未证明真实 HTTPS capture。 
+
+新增 [独立 capture 代码/契约](../../scripts/w04-proof-capture/README.md)，不进入既有 app/Mini App 构建、不改 package/lock、原 P3/W04 SQL 或 proof verifier。原生 Auth/MFA 永远在未来私有 owner-local 执行器内部；静态页仅接受固定 origin/target SHA256/已固定同许可 Ed25519 公钥、与实际私有 intent 同 nonce/permit/wallet/time、最长5分钟的签名 projection（无 actor/session/JWT/密码）。签名/无配置/跨目标/生产域/超期/错误 wallet/network/domain/StateInit/nonce 拒绝，精确 SDK 5.1.2 只请求 ton_addr + ton_proof，内存 protocol storage/analytics off/关闭原 SDK 原始 console sink，一次本地导出原 verifier 格式，界面不宣称密码学验证或任何权限激活；真正防重放/验证/事务仍由签名执行器、nonce/native session 与独立后验闭合。精确独立 HTTPS manifest/安全 headers（CSP self+经批准 bridge、no-store/no-frame/no-referrer）、新空目录构建；仅审核一钱包 injected 或同设备官方 universal link，未接桌面 QR/其它 transport；远程桥和真实钱包尚未试。不能将钱包挑战/凭据上传 Git、host 或 chat。
+
+隔离证据：锁定根 package/lock blob 不变，npm ci --ignore-scripts --no-audit --no-fund PASS；node --test tests/w04/proof-capture.test.mjs 6/6 PASS（签名/shape/拒绝/单次/构建）。独立 Python Playwright Chromium 141 fixture smoke（tests/w04/proof-capture-browser-smoke.py）PASS，实际锁定 SDK + 合成 injected bridge，签名挑战→一次私有 download、wrong URL HOLD、无外网请求/敏感 console/restore/transaction RPC；首次系统 Chromium 缺失，备用隔离工具成功，首次备用测试 CSP 禁 eval 的 harness 检查已改 locator 断言，不降低 CSP。仅本地合成、不是实际钱包密码学验收；真实浏览器/钱包/HTTPS origin/bridge、实际签发器/manifest、当前权限前像与 event 精确副作用、真实许可签名及激活独立后验均 HOLD。新测试进入既有 tests/w04/*.test.mjs，19项 CI 不变。PR/CI 实际最新状态以 #23 为准、合并单独审批。
+
+**PR #87 首次 CI 修正（2026-12-22）**：精确 HEAD `bcb83e8ff31464c0f9320271165fa7787d21b347` run [50847860308](https://github.com/jill0010/ton-marketplace/actions/runs/50847860308) 的 dependency-and-release 在 pre-install W04 Node glob 因新加入的实际 Vite build test 找不到 Vite 而失败，后四项 skipped，保留失败、不重跑。拆分后原 W04 glob 仅六项无依赖签名/shape/拒绝/单次/headers contract；在新空目录只含源码且无 node_modules 验证 6/6。独立真实锁定 Vite 测试移至 scripts/w04-proof-capture/build.test.mjs，npm ci 后单独手工 1/1 PASS；真实 SDK + 合成 injected browser smoke 再次 PASS。既有19项CI、root package/lock、源 verifier、SQL不变。未修改门禁或历史验收，不引入 Vite 安装到原 release gate；新的精确 HEAD 正常 PR CI，实时 #23/#87。
+
+下一步：精确 PR/19项 CI/Owner 合并批准之后，先选择已批准独立 Staging HTTPS host/origin/真实钱包 transport 并准备只含证明页的精确构建 hash、实际部署计划独立审批，不部署后台或 Edge；同时闭合原签名许可的真实执行器，受限私有投影签名、目标当前前像及新窗口，真实 native AAL2/TOTP 和 TON Proof 核验后才可能执行一次实际事务，独立只读回验收。未知 HOLD；不建R3、不重做任何历史恢复/安装验收，不改main/生产资金/历史账本，实际后端 LOGIN、业务发布、资金分别另批。
+
 ## 最新断点：W04-Official-Upload-Activation-Pack（2026-12-21；离线、未签发）
 
 [#85](https://github.com/jill0010/ton-marketplace/pull/85) 已合并至 `740335ebba316afc3f7e88067a96a2c0bb05d639`，[合并候选 CI 50833305648](https://github.com/jill0010/ton-marketplace/actions/runs/50833305648) 19/19。复用 [#23 实际权限预审](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7917285755)：3 caller/10 direct+effective grant/6 event exact，0 backend、0 root config/member/invite，P3 已目标绑定敏感谓词和 native helper 闭合（不需要给 authenticated/anon/service_role 开启 root EXECUTE）。**本工作仅候选代码，不含真实执行许可证或私有身份、钱包、口令、令牌；未连接 Staging，不重装/重验 P3/P4/W04、不重建 R3。**
