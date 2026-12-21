@@ -16,7 +16,7 @@ async function verifiedClaims(request, auth) {
   if (userResult.error || claimResult.error || !user || !c ||
       !uuid.test(user.id) || c.sub !== user.id || !uuid.test(c.session_id ?? "") ||
       user.is_anonymous !== false || c.is_anonymous !== false || c.role !== "authenticated" ||
-      !["aal1", "aal2"].includes(c.aal) || !Number.isSafeInteger(c.exp) ||
+      c.aal !== "aal2" || !Number.isSafeInteger(c.exp) ||
       c.exp <= Math.floor(Date.now()/1000)) fail("W04_DRAFT_FORBIDDEN");
   return { sub: c.sub, session_id: c.session_id, aal: c.aal, is_anonymous: false, role: c.role, exp: c.exp };
 }

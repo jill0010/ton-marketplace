@@ -33,8 +33,14 @@ function validLocator(kind,id) {
   return ["channel","group"].includes(kind)&&/^@[a-z][a-z0-9_]{3,31}$/.test(id);
 }
 function normalize(body) {
-  if(!exact(body,["action","items"])||!["upload_products","read_listings","resolve_identifiers"].includes(body.action)||
-     !Array.isArray(body.items)||body.items.length<1||body.items.length>50)fail("W04_INPUT");
+  if(!exact(body,["action","items"])||!["upload_products","read_listings","resolve_identifiers","check_access"].includes(body.action)||
+     !Array.isArray(body.items)||body.items.length>50)fail("W04_INPUT");
+  // Empty, data-free readiness request; never accepts caller identity or asset keys.
+  if(body.action==="check_access"){
+    if(body.items.length!==0)fail("W04_INPUT");
+    return {action:body.action,items:[]};
+  }
+  if(body.items.length<1)fail("W04_INPUT");
   const read=body.action==="read_listings",keys=new Set();
   const items=body.items.map(x=>{
     if(body.action==="resolve_identifiers"){
@@ -146,6 +152,13 @@ export function createOfficialProductHandler({pool,auth,prepareUpload,resolveGif
     try {
       const {action,items}=normalize(await boundedJson(request));
       const repository=createOfficialDraftPostgresRepository({pool,auth,request});
+      if(action==="check_access"){
+        const result=await repository.withDraftWriteTransaction(async tx=>{
+          if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
+          return [];
+        });
+        return reply(200,{ok:true,items:result});
+      }
       if(action==="resolve_identifiers")return reply(200,{ok:true,items:await resolveIdentifiers(repository,items,resolveGiftLink)});
       if(action==="upload_products"&&prepareUpload!==undefined){
         // Authorize FIRST, verify absent listings, then release that lease

@@ -145,3 +145,28 @@ test("resolved alias forwarded as assertion, never as name; mismatch rolls back"
  const bad=fixture({error:Object.assign(Error("W04_IDENTIFIER_HOLD"),{code:"P0001"})});
  const r=await bad.run(upload([item]));assert.equal(r.status,409);assert.equal((await r.json()).error,"IDENTIFIER_RESOLUTION_HOLD");assert.equal(bad.calls.at(-1)[0],"ROLLBACK");
 });
+
+test("W04 activation readiness: data-free access check uses only existing AAL2 root predicate",async()=>{
+  let prepared=0;
+  const f=fixture({admin:true,prepareUpload:async()=>{prepared++;return true;}});
+  const r=await f.run(req({action:"check_access",items:[]}));
+  assert.deepEqual(await r.json(),{success:true,items:[]});
+  assert.equal(r.status,200);
+  assert.equal(prepared,0);
+  assert.equal(f.calls.filter(([q])=>q.includes(".authorize()")).length,2);
+  assert.equal(f.calls.at(-1)[0],"COMMIT");
+  assert.ok(!f.calls.some(([q])=>/\.read_publication_batch|\.resolve_upload_identifiers|\.upload_and_publish_batch/.test(q)));
+});
+test("W04 activation readiness: deny AAL1, wrong root, incorrect principal and nonempty access check",async()=>{
+  for(const opts of [{claims:{aal:"aal1"}},{deny:true},{principal:false}]){
+    const f=fixture(opts),r=await f.run(req({action:"check_access",items:[]}));
+    assert.ok([403,503].includes(r.status));
+    if(opts.claims)assert.equal(f.calls.length,0);
+    else assert.equal(f.calls.at(-1)[0],"ROLLBACK");
+  }
+  for(const body of [{action:"check_access",items:[{assetKey:key}]},{action:"upload_products",items:[]},{action:"check_access",items:[],actor}]){
+    const f=fixture(),r=await f.run(req(body));assert.equal(r.status,400);assert.equal(f.calls.length,0);
+  }
+  const f=fixture({claims:{aal:"aal1"}});
+  assert.equal((await f.run(upload())).status,403);assert.equal(f.calls.length,0);
+});

@@ -1,6 +1,6 @@
 import {useRef,useState} from "react";
 import {Address} from "@ton/core";
-import {uploadOfficialProducts,readOfficialListings,resolveOfficialProductIdentifiers,type OfficialUploadItem,type OfficialProductKind} from "../lib/w04OfficialProducts";
+import type {OfficialProductApi,OfficialUploadItem,OfficialProductKind} from "../lib/w04OfficialProducts";
 import {parseOfficialInput,exactOfficialResolutions,type OfficialInputTarget} from "../lib/w04OfficialIdentifier";
 
 type Row={id:number;kind:OfficialProductKind;identifier:string;description:string;mode:"fixed_gram"|"anchored_usdt";amount:string};
@@ -31,7 +31,8 @@ function exactRows(rows:unknown[],keys:string[]):Listing[]{
 }
 // UI-only values, never persisted drafts. Backend is the only authorization,
 // ownership, price unit, concurrency and atomicity authority.
-export function OfficialProductUploadPanel(){
+export function OfficialProductUploadPanel({api}:{api:OfficialProductApi}){
+ const {uploadOfficialProducts,readOfficialListings,resolveOfficialProductIdentifiers}=api;
  const [rows,setRows]=useState<Row[]>([blank(1)]),seq=useRef(1);
  const busy=useRef(false),[running,setRunning]=useState(false),[message,setMessage]=useState(""),[result,setResult]=useState<Listing[]>([]);
  const [hold,setHold]=useState<string[]|null>(null);

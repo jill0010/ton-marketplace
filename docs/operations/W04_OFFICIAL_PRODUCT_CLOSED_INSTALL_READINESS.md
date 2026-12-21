@@ -1,5 +1,36 @@
 # W04 — 最小闭合安装准备与五类真实上传验收（仅离线）
 
+## 最新断点：W04-Official-Upload-Activation-Readiness（2026-12-21）
+
+**真实安装已完成，不重装。** [#23 独立验收](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7916295428)：北京时间 22:54:17，#84 精确候选 `3573b6f61b09c5f38f2ab16e459e914e47aa0c7f`，[push 50809510796](https://github.com/jill0010/ton-marketplace/actions/runs/50809510796) 19/19；13表、26索引、5 guards、3 NOLOGIN caller、28函数、2 epoch，单次提交 ACK + 独立新连接后验 PASS，旧目录/业务/账本保护、R2+原加密差量保持；安装许可已经消费，恢复接受仅本次安装，不是此次激活许可。以下仍是**离线候选准备**，无真实配置、连接、角色创建、授权、部署、商品或资金操作。
+
+### A. 实际接入缺口及最小修正
+
+- 现有 `AdminLoginPage`、`legacyAdminAllowed` 校验历史源码固定 root UID，`/admin/products` 在旧 `AdminRoute` 内，真实 Staging 新专属身份不会获准。禁止替换全局 UID、提升旧普通测试身份、公开目标 UID 或启用旧后台。
+- 仅当既有 `VITE_W04_OFFICIAL_UPLOAD_ENABLED=true` 时，同一路径 `/admin/products` 由独立 W04 入口承接，且必须显式提供 `VITE_W04_TARGET_PROJECT_REF` 匹配 `VITE_SUPABASE_URL`、`VITE_W04_ADMIN_ORIGIN` 匹配当前 HTTPS origin、合法公开 Auth key；拒绝已知生产 origin、缺配/错配、secret/service_role。关闭时旧路由/旧登录/旧产品页原样；开启但错配或无权限不回退旧页面。既有 MFA 组件复用独立非持久、无自动刷新调度、随机 storageKey 的原生 Auth client，专属普通身份登录/TOTP 后才申请服务端授权；不修改共享旧 admin/customer storage/UID，不向前端配置 UID。
+- 新 W04 adapter `check_access` 请求只接受空 items，复用已安装 `authorize()` 的事务/最终 gate，不读任何资产、不会发起 proof/review、无商品写入、无数据库函数或 ACL 改动；HTTP token 先经真实 getUser/getClaims，W04 仅接收 aal2，DB 原 P3 target-bound root/live session/member 锁仍是权威；只有成功后挂载同一上传面板。所有后续调用用捕获的同一 actor/session AAL2 bearer，失效/切换即闭合；服务端每次重新鉴权。无需额外后台路由或登录系统，不新增依赖、图片、草稿、手工预约库存、二次发布。MFA 绑定/验证是未来 owner 明确批准后才操作自身专属身份；首次 enrollment 成功可能注销该身份其他 session，不对普通测试身份做登录或 factor 修改。独立 client 页关闭丢弃本地会话、不自动注销其他账户；未知上传 ACK 仍按原精确键读回而非重提。
+- 定向本机新门禁：`node --test --test-name-pattern='W04 activation readiness' tests/w04/official-product-handler.test.mjs tests/w04/official-activation-readiness.test.mjs` **3/3 PASS**（项目/origin/key错误拒绝、data-free 仅两次原 authorize/ACK、AAL1/普通无权/错误 principal/不合法请求拒绝，无 proof/写入）；聚焦前端 strict TS 通过，Node syntax 通过；无真实 Auth/Edge、无旧 74组/P3/P4 重验，完整候选 CI 仍走强制 19 项。实际本机浏览器/真实 MFA 闭环尚未运行。
+
+### B. 下一步单次最小授权计划（仅审查，未签发）
+
+| 主体 | 唯一允许路径 | 拒绝 |
+|---|---|---|
+| 已验收专属 Staging 普通身份 | 私下验证目标绑定 UID；原生邮箱密码 + 自身 TOTP AAL2、新鲜 session、真实目标根 member | 不使用旧测试账号、历史 UID、钱包-only 快速路径、用户 metadata、浏览器自称 root |
+| w04_official_draft_backend | LOGIN → SET LOCAL ROLE w04_official_draft_caller；4 个现有函数 authorize / read_publication_batch / upload_and_publish_batch / resolve_upload_identifiers | 直接表、旧分步函数、review/proof、其他业务/P3/P4 授权 |
+| w04_official_proof_backend | LOGIN → SET LOCAL ROLE w04_official_proof_caller；3 个现有 proof_scope / proof_scope_for_upload / record_ownership | upload/review、直接表、浏览器调用、任意 provider URL |
+| w04_official_review_backend | LOGIN → SET LOCAL ROLE w04_official_review_caller；3 个现有 approve_admission / read_review_status / revoke_admission；独立人员私有本机 reviewer | 上传/确权凭据、公开HTTP、直接表、把审核密码配置给 Edge |
+
+1. **前置/恢复：** 复用签发包的保护目录摘要与已验收独立后验；未来新授权先只核对现时 W04 对象、目标安装者、6事件触发器、全局/scoped default ACL 与现有角色路径、三个 backend 名不存在；目标 root_config/member/会话/相关 RPC 仅最小布尔和计数（身份/钱包私下绑定），历史 ledger/旧 products/订单不变。已有 R2+差量和闭合成功证据不重做；本次仅准备可逆的角色/成员关系和私有配置变更的精确前像、增量及逆操作，将来由 owner 单独接受适用恢复边界与30min安静窗。不得覆盖原备份、直接云端恢复、不建全量 R3。若无法证明可逆、出现其他主动变更或现有未知身份/权限立即 HOLD。
+2. **根权限单独批准：** P3 `v4_ops_legacy_root_access(true)` 已私下 target-bound，但需要 active root member + 原生 AAL2/live session。原 `v4_ops_root_invite()` 源码还绑定历史 UID，不能直接运行/替换旧源，也不能伪造 TON Proof。owner 需私下确认仅 Staging 使用、非资金收款/签名钱包的专属授权钱包并证明控制；核对 root_config 未被其他主体激活、无已有根冲突，当前框架如果缺目标绑定 bootstrap，另批仅此最小目标专属根激活（复用现有 invite/redeem/原生 TON Proof 的验证与审计语义、锁 481027；若需精确 root_config/成员变动也单独冻结批准，不复制源码原钱包/UID、不直接插入伪造 proof/session、不开放旧 RPC/钱包-only/员工）。先确定真实目录与证据再生成一次实际许可；不以完整 root 角色为由开放其他 W03/P4/资金功能。实际根身份登录和 TOTP 仅 owner 操作自己的专属身份，经明确批准，不读取凭据/验证码。
+3. **三个 backend 最小配置：** 只在确认名字全缺/原 caller NOLOGIN 不变后，候选先在单一事务创建三个同名 backend 为 NOLOGIN NOINHERIT NOSUPERUSER NOCREATEROLE NOCREATEDB NOBYPASSRLS NOREPLICATION；每对只允许对应 caller → backend 的直接成员关系，PG17 `ADMIN FALSE, INHERIT FALSE, SET TRUE`（按现有受限 installer 的可管理 grantor 精确绑定，不给其他角色/路径，不给额外 schema/table/function/default privileges）。检验 managed creator 自动 ADMIN-only edge、排除未知成员/继承/SET/ADMIN 及其他有效 DML/EXECUTE（尤其 P3/P4、业务/资金、旧管理员），不为了 PG 托管兼容改已有 ACL。密码各自高熵私下生成保存，严禁串用。待前置+精确增量检查和 owner 真正批准 LOGIN 后才赋密码/LOGIN；登录握手各自使用现有 TLS session/direct 5432、`verify-full`/原根证书，独立连接读回 session_user/限制/SET 路径与 negative ACL，只核对目录不执行业务写；reviewer 由实际独立责任人控制，不加载到 upload Edge。旧闭合 postcheck 对 backend absent 有意拒绝激活后重跑；只比对本轮 3新角色/3精确成员边及预先允许的自动管理边、其余目录与原权限白名单不变，权限不明回滚。
+4. **关闭态部署单独批准：** 仅精确已合并候选 `w04-official-product-admin` / 前端官方商品入口。服务端 `W04_OFFICIAL_UPLOAD_ENABLED` 初始 false（不读取密码、建池或访问 provider）；`verify_jwt=true` 保留。私下设置 `W04_TARGET_PROJECT_REF` 匹配 SUPABASE_URL、`W04_AUTH_PUBLISHABLE_KEY`、`W04_DB_HOST/PORT/CA_PEM` 固定现有 session/direct:5432、`W04_UPLOAD_DB_PASSWORD` 与 `W04_PROOF_DB_PASSWORD` 分离、`W04_ADMIN_ALLOWED_ORIGINS` 仅同一已批准 Staging HTTPS origin。不得把 reviewer password 配进 Edge/前端；用户端仅公开 key 和 ref/origin，无私钥。前端 flag 初始 false，实际部署保持公开 catalogue/checkout 禁止；真实 project、direct/session pooler TLS、Auth gateway、existing origin 需现时确认；无服务器或新收费资源需先 HOLD。关闭态检验 503/无数据库或 provider 访问，真实配置不能以合成通过替代。
+5. **五类准入与验证（单独批准）：** 三类 NFT collection 表为空，不能从旧 migration seed 批量放行；经独立可信链上/官方来源核查，仅批准五个约定真实可售资产对应的最小 collection rows（不同礼物系列可能更多，按实际唯一 collection，不按固定3行假设），owner-only + RLS 不变；验证 asset_type/主网 -239/规范 raw address/enabled/verified_at/官方来源，禁止来源不明。使用现有 `composeOfficialReviewer` 私有 repository，仅记录实际独立核查过的 ownership/sale rights、两个独立 reference、expiry、exact asset key，无HTTP审核按钮；独立审核人须真实独立，不用共享账号冒充。真实 provider 仍用现有固定 TON Center read-only get-method/礼物元数据并二次读取、已授权 observer Bot 必须在两指定公开 channel/supergroup 为管理员且 seller 实为 creator；不转移 NFT/钱包签名交易、不新建 Bot、不申请付费 key，不打印原数据。用户自行私下准备合法资产各一，不能拿虚构资产或仅用户名声称所有权。若某类暂缺合格资产/独立权利证据，标记该类 HOLD，其他合法类可验收但不宣称五类全过。
+6. **开放式验收最后单批批准：** 配置/三个 LOGIN/根身份均独立验收后才打开仅 W04 的服务/前端 flag。先 data-free check_access 验证普通/AAL1 拒绝、专属 root AAL2 确认；执行本文件 §3 五类真实用例（单 Username、四件混批负例 → 合法四件混批、重复拒绝、listed/version=3/唯一占用/checkoutEnabled=false、GRAM/USDT 两输入，旧业务/已付快照不变）。负例不得伪造证明/人为破坏库存。独立后验仅计数/布尔。礼物继续读取官方 NFT 动画，不开公开目录和支付。测试资产保留隔离，清理另批。
+
+### C. 回退与明确拒绝条件
+
+提交前任一未批准增量、错误 role/SET/ACL、额外 root、未知配置、provider/独立 reviewer 证据不足即 HOLD/ROLLBACK；COMMIT 不明只新连接精准读回，不重复。提交后先关闭 W04 两 flag 和必要的专用 LOGIN（待批准、确认路径/在途事务，不能通过关闭前端保留可触发 legacy fallback 的 Staging 部署）；撤销仅此次对应成员边/恢复经记录的目标 root 状态和新增配置，私下验证独立拒绝，不 DROP/CASCADE、不恢复过期 R2、不删原账号/测试商品/日志，不影响 P3/P4 或旧商业和已付订单。已上传资产及审计/独立 review 保留并按实际 key 隔离，另批精确撤回。无权限或无实际独立 proof/reviewer 时不启动；Bot、员工开放、公开交易、支付/资金、生产继续 HOLD。
+
 ## 0. 最新断点：W04-Minimal-Dependency-Closure（2026-12-21）
 
 [#83](https://github.com/jill0010/ton-marketplace/pull/83) 已合并至候选 `5a843c79716b1ac9b236c93ed2a94f95b95f00b8`；[候选 CI 50802899207](https://github.com/jill0010/ton-marketplace/actions/runs/50802899207) attempt 1 19/19。所有者批准本轮仅补齐四个依赖表的隔离闭合安装候选和最小差量恢复**方案**，不执行实际安装、不接受新恢复基准、不重做 P3/P4，不改历史迁移账本或 main。下面第 1–4 节保留 #83 的原方案/当时证据，当前依赖闭合以本节为准。

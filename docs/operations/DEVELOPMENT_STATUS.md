@@ -26,7 +26,7 @@
 | W01 | [统一开发基线与旧分支整合 (#18)](https://github.com/jill0010/ton-marketplace/issues/18) | A | 进行中（候选分支已建立） | 无 |
 | W02 | [候选分支 CI、环境清单与部署基线 (#20)](https://github.com/jill0010/ton-marketplace/issues/20) | A | 等待 W01 整合方案 | W01 |
 | W03 | [统一身份、根管理员与授权员工权限 (#19)](https://github.com/jill0010/ton-marketplace/issues/19) | A | 闭合安装已验收；激活 HOLD | W01/W02 |
-| W04 | [六类官方商品统一数据、上传与挂牌 (#23)](https://github.com/jill0010/ton-marketplace/issues/23) | A | 开发中（#83 最小闭合准备已合并，候选 CI 19/19；四缺失依赖表闭合候选 9/9 隔离通过、最小差量恢复待授权；Bot/实际安装/权限/资金 HOLD） | W01/W03 |
+| W04 | [六类官方商品统一数据、上传与挂牌 (#23)](https://github.com/jill0010/ton-marketplace/issues/23) | A | 开发中（#84 真实 Staging 最小闭合安装与独立后验 PASS；上传激活准备，权限/部署/五类实际上传/Bot/资金 HOLD；实时 #23） | W01/W03 |
 | W05 | [官方收款钱包及独立售价内扣手续费 (#21)](https://github.com/jill0010/ton-marketplace/issues/21) | A | 待开发 | W03/W04 |
 | W06 | [固定 GRAM 与实时 USDT 锚定价格 (#22)](https://github.com/jill0010/ton-marketplace/issues/22) | A | 待开发 | W04/W05 |
 | W07 | [官方收款订单及实际到账核验 (#26)](https://github.com/jill0010/ton-marketplace/issues/26) | A | 待开发 | W03–W06 |
