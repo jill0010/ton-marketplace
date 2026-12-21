@@ -73,8 +73,13 @@ adapter must do that against the actual bound native AAL2/TOTP session.
 Root package/lock are unchanged; normal Vite app/Mini App config is unchanged.
 `npm ci --ignore-scripts --no-audit --no-fund` then
 `node --test tests/w04/proof-capture.test.mjs` exercises signature, scope,
-origin, time, wallet and result format, one local attempt, dedicated build and
-headers. Existing required CI includes tests/w04/*.test.mjs, no new job/re-run.
+origin, time, wallet and result format, one local attempt and hosting header contract.
+This six-test gate requires no npm install and remains in the existing required
+CI tests/w04/*.test.mjs glob. After locked npm ci, run
+`node --test scripts/w04-proof-capture/build.test.mjs` for the separate dedicated
+artifact build (one test). The first PR CI correctly failed because the build
+test was incorrectly placed in the pre-install glob; split without altering
+any required CI, new commit runs normal checks, no historical re-run.
 Optional manual isolated browser smoke:
 `W04_FIXTURE_CHROMIUM=/path/to/chromium python3 tests/w04/proof-capture-browser-smoke.py`
 (Playwright + Chromium local tools; not new production dependencies).

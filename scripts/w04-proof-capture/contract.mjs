@@ -105,3 +105,17 @@ export function createCaptureAttempt() {
     get state(){return state}
   });
 }
+
+export function headersFor(config){
+  const c=captureConfig(config);
+  const bridge='bridgeUrl' in c.walletSource?' '+httpsUrl(c.walletSource.bridgeUrl).origin:'';
+  return [
+    'Cache-Control: no-store, max-age=0',
+    'Referrer-Policy: no-referrer',
+    'X-Content-Type-Options: nosniff',
+    'X-Frame-Options: DENY',
+    'X-Robots-Tag: noindex, nofollow, noarchive',
+    'Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()',
+    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'"+bridge+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; worker-src 'none'"
+  ];
+}

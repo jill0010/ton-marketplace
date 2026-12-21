@@ -8,6 +8,8 @@ Owner 已明确批准限定一次实际 root + 三 NOLOGIN backend 激活及独�
 
 隔离证据：锁定根 package/lock blob 不变，npm ci --ignore-scripts --no-audit --no-fund PASS；node --test tests/w04/proof-capture.test.mjs 6/6 PASS（签名/shape/拒绝/单次/构建）。独立 Python Playwright Chromium 141 fixture smoke（tests/w04/proof-capture-browser-smoke.py）PASS，实际锁定 SDK + 合成 injected bridge，签名挑战→一次私有 download、wrong URL HOLD、无外网请求/敏感 console/restore/transaction RPC；首次系统 Chromium 缺失，备用隔离工具成功，首次备用测试 CSP 禁 eval 的 harness 检查已改 locator 断言，不降低 CSP。仅本地合成、不是实际钱包密码学验收；真实浏览器/钱包/HTTPS origin/bridge、实际签发器/manifest、当前权限前像与 event 精确副作用、真实许可签名及激活独立后验均 HOLD。新测试进入既有 tests/w04/*.test.mjs，19项 CI 不变。PR/CI 实际最新状态以 #23 为准、合并单独审批。
 
+**PR #87 首次 CI 修正（2026-12-22）**：精确 HEAD `bcb83e8ff31464c0f9320271165fa7787d21b347` run [50847860308](https://github.com/jill0010/ton-marketplace/actions/runs/50847860308) 的 dependency-and-release 在 pre-install W04 Node glob 因新加入的实际 Vite build test 找不到 Vite 而失败，后四项 skipped，保留失败、不重跑。拆分后原 W04 glob 仅六项无依赖签名/shape/拒绝/单次/headers contract；在新空目录只含源码且无 node_modules 验证 6/6。独立真实锁定 Vite 测试移至 scripts/w04-proof-capture/build.test.mjs，npm ci 后单独手工 1/1 PASS；真实 SDK + 合成 injected browser smoke 再次 PASS。既有19项CI、root package/lock、源 verifier、SQL不变。未修改门禁或历史验收，不引入 Vite 安装到原 release gate；新的精确 HEAD 正常 PR CI，实时 #23/#87。
+
 下一步：精确 PR/19项 CI/Owner 合并批准之后，先选择已批准独立 Staging HTTPS host/origin/真实钱包 transport 并准备只含证明页的精确构建 hash、实际部署计划独立审批，不部署后台或 Edge；同时闭合原签名许可的真实执行器，受限私有投影签名、目标当前前像及新窗口，真实 native AAL2/TOTP 和 TON Proof 核验后才可能执行一次实际事务，独立只读回验收。未知 HOLD；不建R3、不重做任何历史恢复/安装验收，不改main/生产资金/历史账本，实际后端 LOGIN、业务发布、资金分别另批。
 
 ## 最新断点：W04-Official-Upload-Activation-Pack（2026-12-21；离线、未签发）

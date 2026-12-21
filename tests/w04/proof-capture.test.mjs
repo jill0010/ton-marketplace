@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,sign,randomBytes} from 'node:crypto';
-import {captureConfig,verifyChallenge,captureWalletProof,createCaptureAttempt,createMemoryStorage} from '../../scripts/w04-proof-capture/contract.mjs';
+import {captureConfig,verifyChallenge,captureWalletProof,createCaptureAttempt,createMemoryStorage,headersFor} from '../../scripts/w04-proof-capture/contract.mjs';
 
 const at=1700000000;
 const kp=generateKeyPairSync('ed25519');
@@ -62,18 +62,11 @@ test('build config denies unexpected wallet source and real default/secret field
  assert.throws(()=>captureConfig({...cfg,token:'private'}),/W04_CAPTURE_HOLD/);
  assert.equal(captureConfig({...cfg,walletSource:{jsBridgeKey:'wallet'}}).walletSource.jsBridgeKey,'wallet');
 });
-test('isolated locked Vite build emits fresh same-origin manifest and restrictive hosting headers',async()=>{
- const {buildCapture,headersFor}=await import('../../scripts/w04-proof-capture/build.mjs');
- const fs=await import('node:fs/promises'),os=await import('node:os'),path=await import('node:path');
- const out=await fs.mkdtemp(path.join(os.tmpdir(),'w04-proof-test-'));
- try{
-  await buildCapture(cfg,out);
-  const manifest=JSON.parse(await fs.readFile(path.join(out,'tonconnect-manifest.json'),'utf8'));
-  assert.deepEqual(manifest,{url:cfg.origin,name:'W04 Staging proof only',iconUrl:cfg.origin+'/wallet-proof.png'});
-  const files=await fs.readdir(out);assert.deepEqual(files.sort(),['_headers','assets','index.html','tonconnect-manifest.json','wallet-proof.png']);
-  assert.match(headersFor(cfg).join('\n'),/connect-src 'self' https:\/\/bridge\.fixture\.invalid;/);
-  assert.match(headersFor(cfg).join('\n'),/frame-ancestors 'none'/);
-  assert.doesNotMatch(headersFor(cfg).join('\n'),/script-src 'unsafe-inline'|connect-src \*/);
-  await assert.rejects(buildCapture(cfg,out),/W04_CAPTURE_BUILD_OUTPUT_NOT_EMPTY/);
- }finally{await fs.rm(out,{recursive:true,force:true})}
+test('hosting header contract is strict and allows only its approved bridge origin',()=>{
+ const h=headersFor(cfg).join('\n');
+ assert.match(h,/connect-src 'self' https:\/\/bridge\.fixture\.invalid;/);
+ assert.match(h,/frame-ancestors 'none'/);
+ assert.match(h,/Cache-Control: no-store/);
+ assert.doesNotMatch(h,/script-src 'unsafe-inline'|connect-src \*/);
+ assert.match(headersFor({...cfg,walletSource:{jsBridgeKey:'wallet'}}).join('\n'),/connect-src 'self';/);
 });

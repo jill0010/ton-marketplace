@@ -3,21 +3,8 @@ import {build} from 'vite';
 import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-import {captureConfig,httpsUrl} from './contract.mjs';
+import {captureConfig,headersFor} from './contract.mjs';
 const root=fileURLToPath(new URL('.',import.meta.url));
-export function headersFor(config){
-  const c=captureConfig(config);
-  const bridge='bridgeUrl' in c.walletSource?' '+httpsUrl(c.walletSource.bridgeUrl).origin:'';
-  return [
-    'Cache-Control: no-store, max-age=0',
-    'Referrer-Policy: no-referrer',
-    'X-Content-Type-Options: nosniff',
-    'X-Frame-Options: DENY',
-    'X-Robots-Tag: noindex, nofollow, noarchive',
-    'Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()',
-    "Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'"+bridge+"; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'; worker-src 'none'"
-  ];
-}
 export async function buildCapture(config,outDir){
   const c=captureConfig(config);
   await mkdir(outDir,{recursive:true});
