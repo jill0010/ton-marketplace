@@ -26,7 +26,7 @@ actor="11111111-1111-4111-8111-111111111111"
 sid="22222222-2222-4222-8222-222222222222"
 def root(aal="aal2"):
     claims={"sub":actor,"session_id":sid,"aal":aal,"is_anonymous":False,"role":"authenticated","exp":int(time.time())+280,"amr":[{"method":"totp","timestamp":int(time.time())}]}
-    return "SET ROLE w04_official_draft_caller; SELECT set_config('request.jwt.claims',"+quote(json.dumps(claims))+",false);"
+    return "SET ROLE w04_official_draft_caller; SET request.jwt.claims="+quote(json.dumps(claims))+";"
 if not reuse:
     # Only the minimal source dependencies and synthetic native predicate.
     run("""CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
