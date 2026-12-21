@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   OFFICIAL_KINDS, normalizeOfficialIdentity, checkOfficialBatch, nextOfficialListingVersion, planOfficialIdentityRevision,
-  planOfficialUploadDrafts, planOfficialDraftSave,
+  planOfficialUploadDrafts, planOfficialDraftSave, saveOfficialDraftsAtomically,
 } from "../../supabase/functions/_shared/w04-official-product-domain.mjs";
 
 const addr = (c) => "0:" + c.repeat(64);
@@ -177,4 +177,143 @@ test("draft save rejects duplicate, sparse, relabelled and expanded input", () =
     const altered = {...edits[1], draft:{...draft,...change}};
     assert.throws(() => planOfficialDraftSave([edits[0], altered], current, []), /W04_DRAFT_/);
   }
+});
+
+// Tiny disposable in-memory transaction model. The real storage adapter must
+// later implement and prove the same write-time predicates on a real DB.
+function transactionFixture({ authorized = true, mutateSnapshot, beforeCas, alterAck, commitError } = {}) {
+  const { edits, current } = pendingEdits();
+  const initial = current.map(row => ({
+    ...row, source: "official", state: "draft", identityValid: true, saleRightValid: true,
+  }));
+  let rows = structuredClone(initial);
+  const paid = Object.freeze({ identity: edits[0].draft.identity, version: 1, state: "paid" });
+  const calls = [];
+  const identityKey = row => normalizeOfficialIdentity(row.evidence.identity).key;
+  const repository = {
+    async withDraftWriteTransaction(work) {
+      calls.push("begin");
+      const staged = structuredClone(rows);
+      let blocked = [];
+      let stillAuthorized = authorized;
+      const tx = {
+        async authorizeOfficialDraftSave() {
+          calls.push("authorize");
+          return authorized;
+        },
+        async readOfficialDraftSaveSnapshot(keys) {
+          calls.push("read");
+          const snapshot = { currentRecords: structuredClone(staged.filter(r => keys.includes(identityKey(r)))),
+            blockedIdentities: structuredClone(blocked) };
+          mutateSnapshot?.(snapshot);
+          return snapshot;
+        },
+        async compareAndSwapOfficialDrafts(changes) {
+          calls.push("cas");
+          beforeCas?.({
+            staged, blocked, revoke: () => { stillAuthorized = false; },
+          });
+          const ack = [];
+          for (const { draft, expectedVersion, version } of changes) {
+            const row = staged.find(r => identityKey(r) === draft.identity.key);
+            if (!stillAuthorized || !row || row.source !== "official" || row.state !== "draft" ||
+                !row.identityValid || !row.saleRightValid || row.version !== expectedVersion ||
+                blocked.some(i => normalizeOfficialIdentity(i).key === draft.identity.key) ||
+                row.evidence.verificationRef !== draft.verificationRef || row.evidence.saleRightRef !== draft.saleRightRef ||
+                !Object.keys(draft.identity).every(k => normalizeOfficialIdentity(row.evidence.identity)[k] === draft.identity[k])) {
+              break;
+            }
+            row.version = version;
+            ack.push({ key: draft.identity.key, previousVersion: expectedVersion, version });
+          }
+          return alterAck ? alterAck(ack) : ack.reverse();
+        },
+      };
+      try {
+        const result = await work(tx);
+        if (commitError) throw new Error("commit failed");
+        rows = staged;
+        calls.push("commit");
+        return result;
+      } catch (e) {
+        calls.push("rollback");
+        throw e;
+      }
+    },
+  };
+  return { edits, repository, rows: () => structuredClone(rows), initial, paid, calls };
+}
+
+test("transaction save authorizes then loads and applies single or batch CAS; paid snapshot unchanged", async () => {
+  for (const single of [true, false]) {
+    const f = transactionFixture();
+    const edits = single ? [f.edits[1]] : f.edits;
+    const immutablePaid = structuredClone(f.paid);
+    const result = await saveOfficialDraftsAtomically(edits, f.repository);
+    assert.deepEqual(result, edits.map(({draft, expectedVersion}) => ({draft, version: expectedVersion + 1})));
+    assert.deepEqual(f.calls, ["begin", "authorize", "read", "cas", "commit"]);
+    assert.deepEqual(f.paid, immutablePaid);
+    assert.ok(Object.isFrozen(result));
+    for (const e of edits) assert.equal(f.rows().find(r => normalizeOfficialIdentity(r.evidence.identity).key === e.draft.identity.key).version,
+      e.expectedVersion + 1);
+  }
+});
+
+test("transaction save forbids unauthorized access before any repository read", async () => {
+  const f = transactionFixture({ authorized: false });
+  await assert.rejects(saveOfficialDraftsAtomically(f.edits, f.repository), /W04_DRAFT_FORBIDDEN/);
+  assert.deepEqual(f.calls, ["begin", "authorize", "rollback"]);
+  assert.deepEqual(f.rows(), f.initial);
+  await assert.rejects(saveOfficialDraftsAtomically(f.edits, {}), /W04_DRAFT_TRANSACTION_REQUIRED/);
+  const spoofed = [{...f.edits[0], actor: "root"}, f.edits[1]];
+  await assert.rejects(saveOfficialDraftsAtomically(spoofed, f.repository), /W04_DRAFT_SHAPE/);
+  assert.deepEqual(f.calls, ["begin", "authorize", "rollback"]);
+});
+
+test("transaction save rejects expired rights, changed state, stale versions and occupied inventory before writes", async () => {
+  for (const mutateSnapshot of [
+    s => { s.currentRecords[0].saleRightValid = false; },
+    s => { s.currentRecords[0].identityValid = false; },
+    s => { s.currentRecords[0].state = "paid"; },
+    s => { s.currentRecords[0].source = "member"; },
+    s => { s.currentRecords[0].version++; },
+    s => { s.blockedIdentities.push(s.currentRecords[0].evidence.identity); },
+  ]) {
+    const f = transactionFixture({ mutateSnapshot });
+    await assert.rejects(saveOfficialDraftsAtomically(f.edits, f.repository), /W04_/);
+    assert.deepEqual(f.calls, ["begin", "authorize", "read", "rollback"]);
+    assert.deepEqual(f.rows(), f.initial);
+  }
+});
+
+test("transaction save rolls back the entire batch after a last-item CAS conflict or permission/evidence drift", async () => {
+  for (const beforeCas of [
+    ({staged}) => { staged[0].version++; },
+    ({staged}) => { staged[0].saleRightValid = false; },
+    ({staged}) => { staged[0].evidence.saleRightRef = "revoked-replaced"; },
+    ({staged}) => { staged[0].state = "published"; },
+    ({staged, blocked}) => { blocked.push(staged[0].evidence.identity); },
+    ({revoke}) => { revoke(); },
+  ]) {
+    const f = transactionFixture({ beforeCas });
+    await assert.rejects(saveOfficialDraftsAtomically(f.edits, f.repository), /W04_DRAFT_CAS_CONFLICT/);
+    assert.deepEqual(f.calls, ["begin", "authorize", "read", "cas", "rollback"]);
+    assert.deepEqual(f.rows(), f.initial);
+  }
+});
+
+test("transaction save rejects malformed or partial CAS acknowledgements and commit failure", async () => {
+  for (const alterAck of [
+    a => a.slice(0,1), a => [a[0],a[0]], a => [{...a[0], version: 70},a[1]],
+    a => [{...a[0], previousVersion: 70},a[1]], a => [{...a[0], extra:true},a[1]],
+  ]) {
+    const f = transactionFixture({ alterAck });
+    await assert.rejects(saveOfficialDraftsAtomically(f.edits, f.repository), /W04_DRAFT_CAS_CONFLICT/);
+    assert.equal(f.calls.at(-1), "rollback");
+    assert.deepEqual(f.rows(), f.initial);
+  }
+  const f = transactionFixture({ commitError: true });
+  await assert.rejects(saveOfficialDraftsAtomically(f.edits, f.repository), /commit failed/);
+  assert.deepEqual(f.rows(), f.initial);
+  assert.equal(f.calls.at(-1), "rollback");
 });
