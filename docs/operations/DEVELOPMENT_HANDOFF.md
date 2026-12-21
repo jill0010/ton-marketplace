@@ -1,6 +1,6 @@
 # TON Marketplace — 永久跨对话开发接管
 
-**唯一 GitHub 仓库：** `jill0010/ton-marketplace` · **唯一候选线：** `feature/v4-consolidated`。本文件是跨对话滚动断点与操作入口，不是第二套总计划、实时数据库或执行许可证。适用于任何 ChatGPT 对话、模型、账号及人工贡献者，不依赖对话历史。最后快照：2026-12-21（UTC+8）；实时事实需重读 GitHub。
+**唯一 GitHub 仓库：** `jill0010/ton-marketplace` · **唯一候选线：** `feature/v4-consolidated`。本文件是跨对话滚动断点与操作入口，不是第二套总计划、实时数据库或执行许可证。适用于任何 ChatGPT 对话、模型、账号及人工贡献者，不依赖对话历史。最后快照：2026-12-22（UTC+8）；实时事实需重读 GitHub。
 
 ## 1. 统一事实来源（复用既有资料）
 
@@ -18,6 +18,8 @@
 优先级：Git ref、PR merge 状态、Actions 检查和规则的实际读回决定代码/CI 状态；实际环境独立验收决定已部署/验收范围；任务 Issue 最后可核验交接决定实时任务状态；明确用户确认决定授权与产品范围。旧计划、历史快照、先前会话不能覆盖新证据或更严格门禁。状态冲突、缺少访问或证据时，记录 HOLD 并协调，不能猜测或擅自执行。
 
 ## 2. 最近核验断点（快照，后续以实际读回为准）
+
+**2026-12-22 W04 独立 HTTPS proof hosting plan（最新，非部署）。** #87 exact HEAD `159a5bd33036cb4614b76719e639ee0af181e8f5` [PR CI 50848627062](https://github.com/jill0010/ton-marketplace/actions/runs/50848627062) 19/19 后经 owner 精确授权 MERGED，候选 `a54fdc7d299b83d4b1580c8a593ecbfff1071df5`，[push 50849637582](https://github.com/jill0010/ton-marketplace/actions/runs/50849637582) 19/19，main `3bfa64f5dd8f4ffce400fe6188e905b19e67fee5` 不变。owner 选择独立 Cloudflare Pages Direct Upload + 现有电脑 Tonkeeper 浏览器扩展（官方 registry jsBridgeKey tonkeeper；实际安装发布者/版本/真实 ton_proof 尚未核验）。[原 readiness 计划](W04_OFFICIAL_PRODUCT_CLOSED_INSTALL_READINESS.md#2026-12-22-w04-proof-capture-hosting-plan拟定未创建或部署) / [#23 真实领取和完整方案](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7919694941)；本后续仅 docs PR，实际 hosting/project/placeholder/build/部署均 NOT RUN/HOLD。先审批独立项目/如必需惰性初始页、确认 canonical origin（排除原商城及所有 preview/alias）；再审核 signer/target public-only config、单 transport、精确制品 digest；另批独立静态上传并独立 HTTPS/manifest/hash/CSP/请求后验。公开静态页需有效签名挑战才允许 capture，不是私有后台；已有商城自动 PR preview 不是 proof host。无实际真实登录/MFA/钱包签名/权限写入，原限定实际激活许可 UNSIGNED_HOLD、30分钟维护窗尚未启动、未消费；保留 #86 exact SQL/私有 verifier/单次独立真实后验，backend LOGIN/TLS/部署/商品/资金另批。不建R3、不重做历史验收。最新实际 PR/CI 和新批准以 #23 实时记录为准。
 
 **2026-12-21 W04 最小激活包（最新）。** #85 MERGED `740335ebba316afc3f7e88067a96a2c0bb05d639`，[push 50833305648](https://github.com/jill0010/ton-marketplace/actions/runs/50833305648) 19/19，[#23 真实只读预审](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7917285755) 3 caller/10 EXECUTE/6 event exact、0 root config/member/invite/backend。owner 批准离线 W04-Official-Upload-Activation-Pack；原 verifier crypto 步骤和 P3 formal/live session/recent native TOTP/proved_wallet/target-bound root+W04 authorize 复用、一次性 intent/真 proof，单 PG17 审查事务生成唯一根成员＋3 NOLOGIN/backend 封闭直接 SET path，审计 identity sequence 事务性推进，拒绝重复、无持久 proof、无 public grant；失败全 rollback，已提交后的精确撤授权保留历史。私有依赖锁 audit 0、真实合成 TON 签名/目标门禁 4/4、PG17.12 新聚焦 8/8，旧两安装 review hash 不变。不声称实际签发/接通/激活；目标 proof 获取、原生登录、私有当前恢复前像/新独立许可、backend LOGIN/TLS、部署、5类上传均待批。详见 [原 readiness 激活包](W04_OFFICIAL_PRODUCT_CLOSED_INSTALL_READINESS.md#最新断点w04-official-upload-activation-pack2026-12-21离线未签发)；新 PR 精确 HEAD/CI/审批以实时 #23。main/生产资金/历史账本未变，未连 Staging，不重做 P3/P4/R2/W04、不建R3。
 
