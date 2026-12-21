@@ -5,5 +5,5 @@
     "openai": "npm:openai@^4.52.5"
   },
   "nodeModulesDir": "auto",
-  "lock": "../deno.v4-candidate.lock"
+  "lock": "deno.lock"
 }
