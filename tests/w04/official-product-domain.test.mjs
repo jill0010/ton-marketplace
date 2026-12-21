@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   OFFICIAL_KINDS, normalizeOfficialIdentity, checkOfficialBatch, nextOfficialListingVersion, planOfficialIdentityRevision,
-  planOfficialUploadDrafts,
+  planOfficialUploadDrafts, planOfficialDraftSave,
 } from "../../supabase/functions/_shared/w04-official-product-domain.mjs";
 
 const addr = (c) => "0:" + c.repeat(64);
@@ -121,4 +121,60 @@ test("upload drafts reject a batch when the last asset is blocked or repeated", 
   const evidence = items.map(verified);
   assert.throws(() => planOfficialUploadDrafts(items,evidence,[nft("phone_number","B")]), /W04_DUPLICATE_ASSET/);
   assert.throws(() => planOfficialUploadDrafts([...items,items[0]],evidence,[]), /W04_DUPLICATE_ASSET/);
+});
+
+function pendingEdits() {
+  const items = [peer("channel","-1001"), nft("number","a")];
+  const proof = items.map(verified);
+  const edits = planOfficialUploadDrafts(items, proof, []).map((draft, i) =>
+    ({ draft, expectedVersion: i + 2 }));
+  const current = proof.map((evidence, i) => ({ evidence, version: i + 2 })).reverse();
+  return { edits, current };
+}
+
+test("draft save joins versions by asset and rebuilds immutable drafts in input order", () => {
+  const { edits, current } = pendingEdits();
+  current[0].evidence.identity = nft("phone_number","A");
+  const result = planOfficialDraftSave(edits, current, []);
+  assert.deepEqual(result, edits.map(({draft, expectedVersion}) => ({draft, version:expectedVersion+1})));
+  assert.ok(Object.isFrozen(result));
+  result.forEach(({draft}, i) => {
+    assert.notEqual(draft, edits[i].draft);
+    assert.ok(Object.isFrozen(result[i]) && Object.isFrozen(draft) && Object.isFrozen(draft.identity));
+  });
+  assert.equal(planOfficialDraftSave([edits[1]], [current[0]], [])[0].version, 4);
+});
+
+test("draft save refuses stale last version, missing inventory and newly occupied asset", () => {
+  const { edits, current } = pendingEdits();
+  assert.throws(() => planOfficialDraftSave(edits, current), /W04_INVENTORY_REQUIRED/);
+  assert.throws(() => planOfficialDraftSave(edits, current, [nft("gift","A")]), /W04_DUPLICATE_ASSET/);
+  current[0].version++;
+  assert.throws(() => planOfficialDraftSave(edits, current, []), /W04_LISTING_VERSION_CONFLICT/);
+  assert.equal(edits[0].expectedVersion, 2);
+});
+
+test("draft save rejects missing, duplicated or changed trusted evidence", () => {
+  const { edits, current } = pendingEdits();
+  for (const rows of [[], Array(2), [current[0],current[0]], [current[0],null]]) {
+    assert.throws(() => planOfficialDraftSave(edits, rows, []), /W04_/);
+  }
+  for (const change of [{saleRightRef:"new"}, {verificationRef:"changed"},
+    {identity:peer("group","-1001")}, {identity:peer("channel","-1001","ChangedName")}]) {
+    const revised = { ...current[1], evidence:{...current[1].evidence, ...change} };
+    assert.throws(() => planOfficialDraftSave(edits, [current[0],revised], []), /W04_DRAFT_MISMATCH/);
+  }
+});
+
+test("draft save rejects duplicate, sparse, relabelled and expanded input", () => {
+  const { edits, current } = pendingEdits();
+  for (const batch of [Array(2), [edits[0], edits[0]], [{...edits[0], role:"root"}, edits[1]]]) {
+    assert.throws(() => planOfficialDraftSave(batch, current, []), /W04_DRAFT_/);
+  }
+  const { draft } = edits[1];
+  for (const change of [{state:"published"}, {source:"member"}, {price:0}, {identity:null},
+    {identity:{...draft.identity, publicHandle:undefined}}, {identity:{...draft.identity, kind:"gift"}}]) {
+    const altered = {...edits[1], draft:{...draft,...change}};
+    assert.throws(() => planOfficialDraftSave([edits[0], altered], current, []), /W04_DRAFT_/);
+  }
 });
