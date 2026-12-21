@@ -6,7 +6,7 @@ from pathlib import Path
 
 packages = set()
 jsr = set()
-for path in ("deno.lock", "supabase/functions/deno.lock"):
+for path in ("deno.lock", "supabase/functions/deno.lock", "supabase/functions/deno.v4-candidate.lock"):
     lock = json.loads(Path(path).read_text())
     assert lock["version"] == "5"
     for name, row in lock.get("jsr", {}).items():

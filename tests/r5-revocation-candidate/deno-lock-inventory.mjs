@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
-const paths=["deno.lock","supabase/functions/deno.lock"];
+const paths=["deno.lock","supabase/functions/deno.lock","supabase/functions/deno.v4-candidate.lock"];
 const summaries=[],jsrRecords=new Map();
 for(const path of paths){
  const raw=readFileSync(path),lock=JSON.parse(raw.toString("utf8"));
