@@ -30,7 +30,7 @@ do $$begin for i in 1..3 loop
  elsif i=2 and not exists(select 1 from pg_roles where rolname='authenticated') then create role authenticated;
  elsif i=3 and not exists(select 1 from pg_roles where rolname='service_role') then create role service_role bypassrls;
  end if;end loop;end$$;
-create schema auth;create schema v4_ops_private;create schema v4_channel_admin_private;
+create schema auth;create schema v4_ops_private;
 create table auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz);
 create function auth.jwt() returns jsonb language sql stable as $$ select current_setting('request.jwt.claims',true)::jsonb $$;
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
@@ -44,9 +44,6 @@ create function v4_ops_private.member_for_session() returns v4_ops_private.membe
 create function v4_ops_private.member_for_basic_session() returns v4_ops_private.members language plpgsql as $$begin raise exception 'fast fixture denied' using errcode='42501';end$$;
 create function public.v4_ops_legacy_wallet_admission(boolean) returns boolean language sql as $$select false$$;
 create table public.products(id integer primary key,nft_item_address text,status text,type text);
-create table public.v4_offchain_channels(chat_id text primary key,username text,state text);
-create table v4_channel_admin_private.asset_intake(id uuid primary key,username text,withdrawn_at timestamptz);
-create table v4_channel_admin_private.asset_manual_publication(intake_id uuid references v4_channel_admin_private.asset_intake(id),version integer,primary key(intake_id,version));
 create table public.paid_order(id integer primary key,snapshot jsonb);
 insert into public.paid_order values(1,'{"paid":true}');
 """+exact("v4-admin-center-wallet-only.sql","v4_ops_private.auth_session")+exact("v4-admin-center-formal-mfa.sql","v4_ops_private.formal_session")+root_fn)
@@ -54,6 +51,77 @@ run(f"insert into auth.sessions values('{sid}','{actor}',null);insert into v4_op
 # Reuse this exact disposable fixture for the closed assembly; no cloud connection.
 # The combined review artifact never commits. A separate focus-only fixture can
 # simulate a future COMMIT and independently verify it without running old groups.
+mode=sys.argv[1:]
+if mode not in ([],["--closed-install-review"],["--dependency-closure-review"]):
+    raise SystemExit("Unknown isolated fixture mode")
+if mode!=["--closed-install-review"]:
+    # Disposable synthetic managed-role analogue, not actual Supabase. Existing
+    # public default table ACLs deliberately grant the three client roles.
+    run("""create role w04_closure_fixture_installer nologin noinherit createrole bypassrls;
+    grant create on database w04_draft_test to w04_closure_fixture_installer;
+    grant usage,create on schema public to w04_closure_fixture_installer;
+    grant usage on schema auth to w04_closure_fixture_installer;
+    grant select,update,trigger on public.products to w04_closure_fixture_installer;
+    alter default privileges for role w04_closure_fixture_installer in schema public
+      grant select,insert,update,delete on tables to anon,authenticated,service_role;""")
+    run("insert into public.products values(901,'0:"+format(901,"064x")+"','listed','gift')")
+    install="SET ROLE w04_closure_fixture_installer;"
+    combined=subprocess.check_output(["node",str(root/"scripts/prepare-w04-closed-install.mjs"),"--with-closed-dependencies"],text=True)
+    assert combined.endswith("ROLLBACK;\n\n") and not re.search(r"^COMMIT;$",combined,re.M)
+    dep_post=(ops/"w04-dependency-closure-postcheck.sql").read_text().strip()
+    w04_post=(ops/"w04-closed-install-postcheck.sql").read_text().strip()
+    assert dep_post in combined and w04_post in combined
+    no_residue="""select to_regnamespace('w04_official_private') is null
+    and to_regclass('public.telegram_nft_collection_allowlist') is null and to_regclass('public.v4_offchain_channels') is null
+    and to_regclass('v4_channel_admin_private.asset_intake') is null and to_regclass('v4_channel_admin_private.asset_manual_publication') is null
+    and not exists(select 1 from pg_roles where left(rolname,13)='w04_official_')
+    and not exists(select 1 from pg_trigger where left(tgname,4)='w04_')"""
+    original="""select snapshot->>'paid'='true' and (select count(*) from public.products)=1
+    and exists(select 1 from public.products where id=901 and status='listed' and type='gift' and nft_item_address='0:'||lpad(to_hex(901),64,'0')) from public.paid_order"""
+    namespace_absent="select to_regnamespace('v4_channel_admin_private') is null"
+    run(install+combined)
+    req(run(no_residue)=="t" and run(namespace_absent)=="t" and run(original)=="t","W04 four-dependency + unchanged W04 managed-role review rolls back every new object")
+    run("create table public.telegram_nft_collection_allowlist(id integer primary key);insert into public.telegram_nft_collection_allowlist values(7)")
+    run(install+combined,False,expected_error="W04_DEP_NOT_FRESH")
+    req(run("select id from public.telegram_nft_collection_allowlist")=="7" and run(namespace_absent)=="t" and run(original)=="t","W04 partial dependency presence HOLD: preexisting table and rows preserved")
+    run("drop table public.telegram_nft_collection_allowlist restrict") # disposable fixture only
+    run(install+combined.replace(dep_post,"GRANT SELECT ON public.v4_offchain_channels TO authenticated;\n"+dep_post,1),False,expected_error="W04_DEP_POST_TABLE_ACL")
+    req(run(no_residue)=="t" and run(namespace_absent)=="t" and run(original)=="t","W04 unexpected dependency grant late failure rolls back four tables and W04")
+    run(install+combined.replace(dep_post,"ALTER TABLE public.v4_offchain_channels ADD COLUMN unexpected_fixture text;\n"+dep_post,1),False,expected_error="W04_DEP_POST_SHAPE")
+    req(run(no_residue)=="t" and run(namespace_absent)=="t" and run(original)=="t","W04 late unexpected column fails exact shape and rolls back all four dependencies plus W04")
+    run(install+"create schema v4_channel_admin_private;create table v4_channel_admin_private.fixture_sentinel(id int primary key);insert into v4_channel_admin_private.fixture_sentinel values(5);grant usage on schema v4_channel_admin_private to authenticated")
+    ns_check="""select nspowner::regrole::text||':'||coalesce(nspacl::text,'') from pg_namespace where nspname='v4_channel_admin_private'"""
+    snapshot=run(ns_check)
+    run(install+combined)
+    req(run(no_residue)=="t" and run(ns_check)==snapshot and run("select id from v4_channel_admin_private.fixture_sentinel")=="5","W04 preexisting private namespace ACL and unrelated row preserved")
+    run(install+"grant create on schema v4_channel_admin_private to anon")
+    run(install+combined,False,expected_error="W04_DEP_NAMESPACE_OWNER_OR_CREATE")
+    run(install+"revoke create on schema v4_channel_admin_private from anon")
+    req(run(no_residue)=="t" and run(ns_check)==snapshot,"W04 external namespace CREATE rejected without touching existing namespace")
+    if mode==["--dependency-closure-review"]:
+        # Local disposable fixture only: simulated future commit, followed by
+        # an independent READ ONLY connection using the same limited owner.
+        run(install+combined.rsplit("ROLLBACK;",1)[0]+"COMMIT;")
+        run(install+"BEGIN READ ONLY;SET LOCAL search_path='pg_catalog';"+w04_post+dep_post+"COMMIT;",app="w04-dependency-independent-postcheck")
+        req(run(ns_check)==snapshot and run("select id from v4_channel_admin_private.fixture_sentinel")=="5" and run(original)=="t","W04 independent read-only shape/ACL/empty-table postcheck after simulated managed-role commit")
+        for role in ("anon","authenticated","service_role","w04_official_draft_caller","w04_official_proof_caller","w04_official_review_caller"):
+            for tab in ("public.telegram_nft_collection_allowlist","public.v4_offchain_channels","v4_channel_admin_private.asset_intake","v4_channel_admin_private.asset_manual_publication"):
+                run("SET ROLE "+role+";SELECT * FROM "+tab,False,expected_error="permission denied")
+        synthetic={"assetKey":"ton:nft:0:"+format(701,"064x"),"kind":"username","publicHandle":None,
+            "ownerSubject":"0:"+format(702,"064x"),"collectionAddress":"0:"+format(703,"064x"),"identifier":"candidate_username",
+            "ownerReviewRef":"owner_review_synthetic","saleReviewRef":"sale_review_synthetic","expiresAt":"2099-01-01T00:00:00Z"}
+        run("SET ROLE w04_official_review_caller;SELECT w04_official_private.approve_admission('"+json.dumps(synthetic)+"'::jsonb)",False,expected_error="W04_REVIEW_HOLD")
+        req(run("select count(*)=0 from w04_official_private.approved_sale_right")=="t","W04 roles cannot read closed tables; empty allowlist rejects NFT sale right without partial row")
+        run(install+combined,False,expected_error="W04_DEP_NOT_FRESH")
+        req(run(original)=="t","W04 combined reinstall rejected")
+        raise SystemExit(0)
+    run("drop table v4_channel_admin_private.fixture_sentinel restrict;drop schema v4_channel_admin_private restrict;delete from public.products where id=901") # disposable fixture only
+# Retain the already accepted original synthetic dependencies and original CI cases.
+run("""create schema v4_channel_admin_private;
+create table public.v4_offchain_channels(chat_id text primary key,username text,state text);
+create table v4_channel_admin_private.asset_intake(id uuid primary key,username text,withdrawn_at timestamptz);
+create table v4_channel_admin_private.asset_manual_publication(intake_id uuid references v4_channel_admin_private.asset_intake(id),version integer,primary key(intake_id,version));
+""")
 run("create table public.telegram_nft_collection_allowlist(asset_type text,network text,collection_address text,enabled boolean,verified_at timestamptz)")
 review=subprocess.check_output(["node",str(root/"scripts/prepare-w04-closed-install.mjs")],text=True)
 assert review.endswith("ROLLBACK;\n\n") and not re.search(r"^COMMIT;$",review,re.M)
