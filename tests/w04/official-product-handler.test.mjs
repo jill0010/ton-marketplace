@@ -6,13 +6,14 @@ const actor="11111111-1111-4111-8111-111111111111",sid="22222222-2222-4222-8222-
 const meta={description:"text only",price:{mode:"fixed_gram",amount:"1.000000001"}};
 const uploadItem=(assetKey=key,metadata=meta,kind=assetKey===key?"username":"channel")=>({assetKey,kind,metadata});
 const req=(body,method="POST",token="synthetic")=>new Request("https://fixture.invalid",{method,headers:{"content-type":"application/json",authorization:"Bearer "+token},body:method==="POST"?JSON.stringify(body):undefined});
-function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT",admin=false,prepareUpload,missing=false}={}){
+function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT",admin=false,prepareUpload,missing=false,resolved,resolveGiftLink}={}){
   const calls=[],release=[];
   const auth={getUser:async t=>{assert.equal(t,"synthetic");return {data:{user:{id:actor,is_anonymous:false}}};},getClaims:async()=>({data:{claims:{sub:actor,session_id:sid,role:"authenticated",aal:"aal2",is_anonymous:false,exp:Math.floor(Date.now()/1000)+600,...claims}}})};
   const db={async query(sql,params=[]){
     calls.push([sql,params]);
     if(sql.includes("FROM pg_catalog.pg_roles"))return {rows:[{value:principal}]};
     if(sql.includes(".authorize()"))return {rows:[{value:!deny}]};
+    if(sql.includes(".resolve_upload_identifiers"))return {rows:[{value:resolved??JSON.parse(params[0]).map(x=>({...x,assetKey:null}))}]};
     if(sql.includes(".upload_and_publish_batch")){
       if(error)throw error;
       return {rows:[{value:ack??JSON.parse(params[0]).map(x=>({assetKey:x.assetKey,version:3,state:"listed",productId:sid}))}]};
@@ -22,7 +23,7 @@ function fixture({claims={},principal=true,deny=false,error,ack,commit="COMMIT",
     if(sql==="COMMIT")return {command:commit};
     return {rows:[]};
   },release(discard){release.push(discard);}};
-  return {run:(admin?createOfficialProductAdminHandler:createOfficialProductHandler)({pool:{connect:async()=>db},auth,prepareUpload,allowedOrigins:["https://admin.fixture.invalid"]}),calls,release};
+  return {run:(admin?createOfficialProductAdminHandler:createOfficialProductHandler)({pool:{connect:async()=>db},auth,prepareUpload,resolveGiftLink,allowedOrigins:["https://admin.fixture.invalid"]}),calls,release};
 }
 const upload=(items=[uploadItem()])=>req({action:"upload_products",items});
 const read=()=>req({action:"read_listings",items:[{assetKey:key}]});
@@ -108,4 +109,39 @@ test("denied, occupied, invalid or Bot cannot trigger proof; failed proof never 
   const r=await f.run(upload());assert.equal(r.status,409);assert.equal((await r.json()).error,"OWNERSHIP_OR_SALE_RIGHT_HOLD");assert.equal(calls,1);
   assert.equal(f.calls.filter(([q])=>q.includes(".upload_and_publish_batch")).length,0);
   assert.equal((await f.run(read())).status,200);assert.equal(calls,1);
+});
+
+test("exact authorized alias resolution is read-only; gift locator only after released root lease",async()=>{
+ const gift="ton:nft:0:"+"b".repeat(64),aliases=[{kind:"username",identifier:"fixture_name"},{kind:"channel",identifier:"@fixture_channel"},{kind:"gift",identifier:"plushpepe-123"}];
+ let f,reads=0;f=fixture({resolved:aliases.map((x,i)=>({...x,assetKey:[key,other,null][i]})),resolveGiftLink:async slug=>{
+  assert.equal(slug,"plushpepe-123");assert.equal(f.calls.at(-1)[0],"COMMIT");assert.deepEqual(f.release,[false]);reads++;return gift;
+ },prepareUpload:async()=>assert.fail("resolution must not start proof")});
+ const r=await f.run(req({action:"resolve_identifiers",items:aliases}));assert.equal(r.status,200);
+ assert.deepEqual((await r.json()).items,aliases.map((x,i)=>({...x,assetKey:[key,other,gift][i]})));
+ assert.equal(reads,1);assert.equal(f.calls.filter(([q])=>q.includes(".resolve_upload_identifiers")).length,1);
+ assert.ok(!f.calls.some(([q])=>q.includes(".upload_and_publish_batch")));
+});
+test("alias resolution refuses unauthorized, unresolved, ambiguous, wrong-kind and malformed results",async()=>{
+ const alias={kind:"gift",identifier:"plushpepe-123"};let reads=0;
+ for(const opts of [{deny:true},{principal:false},{resolved:[{...alias,assetKey:other}]},{resolved:[]},{resolved:[{...alias,assetKey:key,ownerSubject:"private"}]}]){
+  const f=fixture({...opts,resolveGiftLink:async()=>{reads++;return key}});
+  assert.notEqual((await f.run(req({action:"resolve_identifiers",items:[alias]}))).status,200);
+ }
+ assert.equal(reads,0);
+ const f=fixture({resolveGiftLink:async()=>{reads++;return key}});
+ assert.equal((await f.run(req({action:"resolve_identifiers",items:[{kind:"username",identifier:"unknown_name"}]}))).status,409);
+ const dup=[alias,{kind:"gift",identifier:"different-123"}];
+ assert.equal((await fixture({resolved:dup.map(a=>({...a,assetKey:key}))}).run(req({action:"resolve_identifiers",items:dup}))).status,409);
+ for(const bad of [{kind:"bot",identifier:"@fixture_bot"},{...alias,identifier:"https://other.invalid/nft/x"},{...alias,owner:"fake"}]){
+  const z=fixture();assert.notEqual((await z.run(req({action:"resolve_identifiers",items:[bad]}))).status,200);assert.equal(z.calls.length,0);
+ }
+ assert.equal(reads,0);
+});
+test("resolved alias forwarded as assertion, never as name; mismatch rolls back",async()=>{
+ const item={...uploadItem(),identifier:"fixture_name"};const f=fixture();
+ assert.equal((await f.run(upload([item]))).status,200);
+ const actual=JSON.parse(f.calls.find(([q])=>q.includes(".upload_and_publish_batch"))[1][0])[0];
+ assert.equal(actual.identifier,"fixture_name");assert.equal(actual.metadata.name,undefined);
+ const bad=fixture({error:Object.assign(Error("W04_IDENTIFIER_HOLD"),{code:"P0001"})});
+ const r=await bad.run(upload([item]));assert.equal(r.status,409);assert.equal((await r.json()).error,"IDENTIFIER_RESOLUTION_HOLD");assert.equal(bad.calls.at(-1)[0],"ROLLBACK");
 });

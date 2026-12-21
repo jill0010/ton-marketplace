@@ -213,7 +213,8 @@ BEGIN
  IF jsonb_array_length(items) NOT BETWEEN 1 AND 50 THEN RAISE EXCEPTION 'W04_BATCH_SHAPE'; END IF;
  FOR item IN SELECT value FROM jsonb_array_elements(items) LOOP
   IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR NOT (item ?& ARRAY['assetKey','kind','metadata'])
-  OR item-ARRAY['assetKey','kind','metadata']<>'{}'::jsonb
+  OR item-ARRAY['assetKey','kind','metadata','identifier']<>'{}'::jsonb
+  OR (item ? 'identifier' AND jsonb_typeof(item->'identifier') IS DISTINCT FROM 'string')
   OR jsonb_typeof(item->'assetKey') IS DISTINCT FROM 'string'
   OR item->>'assetKey' !~ '^(ton:nft:0:[0-9a-f]{64}|telegram:(chat:-|user:)[1-9][0-9]{0,18})$'
   OR jsonb_typeof(item->'kind') IS DISTINCT FROM 'string'
@@ -252,6 +253,13 @@ BEGIN
    WHEN 'gift' THEN n:=o.gift_title;m:=o.gift_slug;
    ELSE RAISE EXCEPTION 'W04_PUBLICATION_HOLD';
   END CASE;
+  -- A human-friendly locator is not authority. Bind it to the current
+  -- independently reviewed/observed identity while holding the same locks
+  -- as publication; a stale or mismatched alias rolls back the whole batch.
+  IF item ? 'identifier' AND item->>'identifier' IS DISTINCT FROM
+   (CASE g.kind WHEN 'username' THEN g.identifier WHEN 'phone_number' THEN g.identifier
+     WHEN 'gift' THEN o.gift_slug ELSE g.public_handle END)
+  THEN RAISE EXCEPTION 'W04_IDENTIFIER_HOLD'; END IF;
   IF n IS NULL OR (g.kind='gift' AND m IS NULL) THEN RAISE EXCEPTION 'W04_PUBLICATION_HOLD'; END IF;
   save_items:=save_items||jsonb_build_array(jsonb_build_object('assetKey',k,'expectedVersion',0,'metadata',
     meta||jsonb_build_object('name',n,'mediaRef',m)));
@@ -291,4 +299,43 @@ END $$;
 REVOKE ALL ON FUNCTION w04_official_private.proof_scope_for_upload(text)
  FROM PUBLIC,anon,authenticated,service_role,w04_official_draft_caller,w04_official_review_caller,w04_official_proof_caller;
 GRANT EXECUTE ON FUNCTION w04_official_private.proof_scope_for_upload(text) TO w04_official_proof_caller;
+-- Exact, root-authorized lookup, not a catalogue search or proof issuance.
+-- Return only canonical keys; gift observations are just locator hints and
+-- will be freshly verified before the existing atomic upload transaction.
+CREATE FUNCTION w04_official_private.resolve_upload_identifiers(items jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE item jsonb; k text; ident text; matches text[]; acks jsonb:='[]';
+BEGIN
+ PERFORM w04_official_private.authorize();
+ IF jsonb_typeof(items) IS DISTINCT FROM 'array' THEN RAISE EXCEPTION 'W04_BATCH_SHAPE'; END IF;
+ IF jsonb_array_length(items) NOT BETWEEN 1 AND 50 THEN RAISE EXCEPTION 'W04_BATCH_SHAPE'; END IF;
+ FOR item IN SELECT value FROM jsonb_array_elements(items) LOOP
+  IF jsonb_typeof(item) IS DISTINCT FROM 'object' OR item-ARRAY['kind','identifier']<>'{}'::jsonb
+   OR jsonb_typeof(item->'kind') IS DISTINCT FROM 'string' OR jsonb_typeof(item->'identifier') IS DISTINCT FROM 'string'
+  THEN RAISE EXCEPTION 'W04_BATCH_SHAPE'; END IF;
+  k:=item->>'kind';ident:=item->>'identifier';
+  IF NOT (CASE k WHEN 'username' THEN ident ~ '^[a-z][a-z0-9_]{3,31}$'
+   WHEN 'phone_number' THEN ident ~ '^888[0-9]{8}$'
+   WHEN 'channel' THEN ident ~ '^@[a-z][a-z0-9_]{3,31}$'
+   WHEN 'group' THEN ident ~ '^@[a-z][a-z0-9_]{3,31}$'
+   WHEN 'gift' THEN ident ~ '^[a-z][a-z0-9]{0,100}-[0-9]{1,12}$' ELSE false END)
+  THEN RAISE EXCEPTION 'W04_IDENTIFIER_HOLD'; END IF;
+  SELECT array_agg(x.asset_key) INTO matches FROM (
+   SELECT g.asset_key FROM w04_official_private.approved_sale_right g
+   LEFT JOIN w04_official_private.ownership_observation o USING(asset_key)
+   WHERE g.kind=k AND g.reviewed_by IS NOT NULL AND w04_official_private.scope_valid(g)
+   AND (CASE k WHEN 'username' THEN g.identifier=ident WHEN 'phone_number' THEN g.identifier=ident
+     WHEN 'gift' THEN o.gift_slug=ident AND o.observed_at IS NOT NULL AND o.scope=w04_official_private.scope_json(g)
+     ELSE g.public_handle=ident END)
+   LIMIT 2
+  ) x;
+  IF coalesce(cardinality(matches),0)>1 THEN RAISE EXCEPTION 'W04_IDENTIFIER_HOLD'; END IF;
+  acks:=acks||jsonb_build_array(jsonb_build_object('kind',k,'identifier',ident,'assetKey',matches[1]));
+ END LOOP;
+ PERFORM w04_official_private.authorize();
+ RETURN acks;
+END $$;
+REVOKE ALL ON FUNCTION w04_official_private.resolve_upload_identifiers(jsonb)
+ FROM PUBLIC,anon,authenticated,service_role,w04_official_draft_caller,w04_official_proof_caller,w04_official_review_caller;
+GRANT EXECUTE ON FUNCTION w04_official_private.resolve_upload_identifiers(jsonb) TO w04_official_draft_caller;
 COMMIT;

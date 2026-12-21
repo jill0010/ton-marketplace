@@ -58,7 +58,6 @@ export function createOfficialOwnershipReader({decodeAddress,tonApiKey="",observ
   return async scope=>{
     try {
       if(!scope||typeof scope.assetKey!=="string"||!key.test(scope.assetKey)||!uuid.test(scope.grantId)||!uuid.test(scope.verificationId)||!uuid.test(scope.attemptId))fail();
-      const observedAt=new Date().toISOString();
       if(["username","phone_number","gift"].includes(scope.kind)){
         const item=scope.assetKey.slice(8),collection=scope.collectionAddress,owner=scope.ownerSubject;
         if(!raw.test(item)||!raw.test(collection)||!raw.test(owner)||scope.publicHandle!==null||typeof decodeAddress!=="function")fail();
@@ -76,7 +75,10 @@ export function createOfficialOwnershipReader({decodeAddress,tonApiKey="",observ
         if(cb.length!==1||address(cb[0],decodeAddress)!==item)fail();
         const presentation=scope.kind==="gift"?await giftPresentation(item,collection,owner,index):{};
         if(await readItem()!==index)fail();
-        return {scope,source:"ton_chain_direct",observedAt,...presentation};
+        // Timestamp the completed final ownership observation, not the
+        // instant before the first provider read. The DB still compares it
+        // strictly to the attempt start, expiry and current grant.
+        return {scope,source:"ton_chain_direct",observedAt:new Date().toISOString(),...presentation};
       }
       if(!["channel","group"].includes(scope.kind)||scope.collectionAddress!==null||scope.identifier!==null||
          !/^@[a-z][a-z0-9_]{3,31}$/.test(scope.publicHandle)||!scope.assetKey.startsWith("telegram:chat:-")||
@@ -87,7 +89,7 @@ export function createOfficialOwnershipReader({decodeAddress,tonApiKey="",observ
       if(bot?.is_bot!==true||safeTelegramId(bot.id)!==botId)fail();
       const read=(method,body)=>telegramRead(observerBotToken,method,body,fetcher);
       if(await observeChannel(chat,scope.publicHandle.slice(1),owner,botId,read,scope.kind==="channel"?"channel":"supergroup")!=="verified")fail();
-      return {scope,source:"telegram_creator",observedAt};
+      return {scope,source:"telegram_creator",observedAt:new Date().toISOString()};
     }catch{fail();}
   };
 }

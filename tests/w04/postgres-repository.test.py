@@ -361,6 +361,9 @@ def uploaditem(i,**overrides):
     item={"assetKey":akeys[i],"kind":akinds[i],"metadata":{"description":"Synthetic upload","priceMode":"anchored_usdt","priceUnits":"12345678"}}
     item.update(overrides);return item
 def upload(items):return "select w04_official_private.upload_and_publish_batch("+quote(json.dumps(items))+"::jsonb)"
+aliases=["candidate_username","88887654321","plushpepe-123","@candidate_channel","@candidate_group"]
+def resolve(items):return "select w04_official_private.resolve_upload_identifiers("+quote(json.dumps(items))+"::jsonb)"
+def locator(i):return {"kind":akinds[i],"identifier":aliases[i]}
 def readreview(i):return "select w04_official_private.read_review_status("+quote(akeys[i])+")"
 def newobs(i,extra=None):
     obj=extra if extra is not None else ({"giftSlug":"plushpepe-123","giftTitle":"Plush Pepe #123"} if i==2 else {})
@@ -388,6 +391,13 @@ for i in range(5):
     row=json.loads(run(review_prefix+approved(i)));grants.append(row["grantId"])
 run(review_prefix+approved(0),False)
 req(len(set(grants))==5 and json.loads(run(review_prefix+readreview(0)))["scope"]["grantId"]==grants[0],"independent reviewed sale rights and exact private status")
+for role in ("anon","authenticated","service_role","w04_official_proof_caller","w04_official_review_caller"):
+    run("set role "+role+";"+resolve([locator(0)]),False)
+run(prefix(aal="aal1")+resolve([locator(0)]),False)
+for bad in ([{"kind":"bot","identifier":"@candidate_bot"}],[{"kind":"username","identifier":"%"}],[dict(locator(0),ownerSubject="forged")]):
+    run(prefix()+resolve(bad),False)
+res=json.loads(run(prefix()+resolve([locator(i) for i in range(5)])))
+req(res==[dict(locator(i),assetKey=akeys[i] if i!=2 else None) for i in range(5)] and counts()=="0:0:0:0","exact root-only alias lookup, no gift inference before proof, no business writes")
 # Upload-specific proof initiation is restricted and reuses the same
 # observation pipeline, but may never invalidate previously listed stock.
 scopeupload="select w04_official_private.proof_scope_for_upload("+quote(akeys[0])+")"
@@ -400,6 +410,19 @@ run(proof_prefix+newobs(2,{}),False)
 run(proof_prefix+newobs(2,{"giftSlug":"fake-123","giftTitle":"Plush Pepe #123"}),False)
 run(proof_prefix+newobs(0,{"giftSlug":"fake-123","giftTitle":"Fake #123"}),False)
 for i in range(5):run(proof_prefix+newobs(i))
+res=json.loads(run(prefix()+resolve([locator(i) for i in range(5)])))
+req(res==[dict(locator(i),assetKey=akeys[i]) for i in range(5)],"five aliases resolve to exact reviewed keys with sanitized gift observation")
+# Two approved NFT keys claiming the same gift slug are not auto-selected.
+another=key(799)
+ambiguous="select w04_official_private.record_ownership(jsonb_build_object('scope',w04_official_private.proof_scope("+quote(another)+"),'source','ton_chain_direct','observedAt',clock_timestamp(),'giftSlug','plushpepe-123','giftTitle','Plush Pepe #123'))"
+run("begin;"+review_prefix+approved(2,assetKey=another)+";reset role;"+proof_prefix+ambiguous+";reset role;"+prefix()+resolve([locator(2)]),False,expected_error="W04_IDENTIFIER_HOLD")
+req(run("select count(*) from w04_official_private.approved_sale_right where asset_key="+quote(another))=="0","conflicting gift aliases fail closed; synthetic conflict rolled back")
+run("update w04_official_private.approved_sale_right set expires_at=clock_timestamp()-interval '1 second' where asset_key="+quote(akeys[1]))
+req(json.loads(run(prefix()+resolve([locator(1)])))[0]["assetKey"] is None,"expired review does not resolve")
+run("update w04_official_private.approved_sale_right set expires_at='2099-01-01T00:00:00Z' where asset_key="+quote(akeys[1]))
+for wrong in ([uploaditem(0,identifier="different_name"),uploaditem(1)], [uploaditem(0),uploaditem(2,identifier="different-123")],[uploaditem(3,identifier="@wrong_channel")]):
+    run(prefix()+upload(wrong),False,expected_error="W04_IDENTIFIER_HOLD")
+req(counts()=="0:0:0:0","alias mismatch under publication locks rolls back whole batch")
 for invalid in ([uploaditem(0),uploaditem(5)],[uploaditem(0),uploaditem(0)],[uploaditem(0,actor=actor)],[uploaditem(0,metadata={"description":"","priceMode":"fixed_gram","priceUnits":"1","mediaRef":"x"})],[uploaditem(0,kind="gift")]):
     run(prefix()+upload(invalid),False)
 # valid first save, then invalid price in a later sorted key: entire procedure rolls back.
@@ -411,7 +434,7 @@ run("update w04_official_private.ownership_observation set observed_at=clock_tim
 run(prefix()+upload([uploaditem(0),uploaditem(2)]),False)
 req(counts()=="0:0:0:0","stale gift proof prevents whole batch publication")
 run(proof_prefix+newobs(2))
-published=json.loads(run(prefix()+upload([uploaditem(i) for i in range(5)])))
+published=json.loads(run(prefix()+upload([uploaditem(i,identifier=aliases[i]) for i in range(5)])))
 req(len(published)==5 and all(r["state"]=="listed" and r["version"]==3 for r in published) and counts()=="5:5:5:5","single SQL upload atomically lists five independent kinds")
 listing=json.loads(run(prefix()+"select w04_official_private.read_publication_batch(array["+','.join(map(quote,akeys))+"]::text[])"))
 bykind={r["product"]["type"]:r["product"] for r in listing if r["product"]}
