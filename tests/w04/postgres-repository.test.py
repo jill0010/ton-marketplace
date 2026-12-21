@@ -345,15 +345,11 @@ run(proof_prefix+finish(new))
 run(proof_prefix+finish(new),False,expected_error="W04_PROOF_STALE")
 req(run("select w04_official_private.publication_ready("+quote(pkeys[1])+")")=="t","latest proof attempt once only; exact refresh preserves listed version")
 
-# Admin integration: reuse the disposable fixture, synthetic independently
-# reviewed decisions and exact P3 guard. No native hosted review or images.
+# Final admin contract: one upload, no independent media/draft/reserve actions.
 run((ops/"w04-official-product-admin-integration.sql").read_text())
 akeys=[key(701),key(702),key(703),"telegram:chat:-700001","telegram:chat:-700002","telegram:user:700003"]
 akinds=["username","phone_number","gift","channel","group","bot"]
 review_prefix="set role w04_official_review_caller;"
-def reqint(items):return "select w04_official_private.request_admission_batch("+quote(json.dumps(items))+"::jsonb)"
-def proposed(i):return {"assetKey":akeys[i],"kind":akinds[i]}
-def readint(keys):return "select w04_official_private.read_admission_batch(array["+','.join(map(quote,keys))+"]::text[])"
 def approved(i,**overrides):
     obj={"assetKey":akeys[i],"kind":akinds[i],"publicHandle":None if i<3 else ["@candidate_channel","@candidate_group","@candidate_bot"][i-3],
     "ownerSubject":wallet if i<3 else "700009","collectionAddress":collections[i] if i<3 else None,
@@ -361,89 +357,62 @@ def approved(i,**overrides):
     "ownerReviewRef":"owner_review_"+str(i),"saleReviewRef":"sale_review_"+str(i),
     "expiresAt":"2099-01-01T00:00:00Z"}
     obj.update(overrides);return "select w04_official_private.approve_admission("+quote(json.dumps(obj))+"::jsonb)"
-def media(i,content,mime="image/png"):
-    return "select w04_official_private.submit_media("+','.join([quote(akeys[i]),quote(mime),quote(content)])+")"
+def uploaditem(i,**overrides):
+    item={"assetKey":akeys[i],"kind":akinds[i],"metadata":{"description":"Synthetic upload","priceMode":"anchored_usdt","priceUnits":"12345678"}}
+    item.update(overrides);return item
+def upload(items):return "select w04_official_private.upload_and_publish_batch("+quote(json.dumps(items))+"::jsonb)"
 def readreview(i):return "select w04_official_private.read_review_status("+quote(akeys[i])+")"
-def mediareview(i,ref,grant):
-    return "select w04_official_private.approve_media("+','.join([quote(akeys[i]),quote(ref),quote(grant),"'reviewed_image'","'2098-01-01T00:00:00Z'"])+")"
-def newobs(i):return "select w04_official_private.record_ownership(jsonb_build_object('scope',w04_official_private.proof_scope("+quote(akeys[i])+"),'source',"+quote("ton_chain_direct" if i<3 else "telegram_creator")+",'observedAt',clock_timestamp()))"
-def newcommercial(i,v=0,ref=None):return {"assetKey":akeys[i],"expectedVersion":v,"metadata":{"name":"Reviewed fixture","description":"Synthetic media candidate","mediaRef":ref,"priceMode":"fixed_gram","priceUnits":"12345678"}}
-def newmut(fn,items):
-    arg=quote(json.dumps([{"assetKey":akeys[i],"expectedVersion":v} for i,v in items]))+"::jsonb"
-    return "select w04_official_private."+fn+"("+arg+(",true" if fn=="change_listing_hold" else "")+")"
+def newobs(i,extra=None):
+    obj=extra if extra is not None else ({"giftSlug":"plushpepe-123","giftTitle":"Plush Pepe #123"} if i==2 else {})
+    return "select w04_official_private.record_ownership(jsonb_build_object('scope',w04_official_private.proof_scope("+quote(akeys[i])+"),'source',"+quote("ton_chain_direct" if i<3 else "telegram_creator")+",'observedAt',clock_timestamp())||"+quote(json.dumps(obj))+"::jsonb)"
+def counts():
+    return run("select "+ "||':'||".join("(select count(*)::text from w04_official_private."+t+" where asset_key in ("+','.join(map(quote,akeys))+"))" for t in ('drafts','commercial','listing_hold','official_catalog')))
 for role in ("anon","authenticated","service_role","w04_official_proof_caller","w04_official_review_caller"):
-    run("set role "+role+";"+reqint([proposed(0)]),False)
+    run("set role "+role+";"+upload([uploaditem(0)]),False)
 for role in ("anon","authenticated","service_role","w04_official_proof_caller","w04_official_draft_caller"):
     run("set role "+role+";"+approved(0),False)
     run("set role "+role+";"+readreview(0),False)
 run(review_prefix+"select * from w04_official_private.approved_sale_right",False)
 run(review_prefix+"select w04_official_private.proof_scope("+quote(akeys[0])+")",False)
-run(prefix()+"select * from w04_official_private.media_submission",False)
-run(prefix(aal="aal1")+reqint([proposed(0)]),False)
-req(True,"admin/reviewer/verifier distinct ACL, no table DML or weak session")
-run(prefix()+reqint([proposed(0),{"assetKey":akeys[1],"kind":"channel"}]),False)
-req(run("select count(*) from w04_official_private.admission_request")=="0","invalid second request rolls back first")
-rows=json.loads(run(prefix()+reqint([proposed(i) for i in range(6)])))
-states={r["kind"]:r["state"] for r in json.loads(run(prefix()+readint(akeys)))}
-req(len(rows)==6 and sum(v=="pending" for v in states.values())==5 and states["bot"]=="bot_hold","five independent pending requests, Bot HOLD in same batch")
-run(prefix()+reqint([{"assetKey":akeys[0],"kind":"gift"}]),False)
-run(prefix()+reqint([dict(proposed(0),ownerSubject=wallet)]),False)
-run(prefix()+save([newcommercial(0)]),False)
+run(prefix(aal="aal1")+upload([uploaditem(0)]),False)
+for sig in ("snapshot(text[])","write_batch(jsonb,boolean)","save_commercial_batch(jsonb)","read_commercial_batch(text[])","change_listing_hold(jsonb,boolean)","publish_batch(jsonb)"):
+    req(run("select has_function_privilege('w04_official_draft_caller','w04_official_private."+sig+"','EXECUTE')")=="f","closed intermediate "+sig)
+req(run("select to_regclass('w04_official_private.media_submission') is null and to_regclass('w04_official_private.admission_request') is null")=="t","no manual media or request tables")
 run(review_prefix+approved(5),False)
 run(review_prefix+approved(0,saleReviewRef="owner_review_0"),False)
 run(review_prefix+approved(0,expiresAt="infinity"),False)
 run(review_prefix+approved(0,collectionAddress="0:"+format(999,"064x")),False)
-req(run("select count(*) from w04_official_private.approved_sale_right where asset_key="+quote(akeys[0]))=="0","proposal/forged review/unknown collection/Bot cannot grant ownership")
+req(counts()=="0:0:0:0","no unauthorized or invalid grant upload")
 grants=[]
 for i in range(5):
-    row=json.loads(run(review_prefix+approved(i)))
-    grants.append(row["grantId"])
+    row=json.loads(run(review_prefix+approved(i)));grants.append(row["grantId"])
 run(review_prefix+approved(0),False)
-req(len(set(grants))==5 and json.loads(run(prefix()+readint([akeys[0]])))[0]["state"]=="approved" and json.loads(run(review_prefix+readreview(0)))["scope"]["grantId"]==grants[0],"independent actual grant insert, exact private reconciliation, no silent reissue or proof")
-run(prefix()+save([newcommercial(0)]),False)
-run(proof_prefix+newobs(0))
-req(json.loads(run(prefix()+readint([akeys[0]])))[0]["state"]=="verified","only trusted fresh provider proof advances admission")
-# Actual opaque binding generated from private byte content. Synthetic PNG
-# signature is not a safe image decoder and no public renderer is connected.
-import hashlib
-png=bytes.fromhex("89504e470d0a1a0a00000000")
-blob=base64.b64encode(png).decode()
-mref="sha256_"+hashlib.sha256(png).hexdigest()
-for mime,encoded in (("image/svg+xml",blob),("image/jpeg",blob),("image/png","https://x.invalid")):
-    run(prefix()+media(2,encoded,mime),False)
-run(prefix()+"select w04_official_private.submit_media("+quote(akeys[2])+",'image/png',repeat('a',349532))",False)
-r=json.loads(run(prefix()+media(2,blob)))
-req(r=={"assetKey":akeys[2],"mediaRef":mref,"submitted":True} and json.loads(run(prefix()+media(2,blob)))==r,"content-addressed media, MIME/size/URL rejection and deterministic reconciliation")
-run(prefix()+media(5,blob),False)
-run(review_prefix+mediareview(0,mref,grants[0]),False)
-run(review_prefix+mediareview(2,mref,grants[0]),False)
-run(prefix()+mediareview(2,mref,grants[2]),False)
-run(proof_prefix+mediareview(2,mref,grants[2]),False)
-rawread="select w04_official_private.read_media_for_review("+quote(akeys[2])+","+quote(mref)+")"
-run(prefix()+rawread,False)
-req(json.loads(run(review_prefix+rawread))["contentBase64"]==blob,"private review can inspect exact bytes; admin/verifier cannot review or swap media")
-for i in (1,2,3,4):run(proof_prefix+newobs(i))
-run(prefix()+save([newcommercial(i,ref=mref if i==2 else None) for i in range(5)]))
-run(prefix()+newmut("change_listing_hold",[(i,1) for i in range(5)]))
-run(prefix()+newmut("publish_batch",[(0,2),(2,2)]),False)
-req(run("select count(*) from w04_official_private.official_catalog where asset_key in ("+quote(akeys[0])+","+quote(akeys[2])+")")=="0","unreviewed media holds entire mixed publish batch")
-run(review_prefix+mediareview(2,mref,grants[2]))
-status=json.loads(run(prefix()+readint([akeys[2]])))[0]
-req(status["state"]=="verified" and status["media"]==[{"mediaRef":mref,"contentType":"image/png","state":"approved"}] and "grantId" not in str(status),"admin media status sanitized and exact")
-published=json.loads(run(prefix()+newmut("publish_batch",[(i,2) for i in range(5)])))
-req(len(published)==5 and all(r["state"]=="listed" and r["version"]==3 for r in published),"five-category complete admin request / review / proof / draft / hold / closed publication")
-# Revocation preserves immutable catalogue/custody; never auto restores stock.
+req(len(set(grants))==5 and json.loads(run(review_prefix+readreview(0)))["scope"]["grantId"]==grants[0],"independent reviewed sale rights and exact private status")
+run(prefix()+upload([uploaditem(0)]),False)
+run(proof_prefix+newobs(2,{}),False)
+run(proof_prefix+newobs(2,{"giftSlug":"fake-123","giftTitle":"Plush Pepe #123"}),False)
+run(proof_prefix+newobs(0,{"giftSlug":"fake-123","giftTitle":"Fake #123"}),False)
+for i in range(5):run(proof_prefix+newobs(i))
+for invalid in ([uploaditem(0),uploaditem(5)],[uploaditem(0),uploaditem(0)],[uploaditem(0,actor=actor)],[uploaditem(0,metadata={"description":"","priceMode":"fixed_gram","priceUnits":"1","mediaRef":"x"})],[uploaditem(0,kind="gift")]):
+    run(prefix()+upload(invalid),False)
+# valid first save, then invalid price in a later sorted key: entire procedure rolls back.
+bad=uploaditem(1);bad["metadata"]["priceUnits"]="0"
+run(prefix()+upload([uploaditem(0),bad]),False)
+req(counts()=="0:0:0:0","late invalid price leaves no draft, commercial, hold or catalogue row")
+# Ordinary inventory conflict rejects the entire batch, then remove only fixture.
+run("update w04_official_private.ownership_observation set observed_at=clock_timestamp()-interval '10 minutes' where asset_key="+quote(akeys[2]))
+run(prefix()+upload([uploaditem(0),uploaditem(2)]),False)
+req(counts()=="0:0:0:0","stale gift proof prevents whole batch publication")
+run(proof_prefix+newobs(2))
+published=json.loads(run(prefix()+upload([uploaditem(i) for i in range(5)])))
+req(len(published)==5 and all(r["state"]=="listed" and r["version"]==3 for r in published) and counts()=="5:5:5:5","single SQL upload atomically lists five independent kinds")
+listing=json.loads(run(prefix()+"select w04_official_private.read_publication_batch(array["+','.join(map(quote,akeys))+"]::text[])"))
+bykind={r["product"]["type"]:r["product"] for r in listing if r["product"]}
+req(bykind["username"]["name"]=="@candidate_username" and bykind["phone_number"]["name"]=="+88887654321" and bykind["channel"]["name"]=="@candidate_channel" and bykind["group"]["name"]=="@candidate_group","trusted canonical identity labels")
+req(bykind["gift"]["name"]=="Plush Pepe #123" and bykind["gift"]["productMetadata"]=={"telegram_url":"https://t.me/nft/plushpepe-123"} and all(v["productMetadata"]=={} for k,v in bykind.items() if k!="gift") and all(not v["checkoutEnabled"] for v in bykind.values()),"gift only official animation reference; other kinds text-only; checkout disabled")
+req(next(r for r in listing if r["assetKey"]==akeys[5])["state"]=="missing","Bot HOLD independent of five valid kinds")
+run(prefix()+upload([uploaditem(0)]),False)
+req(counts()=="5:5:5:5","duplicate upload cannot replace listed asset")
 revoke="select w04_official_private.revoke_admission("+quote(akeys[0])+","+quote(grants[0])+",'revocation_review')"
-run(prefix()+revoke,False)
-run(review_prefix+revoke)
-run(review_prefix+revoke,False)
-run(proof_prefix+newobs(0),False)
-run(review_prefix+"select w04_official_private.revoke_media("+quote(akeys[2])+","+quote(mref)+",'media_revoked')")
-req(run("select inventory_state from w04_official_private.evidence where asset_key="+quote(akeys[0]))=="reserved" and
- run("select w04_official_private.publication_ready("+quote(akeys[0])+")")=="f" and
- run("select w04_official_private.publication_ready("+quote(akeys[2])+")")=="f" and
- run("select snapshot->>'paid' from public.paid_order")=="true","revocations irreversible, unavailable and custody/paid snapshot preserved")
-# Media cap serializes by admission row, no extra resources.
-for salt in [1,2]:run(prefix()+media(2,base64.b64encode(png+bytes([salt])).decode()))
-run(prefix()+media(2,base64.b64encode(png+b"x").decode()),False,expected_error="W04_MEDIA_LIMIT")
-req(run("select count(*) from w04_official_private.media_submission where asset_key="+quote(akeys[2]))=="3","bounded private per-asset media")
+run(prefix()+revoke,False);run(review_prefix+revoke);run(review_prefix+revoke,False);run(proof_prefix+newobs(0),False)
+req(run("select inventory_state from w04_official_private.evidence where asset_key="+quote(akeys[0]))=="reserved" and run("select w04_official_private.publication_ready("+quote(akeys[0])+")")=="f" and run("select snapshot->>'paid' from public.paid_order")=="true","revocation preserves custody and paid snapshot")

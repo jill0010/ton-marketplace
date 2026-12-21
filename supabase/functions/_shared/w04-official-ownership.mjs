@@ -1,6 +1,7 @@
 // Server-only, dormant verifier; the scope comes from the separate approved
 // sale-right record, never from the administrator's HTTP request. No fallback
-// to public metadata, cached NFT lookups, Bot Token or wallet address alone.
+// to cached NFT ownership lookups, Bot Token or wallet address alone.
+// Gift presentation is derived from the exact verified NFT, not user media.
 import {telemintItemIndex} from "./admin-live-collectible.ts";
 import {telegramRead,observeChannel,safeTelegramId} from "../v4-telegram-login/offchain-channel.ts";
 const raw=/^0:[0-9a-f]{64}$/;
@@ -32,6 +33,28 @@ export function createOfficialOwnershipReader({decodeAddress,tonApiKey="",observ
     if(data?.ok!==true||data.result?.exit_code!==0||!Array.isArray(data.result.stack))fail();
     return data.result.stack;
   };
+  async function giftPresentation(item,collection,owner,index){
+    const url=new URL("https://toncenter.com/api/v3/nft/items");
+    url.searchParams.set("address",item);url.searchParams.set("limit","1");url.searchParams.set("offset","0");
+    const r=await fetcher(url.href,{redirect:"error",signal:AbortSignal.timeout(4000),headers:tonApiKey?{"X-API-Key":tonApiKey}:{}});
+    if(!r.ok)fail();
+    const data=await r.json(),rows=data?.nft_items;
+    if(!Array.isArray(rows)||rows.length!==1)fail();
+    const n=rows[0],idx=n?.index;
+    if(n?.address?.toLowerCase()!==item||n.collection_address?.toLowerCase()!==collection||n.owner_address?.toLowerCase()!==owner||
+       n.init!==true||!(typeof idx==="string"&&/^(0|[1-9][0-9]*)$/.test(idx)||Number.isSafeInteger(idx)&&idx>=0)||String(idx)!==index)fail();
+    const rawNames=[n.content?.name];
+    const entries=Object.entries(data.metadata??{}).filter(([k])=>k.toLowerCase()===item);
+    if(entries.length>1)fail();
+    const tokens=entries[0]?.[1]?.token_info;
+    if(tokens!==undefined){if(!Array.isArray(tokens)||tokens.length!==1)fail();rawNames.push(tokens[0]?.name);}
+    const names=rawNames.filter(v=>v!==undefined&&v!==null);
+    if(!names.length||names.some(v=>typeof v!=="string"||v!==names[0]))fail();
+    const name=names[0],match=name.match(/^([A-Za-z][A-Za-z0-9 '’\-]{0,100}) #([0-9]{1,12})$/);
+    if(!match||match[1].trim()!==match[1])fail();
+    const giftSlug=match[1].replace(/[^A-Za-z0-9]/g,"").toLowerCase()+"-"+match[2];
+    return {giftSlug,giftTitle:name};
+  }
   return async scope=>{
     try {
       if(!scope||typeof scope.assetKey!=="string"||!key.test(scope.assetKey)||!uuid.test(scope.grantId)||!uuid.test(scope.verificationId)||!uuid.test(scope.attemptId))fail();
@@ -50,8 +73,10 @@ export function createOfficialOwnershipReader({decodeAddress,tonApiKey="",observ
              await telemintItemIndex(scope.identifier)!==index)fail();
         }else if(scope.identifier!==null)fail();
         const cb=await get(collection,"get_nft_address_by_index",[["num",index]]);
-        if(cb.length!==1||address(cb[0],decodeAddress)!==item||await readItem()!==index)fail();
-        return {scope,source:"ton_chain_direct",observedAt};
+        if(cb.length!==1||address(cb[0],decodeAddress)!==item)fail();
+        const presentation=scope.kind==="gift"?await giftPresentation(item,collection,owner,index):{};
+        if(await readItem()!==index)fail();
+        return {scope,source:"ton_chain_direct",observedAt,...presentation};
       }
       if(!["channel","group"].includes(scope.kind)||scope.collectionAddress!==null||scope.identifier!==null||
          !/^@[a-z][a-z0-9_]{3,31}$/.test(scope.publicHandle)||!scope.assetKey.startsWith("telegram:chat:-")||

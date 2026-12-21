@@ -1,5 +1,7 @@
 # W04 Official Product Publication Integration — closed candidate
 
+> 历史 #79 验收方案；所有者在 #23/#80 明确纠偏，独立草稿/库存预约/二次挂牌与人工媒体准入不再是后台产品契约。最终 upload_products/read_listings、GIF/动画来源与内部事务复用见 [纠偏后的集成方案](W04_OFFICIAL_PRODUCT_ADMIN_INTEGRATION_CANDIDATE.md)。以下保留 #79 当时验收事实。
+
 2026-12-21 UTC+8 · role A · W04 [#23](https://github.com/jill0010/ton-marketplace/issues/23).
 Base `84515f10238338bf524dcb077af3386de377ee89`, merged #78; candidate push 50777426089 19/19.
 Only isolated source and tests. Not a deployment script or authority to grant roles.

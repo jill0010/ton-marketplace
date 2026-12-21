@@ -6,10 +6,15 @@ const id="11111111-1111-4111-8111-111111111111";
 const item="0:"+"1".repeat(64),collection="0:"+"2".repeat(64),owner="0:"+"3".repeat(64);
 const nft={assetKey:"ton:nft:"+item,grantId:id,verificationId:id,attemptId:id,kind:"username",publicHandle:null,ownerSubject:owner,collectionAddress:collection,identifier:"testname"};
 const cell=x=>["cell",{bytes:x}],num=x=>["num",x];
-function chain({index,failAt=0,wrongOwner=false,wrongReverse=false,wrongCollection=false,uninitialized=false,wrongSecond=false}){
+function chain({index,failAt=0,wrongOwner=false,wrongReverse=false,wrongCollection=false,uninitialized=false,wrongSecond=false,giftMismatch={}}){
   let calls=[];
   const fetcher=async (url,options)=>{
-    assert.equal(url,"https://toncenter.com/api/v2/runGetMethod");assert.equal(options.redirect,"error");
+    assert.equal(options.redirect,"error");
+    if(url.startsWith("https://toncenter.com/api/v3/nft/items?")){
+      assert.equal(new URL(url).searchParams.get("address"),item);calls.push({method:"metadata"});
+      return {ok:true,json:async()=>({nft_items:[{address:item,collection_address:collection,owner_address:owner,index,init:true,content:{name:"Plush Pepe #123"},...giftMismatch}]})};
+    }
+    assert.equal(url,"https://toncenter.com/api/v2/runGetMethod");
     const q=JSON.parse(options.body);calls.push(q);
     if(failAt===calls.length)return {ok:false};
     const stack=q.method==="get_nft_data"?
@@ -23,7 +28,8 @@ test("direct initialized NFT, exact Telemint identifier, reverse membership and 
   for(const scope of [nft,{...nft,kind:"phone_number",identifier:"88812345678"},{...nft,kind:"gift",identifier:null}]){
     const f=chain({index:scope.identifier?await telemintItemIndex(scope.identifier):"123"});
     const evidence=await f.observe(scope);assert.equal(evidence.scope,scope);
-    assert.equal(evidence.source,"ton_chain_direct");assert.equal(f.calls.length,3);
+    assert.equal(evidence.source,"ton_chain_direct");assert.equal(f.calls.length,scope.kind==="gift"?4:3);
+    if(scope.kind==="gift")assert.deepEqual([evidence.giftSlug,evidence.giftTitle],["plushpepe-123","Plush Pepe #123"]);
     assert.equal(f.calls[1].address,collection);assert.equal(f.calls[1].method,"get_nft_address_by_index");
   }
 });
@@ -31,6 +37,11 @@ test("chain mismatches/outage never fall back to public cache or metadata",async
   const index=await telemintItemIndex(nft.identifier);
   for(const opts of [{wrongOwner:true},{wrongCollection:true},{wrongReverse:true},{uninitialized:true},{wrongSecond:true},{failAt:1},{index:"123"}]){
     const f=chain({index,...opts});await assert.rejects(f.observe(nft),/W04_OWNERSHIP_HOLD/);assert.ok(f.calls.length<=3);
+  }
+});
+test("gift presentation must match exact verified NFT and canonical official name",async()=>{
+  for(const giftMismatch of [{address:owner},{collection_address:owner},{owner_address:item},{index:"124"},{init:false},{content:{name:"https://evil.invalid"}},{content:{}}]){
+    const f=chain({index:"123",giftMismatch});await assert.rejects(f.observe({...nft,kind:"gift",identifier:null}),/HOLD/);
   }
 });
 const peer={assetKey:"telegram:chat:-300001",grantId:id,verificationId:id,attemptId:id,kind:"channel",publicHandle:"@publicpeer",ownerSubject:"300009",collectionAddress:null,identifier:null};
