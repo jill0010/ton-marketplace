@@ -187,3 +187,109 @@ export function planOfficialDraftSave(edits, currentRecords, blockedIdentities) 
   }
   return Object.freeze(result);
 }
+
+/**
+ * Isolated backend transaction port for saving an existing batch of drafts.
+ *
+ * repository is a trusted server dependency, bound to the authenticated actor,
+ * not a request field. Its withDraftWriteTransaction(work) MUST run work in a
+ * single database transaction, roll back on any throw (including bad CAS
+ * acknowledgement), and resolve only after successful commit.
+ *
+ * Required transaction methods:
+ * - authorizeOfficialDraftSave(): true only for a current authorized actor.
+ * - readOfficialDraftSaveSnapshot(keys): exact current records, including source,
+ *   state, verified ownership/sale rights that are still valid, and inventory.
+ * - compareAndSwapOfficialDrafts(changes): atomic conditional writes, rechecking
+ *   the same authenticated actor/authority, source, draft state, stable identity
+ *   and verified identity details, version, evidence references/validity/expiry
+ *   and global asset occupancy at write
+ *   time. Lock or otherwise serialize conflicts/uniqueness; never update a paid
+ *   order or publish a listing. Return exact [{key, previousVersion, version}]
+ *   for successful changes. Do not commit within this method.
+ *
+ * This orchestrator supplies no real storage, authorization adapter, public
+ * endpoint, payment or publishing permission. A production adapter and its
+ * actual concurrency/permission proof are separate gates.
+ */
+export async function saveOfficialDraftsAtomically(edits, repository) {
+  if (!Array.isArray(edits) || !edits.length) invalid("W04_DRAFT_COVERAGE");
+  // Snapshot only strict, primitive request fields before any asynchronous call.
+  // Reuse the canonical asset normalizer so malformed keys cannot enter the port.
+  const seen = new Set();
+  const requests = Object.freeze(Array.from(edits, (edit) => {
+    if (!exactRecord(edit, ["draft", "expectedVersion"]) ||
+        !exactRecord(edit.draft, ["source", "state", "identity", "verificationRef", "saleRightRef"])) {
+      invalid("W04_DRAFT_SHAPE");
+    }
+    const { draft, expectedVersion } = edit;
+    const { identity, verificationRef, saleRightRef } = draft;
+    if (!identity || typeof identity !== "object" || typeof identity.key !== "string" ||
+        draft.source !== "official" || draft.state !== "draft" ||
+        typeof verificationRef !== "string" || typeof saleRightRef !== "string" ||
+        !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+        expectedVersion === Number.MAX_SAFE_INTEGER) invalid("W04_DRAFT_SHAPE");
+    let normalized;
+    if (NFT_KINDS.has(identity.kind)) {
+      if (!exactRecord(identity, ["kind", "key"]) || !identity.key.startsWith("ton:nft:")) {
+        invalid("W04_DRAFT_MISMATCH");
+      }
+      normalized = normalizeOfficialIdentity({
+        kind: identity.kind, nftItemAddress: identity.key.slice("ton:nft:".length),
+      });
+    } else if (PEER_KINDS.has(identity.kind)) {
+      const prefix = identity.kind === "bot" ? "telegram:user:" : "telegram:chat:";
+      if (!exactRecord(identity, ["kind", "key", "publicHandle"]) || !identity.key.startsWith(prefix)) {
+        invalid("W04_DRAFT_MISMATCH");
+      }
+      normalized = normalizeOfficialIdentity({
+        kind: identity.kind, peerId: identity.key.slice(prefix.length), publicHandle: identity.publicHandle,
+      });
+    } else invalid("W04_DRAFT_MISMATCH");
+    if (!Object.keys(normalized).every(k => normalized[k] === identity[k])) invalid("W04_DRAFT_MISMATCH");
+    if (seen.has(normalized.key)) invalid("W04_DUPLICATE_ASSET");
+    seen.add(normalized.key);
+    return Object.freeze({
+      draft: Object.freeze({ source: "official", state: "draft", identity: normalized, verificationRef, saleRightRef }),
+      expectedVersion,
+    });
+  }));
+  const keys = Object.freeze(requests.map(({ draft }) => draft.identity.key));
+  if (typeof repository?.withDraftWriteTransaction !== "function") invalid("W04_DRAFT_TRANSACTION_REQUIRED");
+
+  return await repository.withDraftWriteTransaction(async (tx) => {
+    if (typeof tx?.authorizeOfficialDraftSave !== "function" ||
+        typeof tx.readOfficialDraftSaveSnapshot !== "function" ||
+        typeof tx.compareAndSwapOfficialDrafts !== "function") invalid("W04_DRAFT_TRANSACTION_REQUIRED");
+    if (await tx.authorizeOfficialDraftSave() !== true) invalid("W04_DRAFT_FORBIDDEN");
+
+    const snapshot = await tx.readOfficialDraftSaveSnapshot(keys);
+    if (!exactRecord(snapshot, ["currentRecords", "blockedIdentities"]) ||
+        !Array.isArray(snapshot.currentRecords)) invalid("W04_DRAFT_CURRENT");
+    const current = Array.from(snapshot.currentRecords, (row) => {
+      if (!exactRecord(row, ["evidence", "version", "source", "state", "identityValid", "saleRightValid"]) ||
+          row.source !== "official" || row.state !== "draft" ||
+          row.identityValid !== true || row.saleRightValid !== true) invalid("W04_DRAFT_CURRENT");
+      return { evidence: row.evidence, version: row.version };
+    });
+    const plan = planOfficialDraftSave(requests, current, snapshot.blockedIdentities);
+    // Each CAS carries exact previous and next versions and the trusted draft
+    // (including both evidence refs), not a caller-selected actor or state.
+    const changes = Object.freeze(plan.map((row, i) => Object.freeze({
+      draft: row.draft, expectedVersion: requests[i].expectedVersion, version: row.version,
+    })));
+    const acknowledged = await tx.compareAndSwapOfficialDrafts(changes);
+    if (!Array.isArray(acknowledged) || acknowledged.length !== changes.length) invalid("W04_DRAFT_CAS_CONFLICT");
+    const expected = new Map(changes.map(change => [change.draft.identity.key, change]));
+    for (const ack of acknowledged) {
+      if (!exactRecord(ack, ["key", "previousVersion", "version"])) invalid("W04_DRAFT_CAS_CONFLICT");
+      const change = expected.get(ack.key);
+      if (!change || ack.previousVersion !== change.expectedVersion || ack.version !== change.version) {
+        invalid("W04_DRAFT_CAS_CONFLICT");
+      }
+      expected.delete(ack.key);
+    }
+    if (expected.size !== 0) invalid("W04_DRAFT_CAS_CONFLICT");
+    return plan;
+  });
+}
