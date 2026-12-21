@@ -1,7 +1,7 @@
 """Only a disposable local PostgreSQL database, using existing psql harness style.
 Synthetic native AAL2 root branch with exact P3 source, not actual Auth/API proof.
 """
-import os, re, json, subprocess, time
+import os, re, json, subprocess, time, sys
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
@@ -51,6 +51,33 @@ create table public.paid_order(id integer primary key,snapshot jsonb);
 insert into public.paid_order values(1,'{"paid":true}');
 """+exact("v4-admin-center-wallet-only.sql","v4_ops_private.auth_session")+exact("v4-admin-center-formal-mfa.sql","v4_ops_private.formal_session")+root_fn)
 run(f"insert into auth.sessions values('{sid}','{actor}',null);insert into v4_ops_private.members values('synthetic','{actor}',1,true,true,clock_timestamp()+interval '10 minutes')")
+# Reuse this exact disposable fixture for the closed assembly; no cloud connection.
+# The combined review artifact never commits. A separate focus-only fixture can
+# simulate a future COMMIT and independently verify it without running old groups.
+run("create table public.telegram_nft_collection_allowlist(asset_type text,network text,collection_address text,enabled boolean,verified_at timestamptz)")
+review=subprocess.check_output(["node",str(root/"scripts/prepare-w04-closed-install.mjs")],text=True)
+assert review.endswith("ROLLBACK;\n\n") and not re.search(r"^COMMIT;$",review,re.M)
+absent="""select to_regnamespace('w04_official_private') is null
+ and not exists(select 1 from pg_roles where left(rolname,13)='w04_official_')
+ and not exists(select 1 from pg_trigger where left(tgname,4)='w04_')"""
+old_view="""select snapshot->>'paid'='true'
+ and (select count(*) from public.products)=0 and (select count(*) from public.v4_offchain_channels)=0
+ and (select count(*) from v4_channel_admin_private.asset_intake)=0
+ and (select count(*) from v4_channel_admin_private.asset_manual_publication)=0 from public.paid_order"""
+run(review)
+req(run(absent)=="t" and run(old_view)=="t","W04 closed assembly single rollback: no roles/schema/triggers or legacy row change")
+review_post=(ops/"w04-closed-install-postcheck.sql").read_text().strip()
+assert review_post in review
+run(review.replace(review_post,"GRANT EXECUTE ON FUNCTION w04_official_private.authorize() TO authenticated;\n"+review_post,1),False,expected_error="W04_POST_FUNCTION_ACL")
+req(run(absent)=="t" and run(old_view)=="t","W04 late unexpected grant triggers whole transaction rollback")
+if sys.argv[1:]==["--closed-install-review"]:
+    # Disposable fixture ONLY. No executable commit pack is emitted or persisted.
+    run(review.rsplit("ROLLBACK;",1)[0]+"COMMIT;")
+    run("BEGIN READ ONLY;"+review_post+"COMMIT;",app="w04-independent-postcheck")
+    req(run(old_view)=="t","W04 simulated commit and independent read-only postcheck, old rows intact")
+    run("BEGIN;"+(ops/"w04-closed-install-precheck.sql").read_text()+"ROLLBACK;",False,expected_error="W04_PRE_NOT_FRESH")
+    req(True,"W04 reinstall rejected with no change")
+    raise SystemExit(0)
 run((ops/"w04-official-draft-repository.sql").read_text())
 prefix=lambda **kw: "SET ROLE w04_official_draft_caller;SET request.jwt.claims='"+json.dumps(dict({"sub":actor,"session_id":sid,"aal":"aal2","role":"authenticated","is_anonymous":False,"exp":int(time.time())+600},**kw))+"';"
 key=lambda n: "ton:nft:0:"+format(n,"064x")
@@ -251,7 +278,6 @@ run("set role authenticated;"+read,False)
 
 # Publication integration uses the existing disposable fixture and exact P3
 # authorization. This is synthetic legal/provider evidence, not actual assets.
-run("create table public.telegram_nft_collection_allowlist(asset_type text,network text,collection_address text,enabled boolean,verified_at timestamptz)")
 run((ops/"w04-official-product-publication.sql").read_text())
 pkeys=[key(301),key(302),key(303),"telegram:chat:-300001","telegram:chat:-300002","telegram:user:300003"]
 pkinds=["username","phone_number","gift","channel","group","bot"]
