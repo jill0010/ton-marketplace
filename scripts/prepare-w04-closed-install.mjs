@@ -2,6 +2,8 @@
 // No connection, execution, signer, credentials, or COMMIT output.
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {activationProofSource} from './w04-activation/proof-source.mjs';
+if(process.argv.length===3&&process.argv[2]==='--activation-proof-module'){process.stdout.write(activationProofSource());process.exit(0);}
 const root = new URL('../supabase/operations/', import.meta.url);
 const files = [
   ['w04-official-draft-repository.sql','1cb02b99cc3020311282c5d5e2cf5488e8941f0ea35480029dfab591590f8e38'],

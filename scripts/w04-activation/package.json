@@ -1,0 +1,18 @@
+{
+  "private": true,
+  "name": "w04-activation-isolated",
+  "type": "module",
+  "dependencies": {
+    "@supabase/supabase-js": "2.118.0",
+    "@ton/core": "0.63.1",
+    "@ton/crypto": "3.3.0",
+    "@ton/ton": "16.3.0"
+  },
+  "overrides": {
+    "zod": "4.6.7"
+  },
+  "scripts": {
+    "prepare-proof": "node ../prepare-w04-closed-install.mjs --activation-proof-module > proof.generated.ts",
+    "test": "npm run prepare-proof && node --test evidence.test.mjs"
+  }
+}
