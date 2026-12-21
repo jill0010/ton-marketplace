@@ -42,7 +42,9 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request }) {
         begun = true;
         const principal = await db.query(`SELECT session_user = 'w04_official_draft_backend'
           AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication OR rolinherit)
-          AND pg_catalog.pg_has_role(session_user,'w04_official_draft_caller','MEMBER') AS value
+          AND pg_catalog.pg_has_role(session_user,'w04_official_draft_caller','MEMBER')
+          AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname IN ('w04_official_review_caller','w04_official_proof_caller')
+            AND pg_catalog.pg_has_role(session_user,r.oid,'MEMBER')) AS value
           FROM pg_catalog.pg_roles WHERE rolname=session_user`);
         if (principal.rows?.length !== 1 || principal.rows[0].value !== true) fail("W04_DRAFT_DB_PRINCIPAL");
         await db.query("SET LOCAL lock_timeout = '3s'");
@@ -65,6 +67,9 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request }) {
           insertOfficialDrafts: (changes) => result("SELECT w04_official_private.write_batch($1::jsonb,true) AS value", [JSON.stringify(changes)]),
           saveCommercialBatch: (items) => result("SELECT w04_official_private.save_commercial_batch($1::jsonb) AS value", [JSON.stringify(items)]),
           readCommercialBatch: (keys) => result("SELECT w04_official_private.read_commercial_batch($1::text[]) AS value", [keys]),
+          requestAdmissionBatch: (items) => result("SELECT w04_official_private.request_admission_batch($1::jsonb) AS value", [JSON.stringify(items)]),
+          readAdmissionBatch: (keys) => result("SELECT w04_official_private.read_admission_batch($1::text[]) AS value", [keys]),
+          submitMedia: ({assetKey,contentType,contentBase64}) => result("SELECT w04_official_private.submit_media($1::text,$2::text,$3::text) AS value", [assetKey,contentType,contentBase64]),
           publishBatch: (items) => result("SELECT w04_official_private.publish_batch($1::jsonb) AS value", [JSON.stringify(items)]),
           readPublicationBatch: (keys) => result("SELECT w04_official_private.read_publication_batch($1::text[]) AS value", [keys]),
           changeListingHold: (items, hold) => result("SELECT w04_official_private.change_listing_hold($1::jsonb,$2::boolean) AS value", [JSON.stringify(items),hold]),

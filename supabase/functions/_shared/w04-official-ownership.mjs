@@ -76,7 +76,9 @@ export function createOfficialProofRepository({pool}) {
       const p=await db.query(`SELECT session_user='w04_official_proof_backend'
         AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication OR rolinherit)
         AND pg_catalog.pg_has_role(session_user,'w04_official_proof_caller','MEMBER')
-        AND NOT pg_catalog.pg_has_role(session_user,'w04_official_draft_caller','MEMBER') AS value
+        AND NOT pg_catalog.pg_has_role(session_user,'w04_official_draft_caller','MEMBER')
+        AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolname='w04_official_review_caller'
+          AND pg_catalog.pg_has_role(session_user,r.oid,'MEMBER')) AS value
         FROM pg_catalog.pg_roles WHERE rolname=session_user`);
       if(p.rows?.length!==1||p.rows[0].value!==true)fail();
       await db.query("SET LOCAL statement_timeout = '10s'");

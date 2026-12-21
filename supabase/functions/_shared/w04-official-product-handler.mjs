@@ -30,9 +30,29 @@ function commercial(m) {
   // evidence of media authorization. Future publication must resolve it.
   return {name:m.name,description:m.description,mediaRef:m.mediaRef,...price(m.price)};
 }
+const ADMISSION_KIND=["username","phone_number","gift","channel","group","bot"];
+const MEDIA_TYPES=["image/png","image/jpeg","image/webp"];
+const MEDIA_REF=/^sha256_[0-9a-f]{64}$/;
+function validAdmissionKind(assetKey,kind) {
+  return ADMISSION_KIND.includes(kind)&&(["username","phone_number","gift"].includes(kind)?assetKey.startsWith("ton:nft:0:"):kind==="bot"?assetKey.startsWith("telegram:user:"):assetKey.startsWith("telegram:chat:-"));
+}
 function normalize(body) {
-  if(!exact(body,["action","items"])||!["save_drafts","read_drafts","reserve_listing","cancel_reservation","publish_listing","read_listings"].includes(body.action)||
+  if(!exact(body,["action","items"])||!["save_drafts","read_drafts","reserve_listing","cancel_reservation","publish_listing","read_listings","request_admission","read_admission","submit_media"].includes(body.action)||
      !Array.isArray(body.items)||body.items.length<1||body.items.length>50) fail("W04_INPUT");
+  if(["request_admission","read_admission","submit_media"].includes(body.action)){
+    const action=body.action,keys=new Set();
+    if(action==="submit_media"&&body.items.length!==1)fail("W04_INPUT");
+    const items=body.items.map(x=>{
+      if(!exact(x,action==="request_admission"?["assetKey","kind"]:action==="read_admission"?["assetKey"]:["assetKey","contentType","contentBase64"])||
+         typeof x.assetKey!=="string"||!KEY.test(x.assetKey)||x.assetKey.startsWith("ton:nft:-1:")||keys.has(x.assetKey))fail("W04_INPUT");
+      keys.add(x.assetKey);
+      if(action==="request_admission"&&!validAdmissionKind(x.assetKey,x.kind))fail("W04_INPUT");
+      if(action==="submit_media"&&(!MEDIA_TYPES.includes(x.contentType)||typeof x.contentBase64!=="string"||
+         x.contentBase64.length<16||x.contentBase64.length>349528||!(/^[A-Za-z0-9+/]+={0,2}$/).test(x.contentBase64)))fail("W04_INPUT");
+      return x;
+    });
+    return {action,items};
+  }
   const isSave=body.action==="save_drafts",isRead=["read_drafts","read_listings"].includes(body.action);
   const keys=new Set();
   const items=body.items.map(x=>{
@@ -115,6 +135,30 @@ function confirmPublication(rows,items,read) {
   }
   if(expected.size)fail("W04_DRAFT_DB_RESULT");return rows;
 }
+function confirmAdmission(rows,items,read){
+  if(!Array.isArray(rows)||rows.length!==items.length)fail("W04_DRAFT_DB_RESULT");
+  const keys=new Map(items.map(x=>[x.assetKey,x.kind]));
+  for(const r of rows){
+    if(!exact(r,read?["assetKey","kind","state","media"]:["assetKey","kind","submitted"])||!keys.has(r.assetKey))fail("W04_DRAFT_DB_RESULT");
+    if(read){
+      if(!["missing","pending","approved","verified","unavailable","bot_hold"].includes(r.state)||!Array.isArray(r.media)||r.media.length>3||
+       (r.state==="missing"?(r.kind!==null||r.media.length!==0):!validAdmissionKind(r.assetKey,r.kind)))fail("W04_DRAFT_DB_RESULT");
+      if(r.kind==="bot"&&r.state!=="bot_hold")fail("W04_DRAFT_DB_RESULT");
+      const refs=new Set();
+      for(const m of r.media){
+        if(!exact(m,["mediaRef","contentType","state"])||!MEDIA_REF.test(m.mediaRef)||refs.has(m.mediaRef)||
+           !MEDIA_TYPES.includes(m.contentType)||!["pending","approved","unavailable"].includes(m.state))fail("W04_DRAFT_DB_RESULT");
+        refs.add(m.mediaRef);
+      }
+    }else if(r.kind!==keys.get(r.assetKey)||r.submitted!==true)fail("W04_DRAFT_DB_RESULT");
+    keys.delete(r.assetKey);
+  }
+  if(keys.size)fail("W04_DRAFT_DB_RESULT");return rows;
+}
+function confirmMedia(r,item){
+  if(!exact(r,["assetKey","mediaRef","submitted"])||r.assetKey!==item.assetKey||!MEDIA_REF.test(r.mediaRef)||r.submitted!==true)fail("W04_DRAFT_DB_RESULT");
+  return [r];
+}
 function reply(status,body) {return Response.json(body,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});}
 function publicError(e) {
   if(e?.message==="W04_INPUT")return reply(400,{ok:false,error:"INVALID_REQUEST"});
@@ -132,6 +176,9 @@ export function createOfficialProductHandler({pool,auth}) {
       const repository=createOfficialDraftPostgresRepository({pool,auth,request});
       const rows=await repository.withDraftWriteTransaction(async tx=>{
         if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
+        if(action==="request_admission")return confirmAdmission(await tx.requestAdmissionBatch(items),items,false);
+        if(action==="read_admission")return confirmAdmission(await tx.readAdmissionBatch(items.map(x=>x.assetKey)),items,true);
+        if(action==="submit_media")return confirmMedia(await tx.submitMedia(items[0]),items[0]);
         if(action==="read_drafts")return confirmRead(await tx.readCommercialBatch(items.map(x=>x.assetKey)),items);
         if(action==="read_listings")return confirmPublication(await tx.readPublicationBatch(items.map(x=>x.assetKey)),items,true);
         if(action==="publish_listing")return confirmPublication(await tx.publishBatch(items),items,false);
