@@ -16,14 +16,14 @@ function publicAuthKey(key:string){
  }catch{/* fail closed */}
  return configHold();
 }
-export function composeOfficialAdmin({projectUrl,publishableKey,pool,allowedOrigins,enabled=false}:{
- projectUrl:string;publishableKey:string;pool:NativePool;allowedOrigins:string[];enabled?:boolean;
+export function composeOfficialAdmin({projectUrl,publishableKey,pool,allowedOrigins,prepareUpload,enabled=false}:{
+ projectUrl:string;publishableKey:string;pool:NativePool;allowedOrigins:string[];prepareUpload?:(keys:readonly string[])=>Promise<boolean>;enabled?:boolean;
 }){
  if(enabled!==true)return createOfficialAdminRuntime({enabled:false});
  const url=new URL(projectUrl);
  if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||url.pathname!=="/")return configHold();
  const auth=createClient(url.origin,publicAuthKey(publishableKey),{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}).auth;
- return createOfficialAdminRuntime({pool,auth,allowedOrigins,enabled:true});
+ return createOfficialAdminRuntime({pool,auth,allowedOrigins,prepareUpload,enabled:true});
 }
 // Separate server process/credentials; not reachable from the admin router.
 export function composeOfficialReviewer(pool:NativePool){return createOfficialReviewRepository({pool});}

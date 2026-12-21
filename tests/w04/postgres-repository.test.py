@@ -388,6 +388,13 @@ for i in range(5):
     row=json.loads(run(review_prefix+approved(i)));grants.append(row["grantId"])
 run(review_prefix+approved(0),False)
 req(len(set(grants))==5 and json.loads(run(review_prefix+readreview(0)))["scope"]["grantId"]==grants[0],"independent reviewed sale rights and exact private status")
+# Upload-specific proof initiation is restricted and reuses the same
+# observation pipeline, but may never invalidate previously listed stock.
+scopeupload="select w04_official_private.proof_scope_for_upload("+quote(akeys[0])+")"
+for role in ("anon","authenticated","service_role","w04_official_review_caller","w04_official_draft_caller"):
+    run("set role "+role+";"+scopeupload,False)
+sc=json.loads(run(proof_prefix+scopeupload))
+req(sc["assetKey"]==akeys[0] and sc["grantId"]==grants[0],"upload-specific proof scope authorized only to verifier")
 run(prefix()+upload([uploaditem(0)]),False)
 run(proof_prefix+newobs(2,{}),False)
 run(proof_prefix+newobs(2,{"giftSlug":"fake-123","giftTitle":"Plush Pepe #123"}),False)
@@ -413,6 +420,9 @@ req(bykind["gift"]["name"]=="Plush Pepe #123" and bykind["gift"]["productMetadat
 req(next(r for r in listing if r["assetKey"]==akeys[5])["state"]=="missing","Bot HOLD independent of five valid kinds")
 run(prefix()+upload([uploaditem(0)]),False)
 req(counts()=="5:5:5:5","duplicate upload cannot replace listed asset")
+before=run("select observed_at::text||':'||attempt_id::text from w04_official_private.ownership_observation where asset_key="+quote(akeys[0]))
+run(proof_prefix+scopeupload,False)
+req(run("select observed_at::text||':'||attempt_id::text from w04_official_private.ownership_observation where asset_key="+quote(akeys[0]))==before and run("select w04_official_private.publication_ready("+quote(akeys[0])+")")=="t","duplicate upload refresh cannot invalidate listed proof or inventory")
 revoke="select w04_official_private.revoke_admission("+quote(akeys[0])+","+quote(grants[0])+",'revocation_review')"
 run(prefix()+revoke,False);run(review_prefix+revoke);run(review_prefix+revoke,False);run(proof_prefix+newobs(0),False)
 req(run("select inventory_state from w04_official_private.evidence where asset_key="+quote(akeys[0]))=="reserved" and run("select w04_official_private.publication_ready("+quote(akeys[0])+")")=="f" and run("select snapshot->>'paid' from public.paid_order")=="true","revocation preserves custody and paid snapshot")

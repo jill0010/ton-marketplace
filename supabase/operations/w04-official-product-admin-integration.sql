@@ -272,4 +272,23 @@ REVOKE EXECUTE ON FUNCTION w04_official_private.snapshot(text[]),w04_official_pr
  w04_official_private.change_listing_hold(jsonb,boolean),w04_official_private.publish_batch(jsonb)
  FROM w04_official_draft_caller;
 GRANT EXECUTE ON FUNCTION w04_official_private.upload_and_publish_batch(jsonb) TO w04_official_draft_caller;
+-- Only the upload verifier may open this restricted attempt. Lock the
+-- same evidence row as publication BEFORE checking inventory; an uploader
+-- racing a previously committed listing must not invalidate its proof.
+CREATE FUNCTION w04_official_private.proof_scope_for_upload(k text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE g w04_official_private.approved_sale_right;e w04_official_private.evidence;
+BEGIN
+ SELECT * INTO STRICT g FROM w04_official_private.approved_sale_right WHERE asset_key=k FOR SHARE;
+ IF g.reviewed_by IS NULL OR NOT w04_official_private.scope_valid(g) THEN RAISE EXCEPTION 'W04_PROOF_SCOPE_HOLD'; END IF;
+ SELECT * INTO e FROM w04_official_private.evidence WHERE asset_key=k FOR UPDATE;
+ IF (FOUND AND (e.inventory_state<>'available' OR e.revoked_at IS NOT NULL))
+ OR EXISTS(SELECT 1 FROM w04_official_private.official_catalog WHERE asset_key=k)
+ OR EXISTS(SELECT 1 FROM w04_official_private.listing_hold WHERE asset_key=k)
+ THEN RAISE EXCEPTION 'W04_UPLOAD_ALREADY_OCCUPIED'; END IF;
+ RETURN w04_official_private.proof_scope(k);
+END $$;
+REVOKE ALL ON FUNCTION w04_official_private.proof_scope_for_upload(text)
+ FROM PUBLIC,anon,authenticated,service_role,w04_official_draft_caller,w04_official_review_caller,w04_official_proof_caller;
+GRANT EXECUTE ON FUNCTION w04_official_private.proof_scope_for_upload(text) TO w04_official_proof_caller;
 COMMIT;

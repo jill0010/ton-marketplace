@@ -86,6 +86,8 @@ function confirmPublication(rows,items,read) {
 }
 function reply(status,body) {return Response.json(body,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});}
 function publicError(e) {
+  if(e?.message==="W04_UPLOAD_PROOF_HOLD")return reply(409,{ok:false,error:"OWNERSHIP_OR_SALE_RIGHT_HOLD"});
+  if(e?.message==="W04_UPLOAD_ALREADY_OCCUPIED")return reply(409,{ok:false,error:"UPLOAD_OR_INVENTORY_CONFLICT"});
   if(e?.message==="W04_BOT_HOLD")return reply(409,{ok:false,error:"BOT_OWNERSHIP_HOLD"});
   if(e?.message==="W04_INPUT")return reply(400,{ok:false,error:"INVALID_REQUEST"});
   if(e?.message==="W04_DRAFT_COMMIT_UNKNOWN")return reply(503,{ok:false,error:"COMMIT_UNKNOWN_HOLD"});
@@ -94,12 +96,26 @@ function publicError(e) {
     return reply(409,{ok:false,error:"UPLOAD_OR_INVENTORY_CONFLICT"});
   return reply(503,{ok:false,error:"OPERATION_UNAVAILABLE_HOLD"});
 }
-export function createOfficialProductHandler({pool,auth}) {
+export function createOfficialProductHandler({pool,auth,prepareUpload}) {
   return async request=>{
     if(request.method!=="POST")return reply(405,{ok:false,error:"METHOD_NOT_ALLOWED"});
     try {
       const {action,items}=normalize(await boundedJson(request));
       const repository=createOfficialDraftPostgresRepository({pool,auth,request});
+      if(action==="upload_products"&&prepareUpload!==undefined){
+        // Authorize FIRST, verify absent listings, then release that lease
+        // before any potentially slow network proof. Final authorization and
+        // all business persistence are repeated under the single upload tx.
+        await repository.withDraftWriteTransaction(async tx=>{
+          if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
+          const current=confirmPublication(await tx.readPublicationBatch(items.map(x=>x.assetKey)),items,true);
+          if(current.some(r=>r.state!=="missing"))fail("W04_UPLOAD_ALREADY_OCCUPIED");
+          return true;
+        });
+        // Only immutable canonical keys from the normalized request; no
+        // actor, owner, grant, proof, URL or price is forwarded.
+        if(await prepareUpload(Object.freeze(items.map(x=>x.assetKey)))!==true)fail("W04_UPLOAD_PROOF_HOLD");
+      }
       const rows=await repository.withDraftWriteTransaction(async tx=>{
         if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
         if(action==="read_listings")return confirmPublication(await tx.readPublicationBatch(items.map(x=>x.assetKey)),items,true);
@@ -114,10 +130,10 @@ export function createOfficialProductHandler({pool,auth}) {
 // Dormant management backend adapter, matching the existing admin success
 // envelope. Mount only on a separately approved route and configured origin.
 // No legacy service_role handler, public catalog or automatic mutation retry.
-export function createOfficialProductAdminHandler({pool,auth,allowedOrigins=[]}) {
+export function createOfficialProductAdminHandler({pool,auth,prepareUpload,allowedOrigins=[]}) {
   const origins=new Set(allowedOrigins);
   if([...origins].some(o=>typeof o!=="string"||new URL(o).origin!==o||!o.startsWith("https://")))fail("W04_INPUT");
-  const handler=createOfficialProductHandler({pool,auth});
+  const handler=createOfficialProductHandler({pool,auth,prepareUpload});
   return async request=>{
     const origin=request.headers.get("origin");
     if(origin!==null&&!origins.has(origin))return reply(403,{success:false,error:"FORBIDDEN"});
