@@ -344,3 +344,75 @@ req(run("select w04_official_private.publication_ready("+quote(pkeys[1])+")")=="
 run(proof_prefix+finish(new))
 run(proof_prefix+finish(new),False,expected_error="W04_PROOF_STALE")
 req(run("select w04_official_private.publication_ready("+quote(pkeys[1])+")")=="t","latest proof attempt once only; exact refresh preserves listed version")
+
+# Final admin contract: one upload, no independent media/draft/reserve actions.
+run((ops/"w04-official-product-admin-integration.sql").read_text())
+akeys=[key(701),key(702),key(703),"telegram:chat:-700001","telegram:chat:-700002","telegram:user:700003"]
+akinds=["username","phone_number","gift","channel","group","bot"]
+review_prefix="set role w04_official_review_caller;"
+def approved(i,**overrides):
+    obj={"assetKey":akeys[i],"kind":akinds[i],"publicHandle":None if i<3 else ["@candidate_channel","@candidate_group","@candidate_bot"][i-3],
+    "ownerSubject":wallet if i<3 else "700009","collectionAddress":collections[i] if i<3 else None,
+    "identifier":["candidate_username","88887654321",None,None,None,None][i],
+    "ownerReviewRef":"owner_review_"+str(i),"saleReviewRef":"sale_review_"+str(i),
+    "expiresAt":"2099-01-01T00:00:00Z"}
+    obj.update(overrides);return "select w04_official_private.approve_admission("+quote(json.dumps(obj))+"::jsonb)"
+def uploaditem(i,**overrides):
+    item={"assetKey":akeys[i],"kind":akinds[i],"metadata":{"description":"Synthetic upload","priceMode":"anchored_usdt","priceUnits":"12345678"}}
+    item.update(overrides);return item
+def upload(items):return "select w04_official_private.upload_and_publish_batch("+quote(json.dumps(items))+"::jsonb)"
+def readreview(i):return "select w04_official_private.read_review_status("+quote(akeys[i])+")"
+def newobs(i,extra=None):
+    obj=extra if extra is not None else ({"giftSlug":"plushpepe-123","giftTitle":"Plush Pepe #123"} if i==2 else {})
+    return "select w04_official_private.record_ownership(jsonb_build_object('scope',w04_official_private.proof_scope("+quote(akeys[i])+"),'source',"+quote("ton_chain_direct" if i<3 else "telegram_creator")+",'observedAt',clock_timestamp())||"+quote(json.dumps(obj))+"::jsonb)"
+def counts():
+    return run("select "+ "||':'||".join("(select count(*)::text from w04_official_private."+t+" where asset_key in ("+','.join(map(quote,akeys))+"))" for t in ('drafts','commercial','listing_hold','official_catalog')))
+for role in ("anon","authenticated","service_role","w04_official_proof_caller","w04_official_review_caller"):
+    run("set role "+role+";"+upload([uploaditem(0)]),False)
+for role in ("anon","authenticated","service_role","w04_official_proof_caller","w04_official_draft_caller"):
+    run("set role "+role+";"+approved(0),False)
+    run("set role "+role+";"+readreview(0),False)
+run(review_prefix+"select * from w04_official_private.approved_sale_right",False)
+run(review_prefix+"select w04_official_private.proof_scope("+quote(akeys[0])+")",False)
+run(prefix(aal="aal1")+upload([uploaditem(0)]),False)
+for sig in ("snapshot(text[])","write_batch(jsonb,boolean)","save_commercial_batch(jsonb)","read_commercial_batch(text[])","change_listing_hold(jsonb,boolean)","publish_batch(jsonb)"):
+    req(run("select has_function_privilege('w04_official_draft_caller','w04_official_private."+sig+"','EXECUTE')")=="f","closed intermediate "+sig)
+req(run("select to_regclass('w04_official_private.media_submission') is null and to_regclass('w04_official_private.admission_request') is null")=="t","no manual media or request tables")
+run(review_prefix+approved(5),False)
+run(review_prefix+approved(0,saleReviewRef="owner_review_0"),False)
+run(review_prefix+approved(0,expiresAt="infinity"),False)
+run(review_prefix+approved(0,collectionAddress="0:"+format(999,"064x")),False)
+req(counts()=="0:0:0:0","no unauthorized or invalid grant upload")
+grants=[]
+for i in range(5):
+    row=json.loads(run(review_prefix+approved(i)));grants.append(row["grantId"])
+run(review_prefix+approved(0),False)
+req(len(set(grants))==5 and json.loads(run(review_prefix+readreview(0)))["scope"]["grantId"]==grants[0],"independent reviewed sale rights and exact private status")
+run(prefix()+upload([uploaditem(0)]),False)
+run(proof_prefix+newobs(2,{}),False)
+run(proof_prefix+newobs(2,{"giftSlug":"fake-123","giftTitle":"Plush Pepe #123"}),False)
+run(proof_prefix+newobs(0,{"giftSlug":"fake-123","giftTitle":"Fake #123"}),False)
+for i in range(5):run(proof_prefix+newobs(i))
+for invalid in ([uploaditem(0),uploaditem(5)],[uploaditem(0),uploaditem(0)],[uploaditem(0,actor=actor)],[uploaditem(0,metadata={"description":"","priceMode":"fixed_gram","priceUnits":"1","mediaRef":"x"})],[uploaditem(0,kind="gift")]):
+    run(prefix()+upload(invalid),False)
+# valid first save, then invalid price in a later sorted key: entire procedure rolls back.
+bad=uploaditem(1);bad["metadata"]["priceUnits"]="0"
+run(prefix()+upload([uploaditem(0),bad]),False)
+req(counts()=="0:0:0:0","late invalid price leaves no draft, commercial, hold or catalogue row")
+# Ordinary inventory conflict rejects the entire batch, then remove only fixture.
+run("update w04_official_private.ownership_observation set observed_at=clock_timestamp()-interval '10 minutes' where asset_key="+quote(akeys[2]))
+run(prefix()+upload([uploaditem(0),uploaditem(2)]),False)
+req(counts()=="0:0:0:0","stale gift proof prevents whole batch publication")
+run(proof_prefix+newobs(2))
+published=json.loads(run(prefix()+upload([uploaditem(i) for i in range(5)])))
+req(len(published)==5 and all(r["state"]=="listed" and r["version"]==3 for r in published) and counts()=="5:5:5:5","single SQL upload atomically lists five independent kinds")
+listing=json.loads(run(prefix()+"select w04_official_private.read_publication_batch(array["+','.join(map(quote,akeys))+"]::text[])"))
+bykind={r["product"]["type"]:r["product"] for r in listing if r["product"]}
+req(bykind["username"]["name"]=="@candidate_username" and bykind["phone_number"]["name"]=="+88887654321" and bykind["channel"]["name"]=="@candidate_channel" and bykind["group"]["name"]=="@candidate_group","trusted canonical identity labels")
+req(bykind["gift"]["name"]=="Plush Pepe #123" and bykind["gift"]["productMetadata"]=={"telegram_url":"https://t.me/nft/plushpepe-123"} and all(v["productMetadata"]=={} for k,v in bykind.items() if k!="gift") and all(not v["checkoutEnabled"] for v in bykind.values()),"gift only official animation reference; other kinds text-only; checkout disabled")
+req(next(r for r in listing if r["assetKey"]==akeys[5])["state"]=="missing","Bot HOLD independent of five valid kinds")
+run(prefix()+upload([uploaditem(0)]),False)
+req(counts()=="5:5:5:5","duplicate upload cannot replace listed asset")
+revoke="select w04_official_private.revoke_admission("+quote(akeys[0])+","+quote(grants[0])+",'revocation_review')"
+run(prefix()+revoke,False);run(review_prefix+revoke);run(review_prefix+revoke,False);run(proof_prefix+newobs(0),False)
+req(run("select inventory_state from w04_official_private.evidence where asset_key="+quote(akeys[0]))=="reserved" and run("select w04_official_private.publication_ready("+quote(akeys[0])+")")=="f" and run("select snapshot->>'paid' from public.paid_order")=="true","revocation preserves custody and paid snapshot")
