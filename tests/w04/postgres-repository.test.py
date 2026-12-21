@@ -9,9 +9,10 @@ if (os.getenv("PGHOST"), os.getenv("PGDATABASE"), os.getenv("PGUSER")) != ("127.
     raise SystemExit("Refusing non-W04 isolated fixture")
 root=Path(__file__).resolve().parents[2]
 ops=root/"supabase/operations"
-def run(q, ok=True, app="w04-test"):
+def run(q, ok=True, app="w04-test", expected_error=None):
     p=subprocess.run(["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-c",q],env={**os.environ,"PGAPPNAME":app,"PGOPTIONS":"-c statement_timeout=10000 -c lock_timeout=5000"},capture_output=True,text=True,timeout=15)
     if (p.returncode==0)!=ok: raise AssertionError(p.stderr[:800] or "unexpected result "+p.stdout[:300])
+    if expected_error is not None and expected_error not in p.stderr: raise AssertionError("unexpected rejection category: "+p.stderr[:800])
     return p.stdout.strip()
 def req(v,label):
     if not v: raise AssertionError(label)
@@ -126,3 +127,124 @@ req(run("select version from w04_official_private.drafts where asset_key="+quote
 run("update auth.sessions set not_after=clock_timestamp()-interval '1 second' where id="+quote(sid))
 run(prefix()+write([item(5,1)],False),False)
 req(run("select snapshot->>'paid' from public.paid_order")=="true" and run("select status from public.products where id=1")=="listed","native session expiry denied; ordinary seller and paid snapshot unchanged")
+
+# W04 business metadata and admission: reuse the already synthetic fixture.
+run(f"update auth.sessions set not_after=null where id='{sid}'")
+run((ops/"w04-official-product-admission.sql").read_text())
+newkeys=[key(n) for n in range(20,27)]+["telegram:chat:-200001","telegram:chat:-200002","telegram:user:200003"]
+newkinds=["username","phone_number","gift","gift","gift","gift","gift","channel","group","bot"]
+newhandles=[None]*7+["@channel2","@group002","@bot0002"]
+for k,kind,h in zip(newkeys,newkinds,newhandles):
+    run(f"insert into w04_official_private.evidence values({quote(k)},{quote(kind)},{quote(h) if h else 'null'},'verify2','right2',clock_timestamp()+interval '10 minutes',clock_timestamp()+interval '10 minutes',null,'available')")
+def commercial(i,version=0,**overrides):
+    meta={"name":"Synthetic item","description":"fixture only","mediaRef":None,"priceMode":"fixed_gram","priceUnits":"1000000001"}
+    meta.update(overrides)
+    return {"assetKey":newkeys[i],"expectedVersion":version,"metadata":meta}
+def save(items):
+    return "select w04_official_private.save_commercial_batch("+quote(json.dumps(items))+"::jsonb)"
+def hold(items,on=True):
+    return "select w04_official_private.change_listing_hold("+quote(json.dumps([{"assetKey":newkeys[i],"expectedVersion":v} for i,v in items]))+"::jsonb,"+str(on).lower()+")"
+def version(i):return int(run("select version from w04_official_private.drafts where asset_key="+quote(newkeys[i])))
+def held():return int(run("select count(*) from w04_official_private.listing_hold"))
+for role in ("anon","authenticated","service_role"):
+    run(f"set role {role};"+save([commercial(0)]),False)
+    run(f"set role {role};"+hold([(0,1)]),False)
+run(prefix()+"select * from w04_official_private.listing_hold",False)
+run(prefix()+"select w04_official_private.touch_inventory('nft')",False)
+run(prefix(aal="aal1")+save([commercial(0)]),False)
+req(held()==0,"commercial/admission closed ACL and step-up")
+# Late SQL constraint failure must undo previous draft and metadata rows.
+run(prefix()+save([commercial(0),commercial(1,priceUnits="0")]),False)
+req(run("select count(*) from w04_official_private.commercial")=="0" and run("select count(*) from w04_official_private.drafts where asset_key="+quote(newkeys[0]))=="0","commercial batch late failure entire rollback")
+run(prefix()+save([commercial(0),commercial(1,priceMode="anchored_usdt",priceUnits="12345678"),commercial(2),commercial(7),commercial(8),commercial(9)]))
+req(run("select count(*) from w04_official_private.commercial")=="6" and run("select price_units||':'||price_mode from w04_official_private.commercial where asset_key="+quote(newkeys[1]))=="12345678:anchored_usdt","six category metadata and exact anchor storage")
+run(prefix()+save([commercial(0,1,name="Edited"),commercial(1,0)]),False)
+req(version(0)==1 and run("select name from w04_official_private.commercial where asset_key="+quote(newkeys[0]))=="Synthetic item","mixed stale CAS metadata rollback")
+run(prefix()+save([commercial(0,1,name="Edited"),commercial(3)]))
+req(version(0)==2 and version(3)==1,"mixed new and existing commercial batch")
+# If a guard is absent/disabled, admission does not assume seller protection.
+run("alter table public.products disable trigger w04_protect_official_nft")
+run(prefix()+hold([(0,2)]),False)
+run("alter table public.products enable trigger w04_protect_official_nft")
+req(held()==0,"disabled legacy guard fails closed")
+# A late version conflict rolls back the first hold and inventory transition.
+run(prefix()+hold([(0,2),(1,2)]),False)
+req(held()==0 and version(0)==2 and run("select inventory_state from w04_official_private.evidence where asset_key="+quote(newkeys[0]))=="available","late hold CAS whole rollback")
+run(prefix()+hold([(0,2),(1,1),(7,1),(8,1),(9,1)]))
+req(held()==5 and version(0)==3 and version(7)==2,"atomic private listing holds across NFT and peer")
+run(prefix()+save([commercial(0,3)]),False)
+run(prefix()+hold([(0,3)]),False)
+req(held()==5,"held draft cannot edit or re-reserve")
+# Ordinary authenticated seller remains able to write unrelated inventory,
+# but has no way to call private functions or bypass the trigger.
+run("grant insert,update,select on public.products,public.v4_offchain_channels to authenticated")
+run("set role authenticated;insert into public.products values(50,'0:"+format(999,"064x")+"','listed','gift')")
+run("set role authenticated;insert into public.v4_offchain_channels values('-55555','unrelatedpeer','listed')")
+run("set role authenticated;insert into public.products values(51,"+quote(newkeys[0][8:])+",'listed','username')",False)
+# Same NFT in friendly/base64 form, and stable peer with changed handle.
+import base64
+friendly=base64.urlsafe_b64encode(bytes([17,0])+bytes.fromhex(newkeys[0].split(":")[-1])+bytes(2)).decode()
+run("set role authenticated;insert into public.products values(52,"+quote(friendly)+",'listed','gift')",False)
+run("set role authenticated;update public.products set nft_item_address="+quote(newkeys[1][8:])+" where id=50",False)
+run("set role authenticated;insert into public.v4_offchain_channels values('-200001','renamed','listed')",False)
+run("set role authenticated;insert into public.v4_offchain_channels values('-55556','bot0002','listed')",False)
+run("set role authenticated;insert into public.products values(53,null,'listed','gift')",False)
+run("insert into v4_channel_admin_private.asset_intake values('33333333-3333-4333-8333-333333333333','bot0002',null)",False)
+run("insert into v4_channel_admin_private.asset_intake values('44444444-4444-4444-8444-444444444444','legacyentry',null)")
+run("insert into v4_channel_admin_private.asset_manual_publication values('44444444-4444-4444-8444-444444444444',1)",False)
+req(run("select nft_item_address from public.products where id=50")=="0:"+format(999,"064x") and held()==5,"future seller writes blocked on canonical/handle/unresolved conflicts; unrelated seller unchanged")
+# Seller already holding a legacy RowExclusive lock causes official NOWAIT
+# refusal, not an unbounded wait or partial official reservation.
+with ThreadPoolExecutor(max_workers=2) as ex:
+    seller=ex.submit(run,"BEGIN;INSERT INTO public.products VALUES(54,"+quote(newkeys[3][8:])+",'listed','gift');SELECT pg_sleep(1.5);COMMIT",True,"w04-legacy-first")
+    for _ in range(60):
+        if run("select exists(select 1 from pg_stat_activity where application_name='w04-legacy-first' and wait_event='PgSleep')")=="t":break
+        time.sleep(.025)
+    else:raise AssertionError("seller holder not observed")
+    run(prefix()+hold([(3,1)]),False,expected_error="could not obtain lock on relation");seller.result()
+req(version(3)==1 and held()==5,"legacy writer first: official NOWAIT rejects")
+# Stale REPEATABLE READ seller read before official commit must not bypass guard.
+run(prefix()+save([commercial(4)]))
+with ThreadPoolExecutor(max_workers=2) as ex:
+    stale=ex.submit(run,"BEGIN ISOLATION LEVEL REPEATABLE READ;SELECT count(*) FROM public.paid_order;SELECT pg_sleep(1.5);INSERT INTO public.products VALUES(55,"+quote(newkeys[4][8:])+",'listed','gift');COMMIT",False,"w04-stale-seller","could not serialize access due to concurrent update")
+    for _ in range(60):
+        if run("select exists(select 1 from pg_stat_activity where application_name='w04-stale-seller' and wait_event='PgSleep')")=="t":break
+        time.sleep(.025)
+    else:raise AssertionError("stale snapshot not observed")
+    run(prefix()+hold([(4,1)]));stale.result()
+req(held()==6 and run("select count(*) from public.products where id=55")=="0","stale repeatable-read seller denied after official reservation")
+# Official winner blocks a real later seller mutation until its commit, then
+# the seller fails against the committed hold (not a time-only race assertion).
+run(prefix()+save([commercial(5)]))
+with ThreadPoolExecutor(max_workers=2) as ex:
+    owner=ex.submit(run,"BEGIN;"+prefix()+hold([(5,1)])+";SELECT pg_sleep(1.5);COMMIT",True,"w04-hold-first")
+    for _ in range(60):
+        if run("select exists(select 1 from pg_stat_activity where application_name='w04-hold-first' and wait_event='PgSleep')")=="t":break
+        time.sleep(.025)
+    else:raise AssertionError("hold winner not observed")
+    seller=ex.submit(run,"INSERT INTO public.products VALUES(56,"+quote(newkeys[5][8:])+",'listed','gift')",False,"w04-held-seller","W04_OFFICIAL_INVENTORY_OCCUPIED")
+    for _ in range(35):
+        if run("select exists(select 1 from pg_stat_activity where application_name='w04-held-seller' and cardinality(pg_blocking_pids(pid))>0)")=="t":break
+        time.sleep(.025)
+    else:raise AssertionError("no actual legacy writer wait observed")
+    owner.result();seller.result()
+req(held()==7 and run("select count(*) from public.products where id=56")=="0","official reservation first: actual legacy writer wait then conflict")
+# Cancel only an unpublished private hold using exact version.
+run(prefix()+hold([(0,2)],False),False)
+run(prefix()+hold([(0,3)],False))
+req(version(0)==4 and run("select inventory_state from w04_official_private.evidence where asset_key="+quote(newkeys[0]))=="available","cancel exact version releases private stock")
+run("set role authenticated;insert into public.products values(57,"+quote(newkeys[0][8:])+",'listed','username')")
+run(prefix()+hold([(0,4)]),False)
+run("update w04_official_private.evidence set revoked_at=clock_timestamp() where asset_key="+quote(newkeys[1]))
+run(prefix()+hold([(1,2)],False))
+req(run("select inventory_state from w04_official_private.evidence where asset_key="+quote(newkeys[1]))=="blocked" and run("select snapshot->>'paid' from public.paid_order")=="true","cancel revoked evidence leaves blocked; paid snapshot unchanged")
+run("update w04_official_private.evidence set verified_until=clock_timestamp()-interval '1 second' where asset_key="+quote(newkeys[2]))
+run(prefix()+hold([(2,1)]),False)
+req(version(2)==1,"expired proof cannot reserve")
+read="select w04_official_private.read_commercial_batch(array["+quote(newkeys[4])+","+quote(key(888))+","+quote(newkeys[0])+"]::text[])"
+rows=json.loads(run(prefix()+read))
+bykey={r["assetKey"]:r for r in rows}
+req(bykey[newkeys[4]]["state"]=="held" and bykey[newkeys[0]]["version"]==4 and bykey[key(888)]["state"]=="missing"
+ and isinstance(bykey[newkeys[4]]["metadata"]["priceUnits"],str)
+ and all(set(r)=={"assetKey","version","state","metadata"} for r in rows),"exact-key read held/missing/current version with no proof refs")
+run("set role authenticated;"+read,False)

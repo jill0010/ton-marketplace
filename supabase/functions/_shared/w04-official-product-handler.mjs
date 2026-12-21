@@ -1,0 +1,118 @@
+// Dormant shared HTTP handler factory. No Deno.serve, exposed Supabase RPC,
+// live connection, feature flag, publication, payment or permission activation.
+// The only dependencies are server-configured Auth and dedicated native pool.
+import {createOfficialDraftPostgresRepository} from "./w04-official-draft-postgres.mjs";
+
+const MAX_BODY=512*1024; // permits fifty bounded descriptions, no unbounded read
+const KEY=/^(?:ton:nft:(?:0|-1):[0-9a-f]{64}|telegram:(?:chat:-|user:)[1-9][0-9]{0,18})$/;
+const CONTROL=/[\u0000-\u001f\u007f-\u009f]/;
+const fail=code=>{throw new Error(code);};
+function exact(x, keys) {
+  return !!x && typeof x==="object" && !Array.isArray(x) &&
+    Object.keys(x).length===keys.length && keys.every(k=>Object.hasOwn(x,k));
+}
+function price(p) {
+  if (!exact(p,["mode","amount"])||!["fixed_gram","anchored_usdt"].includes(p.mode)||typeof p.amount!=="string")
+    fail("W04_INPUT");
+  const scale=p.mode==="fixed_gram"?9:6;
+  const m=p.amount.match(new RegExp("^(0|[1-9][0-9]{0,9})(?:\\.([0-9]{1,"+scale+"}))?$"));
+  if(!m) fail("W04_INPUT");
+  const units=BigInt(m[1])*10n**BigInt(scale)+BigInt((m[2]??"").padEnd(scale,"0"));
+  if(units<=0n||units>1000000000n*10n**BigInt(scale)) fail("W04_INPUT");
+  return {priceMode:p.mode,priceUnits:units.toString()};
+}
+function commercial(m) {
+  if(!exact(m,["name","description","mediaRef","price"])||typeof m.name!=="string"||m.name.length<1||m.name.length>255||
+     m.name.trim()!==m.name||CONTROL.test(m.name)||typeof m.description!=="string"||m.description.length>4000||
+     CONTROL.test(m.description.replace(/[\n\t]/g,""))||
+     (m.mediaRef!==null&&(typeof m.mediaRef!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(m.mediaRef)))) fail("W04_INPUT");
+  // A mediaRef is only an opaque draft reference, never a URL to fetch or
+  // evidence of media authorization. Future publication must resolve it.
+  return {name:m.name,description:m.description,mediaRef:m.mediaRef,...price(m.price)};
+}
+function normalize(body) {
+  if(!exact(body,["action","items"])||!["save_drafts","read_drafts","reserve_listing","cancel_reservation"].includes(body.action)||
+     !Array.isArray(body.items)||body.items.length<1||body.items.length>50) fail("W04_INPUT");
+  const isSave=body.action==="save_drafts",isRead=body.action==="read_drafts";
+  const keys=new Set();
+  const items=body.items.map(x=>{
+    if(!exact(x,isSave?["assetKey","expectedVersion","metadata"]:isRead?["assetKey"]:["assetKey","expectedVersion"])||
+       typeof x.assetKey!=="string"||!KEY.test(x.assetKey)||keys.has(x.assetKey)||
+       (!isRead&&(!Number.isSafeInteger(x.expectedVersion)||x.expectedVersion<(isSave?0:1)||x.expectedVersion>=Number.MAX_SAFE_INTEGER))) fail("W04_INPUT");
+    keys.add(x.assetKey);
+    if(isRead)return {assetKey:x.assetKey};
+    const data={assetKey:x.assetKey,expectedVersion:x.expectedVersion};
+    return isSave?{...data,metadata:commercial(x.metadata)}:data;
+  });
+  return {action:body.action,items};
+}
+async function boundedJson(request) {
+  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type")??"")||!request.body) fail("W04_INPUT");
+  const declared=request.headers.get("content-length");
+  if(declared!==null&&(!/^[0-9]+$/.test(declared)||Number(declared)>MAX_BODY)) fail("W04_INPUT");
+  const reader=request.body.getReader(),decoder=new TextDecoder("utf-8",{fatal:true});
+  let total=0,text="";
+  try {
+    for(;;) {
+      const {value,done}=await reader.read();if(done)break;
+      total+=value.byteLength;if(total>MAX_BODY){await reader.cancel();fail("W04_INPUT");}
+      text+=decoder.decode(value,{stream:true});
+    }
+    return JSON.parse(text+decoder.decode());
+  } catch {fail("W04_INPUT");} finally {reader.releaseLock();}
+}
+function confirmAck(ack, items, state) {
+  if(!Array.isArray(ack)||ack.length!==items.length)fail("W04_DRAFT_DB_RESULT");
+  const expected=new Map(items.map(x=>[x.assetKey,x.expectedVersion+1]));
+  for(const row of ack) {
+    if(!exact(row,["assetKey","version","state"])||row.state!==state||
+       !expected.has(row.assetKey)||expected.get(row.assetKey)!==row.version) fail("W04_DRAFT_DB_RESULT");
+    expected.delete(row.assetKey);
+  }
+  if(expected.size!==0)fail("W04_DRAFT_DB_RESULT");
+  return ack;
+}
+function confirmRead(rows, items) {
+  if(!Array.isArray(rows)||rows.length!==items.length)fail("W04_DRAFT_DB_RESULT");
+  const keys=new Set(items.map(x=>x.assetKey));
+  for(const row of rows){
+    if(!exact(row,["assetKey","version","state","metadata"])||!keys.delete(row.assetKey)||
+       !["missing","draft","held"].includes(row.state)||
+       (row.state==="missing"?(row.version!==null||row.metadata!==null):(!Number.isSafeInteger(row.version)||row.version<1)))fail("W04_DRAFT_DB_RESULT");
+    if(row.metadata!==null){
+      const m=row.metadata;
+      if(!exact(m,["name","description","mediaRef","priceMode","priceUnits","draftVersion"])||
+         typeof m.name!=="string"||typeof m.description!=="string"||(m.mediaRef!==null&&typeof m.mediaRef!=="string")||
+         !["fixed_gram","anchored_usdt"].includes(m.priceMode)||typeof m.priceUnits!=="string"||!/^[1-9][0-9]{0,18}$/.test(m.priceUnits)||
+         !Number.isSafeInteger(m.draftVersion)||m.draftVersion<1||m.draftVersion>row.version)fail("W04_DRAFT_DB_RESULT");
+    }
+  }
+  if(keys.size)fail("W04_DRAFT_DB_RESULT");return rows;
+}
+function reply(status,body) {return Response.json(body,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});}
+function publicError(e) {
+  if(e?.message==="W04_INPUT")return reply(400,{ok:false,error:"INVALID_REQUEST"});
+  if(e?.message==="W04_DRAFT_COMMIT_UNKNOWN")return reply(503,{ok:false,error:"COMMIT_UNKNOWN_HOLD"});
+  if(e?.message==="W04_DRAFT_FORBIDDEN"||e?.code==="42501")return reply(403,{ok:false,error:"FORBIDDEN"});
+  if(["23505","23514","40001","40P01","55P03","P0001","P0002","22003"].includes(e?.code))
+    return reply(409,{ok:false,error:"DRAFT_OR_INVENTORY_CONFLICT"});
+  return reply(503,{ok:false,error:"OPERATION_UNAVAILABLE_HOLD"});
+}
+export function createOfficialProductHandler({pool,auth}) {
+  return async request=>{
+    if(request.method!=="POST")return reply(405,{ok:false,error:"METHOD_NOT_ALLOWED"});
+    try {
+      const {action,items}=normalize(await boundedJson(request));
+      const repository=createOfficialDraftPostgresRepository({pool,auth,request});
+      const rows=await repository.withDraftWriteTransaction(async tx=>{
+        if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
+        if(action==="read_drafts")return confirmRead(await tx.readCommercialBatch(items.map(x=>x.assetKey)),items);
+        const state=action==="reserve_listing"?"held":"draft";
+        const ack=action==="save_drafts"?await tx.saveCommercialBatch(items):await tx.changeListingHold(items,action==="reserve_listing");
+        return confirmAck(ack,items,state);
+      });
+      // The repository releases this ACK only after confirmed COMMIT.
+      return reply(200,{ok:true,items:rows});
+    } catch(e) {return publicError(e);}
+  };
+}
