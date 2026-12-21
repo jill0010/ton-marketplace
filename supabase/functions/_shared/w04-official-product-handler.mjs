@@ -33,7 +33,7 @@ function validLocator(kind,id) {
   return ["channel","group"].includes(kind)&&/^@[a-z][a-z0-9_]{3,31}$/.test(id);
 }
 function normalize(body) {
-  if(!exact(body,["action","items"])||!["upload_products","read_listings","resolve_identifiers","check_access"].includes(body.action)||
+  if(!exact(body,["action","items"])||!["upload_products","read_listings","resolve_identifiers","check_access","save_drafts","read_drafts","publish_listing"].includes(body.action)||
      !Array.isArray(body.items)||body.items.length>50)fail("W04_INPUT");
   // Empty, data-free readiness request; never accepts caller identity or asset keys.
   if(body.action==="check_access"){
@@ -41,7 +41,7 @@ function normalize(body) {
     return {action:body.action,items:[]};
   }
   if(body.items.length<1)fail("W04_INPUT");
-  const read=body.action==="read_listings",keys=new Set();
+  const read=body.action==="read_listings"||body.action==="read_drafts",draft=body.action==="save_drafts",publish=body.action==="publish_listing",keys=new Set();
   const items=body.items.map(x=>{
     if(body.action==="resolve_identifiers"){
       if(!exact(x,["kind","identifier"]))fail("W04_INPUT");
@@ -51,17 +51,23 @@ function normalize(body) {
       if(keys.has(k))fail("W04_INPUT");
       keys.add(k);return {kind:x.kind,identifier:x.identifier};
     }
-    const withIdentifier=!read&&x&&Object.hasOwn(x,"identifier");
-    if(!exact(x,read?["assetKey"]:withIdentifier?["assetKey","kind","metadata","identifier"]:["assetKey","kind","metadata"])||typeof x.assetKey!=="string"||
+    const withIdentifier=!read&&!publish&&x&&Object.hasOwn(x,"identifier");
+    const itemKeys=read?["assetKey"]:publish?["assetKey","expectedVersion"]:
+      ["assetKey","kind","metadata",...(draft?["expectedVersion"]:[]),...(withIdentifier?["identifier"]:[])];
+    if(!exact(x,itemKeys)||typeof x.assetKey!=="string"||
        !KEY.test(x.assetKey)||x.assetKey.startsWith("ton:nft:-1:")||keys.has(x.assetKey))fail("W04_INPUT");
     keys.add(x.assetKey);
+    if((draft||publish||body.action==="read_drafts")&&x.assetKey.startsWith("telegram:user:"))fail("W04_BOT_HOLD");
     if(read)return {assetKey:x.assetKey};
+    if((draft||publish)&&(!Number.isSafeInteger(x.expectedVersion)||x.expectedVersion<(draft?0:1)||
+       x.expectedVersion>Number.MAX_SAFE_INTEGER-(publish?2:1)))fail("W04_INPUT");
+    if(publish)return {assetKey:x.assetKey,expectedVersion:x.expectedVersion};
     if(!validKind(x.assetKey,x.kind)||!exact(x.metadata,["description","price"])||
        typeof x.metadata.description!=="string"||x.metadata.description.length>4000||
        CONTROL.test(x.metadata.description.replace(/[\n\t]/g,"")))fail("W04_INPUT");
     if(x.kind==="bot")fail("W04_BOT_HOLD");
     if(withIdentifier&&!validLocator(x.kind,x.identifier))fail("W04_INPUT");
-    return {assetKey:x.assetKey,kind:x.kind,...(withIdentifier?{identifier:x.identifier}:{}),metadata:{description:x.metadata.description,...price(x.metadata.price)}};
+    return {assetKey:x.assetKey,kind:x.kind,...(draft?{expectedVersion:x.expectedVersion}:{}),...(withIdentifier?{identifier:x.identifier}:{}),metadata:{description:x.metadata.description,...price(x.metadata.price)}};
   });
   return {action:body.action,items};
 }
@@ -107,7 +113,7 @@ async function boundedJson(request) {
   } catch {fail("W04_INPUT");} finally {reader.releaseLock();}
 }
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function confirmPublication(rows,items,read) {
+function confirmPublication(rows,items,read,publishDraft=false) {
   if(!Array.isArray(rows)||rows.length!==items.length)fail("W04_DRAFT_DB_RESULT");
   const expected=new Set(items.map(x=>x.assetKey));
   for(const row of rows){
@@ -117,7 +123,7 @@ function confirmPublication(rows,items,read) {
       if(row.version!==null||row.productId!==null||row.product!==null)fail("W04_DRAFT_DB_RESULT");
     }else {
       if(!Number.isSafeInteger(row.version)||row.version<1||!UUID.test(row.productId)||
-         (!read&&(row.version!==3||row.state!=="listed"))||
+         (!read&&(row.version!==(publishDraft?items.find(x=>x.assetKey===row.assetKey).expectedVersion+2:3)||row.state!=="listed"))||
          (read&&!["listed","unavailable"].includes(row.state)))fail("W04_DRAFT_DB_RESULT");
       if(read){
         const p=row.product;
@@ -132,6 +138,40 @@ function confirmPublication(rows,items,read) {
     expected.delete(row.assetKey);
   }
   if(expected.size)fail("W04_DRAFT_DB_RESULT");return rows;
+}
+function confirmDraftRows(rows,items,read) {
+  if(!Array.isArray(rows)||rows.length!==items.length)fail("W04_DRAFT_DB_RESULT");
+  const expected=new Map(items.map(x=>[x.assetKey,x]));
+  for(const row of rows){
+    if(!exact(row,read?["assetKey","version","state","productId","metadata"]:["assetKey","version","state"])||
+       !expected.has(row.assetKey))fail("W04_DRAFT_DB_RESULT");
+    const item=expected.get(row.assetKey);
+    if(!read){
+      if(row.state!=="draft"||row.version!==item.expectedVersion+1)fail("W04_DRAFT_DB_RESULT");
+    }else if(row.state==="missing"){
+      if(row.version!==null||row.productId!==null||row.metadata!==null)fail("W04_DRAFT_DB_RESULT");
+    }else{
+      if(!Number.isSafeInteger(row.version)||row.version<1)fail("W04_DRAFT_DB_RESULT");
+      if(row.state==="published"){
+        if(typeof row.productId!=="string"||!UUID.test(row.productId)||row.metadata!==null)fail("W04_DRAFT_DB_RESULT");
+      }else if(row.state==="held"){
+        if(row.productId!==null||row.metadata!==null)fail("W04_DRAFT_DB_RESULT");
+      }else if(row.state==="draft"){
+        const m=row.metadata;
+        if(row.productId!==null||!exact(m,["kind","name","description","priceMode","priceUnits","productMetadata"])||
+           !validKind(row.assetKey,m.kind)||m.kind==="bot"||typeof m.name!=="string"||m.name.length<1||m.name.length>255||
+           typeof m.description!=="string"||m.description.length>4000||
+           !["fixed_gram","anchored_usdt"].includes(m.priceMode)||typeof m.priceUnits!=="string"||!/^[1-9][0-9]{0,18}$/.test(m.priceUnits)||
+           BigInt(m.priceUnits)>1000000000n*10n**BigInt(m.priceMode==="fixed_gram"?9:6)||
+           !(m.kind==="gift"?exact(m.productMetadata,["telegram_url"])&&typeof m.productMetadata.telegram_url==="string"&&
+             /^https:\/\/t\.me\/nft\/[a-z][a-z0-9]{0,100}-[0-9]{1,12}$/.test(m.productMetadata.telegram_url):exact(m.productMetadata,[])))
+          fail("W04_DRAFT_DB_RESULT");
+      }else fail("W04_DRAFT_DB_RESULT");
+    }
+    expected.delete(row.assetKey);
+  }
+  if(expected.size)fail("W04_DRAFT_DB_RESULT");
+  return rows;
 }
 function reply(status,body) {return Response.json(body,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});}
 function publicError(e) {
@@ -160,6 +200,19 @@ export function createOfficialProductHandler({pool,auth,prepareUpload,resolveGif
         return reply(200,{ok:true,items:result});
       }
       if(action==="resolve_identifiers")return reply(200,{ok:true,items:await resolveIdentifiers(repository,items,resolveGiftLink)});
+      if((action==="save_drafts"||action==="publish_listing")&&prepareUpload!==undefined){
+        // Do not trigger a provider check for stale/occupied or unauthorized
+        // drafts. The final SQL repeats CAS, grant, proof and stock checks.
+        await repository.withDraftWriteTransaction(async tx=>{
+          if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
+          const rows=confirmDraftRows(await tx.readAdminDrafts(items.map(x=>x.assetKey)),items,true);
+          if(rows.some(r=>{
+            const expected=items.find(x=>x.assetKey===r.assetKey).expectedVersion;
+            return expected===0?r.state!=="missing":r.state!=="draft"||r.version!==expected;
+          }))fail("W04_UPLOAD_ALREADY_OCCUPIED");
+        });
+        if(await prepareUpload(Object.freeze(items.map(x=>x.assetKey)))!==true)fail("W04_UPLOAD_PROOF_HOLD");
+      }
       if(action==="upload_products"&&prepareUpload!==undefined){
         // Authorize FIRST, verify absent listings, then release that lease
         // before any potentially slow network proof. Final authorization and
@@ -176,6 +229,9 @@ export function createOfficialProductHandler({pool,auth,prepareUpload,resolveGif
       }
       const rows=await repository.withDraftWriteTransaction(async tx=>{
         if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
+        if(action==="read_drafts")return confirmDraftRows(await tx.readAdminDrafts(items.map(x=>x.assetKey)),items,true);
+        if(action==="save_drafts")return confirmDraftRows(await tx.saveAdminDrafts(items),items,false);
+        if(action==="publish_listing")return confirmPublication(await tx.publishAdminDrafts(items),items,false,true);
         if(action==="read_listings")return confirmPublication(await tx.readPublicationBatch(items.map(x=>x.assetKey)),items,true);
         return confirmPublication(await tx.uploadAndPublishBatch(items),items,false);
       });

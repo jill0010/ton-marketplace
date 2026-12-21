@@ -175,3 +175,24 @@ Bot 单独 HOLD：现有 Bot Token/getMe 不证明所有权；不阻塞五类，
 ## 4. 本轮证据与限制
 
 复用 `tests/w04/postgres-repository.test.py`、真实本机 disposable PG17.12（loopback, synthetic P3 fixture；本地 psql wrapper via libpq），新增聚焦模式 `python tests/w04/postgres-repository.test.py --closed-install-review` 4/4：完整固定包回滚无残留/旧数据不变、末段额外 EXECUTE grant 强制全回滚、仅隔离 fixture 模拟 COMMIT 后独立新连接 READ ONLY 精确 postcheck、重装拒绝。复用 CI 既有 entrypoint，默认模式新增前两组后继续原回归；未重复本机历史 72 组、P3/P4 云端验收或真实 provider 读取。实际 managed target 权限/事件触发器/默认 ACL/锁能力尚未核验，合成 PostgreSQL superuser 不证明托管安装者兼容。新 PR 19 项门禁、合并授权、实际操作许可及真实验收结果以 #23 最新交接为准。main `3bfa64f5dd8f4ffce400fe6188e905b19e67fee5`、历史迁移、生产资金配置保持不动。
+
+
+## 2026-12-22 W04 管理草稿持久化与独立挂牌（优先正式业务，离线候选）
+
+[本次领取 #23](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7921391885)：owner 明确确认改价保留商品 ID、固定 GRAM 或 USDT 锚定、每次追加版本、不影响已付款订单；续期须新有效销售授权及最新确权，无固定天数、根不能绕过失效；下架停止销售仍保留历史、占用和已付订单；重新挂牌必须重新校验授权、确权、库存和版本。优先统一六类商品持久化/可信 API/草稿/改价/挂牌/续期/下架/后台，不扩大安全基础设施。原 Bot 独立确权 HOLD 仍有效，不能以普通 Telegram creator 伪造 Bot 所有权。
+
+#89 exact HEAD `8c5c148bfa29b757cb46f8506a65029001ea03a0` [CI 50860571004](https://github.com/jill0010/ton-marketplace/actions/runs/50860571004) 19/19、mergeable=true，但实际 merge 调用被安全审核拒绝（无独立 PR review）；未合并、未消费合并许可，不能绕过/自审冒充独立审核。候选 `b9bda629443051bea73ebd549c9bd1c0639acbf9`、main `3bfa64f5dd8f4ffce400fe6188e905b19e67fee5` 均未变；合并后 push CI 因未合并 NOT RUN。新独立分支不纳入 #89 任何代码/文档变更，只依赖 #88 真实当前候选。
+
+**新增业务入口（未部署）**：`supabase/operations/w04-official-management-drafts.sql` 为原四 W04 SQL 之后的单独前向候选（不变更历史文件/账本）。新增三个私有 root-authorized SECURITY DEFINER wrapper，复用原 P3 authorize、原独立 reviewer/observer、原原子 CAS、4 库存保护 guard；仅原 draft caller 三个函数 EXECUTE，旧 save/hold/publish primitives 继续关闭，不增新角色、不授权 PUBLIC/anon/authenticated/service_role、proof/reviewer 不得调用。原一键 `upload_products` 保留；独立草稿保存不占库存，不向商城/购物开放。挂牌时 fresh grant + scope/observation + 版本 CAS + 锁定库存，在单事务中 reserve & publish，advance expectedVersion+2；旧 immutable catalogue/hold/已付快照不变。旧草稿读取用于准确对账，状态不等于可销售。正式发布后改价/续期/下架/复牌仍须另建前向版本 persistence，绝不靠旧草稿覆盖已发布记录。
+
+| Action（同既有 management handler，_POST_） | items 单项 | 成功 ACK/用途 |
+| --- | --- | --- |
+| `save_drafts` | assetKey, kind, expectedVersion (0 新建/正数编辑), metadata(description, price(mode, amount 十进制字符串)), 可选 identifier | assetKey, version=expected+1, state=draft；服务端决定 canonical name/gift media，禁止 client owner/actor/permission/授权/图片字段 |
+| `read_drafts` | assetKey | assetKey, version, state (missing/draft/held/published), productId, metadata（仅 draft 时有商业字段，无 raw refs/claims），用于未知提交回读 |
+| `publish_listing` | assetKey, expectedVersion（正整数） | assetKey, productId, state=listed, version=expected+2；完全原子，不暴露单独 reserve/cancel，不允许自动 retry |
+
+沿用现 `w04-official-product-admin` composition、服务端 verified Auth+独立原生 pool / SET LOCAL ROLE/参数 SQL、预审成功后再 provider callback（释放原授权 lease）、最终 DB 再核验、精确 ACK 后 COMMIT；未知提交 503、按 asset key 读回，不重试。无新增 Deno/npm 依赖，无新外部资源。实际使用须在独立批准目标先安装新 forward SQL 与新 API 版本，默认原环境 flag 仍 OFF。禁止因候选 CI 或页面 preview 开放业务。
+
+**限定验证**：本机 disposable PostgreSQL 17.12、只装现有四 SQL + 新增 SQL、合成 native root predicate 12/12（并不声称真实 P3/Auth 或 Staging 验收）；新 HTTP/事务 mock 6/6，既有 handler 16/16 定向兼容。新增 PostgreSQL 测试挂接现有同一个 W04 database-rls CI 步骤，复用该 CI 的原 synthetic P3 fixture；不增加门禁数量、旧用例和锁不改。测试含批次原子回滚、权限拒绝、草稿不占库存/只读、改价精度及草稿 CAS、旧库存冲突/过期证明、发布 version+2 / productId、一键上传兼容、已付快照不变。仅 DEV 合成内容。真实 DB/HTTP/UI 根体验/发布/资金 NOT RUN。
+
+**最短离线交付路径**：1. 补 #89 独立 review 后才可按 owner 批准合并、确认 push 19/19；当前本业务 PR 单独审核并等待 owner exact HEAD 合并批准。2. 当前草稿/首次挂牌 forward SQL/DTO 已可让 C 作接口协调（禁止把未合并/未部署端点当实际接口），随后 append-only published revisions + reviewer grant/proof 历史与新授权/复牌 CAS/库存一致性实现改价、续期、下架、复牌及管理列表；Bot 独立证据闭合单列，不拦五类。3. 钱包路线只核对 owner 本次真实可信公开 PEM 与经独立来源核对 SPKI SHA-256 pin；未知、旧 key、临时 key 或仅自报 pin 均 HOLD，本轮未生成新 key 或签名，保留 #89 最小 review adapter 及原 permit guard/真实 wrapper 缺口；不扩大安全专项。4. 合并候选通过、另批真实签发/pin/静态 HTTPS 证明部署与后验、钱包+MFA/单次根/3 NOLOGIN 权限和独立验收、另批后端 LOGIN/TLS+最小业务 forward SQL/后端及管理界面部署、关闭 checkout 的真实上传/保存/挂牌验收；上线销售/资金另批，禁止用旧许可/旧备份重放，不建 R3。先开发，不等待钱包证明准备完成。

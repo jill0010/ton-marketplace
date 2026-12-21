@@ -69,6 +69,12 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request }) {
           readCommercialBatch: (keys) => result("SELECT w04_official_private.read_commercial_batch($1::text[]) AS value", [keys]),
           uploadAndPublishBatch: (items) => result("SELECT w04_official_private.upload_and_publish_batch($1::jsonb) AS value", [JSON.stringify(items)]),
           publishBatch: (items) => result("SELECT w04_official_private.publish_batch($1::jsonb) AS value", [JSON.stringify(items)]),
+          // Forward management wrappers, not the old independently
+          // callable save/hold/publish primitives. Requires separately
+          // approved w04-official-management-drafts.sql before mounting.
+          saveAdminDrafts: (items) => result("SELECT w04_official_private.save_admin_drafts($1::jsonb) AS value", [JSON.stringify(items)]),
+          readAdminDrafts: (keys) => result("SELECT w04_official_private.read_admin_drafts($1::text[]) AS value", [keys]),
+          publishAdminDrafts: (items) => result("SELECT w04_official_private.publish_admin_drafts($1::jsonb) AS value", [JSON.stringify(items)]),
           readPublicationBatch: (keys) => result("SELECT w04_official_private.read_publication_batch($1::text[]) AS value", [keys]),
           resolveUploadIdentifiers: (items) => result("SELECT w04_official_private.resolve_upload_identifiers($1::jsonb) AS value", [JSON.stringify(items)]),
           changeListingHold: (items, hold) => result("SELECT w04_official_private.change_listing_hold($1::jsonb,$2::boolean) AS value", [JSON.stringify(items),hold]),
