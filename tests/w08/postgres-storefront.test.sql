@@ -1,0 +1,61 @@
+-- Existing synthetic W04/W07 data only. No write to the customer order fixture.
+DO $$
+BEGIN
+ IF current_database()<>'w04_draft_test' OR current_user<>'postgres' THEN RAISE EXCEPTION 'fixture only'; END IF;
+END $$;
+\ir ../../supabase/operations/w08-storefront-read.sql
+BEGIN;
+DO $$
+DECLARE
+ k text:='ton:nft:0:'||lpad(to_hex(1903),64,'0');
+ pid uuid; allowed jsonb; entry jsonb; snapshot jsonb; who text; purchase w07_private.orders;
+BEGIN
+ SELECT p.product_id INTO STRICT pid FROM w04_official_private.official_catalog p WHERE p.asset_key=k;
+ SELECT s.snapshot INTO STRICT snapshot FROM public.paid_order s WHERE id=1;
+ FOREACH who IN ARRAY ARRAY['anon','authenticated','service_role','w04_official_draft_caller','w04_official_review_caller','w04_official_proof_caller'] LOOP
+   IF has_schema_privilege(who,'w08_private','USAGE') OR EXISTS(
+     SELECT 1 FROM pg_proc WHERE pronamespace='w08_private'::regnamespace AND has_function_privilege(who,oid,'EXECUTE'))
+   THEN RAISE EXCEPTION 'read privilege'; END IF;
+ END LOOP;
+ SELECT jsonb_object_agg(p.product_id::text,r.version) INTO allowed
+ FROM w04_official_private.official_catalog p
+ CROSS JOIN LATERAL w04_official_private.current_listing_revision(p.asset_key) r;
+ IF EXISTS(SELECT FROM w08_private.catalog('{}')) OR EXISTS(
+    SELECT FROM w08_private.catalog(allowed) AS c(item)
+    JOIN w07_private.orders o ON o.product_id::text=c.item->>'productId')
+ THEN RAISE EXCEPTION 'unreleased or reserved'; END IF;
+ SELECT item INTO STRICT entry FROM w08_private.catalog(allowed) AS c(item) WHERE item->>'productId'=pid::text;
+ IF entry->>'priceUnits' IS DISTINCT FROM '12345678' OR entry->>'kind' IS DISTINCT FROM 'gift'
+    OR (entry-ARRAY['productId','kind','title','description','version','priceMode','priceUnits','state','listedAt'])<>'{}'::jsonb
+ THEN RAISE EXCEPTION 'public projection'; END IF;
+ RAISE NOTICE 'PASS W08 release allowlist, ACL, narrow projection and reserved exclusions';
+
+ INSERT INTO public.products(id,nft_item_address,status,type) VALUES(89003,substring(k FROM 9),'listed','gift');
+ IF EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,3))) THEN RAISE EXCEPTION 'legacy conflict'; END IF;
+ DELETE FROM public.products WHERE id=89003;
+ INSERT INTO w04_official_private.listing_revision(asset_key,version,operation,price_mode,price_units,changed_by)
+ VALUES(k,4,'reprice','fixed_gram',1000000001,gen_random_uuid());
+ IF EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,3))) THEN RAISE EXCEPTION 'stale release'; END IF;
+ SELECT item INTO STRICT entry FROM w08_private.catalog(jsonb_build_object(pid::text,4)) AS c(item);
+ IF entry->>'priceUnits' IS DISTINCT FROM '1000000001' THEN RAISE EXCEPTION 'revision price'; END IF;
+ UPDATE w04_official_private.ownership_observation SET observed_at=clock_timestamp()-interval '10 minutes' WHERE asset_key=k;
+ IF EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,4))) THEN RAISE EXCEPTION 'expired proof'; END IF;
+ RAISE NOTICE 'PASS W08 stale revision, price update, proof expiry and legacy inventory conflict';
+
+ SELECT * INTO STRICT purchase FROM w07_private.orders WHERE state='paid';
+ IF EXISTS(SELECT FROM w08_private.history(gen_random_uuid(),purchase.buyer_wallet,NULL)) OR
+    EXISTS(SELECT FROM w08_private.history(purchase.buyer_id,'0:'||repeat('f',64),NULL)) OR
+    EXISTS(SELECT FROM w08_private.history(purchase.buyer_id,purchase.buyer_wallet,gen_random_uuid()))
+ THEN RAISE EXCEPTION 'cross-buyer read'; END IF;
+ SELECT item INTO STRICT entry FROM w08_private.history(purchase.buyer_id,purchase.buyer_wallet,purchase.order_id) AS h(item);
+ IF entry->>'state' IS DISTINCT FROM 'paid' OR entry->>'grossNano' IS DISTINCT FROM '2000000001'
+   OR entry->>'version' IS DISTINCT FROM '4' OR
+   (entry-ARRAY['orderId','productId','version','createdAt','grossNano','currency','state'])<>'{}'::jsonb
+ THEN RAISE EXCEPTION 'paid order history'; END IF;
+ IF NOT EXISTS(SELECT FROM w08_private.history(purchase.buyer_id,purchase.buyer_wallet,NULL) AS h(item)
+   WHERE item->>'state'='review' AND item->>'grossNano'='6172839000')
+   OR (SELECT s.snapshot FROM public.paid_order s WHERE id=1) IS DISTINCT FROM snapshot
+ THEN RAISE EXCEPTION 'review or customer snapshot'; END IF;
+ RAISE NOTICE 'PASS W08 buyer and wallet binding, historical amount, review state and customer snapshot';
+END $$;
+ROLLBACK;

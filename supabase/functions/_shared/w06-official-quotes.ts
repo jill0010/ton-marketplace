@@ -13,7 +13,7 @@ type Rate = Observation & { source: string };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
 
-function validRate(rate: Rate | null, policy: Policy | null, now: number) {
+export function validRate(rate: Rate | null, policy: Policy | null, now: number) {
   if (!rate || !policy || typeof policy.source !== "string" ||
       !/^[a-zA-Z0-9._-]{1,64}$/.test(policy.source) || rate.source !== policy.source ||
       typeof rate.micros !== "string" || !positive(policy.maxAgeSeconds) ||
