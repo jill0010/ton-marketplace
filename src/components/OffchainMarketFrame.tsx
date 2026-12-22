@@ -4,8 +4,8 @@ import {useLanguage} from "../lib/useLanguage"
 
 // The actual OffchainMarketPage shell, shared by its original routes and W08.
 // Only values, asset fields and callbacks vary. No catalog or wallet imports.
-type UsernameSlots={
-  variant:"username";goBack:()=>void;backText:string;title:string;status:ReactNode
+type CollectibleSlots={
+  variant:"collectible";mobile:boolean;goBack:()=>void;backText:string;title:string;status:ReactNode
   subscribe:ReactNode;price:ReactNode;fields:ReactNode;actions:ReactNode
   countdown:ReactNode;auxiliary:ReactNode;history:ReactNode
 }
@@ -15,7 +15,7 @@ type Props={
   verification:ReactNode; fields:ReactNode; actions:ReactNode; history:ReactNode
   media?:ReactNode; unavailable?:boolean; unavailableLabel?:string
 }
-export function OffchainMarketFrame(props:Props|UsernameSlots){
+export function OffchainMarketFrame(props:Props|CollectibleSlots){
   const {t}=useLanguage()
   if("variant" in props){
     return <section className="mx-auto w-full max-w-3xl text-zinc-100 user-detail">
@@ -23,14 +23,16 @@ export function OffchainMarketFrame(props:Props|UsernameSlots){
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2 4 8l6 6"/></svg>{props.backText}
       </button>
       <header className="ud-heading">
-        <h1 dir="ltr">{props.title}</h1>{props.status}{props.subscribe}
+        <h1 dir="ltr">{props.title}</h1>{props.status}{!props.mobile&&props.subscribe}
       </header>
       <div className="ud-grid grid min-w-0 grid-cols-1 items-stretch gap-3 md:grid-cols-2">
         <section className="ud-price" aria-label={t("Price","价格")}>{props.price}</section>
         <dl className="ud-fields" aria-label={t("Asset information","资产资料")}>{props.fields}</dl>
         {props.countdown}{props.actions}
       </div>
-      {props.auxiliary}{props.history}
+      {props.auxiliary}
+      {props.mobile&&props.subscribe&&<div className="ud-subscribe">{props.subscribe}</div>}
+      {props.history}
     </section>
   }
   const {goBack,copyLink,copied,empty,title,typeName,reserved,amount,

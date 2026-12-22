@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 商品倒计时预览 · R7.1</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 收藏号码与用户名详情 · R8</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#080a0e;color:#e8eaed;font:13px 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}
 aside{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:5px;gap:7px;background:#151923;border-bottom:1px solid #ffffff29}
@@ -17,8 +17,8 @@ textarea{display:block;margin:10px 0;background:#0b0d12;color:white;width:100%;m
   .notice{display:none}
   #states:not([hidden]){display:contents}
   #states label,#mode{order:3}
-  #scenario,#accounts{max-width:25vw}
-  #clock-tools{order:4}
+  #scenario,#accounts{max-width:29vw}
+  #clock-tools{order:4;display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
   aside:has(#states:not([hidden]))::after{content:"";flex-basis:100%;height:0;order:2}
   aside{row-gap:3px}
   button,select{padding:5px 3px}
@@ -29,14 +29,17 @@ textarea{display:block;margin:10px 0;background:#0b0d12;color:white;width:100%;m
 <option value="guest">未登录</option><option value="ton">仅连接钱包</option>
 <option value="telegram">仅连接 Telegram</option><option value="both">两者均已连接</option></select>
 <div id="states" hidden>
-<select aria-label="用户名预览状态" id="mode"><option value="sale">出售中</option><option value="auction">拍卖中</option><option value="sold">已售出</option></select>
+<select aria-label="商品预览状态" id="mode"><option value="sale">出售中</option><option value="auction">拍卖 · 无一口价</option><option value="auctionBuy">拍卖 · 有一口价</option><option value="sold">已售出</option></select>
 <select id="scenario" aria-label="更多模拟场景">
 <option value="standard">默认场景</option>
 <option value="unverified">未验证</option>
-<option value="empty">无所有权历史</option>
+<option value="empty">无历史记录</option>
 <option value="elapsed">已到期</option>
 <option value="private">私密底价过滤</option>
 <option value="bothHistories">双历史</option>
+<option value="bidsOnly">仅出价历史</option>
+<option value="transfers">所有权仅转移</option>
+<option value="longPrice">长一口价</option>
 <option value="alternate">另一拍卖步长</option>
 <option value="contact">可联系</option>
 <option value="share">可推广</option>
@@ -49,9 +52,9 @@ textarea{display:block;margin:10px 0;background:#0b0d12;color:white;width:100%;m
 <button id="desktop" aria-pressed="true">桌面</button><button id="phone" aria-pressed="false">手机</button>
 <button id="notes">设计反馈</button>
 <div id="clock-tools">
-<select id="market-view" aria-label="切换计时页面">
-<option value="">计时页面</option><option value="username">用户名列表</option><option value="number">号码列表</option>
-<option value="offchain">未上链列表</option><option value="gift">礼物卡片</option><option value="detail">用户名详情</option>
+<select id="market-view" aria-label="切换预览页面">
+<option value="">切换页面</option><option value="numberDetail">+888 号码详情</option><option value="detail">用户名详情</option><option value="username">用户名列表</option><option value="number">号码列表</option>
+<option value="offchain">未上链列表</option><option value="gift">礼物卡片</option>
 </select>
 <select id="time-case" aria-label="计时样本">
 <option value="">原始时间</option><option value="86405">天 → 小时</option><option value="3605">小时 → 分钟</option>
@@ -73,7 +76,7 @@ window.addEventListener("message",event=>{
  if(resources.has(href)&&navigator.userActivation.isActive)window.open(href,"_blank","noopener,noreferrer")
 })
 const dialog=document.querySelector("dialog"),area=document.querySelector("textarea")
-let path=/^#\/[a-zA-Z0-9_@/?=-]*$/.test(location.hash)?location.hash.slice(1):"/?category=gift"
+let path=/^#\/[a-zA-Z0-9_@/?=-]*$/.test(location.hash)?location.hash.slice(1):"/product/00000000-0000-4000-8000-000000000003"
 function view(mobile){
  frame.style.maxWidth=mobile?"390px":"100%"
  get("desktop").setAttribute("aria-pressed",String(!mobile))
@@ -122,31 +125,34 @@ window.addEventListener("message",e=>{
 let hasDeadline=false
 function previewState(){
  const scenario=get("scenario")
- const mode=get("mode").value
+ const buyNow=get("mode").value==="auctionBuy"
+ const mode=buyNow?"auction":get("mode").value
  const timed=mode==="auction"||(mode==="sale"&&hasDeadline&&get("timer").checked)
  const allowed=["standard","unverified"]
  if(timed)allowed.push("elapsed")
  if(mode==="sale"&&get("offers").checked)allowed.push("private")
- if(mode==="auction")allowed.push("alternate","bothHistories")
+ if(mode==="auction")allowed.push("alternate","bothHistories","bidsOnly","empty")
+ if(buyNow)allowed.push("longPrice")
+ if(mode==="sale"||mode==="auction")allowed.push("transfers")
  if(mode==="sale")allowed.push("empty")
- if(mode==="sold")allowed.push("contact","share","eligible")
+ if(mode==="sold")allowed.push("bothHistories","contact","share","eligible")
  for(const o of scenario.options)o.disabled=o.hidden=!allowed.includes(o.value)
  if(!allowed.includes(scenario.value))scenario.value="standard"
  get("offers").parentElement.hidden=mode!=="sale"
  get("timer").parentElement.hidden=mode!=="sale"||!hasDeadline
  get("usd").parentElement.hidden=mode==="sold"
- frame.contentWindow.postMessage({kind:"username-options",mode,scenario:scenario.value,timer:get("timer").checked,
+ frame.contentWindow.postMessage({kind:"collectible-options",mode,buyNow,scenario:scenario.value,timer:get("timer").checked,
    offers:get("offers").checked,usd:get("usd").checked},"*")
 }
 get("states").onchange=previewState
 window.addEventListener("message",e=>{
  if(e.source!==frame.contentWindow)return
- if(e.data?.kind==="username-open"){
+ if(e.data?.kind==="collectible-open"){
    hasDeadline=e.data.hasDeadline===true
    get("states").hidden=false
    previewState()
  }
- if(e.data?.kind==="username-close"){
+ if(e.data?.kind==="collectible-close"){
    get("states").hidden=true
  }
 })

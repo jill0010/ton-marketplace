@@ -15,7 +15,7 @@ import {AssetsIntro} from "../../src/components/AssetsIntro"
 import {auctionResources} from "./auction-resources"
 import {dialogCopy} from "./username-dialog-copy"
 import {useDemoAccount} from "./snapshot"
-import {UsernameReview} from "./UsernameReview"
+import {CollectibleReview} from "./UsernameReview"
 import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {route} from "../w08/routes"
 import {DemoAccounts,market,catalog,views,orders,peers,peerId,previews} from "./snapshot"
@@ -49,6 +49,7 @@ function useTimeExample(){
         const category=e.data.category
         if(["offchain","number","username","gift"].includes(category))navigate("/?category="+category)
         else if(category==="detail")navigate("/username/nebula")
+        else if(category==="numberDetail")navigate("/product/00000000-0000-4000-8000-000000000003")
       }
       if(e.data?.kind!=="time-example")return
       const seconds=e.data.seconds
@@ -91,8 +92,8 @@ function Detail({source,auctionEnd}:typeof standard){
       back={<button type="button" className="mb-4 text-sky-300" onClick={()=>key==="default"?go("/"):go(-1)}>← 返回商品详情</button>}
       p={{...p,orderId:p.reference,currency:"GRAM",network:"TON · 模拟",recipient:"DEMO · 无效地址",expiresAt:catalog.now+35}}/>
   }
-  if(row.kind==="username"&&nano!==null)return <UsernameReview baseEnd={end} auctionEnd={auctionEnd} item={item} ready={ready}
-    back={()=>key==="default"?go("/?category=username"):go(-1)}
+  if((row.kind==="username"||row.kind==="phone_number")&&nano!==null)return <CollectibleReview key={row.productId+"@"+row.version} baseEnd={end} auctionEnd={auctionEnd} item={item} ready={ready}
+    back={()=>key==="default"?go("/?category="+(row.kind==="phone_number"?"number":"username")):go(-1)}
     review={()=>go("/confirm/"+row.productId)}/>
   return <W08AssetDetail end={end} item={item} handle={alias} canReview={ready}
     share={()=>{window.parent.postMessage({kind:"path",path:pathname},"*")}}

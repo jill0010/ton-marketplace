@@ -1,27 +1,29 @@
 import {useLayoutEffect,useRef,useState} from "react"
+import {useMarketPhone} from "../hooks/useMarketPhone"
 import {useLanguage} from "../lib/useLanguage"
 import {gram} from "../lib/unified-storefront"
-import {bidValues,usdReference,usernameActions,type UsernameView,type RecordLine} from "../lib/username-view"
+import {bidValues,usdReference,usernameActions,type CollectibleView,type RecordLine} from "../lib/username-view"
 import {MarketCounter} from "./MarketCountdown"
 import {usernameCopy} from "../lib/username-copy"
 import {OffchainMarketFrame} from "./OffchainMarketFrame"
 import {GramTokenMark} from "./GramTokenMark"
 import "./username-detail.css"
 
-export type {UsernameView} from "../lib/username-view"
+export type {CollectibleView} from "../lib/username-view"
 function Price({amount,unit=false,cutout=false}:{amount:bigint;unit?:boolean;cutout?:boolean}){
   const [whole,fraction]=gram(amount).split(".")
-  return <bdi className="ud-value" dir="ltr"><GramTokenMark cutout={cutout}/><span>{BigInt(whole).toLocaleString("en-US")}{fraction?"."+fraction:""}{unit?" GRAM":<span className="sr-only"> GRAM</span>}</span></bdi>
+  const value=BigInt(whole).toLocaleString("en-US")+(fraction?"."+fraction:"")
+  return <bdi className="ud-value" data-long={cutout&&value.length>13||undefined} dir="ltr"><GramTokenMark cutout={cutout}/><span>{value}{unit?" GRAM":<span className="sr-only"> GRAM</span>}</span></bdi>
 }
 function DateStamp({at}:{at:number}){
   const date=new Date(at*1000).toISOString()
   return <time dateTime={date} dir="ltr" title={date}>{date.slice(0,10)} <span>{date.slice(11,16)} UTC</span></time>
 }
-function Account({party,view}:{party:string;view:UsernameView}){
+function Account({party,view}:{party:string;view:CollectibleView}){
   const name=party.length>15?party.slice(0,4)+"…"+party.slice(-4):party
   return <button className="ud-link" dir="ltr" title={party} onClick={()=>view.act("address",party)}>{name}</button>
 }
-function History({rows,view,bids=false}:{rows:readonly RecordLine[];view:UsernameView;bids?:boolean}){
+function History({rows,view,bids=false}:{rows:readonly RecordLine[];view:CollectibleView;bids?:boolean}){
   const [count,show]=useState(3)
   const t=usernameCopy(useLanguage().language)
   if(!rows.length)return null
@@ -43,7 +45,7 @@ const icons={
   contact:"M21 11a9 8 0 0 1-12 7.6L3 21l1.7-5.2A9 8 0 1 1 21 11Z",
   share:"M9 11l7-5M9 13l7 5M9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0"
 }
-function Auxiliary({items,view}:{items:(keyof typeof icons)[];view:UsernameView}){
+function Auxiliary({items,view}:{items:(keyof typeof icons)[];view:CollectibleView}){
   const {language}=useLanguage()
   const t=usernameCopy(language)
   const ref=useRef<HTMLDivElement>(null)
@@ -68,7 +70,11 @@ function Auxiliary({items,view}:{items:(keyof typeof icons)[];view:UsernameView}
   </button>)}</div>
 }
 
-export function UsernameDetail({view,handle,back}:{view:UsernameView;handle:string;back:()=>void}){
+export function CollectibleDetail({view,kind,handle,back}:{
+  view:CollectibleView;kind:"username"|"phone_number";handle:string;back:()=>void
+}){
+  const phone=useMarketPhone()
+  const number=kind==="phone_number"
   const t=usernameCopy(useLanguage().language)
   const {state:s,act,watching,verified,history}=view
   // A hybrid device can report hover:none even while using a mouse.
@@ -92,7 +98,11 @@ export function UsernameDetail({view,handle,back}:{view:UsernameView;handle:stri
       keyboard()
     }
   },[])
-  const {primary,auxiliary,remaining,watch,expired}=usernameActions(view)
+  const {primary,buyNow,auxiliary,remaining,watch,expired}=usernameActions(view)
+  const buy=primary==="buy"&&s.kind==="sale"?s.amount:buyNow
+  const bidding=primary==="bid"
+  const ownership=<History key={s.kind+"-owners"} rows={history} view={view}/>
+  const bids=s.kind!=="sale"&&s.bids?.length?<History key={s.kind+"-bids"} bids rows={s.bids} view={view}/>:null
   function reference(amount:bigint){
     const usd=usdReference(amount,view.usd,view.now)
     return usd?<small dir="ltr">{usd}</small>:null
@@ -120,21 +130,30 @@ export function UsernameDetail({view,handle,back}:{view:UsernameView;handle:stri
       <p><button className="ud-link" onClick={()=>act("rules")}>{t("rules")}</button></p>
     </>
   }
-  return <article data-asset="username" className="ud-wrap">
-    <OffchainMarketFrame variant="username" goBack={back} backText={t("back")} title={handle+".t.me"}
+  return <article data-asset={kind} className="ud-wrap">
+    <OffchainMarketFrame variant="collectible" mobile={phone} goBack={back} backText={t("back")} title={number?handle:handle+".t.me"}
       status={<span className="ud-tag" data-state={expired?"expired":s.kind}>{t(expired?"expired":s.kind)}</span>}
       subscribe={watch&&<button className="ud-link" onClick={()=>act("watch")}>{t(watching?"watching":"watch")}</button>}
       price={pricePanel()}
       fields={<>
-        <div><dt>{t("name")}</dt><dd className="ud-text"><bdi dir="ltr">@{handle}</bdi></dd></div>
-        <div><dt>{t("url")}</dt><dd className="ud-text"><bdi dir="ltr">t.me/{handle}</bdi></dd></div>
+        {number?<div className="ud-number">
+          <dt>{t("number")}</dt>
+          <dd className="ud-text"><bdi dir="ltr">{handle}</bdi></dd>
+          <dd className="ud-purpose">{t("numberUse")}</dd>
+        </div>:<>
+          <div><dt>{t("name")}</dt><dd className="ud-text"><bdi dir="ltr">@{handle}</bdi></dd></div>
+          <div><dt>{t("url")}</dt><dd className="ud-text"><bdi dir="ltr">t.me/{handle}</bdi></dd></div>
+        </>}
         <div><dt>{t("ownership")}</dt><dd className={verified?"ud-verified":undefined}>{t(verified?"verified":"unknown")}</dd></div>
       </>}
       countdown={s.kind!=="sold"&&remaining>0?<MarketCounter key={view.productId+":"+s.kind} end={s.end}/>:null}
-      actions={primary&&<button className="ud-primary" data-preview onClick={()=>act(primary)}>
-        {t(primary==="buy"?"buyFor":primary)}{s.kind==="sale"&&<Price amount={s.amount} cutout/>}
-      </button>}
+      actions={(bidding||buy!==undefined)&&<div className="ud-actions" data-dual={bidding&&buy!==undefined||undefined}>
+        {bidding&&<button className="ud-primary" data-preview="bid" onClick={()=>act("bid")}>{t("bid")}</button>}
+        {buy!==undefined&&<button className="ud-primary" data-preview="buy" onClick={()=>act("buy")}>
+          <span>{t("buyFor")}</span><Price amount={buy} cutout/>
+        </button>}
+      </div>}
       auxiliary={<Auxiliary items={auxiliary} view={view}/>}
-      history={<><History rows={history} view={view}/>{s.kind==="auction"&&<History bids rows={s.bids} view={view}/>}</>}/>
+      history={s.kind==="auction"?<>{bids}{ownership}</>:<>{ownership}{bids}</>}/>
   </article>
 }

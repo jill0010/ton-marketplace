@@ -56,6 +56,7 @@ try {
     // MemoryRouter path via a validated HTML attribute, which dump-dom cannot enter.
     const inner=join(dir,"inner.html")
     for(const path of ["/","/?category=number","/?category=gift","/product/00000000-0000-4000-8000-000000000001",
+      "/product/00000000-0000-4000-8000-000000000003",
       "/confirm/00000000-0000-4000-8000-000000000001","/username/nebula","/channels/manual/sample_bot_1","/channels/orders",
       "/confirm/00000000-0000-4000-8000-000000000002"]){
       // Pin the Chinese copy assertions here only. The delivered preview follows the browser.
@@ -103,11 +104,18 @@ try {
           assert.equal(dom.match(/class="gift-tile"/g)?.length,4)
         }else has("128 GRAM")
       }
+      else if(path.startsWith("/product/")&&path.endsWith("3")){
+        has("+888 0111 5588","4,288 GRAM","ud-number","ud-purpose","SIM","ud-clock","已转移")
+        assert.match(dom,/<dd class="ud-text"><bdi dir="ltr">\+888 0111 5588<\/bdi><\/dd>/)
+        assert.equal(dom.includes('class="ud-subscribe"'),device==="mobile")
+        if(device==="mobile")assert.match(dom,/class="ud-aux"[\s\S]*class="ud-subscribe"[\s\S]*class="ud-history"/)
+      }
       else if(path.startsWith("/product/"))has("128 GRAM","资产资料","预览付款确认")
       else if(path==="/username/nebula"){
         has("@nebula","nebula.t.me","出售价格","资产资料","所有权历史","data-preview","购买","~$248.50","ud-clock",
           "返回上一页","订阅更新","匿名议价","联系卖家","分享赚收益","已转移")
         assert.equal(dom.includes("ud-tabs"),device==="mobile")
+        assert.equal(dom.includes('class="ud-subscribe"'),device==="mobile")
       }
       else if(path==="/channels/orders")has("218","FG-260")
       else if(path.startsWith("/confirm/")){

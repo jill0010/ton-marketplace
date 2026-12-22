@@ -1,16 +1,17 @@
 import {remainingSeconds,validEnd} from "./market-time.ts"
-import {nextAuctionBid} from "../../supabase/functions/_shared/nft-auction-terms.ts"
+import {auctionTerms,auctionTon,nextAuctionBid} from "../../supabase/functions/_shared/nft-auction-terms.ts"
 
 export type RecordLine={at:number;party:string;amount:bigint|null}
 export type USDQuote={micros:bigint;observedAt:number;validUntil:number}
-export type AuctionTerms={opening:string;highest:string;minimumStep:string;stepBps:number}
-export type UsernameState=
+export type AuctionTerms={opening:string;highest:string;minimumStep:string;stepBps:number;buyNow?:string|null}
+type BidLine=RecordLine & {amount:bigint}
+export type CollectibleState=
   | {kind:"sale";amount:bigint;end?:number;acceptOffers:boolean;fixed:boolean}
-  | {kind:"auction";terms:AuctionTerms;end:number;bids:readonly (RecordLine & {amount:bigint})[]}
-  | {kind:"sold";trade:RecordLine & {amount:bigint}}
+  | {kind:"auction";terms:AuctionTerms;end:number;bids:readonly BidLine[]}
+  | {kind:"sold";trade:BidLine;bids?:readonly BidLine[]}
 export type Action="buy"|"bid"|"offer"|"contact"|"share"|"watch"|"rules"|"address"
-export type UsernameView={
-  productId:string;version:number;now:number;state:UsernameState
+export type CollectibleView={
+  productId:string;version:number;now:number;state:CollectibleState
   verified:boolean;history:readonly RecordLine[];usd?:USDQuote
   permissions:{trade:boolean;offer:boolean;contact:boolean;share:boolean;watch:boolean}
   watching:boolean;act:(action:Action,value?:string)=>void
@@ -20,6 +21,22 @@ export function bidValues(terms:AuctionTerms){
   const minimum=nextAuctionBid(terms.opening,terms.highest,terms.minimumStep,terms.stepBps)
   return {high,minimum,step:minimum-high,percent:terms.stepBps/100}
 }
+// Amounts supplied by the auction are nano strings. Keep the seller validation
+// shared with draft creation, and never use a fixed-price quote for a buyout.
+function buyNowAmount(terms:AuctionTerms){
+  const value=terms.buyNow
+  if(!value||!/^[1-9][0-9]{0,18}$/.test(value))return null
+  try{
+    const checked=auctionTerms(auctionTon(terms.opening),auctionTon(value))
+    return checked.buy_now_nano===value&&BigInt(value)>BigInt(terms.highest)?BigInt(value):null
+  }catch{return null}
+}
+
+export function acceptsAuctionBid(terms:AuctionTerms,amount:bigint){
+  const cap=buyNowAmount(terms)
+  return amount>=bidValues(terms).minimum&&(cap===null||amount<cap)
+}
+
 // USD is a separate indicative feed. Never derive it from a USDT anchor.
 export function usdReference(nano:bigint,quote:USDQuote|undefined,now:number){
   if(!quote||quote.micros<=0n||nano<=0n||!Number.isSafeInteger(now)||
@@ -29,7 +46,7 @@ export function usdReference(nano:bigint,quote:USDQuote|undefined,now:number){
   return "~$"+(cents/100n).toLocaleString("en-US")+"."+String(cents%100n).padStart(2,"0")
 }
 
-export function usernameActions(view:Pick<UsernameView,"state"|"verified"|"now"|"permissions">){
+export function usernameActions(view:Pick<CollectibleView,"state"|"verified"|"now"|"permissions">){
   const {state:s,now,verified,permissions:p}=view
   const end=s.kind==="sold"?undefined:s.end
   const valid=Number.isSafeInteger(now)&&now>0&&(end===undefined?s.kind==="sale":
@@ -39,7 +56,9 @@ export function usernameActions(view:Pick<UsernameView,"state"|"verified"|"now"|
   if(open&&s.kind==="sale"&&s.acceptOffers&&p.offer)auxiliary.push("offer")
   if(p.contact&&(open||s.kind==="sold"))auxiliary.push("contact")
   if(p.share)auxiliary.push("share")
-  return {primary:open&&p.trade?(s.kind==="auction"?"bid":"buy"):null,
+  const buyNow=open&&p.trade&&s.kind==="auction"&&s.terms?.buyNow?buyNowAmount(s.terms):null
+  const bidBlocked=s.kind==="auction"&&buyNow!==null&&bidValues(s.terms).minimum>=buyNow
+  return {...(buyNow!==null?{buyNow}:{}),primary:open&&p.trade&&!bidBlocked?(s.kind==="auction"?"bid":"buy"):null,
     auxiliary,watch:p.watch,remaining:valid?remainingSeconds(end,now):0,
     expired:s.kind!=="sold"&&!valid} as const
 }

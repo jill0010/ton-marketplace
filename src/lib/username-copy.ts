@@ -18,6 +18,17 @@ const labels={
   trade:["Sale amount","Сумма сделки","成交价格","成交價格","سعر الصفقة","Precio final","Prix final","落札価格"],
   owner:["Owner","Владелец","所有者","所有者","المالك","Titular","Propriétaire","所有者"],
   bought:["Purchased on","Куплено","购于","購於","تاريخ الشراء","Comprado el","Acheté le","購入日時"],
+  number:["Collectible Number","Коллекционный номер","收藏号码","收藏號碼","رقم قابل للاقتناء","Número coleccionable","Numéro de collection","コレクティブル番号"],
+  numberUse:[
+    "This collectible number can be used to create a Telegram account not tied to a SIM card.",
+    "С этим коллекционным номером можно создать аккаунт Telegram без привязки к SIM-карте.",
+    "此收藏号码可用于创建无需绑定 SIM 卡的 Telegram 账户。",
+    "此收藏號碼可用於建立無需綁定 SIM 卡的 Telegram 帳戶。",
+    "يمكن استخدام هذا الرقم القابل للاقتناء لإنشاء حساب تيليجرام غير مرتبط بشريحة SIM.",
+    "Con este número coleccionable puedes crear una cuenta de Telegram sin vincularla a una tarjeta SIM.",
+    "Ce numéro de collection permet de créer un compte Telegram sans le lier à une carte SIM.",
+    "このコレクティブル番号を使うと、SIM カードに紐づかない Telegram アカウントを作成できます。"
+  ],
   name:["Telegram username","Имя Telegram","Telegram 用户名","Telegram 用戶名","اسم تيليجرام","Usuario de Telegram","Nom Telegram","Telegram ユーザー名"],
   url:["Web address","Ссылка","网址","網址","الرابط","Enlace","Adresse web","ウェブアドレス"],
   ownership:["Ownership","Владение","所有权","所有權","الملكية","Propiedad","Propriété","所有権"],

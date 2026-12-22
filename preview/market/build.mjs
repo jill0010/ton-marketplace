@@ -9,6 +9,13 @@ import {fixtures} from "../w08/fixtures.mjs"
 
 // No alternative page implementation. Substitute service boundaries in this build only.
 const {catalog,orders,previews}=await fixtures()
+// One isolated R8 display sample. Keep the reference and reserve supplied by
+// the original fixture. The legacy gallery and customer data stay untouched.
+const number=catalog.items.find(row=>row.kind==="phone_number"&&row.productId.endsWith("0003"))
+assert.ok(number&&number.priceMode==="fixed_gram")
+Object.assign(number,{title:"88801115588",description:"+888 0111 5588",priceUnits:"4288000000000"})
+const quote=previews[number.productId]
+quote.totalNano=String(BigInt(number.priceUnits)+BigInt(quote.extraNano))
 const mock=resolve("preview/market/snapshot.tsx")
 const result=await build({configFile:false,envDir:false,publicDir:false,
   plugins:[react(),tailwindcss(),{name:"offline-language",enforce:"pre",
@@ -35,7 +42,7 @@ assert.doesNotMatch(code,/0:[0-9a-f]{64}|supabase\.co|sb_publishable_|tonconnect
 assert.doesNotMatch(css,/@import|url\(/)
 const csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
 const inner=`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="format-detection" content="telephone=no"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <style>${css}</style></head><body><div id="root"></div>
 <script>window.initialMarketPath=window.name||"/";${code.replaceAll("</script","<\\/script")}</script></body></html>`

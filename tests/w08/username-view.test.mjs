@@ -3,7 +3,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {usernameCopy,usernameDaySuffix} from "../../src/lib/username-copy.ts"
 import {dialogCopy} from "../../preview/market/username-dialog-copy.ts"
-import {bidValues,usdReference,usernameActions} from "../../src/lib/username-view.ts"
+import {acceptsAuctionBid,bidValues,usdReference,usernameActions} from "../../src/lib/username-view.ts"
 
 const permissions={trade:true,offer:true,share:true,contact:true,watch:true}
 const sale={kind:"sale",amount:350000000000n,acceptOffers:true,fixed:true}
@@ -127,4 +127,42 @@ test("username countdown recomputes from the deadline across rollovers and misse
       assert.equal(!!result.primary,left>0)
     }
   }
+})
+
+const termsWithBuy={opening:"3000000000000",highest:"3756000000000",minimumStep:"10000000",stepBps:500,buyNow:"25888000000000"}
+test("collectible buyout comes only from a valid eligible auction",()=>{
+  const state={...auction,terms:termsWithBuy}
+  assert.equal(actions(state).buyNow,25888000000000n)
+  assert.equal(actions(state).primary,"bid")
+  assert.deepEqual(actions(state).auxiliary,["contact","share"])
+  for(const buyNow of [undefined,null,"","broken","-1","0","3000000000000","3756000000000","1000000000000000001"]){
+    const result=actions({...auction,terms:{...termsWithBuy,buyNow}})
+    assert.equal(result.buyNow,undefined)
+    assert.equal(result.primary,"bid")
+  }
+  for(const patch of [{verified:false},{permissions:{...permissions,trade:false}},{now:40}]){
+    const result=usernameActions({...view,state,...patch})
+    assert.equal(result.buyNow,undefined)
+    assert.equal(result.primary,null)
+  }
+})
+test("collectible ordinary bids must fit the permitted interval, with exact nano precision",()=>{
+  const min=bidValues(termsWithBuy).minimum,cap=BigInt(termsWithBuy.buyNow)
+  assert.equal(min,3943800000000n)
+  assert.equal(acceptsAuctionBid(termsWithBuy,min-1n),false)
+  assert.equal(acceptsAuctionBid(termsWithBuy,min),true)
+  assert.equal(acceptsAuctionBid(termsWithBuy,cap-1n),true)
+  assert.equal(acceptsAuctionBid(termsWithBuy,cap),false)
+  assert.equal(acceptsAuctionBid({...termsWithBuy,buyNow:null},cap),true)
+  const terms={...termsWithBuy,buyNow:String(min)}
+  assert.equal(actions({...auction,terms}).primary,null)
+  assert.equal(actions({...auction,terms}).buyNow,min)
+})
+test("collectible number copy and auction preview labels are localized",()=>{
+  for(const locale of ["en","ru","zh","zh-TW","ar","es","fr","ja"]){
+    const t=usernameCopy(locale),d=dialogCopy(locale)
+    assert.ok(t("number")&&t("numberUse").includes("SIM")&&d("buyNow")&&d("total"),locale)
+  }
+  assert.equal(usernameCopy("en")("number"),"Collectible Number")
+  assert.equal(usernameCopy("en")("numberUse"),"This collectible number can be used to create a Telegram account not tied to a SIM card.")
 })

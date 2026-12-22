@@ -38,8 +38,21 @@
 .ud-fields dt{font-weight:600;flex:none;max-width:56%}
 .ud-fields dd{min-width:0;text-align:end}
 .ud-text{overflow-wrap:anywhere;cursor:text}
+.ud-fields>.ud-number{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;flex:2;align-content:center;row-gap:10px
+}
+.ud-number dt{max-width:none;overflow-wrap:anywhere}
+.ud-number .ud-text{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ud-number .ud-purpose{grid-column:1 / -1;text-align:start;color:var(--ud-dim);font-size:13px;line-height:1.45}
 .ud-verified{color:#69e5a3}
-.ud-primary{display:flex;align-items:center;justify-content:center;gap:10px;min-height:50px;width:100%;font-weight:700;font-size:18px;border-radius:9px;background:var(--ud-action);color:#fff}
+.ud-actions{display:grid;min-width:0;grid-template-columns:minmax(0,1fr)}
+.ud-actions[data-dual]{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;container-type:inline-size}
+.ud-actions[data-dual] .ud-primary{
+  flex-wrap:wrap;gap:2px .4em;font-size:clamp(13px,4.7cqi,18px);line-height:1.15;padding:4px;
+  overflow-wrap:anywhere;text-wrap:balance
+}
+.ud-actions[data-dual] .ud-value{gap:.32em}
+.ud-primary{display:flex;min-width:0;align-items:center;justify-content:center;gap:10px;min-height:50px;width:100%;font-weight:700;font-size:18px;border-radius:9px;background:var(--ud-action);color:#fff}
 .ud-primary:hover{background:var(--ud-action-hover)}
 .ud-aux{display:flex;align-items:center;justify-content:center;margin:12px auto 0;min-width:0;font-size:var(--aux-size,14px)}
 .ud-aux button{height:38px;position:relative;padding:0 .92em;white-space:nowrap;flex:none;max-inline-size:none}
@@ -49,6 +62,7 @@
 .ud-history table{table-layout:fixed;width:100%;border-collapse:collapse}
 .ud-history th:first-child{width:26%}
 .ud-history th:nth-child(2){width:40%}
+.ud-history :is(td,th){overflow-wrap:anywhere}
 .ud-history td{padding:13px 14px;font-size:14px;text-align:start}
 .ud-history td time{color:#b5c4d0;font-size:13px}
 .ud-history time span{white-space:nowrap}
@@ -56,7 +70,7 @@
 @media(min-width:768px){
   .ud-triple>div{font-size:15px}
   .ud-triple .ud-value{gap:.28em}
-  .ud-primary{grid-area:2 / 1}
+  .ud-actions{grid-area:2 / 1}
   .user-detail .ud-clock{grid-area:2 / 2;min-height:52px}
 }
 @media(max-width:767px){
@@ -64,9 +78,15 @@
   .market-home.ud-tabs .asset-categories{padding:0;min-height:42px;border-radius:0}
   .user-detail{padding-top:10px}
   .ud-back{font-size:13px}
-  .ud-heading{gap:6px;margin:6px 0 12px}
-  .ud-heading h1{font-size:clamp(17px,5.8vw,23px);flex:none;max-width:42%}
-  .ud-heading button{font-size:clamp(11px,3.3vw,14px);flex:0 1 auto;min-width:0;overflow-wrap:anywhere;text-align:end;text-wrap:balance;line-height:1.25}
+  .ud-heading{gap:6px;margin:6px 0 12px;justify-content:center}
+  .ud-heading h1{font-size:clamp(17px,5.8vw,23px);text-align:center}
+  .ud-subscribe{text-align:center;margin-top:5px}
+  .ud-subscribe button{min-height:34px;font-size:14px}
+  .ud-aux+.ud-subscribe{margin-top:0}
+  .ud-actions[data-dual]{gap:10px}
+  .ud-fields>.ud-number{row-gap:8px}
+  .ud-number .ud-purpose{font-size:12px}
+  [dir=rtl] .ud-back{display:flex;width:max-content;margin-right:auto}
   .ud-tag{font-size:clamp(10px,3.1vw,13px);padding:3px 5px}
   .ud-grid{gap:10px}
   .ud-price h2,.ud-history th{font-size:clamp(11px,3.3vw,13px);padding:8px 10px}
@@ -92,3 +112,5 @@
   .ud-history .ud-value{gap:.25em}
   .ud-more{font-size:13px;min-height:38px}
 }
+/* A large Buy Now amount can occupy its own line without losing digits. */
+.ud-actions[data-dual] .ud-value[data-long]{font-size:min(1em,4.1cqi)}

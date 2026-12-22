@@ -3,13 +3,13 @@ import {validEnd} from "../lib/market-time"
 import {MarketCounter,useDeadlineNow} from "./MarketCountdown"
 import {useLanguage} from "../lib/useLanguage"
 import {gram,label,titleFor,type DisplayItem} from "../lib/unified-storefront"
-import {UsernameDetail,type UsernameView} from "./UsernameDetail"
+import {CollectibleDetail,type CollectibleView} from "./UsernameDetail"
 import {OffchainMarketFrame} from "./OffchainMarketFrame"
 
 // Public snapshot only. Reuse the original page rather than reimplementing its grid.
-export function W08AssetDetail({item,back,review,canReview,share,copied=false,handle,username,end}:{
+export function W08AssetDetail({item,back,review,canReview,share,copied=false,handle,collectible,end}:{
   item:DisplayItem;back:()=>void;review:()=>void;canReview:boolean
-  end?:number;username?:UsernameView
+  end?:number;collectible?:CollectibleView
   share?:()=>void;copied?:boolean;handle?:string
 }){
   const {language,t}=useLanguage()
@@ -17,8 +17,9 @@ export function W08AssetDetail({item,back,review,canReview,share,copied=false,ha
   const now=useDeadlineNow([end])
   const ended=validEnd(end)&&end<=now
   const unavailableTime=end!==undefined&&(!validEnd(end)||ended)
-  if(row.kind==="username"&&username&&username.productId===row.productId&&username.version===row.version)
-    return <UsernameDetail view={username} handle={row.title.replace(/^@/,"")} back={back}/>
+  if((row.kind==="username"||row.kind==="phone_number")&&collectible&&
+      collectible.productId===row.productId&&collectible.version===row.version)
+    return <CollectibleDetail view={collectible} kind={row.kind} handle={titleFor(row).replace(/^@/,"")} back={back}/>
   const type=row.kind==="group"?t("Public group","公开群组"):
     row.kind==="channel"?t("Public channel","公开频道"):label(row.kind,language.startsWith("zh"))
   const title=handle?"@"+handle:titleFor(row)
