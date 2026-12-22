@@ -2,6 +2,8 @@
 
 **唯一 GitHub 仓库：** `jill0010/ton-marketplace` · **唯一候选线：** `feature/v4-consolidated`。本文件是跨对话滚动断点与操作入口，不是第二套总计划、实时数据库或执行许可证。适用于任何 ChatGPT 对话、模型、账号及人工贡献者，不依赖对话历史。最后快照：2026-12-22（UTC+8）；实时事实需重读 GitHub。
 
+**2026-12-22 W04 当前断点（真实 GitHub 核验）**：[#92](https://github.com/jill0010/ton-marketplace/pull/92) exact `9756bed0b2c17c0443997194b37fb04194046613` [PR CI 50975316396](https://github.com/jill0010/ton-marketplace/actions/runs/50975316396) 19/19，经业主精确许可合并；候选 `b9f003c38cc185e7fa1b9040f8244a66b38c0266` [push 51017155038](https://github.com/jill0010/ton-marketplace/actions/runs/51017155038) attempt1 19/19，main `3bfa64f5dd8f4ffce400fe6188e905b19e67fee5` 不变。现有后台离线候选已有列表、单/批草稿保存、编辑、正式挂牌、改价、下架的可信 API 接入。角色 A 领取新的 [#23 生命周期持久化切片](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7944559488)，新增 forward SQL `supabase/operations/w04-official-published-lifecycle.sql` + 定向 disposable PG 回归，不修改历史操作 SQL 或迁移账本。独立 reviewer 按当前版本新授权（新 review refs，无固定天数），现有 proof role 复用原 scope，独立新 proof；root 仅 CAS 追加版本；保留原商品 ID、价格快照、授权/库存占用及已付款订单。续期不自动复牌；复牌要求另一个未使用的有效新授权及最新证明；原资产撤销/售出不允许 root 复活。新授权过期未消费可由 reviewer 显式撤销再批准，持久化前置失败则整事务回滚。HTTP 真实 provider 接入与管理后台 renew/relist 按钮尚未接入；本机无 PostgreSQL server/client，新增 Python 回归只能在 existing PR disposable PG CI 执行，不能称已通过；以 #23 最新精确 HEAD/CI 为准。未实际安装/激活/调用后端、未开放商品/资金。#89 独立安全 HOLD，无其组件；Bot 仍 HOLD，签发器可信公钥缺失、钱包证明不得部署或签名，其他审批边界不变。回退：未合并可关闭 PR；已合并仅受审候选 revert，真实安装前不执行 SQL；实际安装后的恢复/前像需单独审核授权，不删历史。
+
 ## 1. 统一事实来源（复用既有资料）
 
 | 必读内容 | 权威位置 | 如何维护 |

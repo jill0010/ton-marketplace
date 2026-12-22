@@ -652,3 +652,6 @@ req(run("select inventory_state from w04_official_private.evidence where asset_k
 # Forward revision checks on new, disjoint synthetic listings. No reset/replay
 # of historical fixture data; this makes the new slice part of required DB CI.
 subprocess.run([sys.executable,str(Path(__file__).with_name("postgres-published-revisions.test.py")),"--existing-w04-fixture"],check=True)
+
+# New lifecycle increment; uses the already synthetic revision fixtures.
+subprocess.run([sys.executable,str(Path(__file__).with_name("postgres-published-lifecycle.test.py")),"--existing-w04-fixture"],check=True)
