@@ -1,0 +1,115 @@
+import { useState } from "react"
+import { SORT_OPTIONS, SORT_LABELS, isCatalogSort, type CatalogSort } from "../lib/catalog"
+import { useLanguage } from "../lib/useLanguage"
+import { catalogView, gram, kinds, label, matchesPreview, titleFor,
+  type Catalog, type DisplayItem, type Kind, type Preview, type Selection } from "../lib/unified-storefront"
+import { GramTokenMark } from "./GramTokenMark"
+
+const panel = "min-w-0 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-left break-words"
+const action = "rounded-xl bg-sky-500 px-4 py-3 font-semibold text-white disabled:bg-zinc-800 disabled:text-zinc-400"
+const sortEn = {default:"Default","price-asc":"Price: low first","price-desc":"Price: high first",newest:"Newest"}
+type Screen = {selection:Selection; preview?:Preview; order?:boolean; failed?:boolean}
+
+function Summary({item,full=false}:{item:DisplayItem;full?:boolean}) {
+  const {language,t}=useLanguage()
+  return <>
+    <p className="text-xs text-zinc-400">{label(item.row.kind,language.startsWith("zh"))}</p>
+    <h2 className={"my-2 text-lg font-semibold "+(full?"break-all":"truncate")}>{titleFor(item.row)}</h2>
+    <p className={"text-sm text-zinc-400 "+(full?"whitespace-pre-wrap break-all":"line-clamp-2")}>{item.row.description}</p>
+    <p className="mt-4 break-all font-semibold text-emerald-300">
+      <GramTokenMark /> {item.nano===null?t("Rate unavailable","汇率暂不可用"):gram(item.nano)+" GRAM"}
+    </p>
+    {item.anchor && <p className="text-sm text-zinc-400">{item.anchor} USDT</p>}
+    {item.row.state!=="listed" && <p>{t("Unavailable","暂不可购买")}</p>}
+  </>
+}
+
+// Unmounted offline candidate. Inputs are public snapshots and an injected,
+// read-only preview. No checkout, wallet, order creation or payment callback.
+export function UnifiedStorefront({catalog,now,preview}:{
+  catalog:Catalog; now:number; preview:(key:Selection)=>Preview
+}) {
+  const {language,t}=useLanguage()
+  const [category,setCategory]=useState<Kind|"all">("all")
+  const [query,setQuery]=useState("")
+  const [sort,setSort]=useState<CatalogSort>("default")
+  const [screen,setScreen]=useState<Screen|null>(null)
+  const back=<button type="button" data-list className="mb-4 text-sky-300" onClick={()=>setScreen(null)}>
+    ← {t("All listings","返回列表")}</button>
+  let items:DisplayItem[]
+  try {
+    items=catalogView(catalog,now,category,query,sort)
+  } catch {
+    return <p role="alert">{t("Catalog unavailable","目录暂不可用")}</p>
+  }
+
+  if (!screen) return <section className="mx-auto max-w-6xl p-4">
+    <div className="mb-4 flex flex-wrap gap-2">
+      <input className="min-w-0 flex-1 rounded-xl bg-zinc-900 p-3" type="search" value={query}
+        aria-label={t("Search","搜索")} placeholder={t("Search","搜索商品")} onChange={e=>setQuery(e.target.value)}/>
+      <select className="rounded-xl bg-zinc-900 p-3" aria-label={t("Sort","排序")} value={sort}
+        onChange={e=>{if(isCatalogSort(e.target.value)) setSort(e.target.value)}}>
+        {SORT_OPTIONS.map(v=><option key={v} value={v}>{t(sortEn[v],SORT_LABELS[v])}</option>)}
+      </select>
+    </div>
+    <div className="mb-5 flex flex-wrap gap-2">
+      {(["all",...kinds] as const).map(k=><button key={k} type="button" data-kind={k}
+        className="rounded-xl bg-zinc-900 px-3 py-2 aria-pressed:bg-sky-700"
+        aria-pressed={category===k} onClick={()=>setCategory(k)}>
+        {k==="all"?t("All","全部"):label(k,language.startsWith("zh"))}</button>)}
+    </div>
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {items.map(item=><button type="button" className={panel+" hover:border-sky-400"} key={item.row.productId}
+        data-item={item.row.productId} onClick={()=>setScreen({selection:{
+          productId:item.row.productId,version:item.row.version}})}>
+        <Summary item={item}/>
+        <span className="mt-3 block text-sm text-sky-300">{t("Details","查看详情")} →</span>
+      </button>)}
+    </div>
+    {items.length===0 && <p>{t("No results","没有匹配的商品")}</p>}
+  </section>
+
+  const {selection,preview:p,order}=screen
+  const item=items.find(({row})=>row.productId===selection.productId && row.version===selection.version)
+  if (!item || (p && !matchesPreview(item,p,now))) return <section>{back}
+    <p role="alert">{t("Listing or quote changed. Select again.","商品或报价已变化，请重新选择")}</p>
+  </section>
+  const showPreview=()=>{
+    try {
+      const result=preview({...selection})
+      if (matchesPreview(item,result,now)) {
+        setScreen({selection,preview:{...result}})
+        return
+      }
+    } catch { /* An unavailable preview must not leave a usable confirmation. */ }
+    setScreen({selection,failed:true})
+  }
+  return <section className="mx-auto max-w-xl p-4">
+    {back}
+    <article className={panel}>
+      <h1 className="mb-4 text-xl font-semibold">{order?t("Order preview","订单预览"):
+        p?t("Payment confirmation","付款确认"):t("Listing details","商品详情")}</h1>
+      <Summary item={item} full/>
+      {screen.failed && <p role="alert">{t("Preview unavailable","付款预览暂不可用")}</p>}
+      {!p ? <button type="button" data-preview className={action+" mt-5 w-full"}
+        disabled={item.nano===null || item.row.state!=="listed"} onClick={showPreview}>
+        {t("Review payment","查看付款确认")}</button> : <>
+        <dl className="my-5 space-y-2 text-sm">
+          {[
+            [t("Order","订单号"),p.orderId],[t("Network","网络"),p.network],
+            [t("Recipient","收款地址"),p.recipient],[t("Reference","交易凭证"),p.reference],
+            [t("Additional reserve","额外预留"),gram(BigInt(p.extraNano))+" "+p.currency],
+            [t("Total transfer","转账总额"),gram(BigInt(p.totalNano))+" "+p.currency],
+            [t("Valid before","有效截止时间"),new Date(p.expiresAt*1000).toISOString()]
+          ].map(([name,value])=><div key={name} className="flex flex-wrap justify-between gap-2">
+            <dt className="text-zinc-400">{name}</dt><dd className="min-w-0 break-all">{value}</dd></div>)}
+        </dl>
+        <p className="mb-4 text-sm text-amber-200">{t("Preview only. Do not transfer. Network fees are separate.",
+          "仅供预览，请勿转账。网络费另计。")}</p>
+        <button type="button" data-order className="mb-4 text-sky-300" onClick={()=>setScreen({...screen,order:!order})}>
+          {order?t("Back to confirmation","返回付款确认"):t("View order","查看订单")}</button>
+        <button type="button" data-payment disabled className={action+" w-full"}>{t("Payment disabled","暂未开放付款")}</button>
+      </>}
+    </article>
+  </section>
+}

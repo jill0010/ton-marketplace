@@ -9,7 +9,7 @@ case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}:${GITHUB_BASE_REF:-}" in
   *) echo "Unexpected offline CI ref/event" >&2; exit 1 ;;
 esac
 mode="${1:-iframe}"
-case "$mode" in iframe|tabs|sdk|w04) ;; *) echo "Invalid fixture mode" >&2; exit 1;; esac
+case "$mode" in iframe|tabs|sdk|w04|w08) ;; *) echo "Invalid fixture mode" >&2; exit 1;; esac
 chrome=""
 for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
   if resolved="$(command -v "$candidate")" && test -x "$resolved"; then
@@ -45,5 +45,6 @@ exec sudo unshare --net -- bash -euo pipefail -c '
   echo "PASS isolated loopback only; no IPv4 or IPv6 default route"
   script=tests/r5-revocation-candidate/admin-browser-test.mjs
   if test "$5" = w04; then script=tests/w04/staging-admin-browser-smoke.mjs; fi
+  if test "$5" = w08; then script=tests/w08/storefront-browser.mjs; fi
   exec runuser -u "$1" -- env -i PATH="$2" HOME="$3" CI=true node "$script" "$4" "$5"
 ' _ "$(id -un)" "$PATH" "$HOME" "$chrome" "$mode"

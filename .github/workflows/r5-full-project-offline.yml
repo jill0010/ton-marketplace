@@ -52,6 +52,8 @@ jobs:
         run: bash tests/r5-revocation-candidate/run-offline.sh node --test scripts/w04-staging-admin-build.test.mjs
       - name: W04 dedicated Staging browser route isolation (synthetic offline)
         run: bash tests/r5-revocation-candidate/run-browser-offline.sh w04
+      - name: W08 mixed storefront desktop and mobile (synthetic offline)
+        run: bash tests/r5-revocation-candidate/run-browser-offline.sh w08
       - name: Verify frontend lock unchanged
         run: git diff --exit-code -- deno.lock package-lock.json
   contracts:

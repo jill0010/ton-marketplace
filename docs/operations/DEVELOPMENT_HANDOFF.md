@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-22 UTC+8 · W08 #25 双来源统一展示（隔离）
+
+1. 业主指定角色 A，沿用 [#25 接口差异盘点](https://github.com/jill0010/ton-marketplace/issues/25#issuecomment-7948429230)。共用六类列表、分类、搜索、排序、详情、付款确认与订单预览。复用商城语言、分类文案、排序、号码格式、GRAM 标识及定点价格算法。旧卡片依赖在线行情、旧路由和三种类型，暂不替换。客户定价商品与频道等公开字段归一，官方输入限上游批准公开的字段。销售来源不参与渲染。下架隐藏、不可用禁选，报价失效或版本变化阻止继续确认。
+2. 仅测试入口挂载 UnifiedStorefront。传入服务端时钟、公开投影、W06 有效行情窗口和只读模拟预览，商品键与版本以外的金额、地址、预留、网络和期限均由上游提供。官方售价内扣，不叠加客户合约预留。支付恒禁用，无真实请求，订单预览不是历史订单。六类双来源均为合成，尤其 Bot 不构成真实确权或支持声明。
+3. 基线 #99 `9d2843f3f4696621b2a50cee934c00e49c26c08f`，[合并后 19/19](https://github.com/jill0010/ton-marketplace/actions/runs/51054719855)。分支 `work/w08-unified-storefront-offline`，最新 PR、HEAD 与 CI 见 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。另已初始化独立 Direct Upload 项目 w04-staging-admin.pages.dev，无 Git、零部署，尚不可登录。[签发保管及接入交接](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7950638922)。
+4. 尚须在可信侧实现公开目录资格、稳定版本键、真实报价/交易规则和订单查询适配，补齐新旧客户兼容，后续再受控接入现有商城路由。严禁把私表、客户端预览通过或 listed 当作交易许可。#89 独立安全 HOLD。
+5. 既有 frontend 隔离 CI 运行 `bash tests/r5-revocation-candidate/run-browser-offline.sh w08`，断言桌面/窄屏同类布局、金额、地址、订单预览和拒绝路径。失败停合并，回退仅撤销本任务差异。无数据库或生产回滚。
+6. 仅授权开发与隔离验证。合并另需业主批准精确 HEAD 和强制门禁。旧客户路由、main、历史迁移、生产、权限及资金配置不变。
+7. 接管角色 A 先核 #25 实时状态、候选与 CI，再继续可信公开目录与订单读取，勿重复历史验收，勿上传 W04 页面或签发密钥。
+
 ## 2026-12-22 UTC+8 · W07 #26 隔离订单与收款核对
 
 角色 A，基线 #98 合并 `d4043771035c8ac870b4fc83220936f678131879`，[push 19/19](https://github.com/jill0010/ton-marketplace/actions/runs/51052074902)。临时分支 `work/w07-official-order-reconciliation`，PR、CI 与授权实时以 [#26](https://github.com/jill0010/ton-marketplace/issues/26) 为准。
