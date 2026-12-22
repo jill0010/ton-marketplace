@@ -75,6 +75,8 @@ export function createOfficialDraftPostgresRepository({ pool, auth, request }) {
           saveAdminDrafts: (items) => result("SELECT w04_official_private.save_admin_drafts($1::jsonb) AS value", [JSON.stringify(items)]),
           readAdminDrafts: (keys) => result("SELECT w04_official_private.read_admin_drafts($1::text[]) AS value", [keys]),
           publishAdminDrafts: (items) => result("SELECT w04_official_private.publish_admin_drafts($1::jsonb) AS value", [JSON.stringify(items)]),
+          listAdminProducts: (afterKey,pageSize) => result("SELECT w04_official_private.list_admin_products($1::text,$2::integer) AS value", [afterKey,pageSize]),
+          changePublishedListing: (item) => result("SELECT w04_official_private.change_published_listing($1::jsonb) AS value", [JSON.stringify(item)]),
           readPublicationBatch: (keys) => result("SELECT w04_official_private.read_publication_batch($1::text[]) AS value", [keys]),
           resolveUploadIdentifiers: (items) => result("SELECT w04_official_private.resolve_upload_identifiers($1::jsonb) AS value", [JSON.stringify(items)]),
           changeListingHold: (items, hold) => result("SELECT w04_official_private.change_listing_hold($1::jsonb,$2::boolean) AS value", [JSON.stringify(items),hold]),

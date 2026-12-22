@@ -9,7 +9,9 @@ const draft=(assetKey=key,expectedVersion=0)=>({assetKey,kind:assetKey===key?'us
 const req=(action,items)=>new Request('https://fixture.invalid',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer synthetic',origin},body:JSON.stringify({action,items})});
 const draftRow=(assetKey=key,version=1)=>({assetKey,version,state:'draft',productId:null,metadata:{kind:assetKey===key?'username':'group',name:'@fixture_name',description:'management fixture',priceMode:'anchored_usdt',priceUnits:'12345678',productMetadata:{}}});
 const missing=assetKey=>({assetKey,version:null,state:'missing',productId:null,metadata:null});
-function fixture({readRows,ack,deny=false,principal=true,prepareUpload,commit='COMMIT',claimPatch={}}={}){
+const productRow=(assetKey=key,version=4,state='listed')=>({assetKey,version,state,productId:sid,product:{id:sid,type:assetKey===key?'username':'group',name:'@fixture_name',description:'fixture',productMetadata:{},priceMode:'anchored_usdt',priceUnits:'12345678',currency:'GRAM',deliveryMode:'manual',checkoutEnabled:false}});
+const managementRow=(assetKey=key,version=4,state='listed')=>({assetKey,version,state,kind:assetKey===key?'username':'group',productId:sid,name:'@fixture_name',description:'fixture',priceMode:'anchored_usdt',priceUnits:'12345678',productMetadata:{},checkoutEnabled:false});
+function fixture({readRows,ack,publishedRows,page,changeAck,deny=false,principal=true,prepareUpload,commit='COMMIT',claimPatch={}}={}){
  const calls=[],released=[],auth={getUser:async()=>({data:{user:{id:actor,is_anonymous:false}}}),getClaims:async()=>({data:{claims:{sub:actor,session_id:sid,role:'authenticated',aal:'aal2',is_anonymous:false,exp:Math.floor(Date.now()/1000)+300,...claimPatch}}})};
  const db={async query(sql,params=[]){
   calls.push([sql,params]);
@@ -17,6 +19,11 @@ function fixture({readRows,ack,deny=false,principal=true,prepareUpload,commit='C
   if(sql.includes('.authorize()'))return {rows:[{value:!deny}]};
   if(sql.includes('.read_admin_drafts'))return {rows:[{value:readRows??params[0].map(missing)}]};
   if(sql.includes('.save_admin_drafts'))return {rows:[{value:ack??JSON.parse(params[0]).map(x=>({assetKey:x.assetKey,version:x.expectedVersion+1,state:'draft'}))}]};
+  if(sql.includes('.read_publication_batch'))return {rows:[{value:publishedRows??params[0].map(k=>productRow(k,5))}]};
+  if(sql.includes('.list_admin_products'))return {rows:[{value:page??{items:[managementRow()],nextCursor:null}}]};
+  if(sql.includes('.change_published_listing')){
+    const x=JSON.parse(params[0]);return {rows:[{value:changeAck??{assetKey:x.assetKey,productId:sid,version:x.expectedVersion+1,state:x.operation==='reprice'?'listed':'delisted',priceMode:x.priceMode??'anchored_usdt',priceUnits:x.priceUnits??'12345678'}}]};
+  }
   if(sql.includes('.publish_admin_drafts'))return {rows:[{value:ack??JSON.parse(params[0]).map(x=>({assetKey:x.assetKey,productId:sid,version:x.expectedVersion+2,state:'listed'}))}]};
   if(sql==='COMMIT')return {command:commit};
   return {rows:[]};
@@ -35,7 +42,7 @@ test('save draft exact DTO and normalized decimals, one narrow SQL mutation; no 
 });
 test('read draft, missing and published state conform, no provider or mutation',async()=>{
  let called=0;const f=fixture({readRows:[draftRow(),{assetKey:peer,version:4,state:'published',productId:sid,metadata:null}],prepareUpload:async()=>{called++;return true}});
- const r=await f.handler(req('read_drafts',[{assetKey:key},{assetKey:peer}]));assert.equal(r.status,200);assert.equal((await r.json()).items[1].productId,sid);assert.equal(called,0);
+ const r=await f.handler(req('read_drafts',[{assetKey:key},{assetKey:peer}]));assert.equal(r.status,200);const published=(await r.json()).items[1];assert.equal(published.productId,sid);assert.equal(published.version,5);assert.equal(called,0);
  assert.ok(!f.calls.some(([q])=>q.includes('.save_admin_drafts')||q.includes('.publish_admin_drafts')));
  assert.equal((await fixture().handler(req('read_drafts',[{assetKey:key}]))).status,200);
 });
@@ -79,4 +86,40 @@ test('mismatched ACK, private draft payload and unknown commit fail closed',asyn
  assert.equal((await r.handler(req('read_drafts',[{assetKey:key}]))).status,503);assert.equal(r.calls.at(-1)[0],'ROLLBACK');
  const g=fixture({commit:'ROLLBACK'});assert.equal((await g.handler(req('save_drafts',[draft()]))).status,503);
  assert.equal(g.calls.filter(([q])=>q==='COMMIT').length,1);assert.deepEqual(g.released,[true]);
+});
+
+test('management keyset list uses one parameterized authorized SQL call and safe envelope',async()=>{
+ const f=fixture({page:{items:[managementRow()],nextCursor:key}});
+ const r=await f.handler(req('list_admin_products',[{afterKey:null,pageSize:1}]));
+ assert.equal(r.status,200);assert.deepEqual((await r.json()).items,[{items:[managementRow()],nextCursor:key}]);
+ assert.deepEqual(f.calls.find(([q])=>q.includes('.list_admin_products'))[1],[null,1]);
+ assert.equal(f.calls.at(-1)[0],'COMMIT');
+ for(const page of [{items:[{...managementRow(),grantId:'private'}],nextCursor:null},{items:[{...managementRow(),checkoutEnabled:true}],nextCursor:null},{items:[managementRow()],nextCursor:peer}]){
+  const g=fixture({page});assert.equal((await g.handler(req('list_admin_products',[{afterKey:null,pageSize:1}]))).status,503);assert.equal(g.calls.at(-1)[0],'ROLLBACK');
+ }
+});
+test('reprice exact decimal, stable identity, CAS ACK and no-op rejection',async()=>{
+ const item={assetKey:key,expectedVersion:5,operation:'reprice',price:{mode:'fixed_gram',amount:'1.000000001'}};
+ const f=fixture();let r=await f.handler(req('change_published_listing',[item]));
+ assert.equal(r.status,200);assert.deepEqual((await r.json()).items,[{assetKey:key,productId:sid,version:6,state:'listed',priceMode:'fixed_gram',priceUnits:'1000000001'}]);
+ const query=f.calls.find(([q])=>q.includes('.change_published_listing'));assert.deepEqual(JSON.parse(query[1][0]),{assetKey:key,expectedVersion:5,operation:'reprice',priceMode:'fixed_gram',priceUnits:'1000000001'});
+ for(const bad of [{...item,expectedVersion:4},{...item,price:{mode:'anchored_usdt',amount:'12.345678'}}]){
+  const g=fixture();assert.equal((await g.handler(req('change_published_listing',[bad]))).status,409);assert.ok(!g.calls.some(([q])=>q.includes('.change_published_listing')));
+ }
+ const h=fixture({changeAck:{assetKey:key,productId:actor,version:6,state:'listed',priceMode:'fixed_gram',priceUnits:'1000000001'}});
+ assert.equal((await h.handler(req('change_published_listing',[item]))).status,503);assert.equal(h.calls.at(-1)[0],'ROLLBACK');
+});
+test('delist remains allowed for unavailable published item, no provider; deny root and injected authority',async()=>{
+ let proof=0;const f=fixture({publishedRows:[productRow(key,5,'unavailable')],prepareUpload:async()=>{proof++;return true}});
+ const item={assetKey:key,expectedVersion:5,operation:'delist'};
+ const r=await f.handler(req('change_published_listing',[item]));assert.equal(r.status,200);assert.equal((await r.json()).items[0].state,'delisted');assert.equal(proof,0);
+ for(const x of [{...item,grantId:sid},{...item,operation:'relist'},{...item,operation:'renew'}]){
+  const g=fixture();assert.equal((await g.handler(req('change_published_listing',[x]))).status,400);assert.equal(g.calls.length,0);
+ }
+ const denied=fixture({deny:true});assert.equal((await denied.handler(req('change_published_listing',[item]))).status,403);assert.ok(!denied.calls.some(([q])=>q.includes('.change_published_listing')));
+ const botHold=fixture();assert.equal((await botHold.handler(req('change_published_listing',[{...item,assetKey:bot}]))).status,409);assert.equal(botHold.calls.length,0);
+});
+test('published draft reconciliation rejects a different immutable product id, never returns stale CAS token',async()=>{
+ const f=fixture({readRows:[{assetKey:key,version:4,state:'published',productId:actor,metadata:null}],publishedRows:[productRow(key,5)]});
+ const r=await f.handler(req('read_drafts',[{assetKey:key}]));assert.equal(r.status,503);assert.equal(f.calls.at(-1)[0],'ROLLBACK');
 });
