@@ -12,6 +12,8 @@
 
 仅开发角色 A 启用，B/C 预留；不增加 ChatGPT/GitHub 账号。普通隔离候选 PR：明确标记开发者技术自审、exact HEAD、19/19 强制CI、无重大缺陷/冲突/未解决讨论、最新基线、owner最终批准，逐次合并后 candidate CI。真实独立安全审查、签名与实际环境/资金授权保留，不伪造独立 GitHub review、不绕过 Ruleset #29991571 或执行门禁。[业主决策](https://github.com/jill0010/ton-marketplace/issues/7#issuecomment-7936926273)。#90/#91 业务候选已顺序合并，#89 真实安全审查 HOLD、未合入。历史三角色规划如下，非当前三账号在岗状态。
 
+**W04 2026-12-22 后续状态：** [#92](https://github.com/jill0010/ton-marketplace/pull/92) 已合并、候选 `b9f003c38cc185e7fa1b9040f8244a66b38c0266` [push CI 51017155038](https://github.com/jill0010/ton-marketplace/actions/runs/51017155038) 19/19；列表/草稿/挂牌/改价/下架 API 与现后台候选已具备。续期、重新挂牌独立前向持久化切片在 [#23](https://github.com/jill0010/ton-marketplace/issues/23) 继续。续期及复牌独立新销售授权/最新确权、库存与 CAS；原商品、历史价格、库存占用和已付款订单保持。新 SQL 待 PR 实际强制 CI；其可信 proof provider/HTTP 与 UI 接入未完成。实际 Staging 增量安装、激活、LOGIN、HTTPS/后端部署、业务开放和资金仍需独立批准；#89 及 Bot HOLD。当前规则以业主 12 月 22 日恢复草稿、独立挂牌及生命周期操作决策为准，下文历史经营记录保留。
+
 ## 三角色历史分工
 
 三个 ChatGPT 会话均连接同一 GitHub 用户 `jill0010`；A/B/C 为用户指定的逻辑角色，不是 GitHub 独立身份。系统无法用 GitHub assignee 区分三会话，不能以同一个用户的 review 代替独立审核，也不能独立审查本人变更。若增加账号，明确新增角色/目录/权限；资金操作与独立签名、审核需实际独立责任主体和单独授权。
