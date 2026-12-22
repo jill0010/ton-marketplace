@@ -8,7 +8,11 @@
 
 **2026-12-20 23:43 UTC+8 补充断点：** W03-B3 限定 Staging 探针实际清理与角色 A 独立后验 PASS，清理许可已消费，测试身份保留；[实时证据 #19](https://github.com/jill0010/ton-marketplace/issues/19#issuecomment-7889631508) · [验收记录](W03_B3_STAGING_API_AUTH_PROBE_CLEANUP_READINESS.md)。W03 整体仍 OPEN；启动 P3/P4 源/依赖审查和隔离 DEV 候选开发，任何实际部署、根/员工授权、资金和 R/S 门禁保持 HOLD。初始表格保留，实时状态以 Issue 为准。
 
-## 三账号分工
+## 当前协作组织（业主 2026-12-22 确认）
+
+仅开发角色 A 启用，B/C 预留；不增加 ChatGPT/GitHub 账号。普通隔离候选 PR：明确标记开发者技术自审、exact HEAD、19/19 强制CI、无重大缺陷/冲突/未解决讨论、最新基线、owner最终批准，逐次合并后 candidate CI。真实独立安全审查、签名与实际环境/资金授权保留，不伪造独立 GitHub review、不绕过 Ruleset #29991571 或执行门禁。[业主决策](https://github.com/jill0010/ton-marketplace/issues/7#issuecomment-7936926273)。#90/#91 业务候选已顺序合并，#89 真实安全审查 HOLD、未合入。历史三角色规划如下，非当前三账号在岗状态。
+
+## 三角色历史分工
 
 三个 ChatGPT 会话均连接同一 GitHub 用户 `jill0010`；A/B/C 为用户指定的逻辑角色，不是 GitHub 独立身份。系统无法用 GitHub assignee 区分三会话，不能以同一个用户的 review 代替独立审核，也不能独立审查本人变更。若增加账号，明确新增角色/目录/权限；资金操作与独立签名、审核需实际独立责任主体和单独授权。
 

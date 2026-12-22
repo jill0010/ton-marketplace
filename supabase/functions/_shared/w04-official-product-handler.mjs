@@ -33,12 +33,29 @@ function validLocator(kind,id) {
   return ["channel","group"].includes(kind)&&/^@[a-z][a-z0-9_]{3,31}$/.test(id);
 }
 function normalize(body) {
-  if(!exact(body,["action","items"])||!["upload_products","read_listings","resolve_identifiers","check_access","save_drafts","read_drafts","publish_listing"].includes(body.action)||
+  if(!exact(body,["action","items"])||!["upload_products","read_listings","resolve_identifiers","check_access","save_drafts","read_drafts","publish_listing","list_admin_products","change_published_listing"].includes(body.action)||
      !Array.isArray(body.items)||body.items.length>50)fail("W04_INPUT");
   // Empty, data-free readiness request; never accepts caller identity or asset keys.
   if(body.action==="check_access"){
     if(body.items.length!==0)fail("W04_INPUT");
     return {action:body.action,items:[]};
+  }
+  if(body.action==="list_admin_products"){
+    if(body.items.length!==1)fail("W04_INPUT");
+    const p=body.items[0];
+    if(!exact(p,["afterKey","pageSize"])||(p.afterKey!==null&&(typeof p.afterKey!=="string"||!KEY.test(p.afterKey)))||
+       !Number.isSafeInteger(p.pageSize)||p.pageSize<1||p.pageSize>50)fail("W04_INPUT");
+    return {action:body.action,items:[{afterKey:p.afterKey,pageSize:p.pageSize}]};
+  }
+  if(body.action==="change_published_listing"){
+    if(body.items.length!==1)fail("W04_INPUT");
+    const x=body.items[0];
+    if(!x||!["reprice","delist"].includes(x.operation)||
+       !exact(x,x.operation==="reprice"?["assetKey","expectedVersion","operation","price"]:["assetKey","expectedVersion","operation"])||
+       typeof x.assetKey!=="string"||!KEY.test(x.assetKey)||x.assetKey.startsWith("ton:nft:-1:")||
+       !Number.isSafeInteger(x.expectedVersion)||x.expectedVersion<1||x.expectedVersion>=Number.MAX_SAFE_INTEGER)fail("W04_INPUT");
+    if(x.assetKey.startsWith("telegram:user:"))fail("W04_BOT_HOLD");
+    return {action:body.action,items:[{assetKey:x.assetKey,expectedVersion:x.expectedVersion,operation:x.operation,...(x.operation==="reprice"?price(x.price):{})}]};
   }
   if(body.items.length<1)fail("W04_INPUT");
   const read=body.action==="read_listings"||body.action==="read_drafts",draft=body.action==="save_drafts",publish=body.action==="publish_listing",keys=new Set();
@@ -173,6 +190,58 @@ function confirmDraftRows(rows,items,read) {
   if(expected.size)fail("W04_DRAFT_DB_RESULT");
   return rows;
 }
+function validPriceUnits(mode,units){
+  return ["fixed_gram","anchored_usdt"].includes(mode)&&typeof units==="string"&&/^[1-9][0-9]{0,18}$/.test(units)&&
+    BigInt(units)<=1000000000n*10n**BigInt(mode==="fixed_gram"?9:6);
+}
+function confirmAdminPage(page,{afterKey,pageSize}){
+  if(!exact(page,["items","nextCursor"])||!Array.isArray(page.items)||page.items.length>pageSize||
+     (page.nextCursor!==null&&(typeof page.nextCursor!=="string"||!KEY.test(page.nextCursor)||
+      page.items.length!==pageSize||page.nextCursor!==page.items.at(-1)?.assetKey||page.nextCursor===afterKey)))fail("W04_DRAFT_DB_RESULT");
+  const seen=new Set();
+  for(const r of page.items){
+    if(!exact(r,["assetKey","kind","productId","version","state","name","description","priceMode","priceUnits","productMetadata","checkoutEnabled"])||
+       typeof r.assetKey!=="string"||!KEY.test(r.assetKey)||!validKind(r.assetKey,r.kind)||seen.has(r.assetKey)||r.assetKey===afterKey||
+       !Number.isSafeInteger(r.version)||r.version<1||!["draft","held","listed","unavailable","delisted"].includes(r.state)||r.checkoutEnabled!==false)fail("W04_DRAFT_DB_RESULT");
+    seen.add(r.assetKey);
+    const published=["listed","unavailable","delisted"].includes(r.state);
+    if(published?typeof r.productId!=="string"||!UUID.test(r.productId):r.productId!==null)fail("W04_DRAFT_DB_RESULT");
+    const incomplete=!published&&r.name===null&&r.description===null&&r.priceMode===null&&r.priceUnits===null;
+    if(!incomplete&&(typeof r.name!=="string"||r.name.length<1||r.name.length>255||
+       typeof r.description!=="string"||r.description.length>4000||!validPriceUnits(r.priceMode,r.priceUnits)))fail("W04_DRAFT_DB_RESULT");
+    if(!(exact(r.productMetadata,[])||r.kind==="gift"&&exact(r.productMetadata,["telegram_url"])&&
+      typeof r.productMetadata.telegram_url==="string"&&/^https:\/\/t\.me\/nft\/[a-z][a-z0-9]{0,100}-[0-9]{1,12}$/.test(r.productMetadata.telegram_url)))fail("W04_DRAFT_DB_RESULT");
+  }
+  return page;
+}
+async function readCurrentAdminDrafts(tx,items){
+  const rows=confirmDraftRows(await tx.readAdminDrafts(items.map(x=>x.assetKey)),items,true);
+  const published=rows.filter(x=>x.state==="published");
+  if(!published.length)return rows;
+  // Resolve the current catalogue version, not the immutable draft/hold version.
+  const current=confirmPublication(await tx.readPublicationBatch(published.map(x=>x.assetKey)),published,true);
+  const byKey=new Map(current.map(x=>[x.assetKey,x]));
+  return rows.map(r=>{
+    if(r.state!=="published")return r;
+    const p=byKey.get(r.assetKey);
+    if(!p||p.state==="missing"||p.productId!==r.productId||p.version<r.version)fail("W04_DRAFT_DB_RESULT");
+    return {...r,version:p.version};
+  });
+}
+async function changePublished(tx,item){
+  // Read only to establish expected product ID/price. Final DB locks and CAS
+  // remain decisive and reject concurrent changes.
+  const [p]=confirmPublication(await tx.readPublicationBatch([item.assetKey]),[item],true);
+  if(p.state==="missing"||p.version!==item.expectedVersion||
+    (item.operation==="reprice"&&(p.state!=="listed"||(p.product.priceMode===item.priceMode&&p.product.priceUnits===item.priceUnits))))fail("W04_UPLOAD_ALREADY_OCCUPIED");
+  const ack=await tx.changePublishedListing(item);
+  const mode=item.operation==="reprice"?item.priceMode:p.product.priceMode,units=item.operation==="reprice"?item.priceUnits:p.product.priceUnits;
+  if(!exact(ack,["assetKey","productId","version","state","priceMode","priceUnits"])||
+     ack.assetKey!==item.assetKey||ack.productId!==p.productId||ack.version!==item.expectedVersion+1||
+     ack.state!==(item.operation==="reprice"?"listed":"delisted")||ack.priceMode!==mode||ack.priceUnits!==units||
+     !validPriceUnits(ack.priceMode,ack.priceUnits))fail("W04_DRAFT_DB_RESULT");
+  return ack;
+}
 function reply(status,body) {return Response.json(body,{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});}
 function publicError(e) {
   if(e?.message==="W04_IDENTIFIER_HOLD")return reply(409,{ok:false,error:"IDENTIFIER_RESOLUTION_HOLD"});
@@ -229,7 +298,9 @@ export function createOfficialProductHandler({pool,auth,prepareUpload,resolveGif
       }
       const rows=await repository.withDraftWriteTransaction(async tx=>{
         if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
-        if(action==="read_drafts")return confirmDraftRows(await tx.readAdminDrafts(items.map(x=>x.assetKey)),items,true);
+        if(action==="read_drafts")return readCurrentAdminDrafts(tx,items);
+        if(action==="list_admin_products")return [confirmAdminPage(await tx.listAdminProducts(items[0].afterKey,items[0].pageSize),items[0])];
+        if(action==="change_published_listing")return [await changePublished(tx,items[0])];
         if(action==="save_drafts")return confirmDraftRows(await tx.saveAdminDrafts(items),items,false);
         if(action==="publish_listing")return confirmPublication(await tx.publishAdminDrafts(items),items,false,true);
         if(action==="read_listings")return confirmPublication(await tx.readPublicationBatch(items.map(x=>x.assetKey)),items,true);
