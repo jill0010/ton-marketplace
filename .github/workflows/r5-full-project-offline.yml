@@ -46,6 +46,8 @@ jobs:
         run: bash tests/r5-revocation-candidate/run-offline.sh node --experimental-strip-types --test tests/w05/*.test.mjs
       - name: W06 official fixed and anchored quotes (offline synthetic)
         run: bash tests/r5-revocation-candidate/run-offline.sh node --experimental-strip-types --test tests/w06/*.test.mjs
+      - name: W07 official orders and serialized receipt fixtures (offline)
+        run: bash tests/r5-revocation-candidate/run-offline.sh node --experimental-strip-types --test tests/w07/*.test.mjs
       - name: W04 dedicated Staging build isolation (synthetic offline)
         run: bash tests/r5-revocation-candidate/run-offline.sh node --test scripts/w04-staging-admin-build.test.mjs
       - name: W04 dedicated Staging browser route isolation (synthetic offline)
@@ -150,6 +152,8 @@ jobs:
           test "$(grep -c '^PASS W05 ' "$RUNNER_TEMP/w05-receipts.log")" = 4
           psql -X -v ON_ERROR_STOP=1 -f tests/w06/postgres-quotes.test.sql 2>&1 | tee "$RUNNER_TEMP/w06-quotes.log"
           test "$(grep -c 'NOTICE:  PASS W06 ' "$RUNNER_TEMP/w06-quotes.log")" = 4
+          python3 tests/w07/postgres-orders.test.py | tee "$RUNNER_TEMP/w07-orders.log"
+          test "$(grep -c '^PASS W07 ' "$RUNNER_TEMP/w07-orders.log")" = 4
   dependency-and-release:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

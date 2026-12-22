@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-22 UTC+8 · W07 #26 隔离订单与收款核对
+
+角色 A，基线 #98 合并 `d4043771035c8ac870b4fc83220936f678131879`，[push 19/19](https://github.com/jill0010/ton-marketplace/actions/runs/51052074902)。临时分支 `work/w07-official-order-reconciliation`，PR、CI 与授权实时以 [#26](https://github.com/jill0010/ton-marketplace/issues/26) 为准。
+
+- 仅 DEV SQL 与服务器端适配器。按可信目录区分普通、官方及未知/冲突，普通客户路径原样保留。服务端产生不可预测的新 UUID，匹配已验证买家，使用 W04 商品、库存和版本锁及 W05/W06 同事务快照。独立收款地址始终来自受控版本，关联凭证为 W07: 加 UUID，金额为原始 GRAM 总额。每产品暂限一个保留订单，超时或错款不自动释放。后续须独立完成无到账历史核对与释放流程后才能安全重售。
+- 两个受信读取器交付同一接收端交易和主链引用，复用 @ton/core 解码 BOC，逐项核对哈希、网络、账户、原生转账、正文、成功与入账。沿用既有 V4 两块深度作合成假设；来源标识不证明真实独立性。未接入实时 provider 或区块包含证明，适配器外层必须独立核实规范链包含性、交易完整性和来源，未核实不得投产。禁止公开调用内部 SQL 或信任客户端提供的 buyer、成功标志、汇率、来源和时间。仅接受保守的普通钱包交易形态，其他形态转复核。
+- 以链上时间和订单半开区间判断，按交易哈希幂等。成功只原子写一笔 paid 并锁定 sold；晚付、错款、失败、二次付款、库存变更、凭证冲突及逾期进入私有复核视图；未成熟和数据源异常只返回等待/复核分类，无后台任务或通知。没有真实入账、交付或退款。当前不具备经营开放条件。
+- 验证使用 node --experimental-strip-types --test tests/w07/*.test.mjs 与原 CI 一次性 PG python3 tests/w07/postgres-orders.test.py，失败时停止合并、丢弃测试库。未修改历史迁移、W04 部署包、客户路径或资金配置。#89 独立安全 HOLD。
+- W04 管理端拟用 w04-staging-admin.pages.dev，查无同名项目、DNS NXDOMAIN，当前 Workers Free，纯静态 Pages 预计无新增托管费，实际分配待另批创建。可信签发仍按 [最简方案](W04_TRUSTED_SIGNER_MINIMUM_PLAN.md) 由业主拟保管加密密钥，独立核验后才能另批绑定。
+
 ## 2026-12-22 UTC+8 · W06 #22 仅隔离报价候选
 
 角色 A，基线 #97 已合并 `5ead90a410c416189fc44c2ed3ea5c7d2461bc49`，[合并后 CI](https://github.com/jill0010/ton-marketplace/actions/runs/51049878738) 及 [W05 实时交接](https://github.com/jill0010/ton-marketplace/issues/21)。仅 `work/w06-official-gram-quotes`，PR 与审核实时状态见 [#22](https://github.com/jill0010/ton-marketplace/issues/22)。
