@@ -137,6 +137,7 @@ jobs:
           unset PGSERVICE PGSERVICEFILE PGHOSTADDR PGOPTIONS
           psql -X -v ON_ERROR_STOP=1 --dbname wallet_identity_test -c 'CREATE DATABASE w04_draft_test'
           python3 tests/w04/postgres-repository.test.py
+          python3 tests/w04/postgres-management-drafts.test.py --existing-w04-fixture
   dependency-and-release:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
