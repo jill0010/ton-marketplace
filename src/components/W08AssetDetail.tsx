@@ -5,9 +5,9 @@ import "./w08-asset-detail.css"
 
 // Isolated rendering of the OffchainMarketPage frame. Keep the header, price,
 // action, asset information and history slots. Never import live listing hooks.
-export function W08AssetDetail({item,zh,back,review,canReview,failed,favorite}:{
+export function W08AssetDetail({item,zh,back,review,canReview,favorite}:{
   item:DisplayItem;zh:boolean;back:()=>void;review:()=>void;canReview:boolean
-  failed?:boolean;favorite?:ReactNode
+  favorite?:ReactNode
 }){
   const t=(en:string,cn:string)=>zh?cn:en
   const {row,nano,anchor}=item
@@ -51,7 +51,7 @@ export function W08AssetDetail({item,zh,back,review,canReview,failed,favorite}:{
         <button type="button" data-preview disabled={!listed||nano===null||!canReview} onClick={review}>
           {listed&&canReview?t("Review payment","预览付款确认"):t("Buy now — unavailable","立即购买 · 暂未开放")}
         </button>
-        {failed&&<p role="alert">{t("Preview unavailable","付款预览暂不可用")}</p>}
+
         <p role="status">{t("Payment and delivery are disabled. Do not transfer funds or ownership.","付款和交付暂未开放，请勿转账或转移所有权。")}</p>
         {favorite}
       </section>

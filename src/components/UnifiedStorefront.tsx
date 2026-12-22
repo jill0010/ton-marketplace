@@ -93,6 +93,9 @@ export function UnifiedStorefront({catalog,now,preview,orders}:{
 
   const {selection,preview:p,order}=screen
   const item=items.find(({row})=>row.productId===selection.productId && row.version===selection.version)
+  if (screen.failed) return <section>{back}
+    <p role="alert">{t("Payment preview unavailable. Select again.","付款预览暂不可用，请重新选择")}</p>
+  </section>
   if (!item || (p && !matchesPreview(item,p,now))) return <section>{back}
     <p role="alert">{t("Listing or quote changed. Select again.","商品或报价已变化，请重新选择")}</p>
   </section>
@@ -107,7 +110,7 @@ export function UnifiedStorefront({catalog,now,preview,orders}:{
     setScreen({selection,failed:true})
   }
   if(!p) return <W08AssetDetail item={item} zh={language.startsWith("zh")}
-    back={()=>setScreen(null)} review={showPreview} canReview={item.nano!==null && item.row.state==="listed"} failed={screen.failed}/>
+    back={()=>setScreen(null)} review={showPreview} canReview={item.nano!==null && item.row.state==="listed"}/>
   return <section className="mx-auto max-w-xl p-4">
     {back}
     <article className={panel}>
