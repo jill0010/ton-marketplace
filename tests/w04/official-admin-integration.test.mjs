@@ -12,7 +12,7 @@ function fixture({principal=true,denied=false,badAck=false,commit="COMMIT",enabl
   if(sql.includes("FROM pg_catalog.pg_roles"))return {rows:[{value:principal}]};
   if(sql.includes(".authorize()"))return {rows:[{value:!denied}]};
   if(sql.includes(".upload_and_publish_batch"))return {rows:[{value:JSON.parse(p[0]).map(x=>({assetKey:x.assetKey,version:3,state:"listed",productId:id,...(badAck?{extra:true}:{})}))}]};
-  if(sql.includes(".approve_admission"))return {rows:[{value:{assetKey:key,grantId:id,state:"approved",...(badAck?{extra:true}:{})}}]};
+  if(sql.includes(".approve_admission")||sql.includes(".approve_published_sale_right"))return {rows:[{value:{assetKey:key,grantId:id,state:"approved",...(badAck?{extra:true}:{})}}]};
   if(sql.includes(".read_review_status"))return {rows:[{value:{assetKey:key,kind:"username",scope:{grantId:id},revoked:false}}]};
   if(sql.includes(".revoke_"))return {rows:[{value:true}]};
   if(sql==="COMMIT")return {command:commit};return {};
@@ -61,4 +61,21 @@ test("review principal or malformed ACK fails closed; ambiguous COMMIT never ret
  assert.throws(()=>f.review.approveAdmission({...decision,kind:"bot"}),/HOLD/);
  assert.throws(()=>f.review.approveAdmission({...decision,ownerReviewRef:decision.saleReviewRef}),/HOLD/);
  assert.equal(f.calls.length,0);
+});
+
+
+test("published legal approval remains private reviewer-only and exact version/refs",async()=>{
+ const d={assetKey:key,expectedVersion:7,ownerReviewRef:"new_owner",saleReviewRef:"new_sale",expiresAt:"2099-01-01T00:00:00Z"};
+ const f=fixture();assert.deepEqual(await f.review.approvePublishedSaleRight(d),{assetKey:key,grantId:id,state:"approved"});
+ assert.equal(await f.review.revokePublishedSaleRight(key,id,"revoked"),true);
+ assert.deepEqual(JSON.parse(f.calls.find(([q])=>q.includes(".approve_published_sale_right"))[1][0]),d);
+ for(const op of ["approve_published_sale_right","revoke_published_sale_right","published_operation_proof_scope","record_published_ownership"])
+  assert.equal((await f.run(adminReq(op,[d]))).status,400);
+ for(const invalid of [{...d,expectedVersion:0},{...d,expectedVersion:Number.MAX_SAFE_INTEGER},{...d,grantId:id},{...d,assetKey:bot},{...d,ownerReviewRef:d.saleReviewRef}]){
+  assert.throws(()=>f.review.approvePublishedSaleRight(invalid),/HOLD/);
+ }
+ const denied=fixture({principal:false});await assert.rejects(denied.review.approvePublishedSaleRight(d),/HOLD/);
+ assert.ok(!denied.calls.some(([q])=>q.includes(".approve_published_sale_right")));
+ const unknown=fixture({commit:"ROLLBACK"});await assert.rejects(unknown.review.approvePublishedSaleRight(d),/COMMIT_UNKNOWN_HOLD/);
+ assert.equal(unknown.calls.filter(([q])=>q.includes(".approve_published_sale_right")).length,1);
 });

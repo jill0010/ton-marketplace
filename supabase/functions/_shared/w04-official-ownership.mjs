@@ -93,8 +93,8 @@ export function createOfficialOwnershipReader({decodeAddress,tonApiKey="",observ
     }catch{fail();}
   };
 }
-// The verifier login is separate from the admin draft login and has only two
-// private function grants. No user-set JWT, no service_role or root DB login.
+// The verifier login is separate from the admin draft login and has only
+// the reviewed private proof functions. No user JWT, service_role or root login.
 export function createOfficialProofRepository({pool}) {
   async function call(sql,params) {
     const db=await pool.connect();let begun=false,committing=false,discard=false;
@@ -127,6 +127,9 @@ export function createOfficialProofRepository({pool}) {
     scope:assetKey=>call("SELECT w04_official_private.proof_scope($1::text) AS value",[assetKey]),
     uploadScope:assetKey=>call("SELECT w04_official_private.proof_scope_for_upload($1::text) AS value",[assetKey]),
     record:observation=>call("SELECT w04_official_private.record_ownership($1::jsonb) AS value",[JSON.stringify(observation)]),
+    publishedOperationScope:(assetKey,expectedVersion,operation)=>call(
+      "SELECT w04_official_private.published_operation_proof_scope($1::text,$2::bigint,$3::text) AS value",[assetKey,expectedVersion,operation]),
+    recordPublished:observation=>call("SELECT w04_official_private.record_published_ownership($1::jsonb) AS value",[JSON.stringify(observation)]),
   });
 }
 export async function refreshOfficialOwnership(assetKey,{repository,observe,forUpload=false}){
@@ -136,4 +139,22 @@ export async function refreshOfficialOwnership(assetKey,{repository,observe,forU
   const verified=await observe(scope);
   if(verified?.scope!==scope||await repository.record(verified)!==true)fail();
   return {assetKey,verified:true}; // never expose provider/owner/review data
+}
+
+
+// Only a server-selected DB route may pick the observation writer. Provider
+// failure/revocation/stale version is HOLD, never a fallback to original grant.
+export async function refreshPublishedOwnership({assetKey,expectedVersion,operation},{repository,observe}){
+  if(typeof assetKey!=="string"||!key.test(assetKey)||assetKey.startsWith("telegram:user:")||
+     !Number.isSafeInteger(expectedVersion)||expectedVersion<1||expectedVersion>=Number.MAX_SAFE_INTEGER||
+     !["reprice","renew","relist"].includes(operation))fail();
+  const envelope=await repository.publishedOperationScope(assetKey,expectedVersion,operation);
+  if(!envelope||Object.keys(envelope).length!==2||
+     !["initial","published"].includes(envelope.route)||envelope.route==="initial"&&operation!=="reprice"||
+     envelope.scope?.assetKey!==assetKey)fail();
+  const scope=envelope.scope,verified=await observe(scope);
+  if(verified?.scope!==scope)fail();
+  const recorded=envelope.route==="initial"?await repository.record(verified):await repository.recordPublished(verified);
+  if(recorded!==true)fail();
+  return {assetKey,expectedVersion,operation,verified:true};
 }

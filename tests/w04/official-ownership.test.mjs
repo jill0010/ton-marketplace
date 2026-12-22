@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createOfficialOwnershipReader,createOfficialProofRepository,refreshOfficialOwnership} from "../../supabase/functions/_shared/w04-official-ownership.mjs";
+import {createOfficialOwnershipReader,createOfficialProofRepository,refreshOfficialOwnership,refreshPublishedOwnership} from "../../supabase/functions/_shared/w04-official-ownership.mjs";
 import {telemintItemIndex} from "../../supabase/functions/_shared/admin-live-collectible.ts";
 const id="11111111-1111-4111-8111-111111111111";
 const item="0:"+"1".repeat(64),collection="0:"+"2".repeat(64),owner="0:"+"3".repeat(64);
@@ -92,4 +92,41 @@ test("proof pool identity gate and unknown COMMIT HOLD without retry",async()=>{
     assert.equal(calls.filter(x=>x==="COMMIT").length,allowed?1:0);
     assert.deepEqual(releases,[allowed&&commit!=="COMMIT"]);
   }
+});
+
+
+test("published operation dispatch uses trusted scope and exact provider writer; no fallback",async()=>{
+ const index=await telemintItemIndex(nft.identifier);
+ for(const [operation,route] of [["renew","published"],["relist","published"],["reprice","published"],["reprice","initial"]]){
+  const item={assetKey:nft.assetKey,expectedVersion:7,operation},calls=[];
+  const repo={publishedOperationScope:async(...args)=>{calls.push(args);return {route,scope:nft}},
+   record:async x=>{calls.push(["initial",x.scope]);return true},recordPublished:async x=>{calls.push(["published",x.scope]);return true}};
+  assert.deepEqual(await refreshPublishedOwnership(item,{repository:repo,observe:chain({index}).observe}),{...item,verified:true});
+  assert.deepEqual(calls,[[item.assetKey,7,operation],[route,nft]]);
+ }
+ const item={assetKey:nft.assetKey,expectedVersion:7,operation:"renew"};
+ for(const result of [{route:"initial",scope:nft},{route:"published",scope:{...nft,assetKey:peer.assetKey}}, {route:"bad",scope:nft}]){
+  await assert.rejects(refreshPublishedOwnership(item,{repository:{publishedOperationScope:async()=>result,record:()=>assert.fail(),recordPublished:()=>assert.fail()},observe:()=>assert.fail()}),/HOLD/);
+ }
+ let calls=0;const repo={publishedOperationScope:async()=>({route:"published",scope:nft}),record:()=>assert.fail(),recordPublished:async()=>{calls++;return false}};
+ await assert.rejects(refreshPublishedOwnership(item,{repository:repo,observe:chain({index,wrongOwner:true}).observe}),/HOLD/);
+ assert.equal(calls,0);
+ await assert.rejects(refreshPublishedOwnership(item,{repository:repo,observe:chain({index}).observe}),/HOLD/);
+ assert.equal(calls,1);
+});
+test("published proof repository uses only typed SQL parameters and dedicated proof principal",async()=>{
+ const calls=[],releases=[];
+ const repo=createOfficialProofRepository({pool:{connect:async()=>({query:async(sql,params=[])=>{
+  calls.push([sql,params]);
+  if(sql.includes("FROM pg_catalog.pg_roles"))return {rows:[{value:true}]};
+  if(sql.includes("published_operation_proof_scope"))return {rows:[{value:{route:"published",scope:nft}}]};
+  if(sql.includes("record_published_ownership"))return {rows:[{value:true}]};
+  if(sql==="COMMIT")return {command:"COMMIT"};return {};
+ },release:d=>releases.push(d)})}});
+ const item={assetKey:nft.assetKey,expectedVersion:3,operation:"relist"};
+ assert.deepEqual(await refreshPublishedOwnership(item,{repository:repo,observe:chain({index:await telemintItemIndex(nft.identifier)}).observe}),{...item,verified:true});
+ assert.deepEqual(calls.find(([q])=>q.includes("published_operation_proof_scope"))[1],[nft.assetKey,3,"relist"]);
+ assert.equal(JSON.parse(calls.find(([q])=>q.includes("record_published_ownership"))[1][0]).scope.assetKey,nft.assetKey);
+ assert.equal(calls.filter(([q])=>q==="SET LOCAL ROLE w04_official_proof_caller").length,2);
+ assert.deepEqual(releases,[false,false]);
 });

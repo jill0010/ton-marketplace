@@ -1,7 +1,7 @@
 // Candidate composition only. No Deno.serve, provisioned login, live feature
 // flag or implicit environment lookup. Existing admin handler is not modified.
 import {createOfficialProductAdminHandler} from "./w04-official-product-handler.mjs";
-import {createOfficialProofRepository,createOfficialOwnershipReader,refreshOfficialOwnership} from "./w04-official-ownership.mjs";
+import {createOfficialProofRepository,createOfficialOwnershipReader,refreshOfficialOwnership,refreshPublishedOwnership} from "./w04-official-ownership.mjs";
 export const OFFICIAL_ADMIN_FUNCTION="w04-official-product-admin";
 const KEY=/^(?:ton:nft:0:[0-9a-f]{64}|telegram:(?:chat:-|user:)[1-9][0-9]{0,18})$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,6 +52,15 @@ export function createOfficialReviewRepository({pool}){
       return call("SELECT w04_official_private.approve_admission($1::jsonb) AS value",[JSON.stringify(decision)],
         r=>checkResult(r,["assetKey","grantId","state"],x=>x.assetKey===k&&textMatch(UUID,x.grantId)&&x.state==="approved"));
     },
+    approvePublishedSaleRight(decision){
+      if(!exact(decision,["assetKey","expectedVersion","ownerReviewRef","saleReviewRef","expiresAt"]))fail();
+      const k=checkKey(decision.assetKey);checkRef(decision.ownerReviewRef);checkRef(decision.saleReviewRef);checkTime(decision.expiresAt);
+      if(k.startsWith("telegram:user:")||decision.ownerReviewRef===decision.saleReviewRef||
+         !Number.isSafeInteger(decision.expectedVersion)||decision.expectedVersion<1||decision.expectedVersion>=Number.MAX_SAFE_INTEGER)fail();
+      return call("SELECT w04_official_private.approve_published_sale_right($1::jsonb) AS value",[JSON.stringify(decision)],
+        r=>checkResult(r,["assetKey","grantId","state"],x=>x.assetKey===k&&textMatch(UUID,x.grantId)&&x.state==="approved"));
+    },
+    revokePublishedSaleRight(k,grantId,reasonRef){return call("SELECT w04_official_private.revoke_published_sale_right($1::text,$2::uuid,$3::text) AS value",[checkKey(k),checkUUID(grantId),checkRef(reasonRef)],trueAck);},
     readStatus(k){
       checkKey(k);return call("SELECT w04_official_private.read_review_status($1::text) AS value",[k],
        r=>checkResult(r,["assetKey","kind","scope","revoked"],x=>x.assetKey===k&&typeof x.revoked==="boolean"));
@@ -62,12 +71,12 @@ export function createOfficialReviewRepository({pool}){
 // Separate deployment-owned composition. Browser cannot call proof/review;
 // prepareUpload is an optional trusted server callback, not an HTTP action.
 // Explicit enabled option is false by default; no repo environment flag set.
-/** @param {{pool?:any,auth?:any,allowedOrigins?:string[],prepareUpload?:(keys:readonly string[])=>Promise<boolean>,resolveGiftLink?:(slug:string)=>Promise<string>,enabled?:boolean}} [options] */
-export function createOfficialAdminRuntime({pool,auth,allowedOrigins,prepareUpload,resolveGiftLink,enabled=false}={}){
+/** @param {{pool?:any,auth?:any,allowedOrigins?:string[],prepareUpload?:(keys:readonly string[])=>Promise<boolean>,preparePublished?:(item:Readonly<{assetKey:string,expectedVersion:number,operation:string}>)=>Promise<boolean>,resolveGiftLink?:(slug:string)=>Promise<string>,enabled?:boolean}} [options] */
+export function createOfficialAdminRuntime({pool,auth,allowedOrigins,prepareUpload,preparePublished,resolveGiftLink,enabled=false}={}){
   const close=(status,error)=>Response.json({success:false,error},{status,headers:{"cache-control":"no-store","x-content-type-options":"nosniff"}});
   if(enabled!==true)return async()=>close(503,"W04_NOT_ACTIVATED");
   if(!pool||!auth||!Array.isArray(allowedOrigins)||!allowedOrigins.length)fail("W04_RUNTIME_CONFIG_HOLD");
-  const handler=createOfficialProductAdminHandler({pool,auth,allowedOrigins,prepareUpload,resolveGiftLink});
+  const handler=createOfficialProductAdminHandler({pool,auth,allowedOrigins,prepareUpload,preparePublished,resolveGiftLink});
   return async request=>{
     const u=new URL(request.url);
     if(![("/"+OFFICIAL_ADMIN_FUNCTION),("/functions/v1/"+OFFICIAL_ADMIN_FUNCTION)].includes(u.pathname)||u.search)return close(404,"NOT_FOUND");
@@ -81,5 +90,6 @@ export function createOfficialVerifierRuntime({pool,decodeAddress,tonApiKey,obse
   return Object.freeze({
     refresh:assetKey=>refreshOfficialOwnership(assetKey,{repository,observe}),
     refreshForUpload:assetKey=>refreshOfficialOwnership(assetKey,{repository,observe,forUpload:true}),
+    refreshForPublished:item=>refreshPublishedOwnership(item,{repository,observe}),
   });
 }
