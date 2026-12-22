@@ -173,7 +173,8 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
   const [refreshing, setRefreshing] = useState(true)
   const [hasCatalog, setHasCatalog] = useState(initialCatalog !== null)
   const [error, setError] = useState("")
-  const [revision, setRevision] = useState(0)
+  const [productRefresh, setRevision] = useState(0)
+  const revision = productRefresh + "/" + productExpiry
   const [searchQuery, setSearchQuery] = useState(previousView?.searchQuery ?? "")
   const [selectedType, setSelectedType] = useState<HomeCategory | null>(() => {
     if (previousView) return previousView.selectedType
@@ -188,7 +189,8 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
 
   const [offchainKind, setOffchainKind] = useState(previousView?.offchainKind ?? "all")
   const [offchainOffset, setOffchainOffset] = useState(previousView?.offchainOffset ?? 0)
-  const [offchainRevision, setOffchainRevision] = useState(0)
+  const [peerRefresh, setOffchainRevision] = useState(0)
+  const offchainRevision = peerRefresh + "/" + peerExpiry
   const [offchainBase,setOffchainBase] = useState<OffchainPage|null>(null)
   const [offchainBaseStatus,setOffchainBaseStatus] = useState<OffchainCatalogStatus>("loading")
   const [offchainTotal,setOffchainTotal] = useState<number|null>(null)
@@ -282,7 +284,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
       window.removeEventListener("online",recover)
       document.removeEventListener("visibilitychange",recover)
     }
-  }, [revision,productExpiry])
+  }, [revision])
 
   // Prefetch the unfiltered display catalog once, independently of the selected
   // home category. The last successful total is not a page/loading state.
@@ -305,7 +307,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
       })
     })
     return () => { active = false }
-  }, [offchainRevision,peerExpiry])
+  }, [offchainRevision])
 
   // Small complete catalogs switch/search/sort locally without clearing the
   // visible rows; large catalogs retain canonical server-side pagination.
