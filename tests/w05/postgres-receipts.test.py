@@ -54,8 +54,12 @@ check(sql(receipt(2,2,100000000000))==old)
 sql(receipt(2,4,100000000000),"W05_ORDER_CONFLICT")
 sql(receipt(2,2,1),"W05_ORDER_CONFLICT")
 sql(receipt(99,2,1),"W05_STALE_CONFIG")
+# PostgreSQL rejects truncating the referenced parent before firing statement triggers.
+sql("TRUNCATE w05_private.receipt_config","cannot truncate a table referenced in a foreign key constraint")
+sql("TRUNCATE w05_private.receipt_config,w05_private.receipt_snapshot","W05_APPEND_ONLY")
+sql("TRUNCATE w05_private.receipt_snapshot","W05_APPEND_ONLY")
 for table in ["receipt_config","receipt_snapshot"]:
-    for q in ["DELETE FROM","TRUNCATE","UPDATE"]:
+    for q in ["DELETE FROM","UPDATE"]:
         sql(f"{q} w05_private.{table}"+(" SET fee_bps=1" if q=="UPDATE" else ""),"W05_APPEND_ONLY")
 check(sql("SELECT snapshot FROM public.paid_order WHERE id=1")==before)
 print("PASS W05 rotation, immutable historical order and customer paid record",flush=True)
