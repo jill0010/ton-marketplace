@@ -30,9 +30,16 @@ BEGIN
  THEN RAISE EXCEPTION 'public projection'; END IF;
  RAISE NOTICE 'PASS W08 release allowlist, ACL, narrow projection and reserved exclusions';
 
- INSERT INTO public.products(id,nft_item_address,status,type) VALUES(89003,substring(k FROM 9),'listed','gift');
- IF EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,3))) THEN RAISE EXCEPTION 'legacy conflict'; END IF;
- DELETE FROM public.products WHERE id=89003;
+ -- W04 rejects the duplicate before it can enter either catalog.
+ BEGIN
+   INSERT INTO public.products(id,nft_item_address,status,type) VALUES(89003,substring(k FROM 9),'listed','gift');
+   RAISE EXCEPTION 'duplicate legacy inventory accepted';
+ EXCEPTION WHEN unique_violation THEN
+   IF SQLERRM<>'W04_OFFICIAL_INVENTORY_OCCUPIED' THEN RAISE; END IF;
+ END;
+ IF EXISTS(SELECT FROM public.products WHERE id=89003) OR
+   NOT EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,3)) AS c(item) WHERE item=entry)
+ THEN RAISE EXCEPTION 'duplicate attempt altered listing'; END IF;
  INSERT INTO w04_official_private.listing_revision(asset_key,version,operation,price_mode,price_units,changed_by)
  VALUES(k,4,'reprice','fixed_gram',1000000001,gen_random_uuid());
  IF EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,3))) THEN RAISE EXCEPTION 'stale release'; END IF;
