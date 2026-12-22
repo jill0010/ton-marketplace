@@ -1,3 +1,4 @@
+import type {MarketFact} from "../lib/market-filters"
 import { Link, useNavigate } from "react-router-dom"
 import {MarketCountdown} from "./MarketCountdown"
 import { GramTokenMark } from "./GramTokenMark"
@@ -8,6 +9,7 @@ import { useLanguage } from "../lib/useLanguage"
 export type OffchainCatalogStatus = "loading" | "ready" | "closed" | "failed"
 
 type Props = {
+  states?:ReadonlyMap<string,MarketFact["status"]>
   ends?:ReadonlyMap<string,number>
   now?:number
   filterBar?: React.ReactNode
@@ -24,12 +26,13 @@ type Props = {
   onPageChange: (offset: number) => void
 }
 
-export function OffchainHomeListings({ends,now,filterBar,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
+export function OffchainHomeListings({states,ends,now,filterBar,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const typeLabel=(item:UnifiedMarketListing)=>item.chat_type==="bot"?"Bot":item.chat_type==="supergroup"?t("Public group","公开群组"):t("Public channel","公开频道")
   const statusLabel=(item:UnifiedMarketListing)=>
-    filterBar&&item.chat_type==="bot"?t("Trading not yet available","暂未开放交易"):
+    states?.get(item.username)==="sold"?t("Sold","已售出"):
+    states?.get(item.username)==="display"||item.chat_type==="bot"?t("Trading not yet available","暂未开放交易"):
     item.reserved?t("Reserved","已预订"):item.ownership_verified?t("Ownership verified","所有权已验证"):t("Listing approved","挂牌已核准")
   const controlClass = "rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-40"
 
@@ -77,6 +80,8 @@ export function OffchainHomeListings({ends,now,filterBar,status,items,matched,re
           </thead>
           <tbody className="divide-y divide-white/10">
             {items.map(item=>{
+              const state=states?.get(item.username)
+              const routine=!item.reserved&&item.chat_type!=="bot"&&state!=="sold"&&state!=="display"
               const href=item.source==="customer"?"/channels/"+encodeURIComponent(item.chat_id):"/channels/manual/"+encodeURIComponent(item.username)
               const openDetail=()=>navigate(href,{state:{fromOffchainMarket:true}})
               return <tr key={item.source+":"+item.username} className="cursor-pointer bg-white/[0.06] hover:bg-white/[0.11]" onClick={event=>{
@@ -94,10 +99,10 @@ export function OffchainHomeListings({ends,now,filterBar,status,items,matched,re
                   </div>
                   <p className="mt-0.5 text-xs text-[#9aabba]">{t("Sale price","出售价格")}</p>
                 </td>
-                <td className="px-5 py-3"><span className={item.reserved?"text-sm font-semibold text-amber-200":"text-sm font-semibold text-[#20e68a]"}>
+                <td className="px-5 py-3" data-routine={routine||undefined}><span className={item.reserved?"text-sm font-semibold text-amber-200":"text-sm font-semibold text-[#20e68a]"}>
                   {statusLabel(item)}
                 </span>
-                  {!item.reserved&&item.chat_type!=="bot"&&<MarketCountdown end={ends?.get(item.username)} now={now}/>}
+                  {routine&&<MarketCountdown end={ends?.get(item.username)} now={now}/>}
                 </td>
                 <td className="px-4 py-3 text-end">
                   <Link to={href} state={{fromOffchainMarket:true}} aria-label={t("View product details","查看商品详情")+" @"+item.username} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none text-[#718293] transition hover:bg-white/10 hover:text-white rtl:rotate-180">›</Link>

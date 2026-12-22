@@ -25,6 +25,7 @@ export function peerId(index:number){
 // samples only. No official deadline, fabricated auction or runtime extension.
 const demoEnds:Readonly<Record<string,number>>={
   peer_6:1798537380,
+  "00000000-0000-4000-8000-000000000012":1797960300,
   "00000000-0000-4000-8000-000000000002":1797940980,
   "00000000-0000-4000-8000-000000000003":1798041600
 }
@@ -75,6 +76,9 @@ export const adsCall=async({action,language}:{action:string;language:string})=>{
   throw Error("Ads offline")
 }
 export const guestAdsCall=adsCall
+// No matching official files in this offline catalog. Never request CDN media.
+export const giftAnimationUrl=()=>null
+export const GiftDetailMedia=()=>null
 export const useVerifiedTonWallet=()=>({isWalletVerified:false})
 
 // Presentation state scoped to the offline file. Never passed to the wallet or ad providers.

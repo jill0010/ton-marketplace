@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router-dom"
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 import { AnimatedBrand } from "./AnimatedBrand"
 import { AdsDisplayProvider, AdRail, MobileAdBanner, OfficialNotice } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
@@ -10,13 +10,7 @@ import {NAV_ITEMS,SPACING,usePublishedLayout} from "../lib/public-layout"
 import { LanguageMenu } from "./MarketFilters"
 import "./market-mobile.css"
 
-const phoneQuery="(max-width: 767px)"
-function watchPhone(update:()=>void){
-  const media=window.matchMedia(phoneQuery)
-  media.addEventListener("change",update)
-  return ()=>media.removeEventListener("change",update)
-}
-function onPhone(){return window.matchMedia(phoneQuery).matches}
+import {useMarketPhone} from "../hooks/useMarketPhone"
 
 // Keep the three links centered, shifting only as far as the brand requires.
 // Measure translated text at its natural size so long labels also fit narrow screens.
@@ -57,7 +51,7 @@ const platformLinks=[
 export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const { language, t } = useLanguage()
   const {pathname,search,key}=useLocation()
-  const phone=useSyncExternalStore(watchPhone,onPhone,()=>false)
+  const phone=useMarketPhone()
   const drawer=useRef<HTMLDialogElement>(null)
   const mobile=marketReview&&phone
   const closeDrawer=()=>drawer.current?.close()

@@ -1,8 +1,8 @@
 import {AssetWatchLink} from "../components/AssetWatchLink"
-import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
+import {useV4DisplayRate,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
 import {V4NegotiationBuyer} from "../components/V4NegotiationBuyer"
 import {V4NegotiationSeller} from "../components/V4NegotiationSeller"
-﻿import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Address, Cell, beginCell, toNano } from "@ton/core"
 import { readMarketplaceV3TestnetGetter, readV3TestnetMarketplaceEscrow, inspectV3TestnetNftCustody, inspectV3TestnetAssetProductBinding } from "../lib/marketplaceV3TestnetReadonly"
 import { inspectMarketplaceV3TestnetProduct } from "../lib/marketplaceV3TestnetDiagnostics"
@@ -1857,7 +1857,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
               <section className="overflow-hidden rounded-xl bg-[#202930]">
                 <div className="bg-[#283440] px-4 py-3 text-sm font-medium text-[#9aabba]">{t("Sale Price", "出售价格")}</div>
                 <div className="flex items-center gap-2 px-4 py-4 text-lg font-bold text-white">
-                  <GramTokenMark className="h-5 w-5" />{displayPrice??t("Rate unavailable","汇率暂不可用")}{anchor&&<small className="text-xs text-zinc-400">{anchorLabel(anchor)} USDT</small>}
+                  <GramTokenMark className="h-5 w-5" />{displayPrice===null?t("Rate unavailable","汇率暂不可用"):displayPrice+" GRAM"}
                 </div>
               </section>
             </>
@@ -1880,7 +1880,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
               {product.type === "username" && <p className="text-base font-medium tracking-wide text-zinc-300">username</p>}
               <h1 className="text-4xl font-medium text-white">{product.type === "number" ? formatTelegramNumber(product.title) : product.title}</h1>
               <p className="text-zinc-400">{product.subtitle}</p>
-              <p className="flex items-center gap-2 text-3xl font-semibold text-emerald-300"><GramTokenMark className="h-7 w-7" />{displayPrice??t("Rate unavailable","汇率暂不可用")}{anchor&&<small className="text-xs text-zinc-400">{anchorLabel(anchor)} USDT</small>}</p>
+              <p className="flex items-center gap-2 text-3xl font-semibold text-emerald-300"><GramTokenMark className="h-7 w-7" />{displayPrice===null?t("Rate unavailable","汇率暂不可用"):displayPrice+" GRAM"}</p>
             </>
           )}
 
@@ -1916,7 +1916,7 @@ export function ProductPage({resolvedId}:{resolvedId?:string}) {
           {checkout && (
             <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
               <div className="flex items-center justify-between gap-3"><span className="text-xs text-zinc-500">订单号</span><span className="text-sm font-semibold text-white">{checkout.orderNo}</span></div>
-              <div className="flex items-center justify-between gap-3"><span className="text-xs text-zinc-500">应付金额</span><span className="text-lg font-bold text-white">{checkout.amount} {checkout.currency}</span></div>
+              <div className="flex items-center justify-between gap-3"><span className="text-xs text-zinc-500">应付金额</span><span className="text-lg font-bold text-white">{checkout.amount} {checkout.currency==="TON"?"GRAM":checkout.currency}</span></div>
               <div><p className="mb-1 text-xs text-zinc-500">收款钱包</p><p className="break-all rounded-lg bg-black/20 p-3 text-xs text-zinc-300">{checkout.paymentAddress}</p></div>
               <p className="text-xs text-amber-200">请使用当前已验证的钱包付款，并在备注中保留订单号。订单有效期至：{new Date(checkout.expiresAt).toLocaleString()}</p>
               {!paymentVerified && (

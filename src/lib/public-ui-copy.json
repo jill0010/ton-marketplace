@@ -9358,5 +9358,35 @@
     "ja": "残り {time}",
     "fr": "Reste {time}",
     "es": "Quedan {time}"
+  },
+  "Collections": {
+    "en": "Collections",
+    "zh": "礼物系列",
+    "zh-TW": "禮物系列",
+    "ru": "Коллекции",
+    "ar": "المجموعات",
+    "ja": "コレクション",
+    "fr": "Collections",
+    "es": "Colecciones"
+  },
+  "Search gifts": {
+    "en": "Search gifts",
+    "zh": "搜索礼物",
+    "zh-TW": "搜尋禮物",
+    "ru": "Поиск подарков",
+    "ar": "البحث عن هدايا",
+    "ja": "ギフトを検索",
+    "fr": "Chercher un cadeau",
+    "es": "Buscar regalos"
+  },
+  "Live price": {
+    "en": "Live price",
+    "zh": "实时价格",
+    "zh-TW": "即時價格",
+    "ru": "Текущая цена",
+    "ar": "السعر الحالي",
+    "ja": "現在価格",
+    "fr": "Prix actuel",
+    "es": "Precio actual"
   }
 }

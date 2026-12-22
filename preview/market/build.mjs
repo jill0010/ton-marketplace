@@ -16,7 +16,7 @@ const result=await build({configFile:false,envDir:false,publicDir:false,
       if(id.endsWith("/src/pages/HomePage.tsx"))return code.replace('t("{count} listed","{count} 件在售")','t("{count} demo items","{count} 件模拟商品")')
       if(id.endsWith("/src/lib/language.tsx"))return code.replace('localStorage.getItem("ton-marketplace-language")','String("zh")')
     }}],
-  resolve:{alias:[{find:/^(?:\.\.\/|\.\/)(?:(?:lib|hooks|services)\/)?(?:supabase|ads|products|ConnectTelegramButton|ConnectTonButton|useVerifiedTonWallet)$/,replacement:mock}]},
+  resolve:{alias:[{find:/^(?:\.\.\/|\.\/)(?:(?:lib|hooks|services)\/)?(?:supabase|ads|products|ConnectTelegramButton|ConnectTonButton|GiftDetailMedia|useVerifiedTonWallet)$/,replacement:mock}]},
   define:{"process.env.NODE_ENV":JSON.stringify("production"),SNAPSHOT:JSON.stringify({catalog,orders,previews}),INITIAL:"window.initialMarketPath"},
   build:{write:false,lib:{entry:resolve("preview/market/App.tsx"),name:"Market",formats:["iife"]}}})
 const {output}=Array.isArray(result)?result[0]:result

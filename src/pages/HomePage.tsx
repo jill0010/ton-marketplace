@@ -1,8 +1,9 @@
+import {useMarketPhone} from "../hooks/useMarketPhone"
 import {MarketFilterBar,useMarketTitle} from "../components/MarketFilters"
 import {filterMarket,initialFilters,matchesAssetTab,selectStatus,type MarketSnapshot,type MarketFilters} from "../lib/market-filters"
 import {MarketCountdown,useListingEnds,useMarketClock} from "../components/MarketCountdown"
 import {OfficialHero} from "../components/AdsDisplay";
-import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
+import {useV4DisplayRate,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { ProductCard } from "../components/ProductCard"
@@ -321,6 +322,63 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
   }
 
   const ends=useListingEnds(market,selectedType)
+  const states=useMemo(()=>new Map(market?.ordered.filter(row=>row.category===selectedType)
+    .map(row=>[row.key,row.status])),[market,selectedType])
+  const phone=useMarketPhone()
+  const collections=useRef<HTMLDetailsElement>(null)
+  const mobileGifts=phone&&selectedType==="gift"
+  useEffect(()=>{
+    if(!mobileGifts)return
+    const outside=(event:Event)=>{
+      const el=collections.current
+      if(el?.open&&!el.contains(event.target as Node))el.open=false
+    }
+    document.addEventListener("pointerdown",outside)
+    document.addEventListener("focusin",outside)
+    return ()=>{
+      document.removeEventListener("pointerdown",outside)
+      document.removeEventListener("focusin",outside)
+    }
+  },[mobileGifts])
+  function closeCollections(){
+    const el=collections.current
+    if(el?.open){
+      el.open=false
+      el.querySelector("summary")?.focus({preventScroll:true})
+    }
+  }
+  function chooseSeries(value:string|null){
+    setSelectedGiftSeries(value)
+    closeCollections()
+  }
+  const seriesPanel=selectedType==="gift"&&(
+    <aside className="h-fit rounded-2xl border border-white/10 bg-white/[0.025] p-4">
+      <h3 className="mb-3 text-sm font-semibold text-white">{t("Gift Collections", "礼物系列")}</h3>
+      <input
+        type="search"
+        value={giftSeriesQuery}
+        onChange={(event) => setGiftSeriesQuery(event.target.value)}
+        placeholder={t("Search collections", "搜索系列")}
+        className="mb-3 w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs text-white outline-none placeholder:text-zinc-500 focus:border-white/25"
+      />
+      <div className="max-h-[560px] space-y-1 overflow-y-auto pr-1">
+        <button type="button" aria-pressed={selectedGiftSeries===null} onClick={() => chooseSeries(null)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${selectedGiftSeries === null ? "bg-white/10 text-white" : "text-zinc-400 hover:bg-white/5 hover:text-white"}`}>
+          <span>{t("All collections", "全部系列")}</span>
+          <span className="text-xs text-zinc-500">{products.filter((p) => p.type === "gift").length}</span>
+        </button>
+        {visibleGiftSeries.map((series) => {
+          const count = products.filter((p) => p.type === "gift" && getGiftSeries(p.title) === series).length
+          return (
+            <button key={series} type="button" aria-pressed={selectedGiftSeries===series} onClick={() => chooseSeries(series)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${selectedGiftSeries === series ? "bg-white/10 text-white" : "text-zinc-400 hover:bg-white/5 hover:text-white"}`}>
+              <span className="truncate pr-2">{series}</span>
+              <span className="shrink-0 text-xs text-zinc-500">{count}</span>
+            </button>
+          )
+        })}
+        {visibleGiftSeries.length === 0 && <p className="px-3 py-2 text-xs text-zinc-500">{t("No collections found", "没有找到系列")}</p>}
+      </div>
+    </aside>
+  )
   const marketTitle=useMarketTitle(selectedType??"number",filters.status)
   const bar=market&&selectedType?<MarketFilterBar key={selectedType} category={selectedType}
     value={filters} onChange={next=>{setFilters(next);setOffchainOffset(0)}}/>:null
@@ -333,14 +391,15 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
       <OfficialHero/>
 
       <section className="home-lookup space-y-4">
-        <div className="relative">
+        <div className={mobileGifts?"gift-search-row":undefined}>
+         <div className="relative min-w-0">
           <label htmlFor="home-product-search" className="sr-only">{t("Search products", "搜索商品")}</label>
           <input
             id="home-product-search"
             type="search"
             value={searchQuery}
             onChange={(event) => {setSearchQuery(event.target.value);setOffchainOffset(0)}}
-            placeholder={offchainSelected ? t("Search name or @username","搜索名称或 @username") : t("Enter a username, number or gift...", "请输入用户名、匿名号码、收藏礼物...")}
+            placeholder={mobileGifts?t("Search gifts","搜索礼物"):offchainSelected ? t("Search name or @username","搜索名称或 @username") : t("Enter a username, number or gift...", "请输入用户名、匿名号码、收藏礼物...")}
             className="w-full rounded-full border border-white/15 bg-white/[0.03] py-3 pr-20 pl-5 text-sm text-white outline-none placeholder:text-zinc-500 focus:border-white/40"
           />
           {searchQuery.length > 0 && (
@@ -348,6 +407,15 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
               {t("Clear", "清除")}
             </button>
           )}
+         </div>
+         {mobileGifts&&<details className="gift-collections" ref={collections}
+            onKeyDown={event=>{if(event.key==="Escape")closeCollections()}}>
+            <summary>
+              <span>{selectedGiftSeries??t("Collections","礼物系列")}</span>
+              <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 5l5.5 5 5.5-5"/></svg>
+            </summary>
+            {seriesPanel}
+          </details>}
         </div>
 
         <div className="asset-categories grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -380,7 +448,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
       {offchainSelected ? (
         <OffchainHomeListings
           filterBar={bar}
-          ends={ends} now={market?.now}
+          ends={ends} now={market?.now} states={states}
           status={offchainStatus}
           items={offchainPage?.items??[]}
           matched={offchainPage?.matched??0}
@@ -429,34 +497,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
 
         {!loading && hasCatalog && (
           <div className={selectedType === "gift" ? "grid min-w-0 max-w-full gap-5 lg:grid-cols-[230px_minmax(0,1fr)]" : "block"}>
-            {selectedType === "gift" && (
-              <aside className="h-fit rounded-2xl border border-white/10 bg-white/[0.025] p-4">
-                <h3 className="mb-3 text-sm font-semibold text-white">{t("Gift Collections", "礼物系列")}</h3>
-                <input
-                  type="search"
-                  value={giftSeriesQuery}
-                  onChange={(event) => setGiftSeriesQuery(event.target.value)}
-                  placeholder={t("Search collections", "搜索系列")}
-                  className="mb-3 w-full rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs text-white outline-none placeholder:text-zinc-500 focus:border-white/25"
-                />
-                <div className="max-h-[560px] space-y-1 overflow-y-auto pr-1">
-                  <button type="button" onClick={() => setSelectedGiftSeries(null)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${selectedGiftSeries === null ? "bg-white/10 text-white" : "text-zinc-400 hover:bg-white/5 hover:text-white"}`}>
-                    <span>{t("All collections", "全部系列")}</span>
-                    <span className="text-xs text-zinc-500">{products.filter((p) => p.type === "gift").length}</span>
-                  </button>
-                  {visibleGiftSeries.map((series) => {
-                    const count = products.filter((p) => p.type === "gift" && getGiftSeries(p.title) === series).length
-                    return (
-                      <button key={series} type="button" onClick={() => setSelectedGiftSeries(series)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition ${selectedGiftSeries === series ? "bg-white/10 text-white" : "text-zinc-400 hover:bg-white/5 hover:text-white"}`}>
-                        <span className="truncate pr-2">{series}</span>
-                        <span className="shrink-0 text-xs text-zinc-500">{count}</span>
-                      </button>
-                    )
-                  })}
-                  {visibleGiftSeries.length === 0 && <p className="px-3 py-2 text-xs text-zinc-500">{t("No collections found", "没有找到系列")}</p>}
-                </div>
-              </aside>
-            )}
+            {!mobileGifts&&seriesPanel}
 
             <div className="w-full min-w-0 max-w-full overflow-hidden">
               {visibleProducts.length === 0 ? (
@@ -477,6 +518,11 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
                       </thead>
                       <tbody className="divide-y divide-white/10">
                         {visibleProducts.map((product) => {
+                          const price=displayProductPrice(product,rate)
+                          const state=states.get(product.id)
+                          const sold=product.status==="sold"||state==="sold"
+                          const unavailable=state==="display"
+                          const auction=product.listingMode==="auction"||state==="auction"
                           const rawName = product.title.replace(/^@/, "").replace(/^\+/, "")
                           return (
                             <tr key={product.id} className="cursor-pointer bg-white/[0.06] hover:bg-white/[0.11] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400"
@@ -508,15 +554,15 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
                               <td className="px-5 py-3">
                                 <div className="flex items-center gap-1.5 font-bold tabular-nums text-white">
                                   <GramTokenMark className="h-4 w-4" />
-                                  <span>{displayProductPrice(product,rate)??t("Rate unavailable","汇率暂不可用")}{productAnchor(product)&&<small className="block text-xs text-zinc-400">{anchorLabel(productAnchor(product)!)} USDT</small>}</span>
+                                  <span dir="ltr">{price===null?t("Rate unavailable","汇率暂不可用"):price+" GRAM"}</span>
                                 </div>
                                 <p className="mt-0.5 text-xs text-[#9aabba]">{t("Sale price", "出售价格")}</p>
                               </td>
-                              <td className="px-5 py-3">
+                              <td className="px-5 py-3" data-routine={!sold&&!unavailable&&!auction||undefined}>
                                 <span className="text-sm font-semibold text-[#20e68a]">
-                                  {market&&product.status==="sold"?t("Sold","已售出"):market&&product.listingMode==="auction"?t("On auction","拍卖中"):t("For sale", "出售中")}
+                                  {sold?t("Sold","已售出"):unavailable?t("Trading not yet available","暂未开放交易"):auction?t("On auction","拍卖中"):t("For sale", "出售中")}
                                 </span>
-                                {product.status!=="sold"&&<MarketCountdown end={ends.get(product.id)} now={market?.now}/>}
+                                {!sold&&!unavailable&&<MarketCountdown end={ends.get(product.id)} now={market?.now}/>}
                               </td>
                               <td className="px-4 py-3 text-right">
                                 <Link
@@ -534,9 +580,9 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
                     </table>
                   </div>
                 ) : (
-                  <div className="grid w-full min-w-0 max-w-full grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                    {visibleProducts.map((product) => <div key={product.id} className="min-w-0 max-w-full"><ProductCard product={product} compact end={ends.get(product.id)} now={market?.now}/></div>)}
-                    {Array.from({ length: visibleProducts.length === 0 ? 5 : (5 - (visibleProducts.length % 5)) % 5 }, (_, index) => (
+                  <div className="gift-grid grid w-full min-w-0 max-w-full grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                    {visibleProducts.map((product) => <div key={product.id} className="min-w-0 max-w-full"><ProductCard product={product} compact mobileGift={mobileGifts} state={states.get(product.id)} end={ends.get(product.id)} now={market?.now}/></div>)}
+                    {!mobileGifts&&Array.from({ length: visibleProducts.length === 0 ? 5 : (5 - (visibleProducts.length % 5)) % 5 }, (_, index) => (
                       <div
                         key={`gift-slot-${index}`}
                         aria-hidden="true"

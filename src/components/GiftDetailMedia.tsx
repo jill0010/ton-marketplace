@@ -48,11 +48,12 @@ function validVectorAnimation(data: unknown): boolean {
   return true
 }
 
-export function GiftDetailMedia({ imageUrl, animationUrl, title, replayLabel }: {
+export function GiftDetailMedia({ imageUrl, animationUrl, title, replayLabel, tile=false }: {
   imageUrl?: string | null
   animationUrl: string
   title: string
-  replayLabel: string
+  replayLabel?: string
+  tile?: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
   const animation = useRef<AnimationItem | null>(null)
@@ -64,10 +65,12 @@ export function GiftDetailMedia({ imageUrl, animationUrl, title, replayLabel }: 
     let disposed = false
     const abort = new AbortController()
     let item: AnimationItem | null = null
-    const timeout = window.setTimeout(() => abort.abort(), 12000)
+    let timeout:number|undefined
     setReady(false)
 
     async function load() {
+      if(disposed)return
+      timeout=window.setTimeout(()=>abort.abort(),12000)
       try {
         const response = await fetch(animationUrl, {
           signal: abort.signal,
@@ -107,16 +110,30 @@ export function GiftDetailMedia({ imageUrl, animationUrl, title, replayLabel }: 
       } catch { /* Keep the existing static preview on any failure. */ }
       finally { window.clearTimeout(timeout) }
     }
-    void load()
+    // A list may contain hundreds of gifts. Load only tiles near the viewport.
+    const observer=tile&&typeof IntersectionObserver!=="undefined"?new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){
+        observer?.disconnect()
+        void load()
+      }
+    }):null
+    if(observer)observer.observe(host)
+    else void load()
 
     return () => {
+      observer?.disconnect()
       disposed = true
       abort.abort()
       window.clearTimeout(timeout)
       item?.destroy()
       animation.current = null
     }
-  }, [animationUrl])
+  }, [animationUrl,tile])
+
+  if(tile)return <>
+    {!ready&&<span className="gift-name">{title}</span>}
+    <div ref={container} aria-hidden="true" className="absolute inset-0" style={{visibility:ready?"visible":"hidden"}}/>
+  </>
 
   return (
     <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">

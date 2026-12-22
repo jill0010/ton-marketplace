@@ -27,7 +27,7 @@ export function W08AssetDetail({item,back,review,canReview,share,copied=false,ha
       title={title} typeName={type} reserved={false} unavailable={!listed}
       unavailableLabel={botHold?t("Trading not yet available","暂未开放交易"):undefined}
       amount={nano===null?t("Rate unavailable","汇率暂不可用"):gram(nano)+" GRAM"}
-      pricing={anchor?anchor.replace(/\.?0+$/,"")+" USDT":t("Fixed price","固定价格")}
+      pricing={anchor?t("Live price","实时价格"):t("Fixed price","固定价格")}
       verification={<span className="text-amber-200">{t("Simulated data","模拟数据")}</span>}
       fields={data.map(([key,value])=><div key={key} className="flex flex-wrap justify-between gap-2 py-2">
         <dt className="text-zinc-400">{key}</dt>

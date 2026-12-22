@@ -55,7 +55,8 @@ try {
     // Render the exact inner document in Chrome. The shell supplies the initial
     // MemoryRouter path via the review frame name, which dump-dom cannot enter.
     const inner=join(dir,"inner.html")
-    for(const path of ["/","/?category=number","/username/nebula","/channels/manual/sample_bot_1","/channels/orders",
+    for(const path of ["/","/?category=number","/?category=gift","/product/00000000-0000-4000-8000-000000000001",
+      "/confirm/00000000-0000-4000-8000-000000000001","/username/nebula","/channels/manual/sample_bot_1","/channels/orders",
       "/confirm/00000000-0000-4000-8000-000000000002"]){
       await writeFile(inner,payload.replace("window.initialMarketPath=window.name",
         "window.name="+JSON.stringify(path)+";window.initialMarketPath=window.name"))
@@ -68,6 +69,7 @@ try {
       const has=(...labels)=>assert.ok(labels.every(s=>dom.includes(s)),device+path+" missing "+labels.filter(s=>!dom.includes(s)))
       has("FREEGMENT","Connect Telegram","Connect TON",">Premium<",'data-filter="language"',">CN<")
       assert.doesNotMatch(dom.match(/<header\b[\s\S]*?<\/header>/)?.[0]??"",/Telegram Premium/)
+      assert.doesNotMatch(dom,/USDT|1250\.000000|256\.000000/)
       if(path==="/"){
         has("home-product-search","未上链资产","收藏用户名","收藏号码","收藏礼物","热门资产","群组/频道",
           "暂未开放交易","@design_planet","@sample_bot_1",'data-filter="status"','data-filter="sort"',">排序<")
@@ -92,12 +94,20 @@ try {
         }
         assert.match(dom,/首页[\s\S]*>Premium<[\s\S]*广告/)
         assert.match(dom,/你的资产，你的自由。[\s\S]*© [0-9]{4} Freegment\.[\s\S]*首页/)
-      }else if(path==="/?category=number")has("home-product-search","+888 1234 8888","未上链资产","收藏礼物","1250.000000",
+      }else if(path==="/?category=number")has("home-product-search","+888 1234 8888","未上链资产","收藏礼物","625 GRAM",
         "热门号码","含4","listing-left",">排序<",'data-filter="digits"','data-filter="status"','data-filter="sort"')
+      else if(path==="/?category=gift"){
+        has("礼物系列","搜索系列","全部系列","#0216","#1012","gift-grid","热门礼物")
+        if(device==="mobile"){
+          has("gift-collections","gift-corners","gift-foot","<time")
+          assert.equal(dom.match(/class="gift-tile"/g)?.length,4)
+        }else has("128 GRAM")
+      }
+      else if(path.startsWith("/product/"))has("128 GRAM","资产资料","预览付款确认")
       else if(path==="/username/nebula")has("@nebula","出售价格","资产资料","本站可信交易历史","预览付款确认")
       else if(path==="/channels/orders")has("218","FG-260")
       else if(path.startsWith("/confirm/")){
-        has("350.2 GRAM","无效地址")
+        has(path.endsWith("1")?"128 GRAM":"350.2 GRAM","无效地址")
         assert.match(dom,/<button[^>]*data-payment[^>]*disabled/)
       }else{
         has("Pixel Bot","暂未开放交易")

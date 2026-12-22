@@ -46,7 +46,7 @@ export function useListingEnds(market:MarketSnapshot|undefined,category:MarketCa
   },[market,category])
 }
 
-export function MarketCountdown({end,now}:{end?:number;now?:number}){
+export function MarketCountdown({end,now,badge=false}:{end?:number;now?:number;badge?:boolean}){
   const {language,t}=useLanguage()
   if(!end||!now||end<=now)return null
   const seconds=end-now
@@ -59,6 +59,11 @@ export function MarketCountdown({end,now}:{end?:number;now?:number}){
   const parts=[Math.floor(minutes/1440),Math.floor(minutes/60)%24,minutes%60]
   const text=minutes===0?units(seconds,"second"):parts.flatMap((n,i)=>n?[units(n,["day","hour","minute"][i])]:[]).join(" ")
   const label=t("{time} left","剩余 {time}").replace("{time}",text)
+  if(badge){
+    const i=parts.findIndex(n=>n>0)
+    const brief=i<0?units(seconds,"second"):units(parts[i],["day","hour","minute"][i])
+    return <time dateTime={new Date(end*1000).toISOString()} title={label} aria-label={label}>{brief}</time>
+  }
   const compact=text.replace(/\s+/g,"").replace("小时","时").replace("小時","時").replace("分钟","分").replace("分鐘","分")
   return <time className="listing-left" lang={language} aria-label={label} dateTime={new Date(end*1000).toISOString()}>
     <span>{label}</span><small>{compact}</small>

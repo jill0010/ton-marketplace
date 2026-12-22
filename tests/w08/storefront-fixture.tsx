@@ -45,6 +45,7 @@ function shape(q:string) {
   const el=get(q)
   check(document.documentElement.scrollWidth<=innerWidth,"overflow "+q)
   check(!/托管|直收|官方|escrow|never-render/i.test(document.body.innerText),"route leak")
+  check(!/USDT|1\.000000\b/.test(document.body.innerText),"private pricing display")
   return [el.getBoundingClientRect().width,...[el,...el.querySelectorAll("*")].map(n=>n.tagName+"."+n.className)].join("|")
 }
 function run(){
@@ -82,7 +83,7 @@ function run(){
       const total=i===0?(id==="a0"?"0.533333334":"0.333333334"):(expected.extraNano==="0"?"2":"2.2")
       for(const field of [expected.orderId,expected.network,expected.recipient,expected.reference,
         total+" GRAM",expected.extraNano==="0"?"0 GRAM":"0.2 GRAM"]) check(fields.includes(field),"missing "+field)
-      if(!i) check(get("article").innerText.includes("1.000000 USDT"),"anchor")
+      if(!i) check(get("article").innerText.includes("0.333333334 GRAM"),"converted price")
       click("[data-order]")
       steps.push(shape("article"))
       check(get("h1").innerText==="订单预览" && get("article").innerText.includes(expected.orderId),"order")

@@ -20,7 +20,6 @@ function Summary({item,full=false}:{item:DisplayItem;full?:boolean}) {
     <p className="mt-4 break-all font-semibold text-emerald-300">
       <GramTokenMark /> {item.nano===null?t("Rate unavailable","汇率暂不可用"):gram(item.nano)+" GRAM"}
     </p>
-    {item.anchor && <p className="text-sm text-zinc-400">{item.anchor} USDT</p>}
     {item.row.state!=="listed" && <p>{t("Unavailable","暂不可购买")}</p>}
   </>
 }
