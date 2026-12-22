@@ -11,7 +11,7 @@ const draftRow=(assetKey=key,version=1)=>({assetKey,version,state:'draft',produc
 const missing=assetKey=>({assetKey,version:null,state:'missing',productId:null,metadata:null});
 const productRow=(assetKey=key,version=4,state='listed')=>({assetKey,version,state,productId:sid,product:{id:sid,type:assetKey===key?'username':'group',name:'@fixture_name',description:'fixture',productMetadata:{},priceMode:'anchored_usdt',priceUnits:'12345678',currency:'GRAM',deliveryMode:'manual',checkoutEnabled:false}});
 const managementRow=(assetKey=key,version=4,state='listed')=>({assetKey,version,state,kind:assetKey===key?'username':'group',productId:sid,name:'@fixture_name',description:'fixture',priceMode:'anchored_usdt',priceUnits:'12345678',productMetadata:{},checkoutEnabled:false});
-function fixture({readRows,ack,publishedRows,page,changeAck,deny=false,principal=true,prepareUpload,commit='COMMIT',claimPatch={}}={}){
+function fixture({readRows,ack,publishedRows,page,changeAck,deny=false,principal=true,prepareUpload,preparePublished,commit='COMMIT',claimPatch={}}={}){
  const calls=[],released=[],auth={getUser:async()=>({data:{user:{id:actor,is_anonymous:false}}}),getClaims:async()=>({data:{claims:{sub:actor,session_id:sid,role:'authenticated',aal:'aal2',is_anonymous:false,exp:Math.floor(Date.now()/1000)+300,...claimPatch}}})};
  const db={async query(sql,params=[]){
   calls.push([sql,params]);
@@ -19,16 +19,16 @@ function fixture({readRows,ack,publishedRows,page,changeAck,deny=false,principal
   if(sql.includes('.authorize()'))return {rows:[{value:!deny}]};
   if(sql.includes('.read_admin_drafts'))return {rows:[{value:readRows??params[0].map(missing)}]};
   if(sql.includes('.save_admin_drafts'))return {rows:[{value:ack??JSON.parse(params[0]).map(x=>({assetKey:x.assetKey,version:x.expectedVersion+1,state:'draft'}))}]};
-  if(sql.includes('.read_publication_batch'))return {rows:[{value:publishedRows??params[0].map(k=>productRow(k,5))}]};
+  if(sql.includes('.read_publication_batch'))return {rows:[{value:typeof publishedRows==='function'?publishedRows(params[0]):publishedRows??params[0].map(k=>productRow(k,5))}]};
   if(sql.includes('.list_admin_products'))return {rows:[{value:page??{items:[managementRow()],nextCursor:null}}]};
   if(sql.includes('.change_published_listing')){
-    const x=JSON.parse(params[0]);return {rows:[{value:changeAck??{assetKey:x.assetKey,productId:sid,version:x.expectedVersion+1,state:x.operation==='reprice'?'listed':'delisted',priceMode:x.priceMode??'anchored_usdt',priceUnits:x.priceUnits??'12345678'}}]};
+    const x=JSON.parse(params[0]);return {rows:[{value:changeAck??{assetKey:x.assetKey,productId:sid,version:x.expectedVersion+1,state:x.operation==='delist'?'delisted':'listed',priceMode:x.priceMode??'anchored_usdt',priceUnits:x.priceUnits??'12345678'}}]};
   }
   if(sql.includes('.publish_admin_drafts'))return {rows:[{value:ack??JSON.parse(params[0]).map(x=>({assetKey:x.assetKey,productId:sid,version:x.expectedVersion+2,state:'listed'}))}]};
-  if(sql==='COMMIT')return {command:commit};
+  if(sql==='COMMIT')return {command:typeof commit==='function'?commit(calls):commit};
   return {rows:[]};
  },release(discard){released.push(discard);}};
- const handler=createOfficialProductAdminHandler({auth,pool:{connect:async()=>db},allowedOrigins:[origin],prepareUpload});
+ const handler=createOfficialProductAdminHandler({auth,pool:{connect:async()=>db},allowedOrigins:[origin],prepareUpload,preparePublished});
  return {handler,calls,released};
 }
 test('save draft exact DTO and normalized decimals, one narrow SQL mutation; no hold/publication',async()=>{
@@ -113,7 +113,7 @@ test('delist remains allowed for unavailable published item, no provider; deny r
  let proof=0;const f=fixture({publishedRows:[productRow(key,5,'unavailable')],prepareUpload:async()=>{proof++;return true}});
  const item={assetKey:key,expectedVersion:5,operation:'delist'};
  const r=await f.handler(req('change_published_listing',[item]));assert.equal(r.status,200);assert.equal((await r.json()).items[0].state,'delisted');assert.equal(proof,0);
- for(const x of [{...item,grantId:sid},{...item,operation:'relist'},{...item,operation:'renew'}]){
+ for(const x of [{...item,grantId:sid},{...item,operation:'renew',grantId:sid},{...item,operation:'relist',proof:{}}]){
   const g=fixture();assert.equal((await g.handler(req('change_published_listing',[x]))).status,400);assert.equal(g.calls.length,0);
  }
  const denied=fixture({deny:true});assert.equal((await denied.handler(req('change_published_listing',[item]))).status,403);assert.ok(!denied.calls.some(([q])=>q.includes('.change_published_listing')));
@@ -122,4 +122,57 @@ test('delist remains allowed for unavailable published item, no provider; deny r
 test('published draft reconciliation rejects a different immutable product id, never returns stale CAS token',async()=>{
  const f=fixture({readRows:[{assetKey:key,version:4,state:'published',productId:actor,metadata:null}],publishedRows:[productRow(key,5)]});
  const r=await f.handler(req('read_drafts',[{assetKey:key}]));assert.equal(r.status,503);assert.equal(f.calls.at(-1)[0],'ROLLBACK');
+});
+
+
+test('renew/relist native root preflight, released lease, proof and exact final CAS ACK',async()=>{
+ for(const [operation,prestate,ackstate] of [['renew','unavailable','listed'],['renew','unavailable','delisted'],['relist','unavailable','listed']]){
+  const item={assetKey:key,expectedVersion:5,operation};let f,seen=0;
+  f=fixture({publishedRows:[productRow(key,5,prestate)],changeAck:{assetKey:key,productId:sid,version:6,state:ackstate,priceMode:'anchored_usdt',priceUnits:'12345678'},
+   preparePublished:async value=>{seen++;assert.deepEqual(value,item);assert.ok(Object.isFrozen(value));assert.equal(f.calls.at(-1)[0],'COMMIT');assert.deepEqual(f.released,[false]);return true}});
+  const r=await f.handler(req('change_published_listing',[item]));assert.equal(r.status,200);
+  assert.equal((await r.json()).items[0].state,ackstate);
+  assert.equal(seen,1);assert.equal(f.calls.filter(([q])=>q==='COMMIT').length,2);
+  assert.deepEqual(JSON.parse(f.calls.find(([q])=>q.includes('.change_published_listing'))[1][0]),item);
+ }
+});
+test('renew/relist cannot bypass native root, stale version, proof, exact input or missing callback',async()=>{
+ const item={assetKey:key,expectedVersion:5,operation:'renew'};
+ for(const opts of [{deny:true},{principal:false},{claimPatch:{aal:'aal1'}},{publishedRows:[productRow(key,4)]}]){
+  let proof=0;const f=fixture({...opts,preparePublished:async()=>{proof++;return true}});
+  assert.notEqual((await f.handler(req('change_published_listing',[item]))).status,200);
+  assert.equal(proof,0);assert.ok(!f.calls.some(([q])=>q.includes('.change_published_listing')));
+ }
+ for(const preparePublished of [undefined,async()=>false,async()=>{throw Error('provider private error')}]) {
+  const f=fixture({preparePublished});const r=await f.handler(req('change_published_listing',[item]));
+  assert.equal(r.status,409);assert.equal((await r.json()).error,'OWNERSHIP_OR_SALE_RIGHT_HOLD');
+  assert.ok(!f.calls.some(([q])=>q.includes('.change_published_listing')));
+ }
+ for(const extra of [{expiresAt:'2099-01-01'},{price:{mode:'fixed_gram',amount:'1'}},{ownerSubject:'forged'},{proof:true}]){
+  const f=fixture();assert.equal((await f.handler(req('change_published_listing',[{...item,...extra}]))).status,400);assert.equal(f.calls.length,0);
+ }
+ const g=fixture({preparePublished:async()=>assert.fail('listed relist cannot request proof')});
+ assert.equal((await g.handler(req('change_published_listing',[{...item,operation:'relist'}]))).status,409);
+});
+test('state/version/identity rechecked after proof; incorrect ACK or unknown commit no retry',async()=>{
+ const item={assetKey:key,expectedVersion:5,operation:'renew'};
+ for(const next of [productRow(key,6),{...productRow(key,5),productId:actor,product:{...productRow().product,id:actor}}]){
+  let n=0;const f=fixture({publishedRows:()=>[++n===1?productRow(key,5,'unavailable'):next],preparePublished:async()=>true});
+  assert.equal((await f.handler(req('change_published_listing',[item]))).status,409);assert.ok(!f.calls.some(([q])=>q.includes('.change_published_listing')));
+ }
+ const f=fixture({preparePublished:async()=>true,changeAck:{assetKey:key,productId:sid,version:6,state:'listed',priceMode:'anchored_usdt',priceUnits:'9000000'}});
+ assert.equal((await f.handler(req('change_published_listing',[item]))).status,503);assert.equal(f.calls.at(-1)[0],'ROLLBACK');
+ const g=fixture({preparePublished:async()=>true,commit:calls=>calls.filter(([q])=>q==='COMMIT').length===1?'COMMIT':'ROLLBACK'});
+ const r=await g.handler(req('change_published_listing',[item]));assert.equal(r.status,503);assert.equal((await r.json()).error,'COMMIT_UNKNOWN_HOLD');
+ assert.equal(g.calls.filter(([q])=>q.includes('.change_published_listing')).length,1);assert.deepEqual(g.released,[false,true]);
+});
+test('reprice refresh permits stale proof while final state must be available; delist never calls provider',async()=>{
+ const item={assetKey:key,expectedVersion:5,operation:'reprice',price:{mode:'fixed_gram',amount:'1'}};
+ let reads=0;const f=fixture({publishedRows:()=>[productRow(key,5,++reads===1?'unavailable':'listed')],preparePublished:async x=>{
+  assert.deepEqual(x,{assetKey:key,expectedVersion:5,operation:'reprice'});return true}});
+ assert.equal((await f.handler(req('change_published_listing',[item]))).status,200);
+ const g=fixture({publishedRows:[productRow(key,5,'unavailable')],preparePublished:async()=>true});
+ assert.equal((await g.handler(req('change_published_listing',[item]))).status,409);
+ const h=fixture({preparePublished:async()=>assert.fail('delist cannot need a sale grant'),publishedRows:[productRow(key,5,'unavailable')]});
+ assert.equal((await h.handler(req('change_published_listing',[{assetKey:key,expectedVersion:5,operation:'delist'}]))).status,200);
 });

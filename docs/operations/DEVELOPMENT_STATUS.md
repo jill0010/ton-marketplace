@@ -14,6 +14,8 @@
 
 **W04 2026-12-22 后续状态：** [#92](https://github.com/jill0010/ton-marketplace/pull/92) 已合并、候选 `b9f003c38cc185e7fa1b9040f8244a66b38c0266` [push CI 51017155038](https://github.com/jill0010/ton-marketplace/actions/runs/51017155038) 19/19；列表/草稿/挂牌/改价/下架 API 与现后台候选已具备。续期、重新挂牌独立前向持久化切片在 [#23](https://github.com/jill0010/ton-marketplace/issues/23) 继续。续期及复牌独立新销售授权/最新确权、库存与 CAS；原商品、历史价格、库存占用和已付款订单保持。新 SQL 待 PR 实际强制 CI；其可信 proof provider/HTTP 与 UI 接入未完成。实际 Staging 增量安装、激活、LOGIN、HTTPS/后端部署、业务开放和资金仍需独立批准；#89 及 Bot HOLD。当前规则以业主 12 月 22 日恢复草稿、独立挂牌及生命周期操作决策为准，下文历史经营记录保留。
 
+**W04 续期/复牌下一断点：** [#93](https://github.com/jill0010/ton-marketplace/pull/93) 已合并，候选 `e006c100136802c8a3fa5f901be3f76741c103d4` [push CI 51020256666](https://github.com/jill0010/ton-marketplace/actions/runs/51020256666) 19/19。角色 A 新 API/UI 切片在 [#23](https://github.com/jill0010/ton-marketplace/issues/23) 复用独立 reviewer/proof/root、现后台生命周期操作，新增 proof-only route；实际 PG/全 CI 以新 PR 为准。最小 staging deployment/非资金验收见 [现 readiness](W04_PUBLISHED_REVISION_READINESS.md)，仅方案。保留原 exact 10 ACL activation 门禁，四前向增量需审批；身份/LOGIN/HTTPS/部署和实际五类管理验收另批，#89、Bot、可信 signer pin、公开交易、资金 HOLD。
+
 ## 三角色历史分工
 
 三个 ChatGPT 会话均连接同一 GitHub 用户 `jill0010`；A/B/C 为用户指定的逻辑角色，不是 GitHub 独立身份。系统无法用 GitHub assignee 区分三会话，不能以同一个用户的 review 代替独立审核，也不能独立审查本人变更。若增加账号，明确新增角色/目录/权限；资金操作与独立签名、审核需实际独立责任主体和单独授权。

@@ -32,6 +32,17 @@ export function prepareOfficialUploads(refreshForUpload,{parallel=4,budgetMs=900
     return !failed&&i===keys.length;
   };
 }
+// One scoped provider attempt; no retry on unknown proof COMMIT or outage.
+export function prepareOfficialPublished(refresh,{budgetMs=45000,now=Date.now}={}){
+  return async item=>{
+    const deadline=now()+budgetMs;
+    try{
+      const result=await refresh(item);
+      return result?.assetKey===item.assetKey&&result?.expectedVersion===item.expectedVersion&&
+        result?.operation===item.operation&&result?.verified===true&&now()<deadline;
+    }catch{return false;}
+  };
+}
 export function buildOfficialUploadService({read,Pool,composeAdmin,composeVerifier}){
   // Disabled by default, and no credential reads or pool creation while off.
   if(read("W04_OFFICIAL_UPLOAD_ENABLED")!=="true")return HOLD;
@@ -49,6 +60,6 @@ export function buildOfficialUploadService({read,Pool,composeAdmin,composeVerifi
     // never emit SQL, credentials or raw provider errors to the caller.
     pool.on("error",()=>{});proofPool.on("error",()=>{});
     const verifier=composeVerifier({pool:proofPool,tonApiKey,observerBotToken,observerBotId});
-    return composeAdmin({projectUrl,publishableKey,pool,allowedOrigins,enabled:true,prepareUpload:prepareOfficialUploads(verifier.refreshForUpload)});
+    return composeAdmin({projectUrl,publishableKey,pool,allowedOrigins,enabled:true,prepareUpload:prepareOfficialUploads(verifier.refreshForUpload),preparePublished:prepareOfficialPublished(verifier.refreshForPublished)});
   }catch{return HOLD;}
 }

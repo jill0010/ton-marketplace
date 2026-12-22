@@ -50,7 +50,7 @@ function normalize(body) {
   if(body.action==="change_published_listing"){
     if(body.items.length!==1)fail("W04_INPUT");
     const x=body.items[0];
-    if(!x||!["reprice","delist"].includes(x.operation)||
+    if(!x||!["reprice","delist","renew","relist"].includes(x.operation)||
        !exact(x,x.operation==="reprice"?["assetKey","expectedVersion","operation","price"]:["assetKey","expectedVersion","operation"])||
        typeof x.assetKey!=="string"||!KEY.test(x.assetKey)||x.assetKey.startsWith("ton:nft:-1:")||
        !Number.isSafeInteger(x.expectedVersion)||x.expectedVersion<1||x.expectedVersion>=Number.MAX_SAFE_INTEGER)fail("W04_INPUT");
@@ -228,17 +228,26 @@ async function readCurrentAdminDrafts(tx,items){
     return {...r,version:p.version};
   });
 }
-async function changePublished(tx,item){
-  // Read only to establish expected product ID/price. Final DB locks and CAS
-  // remain decisive and reject concurrent changes.
+async function readPublishedChange(tx,item,{preflight=false}={}){
   const [p]=confirmPublication(await tx.readPublicationBatch([item.assetKey]),[item],true);
   if(p.state==="missing"||p.version!==item.expectedVersion||
-    (item.operation==="reprice"&&(p.state!=="listed"||(p.product.priceMode===item.priceMode&&p.product.priceUnits===item.priceUnits))))fail("W04_UPLOAD_ALREADY_OCCUPIED");
+    (item.operation==="reprice"&&((!preflight&&p.state!=="listed")||(p.product.priceMode===item.priceMode&&p.product.priceUnits===item.priceUnits)))||
+    (item.operation==="relist"&&p.state!=="unavailable"))fail("W04_UPLOAD_ALREADY_OCCUPIED");
+  return p;
+}
+async function changePublished(tx,item,prior=null){
+  // Read to establish expected product ID/price again. Final DB locks and
+  // CAS remain decisive, including the explicit state (unavailable may be
+  // delisted or an expired proof).
+  const p=await readPublishedChange(tx,item);
+  if(prior&&(prior.productId!==p.productId||prior.product.priceMode!==p.product.priceMode||prior.product.priceUnits!==p.product.priceUnits))
+    fail("W04_UPLOAD_ALREADY_OCCUPIED");
   const ack=await tx.changePublishedListing(item);
   const mode=item.operation==="reprice"?item.priceMode:p.product.priceMode,units=item.operation==="reprice"?item.priceUnits:p.product.priceUnits;
   if(!exact(ack,["assetKey","productId","version","state","priceMode","priceUnits"])||
      ack.assetKey!==item.assetKey||ack.productId!==p.productId||ack.version!==item.expectedVersion+1||
-     ack.state!==(item.operation==="reprice"?"listed":"delisted")||ack.priceMode!==mode||ack.priceUnits!==units||
+     !(item.operation==="renew"?(ack.state==="listed"||p.state==="unavailable"&&ack.state==="delisted"):
+       ack.state===(item.operation==="delist"?"delisted":"listed"))||ack.priceMode!==mode||ack.priceUnits!==units||
      !validPriceUnits(ack.priceMode,ack.priceUnits))fail("W04_DRAFT_DB_RESULT");
   return ack;
 }
@@ -255,7 +264,7 @@ function publicError(e) {
     return reply(409,{ok:false,error:"UPLOAD_OR_INVENTORY_CONFLICT"});
   return reply(503,{ok:false,error:"OPERATION_UNAVAILABLE_HOLD"});
 }
-export function createOfficialProductHandler({pool,auth,prepareUpload,resolveGiftLink}) {
+export function createOfficialProductHandler({pool,auth,prepareUpload,preparePublished,resolveGiftLink}) {
   return async request=>{
     if(request.method!=="POST")return reply(405,{ok:false,error:"METHOD_NOT_ALLOWED"});
     try {
@@ -296,11 +305,29 @@ export function createOfficialProductHandler({pool,auth,prepareUpload,resolveGif
         // actor, owner, grant, proof, URL or price is forwarded.
         if(await prepareUpload(Object.freeze(items.map(x=>x.assetKey)))!==true)fail("W04_UPLOAD_PROOF_HOLD");
       }
+      let prior=null;
+      if(action==="change_published_listing"&&items[0].operation!=="delist"){
+        const item=items[0];
+        // Renew/relist always require the dedicated server provider callback.
+        // Legacy injected reprice-only callers remain DB-guarded; the actual
+        // mounted service always refreshes the current grant.
+        if(item.operation!=="reprice"||preparePublished!==undefined){
+          prior=await repository.withDraftWriteTransaction(async tx=>{
+            if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
+            return readPublishedChange(tx,item,{preflight:true});
+          });
+          // No price, evidence, owner, expiry or grant passes to provider.
+          // Release the root transaction before the independently scoped attempt.
+          const proofItem=Object.freeze({assetKey:item.assetKey,expectedVersion:item.expectedVersion,operation:item.operation});
+          try{if(typeof preparePublished!=="function"||await preparePublished(proofItem)!==true)fail("W04_UPLOAD_PROOF_HOLD");}
+          catch{fail("W04_UPLOAD_PROOF_HOLD");}
+        }
+      }
       const rows=await repository.withDraftWriteTransaction(async tx=>{
         if(await tx.authorizeOfficialDraftSave()!==true)fail("W04_DRAFT_FORBIDDEN");
         if(action==="read_drafts")return readCurrentAdminDrafts(tx,items);
         if(action==="list_admin_products")return [confirmAdminPage(await tx.listAdminProducts(items[0].afterKey,items[0].pageSize),items[0])];
-        if(action==="change_published_listing")return [await changePublished(tx,items[0])];
+        if(action==="change_published_listing")return [await changePublished(tx,items[0],prior)];
         if(action==="save_drafts")return confirmDraftRows(await tx.saveAdminDrafts(items),items,false);
         if(action==="publish_listing")return confirmPublication(await tx.publishAdminDrafts(items),items,false,true);
         if(action==="read_listings")return confirmPublication(await tx.readPublicationBatch(items.map(x=>x.assetKey)),items,true);
@@ -315,10 +342,10 @@ export function createOfficialProductHandler({pool,auth,prepareUpload,resolveGif
 // Dormant management backend adapter, matching the existing admin success
 // envelope. Mount only on a separately approved route and configured origin.
 // No legacy service_role handler, public catalog or automatic mutation retry.
-export function createOfficialProductAdminHandler({pool,auth,prepareUpload,resolveGiftLink,allowedOrigins=[]}) {
+export function createOfficialProductAdminHandler({pool,auth,prepareUpload,preparePublished,resolveGiftLink,allowedOrigins=[]}) {
   const origins=new Set(allowedOrigins);
   if([...origins].some(o=>typeof o!=="string"||new URL(o).origin!==o||!o.startsWith("https://")))fail("W04_INPUT");
-  const handler=createOfficialProductHandler({pool,auth,prepareUpload,resolveGiftLink});
+  const handler=createOfficialProductHandler({pool,auth,prepareUpload,preparePublished,resolveGiftLink});
   return async request=>{
     const origin=request.headers.get("origin");
     if(origin!==null&&!origins.has(origin))return reply(403,{success:false,error:"FORBIDDEN"});

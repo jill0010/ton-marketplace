@@ -1,6 +1,6 @@
 import {useRef,useState} from "react";
 import {Address} from "@ton/core";
-import type {OfficialProductApi,OfficialUploadItem,OfficialProductKind,OfficialManagementRow,OfficialManagementPage} from "../lib/w04OfficialProducts";
+import {officialManagementOperations,type OfficialManagementOperation,type OfficialProductApi,type OfficialUploadItem,type OfficialProductKind,type OfficialManagementRow,type OfficialManagementPage} from "../lib/w04OfficialProducts";
 import {parseOfficialInput,exactOfficialResolutions,type OfficialInputTarget} from "../lib/w04OfficialIdentifier";
 
 type Row={id:number;kind:OfficialProductKind;identifier:string;description:string;mode:"fixed_gram"|"anchored_usdt";amount:string};
@@ -101,11 +101,12 @@ export function OfficialProductUploadPanel({api}:{api:OfficialProductApi}){
   if(locked)return;
   setSelected(row);setEditDescription(row.description??"");setEditMode(row.priceMode??"fixed_gram");setEditAmount(decimalFromUnits(row));
  }
- async function manage(operation:"save"|"publish"|"reprice"|"delist"){
-  const row=selected;if(!row||locked||busy.current||row.kind==="bot")return;
-  if((operation==="save"||operation==="publish")&&row.state!=="draft"||
-     operation==="reprice"&&row.state!=="listed"||operation==="delist"&&!["listed","unavailable"].includes(row.state))return;
-  if((operation==="publish"||operation==="delist")&&!window.confirm(operation==="publish"?"确认挂牌该草稿？":"确认下架？将保留商品与历史库存记录。"))return;
+ async function manage(operation:OfficialManagementOperation){
+  const row=selected;if(!row||locked||busy.current||!officialManagementOperations(row).includes(operation))return;
+  const confirmation=operation==="publish"?"确认挂牌该草稿？":operation==="delist"?"确认下架？将保留商品与历史库存记录。":
+   operation==="renew"?"确认续期？需要独立审核的新销售授权和最新确权；如已下架，续期不会自动复牌。":
+   operation==="relist"?"确认重新挂牌？需另一项未消费的新授权、最新确权及库存与版本核验。":null;
+  if(confirmation&&!window.confirm(confirmation))return;
   if((operation==="save"||operation==="reprice")&&!editAmount.trim()){setMessage("请输入售价。");return;}
   busy.current=true;setRunning(true);setMessage("");
   try{
@@ -113,16 +114,20 @@ export function OfficialProductUploadPanel({api}:{api:OfficialProductApi}){
    const result=operation==="save"?await api.saveOfficialDrafts([{...token,kind:row.kind,metadata:{description:editDescription,price}}]):
     operation==="publish"?await api.publishOfficialDrafts([token]):
     operation==="reprice"?await api.changePublishedListing({...token,operation:"reprice",price}):
-    await api.changePublishedListing({...token,operation:"delist"});
+    await api.changePublishedListing({...token,operation});
    const [ack]=exactRows(result,[row.assetKey]);
    if(ack.version!==row.version+(operation==="publish"?2:1)||
-     ack.state!==(operation==="save"?"draft":operation==="delist"?"delisted":"listed")||
+     ack.state!==(operation==="save"?"draft":operation==="delist"||operation==="renew"&&row.state==="delisted"?"delisted":"listed")||
      (operation==="publish"&&!ack.productId)||
      (row.productId!==null&&ack.productId!==row.productId))throw Error("COMMIT_UNKNOWN_HOLD");
-   setSelected(null);setPage(null);setMessage("操作已确认。请重新读取当前商品列表。");
+   setSelected(null);setPage(null);setMessage(operation==="renew"&&row.state==="delisted"?"续期已确认，商品保持下架。请重新读取商品列表。":operation==="relist"?"重新挂牌已确认。请重新读取商品列表。":"操作已确认。请重新读取当前商品列表。");
   }catch(e){
    const code=e instanceof Error?e.message:"";
-   if(Object.hasOwn(known,code))setMessage("本次操作未完成："+known[code]);
+   if(code==="OWNERSHIP_OR_SALE_RIGHT_HOLD"&&(operation==="renew"||operation==="relist"||operation==="reprice"))
+    setMessage("本次商品修改未提交：独立销售授权或最新确权未通过。请核对授权、证明及当前版本；不会自动重试。");
+   else if(code==="UPLOAD_OR_INVENTORY_CONFLICT")setMessage("商品状态、库存、授权或版本核验未通过；请重新读取列表，不自动提交。");
+   else if(code==="FORBIDDEN")setMessage("当前管理员会话未通过授权，未确认商品修改。");
+   else if(Object.hasOwn(known,code))setMessage("本次操作未完成："+known[code]);
    else{setManageUnknown(row.assetKey);setMessage("操作结果未确认，已停止写入；请只读核对商品当前状态，不重复提交。");}
   }finally{busy.current=false;setRunning(false)}
  }
@@ -151,24 +156,26 @@ export function OfficialProductUploadPanel({api}:{api:OfficialProductApi}){
    {manageUnknown&&<p role="alert" className="rounded bg-amber-950 p-2 text-amber-100 break-all">结果未确认，禁止继续写入：{manageUnknown}。可读取列表核对状态；不会自动重试。</p>}
    {page&&<><ul className="divide-y divide-zinc-800">{page.items.map(row=><li key={row.assetKey} className="flex flex-wrap items-center justify-between gap-2 py-3">
     <div className="min-w-0"><p className="text-zinc-100 break-all">{row.name??row.assetKey}</p><p className="text-sm text-zinc-400">{labels[row.kind]} · {states[row.state]} · {row.priceMode?decimalFromUnits(row)+(row.priceMode==="fixed_gram"?" GRAM":" USDT"):"未设置价格"}</p></div>
-    {row.kind!=="bot"&&["draft","listed","unavailable"].includes(row.state)&&<button type="button" disabled={locked} className="rounded border border-zinc-600 px-3 py-1.5" onClick={()=>select(row)}>管理</button>}
+    {officialManagementOperations(row).length>0&&<button type="button" disabled={locked} className="rounded border border-zinc-600 px-3 py-1.5" onClick={()=>select(row)}>管理</button>}
    </li>)}</ul>{page.items.length===0&&<p className="text-sm text-zinc-400">没有商品记录。</p>}
    {page.nextCursor&&<button type="button" disabled={running} className="rounded border border-zinc-600 px-3 py-1.5" onClick={()=>void loadList(page.nextCursor)}>下一页</button>}</>}
    {selected&&<div className="space-y-3 border-t border-zinc-800 pt-3">
     <p className="break-all">{selected.name??selected.assetKey} · {states[selected.state]} · 版本 {selected.version}</p>
     {selected.state==="draft"&&<label className="block text-sm">描述<textarea className={field} disabled={locked} value={editDescription} maxLength={4000} onChange={e=>setEditDescription(e.target.value)}/></label>}
-    {["draft","listed"].includes(selected.state)&&<div className="grid gap-2 sm:grid-cols-2">
+    {(officialManagementOperations(selected).includes("save")||officialManagementOperations(selected).includes("reprice"))&&<div className="grid gap-2 sm:grid-cols-2">
      <label className="text-sm">定价方式<select className={field} value={editMode} disabled={locked} onChange={e=>setEditMode(e.target.value as Row["mode"])}><option value="fixed_gram">固定 GRAM</option><option value="anchored_usdt">锚定 USDT</option></select></label>
      <label className="text-sm">售价<input className={field} inputMode="decimal" disabled={locked} value={editAmount} onChange={e=>setEditAmount(e.target.value)}/></label>
     </div>}
     <div className="flex flex-wrap gap-2">
-     {selected.state==="draft"&&<><button type="button" disabled={locked} className="rounded border border-zinc-600 px-3 py-2" onClick={()=>void manage("save")}>保存修改</button><button type="button" disabled={locked} className="rounded bg-indigo-600 px-3 py-2 text-white" onClick={()=>void manage("publish")}>确认挂牌</button></>}
-     {selected.state==="listed"&&<button type="button" disabled={locked} className="rounded bg-indigo-600 px-3 py-2 text-white" onClick={()=>void manage("reprice")}>确认改价</button>}
-     {["listed","unavailable"].includes(selected.state)&&<button type="button" disabled={locked} className="rounded border border-rose-500 px-3 py-2 text-rose-300" onClick={()=>void manage("delist")}>下架</button>}
+     {officialManagementOperations(selected).includes("save")&&<><button type="button" disabled={locked} className="rounded border border-zinc-600 px-3 py-2" onClick={()=>void manage("save")}>保存修改</button><button type="button" disabled={locked} className="rounded bg-indigo-600 px-3 py-2 text-white" onClick={()=>void manage("publish")}>确认挂牌</button></>}
+     {officialManagementOperations(selected).includes("reprice")&&<button type="button" disabled={locked} className="rounded bg-indigo-600 px-3 py-2 text-white" onClick={()=>void manage("reprice")}>确认改价</button>}
+     {officialManagementOperations(selected).includes("delist")&&<button type="button" disabled={locked} className="rounded border border-rose-500 px-3 py-2 text-rose-300" onClick={()=>void manage("delist")}>下架</button>}
+     {officialManagementOperations(selected).includes("renew")&&<button type="button" disabled={locked} className="rounded border border-indigo-400 px-3 py-2 text-indigo-200" onClick={()=>void manage("renew")}>续期销售授权</button>}
+     {officialManagementOperations(selected).includes("relist")&&<button type="button" disabled={locked} className="rounded bg-indigo-600 px-3 py-2 text-white" onClick={()=>void manage("relist")}>重新挂牌</button>}
      <button type="button" disabled={running} className="rounded border border-zinc-600 px-3 py-2" onClick={()=>setSelected(null)}>关闭</button>
     </div>
    </div>}
-   <p className="text-sm text-zinc-400">销售授权续期与重新挂牌待接入独立授权及最新确权流程；未开放真实交易。</p>
+   <p className="text-sm text-zinc-400">销售授权续期与重新挂牌需要独立审核的新授权和最新确权；续期不会自动恢复下架商品。未开放真实交易。</p>
   </section>
  </div>;
 }

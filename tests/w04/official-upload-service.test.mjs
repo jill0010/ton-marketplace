@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {buildOfficialUploadService,officialNativeConfig,prepareOfficialUploads} from "../../supabase/functions/_shared/w04-official-upload-service.mjs";
+import {buildOfficialUploadService,officialNativeConfig,prepareOfficialUploads,prepareOfficialPublished} from "../../supabase/functions/_shared/w04-official-upload-service.mjs";
 const ref="abcdefghijklmnopqrst";
 const env={W04_OFFICIAL_UPLOAD_ENABLED:"true",W04_TARGET_PROJECT_REF:ref,SUPABASE_URL:"https://"+ref+".supabase.co",W04_DB_HOST:"aws-0-eu-west-1.pooler.supabase.com",W04_DB_PORT:"5432",W04_DB_CA_PEM:"-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----",W04_UPLOAD_DB_PASSWORD:"synthetic-a",W04_PROOF_DB_PASSWORD:"synthetic-b",W04_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture",W04_ADMIN_ALLOWED_ORIGINS:'["https://admin.fixture.invalid"]'};
 const read=(o={})=>key=>({...env,...o})[key];
@@ -27,4 +27,19 @@ test("bounded proof preparation fails closed without retry and no success for pa
  assert.equal(await prepare(["a","b","c","d"]),true);assert.ok(max<=2);
  seen.length=0;assert.equal(await prepare(["bad","a","b","c"]),false);assert.equal(seen.filter(k=>k==="bad").length,1);assert.ok(seen.length<4);
  assert.equal(await prepare(["a","a"]),false);
+});
+
+
+test("published callback uses existing proof pool with exact token and rejects uncertain results",async()=>{
+ const configs=[],tokens=[];class Pool{constructor(cfg){configs.push(cfg)}on(){}}
+ const item={assetKey:"ton:nft:0:"+"1".repeat(64),expectedVersion:3,operation:"renew"};
+ const handler=buildOfficialUploadService({read:read(),Pool,composeVerifier:({pool})=>{
+  assert.equal(pool instanceof Pool,true);return {refreshForUpload:async()=>assert.fail(),refreshForPublished:async x=>{tokens.push(x);return {...x,verified:true}}};
+ },composeAdmin:opts=>async()=>Response.json({ready:await opts.preparePublished(item)})});
+ assert.deepEqual(await (await handler()).json(),{ready:true});assert.deepEqual(tokens,[item]);
+ assert.equal(configs.length,2);assert.ok(configs.every(x=>!x.user.includes("review")));
+ for(const refresh of [async()=>{throw Error("provider error")},async()=>({...item,expectedVersion:2,verified:true}),async()=>({...item,verified:false})]){
+  assert.equal(await prepareOfficialPublished(refresh)(item),false);
+ }
+ let time=0;assert.equal(await prepareOfficialPublished(async x=>{time=45001;return {...x,verified:true}},{now:()=>time})(item),false);
 });
