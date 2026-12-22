@@ -111,7 +111,7 @@ function DemoTelegramMenu(){
   return <>
     <button type="button" className={telegramConnect+" telegram-account-trigger"} aria-expanded={open}
       onClick={()=>setOpen(!open)} onBlur={event=>{if(!event.currentTarget.parentElement?.contains(event.relatedTarget))setOpen(false)}}>
-      <TelegramConnectIcon/>@demo · Telegram
+      <TelegramConnectIcon/><bdi className="telegram-account-label">@demo · Telegram</bdi>
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10l5-5 5 5" stroke="currentColor" fill="none"/></svg>
     </button>
     {open&&<div id="telegram-account-menu" className="absolute end-0 z-50 grid w-56 rounded-lg bg-[#2d3948] p-1.5 text-sm shadow-xl">
@@ -122,14 +122,9 @@ function DemoTelegramMenu(){
   </>
 }
 export function ConnectTelegramButton(){
-  const inline=window.matchMedia("(max-width: 767px)").matches
   const {telegram,login}=useContext(Accounts)!
-  const {t}=useLanguage()
   return <div className="relative">
-    {telegram&&inline?<DemoTelegramMenu/>:telegram?<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-      <Link to="/telegram-login" className={telegramConnect}><TelegramConnectIcon/>@demo</Link>
-      <button type="button" className="text-sky-300" onClick={()=>login(false)}>{t("Log out of Telegram","退出 Telegram")}</button>
-    </div>:<button type="button" className={telegramConnect+" md:opacity-60"} translate="no" onClick={()=>login(true)}>
+    {telegram?<DemoTelegramMenu/>:<button type="button" className={telegramConnect+" md:opacity-60"} translate="no" onClick={()=>login(true)}>
       <TelegramConnectIcon/><span>Connect Telegram</span></button>}
   </div>
 }

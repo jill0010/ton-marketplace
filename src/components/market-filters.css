@@ -27,7 +27,6 @@
 .market-language [data-filter=language] svg:last-child {width:11px}
 .market-language [role=menu] {min-width:138px}
 @media(max-width:767px){
-  .phone-controls {display:flex;align-items:center;flex:none;gap:4px}
   .phone-controls .market-language [data-filter=language] {min-height:32px;padding:5px 6px;font-size:11px;gap:3px}
   .phone-controls .market-language [data-filter=language] .language-globe {width:13px;height:13px}
   .phone-controls .market-language [data-filter=language] svg:last-child {width:9px}

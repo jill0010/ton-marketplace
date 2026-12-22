@@ -37,11 +37,39 @@ function History({rows,view,bids=false}:{rows:readonly RecordLine[];view:Usernam
     {rows.length>count&&<button className="ud-more ud-link" onClick={()=>show(n=>n+6)}>{t("more")}</button>}</div>
   </section>
 }
+function RollingDigit({digit}:{digit:string}){
+  const track=useRef<HTMLSpanElement>(null)
+  const previous=useRef(digit)
+  useLayoutEffect(()=>{
+    const el=track.current!
+    const old=previous.current
+    previous.current=digit
+    if(old===digit||document.hidden||!el.animate)return
+    const reduced=matchMedia("(prefers-reduced-motion: reduce)")
+    if(reduced.matches)return
+    el.dataset.previous=old
+    const motion=el.animate([{transform:"translateY(100%)"},{transform:"translateY(0)"}],
+      {duration:240,easing:"cubic-bezier(.25,.65,.35,1)"})
+    const cancel=()=>motion.cancel()
+    reduced.addEventListener("change",cancel)
+    return ()=>{
+      reduced.removeEventListener("change",cancel)
+      cancel()
+      delete el.dataset.previous
+    }
+  },[digit])
+  return <span className="ud-digit"><span ref={track}>{digit}</span></span>
+}
+
 function Clock({seconds}:{seconds:number}){
   const t=usernameCopy(useLanguage().language)
   const part=(n:number)=>String(Math.floor(n)%60).padStart(2,"0")
-  return <div className="ud-clock" role="timer"><span>{t("left")}</span><bdi dir="ltr">
-    <b>{Math.floor(seconds/86400)}{t("days")}</b> : <b>{part(seconds/3600%24)}</b> : <b>{part(seconds/60)}</b> : <b>{part(seconds)}</b>
+  const days=String(Math.floor(seconds/86400))
+  const hours=part(seconds/3600%24),minutes=part(seconds/60),secs=part(seconds)
+  const digits=(value:string)=>Array.from(value,(digit,i)=><RollingDigit key={value.length-i} digit={digit}/>)
+  const label=t("left")+" "+days+t("days")+" "+hours+":"+minutes+":"+secs
+  return <div className="ud-clock" role="timer" aria-label={label}><span>{t("left")}</span><bdi dir="ltr" aria-hidden="true">
+    <b>{digits(days)}{t("days")}</b> : <b>{digits(hours)}</b> : <b>{digits(minutes)}</b> : <b>{digits(secs)}</b>
   </bdi></div>
 }
 const icons={
@@ -77,6 +105,27 @@ function Auxiliary({items,view}:{items:(keyof typeof icons)[];view:UsernameView}
 export function UsernameDetail({view,handle,back}:{view:UsernameView;handle:string;back:()=>void}){
   const t=usernameCopy(useLanguage().language)
   const {state:s,act,watching,verified,history}=view
+  // A hybrid device can report hover:none even while using a mouse.
+  useLayoutEffect(()=>{
+    const root=document.documentElement
+    const pointer=(e:PointerEvent)=>{
+      if(root.dataset.udPointer!==e.pointerType)root.dataset.udPointer=e.pointerType
+      if(e.type==="pointerdown")root.dataset.udFocus="pointer"
+    }
+    const keyboard=()=>{delete root.dataset.udFocus}
+    document.addEventListener("pointerover",pointer,true)
+    document.addEventListener("pointermove",pointer,true)
+    document.addEventListener("pointerdown",pointer,true)
+    document.addEventListener("keydown",keyboard,true)
+    return ()=>{
+      document.removeEventListener("pointerover",pointer,true)
+      document.removeEventListener("pointermove",pointer,true)
+      document.removeEventListener("pointerdown",pointer,true)
+      document.removeEventListener("keydown",keyboard,true)
+      delete root.dataset.udPointer
+      keyboard()
+    }
+  },[])
   const {primary,auxiliary,remaining,watch,expired}=usernameActions(view)
   function reference(amount:bigint){
     const usd=usdReference(amount,view.usd,view.now)
@@ -117,7 +166,7 @@ export function UsernameDetail({view,handle,back}:{view:UsernameView;handle:stri
       </>}
       countdown={remaining>0?<Clock seconds={remaining}/>:null}
       actions={primary&&<button className="ud-primary" data-preview onClick={()=>act(primary)}>
-        {t(primary)}{s.kind==="sale"&&<Price amount={s.amount} cutout/>}
+        {t(primary==="buy"?"buyFor":primary)}{s.kind==="sale"&&<Price amount={s.amount} cutout/>}
       </button>}
       auxiliary={<Auxiliary items={auxiliary} view={view}/>}
       history={<><History rows={history} view={view}/>{s.kind==="auction"&&<History bids rows={s.bids} view={view}/>}</>}/>

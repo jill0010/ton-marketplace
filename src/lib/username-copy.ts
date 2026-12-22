@@ -39,4 +39,5 @@ const labels={
   transfer:["Transferred","Передано","已转移","已轉移","نُقل","Transferido","Transféré","移転済み"],
   more:["Show more","Показать ещё","显示更多","顯示更多","عرض المزيد","Mostrar más","Afficher plus","さらに表示"],
 } as const
-export function usernameCopy(language:Language){return (key:keyof typeof labels)=>labels[key][index[language]]}
+export function usernameCopy(language:Language){return (key:keyof typeof labels|"buyFor")=>
+  key==="buyFor"?(language==="en"?"Buy for":labels.buy[index[language]]):labels[key][index[language]]}

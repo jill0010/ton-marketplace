@@ -29,24 +29,27 @@
   .listing-left > span {display:none}
   .listing-left > small {display:block}
 }
-/* Only the compact market layout. Keep the existing banner and its safe-area spacer. */
-@media (max-width:767px) {
-  [data-compact-market] > header > div {position:relative;direction:ltr;flex-wrap:nowrap;padding:4px 12px}
-  [data-compact-market] > header > div > a {transform:scale(.57);transform-origin:left center}
+/* Medium and small widths mount the same account drawer in the public header. */
+.market-compact {position:relative;flex-wrap:nowrap;padding:4px 12px}
+@media(max-width:767px){
+  .market-compact > a {transform:scale(.57);transform-origin:left center}
+}
+@media (width < 1240px) {
+  .phone-controls {display:flex;align-items:center;flex:none;gap:4px}
   .phone-primary {
     position:absolute;display:flex;align-items:center;width:max-content;gap:clamp(8px,2.6vw,16px);
     transform-origin:left center;white-space:nowrap;font-size:clamp(12px,3.1vw,14px);font-weight:500
   }
   .phone-primary a {display:flex;align-items:center;min-height:44px}
   @media(max-width:374px){
-    [data-compact-market] > header > div > a {transform:scale(.54)}
+    .market-compact > a {transform:scale(.54)}
     .phone-primary {gap:7px;font-size:11.5px}
   }
   .account-open,.account-close {display:grid;place-items:center;width:42px;height:42px;color:#f4f8fc}
   .account-open {margin-right:-8px;width:38px}
   @media(max-width:359px){
-    [data-compact-market] > header > div {padding-inline:7px}
-    [data-compact-market] > header > div > a {transform:scale(.46)}
+    .market-compact {padding-inline:7px}
+    .market-compact > a {transform:scale(.46)}
     .phone-primary {gap:6px;font-size:11px}
     .phone-controls .account-open {margin-right:-4px;width:34px}
   }
@@ -95,6 +98,9 @@
     @keyframes market-enter {from{transform:translateX(100%)}to{transform:none}}
     @keyframes market-dim {from{opacity:0}to{opacity:1}}
   }
+}
+/* Only the compact market layout. Keep the existing banner and its safe-area spacer. */
+@media (max-width:767px) {
   [data-compact-market] > div:has(.market-home) {padding:0 10px 18px}
   [data-compact-market] main:has(.market-home) {min-width:0}
   .market-home {display:flex;flex-direction:column;gap:14px;min-width:0}

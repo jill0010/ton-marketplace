@@ -5,6 +5,7 @@ import {MarketCategories} from "../../src/pages/HomePage"
 import {useMarketPhone} from "../../src/hooks/useMarketPhone"
 import {useLanguage} from "../../src/lib/useLanguage"
 import {usernameCopy} from "../../src/lib/username-copy"
+import {auctionResources} from "./auction-resources"
 import {dialogCopy} from "./username-dialog-copy"
 import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {gram,type DisplayItem} from "../../src/lib/unified-storefront"
@@ -63,14 +64,25 @@ function Dialog({title,close,children,guide=false}:{title:string;close:()=>void;
     </div>
   </dialog>
 }
+// Keep link placement in the translation, and destinations out of it.
+function guideLinks(text:string){
+  return text.split(/(\[[^\]]+\])/g).map(part=>{
+    if(!part.startsWith("["))return part
+    const [key,label]=part.slice(1,-1).split("|")
+    if(key==="assets")return <Link key={key} className="ud-link" to="/assets" state={{usernameHelp:true}}>{label}</Link>
+    if(!Object.hasOwn(auctionResources,key))return label
+    return <a key={key} className="ud-link" href={auctionResources[key as keyof typeof auctionResources]}
+      target="_blank" rel="noopener noreferrer"><bdi>{label}</bdi></a>
+  })
+}
 function AuctionGuide({terms}:{terms:AuctionTerms}){
   const {language}=useLanguage()
   const d=dialogCopy(language),t=usernameCopy(language)
   const {high,step,minimum,percent}=bidValues(terms)
   return <>
-    <p>{d("use")}</p>
+    <p>{guideLinks(d("use"))}</p>
     <h3>{d("prepare")}</h3>
-    <ul><li>{d("walletSetup")}</li><li>{d("fund")}</li><li>{d("qualify")}</li></ul>
+    <ul><li>{guideLinks(d("walletSetup"))}</li><li>{guideLinks(d("fund"))}</li><li>{d("qualify")}</li></ul>
     <h3>{d("howBid")}</h3>
     <p>{d("rule")}</p>
     <dl>
@@ -83,7 +95,7 @@ function AuctionGuide({terms}:{terms:AuctionTerms}){
     </dl>
     <p>{d("submitBid")}</p>
     <h3>{d("endTitle")}</h3>
-    <p>{d("extend")}</p><p>{d("refund")}</p><p>{d("delivery")}</p>
+    <p>{d("extend")}</p><p>{d("refund")}</p><p>{guideLinks(d("delivery"))}</p>
     <small>{d("demo")}</small>
   </>
 }
@@ -224,10 +236,12 @@ export function UsernameReview({item,back,review,ready}:{item:DisplayItem;back:(
       if(clock()>=end)clearInterval(deadline)
     },1000):undefined
     const expiry=options.usd?setTimeout(sync,Math.max(0,exampleQuote.validUntil-clock())*1000):undefined
+    window.addEventListener("pageshow",sync)
     document.addEventListener("visibilitychange",sync)
     return ()=>{
       clearInterval(deadline)
       clearTimeout(expiry)
+      window.removeEventListener("pageshow",sync)
       document.removeEventListener("visibilitychange",sync)
     }
   },[end,options.mode,options.usd])

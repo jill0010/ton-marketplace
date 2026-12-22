@@ -1,5 +1,19 @@
 # 商城界面预览与业主确认
 
+## 2026-12-23 · W08 收藏用户名 R4 · 五项修订
+
+沿用 R3 详情母版、OffchainMarketFrame、UsernameDetail、GramTokenMark、八语词库和原拍卖计算。业主认可的排版不变，R4 效果待业主双端复核。构建命令为 `node --experimental-strip-types preview/market/build.mjs /tmp/Freegment-W08-Username-R4.html`。
+
+| 项目 | 变更及浏览器复测 |
+|---|---|
+| 英文购买 | 主按钮 Buy for、原白色镂空 GRAM 及动态数字居中。确认弹窗标题和其他语言保持原义。 |
+| 链接 | 旧版可见 :hover 命中而下划线为空，混合输入不再依赖主设备 hover 媒体查询。1280 和 500px 各检查三态 24 个文字入口及弹窗 7 个入口。逐个移入、移出，比较截图像素、手型、位置、字号、字重、颜色及焦点框。Tab 有提示，指针关闭弹窗无残留框。320 和 390px 触摸无粘连。两个 Telegram 资料字段不可点。 |
+| 拍卖引导 | 八语文本保留起拍、步长、预留、延时、退款和交付规则。核对 [收藏用户名](https://telegram.org/blog/topics-in-groups-collectible-usernames#collectible-usernames)、[Tonkeeper](https://tonkeeper.com/)（转至 Keeper）、[交易所目录](https://ton.app/en/exchanges) 和 [@wallet](https://t.me/wallet)。仅用户主动点击可在新标签打开固定地址，原沙箱和 connect-src 保持不变。浏览器拦截外部请求核对新标签 URL 和 opener。My Assets 打开 /assets，复用 AssetsIntro，模拟持仓。Learn More 打开原 /support 帮助页。核对 src/App.tsx 真实路由及返回拍卖场景，未作生产连通性验收。 |
+| 倒计时 | 时间取自原结束时间和当前时钟差，离线用模拟时基。固定数字窗口裁剪，发生变化的位向上移动 240ms。实测跨分钟、跨小时、跳时恢复、无期限、过期及减少动态效果。 |
+| 公共导航 | R3 在 1067 和 900px 高 141px。R4 在 1240px 以下复用 PhonePrimary、LanguageMenu 和账户抽屉，原 768px 内容断点不变。修复 AR、ES、FR 登录后长退出文案拥挤。测试 1920、1440、1280、1240、1239、1100、1067、1024、900、768、767、500、390、375、320px × 八语 × 四状态，另含抽屉和连续往返缩放，合计 894 次几何检查。模拟连接、切换和退出验证覆盖 EN、AR、FR 与 1100、768、390、320px。 |
+
+仅离线评审，不开放认证交易，既有服务缺口不变。#89 HOLD。确认前不扩展其他详情。
+
 ## 2026-12-23 · W08 收藏用户名 R3 · 双端八项局部调整
 
 业主本轮明确确认 R2 总体排版并给出六张参考图。本次仅接受八项局部要求，桌面和手机的 R3 最终视觉均待确认。复现命令为 `node --experimental-strip-types preview/market/build.mjs /tmp/Freegment-W08-Username-R3.html`。切换 EN 核对原文，再切换各语种及 AR 检查长文和方向。

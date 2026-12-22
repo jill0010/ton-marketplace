@@ -1,3 +1,4 @@
+import {auctionResources} from "../../preview/market/auction-resources.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
 import {usernameCopy} from "../../src/lib/username-copy.ts"
@@ -72,6 +73,8 @@ test("second auction fixture uses the same next-bid and USD reference functions"
 
 test("username labels retain the literal asterisks and the transaction date is supplied separately",()=>{
   const t=usernameCopy("en")
+  assert.equal(t("buyFor"),"Buy for")
+  assert.equal(t("buy"),"Buy")
   assert.equal(t("salePrice"),"Sell Price *")
   assert.equal(t("fixed"),"* The owner of this asset is ready to sell it for this price without an auction.")
   assert.equal(t("watch"),"Subscribe to updates")
@@ -88,5 +91,18 @@ test("all eight languages cover the username sale and auction guide",()=>{
     for(const key of ["use","prepare","walletSetup","fund","qualify","howBid","rule","opening",
       "floor","reserve","submitBid","endTitle","extend","refund","delivery","learn","close"])
       assert.ok(d(key)?.trim(),locale+" "+key)
+  }
+})
+
+test("translated auction links use only approved public resources and the assets route",()=>{
+  assert.deepEqual(Object.values(auctionResources).map(url=>new URL(url).origin).sort(),
+    ["https://t.me","https://telegram.org","https://ton.app","https://tonkeeper.com"])
+  for(const locale of ["en","ru","zh","zh-TW","ar","es","fr","ja"]){
+    const d=dialogCopy(locale)
+    const text=["use","walletSetup","fund","delivery"].map(d).join(" ")
+    const links=[...text.matchAll(/\[(\w+)\|([^\]]+)\]/g)]
+    assert.deepEqual(links.map(m=>m[1]).sort(),[...Object.keys(auctionResources),"assets"].sort(),locale)
+    assert.ok(links.every(m=>m[2].trim()))
+    if(locale!=="en")assert.equal(usernameCopy(locale)("buyFor"),usernameCopy(locale)("buy"))
   }
 })

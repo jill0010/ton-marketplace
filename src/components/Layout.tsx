@@ -10,7 +10,7 @@ import {NAV_ITEMS,SPACING,usePublishedLayout} from "../lib/public-layout"
 import { LanguageMenu } from "./MarketFilters"
 import "./market-mobile.css"
 
-import {useMarketPhone} from "../hooks/useMarketPhone"
+import {useMarketPhone,useCompactHeader} from "../hooks/useMarketPhone"
 
 // Keep the three links centered, shifting only as far as the brand requires.
 // Measure translated text at its natural size so long labels also fit narrow screens.
@@ -51,6 +51,7 @@ const platformLinks=[
 export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const { language, t } = useLanguage()
   const {pathname,search,key}=useLocation()
+  const compact=useCompactHeader()
   const phone=useMarketPhone()
   const drawer=useRef<HTMLDialogElement>(null)
   const mobile=marketReview&&phone
@@ -65,15 +66,15 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
 
   const home={to:"/",en:"Home",zh:"首页"}
   const premium={...NAV_ITEMS.premium,en:"Premium",zh:"Premium"}
-  const primary=[home,premium,NAV_ITEMS.ads]
+  const primary=config.header.map(id=>id==="channels"?home:id==="premium"?premium:NAV_ITEMS[id])
   const tagline=pathname!=="/ads"&&config.brand_line&&<span>{t("Your Assets. Your Freedom.","你的资产，你的自由。")}</span>
   return (
     <AdsDisplayProvider><div data-compact-market={mobile||undefined} className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
       <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#212930]">
-        <div className={"mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 "+spacing.header+
-          (marketReview?" min-[1240px]:grid min-[1240px]:grid-cols-[1fr_auto_1fr]":"")}>
+        <div dir="ltr" className={"mx-auto w-full min-w-0 items-center gap-3 px-4 "+spacing.header+
+          (compact?" market-compact flex justify-between":" grid grid-cols-[1fr_auto_minmax(max-content,1fr)]")}>
           <AnimatedBrand />
-          {mobile?<>
+          {compact?<>
             <PhonePrimary items={primary}/>
             <div className="phone-controls">
               <LanguageMenu/>
@@ -104,11 +105,10 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
               </div>
             </dialog>
           </>:<>
-          {marketReview&&<nav className="flex w-full min-w-0 flex-wrap items-center justify-center gap-2 min-[1240px]:w-auto">
+          <nav className="flex items-center justify-center gap-2 whitespace-nowrap">
             {primary.map(item=><Link key={item.to} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>)}
-          </nav>}
-          <nav className={"flex min-w-0 flex-wrap items-center gap-2"+(marketReview?" min-[1240px]:justify-end":"")}>
-            {!marketReview&&config.header.filter(id=>id!=="channels").map(id=>{const item=id==="premium"?premium:NAV_ITEMS[id];return <Link key={id} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>})}
+          </nav>
+          <nav className="flex min-w-0 items-center justify-end gap-2">
             <LanguageMenu/>
             <ConnectTelegramButton />
 

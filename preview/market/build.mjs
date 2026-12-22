@@ -1,3 +1,4 @@
+import {auctionResources} from "./auction-resources.ts"
 import assert from "node:assert/strict"
 import {readFile,writeFile} from "node:fs/promises"
 import {resolve} from "node:path"
@@ -41,4 +42,4 @@ const inner=`<!doctype html><html lang="en"><head><meta charset="utf-8">
 const outputFile=process.argv[2]
 assert.ok(outputFile?.endsWith(".html"))
 const shell=await readFile("preview/market/review.html","utf8")
-await writeFile(outputFile,shell.replace("__EMBED__",Buffer.from(inner).toString("base64")))
+await writeFile(outputFile,shell.replace("__AUCTION_LINKS__",JSON.stringify(Object.values(auctionResources))).replace("__EMBED__",Buffer.from(inner).toString("base64")))

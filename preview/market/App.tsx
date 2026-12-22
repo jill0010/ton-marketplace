@@ -8,6 +8,10 @@ import {HomePage} from "../../src/pages/HomePage"
 import {MarketplaceInfoPage} from "../../src/pages/MarketplaceInfoPage"
 import {BuyerHistory,CheckoutConfirm} from "../../src/components/UnifiedStorefront"
 import {usernameCopy} from "../../src/lib/username-copy"
+import {AssetsIntro} from "../../src/components/AssetsIntro"
+import {auctionResources} from "./auction-resources"
+import {dialogCopy} from "./username-dialog-copy"
+import {useDemoAccount} from "./snapshot"
 import {UsernameReview} from "./UsernameReview"
 import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {route} from "../w08/routes"
@@ -17,6 +21,16 @@ import "../../src/index.css"
 declare const INITIAL:string
 function Hold(){
   return <section role="status">此入口保留，离线预览未连接真实服务。 <Link className="text-sky-300" to="/">返回商城</Link></section>
+}
+// Same /assets landing view. Never load, sign for or imply ownership of a live NFT.
+function ReviewPortfolio(){
+  const {ton,wallet}=useDemoAccount()
+  const {language,t}=useLanguage()
+  return <div className="mx-auto max-w-6xl space-y-6">
+    <AssetsIntro connected={ton} connect={()=>wallet(true)}/>
+    <p className="text-sm text-zinc-400">{dialogCopy(language)("demo")}</p>
+    {ton&&<section><h2>{t("Usernames","用户名")}</h2><p dir="ltr">@demo_portfolio</p></section>}
+  </div>
 }
 function Detail(){
   const {id,chatId,manualUsername,username}=useParams()
@@ -79,12 +93,12 @@ function Shop(){
     <Route path="/channels/orders" element={<><Link className="text-sky-300" to="/?category=offchain">← 返回商城</Link><BuyerHistory orders={orders}/></>}/>
     {["/username/:username","/product/:id","/channels/:chatId","/channels/manual/:manualUsername","/confirm/:id"]
       .map(path=><Route key={path} path={path} element={<Detail key={pathname}/>}/>)}
-    {["/about","/terms","/privacy","/top-auctions","/support"].map(path=>
+    {["/about","/terms","/privacy","/top-auctions","/support","/assets"].map(path=>
       <Route key={path} path={path} element={<>
-        {path==="/support"&&state?.usernameHelp===true&&<div className="ud-help">
+        {(path==="/support"||path==="/assets")&&state?.usernameHelp===true&&<div className="ud-help">
           <button type="button" className="ud-back" onClick={()=>navigate(-1)}>{usernameCopy(language)("back")}</button>
         </div>}
-        <MarketplaceInfoPage/>
+        {path==="/assets"?<ReviewPortfolio/>:<MarketplaceInfoPage/>}
       </>}/>)}
     <Route path="*" element={<Hold/>}/>
   </Route></Routes>
@@ -92,6 +106,11 @@ function Shop(){
 // Prevent modifier-clicks, outbound navigation and context menu escape in the review copy.
 document.addEventListener("click",e=>{
   const a=(e.target as Element)?.closest("a")
+  if(e.isTrusted&&a?.closest(".ud-guide")&&Object.values(auctionResources).some(href=>href===a.href)){
+    e.preventDefault()
+    window.parent.postMessage({kind:"auction-resource",href:a.href},"*")
+    return
+  }
   if(a && (e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!a.getAttribute("href")?.startsWith("/")))e.preventDefault()
 },true)
 document.addEventListener("auxclick",e=>e.preventDefault())
