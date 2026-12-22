@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-22 UTC+8 · W08 手机端原商城增量 · 优先于下方旧稿
+
+1. A 按三张参考图调整原 Layout、HomePage 和列表。两端移除列表订单及刷新，复用钱包菜单并接原订单路由。手机蓝下划线分类、右侧账户菜单和紧凑商品表，未改广告组件、调度或六类详情。
+2. Freegment-W08-Mobile.html 仅离线模拟。浏览器实测 390px 菜单、订单、广告展开隐藏、分类宽度和详情；桌面订单入口可用。未定稿。
+3. 候选 4022988b8f116687237df9c0865402b45283f503，任务分支 work/w08-existing-detail-and-order-compat。精确 SHA 和 CI 按 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 及 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 最新交接核验。
+4. 真实推流、版本及会话接入仍待核实，模拟连接不代表真实身份。非订单个人业务页在离线文件保留路由提示。历史 SDK 退出竞态未认定修复。
+5. 下一步核对[业主两端反馈](STOREFRONT_DESIGN_REVIEW.md)，保持 W04/W08 目录与历史订单兼容。回退限本轮增量与预览。
+6. 不合并、不部署、不迁移、不签名、不激活或操作资金。#89 HOLD，不改 main、生产配置、历史账本，不重做历史验收。
+7. 接管 A 读取 AGENTS、#25、#103、交接和界面记录。依据业主意见继续原商城，两端确认、精确 HEAD 合并、真实接入分别审批。
+
 ## 2026-12-22 UTC+8 · W08 未上链资产优先 · 本轮优先
 
 1. A 复用 Layout、HomePage、OffchainHomeListings 和共用状态/排序组件。上下首页、四类顺序、三项类型筛选、Bot 禁购文案已调整。

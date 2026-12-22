@@ -8,7 +8,7 @@ import {MarketplaceInfoPage} from "../../src/pages/MarketplaceInfoPage"
 import {BuyerHistory,CheckoutConfirm} from "../../src/components/UnifiedStorefront"
 import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {route} from "../w08/routes"
-import {market,catalog,views,orders,peers,peerId,previews} from "./snapshot"
+import {DemoAccounts,market,catalog,views,orders,peers,peerId,previews} from "./snapshot"
 import "../../src/index.css"
 
 declare const INITIAL:string
@@ -44,6 +44,17 @@ function Detail(){
     review={()=>go("/confirm/"+row.productId)}/>
 }
 function Shop(){
+  const navigate=useNavigate()
+  useEffect(()=>{
+    function localAd(e:MouseEvent){
+      if((e.target as Element)?.closest('a[rel~="sponsored"][href="/about"]')){
+        e.preventDefault()
+        if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey)navigate("/about")
+      }
+    }
+    document.addEventListener("click",localAd)
+    return ()=>document.removeEventListener("click",localAd)
+  },[navigate])
   const {pathname,search,key}=useLocation()
   useEffect(()=>{window.parent.postMessage({kind:"view",path:pathname+search},"*")},[pathname,search])
   return <Routes><Route element={<Layout marketReview/>}>
@@ -64,5 +75,5 @@ document.addEventListener("click",e=>{
 },true)
 document.addEventListener("auxclick",e=>e.preventDefault())
 createRoot(document.getElementById("root")!).render(<LanguageProvider>
-  <MemoryRouter initialEntries={[INITIAL]}><Shop/></MemoryRouter>
+  <MemoryRouter initialEntries={[INITIAL]}><DemoAccounts><Shop/></DemoAccounts></MemoryRouter>
 </LanguageProvider>)

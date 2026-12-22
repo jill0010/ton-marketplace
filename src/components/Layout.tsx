@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router-dom"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 import { AnimatedBrand } from "./AnimatedBrand"
 import { AdsDisplayProvider, AdRail, MobileAdBanner, OfficialNotice } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
@@ -7,9 +7,24 @@ import { ConnectTelegramButton } from "./ConnectTelegramButton"
 import { useLanguage } from "../lib/useLanguage"
 import {NAV_ITEMS,SPACING,usePublishedLayout} from "../lib/public-layout"
 
+import "./market-mobile.css"
+
+const phoneQuery="(max-width: 767px)"
+function watchPhone(update:()=>void){
+  const media=window.matchMedia(phoneQuery)
+  media.addEventListener("change",update)
+  return ()=>media.removeEventListener("change",update)
+}
+function onPhone(){return window.matchMedia(phoneQuery).matches}
+
 export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const { language, setLanguage, t } = useLanguage()
-  const {pathname,search}=useLocation()
+  const {pathname,search,key}=useLocation()
+  const phone=useSyncExternalStore(watchPhone,onPhone,()=>false)
+  const drawer=useRef<HTMLDialogElement>(null)
+  const mobile=marketReview&&phone
+  const closeDrawer=()=>drawer.current?.close()
+  useEffect(()=>{drawer.current?.close()},[key])
   const inviteCode=new URLSearchParams(search).get("ref")??""
   const config=usePublishedLayout()
   const spacing=SPACING[config.density]
@@ -17,22 +32,7 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const header=useRef<HTMLElement>(null)
   useEffect(()=>{const el=header.current;if(!el)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty("--market-header-offset",(el.offsetHeight+12)+"px"));observer.observe(el);return()=>{observer.disconnect();document.documentElement.style.removeProperty("--market-header-offset")}},[])
 
-  const home={to:"/",en:"Home",zh:"首页"}
-  const primary=[home,NAV_ITEMS.premium,NAV_ITEMS.ads]
-  const tagline=pathname!=="/ads"&&config.brand_line&&<span>{t("Your Assets. Your Freedom.","你的资产，你的自由。")}</span>
-  return (
-    <AdsDisplayProvider><div className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
-      <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#212930]">
-        <div className={"mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 "+spacing.header+
-          (marketReview?" min-[1240px]:grid min-[1240px]:grid-cols-[1fr_auto_1fr]":"")}>
-          <AnimatedBrand />
-
-          {marketReview&&<nav className="flex w-full min-w-0 flex-wrap items-center justify-center gap-2 min-[1240px]:w-auto">
-            {primary.map(item=><Link key={item.to} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>)}
-          </nav>}
-          <nav className={"flex min-w-0 flex-wrap items-center gap-2"+(marketReview?" min-[1240px]:justify-end":"")}>
-            {!marketReview&&config.header.filter(id=>id!=="channels").map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>})}
-            <select
+  const languageMenu=(<select
               value={language}
               onChange={(event) => setLanguage(event.target.value as typeof language)}
               aria-label={t("Select language","选择语言")}
@@ -46,13 +46,51 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
               <option value="zh">简体中文</option>
               <option value="zh-TW">繁體中文</option>
               <option value="ar">العربية</option>
-            </select>
+            </select>)
+  const home={to:"/",en:"Home",zh:"首页"}
+  const primary=[home,NAV_ITEMS.premium,NAV_ITEMS.ads]
+  const tagline=pathname!=="/ads"&&config.brand_line&&<span>{t("Your Assets. Your Freedom.","你的资产，你的自由。")}</span>
+  return (
+    <AdsDisplayProvider><div data-compact-market={mobile||undefined} className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
+      <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#212930]">
+        <div className={"mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 "+spacing.header+
+          (marketReview?" min-[1240px]:grid min-[1240px]:grid-cols-[1fr_auto_1fr]":"")}>
+          <AnimatedBrand />
+          {mobile?<>
+
+            <button type="button" className="account-open" aria-haspopup="dialog" aria-label={t("Account menu","账户菜单")}
+              onClick={()=>drawer.current?.showModal()}>
+              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
+            </button>
+            <dialog ref={drawer} className="account-drawer" aria-label={t("Account menu","账户菜单")}
+              onClick={event=>{if(event.target===event.currentTarget)closeDrawer()}}>
+              <div className="drawer-scroll">
+                <button type="button" className="account-close" aria-label={t("Close","关闭")} onClick={closeDrawer}>
+                  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="2"><path d="M4 4l16 16M20 4 4 20"/></svg>
+                </button>
+                <ConnectTonButton inline beforeConnect={closeDrawer}/>
+                <nav>
+                  <Link to="/my-usernames">{t("My Usernames","我的用户名")}</Link>
+                  {primary.map(item=><Link key={item.to} to={item.to}>{t(item.en,item.zh)}</Link>)}
+                  {languageMenu}
+                </nav>
+                <div className="drawer-telegram"><ConnectTelegramButton/></div>
+              </div>
+            </dialog>
+          </>:<>
+          {marketReview&&<nav className="flex w-full min-w-0 flex-wrap items-center justify-center gap-2 min-[1240px]:w-auto">
+            {primary.map(item=><Link key={item.to} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>)}
+          </nav>}
+          <nav className={"flex min-w-0 flex-wrap items-center gap-2"+(marketReview?" min-[1240px]:justify-end":"")}>
+            {!marketReview&&config.header.filter(id=>id!=="channels").map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>})}
+            {languageMenu}
             <ConnectTelegramButton />
 
             <div className="flex items-center">
               <ConnectTonButton />
             </div>
           </nav>
+          </>}
         </div>
       </header>
       <OfficialNotice/>

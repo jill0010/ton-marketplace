@@ -1,3 +1,7 @@
+import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from "react"
+import {Link,useNavigate} from "react-router-dom"
+import {useLanguage} from "../../src/lib/useLanguage"
+import {WalletNavigation} from "../../src/components/WalletNavigation"
 import {catalogView,gram,type Catalog,type OrderSummary} from "../../src/lib/unified-storefront"
 import {TelegramConnectIcon,telegramConnect,tonConnect} from "../../src/components/FragmentConnectStyle"
 
@@ -53,20 +57,68 @@ export const supabase={
     throw Error("Offline fixture only")
   }}
 }
-export const adsCall=async({action}:{action:string})=>{
-  if(action==="display")return {items:[]}
+// The real scheduler receives a free mobile-only sample. No campaign or click service.
+export const adsCall=async({action,language}:{action:string;language:string})=>{
+  if(action==="display"){
+    const captions:Record<string,string>={
+      en:"About the marketplace",zh:"了解商城","zh-TW":"瞭解商城",ru:"О маркетплейсе",
+      fr:"À propos du marché",ja:"マーケットについて",ar:"عن السوق",es:"Sobre el mercado"
+    }
+    return {items:[{id:"sample-mobile",placement:"mobile",kind:"free",sort_order:0,ends_at:null,
+      title:"Freegment",description:captions[language]??captions.en,target_url:"/about"}]}
+  }
   throw Error("Ads offline")
 }
 export const guestAdsCall=adsCall
 export const useVerifiedTonWallet=()=>({isWalletVerified:false})
-// Preserve the original disconnected controls. There is no authentication client.
-export function ConnectTelegramButton(){
-  return <div className="relative"><button disabled type="button" className={telegramConnect} translate="no">
-    <TelegramConnectIcon/><span>Connect Telegram</span></button></div>
+
+// Presentation state scoped to the offline file. Never passed to the wallet or ad providers.
+const Accounts=createContext<{ton:boolean;telegram:boolean;wallet:(v:boolean)=>void;login:(v:boolean)=>void}|null>(null)
+export function DemoAccounts({children}:{children:ReactNode}){
+  const [ton,wallet]=useState(false)
+  const [telegram,login]=useState(false)
+  return <Accounts.Provider value={{ton,wallet,telegram,login}}>{children}</Accounts.Provider>
 }
-export function ConnectTonButton(){
-  return <div className="relative"><button disabled type="button" className={tonConnect}>
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 fill-none stroke-current" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3.5 5.2h17L12 20.3 3.5 5.2Z"/><path d="M12 5.2v15.1"/>
-    </svg><span translate="no">Connect TON</span></button></div>
+export function ConnectTelegramButton(){
+  const {telegram,login}=useContext(Accounts)!
+  const {t}=useLanguage()
+  return <div className="relative">
+    {telegram?<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+      <Link to="/telegram-login" className={telegramConnect}><TelegramConnectIcon/>@demo</Link>
+      <button type="button" className="text-sky-300" onClick={()=>login(false)}>{t("Log out of Telegram","退出 Telegram")}</button>
+    </div>:<button type="button" className={telegramConnect+" md:opacity-60"} translate="no" onClick={()=>login(true)}>
+      <TelegramConnectIcon/><span>Connect Telegram</span></button>}
+  </div>
+}
+export function ConnectTonButton({inline=false}:{inline?:boolean}){
+  const {ton,wallet}=useContext(Accounts)!
+  const {t}=useLanguage()
+  const go=useNavigate()
+  const [open,setOpen]=useState(false)
+  const root=useRef<HTMLDivElement>(null)
+  useEffect(()=>{
+    if(!open)return
+    const outside=(e:Event)=>{if(!root.current?.contains(e.target as Node))setOpen(false)}
+    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape")setOpen(false)}
+    document.addEventListener("pointerdown",outside)
+    document.addEventListener("keydown",escape)
+    return ()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape)}
+  },[open])
+  const links=<WalletNavigation inline={inline} onChoose={item=>{
+    setOpen(false)
+    if(item.action==="logout")wallet(false)
+    else if(item.path)go(item.path)
+  }}/>
+  if(inline&&ton)return <div className="wallet-panel">
+    <bdi dir="ltr">Freegment · DEMO</bdi><span>{t("Demo TON wallet","模拟 TON 钱包")}</span>{links}
+  </div>
+  return <div ref={root} className="relative">
+    <button type="button" className={tonConnect+(ton?"":" md:opacity-60")} aria-expanded={ton?open:undefined}
+      onClick={()=>{if(ton)setOpen(!open);else{wallet(true);setOpen(!inline)}}}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0 fill-none stroke-current" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3.5 5.2h17L12 20.3 3.5 5.2Z"/><path d="M12 5.2v15.1"/>
+      </svg><span translate="no">{ton?"TON · DEMO":"Connect TON"}</span>
+    </button>
+    {ton&&open&&links}
+  </div>
 }

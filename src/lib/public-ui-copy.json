@@ -9268,5 +9268,35 @@
     "ja": "取引はまだ開始されていません",
     "fr": "Transactions pas encore ouvertes",
     "es": "Comercio aún no disponible"
+  },
+  "Account menu": {
+    "en": "Account menu",
+    "zh": "账户菜单",
+    "zh-TW": "帳戶選單",
+    "ru": "Меню аккаунта",
+    "ar": "قائمة الحساب",
+    "ja": "アカウントメニュー",
+    "fr": "Menu du compte",
+    "es": "Menú de cuenta"
+  },
+  "Connected TON wallet": {
+    "en": "Connected TON wallet",
+    "zh": "已连接 TON 钱包",
+    "zh-TW": "已連接 TON 錢包",
+    "ru": "Кошелёк TON подключён",
+    "ar": "محفظة TON المتصلة",
+    "ja": "接続中の TON ウォレット",
+    "fr": "Portefeuille TON connecté",
+    "es": "Billetera TON conectada"
+  },
+  "Demo TON wallet": {
+    "en": "Demo TON wallet",
+    "zh": "模拟 TON 钱包",
+    "zh-TW": "模擬 TON 錢包",
+    "ru": "Демо-кошелёк TON",
+    "ar": "محفظة TON تجريبية",
+    "ja": "デモ用 TON ウォレット",
+    "fr": "Portefeuille TON de démo",
+    "es": "Billetera TON de prueba"
   }
 }

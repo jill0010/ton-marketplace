@@ -71,6 +71,16 @@ try {
         has("home-product-search","未上链资产","收藏用户名","收藏号码","收藏礼物","热门资产","群组/频道",
           "暂未开放交易","@design_planet","@sample_bot_1",'data-filter="status"','data-filter="sort"',">排序<")
         assert.doesNotMatch(dom,/全部类型|智能推荐|热门拍卖|data-filter="digits"/)
+        const main=dom.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1]
+        assert.ok(main?.includes("asset-toolbar"))
+        assert.doesNotMatch(main,/我的订单|>刷新<|href="\/channels\/orders"/)
+        if(device==="mobile"){
+          has('aria-haspopup="dialog"','class="account-drawer"',"了解商城",'rel="noopener noreferrer sponsored"')
+          assert.equal(dom.match(/rel="noopener noreferrer sponsored"/g)?.length,1)
+        }else{
+          has("我的用户名")
+          assert.doesNotMatch(dom,/class="account-drawer"/)
+        }
         assert.match(dom,/首页[\s\S]*Telegram Premium[\s\S]*广告/)
         assert.match(dom,/你的资产，你的自由。[\s\S]*© [0-9]{4} Freegment\.[\s\S]*首页/)
       }else if(path==="/?category=number")has("home-product-search","+888 1234 8888","未上链资产","收藏礼物","1250.000000",
@@ -85,7 +95,7 @@ try {
         assert.match(dom,/<button[^>]*data-preview[^>]*disabled/)
       }
     }
-    console.log("PASS W08 original Freegment",device,"home, numeric rows, username, Bot HOLD, orders and confirmation")
+    console.log("PASS W08 original Freegment",device,"home, toolbar, responsive account navigation, numeric rows, username, Bot HOLD, orders and confirmation")
     // Read actual rendered HTML from the local delivery, not source literals.
     for(const hash of ["#/","#/confirm/00000000-0000-4000-8000-000000000002","#/orders"]){
       const preview=spawnSync(chrome,["--headless","--disable-background-networking","--disable-component-update",

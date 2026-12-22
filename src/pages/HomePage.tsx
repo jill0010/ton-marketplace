@@ -315,10 +315,10 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
     : t("Popular Listings", "热门商品")
 
   return (
-    <div className="space-y-10">
+    <div className="market-home space-y-10">
       <OfficialHero/>
 
-      <section className="space-y-4">
+      <section className="home-lookup space-y-4">
         <div className="relative">
           <label htmlFor="home-product-search" className="sr-only">{t("Search products", "搜索商品")}</label>
           <input
@@ -336,7 +336,7 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="asset-categories grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {(market?MARKET_CATEGORIES:HOME_CATEGORIES).map((category) => {
             const isOffchain = category.type === "offchain"
             const count = isOffchain ? offchainTotal ?? 0 : products.filter(item => item.type === category.type).length

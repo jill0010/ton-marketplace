@@ -31,7 +31,7 @@ export function OffchainHomeListings({filterBar,status,items,matched,refreshing,
   const controlClass = "rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-40"
 
   return <section>
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+    <div className="asset-toolbar mb-5 flex flex-wrap items-center justify-between gap-4">
       {filterBar?<div role="group" aria-label={t("Asset type","资产类型")} className="flex flex-wrap items-center gap-3">
         {([["all",t("Hot Assets","热门资产")],["peers",t("Groups/Channels","群组/频道")],["bot","Bot"]] as const)
           .map(([id,text])=><button key={id} type="button" aria-pressed={kind===id} onClick={()=>onKindChange(id)}
@@ -41,7 +41,6 @@ export function OffchainHomeListings({filterBar,status,items,matched,refreshing,
       </div>:<h2 className="text-xl font-semibold tracking-tight text-white">{t("Off-chain marketplace","未上链资产市场")}</h2>}
       <div className="flex flex-wrap items-center gap-2">
         <Link to="/my-usernames" className="px-2 text-sm text-sky-300">{t("My Usernames","我的用户名")}</Link>
-        <Link to="/channels/orders" className="px-2 text-sm text-sky-300">{t("My orders","我的订单")}</Link>
         {!filterBar&&<select aria-label={t("Asset type","资产类型")} value={kind} onChange={e => onKindChange(e.target.value)} className="rounded-xl border border-white/10 bg-[#151923] px-3 py-2.5 text-sm text-white">
           <option value="all">{t("All types","全部类型")}</option>
           <option value="channel">{t("Channels","频道")}</option>
@@ -51,7 +50,6 @@ export function OffchainHomeListings({filterBar,status,items,matched,refreshing,
         {!filterBar&&<button type="button" onClick={onTogglePrice} className={controlClass} aria-label={t("Toggle price ranking order","切换价格排行顺序")}>
           {t("Price Ranking","价格排行")} <span className="text-sky-300">{sort==="price_desc"?"↓":sort==="price_asc"?"↑":""}</span>
         </button>}
-        <button type="button" onClick={onRefresh} disabled={refreshing||status==="loading"} className={controlClass}>{t("Refresh","刷新")}</button>
         {filterBar}
       </div>
     </div>
@@ -60,7 +58,7 @@ export function OffchainHomeListings({filterBar,status,items,matched,refreshing,
       {Array.from({length:3},(_,i)=><div key={i} aria-hidden="true" className="h-12 animate-pulse rounded-lg bg-white/[0.05] motion-reduce:animate-none"/>)}
     </div> : status==="failed" ? <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 p-5 text-amber-200">
       <span>{t("Channel market unavailable. Please retry.","频道市场暂不可用，请重试。")}</span>
-      <button type="button" onClick={onRefresh} className={controlClass}>{t("Retry","重试")}</button>
+      <button type="button" onClick={onRefresh} disabled={refreshing} className={controlClass}>{t("Retry","重试")}</button>
     </div> : status==="closed" ? <p role="status" className="rounded-2xl border border-white/10 p-5 text-zinc-400">{t("Off-chain marketplace is not released yet.","未上链资产市场暂未开放。")}</p> : <>
       {items.length===0 ? <p className="rounded-2xl border border-white/10 p-5 text-sm text-zinc-400">
         {t("No listings match your filters.","没有符合筛选条件的商品。")}
