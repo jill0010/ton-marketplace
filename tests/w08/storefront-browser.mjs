@@ -76,6 +76,11 @@ try {
         assert.doesNotMatch(main,/我的订单|>刷新<|href="\/channels\/orders"/)
         if(device==="mobile"){
           has('aria-haspopup="dialog"','class="account-drawer"',"了解商城",'rel="noopener noreferrer sponsored"')
+          const drawer=dom.match(/<dialog\b[^>]*>([\s\S]*?)<\/dialog>/)?.[1]??""
+          assert.match(drawer,/平台[\s\S]*关于[\s\S]*条款[\s\S]*隐私政策[\s\S]*选择语言/)
+          assert.match(drawer,/Connect TON[\s\S]*Connect Telegram/)
+          assert.doesNotMatch(drawer,/我的用户名|我的订单|我的资产|Telegram Premium|首页|href="\/ads"/)
+          assert.match(dom,/class="phone-primary"[^>]*>[\s\S]*首页[\s\S]*Telegram Premium[\s\S]*广告[\s\S]*class="account-open"/)
           assert.equal(dom.match(/rel="noopener noreferrer sponsored"/g)?.length,1)
         }else{
           has("我的用户名")

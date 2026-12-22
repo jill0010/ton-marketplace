@@ -77,13 +77,46 @@ const Accounts=createContext<{ton:boolean;telegram:boolean;wallet:(v:boolean)=>v
 export function DemoAccounts({children}:{children:ReactNode}){
   const [ton,wallet]=useState(false)
   const [telegram,login]=useState(false)
+  useEffect(()=>{
+    if(window.parent===window)return
+    const choose=(e:MessageEvent)=>{
+      if(e.source!==window.parent||e.data?.kind!=="review-accounts")return
+      const state=e.data.state
+      if(!["guest","ton","telegram","both"].includes(state))return
+      wallet(state==="ton"||state==="both")
+      login(state==="telegram"||state==="both")
+    }
+    window.addEventListener("message",choose)
+    return ()=>window.removeEventListener("message",choose)
+  },[])
+  useEffect(()=>{
+    if(window.parent!==window)window.parent.postMessage({kind:"review-selection",state:ton?(telegram?"both":"ton"):(telegram?"telegram":"guest")},"*")
+  },[ton,telegram])
   return <Accounts.Provider value={{ton,wallet,telegram,login}}>{children}</Accounts.Provider>
 }
+function DemoTelegramMenu(){
+  const {login}=useContext(Accounts)!
+  const {t}=useLanguage()
+  const [open,setOpen]=useState(false)
+  return <>
+    <button type="button" className={telegramConnect+" telegram-account-trigger"} aria-expanded={open}
+      onClick={()=>setOpen(!open)} onBlur={event=>{if(!event.currentTarget.parentElement?.contains(event.relatedTarget))setOpen(false)}}>
+      <TelegramConnectIcon/>@demo · Telegram
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10l5-5 5 5" stroke="currentColor" fill="none"/></svg>
+    </button>
+    {open&&<div id="telegram-account-menu" className="absolute end-0 z-50 grid w-56 rounded-lg bg-[#2d3948] p-1.5 text-sm shadow-xl">
+      <Link to="/offchain" className="p-3" onClick={()=>setOpen(false)}>{t("My Usernames","我的用户名")}</Link>
+      <Link to="/telegram-login" className="p-3" onClick={()=>setOpen(false)}>{t("Telegram profile","Telegram 个人资料")}</Link>
+      <button type="button" className="p-3 text-start" onClick={()=>login(false)}>{t("Log out of Telegram","退出 Telegram 登录")}</button>
+    </div>}
+  </>
+}
 export function ConnectTelegramButton(){
+  const inline=window.matchMedia("(max-width: 767px)").matches
   const {telegram,login}=useContext(Accounts)!
   const {t}=useLanguage()
   return <div className="relative">
-    {telegram?<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+    {telegram&&inline?<DemoTelegramMenu/>:telegram?<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
       <Link to="/telegram-login" className={telegramConnect}><TelegramConnectIcon/>@demo</Link>
       <button type="button" className="text-sky-300" onClick={()=>login(false)}>{t("Log out of Telegram","退出 Telegram")}</button>
     </div>:<button type="button" className={telegramConnect+" md:opacity-60"} translate="no" onClick={()=>login(true)}>

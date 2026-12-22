@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router-dom"
-import { useEffect, useRef, useSyncExternalStore } from "react"
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { AnimatedBrand } from "./AnimatedBrand"
 import { AdsDisplayProvider, AdRail, MobileAdBanner, OfficialNotice } from "./AdsDisplay"
 import { ConnectTonButton } from "./ConnectTonButton"
@@ -16,6 +16,42 @@ function watchPhone(update:()=>void){
   return ()=>media.removeEventListener("change",update)
 }
 function onPhone(){return window.matchMedia(phoneQuery).matches}
+
+// Keep the three links centered, shifting only as far as the brand requires.
+// Measure translated text at its natural size so long labels also fit narrow screens.
+function PhonePrimary({items}:{items:{to:string;en:string;zh:string}[]}){
+  const {t}=useLanguage()
+  const nav=useRef<HTMLElement>(null)
+  useLayoutEffect(()=>{
+    const links=nav.current
+    const row=links?.parentElement
+    const brand=links?.previousElementSibling
+    const menu=links?.nextElementSibling
+    if(!links||!row||!brand||!menu)return
+    const fit=()=>{
+      const rect=row.getBoundingClientRect()
+      const left=brand.getBoundingClientRect().right-rect.left+8
+      const right=menu.getBoundingClientRect().left-rect.left
+      const scale=Math.max(0,Math.min(1,(right-left)/links.offsetWidth))
+      const width=scale*links.offsetWidth
+      links.style.left=Math.max(left,Math.min((rect.width-width)/2,right-width))+"px"
+      links.style.transform="scale("+scale+")"
+    }
+    const observer=new ResizeObserver(fit)
+    for(const element of [row,brand,links,menu])observer.observe(element)
+    fit()
+    return ()=>observer.disconnect()
+  },[])
+  return <nav className="phone-primary" ref={nav}>
+    {items.map(item=><Link key={item.to} to={item.to}>{t(item.en,item.zh)}</Link>)}
+  </nav>
+}
+
+const platformLinks=[
+  {...NAV_ITEMS.about,icon:<><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7v.4"/></>},
+  {...NAV_ITEMS.terms,icon:<path d="M6 2.5h12a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM8 8l2 2 4-4M8 14h8m-8 3h6"/>},
+  {...NAV_ITEMS.privacy,en:"Privacy Policy",zh:"隐私政策",icon:<path d="M12 2 3.5 5v6c0 5 3.8 8.5 8.5 11 4.7-2.5 8.5-6 8.5-11V5ZM8 11.5l3 3 5-6"/>}
+]
 
 export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const { language, setLanguage, t } = useLanguage()
@@ -57,7 +93,7 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
           (marketReview?" min-[1240px]:grid min-[1240px]:grid-cols-[1fr_auto_1fr]":"")}>
           <AnimatedBrand />
           {mobile?<>
-
+            <PhonePrimary items={primary}/>
             <button type="button" className="account-open" aria-haspopup="dialog" aria-label={t("Account menu","账户菜单")}
               onClick={()=>drawer.current?.showModal()}>
               <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 5h18M3 12h18M3 19h18"/></svg>
@@ -68,12 +104,19 @@ export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
                 <button type="button" className="account-close" aria-label={t("Close","关闭")} onClick={closeDrawer}>
                   <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" strokeWidth="2"><path d="M4 4l16 16M20 4 4 20"/></svg>
                 </button>
-                <ConnectTonButton inline beforeConnect={closeDrawer}/>
-                <nav>
-                  <Link to="/my-usernames">{t("My Usernames","我的用户名")}</Link>
-                  {primary.map(item=><Link key={item.to} to={item.to}>{t(item.en,item.zh)}</Link>)}
-                  {languageMenu}
-                </nav>
+                <div className="drawer-content">
+                  <ConnectTonButton inline beforeConnect={closeDrawer}/>
+                  <nav className="drawer-platform" aria-labelledby="platform-label">
+                    <h2 id="platform-label">{t("Platform","平台")}</h2>
+                    {platformLinks.map(item=><Link key={item.to} to={item.to}>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6">{item.icon}</svg>
+                      {t(item.en,item.zh)}
+                    </Link>)}
+                    {languageMenu}
+                  </nav>
+                </div>
+                <p className="drawer-hint">{t("Connect TON to view assets and orders. Connect Telegram to manage usernames.","连接 TON 查看资产和订单，连接 Telegram 管理用户名。")}</p>
                 <div className="drawer-telegram"><ConnectTelegramButton/></div>
               </div>
             </dialog>

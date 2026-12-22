@@ -9298,5 +9298,35 @@
     "ja": "デモ用 TON ウォレット",
     "fr": "Portefeuille TON de démo",
     "es": "Billetera TON de prueba"
+  },
+  "Platform": {
+    "en": "Platform",
+    "zh": "平台",
+    "zh-TW": "平台",
+    "ru": "Платформа",
+    "ar": "المنصة",
+    "ja": "プラットフォーム",
+    "fr": "Plateforme",
+    "es": "Plataforma"
+  },
+  "Privacy Policy": {
+    "en": "Privacy Policy",
+    "zh": "隐私政策",
+    "zh-TW": "隱私權政策",
+    "ru": "Политика конфиденциальности",
+    "ar": "سياسة الخصوصية",
+    "ja": "プライバシーポリシー",
+    "fr": "Politique de confidentialité",
+    "es": "Política de privacidad"
+  },
+  "Connect TON to view assets and orders. Connect Telegram to manage usernames.": {
+    "en": "Connect TON to view assets and orders. Connect Telegram to manage usernames.",
+    "zh": "连接 TON 查看资产和订单，连接 Telegram 管理用户名。",
+    "zh-TW": "連接 TON 查看資產和訂單，連接 Telegram 管理使用者名稱。",
+    "ru": "Подключите TON для просмотра активов и заказов, а Telegram — для управления именами пользователей.",
+    "ar": "اربط TON لعرض الأصول والطلبات، واربط Telegram لإدارة أسماء المستخدمين.",
+    "ja": "TON に接続して資産と注文を確認し、Telegram に接続してユーザー名を管理できます。",
+    "fr": "Connectez TON pour voir vos actifs et commandes, et Telegram pour gérer vos noms d’utilisateur.",
+    "es": "Conecta TON para ver tus activos y pedidos. Conecta Telegram para gestionar nombres de usuario."
   }
 }
