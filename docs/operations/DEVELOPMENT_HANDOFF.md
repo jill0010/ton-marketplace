@@ -1,5 +1,14 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-22 UTC+8 · W06 #22 仅隔离报价候选
+
+角色 A，基线 #97 已合并 `5ead90a410c416189fc44c2ed3ea5c7d2461bc49`，[合并后 CI](https://github.com/jill0010/ton-marketplace/actions/runs/51049878738) 及 [W05 实时交接](https://github.com/jill0010/ton-marketplace/issues/21)。仅 `work/w06-official-gram-quotes`，PR 与审核实时状态见 [#22](https://github.com/jill0010/ton-marketplace/issues/22)。
+
+- W04 可信在售商品记录进入 priceOfficial / priceOfficialBatch。固定 GRAM 使用原始纳单位，不依赖行情。USDT 微单位不变，复用 V4 quoteAnchorNano 向上取整至 1 纳 GRAM，批量最多 50 件，同一次行情同一时刻，缺失、超时或来源不匹配拒绝。未设全局锁价。单次报价取服务端订单截止、行情过期和最大新鲜度截止的最早值。合成测试时长和来源不构成生产决策。实际来源、最大年龄及单次报价策略待业主批准；现有 cachedV4Rate 可作候选输入，需由可信后端绑定来源，不接受前端指定。
+- prepareOfficialQuote 返回待执行的参数化语句。仅 W07 在可信交易中调用。独立 DEV SQL w06-official-quotes.sql 校验 W04 最新版本、状态与授权确权、整数金额、W05 配置版本，报价与收款快照同事务。无新调用授权、路由、真实行情、钱包或部署。历史付款和全额退款基数取已确认的原单 GRAM 总额，不按新行情或净额重算。W07 仍须负责订单和买家绑定、库存锁、真实付款与到账、晚付及幂等核对；W11 负责实际退款。Bot 确权保持 HOLD。W08 仍需接入统一页面。
+- 验证使用现有 CI Node 合成测试和一次性 PG W04/W05 夹具。失败时停止并丢弃测试库。未改真实环境、历史迁移、生产资金或 #89。不将 W05/W06 加入 W04 部署包。
+- [W04 正式接入顺序](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7949273559) 沿用。独立管理来源可拟用 w04-staging-admin.pages.dev（仅建议，未查可用性、未创建、未授权绑定），以实际确认 origin 和 /admin/products 为准。OFF 静态包不可通过修改后端开关开启，ON 须另批目标构建。证明页与管理端分离。可信签发按 [最简方案](W04_TRUSTED_SIGNER_MINIMUM_PLAN.md) 核验公钥和独立指纹，明确独立责任，未绑定前 HOLD。
+
 ## 2026-12-22 UTC+8 · W05 #21 收款配置与内扣首个隔离候选
 
 角色 A，基线 #96 合并 `11d06aed8cd9dc115842e5d19a55e83e14d2f272`，[push CI](https://github.com/jill0010/ton-marketplace/actions/runs/51041553099) 19/19。#89 独立安全 HOLD。[W04 断点](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7948494603) 与 [W08 接口盘点](https://github.com/jill0010/ton-marketplace/issues/25#issuecomment-7948429230) 已登记。当前分支 `work/w05-official-receipt-fees` ，实时 PR、CI 和授权见 [#21](https://github.com/jill0010/ton-marketplace/issues/21)。本段只描述实现，未预判合并或云端状态。
