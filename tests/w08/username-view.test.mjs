@@ -1,7 +1,7 @@
 import {auctionResources} from "../../preview/market/auction-resources.ts"
 import test from "node:test"
 import assert from "node:assert/strict"
-import {usernameCopy} from "../../src/lib/username-copy.ts"
+import {usernameCopy,usernameDaySuffix} from "../../src/lib/username-copy.ts"
 import {dialogCopy} from "../../preview/market/username-dialog-copy.ts"
 import {bidValues,usdReference,usernameActions} from "../../src/lib/username-view.ts"
 
@@ -80,6 +80,16 @@ test("username labels retain the literal asterisks and the transaction date is s
   assert.equal(t("watch"),"Subscribe to updates")
   assert.equal(t("bought"),"Purchased on")
   assert.equal(dialogCopy("en")("learn"),"Learn More")
+})
+
+test("username timer uses the day count for English inflection and preserves other locales",()=>{
+  assert.equal(usernameCopy("en")("left"),"Ends in")
+  for(const [days,expected] of [[0,"0 days"],[1,"1 day"],[6,"6 days"],[21,"21 days"]]){
+    assert.equal(days+usernameDaySuffix("en",days),expected)
+  }
+  for(const locale of ["ru","zh","zh-TW","ar","es","fr","ja"]){
+    assert.equal(usernameDaySuffix(locale,1),usernameCopy(locale)("days"))
+  }
 })
 
 test("all eight languages cover the username sale and auction guide",()=>{

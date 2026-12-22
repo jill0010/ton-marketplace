@@ -2,7 +2,7 @@ import {useLayoutEffect,useRef,useState} from "react"
 import {useLanguage} from "../lib/useLanguage"
 import {gram} from "../lib/unified-storefront"
 import {bidValues,usdReference,usernameActions,type UsernameView,type RecordLine} from "../lib/username-view"
-import {usernameCopy} from "../lib/username-copy"
+import {usernameCopy,usernameDaySuffix} from "../lib/username-copy"
 import {OffchainMarketFrame} from "./OffchainMarketFrame"
 import {GramTokenMark} from "./GramTokenMark"
 import "./username-detail.css"
@@ -62,15 +62,23 @@ function RollingDigit({digit}:{digit:string}){
 }
 
 function Clock({seconds}:{seconds:number}){
-  const t=usernameCopy(useLanguage().language)
+  const {language}=useLanguage()
+  const t=usernameCopy(language)
   const part=(n:number)=>String(Math.floor(n)%60).padStart(2,"0")
-  const days=String(Math.floor(seconds/86400))
+  const days=Math.floor(seconds/86400)
+  const unit=usernameDaySuffix(language,days)
   const hours=part(seconds/3600%24),minutes=part(seconds/60),secs=part(seconds)
   const digits=(value:string)=>Array.from(value,(digit,i)=><RollingDigit key={value.length-i} digit={digit}/>)
-  const label=t("left")+" "+days+t("days")+" "+hours+":"+minutes+":"+secs
-  return <div className="ud-clock" role="timer" aria-label={label}><span>{t("left")}</span><bdi dir="ltr" aria-hidden="true">
-    <b>{digits(days)}{t("days")}</b> : <b>{digits(hours)}</b> : <b>{digits(minutes)}</b> : <b>{digits(secs)}</b>
-  </bdi></div>
+  const label=t("left")+" "+days+unit+" "+hours+":"+minutes+":"+secs
+  return <div className="ud-clock" role="timer" aria-label={label}>
+    <span>{t("left")}</span>
+    <bdi dir="ltr" aria-hidden="true">
+      <b className="ud-days">{digits(String(days))}{unit}</b>
+      <span>:</span><b>{digits(hours)}</b>
+      <span>:</span><b>{digits(minutes)}</b>
+      <span>:</span><b>{digits(secs)}</b>
+    </bdi>
+  </div>
 }
 const icons={
   offer:"M2 7l4-3 5 2 5-2 6 3-2 9-3 1m-15-10 2 9 3 1m3-10-3 4c-1 2 1 3 3 2l3-3 6 6c1 1-1 3-2 2l-3-3m3 3c0 2-2 3-3 2l-3-3m3 3c-1 2-3 1-5-1l-3-3",

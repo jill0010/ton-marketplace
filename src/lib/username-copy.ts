@@ -28,8 +28,8 @@ const labels={
   offer:["Make offer","Предложить цену","匿名议价","匿名議價","عرض مجهول","Negociar","Faire une offre","匿名で交渉"],
   contact:["Contact seller","Написать продавцу","联系卖家","聯絡賣家","راسل البائع","Contactar","Contacter","出品者に連絡"],
   share:["Share & earn","Поделиться","分享赚收益","分享賺收益","شارك واربح","Compartir y ganar","Partager et gagner","共有で報酬"],
-  left:["Time left","Осталось","剩余时间","剩餘時間","المتبقي","Tiempo restante","Temps restant","残り時間"],
-  days:["d","д","天","天","ي","d","j","日"],
+  left:["Ends in","Осталось","剩余时间","剩餘時間","المتبقي","Tiempo restante","Temps restant","残り時間"],
+  days:["days","д","天","天","ي","d","j","日"],
   history:["Ownership history","История владения","所有权历史","所有權歷史","سجل الملكية","Historial de propiedad","Historique de propriété","所有履歴"],
   bids:["Bid history","История ставок","出价历史记录","出價歷史記錄","سجل المزايدات","Historial de pujas","Historique des enchères","入札履歴"],
   price:["Price","Цена","价格","價格","السعر","Precio","Prix","価格"],
@@ -39,5 +39,10 @@ const labels={
   transfer:["Transferred","Передано","已转移","已轉移","نُقل","Transferido","Transféré","移転済み"],
   more:["Show more","Показать ещё","显示更多","顯示更多","عرض المزيد","Mostrar más","Afficher plus","さらに表示"],
 } as const
+export function usernameDaySuffix(language:Language,days:number){
+  if(language==="en")return days===1?" day":" "+labels.days[0]
+  return labels.days[index[language]]
+}
+
 export function usernameCopy(language:Language){return (key:keyof typeof labels|"buyFor")=>
   key==="buyFor"?(language==="en"?"Buy for":labels.buy[index[language]]):labels[key][index[language]]}
