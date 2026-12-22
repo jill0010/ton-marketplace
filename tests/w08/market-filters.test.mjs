@@ -1,0 +1,53 @@
+import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
+import test from "node:test"
+import {filterMarket,initialFilters,sorts,statuses} from "../../src/lib/market-filters.ts"
+
+const facts=[
+  {key:"b",number:"8881277",listedAt:20,price:9007199254740993n},
+  {key:"c",number:"8881234",listedAt:10,price:9007199254740992n},
+  {key:"a",number:"8885111",listedAt:30,price:9007199254740994n},
+].map(item=>({...item,category:"number",status:"sale"}))
+const apply=(ordered,opts={},category="number",rows=ordered.map(f=>f.key).reverse())=>
+  filterMarket(rows,x=>x,{ordered,now:100},category,{...initialFilters,...opts})
+
+test("Hot and Recommended preserve supplied positions through search and digit filtering",()=>{
+  assert.deepEqual(statuses,["hot","auction","sold","sale"])
+  assert.deepEqual(sorts,["recommended","high","low","recent","ending"])
+  assert.deepEqual(initialFilters,{status:"hot",sort:"recommended",digits:"include"})
+  assert.deepEqual(apply(facts),["b","c","a"])
+  assert.deepEqual(apply(facts,{digits:"exclude"}),["b","a"])
+  assert.deepEqual(apply(facts,{digits:"exclude",sort:"high",status:"sale"},"number",["b","c"]),["b"])
+  assert.deepEqual(apply(facts,{digits:"exclude",sort:"high",status:"sale"}),["a","b"])
+  assert.deepEqual(apply([...facts,facts[0]]),[])
+  assert.deepEqual(apply([],{},"number",["b"]),[])
+  assert.deepEqual(apply(facts.map(f=>({...f,category:"gift"})),{digits:"exclude"},"gift"),["b","c","a"])
+})
+test("price ordering uses snapshot nano units, null last and stable ties",()=>{
+  const rows=[...facts,{...facts[1],key:"d",price:null}]
+  assert.deepEqual(apply(rows,{sort:"high"}),["a","b","c","d"])
+  assert.deepEqual(apply(rows,{sort:"low"}),["c","b","a","d"])
+  assert.deepEqual(apply(facts,{sort:"recent"}),["a","b","c"])
+  assert.deepEqual(apply(facts.map(f=>({...f,price:1n,listedAt:1})),{sort:"high"}),["a","b","c"])
+})
+test("sale, display, auctions and settlement remain distinct, no inferred deadlines",()=>{
+  const make=(key,status,endsAt)=>({...facts[0],key,status,endsAt})
+  const rows=[make("sold","sold",70),make("old","auction",100),make("open","auction",125),
+    make("missing","auction"),make("fixed","sale"),make("timed","sale",120),
+    make("expired","sale",90),make("view","display")]
+  assert.deepEqual(apply(rows),["open","fixed","timed","view"])
+  assert.deepEqual(apply(rows,{status:"sale"}),["fixed","timed"])
+  assert.deepEqual(apply(rows,{status:"auction"}),["open"])
+  assert.deepEqual(apply(rows,{status:"sold"}),["sold"])
+  assert.deepEqual(apply(rows,{sort:"ending"}),["timed","open"])
+  assert.deepEqual(apply(rows,{status:"sold",sort:"ending"}),[])
+  assert.deepEqual(apply(rows.map(f=>({...f,category:"offchain"})),{status:"auction"},"offchain"),[])
+  assert.deepEqual(apply(facts,{sort:"ending"}),[])
+})
+test("filter labels available in all existing languages",()=>{
+  const copy=JSON.parse(readFileSync(new URL("../../src/lib/public-ui-copy.json",import.meta.url),"utf8"))
+  for(const label of ["Hot Usernames","Hot Numbers","Hot Gifts","Hot Assets","On auction","Sold","For sale",
+    "Recommended","Price high to low","Price low to high","Recently listed","Ending soon","Include 4","Exclude 4"]){
+    for(const lang of ["en","zh","zh-TW","ru","ar","ja","fr","es"])assert.ok(copy[label]?.[lang],label+" "+lang)
+  }
+})

@@ -17,6 +17,18 @@ export const peers=publicPeers.map(({row,nano},i)=>{
 export function peerId(index:number){
   return publicPeers[index]?.row.productId
 }
+// The synthetic service order is illustrative only. No client-side scoring,
+// artificial sales, auction states or deadlines.
+export const market:import("../../src/lib/market-filters").MarketSnapshot={
+  now:catalog.now,
+  ordered:views.map(({row,nano})=>{
+    const peer=peers[publicPeers.findIndex(x=>x.row.productId===row.productId)]
+    return {key:peer?.username??row.productId,listedAt:row.listedAt,price:nano,
+      category:row.kind==="phone_number"?"number":row.kind==="username"||row.kind==="gift"?row.kind:"offchain",
+      number:row.kind==="phone_number"?row.title:undefined,
+      status:row.state==="listed"?"sale":"display"}
+  })
+}
 // Only the HomePage display fields are projected. Never invent a payment route.
 const products=views.flatMap(({row,nano,anchor})=>{
   if(nano===null||row.state!=="listed"||!["phone_number","username","gift"].includes(row.kind))return []

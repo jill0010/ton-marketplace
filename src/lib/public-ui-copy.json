@@ -9078,5 +9078,165 @@
     "ja": "所有権または販売権限が無効になると、出品が停止される場合があります。確認は支払いを保証するものではありません。",
     "fr": "L’annonce peut être suspendue si la propriété ou l’autorisation de vente n’est plus valide. La vérification ne garantit pas le paiement.",
     "es": "La publicación puede suspenderse si la propiedad o la autorización de venta deja de ser válida. La verificación no garantiza el pago."
+  },
+  "Hot Numbers": {
+    "en": "Hot Numbers",
+    "zh": "热门号码",
+    "zh-TW": "熱門號碼",
+    "ru": "Популярные номера",
+    "ar": "الأرقام الرائجة",
+    "ja": "人気の番号",
+    "fr": "Numéros populaires",
+    "es": "Números populares"
+  },
+  "Hot Usernames": {
+    "en": "Hot Usernames",
+    "zh": "热门用户名",
+    "zh-TW": "熱門使用者名稱",
+    "ru": "Популярные имена",
+    "ar": "أسماء المستخدمين الرائجة",
+    "ja": "人気のユーザー名",
+    "fr": "Noms d’utilisateur populaires",
+    "es": "Usuarios populares"
+  },
+  "Hot Gifts": {
+    "en": "Hot Gifts",
+    "zh": "热门礼物",
+    "zh-TW": "熱門禮物",
+    "ru": "Популярные подарки",
+    "ar": "الهدايا الرائجة",
+    "ja": "人気のギフト",
+    "fr": "Cadeaux populaires",
+    "es": "Regalos populares"
+  },
+  "Hot Assets": {
+    "en": "Hot Assets",
+    "zh": "热门资产",
+    "zh-TW": "熱門資產",
+    "ru": "Популярные активы",
+    "ar": "الأصول الرائجة",
+    "ja": "人気の資産",
+    "fr": "Actifs populaires",
+    "es": "Activos populares"
+  },
+  "On auction": {
+    "en": "On auction",
+    "zh": "拍卖中",
+    "zh-TW": "拍賣中",
+    "ru": "На аукционе",
+    "ar": "في المزاد",
+    "ja": "オークション中",
+    "fr": "Aux enchères",
+    "es": "En subasta"
+  },
+  "Recommended": {
+    "en": "Recommended",
+    "zh": "智能推荐",
+    "zh-TW": "智慧推薦",
+    "ru": "Рекомендуемые",
+    "ar": "موصى به",
+    "ja": "おすすめ",
+    "fr": "Recommandé",
+    "es": "Recomendado"
+  },
+  "Price high to low": {
+    "en": "Price high to low",
+    "zh": "价格从高到低",
+    "zh-TW": "價格從高到低",
+    "ru": "Сначала дорогие",
+    "ar": "السعر من الأعلى إلى الأدنى",
+    "ja": "価格の高い順",
+    "fr": "Prix décroissant",
+    "es": "Precio de mayor a menor"
+  },
+  "Price low to high": {
+    "en": "Price low to high",
+    "zh": "价格从低到高",
+    "zh-TW": "價格從低到高",
+    "ru": "Сначала дешёвые",
+    "ar": "السعر من الأدنى إلى الأعلى",
+    "ja": "価格の安い順",
+    "fr": "Prix croissant",
+    "es": "Precio de menor a mayor"
+  },
+  "Recently listed": {
+    "en": "Recently listed",
+    "zh": "最近上架",
+    "zh-TW": "最近上架",
+    "ru": "Сначала новые",
+    "ar": "المضاف حديثًا",
+    "ja": "新着順",
+    "fr": "Ajouts récents",
+    "es": "Más recientes"
+  },
+  "Ending soon": {
+    "en": "Ending soon",
+    "zh": "即将结束",
+    "zh-TW": "即將結束",
+    "ru": "Скоро завершатся",
+    "ar": "ينتهي قريبًا",
+    "ja": "終了間近",
+    "fr": "Fin prochaine",
+    "es": "Finalizan pronto"
+  },
+  "Include 4": {
+    "en": "Include 4",
+    "zh": "含4",
+    "zh-TW": "含4",
+    "ru": "Включая 4",
+    "ar": "السماح بالرقم 4",
+    "ja": "4を許可",
+    "fr": "4 autorisé",
+    "es": "Incluir 4"
+  },
+  "Exclude 4": {
+    "en": "Exclude 4",
+    "zh": "不含4",
+    "zh-TW": "不含4",
+    "ru": "Без 4",
+    "ar": "استبعاد الرقم 4",
+    "ja": "4を除外",
+    "fr": "Sans 4",
+    "es": "Excluir 4"
+  },
+  "Number filter": {
+    "en": "Number filter",
+    "zh": "号码筛选",
+    "zh-TW": "號碼篩選",
+    "ru": "Фильтр номеров",
+    "ar": "تصفية الأرقام",
+    "ja": "番号フィルター",
+    "fr": "Filtrer les numéros",
+    "es": "Filtrar números"
+  },
+  "Sort by": {
+    "en": "Sort by",
+    "zh": "商品排序",
+    "zh-TW": "商品排序",
+    "ru": "Сортировка",
+    "ar": "ترتيب حسب",
+    "ja": "並べ替え",
+    "fr": "Trier par",
+    "es": "Ordenar por"
+  },
+  "{count} demo items": {
+    "en": "{count} demo items",
+    "zh": "{count} 件模拟商品",
+    "zh-TW": "{count} 件模擬商品",
+    "ru": "Примеры: {count}",
+    "ar": "عناصر تجريبية: {count}",
+    "ja": "サンプル {count} 件",
+    "fr": "{count} exemples",
+    "es": "{count} ejemplos"
+  },
+  "Display only": {
+    "en": "Display only",
+    "zh": "仅展示",
+    "zh-TW": "僅展示",
+    "ru": "Только просмотр",
+    "ar": "للعرض فقط",
+    "ja": "表示のみ",
+    "fr": "Aperçu uniquement",
+    "es": "Solo vista previa"
   }
 }

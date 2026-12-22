@@ -7,6 +7,8 @@ import { useLanguage } from "../lib/useLanguage"
 export type OffchainCatalogStatus = "loading" | "ready" | "closed" | "failed"
 
 type Props = {
+  filterBar?: React.ReactNode
+  filterTitle?: string
   status: OffchainCatalogStatus
   items: UnifiedMarketListing[]
   matched: number
@@ -20,7 +22,7 @@ type Props = {
   onPageChange: (offset: number) => void
 }
 
-export function OffchainHomeListings({status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
+export function OffchainHomeListings({filterBar,filterTitle,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const typeLabel=(item:UnifiedMarketListing)=>item.chat_type==="bot"?"Bot":item.chat_type==="supergroup"?t("Public group","公开群组"):t("Public channel","公开频道")
@@ -29,7 +31,7 @@ export function OffchainHomeListings({status,items,matched,refreshing,kind,onKin
 
   return <section>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-      <h2 className="text-xl font-semibold tracking-tight text-white">{t("Off-chain marketplace","未上链资产市场")}</h2>
+      <h2 className="text-xl font-semibold tracking-tight text-white">{filterTitle??t("Off-chain marketplace","未上链资产市场")}</h2>
       <div className="flex flex-wrap items-center gap-2">
         <Link to="/my-usernames" className="px-2 text-sm text-sky-300">{t("My Usernames","我的用户名")}</Link>
         <Link to="/channels/orders" className="px-2 text-sm text-sky-300">{t("My orders","我的订单")}</Link>
@@ -39,10 +41,11 @@ export function OffchainHomeListings({status,items,matched,refreshing,kind,onKin
           <option value="supergroup">{t("Groups","群组")}</option>
           <option value="bot">Bot</option>
         </select>
-        <button type="button" onClick={onTogglePrice} className={controlClass} aria-label={t("Toggle price ranking order","切换价格排行顺序")}>
+        {!filterBar&&<button type="button" onClick={onTogglePrice} className={controlClass} aria-label={t("Toggle price ranking order","切换价格排行顺序")}>
           {t("Price Ranking","价格排行")} <span className="text-sky-300">{sort==="price_desc"?"↓":sort==="price_asc"?"↑":""}</span>
-        </button>
+        </button>}
         <button type="button" onClick={onRefresh} disabled={refreshing||status==="loading"} className={controlClass}>{t("Refresh","刷新")}</button>
+        {filterBar}
       </div>
     </div>
 

@@ -8,7 +8,7 @@ import {MarketplaceInfoPage} from "../../src/pages/MarketplaceInfoPage"
 import {BuyerHistory,CheckoutConfirm} from "../../src/components/UnifiedStorefront"
 import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {route} from "../w08/routes"
-import {catalog,views,orders,peers,peerId,previews} from "./snapshot"
+import {market,catalog,views,orders,peers,peerId,previews} from "./snapshot"
 import "../../src/index.css"
 
 declare const INITIAL:string
@@ -47,7 +47,7 @@ function Shop(){
   const {pathname,search}=useLocation()
   useEffect(()=>{window.parent.postMessage({kind:"view",path:pathname+search},"*")},[pathname,search])
   return <Routes><Route element={<Layout/>}>
-    <Route index element={<HomePage/>}/>
+    <Route index element={<HomePage market={market}/>}/>
     <Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>
     <Route path="/channels/orders" element={<><Link className="text-sky-300" to="/?category=offchain">← 返回商城</Link><BuyerHistory orders={orders}/></>}/>
     {["/username/:username","/product/:id","/channels/:chatId","/channels/manual/:manualUsername","/confirm/:id"]

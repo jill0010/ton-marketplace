@@ -67,7 +67,8 @@ try {
       const dom=test.stdout.split('<div id="root">')[1]?.split("<script>")[0]??""
       const has=(...labels)=>assert.ok(labels.every(s=>dom.includes(s)),device+path+" missing "+labels.filter(s=>!dom.includes(s)))
       has("FREEGMENT","Connect Telegram","Connect TON","Telegram Premium")
-      if(path==="/")has("home-product-search","+888 1234 8888","未上链资产","收藏礼物","1250.000000")
+      if(path==="/")has("home-product-search","+888 1234 8888","未上链资产","收藏礼物","1250.000000",
+        "热门号码","含4","智能推荐",'data-filter="digits"','data-filter="status"','data-filter="sort"')
       else if(path==="/username/nebula")has("@nebula","出售价格","资产资料","本站可信交易历史","预览付款确认")
       else if(path==="/channels/orders")has("218","FG-260")
       else if(path.startsWith("/confirm/")){

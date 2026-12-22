@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-22 UTC+8 · W08 仅原商城筛选区 · 最新
+
+1. A 在 HomePage 和 OffchainHomeListings 复用同一筛选栏。四类热门、状态、五种排序、号码含 4 选项及组合查询。已补[永久规范](../../AGENTS.md)及[预览反馈](STOREFRONT_DESIGN_REVIEW.md)。
+2. Freegment-W08-Filters.html 仅离线模拟，实测桌面搜索叠加筛选、详情返回及 390px 英文换行和切类。原应用未传入模拟快照，未开放业务。
+3. 候选 `4022988b8f116687237df9c0865402b45283f503`，分支 `work/w08-existing-detail-and-order-compat`。精确 SHA、门禁、复核记录以 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 和 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 最新记录为准。
+4. 历史第十三项有推流方向与建议，现目录按时间或 ID 读取，未找到已接入的推荐服务。真实排序、拍卖、已售与截止事实待核实。不得自行定义算法。
+5. 待业主两端反馈。真实接入须检验同一可信快照、跨页顺序、组合搜索和有效时限。回退仅撤本次增量并弃用该模拟文件。
+6. 视觉定稿、精确 HEAD 合并和真实环境分别审批。#89 HOLD。无部署、迁移、激活、签名、资金或生产变更，不重复历史验收。
+7. 接管 A 查 #25、#103、AGENTS 及界面记录。沿用原 Freegment 和六类共享详情，先处理业主意见并核对既有推流来源。
+
 ## 2026-12-22 UTC+8 · W04/W08 原商城源码接入 · 优先于下方 V1 记录
 
 1. A 按业主纠正和 12 月 19 日计划，沿用原 Freegment 组件、导航及视觉。V1 仅历史参考。所有角色阅读 [AGENTS](../../AGENTS.md) 及 [界面记录](STOREFRONT_DESIGN_REVIEW.md)。
