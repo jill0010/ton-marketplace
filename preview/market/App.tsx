@@ -1,0 +1,68 @@
+import {useState,useEffect,useLayoutEffect} from "react"
+import {createRoot} from "react-dom/client"
+import {Link,MemoryRouter,Route,Routes,useLocation,useParams,useNavigate,Navigate} from "react-router-dom"
+import {LanguageProvider} from "../../src/lib/language"
+import {Layout} from "../../src/components/Layout"
+import {HomePage} from "../../src/pages/HomePage"
+import {MarketplaceInfoPage} from "../../src/pages/MarketplaceInfoPage"
+import {BuyerHistory,CheckoutConfirm} from "../../src/components/UnifiedStorefront"
+import {W08AssetDetail} from "../../src/components/W08AssetDetail"
+import {route} from "../w08/routes"
+import {catalog,views,orders,peers,peerId,previews} from "./snapshot"
+import "../../src/index.css"
+
+declare const INITIAL:string
+function Hold(){
+  return <section role="status">此入口保留，离线预览未连接真实服务。 <Link className="text-sky-300" to="/">返回商城</Link></section>
+}
+function Detail(){
+  const {id,chatId,manualUsername,username}=useParams()
+  const {pathname,key}=useLocation()
+  const go=useNavigate()
+  const [order,setOrder]=useState(false)
+  useLayoutEffect(()=>window.scrollTo(0,0),[key])
+  const peer=peers.findIndex(p=>chatId?p.source==="customer"&&p.chat_id===chatId:
+    !!manualUsername&&p.source==="manual"&&p.username===manualUsername.toLowerCase())
+  const productId=username?route("#/username/"+username,catalog.items).id:
+    chatId||manualUsername?peerId(peer):id
+  const item=views.find(x=>x.row.productId===productId)
+  if(!item || (!chatId&&!manualUsername&&["channel","group","bot"].includes(item.row.kind)&&!pathname.startsWith("/confirm/")))return <Hold/>
+  const {row,nano}=item
+  const alias=peers[peer]?.username
+  const p=previews[row.productId]
+  const ready=row.kind!=="bot"&&row.state==="listed"&&nano!==null&&p?.version===row.version&&
+    BigInt(p.totalNano)===nano+BigInt(p.extraNano)
+  if(pathname.startsWith("/confirm/")){
+    if(!ready)return <Hold/>
+    return <CheckoutConfirm item={item} order={order} toggle={()=>setOrder(!order)}
+      back={<button type="button" className="mb-4 text-sky-300" onClick={()=>key==="default"?go("/"):go(-1)}>← 返回商品详情</button>}
+      p={{...p,orderId:p.reference,currency:"GRAM",network:"TON · 模拟",recipient:"DEMO · 无效地址",expiresAt:catalog.now+35}}/>
+  }
+  return <W08AssetDetail item={item} handle={alias} canReview={ready}
+    share={()=>{window.parent.postMessage({kind:"path",path:pathname},"*")}}
+    back={()=>key==="default"?go("/?category="+(alias?"offchain":row.kind==="phone_number"?"number":row.kind)):go(-1)}
+    review={()=>go("/confirm/"+row.productId)}/>
+}
+function Shop(){
+  const {pathname,search}=useLocation()
+  useEffect(()=>{window.parent.postMessage({kind:"view",path:pathname+search},"*")},[pathname,search])
+  return <Routes><Route element={<Layout/>}>
+    <Route index element={<HomePage/>}/>
+    <Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>
+    <Route path="/channels/orders" element={<><Link className="text-sky-300" to="/?category=offchain">← 返回商城</Link><BuyerHistory orders={orders}/></>}/>
+    {["/username/:username","/product/:id","/channels/:chatId","/channels/manual/:manualUsername","/confirm/:id"]
+      .map(path=><Route key={path} path={path} element={<Detail key={pathname}/>}/>)}
+    {["/about","/terms","/privacy","/top-auctions","/support"].map(path=>
+      <Route key={path} path={path} element={<MarketplaceInfoPage/>}/>)}
+    <Route path="*" element={<Hold/>}/>
+  </Route></Routes>
+}
+// Prevent modifier-clicks, outbound navigation and context menu escape in the review copy.
+document.addEventListener("click",e=>{
+  const a=(e.target as Element)?.closest("a")
+  if(a && (e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!a.getAttribute("href")?.startsWith("/")))e.preventDefault()
+},true)
+document.addEventListener("auxclick",e=>e.preventDefault())
+createRoot(document.getElementById("root")!).render(<LanguageProvider>
+  <MemoryRouter initialEntries={[INITIAL]}><Shop/></MemoryRouter>
+</LanguageProvider>)

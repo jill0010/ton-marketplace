@@ -27,7 +27,7 @@ function Summary({item,full=false}:{item:DisplayItem;full?:boolean}) {
 
 // Only supply a current, verified buyer response. On account change the
 // parent clears it immediately. No cached rows, payment links or repricing.
-function BuyerHistory({orders}:{orders:readonly OrderSummary[]}) {
+export function BuyerHistory({orders}:{orders:readonly OrderSummary[]}) {
   const {t}=useLanguage()
   const names={
     awaiting:t("Awaiting payment","待付款"),paid:t("Paid","已付款"),review:t("Under review","复核中"),
@@ -109,8 +109,17 @@ export function UnifiedStorefront({catalog,now,preview,orders}:{
     } catch { /* An unavailable preview must not leave a usable confirmation. */ }
     setScreen({selection,failed:true})
   }
-  if(!p) return <W08AssetDetail item={item} zh={language.startsWith("zh")}
+  if(!p) return <W08AssetDetail item={item}
     back={()=>setScreen(null)} review={showPreview} canReview={item.nano!==null && item.row.state==="listed"}/>
+  return <CheckoutConfirm item={item} p={p} order={!!order} back={back} toggle={()=>setScreen({...screen,order:!order})}/>
+}
+
+// Both consumers are read-only. The standalone file receives only a non-routable demo view.
+type Confirmation=Pick<Preview,"orderId"|"recipient"|"reference"|"extraNano"|"totalNano"|"currency"|"expiresAt"> & {network:string}
+export function CheckoutConfirm({item,p,order,back,toggle}:{
+  item:DisplayItem;p:Confirmation;order:boolean;back:React.ReactNode;toggle:()=>void
+}){
+  const {t}=useLanguage()
   return <section className="mx-auto max-w-xl p-4">
     {back}
     <article className={panel}>
@@ -129,7 +138,7 @@ export function UnifiedStorefront({catalog,now,preview,orders}:{
         </dl>
         <p className="mb-4 text-sm text-amber-200">{t("Preview only. Do not transfer. Network fees are separate.",
           "仅供预览，请勿转账。网络费另计。")}</p>
-        <button type="button" data-order className="mb-4 text-sky-300" onClick={()=>setScreen({...screen,order:!order})}>
+        <button type="button" data-order className="mb-4 text-sky-300" onClick={toggle}>
           {order?t("Back to confirmation","返回付款确认"):t("View order","查看订单")}</button>
         <button type="button" data-payment disabled className={action+" w-full"}>{t("Payment disabled","暂未开放付款")}</button>
     </article>

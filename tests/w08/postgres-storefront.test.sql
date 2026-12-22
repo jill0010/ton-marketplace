@@ -6,6 +6,7 @@ END $$;
 \ir ../../supabase/operations/w08-storefront-read.sql
 BEGIN;
 DO $$
+<<fixture>>
 DECLARE
  k text:='ton:nft:0:'||lpad(to_hex(1903),64,'0');
  pid uuid; allowed jsonb; entry jsonb; snapshot jsonb; who text; purchase w07_private.orders;
@@ -45,6 +46,24 @@ BEGIN
  IF EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,3))) THEN RAISE EXCEPTION 'stale release'; END IF;
  SELECT item INTO STRICT entry FROM w08_private.catalog(jsonb_build_object(pid::text,4)) AS c(item);
  IF entry->>'priceUnits' IS DISTINCT FROM '1000000001' THEN RAISE EXCEPTION 'revision price'; END IF;
+ -- A real W04 revision must invalidate the W08 view even with fresh proof.
+ -- Undo the synthetic delist before testing proof expiry independently.
+ BEGIN
+   INSERT INTO w04_official_private.listing_revision(asset_key,version,operation,price_mode,price_units,changed_by)
+   VALUES(k,5,'delist','fixed_gram',1000000001,gen_random_uuid());
+   IF EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,4))) OR
+      EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,5))) OR
+      NOT EXISTS(SELECT FROM w04_official_private.evidence WHERE asset_key=k AND inventory_state='reserved') OR
+      NOT EXISTS(SELECT FROM w04_official_private.listing_revision WHERE asset_key=k AND version=4 AND price_units=1000000001) OR
+      NOT EXISTS(SELECT FROM public.paid_order AS old WHERE old.id=1 AND old.snapshot=fixture.snapshot)
+   THEN RAISE EXCEPTION 'delist visibility or snapshot'; END IF;
+   RAISE EXCEPTION USING ERRCODE='W0801', MESSAGE='rollback fixture delist';
+ EXCEPTION WHEN SQLSTATE 'W0801' THEN
+   IF SQLERRM<>'rollback fixture delist' THEN RAISE; END IF;
+ END;
+ IF NOT EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,4)) AS c(item) WHERE item=entry)
+ THEN RAISE EXCEPTION 'delist subtransaction rollback'; END IF;
+ RAISE NOTICE 'PASS W08 W04 delist removes current and stale releases, retains inventory and history';
  UPDATE w04_official_private.ownership_observation SET observed_at=clock_timestamp()-interval '10 minutes' WHERE asset_key=k;
  IF EXISTS(SELECT FROM w08_private.catalog(jsonb_build_object(pid::text,4))) THEN RAISE EXCEPTION 'expired proof'; END IF;
  RAISE NOTICE 'PASS W08 stale revision, price update, proof expiry and legacy inventory conflict';

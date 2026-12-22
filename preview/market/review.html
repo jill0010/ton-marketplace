@@ -1,0 +1,45 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 原商城离线预览</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080a0e;color:#e8eaed;font:13px 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}
+aside{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:5px;gap:7px;background:#151923;border-bottom:1px solid #ffffff29}
+button{font:inherit;color:inherit;background:#212930;padding:6px 10px;border:1px solid #ffffff26;border-radius:6px;cursor:pointer}
+button[aria-pressed=true]{color:#7dd3fc;border-color:#38bdf8}
+iframe{width:100%;margin:0 auto;border:none;flex:1;min-height:0}dialog{background:#212930;color:inherit;border:1px solid #ffffff36;border-radius:10px;max-width:min(94vw,540px)}
+textarea{display:block;margin:10px 0;background:#0b0d12;color:white;width:100%;min-height:10em}
+@media(max-width:600px){[aria-pressed]{display:none}}
+</style></head>
+<body><aside><span>原商城预览 · 模拟数据 · 交易关闭</span>
+<button id="desktop" aria-pressed="true">桌面</button><button id="phone" aria-pressed="false">手机</button>
+<button id="notes">设计反馈</button></aside>
+<iframe title="Freegment 原商城" sandbox="allow-scripts"></iframe>
+<dialog><form method="dialog"><strong id="where"></strong><p>意见只留在本次打开的页面，关闭文件前请复制发回。可按页面记录希望保留、待修改和优化建议。</p>
+<textarea aria-label="设计反馈"></textarea><button id="select" type="button">全选以便复制</button> <button>返回</button></form></dialog>
+<script>
+const embedded="__EMBED__"
+const frame=document.querySelector("iframe"),get=id=>document.getElementById(id)
+const dialog=document.querySelector("dialog"),area=document.querySelector("textarea")
+let path=/^#\/[a-zA-Z0-9_@/?=-]*$/.test(location.hash)?location.hash.slice(1):"/"
+function view(mobile){
+ frame.style.maxWidth=mobile?"390px":"100%"
+ get("desktop").setAttribute("aria-pressed",String(!mobile))
+ get("phone").setAttribute("aria-pressed",String(mobile))
+}
+get("desktop").onclick=()=>view(false)
+get("phone").onclick=()=>view(true)
+get("notes").onclick=()=>{
+ const scope=(frame.clientWidth<640?"手机":"桌面")+" "+path
+ get("where").textContent=scope
+ area.value+=(area.value?"\n":"")+scope+"　"
+ dialog.showModal();area.focus();area.selectionStart=area.selectionEnd=area.value.length
+}
+get("select").onclick=()=>area.select()
+window.addEventListener("message",e=>{
+ if(e.source!==frame.contentWindow||typeof e.data?.path!=="string")return
+ if(e.data.kind==="view")path=e.data.path
+ if(e.data.kind==="path")window.prompt("本机预览路径，只能配合本文件打开", "#"+e.data.path)
+})
+frame.name=path
+frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(embedded),c=>c.charCodeAt(0)))
+</script></body></html>

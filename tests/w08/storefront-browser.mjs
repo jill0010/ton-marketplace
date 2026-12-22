@@ -30,6 +30,15 @@ try {
   const built=spawnSync(process.execPath,["--experimental-strip-types","preview/w08/build.mjs",owner],
     {encoding:"utf8",timeout:60000})
   assert.equal(built.status,0,String(built.error??built.stderr).slice(-800))
+  // V1 remains a historical fixture. Validate the actual marketplace payload separately.
+  const market=join(dir,"market.html")
+  const compile=spawnSync(process.execPath,["--experimental-strip-types","preview/market/build.mjs",market],
+    {encoding:"utf8",timeout:60000})
+  assert.equal(compile.status,0,String(compile.error??compile.stderr).slice(-800))
+  const delivery=await readFile(market,"utf8")
+  assert.ok(delivery.includes('sandbox="allow-scripts"') && delivery.includes("设计反馈"))
+  const payload=Buffer.from(delivery.match(/const embedded="([A-Za-z0-9+/=]+)"/)[1],"base64").toString("utf8")
+  assert.ok(payload.includes("connect-src 'none'")&&!payload.includes("tonconnect:"))
   const page=join(dir,"index.html")
   await writeFile(page,`<!doctype html><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
@@ -43,8 +52,35 @@ try {
     const body=result.stdout.match(/<body[^>]*>/)?.[0]
     assert.ok(body?.includes('data-result="PASS-12-'+device+'"'),device+" "+body)
     console.log("PASS W08",device,"6 categories x 2 sources; same layout, totals, order preview and payment HOLD")
+    // Render the exact inner document in Chrome. The shell supplies the initial
+    // MemoryRouter path via the review frame name, which dump-dom cannot enter.
+    const inner=join(dir,"inner.html")
+    for(const path of ["/","/username/nebula","/channels/manual/sample_bot_1","/channels/orders",
+      "/confirm/00000000-0000-4000-8000-000000000002"]){
+      await writeFile(inner,payload.replace("window.initialMarketPath=window.name",
+        "window.name="+JSON.stringify(path)+";window.initialMarketPath=window.name"))
+      const test=spawnSync(chrome,["--headless","--disable-background-networking","--disable-component-update",
+        "--no-first-run","--no-default-browser-check","--force-device-scale-factor=1","--window-size="+size,
+        "--user-data-dir="+join(dir,"original-"+device),"--virtual-time-budget=2500","--dump-dom",pathToFileURL(inner).href],
+        {encoding:"utf8",timeout:45000,maxBuffer:4000000})
+      assert.equal(test.status,0,String(test.error??test.stderr).slice(-500))
+      const dom=test.stdout.split('<div id="root">')[1]?.split("<script>")[0]??""
+      const has=(...labels)=>assert.ok(labels.every(s=>dom.includes(s)),device+path+" missing "+labels.filter(s=>!dom.includes(s)))
+      has("FREEGMENT","Connect Telegram","Connect TON","Telegram Premium")
+      if(path==="/")has("home-product-search","+888 1234 8888","未上链资产","收藏礼物","1250.000000")
+      else if(path==="/username/nebula")has("@nebula","出售价格","资产资料","本站可信交易历史","预览付款确认")
+      else if(path==="/channels/orders")has("218","FG-260")
+      else if(path.startsWith("/confirm/")){
+        has("350.2 GRAM","无效地址")
+        assert.match(dom,/<button[^>]*data-payment[^>]*disabled/)
+      }else{
+        has("Pixel Bot","仅展示")
+        assert.match(dom,/<button[^>]*data-preview[^>]*disabled/)
+      }
+    }
+    console.log("PASS W08 original Freegment",device,"home, numeric rows, username, Bot HOLD, orders and confirmation")
     // Read actual rendered HTML from the local delivery, not source literals.
-    for(const hash of ["#/","#/username/nebula","#/confirm/00000000-0000-4000-8000-000000000002","#/orders"]){
+    for(const hash of ["#/","#/confirm/00000000-0000-4000-8000-000000000002","#/orders"]){
       const preview=spawnSync(chrome,["--headless","--disable-background-networking","--disable-component-update",
         "--no-first-run","--no-default-browser-check","--force-device-scale-factor=1","--window-size="+size,
         "--user-data-dir="+join(dir,"review-"+device),"--virtual-time-budget=2500",
@@ -56,9 +92,6 @@ try {
         assert.equal((dom.match(/class="card"/g)??[]).length,16)
         assert.ok(dom.includes("极光蓝钻") && dom.includes("Pixel Bot"))
         assert.equal(dom.includes('class="bottom"'),device==="mobile")
-      }else if(hash==="#/username/nebula"){
-        assert.ok(dom.includes("出售价格") && dom.includes("资产资料") && dom.includes("@nebula") &&
-          dom.includes("本站可信交易历史") && dom.includes("预览付款确认"))
       }else if(hash==="#/orders"){
         assert.ok(dom.includes("订单详情") && dom.includes("218") && dom.includes("复核中"))
       }else{
@@ -66,7 +99,7 @@ try {
         assert.match(dom,/<button[^>]*disabled[^>]*>[^]*?付款未开放<\/button>/)
       }
     }
-    console.log("PASS W08 V1",device,"off-chain detail, username alias, offline file, 16 listings, preview-only confirmation, historical orders")
+    console.log("PASS W08 V1",device,"offline file, 16 listings, preview-only confirmation, historical orders")
   }
 } finally {
   await rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200})

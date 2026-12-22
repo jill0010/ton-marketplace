@@ -22,3 +22,15 @@ If a dependency is unmet or the user-approved product rule is unclear, pause the
 - Each frontend page group requires an owner-accessible interactive desktop and mobile preview before visual acceptance. Reuse the existing application and prior approved contracts. Use synthetic data, no production connection, real checkout, wallet request, signing or delivery. Hosting or deployment requires separate owner approval after confirming safety and no added fees.
 - Invite owner review of layout, palette, artwork, typography, interaction and mobile behavior. Maintain [the design log](docs/operations/STOREFRONT_DESIGN_REVIEW.md) by page, device and revision. Record explicit decisions, requested changes and optional improvements separately. Respond to feedback with a revised preview for confirmation. No inference of final approval from CI, a PR merge, silence or a local draft note.
 - Include preview version, feedback state and owner confirmation evidence in frontend handoffs. Keep independent backend and compatibility work moving while feedback is pending. Never expose requesters' private comments or credentials in fixtures.
+
+## Freegment 商城界面基线 · 2026-12-22 业主纠正 · 所有角色适用
+
+1. 原商城源码是界面基线。保留首页、导航、分类、列表、搜索、排序、配色、字体、布局、移动端框架和响应式断点。V1 及其资产详情修订均为未确认的历史参考，禁止转为正式页面、设计规范或默认入口。
+2. 用户名、+888 号码、礼物、频道、群组、Bot 的商品详情共用原 OffchainMarketPage 展示框架。保持原路由和既有交互，禁止复制近似样式单独维护。
+3. 官方和普通商品进入同一分类、列表、卡片、详情和付款确认。无来源专区、来源标记或额外确认。权限、上传、收款、手续费和交付的差异在后台处理。
+4. 用户名及号码以原文字展示。频道、群组不强制头像。收藏礼物按对应编号使用官方动画。业主允许素材暂缺时保留原卡位和文字，禁止装饰图、会员礼物或不匹配动画替代。
+5. 不因 W08 删除或替换既有模块、导航和业务交互。保留原匿名号码、用户名、收藏礼物、未上链资产入口及频道、群组、Bot 子筛选。
+6. 只在原页面框架内接入 W08 可信目录、详情、价格、订单和付款接口。保持既有消费者订单、历史快照及既有交易规则。
+7. 预览直接构建现有真实前端源码和组件，仅替换模拟数据与外部服务边界。禁止平行视觉原型、真实购买、签名、支付、发货及生产连接。
+8. 每组改动均先交付桌面、手机可交互预览。未经业主明确确认不得改变原视觉设计。CI、合并及视觉批准分别记录，部署另批。
+9. 任何角色在领取前读取上述要求和界面记录，PR、W08 Issue 及七项交接记录源码基线、真实复用组件、设备验收、意见与未完成项。保留已验证业务成果。

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
-import { GramTokenMark } from "../components/GramTokenMark"
+import {OffchainMarketFrame} from "../components/OffchainMarketFrame"
 import { OffchainPurchaseIntent } from "../components/OffchainPurchaseIntent"
 import { offchainDetail, tonAmount, type OffchainDetailListing } from "../lib/offchain-market"
 import { useLanguage } from "../lib/useLanguage"
@@ -92,24 +92,7 @@ export function OffchainMarketPage() {
   const outlineButton = "inline-flex min-h-11 items-center justify-center rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-zinc-100 transition hover:border-white/30 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
   const panel = "min-w-0 rounded-xl border border-white/10 bg-[#191e25] p-3 sm:p-4"
 
-  return <section className="mx-auto w-full max-w-3xl space-y-4 text-zinc-100">
-    <header className="flex flex-wrap items-center gap-3">
-      <button type="button" onClick={goBack} aria-label={t("Back to marketplace", "返回商品市场")} title={t("Back to marketplace", "返回商品市场")} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6 rtl:rotate-180" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg>
-      </button>
-      {c && <span aria-hidden="true" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-sky-400/20 bg-sky-500/10 text-sky-300">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></svg>
-        </span>}
-      <div className="min-w-0 flex-1">
-        <h1 className="break-words text-2xl font-bold tracking-tight text-white sm:text-3xl">{c ? <span dir="ltr">@{c.username}</span> : t("Asset details", "资产详情")}</h1>
-        {c && <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-400">{typeName}</p>}
-      </div>
-      {c && <span className={c.reserved ? "rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200" : "rounded-lg bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300"}>
-        {c.reserved ? t("Reserved", "已预订") : t("For sale", "出售中")}
-      </span>}
-    </header>
-
-    {catalog === "loading" ? <div role="status" className={panel}>{t("Loading listings…", "正在加载商品……")}</div>
+  const empty = catalog === "loading" ? <div role="status" className={panel}>{t("Loading listings…", "正在加载商品……")}</div>
     : catalog === "failed" ? <div role="alert" className={panel + " space-y-3"}>
       <p className="text-amber-200">{t("Channel market unavailable. Please retry.", "频道市场暂不可用，请重试。")}</p>
       <button type="button" onClick={() => setRevision(v => v + 1)} className={outlineButton}>{t("Retry", "重试")}</button>
@@ -119,46 +102,19 @@ export function OffchainMarketPage() {
       <button type="button" onClick={() => setRevision(v => v + 1)} className={outlineButton}>{t("Refresh", "刷新")}</button>
     </div>
     : !c ? <div role="status" className={panel}>{t("This listing is unavailable or no longer verified.", "该商品已下架或所有权核验已失效。")}</div>
-    : <>
-      {/* Shared grid rows stretch naturally to the height of the taller panel. */}
-      <div className="grid min-w-0 grid-cols-1 items-stretch gap-3 md:grid-cols-2">
-        <section aria-label={t("Price", "价格")} className={panel + " order-1 flex h-full flex-col md:col-start-1 md:row-start-1"}>
-          <h2 className="text-sm font-semibold text-[#9aabba]">{t("Sale price", "出售价格")}</h2>
-          <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2 text-xl font-bold text-white sm:text-2xl">
-            <GramTokenMark className="h-7 w-7 shrink-0"/>
-            <span className="break-all" dir="ltr">{tonAmount(c.price_nano)} GRAM</span>
-          </div>
-          <p className="mt-2 text-xs text-zinc-400">{t("Fixed price", "固定价格")}</p>
-          <div className="mt-auto pt-3 text-xs leading-5 text-zinc-400"><span className={c.ownership_verified?"text-emerald-300":"text-amber-200"}>{c.ownership_verified?t("Ownership verified", "所有权已验证"):t("Listing approved", "挂牌已核准")}</span></div>
-        </section>
-
-        <section aria-label={t("Asset information", "资产资料")} className={panel + " order-3 h-full md:col-start-2 md:row-start-1"}>
-          <h2 className="mb-2 text-sm font-semibold text-white">{t("Asset information", "资产资料")}</h2>
-          <dl className="divide-y divide-white/10 text-sm">
+    : null
+  return <OffchainMarketFrame goBack={goBack} copyLink={copyLink} copied={copied} empty={empty}
+    title={c?"@"+c.username:""} typeName={typeName} reserved={!!c?.reserved}
+    amount={c?tonAmount(c.price_nano)+" GRAM":""} pricing={t("Fixed price","固定价格")}
+    verification={c&&<span className={c.ownership_verified?"text-emerald-300":"text-amber-200"}>{c.ownership_verified?t("Ownership verified", "所有权已验证"):t("Listing approved", "挂牌已核准")}</span>}
+    fields={c&&<>
             <div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{t("Asset type", "资产类型")}</dt><dd className="font-semibold text-white">{typeName}</dd></div>
             <div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{t("Telegram username", "Telegram 用户名")}</dt><dd className="max-w-full break-all font-semibold text-white" dir="ltr">@{c.username}</dd></div>
             {telegramUrl && <div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{t("Public page", "公开网页")}</dt><dd className="min-w-0 break-all"><a href={telegramUrl} target="_blank" rel="noopener noreferrer" className="text-sky-300 hover:underline" dir="ltr">{telegramUrl}</a></dd></div>}
             {c.chat_type!=="bot"&&<div className="flex flex-wrap justify-between gap-2 py-2"><dt className="text-zinc-400">{c.chat_type==="channel"?t("Subscribers","订阅人数"):t("Members","成员数")}</dt><dd className="tabular-nums">{memberCount===null?t("Unknown","未知"):memberCount.toLocaleString()}</dd></div>}
-          </dl>
-        </section>
-
-        <section aria-label={t("Trade actions", "交易操作")} className="order-2 flex min-w-0 flex-col gap-2 md:col-start-1 md:row-start-2">
-          {c.source==="customer" && intentEnabled && !c.reserved ? <OffchainPurchaseIntent key={c.chat_id+":"+c.price_nano} listing={c}/> : <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50">
-            {c.reserved ? t("Reserved", "已预订") : t("Buy now — unavailable", "立即购买 · 暂未开放")}
-          </button>}
-          <p role="status" className="text-xs leading-5 text-amber-200">{t("Payment and delivery are disabled. Do not transfer funds or ownership.", "付款和交付暂未开放，请勿转账或转移所有权。")}</p>
-          <button type="button" onClick={() => void copyLink()} className="self-center text-xs text-zinc-400 hover:text-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">{copied ? t("Link copied", "链接已复制") : t("Share", "分享")}</button>
-        </section>
-
-        <div className="order-4 min-w-0 space-y-1 px-1 text-xs leading-5 text-zinc-400 md:col-start-2 md:row-start-2">
-          <p>{t("The listing may be suspended if ownership or sale authorization is no longer valid. Verification is not a payment guarantee.", "所有权或销售授权失效时，挂牌可能暂停。确权核验不等于付款担保。")}</p>
-        </div>
-      </div>
-
-      <section aria-label={t("Ownership history", "所有权历史")} className="space-y-2">
-        <h2 className="text-base font-semibold text-white">{t("Verified marketplace history", "本站可信交易历史")}</h2>
-        <p className={panel + " text-xs leading-5 text-zinc-400"}>{t("Verified transaction history is not currently available for this off-chain asset. No on-chain NFT ownership history is implied.", "此未上链资产目前没有可供展示的本站可信成交历史，不代表存在 NFT 链上持有历史。")}</p>
-      </section>
     </>}
-  </section>
+    actions={c&&(c.source==="customer" && intentEnabled && !c.reserved ? <OffchainPurchaseIntent key={c.chat_id+":"+c.price_nano} listing={c}/> : <button type="button" disabled className="min-h-11 cursor-not-allowed rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50">
+            {c.reserved ? t("Reserved", "已预订") : t("Buy now — unavailable", "立即购买 · 暂未开放")}
+          </button>)}
+    history={t("Verified transaction history is not currently available for this off-chain asset. No on-chain NFT ownership history is implied.", "此未上链资产目前没有可供展示的本站可信成交历史，不代表存在 NFT 链上持有历史。")}/>
 }
