@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-23 UTC+8 · W08 全站商品倒计时 R7 · 开发 A
+
+1. 完成列表 short-text、礼物暂定 tiny-text、详情 R6 counter 的统一计时、到期检查和模拟临界场景。永久规范及[双端设计记录](STOREFRONT_DESIGN_REVIEW.md)已同步。
+2. Freegment-W08-Username-R7.html 待业主对照。W08 32/32、应用及预览类型检查、增量 oxlint、公开文案通过。Chromium 双端计时切换、到期操作、128 组列表与卡片、880 组详情几何、滚轮时间轴和冻结恢复通过。模拟 12 件拍卖同刻到期合并一次复核，延时后按新期限再核验。原目录和结算门禁保留。
+3. work/w08-existing-detail-and-order-compat，父提交 ba387b32753bff089c3e9577ae64b5aecbd171cb，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。完整 HEAD、CI 和开发 A 技术自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 及 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 礼物实际 HTML、CSS 和最终模式待核实。仅离线服务快照、模拟接口和 Chromium 视口验收，未接通真实 W08 目录时钟或进行生产联调。
+5. 请业主检查双端切换、零值、滚动、到期和礼物角标。回退仅撤 R7 增量并停用本版文件，保留 R6 和其他已批准隔离工作。
+6. #89 HOLD。不合并、不部署、不改 main、生产配置、数据库或业务规则。无真实认证、签名、交易、资金、交付或权限操作。
+7. 接管提示　开发 A 先读 AGENTS、台账、交接、设计记录及 #25/#103 最新评论，核对 HEAD 和 CI。按业主 R7 双端反馈和礼物实测资料继续倒计时评审。待确认前不推广其他详情排版。#89 HOLD，七项交接和原授权边界不变。
+
 ## 2026-12-23 UTC+8 · W08 用户名 R6 · 开发 A
 
 1. 按业主 DevTools 实测参数更新用户名倒计时，覆盖旧 240ms，详见[设计记录](STOREFRONT_DESIGN_REVIEW.md)。复用现有时间差和布局，未调整其他视觉或业务功能。

@@ -1,7 +1,8 @@
 import {useMarketPhone} from "../hooks/useMarketPhone"
 import {MarketFilterBar,useMarketTitle} from "../components/MarketFilters"
-import {filterMarket,initialFilters,matchesAssetTab,selectStatus,type MarketSnapshot,type MarketFilters} from "../lib/market-filters"
-import {MarketCountdown,useListingEnds,useMarketClock} from "../components/MarketCountdown"
+import {listingEnd,filterMarket,initialFilters,matchesAssetTab,selectStatus,type MarketSnapshot,type MarketFilters} from "../lib/market-filters"
+import {clockFor} from "../lib/market-clock"
+import {MarketCountdown,MarketTime,useListingEnds,useMarketClock} from "../components/MarketCountdown"
 import {OfficialHero} from "../components/AdsDisplay";
 import {useV4DisplayRate,productAnchor,displayProductPrice} from "../hooks/useV4DisplayRate";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
@@ -146,6 +147,18 @@ const homeScroll = new Map<string, number>()
 // A complete ordered snapshot is injected only for the isolated owner review.
 export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
   const market=useMarketClock(source)
+  // Reuse each existing catalogue read once per batch of crossed deadlines.
+  // Only a newer service response can extend the listing or change its state.
+  const [productExpiry,peerExpiry]=useMemo(()=>{
+    let product=0,peer=0
+    if(source&&market&&market.now>source.now)for(const row of source.ordered){
+      const end=listingEnd(row,source.now)
+      if(end===undefined||end>market.now)continue
+      if(row.category==="offchain")peer=Math.max(peer,end)
+      else product=Math.max(product,end)
+    }
+    return [product,peer]
+  },[source,market])
   const { t,language } = useLanguage()
   const navigate = useNavigate()
   const location = useLocation()
@@ -269,7 +282,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
       window.removeEventListener("online",recover)
       document.removeEventListener("visibilitychange",recover)
     }
-  }, [revision])
+  }, [revision,productExpiry])
 
   // Prefetch the unfiltered display catalog once, independently of the selected
   // home category. The last successful total is not a page/loading state.
@@ -292,7 +305,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
       })
     })
     return () => { active = false }
-  }, [offchainRevision])
+  }, [offchainRevision,peerExpiry])
 
   // Small complete catalogs switch/search/sort locally without clearing the
   // visible rows; large catalogs retain canonical server-side pagination.
@@ -461,7 +474,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
     : t("Popular Listings", "热门商品")
 
   return (
-    <div className="market-home space-y-10">
+    <MarketTime.Provider value={clockFor(source)}><div className="market-home space-y-10">
       <OfficialHero/>
 
       <section className="home-lookup space-y-4">
@@ -506,7 +519,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
       {offchainSelected ? (
         <OffchainHomeListings
           filterBar={bar}
-          ends={ends} now={market?.now} states={states}
+          ends={ends} states={states}
           status={offchainStatus}
           items={offchainPage?.items??[]}
           matched={offchainPage?.matched??0}
@@ -620,7 +633,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
                                 <span className="text-sm font-semibold text-[#20e68a]">
                                   {sold?t("Sold","已售出"):unavailable?t("Trading not yet available","暂未开放交易"):auction?t("On auction","拍卖中"):t("For sale", "出售中")}
                                 </span>
-                                {!sold&&!unavailable&&<MarketCountdown end={ends.get(product.id)} now={market?.now}/>}
+                                {!sold&&!unavailable&&<MarketCountdown end={ends.get(product.id)}/>}
                               </td>
                               <td className="px-4 py-3 text-right">
                                 <Link
@@ -639,7 +652,7 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
                   </div>
                 ) : (
                   <div className="gift-grid grid w-full min-w-0 max-w-full grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                    {visibleProducts.map((product) => <div key={product.id} className="min-w-0 max-w-full"><ProductCard product={product} compact mobileGift={mobileGifts} state={states.get(product.id)} end={ends.get(product.id)} now={market?.now}/></div>)}
+                    {visibleProducts.map((product) => <div key={product.id} className="min-w-0 max-w-full"><ProductCard product={product} compact mobileGift={mobileGifts} state={states.get(product.id)} end={ends.get(product.id)}/></div>)}
                     {!mobileGifts&&Array.from({ length: visibleProducts.length === 0 ? 5 : (5 - (visibleProducts.length % 5)) % 5 }, (_, index) => (
                       <div
                         key={`gift-slot-${index}`}
@@ -656,6 +669,6 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
       </section>
       )}
       {/* Top auctions will return after the existing auction production release gate is verified. */}
-    </div>
+    </div></MarketTime.Provider>
   )
 }

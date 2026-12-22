@@ -2,7 +2,8 @@ import {useLayoutEffect,useRef,useState} from "react"
 import {useLanguage} from "../lib/useLanguage"
 import {gram} from "../lib/unified-storefront"
 import {bidValues,usdReference,usernameActions,type UsernameView,type RecordLine} from "../lib/username-view"
-import {usernameCopy,usernameDaySuffix} from "../lib/username-copy"
+import {MarketCounter} from "./MarketCountdown"
+import {usernameCopy} from "../lib/username-copy"
 import {OffchainMarketFrame} from "./OffchainMarketFrame"
 import {GramTokenMark} from "./GramTokenMark"
 import "./username-detail.css"
@@ -36,69 +37,6 @@ function History({rows,view,bids=false}:{rows:readonly RecordLine[];view:Usernam
     </tr>)}</tbody></table>
     {rows.length>count&&<button className="ud-more ud-link" onClick={()=>show(n=>n+6)}>{t("more")}</button>}</div>
   </section>
-}
-// The clock supplies absolute samples. Only consecutive ticks may roll.
-function useDigitReels(seconds:number){
-  const reel=useRef<HTMLElement>(null)
-  const previous=useRef<{seconds:number;values:string[]}|null>(null)
-  useLayoutEffect(()=>{
-    const el=reel.current!
-    const reduced=matchMedia("(prefers-reduced-motion: reduce)")
-    const reset=()=>{
-      el.querySelectorAll("[data-prev-val]").forEach(track=>track.removeAttribute("data-prev-val"))
-    }
-    // Initial pageshow follows the first render. Only suspend a real departure.
-    const suspend=()=>{
-      previous.current=null
-      reset()
-    }
-    reduced.addEventListener("change",reset)
-    document.addEventListener("visibilitychange",reset)
-    window.addEventListener("pagehide",suspend)
-    return ()=>{
-      reduced.removeEventListener("change",reset)
-      document.removeEventListener("visibilitychange",reset)
-      window.removeEventListener("pagehide",suspend)
-    }
-  },[])
-  useLayoutEffect(()=>{
-    // Count from the right so losing a leading day digit never shifts the clock.
-    const tracks=Array.from(reel.current!.querySelectorAll<HTMLElement>(".ud-track")).reverse()
-    const values=tracks.map(track=>track.textContent!)
-    const old=previous.current
-    previous.current={seconds,values}
-    if(!old||old.seconds!==seconds+1||document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches){
-      for(const track of tracks)delete track.dataset.prevVal
-      return
-    }
-    tracks.forEach((track,i)=>{
-      if(old.values[i]!==values[i])track.dataset.prevVal=old.values[i]
-    })
-  },[seconds])
-  return reel
-}
-
-function Clock({seconds}:{seconds:number}){
-  const {language}=useLanguage()
-  const t=usernameCopy(language)
-  const reel=useDigitReels(seconds)
-  const part=(n:number)=>String(Math.floor(n)%60).padStart(2,"0")
-  const days=Math.floor(seconds/86400)
-  const unit=usernameDaySuffix(language,days)
-  const hours=part(seconds/3600%24),minutes=part(seconds/60),secs=part(seconds)
-  // Keep each slot stable and restart only the track whose value changed.
-  const digits=(value:string)=>Array.from(value,(digit,i)=>
-    <span className="ud-digit" key={value.length-i}><span className="ud-track" key={digit}>{digit}</span></span>)
-  const label=t("left")+" "+days+unit+" "+hours+":"+minutes+":"+secs
-  return <div className="ud-clock" role="timer" aria-label={label}>
-    <span>{t("left")}</span>
-    <bdi ref={reel} dir="ltr" aria-hidden="true">
-      <b className="ud-days">{digits(String(days))}{unit}</b>
-      <span>:</span><b>{digits(hours)}</b>
-      <span>:</span><b>{digits(minutes)}</b>
-      <span>:</span><b>{digits(secs)}</b>
-    </bdi>
-  </div>
 }
 const icons={
   offer:"M2 7l4-3 5 2 5-2 6 3-2 9-3 1m-15-10 2 9 3 1m3-10-3 4c-1 2 1 3 3 2l3-3 6 6c1 1-1 3-2 2l-3-3m3 3c0 2-2 3-3 2l-3-3m3 3c-1 2-3 1-5-1l-3-3",
@@ -192,7 +130,7 @@ export function UsernameDetail({view,handle,back}:{view:UsernameView;handle:stri
         <div><dt>{t("url")}</dt><dd className="ud-text"><bdi dir="ltr">t.me/{handle}</bdi></dd></div>
         <div><dt>{t("ownership")}</dt><dd className={verified?"ud-verified":undefined}>{t(verified?"verified":"unknown")}</dd></div>
       </>}
-      countdown={remaining>0?<Clock key={view.productId+":"+s.kind+":"+(view.now+remaining)} seconds={remaining}/>:null}
+      countdown={s.kind!=="sold"&&remaining>0?<MarketCounter key={view.productId+":"+s.kind} end={s.end}/>:null}
       actions={primary&&<button className="ud-primary" data-preview onClick={()=>act(primary)}>
         {t(primary==="buy"?"buyFor":primary)}{s.kind==="sale"&&<Price amount={s.amount} cutout/>}
       </button>}

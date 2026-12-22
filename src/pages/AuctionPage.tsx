@@ -1,6 +1,9 @@
 import {AssetWatchLink} from "../components/AssetWatchLink"
 import {businessLabel,rememberCopy,renderStoredCopy} from "../lib/public-business-copy"
-import {useEffect,useState} from "react"
+import {MarketCountdown,MarketCounter,useDeadlineNow} from "../components/MarketCountdown"
+import {validEnd} from "../lib/market-time"
+import {clockFor} from "../lib/market-clock"
+import {useEffect,useMemo,useRef,useState} from "react"
 import {Link,useParams} from "react-router-dom"
 import {Address} from "@ton/core"
 import {useTonWallet} from "@tonconnect/ui-react"
@@ -50,37 +53,54 @@ export function AuctionDraftDialog({asset,onClose}:{asset:ListingNftAsset;onClos
   </section>
  </div>
 }
-export function AuctionCountdown({row}:{row:AuctionRow}){
- const {t}=useLanguage(),[now,setNow]=useState(()=>Math.floor(Date.now()/1000))
- useEffect(()=>{const i=setInterval(()=>setNow(Math.floor(Date.now()/1000)),1000);return()=>clearInterval(i)},[])
+// Batch simultaneous expirations into one read of the existing catalogue or
+// detail resource. A response that still says "active" must not start a loop.
+export function useAuctionRecheck(rows:AuctionRow[]){
+ const refresh=useRef<(()=>void)|null>(null)
+ const next=useRef<number|undefined>(undefined)
+ const ends=useMemo(()=>rows.flatMap(row=>row.state==="active"&&validEnd(row.ends_at)?[row.ends_at]:[]),[rows])
+ const now=useDeadlineNow(ends)
+ useEffect(()=>{
+  const due=next.current!==undefined&&next.current<=now
+  next.current=ends.filter(end=>end>now).sort((a,b)=>a-b)[0]
+  if(due)refresh.current?.()
+ },[now,ends])
+ return refresh
+}
+
+export function AuctionCountdown({row,detail=false}:{row:AuctionRow;detail?:boolean}){
+ const {t}=useLanguage()
+ const end=row.state==="active"?row.ends_at:null
+ const now=useDeadlineNow([end])
  if(row.state==="waiting_bid")return <span>{t("Starts with the first bid","首笔出价后开始")}</span>
- if(row.state!=="active"||!row.ends_at)return <span>{businessLabel("auction",row.state,t)}</span>
- const left=Math.max(0,row.ends_at-now),days=Math.floor(left/86400),h=Math.floor(left%86400/3600),m=Math.floor(left%3600/60),s=left%60
- return <span className="tabular-nums">{left===0?t("Awaiting automatic close","等待自动结拍"):`${days}d ${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`}</span>
+ if(!validEnd(end))return <span>{businessLabel("auction",row.state,t)}</span>
+ if(now>=end)return <span>{t("Awaiting automatic close","等待自动结拍")}</span>
+ return detail?<MarketCounter end={end}/>:<MarketCountdown end={end} badge={row.asset_type==="gift"}/>
 }
 export function AuctionPage(){
  const {t}=useLanguage(),{id}=useParams(),[rows,setRows]=useState<AuctionRow[]>([]),[busy,setBusy]=useState(true),[error,setError]=useState(false),[amount,setAmount]=useState(""),[preview,setPreview]=useState<"bid"|"buy"|null>(null)
  const [history,setHistory]=useState<PublicBid[]>([]),[kind,setKind]=useState("all"),[filter,setFilter]=useState("live"),[page,setPage]=useState(0),[more,setMore]=useState(false)
  const wallet=useTonWallet(),{isWalletVerified,connectAndVerifyWallet}=useVerifiedTonWallet()
  const verifiedWallet=isWalletVerified&&wallet?.account.chain==="-239"?Address.parse(wallet.account.address).toRawString():null
- const [ownership,setOwnership]=useState<AuctionOwnership[]>([]),[subscription,setSubscription]=useState<{id:string;wallet:string;enabled:boolean}|null>(null),[actionBusy,setActionBusy]=useState(false),[actionError,setActionError]=useState(""),[quote,setQuote]=useState<{wallet:string;data:AuctionPreview;requestedAmount:string}|null>(null),[clock,setClock]=useState(()=>Math.floor(Date.now()/1000))
- useEffect(()=>{const timer=setInterval(()=>setClock(Math.floor(Date.now()/1000)),1000);return()=>clearInterval(timer)},[])
+ const [ownership,setOwnership]=useState<AuctionOwnership[]>([]),[subscription,setSubscription]=useState<{id:string;wallet:string;enabled:boolean}|null>(null),[actionBusy,setActionBusy]=useState(false),[actionError,setActionError]=useState(""),[quote,setQuote]=useState<{wallet:string;data:AuctionPreview;requestedAmount:string}|null>(null)
+ const recheck=useAuctionRecheck(rows)
  useEffect(()=>{let live=true;setSubscription(null);setQuote(null);setActionError("");if(id&&verifiedWallet)void auctionRequest({action:"subscription",id,wallet:verifiedWallet}).then(r=>{if(live&&r.wallet===verifiedWallet)setSubscription({id,wallet:verifiedWallet,enabled:r.subscribed===true})}).catch(()=>{if(live)setActionError(rememberCopy("Unable to load watchlist.","无法读取关注状态。"))});return()=>{live=false}},[id,verifiedWallet,t])
- useEffect(()=>{let active=true;setBusy(true);setError(false);setRows([]);setHistory([]);setOwnership([]);setPreview(null);setQuote(null);setAmount("")
-  const refresh=async()=>{try{const r=await auctionRequest(id?{action:"detail",id}:{action:"catalog",kind,filter,page});if(active){setRows(Array.isArray(r.items)?r.items:[]);setHistory(Array.isArray(r.history)?r.history:[]);setOwnership(Array.isArray(r.ownership)?r.ownership:[]);setMore(r.has_more===true);setError(false)}}catch{if(active){setError(true);setRows([])}}finally{if(active)setBusy(false)}}
-  void refresh();const timer=setInterval(()=>void refresh(),30000);return()=>{active=false;clearInterval(timer)}
- },[id,kind,filter,page])
+ useEffect(()=>{let active=true,serial=0;setBusy(true);setError(false);setRows([]);setHistory([]);setOwnership([]);setPreview(null);setQuote(null);setAmount("")
+  const refresh=async()=>{const request=++serial;try{const r=await auctionRequest(id?{action:"detail",id}:{action:"catalog",kind,filter,page});if(active&&request===serial){setRows(Array.isArray(r.items)?r.items:[]);setHistory(Array.isArray(r.history)?r.history:[]);setOwnership(Array.isArray(r.ownership)?r.ownership:[]);setMore(r.has_more===true);setError(false)}}catch{if(active&&request===serial){setError(true);setRows([])}}finally{if(active&&request===serial)setBusy(false)}}
+  recheck.current=refresh;void refresh();const timer=setInterval(()=>void refresh(),30000);return()=>{active=false;recheck.current=null;clearInterval(timer)}
+ },[id,kind,filter,page,recheck])
  const row=id?rows.find(r=>r.id===id):undefined
+ const clock=useDeadlineNow([row?.ends_at,quote?.data.expires_at])
  const minimum=row?nextAuctionBid(row.opening_nano,row.highest_nano,row.minimum_step_nano,row.step_bps):0n
  let bid:bigint|null=null;try{bid=auctionNano(amount)}catch{}
  const own=!!row&&!!wallet?.account.address&&Address.parse(wallet.account.address).toRawString()===row.seller_wallet
- const eligible=!!row&&!own&&["waiting_bid","active"].includes(row.state)&&(!row.ends_at||row.ends_at>clock)
+ const eligible=!!row&&!own&&["waiting_bid","active"].includes(row.state)&&(row.state==="waiting_bid"&&row.ends_at===null||validEnd(row.ends_at)&&row.ends_at>clock)
  const bidValid=eligible&&bid!==null&&bid>=minimum&&(!row?.buy_now_nano||bid<BigInt(row.buy_now_nano))
  const subscriptionReady=subscription?.id===id&&subscription?.wallet===verifiedWallet
  const subscribed=subscriptionReady&&subscription?.enabled===true
  const currentQuote=quote!==null&&quote.wallet===verifiedWallet&&quote.data.auction_ref===id&&quote.data.observed_at===row?.observed_at&&quote.data.expires_at>clock&&quote.requestedAmount===amount&&eligible?quote.data:null
  async function toggleSubscription(){if(!id||!verifiedWallet||actionBusy||!subscriptionReady)return;setActionBusy(true);setActionError("");try{const r=await auctionRequest({action:"set-subscription",id,wallet:verifiedWallet,enabled:!subscribed});if(r.wallet!==verifiedWallet||typeof r.subscribed!=="boolean")throw Error("Mismatch");setSubscription({id,wallet:verifiedWallet,enabled:r.subscribed})}catch{setActionError(rememberCopy("Unable to update watchlist.","无法更新关注列表。"))}finally{setActionBusy(false)}}
- async function reviewBid(kind:"bid"|"buy"){if(!id||!verifiedWallet||actionBusy)return;setActionBusy(true);setActionError("");setQuote(null);setPreview(null);try{const r=await auctionRequest({action:"bid-preview",id,wallet:verifiedWallet,kind,amount});if(r.wallet!==verifiedWallet||r.quote?.preview_only!==true||r.quote.auction_ref!==id||r.quote.kind!==kind)throw Error("Mismatch");setQuote({wallet:verifiedWallet,data:r.quote,requestedAmount:amount});setPreview(kind)}catch{setActionError(rememberCopy("Bid unavailable or changed. Refresh and try again.","出价已变化或暂不可用，请刷新后重试。"))}finally{setActionBusy(false)}}
+ async function reviewBid(kind:"bid"|"buy"){if(!id||!verifiedWallet||actionBusy||!eligible||row.ends_at!==null&&row.ends_at<=clockFor().read())return;setActionBusy(true);setActionError("");setQuote(null);setPreview(null);try{const r=await auctionRequest({action:"bid-preview",id,wallet:verifiedWallet,kind,amount});if(r.wallet!==verifiedWallet||r.quote?.preview_only!==true||r.quote.auction_ref!==id||r.quote.kind!==kind)throw Error("Mismatch");setQuote({wallet:verifiedWallet,data:r.quote,requestedAmount:amount});setPreview(kind)}catch{setActionError(rememberCopy("Bid unavailable or changed. Refresh and try again.","出价已变化或暂不可用，请刷新后重试。"))}finally{setActionBusy(false)}}
  return <div className="mx-auto max-w-5xl space-y-5 text-white">
   <Link to="/" className="text-sm text-sky-400">{t("Back","返回")}</Link>
   <div className="flex flex-wrap items-center gap-3"><h1 className="text-3xl font-semibold">{row?.title??t("Top Auctions","热门拍卖")}</h1>{row?.network_global_id===-239&&["waiting_bid","active"].includes(row.state)&&<AssetWatchLink id={row.id} source="auction"/>}</div>
@@ -88,7 +108,7 @@ export function AuctionPage(){
   {busy?<p>{t("Loading…","加载中…")}</p>:error?<p role="alert">{t("Auction service unavailable.","拍卖服务暂不可用。")}</p>:id&&!row?<p>{t("Auction not found.","未找到拍卖。")}</p>:!id&&!rows.length?<p>{t("No published auctions yet.","暂无已公开拍卖。")}</p>:null}
   {!id&&<div className="flex flex-wrap gap-2"><select value={kind} onChange={e=>{setKind(e.target.value);setPage(0)}} className={input+" !w-auto"}>{auctionKinds.map(k=><option key={k} value={k}>{auctionKindLabel(k,t)}</option>)}</select><select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0)}} className={input+" !w-auto"}><option value="all">{t("All","全部")}</option><option value="live">{t("On Auction","拍卖中")}</option><option value="sold">{t("Sold","已成交")}</option></select><button disabled={page===0||busy} onClick={()=>setPage(p=>p-1)}>{t("Previous","上一页")}</button><button disabled={!more||busy} onClick={()=>setPage(p=>p+1)}>{t("Next","下一页")}</button></div>}
   {!id&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{rows.map(r=><Link key={r.id} to={"/auction/"+r.id} className={panel+" space-y-2"}><h2 className="break-all font-semibold">{r.title}</h2><p className="text-sky-300">{auctionTon(r.highest_nano??r.opening_nano)} GRAM</p><p className="text-sm text-zinc-400"><AuctionCountdown row={r}/></p></Link>)}</div>}
-  {row&&<section className={panel+" space-y-4"}>{verifiedWallet?<button className="rounded-lg border border-sky-500/50 px-3 py-2 text-sky-300 disabled:opacity-40" disabled={actionBusy||!subscriptionReady||(!subscribed&&!["active","waiting_bid"].includes(row.state))} onClick={()=>void toggleSubscription()}>{subscribed?t("Remove from watchlist","取消关注"):t("Add to watchlist","关注拍卖")}</button>:<button className="text-sky-300" onClick={()=>void connectAndVerifyWallet(true)}>{t("Connect and verify wallet","连接并验证钱包")}</button>}{actionError&&<p role="alert" className="text-amber-200">{renderStoredCopy(actionError,t)}</p>}<p className="text-zinc-400"><AuctionCountdown row={row}/></p><p>{t("Current bid / opening bid","当前价 / 起拍价")}: {auctionTon(row.highest_nano??row.opening_nano)} GRAM</p><p>{t("Minimum next bid","最低下次出价")}: {auctionTon(minimum)} GRAM</p><p>{t("Bid step","最低加价")}: {row.step_bps/100}% / {auctionTon(row.minimum_step_nano)} GRAM · {t("Fee","手续费")}: {row.fee_bps/100}%</p>{own&&<p className="text-amber-200">{t("Sellers cannot bid on their own auction.","卖家不可参与自己的拍卖。")}</p>}
+  {row&&<section className={panel+" space-y-4"}>{verifiedWallet?<button className="rounded-lg border border-sky-500/50 px-3 py-2 text-sky-300 disabled:opacity-40" disabled={actionBusy||!subscriptionReady||(!subscribed&&!["active","waiting_bid"].includes(row.state))} onClick={()=>void toggleSubscription()}>{subscribed?t("Remove from watchlist","取消关注"):t("Add to watchlist","关注拍卖")}</button>:<button className="text-sky-300" onClick={()=>void connectAndVerifyWallet(true)}>{t("Connect and verify wallet","连接并验证钱包")}</button>}{actionError&&<p role="alert" className="text-amber-200">{renderStoredCopy(actionError,t)}</p>}<div className="text-zinc-400"><AuctionCountdown row={row} detail/></div><p>{t("Current bid / opening bid","当前价 / 起拍价")}: {auctionTon(row.highest_nano??row.opening_nano)} GRAM</p><p>{t("Minimum next bid","最低下次出价")}: {auctionTon(minimum)} GRAM</p><p>{t("Bid step","最低加价")}: {row.step_bps/100}% / {auctionTon(row.minimum_step_nano)} GRAM · {t("Fee","手续费")}: {row.fee_bps/100}%</p>{own&&<p className="text-amber-200">{t("Sellers cannot bid on their own auction.","卖家不可参与自己的拍卖。")}</p>}
    <label className="block space-y-2">{t("Your bid (GRAM)","你的出价 (GRAM)")}<input className={input} inputMode="decimal" value={amount} onChange={e=>{setAmount(e.target.value);setPreview(null);setQuote(null)}}/></label>
    <div className="flex flex-wrap gap-3"><button className={primary} disabled={!bidValid||!verifiedWallet||actionBusy} onClick={()=>void reviewBid("bid")}>{t("Preview bid","预览出价")}</button>{row.buy_now_nano&&<button className={primary} disabled={!eligible||!verifiedWallet||actionBusy} onClick={()=>void reviewBid("buy")}>{t("Preview buy now","预览一口价")} · {auctionTon(row.buy_now_nano)} GRAM</button>}</div>
    {preview&&!currentQuote&&<p className="text-amber-200">{t("Preview expired or changed. Request a new preview.","预览已过期或发生变化，请重新获取。")}</p>}{preview&&currentQuote&&<div className="rounded-xl border border-white/10 p-4 text-sm space-y-2"><p>{t("Bid amount","出价金额")}: {auctionTon(currentQuote.principal_nano)} GRAM</p><p>{t("Refundable reserve","可退预留金")}: 0.2 GRAM</p><p>{t("Total before wallet network fees","不含钱包网络费合计")}: {auctionTon(currentQuote.total_nano)} GRAM</p><button className={primary} disabled>{t("Payment not released","付款尚未开放")}</button></div>}

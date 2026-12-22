@@ -1,5 +1,23 @@
 # 商城界面预览与业主确认
 
+## 2026-12-23 · W08 商品倒计时 R7 · 桌面及手机待业主确认
+
+依据业主提供的 auction.js?117 行为说明、采集文本和 R6 已核对的 CSS 时间轴，在现有 Freegment 组件中实现。仅计时显示与到期检查在本轮范围内。礼物 tiny-text 为试用选项，图片右下角保留原布局，等实际 HTML 和 CSS 核实后再定稿。未确认其他三类商品的整体详情母版。
+
+| 剩余秒数 | 用户名、号码、未上链资产 short-text | 礼物 tiny-text 暂定 |
+| --- | --- | --- |
+| 259500 | 3 days 0 hours left | 3 days |
+| 86400 → 86399 | 1 day 0 hours left → 23 hours 59 minutes left | 1 day → 23 hours |
+| 3600 → 3599 | 1 hour 0 minutes left → 59 minutes left | 1 hour → 59 minutes |
+| 60 → 59 | 1 minute left → 59 seconds left | 1 minute → 59 seconds |
+| 1 → 0 | 1 second left → 隐藏 | 1 second → 隐藏 |
+
+- 列表始终保留相邻零值，不带底框或动画。中文以“剩余”开头。八语共享现有词库及 Intl 单位变形。详情复用 R6 独立滚轮、天数单复数、21 × 28px 最小格、1px 间隔和外圆角，保持原有导航、广告和版面。
+- market-time 统一处理 Unix 秒、向下取整及非负下限。market-clock 以原快照的服务时间和单调时钟计时。原拍卖接口只提供结束时间，仍以当前设备时钟比较，服务端最终校验。每个时基仅一个前台调度器。相同显示值不重复刷新。页面恢复或跳时只显示最新值。新快照替换旧期限，原快照跨路由复用。无期限、无效期限及已失效商品隐藏计时。
+- 目录按过期批次复用已有的商品或未上链资产读取。原拍卖页及热门拍卖沿用原接口和刷新周期，同批到期复核一次，核验前关闭失效操作。自动续期商品只显示原有明确配置的本轮时间。不得据此认定成交、结算或交付。
+- 执行 `node --experimental-strip-types preview/market/build.mjs /tmp/Freegment-W08-Username-R7.html`。用“计时页面”切换四类列表与用户名详情，或点击列表计时商品。用时间选择框切换临界点、短时到期及其他样本，点“重播”重新装载所选模拟快照。切换页面不重置时间。仅有时间的客户样本参与，未开放认证、签名、交易、资金或真实后端访问。
+- Chromium 已检查 8 语 × 4 类 × 4 宽度的列表与卡片，双端跨天、时、分、到期、替换期限、切页及无期限。详情 880 组几何、CSSAnimation 关键帧、700ms ease-in-out、双行 48px 上移 24px、减少动态和冻结恢复通过。详见 #25 本轮七项交接。真实后端接入、账户及资金流程仍按各自门禁执行。#89 HOLD。
+
 ## 2026-12-23 · W08 收藏用户名 R6 · 仅修订倒计时
 
 业主提供 Chrome DevTools 采集的 CSS 和时间轴，明确覆盖 R4、R5 的 240ms 及原近似曲线。保留已确认排版和时间来源。执行 `node --experimental-strip-types preview/market/build.mjs /tmp/Freegment-W08-Username-R6.html` 可复现离线双端文件，最终视觉待业主对照确认。

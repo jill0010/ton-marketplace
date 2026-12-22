@@ -1,6 +1,6 @@
 .category-short {display:none;font-weight:inherit}
-.listing-left {display:block;margin-top:2px;color:#9aabba;font-size:12px;line-height:1.35;font-weight:400;font-variant-numeric:tabular-nums}
-.listing-left small {display:none;font:inherit}
+.listing-left {display:block;margin-top:2px;color:#9aabba;font-size:12px;line-height:1.35;font-weight:400;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
+.gift-grid .relative>.gift-time{position:absolute;bottom:6px;right:6px;z-index:1;color:#fff;background:#0006;border-radius:5px;padding:1px 4px;font-size:12px;font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
 @media(min-width:768px){
   .gift-grid a {container-type:inline-size}
   .gift-grid h2+div {flex-wrap:wrap;gap:4px}
@@ -24,10 +24,6 @@
   .market-home table td:nth-child(2)>div {justify-content:center}
   .market-home table td:nth-child(2) svg {flex:none}
   .market-home table td:first-child a {max-width:100%}
-}
-@media(max-width:374px){
-  .listing-left > span {display:none}
-  .listing-left > small {display:block}
 }
 /* Medium and small widths mount the same account drawer in the public header. */
 .market-compact {position:relative;flex-wrap:nowrap;padding:4px 12px}

@@ -7,6 +7,9 @@ import {Layout} from "../../src/components/Layout"
 import {HomePage} from "../../src/pages/HomePage"
 import {MarketplaceInfoPage} from "../../src/pages/MarketplaceInfoPage"
 import {BuyerHistory,CheckoutConfirm} from "../../src/components/UnifiedStorefront"
+import {MarketTime,useDeadlineNow} from "../../src/components/MarketCountdown"
+import {validEnd} from "../../src/lib/market-time"
+import {clockFor} from "../../src/lib/market-clock"
 import {usernameCopy} from "../../src/lib/username-copy"
 import {AssetsIntro} from "../../src/components/AssetsIntro"
 import {auctionResources} from "./auction-resources"
@@ -32,7 +35,36 @@ function ReviewPortfolio(){
     {ton&&<section><h2>{t("Usernames","用户名")}</h2><p dir="ltr">@demo_portfolio</p></section>}
   </div>
 }
-function Detail(){
+// Only timed fixtures take part. A preset supplies a new immutable demo
+// snapshot, never a deadline calculated by a product component.
+const standard={source:market,auctionEnd:catalog.now+42721}
+const examples=[86405,3605,65,25,5,259500,7200,570,0]
+function useTimeExample(){
+  const [example,setExample]=useState(standard)
+  const navigate=useNavigate()
+  useEffect(()=>{
+    const receive=(e:MessageEvent)=>{
+      if(e.source!==window.parent)return
+      if(e.data?.kind==="market-view"){
+        const category=e.data.category
+        if(["offchain","number","username","gift"].includes(category))navigate("/?category="+category)
+        else if(category==="detail")navigate("/username/nebula")
+      }
+      if(e.data?.kind!=="time-example")return
+      const seconds=e.data.seconds
+      if(seconds===null){setExample({...standard,source:{...market}});return}
+      if(!examples.includes(seconds))return
+      const end=market.now+seconds
+      const source={...market,ordered:market.ordered.map(f=>f.endsAt===undefined?f:{...f,endsAt:end})}
+      clockFor(source)
+      setExample({source,auctionEnd:end})
+    }
+    window.addEventListener("message",receive)
+    return ()=>window.removeEventListener("message",receive)
+  },[navigate])
+  return example
+}
+function Detail({source,auctionEnd}:typeof standard){
   const {id,chatId,manualUsername,username}=useParams()
   const {pathname,key}=useLocation()
   const go=useNavigate()
@@ -43,22 +75,26 @@ function Detail(){
   const productId=username?route("#/username/"+username,catalog.items).id:
     chatId||manualUsername?peerId(peer):id
   const item=views.find(x=>x.row.productId===productId)
-  if(!item || (!chatId&&!manualUsername&&["channel","group","bot"].includes(item.row.kind)&&!pathname.startsWith("/confirm/")))return <Hold/>
+  const factKey=peer>=0?peers[peer]?.username:peers.find((_,i)=>peerId(i)===productId)?.username??productId
+  const end=source.ordered.find(f=>f.key===factKey)?.endsAt
+  const confirming=pathname.startsWith("/confirm/")
+  const now=useDeadlineNow([confirming?end:undefined])
+  if(!item || (!chatId&&!manualUsername&&["channel","group","bot"].includes(item.row.kind)&&!confirming))return <Hold/>
   const {row,nano}=item
   const alias=peers[peer]?.username
   const p=previews[row.productId]
   const ready=row.kind!=="bot"&&row.state==="listed"&&nano!==null&&p?.version===row.version&&
     BigInt(p.totalNano)===nano+BigInt(p.extraNano)
-  if(pathname.startsWith("/confirm/")){
-    if(!ready)return <Hold/>
+  if(confirming){
+    if(!ready||end!==undefined&&(!validEnd(end)||now>=end))return <Hold/>
     return <CheckoutConfirm item={item} order={order} toggle={()=>setOrder(!order)}
       back={<button type="button" className="mb-4 text-sky-300" onClick={()=>key==="default"?go("/"):go(-1)}>← 返回商品详情</button>}
       p={{...p,orderId:p.reference,currency:"GRAM",network:"TON · 模拟",recipient:"DEMO · 无效地址",expiresAt:catalog.now+35}}/>
   }
-  if(row.kind==="username"&&nano!==null)return <UsernameReview item={item} ready={ready}
+  if(row.kind==="username"&&nano!==null)return <UsernameReview baseEnd={end} auctionEnd={auctionEnd} item={item} ready={ready}
     back={()=>key==="default"?go("/?category=username"):go(-1)}
     review={()=>go("/confirm/"+row.productId)}/>
-  return <W08AssetDetail item={item} handle={alias} canReview={ready}
+  return <W08AssetDetail end={end} item={item} handle={alias} canReview={ready}
     share={()=>{window.parent.postMessage({kind:"path",path:pathname},"*")}}
     back={()=>key==="default"?go("/?category="+(alias?"offchain":row.kind==="phone_number"?"number":row.kind)):go(-1)}
     review={()=>go("/confirm/"+row.productId)}/>
@@ -87,12 +123,13 @@ function Shop(){
   },[navigate])
   const {pathname,search,key,state}=useLocation()
   useEffect(()=>{window.parent.postMessage({kind:"view",path:pathname+search},"*")},[pathname,search])
-  return <Routes><Route element={<Layout marketReview/>}>
-    <Route index element={<HomePage key={key} market={market}/>}/>
+  const example=useTimeExample()
+  return <MarketTime.Provider value={clockFor(example.source)}><Routes><Route element={<Layout marketReview/>}>
+    <Route index element={<HomePage key={key} market={example.source}/>}/>
     <Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>
     <Route path="/channels/orders" element={<><Link className="text-sky-300" to="/?category=offchain">← 返回商城</Link><BuyerHistory orders={orders}/></>}/>
     {["/username/:username","/product/:id","/channels/:chatId","/channels/manual/:manualUsername","/confirm/:id"]
-      .map(path=><Route key={path} path={path} element={<Detail key={pathname}/>}/>)}
+      .map(path=><Route key={path} path={path} element={<Detail key={pathname} {...example}/>}/>)}
     {["/about","/terms","/privacy","/top-auctions","/support","/assets"].map(path=>
       <Route key={path} path={path} element={<>
         {(path==="/support"||path==="/assets")&&state?.usernameHelp===true&&<div className="ud-help">
@@ -101,7 +138,7 @@ function Shop(){
         {path==="/assets"?<ReviewPortfolio/>:<MarketplaceInfoPage/>}
       </>}/>)}
     <Route path="*" element={<Hold/>}/>
-  </Route></Routes>
+  </Route></Routes></MarketTime.Provider>
 }
 // Prevent modifier-clicks, outbound navigation and context menu escape in the review copy.
 document.addEventListener("click",e=>{

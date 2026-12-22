@@ -11,14 +11,13 @@ import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {gram,type DisplayItem} from "../../src/lib/unified-storefront"
 import {bidValues,usernameActions,type Action,type AuctionTerms,type UsernameView,type UsernameState,type RecordLine} from "../../src/lib/username-view"
 import {auctionNano,AUCTION_RESERVE_NANO} from "../../supabase/functions/_shared/nft-auction-terms"
-import {catalog,market,useDemoAccount} from "./snapshot"
+import {useDeadlineNow} from "../../src/components/MarketCountdown"
+import {catalog,useDemoAccount} from "./snapshot"
 import "./username-dialog.css"
 
 const scenarios=["standard","unverified","empty","elapsed","private","bothHistories","alternate","contact","share","eligible"] as const
 type Options={scenario:typeof scenarios[number];mode:"sale"|"auction"|"sold";timer:boolean;offers:boolean;usd:boolean}
 const defaults:Options={scenario:"standard",mode:"sale",timer:true,offers:true,usd:true}
-const start=performance.now()
-const clock=()=>catalog.now+Math.floor((performance.now()-start)/1000)
 const exampleTerms={opening:"10000000000000",highest:"11365000000000",minimumStep:"10000000",stepBps:500}
 // Same bid history, different synthetic listing terms. The shared helper prices both.
 const alternateTerms={...exampleTerms,stepBps:250}
@@ -191,15 +190,13 @@ function ReviewAction({modal,view,close,review,toggle,handle}:{
   </Dialog>
 }
 
-export function UsernameReview({item,back,review,ready}:{item:DisplayItem;back:()=>void;review:()=>void;ready:boolean}){
+export function UsernameReview({item,back,review,ready,baseEnd,auctionEnd}:{baseEnd?:number;auctionEnd:number;item:DisplayItem;back:()=>void;review:()=>void;ready:boolean}){
   const {row,nano}=item
   const phone=useMarketPhone()
   const go=useNavigate()
   const {telegram,ton:walletConnected}=useDemoAccount()
   const handle=row.title.replace(/^@/,"")
-  const baseEnd=market.ordered.find(r=>r.key===row.productId)?.endsAt
   const [options,update]=useState(defaults)
-  const [now,tick]=useState(clock)
   const [modal,open]=useState<Modal|null>(null)
   const [watching,watch]=useState(()=>watches.has(row.productId))
   useEffect(()=>{
@@ -222,37 +219,12 @@ export function UsernameReview({item,back,review,ready}:{item:DisplayItem;back:(
   const {scenario}=options
   const elapsed=scenario==="elapsed"
   const state:UsernameState=options.mode==="auction"?
-    {kind:"auction",terms:scenario==="alternate"?alternateTerms:exampleTerms,end:elapsed?catalog.now:catalog.now+42721,bids}:options.mode==="sold"?
+    {kind:"auction",terms:scenario==="alternate"?alternateTerms:exampleTerms,end:elapsed?catalog.now:auctionEnd,bids}:options.mode==="sold"?
     {kind:"sold",trade}:
     {kind:"sale",amount:nano??0n,fixed:row.priceMode==="fixed_gram",acceptOffers:options.offers,
       end:options.timer&&baseEnd!==undefined?(elapsed?catalog.now:baseEnd):undefined}
   const end=state.kind==="sold"?undefined:state.end
-  useEffect(()=>{
-    const sync=()=>tick(clock())
-    if(options.mode==="sold"){sync();return}
-    // Wake on the next simulated server second, never on animation completion.
-    let deadline:ReturnType<typeof setTimeout>
-    const refresh=()=>{
-      clearTimeout(deadline)
-      const sample=clock()
-      tick(sample)
-      if(!document.hidden&&end!==undefined&&sample<end){
-        deadline=setTimeout(refresh,Math.ceil(1000-(performance.now()-start)%1000))
-      }
-    }
-    refresh()
-    const expiry=options.usd?setTimeout(sync,Math.max(0,exampleQuote.validUntil-clock())*1000):undefined
-    window.addEventListener("resize",sync)
-    window.addEventListener("pageshow",refresh)
-    document.addEventListener("visibilitychange",refresh)
-    return ()=>{
-      clearTimeout(deadline)
-      clearTimeout(expiry)
-      window.removeEventListener("resize",sync)
-      window.removeEventListener("pageshow",refresh)
-      document.removeEventListener("visibilitychange",refresh)
-    }
-  },[end,options.mode,options.usd])
+  const now=useDeadlineNow([end,options.usd?exampleQuote.validUntil:undefined])
   // An offer must never revive after a sold, expired or unverified fixture.
   const invalidate=state.kind!=="sale"||!state.acceptOffers||!ready||scenario==="unverified"||
     (end!==undefined&&now>=end)

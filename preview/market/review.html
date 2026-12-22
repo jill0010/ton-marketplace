@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 收藏用户名详情预览 · R6</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 商品倒计时预览 · R7</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#080a0e;color:#e8eaed;font:13px 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}
 aside{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:5px;gap:7px;background:#151923;border-bottom:1px solid #ffffff29}
@@ -18,6 +18,7 @@ textarea{display:block;margin:10px 0;background:#0b0d12;color:white;width:100%;m
   #states:not([hidden]){display:contents}
   #states label,#mode{order:3}
   #scenario,#accounts{max-width:25vw}
+  #clock-tools{order:4}
   aside:has(#states:not([hidden]))::after{content:"";flex-basis:100%;height:0;order:2}
   aside{row-gap:3px}
   button,select{padding:5px 3px}
@@ -46,7 +47,19 @@ textarea{display:block;margin:10px 0;background:#0b0d12;color:white;width:100%;m
 <label><input id="usd" type="checkbox" checked>美元参考</label>
 </div>
 <button id="desktop" aria-pressed="true">桌面</button><button id="phone" aria-pressed="false">手机</button>
-<button id="notes">设计反馈</button></aside>
+<button id="notes">设计反馈</button>
+<div id="clock-tools">
+<select id="market-view" aria-label="切换计时页面">
+<option value="">计时页面</option><option value="username">用户名列表</option><option value="number">号码列表</option>
+<option value="offchain">未上链列表</option><option value="gift">礼物卡片</option><option value="detail">用户名详情</option>
+</select>
+<select id="time-case" aria-label="计时样本">
+<option value="">原始时间</option><option value="86405">天 → 小时</option><option value="3605">小时 → 分钟</option>
+<option value="65">分钟 → 秒</option><option value="5">5 秒到期</option>
+<option value="259500">3 天 0 小时</option><option value="7200">2 小时整</option>
+<option value="570">9 分钟</option><option value="25">25 秒</option><option value="0">已到期</option>
+</select><button id="replay">重播</button>
+</div></aside>
 <iframe title="Freegment 原商城" sandbox="allow-scripts"></iframe>
 <dialog><form method="dialog"><strong id="where"></strong><p>意见只留在本次打开的页面，关闭文件前请复制发回。可按页面记录希望保留、待修改和优化建议。</p>
 <textarea aria-label="设计反馈"></textarea><button id="select" type="button">全选以便复制</button> <button>返回</button></form></dialog>
@@ -67,6 +80,17 @@ function view(mobile){
  get("phone").setAttribute("aria-pressed",String(mobile))
 }
 view(false)
+get("market-view").onchange=event=>{
+ const category=event.target.value
+ frame.contentWindow.postMessage({kind:"market-view",category},"*")
+ event.target.value=""
+}
+function timeExample(){
+ const selected=get("time-case").value
+ frame.contentWindow.postMessage({kind:"time-example",seconds:selected===""?null:Number(selected)},"*")
+}
+get("time-case").onchange=timeExample
+get("replay").onclick=timeExample
 const accounts=get("accounts")
 accounts.onchange=()=>frame.contentWindow.postMessage({kind:"review-accounts",state:accounts.value},"*")
 window.addEventListener("message",e=>{

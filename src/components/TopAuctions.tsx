@@ -3,10 +3,11 @@ import {Link} from "react-router-dom"
 import {useLanguage} from "../lib/useLanguage"
 import {auctionRequest,type AuctionRow} from "../lib/nftAuction"
 import {auctionTon} from "../../supabase/functions/_shared/nft-auction-terms.ts"
-import {AuctionCountdown} from "../pages/AuctionPage"
+import {AuctionCountdown,useAuctionRecheck} from "../pages/AuctionPage"
 export function TopAuctions(){
  const {t}=useLanguage(),[rows,setRows]=useState<AuctionRow[]>([]),[error,setError]=useState(false),[loading,setLoading]=useState(true),[kind,setKind]=useState("all")
- useEffect(()=>{let live=true;setLoading(true);setRows([]);const refresh=async()=>{try{const r=await auctionRequest({action:"catalog",filter:"live",kind});if(live){setRows(Array.isArray(r.items)?r.items:[]);setError(false)}}catch{if(live){setError(true);setRows([])}}finally{if(live)setLoading(false)}};void refresh();const timer=setInterval(()=>void refresh(),30000);return()=>{live=false;clearInterval(timer)}},[kind])
+ const recheck=useAuctionRecheck(rows)
+ useEffect(()=>{let live=true,serial=0;setLoading(true);setRows([]);const refresh=async()=>{const request=++serial;try{const r=await auctionRequest({action:"catalog",filter:"live",kind});if(live&&request===serial){setRows(Array.isArray(r.items)?r.items:[]);setError(false)}}catch{if(live&&request===serial){setError(true);setRows([])}}finally{if(live&&request===serial)setLoading(false)}};recheck.current=refresh;void refresh();const timer=setInterval(()=>void refresh(),30000);return()=>{live=false;recheck.current=null;clearInterval(timer)}},[kind,recheck])
  const items=rows.filter(r=>["waiting_bid","active"].includes(r.state)&&(kind==="all"||r.asset_type===kind)).sort((a,b)=>{const x=BigInt(a.highest_nano??a.opening_nano),y=BigInt(b.highest_nano??b.opening_nano);return x>y?-1:x<y?1:a.id.localeCompare(b.id)}).slice(0,12)
  return <section id="top-auctions" className="scroll-mt-24 space-y-4 border-t border-white/10 pt-6">
  <h2 className="text-xl font-semibold text-white">{t("Top Auctions","热门拍卖")}</h2>

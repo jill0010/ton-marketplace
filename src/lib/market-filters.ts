@@ -1,3 +1,5 @@
+import {validEnd} from "./market-time.ts"
+
 // A complete, server-ordered view. Never infer recommendation order from a
 // page of recent listings, local scores, seller identity or the price.
 export type MarketCategory = "number" | "username" | "gift" | "offchain"
@@ -39,7 +41,7 @@ export type MarketSnapshot = Readonly<{
 export function listingEnd(fact:MarketFact,now:number){
   const end=fact.endsAt
   if(fact.status!=="sale" && (fact.status!=="auction" || fact.category==="offchain"))return
-  if(Number.isSafeInteger(now)&&now>0&&end!==undefined&&Number.isSafeInteger(end)&&end>now&&end<=253402300799)return end
+  if(Number.isSafeInteger(now)&&now>0&&validEnd(end)&&end>now)return end
 }
 
 // Input rows already satisfy the existing search, series and peer filters.

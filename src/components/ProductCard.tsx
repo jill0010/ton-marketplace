@@ -9,7 +9,7 @@ import {MarketCountdown} from "./MarketCountdown"
 import { GramTokenMark } from "./GramTokenMark"
 import { PRODUCT_TYPE_LABELS, PRODUCT_TYPE_LABELS_ZH, type Product } from "../types/product"
 
-type ProductCardProps = { product: Product; compact?: boolean;mobileGift?:boolean;state?:MarketFact["status"];end?:number;now?:number }
+type ProductCardProps = { product: Product; compact?: boolean;mobileGift?:boolean;state?:MarketFact["status"];end?:number }
 
 const TYPE_ART: Record<Product["type"], string> = {
   username: "from-sky-500/40 to-indigo-950/80",
@@ -17,7 +17,7 @@ const TYPE_ART: Record<Product["type"], string> = {
   gift: "from-amber-400/40 to-orange-950/80",
 }
 
-export function ProductCard({ product, end, now, mobileGift, state, compact = false }: ProductCardProps) {
+export function ProductCard({ product, end, mobileGift, state, compact = false }: ProductCardProps) {
   const { language, t } = useLanguage()
   const [imageFailed, setImageFailed] = useState(false)
   const anchor=productAnchor(product),rate=useV4DisplayRate(anchor!==null),price=displayProductPrice(product,rate);
@@ -44,7 +44,7 @@ export function ProductCard({ product, end, now, mobileGift, state, compact = fa
         {exact?<GiftDetailMedia key={animation} animationUrl={animation} title={name} tile/>:<span className="gift-name">{name}</span>}
         <div className="gift-corners" dir="ltr">
           {serial&&<span>#{serial}</span>}
-          {!sold&&!unavailable&&<MarketCountdown end={end} now={now} badge/>}
+          {!sold&&!unavailable&&<MarketCountdown end={end} badge/>}
         </div>
       </div>
       <div className="gift-foot">
@@ -58,6 +58,7 @@ export function ProductCard({ product, end, now, mobileGift, state, compact = fa
   return (
     <Link to={`/product/${product.id}`} aria-label={t("View product details", "查看商品详情") + ": " + product.title} className="group block min-w-0 cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] transition hover:border-white/30 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400">
       <div className={`relative aspect-square overflow-hidden bg-gradient-to-br ${TYPE_ART[product.type]}`}>
+        {product.type==="gift"&&!sold&&!unavailable&&<MarketCountdown end={end} badge/>}
         {showImage && <img src={product.imageUrl!} alt={product.title} loading="lazy" onError={() => setImageFailed(true)} className="absolute inset-0 h-full w-full object-contain" />}
       </div>
       <div className={compact ? "p-3" : "p-4"}>
@@ -70,9 +71,9 @@ export function ProductCard({ product, end, now, mobileGift, state, compact = fa
             {product.type === "gift" ? (sold||unavailable||auction?giftState:t("Sell", "出售")) : t("Details", "详情")}
           </span>
         </div>
-        {end&&now&&end>now&&!sold&&!unavailable&&<div className="mt-2 text-xs font-semibold text-emerald-300">
+        {end&&product.type!=="gift"&&!sold&&!unavailable&&<div className="mt-2 text-xs font-semibold text-emerald-300">
           {giftState}
-          <MarketCountdown end={end} now={now}/>
+          <MarketCountdown end={end}/>
         </div>}
       </div>
     </Link>

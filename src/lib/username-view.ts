@@ -1,3 +1,4 @@
+import {remainingSeconds,validEnd} from "./market-time.ts"
 import {nextAuctionBid} from "../../supabase/functions/_shared/nft-auction-terms.ts"
 
 export type RecordLine={at:number;party:string;amount:bigint|null}
@@ -32,13 +33,13 @@ export function usernameActions(view:Pick<UsernameView,"state"|"verified"|"now"|
   const {state:s,now,verified,permissions:p}=view
   const end=s.kind==="sold"?undefined:s.end
   const valid=Number.isSafeInteger(now)&&now>0&&(end===undefined?s.kind==="sale":
-    Number.isSafeInteger(end)&&end>now&&end<=253402300799)
+    validEnd(end)&&end>now)
   const open=verified&&valid&&(s.kind==="auction"||(s.kind==="sale"&&s.amount>0n))
   const auxiliary:("offer"|"contact"|"share")[]=[]
   if(open&&s.kind==="sale"&&s.acceptOffers&&p.offer)auxiliary.push("offer")
   if(p.contact&&(open||s.kind==="sold"))auxiliary.push("contact")
   if(p.share)auxiliary.push("share")
   return {primary:open&&p.trade?(s.kind==="auction"?"bid":"buy"):null,
-    auxiliary,watch:p.watch,remaining:valid&&end!==undefined?end-now:0,
+    auxiliary,watch:p.watch,remaining:valid?remainingSeconds(end,now):0,
     expired:s.kind!=="sold"&&!valid} as const
 }

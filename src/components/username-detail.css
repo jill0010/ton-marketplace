@@ -41,26 +41,6 @@
 .ud-verified{color:#69e5a3}
 .ud-primary{display:flex;align-items:center;justify-content:center;gap:10px;min-height:50px;width:100%;font-weight:700;font-size:18px;border-radius:9px;background:var(--ud-action);color:#fff}
 .ud-primary:hover{background:var(--ud-action-hover)}
-.ud-clock{container-type:inline-size;display:flex;align-items:center;justify-content:center;gap:min(4%,16px);white-space:nowrap;color:#9aabba}
-.ud-clock>span{font-size:clamp(11px,3.8cqi,14px)}
-.ud-clock bdi{display:flex;min-width:0;align-items:center;font-size:clamp(11px,4cqi,14px);font-weight:700;font-variant-numeric:tabular-nums}
-.ud-clock bdi>span{width:1.14em;min-width:.6em;text-align:center;color:#535e69}
-.ud-clock b{display:inline-flex;flex:none;align-items:center;color:#fff}
-.ud-days,.ud-clock b:not(.ud-days)>.ud-digit{background:var(--ud-bg);border-radius:var(--radius-lg,.5rem)}
-.ud-days{height:28px;padding:0 7px;white-space:pre}
-.ud-digit{display:inline-block;height:28px;overflow:hidden;flex:none;text-align:center}
-.ud-clock b:not(.ud-days)>.ud-digit{min-width:21px}
-.ud-clock b:not(.ud-days)>.ud-digit:first-child{border-start-end-radius:2px;border-end-end-radius:2px}
-.ud-clock b:not(.ud-days)>.ud-digit:last-child{margin-left:1px;border-start-start-radius:2px;border-end-start-radius:2px}
-.ud-track{display:inline-block;position:relative;vertical-align:top;margin:2px 0;line-height:24px;white-space:pre}
-@media(prefers-reduced-motion:no-preference){
-  .ud-track[data-prev-val]::before{content:attr(data-prev-val) "\A"}
-  .ud-track[data-prev-val]{animation:ud-countdown-move ease-in-out .7s 1 forwards}
-}
-@keyframes ud-countdown-move{
-  0%{transform:translateY(0%)}
-  100%{transform:translateY(-50%)}
-}
 .ud-aux{display:flex;align-items:center;justify-content:center;margin:12px auto 0;min-width:0;font-size:var(--aux-size,14px)}
 .ud-aux button{height:38px;position:relative;padding:0 .92em;white-space:nowrap;flex:none;max-inline-size:none}
 .ud-aux button+button:before{content:"";position:absolute;inset-inline-start:0;height:1.15em;width:1px;background:#ffffff35}
@@ -77,7 +57,7 @@
   .ud-triple>div{font-size:15px}
   .ud-triple .ud-value{gap:.28em}
   .ud-primary{grid-area:2 / 1}
-  .ud-clock{grid-area:2 / 2;min-height:52px}
+  .user-detail .ud-clock{grid-area:2 / 2;min-height:52px}
 }
 @media(max-width:767px){
   .market-home.ud-tabs{position:sticky;top:calc(var(--market-header-offset,63px) - 12px);z-index:24}
