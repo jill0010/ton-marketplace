@@ -3,10 +3,11 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
+import {MarketCountdown} from "./MarketCountdown"
 import { GramTokenMark } from "./GramTokenMark"
 import { PRODUCT_TYPE_LABELS, PRODUCT_TYPE_LABELS_ZH, type Product } from "../types/product"
 
-type ProductCardProps = { product: Product; compact?: boolean }
+type ProductCardProps = { product: Product; compact?: boolean;end?:number;now?:number }
 
 const TYPE_ART: Record<Product["type"], string> = {
   username: "from-sky-500/40 to-indigo-950/80",
@@ -14,7 +15,7 @@ const TYPE_ART: Record<Product["type"], string> = {
   gift: "from-amber-400/40 to-orange-950/80",
 }
 
-export function ProductCard({ product, compact = false }: ProductCardProps) {
+export function ProductCard({ product, end, now, compact = false }: ProductCardProps) {
   const { language, t } = useLanguage()
   const [imageFailed, setImageFailed] = useState(false)
   const anchor=productAnchor(product),rate=useV4DisplayRate(anchor!==null),price=displayProductPrice(product,rate);
@@ -36,6 +37,10 @@ export function ProductCard({ product, compact = false }: ProductCardProps) {
             {product.type === "gift" ? t("Sell", "出售") : t("Details", "详情")}
           </span>
         </div>
+        {end&&now&&end>now&&product.status!=="sold"&&<div className="mt-2 text-xs font-semibold text-emerald-300">
+          {product.listingMode==="auction"?t("On auction","拍卖中"):t("For sale","出售中")}
+          <MarketCountdown end={end} now={now}/>
+        </div>}
       </div>
     </Link>
   )

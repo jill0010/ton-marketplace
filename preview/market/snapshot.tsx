@@ -21,13 +21,18 @@ export const peers=publicPeers.map(({row,nano},i)=>{
 export function peerId(index:number){
   return publicPeers[index]?.row.productId
 }
-// The synthetic service order is illustrative only. No client-side scoring,
-// artificial sales, auction states or deadlines.
+// Fixed Unix seconds from the offline service fixture, keyed to customer
+// samples only. No official deadline, fabricated auction or runtime extension.
+const demoEnds:Readonly<Record<string,number>>={
+  peer_6:1798537380,
+  "00000000-0000-4000-8000-000000000002":1797940980,
+  "00000000-0000-4000-8000-000000000003":1798041600
+}
 export const market:import("../../src/lib/market-filters").MarketSnapshot={
   now:catalog.now,
   ordered:views.map(({row,nano})=>{
     const peer=peers[publicPeers.findIndex(x=>x.row.productId===row.productId)]
-    return {key:peer?.username??row.productId,listedAt:row.listedAt,price:nano,
+    return {key:peer?.username??row.productId,listedAt:row.listedAt,price:nano,endsAt:demoEnds[row.productId],
       category:row.kind==="phone_number"?"number":row.kind==="username"||row.kind==="gift"?row.kind:"offchain",
       number:row.kind==="phone_number"?row.title:undefined,
       status:row.state==="listed"?"sale":"display"}

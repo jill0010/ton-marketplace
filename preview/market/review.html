@@ -41,7 +41,7 @@ window.addEventListener("message",e=>{
 get("desktop").onclick=()=>view(false)
 get("phone").onclick=()=>view(true)
 get("notes").onclick=()=>{
- const scope=(frame.clientWidth<640?"手机":"桌面")+" "+accounts.selectedOptions[0].text+" "+path
+ const scope=(frame.clientWidth<768?"手机":"桌面")+" "+frame.clientWidth+"px "+accounts.selectedOptions[0].text+" "+path
  get("where").textContent=scope
  area.value+=(area.value?"\n":"")+scope+"　"
  dialog.showModal();area.focus();area.selectionStart=area.selectionEnd=area.value.length

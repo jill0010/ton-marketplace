@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import test from "node:test"
-import {filterMarket,initialFilters,matchesAssetTab,selectStatus,sorts,statuses} from "../../src/lib/market-filters.ts"
+import {listingEnd,filterMarket,initialFilters,matchesAssetTab,selectStatus,sorts,statuses} from "../../src/lib/market-filters.ts"
 
 const facts=[
   {key:"b",number:"8881277",listedAt:20,price:9007199254740993n},
@@ -62,10 +62,22 @@ test("sale, display, auctions and settlement remain distinct, no inferred deadli
   assert.deepEqual(apply(rows.map(f=>({...f,category:"offchain"})),{status:"auction"},"offchain"),[])
   assert.deepEqual(apply(facts,{sort:"ending"}),[])
 })
+test("only valid public listing deadlines in Unix seconds are eligible",()=>{
+  const fact={...facts[0],endsAt:1797933720}
+  const now=1797933600
+  for(const status of ["sale","auction"])assert.equal(listingEnd({...fact,status},now),fact.endsAt)
+  for(const status of ["display","sold"])assert.equal(listingEnd({...fact,status},now),undefined)
+  for(const endsAt of [null,undefined,NaN,Infinity,now-1,now,now+0.5,"1797933720",1797933720000]){
+    assert.equal(listingEnd({...fact,endsAt},now),undefined)
+  }
+  assert.equal(listingEnd({...fact,category:"offchain",status:"auction"},now),undefined)
+  assert.equal(listingEnd({...fact,endsAt:undefined,expiresAt:now+120},now),undefined)
+  assert.equal(listingEnd(fact,NaN),undefined)
+})
 test("filter labels available in all existing languages",()=>{
   const copy=JSON.parse(readFileSync(new URL("../../src/lib/public-ui-copy.json",import.meta.url),"utf8"))
   for(const label of ["Hot Usernames","Hot Numbers","Hot Gifts","Hot Assets","On auction","Sold","For sale",
-    "Collectible Usernames","Collectible Numbers","Groups/Channels","Trading not yet available","Sort by","Price high to low","Price low to high","Recently listed","Ending soon","Include 4","Exclude 4"]){
+    "Premium","Collectible Gifts","{time} left","Collectible Usernames","Collectible Numbers","Groups/Channels","Trading not yet available","Sort by","Price high to low","Price low to high","Recently listed","Ending soon","Include 4","Exclude 4"]){
     for(const lang of ["en","zh","zh-TW","ru","ar","ja","fr","es"])assert.ok(copy[label]?.[lang],label+" "+lang)
   }
 })

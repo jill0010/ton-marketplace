@@ -1,4 +1,5 @@
 import { Link, useNavigate } from "react-router-dom"
+import {MarketCountdown} from "./MarketCountdown"
 import { GramTokenMark } from "./GramTokenMark"
 import { marketPageSize } from "../lib/offchain-asset-selection"
 import { tonAmount, type UnifiedMarketListing } from "../lib/offchain-market"
@@ -7,6 +8,8 @@ import { useLanguage } from "../lib/useLanguage"
 export type OffchainCatalogStatus = "loading" | "ready" | "closed" | "failed"
 
 type Props = {
+  ends?:ReadonlyMap<string,number>
+  now?:number
   filterBar?: React.ReactNode
   status: OffchainCatalogStatus
   items: UnifiedMarketListing[]
@@ -21,7 +24,7 @@ type Props = {
   onPageChange: (offset: number) => void
 }
 
-export function OffchainHomeListings({filterBar,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
+export function OffchainHomeListings({ends,now,filterBar,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const typeLabel=(item:UnifiedMarketListing)=>item.chat_type==="bot"?"Bot":item.chat_type==="supergroup"?t("Public group","公开群组"):t("Public channel","公开频道")
@@ -93,7 +96,9 @@ export function OffchainHomeListings({filterBar,status,items,matched,refreshing,
                 </td>
                 <td className="px-5 py-3"><span className={item.reserved?"text-sm font-semibold text-amber-200":"text-sm font-semibold text-[#20e68a]"}>
                   {statusLabel(item)}
-                </span></td>
+                </span>
+                  {!item.reserved&&item.chat_type!=="bot"&&<MarketCountdown end={ends?.get(item.username)} now={now}/>}
+                </td>
                 <td className="px-4 py-3 text-end">
                   <Link to={href} state={{fromOffchainMarket:true}} aria-label={t("View product details","查看商品详情")+" @"+item.username} className="inline-flex h-8 w-8 items-center justify-center rounded-full text-xl leading-none text-[#718293] transition hover:bg-white/10 hover:text-white rtl:rotate-180">›</Link>
                 </td>

@@ -35,6 +35,13 @@ export type MarketSnapshot = Readonly<{
   ordered:readonly MarketFact[]
 }>
 
+// Public listing time only. Never use payment, rate or authorization expiry.
+export function listingEnd(fact:MarketFact,now:number){
+  const end=fact.endsAt
+  if(fact.status!=="sale" && (fact.status!=="auction" || fact.category==="offchain"))return
+  if(Number.isSafeInteger(now)&&now>0&&end!==undefined&&Number.isSafeInteger(end)&&end>now&&end<=253402300799)return end
+}
+
 // Input rows already satisfy the existing search, series and peer filters.
 // Narrow the supplied order without inserting recommendations outside the result.
 export function filterMarket<T>(rows:readonly T[],key:(row:T)=>string,market:MarketSnapshot,
@@ -50,7 +57,7 @@ export function filterMarket<T>(rows:readonly T[],key:(row:T)=>string,market:Mar
     seen.add(fact.key)
     if(category==="number" && filters.digits==="exclude" && (!fact.number || fact.number.includes("4")))continue
     if(filters.status==="hot" ? fact.status==="sold" : filters.status!==fact.status)continue
-    const timed=fact.endsAt!==undefined && Number.isSafeInteger(fact.endsAt) && fact.endsAt>now
+    const timed=listingEnd(fact,now)!==undefined
     if(fact.status==="auction" && (!timed || category==="offchain"))continue
     if(fact.status==="sale" && fact.endsAt!==undefined && !timed)continue
     if(filters.sort==="ending" && (!timed || fact.status==="sold" || fact.status==="display"))continue

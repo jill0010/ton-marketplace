@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-23 UTC+8 · W08 双端八语言与状态计时
+
+1. 开发 A 在原顶栏复用商品筛选菜单，缩写 Premium，调整桌面礼物及手机四分类，保留广告、账户、推荐、筛选、六类详情与原业务标识。
+2. Freegment-W08-Languages.html 支持桌面与手机交互。读取同一 MarketSnapshot 的 now 与 endsAt，倒计时与 Ending soon 共用有效性判断。样本仅在离线预览，未给官方商品添加期限。
+3. work/w08-existing-detail-and-order-compat，候选 4022988b8f116687237df9c0865402b45283f503。新 HEAD、CI 与验收证据以 [#25](https://github.com/jill0010/ton-marketplace/issues/25) 和 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 最新记录为准。
+4. 待业主真机反馈。真实 W08 目录未全量提供销售结束时间。不得从订单、汇率、授权或其他时间字段推算。旧 Auth SDK 偶发竞态记录保留。
+5. 按[评审记录](STOREFRONT_DESIGN_REVIEW.md)检查全语言导航、用户切换及计时对照。回退仅撤本次增量及停用本版预览。
+6. 未批准定稿、合并、部署、迁移、权限、签名或资金操作。#89 HOLD，不改 main、生产、历史迁移账本，不建 R3。
+7. 接管 A 读取 AGENTS、界面记录、#25、#103 和实时门禁。沿用原 Freegment，按业主反馈继续，界面确认、精确 HEAD 合并、真实环境分别审批。
+
 ## 2026-12-23 UTC+8 · W08 手机顶栏与账户四态
 
 1. A 调整原 Layout 手机分支，等比缩小标志，恢复顶部三入口，抽屉加入平台组、语言与底部连接说明。保留原身份组件、钱包及 Telegram 菜单。

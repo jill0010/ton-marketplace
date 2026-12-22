@@ -9328,5 +9328,35 @@
     "ja": "TON に接続して資産と注文を確認し、Telegram に接続してユーザー名を管理できます。",
     "fr": "Connectez TON pour voir vos actifs et commandes, et Telegram pour gérer vos noms d’utilisateur.",
     "es": "Conecta TON para ver tus activos y pedidos. Conecta Telegram para gestionar nombres de usuario."
+  },
+  "Premium": {
+    "en": "Premium",
+    "zh": "Premium",
+    "zh-TW": "Premium",
+    "ru": "Premium",
+    "ar": "Premium",
+    "ja": "Premium",
+    "fr": "Premium",
+    "es": "Premium"
+  },
+  "Collectible Gifts": {
+    "en": "Collectible Gifts",
+    "zh": "收藏礼物",
+    "zh-TW": "收藏禮物",
+    "ru": "Коллекционные подарки",
+    "ar": "الهدايا القابلة للجمع",
+    "ja": "コレクティブルギフト",
+    "fr": "Cadeaux de collection",
+    "es": "Regalos coleccionables"
+  },
+  "{time} left": {
+    "en": "{time} left",
+    "zh": "剩余 {time}",
+    "zh-TW": "剩餘 {time}",
+    "ru": "Осталось {time}",
+    "ar": "متبقٍّ {time}",
+    "ja": "残り {time}",
+    "fr": "Reste {time}",
+    "es": "Quedan {time}"
   }
 }

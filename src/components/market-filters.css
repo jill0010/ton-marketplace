@@ -20,3 +20,19 @@
  .market-filters{gap:6px}
  .market-filters [data-filter]{padding-inline:9px;gap:6px}
 }
+
+.market-language {margin:0;flex:none}
+.market-language [data-filter=language] {direction:ltr;font-size:13px;padding:6px 8px;gap:5px;white-space:nowrap}
+.market-language [data-filter=language] .language-globe {stroke-width:1.55;color:inherit}
+.market-language [data-filter=language] svg:last-child {width:11px}
+.market-language [role=menu] {min-width:138px}
+@media(max-width:767px){
+  .phone-controls {display:flex;align-items:center;flex:none;gap:4px}
+  .phone-controls .market-language [data-filter=language] {min-height:32px;padding:5px 6px;font-size:11px;gap:3px}
+  .phone-controls .market-language [data-filter=language] .language-globe {width:13px;height:13px}
+  .phone-controls .market-language [data-filter=language] svg:last-child {width:9px}
+}
+@media(max-width:359px){
+  .phone-controls {gap:1px}
+  .phone-controls .market-language [data-filter=language] {padding-inline:4px;gap:2px}
+}

@@ -1,5 +1,6 @@
 import {MarketFilterBar,useMarketTitle} from "../components/MarketFilters"
 import {filterMarket,initialFilters,matchesAssetTab,selectStatus,type MarketSnapshot,type MarketFilters} from "../lib/market-filters"
+import {MarketCountdown,useListingEnds,useMarketClock} from "../components/MarketCountdown"
 import {OfficialHero} from "../components/AdsDisplay";
 import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -25,8 +26,19 @@ const MARKET_CATEGORIES = [
   HOME_CATEGORIES[3],
   {type:"username",en:"Collectible Usernames",zh:"收藏用户名"},
   {type:"number",en:"Collectible Numbers",zh:"收藏号码"},
-  HOME_CATEGORIES[2],
+  {type:"gift",en:"Collectible Gifts",zh:"收藏礼物"},
 ] as const
+
+const compactNames={
+  en:["Off-chain Assets","Usernames","Numbers","Gifts"],
+  zh:["未上链资产","用户名","号码","礼物"],
+  "zh-TW":["未上鏈資產","用戶名","號碼","禮物"],
+  ru:["Вне блокчейна","Имена","Номера","Подарки"],
+  ja:["オフチェーン","ユーザー名","番号","ギフト"],
+  fr:["Hors chaîne","Pseudos","Numéros","Cadeaux"],
+  es:["Fuera de cadena","Alias","Números","Regalos"],
+  ar:["خارج السلسلة","المعرّفات","الأرقام","الهدايا"]
+} as const
 
 type HomeCategory = ProductType | "offchain"
 
@@ -59,7 +71,8 @@ const homeViews = new Map<string, HomeView>()
 const homeScroll = new Map<string, number>()
 
 // A complete ordered snapshot is injected only for the isolated owner review.
-export function HomePage({market}:{market?:MarketSnapshot}={}) {
+export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
+  const market=useMarketClock(source)
   const { t,language } = useLanguage()
   const navigate = useNavigate()
   const location = useLocation()
@@ -307,6 +320,7 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
     setPriceDescending(current => !current)
   }
 
+  const ends=useListingEnds(market,selectedType)
   const marketTitle=useMarketTitle(selectedType??"number",filters.status)
   const bar=market&&selectedType?<MarketFilterBar key={selectedType} category={selectedType}
     value={filters} onChange={next=>{setFilters(next);setOffchainOffset(0)}}/>:null
@@ -337,7 +351,7 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
         </div>
 
         <div className="asset-categories grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {(market?MARKET_CATEGORIES:HOME_CATEGORIES).map((category) => {
+          {(market?MARKET_CATEGORIES:HOME_CATEGORIES).map((category,index) => {
             const isOffchain = category.type === "offchain"
             const count = isOffchain ? offchainTotal ?? 0 : products.filter(item => item.type === category.type).length
             const isSelected = selectedType === category.type
@@ -353,7 +367,7 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
                 onClick={() => selectCategory(category.type)}
                 className={`rounded-2xl border border-white/20 bg-white/[0.06] p-5 text-left text-white transition hover:border-white/40 ${isSelected ? "border-white/50 bg-white/10" : ""}`}
               >
-                <span className="font-medium">{t(category.en, category.zh)}</span>
+                <span className="font-medium">{market?<><span className="category-full">{t(category.en,category.zh)}</span><b className="category-short">{compactNames[language][index]}</b></>:t(category.en,category.zh)}</span>
                 <span className="mt-2 block text-xs text-zinc-500">
                   {countLoading ? t("Loading…", "加载中…") : !countAvailable ? "—" : t("{count} listed","{count} 件在售").replace("{count}",formattedCount)}
                 </span>
@@ -366,6 +380,7 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
       {offchainSelected ? (
         <OffchainHomeListings
           filterBar={bar}
+          ends={ends} now={market?.now}
           status={offchainStatus}
           items={offchainPage?.items??[]}
           matched={offchainPage?.matched??0}
@@ -501,6 +516,7 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
                                 <span className="text-sm font-semibold text-[#20e68a]">
                                   {market&&product.status==="sold"?t("Sold","已售出"):market&&product.listingMode==="auction"?t("On auction","拍卖中"):t("For sale", "出售中")}
                                 </span>
+                                {product.status!=="sold"&&<MarketCountdown end={ends.get(product.id)} now={market?.now}/>}
                               </td>
                               <td className="px-4 py-3 text-right">
                                 <Link
@@ -519,7 +535,7 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
                   </div>
                 ) : (
                   <div className="grid w-full min-w-0 max-w-full grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                    {visibleProducts.map((product) => <div key={product.id} className="min-w-0 max-w-full"><ProductCard product={product} compact /></div>)}
+                    {visibleProducts.map((product) => <div key={product.id} className="min-w-0 max-w-full"><ProductCard product={product} compact end={ends.get(product.id)} now={market?.now}/></div>)}
                     {Array.from({ length: visibleProducts.length === 0 ? 5 : (5 - (visibleProducts.length % 5)) % 5 }, (_, index) => (
                       <div
                         key={`gift-slot-${index}`}
