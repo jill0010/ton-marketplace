@@ -62,9 +62,9 @@ export const MarketCountdown=memo(function MarketCountdown({end,badge=false}:{en
   const seconds=useMarketValue(now=>visibleSeconds(remainingSeconds(end,now),badge),validEnd(end))
   if(!seconds||!end)return null
   const text=timeText(seconds,language,badge)
-  const label=t("{time} left","剩余 {time}").replace("{time}",text)
   const dateTime=new Date(end*1000).toISOString()
-  if(badge)return <time className="gift-time" dir="auto" lang={language} aria-label={label} dateTime={dateTime}>{text}</time>
+  if(badge)return <time className="gift-time" dir="auto" lang={language} dateTime={dateTime}>{text}</time>
+  const label=t("{time} left","剩余 {time}").replace("{time}",text)
   return <time className="listing-left" lang={language} aria-label={label} dateTime={dateTime}>
     <span>{label}</span>
   </time>

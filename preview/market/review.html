@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 商品倒计时预览 · R7</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 商品倒计时预览 · R7.1</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#080a0e;color:#e8eaed;font:13px 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}
 aside{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:5px;gap:7px;background:#151923;border-bottom:1px solid #ffffff29}
@@ -73,7 +73,7 @@ window.addEventListener("message",event=>{
  if(resources.has(href)&&navigator.userActivation.isActive)window.open(href,"_blank","noopener,noreferrer")
 })
 const dialog=document.querySelector("dialog"),area=document.querySelector("textarea")
-let path=/^#\/[a-zA-Z0-9_@/?=-]*$/.test(location.hash)?location.hash.slice(1):"/username/nebula"
+let path=/^#\/[a-zA-Z0-9_@/?=-]*$/.test(location.hash)?location.hash.slice(1):"/?category=gift"
 function view(mobile){
  frame.style.maxWidth=mobile?"390px":"100%"
  get("desktop").setAttribute("aria-pressed",String(!mobile))

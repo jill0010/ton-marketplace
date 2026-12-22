@@ -1,16 +1,25 @@
 # 商城界面预览与业主确认
 
-## 2026-12-23 · W08 商品倒计时 R7 · 桌面及手机待业主确认
+## 2026-12-23 · W08 商品倒计时 R7 · 含 R7.1 双端样式补充
 
-依据业主提供的 auction.js?117 行为说明、采集文本和 R6 已核对的 CSS 时间轴，在现有 Freegment 组件中实现。仅计时显示与到期检查在本轮范围内。礼物 tiny-text 为试用选项，图片右下角保留原布局，等实际 HTML 和 CSS 核实后再定稿。未确认其他三类商品的整体详情母版。
+依据业主提供的 auction.js?117 行为说明、采集文本和 R6 已核对的 CSS 时间轴，在现有 Freegment 组件中实现。仅计时显示与到期检查在本轮范围内。业主补充的实际 HTML 已确认礼物使用 `data-relative="tiny-text"`。礼物模式与样式参数的核实项已关闭。未确认其他三类商品的整体详情母版。
 
-| 剩余秒数 | 用户名、号码、未上链资产 short-text | 礼物 tiny-text 暂定 |
+| 剩余秒数 | 用户名、号码、未上链资产 short-text | 礼物 tiny-text |
 | --- | --- | --- |
 | 259500 | 3 days 0 hours left | 3 days |
 | 86400 → 86399 | 1 day 0 hours left → 23 hours 59 minutes left | 1 day → 23 hours |
 | 3600 → 3599 | 1 hour 0 minutes left → 59 minutes left | 1 hour → 59 minutes |
 | 60 → 59 | 1 minute left → 59 seconds left | 1 minute → 59 seconds |
 | 1 → 0 | 1 second left → 隐藏 | 1 second → 隐藏 |
+
+### R7.1 · 业主确认的增量参数
+
+- 礼物只显示最大有效单位，例 `6 days`、`13 hours`、`9 minutes`、`35 seconds`。不附加 left，不滚动，无有效公开结束时间时不渲染时间角标。双端共用 ProductCard 的同一组角标，编号在图片左下，时间在右下，RTL 也保持此位置。只取现有编号，保留前导零。
+- 两角标统一绝对定位，bottom 0，margin 4px，padding 2px 4px 1px，背景 rgba(0, 0, 0, .2)，圆角 6px，背景模糊 25px，粗体。窄卡实测字号 7px、行高 9px。本次 Freegment 适配随卡片容器宽度缩放，字号 clamp(7px, 5cqi + 1px, 12px)，行高为字号加 2px。双角标同时存在时限制各自最大宽度，防止覆盖。
+- 三类首页表格沿用辅助灰色 #9aabba，窄屏 11px、宽屏 12px。角标及表格计时均使用 white-space: nowrap、overflow: hidden、text-overflow: ellipsis。列表无背景和动画。保留原列宽、状态、金额和位置。
+- 用下方同一构建命令将输出名替换为 Freegment-W08-Username-R7.1.html。该离线预览默认打开礼物，可切换到三类表格。八语 Chromium 增量检查通过，覆盖礼物六种宽度和三类表格各两种宽度，共 96 组，含长编号、超长文字、缺少期限与 RTL。没有重做 R7 的时间逻辑、详情滚轮或业务验收。
+
+### R7 · 沿用的实现与已完成验证
 
 - 列表始终保留相邻零值，不带底框或动画。中文以“剩余”开头。八语共享现有词库及 Intl 单位变形。详情复用 R6 独立滚轮、天数单复数、21 × 28px 最小格、1px 间隔和外圆角，保持原有导航、广告和版面。
 - market-time 统一处理 Unix 秒、向下取整及非负下限。market-clock 以原快照的服务时间和单调时钟计时。原拍卖接口只提供结束时间，仍以当前设备时钟比较，服务端最终校验。每个时基仅一个前台调度器。相同显示值不重复刷新。页面恢复或跳时只显示最新值。新快照替换旧期限，原快照跨路由复用。无期限、无效期限及已失效商品隐藏计时。
