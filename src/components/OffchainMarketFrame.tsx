@@ -8,10 +8,10 @@ type Props={
   goBack:()=>void; copyLink:()=>void; copied:boolean; empty?:ReactNode
   title:string; typeName:string; reserved:boolean; amount:string; pricing:ReactNode
   verification:ReactNode; fields:ReactNode; actions:ReactNode; history:ReactNode
-  media?:ReactNode; unavailable?:boolean
+  media?:ReactNode; unavailable?:boolean; unavailableLabel?:string
 }
 export function OffchainMarketFrame({goBack,copyLink,copied,empty,title,typeName,reserved,amount,
-  pricing,verification,fields,actions,history,media,unavailable}:Props){
+  pricing,verification,fields,actions,history,media,unavailable,unavailableLabel}:Props){
   const {t}=useLanguage()
   const panel = "min-w-0 rounded-xl border border-white/10 bg-[#191e25] p-3 sm:p-4"
 
@@ -28,7 +28,7 @@ export function OffchainMarketFrame({goBack,copyLink,copied,empty,title,typeName
         {title && <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-400">{typeName}</p>}
       </div>
       {title && <span className={reserved || unavailable ? "rounded-lg bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200" : "rounded-lg bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300"}>
-        {unavailable ? t("Display only","仅展示") : reserved ? t("Reserved", "已预订") : t("For sale", "出售中")}
+        {unavailable ? unavailableLabel??t("Display only","仅展示") : reserved ? t("Reserved", "已预订") : t("For sale", "出售中")}
       </span>}
     </header>
 

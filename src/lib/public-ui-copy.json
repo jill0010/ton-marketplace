@@ -9211,8 +9211,8 @@
   },
   "Sort by": {
     "en": "Sort by",
-    "zh": "商品排序",
-    "zh-TW": "商品排序",
+    "zh": "排序",
+    "zh-TW": "排序",
     "ru": "Сортировка",
     "ar": "ترتيب حسب",
     "ja": "並べ替え",
@@ -9238,5 +9238,35 @@
     "ja": "表示のみ",
     "fr": "Aperçu uniquement",
     "es": "Solo vista previa"
+  },
+  "Collectible Usernames": {
+    "en": "Collectible Usernames",
+    "zh": "收藏用户名",
+    "zh-TW": "收藏用戶名",
+    "ru": "Коллекционные имена",
+    "ar": "أسماء المستخدمين القابلة للاقتناء",
+    "ja": "コレクティブルユーザー名",
+    "fr": "Noms d’utilisateur de collection",
+    "es": "Nombres de usuario coleccionables"
+  },
+  "Groups/Channels": {
+    "en": "Groups/Channels",
+    "zh": "群组/频道",
+    "zh-TW": "群組/頻道",
+    "ru": "Группы/Каналы",
+    "ar": "المجموعات/القنوات",
+    "ja": "グループ/チャンネル",
+    "fr": "Groupes/Chaînes",
+    "es": "Grupos/Canales"
+  },
+  "Trading not yet available": {
+    "en": "Trading not yet available",
+    "zh": "暂未开放交易",
+    "zh-TW": "暫未開放交易",
+    "ru": "Торговля пока недоступна",
+    "ar": "التداول غير متاح بعد",
+    "ja": "取引はまだ開始されていません",
+    "fr": "Transactions pas encore ouvertes",
+    "es": "Comercio aún no disponible"
   }
 }

@@ -8,7 +8,6 @@ export type OffchainCatalogStatus = "loading" | "ready" | "closed" | "failed"
 
 type Props = {
   filterBar?: React.ReactNode
-  filterTitle?: string
   status: OffchainCatalogStatus
   items: UnifiedMarketListing[]
   matched: number
@@ -22,25 +21,33 @@ type Props = {
   onPageChange: (offset: number) => void
 }
 
-export function OffchainHomeListings({filterBar,filterTitle,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
+export function OffchainHomeListings({filterBar,status,items,matched,refreshing,kind,onKindChange,sort,onTogglePrice,onRefresh,offset,onPageChange}: Props) {
   const { t } = useLanguage()
   const navigate = useNavigate()
   const typeLabel=(item:UnifiedMarketListing)=>item.chat_type==="bot"?"Bot":item.chat_type==="supergroup"?t("Public group","公开群组"):t("Public channel","公开频道")
-  const statusLabel=(item:UnifiedMarketListing)=>item.reserved?t("Reserved","已预订"):item.ownership_verified?t("Ownership verified","所有权已验证"):t("Listing approved","挂牌已核准")
+  const statusLabel=(item:UnifiedMarketListing)=>
+    filterBar&&item.chat_type==="bot"?t("Trading not yet available","暂未开放交易"):
+    item.reserved?t("Reserved","已预订"):item.ownership_verified?t("Ownership verified","所有权已验证"):t("Listing approved","挂牌已核准")
   const controlClass = "rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-white/10 disabled:opacity-40"
 
   return <section>
     <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-      <h2 className="text-xl font-semibold tracking-tight text-white">{filterTitle??t("Off-chain marketplace","未上链资产市场")}</h2>
+      {filterBar?<div role="group" aria-label={t("Asset type","资产类型")} className="flex flex-wrap items-center gap-3">
+        {([["all",t("Hot Assets","热门资产")],["peers",t("Groups/Channels","群组/频道")],["bot","Bot"]] as const)
+          .map(([id,text])=><button key={id} type="button" aria-pressed={kind===id} onClick={()=>onKindChange(id)}
+            className="min-h-9 rounded-lg bg-[#242e37] px-3 text-sm font-bold text-white hover:bg-[#303d48] aria-pressed:bg-[#248bd7] aria-pressed:hover:bg-[#248bd7]">
+            {text}
+          </button>)}
+      </div>:<h2 className="text-xl font-semibold tracking-tight text-white">{t("Off-chain marketplace","未上链资产市场")}</h2>}
       <div className="flex flex-wrap items-center gap-2">
         <Link to="/my-usernames" className="px-2 text-sm text-sky-300">{t("My Usernames","我的用户名")}</Link>
         <Link to="/channels/orders" className="px-2 text-sm text-sky-300">{t("My orders","我的订单")}</Link>
-        <select aria-label={t("Asset type","资产类型")} value={kind} onChange={e => onKindChange(e.target.value)} className="rounded-xl border border-white/10 bg-[#151923] px-3 py-2.5 text-sm text-white">
+        {!filterBar&&<select aria-label={t("Asset type","资产类型")} value={kind} onChange={e => onKindChange(e.target.value)} className="rounded-xl border border-white/10 bg-[#151923] px-3 py-2.5 text-sm text-white">
           <option value="all">{t("All types","全部类型")}</option>
           <option value="channel">{t("Channels","频道")}</option>
           <option value="supergroup">{t("Groups","群组")}</option>
           <option value="bot">Bot</option>
-        </select>
+        </select>}
         {!filterBar&&<button type="button" onClick={onTogglePrice} className={controlClass} aria-label={t("Toggle price ranking order","切换价格排行顺序")}>
           {t("Price Ranking","价格排行")} <span className="text-sky-300">{sort==="price_desc"?"↓":sort==="price_asc"?"↑":""}</span>
         </button>}

@@ -14,7 +14,6 @@ const result=await build({configFile:false,envDir:false,publicDir:false,
     transform(code,id){
       // Only the offline fixture includes unavailable Bots. Never represent them as approved.
       if(id.endsWith("/src/pages/HomePage.tsx"))return code.replace('t("{count} listed","{count} 件在售")','t("{count} demo items","{count} 件模拟商品")')
-      if(id.endsWith("/src/components/OffchainHomeListings.tsx"))return code.replace("=>item.reserved?",'=>item.chat_type==="bot"?t("Display only","仅展示"):item.reserved?')
       if(id.endsWith("/src/lib/language.tsx"))return code.replace('localStorage.getItem("ton-marketplace-language")','String("zh")')
     }}],
   resolve:{alias:[{find:/^(?:\.\.\/|\.\/)(?:(?:lib|hooks|services)\/)?(?:supabase|ads|products|ConnectTelegramButton|ConnectTonButton|useVerifiedTonWallet)$/,replacement:mock}]},

@@ -1,7 +1,7 @@
 import {useEffect,useId,useLayoutEffect,useRef,useState} from "react"
 import type {KeyboardEvent} from "react"
 import {useLanguage} from "../lib/useLanguage"
-import {sorts,statuses,type MarketCategory,type MarketFilters} from "../lib/market-filters"
+import {selectStatus,sorts,statuses,type MarketCategory,type MarketFilters} from "../lib/market-filters"
 import "./market-filters.css"
 
 const hot={
@@ -24,11 +24,11 @@ export function MarketFilterBar({category,value,onChange}:{
   const [active,open]=useState<Field|null>(null)
   const labels={
     hot:useMarketTitle(category,"hot"),auction:t("On auction","拍卖中"),sold:t("Sold","已售出"),sale:t("For sale","出售中"),
-    recommended:t("Recommended","智能推荐"),high:t("Price high to low","价格从高到低"),
+    recommended:t("Sort by","排序"),high:t("Price high to low","价格从高到低"),
     low:t("Price low to high","价格从低到高"),recent:t("Recently listed","最近上架"),
     ending:t("Ending soon","即将结束"),include:t("Include 4","含4"),exclude:t("Exclude 4","不含4")
   }
-  const desc={digits:t("Number filter","号码筛选"),status:t("Listing status","商品状态"),sort:t("Sort by","商品排序")}
+  const desc={digits:t("Number filter","号码筛选"),status:t("Listing status","商品状态"),sort:t("Sort by","排序")}
   const options={digits:["include","exclude"],status:statuses,sort:sorts} as const
   const fields:Field[]=category==="number"?["digits","status","sort"]:["status","sort"]
   function close(){
@@ -57,7 +57,8 @@ export function MarketFilterBar({category,value,onChange}:{
       if(r.bottom>innerHeight-8 && r.top>r.height+56)menu.dataset.above="true"
     }
     place()
-    menu.querySelector<HTMLButtonElement>('[aria-checked=true]')?.focus({preventScroll:true})
+    const focus=menu.querySelector<HTMLButtonElement>('[aria-checked=true]')??menu.querySelector<HTMLButtonElement>('[role=menuitemradio]')
+    focus?.focus({preventScroll:true})
     window.addEventListener("resize",place)
     return ()=>window.removeEventListener("resize",place)
   },[active])
@@ -82,7 +83,11 @@ export function MarketFilterBar({category,value,onChange}:{
       </button>
       {active===field&&<div role="menu" id={id+field} aria-label={desc[field]}>
         {options[field].map(key=><button key={key} type="button" role="menuitemradio" tabIndex={-1}
-          aria-checked={value[field]===key} onClick={()=>{onChange({...value,[field]:key});close()}}>
+          aria-checked={value[field]===key} onClick={()=>{
+            if(field==="status")onChange(selectStatus(value,key as MarketFilters["status"]))
+            else onChange({...value,[field]:key})
+            close()
+          }}>
           <span>{labels[key]}</span>
           {value[field]===key&&<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8l4 4 8-8"/></svg>}
         </button>)}

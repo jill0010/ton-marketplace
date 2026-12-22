@@ -55,7 +55,7 @@ try {
     // Render the exact inner document in Chrome. The shell supplies the initial
     // MemoryRouter path via the review frame name, which dump-dom cannot enter.
     const inner=join(dir,"inner.html")
-    for(const path of ["/","/username/nebula","/channels/manual/sample_bot_1","/channels/orders",
+    for(const path of ["/","/?category=number","/username/nebula","/channels/manual/sample_bot_1","/channels/orders",
       "/confirm/00000000-0000-4000-8000-000000000002"]){
       await writeFile(inner,payload.replace("window.initialMarketPath=window.name",
         "window.name="+JSON.stringify(path)+";window.initialMarketPath=window.name"))
@@ -67,15 +67,21 @@ try {
       const dom=test.stdout.split('<div id="root">')[1]?.split("<script>")[0]??""
       const has=(...labels)=>assert.ok(labels.every(s=>dom.includes(s)),device+path+" missing "+labels.filter(s=>!dom.includes(s)))
       has("FREEGMENT","Connect Telegram","Connect TON","Telegram Premium")
-      if(path==="/")has("home-product-search","+888 1234 8888","未上链资产","收藏礼物","1250.000000",
-        "热门号码","含4","智能推荐",'data-filter="digits"','data-filter="status"','data-filter="sort"')
+      if(path==="/"){
+        has("home-product-search","未上链资产","收藏用户名","收藏号码","收藏礼物","热门资产","群组/频道",
+          "暂未开放交易","@design_planet","@sample_bot_1",'data-filter="status"','data-filter="sort"',">排序<")
+        assert.doesNotMatch(dom,/全部类型|智能推荐|热门拍卖|data-filter="digits"/)
+        assert.match(dom,/首页[\s\S]*Telegram Premium[\s\S]*广告/)
+        assert.match(dom,/你的资产，你的自由。[\s\S]*© [0-9]{4} Freegment\.[\s\S]*首页/)
+      }else if(path==="/?category=number")has("home-product-search","+888 1234 8888","未上链资产","收藏礼物","1250.000000",
+        "热门号码","含4",">排序<",'data-filter="digits"','data-filter="status"','data-filter="sort"')
       else if(path==="/username/nebula")has("@nebula","出售价格","资产资料","本站可信交易历史","预览付款确认")
       else if(path==="/channels/orders")has("218","FG-260")
       else if(path.startsWith("/confirm/")){
         has("350.2 GRAM","无效地址")
         assert.match(dom,/<button[^>]*data-payment[^>]*disabled/)
       }else{
-        has("Pixel Bot","仅展示")
+        has("Pixel Bot","暂未开放交易")
         assert.match(dom,/<button[^>]*data-preview[^>]*disabled/)
       }
     }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import test from "node:test"
-import {filterMarket,initialFilters,sorts,statuses} from "../../src/lib/market-filters.ts"
+import {filterMarket,initialFilters,matchesAssetTab,selectStatus,sorts,statuses} from "../../src/lib/market-filters.ts"
 
 const facts=[
   {key:"b",number:"8881277",listedAt:20,price:9007199254740993n},
@@ -13,7 +13,7 @@ const apply=(ordered,opts={},category="number",rows=ordered.map(f=>f.key).revers
 
 test("Hot and Recommended preserve supplied positions through search and digit filtering",()=>{
   assert.deepEqual(statuses,["hot","auction","sold","sale"])
-  assert.deepEqual(sorts,["recommended","high","low","recent","ending"])
+  assert.deepEqual(sorts,["high","low","recent","ending"])
   assert.deepEqual(initialFilters,{status:"hot",sort:"recommended",digits:"include"})
   assert.deepEqual(apply(facts),["b","c","a"])
   assert.deepEqual(apply(facts,{digits:"exclude"}),["b","a"])
@@ -22,6 +22,24 @@ test("Hot and Recommended preserve supplied positions through search and digit f
   assert.deepEqual(apply([...facts,facts[0]]),[])
   assert.deepEqual(apply([],{},"number",["b"]),[])
   assert.deepEqual(apply(facts.map(f=>({...f,category:"gift"})),{digits:"exclude"},"gift"),["b","c","a"])
+})
+test("Hot re-selection restores the supplied order without changing digit criteria",()=>{
+  const manual={...initialFilters,digits:"exclude",sort:"high"}
+  const sale=selectStatus(manual,"sale")
+  assert.deepEqual(apply(facts,sale),["a","b"])
+  for(const from of [manual,sale]){
+    const hot=selectStatus(from,"hot")
+    assert.equal(hot.sort,"recommended")
+    assert.deepEqual(apply(facts,hot),["b","a"])
+  }
+})
+test("combined peer tab preserves source order and excludes Bots",()=>{
+  const types=["channel","bot","supergroup","channel","bot"]
+  const select=tab=>types.filter(type=>matchesAssetTab(type,tab))
+  assert.deepEqual(select("all"),types)
+  assert.deepEqual(select("peers"),["channel","supergroup","channel"])
+  assert.deepEqual(select("bot"),["bot","bot"])
+  assert.equal(matchesAssetTab(undefined,"peers"),false)
 })
 test("price ordering uses snapshot nano units, null last and stable ties",()=>{
   const rows=[...facts,{...facts[1],key:"d",price:null}]
@@ -47,7 +65,7 @@ test("sale, display, auctions and settlement remain distinct, no inferred deadli
 test("filter labels available in all existing languages",()=>{
   const copy=JSON.parse(readFileSync(new URL("../../src/lib/public-ui-copy.json",import.meta.url),"utf8"))
   for(const label of ["Hot Usernames","Hot Numbers","Hot Gifts","Hot Assets","On auction","Sold","For sale",
-    "Recommended","Price high to low","Price low to high","Recently listed","Ending soon","Include 4","Exclude 4"]){
+    "Collectible Usernames","Collectible Numbers","Groups/Channels","Trading not yet available","Sort by","Price high to low","Price low to high","Recently listed","Ending soon","Include 4","Exclude 4"]){
     for(const lang of ["en","zh","zh-TW","ru","ar","ja","fr","es"])assert.ok(copy[label]?.[lang],label+" "+lang)
   }
 })

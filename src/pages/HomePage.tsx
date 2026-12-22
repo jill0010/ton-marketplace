@@ -1,5 +1,5 @@
 import {MarketFilterBar,useMarketTitle} from "../components/MarketFilters"
-import {filterMarket,initialFilters,type MarketSnapshot,type MarketFilters} from "../lib/market-filters"
+import {filterMarket,initialFilters,matchesAssetTab,selectStatus,type MarketSnapshot,type MarketFilters} from "../lib/market-filters"
 import {OfficialHero} from "../components/AdsDisplay";
 import {useV4DisplayRate,productAnchor,displayProductPrice,anchorLabel} from "../hooks/useV4DisplayRate";
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -21,6 +21,13 @@ const HOME_CATEGORIES = [
   { type: "offchain", en: "Off-chain Assets", zh: "未上链资产" },
 ] as const
 
+const MARKET_CATEGORIES = [
+  HOME_CATEGORIES[3],
+  {type:"username",en:"Collectible Usernames",zh:"收藏用户名"},
+  {type:"number",en:"Collectible Numbers",zh:"收藏号码"},
+  HOME_CATEGORIES[2],
+] as const
+
 type HomeCategory = ProductType | "offchain"
 
 const POPULAR_TITLES: Record<HomeCategory, [string, string]> = {
@@ -35,7 +42,7 @@ function getGiftSeries(title: string): string {
 }
 
 // Each browser-history entry keeps its own view, so Back and Forward
-// restore the originating category rather than resetting to Numbers.
+// restore the originating category and filters.
 type HomeView = {
   searchQuery: string
   selectedType: HomeCategory | null
@@ -72,7 +79,7 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
   const [selectedType, setSelectedType] = useState<HomeCategory | null>(() => {
     if (previousView) return previousView.selectedType
     const category = new URLSearchParams(location.search).get("category")
-    return category === "gift" || category === "username" || category === "number" || category === "offchain" ? category : "number"
+    return category === "gift" || category === "username" || category === "number" || category === "offchain" ? category : market ? "offchain" : "number"
   })
   const [filters,setFilters]=useState(previousView?.filters??initialFilters)
   const [priceDescending, setPriceDescending] = useState(previousView?.priceDescending ?? true)
@@ -100,9 +107,10 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
     // Never reorder a partial page as if it represented all listings.
     if(!offchainBase || offchainBase.total!==offchainBase.items.length ||
        offchainBase.total!==offchainBase.matched || offchainBase.total>marketPageSize)return null
-    const page=marketPageFromSnapshot(offchainBase,marketKind,marketQuery,"recent",0)
+    const page=marketPageFromSnapshot(offchainBase,"all",marketQuery,"recent",0)
     if(!page)return null
-    const items=filterMarket(page.items,p=>p.username,market,"offchain",filters)
+    const visible=page.items.filter(item=>matchesAssetTab(item.chat_type,marketKind))
+    const items=filterMarket(visible,p=>p.username,market,"offchain",filters)
     return {...page,items,matched:items.length}
   },[offchainBase,marketKind,marketQuery,marketSort,marketOffset,market,filters])
   const remoteOffchainPage = offchainRemote?.key===marketKey ? offchainRemote : null
@@ -284,6 +292,8 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
     // Revalidate an older snapshot silently on return, never evict a valid count.
     if(type==="offchain"&&!offchainSelected&&!offchainRefreshing&&Date.now()-offchainLastRead.current>30000)setOffchainRevision(v=>v+1)
     if(market&&type!==selectedType){
+      setSearchQuery("")
+      setOffchainKind("all")
       setFilters(initialFilters)
       setOffchainOffset(0)
     }
@@ -327,7 +337,7 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {HOME_CATEGORIES.map((category) => {
+          {(market?MARKET_CATEGORIES:HOME_CATEGORIES).map((category) => {
             const isOffchain = category.type === "offchain"
             const count = isOffchain ? offchainTotal ?? 0 : products.filter(item => item.type === category.type).length
             const isSelected = selectedType === category.type
@@ -356,13 +366,16 @@ export function HomePage({market}:{market?:MarketSnapshot}={}) {
       {offchainSelected ? (
         <OffchainHomeListings
           filterBar={bar}
-          filterTitle={market?marketTitle:undefined}
           status={offchainStatus}
           items={offchainPage?.items??[]}
           matched={offchainPage?.matched??0}
           refreshing={offchainRefreshing}
           kind={offchainKind}
-          onKindChange={kind=>{setOffchainKind(kind);setOffchainOffset(0)}}
+          onKindChange={kind=>{
+            setOffchainKind(kind)
+            setOffchainOffset(0)
+            if(market&&kind==="all")setFilters(current=>selectStatus(current,"hot"))
+          }}
           sort={marketSort}
           onTogglePrice={togglePriceRanking}
           onRefresh={() => setOffchainRevision(v => v + 1)}

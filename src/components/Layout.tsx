@@ -7,7 +7,7 @@ import { ConnectTelegramButton } from "./ConnectTelegramButton"
 import { useLanguage } from "../lib/useLanguage"
 import {NAV_ITEMS,SPACING,usePublishedLayout} from "../lib/public-layout"
 
-export function Layout() {
+export function Layout({marketReview=false}:{marketReview?:boolean}={}) {
   const { language, setLanguage, t } = useLanguage()
   const {pathname,search}=useLocation()
   const inviteCode=new URLSearchParams(search).get("ref")??""
@@ -17,14 +17,21 @@ export function Layout() {
   const header=useRef<HTMLElement>(null)
   useEffect(()=>{const el=header.current;if(!el)return;const observer=new ResizeObserver(()=>document.documentElement.style.setProperty("--market-header-offset",(el.offsetHeight+12)+"px"));observer.observe(el);return()=>{observer.disconnect();document.documentElement.style.removeProperty("--market-header-offset")}},[])
 
+  const home={to:"/",en:"Home",zh:"首页"}
+  const primary=[home,NAV_ITEMS.premium,NAV_ITEMS.ads]
+  const tagline=pathname!=="/ads"&&config.brand_line&&<span>{t("Your Assets. Your Freedom.","你的资产，你的自由。")}</span>
   return (
     <AdsDisplayProvider><div className="flex min-h-svh flex-col bg-[#0b0d12] text-zinc-100">
       <header ref={header} className="sticky top-0 z-40 border-b border-white/10 bg-[#212930]">
-        <div className={"mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 "+spacing.header}>
+        <div className={"mx-auto flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 "+spacing.header+
+          (marketReview?" min-[1240px]:grid min-[1240px]:grid-cols-[1fr_auto_1fr]":"")}>
           <AnimatedBrand />
 
-          <nav className="flex min-w-0 flex-wrap items-center gap-2">
-            {config.header.filter(id=>id!=="channels").map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>})}
+          {marketReview&&<nav className="flex w-full min-w-0 flex-wrap items-center justify-center gap-2 min-[1240px]:w-auto">
+            {primary.map(item=><Link key={item.to} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>)}
+          </nav>}
+          <nav className={"flex min-w-0 flex-wrap items-center gap-2"+(marketReview?" min-[1240px]:justify-end":"")}>
+            {!marketReview&&config.header.filter(id=>id!=="channels").map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="px-2 py-2 text-sm">{t(item.en,item.zh)}</Link>})}
             <select
               value={language}
               onChange={(event) => setLanguage(event.target.value as typeof language)}
@@ -58,12 +65,13 @@ export function Layout() {
         <div className={"mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-5 gap-y-2 px-4 text-xs text-zinc-400 "+spacing.footer}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link to="/" className="font-bold tracking-wide text-zinc-200">FREEGMENT</Link>
+            {marketReview&&tagline}
             <span>© {new Date().getFullYear()} Freegment.</span>
           </div>
           <nav className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-            {config.footer.map(id=>{const item=NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}
+            {config.footer.map(id=>{const item=marketReview&&id==="auctions"?home:NAV_ITEMS[id];return <Link key={id} to={item.to} className="hover:text-white">{t(item.en,item.zh)}</Link>})}
             <Link to="/invite" className="hover:text-white">{t("Invite & Earn","邀请推广")}</Link>
-            {pathname!=="/ads"&&config.brand_line&&<span>{t("Your Assets. Your Freedom.","你的资产，你的自由。")}</span>}
+            {!marketReview&&tagline}
           </nav>
         </div>
       </footer>

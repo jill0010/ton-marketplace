@@ -44,10 +44,10 @@ function Detail(){
     review={()=>go("/confirm/"+row.productId)}/>
 }
 function Shop(){
-  const {pathname,search}=useLocation()
+  const {pathname,search,key}=useLocation()
   useEffect(()=>{window.parent.postMessage({kind:"view",path:pathname+search},"*")},[pathname,search])
-  return <Routes><Route element={<Layout/>}>
-    <Route index element={<HomePage market={market}/>}/>
+  return <Routes><Route element={<Layout marketReview/>}>
+    <Route index element={<HomePage key={key} market={market}/>}/>
     <Route path="/channels" element={<Navigate to="/?category=offchain" replace/>}/>
     <Route path="/channels/orders" element={<><Link className="text-sky-300" to="/?category=offchain">← 返回商城</Link><BuyerHistory orders={orders}/></>}/>
     {["/username/:username","/product/:id","/channels/:chatId","/channels/manual/:manualUsername","/confirm/:id"]

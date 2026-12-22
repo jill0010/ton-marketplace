@@ -2,13 +2,22 @@
 // page of recent listings, local scores, seller identity or the price.
 export type MarketCategory = "number" | "username" | "gift" | "offchain"
 export const statuses = ["hot","auction","sold","sale"] as const
-export const sorts = ["recommended","high","low","recent","ending"] as const
+export const sorts = ["high","low","recent","ending"] as const
 export type MarketFilters = Readonly<{
   status:typeof statuses[number]
-  sort:typeof sorts[number]
+  sort:"recommended"|typeof sorts[number]
   digits:"include"|"exclude"
 }>
 export const initialFilters:MarketFilters={status:"hot",sort:"recommended",digits:"include"}
+
+// "recommended" is the absence of a manual sort. It is never a menu option.
+export function selectStatus(value:MarketFilters,status:MarketFilters["status"]):MarketFilters{
+  return {...value,status,sort:status==="hot"?"recommended":value.sort}
+}
+
+export function matchesAssetTab(type:string|undefined,tab:string){
+  return tab==="all" || (tab==="peers" ? type==="channel"||type==="supergroup" : tab==="bot"&&type==="bot")
+}
 
 export type MarketFact = Readonly<{
   key:string
