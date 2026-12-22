@@ -129,3 +129,8 @@
 只要新会话能够访问该仓库，就可以从这些入口恢复开发状态。私有材料仍由授权方保管，不共享秘密；没有实际 GitHub 权限/运行环境时只能报告阻塞，不得声称已恢复。仓库规范本身不提供后台自动运行或跨账号凭据复制。
 
 
+
+
+## 7. 2026-12-22 追加接管断点 — W04 真实业务优先
+
+实时以 [#23 任务领取](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7921391885) 和相应 PR/CI 后续交接为准。#89 owner 条件合并批准已记录，[50860571004](https://github.com/jill0010/ton-marketplace/actions/runs/50860571004) 19/19，实际合并安全审查因无独立 review 拒绝；`b9bda629443051bea73ebd549c9bd1c0639acbf9` 候选与 main 不变。不能绕过，业务独立推进。owner 现确认改价追加版本、续期新授权+最新确权、下架保留库存/历史/已付订单、复牌重验。当前新业务分支独立补齐草稿保存/读回/原子首次挂牌，复用原四 SQL 及既有管理 handler/native repo；本机新 PostgreSQL 12 + HTTP 6 检查 PASS、既有 handler 16 兼容。详情见 [W04 readiness 追加章节](W04_OFFICIAL_PRODUCT_CLOSED_INSTALL_READINESS.md)；真实 Staging、权限/登录、后端、业务发布、资金 HOLD，Bot 实际独立确权 HOLD、published lifecycle DB 与管理列表/UI 待续。真实公钥 pin 未提供，不使用测试/任意 key，无 signer/部署/登录/实际权限写入。保留永久七项交接，main/生产资金/历史迁移/恢复不改、不建 R3、不重复历史实际验收。
