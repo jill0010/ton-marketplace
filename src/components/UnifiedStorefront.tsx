@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { SORT_OPTIONS, SORT_LABELS, isCatalogSort, type CatalogSort } from "../lib/catalog"
 import { useLanguage } from "../lib/useLanguage"
-import { catalogView, gram, kinds, label, matchesPreview, titleFor,
+import { type OrderSummary, catalogView, gram, kinds, label, matchesPreview, titleFor,
   type Catalog, type DisplayItem, type Kind, type Preview, type Selection } from "../lib/unified-storefront"
 import { GramTokenMark } from "./GramTokenMark"
 
@@ -24,9 +24,29 @@ function Summary({item,full=false}:{item:DisplayItem;full?:boolean}) {
   </>
 }
 
+// Only supply a current, verified buyer response. On account change the
+// parent clears it immediately. No cached rows, payment links or repricing.
+function BuyerHistory({orders}:{orders:readonly OrderSummary[]}) {
+  const {t}=useLanguage()
+  const names={
+    awaiting:t("Awaiting payment","待付款"),paid:t("Paid","已付款"),review:t("Under review","复核中"),
+    delivered:t("Delivered","已交付"),refunded:t("Refunded","已退款")
+  }
+  return <details data-history className={panel+" mb-4"}>
+    <summary className="cursor-pointer text-sky-300">{t("My orders","我的订单")} ({orders.length})</summary>
+    {orders.length===0 && <p>{t("No orders","暂无订单")}</p>}
+    {orders.map(o=><details key={o.orderId} className="mt-3 border-t border-white/10 pt-3 break-all">
+      <summary className="cursor-pointer">{names[o.state]} · {gram(BigInt(o.grossNano))} GRAM · {o.orderId}</summary>
+      <p>{t("Listing","商品")} {o.productId} · {t("Version","版本")} {o.version}</p>
+      <time>{new Date(o.createdAt*1000).toISOString()}</time>
+    </details>)}
+  </details>
+}
+
 // Unmounted offline candidate. Inputs are public snapshots and an injected,
 // read-only preview. No checkout, wallet, order creation or payment callback.
-export function UnifiedStorefront({catalog,now,preview}:{
+export function UnifiedStorefront({catalog,now,preview,orders}:{
+  orders?:readonly OrderSummary[]
   catalog:Catalog; now:number; preview:(key:Selection)=>Preview
 }) {
   const {language,t}=useLanguage()
@@ -44,6 +64,7 @@ export function UnifiedStorefront({catalog,now,preview}:{
   }
 
   if (!screen) return <section className="mx-auto max-w-6xl p-4">
+    {orders && <BuyerHistory orders={orders}/>}
     <div className="mb-4 flex flex-wrap gap-2">
       <input className="min-w-0 flex-1 rounded-xl bg-zinc-900 p-3" type="search" value={query}
         aria-label={t("Search","搜索")} placeholder={t("Search","搜索商品")} onChange={e=>setQuery(e.target.value)}/>

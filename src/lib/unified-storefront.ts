@@ -1,9 +1,9 @@
-import type { Product } from "../types/product"
-import { parseTonToNanotons } from "../../supabase/functions/_shared/ton-amount"
-import { nanoToTon, quoteAnchorNano } from "../../supabase/functions/_shared/marketplace-v4-sale-terms"
-import type { CatalogSort } from "./catalog"
-import { formatTelegramNumber } from "./formatTelegramNumber"
-import { PRODUCT_TYPE_LABELS, PRODUCT_TYPE_LABELS_ZH } from "../types/product"
+import type { Product } from "../types/product.ts"
+import { parseTonToNanotons } from "../../supabase/functions/_shared/ton-amount.ts"
+import { nanoToTon, quoteAnchorNano } from "../../supabase/functions/_shared/marketplace-v4-sale-terms.ts"
+import type { CatalogSort } from "./catalog.ts"
+import { formatTelegramNumber } from "./formatTelegramNumber.ts"
+import { PRODUCT_TYPE_LABELS, PRODUCT_TYPE_LABELS_ZH } from "../types/product.ts"
 
 export const kinds = ["username","phone_number","gift","channel","group","bot"] as const
 export type Kind = typeof kinds[number]
@@ -110,4 +110,18 @@ export function matchesPreview(item:DisplayItem,p:Preview,now:number) {
     typeof p.reference==="string" && /^[A-Za-z0-9:_-]{1,128}$/.test(p.reference) &&
     units(p.grossNano) && BigInt(p.grossNano)===item.nano && (p.extraNano==="0"||units(p.extraNano)) &&
     units(p.totalNano) && BigInt(p.totalNano)===item.nano+BigInt(p.extraNano)
+}
+
+export type OrderSummary = Readonly<{
+  orderId:string; productId:string; version:number; createdAt:number
+  grossNano:string; currency:"GRAM"; state:"awaiting"|"review"|"paid"|"delivered"|"refunded"
+}>
+
+// Reconstruct a buyer-visible snapshot; never spread a private database row.
+export function orderSummary(row:OrderSummary):OrderSummary {
+  const {orderId,productId,version,createdAt,grossNano,currency,state}=row
+  if (!identifier(orderId) || !identifier(productId) || !natural(version) || !natural(createdAt) ||
+      createdAt>8640000000000 || !units(grossNano) || currency!=="GRAM" ||
+      !["awaiting","review","paid","delivered","refunded"].includes(state)) throw Error("Invalid order")
+  return {orderId,productId,version,createdAt,grossNano,currency,state}
 }

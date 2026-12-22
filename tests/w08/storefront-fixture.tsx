@@ -49,9 +49,11 @@ function shape(q:string) {
 }
 function run(){
   let root=createRoot(get("#root"))
-  const render=(data:Catalog=catalog,now=100,read=preview)=>flushSync(()=>root.render(
+  const render=(data:Catalog=catalog,now=100,read=preview,history=false)=>flushSync(()=>root.render(
     <LanguageContext.Provider value={{language:"zh",setLanguage:()=>{},t:(_,zh)=>zh}}>
-      <UnifiedStorefront catalog={data} now={now} preview={read}/>
+      <UnifiedStorefront catalog={data} now={now} preview={read} orders={history?[
+        {orderId:"prior-order",productId:"sold",version:1,createdAt:50,grossNano:"3000000001",currency:"GRAM",state:"paid"}
+      ]:undefined}/>
     </LanguageContext.Provider>))
   render()
   check(document.querySelectorAll("[data-item]").length===12,"mixed catalog")
@@ -123,6 +125,14 @@ function run(){
   const reprice=catalogView({items,rate:{...rate,micros:"2000000"}},101,"all","","newest")
   check(reprice[0].row.kind==="bot" && reprice.at(-1)?.nano===500000000n,"live reprice")
   check(catalogView(catalog,120,"all","","default")[0].nano===null,"expired rate")
+  click("[data-list]")
+  render({items:[],rate:null},100,preview,true)
+  click("[data-history] > summary")
+  click("[data-history] details summary")
+  check(get("[data-history]").innerText.includes("3.000000001 GRAM") &&
+    get("[data-history]").innerText.includes("sold") && !document.querySelector("[data-payment]"),"snapshot without listing")
+  render()
+  check(!document.querySelector("[data-history]") && !document.body.innerText.includes("prior-order"),"buyer clear")
   document.body.dataset.result="PASS-12-"+(innerWidth<640?"mobile":innerWidth>=1024?"desktop":"unexpected")
 }
 try {run()} catch(error) {document.body.dataset.error=String(error)}
