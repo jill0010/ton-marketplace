@@ -52,6 +52,8 @@
 .ud-history time span{white-space:nowrap}
 .ud-more{width:100%;min-height:42px}
 @media(min-width:768px){
+  .ud-triple>div{font-size:15px}
+  .ud-triple .ud-value{gap:.28em}
   .ud-primary{grid-area:2 / 1}
   .ud-clock{grid-area:2 / 2;flex-direction:column;gap:3px;font-size:12px}
 }
