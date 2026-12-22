@@ -1,7 +1,8 @@
 import {useState,useEffect,useLayoutEffect} from "react"
 import {createRoot} from "react-dom/client"
 import {Link,MemoryRouter,Route,Routes,useLocation,useParams,useNavigate,Navigate} from "react-router-dom"
-import {LanguageProvider} from "../../src/lib/language"
+import {useLanguage} from "../../src/lib/useLanguage"
+import {LanguageProvider,type Language} from "../../src/lib/language"
 import {Layout} from "../../src/components/Layout"
 import {HomePage} from "../../src/pages/HomePage"
 import {MarketplaceInfoPage} from "../../src/pages/MarketplaceInfoPage"
@@ -43,7 +44,17 @@ function Detail(){
     back={()=>key==="default"?go("/?category="+(alias?"offchain":row.kind==="phone_number"?"number":row.kind)):go(-1)}
     review={()=>go("/confirm/"+row.productId)}/>
 }
+// The sandbox cannot access storage. Only a manual choice is sent to the review shell.
+const reviewPreference={
+  read:()=>document.documentElement.getAttribute("data-review-language"),
+  write:(language:Language)=>window.parent.postMessage({kind:"review-language",language},"*"),
+}
 function Shop(){
+  const {language}=useLanguage()
+  useLayoutEffect(()=>{
+    document.documentElement.lang=language==="zh"?"zh-CN":language
+    document.documentElement.dir=language==="ar"?"rtl":"ltr"
+  },[language])
   const navigate=useNavigate()
   useEffect(()=>{
     function localAd(e:MouseEvent){
@@ -74,6 +85,6 @@ document.addEventListener("click",e=>{
   if(a && (e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||!a.getAttribute("href")?.startsWith("/")))e.preventDefault()
 },true)
 document.addEventListener("auxclick",e=>e.preventDefault())
-createRoot(document.getElementById("root")!).render(<LanguageProvider>
+createRoot(document.getElementById("root")!).render(<LanguageProvider preference={reviewPreference}>
   <MemoryRouter initialEntries={[INITIAL]}><DemoAccounts><Shop/></DemoAccounts></MemoryRouter>
 </LanguageProvider>)

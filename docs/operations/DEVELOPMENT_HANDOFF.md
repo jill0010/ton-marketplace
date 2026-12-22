@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-23 UTC+8 · W08 双端语言顺序与首访匹配
+
+1. 开发 A 复用 MarketFilters 中的 LanguageMenu 和 LanguageProvider，统一顺序 EN、RU、CN、ZH-TW、AR、ES、FR、JA。保留视觉、导航、交易与后台规则。
+2. Freegment-W08-LanguageMenu.html 移除离线首访强制中文。首访匹配浏览器语言，无匹配显示英语。主动选择后优先读取原本机偏好。离线预览使用单独键。双端八项逐项验证，阿语 RTL 与中文刷新记忆通过。
+3. work/w08-existing-detail-and-order-compat 基于 07bf82b960fe33093a807d70cb62f41a9acb7049，目标 feature/v4-consolidated 的 4022988b8f116687237df9c0865402b45283f503。最新 HEAD 与 CI 见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 和 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 本机存储被禁时仅本页有效。未进行真实环境操作。原 Auth 退出竞态证据保留。
+5. 业主按[反馈记录](STOREFRONT_DESIGN_REVIEW.md)确认双端顺序和切换。回退仅撤本次语言增量，停用本版预览。
+6. 未定稿、合并、部署、迁移、签名、激活或交易。#89 HOLD。main、历史账本、生产和资金配置不变。
+7. 接管请使用开发 A 查看 #25、#103 最新记录与精确 HEAD，按业主反馈继续。合并与实际环境操作须另批。
+
 ## 2026-12-23 UTC+8 · W08 手机四等分分类栏
 
 1. 开发 A 仅调整原 HomePage 分类标签与 market-mobile.css 手机样式，保留按钮事件、顺序、默认热门、顶部和广告。

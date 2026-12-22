@@ -58,7 +58,8 @@ try {
     for(const path of ["/","/?category=number","/?category=gift","/product/00000000-0000-4000-8000-000000000001",
       "/confirm/00000000-0000-4000-8000-000000000001","/username/nebula","/channels/manual/sample_bot_1","/channels/orders",
       "/confirm/00000000-0000-4000-8000-000000000002"]){
-      await writeFile(inner,payload.replace("window.initialMarketPath=window.name",
+      // Pin the Chinese copy assertions here only. The delivered preview follows the browser.
+      await writeFile(inner,payload.replace("<html ",'<html data-review-language="zh" ').replace("window.initialMarketPath=window.name",
         "window.name="+JSON.stringify(path)+";window.initialMarketPath=window.name"))
       const test=spawnSync(chrome,["--headless","--disable-background-networking","--disable-component-update",
         "--no-first-run","--no-default-browser-check","--force-device-scale-factor=1","--window-size="+size,

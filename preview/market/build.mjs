@@ -14,7 +14,6 @@ const result=await build({configFile:false,envDir:false,publicDir:false,
     transform(code,id){
       // Only the offline fixture includes unavailable Bots. Never represent them as approved.
       if(id.endsWith("/src/pages/HomePage.tsx"))return code.replace('t("{count} listed","{count} 件在售")','t("{count} demo items","{count} 件模拟商品")')
-      if(id.endsWith("/src/lib/language.tsx"))return code.replace('localStorage.getItem("ton-marketplace-language")','String("zh")')
     }}],
   resolve:{alias:[{find:/^(?:\.\.\/|\.\/)(?:(?:lib|hooks|services)\/)?(?:supabase|ads|products|ConnectTelegramButton|ConnectTonButton|GiftDetailMedia|useVerifiedTonWallet)$/,replacement:mock}]},
   define:{"process.env.NODE_ENV":JSON.stringify("production"),SNAPSHOT:JSON.stringify({catalog,orders,previews}),INITIAL:"window.initialMarketPath"},
@@ -34,7 +33,7 @@ const css=output.find(o=>o.fileName.endsWith(".css")).source
 assert.doesNotMatch(code,/0:[0-9a-f]{64}|supabase\.co|sb_publishable_|tonconnect:|fetch\(|XMLHttpRequest/)
 assert.doesNotMatch(css,/@import|url\(/)
 const csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'"
-const inner=`<!doctype html><html lang="zh"><head><meta charset="utf-8">
+const inner=`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <style>${css}</style></head><body><div id="root"></div>

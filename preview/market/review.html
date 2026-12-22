@@ -53,5 +53,14 @@ window.addEventListener("message",e=>{
  if(e.data.kind==="path")window.prompt("本机预览路径，只能配合本文件打开", "#"+e.data.path)
 })
 frame.name=path
-frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob(embedded),c=>c.charCodeAt(0)))
+const languageKey="freegment-w08-preview-language"
+const supported=new Set(["en","ru","zh","zh-TW","ar","es","fr","ja"])
+window.addEventListener("message",e=>{
+ if(e.source!==frame.contentWindow||e.data?.kind!=="review-language"||!supported.has(e.data.language))return
+ try{localStorage.setItem(languageKey,e.data.language)}catch{/* Session-only preview. */}
+})
+let saved=null
+try{saved=localStorage.getItem(languageKey)}catch{/* Use browser preferences. */}
+const page=new TextDecoder().decode(Uint8Array.from(atob(embedded),c=>c.charCodeAt(0)))
+frame.srcdoc=supported.has(saved)?page.replace("<html ",'<html data-review-language="'+saved+'" '):page
 </script></body></html>

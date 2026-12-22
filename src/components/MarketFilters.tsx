@@ -1,5 +1,6 @@
 import {useEffect,useId,useLayoutEffect,useRef,useState} from "react"
 import type {Language} from "../lib/language-context"
+import {marketLanguages as languages} from "../lib/market-language"
 import type {KeyboardEvent,ReactNode} from "react"
 import {useLanguage} from "../lib/useLanguage"
 import {selectStatus,sorts,statuses,type MarketCategory,type MarketFilters} from "../lib/market-filters"
@@ -36,9 +37,6 @@ export function MarketFilterBar({category,value,onChange}:{
     }}/>
 }
 
-const languages:Record<Language,string>={
-  en:"English",ru:"Русский",ja:"日本語",fr:"Français",es:"Español",zh:"简体中文","zh-TW":"繁體中文",ar:"العربية"
-}
 export function LanguageMenu(){
   const {t,language,setLanguage}=useLanguage()
   const code=language==="zh"?"CN":language.toUpperCase()
