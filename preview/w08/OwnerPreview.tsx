@@ -11,7 +11,7 @@ declare const FIXTURES:{catalog:Catalog&{now:number};orders:OrderSummary[];art:R
   previews:Record<string,{version:number;extraNano:string;totalNano:string;reference:string}>}
 const {catalog,orders,art,featured,previews}=FIXTURES
 const names={all:"全部",username:"用户名",phone_number:"号码",gift:"礼物",channel:"频道",group:"群组",bot:"Bot"}
-const states={awaiting:"待付款",review:"复核中",paid:"已付款",delivered:"已交付",refunded:"已退款"}
+const states={awaiting:"待付款",review:"复核中",paid:"已付款",delivered:"已交付",refunded:"已退款",cancelled:"已取消"}
 const titles={home:"首页",catalog:"商品列表",product:"商品详情",favorites:"我的收藏",confirm:"付款确认",orders:"我的订单",order:"订单详情",missing:"页面不存在"}
 const all=catalogView(catalog,catalog.now,"all","","default")
 const byId=new Map(all.map(x=>[x.row.productId,x]))
@@ -204,11 +204,11 @@ function App(){
           <div className="row between"><small>{date(o.createdAt)} · {o.orderId.slice(-8)}</small><b>{states[o.state]}</b></div>
           <div className="line">
             <ArtPanel id={o.productId} prefix="order"/>
-            <div><h3>{product?titleFor(product.row):"历史商品"}</h3><span className="price">{gram(BigInt(o.grossNano))} <small>GRAM</small></span></div>
+            <div><h3>{product?titleFor(product.row):"历史商品"}</h3><span className="price">{gram(BigInt(o.grossNano))} <small>{o.currency}</small></span></div>
             {!order&&<button className="secondary" onClick={()=>go("/orders/"+o.orderId)}>订单详情</button>}
           </div>
-          {order&&<><dl><dt>订单号</dt><dd>{o.orderId}</dd><dt>商品版本</dt><dd>V{o.version}</dd>
-            <dt>成交时商品价</dt><dd>{gram(BigInt(o.grossNano))} GRAM</dd></dl>
+          {order&&<><dl><dt>订单号</dt><dd>{o.orderId}</dd>{o.version!==null&&<><dt>商品版本</dt><dd>V{o.version}</dd></>}
+            <dt>成交时商品价</dt><dd>{gram(BigInt(o.grossNano))} {o.currency}</dd></dl>
             <p>此处保留模拟订单成交时的价格，商品改价后不变。</p>
             {product&&<button className="secondary" onClick={()=>open(o.productId)}>查看当前商品</button>}</>}
         </article>

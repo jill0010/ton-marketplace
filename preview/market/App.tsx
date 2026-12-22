@@ -20,7 +20,7 @@ function Detail(){
   const {pathname,key}=useLocation()
   const go=useNavigate()
   const [order,setOrder]=useState(false)
-  useLayoutEffect(()=>window.scrollTo(0,0),[key])
+  useLayoutEffect(()=>{window.scrollTo(0,0)},[key])
   const peer=peers.findIndex(p=>chatId?p.source==="customer"&&p.chat_id===chatId:
     !!manualUsername&&p.source==="manual"&&p.username===manualUsername.toLowerCase())
   const productId=username?route("#/username/"+username,catalog.items).id:
