@@ -649,7 +649,7 @@ revoke="select w04_official_private.revoke_admission("+quote(akeys[0])+","+quote
 run(prefix()+revoke,False);run(review_prefix+revoke);run(review_prefix+revoke,False);run(proof_prefix+newobs(0),False)
 req(run("select inventory_state from w04_official_private.evidence where asset_key="+quote(akeys[0]))=="reserved" and run("select w04_official_private.publication_ready("+quote(akeys[0])+")")=="f" and run("select snapshot->>'paid' from public.paid_order")=="true","revocation preserves custody and paid snapshot")
 
-# Forward revision checks on new, disjoint synthetic listings. No reset/replay
+# Exercise the exact single-transaction forward delta envelope before the\n# existing per-source fixtures install those same four SQL files.\nsubprocess.run([sys.executable,str(Path(__file__).with_name("postgres-forward-delta-review.test.py")),"--existing-w04-fixture"],check=True)\n\n# Forward revision checks on new, disjoint synthetic listings. No reset/replay
 # of historical fixture data; this makes the new slice part of required DB CI.
 subprocess.run([sys.executable,str(Path(__file__).with_name("postgres-published-revisions.test.py")),"--existing-w04-fixture"],check=True)
 
