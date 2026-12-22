@@ -1,0 +1,15 @@
+.ud-dialog{margin:auto;width:min(94vw,385px);border:1px solid #ffffff14;background:#202b34;color:#eff5fa;border-radius:15px;padding:0;max-height:85dvh;overflow-y:auto}
+.ud-dialog::backdrop{background:#03080dbc}
+.ud-dialog>div{padding:17px 20px 20px}
+.ud-dialog header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+.ud-dialog h2{font-size:19px;font-weight:650}
+.ud-dialog header button{font-size:27px;line-height:1;padding:4px 6px;color:#b8c9d5}
+.ud-dialog button,.ud-dialog summary{cursor:pointer}
+.ud-dialog :is(p,label,strong,summary,small){display:block;margin-top:11px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.ud-dialog summary{color:#65c1ff}
+.ud-dialog strong{font-size:16px}
+.ud-dialog small{color:#9db2c0;font-size:12px}
+.ud-dialog input{margin-top:7px;background:#121c25;border-radius:8px;padding:10px;width:100%;font-size:16px}
+.ud-dialog :is(div,details)>button{display:block;background:#258fd3;color:#fff;font-weight:600;width:100%;border-radius:8px;padding:10px;margin-top:10px}
+.ud-dialog button.sub{background:#304150;color:#81cfff}
+.ud-dialog button:disabled{opacity:.55;cursor:default}

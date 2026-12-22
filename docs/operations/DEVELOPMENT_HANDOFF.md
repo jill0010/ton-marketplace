@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-23 UTC+8 · W08 用户名详情母版 · 开发 A
+
+1. **完成范围**　OffchainMarketFrame + W08AssetDetail 仅接收同商品同版本用户名视图，复用分类、列表返回及付款确认，其他五类资产未套用。
+2. **证据**　Freegment-W08-Username.html 双端三状态，320px 八语含 RTL，支持报价、账户、期限和参考价切换。拍卖用 nextAuctionBid。新增定向测试和原浏览器断言，规则证据见 [设计核对](STOREFRONT_DESIGN_REVIEW.md)。
+3. **分支**　work/w08-existing-detail-and-order-compat 父提交 59a3a26e692d000f74f8eec172a0b51204c512c3，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。最新 SHA、19 项门禁与自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 和 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. **缺口**　全部样本和弹窗均隔离，真实美元、历史、到期重读、智能议价及专属价、联系、推广、订阅尚未完成真实接入验收。保留原 Auth 退出竞态证据。
+5. **验收与回退**　先收业主六种布局意见，批准后才适配其他资产。回退只撤本轮提交，保留上版及 W04/W08 工作。
+6. **边界**　#89 HOLD，禁止自行合并、部署、迁移、签名、身份激活、收费、交易、发奖，不动 main、生产、资金和历史账本。
+7. **接管**　开发 A 先读 AGENTS、设计核对和 #25/#103 最新记录，按反馈修改用户名。保留其他隔离业务进度与各自审批。
+
 ## 2026-12-23 UTC+8 · W08 双端语言顺序与首访匹配
 
 1. 开发 A 复用 MarketFilters 中的 LanguageMenu 和 LanguageProvider，统一顺序 EN、RU、CN、ZH-TW、AR、ES、FR、JA。保留视觉、导航、交易与后台规则。

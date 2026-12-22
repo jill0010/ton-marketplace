@@ -83,6 +83,7 @@ export const useVerifiedTonWallet=()=>({isWalletVerified:false})
 
 // Presentation state scoped to the offline file. Never passed to the wallet or ad providers.
 const Accounts=createContext<{ton:boolean;telegram:boolean;wallet:(v:boolean)=>void;login:(v:boolean)=>void}|null>(null)
+export function useDemoAccount(){return useContext(Accounts)!}
 export function DemoAccounts({children}:{children:ReactNode}){
   const [ton,wallet]=useState(false)
   const [telegram,login]=useState(false)

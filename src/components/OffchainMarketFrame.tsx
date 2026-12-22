@@ -4,15 +4,37 @@ import {useLanguage} from "../lib/useLanguage"
 
 // The actual OffchainMarketPage shell, shared by its original routes and W08.
 // Only values, asset fields and callbacks vary. No catalog or wallet imports.
+type UsernameSlots={
+  variant:"username";goBack:()=>void;backText:string;title:string;status:ReactNode
+  subscribe:ReactNode;price:ReactNode;fields:ReactNode;actions:ReactNode
+  countdown:ReactNode;auxiliary:ReactNode;history:ReactNode
+}
 type Props={
   goBack:()=>void; copyLink:()=>void; copied:boolean; empty?:ReactNode
   title:string; typeName:string; reserved:boolean; amount:string; pricing:ReactNode
   verification:ReactNode; fields:ReactNode; actions:ReactNode; history:ReactNode
   media?:ReactNode; unavailable?:boolean; unavailableLabel?:string
 }
-export function OffchainMarketFrame({goBack,copyLink,copied,empty,title,typeName,reserved,amount,
-  pricing,verification,fields,actions,history,media,unavailable,unavailableLabel}:Props){
+export function OffchainMarketFrame(props:Props|UsernameSlots){
   const {t}=useLanguage()
+  if("variant" in props){
+    return <section className="mx-auto w-full max-w-3xl text-zinc-100 user-detail">
+      <button type="button" data-list onClick={props.goBack} className="ud-back">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 2 4 8l6 6"/></svg>{props.backText}
+      </button>
+      <header className="ud-heading">
+        <h1 dir="ltr">{props.title}</h1>{props.status}{props.subscribe}
+      </header>
+      <div className="ud-grid grid min-w-0 grid-cols-1 items-stretch gap-3 md:grid-cols-2">
+        <section className="ud-price" aria-label={t("Price","价格")}>{props.price}</section>
+        <dl className="ud-fields" aria-label={t("Asset information","资产资料")}>{props.fields}</dl>
+        {props.countdown}{props.actions}
+      </div>
+      {props.auxiliary}{props.history}
+    </section>
+  }
+  const {goBack,copyLink,copied,empty,title,typeName,reserved,amount,
+    pricing,verification,fields,actions,history,media,unavailable,unavailableLabel}=props
   const panel = "min-w-0 rounded-xl border border-white/10 bg-[#191e25] p-3 sm:p-4"
 
   return <section className="mx-auto w-full max-w-3xl space-y-4 text-zinc-100">

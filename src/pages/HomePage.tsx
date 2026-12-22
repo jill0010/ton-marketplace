@@ -16,6 +16,8 @@ import { useLanguage } from "../lib/useLanguage"
 import { formatTelegramNumber } from "../lib/formatTelegramNumber"
 import type { Product, ProductType } from "../types/product"
 
+type HomeCategory = ProductType | "offchain"
+
 const HOME_CATEGORIES = [
   { type: "number", en: "Numbers", zh: "匿名号码" },
   { type: "username", en: "Usernames", zh: "用户名" },
@@ -46,7 +48,72 @@ const narrowOffchain: Partial<Record<keyof typeof compactNames,string>> = {
   en:"Off-chain",ru:"Офчейн",es:"Off-chain"
 }
 
-type HomeCategory = ProductType | "offchain"
+export function MarketCategories({market,selectedType,selectCategory,countText}:{
+  market:boolean;selectedType:HomeCategory|null;selectCategory:(type:HomeCategory)=>void
+  countText?:(type:HomeCategory)=>string
+}){
+  const {language,t}=useLanguage()
+  const phone=useMarketPhone()
+  const narrowLabel=phone?narrowOffchain[language]:undefined
+  const categories=useRef<HTMLDivElement>(null)
+  // Fit the widest translated label once for the entire row. Never scale a hit target.
+  useLayoutEffect(()=>{
+    const row=categories.current
+    if(!phone||!row)return
+    const labels=Array.from(row.querySelectorAll<HTMLElement>("button > span:first-child"))
+    const fit=()=>{
+      row.style.removeProperty("--category-size")
+      row.removeAttribute("data-narrow")
+      const available=row.getBoundingClientRect().width/4-6
+      if(available<=0||!labels.length)return
+      const size=parseFloat(getComputedStyle(labels[0]).fontSize)
+      const fitSize=()=>size*available/Math.max(...labels.map(label=>label.getBoundingClientRect().width))
+      let shared=fitSize()
+      if(narrowLabel&&shared<10.5){
+        row.setAttribute("data-narrow","")
+        shared=fitSize()
+      }
+      if(shared<size)row.style.setProperty("--category-size",Math.floor(shared*10)/10+"px")
+    }
+    fit()
+    const observer=new ResizeObserver(fit)
+    observer.observe(row)
+    document.fonts.addEventListener("loadingdone",fit)
+    return ()=>{
+      observer.disconnect()
+      document.fonts.removeEventListener("loadingdone",fit)
+      row.style.removeProperty("--category-size")
+      row.removeAttribute("data-narrow")
+    }
+  },[phone,language,narrowLabel,market])
+  return (
+    <div ref={categories} className="asset-categories grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      {(market?MARKET_CATEGORIES:HOME_CATEGORIES).map((category,index) => {
+        const isOffchain = category.type === "offchain"
+        const fullName = t(category.en,category.zh)
+        const smallName = isOffchain ? narrowLabel : undefined
+        const isSelected = selectedType === category.type
+        return (
+          <button
+            key={category.type}
+            type="button"
+            aria-pressed={isSelected}
+            aria-label={smallName?fullName:undefined}
+            onClick={() => selectCategory(category.type)}
+            className={`rounded-2xl border border-white/20 bg-white/[0.06] p-5 text-left text-white transition hover:border-white/40 ${isSelected ? "border-white/50 bg-white/10" : ""}`}
+          >
+            <span className="font-medium">
+              {market||smallName?<><span className="category-full">{fullName}</span>
+                <b className="category-short">{market?compactNames[language][index]:fullName}</b></>:fullName}
+              {smallName&&<b className="category-narrow">{smallName}</b>}
+            </span>
+            {countText&&<span className="mt-2 block text-xs text-zinc-500">{countText(category.type)}</span>}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 const POPULAR_TITLES: Record<HomeCategory, [string, string]> = {
   number: ["Popular Numbers", "热门号码"],
@@ -330,38 +397,6 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
   const states=useMemo(()=>new Map(market?.ordered.filter(row=>row.category===selectedType)
     .map(row=>[row.key,row.status])),[market,selectedType])
   const phone=useMarketPhone()
-  const narrowLabel=phone?narrowOffchain[language]:undefined
-  const categories=useRef<HTMLDivElement>(null)
-  // Fit the widest translated label once for the entire row. Never scale a hit target.
-  useLayoutEffect(()=>{
-    const row=categories.current
-    if(!phone||!row)return
-    const labels=Array.from(row.querySelectorAll<HTMLElement>("button > span:first-child"))
-    const fit=()=>{
-      row.style.removeProperty("--category-size")
-      row.removeAttribute("data-narrow")
-      const available=row.getBoundingClientRect().width/4-6
-      if(available<=0||!labels.length)return
-      const size=parseFloat(getComputedStyle(labels[0]).fontSize)
-      const fitSize=()=>size*available/Math.max(...labels.map(label=>label.getBoundingClientRect().width))
-      let shared=fitSize()
-      if(narrowLabel&&shared<10.5){
-        row.setAttribute("data-narrow","")
-        shared=fitSize()
-      }
-      if(shared<size)row.style.setProperty("--category-size",Math.floor(shared*10)/10+"px")
-    }
-    fit()
-    const observer=new ResizeObserver(fit)
-    observer.observe(row)
-    document.fonts.addEventListener("loadingdone",fit)
-    return ()=>{
-      observer.disconnect()
-      document.fonts.removeEventListener("loadingdone",fit)
-      row.style.removeProperty("--category-size")
-      row.removeAttribute("data-narrow")
-    }
-  },[phone,language,narrowLabel,source])
   const collections=useRef<HTMLDetailsElement>(null)
   const mobileGifts=phone&&selectedType==="gift"
   useEffect(()=>{
@@ -455,38 +490,15 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
           </details>}
         </div>
 
-        <div ref={categories} className="asset-categories grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {(market?MARKET_CATEGORIES:HOME_CATEGORIES).map((category,index) => {
-            const isOffchain = category.type === "offchain"
-            const fullName = t(category.en,category.zh)
-            const smallName = isOffchain ? narrowLabel : undefined
-            const count = isOffchain ? offchainTotal ?? 0 : products.filter(item => item.type === category.type).length
-            const isSelected = selectedType === category.type
+        <MarketCategories market={!!market} selectedType={selectedType} selectCategory={selectCategory} countText={category=>{
+            const isOffchain=category === "offchain"
+            const count = isOffchain ? offchainTotal ?? 0 : products.filter(item => item.type === category).length
             const countLoading = isOffchain ? offchainTotal === null && offchainBaseStatus === "loading" : loading
             const countAvailable = isOffchain ? offchainTotal !== null : hasCatalog
             const formattedCount = new Intl.NumberFormat(language).format(count)
 
-            return (
-              <button
-                key={category.type}
-                type="button"
-                aria-pressed={isSelected}
-                aria-label={smallName?fullName:undefined}
-                onClick={() => selectCategory(category.type)}
-                className={`rounded-2xl border border-white/20 bg-white/[0.06] p-5 text-left text-white transition hover:border-white/40 ${isSelected ? "border-white/50 bg-white/10" : ""}`}
-              >
-                <span className="font-medium">
-                  {market||smallName?<><span className="category-full">{fullName}</span>
-                    <b className="category-short">{market?compactNames[language][index]:fullName}</b></>:fullName}
-                  {smallName&&<b className="category-narrow">{smallName}</b>}
-                </span>
-                <span className="mt-2 block text-xs text-zinc-500">
-                  {countLoading ? t("Loading…", "加载中…") : !countAvailable ? "—" : t("{count} listed","{count} 件在售").replace("{count}",formattedCount)}
-                </span>
-              </button>
-            )
-          })}
-        </div>
+            return countLoading ? t("Loading…", "加载中…") : !countAvailable ? "—" : t("{count} listed","{count} 件在售").replace("{count}",formattedCount)
+        }}/>
       </section>
 
       {offchainSelected ? (

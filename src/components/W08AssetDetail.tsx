@@ -1,14 +1,18 @@
 import {useLanguage} from "../lib/useLanguage"
 import {gram,label,titleFor,type DisplayItem} from "../lib/unified-storefront"
+import {UsernameDetail,type UsernameView} from "./UsernameDetail"
 import {OffchainMarketFrame} from "./OffchainMarketFrame"
 
 // Public snapshot only. Reuse the original page rather than reimplementing its grid.
-export function W08AssetDetail({item,back,review,canReview,share,copied=false,handle}:{
+export function W08AssetDetail({item,back,review,canReview,share,copied=false,handle,username}:{
   item:DisplayItem;back:()=>void;review:()=>void;canReview:boolean
+  username?:UsernameView
   share?:()=>void;copied?:boolean;handle?:string
 }){
   const {language,t}=useLanguage()
   const {row,nano,anchor}=item
+  if(row.kind==="username"&&username&&username.productId===row.productId&&username.version===row.version)
+    return <UsernameDetail view={username} handle={row.title.replace(/^@/,"")} back={back}/>
   const type=row.kind==="group"?t("Public group","公开群组"):
     row.kind==="channel"?t("Public channel","公开频道"):label(row.kind,language.startsWith("zh"))
   const title=handle?"@"+handle:titleFor(row)

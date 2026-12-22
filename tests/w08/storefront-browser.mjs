@@ -53,14 +53,13 @@ try {
     assert.ok(body?.includes('data-result="PASS-12-'+device+'"'),device+" "+body)
     console.log("PASS W08",device,"6 categories x 2 sources; same layout, totals, order preview and payment HOLD")
     // Render the exact inner document in Chrome. The shell supplies the initial
-    // MemoryRouter path via the review frame name, which dump-dom cannot enter.
+    // MemoryRouter path via a validated HTML attribute, which dump-dom cannot enter.
     const inner=join(dir,"inner.html")
     for(const path of ["/","/?category=number","/?category=gift","/product/00000000-0000-4000-8000-000000000001",
       "/confirm/00000000-0000-4000-8000-000000000001","/username/nebula","/channels/manual/sample_bot_1","/channels/orders",
       "/confirm/00000000-0000-4000-8000-000000000002"]){
       // Pin the Chinese copy assertions here only. The delivered preview follows the browser.
-      await writeFile(inner,payload.replace("<html ",'<html data-review-language="zh" ').replace("window.initialMarketPath=window.name",
-        "window.name="+JSON.stringify(path)+";window.initialMarketPath=window.name"))
+      await writeFile(inner,payload.replace("<html ",'<html data-review-language="zh" data-review-path="'+path+'" '))
       const test=spawnSync(chrome,["--headless","--disable-background-networking","--disable-component-update",
         "--no-first-run","--no-default-browser-check","--force-device-scale-factor=1","--window-size="+size,
         "--user-data-dir="+join(dir,"original-"+device),"--virtual-time-budget=2500","--dump-dom",pathToFileURL(inner).href],
@@ -105,7 +104,11 @@ try {
         }else has("128 GRAM")
       }
       else if(path.startsWith("/product/"))has("128 GRAM","资产资料","预览付款确认")
-      else if(path==="/username/nebula")has("@nebula","出售价格","资产资料","本站可信交易历史","预览付款确认")
+      else if(path==="/username/nebula"){
+        has("@nebula","nebula.t.me","出售价格","资产资料","所有权历史","data-preview","购买","~$248.50","ud-clock",
+          "返回上一页","订阅更新","匿名议价","联系卖家","分享赚收益","已转移")
+        assert.equal(dom.includes("ud-tabs"),device==="mobile")
+      }
       else if(path==="/channels/orders")has("218","FG-260")
       else if(path.startsWith("/confirm/")){
         has(path.endsWith("1")?"128 GRAM":"350.2 GRAM","无效地址")

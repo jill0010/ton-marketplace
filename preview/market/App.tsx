@@ -7,6 +7,7 @@ import {Layout} from "../../src/components/Layout"
 import {HomePage} from "../../src/pages/HomePage"
 import {MarketplaceInfoPage} from "../../src/pages/MarketplaceInfoPage"
 import {BuyerHistory,CheckoutConfirm} from "../../src/components/UnifiedStorefront"
+import {UsernameReview} from "./UsernameReview"
 import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {route} from "../w08/routes"
 import {DemoAccounts,market,catalog,views,orders,peers,peerId,previews} from "./snapshot"
@@ -39,6 +40,9 @@ function Detail(){
       back={<button type="button" className="mb-4 text-sky-300" onClick={()=>key==="default"?go("/"):go(-1)}>← 返回商品详情</button>}
       p={{...p,orderId:p.reference,currency:"GRAM",network:"TON · 模拟",recipient:"DEMO · 无效地址",expiresAt:catalog.now+35}}/>
   }
+  if(row.kind==="username"&&nano!==null)return <UsernameReview item={item} ready={ready}
+    back={()=>key==="default"?go("/?category=username"):go(-1)}
+    review={()=>go("/confirm/"+row.productId)}/>
   return <W08AssetDetail item={item} handle={alias} canReview={ready}
     share={()=>{window.parent.postMessage({kind:"path",path:pathname},"*")}}
     back={()=>key==="default"?go("/?category="+(alias?"offchain":row.kind==="phone_number"?"number":row.kind)):go(-1)}
@@ -86,5 +90,5 @@ document.addEventListener("click",e=>{
 },true)
 document.addEventListener("auxclick",e=>e.preventDefault())
 createRoot(document.getElementById("root")!).render(<LanguageProvider preference={reviewPreference}>
-  <MemoryRouter initialEntries={[INITIAL]}><DemoAccounts><Shop/></DemoAccounts></MemoryRouter>
+  <MemoryRouter initialEntries={[document.documentElement.getAttribute("data-review-path")||INITIAL]}><DemoAccounts><Shop/></DemoAccounts></MemoryRouter>
 </LanguageProvider>)

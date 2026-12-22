@@ -1,0 +1,43 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import {bidValues,usdReference,usernameActions} from "../../src/lib/username-view.ts"
+
+const permissions={trade:true,offer:true,share:true,contact:true,watch:true}
+const sale={kind:"sale",amount:350000000000n,acceptOffers:true,fixed:true}
+const view={state:sale,verified:true,now:25,permissions}
+const auction={kind:"auction",end:40}
+const actions=state=>usernameActions({...view,state})
+test("username sale gates, deadline and seller preference",()=>{
+  assert.deepEqual(actions(sale),{primary:"buy",auxiliary:["offer","contact","share"],watch:true,remaining:0,expired:false})
+  assert.deepEqual(actions({...sale,acceptOffers:false}).auxiliary,["contact","share"])
+  assert.equal(actions({...sale,end:40}).remaining,15)
+  for(const end of [NaN,-1,0,25,Infinity,253402300800]){
+    const a=actions({...sale,end})
+    assert.ok(a.expired&&!a.primary&&!a.remaining&&!a.auxiliary.includes("offer"))
+  }
+  assert.equal(actions({...sale,amount:0n}).primary,null)
+  assert.equal(usernameActions({...view,verified:false}).primary,null)
+  assert.equal(usernameActions({...view,permissions:{...permissions,trade:false}}).primary,null)
+})
+test("auction requires an end, never a private offer, sold actions require permission",()=>{
+  assert.equal(actions(auction).primary,"bid")
+  assert.deepEqual(actions(auction).auxiliary,["contact","share"])
+  for(const end of [25,undefined])assert.equal(actions({...auction,end}).primary,null)
+  const state={kind:"sold"}
+  assert.deepEqual(actions(state),{primary:null,auxiliary:["contact","share"],remaining:0,expired:false,watch:true})
+  assert.deepEqual(usernameActions({...view,state,permissions:{...permissions,share:false,contact:false}}).auxiliary,[])
+})
+test("existing auction nanounit rounding, configured percentage and minimum step",()=>{
+  const terms={opening:"1",highest:"11365000000000",stepBps:500,minimumStep:"10000000"}
+  assert.deepEqual(bidValues(terms),{high:11365000000000n,minimum:11933250000000n,step:568250000000n,percent:5})
+  assert.deepEqual(bidValues({...terms,highest:"101",minimumStep:"1",stepBps:250}),{high:101n,minimum:104n,step:3n,percent:2.5})
+  assert.equal(bidValues({...terms,highest:"101"}).step,10000000n)
+  assert.throws(()=>bidValues({...terms,stepBps:0}))
+})
+test("USD reference is optional, separate from the sale price, and time bounded",()=>{
+  const q={micros:710000n,observedAt:20,validUntil:35}
+  assert.equal(usdReference(sale.amount,q,20),"~$248.50")
+  for(const now of [0,19,35,NaN])assert.equal(usdReference(sale.amount,q,now),null)
+  assert.equal(usdReference(sale.amount,undefined,25),null)
+  assert.equal(usdReference(sale.amount,{...q,micros:0n},25),null)
+})
