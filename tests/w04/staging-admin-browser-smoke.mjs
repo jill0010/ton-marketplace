@@ -68,7 +68,7 @@ function packet(msg){
 }
 async function evaluate(session,expression){
  const v=await cdp("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true},session);
- if(v.exceptionDetails)throw Error("Browser fixture evaluate failed");
+ if(v.exceptionDetails)throw Error("Browser fixture evaluate failed: "+(v.exceptionDetails.exception?.className??v.exceptionDetails.text));
  return v.result?.value;
 }
 async function until(session,expression){
@@ -83,22 +83,23 @@ async function smoke(build,site,path,active=false){
  const {targetId}=await cdp("Target.createTarget",{url:"about:blank",browserContextId});
  const {sessionId}=await cdp("Target.attachToTarget",{targetId,flatten:true});
  const s={build,site,path,login:false,calls:[],unexpected:[],errors:[]};scenarios.set(sessionId,s);
+ console.log("W04 synthetic browser route",active?"active":"hold",site,path);
  try{
   await cdp("Runtime.enable",{},sessionId);
   await cdp("Fetch.enable",{patterns:[{urlPattern:"*",requestStage:"Request"}]},sessionId);
   await cdp("Page.navigate",{url:site+path},sessionId);
   if(active){
-   await until(sessionId,`location.href===${JSON.stringify(site+path)}&&document.querySelector('input[type=email]')!==null&&document.body.innerText.includes('官方商品管理 · Staging')`);
+   await until(sessionId,`location.href===${JSON.stringify(site+path)}&&document.querySelector('input[type=email]')!==null&&document.body?.innerText.includes('官方商品管理 · Staging')`);
    assert.deepEqual(s.calls,[]);assert.deepEqual(s.unexpected,[]);
    // Synthetic rejected login only; do not create a session, enroll or mutate.
    s.login=true;
    await evaluate(sessionId,`(()=>{for(const [type,value] of [['email','synthetic@example.invalid'],['password','synthetic-not-a-password']]){const i=document.querySelector('input[type='+type+']');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(i,value);i.dispatchEvent(new Event('input',{bubbles:true}));}return true})()`);
    await delay(100);
    await evaluate(sessionId,"document.querySelector('form button').click();true");
-   await until(sessionId,"document.body.innerText.includes('登录未确认，请核对专属 Staging 账号。')");
+   await until(sessionId,"document.body?.innerText.includes('登录未确认，请核对专属 Staging 账号。')");
    assert.equal(s.calls.filter(x=>x==="POST").length,1);
   }else{
-   await until(sessionId,`location.href===${JSON.stringify(site+path)}&&document.body.innerText.includes('W04 HOLD — 官方商品管理尚未授权此环境。')`);
+   await until(sessionId,`location.href===${JSON.stringify(site+path)}&&document.body?.innerText.includes('W04 HOLD — 官方商品管理尚未授权此环境。')`);
    assert.equal(await evaluate(sessionId,"document.querySelector('input[type=email]')===null"),true);
    assert.deepEqual(s.calls,[]);
   }
