@@ -44,7 +44,7 @@ try {
     assert.ok(body?.includes('data-result="PASS-12-'+device+'"'),device+" "+body)
     console.log("PASS W08",device,"6 categories x 2 sources; same layout, totals, order preview and payment HOLD")
     // Read actual rendered HTML from the local delivery, not source literals.
-    for(const hash of ["#/","#/confirm/00000000-0000-4000-8000-000000000002","#/orders"]){
+    for(const hash of ["#/","#/username/nebula","#/confirm/00000000-0000-4000-8000-000000000002","#/orders"]){
       const preview=spawnSync(chrome,["--headless","--disable-background-networking","--disable-component-update",
         "--no-first-run","--no-default-browser-check","--force-device-scale-factor=1","--window-size="+size,
         "--user-data-dir="+join(dir,"review-"+device),"--virtual-time-budget=2500",
@@ -56,6 +56,9 @@ try {
         assert.equal((dom.match(/class="card"/g)??[]).length,16)
         assert.ok(dom.includes("极光蓝钻") && dom.includes("Pixel Bot"))
         assert.equal(dom.includes('class="bottom"'),device==="mobile")
+      }else if(hash==="#/username/nebula"){
+        assert.ok(dom.includes("出售价格") && dom.includes("资产资料") && dom.includes("@nebula") &&
+          dom.includes("本站可信交易历史") && dom.includes("预览付款确认"))
       }else if(hash==="#/orders"){
         assert.ok(dom.includes("订单详情") && dom.includes("218") && dom.includes("复核中"))
       }else{
@@ -63,7 +66,7 @@ try {
         assert.match(dom,/<button[^>]*disabled[^>]*>[^]*?付款未开放<\/button>/)
       }
     }
-    console.log("PASS W08 V1",device,"offline file, 16 listings, preview-only confirmation, historical orders")
+    console.log("PASS W08 V1",device,"off-chain detail, username alias, offline file, 16 listings, preview-only confirmation, historical orders")
   }
 } finally {
   await rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200})

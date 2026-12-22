@@ -71,7 +71,7 @@ export function catalogView(catalog:Catalog,now:number,category:Kind|"all",query
   const term = query.trim().toLowerCase()
   const rows = catalog.items.map(publicListing).map(row=>{
     if (!identifier(row.productId) || seen.has(row.productId) || !natural(row.version) ||
-        !kinds.includes(row.kind) || !natural(row.listedAt) || !row.title?.trim() ||
+        !kinds.includes(row.kind) || !natural(row.listedAt) || row.listedAt>8640000000000 || !row.title?.trim() ||
         typeof row.description!=="string" || !units(row.priceUnits) ||
         !["fixed_gram","anchored_usdt"].includes(row.priceMode) ||
         !["listed","unavailable","delisted"].includes(row.state)) throw Error("Invalid storefront row")
@@ -113,15 +113,15 @@ export function matchesPreview(item:DisplayItem,p:Preview,now:number) {
 }
 
 export type OrderSummary = Readonly<{
-  orderId:string; productId:string; version:number; createdAt:number
-  grossNano:string; currency:"GRAM"; state:"awaiting"|"review"|"paid"|"delivered"|"refunded"
+  orderId:string; productId:string; version:number|null; createdAt:number
+  grossNano:string; currency:"GRAM"|"TON"; state:"awaiting"|"review"|"paid"|"delivered"|"refunded"|"cancelled"
 }>
 
 // Reconstruct a buyer-visible snapshot; never spread a private database row.
-export function orderSummary(row:OrderSummary):OrderSummary {
+export function orderSummary(row:OrderSummary,legacy=false):OrderSummary {
   const {orderId,productId,version,createdAt,grossNano,currency,state}=row
-  if (!identifier(orderId) || !identifier(productId) || !natural(version) || !natural(createdAt) ||
-      createdAt>8640000000000 || !units(grossNano) || currency!=="GRAM" ||
-      !["awaiting","review","paid","delivered","refunded"].includes(state)) throw Error("Invalid order")
+  if (!identifier(orderId) || !identifier(productId) || !(version===null?legacy:natural(version)) || !natural(createdAt) ||
+      createdAt>8640000000000 || !units(grossNano) || (currency!=="GRAM" && !(legacy && currency==="TON")) ||
+      (!["awaiting","review","paid","delivered","refunded"].includes(state) && !(legacy && state==="cancelled"))) throw Error("Invalid order")
   return {orderId,productId,version,createdAt,grossNano,currency,state}
 }

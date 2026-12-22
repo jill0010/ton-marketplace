@@ -67,7 +67,14 @@ function run(){
       const steps=[shape(card(id))]
       click(card(id))
       steps.push(shape("article"))
-      check(get("h1").innerText==="商品详情","detail")
+      check(get("article").dataset.asset===kind && !!get("h1").innerText,"detail identity")
+      check(get(".asset-price").innerText.includes("出售价格") &&
+        get(".asset-data").innerText.includes("资产资料") &&
+        get(".asset-history").innerText.includes("本站可信交易历史"),"off-chain frame")
+      const box=(s:string)=>get(s).getBoundingClientRect()
+      const price=box(".asset-price"),info=box(".asset-data"),action=box(".asset-actions")
+      check(innerWidth<640?price.bottom<=action.top && action.bottom<=info.top:
+        price.right<=info.left && price.top===info.top && price.bottom<=action.top,"detail placement")
       click("[data-preview]")
       steps.push(shape("article"))
       check(get("h1").innerText==="付款确认" && get("[data-payment]").matches(":disabled"),"payment hold")

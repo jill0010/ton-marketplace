@@ -1,3 +1,4 @@
+import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {useState,useEffect,useRef,type CSSProperties} from "react"
 import {createRoot} from "react-dom/client"
 import {catalogView,gram,titleFor,type Catalog,type DisplayItem,type OrderSummary} from "../../src/lib/unified-storefront"
@@ -11,7 +12,7 @@ declare const FIXTURES:{catalog:Catalog&{now:number};orders:OrderSummary[];art:R
   previews:Record<string,{version:number;extraNano:string;totalNano:string;reference:string}>}
 const {catalog,orders,art,featured,previews}=FIXTURES
 const names={all:"全部",username:"用户名",phone_number:"号码",gift:"礼物",channel:"频道",group:"群组",bot:"Bot"}
-const states={awaiting:"待付款",review:"复核中",paid:"已付款",delivered:"已交付",refunded:"已退款"}
+const states={awaiting:"待付款",review:"复核中",paid:"已付款",delivered:"已交付",refunded:"已退款",cancelled:"已取消"}
 const titles={home:"首页",catalog:"商品列表",product:"商品详情",favorites:"我的收藏",confirm:"付款确认",orders:"我的订单",order:"订单详情",missing:"页面不存在"}
 const all=catalogView(catalog,catalog.now,"all","","default")
 const byId=new Map(all.map(x=>[x.row.productId,x]))
@@ -28,7 +29,7 @@ function ArtPanel({id,prefix}:{id:string;prefix:string}){
 }
 type Note={where:string;aspect:string;text:string;type:string}
 function readNotes():Note[]{
-  try {const data=JSON.parse(localStorage.getItem("freegment.w08.v1")||"[]")
+  try {const data=JSON.parse(localStorage.getItem("freegment.w08.v1-asset")||"[]")
     if(Array.isArray(data))return data.filter(n=>n&&[n.where,n.aspect,n.text,n.type].every(s=>typeof s==="string"))
   } catch { /* File URLs may not provide storage. */ }
   return []
@@ -46,7 +47,7 @@ function Review({scope,close}:{scope:string;close:()=>void}){
     try{localStorage.setItem("freegment.w08.v1",JSON.stringify(next));statusTo("已保存在本机，请导出后发回聊天。")}
     catch{statusTo("仅本次打开有效，关闭前请导出。")}
   }
-  const exportText="Freegment · V1 设计反馈（尚未定稿）\n"+notes.map((n,i)=>
+  const exportText="Freegment · V1 资产详情版设计反馈（尚未定稿）\n"+notes.map((n,i)=>
     (i+1)+". "+n.where+" · "+n.aspect+" · "+n.type+"\n"+n.text).join("\n\n")
   function download(){
     const a=document.createElement("a")
@@ -55,7 +56,7 @@ function Review({scope,close}:{scope:string;close:()=>void}){
   }
   return <dialog ref={dialog} onCancel={close} aria-label="设计反馈">
     <div className="row between"><h2>设计反馈</h2><button onClick={close} aria-label="关闭"><Icon name="close"/></button></div>
-    <p>{scope} · V1</p>
+    <p>{scope} · V1 资产详情版</p>
     <div className="row"><select aria-label="设计维度" value={aspect} onChange={e=>aspectTo(e.target.value)}>
       {["布局","配色","图片","字体","交互","移动端","其他"].map(s=><option key={s}>{s}</option>)}</select>
       <select aria-label="意见类型" value={type} onChange={e=>typeTo(e.target.value)}>
@@ -87,7 +88,7 @@ function App(){
     addEventListener("hashchange",update);addEventListener("resize",size)
     return ()=>{removeEventListener("hashchange",update);removeEventListener("resize",size)}
   },[])
-  const {page,category,id}=route(path)
+  const {page,category,id}=route(path,catalog.items)
   const compact=narrow||phone
   const item=byId.get(id)
   const order=orders.find(o=>o.orderId===id)
@@ -164,29 +165,28 @@ function App(){
     const pay=page==="confirm"
     const p=previews[id]
     const ready=x.row.state==="listed"&&x.nano!==null&&p?.version===x.row.version&&BigInt(p.totalNano)===x.nano+BigInt(p.extraNano)
-    if(pay&&!ready)return unavailable()
+    if(!pay)return <W08AssetDetail item={x} zh back={()=>go(origin.slice(1))}
+      canReview={ready} review={()=>go("/confirm/"+id)} favorite={heart(id)}/>
+    if(!ready)return unavailable()
     return <>
-      {pay?back("/product/"+id,"返回商品详情"):back(origin.slice(1),"返回商品列表")}
+      {back("/product/"+id,"返回商品详情")}
       <section className="detail">
         <ArtPanel id={id} prefix="detail"/>
         <div className="info">
-          <div className="row between"><span className="eyebrow">{pay?"付款确认":names[x.row.kind]}</span>{heart(id)}</div>
+          <div className="row between"><span className="eyebrow">付款确认</span>{heart(id)}</div>
           <h1>{titleFor(x.row)}</h1><Price item={x}/>
-          {!pay&&<p>{x.row.description}</p>}
           <dl>
             <dt>商品分类</dt><dd>{names[x.row.kind]}</dd>
             <dt>定价方式</dt><dd>{x.anchor?Number(x.anchor)+" USDT 锚定":"固定 GRAM"}</dd>
             <dt>结算网络</dt><dd>TON · 模拟</dd>
-            {pay?<><dt>收款地址</dt><dd>DEMO · 无效地址</dd>
+            <dt>收款地址</dt><dd>DEMO · 无效地址</dd>
               <dt>交易参考</dt><dd>{p.reference}</dd>
               <dt>额外预留</dt><dd>{gram(BigInt(p.extraNano))} GRAM</dd>
-              <dt>转账合计</dt><dd className="total">{gram(BigInt(p.totalNano))} GRAM</dd></>:
-              <><dt>上架日期</dt><dd>{date(x.row.listedAt)}</dd><dt>商品状态</dt><dd>{ready?"展示中":"仅展示，未开放交易"}</dd></>}
+              <dt>转账合计</dt><dd className="total">{gram(BigInt(p.totalNano))} GRAM</dd>
           </dl>
-          {pay?<><p className="warning">仅展示模拟金额，网络费另计。不会创建订单或发起转账。</p>
+          <p className="warning">仅展示模拟金额，网络费另计。不会创建订单或发起转账。</p>
             <button className="primary wide" disabled><Icon name="lock" size={17}/>付款未开放</button>
-            <button className="link" onClick={()=>go("/orders")}>查看模拟订单 <Icon name="arrow" size={16}/></button></>:
-            <button className="primary wide" disabled={!ready} onClick={()=>go("/confirm/"+id)}>{ready?"预览付款确认":"暂不可购买"}<Icon name="arrow" size={18}/></button>}
+            <button className="link" onClick={()=>go("/orders")}>查看模拟订单 <Icon name="arrow" size={16}/></button>
         </div>
       </section>
     </>
@@ -204,11 +204,11 @@ function App(){
           <div className="row between"><small>{date(o.createdAt)} · {o.orderId.slice(-8)}</small><b>{states[o.state]}</b></div>
           <div className="line">
             <ArtPanel id={o.productId} prefix="order"/>
-            <div><h3>{product?titleFor(product.row):"历史商品"}</h3><span className="price">{gram(BigInt(o.grossNano))} <small>GRAM</small></span></div>
+            <div><h3>{product?titleFor(product.row):"历史商品"}</h3><span className="price">{gram(BigInt(o.grossNano))} <small>{o.currency}</small></span></div>
             {!order&&<button className="secondary" onClick={()=>go("/orders/"+o.orderId)}>订单详情</button>}
           </div>
-          {order&&<><dl><dt>订单号</dt><dd>{o.orderId}</dd><dt>商品版本</dt><dd>V{o.version}</dd>
-            <dt>成交时商品价</dt><dd>{gram(BigInt(o.grossNano))} GRAM</dd></dl>
+          {order&&<><dl><dt>订单号</dt><dd>{o.orderId}</dd>{o.version!==null&&<><dt>商品版本</dt><dd>V{o.version}</dd></>}
+            <dt>成交时商品价</dt><dd>{gram(BigInt(o.grossNano))} {o.currency}</dd></dl>
             <p>此处保留模拟订单成交时的价格，商品改价后不变。</p>
             {product&&<button className="secondary" onClick={()=>open(o.productId)}>查看当前商品</button>}</>}
         </article>
