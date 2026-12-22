@@ -28,16 +28,41 @@ review=b"".join(parts+[POST])
 assert digest(review)==REVIEW_SHA256
 assert re.findall(rb"^(BEGIN|COMMIT|ROLLBACK);",review,re.M)==[b"BEGIN",b"ROLLBACK"]
 
+# GitHub's existing PG17 service publishes host loopback through a Docker
+# bridge. The exact SQL intentionally checks the *server-side* address, so
+# do not weaken or patch it. If the host connection is bridged, enter only the
+# already-running pinned CI service (no new container) and use its loopback.
+psql_args=["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-f","-"]
+command=psql_args
 def run(sql, err=None):
     if isinstance(sql,bytes): sql=sql.decode()
-    p=subprocess.run(["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-f","-"],input=sql,text=True,capture_output=True,timeout=45,env={**os.environ,"PGOPTIONS":"-c statement_timeout=30000 -c lock_timeout=5000"})
+    p=subprocess.run(command,input=sql,text=True,capture_output=True,timeout=45,env={**os.environ,"PGOPTIONS":"-c statement_timeout=30000 -c lock_timeout=5000"})
     if err:
         assert p.returncode!=0 and err in p.stderr, p.stderr[:700]
     else:
         assert p.returncode==0,p.stderr[:700]
     return p.stdout.strip()
 
-assert run("SELECT current_database()='w04_draft_test' AND inet_server_addr()='127.0.0.1'::inet AND current_setting('server_version_num')::int/10000=17;")=="t"
+stamp_sql="""SELECT json_build_array(system_identifier::text,current_database(),
+ (SELECT oid::text FROM pg_database WHERE datname=current_database()),
+ current_setting('server_version_num')) FROM pg_control_system();"""
+loopback_sql="SELECT current_database()='w04_draft_test' AND inet_server_addr()='127.0.0.1'::inet AND current_setting('server_version_num')::int/10000=17;"
+if run(loopback_sql)!="t":
+    assert os.getenv("GITHUB_ACTIONS")=="true" and os.getenv("CI")=="true" and os.getenv("PGPORT")=="5432" and os.getenv("PGPASSWORD")=="synthetic-wallet-ci-only", "Refusing non-CI bridged database"
+    host_stamp=run(stamp_sql)
+    ids=subprocess.check_output(["docker","ps","-q","--filter","publish=5432"],text=True,timeout=10).splitlines()
+    assert ids and all(re.fullmatch(r"[0-9a-f]{12,64}",i) for i in ids)
+    inspected=json.loads(subprocess.check_output(["docker","inspect",*ids],text=True,timeout=10))
+    pinned="postgres:17@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006"
+    known=[c for c in inspected if c.get("Config",{}).get("Image")==pinned and c.get("State",{}).get("Running") is True
+        and c.get("NetworkSettings",{}).get("Ports",{}).get("5432/tcp")==[{"HostIp":"127.0.0.1","HostPort":"5432"}]]
+    assert len(known)==1,"Expected exactly one pinned disposable PG17 service"
+    cid=known[0]["Id"]
+    assert re.fullmatch(r"[0-9a-f]{64}",cid)
+    command=["docker","exec","-i","-e","PGPASSWORD","-e","PGOPTIONS",cid,*psql_args,"-h","127.0.0.1","-p","5432","-U","postgres","-d","w04_draft_test"]
+    assert run(stamp_sql)==host_stamp,"Service loopback does not reach the same disposable database"
+    print("PASS W04 pinned existing CI service and internal loopback identity",flush=True)
+assert run(loopback_sql)=="t","Refusing non-loopback review"
 # The baseline exists because the original fixture completed the four W04 base
 # sources. Capture metadata and rows (synthetic only) via a new read connection.
 catalog="""SELECT jsonb_build_object(
