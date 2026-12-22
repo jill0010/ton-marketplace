@@ -41,3 +41,29 @@ test("USD reference is optional, separate from the sale price, and time bounded"
   assert.equal(usdReference(sale.amount,undefined,25),null)
   assert.equal(usdReference(sale.amount,{...q,micros:0n},25),null)
 })
+
+test("username review keeps sold permissions independent and denies expired actions",()=>{
+  const state={kind:"sold"}
+  for(const key of ["share","contact"]){
+    const allowed={...permissions,share:false,contact:false,[key]:true}
+    const result=usernameActions({...view,state,permissions:allowed})
+    assert.deepEqual(result.auxiliary,[key])
+    assert.equal(result.primary,null)
+    assert.equal(result.remaining,0)
+  }
+  for(const state of [{...sale,end:view.now},{...auction,end:view.now}]){
+    const result=actions(state)
+    assert.equal(result.expired,true)
+    assert.equal(result.primary,null)
+    assert.equal(result.remaining,0)
+    assert.deepEqual(result.auxiliary,["share"])
+  }
+})
+test("second auction fixture uses the same next-bid and USD reference functions",()=>{
+  const terms={opening:"10000000000000",highest:"11365000000000",minimumStep:"10000000",stepBps:250}
+  const {step,minimum,percent}=bidValues(terms)
+  assert.equal(percent,2.5)
+  assert.equal(step,284125000000n)
+  assert.equal(minimum,11649125000000n)
+  assert.equal(usdReference(minimum,{micros:710000n,observedAt:20,validUntil:35},21),"~$8,270.88")
+})

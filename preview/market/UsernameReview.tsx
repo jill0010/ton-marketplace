@@ -13,11 +13,14 @@ import {auctionNano,AUCTION_RESERVE_NANO} from "../../supabase/functions/_shared
 import {catalog,market,useDemoAccount} from "./snapshot"
 import "./username-dialog.css"
 
-type Options={mode:"sale"|"auction"|"sold";timer:boolean;offers:boolean;usd:boolean}
-const defaults:Options={mode:"sale",timer:true,offers:true,usd:true}
+const scenarios=["standard","unverified","empty","elapsed","private","bothHistories","alternate","contact","share","eligible"] as const
+type Options={scenario:typeof scenarios[number];mode:"sale"|"auction"|"sold";timer:boolean;offers:boolean;usd:boolean}
+const defaults:Options={scenario:"standard",mode:"sale",timer:true,offers:true,usd:true}
 const start=performance.now()
 const clock=()=>catalog.now+Math.floor((performance.now()-start)/1000)
 const exampleTerms={opening:"10000000000000",highest:"11365000000000",minimumStep:"10000000",stepBps:500}
+// Same bid history, different synthetic listing terms. The shared helper prices both.
+const alternateTerms={...exampleTerms,stepBps:250}
 const exampleQuote={micros:710000n,observedAt:catalog.now,validUntil:catalog.now+86400}
 const trade={amount:350000000000n,at:catalog.now-1800,party:"UQ4m_DEMO_only_8aK2"}
 const past:RecordLine[]=[
@@ -38,10 +41,11 @@ const proofs=new Set(["nebula","solar","orbit"])
 const watches=new Set<string>()
 type Draft={status:"draft"|"sent"|"counter"|"keep"|"exclusive"|"expired";price:bigint;value:string;answer:string}
 // One isolated review buyer. No production eligibility or exclusive checkout token.
+const draftKey=(product:string,version:number)=>"DEMO-buyer/"+product+"@"+version
 const drafts=new Map<string,Draft>()
 const offerCounts=new Map<string,number>()
 const parse=(s:string)=>{try{return auctionNano(s)}catch{return 0n}}
-type Modal={kind:Action;value?:string}
+type Modal={kind:Action;value?:string;filtered?:boolean}
 function Dialog({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
   const ref=useRef<HTMLDialogElement>(null)
   const d=dialogCopy(useLanguage().language)
@@ -57,7 +61,7 @@ function Dialog({title,close,children}:{title:string;close:()=>void;children:Rea
     </div>
   </dialog>
 }
-function Offer({asset}:{asset:string}){
+function Offer({asset,filtered}:{asset:string;filtered:boolean}){
   const lang=useLanguage().language
   const d=dialogCopy(lang),t=usernameCopy(lang)
   const initial=drafts.get(asset)
@@ -73,12 +77,12 @@ function Offer({asset}:{asset:string}){
     {status==="draft"&&<>
       <label>GRAM<input inputMode="decimal" dir="ltr" value={value} onChange={e=>edit(e.target.value)}/></label>
       <button disabled={!parse(value)||count>=3} onClick={()=>{
-        offerCounts.set(asset,count+1);amount(parse(value));set("sent")
+        offerCounts.set(asset,count+1);amount(parse(value));set(filtered?"keep":"sent")
       }}>{count>=3?d("limit"):d("submit")}</button>
     </>}
     {(sent||counter||status==="exclusive")&&<strong dir="ltr">{gram(price)} GRAM</strong>}
     {sent&&<>
-      <button className="sub" onClick={()=>set("draft")}>{d("change")}</button>
+      <button className="sub" disabled={count>=3} onClick={()=>set("draft")}>{count>=3?d("limit"):d("change")}</button>
       <details><summary>{d("seller")}</summary><p>{d("guide")}</p>
         <button onClick={()=>set("exclusive")}>{d("accept")}</button>
         <button className="sub" onClick={()=>set("keep")}>{d("keep")}</button>
@@ -87,7 +91,7 @@ function Offer({asset}:{asset:string}){
       </details>
     </>}
     {counter&&<button onClick={()=>set("exclusive")}>{d("accept")}</button>}
-    {(sent||counter)&&<button className="sub" onClick={()=>{edit("");set("draft")}}>{d("withdraw")}</button>}
+    {(sent||counter)&&<button className="sub" onClick={()=>{edit("");reply("");set("draft")}}>{d("withdraw")}</button>}
     {status==="keep"&&<p>{d("keep")}</p>}
     {status==="exclusive"&&<p>{d("exclusive")}</p>}
     {(sent||counter||status==="exclusive")&&<button className="sub" onClick={()=>set("expired")}>{d("expire")}</button>}
@@ -107,6 +111,7 @@ function ReviewAction({modal,view,close,review,toggle,handle}:{
   const minimum=s.kind==="auction"?bidValues(s.terms).minimum:0n
   const [bid,change]=useState(gram(minimum))
   const [done,confirm]=useState(false)
+  const [verifiedDemo,simulateVerification]=useState(false)
   const link=useRef<HTMLInputElement>(null)
   const title=k==="address"||k==="telegram"?d(k):t(k)
   const needWallet=<button onClick={()=>wallet(true)}>{d("wallet")}</button>
@@ -120,16 +125,24 @@ function ReviewAction({modal,view,close,review,toggle,handle}:{
       <p>{d("watchNote")}</p><p>{d("guide")}</p>
       {!telegram?needTelegram:<button onClick={toggle}>{view.watching?d("stop"):t("watch")}</button>}
     </>}
-    {k==="offer"&&(!ton?<><p>{d("free")}</p>{needWallet}</>:<Offer asset={view.productId+"@"+view.version}/>)}
+    {k==="offer"&&(!ton?<><p>{d("free")}</p>{needWallet}</>:<Offer asset={draftKey(view.productId,view.version)} filtered={modal.filtered===true}/>)}
     {k==="contact"&&<><p>{d("fee")}</p>
-      {!ton?needWallet:!done?<button onClick={()=>confirm(true)}>{d("feeView")}</button>:<strong>1 GRAM · DEMO</strong>}
+      {!ton?needWallet:!done?<button onClick={()=>confirm(true)}>{d("feeView")}</button>:<>
+        <strong dir="ltr">1 GRAM · DEMO</strong>
+        {!verifiedDemo?<button onClick={()=>simulateVerification(true)}>{d("verify")}</button>:<>
+          <strong dir="ltr">seller@example.invalid</strong><p>{d("earnings")}</p>
+        </>}
+      </>}
     </>}
     {k==="share"&&<><p>{d("promo")}</p>
       <input dir="ltr" readOnly ref={link} value={"https://freegment.invalid/username/"+encodeURIComponent(handle)+(promo?"?ref=DEMO":"")}/>
       <button className="sub" onClick={()=>link.current?.select()}>{d("select")}</button>
-      {!ton?needWallet:!telegram?needTelegram:!promo?<button onClick={()=>confirm(true)}>{d("referral")}</button>:<strong>My Rewards · DEMO</strong>}</>}
+      {!ton?needWallet:!telegram?needTelegram:!promo?<button onClick={()=>confirm(true)}>{d("referral")}</button>:<details><summary>My Rewards · DEMO</summary>
+        <p>{d("attribution")}</p><p>{d("withdrawal")}</p>
+      </details>}</>}
     {k==="rules"&&s.kind==="auction"&&<><p>{d("rule")}</p>
-      <strong dir="ltr">{bidValues(s.terms).percent}% · {gram(BigInt(s.terms.minimumStep))} GRAM</strong></>}
+      <strong dir="ltr">{bidValues(s.terms).percent}% · {gram(BigInt(s.terms.minimumStep))} GRAM</strong>
+      <p>{t("minimum")} · <bdi dir="ltr">{gram(bidValues(s.terms).high)} + {gram(bidValues(s.terms).step)} = {gram(minimum)} GRAM</bdi></p></>}
     {k==="bid"&&s.kind==="auction"&&<>
       <label>{t("minimum")} · {gram(minimum)} GRAM<input dir="ltr" inputMode="decimal" value={bid} onChange={e=>{change(e.target.value);confirm(false)}}/></label>
       {!ton?needWallet:<button onClick={()=>confirm(true)}>{d("tryBid")}</button>}
@@ -147,8 +160,9 @@ export function UsernameReview({item,back,review,ready}:{item:DisplayItem;back:(
   const {row,nano}=item
   const phone=useMarketPhone()
   const go=useNavigate()
-  const {telegram}=useDemoAccount()
+  const {telegram,ton:walletConnected}=useDemoAccount()
   const handle=row.title.replace(/^@/,"")
+  const baseEnd=market.ordered.find(r=>r.key===row.productId)?.endsAt
   const [options,update]=useState(defaults)
   const [now,tick]=useState(clock)
   const [modal,open]=useState<Modal|null>(null)
@@ -157,24 +171,26 @@ export function UsernameReview({item,back,review,ready}:{item:DisplayItem;back:(
     if(window.parent===window)return
     const receive=(e:MessageEvent)=>{
       if(e.source!==window.parent||e.data?.kind!=="username-options")return
-      const {mode,timer,offers,usd}=e.data
+      const {mode,timer,offers,usd,scenario}=e.data
+      if(!scenarios.includes(scenario))return
       if(!["sale","auction","sold"].includes(mode)||![timer,offers,usd].every(v=>typeof v==="boolean"))return
       open(null)
-      update({mode,timer,offers,usd})
+      update({mode,timer,offers,usd,scenario})
     }
     window.addEventListener("message",receive)
-    window.parent.postMessage({kind:"username-open"},"*")
+    window.parent.postMessage({kind:"username-open",hasDeadline:baseEnd!==undefined},"*")
     return ()=>{
       window.removeEventListener("message",receive)
       window.parent.postMessage({kind:"username-close"},"*")
     }
-  },[])
-  const baseEnd=market.ordered.find(r=>r.key===row.productId)?.endsAt
+  },[baseEnd])
+  const {scenario}=options
+  const elapsed=scenario==="elapsed"
   const state:UsernameState=options.mode==="auction"?
-    {kind:"auction",terms:exampleTerms,end:catalog.now+42721,bids}:options.mode==="sold"?
+    {kind:"auction",terms:scenario==="alternate"?alternateTerms:exampleTerms,end:elapsed?catalog.now:catalog.now+42721,bids}:options.mode==="sold"?
     {kind:"sold",trade}:
     {kind:"sale",amount:nano??0n,fixed:row.priceMode==="fixed_gram",acceptOffers:options.offers,
-      end:options.timer?baseEnd:undefined}
+      end:options.timer&&baseEnd!==undefined?(elapsed?catalog.now:baseEnd):undefined}
   const end=state.kind==="sold"?undefined:state.end
   useEffect(()=>{
     const sync=()=>tick(clock())
@@ -192,19 +208,27 @@ export function UsernameReview({item,back,review,ready}:{item:DisplayItem;back:(
       document.removeEventListener("visibilitychange",sync)
     }
   },[end,options.mode,options.usd])
+  // An offer must never revive after a sold, expired or unverified fixture.
+  const invalidate=state.kind!=="sale"||!state.acceptOffers||!ready||scenario==="unverified"||
+    (end!==undefined&&now>=end)
+  useEffect(()=>{
+    if(invalidate)drafts.delete(draftKey(row.productId,row.version))
+  },[invalidate,row.productId,row.version])
   const sold=state.kind==="sold"
   const view:UsernameView={
-    productId:row.productId,version:row.version,state,now,verified:proofs.has(handle)&&row.state==="listed",
-    history:state.kind==="sold"?[state.trade,...past]:state.kind==="auction"?[]:past,
+    productId:row.productId,version:row.version,state,now,verified:scenario!=="unverified"&&proofs.has(handle)&&row.state==="listed",
+    history:state.kind==="sold"?[state.trade,...past]:
+      scenario==="empty"||(state.kind==="auction"&&scenario!=="bothHistories")?[]:past,
     usd:options.usd&&!sold?exampleQuote:undefined,
-    permissions:{trade:ready,offer:ready,watch:true,contact:!sold&&ready,share:!sold&&ready},
-    watching:telegram&&watching,act:(kind,value)=>open({kind,value})
+    permissions:{trade:ready,offer:ready,watch:true,contact:ready&&(!sold||scenario==="contact"||scenario==="eligible"),
+      share:ready&&(!sold||scenario==="share"||scenario==="eligible")},
+    watching:telegram&&watching,act:(kind,value)=>open({kind,value,filtered:scenario==="private"})
   }
   return <>
     {phone&&<div className="market-home ud-tabs"><MarketCategories market selectedType="username"
       selectCategory={category=>category==="username"?back():go("/?category="+category)}/></div>}
     <W08AssetDetail item={item} back={back} review={review} canReview={ready} username={view}/>
-    {modal&&<ReviewAction key={modal.kind} modal={modal} view={view} handle={handle} close={()=>open(null)}
+    {modal&&<ReviewAction key={modal.kind+":"+telegram+":"+walletConnected} modal={modal} view={view} handle={handle} close={()=>open(null)}
       review={review} toggle={()=>{
         if(!telegram)return
         if(watching)watches.delete(row.productId)

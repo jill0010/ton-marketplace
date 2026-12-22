@@ -212,7 +212,9 @@ export function HomePage({market:source}:{market?:MarketSnapshot}={}) {
     }
   }, [entryKey, searchQuery, selectedType, filters, priceDescending, priceSortActive, selectedGiftSeries, giftSeriesQuery, offchainKind, offchainOffset])
 
-  useEffect(() => {
+  // Detach before a detail route resets the window in its layout effect.
+  // A passive cleanup can otherwise save that reset as the list position.
+  useLayoutEffect(() => {
     if (loading || (!initialScrollRestored.current && offchainSelected && offchainStatus === "loading")) return
     let listening = false
     const save = () => homeScroll.set(entryKey, window.scrollY)

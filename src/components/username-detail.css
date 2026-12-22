@@ -53,7 +53,7 @@
 .ud-more{width:100%;min-height:42px}
 @media(min-width:768px){
   .ud-primary{grid-area:2 / 1}
-  .ud-clock{grid-area:2 / 2}
+  .ud-clock{grid-area:2 / 2;flex-direction:column;gap:3px;font-size:12px}
 }
 @media(max-width:767px){
   .market-home.ud-tabs{position:sticky;top:calc(var(--market-header-offset,63px) - 12px);z-index:24}
