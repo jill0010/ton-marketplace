@@ -26,6 +26,10 @@ const logo=await readFile("public/gram-logo.svg")
 const script=chunk.code.replaceAll("/gram-logo.svg","data:image/svg+xml;base64,"+logo.toString("base64"))
 const dir=await mkdtemp(join(tmpdir(),"w08-browser-"))
 try {
+  const owner=join(dir,"owner.html")
+  const built=spawnSync(process.execPath,["--experimental-strip-types","preview/w08/build.mjs",owner],
+    {encoding:"utf8",timeout:60000})
+  assert.equal(built.status,0,String(built.error??built.stderr).slice(-800))
   const page=join(dir,"index.html")
   await writeFile(page,`<!doctype html><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
@@ -39,6 +43,27 @@ try {
     const body=result.stdout.match(/<body[^>]*>/)?.[0]
     assert.ok(body?.includes('data-result="PASS-12-'+device+'"'),device+" "+body)
     console.log("PASS W08",device,"6 categories x 2 sources; same layout, totals, order preview and payment HOLD")
+    // Read actual rendered HTML from the local delivery, not source literals.
+    for(const hash of ["#/","#/confirm/00000000-0000-4000-8000-000000000002","#/orders"]){
+      const preview=spawnSync(chrome,["--headless","--disable-background-networking","--disable-component-update",
+        "--no-first-run","--no-default-browser-check","--force-device-scale-factor=1","--window-size="+size,
+        "--user-data-dir="+join(dir,"review-"+device),"--virtual-time-budget=2500",
+        "--dump-dom",pathToFileURL(owner).href+hash],{encoding:"utf8",timeout:45000,maxBuffer:4000000})
+      assert.equal(preview.status,0,String(preview.error??preview.stderr).slice(-500))
+      const dom=preview.stdout.split('<div id="app">')[1]?.split("<script>")[0]??""
+      assert.ok(dom.includes("设计反馈") && dom.includes("仅模拟数据"),"V1 shell "+device+hash)
+      if(hash==="#/"){
+        assert.equal((dom.match(/class="card"/g)??[]).length,16)
+        assert.ok(dom.includes("极光蓝钻") && dom.includes("Pixel Bot"))
+        assert.equal(dom.includes('class="bottom"'),device==="mobile")
+      }else if(hash==="#/orders"){
+        assert.ok(dom.includes("订单详情") && dom.includes("218") && dom.includes("复核中"))
+      }else{
+        assert.ok(dom.includes("350.2 GRAM") && dom.includes("无效地址"))
+        assert.match(dom,/<button[^>]*disabled[^>]*>[^]*?付款未开放<\/button>/)
+      }
+    }
+    console.log("PASS W08 V1",device,"offline file, 16 listings, preview-only confirmation, historical orders")
   }
 } finally {
   await rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200})
