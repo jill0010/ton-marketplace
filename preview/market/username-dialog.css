@@ -6,10 +6,33 @@
 .ud-dialog header button{font-size:27px;line-height:1;padding:4px 6px;color:#b8c9d5}
 .ud-dialog button,.ud-dialog summary{cursor:pointer}
 .ud-dialog :is(p,label,strong,summary,small){display:block;margin-top:11px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
-.ud-dialog summary{color:#65c1ff}
 .ud-dialog strong{font-size:16px}
 .ud-dialog small{color:#9db2c0;font-size:12px}
 .ud-dialog input{margin-top:7px;background:#121c25;border-radius:8px;padding:10px;width:100%;font-size:16px}
 .ud-dialog :is(div,details)>button{display:block;background:#258fd3;color:#fff;font-weight:600;width:100%;border-radius:8px;padding:10px;margin-top:10px}
 .ud-dialog button.sub{background:#304150;color:#81cfff}
 .ud-dialog button:disabled{opacity:.55;cursor:default}
+
+.ud-dialog[data-guide]{width:min(94vw,520px);overflow:hidden;background:#1c232c;border-radius:12px}
+.ud-dialog[data-guide]>div{display:flex;flex-direction:column;max-height:min(85dvh,820px);padding:0}
+.ud-dialog[data-guide] header{margin:0;padding:16px 20px 8px}
+.ud-guide{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:0 20px 8px;line-height:1.5;font-size:14px;color:#e3ebf3;scrollbar-color:#495969 transparent;scrollbar-width:thin}
+.ud-guide h3{font-weight:650;margin-top:14px;color:#fff}
+.ud-guide ul{list-style:disc;padding-inline-start:1.15em}
+.ud-guide li,.ud-guide p{margin-top:6px;line-height:inherit;font-size:inherit}
+.ud-guide p:first-child{margin-top:0}
+.ud-guide dl{margin-block:9px;font-size:13px;font-variant-numeric:tabular-nums}
+.ud-guide dl>div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px;margin-top:4px}
+.ud-guide dt{color:#afc0ce}
+.ud-guide dd{color:white;font-weight:600}
+.ud-dialog[data-guide] footer{display:flex;justify-content:space-between;align-items:center;padding:4px 20px 9px;font-size:14px}
+.ud-dialog[data-guide] footer>*{display:inline-flex;align-items:center;min-height:40px}
+.ud-dialog[data-guide] footer button{font-weight:600}
+@media(min-width:768px){
+  .ud-guide{font-size:13px;line-height:1.45}
+}
+@media(max-width:480px){
+  .ud-dialog[data-guide] :is(header,footer,.ud-guide){padding-inline:16px}
+  .ud-dialog[data-guide] header{padding-top:10px}
+  .ud-dialog[data-guide] h2{font-size:17px}
+}

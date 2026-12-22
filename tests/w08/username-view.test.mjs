@@ -1,5 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import {usernameCopy} from "../../src/lib/username-copy.ts"
+import {dialogCopy} from "../../preview/market/username-dialog-copy.ts"
 import {bidValues,usdReference,usernameActions} from "../../src/lib/username-view.ts"
 
 const permissions={trade:true,offer:true,share:true,contact:true,watch:true}
@@ -66,4 +68,25 @@ test("second auction fixture uses the same next-bid and USD reference functions"
   assert.equal(step,284125000000n)
   assert.equal(minimum,11649125000000n)
   assert.equal(usdReference(minimum,{micros:710000n,observedAt:20,validUntil:35},21),"~$8,270.88")
+})
+
+test("username labels retain the literal asterisks and the transaction date is supplied separately",()=>{
+  const t=usernameCopy("en")
+  assert.equal(t("salePrice"),"Sell Price *")
+  assert.equal(t("fixed"),"* The owner of this asset is ready to sell it for this price without an auction.")
+  assert.equal(t("watch"),"Subscribe to updates")
+  assert.equal(t("bought"),"Purchased on")
+  assert.equal(dialogCopy("en")("learn"),"Learn More")
+})
+
+test("all eight languages cover the username sale and auction guide",()=>{
+  for(const locale of ["en","ru","zh","zh-TW","ar","es","fr","ja"]){
+    const t=usernameCopy(locale),d=dialogCopy(locale)
+    assert.ok(t("watch").trim())
+    assert.match(t("salePrice"),/ \*$/)
+    assert.match(t("fixed"),/^\* /)
+    for(const key of ["use","prepare","walletSetup","fund","qualify","howBid","rule","opening",
+      "floor","reserve","submitBid","endTitle","extend","refund","delivery","learn","close"])
+      assert.ok(d(key)?.trim(),locale+" "+key)
+  }
 })

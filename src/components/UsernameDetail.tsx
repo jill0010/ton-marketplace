@@ -8,9 +8,9 @@ import {GramTokenMark} from "./GramTokenMark"
 import "./username-detail.css"
 
 export type {UsernameView} from "../lib/username-view"
-function Price({amount,unit=false}:{amount:bigint;unit?:boolean}){
+function Price({amount,unit=false,cutout=false}:{amount:bigint;unit?:boolean;cutout?:boolean}){
   const [whole,fraction]=gram(amount).split(".")
-  return <bdi className="ud-value" dir="ltr"><GramTokenMark/><span>{BigInt(whole).toLocaleString("en-US")}{fraction?"."+fraction:""}{unit?" GRAM":<span className="sr-only"> GRAM</span>}</span></bdi>
+  return <bdi className="ud-value" dir="ltr"><GramTokenMark cutout={cutout}/><span>{BigInt(whole).toLocaleString("en-US")}{fraction?"."+fraction:""}{unit?" GRAM":<span className="sr-only"> GRAM</span>}</span></bdi>
 }
 function DateStamp({at}:{at:number}){
   const date=new Date(at*1000).toISOString()
@@ -111,13 +111,13 @@ export function UsernameDetail({view,handle,back}:{view:UsernameView;handle:stri
       subscribe={watch&&<button className="ud-link" onClick={()=>act("watch")}>{t(watching?"watching":"watch")}</button>}
       price={pricePanel()}
       fields={<>
-        <div><dt>{t("name")}</dt><dd><button className="ud-link" dir="ltr" onClick={()=>act("telegram",handle)}>@{handle}</button></dd></div>
-        <div><dt>{t("url")}</dt><dd><button className="ud-link" dir="ltr" onClick={()=>act("telegram",handle)}>t.me/{handle}</button></dd></div>
+        <div><dt>{t("name")}</dt><dd className="ud-text"><bdi dir="ltr">@{handle}</bdi></dd></div>
+        <div><dt>{t("url")}</dt><dd className="ud-text"><bdi dir="ltr">t.me/{handle}</bdi></dd></div>
         <div><dt>{t("ownership")}</dt><dd className={verified?"ud-verified":undefined}>{t(verified?"verified":"unknown")}</dd></div>
       </>}
       countdown={remaining>0?<Clock seconds={remaining}/>:null}
       actions={primary&&<button className="ud-primary" data-preview onClick={()=>act(primary)}>
-        {t(primary)}{s.kind==="sale"&&<Price amount={s.amount}/>}
+        {t(primary)}{s.kind==="sale"&&<Price amount={s.amount} cutout/>}
       </button>}
       auxiliary={<Auxiliary items={auxiliary} view={view}/>}
       history={<><History rows={history} view={view}/>{s.kind==="auction"&&<History bids rows={s.bids} view={view}/>}</>}/>

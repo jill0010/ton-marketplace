@@ -7,6 +7,7 @@ import {Layout} from "../../src/components/Layout"
 import {HomePage} from "../../src/pages/HomePage"
 import {MarketplaceInfoPage} from "../../src/pages/MarketplaceInfoPage"
 import {BuyerHistory,CheckoutConfirm} from "../../src/components/UnifiedStorefront"
+import {usernameCopy} from "../../src/lib/username-copy"
 import {UsernameReview} from "./UsernameReview"
 import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {route} from "../w08/routes"
@@ -70,7 +71,7 @@ function Shop(){
     document.addEventListener("click",localAd)
     return ()=>document.removeEventListener("click",localAd)
   },[navigate])
-  const {pathname,search,key}=useLocation()
+  const {pathname,search,key,state}=useLocation()
   useEffect(()=>{window.parent.postMessage({kind:"view",path:pathname+search},"*")},[pathname,search])
   return <Routes><Route element={<Layout marketReview/>}>
     <Route index element={<HomePage key={key} market={market}/>}/>
@@ -79,7 +80,12 @@ function Shop(){
     {["/username/:username","/product/:id","/channels/:chatId","/channels/manual/:manualUsername","/confirm/:id"]
       .map(path=><Route key={path} path={path} element={<Detail key={pathname}/>}/>)}
     {["/about","/terms","/privacy","/top-auctions","/support"].map(path=>
-      <Route key={path} path={path} element={<MarketplaceInfoPage/>}/>)}
+      <Route key={path} path={path} element={<>
+        {path==="/support"&&state?.usernameHelp===true&&<div className="ud-help">
+          <button type="button" className="ud-back" onClick={()=>navigate(-1)}>{usernameCopy(language)("back")}</button>
+        </div>}
+        <MarketplaceInfoPage/>
+      </>}/>)}
     <Route path="*" element={<Hold/>}/>
   </Route></Routes>
 }

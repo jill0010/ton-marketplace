@@ -1,5 +1,21 @@
 # 商城界面预览与业主确认
 
+## 2026-12-23 · W08 收藏用户名 R3 · 双端八项局部调整
+
+业主本轮明确确认 R2 总体排版并给出六张参考图。本次仅接受八项局部要求，桌面和手机的 R3 最终视觉均待确认。复现命令为 `node --experimental-strip-types preview/market/build.mjs /tmp/Freegment-W08-Username-R3.html`。切换 EN 核对原文，再切换各语种及 AR 检查长文和方向。
+
+| 范围 | 本轮业主要求与检查方法 |
+|---|---|
+| 1、6 辅助操作与返回 | 共用既有链接蓝、全不透明，辅助操作同字号同字重。箭头及图标继承文字颜色，图标形状、分隔和间距不变。返回仍使用原列表记录。 |
+| 2 购买钻石 | 仅用户名购买按钮调用 GramTokenMark 镂空变体。原钻石与星形轮廓采用奇偶填充，主体纯白、星形透出按钮底色。其他区域保持原蓝图标。 |
+| 3、8 文案 | 八语对应出售标题、带星号的直接出售说明和订阅。EN 严格使用 `Sell Price *`、`* The owner of this asset is ready to sell it for this price without an auction.`、`Subscribe to updates`。已售 EN 为 `Purchased on` 后接原动态 UTC 成交时间。 |
+| 4、5 文字交互 | 文字链接仅在精确指针悬停时出现下划线。资料中的 @用户名、t.me 网址是可选取蓝色文本，没有按钮、跳转或弹窗。成交所有者及两类历史地址保持可点击。 |
+| 7 拍卖说明 | 原弹窗内分段展示用途、钱包与 GRAM、资格、出价、加价示例、延时、退款、交付及 My Assets。正文独立滚动。Learn More 进入原站内 /support 客服帮助页，可返回原拍卖场景。Close 关闭，未开放外部链接、真实钱包或资金能力。 |
+
+规则核对依据为 [竞拍页面](../../src/pages/AuctionPage.tsx)、[竞拍预览接口](../../supabase/functions/v4-nft-auctions/index.ts)、[金额计算](../../supabase/functions/_shared/nft-auction-terms.ts) 与 [NFTAuctionV1 候选合约](../../contracts/marketplace/contracts/NFTAuctionV1.tolk)。起拍价、最高出价、步长及最低价从当前演示条款派生，预留金读取现有常量。普通出价获受理时若剩余时间严格短于本场延时窗口，截止时间改为受理时刻加该窗口。一口价立即结束。被超价的本金与预留金进入待退款，原付款地址接收，派发不代表到账。交付核验后结算。未取得单场延时数值时不推定具体分钟数。说明仅为离线候选规则，不证明主网交易已开放。
+
+待业主按桌面与手机、出售与拍卖及已售状态确认。未引入其他优化，未推广到其他板块。
+
 ## 2026-12-23 · W08 收藏用户名 R2 · 待双端评审
 
 业主已指定排版和业务边界，六种交互稿的最终视觉意见待收集。离线复现命令为 `node --experimental-strip-types preview/market/build.mjs /tmp/Freegment-W08-Username-R2.html`。在浏览器本地打开，桌面可切换 390px 手机视口。窄屏跟随实际宽度。选择器及设计反馈属于评审外框，商城保留自己的八语菜单。

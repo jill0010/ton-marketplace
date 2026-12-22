@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src 'self' about:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; form-action 'none'; base-uri 'none'">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 收藏用户名详情预览 · R2</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Freegment · 收藏用户名详情预览 · R3</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#080a0e;color:#e8eaed;font:13px 'Segoe UI',system-ui,sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}
 aside{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;padding:5px;gap:7px;background:#151923;border-bottom:1px solid #ffffff29}
@@ -80,7 +80,13 @@ get("notes").onclick=()=>{
 get("select").onclick=()=>area.select()
 window.addEventListener("message",e=>{
  if(e.source!==frame.contentWindow||typeof e.data?.path!=="string")return
- if(e.data.kind==="view")path=e.data.path
+ if(e.data.kind==="view"){
+   path=e.data.path
+   if(!/^\/(support|username|product)([/?]|$)/.test(path)){
+     get("mode").value="sale"
+     get("scenario").value="standard"
+   }
+ }
  if(e.data.kind==="path")window.prompt("本机预览路径，只能配合本文件打开", "#"+e.data.path)
 })
 let hasDeadline=false
@@ -112,8 +118,6 @@ window.addEventListener("message",e=>{
  }
  if(e.data?.kind==="username-close"){
    get("states").hidden=true
-   get("mode").value="sale"
-   get("scenario").value="standard"
  }
 })
 

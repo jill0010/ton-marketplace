@@ -1,6 +1,6 @@
 // Only imported by the isolated review build. No signer, bot, network or settlement code.
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react"
-import {useNavigate} from "react-router-dom"
+import {Link,useNavigate} from "react-router-dom"
 import {MarketCategories} from "../../src/pages/HomePage"
 import {useMarketPhone} from "../../src/hooks/useMarketPhone"
 import {useLanguage} from "../../src/lib/useLanguage"
@@ -8,7 +8,7 @@ import {usernameCopy} from "../../src/lib/username-copy"
 import {dialogCopy} from "./username-dialog-copy"
 import {W08AssetDetail} from "../../src/components/W08AssetDetail"
 import {gram,type DisplayItem} from "../../src/lib/unified-storefront"
-import {bidValues,usernameActions,type Action,type UsernameView,type UsernameState,type RecordLine} from "../../src/lib/username-view"
+import {bidValues,usernameActions,type Action,type AuctionTerms,type UsernameView,type UsernameState,type RecordLine} from "../../src/lib/username-view"
 import {auctionNano,AUCTION_RESERVE_NANO} from "../../supabase/functions/_shared/nft-auction-terms"
 import {catalog,market,useDemoAccount} from "./snapshot"
 import "./username-dialog.css"
@@ -46,7 +46,7 @@ const drafts=new Map<string,Draft>()
 const offerCounts=new Map<string,number>()
 const parse=(s:string)=>{try{return auctionNano(s)}catch{return 0n}}
 type Modal={kind:Action;value?:string;filtered?:boolean}
-function Dialog({title,close,children}:{title:string;close:()=>void;children:ReactNode}){
+function Dialog({title,close,children,guide=false}:{title:string;close:()=>void;children:ReactNode;guide?:boolean}){
   const ref=useRef<HTMLDialogElement>(null)
   const d=dialogCopy(useLanguage().language)
   useLayoutEffect(()=>{
@@ -54,12 +54,38 @@ function Dialog({title,close,children}:{title:string;close:()=>void;children:Rea
     el.showModal()
     return ()=>el.close()
   },[])
-  return <dialog ref={ref} aria-label={title} className="ud-dialog" onCancel={close}
+  return <dialog ref={ref} aria-label={title} className="ud-dialog" data-guide={guide||undefined} onCancel={close}
     onClick={e=>{if(e.target===e.currentTarget)close()}}>
     <div><header><h2>{title}</h2><button aria-label={d("close")} onClick={close}>×</button></header>
-      {children}<small>{d("demo")}</small>
+      {guide?<><section className="ud-guide" tabIndex={0} aria-label={title}>{children}</section>
+        <footer><Link className="ud-link" to="/support" state={{usernameHelp:true}}>{d("learn")}</Link>
+          <button className="ud-link" onClick={close}>{d("close")}</button></footer></>:<>{children}<small>{d("demo")}</small></>}
     </div>
   </dialog>
+}
+function AuctionGuide({terms}:{terms:AuctionTerms}){
+  const {language}=useLanguage()
+  const d=dialogCopy(language),t=usernameCopy(language)
+  const {high,step,minimum,percent}=bidValues(terms)
+  return <>
+    <p>{d("use")}</p>
+    <h3>{d("prepare")}</h3>
+    <ul><li>{d("walletSetup")}</li><li>{d("fund")}</li><li>{d("qualify")}</li></ul>
+    <h3>{d("howBid")}</h3>
+    <p>{d("rule")}</p>
+    <dl>
+      <div><dt>{d("opening")}</dt><dd dir="ltr">{gram(BigInt(terms.opening))} GRAM</dd></div>
+      <div><dt>{t("high")}</dt><dd dir="ltr">{gram(high)} GRAM</dd></div>
+      <div><dt>{d("floor")}</dt><dd dir="ltr">{gram(BigInt(terms.minimumStep))} GRAM</dd></div>
+      <div><dt>{t("step")}</dt><dd dir="ltr">{percent}% · {gram(step)} GRAM</dd></div>
+      <div><dt>{t("minimum")}</dt><dd dir="ltr">{gram(high)} + {gram(step)} = {gram(minimum)} GRAM</dd></div>
+      <div><dt>{d("reserve")}</dt><dd dir="ltr">{gram(AUCTION_RESERVE_NANO)} GRAM</dd></div>
+    </dl>
+    <p>{d("submitBid")}</p>
+    <h3>{d("endTitle")}</h3>
+    <p>{d("extend")}</p><p>{d("refund")}</p><p>{d("delivery")}</p>
+    <small>{d("demo")}</small>
+  </>
 }
 function Offer({asset,filtered}:{asset:string;filtered:boolean}){
   const lang=useLanguage().language
@@ -113,14 +139,14 @@ function ReviewAction({modal,view,close,review,toggle,handle}:{
   const [done,confirm]=useState(false)
   const [verifiedDemo,simulateVerification]=useState(false)
   const link=useRef<HTMLInputElement>(null)
-  const title=k==="address"||k==="telegram"?d(k):t(k)
+  const title=k==="address"?d(k):t(k)
   const needWallet=<button onClick={()=>wallet(true)}>{d("wallet")}</button>
   const needTelegram=<button onClick={()=>login(true)}>{d("login")}</button>
   const promo=done&&telegram&&ton
   const eligible=usernameActions(view)
   if((k==="buy"||k==="bid")&&eligible.primary!==k)return null
   if((k==="offer"||k==="contact"||k==="share")&&!eligible.auxiliary.includes(k))return null
-  return <Dialog title={title} close={close}>
+  return <Dialog title={title} close={close} guide={k==="rules"}>
     {k==="watch"&&<>
       <p>{d("watchNote")}</p><p>{d("guide")}</p>
       {!telegram?needTelegram:<button onClick={toggle}>{view.watching?d("stop"):t("watch")}</button>}
@@ -140,9 +166,7 @@ function ReviewAction({modal,view,close,review,toggle,handle}:{
       {!ton?needWallet:!telegram?needTelegram:!promo?<button onClick={()=>confirm(true)}>{d("referral")}</button>:<details><summary>My Rewards · DEMO</summary>
         <p>{d("attribution")}</p><p>{d("withdrawal")}</p>
       </details>}</>}
-    {k==="rules"&&s.kind==="auction"&&<><p>{d("rule")}</p>
-      <strong dir="ltr">{bidValues(s.terms).percent}% · {gram(BigInt(s.terms.minimumStep))} GRAM</strong>
-      <p>{t("minimum")} · <bdi dir="ltr">{gram(bidValues(s.terms).high)} + {gram(bidValues(s.terms).step)} = {gram(minimum)} GRAM</bdi></p></>}
+    {k==="rules"&&s.kind==="auction"&&<AuctionGuide terms={s.terms}/>}
     {k==="bid"&&s.kind==="auction"&&<>
       <label>{t("minimum")} · {gram(minimum)} GRAM<input dir="ltr" inputMode="decimal" value={bid} onChange={e=>{change(e.target.value);confirm(false)}}/></label>
       {!ton?needWallet:<button onClick={()=>confirm(true)}>{d("tryBid")}</button>}
@@ -151,7 +175,6 @@ function ReviewAction({modal,view,close,review,toggle,handle}:{
     </>}
     {k==="buy"&&s.kind==="sale"&&<><strong dir="ltr">{handle}.t.me · {gram(s.amount)} GRAM</strong>
       {!ton?needWallet:<button onClick={review}>{d("confirm")}</button>}</>}
-    {k==="telegram"&&<p dir="ltr">t.me/{modal.value}</p>}
     {k==="address"&&<p dir="ltr">{modal.value}</p>}
   </Dialog>
 }

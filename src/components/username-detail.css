@@ -1,10 +1,15 @@
 .ud-wrap{min-width:0}
-.user-detail{--ud-link:#60baf1;--ud-bg:#202b34;--ud-top:#293641;--ud-dim:#adbfce;--ud-line:#ffffff10;font-size:14px;line-height:1.45}
+.user-detail,.ud-dialog,.ud-help{--ud-link:#60baf1}
+.user-detail{--ud-bg:#202b34;--ud-top:#293641;--ud-dim:#adbfce;--ud-line:#ffffff10;font-size:14px;line-height:1.45}
 .user-detail button{cursor:pointer}
 .user-detail button:focus-visible,.ud-dialog button:focus-visible{outline:2px solid #59bcff;outline-offset:2px}
-.ud-back,.ud-link,.ud-aux button{color:var(--ud-link);font-weight:500}
+.ud-back,.ud-link,.ud-aux button,.ud-text,.ud-dialog summary{color:var(--ud-link);opacity:1;font-weight:500;text-decoration:none}
+.ud-aux button{font-size:inherit}
+.ud-back svg,.ud-aux svg{opacity:1}
+@media(hover:hover) and (pointer:fine){
+  :is(.ud-back,.ud-link,.ud-aux button,.ud-dialog summary):hover{text-decoration:underline;text-underline-offset:2px}
+}
 .ud-back,.ud-aux button{display:inline-flex;align-items:center;gap:.32em}
-.ud-link:hover,.ud-back:hover,.ud-aux button:hover{color:#99d8ff}
 .ud-back{min-height:32px;font-size:14px}
 .ud-back svg,.ud-aux svg{width:1.12em;height:1.12em;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65}
 [dir=rtl] .ud-back svg{transform:scaleX(-1)}
@@ -18,7 +23,7 @@
 .ud-price h2,.ud-history th{font-size:13px;text-align:start;font-weight:600;background:var(--ud-top);color:var(--ud-dim);padding:10px 14px}
 .ud-price p{margin-top:auto;padding:12px 14px 15px;color:#dae1e8;font-size:14px}
 .ud-value{display:inline-flex;align-items:center;gap:.4em;color:#f8fafc;font-weight:700;font-variant-numeric:tabular-nums;vertical-align:middle;max-width:100%}
-.ud-value img{width:1.04em;height:1.04em}
+.ud-value :is(img,svg){width:1.04em;height:1.04em}
 .ud-value>span{min-width:0;overflow-wrap:anywhere}
 .ud-sale{padding:10px 14px 0;font-size:23px}
 .ud-price small{display:block;text-align:match-parent;color:#bac7d1;font-size:14px;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -32,7 +37,7 @@
 .ud-fields>div+div,.ud-history td,.ud-more{border-top:1px solid var(--ud-line)}
 .ud-fields dt{font-weight:600;flex:none;max-width:56%}
 .ud-fields dd{min-width:0;text-align:end}
-.ud-fields button{overflow-wrap:anywhere}
+.ud-text{overflow-wrap:anywhere;cursor:text}
 .ud-verified{color:#69e5a3}
 .ud-primary{display:flex;align-items:center;justify-content:center;gap:10px;min-height:50px;width:100%;font-weight:700;font-size:18px;border-radius:9px;background:#258fd3;color:#fff}
 .ud-primary:hover{background:#30a0e6}
@@ -63,8 +68,8 @@
   .user-detail{padding-top:10px}
   .ud-back{font-size:13px}
   .ud-heading{gap:6px;margin:6px 0 12px}
-  .ud-heading h1{font-size:clamp(17px,5.8vw,23px)}
-  .ud-heading button{font-size:clamp(11px,3.3vw,14px)}
+  .ud-heading h1{font-size:clamp(17px,5.8vw,23px);flex:none;max-width:42%}
+  .ud-heading button{font-size:clamp(11px,3.3vw,14px);flex:0 1 auto;min-width:0;overflow-wrap:anywhere;text-align:end;text-wrap:balance;line-height:1.25}
   .ud-tag{font-size:clamp(10px,3.1vw,13px);padding:3px 5px}
   .ud-grid{gap:10px}
   .ud-price h2,.ud-history th{font-size:clamp(11px,3.3vw,13px);padding:8px 10px}

@@ -7,7 +7,7 @@ export type UsernameState=
   | {kind:"sale";amount:bigint;end?:number;acceptOffers:boolean;fixed:boolean}
   | {kind:"auction";terms:AuctionTerms;end:number;bids:readonly (RecordLine & {amount:bigint})[]}
   | {kind:"sold";trade:RecordLine & {amount:bigint}}
-export type Action="buy"|"bid"|"offer"|"contact"|"share"|"watch"|"rules"|"address"|"telegram"
+export type Action="buy"|"bid"|"offer"|"contact"|"share"|"watch"|"rules"|"address"
 export type UsernameView={
   productId:string;version:number;now:number;state:UsernameState
   verified:boolean;history:readonly RecordLine[];usd?:USDQuote
