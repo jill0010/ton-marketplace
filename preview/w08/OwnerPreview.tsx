@@ -28,8 +28,9 @@ function ArtPanel({id,prefix}:{id:string;prefix:string}){
   return <div className="stage" style={paint(id)}><Artwork art={art[id]} uid={prefix+id}/></div>
 }
 type Note={where:string;aspect:string;text:string;type:string}
+const feedbackKey="freegment.w08.v1-asset"
 function readNotes():Note[]{
-  try {const data=JSON.parse(localStorage.getItem("freegment.w08.v1-asset")||"[]")
+  try {const data=JSON.parse(localStorage.getItem(feedbackKey)||"[]")
     if(Array.isArray(data))return data.filter(n=>n&&[n.where,n.aspect,n.text,n.type].every(s=>typeof s==="string"))
   } catch { /* File URLs may not provide storage. */ }
   return []
@@ -44,7 +45,7 @@ function Review({scope,close}:{scope:string;close:()=>void}){
   useEffect(()=>{dialog.current?.showModal()},[])
   function save(next:Note[]){
     setNotes(next)
-    try{localStorage.setItem("freegment.w08.v1",JSON.stringify(next));statusTo("已保存在本机，请导出后发回聊天。")}
+    try{localStorage.setItem(feedbackKey,JSON.stringify(next));statusTo("已保存在本机，请导出后发回聊天。")}
     catch{statusTo("仅本次打开有效，关闭前请导出。")}
   }
   const exportText="Freegment · V1 资产详情版设计反馈（尚未定稿）\n"+notes.map((n,i)=>
