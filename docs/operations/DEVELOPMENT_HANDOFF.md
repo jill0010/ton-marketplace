@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-23 UTC+8 · W08 手机四等分分类栏
+
+1. 开发 A 仅调整原 HomePage 分类标签与 market-mobile.css 手机样式，保留按钮事件、顺序、默认热门、顶部和广告。
+2. Freegment-W08-QuarterTabs.html 默认手机模式。浏览器验证八语言窄屏及常规宽度、四区边角点击。390px 中文每格 97.5 × 42px，蓝线 58.5px。768px 与桌面顶栏、分类和表格几何对照上一版一致。
+3. work/w08-existing-detail-and-order-compat 基于 24370fb0f5bbdb5487bab142339474f3163b418d，目标 feature/v4-consolidated 的 4022988b8f116687237df9c0865402b45283f503。新 HEAD 和 CI 查 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 与 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 待业主真机确认。空间不足时英、西首项使用 Off-chain，俄语使用 Офчейн。旧 Auth SDK 退出竞态保留记录。
+5. 按[预览记录](STOREFRONT_DESIGN_REVIEW.md)核对可读性和点击。若需回退仅撤此增量并停用本版。
+6. 仅隔离开发，无定稿、合并、部署、迁移、权限、签名、交易或生产变更。#89 HOLD，历史迁移与备份边界不变。
+7. 接管请核验 #25、#103 最新 SHA 与强制 CI，在业主反馈后只调整本次导航范围。
+
 ## 2026-12-23 UTC+8 · W08 买家 GRAM 展示与手机礼物
 
 1. 开发 A 调整原商城三类列表，手机隐藏常规状态、桌面统一列宽。买家列表至付款确认仅展示 GRAM。手机礼物三列，系列搜索、计数和选择移到搜索框右侧下拉。
