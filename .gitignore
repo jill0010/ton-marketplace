@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+/dist-w04-staging/
 *.local
 
 # Editor directories and files
