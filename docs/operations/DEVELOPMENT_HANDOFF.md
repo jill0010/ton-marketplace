@@ -1,5 +1,15 @@
 # TON Marketplace — 永久跨对话开发接管
 
+## 2026-12-23 UTC+8 · W08 用户名 R6 · 开发 A
+
+1. 按业主 DevTools 实测参数更新用户名倒计时，覆盖旧 240ms，详见[设计记录](STOREFRONT_DESIGN_REVIEW.md)。复用现有时间差和布局，未调整其他视觉或业务功能。
+2. Freegment-W08-Username-R6.html 为双端离线预览，最终对照待业主确认。W08 28/28、应用及预览类型检查、增量 oxlint、公开文案通过。浏览器实测 700ms、ease-in-out、单次 forwards 和 48px 双行上移 24px。首秒、连续秒、跨分/时/天、冻结恢复、缩放、减少动态及 880 组几何检查通过。
+3. work/w08-existing-detail-and-order-compat，父提交 ffa52db00c1e707e682050282fc8e4e4745a6464，目标 feature/v4-consolidated 4022988b8f116687237df9c0865402b45283f503。完整 HEAD、CI 和技术自审见 [#103](https://github.com/jill0010/ton-marketplace/pull/103) 与 [#25](https://github.com/jill0010/ton-marketplace/issues/25)。
+4. 仅验证离线模拟时基和 Chromium 双端视口，未连接生产时间服务或真实交易。其他业务门禁保留。
+5. 由业主对照双端滚动节奏和框体，确认前不推广。回退仅撤 R6 增量并停用本版文件，保留 R5 和其他已批准隔离开发。
+6. #89 HOLD。不合并、不部署、不改 main、生产配置及数据库。无真实认证、签名、咨询、奖励、交易、资金或权限激活操作。
+7. 接管提示　开发 A 先读 AGENTS、台账、交接、设计记录及 #25/#103 最新评论，核对 HEAD 与 CI。按业主 R6 对照意见继续用户名局部评审，未经确认不推广。#89 HOLD，原计划、授权及七项交接制度不变。
+
 ## 2026-12-23 UTC+8 · W08 用户名 R5 · 开发 A
 
 1. 依据[业主三项反馈](STOREFRONT_DESIGN_REVIEW.md)调整用户名详情倒计时、购买与出价的默认及悬停色、共享链接和线条图标色。复用 R4 的数字滚动、主按钮和指针交互。

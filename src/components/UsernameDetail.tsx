@@ -37,42 +37,62 @@ function History({rows,view,bids=false}:{rows:readonly RecordLine[];view:Usernam
     {rows.length>count&&<button className="ud-more ud-link" onClick={()=>show(n=>n+6)}>{t("more")}</button>}</div>
   </section>
 }
-function RollingDigit({digit}:{digit:string}){
-  const track=useRef<HTMLSpanElement>(null)
-  const previous=useRef(digit)
+// The clock supplies absolute samples. Only consecutive ticks may roll.
+function useDigitReels(seconds:number){
+  const reel=useRef<HTMLElement>(null)
+  const previous=useRef<{seconds:number;values:string[]}|null>(null)
   useLayoutEffect(()=>{
-    const el=track.current!
-    const old=previous.current
-    previous.current=digit
-    if(old===digit||document.hidden||!el.animate)return
+    const el=reel.current!
     const reduced=matchMedia("(prefers-reduced-motion: reduce)")
-    if(reduced.matches)return
-    el.dataset.previous=old
-    const motion=el.animate([{transform:"translateY(100%)"},{transform:"translateY(0)"}],
-      {duration:240,easing:"cubic-bezier(.25,.65,.35,1)"})
-    const cancel=()=>motion.cancel()
-    reduced.addEventListener("change",cancel)
-    return ()=>{
-      reduced.removeEventListener("change",cancel)
-      cancel()
-      delete el.dataset.previous
+    const reset=()=>{
+      el.querySelectorAll("[data-prev-val]").forEach(track=>track.removeAttribute("data-prev-val"))
     }
-  },[digit])
-  return <span className="ud-digit"><span ref={track}>{digit}</span></span>
+    // Initial pageshow follows the first render. Only suspend a real departure.
+    const suspend=()=>{
+      previous.current=null
+      reset()
+    }
+    reduced.addEventListener("change",reset)
+    document.addEventListener("visibilitychange",reset)
+    window.addEventListener("pagehide",suspend)
+    return ()=>{
+      reduced.removeEventListener("change",reset)
+      document.removeEventListener("visibilitychange",reset)
+      window.removeEventListener("pagehide",suspend)
+    }
+  },[])
+  useLayoutEffect(()=>{
+    // Count from the right so losing a leading day digit never shifts the clock.
+    const tracks=Array.from(reel.current!.querySelectorAll<HTMLElement>(".ud-track")).reverse()
+    const values=tracks.map(track=>track.textContent!)
+    const old=previous.current
+    previous.current={seconds,values}
+    if(!old||old.seconds!==seconds+1||document.hidden||matchMedia("(prefers-reduced-motion: reduce)").matches){
+      for(const track of tracks)delete track.dataset.prevVal
+      return
+    }
+    tracks.forEach((track,i)=>{
+      if(old.values[i]!==values[i])track.dataset.prevVal=old.values[i]
+    })
+  },[seconds])
+  return reel
 }
 
 function Clock({seconds}:{seconds:number}){
   const {language}=useLanguage()
   const t=usernameCopy(language)
+  const reel=useDigitReels(seconds)
   const part=(n:number)=>String(Math.floor(n)%60).padStart(2,"0")
   const days=Math.floor(seconds/86400)
   const unit=usernameDaySuffix(language,days)
   const hours=part(seconds/3600%24),minutes=part(seconds/60),secs=part(seconds)
-  const digits=(value:string)=>Array.from(value,(digit,i)=><RollingDigit key={value.length-i} digit={digit}/>)
+  // Keep each slot stable and restart only the track whose value changed.
+  const digits=(value:string)=>Array.from(value,(digit,i)=>
+    <span className="ud-digit" key={value.length-i}><span className="ud-track" key={digit}>{digit}</span></span>)
   const label=t("left")+" "+days+unit+" "+hours+":"+minutes+":"+secs
   return <div className="ud-clock" role="timer" aria-label={label}>
     <span>{t("left")}</span>
-    <bdi dir="ltr" aria-hidden="true">
+    <bdi ref={reel} dir="ltr" aria-hidden="true">
       <b className="ud-days">{digits(String(days))}{unit}</b>
       <span>:</span><b>{digits(hours)}</b>
       <span>:</span><b>{digits(minutes)}</b>
@@ -172,7 +192,7 @@ export function UsernameDetail({view,handle,back}:{view:UsernameView;handle:stri
         <div><dt>{t("url")}</dt><dd className="ud-text"><bdi dir="ltr">t.me/{handle}</bdi></dd></div>
         <div><dt>{t("ownership")}</dt><dd className={verified?"ud-verified":undefined}>{t(verified?"verified":"unknown")}</dd></div>
       </>}
-      countdown={remaining>0?<Clock seconds={remaining}/>:null}
+      countdown={remaining>0?<Clock key={view.productId+":"+s.kind+":"+(view.now+remaining)} seconds={remaining}/>:null}
       actions={primary&&<button className="ud-primary" data-preview onClick={()=>act(primary)}>
         {t(primary==="buy"?"buyFor":primary)}{s.kind==="sale"&&<Price amount={s.amount} cutout/>}
       </button>}

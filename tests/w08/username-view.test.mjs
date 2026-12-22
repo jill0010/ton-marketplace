@@ -116,3 +116,15 @@ test("translated auction links use only approved public resources and the assets
     if(locale!=="en")assert.equal(usernameCopy(locale)("buyFor"),usernameCopy(locale)("buy"))
   }
 })
+
+test("username countdown recomputes from the deadline across rollovers and missed ticks",()=>{
+  const end=200000
+  for(const state of [{...sale,end},{...auction,end}]){
+    for(const left of [86401,86400,86399,3601,3600,3599,61,60,59,10,9,1,0,-60]){
+      const result=usernameActions({...view,state,now:end-left})
+      assert.equal(result.remaining,Math.max(0,left))
+      assert.equal(result.expired,left<=0)
+      assert.equal(!!result.primary,left>0)
+    }
+  }
+})

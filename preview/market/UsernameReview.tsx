@@ -229,20 +229,28 @@ export function UsernameReview({item,back,review,ready}:{item:DisplayItem;back:(
   const end=state.kind==="sold"?undefined:state.end
   useEffect(()=>{
     const sync=()=>tick(clock())
-    sync()
-    if(options.mode==="sold")return
-    const deadline=end&&end>clock()?setInterval(()=>{
-      sync()
-      if(clock()>=end)clearInterval(deadline)
-    },1000):undefined
+    if(options.mode==="sold"){sync();return}
+    // Wake on the next simulated server second, never on animation completion.
+    let deadline:ReturnType<typeof setTimeout>
+    const refresh=()=>{
+      clearTimeout(deadline)
+      const sample=clock()
+      tick(sample)
+      if(!document.hidden&&end!==undefined&&sample<end){
+        deadline=setTimeout(refresh,Math.ceil(1000-(performance.now()-start)%1000))
+      }
+    }
+    refresh()
     const expiry=options.usd?setTimeout(sync,Math.max(0,exampleQuote.validUntil-clock())*1000):undefined
-    window.addEventListener("pageshow",sync)
-    document.addEventListener("visibilitychange",sync)
+    window.addEventListener("resize",sync)
+    window.addEventListener("pageshow",refresh)
+    document.addEventListener("visibilitychange",refresh)
     return ()=>{
-      clearInterval(deadline)
+      clearTimeout(deadline)
       clearTimeout(expiry)
-      window.removeEventListener("pageshow",sync)
-      document.removeEventListener("visibilitychange",sync)
+      window.removeEventListener("resize",sync)
+      window.removeEventListener("pageshow",refresh)
+      document.removeEventListener("visibilitychange",refresh)
     }
   },[end,options.mode,options.usd])
   // An offer must never revive after a sold, expired or unverified fixture.

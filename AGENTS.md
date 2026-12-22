@@ -116,3 +116,7 @@ If a dependency is unmet or the user-approved product rule is unclear, pause the
 ### W08 用户名 R5 · 2026-12-23
 
 依照[设计记录](docs/operations/STOREFRONT_DESIGN_REVIEW.md)仅修改倒计时及配色。Ends in 和完整时间同排居中，英文天数正确使用单复数，时分秒双位细分隔。沿用 R4 的滚动和输入交互。购买及出价主按钮默认 #248BDA、悬停 #1F7CC2。详情链接、图标及两个不可点击资料字段共享 #53C8FF。不得扩散至其他按钮或公共布局。双端最终效果待业主确认，#89 HOLD。
+
+### W08 用户名 R6 · 2026-12-23
+
+业主实测倒计时参数覆盖 R4/R5 旧时长。沿用[设计记录](docs/operations/STOREFRONT_DESIGN_REVIEW.md)的布局及颜色。每位独立，双行上移 50%，700ms ease-in-out 一次 forwards。每格最小宽 21px、高 28px，间距 1px，行高 24px。以有效截止时间差为准，恢复时禁止追播，尊重减少动态。双端按实际浏览器时间轴验收。R6 待业主确认，#89 HOLD。
