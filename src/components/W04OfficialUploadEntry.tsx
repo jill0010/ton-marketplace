@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {createClient,type SupabaseClient} from "@supabase/supabase-js";
-import {AdsAdminMfa} from "./AdsAdminMfa";
+import {NativeAdminMfa} from "./NativeAdminMfa";
 import {OfficialProductUploadPanel} from "./OfficialProductUploadPanel";
 import {adminNativeScope,sameAdminNativeSession} from "../lib/admin-native-scope";
 import {createOfficialProductApi,type OfficialProductApi} from "../lib/w04OfficialProducts";
@@ -44,7 +44,7 @@ function IsolatedLogin({url,publishableKey}:{url:string;publishableKey:string}){
  }
  if(!client)return <p role="status">正在准备独立会话…</p>;
  return <main className="mx-auto max-w-3xl space-y-4 p-4 text-zinc-100"><h1 className="text-xl font-semibold">官方商品管理 · Staging</h1>
-  {logged?<AdsAdminMfa client={client} title="官方商品管理员安全验证"><VerifiedUpload client={client}/></AdsAdminMfa>:
+  {logged?<NativeAdminMfa client={client} title="官方商品管理员安全验证"><VerifiedUpload client={client}/></NativeAdminMfa>:
    <form className="space-y-3 mx-auto max-w-md" onSubmit={e=>void login(e)}>
     <label className="block">专属账号邮箱<input className={field} type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
     <label className="block">密码<input className={field} type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>

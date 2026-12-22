@@ -1,0 +1,8 @@
+/* Reuse normal base styles and explicitly scan the existing W04 components;
+   the separate HTML root must still emit their Tailwind utilities. */
+@import "../src/index.css";
+@source "../src/w04-staging-main.tsx";
+@source "../src/components/W04OfficialUploadEntry.tsx";
+@source "../src/components/NativeAdminMfa.tsx";
+@source "../src/components/OfficialProductUploadPanel.tsx";
+@source "../src/components/RouteErrorBoundary.tsx";

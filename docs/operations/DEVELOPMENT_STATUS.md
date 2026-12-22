@@ -16,6 +16,9 @@
 
 **W04 续期/复牌下一断点：** [#93](https://github.com/jill0010/ton-marketplace/pull/93) 已合并，候选 `e006c100136802c8a3fa5f901be3f76741c103d4` [push CI 51020256666](https://github.com/jill0010/ton-marketplace/actions/runs/51020256666) 19/19。角色 A 新 API/UI 切片在 [#23](https://github.com/jill0010/ton-marketplace/issues/23) 复用独立 reviewer/proof/root、现后台生命周期操作，新增 proof-only route；实际 PG/全 CI 以新 PR 为准。最小 staging deployment/非资金验收见 [现 readiness](W04_PUBLISHED_REVISION_READINESS.md)，仅方案。保留原 exact 10 ACL activation 门禁，四前向增量需审批；身份/LOGIN/HTTPS/部署和实际五类管理验收另批，#89、Bot、可信 signer pin、公开交易、资金 HOLD。
 
+
+**2026-12-22 W04 后续断点：** [#95](https://github.com/jill0010/ton-marketplace/pull/95) 已按业主 exact HEAD 合并，actual `b8d8e5ba5fcedb2b6ff19d6ab3b9fb0737083067` [push CI 51034550760](https://github.com/jill0010/ton-marketplace/actions/runs/51034550760) 19/19，PG17 增量四项专属 PASS；#89 仍独立 HOLD。业主确认正常客户与官方商品共用商城分类、搜索、排序、列表、详情、付款确认，不差异布局；官方后台权限/上传、独立钱包GRAM直收（固定 GRAM/实时USDT锚定）、费率、交付分离，普通客户原路径及旧单保护。角色 A 领取 [#23](https://github.com/jill0010/ton-marketplace/issues/23#issuecomment-7947651294) 最小 Staging 专用 /admin/products 构建（临时验收入口，最终接回现后台）：复用原 W04 UI/显式 native Auth/MFA/API，OFF仅HOLD，排除普通商城/Mini App/旧共享 auth/生产配置；本机合成构建四组及TS PASS，浏览器CI以新PR实际日志为准（本机实际二进制缺失）。[接入与统一集成验收合同](W04_PUBLISHED_REVISION_READINESS.md) · [业主拟任 signer 保管/独立核验方案](W04_TRUSTED_SIGNER_MINIMUM_PLAN.md)。无真实签发/迁移/权限/部署/交易，旧SQL/账本/资金/main不改；真实签发者/实际独立职责、正式Staging origin及真实操作均另批；本轮不阻塞普通业务、不重复历史实际验收。
+
 ## 三角色历史分工
 
 三个 ChatGPT 会话均连接同一 GitHub 用户 `jill0010`；A/B/C 为用户指定的逻辑角色，不是 GitHub 独立身份。系统无法用 GitHub assignee 区分三会话，不能以同一个用户的 review 代替独立审核，也不能独立审查本人变更。若增加账号，明确新增角色/目录/权限；资金操作与独立签名、审核需实际独立责任主体和单独授权。
